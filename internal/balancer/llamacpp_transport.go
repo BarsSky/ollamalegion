@@ -18,6 +18,7 @@ import (
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // proxyRequestLlamaCpp — основной прокси с поддержкой streaming.
@@ -543,9 +544,14 @@ func (p *Proxy) writeUpstreamErrorResponse(w http.ResponseWriter, r *http.Reques
 	if readErr != nil {
 		respBody = []byte(fmt.Sprintf(`{"error":"upstream read error: %v"}`, readErr))
 	}
+	// R761: тела ответа в логе больше нет. Оно содержит не только текст ошибки:
+	// cppworker в 400-ответах echo-ит часть запроса, а в 2xx (non-stream,
+	// llamacpp_transport_nonstream.go) — готовый ответ модели. Для разбора хватает
+	// длины и отпечатка; полный текст — только при LB_ALLOW_SENSITIVE_LOG_TEXT=1.
 	logger.Get().Warnw("proxyRequestLlamaCpp: upstream returned non-2xx",
 		"backend", backendID, "status", resp.StatusCode,
-		"body", string(respBody)[:min(500, len(respBody))])
+		"body_len", len(respBody), "body_digest", redact.SummaryBytes(respBody),
+		"body", redact.Preview(string(respBody), 500))
 
 	// 2026-06-24: n_ctx auto-reload — если upstream вернул HTTP 413 / 400
 	// с structured NCtxError (code=2 или code=3 + bridge_info), пытаемся

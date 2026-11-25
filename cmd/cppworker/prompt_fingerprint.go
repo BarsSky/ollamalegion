@@ -21,6 +21,8 @@ import (
 	"os"
 	"sort"
 	"strings"
+
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // promptFingerprint — короткий стабильный отпечаток промпта для корреляции
@@ -45,6 +47,11 @@ func promptFingerprint(prompt string) string {
 // Включается ТОЛЬКО по CPPWORKER_DEBUG_TOOL_PROMPT=1 (по умолчанию выключено):
 // промпт содержит пользовательские данные, поэтому в обычных логах его нет.
 // Возвращает пустую строку, когда отладочный режим выключен.
+//
+// R761: второй, независимый замок. Даже включённый CPPWORKER_DEBUG_TOOL_PROMPT
+// больше не печатает текст: без LB_ALLOW_SENSITIVE_LOG_TEXT=1 возвращается длина и
+// отпечаток. Два разных флага согласия означали бы, что один из них включат на
+// боевом стенде и забудут, — поэтому тексты разрешает ровно один (pkg/redact).
 func toolPromptDebugTail(prompt string) string {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_DEBUG_TOOL_PROMPT"))) {
 	case "1", "true", "yes", "on":
@@ -52,6 +59,9 @@ func toolPromptDebugTail(prompt string) string {
 		return ""
 	}
 	const tail = 1500
+	if !redact.TextAllowed() {
+		return redact.Summary(prompt)
+	}
 	if len(prompt) <= tail {
 		return prompt
 	}

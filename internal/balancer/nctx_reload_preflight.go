@@ -12,6 +12,7 @@ import (
 	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 	"time"
 )
 
@@ -150,17 +151,20 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 	// запрос как есть. cppworker сам ответит 400/404 на /api/load если
 	// endpoint не поддерживается, и это правильное поведение.
 	if modelName == "" {
-		// R60.23: расширенный лог для диагностики — оператор должен видеть
-		// что именно прислал клиент (truncated до 200 символов чтобы не
-		// раздувать логи при больших body). Это помогает понять источник
-		// (OpenWebUI preload probe, custom integration, webui ping).
-		bodyPreview := string(bodyBuf)
-		if len(bodyPreview) > 200 {
-			bodyPreview = bodyPreview[:200] + "...(truncated)"
-		}
+		// R60.23: расширенный лог для диагностики — оператор должен видеть,
+		// что именно прислал клиент.
+		//
+		// R761: ТЕКСТА ТЕЛА ЗДЕСЬ БОЛЬШЕ НЕТ. Живая жалоба владельца проекта:
+		// «периодически в логах бэкенда появляются записи с частью текстов
+		// клиента». «Первые 200 байт тела» — это и есть начало промпта, вопроса
+		// оператора или служебного JSON с содержимым. Для разбора инцидента
+		// (какой клиент прислал пустое имя модели) хватает пути, длины и
+		// отпечатка: по ним видно, ОДИН ли это и тот же запрос, и не видно, О ЧЁМ
+		// он. Полный текст — только при LB_ALLOW_SENSITIVE_LOG_TEXT=1.
 		logger.Get().Debugw("preflightNCtxReloadIfNeeded: empty modelName, skipping preflight (R60.23)",
 			"backend", backendID, "request_path", requestPath, "body_len", len(bodyBuf),
-			"body_preview", bodyPreview)
+			"body_digest", redact.SummaryBytes(bodyBuf),
+			"body_preview", redact.Preview(string(bodyBuf), 200))
 		return bodyBuf, true, "", http.StatusOK
 	}
 

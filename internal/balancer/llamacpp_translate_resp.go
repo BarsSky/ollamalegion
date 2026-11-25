@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // stripReasoningTags — убирает opening/closing reasoning tags из content.
@@ -473,8 +474,14 @@ func translateOpenAIChatToOllama(body []byte, modelName string) ([]byte, error) 
 		}
 	} else {
 		// Нет choices и нет error — пустой/непонятный ответ.
+		//
+		// R761: тела в логе нет. Это ответ апстрима, и в нём бывает текст (например,
+		// когда провайдер вернул не тот конверт). Длины и отпечатка хватает, чтобы
+		// отличить «пусто» от «пришло что-то не то».
 		logger.Get().Warnw("translateOpenAIChatToOllama: upstream returned no choices and no error",
-			"model", modelName, "body", string(body))
+			"model", modelName, "body_len", len(body),
+			"body_digest", redact.SummaryBytes(body),
+			"body", redact.Preview(string(body), 500))
 		ollamaResp["done"] = true
 		ollamaResp["done_reason"] = "error"
 		ollamaResp["error"] = "upstream returned empty response"

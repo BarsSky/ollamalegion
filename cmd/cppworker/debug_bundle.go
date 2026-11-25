@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 	"ollama-loadbalancer/pkg/version"
 )
 
@@ -160,9 +161,21 @@ func handleDebugBundle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	bundleAddTextR476(zw, "logs.txt", bundleLogsTextSinceR476(cutoff))
-	bundleAddFileR476(zw, "prompt-last.txt", strings.TrimSpace(os.Getenv("CPPWORKER_DEBUG_PROMPT_FILE")))
-	bundleAddFileR476(zw, "request-last.json", strings.TrimSpace(os.Getenv("CPPWORKER_DEBUG_REQUEST_FILE")))
-	bundleAddFileR476(zw, "unparsed-tool-calls.jsonl", unparsedCapturePath())
+	// R761: текст клиента и текст ответа модели в архив НЕ попадают по умолчанию.
+	//
+	// Живая жалоба владельца проекта: «писать чувствительные данные нельзя». ZIP
+	// диагностики — это то, что пересылают в тикет, и до этой правки в него
+	// безусловно клались собранный промпт, тело последнего запроса и сырой вывод
+	// модели. Теперь они попадают в архив только при явном согласии оператора
+	// (LB_ALLOW_SENSITIVE_LOG_TEXT=1); без согласия вместо них кладётся
+	// пояснительная записка, чтобы ОТСУТСТВИЕ данных не приняли за их отсутствие.
+	if redact.TextAllowed() {
+		bundleAddFileR476(zw, "prompt-last.txt", strings.TrimSpace(os.Getenv("CPPWORKER_DEBUG_PROMPT_FILE")))
+		bundleAddFileR476(zw, "request-last.json", strings.TrimSpace(os.Getenv("CPPWORKER_DEBUG_REQUEST_FILE")))
+		bundleAddFileR476(zw, "unparsed-tool-calls.jsonl", unparsedCapturePath())
+	} else {
+		bundleAddTextR476(zw, "TEXT-REDACTED.txt", bundleRedactionNoteR761)
+	}
 	bundleAddTextR476(zw, "README.txt", bundleReadmeR476)
 
 	write()
@@ -321,11 +334,14 @@ const bundleReadmeR476 = `Диагностический архив cppworker (R
   logs.txt        — кольцевой буфер логов процесса (CPPWORKER_LOG_BUFFER_ENTRIES)
   last-prompt.json — метаданные последнего inference-запроса
   last-stream.json — последний обрыв стрима (если был)
-  prompt-last.txt  — собранный промпт (нужен CPPWORKER_DEBUG_PROMPT_FILE)
-  request-last.json — тело последнего запроса (CPPWORKER_DEBUG_REQUEST_FILE)
-  unparsed-tool-calls.jsonl — срывы разбора вызовов инструментов
-  unparsed-ring.json — те же срывы из памяти (до 5 последних)
+  unparsed-ring.json — срывы разбора вызовов инструментов (последние)
   env.json        — только флаги диагностики/логов/окна (белый список)
+
+ТЕКСТ КЛИЕНТА И ОТВЕТА МОДЕЛИ (R761):
+  prompt-last.txt / request-last.json / unparsed-tool-calls.jsonl попадают в архив
+  ТОЛЬКО при LB_ALLOW_SENSITIVE_LOG_TEXT=1. Без согласия вместо них лежит
+  TEXT-REDACTED.txt, а в last-prompt.json и unparsed-ring.json вместо текста
+  стоят длина и отпечаток ("128 B sha256=1a2b3c4d5e6f") и флаг text_redacted.
 
 Чего НЕТ: токенов и ключей (env.json собирается по белому списку).
 
@@ -334,4 +350,30 @@ const bundleReadmeR476 = `Диагностический архив cppworker (R
 streamed_content_bytes/emitted_len/final_content_len (что реально отдано),
 tool_calls, done_reason, generated_tokens, budget_exhausted,
 dumped_args_instead_of_call.
+`
+
+// bundleRedactionNoteR761 — записка вместо текстов клиента в архиве.
+//
+// Нужна, чтобы ОТСУТСТВИЕ файлов не приняли за «данных не было»: в архиве,
+// собранном без согласия оператора, текст скрыт НАМЕРЕННО, и это сказано прямо
+// вместе со способом получить его осознанно.
+const bundleRedactionNoteR761 = `Тексты в этом архиве СКРЫТЫ (R761).
+
+Не включены: собранный промпт (prompt-last.txt), тело последнего запроса
+(request-last.json), файл срывов разбора вызовов (unparsed-tool-calls.jsonl).
+
+Причина: в них содержится текст клиента и текст ответа модели. Владелец проекта
+запретил писать чувствительные данные в журналы и диагностику: архив пересылают,
+и содержимое диалога утекает вместе с ним.
+
+Что осталось и обычно этого достаточно:
+  - logs.txt: длины, отпечатки (sha256), статусы, причины, идентификаторы
+    запросов, число токенов, имена инструментов;
+  - last-prompt.json: prompt_chars, prompt_tokens, n_ctx, has_tools, status,
+    prompt_lines_hint, а в prompt_head — "N B sha256=..." и text_redacted=true;
+  - unparsed-ring.json: причина срыва, длины raw/parsed/emitted, имена
+    объявленных и отклонённых инструментов.
+
+Если текст действительно нужен для разбора: поднимите воркер с
+LB_ALLOW_SENSITIVE_LOG_TEXT=1, снимите архив, затем верните переменную.
 `

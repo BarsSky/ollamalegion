@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 	"ollama-loadbalancer/pkg/types"
 	"os"
 	"time"
@@ -310,7 +311,10 @@ func (p *Proxy) executeAsyncReload(backendID, modelName string, requestedNCtx in
 			"target_n_ctx", requestedNCtx,
 			"status", resp.StatusCode,
 			"duration_ms", duration.Milliseconds(),
-			"body", string(body))
+			// R761: тело ответа reload — это диагностика воркера, но в 4xx он
+			// echo-ит и часть запроса. Длина+отпечаток, текст — только с согласия.
+			"body_len", len(body), "body_digest", redact.SummaryBytes(body),
+			"body", redact.Preview(string(body), 500))
 		// R118.7 (2026-10-14): 422 n_ctx_infeasible — окно физически не помещается.
 		// Запоминаем потолок, чтобы НЕ планировать эту перезагрузку на каждом
 		// следующем запросе (живой цикл: запрос → reload → 422 → запрос → reload…),

@@ -7,6 +7,7 @@ import (
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 	"ollama-loadbalancer/pkg/types"
 	"strings"
 	"time"
@@ -171,8 +172,13 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 			"roles", roles, "tool_results", toolResults, "tool_result_bytes", toolBytes,
 			"stream", req.Stream, "tools", len(req.Tools), "naive_prompt", usedNaive)
 		if dbg := toolPromptDebugTail(prompt); dbg != "" {
+			// R761: текст хвоста — только при явном согласии оператора
+			// (LB_ALLOW_SENSITIVE_LOG_TEXT=1). Без него redact.Preview отдаёт длину
+			// и отпечаток, поэтому флаг CPPWORKER_DEBUG_TOOL_PROMPT сам по себе
+			// больше не раскрывает промпт.
 			logger.Get().Warnw("tool prompt debug tail", "surface", "/v1/chat/completions",
-				"model", actualModel, "tool_results", toolResults, "tail", dbg)
+				"model", actualModel, "tool_results", toolResults,
+				"prompt_tail", redact.Preview(dbg, 1500))
 		}
 	}
 

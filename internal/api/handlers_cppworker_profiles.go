@@ -28,6 +28,7 @@ import (
 	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -1008,8 +1009,12 @@ func (s *Server) reloadModelOnCppWorker(backend types.Backend, modelName string,
 		// где файл модели лежит на диске (R516 теперь разрешает выбрать такой узел).
 		// Прецедент того же правила: internal/balancer/nctx_reload.go:1379-1404.
 		if resp.StatusCode == http.StatusNotFound && isModelNotLoadedMessage(msg) {
+			// R761: тело ответа воркера — не текст клиента, но в 4xx он echo-ит
+			// часть запроса. Длина+отпечаток достаточны, чтобы отличить ответы.
 			logger.Get().Warnw("applyModelProfile: reload вернул «модель не загружена» — грузим через /api/models/load",
-				"backend", backend.ID, "model", modelName, "body", msg)
+				"backend", backend.ID, "model", modelName,
+				"body_len", len(msg), "body_digest", redact.Summary(msg),
+				"body", redact.Preview(msg, 500))
 			return s.loadModelOnCppWorker(backend, body)
 		}
 		return "", fmt.Errorf("cppworker reload returned %d: %s", resp.StatusCode, msg)

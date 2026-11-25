@@ -33,6 +33,7 @@ import (
 
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // upstreamModelAbsentPhrases — признаки ответа «такой модели у меня нет».
@@ -98,7 +99,10 @@ func (p *Proxy) handleStaleModelSnapshot(w http.ResponseWriter, r *http.Request,
 		p.recordModelMissing(backendID, model, upstreamBody)
 		logger.Get().Warnw(i18n.T("balancer.stale_model_snapshot.missing_everywhere_404_warn"),
 			"backend", backendID, "model", model,
-			"available", available, "upstream_body", string(upstreamBody)[:min(300, len(upstreamBody))])
+			"available", available, "upstream_body_len", len(upstreamBody),
+			"upstream_body_digest", redact.SummaryBytes(upstreamBody),
+			// R761: тело апстрима содержит echo запроса; текст — только с согласия.
+			"upstream_body", redact.Preview(string(upstreamBody), 300))
 		writeModelMissingResponseFor(w, r.URL.Path, model,
 			i18n.T("balancer.stale_model_snapshot.missing_everywhere_reason"), available)
 		return
@@ -132,6 +136,8 @@ func (p *Proxy) handleStaleModelSnapshot(w http.ResponseWriter, r *http.Request,
 	logger.Get().Warnw(i18n.T("balancer.stale_model_snapshot.worker_unknown_model_warn"),
 		"backend", backendID, "model", model,
 		"upstream_status", upstreamStatus, "load_kicked", loadKicked,
-		"upstream_body", string(upstreamBody)[:min(300, len(upstreamBody))])
+		"upstream_body_len", len(upstreamBody),
+		"upstream_body_digest", redact.SummaryBytes(upstreamBody),
+		"upstream_body", redact.Preview(string(upstreamBody), 300))
 	writeServiceUnavailable(w, msg, 15)
 }

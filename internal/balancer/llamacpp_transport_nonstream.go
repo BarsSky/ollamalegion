@@ -16,6 +16,7 @@ import (
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // proxyRequestLlamaCppNonStream — проксирует запрос к llama.cpp с принудительным
@@ -78,9 +79,13 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 	// R541 (R2 читаемости): тело для воркера (перевод, name в query для unload)
 	// и URL — одной функцией.
 	fullURL, translatedBody := p.prepareNonStreamBody(targetURL, llamacppPath, originalPath, nativePath, bodyNoStream, backendID)
+	// R761: переведённое тело — это запрос клиента (промпт). В лог идёт длина и
+	// отпечаток; текст — только при явном согласии оператора.
 	logger.Get().Debugw("proxyRequestLlamaCppNonStream",
 		"backend", backendID, "url", fullURL,
-		"translated_body", string(translatedBody)[:min(300, len(translatedBody))])
+		"translated_body_len", len(translatedBody),
+		"translated_body_digest", redact.SummaryBytes(translatedBody),
+		"translated_body", redact.Preview(string(translatedBody), 300))
 
 	// R541 (R2 читаемости): сам запрос к воркеру и его заголовки.
 	req, err := p.newNonStreamUpstreamRequest(r, fullURL, translatedBody, llamacppPath, backendID)
@@ -132,10 +137,16 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 		return fmt.Errorf("failed to read response: %v", err)
 	}
 
+	// R761: тела ответа модели в логе больше нет — это готовый ответ клиенту
+	// (текст, аргументы tool-call, размышления). Живая жалоба владельца проекта:
+	// «в логах бэкенда появляются записи с частью текстов клиента». Для разбора
+	// хватает длины и отпечатка: отпечаток связывает строку с трекером повторов
+	// (R758) и с ответом клиенту, но не раскрывает содержимого. Полный текст —
+	// только при LB_ALLOW_SENSITIVE_LOG_TEXT=1.
 	logger.Get().Infow("proxyRequestLlamaCppNonStream: response",
 		"backend", backendID, "status", resp.StatusCode,
-		"body_len", len(respBody),
-		"body", string(respBody)[:min(500, len(respBody))])
+		"body_len", len(respBody), "body_digest", redact.SummaryBytes(respBody),
+		"body", redact.Preview(string(respBody), 500))
 
 	// R541 (R2 читаемости): нормализация формы ошибки (R335.1), сброс счётчика
 	// цикла при успехе, n_ctx-перезагрузка (R83) и ответ на не-2xx

@@ -26,6 +26,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"ollama-loadbalancer/pkg/redact"
 )
 
 func resetUnparsedRing() {
@@ -48,6 +50,31 @@ func TestR427_CapturePersistsRawAndMeta(t *testing.T) {
 		{Type: "function", Function: openAIFunction{Name: "editor"}},
 	}
 
+	// R761: полный сырой вывод — только с согласием оператора. Без согласия текст
+	// скрыт, и это видно по флагу (а не «данных не было»).
+	t.Setenv(redact.AllowTextEnv, "")
+	recordUnparsedCapture("test-model", "/api/chat", "markup_unparsed", raw, parsed, 42, 777, 8192, tools)
+	unparsedMu.Lock()
+	redacted := unparsedRing[0]
+	unparsedMu.Unlock()
+	if !redacted.TextRedacted {
+		t.Error("без согласия запись обязана быть помечена text_redacted")
+	}
+	if redacted.RawFile != "" {
+		t.Errorf("без согласия RAW-файл не создаётся: %s", redacted.RawFile)
+	}
+	if strings.Contains(redacted.RawHead, strings.Repeat("A", 100)) {
+		t.Errorf("без согласия в журнал попал текст вывода: %q", redacted.RawHead)
+	}
+	if redacted.RawLen != len(raw) {
+		t.Errorf("длина обязана сохраняться и без текста: %d, ожидалось %d", redacted.RawLen, len(raw))
+	}
+	resetUnparsedRing()
+	// jsonl дописывается — убираем запись без текста, чтобы ниже проверялась ровно
+	// одна строка (с полноценным содержимым, как до R761).
+	_ = os.Remove(path)
+
+	t.Setenv(redact.AllowTextEnv, "1")
 	recordUnparsedCapture("test-model", "/api/chat", "markup_unparsed", raw, parsed, 42, 777, 8192, tools)
 
 	unparsedMu.Lock()

@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // bundleEntriesR476 — прочитать zip из ответа в map «имя → содержимое».
@@ -93,8 +94,8 @@ func TestR476_WorkerBundleExcludesSecrets(t *testing.T) {
 }
 
 // TestR476_WorkerBundleIncludesDebugFiles — промпт и тело запроса попадают в
-// архив, если включены CPPWORKER_DEBUG_* флаги; без них появляется .missing.txt,
-// а не тишина.
+// архив ТОЛЬКО с согласием оператора (R761), а без него на их месте появляется
+// пояснительная записка — не тишина и не «данных не было».
 func TestR476_WorkerBundleIncludesDebugFiles(t *testing.T) {
 	dir := t.TempDir()
 	promptPath := filepath.Join(dir, "prompt-last.txt")
@@ -104,12 +105,31 @@ func TestR476_WorkerBundleIncludesDebugFiles(t *testing.T) {
 	t.Setenv("CPPWORKER_DEBUG_PROMPT_FILE", promptPath)
 	t.Setenv("CPPWORKER_DEBUG_REQUEST_FILE", filepath.Join(dir, "nope.json"))
 
+	// Без согласия: текста клиента в архиве нет, и это СКАЗАНО.
+	t.Setenv(redact.AllowTextEnv, "")
 	rec := httptest.NewRecorder()
 	handleDebugBundle(rec, httptest.NewRequest(http.MethodGet, "/api/v1/cppworker/debug/bundle", nil))
 	entries := bundleEntriesR476(t, rec.Body.Bytes())
+	for name, body := range entries {
+		if strings.Contains(body, "PROMPT-CONTENT-476") {
+			t.Fatalf("R761: текст промпта утёк в архив (%s): %v", name, keysR476(entries))
+		}
+	}
+	if _, ok := entries["prompt-last.txt"]; ok {
+		t.Fatalf("R761: файл промпта не должен попадать в архив без согласия: %v", keysR476(entries))
+	}
+	if note := entries["TEXT-REDACTED.txt"]; !strings.Contains(note, redact.AllowTextEnv) {
+		t.Fatalf("нет записки о скрытых текстах со способом их включить: %v", keysR476(entries))
+	}
+
+	// С согласием: прежнее поведение (промпт в архиве, отсутствующий файл отмечен).
+	t.Setenv(redact.AllowTextEnv, "1")
+	rec = httptest.NewRecorder()
+	handleDebugBundle(rec, httptest.NewRequest(http.MethodGet, "/api/v1/cppworker/debug/bundle", nil))
+	entries = bundleEntriesR476(t, rec.Body.Bytes())
 
 	if !strings.Contains(entries["prompt-last.txt"], "PROMPT-CONTENT-476") {
-		t.Fatalf("промпт не попал в архив: %v", keysR476(entries))
+		t.Fatalf("с согласием промпт обязан попадать в архив: %v", keysR476(entries))
 	}
 	if _, ok := entries["request-last.json.missing.txt"]; !ok {
 		t.Fatalf("отсутствующий файл не отмечен: %v", keysR476(entries))

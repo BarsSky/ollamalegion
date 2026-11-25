@@ -1,3 +1,26 @@
+## [0.7.501 - R761: текст клиента не попадает в журналы и диагностику, 2026-11-25]
+
+**ЗАЧЕМ.** Живая жалоба владельца проекта: «периодически в логах бэкенда появляются записи с частью текстов клиента, что не хорошо и нарушает конфиденциальность» + требование «писать чувствительные данные нельзя». Класс дефекта опасен тем, что ничего не ломает: система работает, тесты зелёные, а содержимое диалога уезжает в `docker logs`, в диагностический ZIP и в тикеты — и остаётся там навсегда.
+
+**1. Одно правило на весь стек.** Новый пакет `pkg/redact`: `Summary(s)` → `"128 B sha256=1a2b3c4d5e6f"`, `Preview(s, n)` → текст ТОЛЬКО при `LB_ALLOW_SENSITIVE_LOG_TEXT=1`, `TextAllowed()` — единственный флаг согласия (по умолчанию «нет», любое другое значение = «нет»). Длина и отпечаток достаточны, чтобы отличить один запрос от другого, связать строки лога между собой и с трекером повторов (R758), и бесполезны как содержимое.
+
+**2. Найдено и закрыто 16 точек утечки** (не только те, что были в списке — сторож нашёл остальные):
+- `internal/balancer/llamacpp_transport_nonstream.go` — тело ответа модели целиком (первые 500 байт) в `Infow` на каждом не-стрим запросе; `llamacpp_transport.go` — тело не-2xx (воркер echo-ит часть запроса); `llamacpp_translate_resp.go` — тело «непонятного» ответа;
+- `internal/balancer/nctx_reload_preflight.go` — `body_preview` (первые 200 байт тела = начало промпта); `nctx_reload_execute.go` — тело ответа reload; `stale_model_snapshot.go` — тело апстрима (2 места); `ollama_toolcall_shape.go` — аргументы tool-call;
+- `internal/balancer/image_tool_calls.go` — `shortForLog` отдавал текст в лог и в текст ошибки одной функцией; разделено: `clipForError` (модели) и `shortForLog` (в лог — отпечаток);
+- `cmd/cppworker/stream_sanitize.go` — `truncateForLog` (общий шов для 6 мест: голова/хвост вывода модели, аргументы tool-call); `prompt_fingerprint.go` — хвост промпта 1500 символов при `CPPWORKER_DEBUG_TOOL_PROMPT=1`; `handlers_openai_chat.go` — та же строка в логе;
+- `cmd/cppworker/debug_last_prompt.go` — `prompt_head`/`prompt_tail` в `/debug/last-prompt`; `reasoning_content.go` — `content_head`/`reasoning_head` в снапшоте; `unparsed_capture.go` — `raw_head`/`raw_tail` и файл `RAW-*.txt` с полным выводом модели;
+- `internal/api/handlers_cppworker_profiles.go` — тело ответа воркера.
+Вердикты и диагностика ВСЕГДА сохраняют то, что нужно для разбора: длины, число токенов, роли, статусы, имена инструментов, причины, отпечатки.
+
+**3. Диагностический архив больше не пересылает диалог.** `cmd/cppworker/debug_bundle.go`: `prompt-last.txt`, `request-last.json`, `unparsed-tool-calls.jsonl` попадают в ZIP только с согласием оператора; без него кладётся `TEXT-REDACTED.txt` — прямое объяснение, что текст скрыт НАМЕРЕННО, и как его осознанно получить. Записи `last-prompt.json` и `unparsed-ring.json` несут `text_redacted=true`, чтобы «скрыто» не путали с «данных не было». `RAW-*.txt` воркера создаётся только с согласием.
+
+**4. Сторож, который не даст вернуться.** `tests/privacy_log_guard_r761_test.go` сканирует ВЫЗОВЫ логирования в `cmd/cppworker`, `cmd/sdworker`, `internal/{balancer,api,cppbackend}` (671 файл, 2857 вызовов) и краснеет, если в лог уходит ключ `body`/`prompt`/`tail`/`raw_head`/`preview` с сырым значением, или если тело режут вручную (`string(body)[:n]`). Разрешены только значения, прошедшие `redact.*` (и швы `truncateForLog`/`shortForLog`, которые сами зовут redact). Второй тест фиксирует, что флаг согласия ОДИН.
+
+**ТЕСТЫ.** `pkg/redact/redact_test.go` (5: дефолт-запрет и мусорные значения, отпечаток без текста и его стабильность, пустое тело, `Preview` с/без согласия, формат числа); обновлены 4 теста, которые фиксировали прежнее (утекающее) поведение — теперь они проверяют ОБА режима: `TestR476_WorkerBundleIncludesDebugFiles`, `TestR427_CapturePersistsRawAndMeta`, `TestStreamState_ProgressiveContent`, `TestHeadTail`. Переключатель задокументирован в `deployments/.env.example`, `deployments/docker-compose.stack.yml` (секции loadbalancer и cppworker) и `docs/architecture/feature-switches.ru.md` — стюарды R499/R274 зелёные.
+Прогоны: `go test -tags llama_stub` — `pkg/redact`, `cmd/cppworker`, `cmd/sdworker`, `internal/balancer`, `internal/api`, `tests` зелёные.
+
+---
 ## [0.7.500 - R760: единицы слоёв — одна арифметика для KV, оффлоада и n_gpu_layers, 2026-11-25]
 
 **ЗАЧЕМ.** Живая жалоба оператора: «система на стендах текущего типа не будет работать быстро… на втором стенде оффлайн контейнер бэкенда грузит сервер ВМ максимум на 16 процентов, много оперативной памяти свободно». Логи стенда (Inkling-2-Mini 26B Q4, 23 GB VRAM) дают точные числа: `partial GPU offload: applied_gpu_layers=24 n_layers=48`, при этом в VRAM свободно около 9 GB, а memfit на том же запуске отчитался `stage=exact_fit vramRequiredMB=16470 vramAvailableMB=21668`. То есть решение «всё влезает» было верным, а раскладка — нет.

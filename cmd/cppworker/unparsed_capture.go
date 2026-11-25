@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // unparsedHeadChars / unparsedTailChars — сколько символов сырого вывода
@@ -75,6 +76,9 @@ type unparsedCapture struct {
 	GeneratedTokens  int      `json:"generated_tokens,omitempty"`
 	NPredict         int      `json:"n_predict,omitempty"`
 	ToolsCount       int      `json:"tools_count"`
+	// TextRedacted — R761: raw_head/raw_tail содержат отпечаток, а не текст
+	// вывода модели (согласие оператора на тексты не дано).
+	TextRedacted bool `json:"text_redacted,omitempty"`
 }
 
 var (
@@ -122,12 +126,20 @@ func recordUnparsedCapture(model, endpoint, reason string, raw, parsed string,
 func recordUnparsedCaptureFieldsR468(model, endpoint, reason string, raw, parsed string,
 	emittedLen, generatedTokens, nPredict int, tools []openAITool, dropped []string) {
 
-	head, tail := raw, raw
-	if len(head) > unparsedHeadChars {
-		head = head[:unparsedHeadChars]
-	}
-	if len(tail) > unparsedTailChars {
-		tail = tail[len(tail)-unparsedTailChars:]
+	// R761: сырой вывод модели — это текст (фрагменты JSON-вызова с аргументами:
+	// пути, команды, куски кода). По умолчанию вместо него пишутся длина и
+	// отпечаток: их хватает, чтобы сопоставить запись с логом и увидеть масштаб
+	// срыва, и они ничего не раскрывают. Полный текст — только при явном согласии
+	// оператора (LB_ALLOW_SENSITIVE_LOG_TEXT=1).
+	head, tail := redact.Summary(raw), ""
+	if redact.TextAllowed() {
+		head, tail = raw, raw
+		if len(head) > unparsedHeadChars {
+			head = head[:unparsedHeadChars]
+		}
+		if len(tail) > unparsedTailChars {
+			tail = tail[len(tail)-unparsedTailChars:]
+		}
 	}
 	cap := unparsedCapture{
 		Timestamp:        time.Now().UTC().Format(time.RFC3339Nano),
@@ -144,27 +156,22 @@ func recordUnparsedCaptureFieldsR468(model, endpoint, reason string, raw, parsed
 		DroppedToolNames: dropped,
 		RawHead:          head,
 		RawTail:          tail,
+		TextRedacted:     !redact.TextAllowed(),
 	}
 
 	// Полный сырой вывод — в отдельный файл, чтобы не обрезать самое интересное
-	// (обычно срыв в СЕРЕДИНЕ огромного JSON-вызова).
-	dir := filepath.Dir(unparsedCapturePath())
-	if err := os.MkdirAll(dir, 0o755); err == nil {
-		name := fmt.Sprintf("RAW-%s-%s.txt", time.Now().UTC().Format("20060102-150405.000"), sanitizeFilePart(reason))
-		full := filepath.Join(dir, name)
-		body := "=== MODEL ===\n" + model + "\n=== REASON ===\n" + reason +
-			fmt.Sprintf("\n=== LEN raw=%d parsed=%d emitted=%d gen=%d n_predict=%d tools=%d ===\n",
-				len(raw), len(parsed), emittedLen, generatedTokens, nPredict, len(tools)) +
-			"\n=== DECLARED TOOLS ===\n" + strings.Join(unparsedToolNames(tools), ",") +
-			"\n=== DROPPED (не объявлены) ===\n" + strings.Join(dropped, ",") +
-			"\n=== FULL OUTPUT ===\n" + raw +
-			"\n\n=== PARSE INPUT (без размышлений) ===\n" + parsed + "\n"
-		if len(body) > unparsedRawMaxBytes {
-			body = body[:unparsedRawMaxBytes] + "\n[truncated]\n"
+	// (обычно срыв в СЕРЕДИНЕ огромного JSON-вызова). R761: файл создаётся только
+	// с согласия оператора; без него в записи остаются длины и отпечаток.
+	if !redact.TextAllowed() {
+		if l := logger.Get(); l != nil {
+			l.Warnw("unparsed tool-call capture saved (R427): текст скрыт (R761)",
+				"model", model, "reason", reason, "raw_len", len(raw),
+				"raw_digest", redact.Hash(raw), "emitted_len", emittedLen, "tools", len(tools),
+				"enable_texts", redact.AllowTextEnv+"=1")
 		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err == nil {
-			cap.RawFile = full
-		}
+	} else {
+		writeUnparsedRawFileR761(&cap, model, reason, raw, parsed, emittedLen,
+			generatedTokens, nPredict, tools, dropped)
 	}
 
 	// JSONL-строка (то же, что в памяти, без полного текста).
@@ -189,7 +196,36 @@ func recordUnparsedCaptureFieldsR468(model, endpoint, reason string, raw, parsed
 	if l := logger.Get(); l != nil {
 		l.Warnw("unparsed tool-call capture saved (R427)",
 			"model", model, "reason", reason, "raw_len", len(raw),
+			"raw_digest", redact.Hash(raw),
 			"emitted_len", emittedLen, "tools", len(tools), "file", cap.RawFile)
+	}
+}
+
+// writeUnparsedRawFileR761 — полный сырой вывод в отдельный файл.
+//
+// R761: вызывается ТОЛЬКО при согласии оператора (LB_ALLOW_SENSITIVE_LOG_TEXT=1):
+// файл содержит текст ответа модели целиком. Функция вынесена, чтобы это условие
+// было видно в одном месте, а не внутри длинной записи.
+func writeUnparsedRawFileR761(cap *unparsedCapture, model, reason, raw, parsed string,
+	emittedLen, generatedTokens, nPredict int, tools []openAITool, dropped []string) {
+	dir := filepath.Dir(unparsedCapturePath())
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	name := fmt.Sprintf("RAW-%s-%s.txt", time.Now().UTC().Format("20060102-150405.000"), sanitizeFilePart(reason))
+	full := filepath.Join(dir, name)
+	body := "=== MODEL ===\n" + model + "\n=== REASON ===\n" + reason +
+		fmt.Sprintf("\n=== LEN raw=%d parsed=%d emitted=%d gen=%d n_predict=%d tools=%d ===\n",
+			len(raw), len(parsed), emittedLen, generatedTokens, nPredict, len(tools)) +
+		"\n=== DECLARED TOOLS ===\n" + strings.Join(unparsedToolNames(tools), ",") +
+		"\n=== DROPPED (не объявлены) ===\n" + strings.Join(dropped, ",") +
+		"\n=== FULL OUTPUT ===\n" + raw +
+		"\n\n=== PARSE INPUT (без размышлений) ===\n" + parsed + "\n"
+	if len(body) > unparsedRawMaxBytes {
+		body = body[:unparsedRawMaxBytes] + "\n[truncated]\n"
+	}
+	if err := os.WriteFile(full, []byte(body), 0o644); err == nil {
+		cap.RawFile = full
 	}
 }
 

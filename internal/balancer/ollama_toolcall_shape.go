@@ -35,6 +35,7 @@ import (
 	"strings"
 
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // argumentsToOllamaObject — привести `function.arguments` к форме Ollama.
@@ -75,17 +76,19 @@ func rawArgumentsToObject(raw json.RawMessage) interface{} {
 		// отдаём как распарсили, клиент сам решит.
 		return parsed
 	}
+	// R761: аргументы tool-call — это содержимое (пути, команды, фрагменты кода),
+	// поэтому в лог идёт отпечаток и длина, а не текст. Тот же формат, что у тел
+	// запроса/ответа (pkg/redact), чтобы строка искалась одинаково.
 	logger.Get().Warnw("ollama egress: tool_call arguments are not valid JSON, passing as string",
-		"args_len", len(trimmed), "preview", previewForLog(trimmed, 120))
+		"args_len", len(trimmed), "args_digest", redact.Summary(trimmed),
+		"preview", redact.Preview(trimmed, 120))
 	return trimmed
 }
 
-// previewForLog — короткий безопасный превью для лога.
+// previewForLog — короткий превью для лога. R761: текст отдаётся только при явном
+// согласии оператора (LB_ALLOW_SENSITIVE_LOG_TEXT=1); по умолчанию — отпечаток.
 func previewForLog(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	return s[:max] + "…"
+	return redact.Preview(s, max)
 }
 
 // toOllamaToolCallsObject — нормализовать МАССИВ вызовов под Ollama.

@@ -20,7 +20,11 @@
 // вставила мусорный байт внутри текста.
 package main
 
-import "strings"
+import (
+	"strings"
+
+	"ollama-loadbalancer/pkg/redact"
+)
 
 // sanitizeStreamText удаляет управляющие символы, которые ломают клиентские
 // JSON-парсеры, сохраняя \n, \r и \t.
@@ -83,9 +87,18 @@ func stripKnownServiceTokens(s string) string {
 
 // truncateForLog обрезает строку для лога до n РУН (не байт), чтобы не порвать
 // UTF-8 посередине символа.
+//
+// R761: функция больше НЕ отдаёт текст по умолчанию. Ею логировали голову/хвост
+// вывода модели и аргументы tool-call — то есть содержимое диалога, которое
+// владелец проекта запретил писать в журналы. Теперь без явного согласия
+// оператора (LB_ALLOW_SENSITIVE_LOG_TEXT=1) возвращается длина и отпечаток, и
+// один этот шов закрывает все места, где раньше был «просто обрезанный текст».
 func truncateForLog(s string, n int) string {
 	if n <= 0 {
 		return ""
+	}
+	if !redact.TextAllowed() {
+		return redact.Summary(s)
 	}
 	r := []rune(s)
 	if len(r) <= n {

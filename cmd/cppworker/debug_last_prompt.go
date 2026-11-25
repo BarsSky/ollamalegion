@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/c/bridge"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // LastPromptInfo — снапшот последнего inference-запроса.
@@ -44,37 +45,49 @@ import (
 //	Status          — "ok", "n_ctx_too_large", "prompt_too_long", "model_not_loaded",
 //	                 "inference_failed" — итог запроса.
 //	Timestamp       — RFC3339Nano время завершения запроса.
-//	PromptHead      — первые 512 символов prompt (для preview).
-//	PromptTail      — последние 256 символов prompt (для preview).
+//	PromptHead      — превью prompt: длина+отпечаток (R761); текст — только при
+//	                 LB_ALLOW_SENSITIVE_LOG_TEXT=1.
+//	PromptTail      — хвост prompt (тоже только при согласии оператора).
 //	PromptLinesHint — оценка числа "строк" prompt (число \n + 1) — для диагностики
 //	                 длинной истории диалога.
 //	Error           — если Status содержит ошибку, её текст (например, "prompt
 //	                 exceeds n_ctx even with min floor").
+//	TextRedacted    — true означает, что в Head/Tail лежат отпечатки, а не текст.
+//
+// R761: эндпоинт БОЛЬШЕ НЕ ПОКАЗЫВАЕТ СОДЕРЖИМОЕ ПРОМПТА по умолчанию. Живая
+// жалоба владельца проекта: «периодически в логах бэкенда появляются записи с
+// частью текстов клиента». Диагностике нужны длины, число токенов, роли и статус —
+// они остались; текст заменён на «N B sha256=…», чего хватает, чтобы отличить
+// один запрос от другого и связать с логом.
 type LastPromptInfo struct {
-	Model          string    `json:"model"`
-	Endpoint       string    `json:"endpoint"`
-	PromptChars    int       `json:"prompt_chars"`
-	PromptTokens   int       `json:"prompt_tokens"`
-	NCtxOverride   int       `json:"n_ctx_override"`
-	NCtxLoaded     int       `json:"n_ctx_loaded"`
-	HasTools       bool      `json:"has_tools"`
-	Status         string    `json:"status"`
-	Timestamp      time.Time `json:"timestamp"`
-	PromptHead     string    `json:"prompt_head"`
-	PromptTail     string    `json:"prompt_tail"`
-	PromptLinesHint int      `json:"prompt_lines_hint"`
-	Error          string    `json:"error,omitempty"`
+	Model           string    `json:"model"`
+	Endpoint        string    `json:"endpoint"`
+	PromptChars     int       `json:"prompt_chars"`
+	PromptTokens    int       `json:"prompt_tokens"`
+	NCtxOverride    int       `json:"n_ctx_override"`
+	NCtxLoaded      int       `json:"n_ctx_loaded"`
+	HasTools        bool      `json:"has_tools"`
+	Status          string    `json:"status"`
+	Timestamp       time.Time `json:"timestamp"`
+	PromptHead      string    `json:"prompt_head"`
+	PromptTail      string    `json:"prompt_tail"`
+	PromptLinesHint int       `json:"prompt_lines_hint"`
+	Error           string    `json:"error,omitempty"`
 	// 2026-07-01: reasoning-поля. Для reasoning-моделей (qwen3.5/qwen3.6/deepseek-r1/gemma-4)
 	// разделяем output на (reasoning, content) и фиксируем размеры в snapshot'е.
 	// Это помогает диагностировать случаи, когда модель сгенерировала много reasoning-токенов
 	// и упёрлась в n_predict.
-	ReasoningChars  int    `json:"reasoning_chars,omitempty"`
-	ContentChars    int    `json:"content_chars,omitempty"`
-	ReasoningHead   string `json:"reasoning_head,omitempty"`
-	ContentHead     string `json:"content_head,omitempty"`
-	ReasoningTail   string `json:"reasoning_tail,omitempty"`
-	ContentTail     string `json:"content_tail,omitempty"`
-	UnclosedThink   bool   `json:"unclosed_think,omitempty"` // true если модель не закрыла <think>
+	ReasoningChars int    `json:"reasoning_chars,omitempty"`
+	ContentChars   int    `json:"content_chars,omitempty"`
+	ReasoningHead  string `json:"reasoning_head,omitempty"`
+	ContentHead    string `json:"content_head,omitempty"`
+	ReasoningTail  string `json:"reasoning_tail,omitempty"`
+	ContentTail    string `json:"content_tail,omitempty"`
+	UnclosedThink  bool   `json:"unclosed_think,omitempty"` // true если модель не закрыла <think>
+	// TextRedacted — R761: в Head/Tail отпечатки, а не текст (значит, оператор не
+	// давал согласия на тексты). Без этого флага диагност не отличит «пустой
+	// prompt» от «текст скрыт».
+	TextRedacted bool `json:"text_redacted,omitempty"`
 }
 
 // lastPromptMu защищает lastPromptSnapshot от concurrent read/write.
@@ -210,13 +223,20 @@ func recordLastPrompt(model, endpoint, prompt string, promptTokens, nCtxOverride
 	const headMax = 512
 	const tailMax = 256
 
+	// R761: текст промпта — только при явном согласии оператора. По умолчанию в
+	// Head лежит «N B sha256=…», а Tail пуст: хвост ничего не добавляет к
+	// отпечатку, зато именно в хвосте обычно оказывается последний вопрос клиента.
 	var head, tail string
 	if prompt != "" {
-		if len(prompt) <= headMax+tailMax {
-			head = prompt
+		if redact.TextAllowed() {
+			if len(prompt) <= headMax+tailMax {
+				head = prompt
+			} else {
+				head = prompt[:headMax]
+				tail = prompt[len(prompt)-tailMax:]
+			}
 		} else {
-			head = prompt[:headMax]
-			tail = prompt[len(prompt)-tailMax:]
+			head = redact.Summary(prompt)
 		}
 	}
 
@@ -227,19 +247,20 @@ func recordLastPrompt(model, endpoint, prompt string, promptTokens, nCtxOverride
 	}
 
 	info := &LastPromptInfo{
-		Model:          model,
-		Endpoint:       endpoint,
-		PromptChars:    len(prompt),
-		PromptTokens:   promptTokens,
-		NCtxOverride:   nCtxOverride,
-		NCtxLoaded:     nCtxLoaded,
-		HasTools:       hasTools,
-		Status:         status,
-		Timestamp:      time.Now().UTC(),
-		PromptHead:     head,
-		PromptTail:     tail,
+		Model:           model,
+		Endpoint:        endpoint,
+		PromptChars:     len(prompt),
+		PromptTokens:    promptTokens,
+		NCtxOverride:    nCtxOverride,
+		NCtxLoaded:      nCtxLoaded,
+		HasTools:        hasTools,
+		Status:          status,
+		Timestamp:       time.Now().UTC(),
+		PromptHead:      head,
+		PromptTail:      tail,
 		PromptLinesHint: linesHint,
-		Error:          errStr,
+		Error:           errStr,
+		TextRedacted:    !redact.TextAllowed(),
 	}
 
 	lastPromptMu.Lock()

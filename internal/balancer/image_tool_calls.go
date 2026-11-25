@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/internal/imagetool"
+	"ollama-loadbalancer/pkg/redact"
 	"ollama-loadbalancer/pkg/strutil"
 	"strconv"
 	"strings"
@@ -193,15 +194,33 @@ func decodeToolArguments(raw string) (map[string]interface{}, error) {
 			return nested, nil
 		}
 	}
-	return nil, fmt.Errorf(i18n.T("balancer.image_tool.args_not_json"), shortForLog(trimmed))
+	return nil, fmt.Errorf(i18n.T("balancer.image_tool.args_not_json"), clipForError(trimmed))
 }
 
-// shortForLog — обрезать аргументы для текста ошибки (они уходят модели).
-func shortForLog(s string) string {
+// clipForError — обрезать аргументы для ТЕКСТА ОШИБКИ (он уходит модели, не в лог).
+//
+// R761: разделено с shortForLog намеренно. Текст ошибки видит модель-клиент, и там
+// обрезанный фрагмент полезен («это не JSON»), а в журнале тот же фрагмент — это
+// содержимое вызова. Раньше обе задачи делала одна функция, поэтому выбор стоял
+// между «потерять текст в ошибке» и «утечь текстом в лог».
+func clipForError(s string) string {
 	if len(s) > 200 {
 		return s[:200] + "…"
 	}
 	return s
+}
+
+// shortForLog — представление строки для лога.
+//
+// R761: по умолчанию длина и отпечаток, а не текст. Через эту функцию в журнал
+// уходили начало ответа модели и текст промпта (image_tool_loop_ollama.go:127,212).
+// Текст возвращается только при явном согласии оператора
+// (LB_ALLOW_SENSITIVE_LOG_TEXT=1).
+func shortForLog(s string) string {
+	if !redact.TextAllowed() {
+		return redact.Summary(s)
+	}
+	return clipForError(s)
 }
 
 func stringField(doc map[string]interface{}, key string) string {

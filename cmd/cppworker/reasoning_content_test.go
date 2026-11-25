@@ -11,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // ============================================================
@@ -267,8 +269,15 @@ func TestStreamState_ProgressiveContent(t *testing.T) {
 	if snap.ContentChars != 5 {
 		t.Errorf("snapshot content_chars=%d, want 5", snap.ContentChars)
 	}
-	if snap.ContentHead != "hello" {
-		t.Errorf("snapshot content_head=%q, want \"hello\"", snap.ContentHead)
+	// R761: содержимое в снапшоте — либо текст (с согласием), либо отпечаток.
+	// Проверяем оба режима: «молча пусто» и «молча текст» одинаково плохи.
+	t.Setenv(redact.AllowTextEnv, "")
+	if got := st.Snapshot().ContentHead; got != redact.Summary("hello") {
+		t.Errorf("snapshot content_head без согласия=%q, want отпечаток", got)
+	}
+	t.Setenv(redact.AllowTextEnv, "1")
+	if got := st.Snapshot().ContentHead; got != "hello" {
+		t.Errorf("snapshot content_head=%q, want \"hello\"", got)
 	}
 }
 
@@ -448,6 +457,17 @@ func TestResolveNPredict_EmptyModelName(t *testing.T) {
 // ============================================================
 
 func TestHeadTail(t *testing.T) {
+	// R761: по умолчанию превью — длина и отпечаток, а не текст ответа модели.
+	t.Setenv(redact.AllowTextEnv, "")
+	if got := headString("hello", 10); got != redact.Summary("hello") {
+		t.Errorf("headString без согласия → %q, want отпечаток %q", got, redact.Summary("hello"))
+	}
+	if got := tailString("hello world", 5); got != "" {
+		t.Errorf("tailString без согласия → %q, want пусто (хвост ничего не добавляет)", got)
+	}
+
+	// С явным согласием оператора — прежнее поведение (текст).
+	t.Setenv(redact.AllowTextEnv, "1")
 	if got := headString("hello", 10); got != "hello" {
 		t.Errorf("headString short → %q, want \"hello\"", got)
 	}

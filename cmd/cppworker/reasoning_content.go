@@ -32,6 +32,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // ============================================================
@@ -914,6 +916,12 @@ func (st *ReasoningStreamState) Snapshot() ReasoningSnapshot {
 // ============================================================
 
 func headString(s string, n int) string {
+	// R761: превью вывода — это текст ответа модели (и размышлений). В журнал и в
+	// диагностический ZIP он попадает только при явном согласии оператора
+	// (LB_ALLOW_SENSITIVE_LOG_TEXT=1); по умолчанию — длина и отпечаток.
+	if !redact.TextAllowed() {
+		return redact.Summary(s)
+	}
 	if len(s) <= n {
 		return s
 	}
@@ -921,6 +929,9 @@ func headString(s string, n int) string {
 }
 
 func tailString(s string, n int) string {
+	if !redact.TextAllowed() {
+		return "" // хвост ничего не добавляет к отпечатку из headString
+	}
 	if len(s) <= n {
 		return s
 	}

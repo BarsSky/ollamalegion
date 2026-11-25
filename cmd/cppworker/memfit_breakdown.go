@@ -53,6 +53,13 @@ type memoryBreakdown struct {
 	KVPerToken  int
 	Stage       string
 
+	// R760: единицы. Без них «gpu_layers 24 из 48» невозможно разобрать: это
+	// 24 визита из 49 единиц, покрывающие 0 блоков с весами (loop-схема).
+	Visits          int
+	PhysicalLayers  int
+	GPUWeightBlocks int
+	LayerUnitsNote  string
+
 	// Mmap — веса считались файловым кэшем (R396). Раньше правило в шапке файла
 	// («при use_mmap веса CPU вытесняемы, KV — нет») было только текстом: расчёт
 	// всё равно требовал резидентности весов и отказывал в окне, которое загрузка
@@ -86,7 +93,22 @@ func buildMemoryBreakdown(budget memfit.Budget, v memfit.Verdict, rpcDevices int
 		KVPerToken:    int(v.KVPerToken),
 		Stage:         string(v.Stage),
 		Mmap:          v.Mmap,
+		// R760: единицы слоёв — в отчёт, а не только в лог.
+		Visits:          v.Visits,
+		PhysicalLayers:  v.PhysicalLayers,
+		GPUWeightBlocks: v.GPUPhysicalLayers,
+		LayerUnitsNote:  layerUnitsNoteR760(v),
 	}
+}
+
+// layerUnitsNoteR760 — одна фраза про единицы, когда они РАСХОДЯТСЯ (loop-схема).
+// У обычной модели визиты и блоки совпадают, и пояснять нечего — пустая строка.
+func layerUnitsNoteR760(v memfit.Verdict) string {
+	if v.Visits <= v.PhysicalLayers {
+		return ""
+	}
+	return fmt.Sprintf("loop-схема: %d блоков с весами, %d слоёв-исполнений (n_gpu_layers считается с выходным слоем: %d); на GPU сейчас %d блок(ов)",
+		v.PhysicalLayers, v.Visits, v.TotalLayers, v.GPUPhysicalLayers)
 }
 
 // Fields — машинночитаемая раскладка для тела 422 (и для load_failures).
@@ -115,6 +137,11 @@ func (m memoryBreakdown) Fields() map[string]interface{} {
 		"kv_per_token":    m.KVPerToken,
 		"stage":           m.Stage,
 		"mmap_weights":    m.Mmap,
+		// R760: единицы слоёв. Ключи новые, поэтому старые читатели не ломаются.
+		"visits":            m.Visits,
+		"physical_layers":   m.PhysicalLayers,
+		"gpu_weight_blocks": m.GPUWeightBlocks,
+		"layer_units_note":  m.LayerUnitsNote,
 	}
 }
 
@@ -157,6 +184,9 @@ func (m memoryBreakdown) Text() string {
 		m.GPUKVMB+m.CPUKVMB, m.GPUKVMB, m.CPUKVMB, m.KVPerToken, float64(m.KVPerToken)/1024.0)
 	fmt.Fprintf(&b, "; usable for KV: VRAM %d MB, RAM %d MB; plan gpu_layers %d/%d, stage %s",
 		m.UsableVRAMMB, m.UsableRAMMB, m.GPULayers, m.TotalLayers, m.Stage)
+	if m.LayerUnitsNote != "" {
+		fmt.Fprintf(&b, "; %s", m.LayerUnitsNote)
+	}
 	if m.Mmap {
 		b.WriteString("; weights via mmap (file-backed, RAM counts KV only)")
 	}

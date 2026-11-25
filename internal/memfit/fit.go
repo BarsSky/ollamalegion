@@ -33,6 +33,12 @@ const (
 	ReasonRAMShort          ReasonCode = "not_enough_ram_for_cpu_part"
 	ReasonRequestedSplit    ReasonCode = "requested_gpu_layers_do_not_fit"
 	ReasonKVQuantLever      ReasonCode = "kv_quantization_would_make_it_fit"
+	// ReasonLayerUnitsLegacy — запрошенное число совпало с числом ФИЗИЧЕСКИХ
+	// блоков у loop-модели, где визитов больше. Это значение из прежних единиц
+	// (план в блоках): оно означает не «все слои», а «серединку», и веса при нём
+	// почти не попадают на GPU. Код существует, чтобы расхождение единиц было
+	// видно в вердикте, логе и диагностике, а не выяснялось по низкому GPU %.
+	ReasonLayerUnitsLegacy ReasonCode = "gpu_layers_in_physical_units"
 )
 
 type Reason struct {
@@ -61,10 +67,14 @@ type Request struct {
 // Verdict — структурированный результат. Один и тот же объект питает HTTP-ответ,
 // лог, /api/models, load_failure.diagnostics и уведомление в WebUI.
 type Verdict struct {
-	Stage       Stage
-	KVType      KVType
-	GPULayers   int
-	TotalLayers int
+	// Сначала поля с указателями (slice/string), затем 8-байтные, затем bool —
+	// порядок держит govet fieldalignment (R760: добавлены поля единиц слоёв).
+	Reasons []Reason
+
+	Stage  Stage
+	KVType KVType
+
+	Suggestion string
 
 	KVPerToken Bytes
 	KVTotal    Bytes
@@ -78,9 +88,21 @@ type Verdict struct {
 	UsableVRAM Bytes
 	UsableRAM  Bytes
 
-	// Mmap — веса считались как файловый кэш (см. Policy.WeightsMmap). В логе и
-	// в диагностике это объясняет, почему cpuWeights не вошли в проверку RAM.
-	Mmap bool
+	// GPULayers — сколько ЕДИНИЦ ОФФЛОАДА просить у llama.cpp. Это n_gpu_layers
+	// как он есть: визиты + выходной слой, отсчёт с конца. Ровно это число уходит
+	// в загрузку, поэтому в вердикте оно обязано быть в тех же единицах.
+	GPULayers int
+	// TotalLayers — максимум для GPULayers (LayerMap.MaxOffloadUnits): визиты + 1.
+	TotalLayers int
+	// PhysicalLayers — блоков С ВЕСАМИ (<arch>.block_count). У обычной модели
+	// совпадает с TotalLayers-1, у loop-схемы меньше визитов.
+	PhysicalLayers int
+	// Visits — послойных исполнений (llama.cpp n_layer_all).
+	Visits int
+	// GPUPhysicalLayers — сколько блоков с весами реально окажется на GPU при
+	// этом GPULayers. Именно их веса и попали в GPUWeights; при GPULayers больше
+	// Visits все блоки уже на GPU, и расти может только KV.
+	GPUPhysicalLayers int
 
 	// MaxExactFitCtx — потолок n_ctx для загрузки ЦЕЛИКОМ в VRAM.
 	// MaxHardCtx — наибольший n_ctx, который реально помещается на этом железе.
@@ -92,10 +114,11 @@ type Verdict struct {
 	// «VRAM неизвестна» и «веса не влезают» (план, V1).
 	MaxExactFitCtx int
 	MaxHardCtx     int
-	CeilingsKnown  bool
 
-	Reasons    []Reason
-	Suggestion string
+	// Mmap — веса считались как файловый кэш (см. Policy.WeightsMmap). В логе и
+	// в диагностике это объясняет, почему cpuWeights не вошли в проверку RAM.
+	Mmap          bool
+	CeilingsKnown bool
 }
 
 func (v Verdict) Fits() bool {
@@ -131,6 +154,9 @@ func (v Verdict) String() string {
 	fmt.Fprintf(&b, "stage=%s kv=%s weights=%s kv_total=%s", v.Stage, v.KVType, v.Weights, v.KVTotal)
 	fmt.Fprintf(&b, " mmap_weights=%v", v.Mmap)
 	fmt.Fprintf(&b, " gpu_layers=%d/%d", v.GPULayers, v.TotalLayers)
+	// Единицы видны в одной строке: без них «24 из 48» невозможно отличить от
+	// «24 визитов из 49» — а это и был дефект слоёв (R760).
+	fmt.Fprintf(&b, " gpu_weight_blocks=%d/%d visits=%d", v.GPUPhysicalLayers, v.PhysicalLayers, v.Visits)
 	fmt.Fprintf(&b, " vram_used=%s/%s ram_used=%s/%s",
 		v.GPUWeights+v.GPUKV, v.UsableVRAM, v.CPUWeights+v.CPUKV, v.UsableRAM)
 	fmt.Fprintf(&b, " max_exact_fit_n_ctx=%d max_hard_n_ctx=%d", v.MaxExactFitCtx, v.MaxHardCtx)
@@ -159,8 +185,18 @@ type split struct {
 	fits     bool
 }
 
-// computeSplit — единственный предикат. Сплит пропорционален числу слоёв: так
-// делит llama.cpp (веса и KV уезжают на CPU вместе со слоями).
+// computeSplit — единственный предикат.
+//
+// Раскладка ищется по РАЗМЕРУ ОФФЛОАДА в единицах llama.cpp (n_gpu_layers), а не
+// «долей блоков»: только так решение о слоях и решение о памяти — одно и то же.
+// Внутри сплита две разные величины:
+//
+//	веса — по ФИЗИЧЕСКИМ блокам (их покрывает оффлоад, см. LayerMap.OffloadedPhysicalLayers);
+//	KV   — по ВИЗИТАМ (свой слот кэша на каждое исполнение, inkling2-loop.cpp:66).
+//
+// Прежняя формула «g = NLayers × VRAM / total» молча предполагала, что оба счёта
+// совпадают. У loop-схемы они не совпадают (24 блока против 48 визитов), и план
+// уезжал на CPU целиком — живой стенд: GPU 16 %, 9 GB VRAM свободно.
 func computeSplit(m ModelSpec, ctx int, kv KVType, b Budget, p Policy) split {
 	var s split
 	if !m.Complete() {
@@ -179,28 +215,36 @@ func computeSplit(m ModelSpec, ctx int, kv KVType, b Budget, p Policy) split {
 	s.kvTotal = KVTotalBytes(m, kv, ctx)
 	s.total = m.SizeBytes + s.kvTotal
 
+	lm := m.LayerMap()
 	uv, ur := b.UsableVRAM(p), b.UsableRAM(p)
 
 	if s.total <= uv {
 		s.exactFit = true
 		s.fits = true
-		s.g = m.NLayers
+		// Полный оффлоад — это ВСЕ единицы (визиты + выходной слой), а не число
+		// физических блоков: при меньшем значении блок 0 и часть визитов остаются
+		// на CPU даже когда места хватает с запасом.
+		s.g = lm.MaxOffloadUnits()
 		s.gpuWeights, s.gpuKV = m.SizeBytes, s.kvTotal
 		return s
 	}
 
-	gMax := 0
-	if uv > 0 {
-		gMax = int(int64(m.NLayers) * int64(uv) / int64(s.total))
-		if gMax > m.NLayers {
-			gMax = m.NLayers
+	// Наибольшая раскладка, которая влезает в VRAM. Граница монотонна по units
+	// (покрытие блоков не убывает, KV растёт линейно), поэтому бинарный поиск даёт
+	// ровно тот же ответ, что перебор, но за log(units) вместо units.
+	lo, hi := 0, lm.MaxOffloadUnits()
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if gw, gk := gpuPart(m, s.kvTotal, mid); gw+gk <= uv {
+			lo = mid
+		} else {
+			hi = mid - 1
 		}
 	}
-	s.g = gMax
-	s.gpuWeights = m.SizeBytes.Scale(int64(gMax), int64(m.NLayers))
-	s.cpuWeights = m.SizeBytes - s.gpuWeights
-	s.gpuKV = s.kvTotal.Scale(int64(gMax), int64(m.NLayers))
-	s.cpuKV = s.kvTotal - s.gpuKV
+	s.g = lo
+	s.gpuWeights, s.gpuKV = gpuPart(m, s.kvTotal, lo)
+	s.cpuWeights = m.SizeBytes.Sub(s.gpuWeights)
+	s.cpuKV = s.kvTotal.Sub(s.gpuKV)
 	// R396 (2026-11-04): предикат по RAM.
 	//
 	// cpuWeights считаются РЕЗИДЕНТНЫМИ только без mmap. С mmap веса на CPU —
@@ -214,6 +258,25 @@ func computeSplit(m ModelSpec, ctx int, kv KVType, b Budget, p Policy) split {
 	}
 	s.fits = residentCPUWeights+s.cpuKV <= ur
 	return s
+}
+
+// gpuPart — что именно уедет на GPU при раскладке из units единиц оффлоада.
+//
+// Единственное место, где единицы оффлоада превращаются в байты. Веса делятся по
+// физическим блокам (веса ядра цикла переиспользуются — «веса × визиты» был бы
+// двойной счёт), KV — по визитам.
+func gpuPart(m ModelSpec, kvTotal Bytes, units int) (weights, kv Bytes) {
+	if units <= 0 {
+		return 0, 0
+	}
+	lm := m.LayerMap()
+	num, den := lm.WeightShare(units)
+	weights = m.SizeBytes.Scale(num, den)
+	kv = kvTotal.Scale(int64(units), int64(lm.Visits))
+	if kv > kvTotal {
+		kv = kvTotal
+	}
+	return weights, kv
 }
 
 // Ceilings — потолки n_ctx для этой модели и этого железа.
@@ -271,13 +334,16 @@ func Ceilings(m ModelSpec, kv KVType, b Budget, p Policy) (exactFitCtx, hardCtx 
 // поведение проверяется golden-тестами на реальных числах железа.
 func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	kvType := req.KVType.Normalize()
+	lm := m.LayerMap()
 	v := Verdict{
-		KVType:      kvType,
-		TotalLayers: m.NLayers,
-		Weights:     m.SizeBytes,
-		UsableVRAM:  b.UsableVRAM(p),
-		UsableRAM:   b.UsableRAM(p),
-		Mmap:        p.WeightsMmap,
+		KVType:         kvType,
+		TotalLayers:    lm.MaxOffloadUnits(),
+		PhysicalLayers: lm.Physical,
+		Visits:         lm.Visits,
+		Weights:        m.SizeBytes,
+		UsableVRAM:     b.UsableVRAM(p),
+		UsableRAM:      b.UsableRAM(p),
+		Mmap:           p.WeightsMmap,
 	}
 
 	if !m.Complete() {
@@ -340,16 +406,31 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	// Явное ограничение числа слоёв: считаем именно запрошенный вариант.
 	if req.GPULayers > 0 && req.GPULayers < s.g {
 		g := req.GPULayers
+		if max := lm.MaxOffloadUnits(); g > max {
+			g = max
+		}
 		v.GPULayers = g
-		v.GPUWeights = m.SizeBytes.Scale(int64(g), int64(m.NLayers))
-		v.CPUWeights = m.SizeBytes - v.GPUWeights
-		v.GPUKV = s.kvTotal.Scale(int64(g), int64(m.NLayers))
-		v.CPUKV = s.kvTotal - v.GPUKV
+		v.GPUWeights, v.GPUKV = gpuPart(m, s.kvTotal, g)
+		v.CPUWeights = m.SizeBytes.Sub(v.GPUWeights)
+		v.CPUKV = s.kvTotal.Sub(v.GPUKV)
 		s.gpuWeights, s.cpuWeights, s.gpuKV, s.cpuKV = v.GPUWeights, v.CPUWeights, v.GPUKV, v.CPUKV
-		s.fits = v.CPUWeights+v.CPUKV <= v.UsableRAM
+		residentCPUWeights := v.CPUWeights
+		if p.WeightsMmap {
+			residentCPUWeights = 0
+		}
+		s.fits = residentCPUWeights+v.CPUKV <= v.UsableRAM
 		v.Reasons = append(v.Reasons, Reason{ReasonRequestedSplit,
-			fmt.Sprintf("запрошено %d слоёв на GPU (по VRAM помещается %d)", req.GPULayers, s.g)})
+			fmt.Sprintf("запрошено %d единиц оффлоада из %d (по VRAM помещается %d)", g, v.TotalLayers, s.g)})
+		// Миграционная защита (R760): у loop-модели «все слои» в прежних единицах —
+		// это число ФИЗИЧЕСКИХ блоков, и как визиты оно означает лишь часть
+		// раскладки. Не переинтерпретируем запрос, но фиксируем расхождение.
+		if g == lm.Physical && lm.Looped() {
+			v.Reasons = append(v.Reasons, Reason{ReasonLayerUnitsLegacy,
+				fmt.Sprintf("%d — это число блоков с весами, а слоёв-исполнений %d: на GPU уйдёт %d блок(ов); полный оффлоад — %d",
+					g, lm.Visits, lm.OffloadedPhysicalLayers(g), lm.MaxOffloadUnits())})
+		}
 	}
+	v.GPUPhysicalLayers = lm.OffloadedPhysicalLayers(v.GPULayers)
 
 	if s.exactFit {
 		v.Stage = StageExactFit
@@ -391,8 +472,8 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 				req.Ctx, v.CPUWeights, v.CPUKV, v.UsableRAM)
 		} else {
 			v.Stage = StagePartial
-			v.Suggestion = fmt.Sprintf("n_ctx=%d помещается с частичным оффлоадом: %d/%d слоёв на GPU, остальное в RAM.",
-				req.Ctx, v.GPULayers, m.NLayers)
+			v.Suggestion = fmt.Sprintf("n_ctx=%d помещается с частичным оффлоадом: %d/%d единиц на GPU (блоков с весами на GPU %d из %d), остальное в RAM.",
+				req.Ctx, v.GPULayers, v.TotalLayers, v.GPUPhysicalLayers, v.PhysicalLayers)
 		}
 		return v
 	}

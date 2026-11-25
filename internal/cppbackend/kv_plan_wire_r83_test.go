@@ -86,9 +86,14 @@ func TestGetModelMetaResolved_ClientNameFindsGGUF(t *testing.T) {
 		RAMReserve:  memfit.MiBOf(4096),
 	}
 	v := memfit.Evaluate(spec, memfit.Request{Ctx: 65536, KVType: memfit.KVQ4, GPULayers: -1}, budget, MemfitPolicy())
-	if v.Stage != memfit.StageExactFit || v.GPULayers != 42 {
+	// R760: полный оффлоад — 43 единицы (42 блока + выходной слой), а не 42:
+	// при значении, равном числу блоков, первый блок остаётся на CPU.
+	if v.Stage != memfit.StageExactFit || v.GPULayers != 43 {
 		t.Errorf("на числах стенда должен быть полный оффлоад: stage=%s layers=%d\n  %s",
 			v.Stage, v.GPULayers, v.String())
+	}
+	if v.GPUPhysicalLayers != 42 {
+		t.Errorf("на GPU обязаны быть все 42 блока с весами, получено %d", v.GPUPhysicalLayers)
 	}
 }
 
@@ -190,8 +195,9 @@ func TestApplyKVPlanToSpec_AllowsFullOffloadOn3070(t *testing.T) {
 	withPlan := MemfitSpecFromValues("gemma-4-E4B-it-Q4_K_M", 4215695776, 42, 8, 2, 2560, 0, 0, 0)
 	applyKVPlanToSpec(&withPlan, gemma4MetaForPlan())
 	v := memfit.Evaluate(withPlan, memfit.Request{Ctx: 65536, KVType: memfit.KVQ4, GPULayers: -1}, budget, policy)
-	if v.Stage != memfit.StageExactFit || v.GPULayers != 42 {
-		t.Errorf("с раскладкой KV: stage=%s layers=%d, want exact_fit/42\n  %s", v.Stage, v.GPULayers, v.String())
+	// R760: 43 = 42 блока + выходной слой (единицы n_gpu_layers).
+	if v.Stage != memfit.StageExactFit || v.GPULayers != 43 {
+		t.Errorf("с раскладкой KV: stage=%s layers=%d, want exact_fit/43\n  %s", v.Stage, v.GPULayers, v.String())
 	}
 
 	without := MemfitSpecFromValues("gemma-4-E4B-it-Q4_K_M", 4215695776, 42, 8, 2, 2560, 0, 0, 0)

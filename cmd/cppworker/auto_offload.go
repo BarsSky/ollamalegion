@@ -155,6 +155,12 @@ func memfitGPULayersForModel(m cppbackend.ModelInfo, kvCacheType string) (int, b
 		"stage", string(v.Stage),
 		"gpu_layers", layers,
 		"total_layers", v.TotalLayers,
+		// R760: единицы. «gpu_layers» — это n_gpu_layers llama.cpp (визиты + выходной
+		// слой), «weight_blocks» — сколько блоков С ВЕСАМИ из них реально на GPU.
+		// Без этих двух полей «24 из 48» невозможно отличить от «24 визитов из 49».
+		"visits", v.Visits,
+		"weight_blocks_on_gpu", v.GPUPhysicalLayers,
+		"weight_blocks_total", v.PhysicalLayers,
 		"vram_used_mb", (v.GPUWeights + v.GPUKV).MiB(),
 		"usable_vram_mb", v.UsableVRAM.MiB(),
 		"usable_ram_mb", v.UsableRAM.MiB(),

@@ -191,11 +191,16 @@ func TestEvaluate_Golden_Qwen38_On3070(t *testing.T) {
 }
 
 // TestEvaluate_Golden_Gemma4_On3070 — gemma-4 реально работает на этой карте:
-// 34/42 слоя на GPU, CPU-часть 1 406 MiB.
+// 34 блока с весами из 42 на GPU (35 единиц оффлоада из 43 — см. R760).
 func TestEvaluate_Golden_Gemma4_On3070(t *testing.T) {
 	v := Evaluate(gemma4, Request{Ctx: 32768, KVType: KVF16}, budget3070(), DefaultPolicy())
-	if v.Stage != StagePartial || v.GPULayers != 34 {
-		t.Errorf("gemma-4 на 3070: stage=%s layers=%d, want partial_offload/34\n  %s", v.Stage, v.GPULayers, v.String())
+	if v.Stage != StagePartial || v.GPULayers != 35 {
+		t.Errorf("gemma-4 на 3070: stage=%s layers=%d, want partial_offload/35\n  %s", v.Stage, v.GPULayers, v.String())
+	}
+	// Физическое покрытие прежнее: 34 блока из 42. Изменилась только ЕДИНИЦА —
+	// раньше «34» означало блоки, теперь это n_gpu_layers (блоки + выходной слой).
+	if v.GPUPhysicalLayers != 34 {
+		t.Errorf("блоков с весами на GPU = %d, want 34\n  %s", v.GPUPhysicalLayers, v.String())
 	}
 }
 
@@ -253,9 +258,11 @@ func TestEvaluate_Gemma4_KVSharing_AllowsFullOffload(t *testing.T) {
 	}
 
 	v := Evaluate(gemma4KVShared, Request{Ctx: 65536, KVType: KVQ4}, b, p)
-	if v.Stage != StageExactFit || v.GPULayers != gemma4KVShared.NLayers {
+	// R760: exact_fit — это NLayers+1 единиц оффлоада (включая выходной слой);
+	// все 42 блока с весами при этом действительно на GPU.
+	if v.Stage != StageExactFit || v.GPULayers != gemma4KVShared.NLayers+1 {
 		t.Errorf("KV-sharing учтён: stage=%s layers=%d, want exact_fit/%d\n  %s",
-			v.Stage, v.GPULayers, gemma4KVShared.NLayers, v.String())
+			v.Stage, v.GPULayers, gemma4KVShared.NLayers+1, v.String())
 	}
 
 	// Контроль: та же модель, но KV посчитан по всем слоям — как было до фикса.
@@ -313,9 +320,16 @@ func TestEvaluate_Golden_Qwen38_OnA10(t *testing.T) {
 	p := DefaultPolicy()
 
 	q4 := Evaluate(qwen38, Request{Ctx: 131072, KVType: KVQ4}, b, p)
-	if q4.Stage != StageExactFit || q4.GPULayers != qwen38.NLayers {
+	// R760: полный оффлоад — это NLayers+1 единиц, а не NLayers. llama.cpp считает
+	// n_gpu_layers как «слои + выходной слой» (src/llama-model.cpp:2640), и при
+	// значении, равном числу слоёв, первый блок остаётся на CPU.
+	if q4.Stage != StageExactFit || q4.GPULayers != qwen38.NLayers+1 {
 		t.Errorf("A10 131072 q4_0: stage=%s layers=%d, want exact_fit/%d\n  %s",
-			q4.Stage, q4.GPULayers, qwen38.NLayers, q4.String())
+			q4.Stage, q4.GPULayers, qwen38.NLayers+1, q4.String())
+	}
+	if q4.GPUPhysicalLayers != qwen38.NLayers {
+		t.Errorf("полный оффлоад обязан покрывать все блоки с весами: %d из %d",
+			q4.GPUPhysicalLayers, qwen38.NLayers)
 	}
 
 	f16 := Evaluate(qwen38, Request{Ctx: 131072, KVType: KVF16}, b, p)
@@ -341,8 +355,9 @@ func TestEvaluate_ExactFit_LargeVRAM(t *testing.T) {
 	b := budget3070()
 	b.VRAMFree = MiBOf(49152) // 48 GiB
 	v := Evaluate(qwen38, Request{Ctx: 32768, KVType: KVF16}, b, DefaultPolicy())
-	if v.Stage != StageExactFit || v.GPULayers != qwen38.NLayers {
-		t.Errorf("stage=%s layers=%d, want exact_fit/%d\n  %s", v.Stage, v.GPULayers, qwen38.NLayers, v.String())
+	// R760: +1 — выходной слой в единицах n_gpu_layers (llama-model.cpp:2640).
+	if v.Stage != StageExactFit || v.GPULayers != qwen38.NLayers+1 {
+		t.Errorf("stage=%s layers=%d, want exact_fit/%d\n  %s", v.Stage, v.GPULayers, qwen38.NLayers+1, v.String())
 	}
 	if v.CPUWeights != 0 || v.CPUKV != 0 {
 		t.Errorf("при exact_fit CPU-часть обязана быть нулевой: weights=%s kv=%s", v.CPUWeights, v.CPUKV)

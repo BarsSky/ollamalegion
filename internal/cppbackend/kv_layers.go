@@ -174,6 +174,11 @@ type KVPlan struct {
 	Exact bool
 	// Source — KVPlanSourcePlan или KVPlanSourceFlat (см. константы выше).
 	Source string
+	// Slots — сколько всего слотов кэша у модели: у обычной это число блоков, у
+	// loop-схемы — число ВИЗИТОВ (llama.cpp n_layer_all). Это те же единицы, в
+	// которых llama.cpp считает n_gpu_layers, поэтому слоты и единицы оффлоада
+	// обязаны совпадать: сторож — TestKVPlanSlotsMatchOffloadUnitsR760.
+	Slots int
 }
 
 // KVLayers — сколько всего слоёв держат кэш (глобальные + SWA).
@@ -275,6 +280,7 @@ func (p KVPlan) WireKVPlanFieldsR707() map[string]interface{} {
 		"kv_plan_source":   source,
 		"kv_plan_exact":    p.Exact,
 		"kv_layers":        p.KVLayers(),
+		"kv_slots":         p.Slots,
 		"kv_global_layers": p.GlobalLayers,
 		"kv_swa_layers":    p.SWALayers,
 		"kv_swa_window":    p.SWAWindow,
@@ -372,20 +378,14 @@ func kvPlanFor(in KVPlanInput) KVPlan {
 	// KV (c/llama.cpp/src/models/inkling2-loop.cpp:16-30, models.h:2557-2565,
 	// post_arch_tensors там же :65-69). Ширины и SWA-флаг берутся по ФИЗИЧЕСКОМУ
 	// слою (layer_phys, inkling2-loop.cpp:3-5) — он и хранит веса.
-	kvSlots := in.NLayers
-	physOf := func(il int) int { return il }
-	if strings.HasSuffix(lower, "_loop") &&
-		in.LoopCount >= 2 && in.LoopCoreStart > 0 &&
-		in.LoopCoreEnd > in.LoopCoreStart && in.LoopCoreEnd <= in.NLayers {
-		core := in.LoopCoreEnd - in.LoopCoreStart
-		kvSlots = in.NLayers + (in.LoopCount-1)*core
-		physOf = func(il int) int {
-			if il < in.NLayers {
-				return il
-			}
-			return in.LoopCoreStart + (il-in.NLayers)%core
-		}
-	}
+	//
+	// R760: арифметика визитов живёт в memfit.NewLayerMap — там же, где планировщик
+	// памяти берёт единицы оффлоада. Пока правило было записано дважды (здесь и в
+	// плане), KV считался по 48 слотам, а n_gpu_layers получал 24 «слоя» — и модель
+	// целиком уезжала на CPU при свободной VRAM.
+	layerMap := memfit.NewLayerMap(in.Arch, in.NLayers, in.LoopCount, in.LoopCoreStart, in.LoopCoreEnd)
+	kvSlots := layerMap.Visits
+	physOf := layerMap.PhysicalOfVisit
 
 	// 2. Сколько слотов держат кэш и по какому правилу.
 	if kvLayersArchs[lower] && !in.HasExplicitRecurrentList {
@@ -400,6 +400,7 @@ func kvPlanFor(in KVPlanInput) KVPlan {
 			GlobalKVHeads:  in.NKvHeads,
 			Exact:          exact,
 			Source:         KVPlanSourcePlan,
+			Slots:          kvSlots,
 		}
 	}
 
@@ -476,6 +477,7 @@ func kvPlanFor(in KVPlanInput) KVPlan {
 		SWAWindow:      in.SWAWindow,
 		Exact:          exact,
 		Source:         planSource,
+		Slots:          kvSlots,
 	}
 	if swa > 0 {
 		plan.SWAHeadDim = in.SWAKeyLength

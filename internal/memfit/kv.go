@@ -6,9 +6,13 @@ package memfit
 type ModelSpec struct {
 	// Name — внешнее имя модели (для сообщений и трассировки), не участвует в расчёте.
 	Name string
+	// Arch — general.architecture. Нужна для loop-схемы: от суффикса _loop зависит,
+	// сколько у модели исполнений на один физический блок (LayerMap).
+	Arch string
 	// SizeBytes — размер .gguf = все веса модели (сумма тензоров).
 	SizeBytes Bytes
-	// NLayers — все блоки модели (n_layer_all из <arch>.block_count).
+	// NLayers — блоки С ВЕСАМИ (<arch>.block_count). НЕ «n_layer» llama.cpp у
+	// loop-схемы: там n_layer_all — визиты, а их больше (см. LayerMap.Visits).
 	NLayers int
 	// KVLayers — сколько слоёв РЕАЛЬНО хранят KV-кэш. У гибридных моделей
 	// (qwen35/qwen3next) рекуррентные слои KV не имеют: у Qwen3.8-27B это 17 из 65.
@@ -36,14 +40,26 @@ type ModelSpec struct {
 	KVSWALayers int
 	SWAWindow   int
 	SWAHeadDim  int
+
+	// Loop-схема (inkling2_loop): <arch>.num_loops / <arch>.loop.core_start /
+	// <arch>.loop.core_end. Ядро цикла исполняется LoopCount раз, поэтому визитов
+	// больше, чем блоков с весами (LayerMap). Нули — обычная модель.
+	LoopCoreStart int
+	LoopCoreEnd   int
+	LoopCount     int
 }
 
 // EffectiveKVLayers — сколько слоёв считать хранящими KV (0 → верхняя оценка).
+//
+// Верхняя оценка — ЧИСЛО ВИЗИТОВ, а не физических блоков: у loop-схемы каждый
+// визит держит свой слот кэша (inkling2-loop.cpp:66 — «each cache slot keeps its
+// own KV»). Пока здесь стоял NLayers, для Inkling-2 KV занижался вдвое (24 вместо
+// 48 слотов) — то есть стадия «влезает» разрешала переподписку VRAM.
 func (m ModelSpec) EffectiveKVLayers() int {
 	if m.KVLayers > 0 {
 		return m.KVLayers
 	}
-	return m.NLayers
+	return m.LayerMap().Visits
 }
 
 // EffectiveKVHeadDim — размер головы KV (0 → NEmbd/NHeads).

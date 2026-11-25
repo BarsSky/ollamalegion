@@ -716,6 +716,10 @@ func MemfitSpecFromMeta(name string, meta *GGUFModelMeta) memfit.ModelSpec {
 	if plan.GlobalHeadDim > 0 {
 		spec.KVHeadDim = plan.GlobalHeadDim
 	}
+	// R760: loop-схема. Без неё memfit считает визиты равными блокам с весами, и
+	// план из 24 «слоёв» уходит в n_gpu_layers как 24 из 48 визитов — при отсчёте
+	// llama.cpp с конца это ноль блоков на GPU.
+	applyLoopSchemaToSpec(&spec, meta.Architecture, meta.LoopCount, meta.LoopCoreStart, meta.LoopCoreEnd)
 	return spec
 }
 
@@ -776,6 +780,25 @@ func applyKVPlanToSpec(spec *memfit.ModelSpec, meta *GGUFModelMeta) {
 	spec.KVSWALayers = plan.SWALayers
 	spec.SWAWindow = plan.SWAWindow
 	spec.SWAHeadDim = plan.SWAHeadDim
+	// R760: loop-схема — та же метаинформация, что и раскладка KV, поэтому
+	// переносится здесь же: иначе memfit считал бы визиты равными блокам, а это
+	// ровно то расхождение единиц, из-за которого модель уезжала на CPU.
+	applyLoopSchemaToSpec(spec, meta.Architecture, meta.LoopCount, meta.LoopCoreStart, meta.LoopCoreEnd)
+}
+
+// applyLoopSchemaToSpec — R760: перенести loop-схему в спецификацию памяти.
+//
+// Архитектура + три ключа (<arch>.num_loops / loop.core_start / loop.core_end) —
+// всё, что нужно memfit.LayerMap, чтобы отличить «блоки с весами» от «визитов».
+// Пустая архитектура или единичный проход оставляют спеку как есть (обычная модель).
+func applyLoopSchemaToSpec(spec *memfit.ModelSpec, arch string, loopCount, loopCoreStart, loopCoreEnd int) {
+	if spec == nil {
+		return
+	}
+	spec.Arch = arch
+	spec.LoopCount = loopCount
+	spec.LoopCoreStart = loopCoreStart
+	spec.LoopCoreEnd = loopCoreEnd
 }
 
 // MemfitSpecFromValues — сборка ModelSpec из уже известных чисел (например, из

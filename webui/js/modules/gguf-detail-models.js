@@ -397,8 +397,12 @@
         gpuLayers = Number(gpuLayers);
         if (!isFinite(gpuLayers)) gpuLayers = 0;
         if (nLayers <= 0) return null;
-        if (gpuLayers < 0) gpuLayers = nLayers;
-        if (gpuLayers > nLayers) gpuLayers = nLayers;
+        // R760: n_gpu_layers считается вместе с ВЫХОДНЫМ слоем
+        // (llama.cpp: «plus 1 for the output layer»), поэтому полный оффлоад —
+        // это nLayers+1, а nLayers оставляет один блок на CPU. Тот же предел,
+        // что в internal/balancer/llamacpp_runtime_config.go (deriveLayerPlanR118).
+        if (gpuLayers < 0) gpuLayers = nLayers + 1;
+        if (gpuLayers > nLayers + 1) gpuLayers = nLayers + 1;
 
         const plan = {
             total_layers: nLayers,

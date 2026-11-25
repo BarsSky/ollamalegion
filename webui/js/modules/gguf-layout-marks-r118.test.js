@@ -172,6 +172,23 @@ check('R118: вывод плана совпадает с логом llama.cpp н
     assert.strictEqual(M.deriveLayerPlanJS(0, 10, [], 1, donor), null);
 });
 
+check('R760: полный оффлоад — это n_layers+1, на CPU не остаётся слоёв', function () {
+    // n_gpu_layers считается вместе с выходным слоем (llama.cpp «plus 1 for the
+    // output layer»). Пока верхняя граница была n_layers, «всё на GPU» выразить
+    // было нечем, и UI показывал вечный «CPU: 1» даже при полном оффлоаде.
+    const full = M.deriveLayerPlanJS(42, -1, null, 1, []);
+    assert.ok(full, '-1 должен давать план');
+    assert.strictEqual(full.cpu_layers, 0, 'все слои на GPU, но CPU=' + full.cpu_layers);
+
+    const explicit = M.deriveLayerPlanJS(42, 43, null, 1, []);
+    assert.strictEqual(explicit.cpu_layers, 0, 'при gpu_layers=n_layers+1 CPU=' + explicit.cpu_layers);
+
+    // Обратная сторона: ровно n_layers оставляет один блок на CPU — это не дефект,
+    // а правило llama.cpp, и UI обязан показывать именно 1, а не 0.
+    const almost = M.deriveLayerPlanJS(42, 42, null, 1, []);
+    assert.strictEqual(almost.cpu_layers, 1, 'при gpu_layers=n_layers CPU=' + almost.cpu_layers);
+});
+
 check('R118.2: деградация раскладки видна оператору отдельным чипом', function () {
     // Балансер выключил раскладку, потому что узел не отвечает (R118.2), и модель
     // загрузилась локально. Оператор должен видеть причину, а не гадать.

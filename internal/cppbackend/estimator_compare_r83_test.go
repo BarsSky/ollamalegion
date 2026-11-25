@@ -130,10 +130,15 @@ func TestR83_EstimatorComparison(t *testing.T) {
 			t.Logf("legacy(frozen)=%d | memfit=%d (stage=%s)",
 				sc.frozenLegacy, layers, stage)
 
-			// Инвариант 1: обе оценки — в границах [0, nLayers].
+			// Инвариант 1: обе оценки — в границах [0, nLayers+1].
+			//
+			// R760: верхняя граница — nLayers+1, а не nLayers. memfit отдаёт
+			// n_gpu_layers в единицах llama.cpp: «слои + выходной слой»
+			// (c/llama.cpp/src/llama-model.cpp:2640). Полный оффлоад обычной модели
+			// — это ровно nLayers+1; при nLayers первый блок остаётся на CPU.
 			for name, v := range map[string]int{"legacy": sc.frozenLegacy, "memfit": layers} {
-				if v < 0 || v > sc.nLayers {
-					t.Errorf("%s: слоёв %d вне [0, %d]", name, v, sc.nLayers)
+				if v < 0 || v > sc.nLayers+1 {
+					t.Errorf("%s: слоёв %d вне [0, %d]", name, v, sc.nLayers+1)
 				}
 			}
 			// Инвариант 2: stage=cpu_only означает отсутствие слоёв на GPU.

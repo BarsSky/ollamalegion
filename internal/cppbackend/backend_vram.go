@@ -146,22 +146,32 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	}
 
 	// Извлекаем метаданные из GGUF header ДО загрузки модели.
-	// Сначала пытаемся получить из уже загруженной модели (если уже загружена).
 	var header *GGUFHeaderInfo
 	totalLayers := 0
 	nHeads := 0
 	nKvHeads := 0
 	nEmbd := 0
+	specArch := ""
+	loopCount, loopStart, loopEnd := 0, 0, 0
 
-	// Если модель уже загружена — берём метаданные из неё
-	if info, err := b.GetModel(name); err == nil && info.NLayers > 0 {
-		totalLayers = info.NLayers
-		nHeads = info.NHeads
-		nKvHeads = info.NKvHeads
-		nEmbd = info.NEmbd
+	// R760: источник чисел — МЕТАДАННЫЕ ФАЙЛА, а не загруженная модель.
+	//
+	// ПОЧЕМУ ПОРЯДОК ИЗМЕНЁН. ModelInfo.NLayers приходит из llama.cpp
+	// (llama_model_n_layer = n_layer_all − nextn), то есть для loop-схемы это
+	// ВИЗИТЫ (48 у Inkling-2), а block_count в файле — физические блоки (24).
+	// Раньше загруженная модель давала 48, незагруженная — 24, поэтому один и тот
+	// же reload считался по-разному; а memfit.LayerMap поверх 48 «физических»
+	// добавлял ещё проходы ядра и получал 72 визита. Физические блоки и loop-ключи
+	// теперь всегда из файла (кэш сканера → заголовок → и только потом loaded info).
+	meta, _ := b.modelMetaForVRAM(name)
+	if meta != nil {
+		totalLayers = meta.NLayers
+		nHeads = meta.NHeads
+		nKvHeads = meta.NKvHeads
+		nEmbd = meta.NEmbd
+		specArch = meta.Architecture
+		loopCount, loopStart, loopEnd = meta.LoopCount, meta.LoopCoreStart, meta.LoopCoreEnd
 	}
-
-	// Если модель не загружена — читаем GGUF header
 	if totalLayers <= 0 {
 		var readErr error
 		header, readErr = readGGUFHeaderInfo(path)
@@ -170,9 +180,24 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 			nHeads = header.NHeads
 			nKvHeads = header.NKvHeads
 			nEmbd = header.NEmbd
+			specArch = header.Architecture
+			loopCount, loopStart, loopEnd = header.LoopCount, header.LoopCoreStart, header.LoopCoreEnd
 		}
 	}
-
+	// Метаданных файла нет вообще — остаётся загруженная модель (её NLayers — уже
+	// визиты, поэтому loop-схему здесь не восстанавливаем: Physical = Visits даёт
+	// заведомо завышенную долю весов на единицу оффлоада, то есть безопасный план).
+	if totalLayers <= 0 {
+		if info, err := b.GetModel(name); err == nil && info.NLayers > 0 {
+			totalLayers = info.NLayers
+			nHeads = info.NHeads
+			nKvHeads = info.NKvHeads
+			nEmbd = info.NEmbd
+			specArch = info.Architecture
+			logger.Get().Warnw("R760: нет метаданных файла, раскладка по загруженной модели (визиты как блоки)",
+				"model", name, "n_layers_of_loaded", info.NLayers)
+		}
+	}
 	// Если GGUF header не дал результатов — fallback на эвристику по размеру файла
 	if totalLayers <= 0 {
 		totalLayers = estimateLayersFromFileSize(fi.Size())
@@ -193,13 +218,19 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// с head_dim = n_embd/n_heads, а RAM сравнивал с MemTotal; из-за этого
 	// llama.cpp получал gpu_layers=0 и грузил модель целиком на CPU.
 	spec := MemfitSpecFromValues(name, fi.Size(), totalLayers, nHeads, nKvHeads, nEmbd, 0, 0, 0)
-	if mm := b.ModelManager(); mm != nil {
+	// R760: loop-схема — до всякого расчёта. header.NLayers = block_count (блоки с
+	// весами), а llama.cpp получит n_gpu_layers в визитах; без этих ключей план
+	// «24 слоя» означал «24 из 48 визитов», то есть ноль блоков на GPU.
+	applyLoopSchemaToSpec(&spec, specArch, loopCount, loopStart, loopEnd)
+	if meta != nil {
+		applyKVPlanToSpec(&spec, meta)
+	} else if mm := b.ModelManager(); mm != nil {
 		// R83 (2026-10-01): GetModelMetaResolved, а не GetModelMeta — клиент зовёт
 		// модель без «.gguf», и прямой lookup молча возвращал ошибку. Тогда KV
 		// считался по всем слоям (у gemma-4 3.17 GB вместо 294 MiB) и вердикт
 		// уходил в partial_offload/35 слоёв.
-		if meta, err := mm.GetModelMetaResolved(name); err == nil && meta != nil {
-			applyKVPlanToSpec(&spec, meta)
+		if m2, err := mm.GetModelMetaResolved(name); err == nil && m2 != nil {
+			applyKVPlanToSpec(&spec, m2)
 		}
 	}
 	// R396 (2026-11-04): режим mmap решается ДО memfit.
@@ -275,16 +306,17 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// R83 (2026-10-01): берём ГЛОБАЛЬНУЮ часть раскладки (KVPlan.GlobalLayers).
 	// Оконные слои в оценку «KV на токен × n_ctx» не входят: их кэш ограничен
 	// окном, а не контекстом (у gemma-4-E4B это 20 слоёв из 24 с окном 512).
-	if header != nil {
-		plan := header.KVPlan()
+	//
+	// R760: раскладка берётся из тех же метаданных, что и сам spec (кэш сканера
+	// главнее заголовка) — иначе оценка VRAM у C-моста считалась бы по другой
+	// раскладке, чем решение memfit.
+	if plan, ok := kvPlanForVRAM(meta, header); ok {
 		if plan.GlobalLayers > 0 {
 			opts.KVLayers = plan.GlobalLayers
-		} else if l, ok := header.KVLayers(); ok && l > 0 {
+		} else if l := plan.KVLayers(); l > 0 {
 			opts.KVLayers = l
 		}
 		if hd := plan.GlobalHeadDim; hd > 0 {
-			opts.KVHeadDim = hd
-		} else if hd := header.KVHeadDim(); hd > 0 {
 			opts.KVHeadDim = hd
 		}
 	}
@@ -329,4 +361,38 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	}
 
 	return opts, nil
+}
+
+// modelMetaForVRAM — метаданные файла для проверки VRAM (nil, если сканер их не
+// знает). Отдельная обёртка, чтобы вызывающий не разбирал ошибку резолва имени:
+// «модели нет в каталоге» — это штатный случай, а не сбой.
+func (b *Backend) modelMetaForVRAM(name string) (*GGUFModelMeta, error) {
+	mm := b.ModelManager()
+	if mm == nil {
+		return nil, nil
+	}
+	meta, err := mm.GetModelMetaResolved(name)
+	if err != nil {
+		return nil, err
+	}
+	return meta, nil
+}
+
+// kvPlanForVRAM — раскладка KV из самого достоверного источника: кэш сканера
+// (там же лежат loop-ключи и послойные ширины), иначе заголовок файла.
+//
+// ok=false — раскладки нет вовсе (нет метаданных): вызывающий не выдумывает числа,
+// а оставляет оценку C-моста прежней.
+func kvPlanForVRAM(meta *GGUFModelMeta, header *GGUFHeaderInfo) (KVPlan, bool) {
+	if meta != nil {
+		if plan := meta.KVPlan(); plan.KVLayers() > 0 {
+			return plan, true
+		}
+	}
+	if header != nil {
+		if plan := header.KVPlan(); plan.KVLayers() > 0 {
+			return plan, true
+		}
+	}
+	return KVPlan{}, false
 }

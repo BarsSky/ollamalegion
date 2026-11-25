@@ -313,15 +313,21 @@ type layerPlan struct {
 // раскладки (RPC0…, в порядке rpcServers).
 //
 // gpuLayers < 0 означает «все слои на GPU» (конвенция llama.cpp: -1).
+//
+// R760: верхняя граница — nLayers+1, а не nLayers. n_gpu_layers считается С
+// ВЫХОДНЫМ слоем (c/llama.cpp/src/llama-model.cpp:2640 «plus 1 for the output
+// layer»), поэтому ровно nLayers оставляет один блок на CPU (наблюдалось: 23/19/1),
+// а полный оффлоад — nLayers+1. Пока граница была nLayers, «всё на GPU» выразить
+// было нечем, и строка «CPU: 1» выглядела как норма.
 func deriveLayerPlanR118(nLayers, gpuLayers int, split []float64, localGPUCount int, rpcNodes []string) layerPlan {
 	if nLayers <= 0 {
 		return layerPlan{Estimated: true, Note: "n_layers неизвестно"}
 	}
 	if gpuLayers < 0 {
-		gpuLayers = nLayers
+		gpuLayers = nLayers + 1
 	}
-	if gpuLayers > nLayers {
-		gpuLayers = nLayers
+	if gpuLayers > nLayers+1 {
+		gpuLayers = nLayers + 1
 	}
 
 	plan := layerPlan{Total: nLayers, GPU: gpuLayers, Estimated: true}

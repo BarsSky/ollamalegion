@@ -1211,6 +1211,13 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 					"gpu_layers", strategy.GPULayers,
 					"kv_cache_type", strategy.KVCacheType,
 					"n_ctx", strategy.NCtx)
+				// R760: число слоёв — из memfit, если он может судить (см. reload_memfit_units_r760.go).
+				if strategy.Stage != "fallback_no_meta" {
+					if v, ok := reloadGPULayersFromMemfitR760(req.Name, m, opts.KVCacheType, calculated); ok {
+						calculated = v
+						memfitDecided = true
+					}
+				}
 			}
 		} else {
 			calculated = calculateOptimalGPULayersForModel(m, opts.KVCacheType)

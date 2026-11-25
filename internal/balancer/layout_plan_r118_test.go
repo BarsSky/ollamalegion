@@ -142,12 +142,24 @@ func TestR118_DeriveLayerPlanMatchesLiveRuns(t *testing.T) {
 			wantDevs: nil, wantCPU: 42, wantGPUTot: 0,
 		},
 		{
+			// R760: -1 = «все на GPU» — это n_layers+1 единиц (с выходным слоем),
+			// поэтому на CPU не остаётся ничего. При gpu_layers=n_layers один блок
+			// действительно остаётся на CPU — этот случай проверен выше (23/19/1).
 			name: "-1 = все слои на GPU (конвенция llama.cpp)",
 			nLayers: 42, gpuLayers: -1, split: nil, localGPUs: 1, rpc: nil,
 			wantDevs: []deviceLayerRange{
-				{Device: "CUDA0", Kind: "local", Count: 42, From: 1, To: 42},
+				{Device: "CUDA0", Kind: "local", Count: 43, From: 0, To: 42},
 			},
-			wantCPU: 1, wantGPUTot: 42,
+			wantCPU: 0, wantGPUTot: 43,
+		},
+		{
+			// Значение, которое теперь приходит от memfit при полном оффлоаде.
+			name: "R760: n_layers+1 = полный оффлоад без CPU-остатка",
+			nLayers: 42, gpuLayers: 43, split: nil, localGPUs: 1, rpc: nil,
+			wantDevs: []deviceLayerRange{
+				{Device: "CUDA0", Kind: "local", Count: 43, From: 0, To: 42},
+			},
+			wantCPU: 0, wantGPUTot: 43,
 		},
 	}
 

@@ -648,3 +648,25 @@ func (st *llamaCppStreamState) noteContextResponseFromStreamR765() {
 	recordContextTurnR765(sessionKey, model, st.originalPath, st.bodyBuf,
 		st.accumulatedPlainContent, "", true)
 }
+
+// noteContextAccumulatedR765 — запись хода по СОБРАННОМУ ответу OpenAI-поверхности.
+//
+// Берём content и tool_calls в том виде, в каком они ушли клиенту (после ремонта
+// аргументов R249): сверка следующего запроса идёт по ним, иначе «клиент правил
+// ответ» не отличить от «мы сами его переписали».
+//
+// toolCalls — собранные вызовы; в отпечаток попадает только их JSON без текста
+// рассуждений. Текста клиента в журнале нет по построению (R761).
+func (p *Proxy) noteContextAccumulatedR765(r *http.Request, model string, body []byte,
+	content string, toolCalls []map[string]interface{}) {
+	if contextGuardPolicy() == ContextGuardOff || r == nil {
+		return
+	}
+	callsJSON := ""
+	if len(toolCalls) > 0 {
+		if raw, err := json.Marshal(toolCalls); err == nil {
+			callsJSON = string(raw)
+		}
+	}
+	recordContextTurnR765(RequestSessionKey(r, body), model, r.URL.Path, body, content, callsJSON, true)
+}

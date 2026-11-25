@@ -339,6 +339,12 @@ func (p *Proxy) proxyRequestOpenAIStreamAsNonStream(
 	// инструмент — «модель не редактирует файлы».
 	finalResp = repairAssembledToolCalls(finalResp, clientReqBody)
 	keepalive.Stop()
+	// R765-fix: запомнить выданный ответ — без этой записи сверка следующего хода
+	// на OpenAI-поверхности не с чем сравнивать (журнал остаётся пустым, и защита
+	// молча не работает). Берём СОБРАННЫЕ content/tool_calls: отпечаток и длины,
+	// без текста (R761).
+	p.noteContextAccumulatedR765(r, accum.model, clientReqBody,
+		accum.content.String(), accum.toolCalls)
 	if _, err := w.Write(finalResp); err != nil {
 		logger.Get().Errorw("Round 31 #1: failed to write final response",
 			"backend", backendID, "error", err)

@@ -115,6 +115,17 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 
 	// R81: сначала группа репликации (строгий обход копий), затем — как раньше.
 	backendID := lr.selectForInferenceR403(model, ExtractNumCtxFromBody(bodyBuf))
+	// R765-fix (2026-11-26): строгая сверка контекста и на OpenAI-поверхности.
+	//
+	// ЖИВОЙ ДЕФЕКТ, из-за которого правка появилась: проверка стояла в
+	// proxyRequestLlamaCpp/proxyRequestLlamaCppNonStream (это /api/chat и
+	// /api/generate), а /v1/chat/completions обслуживает ЭТА ручка своим путём.
+	// Сценарий «тот же вопрос, но подменённый ответ ассистента» отдавал 200 вместо
+	// 409, в диагностике было context_guard{entries:0, checked:0} — на главной для
+	// Cline/DSH поверхности защита просто не работала.
+	if !lr.proxy.guardContextBeforeForwardR765(w, r, backendID, model, bodyBuf) {
+		return
+	}
 	// R479 (2026-11-09): под модель нет cppworker-бэкенда — пробуем Ollama
 	// нативно (его OpenAI-совместимый API). Без этого на кластере без cppworker
 	// клиент получал 503 «no llama.cpp backend available», хотя модель доступна.

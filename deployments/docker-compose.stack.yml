@@ -242,6 +242,12 @@ services:
       # unparsed-tool-calls.jsonl не попадают в ZIP диагностики.
       # Включать только на время адресного разбора, затем вернуть 0.
       - LB_ALLOW_SENSITIVE_LOG_TEXT=${LB_ALLOW_SENSITIVE_LOG_TEXT:-0}
+      # R765: строгая сверка контекста клиента и модели. strict (по умолчанию) —
+      # при ДОКАЗАННОМ расхождении (assistant_modified, tool_result_mismatch,
+      # assistant_missing) запрос отклоняется 409 с числами и turn_id; warn — только
+      # запись в журнал; off — проверка выключена. Форс-мажор: заголовок
+      # X-Context-Divergence-Accept: <turn_id> (записывается в журнал).
+      - LB_CONTEXT_GUARD=${LB_CONTEXT_GUARD:-strict}
       # R158: кому объявлять image-инструмент. auto = только клиентам, которые сами
       # прислали tools[] (без этого воркер вклеивал ~200 токенов преамбулы всем и уводил
       # модель в reasoning: живой замер 220 против 19 prompt-токенов). always = прежнее.
@@ -886,6 +892,12 @@ services:
       # CPPWORKER_DEBUG_TOOL_PROMPT сам по себе текст больше НЕ раскрывает:
       # он лишь включает строку с длиной и отпечатком.
       - LB_ALLOW_SENSITIVE_LOG_TEXT=${LB_ALLOW_SENSITIVE_LOG_TEXT:-0}
+      # R765: строгая сверка контекста клиента и модели. strict (по умолчанию) —
+      # при ДОКАЗАННОМ расхождении (assistant_modified, tool_result_mismatch,
+      # assistant_missing) запрос отклоняется 409 с числами и turn_id; warn — только
+      # запись в журнал; off — проверка выключена. Форс-мажор: заголовок
+      # X-Context-Divergence-Accept: <turn_id> (записывается в журнал).
+      - LB_CONTEXT_GUARD=${LB_CONTEXT_GUARD:-strict}
       # R440: дамп ИСХОДЯЩИХ аргументов tool_call (что реально уехало клиенту).
       # По умолчанию 0: это содержимое файлов пользователя, включать по нужде.
       - CPPWORKER_DEBUG_TOOL_ARGS=${CPPWORKER_DEBUG_TOOL_ARGS:-0}      # R442: полный дамп запроса клиента и собранного промпта (адресная отладка цикла).

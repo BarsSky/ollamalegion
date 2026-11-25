@@ -87,6 +87,12 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 		"translated_body_digest", redact.SummaryBytes(translatedBody),
 		"translated_body", redact.Preview(string(translatedBody), 300))
 
+	// R765: строгая сверка контекста клиента и модели ДО отправки воркеру.
+	// false — ответ 409 уже отправлен (расхождение доказано и политика strict).
+	if !p.guardContextBeforeForwardR765(w, r, backendID, modelFromCtx, bodyBuf) {
+		return nil
+	}
+
 	// R541 (R2 читаемости): сам запрос к воркеру и его заголовки.
 	req, err := p.newNonStreamUpstreamRequest(r, fullURL, translatedBody, llamacppPath, backendID)
 	if err != nil {
@@ -147,6 +153,12 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 		"backend", backendID, "status", resp.StatusCode,
 		"body_len", len(respBody), "body_digest", redact.SummaryBytes(respBody),
 		"body", redact.Preview(string(respBody), 500))
+
+	// R765: запомнить выданный ответ — сверка следующего запроса этой сессии идёт
+	// по нему (отпечаток content и tool_calls, без текста).
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		p.noteContextResponseR765(r, modelFromCtx, bodyBuf, respBody)
+	}
 
 	// R541 (R2 читаемости): нормализация формы ошибки (R335.1), сброс счётчика
 	// цикла при успехе, n_ctx-перезагрузка (R83) и ответ на не-2xx

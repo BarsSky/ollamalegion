@@ -138,6 +138,10 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 	//
 	// Текста клиента здесь нет: только имена моделей, коды причин и числа (R761).
 	out["autotune_journal"] = balancer.AutoTuneJournalFieldsR762(32)
+	// R765: строгая сверка контекста — политика, счётчики по кодам причин и число
+	// записей журнала ходов. Вместе с autotune_journal это ответ на «почему модель
+	// отвечает не то / почему клиент повторяет ход». Текста клиента нет (R761).
+	out["context_guard"] = balancer.ContextGuardFieldsR765()
 	// R477: последние сбои по стадиям — ответ на «какой компонент дал сбой».
 	// Показываются в WebUI и попадают в архив (failures.json).
 	out["recent_failures"] = balancer.RecentFailuresR477()

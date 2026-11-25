@@ -28,6 +28,9 @@ func (st *llamaCppStreamState) finalizeStream() error {
 	// вызовом) обязан уйти клиенту ДО терминального кадра. Раньше он терялся
 	// молча: ответ обрезался на 32-64 байтах, и никто об этом не сообщал.
 	st.flushHeldContentTailR764()
+	// R765: запомнить выданный стримом ответ — без этого строгая сверка контекста
+	// работала бы только для не-стрим запросов, то есть почти нигде.
+	st.noteContextResponseFromStreamR765()
 	if err := st.maybeAutoContinue(); err != nil {
 		return err
 	}

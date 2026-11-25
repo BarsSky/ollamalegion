@@ -67,6 +67,12 @@ func (p *Proxy) proxyRequestLlamaCpp(w http.ResponseWriter, r *http.Request, bac
 	// (первопричину ожидания убирают таймауты/очередь/скорость, а не блокировка).
 	p.noteRequestRepeatR758(RequestSessionKey(r, bodyBuf), c.modelFromCtx, backendID, r.URL.Path, bodyBuf, 0)
 
+	// R765: строгая сверка контекста клиента и модели ДО отправки воркеру.
+	// false — ответ 409 уже отправлен (расхождение доказано и политика strict).
+	if !p.guardContextBeforeForwardR765(w, r, backendID, c.modelFromCtx, bodyBuf) {
+		return nil
+	}
+
 	// R540 (R2 читаемости): preflight окна n_ctx и учёт нагрузки — стадия
 	// preflight. true — ответ клиенту (413/404/503) уже отправлен вердиктом.
 	if c.awaitAdmissionAndLoad() {

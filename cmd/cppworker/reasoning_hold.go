@@ -32,6 +32,14 @@ var reasoningCloseMarkers = []string{
 	"</analysis>",
 	"<channel|>",
 	"</|channel>",
+	// R764: конверт сообщения Inkling-2. Блока размышлений он закрывает тем же
+	// маркером, что и сообщение: `<|message_model|><|content_thinking|>…<|end_message|>`
+	// (см. thinkTagPairs в reasoning_content.go). Пока маркера здесь не было,
+	// reasoningBlockEnd возвращал -1 — блок считался НЕзакрытым, удержание не
+	// снималось до конца генерации, и клиент получал весь ответ одним куском:
+	// ровно «долгая генерация без возврата потоково» на Inkling-2.
+	"<|end_message|>",
+	"<end_of_turn>",
 }
 
 // reasoningBlockEnd — позиция СРАЗУ ПОСЛЕ последнего закрывающего маркера.

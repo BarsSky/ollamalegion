@@ -331,6 +331,13 @@ func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, pr
 	// и OpenWebUI считал бы ответ пустым после done:true.
 	var outputBuf strings.Builder
 
+	// R764: окно удержания видимого контента для tools-пути. При tools[]
+	// (иначе — ничего не удерживает) оно не даёт разметке вызова уехать клиенту
+	// текстом, но при этом проза ответа идёт дельтами сразу, а не одним кадром в
+	// конце. См. openai_tools_stream_hold.go.
+	toolsActive := len(tools) > 0 && toolsStreamContentEnabled()
+	var contentHold toolsContentHoldR764
+
 	// 2026-07-01: reasoning-парсер. Разделяем токены на (reasoning, content) и
 	// эмитим отдельный `delta.reasoning_content` в SSE — это позволяет
 	// OpenWebUI/Cline корректно отображать think-блок и видимый ответ раздельно.
@@ -485,8 +492,17 @@ func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, pr
 				}
 			}
 			if ok && contentDelta != "" {
-				if !writeReasoningChunk(map[string]interface{}{"content": contentDelta}) {
-					ok = false
+				// R764: на tools-пути контент проходит через окно удержания —
+				// проза уходит дельтами, разметка вызова остаётся в буфере и в
+				// финальном кадре становится tool_calls, а не текстом ответа.
+				for _, part := range contentHold.admit(contentDelta, toolsActive) {
+					if part == "" {
+						continue
+					}
+					if !writeReasoningChunk(map[string]interface{}{"content": part}) {
+						ok = false
+						break
+					}
 				}
 			}
 			// Каждый входной token = 1 токен генерации, независимо от того, на какие
@@ -630,6 +646,31 @@ func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, pr
 			}
 			writeReasoningChunk(map[string]interface{}{"content": cTail})
 		}
+	}
+	// R764: хвост окна удержания. Отдаём его как content ТОЛЬКО если разметки
+	// вызова не было: иначе в нём лежит начало/остаток вызова, и его место — в
+	// tool_calls финального кадра, а не в тексте ответа.
+	if len(toolCalls) == 0 {
+		for _, part := range contentHold.flush() {
+			if part == "" {
+				continue
+			}
+			if !writeReasoningChunk(map[string]interface{}{"content": part}) {
+				break
+			}
+		}
+	}
+	if toolsActive && contentHold.suppressed() {
+		// Событие хода: видно, что отдача текста прекращена из-за разметки вызова,
+		// и сколько байт ушло в разбор. Без него «клиент не увидел JSON» и
+		// «модель ничего не сказала» выглядят одинаково.
+		logger.Get().Warnw("R764: видимый контент удержан — в выводе разметка вызова",
+			"model", modelName,
+			"held_bytes", contentHold.heldBytes(),
+			"tool_calls", len(toolCalls),
+			"held_max_bytes", toolsStreamHoldback)
+		recordWorkerEventR483(r, "/v1/chat/completions", "tools_content_held",
+			fmt.Sprintf("held_bytes=%d tool_calls=%d", contentHold.heldBytes(), len(toolCalls)))
 	}
 
 	// 2026-06-24: проверка на пустой ответ после cleanFinalContent (gemma antiprompt).

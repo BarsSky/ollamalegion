@@ -24,6 +24,10 @@ import (
 // n_ctx и пустой done-кадр для Ollama-путей без единого кадра.
 func (st *llamaCppStreamState) finalizeStream() error {
 	st.flushHeldTail()
+	// R764: придержанный контент (возможный JSON вызова, который так и не стал
+	// вызовом) обязан уйти клиенту ДО терминального кадра. Раньше он терялся
+	// молча: ответ обрезался на 32-64 байтах, и никто об этом не сообщал.
+	st.flushHeldContentTailR764()
 	if err := st.maybeAutoContinue(); err != nil {
 		return err
 	}

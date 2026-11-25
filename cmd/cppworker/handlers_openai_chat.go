@@ -327,9 +327,32 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Stream {
 		if len(req.Tools) > 0 {
-			// Если есть tools — буферизируем полный ответ, чтобы распарсить tool_calls
-			// перед отправкой SSE. Это trade-off: теряем real-time streaming,
-			// но получаем корректные tool_calls + finish_reason.
+			// R764: tools + stream=true — ПОТОКОВАЯ отдача, а не один кадр в конце.
+			//
+			// ЧТО БЫЛО. Здесь стояло «Если есть tools — буферизируем полный ответ,
+			// чтобы распарсить tool_calls перед отправкой SSE». Цена — клиент не
+			// видел ни одного байта, пока модель генерирует: на живом стенде это
+			// десятки секунд тишины, и Cline/DSH рвёт ход по своему таймауту
+			// («долгая генерация без возврата клиенту ответа потоково»).
+			//
+			// ЧТО ТЕПЕРЬ. Тот же поточный писатель, что и без tools
+			// (writeOpenAIChatStream): он и раньше умел разбирать tool_calls из
+			// полного вывода и отдавать их финальным кадром с finish_reason=
+			// tool_calls. Разметка вызова при этом не уезжает в текст: видимый
+			// контент проходит через окно удержания (openai_tools_stream_hold.go).
+			//
+			// Рубильник CPPWORKER_TOOLS_STREAM_CONTENT=false возвращает прежний
+			// буферизированный путь — на случай клиента, который не собирает дельты.
+			if toolsStreamContentEnabled() {
+				// include_usage: тот же дефолт, что у буферизированного пути ниже
+				// (Round 15: по умолчанию включено, клиент может отказаться через
+				// stream_options.include_usage=false).
+				streamIncludeUsage := req.StreamOptions == nil || req.StreamOptions.IncludeUsage
+				writeOpenAIChatStream(w, r, actualModel, prompt, params, streamIncludeUsage, req.Tools)
+				return
+			}
+			// Прежний путь: буферизируем полный ответ, чтобы распарсить tool_calls
+			// перед отправкой SSE (оставлен как рубильник R764).
 			hasTools := len(req.Tools) > 0
 			result, err := generateBufferedOrImages(r.Context(), actualModel, prompt, params, hasTools, visionImages)
 			// 2026-06-25: snapshot для /v1/chat/completions (tools path).

@@ -144,6 +144,9 @@ func (p *Proxy) ApplyAutoTunePlan(backendID string, plan *AutoTuneReloadPlan) *A
 			result.Error = fmt.Sprintf("load reported success, но конфигурация не применилась: %s", mismatch)
 			result.Message = "plan not applied"
 			result.FinishedAt = time.Now()
+			// R762: неудачное применение тоже решение — в журнале оно с причиной,
+			// иначе статистика показывала бы только успехи.
+			recordAutoTuneApplyResultR762(plan.ModelName, false, mismatch)
 			return result
 		}
 	}
@@ -151,6 +154,10 @@ func (p *Proxy) ApplyAutoTunePlan(backendID string, plan *AutoTuneReloadPlan) *A
 	result.Success = true
 	result.Message = fmt.Sprintf("reloaded with new params: %s", plan.Reason)
 	result.FinishedAt = time.Now()
+	// R762: итог применения — отдельной записью журнала. Именно пара «план +
+	// применено/нет» отвечает на вопрос «а сработала ли рекомендация», который
+	// раньше требовал сверять два лога вручную.
+	recordAutoTuneApplyResultR762(plan.ModelName, true, plan.Reason)
 	return result
 }
 

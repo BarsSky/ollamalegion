@@ -55,6 +55,10 @@ func PlanApplyAutoTuneWithMinContext(
 	analysis *AutoTuneAnalysis, currentLoaded types.LlamaCppModel, minContext int,
 ) *AutoTuneReloadPlan {
 	if analysis == nil || !analysis.IsSubOptimal {
+		// R762: «менять нечего» тоже решение, и оно попадает в журнал: иначе
+		// статистика видит только планы и завышает долю проблемных моделей.
+		recordAutoTuneJournalFromModelR762(currentLoaded, AutoTuneEventNeutralR762,
+			AutoTuneReasonNoChangeR762, "", analysis)
 		return nil
 	}
 
@@ -84,6 +88,8 @@ func PlanApplyAutoTuneWithMinContext(
 						"model", currentLoaded.Name,
 						"recommended_n_ctx", rec.RecommendedNumCtx)
 				}
+				recordAutoTuneJournalFromPlanR762(currentLoaded, plan, AutoTuneEventSkipR762,
+					AutoTuneReasonCtxUnknownR762, "current n_ctx неизвестен: рекомендация пропущена (R416c)")
 				continue
 			}
 			// R69: уменьшать ниже клиентского запроса нельзя — рекомендация
@@ -137,6 +143,8 @@ func PlanApplyAutoTuneWithMinContext(
 						"current_gpu_layers", currentLoaded.NumGPULayers,
 						"reason", i18n.T("balancer.autotune.layers_auto_no_reload_reason"))
 				}
+				recordAutoTuneJournalFromPlanR762(currentLoaded, plan, AutoTuneEventSkipR762,
+					AutoTuneReasonLayersAutoR762, "-2 (авто) — режим, а не цель перезагрузки (R229)")
 				continue
 			}
 			// R416b (2026-11-03): -1 («все слои») — тоже НЕ цель reload'а, если
@@ -157,6 +165,8 @@ func PlanApplyAutoTuneWithMinContext(
 						"current_gpu_layers", currentLoaded.NumGPULayers,
 						"n_layers", currentLoaded.NLayers)
 				}
+				recordAutoTuneJournalFromPlanR762(currentLoaded, plan, AutoTuneEventSkipR762,
+					AutoTuneReasonLayersFullR762, "модель уже полностью на GPU (R416b)")
 				continue
 			}
 			if rec.RecommendedNumGPULayers != 0 && rec.RecommendedNumGPULayers != currentLoaded.NumGPULayers {
@@ -170,6 +180,8 @@ func PlanApplyAutoTuneWithMinContext(
 	}
 
 	if !plan.NeedsReload() {
+		recordAutoTuneJournalFromPlanR762(currentLoaded, plan, AutoTuneEventNeutralR762,
+			AutoTuneReasonNoChangeR762, "все рекомендации уже выполнены")
 		return nil
 	}
 
@@ -189,6 +201,17 @@ func PlanApplyAutoTuneWithMinContext(
 	if plan.ContextSize <= 0 {
 		plan.ContextSize = currentLoaded.ContextLength
 	}
+	// R762: план попал в журнал вместе с ВХОДАМИ (текущее окно/KV/слои) и
+	// предложением. Режим (LB_AUTOTUNE_APPLY) пишется тут же: в recommend план
+	// остаётся только рекомендацией, и по журналу это видно без чтения логов.
+	reason := AutoTuneReasonCtxOverAllocR762
+	switch {
+	case plan.KVCacheType != "" && plan.ContextSize == currentLoaded.ContextLength:
+		reason = AutoTuneReasonKVMismatchR762
+	case plan.NumGPULayers != 0:
+		reason = AutoTuneReasonLayersR762
+	}
+	recordAutoTuneJournalFromPlanR762(currentLoaded, plan, AutoTuneEventPlanR762, reason, "")
 	return plan
 }
 

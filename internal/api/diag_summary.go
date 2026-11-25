@@ -131,6 +131,13 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 		out["nctx_ceiling"] = nctxCeilingFor(s.proxy)
 	}
 	out["model_profiles"] = diagModelProfilesR476(s)
+	// R762: журнал решений AutoTune — вместе с остальной диагностикой, чтобы
+	// вопросы «почему окно поднималось и опускалось», «сколько планов отклонили
+	// предохранители» и «насколько рекомендация расходится с фактом» разбирались по
+	// числам, а не по ротированному логу. Попадает и в ZIP архива (summary.json).
+	//
+	// Текста клиента здесь нет: только имена моделей, коды причин и числа (R761).
+	out["autotune_journal"] = balancer.AutoTuneJournalFieldsR762(32)
 	// R477: последние сбои по стадиям — ответ на «какой компонент дал сбой».
 	// Показываются в WebUI и попадают в архив (failures.json).
 	out["recent_failures"] = balancer.RecentFailuresR477()

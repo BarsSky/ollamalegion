@@ -32,37 +32,34 @@ type ParamDiff struct {
 
 // semanticParamDiffs — расхождения по параметрам, которые МЕНЯЮТ СМЫСЛ ответа.
 //
-// Сюда попадают только те параметры, из-за которых ответ будет другим, а не
-// просто медленнее: сейчас это reasoning/thinking. Технические параметры
-// (kv_cache_type, flash_attn, use_mmap) сознательно НЕ сравниваются: они влияют
-// на скорость и память, но не на смысл ответа, и отказ из-за них ломал бы
-// работу там, где всё в порядке.
+// R782 (2026-11-27): REASONING СЮДА БОЛЬШЕ НЕ ВХОДИТ.
+//
+// Было (R83): если клиент просил `think:false`, а модель загружена с
+// `reasoning_enabled=true`, балансер отвечал 409 и предлагал перезагрузить
+// модель. Логика была верной для того времени: режим размышлений считался
+// ПАРАМЕТРОМ ЗАГРУЗКИ, и «молча ответить иначе» значило соврать клиенту.
+//
+// После R777/R778 это не так: режим размышлений применяется НА УРОВНЕ
+// ПРОМПТА (`enable_thinking` в chat template), поэтому per-request `think`
+// воркер выполняет без перезагрузки — в обе стороны. Отказ 409 стал вредным:
+// он заставлял клиента перезагружать модель (десятки секунд, выгрузка соседних
+// запросов) ради флага, который применяется мгновенно, а некоторые клиенты на
+// 409 просто повторяли ход — то есть возвращался ровно тот симптом, из-за
+// которого разбирались.
+//
+// Проверено живьём (R781/R782, стенд r795): `think:false` при загруженном
+// reasoning=true даёт ответ без размышлений на обеих поверхностях, `think:true`
+// при reasoning=false — с размышлениями.
+//
+// Механизм ParamDiff НЕ удалён: он по-прежнему нужен, если появится параметр,
+// который действительно требует перезагрузки (например, тип KV-кэша, если он
+// когда-нибудь начнёт менять не только скорость). Пока таких параметров нет —
+// функция возвращает nil, и preflight не отказывает по этой причине.
 func semanticParamDiffs(meta *RequestMeta, state *NCtxBackendState) []ParamDiff {
 	if meta == nil || state == nil {
 		return nil
 	}
-	if meta.RequestedThink == nil || state.CurrentReasoningEnabled == nil {
-		return nil
-	}
-	if *meta.RequestedThink == *state.CurrentReasoningEnabled {
-		return nil
-	}
-	want := i18n.T("balancer.preflight_nctx.reasoning_enabled")
-	have := i18n.T("balancer.preflight_nctx.reasoning_disabled")
-	if *state.CurrentReasoningEnabled {
-		have = i18n.T("balancer.preflight_nctx.reasoning_enabled")
-	}
-	if !*meta.RequestedThink {
-		want = i18n.T("balancer.preflight_nctx.reasoning_disabled")
-	}
-	explain := i18n.T("balancer.preflight_nctx.reasoning_mismatch_explain",
-		want, meta.ModelName, have)
-	return []ParamDiff{{
-		Parameter: "reasoning",
-		Loaded:    have,
-		Requested: want,
-		Explain:   explain,
-	}}
+	return nil
 }
 
 // makeParamMismatchReject — HTTP 409 с перечислением расхождений.

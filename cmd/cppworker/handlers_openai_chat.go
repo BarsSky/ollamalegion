@@ -163,6 +163,13 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		usedNaive = true
 	}
 
+	// R783 (2026-11-27): промпт без размышлений для аварийного повтора.
+	// Пусто, если режим размышлений у ЭТОГО запроса выключен (тогда повторять
+	// нечего — размышлений и не будет) или шаблон не поддержал
+	// enable_thinking=false. Строится один раз: на каждый запрос это один вызов
+	// шаблона, зато в стриме не нужно ничего досчитывать в горячем пути.
+	noThinkingPromptR783 := noThinkingPromptForRetryR783(actualModel, chatMsgs, promptOpts)
+
 	// R248 (2026-10-27): отпечаток запроса. DSH-цикл «запрос таймаутит → повтор»
 	// снаружи неотличим от «результат инструмента не доехал до модели»: в обоих
 	// случаях приходят новые запросы и модель снова генерирует. В логе теперь
@@ -238,6 +245,15 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		logger.Get().Infow(i18n.T("cppworker.handlers_openai.max_output_tokens_capped_chat"),
 			"model", actualModel, "max_output_tokens", upperBound, "n_predict", params.NPredict)
 		params.NPredict = upperBound
+	}
+	// R783 (2026-11-27): при включённых размышлениях маленький клиентский
+	// бюджет означает не короткий ответ, а пустой: размышления тратят тот же
+	// num_predict и идут первыми. Поднимаем до минимума — ровно настолько,
+	// чтобы модель успела и подумать, и ответить (см. reasoning_budget.go).
+	reasoningOnR783 := requestReasoningMode(actualModel, promptOpts)
+	if raised, ok := raiseBudgetForReasoningR783(params.NPredict, reasoningOnR783); ok {
+		logReasoningBudgetRaisedR783("/v1/chat/completions", actualModel, params.NPredict, raised)
+		params.NPredict = raised
 	}
 	if req.Seed != 0 {
 		params.Seed = req.Seed
@@ -353,7 +369,7 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 				// (Round 15: по умолчанию включено, клиент может отказаться через
 				// stream_options.include_usage=false).
 				streamIncludeUsage := req.StreamOptions == nil || req.StreamOptions.IncludeUsage
-				writeOpenAIChatStream(w, r, actualModel, prompt, params, streamIncludeUsage, req.Tools)
+				writeOpenAIChatStream(w, r, actualModel, prompt, params, streamIncludeUsage, req.Tools, noThinkingPromptR783)
 				return
 			}
 			// Прежний путь: буферизируем полный ответ, чтобы распарсить tool_calls
@@ -474,7 +490,7 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		}
 		// Без tools — обычный real-time streaming
 		includeUsage := req.StreamOptions == nil || req.StreamOptions.IncludeUsage
-		writeOpenAIChatStream(w, r, actualModel, prompt, params, includeUsage, req.Tools)
+		writeOpenAIChatStream(w, r, actualModel, prompt, params, includeUsage, req.Tools, noThinkingPromptR783)
 		return
 	}
 

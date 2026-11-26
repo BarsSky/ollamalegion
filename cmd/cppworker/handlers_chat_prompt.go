@@ -179,11 +179,11 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	//
 	// Порядок приоритета: явный think клиента > per-model (WebUI/профиль) >
 	// глобальный config.EnableReasoning.
-	configReasoning := PerModelReasoningEnabled(modelName)
-	if currentConfig != nil && currentConfig.EnableReasoning {
-		configReasoning = true
-	}
-	reasoningEnabled := effectiveReasoningEnabled(opts, configReasoning)
+	//
+	// R783: сам приоритет считается в requestReasoningMode — тот же ответ нужен
+	// расчёту бюджета ответа (размышления тратят его первыми), и второй экземпляр
+	// этой логики неизбежно разошёлся бы с первым.
+	reasoningEnabled := requestReasoningMode(modelName, opts)
 
 	// R66b: format:"json"/схема → инструкция структурированного вывода.
 	// Грамматику C-bridge не поддерживает, поэтому ограничиваем промптом, а

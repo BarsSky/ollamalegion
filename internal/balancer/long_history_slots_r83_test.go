@@ -219,10 +219,18 @@ func TestR83Policy_LoadedWindowBigger_NoReloadNoNotice(t *testing.T) {
 	}
 }
 
-// TestR83Policy_ReasoningMismatch_ClearConflict — если клиент требует
-// размышление, а модель загружена без него, перезагрузки НЕТ: отказ 409 с
-// перечислением отличий и понятным объяснением.
-func TestR83Policy_ReasoningMismatch_ClearConflict(t *testing.T) {
+// TestR782Policy_ReasoningMismatch_IsAllowedPerRequest — R782 (2026-11-27):
+// расхождение reasoning больше НЕ повод для отказа.
+//
+// История: R83 считал reasoning параметром ЗАГРУЗКИ и отвечал 409 с просьбой
+// перезагрузить модель. После R777/R778 режим размышлений применяется на уровне
+// промпта (`enable_thinking`), поэтому per-request `think` выполняется воркером
+// в обе стороны без перезагрузки. Живой вред от старой политики: клиент на 409
+// либо повторял ход (тот самый симптом «зацикливания»), либо платил десятки
+// секунд за reload ради мгновенно применяемого флага.
+//
+// Тест держит новое правило: запрос проходит, отказа нет.
+func TestR782Policy_ReasoningMismatch_IsAllowedPerRequest(t *testing.T) {
 	loadedOff := false
 	state := stateForLongHistory(65536, 32768, 2)
 	state.CurrentReasoningEnabled = &loadedOff
@@ -234,30 +242,31 @@ func TestR83Policy_ReasoningMismatch_ClearConflict(t *testing.T) {
 	}
 
 	res := DecidePreflight(meta, state, DefaultNCtxReloadConfig())
-	if res.Decision != PreflightReject {
-		t.Fatalf("ожидался отказ при расхождении reasoning, получено %v: %s", res.Decision, res.RejectBody)
+	if res.Decision == PreflightReject {
+		t.Fatalf("R782: расхождение reasoning не должно давать отказ, получено %v: %s",
+			res.RejectStatus, res.RejectBody)
 	}
-	if res.RejectStatus != http.StatusConflict {
-		t.Errorf("status = %d, want 409 (это конфликт параметров, а не размер окна)", res.RejectStatus)
+	if strings.Contains(res.RejectBody, "param_differences") {
+		t.Errorf("тело отказа вернулось к старой политике: %s", res.RejectBody)
 	}
-	var body map[string]interface{}
-	if err := json.Unmarshal([]byte(res.RejectBody), &body); err != nil {
-		t.Fatalf("тело отказа не JSON: %v", err)
+}
+
+// TestR782Policy_ReasoningMismatchOtherDirection — то же для обратного
+// направления (загружено reasoning=true, клиент просит think:false): именно этот
+// случай и был живым дефектом на OpenAI-поверхности.
+func TestR782Policy_ReasoningMismatchOtherDirection(t *testing.T) {
+	loadedOn := true
+	state := stateForLongHistory(65536, 32768, 2)
+	state.CurrentReasoningEnabled = &loadedOn
+	wantOff := false
+	meta := &RequestMeta{
+		ModelName:             "gemma-4-E4B-it-Q4_K_M",
+		RequestedNCtxOverride: 32768,
+		RequestedThink:        &wantOff,
 	}
-	errText, _ := body["error"].(string)
-	if !strings.Contains(errText, "reasoning") || !strings.Contains(errText, "выключено") {
-		t.Errorf("текст не объясняет расхождение: %s", errText)
-	}
-	diffs, _ := body["param_differences"].([]interface{})
-	if len(diffs) != 1 {
-		t.Fatalf("param_differences = %v, ожидался один элемент", body["param_differences"])
-	}
-	first, _ := diffs[0].(map[string]interface{})
-	if first["parameter"] != "reasoning" || first["loaded"] != "выключено" || first["requested"] != "включено" {
-		t.Errorf("param_differences[0] = %v", first)
-	}
-	if wtd, _ := body["what_to_do"].(string); !strings.Contains(wtd, "think=true") {
-		t.Errorf("подсказка не говорит, что делать: %s", wtd)
+
+	if res := DecidePreflight(meta, state, DefaultNCtxReloadConfig()); res.Decision == PreflightReject {
+		t.Fatalf("R782: think:false при loaded reasoning=true не должен давать отказ: %s", res.RejectBody)
 	}
 }
 

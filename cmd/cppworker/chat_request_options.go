@@ -80,6 +80,26 @@ func effectiveReasoningEnabled(opts chatPromptOptions, configEnabled bool) bool 
 	return configEnabled
 }
 
+// requestReasoningMode — режим размышлений ДЛЯ ЭТОГО запроса.
+//
+// R783 (2026-11-27): одна точка на два потребителя. До неё приоритет «явный
+// think клиента > per-model профиль > глобальный конфиг» жил только внутри
+// buildChatPromptWithOptions, а расчёт бюджета ответа о режиме не знал вообще:
+// получалось, что при выключенных размышлениях бюджет считался как обычно, а
+// при включённых — тоже как обычно, хотя размышления тратят его первыми. Живой
+// итог: Qwen3.8-9B с reasoning ON и клиентским num_predict=400 отдавала
+// 1752 символа размышлений и НОЛЬ видимого ответа.
+//
+// Порядок ровно тот же, что был в сборке промпта: явный think клиента >
+// per-model профиль (галочка WebUI/профиль загрузки) > глобальный конфиг.
+func requestReasoningMode(modelName string, opts chatPromptOptions) bool {
+	configReasoning := PerModelReasoningEnabled(modelName)
+	if currentConfig != nil && currentConfig.EnableReasoning {
+		configReasoning = true
+	}
+	return effectiveReasoningEnabled(opts, configReasoning)
+}
+
 // jsonInstructionFor — инструкция структурированного вывода на языке диалога.
 func jsonInstructionFor(lang LangCode, schema string) string {
 	var sb strings.Builder

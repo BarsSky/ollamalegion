@@ -944,6 +944,13 @@ services:
       # одним куском (живой случай: Qwen3.8-27B). 0 = сторож выключен.
       - CPPWORKER_TOOLS_HOLD_MAX_SEC=${CPPWORKER_TOOLS_HOLD_MAX_SEC:-20}
       - CPPWORKER_TOOLS_HOLD_MAX_BYTES=${CPPWORKER_TOOLS_HOLD_MAX_BYTES:-32768}
+      # R783: бюджет ответа при ВКЛЮЧЁННЫХ размышлениях. Размышления тратят тот
+      # же num_predict и идут первыми, поэтому клиентский «короткий» бюджет даёт
+      # не короткий ответ, а пустой. MIN поднимает бюджет до минимума (0 —
+      # выключить), FALLBACK разрешает один повтор без размышлений, если бюджет
+      # всё равно ушёл в них. Пусто = умолчание воркера (1024 / включено).
+      - CPPWORKER_REASONING_MIN_N_PREDICT=${CPPWORKER_REASONING_MIN_N_PREDICT:-}
+      - CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING=${CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING:-}
       # R485: по умолчанию (0) сторож НЕ снимает удержание, если оно вызвано
       # размышлениями: иначе размышления уходят в content, клиент сохраняет их
       # как прошлый ответ модели, и следующий ход начинается с загрязнения

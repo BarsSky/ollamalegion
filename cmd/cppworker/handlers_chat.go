@@ -412,6 +412,18 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		"model", req.Model, "count", len(params.Antiprompts),
 		"antiprompts", params.Antiprompts)
 
+	// R783 (2026-11-27): бюджет под размышления. Размышления тратят ТОТ ЖЕ
+	// num_predict и идут первыми, поэтому клиентский «короткий» бюджет при
+	// reasoning ON означает не короткий ответ, а ПУСТОЙ (живой замер:
+	// think:true + num_predict=400 → 1752 символа размышлений, 0 видимого
+	// ответа). Поднимаем до минимума ДО подгонки под окно, чтобы кламп ниже
+	// ещё раз проверил влезаемость в n_ctx.
+	reasoningOnR783 := requestReasoningMode(actualModel, promptOpts)
+	if raised, ok := raiseBudgetForReasoningR783(params.NPredict, reasoningOnR783); ok {
+		logReasoningBudgetRaisedR783("/api/chat", actualModel, params.NPredict, raised)
+		params.NPredict = raised
+	}
+
 	// Round 26 v0.5.13: n_ctx overflow detection + X-Model-Context-Warning.
 	// Проверяем, помещается ли prompt + n_predict в n_ctx. Если нет —
 	// 1) корректируем n_predict чтобы избежать overflow (Round 18 retry-loop)
@@ -482,7 +494,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 			writeChatStreamResponseWithTools(w, r, actualModel, prompt, params, promptOpts.JSONMode, promptOpts.ReasoningOverride, req.Tools, promptNoThink, clientSetOutputLimitChat(req.MaxTokens, req.Options.NumPredict))
 			return
 		}
-		writeChatStreamResponse(w, r, actualModel, prompt, params, promptOpts.ReasoningOverride)
+		writeChatStreamResponse(w, r, actualModel, prompt, params, promptOpts.ReasoningOverride, noThinkingPromptForRetryR783(actualModel, msgs, promptOpts))
 		return
 	}
 
@@ -696,7 +708,7 @@ func emptyAnswerNoticeForNativeR314(content string, reasoningChars int) string {
 // Prompt передаётся уже собранным вызывающим (buildChatPrompt).
 // System/Raw намеренно НЕ прокидываются: /api/chat собирает system из
 // messages[] и не должен повторно префиксовать его к готовому промпту.
-func writeChatStreamResponse(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, thinkOverride *bool) {
+func writeChatStreamResponse(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, thinkOverride *bool, noThinkingPrompt string) {
 	// R83 (2026-09-26): ВСЕ записи в ответ — через safeStreamWriter.
 	//
 	// Почему это критично именно здесь. В этой функции пишут ДВЕ горутины: колбэк
@@ -976,6 +988,11 @@ func writeChatStreamResponse(w http.ResponseWriter, r *http.Request, modelName, 
 		contentSeen:          &contentSeen,
 		streamErr:            &streamErr,
 		callback:             callback,
+		// R783: аварийный повтор без размышлений, если бюджет ушёл в них.
+		// reasoningEnabled выводим из наличия промпта: он строится ТОЛЬКО когда
+		// режим размышлений у этого запроса включён (см. noThinkingPromptForRetryR783).
+		reasoningEnabled:  strings.TrimSpace(noThinkingPrompt) != "",
+		noThinkingPrompt: noThinkingPrompt,
 	}
 	finishChatStream(fin)
 }
@@ -1094,14 +1111,46 @@ func finishChatStream(in *chatStreamFinish) {
 	// чистки видимого текста нет, а клиенту при этом ничего не отправлено.
 	// Живой случай: gemma-4 через Cline в ~1 прогоне из 3 отвечала одним
 	// `<end_of_turn>`, и клиент получал «model produced an empty response».
+	// R783 (2026-11-27): если бюджет ушёл в размышления и видимого ответа нет —
+	// один повтор промптом с enable_thinking=false. Порядок важен: сначала
+	// reasoning-случай (он осмысленнее простого повтора того же промпта — тот
+	// снова уйдёт в размышления), затем обычный «пустой вывод» R110.
+	reasoningSwappedR783 := false
 	for attempt := 1; attempt <= maxEmptyOutputRetries; attempt++ {
-		if !shouldRetryEmptyStreamingOutput(fullOutput, in.contentSeen.Len(), in.ctx) {
+		reasoningCase := !reasoningSwappedR783 &&
+			shouldRetryWithoutThinkingR783(in.reasoningEnabled, fullOutput, in.noThinkingPrompt)
+		emptyCase := shouldRetryEmptyStreamingOutput(fullOutput, in.contentSeen.Len(), in.ctx)
+		if !reasoningCase && !emptyCase {
 			break
 		}
-		logger.Get().Warnw(i18n.T("cppworker.handlers_chat.empty_output_retry"),
-			"model", in.modelName, "attempt", attempt, "raw_len", len(fullOutput),
-			"raw_head", truncateForLog(fullOutput, 80),
-			"prompt_tokens", countTokensSafe(in.modelName, in.prompt))
+		if reasoningCase {
+			logger.Get().Warnw("finishChatStream: reasoning spent the whole budget — retrying with thinking disabled (R783)",
+				"model", in.modelName,
+				"attempt", attempt,
+				"reasoning_chars", reasoningCharsRawR394(fullOutput),
+				"n_predict", in.params.NPredict,
+				"visible_len", in.contentSeen.Len())
+			// Меняем промпт на вариант без размышлений и логический режим:
+			// повтор с тем же промптом снова ушёл бы в размышления.
+			in.prompt = in.noThinkingPrompt
+			in.reasoningEnabled = false
+			reasoningSwappedR783 = true
+			// Парсер переводим в состояние «не внутри размышлений»: иначе весь
+			// видимый ответ второй попытки был бы отнесён к reasoning и не дошёл
+			// бы до клиента (та же причина, что у R406 на tools-пути).
+			if in.rcParser != nil {
+				*in.rcParser = ReasoningStreamState{}
+				in.rcParser.SetImpliedOpen(false)
+			}
+			in.rcSendReasoning = false
+			(*in.contentSeen).Reset()
+			(*in.emittedContentRawLen) = 0
+		} else {
+			logger.Get().Warnw(i18n.T("cppworker.handlers_chat.empty_output_retry"),
+				"model", in.modelName, "attempt", attempt, "raw_len", len(fullOutput),
+				"raw_head", truncateForLog(fullOutput, 80),
+				"prompt_tokens", countTokensSafe(in.modelName, in.prompt))
+		}
 		in.outputBuf.Reset()
 		in.contentSeen.Reset()
 		(*in.emittedContentRawLen) = 0

@@ -1036,6 +1036,12 @@ type chatStreamFinish struct {
 	modelName            string
 	createdAt            string
 	prompt               string
-	params               bridge.GenerationParams
-	rcSendReasoning      bool
+	// R783: аварийный повтор без размышлений (см. reasoning_budget.go).
+	// noThinkingPrompt пуст, если размышления выключены или шаблон не поддержал
+	// native enable_thinking=false — тогда повтор невозможен и остаётся честный
+	// done_reason=length с пояснением.
+	noThinkingPrompt string
+	params           bridge.GenerationParams
+	rcSendReasoning  bool
+	reasoningEnabled bool
 }

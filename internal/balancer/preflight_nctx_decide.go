@@ -145,6 +145,12 @@ func DecidePreflight(meta *RequestMeta, state *NCtxBackendState, cfg NCtxReloadC
 	// (1) Семантические параметры: клиент требует то, чего у загруженной модели
 	// нет. Перезагрузкой это НЕ лечим (пользователь просил именно ошибку), и
 	// молчать нельзя — ответ был бы другим по смыслу.
+	//
+	// R782 (2026-11-27): reasoning из этого списка исключён — режим размышлений
+	// теперь per-request параметр промпта (R777/R778), воркер применяет его без
+	// перезагрузки. Отказ 409 здесь заставлял перезагружать модель ради флага,
+	// который применяется мгновенно. Механизм ParamDiff остаётся для параметров,
+	// которым перезагрузка действительно нужна (см. semanticParamDiffs).
 	if diffs := semanticParamDiffs(meta, state); len(diffs) > 0 {
 		logger.Get().Warnw(i18n.T("balancer.preflight_nctx.param_mismatch_reject_warn"),
 			"backend_id", state.BackendID,

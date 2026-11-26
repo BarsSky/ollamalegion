@@ -248,7 +248,7 @@ func writeStaticTextStream(w http.ResponseWriter, r *http.Request, modelName, ch
 // сессию ("один источник найден, ответа нет"). Также поддерживаем детекцию tool_calls
 // в выходном тексте — если модель сгенерировала <tool_call>...</tool_call> (Hermes/Gemma-4/Qwen),
 // эмитим tool_calls в финальном чанке и обнуляем content.
-func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, includeUsage bool, tools []openAITool) {
+func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, includeUsage bool, tools []openAITool, noThinkingPrompt string) {
 	// Round 15 (2026-07-29): debug-логирование для диагностики missing usage chunk.
 	// 2026-06-24: preflight n_ctx check BEFORE WriteHeader(200).
 	// Once WriteHeader(200) is called, we can't change status code mid-stream.
@@ -607,6 +607,44 @@ func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, pr
 		sw.Writef("data: [DONE]\n\n")
 		sw.Flush()
 		return
+	}
+
+	// R783 (2026-11-27): бюджет ушёл в размышления — один повтор без
+	// размышлений, чтобы клиент получил ответ, а не пустой финальный кадр.
+	//
+	// Повторяем только пока клиенту не ушло ни байта ВИДИМОГО текста (размышления
+	// не считаются: они уже показаны и повторять их не нужно). Промпт
+	// noThinkingPrompt приходит из обработчика и пуст, если размышления у запроса
+	// выключены — тогда повторять нечего.
+	if shouldRetryWithoutThinkingR783(noThinkingPrompt != "", outputBuf.String(), noThinkingPrompt) &&
+		parseToolCallsForRequest(outputBuf.String(), tools) == nil {
+		attempt1 := outputBuf.String()
+		logger.Get().Warnw("writeOpenAIChatStream: reasoning spent the whole budget — retrying with thinking disabled (R783)",
+			"model", modelName,
+			"n_predict", params.NPredict,
+			"reasoning_chars", reasoningCharsRawR394(attempt1),
+			"generated_tokens", countTokensSafe(modelName, attempt1))
+		outputBuf.Reset()
+		// Парсер — в состояние «не внутри размышлений»: иначе видимый ответ
+		// второй попытки уехал бы в reasoning_content и клиент снова увидел бы
+		// пустой content (та же причина, что у R406 на tools-пути).
+		rsParser = NewReasoningStreamState()
+		rsParser.SetImpliedOpen(false)
+		contentHold = toolsContentHoldR764{}
+		streamErr = generateStreamWithRamFallback(ctx, modelName, noThinkingPrompt, params, callback, false)
+		if streamErr != nil {
+			logger.Get().Warnw("writeOpenAIChatStream: no-thinking retry failed (R783)",
+				"model", modelName, "error", streamErr)
+			// Возвращаемся к выводу первой попытки: он уже частично у клиента,
+			// и пустой финальный кадр хуже, чем честный finish_reason=length.
+			outputBuf.Reset()
+			outputBuf.WriteString(attempt1)
+		} else {
+			logger.Get().Infow("writeOpenAIChatStream: no-thinking retry finished (R783)",
+				"model", modelName,
+				"attempt2_len", outputBuf.Len(),
+				"attempt2_reasoning_chars", reasoningCharsRawR394(outputBuf.String()))
+		}
 	}
 
 	// ============================================================

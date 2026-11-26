@@ -118,7 +118,7 @@ func Validate(p Profile) error {
 // максимум из-за битого конфига».
 func DutyFor(p Profile, tempC int) int {
 	if err := Validate(p); err != nil {
-		return maxInt(p.MinDuty, 1)
+		return max(p.MinDuty, 1)
 	}
 	pts := append([]Point(nil), p.Points...)
 	sort.Slice(pts, func(i, j int) bool { return pts[i].TempC < pts[j].TempC })
@@ -324,9 +324,3 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
-func maxInt(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
-}

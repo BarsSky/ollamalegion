@@ -1,4 +1,4 @@
-// thermal_source_r774.go — R774 (2026-11-26): температуры узлов для цикла обдува.
+// thermal_source.go — R774 (2026-11-26): температуры узлов для цикла обдува.
 //
 // ЗАЧЕМ. Цикл fanctl принимает Thermometer, а балансер держит температуру в
 // снимке кластера (`types.ClusterState.Backends[].GPU.Temperature`, °C — то же

@@ -108,10 +108,15 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// (нативная секция инструментов модели). Текстовая преамбула добавляется
 	// только если шаблон их не отрисовал (см. buildChatPromptWithOptions).
 	chatMsgs := openAIToChatMessage(req.Messages)
-	promptOpts := chatPromptOptions{}
-	if len(req.Tools) > 0 && !toolsDisabledByChoice(req.ToolChoice) {
-		promptOpts.Tools = req.Tools
-		promptOpts.ToolChoice = req.ToolChoice
+	// R778 (2026-11-26): режим размышлений на этой поверхности раньше НЕ
+	// выставлялся вовсе — think:false молча игнорировался, шаблон Qwen3 оставлял
+	// размышления включёнными, и модель отдавала done_reason=length без ответа
+	// (см. openai_reasoning_override.go). Балансер приводит сюда всех агентских
+	// клиентов, поэтому это основной путь, а не редкий.
+	promptOpts := openAIChatPromptOptionsR778(&req)
+	if override, source := openAIReasoningOverrideR778(&req); override != nil {
+		logger.Get().Debugw("openai reasoning override (R778)",
+			"model", actualModel, "enabled", *override, "source", source)
 	}
 
 	// R248/B3 (2026-10-27): картинки на OpenAI-пути.

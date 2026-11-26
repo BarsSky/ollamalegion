@@ -148,7 +148,7 @@ func (c *Controller) Tick(tempC, currentDuty int, now time.Time) (int, string) {
 	if err := Validate(c.Profile); err != nil {
 		// Битый профиль: минимально безопасное значение (1 %), но не 0 —
 		// остановка вентилятора из-за опечатки в конфиге недопустима.
-		return maxInt(c.Profile.MinDuty, 1), "profile_invalid"
+		return max(c.Profile.MinDuty, 1), "profile_invalid"
 	}
 	target := DutyFor(c.Profile, tempC)
 	unknown := currentDuty < 0

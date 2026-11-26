@@ -24,7 +24,9 @@ func TestR774_NilProxyHasNoTemperature(t *testing.T) {
 // TestR774_AdapterUsesGPUFieldAndValidRule — сторож отображения: берётся
 // GPU.Temperature, а не CPU/что-то ещё, и Valid=false при нуле.
 func TestR774_AdapterUsesGPUFieldAndValidRule(t *testing.T) {
-	raw, err := os.ReadFile("thermal_source_r774.go")
+	// Сторож читает боевой файл по теме (R506: номер раунда в имени боевого
+	// файла запрещён, поэтому здесь thermal_source.go, а не *_r774.go).
+	raw, err := os.ReadFile("thermal_source.go")
 	if err != nil {
 		t.Fatalf("не читается: %v", err)
 	}

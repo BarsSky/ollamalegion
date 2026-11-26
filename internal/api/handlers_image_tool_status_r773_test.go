@@ -1,4 +1,4 @@
-﻿//go:build llama_stub
+//go:build llama_stub
 
 // handlers_image_tool_status_r773_test.go — R773 (2026-11-26): один GET отвечает
 // «объявлен ли бы инструмент картинок этому запросу».

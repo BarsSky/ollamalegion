@@ -158,6 +158,15 @@ type openAIChatCompletionRequest struct {
 	Truncate    *bool           `json:"truncate,omitempty"`
 	Logprobs    *bool           `json:"logprobs,omitempty"`
 	TopLogprobs *int            `json:"top_logprobs,omitempty"`
+	// ChatTemplateKwargs — R778 (2026-11-26): стандартный для llama.cpp/vLLM
+	// способ передать аргументы Jinja-шаблона. Клиенты выключают размышления
+	// именно так: {"enable_thinking": false}. Поле принималось бы и раньше
+	// (декодер терпимый), но ни на что не влияло — теперь влияет на режим
+	// размышлений (см. openAIReasoningOverrideR778).
+	ChatTemplateKwargs json.RawMessage `json:"chat_template_kwargs,omitempty"`
+	// ReasoningEffort — R778: OpenAI-поле. "none"/"minimal" — без размышлений,
+	// "low"/"medium"/"high" — с размышлениями. Раньше не разбиралось вовсе.
+	ReasoningEffort json.RawMessage `json:"reasoning_effort,omitempty"`
 }
 
 // openAIStreamOptions — подмножество OpenAI `stream_options`.

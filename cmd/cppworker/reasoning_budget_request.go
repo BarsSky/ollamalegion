@@ -96,8 +96,10 @@ func reasoningOpenPairR784(s string) (open, close string, ok bool) {
 // продолжила ПЛАНИРОВАТЬ уже в видимом ответе («Task: … 2. Identify Valid
 // Commands …») — клиент получил 3027 символов внутреннего монолога вместо пяти
 // команд. Подсказка перед закрывающим маркером переключает модель на ответ.
-// Короткая намеренно: каждый токен подсказки — токен из бюджета клиента.
-const defaultReasoningBudgetMessageR784 = "\n\nI have thought enough. Answer the user now.\n"
+// Короткая намеренно: каждый токен подсказки — токен из бюджета клиента, но и
+// совсем куцая фраза не срабатывает — модели нужен явный приказ «перестань
+// анализировать и выдай ответ».
+const defaultReasoningBudgetMessageR784 = "\n\nEnough analysis. Stop planning and give the final answer now, briefly.\n"
 
 // reasoningBudgetMessageR784 — подсказка из CPPWORKER_REASONING_BUDGET_MESSAGE.
 //
@@ -105,10 +107,16 @@ const defaultReasoningBudgetMessageR784 = "\n\nI have thought enough. Answer the
 // Не задана вовсе → умолчание выше. Так оператор может и отключить подсказку, и
 // оставить поведение по умолчанию, не пересобирая образ.
 func reasoningBudgetMessageR784() string {
-	if raw, ok := os.LookupEnv("CPPWORKER_REASONING_BUDGET_MESSAGE"); ok {
-		return raw
+	raw := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_BUDGET_MESSAGE"))
+	if raw == "" {
+		return defaultReasoningBudgetMessageR784
 	}
-	return defaultReasoningBudgetMessageR784
+	switch strings.ToLower(raw) {
+	case "none", "off", "0", "false":
+		// Осознанный отказ: останется только закрывающий маркер.
+		return ""
+	}
+	return os.Getenv("CPPWORKER_REASONING_BUDGET_MESSAGE")
 }
 
 // reasoningBudgetTagsR784 — маркеры для C-стороны (начало / конец / форс).

@@ -124,24 +124,37 @@ func TestR784_TagsFollowOpenedPair(t *testing.T) {
 
 // TestR784_BudgetMessage — подсказка при принудительном закрытии.
 //
-// ЖИВОЙ ФАКТ (стенд r798, бюджет 64): после принудительного `</think>` модель
-// продолжила планировать уже в видимом ответе — клиент получил внутренний
-// монолог вместо ответа. Подсказка это лечит; оператор может её отключить
-// (пустая переменная) или задать свою.
+// ЖИВОЙ ФАКТ (стенд r799): compose передаёт переменную как `${...:-}` — то есть
+// в контейнере она ВСЕГДА определена, просто пустой строкой. Первая версия
+// трактовала пустую строку как «подсказки нет», и подсказка не применялась ни в
+// одном прогоне: механизм срабатывал (forced=1), а модель снова уходила в
+// планирование. Правило теперь: ПУСТО = умолчание, отключить можно словом.
 func TestR784_BudgetMessage(t *testing.T) {
+	// Пустая (как из compose) → умолчание, а не «без подсказки».
 	t.Setenv("CPPWORKER_REASONING_BUDGET_MESSAGE", "")
+	if reasoningBudgetMessageR784() == "" {
+		t.Fatal("пустая переменная (обычный случай из compose) не должна отключать подсказку")
+	}
 	_, _, force := reasoningBudgetTagsR784("User: q\nAssistant:\n<think>")
-	if force != "</think>\n\n" {
-		t.Fatalf("пустая подсказка: форс=%q, ожидалось </think>\\n\\n", force)
+	if !strings.Contains(force, "final answer now") {
+		t.Fatalf("пустая переменная: форс=%q, ожидалась подсказка по умолчанию", force)
 	}
 
+	// Осознанный отказ словом → только закрывающий маркер.
+	t.Setenv("CPPWORKER_REASONING_BUDGET_MESSAGE", "none")
+	_, _, force = reasoningBudgetTagsR784("User: q\nAssistant:\n<think>")
+	if force != "</think>\n\n" {
+		t.Fatalf("none: форс=%q, ожидалось </think>\\n\\n", force)
+	}
+
+	// Своя подсказка оператора.
 	t.Setenv("CPPWORKER_REASONING_BUDGET_MESSAGE", "СТОП, отвечай.\n")
 	_, _, force = reasoningBudgetTagsR784("User: q\nAssistant:\n<think>")
 	if force != "СТОП, отвечай.\n</think>\n\n" {
 		t.Fatalf("своя подсказка: форс=%q", force)
 	}
 
-	// Не задана вовсе — умолчание (в нём есть указание отвечать).
+	// Не задана вовсе — тоже умолчание.
 	os.Unsetenv("CPPWORKER_REASONING_BUDGET_MESSAGE")
 	if reasoningBudgetMessageR784() == "" {
 		t.Fatal("подсказка по умолчанию пуста — модель после закрытия снова уйдёт в планирование")

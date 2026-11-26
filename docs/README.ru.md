@@ -98,6 +98,7 @@
 | **Замер RPC (27B)** | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) | Измеренный выигрыш раскладки на qwen3.8 27B: методика и результаты. |
 | **Вход и роли WebUI** | [RU](features/webui-auth.ru.md) | [EN](features/webui-auth.md) | Сессии, роли, CSRF, аварийный токен, nginx-прокси. |
 | **Демо-режим WebUI** | [RU](features/webui-demo.ru.md) | [EN](features/webui-demo.md) | Гостевая витрина сценария, включается только WEBUI_DEMO_MODE. |
+| **Документация WebUI** | [RU](webui/README.ru.md) | — | Что делает каждый блок каждой страницы: каталог на страницу, файл на блок. Начаты «Бэкенды», «Image-модели», «Monitor». |
 | **Агентский цикл Cline** | [RU](features/cline-agent-loop.ru.md) | [EN](features/cline-agent-loop.md) | Контракт tool_calls, ожидание готовности, трассировка, проверка. |
 | **Loop-экспорт Inkling-2** | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) | Почему файл объявляет визиты, что меняет патч и живой вердикт загрузки/KV. |
 

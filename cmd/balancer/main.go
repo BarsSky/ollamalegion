@@ -664,6 +664,16 @@ func main() {
 		}
 	}
 
+	// R774 (2026-11-26): автоматический обдув GPU/сервера. Включается ТОЛЬКО
+	// при LB_THERMAL_AUTO=on: это вмешательство в железо, и «включилось само
+	// после обновления образа» недопустимо. Профиль, каналы и применение —
+	// internal/balancer/thermal_runner_r774.go; здесь только запуск и остановка.
+	thermalCtx, stopThermal := context.WithCancel(context.Background())
+	defer stopThermal()
+	if thermalLoop := proxy.StartThermalLoopR774(thermalCtx); thermalLoop != nil {
+		fmt.Printf("[Thermal] automatic fan loop enabled\n")
+	}
+
 	// Ожидание сигнала завершения
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)

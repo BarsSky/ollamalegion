@@ -887,7 +887,24 @@
                              заголовке». Действие прежней кнопки (перечитать список
                              моделей выбранного бэкенда) уже входит в провайдера
                              страницы image: image-page.js → refresh() делает
-                             loadBackends() + loadModels(). -->
+                             loadBackends() + loadModels().
+                             R768 (2026-11-26): вернулась ДРУГАЯ кнопка — «Проверить
+                             диск». Она не дублирует «Обновить»: refresh() читает
+                             реестр воркера, а воркер перечитывает каталог только при
+                             смене НАБОРА подкаталогов (sdbackend.RefreshIfChanged).
+                             Группа, собранная/докачанная в уже существующем каталоге,
+                             оставалась невидимой до перезапуска воркера — оператор
+                             видел «группы нет», хотя файлы на диске лежали. Кнопка
+                             зовёт POST /api/image/models/scan (принудительное
+                             перечитывание реестра) и сразу перечитывает список. -->
+                        <div class="card-actions">
+                            <button class="btn btn-secondary" id="imModelsRescan"
+                                    data-i18n-title="imageModels.disk_rescan_hint"
+                                    title="Пересканировать каталог моделей на воркере сейчас, не дожидаясь смены набора каталогов">
+                                <i class="fas fa-sync" aria-hidden="true"></i>
+                                <span data-i18n="imageModels.disk_rescan">Проверить диск</span>
+                            </button>
+                        </div>
                     </div>
                     <div class="card-body">
                         <div id="imgModelsNotice" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:6px;background:var(--bg-secondary);border:1px solid var(--border-color);font-size:var(--font-size-sm);color:var(--text-muted);"></div>
@@ -1142,12 +1159,18 @@
                                 <span style="font-size:var(--font-size-xs);color:var(--text-muted);" data-i18n="imageTest.backend">Бэкенд</span>
                                 <select class="sort-select" id="imgTestBackendSelect"></select>
                                 <span style="font-size:var(--font-size-xs);color:var(--text-muted);" data-i18n="imageTest.model">Модель</span>
-                                <select class="sort-select" id="imgTestModelSelect"></select>
+                                <!-- R769: подсказка у выбора модели — от неё зависят
+                                     дефолты (кнопка «Из профиля») и семейство; полная
+                                     справка по параметрам ниже, в раскрывающемся блоке. -->
+                                <select class="sort-select" id="imgTestModelSelect"
+                                        data-i18n-title="imageTest.model_hint"
+                                        title="От выбранного bundle зависят профиль модели (кнопка «Из профиля»), семейство и совместимость. Справка по параметрам — ниже формы."></select>
                                 <span style="font-size:var(--font-size-xs);color:var(--text-muted);" data-i18n="imageTest.model_state">Состояние</span>
                                 <span id="imgTestModelState" style="font-size:var(--font-size-xs);">—</span>
                                 <button class="btn btn-secondary" data-imt-action="defaults" data-i18n="imageTest.apply_defaults">Из профиля</button>
                                 <button class="btn btn-secondary" data-imt-action="load-model" data-i18n="gguf.load_model">Загрузить модель</button>
                                 <button class="btn btn-secondary" data-imt-action="unload-model" data-i18n="gguf.unload_model">Выгрузить</button>
+                                <button class="btn btn-secondary" data-imt-action="help" data-i18n="imageTest.help_btn">Справка</button>
                                         </div>
                         </div>
                         <div class="card-body">
@@ -1213,6 +1236,23 @@
                                 <button class="btn btn-secondary" data-imt-action="copy-curl" data-i18n="clientAccess.copy_curl">Копировать curl</button>
                             </div>
                             <small id="imgTestCapsNote" style="display:block;margin-top:8px;color:var(--text-muted);font-size:var(--font-size-xs);"></small>
+                            <!-- R769 (2026-11-26): ПОЛНАЯ СПРАВКА ПО ПАРАМЕТРАМ.
+                                 Живая жалоба: «требуется полная справка и помощь во
+                                 вкладке Тест здесь же у модели, чтобы понимать,
+                                 какой параметр за что отвечает». Таблицу собирает
+                                 модуль image-test-help.js (#imgTestHelp): в разметке
+                                 только оболочка, поэтому состав справки один на
+                                 проект, а строки переводятся ключами i18n.
+                                 <details> закрыт по умолчанию — справка длинная и
+                                 не должна оттеснять форму; кнопка «Справка» в шапке
+                                 карточки раскрывает его и подкручивает страницу. -->
+                            <details id="imgTestHelpDetails" style="margin-top:12px;border-top:1px solid var(--border-color);padding-top:10px;">
+                                <summary style="cursor:pointer;font-weight:600;font-size:var(--font-size-sm);">
+                                    <i class="fas fa-circle-question" aria-hidden="true"></i>
+                                    <span data-i18n="imageTest.help_title">Справка по параметрам</span>
+                                </summary>
+                                <div id="imgTestHelp" style="margin-top:10px;"></div>
+                            </details>
                         </div>
                     </div>
     
@@ -2857,6 +2897,11 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
          путём балансера и показ результата (единственное место WebUI, где видно
          сгенерированное изображение). Видна только при наличии image_cpp. -->
     <script defer src="js/modules/image-test-page.js?v=R425"></script>
+    <!-- R769 (2026-11-26): справка по параметрам таба «Тест» (что значит каждый
+         параметр, диапазоны и типичные значения). Отдельный модуль, а не текст в
+         разметке: строки живут ключами i18n и проверяются node-тестом. Грузится
+         ПОСЛЕ image-test-page.js — справка ссылается на его лимиты. -->
+    <script defer src="js/modules/image-test-help.js?v=R769"></script>
     <script defer src="js/modules/image-backends-page.js?v=R425"></script>
     <!-- R84: политика сосуществования image-генерации с текстом (balancing.image)
          — форма на табе «Обзор» страницы «Image-модели». -->

@@ -58,6 +58,11 @@ type Server struct {
 	// записи её ещё нет.
 	backendRolesMu sync.Mutex
 	backendRoles   map[string]string
+	// R770 (2026-11-26): пакетное применение ролей с учётом занятости узла.
+	// pending — изменения, ждущие конца генерации (см. backend_roles_apply.go);
+	// running — фоновая петля уже запущена (защита от второго цикла).
+	roleApply        *roleApplyStateR770
+	roleApplyRunning bool
 	// R250 (2026-10-28): решения оператора «не использовать бэкенд», снятые с
 	// диска (runtime-overrides/backend-disabled.json). Запись бэкенда
 	// пересобирается саморегистрацией агента и heartbeat'ом, поэтому флаг

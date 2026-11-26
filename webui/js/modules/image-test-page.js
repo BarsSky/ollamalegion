@@ -1,4 +1,4 @@
-﻿/**
+/**
  * image-test-page.js — «Image-тест»: страница-инструмент для проверки настроек
  * модели генерации изображений (2026-10-03).
  *
@@ -928,6 +928,15 @@
         if (act === 'load-model') { loadModel(); return; }
         if (act === 'unload-model') { unloadModel(); return; }
         if (act === 'defaults') { applyDefaults(); return; }
+        // R769: «Справка» — раскрыть блок параметров (модуль image-test-help.js).
+        if (act === 'help') {
+            if (window.ImageTestHelp && typeof window.ImageTestHelp.open === 'function') {
+                window.ImageTestHelp.open();
+            } else {
+                toast(t('imageTest.help_unavailable', 'Модуль справки не загружен'), 'warn');
+            }
+            return;
+        }
         if (act === 'clear-history') { clearHistory(); return; }
         if (act === 'restore') { restoreHistory(parseInt(el.getAttribute('data-idx'), 10) || 0); return; }
         if (act === 'remove') {

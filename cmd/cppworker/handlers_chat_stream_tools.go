@@ -69,6 +69,10 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	holdReleaseReason := ""
 	holdReleasedAt := time.Time{}
 	holdReleasedBytes := 0
+	// R772: длительность снятия удержания, зафиксированная в момент снятия (а не
+	// посчитанная в сводке по меткам: holdSince сбрасывается при естественном
+	// закрытии блока, и разность давала отрицательное число).
+	holdReleasedMs := int64(0)
 	// R485: «удержание reasoning не снимали» — чтобы писать это в лог/кольцо один раз.
 	holdKeptReasoning := false
 	firstContentAt := time.Time{}
@@ -157,6 +161,8 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		reasoningHold:      &reasoningHold,
 		toolsHold:          &toolsHold,
 		holdReleasedBytes:  &holdReleasedBytes,
+		// R772: см. комментарий к полю — фиксируем длительность в момент снятия.
+		holdReleasedMs:     &holdReleasedMs,
 		holdKeptReasoning:  &holdKeptReasoning,
 		holdSince:          &holdSince,
 		holdReleasedAt:     &holdReleasedAt,

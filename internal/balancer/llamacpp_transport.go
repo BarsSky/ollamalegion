@@ -285,6 +285,38 @@ func (p *Proxy) applyPreflightOutcome(
 			writeModelMissingResponseFor(w, originalPath, modelFromCtx, reason, available)
 			return newBodyBuf, newTranslatedBody, true
 		}
+		// R771 (2026-11-26): «не 503, а дождаться перезагрузки и обслужить».
+		//
+		// Живая жалоба: клиент с уже загруженной моделью, но меньшим окном,
+		// получал 503 «повторите через 50 секунд», хотя перезагрузка 9B-модели
+		// на стенде занимала 1.1 с. Здесь перезагрузка УЖЕ запущена (preflight
+		// только что её спланировал), поэтому ждём её завершения и отдаём
+		// управление дальше — вызывающий проксирует ТОТ ЖЕ запрос.
+		//
+		// Возвращаем needsProxy=false→false: тело запроса очищено от num_ctx,
+		// чтобы воркер взял окно перезагруженной модели (тот же приём, что в
+		// R60.47 sync-режиме: старый num_ctx в теле снова дал бы 413).
+		if p.nctxReload != nil && p.nctxReload.IsReloadPending(backendID, modelFromCtx) {
+			// Требуемое окно НА КЛИЕНТА: для роста по заявке клиента это его
+			// num_ctx; для роста по оценке промпта — оценка (needed). Ноль не
+			// даёт доказать, что окно выросло, и тогда повтор не делаем.
+			needPerSeq := 0
+			if _, _, needed := p.contextGrowthNumbers(backendID, modelFromCtx, newBodyBuf, originalPath); needed > 0 {
+				needPerSeq = needed
+			} else if declared := ExtractNumCtxFromBody(newBodyBuf); declared > 0 {
+				needPerSeq = declared
+			}
+			if p.waitReloadThenServeR771(preflightCtx, backendID, modelFromCtx, needPerSeq) {
+				servedBody := removeNumCtxFromBody(newBodyBuf)
+				if nativePath {
+					return servedBody, servedBody, false
+				}
+				if patched := patchNumCtxInBody(newTranslatedBody, ExtractNumCtxFromBody(servedBody)); patched != nil {
+					return servedBody, patched, false
+				}
+				return servedBody, newTranslatedBody, false
+			}
+		}
 		// preflight вернул needsProxy=false: асинхронный reload запущен в фоне.
 		// Отдаём клиенту HTTP 503 Service Unavailable + Retry-After: 30.
 		// Клиент повторит запрос через 30 секунд — реалистичное время reload'а.

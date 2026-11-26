@@ -58,7 +58,7 @@ func TestStartModelReload_R69_BlocksParallelTriggers(t *testing.T) {
 	// R60.47-путь (обработчик 413 от cppworker) — тот же gate.
 	plan := &ReloadPlan{Decision: DecisionReload, NewNCtx: 65536, Reason: "test"}
 	rec := httptest.NewRecorder()
-	p.handleNCtxReloadActualAsync("llama_adm", modelName, plan, "http://127.0.0.1:1", nil, rec)
+	p.handleNCtxReloadActualAsync("llama_adm", modelName, plan, "http://127.0.0.1:1", nil, rec, nil, nil)
 	if rec.Code != 503 {
 		t.Errorf("R60.47-путь должен ответить 503 клиенту, получено %d", rec.Code)
 	}

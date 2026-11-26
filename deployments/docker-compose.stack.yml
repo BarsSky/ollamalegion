@@ -463,6 +463,20 @@ services:
       - LB_NCTX_RELOAD_ASYNC=${LB_NCTX_RELOAD_ASYNC:-1}
       # Пусто = ждать терминального состояния перезагрузки (без капа).
       - LB_NCTX_PREFLIGHT_WAIT_SEC=${LB_NCTX_PREFLIGHT_WAIT_SEC:-}
+      # R771 (2026-11-26): сколько ДЕРЖАТЬ запрос, пока идёт перезагрузка окна,
+      # вместо прежнего немедленного 503 + Retry-After. 120 c по умолчанию:
+      # перезагрузка 9B на стенде занимает ~1 c, 27B — до 4 минут. 0 = прежнее
+      # поведение (сразу 503) для клиентов, которые сами умеют повторять.
+      - LB_NCTX_RELOAD_WAIT_SEC=${LB_NCTX_RELOAD_WAIT_SEC:-120}
+      # R770 (2026-11-26): сколько ждать конца генерации перед сменой роли узла.
+      # 0 = менять роль сразу (риск оборвать ответ), по умолчанию 300 c.
+      - LB_ROLE_CHANGE_WAIT_SEC=${LB_ROLE_CHANGE_WAIT_SEC:-300}
+      # R774 (2026-11-26): автоматический обдув. ПО УМОЛЧАНИЮ ВЫКЛЮЧЕН:
+      # включение переводит вентиляторы в ручной режим на этом узле.
+      - LB_THERMAL_AUTO=${LB_THERMAL_AUTO:-}
+      - LB_THERMAL_INTERVAL_SEC=${LB_THERMAL_INTERVAL_SEC:-5}
+      - LB_FAN_SYSFS_ROOT=${LB_FAN_SYSFS_ROOT:-/sys/class/hwmon}
+      - LB_FAN_PROFILES_PATH=${LB_FAN_PROFILES_PATH:-data/fan-profiles.json}
       # Стриминг: буфер tool-вызова (R266) и предел тела запроса.
       - LB_TOOL_CALL_BUFFER_BYTES=${LB_TOOL_CALL_BUFFER_BYTES:-65536}
       # R292: текст, который лишь начался как JSON/метка tool-вызова, отдаётся
@@ -1390,6 +1404,81 @@ services:
     profiles: ["worker", "full"]
 
   # ═══════════════════════════════════════════════════════════════════════════
+  # mediaworker — медиа-генерация (музыка/3D), ОПЦИОНАЛЬНЫЙ модуль
+  # Profiles: media — и НИ ОДНОГО другого.
+  # ═══════════════════════════════════════════════════════════════════════════
+  # ПОЧЕМУ ПРОФИЛЬ media, А НЕ worker|full. Ровно по прецеденту reexport:
+  # модуль нужен не всем стендам, а профиль full обязан остаться неизменным —
+  # scripts/docker-stack-smoke.ps1 проверяет ровно 5 сервисов профиля full.
+  # Включение — осознанный шаг оператора:
+  #   docker compose -f docker-compose.stack.yml --profile full --profile media up -d
+  #
+  # РЕГИСТРАЦИЯ. mediaworker сам делает POST /api/v1/backends с
+  # backendType=media_gen и mediaPort=18096 (как sdworker/cppworker); метка
+  # auto-registered разрешает идемпотентную перерегистрацию после рестарта.
+  # Живость дальше проверяет health-check балансера по /health.
+  #
+  # ДВИЖКОВ В ОБРАЗЕ ПОКА НЕТ: это костяк (контракт, очередь, артефакты).
+  # ACE-Step/Hunyuan3D подключаются отдельными образами на фазе B1/C1 и не
+  # меняют ни этот сервис, ни контракт /api/media/*.
+  #
+  # ОБРАЗ. Go-бинарь без cgo: ~30 МБ, сборка секунды, GPU не нужен.
+  # ===========================================================================
+  mediaworker:
+    image: ${IMAGE_REGISTRY:-}ollama-legion/mediaworker:${MEDIA_WORKER_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/mediaworker/Dockerfile
+      args:
+        SERVICE: mediaworker
+        VERSION: ${MEDIA_WORKER_TAG:-dev}
+        IMAGE_TAG: ${MEDIA_WORKER_TAG:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_AUTHOR: ${BUILD_AUTHOR:-}
+    container_name: ol-stack-mediaworker
+    restart: unless-stopped
+    environment:
+      - MEDIA_PORT=18096
+      - MEDIA_ARTIFACTS_DIR=/app/data/media
+      # Токен, который ждёт воркер; балансер получает его же в записи бэкенда.
+      - MEDIA_API_TOKEN=${CPPWORKER_API_TOKEN:-}
+      - MEDIA_BALANCER_URL=${BALANCER_URL:-http://loadbalancer:18081}
+      - MEDIA_BALANCER_TOKEN=${MEDIA_BALANCER_TOKEN:-${CPPWORKER_API_TOKEN:-}}
+      # Адрес, под которым воркер виден балансеру. ВАЖНО: не ссылаться на
+      # переменную, которую задаёт строка выше в этом же списке (R-Image:
+      # так адрес молча подменялся именем контейнера на удалённой машине).
+      - MEDIA_ADVERTISE_HOST=${MEDIA_ADVERTISE_HOST:-${BACKEND_HOST:-mediaworker}}
+      - MEDIA_BACKEND_ID=${MEDIA_BACKEND_ID:-mediaworker}
+      - MEDIA_REGISTER_DISABLE=${MEDIA_REGISTER_DISABLE:-false}
+      - MEDIA_MAX_JOBS=${MEDIA_MAX_JOBS:-8}
+    volumes:
+      # Медиа-модели: подкаталог media/ того же тома, что у cppworker/imageworker.
+      - ${MODELS_DIR:-../models}/media:/app/models:ro
+      # Артефакты (WAV/GLB) — named volume: переживают пересоздание контейнера.
+      - media_artifacts:/app/data/media:rw
+    ports:
+      # Только loopback: клиенты ходят через балансер (/v1/media/*), а не в
+      # контейнер напрямую. Порт хоста — MEDIA_PORT_HOST, чтобы не путать с
+      # внутренним MEDIA_PORT=18096 (healthcheck и регистрация).
+      - "127.0.0.1:${MEDIA_PORT_HOST:-18096}:18096"
+    networks: [ol-net]
+    depends_on:
+      loadbalancer:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      # Своим бинарём: в минимальном образе нет curl.
+      test: ["CMD", "/app/mediaworker", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    profiles: ["media"]
+
+  # ═══════════════════════════════════════════════════════════════════════════
   # gguf-reexport — ре-экспорт GGUF (ОПЦИОНАЛЬНЫЙ модуль)
   # Profiles: reexport — и НИ ОДНОГО другого.
   # ═══════════════════════════════════════════════════════════════════════════
@@ -1791,6 +1880,10 @@ volumes:
   # HF cache of the image worker (text encoder/VAE weights fetched via the HF layer).
   imageworker_cache:
     name: ol-imageworker-cache
+  # R-Media: артефакты медиа-генерации (WAV/GLB). Названный том, чтобы результаты
+  # не терялись при пересоздании контейнера и не попадали в слой образа.
+  media_artifacts:
+    name: ol-media-artifacts
   # R709: состояние задач ре-экспорта GGUF (JSON-файл на задачу). Отдельный том,
   # а не папка в моделях: модели — это данные инференса, а здесь служебное
   # состояние модуля, которое не должно попадать в раздачу/инвентаризацию моделей

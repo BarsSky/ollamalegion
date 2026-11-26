@@ -68,6 +68,7 @@
 | `LB_NCTX_PREFLIGHT_MAX_WAIT_SEC` | int | — | `cfg.PreflightMaxWaitSec` | Выше config | |
 | `LB_NCTX_PREFLIGHT_WAIT_MULTIPLIER` | int | — | `cfg.PreflightWaitMultiplier` | Выше config | |
 | `LB_NCTX_PREFLIGHT_WAIT_BUFFER_SEC` | int | — | `cfg.PreflightWaitBufferSec` | Выше config | |
+| `LB_NCTX_RELOAD_WAIT_SEC` | int | `120` | бюджет ожидания завершения перезагрузки окна: сколько держать ПРИШЕДШИЙ запрос, прежде чем ответить 503 | Выше config (только env) | **R771 (2026-11-26)**: вместо немедленного `503 + Retry-After` клиент получает ответ на СВОЙ запрос, как только окно выросло. Работает на двух путях: реактивном (воркер ответил `413 prompt/ctx too long`) и preflight (клиент заявил большее окно). Живой повод: 9B-модель на стенде перезагружалась 1.1 с, а клиенту предлагали повторить через 30-60 с. `0` — прежнее поведение (сразу 503, повтор делает клиент); мусор/отрицательное — 120 с. Повтор ровно один: если и после роста промпт не помещается, отказ терминальный и с числами. Документ: [nctx-reload-wait-serve-r771.ru.md](../operations/nctx-reload-wait-serve-r771.ru.md). |
 | `LB_PREFLIGHT_STREAM_DIALOG` | bool | `true` | feature flag | Выше config | Opt-out для тестов. |
 | `LB_PREFLIGHT_STREAM_DIALOG_KEEPALIVE_SEC` | int | `5` | `keepaliveInterval` | Выше config | |
 | `LB_MODEL_AFFINITY` | bool | — | `conf.Balancing.ModelAffinity` | Выше config (если задан) | **Trap**: пустая строка не "оставить config" — она fallback к config. Чтобы реально переопределить, нужно явно `true` или `false`. |

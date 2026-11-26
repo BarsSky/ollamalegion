@@ -228,6 +228,10 @@ let imageBackendsStatus = 404; // /api/v1/image/backends ещё нет (пара
 // Прогресс загрузки модели: 'loading' — первый снимок со стадией и процентом,
 // 'loaded' — финальный (по нему поллинг обязан остановиться).
 let loadProgressMode = 'loading';
+// R768: поведение принудительного пересканирования диска на воркере.
+// 'ok' — реестр перечитан; 'busy' — идёт загрузка bundle (409); 'missing' —
+// старый образ воркера без POST /api/image/models/scan (404).
+let rescanMode = 'ok';
 
 global.fetch = function (url, init) {
     const method = (init && init.method) || 'GET';
@@ -265,6 +269,14 @@ global.fetch = function (url, init) {
     }
     if (p === '/api/image/models/load') return jsonResponse({ status: 'ok' });
     if (p === '/api/image/models/unload') return jsonResponse({ status: 'ok' });
+    // R768: принудительное перечитывание реестра моделей на воркере.
+    if (p === '/api/image/models/scan' && method === 'POST') {
+        if (rescanMode === 'busy') {
+            return jsonResponse({ error: 'downloads_in_progress', message: 'пересканирование недоступно во время загрузки bundle' }, 409);
+        }
+        if (rescanMode === 'missing') return jsonResponse({ error: 'not found' }, 404);
+        return jsonResponse({ rescanned: true, models: MODELS.models, state: 'not_loaded' });
+    }
     if (p === '/api/image/models/delete') return jsonResponse({ status: 'ok', name: 'sd15-q8', freed_bytes: 1760000000 });
     if (p === '/api/image/models') return jsonResponse(MODELS);
     if (p === '/api/hf/files') return jsonResponse({ files: [{ path: 'flux1-schnell-Q4_0.gguf', sizeBytes: 1000 }], count: 1 });
@@ -461,6 +473,66 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
         assert.ok(requests.filter(function (r) { return r.url.indexOf('/proxy/api/image/models') !== -1 && r.url.indexOf('delete') === -1; }).length >= 1,
             'список моделей не перечитан после удаления');
     });
+
+    // --- 7b. «Проверить диск» (R768) --------------------------------------
+    // Живой дефект: группа, собранная/докачанная в УЖЕ существующем каталоге,
+    // не появлялась в списке — воркер перечитывает каталог только при смене
+    // набора подкаталогов. Кнопка зовёт POST /api/image/models/scan.
+    check('R768: кнопка «Проверить диск» есть в разметке и привязана модулем', function () {
+        assert.ok(KNOWN_IDS.has('imModelsRescan'), 'в index.html нет кнопки #imModelsRescan');
+        assert.ok(MODULE_SRC.indexOf("el('imModelsRescan')") !== -1, 'модуль не привязывается к кнопке проверки диска');
+        assert.strictEqual(typeof Page._actions.rescanModels, 'function', 'нет _actions.rescanModels');
+    });
+
+    rescanMode = 'ok';
+    requests.length = 0;
+    toasts.length = 0;
+    const rescanned = await Page._actions.rescanModels();
+    await sleep(30);
+    check('R768: rescan — POST /api/image/models/scan через прокси выбранного бэкенда', function () {
+        assert.strictEqual(rescanned, true);
+        const rec = requests.filter(function (r) { return r.url.indexOf('/proxy/api/image/models/scan') !== -1; })[0];
+        assert.ok(rec, 'POST /api/image/models/scan не ушёл: ' +
+            JSON.stringify(requests.map(function (r) { return r.method + ' ' + r.url; })));
+        assert.strictEqual(rec.method, 'POST', 'перечитывание реестра — POST, а не GET');
+    });
+    check('R768: rescan — список моделей перечитан и число групп показано оператору', function () {
+        const listReq = requests.filter(function (r) {
+            return r.url.indexOf('/proxy/api/image/models') !== -1 && r.url.indexOf('scan') === -1;
+        });
+        assert.ok(listReq.length >= 1, 'список моделей не перечитан после пересканирования');
+        assert.ok(toasts.some(function (t) { return t.msg.indexOf('групп доступно 1') !== -1; }),
+            'нет итога с числом групп: ' + JSON.stringify(toasts));
+        assert.ok(elements['imgModelsNotice'].innerHTML.indexOf('Каталог перечитан') !== -1,
+            'notice не подтверждает перечитывание: ' + elements['imgModelsNotice'].innerHTML);
+    });
+
+    // Во время активных загрузок воркер честно отказывает 409: это состояние
+    // «подожди», а не поломка — оператор не должен видеть сырой HTTP-код.
+    rescanMode = 'busy';
+    requests.length = 0;
+    toasts.length = 0;
+    const busyRescan = await Page._actions.rescanModels();
+    await sleep(20);
+    check('R768: rescan во время загрузки bundle — понятный текст, без «HTTP 409»', function () {
+        assert.strictEqual(busyRescan, false);
+        assert.ok(toasts.some(function (t) { return t.type === 'warn' && t.msg.indexOf('во время загрузки') !== -1; }),
+            'нет предупреждения о загрузке: ' + JSON.stringify(toasts));
+        assert.strictEqual(elements['imgModelsNotice'].innerHTML.indexOf('HTTP 409'), -1,
+            'сырой HTTP-код в панели: ' + elements['imgModelsNotice'].innerHTML);
+    });
+
+    // Старый образ воркера без ручки /scan: не «ошибка», а подсказка об обновлении.
+    rescanMode = 'missing';
+    toasts.length = 0;
+    const missingRescan = await Page._actions.rescanModels();
+    await sleep(20);
+    check('R768: старый воркер без /scan — подсказка обновить образ', function () {
+        assert.strictEqual(missingRescan, false);
+        assert.ok(toasts.some(function (t) { return t.msg.indexOf('обновите образ') !== -1; }),
+            'нет подсказки об обновлении: ' + JSON.stringify(toasts));
+    });
+    rescanMode = 'ok';
 
     // --- 8. таб «Настройки»: сводка параметров бэкенда ---------------------
     check('«Настройки»: сводка параметров выбранного бэкенда и вход в его редактор', function () {

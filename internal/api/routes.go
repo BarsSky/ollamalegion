@@ -44,6 +44,11 @@ func (s *Server) setupRoutes() {
 
 	// Backends (с аутентификацией и rate limiting)
 	s.mux.Handle("/api/v1/backends", AuthMiddleware(RateLimitMiddleware(s.backendsHandler, s.rateLimiter), s.authenticator))
+	// R770 (2026-11-26): «роль на бэкенд + Применить» — пакетный вызов вместо N
+	// одиночных POST /api/v1/backends/{id}/role. Изменение роли занятого узла
+	// откладывается до конца генерации (backend_roles_apply.go).
+	s.mux.Handle("/api/v1/backends/roles", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleBackendRolesApplyR770), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/backends/roles/status", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleBackendRolesStatusR770), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/backends/", AuthMiddleware(RateLimitMiddleware(s.backendHandler, s.rateLimiter), s.authenticator))
 
 	// Backend types info (публичный, без аутентификации)
@@ -493,6 +498,27 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("/api/v1/image/model-profiles/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleImageModelProfile), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/image/backends/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleImageBackendRoutes), s.rateLimiter), s.authenticator))
 
+	// R-Media (2026-11-25): админ-поверхность медиа-бэкендов (музыка/3D).
+	//
+	// Каждая ручка принимает СЕССИЮ WebUI и сама подставляет токен воркера —
+	// в браузере токена нет и быть не должно (R222). Явный ?backend= проверяется
+	// на тип media_gen; без него берётся первый здоровый медиа-бэкенд.
+	//
+	//   GET    /api/v1/media/backends                 — список media_gen-бэкендов
+	//   GET    /api/v1/media/capabilities?backend=    — движки/лимиты воркера
+	//   POST   /api/v1/media/jobs?backend=            — постановка задания (202)
+	//   GET    /api/v1/media/jobs/{id}?backend=       — статус/прогресс/артефакты
+	//   DELETE /api/v1/media/jobs/{id}?backend=       — отмена
+	//   GET    /api/v1/media/artifacts/{job}/{name}?backend= — файл (Range)
+	//
+	// Порядок не важен: ServeMux выбирает самый длинный шаблон, поэтому точные
+	// пути (/jobs, /capabilities) выигрывают у префиксных (/jobs/, /artifacts/).
+	s.mux.Handle("/api/v1/media/backends", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaBackends), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/media/capabilities", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaCapabilities), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/media/jobs", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobs), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/media/jobs/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobByID), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/media/artifacts/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaArtifact), s.rateLimiter), s.authenticator))
+
 	// Phase 4 (discovery) — «расшифровка» контракта генерации изображений.
 	//
 	//   GET /api/v1/image/capabilities — агрегат возможностей всех здоровых
@@ -506,6 +532,13 @@ func (s *Server) setupRoutes() {
 	// /api/v1/image/model-profiles выше.
 	// См. internal/api/handlers_image_contract.go,
 	// internal/balancer/image_capabilities.go.
+	// R773 (2026-11-26): «объявлен ли бы инструмент generate_image этому запросу» — один GET для проверки инструмента картинок.
+	// R774 (2026-11-26): обдув GPU — профиль, статус каналов, применение и fail-safe.
+	s.mux.Handle("/api/v1/thermal/status", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalStatusR774), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/thermal/profile", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalProfileR774), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/thermal/apply", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalApplyR774), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/thermal/restore", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalRestoreR774), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/image/tool/status", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleImageToolStatusR773), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/image/capabilities", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleImageCapabilities), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/image/contract", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleImageContract), s.rateLimiter), s.authenticator))
 

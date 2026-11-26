@@ -228,12 +228,14 @@ func logToolsStreamSummary(x *toolsStreamRun, sw *safeStreamWriter, r *http.Requ
 		// одним куском» снова разбиралась бы по догадкам.
 		"tool_calls_from_reasoning", toolCallsFromReasoning,
 		"hold_released", *x.holdReleaseReason,
-		"hold_released_ms", func() int64 {
-			if (*x.holdReleasedAt).IsZero() || (*x.holdSince).IsZero() {
-				return 0
-			}
-			return (*x.holdReleasedAt).Sub(*x.holdSince).Milliseconds()
-		}(),
+		// R772 (2026-11-26): длительность удержания, зафиксированная В МОМЕНТ
+		// снятия (releaseHoldIfOverdue). Живой архив: `hold_released_ms=-1800` —
+		// отрицательное время. Причина не в часах: после естественного закрытия
+		// блока размышлений (R190) `holdSince` сбрасывался, следующий эпизод
+		// выставлял его заново, и сводка считала `releasedAt - holdSince` уже по
+		// НОВОМУ началу. Теперь сводка только читает значение — отрицательного
+		// числа в архиве больше не будет.
+		"hold_released_ms", *x.holdReleasedMs,
 		"hold_released_bytes", *x.holdReleasedBytes,
 		// R485: сторож сработал, но удержание оставлено, потому что оно вызвано
 		// размышлениями. Без этого поля в архиве диагностики снова пришлось бы
@@ -374,6 +376,11 @@ func (x *toolsStreamRun) releaseHoldIfOverdue() bool {
 	*x.toolsHold = false
 	*x.emittedLen = len(outputBuf.String())
 	*x.holdReleaseReason = why
+	// R772: длительность фиксируется ЗДЕСЬ, пока обе метки принадлежат одному
+	// эпизоду удержания. Сводка потом только читает значение — иначе после
+	// естественного закрытия блока (R190 сбрасывает holdSince) она печатала
+	// отрицательное число (живой архив: hold_released_ms=-1800).
+	*x.holdReleasedMs = holdReleaseDurationR772(*x.holdSince, time.Now())
 	*x.holdReleasedAt = time.Now()
 	*x.holdReleasedBytes = held
 	logger.Get().Warnw("R482: удержание вывода снято — ход снова потоковый",

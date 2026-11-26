@@ -118,6 +118,12 @@ func extractTestPort(url string) int {
 func TestR6047_AsyncReloadReturnsImmediately(t *testing.T) {
 	// R83/v62: кап на перезагрузку — только по явному opt-in.
 	t.Setenv("LB_ALLOW_NCTX_RELOAD_TIMEOUT", "1")
+	// R771 (2026-11-26): по умолчанию балансер теперь ЖДЁТ завершения
+	// перезагрузки и обслуживает тот же запрос (LB_NCTX_RELOAD_WAIT_SEC=120), а
+	// «сразу 503+Retry-After» стало поведением opt-out. В этом пакете ожидание
+	// выключено TestMain (waits_testmain_test.go), поэтому тест проверяет именно
+	// прежний контракт; новый контракт — nctx_reload_wait_serve_r771_test.go.
+	t.Setenv("LB_NCTX_RELOAD_WAIT_SEC", "0")
 	const backendID = "test-r6047-async"
 	const modelName = "qwen2.5.gguf"
 	p, mock := newProxyForR6047(t, backendID, modelName, 2048)

@@ -121,6 +121,39 @@ func (p *Proxy) handleNCtxReload(
 		}
 
 	case DecisionReload:
+		// R771 (2026-11-26): это ПОВТОР после ожидания перезагрузки (R771),
+		// и запрос снова не помещается. Раньше здесь запускалась бы вторая
+		// перезагрузка — то есть цикл reload → 413 → reload. Теперь отказ
+		// терминальный и с числами: окно уже выросло, промпт всё равно не
+		// помещается — клиенту нужно сократить историю/num_predict, а не ждать.
+		if nctxServeAttemptR771(ctx) > 0 {
+			p.nctxReload.RecordDecision(backendID, "reject-after-wait", plan.Reason)
+			logger.Get().Warnw("nctx_reload: request still does not fit after the reload — refusing instead of reloading again (R771)",
+				"backend", backendID, "model", modelName,
+				"plan_target_n_ctx", plan.NewNCtx,
+				"bridge_current_n_ctx", func() int {
+					if bridgeErr != nil {
+						return bridgeErr.CurrentNCtx
+					}
+					return 0
+				}(),
+				"required_n_ctx", func() int {
+					if bridgeErr != nil {
+						return bridgeErr.RequiredNCtx
+					}
+					return 0
+				}())
+			if isNCtxReloadStreaming(r) {
+				statusCode := 413
+				if bridgeErr == nil || bridgeErr.MaxVRAMNCtx <= 0 {
+					statusCode = http.StatusServiceUnavailable
+				}
+				writeStreamingRejectNDJSON(w, statusCode, modelName, plan, bridgeErr)
+			} else {
+				writeNCtxRejectResponse(w, plan, bridgeErr)
+			}
+			return
+		}
 		// R83-политика (2026-10-01): ПРИНУДИТЕЛЬНЫЙ рост окна убран.
 		//
 		// Растём ТОЛЬКО когда клиент сам попросил окно больше загруженного
@@ -243,7 +276,7 @@ func (p *Proxy) handleNCtxReloadActual(
 	// 503+Retry-After immediately. Это решает "empty response" — клиент
 	// получает JSON ошибку за миллисекунды вместо зависания на минуты.
 	if p.lbNCtxReloadAsync {
-		p.handleNCtxReloadActualAsync(backendID, modelName, plan, backendAddr, bridgeErr, w)
+		p.handleNCtxReloadActualAsync(backendID, modelName, plan, backendAddr, bridgeErr, w, r, bodyBuf)
 		return
 	}
 
@@ -354,6 +387,8 @@ func (p *Proxy) handleNCtxReloadActualAsync(
 	backendAddr string,
 	bridgeErr *NCtxBridgeError,
 	w http.ResponseWriter,
+	r *http.Request,
+	bodyBuf []byte,
 ) {
 	// Estimated load time (cppworker возвращает это в /api/models/load response).
 	// Если неизвестно — используем default 60s (realistic для 5GB модели).
@@ -416,6 +451,18 @@ func (p *Proxy) handleNCtxReloadActualAsync(
 		diag.Error = fmt.Sprintf("model '%s' rejected the request with its effective n_ctx=%d (model is loaded with n_ctx=%d); retry the request or reduce num_predict",
 			modelName, diag.CurrentNCtx, known)
 		diag.Suggestion = fmt.Sprintf("balancer already has n_ctx=%d loaded — reload skipped; retry the request", known)
+		// R771: вместо «повторите сами» повторяем здесь же. Раньше клиент
+		// получал 503, хотя окно уже было достаточным — именно так и появился
+		// третий отказ в хронологии стенда (воркер на 8192, балансер считает
+		// 4096 и советует повторить). Повтор одноразовый: nctxServeAttemptR771.
+		// r == nil — вызов из юнит-теста без запроса: повтор невозможен, отдаём
+		// прежний 503 (контракт тестов R69 сохраняется).
+		if r != nil && bodyBuf != nil && nctxServeAttemptR771(r.Context()) == 0 {
+			logger.Get().Infow("nctx_reload: window already covers the request — serving it instead of 503 (R771)",
+				"backend", backendID, "model", modelName, "known_n_ctx", known)
+			p.replayAfterNCtxReloadR771(w, r, backendID, modelName, bodyBuf)
+			return
+		}
 		writeServiceUnavailableWithDiagnostics(w, diag)
 		return
 	}
@@ -472,6 +519,33 @@ func (p *Proxy) handleNCtxReloadActualAsync(
 	}) {
 		logger.Get().Infow("nctx_reload: reload already pending for this model, reusing it (R69 dedup)",
 			"backend", backendID, "model", modelName, "target_n_ctx", plan.NewNCtx)
+	}
+
+	// R771 (2026-11-26): ДЕРЖИМ ЗАПРОС, А НЕ ОТВЕЧАЕМ 503.
+	//
+	// Живая жалоба: «балансер выдал 503 с просьбой повторить через 50 секунд,
+	// хотя перезагружал окно; лучше держать сессию». Перезагрузка только что
+	// запущена (или уже шла) — ждём её завершения в бюджете
+	// LB_NCTX_RELOAD_WAIT_SEC и повторяем ТОТ ЖЕ запрос. На стенде 9B
+	// перезагружалась за 1.1 с, то есть клиент ждал 30 с там, где хватало
+	// секунды.
+	//
+	// Повтор ровно один: nctxServeAttemptR771 помечает контекст, и второй 413 на
+	// этом же запросе уже не запускает ни ожидания, ни новой перезагрузки (см.
+	// проверку ниже в handleNCtxReload). Иначе получился бы цикл reload → 413 →
+	// reload, который в проекте уже был живым дефектом (R69/R119).
+	if r != nil && nctxServeAttemptR771(r.Context()) == 0 && nctxReloadWaitTimeoutR771() > 0 {
+		// minPerSeq — требование воркера НА СЛОТ (bridgeErr.RequiredNCtx): по нему
+		// проверяется, что перезагрузка РЕАЛЬНО дошла до нужного окна, а не была
+		// отложена из-за чужого стрима или сорвалась.
+		needPerSeq := 0
+		if bridgeErr != nil {
+			needPerSeq = bridgeErr.RequiredNCtx
+		}
+		if p.waitReloadThenServeR771(r.Context(), backendID, modelName, needPerSeq) {
+			p.replayAfterNCtxReloadR771(w, r, backendID, modelName, bodyBuf)
+			return
+		}
 	}
 
 	// Write 503+Retry-After immediately. Это главное отличие R60.47:

@@ -1343,6 +1343,10 @@ type toolsStreamRun struct {
 	holdSince          *time.Time
 	emitContentDelta   func(string)
 	holdReleasedBytes  *int
+	// R772: длительность снятого удержания, зафиксированная в момент снятия.
+	// Отдельное поле, а не разность меток в сводке: `holdSince` сбрасывается при
+	// естественном закрытии блока (R190), и разность давала отрицательное число.
+	holdReleasedMs     *int64
 	anyStreamed        *bool
 	contentStreamed    *bool
 	thinkingStreamed   *bool

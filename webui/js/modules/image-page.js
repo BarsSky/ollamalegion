@@ -47,6 +47,11 @@
 
     // ---- Таймауты и интервалы ----
     var TIMEOUT_CONTROL_MS = 15000;
+    // R768: перечитывание реестра моделей на воркере — это обход каталога с
+    // чтением заголовков файлов (на диске стенда десятки гигабайт), поэтому
+    // потолок выше обычного управляющего запроса, но всё же есть: без него
+    // зависший воркер держал бы кнопку в вечном «перечитываю».
+    var TIMEOUT_RESCAN_MS = 60000;
     var LOAD_POLL_MS = 1500;
 
     // ---- Пути воркера (контракт плана §5.3, проксируются балансером) ----
@@ -528,6 +533,23 @@
         box.style.display = '';
     }
 
+    /**
+     * setModelsNotice — плашка таба «Модели на диске» (#imgModelsNotice).
+     *
+     * Зачем отдельная от setNotice: у таблицы моделей своя плашка в собственной
+     * карточке (index.html), а общая #imgNotice живёт выше вкладок и на табе
+     * моделей не видна. До R768 в #imgModelsNotice никто не писал — элемент был
+     * в разметке, но всегда пустой, и результат «Пересканировать» некуда было
+     * положить рядом с кнопкой.
+     */
+    function setModelsNotice(html) {
+        var box = el('imgModelsNotice');
+        if (!box) { setNotice(html); return; }
+        if (!html) { box.style.display = 'none'; box.innerHTML = ''; return; }
+        box.innerHTML = html;
+        box.style.display = '';
+    }
+
     async function loadBackends() {
         var list = [];
         try {
@@ -589,6 +611,86 @@
         // бэкенда и списка бэкендов, а не от моделей — но обновлять её дешевле
         // всего здесь: это единственная точка, где страница узнаёт свежие данные.
         renderBackendParamsState();
+    }
+
+    /**
+     * onRescanModels — R768 (2026-11-26): кнопка «Проверить диск» на табе
+     * «Модели на диске».
+     *
+     * ЗАЧЕМ ОТДЕЛЬНОЕ ДЕЙСТВИЕ, ЕСЛИ ЕСТЬ «ОБНОВИТЬ». Общая кнопка в шапке и
+     * провайдер страницы делают refresh() → loadModels(), а это обычный
+     * GET /api/image/models. Воркер перечитывает каталог только когда изменился
+     * НАБОР подкаталогов (sdbackend.RefreshIfChanged): запись manifest.json/
+     * profile.json в УЖЕ существующий каталог отпечаток набора не меняет.
+     * Следствие на стенде: группа, собранная сервисом ре-экспорта или докачанная
+     * в существующий каталог, в панели не появлялась, пока воркер не
+     * перезапускали, — «на диске есть, в списке нет». Кнопка зовёт ручку воркера
+     * POST /api/image/models/scan (принудительное перечитывание реестра) и сразу
+     * перечитывает список.
+     *
+     * ЧТО ПОКАЗЫВАЕМ: сколько групп доступно ПОСЛЕ пересканирования (число из
+     * ответа воркера) и путь, каким оно получено. Во время активных загрузок
+     * воркер честно отказывает 409 downloads_in_progress: перечитывание в этот
+     * момент синтезировало бы «пустую» модель, поэтому каталог не сканируется —
+     * это переводим в понятный текст, а не в «HTTP 409».
+     */
+    async function onRescanModels() {
+        var backendId = state.selectedBackendId;
+        if (!backendId) {
+            toast(t('image.no_backend_selected', 'Select an image backend first'), 'warn');
+            return false;
+        }
+        var btn = el('imModelsRescan');
+        if (btn) btn.disabled = true;
+        // Плашка таба «Модели на диске» (#imgModelsNotice), а не общая страничная:
+        // результат проверки диска принадлежит этой таблице, а общая плашка живёт
+        // в шапке вкладки «Обзор» и здесь была бы не рядом с нажатой кнопкой.
+        setModelsNotice('<i class="fas fa-circle-notch fa-spin"></i> ' +
+            escapeHtml(t('imageModels.disk_rescan_running', 'Перечитываю каталог моделей на воркере…')));
+        try {
+            var resp = await requestBackend(backendId, '/api/image/models/scan', {
+                method: 'POST',
+                timeoutMs: TIMEOUT_RESCAN_MS
+            });
+            var list = (resp && Array.isArray(resp.models)) ? resp.models : null;
+            var count = list ? list.length : null;
+            var text = count === null
+                ? t('imageModels.disk_rescan_done', 'Каталог перечитан')
+                : t('imageModels.disk_rescan_done_n', 'Каталог перечитан: групп доступно {n}',
+                    { n: String(count) });
+            // Список — из свежего GET: он берёт тот реестр, который только что
+            // перечитан, и заодно обновляет компоненты/вердикты строк.
+            // Плашку таба ставим ПОСЛЕ loadModels: на успехе она очищает общую
+            // #imgNotice, а #imgModelsNotice не трогает — но порядок важен, если
+            // ошибка чтения списка перезапишет плашку своим текстом.
+            await loadModels();
+            setModelsNotice(escapeHtml(text));
+            toast(text, 'success');
+            return true;
+        } catch (e) {
+            var status = (e && e.status) || 0;
+            var body = (e && e.body) || null;
+            var code = String((body && (body.error || body.code)) || '');
+            var msg;
+            if (status === 409 && code.indexOf('downloads_in_progress') !== -1) {
+                msg = t('imageModels.disk_rescan_busy',
+                    'Пересканирование недоступно во время загрузки bundle — дождитесь окончания загрузки');
+            } else if (isMissingEndpoint(e)) {
+                // Старый образ воркера: ручки /scan нет. Не объявляем поломку —
+                // перечитываем список как раньше и честно говорим, чего не хватает.
+                msg = t('imageModels.disk_rescan_unsupported',
+                    'Воркер не поддерживает принудительное пересканирование — обновите образ воркера (POST /api/image/models/scan)');
+            } else {
+                msg = t('imageModels.disk_rescan_failed', 'Не удалось перечитать каталог: {error}',
+                    { error: (e && e.message) || String(e) });
+            }
+            setModelsNotice(escapeHtml(msg));
+            toast(msg, status === 409 ? 'warn' : 'error');
+            if (isMissingEndpoint(e)) await loadModels();
+            return false;
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     }
 
     /** Полный refresh данных страницы (вызывается при входе и по кнопке). */
@@ -1331,6 +1433,10 @@
         if (window.DataRefresh && typeof window.DataRefresh.register === 'function') {
             window.DataRefresh.register('image', function () { return refresh(); });
         }
+        // R768: «Проверить диск» — принудительное перечитывание реестра моделей
+        // на воркере (не то же, что refresh(): см. комментарий у onRescanModels).
+        var rescanBtn = el('imModelsRescan');
+        if (rescanBtn) rescanBtn.addEventListener('click', function () { onRescanModels(); });
         // R747: клик по бэкенду в ЛЕВОМ списке = смена выбора (как селект шапки).
         var backendList = el('imBackendList');
         if (backendList) backendList.addEventListener('click', function (e) {
@@ -1428,6 +1534,9 @@
             loadModel: onLoadModel,
             unloadModel: onUnloadModel,
             deleteModel: onDeleteModel,
+            // R768: «Проверить диск» (POST /api/image/models/scan + перечитывание
+            // списка) — экспортируется, чтобы DOM-тест проверял реальный путь.
+            rescanModels: onRescanModels,
             renderBackendParamsState: renderBackendParamsState,
             stopPolling: stopLoadPolling,
             // R751: панель файлов группы (image-model-files.js) просит страницу

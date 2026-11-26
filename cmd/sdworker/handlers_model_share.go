@@ -186,19 +186,11 @@ func (a *App) handleExportBundle(w http.ResponseWriter, r *http.Request) {
 				"bundle", name, "file", f.Name, "error", err)
 			return
 		}
-		hdr := &tar.Header{
-			Name:     f.Name,
-			Mode:     0o644,
-			Size:     f.Size,
-			Typeflag: tar.TypeReg,
-			// USTAR: имена в bundle короткие, а предсказуемый заголовок без PAX
-			// держит поток простым (и позволяет читать его любым tar-клиентом).
-			Format: tar.FormatUSTAR,
-		}
+		hdr := bundleTarHeaderR776(f.Name, f.Size)
 		if err := tw.WriteHeader(hdr); err != nil {
 			_ = src.Close()
 			logger.Get().Errorw("bundle export: write header failed",
-				"bundle", name, "file", f.Name, "error", err)
+				"bundle", name, "file", f.Name, "size", f.Size, "error", err)
 			return
 		}
 		if _, err := io.Copy(tw, src); err != nil {
@@ -211,6 +203,41 @@ func (a *App) handleExportBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := tw.Close(); err != nil {
 		logger.Get().Errorw("bundle export: close tar failed", "bundle", name, "error", err)
+	}
+	logger.Get().Infow("bundle export: tar stream complete",
+		"bundle", name, "files", len(files), "bytes", total)
+}
+
+// bundleTarHeaderR776 — заголовок записи tar для файла bundle.
+//
+// R776 (2026-11-26): ФОРМАТ PAX, А НЕ USTAR.
+//
+// ЖИВОЙ ДЕФЕКТ (приложенный архив, `imageworker`, 2026-11-26 06:40:06):
+//
+//	ERROR bundle export: write header failed
+//	  bundle=qwen-image-2.1 file=qwen3vl_8b_int8_convrot.safetensors
+//	  error="archive/tar: cannot encode header: Format specifies USTAR;
+//	         and USTAR cannot encode Size=9350798360"
+//
+// У USTAR размерное поле — 12 байт восьмеричного числа, то есть максимум
+// 8 589 934 592 байт (8 ГиБ). Текстовый энкодер Qwen-Image (`qwen3vl_8b`, 9.35 ГБ)
+// этот предел превышает, поэтому экспорт обрывался на mid-stream: клиент-приёмник
+// получал НЕПОЛНЫЙ tar и отказывал импорту, а оператор видел «не удалось
+// поделиться группой модели» без причины. Ровно это и есть «неполная передача
+// группы» из жалобы: R759 научил приёмник сверять число файлов и размеры, но
+// источник физически не мог отдать файл >8 ГиБ.
+//
+// PAX — расширение POSIX для больших файлов и длинных имён; его читает любой
+// современный tar (GNU tar, bsdtar, Go archive/tar, `tar` в busybox image-образов
+// воркеров). Поток остаётся потоковым: PAX добавляет один заголовок расширения
+// к записи, а не перестраивает архив.
+func bundleTarHeaderR776(rel string, size int64) *tar.Header {
+	return &tar.Header{
+		Name:     rel,
+		Mode:     0o644,
+		Size:     size,
+		Typeflag: tar.TypeReg,
+		Format:   tar.FormatPAX,
 	}
 }
 

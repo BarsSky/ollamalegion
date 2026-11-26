@@ -30,7 +30,7 @@ func TestHandleNCtxReloadAsync_R69_SkipsPointlessDowngrade(t *testing.T) {
 	bridgeErr := &NCtxBridgeError{CurrentNCtx: 8192, RequiredNCtx: 9136, MaxVRAMNCtx: 30339}
 	rec := httptest.NewRecorder()
 
-	p.handleNCtxReloadActualAsync("llama_adm", modelName, plan, "http://127.0.0.1:1", bridgeErr, rec)
+	p.handleNCtxReloadActualAsync("llama_adm", modelName, plan, "http://127.0.0.1:1", bridgeErr, rec, nil, nil)
 
 	if rec.Code != 503 {
 		t.Fatalf("ожидался 503, получено %d: %s", rec.Code, rec.Body.String())
@@ -65,7 +65,7 @@ func TestHandleNCtxReloadAsync_R69_StillReloadsWhenNeeded(t *testing.T) {
 	bridgeErr := &NCtxBridgeError{CurrentNCtx: 8192, RequiredNCtx: 30000, MaxVRAMNCtx: 66125}
 	rec := httptest.NewRecorder()
 
-	p.handleNCtxReloadActualAsync("test-backend", modelName, plan, cppWorker.URL, bridgeErr, rec)
+	p.handleNCtxReloadActualAsync("test-backend", modelName, plan, cppWorker.URL, bridgeErr, rec, nil, nil)
 
 	if rec.Code != 503 {
 		t.Fatalf("ожидался 503, получено %d", rec.Code)

@@ -885,6 +885,35 @@ window.I18N_EN = {
   "imageTest.load_failed_unknown": "the engine reported no reason (check the worker logs)",
   "imageTest.load_timeout": "The model did not load within {s} s",
 
+  // ==== R769 (2026-11-26): parameter reference for the "Test" tab ====
+  // Same table as ru.js; each line explains the CONSEQUENCE of a parameter, not
+  // just its name. The composition is checked by image-test-help.test.js.
+  "imageTest.help_title": "Parameter reference",
+  "imageTest.help_btn": "Help",
+  "imageTest.model_hint": "The selected bundle decides the model profile (the \"From profile\" button), the family and compatibility. The full parameter reference is below the form.",
+  "imageTest.help_unavailable": "The help module is not loaded",
+  "imageTest.help_intro": "What each parameter means: range, typical values and consequences. Limits in brackets are engine limits and also bound the form fields. The check runs over the balancer's client path, so the VRAM gate and the Monitor counters behave exactly as for real clients.",
+  "imageTest.help_col_param": "Parameter",
+  "imageTest.help_col_meaning": "What it does, range, typical values",
+  "imageTest.help_hints_title": "When something goes wrong",
+  "imageTest.help.model": "Which file set generates: the family (SD1.5, SDXL, FLUX, Qwen-Image, Z-Image) and the composition — diffusion + text encoder + VAE. Defaults, speed and compatibility all depend on the model. Files are put on the node's disk from the HuggingFace tab.",
+  "imageTest.help.defaults": "Fills the form with the model profile: steps, CFG, size, sampler — the values stored in the bundle. This is not a factory reset: the values belong to that model, so a turbo model and SD1.5 differ.",
+  "imageTest.help.prompt": "The text that gets drawn. The more specific the description (subject, style, light, composition), the more predictable the result. An empty prompt is not sent at all.",
+  "imageTest.help.negative": "What NOT to draw, comma separated: blurry, watermark, extra fingers. Not every family honours it: turbo models with CFG=1 ignore the negative prompt — a single run shows it.",
+  "imageTest.help.size": "Width and height in pixels, multiples of 64: 64 to 4096. Typical: 512x512 (SD1.5), 1024x1024 (SDXL/FLUX). Time and VRAM grow roughly with the area: 1024x1024 is about four times 512x512.",
+  "imageTest.help.steps": "How many denoising steps to run (1..100). Regular models: 20-30 steps; turbo/Lightning/LCM: 4-8. Extra steps on turbo models barely help and sometimes hurt; the first run after loading is always more expensive — warm-up is included.",
+  "imageTest.help.cfg": "CFG scale — how strictly to follow the prompt (0..30). 1.0 is the turbo/lcm mode and disables the negative prompt; 4-7 is the working range for SD1.5/SDXL/FLUX; above 10 you get oversaturation and artifacts. When unsure, start with \"From profile\".",
+  "imageTest.help.sampler": "The denoising algorithm. The list comes from the engine (GET /api/image/capabilities); if the engine does not answer, the panel shows a baseline list. euler is universal; dpm++2m is softer and more detailed; lcm only works together with CFG <= 2 and few steps.",
+  "imageTest.help.scheduler": "The step schedule: how much the image changes per step. discrete is the baseline; karras is more contrasty and detailed; exponential, ays, gits and smoothstep are alternatives. The sampler+scheduler pair works as in A1111 and does not require a model reload.",
+  "imageTest.help.seed": "The random seed. Empty or -1 gives a new random seed per run; a fixed number gives reproducibility: same model, same parameters, same seed — same image. The actual seed is returned in the result block, so you can type it back and repeat.",
+  "imageTest.help.batch": "How many images per request (1..8). Each one is computed separately and costs nearly the same time: batch=4 is roughly 4x the time and 4x the VRAM peak. For checking settings one image is enough.",
+  "imageTest.help.surface": "Which client API to use: OpenAI /v1/images/generations (Open WebUI, n8n), A1111 /sdapi/v1/txt2img (SillyTavern and older frontends) or the native /api/image/generate. The request field names differ (size, CFG, seed) but the path is the same: through the balancer's VRAM gate and counters.",
+  "imageTest.help.hint_gate": "\"No model is loaded\" or a 503 from the gate: generation is only allowed with a loaded model. Press \"Load model\" and the panel waits for readiness; the gate is balancer policy, not a failure.",
+  "imageTest.help.hint_slow": "The first run is slow: a cold load of 8-17 GB plus kernel warm-up. Later runs are faster. If the time does not drop after 2-3 runs, check the Monitor (VRAM, temperature) and the worker logs.",
+  "imageTest.help.hint_black": "A black or empty image usually means 1-2 steps, CFG=0, a sampler unsuited to the family, or an incomplete bundle (no VAE). Start from \"From profile\" and a single run.",
+  "imageTest.help.hint_vram": "Out-of-VRAM error: lower the sides and batch, enable VAE tiling in the image backend settings, or unload the text model from that card — the coexistence policy does not allow both at once.",
+  "imageTest.help.hint_engine": "A \"no images\" answer or an engine error: press \"Download\" in the result block to see the full text and check the imageworker logs (docker logs imageworker). The usual cause is a missing bundle file or an unsupported family.",
+
   // dashboard
   "renderers.healthy_count": "{count} healthy",
   "renderers.models_count_loaded": "{count} loaded",
@@ -2051,6 +2080,18 @@ window.I18N_EN = {
   "imageModels.tab_loaded": "Loaded",
   "imageModels.tab_downloads": "Downloads",
   "imageModels.tab_settings": "Settings",
+  // R768 (2026-11-26): "Check disk" button on the "Models on disk" tab.
+  // Unlike the global refresh it makes the worker RE-READ the directory
+  // (POST /api/image/models/scan) — otherwise a group created inside an existing
+  // directory stayed invisible until the worker was restarted.
+  "imageModels.disk_rescan": "Check disk",
+  "imageModels.disk_rescan_hint": "Re-scan the worker's models directory now, without waiting for the background cycle",
+  "imageModels.disk_rescan_running": "Re-reading the worker's models directory…",
+  "imageModels.disk_rescan_done": "Directory re-read",
+  "imageModels.disk_rescan_done_n": "Directory re-read: {n} groups available",
+  "imageModels.disk_rescan_busy": "Re-scan is unavailable while a bundle download is running — wait for it to finish",
+  "imageModels.disk_rescan_unsupported": "The worker does not support a forced re-scan — update the worker image (POST /api/image/models/scan)",
+  "imageModels.disk_rescan_failed": "Could not re-read the directory: {error}",
   "imageModels.selftest_title": "Backend self-test",
   "imageModels.selftest_btn": "Run test",
   "imageModels.selftest_hint": "One 64x64 step: only the result and timing are shown, the generated image is not displayed in the WebUI.",
@@ -2412,7 +2453,14 @@ window.I18N_EN = {
                 "merge.role.main": "main",
                 "merge.role.donor": "donor",
                 "merge.role.standalone": "standalone",
-                "merge.roleFailed": "Failed to save backend role — see balancer log",
+                // R770 (2026-11-26): "Backend roles" table — name/IP/type + role + "Apply".
+  "merge.roles.title": "Backend roles",
+  "merge.roles.hint": "Choose a role for every node and press Apply: the balancer remembers the status. Which donor gives its memory to which main is decided by the balancer itself. If a node is generating, the role change is deferred until it finishes — running work is never interrupted.",
+  "merge.roles.pending": "waiting for the generation to finish: role \"{role}\", streams {streams}, ~{left} s left",
+  "merge.roles.nothing": "Nothing changed — pick a different role",
+  "merge.roles.applied": "nodes applied: {count}",
+  "merge.roles.deferred": "deferred until the generation ends: {count}",
+  "merge.roles.rejected": "not applied: {count}",  "merge.roleFailed": "Failed to save backend role — see balancer log",
   // R250 (2026-10-28): the "do not use this backend" toggle in the node table.
   // A disabled node stays in the list (otherwise it cannot be re-enabled) but gets
   // no requests and cannot join a merge group.

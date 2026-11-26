@@ -699,6 +699,19 @@
      fixed: и число сообщений, и их длина больше не влияют на layout вообще.
      Свёрнутый вид — кнопка-счётчик с aria-expanded (см. ui-renderer.js,
      renderAlerts). -->
+<!-- R774 (2026-11-26): блок «Обдув» — каналы вентиляторов, ручное применение и
+     возврат автоматики. Рисует js/monitor/thermal-fans.js; страница только даёт
+     контейнер и порядок скриптов (тот же приём, что у других панелей). -->
+<section class="card" id="thermalFansCard" style="margin-top:12px;">
+  <div class="card-header">
+    <h3><i class="fas fa-fan section-icon-i"></i> <span>Обдув (вентиляторы)</span></h3>
+    <div class="card-actions"><span style="font-size:var(--font-size-xs);color:var(--text-muted);">R774 · профиль: data/fan-profiles.json</span></div>
+  </div>
+  <div class="card-body">
+    <div id="thermalFansHost"><div class="loading-cell">Загрузка…</div></div>
+  </div>
+</section>
+
 <div id="alertDock" class="alert-dock" hidden>
   <button type="button" id="alertDockToggle" class="alert-dock-toggle"
           aria-expanded="true" aria-controls="alertContainer"
@@ -740,6 +753,9 @@
        (использует window.MonitorApiXhr) и до ui-renderer.js (тот зовёт
        MonitorLayout.rowLayoutCell/bindRowSelectors при отрисовке таблицы). -->
   <script defer src="js/monitor/layout-panel.js?v=R425"></script>
+  <!-- R774: блок «Обдув» (каналы, apply/restore, профиль). После api.js: использует
+       fetch и WEBUI_CONFIG токен; монтируется сам по DOMContentLoaded. -->
+  <script defer src="js/monitor/thermal-fans.js?v=R774"></script>
   <!-- R641: панели (изображения, авто-пулл, виртуальные модели) обязаны грузиться
        ПЕРЕД ui-renderer.js: тот берёт window.MonitorUiPanels и раздаёт имена. -->
   <script defer src="js/monitor/ui-renderer-panels.js?v=R641"></script>

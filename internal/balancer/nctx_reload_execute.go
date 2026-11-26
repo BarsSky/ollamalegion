@@ -337,6 +337,16 @@ func (p *Proxy) executeAsyncReload(backendID, modelName string, requestedNCtx in
 		"backend", backendID, "model", modelName,
 		"target_n_ctx", requestedNCtx,
 		"duration_ms", duration.Milliseconds())
+	// R771 (2026-11-26): окно, с которым воркер РЕАЛЬНО поднял модель.
+	//
+	// Живой дефект стенда: балансер просил 4096, воркер из-за своего гейта
+	// памяти поднял 8192 (`ASTRA-I9: reloading model with new params new_ctx=8192`),
+	// а балансер продолжал считать 4096 — и на следующем запросе отдал 503
+	// «the loaded window is 4096», после чего «перезагрузил» модель за 1 мс
+	// (воркер ответил already_loaded). Кэш обязан брать ФАКТ из ответа.
+	if actual := reloadActualNCtxR771(body); actual > 0 {
+		p.rememberReloadActualNCtxR771(backendID, modelName, requestedNCtx, actual)
+	}
 	// R296: перезагрузка ПОДТВЕРЖДЕНА воркером — только теперь обрыв чужого
 	// стрима в пределах окна атрибуции честно называется нашим.
 	//

@@ -19,40 +19,44 @@
 // маркера. Если блок не закрыт вовсе — поведение прежнее (держим весь ход).
 package main
 
-import "strings"
+import "regexp"
 
-// reasoningCloseMarkers — закрывающие маркеры каналов размышлений.
+// reasoningCloseReR772 — закрывающие маркеры каналов размышлений.
 //
-// Порядок не важен; ищем ПОСЛЕДНИЙ из встретившихся: у части моделей канал
-// встречается несколько раз (чередование thought/answer).
-var reasoningCloseMarkers = []string{
-	"</think>",
-	"</thinking>",
-	"</reasoning>",
-	"</analysis>",
-	"<channel|>",
-	"</|channel>",
-	// R764: конверт сообщения Inkling-2. Блока размышлений он закрывает тем же
-	// маркером, что и сообщение: `<|message_model|><|content_thinking|>…<|end_message|>`
-	// (см. thinkTagPairs в reasoning_content.go). Пока маркера здесь не было,
-	// reasoningBlockEnd возвращал -1 — блок считался НЕзакрытым, удержание не
-	// снималось до конца генерации, и клиент получал весь ответ одним куском:
-	// ровно «долгая генерация без возврата потоково» на Inkling-2.
-	"<|end_message|>",
-	"<end_of_turn>",
-}
+// R772 (2026-11-26): ПОЧЕМУ РЕГУЛЯРНОЕ ВЫРАЖЕНИЕ, А НЕ СПИСОК СТРОК.
+//
+// Живой архив (A10 ×2 + cppworker-gpu, Qwen3.8-27B, 29 tools-ходов): в 20 из 29
+// ходов `hold_kept_reasoning=true`, в 25 из 29 `hold_released=""` — удержание
+// так и не снималось, клиент получал ответ одним куском (`first_content_ms` до
+// 758 373 мс). Прежний поиск был ПОДСТРОКОЙ, поэтому блок считался незакрытым,
+// если модель написала `</think >` (пробел перед `>`), `</Think>` (регистр) или
+// вариант `<|end_thinking|>` — а шаблоны qwen35/inkling именно так и закрывают
+// канал. Теперь маркер ищется регуляркой с необязательными пробелами и без
+// учёта регистра, а набор имён закрытых каналов — в одном месте.
+//
+// Порядок и «последний из встретившихся» сохранены: у части моделей канал
+// встречается несколько раз (чередование thought/answer), и удержание обязано
+// сниматься на ПОСЛЕДНЕМ закрытии, иначе видимый ответ начался бы с середины
+// размышлений.
+var reasoningCloseReR772 = regexp.MustCompile(
+	`(?i)</(?:think|thinking|reasoning|analysis)\s*>` + // </think>, </think >, </Think>
+		`|<channel\|>|</\|channel>` + // gemma-4 каналы
+		`|<\|end_message\|>|<end_of_turn>` + // Inkling-2 / gemma (R764)
+		`|<\|/?end_thinking\|>|<\|/?think\|>` + // qwen35 / чатмл-варианты закрытия
+		`|<\|im_end\|>`) // chatml: конец хода — тоже граница размышлений
 
 // reasoningBlockEnd — позиция СРАЗУ ПОСЛЕ последнего закрывающего маркера.
 //
 // Возвращает -1, если закрывающего маркера нет (блок ещё открыт).
 func reasoningBlockEnd(s string) int {
-	best := -1
-	for _, marker := range reasoningCloseMarkers {
-		if idx := strings.LastIndex(s, marker); idx >= 0 {
-			if end := idx + len(marker); end > best {
-				best = end
-			}
+	if s == "" {
+		return -1
+	}
+	last := -1
+	for _, m := range reasoningCloseReR772.FindAllStringIndex(s, -1) {
+		if m[1] > last {
+			last = m[1]
 		}
 	}
-	return best
+	return last
 }

@@ -50,6 +50,19 @@
         // «не использовать») и узел, по которому сейчас идёт запрос.
         roleBusy: '',
         roleHint: '',
+        // R770 (2026-11-26): «роль на бэкенд + Применить».
+        //
+        // roleDraft — выбранные, но ЕЩЁ НЕ применённые роли (backendId → role).
+        // Раньше роль уходила на сервер сразу по change; требование владельца —
+        // «выбрать роль, нажать применить, и балансер запомнит статус», то есть
+        // одна осознанная операция вместо N мгновенных.
+        // rolePending — изменения, которые сервер принял, но держит до конца
+        // генерации (GET /api/v1/backends/roles/status): без их показа нажатие на
+        // занятом узле выглядело бы как «не сработало».
+        roleDraft: {},
+        rolePending: [],
+        roleApplyBusy: false,
+        roleApplyHint: '',
         flagBusy: '',
         flagHint: ''
     };
@@ -506,12 +519,146 @@
         }).join('');
     }
 
+    // rolesCardHtml — R770 (2026-11-26): «Роли бэкендов» — главный путь.
+    //
+    // ПОЧЕМУ ОТДЕЛЬНАЯ КАРТОЧКА. Требование владельца: «преобразовать к виду, где
+    // у бэкенда имя, ip, тип и выбирается роль, после чего нажать применить, и
+    // балансер запомнит его статус». Ручная пара «главный + донор» (чекбокс
+    // набора + радиокнопка мастера ниже) остаётся как РАСШИРЕННЫЙ инструмент для
+    // ручной раскладки слоёв, но обычная работа с ролями больше не требует
+    // собирать группу: балансер сам решает, какой донор отдаёт память какому
+    // главному.
+    function rolesCardHtml(st) {
+        var backends = st.backends || [];
+        if (!backends.length) { return ''; }
+        // Панель рендерится и с частичным состоянием (юнит-тесты и первый рендер
+        // до загрузки бэкендов): отсутствие черновика не ошибка.
+        var draft = st.roleDraft || {};
+        var roleLabel = function (r) {
+            var map = {
+                '': T('merge.roleAuto'),
+                main: T('merge.role.main'),
+                donor: T('merge.role.donor'),
+                standalone: T('merge.role.standalone')
+            };
+            return map[r] || r;
+        };
+        var rows = backends.map(function (b) {
+            var current = String(draft[b.id] !== undefined ? draft[b.id] : (b.role || ''));
+            var pending = (st.rolePending || []).filter(function (p) { return p.backendId === b.id; })[0];
+            var pendingHtml = pending
+                ? '<div class="bm-hint" data-role-pending="' + escapeHtml(b.id) + '">' +
+                  escapeHtml(T('merge.roles.pending', {
+                      role: roleLabel(String(pending.role || '')),
+                      streams: String(pending.activeStreams || 0),
+                      left: String(Math.max(0, pending.waitLeftSec || 0))
+                  })) + '</div>'
+                : '';
+            var dirty = current !== String(b.role || '');
+            return '<tr data-role-row="' + escapeHtml(b.id) + '"' + (dirty ? ' class="bm-row-dirty"' : '') + '>' +
+                '<td>' + escapeHtml(b.name || b.id) + '</td>' +
+                '<td>' + escapeHtml(b.host || '') + '</td>' +
+                '<td>' + escapeHtml(b.type || '') + '</td>' +
+                '<td><select class="form-control" id="bmRoleSelect-' + escapeHtml(b.id) + '" data-role-select="' + escapeHtml(b.id) + '">' +
+                ['', 'main', 'donor', 'standalone'].map(function (r) {
+                    return '<option value="' + r + '"' + (r === current ? ' selected' : '') + '>' +
+                        escapeHtml(roleLabel(r)) + '</option>';
+                }).join('') + '</select>' + pendingHtml + '</td>' +
+                '</tr>';
+        }).join('');
+        var hint = st.roleApplyHint
+            ? '<div class="bm-hint bm-action-hint" id="bmRolesResult">' + escapeHtml(st.roleApplyHint) + '</div>'
+            : '';
+        return '<div class="bm-roles" id="bmRolesCard">' +
+            '<strong>' + escapeHtml(T('merge.roles.title')) + '</strong>' +
+            '<div class="bm-hint">' + escapeHtml(T('merge.roles.hint')) + '</div>' +
+            '<table class="gguf-mp-table bm-roles-table"><thead><tr>' +
+            '<th>' + escapeHtml(T('merge.col.node')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.col.host')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.col.type')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.col.role')) + '</th>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table>' +
+            '<div class="bm-actions form-actions">' +
+            '<button type="button" class="btn btn-primary" id="bmRolesApply"' +
+            (st.roleApplyBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.apply')) + '</button>' +
+            '</div>' + hint + '</div>';
+    }
+
+    // applyRolesR770 — отправить ВЫБРАННЫЕ роли одним пакетом.
+    //
+    // Отправляем только изменённые: сервер отвечает по каждому узлу, а лишние
+    // записи «роль та же» создавали бы шум в логе и лишний пересчёт раскладки.
+    function applyRolesR770() {
+        var st = state;
+        var roles = {};
+        var changed = 0;
+        (st.backends || []).forEach(function (b) {
+            var draft = st.roleDraft[b.id];
+            if (draft === undefined) { return; }
+            if (String(draft) === String(b.role || '')) { return; }
+            roles[b.id] = String(draft);
+            changed++;
+        });
+        if (!changed) {
+            st.roleApplyHint = T('merge.roles.nothing');
+            render();
+            return Promise.resolve(null);
+        }
+        st.roleApplyBusy = true;
+        st.roleApplyHint = '';
+        render();
+        return postJSON('/api/v1/backends/roles', { roles: roles }).then(function (resp) {
+            var applied = (resp && resp.applied) || [];
+            var deferred = (resp && resp.deferred) || [];
+            var rejected = (resp && resp.rejected) || [];
+            var bits = [];
+            if (applied.length) { bits.push(T('merge.roles.applied', { count: String(applied.length) })); }
+            if (deferred.length) {
+                bits.push(T('merge.roles.deferred', { count: String(deferred.length) }));
+            }
+            if (rejected.length) {
+                bits.push(T('merge.roles.rejected', { count: String(rejected.length) }) + ': ' +
+                    rejected.map(function (r) { return (r.backendId || '') + ' — ' + (r.error || ''); }).join('; '));
+            }
+            st.roleApplyHint = bits.join(' · ');
+            st.roleDraft = {};
+            return refreshRolesStatusR770();
+        }).then(function () {
+            return loadBackends();
+        }).then(function () {
+            st.roleApplyBusy = false;
+            return render();
+        }).catch(function (err) {
+            st.roleApplyBusy = false;
+            st.roleApplyHint = T('merge.roleFailed') + ': ' + ((err && err.message) || String(err));
+            return render();
+        });
+    }
+
+    // refreshRolesStatusR770 — что сервер принял, но ещё держит (занят генерацией).
+    function refreshRolesStatusR770() {
+        return getJSON('/api/v1/backends/roles/status').then(function (resp) {
+            state.rolePending = (resp && resp.pending) || [];
+            render();
+            return state.rolePending;
+        }).catch(function () {
+            // Старый сервер без ручки статуса — не ломаем панель: ожидание просто
+            // не показывается (сервер сам применит роль, когда освободится).
+            state.rolePending = [];
+            return [];
+        });
+    }
+
     function panelHtml(st) {
         return '' +
             // R181: своего заголовка НЕ рисуем - он уже в шапке карточки;
             // дубль «Объединение бэкендов» дважды подряд выглядел ошибкой вёрстки.
             '<div class="bm-header">' +
             '<div class="bm-hint">' + escapeHtml(T('merge.hint')) + '</div></div>' +
+            // R770: главный путь работы с ролями — таблица «бэкенд/ip/тип/роль» +
+            // «Применить». Ниже (model/strategy/…) живёт РАСШИРЕННЫЙ ручной
+            // редактор раскладки, который требует собрать группу.
+            rolesCardHtml(st) +
             '<div class="bm-field bm-model-field form-group">' +
             '<label class="bm-field-label" for="bmModel">' + escapeHtml(T('merge.model')) + '</label>' +
             '<input type="text" class="form-control" id="bmModel" list="bmModelList" autocomplete="off" ' +
@@ -982,6 +1129,19 @@
             return;
         }
         var backendId = t.getAttribute ? t.getAttribute('data-backend') : t.dataset && t.dataset.backend;
+        // R770: выбор роли в таблице «Роли бэкендов» только ЗАПОМИНАЕТСЯ —
+        // на сервер уходит по кнопке «Применить» (одна осознанная операция).
+        //
+        // Ветка по id, а не по data-атрибуту: у заглушек элементов в тестах
+        // getAttribute игнорирует имя и возвращает значение первого атрибута,
+        // поэтому любая ветка вида getAttribute('data-...') перехватывала бы
+        // чужие события (задетыми оказывались выбор узла и радио «мастер»).
+        var roleSelectPrefix = 'bmRoleSelect-';
+        if (t.id && String(t.id).indexOf(roleSelectPrefix) === 0) {
+            state.roleDraft[String(t.id).slice(roleSelectPrefix.length)] = String(t.value || '');
+            render();
+            return;
+        }
         if (t.id === 'bmBackend' && backendId) {
             state.selected[backendId] = !!t.checked;
             if (!state.selected[backendId] && state.masterId === backendId) { state.masterId = ''; }
@@ -1116,6 +1276,7 @@
         var t = ev && ev.target;
         if (!t || !t.id) { return null; }
         if (t.id === 'bmMeasure') { return measureLink(); }
+        if (t.id === 'bmRolesApply') { return applyRolesR770(); }
         if (t.id === 'bmCheck') { return check(); }
         if (t.id === 'bmApply') { return apply(); }
         if (t.id === 'bmSplit') {

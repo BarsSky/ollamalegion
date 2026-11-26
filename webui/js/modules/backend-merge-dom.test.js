@@ -807,6 +807,44 @@ const backendList = {
         assert.ok(!nodeA || nodeA.disabled !== true, 'при отказе сервера флаг в панели менять нельзя');
     });
 
+    // --- R770: «роль на бэкенд + Применить» -------------------------------
+
+    check('R770: таблица ролей отрисована — имя, хост, тип и селект роли', function () {
+        const st = {
+            backends: [
+                { id: 'node-a', name: 'Alpha', host: '10.0.0.1', type: 'llama_cpp', role: 'donor' },
+                { id: 'node-b', name: 'Beta', host: '10.0.0.2', type: 'llama_cpp', role: '' },
+            ],
+            selected: {}, masterId: '', strategy: 'layer', model: '',
+            errorKey: '', result: null, plan: null, report: null,
+        };
+        const html = BM.panelHtml(st);
+        assert.ok(html.indexOf('bmRolesCard') >= 0, 'нет карточки ролей');
+        assert.ok(html.indexOf('bmRoleSelect-node-a') >= 0 && html.indexOf('bmRoleSelect-node-b') >= 0,
+            'селект роли на каждый узел');
+        assert.ok(html.indexOf('Alpha') >= 0 && html.indexOf('10.0.0.1') >= 0,
+            'в таблице должны быть имя и IP');
+        assert.ok(html.indexOf('bmRolesApply') >= 0, 'нет кнопки «Применить»');
+        // Роль из записи бэкенда выбрана по умолчанию (без черновика).
+        assert.ok(/id="bmRoleSelect-node-a"[^>]*>[\s\S]*?value="donor" selected/.test(html),
+            'текущая роль узла обязана быть выбранной');
+    });
+
+    check('R770: выбранная роль уходит на сервер ПАКЕТОМ только по «Применить»', function () {
+        // Источник: change только запоминает черновик, POST — в applyRolesR770.
+        assert.ok(MODULE_SRC.indexOf('roleDraft') >= 0, 'модуль не хранит черновик ролей');
+        assert.ok(MODULE_SRC.indexOf("postJSON('/api/v1/backends/roles'") >= 0,
+            'нет пакетного POST /api/v1/backends/roles');
+        assert.ok(MODULE_SRC.indexOf("bmRolesApply") >= 0, 'кнопка «Применить» не обрабатывается');
+        assert.ok(MODULE_SRC.indexOf("'/api/v1/backends/roles/status'") >= 0,
+            'нет чтения статуса отложенных изменений');
+        // Ключи обязаны быть в обоих пакетах: пропуск видел бы только оператор.
+        ['merge.roles.title', 'merge.roles.hint', 'merge.roles.pending', 'merge.roles.applied',
+            'merge.roles.deferred', 'merge.roles.rejected', 'merge.roles.nothing'].forEach(function (k) {
+            assert.ok(RU[k] && EN[k], 'нет ключа ' + k + ' в ru/en');
+        });
+    });
+
     // --- итог -------------------------------------------------------------
 
     console.log('\n' + passed + ' passed, ' + failures.length + ' failed');

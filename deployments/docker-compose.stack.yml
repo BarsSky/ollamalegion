@@ -719,6 +719,16 @@ services:
   # Profiles: worker | full
   # ═══════════════════════════════════════════════════════════════════════════
   cppworker-gpu:
+
+    # R775b (2026-11-26): обдув хоста. Управление вентиляторами доступно ТОЛЬКО
+    # если контейнеру видно железо хозяина. По умолчанию монтирования НЕТ —
+    # статус честно отвечает «каналы не найдены». Чтобы включить, раскомментируйте
+    # volume ниже (и, при управлении через BMC, установите ipmitool в образ или
+    # смонтируйте /dev/ipmi0). Токен — тот же CPPWORKER_API_TOKEN (authMiddleware).
+    #
+    #    volumes:
+    #      - /sys/class/hwmon:/sys/class/hwmon:rw
+    #      - /dev/ipmi0:/dev/ipmi0:rw
     image: ${IMAGE_REGISTRY:-}ollama-legion/cppworker:gpu-${CPPWORKER_GPU_TAG:-r83-submodule-v22}
     # Built from source so `up -d` also works on a machine with no prebuilt image:
     # this service used to have ONLY `image:`, so compose failed with
@@ -1052,6 +1062,9 @@ services:
       # own capacity (effectiveNParallel) to the balancer.
       - LB_TOOL_GUARD=${LB_TOOL_GUARD:-off}
       - CPPWORKER_N_PARALLEL=${CPPWORKER_N_PARALLEL:-1}
+      # R775b: обдув хоста — где искать каналы и профиль (монтирование /sys см. выше).
+      - CPPWORKER_FAN_SYSFS_ROOT=${CPPWORKER_FAN_SYSFS_ROOT:-/sys/class/hwmon}
+      - CPPWORKER_FAN_PROFILES_PATH=${CPPWORKER_FAN_PROFILES_PATH:-data/fan-profiles.json}
       # R93 (2026-10-09): как часто воркер сам сверяет каталог моделей с диском.
       #
       # Раньше список .gguf читался только на старте контейнера и после

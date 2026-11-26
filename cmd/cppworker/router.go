@@ -25,6 +25,12 @@ func setupRouter() http.Handler {
 	// R118.15 (2026-10-14): замер канала до узла раскладки средствами продукта —
 	// отдаём N байт известного объёма, время скачивания засекает балансер.
 	mux.HandleFunc("/api/rpc-link-probe", handleLinkProbe)
+	// R775b (2026-11-26): обдув хоста. Управление — под тем же админ-токеном, что
+	// load/unload; статус и так закрыт authMiddleware, как и весь /api/models.
+	mux.HandleFunc("/api/v1/cppworker/thermal/status", authMiddleware(handleThermalStatusR775b))
+	mux.HandleFunc("/api/v1/cppworker/thermal/profile", authMiddleware(handleThermalProfileR775b))
+	mux.HandleFunc("/api/v1/cppworker/thermal/apply", authMiddleware(handleThermalApplyR775b))
+	mux.HandleFunc("/api/v1/cppworker/thermal/restore", authMiddleware(handleThermalRestoreR775b))
 	mux.HandleFunc("/api/models/load", authMiddleware(handleLoadModel))
 	mux.HandleFunc("/api/models/load-with-params", authMiddleware(handleLoadWithParams)) // ??????????? ????????? (Session 4 P-1)
 	mux.HandleFunc("/load", authMiddleware(handleLoadModel))                             // alias for balancer warmup

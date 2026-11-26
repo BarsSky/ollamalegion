@@ -60,13 +60,39 @@ var thermalAgentCall = func(ctx context.Context, host string, port int, method, 
 	return resp.StatusCode, out, nil
 }
 
+// thermalWorkerCall — вызов thermal-ручек cppworker хоста (админ-токен воркера).
+var thermalWorkerCall = func(ctx context.Context, backendID, host string, port int, token, method, path string, body []byte) (int, []byte, error) {
+	url := "http://" + host + ":" + strconv.Itoa(port) + path
+	var rdr io.Reader
+	if len(body) > 0 {
+		rdr = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, rdr)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	// Один и тот же токен стека: cppworker закрывает load/unload и thermal
+	// одинаковым authMiddleware.
+	req.Header.Set("X-API-Token", strings.TrimSpace(token))
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode, out, nil
+}
+
 // thermalHostGroup — бэкенды одного хоста.
 type thermalHostGroup struct {
-	Host      string          `json:"host"`
-	HostLabel string          `json:"hostLabel"`
-	Backends  []types.Backend `json:"backends"`
-	AgentPort int             `json:"agentPort"`
-	HasAgent  bool            `json:"hasAgent"`
+	Host          string          `json:"host"`
+	HostLabel     string          `json:"hostLabel"`
+	CppWorkerID   string          `json:"cppWorkerId,omitempty"`
+	CppWorkerPort int             `json:"cppWorkerPort,omitempty"`
+	Backends      []types.Backend `json:"backends"`
+	AgentPort     int             `json:"agentPort"`
+	HasAgent      bool            `json:"hasAgent"`
 }
 
 // groupThermalHostsR774p — чистая группировка бэкендов по адресу хоста.
@@ -86,6 +112,12 @@ func groupThermalHostsR774p(backends []types.Backend) []thermalHostGroup {
 		if b.HasAgent && b.AgentPort > 0 && !g.HasAgent {
 			g.HasAgent = true
 			g.AgentPort = b.AgentPort
+		}
+		// R775b: исполнитель обдува — cppworker этого хоста (он есть на любом
+		// GPU-хосте и уже принимает админ-токен). Берём первый llama_cpp.
+		if g.CppWorkerPort == 0 && strings.EqualFold(string(b.Type), "llama_cpp") && b.CppWorkerPort > 0 {
+			g.CppWorkerID = b.ID
+			g.CppWorkerPort = b.CppWorkerPort
 		}
 	}
 	out := make([]thermalHostGroup, 0, len(byHost))
@@ -184,6 +216,12 @@ func groupThermalHostsPhysicalR775(backends []types.Backend, metrics []types.Bac
 			g.HasAgent = true
 			g.AgentPort = b.AgentPort
 		}
+		// R775b: исполнитель обдува — cppworker этого хоста (он есть на любом
+		// GPU-хосте и уже принимает админ-токен). Берём первый llama_cpp.
+		if g.CppWorkerPort == 0 && strings.EqualFold(string(b.Type), "llama_cpp") && b.CppWorkerPort > 0 {
+			g.CppWorkerID = b.ID
+			g.CppWorkerPort = b.CppWorkerPort
+		}
 		if labels[root] == "" || len(strings.TrimSpace(b.Host)) < len(labels[root]) {
 			labels[root] = strings.TrimSpace(b.Host)
 		}
@@ -221,13 +259,28 @@ func (s *Server) handleThermalHostsR774p(w http.ResponseWriter, r *http.Request)
 	out := make([]map[string]interface{}, 0, len(groups))
 	for _, g := range groups {
 		entry := map[string]interface{}{
-			"host":      g.Host,
-			"hostLabel": g.HostLabel,
-			"backends":  g.Backends,
-			"hasAgent":  g.HasAgent,
-			"agentPort": g.AgentPort,
+			"host":          g.Host,
+			"hostLabel":     g.HostLabel,
+			"backends":      g.Backends,
+			"hasAgent":      g.HasAgent,
+			"agentPort":     g.AgentPort,
+			"cppWorkerPort": g.CppWorkerPort,
 		}
-		if g.HasAgent {
+		// R775b: статус берём у cppworker (основной путь), агент — резерв.
+		switch {
+		case g.CppWorkerPort > 0:
+			ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+			code, body, err := thermalWorkerCall(ctx, g.CppWorkerID, g.HostLabel, g.CppWorkerPort, s.cppWorkerAPIToken(g.CppWorkerID), http.MethodGet, "/api/v1/cppworker/thermal/status", nil)
+			cancel()
+			switch {
+			case err != nil:
+				entry["agentError"] = err.Error()
+			case code == http.StatusOK && json.Valid(body):
+				entry["thermal"] = json.RawMessage(body)
+			default:
+				entry["agentError"] = "cppworker returned HTTP " + strconv.Itoa(code)
+			}
+		case g.HasAgent:
 			ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 			code, body, err := thermalAgentCall(ctx, g.Host, g.AgentPort, http.MethodGet, "/api/thermal/status", nil)
 			cancel()
@@ -270,9 +323,9 @@ func (s *Server) handleThermalHostActionR774p(w http.ResponseWriter, r *http.Req
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "host not found", "host": host})
 		return
 	}
-	if !group.HasAgent || group.AgentPort <= 0 {
+	if group.CppWorkerPort <= 0 && (!group.HasAgent || group.AgentPort <= 0) {
 		s.writeJSON(w, http.StatusConflict, map[string]string{
-			"error": "host has no agent: fan control is unavailable",
+			"error": "host has neither cppworker nor agent: fan control is unavailable",
 			"host":  host,
 		})
 		return
@@ -285,21 +338,37 @@ func (s *Server) handleThermalHostActionR774p(w http.ResponseWriter, r *http.Req
 	switch action {
 	case "profile":
 		path = "/api/thermal/profile"
+		if group.CppWorkerPort > 0 {
+			path = "/api/v1/cppworker/thermal/profile"
+		}
 		if method != http.MethodGet && method != http.MethodPut && method != http.MethodPost {
 			s.writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 			return
 		}
 	case "apply":
 		path, method = "/api/thermal/apply", http.MethodPost
+		if group.CppWorkerPort > 0 {
+			path = "/api/v1/cppworker/thermal/apply"
+		}
 	case "restore":
 		path, method = "/api/thermal/restore", http.MethodPost
+		if group.CppWorkerPort > 0 {
+			path = "/api/v1/cppworker/thermal/restore"
+		}
 	default:
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown action", "action": action})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	code, out, err := thermalAgentCall(ctx, group.Host, group.AgentPort, method, path, body)
+	var code int
+	var out []byte
+	var err error
+	if group.CppWorkerPort > 0 {
+		code, out, err = thermalWorkerCall(ctx, group.CppWorkerID, group.HostLabel, group.CppWorkerPort, s.cppWorkerAPIToken(group.CppWorkerID), method, path, body)
+	} else {
+		code, out, err = thermalAgentCall(ctx, group.Host, group.AgentPort, method, path, body)
+	}
 	if err != nil {
 		s.writeJSON(w, http.StatusBadGateway, map[string]string{"error": "agent unreachable: " + err.Error(), "host": host})
 		return

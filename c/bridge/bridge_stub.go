@@ -97,6 +97,15 @@ type GenerationParams struct {
 	// используется, но должен присутствовать для совместимости типов
 	// между bridge.go (build tag !llama_stub) и bridge_stub.go (build tag llama_stub).
 	SeqId int
+	// R784 (2026-11-27): бюджет размышлений (см. c/bridge/reasoning_budget.h).
+	// В stub-режиме поля не используются, но обязаны быть: типы GenerationParams
+	// и InferenceResult должны совпадать у реальной и stub-сборки, иначе
+	// cppworker не соберётся ни под одним тегом.
+	ReasoningBudget       int
+	ReasoningStartsInside bool
+	ReasoningStartText    string
+	ReasoningEndText      string
+	ReasoningForceText    string
 }
 
 // DefaultGenerationParams возвращает параметры по умолчанию
@@ -193,6 +202,10 @@ type InferenceResult struct {
 	Output   string
 	Status   int
 	ErrorMsg string
+	// R784: диагностика бюджета размышлений (см. real bridge.go). В stub-режиме
+	// всегда нули: генерации нет.
+	ReasoningTokens int
+	ReasoningForced bool
 }
 
 // ModelMetadata — метаданные модели

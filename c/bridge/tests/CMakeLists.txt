@@ -324,6 +324,24 @@ target_include_directories(test_head_dim PRIVATE
 target_compile_features(test_head_dim PRIVATE c_std_99)
 add_test(NAME test_head_dim COMMAND test_head_dim)
 
+# test_reasoning_budget — R784 (2026-11-27): бюджет размышлений с принудительным
+# закрытием блока. Без libllama: контроллер работает с последовательностями
+# токенов, поэтому проверяется на абстрактных числах.
+#
+# Почему это важно: механизм ВМЕШИВАЕТСЯ в генерацию (подменяет токены), и ошибка
+# здесь выглядит как «модель испортила ответ», а не как сбой. Живая причина
+# появления — маленький клиентский num_predict при включённых размышлениях давал
+# пустой ответ (1752 символа размышлений, 0 видимого текста).
+add_executable(test_reasoning_budget
+    test_reasoning_budget.c
+    ../reasoning_budget.c
+)
+target_include_directories(test_reasoning_budget PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+target_compile_features(test_reasoning_budget PRIVATE c_std_99)
+add_test(NAME test_reasoning_budget COMMAND test_reasoning_budget)
+
 add_test(NAME test_prefix_cache COMMAND test_prefix_cache)
 add_test(NAME test_batch_n_tokens COMMAND test_batch_n_tokens)
 add_test(NAME test_batched_batch COMMAND test_batched_batch)
@@ -337,7 +355,7 @@ add_test(NAME abort_syntax_test COMMAND abort_syntax_test)
 add_custom_target(bridge-tests
     COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
     DEPENDS test_prefix_cache test_batch_n_tokens test_batched_batch test_abort_api
-            test_embeddings_mode abort_syntax_test test_window_fit test_kv_budget test_head_dim
+            test_embeddings_mode abort_syntax_test test_window_fit test_kv_budget test_head_dim test_reasoning_budget
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     COMMENT "Running bridge regression tests (ctest)"
 )

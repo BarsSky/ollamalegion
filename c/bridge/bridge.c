@@ -23,6 +23,7 @@
 #include "prefix_cache.h" // R493: кэш префилла (см. prefix_cache.h)
 #include "window_fit.h"   // R493: окно СЛОТА и текст отказа декода (см. window_fit.h)
 #include "kv_budget.h"    // R590: KV на токен и потолок n_ctx по VRAM (см. kv_budget.h)
+#include "reasoning_budget.h" // R784: бюджет размышлений с принудительным закрытием блока
 #include "llama.h"
 #include "kv_budget_ggml.h" // R590: адаптер GGML_TYPE_* → kv_budget_type (нужен llama.h)
 #include <stdlib.h>
@@ -2503,6 +2504,70 @@ int bridge_mmproj_loaded(ModelHandle model) {
 // использования.
 struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* params, int32_t n_vocab);
 
+// ============================================================
+// R784 (2026-11-27): БЮДЖЕТ РАЗМЫШЛЕНИЙ — подготовка контроллера
+// ============================================================
+//
+// ЗАЧЕМ. Размышления тратят тот же n_predict и идут первыми: клиентский
+// «короткий» бюджет при включённых размышлениях даёт не короткий ответ, а
+// пустой (живой замер: think:true + num_predict=400 → 1752 символа размышлений,
+// 0 видимого ответа). По исчерпании бюджета цикл генерации выдаёт маркер
+// закрытия блока ПРИНУДИТЕЛЬНО, и остаток бюджета достаётся видимому ответу —
+// так же, как это делает llama.cpp флагом --reasoning-budget.
+//
+// Маркеры приходят ТЕКСТОМ из Go (он знает, какой шаблон/теги у модели) и
+// токенизируются словарём ЗАГРУЖЕННОЙ модели: только так `</think>` совпадёт с
+// тем, что модель реально эмитит (в разных шаблонах это 1–4 токена, иногда
+// составной `<channel|>`). Токенизация идёт один раз на запрос, не на токен.
+
+// rb_tokenize_seq_r784 — текст маркера → последовательность токенов.
+//
+// Возвращает 0, если маркера нет, токенизация не удалась или последовательность
+// длиннее BRIDGE_RB_MAX_SEQ (обрезанная последовательность совпала бы не там,
+// где надо — лучше не форсировать вовсе).
+static int rb_tokenize_seq_r784(const struct llama_vocab* vocab, const char* text,
+                                int32_t* out, int max) {
+    if (vocab == NULL || text == NULL || text[0] == '\0' || out == NULL || max <= 0) {
+        return 0;
+    }
+    int len = (int)strlen(text);
+    // Сначала узнаём длину (add_special=false: маркеры — обычный текст, BOS/EOS
+    // здесь не нужны и сломали бы совпадение).
+    int need = -llama_tokenize(vocab, text, len, NULL, 0, false, true);
+    if (need <= 0 || need > max) {
+        return 0;
+    }
+    int real = llama_tokenize(vocab, text, len, (llama_token*)out, need, false, true);
+    if (real <= 0) {
+        return 0;
+    }
+    return real;
+}
+
+// rb_setup_r784 — собрать контроллер из параметров запроса.
+//
+// При reasoning_budget < 0 (значение по умолчанию) контроллер остаётся в
+// состоянии DONE: ни счётчиков, ни окна, ни влияния на генерацию.
+static void rb_setup_r784(bridge_reasoning_budget* rb, const GenerationParams* params,
+                          const struct llama_vocab* vocab) {
+    int32_t start[BRIDGE_RB_MAX_SEQ];
+    int32_t end[BRIDGE_RB_MAX_SEQ];
+    int32_t force[BRIDGE_RB_MAX_SEQ];
+    int n_start = 0, n_end = 0, n_force = 0;
+    int budget = -1;
+    int starts_inside = 0;
+
+    if (params != NULL && params->reasoning_budget >= 0 && params->reasoning_force_text != NULL) {
+        budget = params->reasoning_budget;
+        starts_inside = params->reasoning_starts_inside ? 1 : 0;
+        n_start = rb_tokenize_seq_r784(vocab, params->reasoning_start_text, start, BRIDGE_RB_MAX_SEQ);
+        n_end = rb_tokenize_seq_r784(vocab, params->reasoning_end_text, end, BRIDGE_RB_MAX_SEQ);
+        n_force = rb_tokenize_seq_r784(vocab, params->reasoning_force_text, force, BRIDGE_RB_MAX_SEQ);
+    }
+    bridge_reasoning_budget_init(rb, budget, starts_inside,
+                                 start, n_start, end, n_end, force, n_force);
+}
+
 InferenceResult bridge_infer(
     ModelHandle model,
     const char* prompt,
@@ -2709,15 +2774,35 @@ InferenceResult bridge_infer(
 
     free(tokens);
 
+    // R784: бюджет размышлений. Контроллер настраивается один раз на запрос;
+    // при выключенном бюджете (по умолчанию) он в состоянии DONE и в горячем
+    // цикле не влияет ни на что.
+    bridge_reasoning_budget rb;
+    rb_setup_r784(&rb, params, im->vocab);
+    const int rb_extra = bridge_reasoning_budget_force_len(&rb);
+
     // Генерируем новые токены
-    for (int i = 0; i < n_predict; i++) {
+    // R784: цикл может выйти за n_predict ровно на длину маркера закрытия —
+    // иначе бюджет сработал бы, а `</think>` не долетел до клиента и ход
+    // выглядел бы оборванным.
+    for (int i = 0; i < n_predict || bridge_reasoning_budget_forcing(&rb); i++) {
+        if (i >= n_predict + rb_extra) {
+            break;
+        }
         // Сэмплируем следующий токен
         llama_token new_token = llama_sampler_sample(sampler, im->context, -1);
 
-        // Проверяем конец генерации
-        if (llama_vocab_is_eog(im->vocab, new_token)) {
+        // R784: бюджет размышлений исчерпан — подменяем сэмплированный токен
+        // следующим токеном закрывающего маркера. EOG в этом состоянии
+        // игнорируем: маркер обязан дойти до клиента.
+        int32_t rb_forced_token = 0;
+        if (bridge_reasoning_budget_should_force(&rb, &rb_forced_token)) {
+            new_token = (llama_token)rb_forced_token;
+        } else if (llama_vocab_is_eog(im->vocab, new_token)) {
+            // Проверяем конец генерации
             break;
         }
+        bridge_reasoning_budget_on_token(&rb, (int32_t)new_token);
 
         // Преобразуем токен в текст
         char token_text[256];
@@ -2786,6 +2871,10 @@ InferenceResult bridge_infer(
 
     // Сэмплер per-request — освобождаем.
     llama_sampler_free(sampler);
+
+    // R784: факты о бюджете размышлений наружу (см. InferenceResult).
+    result.reasoning_tokens = rb.counted;
+    result.reasoning_forced = rb.forced_used;
 
     result.output = output;
     result.output_len = (int)output_len;
@@ -2897,11 +2986,24 @@ InferenceResult bridge_infer_images(
         return result;
     }
 
-    for (int i = 0; i < n_predict; i++) {
-        llama_token new_token = llama_sampler_sample(sampler, im->context, -1);
-        if (llama_vocab_is_eog(im->vocab, new_token)) {
+    // R784: бюджет размышлений (см. reasoning_budget.h). Включается только
+    // явной настройкой запроса/окружения; по умолчанию контроллер DONE.
+    bridge_reasoning_budget rb;
+    rb_setup_r784(&rb, params, im->vocab);
+    const int rb_extra = bridge_reasoning_budget_force_len(&rb);
+
+    for (int i = 0; i < n_predict || bridge_reasoning_budget_forcing(&rb); i++) {
+        if (i >= n_predict + rb_extra) {
             break;
         }
+        llama_token new_token = llama_sampler_sample(sampler, im->context, -1);
+        int32_t rb_forced_token = 0;
+        if (bridge_reasoning_budget_should_force(&rb, &rb_forced_token)) {
+            new_token = (llama_token)rb_forced_token;
+        } else if (llama_vocab_is_eog(im->vocab, new_token)) {
+            break;
+        }
+        bridge_reasoning_budget_on_token(&rb, (int32_t)new_token);
 
         char token_text[256];
         int token_len = llama_token_to_piece(im->vocab, new_token, token_text,
@@ -2958,6 +3060,10 @@ InferenceResult bridge_infer_images(
     }
 
     llama_sampler_free(sampler);
+
+    // R784: факты о бюджете размышлений наружу (vision-путь).
+    result.reasoning_tokens = rb.counted;
+    result.reasoning_forced = rb.forced_used;
 
     result.output = output;
     result.output_len = (int)output_len;
@@ -3298,12 +3404,25 @@ int bridge_infer_stream(
     size_t pending_len = 0;
     int antiprompt_hit = 0;
 
-    for (int i = 0; i < n_predict; i++) {
-        llama_token new_token = llama_sampler_sample(sampler, im->context, -1);
+    // R784: бюджет размышлений — тот же контроллер, что и в нестриминговом
+    // пути. Стриминг важен: клиент должен увидеть `</think>` в потоке, а не
+    // только в финальном кадре.
+    bridge_reasoning_budget rb;
+    rb_setup_r784(&rb, params, im->vocab);
+    const int rb_extra = bridge_reasoning_budget_force_len(&rb);
 
-        if (llama_vocab_is_eog(im->vocab, new_token)) {
+    for (int i = 0; i < n_predict || bridge_reasoning_budget_forcing(&rb); i++) {
+        if (i >= n_predict + rb_extra) {
             break;
         }
+        llama_token new_token = llama_sampler_sample(sampler, im->context, -1);
+        int32_t rb_forced_token = 0;
+        if (bridge_reasoning_budget_should_force(&rb, &rb_forced_token)) {
+            new_token = (llama_token)rb_forced_token;
+        } else if (llama_vocab_is_eog(im->vocab, new_token)) {
+            break;
+        }
+        bridge_reasoning_budget_on_token(&rb, (int32_t)new_token);
 
         char token_text[256];
         int token_len = llama_token_to_piece(im->vocab, new_token, token_text, sizeof(token_text) - 1, 0, true);
@@ -3407,6 +3526,15 @@ int bridge_infer_stream(
             llama_sampler_free(sampler);
             return BRIDGE_ERR_ABORTED;
         }
+    }
+
+    // R784: факты о бюджете размышлений. У стримингового пути нет
+    // InferenceResult, поэтому пишем в stderr (docker logs): «модель не думала»
+    // и «бюджет сработал» снаружи неотличимы без этих чисел.
+    if (rb.budget >= 0) {
+        fprintf(stderr, "[bridge] reasoning budget: budget=%d counted=%d forced=%d\n",
+                rb.budget, rb.counted, rb.forced_used);
+        fflush(stderr);
     }
 
     llama_sampler_free(sampler);

@@ -167,6 +167,12 @@ type openAIChatCompletionRequest struct {
 	// ReasoningEffort — R778: OpenAI-поле. "none"/"minimal" — без размышлений,
 	// "low"/"medium"/"high" — с размышлениями. Раньше не разбиралось вовсе.
 	ReasoningEffort json.RawMessage `json:"reasoning_effort,omitempty"`
+	// ReasoningBudget — R784: бюджет размышлений в токенах (совместимо с
+	// llama.cpp `reasoning_budget`). -1/нет = выключено, 0 = закрыть сразу,
+	// N > 0 = бюджет. В отличие от reasoning_effort (уровень, отдаётся шаблону),
+	// это ЖЁСТКОЕ ограничение: по исчерпании блок размышлений закрывается
+	// принудительно, и остаток max_tokens достаётся видимому ответу.
+	ReasoningBudget *int `json:"reasoning_budget,omitempty"`
 }
 
 // openAIStreamOptions — подмножество OpenAI `stream_options`.

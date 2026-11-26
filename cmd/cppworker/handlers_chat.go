@@ -169,6 +169,14 @@ type chatRequest struct {
 	// (options.num_predict) и max_tokens (top-level).
 	MaxOutputTokens *int `json:"max_output_tokens,omitempty"`
 
+	// ReasoningBudget — R784 (2026-11-27): сколько токенов модель имеет права
+	// думать. -1/отсутствует = выключено (поведение до R784), 0 = закрыть блок
+	// немедленно, N > 0 = бюджет. По исчерпании бюджетa генерация ПРИНУДИТЕЛЬНО
+	// выдаёт маркер закрытия блока, и остаток num_predict достаётся ответу —
+	// так же, как llama.cpp `--reasoning-budget`. Это не «отключить
+	// размышления»: они остаются, но перестают съедать весь ответ.
+	ReasoningBudget *int `json:"reasoning_budget,omitempty"`
+
 	// _keepAliveDuration — результат parseKeepAlive(req.KeepAliveRaw); не из JSON.
 	_keepAliveDuration time.Duration `json:"-"`
 }
@@ -416,10 +424,21 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// num_predict и идут первыми, поэтому клиентский «короткий» бюджет при
 	// reasoning ON означает не короткий ответ, а ПУСТОЙ (живой замер:
 	// think:true + num_predict=400 → 1752 символа размышлений, 0 видимого
-	// ответа). Поднимаем до минимума ДО подгонки под окно, чтобы кламп ниже
-	// ещё раз проверил влезаемость в n_ctx.
+	// ответа).
+	//
+	// R784: если задан ЯВНЫЙ бюджет размышлений (поле запроса или env), он
+	// решает ту же задачу точнее — по исчерпании блок закрывается принудительно,
+	// и n_predict поднимать не нужно (клиентский бюджет соблюдается дословно).
+	// Поэтому подъём из R783 включается только когда бюджет размышлений выключен.
 	reasoningOnR783 := requestReasoningMode(actualModel, promptOpts)
-	if raised, ok := raiseBudgetForReasoningR783(params.NPredict, reasoningOnR783); ok {
+	budgetR784, budgetSourceR784 := resolveReasoningBudgetR784(req.ReasoningBudget, reasoningOnR783)
+	if applyReasoningBudgetToParamsR784(&params, budgetR784, prompt, reasoningOnR783) {
+		logger.Get().Infow("reasoning budget armed (R784)",
+			"surface", "/api/chat", "model", actualModel,
+			"budget", budgetR784, "source", budgetSourceR784,
+			"starts_inside", params.ReasoningStartsInside,
+			"n_predict", params.NPredict)
+	} else if raised, ok := raiseBudgetForReasoningR783(params.NPredict, reasoningOnR783); ok {
 		logReasoningBudgetRaisedR783("/api/chat", actualModel, params.NPredict, raised)
 		params.NPredict = raised
 	}

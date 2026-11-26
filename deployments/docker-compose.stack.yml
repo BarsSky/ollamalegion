@@ -951,6 +951,11 @@ services:
       # всё равно ушёл в них. Пусто = умолчание воркера (1024 / включено).
       - CPPWORKER_REASONING_MIN_N_PREDICT=${CPPWORKER_REASONING_MIN_N_PREDICT:-}
       - CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING=${CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING:-}
+      # R784: бюджет размышлений с принудительным закрытием блока. -1/пусто =
+      # выключено (работает защита R783 выше), 0 = закрыть размышления сразу,
+      # N = токенов на размышления. Переопределяется полем запроса
+      # "reasoning_budget".
+      - CPPWORKER_REASONING_BUDGET=${CPPWORKER_REASONING_BUDGET:-}
       # R485: по умолчанию (0) сторож НЕ снимает удержание, если оно вызвано
       # размышлениями: иначе размышления уходят в content, клиент сохраняет их
       # как прошлый ответ модели, и следующий ход начинается с загрязнения

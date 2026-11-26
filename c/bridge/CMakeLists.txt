@@ -108,6 +108,9 @@ set(BRIDGE_SOURCES
     # R705 (2026-11-24): решение «ширина головы K/V из модели или формулой» —
     # чистая логика, которую проверяет c/bridge/tests/test_head_dim.c.
     head_dim.c
+    # R784 (2026-11-27): бюджет размышлений с принудительным закрытием блока.
+    # Чистая логика (без llama.cpp) — проверяется tests/test_reasoning_budget.c.
+    reasoning_budget.c
     csrc/chat_thinking.cpp
     csrc/vision_mtmd.cpp
     # R705 (2026-11-24): реальная ширина головы K/V из llama_hparams. В публичном
@@ -124,6 +127,7 @@ set(BRIDGE_HEADERS
     window_fit.h
     kv_budget.h
     kv_budget_ggml.h
+    reasoning_budget.h
 )
 
 # Собираем статическую библиотеку bridge

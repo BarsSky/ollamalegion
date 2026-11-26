@@ -123,6 +123,25 @@ type GenerationParams struct {
 	//       other concurrent calls). Caller (Go slot manager) assigns unique
 	//       seq_ids per concurrent slot (slot = 0..n_parallel-1).
 	SeqId int
+
+	// R784 (2026-11-27): БЮДЖЕТ РАЗМЫШЛЕНИЙ (см. c/bridge/reasoning_budget.h).
+	//
+	// ReasoningBudget — сколько токенов модель имеет права думать: -1 выключено,
+	// 0 закрыть блок немедленно, N > 0 — токенов на размышления. По исчерпании
+	// бюджетa цикл генерации ПРИНУДИТЕЛЬНО выдаёт маркер закрытия, и остаток
+	// num_predict достаётся видимому ответу. Один проход, без повторной генерации.
+	ReasoningBudget int
+	// ReasoningStartsInside — 1, если промпт уже открыл блок размышлений
+	// (шаблон дописал `<think>`/`<|channel>thought` в конец промпта).
+	ReasoningStartsInside bool
+	// ReasoningStartText / ReasoningEndText / ReasoningForceText — текстовые
+	// маркеры блока. Токенизируются в C словарём ЗАГРУЖЕННОЙ модели: только так
+	// маркер совпадёт с тем, что модель реально эмитит (в разных шаблонах это
+	// 1-4 токена). Пустой ReasoningForceText = бюджет не применяется (нечем
+	// закрыть блок — лучше не трогать).
+	ReasoningStartText string
+	ReasoningEndText   string
+	ReasoningForceText string
 }
 
 // DefaultGenerationParams возвращает параметры по умолчанию
@@ -264,6 +283,13 @@ type InferenceResult struct {
 	Output   string
 	Status   int // 0 = success; 2=BRIDGE_ERR_N_CTX_NEEDS_RELOAD, 3=BRIDGE_ERR_PROMPT_TOO_LONG, и т.д.
 	ErrorMsg string
+	// R784 (2026-11-27): факты о бюджете размышлений (см. c/bridge/reasoning_budget.h).
+	// ReasoningTokens — сколько токенов модель потратила ВНУТРИ блока размышлений;
+	// ReasoningForced — true, если бюджет сработал и маркер закрытия был выдан
+	// принудительно. Нужны, чтобы «модель не думала» и «бюджет кончился»
+	// различались фактом, а не догадкой.
+	ReasoningTokens int
+	ReasoningForced bool
 }
 
 // BridgeMode — Round 39 (2026-08-18): embeddings mode for cparams.embeddings toggle.
@@ -1231,6 +1257,42 @@ func freeAntiprompts(cArr **C.char, n C.int) {
 	C.free(unsafe.Pointer(cArr))
 }
 
+// applyReasoningBudgetR784 — перенести настройки бюджета размышлений в C-параметры.
+//
+// Строки маркеров аллоцируются в C (C.CString) и ОБЯЗАНЫ быть освобождены после
+// возврата из bridge_infer*: возвращаем функцию очистки, вызывающий делает
+// `defer applyReasoningBudgetR784(&cParams, params)()` — заполнение происходит
+// сразу, освобождение по выходу. Пустая строка = nil: C-сторона трактует nil как
+// «маркера нет» (см. rb_setup_r784 в bridge.c).
+func applyReasoningBudgetR784(cp *C.GenerationParams, p GenerationParams) func() {
+	if cp == nil {
+		return func() {}
+	}
+	cp.reasoning_budget = C.int(p.ReasoningBudget)
+	cp.reasoning_starts_inside = C.int(0)
+	if p.ReasoningStartsInside {
+		cp.reasoning_starts_inside = C.int(1)
+	}
+	var allocated []unsafe.Pointer
+	assign := func(dst **C.char, text string) {
+		if text == "" {
+			*dst = nil
+			return
+		}
+		cstr := C.CString(text)
+		allocated = append(allocated, unsafe.Pointer(cstr))
+		*dst = cstr
+	}
+	assign(&cp.reasoning_start_text, p.ReasoningStartText)
+	assign(&cp.reasoning_end_text, p.ReasoningEndText)
+	assign(&cp.reasoning_force_text, p.ReasoningForceText)
+	return func() {
+		for _, ptr := range allocated {
+			C.free(ptr)
+		}
+	}
+}
+
 // Infer выполняет синхронный инференс
 func (m *ModelHandle) Infer(prompt string, params GenerationParams) (*InferenceResult, error) {
 	if m == nil || m.ptr == nil {
@@ -1271,6 +1333,8 @@ func (m *ModelHandle) Infer(prompt string, params GenerationParams) (*InferenceR
 		// params.SeqId 0 = legacy single-slot, > 0 = use slot region.
 		seq_id: C.int(params.SeqId),
 	}
+	// R784: бюджет размышлений (C-строки маркеров освобождаются на выходе).
+	defer applyReasoningBudgetR784(&cParams, params)()
 
 	// R63 (2026-09-15): per-inference abort flag вместо per-model. C-bridge
 	// создаёт локальный atomic_int и возвращает указатель через out_abort_flag.
@@ -1317,9 +1381,11 @@ func (m *ModelHandle) Infer(prompt string, params GenerationParams) (*InferenceR
 	}
 
 	return &InferenceResult{
-		Output:   C.GoStringN(result.output, result.output_len),
-		Status:   int(result.status),
-		ErrorMsg: "",
+		Output:          C.GoStringN(result.output, result.output_len),
+		Status:          int(result.status),
+		ErrorMsg:        "",
+		ReasoningTokens: int(result.reasoning_tokens),
+		ReasoningForced: result.reasoning_forced != 0,
 	}, nil
 }
 
@@ -1404,6 +1470,8 @@ func (m *ModelHandle) InferWithImages(prompt string, images [][]byte, params Gen
 		n_ctx_override:    C.int(params.NCtxOverride),
 		seq_id:            C.int(params.SeqId),
 	}
+	// R784: бюджет размышлений (C-строки маркеров освобождаются на выходе).
+	defer applyReasoningBudgetR784(&cParams, params)()
 
 	var abortFlag unsafe.Pointer
 	var cBufPtr *(*C.uchar)
@@ -1434,9 +1502,11 @@ func (m *ModelHandle) InferWithImages(prompt string, images [][]byte, params Gen
 	}
 
 	return &InferenceResult{
-		Output:   C.GoStringN(result.output, result.output_len),
-		Status:   int(result.status),
-		ErrorMsg: "",
+		Output:          C.GoStringN(result.output, result.output_len),
+		Status:          int(result.status),
+		ErrorMsg:        "",
+		ReasoningTokens: int(result.reasoning_tokens),
+		ReasoningForced: result.reasoning_forced != 0,
 	}, nil
 }
 
@@ -1537,6 +1607,8 @@ func (m *ModelHandle) inferStreamWithAbortFlag(prompt string, params GenerationP
 		// Round 13: seq_id для multi-slot.
 		seq_id: C.int(params.SeqId),
 	}
+	// R784: бюджет размышлений (C-строки маркеров освобождаются на выходе).
+	defer applyReasoningBudgetR784(&cParams, params)()
 
 	// Используем cgo.Handle для безопасной передачи Go-контекста в C.
 	// cgo.Handle — это официальный механизм (с Go 1.17) для передачи

@@ -250,8 +250,20 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// бюджет означает не короткий ответ, а пустой: размышления тратят тот же
 	// num_predict и идут первыми. Поднимаем до минимума — ровно настолько,
 	// чтобы модель успела и подумать, и ответить (см. reasoning_budget.go).
+	//
+	// R784: явный бюджет размышлений (поле reasoning_budget/env) решает ту же
+	// задачу точнее — по исчерпании блок закрывается принудительно, и клиентский
+	// max_tokens поднимать не нужно. Поэтому подъём R783 включается только
+	// когда бюджет размышлений выключен.
 	reasoningOnR783 := requestReasoningMode(actualModel, promptOpts)
-	if raised, ok := raiseBudgetForReasoningR783(params.NPredict, reasoningOnR783); ok {
+	budgetR784, budgetSourceR784 := resolveReasoningBudgetR784(req.ReasoningBudget, reasoningOnR783)
+	if applyReasoningBudgetToParamsR784(&params, budgetR784, prompt, reasoningOnR783) {
+		logger.Get().Infow("reasoning budget armed (R784)",
+			"surface", "/v1/chat/completions", "model", actualModel,
+			"budget", budgetR784, "source", budgetSourceR784,
+			"starts_inside", params.ReasoningStartsInside,
+			"n_predict", params.NPredict)
+	} else if raised, ok := raiseBudgetForReasoningR783(params.NPredict, reasoningOnR783); ok {
 		logReasoningBudgetRaisedR783("/v1/chat/completions", actualModel, params.NPredict, raised)
 		params.NPredict = raised
 	}

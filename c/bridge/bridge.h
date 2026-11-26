@@ -40,6 +40,13 @@ typedef struct {
     int output_len;
     int status;          // 0 = успех, 1 = ошибка
     char* error_msg;     // сообщение об ошибке (если status != 0)
+    // R784 (2026-11-27): диагностика бюджета размышлений (см. reasoning_budget.h).
+    // reasoning_tokens — сколько токенов модель потратила ВНУТРИ блока
+    // размышлений; reasoning_forced — 1, если бюджет сработал и маркер закрытия
+    // был выдан принудительно. Без этих чисел «модель не думала» и «модель
+    // думала, но бюджет кончился» снаружи выглядят одинаково.
+    int reasoning_tokens;
+    int reasoning_forced;
 } InferenceResult;
 
 // GenerationParams — параметры генерации.
@@ -86,6 +93,30 @@ typedef struct {
     // всё равно сериализуется через inst.mu), но даёт state isolation
     // между concurrent calls без необходимости reset_inference_state.
     int seq_id;
+
+    // R784 (2026-11-27): БЮДЖЕТ РАЗМЫШЛЕНИЙ (см. reasoning_budget.h).
+    //
+    // Размышления тратят тот же n_predict и пишутся первыми, поэтому маленький
+    // бюджет клиента при включённых размышлениях даёт ПУСТОЙ ответ. Здесь —
+    // «сколько токенов модель имеет права думать»: по исчерпании цикла генерации
+    // выдаёт маркер закрытия блока принудительно, и остаток бюджета уходит на
+    // видимый ответ. Один проход, без повторной генерации.
+    //
+    //   reasoning_budget        -1 = выключено (поведение до R784),
+    //                            0 = закрыть блок немедленно,
+    //                            N > 0 = токенов на размышления
+    //   reasoning_starts_inside 1 = промпт уже открыл блок (шаблон дописал
+    //                            `<think>`/`<|channel>thought` в конец), значит
+    //                            вывод начинается ВНУТРИ размышлений
+    //   *_text                  текстовые маркеры; bridge.c токенизирует их
+    //                            словарём загруженной модели. Пустой
+    //                            reasoning_force_text = бюджет не применяется
+    //                            (нечем закрыть блок — лучше не трогать).
+    int reasoning_budget;
+    int reasoning_starts_inside;
+    const char* reasoning_start_text;
+    const char* reasoning_end_text;
+    const char* reasoning_force_text;
 } GenerationParams;
 
 // GpuSplitConfig — конфигурация распределения по GPU

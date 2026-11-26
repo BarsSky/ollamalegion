@@ -145,6 +145,16 @@ func buildChatPrompt(msgs []chatMessage, modelName string) (string, error) {
 	return buildChatPromptWithOptions(msgs, modelName, chatPromptOptions{})
 }
 
+// chatPromptNoThinkingFn — R777 (2026-11-26): точка подмены для тестов (тот же
+// приём, что bufferedGenerateFn / loadedModelNCtxFn в этом пакете).
+//
+// НАСТОЯЩИЙ путь ниже требует ЗАГРУЖЕННОЙ модели: buildChatPromptNoThinkingR406
+// зовёт common_chat_templates_apply, а в stub-сборке (-tags llama_stub) chat
+// template недоступен вообще. Поэтому «enable_thinking=false доходит до
+// шаблона» и порядок блоков (R777b: строго после рендера tools[]) проверяются
+// подменой этой функции, а не подделкой C-моста.
+var chatPromptNoThinkingFn = buildChatPromptNoThinkingR406
+
 // buildChatPromptWithOptions — сборка промпта с per-request опциями (R66b):
 // think (reasoning on/off для одного запроса) и format:"json".
 func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatPromptOptions) (string, error) {
@@ -271,7 +281,7 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	// до рендера tools и теряла секцию инструментов — этот дефект поймал бы
 	// агентский клиент, а не тест.
 	if !reasoningEnabled {
-		if p := buildChatPromptNoThinkingR406(msgs, modelName); p != "" {
+		if p := chatPromptNoThinkingFn(msgs, modelName); p != "" {
 			logger.Get().Debugw("buildChatPrompt: no-thinking native prompt (R777)",
 				"model", modelName, "prompt_len", len(p), "has_tools", len(opts.Tools) > 0)
 			return p, nil

@@ -75,6 +75,7 @@
 | **Перенос image-модели** | [RU](operations/image-bundle-transfer-r759.ru.md) | — | Bundle — это каталог из нескольких файлов: что считается «всеми файлами», почему раньше копировалось не всё и как проверяется полнота. |
 | **Runbook tools/tool_calls** | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) | Пошаговый дебаг сбросов tool_calls (сценарии A-G). |
 | **Ре-экспорт GGUF** | [RU](operations/gguf-reexport.ru.md) | — | Опциональный модуль (профиль `reexport`): зачем отдельный сервис, API, как WebUI узнаёт о нём, живой прогон на Inkling-2. |
+| **Диск Docker заполнен** | [RU](operations/docker-disk-full.ru.md) | — | «Docker Desktop is unable to start» + SIGBUS в bbolt у containerd — это переполненный том с диском данных. Порядок действий от `builder prune` до удаления vhdx и чем проверять заранее. |
 
 ## API и справочники
 

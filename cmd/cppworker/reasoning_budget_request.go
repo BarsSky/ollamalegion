@@ -10,7 +10,7 @@
 //   3) собственно бюджет: -1 выключено, 0 закрыть сразу, N токенов.
 //
 // ОТКУДА БЮДЖЕТ. Приоритет: явное поле запроса (`reasoning_budget`) → env
-// `CPPWORKER_REASONING_BUDGET` → -1 (выключено). При выключенных размышлениях
+// `CPPWORKER_REASONING_TOKEN_BUDGET` → -1 (выключено). При выключенных размышлениях
 // бюджет не применяется вообще: считать нечего, а форсирование закрывающего
 // маркера испортило бы обычный ответ.
 package main
@@ -23,12 +23,12 @@ import (
 	"ollama-loadbalancer/c/bridge"
 )
 
-// reasoningBudgetEnvR784 — значение CPPWORKER_REASONING_BUDGET.
+// reasoningBudgetEnvR784 — значение CPPWORKER_REASONING_TOKEN_BUDGET.
 //
 // Пусто → -1 (выключено: поведение до R784). Мусор → -1 с тем же смыслом:
 // непонятное значение не должно включать вмешательство в генерацию.
 func reasoningBudgetEnvR784() int {
-	raw := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_BUDGET"))
+	raw := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_TOKEN_BUDGET"))
 	if raw == "" {
 		return -1
 	}
@@ -89,16 +89,45 @@ func reasoningOpenPairR784(s string) (open, close string, ok bool) {
 	return open, close, ok
 }
 
+// defaultReasoningBudgetMessageR784 — что вставить ВНУТРИ размышлений перед
+// принудительным закрытием блока (аналог --reasoning-budget-message в llama.cpp).
+//
+// ЖИВОЙ ФАКТ (стенд r798, бюджет 64): после принудительного `</think>` модель
+// продолжила ПЛАНИРОВАТЬ уже в видимом ответе («Task: … 2. Identify Valid
+// Commands …») — клиент получил 3027 символов внутреннего монолога вместо пяти
+// команд. Подсказка перед закрывающим маркером переключает модель на ответ.
+// Короткая намеренно: каждый токен подсказки — токен из бюджета клиента.
+const defaultReasoningBudgetMessageR784 = "\n\nI have thought enough. Answer the user now.\n"
+
+// reasoningBudgetMessageR784 — подсказка из CPPWORKER_REASONING_BUDGET_MESSAGE.
+//
+// Переменная ЗАДАНА пустой строкой → подсказки нет (только закрывающий маркер).
+// Не задана вовсе → умолчание выше. Так оператор может и отключить подсказку, и
+// оставить поведение по умолчанию, не пересобирая образ.
+func reasoningBudgetMessageR784() string {
+	if raw, ok := os.LookupEnv("CPPWORKER_REASONING_BUDGET_MESSAGE"); ok {
+		return raw
+	}
+	return defaultReasoningBudgetMessageR784
+}
+
 // reasoningBudgetTagsR784 — маркеры для C-стороны (начало / конец / форс).
 //
 // Если блок открыт в промпте — берём его пару. Если нет — значения по умолчанию
 // `<think>`/`</think>`: это самый распространённый формат, и он же используется
 // парсером размышлений (reasoning_content.go).
+//
+// ФОРС — это не только маркер: сначала подсказка (см. выше), затем закрывающий
+// маркер и переводы строки, чтобы видимый ответ начался чисто.
 func reasoningBudgetTagsR784(prompt string) (start, end, force string) {
-	if open, close, ok := reasoningOpenPairR784(prompt); ok && close != "" {
-		return open, close, close
+	close := "</think>"
+	if open, pairClose, ok := reasoningOpenPairR784(prompt); ok && pairClose != "" {
+		start, close = open, pairClose
+	} else {
+		start = "<think>"
 	}
-	return "<think>", "</think>", "</think>"
+	message := reasoningBudgetMessageR784()
+	return start, close, message + close + "\n\n"
 }
 
 // applyReasoningBudgetToParamsR784 — перенести бюджет и маркеры в параметры

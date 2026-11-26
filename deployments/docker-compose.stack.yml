@@ -955,7 +955,10 @@ services:
       # выключено (работает защита R783 выше), 0 = закрыть размышления сразу,
       # N = токенов на размышления. Переопределяется полем запроса
       # "reasoning_budget".
-      - CPPWORKER_REASONING_BUDGET=${CPPWORKER_REASONING_BUDGET:-}
+      - CPPWORKER_REASONING_TOKEN_BUDGET=${CPPWORKER_REASONING_TOKEN_BUDGET:-}
+      # R784: подсказка перед принудительным закрытием блока (аналог
+      # --reasoning-budget-message). Пусто = без подсказки, не задано = умолчание.
+      - CPPWORKER_REASONING_BUDGET_MESSAGE=${CPPWORKER_REASONING_BUDGET_MESSAGE:-}
       # R485: по умолчанию (0) сторож НЕ снимает удержание, если оно вызвано
       # размышлениями: иначе размышления уходят в content, клиент сохраняет их
       # как прошлый ответ модели, и следующий ход начинается с загрязнения

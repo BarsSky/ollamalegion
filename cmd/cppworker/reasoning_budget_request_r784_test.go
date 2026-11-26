@@ -11,6 +11,8 @@
 package main
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"ollama-loadbalancer/c/bridge"
@@ -30,9 +32,9 @@ func TestR784_EnvParsing(t *testing.T) {
 		{"-5", -1},
 	}
 	for _, tc := range cases {
-		t.Setenv("CPPWORKER_REASONING_BUDGET", tc.env)
+		t.Setenv("CPPWORKER_REASONING_TOKEN_BUDGET", tc.env)
 		if got := reasoningBudgetEnvR784(); got != tc.want {
-			t.Fatalf("CPPWORKER_REASONING_BUDGET=%q → %d, ожидалось %d", tc.env, got, tc.want)
+			t.Fatalf("CPPWORKER_REASONING_TOKEN_BUDGET=%q → %d, ожидалось %d", tc.env, got, tc.want)
 		}
 	}
 }
@@ -40,7 +42,7 @@ func TestR784_EnvParsing(t *testing.T) {
 // TestR784_ResolvePriority — приоритет: поле запроса → env → выключено;
 // при выключенных размышлениях бюджет не применяется вообще.
 func TestR784_ResolvePriority(t *testing.T) {
-	t.Setenv("CPPWORKER_REASONING_BUDGET", "256")
+	t.Setenv("CPPWORKER_REASONING_TOKEN_BUDGET", "256")
 	req128 := 128
 
 	if got, src := resolveReasoningBudgetR784(&req128, true); got != 128 || src != "request" {
@@ -53,7 +55,7 @@ func TestR784_ResolvePriority(t *testing.T) {
 		t.Fatalf("размышления выключены: (%d, %q), ожидалось (-1, reasoning_disabled)", got, src)
 	}
 
-	t.Setenv("CPPWORKER_REASONING_BUDGET", "")
+	t.Setenv("CPPWORKER_REASONING_TOKEN_BUDGET", "")
 	if got, src := resolveReasoningBudgetR784(nil, true); got != -1 || src != "default" {
 		t.Fatalf("по умолчанию: (%d, %q), ожидалось (-1, default)", got, src)
 	}
@@ -104,10 +106,45 @@ func TestR784_TagsFollowOpenedPair(t *testing.T) {
 			if start != tc.wantStart {
 				t.Fatalf("start=%q, ожидалось %q", start, tc.wantStart)
 			}
-			if end != tc.wantClose || force != tc.wantClose {
-				t.Fatalf("end/force=%q/%q, ожидалось %q/%q", end, force, tc.wantClose, tc.wantClose)
+			if end != tc.wantClose {
+				t.Fatalf("end=%q, ожидалось %q", end, tc.wantClose)
+			}
+			// Форс — подсказка + закрывающий маркер + переводы строк. Маркер
+			// обязан быть В КОНЦЕ (иначе блок не закроется), подсказка — в начале
+			// (она должна попасть ВНУТРЬ размышлений, как у llama.cpp).
+			if !strings.HasSuffix(force, tc.wantClose+"\n\n") {
+				t.Fatalf("форс=%q, ожидался хвост %q", force, tc.wantClose+"\n\n")
+			}
+			if !strings.HasPrefix(force, reasoningBudgetMessageR784()) {
+				t.Fatalf("форс=%q, ожидалась подсказка в начале", force)
 			}
 		})
+	}
+}
+
+// TestR784_BudgetMessage — подсказка при принудительном закрытии.
+//
+// ЖИВОЙ ФАКТ (стенд r798, бюджет 64): после принудительного `</think>` модель
+// продолжила планировать уже в видимом ответе — клиент получил внутренний
+// монолог вместо ответа. Подсказка это лечит; оператор может её отключить
+// (пустая переменная) или задать свою.
+func TestR784_BudgetMessage(t *testing.T) {
+	t.Setenv("CPPWORKER_REASONING_BUDGET_MESSAGE", "")
+	_, _, force := reasoningBudgetTagsR784("User: q\nAssistant:\n<think>")
+	if force != "</think>\n\n" {
+		t.Fatalf("пустая подсказка: форс=%q, ожидалось </think>\\n\\n", force)
+	}
+
+	t.Setenv("CPPWORKER_REASONING_BUDGET_MESSAGE", "СТОП, отвечай.\n")
+	_, _, force = reasoningBudgetTagsR784("User: q\nAssistant:\n<think>")
+	if force != "СТОП, отвечай.\n</think>\n\n" {
+		t.Fatalf("своя подсказка: форс=%q", force)
+	}
+
+	// Не задана вовсе — умолчание (в нём есть указание отвечать).
+	os.Unsetenv("CPPWORKER_REASONING_BUDGET_MESSAGE")
+	if reasoningBudgetMessageR784() == "" {
+		t.Fatal("подсказка по умолчанию пуста — модель после закрытия снова уйдёт в планирование")
 	}
 }
 
@@ -126,9 +163,11 @@ func TestR784_ApplyToParams(t *testing.T) {
 	if !params.ReasoningStartsInside {
 		t.Fatal("промпт заканчивается открытым <think> — признак «уже внутри» обязателен")
 	}
-	if params.ReasoningEndText != "</think>" || params.ReasoningForceText != "</think>" {
-		t.Fatalf("маркеры: end=%q force=%q, ожидалось </think>",
-			params.ReasoningEndText, params.ReasoningForceText)
+	if params.ReasoningEndText != "</think>" {
+		t.Fatalf("end=%q, ожидалось </think>", params.ReasoningEndText)
+	}
+	if !strings.HasSuffix(params.ReasoningForceText, "</think>\n\n") {
+		t.Fatalf("force=%q, ожидался маркер закрытия и переводы строк", params.ReasoningForceText)
 	}
 	// n_predict бюджет размышлений НЕ меняет: он лишь ограничивает, сколько из
 	// него модель может думать.

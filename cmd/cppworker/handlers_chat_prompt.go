@@ -19,6 +19,7 @@ import (
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
+
 func buildGenerateRequestFromChat(req chatRequest, prompt string) generateRequest {
 	genReq := generateRequest{
 		Model:   req.Model,
@@ -177,6 +178,31 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	// R66b: format:"json"/схема → инструкция структурированного вывода.
 	// Грамматику C-bridge не поддерживает, поэтому ограничиваем промптом, а
 	// markdown-обёртку снимаем пост-обработкой (stripJSONFence).
+	// R777 (2026-11-26): ЯВНОЕ «БЕЗ РАЗМЫШЛЕНИЙ» ДОЛЖНО ДОХОДИТЬ ДО МОДЕЛИ.
+	//
+	// ЖИВОЙ ДЕФЕКТ (воспроизведён на локальном стенде, qwen3.8-9B): клиент
+	// присылает think:false, reasoning разрешён выключенным, и код идёт в LEGACY
+	// шаблон, который НЕ УМЕЕТ передать enable_thinking=false. Шаблон Qwen3 при
+	// отсутствии переменной оставляет thinking включённым по умолчанию — модель
+	// уходит в размышления, съедает весь num_predict клиента (400 из 400),
+	// возвращает done_reason=length БЕЗ видимого ответа, и клиент повторяет ход:
+	// снаружи это «зацикливание и повторение».
+	//
+	// Замер стенда: think:false, num_predict=400 → thinking_len=1752,
+	// content_len=0 (только синтетическое «модель сгенерировала только
+	// размышления»), done_reason=length; с budget 8000 тот же промпт отвечает
+	// нормально и стримит 571 дельту.
+	//
+	// Правило: если размышления ВЫКЛЮЧЕНЫ (явно клиентом или профилем/конфигом),
+	// строим промпт NATIVE-путём с enable_thinking=false. Только если шаблон
+	// такой путь не поддерживает — возвращаемся к legacy (прежнее поведение).
+	if !reasoningEnabled {
+		if p := buildChatPromptNoThinkingR406(msgs, modelName); p != "" {
+			logger.Get().Debugw("buildChatPrompt: no-thinking native prompt (R777)",
+				"model", modelName, "prompt_len", len(p), "reason", "reasoning disabled for this request")
+			return p, nil
+		}
+	}
 	if opts.JSONMode {
 		system = injectJSONInstruction(system, lang, opts.JSONSchema)
 	}

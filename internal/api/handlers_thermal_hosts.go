@@ -1,4 +1,4 @@
-﻿// handlers_thermal_hosts.go — R774p (2026-11-26): обдув ПО ХОСТУ.
+// handlers_thermal_hosts.go — R774p (2026-11-26): обдув ПО ХОСТУ.
 //
 // ЗАЧЕМ. Несколько воркеров (текст + картинки) часто стоят на ОДНОЙ машине, и
 // вентиляторы у них общие. Поэтому решение об обдуве принимается на ХОСТЕ:
@@ -63,6 +63,7 @@ var thermalAgentCall = func(ctx context.Context, host string, port int, method, 
 // thermalHostGroup — бэкенды одного хоста.
 type thermalHostGroup struct {
 	Host      string          `json:"host"`
+	HostLabel string          `json:"hostLabel"`
 	Backends  []types.Backend `json:"backends"`
 	AgentPort int             `json:"agentPort"`
 	HasAgent  bool            `json:"hasAgent"`
@@ -96,12 +97,118 @@ func groupThermalHostsR774p(backends []types.Backend) []thermalHostGroup {
 	return out
 }
 
+// groupThermalHostsPhysicalR775 — группировка по ФИЗИЧЕСКОМУ хосту.
+//
+// ЗАЧЕМ. `Backend.Host` — сетевой адрес воркера, а в Docker это имя контейнера:
+// cppworker-gpu-bundled-agent и imageworker на ОДНОЙ машине регистрируются
+// разными строками, и карточки не объединялись, хотя вентиляторы у них общие.
+// Физическую идентичность дают метрики: GPU UUID (одна карта — один UUID у всех
+// процессов хоста). Бэкенды, у которых пересекаются UUID, объединяются
+// (union-find — на многокарточной машине цепочка общих UUID сводит их вместе).
+// Если метрик нет — fallback на Host, как раньше: лучше отдельная карточка, чем
+// «объединили разные машины».
+func groupThermalHostsPhysicalR775(backends []types.Backend, metrics []types.BackendMetrics) []thermalHostGroup {
+	uuids := make(map[string][]string, len(metrics))
+	for _, m := range metrics {
+		if len(m.GPU.UUIDs) > 0 {
+			uuids[m.ID] = append([]string(nil), m.GPU.UUIDs...)
+		}
+	}
+	parent := make([]int, len(backends))
+	for i := range parent {
+		parent[i] = i
+	}
+	var find func(int) int
+	find = func(i int) int {
+		for parent[i] != i {
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		}
+		return i
+	}
+	union := func(a, b int) {
+		ra, rb := find(a), find(b)
+		if ra != rb {
+			parent[rb] = ra
+		}
+	}
+	byUUID := map[string]int{}
+	for i, b := range backends {
+		for _, uuid := range uuids[b.ID] {
+			if j, ok := byUUID[uuid]; ok {
+				union(i, j)
+			} else {
+				byUUID[uuid] = i
+			}
+		}
+	}
+	// Fallback: одинаковый Host — тоже объединяем. Для контейнеров на одной машине
+	// это не сработает (разные имена), но без метрик другого признака нет, а
+	// «объединить по адресу» честнее, чем показать две карточки одного Host.
+	byHost := map[string]int{}
+	for i, b := range backends {
+		h := strings.TrimSpace(b.Host)
+		if h == "" {
+			continue
+		}
+		if j, ok := byHost[h]; ok {
+			union(i, j)
+		} else {
+			byHost[h] = i
+		}
+	}
+	groups := map[int]*thermalHostGroup{}
+	labels := map[int]string{}
+	for i, b := range backends {
+		if strings.TrimSpace(b.Host) == "" {
+			continue
+		}
+		root := find(i)
+		g, ok := groups[root]
+		if !ok {
+			key := "host:" + strings.TrimSpace(b.Host)
+			label := strings.TrimSpace(b.Host)
+			if ids := uuids[b.ID]; len(ids) > 0 {
+				sort.Strings(ids)
+				key = "gpu:" + ids[0]
+				// Подпись — самый короткий адрес среди узлов группы (обычно имя машины),
+				// UUID остаётся машинным ключом.
+				label = ""
+			}
+			g = &thermalHostGroup{Host: key}
+			groups[root] = g
+			labels[root] = label
+		}
+		g.Backends = append(g.Backends, b)
+		if b.HasAgent && b.AgentPort > 0 && !g.HasAgent {
+			g.HasAgent = true
+			g.AgentPort = b.AgentPort
+		}
+		if labels[root] == "" || len(strings.TrimSpace(b.Host)) < len(labels[root]) {
+			labels[root] = strings.TrimSpace(b.Host)
+		}
+	}
+	out := make([]thermalHostGroup, 0, len(groups))
+	for root, g := range groups {
+		sort.Slice(g.Backends, func(i, j int) bool { return g.Backends[i].ID < g.Backends[j].ID })
+		g.HostLabel = labels[root]
+		out = append(out, *g)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Host < out[j].Host })
+	return out
+}
+
 // thermalHostGroupsR774p — точка подмены (тесты подкладывают свои группы).
 var thermalHostGroupsR774p = func(s *Server) []thermalHostGroup {
 	if s == nil || s.proxy == nil {
 		return nil
 	}
-	return groupThermalHostsR774p(s.proxy.GetAllBackends())
+	backends := s.proxy.GetAllBackends()
+	var metrics []types.BackendMetrics
+	if st := s.proxy.GetClusterState(); st != nil {
+		metrics = st.Backends
+	}
+	return groupThermalHostsPhysicalR775(backends, metrics)
 }
 
 // handleThermalHostsR774p — GET /api/v1/thermal/hosts.
@@ -115,6 +222,7 @@ func (s *Server) handleThermalHostsR774p(w http.ResponseWriter, r *http.Request)
 	for _, g := range groups {
 		entry := map[string]interface{}{
 			"host":      g.Host,
+			"hostLabel": g.HostLabel,
 			"backends":  g.Backends,
 			"hasAgent":  g.HasAgent,
 			"agentPort": g.AgentPort,

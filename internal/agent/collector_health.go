@@ -63,6 +63,9 @@ func (a *Agent) startHealthServer() {
 		}()
 	})
 
+	// R774o: обдув хоста — под /api/thermal/*; управление требует AGENT_THERMAL_TOKEN.
+	mux.Handle("/api/thermal/", thermalMux())
+
 	addr := fmt.Sprintf(":%d", a.config.MetricsPort)
 	a.healthServer = &http.Server{
 		Addr:    addr,

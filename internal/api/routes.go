@@ -534,6 +534,9 @@ func (s *Server) setupRoutes() {
 	// internal/balancer/image_capabilities.go.
 	// R773 (2026-11-26): «объявлен ли бы инструмент generate_image этому запросу» — один GET для проверки инструмента картинок.
 	// R774 (2026-11-26): обдув GPU — профиль, статус каналов, применение и fail-safe.
+	// R774p (2026-11-26): обдув по ХОСТУ — несколько воркеров на одной машине делят вентиляторы.
+	s.mux.Handle("/api/v1/thermal/hosts", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalHostsR774p), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/thermal/hosts/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalHostActionR774p), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/thermal/status", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalStatusR774), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/thermal/profile", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalProfileR774), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/thermal/apply", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThermalApplyR774), s.rateLimiter), s.authenticator))

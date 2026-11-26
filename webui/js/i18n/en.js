@@ -888,6 +888,9 @@ window.I18N_EN = {
   // ==== R769 (2026-11-26): parameter reference for the "Test" tab ====
   // Same table as ru.js; each line explains the CONSEQUENCE of a parameter, not
   // just its name. The composition is checked by image-test-help.test.js.
+  // R774r (2026-11-26): per-host fan control on the Backends page.
+  "thermal.title": "Fan control by host",
+  "thermal.hint": "Temperature and fans belong to the host, not to a single worker",
   "imageTest.help_title": "Parameter reference",
   "imageTest.help_btn": "Help",
   "imageTest.model_hint": "The selected bundle decides the model profile (the \"From profile\" button), the family and compatibility. The full parameter reference is below the form.",

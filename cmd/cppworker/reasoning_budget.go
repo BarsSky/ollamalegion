@@ -131,16 +131,27 @@ func logReasoningBudgetRaisedR783(surface, modelName string, from, to int) {
 // reasoningAteAnswerR783 — ход закончился «только размышлениями»: видимого
 // ответа нет, а размышления были.
 //
-// Проверяем ПАРНЫЙ разбор (SplitReasoningContent), а не cleanFinalContent:
-// cleanFinalContent снимает лишь осиротевшие маркеры, поэтому для вывода
-// `<think>…</think>` он вернул бы сам текст размышлений и «пустого» ответа не
-// увидел бы — именно так живой дефект и проходил мимо повтора.
-func reasoningAteAnswerR783(fullOutput string) bool {
-	reasoning, content, hasReasoning := SplitReasoningContent(fullOutput)
-	if !hasReasoning {
+// ПОЧЕМУ НУЖЕН ПРОМПТ, А НЕ ТОЛЬКО ВЫВОД. Шаблон qwen3.5 (и другие «thinking-
+// by-default») сам открывает блок размышлений В КОНЦЕ ПРОМПТА. В таком случае в
+// выводе модели НЕТ маркеров `<think>` вовсе: модель продолжает уже открытый
+// блок, и весь сырой текст — размышления. Парный разбор по тегам такой случай не
+// видит (hasReasoning=false) — именно на этом сорвалась первая версия защиты:
+// бюджет поднялся до 1024, модель выдала 3284 символа размышлений, а повтор не
+// сработал, и клиент получил синтетическое пояснение вместо ответа.
+// Поэтому разбор — SplitReasoningContentFromPrompt, который учитывает, чем
+// закончился промпт (R216/R493).
+func reasoningAteAnswerR783(prompt, fullOutput string) bool {
+	if strings.TrimSpace(fullOutput) == "" {
 		return false
 	}
-	if strings.TrimSpace(reasoning) == "" {
+	var reasoning, content string
+	var hasReasoning bool
+	if strings.TrimSpace(prompt) != "" {
+		reasoning, content, hasReasoning = SplitReasoningContentFromPrompt(prompt, fullOutput)
+	} else {
+		reasoning, content, hasReasoning = SplitReasoningContent(fullOutput)
+	}
+	if !hasReasoning || strings.TrimSpace(reasoning) == "" {
 		return false
 	}
 	return strings.TrimSpace(cleanFinalContent(content)) == ""
@@ -152,14 +163,14 @@ func reasoningAteAnswerR783(fullOutput string) bool {
 // не расходились: повтор разрешён, когда он разрешён вообще (выключатель),
 // у нас есть готовый промпт без размышлений, и текущий ход действительно съел
 // бюджет на размышления.
-func shouldRetryWithoutThinkingR783(reasoningEnabled bool, fullOutput, noThinkingPrompt string) bool {
+func shouldRetryWithoutThinkingR783(reasoningEnabled bool, prompt, fullOutput, noThinkingPrompt string) bool {
 	if !reasoningEnabled || strings.TrimSpace(noThinkingPrompt) == "" {
 		return false
 	}
 	if !reasoningFallbackWithoutThinkingR783() {
 		return false
 	}
-	return reasoningAteAnswerR783(fullOutput)
+	return reasoningAteAnswerR783(prompt, fullOutput)
 }
 
 // noThinkingPromptForRetryR783 — промпт без размышлений для аварийного повтора

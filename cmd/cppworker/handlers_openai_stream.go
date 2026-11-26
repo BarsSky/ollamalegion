@@ -616,7 +616,7 @@ func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, pr
 	// не считаются: они уже показаны и повторять их не нужно). Промпт
 	// noThinkingPrompt приходит из обработчика и пуст, если размышления у запроса
 	// выключены — тогда повторять нечего.
-	if shouldRetryWithoutThinkingR783(noThinkingPrompt != "", outputBuf.String(), noThinkingPrompt) &&
+	if shouldRetryWithoutThinkingR783(noThinkingPrompt != "", prompt, outputBuf.String(), noThinkingPrompt) &&
 		parseToolCallsForRequest(outputBuf.String(), tools) == nil {
 		attempt1 := outputBuf.String()
 		logger.Get().Warnw("writeOpenAIChatStream: reasoning spent the whole budget — retrying with thinking disabled (R783)",

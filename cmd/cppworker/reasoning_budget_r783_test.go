@@ -94,21 +94,26 @@ func TestR783_BudgetRespectsCeiling(t *testing.T) {
 func TestR783_ReasoningAteAnswer(t *testing.T) {
 	cases := []struct {
 		name   string
+		prompt string
 		output string
 		want   bool
 	}{
-		{name: "только размышления в тегах", output: "<think>думаю долго</think>", want: true},
-		{name: "размышления и пустая строка после", output: "<think>думаю</think>\n\n", want: true},
-		{name: "размышления и видимый ответ", output: "<think>думаю</think>Ответ: 4", want: false},
-		{name: "чистый ответ без размышлений", output: "Ответ: 4", want: false},
-		{name: "пустой вывод вообще", output: "", want: false},
-		{name: "размышления пустые внутри", output: "<think>  </think>", want: false},
-		{name: "только открытый тег без пары", output: "<think>думаю и не закрыл", want: true},
+		{name: "только размышления в тегах", prompt: "USER: вопрос\nASSISTANT:", output: "<think>думаю долго</think>", want: true},
+		{name: "размышления и пустая строка после", prompt: "USER: вопрос\nASSISTANT:", output: "<think>думаю</think>\n\n", want: true},
+		{name: "размышления и видимый ответ", prompt: "USER: вопрос\nASSISTANT:", output: "<think>думаю</think>Ответ: 4", want: false},
+		{name: "чистый ответ без размышлений", prompt: "USER: вопрос\nASSISTANT:", output: "Ответ: 4", want: false},
+		{name: "пустой вывод вообще", prompt: "USER: вопрос\nASSISTANT:", output: "", want: false},
+		{name: "размышления пустые внутри", prompt: "USER: вопрос\nASSISTANT:", output: "<think>  </think>", want: false},
+		{name: "только открытый тег без пары", prompt: "USER: вопрос\nASSISTANT:", output: "<think>думаю и не закрыл", want: true},
+		// ЖИВОЙ СЛУЧАЙ qwen3.5: шаблон открыл размышления В ПРОМПТЕ, маркеров в
+		// выводе нет. Именно на нём сорвалась первая версия защиты.
+		{name: "промпт открыл размышления — весь вывод размышления", prompt: "USER: вопрос\nASSISTANT:\n<think>", output: "Сначала посмотрю, что тут…", want: true},
+		{name: "промпт открыл размышления, модель закрыла и ответила", prompt: "USER: вопрос\nASSISTANT:\n<think>", output: "думаю</think>Ответ: 4", want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := reasoningAteAnswerR783(tc.output); got != tc.want {
-				t.Fatalf("reasoningAteAnswerR783(%q) = %v, ожидалось %v", tc.output, got, tc.want)
+			if got := reasoningAteAnswerR783(tc.prompt, tc.output); got != tc.want {
+				t.Fatalf("reasoningAteAnswerR783(%q, %q) = %v, ожидалось %v", tc.prompt, tc.output, got, tc.want)
 			}
 		})
 	}
@@ -120,21 +125,21 @@ func TestR783_ShouldRetryWithoutThinking(t *testing.T) {
 	t.Setenv("CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING", "1")
 	onlyReasoning := "<think>думаю</think>"
 
-	if !shouldRetryWithoutThinkingR783(true, onlyReasoning, "PROMPT-NO-THINK") {
+	if !shouldRetryWithoutThinkingR783(true, "P", onlyReasoning, "PROMPT-NO-THINK") {
 		t.Fatal("reasoning съел ответ — повтор обязателен")
 	}
-	if shouldRetryWithoutThinkingR783(false, onlyReasoning, "PROMPT-NO-THINK") {
+	if shouldRetryWithoutThinkingR783(false, "P", onlyReasoning, "PROMPT-NO-THINK") {
 		t.Fatal("при выключенных размышлениях повторять нечего")
 	}
-	if shouldRetryWithoutThinkingR783(true, onlyReasoning, "") {
+	if shouldRetryWithoutThinkingR783(true, "P", onlyReasoning, "") {
 		t.Fatal("без промпта без размышлений повтор невозможен")
 	}
-	if shouldRetryWithoutThinkingR783(true, "<think>думаю</think>ответ", "PROMPT-NO-THINK") {
+	if shouldRetryWithoutThinkingR783(true, "P", "<think>думаю</think>ответ", "PROMPT-NO-THINK") {
 		t.Fatal("есть видимый ответ — повтор запрещён")
 	}
 
 	t.Setenv("CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING", "0")
-	if shouldRetryWithoutThinkingR783(true, onlyReasoning, "PROMPT-NO-THINK") {
+	if shouldRetryWithoutThinkingR783(true, "P", onlyReasoning, "PROMPT-NO-THINK") {
 		t.Fatal("выключатель повтора не сработал")
 	}
 }

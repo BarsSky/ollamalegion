@@ -1118,7 +1118,7 @@ func finishChatStream(in *chatStreamFinish) {
 	reasoningSwappedR783 := false
 	for attempt := 1; attempt <= maxEmptyOutputRetries; attempt++ {
 		reasoningCase := !reasoningSwappedR783 &&
-			shouldRetryWithoutThinkingR783(in.reasoningEnabled, fullOutput, in.noThinkingPrompt)
+			shouldRetryWithoutThinkingR783(in.reasoningEnabled, in.prompt, fullOutput, in.noThinkingPrompt)
 		emptyCase := shouldRetryEmptyStreamingOutput(fullOutput, in.contentSeen.Len(), in.ctx)
 		if !reasoningCase && !emptyCase {
 			break

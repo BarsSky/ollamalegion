@@ -25,6 +25,7 @@ import (
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
+
 func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, jsonMode bool, thinkOverride *bool, tools []openAITool, promptNoThink string, clientCapped bool) {
 	// R83 (2026-09-26): тот же safeStreamWriter, что и в writeChatStreamResponse —
 	// здесь тоже пишут две горутины (heartbeat + финальные чанки), и на длинной
@@ -162,14 +163,14 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		toolsHold:          &toolsHold,
 		holdReleasedBytes:  &holdReleasedBytes,
 		// R772: см. комментарий к полю — фиксируем длительность в момент снятия.
-		holdReleasedMs:     &holdReleasedMs,
-		holdKeptReasoning:  &holdKeptReasoning,
-		holdSince:          &holdSince,
-		holdReleasedAt:     &holdReleasedAt,
-		firstContentAt:     &firstContentAt,
-		holdReleaseReason:  &holdReleaseReason,
-		streamContent:      streamContent,
-		reasoningEcho:      reasoningEcho,
+		holdReleasedMs:    &holdReleasedMs,
+		holdKeptReasoning: &holdKeptReasoning,
+		holdSince:         &holdSince,
+		holdReleasedAt:    &holdReleasedAt,
+		firstContentAt:    &firstContentAt,
+		holdReleaseReason: &holdReleaseReason,
+		streamContent:     streamContent,
+		reasoningEcho:     reasoningEcho,
 	}
 	if !startToolsStreamGeneration(run) {
 		return
@@ -743,6 +744,29 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		// Позиция разбора встаёт на начало разметки вызова: всё до неё уже
 		// отдано, всё после — тело вызова, его место в message.tool_calls.
 		emittedLen = callStart
+	}
+
+	// R776 (2026-11-26): ПРЕДОХРАНИТЕЛЬ ЦИКЛА ИНСТРУМЕНТОВ.
+	//
+	// Живая жалоба «зацикливание и повторение»: модель подряд вызывает один и тот
+	// же инструмент с теми же аргументами, получает тот же результат и вызывает
+	// снова — ход не кончается, история клиента растёт. Существующие механизмы
+	// считают «слабые ходы» (R496) и повторы запросов (R758/R765), но не
+	// одинаковые ВЫЗОВЫ. Здесь: третий одинаковый вызов подряд (настраивается
+	// CPPWORKER_TOOL_LOOP_LIMIT, 0 — выключить) НЕ отдаётся клиенту, а вместо
+	// вызова модель получает видимый ответ с объяснением, что вызов повторяется.
+	// Рвём не стрим и не ошибкой: для клиента это обычный done=true ответ, он не
+	// уходит в recovery-цикл, а пользователь видит причину.
+	if len(toolCalls) > 0 {
+		if kept, trip, count := applyToolLoopGuardR776(modelName, ollamaToolCallsFromOpenAI(toolCalls)); trip != "" {
+			logger.Get().Warnw("R776: инструмент вызывается повторно с теми же аргументами — цикл остановлен",
+				"model", modelName, "signature", trip, "repeat_count", count,
+				"kept_calls", len(kept), "switch", "CPPWORKER_TOOL_LOOP_LIMIT")
+			recordWorkerEventR483(r, "/api/chat", "tool_loop_breaker",
+				fmt.Sprintf("signature=%s repeat_count=%d", trip, count))
+			toolCalls = nil
+			outputForParse = toolLoopTripMessageR776(trip, count)
+		}
 	}
 
 	finalChunk := map[string]interface{}{

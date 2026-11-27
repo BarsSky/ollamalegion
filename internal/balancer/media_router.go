@@ -62,6 +62,7 @@ func (mr *MediaRouter) Route(w http.ResponseWriter, r *http.Request) bool {
 
 	backendID := mr.selectMediaBackend()
 	if backendID == "" {
+		mediaCountRejected()
 		logger.Get().Warnw("media request: no healthy media backend",
 			"path", r.URL.Path, "surface", requestSurfaceOf(r).String())
 		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
@@ -79,6 +80,9 @@ func (mr *MediaRouter) Route(w http.ResponseWriter, r *http.Request) bool {
 	if mediaGenerationSubmit(r) && !mr.mediaGate(w, r, backendID) {
 		return true
 	}
+	// Счётчик «всего» растёт только когда запрос реально уходит воркеру:
+	// отказы гейта считаются отдельно (rejected), чтобы RPS не врал.
+	mediaCountTotal()
 
 	// Поверхность клиента → нативная поверхность воркера. Клон обязателен:
 	// оригинальный *http.Request принадлежит ServeHTTP и используется в логах
@@ -99,10 +103,12 @@ func (mr *MediaRouter) Route(w http.ResponseWriter, r *http.Request) bool {
 	if err != nil {
 		logger.Get().Errorw("media request failed",
 			"path", r.URL.Path, "backend", backendID, "error", err)
+		mediaCountFailed()
 		writeUpstreamError(w, backendID, "", err)
 		return true
 	}
 	copyResponse(w, resp)
+	mediaCountOK()
 	return true
 }
 

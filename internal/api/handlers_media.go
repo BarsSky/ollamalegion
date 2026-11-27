@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -55,7 +56,10 @@ func (s *Server) handleMediaBackends(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeJSON(w, http.StatusOK, map[string]interface{}{
 		"backends": backends,
-		"total":    len(backends),
+		"total": len(backends),
+		// R-Media: счётчики пула (total/ok/failed/rejected) — их читает
+		// страница «Медиа»; отдельный запрос к /metrics для этого не нужен.
+		"requests": balancer.MediaStatsSnapshot(),
 	})
 }
 

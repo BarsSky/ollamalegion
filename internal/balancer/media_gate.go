@@ -189,6 +189,7 @@ func (mr *MediaRouter) mediaGate(w http.ResponseWriter, r *http.Request, backend
 		if tryAcquireMediaGPU(mediaGPUKey(backend), ttl) {
 			return true
 		}
+		mediaCountRejected()
 		w.Header().Set("Retry-After", "30")
 		writeJSON(w, http.StatusTooManyRequests, map[string]interface{}{
 			"error": map[string]interface{}{

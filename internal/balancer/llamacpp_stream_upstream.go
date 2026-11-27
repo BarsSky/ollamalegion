@@ -488,7 +488,10 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 				ContentBytes:  len(st.accumulatedPlainContent),
 				ReasoningChars: st.nativeReasoningChars,
 			}
-			RecordTruncationR790(ev)
+			// R793: учёт и уведомление в WebUI (колокольчик + постоянная панель) —
+			// одной точкой, чтобы счётчик диагностики и сообщение оператору не
+			// разъехались. Сам кадр клиенту не меняем: формат уже отдан.
+			st.p.noteTruncationR793(ev)
 			logger.Get().Warnw("R790: ответ обрезан (done_reason=length) — клиент получил неполный ответ",
 				"backend", st.backendID, "model", ev.Model, "path", st.originalPath,
 				"prompt_tokens", ev.PromptTokens, "eval_tokens", ev.EvalTokens,

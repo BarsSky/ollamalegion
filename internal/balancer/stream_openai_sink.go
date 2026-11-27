@@ -280,6 +280,9 @@ func (p *Proxy) streamOpenAIWithSinkR493(w http.ResponseWriter, r *http.Request,
 		model:     model,
 		transport: opened.transport,
 		logTag:    "openai sse",
+		// R793: обрезанный ответ на /v1-стриме — тот же факт, что и на нативном
+		// пути: сообщаем оператору в WebUI, но НЕ вставляем кадр в стрим.
+		noteTruncation: func(ev TruncationEventR790) { p.noteTruncationR793(ev) },
 	}
 	run.noteTerminator = opened.sink.NoteTerminator
 	if !opened.hijacked {

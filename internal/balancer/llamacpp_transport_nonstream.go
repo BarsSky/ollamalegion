@@ -168,6 +168,10 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 	// по нему (отпечаток content и tool_calls, без текста).
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		p.noteContextResponseR765(r, modelFromCtx, bodyBuf, respBody)
+		// R793: обрезанный НЕ-стриминговый ответ (done_reason/finish_reason=length)
+		// — тот же факт, что и на стриме: сообщаем оператору в WebUI. Без этого
+		// не-стриминговые клиенты (OpenWebUI так умеет) молча теряли бы причину.
+		p.noteTruncationFromBodyR793(respBody, modelFromCtx, backendID, originalPath)
 	}
 
 	// R541 (R2 читаемости): нормализация формы ошибки (R335.1), сброс счётчика

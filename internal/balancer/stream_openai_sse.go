@@ -57,6 +57,10 @@ type sseStreamRunR493 struct {
 	noteTerminator func()
 	// logTag — префикс записей в лог (различить транспорт при разборе).
 	logTag string
+	// noteTruncation — R793: сообщить об обрезанном ответе (finish_reason=length).
+	// Кадр клиенту НЕ добавляем: формат ответа уже отдан (см. R790/R793), факт
+	// уходит оператору в WebUI (колокольчик + постоянная панель предупреждений).
+	noteTruncation func(TruncationEventR790)
 	// backendID/model — для логов и отмены генерации.
 	backendID string
 	model     string
@@ -189,6 +193,21 @@ func (p *Proxy) runOpenAISSEStreamR493(run sseStreamRunR493, resp *http.Response
 			// R493 (этап 6): что видит клиент — решает ОДНО место
 			// (planStreamLineR493), цикл только пишет решённое и закрывает поток,
 			// если решено закрыть.
+			//
+			// R793: ДО плана смотрим, не обрезан ли ответ (finish_reason=length /
+			// done_reason=length): клиенту уходит обычный кадр, а оператор должен
+			// увидеть в WebUI «не хватает размера на полный ответ» с числами.
+			if planReason, planPrompt, planEval := truncationFromSSELineR793(res.line); planReason == "length" && run.noteTruncation != nil {
+				run.noteTruncation(TruncationEventR790{
+					BackendID:    run.backendID,
+					Model:        run.model,
+					Path:         "/v1/chat/completions",
+					DoneReason:   planReason,
+					PromptTokens: planPrompt,
+					EvalTokens:   planEval,
+					ContentBytes: len(res.line),
+				})
+			}
 			plan := planStreamLineR493(res.line, egressFilter, run.schemas, toolRepair, run.transport)
 			for _, fr := range plan.Pre {
 				if werr := run.writeFrame(fr); werr != nil {

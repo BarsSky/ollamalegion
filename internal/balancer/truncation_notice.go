@@ -1,0 +1,213 @@
+// truncation_notice.go — R793 (2026-11-27): сообщение об обрезанном ответе в WebUI.
+//
+// ЖИВАЯ ЖАЛОБА (дважды). «Не хватило на ответ контекста клиенту OpenWebUI, но
+// балансер никак это не обработал — к примеру, не отписал, что не хватает размера
+// для полного ответа». R790 уже СОБИРАЛ факты (секция truncations в диагностике),
+// но увидеть их можно было только открыв страницу «Диагностика»: в момент, когда
+// это происходит, оператор смотрит на монитор/чат, а не на JSON сводки.
+//
+// ЧТО ДЕЛАЕМ. На каждое обрезание (done_reason=length / finish_reason=length)
+// публикуем УВЕДОМЛЕНИЕ в тот же SSE-канал, что и остальные события балансера
+// (/api/v1/events). В WebUI это:
+//   - колокольчик (severity=warning, текст и модель);
+//   - ПОСТОЯННАЯ панель предупреждений над страницей (notice-bar показывает
+//     warning и выше, пока оператор не нажмёт «Понятно»), — то есть сообщение
+//     не исчезает само и не требует открывать отдельную вкладку;
+//   - карточка «Обрезанные ответы» в диагностике остаётся для истории и частоты.
+//
+// ПОЧЕМУ НЕ КАДР В СТРИМ. Формат ответа уже отдан клиенту; синтетический кадр
+// OpenWebUI/Cline показывают как часть ответа либо считают протокольной ошибкой
+// (подробно — R790). Поэтому «сказать клиенту» здесь = сказать ОПЕРАТОРУ в WebUI.
+//
+// ДЕДУПЛИКАЦИЯ. Один обрезанный ход в длинной сессии — норма, а не авария; без
+// ограничения колокольчик и ring buffer (100 событий) забивались бы копиями.
+// Правило: не чаще одного уведомления на модель в минуту; числа в тексте — от
+// ПЕРВОГО события окна, а счётчик повторов окна идёт в data.repeats_window.
+package balancer
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"sync"
+	"time"
+
+	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/types"
+)
+
+// truncationNoticeEveryR793 — минимальный интервал между уведомлениями по одной
+// модели. Переменная (а не const), чтобы тест мог включить/выключить окно.
+var truncationNoticeEveryR793 = time.Minute
+
+// truncationNoticeMaxKeysR793 — предел карты «когда последний раз сообщали»:
+// модели приходят от клиентов, и карта не должна расти безгранично.
+const truncationNoticeMaxKeysR793 = 512
+
+var (
+	truncationNoticeMuR793 = sync.Mutex{}
+	// truncationNoticeAtR793 — ключ «прокси|модель» → время последнего уведомления.
+	truncationNoticeAtR793 = map[string]time.Time{}
+	truncationNoticeSeenR793 = map[string]int{}
+)
+
+// noteTruncationR793 — учесть обрезанный ответ и (не чаще раза в минуту на
+// модель) отправить уведомление в WebUI.
+//
+// Учёт (RecordTruncationR790) выполняется ВСЕГДА: диагностика должна видеть
+// каждый случай, даже если оператору не показываем каждый.
+func (p *Proxy) noteTruncationR793(ev TruncationEventR790) {
+	RecordTruncationR790(ev)
+	if p == nil || p.eventBus == nil {
+		return
+	}
+	key := fmt.Sprintf("%p|%s", p, ev.Model)
+	now := time.Now()
+
+	truncationNoticeMuR793.Lock()
+	prev, seen := truncationNoticeAtR793[key]
+	if seen && now.Sub(prev) < truncationNoticeEveryR793 {
+		truncationNoticeSeenR793[key]++
+		truncationNoticeMuR793.Unlock()
+		return
+	}
+	if len(truncationNoticeAtR793) > truncationNoticeMaxKeysR793 {
+		for k, at := range truncationNoticeAtR793 {
+			if now.Sub(at) >= truncationNoticeEveryR793 {
+				delete(truncationNoticeAtR793, k)
+				delete(truncationNoticeSeenR793, k)
+			}
+		}
+	}
+	repeats := truncationNoticeSeenR793[key] + 1
+	truncationNoticeAtR793[key] = now
+	truncationNoticeSeenR793[key] = 0
+	truncationNoticeMuR793.Unlock()
+
+	msg := truncationNoticeMessageR793(ev)
+	p.eventBus.Publish(types.Event{
+		Type:      types.EventNotification,
+		Timestamp: now,
+		BackendID: ev.BackendID,
+		Model:     ev.Model,
+		Severity:  types.SeverityWarning,
+		Source:    "truncation",
+		Message:   msg,
+		Data: map[string]interface{}{
+			"event_kind":         "truncation",
+			"path":               ev.Path,
+			"done_reason":        ev.DoneReason,
+			"prompt_tokens":      ev.PromptTokens,
+			"eval_tokens":        ev.EvalTokens,
+			"content_bytes":      ev.ContentBytes,
+			"reasoning_chars":    ev.ReasoningChars,
+			"hint":               ev.Hint,
+			"repeats_window":     repeats,
+			"notice_every_sec":   int(truncationNoticeEveryR793.Seconds()),
+		},
+	})
+	if logger.Get() != nil {
+		logger.Get().Warnw("R793: уведомление об обрезанном ответе отправлено в WebUI",
+			"backend", ev.BackendID, "model", ev.Model, "path", ev.Path,
+			"prompt_tokens", ev.PromptTokens, "eval_tokens", ev.EvalTokens,
+			"repeats_window", repeats, "message", msg)
+	}
+}
+
+// truncationNoticeMessageR793 — текст для колокольчика и панели: ЧТО кончилось,
+// ЧЬИ это числа и ЧТО сделать. Без «модель виновата»: кончился бюджет/окно.
+func truncationNoticeMessageR793(ev TruncationEventR790) string {
+	reason := "упёрлась в num_predict (max_tokens клиента)"
+	if ev.DoneReason != "" && ev.DoneReason != "length" {
+		reason = "причина: " + ev.DoneReason
+	}
+	msg := fmt.Sprintf("Не хватает размера на полный ответ: модель %s обрезана (%s)", ev.Model, reason)
+	if ev.PromptTokens > 0 || ev.EvalTokens > 0 {
+		msg += fmt.Sprintf("; prompt %d токенов, ответ %d токенов", ev.PromptTokens, ev.EvalTokens)
+	}
+	if ev.Path != "" {
+		msg += ", путь " + ev.Path
+	}
+	msg += ". Увеличьте max_tokens (num_predict) или окно num_ctx, либо сократите историю/вложения."
+	return msg
+}
+
+// noteTruncationFromBodyR793 — учёт обрезанного НЕ-стримингового ответа.
+//
+// Обе поверхности: Ollama (`done_reason`) и OpenAI (`choices[].finish_reason`).
+// Без этого уведомление приходило бы только на стриминговых клиентах, а
+// не-стриминговые запросы (их умеет OpenWebUI) молча теряли бы тот же факт.
+func (p *Proxy) noteTruncationFromBodyR793(body []byte, model, backendID, path string) {
+	if len(body) == 0 {
+		return
+	}
+	reason, promptTok, evalTok := truncationFromJSONR793(body)
+	if reason != "length" {
+		return
+	}
+	p.noteTruncationR793(TruncationEventR790{
+		BackendID:    backendID,
+		Model:        model,
+		Path:         path,
+		DoneReason:   reason,
+		PromptTokens: promptTok,
+		EvalTokens:   evalTok,
+		ContentBytes: len(body),
+	})
+}
+
+// truncationFromJSONR793 — вытащить (reason, prompt, eval) из тела ответа.
+//
+// Разбираем только известные поля: тело может быть Ollama-форматом
+// ({done_reason, prompt_eval_count, eval_count}) либо OpenAI
+// ({choices:[{finish_reason}], usage:{prompt_tokens, completion_tokens}}).
+func truncationFromJSONR793(body []byte) (reason string, promptTokens, evalTokens int) {
+	var ollama struct {
+		DoneReason      string `json:"done_reason"`
+		PromptEvalCount int    `json:"prompt_eval_count"`
+		EvalCount       int    `json:"eval_count"`
+	}
+	if json.Unmarshal(body, &ollama) == nil && ollama.DoneReason != "" {
+		return ollama.DoneReason, ollama.PromptEvalCount, ollama.EvalCount
+	}
+	var openai struct {
+		Choices []struct {
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+		Usage struct {
+			PromptTokens     int `json:"prompt_tokens"`
+			CompletionTokens int `json:"completion_tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(body, &openai) == nil {
+		for _, ch := range openai.Choices {
+			if ch.FinishReason != "" {
+				return ch.FinishReason, openai.Usage.PromptTokens, openai.Usage.CompletionTokens
+			}
+		}
+	}
+	return "", 0, 0
+}
+
+// truncationFromSSELineR793 — строка SSE (data: {...}) с finish_reason=length.
+//
+// Для /v1-стрима: usage-чанк с числами и finish-чанк могут приходить раздельно,
+// поэтому числа не обязательны — важен сам факт «ответ обрезан».
+func truncationFromSSELineR793(line []byte) (reason string, promptTokens, evalTokens int) {
+	payload := bytes.TrimSpace(line)
+	if bytes.HasPrefix(payload, []byte("data:")) {
+		payload = bytes.TrimSpace(payload[len("data:"):])
+	}
+	if len(payload) == 0 || payload[0] != '{' {
+		return "", 0, 0
+	}
+	return truncationFromJSONR793(payload)
+}
+
+// ResetTruncationNoticesR793 — сброс окна уведомлений (тесты и ручная диагностика).
+func ResetTruncationNoticesR793() {
+	truncationNoticeMuR793.Lock()
+	truncationNoticeAtR793 = map[string]time.Time{}
+	truncationNoticeSeenR793 = map[string]int{}
+	truncationNoticeMuR793.Unlock()
+}

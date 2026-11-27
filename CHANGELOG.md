@@ -13,6 +13,10 @@
 
 **ТЕСТЫ.** Go `handlers_progress_r800_test.go` (2): список моделей несёт `load_progress`/`load_error`; `/health` несёт `load_stage`/`load_elapsed_ms`. JS `webui/tests/image-load-progress-r800.test.js` (6): разметка панелей, авто-наблюдение после F5, строка со временем/стадией, поля API воркера, асинхронная джоба на нативной поверхности, ключи i18n в обоих словарях. Плюс unit-проверки чистых частей в `image-test-page.test.js` (`fmtMs`, `estimateMsFor`, `imagesFromJob`). WebUI-наборов стало 180 (все зелёные).
 
+**ЖИВАЯ ПРОВЕРКА (стенд r816, WebUI/образы `r261127-r816`, imageworker 0.7.556).** (1) Загрузка `sd15-q4-0` (1.5 ГБ): после загрузки `/api/image/backends/imageworker/models` отдал `load_progress {state:loaded, stage:ready, elapsed_ms:1521}` — ровно те поля, по которым строка и панель показывают «идёт/готово» и время. (2) Загрузка `flux-schnell-q3-k` (8.3 ГБ) с опросом раз в 0.5 с: пойманы `state=loading, stage=spawn` → `state=loaded, stage=ready, elapsed_ms=13539` — «загрузка идёт» видно в снимке, а не только по кнопке. (3) Генерация на нативной поверхности через асинхронную джобу: `202 {state:queued}` → поллинг `GET …/jobs/{id}` показал `processing` → `completed` (≈55 с), ошибок нет; `engine_error` пуст. (4) Ошибки движка отдаются теми же полями, что читает UI: `load_error` в списке моделей и `engine_error` в `/health` (в этом прогоне загрузки успешны, поэтому пусты). Стенд возвращён: image-модель выгружена, текстовая модель поднята коротким запросом. Логи живой проверки — `_diag/rc/verify-r800-live.log`, `_diag/rc/verify-r800-loading.log`.
+
+---
+
 ---
 ## [0.7.555 - R799: замеры и сверка сделанного ранее (R785–R798), полная пересборка стенда с одного коммита, 2026-11-27]
 

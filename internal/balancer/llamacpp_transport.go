@@ -100,6 +100,12 @@ func (p *Proxy) proxyRequestLlamaCpp(w http.ResponseWriter, r *http.Request, bac
 	defer autoTuneOnReturn(p, c.backendID, &c.modelFromCtx)()
 
 	// R540 (R2 читаемости): URL, клиент с таймаутами, контекст и сам запрос.
+	//
+	// R795: перед сборкой запроса сверяем num_ctx с ФАКТИЧЕСКИМ окном слота
+	// (кэш балансера может опережать воркер — живой r811: «кэш 16384, воркер
+	// 8192»). Правится ПОСЛЕ preflight, иначе заявка на рост (R664/R679)
+	// потерялась бы.
+	p.clampNumCtxToLoadedR795(c)
 	cancelReq, err := c.prepareUpstreamRequest()
 	if err != nil {
 		return err

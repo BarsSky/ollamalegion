@@ -74,9 +74,29 @@ docker compose -f deployments/docker-compose.stack.yml --profile full up -d
 identity (required by the R486 guard in the Dockerfiles), builds only the images that are missing
 and brings the stack up; see [up-from-scratch.md](docs/operations/up-from-scratch.md).
 
-A plain `up -d` on a machine without images builds them itself, but the build needs the identity
-build-args (`GIT_COMMIT` and others) from the process environment; without them the guard in the
-Dockerfile stops the build.
+A plain `up -d` on a machine without images builds them itself. Compose passes the identity
+build-args with `dev` defaults, so a clean clone builds without extra steps — such an image honestly
+reports `commit=dev`. To stamp the real commit (and see it in Diagnostics → versions), set the
+identity first:
+
+```bash
+# Linux / macOS: export into the current shell, then build
+eval "$(./scripts/build-identity.sh)"
+docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+
+# …or write the block into deployments/.env once (compose reads it automatically)
+./scripts/build-identity.sh --write
+```
+
+```powershell
+# Windows: the same values are computed by the PowerShell version
+pwsh -File scripts/build-identity.ps1 -Service cppworker -BuildArgs   # --build-arg lines
+pwsh -File scripts/up-stack.ps1                                        # или сразу собрать с идентичностью
+```
+
+`GIT_COMMIT`, `GIT_COMMIT_FULL`, `GIT_COMMIT_DATE`, `BUILD_DATE`, `BUILD_AUTHOR` are read from the
+environment and are never taken from `.env` by the Dockerfile itself — the identity must be baked
+into the image (R486 guard).
 
 ### Addresses after startup
 

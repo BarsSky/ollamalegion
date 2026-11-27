@@ -450,6 +450,20 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 				st.firstContentTime = time.Now()
 			}
 		}
+		// R785: накапливаем tool_calls нативного стрима. Без этого запись хода в
+		// журнале контекст-стража получала HadTools=false, и следующий запрос с
+		// результатом инструмента отклонялся как «результат без вызова» (409) —
+		// клиент повторял ход, и снаружи это выглядело зацикливанием.
+		// Кадр done несёт ВЫЗОВЫ ЦЕЛИКОМ (дельт у нативного формата нет), поэтому
+		// достаточно перезаписать накопленное на непустом массиве.
+		if callsRaw, ok := msg["tool_calls"]; ok && callsRaw != nil {
+			if encoded, err := json.Marshal(callsRaw); err == nil {
+				s := string(encoded)
+				if s != "" && s != "[]" && s != "null" {
+					st.nativeToolCallsJSON = s
+				}
+			}
+		}
 	}
 	if rsp, ok := nativeChunk["response"].(string); ok && rsp != "" {
 		st.accumulatedPlainContent = appendNativeContent(st.accumulatedPlainContent, chunkIsDone, rsp)

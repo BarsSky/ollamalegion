@@ -152,6 +152,14 @@ func handleDebugBundle(w http.ResponseWriter, r *http.Request) {
 	if err := bundleAddJSONR476(zw, "env.json", bundleEnvSnapshotR476()); err != nil {
 		logger.Get().Warnw("debug/bundle: env.json failed", "error", err)
 	}
+	// R786: полный снимок флагов бэкенда. env.json — исторический белый список
+	// (обратная совместимость), flags.json — ВСЁ окружение бэкенда (с вырезанными
+	// секретами) + действующий конфиг + параметры загруженных моделей. Именно по
+	// нему видно, «не перебивает ли один флаг другой» и с какими значениями
+	// воркер реально грузил модель.
+	if err := bundleAddJSONR476(zw, "flags.json", flagsSnapshotR786()); err != nil {
+		logger.Get().Warnw("debug/bundle: flags.json failed", "error", err)
+	}
 	// R486: запечённая идентичность образа — отдельным файлом. env.json теперь
 	// вторичен: он показывает, что ПЕРЕДАЛИ в контейнер, а identity.json — что
 	// реально СОБРАНО. Разбирать «какой образ крутится» надо по второму.

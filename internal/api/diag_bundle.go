@@ -168,6 +168,13 @@ func (s *Server) diagBundleAddBackendR476(zw *zip.Writer, b types.Backend, since
 	// /api/image/info (см. cmd/sdworker/router.go) — путь выбирается по типу,
 	// а прежний адрес остаётся запасным. Ошибку пишем файлом: «не ответил» —
 	// это тоже факт для разбора.
+	// R786: флаги бэкенда — отдельным файлом рядом с архивом воркера. Пишем ДО
+	// тяжёлого архива: даже если архив не успеет (таймаут), флаги уже в ZIP.
+	if b.Type == types.BackendTypeLlamaCpp {
+		s.diagBundleAddTextR476(zw, fmt.Sprintf("backends/%s.flags.json", b.ID),
+			string(s.diagBackendFlagsFileR786(b)))
+	}
+
 	infoBody, infoErr := diagBundleFetchInfoR715(base, b, func(url string) ([]byte, error) {
 		return diagBundleHTTPGetR476(url, b.CppWorkerApiToken)
 	})

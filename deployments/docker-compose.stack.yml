@@ -138,10 +138,10 @@ services:
         SERVICE: balancer
         VERSION: ${BALANCER_TAG:-r83-submodule-v22}
         IMAGE_TAG: ${BALANCER_TAG:-r83-submodule-v22}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
     container_name: ol-stack-balancer
     restart: unless-stopped
@@ -681,10 +681,10 @@ services:
         VERSION: ${WEBUI_VERSION:-0.7.0}
         IMAGE_TAG: ${WEBUI_TAG:-r83-submodule-v22}
         RELEASE: "1"
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
     container_name: ol-stack-webui
     restart: unless-stopped
@@ -767,10 +767,10 @@ services:
         # поэтому IMAGE_TAG = gpu-<тот же тег>: иначе бинарь сообщал бы тег,
         # которого нет в `docker images`.
         IMAGE_TAG: gpu-${CPPWORKER_GPU_TAG:-r83-submodule-v22}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
         # R114/R305/R486: идентичность llama.cpp тоже ПЕЧЁТСЯ в образ и тоже
         # обязательна. Значения берёт scripts/build-identity.ps1 из САМОГО
@@ -1256,10 +1256,10 @@ services:
         SERVICE: sdworker
         VERSION: ${IMAGE_WORKER_TAG:-vulkan}
         IMAGE_TAG: ${IMAGE_WORKER_TAG:-vulkan}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
     container_name: ol-stack-imageworker
     restart: unless-stopped
@@ -1461,10 +1461,10 @@ services:
         SERVICE: mediaworker
         VERSION: ${MEDIA_WORKER_TAG:-dev}
         IMAGE_TAG: ${MEDIA_WORKER_TAG:-dev}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
     container_name: ol-stack-mediaworker
     restart: unless-stopped
@@ -1562,10 +1562,10 @@ services:
         SERVICE: gguf-reexport
         VERSION: ${GGUF_REEXPORT_TAG:-r261121-r709}
         IMAGE_TAG: ${GGUF_REEXPORT_TAG:-r261121-r709}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
         # Версия конвертера llama.cpp: тот же сабмодуль, что у cppworker, и те же
         # build-arg'и. Печётся в образ (identity.json → /api/reexport/capabilities),
@@ -1679,10 +1679,10 @@ services:
         SERVICE: agent
         VERSION: ${AGENT_TAG:-r83-submodule-v22}
         IMAGE_TAG: ${AGENT_TAG:-r83-submodule-v22}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
     container_name: ol-stack-agent
     # Profiles: legacy-agent ONLY.
@@ -1836,10 +1836,10 @@ services:
         SERVICE: agent
         VERSION: ${AGENT_TAG:-r83-submodule-v22}
         IMAGE_TAG: ${AGENT_TAG:-r83-submodule-v22}
-        GIT_COMMIT: ${GIT_COMMIT:-}
-        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
-        BUILD_DATE: ${BUILD_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
         BUILD_AUTHOR: ${BUILD_AUTHOR:-}
     container_name: ol-stack-ollama-agent
     profiles: ["ollama"]

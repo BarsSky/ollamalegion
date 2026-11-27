@@ -67,8 +67,28 @@ docker compose -f deployments/docker-compose.stack.yml --profile full up -d
 Dockerfile'ах), собирает только недостающие образы и поднимает стек; подробнее —
 [up-from-scratch.ru.md](docs/operations/up-from-scratch.ru.md).
 
-Прямой `up -d` на машине без образов соберёт их сам, но сборке нужны build-arg'и идентичности
-(`GIT_COMMIT` и др.) из окружения процесса — без них стража в Dockerfile останавливает сборку.
+Прямой `up -d` на машине без образов соберёт их сам: compose подставляет build-arg'и идентичности
+со значением `dev`, поэтому чистая копия репозитория собирается без лишних шагов — такой образ
+честно сообщает `commit=dev`. Чтобы вшить настоящий коммит (он виден в «Диагностике → Версии»),
+сначала выставите идентичность:
+
+```bash
+# Linux / macOS: в текущую оболочку, затем сборка
+eval "$(./scripts/build-identity.sh)"
+docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+
+# …либо один раз записать блок в deployments/.env (compose прочитает сам)
+./scripts/build-identity.sh --write
+```
+
+```powershell
+# Windows: те же значения, PowerShell-вариант
+pwsh -File scripts/build-identity.ps1 -BuildArgs     # строки --build-arg GIT_COMMIT=...
+pwsh -File scripts/up-stack.ps1                      # или сразу собрать с идентичностью
+```
+
+`GIT_COMMIT`, `GIT_COMMIT_FULL`, `GIT_COMMIT_DATE`, `BUILD_DATE`, `BUILD_AUTHOR` берутся из
+окружения процесса (не из `.env`): стража R486 требует, чтобы идентичность была ВШИТА в образ.
 
 ### Адреса после старта
 

@@ -78,6 +78,10 @@ type coldLoadFitR659 struct {
 	ReserveMB int
 	Fits      bool
 	Verified  bool
+	// R787: веса не влезли в VRAM, но помещаются в RAM при mmap — загрузка
+	// разрешена частично. Поля — чтобы отказ/допуск объяснялся числами.
+	RAMFallback bool
+	RAMFreeMB   int
 }
 
 // coldLoadPlanR659 — что и где поднимать.
@@ -396,7 +400,20 @@ func (p *Proxy) coldLoadWindowFitR659(backendID, model string, window int) coldL
 	}
 	reserveMB := p.coldLoadReserveMBR659(backendID)
 	slots := p.coldLoadSlotsR659(model)
-	return coldLoadWindowFitPartsR659(geo, kvType, window, weightsMB, freeMB, reserveMB, slots)
+	fit := coldLoadWindowFitPartsR659(geo, kvType, window, weightsMB, freeMB, reserveMB, slots)
+	// R787: не влезло в VRAM — проверяем mmap+RAM. Без этого узел с 50 ГБ
+	// свободной RAM считался «не влезает» и модель не поднималась вообще.
+	if fit.Verified && !fit.Fits {
+		if allow, shortfallMB, ramFreeMB, _, _, mmapSource := p.ramFallbackAllowsLoadR787(
+			backendID, model, float64(fit.NeedMB), float64(fit.FreeMB)); allow {
+			logRAMFallbackLoadR787(backendID, model, shortfallMB, ramFreeMB, mmapSource, "coldLoadWindowFitR659")
+			fit.Fits = true
+			fit.RAMFallback = true
+			fit.RAMFreeMB = ramFreeMB
+			fit.Reason = "влезает частично в RAM (mmap)"
+		}
+	}
+	return fit
 }
 
 // coldLoadCandidateIsColdR659 — узел ДОСТОВЕРНО без этой модели.

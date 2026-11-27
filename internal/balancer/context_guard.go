@@ -70,6 +70,10 @@ const (
 	ctxReasonNoPriorTurn        = "no_prior_turn"
 	ctxReasonStateUnknown       = "state_unknown"
 	ctxReasonTruncated          = "context_truncated"
+	// R785: результат инструмента есть, а вызова в журнале НЕТ, хотя он есть в
+	// истории самого клиента (мы не записали tool_calls стримингового хода). Это
+	// НЕ расхождение контекста и НЕ повод для 409 — только факт для диагностики.
+	ctxReasonToolCallsUnrecorded = "tool_calls_unrecorded"
 )
 
 // contextGuardAcceptHeader — форс-мажорный обход.
@@ -134,6 +138,27 @@ func contextHash(s string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// rawHasToolCallsR785 — есть ли у сообщения ассистента непустой список tool_calls.
+//
+// Обе поверхности кладут вызовы в одно поле `tool_calls`: OpenAI — массив
+// {id,type,function}, Ollama — массив {function:{name,arguments}}. Формат внутри
+// не важен: нужен сам факт «клиент считает, что вызов был».
+func rawHasToolCallsR785(raw json.RawMessage) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "null" {
+		return false
+	}
+	var arr []json.RawMessage
+	if err := json.Unmarshal(raw, &arr); err == nil {
+		return len(arr) > 0
+	}
+	// Объект/строка: считаем, что вызов есть — форма нестандартная, но поле не пустое.
+	return trimmed != "{}" && trimmed != `""`
+}
+
 // contextGuardTurnID — идентификатор хода: отпечаток (сессия + модель + путь +
 // тело запроса). Тот же приём, что в R758: повтор тела даёт тот же ход.
 func contextGuardTurnID(sessionKey, model, path string, body []byte) string {
@@ -152,6 +177,13 @@ type ctxMessageR765 struct {
 	Content string
 	// ToolCallID — id вызова, на который отвечает роль tool (OpenAI: tool_call_id).
 	ToolCallID string
+	// HadToolCalls — у сообщения ассистента есть tool_calls (OpenAI и Ollama
+	// кладут их в одноимённое поле). Нужен, чтобы отличить «клиент прислал
+	// результат вызова, которого не было» от «мы не записали вызов в журнал»:
+	// во втором случае история клиента САМА СЕБЯ связывает, и отказ 409 был бы
+	// ложным (живой дефект R785: 73 таких отказа за 3.5 часа, каждый — повтор
+	// хода клиентом и «зацикливание» снаружи).
+	HadToolCalls bool
 }
 
 // ctxHistoryR765 — то, что нужно от истории клиента.
@@ -174,6 +206,7 @@ func parseContextHistoryR765(body []byte) (ctxHistoryR765, bool) {
 			Role       string          `json:"role"`
 			Content    json.RawMessage `json:"content"`
 			ToolCallID string          `json:"tool_call_id"`
+			ToolCalls  json.RawMessage `json:"tool_calls"`
 		} `json:"messages"`
 	}
 	if err := json.Unmarshal(body, &doc); err != nil || len(doc.Messages) == 0 {
@@ -189,7 +222,11 @@ func parseContextHistoryR765(body []byte) (ctxHistoryR765, bool) {
 			}
 		case "assistant":
 			out.AssistantSeen = true
-			out.LastAssistant = &ctxMessageR765{Role: "assistant", Content: text}
+			out.LastAssistant = &ctxMessageR765{
+				Role:         "assistant",
+				Content:      text,
+				HadToolCalls: rawHasToolCallsR785(m.ToolCalls),
+			}
 		case "tool", "function":
 			out.LastTool = &ctxMessageR765{Role: "tool", Content: text, ToolCallID: m.ToolCallID}
 		}
@@ -278,6 +315,19 @@ func checkContextGuardR765(sessionKey, model, path string, body []byte, acceptTu
 	// Клиент продолжает ход результатом инструмента, а вызова инструмента мы не
 	// выдавали: результат относится к «чужому» контексту.
 	if hist.LastTool != nil && !entry.HadTools {
+		// R785: если история САМОГО клиента связывает результат с вызовом
+		// (у последнего сообщения ассистента есть tool_calls), то расхождения нет:
+		// это наш журнал не записал вызовы стримингового хода. Отказ 409 здесь
+		// заставлял клиента повторять ход — снаружи это и выглядело зацикливанием
+		// (живой архив: 73 отказа tool_result_mismatch + R758 «клиент повторяет
+		// тот же запрос» repeated=36 подряд).
+		if hist.LastAssistant != nil && hist.LastAssistant.HadToolCalls {
+			verdict.Reason = ctxReasonToolCallsUnrecorded
+			verdict.Detail = ctxDetailR765("tool_calls_unrecorded_in_journal", entry, hist)
+			logger.Get().Infow("R785: результат инструмента без записи вызова в журнале — отказ не нужен",
+				"model", model, "path", path, "detail", verdict.Detail)
+			return verdict
+		}
 		verdict.Reason = ctxReasonToolResultMismatch
 		verdict.Detail = ctxDetailR765("tool_result_without_call", entry, hist)
 		return refuseIfStrictR765(verdict, acceptTurnID, entry)
@@ -506,7 +556,7 @@ func ContextGuardFieldsR765() map[string]interface{} {
 		"by_reason": counters.ByReason,
 		"reason_codes": []string{
 			ctxReasonSameTurnReplay, ctxReasonAssistantModified, ctxReasonAssistantMissing,
-			ctxReasonForeignAssistant, ctxReasonToolResultMismatch, ctxReasonNoPriorTurn,
+			ctxReasonForeignAssistant, ctxReasonToolResultMismatch, ctxReasonToolCallsUnrecorded, ctxReasonNoPriorTurn,
 			ctxReasonStateUnknown, ctxReasonTruncated,
 		},
 		"override_header": contextGuardAcceptHeader,
@@ -640,13 +690,17 @@ func (st *llamaCppStreamState) noteContextResponseFromStreamR765() {
 	if st == nil || contextGuardPolicy() == ContextGuardOff || st.r == nil {
 		return
 	}
-	if st.accumulatedPlainContent == "" {
+	// R785: ход с инструментами может не иметь ВИДИМОГО текста вовсе (модель
+	// ответила только вызовом). Раньше запись в таком случае не делалась, журнал
+	// оставался от предыдущего хода — и следующий запрос с результатом инструмента
+	// отклонялся стражем. Теперь записываем и его: вызовы — тоже ответ.
+	if st.accumulatedPlainContent == "" && st.nativeToolCallsJSON == "" {
 		return
 	}
 	sessionKey := RequestSessionKey(st.r, st.bodyBuf)
 	model := modelFromCtxOrEmpty(st)
 	recordContextTurnR765(sessionKey, model, st.originalPath, st.bodyBuf,
-		st.accumulatedPlainContent, "", true)
+		st.accumulatedPlainContent, st.nativeToolCallsJSON, true)
 }
 
 // noteContextAccumulatedR765 — запись хода по СОБРАННОМУ ответу OpenAI-поверхности.

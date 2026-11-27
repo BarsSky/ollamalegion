@@ -30,6 +30,37 @@ pwsh -File scripts/up-stack.ps1                      # или: ./scripts/up-stac
 Compose собирает только отсутствующие образы, поэтому повторный запуск ничего не
 пересобирает.
 
+## Чистая сборка без готовых образов (R788)
+
+`docker compose -f deployments/docker-compose.stack.yml --profile full up -d` на машине без
+образов собирает их сам. Compose подставляет build-arg'и идентичности со значением `dev`,
+поэтому чистая копия репозитория **не падает** на страже R486 (`FATAL: GIT_COMMIT not supplied`)
+— но и образ честно сообщает `commit=dev`.
+
+Чтобы вшить настоящий коммит (он виден в «Диагностике → Версии» и в `/api/v1/diag/summary`):
+
+```bash
+# Linux / macOS — в текущую оболочку, затем сборка
+eval "$(./scripts/build-identity.sh)"
+docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+
+# …или записать один раз в deployments/.env: compose читает его сам
+./scripts/build-identity.sh --write
+```
+
+```powershell
+# Windows — те же значения через PowerShell
+pwsh -File scripts/build-identity.ps1 -Service cppworker -BuildArgs   # строки --build-arg
+pwsh -File scripts/up-stack.ps1                                        # собрать/дозаполнить образы
+```
+
+Что именно вшивается: `GIT_COMMIT` (короткий SHA), `GIT_COMMIT_FULL`, `GIT_COMMIT_DATE`,
+`BUILD_DATE` (UTC-время сборки), `BUILD_AUTHOR`. Это build-args Dockerfile, а не переменные
+рантайма: их нельзя «доставить» после сборки, образ без них считается дефектным (R486) —
+именно поэтому стража останавливает сборку вместо тихого `unknown`.
+
+Без git (распакованный архив) значения остаются `dev`: сборка возможна, но помечена как
+локальная, а не выпуск. Выпуск делать `scripts/release-all.ps1` — он вычисляет идентичность сам.
 ## Проверка здоровья
 
 ```bash

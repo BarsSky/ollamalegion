@@ -711,6 +711,10 @@ type llamaCppStreamState struct {
 	upstreamRequestIDR360   string
 	lastData                string
 	accumulatedPlainContent string
+	// R785: tool_calls нативного стрима. Раньше они не накапливались, поэтому запись
+	// хода получала HadTools=false, и следующий запрос с результатом инструмента
+	// отклонялся контекст-стражем (409) — живой архив: 73 отказа + повтор хода.
+	nativeToolCallsJSON string
 	upstreamDoneContent     string
 	upstreamErrorText       string
 	contentBuffer           string

@@ -484,10 +484,33 @@ func (p *Proxy) canLoadModelNowR493(backendID, model string) (bool, string) {
 	if sizeBytes > 0 {
 		needMB := float64(sizeBytes) / (1024 * 1024) * vramFitSlack
 		if freeMB, known := p.backendVramFreeMB(backendID); known && float64(freeMB) < needMB {
+			// R787: с mmap модель не обязана целиком лежать в VRAM. Если RAM
+			// хватает на недостающее — грузим частично (медленнее, но работает),
+			// вместо отказа «не влезает в VRAM» при 50 ГБ свободной RAM.
+			if allow, shortfallMB, ramFreeMB, _, _, mmapSource := p.ramFallbackAllowsLoadR787(
+				backendID, model, needMB, float64(freeMB)); allow {
+				logRAMFallbackLoadR787(backendID, model, shortfallMB, ramFreeMB, mmapSource, "canLoadModelNowR493")
+				// Уведомление гейта — ИНФОРМАЦИОННОЕ: это не отказ и не нехватка,
+				// а факт «грузим частично в RAM, скорость будет ниже». Тип
+				// SeverityInfo не путает оператора с предупреждением об отказе.
+				p.publishGateNoticeR700(gateNoticeR700{
+					Gate:      gateKindVRAMR700,
+					BackendID: backendID,
+					Model:     model,
+					Severity:  string(types.SeverityInfo),
+					Message: fmt.Sprintf("Узел %s: модель не влезает в свободную VRAM (нужно %d МБ, свободно %d МБ), "+
+						"загружается частично в RAM (mmap): недостаёт %d МБ, свободно RAM %d МБ — скорость будет ниже",
+						backendID, int(needMB), freeMB, shortfallMB, ramFreeMB),
+					Numbers: &gateNumbersR700{NeedMB: uint64(needMB), FreeMB: uint64(freeMB)},
+					Action:  "действий не требуется: загрузка разрешена; для полной VRAM уменьшите n_ctx/квант",
+				})
+				return true, ""
+			}
 			if logger.Get() != nil {
 				logger.Get().Infow("R493: свободный узел пропущен — модель не влезает в свободную VRAM",
 					"backend", backendID, "model", model,
-					"need_mb", int(needMB), "free_mb", freeMB)
+					"need_mb", int(needMB), "free_mb", freeMB,
+					"reason", "mmap/RAM fallback не подтверждён: RAM узла неизвестна или недостаточна")
 			}
 			return false, rejectVRAMInsufficientR460
 		}

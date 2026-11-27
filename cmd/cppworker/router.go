@@ -121,6 +121,8 @@ func setupRouter() http.Handler {
 	// буфера, промпт, тело запроса, срывы разбора вызовов, env-флаги по белому
 	// списку. Нужен, чтобы «пришлите логи» решалось скачиванием из WebUI.
 	mux.HandleFunc("/api/v1/cppworker/debug/bundle", authMiddleware(handleDebugBundle))
+	// R786: полный снимок флагов и действующего конфига бэкенда (см. flags_dump.go).
+	mux.HandleFunc("/api/v1/cppworker/flags", authMiddleware(handleFlagsR786))
 	// Adaptive loader API (?????????????? ????? init() ? adaptive_integration.go)
 	// Diagnostics endpoints — помогают диагностировать проблемы с загрузкой моделей
 	// через runtime JSON-ответ без чтения логов.

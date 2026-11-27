@@ -1,0 +1,135 @@
+// backend_ram_fit_r787.go — R787 (2026-11-27): загрузка «не влезает в VRAM»,
+// но влезает в RAM при mmap.
+//
+// ЖИВОЙ ДЕФЕКТ (диагностика 2026-11-27, кластер A10-126 / ASTRA-I9 / WIN-I9).
+// Балансер отказывался поднимать модель на свободном узле:
+//
+//	gate notice: «Узел A10-126 пропущен: модель Qwen3.8-27B-UD-Q4_K_M не влезает
+//	в свободную VRAM (нужно 21178 МБ, свободно 20441 МБ)»
+//	R493: свободный узел пропущен — модель не влезает в свободную VRAM
+//	     backend=A10-126 free_mb=1763 need_mb=16486
+//
+// При этом у воркера ВКЛЮЧЁН mmap (`CPPWORKER_USE_MMAP`/профиль, дефолт кода —
+// true) и на хосте десятки гигабайт свободной RAM. С mmap модель НЕ обязана
+// целиком лежать в VRAM: веса читаются из файла по требованию, часть слоёв
+// считается на CPU, производительность ниже, но загрузка возможна. Отказ
+// блокировал работу там, где всё в порядке, и оператор справедливо называл
+// предупреждение неверным.
+//
+// ЧТО ЗДЕСЬ. Короткая дефицитная проверка: если веса не влезают в свободную
+// VRAM, но mmap возможен и свободной RAM хватает на недостающее — загрузку
+// РАЗРЕШАЕМ, но пишем честный факт (сколько МБ уйдёт в RAM и что скорость будет
+// ниже). Если RAM неизвестна — не выдумываем: остаётся прежний отказ.
+package balancer
+
+import (
+	"ollama-loadbalancer/pkg/logger"
+)
+
+// ramFallbackMarginMBR787 — запас сверх недостающей VRAM: mmap-страницы, буферы
+// префилла и сам процесс воркера тоже живут в RAM. Без запаса «ровно впритык»
+// означало бы «загрузили и упали по OOM» вместо честного отказа.
+const ramFallbackMarginMBR787 = 2048
+
+// backendRamFreeMBR787 — свободная RAM узла по последним метрикам агента.
+//
+// Источник — System.MemoryFree (МБ). Ноль/нет метрики = «неизвестно»: 0 не
+// означает «памяти нет», иначе все узлы без агента разом стали бы непригодными.
+func (p *Proxy) backendRamFreeMBR787(backendID string) (int, bool) {
+	if p == nil || p.metricsMgr == nil || backendID == "" {
+		return 0, false
+	}
+	p.metricsMgr.mu.RLock()
+	defer p.metricsMgr.mu.RUnlock()
+	m := p.metricsMgr.metrics[backendID]
+	if m == nil {
+		return 0, false
+	}
+	free := int(m.System.MemoryFree)
+	if free <= 0 {
+		return 0, false
+	}
+	return free, true
+}
+
+// modelMmapPossibleR787 — будет ли модель читаться через mmap при загрузке.
+//
+// Приоритет источников (первый, который знает ответ):
+//  1. профиль модели: UseMmap задан явно (nil = «не менять» — не ответ);
+//  2. уже загруженная копия этой модели в кластере: её фактический useMmap —
+//     самое честное свидетельство (так она и загружена);
+//  3. дефолт воркера: UseMmap=true (internal/cppbackend/config.go), поэтому
+//     «неизвестно» трактуем как «mmap возможен», но с пометкой в логе.
+func (p *Proxy) modelMmapPossibleR787(backendID, model string) (possible bool, source string) {
+	if p == nil {
+		return false, ""
+	}
+	if prof, ok := p.GetModelProfile(model); ok && prof.UseMmap != nil {
+		return *prof.UseMmap, "profile"
+	}
+	if p.metricsMgr != nil {
+		p.metricsMgr.mu.RLock()
+		for id, lm := range p.metricsMgr.llamaMetrics {
+			if lm == nil {
+				continue
+			}
+			for _, m := range lm.LoadedModels {
+				if m.Name != model {
+					continue
+				}
+				useMmap := m.UseMmap
+				p.metricsMgr.mu.RUnlock()
+				_ = id
+				return useMmap, "loaded:" + id
+			}
+		}
+		p.metricsMgr.mu.RUnlock()
+	}
+	// Дефолт воркера: mmap включён, если профиль не сказал обратное.
+	return true, "worker_default"
+}
+
+// ramFallbackAllowsLoadR787 — можно ли поднять модель, даже если веса не
+// влезают в свободную VRAM.
+//
+// Возвращает (allow, shortfallMB, ramFreeMB, ramKnown, mmap, source). При
+// allow=true в лог и в уведомление гейта попадает честная формулировка: сколько
+// МБ уйдёт в RAM.
+func (p *Proxy) ramFallbackAllowsLoadR787(backendID, model string, needMB, freeMB float64) (
+	allow bool, shortfallMB int, ramFreeMB int, ramKnown bool, mmap bool, source string) {
+	shortfall := needMB - freeMB
+	if shortfall <= 0 {
+		return false, 0, 0, false, false, ""
+	}
+	mmap, source = p.modelMmapPossibleR787(backendID, model)
+	if !mmap {
+		return false, int(shortfall), 0, false, false, source
+	}
+	ramFree, known := p.backendRamFreeMBR787(backendID)
+	if !known {
+		return false, int(shortfall), 0, false, true, source
+	}
+	required := int(shortfall) + ramFallbackMarginMBR787
+	if ramFree < required {
+		return false, int(shortfall), ramFree, true, true, source
+	}
+	return true, int(shortfall), ramFree, true, true, source
+}
+
+// logRAMFallbackLoadR787 — один Info на решение «грузим частично в RAM».
+//
+// Без этой строки оператор видит «загрузили модель, которая не влезала в VRAM» и
+// не понимает, почему; с ней — конкретные числа и источник решения.
+func logRAMFallbackLoadR787(backendID, model string, shortfallMB, ramFreeMB int, source, where string) {
+	if logger.Get() == nil {
+		return
+	}
+	logger.Get().Infow("R787: модель не влезает в VRAM целиком, но влезает в RAM (mmap) — грузим частично",
+		"backend", backendID,
+		"model", model,
+		"shortfall_mb", shortfallMB,
+		"ram_free_mb", ramFreeMB,
+		"mmap_source", source,
+		"where", where,
+		"meaning", "часть весов останется в RAM: загрузка возможна, скорость декода будет ниже")
+}

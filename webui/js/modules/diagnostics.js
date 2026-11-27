@@ -231,6 +231,80 @@ const Diagnostics = (function () {
         return '<table class="diag-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
     }
 
+    // renderBackendFlags — R786: флаги БЭКЕНДОВ (аналог «флагов стенда», но по
+    // каждому воркеру). Данные приходят из /api/v1/diag/summary → backend_flags:
+    // воркер отдаёт свой энвайронмент целиком (секреты вырезаны), действующий
+    // конфиг и фактические параметры загруженных моделей. Именно по этой
+    // секции проверяется «не перебивает ли один флаг другой».
+    function renderBackendFlags(summary) {
+        var all = (summary && summary.backend_flags) || {};
+        var ids = Object.keys(all).sort();
+        if (ids.length === 0) {
+            return '<div class="diag-empty">' + esc(t('diag.empty', 'нет данных')) + '</div>';
+        }
+        var html = '';
+        for (var i = 0; i < ids.length; i++) {
+            var id = ids[i];
+            var f = all[id] || {};
+            var version = (f.version && (f.version.image_tag || f.version.version)) || '';
+            html += '<h4><code>' + esc(id) + '</code>' +
+                (version ? ' · <code>' + esc(version) + '</code>' : '') + '</h4>';
+            if (f.error) {
+                html += '<div class="diag-note">' + esc(t('diag.backend_flags_error',
+                    'флаги не получены') + ': ' + f.error) + '</div>';
+                continue;
+            }
+            var env = f.env || {};
+            var envKeys = Object.keys(env).sort();
+            html += '<div class="diag-note">' + esc(t('diag.backend_flags_hint',
+                'Переменные окружения воркера (секреты вырезаны) и действующий конфиг.')) + '</div>';
+            html += '<h5>' + esc(t('diag.backend_flags_env', 'Окружение')) + ' · ' + envKeys.length + '</h5>';
+            var envRows = [];
+            for (var j = 0; j < envKeys.length; j++) {
+                envRows.push([envKeys[j], val(env[envKeys[j]])]);
+            }
+            html += table(envRows);
+            var eff = f.effective || {};
+            var effRows = flattenPairs(eff);
+            if (effRows.length) {
+                html += '<h5>' + esc(t('diag.backend_flags_effective', 'Действующий конфиг')) + '</h5>';
+                html += table(effRows);
+            }
+            var models = f.models || [];
+            if (Array.isArray(models) && models.length) {
+                html += '<h5>' + esc(t('diag.backend_flags_models', 'Модели (фактические параметры)')) + '</h5>';
+                html += '<table class="diag-table"><thead><tr><th>model</th><th>n_ctx</th><th>KV</th>' +
+                    '<th>mmap</th><th>gpu_layers</th><th>parallel</th><th>reasoning</th></tr></thead><tbody>';
+                for (var k = 0; k < models.length; k++) {
+                    var m = models[k] || {};
+                    html += '<tr><td><code>' + esc(val(m.name)) + '</code></td>' +
+                        '<td>' + esc(val(m.context_size)) + '</td>' +
+                        '<td>' + esc(val(m.kv_cache_type)) + '</td>' +
+                        '<td>' + esc(val(m.use_mmap)) + '</td>' +
+                        '<td>' + esc(val(m.gpu_layers)) + '</td>' +
+                        '<td>' + esc(val(m.parallel)) + '</td>' +
+                        '<td>' + esc(val(m.reasoning_enabled)) + '</td></tr>';
+                }
+                html += '</tbody></table>';
+            }
+        }
+        return html;
+    }
+
+    // flattenPairs — простые пары key/value из вложенного объекта (один уровень).
+    function flattenPairs(obj) {
+        var rows = [];
+        if (!obj || typeof obj !== 'object') return rows;
+        var keys = Object.keys(obj).sort();
+        for (var i = 0; i < keys.length; i++) {
+            var v = obj[keys[i]];
+            if (v === null || v === undefined) v = '';
+            else if (typeof v === 'object') v = JSON.stringify(v);
+            rows.push([keys[i], String(v)]);
+        }
+        return rows;
+    }
+
     // renderFailures — R477: последние сбои по стадиям.
     //
     // ЗАЧЕМ НА СТРАНИЦЕ. Раньше на вопрос «какой компонент дал сбой» отвечал
@@ -298,6 +372,10 @@ const Diagnostics = (function () {
             return t('diag.section_backends', 'Бэкенды') + '\n' + JSON.stringify({
                 cluster: summary.cluster, queue_stats: summary.queue_stats
             }, null, 2);
+        }
+        if (name === 'backend_flags') {
+            return t('diag.section_backend_flags', 'Флаги бэкендов') + '\n' +
+                JSON.stringify(summary.backend_flags || {}, null, 2);
         }
         if (name === 'failures') {
             return t('diag.section_failures', 'Последние сбои') + '\n' + JSON.stringify(summary.recent_failures || [], null, 2);

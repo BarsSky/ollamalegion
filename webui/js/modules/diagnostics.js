@@ -338,6 +338,49 @@ const Diagnostics = (function () {
         return html;
     }
 
+    // renderRepeats — R792: повторы ходов, то есть «зацикливание» снаружи.
+    //
+    // ЗАЧЕМ НА СТРАНИЦЕ. Это второй по частоте вопрос владельца: «модель отвечает
+    // тем же самым по кругу». Факт повтора R758 уже видит, но писал только в лог;
+    // здесь видно, СКОЛЬКО раз повторялся ход и сколько лишних генераций это дало.
+    // Пустая секция — тоже ответ: значит, похожие ответы были РАЗНЫМИ ходами.
+    function renderRepeats(summary) {
+        var rp = (summary && summary.repeats) || {};
+        var repeated = Number(rp.repeated_turns || 0);
+        var extra = Number(rp.extra_requests || 0);
+        if (!repeated) {
+            return '<div class="diag-empty">' + esc(t('diag.repeats_none', 'Повторов не зафиксировано')) + '</div>' +
+                '<div class="diag-note">' + esc(rp.note || t('diag.repeats_hint',
+                    'Повтор = тот же ход (сессия+модель+путь+тело) в окне наблюдения.')) + '</div>';
+        }
+        var html = '<div class="diag-note">' + esc(rp.note || t('diag.repeats_hint',
+            'Повтор = тот же ход; extra_requests — лишние генерации из-за повторов.')) + '</div>';
+        html += '<h5>' + esc(t('diag.repeats_total', 'Повторяющихся ходов')) + ' · ' + repeated +
+            ' · ' + esc(t('diag.repeats_extra', 'лишних генераций')) + ' · ' + extra + '</h5>';
+        var top = rp.top || [];
+        if (top.length) {
+            var rows = '';
+            for (var i = 0; i < top.length; i++) {
+                var e = top[i] || {};
+                rows += '<tr><td><code>' + esc(val(e.count)) + '</code></td>' +
+                    '<td><code>' + esc(val(e.model)) + '</code></td>' +
+                    '<td><code>' + esc(val(e.path)) + '</code></td>' +
+                    '<td>' + esc(val(e.backend_id)) + '</td>' +
+                    '<td>' + esc(val(e.elapsed_sec)) + '</td>' +
+                    '<td>' + esc(val(e.last_status)) + '</td></tr>';
+            }
+            html += '<table class="diag-table"><thead><tr>' +
+                '<th>' + esc(t('diag.col_count', 'повторов')) + '</th>' +
+                '<th>' + esc(t('diag.col_model', 'Модель')) + '</th>' +
+                '<th>' + esc(t('diag.col_path', 'Путь')) + '</th>' +
+                '<th>' + esc(t('diag.col_backend', 'Бэкенд')) + '</th>' +
+                '<th>' + esc(t('diag.col_elapsed', 'интервал, с')) + '</th>' +
+                '<th>' + esc(t('diag.col_status', 'Статус')) + '</th>' +
+                '</tr></thead><tbody>' + rows + '</tbody></table>';
+        }
+        return html;
+    }
+
     // flattenPairs — простые пары key/value из вложенного объекта (один уровень).
     function flattenPairs(obj) {
         var rows = [];
@@ -428,6 +471,10 @@ const Diagnostics = (function () {
             return t('diag.section_truncations', 'Обрезанные ответы') + '\n' +
                 JSON.stringify(summary.truncations || {}, null, 2);
         }
+        if (name === 'repeats') {
+            return t('diag.section_repeats', 'Повторы ходов') + '\n' +
+                JSON.stringify(summary.repeats || {}, null, 2);
+        }
         if (name === 'failures') {
             return t('diag.section_failures', 'Последние сбои') + '\n' + JSON.stringify(summary.recent_failures || [], null, 2);
         }
@@ -453,6 +500,8 @@ const Diagnostics = (function () {
         if (backendFlags) backendFlags.innerHTML = renderBackendFlags(lastSummary);
         var truncations = document.getElementById('diagTruncations');
         if (truncations) truncations.innerHTML = renderTruncations(lastSummary);
+        var repeats = document.getElementById('diagRepeats');
+        if (repeats) repeats.innerHTML = renderRepeats(lastSummary);
         var failures = document.getElementById('diagFailures');
         if (failures) failures.innerHTML = renderFailures(lastSummary);
         var stamp = document.getElementById('diagLoadedAt');

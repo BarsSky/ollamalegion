@@ -1510,6 +1510,20 @@
                     </div>
                     <div class="diag-body" id="diagTruncations"></div>
                 </div>
+                <!-- R792: повторы ходов — «зацикливание» снаружи. Тот же трекер, по
+                     которому R758 пишет «клиент ПОВТОРЯЕТ тот же запрос»: видно,
+                     повторялся ли ход, сколько лишних генераций это дало и какие
+                     именно. Пустая секция тоже ответ: похожие ответы были разными
+                     ходами, а не повтором одного тела. -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3><span data-i18n="diag.section_repeats">Повторы ходов</span></h3>
+                        <div class="card-actions">
+                            <button class="btn btn-secondary diag-copy" data-diag-copy="repeats" data-i18n="diag.copy_section">Копировать блок</button>
+                        </div>
+                    </div>
+                    <div class="diag-body" id="diagRepeats"></div>
+                </div>
                 <div class="card">
                     <div class="card-header">
                         <h3><span data-i18n="diag.section_failures">Последние сбои</span></h3>

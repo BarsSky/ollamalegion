@@ -117,10 +117,28 @@ check('R790: секция «Обрезанные ответы» отрисовы
         'sectionText не знает truncations');
 });
 
+check('R792: секция «Повторы ходов» отрисовывается и связана с трекером R758', function () {
+    assert.ok(indexHtml.indexOf('id="diagRepeats"') > 0, 'нет div#diagRepeats');
+    assert.ok(/data-diag-copy="repeats"/.test(indexHtml), 'нет кнопки «копировать блок» для повторов');
+    assert.ok(diagJs.indexOf('function renderRepeats') > 0, 'нет рендерера renderRepeats');
+    assert.ok(/getElementById\('diagRepeats'\)/.test(diagJs), 'render() не ищет #diagRepeats');
+    assert.ok(/renderRepeats\(lastSummary\)/.test(diagJs), 'render() не вызывает renderRepeats(lastSummary)');
+    assert.ok(/name === 'repeats'/.test(diagJs), 'sectionText не знает repeats');
+    assert.ok(summaryGo.indexOf('"repeats"') > 0, 'сводка балансера не содержит секцию repeats');
+    const repeatGo = read('internal/balancer/repeat_snapshot.go');
+    assert.ok(repeatGo.indexOf('RepeatFieldsR792') > 0, 'нет среза трекера повторов');
+    const repeatGuard = read('internal/balancer/request_repeat_guard.go');
+    assert.ok(repeatGuard.indexOf('repeatTrackerR758') > 0,
+        'секция повторов не связана с трекером R758 — числа разойдутся с логом');
+});
+
 check('R786/R790: ключи i18n есть в обоих словарях', function () {
     ['diag.section_backend_flags', 'diag.section_truncations', 'diag.truncations_none',
         'diag.truncations_hint', 'diag.truncations_total', 'diag.truncations_events',
-        'diag.col_prompt', 'diag.col_eval', 'diag.col_hint'].forEach(function (key) {
+        'diag.col_prompt', 'diag.col_eval', 'diag.col_hint',
+        'diag.section_repeats', 'diag.repeats_none', 'diag.repeats_hint',
+        'diag.repeats_total', 'diag.repeats_extra',
+        'diag.col_count', 'diag.col_path', 'diag.col_elapsed'].forEach(function (key) {
         assert.ok(ruI18n.indexOf('"' + key + '"') > 0, 'нет ' + key + ' в ru.js');
         assert.ok(enI18n.indexOf('"' + key + '"') > 0, 'нет ' + key + ' в en.js');
     });

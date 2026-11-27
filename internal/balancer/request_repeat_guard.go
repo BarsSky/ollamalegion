@@ -58,6 +58,10 @@ type repeatEntryR758 struct {
 	sessionID  string
 	count      int
 	lastStatus int
+	// R792: путь тоже храним. Раньше он был только в логе и в отпечатке, а срезу
+	// диагностики нужно показать, КУДА повторялся ход (нативный /api/chat или
+	// /v1/chat/completions): у этих путей разные причины медленного первого байта.
+	path string
 }
 
 // repeatTrackerR758 — карта отпечатков. Ноль-значение не используется: трекер
@@ -140,6 +144,7 @@ func (p *Proxy) noteRequestRepeatR758(sessionID, model, backendID, path string, 
 			backendID:  backendID,
 			sessionID:  sessionID,
 			lastStatus: status,
+			path:       path,
 		}
 		tr.seen++
 		tr.mu.Unlock()

@@ -473,6 +473,28 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 	}
 	if done, ok := nativeChunk["done"].(bool); ok && done {
 		st.streamCompleted = true
+		// R790: видимость обрезанных ответов. done_reason=length означает, что
+		// генерация упёрлась в n_predict/окно; клиент получает неполный текст, и
+		// без записи этого факта оператор не может ни посчитать частоту, ни
+		// доказать причину.
+		if reason, ok := nativeChunk["done_reason"].(string); ok && reason == "length" {
+			ev := TruncationEventR790{
+				BackendID:     st.backendID,
+				Model:         *st.modelFromCtx,
+				Path:          st.originalPath,
+				DoneReason:    reason,
+				PromptTokens:  intFromMap(nativeChunk, "prompt_eval_count"),
+				EvalTokens:    intFromMap(nativeChunk, "eval_count"),
+				ContentBytes:  len(st.accumulatedPlainContent),
+				ReasoningChars: st.nativeReasoningChars,
+			}
+			RecordTruncationR790(ev)
+			logger.Get().Warnw("R790: ответ обрезан (done_reason=length) — клиент получил неполный ответ",
+				"backend", st.backendID, "model", ev.Model, "path", st.originalPath,
+				"prompt_tokens", ev.PromptTokens, "eval_tokens", ev.EvalTokens,
+				"content_bytes", ev.ContentBytes, "reasoning_chars", ev.ReasoningChars,
+				"hint", ev.Hint)
+		}
 		st.usageChunkSeen = true
 		st.priorDoneEmitted = true
 		// H2 (2026-10-16): нативный done-чанк отдаётся как есть, поэтому

@@ -46,14 +46,35 @@ func (p *Proxy) recordGenerationSample(model string, completionTokens int64, sta
 	if completionTokens <= 0 || start.IsZero() {
 		return
 	}
-	elapsed := time.Since(start)
+	// R789 (2026-11-27): СКОРОСТЬ ДЕКОДА — ТОЛЬКО ОТ ПЕРВОГО ТОКЕНА.
+	//
+	// ЖИВОЙ ДЕФЕКТ (жалоба владельца «скорость недостоверная»): DurationMs
+	// считался от СТАРТА запроса, то есть включал очередь, загрузку модели и
+	// prefill (в архиве 2026-11-27 prefill доходил до 379 808 ms при prompt
+	// 50 566 токенов). «Токены в секунду» из такого окна занижают реальную
+	// скорость декода в разы и выглядят как «модель медленная», хотя решает
+	// prefill длинного контекста.
+	//
+	// Теперь окно замера — от первого дельта до конца генерации; полная
+	// длительность и first-byte остаются отдельными полями. Клиенту в кадре
+	// ответа по-прежнему уходит eval_count/eval_duration от самого llama.cpp
+	// (это ВНУТРЕННИЕ счётчики декода, их не пересчитываем).
+	now := time.Now()
+	elapsed := now.Sub(start)
 	if elapsed < minGenerationSampleDuration {
 		return
 	}
+	decodeWindow := elapsed
+	if !firstDelta.IsZero() && firstDelta.After(start) {
+		if d := now.Sub(firstDelta); d >= minGenerationSampleDuration {
+			decodeWindow = d
+		}
+	}
 	sample := ModelSample{
-		Timestamp:       time.Now(),
+		Timestamp:       now,
 		TokensGenerated: int(completionTokens),
-		DurationMs:      elapsed.Milliseconds(),
+		DurationMs:      decodeWindow.Milliseconds(),
+		TotalMs:         elapsed.Milliseconds(),
 	}
 	if !firstDelta.IsZero() && firstDelta.After(start) {
 		sample.FirstByteLatencyMs = firstDelta.Sub(start).Milliseconds()

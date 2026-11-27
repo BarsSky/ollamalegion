@@ -51,6 +51,13 @@ type ModelSample struct {
 	Timestamp          time.Time `json:"timestamp"`
 	TokensGenerated    int       `json:"tokensGenerated"`
 	DurationMs         int64     `json:"durationMs"`
+	// TotalMs — R789 (2026-11-27): полная длительность от старта запроса
+	// (очередь + загрузка модели + prefill + декод). DurationMs теперь означает
+	// ровно то, из чего считается tok/s — время ДЕКОДА от первого токена.
+	// Живая причина: в архиве 2026-11-27 prefill доходил до 379 808 ms при
+	// prompt 50 566 токенов, и «скорость» из полного окна занижала декод в разы.
+	// 0 = семпл, записанный до R789 (тогда DurationMs — полное время).
+	TotalMs            int64     `json:"totalMs,omitempty"`
 	FirstByteLatencyMs int64     `json:"firstByteLatencyMs"`
 	MaxInterTokenGapMs int64     `json:"maxInterTokenGapMs"`
 	Error              bool      `json:"error"`

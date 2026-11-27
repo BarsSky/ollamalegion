@@ -142,6 +142,10 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 	// записей журнала ходов. Вместе с autotune_journal это ответ на «почему модель
 	// отвечает не то / почему клиент повторяет ход». Текста клиента нет (R761).
 	out["context_guard"] = balancer.ContextGuardFieldsR765()
+	// R790: ответы, обрезанные по length — «не хватило окна/бюджета на полный
+	// ответ». Клиенту уходит обычный done-кадр, поэтому частота и причины видны
+	// только здесь (и в архиве).
+	out["truncations"] = balancer.TruncationFieldsR790()
 	// R477: последние сбои по стадиям — ответ на «какой компонент дал сбой».
 	// Показываются в WebUI и попадают в архив (failures.json).
 	out["recent_failures"] = balancer.RecentFailuresR477()

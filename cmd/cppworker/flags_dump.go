@@ -177,6 +177,12 @@ func flagsEffectiveSnapshotR786() map[string]interface{} {
 // flagsModelsSnapshotR786 — параметры загруженных моделей (по факту, а не по
 // умолчаниям): mmap, слои, KV, окно, слоты, reasoning.
 func flagsModelsSnapshotR786() []map[string]interface{} {
+	// backend может быть nil (ранний старт, тесты без загруженного моста):
+	// ModelManager() на nil-получателе паникует, а снимок флагов обязан
+	// работать всегда — это диагностика, а не горячий путь.
+	if backend == nil {
+		return nil
+	}
 	mm := backend.ModelManager()
 	if mm == nil {
 		return nil

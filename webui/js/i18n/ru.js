@@ -1045,6 +1045,20 @@ window.I18N_RU = {
   "imageTest.failed": "Генерация не удалась",
   "imageTest.running": "Генерация идёт… (модель при необходимости загрузится сама)",
   "imageTest.done": "Готово за {ms} мс",
+  "imageTest.progress_running": "Генерация идёт: {t}",
+  "imageTest.progress_queued": "В очереди: {t}",
+  "imageTest.progress_done": "Готово за {t}",
+  "imageTest.progress_failed": "Генерация не удалась за {t}",
+  "imageTest.progress_estimate": "ожидаемо ~{t}",
+  "imageTest.progress_position": "позиция в очереди {n}",
+  "imageTest.progress_job": "джоба {id}: {state}",
+  "imageTest.job_failed": "джоба завершилась состоянием {state}",
+  "imageTest.backend_state": "Бэкенд: {status}",
+  "imageTest.backend_model": "модель {model}",
+  "imageTest.backend_queue": "в работе {n}",
+  "imageTest.backend_load": "загрузка: {stage} ({t})",
+  "imageTest.backend_engine_error": "ошибка движка: {error}",
+  "imageTest.backend_error": "Бэкенд: {error}",
   "imageTest.defaults_applied": "Подставлены настройки профиля модели",
   "imageTest.no_models": "нет моделей на диске",
   "imageTest.backend_unreachable": "Бэкенд недоступен: {error}",
@@ -2451,6 +2465,7 @@ window.I18N_RU = {
   // не оставались пустые скобки.
   "imageModels.load_stage": "Загрузка {name}: {stage}",
   "imageModels.load_name": "Загрузка {name}",
+  "imageModels.load_error_short": "ошибка загрузки",
 
   // ==== R-Image Phase 8 (2026-10-03): страница «Image-бэкенды» ====
   "imageBackends.title": "Управление image-бэкендами",
@@ -2547,6 +2562,16 @@ window.I18N_RU = {
   "monitor.table.imageRequests": "Запросы image",
   "monitor.table.imageOk": "Успешно",
   "monitor.table.imageFailed": "Ошибки",
+
+  // R-Media (2026-11-27): строка счётчиков медиа-пула (тип media_gen).
+  // Те же числа, что на странице «Медиа»: rejected = отказ гейта VRAM или лока
+  // карты, при котором воркер не вызывался.
+  "monitor.panel.mediaRequests": "🎵 Запросы медиа-бэкендов",
+  "monitor.mediaRequests.hint": "Запросы генерации к бэкендам media_gen (музыка/3D). «Отклонено» — отказ гейта VRAM или лока карты: воркер не вызывался.",
+  "monitor.mediaRequests.total": "Всего",
+  "monitor.mediaRequests.ok": "Успешно",
+  "monitor.mediaRequests.failed": "Ошибки",
+  "monitor.mediaRequests.rejected": "Отклонено гейтом",
 
   "merge.title": "Объединение бэкендов",
   "merge.hint": "Выберите два и более узла, назначьте мастера и проверьте раскладку до применения. Ничего не сохраняется, пока вы не нажмёте «Применить».",
@@ -3121,6 +3146,7 @@ window.I18N_RU = {
   "nav.media": "Медиа",
   "media.title": "Медиа",
   "media.hint": "Бэкенды media_gen: музыка (WAV) и 3D (GLB). Страница появляется, когда в кластере есть медиа-бэкенд.",
+  "media.requests": "Запросы: всего {total} · успешно {ok} · ошибок {failed} · отклонено {rejected}",
   "media.new_job": "Новое задание",
   "media.format": "Формат",
   "media.format_wav": "WAV (музыка)",

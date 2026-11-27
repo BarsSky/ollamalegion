@@ -893,6 +893,20 @@ window.I18N_EN = {
   "imageTest.failed": "Generation failed",
   "imageTest.running": "Generating... (the model will be loaded automatically if needed)",
   "imageTest.done": "Done in {ms} ms",
+  "imageTest.progress_running": "Generating: {t}",
+  "imageTest.progress_queued": "Queued: {t}",
+  "imageTest.progress_done": "Done in {t}",
+  "imageTest.progress_failed": "Generation failed after {t}",
+  "imageTest.progress_estimate": "expected ~{t}",
+  "imageTest.progress_position": "queue position {n}",
+  "imageTest.progress_job": "job {id}: {state}",
+  "imageTest.job_failed": "job finished with state {state}",
+  "imageTest.backend_state": "Backend: {status}",
+  "imageTest.backend_model": "model {model}",
+  "imageTest.backend_queue": "in flight {n}",
+  "imageTest.backend_load": "loading: {stage} ({t})",
+  "imageTest.backend_engine_error": "engine error: {error}",
+  "imageTest.backend_error": "Backend: {error}",
   "imageTest.defaults_applied": "Model profile defaults applied to the form",
   "imageTest.no_models": "no models on disk",
   "imageTest.backend_unreachable": "Backend unreachable: {error}",
@@ -2395,6 +2409,7 @@ window.I18N_EN = {
   // so the label never shows empty parentheses.
   "imageModels.load_stage": "Loading {name}: {stage}",
   "imageModels.load_name": "Loading {name}",
+  "imageModels.load_error_short": "load error",
 
   // ==== R-Image Phase 8 (2026-10-03): "Image backends" page ====
   "imageBackends.title": "Image backend management",
@@ -2491,6 +2506,16 @@ window.I18N_EN = {
   "monitor.table.imageRequests": "Image req",
   "monitor.table.imageOk": "Image OK",
   "monitor.table.imageFailed": "Image err",
+
+  // R-Media (2026-11-27): строка счётчиков медиа-пула (тип media_gen).
+  // Панель Monitor и страница «Медиа» показывают ОДНИ И ТЕ ЖЕ числа балансера
+  // (cluster.media.requests и media.requests в /api/v1/metrics).
+  "monitor.panel.mediaRequests": "🎵 Media backend requests",
+  "monitor.mediaRequests.hint": "Generation requests to media_gen backends (music/3D). Rejected means the VRAM gate or the GPU lock refused the job and the worker was not called.",
+  "monitor.mediaRequests.total": "Total",
+  "monitor.mediaRequests.ok": "OK",
+  "monitor.mediaRequests.failed": "Failed",
+  "monitor.mediaRequests.rejected": "Rejected by gate",
 
   "merge.title": "Backend merge",
   "merge.hint": "Pick two or more nodes, assign the master and check the split before applying. Nothing is saved until you press Apply.",
@@ -3063,6 +3088,7 @@ window.I18N_EN = {
   "nav.media": "Media",
   "media.title": "Media",
   "media.hint": "media_gen backends: music (WAV) and 3D (GLB). The page appears when the cluster has a media backend.",
+  "media.requests": "Requests: total {total} · ok {ok} · failed {failed} · rejected {rejected}",
   "media.new_job": "New job",
   "media.format": "Format",
   "media.format_wav": "WAV (music)",

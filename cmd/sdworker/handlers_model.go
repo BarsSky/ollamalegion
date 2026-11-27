@@ -184,12 +184,20 @@ func (a *App) handleListModels(w http.ResponseWriter, r *http.Request) {
 	if !a.svc.HF.HasActiveDownloads() && a.svc.Registry.RefreshIfChanged() {
 		logger.Get().Infow("image models registry refreshed (models dir changed)")
 	}
+	// R800 (2026-11-27): в список моделей добавлены СНИМОК ПРОГРЕССА и ошибка
+	// движка. Иначе страница «Image-модели» после обновления (F5) видела только
+	// state=loading в строке и не могла сказать, идёт загрузка или воркер уже
+	// упал: ошибка жила лишь в прогрессе, который UI начинал опрашивать ТОЛЬКО
+	// после нажатия «Загрузить» в этой сессии. Теперь «идёт/упала/чем» видно по
+	// каждому запросу списка, независимо от того, кто запустил загрузку.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"models":          a.svc.Models(),
 		"state":           a.svc.Sup.State(),
 		"current_model":   a.svc.Sup.CurrentModel(),
 		"warnings":        a.svc.Registry.Warnings(),
 		"pinned_revision": sdbackend.PinnedRevision(),
+		"load_progress":   a.progress.snapshot(),
+		"load_error":      a.svc.Sup.LastError(),
 	})
 }
 

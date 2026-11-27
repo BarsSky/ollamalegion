@@ -1089,6 +1089,10 @@
                         <div id="imgLoadProgress" style="display:none;margin-bottom:12px;">
                             <div id="imgLoadProgressLabel" style="font-size:var(--font-size-xs);color:var(--text-muted);margin-bottom:4px;"></div>
                             <div class="metric-mini-bar" id="imgLoadProgressBar" style="display:none;"><div class="metric-mini-fill" id="imgLoadProgressFill" style="width:0%"></div></div>
+                            <!-- R800: текст ошибки движка при неудачной загрузке. Раньше он
+                                 жил только в тосте в момент падения; после F5 оператор видел
+                                 state=error без причины. -->
+                            <div id="imgLoadError" style="display:none;margin-top:6px;font-size:var(--font-size-xs);color:var(--danger,#d9534f);white-space:pre-wrap;"></div>
                         </div>
                         </div>
                     </div>
@@ -1255,7 +1259,24 @@
                                 <button class="btn btn-primary" data-imt-action="generate" data-i18n="imageTest.generate">Сгенерировать</button>
                                 <button class="btn btn-secondary" data-imt-action="copy-curl" data-i18n="clientAccess.copy_curl">Копировать curl</button>
                             </div>
+                            <!-- R800: ПРОГРЕСС ГЕНЕРАЦИИ. Раньше на время генерации UI
+                                 показывал одну строку «Генерация идёт…» и молчал минутами:
+                                 оператор не понимал, запрос ушёл/стоит в очереди/уже упал,
+                                 а ошибка движка появлялась только в тосте. Теперь:
+                                 прошедшее время (тикает), стадия (очередь/генерация),
+                                 состояние бэкенда и последняя ошибка движка, оценка по
+                                 прошлым прогонам, а на нативной поверхности — реальные
+                                 состояния джобы (queued/processing/completed/failed). -->
+                            <div id="imgTestProgress" style="display:none;margin-top:10px;padding:10px 12px;border-radius:6px;background:var(--bg-secondary);border:1px solid var(--border-color);font-size:var(--font-size-sm);">
+                                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                    <i class="fas fa-circle-notch fa-spin" id="imgTestProgressIcon" aria-hidden="true"></i>
+                                    <span id="imgTestProgressText">—</span>
+                                </div>
+                                <div id="imgTestProgressDetail" style="margin-top:6px;font-size:var(--font-size-xs);color:var(--text-muted);"></div>
+                                <div id="imgTestProgressError" style="display:none;margin-top:6px;font-size:var(--font-size-xs);color:var(--danger,#d9534f);white-space:pre-wrap;"></div>
+                            </div>
                             <small id="imgTestCapsNote" style="display:block;margin-top:8px;color:var(--text-muted);font-size:var(--font-size-xs);"></small>
+                            <small id="imgTestBackendInfo" style="display:block;margin-top:6px;color:var(--text-muted);font-size:var(--font-size-xs);"></small>
                             <!-- R769 (2026-11-26): ПОЛНАЯ СПРАВКА ПО ПАРАМЕТРАМ.
                                  Живая жалоба: «требуется полная справка и помощь во
                                  вкладке Тест здесь же у модели, чтобы понимать,
@@ -1552,6 +1573,14 @@
                     <h2 data-i18n="media.title">Медиа</h2>
                     <p class="hint" data-i18n="media.hint">Бэкенды media_gen: музыка (WAV) и 3D (GLB). Страница появляется, когда в кластере есть медиа-бэкенд.</p>
                     <div id="mediaBackends"></div>
+                    <!-- R-Media (2026-11-27): счётчики медиа-пула
+                         (total/ok/failed/rejected). Источник — поле requests в
+                         ответе /api/v1/media/backends: те же числа, что уходят в
+                         /api/v1/metrics → media.requests и в строку Monitor.
+                         data-i18n здесь НЕ ставится: текст собирает
+                         media-page.js с подстановкой значений (data-i18n затёр бы
+                         числа при смене языка). -->
+                    <div id="mediaRequests" class="hint"></div>
                 </div>
                 <div class="card">
                     <h2 data-i18n="media.new_job">Новое задание</h2>

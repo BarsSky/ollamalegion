@@ -324,6 +324,31 @@ const BACKENDS = [
         assert.ok(P.errorHint('out of memory').indexOf('VRAM') !== -1, 'эвристика OOM сохранилась');
     });
 
+    // --- 7. R800: прогресс генерации ------------------------------------------
+    check('R800: fmtMs форматирует секунды и минуты', function () {
+        assert.strictEqual(P.fmtMs(0), '0 с');
+        assert.strictEqual(P.fmtMs(4500), '5 с', '4.5 с округляется до 5');
+        assert.strictEqual(P.fmtMs(65000), '1 мин 05 с');
+    });
+
+    check('R800: estimateMsFor считает среднее по прошлым прогонам', function () {
+        Page._state.history = [
+            { durationMs: 10000, surface: 'native', params: { steps: 8, width: 512, height: 512 } },
+            { durationMs: 20000, surface: 'native', params: { steps: 8, width: 512, height: 512 } },
+            { durationMs: 99999, surface: 'native', params: { steps: 20, width: 512, height: 512 } }
+        ];
+        assert.strictEqual(P.estimateMsFor({ steps: 8, width: 512, height: 512 }, 'native'), 15000);
+        assert.strictEqual(P.estimateMsFor({ steps: 8, width: 1024, height: 1024 }, 'native'), 0,
+            'другой размер — другой прогон, оценки нет');
+        Page._state.history = [];
+    });
+
+    check('R800: imagesFromJob разбирает b64 и url', function () {
+        const imgs = P.imagesFromJob({ images: [{ b64_json: 'AAA', output_format: 'png' }, { url: 'http://x/i.png' }, null] });
+        assert.strictEqual(imgs.length, 2);
+        assert.strictEqual(imgs[0].b64, 'AAA');
+        assert.strictEqual(imgs[1].url, 'http://x/i.png');
+    });
     console.log('');
     if (failures.length) {
         console.log('ИТОГ: есть провалы (' + failures.length + ')');

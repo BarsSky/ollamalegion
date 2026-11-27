@@ -349,6 +349,18 @@
         // вкладке HF), иначе таблица превращалась бы в список простыней.
         openFilesModel: '',
         loadPoll: null,         // { timer, name }
+        // R800: снимок прогресса загрузки (state/stage/elapsed/error) и время его
+        // получения — по ним строка таблицы и панель показывают «идёт N с»,
+        // даже если загрузку запустил другой оператор или страницу перезагрузили.
+        loadSnap: null,
+        loadSnapAt: 0,
+        // loadSeenAt — когда МЫ впервые увидели state=loading у модели: запасной
+        // отсчёт, если воркер старее и прогресса ещё нет.
+        loadSeenAt: null,
+        // loadTick — секундный таймер, обновляющий «N с» в строке и в панели.
+        loadTick: null,
+        // loadError — последняя ошибка движка из списка моделей (/api/image/models).
+        loadError: '',
         notifiedApiMissing: false,
         // R710: каталог компонентов по семейству (family → ответ API) и флаги
         // «идёт загрузка каталога». Кэш на страницу: каталог — статические
@@ -588,6 +600,23 @@
         try {
             var data = await requestBackend(backendId, PATH_MODELS, { timeoutMs: TIMEOUT_CONTROL_MS });
             state.models = normalizeModels(data);
+            // R800: «идёт ли загрузка и чем кончилась» приходит ВМЕСТЕ со списком.
+            // Раньше снимок прогресса опрашивался только после нажатия «Загрузить»
+            // в этой сессии: после F5 или при загрузке, запущенной другим
+            // оператором/балансером, строка показывала только state=loading, а
+            // ошибка движка была не видна вовсе.
+            state.loadError = String((data && data.load_error) || '');
+            var snapFromList = data && data.load_progress;
+            if (snapFromList && typeof snapFromList === 'object') {
+                var seeded = normalizeLoadProgress({ progress: snapFromList }, snapFromList.model || '');
+                // R800: сеем снимок только пока загрузка идёт или уже упала —
+                // «loaded» из прошлой загрузки не должен держать панель вечно.
+                if (seeded && (isLoadInProgress(seeded.state) || seeded.state === 'error' || seeded.state === 'failed')) {
+                    state.loadSnap = seeded;
+                    state.loadSnapAt = Date.now();
+                }
+            }
+            syncLoadObserver();
             if (!state.backends.length) setNotice(t('image.no_backends', 'No image backend registered.'));
             else setNotice('');
         } catch (e) {
@@ -975,6 +1004,81 @@
     // Рендер: таблица моделей
     // =====================================================================
 
+    // =====================================================================
+    // R800: наблюдение за загрузкой модели (общее для таблицы и панели)
+    // =====================================================================
+
+    // isLoadInProgress — стадии, в которых загрузка ещё идёт.
+    function isLoadInProgress(st) {
+        var s = String(st || '').toLowerCase();
+        return s === 'loading' || s === 'starting' || s === 'warming' || s === 'pending';
+    }
+
+    // loadElapsedMs — сколько идёт загрузка: из снимка воркера (+время с момента
+    // получения) либо от первого наблюдения state=loading (старый воркер без
+    // снимка). Панель и строка таблицы считают ОДНОЙ функцией, иначе числа
+    // расходились бы.
+    function loadElapsedMs(name) {
+        var snap = state.loadSnap;
+        if (snap && (!name || !snap.model || snap.model === name) && snap.elapsedMs > 0) {
+            var ms = snap.elapsedMs;
+            if (isLoadInProgress(snap.state) && state.loadSnapAt > 0) {
+                ms += Date.now() - state.loadSnapAt;
+            }
+            return ms;
+        }
+        if (state.loadSeenAt && (!name || state.loadSeenAt.name === name)) {
+            return Date.now() - state.loadSeenAt.at;
+        }
+        return 0;
+    }
+
+    function loadElapsedLabel(name) {
+        var ms = loadElapsedMs(name);
+        return ms > 0 ? formatDuration(ms) : '';
+    }
+
+    // loadErrorFor — текст ошибки загрузки для строки модели: из снимка прогресса,
+    // затем из поля load_error списка (воркер отдаёт последнюю ошибку движка).
+    function loadErrorFor(name) {
+        var snap = state.loadSnap;
+        if (snap && (!snap.model || snap.model === name) && snap.error) return String(snap.error);
+        if (state.loadError) return String(state.loadError);
+        return '';
+    }
+
+    // syncLoadObserver — привести наблюдение к состоянию списка: есть loading —
+    // слушаем прогресс и тикаем время; нет — останавливаем таймеры.
+    function syncLoadObserver() {
+        var loading = null;
+        state.models.forEach(function (m) { if (!loading && isLoadInProgress(m.state)) loading = m; });
+        if (loading) {
+            if (!state.loadSeenAt || state.loadSeenAt.name !== loading.name) {
+                state.loadSeenAt = { name: loading.name, at: Date.now() };
+            }
+            startLoadTick();
+            if (!state.loadPoll || state.loadPoll.name !== loading.name) startLoadPolling(loading.name);
+            return;
+        }
+        stopLoadTick();
+        if (state.loadPoll) stopLoadPolling();
+    }
+
+    function startLoadTick() {
+        if (state.loadTick) return;
+        state.loadTick = setInterval(function () {
+            var nodes = document.querySelectorAll ? document.querySelectorAll('[data-load-elapsed]') : [];
+            for (var i = 0; i < nodes.length; i++) {
+                nodes[i].textContent = loadElapsedLabel(nodes[i].getAttribute('data-load-elapsed'));
+            }
+            if (state.loadSnap) renderLoadProgress(state.loadSnap);
+        }, 1000);
+    }
+
+    function stopLoadTick() {
+        if (state.loadTick) { clearInterval(state.loadTick); state.loadTick = null; }
+    }
+
     function renderModelsTable() {
         var body = el('imgModelsBody');
         if (!body) return;
@@ -989,7 +1093,16 @@
         }
         body.innerHTML = state.models.map(function (m) {
             var isLoaded = m.state === 'loaded';
-            var isBusy = m.state === 'loading';
+            var isBusy = isLoadInProgress(m.state);
+            // R800: ошибка загрузки видна В СТРОКЕ, а не только в тосте на момент
+            // падения: после F5 оператор видел state=error без причины.
+            var loadErr = isLoadInProgress(m.state) ? '' : loadErrorFor(m.name);
+            var loadErrHtml = '';
+            if ((m.state === 'error' || m.state === 'failed') && loadErr) {
+                loadErrHtml = '<div class="img-model-error" style="margin-top:4px;font-size:var(--font-size-xs);color:var(--danger,#d9534f);white-space:normal;max-width:520px;" ' +
+                    'title="' + escapeHtml(loadErr) + '"><i class="fas fa-triangle-exclamation"></i> ' +
+                    escapeHtml(t('imageModels.load_error_short', 'ошибка загрузки')) + ': ' + escapeHtml(loadErr) + '</div>';
+            }
             // R696: вердикт «сможет ли imageworker загрузить этот набор» приходит
             // от воркера (compat) и показывается ДО нажатия «Загрузить». Живой
             // дефект: оператор видел только «модель не загрузилась», а причина
@@ -1031,8 +1144,14 @@
                 escapeHtml(t('imageModels.files_open', 'Файлы')) +
                 (state.openFilesModel === m.name ? ' ▴' : '') + '</button>';
             if (isBusy) {
+                var busyStage = '';
+                if (state.loadSnap && (!state.loadSnap.model || state.loadSnap.model === m.name) && state.loadSnap.stage) {
+                    busyStage = ' · ' + String(state.loadSnap.stage);
+                }
                 actions += ' <span style="font-size:var(--font-size-xs);color:var(--text-muted);"><i class="fas fa-circle-notch fa-spin"></i> ' +
-                    escapeHtml(t('gguf.loading_indicator', 'Loading')) + '</span>';
+                    escapeHtml(t('gguf.loading_indicator', 'Loading')) +
+                    ' <span data-load-elapsed="' + escapeHtml(m.name) + '">' + escapeHtml(loadElapsedLabel(m.name)) + '</span>' +
+                    escapeHtml(busyStage) + '</span>';
             } else if (isLoaded) {
                 actions += ' <button class="btn btn-secondary btn-sm" data-img-action="unload-model" data-model="' + escapeHtml(m.name) + '">' +
                     escapeHtml(t('gguf.unload_model', 'Unload')) + '</button>';
@@ -1058,7 +1177,7 @@
                 : escapeHtml(t('imageModels.roles_unknown', 'нет данных'));
             var row = '<tr>' +
                 '<td><strong>' + escapeHtml(m.name) + '</strong>' + (m.disabled ? ' <span class="badge">disabled</span>' : '') +
-                    compatHtml + '</td>' +
+                    compatHtml + loadErrHtml + '</td>' +
                 '<td>' + escapeHtml(t(stateLabelKey(m.state), m.state)) + '</td>' +
                 '<td>' + escapeHtml(formatBytes(m.size_bytes)) + '</td>' +
                 '<td>' + escapeHtml(m.family || '-') + '</td>' +
@@ -1208,20 +1327,39 @@
             // Трекер прогресса уже не помнит запись — считаем загрузку
             // завершённой и перечитываем список моделей (истина о state).
             stopLoadPolling();
+            stopLoadTick();
+            state.loadSnap = null;
+            state.loadSnapAt = 0;
+            state.loadSeenAt = null;
             renderLoadProgress(null);
             loadModels();
             return null;
         }
+        state.loadSnap = snap;
+        state.loadSnapAt = Date.now();
+        if (snap.model && (!state.loadSeenAt || state.loadSeenAt.name !== snap.model)) {
+            state.loadSeenAt = { name: snap.model, at: Date.now() - Math.max(0, snap.elapsedMs || 0) };
+        }
         renderLoadProgress(snap);
+        // R800: строка таблицы тоже показывает стадию/время — перерисовываем её
+        // на каждое событие прогресса (это не тик, события редкие).
+        renderModelsTable();
         var st = snap.state;
         if (st === 'error' || st === 'failed') {
             stopLoadPolling();
+            stopLoadTick();
+            state.loadSeenAt = null;
+            state.loadError = snap.error || state.loadError;
             toast(t('image.load_failed', 'Failed to load model: {error}', { error: snap.error || t('image.unknown', 'unknown') }), 'error');
             loadModels();
         } else if (st === 'loaded' || st === 'ready') {
             stopLoadPolling();
+            stopLoadTick();
+            state.loadSeenAt = null;
             toast(t('image.load_done', 'Model loaded: {name}', { name: name }), 'success');
             loadModels();
+        } else {
+            startLoadTick();
         }
         // 'loading'/'starting'/'warming' — ждём дальше.
         return snap;
@@ -1311,13 +1449,21 @@
      * (совместимость с зеркалом cppworker-контракта).
      */
     function renderLoadProgress(snap) {
-        if (!snap) { show('imgLoadProgress', false); return; }
+        var errEl = el('imgLoadError');
+        if (!snap) {
+            show('imgLoadProgress', false);
+            if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+            return;
+        }
         show('imgLoadProgress', true);
         // Время может быть нулём: воркер старее Phase 9 отдавал elapsed_ms=0, а
         // до старта отсчёта его ещё нет. Тогда НЕ рисуем пустые скобки
         // («Загрузка sd15-q4: ready ()») — это выглядит как сломанный UI, хотя
-        // стадия уже получена.
-        var elapsed = snap.elapsedMs ? formatDuration(snap.elapsedMs) : '';
+        // стадия уже получена. R800: время считается loadElapsedMs — оно растёт
+        // между событиями SSE (иначе «идёт загрузка 12 с» замирало до следующей
+        // стадии и выглядело зависанием).
+        var elapsedMs = loadElapsedMs(snap.model || '');
+        var elapsed = elapsedMs > 0 ? formatDuration(elapsedMs) : '';
         var name = snap.model || '';
         var label;
         if (snap.stage && elapsed) {
@@ -1330,6 +1476,12 @@
             label = t('imageModels.load_name', 'Загрузка {name}', { name: name });
         }
         setText('imgLoadProgressLabel', label);
+        // R800: ошибка движка — строкой в панели, а не только тостом в момент падения.
+        if (errEl) {
+            var errText = String(snap.error || '');
+            if (errText) { errEl.textContent = errText; errEl.style.display = 'block'; }
+            else { errEl.style.display = 'none'; errEl.textContent = ''; }
+        }
         var pct = Number(snap.progressPct);
         var hasPct = !isNaN(pct) && pct > 0;
         show('imgLoadProgressBar', hasPct);

@@ -56,7 +56,15 @@
         error: '',
         busy: false,
         history: [],       // [{ts, params, images, meta, surface}]
-        notice: ''
+        notice: '',
+        // R800: прогресс генерации. Пока запрос в полёте, панель показывает
+        // прошедшее время, стадию/очередь и последнюю ошибку движка; на нативной
+        // поверхности стадии берутся из РЕАЛЬНОЙ джобы (queued/processing/...),
+        // на OpenAI/A1111 — из времени запроса и очереди воркера.
+        progress: null,    // {phase, startedAt, jobId, queuePosition, estimateMs, error, job}
+        progressTimer: null,
+        progressPollTimer: null,
+        backendInfo: null  // {status, state, model, queueInFlight, engineError, loadStage, loadElapsedMs}
     };
 
     // =====================================================================
@@ -323,6 +331,12 @@
 
     function byId(id) {
         return (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
+    }
+
+    // setText — короткая запись текста в элемент (R800: панель прогресса).
+    function setText(id, text) {
+        var el = byId(id);
+        if (el) el.textContent = text;
     }
 
     function t(key, fallback, vars) {
@@ -673,6 +687,11 @@
         renderRequestPreview();
         renderResult();
         renderHistory();
+        // R800: панель прогресса и строка состояния бэкенда — часть страницы, а
+        // не одноразовый вывод: после перерисовки (refresh/тик) они обязаны
+        // остаться на месте.
+        renderProgress();
+        renderBackendInfo();
     }
 
     // =====================================================================
@@ -717,6 +736,10 @@
         } catch (e) {
             state.caps = normalizeCapabilities(null);
         }
+        // R800: состояние бэкенда (доступность/модель/очередь/ошибка движка) —
+        // отдельной строкой под формой: без него «генерация не удалась» не даёт
+        // понять, что сломалось именно на бэкенде.
+        await refreshBackendInfo();
         renderAll();
     }
 
@@ -740,6 +763,165 @@
         toast(t('imageTest.defaults_applied', 'Подставлены настройки профиля модели'), 'info');
     }
 
+    // =====================================================================
+    // R800: прогресс генерации и состояние бэкенда
+    // =====================================================================
+
+    function fmtMs(ms) {
+        var s = Math.max(0, Math.round(Number(ms || 0) / 1000));
+        if (s < 60) return s + ' с';
+        return Math.floor(s / 60) + ' мин ' + ((s % 60) < 10 ? '0' : '') + (s % 60) + ' с';
+    }
+
+    // estimateMsFor — оценка длительности по прошлым прогонам с теми же шагами и
+    // размером. Нет истории — оценки нет: не выдумываем число.
+    function estimateMsFor(payload, surface) {
+        var steps = Number(payload && payload.steps) || 0;
+        var size = (Number(payload && payload.width) || 0) + 'x' + (Number(payload && payload.height) || 0);
+        var picks = state.history.filter(function (h) {
+            var p = h.params || {};
+            var hs = (Number(p.width) || 0) + 'x' + (Number(p.height) || 0);
+            return Number(p.steps) === steps && hs === size && (!surface || h.surface === surface);
+        });
+        if (!picks.length) return 0;
+        var sum = picks.reduce(function (acc, h) { return acc + (Number(h.durationMs) || 0); }, 0);
+        return Math.round(sum / picks.length);
+    }
+
+    // refreshBackendInfo — состояние бэкенда для панели: доступность, модель,
+    // очередь и последняя ошибка движка (/health через прокси).
+    async function refreshBackendInfo() {
+        try {
+            var h = await request(backendUrl('proxy/health'), { timeoutMs: TIMEOUT_CONTROL_MS });
+            state.backendInfo = {
+                status: String((h && h.status) || ''),
+                state: String((h && h.state) || ''),
+                model: String((h && h.model) || ''),
+                queueInFlight: (h && h.queue_in_flight !== undefined) ? Number(h.queue_in_flight) : null,
+                engineError: String((h && h.engine_error) || ''),
+                loadStage: String((h && h.load_stage) || ''),
+                loadElapsedMs: Number((h && h.load_elapsed_ms) || 0)
+            };
+        } catch (e) {
+            state.backendInfo = { error: (e && e.message) || String(e) };
+        }
+        renderBackendInfo();
+        return state.backendInfo;
+    }
+
+    function renderBackendInfo() {
+        var el = byId('imgTestBackendInfo');
+        if (!el) return;
+        var b = state.backendInfo;
+        if (!b) { el.textContent = ''; return; }
+        if (b.error) {
+            el.style.color = 'var(--danger,#d9534f)';
+            el.textContent = t('imageTest.backend_error', 'Бэкенд: {error}', { error: b.error });
+            return;
+        }
+        el.style.color = b.engineError ? 'var(--danger,#d9534f)' : 'var(--text-muted)';
+        var bits = [t('imageTest.backend_state', 'Бэкенд: {status}', { status: b.status || '?' })];
+        if (b.state) bits.push(b.state);
+        if (b.model) bits.push(t('imageTest.backend_model', 'модель {model}', { model: b.model }));
+        if (b.queueInFlight !== null && b.queueInFlight !== undefined) {
+            bits.push(t('imageTest.backend_queue', 'в работе {n}', { n: b.queueInFlight }));
+        }
+        if (b.loadStage) {
+            bits.push(t('imageTest.backend_load', 'загрузка: {stage} ({t})', { stage: b.loadStage, t: fmtMs(b.loadElapsedMs) }));
+        }
+        if (b.engineError) bits.push(t('imageTest.backend_engine_error', 'ошибка движка: {error}', { error: b.engineError }));
+        el.textContent = bits.join(' · ');
+    }
+
+    // renderProgress — панель прогресса под кнопкой «Сгенерировать».
+    function renderProgress() {
+        var box = byId('imgTestProgress');
+        if (!box) return;
+        var p = state.progress;
+        if (!p) { box.style.display = 'none'; return; }
+        box.style.display = 'block';
+        var elapsed = p.startedAt ? Math.max(0, Date.now() - p.startedAt) : 0;
+        var text;
+        if (p.phase === 'done') {
+            text = t('imageTest.progress_done', 'Готово за {t}', { t: fmtMs(p.doneMs || elapsed) });
+        } else if (p.phase === 'error') {
+            text = t('imageTest.progress_failed', 'Генерация не удалась за {t}', { t: fmtMs(elapsed) });
+        } else if (p.phase === 'queued') {
+            text = t('imageTest.progress_queued', 'В очереди: {t}', { t: fmtMs(elapsed) });
+        } else {
+            text = t('imageTest.progress_running', 'Генерация идёт: {t}', { t: fmtMs(elapsed) });
+        }
+        setText('imgTestProgressText', text);
+        var bits = [];
+        if (p.estimateMs > 0) bits.push(t('imageTest.progress_estimate', 'ожидаемо ~{t}', { t: fmtMs(p.estimateMs) }));
+        if (p.queuePosition > 0) bits.push(t('imageTest.progress_position', 'позиция в очереди {n}', { n: p.queuePosition }));
+        if (p.job && p.job.state) {
+            bits.push(t('imageTest.progress_job', 'джоба {id}: {state}', { id: p.job.id || p.jobId || '?', state: p.job.state }));
+        }
+        setText('imgTestProgressDetail', bits.join(' · '));
+        var errEl = byId('imgTestProgressError');
+        if (errEl) {
+            var errText = String(p.error || '');
+            if (errText) { errEl.textContent = errText; errEl.style.display = 'block'; }
+            else { errEl.style.display = 'none'; errEl.textContent = ''; }
+        }
+        var icon = byId('imgTestProgressIcon');
+        if (icon) {
+            icon.className = (p.phase === 'done') ? 'fas fa-circle-check'
+                : (p.phase === 'error') ? 'fas fa-circle-xmark'
+                : 'fas fa-circle-notch fa-spin';
+        }
+    }
+
+    function startProgressTicker() {
+        stopProgressTicker();
+        renderProgress();
+        state.progressTimer = setInterval(renderProgress, 1000);
+        state.progressPollTimer = setInterval(function () { refreshBackendInfo(); }, 2000);
+    }
+
+    function stopProgressTicker() {
+        if (state.progressTimer) { clearInterval(state.progressTimer); state.progressTimer = null; }
+        if (state.progressPollTimer) { clearInterval(state.progressPollTimer); state.progressPollTimer = null; }
+    }
+
+    function sleepMs(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+    // pollJobUntilDone — нативная поверхность: реальные состояния джобы.
+    async function pollJobUntilDone(jobId, timeoutMs) {
+        var deadline = Date.now() + (timeoutMs || 3600000);
+        while (Date.now() < deadline) {
+            await sleepMs(1000);
+            var data = await request(backendUrl('jobs/' + encodeURIComponent(jobId)), { timeoutMs: TIMEOUT_CONTROL_MS });
+            var rec = (data && data.job) || data || {};
+            state.progress.job = rec;
+            state.progress.jobId = jobId;
+            if (rec.queue_position !== undefined) state.progress.queuePosition = Number(rec.queue_position) || 0;
+            var st = String(rec.state || '');
+            if (st === 'queued') state.progress.phase = 'queued';
+            else if (st === 'processing') state.progress.phase = 'processing';
+            if (rec.error) {
+                var errObj = rec.error;
+                var msg = (errObj && (errObj.message || errObj.code)) || String(errObj);
+                if (rec.error_code && msg.indexOf(String(rec.error_code)) === -1) msg += ' [' + rec.error_code + ']';
+                state.progress.error = msg;
+            }
+            renderProgress();
+            if (st === 'completed' || st === 'failed' || st === 'cancelled') return rec;
+        }
+        throw new Error('job timeout');
+    }
+
+    function imagesFromJob(rec) {
+        var arr = (rec && Array.isArray(rec.images)) ? rec.images : [];
+        return arr.map(function (it) {
+            if (!it) return null;
+            if (it.b64_json || it.b64) return { b64: it.b64_json || it.b64, format: it.output_format || 'png' };
+            if (it.url) return { url: it.url, format: it.output_format || 'png' };
+            return null;
+        }).filter(Boolean);
+    }
+
     async function generate() {
         if (state.busy) return false;
         var req = currentRequest();
@@ -750,28 +932,76 @@
         }
         state.busy = true;
         state.error = '';
+        // R800: с этого момента и до терминального состояния панель показывает,
+        // что запрос живой (часы тикают), где он находится (очередь/джоба) и чем
+        // кончился (статус/ошибка). Раньше UI молчал всё время генерации.
+        state.progress = {
+            phase: 'sending',
+            startedAt: Date.now(),
+            estimateMs: estimateMsFor(req.payload, req.surface),
+            error: ''
+        };
         notice(t('imageTest.running', 'Генерация идёт… (модель при необходимости загрузится сама)'), false);
+        startProgressTicker();
+        refreshBackendInfo();
         var host = (window.location && window.location.hostname) || 'localhost';
         var info = surfaceInfo(req.surface, apiBase(), host, 18079, 18080);
         var started = Date.now();
         try {
-            var resp = await request(info.url, {
-                method: 'POST',
-                body: JSON.stringify(req.body),
-                timeoutMs: TIMEOUT_GENERATE_MS
-            });
-            var imgs = extractImages(resp);
-            var durationMs = Date.now() - started;
+            var imgs = [];
+            var durationMs = 0;
+            var seed = null;
+            var raw = null;
+            var status = 200;
+            if (req.surface === 'native') {
+                // Нативная поверхность асинхронна: 202 + реальные состояния джобы —
+                // это и есть «есть прогресс или нет», без догадок.
+                req.body = Object.assign({}, req.body, { sync: false });
+                var sub = await request(info.url, {
+                    method: 'POST',
+                    body: JSON.stringify(req.body),
+                    timeoutMs: TIMEOUT_CONTROL_MS
+                });
+                var jobId = (sub && (sub.id || sub.job_id)) || '';
+                if (!jobId) throw new Error('в ответе нет id джобы: ' + JSON.stringify(sub));
+                state.progress.jobId = jobId;
+                state.progress.phase = String((sub && sub.state) || 'queued');
+                if (sub && sub.queue_position !== undefined) state.progress.queuePosition = Number(sub.queue_position) || 0;
+                renderProgress();
+                var rec = await pollJobUntilDone(jobId);
+                if (String(rec.state) !== 'completed') {
+                    var jobErr = state.progress.error || (rec.error && (rec.error.message || rec.error.code)) ||
+                        t('imageTest.job_failed', 'джоба завершилась состоянием {state}', { state: rec.state });
+                    throw new Error(jobErr);
+                }
+                imgs = imagesFromJob(rec);
+                durationMs = rec.duration_ms ? Number(rec.duration_ms) : (Date.now() - started);
+                seed = rec.seed;
+                raw = rec;
+            } else {
+                var resp = await request(info.url, {
+                    method: 'POST',
+                    body: JSON.stringify(req.body),
+                    timeoutMs: TIMEOUT_GENERATE_MS
+                });
+                imgs = extractImages(resp);
+                durationMs = Date.now() - started;
+                seed = resp && (resp.seed !== undefined ? resp.seed : (resp.parameters && resp.parameters.seed));
+                raw = resp;
+            }
+            state.progress.phase = 'done';
+            state.progress.doneMs = durationMs;
+            renderProgress();
             state.generated = {
                 images: imgs,
                 surface: info.label,
                 meta: {
                     durationMs: durationMs,
-                    status: 200,
-                    model: resp && resp.model,
-                    seed: resp && (resp.seed !== undefined ? resp.seed : (resp.parameters && resp.parameters.seed)),
+                    status: status,
+                    model: raw && raw.model,
+                    seed: seed,
                     size: req.payload.width + 'x' + req.payload.height,
-                    raw: resp
+                    raw: raw
                 }
             };
             state.history.unshift({
@@ -791,7 +1021,14 @@
                 : ((e && e.message) || String(e));
             var h = errorHint(state.error, e && e.body);
             notice(h || ((e && e.message) || String(e)), true);
+            // R800: в панели — и ошибка запроса, и последняя ошибка движка
+            // (последнюю уже подтянул refreshBackendInfo из /health).
+            state.progress.phase = 'error';
+            state.progress.error = state.error;
+            renderProgress();
+            await refreshBackendInfo();
         }
+        stopProgressTicker();
         state.busy = false;
         renderResult();
         renderHistory();
@@ -1049,6 +1286,10 @@
             TIMEOUT_GENERATE_MS: TIMEOUT_GENERATE_MS,
             TIMEOUT_CONTROL_MS: TIMEOUT_CONTROL_MS,
             hasImageBackends: hasImageBackends,
+            // R800: прогресс генерации — чистые части, которые проверяются тестами.
+            fmtMs: fmtMs,
+            estimateMsFor: estimateMsFor,
+            imagesFromJob: imagesFromJob,
             LIMITS: LIMITS,
             STATIC_SAMPLERS: STATIC_SAMPLERS,
             STATIC_SCHEDULERS: STATIC_SCHEDULERS

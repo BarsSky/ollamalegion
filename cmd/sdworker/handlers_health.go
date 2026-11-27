@@ -38,6 +38,13 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if errText := a.svc.Sup.LastError(); errText != "" {
 		resp["engine_error"] = errText
 	}
+	// R800: стадия и время текущей загрузки — тот же снимок, что у
+	// /api/image/models/load/progress. По нему WebUI показывает «идёт загрузка:
+	// <стадия> (<секунды>)» и в строке модели, и в панели теста.
+	if snap := a.progress.snapshot(); snap.State != "" {
+		resp["load_stage"] = snap.Stage
+		resp["load_elapsed_ms"] = snap.ElapsedMS
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 

@@ -555,7 +555,13 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 					logger.Get().Infow(i18n.T("balancer.llamacpp_transport.done_chunk_nctx_error_reload_info"),
 						"backend", st.backendID, "model", reloadModel, "error", c)
 					nctxErr := newNCtxErrorFromDoneChunk(c, st.backendID)
-					st.p.handleNCtxReload(st.r.Context(), st.w, st.r, st.backendID, reloadModel, nctxErr, st.bodyBuf)
+					// R795: стрим УЖЕ открыт — тело HTTP-ошибки в него писать нельзя
+					// (клиент получает склейку кадров без терминатора и повторяет ход).
+					// Клиенту уходит нормальный терминальный кадр-ошибка, а решение о
+					// перезагрузке принимается с «пустым» приёмником: числа и решение
+					// остаются в логе и журнале, стрим — валидным.
+					st.emitNCtxErrorFrameR795(c)
+					st.p.handleNCtxReload(st.r.Context(), discardResponseWriterR795{}, st.r, st.backendID, reloadModel, nctxErr, st.bodyBuf)
 					return true
 				}
 			}

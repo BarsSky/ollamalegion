@@ -193,6 +193,14 @@ type ctxHistoryR765 struct {
 	LastTool      *ctxMessageR765
 	AssistantSeen bool
 	Messages      int
+	// R794: последнее сообщение — результат инструмента? Только тогда вопрос
+	// «результат без вызова» имеет смысл. Раньше проверялось «в истории ЕСТЬ
+	// tool-сообщение», и нормальный агентский ход, который уже завершился ответом
+	// модели после инструмента, получал 409 (живой прогон: ход 1 = инструмент →
+	// результат → пустой/обычный ответ; ход 2 = новый вопрос → 409, и агент
+	// повторял ход). Отказ обязан срабатывать на ПОСЛЕДНЕМ сообщении истории, а не
+	// на любом tool-сообщении в ней.
+	LastMessageIsTool bool
 }
 
 // parseContextHistoryR765 — разобрать messages[] из тела запроса.
@@ -215,7 +223,11 @@ func parseContextHistoryR765(body []byte) (ctxHistoryR765, bool) {
 	out := ctxHistoryR765{Messages: len(doc.Messages)}
 	for _, m := range doc.Messages {
 		text := rawContentTextR765(m.Content)
-		switch strings.ToLower(strings.TrimSpace(m.Role)) {
+		role := strings.ToLower(strings.TrimSpace(m.Role))
+		// R794: роль последнего сообщения важнее содержимого — пустой результат
+		// инструмента (нет stdout) тоже результат.
+		out.LastMessageIsTool = role == "tool" || role == "function"
+		switch role {
 		case "user":
 			if text != "" {
 				out.LastUserHash = contextHash(text)
@@ -314,7 +326,15 @@ func checkContextGuardR765(sessionKey, model, path string, body []byte, acceptTu
 
 	// Клиент продолжает ход результатом инструмента, а вызова инструмента мы не
 	// выдавали: результат относится к «чужому» контексту.
-	if hist.LastTool != nil && !entry.HadTools {
+	//
+	// R794: решаем ТОЛЬКО по последнему сообщению истории. «В истории есть
+	// tool-сообщение» — не то же самое: у агента нормальный ход выглядит как
+	// user → assistant(tool_calls) → tool → assistant(ответ), и следующий вопрос
+	// клиента после такого хода историю не портит. До правки на этом месте
+	// стояла проверка «LastTool != nil», и она отказывала уже завершённому ходу:
+	// живой прогон длинной сессии (2026-11-27) дал 409 `tool_result_without_call`
+	// на 2-м ходе — клиент повторял ход, снаружи это «зацикливание».
+	if hist.LastTool != nil && hist.LastMessageIsTool && !entry.HadTools {
 		// R785: если история САМОГО клиента связывает результат с вызовом
 		// (у последнего сообщения ассистента есть tool_calls), то расхождения нет:
 		// это наш журнал не записал вызовы стримингового хода. Отказ 409 здесь

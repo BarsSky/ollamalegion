@@ -1,0 +1,266 @@
+// Package genapi — HTTP-контракт генеративного воркера: задания, прогресс,
+// отмена и артефакты. Один и тот же каркас обслуживает /api/media (музыка, 3D)
+// и /api/train (дообучение): контракт отличается только префиксом и набором
+// возможностей.
+//
+// ЗАЧЕМ ОБЩИЙ КАРКАС. Требование проекта к новым классам бэкендов — «явный
+// признак запроса, своя поверхность, никакой эвристики по тексту»
+// (docs/architecture/backend-type-isolation.ru.md). Два сервиса с одинаковой
+// семантикой отмены и кодов ответов дешевле держать в одном месте: расхождение
+// «у медиа 202, у тренера 200» ловится не тестами, а живым клиентом.
+package genapi
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path"
+	"strings"
+
+	"ollama-loadbalancer/internal/genjob"
+	"ollama-loadbalancer/pkg/version"
+)
+
+// Work — полезная работа задания. Возвращает артефакты или ошибку; отмена
+// приходит через ctx (job-cancel или остановка сервиса).
+type Work func(ctx context.Context, p *genjob.Progress) ([]genjob.Artifact, error)
+
+// Spec — что именно поставить в очередь: тип задания и фабрика работы.
+type Spec struct {
+	Kind string
+	Work func(job *genjob.Job) Work
+}
+
+// Factory — разбор тела запроса в Spec. Ошибка означает 400 с текстом причины:
+// «model не задан» должен доходить до клиента, а не тонуть в общем 500.
+type Factory func(body map[string]any) (Spec, error)
+
+// Config — параметры поверхности. Prefix задаётся без хвостового слэша
+// ("/api/media"), Kind попадает в карточку задания.
+type Config struct {
+	Prefix       string
+	Kind         string
+	Token        string
+	Store        *genjob.Store
+	Capabilities func() map[string]any
+	Factory      Factory
+}
+
+type handler struct {
+	cfg Config
+}
+
+// NewHandler собирает HTTP-обработчик поверхности.
+//
+// Проверка токена — до маршрутизации, кроме /health: healthcheck в Dockerfile
+// не должен зависеть от секрета (иначе контейнер «нездоров» ровно тогда, когда
+// оператор забыл токен, и это выглядит как поломка образа).
+func NewHandler(cfg Config) http.Handler {
+	if cfg.Prefix == "" {
+		cfg.Prefix = "/api/media"
+	}
+	return &handler{cfg: cfg}
+}
+
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/health" && !h.authorized(r) {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "нужен заголовок X-API-Token")
+		return
+	}
+	h.route(w, r)
+}
+
+func (h *handler) authorized(r *http.Request) bool {
+	if h.cfg.Token == "" {
+		// Пустой токен — осознанный dev-режим: контейнер поднят на loopback,
+		// наружу не публикуется. Молчать об этом нельзя, поэтому пишем в лог
+		// при старте (делает вызывающая сторона), а не на каждый запрос.
+		return true
+	}
+	got := r.Header.Get("X-API-Token")
+	if got == "" {
+		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
+			got = strings.TrimPrefix(auth, "Bearer ")
+		}
+	}
+	return subtle.ConstantTimeCompare([]byte(got), []byte(h.cfg.Token)) == 1
+}
+
+func (h *handler) route(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	switch {
+	case p == "/health":
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "active": h.cfg.Store.Active()})
+	case p == "/api/version":
+		h.handleVersion(w)
+	case p == h.cfg.Prefix+"/capabilities":
+		h.handleCapabilities(w)
+	case p == h.cfg.Prefix+"/jobs":
+		h.handleJobs(w, r)
+	case strings.HasPrefix(p, h.cfg.Prefix+"/jobs/"):
+		h.handleJobByID(w, r, strings.TrimPrefix(p, h.cfg.Prefix+"/jobs/"))
+	case strings.HasPrefix(p, h.cfg.Prefix+"/artifacts/"):
+		h.handleArtifact(w, r, strings.TrimPrefix(p, h.cfg.Prefix+"/artifacts/"))
+	default:
+		writeError(w, http.StatusNotFound, "not_found", "неизвестный путь")
+	}
+}
+
+func (h *handler) handleVersion(w http.ResponseWriter) {
+	fields := version.Get().Fields()
+	if _, ok := fields["service"]; !ok {
+		if svc := version.Get().Service; svc != "" {
+			fields["service"] = svc
+		}
+	}
+	writeJSON(w, http.StatusOK, fields)
+}
+
+func (h *handler) handleCapabilities(w http.ResponseWriter) {
+	caps := h.cfg.Capabilities()
+	if caps == nil {
+		caps = map[string]any{}
+	}
+	if _, ok := caps["surface"]; !ok {
+		caps["surface"] = h.cfg.Prefix
+	}
+	if _, ok := caps["kind"]; !ok {
+		caps["kind"] = h.cfg.Kind
+	}
+	writeJSON(w, http.StatusOK, caps)
+}
+
+func (h *handler) handleJobs(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		jobs := h.cfg.Store.List()
+		writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs, "count": len(jobs)})
+	case http.MethodPost:
+		h.createJob(w, r)
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "GET или POST")
+	}
+}
+
+func (h *handler) createJob(w http.ResponseWriter, r *http.Request) {
+	body := make(map[string]any)
+	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+	dec.UseNumber()
+	if err := dec.Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "bad_json", "тело должно быть JSON-объектом: "+err.Error())
+		return
+	}
+	spec, err := h.cfg.Factory(body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
+	model, _ := body["model"].(string)
+	job, err := h.cfg.Store.Create(spec.Kind, model, body)
+	if err != nil {
+		if errors.Is(err, genjob.ErrQueueFull) {
+			writeError(w, http.StatusTooManyRequests, "queue_full", "очередь заполнена, повторите позже")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "create_failed", err.Error())
+		return
+	}
+	work := spec.Work(&job)
+	go h.cfg.Store.Run(context.Background(), job.ID, work)
+
+	w.Header().Set("Location", fmt.Sprintf("%s/jobs/%s", h.cfg.Prefix, job.ID))
+	writeJSON(w, http.StatusAccepted, job)
+}
+
+func (h *handler) handleJobByID(w http.ResponseWriter, r *http.Request, id string) {
+	id = strings.Trim(id, "/")
+	if id == "" || strings.Contains(id, "/") {
+		writeError(w, http.StatusNotFound, "not_found", "нужен /jobs/{id}")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		job, ok := h.cfg.Store.Get(id)
+		if !ok {
+			writeError(w, http.StatusNotFound, "job_not_found", "задание не найдено")
+			return
+		}
+		writeJSON(w, http.StatusOK, job)
+	case http.MethodDelete:
+		if err := h.cfg.Store.Cancel(id); err != nil {
+			switch {
+			case errors.Is(err, genjob.ErrNotFound):
+				writeError(w, http.StatusNotFound, "job_not_found", "задание не найдено")
+			case errors.Is(err, genjob.ErrFinished):
+				writeError(w, http.StatusConflict, "job_finished", "задание уже завершено")
+			default:
+				writeError(w, http.StatusInternalServerError, "cancel_failed", err.Error())
+			}
+			return
+		}
+		job, _ := h.cfg.Store.Get(id)
+		writeJSON(w, http.StatusOK, job)
+	default:
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "GET или DELETE")
+	}
+}
+
+// handleArtifact отдаёт файл по имени из карточки задания. Путь берётся ИЗ
+// КАРТОЧКИ, а не из URL: иначе клиент смог бы попросить любой файл на диске.
+func (h *handler) handleArtifact(w http.ResponseWriter, r *http.Request, rest string) {
+	parts := strings.SplitN(strings.Trim(rest, "/"), "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		writeError(w, http.StatusNotFound, "not_found", "нужен /artifacts/{job}/{name}")
+		return
+	}
+	name := path.Base(parts[1])
+	if name != parts[1] {
+		writeError(w, http.StatusBadRequest, "bad_artifact_name", "имя артефакта не должно содержать путь")
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "GET")
+		return
+	}
+	job, ok := h.cfg.Store.Get(parts[0])
+	if !ok {
+		writeError(w, http.StatusNotFound, "job_not_found", "задание не найдено")
+		return
+	}
+	for _, art := range job.Artifacts {
+		if art.Name != name {
+			continue
+		}
+		if art.Path == "" {
+			break
+		}
+		if _, err := os.Stat(art.Path); err != nil {
+			writeError(w, http.StatusGone, "artifact_missing", "файл артефакта не найден")
+			return
+		}
+		// ServeFile умеет Range и Content-Type по расширению — для WAV/GLB
+		// этого достаточно, отдельный стриминг не нужен.
+		http.ServeFile(w, r, art.Path)
+		return
+	}
+	writeError(w, http.StatusNotFound, "artifact_not_found", "артефакт не найден в задании")
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]any{
+		"error": map[string]string{"code": code, "message": msg},
+	})
+}

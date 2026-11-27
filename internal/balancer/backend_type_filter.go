@@ -84,7 +84,7 @@ func normalizeBackendType(bt types.BackendType) types.BackendType {
 		return types.BackendTypeOllama
 	}
 	switch bt {
-	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage:
+	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia:
 		return bt
 	default:
 		return types.BackendTypeOllama
@@ -193,8 +193,8 @@ func filterBackendsByEffectiveType(backends []types.BackendMetrics, effectiveTyp
 	}
 	filtered := make([]types.BackendMetrics, 0, len(backends))
 	for _, b := range backends {
-		// Image-бэкенды ортогональны текстовому движку — пропускаем всегда.
-		if b.BackendType == types.BackendTypeImage {
+		// Image- и media-бэкенды ортогональны текстовому движку — пропускаем всегда.
+		if b.BackendType == types.BackendTypeImage || b.BackendType == types.BackendTypeMedia {
 			filtered = append(filtered, b)
 			continue
 		}

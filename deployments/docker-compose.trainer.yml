@@ -1,0 +1,59 @@
+# =============================================================================
+# Trainer — костяк тренера (очередь прогонов). ОТДЕЛЬНЫЙ compose-файл.
+# =============================================================================
+# ПОЧЕМУ ОТДЕЛЬНО: тренер — эксклюзивный владелец GPU. Он не должен попадать ни
+# в `full`, ни в `worker`: поднятый на стенде одновременно с cppworker, он
+# подерётся за VRAM и оба упадут по OOM. Поэтому только явный профиль `train`
+# и только отдельный compose-проект (name:), чтобы `down` стенда его не трогал.
+#
+# ЗАПУСК (костяк, без GPU):
+#   docker compose -f deployments/docker-compose.trainer.yml --profile train up -d --build
+# ПРОВЕРКА БЕЗ DOCKER:
+#   pwsh -File scripts/trainer-e2e-smoke.ps1
+#
+# НАСТОЯЩИЙ ТРЕНЕР (фаза A1) добавит рядом второй сервис с torch/Unsloth и
+# `deploy.resources.reservations.devices` (nvidia) — контракт воркера при этом
+# не меняется: он остаётся тем же /api/train.
+# =============================================================================
+name: ollama-legion-trainer-dev
+
+services:
+  trainer:
+    image: ollama-legion/trainer:${TRAINER_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/trainer/Dockerfile
+    profiles: ["train"]
+    container_name: ol-trainer-dev
+    restart: unless-stopped
+    ports:
+      # API — только loopback: доступ из WebUI идёт через балансер/nginx,
+      # наружу не публикуется.
+      - "127.0.0.1:${TRAINER_PORT:-18097}:18097"
+    environment:
+      - TRAINER_PORT=18097
+      - TRAINER_RUNS_DIR=/app/data/train
+      - TRAINER_API_TOKEN=${TRAINER_API_TOKEN:-}
+      # Обучение — эксклюзивно: один активный прогон по умолчанию.
+      - TRAINER_MAX_JOBS=${TRAINER_MAX_JOBS:-1}
+      - TRAINER_MOCK_STEPS=${TRAINER_MOCK_STEPS:-10}
+      - TRAINER_MOCK_DELAY_MS=${TRAINER_MOCK_DELAY_MS:-60}
+    volumes:
+      # Прогоны — named volume, НЕ bind-mount Windows: датасет читается
+      # многократно, а bind даёт 11-30 МиБ/с (gguf-reexport.ru.md §9).
+      - trainer_runs:/app/data/train:rw
+      # Модели — только чтение (настоящий тренер читает базу и пишет адаптер в runs).
+      - ${MODELS_DIR:-../models}:/app/models:ro
+    healthcheck:
+      test: ["CMD", "/app/trainer", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "ollama-legion.role=trainer"
+      - "ollama-legion.dev=true"
+
+volumes:
+  trainer_runs:
+    name: ollama-legion-trainer-dev-runs

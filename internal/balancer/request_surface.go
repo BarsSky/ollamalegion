@@ -131,6 +131,23 @@ func isImageEndpointPath(path string) bool {
 	return false
 }
 
+// isMediaEndpointPath — явные пути медиа-генерации (музыка/3D).
+//
+//   - /v1/media/*  — поверхность клиентов (jobs/capabilities/artifacts);
+//   - /api/media/* — наш нативный контракт медиа-воркера.
+//
+// Текст на эти пути не попадает: media_gen — отдельный класс бэкендов
+// (docs/plans/2026-11-25-finetune-and-media-backends.md §5).
+func isMediaEndpointPath(path string) bool {
+	switch {
+	case strings.HasPrefix(path, "/v1/media/"):
+		return true
+	case path == "/api/media" || strings.HasPrefix(path, "/api/media/"):
+		return true
+	}
+	return false
+}
+
 // isOllamaAPIPath — Ollama-нативные пути API. На OpenAI-поверхности (18079) они
 // не обслуживаются: клиенту возвращается понятная ошибка со ссылкой на 18080.
 // Это осознанное решение первого этапа; проксирование этих путей на 18079 —
@@ -149,6 +166,10 @@ func isOllamaAPIPath(path string) bool {
 	}
 	// Наши image-эндпоинты (/api/image/*) — тоже не Ollama.
 	if path == "/api/image" || strings.HasPrefix(path, "/api/image/") {
+		return false
+	}
+	// Медиа-эндпоинты (/api/media/*) — не Ollama: у media_gen свой контракт.
+	if path == "/api/media" || strings.HasPrefix(path, "/api/media/") {
 		return false
 	}
 	return true

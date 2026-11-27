@@ -108,6 +108,11 @@ type Proxy struct {
 	// /v1/images/*, /sdapi/v1/*, /api/image/*.
 	imageRouter *ImageRouter
 
+	// R-Media (2026-11-25): маршрутизатор медиа-бэкендов (тип media_gen):
+	// /v1/media/*, /api/media/*. Async job-контракт, тот же принцип изоляции,
+	// что у imageRouter.
+	mediaRouter *MediaRouter
+
 	// R-Image Phase 6 (2026-10-02): VRAM-гейт и ресурсный лок GPU для
 	// сосуществования image-генерации с текстовым инференсом. Вся логика —
 	// image_resources.go; инициализируется сразу после imageRouter.

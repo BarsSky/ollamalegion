@@ -250,6 +250,13 @@ type Backend struct {
 	// настройка «одним портом»), иначе DefaultImageWorkerPort (18093).
 	ImagePort int `json:"imagePort,omitempty"`
 
+	// MediaPort — порт медиа-воркера (музыка/3D) для бэкендов типа media_gen.
+	// R-Media (2026-11-25): тот же принцип, что у ImagePort: свой порт, свой
+	// каталог моделей, свой async-контракт. Пусто/0 → DefaultMediaWorkerPort
+	// (18096). Fallback на CppWorkerPort НЕ делаем намеренно: 18092 — порт
+	// llama.cpp, и «одним портом» media-воркер там не живёт.
+	MediaPort int `json:"mediaPort,omitempty"`
+
 	// GPUIndex — индекс GPU, на которой реально работает этот бэкенд.
 	//
 	// УКАЗАТЕЛЬ, а не int: 0 — валидный индекс ПЕРВОЙ карты, и в одном int
@@ -350,6 +357,19 @@ func (b *Backend) EffectiveImagePort() int {
 		return b.CppWorkerPort
 	}
 	return DefaultImageWorkerPort
+}
+
+// EffectiveMediaPort — R-Media (2026-11-25): порт медиа-воркера для бэкенда
+// типа media_gen. Приоритет: явный MediaPort → DefaultMediaWorkerPort (18096).
+// Fallback на CppWorkerPort сознательно отсутствует: 18092 — порт llama.cpp.
+func (b *Backend) EffectiveMediaPort() int {
+	if b == nil {
+		return DefaultMediaWorkerPort
+	}
+	if b.MediaPort > 0 {
+		return b.MediaPort
+	}
+	return DefaultMediaWorkerPort
 }
 
 // GPUIndexPtr — указатель на индекс GPU для Backend.GPUIndex.

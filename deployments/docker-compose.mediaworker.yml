@@ -1,0 +1,60 @@
+# =============================================================================
+# MediaWorker — костяк медиа-бэкенда (музыка/3D). ОТДЕЛЬНЫЙ compose-файл.
+# =============================================================================
+# ПОЧЕМУ ОТДЕЛЬНО, А НЕ В stack.yml:
+#   1. стенд и его тесты (docker-stack-smoke.ps1, check-image-tags.ps1) читают
+#      ровно stack.yml — этот файл они не видят, значит ничего не краснеет;
+#   2. `name:` фиксирован и НЕ совпадает с ollama-legion-stack: `docker compose
+#      down -f stack.yml` не тронет контейнеры разработки, и наоборот;
+#   3. профиль `media` — сервис не поднимается ни одним общим профилем.
+#
+# ЗАПУСК:
+#   docker compose -f deployments/docker-compose.mediaworker.yml --profile media up -d --build
+#   docker compose -f deployments/docker-compose.mediaworker.yml --profile media logs -f
+#   docker compose -f deployments/docker-compose.mediaworker.yml --profile media down
+#
+# ПРОВЕРКА БЕЗ DOCKER (быстрее и не занимает стенд):
+#   pwsh -File scripts/media-e2e-smoke.ps1
+# =============================================================================
+name: ollama-legion-media-dev
+
+services:
+  mediaworker:
+    image: ollama-legion/mediaworker:${MEDIA_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/mediaworker/Dockerfile
+    profiles: ["media"]
+    container_name: ol-media-dev
+    restart: unless-stopped
+    # Только loopback: наружу медиа-воркер публикует балансер (18079/18080),
+    # а не сам контейнер. Тот же принцип, что у gguf-reexport.
+    ports:
+      - "127.0.0.1:${MEDIA_PORT:-18096}:18096"
+    environment:
+      - MEDIA_PORT=18096
+      - MEDIA_ARTIFACTS_DIR=/app/data/media
+      # Пусто = dev-режим без авторизации. Стенд задаёт токен стека явно,
+      # чтобы не тащить его в dev-контейнер по умолчанию.
+      - MEDIA_API_TOKEN=${MEDIA_API_TOKEN:-}
+      - MEDIA_MAX_JOBS=${MEDIA_MAX_JOBS:-8}
+      - MEDIA_MOCK_STEPS=${MEDIA_MOCK_STEPS:-4}
+      - MEDIA_MOCK_DELAY_MS=${MEDIA_MOCK_DELAY_MS:-40}
+    volumes:
+      - media_artifacts:/app/data/media:rw
+      # Каталог медиа-моделей: только чтение, общий с будущими движками.
+      - ${MEDIA_MODELS_DIR:-../models/media}:/app/models:ro
+    healthcheck:
+      # Своим бинарём: в минимальном образе нет curl (как у sdworker).
+      test: ["CMD", "/app/mediaworker", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      - "ollama-legion.role=mediaworker"
+      - "ollama-legion.dev=true"
+
+volumes:
+  media_artifacts:
+    name: ollama-legion-media-dev-artifacts

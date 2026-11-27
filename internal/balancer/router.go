@@ -209,6 +209,8 @@ func (p *Proxy) buildRoutersForDispatch(bt types.BackendType) []BackendRouter {
 		return []BackendRouter{p.ollamaRouter}
 	case types.BackendTypeImage:
 		return []BackendRouter{p.imageRouter}
+	case types.BackendTypeMedia:
+		return []BackendRouter{p.mediaRouter}
 	}
 
 	// Mixed mode (bt == ""): order by which backend types are registered.
@@ -217,21 +219,23 @@ func (p *Proxy) buildRoutersForDispatch(bt types.BackendType) []BackendRouter {
 	hasLlama := counts[types.BackendTypeLlamaCpp] > 0
 	// R-Image: imageRouter идёт первым независимо от состава кластера —
 	// он реагирует только на явные image-пути.
+	// R-Media: mediaRouter — тот же принцип (только явные /v1/media|/api/media).
 	imageFirst := p.imageRouter
+	mediaFirst := p.mediaRouter
 
 	switch {
 	case hasOllama:
 		// Ollama-приоритет: большинство /api/* endpoint'ов нативные.
-		return []BackendRouter{imageFirst, p.ollamaRouter, p.llamaCppRouter}
+		return []BackendRouter{imageFirst, mediaFirst, p.ollamaRouter, p.llamaCppRouter}
 	case hasLlama:
 		// Только llama.cpp: пробуем его первым, иначе OllamaRouter вернёт
 		// пустой aggregate (нельзя делать aggregation без Ollama backends).
-		return []BackendRouter{imageFirst, p.llamaCppRouter, p.ollamaRouter}
+		return []BackendRouter{imageFirst, mediaFirst, p.llamaCppRouter, p.ollamaRouter}
 	default:
 		// Нет зарегистрированных бэкендов — стандартный fallback: Ollama,
 		// затем llama.cpp (для случая когда router инициализирован, но
 		// backends ещё не подключились).
-		return []BackendRouter{imageFirst, p.ollamaRouter, p.llamaCppRouter}
+		return []BackendRouter{imageFirst, mediaFirst, p.ollamaRouter, p.llamaCppRouter}
 	}
 }
 

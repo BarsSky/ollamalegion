@@ -231,7 +231,12 @@ $spec = @{
     # Optional=true означает: в СПИСОК ПО УМОЛЧАНИЮ он не входит и переменную
     # GGUF_REEXPORT_TAG не требуют ни проверка ниже, ни стенд. Выпускается явно:
     #   pwsh -File scripts/release-all.ps1 -Tag <тег> -Services gguf-reexport
-    'gguf-reexport' = @{ Var = "GGUF_REEXPORT_TAG"; Repo = "ollama-legion/gguf-reexport"; ImageTag = $Tag;       Alias = "latest"; Optional = $true }}
+    'gguf-reexport' = @{ Var = "GGUF_REEXPORT_TAG"; Repo = "ollama-legion/gguf-reexport"; ImageTag = $Tag;       Alias = "latest"; Optional = $true }
+    # R-Media (2026-11-25): mediaworker — опциональный модуль (compose-профиль
+    # `media`). Тот же принцип, что у gguf-reexport: свой тег, в обычный выпуск
+    # стенда не входит, выпускается явно:
+    #   pwsh -File scripts/release-all.ps1 -Tag <тег> -Services mediaworker
+    'mediaworker' = @{ Var = "MEDIA_WORKER_TAG"; Repo = "ollama-legion/mediaworker"; ImageTag = $Tag; Alias = "latest"; Optional = $true }}
 
 foreach ($svc in $Services) {
     if (-not $spec.ContainsKey($svc)) {
@@ -334,6 +339,12 @@ foreach ($svc in $Services) {
                 # благодаря R83 — в токен cache-busting `?v=` внутри образа, поэтому
                 # HTML при выпуске править не нужно.
                 & $dockerBin build @idArgs --build-arg RELEASE=1 -t $imageRef -f docker/webui/Dockerfile .
+            }
+            "mediaworker" {
+                # R-Media: прямой docker build (не compose-цель), как у балансера:
+                # у образа нет вариантов движка/CUDA, поэтому @idArgs достаточно —
+                # SERVICE/VERSION/IMAGE_TAG внутри него (Get-BuildArgLinesR486).
+                & $dockerBin build @idArgs -t $imageRef -f docker/mediaworker/Dockerfile .
             }
             "imageworker" {
                 # Образ imageworker собирается ЦЕЛЬЮ compose: вариант движка

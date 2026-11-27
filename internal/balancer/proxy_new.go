@@ -237,6 +237,11 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 	// R-Image (2026-09-27): маршрутизатор image-бэкендов (sd.cpp / sd-server).
 	p.imageRouter = NewImageRouter(p)
 
+	// R-Media (2026-11-25): маршрутизатор медиа-бэкендов (музыка/3D) —
+	// /v1/media/* и /api/media/*. Гейтов VRAM и батчей пока нет: это отдельная
+	// фаза (docs/plans/2026-11-25-finetune-and-media-backends.md §3.6).
+	p.mediaRouter = NewMediaRouter(p)
+
 	// R-Image Phase 6 (2026-10-02): VRAM-гейт + лок GPU. Поллер метрик
 	// image-воркеров (GET /api/image/models) стартует сразу: без него гейт
 	// принимал бы решения по пустому кэшу. Останавливается сам при Shutdown

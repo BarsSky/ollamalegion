@@ -43,6 +43,11 @@ func backendDedupPort(b types.Backend) int {
 	if b.Type == types.BackendTypeImage {
 		return b.EffectiveImagePort()
 	}
+	// R-Media: медиа-воркер дедуплицируется по своему порту (18096), который не
+	// пересекается ни с 11434, ни с портом cppworker, ни с image-портом.
+	if b.Type == types.BackendTypeMedia {
+		return b.EffectiveMediaPort()
+	}
 	return backendEffectivePort(b.OllamaPort, b.CppWorkerPort)
 }
 

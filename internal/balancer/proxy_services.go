@@ -124,6 +124,13 @@ func (p *Proxy) determineRequestBackendType(r *http.Request) types.BackendType {
 		return types.BackendTypeImage
 	}
 
+	// R-Media (2026-11-25): медиа-запросы — только по явному признаку пути
+	// (/v1/media/* и /api/media/*). Ни текстовых, ни image-путей это не
+	// касается: класс бэкендов ортогонален и тексту, и картинкам.
+	if isMediaEndpointPath(path) {
+		return types.BackendTypeMedia
+	}
+
 	if strings.HasPrefix(path, "/api/") {
 		// Проверяем, какие типы бэкендов разрешены текущим режимом.
 		//

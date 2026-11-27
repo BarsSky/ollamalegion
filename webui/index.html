@@ -113,6 +113,13 @@
                 <a href="#image" class="nav-item" data-page="image">
                     <span class="nav-icon-wrap"><i class="fas fa-image fa-fw"></i></span> <span data-i18n="nav.image_models">Image-модели</span>
                 </a>
+                <!-- R-Media (2026-11-25): медиа-генерация (музыка/3D).
+                     Тексты страницы намеренно без data-i18n в первом срезе:
+                     i18n-строжат требует пары ключей ru+en в двух файлах, а
+                     module media-page.js скрывает вкладку, пока нет media_gen. -->
+                <a href="#media" class="nav-item" data-page="media">
+                    <span class="nav-icon-wrap"><i class="fas fa-music fa-fw"></i></span> <span data-i18n="nav.media">Медиа</span>
+                </a>
                 <!-- R595 (2026-11-19): страница стала обычной SPA-страницей. Было
                      href="virtual-models.html" target="_blank": отдельный файл со
                      своей авторизацией (без CSRF) и своими текстами без i18n. -->
@@ -1502,6 +1509,39 @@
                  авторизацией без CSRF, своими английскими текстами и своим
                  setInterval. Теперь: провайдер DataRefresh (кнопка «Обновить» и
                  авто-тик), i18n-ключи vm.*, общий экран ошибок. -->
+            <!-- R-Media (2026-11-25): страница медиа-генерации (музыка/3D).
+                 Видимость переключает media-page.js по наличию media_gen. -->
+            <div class="page" id="media-page">
+                <div class="card">
+                    <h2 data-i18n="media.title">Медиа</h2>
+                    <p class="hint" data-i18n="media.hint">Бэкенды media_gen: музыка (WAV) и 3D (GLB). Страница появляется, когда в кластере есть медиа-бэкенд.</p>
+                    <div id="mediaBackends"></div>
+                </div>
+                <div class="card">
+                    <h2 data-i18n="media.new_job">Новое задание</h2>
+                    <form id="mediaJobForm">
+                        <label><span data-i18n="media.format">Формат</span>
+                            <select id="mediaFormat">
+                                <option value="wav" data-i18n="media.format_wav">WAV (музыка)</option>
+                                <option value="glb" data-i18n="media.format_glb">GLB (3D)</option>
+                            </select>
+                        </label>
+                        <label><span data-i18n="media.steps">Шаги</span>
+                            <input id="mediaSteps" type="number" min="1" max="100" value="3">
+                        </label>
+                        <label><span data-i18n="media.prompt">Промпт</span>
+                            <input id="mediaPrompt" type="text" data-i18n-placeholder="media.placeholder" placeholder="например: lo-fi beat, 120 bpm">
+                        </label>
+                        <button type="submit" data-i18n="media.submit">Сгенерировать</button>
+                    </form>
+                    <div id="mediaJobStatus"></div>
+                    <div id="mediaResult"></div>
+                </div>
+                <div class="card">
+                    <h2 data-i18n="media.jobs">Задания</h2>
+                    <div id="mediaJobs"></div>
+                </div>
+            </div>
             <div class="page" id="virtual-models-page">
                 <div class="card">
                     <div class="card-header">
@@ -2893,6 +2933,8 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
          его refreshPage('virtual-models') вызывает window.VirtualModelsPage.load(). -->
     <script defer src="js/modules/virtual-models-page.js?v=R595"></script>
     <script defer src="js/modules/image-page.js?v=R425"></script>
+    <!-- R-Media (2026-11-25): страница «Медиа» (музыка/3D). Гейт по media_gen. -->
+    <script defer src="js/modules/media-page.js?v=Rmedia1"></script>
     <script defer src="js/modules/image-models-page.js?v=R425"></script>
     <!-- R755 (2026-11-25): бейджи форматов файлов (GGUF/safetensors × роль ×
          семейство, MLX-предупреждение). Правила приходят с воркера

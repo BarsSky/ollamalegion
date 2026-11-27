@@ -13,11 +13,24 @@ const (
 	// на него НЕ распространяются. Маршрутизация — только по явному признаку
 	// (endpoint /v1/images/*, /sdapi/v1/*, префикс модели sd:/image:).
 	BackendTypeImage BackendType = "image_cpp"
+
+	// BackendTypeMedia — отдельный бэкенд генерации медиа: музыка и 3D
+	// (mediaworker, движки ACE-Step/Hunyuan3D подключаются адаптерами).
+	//
+	// R-Media (2026-11-25): тот же принцип изоляции, что у image_cpp — свой порт
+	// (MediaPort, default 18096), свой каталог моделей, свой async-контракт
+	// (/api/media/jobs + /v1/media/*). Маршрутизация — только по явному признаку
+	// (endpoint), текст на него не попадает ни при каких условиях.
+	BackendTypeMedia BackendType = "media_gen"
 )
 
 // DefaultImageWorkerPort — порт image-воркера по умолчанию.
 // 18091/18092 заняты cppworker'ами, 18093 свободен.
 const DefaultImageWorkerPort = 18093
+
+// DefaultMediaWorkerPort — порт медиа-воркера по умолчанию.
+// 18093 — image, 18094 — sd-server, 18095 — gguf-reexport; 18096 свободен.
+const DefaultMediaWorkerPort = 18096
 
 // DefaultEmbeddedAgentPort — порт /health и метрик ВСТРОЕННОГО агента
 // (R-Image, 2026-10-07).
@@ -37,6 +50,7 @@ const (
 	EngineOllamaAPI BackendEngine = "ollama_api" // HTTP REST API Ollama
 	EngineLlamaCPP  BackendEngine = "llama_cpp"  // llama.cpp через gRPC/HTTP
 	EngineImageCPP  BackendEngine = "image_cpp"  // stable-diffusion.cpp (sd-server)
+	EngineMedia     BackendEngine = "media"      // mediaworker (ACE-Step/Hunyuan3D через адаптеры)
 	EngineAuto      BackendEngine = "auto"       // автоопределение
 )
 
@@ -94,6 +108,11 @@ func (b *Backend) EffectiveAPIStyle() APIStyle {
 	// R-Image: image-бэкенд говорит на OpenAI-совместимом API (/v1/images/*,
 	// /sdapi/v1/*) — значит и стиль openai-compatible.
 	if b.Type == BackendTypeImage {
+		return APIStyleOpenAICompatible
+	}
+	// R-Media: медиа-воркер — async job-контракт (/api/media/jobs) и
+	// OpenAI-подобная поверхность /v1/media/*; Ollama-нативных путей у него нет.
+	if b.Type == BackendTypeMedia {
 		return APIStyleOpenAICompatible
 	}
 	return APIStyleOllamaNative
@@ -182,6 +201,8 @@ func (e BackendEngine) ToBackendType() BackendType {
 		return BackendTypeLlamaCpp
 	case EngineImageCPP:
 		return BackendTypeImage
+	case EngineMedia:
+		return BackendTypeMedia
 	default:
 		return ""
 	}
@@ -234,7 +255,7 @@ func DefaultLlamaCppConfig() *LlamaCppConfig {
 // Массив один и тот же для всех режимов намеренно: он read-only (никто его не
 // мутирует — только читает и фильтрует), а разные литералы неизбежно разошлись
 // бы при следующем добавлении типа.
-var allModeBackendTypes = []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage}
+var allModeBackendTypes = []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia}
 
 // ModeBackendTypes — маппинг OperatingMode → допустимые типы бэкендов.
 // С R112 у всех режимов один и тот же набор (см. комментарий выше).
@@ -288,6 +309,8 @@ func ResolveEngine(engine BackendEngine, bt BackendType) BackendEngine {
 		return EngineLlamaCPP
 	case BackendTypeImage:
 		return EngineImageCPP
+	case BackendTypeMedia:
+		return EngineMedia
 	default:
 		return EngineOllamaAPI
 	}
@@ -332,7 +355,7 @@ func IsModeImage(mode string) bool {
 
 // AllBackendTypes возвращает список всех типов бэкендов
 func AllBackendTypes() []BackendType {
-	return []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage}
+	return []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia}
 }
 
 // BackendTypeLabel возвращает человекочитаемое название типа бэкенда
@@ -344,6 +367,8 @@ func (bt BackendType) Label() string {
 		return "llama.cpp"
 	case BackendTypeImage:
 		return "image.cpp"
+	case BackendTypeMedia:
+		return "media"
 	default:
 		return string(bt)
 	}
@@ -358,6 +383,8 @@ func (bt BackendType) Emoji() string {
 		return "🦒"
 	case BackendTypeImage:
 		return "🎨"
+	case BackendTypeMedia:
+		return "🎬"
 	default:
 		return "❓"
 	}

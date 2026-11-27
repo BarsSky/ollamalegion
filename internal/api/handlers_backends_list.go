@@ -93,7 +93,11 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			// POST отдавал imagePort, а GET /api/v1/backends — нет, поэтому
 			// потребитель, берущий порт из списка, молча падал на дефолт 18093
 			// и на нестандартном порту уходил бы не туда.
-			"imagePort":             backend.ImagePort,
+			"imagePort": backend.ImagePort,
+			// R-Media (2026-11-25): тот же урок, что у imagePort: если POST
+			// принимает mediaPort, а GET его не отдаёт, потребитель молча
+			// падает на дефолт 18096.
+			"mediaPort": backend.MediaPort,
 			"weight":                backend.Weight,
 			"maxConcurrentRequests": maxConcurrent,
 			// R508 / §6 аудита S3: то же число под тем же именем, что в
@@ -450,12 +454,18 @@ func (s *Server) isSameBackendRegistration(req backendRequest) bool {
 	if port == 0 {
 		port = req.ImagePort
 	}
+	if port == 0 {
+		// R-Media: у медиа-воркера нет ни Ollama-, ни llama.cpp-поверхности —
+		// единственный порт в запросе это mediaPort.
+		port = req.MediaPort
+	}
 	if host == "" || port == 0 {
 		return false
 	}
 	sameHost := host == existing.Host
 	samePort := port == existing.CppWorkerPort || port == existing.OllamaPort ||
-		port == existing.ImagePort || port == existing.EffectiveImagePort()
+		port == existing.ImagePort || port == existing.EffectiveImagePort() ||
+		port == existing.MediaPort || port == existing.EffectiveMediaPort()
 	return sameHost && samePort
 }
 
@@ -535,6 +545,12 @@ func (s *Server) refreshRegisteredBackend(w http.ResponseWriter, req backendRequ
 	}
 	if req.ImagePort > 0 {
 		updated.ImagePort = req.ImagePort
+	}
+	// R-Media: повторная саморегистрация медиа-воркера после рестарта должна
+	// обновлять и свой порт — иначе после смены MEDIA_PORT запись останется на
+	// старом адресе и health-check будет вечно unhealthy.
+	if req.MediaPort > 0 {
+		updated.MediaPort = req.MediaPort
 	}
 	if req.AgentPort > 0 {
 		updated.AgentPort = req.AgentPort
@@ -627,6 +643,9 @@ type backendRequest struct {
 	// R-Image (2026-09-27): порт image-воркера для backendType=image_cpp
 	// (default 18093). Fallback: CppWorkerPort → 18093 (EffectiveImagePort).
 	ImagePort int `json:"imagePort"`
+	// R-Media (2026-11-25): порт медиа-воркера для backendType=media_gen
+	// (default 18096). Fallback на CppWorkerPort отсутствует намеренно.
+	MediaPort int `json:"mediaPort"`
 	// GPUIndex — индекс GPU бэкенда (nil = не задан/неизвестно; см.
 	// types.Backend.GPUIndex). Влияет только на ключ лока сосуществования
 	// image/text: при известном индексе у ОБЕИХ сторон лок берётся по

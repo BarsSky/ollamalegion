@@ -67,6 +67,11 @@ func (p *Proxy) getBackendPort(backend *types.Backend) int {
 		// R-Image (2026-09-27): image-бэкенд — отдельный процесс на своём порту.
 		// EffectiveImagePort(): ImagePort → CppWorkerPort → 18093.
 		return backend.EffectiveImagePort()
+	case types.EngineMedia:
+		// R-Media (2026-11-25): медиа-воркер — отдельный процесс на своём порту.
+		// EffectiveMediaPort(): MediaPort → 18096 (fallback на CppWorkerPort
+		// намеренно отсутствует: 18092 — порт llama.cpp).
+		return backend.EffectiveMediaPort()
 	default:
 		return backend.OllamaPort
 	}

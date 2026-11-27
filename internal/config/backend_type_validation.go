@@ -123,7 +123,7 @@ func normalizeBackendTypeWithHeuristic(bt types.BackendType, cppWorkerPort int) 
 		return types.BackendTypeOllama
 	}
 	switch bt {
-	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage:
+	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia:
 		return bt
 	default:
 		return types.BackendTypeOllama // неизвестный → Ollama

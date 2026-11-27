@@ -20,14 +20,16 @@ func (p *Proxy) getAllowedTypesList(bt types.BackendType) []types.BackendType {
 // Используется когда явный BackendType не передан (обратная совместимость).
 //
 // R-Image (2026-09-27): image_cpp СОЗНАТЕЛЬНО исключён из списка «по умолчанию».
+// R-Media (2026-11-25): media_gen — по той же причине.
 //
-// Инвариант: image-бэкенд достижим ТОЛЬКО по явному признаку запроса
-// (endpoint /v1/images/*, /sdapi/v1/*, /api/image/* или префикс модели sd:),
-// который всегда даёт bt == BackendTypeImage → getAllowedTypesList вернёт
-// ровно {image_cpp}. Если же тип не определён (bt == "", типичный случай
-// текстового /api/generate в смешанном режиме), в списке допустимых не должно
-// быть image: иначе текстовый запрос мог бы уйти на image-бэкенд (например,
-// если тот единственный здоровый или получил лучший score по ресурсам).
+// Инвариант: image- и media-бэкенды достижимы ТОЛЬКО по явному признаку запроса
+// (endpoint /v1/images/*, /sdapi/v1/*, /api/image/* или префикс модели sd:;
+// для медиа — /v1/media/* и /api/media/*), который всегда даёт bt == нужному
+// типу → getAllowedTypesList вернёт ровно {image_cpp} или {media_gen}. Если же
+// тип не определён (bt == "", типичный случай текстового /api/generate в
+// смешанном режиме), в списке допустимых не должно быть image/media: иначе
+// текстовый запрос мог бы уйти на генеративный бэкенд (например, если тот
+// единственный здоровый или получил лучший score по ресурсам).
 func (p *Proxy) getDefaultAllowedTypes() []types.BackendType {
 	allowed, ok := types.ModeBackendTypes[p.config.Balancing.OperatingMode]
 	if !ok || len(allowed) == 0 {
@@ -36,7 +38,7 @@ func (p *Proxy) getDefaultAllowedTypes() []types.BackendType {
 	}
 	textTypes := make([]types.BackendType, 0, len(allowed))
 	for _, t := range allowed {
-		if t == types.BackendTypeImage {
+		if t == types.BackendTypeImage || t == types.BackendTypeMedia {
 			continue
 		}
 		textTypes = append(textTypes, t)

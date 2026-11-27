@@ -253,6 +253,15 @@ func (hc *HealthChecker) performCheck(backend *types.Backend) *HealthCheckResult
 			fmt.Sprintf("http://%s:%d/health", backend.Host, port),                // sdworker
 			fmt.Sprintf("http://%s:%d/sdcpp/v1/capabilities", backend.Host, port), // голый sd-server
 		}
+	case types.EngineMedia:
+		// R-Media: mediaworker отдаёт /health и /api/media/capabilities.
+		// Второй адрес — на случай «голого» движка без нашего воркера (фаза B2),
+		// но проверка того же порта: у media_gen один процесс-владелец.
+		port := backend.EffectiveMediaPort()
+		urls = []string{
+			fmt.Sprintf("http://%s:%d/health", backend.Host, port),
+			fmt.Sprintf("http://%s:%d/api/media/capabilities", backend.Host, port),
+		}
 	default:
 		urls = []string{fmt.Sprintf("http://%s:%d/api/tags", backend.Host, backend.OllamaPort)}
 	}

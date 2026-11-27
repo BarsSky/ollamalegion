@@ -70,6 +70,13 @@ type BalancingSettings struct {
 	// одной карты обычно не помещаются, поэтому по умолчанию — exclusive.
 	Image ImageResourceSettings `json:"image"`
 
+	// R-Media (2026-11-25): та же политика сосуществования для медиа-генерации
+	// (музыка/3D). Модель переиспользуется: поля «эксклюзивность карты, запас
+	// VRAM, ожидание лока, аварийный кап» одинаковы по смыслу. Ноль-значения
+	// дают дефолты через Effective* методы, поэтому отдельная миграция конфига
+	// не нужна: у старых config.json секции media просто нет.
+	Media ImageResourceSettings `json:"media"`
+
 	// Feature flags
 	UseEnhancedScoring bool `json:"useEnhancedScoring"` // Расширенный скоринг v2 (полная формула)
 	ModelLoadTimeout   int  `json:"modelLoadTimeout"`   // Таймаут ожидания загрузки модели (сек, default 120)

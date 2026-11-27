@@ -67,10 +67,14 @@ func (p *Proxy) waitForPendingReloadR795(backendID string, body []byte) []byte {
 		return body
 	}
 	model := requestModelNameR795(body)
-	if model == "" || !p.nctxReload.IsReloadPending(backendID, model) {
+	if model == "" {
 		return body
 	}
+	// R795: сначала ждём чужую перезагрузку, если она идёт.
 	start := time.Now()
+	if !p.nctxReload.IsReloadPending(backendID, model) {
+		return p.clampNumCtxToLoadedR795(backendID, model, body)
+	}
 	err := p.nctxReload.WaitReloadDone(backendID, model, streamReloadWaitR795)
 	loaded := p.loadedPerSeqNCtx(backendID, model)
 	if logger.Get() != nil {
@@ -88,10 +92,32 @@ func (p *Proxy) waitForPendingReloadR795(backendID string, body []byte) []byte {
 			logger.Get().Infow("R795: дождались перезагрузки окна перед запросом", fields...)
 		}
 	}
-	if loaded > 0 {
-		if patched := patchNumCtxInBody(body, loaded); patched != nil {
-			return patched
+	return p.clampNumCtxToLoadedR795(backendID, model, body)
+}
+
+// clampNumCtxToLoadedR795 — привести num_ctx к ФАКТИЧЕСКОМУ окну слота.
+//
+// ЗАЧЕМ НЕ ТОЛЬКО ПРИ ПЕРЕЗАГРУЗКЕ. Живой прогон r811: балансер уже считал
+// заявку на 16384 исполненной (запись в кэше), а воркер ещё был на 8192 —
+// запрос уходил без правки и получал кадр n_ctx-ошибки. Поэтому перед отправкой
+// ВСЕГДА сверяемся с метриками воркера: если num_ctx больше фактического
+// per-slot окна, урезаем до него (политика R83/R301: обслужить загруженным
+// окном, рост — в фоне). Модель не загружена (окно неизвестно) — тело не трогаем:
+// решение о загрузке принимает preflight.
+func (p *Proxy) clampNumCtxToLoadedR795(backendID, model string, body []byte) []byte {
+	loaded := p.loadedPerSeqNCtx(backendID, model)
+	requested := ExtractNumCtxFromBody(body)
+	if loaded <= 0 || requested <= 0 || requested <= loaded {
+		return body
+	}
+	if patched := patchNumCtxInBody(body, loaded); patched != nil {
+		if logger.Get() != nil {
+			logger.Get().Infow("R795: num_ctx урезан до фактического окна слота перед отправкой",
+				"backend", backendID, "model", model,
+				"requested_n_ctx", requested, "loaded_per_seq_n_ctx", loaded,
+				"meaning", "кэш балансера мог опережать воркер: воркер должен получить окно, которое у него реально загружено")
 		}
+		return patched
 	}
 	return body
 }

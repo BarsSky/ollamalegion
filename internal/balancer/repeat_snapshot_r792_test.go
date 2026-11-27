@@ -10,8 +10,32 @@ package balancer
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 )
+
+// TestR792_RepeatTrackingOnBothTransports_STEWARD — учёт повторов обязан быть на
+// ОБОИХ транспортах llama.cpp.
+//
+// ЖИВОЙ ДЕФЕКТ, который этот сторож закрывает. R758 считал повторы только в
+// стриминговом proxyRequestLlamaCpp. Проверка на стенде r806: два ОДИНАКОВЫХ
+// запроса /api/chat с "stream":false → turns_tracked=0, то есть не-стриминговый
+// путь (llamacpp_transport_nonstream.go) счётчик не трогал. Снаружи это выглядело
+// бы как «секция повторов всегда пуста» ровно у того клиента, который зовёт
+// /api/chat без стрима (OpenWebUI так умеет).
+func TestR792_RepeatTrackingOnBothTransports_STEWARD(t *testing.T) {
+	for _, file := range []string{"llamacpp_transport.go", "llamacpp_transport_nonstream.go"} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatalf("не читается %s: %v", file, err)
+		}
+		if !strings.Contains(string(b), "noteRequestRepeatR758(") {
+			t.Errorf("%s: нет вызова noteRequestRepeatR758 — повторы на этом пути не считаются, "+
+				"секция repeats в диагностике будет пустой", file)
+		}
+	}
+}
 
 // r792ProxyR792 — прокси-заглушка с СВОИМ трекером.
 //

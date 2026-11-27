@@ -87,6 +87,16 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 		"translated_body_digest", redact.SummaryBytes(translatedBody),
 		"translated_body", redact.Preview(string(translatedBody), 300))
 
+	// R792: повтор того же тела — тот же счётчик, что на стриминговом пути.
+	//
+	// ЗАЧЕМ ЗДЕСЬ. R758 считал повторы ТОЛЬКО в proxyRequestLlamaCpp (стрим), а
+	// /api/chat с "stream":false уходит в этот файл: живая проверка на стенде
+	// r806 показала turns_tracked=0 после двух ОДИНАКОВЫХ запросов — секция
+	// `repeats` в диагностике была бы всегда пустой именно там, где оператор
+	// смотрит на «модель отвечает тем же самым». Клиенты (OpenWebUI) ходят и
+	// так, и так, поэтому учёт обязан быть на обоих путях.
+	p.noteRequestRepeatR758(RequestSessionKey(r, bodyBuf), modelFromCtx, backendID, originalPath, bodyBuf, 0)
+
 	// R765: строгая сверка контекста клиента и модели ДО отправки воркеру.
 	// false — ответ 409 уже отправлен (расхождение доказано и политика strict).
 	if !p.guardContextBeforeForwardR765(w, r, backendID, modelFromCtx, bodyBuf) {

@@ -291,6 +291,53 @@ const Diagnostics = (function () {
         return html;
     }
 
+    // renderTruncations — R790: обрезанные ответы.
+    //
+    // ЗАЧЕМ НА СТРАНИЦЕ. Клиент получает обычный done-кадр и не отличает «модель
+    // так ответила» от «генерация упёрлась в n_predict/окно контекста». В архиве
+    // 2026-11-27 такие ходы были (done_reason=length), но по сводке их не видно,
+    // а жалоба владельца звучала ровно так: «не хватило контекста на ответ, а
+    // балансер не отписал». Теперь частота и последние случаи видны здесь.
+    function renderTruncations(summary) {
+        var tr = (summary && summary.truncations) || {};
+        var total = Number(tr.total || 0);
+        if (!total) {
+            return '<div class="diag-empty">' + esc(t('diag.truncations_none', 'Обрезаний не зафиксировано')) + '</div>';
+        }
+        var html = '<div class="diag-note">' + esc(t('diag.truncations_hint',
+            'Ответ завершился по length: генерация упёрлась в n_predict или окно контекста; клиенту ушёл обычный done-кадр.')) + '</div>';
+        html += '<h5>' + esc(t('diag.truncations_total', 'Всего')) + ' · ' + total + '</h5>';
+        var byModel = tr.by_model || {};
+        var modelRows = [];
+        Object.keys(byModel).sort().forEach(function (m) { modelRows.push([m, val(byModel[m])]); });
+        html += table(modelRows);
+        var events = tr.events || [];
+        if (events.length) {
+            var rows = '';
+            for (var i = events.length - 1; i >= 0; i--) {
+                var e = events[i] || {};
+                rows += '<tr><td>' + esc(val(e.time)) + '</td>' +
+                    '<td><code>' + esc(val(e.model)) + '</code></td>' +
+                    '<td>' + esc(val(e.backend_id)) + '</td>' +
+                    '<td>' + esc(val(e.done_reason)) + '</td>' +
+                    '<td>' + esc(val(e.prompt_tokens)) + '</td>' +
+                    '<td>' + esc(val(e.eval_tokens)) + '</td>' +
+                    '<td>' + esc(val(e.hint)) + '</td></tr>';
+            }
+            html += '<h5>' + esc(t('diag.truncations_events', 'Последние события')) + '</h5>' +
+                '<table class="diag-table"><thead><tr>' +
+                '<th>' + esc(t('diag.col_time', 'Время')) + '</th>' +
+                '<th>' + esc(t('diag.col_model', 'Модель')) + '</th>' +
+                '<th>' + esc(t('diag.col_backend', 'Бэкенд')) + '</th>' +
+                '<th>' + esc(t('diag.col_reason', 'Причина')) + '</th>' +
+                '<th>' + esc(t('diag.col_prompt', 'prompt')) + '</th>' +
+                '<th>' + esc(t('diag.col_eval', 'eval')) + '</th>' +
+                '<th>' + esc(t('diag.col_hint', 'Что делать')) + '</th>' +
+                '</tr></thead><tbody>' + rows + '</tbody></table>';
+        }
+        return html;
+    }
+
     // flattenPairs — простые пары key/value из вложенного объекта (один уровень).
     function flattenPairs(obj) {
         var rows = [];
@@ -377,6 +424,10 @@ const Diagnostics = (function () {
             return t('diag.section_backend_flags', 'Флаги бэкендов') + '\n' +
                 JSON.stringify(summary.backend_flags || {}, null, 2);
         }
+        if (name === 'truncations') {
+            return t('diag.section_truncations', 'Обрезанные ответы') + '\n' +
+                JSON.stringify(summary.truncations || {}, null, 2);
+        }
         if (name === 'failures') {
             return t('diag.section_failures', 'Последние сбои') + '\n' + JSON.stringify(summary.recent_failures || [], null, 2);
         }
@@ -395,6 +446,13 @@ const Diagnostics = (function () {
         if (flags) flags.innerHTML = renderFlags(lastSummary);
         var backends = document.getElementById('diagBackends');
         if (backends) backends.innerHTML = renderBackends(lastSummary);
+        // R786/R790: без этих двух строк карточки «Флаги бэкендов» и «Обрезанные
+        // ответы» остаются ПУСТЫМИ: рендереры объявлены, а render() их не зовёт.
+        // Живой дефект этой же правки: функция была, а страница показывала ничего.
+        var backendFlags = document.getElementById('diagBackendFlags');
+        if (backendFlags) backendFlags.innerHTML = renderBackendFlags(lastSummary);
+        var truncations = document.getElementById('diagTruncations');
+        if (truncations) truncations.innerHTML = renderTruncations(lastSummary);
         var failures = document.getElementById('diagFailures');
         if (failures) failures.innerHTML = renderFailures(lastSummary);
         var stamp = document.getElementById('diagLoadedAt');

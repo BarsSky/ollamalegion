@@ -272,6 +272,15 @@ func r340TestProxy(t *testing.T, cppWorkerURL string) *balancer.Proxy {
 				StreamingRetryDelayMs:     500,
 				MaxConcurrentWarmups:      3,
 				WarmupSemaphoreTimeoutSec: 30,
+				// R791: heartbeat короче дефолтных 15 с. Без этого обнаружение
+				// ухода клиента зависит от планировщика: на загруженной машине
+				// запись в уже закрытый сокет может «успешно» лечь в буфер, и
+				// отмена уходит только на ближайшем heartbeat — то есть через
+				// 15 с, а ожидание в R344 — 10 с (живой флейк полного прогона:
+				// FAIL TestR344_AbortSendsExplicitCancel за 10.03 с, отдельно
+				// тест проходит за 0.02 с). 1 с делает проверку детерминированной
+				// и оставляет её на БОЕВОМ пути (ошибка записи heartbeat → cancel).
+				HeartbeatIntervalSec: 1,
 			},
 		},
 		Backends: []types.Backend{

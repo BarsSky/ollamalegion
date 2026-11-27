@@ -134,6 +134,8 @@ FakeEventSource.prototype.fail = function () {
 // --- mocks: DOM ------------------------------------------------------------
 const MODULE_PATH = path.join(__dirname, 'image-page.js');
 const MODULE_SRC = fs.readFileSync(MODULE_PATH, 'utf8');
+// R800: прогресс загрузки вынесен в отдельный модуль (R628) — id панели живут там.
+const LOAD_MODULE_SRC = fs.readFileSync(path.join(__dirname, 'image-load-progress.js'), 'utf8');
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
 const KNOWN_IDS = new Set();
 let m;
@@ -290,6 +292,7 @@ global.fetch = function (url, init) {
     return jsonResponse({ error: 'unexpected ' + p }, 404);
 };
 
+require('./image-load-progress.js');
 require('./image-page.js');
 const Page = global.ImagePage;
 assert.ok(Page, 'window.ImagePage должен быть экспортирован');
@@ -647,11 +650,16 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
         // и проверка «подстроки нет» краснела бы от текста, ничего не доказывая.
         assert.ok(MODULE_SRC.indexOf("el('imgModelsRefreshBtn')") === -1,
             'модуль всё ещё привязывается к удалённой кнопке #imgModelsRefreshBtn');
-        ['imgModelsBody',
-            'imgLoadProgress', 'imgLoadProgressLabel', 'imgLoadProgressBar',
-            'imgLoadProgressFill', 'imgNotice', 'imgBackendSelect', 'imgModelSelect']
+        ['imgModelsBody', 'imgNotice', 'imgBackendSelect', 'imgModelSelect']
             .forEach(function (tok) {
                 assert.ok(MODULE_SRC.indexOf(tok) !== -1, 'в модуле нет ' + tok);
+            });
+        // R800: панель прогресса загрузки переехала в image-load-progress.js
+        // (страница упёрлась в предел R628) — id обязаны быть ТАМ, иначе панель
+        // молча не заполнится.
+        ['imgLoadProgress', 'imgLoadProgressLabel', 'imgLoadProgressBar', 'imgLoadProgressFill', 'imgLoadError']
+            .forEach(function (tok) {
+                assert.ok(LOAD_MODULE_SRC.indexOf(tok) !== -1, 'в image-load-progress.js нет ' + tok);
             });
         assert.ok(MODULE_SRC.indexOf("ImageProfiles.mount('imageProfiles')") !== -1, 'нет монтирования профилей');
     });

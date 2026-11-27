@@ -252,44 +252,14 @@
         return 'gguf.model_state_unloaded';
     }
 
-    /**
-     * Нормализация ответа /api/image/models/load/progress к одному снимку.
-     *
-     * Формы ответа, которые надо поддержать:
-     *   - image-воркер (cmd/sdworker/handlers_model.go:318-338):
-     *     { progress: {state, model, stage, elapsed_ms, error, events}, state, model, pid };
-     *   - зеркало cppworker-контракта: { models: [{name, state, loadingStartedAt, ...}] };
-     *   - одиночный объект {name|model, state, error}.
-     *
-     * Возвращает {state, stage, elapsedMs, error, model} либо null, если запись
-     * про запрошенную модель отсутствует (значит, загрузка уже завершилась и
-     * трекер её не помнит).
-     */
+    // normalizeLoadProgress — формат прогресса загрузки (R800). Реализация в
+    // modules/image-load-progress.js (вынесена по R628), здесь — обёртка: страница
+    // не должна зависеть от порядка загрузки скриптов.
     function normalizeLoadProgress(data, name) {
-        var p = data || {};
-        var arr = [];
-        if (Array.isArray(p)) arr = p;
-        else if (Array.isArray(p.models)) arr = p.models;
-        else if (p.progress && typeof p.progress === 'object') arr = [p.progress];
-        else if (p.name || p.model || p.state) arr = [p];
-        if (!arr.length) return null;
-        var entry = null;
-        for (var i = 0; i < arr.length; i++) {
-            var n = arr[i].name || arr[i].model || '';
-            if (!name || n === name || n === '') { entry = arr[i]; break; }
+        if (window.ImageLoadProgress && window.ImageLoadProgress.normalize) {
+            return window.ImageLoadProgress.normalize(data, name);
         }
-        if (!entry) return null;
-        return {
-            state: String(entry.state || ''),
-            stage: String(entry.stage || ''),
-            // elapsed_ms — формат image-воркера, elapsedMs — зеркало cppworker.
-            elapsedMs: Number(entry.elapsed_ms || entry.elapsedMs || 0),
-            // progressPct обычно отсутствует (sd-server процента не отдаёт) —
-            // оставляем NaN, чтобы UI не рисовал выдуманную полосу.
-            progressPct: entry.progressPct !== undefined ? Number(entry.progressPct) : NaN,
-            error: entry.error || '',
-            model: entry.name || entry.model || ''
-        };
+        return null;
     }
 
     /**
@@ -1005,79 +975,61 @@
     // =====================================================================
 
     // =====================================================================
-    // R800: наблюдение за загрузкой модели (общее для таблицы и панели)
+    // R800: наблюдение за загрузкой модели (транспорт вынесен в модуль R628)
     // =====================================================================
+    //
+    // SSE/polling/рендер прогресса живут в modules/image-load-progress.js:
+    // страница у предела стража R628 (боевые файлы >= 1500 строк). Здесь —
+    // тонкие обёртки и ленивое создание наблюдателя с контекстом страницы.
 
-    // isLoadInProgress — стадии, в которых загрузка ещё идёт.
+    var loadUI = null;
+
+    function loadObserver() {
+        if (!loadUI && window.ImageLoadProgress && typeof window.ImageLoadProgress.create === 'function') {
+            loadUI = window.ImageLoadProgress.create({
+                state: state,
+                el: el,
+                show: show,
+                setText: setText,
+                t: t,
+                toast: toast,
+                formatDuration: formatDuration,
+                requestBackend: requestBackend,
+                buildProxyUrl: buildProxyUrl,
+                progressPath: PATH_LOAD_PROGRESS,
+                streamPath: PATH_LOAD_PROGRESS_STREAM,
+                timeoutControlMs: TIMEOUT_CONTROL_MS,
+                pollMs: LOAD_POLL_MS,
+                normalize: normalizeLoadProgress,
+                reloadModels: loadModels,
+                isMissingEndpoint: isMissingEndpoint
+            });
+        }
+        return loadUI;
+    }
+
     function isLoadInProgress(st) {
+        if (window.ImageLoadProgress && window.ImageLoadProgress.isInProgress) {
+            return window.ImageLoadProgress.isInProgress(st);
+        }
         var s = String(st || '').toLowerCase();
         return s === 'loading' || s === 'starting' || s === 'warming' || s === 'pending';
     }
-
-    // loadElapsedMs — сколько идёт загрузка: из снимка воркера (+время с момента
-    // получения) либо от первого наблюдения state=loading (старый воркер без
-    // снимка). Панель и строка таблицы считают ОДНОЙ функцией, иначе числа
-    // расходились бы.
-    function loadElapsedMs(name) {
-        var snap = state.loadSnap;
-        if (snap && (!name || !snap.model || snap.model === name) && snap.elapsedMs > 0) {
-            var ms = snap.elapsedMs;
-            if (isLoadInProgress(snap.state) && state.loadSnapAt > 0) {
-                ms += Date.now() - state.loadSnapAt;
-            }
-            return ms;
-        }
-        if (state.loadSeenAt && (!name || state.loadSeenAt.name === name)) {
-            return Date.now() - state.loadSeenAt.at;
-        }
-        return 0;
+    function loadElapsedMs(name) { var o = loadObserver(); return o ? o.elapsed(name) : 0; }
+    function loadElapsedLabel(name) { var o = loadObserver(); return o ? o.label(name) : ''; }
+    function loadErrorFor(name) { var o = loadObserver(); return o ? o.errorFor(name) : (state.loadError || ''); }
+    function syncLoadObserver() { var o = loadObserver(); if (o) o.sync(); }
+    function startLoadTick() { var o = loadObserver(); if (o) o.startTick(); }
+    function stopLoadTick() { var o = loadObserver(); if (o) o.stopTick(); }
+    function renderLoadProgress(snap) { var o = loadObserver(); if (o) o.render(snap); }
+    function applyLoadSnapshot(data, name) {
+        var o = loadObserver();
+        var snap = o ? o.apply(data, name) : null;
+        renderModelsTable();
+        return snap;
     }
-
-    function loadElapsedLabel(name) {
-        var ms = loadElapsedMs(name);
-        return ms > 0 ? formatDuration(ms) : '';
-    }
-
-    // loadErrorFor — текст ошибки загрузки для строки модели: из снимка прогресса,
-    // затем из поля load_error списка (воркер отдаёт последнюю ошибку движка).
-    function loadErrorFor(name) {
-        var snap = state.loadSnap;
-        if (snap && (!snap.model || snap.model === name) && snap.error) return String(snap.error);
-        if (state.loadError) return String(state.loadError);
-        return '';
-    }
-
-    // syncLoadObserver — привести наблюдение к состоянию списка: есть loading —
-    // слушаем прогресс и тикаем время; нет — останавливаем таймеры.
-    function syncLoadObserver() {
-        var loading = null;
-        state.models.forEach(function (m) { if (!loading && isLoadInProgress(m.state)) loading = m; });
-        if (loading) {
-            if (!state.loadSeenAt || state.loadSeenAt.name !== loading.name) {
-                state.loadSeenAt = { name: loading.name, at: Date.now() };
-            }
-            startLoadTick();
-            if (!state.loadPoll || state.loadPoll.name !== loading.name) startLoadPolling(loading.name);
-            return;
-        }
-        stopLoadTick();
-        if (state.loadPoll) stopLoadPolling();
-    }
-
-    function startLoadTick() {
-        if (state.loadTick) return;
-        state.loadTick = setInterval(function () {
-            var nodes = document.querySelectorAll ? document.querySelectorAll('[data-load-elapsed]') : [];
-            for (var i = 0; i < nodes.length; i++) {
-                nodes[i].textContent = loadElapsedLabel(nodes[i].getAttribute('data-load-elapsed'));
-            }
-            if (state.loadSnap) renderLoadProgress(state.loadSnap);
-        }, 1000);
-    }
-
-    function stopLoadTick() {
-        if (state.loadTick) { clearInterval(state.loadTick); state.loadTick = null; }
-    }
+    function startLoadPolling(name) { var o = loadObserver(); if (o) o.startPolling(name); }
+    function stopLoadPolling() { var o = loadObserver(); if (o) o.stopPolling(); }
 
     function renderModelsTable() {
         var body = el('imgModelsBody');
@@ -1321,183 +1273,6 @@
      * Иначе две ветки разъехались бы, и «загрузка завершилась, а UI висит» было
      * бы видно только в одном из режимов.
      */
-    function applyLoadSnapshot(data, name) {
-        var snap = normalizeLoadProgress(data, name);
-        if (!snap) {
-            // Трекер прогресса уже не помнит запись — считаем загрузку
-            // завершённой и перечитываем список моделей (истина о state).
-            stopLoadPolling();
-            stopLoadTick();
-            state.loadSnap = null;
-            state.loadSnapAt = 0;
-            state.loadSeenAt = null;
-            renderLoadProgress(null);
-            loadModels();
-            return null;
-        }
-        state.loadSnap = snap;
-        state.loadSnapAt = Date.now();
-        if (snap.model && (!state.loadSeenAt || state.loadSeenAt.name !== snap.model)) {
-            state.loadSeenAt = { name: snap.model, at: Date.now() - Math.max(0, snap.elapsedMs || 0) };
-        }
-        renderLoadProgress(snap);
-        // R800: строка таблицы тоже показывает стадию/время — перерисовываем её
-        // на каждое событие прогресса (это не тик, события редкие).
-        renderModelsTable();
-        var st = snap.state;
-        if (st === 'error' || st === 'failed') {
-            stopLoadPolling();
-            stopLoadTick();
-            state.loadSeenAt = null;
-            state.loadError = snap.error || state.loadError;
-            toast(t('image.load_failed', 'Failed to load model: {error}', { error: snap.error || t('image.unknown', 'unknown') }), 'error');
-            loadModels();
-        } else if (st === 'loaded' || st === 'ready') {
-            stopLoadPolling();
-            stopLoadTick();
-            state.loadSeenAt = null;
-            toast(t('image.load_done', 'Model loaded: {name}', { name: name }), 'success');
-            loadModels();
-        } else {
-            startLoadTick();
-        }
-        // 'loading'/'starting'/'warming' — ждём дальше.
-        return snap;
-    }
-
-    /** Периодический опрос прогресса: fallback, если SSE недоступен. */
-    function startLoadPollingFallback(name) {
-        var backendId = state.selectedBackendId;
-        var tick = function () {
-            requestBackend(backendId, PATH_LOAD_PROGRESS, { timeoutMs: TIMEOUT_CONTROL_MS }).then(function (data) {
-                applyLoadSnapshot(data, name);
-            }).catch(function (err) {
-                // 404/недоступность прогресса не должны ломать загрузку:
-                // останавливаем опрос и просто перечитываем список моделей.
-                stopLoadPolling();
-                renderLoadProgress(null);
-                if (err && !isMissingEndpoint(err)) loadModels();
-            });
-        };
-        tick();
-        state.loadPoll = { timer: setInterval(tick, LOAD_POLL_MS), name: name, mode: 'poll' };
-    }
-
-    /**
-     * Прогресс загрузки модели: SSE, с откатом на polling.
-     *
-     * ПОЧЕМУ SSE ПЕРВЫМ. Воркер отдаёт поток `data: {json}` на
-     * /api/image/models/load/progress/stream (cmd/sdworker/handlers_model.go:342),
-     * а прокси балансера стримит `text/event-stream` без буферизации
-     * (internal/api/gguf_backend_proxy.go:isSSEResponse/streamCopy) — так же, как
-     * для GGUF-страницы (webui/js/modules/gguf-load-progress.js:209). Опрос раз в
-     * 1.5 с давал бы задержку до полутора секунд на КАЖДОЙ смене стадии, а
-     * загрузка модели — это десятки секунд ожидания, где стадии «spawning» →
-     * «loading weights» → «ready» и есть весь фидбек оператору.
-     *
-     * ПОЧЕМУ С ?token= В URL. EventSource не умеет отправлять заголовки, а
-     * прокси-путь закрыт AuthMiddleware — buildProxyUrl дублирует токен в query
-     * (AuthMiddleware принимает оба способа).
-     *
-     * ПОЧЕМУ FALLBACK ОБЯЗАТЕЛЕН. EventSource закрывается сам при HTTP 4xx/5xx
-     * (readyState === CLOSED) — например, если воркер старее и ручки нет, или
-     * прокси в чужой сборке буферизует поток. Тогда продолжаем опросом: страница
-     * не должна остаться без прогресса вообще.
-     */
-    function startLoadPolling(name) {
-        stopLoadPolling();
-        var backendId = state.selectedBackendId;
-        if (typeof EventSource !== 'function') {
-            startLoadPollingFallback(name);
-            return;
-        }
-        var es;
-        try {
-            es = new EventSource(buildProxyUrl(backendId, PATH_LOAD_PROGRESS_STREAM));
-        } catch (e) {
-            startLoadPollingFallback(name);
-            return;
-        }
-        state.loadPoll = { es: es, name: name, timer: null, mode: 'sse' };
-        es.onmessage = function (ev) {
-            if (!state.loadPoll || state.loadPoll.es !== es) return; // поток уже остановлен
-            var data = null;
-            try { data = JSON.parse(ev.data); } catch (e2) { return; }
-            applyLoadSnapshot(data, name);
-        };
-        es.onerror = function () {
-            // CLOSED (2) = переподключения не будет (обычно HTTP 4xx/5xx) —
-            // переключаемся на опрос. OPEN/CONNECTING оставляем браузеру:
-            // он переподключается сам.
-            if (typeof EventSource !== 'undefined' && es.readyState === EventSource.CLOSED) {
-                if (!state.loadPoll || state.loadPoll.es !== es) return;
-                try { es.close(); } catch (e3) { /* уже закрыт */ }
-                state.loadPoll = null;
-                startLoadPollingFallback(name);
-            }
-        };
-    }
-
-    /**
-     * Отрисовка прогресса загрузки модели.
-     *
-     * ЗАЧЕМ без процента: image-воркер отдаёт снимок
-     * {state, stage, elapsed_ms, error} (cmd/sdworker/handlers_model.go:36-44) —
-     * процента загрузки 2-12 ГБ sd-server не сообщает. Рисовать «примерно 40%»
-     * было бы выдумкой, поэтому показываем стадию и прошедшее время, а полосу
-     * прогресса включаем только если воркер реально прислал progressPct
-     * (совместимость с зеркалом cppworker-контракта).
-     */
-    function renderLoadProgress(snap) {
-        var errEl = el('imgLoadError');
-        if (!snap) {
-            show('imgLoadProgress', false);
-            if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
-            return;
-        }
-        show('imgLoadProgress', true);
-        // Время может быть нулём: воркер старее Phase 9 отдавал elapsed_ms=0, а
-        // до старта отсчёта его ещё нет. Тогда НЕ рисуем пустые скобки
-        // («Загрузка sd15-q4: ready ()») — это выглядит как сломанный UI, хотя
-        // стадия уже получена. R800: время считается loadElapsedMs — оно растёт
-        // между событиями SSE (иначе «идёт загрузка 12 с» замирало до следующей
-        // стадии и выглядело зависанием).
-        var elapsedMs = loadElapsedMs(snap.model || '');
-        var elapsed = elapsedMs > 0 ? formatDuration(elapsedMs) : '';
-        var name = snap.model || '';
-        var label;
-        if (snap.stage && elapsed) {
-            label = t('image.load_progress', 'Loading {name}: {stage} ({t})', { name: name, stage: snap.stage, t: elapsed });
-        } else if (snap.stage) {
-            label = t('imageModels.load_stage', 'Загрузка {name}: {stage}', { name: name, stage: snap.stage });
-        } else if (elapsed) {
-            label = t('image.load_progress_plain', 'Loading {name} ({t})', { name: name, t: elapsed });
-        } else {
-            label = t('imageModels.load_name', 'Загрузка {name}', { name: name });
-        }
-        setText('imgLoadProgressLabel', label);
-        // R800: ошибка движка — строкой в панели, а не только тостом в момент падения.
-        if (errEl) {
-            var errText = String(snap.error || '');
-            if (errText) { errEl.textContent = errText; errEl.style.display = 'block'; }
-            else { errEl.style.display = 'none'; errEl.textContent = ''; }
-        }
-        var pct = Number(snap.progressPct);
-        var hasPct = !isNaN(pct) && pct > 0;
-        show('imgLoadProgressBar', hasPct);
-        var fill = el('imgLoadProgressFill');
-        if (fill && hasPct) fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
-    }
-    /** Остановка наблюдения за прогрессом: закрывает и SSE, и polling. */
-    function stopLoadPolling() {
-        if (state.loadPoll && state.loadPoll.timer) clearInterval(state.loadPoll.timer);
-        if (state.loadPoll && state.loadPoll.es) {
-            try { state.loadPoll.es.close(); } catch (e) { /* уже закрыт */ }
-        }
-        state.loadPoll = null;
-    }
-
-
     // =====================================================================
     // События
     // =====================================================================

@@ -29,6 +29,7 @@ const assert = require('assert');
 
 // Минимальное окружение: модуль пишет window.ImagePage.
 global.window = global;
+require('./image-load-progress.js');
 require('./image-page.js');
 
 const P = global.ImagePage && global.ImagePage.pure;

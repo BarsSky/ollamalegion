@@ -2997,6 +2997,11 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <!-- R595 (2026-11-19): страница «Виртуальные модели» в SPA. Грузится ДО app.js:
          его refreshPage('virtual-models') вызывает window.VirtualModelsPage.load(). -->
     <script defer src="js/modules/virtual-models-page.js?v=R595"></script>
+    <!-- R800 (2026-11-27): прогресс загрузки image-модели (SSE/fallback, панель,
+         живой счётчик). Отдельный модуль — image-page.js упёрся в предел R628;
+         грузится ДО страницы, потому что он создаёт наблюдателя лениво, но при
+         первом же refresh список уже может быть в state=loading. -->
+    <script defer src="js/modules/image-load-progress.js?v=R800"></script>
     <script defer src="js/modules/image-page.js?v=R425"></script>
     <!-- R-Media (2026-11-25): страница «Медиа» (музыка/3D). Гейт по media_gen. -->
     <script defer src="js/modules/media-page.js?v=Rmedia1"></script>

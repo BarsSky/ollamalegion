@@ -362,6 +362,12 @@ func (a *App) handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	// Фоновый spawn + трекинг прогресса. a.loadCtx живёт дольше запроса:
 	// клиент может отвалиться, а загрузка обязана доиграть (иначе на диске
 	// останется «наполовину запущенный» процесс).
+	//
+	// R800: «loading» фиксируем ДО ответа. Живой прогон: 202 на загрузку
+	// flux-schnell нёс снимок ПРОШЛОЙ загрузки (`state:not_loaded, model:sd15-q4-0`)
+	// — клиент, читающий тело ответа (а не только поле status), видел чужую
+	// модель и «загрузка не идёт». Теперь ответ сразу говорит правду.
+	a.progress.set("spawn", sdbackend.StateLoading, name, "")
 	go a.loadInBackground(name, opts)
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"status": "loading", "model": name, "progress": a.progress.snapshot(),

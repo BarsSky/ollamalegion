@@ -32,6 +32,7 @@ function check(name, fn) {
 
 const indexHtml = read('webui/index.html');
 const imagePage = read('webui/js/modules/image-page.js');
+const loadModule = read('webui/js/modules/image-load-progress.js');
 const testPage = read('webui/js/modules/image-test-page.js');
 const sdModels = read('cmd/sdworker/handlers_model.go');
 const sdHealth = read('cmd/sdworker/handlers_health.go');
@@ -59,7 +60,7 @@ check('R800: строка модели показывает время и ста
         'в строке загрузки нет живого счётчика времени');
     assert.ok(imagePage.indexOf('loadElapsedMs') > 0 && imagePage.indexOf('loadElapsedLabel') > 0,
         'нет общего расчёта времени загрузки (панель и строка должны считать одинаково)');
-    assert.ok(imagePage.indexOf('imgLoadError') > 0, 'ошибка загрузки не выводится в панели');
+    assert.ok(loadModule.indexOf('imgLoadError') > 0 || imagePage.indexOf('imgLoadError') > 0, 'ошибка загрузки не выводится в панели');
 });
 
 check('R800: воркер отдаёт снимок прогресса и ошибку в списке моделей', function () {

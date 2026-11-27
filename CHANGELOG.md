@@ -19,7 +19,7 @@
 
 **R791d — страж R506 и флейк R344.** Три боевых файла были названы по номеру раунда (`diag_backend_flags_r786.go`, `backend_ram_fit_r787.go`, `truncation_events_r790.go`) — страж `TestR506_NoRoundNamedProdFiles` покраснел в полном прогоне; переименованы по теме (`diag_backend_flags.go`, `backend_ram_fit.go`, `truncation_events.go`), имена тестов по раундам сохранены. Флейк `TestR344_AbortSendsExplicitCancel` (10.03 с в полном прогоне, 0.02 с отдельно): обнаружение ухода клиента на `/v1` идёт по ошибке записи, а если запись легла в буфер — по ближайшему heartbeat, дефолт 15 с при ожидании теста 10 с. В тестовой конфигурации heartbeat = 1 с; 8 повторов под нагрузкой зелёные, пакет проходит за 1.4 с.
 
-**ПРОВЕРКИ.** `go test -tags llama_stub ./...` — зелёный (включая `internal/api`, `internal/balancer`, `tests`, `tests/llamacpp_proxy`); WebUI 179/179; `check_docs_claims.py`, `check_webui_i18n_keys.py`, `check_webui_assets.py` — без расхождений. WebUI-образ `r261127-r803` (версия 0.7.548) раскатан на :18083, `identity.json` подтверждает сборку; карточки проверены офлайн-отрисовкой на живой сводке.
+**ПРОВЕРКИ.** `go test -tags llama_stub ./...` — зелёный (включая `internal/api`, `internal/balancer`, `tests`, `tests/llamacpp_proxy`); WebUI 179/179; `check_docs_claims.py`, `check_webui_i18n_keys.py`, `check_webui_assets.py` — без расхождений. WebUI-образ `r261127-r804` (версия 0.7.548, собран из коммита `6ffc6c6a`) раскатан на :18083, `identity.json` подтверждает сборку; карточки проверены офлайн-отрисовкой на живой сводке.
 
 ---
 ## [0.7.547 - R789/R790: достоверная скорость декода и видимость обрезанных ответов, 2026-11-27]

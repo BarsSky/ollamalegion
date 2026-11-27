@@ -34,7 +34,6 @@ type RepeatEntryR792 struct {
 	Model      string    `json:"model,omitempty"`
 	BackendID  string    `json:"backend_id,omitempty"`
 	Path       string    `json:"path,omitempty"`
-	LastStatus int       `json:"last_status,omitempty"`
 	FirstAt    time.Time `json:"first_at"`
 	LastAt     time.Time `json:"last_at"`
 	ElapsedSec int       `json:"elapsed_sec"`
@@ -74,7 +73,6 @@ func (p *Proxy) RepeatFieldsR792() map[string]interface{} {
 						Model:      e.model,
 						BackendID:  e.backendID,
 						Path:       e.path,
-						LastStatus: e.lastStatus,
 						FirstAt:    e.first,
 						LastAt:     e.last,
 						ElapsedSec: int(e.last.Sub(e.first).Seconds()),

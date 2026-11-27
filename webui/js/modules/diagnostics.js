@@ -366,8 +366,7 @@ const Diagnostics = (function () {
                     '<td><code>' + esc(val(e.model)) + '</code></td>' +
                     '<td><code>' + esc(val(e.path)) + '</code></td>' +
                     '<td>' + esc(val(e.backend_id)) + '</td>' +
-                    '<td>' + esc(val(e.elapsed_sec)) + '</td>' +
-                    '<td>' + esc(val(e.last_status)) + '</td></tr>';
+                    '<td>' + esc(val(e.elapsed_sec)) + '</td></tr>';
             }
             html += '<table class="diag-table"><thead><tr>' +
                 '<th>' + esc(t('diag.col_count', 'повторов')) + '</th>' +
@@ -375,7 +374,6 @@ const Diagnostics = (function () {
                 '<th>' + esc(t('diag.col_path', 'Путь')) + '</th>' +
                 '<th>' + esc(t('diag.col_backend', 'Бэкенд')) + '</th>' +
                 '<th>' + esc(t('diag.col_elapsed', 'интервал, с')) + '</th>' +
-                '<th>' + esc(t('diag.col_status', 'Статус')) + '</th>' +
                 '</tr></thead><tbody>' + rows + '</tbody></table>';
         }
         return html;

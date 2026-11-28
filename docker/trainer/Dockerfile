@@ -10,15 +10,18 @@
 #                   ответов, отмена, /health. Используется
 #                   deployments/docker-compose.trainer.yml (отдельный dev-проект).
 #
-#   target torch  — nvidia/cuda runtime + python3.12 + torch (cu126) + тот же
-#                   бинарник. Это ОСНОВА настоящего тренера (фаза A1: адаптер
-#                   Unsloth/LLaMA-Factory). Используется сервисом `trainer` в
-#                   deployments/docker-compose.stack.yml (профиль train).
+#   target torch  — nvidia/cuda runtime + python3.12 + torch (cu126) + стек
+#                   обучения (transformers/peft/bitsandbytes/accelerate) +
+#                   адаптер sft_qlora.py + демонстрационный датасет + тот же
+#                   бинарник. Это настоящий тренер (фаза A1). Используется
+#                   сервисом `trainer` в deployments/docker-compose.stack.yml
+#                   (профиль train).
 #
 # ПОЧЕМУ TORCH-ОБРАЗ НЕ ПЕРЕПИСЫВАЕТ КОНТРАКТ. Go-бинарь остаётся точкой входа:
-# /api/train/*, очередь, отмена и артефакты не зависят от того, кто считает. На
-# фазе A1 бинарник будет запускать python-адаптер вместо синтетики — поверхность
-# при этом та же (genapi), поэтому WebUI и гейт не меняются.
+# /api/train/*, очередь, отмена и артефакты не зависят от того, кто считает.
+# При TRAINER_ENGINE=qlora бинарник запускает python-адаптер вместо синтетики
+# (internal/trainrun: argv, PROGRESS, run.json, адаптер) — поверхность та же
+# (genapi), поэтому WebUI, VRAM-гейт и клиенты не меняются.
 #
 # ПОЧЕМУ NVIDIA/CUDA RUNTIME, А НЕ DEVEL. Для nvidia-smi и CUDA-библиотек torch
 # достаточно runtime-образа (nvcc не нужен: колёса torch уже содержат ядра
@@ -157,6 +160,51 @@ RUN python3 -m pip install --no-cache-dir --break-system-packages \
 # Проверка, что torch вообще импортируется: битый wheel-слой иначе выяснится
 # только на первом прогоне, то есть через час после старта.
 RUN python3 -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda)"
+
+# --- стек настоящего прогона (фаза A1) -------------------------------------
+# QLoRA: transformers (загрузка/шаблон чата), peft (LoRA), bitsandbytes (4-bit
+# NF4), accelerate (нужен peft для квантованных весов). Без этих пакетов
+# torch-образ умеет только `import torch` — то есть ровно ничего.
+#
+# ПОЧЕМУ ВЕРСИИ ДИАПАЗОНОМ, А НЕ ТОЧНЫМ ПИНОМ. Точный пин в Dockerfile — это
+# третья правда о версиях (первой нет: lock-файла нет; вторая — факт из run.json).
+# Замер 2026-11-28 сделан на transformers 5.x / peft 0.22 / bitsandbytes 0.50, а
+# фактические версии образа теперь пишутся в каждый run.json (поля torch/cuda и
+# печать `train deps` на сборке). Диапазоны держат сборку живой, а факт —
+# проверяемым: «собралось на чём-то» больше не выглядит как «собралось на том же».
+#
+# НИЖНЯЯ ГРАНИЦА transformsers = 5.0 — НЕ ПРИХОТЬ. Чекпойнты Qwen3.5 объявляют
+# tokenizer_class "TokenizersBackend" и model_type "qwen3_5_text"; на transformers
+# 4.x загрузка падает ДО первого шага: «Tokenizer class TokenizersBackend does not
+# exist or is not currently imported» (проверено живым прогоном, а не чтением
+# документации). Диапазон 4.x означал бы образ, который «собрался и
+# импортируется», но не умеет загрузить базу.
+#
+# Отдельный слой: колёса этих пакетов ~1 ГБ и меняются редко; слой torch выше
+# (~2.5 ГБ) при их обновлении не пересобирается.
+RUN python3 -m pip install --no-cache-dir --break-system-packages \
+        "transformers>=5.0,<6" \
+        "peft>=0.13,<1" \
+        "bitsandbytes>=0.43,<1" \
+        "accelerate>=0.33,<2" \
+    && python3 -c "import transformers, peft, bitsandbytes, accelerate; \
+print('train deps:', 'transformers', transformers.__version__, 'peft', peft.__version__, \
+'bitsandbytes', bitsandbytes.__version__, 'accelerate', accelerate.__version__)"
+
+# Адаптер прогона и демонстрационный набор — ПОСЛЕ колёс: код и данные меняются
+# каждый день, а слой зависимостей не должен пересобираться из-за правки датасета.
+#
+# ВАЖНО: путь скрипта — /app/train/sft_qlora.py, а НЕ /app/trainer/… : /app/trainer
+# занят Go-бинарём (COPY --from=build), и COPY в «каталог» поверх файла падает
+# «mkdir /app/trainer: not a directory» — проверено сборкой, а не предположением.
+COPY docker/trainer/sft_qlora.py /app/train/sft_qlora.py
+COPY docker/trainer/seed/ /app/datasets/
+
+# Пути прогона по умолчанию — те же, что дефолты бинаря (internal/trainrun),
+# чтобы `docker run` без compose работал предсказуемо.
+ENV TRAINER_PYTHON=/usr/bin/python3 \
+    TRAINER_SCRIPT=/app/train/sft_qlora.py \
+    TRAINER_DATASETS_DIR=/app/datasets
 
 # Пользователя НЕ создаём: прогон пишет чекпоинты в named volumes, кэш HF — в
 # /root/.cache/huggingface, и на Windows-томах UID-маппинг только добавляет

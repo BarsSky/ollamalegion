@@ -1,0 +1,536 @@
+// Package trainrun — настоящий прогон SFT поверх того же контракта, что и
+// синтетика: Go-бинарь остаётся точкой входа (/api/train/jobs, очередь,
+// прогресс, отмена, артефакты), а считает python-скрипт в torch-образе
+// (transformers + peft + bitsandbytes, QLoRA 4-bit).
+//
+// ПОЧЕМУ ОТДЕЛЬНЫЙ ПАКЕТ, А НЕ КОД В cmd/trainer. Всё, что здесь есть, можно
+// проверить без GPU и без torch: разбор строк прогресса, проверку тела запроса,
+// выбор датасета, сборку argv и сбор артефактов. В cmd/trainer остаётся проводка
+// (env → настройки → фабрика), а не логика, которую нельзя протестировать.
+//
+// ГРАНИЦА ПРАВДЫ. Прогон настоящий: адаптер получает градиенты, оптимизатор
+// делает шаг, веса сохраняются на диск. Но это НЕ «модель стала умнее»: на
+// демонстрационном наборе из 40 примеров измеряется механика и арифметика
+// памяти, а не качество (docs/operations/trainer.ru.md §9).
+package trainrun
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"ollama-loadbalancer/internal/genapi"
+	"ollama-loadbalancer/internal/genjob"
+)
+
+// Settings — всё, что хост знает о настоящем тренере. Приходит из env
+// (SettingsFromEnv), поэтому ни один путь не зашит в код: образ можно
+// пересобрать с другими томами, не меняя бинарь.
+type Settings struct {
+	// Python — интерпретатор в образе (python3).
+	Python string
+	// Script — путь к sft_qlora.py внутри образа.
+	Script string
+	// DatasetsDir — каталог с датасетами (.jsonl) внутри контейнера.
+	DatasetsDir string
+	// RunsDir — том прогонов: адаптеры, run.json, лог.
+	RunsDir string
+	// BaseModel — база по умолчанию (локальный каталог 4-bit чекпойнта или
+	// HF-репозиторий). Пусто — прогон требует поле base в теле запроса.
+	BaseModel string
+	// Steps, SeqLen, LR, Seed — значения по умолчанию для прогона.
+	Steps  int
+	SeqLen int
+	LR     float64
+	Seed   int
+	// Timeout — предохранитель на весь прогон (0 = без ограничения: отмена
+	// приходит через ctx).
+	Timeout time.Duration
+}
+
+// Границы, за которыми прогон либо бессмыслен, либо опасен: seq 32768 на 8 ГБ —
+// гарантированный OOM вместо замера, а 100 000 шагов — не эксперимент, а сутки
+// работы карты.
+const (
+	MinSeqLen = 64
+	MaxSeqLen = 4096
+	MaxSteps  = 5000
+	MaxBatch  = 16
+)
+
+// TrainLog — имя файла лога прогона в каталоге задания. Stdout и stderr пишутся
+// в один файл: разделять их незачем, а хвост этого файла уходит в текст ошибки.
+const TrainLog = "train.log"
+
+// SettingsFromEnv читает настройки из окружения. get — инъекция чтения env,
+// чтобы тесты не зависели от процесса.
+func SettingsFromEnv(get func(string) string) Settings {
+	s := Settings{
+		Python:      strings.TrimSpace(get("TRAINER_PYTHON")),
+		Script:      strings.TrimSpace(get("TRAINER_SCRIPT")),
+		DatasetsDir: strings.TrimSpace(get("TRAINER_DATASETS_DIR")),
+		RunsDir:     strings.TrimSpace(get("TRAINER_RUNS_DIR")),
+		BaseModel:   strings.TrimSpace(get("TRAINER_BASE_MODEL")),
+		Steps:       atoiOr(get("TRAINER_STEPS"), 50),
+		SeqLen:      atoiOr(get("TRAINER_SEQ_LEN"), 512),
+		LR:          atofOr(get("TRAINER_LR"), 2e-4),
+		Seed:        atoiOr(get("TRAINER_SEED"), 42),
+	}
+	if s.Python == "" {
+		s.Python = "python3"
+	}
+	if s.Script == "" {
+		s.Script = "/app/train/sft_qlora.py"
+	}
+	if s.DatasetsDir == "" {
+		s.DatasetsDir = "/app/datasets"
+	}
+	if s.RunsDir == "" {
+		s.RunsDir = "/app/data/train"
+	}
+	return s
+}
+
+// --- тело запроса ----------------------------------------------------------
+
+// Options — разобранный запрос прогона.
+type Options struct {
+	DatasetPath string
+	DatasetName string
+	Base        string
+	Method      string
+	Steps       int
+	SeqLen      int
+	LR          float64
+	Batch       int
+}
+
+// Factory — фабрика настоящих прогонов для genapi. Ошибки разбора тела
+// становятся 400 с текстом причины: «датасет не найден» должен доходить до
+// клиента сразу, а не через час прогона в виде failed.
+func Factory(s Settings) genapi.Factory {
+	return func(body map[string]any) (genapi.Spec, error) {
+		opts, err := parseBody(s, body)
+		if err != nil {
+			return genapi.Spec{}, err
+		}
+		return genapi.Spec{
+			Kind: "train",
+			Work: func(job *genjob.Job) genapi.Work {
+				return func(ctx context.Context, p *genjob.Progress) ([]genjob.Artifact, error) {
+					return Run(ctx, s, opts, p.ID(), p, ExecRunner)
+				}
+			},
+		}, nil
+	}
+}
+
+func parseBody(s Settings, body map[string]any) (Options, error) {
+	method := strings.ToLower(strings.TrimSpace(strOr(body, "method")))
+	if method == "" {
+		method = "sft"
+	}
+	if method != "sft" {
+		return Options{}, fmt.Errorf("метод %q не поддержан: настоящий прогон реализует sft (dpo — фаза A5 плана)", method)
+	}
+
+	datasetName := strings.TrimSpace(strOr(body, "dataset"))
+	if datasetName == "" {
+		return Options{}, errors.New("dataset не задан: укажите имя файла из каталога датасетов или путь к .jsonl")
+	}
+	path, name, err := resolveDataset(s.DatasetsDir, datasetName)
+	if err != nil {
+		return Options{}, err
+	}
+
+	base := strings.TrimSpace(strOr(body, "base"))
+	if base == "" {
+		base = s.BaseModel
+	}
+	if base == "" {
+		return Options{}, errors.New("base не задан, а база по умолчанию не сконфигурирована (TRAINER_BASE_MODEL): укажите поле base")
+	}
+
+	steps := clampInt(intOr(body, "steps", s.Steps), 1, MaxSteps)
+	seq := clampInt(intOr(body, "seq", s.SeqLen), MinSeqLen, MaxSeqLen)
+	batch := clampInt(intOr(body, "batch", 1), 1, MaxBatch)
+	lr := floatOr(body, "lr", s.LR)
+	if lr <= 0 || lr > 1 {
+		return Options{}, fmt.Errorf("lr=%v вне диапазона (0, 1]: проверьте значение", lr)
+	}
+
+	return Options{
+		DatasetPath: path,
+		DatasetName: name,
+		Base:        base,
+		Method:      method,
+		Steps:       steps,
+		SeqLen:      seq,
+		LR:          lr,
+		Batch:       batch,
+	}, nil
+}
+
+// resolveDataset — имя файла в каталоге датасетов либо путь внутри этого
+// каталога. Наружу выпускать нельзя: задание приходит по HTTP, и
+// «dataset=../../etc/passwd» не должен превращаться в чтение файла.
+func resolveDataset(dir, value string) (path, name string, err error) {
+	candidate := value
+	if !strings.ContainsAny(value, `/\`) && !strings.HasSuffix(strings.ToLower(value), ".jsonl") {
+		candidate = filepath.Join(dir, value+".jsonl")
+	} else if !filepath.IsAbs(candidate) {
+		candidate = filepath.Join(dir, candidate)
+	}
+	candidate = filepath.Clean(candidate)
+
+	root := filepath.Clean(dir)
+	rel, relErr := filepath.Rel(root, candidate)
+	if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", "", fmt.Errorf("датасет %q вне каталога датасетов (%s): путь наружу не разрешён", value, root)
+	}
+	info, statErr := os.Stat(candidate)
+	if statErr != nil || info.IsDir() {
+		available := AvailableDatasets(root)
+		hint := "каталог пуст"
+		if len(available) > 0 {
+			hint = "доступны: " + strings.Join(available, ", ")
+		}
+		return "", "", fmt.Errorf("датасет %q не найден в %s (%s)", value, root, hint)
+	}
+	return candidate, rel, nil
+}
+
+// AvailableDatasets — имена .jsonl в каталоге датасетов (без расширения), по
+// алфавиту. Используется в подсказке 400 и в capabilities.
+func AvailableDatasets(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if strings.EqualFold(filepath.Ext(e.Name()), ".jsonl") {
+			out = append(out, strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())))
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// --- прогресс --------------------------------------------------------------
+
+// Event — одна строка прогресса от python-скрипта.
+type Event struct {
+	Step       int
+	Total      int
+	Loss       float64
+	LR         float64
+	TokPerSec  float64
+	HasLoss    bool
+	HasTokRate bool
+}
+
+// ParseProgress разбирает `PROGRESS step=3/50 loss=1.2345 lr=0.0002 tok_s=812.5`.
+// Скрипт печатает только числа и никогда — текст примеров: строка попадает в
+// карточку задания, а данные обучения в карточку попадать не должны (R761:
+// клиентский текст не в логи и не в метрики).
+func ParseProgress(line string) (Event, bool) {
+	const prefix = "PROGRESS "
+	if !strings.HasPrefix(line, prefix) {
+		return Event{}, false
+	}
+	ev := Event{}
+	for _, field := range strings.Fields(strings.TrimPrefix(line, prefix)) {
+		key, val, ok := strings.Cut(field, "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "step":
+			step, total, okStep := strings.Cut(val, "/")
+			if !okStep {
+				continue
+			}
+			if s, err := strconv.Atoi(step); err == nil {
+				ev.Step = s
+			}
+			if t, err := strconv.Atoi(total); err == nil {
+				ev.Total = t
+			}
+		case "loss":
+			if f, err := strconv.ParseFloat(val, 64); err == nil {
+				ev.Loss, ev.HasLoss = f, true
+			}
+		case "lr":
+			if f, err := strconv.ParseFloat(val, 64); err == nil {
+				ev.LR = f
+			}
+		case "tok_s":
+			if f, err := strconv.ParseFloat(val, 64); err == nil {
+				ev.TokPerSec, ev.HasTokRate = f, true
+			}
+		}
+	}
+	return ev, ev.Step > 0 && ev.Total > 0
+}
+
+// Percent — прогресс события в процентах (1..99: 100 ставит сам store).
+func Percent(ev Event) int {
+	if ev.Total <= 0 {
+		return 0
+	}
+	p := ev.Step * 100 / ev.Total
+	if p > 99 {
+		p = 99
+	}
+	if p < 1 {
+		p = 1
+	}
+	return p
+}
+
+// --- запуск ----------------------------------------------------------------
+
+// Runner — запуск внешнего процесса. Инъекция нужна тестам: разбор прогресса,
+// тексты ошибок и сбор артефактов проверяются без python и без GPU.
+type Runner func(ctx context.Context, argv []string, stdout, stderr io.Writer) error
+
+// ExecRunner — боевой запуск: процесс, argv[0] — интерпретатор.
+func ExecRunner(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
+	if len(argv) == 0 {
+		return errors.New("пустой argv")
+	}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	// Отмена задания доезжает до python сразу: CommandContext убивает процесс.
+	// Частичный чекпоинт при отмене не пишется намеренно — недописанный
+	// safetensors хуже отсутствующего.
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
+}
+
+// Argv — аргументы python-скрипта. Отдельной функцией, чтобы тест проверял
+// ровно ту строку, которая уходит в exec.
+func Argv(s Settings, opts Options, outDir string) []string {
+	return []string{
+		s.Python, s.Script,
+		"--dataset", opts.DatasetPath,
+		"--base", opts.Base,
+		"--out", outDir,
+		"--steps", strconv.Itoa(opts.Steps),
+		"--seq", strconv.Itoa(opts.SeqLen),
+		"--lr", strconv.FormatFloat(opts.LR, 'g', -1, 64),
+		"--batch", strconv.Itoa(opts.Batch),
+		"--seed", strconv.Itoa(s.Seed),
+	}
+}
+
+// Run — один настоящий прогон: каталог, процесс, прогресс, артефакты.
+func Run(ctx context.Context, s Settings, opts Options, jobID string, p *genjob.Progress, runner Runner) ([]genjob.Artifact, error) {
+	if runner == nil {
+		runner = ExecRunner
+	}
+	outDir := filepath.Join(s.RunsDir, jobID)
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return nil, fmt.Errorf("каталог прогона: %w", err)
+	}
+
+	logPath := filepath.Join(outDir, TrainLog)
+	logFile, err := os.Create(logPath)
+	if err != nil {
+		return nil, fmt.Errorf("лог прогона: %w", err)
+	}
+	defer func() { _ = logFile.Close() }()
+
+	runCtx := ctx
+	if s.Timeout > 0 {
+		var cancel context.CancelFunc
+		runCtx, cancel = context.WithTimeout(ctx, s.Timeout)
+		defer cancel()
+	}
+
+	pr, pw := io.Pipe()
+	// Один поток: stdout и stderr процесса идут в лог и в разбор прогресса.
+	out := io.MultiWriter(pw, logFile)
+
+	lastPct := 1
+	if p != nil {
+		p.Set(lastPct, "loading")
+	}
+
+	done := make(chan struct{})
+	var scanErr error
+	go func() {
+		defer close(done)
+		scanner := bufio.NewScanner(pr)
+		scanner.Buffer(make([]byte, 0, 64*1024), 1<<20)
+		for scanner.Scan() {
+			line := scanner.Text()
+			if p == nil {
+				continue
+			}
+			if stage, ok := parseStage(line); ok {
+				p.Set(lastPct, stage)
+				continue
+			}
+			if ev, ok := ParseProgress(line); ok {
+				lastPct = Percent(ev)
+				p.Set(lastPct, "training")
+			}
+		}
+		if err := scanner.Err(); err != nil && !errors.Is(err, io.ErrClosedPipe) {
+			scanErr = err
+		}
+	}()
+
+	argv := Argv(s, opts, outDir)
+	runErr := runner(runCtx, argv, out, out)
+	_ = pw.Close()
+	<-done
+
+	if scanErr != nil {
+		return nil, fmt.Errorf("чтение вывода прогона: %w", scanErr)
+	}
+	if runErr != nil {
+		if errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded) {
+			return nil, runErr
+		}
+		return nil, fmt.Errorf("прогон завершился ошибкой (%v); хвост %s:\n%s", runErr, TrainLog, tailOf(logPath, 2000))
+	}
+
+	if p != nil {
+		p.Set(99, "saving")
+	}
+	return Artifacts(outDir)
+}
+
+// Artifacts — что прогон оставил на диске. run.json обязателен: без него
+// карточка «completed» не доказала бы, что считать. Адаптер появляется у любого
+// прогона с шагами; при steps=0 (проверка загрузки) артефакт только run.json.
+func Artifacts(outDir string) ([]genjob.Artifact, error) {
+	runJSON := filepath.Join(outDir, "run.json")
+	if _, err := os.Stat(runJSON); err != nil {
+		return nil, fmt.Errorf("прогон не оставил run.json в %s: %w", outDir, err)
+	}
+	var out []genjob.Artifact
+	add := func(name, format string) {
+		full := filepath.Join(outDir, name)
+		info, statErr := os.Stat(full)
+		if statErr != nil {
+			return
+		}
+		out = append(out, genjob.Artifact{Name: name, Format: format, Size: info.Size(), Path: full})
+	}
+	add("run.json", "json")
+	add("adapter_model.safetensors", "safetensors")
+	add("adapter_config.json", "json")
+	return out, nil
+}
+
+func tailOf(path string, limit int64) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return "(лог недоступен: " + err.Error() + ")"
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return "(лог недоступен: " + err.Error() + ")"
+	}
+	offset := info.Size() - limit
+	if offset < 0 {
+		offset = 0
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return "(лог недоступен: " + err.Error() + ")"
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit))
+	if err != nil {
+		return "(лог недоступен: " + err.Error() + ")"
+	}
+	return strings.TrimSpace(string(data))
+}
+
+func parseStage(line string) (string, bool) {
+	if !strings.HasPrefix(line, "STAGE ") {
+		return "", false
+	}
+	stage := strings.TrimSpace(strings.TrimPrefix(line, "STAGE "))
+	return stage, stage != ""
+}
+
+// --- мелкие помощники ------------------------------------------------------
+
+func strOr(body map[string]any, key string) string {
+	s, _ := body[key].(string)
+	return s
+}
+
+func intOr(body map[string]any, key string, def int) int {
+	switch v := body[key].(type) {
+	case json.Number:
+		if n, err := v.Int64(); err == nil {
+			return int(n)
+		}
+	case float64:
+		return int(v)
+	case int:
+		return v
+	}
+	return def
+}
+
+func floatOr(body map[string]any, key string, def float64) float64 {
+	switch v := body[key].(type) {
+	case json.Number:
+		if f, err := v.Float64(); err == nil {
+			return f
+		}
+	case float64:
+		return v
+	case int:
+		return float64(v)
+	}
+	return def
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+func atoiOr(s string, def int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
+		return n
+	}
+	return def
+}
+
+func atofOr(s string, def float64) float64 {
+	if f, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil {
+		return f
+	}
+	return def
+}

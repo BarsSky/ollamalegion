@@ -1595,6 +1595,18 @@ services:
       - TRAINER_VRAM_REQUIRED_MB=${TRAINER_VRAM_REQUIRED_MB:-0}
       - TRAINER_VRAM_HEADROOM_MB=${TRAINER_VRAM_HEADROOM_MB:-1024}
       - TRAINER_VRAM_STRICT=${TRAINER_VRAM_STRICT:-false}
+      # Движок прогона (фаза A1): mock — синтетика (контракт без GPU, этим живёт
+      # лёгкий образ и e2e-смоук), qlora — настоящий прогон python+torch в этом
+      # же образе (transformers/peft/bitsandbytes, адаптер sft_qlora.py).
+      - TRAINER_ENGINE=${TRAINER_ENGINE:-mock}
+      # База по умолчанию: каталог 4-bit чекпойнта в томе моделей либо HF repo id.
+      # Пусто = прогон обязан передать base в теле запроса (иначе 400).
+      - TRAINER_BASE_MODEL=${TRAINER_BASE_MODEL:-}
+      # Умолчания прогона: окно и число шагов. 512 — предел, измеренный на 8 ГБ
+      # (пик 6.53/7.32 ГиБ); 9B на такой карте не влезает вообще.
+      - TRAINER_SEQ_LEN=${TRAINER_SEQ_LEN:-512}
+      - TRAINER_STEPS=${TRAINER_STEPS:-50}
+      - TRAINER_DATASETS_DIR=${TRAINER_DATASETS_DIR:-/app/datasets}
       # Подмена измерения свободной VRAM: нужна на стенде, где nvidia-smi
       # недоступен внутри контейнера, и в проверках без GPU. Пусто = мерить.
       - TRAINER_FREE_VRAM_MB=${TRAINER_FREE_VRAM_MB:-}

@@ -1,13 +1,20 @@
 // cmd/trainer/main.go — тренер: очередь прогонов, прогресс, отмена и артефакты.
 //
-// ЭТА ФАЗА. Прогон синтетический (шаги + run.json): задача костяка — доказать
-// контракт и способ доступа из WebUI, не занимая GPU. Настоящий тренер
-// (Unsloth/LLaMA-Factory + torch) подключается на фазе A1 как адаптер, не меняя
-// genapi: контракт у настоящего прогона тот же (queued → running → completed).
-// Torch-образ (`docker/trainer/Dockerfile`, target `torch`) уже собирается —
-// python3 + torch cu126 ждут адаптер, а Go-бинарь остаётся точкой входа.
+// ДВА ДВИЖКА, ОДИН КОНТРАКТ. Точка входа и поверхность (/api/train/*, очередь,
+// отмена, артефакты, VRAM-гейт) не зависят от того, кто считает:
 //
-//	trainer --port 18097 --runs-dir ./data/train
+//	mock  — синтетика: шаги + run.json. Проверяет контракт без GPU, без весов и
+//	        без python (фаза A0; этим живёт лёгкий образ и e2e-смоук).
+//	qlora — настоящий прогон в torch-образе: python-скрипт
+//	        (transformers+peft+bitsandbytes, QLoRA 4-bit) запускается из
+//	        internal/trainrun, печатает PROGRESS, сохраняет адаптер и run.json
+//	        (фаза A1).
+//
+// Выбор — TRAINER_ENGINE (флаг -engine перекрывает env). По умолчанию mock:
+// «включить настоящий прогон» должно быть осознанным действием оператора, а не
+// сюрпризом на машине без карты.
+//
+//	trainer --port 18097 --runs-dir ./data/train --engine qlora
 //	trainer -healthcheck          # one-shot probe для HEALTHCHECK в Dockerfile
 //
 // VRAM-ГЕЙТ (R-Train 2026-11-27). Перед постановкой прогона воркер проверяет,
@@ -29,13 +36,22 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"ollama-loadbalancer/internal/genapi"
 	"ollama-loadbalancer/internal/genjob"
 	"ollama-loadbalancer/internal/traingate"
+	"ollama-loadbalancer/internal/trainrun"
 	"ollama-loadbalancer/internal/workersrv"
 	"ollama-loadbalancer/pkg/version"
+)
+
+const (
+	// EngineMock — синтетический прогон (контракт без GPU).
+	EngineMock = "mock"
+	// EngineQLora — настоящий прогон в torch-образе (python + transformers).
+	EngineQLora = "qlora"
 )
 
 func main() {
@@ -45,6 +61,7 @@ func main() {
 	delayMs := flag.Int("mock-delay-ms", workersrv.EnvInt("TRAINER_MOCK_DELAY_MS", 60), "Синтетический прогон: задержка шага, мс")
 	maxActive := flag.Int("max-active", workersrv.EnvInt("TRAINER_MAX_JOBS", 1), "Максимум активных прогонов (обучение — эксклюзивно)")
 	requiredMB := flag.Int("vram-required-mb", workersrv.EnvInt("TRAINER_VRAM_REQUIRED_MB", 0), "Потребность прогона в VRAM, МБ (0 = не проверять)")
+	engine := flag.String("engine", workersrv.EnvStr("TRAINER_ENGINE", EngineMock), "Движок прогона: mock (синтетика) | qlora (настоящий, python+torch)")
 	healthCheck := flag.Bool("healthcheck", false, "One-shot проверка /health и выход")
 	verbose := flag.Bool("verbose", false, "Подробный лог")
 	flag.Parse()
@@ -70,22 +87,31 @@ func main() {
 	}
 	gate := traingate.New(gateSettings, nil)
 
-	store := genjob.NewStore(*maxActive)
+	engineName := normalizeEngine(*engine)
+	realSettings := trainrun.SettingsFromEnv(func(name string) string { return workersrv.EnvStr(name, "") })
+	realSettings.RunsDir = *runsDir
+
+	factory := genapi.TrainFactory(*runsDir, *steps, time.Duration(*delayMs)*time.Millisecond)
+	if engineName == EngineQLora {
+		factory = trainrun.Factory(realSettings)
+	}
+
+	engines := []map[string]any{engineDescriptor(engineName, realSettings)}
+
 	handler := genapi.NewHandler(genapi.Config{
 		Prefix: "/api/train",
 		Kind:   "train",
 		Token:  token,
-		Store:  store,
+		Store:  genjob.NewStore(*maxActive),
 		Capabilities: func() map[string]any {
-			return map[string]any{
+			caps := map[string]any{
 				"surface": "/api/train",
 				"version": version.Get().String(),
-				"engines": []map[string]any{
-					{"name": "mock", "kind": "train", "status": "ready", "methods": []string{"sft", "dpo"}},
-				},
+				"engines": engines,
 				"limits": map[string]any{
 					"maxActive": *maxActive,
-					"methods":   []string{"sft", "dpo"},
+					// Настоящий прогон реализует SFT; dpo — фаза A5 плана.
+					"methods": methodsFor(engineName),
 					// Потребность прогона в VRAM — её читает гейт и (позже)
 					// страница обучения, чтобы оператор видел, по какому числу
 					// отказывают. Не переименовывать: имя обещано в
@@ -99,10 +125,20 @@ func main() {
 				// политика, а не эвристика (balancing.train, фаза A4).
 				"gpu":    "exclusive",
 				"cancel": "queued+running",
-				"note":   "костяк: прогон синтетический; Unsloth/torch подключается на фазе A1",
 			}
+			if engineName == EngineQLora {
+				// Оператору нужно видеть, чем прогон реально считает: список
+				// датасетов в образе и базу по умолчанию. Иначе «датасет не
+				// найден» выясняется по 400 вместо capabilities.
+				caps["datasets"] = trainrun.AvailableDatasets(realSettings.DatasetsDir)
+				caps["baseModel"] = realSettings.BaseModel
+				caps["datasetsDir"] = realSettings.DatasetsDir
+				caps["seqLen"] = realSettings.SeqLen
+				caps["steps"] = realSettings.Steps
+			}
+			return caps
 		},
-		Factory: genapi.TrainFactory(*runsDir, *steps, time.Duration(*delayMs)*time.Millisecond),
+		Factory: factory,
 		Admit: func() *genapi.Refusal {
 			r := gate.Admit(context.Background())
 			if r == nil {
@@ -125,9 +161,63 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	if *verbose || gateSettings.Enabled {
-		fmt.Printf("trainer: port=%d runs=%s max_active=%d vram_gate=enabled required=%dMb strict=%v headroom=%dMb\n",
-			*port, *runsDir, *maxActive, gateSettings.RequiredMB, gateSettings.Strict, gateSettings.HeadroomMB)
+	if *verbose || gateSettings.Enabled || engineName != EngineMock {
+		fmt.Printf("trainer: port=%d runs=%s engine=%s max_active=%d vram_gate=enabled required=%dMb strict=%v headroom=%dMb\n",
+			*port, *runsDir, engineName, *maxActive, gateSettings.RequiredMB, gateSettings.Strict, gateSettings.HeadroomMB)
+	}
+	if engineName == EngineQLora {
+		fmt.Printf("trainer: qlora python=%s script=%s datasets=%s base=%q seq=%d steps=%d\n",
+			realSettings.Python, realSettings.Script, realSettings.DatasetsDir, realSettings.BaseModel,
+			realSettings.SeqLen, realSettings.Steps)
 	}
 	workersrv.Serve(srv, *verbose)
+}
+
+// normalizeEngine принимает только известные имена: опечатка в env не должна
+// молча оставить синтетику (тогда «настоящий прогон» вернул бы mock-артефакт, и
+// это выглядело бы как успех).
+func normalizeEngine(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case EngineQLora, "real", "sft":
+		return EngineQLora
+	case "", EngineMock:
+		return EngineMock
+	default:
+		fmt.Fprintf(os.Stderr, "WARN: неизвестный TRAINER_ENGINE=%q — используется %s (допустимо: %s|%s)\n", v, EngineMock, EngineMock, EngineQLora)
+		return EngineMock
+	}
+}
+
+func methodsFor(engine string) []string {
+	if engine == EngineQLora {
+		return []string{"sft"}
+	}
+	return []string{"sft", "dpo"}
+}
+
+// engineDescriptor — что именно считает прогон. status отражает не «жив ли
+// сервис», а «готова ли обвязка»: для qlora это наличие скрипта в образе.
+func engineDescriptor(engine string, s trainrun.Settings) map[string]any {
+	if engine != EngineQLora {
+		return map[string]any{
+			"name":    EngineMock,
+			"kind":    "train",
+			"status":  "ready",
+			"methods": methodsFor(engine),
+			"note":    "костяк: прогон синтетический (шаги + run.json), GPU не нужен",
+		}
+	}
+	status := "ready"
+	note := "настоящий прогон: python + transformers + peft + bitsandbytes (QLoRA 4-bit)"
+	if _, err := os.Stat(s.Script); err != nil {
+		status = "missing_script"
+		note = "скрипт прогона не найден в образе: " + err.Error()
+	}
+	return map[string]any{
+		"name":    EngineQLora,
+		"kind":    "train",
+		"status":  status,
+		"methods": methodsFor(engine),
+		"note":    note,
+	}
 }

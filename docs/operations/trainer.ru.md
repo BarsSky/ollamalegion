@@ -68,21 +68,41 @@ loopback, в лог пишется WARN).
 ```json
 {
   "surface": "/api/train",
-  "engines": [{"name":"mock","kind":"train","status":"ready","methods":["sft","dpo"]}],
-  "limits": {"maxActive":1, "methods":["sft","dpo"], "vramRequiredMb":7000},
+  "engines": [{"name":"qlora","kind":"train","status":"ready","methods":["sft"],
+               "note":"настоящий прогон: python + transformers + peft + bitsandbytes (QLoRA 4-bit)"}],
+  "limits": {"maxActive":1, "methods":["sft"], "vramRequiredMb":6400},
   "vramGate": {
     "enabled": true, "strict": false,
-    "requiredMb": 7000, "headroomMb": 1024,
-    "freeMb": 7801, "freeSource": "nvidia_smi",
-    "measuredAt": "2026-11-27T09:12:44Z"
+    "requiredMb": 6400, "headroomMb": 512,
+    "freeMb": 7308, "freeSource": "nvidia_smi",
+    "measuredAt": "2026-11-28T09:31:02Z"
   },
   "gpu": "exclusive",
-  "cancel": "queued+running"
+  "cancel": "queued+running",
+  "datasets": ["sft-demo"],
+  "baseModel": "/app/models/train/qwen35-4b-bnb4",
+  "datasetsDir": "/app/datasets",
+  "seqLen": 512,
+  "steps": 50
 }
 ```
 
 `vramGate` есть затем, чтобы `503 insufficient_vram` не выглядел поломкой:
 оператор видит, включён ли гейт, какое число он требует и что намерил.
+
+**Два движка, один контракт.** Движок выбирает `TRAINER_ENGINE` (флаг `-engine`
+перекрывает env), и это осознанное действие, а не догадка:
+
+| Движок | Что делает | Методы | Нужен GPU | Где живёт |
+|---|---|---|---|---|
+| `mock` (default) | синтетика: шаги + `run.json`, без весов и python | `sft`, `dpo` | нет | лёгкий образ, `trainer-e2e-smoke.ps1`, разработка контракта |
+| `qlora` | настоящий прогон: `sft_qlora.py` в torch-образе (transformers + peft + bitsandbytes) | `sft` (`dpo` → 400) | да | сервис `trainer`, профиль `train`, стенд с картой |
+
+Опечатка в `TRAINER_ENGINE` не переключает движок молча: бинарь пишет WARN и
+остаётся на `mock` — иначе «настоящий прогон» вернул бы синтетический артефакт,
+и это выглядело бы как успех. При `qlora` в `capabilities` появляются `datasets`,
+`baseModel`, `datasetsDir`, `seqLen`, `steps`: оператор видит, какие наборы
+запечены в образ и какую базу возьмёт прогон, не читая Dockerfile.
 
 ## 3. VRAM-гейт: правила, коды, числа
 
@@ -140,7 +160,16 @@ loopback, в лог пишется WARN).
 | Цель | База | Размер | Зачем |
 |---|---|---|---|
 | `light` | `alpine:3.20` + Go-бинарь | ~30 МБ | контракт без GPU: очередь, коды, отмена. Используется `deployments/docker-compose.trainer.yml` (отдельный dev-проект, фаза 0) |
-| `torch` | `nvidia/cuda:12.6.3-runtime-ubuntu24.04` + python3.12 + torch (cu126) + тот же бинарь | 8–12 ГБ | основа настоящего тренера (A1). Используется сервисом `trainer` в `docker-compose.stack.yml` |
+| `torch` | `nvidia/cuda:12.6.3-runtime-ubuntu24.04` + python3.12 + torch (cu126) + стек обучения (transformers/peft/bitsandbytes/accelerate) + `sft_qlora.py` + демонстрационный датасет + тот же бинарь | 10–14 ГБ | настоящий тренер (A1). Используется сервисом `trainer` в `docker-compose.stack.yml` |
+
+Порядок слоёв в `torch` выбран по времени пересборки: большие неизменные слои
+(база CUDA → torch → пакеты обучения) идут первыми, изменчивое (скрипт прогона и
+датасет) — последними. Правка `sft_qlora.py` не перекачивает 2.5 ГБ колёс torch.
+
+Версии пакетов обучения заданы **диапазонами**, а не точным пином: точные версии
+пишутся в каждый `run.json` (`torch`, `cuda`), а сборка печатает фактические
+`transformers/peft/bitsandbytes/accelerate`. Пин в Dockerfile был бы третьей
+правдой о версиях, которую никто не сверяет.
 
 Почему **runtime**, а не **devel**: для `nvidia-smi` и CUDA-библиотек torch
 достаточно runtime-базы, `nvcc` не нужен — колёса torch уже содержат ядра
@@ -206,8 +235,38 @@ docker compose -f deployments/docker-compose.stack.yml --profile train down
 # юнит-тесты: решение гейта, измерение nvidia-smi, кэш, форма отказа
 go test -race ./pkg/types/ ./internal/traingate/ ./internal/genapi/ ./internal/genjob/
 
+# настоящий прогон без GPU: разбор PROGRESS, проверка тела, argv, артефакты
+go test -race ./internal/trainrun/
+
 # сквозная проверка без Docker и без GPU (13 проверок)
 powershell -ExecutionPolicy Bypass -File scripts\trainer-e2e-smoke.ps1
+```
+
+`internal/trainrun` проверяется подменой процесса (`Runner`): фейковый python
+печатает `PROGRESS`, пишет `run.json` и адаптер — тест видит те же переходы
+`queued → running → completed`, что и живой прогон, и не требует ни torch, ни
+карты. Это то, что позволяет держать `mock` в CI, а `qlora` — только на стенде.
+
+**Живой прогон (A1) — порядок:**
+
+```powershell
+# 1) карта принадлежит тренеру: текстовый воркер останавливаем
+docker compose -f deployments/docker-compose.stack.yml stop cppworker-gpu
+
+# 2) тренер с настоящим движком (пути — внутри контейнера)
+$env:TRAINER_ENGINE='qlora'
+$env:TRAINER_BASE_MODEL='/app/models/train/qwen35-4b-bnb4'
+$env:TRAINER_VRAM_REQUIRED_MB='6400'
+$env:TRAINER_VRAM_HEADROOM_MB='512'
+docker compose -f deployments/docker-compose.stack.yml --profile train up -d --build trainer
+
+# 3) capabilities: engines[0].name == "qlora", status == "ready", datasets содержит sft-demo
+# 4) POST /api/train/jobs (см. §8), дождаться completed, забрать run.json:
+#    GET /api/train/artifacts/{job}/run.json
+
+# 5) вернуть карту инференсу
+docker compose -f deployments/docker-compose.stack.yml --profile train stop trainer
+docker compose -f deployments/docker-compose.stack.yml --profile full start cppworker-gpu
 ```
 
 `trainer-e2e-smoke.ps1` проверяет: health, capabilities, 401 без токена, 202 на
@@ -238,15 +297,27 @@ docker compose -f deployments/docker-compose.trainer.yml --profile train down
    пробрасывает утилиту даже при работающей карте. Тогда гейт мягкий (или строгий,
    если `TRAINER_VRAM_STRICT=true`) и пишет причину в `vramGate.probeError`;
    подмена — `TRAINER_FREE_VRAM_MB`.
-4. **Первый прогон длинный.** Сборка торч-образа 15–25 минут, первый запуск
-   качает веса базы (6–10 ГБ) в `trainer_hf_cache`. Это не зависание:
-   `docker compose logs -f trainer` покажет прогресс слоёв.
+4. **Первый прогон длинный.** Сборка торч-образа 15–25 минут (база CUDA + torch
+   + пакеты обучения), первый запуск с HF-идентификатором базы качает веса
+   (4–10 ГБ) в `trainer_hf_cache`. Локальный чекпойнт в `MODELS_DIR` этого шага
+   не требует. Это не зависание: `docker compose logs -f trainer` покажет
+   прогресс слоёв, а прогон — стадию `loading` в карточке задания.
 5. **Отмена не мгновенна.** `DELETE` в полёте отменяет ctx; синтетический прогон
    останавливается на следующем шаге. Настоящий прогон (torch) остановится на
    границе шага оптимизатора — обещать «мгновенно» нельзя.
 6. **`run.json` пишется и при отмене?** Нет: отменённый прогон артефактов не
-   создаёт. Если нужен частичный чекпоинт — это A1 (сохранение каждые N шагов).
-7. **Лёгкий образ и `nvidia-smi`.** Цель `light` — alpine (musl): утилита
+   создаёт, частичный чекпоинт не сохраняется — недописанный `safetensors` хуже
+   отсутствующего. Сохранение каждые N шагов — отдельная задача (не A1).
+7. **`TRAINER_ENGINE` забыт на `mock`.** Тогда прогон «успешен», но артефакт —
+   синтетический `run.json` без адаптера. Проверка одна:
+   `capabilities.engines[0].name == "qlora"` и `status == "ready"`. Опечатка в
+   значении env не переключает движок молча: в лог идёт WARN, движок остаётся
+   `mock`.
+8. **База — путь ВНУТРИ контейнера.** `TRAINER_BASE_MODEL=/app/models/...` — том
+   `MODELS_DIR` смонтирован read-only в `/app/models`; путь хоста (`C:\...`) не
+   разрешается и даст ошибку загрузки. HF-идентификатор (`Qwen/Qwen3.5-4B`)
+   работает, но требует сети и места в `trainer_hf_cache`.
+9. **Лёгкий образ и `nvidia-smi`.** Цель `light` — alpine (musl): утилита
    `nvidia-smi`, которую пробрасывает nvidia-toolkit, слинкована с glibc и в
    таком образе НЕ запускается (`exec /usr/bin/nvidia-smi: no such file or
    directory` — это ошибка загрузчика, а не отсутствие файла). Следствие: в
@@ -255,12 +326,114 @@ docker compose -f deployments/docker-compose.trainer.yml --profile train down
    Проверено на стенде (RTX 3070, 8 ГБ): `light`-бинарь на хосте с реальным
    `nvidia-smi` отказывает `503 insufficient_vram` при потребности 9000+1024 МБ и
    принимает прогон при 4000+1024 МБ (`202` → `completed`).
+10. **Пересборка торч-образа не бесплатна.** В Dockerfile объявлены build-arg'и
+    идентичности (`GIT_COMMIT`, `BUILD_DATE`, …), а BuildKit считает их частью
+    окружения слоёв — при каждом новом коммите/дате кэш слоёв после объявления
+    ARG сбрасывается, и `pip install torch` снова качает ~2.5 ГБ. Живой факт
+    (2026-11-28): первая сборка после правки скрипта заняла 15 минут, повторная
+    с тем же коммитом — секунды; смена `BUILD_DATE` — снова ~10 минут. Практика:
+    собирать образ один раз на выпуск и не пересобирать на каждую правку
+    документации; правки `sft_qlora.py` и датасета лежат ПОСЛЕ колёс и кэш
+    колёс не сбрасывают.
 
-## 8. Чего ещё нет
+## 8. Настоящий прогон (фаза A1)
 
-- **Настоящего прогона** (Unsloth/LLaMA-Factory): сейчас синтетика (шаги +
-  `run.json`). Torch в образе стоит и проверяется (`import torch` на сборке), но
-  адаптера, который его использует, ещё нет — фаза A1.
+С `TRAINER_ENGINE=qlora` тренер не изображает обучение, а обучает: Go-бинарь
+запускает `python3 /app/train/sft_qlora.py` (transformers 5.x + peft +
+bitsandbytes, QLoRA 4-bit), разбирает его `PROGRESS`-строки в карточку задания и
+возвращает артефакты прогона. Контракт, гейт и коды ответов — те же, что у
+синтетики; меняется только «кто считает».
+
+**Что именно обучается.** Базовые веса заморожены в 4-bit (NF4), обучаются
+только LoRA-адаптеры (`r=16`, `alpha=32`, `target_modules="all-linear"`).
+`gradient_checkpointing` включён, длина последовательности фиксирована (паддинг):
+на 8 ГБ пик VRAM определяется самым длинным примером в батче, и «случайная длина»
+превращает замер в лотерею.
+
+**Датасет.** `/app/datasets/sft-demo.jsonl` — 43 пары из собственной
+документации проекта (формат tool-call, маршрутизация, коды ответов, ловушки
+сборки). Формат строки — либо `{"messages":[…]}` (последнее сообщение обязано
+быть `assistant`; обучаемся на нём, вопрос маскируется `-100`), либо
+`{"prompt":"…","response":"…"}`. Набор демонстрационный: 43 примера меняют
+поведение на этих 43 примерах, а не «знание C++» — это проверка механики и
+арифметики памяти, а не качества.
+
+**Запрос прогона:**
+
+```powershell
+$tok = (Select-String -Path deployments\.env -Pattern '^CPPWORKER_API_TOKEN=(.*)$').
+    Matches[0].Groups[1].Value
+Invoke-RestMethod -Uri http://127.0.0.1:18097/api/train/jobs -Method Post `
+  -Headers @{ 'X-API-Token' = $tok; 'Content-Type' = 'application/json' } -Body (@{
+    model   = 'qwen35-4b-bnb4'
+    dataset = 'sft-demo'                                  # имя из capabilities.datasets
+    base    = '/app/models/train/qwen35-4b-bnb4'          # путь ВНУТРИ контейнера
+    method  = 'sft'
+    steps   = 50
+    seq     = 256
+    lr      = 0.0002
+    batch   = 1
+  } | ConvertTo-Json -Compress)
+```
+
+Необязательные поля берут значения по умолчанию (`TRAINER_SEQ_LEN`,
+`TRAINER_STEPS`, `TRAINER_LR`, `TRAINER_BASE_MODEL`, `TRAINER_SEED`). `method`
+поддержан только `sft`: `dpo` вернёт 400 до постановки задания — обещать
+несуществующее обучение хуже, чем отказать.
+
+**Замер на живой карте (RTX 3070 8 ГБ, 2026-11-28, образ `trainer:dev`,
+transformers 5.24.1 / peft 0.22.0 / bitsandbytes 0.50.2 / torch 2.14.1+cu126):**
+
+| Прогон | seq | шагов | загрузка | шаг (мин/сред/макс) | ток/с | пик VRAM alloc/reserved | loss (первый → последний) | всего |
+|---|---|---|---|---|---|---|---|---|
+| 50 шагов | 256 | 50 | 64.1 с | 1.19 / 1.49 / 3.36 с | 34.7 | **5.50 / 5.90 ГиБ** | 3.2611 → 0.7415 | 140.4 с |
+| 30 шагов | 512 | 30 | 43.3 с | 2.24 / 3.04 / 4.72 с | 16.7 | **6.53 / 7.32 ГиБ** | 3.2593 → 2.8829 | 136.1 с |
+
+Адаптер: `adapter_model.safetensors` **129 927 008 Б** (32 464 896 обучаемых
+параметров из 2 453 670 912 = **1.32%**, fp32), плюс `adapter_config.json`.
+`run.json` — 2 634 Б. Числа совпадают с замером смоуком на хосте (там было
+5.50/5.90 и 6.53/7.32 ГиБ) — то есть контейнер не добавляет ни VRAM, ни
+замедления, и замер воспроизводим.
+
+**Гейт на этом стенде.** `TRAINER_VRAM_REQUIRED_MB=6400` +
+`TRAINER_VRAM_HEADROOM_MB=512` = 6912 МБ ≤ 7118 свободных → `202`. С дефолтным
+запасом 1024 (7424 МБ) гейт отказал бы `503 insufficient_vram`: на карте 8 ГБ
+запас в гигабайт съедает половину преимущества 4B перед 9B. Это политика, а не
+дефект — снижать запас можно только на свободной карте.
+
+**Что в `run.json`.** `engine`, `method`, `base`, `dataset`, `dataset_samples`,
+`steps`, `seq_len`, `batch`, `lr`, `warmup_ratio`, `lora {r, alpha,
+target_modules}`, `trainable_params`, `total_params`, `trainable_pct`, `losses[]`,
+`step_seconds[]`, `tokens_per_second[]`, `avg_tokens_per_second`,
+`peak_alloc_gib`, `peak_reserved_gib`, `rss_gb`, `load_seconds`, `train_seconds`,
+`total_seconds`, `device`, `cuda`, `torch`, `adapter_dir`, `adapter_files`,
+`created_at`. Версии библиотек — в файле, а не «в README»: следующий прогон на
+другой связке видно по `run.json`, и не нужно верить Dockerfile.
+
+**Артефакты и том.** Каталог прогона — `ol-trainer-data:/app/data/train/<job>`:
+`run.json`, `adapter/` (полный вывод `save_pretrained`), копии
+`adapter_model.safetensors`/`adapter_config.json` в корне (чтобы отдавались по
+`/api/train/artifacts/{job}/{name}`) и `train.log` (stdout+stderr python).
+`Range` поддерживается (`206`, `Content-Range`): адаптер в 130 МБ не нужно
+качать целиком, чтобы проверить, что он есть.
+
+**Что этот прогон НЕ доказывает.** Качество модели не проверено: 43 примера и
+один проход — это проверка обучения, а не eval (для eval нужен held-out набор и
+метрика, план §2.3). Путь «адаптер → кластер» начинается на A2 (merge или
+конвертация адаптера в GGUF) и в этом прогоне не проверен.
+
+## 9. Чего ещё нет
+
+- **Пути «адаптер → кластер»** (фаза A2): merge в базу или конвертация адаптера
+  в GGUF и загрузка в `cppworker`. Сейчас прогон заканчивается адаптером на
+  томе; `--lora` воркер пока не умеет, а совместимость конвертера с
+  `qwen3_5`/DeltaNet не проверена — это следующий шаг, а не «само заработает».
+- **Возобновления с чекпоинта.** Отмена и падение не оставляют частичный
+  адаптер: `save_pretrained` пишется только на финише. «Продолжить с шага N» —
+  отдельная задача (нужен формат чекпоинта, который мы умеем читать при старте).
+- **DPO/ORPO/GRPO.** Метод только `sft`; `dpo` отвечает 400, а не «когда-нибудь».
+- **Eval.** Ни held-out набора, ни метрики, ни сравнения с базой: `run.json`
+  фиксирует обучение, а не «стало лучше».
 - **Вкладки в WebUI.** Страница обучения появится по образцу реэкспорта:
   200 на `GET /api/train/capabilities` → вкладка есть, 424/502 → вкладки нет
   вообще (флаг в `.env` был бы вторым источником правды, `gguf-reexport.ru.md` §4).

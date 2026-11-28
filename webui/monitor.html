@@ -386,6 +386,34 @@
         </div>
       </div>
     </div>
+    <div class="panel" id="panelMediaRequests" style="display:none">
+      <div class="panel-header" onclick="togglePanel('panelMediaRequests')">
+        <span class="panel-title-group">
+          <span data-i18n="monitor.panel.mediaRequests">🎵 Media backend requests</span>
+          <span class="panel-badge" id="mediaRequestsBackends">0</span>
+        </span>
+        <span class="chevron">▼</span>
+      </div>
+      <div class="panel-body">
+        <!-- R-Media (2026-11-27): счётчики медиа-пула (тип media_gen).
+             Данные лежат в ответе GET /api/v1/cluster -> cluster.media, поэтому
+             панель не делает ни одного дополнительного HTTP-запроса: Monitor и
+             так опрашивает кластер каждые 5 с.
+
+             Панель скрыта по умолчанию и включается рендерером ТОЛЬКО когда в
+             кластере есть media_gen (cluster.media присутствует): на текстовом
+             стенде лишней строки быть не должно. Числа сверяются с
+             /api/v1/metrics -> media.requests — это ОДНИ И ТЕ ЖЕ счётчики
+             балансера, а не вторая их копия. -->
+        <div class="stat-row" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-bottom:8px">
+          <div class="stat-item"><div id="mediaReqTotal" class="stat-val">—</div><div class="stat-label" data-i18n="monitor.mediaRequests.total">Total</div></div>
+          <div class="stat-item"><div id="mediaReqOk" class="stat-val">—</div><div class="stat-label" data-i18n="monitor.mediaRequests.ok">OK</div></div>
+          <div class="stat-item"><div id="mediaReqFailed" class="stat-val">—</div><div class="stat-label" data-i18n="monitor.mediaRequests.failed">Failed</div></div>
+          <div class="stat-item"><div id="mediaReqRejected" class="stat-val">—</div><div class="stat-label" data-i18n="monitor.mediaRequests.rejected">Rejected by gate</div></div>
+        </div>
+        <div style="padding:0 4px 4px;font-size:var(--font-size-xs);color:var(--text-secondary);line-height:1.6" data-i18n="monitor.mediaRequests.hint">Generation requests to media_gen backends (music/3D). Rejected means the VRAM gate or the GPU lock refused the job: the worker was not called.</div>
+      </div>
+    </div>
     <div class="panel" id="panelModelOps">
       <div class="panel-header" onclick="togglePanel('panelModelOps')">
         <span class="panel-title-group">

@@ -70,11 +70,36 @@
         });
     }
 
-    function t(key, fallback) {
-        var v = (window.I18N && I18N.t) ? I18N.t(key) : '';
+    function t(key, fallback, params) {
+        var v = (window.I18N && I18N.t) ? I18N.t(key, params) : '';
         // I18N.t отдаёт сам ключ, если перевода нет: показывать литерал
         // «media.no_backend» оператору нельзя — используем русский фолбэк.
         return (v && v !== key) ? v : fallback;
+    }
+
+    // renderCounters — R-Media (2026-11-27): одна строка счётчиков пула.
+    //
+    // ЧИСЛА ТЕ ЖЕ, ЧТО В МЕТРИКАХ: сервер отдаёт `requests` из
+    // balancer.MediaStatsSnapshot — ровно тот снимок, который лежит в
+    // /api/v1/metrics → media.requests и в /api/v1/cluster → media.requests.
+    // Здесь он только подписан; второй счётчик страница не заводит.
+    //
+    // Почему rejected отдельной цифрой: отказ гейта (нет VRAM / карта занята)
+    // выглядит как «задание не появилось», и без числа оператор ищет причину в
+    // логах воркера, куда запрос вообще не доходил.
+    function renderCounters(req) {
+        var box = byId('mediaRequests');
+        if (!box) return;
+        req = req || {};
+        var total = req.total || 0;
+        var ok = req.ok || 0;
+        var failed = req.failed || 0;
+        var rejected = req.rejected || 0;
+        var fallback = 'Запросы: всего ' + total + ' · успешно ' + ok +
+            ' · ошибок ' + failed + ' · отклонено ' + rejected;
+        box.textContent = t('media.requests', fallback, {
+            total: total, ok: ok, failed: failed, rejected: rejected
+        });
     }
 
     function gate() {
@@ -82,6 +107,7 @@
             var backends = (data && data.backends) || [];
             setVisible(backends.length > 0);
             renderBackends(backends);
+            renderCounters(data && data.requests);
             return backends;
         }).catch(function () {
             setVisible(false);

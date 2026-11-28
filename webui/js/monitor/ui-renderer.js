@@ -34,6 +34,10 @@
   var updateText = panels.updateText;
   var applyImageRequestsPanelI18n = panels.applyImageRequestsPanelI18n;
   var renderImageRequests = panels.renderImageRequests;
+  // R-Media (2026-11-27): строка счётчиков медиа-пула. Тот же принцип, что у
+  // image-панели: данные уже лежат в ответе /api/v1/cluster (cluster.media),
+  // поэтому панель не делает своего запроса.
+  var renderMediaRequests = panels.renderMediaRequests;
   var renderAutoPullPanel = panels.renderAutoPullPanel;
   var renderVirtualModels = panels.renderVirtualModels;
 
@@ -484,6 +488,10 @@
       // экране остались бы счётчики прошлого успешного опроса.
       var ip = document.getElementById('panelImageRequests');
       if (ip) ip.style.display = 'none';
+      // R-Media: кластера нет -> прячем и строку счётчиков медиа (иначе на
+      // экране остались бы числа прошлого успешного опроса).
+      var mp = document.getElementById('panelMediaRequests');
+      if (mp) mp.style.display = 'none';
       if (typeof window.setConnStatus === 'function') window.setConnStatus(T('monitor.status.idle'), 'green');
       return;
     }
@@ -703,6 +711,10 @@
     // отфильтрованный bk — если пользователь отфильтровал страницу по типу без
     // image-бэкендов, панель скроется вместе с их строками в таблице.
     safeRender('imageRequests', function() { renderImageRequests(data, bk); });
+    // R-Media (2026-11-27): строка счётчиков медиа-запросов (total/ok/failed/
+    // rejected) и числа удерживаемых локов карт. Панель скрывается сама, если
+    // в кластере нет media_gen.
+    safeRender('mediaRequests', function() { renderMediaRequests(data, bk); });
     // Добавляем бейджи типа бэкенда после рендера таблиц
     safeRender('backendTypeBadges', function() {
       if (window.BackendTypeBadges) {

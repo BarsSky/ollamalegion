@@ -54,6 +54,22 @@
     }
     return isImageBackendType(b && (b.backendType || b.BackendType || b.backend_type || b.type));
   }
+  /**
+   * R-Media (2026-11-27): тип медиа-бэкенда (music/3D). Допускаем те же формы
+   * записи, что normalizeBackendType на сервере: `media_gen`, `media-gen`,
+   * `media_gen_cpp`. Иначе строка счётчиков не появится на бэкенде, который
+   * оператор зарегистрировал руками через API.
+   */
+  function isMediaBackendType(bt) {
+    var s = String(bt || '').toLowerCase();
+    return s === 'media_gen' || s === 'media-gen' || s === 'mediagen' || s === 'media_gen_cpp';
+  }
+  function isMediaBackend(b) {
+    if (window.Utils && typeof window.Utils.getBackendType === 'function') {
+      return window.Utils.getBackendType(b) === 'media_gen';
+    }
+    return isMediaBackendType(b && (b.backendType || b.BackendType || b.backend_type || b.type));
+  }
   /** Состояние image-модели/воркера -> локализованный текст (gguf.model_state_*). */
   function imageStateText(state) {
     var s = String(state || '').toLowerCase();
@@ -291,6 +307,53 @@
     }).join('');
   }
 
+  /**
+   * R-Media (2026-11-27): строка счётчиков медиа-пула (тип media_gen).
+   *
+   * ПОЧЕМУ СТРОКА, А НЕ ПАНЕЛЬ С ЛЕНТОЙ. У медиа контракт асинхронный: запрос
+   * ставит задание в очередь (202), а всё «что произошло» живёт в карточке
+   * задания, которую показывает страница «Медиа». Для монитора достаточно
+   * четырёх чисел — они отвечают на вопрос «медиа-путь вообще работает и
+   * отказывает ли гейт», а не «что было в конкретной генерации».
+   *
+   * ОТКУДА ЧИСЛА. `data.cluster.media` (types.MediaPoolMetrics) из того же
+   * ответа /api/v1/cluster, что уже опрашивается: отдельного запроса нет.
+   * Ровно те же значения отдаёт /api/v1/metrics -> media.requests — это один
+   * счётчик в двух местах, а не две копии.
+   *
+   * ВИДИМОСТЬ: только при наличии media_gen в кластере. Нулевые счётчики —
+   * повод ПОКАЗАТЬ строку (воркер поднят, генераций не было), а не скрыть.
+   *
+   * @param {Object} data — ответ GET /api/v1/cluster (+ остальные секции)
+   * @param {Array}  [bk] — уже отфильтрованный список бэкендов
+   */
+  function renderMediaRequests(data, bk) {
+    var panel = document.getElementById('panelMediaRequests');
+    if (!panel) return;
+
+    var pool = (data && data.cluster && data.cluster.media) || null;
+    var backends = bk || (data && data.cluster && data.cluster.backends) || [];
+    var hasMedia = backends.some(function(b) {
+      if (isMediaBackend(b)) return true;
+      return isMediaBackendType(b && (b.backendType || b.BackendType || b.backend_type || b.type));
+    });
+    // pool.backends — счётчик самого балансера: страховка на случай, когда
+    // клиентский фильтр по типу выкинул медиа-строки из bk, а данные пула есть.
+    if (!hasMedia && !(pool && (pool.backends || 0) > 0)) {
+      panel.style.display = 'none';
+      return;
+    }
+    panel.style.display = '';
+    applyImageRequestsPanelI18n(panel);
+
+    var req = (pool && pool.requests) || {};
+    updateText('mediaReqTotal', req.total || 0);
+    updateText('mediaReqOk', req.ok || 0);
+    updateText('mediaReqFailed', req.failed || 0);
+    updateText('mediaReqRejected', req.rejected || 0);
+    updateText('mediaRequestsBackends', (pool && pool.backends) || 0);
+  }
+
   function renderAutoPullPanel(cfg, status) {
     var enabledEl = document.getElementById('autoPullEnabled');
     var enabledLabel = document.getElementById('autoPullEnabledLabel');
@@ -430,6 +493,10 @@
     updateText: updateText,
     applyImageRequestsPanelI18n: applyImageRequestsPanelI18n,
     renderImageRequests: renderImageRequests,
+    // R-Media (2026-11-27): строка счётчиков медиа-пула.
+    isMediaBackendType: isMediaBackendType,
+    isMediaBackend: isMediaBackend,
+    renderMediaRequests: renderMediaRequests,
     renderAutoPullPanel: renderAutoPullPanel,
     renderVirtualModels: renderVirtualModels
   };

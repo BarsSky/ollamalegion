@@ -38,6 +38,14 @@ type ClusterState struct {
 	// для колонок таблицы; здесь только то, что относится ко всему пулу.
 	Image *ImagePoolMetrics `json:"image,omitempty"`
 
+	// Media — агрегат по медиа-пулу (тип media_gen, R-Media 2026-11-27): те же
+	// доводы, что у Image выше. Monitor опрашивает /api/v1/cluster и рисует
+	// строку счётчиков из ЭТОГО ответа; страница «Медиа» берёт те же числа из
+	// /api/v1/media/backends, поэтому отдельный запрос к /api/v1/metrics панели
+	// не нужен. nil означает «в кластере нет media_gen» — панель в этом случае
+	// не рисуется вовсе.
+	Media *MediaPoolMetrics `json:"media,omitempty"`
+
 	// GPUMaxTemp — порог температуры GPU (в °C) из конфигурации ресурсов
 	// (Resources.GPU.MaxTemperature, env LB_GPU_MAX_TEMP).
 	//

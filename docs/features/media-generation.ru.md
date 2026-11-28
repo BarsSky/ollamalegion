@@ -1,8 +1,12 @@
 # Медиа-генерация (музыка/3D): медиа-бэкенд `media_gen`
 
-> **Версия:** 1.0 (2026-11-25) · **Статус:** костяк интегрирован (тип, маршрутизация,
-> саморегистрация, профиль compose `media`); движки подключаются на фазах B1/C1
-> **Связанные документы:** [`2026-11-25-finetune-and-media-backends.md`](../plans/2026-11-25-finetune-and-media-backends.md) (план и экономика), [`image-generation.ru.md`](image-generation.ru.md) (шаблон класса бэкендов), [`backend-type-isolation.ru.md`](../architecture/backend-type-isolation.ru.md) (правило «явный признак запроса»), [`gguf-reexport.ru.md`](../operations/gguf-reexport.ru.md) (прецедент опционального профиля)
+> **Версия:** 1.2 (2026-11-27) · **Статус:** бэкенд интегрирован (тип,
+> маршрутизация, саморегистрация, профиль compose `media`, гейт VRAM, страница
+> WebUI, счётчики в метриках и Monitor); слой движков собран — каталог,
+> HTTP-адаптер, фейковый движок и ACE-Step-совместимый python-мок, сами движки
+> ACE-Step/Hunyuan3D выключены до сборки их образов
+> **Связанные документы:** [`media-engines.ru.md`](media-engines.ru.md) (каталог
+> движков и протокол `http_json`), [`2026-11-25-finetune-and-media-backends.md`](../plans/2026-11-25-finetune-and-media-backends.md) (план и экономика), [`image-generation.ru.md`](image-generation.ru.md) (шаблон класса бэкендов), [`backend-type-isolation.ru.md`](../architecture/backend-type-isolation.ru.md) (правило «явный признак запроса»), [`gguf-reexport.ru.md`](../operations/gguf-reexport.ru.md) (прецедент опционального профиля)
 
 ## 1. Что это
 
@@ -10,6 +14,11 @@
 ничего общего с текстовым пулом: свой порт (18096), свой каталог моделей, свой
 async-контракт. Текст и картинки на него не попадают, и наоборот — маршрутизация
 только по явному признаку пути.
+
+Внутри воркера два слоя: **контракт задания** (очередь, прогресс, отмена,
+артефакты — этот документ) и **слой движков** (какой движок считает и как он общается
+с воркером — [`media-engines.ru.md`](media-engines.ru.md)). Второй слой добавлен,
+чтобы движок можно было заменить правкой каталога, а не кода воркера.
 
 | Поверхность | Порт | Пути | Кто ходит |
 |---|---|---|---|
@@ -50,6 +59,13 @@ curl -s -H "X-API-Token: $TOKEN" http://localhost:18081/api/v1/backends \
 | `DELETE /v1/media/jobs/{id}` | отмена: `queued` мгновенно, `running` — по контексту задания |
 | `GET /v1/media/artifacts/{id}/{name}` | файл (WAV/GLB/JSON), Range поддерживается |
 | `GET /v1/media/capabilities` | движки, модели, лимиты, форматы |
+| `GET /api/media/engines` | движки с живой health-пробой (диагностика) |
+| `POST /api/media/engines/{id}/load\|unload` | загрузка/выгрузка модели (501, если движок не управляет) |
+
+Поле `model` понимает четыре записи — `движок/модель`, id модели, id движка или
+пусто (модель по умолчанию). Неизвестная модель — `400` с перечнем доступного, без
+молчаливой подмены. Подробности и протокол общения с движком —
+[`media-engines.ru.md`](media-engines.ru.md) §3–§4.
 
 Пример сквозного прогона через балансер:
 
@@ -73,7 +89,7 @@ curl -s -H "X-API-Token: $TOKEN" -o out.wav "$LB/v1/media/artifacts/$JOB/output.
 
 | Метод и путь | Что делает |
 |---|---|
-| `GET /api/v1/media/backends` | список бэкендов `media_gen` (id, host, mediaPort, status) |
+| `GET /api/v1/media/backends` | список бэкендов `media_gen` (id, host, mediaPort, status) **и `requests`** — счётчики пула |
 | `GET /api/v1/media/capabilities?backend=` | движки/лимиты выбранного бэкенда |
 | `POST /api/v1/media/jobs?backend=` | постановка задания → `202` |
 | `GET /api/v1/media/jobs/{id}?backend=` | статус, прогресс, артефакты |
@@ -83,6 +99,11 @@ curl -s -H "X-API-Token: $TOKEN" -o out.wav "$LB/v1/media/artifacts/$JOB/output.
 Без `?backend=` берётся первый здоровый `media_gen`; явный id проверяется на тип
 (опечатка не отправит медиа-запрос в текстовый воркер). Эти ручки под
 `AuthMiddleware` + `RateLimitMiddleware`, как image-поверхность.
+
+Поле `requests` в ответе `GET /api/v1/media/backends` — те же счётчики, что
+отдаёт `GET /api/v1/metrics` → `media.requests` и `GET /api/v1/cluster` →
+`media.requests`: это ОДИН снимок (`balancer.MediaStatsSnapshot`), а не три копии.
+Страница «Медиа» и Monitor читают его и подписывают одной строкой (см. §5).
 
 ## 4. Профиль compose `media`
 
@@ -108,26 +129,43 @@ docker compose -f deployments/docker-compose.stack.yml --profile media down
 | `MEDIA_MAX_JOBS` | 8 | максимум одновременных заданий |
 | `MEDIA_BALANCER_TOKEN` | токен стека | токен для регистрации/вызовов |
 | `MEDIA_REGISTER_DISABLE` | false | выключить саморегистрацию |
+| `MEDIA_ENGINE_CATALOG` | `config/media-engine-catalog.json` в образе | путь к каталогу движков; без каталога воркер поднимается на встроенной синтетике (`source: builtin`) |
+| `MEDIA_ACE_STEP_TOKEN`, `MEDIA_HUNYUAN3D_TOKEN` | пусто | токены движков; имена переменных объявлены в каталоге полем `tokenEnv` |
 
 Артефакты лежат в named volume `ol-media-artifacts` (`/app/data/media` в
 контейнере): переживают пересоздание и не раздувают слой образа.
 
 ## 5. Ограничения текущей фазы
 
-- **Движков нет.** Работает синтетический генератор (валидные WAV/GLB) — он
-  доказывает контракт, очередь, отмену и артефакты. ACE-Step 1.5 (музыка) и
-  Hunyuan3D (3D) подключаются отдельными образами на фазах B1/C1 и не меняют
-  контракт.
-- **Нет VRAM-гейта и сосуществования с текстом.** На одной карте запускать
-  медиа-воркер и текстовый инференс одновременно нельзя — 8 ГБ не хватит на
-  «9B Q4 + движок». Гейт `balancing.media` — фаза B1.
-- **Нет страницы WebUI.** Управление — через API (`/api/v1/backends`) и curl;
-  страница и пункт меню появятся после стабилизации параллельной разработки
-  (правка `webui/index.html`, i18n и visual-базлайнов).
-- **Нет метрик в Monitor.** Счётчики медиа-запросов — фаза B1 вместе с гейтом.
-- **Отмена в полёте** зависит от движка: пока задание синтетическое, отмена
-  работает; у реального движка (ACE-Step) она может быть недоступна — честно
-  сообщать `cancel_generating: false` в capabilities.
+- **Настоящих движков нет.** Работает синтетический движок (валидные WAV/GLB):
+  он доказывает контракт, очередь, отмену, артефакты и весь путь через слой
+  движков. ACE-Step 1.5 (музыка) и Hunyuan3D (3D) объявлены в каталоге
+  (`config/media-engine-catalog.json`) и **выключены** до сборки их образов
+  (фазы B0/C0); включение — `enabled: true` и поднятый движок, без правок кода.
+- **VRAM-гейт есть.** `balancing.media` + `types.DecideMediaVRAM`: балансер берёт
+  оценку из `limits.vramEstimateMb` в `capabilities` воркера и отказывает до
+  запуска прогона (`503` с `required_mb/free_mb/headroom_mb`), а занятую карту
+  придерживает локом (`429 media_gpu_busy`). На одной карте медиа-воркер и
+  текстовый инференс одновременно не уживаются — это по-прежнему надо разносить
+  профилями.
+- **Страница WebUI есть** («Медиа», RU/EN, гейт по наличию `media_gen`):
+  список бэкендов, форма задания, статус, плеер WAV и превью GLB по ссылке.
+  Выбора движка в форме пока нет — форма работает на модели по умолчанию.
+- **Метрики видны в трёх местах, источник один.** Счётчики медиа-запросов
+  (`total/ok/failed/rejected`) отдаются в `GET /api/v1/media/backends`
+  (`requests`), в `GET /api/v1/metrics` (`media.requests` + `media.gate` —
+  политика гейта и число удерживаемых локов карт) и в `GET /api/v1/cluster`
+  (`media.requests`; Monitor берёт числа из этого ответа, без второго запроса).
+  Страница «Медиа» рисует строку «Запросы: всего · успешно · ошибок ·
+  отклонено» под списком бэкендов, Monitor — панель «🎵 Запросы медиа-бэкендов»,
+  которая появляется только при наличии `media_gen`.
+  `rejected` растёт по **обеим** веткам гейта: занятая карта (`429
+  media_gpu_busy`) и нехватка VRAM (`503`). До этой правки вторая ветка не
+  считалась — самый частый на 8 ГБ отказ не попадал в числа.
+  Метрик по движкам (rps, время прогона, отказы по кодам) по-прежнему нет.
+- **Отмена в полёте зависит от движка.** Для синтетики отмена работает; движок
+  объявляет `cancelGenerating`, и если он не умеет прерывать расчёт, клиенту это
+  видно в `capabilities` (подробности — `media-engines.ru.md` §4.3).
 
 ## 6. Диагностика
 
@@ -136,8 +174,12 @@ docker compose -f deployments/docker-compose.stack.yml --profile media down
 curl -s http://localhost:18096/health
 curl -s -H "X-API-Token: $TOKEN" http://localhost:18096/api/version
 
-# что умеет и какие лимиты
+# что умеет: движки, модели, лимиты. Поле source говорит, на чём воркер
+# поднялся: builtin (синтетика) или catalog:<путь>
 curl -s -H "X-API-Token: $TOKEN" http://localhost:18096/api/media/capabilities | jq .
+
+# движки и их живая health-проба (ready | unreachable | disabled)
+curl -s -H "X-API-Token: $TOKEN" http://localhost:18096/api/media/engines | jq .
 
 # запись бэкенда и её статус
 curl -s -H "X-API-Token: $TOKEN" http://localhost:18081/api/v1/backends \
@@ -147,18 +189,25 @@ curl -s -H "X-API-Token: $TOKEN" http://localhost:18081/api/v1/backends \
 Живые проверки без Docker и без GPU:
 
 ```powershell
-# контракт воркера (10 проверок)
+# контракт воркера на синтетике (10 проверок)
 powershell -ExecutionPolicy Bypass -File scripts\media-e2e-smoke.ps1
-# сквозная интеграция: воркер → балансер → /v1/media/* (9 проверок)
+# сквозная интеграция: воркер → балансер → /v1/media/*, счётчики в метриках (16 проверок)
 powershell -ExecutionPolicy Bypass -File scripts\media-balancer-e2e-smoke.ps1
+# слой движков: воркер → внешний HTTP-движок (13 проверок)
+powershell -ExecutionPolicy Bypass -File scripts\media-engines-e2e-smoke.ps1
+# контракт движка на PYTHON-моке без GPU (11 проверок): не-потоковый ответ,
+# done без артефактов, 501 на /load, отмена в полёте
+powershell -ExecutionPolicy Bypass -File scripts\media-engines-mock-e2e-smoke.ps1
 ```
 
 ## 7. Дальше (фазы B1/C1)
 
-1. Адаптер ACE-Step 1.5: питон-движок в отдельном образе, воркер зовёт его по HTTP;
-   каталог движков JSON, чтобы второй движок был правкой каталога.
-2. Гейт VRAM/сосуществования (`balancing.media`, копия `image_policy`) и метрики
-   в Monitor.
-3. Страница WebUI «Медиа-модели»: очередь, плеер, превью GLB — по образцу
-   `image-page.js`, гейт по наличию `media_gen`.
-4. 3D: Hunyuan3D-адаптер и превью через `<model-viewer>`.
+1. Образ и адаптер ACE-Step 1.5 (питон-движок отдельным контейнером);
+   слой для этого уже готов — работа идёт каталогом, а не кодом воркера
+   (`media-engines.ru.md` §7), а протокол проверен на python-моке
+   (`tools/mock-media-engine`, тот же §4 — рабочий образец для адаптера).
+2. Метрики по движкам: время прогона, доля отказов по кодам движка (счётчики
+   запросов балансера уже видны — см. §5).
+3. Выбор движка и модели в форме страницы «Медиа» (сейчас — модель по
+   умолчанию).
+4. 3D: образ Hunyuan3D, включение каталогом, превью через `<model-viewer>`.

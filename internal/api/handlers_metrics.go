@@ -42,6 +42,12 @@ func (s *Server) metricsHandler(w http.ResponseWriter, r *http.Request) {
 		// строкой в логе — по метрикам нельзя было понять, работает ли она.
 		// `duplicateRisk: true` означает, что политика выключила подавление.
 		"autoContinue": s.proxy.AutoContinueMetricsSummary(),
+		// R-Media (2026-11-27): счётчики медиа-пула (total/ok/failed/rejected)
+		// и действующая политика VRAM-гейта. До этой правки медиа-числа были
+		// видны ТОЛЬКО в /api/v1/media/backends (её читает страница «Медиа»):
+		// внешний наблюдатель, собиравший /api/v1/metrics, не видел медиа вовсе
+		// и не мог отличить «генераций не было» от «подсистемы нет».
+		"media": s.proxy.MediaMetricsSummary(),
 	})
 }
 

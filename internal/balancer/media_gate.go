@@ -83,6 +83,7 @@ func tryAcquireMediaGPU(key string, ttl time.Duration) bool {
 	mediaLocks.expires[key] = now.Add(ttl)
 	return true
 }
+
 // mediaGenerationSubmit — запросы, которые РЕАЛЬНО запускают генерацию.
 // GET/DELETE и capabilities гейтить нельзя: иначе оператор не смог бы снять
 // статус или отменить задание при занятой карте.
@@ -204,6 +205,10 @@ func (mr *MediaRouter) mediaGate(w http.ResponseWriter, r *http.Request, backend
 		"backend", backendID, "code", verdict.ReasonCode,
 		"required_mb", verdict.RequiredMB, "free_mb", verdict.FreeMB,
 		"headroom_mb", verdict.HeadroomMB, "free_source", freeSrc)
+	// Счётчик отказа: тот же довод, что у лока карты выше. Без инкремента в этой
+	// ветке «rejected» показывал бы только занятую карту, а отказ по нехватке
+	// VRAM (самый частый на 8 ГБ) в метриках не появлялся бы вообще.
+	mediaCountRejected()
 	w.Header().Set("Retry-After", "30")
 	writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
 		"error": map[string]interface{}{

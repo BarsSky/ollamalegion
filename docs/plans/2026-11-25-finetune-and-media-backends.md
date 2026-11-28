@@ -714,7 +714,46 @@ docker compose -f deployments/docker-compose.stack.yml --profile full config --s
 | документация | [`docs/features/media-generation.ru.md`](../features/media-generation.ru.md) |
 | проверки | `go vet` чисто; `pkg/types`, `internal/config`, `internal/api` зелёные; новые тесты маршрутизации; `check-image-tags.ps1` OK; `compose --profile full` не изменился (4 сервиса), `--profile media` → только mediaworker; сквозной смоук `scripts/media-balancer-e2e-smoke.ps1` — **9/9** (саморегистрация → healthy → job через `/v1/media/*` → WAV → 401 без токена) |
 
-**Не сделано (осознанно, следующие фазы):** перевод текстов страницы «Медиа» на en (в первом срезе тексты русские, `data-i18n` не ставились — только `header.media` в обоих словарях), VRAM-гейт `balancing.media`, метрики медиа-запросов в Monitor, адаптеры движков (ACE-Step/Hunyuan3D), compose-интеграция тренера (пока отдельный `docker-compose.trainer.yml`).
+**На момент первого среза (2026-11-25) осознанно не сделано было:** перевод текстов страницы «Медиа» на en (в первом срезе тексты русские, `data-i18n` не ставились — только `header.media` в обоих словарях), VRAM-гейт `balancing.media`, метрики медиа-запросов в Monitor, адаптеры движков (ACE-Step/Hunyuan3D), compose-интеграция тренера (пока отдельный `docker-compose.trainer.yml`).
+
+**Обновление статуса (2026-11-27).** Точка возобновления на сегодня:
+
+| Слой | Состояние |
+|---|---|
+| WebUI | страница «Медиа» сделана (`webui/js/modules/media-page.js`, навигация и форма в `webui/index.html`, ключи `media.*` в `ru.js`/`en.js`, гейт по наличию `media_gen`) |
+| VRAM-гейт | сделан: `internal/balancer/media_gate.go` + `pkg/types.DecideMediaVRAM` (+ тесты), оценка из `capabilities.limits.vramEstimateMb`, лок карты `429 media_gpu_busy` |
+| Метрики | счётчики `total/ok/failed/rejected` в `internal/balancer/media_stats.go`, отдаются в `GET /api/v1/media/backends`; на странице и в Monitor на этот момент ещё не рисуются — **закрыто ниже, в «Продолжении 2026-11-27»** |
+| Слой движков | собран: каталог `config/media-engine-catalog.json`, пакет `internal/mediaengine` (каталог+валидация, встроенная синтетика, HTTP-адаптер `http_json`, служебная поверхность `/api/media/engines`), эталонный движок `cmd/mediaengine-fake`, общие писатели артефактов `internal/genartifact`. ACE-Step и Hunyuan3D объявлены в каталоге и **выключены** до сборки образов |
+| Проверки | `media-e2e-smoke.ps1` 10/10, `media-balancer-e2e-smoke.ps1` 13/13, `media-engines-e2e-smoke.ps1` 13/13, `go test -race` по `internal/mediaengine`, `internal/genartifact`, `internal/genapi`, `internal/genjob`, `pkg/types` |
+
+Документация слоя движков — [`docs/features/media-engines.ru.md`](../features/media-engines.ru.md)
+(каталог, протокол `http_json`, порядок подключения настоящего движка, ловушки).
+
+**Продолжение 2026-11-27 (вторая половина дня).** Закрыты четыре пункта списка
+«что осталось»:
+
+| Слой | Состояние |
+|---|---|
+| Метрики медиа | счётчики пула теперь в трёх местах из ОДНОГО снимка: `GET /api/v1/media/backends` (`requests`), `GET /api/v1/metrics` (`media.requests` + `media.gate`), `GET /api/v1/cluster` (`media.requests`, тип `types.MediaPoolMetrics`). Страница «Медиа» рисует строку счётчиков, Monitor — панель «🎵 Запросы медиа-бэкендов» (ключи `monitor.mediaRequests.*`), обе появляются только при наличии `media_gen` |
+| `rejected` | инкремент добавлен во ВТОРУЮ ветку гейта (`503` нехватки VRAM). До правки считалась только занятая карта (`429`), то есть самый частый на 8 ГБ отказ не попадал в метрики. Тест `media_stats_test.go` фиксирует обе ветки |
+| Движки | `tools/mock-media-engine` — ACE-Step-совместимый мок на python3 (стандартная библиотека), вторая независимая реализация протокола `http_json`; `scripts/media-engines-mock-e2e-smoke.ps1` — 11 проверок без GPU (один JSON-объект вместо NDJSON, `done` без артефактов, `501` на `/load`, отмена в полёте при потоке) |
+| Тренер | VRAM-гейт в воркере: `internal/traingate` + `pkg/types.DecideTrainVRAM` + хук `genapi.Config.Admit` (400 важнее 503, 503 — до очереди); torch-образ `docker/trainer/Dockerfile` (цели `light` и `torch`, identity R486); сервис `trainer` в `deployments/docker-compose.stack.yml` (профиль `train`, GPU-reservation, named volumes); `scripts/trainer-e2e-smoke.ps1` — 13 проверок, включая `503 insufficient_vram` и пустую очередь после отказа |
+
+Документ тренера — [`docs/operations/trainer.ru.md`](../operations/trainer.ru.md).
+
+**Следующая работа (в порядке плана):** образ и адаптер ACE-Step 1.5 (B0 → B1,
+работа идёт каталогом), выбор движка в форме страницы, образ Hunyuan3D (C0 → C1),
+адаптер Unsloth для тренера (A1) и вкладка обучения в WebUI (A2). Общий файл
+`deployments/.env.example` и `release-manifest.json` по-прежнему трогает другой
+поток: при коммите сверять дифф.
+
+**Известный долг медиа-слоя.** Сообщения воркера и движков — русские литералы в
+`fmt.Errorf`/`errors.New` (как и во всём медиа-воркере), поэтому `scripts/i18n-scan.py`
+считает их непереведёнными: на HEAD было 256, после слоя движков 290. Гейт
+`run-checks.ps1` при этом был красным **до** этой работы (бюджет 0, факт 256) — то
+есть это долговая позиция, а не регрессия одного раунда. Перенос сообщений медиа в
+`internal/i18n` (по образцу `messages_sdworker.go`) — отдельная задача вместе с
+переводом страницы «Медиа».
 
 **Чего делать нельзя, пока идёт параллельная разработка:** править `.env.example` и `release-manifest.json` (их меняет другой поток; в этой интеграции `.env.example` правился аддитивно — при коммите сверять дифф), запускать новые compose-файлы без фиксированного `name:`, поднимать тренер на GPU одновременно со стендом, добавлять пункт меню WebUI до отдельного PR (visual-базлайны и i18n-сторожа).
 

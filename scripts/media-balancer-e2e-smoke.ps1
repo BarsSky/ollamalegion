@@ -254,6 +254,40 @@ try {
     $bytes2 = [IO.File]::ReadAllBytes($wav2)
     $magic2 = if ($bytes2.Length -ge 4) { [Text.Encoding]::ASCII.GetString($bytes2, 0, 4) } else { '' }
     Check 'M12 артефакт через админ-API' ($magic2 -eq 'RIFF') "magic=$magic2 size=$($bytes2.Length)"
+
+    # --- M13-M15: счётчики медиа в общих эндпоинтах состояния (R-Media) ---
+    # ЗАЧЕМ ЖИВАЯ ПРОВЕРКА, А НЕ ТОЛЬКО ЮНИТ. Юнит фиксирует, что блок есть; этот
+    # сквозной сценарий доказывает, что счётчики РАСТУТ от реальных запросов
+    # (M4/M10 их насчитали) и что /api/v1/metrics и /api/v1/cluster отдают ОДИН
+    # снимок, а не две независимые копии, которые разъедутся на первом же
+    # рефакторе.
+    $met = $null
+    $mreq = $null
+    $mr = Invoke-Http -Url "$api/api/v1/metrics"
+    try { $met = $mr.Body | ConvertFrom-Json } catch { }
+    if ($met -and $met.media) { $mreq = $met.media.requests }
+    Check 'M13 /api/v1/metrics → media.requests растут' `
+        ($mr.Status -eq 200 -and $mreq -and $mreq.total -ge 2 -and $mreq.ok -ge 2 -and $null -ne $mreq.rejected) `
+        "total=$($mreq.total) ok=$($mreq.ok) failed=$($mreq.failed) rejected=$($mreq.rejected)"
+
+    $mgate = $null
+    if ($met -and $met.media) { $mgate = $met.media.gate }
+    Check 'M14 /api/v1/metrics → политика гейта' `
+        ($mgate -and $mgate.headroomMb -gt 0 -and $null -ne $mgate.gateDisabled -and $null -ne $mgate.activeGpuLocks) `
+        "headroom=$($mgate.headroomMb) disabled=$($mgate.gateDisabled) locks=$($mgate.activeGpuLocks)"
+
+    $cl = $null
+    $node = $null
+    $cr = Invoke-Http -Url "$api/api/v1/cluster"
+    try { $cl = $cr.Body | ConvertFrom-Json } catch { }
+    if ($cl) { $node = $cl.media }
+    # Снимок один: total в кластере обязан совпасть с только что прочитанным.
+    # Между двумя вызовами медиа-запросов не было (идёт опрос /health и
+    # админ-API), поэтому расхождение = две копии счётчика.
+    Check 'M15 /api/v1/cluster → узел media = метрикам' `
+        ($cr.Status -eq 200 -and $node -and $node.backends -ge 1 -and
+         $node.requests.total -eq $mreq.total) `
+        "backends=$($node.backends) cluster.total=$($node.requests.total) metrics.total=$($mreq.total)"
 } finally {
     foreach ($p in @($workerProc, $balProc)) {
         if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }

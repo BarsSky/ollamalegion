@@ -369,6 +369,13 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 	// p.mu.RLock повторный filterBackendsByType рискует самоблокировкой RWMutex.
 	state.Image = p.imagePoolMetricsFrom(state.Backends)
 
+	// --- R-Media (2026-11-27): агрегат медиа-запросов ---
+	// Та же причина, что у image выше: Monitor опрашивает /api/v1/cluster.
+	// Источник видимости — счётчик типов ДО фильтрации по эффективному типу:
+	// на смешанном стенде медиа-строки могут выпасть из state.Backends, а
+	// счётчики при этом обязаны остаться видимыми.
+	state.Media = mediaPoolMetricsFrom(state.BackendTypeCounts)
+
 	return state
 }
 

@@ -23,6 +23,12 @@ services:
     build:
       context: ..
       dockerfile: docker/trainer/Dockerfile
+      # light — контракт без GPU (~30 МБ, сборка секунды). Настоящий образ с
+      # torch собирается целью `torch` (8–12 ГБ, 15–25 мин) и подключён сервисом
+      # `trainer` в docker-compose.stack.yml (профиль train). Держать dev-проект
+      # на лёгкой цели — чтобы `up -d --build` не тянул 2.5 ГБ колёс ради
+      # проверки очереди.
+      target: light
     profiles: ["train"]
     container_name: ol-trainer-dev
     restart: unless-stopped
@@ -38,6 +44,12 @@ services:
       - TRAINER_MAX_JOBS=${TRAINER_MAX_JOBS:-1}
       - TRAINER_MOCK_STEPS=${TRAINER_MOCK_STEPS:-10}
       - TRAINER_MOCK_DELAY_MS=${TRAINER_MOCK_DELAY_MS:-60}
+      # VRAM-гейт: в dev-режиме потребность не задана, значит гейт мягкий (не
+      # мешает проверять контракт на машине без карты). Значения — как в
+      # stack.yml, чтобы поведение не расходилось между файлами.
+      - TRAINER_VRAM_GATE=${TRAINER_VRAM_GATE:-true}
+      - TRAINER_VRAM_REQUIRED_MB=${TRAINER_VRAM_REQUIRED_MB:-0}
+      - TRAINER_VRAM_STRICT=${TRAINER_VRAM_STRICT:-false}
     volumes:
       # Прогоны — named volume, НЕ bind-mount Windows: датасет читается
       # многократно, а bind даёт 11-30 МиБ/с (gguf-reexport.ru.md §9).

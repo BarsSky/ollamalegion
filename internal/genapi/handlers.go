@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 
 	"ollama-loadbalancer/internal/genjob"
@@ -40,6 +41,28 @@ type Spec struct {
 // «model не задан» должен доходить до клиента, а не тонуть в общем 500.
 type Factory func(body map[string]any) (Spec, error)
 
+// Refusal — отказ допуска ДО постановки задания (R-Train 2026-11-27).
+//
+// ЗАЧЕМ ХУК, А НЕ ПРОВЕРКА ВНУТРИ WORK. Гейт VRAM отвечает «хватит ли карты»
+// мгновенно; ставить задание в очередь и валить его там значило бы показать
+// клиенту 202, а через секунду — failed в карточке. Для 202-контракта это ложь:
+// клиент уже считает, что работа принята.
+//
+// Status/Code/Message/Hint — форма ошибки; RetryAfter > 0 добавляет заголовок
+// Retry-After; Fields попадают в объект error рядом с кодом (числа VRAM).
+type Refusal struct {
+	Status     int
+	Code       string
+	Message    string
+	Hint       string
+	RetryAfter int
+	Fields     map[string]any
+}
+
+// Admit — допуск нового задания. nil означает «можно»; nil-функция означает
+// «хоста не интересует» (медиа-воркер так и живёт: его гейт на стороне сервера).
+type Admit func() *Refusal
+
 // Config — параметры поверхности. Prefix задаётся без хвостового слэша
 // ("/api/media"), Kind попадает в карточку задания.
 type Config struct {
@@ -49,6 +72,8 @@ type Config struct {
 	Store        *genjob.Store
 	Capabilities func() map[string]any
 	Factory      Factory
+	// Admit — необязательный гейт допуска (VRAM тренера). nil = без гейта.
+	Admit Admit
 }
 
 type handler struct {
@@ -159,6 +184,31 @@ func (h *handler) createJob(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
+	}
+	// Гейт допуска — ПОСЛЕ разбора тела (400 на опечатку в модели важнее 503:
+	// иначе оператор правит «нехватку VRAM» там, где дело в имени модели) и ДО
+	// создания задания (иначе 202 соврёт о приёме работы).
+	if h.cfg.Admit != nil {
+		if refusal := h.cfg.Admit(); refusal != nil {
+			status := refusal.Status
+			if status == 0 {
+				status = http.StatusServiceUnavailable
+			}
+			if refusal.RetryAfter > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfter))
+			}
+			payload := map[string]any{}
+			for k, v := range refusal.Fields {
+				payload[k] = v
+			}
+			payload["code"] = refusal.Code
+			payload["message"] = refusal.Message
+			if refusal.Hint != "" {
+				payload["hint"] = refusal.Hint
+			}
+			writeJSON(w, status, map[string]any{"error": payload})
+			return
+		}
 	}
 	model, _ := body["model"].(string)
 	job, err := h.cfg.Store.Create(spec.Kind, model, body)

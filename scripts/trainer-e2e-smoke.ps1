@@ -167,6 +167,71 @@ try {
         $lj = ((Invoke-Http -Url "$base/api/train/jobs/$($longJob.id)" -Headers $headers).Body | ConvertFrom-Json)
     } while (($lj.state -ne 'canceled') -and ((Get-Date) -lt $deadline))
     Check 'T9 прогон canceled' ($lj.state -eq 'canceled') "state=$($lj.state)"
+
+    # --- VRAM-гейт (R-Train 2026-11-27) -------------------------------------
+    # Гейт проверяется ОТДЕЛЬНЫМ процессом с подменой свободной VRAM
+    # (TRAINER_FREE_VRAM_MB): так отказ виден без GPU и без nvidia-smi. Без
+    # подмены и без TRAINER_VRAM_REQUIRED_MB гейт мягкий — именно поэтому
+    # основной процесс выше работает как раньше (ни одной проверки не сломано).
+    $gateProc = $null
+    try {
+        $gatePort = Get-FreePort ($Port + 1)
+        $gateBase = "http://127.0.0.1:$gatePort"
+        $gateRuns = Join-Path $WorkDir 'runs-gate'
+        New-Item -ItemType Directory -Force -Path $gateRuns | Out-Null
+        # 4000 свободно, нужно 8000 + 1024 запаса: отказ обязан быть ДО очереди.
+        $env:TRAINER_VRAM_GATE = 'true'
+        $env:TRAINER_VRAM_REQUIRED_MB = '8000'
+        $env:TRAINER_VRAM_HEADROOM_MB = '1024'
+        $env:TRAINER_FREE_VRAM_MB = '4000'
+        $gateOut = Join-Path $WorkDir 'trainer-gate.out.log'
+        $gateErr = Join-Path $WorkDir 'trainer-gate.err.log'
+        $gateProc = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden `
+            -ArgumentList @('-port', $gatePort, '-runs-dir', $gateRuns, '-mock-steps', '2', '-mock-delay-ms', '10', '-max-active', '1') `
+            -RedirectStandardOutput $gateOut -RedirectStandardError $gateErr
+        if (-not (Wait-Health $gatePort)) { throw "тренер с гейтом не поднялся: см. $gateErr" }
+
+        $r = Invoke-Http -Url "$gateBase/api/train/capabilities" -Headers $headers
+        $gcaps = $r.Body | ConvertFrom-Json
+        Check 'T10 capabilities: состояние vramGate' `
+            ($r.Status -eq 200 -and $gcaps.vramGate -and $gcaps.vramGate.enabled -eq $true -and
+             $gcaps.limits.vramRequiredMb -eq 8000 -and $gcaps.vramGate.freeMb -eq 4000) `
+            "required=$($gcaps.limits.vramRequiredMb) free=$($gcaps.vramGate.freeMb) source=$($gcaps.vramGate.freeSource)"
+
+        $r = Invoke-Http -Method POST -Url "$gateBase/api/train/jobs" -Headers $headers -Body '{"steps":2}'
+        $refusal = $null
+        try { $refusal = $r.Body | ConvertFrom-Json } catch { $refusal = $null }
+        Check 'T11 нехватка VRAM → 503 insufficient_vram' `
+            ($r.Status -eq 503 -and $refusal.error.code -eq 'insufficient_vram' -and
+             $refusal.error.required_mb -eq 8000 -and $refusal.error.free_mb -eq 4000) `
+            "(HTTP $($r.Status)) code=$($refusal.error.code)"
+
+        # Задание не создано: 503 обязан быть ДО очереди, иначе клиент получил бы
+        # 202 и «failed» в карточке вместо внятного отказа.
+        $r = Invoke-Http -Url "$gateBase/api/train/jobs" -Headers $headers
+        $listed = $r.Body | ConvertFrom-Json
+        Check 'T12 после отказа очередь пуста' ($listed.count -eq 0) "count=$($listed.count)"
+
+        # Тот же гейт, но карты достаточно: прогон принимается.
+        Stop-Process -Id $gateProc.Id -Force -ErrorAction SilentlyContinue
+        $gateProc = $null
+        $env:TRAINER_FREE_VRAM_MB = '24000'
+        $gatePort = Get-FreePort ($gatePort + 1)
+        $gateBase = "http://127.0.0.1:$gatePort"
+        $gateProc = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden `
+            -ArgumentList @('-port', $gatePort, '-runs-dir', $gateRuns, '-mock-steps', '2', '-mock-delay-ms', '10', '-max-active', '1') `
+            -RedirectStandardOutput $gateOut -RedirectStandardError $gateErr
+        if (-not (Wait-Health $gatePort)) { throw "тренер с гейтом (достаточно VRAM) не поднялся: см. $gateErr" }
+        $r = Invoke-Http -Method POST -Url "$gateBase/api/train/jobs" -Headers $headers -Body '{"steps":2}'
+        Check 'T13 достаточно VRAM → 202' ($r.Status -eq 202) "(HTTP $($r.Status))"
+    } finally {
+        if ($gateProc -and -not $gateProc.HasExited) {
+            Stop-Process -Id $gateProc.Id -Force -ErrorAction SilentlyContinue
+        }
+        foreach ($n in @('TRAINER_VRAM_GATE', 'TRAINER_VRAM_REQUIRED_MB', 'TRAINER_VRAM_HEADROOM_MB', 'TRAINER_FREE_VRAM_MB')) {
+            Remove-Item ("Env:" + $n) -ErrorAction SilentlyContinue
+        }
+    }
 } finally {
     if ($proc -and -not $proc.HasExited) {
         Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue

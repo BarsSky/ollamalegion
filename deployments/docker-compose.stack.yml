@@ -1507,6 +1507,115 @@ services:
     profiles: ["media"]
 
   # ═══════════════════════════════════════════════════════════════════════════
+  # trainer — дообучение под домен (SFT/DPO), ОПЦИОНАЛЬНЫЙ модуль
+  # Profiles: train — и НИ ОДНОГО другого.
+  # ═══════════════════════════════════════════════════════════════════════════
+  # ПОЧЕМУ ПРОФИЛЬ, А НЕ ОБЫЧНЫЙ СЕРВИС. Тренер — ЭКСКЛЮЗИВНЫЙ владелец GPU:
+  # поднятый вместе с cppworker-gpu он подерётся за VRAM, и оба упадут по OOM
+  # (план §2.9). Поэтому `full` его не поднимает и не должен:
+  #   * `--profile train`               — поднять ТОЛЬКО тренер;
+  #   * `--profile full --profile train` — стенд + тренер (только если текстовый
+  #     воркер остановлен или живёт на другой карте);
+  #   * без профиля train ничего не меняется: сервис не создаётся, порт не
+  #     публикуется, образ не собирается.
+  #
+  # ПОЧЕМУ НЕ ОТДЕЛЬНЫЙ compose-ФАЙЛ, КАК НА ФАЗЕ 0. Отдельный
+  # `deployments/docker-compose.trainer.yml` (свой `name:`, свой dev-проект)
+  # остаётся для сборки костяка секундами; здесь — тот же сервис, но на
+  # настоящем torch-образе и в общем проекте стенда, чтобы оператору не нужно
+  # было держать в голове два compose-файла при работе с профилем train.
+  #
+  # ОБРАЗ. target: torch = nvidia/cuda runtime + python3.12 + torch (cu126) +
+  # Go-бинарь `trainer`. 8–12 ГБ, сборка 15–25 минут (колёса torch уже содержат
+  # ядра sm_86/89/90/120 — nvcc не нужен). Цель light (~30 МБ) собирается
+  # отдельным dev-файлом и этим сервисом не используется.
+  #
+  # VRAM-ГЕЙТ. Бинарь проверяет свободную VRAM (nvidia-smi) ДО постановки
+  # прогона: при нехватке — 503 insufficient_vram с числами и Retry-After, а не
+  # OOM через час работы. Потребность прогона задаёт оператор
+  # (TRAINER_VRAM_REQUIRED_MB): её знает только он — она зависит от базы,
+  # метода, батча и контекста. Пусто/0 = потребность не задана, гейт мягкий.
+  # ═══════════════════════════════════════════════════════════════════════════
+  trainer:
+    image: ${IMAGE_REGISTRY:-}ollama-legion/trainer:${TRAINER_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/trainer/Dockerfile
+      target: torch
+      args:
+        TORCH_INDEX_URL: ${TRAINER_TORCH_INDEX:-https://download.pytorch.org/whl/cu126}
+        # R486: идентичность сборки — те же обязательные args, что у остальных
+        # сервисов (стража в Dockerfile валит сборку с пустым arg).
+        SERVICE: trainer
+        VERSION: ${TRAINER_TAG:-dev}
+        IMAGE_TAG: ${TRAINER_TAG:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
+        BUILD_AUTHOR: ${BUILD_AUTHOR:-}
+    container_name: ol-stack-trainer
+    restart: unless-stopped
+    # Прогон пишет чекпоинт по шагам: SIGKILL посреди записи оставляет битый
+    # файл. Даём процессу завершиться самому (Go ловит SIGTERM, python получит
+    # его от tini).
+    stop_grace_period: 60s
+    profiles: ["train"]
+    networks: [ol-net]
+    ports:
+      # Только loopback: API тренера — для оператора и (фаза 1) балансера,
+      # наружу не публикуется. Порт хоста отдельной переменной, чтобы не путать
+      # с внутренним TRAINER_PORT=18097 (healthcheck и регистрация).
+      - "127.0.0.1:${TRAINER_PORT_HOST:-18097}:18097"
+    environment:
+      - TRAINER_PORT=18097
+      - TRAINER_RUNS_DIR=/app/data/train
+      # Тот же токен стека, что у остальных воркеров: отдельная переменная
+      # означала бы вторую правду об авторизации (R743).
+      - TRAINER_API_TOKEN=${CPPWORKER_API_TOKEN:-}
+      # Обучение эксклюзивно: один активный прогон по умолчанию.
+      - TRAINER_MAX_JOBS=${TRAINER_MAX_JOBS:-1}
+      # VRAM-гейт (internal/traingate): потребность прогона задаёт оператор.
+      # 0 = не задана -> гейт мягкий (не запрещает, только сообщает числа).
+      - TRAINER_VRAM_GATE=${TRAINER_VRAM_GATE:-true}
+      - TRAINER_VRAM_REQUIRED_MB=${TRAINER_VRAM_REQUIRED_MB:-0}
+      - TRAINER_VRAM_HEADROOM_MB=${TRAINER_VRAM_HEADROOM_MB:-1024}
+      - TRAINER_VRAM_STRICT=${TRAINER_VRAM_STRICT:-false}
+      # Подмена измерения свободной VRAM: нужна на стенде, где nvidia-smi
+      # недоступен внутри контейнера, и в проверках без GPU. Пусто = мерить.
+      - TRAINER_FREE_VRAM_MB=${TRAINER_FREE_VRAM_MB:-}
+      - NVIDIA_VISIBLE_DEVICES=all
+      - APP_VERSION=${TRAINER_TAG:-dev}
+      - LOG_LEVEL=${TRAINER_LOG_LEVEL:-info}
+    volumes:
+      # Модели — только чтение: тренер читает базу, а пишет адаптер в runs.
+      - ${MODELS_DIR:-../models}:/app/models:ro
+      # Прогоны (адаптеры, чекпоинты, run.json) — named volume: bind на Windows
+      # даёт 11–30 МиБ/с, для чтения датасета и записи чекпоинтов это приговор
+      # (gguf-reexport.ru.md §9).
+      - trainer_data:/app/data/train
+      # Кэш HF — отдельный named volume: веса баз скачиваются один раз и
+      # переживают пересоздание контейнера (иначе каждый прогон — снова 6–10 ГБ).
+      - trainer_hf_cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      # Своим бинарём: в образе нет curl, а `trainer -healthcheck` — тот же
+      # one-shot probe, что у остальных воркеров. /health отвечает и тогда,
+      # когда VRAM-гейт отказывает: «жив» и «готов принять прогон» — разные
+      # вопросы, второй отдаёт /api/train/capabilities.
+      test: ["CMD", "/app/trainer", "-healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # ═══════════════════════════════════════════════════════════════════════════
   # gguf-reexport — ре-экспорт GGUF (ОПЦИОНАЛЬНЫЙ модуль)
   # Profiles: reexport — и НИ ОДНОГО другого.
   # ═══════════════════════════════════════════════════════════════════════════
@@ -1918,3 +2027,11 @@ volumes:
   # и должно переживать пересоздание контейнера.
   reexport_jobs:
     name: ol-reexport-jobs
+  # R-Train (2026-11-27): прогоны тренера (адаптеры, чекпоинты, run.json) и кэш
+  # HF. Named volumes, а не bind-mount Windows: датасет читается многократно, а
+  # bind даёт 11–30 МиБ/с (gguf-reexport.ru.md §9). Кэш отдельным томом, чтобы
+  # веса баз не скачивались заново после пересоздания контейнера.
+  trainer_data:
+    name: ol-trainer-data
+  trainer_hf_cache:
+    name: ol-trainer-hf-cache

@@ -1570,54 +1570,75 @@
                  Видимость переключает media-page.js по наличию media_gen. -->
             <div class="page" id="media-page">
                 <div class="card">
-                    <h2 data-i18n="media.title">Медиа</h2>
-                    <p class="hint" data-i18n="media.hint">Бэкенды media_gen: музыка (WAV) и 3D (GLB). Страница появляется, когда в кластере есть медиа-бэкенд.</p>
-                    <div id="mediaBackends"></div>
-                    <!-- R-Media (2026-11-27): счётчики медиа-пула
-                         (total/ok/failed/rejected). Источник — поле requests в
-                         ответе /api/v1/media/backends: те же числа, что уходят в
-                         /api/v1/metrics → media.requests и в строку Monitor.
-                         data-i18n здесь НЕ ставится: текст собирает
-                         media-page.js с подстановкой значений (data-i18n затёр бы
-                         числа при смене языка). -->
-                    <div id="mediaRequests" class="hint"></div>
+                    <div class="card-header">
+                        <h3><i class="fas fa-music section-icon-i"></i>
+                            <span data-i18n="media.title">Медиа</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <p class="form-hint" data-i18n="media.hint">Бэкенды media_gen: музыка (WAV) и 3D (GLB). Страница появляется, когда в кластере есть медиа-бэкенд.</p>
+                        <div id="mediaBackends"></div>
+                        <!-- R-Media (2026-11-27): счётчики медиа-пула
+                             (total/ok/failed/rejected). Источник — поле requests в
+                             ответе /api/v1/media/backends: те же числа, что уходят в
+                             /api/v1/metrics → media.requests и в строку Monitor.
+                             data-i18n здесь НЕ ставится: текст собирает
+                             media-page.js с подстановкой значений (data-i18n затёр бы
+                             числа при смене языка). -->
+                        <div id="mediaRequests" class="form-hint"></div>
+                    </div>
                 </div>
                 <div class="card">
-                    <h2 data-i18n="media.new_job">Новое задание</h2>
-                    <form id="mediaJobForm">
-                        <!-- R-Media (2026-11-27): выбор движка и модели.
-                             Список собирает media-page.js из
-                             GET /api/v1/media/capabilities: там все объявленные
-                             движки, включая выключенные (status=disabled), —
-                             «есть, но не поднят» оператор должен видеть, а не
-                             выяснять по логам. Значение уходит как
-                             `движок/модель`; пусто = модель по умолчанию.
-                             data-i18n на <select> не ставится: он заполняется
-                             из JS, статической опции нет. -->
-                        <label><span data-i18n="media.model">Движок и модель</span>
-                            <select id="mediaModel"></select>
-                        </label>
-                        <div id="mediaModelHint" class="hint"></div>
-                        <label><span data-i18n="media.format">Формат</span>
-                            <select id="mediaFormat">
-                                <option value="wav" data-i18n="media.format_wav">WAV (музыка)</option>
-                                <option value="glb" data-i18n="media.format_glb">GLB (3D)</option>
-                            </select>
-                        </label>
-                        <label><span data-i18n="media.steps">Шаги</span>
-                            <input id="mediaSteps" type="number" min="1" max="100" value="3">
-                        </label>
-                        <label><span data-i18n="media.prompt">Промпт</span>
-                            <input id="mediaPrompt" type="text" data-i18n-placeholder="media.placeholder" placeholder="например: lo-fi beat, 120 bpm">
-                        </label>
-                        <button type="submit" data-i18n="media.submit">Сгенерировать</button>
-                    </form>
-                    <div id="mediaJobStatus"></div>
-                    <div id="mediaResult"></div>
+                    <div class="card-header">
+                        <h3><i class="fas fa-plus section-icon-i"></i>
+                            <span data-i18n="media.new_job">Новое задание</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="mediaJobForm">
+                            <!-- R-Media (2026-11-27): выбор движка и модели.
+                                 Список собирает media-page.js из
+                                 GET /api/v1/media/capabilities: там все объявленные
+                                 движки, включая выключенные (status=disabled), —
+                                 «есть, но не поднят» оператор должен видеть, а не
+                                 выяснять по логам. Значение уходит как
+                                 `движок/модель`; пусто = модель по умолчанию.
+                                 data-i18n на <select> не ставится: он заполняется
+                                 из JS, статической опции нет. -->
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="mediaModel" data-i18n="media.model">Движок и модель</label>
+                                    <select id="mediaModel" class="form-control"></select>
+                                    <div id="mediaModelHint" class="form-hint"></div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="mediaFormat" data-i18n="media.format">Формат</label>
+                                    <select id="mediaFormat" class="form-control">
+                                        <option value="wav" data-i18n="media.format_wav">WAV (музыка)</option>
+                                        <option value="glb" data-i18n="media.format_glb">GLB (3D)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="mediaSteps" data-i18n="media.steps">Шаги</label>
+                                    <input id="mediaSteps" class="form-control" type="number" min="1" max="100" value="3">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="mediaPrompt" data-i18n="media.prompt">Промпт</label>
+                                <input id="mediaPrompt" class="form-control" type="text" data-i18n-placeholder="media.placeholder" placeholder="например: lo-fi beat, 120 bpm">
+                            </div>
+                            <button type="submit" data-i18n="media.submit">Сгенерировать</button>
+                        </form>
+                        <div id="mediaJobStatus"></div>
+                        <div id="mediaResult"></div>
+                    </div>
                 </div>
                 <div class="card">
-                    <h2 data-i18n="media.jobs">Задания</h2>
-                    <div id="mediaJobs"></div>
+                    <div class="card-header">
+                        <h3><i class="fas fa-list section-icon-i"></i>
+                            <span data-i18n="media.jobs">Задания</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="mediaJobs"></div>
+                    </div>
                 </div>
             </div>
             <div class="page" id="virtual-models-page">

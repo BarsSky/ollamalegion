@@ -135,6 +135,54 @@ func (r *imageResources) freeVRAMFor(host string, s *imageBackendMetrics) (int, 
 	return 0, "unknown"
 }
 
+// poolFreeVRAM — свободная VRAM, когда хост не сопоставляется ни с одним
+// бэкендом с метриками. Это ШТАТНЫЙ случай контейнерного стенда: cppworker-gpu,
+// imageworker и mediaworker — разные `host` (имена контейнеров), а карта одна.
+// Без этого fallback медиа-гейт всегда видел «неизвестно» и не отказывал никогда
+// (живая проверка: оценка 8000 МБ при 7 ГБ свободных → 202 вместо 503).
+//
+// ПРАВИЛО ОДНОГО УСТРОЙСТВА. Возвращаем число только если все свежие метрики
+// называют ОДИН GPU UUID: тогда «свободно на карте» — минимум из сообщённого
+// (минимум, а не максимум: на одной карте оба числа описывают одну память, и
+// осторожное значение не пропустит прогон, которому не хватит). Два UUID и
+// больше — «не знаем»: на многокарточной машине нельзя решать за оператора,
+// какую карту получит воркер (серверного gpuIndex у медиа-бэкенда нет).
+func (r *imageResources) poolFreeVRAM() (int, string) {
+	if r == nil || r.proxy == nil {
+		return 0, ""
+	}
+	p := r.proxy
+	now := time.Now()
+	p.metricsMgr.mu.RLock()
+	defer p.metricsMgr.mu.RUnlock()
+	uuids := map[string]bool{}
+	free := 0
+	for _, bm := range p.metricsMgr.metrics {
+		if bm == nil || bm.Timestamp.IsZero() || now.Sub(bm.Timestamp) > maxTextVramSnapshotAge {
+			continue
+		}
+		for _, u := range bm.GPU.UUIDs {
+			if u != "" {
+				uuids[u] = true
+			}
+		}
+		if bm.GPU.MemoryFree > 0 {
+			f := int(bm.GPU.MemoryFree)
+			if free == 0 || f < free {
+				free = f
+			}
+		}
+	}
+	if len(uuids) != 1 || free <= 0 {
+		return 0, ""
+	}
+	var only string
+	for u := range uuids {
+		only = u
+	}
+	return free, "gpu:" + only
+}
+
 // textNeighbourFreeVRAM — available_vram_mb текстовых бэкендов того же хоста.
 //
 // ПОЧЕМУ ЭТО НЕ «ВЫДУМАННОЕ ЧИСЛО»: cppworker отдаёт в /api/models живой

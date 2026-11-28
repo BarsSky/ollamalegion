@@ -176,6 +176,15 @@ func (mr *MediaRouter) mediaGate(w http.ResponseWriter, r *http.Request, backend
 		if b := mr.proxy.GetBackend(backendID); b != nil {
 			free, freeSrc = res.freeVRAMFor(b.Host, nil)
 		}
+		if free <= 0 {
+			// FALLBACK ОДНОГО УСТРОЙСТВА (живая проверка 2026-11-28). В
+			// контейнерном стенде медиа-воркер живёт под своим host (mediaworker)
+			// и по host не сопоставляется ни с текстовым (cppworker-gpu), ни с
+			// image-воркером — при этом карта одна. Без этого fallback гейт
+			// видел «неизвестно» и не отказывал никогда: проверено живьём —
+			// оценка 8000 МБ при 7 ГБ свободных дала 202 вместо 503.
+			free, freeSrc = res.poolFreeVRAM()
+		}
 	}
 
 	verdict := types.DecideMediaVRAM(settings, required, free > 0, free, src)

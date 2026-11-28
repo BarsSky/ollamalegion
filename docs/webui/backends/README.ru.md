@@ -54,6 +54,6 @@ RPC-эндпоинт у воркера). Это его контракт, а не
 
 - [roles.md](roles.md) — роли и отложенное применение.
 - [use-off.md](use-off.md) — «не использовать бэкенд».
-- [layer-sharding.ru.md](../architecture/layer-sharding.ru.md) — как считается
+- [layer-sharding.ru.md](../../architecture/layer-sharding.ru.md) — как считается
   раскладка слоёв.
 - [webui/README.ru.md](../README.ru.md) — оглавление документации WebUI.

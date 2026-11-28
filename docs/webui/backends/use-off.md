@@ -32,5 +32,5 @@
 ## Связанные документы
 
 - [roles.md](roles.md) — роли и отложенная смена.
-- [availability-first-r493.ru.md](../architecture/availability-first-r493.ru.md) —
+- [availability-first-r493.ru.md](../../architecture/availability-first-r493.ru.md) —
   почему запрос ждёт свободный узел, а не падает сразу.

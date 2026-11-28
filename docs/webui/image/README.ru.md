@@ -53,6 +53,6 @@ WebUI не отображается (это диагностика «систе�
 - [disk-rescan.md](disk-rescan.md) — кнопка «Проверить диск».
 - [test-help.md](test-help.md) — справка по параметрам вкладки «Тест».
 - [share-bundle.md](share-bundle.md) — перенос группы на другой бэкенд.
-- [image-generation.ru.md](../features/image-generation.ru.md) — как генерация
+- [image-generation.ru.md](../../features/image-generation.ru.md) — как генерация
   устроена на балансере.
 - [webui/README.ru.md](../README.ru.md) — оглавление документации WebUI.

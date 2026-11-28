@@ -43,5 +43,5 @@
 
 - [disk-rescan.md](disk-rescan.md) — почему новая группа не видна без
   перечитывания реестра.
-- [image-bundle-transfer-r759.ru.md](../operations/image-bundle-transfer-r759.ru.md) —
+- [image-bundle-transfer-r759.ru.md](../../operations/image-bundle-transfer-r759.ru.md) —
   исходный разбор переноса.

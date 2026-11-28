@@ -54,5 +54,5 @@ API-контракт: `POST /api/v1/backends/roles`, `GET /api/v1/backends/roles
 
 - [README.ru.md](README.ru.md) — страница «Бэкенды».
 - [use-off.md](use-off.md) — «не использовать бэкенд»: другая операция, не роль.
-- [donor-update.ru.md](../operations/donor-update.ru.md) — что происходит с
+- [donor-update.ru.md](../../operations/donor-update.ru.md) — что происходит с
   донором при обновлении.

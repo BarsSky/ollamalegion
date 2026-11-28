@@ -31,5 +31,5 @@
 ## Связанные документы
 
 - [README.ru.md](README.ru.md) — страница «Image-модели».
-- [image-generation.ru.md](../features/image-generation.ru.md) — поверхности
+- [image-generation.ru.md](../../features/image-generation.ru.md) — поверхности
   API и лимиты.

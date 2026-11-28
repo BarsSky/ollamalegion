@@ -15,7 +15,7 @@
 
 ## Температура и троттлинг
 
-Порогов два, и они не связаны (подробно — [gpu-temperature-r757.ru.md](../operations/gpu-temperature-r757.ru.md)):
+Порогов два, и они не связаны (подробно — [gpu-temperature-r757.ru.md](../../operations/gpu-temperature-r757.ru.md)):
 
 | | Порог балансера (`LB_GPU_MAX_TEMP`, по умолчанию 85 °C) | Аппаратный троттлинг карты |
 |---|---|---|
@@ -52,8 +52,8 @@
 
 ## Связанные документы
 
-- [gpu-temperature-r757.ru.md](../operations/gpu-temperature-r757.ru.md) —
+- [gpu-temperature-r757.ru.md](../../operations/gpu-temperature-r757.ru.md) —
   пороги, значение, что делать.
-- [balancing-guide.ru.md](../architecture/balancing-guide.ru.md) — на что
+- [balancing-guide.ru.md](../../architecture/balancing-guide.ru.md) — на что
   балансер смотрит при выборе узла.
 - [webui/README.ru.md](../README.ru.md) — оглавление документации WebUI.

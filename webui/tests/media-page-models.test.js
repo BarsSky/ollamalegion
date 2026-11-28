@@ -177,6 +177,46 @@ check('healthSignature: меняется при смене статуса про
         'падение движка обязано менять подпись — иначе пометка не обновится');
 });
 
+// --- карточка задания: имя/формат артефакта и движок -----------------------
+// Страница больше не угадывает имя файла: движок вправе назвать его иначе, и
+// «угадал/не угадал» видно только на живом результате.
+const DONE_JOB = {
+    id: 'job-1',
+    state: 'completed',
+    model: 'ace-step-1.5/acestep-v15-turbo',
+    params: { engine: 'ace-step-1.5', format: 'flac' },
+    artifacts: [{ name: 'song.flac', format: 'flac', size: 1234 }]
+};
+
+check('jobArtifactName/Format: берём ФАКТ из карточки, а не догадку формы', function () {
+    assert.strictEqual(MediaPage.jobArtifactName(DONE_JOB), 'song.flac');
+    assert.strictEqual(MediaPage.jobArtifactFormat(DONE_JOB), 'flac');
+});
+
+check('jobArtifactName: незавершённое/пустое задание → пусто (не падаем)', function () {
+    assert.strictEqual(MediaPage.jobArtifactName({ id: 'x', state: 'running' }), '');
+    assert.strictEqual(MediaPage.jobArtifactName({ artifacts: [] }), '');
+    assert.strictEqual(MediaPage.jobArtifactName(null), '');
+    assert.strictEqual(MediaPage.jobArtifactFormat(null), '');
+});
+
+check('jobEngineName: params.engine, иначе префикс «движок/модель»', function () {
+    assert.strictEqual(MediaPage.jobEngineName(DONE_JOB), 'ace-step-1.5');
+    assert.strictEqual(MediaPage.jobEngineName({ model: 'ace-step-1.5/acestep-v15-turbo' }), 'ace-step-1.5');
+    assert.strictEqual(MediaPage.jobEngineName({ model: 'без-движка' }), '',
+        'без разделителя движка не выдумываем');
+    assert.strictEqual(MediaPage.jobEngineName(null), '');
+});
+
+check('isAudioFormat: что можно слушать в <audio>', function () {
+    ['wav', 'flac', 'mp3', 'audio', 'FLAC'].forEach(function (f) {
+        assert.strictEqual(MediaPage.isAudioFormat(f), true, f + ' обязан считаться аудио');
+    });
+    ['glb', 'obj', 'stl', '', null].forEach(function (f) {
+        assert.strictEqual(MediaPage.isAudioFormat(f), false, String(f) + ' — не аудио');
+    });
+});
+
 console.log('\nOK: ' + passed + ' проверок (media-page-models)');
 if (failures.length) {
     console.error('ПАДЕНИЯ:\n  ' + failures.join('\n  '));

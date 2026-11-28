@@ -3167,6 +3167,7 @@ window.I18N_RU = {
   "media.jobs": "Задания",
   "media.no_backend": "Нет медиа-бэкендов",
   "media.download": "Скачать результат",
+  "media.open": "открыть",
   "media.running": "Выполняется...",
   "media.completed": "Готово",
   "media.timeout": "Долго — смотрите «Задания»",

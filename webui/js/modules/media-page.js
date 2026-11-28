@@ -211,12 +211,48 @@
      * ДО ЭТОЙ ПРАВКИ было `format === 'glb' ? output.glb : output.wav`: с
      * форматами ACE-Step (flac/mp3) страница открывала бы несуществующий
      * output.wav и показывала 404 вместо результата.
+     *
+     * Теперь это только ЗАПАСНОЙ путь: настоящее имя приходит в карточке задания
+     * (job.artifacts[].name), и его отдаёт jobArtifactName.
      */
     function artifactNameFor(format) {
         var f = String(format || 'wav').toLowerCase();
         if (f === 'audio') return 'output.wav';
         if (f === 'mesh' || f === '3d') return 'output.glb';
         return 'output.' + f;
+    }
+
+    // --- карточка задания: имя/формат артефакта и движок -------------------
+    //
+    // ЗАЧЕМ ИЗ КАРТОЧКИ, А НЕ ИЗ ФОРМЫ. Движок вправе назвать файл иначе
+    // (bridge ACE-Step пишет output.<fmt>, но настоящий движок может положить
+    // song.flac). Форма знает только выбранный формат, а карточка — факт.
+
+    /** jobArtifactName — имя файла из карточки задания ('' если ещё нет). */
+    function jobArtifactName(job) {
+        var arts = (job && job.artifacts) || [];
+        return (arts[0] && arts[0].name) ? String(arts[0].name) : '';
+    }
+
+    /** jobArtifactFormat — формат артефакта из карточки (нижний регистр). */
+    function jobArtifactFormat(job) {
+        var arts = (job && job.artifacts) || [];
+        return (arts[0] && arts[0].format) ? String(arts[0].format).toLowerCase() : '';
+    }
+
+    /** jobEngineName — движок задания из params.engine или из «движок/модель». */
+    function jobEngineName(job) {
+        var params = (job && job.params) || {};
+        if (params.engine) return String(params.engine);
+        var model = String((job && job.model) || '');
+        var i = model.indexOf('/');
+        return i > 0 ? model.slice(0, i) : '';
+    }
+
+    /** isAudioFormat — можно ли слушать в браузере (<audio> умеет эти кодеки). */
+    function isAudioFormat(fmt) {
+        var f = String(fmt || '').toLowerCase();
+        return f === 'wav' || f === 'flac' || f === 'mp3' || f === 'audio';
     }
 
     /** renderModelSelect — собрать <select id="mediaModel"> из capabilities. */
@@ -426,13 +462,21 @@
                     if (box) box.textContent = (job.state || '') + ' ' + (job.progress || 0) + '%';
                     if (job.state === 'completed') {
                         if (box) box.textContent = t('media.completed', 'Готово');
-                        // Имя артефакта зависит от формата: у ACE-Step это
-                        // flac/mp3, у синтетики — wav/glb (см. artifactNameFor).
-                        var name = artifactNameFor(format);
+                        // Имя — из карточки задания (факт), формат — оттуда же:
+                        // движок мог назвать файл иначе, чем ждёт форма.
+                        var name = jobArtifactName(job) || artifactNameFor(format);
+                        var artFormat = jobArtifactFormat(job) || format;
                         var url = '/api/v1/media/artifacts/' + encodeURIComponent(id) + '/' + name +
                             '?backend=' + encodeURIComponent(backendId);
                         if (result) {
-                            result.innerHTML = '<a href="' + url + '" target="_blank" rel="noopener">' +
+                            // Аудио слушаем прямо здесь: до этой правки была
+                            // только ссылка, и «послушать песню» означало
+                            // скачать файл и найти его в загрузках.
+                            var player = isAudioFormat(artFormat)
+                                ? '<audio controls preload="none" src="' + url + '" style="width:100%;max-width:520px;display:block;margin-bottom:8px"></audio>'
+                                : '';
+                            result.innerHTML = player +
+                                '<a href="' + url + '" target="_blank" rel="noopener">' +
                                 escapeHTML(t('media.download', 'Скачать результат')) + '</a>';
                         }
                         refreshJobs();
@@ -469,8 +513,25 @@
                     return;
                 }
                 box.innerHTML = jobs.slice(0, 20).map(function (j) {
+                    // Движок/модель — из карточки: оператор видит, ЧЕМ считалось
+                    // задание, а не только его состояние.
+                    var engine = jobEngineName(j);
+                    var model = String(j.model || '');
+                    var who = engine ? ' · ' + escapeHTML(engine) : '';
+                    if (model) who += ' · ' + escapeHTML(model);
+                    var artName = jobArtifactName(j);
+                    var link = '';
+                    if (j.state === 'completed' && artName) {
+                        var artFormat = jobArtifactFormat(j) || '';
+                        // Формат в подписи: по нему понятно, слушать или скачивать.
+                        who += ' · <span class="badge">' + escapeHTML(artFormat || artName) + '</span>';
+                        var url = '/api/v1/media/artifacts/' + encodeURIComponent(j.id) + '/' +
+                            encodeURIComponent(artName) + '?backend=' + encodeURIComponent(backends[0].id);
+                        link = ' · <a href="' + url + '" target="_blank" rel="noopener">' +
+                            escapeHTML(t('media.open', 'открыть')) + '</a>';
+                    }
                     return '<div class="media-job-row">' + escapeHTML(j.id) + ' — ' + escapeHTML(j.state) +
-                        ' ' + (j.progress || 0) + '%</div>';
+                        ' ' + (j.progress || 0) + '%' + who + link + '</div>';
                 }).join('');
             });
         }).catch(function () { /* админ-API недоступен — молча */ });
@@ -548,6 +609,10 @@
         capsSignature: capsSignature,
         engineHealthMap: engineHealthMap,
         healthSignature: healthSignature,
-        artifactNameFor: artifactNameFor
+        artifactNameFor: artifactNameFor,
+        jobArtifactName: jobArtifactName,
+        jobArtifactFormat: jobArtifactFormat,
+        jobEngineName: jobEngineName,
+        isAudioFormat: isAudioFormat
     };
 })();

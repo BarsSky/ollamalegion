@@ -3109,6 +3109,7 @@ window.I18N_EN = {
   "media.jobs": "Jobs",
   "media.no_backend": "No media backends",
   "media.download": "Download result",
+  "media.open": "open",
   "media.running": "Running...",
   "media.completed": "Done",
   "media.timeout": "Taking long — see Jobs",

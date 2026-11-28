@@ -299,6 +299,18 @@ try {
         ($failj.state -eq 'failed' -and $failj.error -like '*acestep_failed*') `
         "state=$($failj.state) error=$($failj.error)"
 
+
+    # A9b: ТРАНЗИЕНТНЫЙ обрыв опроса. Живой случай (2026-11-28, настоящий ACE-Step):
+    # пока апстрим считает клип, он не принимает новое соединение, и мост убивал
+    # УСПЕШНУЮ задачу на 90-й секунде. Инъекция: два ближайших опроса обрываются
+    # БЕЗ ответа — мост обязан повторить и довести задание до completed.
+    Invoke-Http -Method POST -Url "$apiBase/mode" -Headers @{ 'Authorization' = "Bearer $UpstreamKey" } `
+        -Body '{"dropPollsNext":2}' | Out-Null
+    $r = Invoke-Http -Method POST -Url "$base/api/media/jobs" -Headers $headers -Body '{"format":"wav","steps":2}'
+    $retryJob = $r.Body | ConvertFrom-Json
+    $rj = Wait-State "$base/api/media/jobs/$($retryJob.id)" $headers 'completed' 30
+    Check 'A9b обрыв опроса апстрима → мост повторяет, задание completed' `
+        ($rj.state -eq 'completed') "state=$($rj.state) error=$($rj.error)"
     # A10–A11: жизненный цикл: load проксируется в /v1/init, unload честно 501.
     $r = Invoke-Http -Method POST -Url "$base/api/media/engines/ace-step-1.5/load" -Headers $headers -Body '{"model":"acestep-v15-turbo"}'
     Check 'A10 load → /v1/init (200)' ($r.Status -eq 200) "(HTTP $($r.Status))"

@@ -63,6 +63,28 @@ FORMAT_EXT = {"wav": "wav", "audio": "wav", "flac": "flac", "mp3": "mp3"}
 MIN_DURATION_SEC = 10
 MAX_DURATION_SEC = 600
 
+# Коды ошибок апстрима, которые ПРИ ОПРОСЕ считаются транзиентными.
+#
+# ЗАЧЕМ. Пока апстрим считает клип, он занят: новое соединение для опроса может
+# не приняться (очередь accept переполнена, IPv6-фолбэк после отказа IPv4).
+# Живой случай (2026-11-28, стенд с настоящим ACE-Step): на 90-й секунде
+# УСПЕШНОГО прогона мост получил «upstream_unreachable: Network is unreachable»
+# и убил задачу, хотя WAV был готов через 20 с. Задача у апстрима при этом жива —
+# значит ошибка связи при опросе НЕ повод её бросать. Постановка задачи
+# (`release`) остаётся фатальной: не поставили — повторять нечего.
+POLL_TRANSIENT_CODES = frozenset({
+    "upstream_unreachable",
+    "upstream_busy",
+    "upstream_bad_json",
+})
+
+
+def is_transient_poll_error(code):
+    """Транзиентная ли ошибка опроса (5xx и 429 — «сервер занят», задача жива)."""
+    if code in POLL_TRANSIENT_CODES:
+        return True
+    return code.startswith("upstream_http_5") or code == "upstream_http_429"
+
 
 class UpstreamError(Exception):
     """Ошибка обмена с ACE-Step: код для карточки задания + текст."""
@@ -409,6 +431,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             deadline = started + self.server.timeout_sec
             last_percent = -1
             item = {}
+            consecutive_poll_errors = 0
             while True:
                 if time.time() > deadline:
                     self._finish_stream(emit, {
@@ -417,10 +440,25 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     return
                 try:
                     item = self.server.upstream.query(task_id)
+                    consecutive_poll_errors = 0
                 except UpstreamError as exc:
-                    self._finish_stream(emit, {"event": "error", "code": exc.code,
-                                               "message": exc.message})
-                    return
+                    # Ошибка СВЯЗИ при опросе ≠ задача умерла (см. POLL_TRANSIENT_CODES).
+                    if not is_transient_poll_error(exc.code):
+                        self._finish_stream(emit, {"event": "error", "code": exc.code,
+                                                   "message": exc.message})
+                        return
+                    consecutive_poll_errors += 1
+                    limit = max(3, int(30.0 / max(self.server.poll_sec, 0.1)))
+                    if consecutive_poll_errors > limit:
+                        self._finish_stream(emit, {
+                            "event": "error", "code": "upstream_unavailable",
+                            "message": "ACE-Step недоступен %d опросов подряд: %s"
+                                       % (consecutive_poll_errors, exc.message)})
+                        return
+                    print("ace-step-bridge: опрос не удался (%s), повтор %d/%d"
+                          % (exc.code, consecutive_poll_errors, limit), flush=True)
+                    time.sleep(self.server.poll_sec)
+                    continue
                 status = item.get("status")
                 if status == 1:
                     break

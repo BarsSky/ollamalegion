@@ -69,6 +69,12 @@ class State(object):
         self.tasks = {}
         self.delay_ms = delay_ms
         self.fail_next = fail_next
+        # drop_polls_next: сколько ближайших ОПРОСОВ оборвать без ответа. Нужно,
+        # чтобы воспроизвести живую транзиентную ошибку моста: апстрим занят
+        # генерацией и не принимает соединение (2026-11-28, настоящий ACE-Step:
+        # «upstream_unreachable: Network is unreachable» на 90-й секунде
+        # успешного прогона, WAV готов через 20 с).
+        self.drop_polls_next = 0
         self.last_request = None
         self.models = ["acestep-v15-turbo"]
 
@@ -204,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
                     st.delay_ms = max(0, int(body["delayMs"]))
                 if body.get("failNext") is not None:
                     st.fail_next = bool(body["failNext"])
+                if body.get("dropPollsNext") is not None:
+                    st.drop_polls_next = max(0, int(body["dropPollsNext"]))
             self._ok({"status": "ok"})
         else:
             self._err(404, "unknown path " + path)
@@ -227,6 +235,17 @@ class Handler(BaseHTTPRequestHandler):
         self._ok({"task_id": task_id, "status": "queued", "queue_position": 1})
 
     def _query_result(self, body):
+        st = self.server.state
+        with st.lock:
+            drop = st.drop_polls_next > 0
+            if drop:
+                st.drop_polls_next -= 1
+        if drop:
+            # Обрыв БЕЗ ответа: клиент получит RemoteDisconnected — ровно то, что
+            # видел мост на живом стенде (upstream_unreachable). Задача при этом
+            # жива: следующий опрос ответит нормально.
+            self.close_connection = True
+            return
         ids = body.get("task_id_list") or []
         if isinstance(ids, str):
             try:

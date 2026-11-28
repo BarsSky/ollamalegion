@@ -288,6 +288,21 @@ try {
         ($cr.Status -eq 200 -and $node -and $node.backends -ge 1 -and
          $node.requests.total -eq $mreq.total) `
         "backends=$($node.backends) cluster.total=$($node.requests.total) metrics.total=$($mreq.total)"
+
+    # --- M16: то, что читает ФОРМА страницы «Медиа» (R-Media, выбор модели) ---
+    # webui/tests/media-page-models.test.js проверяет разбор, но не сервер: список
+    # движков, статусы и форматы моделей приходят именно отсюда. Расхождение
+    # (переименовали поле) не покраснит ни Go-тесты, ни e2e заданий — только
+    # страница, где список моделей молча станет пустым.
+    $capRes = Invoke-Http -Url "$api/api/v1/media/capabilities?backend=media-e2e"
+    $capData = $null
+    try { $capData = $capRes.Body | ConvertFrom-Json } catch { }
+    $capEng = @($capData.engines)[0]
+    $capModel = @($capEng.models)[0]
+    Check 'M16 /api/v1/media/capabilities → движки/модели/форматы для формы' `
+        ($capRes.Status -eq 200 -and $capEng.id -and $capEng.status -and
+         $capModel.id -and ($capModel.formats -contains 'wav')) `
+        "engine=$($capEng.id) status=$($capEng.status) model=$($capModel.id) formats=$(@($capModel.formats) -join '+')"
 } finally {
     foreach ($p in @($workerProc, $balProc)) {
         if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }

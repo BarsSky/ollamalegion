@@ -77,6 +77,226 @@
         return (v && v !== key) ? v : fallback;
     }
 
+    // ---------------------------------------------------------------------
+    // R-Media (2026-11-27): выбор движка и модели.
+    //
+    // ОТКУДА СПИСОК. `GET /api/v1/media/capabilities` (админ-поверхность: токен
+    // воркера подставляет сервер). В ответе — все объявленные движки, включая
+    // ВЫКЛЮЧЕННЫЕ (status: "disabled"): оператору нужно видеть, что движок есть,
+    // но не поднят, — иначе «почему нет ACE-Step» выясняется по логам.
+    //
+    // ЧТО УХОДИТ В ЗАДАНИЕ. Значение вида `движок/модель` — рабочая запись поля
+    // `model` (media-engines.ru.md §3). Пустой выбор = модель по умолчанию
+    // первого подходящего движка, поэтому форма работает и без capabilities.
+    // ---------------------------------------------------------------------
+
+    // DEFAULT_FORMATS — какие форматы предложить, пока capabilities не пришли.
+    // Те же, что были в разметке до этой правки: форма обязана работать без JS-
+    // ответа сервера (и это же состояние видят smoke-тесты страницы).
+    var DEFAULT_FORMATS = ['wav', 'glb'];
+
+    // Состояние выбора: подпись последнего показанного списка (чтобы раз в 15 с
+    // не сбрасывать выбор оператора) и последние capabilities.
+    var lastCapsSignature = '';
+    var capsCache = null;
+
+    /**
+     * modelOptions — плоский список моделей из capabilities.
+     * @returns {Array<{value:string,engine:string,model:string,formats:string[],
+     *                  disabled:boolean,vramMb:number,isDefault:boolean}>}
+     *
+     * Чистая функция: её проверяет webui/tests/media-page-models.test.js без DOM.
+     */
+    function modelOptions(caps) {
+        var out = [];
+        var engines = (caps && caps.engines) || [];
+        for (var i = 0; i < engines.length; i++) {
+            var e = engines[i] || {};
+            var models = e.models || [];
+            var engineOff = String(e.status || '') === 'disabled';
+            for (var j = 0; j < models.length; j++) {
+                var m = models[j] || {};
+                if (!m.id) continue;
+                out.push({
+                    value: String(e.id || '') + '/' + String(m.id),
+                    engine: String(e.id || ''),
+                    model: String(m.id),
+                    formats: (m.formats && m.formats.length) ? m.formats.slice() : DEFAULT_FORMATS.slice(),
+                    disabled: engineOff,
+                    vramMb: Number(m.vramEstimateMb || 0),
+                    isDefault: !!m.default
+                });
+            }
+        }
+        return out;
+    }
+
+    /** formatsFor — форматы выбранной модели; неизвестный выбор → дефолт. */
+    function formatsFor(caps, value) {
+        var opts = modelOptions(caps);
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i].value === value) {
+                return opts[i].formats.slice();
+            }
+        }
+        return DEFAULT_FORMATS.slice();
+    }
+
+    /** capsSignature — «изменился ли список движков/моделей/статусов». */
+    function capsSignature(caps) {
+        var parts = ((caps && caps.engines) || []).map(function (e) {
+            var models = (e.models || []).map(function (m) {
+                return m.id + ':' + (m.formats || []).join('+');
+            }).join(',');
+            return (e.id || '') + '=' + (e.status || '') + '[' + models + ']';
+        });
+        return parts.join(';');
+    }
+
+    /** formatLabel — подпись формата (ключи media.format_* объявлены в ru/en). */
+    function formatLabel(fmt) {
+        switch (String(fmt)) {
+            case 'wav': return t('media.format_wav', 'WAV (музыка)');
+            case 'glb': return t('media.format_glb', 'GLB (3D)');
+            case 'flac': return t('media.format_flac', 'FLAC (без потерь)');
+            case 'mp3': return t('media.format_mp3', 'MP3 (сжатый)');
+            default: return String(fmt || '').toUpperCase();
+        }
+    }
+
+    /**
+     * artifactNameFor — имя артефакта задания по формату.
+     *
+     * ДО ЭТОЙ ПРАВКИ было `format === 'glb' ? output.glb : output.wav`: с
+     * форматами ACE-Step (flac/mp3) страница открывала бы несуществующий
+     * output.wav и показывала 404 вместо результата.
+     */
+    function artifactNameFor(format) {
+        var f = String(format || 'wav').toLowerCase();
+        if (f === 'audio') return 'output.wav';
+        if (f === 'mesh' || f === '3d') return 'output.glb';
+        return 'output.' + f;
+    }
+
+    /** renderModelSelect — собрать <select id="mediaModel"> из capabilities. */
+    function renderModelSelect(caps) {
+        var sel = byId('mediaModel');
+        if (!sel) return;
+        var prev = sel.value;
+        var opts = modelOptions(caps);
+        if (!opts.length) {
+            sel.innerHTML = '';
+            return;
+        }
+        // Группы по движку: оператор видит не только модель, но и кто её считает.
+        // Выключенный движок остаётся в списке с пометкой и disabled-опциями:
+        // «есть, но не поднят» — это информация, а не отсутствие.
+        var byEngine = {};
+        var order = [];
+        opts.forEach(function (o) {
+            if (!byEngine[o.engine]) {
+                byEngine[o.engine] = { disabled: o.disabled, items: [] };
+                order.push(o.engine);
+            }
+            byEngine[o.engine].items.push(o);
+        });
+        var html = [];
+        order.forEach(function (engineId) {
+            var group = byEngine[engineId];
+            var label = escapeHTML(engineId);
+            if (group.disabled) label += ' · ' + escapeHTML(t('media.engine_disabled', 'выключен'));
+            html.push('<optgroup label="' + label + '">');
+            group.items.forEach(function (o) {
+                html.push('<option value="' + escapeHTML(o.value) + '"' +
+                    (o.disabled ? ' disabled' : '') + '>' +
+                    escapeHTML(o.model) + '</option>');
+            });
+            html.push('</optgroup>');
+        });
+        sel.innerHTML = html.join('');
+        // Восстановить выбор, если он ещё существует и доступен; иначе — модель
+        // по умолчанию (или первая доступная). Выбор оператора не сбрасывается
+        // фоновым обновлением каждые 15 с.
+        var stillThere = opts.some(function (o) { return o.value === prev && !o.disabled; });
+        if (stillThere) {
+            sel.value = prev;
+        } else {
+            var def = opts.filter(function (o) { return !o.disabled && o.isDefault; })[0] ||
+                opts.filter(function (o) { return !o.disabled; })[0];
+            sel.value = def ? def.value : '';
+        }
+    }
+
+    /** refreshFormatOptions — формат ограничен тем, что умеет выбранная модель. */
+    function refreshFormatOptions(caps) {
+        var sel = byId('mediaFormat');
+        if (!sel) return;
+        var modelSel = byId('mediaModel');
+        var formats = formatsFor(caps, modelSel ? modelSel.value : '');
+        var prev = sel.value;
+        sel.innerHTML = formats.map(function (f) {
+            return '<option value="' + escapeHTML(f) + '">' + escapeHTML(formatLabel(f)) + '</option>';
+        }).join('');
+        if (formats.indexOf(prev) >= 0) {
+            sel.value = prev;
+        }
+    }
+
+    /** renderModelHint — подсказка под списком: движок выключен или оценка VRAM. */
+    function renderModelHint(caps) {
+        var box = byId('mediaModelHint');
+        if (!box) return;
+        var opts = modelOptions(caps);
+        if (!opts.length) {
+            box.textContent = '';
+            return;
+        }
+        var modelSel = byId('mediaModel');
+        var value = modelSel ? modelSel.value : '';
+        var picked = opts.filter(function (o) { return o.value === value; })[0] || null;
+        if (picked && picked.disabled) {
+            box.textContent = t('media.model_disabled_hint',
+                'движок выключен в каталоге: включите его и перезапустите воркер');
+            return;
+        }
+        if (!picked) {
+            box.textContent = t('media.no_models', 'у медиа-движка нет объявленных моделей');
+            return;
+        }
+        if (picked.vramMb > 0) {
+            box.textContent = t('media.model_vram', 'оценка VRAM: {mb} МБ', { mb: picked.vramMb });
+        } else {
+            box.textContent = '';
+        }
+    }
+
+    /**
+     * loadCapabilities — обновить список моделей. Отдельный запрос, потому что
+     * список бэкендов (gate) не отдаёт модели: у бэкенда их нет, они у движка.
+     */
+    function loadCapabilities(backends) {
+        if (!backends || !backends.length) return Promise.resolve(null);
+        var b = backends[0];
+        return fetchJSON('/api/v1/media/capabilities?backend=' + encodeURIComponent(b.id))
+            .then(function (caps) {
+                capsCache = caps;
+                var sig = capsSignature(caps);
+                if (sig !== lastCapsSignature) {
+                    lastCapsSignature = sig;
+                    renderModelSelect(caps);
+                }
+                refreshFormatOptions(caps);
+                renderModelHint(caps);
+                return caps;
+            })
+            .catch(function () {
+                // capabilities недоступны (воркер лёг) — форма остаётся на модели
+                // по умолчанию: молчать честнее, чем показать пустой список как
+                // «движков нет».
+                return null;
+            });
+    }
+
     // renderCounters — R-Media (2026-11-27): одна строка счётчиков пула.
     //
     // ЧИСЛА ТЕ ЖЕ, ЧТО В МЕТРИКАХ: сервер отдаёт `requests` из
@@ -108,7 +328,9 @@
             setVisible(backends.length > 0);
             renderBackends(backends);
             renderCounters(data && data.requests);
-            return backends;
+            // Список движков/моделей — отдельным запросом к capabilities:
+            // в записи бэкенда моделей нет (они у движка, а не у пула).
+            return loadCapabilities(backends).then(function () { return backends; });
         }).catch(function () {
             setVisible(false);
             return [];
@@ -127,7 +349,9 @@
                     if (box) box.textContent = (job.state || '') + ' ' + (job.progress || 0) + '%';
                     if (job.state === 'completed') {
                         if (box) box.textContent = t('media.completed', 'Готово');
-                        var name = format === 'glb' ? 'output.glb' : 'output.wav';
+                        // Имя артефакта зависит от формата: у ACE-Step это
+                        // flac/mp3, у синтетики — wav/glb (см. artifactNameFor).
+                        var name = artifactNameFor(format);
                         var url = '/api/v1/media/artifacts/' + encodeURIComponent(id) + '/' + name +
                             '?backend=' + encodeURIComponent(backendId);
                         if (result) {
@@ -178,11 +402,15 @@
     function submit(ev) {
         ev.preventDefault();
         var fmtEl = byId('mediaFormat');
+        var modelEl = byId('mediaModel');
         var stepsEl = byId('mediaSteps');
         var promptEl = byId('mediaPrompt');
         var format = fmtEl ? fmtEl.value : 'wav';
         var steps = stepsEl ? parseInt(stepsEl.value, 10) || 3 : 3;
         var body = { format: format, steps: steps };
+        // Пусто — модель по умолчанию у воркера (форма работает и без
+        // capabilities: тогда списка нет и поле не отправляется).
+        if (modelEl && modelEl.value) body.model = modelEl.value;
         if (promptEl && promptEl.value) body.prompt = promptEl.value;
         fetchJSON('/api/v1/media/jobs', {
             method: 'POST',
@@ -207,6 +435,16 @@
     function init() {
         var form = byId('mediaJobForm');
         if (form) form.addEventListener('submit', submit);
+        // Смена модели переставляет допустимые форматы (ACE-Step: wav/flac/mp3;
+        // mesh-движок: glb). Без этого можно было бы запросить формат, которого
+        // у выбранной модели нет, и получить 400 уже после отправки.
+        var modelSel = byId('mediaModel');
+        if (modelSel) {
+            modelSel.addEventListener('change', function () {
+                refreshFormatOptions(capsCache);
+                renderModelHint(capsCache);
+            });
+        }
         gate();
         window.setInterval(gate, 15000);
         window.addEventListener('hashchange', gate);
@@ -222,5 +460,15 @@
         init();
     }
 
-    window.MediaPage = { gate: gate, refreshJobs: refreshJobs };
+    // Чистые помощники отдаются наружу ради теста без DOM
+    // (webui/tests/media-page-models.test.js): список моделей, форматы, имя
+    // артефакта и подпись capabilities проверяются без браузера.
+    window.MediaPage = {
+        gate: gate,
+        refreshJobs: refreshJobs,
+        modelOptions: modelOptions,
+        formatsFor: formatsFor,
+        capsSignature: capsSignature,
+        artifactNameFor: artifactNameFor
+    };
 })();

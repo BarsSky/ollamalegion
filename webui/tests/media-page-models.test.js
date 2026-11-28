@@ -1,0 +1,148 @@
+// media-page-models.test.js — R-Media (2026-11-27): выбор движка и модели на
+// странице «Медиа».
+//
+// ЗАЧЕМ БЕЗ БРАУЗЕРА. Вся логика «какие модели показать, какие форматы у выбранной
+// модели, какое имя файла у результата» — чистые функции. Их ломает не DOM, а
+// данные: выключенный движок в каталоге, модель без форматов, запрос формата,
+// которого у модели нет. Здесь это и проверяется.
+//
+// ЖИВОЙ ДЕФЕКТ, КОТОРЫЙ ЭТОТ ТЕСТ СТЕРЕЖЁТ. До правки имя артефакта вычислялось
+// как `format === 'glb' ? 'output.glb' : 'output.wav'`, а форматов у ACE-Step три
+// (wav/flac/mp3): страница открывала бы несуществующий output.wav и показывала
+// 404 вместо скачивания готовой песни.
+//
+// Запуск: node webui/tests/media-page-models.test.js
+'use strict';
+
+const assert = require('assert');
+const path = require('path');
+
+let passed = 0;
+const failures = [];
+function check(name, fn) {
+    try {
+        fn();
+        passed++;
+        console.log('  \u2713 ' + name);
+    } catch (e) {
+        failures.push(name + ': ' + (e && e.message));
+        console.error('  \u2717 ' + name + ' — ' + (e && e.message));
+    }
+}
+
+// Окружение модуля. readyState = 'loading' + пустой addEventListener: init() не
+// запускается (он лезет в DOM), а чистые помощники наружу выставляются.
+global.window = global;
+global.document = {
+    readyState: 'loading',
+    addEventListener() {},
+    getElementById() { return null; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; }
+};
+global.localStorage = { getItem() { return null; }, setItem() {} };
+global.CustomEvent = function () {};
+global.I18N = undefined;
+
+require(path.join(__dirname, '..', 'js', 'modules', 'media-page.js'));
+const MediaPage = global.window.MediaPage;
+assert.ok(MediaPage, 'media-page.js обязан выставить window.MediaPage');
+
+// Реальный ответ GET /api/media/capabilities (см. docs/features/media-engines.ru.md §6).
+const CAPS = {
+    source: 'catalog:config/media-engine-catalog.json',
+    engines: [
+        {
+            id: 'mock-audio', kind: 'audio', status: 'ready',
+            models: [{ id: 'mock-tone', formats: ['wav'], vramEstimateMb: 512, default: true }]
+        },
+        {
+            id: 'ace-step-1.5', kind: 'audio', status: 'disabled',
+            models: [
+                { id: 'acestep-v15-turbo', formats: ['wav', 'flac', 'mp3'], vramEstimateMb: 4000, default: true },
+                { id: 'acestep-v15-base', formats: ['wav', 'flac'], vramEstimateMb: 4000 }
+            ]
+        },
+        {
+            id: 'mock-mesh', kind: 'mesh', status: 'ready',
+            models: [{ id: 'mock-cube', formats: ['glb'] }]
+        }
+    ]
+};
+
+check('modelOptions: по одной записи на модель, значение «движок/модель»', function () {
+    const opts = MediaPage.modelOptions(CAPS);
+    assert.strictEqual(opts.length, 4, 'ожидалось 4 модели, получено ' + opts.length);
+    const values = opts.map((o) => o.value);
+    assert.ok(values.indexOf('ace-step-1.5/acestep-v15-turbo') >= 0, 'нет связки движок/модель');
+    assert.ok(values.indexOf('mock-mesh/mock-cube') >= 0, 'нет mesh-модели');
+});
+
+check('modelOptions: выключенный движок помечен disabled, но остаётся в списке', function () {
+    const opts = MediaPage.modelOptions(CAPS);
+    const ace = opts.filter((o) => o.engine === 'ace-step-1.5');
+    assert.strictEqual(ace.length, 2);
+    ace.forEach((o) => assert.strictEqual(o.disabled, true,
+        'модель выключенного движка обязана быть disabled: ' + o.value));
+    const mock = opts.filter((o) => o.engine === 'mock-audio')[0];
+    assert.strictEqual(mock.disabled, false, 'включённый движок не должен быть disabled');
+    // «Есть, но не поднят» — это информация, а не отсутствие: скрывать нельзя.
+    assert.strictEqual(opts.filter((o) => o.disabled).length, 2);
+});
+
+check('modelOptions: пустые capabilities → пустой список (форма на дефолте)', function () {
+    assert.deepStrictEqual(MediaPage.modelOptions(null), []);
+    assert.deepStrictEqual(MediaPage.modelOptions({}), []);
+    assert.deepStrictEqual(MediaPage.modelOptions({ engines: [] }), []);
+});
+
+check('modelOptions: модель без форматов получает дефолтный набор', function () {
+    const caps = { engines: [{ id: 'e', status: 'ready', models: [{ id: 'm' }] }] };
+    const opts = MediaPage.modelOptions(caps);
+    assert.deepStrictEqual(opts[0].formats, ['wav', 'glb']);
+});
+
+check('formatsFor: форматы выбранной модели', function () {
+    assert.deepStrictEqual(
+        MediaPage.formatsFor(CAPS, 'ace-step-1.5/acestep-v15-turbo'),
+        ['wav', 'flac', 'mp3']);
+    assert.deepStrictEqual(MediaPage.formatsFor(CAPS, 'ace-step-1.5/acestep-v15-base'), ['wav', 'flac']);
+    assert.deepStrictEqual(MediaPage.formatsFor(CAPS, 'mock-mesh/mock-cube'), ['glb']);
+});
+
+check('formatsFor: неизвестный/пустой выбор → дефолт (форма ⊥ пустой список)', function () {
+    assert.deepStrictEqual(MediaPage.formatsFor(CAPS, 'нет/такой'), ['wav', 'glb']);
+    assert.deepStrictEqual(MediaPage.formatsFor(CAPS, ''), ['wav', 'glb']);
+    assert.deepStrictEqual(MediaPage.formatsFor(null, 'x'), ['wav', 'glb']);
+});
+
+check('capsSignature: меняется при смене статуса и состава моделей', function () {
+    const a = MediaPage.capsSignature(CAPS);
+    assert.strictEqual(MediaPage.capsSignature(CAPS), a, 'подпись обязана быть стабильной');
+
+    const enabled = JSON.parse(JSON.stringify(CAPS));
+    enabled.engines[1].status = 'ready';
+    assert.notStrictEqual(MediaPage.capsSignature(enabled), a,
+        'включение движка обязано менять подпись — иначе список не перерисуется');
+
+    const fewer = JSON.parse(JSON.stringify(CAPS));
+    fewer.engines[1].models.pop();
+    assert.notStrictEqual(MediaPage.capsSignature(fewer), a,
+        'исчезновение модели обязано менять подпись');
+});
+
+check('artifactNameFor: формат → имя файла (главный дефект flac/mp3)', function () {
+    assert.strictEqual(MediaPage.artifactNameFor('wav'), 'output.wav');
+    assert.strictEqual(MediaPage.artifactNameFor('glb'), 'output.glb');
+    assert.strictEqual(MediaPage.artifactNameFor('flac'), 'output.flac');
+    assert.strictEqual(MediaPage.artifactNameFor('mp3'), 'output.mp3');
+    assert.strictEqual(MediaPage.artifactNameFor('audio'), 'output.wav');
+    assert.strictEqual(MediaPage.artifactNameFor('mesh'), 'output.glb');
+    assert.strictEqual(MediaPage.artifactNameFor(''), 'output.wav');
+});
+
+console.log('\nOK: ' + passed + ' проверок (media-page-models)');
+if (failures.length) {
+    console.error('ПАДЕНИЯ:\n  ' + failures.join('\n  '));
+    process.exit(1);
+}

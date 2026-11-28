@@ -1585,6 +1585,19 @@
                 <div class="card">
                     <h2 data-i18n="media.new_job">Новое задание</h2>
                     <form id="mediaJobForm">
+                        <!-- R-Media (2026-11-27): выбор движка и модели.
+                             Список собирает media-page.js из
+                             GET /api/v1/media/capabilities: там все объявленные
+                             движки, включая выключенные (status=disabled), —
+                             «есть, но не поднят» оператор должен видеть, а не
+                             выяснять по логам. Значение уходит как
+                             `движок/модель`; пусто = модель по умолчанию.
+                             data-i18n на <select> не ставится: он заполняется
+                             из JS, статической опции нет. -->
+                        <label><span data-i18n="media.model">Движок и модель</span>
+                            <select id="mediaModel"></select>
+                        </label>
+                        <div id="mediaModelHint" class="hint"></div>
                         <label><span data-i18n="media.format">Формат</span>
                             <select id="mediaFormat">
                                 <option value="wav" data-i18n="media.format_wav">WAV (музыка)</option>

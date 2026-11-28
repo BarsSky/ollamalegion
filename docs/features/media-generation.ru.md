@@ -198,14 +198,16 @@ powershell -ExecutionPolicy Bypass -File scripts\media-engines-e2e-smoke.ps1
 # контракт движка на PYTHON-моке без GPU (11 проверок): не-потоковый ответ,
 # done без артефактов, 501 на /load, отмена в полёте
 powershell -ExecutionPolicy Bypass -File scripts\media-engines-mock-e2e-smoke.ps1
+# МОСТ к настоящему ACE-Step 1.5 (12 проверок, без GPU и весов)
+powershell -ExecutionPolicy Bypass -File scripts\media-engines-ace-step-e2e-smoke.ps1
 ```
 
 ## 7. Дальше (фазы B1/C1)
 
-1. Образ и адаптер ACE-Step 1.5 (питон-движок отдельным контейнером);
-   слой для этого уже готов — работа идёт каталогом, а не кодом воркера
-   (`media-engines.ru.md` §7), а протокол проверен на python-моке
-   (`tools/mock-media-engine`, тот же §4 — рабочий образец для адаптера).
+1. Замер ACE-Step 1.5 на карте (фаза B0): мост к их REST API уже собран и
+   проверен без GPU (`tools/ace-step-bridge`, `media-engines.ru.md` §7.1);
+   осталось поднять настоящий движок, сверить `vramMb` с `nvidia-smi` и включить
+   `enabled: true` в каталоге. Код воркера при этом не меняется.
 2. Метрики по движкам: время прогона, доля отказов по кодам движка (счётчики
    запросов балансера уже видны — см. §5).
 3. Выбор движка и модели в форме страницы «Медиа» (сейчас — модель по

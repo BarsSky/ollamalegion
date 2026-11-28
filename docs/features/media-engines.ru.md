@@ -44,6 +44,9 @@
 | `internal/mediaengine/admin.go` | `GET /api/media/engines`, `POST /api/media/engines/{id}/load|unload` |
 | `cmd/mediaengine-fake` | эталонный движок для проверок: реализует протокол, пишет WAV/GLB |
 | `tools/mock-media-engine` | ACE-Step-совместимый мок на python3 (стандартная библиотека): отвечает одним JSON-объектом, `501` на `/load`, `404` на `/cancel`; рабочий образец для адаптера настоящего движка |
+| `tools/ace-step-bridge` | мост «наш `http_json` ↔ REST API ACE-Step 1.5»: `/generate` → `/release_task` + `/query_result`, файл — скачивается по ссылке `/v1/audio` и кладётся в каталог задания (§7.1) |
+| `tools/mock-ace-step-api` | фейковый REST API ACE-Step (их контракт: конверт `{data,code,error}`, статусы 0/1/2, `/last_request` для проверки перевода полей) — мост проверяется без GPU и весов |
+| `docker/ace-step-bridge/Dockerfile`, `deployments/docker-compose.ace-step.yml` | образ моста (python3-slim, секунды) и отдельный compose-проект: движок тяжёлый, в проект стенда он не входит |
 | `internal/genartifact` | писатели артефактов (WAV/GLB/JSON), общие для воркера и фейкового движка |
 
 Каталог ищется так: `--catalog` (его значение по умолчанию — переменная
@@ -282,6 +285,80 @@ FastAPI/Gradio не нужно уметь поток):
 Синтетику (`mock-*`) из каталога не убирай: на ней держатся smoke-проверки без
 GPU, и она доказывает, что «движка нет» отличается от «воркер сломан».
 
+### 7.1 ACE-Step 1.5: мост к настоящему движку
+
+ACE-Step 1.5 уже отдаёт свой HTTP-API — `uv run acestep-api`, порт 8001
+([контракт](https://github.com/ACE-Step/ACE-Step-1.5/blob/main/docs/en/API.md),
+[модель](https://huggingface.co/ACE-Step/Ace-Step1.5), MIT). Но контракт у него
+**другой**, и подключить его «каталогом» нельзя:
+
+| Наш `http_json` (§4) | ACE-Step REST |
+|---|---|
+| `POST /generate` → поток `progress/done/error` | `POST /release_task` → `{task_id}`; `POST /query_result` → `status` 0/1/2; прогресса нет |
+| артефакт лежит в `outputDir` | файл отдаётся ссылкой `GET /v1/audio?path=…` |
+| `POST /load` / `POST /unload` | `POST /v1/init`; выгрузки модели нет (`unload` → `501`) |
+| отмена — закрытое соединение + `/cancel` | отмены задачи нет: `cancelGenerating: false` |
+
+Поэтому между воркером и движком стоит **мост** — `tools/ace-step-bridge`
+(python3, стандартная библиотека, ни torch, ни весов). Он переводит поля
+(`format` → `audio_format`, `steps` → `inference_steps`, `durationSec` →
+`audio_duration` в границах 10–600 с, `seed` → `use_random_seed=false` + `seed`,
+`params.*` — в поля апстрима), опрашивает задачу, скачивает файл по ссылке и
+кладёт его в каталог задания.
+
+```
+клиент → балансер → mediaworker ──http_json──► мост ──REST──► ACE-Step API
+                                        (ol-ace-step-bridge)    (uv run acestep-api)
+```
+
+**Честность вместо обещаний.** У ACE-Step нет события прогресса: мост берёт
+`avg_job_seconds` из `/v1/stats` и показывает оценку с потолком 90 %, а 100 %
+приходит только с реальным `done`. Отмена в полёте невозможна — в `capabilities`
+движка стоит `cancelGenerating: false`, отмена в очереди остаётся за воркером,
+а запущенная задача на карте довершится (это же написано в §4.3 и в §8, ловушка 5).
+
+**Запуск** (движок — их установщиком, мост — нашим compose-файлом):
+
+```powershell
+# 1) настоящий движок (их официальный путь; нужны GPU, ~6-10 ГБ весов и место)
+git clone https://github.com/ACE-Step/ACE-Step-1.5; cd ACE-Step-1.5; uv sync
+uv run acestep-api                       # http://127.0.0.1:8001, docs/en/API.md
+
+# 2) мост — отдельный compose-проект, профиль media
+docker volume create ol-media-artifacts  # если стенд ещё не поднимали
+docker compose -f deployments/docker-compose.ace-step.yml --profile media up -d --build
+
+# 3) медиа-воркер стенда (мост публикуется на 127.0.0.1:18098 — это адрес по
+#    умолчанию у движка ace-step-1.5 в каталоге)
+docker compose -f deployments/docker-compose.stack.yml --profile media up -d
+
+# 4) включить движок: "enabled": true в config/media-engine-catalog.json,
+#    перезапустить mediaworker. Код воркера не меняется.
+```
+
+| Переменная (`deployments/.env` и compose) | По умолчанию | Смысл |
+|---|---|---|
+| `ACESTEP_API_URL` | `http://host.docker.internal:8001` | адрес настоящего ACE-Step API (движок на хосте или на другой машине) |
+| `ACESTEP_API_KEY` | пусто | ключ апстрима (`ACESTEP_API_KEY` у их сервера) → `Authorization: Bearer` |
+| `ACESTEP_BRIDGE_TOKEN` | пусто | наш `X-API-Token`; должен совпасть с `MEDIA_ACE_STEP_TOKEN` у воркера |
+| `ACESTEP_BRIDGE_PORT_HOST` | 18098 | внешний порт моста (внутри всегда 18098, loopback) |
+| `ACESTEP_THINKING` | true | LM-планирование у ACE-Step: лучше качество, больше VRAM |
+| `ACESTEP_TIMEOUT_SEC` | 900 | потолок прогона (у апстрима нет прогресса — «завис» отличается от «долго» только им) |
+
+**VRAM.** Их матрица (docs/en/INSTALL.md): ≤6 ГБ — 2B turbo + INT8 + полный
+offload; 6–8 ГБ — 2B turbo + LM `acestep-5Hz-lm-0.6B`; 8–16 ГБ — то же, backend
+`vllm`. В каталоге `vramMb: 4000` — оценка пика 2B-турбо; после первого прогона её
+надо сверить с `nvidia-smi` (§7, шаг 6): на 8 ГБ «текст + движок» одновременно не
+уживаются, профиль `media` для этого и отдельный.
+
+**Что проверено, а что нет.** Проверено без GPU и весов: перевод полей, скачивание
+артефакта по ссылке, отказ апстрима (`status=2` → `acestep_failed`), `load` →
+`/v1/init`, `unload` → `501`, отмена в полёте — `scripts/media-engines-ace-step-e2e-smoke.ps1`
+(12 проверок) на фейковом API (`tools/mock-ace-step-api`). Образ моста собирается
+и стартует (проверено против фейкового апстрима на хосте через
+`host.docker.internal`). **Не проверено:** сам ACE-Step на карте — качество, время,
+фактический пик VRAM (фаза B0 плана). До этого замера `enabled` остаётся `false`.
+
 ## 8. Ловушки
 
 1. **Синтетика вместо движка.** Воркер без каталога работает на синтетике и
@@ -320,6 +397,10 @@ powershell -ExecutionPolicy Bypass -File scripts\media-engines-e2e-smoke.ps1
 # `done` без артефактов, 501 на /load, отмена в полёте при потоковом ответе
 powershell -ExecutionPolicy Bypass -File scripts\media-engines-mock-e2e-smoke.ps1
 
+# МОСТ к настоящему ACE-Step (12 проверок): перевод полей, скачивание артефакта
+# по ссылке /v1/audio, отказ апстрима, load→/v1/init, unload→501, отмена в полёте
+powershell -ExecutionPolicy Bypass -File scripts\media-engines-ace-step-e2e-smoke.ps1
+
 # контракт воркера на синтетике (10 проверок) и через балансер (16)
 powershell -ExecutionPolicy Bypass -File scripts\media-e2e-smoke.ps1
 powershell -ExecutionPolicy Bypass -File scripts\media-balancer-e2e-smoke.ps1
@@ -341,9 +422,11 @@ powershell -ExecutionPolicy Bypass -File scripts\media-balancer-e2e-smoke.ps1
 
 ## 10. Чего ещё нет
 
-- **Образов ACE-Step и Hunyuan3D** — фазы B0/C0 плана; в каталоге они объявлены
-  и выключены. Протокол, который они обязаны реализовать, уже проверен на двух
-  независимых реализациях (`cmd/mediaengine-fake` и `tools/mock-media-engine`),
+- **Замера ACE-Step на карте** — фаза B0 плана: качество, время генерации и
+  фактический пик VRAM. Мост (`tools/ace-step-bridge`) и фейковый апстрим готовы,
+  но сам движок в карту ещё не поднимался, поэтому `enabled: false` в каталоге.
+  Hunyuan3D 3D-движка нет вовсе; протокол для него уже проверен двумя
+  независимыми реализациями (`cmd/mediaengine-fake` и `tools/mock-media-engine`),
   поэтому риск адаптера сводится к самому движку, а не к воркеру.
 - **Отображения движков в WebUI.** Страница «Медиа» работает по контракту
   заданий; список движков и выбор модели в форме — отдельная правка страницы.

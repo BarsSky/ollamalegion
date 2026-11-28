@@ -1,0 +1,96 @@
+# =============================================================================
+# ACE-Step 1.5 — мост + настоящий движок. ОТДЕЛЬНЫЙ compose-проект.
+# =============================================================================
+# ЗАЧЕМ ОТДЕЛЬНО. ACE-Step — самый тяжёлый модуль проекта: свой python/torch,
+# 6–10 ГБ весов, отдельная карта. Он не должен ни попадать в профиль `full`, ни
+# делить проект стенда: `docker compose -f deployments/docker-compose.stack.yml
+# down` не должен гасить движок, и наоборот. Поэтому `name:` фиксирован и не
+# совпадает с ollama-legion-stack — то же правило изоляции, что у
+# docker-compose.mediaworker.yml и docker-compose.trainer.yml.
+#
+# СХЕМА:
+#
+#     клиент → балансер → mediaworker ──http_json──► мост ──REST──► ACE-Step API
+#                                                      (этот файл)   (uv run acestep-api)
+#
+# ЧТО ЗДЕСЬ СОБИРАЕТСЯ. Только МОСТ (python3-slim, секунды). Настоящий ACE-Step
+# 1.5 в образ не упаковывается: у проекта свой установщик (`uv sync`) и свои
+# требования к драйверу/CUDA. Официальный путь (docs/en/INSTALL.md в их
+# репозитории):
+#
+#     git clone https://github.com/ACE-Step/ACE-Step-1.5
+#     cd ACE-Step-1.5 && uv sync
+#     uv run acestep-api            # порт 8001, контракт docs/en/API.md
+#
+# Дальше укажите мосту адрес этого API (ACESTEP_API_URL): если движок на хосте —
+# host.docker.internal, если на другой машине — её адрес.
+#
+# ЗАПУСК:
+#   # 1) том артефактов от стенда (создаётся профилем media; если стенд не
+#   #    поднимали — создайте явно):
+#   docker volume create ol-media-artifacts
+#   # 2) мост
+#   docker compose -f deployments/docker-compose.ace-step.yml --profile media up -d --build
+#   # 3) воркер и балансер: профиль media стенда (мост публикуется на 18098, это
+#   #    адрес по умолчанию у движка ace-step-1.5 в каталоге)
+#   docker compose -f deployments/docker-compose.stack.yml --profile media up -d
+#   # 4) включить движок в каталоге (enabled: true) и перезапустить mediaworker
+#
+# ПРОВЕРКА БЕЗ GPU И БЕЗ ВЕСОВ (мост + фейковый ACE-Step API):
+#   powershell -File scripts/media-engines-ace-step-e2e-smoke.ps1
+# =============================================================================
+name: ollama-legion-ace-step
+
+services:
+  bridge:
+    image: ollama-legion/ace-step-bridge:${ACESTEP_BRIDGE_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/ace-step-bridge/Dockerfile
+    # Профиль `media` — тот же, что у mediaworker: модуль включается вместе с
+    # медиа-бэкендом, а не сам по себе. В `full` его нет.
+    profiles: ["media"]
+    container_name: ol-ace-step-bridge
+    restart: unless-stopped
+    ports:
+      # Только loopback: воркер ходит на http://127.0.0.1:18098 (адрес по
+      # умолчанию в каталоге), наружу мост не публикуется.
+      - "127.0.0.1:${ACESTEP_BRIDGE_PORT_HOST:-18098}:18098"
+    environment:
+      # Адрес настоящего ACE-Step API. host.docker.internal — движок запущен на
+      # хосте (`uv run acestep-api`); на другой машине — её адрес.
+      - ACESTEP_API_URL=${ACESTEP_API_URL:-http://host.docker.internal:8001}
+      # Ключ апстрима (ACESTEP_API_KEY у их сервера). Пусто = без авторизации.
+      - ACESTEP_API_KEY=${ACESTEP_API_KEY:-}
+      # Наш X-API-Token: должен совпасть с MEDIA_ACE_STEP_TOKEN у mediaworker.
+      # Пусто (по умолчанию) = без проверки, мост опубликован только на loopback.
+      - ACESTEP_BRIDGE_TOKEN=${ACESTEP_BRIDGE_TOKEN:-}
+      # LM-планирование у ACE-Step (thinking): лучшее качество, больше VRAM.
+      - ACESTEP_THINKING=${ACESTEP_THINKING:-true}
+      # Потолок прогона: у ACE-Step нет события прогресса, и «завис» отличается
+      # от «долго» только этим таймаутом.
+      - ACESTEP_TIMEOUT_SEC=${ACESTEP_TIMEOUT_SEC:-900}
+      - ACESTEP_POLL_SEC=${ACESTEP_POLL_SEC:-1.0}
+    volumes:
+      # ТОТ ЖЕ том артефактов, что у mediaworker (ol-media-artifacts): мост
+      # скачивает аудио и кладёт его в каталог задания, воркер читает оттуда.
+      # Разные пути не нужны — оба монтируют том в /app/data/media.
+      - media_artifacts:/app/data/media
+    extra_hosts:
+      # Чтобы ACESTEP_API_URL=host.docker.internal работал и на Linux.
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # Свой python: в slim-образе нет curl. /health проверяет АПСТРИМ, поэтому
+      # unhealthy = «движок недоступен», а не «мост сломан» (это видно в логах).
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:18098/health', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  media_artifacts:
+    # Внешний: создаётся профилем media стенда (mediaworker) или вручную —
+    # мост обязан видеть ТОТ ЖЕ том, иначе «движок не создал артефакт».
+    external: true
+    name: ${ACESTEP_ARTIFACTS_VOLUME:-ol-media-artifacts}

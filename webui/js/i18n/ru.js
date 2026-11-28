@@ -3151,6 +3151,8 @@ window.I18N_RU = {
   "media.model_vram": "оценка VRAM: {mb} МБ",
   "media.model_disabled_hint": "движок выключен в каталоге: включите его и перезапустите воркер",
   "media.engine_disabled": "выключен",
+  "media.engine_unreachable": "не отвечает",
+  "media.engine_unreachable_hint": "движок не отвечает на health-пробу: {error}",
   "media.no_models": "у медиа-движка нет объявленных моделей",
   "media.format_flac": "FLAC (без потерь)",
   "media.format_mp3": "MP3 (сжатый)",

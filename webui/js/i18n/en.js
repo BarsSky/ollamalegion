@@ -3093,6 +3093,8 @@ window.I18N_EN = {
   "media.model_vram": "VRAM estimate: {mb} MB",
   "media.model_disabled_hint": "the engine is disabled in the catalog: enable it and restart the worker",
   "media.engine_disabled": "disabled",
+  "media.engine_unreachable": "not responding",
+  "media.engine_unreachable_hint": "the engine does not answer its health probe: {error}",
   "media.no_models": "the media engine declares no models",
   "media.format_flac": "FLAC (lossless)",
   "media.format_mp3": "MP3 (compressed)",

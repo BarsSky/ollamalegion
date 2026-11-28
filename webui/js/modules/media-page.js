@@ -99,6 +99,9 @@
     // не сбрасывать выбор оператора) и последние capabilities.
     var lastCapsSignature = '';
     var capsCache = null;
+    // Живая проба движков (GET /api/v1/media/engines): ready|unreachable|disabled
+    // + текст ошибки. Отдельно от capabilities — проба синхронная и медленнее.
+    var healthCache = null;
 
     /**
      * modelOptions — плоский список моделей из capabilities.
@@ -153,6 +156,44 @@
         return parts.join(';');
     }
 
+    /**
+     * engineHealthMap — разбор GET /api/v1/media/engines в карту «движок → проба».
+     *
+     * РАЗНИЦА, КОТОРУЮ ЭТО ДАЁТ. `capabilities` знает только «объявлен и
+     * выключен». Живая проба добавляет третье состояние — «включён, но не
+     * отвечает»: без него оператор видел рабочий движок в списке и искал причину
+     * сбоя в задании, а не в недоступном сервисе.
+     */
+    function engineHealthMap(health) {
+        var out = {};
+        var list = (health && health.engines) || [];
+        for (var i = 0; i < list.length; i++) {
+            var e = list[i] || {};
+            if (!e.id) continue;
+            out[e.id] = {
+                status: String(e.status || ''),
+                error: String(e.healthError || '')
+            };
+        }
+        return out;
+    }
+
+    /** engineStatusNote — пометка движка в списке (пусто = всё в порядке). */
+    function engineStatusNote(engineId, disabledInCatalog) {
+        var h = engineHealthMap(healthCache)[engineId];
+        if (disabledInCatalog) return t('media.engine_disabled', 'выключен');
+        if (h && h.status === 'unreachable') return t('media.engine_unreachable', 'не отвечает');
+        return '';
+    }
+
+    /** healthSignature — «изменилась ли живая проба» (для перерисовки пометок). */
+    function healthSignature(health) {
+        var list = (health && health.engines) || [];
+        return list.map(function (e) {
+            return (e && e.id) + '=' + (e && e.status) + ':' + ((e && e.healthError) || '');
+        }).join(';');
+    }
+
     /** formatLabel — подпись формата (ключи media.format_* объявлены в ru/en). */
     function formatLabel(fmt) {
         switch (String(fmt)) {
@@ -203,8 +244,8 @@
         var html = [];
         order.forEach(function (engineId) {
             var group = byEngine[engineId];
-            var label = escapeHTML(engineId);
-            if (group.disabled) label += ' · ' + escapeHTML(t('media.engine_disabled', 'выключен'));
+            var note = engineStatusNote(engineId, group.disabled);
+            var label = escapeHTML(engineId) + (note ? ' · ' + escapeHTML(note) : '');
             html.push('<optgroup label="' + label + '">');
             group.items.forEach(function (o) {
                 html.push('<option value="' + escapeHTML(o.value) + '"' +
@@ -263,6 +304,15 @@
             box.textContent = t('media.no_models', 'у медиа-движка нет объявленных моделей');
             return;
         }
+        // Включён, но не отвечает на пробу: это отдельное состояние от
+        // «выключен» — сервис должен работать, но не работает.
+        var probe = engineHealthMap(healthCache)[picked.engine];
+        if (probe && probe.status === 'unreachable') {
+            box.textContent = t('media.engine_unreachable_hint',
+                'движок не отвечает на health-пробу: {error}',
+                { error: probe.error || '—' });
+            return;
+        }
         if (picked.vramMb > 0) {
             box.textContent = t('media.model_vram', 'оценка VRAM: {mb} МБ', { mb: picked.vramMb });
         } else {
@@ -287,12 +337,39 @@
                 }
                 refreshFormatOptions(caps);
                 renderModelHint(caps);
-                return caps;
+                // Живая проба движков — вторым шагом: список моделей появляется
+                // сразу, а «не отвечает» уточняется, когда проба ответит (до 2 с
+                // на движок; при недоступном движке это и есть ожидание).
+                return loadEngineHealth(b.id);
             })
             .catch(function () {
                 // capabilities недоступны (воркер лёг) — форма остаётся на модели
                 // по умолчанию: молчать честнее, чем показать пустой список как
                 // «движков нет».
+                return null;
+            });
+    }
+
+    /**
+     * loadEngineHealth — GET /api/v1/media/engines (админ-прокси с токеном
+     * воркера). Ошибка пробы не должна ломать форму: модели уже показаны.
+     */
+    function loadEngineHealth(backendID) {
+        return fetchJSON('/api/v1/media/engines?backend=' + encodeURIComponent(backendID))
+            .then(function (health) {
+                var prev = healthSignature(healthCache);
+                healthCache = health;
+                if (healthSignature(health) !== prev && capsCache) {
+                    // Перерисовать пометки движков и подсказку; выбор оператора
+                    // renderModelSelect сохраняет (проверка stillThere).
+                    renderModelSelect(capsCache);
+                    refreshFormatOptions(capsCache);
+                    renderModelHint(capsCache);
+                }
+                return health;
+            })
+            .catch(function () {
+                healthCache = null;
                 return null;
             });
     }
@@ -469,6 +546,8 @@
         modelOptions: modelOptions,
         formatsFor: formatsFor,
         capsSignature: capsSignature,
+        engineHealthMap: engineHealthMap,
+        healthSignature: healthSignature,
         artifactNameFor: artifactNameFor
     };
 })();

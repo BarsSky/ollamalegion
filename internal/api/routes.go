@@ -506,6 +506,8 @@ func (s *Server) setupRoutes() {
 	//
 	//   GET    /api/v1/media/backends                 — список media_gen-бэкендов
 	//   GET    /api/v1/media/capabilities?backend=    — движки/лимиты воркера
+	//   GET    /api/v1/media/engines?backend=         — диагностика движков (живая
+	//                                                   проба: ready|unreachable|disabled)
 	//   POST   /api/v1/media/jobs?backend=            — постановка задания (202)
 	//   GET    /api/v1/media/jobs/{id}?backend=       — статус/прогресс/артефакты
 	//   DELETE /api/v1/media/jobs/{id}?backend=       — отмена
@@ -515,6 +517,7 @@ func (s *Server) setupRoutes() {
 	// пути (/jobs, /capabilities) выигрывают у префиксных (/jobs/, /artifacts/).
 	s.mux.Handle("/api/v1/media/backends", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaBackends), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/capabilities", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaCapabilities), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/media/engines", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaEngines), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/jobs", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobs), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/jobs/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobByID), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/artifacts/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaArtifact), s.rateLimiter), s.authenticator))

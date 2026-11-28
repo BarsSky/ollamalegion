@@ -141,6 +141,42 @@ check('artifactNameFor: формат → имя файла (главный де�
     assert.strictEqual(MediaPage.artifactNameFor(''), 'output.wav');
 });
 
+// --- живая проба движков (GET /api/v1/media/engines) -----------------------
+// Форма различает ТРИ состояния: объявлен и выключен (capabilities), включён и
+// отвечает, включён и НЕ отвечает (проба). До этой правки третьего не было вовсе.
+const HEALTH = {
+    engines: [
+        { id: 'mock-audio', status: 'ready' },
+        { id: 'ace-step-1.5', status: 'unreachable', healthError: 'движок "ace-step-1.5" недоступен: dial tcp' },
+        { id: 'hunyuan3d-mini', status: 'disabled' }
+    ],
+    total: 3
+};
+
+check('engineHealthMap: статус и текст ошибки пробы по движку', function () {
+    const map = MediaPage.engineHealthMap(HEALTH);
+    assert.strictEqual(map['mock-audio'].status, 'ready');
+    assert.strictEqual(map['ace-step-1.5'].status, 'unreachable');
+    assert.ok(map['ace-step-1.5'].error.indexOf('dial tcp') >= 0,
+        'текст ошибки пробы обязан доехать до подсказки оператору');
+    assert.strictEqual(map['hunyuan3d-mini'].status, 'disabled');
+});
+
+check('engineHealthMap: пустой/битый ответ → пустая карта (форма не падает)', function () {
+    assert.deepStrictEqual(MediaPage.engineHealthMap(null), {});
+    assert.deepStrictEqual(MediaPage.engineHealthMap({}), {});
+    assert.deepStrictEqual(MediaPage.engineHealthMap({ engines: [] }), {});
+});
+
+check('healthSignature: меняется при смене статуса пробы', function () {
+    const a = MediaPage.healthSignature(HEALTH);
+    assert.strictEqual(MediaPage.healthSignature(HEALTH), a, 'подпись пробы обязана быть стабильной');
+    const down = JSON.parse(JSON.stringify(HEALTH));
+    down.engines[0].status = 'unreachable';
+    assert.notStrictEqual(MediaPage.healthSignature(down), a,
+        'падение движка обязано менять подпись — иначе пометка не обновится');
+});
+
 console.log('\nOK: ' + passed + ' проверок (media-page-models)');
 if (failures.length) {
     console.error('ПАДЕНИЯ:\n  ' + failures.join('\n  '));

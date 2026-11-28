@@ -24,10 +24,10 @@ import (
 
 // mediaBackend — медиа-бэкенд в ответе админ-API.
 type mediaBackend struct {
-	ID        string             `json:"id"`
-	Name      string             `json:"name"`
-	Host      string             `json:"host"`
-	MediaPort int                `json:"mediaPort"`
+	ID        string              `json:"id"`
+	Name      string              `json:"name"`
+	Host      string              `json:"host"`
+	MediaPort int                 `json:"mediaPort"`
 	Status    types.BackendStatus `json:"status"`
 }
 
@@ -56,7 +56,7 @@ func (s *Server) handleMediaBackends(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeJSON(w, http.StatusOK, map[string]interface{}{
 		"backends": backends,
-		"total": len(backends),
+		"total":    len(backends),
 		// R-Media: счётчики пула (total/ok/failed/rejected) — их читает
 		// страница «Медиа»; отдельный запрос к /metrics для этого не нужен.
 		"requests": balancer.MediaStatsSnapshot(),
@@ -76,6 +76,30 @@ func (s *Server) handleMediaCapabilities(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	s.proxyToMediaWorker(w, r, id, "/api/media/capabilities")
+}
+
+// handleMediaEngines — GET /api/v1/media/engines?backend=...
+//
+// ЗАЧЕМ ОТДЕЛЬНАЯ РУЧКА. На воркере `/api/media/engines` отдаёт ЖИВУЮ пробу
+// каждого движка (ready | unreachable | disabled + текст ошибки пробы), но она
+// под `X-API-Token` воркера, а в браузере токена нет (R222). Без проксирования
+// страница «Медиа» знала только `capabilities`, где есть лишь «объявлен и
+// выключен»: «движок включён, но не отвечает» выглядело как рабочий движок, и
+// оператор искал причину сбоя в задании, а не в недоступном сервисе.
+//
+// Проба синхронная (2 с на движок, параллельно — см. mediaengine.Admin), поэтому
+// это диагностическая ручка для страницы, а не то, что дёргается на каждом тике.
+func (s *Server) handleMediaEngines(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		s.writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET only"})
+		return
+	}
+	id, ok := s.pickMediaBackend(r)
+	if !ok {
+		s.writeMediaNoBackend(w)
+		return
+	}
+	s.proxyToMediaWorker(w, r, id, "/api/media/engines")
 }
 
 // handleMediaJobs — POST /api/v1/media/jobs?backend=...: поставить задание.

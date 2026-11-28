@@ -303,6 +303,18 @@ try {
         ($capRes.Status -eq 200 -and $capEng.id -and $capEng.status -and
          $capModel.id -and ($capModel.formats -contains 'wav')) `
         "engine=$($capEng.id) status=$($capEng.status) model=$($capModel.id) formats=$(@($capModel.formats) -join '+')"
+
+    # --- M17: живая проба движков (её читает та же форма) ---
+    # capabilities знает только «объявлен/выключен»; проба добавляет «включён, но
+    # не отвечает». Ручка синхронная (2 с на движок), поэтому проверяется один
+    # раз, а не на каждом тике страницы.
+    $engRes = Invoke-Http -Url "$api/api/v1/media/engines?backend=media-e2e"
+    $engData = $null
+    try { $engData = $engRes.Body | ConvertFrom-Json } catch { }
+    $engFirst = @($engData.engines)[0]
+    Check 'M17 /api/v1/media/engines → живая проба движков' `
+        ($engRes.Status -eq 200 -and $engFirst.id -and $engFirst.status -and $engData.total -ge 1) `
+        "engine=$($engFirst.id) status=$($engFirst.status) total=$($engData.total)"
 } finally {
     foreach ($p in @($workerProc, $balProc)) {
         if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }

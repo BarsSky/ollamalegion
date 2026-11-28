@@ -158,7 +158,7 @@ try {
     $magic = if ($bytes.Length -ge 4) { [Text.Encoding]::ASCII.GetString($bytes, 0, 4) } else { '' }
     Check 'S6 артефакт WAV' ($magic -eq 'RIFF') "magic=$magic size=$($bytes.Length)"
 
-    $r = Invoke-Http -Method POST -Url "$base/api/media/jobs" -Headers $headers -Body '{"model":"mock-3d","format":"glb","steps":3}'
+    $r = Invoke-Http -Method POST -Url "$base/api/media/jobs" -Headers $headers -Body '{"model":"mock-mesh","format":"glb","steps":3}'
     $glbJob = $r.Body | ConvertFrom-Json
     $deadline = (Get-Date).AddSeconds(20)
     do {

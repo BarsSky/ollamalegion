@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-27",
+  "notices": [
+    "Каталог движков медиа-воркера. Формат и протокол — docs/features/media-engines.ru.md; план фаз — docs/plans/2026-11-25-finetune-and-media-backends.md §3.4 (§4.3 для 3D).",
+    "Встроенная синтетика (mock-*) включена всегда и пишет настоящие WAV/GLB: контракт, очередь, отмена и артефакты проверяются без GPU, без весов и без Docker. Убрать её из продакшена нельзя без потери smoke-проверок.",
+    "ACE-Step и Hunyuan3D объявлены, но ВЫКЛЮЧЕНЫ (enabled: false): их образов ещё нет (фазы B0/C0). Включение — это enabled: true и поднятый движок; код воркера при этом не меняется — ровно то, что обещает фаза B2/C2.",
+    "Адреса движков берутся из окружения (${VAR:-default}): в одной машине это loopback, в compose — имя контейнера. Один каталог на все стенды.",
+    "vramMb — ОЦЕНКА пика для гейта балансера (balancing.media), а не размер файла весов: у диффузионных движков пик включает активации, VAE и пиксельные буферы. Числа калибруются по nvidia-smi на живом движке.",
+    "cancelGenerating — честный флаг: у диффузионных движков отмена В ПОЛЁТЕ обычно невозможна, поэтому клиенту обещается только отмена в очереди (план §5.4, ловушка 6).",
+    "outputDirEnv — имя переменной с корнем вывода НА СТОРОНЕ ДВИЖКА. Нужно, когда движок в другом контейнере и видит общий том под другим путём; файлы должны оказаться в каталоге задания, иначе воркер вернёт ошибку «движок не создал артефакт»."
+  ],
+  "engines": [
+    {
+      "id": "mock-audio",
+      "kind": "audio",
+      "protocol": "builtin_mock",
+      "cancelGenerating": true,
+      "models": [
+        {
+          "id": "mock-tone",
+          "vramMb": 512,
+          "formats": ["wav"],
+          "default": true,
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "mock-mesh",
+      "kind": "mesh",
+      "protocol": "builtin_mock",
+      "cancelGenerating": true,
+      "models": [
+        {
+          "id": "mock-cube",
+          "vramMb": 512,
+          "formats": ["glb"],
+          "default": true,
+          "steps": 4
+        }
+      ]
+    },
+    {
+      "id": "ace-step-1.5",
+      "kind": "audio",
+      "protocol": "http_json",
+      "endpoint": "${MEDIA_ACE_STEP_URL:-http://127.0.0.1:18098}",
+      "tokenEnv": "MEDIA_ACE_STEP_TOKEN",
+      "outputDirEnv": "MEDIA_ACE_STEP_OUTPUT_DIR",
+      "enabled": false,
+      "cancelGenerating": false,
+      "timeoutSec": 900,
+      "healthPath": "/health",
+      "models": [
+        {
+          "id": "acestep-v15-turbo",
+          "vramMb": 4000,
+          "maxDurationSec": 600,
+          "formats": ["wav", "flac", "mp3"],
+          "default": true,
+          "steps": 30
+        }
+      ]
+    },
+    {
+      "id": "hunyuan3d-mini",
+      "kind": "mesh",
+      "protocol": "http_json",
+      "endpoint": "${MEDIA_HUNYUAN3D_URL:-http://127.0.0.1:18099}",
+      "tokenEnv": "MEDIA_HUNYUAN3D_TOKEN",
+      "outputDirEnv": "MEDIA_HUNYUAN3D_OUTPUT_DIR",
+      "enabled": false,
+      "cancelGenerating": false,
+      "timeoutSec": 1200,
+      "healthPath": "/health",
+      "models": [
+        {
+          "id": "hunyuan3d-mini",
+          "vramMb": 6144,
+          "formats": ["glb", "obj", "stl"],
+          "default": true,
+          "steps": 30
+        }
+      ]
+    }
+  ]
+}

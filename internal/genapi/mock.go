@@ -1,18 +1,23 @@
-// mock.go — синтетические генераторы для костяка: настоящие движки (ACE-Step,
-// Hunyuan3D, Unsloth) подключаются на следующей фазе, а контракт, очередь и
-// артефакты проверяются уже сейчас — без GPU и без гигабайтов весов.
+// mock.go — синтетические генераторы для контрактных тестов и костяка:
+// настоящие движки (ACE-Step, Hunyuan3D, Unsloth) подключаются отдельными
+// процессами, а контракт, очередь и артефакты проверяются без GPU и без
+// гигабайтов весов.
+//
+// ГДЕ ЭТО ИСПОЛЬЗУЕТСЯ. genapi намеренно ничего не знает про движки: здесь
+// проверяется HTTP-контракт заданий (202/400/409/429, прогресс, отмена,
+// артефакты). В медиа-воркере задания идут через internal/mediaengine, а
+// MediaFactory остаётся фикстурой тестов этого пакета и тренера.
 package genapi
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
+	"ollama-loadbalancer/internal/genartifact"
 	"ollama-loadbalancer/internal/genjob"
 )
 
@@ -35,9 +40,9 @@ func MediaFactory(artifactDir string, steps int, delay time.Duration) Factory {
 				return func(ctx context.Context, p *genjob.Progress) ([]genjob.Artifact, error) {
 					return runMock(ctx, p, artifactDir, steps, delay, func(dir string) (genjob.Artifact, error) {
 						if format == "glb" {
-							return writeGLB(dir, "output.glb")
+							return genartifact.WriteGLB(dir, "output.glb")
 						}
-						return writeWAV(dir, "output.wav")
+						return genartifact.WriteWAV(dir, "output.wav")
 					})
 				}
 			},
@@ -61,7 +66,7 @@ func TrainFactory(artifactDir string, steps int, delay time.Duration) Factory {
 			Work: func(job *genjob.Job) Work {
 				return func(ctx context.Context, p *genjob.Progress) ([]genjob.Artifact, error) {
 					return runMock(ctx, p, artifactDir, steps, delay, func(dir string) (genjob.Artifact, error) {
-						return writeRunJSON(dir, map[string]any{
+						return genartifact.WriteJSON(dir, "run.json", map[string]any{
 							"job":     job.ID,
 							"base":    base,
 							"dataset": dataset,
@@ -148,75 +153,4 @@ func intOr(body map[string]any, key string, def int) int {
 		return v
 	}
 	return def
-}
-
-// writeWAV — валидный WAV: 44-байтная шапка + тишина. Нужен не звук, а
-// доказуемый факт «артефакт — настоящий файл нужного формата» (smoke-скрипт
-// проверяет магию RIFF и размер).
-func writeWAV(dir, name string) (genjob.Artifact, error) {
-	const (
-		sampleRate = 44100
-		seconds    = 1
-	)
-	samples := sampleRate * seconds
-	dataSize := samples * 2 // mono, 16-bit
-	buf := make([]byte, 44+dataSize)
-	copy(buf[0:4], "RIFF")
-	binary.LittleEndian.PutUint32(buf[4:8], uint32(36+dataSize))
-	copy(buf[8:12], "WAVE")
-	copy(buf[12:16], "fmt ")
-	binary.LittleEndian.PutUint32(buf[16:20], 16)
-	binary.LittleEndian.PutUint16(buf[20:22], 1) // PCM
-	binary.LittleEndian.PutUint16(buf[22:24], 1) // mono
-	binary.LittleEndian.PutUint32(buf[24:28], sampleRate)
-	binary.LittleEndian.PutUint32(buf[28:32], sampleRate*2)
-	binary.LittleEndian.PutUint16(buf[32:34], 2)
-	binary.LittleEndian.PutUint16(buf[34:36], 16)
-	copy(buf[36:40], "data")
-	binary.LittleEndian.PutUint32(buf[40:44], uint32(dataSize))
-
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, buf, 0o644); err != nil {
-		return genjob.Artifact{}, err
-	}
-	return genjob.Artifact{Name: name, Format: "wav", Size: int64(len(buf)), Path: path}, nil
-}
-
-// writeGLB — минимальный валидный GLB (magic "glTF", версия 2, один JSON-чанк).
-// Полноценный меш здесь не нужен: проверяется контейнер и путь артефакта.
-func writeGLB(dir, name string) (genjob.Artifact, error) {
-	js := []byte(`{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[]}],"nodes":[]}`)
-	if pad := (4 - len(js)%4) % 4; pad > 0 {
-		js = append(js, bytes.Repeat([]byte(" "), pad)...)
-	}
-	total := 12 + 8 + len(js)
-	out := make([]byte, 0, total)
-	hdr := make([]byte, 12)
-	binary.LittleEndian.PutUint32(hdr[0:4], 0x46546C67) // glTF
-	binary.LittleEndian.PutUint32(hdr[4:8], 2)
-	binary.LittleEndian.PutUint32(hdr[8:12], uint32(total))
-	out = append(out, hdr...)
-	chunk := make([]byte, 8)
-	binary.LittleEndian.PutUint32(chunk[0:4], uint32(len(js)))
-	binary.LittleEndian.PutUint32(chunk[4:8], 0x4E4F534A) // JSON
-	out = append(out, chunk...)
-	out = append(out, js...)
-
-	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, out, 0o644); err != nil {
-		return genjob.Artifact{}, err
-	}
-	return genjob.Artifact{Name: name, Format: "glb", Size: int64(len(out)), Path: path}, nil
-}
-
-func writeRunJSON(dir string, payload map[string]any) (genjob.Artifact, error) {
-	body, err := json.MarshalIndent(payload, "", "  ")
-	if err != nil {
-		return genjob.Artifact{}, err
-	}
-	path := filepath.Join(dir, "run.json")
-	if err := os.WriteFile(path, append(body, '\n'), 0o644); err != nil {
-		return genjob.Artifact{}, err
-	}
-	return genjob.Artifact{Name: "run.json", Format: "json", Size: int64(len(body) + 1), Path: path}, nil
 }

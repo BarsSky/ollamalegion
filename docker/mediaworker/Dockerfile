@@ -64,6 +64,12 @@ RUN adduser -D -u 10001 app && apk add --no-cache ca-certificates
 
 COPY --from=build /out/mediaworker /app/mediaworker
 
+# Каталог движков (R-media, фаза B1): воркер ищет его в config/ относительно
+# WORKDIR. В образе файл ОБЯЗАТЕЛЕН: без него воркер молча поднимется на
+# встроенной синтетике — то есть контейнер будет «здоров» и генерировать тишину
+# вместо музыки. Явный COPY делает это состояние невозможным.
+COPY config/media-engine-catalog.json /app/config/media-engine-catalog.json
+
 # Каталог артефактов монтируется томом в compose; создаём заранее, чтобы
 # воркер не зависел от прав на точку монтирования.
 RUN mkdir -p /app/data/media /app/models && chown -R app:app /app

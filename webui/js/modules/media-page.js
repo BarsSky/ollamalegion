@@ -57,11 +57,28 @@
             return;
         }
         var rows = backends.map(function (b) {
+            // Бейдж статуса — те же классы, что у списка бэкендов на странице
+            // «Модели» (badge/badge-success|warning|error): раньше был голый
+            // <span class="badge">, и «healthy» и «unreachable» выглядели
+            // одинаково зелёно-серыми.
             return '<div class="media-backend-row">' +
-                '<strong>' + escapeHTML(b.id) + '</strong> — ' + escapeHTML(b.host) + ':' + b.mediaPort +
-                ' <span class="badge">' + escapeHTML(b.status) + '</span></div>';
+                '<strong>' + escapeHTML(b.id) + '</strong> ' +
+                '<span style="font-family:monospace">' + escapeHTML(b.host) + ':' + b.mediaPort + '</span> ' +
+                '<span class="badge ' + statusBadgeClass(b.status) + '">' + escapeHTML(b.status) + '</span>' +
+                '</div>';
         });
         box.innerHTML = rows.join('');
+    }
+
+    // statusBadgeClass — цвет бейджа по состоянию бэкенда/задания. Классы те же,
+    // что использует страница «Модели» (app-models.js), чтобы медиа не жило
+    // своей палитрой.
+    function statusBadgeClass(state) {
+        var s = String(state || '').toLowerCase();
+        if (s === 'healthy' || s === 'loaded' || s === 'completed' || s === 'ready') return 'badge-success';
+        if (s === 'warning' || s === 'loading' || s === 'running' || s === 'queued' || s === 'canceling') return 'badge-warning';
+        if (s === 'unreachable' || s === 'error' || s === 'failed' || s === 'disabled' || s === 'canceled') return 'badge-error';
+        return 'badge-info';
     }
 
     function escapeHTML(s) {
@@ -530,7 +547,9 @@
                         link = ' · <a href="' + url + '" target="_blank" rel="noopener">' +
                             escapeHTML(t('media.open', 'открыть')) + '</a>';
                     }
-                    return '<div class="media-job-row">' + escapeHTML(j.id) + ' — ' + escapeHTML(j.state) +
+                    return '<div class="media-job-row">' +
+                        '<span style="font-family:monospace">' + escapeHTML(j.id) + '</span> ' +
+                        '<span class="badge ' + statusBadgeClass(j.state) + '">' + escapeHTML(j.state) + '</span>' +
                         ' ' + (j.progress || 0) + '%' + who + link + '</div>';
                 }).join('');
             });

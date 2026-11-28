@@ -417,10 +417,53 @@ target_modules}`, `trainable_params`, `total_params`, `trainable_pct`, `losses[]
 `Range` поддерживается (`206`, `Content-Range`): адаптер в 130 МБ не нужно
 качать целиком, чтобы проверить, что он есть.
 
+### Экспорт адаптера в GGUF (фаза A2, проверено 2026-11-28)
+
+Адаптер из прогона A1 конвертируется родным инструментом llama.cpp
+(`c/llama.cpp/convert_lora_to_gguf.py`) — путь «адаптер, а не merge» не заблокирован
+ни гибридной архитектурой, ни форматом.
+
+```powershell
+# интерпретатор нужен с torch+transformers+safetensors; gguf-py берётся из самого
+# репозитория llama.cpp (sys.path в конвертере), отдельная установка gguf не нужна
+& 'C:\Ollama\trainer-smoke\Scripts\python.exe' c\llama.cpp\convert_lora_to_gguf.py `
+    D:\ollama-a1\adapter-4b-seq256 `
+    --base D:\ollama-a1\base-config `
+    --outfile D:\ollama-a1\adapter-4b-seq256.gguf --outtype f16
+```
+
+**Ловушка 1: base-чекпойнт квантован.** Если `--base` указывает на bnb-4bit
+чекпойнт, конвертер падает на
+`NotImplementedError: Quant method is not yet supported: 'bitsandbytes'` — он
+видит `quantization_config` в `config.json`. Обход (только для конвертера):
+каталог с тем же `config.json` без `quantization_config` и **hardlink** на
+`model.safetensors` (адаптерные тензоры от базовых весов не зависят; снимать
+quant-конфиг для ЗАГРУЗКИ модели нельзя — forward падает «inner dim does not
+match», это уже проверено на смоуке).
+
+**Ловушка 2: BOM.** Правка `config.json` через `Set-Content -Encoding utf8` в
+Windows PowerShell добавляет BOM, и конвертер падает
+`JSONDecodeError: Unexpected UTF-8 BOM`. Писать через
+`[System.IO.File]::WriteAllText($p, $raw, (New-Object System.Text.UTF8Encoding($false)))`.
+
+**Результат:** `adapter-4b-seq256.gguf` — **64.9 МБ**, **496 тензоров**,
+`adapter.type = lora`, `adapter.lora.alpha = 32.0`, `general.architecture = qwen35`,
+имена `blk.N.<module>.weight.lora_a/b`. Сверка форм на слое 9 / `ffn_gate`:
+PEFT `lora_A (16, 2560)`, `lora_B (9216, 16)` ↔ GGUF `(2560, 16)`, `(16, 9216)` —
+обратный (ggml) порядок, совпадает. В `target_modules` попали и гибридные модули
+(`in_proj_qkv`, `in_proj_a/b/z`, `ssm_out`) — конвертер их отобразил, то есть риск
+§2.11 «гибридная архитектура не конвертируется» на этом шаге НЕ реализовался.
+
+**Чего не хватает для загрузки в кластер** (проверено, а не предположено):
+`cppworker` не реализует `--lora` вообще (0%); в образе воркера нет CLI llama.cpp
+(только `cppworker` и `rpc-server`), поэтому живую проверку «адаптер подхватился»
+сделать нечем; базового GGUF для `qwen35` локально нет, а сконвертировать bnb-4bit
+чекпойнт нельзя — нужны bf16-веса (~8 ГБ загрузки). Порядок следующего шага:
+`--lora` в `cppworker` → конвертация базы из bf16 → живой прогон с адаптером.
+
 **Что этот прогон НЕ доказывает.** Качество модели не проверено: 43 примера и
 один проход — это проверка обучения, а не eval (для eval нужен held-out набор и
-метрика, план §2.3). Путь «адаптер → кластер» начинается на A2 (merge или
-конвертация адаптера в GGUF) и в этом прогоне не проверен.
+метрика, план §2.3).
 
 ## 9. Чего ещё нет
 

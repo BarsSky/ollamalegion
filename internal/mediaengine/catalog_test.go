@@ -216,6 +216,54 @@ func TestCatalogEnvExpansion(t *testing.T) {
 	}
 }
 
+func TestCatalogEnabledSwitch(t *testing.T) {
+	// Булево — как раньше.
+	cat, err := ParseCatalog([]byte(`{"version":1,"engines":[
+		{"id":"on","kind":"audio","protocol":"builtin_mock","models":[{"id":"m","vramMb":1,"formats":["wav"]}]},
+		{"id":"off","kind":"audio","protocol":"builtin_mock","enabled":false,"models":[{"id":"n","vramMb":1,"formats":["wav"]}]}]}`))
+	if err != nil {
+		t.Fatalf("bool enabled не разобран: %v", err)
+	}
+	if !cat.Engines[0].EnabledValue() || cat.Engines[1].EnabledValue() {
+		t.Fatalf("bool enabled: on=%v off=%v", cat.Engines[0].EnabledValue(), cat.Engines[1].EnabledValue())
+	}
+
+	// Строка с ${VAR:-false} — включение переменной окружения, без правки
+	// каталога в образе (живой сценарий ACE-Step на одном стенде).
+	// Второй движок всегда включён: каталог, где выключены ВСЕ, невалиден по
+	// замыслу («воркеру не на чем генерировать»), и это правильно.
+	body := `{"version":1,"engines":[
+		{"id":"base","kind":"audio","protocol":"builtin_mock","models":[{"id":"m","vramMb":1,"formats":["wav"]}]},
+		{"id":"a","kind":"audio","protocol":"builtin_mock","enabled":"${MEDIA_TEST_SWITCH:-false}",
+		 "models":[{"id":"m2","vramMb":1,"formats":["wav"]}]}]}`
+	t.Setenv("MEDIA_TEST_SWITCH", "")
+	catOff, err := ParseCatalog([]byte(body))
+	if err != nil {
+		t.Fatalf("${VAR:-false} без переменной не разобран: %v", err)
+	}
+	if catOff.Engines[1].EnabledValue() {
+		t.Fatal("без переменной движок должен быть выключен (${VAR:-false})")
+	}
+
+	for _, raw := range []string{"true", "1", "yes", "on"} {
+		t.Setenv("MEDIA_TEST_SWITCH", raw)
+		catOn, err := ParseCatalog([]byte(body))
+		if err != nil {
+			t.Fatalf("%q: каталог не разобран: %v", raw, err)
+		}
+		if !catOn.Engines[1].EnabledValue() {
+			t.Fatalf("%q: движок обязан включиться", raw)
+		}
+	}
+
+	// Мусор — ошибка каталога, а не «молча выключен»: опечатка не должна
+	// выглядеть как осознанное решение оператора.
+	t.Setenv("MEDIA_TEST_SWITCH", "может быть")
+	if _, err := ParseCatalog([]byte(body)); err == nil {
+		t.Fatal("небулево значение enabled обязано быть ошибкой каталога")
+	}
+}
+
 func TestLoadCatalogMissingFile(t *testing.T) {
 	_, err := LoadCatalog(filepath.Join(t.TempDir(), "нет-такого.json"))
 	if err == nil {

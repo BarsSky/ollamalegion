@@ -102,7 +102,13 @@ type EngineSpec struct {
 	// OutputDirEnv — ИМЯ переменной с корнем вывода на стороне движка. Нужно,
 	// когда движок в другом контейнере и видит общий том под другим путём.
 	OutputDirEnv string `json:"outputDirEnv,omitempty"`
-	Enabled      *bool  `json:"enabled,omitempty"`
+	// Enabled — включён ли движок. Отсутствие поля = включён; `false` =
+	// объявлен, но не используется. Строковая форма с ${VAR:-default}
+	// поддержана намеренно (Switch): включение движка на конкретном стенде —
+	// это переменная окружения, а не пересборка образа воркера с правкой
+	// каталога. Живой сценарий (2026-11-28): ACE-Step поднят на хосте, каталог
+	// лежит в образе, включать нужно на одном стенде и не нужно на другом.
+	Enabled *Switch `json:"enabled,omitempty"`
 	// CancelGenerating — честный флаг: умеет ли движок отменять задание В
 	// ПОЛЁТЕ. У многих диффузионных движков отмена невозможна, и обещать её
 	// нельзя (план §5.4, ловушка 6).
@@ -136,7 +142,40 @@ func (s EngineSpec) EnabledValue() bool {
 	if s.Enabled == nil {
 		return true
 	}
-	return *s.Enabled
+	return s.Enabled.Set
+}
+
+// Switch — булево поле каталога, которое можно задать и строкой.
+//
+// ЗАЧЕМ. `"enabled": "${MEDIA_ACE_STEP_ENABLED:-false}"` включает движок
+// переменной окружения: каталог печётся в образ, а «включён/выключен» зависит
+// от стенда. Без этого включение настоящего движка требовало бы пересборки
+// образа воркера — то есть правки кода вместо правки конфигурации, ровно то,
+// что обещает фаза B2.
+type Switch struct {
+	Set bool
+}
+
+// UnmarshalJSON принимает true/false или строку (в т.ч. с ${VAR:-default}).
+func (s *Switch) UnmarshalJSON(data []byte) error {
+	var b bool
+	if err := json.Unmarshal(data, &b); err == nil {
+		s.Set = b
+		return nil
+	}
+	var raw string
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("enabled: ожидалось true/false или строка ${VAR} — получено %s", string(data))
+	}
+	switch strings.ToLower(strings.TrimSpace(expandEnv(raw))) {
+	case "1", "true", "yes", "on":
+		s.Set = true
+	case "", "0", "false", "no", "off":
+		s.Set = false
+	default:
+		return fmt.Errorf("enabled: %q не похоже на булево (ожидалось true/false или ${VAR:-false})", raw)
+	}
+	return nil
 }
 
 // LoadCatalog читает каталог с диска. Пустой путь — ошибка: «нет каталога» и

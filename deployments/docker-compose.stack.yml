@@ -1482,6 +1482,20 @@ services:
       - MEDIA_BACKEND_ID=${MEDIA_BACKEND_ID:-mediaworker}
       - MEDIA_REGISTER_DISABLE=${MEDIA_REGISTER_DISABLE:-false}
       - MEDIA_MAX_JOBS=${MEDIA_MAX_JOBS:-8}
+      # ACE-Step 1.5 через мост (фаза B1, замер на живой карте 2026-11-28).
+      # Адрес — мост на ХОСТЕ (docker-compose.ace-step.yml публикует его на
+      # 127.0.0.1:18098), поэтому host.docker.internal, а не имя сервиса:
+      # мост живёт в отдельном compose-проекте, и общей сети у них нет.
+      - MEDIA_ACE_STEP_URL=${MEDIA_ACE_STEP_URL:-http://host.docker.internal:18098}
+      # Тот же токен, что ACESTEP_BRIDGE_TOKEN у моста (каталог объявляет его
+      # как tokenEnv; пусто = без проверки, мост только на loopback).
+      - MEDIA_ACE_STEP_TOKEN=${ACESTEP_BRIDGE_TOKEN:-}
+      # Включение движка БЕЗ пересборки образа: каталог читает эту переменную
+      # как ${MEDIA_ACE_STEP_ENABLED:-false}. Мерили живьём: пик 7347 МиБ на
+      # 8 ГБ (DiT-only, offload), клип 10 с ≈ 12 с. На 8 ГБ гейт (vramMb 7400
+      # + запас 1024) откажет — нужен ≥12 ГБ или снижение
+      # balancing.media.vramHeadroomMb; это правда о железе, не дефект.
+      - MEDIA_ACE_STEP_ENABLED=${MEDIA_ACE_STEP_ENABLED:-false}
     volumes:
       # Медиа-модели: подкаталог media/ того же тома, что у cppworker/imageworker.
       - ${MODELS_DIR:-../models}/media:/app/models:ro

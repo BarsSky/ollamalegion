@@ -135,6 +135,26 @@ class Upstream(object):
     def health(self):
         return self._request("GET", "/health", timeout=5)
 
+    def llm_initialized(self):
+        """Инициализирован ли у апстрима 5Hz LM.
+
+        ЗАЧЕМ. `thinking=true` (LM-планирование) без загруженного LM — это НЕ
+        мягкая деградация, а отказ задачи: ACE-Step возвращает status=2 с
+        RuntimeError «LLM not initialized at startup». На 8 ГБ LM не влезает
+        (DiT один занимает ~6 ГБ), поэтому оператор штатно держит
+        ACESTEP_INIT_LLM=false — и мост обязан не просить то, чего нет.
+        Возвращает None, если состояние узнать не удалось («не знаем» — не повод
+        менять поведение, оставляем как настроено).
+        """
+        try:
+            data = self.health()
+        except UpstreamError:
+            return None
+        if not isinstance(data, dict):
+            return None
+        value = data.get("llm_initialized")
+        return value if isinstance(value, bool) else None
+
     def models(self):
         data = self._request("GET", "/v1/models", timeout=10)
         return data if isinstance(data, dict) else {}
@@ -277,6 +297,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                              "models": models, "formats": formats}],
                 "formats": {"audio": formats},
                 "cancelGenerating": False,
+                "thinking": bool(self.server.thinking),
                 "upstream": self.server.upstream.base,
                 "note": "мост: наш http_json → ACE-Step REST; отмена в полёте недоступна",
             })
@@ -322,6 +343,11 @@ class BridgeHandler(BaseHTTPRequestHandler):
     # --- генерация -------------------------------------------------------
     def _emit_factory(self):
         """Поток NDJSON: каждое событие отдельным чанком (Transfer-Encoding)."""
+        # Соединение одноразовое: воркер читает поток до `done` и закрывает
+        # соединение. Без этого флага сервер попытается прочитать СЛЕДУЮЩИЙ
+        # запрос из уже сброшенного сокета и напечатает traceback
+        # ConnectionResetError на каждый успешный прогон (шум в журнале).
+        self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.send_header("Transfer-Encoding", "chunked")
@@ -484,7 +510,16 @@ class BridgeHandler(BaseHTTPRequestHandler):
         if seed > 0:
             payload["use_random_seed"] = False
             payload["seed"] = seed
-        payload["thinking"] = bool(self.server.thinking)
+        # thinking — только если у апстрима реально есть LM: иначе задача падает
+        # (status=2 «LLM not initialized»), и клиент видит отказ движка вместо
+        # музыки. Состояние узнаём у апстрима, а не угадываем.
+        thinking = bool(self.server.thinking)
+        if thinking:
+            llm = self.server.upstream.llm_initialized()
+            if llm is False:
+                self.server.note_llm_off()
+                thinking = False
+        payload["thinking"] = thinking
 
         # params — исходное тело запроса: движок вправе понять свои поля, которых
         # воркер не знает (турбо/bpm/key_scale/…). Передаём «как есть», не
@@ -510,6 +545,15 @@ class BridgeServer(ThreadingHTTPServer):
         self.poll_sec = poll_sec
         self.timeout_sec = timeout_sec
         self.thinking = thinking
+        self._llm_note = False
+
+    def note_llm_off(self):
+        """Однократная запись в журнал: LM у апстрима выключен, thinking снят."""
+        if self._llm_note:
+            return
+        self._llm_note = True
+        sys.stderr.write("ace-step-bridge: upstream has no 5Hz LM initialized — "
+                         "thinking disabled for this run (ACESTEP_INIT_LLM=false?)\n")
 
 
 def env_bool(name, default):

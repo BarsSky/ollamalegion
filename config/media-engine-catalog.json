@@ -6,6 +6,8 @@
     "Встроенная синтетика (mock-*) включена всегда и пишет настоящие WAV/GLB: контракт, очередь, отмена и артефакты проверяются без GPU, без весов и без Docker. Убрать её из продакшена нельзя без потери smoke-проверок.",
     "ACE-Step и Hunyuan3D объявлены, но ВЫКЛЮЧЕНЫ (enabled: false): их образов ещё нет (фазы B0/C0). Включение — это enabled: true и поднятый движок; код воркера при этом не меняется — ровно то, что обещает фаза B2/C2.",
     "«Поднятый движок» для ACE-Step = мост tools/ace-step-bridge (протокол §4 → REST API ACE-Step 1.5) плюс сам ACE-Step (uv run acestep-api). Мост публикуется на 18098 — это и есть адрес по умолчанию ниже. Порядок подключения и честные ограничения (нет прогресса, нет отмены в полёте) — docs/features/media-engines.ru.md §7.1.",
+    "ЗАМЕР ACE-Step на живой карте (2026-11-28, RTX 3070 8 ГБ): пик 7347 МиБ при DiT-only (ACESTEP_INIT_LLM=false), offload на CPU и 8 шагах турбо; клип 10 с сгенерирован за ~12 с. Поэтому vramMb=7400, steps=8 — это ФАКТ, а не рекламная оценка вендора. Следствие для гейта: 7400+1024 > 8192, то есть на 8 ГБ прогон будет отклонён, пока оператор не снизит balancing.media.vramHeadroomMb до ~512 или не перейдёт на ≥12 ГБ. Это правда о железе, а не дефект гейта.",
+    "LM (5Hz-планирование, thinking=true) на 8 ГБ не укладывается: DiT один занимает ~6 ГБ. При ACESTEP_INIT_LLM=false апстрим возвращает status=2 на thinking=true, поэтому мост САМ снимает thinking, если у апстрима llm_initialized=false (иначе клиент видел бы отказ движка вместо музыки).",
     "Адреса движков берутся из окружения (${VAR:-default}): в одной машине это loopback, в compose — имя контейнера. Один каталог на все стенды.",
     "vramMb — ОЦЕНКА пика для гейта балансера (balancing.media), а не размер файла весов: у диффузионных движков пик включает активации, VAE и пиксельные буферы. Числа калибруются по nvidia-smi на живом движке.",
     "cancelGenerating — честный флаг: у диффузионных движков отмена В ПОЛЁТЕ обычно невозможна, поэтому клиенту обещается только отмена в очереди (план §5.4, ловушка 6).",
@@ -49,18 +51,18 @@
       "endpoint": "${MEDIA_ACE_STEP_URL:-http://127.0.0.1:18098}",
       "tokenEnv": "MEDIA_ACE_STEP_TOKEN",
       "outputDirEnv": "MEDIA_ACE_STEP_OUTPUT_DIR",
-      "enabled": false,
+      "enabled": "${MEDIA_ACE_STEP_ENABLED:-false}",
       "cancelGenerating": false,
       "timeoutSec": 900,
       "healthPath": "/health",
       "models": [
         {
           "id": "acestep-v15-turbo",
-          "vramMb": 4000,
+          "vramMb": 7400,
           "maxDurationSec": 600,
           "formats": ["wav", "flac", "mp3"],
           "default": true,
-          "steps": 30
+          "steps": 8
         }
       ]
     },

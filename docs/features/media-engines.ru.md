@@ -256,7 +256,9 @@ FastAPI/Gradio не нужно уметь поток):
 - `limits.formats` — только то, что реально умеют включённые движки.
 
 `GET /api/media/engines` — диагностика: живая health-проба (2 с, параллельно),
-`endpoint`, `status: ready|unreachable|disabled`, текст ошибки пробы.
+`endpoint`, `status: ready|unreachable|disabled`, текст ошибки пробы и счётчики
+прогонов `stats` (`runs`/`failed`/`avgMs`/`lastErrorCode`/`lastAt` — статистика
+движка, а не пула: счётчики балансера не различают движки).
 `POST /api/media/engines/{id}/load|unload` — загрузка/выгрузка модели (без тела
 берётся модель по умолчанию). Обе ручки — под `X-API-Token`, как и весь
 `/api/media/*`.
@@ -390,7 +392,7 @@ offload; 6–8 ГБ — 2B turbo + LM `acestep-5Hz-lm-0.6B`; 8–16 ГБ — т�
 # юнит-тесты слоя (без GPU и Docker)
 go test -race ./internal/mediaengine/ ./internal/genartifact/ ./internal/genapi/
 
-# сквозная проверка слоя движков: воркер → HTTP-движок, эталон на Go (13 проверок)
+# сквозная проверка слоя движков: воркер → HTTP-движок, эталон на Go (14 проверок)
 powershell -ExecutionPolicy Bypass -File scripts\media-engines-e2e-smoke.ps1
 
 # контракт на ACE-Step-совместимом python-моке (11 проверок): один JSON-объект,
@@ -435,11 +437,17 @@ powershell -ExecutionPolicy Bypass -File scripts\media-balancer-e2e-smoke.ps1
   `GET /api/v1/media/engines` (админ-прокси с токеном воркера — в браузере токена
   нет, R222) и различает «выключен в каталоге» и «включён, но не отвечает»
   (`ready`/`unreachable`/`disabled` + текст ошибки пробы).
-- **Метрик по движкам** (rps, время прогона, доля отказов по кодам) — сейчас
-  есть только счётчики запросов балансера (`total/ok/failed/rejected` в
-  `/api/v1/media/backends`) и `job.progress`.
+- **Счётчики прогонов по движкам сделаны** (`internal/mediaengine/stats.go`):
+  `GET /api/media/engines` отдаёт у каждого движка `stats`
+  (`runs`/`failed`/`totalMs`/`avgMs`/`lastMs`/`lastErrorCode`/`lastAt`). Считается
+  ровно в одном месте — вокруг `engine.Generate` в `Factory.Work`, поэтому
+  «забыли учесть» невозможно. Отмена по контексту (`canceled`) и таймаут
+  (`timeout`) НЕ смешиваются с отказом движка (`cuda_oom`, `http_502`): в одной
+  колонке они показали бы виноватым движок, которого никто не ронял.
+  Чего ещё нет: гистограммы по кодам за период, разреза по моделям, RPS
+  (счётчик пула у балансера — не то же самое, что прогоны движка).
 - **Перевод сообщений на i18n-каталог.** Ошибки этого слоя — русские литералы
-  (`fmt.Errorf`), поэтому `scripts/i18n-scan.py` их считает. Так же написан весь
-  медиа-воркер; перенос в `internal/i18n` (образец — `messages_sdworker.go`) —
-  отдельная задача.
+  (`fmt.Errorf`/`errors.New`), поэтому `scripts/i18n-scan.py` их считает. Так же
+  написан весь медиа-воркер; перенос в `internal/i18n` (образец —
+  `messages_sdworker.go`) — отдельная задача.
 - **ComfyUI как альтернативный транспорт** — открытый вопрос плана §8.8.

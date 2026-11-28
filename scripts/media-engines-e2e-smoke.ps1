@@ -255,6 +255,18 @@ try {
     Check 'E10 отказ движка → failed с кодом' `
         ($fj.state -eq 'failed' -and $fj.error -like '*cuda_oom*') "state=$($fj.state) error=$($fj.error)"
 
+    # E10b: счётчики прогонов по движку (runs/failed/lastErrorCode). До этой
+    # правки «какой движок медленный и по какому коду падает» видно было только
+    # в логах контейнера: счётчики пула у балансера не различают движки.
+    # К этому месту у fake-audio два прогона: E6 (успех) и E10 (cuda_oom).
+    $r = Invoke-Http -Url "$base/api/media/engines" -Headers $headers
+    $engList = $r.Body | ConvertFrom-Json
+    $stats = ($engList.engines | Where-Object { $_.id -eq 'fake-audio' }).stats
+    Check 'E10b счётчики движка: runs/failed/lastErrorCode' `
+        ($r.Status -eq 200 -and $stats.runs -ge 2 -and $stats.failed -ge 1 -and
+         $stats.lastErrorCode -eq 'cuda_oom') `
+        "runs=$($stats.runs) failed=$($stats.failed) avgMs=$($stats.avgMs) code=$($stats.lastErrorCode)"
+
     # E11: отмена в полёте — задание становится canceled, а не доживает до артефакта.
     Invoke-Http -Method POST -Url "$engineBase/mode" -Headers $headers `
         -Body '{"delayMs":150,"steps":100}' | Out-Null

@@ -195,8 +195,11 @@ func (h *httpEngine) Generate(ctx context.Context, req Request, onProgress func(
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("движок %q ответил %d: %s",
-			h.spec.ID, resp.StatusCode, strings.TrimSpace(string(snippet)))
+		// Код HTTP — машинный (http_503): им считаются отказы по кодам, а текст
+		// остаётся прежним, чтобы карточка задания читалась как раньше.
+		return nil, newEngineError(h.spec.ID,
+			fmt.Sprintf("http_%d", resp.StatusCode),
+			fmt.Sprintf("ответил %d: %s", resp.StatusCode, strings.TrimSpace(string(snippet))))
 	}
 
 	dec := json.NewDecoder(resp.Body)
@@ -204,7 +207,7 @@ func (h *httpEngine) Generate(ctx context.Context, req Request, onProgress func(
 		var ev engineEvent
 		if err := dec.Decode(&ev); err != nil {
 			if errors.Is(err, io.EOF) {
-				return nil, fmt.Errorf("движок %q закрыл поток без события done", h.spec.ID)
+				return nil, newEngineError(h.spec.ID, "no_done", "закрыл поток без события done")
 			}
 			return nil, h.transportError(ctx, runCtx, req.JobID, err)
 		}
@@ -246,13 +249,15 @@ func (h *httpEngine) transportError(ctx, runCtx context.Context, jobID string, e
 		return ctx.Err()
 	}
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("движок %q: прогон дольше %d c (timeoutSec каталога)", h.spec.ID, h.spec.TimeoutSec)
+		return newEngineError(h.spec.ID, "timeout",
+			fmt.Sprintf("прогон дольше %d c (timeoutSec каталога)", h.spec.TimeoutSec))
 	}
 	if runCtx.Err() != nil {
 		h.notifyCancel(jobID)
 		return runCtx.Err()
 	}
-	return fmt.Errorf("движок %q: обмен с движком прерван: %w", h.spec.ID, err)
+	return newEngineError(h.spec.ID, "transport",
+		fmt.Sprintf("обмен с движком прерван: %v", err))
 }
 
 func (h *httpEngine) eventError(ev engineEvent) error {
@@ -268,10 +273,7 @@ func (h *httpEngine) eventError(ev engineEvent) error {
 	if code == "" && message == "" {
 		message = "движок вернул ошибку без описания"
 	}
-	if code == "" {
-		return fmt.Errorf("движок %q: %s", h.spec.ID, message)
-	}
-	return fmt.Errorf("движок %q: %s: %s", h.spec.ID, code, message)
+	return newEngineError(h.spec.ID, code, message)
 }
 
 // collect превращает имена из ответа в артефакты ЗАДАНИЯ: файлы ищутся в
@@ -279,18 +281,20 @@ func (h *httpEngine) eventError(ev engineEvent) error {
 // расхождение «движок сказал 88 КБ, файла нет» всплыло бы у клиента.
 func (h *httpEngine) collect(req Request, arts []engineArtifact) ([]genjob.Artifact, error) {
 	if len(arts) == 0 {
-		return nil, fmt.Errorf("движок %q вернул done без артефактов", h.spec.ID)
+		return nil, newEngineError(h.spec.ID, "no_artifacts", "вернул done без артефактов")
 	}
 	out := make([]genjob.Artifact, 0, len(arts))
 	for _, a := range arts {
 		name := path.Base(filepath.ToSlash(a.Name))
 		if name == "" || name == "." || name == "/" || name != filepath.Base(name) || strings.Contains(a.Name, "..") {
-			return nil, fmt.Errorf("движок %q вернул недопустимое имя артефакта %q", h.spec.ID, a.Name)
+			return nil, newEngineError(h.spec.ID, "bad_artifact",
+				fmt.Sprintf("вернул недопустимое имя артефакта %q", a.Name))
 		}
 		full := filepath.Join(req.OutputDir, name)
 		st, err := os.Stat(full)
 		if err != nil {
-			return nil, fmt.Errorf("движок %q не создал артефакт %q в каталоге задания: %w", h.spec.ID, name, err)
+			return nil, newEngineError(h.spec.ID, "no_artifact",
+				fmt.Sprintf("не создал артефакт %q в каталоге задания: %v", name, err))
 		}
 		format := a.Format
 		if format == "" {

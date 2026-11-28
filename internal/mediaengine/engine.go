@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"ollama-loadbalancer/internal/genapi"
@@ -84,6 +85,11 @@ type Registry struct {
 	engines  []Engine
 	disabled []EngineSpec
 	opts     Options
+
+	// Счётчики прогонов по движкам (stats.go): runs/failed/avg/lastErrorCode.
+	// Ленивые — реестр может быть собран без них.
+	statsMu sync.Mutex
+	stats   map[string]*engineCounters
 }
 
 // LoadRegistry собирает реестр из каталога по пути path.
@@ -483,12 +489,15 @@ func (r *Registry) Factory() genapi.Factory {
 					}
 					req.JobID = job.ID
 					req.OutputDir = dir
-					req.JobID = job.ID
-					req.OutputDir = dir
 					// Ошибку движка не переписываем: адаптеры сами называют
 					// движок и код отказа, а двойной префикс «движок X: движок
 					// X: ...» в карточке задания только мешает дебагу.
-					return engine.Generate(ctx, req, p.Set)
+					started := time.Now()
+					arts, err := engine.Generate(ctx, req, p.Set)
+					// Учёт прогона — ровно здесь: единственное место, через
+					// которое проходит КАЖДЫЙ прогон любого движка.
+					r.recordRun(engine.ID(), time.Since(started), err)
+					return arts, err
 				}
 			},
 		}, nil

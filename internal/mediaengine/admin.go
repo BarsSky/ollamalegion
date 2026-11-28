@@ -119,6 +119,10 @@ func (a *Admin) list(w http.ResponseWriter, r *http.Request) {
 			"status":           health[i].Status,
 			"cancelGenerating": e.CancelGenerating(),
 			"models":           e.Models(),
+			// Счётчики прогонов (stats.go): runs/failed/avgMs/lastErrorCode.
+			// Рядом с живой пробой, потому что вопросы разные: проба отвечает
+			// «жив ли», счётчики — «как он работал».
+			"stats": a.reg.RunStats(e.ID()),
 		}
 		if health[i].Error != "" {
 			item["healthError"] = health[i].Error
@@ -136,6 +140,9 @@ func (a *Admin) list(w http.ResponseWriter, r *http.Request) {
 			"status":           "disabled",
 			"cancelGenerating": spec.CancelGenerating,
 			"models":           spec.Models,
+			// Выключенный движок прогонов не имеет by definition, но форма
+			// ответа одна: клиенту не нужно проверять наличие поля.
+			"stats": EngineRunStats{},
 		})
 	}
 	writeAdminJSON(w, http.StatusOK, map[string]any{

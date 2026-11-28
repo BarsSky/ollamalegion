@@ -14,11 +14,20 @@ package fanctl
 
 import (
 	"context"
+	"sync"
 	"time"
 )
 
 // LoopRunner — автоматический обход обдува.
 type LoopRunner struct {
+	// mu сериализует Tick. Run тикает в фоне, а Tick документирован как вход
+	// «для тестов и статуса» — то есть может быть позван ПАРАЛЛЕЛЬНО с Run.
+	// R774-петля жила с гонкой: два Step на одном Loop одновременно писали и
+	// читали l.ctl (loop.go:76), и `go test -race ./internal/balancer/` падал
+	// на тесте, который честно дёргает опрос статуса при работающей петле.
+	// Гонка была не только тестовой: любой вызов Tick из обработчика статуса
+	// при включённой автоматике (LB_THERMAL_AUTO=1) давал те же два Step.
+	mu          sync.Mutex
 	loop        *Loop
 	thermometer Thermometer
 	apply       DutyApplier
@@ -45,10 +54,15 @@ func (r *LoopRunner) WithJournal(fn func(duty int, reason string, err error)) *L
 }
 
 // Tick — один шаг обхода (без сна). Возвращает решение для тестов и статуса.
+//
+// Безопасен для параллельного вызова: Run и внешний опрос статуса сериализуются
+// мьютексом (см. комментарий у mu).
 func (r *LoopRunner) Tick() (int, string, error) {
 	if r == nil || r.loop == nil {
 		return -1, "no_runner", nil
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	tempC, ok := 0, false
 	if r.thermometer != nil {
 		tempC, ok = r.thermometer()

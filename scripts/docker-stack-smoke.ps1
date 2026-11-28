@@ -169,6 +169,15 @@ try {
     # ВАЖНО: `docker compose config --services` в этой сборке CLI НЕ работает
     # (печатает nothing/usage), поэтому разбираем ПОЛНЫЙ рендер конфига и ищем
     # container_name сервисов стенда — он однозначен и не зависит от флагов.
+    #
+    # R-Train (2026-11-27): из ожиданий убран `agent`. Он НЕ входит в профиль
+    # `full` с тех пор, как сборщик метрик встроен в cppworker
+    # (AGENT_EMBEDDED=on; см. блок `agent` в docker-compose.stack.yml и его
+    # комментарий: два сборщика на одном бэкенде дают мигающие значения).
+    # Проверка продолжала требовать `ol-stack-agent`, поэтому S1 падал на
+    # исправном стенде — ровно класс «проверка смотрит в прошлое». Отдельный
+    # agent остаётся в профилях `worker` и `legacy-agent`; его отсутствие в
+    # `full` — норма, а не поломка.
     $cfg = Invoke-Compose @('config')
     $cfgText = [string]$cfg.Output
     $wantContainers = @{
@@ -176,14 +185,13 @@ try {
         'webui'         = 'ol-stack-webui'
         'cppworker-gpu' = 'ol-stack-cppworker-gpu'
         'imageworker'   = 'ol-stack-imageworker'
-        'agent'         = 'ol-stack-agent'
     }
     $missing = @()
     foreach ($svc in $wantContainers.Keys) {
         if ($cfgText -notmatch [regex]::Escape($wantContainers[$svc])) { $missing += $svc }
     }
     if ($missing.Count -eq 0) {
-        Add-Result 'S1' "профиль $Profile содержит все сервисы стенда" 'PASS' "5 сервисов: $($wantContainers.Keys -join ',')"
+        Add-Result 'S1' "профиль $Profile содержит все сервисы стенда" 'PASS' "$($wantContainers.Count) сервиса: $($wantContainers.Keys -join ',')"
     } else {
         Add-Result 'S1' "профиль $Profile содержит все сервисы стенда" 'FAIL' "нет в отрендеренном конфиге: $($missing -join ',') (exit=$($cfg.Exit))"
     }

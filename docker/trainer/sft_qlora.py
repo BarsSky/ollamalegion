@@ -50,7 +50,38 @@ def parse_args():
     ap.add_argument("--lora-r", type=int, default=16)
     ap.add_argument("--lora-alpha", type=int, default=32)
     ap.add_argument("--warmup-ratio", type=float, default=0.03)
+    # R803: как часто сохранять адаптер ПОСРЕДИ прогона (0 = только на финише,
+    # прежнее поведение). Живой случай: прогон v4 шёл 139 минут и умер на шаге
+    # 7141 из 7592 (94%) вместе с зависанием машины — адаптера не осталось,
+    # потому что save_pretrained вызывался только после цикла. С чекпоинтом та
+    # же авария стоила бы ≤ N шагов, а не двух с половиной часов.
+    ap.add_argument("--save-every", type=int, default=500)
     return ap.parse_args()
+
+
+def save_adapter(model, out_dir, step):
+    """Сохранить адаптер в <out>/adapter, не оставляя половины файла.
+
+    Пишем в adapter.tmp и подменяем каталог: если машина/контейнер умрёт во
+    время записи, предыдущий целый чекпоинт останется на месте (проверка
+    `adapter_config.json` в merge_generic.py его увидит).
+    """
+    final = os.path.join(out_dir, "adapter")
+    tmp = final + ".tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    model.save_pretrained(tmp)
+    shutil.rmtree(final, ignore_errors=True)
+    os.replace(tmp, final)
+    for name in ("adapter_model.safetensors", "adapter_config.json"):
+        src = os.path.join(final, name)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(out_dir, name))
+    try:
+        with open(os.path.join(out_dir, "checkpoint.json"), "w", encoding="utf-8") as f:
+            json.dump({"step": step, "saved_at": datetime.now(timezone.utc).isoformat()}, f)
+    except OSError:
+        pass
+    return final
 
 
 def die(code, message):
@@ -279,6 +310,13 @@ def main():
             % (steps_done, args.steps, losses[-1], lr, tok_per_sec[-1], alloc, reserved),
             flush=True,
         )
+        # R803: промежуточный чекпоинт. Стоимость — секунды записи на каждые
+        # N шагов; цена отсутствия — весь прогон (см. --save-every).
+        if args.save_every > 0 and steps_done < args.steps and steps_done % args.save_every == 0:
+            model.eval()
+            save_adapter(model, args.out, steps_done)
+            model.train()
+            print("STAGE checkpoint step=%d" % steps_done, flush=True)
 
     train_seconds = time.time() - t_train
     print("STAGE saving", flush=True)

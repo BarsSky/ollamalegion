@@ -54,6 +54,10 @@ type Settings struct {
 	SeqLen int
 	LR     float64
 	Seed   int
+	// SaveEvery — шаг промежуточного сохранения адаптера (R803). 0 — только на
+	// финише. Нужен, потому что прогон длится часы: авария на 94% раньше
+	// означала «адаптера нет вообще» (см. docker/trainer/sft_qlora.py).
+	SaveEvery int
 	// Timeout — предохранитель на весь прогон (0 = без ограничения: отмена
 	// приходит через ctx).
 	Timeout time.Duration
@@ -86,6 +90,7 @@ func SettingsFromEnv(get func(string) string) Settings {
 		SeqLen:      atoiOr(get("TRAINER_SEQ_LEN"), 512),
 		LR:          atofOr(get("TRAINER_LR"), 2e-4),
 		Seed:        atoiOr(get("TRAINER_SEED"), 42),
+		SaveEvery:   atoiOr(get("TRAINER_SAVE_EVERY"), 500),
 	}
 	if s.Python == "" {
 		s.Python = "python3"
@@ -340,6 +345,8 @@ func Argv(s Settings, opts Options, outDir string) []string {
 		"--lr", strconv.FormatFloat(opts.LR, 'g', -1, 64),
 		"--batch", strconv.Itoa(opts.Batch),
 		"--seed", strconv.Itoa(s.Seed),
+		// R803: промежуточные чекпоинты адаптера (0 — только на финише).
+		"--save-every", strconv.Itoa(s.SaveEvery),
 	}
 }
 

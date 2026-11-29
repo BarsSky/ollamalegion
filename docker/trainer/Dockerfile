@@ -146,7 +146,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3 python3-pip python3-venv ca-certificates tini \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build /out/trainer /app/trainer
+# R803 (2026-11-29): COPY Go-бинарника перенесён ПОСЛЕ тяжёлых pip-слоёв.
+#
+# ЗАЧЕМ. Бинарник собирается в стадии build с -X version.Commit=${GIT_COMMIT},
+# то есть его содержимое меняется от коммита к коммиту. Пока COPY стоял ПЕРЕД
+# `pip install torch`, ЛЮБАЯ правка кода инвалидировала слой torch — и сборка
+# заново качала ~2.5 ГБ колёс (живой факт: правка балансера в R801 раздула
+# Docker-диск на 13 ГБ и заняла 20 минут). Здесь COPY меняет только последние
+# маленькие слои: пересборка тренера — секунды, колеса берутся из кэша.
 
 # torch ставим ОДНИМ слоем и без кэша pip: колесо ~2.5 ГБ, кэш удвоил бы слой.
 # --break-system-packages: ubuntu24.04 помечает системный python как externally
@@ -199,6 +206,11 @@ print('train deps:', 'transformers', transformers.__version__, 'peft', peft.__ve
 # «mkdir /app/trainer: not a directory» — проверено сборкой, а не предположением.
 COPY docker/trainer/sft_qlora.py /app/train/sft_qlora.py
 COPY docker/trainer/seed/ /app/datasets/
+
+# R803: Go-бинарник — здесь, ПОСЛЕ колёс и данных (см. комментарий выше про
+# кэш): он единственный зависит от коммита, и его пересборка не должна тянуть
+# за собой torch.
+COPY --from=build /out/trainer /app/trainer
 
 # Пути прогона по умолчанию — те же, что дефолты бинаря (internal/trainrun),
 # чтобы `docker run` без compose работал предсказуемо.

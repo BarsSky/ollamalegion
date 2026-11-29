@@ -479,14 +479,17 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 		// доказать причину.
 		if reason, ok := nativeChunk["done_reason"].(string); ok && reason == "length" {
 			ev := TruncationEventR790{
-				BackendID:     st.backendID,
-				Model:         *st.modelFromCtx,
-				Path:          st.originalPath,
-				DoneReason:    reason,
-				PromptTokens:  intFromMap(nativeChunk, "prompt_eval_count"),
-				EvalTokens:    intFromMap(nativeChunk, "eval_count"),
-				ContentBytes:  len(st.accumulatedPlainContent),
+				BackendID:      st.backendID,
+				Model:          *st.modelFromCtx,
+				Path:           st.originalPath,
+				DoneReason:     reason,
+				PromptTokens:   intFromMap(nativeChunk, "prompt_eval_count"),
+				EvalTokens:     intFromMap(nativeChunk, "eval_count"),
+				ContentBytes:   len(st.accumulatedPlainContent),
 				ReasoningChars: st.nativeReasoningChars,
+				// R801: бюджет из запроса — отличает прогрев (num_predict=1)
+				// от настоящего обрыва ответа.
+				RequestedBudget: ClientOutputBudget(st.bodyBuf),
 			}
 			// R793: учёт и уведомление в WebUI (колокольчик + постоянная панель) —
 			// одной точкой, чтобы счётчик диагностики и сообщение оператору не

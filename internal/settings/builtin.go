@@ -680,6 +680,43 @@ func builtinListR278() []Setting {
 			Validate:    bool01R388,
 		},
 		{
+			// R801 (2026-11-29): прогрев клиента выглядел обрезанным ответом.
+			// Живая картинка: три предупреждения «Не хватает размера на полный
+			// ответ» по food-1.5b-v2-f16 — prompt 30 токенов, ответ 1 токен;
+			// это D:\Food шлёт num_predict=1, чтобы поднять модель в память,
+			// и done_reason=length там ОЖИДАЕМ. Порог, до которого явный
+			// бюджет клиента считается пробой, а не нехваткой размера.
+			Name:        "LB_TRUNCATION_PROBE_TOKENS",
+			Type:        TypeInt,
+			Default:     4,
+			Group:       "auto_continue",
+			HotReload:   true,
+			Description: "Бюджет ответа клиента (num_predict/max_tokens), до которого запрос считается пробой (прогрев, health-check): уложившийся в него ответ не считается обрезанным и не поднимает предупреждение. 0 = правило выключено (прежнее поведение).",
+			Validate: func(v int64) error {
+				if v < 0 {
+					return fmt.Errorf("must be >= 0, got %d", v)
+				}
+				return nil
+			},
+			NormalizeEnv: func(v int64) int64 {
+				if v < 0 {
+					return 4
+				}
+				return v
+			},
+		},
+		{
+			// R801: оператор может выключить сами предупреждения (шум при
+			// множестве коротких клиентов). Учёт в диагностике остаётся.
+			Name:        "LB_TRUNCATION_NOTICE",
+			Type:        TypeBool,
+			Default:     1,
+			Group:       "auto_continue",
+			HotReload:   true,
+			Description: "1 = показывать в WebUI предупреждение «Не хватает размера на полный ответ» (колокольчик и постоянная панель). 0 = не показывать; факты обрезаний остаются в диагностике.",
+			Validate:    bool01R388,
+		},
+		{
 			Name:    "LB_OLLAMA_NATIVE_PATH",
 			Type:    TypeBool,
 			Default: 1,

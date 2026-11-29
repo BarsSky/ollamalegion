@@ -171,7 +171,9 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 		// R793: обрезанный НЕ-стриминговый ответ (done_reason/finish_reason=length)
 		// — тот же факт, что и на стриме: сообщаем оператору в WebUI. Без этого
 		// не-стриминговые клиенты (OpenWebUI так умеет) молча теряли бы причину.
-		p.noteTruncationFromBodyR793(respBody, modelFromCtx, backendID, originalPath)
+		// R801: тело запроса рядом — по нему видно, не попросил ли клиент
+		// намеренно один токен (прогрев): тогда это не обрезание.
+		p.noteTruncationFromBodyR793(respBody, modelFromCtx, backendID, originalPath, bodyBuf)
 	}
 
 	// R541 (R2 читаемости): нормализация формы ошибки (R335.1), сброс счётчика

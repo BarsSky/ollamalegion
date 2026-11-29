@@ -1251,6 +1251,38 @@ func ClientOutputCapped(body []byte) (bool, string) {
 	return false, ""
 }
 
+// ClientOutputBudget — R801 (2026-11-29): сколько токенов ответа попросил клиент.
+//
+// Отличие от ClientOutputCapped: нужен не факт «лимит задан», а само ЧИСЛО —
+// по нему решается, был ли ответ обрезан или клиент попросил ровно столько
+// (прогрев/health-check с num_predict=1). Возвращает 0, если бюджет не задан,
+// задан отрицательным (Ollama: -1 = без ограничения) или тело не разобралось.
+//
+// Читаются обе поверхности: Ollama (options.num_predict, голый n_predict) и
+// OpenAI (max_tokens, max_completion_tokens).
+func ClientOutputBudget(body []byte) int {
+	if len(body) == 0 {
+		return 0
+	}
+	var doc struct {
+		Options struct {
+			NumPredict *int `json:"num_predict"`
+		} `json:"options"`
+		NPredict            *int `json:"n_predict"`
+		MaxTokens           *int `json:"max_tokens"`
+		MaxCompletionTokens *int `json:"max_completion_tokens"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return 0
+	}
+	for _, budget := range []*int{doc.Options.NumPredict, doc.NPredict, doc.MaxTokens, doc.MaxCompletionTokens} {
+		if budget != nil && *budget > 0 {
+			return *budget
+		}
+	}
+	return 0
+}
+
 // AutoContinueAllowedForTurn — R187 (2026-10-20): можно ли продлевать ответ.
 //
 // ЗАЧЕМ. Клиент (Cline, Roo, deepseek harness, hermes) ведёт агентскую сессию

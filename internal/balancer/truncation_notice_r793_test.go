@@ -124,16 +124,16 @@ func TestR793_NonStreamBodyDetection(t *testing.T) {
 	p := &Proxy{eventBus: bus}
 
 	p.noteTruncationFromBodyR793([]byte(`{"model":"m","done":true,"done_reason":"length",`+
-		`"prompt_eval_count":31,"eval_count":8}`), "m", "bk", "/api/chat")
+		`"prompt_eval_count":31,"eval_count":8}`), "m", "bk", "/api/chat", nil)
 	waitEvents(t, counter, 1)
 
 	p.noteTruncationFromBodyR793([]byte(`{"choices":[{"message":{"role":"assistant"},"finish_reason":"length"}],`+
-		`"usage":{"prompt_tokens":42,"completion_tokens":9}}`), "m2", "bk", "/v1/chat/completions")
+		`"usage":{"prompt_tokens":42,"completion_tokens":9}}`), "m2", "bk", "/v1/chat/completions", nil)
 	waitEvents(t, counter, 2)
 
 	// Нормальный ответ (stop) не должен давать уведомление.
-	p.noteTruncationFromBodyR793([]byte(`{"done":true,"done_reason":"stop","eval_count":17}`), "m3", "bk", "/api/chat")
-	p.noteTruncationFromBodyR793([]byte(`{"choices":[{"finish_reason":"stop"}]}`), "m4", "bk", "/v1/chat/completions")
+	p.noteTruncationFromBodyR793([]byte(`{"done":true,"done_reason":"stop","eval_count":17}`), "m3", "bk", "/api/chat", nil)
+	p.noteTruncationFromBodyR793([]byte(`{"choices":[{"finish_reason":"stop"}]}`), "m4", "bk", "/v1/chat/completions", nil)
 	time.Sleep(50 * time.Millisecond)
 
 	counter.mu.Lock()
@@ -178,5 +178,5 @@ func TestR793_NilProxyIsSafe(t *testing.T) {
 	}
 	empty := &Proxy{}
 	empty.noteTruncationR793(TruncationEventR790{DoneReason: "length", Model: "m2"})
-	empty.noteTruncationFromBodyR793(nil, "m2", "b", "/api/chat")
+	empty.noteTruncationFromBodyR793(nil, "m2", "b", "/api/chat", nil)
 }

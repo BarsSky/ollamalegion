@@ -32,6 +32,7 @@ import (
 	"sync"
 	"time"
 
+	"ollama-loadbalancer/internal/settings"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -40,6 +41,58 @@ import (
 // модели. Переменная (а не const), чтобы тест мог включить/выключить окно.
 var truncationNoticeEveryR793 = time.Minute
 
+// truncationProbeBudgetR801 — бюджет, ниже которого «обрезание» считается
+// пробой (R801, 2026-11-29).
+//
+// ЖИВАЯ КАРТИНКА. Панель «Требует внимания» показывала три одинаковых
+// предупреждения по food-1.5b-v2-f16: prompt 30 токенов, ответ 1 токен,
+// /api/chat. Это не клиент, которому не хватило размера, а прогрев: клиент
+// (D:\Food, lib/llm.js warmup()) намеренно просит num_predict=1, чтобы поднять
+// модель в память. Модель исполнила контракт — done_reason=length здесь
+// ОЖИДАЕМ, и просить оператора «увеличить max_tokens» не за что.
+//
+// Правило: если клиент сам поставил крошечный бюджет и ответ в него уложился —
+// в диагностике не учитываем и уведомление не шлём. Всё остальное (реальный
+// обрыв на длинном ответе, исчерпание окна) идёт прежним путём.
+//
+// Ручки (горячие настройки WebUI → «Настройки» → группа auto_continue):
+// LB_TRUNCATION_PROBE_TOKENS (default 4; 0 — правило выключено),
+// LB_TRUNCATION_NOTICE=0 — не показывать уведомления вовсе (учёт в
+// диагностике при этом остаётся).
+var truncationProbeBudgetR801 = 4
+
+// truncationProbeBudgetLimitR801 — бюджет проб (0 = выключено). Читается из
+// реестра горячих настроек: оператор меняет значение в WebUI без рестарта.
+func truncationProbeBudgetLimitR801() int {
+	if v, ok := settings.HotInt("LB_TRUNCATION_PROBE_TOKENS"); ok {
+		if v < 0 {
+			return 0
+		}
+		return int(v)
+	}
+	return truncationProbeBudgetR801
+}
+
+// truncationNoticeMutedR801 — оператор выключил уведомления (учёт остаётся).
+func truncationNoticeMutedR801() bool {
+	if v, ok := settings.HotInt("LB_TRUNCATION_NOTICE"); ok {
+		return v == 0
+	}
+	return false
+}
+
+// truncationIsProbeR801 — событие является пробой клиента, а не обрезанным
+// ответом: бюджет задан, он крошечный, и модель в него уложилась.
+func truncationIsProbeR801(ev TruncationEventR790) bool {
+	limit := truncationProbeBudgetLimitR801()
+	if limit <= 0 || ev.RequestedBudget <= 0 || ev.RequestedBudget > limit {
+		return false
+	}
+	// Один токен запаса: часть апстримов отдаёт на последнем токене уже
+	// сформированный EOS-кадр, поэтому eval_count может быть на единицу больше.
+	return ev.EvalTokens <= ev.RequestedBudget+1
+}
+
 // truncationNoticeMaxKeysR793 — предел карты «когда последний раз сообщали»:
 // модели приходят от клиентов, и карта не должна расти безгранично.
 const truncationNoticeMaxKeysR793 = 512
@@ -47,7 +100,7 @@ const truncationNoticeMaxKeysR793 = 512
 var (
 	truncationNoticeMuR793 = sync.Mutex{}
 	// truncationNoticeAtR793 — ключ «прокси|модель» → время последнего уведомления.
-	truncationNoticeAtR793 = map[string]time.Time{}
+	truncationNoticeAtR793   = map[string]time.Time{}
 	truncationNoticeSeenR793 = map[string]int{}
 )
 
@@ -57,8 +110,22 @@ var (
 // Учёт (RecordTruncationR790) выполняется ВСЕГДА: диагностика должна видеть
 // каждый случай, даже если оператору не показываем каждый.
 func (p *Proxy) noteTruncationR793(ev TruncationEventR790) {
+	// R801: проба клиента (num_predict=1 у прогрева) — не «нехватка размера».
+	// Учёт в диагностике тоже пропускаем: иначе карточка «Обрезанные ответы»
+	// показывала бы частоту прогревов, а не реальных обрезаний.
+	if truncationIsProbeR801(ev) {
+		if lg := logger.Get(); lg != nil {
+			lg.Debugw("R801: крошечный бюджет клиента — проба, а не обрезанный ответ",
+				"backend", ev.BackendID, "model", ev.Model, "path", ev.Path,
+				"requested_budget", ev.RequestedBudget, "eval_tokens", ev.EvalTokens)
+		}
+		return
+	}
 	RecordTruncationR790(ev)
 	if p == nil || p.eventBus == nil {
+		return
+	}
+	if truncationNoticeMutedR801() {
 		return
 	}
 	key := fmt.Sprintf("%p|%s", p, ev.Model)
@@ -94,16 +161,16 @@ func (p *Proxy) noteTruncationR793(ev TruncationEventR790) {
 		Source:    "truncation",
 		Message:   msg,
 		Data: map[string]interface{}{
-			"event_kind":         "truncation",
-			"path":               ev.Path,
-			"done_reason":        ev.DoneReason,
-			"prompt_tokens":      ev.PromptTokens,
-			"eval_tokens":        ev.EvalTokens,
-			"content_bytes":      ev.ContentBytes,
-			"reasoning_chars":    ev.ReasoningChars,
-			"hint":               ev.Hint,
-			"repeats_window":     repeats,
-			"notice_every_sec":   int(truncationNoticeEveryR793.Seconds()),
+			"event_kind":       "truncation",
+			"path":             ev.Path,
+			"done_reason":      ev.DoneReason,
+			"prompt_tokens":    ev.PromptTokens,
+			"eval_tokens":      ev.EvalTokens,
+			"content_bytes":    ev.ContentBytes,
+			"reasoning_chars":  ev.ReasoningChars,
+			"hint":             ev.Hint,
+			"repeats_window":   repeats,
+			"notice_every_sec": int(truncationNoticeEveryR793.Seconds()),
 		},
 	})
 	if logger.Get() != nil {
@@ -137,7 +204,9 @@ func truncationNoticeMessageR793(ev TruncationEventR790) string {
 // Обе поверхности: Ollama (`done_reason`) и OpenAI (`choices[].finish_reason`).
 // Без этого уведомление приходило бы только на стриминговых клиентах, а
 // не-стриминговые запросы (их умеет OpenWebUI) молча теряли бы тот же факт.
-func (p *Proxy) noteTruncationFromBodyR793(body []byte, model, backendID, path string) {
+// reqBody — тело ЗАПРОСА клиента (R801): из него читается бюджет ответа, чтобы
+// прогрев с num_predict=1 не выглядел обрезанным ответом. Может быть nil.
+func (p *Proxy) noteTruncationFromBodyR793(body []byte, model, backendID, path string, reqBody []byte) {
 	if len(body) == 0 {
 		return
 	}
@@ -146,13 +215,14 @@ func (p *Proxy) noteTruncationFromBodyR793(body []byte, model, backendID, path s
 		return
 	}
 	p.noteTruncationR793(TruncationEventR790{
-		BackendID:    backendID,
-		Model:        model,
-		Path:         path,
-		DoneReason:   reason,
-		PromptTokens: promptTok,
-		EvalTokens:   evalTok,
-		ContentBytes: len(body),
+		BackendID:       backendID,
+		Model:           model,
+		Path:            path,
+		DoneReason:      reason,
+		PromptTokens:    promptTok,
+		EvalTokens:      evalTok,
+		ContentBytes:    len(body),
+		RequestedBudget: ClientOutputBudget(reqBody),
 	})
 }
 

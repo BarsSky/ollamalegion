@@ -28,15 +28,21 @@ const truncationEventsMaxR790 = 32
 
 // TruncationEventR790 — одно событие «ответ обрезан по бюджету/окну».
 type TruncationEventR790 struct {
-	Time          time.Time `json:"time"`
-	BackendID     string    `json:"backend_id,omitempty"`
-	Model         string    `json:"model,omitempty"`
-	Path          string    `json:"path,omitempty"`
-	DoneReason    string    `json:"done_reason,omitempty"`
-	PromptTokens  int       `json:"prompt_tokens,omitempty"`
-	EvalTokens    int       `json:"eval_tokens,omitempty"`
-	ContentBytes  int       `json:"content_bytes,omitempty"`
-	ReasoningChars int      `json:"reasoning_chars,omitempty"`
+	Time           time.Time `json:"time"`
+	BackendID      string    `json:"backend_id,omitempty"`
+	Model          string    `json:"model,omitempty"`
+	Path           string    `json:"path,omitempty"`
+	DoneReason     string    `json:"done_reason,omitempty"`
+	PromptTokens   int       `json:"prompt_tokens,omitempty"`
+	EvalTokens     int       `json:"eval_tokens,omitempty"`
+	ContentBytes   int       `json:"content_bytes,omitempty"`
+	ReasoningChars int       `json:"reasoning_chars,omitempty"`
+	// RequestedBudget — num_predict/max_tokens из ЗАПРОСА клиента (R801).
+	// 0 = клиент бюджет не задавал (или бюджет не удалось прочитать). Нужен,
+	// чтобы отличить «ответ обрезан» от «клиент попросил ровно один токен»
+	// (прогрев/health-check): во втором случае done_reason=length — исполнение
+	// контракта, а не нехватка размера.
+	RequestedBudget int `json:"requested_budget,omitempty"`
 	// Hint — человеческая подсказка, что именно кончилось.
 	Hint string `json:"hint,omitempty"`
 }

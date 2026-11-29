@@ -45,6 +45,47 @@
             '</aside>';
     };
 
+    // backendMemoryLine — занято/свободно VRAM узла (R808).
+    //
+    // Цвет по заполнению: ≥95 % — красный (карта кончилась), ≥80 % — жёлтый.
+    // Для донора это ГЛАВНОЕ число: он отдаёт мастеру свободную VRAM, поэтому
+    // «349/8151 МБ, свободно 7551» сразу отвечает на вопрос, будет ли раскладка.
+    function backendMemoryLine(b) {
+        const g = b && b.gpu ? b.gpu : null;
+        if (!g || !g.memoryTotal) return '';
+        const used = Math.round(g.memoryUsed || 0);
+        const total = Math.round(g.memoryTotal || 0);
+        const free = Math.max(0, total - used);
+        const pct = total > 0 ? Math.round(used * 100 / total) : 0;
+        const color = pct >= 95 ? 'var(--danger,#d9534f)'
+            : (pct >= 80 ? 'var(--warning,#e0a030)' : 'var(--text-secondary,#9aa4b2)');
+        return '<div class="gguf-backend-item-meta" style="margin-top:2px">' +
+            '<span style="color:' + color + ';font-family:monospace;font-size:var(--font-size-xs)" ' +
+            'title="Занято / всего VRAM узла; свободно — сколько достанется мастеру по RPC">' +
+            'VRAM ' + used + '/' + total + ' МБ · свободно ' + free + '</span></div>';
+    }
+
+    // backendDonorLine — роль донора и признак «занят своими моделями» (R808).
+    //
+    // Донор по контракту своих моделей не грузит: его VRAM целиком идёт мастеру.
+    // Если он всё-таки держит копии, это нарушение роли — показываем
+    // предупреждением (решение оператора: выгрузить или снять роль).
+    function backendDonorLine(b, all) {
+        if (typeof Utils === 'undefined' || typeof Utils.donorMark !== 'function') return '';
+        const dm = Utils.donorMark(b, all);
+        if (!dm) return '';
+        const label = dm.master ? ('⛓ донор (мастер: ' + dm.master + ')') : '⛓ донор (мастер не назначен)';
+        let html = '<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;align-items:center">' +
+            '<span class="badge badge-info" style="font-size:var(--font-size-xs);padding:2px 6px">' +
+            Utils.escapeHtml(label) + '</span>';
+        if (dm.ownCopies && dm.ownCopies.length > 0) {
+            html += '<span class="badge badge-warning" title="' + Utils.escapeHtml(dm.ownCopies.join(', ')) + '" ' +
+                'style="font-size:var(--font-size-xs);padding:2px 6px">занят своими моделями: ' + dm.ownCopies.length + '</span>';
+        } else {
+            html += '<span class="form-hint" style="font-size:var(--font-size-xs)">своих моделей нет — VRAM для мастера</span>';
+        }
+        return html + '</div>';
+    }
     M.renderBackendsList = function() {
         const state = M.state;
         if (!state.backendDataLoaded) {
@@ -130,6 +171,14 @@
                         '<span class="gguf-backend-item-status">' + statusLabel + '</span>' +
                         '<span><i class="fas fa-cube"></i> ' + modelCount + '</span>' +
                     '</div>' +
+                    // R808: память узла и роль донора — в ЛЕВОМ списке.
+                    //
+                    // Живая претензия: у донора в списке было видно только КОЛИЧЕСТВО
+                    // моделей, и когда он занят — по этой панели понять нельзя было.
+                    // «Занят» у донора означает не его модели, а отданную мастеру VRAM:
+                    // без строки памяти и роли «кто кому» оператор шёл на другую вкладку.
+                    backendMemoryLine(b) +
+                    backendDonorLine(b, state.registeredBackends) +
                     (loadingHtml ? '<div class="gguf-backend-loading-list">' + loadingHtml + '</div>' : '') +
                 '</div>';
         }).join('');

@@ -270,6 +270,7 @@
             : '';
         return '<div class="gguf-about-grid">' +
             '<div>' +
+                renderDonorCard(backend) +
                 '<div class="gguf-about-section">' +
                     '<h4><i class="fas fa-microchip"></i> ' + _('gguf.gpu_info') + '</h4>' +
                     gpus +
@@ -300,6 +301,38 @@
         '</div>' + accessHtml;
     }
 
+    // renderDonorCard — карточка роли донора в панели «Инфо» (R808).
+    //
+    // Живая претензия: на странице донора не было видно, СКОЛЬКО у него занято
+    // памяти и кому он её отдаёт. Здесь — мастер, свободная VRAM (её и получает
+    // раскладка) и предупреждение, если донор вопреки роли держит свои копии.
+    function renderDonorCard(backend) {
+        if (typeof Utils === 'undefined' || typeof Utils.donorMark !== 'function') return '';
+        const dm = Utils.donorMark(backend, state.registeredBackends);
+        if (!dm) return '';
+        const label = dm.master
+            ? _('backends.donor_detail', 'Донор: отдаёт VRAM мастеру {master} через rpc-server; свои модели не грузит')
+                .replace('{master}', dm.master)
+            : _('backends.donor_detail_no_master', 'Донор: мастер не назначен — VRAM отдаётся через rpc-server; свои модели не грузит');
+        const g = backend && backend.gpu ? backend.gpu : null;
+        let mem = '';
+        if (g && g.memoryTotal) {
+            const used = Math.round(g.memoryUsed || 0);
+            const total = Math.round(g.memoryTotal || 0);
+            mem = '<div class="gguf-stat-value" style="margin-top:6px">' +
+                Math.max(0, total - used) + ' МБ <span class="gguf-stat-value muted">свободно для мастера</span>' +
+                '<span class="gguf-stat-value muted"> (занято ' + used + ' из ' + total + ')</span></div>';
+        }
+        let warn = '';
+        if (dm.ownCopies && dm.ownCopies.length > 0) {
+            warn = '<div class="gguf-stat-value" style="margin-top:6px;color:var(--warning,#e0a030)">' +
+                'донор держит свои модели: ' + Utils.escapeHtml(dm.ownCopies.join(', ')) +
+                ' — освободите их или снимите роль</div>';
+        }
+        return '<div class="gguf-about-section" style="margin-bottom:12px;border:1px solid var(--border,#30363d);border-radius:6px;padding:8px">' +
+            '<h4><i class="fas fa-link"></i> раскладка: донор</h4>' +
+            '<div class="gguf-stat-value">' + Utils.escapeHtml(label) + '</div>' + mem + warn + '</div>';
+    }
     function renderGpuInfoCards() {
         if (state.gpuInfo) {
             const devices = state.gpuInfo.devices || (Array.isArray(state.gpuInfo) ? state.gpuInfo : [state.gpuInfo]);

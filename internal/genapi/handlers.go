@@ -74,6 +74,15 @@ type Config struct {
 	Factory      Factory
 	// Admit — необязательный гейт допуска (VRAM тренера). nil = без гейта.
 	Admit Admit
+	// JobLog / JobProgress — R807: откуда брать срез файлов ПРОГОНА по id задания
+	// (у тренера это <runs>/<job>/train.log и progress.jsonl).
+	//
+	// ЗАЧЕМ ХУК. Оператор видел только процент прогресса: loss/tok_s по шагам
+	// лежали в progress.jsonl на томе, а лог — в train.log, и добраться до них
+	// можно было лишь docker exec. Карточка задания без истории — это «сколько
+	// осталось», но не «как идёт». nil = срез недоступен (медиа-воркер)。
+	JobLog      func(id string) string
+	JobProgress func(id string) string
 }
 
 type handler struct {
@@ -232,6 +241,18 @@ func (h *handler) createJob(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) handleJobByID(w http.ResponseWriter, r *http.Request, id string) {
 	id = strings.Trim(id, "/")
+	// R807: срезы файлов прогона — /jobs/{id}/log и /jobs/{id}/progress.
+	// Разбираются ДО проверки «id без слэшей»: у среза слэш — часть поверхности.
+	if len(id) > 4 && (strings.HasSuffix(id, "/log") || strings.HasSuffix(id, "/progress")) {
+		if cut, ok := strings.CutSuffix(id, "/log"); ok {
+			h.handleJobSlice(w, r, cut, h.cfg.JobLog)
+			return
+		}
+		if cut, ok := strings.CutSuffix(id, "/progress"); ok {
+			h.handleJobSlice(w, r, cut, h.cfg.JobProgress)
+			return
+		}
+	}
 	if id == "" || strings.Contains(id, "/") {
 		writeError(w, http.StatusNotFound, "not_found", "нужен /jobs/{id}")
 		return

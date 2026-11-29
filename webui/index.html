@@ -1663,7 +1663,13 @@
                             <span>Обучение (тренажёр)</span></h3>
                     </div>
                     <div class="card-body">
-                        <p class="form-hint">Прогон QLoRA/SFT на выбранном датасете. Прогресс, стадия и ошибки — из воркера; GPU занят эксклюзивно, текстовые модели на это время лучше остановить.</p>
+                        <p class="form-hint">Прогон QLoRA/SFT на выбранном датасете. GPU занят эксклюзивно: пока идёт обучение, текстовые модели этой карты недоступны.</p>
+                        <!-- R807: ГДЕ идёт обучение. В установке может быть несколько
+                             тренажёров (разные хосты/образы) — оператор обязан видеть,
+                             к какому именно он подключился, на какой карте считает и
+                             какие модели эту карту сейчас занимают. -->
+                        <div id="trainingWhere" class="form-hint" style="margin-bottom:0.4rem;"></div>
+                        <div id="trainingWarnings"></div>
                         <div id="trainingCaps" class="form-hint"></div>
                         <div id="trainingError" class="banner" style="display:none;background:#3d0f0f;border:1px solid #f85149;color:#ffa198;padding:0.6rem;border-radius:6px;margin-top:0.6rem;"></div>
                     </div>
@@ -1706,9 +1712,11 @@
                                  воркер сам найдёт его адаптер и шаг на томе прогонов,
                                  а «продолжать нечем» ответит 400 ДО старта. -->
                             <div class="form-group">
-                                <label for="trainingResume">Продолжить с задания (id, пусто = с нуля)</label>
-                                <input id="trainingResume" class="form-control" type="text" placeholder="job-…">
-                                <div class="form-hint">Адаптер берётся из чекпоинта этого задания, расписание обучения (LR) продолжается с его шага. Общий потолок шагов тот же.</div>
+                                <label for="trainingResume">Продолжить с задания</label>
+                                <select id="trainingResume" class="form-control">
+                                    <option value="">— начать с нуля —</option>
+                                </select>
+                                <div class="form-hint">Список — задания с чекпоинтом и адаптером на томе. Расписание обучения (LR) продолжается с шага чекпоинта; потолок шагов общий.</div>
                             </div>
                             <div class="form-hint" id="trainingVram" style="margin-bottom:0.6rem;"></div>
                             <button type="submit" id="trainingSubmit">Запустить обучение</button>
@@ -1724,6 +1732,70 @@
                     <div class="card-body">
                         <div id="trainingStats" class="form-hint" style="margin-bottom:0.4rem;"></div>
                         <div id="trainingJobs"></div>
+                    </div>
+                </div>
+                <!-- R807: ход выбранного задания — кривая loss/скорости по
+                     progress.jsonl и хвост train.log. До этого «как идёт» и «на
+                     чём упало» смотрели через docker exec. -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-chart-line section-icon-i"></i>
+                            <span>Ход задания</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-hint" id="trainingChartMeta">Выберите задание в списке выше или дождитесь запуска.</div>
+                        <svg id="trainingChart" width="100%" height="160" viewBox="0 0 600 160" preserveAspectRatio="none" style="display:block;margin-bottom:0.4rem"></svg>
+                        <div class="form-row" style="align-items:end">
+                            <div class="form-group">
+                                <label for="trainingLogLines">Строк лога</label>
+                                <select id="trainingLogLines" class="form-control">
+                                    <option value="50">50</option>
+                                    <option value="200" selected>200</option>
+                                    <option value="500">500</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <button type="button" id="trainingRefresh">Обновить</button>
+                            </div>
+                        </div>
+                        <div class="form-hint" id="trainingLogMeta"></div>
+                        <pre id="trainingLog" style="max-height:320px;overflow:auto;font-size:0.78rem;line-height:1.35;background:rgba(0,0,0,0.25);padding:0.5rem;border-radius:6px;white-space:pre-wrap"></pre>
+                    </div>
+                </div>
+                <!-- R807: справка прямо на странице: что обучать, откуда брать
+                     основу, что собирать и что значит каждый параметр. -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-circle-info section-icon-i"></i>
+                            <span>Справка: как обучить модель</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <details open>
+                            <summary><strong>1. Основа (base)</strong></summary>
+                            <p class="form-hint">Обучение дообучает уже готовую модель (LoRA-адаптер поверх базы), а не учит с нуля. База — каталог в томе моделей тренажёра (<code id="trainingHelpModelsDir">/app/models</code>): например <code>qwen25-1.5b-instruct</code>. Требования: конвертированная HF-модель (safetensors + tokenizer), а не GGUF. Для карты 8 ГБ практично 1.5B (seq 1024) или 4B (seq 512, bf16); 9B на 8 ГБ не влезает.</p>
+                        </details>
+                        <details>
+                            <summary><strong>2. Данные (dataset)</strong></summary>
+                            <p class="form-hint">JSONL, по одному примеру в строке. Два формата: <code>{"messages":[{"role":"system",...},{"role":"user",...},{"role":"assistant",...}]}</code> либо <code>{"prompt":"…","response":"…"}</code>. Держите в том же стиле, что ожидает ваше приложение (шаблон чата модели применяется автоматически). Практика: 1 эпоха = число шагов, равное числу примеров; для узкой задачи хватает 1–3 тыс., eval держите отдельным файлом 10–15 %. Файлы кладут в каталог датасетов (<code id="trainingHelpDatasetsDir">/app/data/train/datasets</code>) — список на этой странице обновляется сам.</p>
+                        </details>
+                        <details>
+                            <summary><strong>3. Параметры задания</strong></summary>
+                            <table class="form-hint" style="border-collapse:collapse">
+                                <tr><td style="padding:2px 8px"><strong>Имя модели</strong></td><td>как результат назовут в каталоге (адаптер и будущий GGUF)</td></tr>
+                                <tr><td style="padding:2px 8px"><strong>Шаги</strong></td><td>сколько обновлений веса; 1 эпоха ≈ число примеров, потолок показан сверху</td></tr>
+                                <tr><td style="padding:2px 8px"><strong>seq</strong></td><td>длина одного примера в токенах: 512 — короткие ответы, 1024 — JSON с вложенными полями, 2048+ — только на 16+ ГБ</td></tr>
+                                <tr><td style="padding:2px 8px"><strong>lr</strong></td><td>скорость обучения: 1e-4 рабочее значение; больше — риск «сломать» базу, меньше — нужно больше шагов</td></tr>
+                                <tr><td style="padding:2px 8px"><strong>Продолжить с</strong></td><td>продолжение с чекпоинта прерванного задания (шаг и адаптер берутся с тома)</td></tr>
+                            </table>
+                        </details>
+                        <details>
+                            <summary><strong>4. Что происходит после прогона</strong></summary>
+                            <p class="form-hint">Воркер оставляет адаптер (<code>adapter_model.safetensors</code>) и <code>run.json</code> с метриками. Дальше: слить адаптер в базу (<code>merge_generic.py</code>), конвертировать в GGUF (<code>convert_hf_to_gguf.py</code>), прогнать оценку на отдельном наборе и только потом переключать приложение (сейчас у Food это <code>.env</code>: <code>LLM_MODEL</code>). Готовые артефакты задания доступны ссылками в списке.</p>
+                        </details>
+                        <details>
+                            <summary><strong>5. Предупреждения</strong></summary>
+                            <p class="form-hint">Карта эксклюзивна: на время обучения остановите текстовый воркер, иначе VRAM-гейт откажет (числа — в блоке «Где идёт обучение»). Чекпоинты сохраняются каждые N шагов (видно в логе как <code>STAGE checkpoint</code>) — при аварии прогон можно продолжить, не теряя часы. Диск: слияние и конвертация требуют ~16 ГБ свободного места.</p>
+                        </details>
                     </div>
                 </div>
             </div>

@@ -203,6 +203,51 @@ func parseBody(s Settings, body map[string]any) (Options, error) {
 	}, nil
 }
 
+// ResumableRuns — задания, с которых можно продолжить (R807).
+//
+// Страница «Обучение» показывает их списком вместо того, чтобы заставлять
+// оператора помнить id. Критерий ровно тот же, что у resolveResume: чекпоинт с
+// шагом И adapter/adapter_config.json на месте — иначе «продолжить» вернёт 400.
+//
+// Стоимость: несколько stat на задание. Вызывается из capabilities (раз в 15 с
+// со страницы), а не на каждый запрос.
+func ResumableRuns(runsDir string, limit int) []map[string]any {
+	entries, err := os.ReadDir(runsDir)
+	if err != nil {
+		return nil
+	}
+	out := make([]map[string]any, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() || !strings.HasPrefix(e.Name(), "job-") {
+			continue
+		}
+		dir := filepath.Join(runsDir, e.Name())
+		step := readCheckpointStep(dir)
+		if step <= 0 {
+			continue
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, "adapter", "adapter_config.json")); statErr != nil {
+			continue
+		}
+		item := map[string]any{"id": e.Name(), "step": step}
+		if raw, readErr := os.ReadFile(filepath.Join(dir, "run.json")); readErr == nil {
+			var rj struct {
+				Model string `json:"model"`
+			}
+			if json.Unmarshal(raw, &rj) == nil && rj.Model != "" {
+				item["model"] = rj.Model
+			}
+		}
+		out = append(out, item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i]["step"].(int) > out[j]["step"].(int)
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
 // resolveResume — проверить и разрешить продолжение с чекпоинта (R806).
 //
 // Проверки — до старта прогона, а не через час: «продолжать нечем» должно

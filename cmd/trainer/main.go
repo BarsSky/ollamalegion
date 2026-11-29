@@ -141,6 +141,27 @@ func main() {
 				"gpu":    "exclusive",
 				"cancel": "queued+running",
 			}
+			// R807: на КАКОМ воркере идёт обучение и чем он себя считает. В
+			// установке может быть несколько тренеров (разные хосты/образы), и
+			// оператор обязан видеть, к какому именно он подключился: иначе
+			// «почему у меня старая версия/другие лимиты» выясняется по логам.
+			caps["identity"] = map[string]any{
+				"service": version.Get().Service,
+				"version": version.Get().Version,
+				"imageTag": version.Get().ImageTag,
+				"commit":  version.Get().Commit,
+				"buildDate": version.Get().BuildDate,
+			}
+			if host, herr := os.Hostname(); herr == nil {
+				caps["host"] = host
+			}
+			caps["runsDir"] = *runsDir
+			// Задания, которые можно продолжить: чекпоинт + адаптер на томе.
+			caps["resumable"] = trainrun.ResumableRuns(*runsDir, 20)
+			// Предупреждения, которые страница показывает ДО постановки задания:
+			// «карты не хватит», «движок не готов», «датасетов нет».
+			caps["warnings"] = trainerWarnings(gate.Snapshot(), engineName, realSettings)
+
 			if engineName == EngineQLora {
 				// Оператору нужно видеть, чем прогон реально считает: список
 				// датасетов в образе и базу по умолчанию. Иначе «датасет не
@@ -152,6 +173,12 @@ func main() {
 				caps["steps"] = realSettings.Steps
 			}
 			return caps
+		},
+		// R807: где файлы прогона — страница «Обучение» показывает хвост лога и
+		// историю шагов, не требуя docker exec.
+		JobLog: func(id string) string { return filepath.Join(*runsDir, id, trainrun.TrainLog) },
+		JobProgress: func(id string) string {
+			return filepath.Join(*runsDir, id, "progress.jsonl")
 		},
 		Factory: factory,
 		Admit: func() *genapi.Refusal {
@@ -191,6 +218,47 @@ func main() {
 // normalizeEngine принимает только известные имена: опечатка в env не должна
 // молча оставить синтетику (тогда «настоящий прогон» вернул бы mock-артефакт, и
 // это выглядело бы как успех).
+// trainerWarnings — предупреждения, которые страница показывает ДО постановки
+// задания (R807).
+//
+// ЗАЧЕМ. Сейчас «карты не хватит» и «датасетов нет» выясняются ответом 400/503
+// после заполнения формы. Оператор должен видеть это на странице, а не методом
+// проб: причина отказа VRAM-гейта — число, а не догадка.
+func trainerWarnings(gate map[string]any, engineName string, s trainrun.Settings) []string {
+	out := []string{}
+	if engineName == EngineQLora {
+		if len(trainrun.AvailableDatasets(s.DatasetsDir)) == 0 {
+			out = append(out, "в каталоге датасетов нет *.jsonl — положите файл в "+s.DatasetsDir)
+		}
+		if strings.TrimSpace(s.BaseModel) == "" {
+			out = append(out, "база по умолчанию не задана (TRAINER_BASE_MODEL) — укажите поле base в задании")
+		}
+	}
+	enabled, _ := gate["enabled"].(bool)
+	if enabled {
+		freeMb := intFromAny(gate["freeMb"])
+		reqMb := intFromAny(gate["requiredMb"])
+		headroom := intFromAny(gate["headroomMb"])
+		if freeMb > 0 && reqMb > 0 && freeMb < reqMb+headroom {
+			out = append(out, fmt.Sprintf(
+				"VRAM-гейт откажет: свободно %d МБ, нужно %d МБ + запас %d МБ. Остановите текстовый воркер (docker compose stop cppworker-gpu) или уменьшите seq/базу",
+				freeMb, reqMb, headroom))
+		}
+	}
+	return out
+}
+
+func intFromAny(v any) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	}
+	return 0
+}
 func normalizeEngine(v string) string {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case EngineQLora, "real", "sft":

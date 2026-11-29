@@ -92,6 +92,12 @@ func modelsDirPayload(mm *cppbackend.ModelManager) map[string]interface{} {
 	files := make([]map[string]interface{}, 0)
 	for _, m := range mm.ListModels() {
 		entry := ggufFileMeta(m.Filename, m.SizeBytes, m.ModifiedAt)
+		// R805/R807: подпись числа параметров из GGUF (general.size_label).
+		// /api/tags её уже отдаёт; здесь то же число нужно карточке «Модели на
+		// диске», иначе у одного файла в UI две разные подписи.
+		if m.SizeLabel != "" {
+			entry["sizeLabel"] = m.SizeLabel
+		}
 		// R708 (2026-11-23): РАСКЛАДКА KV — в карточку модели на ДИСКЕ.
 		//
 		// R707 уже публикует её в /api/models, но там только ЗАГРУЖЕННЫЕ модели:

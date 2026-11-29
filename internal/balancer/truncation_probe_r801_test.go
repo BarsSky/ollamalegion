@@ -34,7 +34,7 @@ func TestR801_ProbeBudgetSuppressesNotice(t *testing.T) {
 	resetTruncationsR790()
 	ResetTruncationNoticesR793()
 	truncationNoticeEveryR793 = 0
-	t.Setenv("LB_TRUNCATION_PROBE_TOKENS", "")
+	t.Setenv("LB_TRUNCATION_PROBE_BUDGET", "")
 	t.Setenv("LB_TRUNCATION_NOTICE", "")
 	t.Cleanup(func() {
 		truncationNoticeEveryR793 = time.Minute
@@ -63,7 +63,7 @@ func TestR801_RealTruncationStillNotified(t *testing.T) {
 	resetTruncationsR790()
 	ResetTruncationNoticesR793()
 	truncationNoticeEveryR793 = 0
-	t.Setenv("LB_TRUNCATION_PROBE_TOKENS", "")
+	t.Setenv("LB_TRUNCATION_PROBE_BUDGET", "")
 	t.Cleanup(func() {
 		truncationNoticeEveryR793 = time.Minute
 		ResetTruncationNoticesR793()
@@ -84,13 +84,13 @@ func TestR801_RealTruncationStillNotified(t *testing.T) {
 	}
 }
 
-// TestR801_ProbeRuleCanBeDisabled — LB_TRUNCATION_PROBE_TOKENS=0 возвращает
+// TestR801_ProbeRuleCanBeDisabled — LB_TRUNCATION_PROBE_BUDGET=0 возвращает
 // старое поведение: даже одномоментный ответ считается обрезанием.
 func TestR801_ProbeRuleCanBeDisabled(t *testing.T) {
 	resetTruncationsR790()
 	ResetTruncationNoticesR793()
 	truncationNoticeEveryR793 = 0
-	t.Setenv("LB_TRUNCATION_PROBE_TOKENS", "0")
+	t.Setenv("LB_TRUNCATION_PROBE_BUDGET", "0")
 	t.Cleanup(func() {
 		truncationNoticeEveryR793 = time.Minute
 		ResetTruncationNoticesR793()
@@ -141,7 +141,7 @@ func TestR801_NonStreamProbeFromRequestBody(t *testing.T) {
 	resetTruncationsR790()
 	ResetTruncationNoticesR793()
 	truncationNoticeEveryR793 = 0
-	t.Setenv("LB_TRUNCATION_PROBE_TOKENS", "")
+	t.Setenv("LB_TRUNCATION_PROBE_BUDGET", "")
 	t.Cleanup(func() {
 		truncationNoticeEveryR793 = time.Minute
 		ResetTruncationNoticesR793()

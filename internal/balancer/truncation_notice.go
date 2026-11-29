@@ -56,7 +56,7 @@ var truncationNoticeEveryR793 = time.Minute
 // обрыв на длинном ответе, исчерпание окна) идёт прежним путём.
 //
 // Ручки (горячие настройки WebUI → «Настройки» → группа auto_continue):
-// LB_TRUNCATION_PROBE_TOKENS (default 4; 0 — правило выключено),
+// LB_TRUNCATION_PROBE_BUDGET (default 4; 0 — правило выключено),
 // LB_TRUNCATION_NOTICE=0 — не показывать уведомления вовсе (учёт в
 // диагностике при этом остаётся).
 var truncationProbeBudgetR801 = 4
@@ -64,7 +64,7 @@ var truncationProbeBudgetR801 = 4
 // truncationProbeBudgetLimitR801 — бюджет проб (0 = выключено). Читается из
 // реестра горячих настроек: оператор меняет значение в WebUI без рестарта.
 func truncationProbeBudgetLimitR801() int {
-	if v, ok := settings.HotInt("LB_TRUNCATION_PROBE_TOKENS"); ok {
+	if v, ok := settings.HotInt("LB_TRUNCATION_PROBE_BUDGET"); ok {
 		if v < 0 {
 			return 0
 		}

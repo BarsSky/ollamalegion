@@ -686,12 +686,12 @@ func builtinListR278() []Setting {
 			// это D:\Food шлёт num_predict=1, чтобы поднять модель в память,
 			// и done_reason=length там ОЖИДАЕМ. Порог, до которого явный
 			// бюджет клиента считается пробой, а не нехваткой размера.
-			Name:        "LB_TRUNCATION_PROBE_TOKENS",
+			Name:        "LB_TRUNCATION_PROBE_BUDGET",
 			Type:        TypeInt,
 			Default:     4,
 			Group:       "auto_continue",
 			HotReload:   true,
-			Description: "Бюджет ответа клиента (num_predict/max_tokens), до которого запрос считается пробой (прогрев, health-check): уложившийся в него ответ не считается обрезанным и не поднимает предупреждение. 0 = правило выключено (прежнее поведение).",
+			Description: "Бюджет ответа клиента (num_predict / max_completion), до которого запрос считается пробой (прогрев, health-check): уложившийся в него ответ не считается обрезанным и не поднимает предупреждение. 0 = правило выключено (прежнее поведение).",
 			Validate: func(v int64) error {
 				if v < 0 {
 					return fmt.Errorf("must be >= 0, got %d", v)

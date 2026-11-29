@@ -500,7 +500,7 @@ services:
       - LB_AUTO_CONTINUE_TIMEOUT_SEC=${LB_AUTO_CONTINUE_TIMEOUT_SEC:-0}
       # R801: предупреждение «не хватает размера на полный ответ». Порог пробы
       # (явный бюджет клиента <= N токенов = прогрев, а не обрезание) и сам показ.
-      - LB_TRUNCATION_PROBE_TOKENS=${LB_TRUNCATION_PROBE_TOKENS:-4}
+      - LB_TRUNCATION_PROBE_BUDGET=${LB_TRUNCATION_PROBE_BUDGET:-4}
       - LB_TRUNCATION_NOTICE=${LB_TRUNCATION_NOTICE:-1}
       # Прочее: AutoTune (пусто = как в config.json), каталог данных (том),
       # жёсткая блокировка по ресурсам, порт rpc-узла, период замера канала,

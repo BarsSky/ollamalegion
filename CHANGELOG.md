@@ -64,8 +64,8 @@ VRAM-гейт) и `jobs` с прогрессом у воркера есть да
   нативный стрим — `st.bodyBuf`; для `/v1`-sink тело запроса недоступно, там
   правило пока не применяется (известный зазор, отмечен в коде).
 - Обе ручки — горячие настройки WebUI (страница «Настройки», группа
-  `auto_continue`, якоря `#hot-setting-LB_TRUNCATION_PROBE_TOKENS` и
-  `#hot-setting-LB_TRUNCATION_NOTICE`): `LB_TRUNCATION_PROBE_TOKENS` (default 4,
+  `auto_continue`, якоря `#hot-setting-LB_TRUNCATION_PROBE_BUDGET` и
+  `#hot-setting-LB_TRUNCATION_NOTICE`): `LB_TRUNCATION_PROBE_BUDGET` (default 4,
   0 — прежнее поведение) и `LB_TRUNCATION_NOTICE` (default 1; 0 — не показывать
   предупреждения, учёт в диагностике остаётся). Применяются без рестарта.
 - Реестр переключателей обновлён (`docs/architecture/feature-switches.ru.md`,

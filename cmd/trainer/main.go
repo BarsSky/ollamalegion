@@ -160,7 +160,35 @@ func main() {
 			caps["resumable"] = trainrun.ResumableRuns(*runsDir, 20)
 			// Предупреждения, которые страница показывает ДО постановки задания:
 			// «карты не хватит», «движок не готов», «датасетов нет».
-			caps["warnings"] = trainerWarnings(gate.Snapshot(), engineName, realSettings)
+			//
+			// R807.1: сначала СПРАШИВАЕМ гейт (Verdict измеряет свободную VRAM), а не
+			// читаем Snapshot. У свежесозданного контейнера кэш замера пуст, и
+			// Snapshot не содержит freeMb — предупреждение «карты не хватит» не
+			// показывалось ровно тогда, когда оно нужнее всего (сразу после
+			// рестарта). Замер — один nvidia-smi, вызывается раз в 15 с страницей.
+			verdict := gate.Verdict(context.Background())
+			gateSnap := map[string]any{
+				"enabled":    gateSettings.Enabled,
+				"strict":     gateSettings.Strict,
+				"requiredMb": gateSettings.RequiredMB,
+				"headroomMb": gateSettings.HeadroomMB,
+				"allowed":    verdict.Allowed,
+			}
+			if verdict.FreeMB > 0 {
+				gateSnap["freeMb"] = verdict.FreeMB
+				gateSnap["freeSource"] = verdict.Source
+			}
+			if verdict.ReasonCode != "" {
+				gateSnap["reasonCode"] = string(verdict.ReasonCode)
+				gateSnap["message"] = verdict.Message
+				gateSnap["hint"] = verdict.Hint
+			}
+			caps["vramGate"] = gateSnap
+			caps["warnings"] = trainerWarnings(gateSnap, engineName, realSettings)
+			if !verdict.Allowed && verdict.Message != "" {
+				// Тот же отказ, который будет 503 при постановке, — но заранее и с числами.
+				caps["warnings"] = append(caps["warnings"].([]string), "гейт сейчас откажет: "+verdict.Message)
+			}
 
 			if engineName == EngineQLora {
 				// Оператору нужно видеть, чем прогон реально считает: список

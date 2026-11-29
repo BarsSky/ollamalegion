@@ -28,6 +28,11 @@ type GGUFHeaderInfo struct {
 	// 0 = unknown (файл не GGUF или архитектура не из ggufModelArchs).
 	ContextLength int   `json:"contextLength"`
 	FileSize      int64 `json:"fileSize"`
+	// SizeLabel — general.size_label из GGUF (например "1.5B"). R805: честная
+	// подпись числа параметров вместо оценки 12·L·d², которая для Qwen2.5-1.5B
+	// (GQA + крупный словарь, MLP с ffn=8960) давала "0.8B" — оператор видел
+	// «0.8B» у 1.5B-модели и справедливо не верил остальным числам.
+	SizeLabel string `json:"sizeLabel,omitempty"`
 
 	// R83 (2026-09-25): параметры, от которых зависит РЕАЛЬНЫЙ размер KV-кэша.
 	// Без них KV считался как «2 × block_count × kv_heads × (n_embd/n_heads)», что
@@ -316,6 +321,10 @@ func readGGUFHeaderInfo(path string) (*GGUFHeaderInfo, error) {
 			switch key {
 			case "general.architecture":
 				info.Architecture = strVal
+			case "general.size_label":
+				// R805: конвертер llama.cpp пишет сюда человеческую подпись
+				// (например "1.5B") — она точнее формулы 12·L·d².
+				info.SizeLabel = strVal
 			}
 
 		case 4: // uint32

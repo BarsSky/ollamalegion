@@ -87,6 +87,14 @@ type Store struct {
 	order   []string
 	cancels map[string]context.CancelFunc
 	limit   int
+	// persistPath — файл истории (R805). Пусто = история только в памяти
+	// (прежнее поведение; медиа-воркеру она не нужна — задания живут секундами).
+	//
+	// ЗАЧЕМ. Живая жалоба R803: после перезапуска тренера вчерашнее задание в
+	// WebUI отдавало 404 — история пропадала вместе с процессом, хотя адаптер и
+	// run.json лежали на томе. Оператор видел пустую страницу «Обучение» и не мог
+	// ни посмотреть, что было, ни забрать артефакт.
+	persistPath string
 }
 
 // NewStore — хранилище на limit активных заданий (<=0 — 32 по умолчанию).
@@ -138,6 +146,8 @@ func (s *Store) Create(kind, model string, params map[string]any) (Job, error) {
 	}
 	s.jobs[j.ID] = j
 	s.order = append(s.order, j.ID)
+	// R805: история переживает перезапуск воркера.
+	s.persistLocked()
 	return j.clone(), nil
 }
 
@@ -195,6 +205,7 @@ func (s *Store) Run(ctx context.Context, id string, work func(context.Context, *
 	j.State = StateRunning
 	j.Stage = "running"
 	j.StartedAt = &started
+	s.persistLocked()
 	s.mu.Unlock()
 
 	defer func() {
@@ -228,6 +239,7 @@ func (s *Store) Run(ctx context.Context, id string, work func(context.Context, *
 		cur.Progress = 100
 		cur.Artifacts = arts
 	}
+	s.persistLocked()
 }
 
 // Cancel — отменить задание. В очереди отмена мгновенная, в работе — просьба:
@@ -246,6 +258,7 @@ func (s *Store) Cancel(id string) error {
 		j.State = StateCanceled
 		j.Stage = "canceled"
 		j.FinishedAt = &finished
+		s.persistLocked()
 		return nil
 	case StateRunning:
 		if cancel := s.cancels[id]; cancel != nil {
@@ -285,6 +298,9 @@ func (s *Store) Purge(before time.Time) int {
 		kept = append(kept, id)
 	}
 	s.order = kept
+	if removed > 0 {
+		s.persistLocked()
+	}
 	return removed
 }
 

@@ -40,6 +40,9 @@ type GGUFModelMeta struct {
 	ModifiedAt   time.Time `json:"modifiedAt"`
 	Architecture string    `json:"architecture,omitempty"` // из GGUF header
 	FileType     string    `json:"fileType,omitempty"`     // Q4_K_M, Q5_K_M, F16, etc.
+	// SizeLabel — general.size_label из GGUF ("1.5B", "7B", …). R805: то, что
+	// показывается оператору как число параметров; точнее оценки 12·L·d².
+	SizeLabel string `json:"sizeLabel,omitempty"`
 
 	// Архитектурные параметры (для auto-tune n_ctx/gpu_layers).
 	// Заполняются лениво при первом обращении через GetModelMeta или

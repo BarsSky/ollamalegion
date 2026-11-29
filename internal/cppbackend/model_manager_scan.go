@@ -509,6 +509,12 @@ func (m *ModelManager) GetModelMeta(filename string) (*GGUFModelMeta, error) {
 			if meta.Architecture == "" {
 				meta.Architecture = hdr.Architecture
 			}
+			// R805: человеческая подпись числа параметров из самого файла
+			// (general.size_label). Точнее формулы 12·L·d² — та давала «0.8B»
+			// у 1.5B-модели с GQA и крупным словарём.
+			if meta.SizeLabel == "" && hdr.SizeLabel != "" {
+				meta.SizeLabel = hdr.SizeLabel
+			}
 			// R83 (2026-09-25): параметры реального KV-кэша — иначе он считался
 			// по block_count и n_embd/n_heads (завышение в разы для гибридных
 			// моделей). См. kv_layers.go.

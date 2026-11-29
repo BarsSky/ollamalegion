@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -44,6 +45,7 @@ import (
 	"ollama-loadbalancer/internal/traingate"
 	"ollama-loadbalancer/internal/trainrun"
 	"ollama-loadbalancer/internal/workersrv"
+	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/version"
 )
 
@@ -98,11 +100,19 @@ func main() {
 
 	engines := []map[string]any{engineDescriptor(engineName, realSettings)}
 
+	// R805: история заданий на томе прогонов. Без этого после перезапуска
+	// воркера WebUI показывал пустой список, а вчерашнее задание отдавало 404 —
+	// хотя адаптер и run.json лежали рядом.
+	jobStore := genjob.NewStore(*maxActive)
+	if err := jobStore.AttachPersistence(filepath.Join(*runsDir, "jobs.json")); err != nil {
+		logger.Get().Warnw("trainer: история заданий не загружена", "error", err.Error())
+	}
+
 	handler := genapi.NewHandler(genapi.Config{
 		Prefix: "/api/train",
 		Kind:   "train",
 		Token:  token,
-		Store:  genjob.NewStore(*maxActive),
+		Store:  jobStore,
 		Capabilities: func() map[string]any {
 			caps := map[string]any{
 				"surface": "/api/train",

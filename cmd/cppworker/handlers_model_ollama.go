@@ -38,13 +38,20 @@ func handleOllamaTags(w http.ResponseWriter, r *http.Request) {
 				modelName = modelName[:len(modelName)-5]
 			}
 			digest := fmt.Sprintf("sha256:%x", fm.SizeBytes)
+			// R805: подпись параметров берём из самого файла (general.size_label).
+			// Было жёстко "unknown" — и у v2 (не загружена) оператор видел
+			// «Параметры: unknown», хотя ответ лежал в заголовке GGUF.
+			paramSize := fm.SizeLabel
+			if paramSize == "" {
+				paramSize = "unknown"
+			}
 			modelMap[modelName] = map[string]interface{}{
 				"name": modelName, "model": modelName,
 				"modified_at": fm.ModifiedAt.Format(time.RFC3339),
 				"size":        fm.SizeBytes, "digest": digest,
 				"details": map[string]interface{}{
 					"format": "gguf", "family": fm.Architecture,
-					"parameter_size": "unknown", "quantization_level": fm.FileType,
+					"parameter_size": paramSize, "quantization_level": fm.FileType,
 				},
 			}
 		}
@@ -72,6 +79,21 @@ func handleOllamaTags(w http.ResponseWriter, r *http.Request) {
 		// вызывается часто. Стабильный хеш от пути+имени+размера различает
 		// модели и не меняется между запросами.
 		digest := modelDigest(m.Path, m.Name, sizeBytes)
+		// R805: если файл уже просканирован, у него есть подпись параметров из
+		// general.size_label («1.5B»). Она точнее оценки 12·L·d², которая для
+		// Qwen2.5-1.5B (GQA + крупный словарь) давала «0.8B». Оценка остаётся
+		// запасным путём: загруженная модель может быть без файла в скане.
+		paramSize := ""
+		if prev, ok := modelMap[m.Name]; ok {
+			if d, ok := prev["details"].(map[string]interface{}); ok {
+				if s, ok := d["parameter_size"].(string); ok && s != "" && s != "unknown" {
+					paramSize = s
+				}
+			}
+		}
+		if paramSize == "" {
+			paramSize = modelParameterSize(m.NLayers, m.NEmbd)
+		}
 		modelMap[m.Name] = map[string]interface{}{
 			"name": m.Name, "model": m.Name,
 			"modified_at": m.LoadedAt.Format(time.RFC3339),
@@ -79,7 +101,7 @@ func handleOllamaTags(w http.ResponseWriter, r *http.Request) {
 			"details": map[string]interface{}{
 				"format": "gguf", "family": m.Architecture,
 				"families":           []string{m.Architecture},
-				"parameter_size":     modelParameterSize(m.NLayers, m.NEmbd),
+				"parameter_size":     paramSize,
 				"quantization_level": quantizationOrUnknown(parseQuantization(m.Path)),
 			},
 		}

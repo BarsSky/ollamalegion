@@ -51,32 +51,53 @@ func (m *ModelManager) ScanModels() ([]GGUFModelMeta, error) {
 	newFiles := make(map[string]*GGUFModelMeta)
 	var found int
 
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		if !strings.HasSuffix(strings.ToLower(name), ".gguf") {
-			continue
-		}
-
-		fi, err := entry.Info()
+	// R-Catalog (2026-11-28): обход КАТАЛОГА РЕКУРСИВНЫЙ.
+	//
+	// ЖИВОЙ ДЕФЕКТ. Скан читал только верхний уровень, поэтому GGUF в подкаталоге
+	// (обученная модель в qwen25-1.5b-food/) не попадал в инвентарь: в WebUI
+	// модель была среди загруженных, но «Размер: -» и «Квантование: -» — эти поля
+	// берутся из /api/models/files. Лечилось копированием файла в корень, то есть
+	// дубликатом на 2.9 ГБ.
+	//
+	// Каталоги НЕтекстовых моделей пропускаем: image/ и media/ обслуживаются
+	// своими воркерами (их GGUF не должен появляться в списке текстовых моделей),
+	// hf/ — кэш скачиваний. Имя в инвентаре — basename (так его ждут
+	// resolveModelPath и /api/models); при совпадении имён в разных подкаталогах
+	// побеждает встреченный позже (обход лексикографический).
+	skipDirs := map[string]bool{"image": true, "media": true, "hf": true}
+	walkErr := filepath.WalkDir(m.modelsDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
-			continue
+			// Одна недоступная ветка не должна обнулять весь инвентарь.
+			return nil
 		}
-
-		meta := &GGUFModelMeta{
+		if d.IsDir() {
+			if path == m.modelsDir {
+				return nil
+			}
+			if skipDirs[strings.ToLower(d.Name())] {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		name := d.Name()
+		if !strings.HasSuffix(strings.ToLower(name), ".gguf") {
+			return nil
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		newFiles[name] = &GGUFModelMeta{
 			Filename:   name,
-			Path:       filepath.Join(m.modelsDir, name),
+			Path:       path,
 			SizeBytes:  fi.Size(),
 			ModifiedAt: fi.ModTime(),
 		}
-
-		// Пытаемся извлечь архитектуру из GGUF header (лениво)
-		// Полные метаданные будут извлечены при загрузке модели
-
-		newFiles[name] = meta
 		found++
+		return nil
+	})
+	if walkErr != nil {
+		return m.recordDirFailure(fmt.Errorf("walk models dir: %w", walkErr))
 	}
 
 	// R66d (2026-09-23): сканируем алиасы моделей (<name>.gguf.json, создаются

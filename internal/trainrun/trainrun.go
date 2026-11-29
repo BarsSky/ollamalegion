@@ -65,7 +65,7 @@ type Settings struct {
 const (
 	MinSeqLen = 64
 	MaxSeqLen = 4096
-	MaxSteps  = 5000
+	MaxSteps  = 20000
 	MaxBatch  = 16
 )
 

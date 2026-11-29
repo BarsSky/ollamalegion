@@ -1612,6 +1612,8 @@ services:
       # (пик 6.53/7.32 ГиБ); 9B на такой карте не влезает вообще.
       - TRAINER_SEQ_LEN=${TRAINER_SEQ_LEN:-512}
       - TRAINER_STEPS=${TRAINER_STEPS:-50}
+      # R803: шаг промежуточного сохранения адаптера (0 = только на финише).
+      - TRAINER_SAVE_EVERY=${TRAINER_SAVE_EVERY:-500}
       - TRAINER_DATASETS_DIR=${TRAINER_DATASETS_DIR:-/app/datasets}
       # Подмена измерения свободной VRAM: нужна на стенде, где nvidia-smi
       # недоступен внутри контейнера, и в проверках без GPU. Пусто = мерить.

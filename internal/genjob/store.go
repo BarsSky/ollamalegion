@@ -175,6 +175,36 @@ func (s *Store) List() []Job {
 	return out
 }
 
+// Stats — счётчики истории заданий (R806).
+//
+// ЗАЧЕМ. Оператор видел прогресс текущего прогона, но не видел, сколько их было
+// и чем кончались: «сколько прогонов, сколько отказано» — вопрос, который в
+// WebUI оставался без ответа. Считаем по загруженной истории (включая ту, что
+// восстановлена с диска), поэтому счётчики переживают перезапуск вместе с ней.
+func (s *Store) Stats() map[string]int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := map[string]int{
+		"total": len(s.jobs), "queued": 0, "running": 0,
+		"completed": 0, "failed": 0, "canceled": 0,
+	}
+	for _, j := range s.jobs {
+		switch j.State {
+		case StateQueued:
+			out["queued"]++
+		case StateRunning:
+			out["running"]++
+		case StateCompleted:
+			out["completed"]++
+		case StateFailed:
+			out["failed"]++
+		case StateCanceled:
+			out["canceled"]++
+		}
+	}
+	return out
+}
+
 // Active — сколько заданий сейчас в очереди или выполняется.
 func (s *Store) Active() int {
 	s.mu.RLock()

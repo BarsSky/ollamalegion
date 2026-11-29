@@ -119,6 +119,14 @@ type Options struct {
 	SeqLen      int
 	LR          float64
 	Batch       int
+	// R806: продолжение с чекпоинта предыдущего прогона.
+	//
+	// ResumeAdapter — каталог adapter/ того задания (пусто = обычный прогон с
+	// нуля), StartStep — сколько шагов уже пройдено. Нужно, потому что прогон
+	// длится часы: авария на 94% (R803) теперь оставляет адаптер, но без этих
+	// полей его можно было только слить в базу, а не докрутить расписание.
+	ResumeAdapter string
+	StartStep     int
 }
 
 // Factory — фабрика настоящих прогонов для genapi. Ошибки разбора тела
@@ -175,16 +183,86 @@ func parseBody(s Settings, body map[string]any) (Options, error) {
 		return Options{}, fmt.Errorf("lr=%v вне диапазона (0, 1]: проверьте значение", lr)
 	}
 
+	// R806: продолжение с чекпоинта предыдущего задания (resumeFrom=<job-id>).
+	resumeAdapter, startStep, err := resolveResume(s, strOr(body, "resumeFrom"), steps)
+	if err != nil {
+		return Options{}, err
+	}
+
 	return Options{
-		DatasetPath: path,
-		DatasetName: name,
-		Base:        base,
-		Method:      method,
-		Steps:       steps,
-		SeqLen:      seq,
-		LR:          lr,
-		Batch:       batch,
+		DatasetPath:   path,
+		DatasetName:   name,
+		Base:          base,
+		Method:        method,
+		Steps:         steps,
+		SeqLen:        seq,
+		LR:            lr,
+		Batch:         batch,
+		ResumeAdapter: resumeAdapter,
+		StartStep:     startStep,
 	}, nil
+}
+
+// resolveResume — проверить и разрешить продолжение с чекпоинта (R806).
+//
+// Проверки — до старта прогона, а не через час: «продолжать нечем» должно
+// приходить как 400 с путём, а не как failed прогона.
+func resolveResume(s Settings, from string, steps int) (adapter string, startStep int, err error) {
+	from = strings.TrimSpace(from)
+	if from == "" {
+		return "", 0, nil
+	}
+	// Имя задания приходит из HTTP: ни слэшей, ни «..» — только id из этого же
+	// каталога токенов.
+	if strings.ContainsAny(from, "/\\") || from == "." || from == ".." {
+		return "", 0, fmt.Errorf("resumeFrom=%q: ожидается id задания, а не путь", from)
+	}
+	dir := filepath.Join(s.RunsDir, from)
+	adapter = filepath.Join(dir, "adapter")
+	if _, statErr := os.Stat(filepath.Join(adapter, "adapter_config.json")); statErr != nil {
+		return "", 0, fmt.Errorf("resumeFrom=%q: в %s нет adapter/adapter_config.json — продолжать нечем", from, dir)
+	}
+	startStep = readCheckpointStep(dir)
+	if startStep <= 0 {
+		return "", 0, fmt.Errorf("resumeFrom=%q: в %s нет checkpoint.json с шагом — неизвестно, откуда продолжать", from, dir)
+	}
+	if startStep >= steps {
+		return "", 0, fmt.Errorf("resumeFrom=%q: пройдено %d шагов из %d — продолжать нечего (увеличьте steps)", from, startStep, steps)
+	}
+	return adapter, startStep, nil
+}
+
+// readCheckpointStep — шаг последнего сохранённого чекпоинта.
+//
+// Источники по порядку: checkpoint.json (его пишет save_adapter в sft_qlora.py
+// с R803) и, если его нет, последняя строка progress.jsonl — журнал пишется по
+// каждому шагу и переживает аварию. 0 = шаг неизвестен.
+func readCheckpointStep(dir string) int {
+	var ck struct {
+		Step int `json:"step"`
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "checkpoint.json")); err == nil {
+		if json.Unmarshal(raw, &ck) == nil && ck.Step > 0 {
+			return ck.Step
+		}
+	}
+	f, err := os.Open(filepath.Join(dir, "progress.jsonl"))
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = f.Close() }()
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	last := 0
+	for scanner.Scan() {
+		var ev struct {
+			Step int `json:"step"`
+		}
+		if json.Unmarshal(scanner.Bytes(), &ev) == nil && ev.Step > last {
+			last = ev.Step
+		}
+	}
+	return last
 }
 
 // resolveDataset — имя файла в каталоге датасетов либо путь внутри этого
@@ -347,6 +425,9 @@ func Argv(s Settings, opts Options, outDir string) []string {
 		"--seed", strconv.Itoa(s.Seed),
 		// R803: промежуточные чекпоинты адаптера (0 — только на финише).
 		"--save-every", strconv.Itoa(s.SaveEvery),
+		// R806: продолжение с чекпоинта (пусто/0 — обычный прогон с нуля).
+		"--resume-adapter", opts.ResumeAdapter,
+		"--start-step", strconv.Itoa(opts.StartStep),
 	}
 }
 

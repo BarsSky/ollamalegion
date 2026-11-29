@@ -202,9 +202,18 @@
         }).join(' ');
     }
 
-    function renderJobs(jobs) {
+    function renderJobs(jobs, stats) {
         var box = byId('trainingJobs');
         if (!box) return;
+        // R806: счётчики истории (total/completed/failed/canceled) приходят в том
+        // же ответе — отдельного /metrics у воркера нет.
+        if (stats) {
+            var st = 'Всего: ' + (stats.total || 0) + ' · завершено ' + (stats.completed || 0) +
+                ' · с ошибкой ' + (stats.failed || 0) + ' · отменено ' + (stats.canceled || 0) +
+                ' · в работе ' + ((stats.queued || 0) + (stats.running || 0));
+            var statsBox = byId('trainingStats');
+            if (statsBox) statsBox.textContent = st;
+        }
         if (!jobs || !jobs.length) {
             box.textContent = 'Заданий пока нет.';
             return;
@@ -236,7 +245,7 @@
 
     function refreshJobs() {
         return fetchJSON('/api/v1/train/jobs').then(function (data) {
-            renderJobs((data && data.jobs) || []);
+            renderJobs((data && data.jobs) || [], (data && data.stats) || null);
             return data;
         }).catch(function (err) {
             if (onPage()) showError('Не удалось получить задания: ' + err.message);
@@ -288,6 +297,10 @@
 
         var body = { model: model, dataset: dataset, method: 'sft', steps: steps, seq: seq, lr: lr, batch: 1 };
         if (caps && caps.baseModel) body.base = caps.baseModel;
+        // R806: продолжение с чекпоинта. Проверку «есть ли адаптер и шаг» делает
+        // воркер и отвечает 400 до старта — страница не знает про том прогонов.
+        var resume = ((byId('trainingResume') || {}).value || '').trim();
+        if (resume) body.resumeFrom = resume;
 
         busy = true;
         var btn = byId('trainingSubmit');

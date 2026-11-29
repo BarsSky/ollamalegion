@@ -164,7 +164,10 @@ func (h *handler) handleJobs(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		jobs := h.cfg.Store.List()
-		writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs, "count": len(jobs)})
+		// R806: счётчики истории рядом с заданиями — их показывает страница
+		// «Обучение»; отдельного /metrics у воркера нет (тренер не бэкенд
+		// инференса, агрегировать нечего).
+		writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs, "count": len(jobs), "stats": h.cfg.Store.Stats()})
 	case http.MethodPost:
 		h.createJob(w, r)
 	default:

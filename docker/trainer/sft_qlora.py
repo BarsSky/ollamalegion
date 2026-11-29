@@ -56,6 +56,13 @@ def parse_args():
     # потому что save_pretrained вызывался только после цикла. С чекпоинтом та
     # же авария стоила бы ≤ N шагов, а не двух с половиной часов.
     ap.add_argument("--save-every", type=int, default=500)
+    # R806: продолжение с чекпоинта. Живой случай: прогон v4 умер на 94% (шаг
+    # 7141/7592) вместе с зависанием машины. Тогда адаптера не было вовсе; теперь
+    # чекпоинт есть, но БЕЗ этих аргументов его можно только слить в базу, а не
+    # продолжить расписание. --start-step задаёт глобальный шаг (LR-косинус
+    # считается от него), --resume-adapter — каталог адаптера предыдущего прогона.
+    ap.add_argument("--resume-adapter", default="")
+    ap.add_argument("--start-step", type=int, default=0)
     return ap.parse_args()
 
 
@@ -164,7 +171,7 @@ def encode_sample(tok, prompt_msgs, answer, seq):
 
 # --- обучение --------------------------------------------------------------
 
-def build_model(base, lora_r, lora_alpha):
+def build_model(base, lora_r, lora_alpha, resume_adapter=""):
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
@@ -205,6 +212,18 @@ def build_model(base, lora_r, lora_alpha):
         target_modules="all-linear",
     )
     model = get_peft_model(model, lora)
+    if resume_adapter:
+        # R806: продолжаем с адаптера предыдущего прогона. is_trainable=True —
+        # обязательно: по умолчанию PeftModel читает адаптер «только на чтение»,
+        # и тогда opt не увидит ни одного обучаемого параметра.
+        if not os.path.isfile(os.path.join(resume_adapter, "adapter_config.json")):
+            die(2, "resume: в %s нет adapter_config.json" % resume_adapter)
+        try:
+            from peft import PeftModel
+
+            model = PeftModel.from_pretrained(model, resume_adapter, is_trainable=True)
+        except Exception as exc:  # noqa: BLE001 — текст ошибки важнее типа
+            die(1, "resume: адаптер %s не загрузился: %s" % (resume_adapter, exc))
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total = sum(p.numel() for p in model.parameters())
     return tokenizer, model, trainable, total
@@ -247,12 +266,12 @@ def main():
     samples = load_samples(args.dataset)
     t_start = time.time()
     print("STAGE loading", flush=True)
-    tokenizer, model, trainable, total = build_model(args.base, args.lora_r, args.lora_alpha)
+    tokenizer, model, trainable, total = build_model(args.base, args.lora_r, args.lora_alpha, args.resume_adapter)
     load_seconds = time.time() - t_start
     encoded = [encode_sample(tokenizer, p, a, args.seq) for p, a in samples]
     print(
-        "INFO dataset=%d seq=%d steps=%d batch=%d trainable=%d total=%d load_s=%.1f"
-        % (len(samples), args.seq, args.steps, args.batch, trainable, total, load_seconds),
+        "INFO dataset=%d seq=%d steps=%d start_step=%d batch=%d trainable=%d total=%d load_s=%.1f"
+        % (len(samples), args.seq, args.steps, args.start_step, args.batch, trainable, total, load_seconds),
         flush=True,
     )
 
@@ -275,7 +294,8 @@ def main():
     t_train = time.time()
     losses, step_seconds, tok_per_sec = [], [], []
     print("STAGE training", flush=True)
-    for step in range(args.steps):
+    # R806: шаги считаются ГЛОБАЛЬНО, чтобы LR-косинус продолжался, а не начинался заново.
+    for step in range(max(0, args.start_step), args.steps):
         lr = lr_at(step)
         for group in opt.param_groups:
             group["lr"] = lr

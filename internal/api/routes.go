@@ -522,6 +522,22 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("/api/v1/media/jobs/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobByID), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/artifacts/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaArtifact), s.rateLimiter), s.authenticator))
 
+	// R802 (2026-11-29): обучение (тренажёр) — админ-поверхность WebUI.
+	//
+	// Тренажёр живёт на своём порту (18097) под X-API-Token, а страница
+	// «Обучение» ходит из браузера без токена (R222). Здесь — тонкий прокси
+	// /api/v1/train/<X> → <TRAINER_URL>/api/train/<X>. Не бэкенд типа trainer:
+	// контроль-плоскость, не узел инференса — в выбор бэкендов и VRAM-пулы она
+	// попадать не должна.
+	//
+	//   GET    /api/v1/train/capabilities — движки, лимиты, база, VRAM-гейт
+	//   GET    /api/v1/train/jobs         — задания с прогрессом
+	//   POST   /api/v1/train/jobs         — постановка (202)
+	//   GET    /api/v1/train/jobs/{id}    — статус/артефакты
+	//   DELETE /api/v1/train/jobs/{id}    — отмена
+	//   GET    /api/v1/train/artifacts/{job}/{name} — артефакт прогона
+	s.mux.Handle("/api/v1/train/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleTrainProxy), s.rateLimiter), s.authenticator))
+
 	// Phase 4 (discovery) — «расшифровка» контракта генерации изображений.
 	//
 	//   GET /api/v1/image/capabilities — агрегат возможностей всех здоровых

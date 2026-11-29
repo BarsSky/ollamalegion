@@ -3086,6 +3086,7 @@ window.I18N_EN = {
   "reexport.scope_note": "This block works on the re-export service models volume (usually the same volume as the backend selected on the left). Targets inkling2_loop and hf_to_gguf are for GGUF models; image_bundle assembles an image model directory, visible on the Image tab after \"Rescan\".",
   "header.media": "Media",
   "nav.media": "Media",
+  "nav.training": "Training",
   "media.title": "Media",
   "media.hint": "media_gen backends: music (WAV) and 3D (GLB). The page appears when the cluster has a media backend.",
   "media.requests": "Requests: total {total} · ok {ok} · failed {failed} · rejected {rejected}",

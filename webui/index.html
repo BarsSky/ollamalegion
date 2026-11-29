@@ -120,6 +120,15 @@
                 <a href="#media" class="nav-item" data-page="media">
                     <span class="nav-icon-wrap"><i class="fas fa-music fa-fw"></i></span> <span data-i18n="nav.media">Медиа</span>
                 </a>
+                <!-- R802 (2026-11-29): обучение (тренажёр). Раньше прогон можно было
+                     запустить только скриптом из PowerShell: у воркера давно есть
+                     capabilities/jobs с прогрессом, но в WebUI формы не было.
+                     Видимость переключает training-page.js: пункт меню и страница
+                     появляются, только когда балансер видит тренажёр
+                     (/api/v1/train/capabilities отвечает 200). -->
+                <a href="#training" class="nav-item" data-page="training">
+                    <span class="nav-icon-wrap"><i class="fas fa-graduation-cap fa-fw"></i></span> <span data-i18n="nav.training">Обучение</span>
+                </a>
                 <!-- R595 (2026-11-19): страница стала обычной SPA-страницей. Было
                      href="virtual-models.html" target="_blank": отдельный файл со
                      своей авторизацией (без CSRF) и своими текстами без i18n. -->
@@ -1641,6 +1650,73 @@
                     </div>
                 </div>
             </div>
+            <!-- R802 (2026-11-29): страница «Обучение» (тренажёр).
+                 Тексты без data-i18n — как у медиа-страницы: i18n-строжат требует
+                 пары ключей ru+en, а список полей/статусов собирает
+                 training-page.js из ответа воркера (data-i18n затёр бы числа).
+                 Всё, что показывает страница, приходит из /api/v1/train/* —
+                 браузер токена тренажёра не видит (его подставляет балансер). -->
+            <div class="page" id="training-page">
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-graduation-cap section-icon-i"></i>
+                            <span>Обучение (тренажёр)</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <p class="form-hint">Прогон QLoRA/SFT на выбранном датасете. Прогресс, стадия и ошибки — из воркера; GPU занят эксклюзивно, текстовые модели на это время лучше остановить.</p>
+                        <div id="trainingCaps" class="form-hint"></div>
+                        <div id="trainingError" class="banner" style="display:none;background:#3d0f0f;border:1px solid #f85149;color:#ffa198;padding:0.6rem;border-radius:6px;margin-top:0.6rem;"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-play section-icon-i"></i>
+                            <span>Новое задание</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="trainingForm">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="trainingModel">Имя модели (как её увидят в каталоге)</label>
+                                    <input id="trainingModel" class="form-control" type="text" value="food-1.5b-v4" placeholder="food-1.5b-v4">
+                                </div>
+                                <div class="form-group">
+                                    <label for="trainingDataset">Датасет</label>
+                                    <select id="trainingDataset" class="form-control"></select>
+                                    <div id="trainingDatasetHint" class="form-hint"></div>
+                                </div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="trainingSteps">Шаги</label>
+                                    <input id="trainingSteps" class="form-control" type="number" min="1" value="50">
+                                    <div class="form-hint">Потолок воркера — <span id="trainingMaxSteps">—</span>; больше него задание отклоняется.</div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="trainingSeq">Длина последовательности (seq)</label>
+                                    <input id="trainingSeq" class="form-control" type="number" min="128" step="128" value="512">
+                                </div>
+                                <div class="form-group">
+                                    <label for="trainingLr">Learning rate</label>
+                                    <input id="trainingLr" class="form-control" type="number" min="0.000001" step="0.00001" value="0.0001">
+                                </div>
+                            </div>
+                            <div class="form-hint" id="trainingVram" style="margin-bottom:0.6rem;"></div>
+                            <button type="submit" id="trainingSubmit">Запустить обучение</button>
+                        </form>
+                        <div id="trainingFormStatus" class="form-hint"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-list section-icon-i"></i>
+                            <span>Задания</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="trainingJobs"></div>
+                    </div>
+                </div>
+            </div>
             <div class="page" id="virtual-models-page">
                 <div class="card">
                     <div class="card-header">
@@ -3039,6 +3115,8 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/modules/image-page.js?v=R425"></script>
     <!-- R-Media (2026-11-25): страница «Медиа» (музыка/3D). Гейт по media_gen. -->
     <script defer src="js/modules/media-page.js?v=Rmedia1"></script>
+    <!-- R802 (2026-11-29): страница «Обучение» (тренажёр). Гейт по /api/v1/train/capabilities. -->
+    <script defer src="js/modules/training-page.js?v=R802"></script>
     <script defer src="js/modules/image-models-page.js?v=R425"></script>
     <!-- R755 (2026-11-25): бейджи форматов файлов (GGUF/safetensors × роль ×
          семейство, MLX-предупреждение). Правила приходят с воркера

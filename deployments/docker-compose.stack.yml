@@ -198,6 +198,8 @@ services:
       #   agent     -> BALANCER_TOKEN
       #   webui     -> API_TOKEN
       - LB_API_TOKEN=${CPPWORKER_API_TOKEN:?set CPPWORKER_API_TOKEN in deployments/.env}
+      # R802: админ-поверхность тренажёра (/api/v1/train/*). Адрес контроль-плоскости;n      # токен берётся из TRAINER_API_TOKEN/CPPWORKER_API_TOKEN (в bundled-стеке он один).
+      - TRAINER_URL=${TRAINER_URL:-http://trainer:18097}
       # R715 (D3, часть 2): версия WebUI в диагностической сводке (summary.json →
       # services.webui). Балансер НЕ ходит в webui по сети (правило диагностики:
       # сеть только к бэкендам кластера), поэтому тег передаётся тем же

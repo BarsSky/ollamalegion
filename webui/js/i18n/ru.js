@@ -3144,6 +3144,7 @@ window.I18N_RU = {
   "reexport.scope_note": "Блок работает с томом моделей сервиса ре-экспорта (обычно это тот же том, что у выбранного слева бэкенда). Цели inkling2_loop и hf_to_gguf — для GGUF-моделей; image_bundle собирает каталог image-модели и после «Пересканировать» виден на вкладке Image.",
   "header.media": "Медиа",
   "nav.media": "Медиа",
+  "nav.training": "Обучение",
   "media.title": "Медиа",
   "media.hint": "Бэкенды media_gen: музыка (WAV) и 3D (GLB). Страница появляется, когда в кластере есть медиа-бэкенд.",
   "media.requests": "Запросы: всего {total} · успешно {ok} · ошибок {failed} · отклонено {rejected}",

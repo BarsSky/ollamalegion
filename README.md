@@ -111,6 +111,28 @@ into the image (R486 guard).
 The external ports are `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`,
 `CPPWORKER_PORT_HOST`, `SDWORKER_PORT`.
 
+### Stand modules (what else it does)
+
+Besides text inference, `--profile all` starts the modules — each a separate service with
+its own API and its own WebUI page:
+
+| Module | Service | WebUI page | What it does |
+| --- | --- | --- | --- |
+| Text | `cppworker-gpu` | Models / GGUF | llama.cpp on GPU: window, layers, multi-node layout |
+| Images | `imageworker` | Image models | stable-diffusion.cpp generation and editing |
+| Media | `mediaworker` | Media | music (ACE-Step) and 3D (Hunyuan3D) via adapters |
+| Training | `trainer` | Training | QLoRA/SFT runs: form, progress, log, checkpoints, resume |
+| GGUF | `gguf-reexport` | GGUF | re-export / convert model files |
+
+Multi-node layout: a donor node lends VRAM to the master over RPC (`rpc-node` profile,
+`CPPWORKER_RPC_SERVER_ENABLED`); the GGUF page shows donor used/free memory, its role and a
+"holds its own models" warning.
+
+Modules live in separate profiles (`media`, `train`, `reexport`), so on a single-GPU machine
+they are enabled one at a time: training and media engines take the GPU exclusively.
+
+Building the stand from scratch (no images, identity, profiles) —
+`docs/operations/clean-host-build.ru.md` (Russian) and `deployments/README.md`.
 ### Check and first model
 
 ```bash
@@ -136,7 +158,7 @@ curl -s -H "X-API-Token: $TOKEN" -H 'Content-Type: application/json' \
 ### Stop and upgrade
 
 ```bash
-docker compose -f deployments/docker-compose.stack.yml --profile full down     # volumes are kept
+docker compose -f deployments/docker-compose.stack.yml --profile all down      # volumes are kept
 docker compose -f deployments/docker-compose.stack.yml --profile full down -v  # together with the state
 ```
 

@@ -65,6 +65,7 @@
 | **Запуск стека «с нуля»** | [RU](operations/up-from-scratch.ru.md) | [EN](operations/up-from-scratch.md) | Чистая машина без образов: идентичность сборки, args и порядок запуска в одном скрипте. |
 | **Воркер за удалённым балансером** | [RU](operations/deployment-remote-balancer.ru.md) | [EN](operations/deployment-remote-balancer.md) | cppworker + agent на одной машине, балансер на другой. |
 | **Руководство по compose-файлам** | [RU](operations/docker-compose-guide.ru.md) | [EN](operations/docker-compose-guide.md) | Какой compose-файл канонический и что делают исторические. |
+| **Сборка на чистом хосте** | [RU](operations/clean-host-build.ru.md) | — | Identity, сборка всех образов, `--profile all`, проверки и ловушки (R809). |
 | **Развёртывание агента** | [RU](operations/agent-deployment.ru.md) | [EN](operations/agent-deployment.md) | Агент метрик: режимы GPU и CPU, systemd, Windows, WSL2. |
 | **Обновление донора** | [RU](operations/donor-update.ru.md) | [EN](operations/donor-update.md) | Обновление и откат образа узла-донора. |
 | **VRAM на узлах раскладки** | [RU](operations/rpc-donor-vram-lifecycle.ru.md) | [EN](operations/rpc-donor-vram-lifecycle.md) | Когда освобождается VRAM на узлах раскладки и что остаётся занятым. |

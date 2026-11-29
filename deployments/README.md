@@ -24,10 +24,21 @@ pwsh -File scripts/up-stack.ps1               # или: ./scripts/up-stack.sh
 
 | Профиль | Что поднимает | Когда |
 |---|---|---|
-| `full` | cppworker + imageworker + balancer + webui | всё на одной машине |
+| `all` | **весь стенд**: balancer + webui + cppworker-gpu + imageworker + mediaworker + trainer + gguf-reexport | полный набор с модулями (рекомендуется) |
+| `full` | cppworker + imageworker + balancer + webui | только инференс текста и картинок |
 | `worker` | cppworker + imageworker | эта машина — только бэкенд, балансер на другой |
 | `balancer` | balancer + webui | эта машина — управление, воркеры подключаются сами |
+| `media` | mediaworker (музыка/3D) | отдельный профиль: карта нужна движкам ACE-Step/Hunyuan3D |
+| `train` | trainer (QLoRA/SFT) | прогон обучения; GPU занят эксклюзивно |
+| `reexport` | gguf-reexport | пересборка/конвертация GGUF |
+| `rpc-node` | rpc-node | узел раскладки (донор VRAM) |
+| `ollama` | ollama-agent | внешние Ollama-бэкенды |
 | `legacy-agent` | внешний `agent` | только для **Ollama**-бэкендов; воркерам он не нужен |
+
+`all` добавлен в R809: до этого «полного» профиля с модулями не было —
+`full` поднимал только текст и картинки, а `media`/`train`/`reexport`
+приходилось включать отдельными `--profile`. Проверка: `--profile all config`
+и `--dry-run up -d` проходят, набор сервисов — 7.
 
 ## Переменные окружения
 
@@ -59,6 +70,12 @@ pwsh -File scripts/up-stack.ps1               # или: ./scripts/up-stack.sh
 | `data/` | рабочая директория балансера при локальном запуске; перечислена в `.gitignore` и специально исключается из релизных архивов (`scripts/release-sources.ps1`) |
 | `.env*` без `.example` | ваши токены и адреса |
 
+## Сборка на чистом хосте
+
+Полная последовательность (identity → сборка всех образов → `--profile all up`)
+и проверки — [docs/operations/clean-host-build.ru.md](../docs/operations/clean-host-build.ru.md).
+Коротко: `pwsh scripts/clean-host-build.ps1` (Linux/macOS — те же команды
+вручную, см. документ).
 ## Сборка образов: imageworker собирайте ЧЕРЕЗ compose
 
 Ловушка, проверенная на стенде (R88, 2026-10-08): ручная сборка

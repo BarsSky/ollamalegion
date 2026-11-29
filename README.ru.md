@@ -103,6 +103,29 @@ pwsh -File scripts/up-stack.ps1                      # или сразу соб�
 Внешние порты — `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`, `CPPWORKER_PORT_HOST`,
 `SDWORKER_PORT`.
 
+### Модули стенда (что ещё умеет)
+
+Помимо текстового инференса, в `--profile all` поднимаются модули. Каждый — отдельный
+сервис со своим API и своей страницей в WebUI:
+
+| Модуль | Сервис | Страница WebUI | Что делает |
+| --- | --- | --- | --- |
+| Текст | `cppworker-gpu` | Модели / GGUF | llama.cpp на GPU; окно, слои, раскладка по узлам |
+| Картинки | `imageworker` | Image-модели | stable-diffusion.cpp: генерация и редактирование |
+| Медиа | `mediaworker` | Медиа | музыка (ACE-Step) и 3D (Hunyuan3D) через адаптеры |
+| Обучение | `trainer` | Обучение | QLoRA/SFT прогоны: форма, прогресс, лог, чекпоинты, продолжение |
+| GGUF | `gguf-reexport` | GGUF | пересборка/конвертация файлов моделей |
+
+Раскладка по нескольким GPU/узлам: узел-донор отдаёт VRAM мастеру по RPC
+(`rpc-node` профиль / `CPPWORKER_RPC_SERVER_ENABLED`; на странице GGUF у донора видны
+занятая и свободная память, роль и предупреждение «занят своими моделями»).
+
+Модули вынесены в отдельные профили (`media`, `train`, `reexport`), поэтому на машине с
+одной картой их включают по одному: обучение и медиа-движки занимают GPU эксклюзивно.
+
+Новые страницы и их долги описаны в `docs/operations/trainer.ru.md` (§9.1, §10) и
+`docs/features/media-engines.ru.md`; сборка стенда с нуля — в
+`docs/operations/clean-host-build.ru.md`.
 ### Проверка и первая модель
 
 ```bash
@@ -127,8 +150,8 @@ curl -s -H "X-API-Token: $TOKEN" -H 'Content-Type: application/json' \
 ### Остановка и обновление
 
 ```bash
-docker compose -f deployments/docker-compose.stack.yml --profile full down     # тома сохраняются
-docker compose -f deployments/docker-compose.stack.yml --profile full down -v  # вместе с состоянием
+docker compose -f deployments/docker-compose.stack.yml --profile all down      # тома сохраняются
+docker compose -f deployments/docker-compose.stack.yml --profile all down -v   # вместе с состоянием
 ```
 
 Обновление — новый выпуск через `scripts/release-all.ps1 -Tag <новый-тег>`; только перепин тегов

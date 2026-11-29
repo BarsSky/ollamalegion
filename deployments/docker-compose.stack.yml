@@ -652,7 +652,7 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
-    profiles: ["balancer", "full"]
+    profiles: ["balancer", "full", "all"]
 
   # ===========================================================================
   # webui — operator dashboard (monitoring, model loading, settings)
@@ -718,7 +718,7 @@ services:
       # это режим развёртывания (витрина/обучение без доступа к стенду).
       - WEBUI_DEMO_MODE=${WEBUI_DEMO_MODE:-0}
     networks: [ol-net]
-    profiles: ["balancer", "full"]
+    profiles: ["balancer", "full", "all"]
 
   # ═══════════════════════════════════════════════════════════════════════════
   # cppworker-gpu — llama.cpp inference on GPU
@@ -1138,7 +1138,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
-    profiles: ["worker", "full"]
+    profiles: ["worker", "full", "all"]
 
   # ===========================================================================
   # rpc-node — ОТДЕЛЬНЫЙ узел раскладки слоёв (llama.cpp rpc-server)
@@ -1435,7 +1435,7 @@ services:
       retries: 3
       # Longer than cppworker: the first engine start warms up Vulkan.
       start_period: 60s
-    profiles: ["worker", "full"]
+    profiles: ["worker", "full", "all"]
 
   # ═══════════════════════════════════════════════════════════════════════════
   # mediaworker — медиа-генерация (музыка/3D), ОПЦИОНАЛЬНЫЙ модуль
@@ -1524,7 +1524,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-    profiles: ["media"]
+    profiles: ["media", "all"]
 
   # ═══════════════════════════════════════════════════════════════════════════
   # trainer — дообучение под домен (SFT/DPO), ОПЦИОНАЛЬНЫЙ модуль
@@ -1580,7 +1580,7 @@ services:
     # файл. Даём процессу завершиться самому (Go ловит SIGTERM, python получит
     # его от tini).
     stop_grace_period: 60s
-    profiles: ["train"]
+    profiles: ["train", "all"]
     networks: [ol-net]
     ports:
       # Только loopback: API тренера — для оператора и (фаза 1) балансера,
@@ -1721,7 +1721,7 @@ services:
     # даём процессу время завершиться самому (Go отменяет контекст, python ловит
     # SIGTERM). 30 с — с запасом на 16 ГиБ ввод-вывод.
     stop_grace_period: 30s
-    profiles: ["reexport"]
+    profiles: ["reexport", "all"]
     networks: [ol-net]
     depends_on:
       # НЕ обязательная зависимость: модуль самодостаточен и в сценарии

@@ -1,3 +1,59 @@
+## [0.7.569 - R809: профиль «all» для всего стенда, сборка на чистом хосте, README и чистка, 2026-11-30]
+
+**ЗАЧЕМ.** Владелец: «единый compose с профилями должен поднимать весь стенд в
+полном объёме с модулями и собираться на чистом хосте без образов; обновите
+README под новые модули и почистите репозиторий от временных файлов и лишних
+compose».
+
+**1. Профиль `all`.** До этого «полного» профиля с модулями НЕ было: `full`
+поднимал только текст и картинки, а `media`/`train`/`reexport` включались
+отдельными `--profile`. Теперь `--profile all` даёт ровно стенд из 7 сервисов:
+`loadbalancer`, `webui`, `cppworker-gpu`, `imageworker`, `mediaworker`, `trainer`,
+`gguf-reexport`. Старые профили не тронуты (совместимость). Проверено:
+`--profile all config --quiet` OK, `--profile all config --services` = 7,
+`--dry-run up -d` проходит. `rpc-node` (донор на другой машине) и
+`agent`/`ollama-agent` (внешние Ollama-бэкенды) в `all` осознанно не входят.
+
+**2. Сборка на чистом хосте.** Найдены и закрыты два блокера, о которых нигде не
+было написано:
+- локальные образы `ollama-legion/*` нигде не публикуются, поэтому `up -d` на
+  чистом хосте падает `authorization failed` — порядок «сначала `build`, потом
+  `up`» обязателен;
+- сборка `cppworker` требует build-arg `LLAMA_BUILD` из сабмодуля, иначе
+  Dockerfile валит `FATAL: LLAMA_BUILD not supplied`.
+Добавлены `docs/operations/clean-host-build.ru.md` (предпосылки, одна команда,
+ручной вариант для Linux, профили, проверенный чек-лист, ловушки) и
+`scripts/clean-host-build.ps1` (preflight → identity → сборка всех образов
+профиля `all` → `up -d` → health; флаги `-SkipBuild`, `-NoUp`, `-Down`,
+`-NoCache`).
+
+Что проверено живьём: `config --quiet` для всех 9 профилей; `--env-file
+.env.example` (чистый `.env`) проходит; `--profile all build --no-cache
+loadbalancer` и `--no-cache mediaworker` собраны с нуля; `docker build --check`
+для balancer/webui/mediaworker/trainer(torch)/gguf-reexport/agent — «no
+warnings», у `cppworker.gpu` линтер предупреждает на `ENV HF_TOKEN=""`
+(сборку не блокирует). Полная сборка ВСЕХ образов на чистом хосте не
+выполнялась (это часы и ≥60 ГБ) — для этого и есть скрипт; проверены структура,
+профили и чистые сборки двух сервисов.
+
+**3. README и документация.** В `README.md`/`README.ru.md` — раздел «Модули
+стенда»: таблица модуль → сервис → страница WebUI → что делает, раскладка по
+узлам с донором (память/роль/предупреждение), пояснение про отдельные профили и
+ссылку на сборку с нуля. `deployments/README.md` — матрица профилей с `all`,
+раздел «Сборка на чистом хосте». `docs/README.ru.md` — ссылка на новый документ.
+
+**4. Чистка.** Удалён устаревший `deployments/docker-compose.auto-continue-off.yml`
+(упоминался только в CHANGELOG как пример); удалены временные файлы рабочего
+дерева: корневые `_*.log` (14), старые `deployments/.env.bak-before-*` (оставлен
+самый свежий), `scripts/build_r60_*.log`, `dist/*.log`, `test-results/`,
+`_diag/`. Остальные compose-файлы НЕ удалялись: по ссылкам они используются —
+`test-stub.yml`/`fanout-test.yml` (тесты), `llama.*`/`cocoindex`/`rpc-node`/
+`ace-step`/`agent*` (документированные отдельные сценарии), `trainer.yml`
+(dev-проект тренера). Таблица «какой файл за что отвечает» — в
+`deployments/README.md` и `docs/operations/deployment-stack.ru.md`.
+
+**ДОЛГ.** Новый документ пока только на русском (двуязычные пары — отдельный
+долг, `verify-doc-pairs` уже насчитывает 38 ru-only файлов).
 ## [0.7.564 - R808: донор виден на странице GGUF, узел 13.34 обновлён до одного llama.cpp, 2026-11-30]
 
 **1. Донор в UI.** Живая претензия: в левом столбце страницы GGUF у бэкенда

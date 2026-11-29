@@ -242,6 +242,31 @@ func TestRunThroughStore(t *testing.T) {
 	if seen <= 0 {
 		t.Fatalf("прогресс не передавался (max=%d)", seen)
 	}
+
+	// progress.jsonl: траектория по шагам рядом с логом (нужна после прогона,
+	// карточка задания хранит только текущий процент).
+	progressPath := filepath.Join(s.RunsDir, job.ID, "progress.jsonl")
+	raw, err := os.ReadFile(progressPath)
+	if err != nil {
+		t.Fatalf("progress.jsonl: %v", err)
+	}
+	lines := 0
+	for _, ln := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		if strings.TrimSpace(ln) == "" {
+			continue
+		}
+		lines++
+		var rec map[string]any
+		if jerr := json.Unmarshal([]byte(ln), &rec); jerr != nil {
+			t.Fatalf("progress.jsonl: строка не JSON: %v", jerr)
+		}
+		if _, ok := rec["loss"]; !ok {
+			t.Fatalf("progress.jsonl: в записи нет loss: %s", ln)
+		}
+	}
+	if lines != 4 {
+		t.Fatalf("progress.jsonl: строк %d, ждали 4 (по шагам)", lines)
+	}
 }
 
 func TestRunErrorTail(t *testing.T) {

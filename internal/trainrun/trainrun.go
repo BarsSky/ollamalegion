@@ -31,6 +31,7 @@ import (
 
 	"ollama-loadbalancer/internal/genapi"
 	"ollama-loadbalancer/internal/genjob"
+	"ollama-loadbalancer/pkg/logger"
 )
 
 // Settings — всё, что хост знает о настоящем тренере. Приходит из env
@@ -359,6 +360,17 @@ func Run(ctx context.Context, s Settings, opts Options, jobID string, p *genjob.
 	}
 	defer func() { _ = logFile.Close() }()
 
+	// Прогресс в МАШИНОЧИТАЕМОМ виде рядом с логом: карточка задания хранит только
+	// текущий процент, а после прогона нужно видеть траекторию (loss/lr/ток-с по
+	// шагам) без разбора stdout python. Файл пишется по каждому событию PROGRESS;
+	// ошибка записи журнал прогон не валит.
+	progressPath := filepath.Join(outDir, "progress.jsonl")
+	progressFile, err := os.Create(progressPath)
+	if err != nil {
+		return nil, fmt.Errorf("файл прогресса: %w", err)
+	}
+	defer func() { _ = progressFile.Close() }()
+
 	runCtx := ctx
 	if s.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -371,6 +383,7 @@ func Run(ctx context.Context, s Settings, opts Options, jobID string, p *genjob.
 	out := io.MultiWriter(pw, logFile)
 
 	lastPct := 1
+	lastLoggedPct := -1
 	if p != nil {
 		p.Set(lastPct, "loading")
 	}
@@ -393,6 +406,18 @@ func Run(ctx context.Context, s Settings, opts Options, jobID string, p *genjob.
 			if ev, ok := ParseProgress(line); ok {
 				lastPct = Percent(ev)
 				p.Set(lastPct, "training")
+				// Строка прогресса — в журнал тренера (видно в `docker logs`), но
+				// только при смене процента: на 6000 шагов иначе получаем 6000 строк
+				// INFO, в которых тонет остальное. В progress.jsonl пишем КАЖДЫЙ шаг.
+				if lastPct != lastLoggedPct {
+					lastLoggedPct = lastPct
+					logger.Get().Infow("train progress", "job", jobID, "step", ev.Step, "total", ev.Total,
+						"percent", lastPct, "loss", ev.Loss, "lr", ev.LR, "tok_s", ev.TokPerSec)
+				}
+				_, _ = fmt.Fprintf(progressFile,
+					"{\"step\":%d,\"total\":%d,\"percent\":%d,\"loss\":%g,\"lr\":%g,\"tok_s\":%g,\"at\":\"%s\"}\n",
+					ev.Step, ev.Total, lastPct, ev.Loss, ev.LR, ev.TokPerSec,
+					time.Now().UTC().Format(time.RFC3339))
 			}
 		}
 		if err := scanner.Err(); err != nil && !errors.Is(err, io.ErrClosedPipe) {

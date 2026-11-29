@@ -536,8 +536,6 @@
     function init() {
         var form = byId('trainingForm');
         if (form) form.addEventListener('submit', submitJob);
-        var refresh = byId('trainingRefresh');
-        if (refresh) refresh.addEventListener('click', function () { refreshChartAndLog(); refreshJobs().catch(function () { }); });
         var logLines = byId('trainingLogLines');
         if (logLines) logLines.addEventListener('change', function () { refreshChartAndLog(); });
         window.addEventListener('hashchange', onHashChange);

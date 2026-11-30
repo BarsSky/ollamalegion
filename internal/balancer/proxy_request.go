@@ -189,7 +189,13 @@ func (p *Proxy) proxyRequest(w http.ResponseWriter, r *http.Request, backendID s
 	targetURL := p.getBackendBaseURL(state.Backend)
 
 	// Для llama.cpp бэкендов — используем отдельный прокси с трансляцией форматов
-	logger.Get().Infow("proxyRequest: checking backend type for llamacpp routing",
+	//
+	// R813 (2026-11-30): уровень Debug. Строка печаталась на КАЖДЫЙ запрос
+	// (прод-архив 12:47 — ×226 за 6 часов) и сообщала то, что уже есть в
+	// `request trace`: к какому бэкенду и каким транспортом ушёл запрос. Решение
+	// «через какой прокси идём» видно по результату (trace: transport/backend), а
+	// повтор одного и того же факта вытеснял из кольца настоящие предупреждения.
+	logger.Get().Debugw("proxyRequest: checking backend type for llamacpp routing",
 		"backend_id", backendID,
 		"backend_type", state.Backend.Type,
 		"normalized_type", normalizeBackendType(state.Backend.Type),

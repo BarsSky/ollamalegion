@@ -35,6 +35,12 @@
   изменился (WebUI по-прежнему получает 503 с `code=trainer_unavailable` и
   подсказкой, вкладка показывает причину).
 
+- Строки маршрутизации (`routeRequest: backend type resolved`, `routeRequest: mixed
+  mode, falling through to selectBackend`, `proxyRequest: checking backend type for
+  llamacpp routing`) переведены на Debug. В прод-архиве это ×228 + ×228 + ×226 за
+  6 часов — почти треть кольца, при том что ответ на тот же вопрос даёт
+  `request trace` (backend / transport / status / duration). Тест матрицы путей
+  `route_matrix_t1_test.go` читает решение на уровне Debug и остался зелёным.
 **Проверка.** Тесты `log_on_change_r813_test.go` (5) и
 `handlers_train_r813_test.go` (1), включая контрпример: «смена окна модели» и
 «смена состояния загрузки» обязаны попадать в журнал, а тик поллера — нет.

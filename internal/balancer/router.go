@@ -97,7 +97,14 @@ func (p *Proxy) routeRequest(w http.ResponseWriter, r *http.Request) bool {
 
 	// Ollama/llama.cpp API routing
 	bt := p.determineRequestBackendType(r)
-	logger.Get().Infow("routeRequest: backend type resolved",
+	// R813 (2026-11-30): оба сообщения ниже — Debug.
+	//
+	// Печатались на КАЖДЫЙ запрос: в прод-архиве 12:47 — ×228 каждая за 6 часов,
+	// вместе ~треть кольца логов. Информация (к какому типу отнесён запрос и куда
+	// ушёл) уже есть в `request trace` (backend/transport/status). Тест матрицы
+	// путей (route_matrix_t1_test.go) захватывает логи на уровне Debug, поэтому
+	// решение по-прежнему читается, но кольцо на уровне info остаётся чистым.
+	logger.Get().Debugw("routeRequest: backend type resolved",
 		"path", r.URL.Path,
 		"backend_type", bt,
 		"method", r.Method)
@@ -107,7 +114,7 @@ func (p *Proxy) routeRequest(w http.ResponseWriter, r *http.Request) bool {
 	// выбирает конкретный бэкенд по модели/ресурсам. Специализированные роутеры
 	// перехватывают эти пути только когда режим жёстко привязан к llama.cpp.
 	if bt == "" && isChatOrGenerateRequest(r.URL.Path) {
-		logger.Get().Infow("routeRequest: mixed mode, falling through to selectBackend",
+		logger.Get().Debugw("routeRequest: mixed mode, falling through to selectBackend",
 			"path", r.URL.Path)
 		return false
 	}

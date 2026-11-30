@@ -63,6 +63,33 @@ pwsh -File scripts/up-stack.ps1               # или: ./scripts/up-stack.sh
 | `docker-compose.cppworker.yml` | ⚠️ не проходит `compose config` (пустой `networks:` у `cppworker-stub`) — исторический |
 | `docker-compose.full.yml`, `…bundled-full.yml`, `…cppworker-bundled*.yml`, `…cppworker-with-agent*.yml`, `…llama.*.yml`, `…rpc.yml`, `…cocoindex.yml` | исторические |
 
+## Теги `latest` для локального стенда
+
+Если стенд должен ходить на «последней собранной» сборке, не меняя compose, теги
+`latest` ставятся на текущие образы, а `.env` переключается на них:
+
+```powershell
+docker tag ollama-legion/balancer:<tag>    ollama-legion/balancer:latest
+docker tag ollama-legion/webui:<tag>       ollama-legion/webui:latest
+docker tag ollama-legion/cppworker:gpu-<tag> ollama-legion/cppworker:gpu-latest
+docker tag ollama-legion/imageworker:<tag> ollama-legion/imageworker:latest
+docker tag ollama-legion/mediaworker:<tag> ollama-legion/mediaworker:latest
+docker tag ollama-legion/trainer:<tag>     ollama-legion/trainer:latest
+# .env (локальный, в git не попадает):
+#   BALANCER_TAG=latest WEBUI_TAG=latest CPPWORKER_GPU_TAG=latest
+#   IMAGE_WORKER_TAG=latest MEDIA_WORKER_TAG=latest TRAINER_TAG=latest
+docker compose -f docker-compose.stack.yml up -d `
+  loadbalancer webui cppworker-gpu imageworker mediaworker trainer
+```
+
+Ловушки:
+- `CPPWORKER_GPU_TAG` подставляется как `gpu-<значение>`, поэтому тег образа —
+  `cppworker:gpu-latest`, а не `cppworker:latest`;
+- `gguf-reexport` в списке выше нет, пока у него нет локального образа
+  (иначе `up -d` попытается скачать его из реестра и упадёт `authorization failed`);
+- `latest` — указатель, а не версия: в `docker inspect`/логах остаётся identity,
+  вшитая в образ (коммит/дата), поэтому «какая это сборка» видно по
+  `/api/info` (cppworker) и `identity.json` внутри контейнера.
 ## Локальные (не в git) файлы
 
 | Что | Почему здесь |

@@ -35,12 +35,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/types"
 )
 
 // exactTokensSwitchEnvR473 — рубильник. По умолчанию ВКЛЮЧЁН: именно он убирает
@@ -221,16 +223,33 @@ func (p *Proxy) exactPromptTokensR473(meta *RequestMeta) (tokens int, source str
 	total, ok := 0, false
 	defer exactTokensPublishR473(key, &total, &ok)
 
-	backendID := p.backendWithLoadedModelR301(meta.ModelName)
-	if backendID == "" {
-		// Модель нигде не загружена — токенизатора нет, оценка остаётся.
+	// R812 (2026-11-30): пробуем НЕСКОЛЬКО бэкендов, а не один.
+	//
+	// ЖИВОЙ ДЕФЕКТ. backendWithLoadedModelR301 выбирает бэкенд по КЭШУ метрик
+	// (loadedPerSeqNCtx), который обновляется поллером раз в ~30 с и на переезде
+	// сессии/загрузке может опережать воркер. Один выбранный бэкенд без реально
+	// загруженной модели отвечал source=estimate, и балансер писал
+	// «reason=no_tokenizer», хотя токенизатор на другом узле в это же время
+	// отвечал за 20–80 мс (bundle 12:47: tokens=20989..57130, source=tokenizer).
+	// Это не поломка токенизатора, а неверный выбор узла.
+	//
+	// Теперь: кандидаты по убыванию кэшированного окна, затем остальные
+	// llama_cpp-бэкенды (на случай отставания поллера). Первый ответ
+	// source=tokenizer принимается; причины отказов всех кандидатов попадают в
+	// предупреждение — по ним видно, узел был не загружен или токенизатор не дал
+	// числа.
+	candidates := p.tokenizeCandidatesR812(meta.ModelName)
+	if len(candidates) == 0 {
 		return 0, "", false
 	}
-	addr := p.backendHTTPAddrByID(backendID)
-	if addr == "" {
-		return 0, "", false
+	n, tokOK, usedBackend, reasons := p.tokenizeAcrossCandidatesR812(candidates, meta.ModelName, sample)
+	if tokOK {
+		tokenizerHostCachePutR812(meta.ModelName, usedBackend)
 	}
-	n, tokOK, why := p.exactTokenizeWithRetryR493(addr, meta.ModelName, sample)
+	why := ""
+	if !tokOK {
+		why = strings.Join(reasons, ",")
+	}
 	if !tokOK {
 		// R493-12c: НЕ молча. Раньше здесь был просто `return 0, "", false`, и
 		// оператор не знал, что решение о росте окна посчитано по оценке ×1.98.
@@ -238,6 +257,7 @@ func (p *Proxy) exactPromptTokensR473(meta *RequestMeta) (tokens int, source str
 			exactTokensFallbackWarnEveryR493) {
 			logger.Get().Warnw("exact prompt tokens unavailable — growth decision falls back to estimate",
 				"model", meta.ModelName, "reason", why,
+				"candidates", strings.Join(candidates, ","),
 				"timeout_ms", exactTokensTimeoutR473.Milliseconds(),
 				"retry_timeout_ms", exactTokensRetryTimeoutR473.Milliseconds(),
 				"impact", "оценка завышает ~в 2 раза (1.917…2.010 по 40 измерениям): "+
@@ -250,6 +270,157 @@ func (p *Proxy) exactPromptTokensR473(meta *RequestMeta) (tokens int, source str
 	total, ok = n+exactTokensOverheadTokensR473, true
 	exactTokensCachePutR473(key, total)
 	return total, "tokenizer", true
+}
+
+// --- R812: выбор узла-токенизатора ------------------------------------------
+
+// tokenizerHostCacheR812 — какой бэкенд последним ДАЛ точное число.
+//
+// ЗАЧЕМ. Токенизатор есть только у узла с загруженной моделью. Кандидатов может
+// быть несколько (копии модели на разных узлах), и пробовать всех на каждом
+// запросе — лишние HTTP-вызовы. Кэш помнит проверенный узел 60 секунд; при
+// неудаче (source != tokenizer) запись снимается и идёт перебор.
+var (
+	tokenizerHostMuR812   sync.Mutex
+	tokenizerHostDataR812 = map[string]tokenizerHostEntryR812{}
+	tokenizerHostTTLR812  = time.Minute
+)
+
+type tokenizerHostEntryR812 struct {
+	backendID string
+	at        time.Time
+}
+
+func tokenizerHostCacheGetR812(model string) string {
+	tokenizerHostMuR812.Lock()
+	defer tokenizerHostMuR812.Unlock()
+	e, ok := tokenizerHostDataR812[model]
+	if !ok || time.Since(e.at) > tokenizerHostTTLR812 {
+		return ""
+	}
+	return e.backendID
+}
+
+func tokenizerHostCachePutR812(model, backendID string) {
+	if model == "" || backendID == "" {
+		return
+	}
+	tokenizerHostMuR812.Lock()
+	defer tokenizerHostMuR812.Unlock()
+	if len(tokenizerHostDataR812) > 128 {
+		for k := range tokenizerHostDataR812 {
+			delete(tokenizerHostDataR812, k)
+		}
+	}
+	tokenizerHostDataR812[model] = tokenizerHostEntryR812{backendID: backendID, at: time.Now()}
+}
+
+func tokenizerHostCacheDropR812(model string) {
+	tokenizerHostMuR812.Lock()
+	defer tokenizerHostMuR812.Unlock()
+	delete(tokenizerHostDataR812, model)
+}
+
+// tokenizeCandidatesR812 — узлы, которые МОГУТ посчитать токены этой модели.
+//
+// Порядок: проверенный кэшем узел, затем узлы с ненулевым кэшированным окном
+// (по убыванию), затем остальные llama_cpp-бэкенды — поллер может отставать на
+// один тик, и именно этот случай давал «no_tokenizer» на исправном воркере.
+func (p *Proxy) tokenizeCandidatesR812(model string) []string {
+	if p == nil || model == "" {
+		return nil
+	}
+	p.mu.RLock()
+	ids := make([]string, 0, len(p.backends))
+	for id, st := range p.backends {
+		// Только текстовые узлы: у image/media-воркеров нет /api/tokenize
+		// для этой модели, и попытка стоила бы таймаута на каждом запросе.
+		if st == nil || st.Backend == nil || st.Backend.Type != types.BackendTypeLlamaCpp {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	p.mu.RUnlock()
+	sort.Slice(ids, func(i, j int) bool {
+		return p.loadedPerSeqNCtx(ids[i], model) > p.loadedPerSeqNCtx(ids[j], model)
+	})
+	out := make([]string, 0, len(ids))
+	if cached := tokenizerHostCacheGetR812(model); cached != "" {
+		for _, id := range ids {
+			if id == cached {
+				out = append(out, id)
+				break
+			}
+		}
+	}
+	for _, id := range ids {
+		if id == tokenizerHostCacheGetR812(model) {
+			continue
+		}
+		out = append(out, id)
+	}
+	// Не больше четырёх: каждый вызов — до 1.5 с (+6 с повтор при таймауте);
+	// больше — это уже диагностический перебор, а не быстрый путь.
+	if len(out) > 4 {
+		out = out[:4]
+	}
+	return out
+}
+
+// tokenizeAcrossCandidatesR812 — перебрать кандидатов до первого точного числа.
+//
+// Возвращает (токены, успех, узел, причины отказов). Причины — в порядке
+// перебора, чтобы предупреждение объясняло ЧЕМ именно не подошёл каждый узел:
+// "model_not_loaded" (воркер без модели — кэш балансера опередил реальность) или
+// "no_tokenizer" (модель загружена, но llama_tokenize не дал числа).
+func (p *Proxy) tokenizeAcrossCandidatesR812(candidates []string, model, sample string) (int, bool, string, []string) {
+	return runTokenizeCandidatesR812(candidates,
+		func(id string) string { return p.backendHTTPAddrByID(id) },
+		func(addr string) (int, bool, string, bool) {
+			return p.exactTokenizeDetailR812(addr, model, sample)
+		})
+}
+
+// runTokenizeCandidatesR812 — чистый перебор (без Proxy): вынесен, чтобы правило
+// «первый узел с точным числом побеждает; причины отказов остаются в журнале»
+// проверялось тестом, а не только на живом стенде.
+func runTokenizeCandidatesR812(
+	candidates []string,
+	resolve func(string) string,
+	attempt func(string) (int, bool, string, bool),
+) (int, bool, string, []string) {
+	reasons := make([]string, 0, len(candidates))
+	for _, id := range candidates {
+		addr := resolve(id)
+		if addr == "" {
+			reasons = append(reasons, id+":no_addr")
+			continue
+		}
+		n, ok, why, modelLoaded := attempt(addr)
+		if ok {
+			return n, true, id, reasons
+		}
+		if !modelLoaded && why == "no_tokenizer" {
+			// Узел без модели — это не «токенизатор сломан», а неверный выбор узла.
+			why = "model_not_loaded"
+		}
+		reasons = append(reasons, id+":"+why)
+	}
+	return 0, false, "", reasons
+}
+
+// exactTokenizeDetailR812 — как exactTokenizeWithRetryR493, но с признаком
+// «воркер реально держит модель».
+func (p *Proxy) exactTokenizeDetailR812(baseURL, model, text string) (int, bool, string, bool) {
+	n, ok, why, loaded := p.callTokenizeDetailR812(baseURL, model, text, exactTokensTimeoutR473)
+	if ok {
+		return n, true, "", loaded
+	}
+	if why != "timeout" {
+		return 0, false, why, loaded
+	}
+	n, ok, why, loaded = p.callTokenizeDetailR812(baseURL, model, text, exactTokensRetryTimeoutR473)
+	return n, ok, why, loaded
 }
 
 // exactTokensJoinOrStartR473 — встать в уже идущий подсчёт или начать свой.
@@ -311,14 +482,26 @@ func (p *Proxy) callTokenizeR473(baseURL, model, text string) (int, bool) {
 // "" (успех), "marshal", "request", "timeout", "status_<код>", "decode",
 // "no_tokenizer" (воркер вернул source != tokenizer).
 func (p *Proxy) callTokenizeTimeoutR493(baseURL, model, text string, timeout time.Duration) (int, bool, string) {
+	n, ok, why, _ := p.callTokenizeDetailR812(baseURL, model, text, timeout)
+	return n, ok, why
+}
+
+// callTokenizeDetailR812 — вызов /api/tokenize с признаком model_loaded.
+//
+// ЗАЧЕМ ОТДЕЛЬНАЯ ФУНКЦИЯ. Ответ «source != tokenizer» имеет две РАЗНЫЕ причины:
+// (а) узел не держит модель (кэш балансера опередил воркер) — нужно пробовать
+// другой узел; (б) модель загружена, но llama_tokenize не дал числа — другой узел
+// не поможет. Раньше обе склеивались в «no_tokenizer», и диагноз упирался в
+// «токенизатор сломан». Воркер отдаёт model_loaded — используем его.
+func (p *Proxy) callTokenizeDetailR812(baseURL, model, text string, timeout time.Duration) (int, bool, string, bool) {
 	body, err := json.Marshal(map[string]string{"model": model, "text": text})
 	if err != nil {
-		return 0, false, "marshal"
+		return 0, false, "marshal", false
 	}
 	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(baseURL, "/")+"/api/tokenize",
 		bytes.NewReader(body))
 	if err != nil {
-		return 0, false, "request"
+		return 0, false, "request", false
 	}
 	req.Header.Set("Content-Type", "application/json")
 	// Тот же токен, что балансер использует для остальных ручек воркера:
@@ -333,22 +516,22 @@ func (p *Proxy) callTokenizeTimeoutR493(baseURL, model, text string, timeout tim
 	resp, err := client.Do(req)
 	if err != nil {
 		if os.IsTimeout(err) || strings.Contains(strings.ToLower(err.Error()), "timeout") {
-			return 0, false, "timeout"
+			return 0, false, "timeout", false
 		}
-		return 0, false, "request"
+		return 0, false, "request", false
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return 0, false, "status_" + strconv.Itoa(resp.StatusCode)
+		return 0, false, "status_" + strconv.Itoa(resp.StatusCode), false
 	}
 	var out tokenizeResponseR473
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return 0, false, "decode"
+		return 0, false, "decode", false
 	}
 	if out.Source != "tokenizer" || out.Tokens <= 0 {
-		return 0, false, "no_tokenizer"
+		return 0, false, "no_tokenizer", out.ModelLoaded
 	}
-	return out.Tokens, true, ""
+	return out.Tokens, true, "", out.ModelLoaded
 }
 
 // exactSampleWithToolsR473 — образец для точного подсчёта: текст сообщений плюс

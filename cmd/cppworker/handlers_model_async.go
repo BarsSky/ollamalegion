@@ -368,7 +368,29 @@ func runAsyncLoad(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 		// при ненулевом размере модели и есть осознанный CPU-only. Это делает
 		// запись достоверной и для путей, где memfit не вызывался вовсе
 		// (явный gpuLayers=0 от оператора).
-		noteLoadDegradation(modelName, opts, be)
+		//
+		// R815 (2026-11-30): та же причина, что в runAsyncReload — факт главнее
+		// плана. Живой замер на локальном стенде: запрос 28672 при занятой карте
+		// дал вердикт `stage=degraded, max_vram_n_ctx=21798`, а загрузчик после
+		// выгрузки соседней модели поднял все 28/28 слоёв (`stage=partial_offload`,
+		// `vramAvailableMB=3267`). Запись «деградировано» по плану разошлась бы с
+		// реальностью, и балансер считал бы раскладку неверно.
+		var appliedInfo *cppbackend.ModelInfo
+		if got, err := be.GetModel(modelName); err == nil && got != nil {
+			appliedInfo = got
+		}
+		report := reloadReportForR815(opts, appliedInfo)
+		noteLoadDegradation(modelName, report.appliedOptsR815(opts), be)
+		if report.Discrepancy {
+			logger.Get().Warnw("runAsyncLoad: план раскладки и факт разошлись (R815)",
+				"name", modelName,
+				"gpu_layers", report.AppliedGPULayers,
+				"planned_gpu_layers", report.PlannedGPULayers,
+				"n_ctx", report.AppliedNCtx,
+				"planned_n_ctx", report.PlannedNCtx,
+				"note", "загрузчик пересчитал раскладку после освобождения VRAM; "+
+					"регистр деградации и уведомление балансера считаются по факту")
+		}
 		logger.Get().Infow("runAsyncLoad: background load complete",
 			"name", modelName, "duration_ms", duration.Milliseconds())
 		// Notify balancer so the model becomes "ready" for routing.

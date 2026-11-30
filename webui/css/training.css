@@ -1,0 +1,235 @@
+/* training.css — R822 (2026-11-30): визуал страницы «Обучение».
+ *
+ * ПОЧЕМУ ОТДЕЛЬНЫЙ ФАЙЛ. Правила страницы лежали россыпью инлайн-стилей в
+ * index.html (так появились и «простыни» текста, на которые жаловался оператор).
+ * Отдельный файл держит страницу читаемой и не растит pages.css (2.5k строк).
+ *
+ * Принцип: спокойные карточки, крупные числа, никаких кричащих цветов. Плашки
+ * статуса подкрашиваются только по состоянию (ok/warn/error), а не «на всякий
+ * случай».
+ */
+
+.training-hero-card .card-body { padding-top: 0.4rem; }
+
+.training-hero {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-bottom: 0.6rem;
+}
+
+.training-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.04);
+    font-size: 0.82rem;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.training-chip .training-chip-label {
+    opacity: 0.72;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.training-chip strong { font-weight: 600; }
+
+.training-chip.is-ok { border-color: rgba(63, 185, 80, 0.55); background: rgba(63, 185, 80, 0.12); }
+.training-chip.is-warn { border-color: rgba(240, 173, 78, 0.55); background: rgba(240, 173, 78, 0.12); }
+.training-chip.is-error { border-color: rgba(248, 81, 73, 0.55); background: rgba(248, 81, 73, 0.12); }
+
+.training-where { margin-bottom: 0.4rem; }
+
+.training-error {
+    background: #3d0f0f;
+    border: 1px solid #f85149;
+    color: #ffa198;
+    padding: 0.6rem;
+    border-radius: 6px;
+    margin-top: 0.6rem;
+}
+
+/* Две колонки на широком экране: запуск и данные рядом, чтобы не листать. */
+.training-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 0.8rem;
+    align-items: start;
+}
+
+@media (max-width: 1200px) {
+    .training-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+.training-fieldset {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.training-fieldset:first-of-type { border-top: none; padding-top: 0; }
+
+.training-fieldset-title {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.72;
+    margin-bottom: 0.35rem;
+}
+
+.training-hero-actions { display: flex; gap: 0.4rem; }
+
+.training-path {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.86rem;
+}
+
+.training-path-label { opacity: 0.72; }
+
+.training-path code {
+    background: rgba(0, 0, 0, 0.32);
+    padding: 0.14rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.84rem;
+}
+
+.training-dataset-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+}
+
+.training-datasets { display: flex; flex-direction: column; gap: 0.35rem; }
+
+.training-dataset-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, auto));
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.45rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+    cursor: pointer;
+}
+
+.training-dataset-row:hover { background: rgba(255, 255, 255, 0.05); }
+.training-dataset-row.is-active { border-color: rgba(88, 166, 255, 0.6); }
+.training-dataset-row.has-issue { border-color: rgba(240, 173, 78, 0.45); }
+
+.training-dataset-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.training-dataset-name small { display: block; font-weight: 400; opacity: 0.62; font-size: 0.74rem; }
+.training-dataset-cell { font-size: 0.8rem; opacity: 0.86; white-space: nowrap; }
+.training-dataset-cell.is-bad { color: #f0ad4e; }
+
+.training-preview {
+    margin-top: 0.55rem;
+    padding: 0.55rem;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.8rem;
+}
+
+.training-preview h4 { margin: 0 0 0.35rem; font-size: 0.85rem; }
+
+.training-preview pre {
+    margin: 0 0 0.4rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    max-height: 160px;
+    overflow: auto;
+}
+
+.training-preview .training-issue { color: #f0ad4e; margin-top: 0.25rem; }
+
+.training-hf {
+    margin-top: 0.7rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.training-hf-results { display: flex; flex-direction: column; gap: 0.35rem; }
+
+.training-hf-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.4rem 0.55rem;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.training-hf-row small { opacity: 0.68; }
+
+.training-hf-files {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 0.3rem;
+}
+
+.training-hf-file {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 0.8rem;
+    padding: 0.25rem 0.35rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.training-hf-file code { font-size: 0.78rem; }
+.training-hf-file.is-blocked { opacity: 0.6; }
+
+.training-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+    margin-bottom: 0.5rem;
+}
+
+.training-table th,
+.training-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 0.35rem 0.5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.training-table th { font-weight: 600; opacity: 0.8; }
+
+.training-code,
+.training-log {
+    background: rgba(0, 0, 0, 0.25);
+    padding: 0.5rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    overflow: auto;
+}
+
+.training-log { max-height: 320px; }
+
+.training-chart { display: block; margin-bottom: 0.4rem; }
+
+#training-help details { margin-bottom: 0.5rem; }
+#training-help summary { cursor: pointer; padding: 0.25rem 0; }

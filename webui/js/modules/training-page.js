@@ -34,6 +34,7 @@
 
     var caps = null;
     var jobs = [];
+    var lastHardware = null;
     var selectedJobId = '';
     var busy = false;
     var capsTimer = null;
@@ -222,8 +223,69 @@
         if (seq && !seq.value) seq.value = String(c.seqLen || 512);
         var model = byId('trainingModel');
         if (model && !model.value) model.value = 'food-1.5b-v4';
+        renderHero(c, lastHardware);
     }
 
+    // --------------------------------------------------- состояние (чипы)
+
+    /**
+     * renderHero — компактные плашки состояния: сервис, движок, ускоритель,
+     * датасеты. R822: раньше всё это было одной длинной строкой текста, и
+     * оператор не мог глазом найти «карта есть? датасеты есть?».
+     *
+     * Источник данных — capabilities (identity/limits/vramGate) и отдельная
+     * ручка /api/v1/train/hardware. Второй источник нужен, чтобы страница
+     * показывала ЖЕЛЕЗО без привязки к VRAM-гейту: обучение возможно и на CPU,
+     * и на ROCm, и на слабой карте — это факт, а не ошибка.
+     */
+    function renderHero(capsData, hw) {
+        var box = byId('trainingHero');
+        if (!box) return;
+        var chips = [];
+        function chip(label, value, kind) {
+            if (!value) return;
+            chips.push('<span class="training-chip' + (kind ? ' is-' + kind : '') + '">' +
+                '<span class="training-chip-label">' + escapeHTML(label) + '</span>' +
+                '<strong>' + escapeHTML(value) + '</strong></span>');
+        }
+        var c = capsData || {};
+        var id = c.identity || {};
+        chip('сервис', id.service ? (id.service + ' ' + (id.version || '') + ' ' + (id.imageTag || '')).trim() : '');
+        var eng = (c.engines || []).map(function (e) { return e.name; }).join(',');
+        chip('движок', eng, eng && eng !== 'mock' ? 'ok' : 'warn');
+        var vg = c.vramGate || {};
+        if (vg.enabled) {
+            var free = vg.freeMb ? vg.freeMb + ' МБ свободно' : 'замер...';
+            chip('VRAM', free, vg.allowed === false ? 'warn' : 'ok');
+        }
+        var ds = (c.datasets || []).length;
+        chip('датасеты', ds ? (ds + ' шт.') : 'нет', ds ? 'ok' : 'warn');
+        if (hw) {
+            var acc = hw.accelerator || 'cpu';
+            var label = acc === 'cuda' ? 'CUDA' : (acc === 'rocm' ? 'ROCm' : 'CPU');
+            chip('ускоритель', label, acc === 'cpu' ? 'warn' : 'ok');
+            if (hw.ram && hw.ram.totalMb) chip('RAM', Math.round(hw.ram.totalMb / 1024) + ' ГиБ');
+        }
+        if (c.baseModel) chip('база', c.baseModel);
+        box.innerHTML = chips.join('');
+    }
+
+    function refreshHardware() {
+        return fetchJSON('/api/v1/train/hardware').then(function (hw) {
+            lastHardware = hw;
+            renderHero(caps, hw);
+            return hw;
+        }).catch(function () { renderHero(caps, null); });
+    }
+
+    // R822: панель датасетов живёт в отдельном модуле (свои сценарии: список,
+    // примеры, поиск открытых). Здесь только запускаем её, когда страница видна.
+    function refreshDatasets() {
+        if (window.TrainingDatasets && typeof window.TrainingDatasets.refresh === 'function') {
+            return window.TrainingDatasets.refresh().catch(function () { });
+        }
+        return Promise.resolve();
+    }
     // ------------------------------------------------------ список заданий
 
     function progressBar(pct) {
@@ -482,7 +544,11 @@
 
     function onHashChange() {
         if (onPage()) {
-            refreshCaps().then(startJobsTimer).catch(function () { });
+            refreshCaps().then(function () {
+                return refreshHardware();
+            }).then(function () {
+                refreshDatasets();
+            }).then(startJobsTimer).catch(function () { });
         } else {
             stopJobsTimer();
             stopChartTimer();
@@ -533,13 +599,36 @@
 
     // ----------------------------------------------------------------- init
 
+    /**
+     * registerRefreshProvider — общая кнопка «Обновить» в шапке должна обновлять
+     * и эту страницу: состояние, железо, датасеты и задания. R493-правило: у
+     * страницы не своей кнопки обновления, её работу делает провайдер.
+     */
+    function registerRefreshProvider() {
+        if (!window.DataRefresh || typeof window.DataRefresh.register !== 'function') return;
+        window.DataRefresh.register('training', function () {
+            return refreshCaps().then(function () {
+                return refreshHardware();
+            }).then(function () {
+                refreshDatasets();
+            }).then(function () {
+                return refreshJobs();
+            }).catch(function () { });
+        });
+    }
+
     function init() {
         var form = byId('trainingForm');
         if (form) form.addEventListener('submit', submitJob);
         var logLines = byId('trainingLogLines');
         if (logLines) logLines.addEventListener('change', function () { refreshChartAndLog(); });
         window.addEventListener('hashchange', onHashChange);
+        registerRefreshProvider();
         refreshCaps().then(function () {
+            if (onPage()) {
+                return refreshHardware();
+            }
+        }).then(function () {
             if (onPage()) startJobsTimer();
         }).catch(function () { });
         capsTimer = setInterval(function () {

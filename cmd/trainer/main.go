@@ -156,6 +156,12 @@ func main() {
 				caps["host"] = host
 			}
 			caps["runsDir"] = *runsDir
+			// R820: каталог датасетов виден ВСЕГДА, а не только у qlora: странице
+			// нужен путь, чтобы сказать «положите файл сюда» даже когда движок mock
+			// (или скрипт не найден). Список — из общего разбора (InspectDatasets),
+			// чтобы страница не звала две ручки за одним и тем же.
+			caps["datasetsDir"] = realSettings.DatasetsDir
+			caps["datasets"] = trainrun.AvailableDatasets(realSettings.DatasetsDir)
 			// Задания, которые можно продолжить: чекпоинт + адаптер на томе.
 			caps["resumable"] = trainrun.ResumableRuns(*runsDir, 20)
 			// Предупреждения, которые страница показывает ДО постановки задания:
@@ -225,9 +231,14 @@ func main() {
 		},
 	})
 
+	// R820/R821: ручки ДАННЫХ и ЖЕЛЕЗА монтируются перед контрактом заданий.
+	// datasetRoutesR820 забирает себе точные пути (/api/train/datasets*, /api/train/hardware),
+	// всё остальное — включая /health и проверку токена — уходит в genapi.
+	rootHandler := datasetRoutesR820(handler, token, realSettings)
+
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", *port),
-		Handler:           handler,
+		Handler:           rootHandler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

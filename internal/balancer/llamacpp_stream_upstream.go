@@ -138,7 +138,16 @@ func (st *llamaCppStreamState) readUpstreamStream() error {
 	scanner := st.scanner
 	for scanner.Scan() {
 		// R298: данные пришли — отсчёт тишины сбрасывается.
-		st.stallWatch.Touch()
+		//
+		// R816 (2026-11-30): и отдельно — пришло ли СОДЕРЖАНИЕ. Пока в кадрах
+		// только метаданные (первый кадр Ollama — 131 байт без текста), тишина
+		// после них это prefill, а не зависший upstream: порог середины стрима к
+		// такому молчанию применять нельзя (живой обрыв на ASTRA-I9, ×14 за час).
+		if frameHasContentR816(scanner.Bytes()) {
+			st.stallWatch.TouchContent()
+		} else {
+			st.stallWatch.Touch()
+		}
 		// Round 23 (2026-08-04): проверяем отмену клиента ПЕРЕД чтением следующего
 		// чанка: при отмене клиент уже не ждёт, и кадр-терминатор ему не нужен.
 		//

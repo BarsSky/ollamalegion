@@ -175,7 +175,15 @@ func (p *Proxy) runOpenAISSEStreamR493(run sseStreamRunR493, resp *http.Response
 
 		case res := <-dataCh:
 			// R297/R298: данные пришли — сторож зависания сбрасывается.
-			stallWatch.Touch()
+			//
+			// R816: «данные» ≠ «содержание». Первый SSE-чанк часто несёт только
+			// роль/метаданные; тишина после него — это prefill, и порог середины
+			// стрима к ней применять нельзя (живой обрыв на ASTRA-I9).
+			if frameHasContentR816(res.line) {
+				stallWatch.TouchContent()
+			} else {
+				stallWatch.Touch()
+			}
 			if res.err != nil {
 				if res.err == io.EOF {
 					// Бэкенд закрыл стрим штатно (после [DONE] или финального чанка).

@@ -83,6 +83,9 @@ type stallEvent struct {
 	prefill bool
 	// stalled — сколько длилась тишина на момент срабатывания.
 	stalled time.Duration
+	// contentSeen — к моменту срабатывания уже приходил СОДЕРЖАТЕЛЬНЫЙ кадр
+	// (текст/рассуждение/инструменты). При prefill=false это всегда true.
+	contentSeen bool
 }
 
 // streamStallWatch — сторож тишины на одном стриме.
@@ -104,13 +107,14 @@ type streamStallWatch struct {
 	// закрыть resp.Body, чтобы разбудить чтение.
 	onStall func(stallEvent)
 
-	mu       sync.Mutex
-	last     time.Time
-	sawData  bool
-	fired    bool
-	lastPeek stallEvent
-	stop     chan struct{}
-	done     chan struct{}
+	mu         sync.Mutex
+	last       time.Time
+	sawData    bool
+	sawContent bool
+	fired      bool
+	lastPeek   stallEvent
+	stop       chan struct{}
+	done       chan struct{}
 
 	// events — срабатывание для select-циклов (буфер 1: второй раз не нужен).
 	events chan stallEvent
@@ -202,9 +206,21 @@ func (w *streamStallWatch) check() (stallEvent, bool) {
 	}
 	limit := w.midFrameLimit
 	prefill := false
-	if !w.sawData {
-		// До первого кадра работает только отдельный (по умолчанию выключенный)
-		// порог: молчание в начале — это prefill.
+	// R816 (2026-11-30): prefill — это не только «до первого кадра».
+	//
+	// ЖИВОЙ ДЕФЕКТ (ASTRA-I9, 10:59–11:21, ×14 за час). Воркер присылал ПЕРВЫЙ
+	// кадр сразу (131 байт: model/created_at, без содержания), дальше шёл prefill
+	// промпта на 65k токенов при 13/32 слоёв на GPU — это минуты. Сторож считал
+	// поток «начатым», применял порог середины стрима (300 с) и рвал ЖИВУЮ
+	// генерацию: в журнале `prefill=false`, `bytes_forwarded=131`, а воркер
+	// получал `context canceled` и печатал `stream broken … tokens_sent=0`.
+	// Клиент вместо ответа (пусть медленного) получал обрыв.
+	//
+	// Теперь «начался prefill» и «пошёл текст» — разные состояния: пока не пришёл
+	// содержательный кадр, работает порог prefill (по умолчанию выключен), а
+	// порог середины стрима — только после него.
+	if !w.sawContent {
+		// До первого содержательного кадра работает только порог prefill.
 		limit = w.firstFrameLimit
 		prefill = true
 	}
@@ -216,7 +232,7 @@ func (w *streamStallWatch) check() (stallEvent, bool) {
 		return stallEvent{}, false
 	}
 	w.fired = true
-	w.lastPeek = stallEvent{prefill: prefill, stalled: elapsed}
+	w.lastPeek = stallEvent{prefill: prefill, stalled: elapsed, contentSeen: w.sawContent}
 	return w.lastPeek, true
 }
 
@@ -228,6 +244,22 @@ func (w *streamStallWatch) Touch() {
 	w.mu.Lock()
 	w.last = time.Now()
 	w.sawData = true
+	w.mu.Unlock()
+}
+
+// TouchContent — «пришёл кадр с СОДЕРЖАНИЕМ» (текст, рассуждение, инструменты):
+// с этого момента тишина считается паузой посреди генерации, а не prefill.
+//
+// R816: без этого различия первый метаданный кадр превращал любой долгий prefill
+// в «зависший upstream».
+func (w *streamStallWatch) TouchContent() {
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	w.last = time.Now()
+	w.sawData = true
+	w.sawContent = true
 	w.mu.Unlock()
 }
 

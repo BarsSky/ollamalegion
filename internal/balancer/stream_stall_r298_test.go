@@ -46,8 +46,12 @@ func TestR298_StallWatch_MidFrameFires(t *testing.T) {
 	if !w.Enabled() {
 		t.Fatal("сторож должен быть включён при midFrameLimit > 0")
 	}
-	// Данные уже шли — значит это середина стрима, а не prefill.
-	w.Touch()
+	// Текст уже шёл — значит это середина стрима, а не prefill.
+	//
+	// R816: «данные пришли» и «пошёл текст» — разные события. Один Touch() теперь
+	// означает «пришёл только метаданный кадр», и тишину после него сторож
+	// справедливо считает prefill'ом (живой обрыв живого ответа на ASTRA-I9).
+	w.TouchContent()
 
 	ev, fired := waitFiredR298(t, w, 2*time.Second)
 	if !fired {
@@ -107,7 +111,8 @@ func TestR298_StallWatch_TouchDefers(t *testing.T) {
 
 	deadline := time.Now().Add(900 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		w.Touch()
+		// R816: генерация идёт (кадры с содержанием), а не prefill.
+		w.TouchContent()
 		time.Sleep(100 * time.Millisecond)
 		if _, fired := w.Fired(); fired {
 			t.Fatal("сторож сработал, хотя данные приходили каждые 100мс при пороге 400мс")

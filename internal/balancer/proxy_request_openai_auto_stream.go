@@ -273,7 +273,15 @@ func (p *Proxy) proxyRequestOpenAIStreamAsNonStream(
 		}
 		accum.addChunk(payload)
 		// R548: пришли данные — сбросить отсчёт тишины сторожа.
-		stallWatch.Touch()
+		//
+		// R816: пока в чанках нет содержания, тишина — это prefill промпта, а не
+		// зависший upstream (живой обрыв на ASTRA-I9: prefill 65k токенов при
+		// 13/32 слоёв на GPU дольше 300 с — сторож рвал живую генерацию).
+		if frameHasContentR816([]byte(payload)) {
+			stallWatch.TouchContent()
+		} else {
+			stallWatch.Touch()
+		}
 	}
 
 	if ev, ok := stallWatch.Fired(); ok {

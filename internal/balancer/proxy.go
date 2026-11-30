@@ -185,6 +185,17 @@ type Proxy struct {
 	rpcNodeOrder      map[string]string
 	rpcNodeOrderAt    map[string]time.Time
 	rpcNodeOrderState map[string]string
+	// R814 (2026-11-30): сколько приказов подряд ушло при НЕИЗМЕННОМ состоянии
+	// узла, и когда началась эта серия.
+	//
+	// ЗАЧЕМ. Прод-архив 12:47: донор WIN-I9 получал приказ каждые 2 минуты —
+	// ×163 за 5 часов, состояние «starting» не менялось ни разу (узел не может
+	// подняться: у донора другой коммит llama.cpp). Повтор без конца — не
+	// самовосстановление, а молчание о том, что узел не поднимается. Теперь
+	// интервал повтора растёт (2→4→8→16→30 мин), а на третьем приказе печатается
+	// ОДНО предупреждение с тем, что проверить на доноре.
+	rpcNodeOrderStreak map[string]int
+	rpcNodeOrderSince  map[string]time.Time
 
 	// R118.15 (2026-10-14): замеры канала до узлов раскладки, сделанные САМИМ
 	// балансером (rpc_link_measure.go): backendID → последний замер.
@@ -1241,8 +1252,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// ставим заявку в очередь К НЕМУ; свободная копия используется, если
 			// её окно не меньше нужного (это и проверяет гейт).
 			sessionFromBackend = p.stickyBackendForGateR493(sessionKey)
+			// R813 (2026-11-30): «копия занята, ждём её слот» — устойчивое
+			// положение заявки, а не событие хода. Печатается не чаще раза в
+			// минуту на бэкенд (правило R488): иначе один клиент в цикле повторов
+			// вытесняет из кольца то, ради чего архив открывают.
 			if preferred := p.stickyBackendIfAvailableR493(sessionKey); preferred == "" &&
-				sessionFromBackend != "" && logger.Get() != nil {
+				sessionFromBackend != "" && logger.Get() != nil &&
+				softLogAllowedR488(sessionFromBackend, "session_copy_busy", time.Now(), softLogEveryR488) {
 				logger.Get().Infow("R493: у копии сессии нет свободного слота — ждём её слот или копию с нужным окном",
 					"session", sessionKey, "backend", sessionFromBackend, "model", model)
 			}

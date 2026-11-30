@@ -101,27 +101,23 @@ func (p *Proxy) orderCandidatesByVramFit(backendIDs []string, model string) []st
 	for _, r := range ranks {
 		out = append(out, r.id)
 	}
-	// Логируем ТОЛЬКО когда порядок реально изменился: иначе лог превращается
-	// в шум на каждый запрос.
-	if changedOrder(backendIDs, out) {
+	// R813 (2026-11-30): сравниваем с ПРЕДЫДУЩИМ опубликованным порядком, а не с
+	// входным списком этого же вызова.
+	//
+	// ЧТО БЫЛО СЛОМАНО. Здесь стояло `changedOrder(backendIDs, out)` — сравнение
+	// результата сортировки с её же входом. Вход приходит из map (порядок
+	// случайный), поэтому «порядок изменился» было верно почти всегда: строка
+	// печаталась на каждый запрос — ×2884 в кольце прод-стенда (12:47). То есть
+	// проверка «логировать только изменения» сама была источником шума.
+	if changedR813("vram_order:"+model, orderFingerprintR813(out)) {
 		logger.Get().Infow("model load: candidates ordered by VRAM fit",
 			"model", model,
 			"model_size_mb", int(float64(sizeBytes)/(1024*1024)),
 			"need_mb", int(needMB),
 			"order", out)
+	} else {
+		logger.Get().Debugw("model load: порядок кандидатов по VRAM не изменился (R813)",
+			"model", model, "order", out)
 	}
 	return out
-}
-
-// changedOrder — true, если порядок отличается от исходного.
-func changedOrder(orig, sorted []string) bool {
-	if len(orig) != len(sorted) {
-		return true
-	}
-	for i := range orig {
-		if orig[i] != sorted[i] {
-			return true
-		}
-	}
-	return false
 }

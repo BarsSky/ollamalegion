@@ -28,10 +28,48 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"ollama-loadbalancer/pkg/logger"
 )
+
+// trainerWarnEveryR813 — как часто писать WARN «тренажёр недоступен».
+//
+// ЖИВОЙ ФАКТ (прод-архив 2026-11-30T12:47): строки `R802: тренажёр недоступен`
+// было ×1120 за 4 часа — по одному WARN на каждый опрос вкладки «Обучение».
+// Вкладка опрашивает статус постоянно, а сервис `trainer` в сеть балансера того
+// стенда не входил вовсе: состояние не менялось ни разу. Кольцо логов 2000
+// строк, и половину съедал этот WARN, вытесняя настоящие предупреждения.
+//
+// Правило то же, что R488 для мягких наблюдений: устойчивое состояние пишется
+// не чаще одного раза в период. Ответ клиенту НЕ меняется — WebUI по-прежнему
+// получает 503 с внятным `code/hint`, и вкладка показывает причину.
+const trainerWarnEveryR813 = 10 * time.Minute
+
+// trainerWarnStateR813 — когда в последний раз писали WARN.
+var trainerWarnStateR813 = struct {
+	mu   sync.Mutex
+	last time.Time
+}{}
+
+// trainerWarnAllowedR813 — можно ли сейчас писать WARN (не чаще раза в период).
+func trainerWarnAllowedR813(now time.Time) bool {
+	trainerWarnStateR813.mu.Lock()
+	defer trainerWarnStateR813.mu.Unlock()
+	if !trainerWarnStateR813.last.IsZero() && now.Sub(trainerWarnStateR813.last) < trainerWarnEveryR813 {
+		return false
+	}
+	trainerWarnStateR813.last = now
+	return true
+}
+
+// resetTrainerWarnR813 — только для тестов.
+func resetTrainerWarnR813() {
+	trainerWarnStateR813.mu.Lock()
+	defer trainerWarnStateR813.mu.Unlock()
+	trainerWarnStateR813.last = time.Time{}
+}
 
 // trainerProxyTimeout — предел на один запрос к тренажёру.
 //
@@ -137,8 +175,15 @@ func (s *Server) handleTrainProxy(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := (&http.Client{Timeout: trainerProxyTimeout}).Do(req)
 	if err != nil {
-		logger.Get().Warnw("R802: тренажёр недоступен",
-			"target", target, "path", r.URL.Path, "error", err.Error())
+		// R813: WARN — на переход «недоступен», а не на каждый опрос вкладки.
+		if trainerWarnAllowedR813(time.Now()) {
+			logger.Get().Warnw("R802: тренажёр недоступен",
+				"target", target, "path", r.URL.Path, "error", err.Error(),
+				"note", "состояние устойчивое: повтор этого предупреждения — не чаще раза в 10 минут (R813)")
+		} else {
+			logger.Get().Debugw("R802: тренажёр недоступен (повтор в пределах 10 минут, R813)",
+				"target", target, "path", r.URL.Path, "error", err.Error())
+		}
 		s.writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
 			"error": map[string]string{
 				"code":    "trainer_unavailable",

@@ -339,9 +339,18 @@ func (p *Proxy) selectBackend(model string, bt types.BackendType, skipSyncLoad .
 			if p.queueMgr != nil {
 				p.queueMgr.addDispatchLoad()
 			}
-			logger.Get().Infow("R493: выбран свободный бэкенд под загрузку модели вместо очереди к занятому",
-				"model", model, "backend", free, "async_autoload", p.lbAutoLoadAsync,
-				"stage", "3b_before_p3")
+			// R813 (2026-11-30): как и pickLoadableFromCandidatesR493 — событие на
+			// ПЕРЕХОД (выбрали другой узел), а не на каждый запрос. В прод-архиве
+			// 12:47 эта строка повторялась ×215 при неизменном решении.
+			if changedR813("stage3b_free:"+model, free) {
+				logger.Get().Infow("R493: выбран свободный бэкенд под загрузку модели вместо очереди к занятому",
+					"model", model, "backend", free, "async_autoload", p.lbAutoLoadAsync,
+					"stage", "3b_before_p3")
+			} else {
+				logger.Get().Debugw("R493: свободный бэкенд под загрузку не изменился (R813)",
+					"model", model, "backend", free, "async_autoload", p.lbAutoLoadAsync,
+					"stage", "3b_before_p3")
+			}
 			return free
 		}
 	}

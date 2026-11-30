@@ -721,10 +721,23 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 	// «loaded_models:2», когда одна модель ещё грузилась, — диагностика врала и
 	// расходилась с API (R257 считает строго state=="loaded"). Теперь поле
 	// означает ровно то, что написано, а число пришедших записей — рядом.
-	logger.Get().Infow("llamaCppMetricsPoller: updated llama.cpp metrics",
-		"backend", b.id, "url", url,
-		"loaded_models", loadedModelsCountR262(loadedModels),
-		"models_reported", len(loadedModels))
+	// R813 (2026-11-30): Info — только на ПЕРЕХОД состояния моделей.
+	//
+	// ЖИВОЙ ФАКТ (прод-архив 12:47): эта строка печаталась каждый опрос каждого
+	// бэкенда — ×1086…×2544 в кольце, то есть половина архива. Она не сообщала
+	// события: «опять опросили, ничего не изменилось». Оператору нужен переход
+	// («загрузилась», «выгрузилась», «сменила окно»), а не тик поллера.
+	if changedR813("metrics:"+b.id, modelsFingerprintR813(loadedModels)) {
+		logger.Get().Infow("llamaCppMetricsPoller: updated llama.cpp metrics",
+			"backend", b.id, "url", url,
+			"loaded_models", loadedModelsCountR262(loadedModels),
+			"models_reported", len(loadedModels))
+	} else {
+		logger.Get().Debugw("llamaCppMetricsPoller: состояние моделей не изменилось (R813)",
+			"backend", b.id, "url", url,
+			"loaded_models", loadedModelsCountR262(loadedModels),
+			"models_reported", len(loadedModels))
+	}
 
 	// Опрос loading-прогресса (если есть активные загрузки — обновим
 	// LoadingModels и переключим poller на быстрый режим).

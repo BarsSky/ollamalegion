@@ -70,6 +70,60 @@ const rpcNodeOrderHTTPTimeout = 8 * time.Second
 // снова получит приказ) и не молотит диск.
 const rpcNodeOrderRetryInterval = 2 * time.Minute
 
+// R814 (2026-11-30): поведение при ЗАЛИПШЕМ состоянии узла раскладки.
+//
+// ЖИВОЙ ФАКТ (прод-архив 12:47). Донор WIN-I9 (192.168.151.103:50052) получал
+// приказ поднять узел каждые 2 минуты: ×163 за 5 часов, состояние «starting»
+// (процесс есть, порт не слушается) не менялось НИ РАЗУ. Причина видна в том же
+// архиве: у донора другой коммит llama.cpp (llama_build_mismatch), то есть узел
+// не может стать устройством раскладки в принципе — мастер отвергнет его по
+// версии протокола. Повтор каждые 2 минуты в такой ситуации:
+//   - пишет файл операторских переопределений на донорской машине каждые 2 мин;
+//   - НЕ сообщает оператору, что узел не поднимается (в журнале — «приказ
+//     отправлен», и это выглядит как нормальная работа);
+//   - съедает кольцо логов (163 из 2000 строк — одна и та же фраза).
+//
+// Правило: сохранение самовосстановления (интервал растёт, но не исчезает) плюс
+// ОДНО предупреждение на серию с тем, что проверить на доноре.
+const (
+	// rpcNodeOrderMaxBackoffR814 — предел роста интервала повтора.
+	rpcNodeOrderMaxBackoffR814 = 30 * time.Minute
+	// rpcNodeOrderWarnStreakR814 — на каком по счёту приказе при неизменном
+	// состоянии сказать об этом явно. 3-й приказ — это ~6 минут после первого.
+	rpcNodeOrderWarnStreakR814 = 3
+)
+
+// rpcNodeOrderBackoffR814 — интервал до следующего повтора приказа по серии.
+// 1-й повтор — базовый интервал, дальше удвоение до предела.
+func rpcNodeOrderBackoffR814(streak int) time.Duration {
+	if streak <= 1 {
+		return rpcNodeOrderRetryInterval
+	}
+	d := rpcNodeOrderRetryInterval
+	for i := 1; i < streak; i++ {
+		d *= 2
+		if d >= rpcNodeOrderMaxBackoffR814 {
+			return rpcNodeOrderMaxBackoffR814
+		}
+	}
+	return d
+}
+
+// rpcNodeOrderStreakFor — длина текущей серии приказов при неизменном состоянии.
+func (p *Proxy) rpcNodeOrderStreakFor(backendID string) int {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.rpcNodeOrderStreak[backendID]
+}
+
+// rpcNodeOrderSinceAt — когда началась текущая серия.
+func (p *Proxy) rpcNodeOrderSinceAt(backendID string) (time.Time, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	ts, ok := p.rpcNodeOrderSince[backendID]
+	return ts, ok
+}
+
 // pushRPCNodeConfig — сказать бэкенду поднять (или погасить) ЕГО rpc-server.
 //
 // Токен берём из записи бэкенда: cppworker запомнил его при саморегистрации, без
@@ -169,6 +223,26 @@ func (p *Proxy) rememberRPCNodeOrder(backendID, key, state string) {
 	if p.rpcNodeOrderState == nil {
 		p.rpcNodeOrderState = map[string]string{}
 	}
+	if p.rpcNodeOrderStreak == nil {
+		p.rpcNodeOrderStreak = map[string]int{}
+	}
+	if p.rpcNodeOrderSince == nil {
+		p.rpcNodeOrderSince = map[string]time.Time{}
+	}
+	// R814: серия «приказ при неизменном состоянии» растёт только тогда, когда
+	// состояние воркера действительно не изменилось. Узел поднялся (up) — серия
+	// закрыта: следующий простой не должен наследовать счётчик прошлой аварии.
+	prevState, hadState := p.rpcNodeOrderState[backendID]
+	switch {
+	case state == "up":
+		p.rpcNodeOrderStreak[backendID] = 0
+		delete(p.rpcNodeOrderSince, backendID)
+	case !hadState || prevState != state:
+		p.rpcNodeOrderStreak[backendID] = 1
+		p.rpcNodeOrderSince[backendID] = time.Now()
+	default:
+		p.rpcNodeOrderStreak[backendID]++
+	}
 	p.rpcNodeOrder[backendID] = key
 	p.rpcNodeOrderAt[backendID] = time.Now()
 	p.rpcNodeOrderState[backendID] = state
@@ -220,7 +294,11 @@ func (p *Proxy) rpcNodeOrderSuppressed(backendID string, enabled bool, port int,
 	if prev, okPrev := p.lastRPCNodeOrderState(backendID); okPrev && prev != state {
 		return false
 	}
-	return time.Since(p.lastRPCNodeOrderAt(backendID)) < rpcNodeOrderRetryInterval
+	// R814 (2026-11-30): интервал повтора растёт с серией «состояние не меняется».
+	// Раньше он был постоянным (2 мин) — при залипшем узле это давало ×163 приказа
+	// за 5 часов без единого сдвига в состоянии (см. комментарий у констант).
+	interval := rpcNodeOrderBackoffR814(p.rpcNodeOrderStreakFor(backendID))
+	return time.Since(p.lastRPCNodeOrderAt(backendID)) < interval
 }
 
 // cppworkerRPCNode — что бэкенд сообщает о СВОЁМ узле раскладки.
@@ -519,5 +597,25 @@ func (p *Proxy) EnsureRPCNodeServing(backendID string) (bool, string) {
 		i18n.T("balancer.rpc_layout_node.order_sent_reason", b.ID, wantPort))
 	logger.Get().Infow(i18n.T("balancer.rpc_layout_node.order_sent_info"),
 		"backend", backendID, "addr", addr, "port", wantPort, "state", state)
+	// R814 (2026-11-30): узел не поднимается — сказать ОДИН раз на серию.
+	//
+	// Прод-архив 12:47: WIN-I9 получал приказ ×163 при неизменном состоянии
+	// «starting». Журнал показывал «приказ отправлен» и молчал о том, что узел не
+	// поднимается вообще (у донора другой коммит llama.cpp). Теперь на третьем
+	// приказе серии печатается предупреждение с числами и с тем, что проверить.
+	if streak := p.rpcNodeOrderStreakFor(backendID); streak == rpcNodeOrderWarnStreakR814 {
+		since, hasSince := p.rpcNodeOrderSinceAt(backendID)
+		fields := []interface{}{
+			"backend", backendID, "addr", addr, "port", wantPort, "state", state,
+			"orders", streak,
+			"next_retry_in", rpcNodeOrderBackoffR814(streak + 1).String(),
+			"hint", i18n.T("balancer.rpc_layout_node.stuck_hint", wantPort),
+		}
+		if hasSince {
+			fields = append(fields, "since", since.UTC().Format(time.RFC3339),
+				"stuck_for_sec", int64(time.Since(since).Seconds()))
+		}
+		logger.Get().Warnw(i18n.T("balancer.rpc_layout_node.stuck_warn", state, streak), fields...)
+	}
 	return true, ""
 }

@@ -22,6 +22,7 @@ package balancer
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
@@ -84,8 +85,17 @@ func (p *Proxy) stickyBackendIfAvailableR493(sessionKey string) string {
 	}
 	if !p.hasFreeSlotNowR493(s.BackendID) {
 		if logger.Get() != nil {
-			logger.Get().Infow("R493: привязка сессии не действует — у бэкенда нет свободного слота, решает доступность",
-				"backend", s.BackendID, "session", sessionKey)
+			// R813 (2026-11-30): мягкое наблюдение, а не событие хода. Строка
+			// печаталась на КАЖДЫЙ запрос (прод-архив 12:47 — ×12 за 6 часов при
+			// одном и том же бэкенде). Правило R488: такое пишется не чаще раза в
+			// минуту на (бэкенд, вид).
+			if softLogAllowedR488(s.BackendID, "sticky_no_slot", time.Now(), softLogEveryR488) {
+				logger.Get().Infow("R493: привязка сессии не действует — у бэкенда нет свободного слота, решает доступность",
+					"backend", s.BackendID, "session", sessionKey)
+			} else {
+				logger.Get().Debugw("R493: привязка сессии не действует (повтор в пределах минуты, R813)",
+					"backend", s.BackendID, "session", sessionKey)
+			}
 		}
 		return ""
 	}
@@ -541,8 +551,19 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 		}
 	}
 	if bestID != "" && logger.Get() != nil {
-		logger.Get().Infow("R493: свободный узел выбран под загрузку модели",
-			"backend", bestID, "model", model, "score", bestScore)
+		// R813 (2026-11-30): решение печатается на ПЕРЕХОД, а не на каждый запрос.
+		//
+		// ЖИВОЙ ФАКТ (прод-архив 12:47): строка заняла ×215 в кольце при одном и
+		// том же решении (backend=A10-126, score=71.05). Повтор не добавлял
+		// информации: «мы по-прежнему выбираем этот узел». Переход же важен —
+		// именно по нему видно, что загрузку увели на другой узел.
+		if changedR813("pick_loadable:"+model, bestID) {
+			logger.Get().Infow("R493: свободный узел выбран под загрузку модели",
+				"backend", bestID, "model", model, "score", bestScore)
+		} else {
+			logger.Get().Debugw("R493: узел под загрузку не изменился (R813)",
+				"backend", bestID, "model", model, "score", bestScore)
+		}
 	}
 	return bestID
 }

@@ -119,7 +119,10 @@ func (p *Proxy) orderCandidatesForSelectionR493(candidates []string, model strin
 	for _, r := range ranks {
 		out = append(out, r.id)
 	}
-	if changedOrder(base, out) {
+	// R813 (2026-11-30): как и в backend_selector_vram.go — сравнение с ПРЕДЫДУЩИМ
+	// опубликованным порядком, а не с входом этого же вызова (map-порядок входа
+	// делал «изменилось» истинным почти всегда).
+	if changedR813("leastconn_order:"+model, orderFingerprintR813(out)) {
 		logger.Get().Infow("selection order: leastconn (fewer active requests first)",
 			"model", model,
 			"order", out,

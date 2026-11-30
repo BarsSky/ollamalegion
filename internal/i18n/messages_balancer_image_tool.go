@@ -429,6 +429,17 @@ var messagesBalancer = map[string]map[Lang]string{
 		RU: "EnsureRPCNodeServing: донору отправлен приказ поднять узел раскладки",
 		EN: "EnsureRPCNodeServing: the donor was ordered to start the layout node",
 	},
+	// R814 (2026-11-30): залипший узел раскладки — сказать ОДИН раз и назвать, что
+	// проверить. До этого приказ повторялся каждые 2 минуты (×163 за 5 часов), и в
+	// журнале это выглядело как нормальная работа.
+	"balancer.rpc_layout_node.stuck_warn": {
+		RU: "узел раскладки не поднимается: состояние %s не меняется, отправлено приказов подряд: %d",
+		EN: "the layout node does not come up: state %s does not change, consecutive orders sent: %d",
+	},
+	"balancer.rpc_layout_node.stuck_hint": {
+		RU: "проверьте на доноре: лог rpc-server (падает ли процесс), занят ли порт %d, и совпадает ли коммит llama.cpp с мастером — при несовпадении узел не станет устройством раскладки, и повторять приказ бессмысленно",
+		EN: "check on the donor: the rpc-server log (is the process crashing), whether port %d is busy, and whether the llama.cpp commit matches the master — on mismatch the node cannot become a layout device, so repeating the order is pointless",
+	},
 
 	// === R304: донор держит только память мастера ========================
 	// Пояснение уходит в GET /api/v1/backends (donorNote) и показывается в панели

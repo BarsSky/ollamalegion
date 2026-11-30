@@ -122,8 +122,12 @@ func TestR679_RefuseBodyHasRealCeilingsOnBothPaths(t *testing.T) {
 	if got := toIntR447(streamOut["auto_reload_max_n_ctx"]); got != 65536 {
 		t.Fatalf("auto_reload_max_n_ctx = %d, want 65536 (операторский потолок авто-роста)", got)
 	}
-	if got := toIntR447(streamOut["available_context_tokens"]); got != 65536 {
-		t.Fatalf("available_context_tokens = %d, want 65536: числа одного тела не согласованы", got)
+	// R811: available — окно слота СЕЙЧАС, потолок заявки — отдельным полем.
+	if got, loaded := toIntR447(streamOut["available_context_tokens"]), toIntR447(streamOut["loaded_window_tokens"]); got != loaded {
+		t.Fatalf("available_context_tokens = %d, а loaded_window_tokens = %d: доступное СЕЙЧАС должно совпадать с окном слота", got, loaded)
+	}
+	if got := toIntR447(streamOut["max_declarable_window_tokens"]); got != 65536 {
+		t.Fatalf("max_declarable_window_tokens = %d, want 65536: потолок заявки не согласован с физическим", got)
 	}
 
 	// 2. Путь preflight-движка (он же — эталон чисел: там состояние собрано).

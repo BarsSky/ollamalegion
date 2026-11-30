@@ -165,8 +165,12 @@ func TestR83Policy_SilentClient_ContractAfterR466(t *testing.T) {
 	out := assertWindowExhaustedR664(t, []byte(res.RejectBody), 100000)
 	// Потолок на клиента меньше нужного минимума: заявкой ЭТОТ запрос не спасти, и
 	// тело обязано называть оба числа, чтобы оператор это увидел.
-	if got := toIntR447(out["available_context_tokens"]); got != 65536 {
-		t.Fatalf("available_context_tokens = %d, want 65536 (131072 ÷ 2 слота)", got)
+	// R811: available — окно слота СЕЙЧАС (32768), потолок заявки — 65536.
+	if got, loaded := toIntR447(out["available_context_tokens"]), toIntR447(out["loaded_window_tokens"]); got != loaded {
+		t.Fatalf("available_context_tokens = %d, а loaded_window_tokens = %d", got, loaded)
+	}
+	if got := toIntR447(out["max_declarable_window_tokens"]); got != 65536 {
+		t.Fatalf("max_declarable_window_tokens = %d, want 65536 (131072 ÷ 2 слота)", got)
 	}
 	if got := toIntR447(out["required_window_tokens"]); got <= 65536 {
 		t.Fatalf("required_window_tokens = %d обязано превышать потолок на клиента 65536 — "+

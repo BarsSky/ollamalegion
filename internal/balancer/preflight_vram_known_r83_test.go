@@ -101,8 +101,12 @@ func TestR83Policy_VRAMKnownZero_SilentClientServed(t *testing.T) {
 			res.Decision, res.RejectBody)
 	}
 	out := assertWindowExhaustedR664(t, []byte(res.RejectBody), 40000)
-	if got := toIntR447(out["available_context_tokens"]); got != 131072 {
-		t.Fatalf("available_context_tokens = %d, want 131072: потолок известен, VRAM-ограничение "+
+	// R811: available — окно слота СЕЙЧАС; потолок известен и вынесен отдельно.
+	if got, loaded := toIntR447(out["available_context_tokens"]), toIntR447(out["loaded_window_tokens"]); got != loaded {
+		t.Fatalf("available_context_tokens = %d, а loaded_window_tokens = %d", got, loaded)
+	}
+	if got := toIntR447(out["max_declarable_window_tokens"]); got != 131072 {
+		t.Fatalf("max_declarable_window_tokens = %d, want 131072: потолок известен, VRAM-ограничение "+
 			"не должно подменять его нулём", got)
 	}
 }

@@ -55,8 +55,12 @@ func TestR466_AgentDerivedAboveCeilingRefusesWithNumbers(t *testing.T) {
 	}
 	out := assertWindowExhaustedR664(t, []byte(res.RejectBody), 140000)
 	// Потолок на клиента назван честно: 131072, а не «140320 не помещается».
-	if got := toIntR447(out["available_context_tokens"]); got != 131072 {
-		t.Fatalf("available_context_tokens = %d, want 131072", got)
+	// R811: available — окно слота СЕЙЧАС; потолок заявки — 131072 отдельным полем.
+	if got, loaded := toIntR447(out["available_context_tokens"]), toIntR447(out["loaded_window_tokens"]); got != loaded {
+		t.Fatalf("available_context_tokens = %d, а loaded_window_tokens = %d", got, loaded)
+	}
+	if got := toIntR447(out["max_declarable_window_tokens"]); got != 131072 {
+		t.Fatalf("max_declarable_window_tokens = %d, want 131072", got)
 	}
 	if res.AgentDerivedWindow {
 		t.Fatal("отказ не выводит окно — флаг AgentDerivedWindow обязан быть снят")
@@ -101,8 +105,11 @@ func TestR466_CapRespectsSlots(t *testing.T) {
 			res.Decision, res.RejectBody)
 	}
 	out := assertWindowExhaustedR664(t, []byte(res.RejectBody), 140000)
-	if got := toIntR447(out["available_context_tokens"]); got != 65536 {
-		t.Fatalf("available_context_tokens = %d, ожидалось 131072/2 = 65536", got)
+	if got, loaded := toIntR447(out["available_context_tokens"]), toIntR447(out["loaded_window_tokens"]); got != loaded {
+		t.Fatalf("available_context_tokens = %d, а loaded_window_tokens = %d", got, loaded)
+	}
+	if got := toIntR447(out["max_declarable_window_tokens"]); got != 65536 {
+		t.Fatalf("max_declarable_window_tokens = %d, ожидалось 131072/2 = 65536", got)
 	}
 
 	// Заявка ровно на долю клиента — рост до неё же.

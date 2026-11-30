@@ -196,13 +196,37 @@ func (p *Proxy) backendRejectionsR460(model string, bt types.BackendType, move .
 						// устранить загрузкой. Называем это числами, теми же, что
 						// решают выбор узла под загрузку (R248/R493: размер × 1.05
 						// против свободной VRAM).
+						//
+						// R818 (2026-11-30): но «не влезает в VRAM» ≠ «не хватает
+						// памяти». ЖИВАЯ ЖАЛОБА ОПЕРАТОРА: «на втором стенде запас
+						// RAM 50 ГБ, а зачастую глупые ошибки, что не хватает памяти,
+						// хотя её много». В архивe 12:47 так и было: узел A10-126 при
+						// 82 777 МБ свободной RAM попал в отказ с текстом «не влезает в
+						// свободную VRAM (нужно 5788, свободно 813) — уменьшите
+						// n_ctx/квант», хотя mmap-загрузка там была возможна.
+						// Теперь отказ по VRAM называется только тогда, когда RAM
+						// действительно не выручает: тот же предикат R787, что решает
+						// допуск на пути выбора узла (canLoadModelNowR493).
 						if needMB, freeMB, vramKnown := p.vramNeedVsFreeR493(id, model); vramKnown && float64(freeMB) < needMB {
-							reason = rejectVRAMInsufficientR460
-							detail = fmt.Sprintf("модель не влезает: need %s, free %s",
-								formatGiBR493(needMB), formatGiBR493(float64(freeMB)))
-							// R700: в МБ — так оператор сверяет с порогами и с
-							// `system.diskFree`/vramFree в мониторе (обе величины в МБ).
-							numbers = &gateNumbersR700{NeedMB: uint64(needMB + 0.5), FreeMB: uint64(freeMB)}
+							if allowRAM, shortfallMB, ramFreeMB, _, _, _ := p.ramFallbackAllowsLoadR787(
+								id, model, needMB, float64(freeMB)); allowRAM {
+								// Памяти хватает: это не «нехватка», а «загрузка будет
+								// частично из RAM». Причина отказа — «модель не
+								// загружена», и текст обязан это объяснять.
+								reason = rejectModelAbsentR460
+								detail = fmt.Sprintf(
+									"модель не загружена; веса не влезают в свободную VRAM (нужно %s, свободно %s), "+
+										"но загрузка возможна частично в RAM (недостаёт %s, свободно RAM %s, mmap)",
+									formatGiBR493(needMB), formatGiBR493(float64(freeMB)),
+									formatGiBR493(float64(shortfallMB)), formatGiBR493(float64(ramFreeMB)))
+							} else {
+								reason = rejectVRAMInsufficientR460
+								detail = fmt.Sprintf("модель не влезает: need %s, free %s",
+									formatGiBR493(needMB), formatGiBR493(float64(freeMB)))
+								// R700: в МБ — так оператор сверяет с порогами и с
+								// `system.diskFree`/vramFree в мониторе (обе величины в МБ).
+								numbers = &gateNumbersR700{NeedMB: uint64(needMB + 0.5), FreeMB: uint64(freeMB)}
+							}
 						} else if mv != nil && mv.Need > 0 {
 							// R659: размер весов влезает, но окно — нет. Это тот
 							// самый случай, когда «подожди загрузку» не помогает:

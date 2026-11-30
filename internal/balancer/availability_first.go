@@ -540,8 +540,21 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 	}
 	var bestID string
 	bestScore := -1.0
+	// R817 (2026-11-30): политика C — дубль только без деградации. Причины
+	// отказа запоминаем, чтобы напечатать ОДИН раз на переход (R813): иначе это
+	// снова стало бы строкой на каждый запрос.
+	deniedBackend, deniedReason := "", ""
 	for _, backendID := range p.orderCandidatesForSelectionR493(candidates, model) {
 		if ok, _ := p.canLoadModelNowR493(backendID, model); !ok {
+			continue
+		}
+		// R817: вторая копия модели поднимается, только если встанет без
+		// деградации. Холодный старт (копий нет) не затрагивается — R552 цел.
+		if allowed, reason := p.duplicateCopyAllowedR817(backendID, model, nil); !allowed {
+			logDuplicateDecisionR817(backendID, model, false, reason)
+			if deniedBackend == "" {
+				deniedBackend, deniedReason = backendID, reason
+			}
 			continue
 		}
 		score := p.calculateScore(backendID)
@@ -549,6 +562,11 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 			bestScore = score
 			bestID = backendID
 		}
+	}
+	if bestID == "" && deniedBackend != "" {
+		// Все свободные кандидаты отвергнуты политикой C: заявка ждёт слот
+		// существующей копии. Это решение, а не ошибка, и оно должно быть видно.
+		logDuplicateDecisionR817(deniedBackend, model, false, deniedReason)
 	}
 	if bestID != "" && logger.Get() != nil {
 		// R813 (2026-11-30): решение печатается на ПЕРЕХОД, а не на каждый запрос.

@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 // TestR812_FirstHealthyTokenizerWins — узел без модели не должен блокировать
@@ -82,5 +84,47 @@ func TestR812_TokenizerHostCacheRespectsTTL(t *testing.T) {
 	tokenizerHostCacheDropR812("m")
 	if got := tokenizerHostCacheGetR812("m"); got != "" {
 		t.Fatalf("после drop кэш = %q, ожидалась пустота", got)
+	}
+}
+
+// TestR812_UnhealthyBackendNotInHotPath — нездоровый узел не должен попадать в
+// перебор токенизатора.
+//
+// ЖИВОЙ ЗАМЕР (локальный стенд, 14:09:46): в состоянии балансера остался
+// `cppworker-cyborg-bundled-agent` со status=unhealthy, и каждый запрос, которому
+// нужен точный подсчёт, платил за него 1.5 с + 6 с повтора
+// (`cppworker-cyborg-bundled-agent:timeout` в предупреждении). Мёртвый узел не
+// источник факта: его отсутствие в кандидатах — это и есть быстрый путь.
+func TestR812_UnhealthyBackendNotInHotPath(t *testing.T) {
+	p := newGrowthGuardProxyR299()
+	p.mu.Lock()
+	// Фикстура r299 создаёт bk-1 без явного типа (нулевое значение): здесь нужен
+	// именно текстовый бэкенд, иначе фильтр по типу уберёт и его.
+	p.backends["bk-1"].Backend.Type = types.BackendTypeLlamaCpp
+	p.backends["bk-dead"] = &BackendState{Backend: &types.Backend{
+		ID: "bk-dead", Host: "192.168.13.34", Type: types.BackendTypeLlamaCpp, Status: types.StatusUnhealthy}}
+	p.backends["bk-gone"] = &BackendState{Backend: &types.Backend{
+		ID: "bk-gone", Host: "192.168.13.35", Type: types.BackendTypeLlamaCpp, Status: types.StatusOffline}}
+	p.backends["bk-img"] = &BackendState{Backend: &types.Backend{
+		ID: "bk-img", Host: "127.0.0.1", Type: types.BackendTypeImage, Status: types.StatusHealthy}}
+	p.mu.Unlock()
+
+	got := p.tokenizeCandidatesR812("m")
+	for _, id := range got {
+		if id == "bk-dead" || id == "bk-gone" {
+			t.Fatalf("нездоровый узел %q попал в перебор токенизатора: %v", id, got)
+		}
+		if id == "bk-img" {
+			t.Fatalf("image-узел %q попал в перебор токенизатора: %v", id, got)
+		}
+	}
+	found := false
+	for _, id := range got {
+		if id == "bk-1" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("здоровый узел bk-1 потерян: %v", got)
 	}
 }

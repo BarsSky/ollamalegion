@@ -262,6 +262,12 @@ func (p *Proxy) exactPromptTokensR473(meta *RequestMeta) (tokens int, source str
 				"retry_timeout_ms", exactTokensRetryTimeoutR473.Milliseconds(),
 				"impact", "оценка завышает ~в 2 раза (1.917…2.010 по 40 измерениям): "+
 					"возможна лишняя перезагрузка модели под большее окно",
+				// R812: подсказка называет, КАК читать reasons, — иначе оператор
+				// снова видит «не удалось» и не знает, чинить ли токенизатор.
+				"how_to_read_reasons", "model_not_loaded = узел ещё не загрузил модель "+
+					"(норма при холодном старте и переезде сессии; следующий запрос посчитает точно); "+
+					"no_tokenizer = модель загружена, но llama_tokenize не дал числа (это уже токенизатор); "+
+					"timeout = узел не ответил за отведённое время",
 				"hint", "увеличьте LB_PREFLIGHT_EXACT_TOKENS_TIMEOUT_MS или проверьте /api/tokenize воркера")
 		}
 		return 0, "", false
@@ -336,6 +342,18 @@ func (p *Proxy) tokenizeCandidatesR812(model string) []string {
 		// Только текстовые узлы: у image/media-воркеров нет /api/tokenize
 		// для этой модели, и попытка стоила бы таймаута на каждом запросе.
 		if st == nil || st.Backend == nil || st.Backend.Type != types.BackendTypeLlamaCpp {
+			continue
+		}
+		// R812-2: НЕ здоровый узел в горячем пути не спрашиваем.
+		//
+		// ЖИВОЙ ЗАМЕР на локальном стенде (30 ноября, 14:09:46): в состоянии
+		// балансера остался бэкенд `cppworker-cyborg-bundled-agent` со
+		// status=unhealthy, и перебор кандидатов стоил на нём 1.5 с + 6 с повтора
+		// (`cppworker-cyborg-bundled-agent:timeout`) — то есть мёртвый узел
+		// добавлял 7.5 с к запросу, который в это время искал токенизатор. Узел,
+		// не прошедший health, не может быть источником факта: отказ от него —
+		// честная оценка, а таймаут — просто задержка для клиента.
+		if st.Backend.Status == types.StatusOffline || st.Backend.Status == types.StatusUnhealthy {
 			continue
 		}
 		ids = append(ids, id)

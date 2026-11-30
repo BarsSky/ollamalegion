@@ -190,10 +190,15 @@ func TestR664_StepB_NoRequestRefusedWithNumbers(t *testing.T) {
 	// Реальное тело — в лог теста: отчёт обязан называть то, что видит клиент.
 	t.Logf("ответ клиенту: HTTP %d %s", rec.Code, rec.Body.String())
 
-	// Доступный потолок назван в том же теле: «заявите больше» иначе могло бы
-	// оказаться советом заявить больше, чем модель держит.
-	if got := toIntR447(out["available_context_tokens"]); got != 262144 {
-		t.Fatalf("available_context_tokens = %d, want 262144 (GGUF-потолок на клиента)", got)
+	// R811: available_context_tokens — окно слота СЕЙЧАС (8192), а не потолок:
+	// иначе клиент (Cline) читает 262144 как «доступно» и не понимает отказа.
+	if got := toIntR447(out["available_context_tokens"]); got != 8192 {
+		t.Fatalf("available_context_tokens = %d, want 8192 (окно слота сейчас)", got)
+	}
+	// Доступный потолок заявки назван отдельным полем: «заявите больше» иначе
+	// могло бы оказаться советом заявить больше, чем модель держит.
+	if got := toIntR447(out["max_declarable_window_tokens"]); got != 262144 {
+		t.Fatalf("max_declarable_window_tokens = %d, want 262144 (GGUF-потолок на клиента)", got)
 	}
 	if n := atomic.LoadInt32(reloads); n != 0 {
 		t.Fatalf("модель перезагружалась %d раз(а): шаг B — отказ БЕЗ перезагрузки", n)

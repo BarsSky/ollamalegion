@@ -62,10 +62,14 @@ func TestR253_AgentPromptBeyondWindowRefusedWithNumbers(t *testing.T) {
 		t.Fatalf("RejectStatus = %d, want 413", res.RejectStatus)
 	}
 	out := assertWindowExhaustedR664(t, []byte(res.RejectBody), 20000)
-	// Потолок на клиента: 131072 суммарно ÷ 2 слота = 65536 — заявка до него
-	// выполнима, поэтому совет «заявите 20736» корректен.
-	if got := toIntR447(out["available_context_tokens"]); got != 65536 {
-		t.Fatalf("available_context_tokens = %d, want 65536 (потолок на клиента)", got)
+	// R811: available_context_tokens — что можно получить СЕЙЧАС (окно слота).
+	// Потолок заявки (131072 ÷ 2 слота = 65536) вынесен в отдельное поле: раньше
+	// клиент читал потолок как «доступно сейчас» и считал, что окна хватает.
+	if got := toIntR447(out["available_context_tokens"]); got != 16384 {
+		t.Fatalf("available_context_tokens = %d, want 16384 (окно слота сейчас)", got)
+	}
+	if got := toIntR447(out["max_declarable_window_tokens"]); got != 65536 {
+		t.Fatalf("max_declarable_window_tokens = %d, want 65536 (потолок на клиента)", got)
 	}
 	if got := toIntR447(out["loaded_window_tokens"]); got != 16384 {
 		t.Fatalf("loaded_window_tokens = %d, want 16384 (окно слота)", got)

@@ -266,20 +266,25 @@ func contextWindowExhaustedBodyR664(n windowRejectNumbersR664) string {
 		"error": contextWindowExhaustedCodeR664,
 		"reason": i18n.T("balancer.preflight_nctx.context_window_exhausted_reason",
 			n.PromptTokens, n.LoadedWindow, n.RequiredWindow),
-		"model":                    n.Model,
-		"backend_id":               n.BackendID,
-		"prompt_tokens":            n.PromptTokens,
-		"loaded_window_tokens":     n.LoadedWindow,
-		"required_window_tokens":   n.RequiredWindow,
-		"requested_n_ctx":          n.Requested,
-		"available_context_tokens": n.AvailablePerClient,
-		"physical_ceiling_tokens":  n.Ceilings.Physical,
-		"slots":                    normalizedSlotsR504(n.Slots),
-		"context_per_seq":          n.LoadedWindow,
-		"gguf_max_context":         n.Ceilings.GGUF,
-		"auto_reload_max_n_ctx":    n.Ceilings.AutoReload,
+		"model":                  n.Model,
+		"backend_id":             n.BackendID,
+		"prompt_tokens":          n.PromptTokens,
+		"loaded_window_tokens":   n.LoadedWindow,
+		"required_window_tokens": n.RequiredWindow,
+		"requested_n_ctx":        n.Requested,
+		// R811: available_context_tokens — то, что можно получить СЕЙЧАС (окно
+		// слота). Раньше здесь стоял потолок заявки (262144), и клиент (Cline)
+		// читал это как «доступно 262k», хотя слот давал 32768 — отсюда «окна
+		// хватает» на стороне клиента при отказе на стороне балансера.
+		"available_context_tokens":     n.LoadedWindow,
+		"max_declarable_window_tokens": n.AvailablePerClient,
+		"physical_ceiling_tokens":      n.Ceilings.Physical,
+		"slots":                        normalizedSlotsR504(n.Slots),
+		"context_per_seq":              n.LoadedWindow,
+		"gguf_max_context":             n.Ceilings.GGUF,
+		"auto_reload_max_n_ctx":        n.Ceilings.AutoReload,
 		"what_to_do": i18n.T("balancer.preflight_nctx.context_window_exhausted_what_to_do",
-			n.RequiredWindow, n.AvailablePerClient),
+			n.RequiredWindow, n.LoadedWindow, n.AvailablePerClient),
 	}
 	encoded, _ := json.Marshal(body)
 	return string(encoded)

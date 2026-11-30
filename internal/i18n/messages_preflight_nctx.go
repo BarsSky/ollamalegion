@@ -167,14 +167,15 @@ var messagesBalancer2 = map[string]map[Lang]string{
 	"balancer.preflight_nctx.context_window_exhausted_what_to_do": {
 		RU: "Заявите окно в запросе и повторите: options.num_ctx (Ollama /api/chat, " +
 			"/api/generate) или num_ctx в теле запроса; max_tokens окном не является. " +
-			"Нужно не меньше %d токенов на клиента; потолок на клиента — %d токенов " +
-			"(0 = потолок неизвестен), выше него заявка невыполнима — тогда сокращайте " +
-			"историю, tools и системный промпт.",
+			"Нужно не меньше %d токенов на клиента; сейчас доступно %d токенов " +
+			"(окно слота), а заявить можно до %d токенов (0 = потолок неизвестен); выше " +
+			"потолка заявка невыполнима — тогда сокращайте историю, tools и системный промпт.",
 		EN: "Declare the window in the request and retry: options.num_ctx (Ollama /api/chat, " +
 			"/api/generate) or num_ctx in the request body; max_tokens is not a window. " +
-			"At least %d tokens per client are needed; the per-client ceiling is %d tokens " +
-			"(0 = ceiling unknown) and a declaration above it cannot be served — in that case " +
-			"shorten the history, tools and the system prompt.",
+			"At least %d tokens per client are needed; %d tokens are available now " +
+			"(slot window), and up to %d tokens may be declared (0 = ceiling unknown); " +
+			"above the ceiling the request cannot be served — shorten the history, tools " +
+			"and the system prompt.",
 	},
 
 	// === llamacpp_handlers_inference.go: inference-обработчики ========

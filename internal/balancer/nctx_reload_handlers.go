@@ -173,12 +173,38 @@ func (p *Proxy) handleNCtxReload(
 		// по РЕАЛЬНОЙ ошибке «prompt too long», а не по оценке).
 		if bridgeErr != nil && bridgeErr.CurrentNCtx > 0 && requestedOverride > 0 &&
 			requestedOverride <= bridgeErr.CurrentNCtx {
+			// R811 (2026-11-30): клиент заявил окно МЕНЬШЕ, чем нужно промпту, и
+			// воркер это ДОКАЗАЛ (вернул 413 prompt-too-long). Раньше здесь был
+			// терминальный отказ «увеличьте num_ctx»: клиент повторял тот же ход
+			// и получал тот же отказ — снаружи это выглядело как зацикливание,
+			// хотя требуемое окно уже было известно точно.
+			//
+			// Теперь растим до required, если он выполним на этом узле. Это не
+			// противоречит R83 («не растить без заявки»): заявка есть — клиент
+			// прислал num_ctx; он лишь меньше, чем требует ЕГО ЖЕ промпт.
+			target, growthFeasible := reactiveGrowthTargetR811(bridgeErr.CurrentNCtx, bridgeErr.RequiredNCtx, bridgeErr.MaxVRAMNCtx)
+			if growthFeasible {
+				if plan.NewNCtx < target {
+					plan.NewNCtx = target
+				}
+				logger.Get().Infow("R811: клиент заявил окно меньше нужного — растим до требуемого по факту (воркер подтвердил prompt-too-long)",
+					"backend", backendID,
+					"model", modelName,
+					"requested_num_ctx", requestedOverride,
+					"loaded_per_client_n_ctx", bridgeErr.CurrentNCtx,
+					"required_n_ctx", bridgeErr.RequiredNCtx,
+					"max_vram_n_ctx", bridgeErr.MaxVRAMNCtx,
+					"plan_target_n_ctx", plan.NewNCtx)
+				p.handleNCtxReloadActual(ctx, w, r, backendID, modelName, plan, bodyBuf, bridgeErr)
+				return
+			}
 			logger.Get().Warnw(i18n.T("balancer.nctx_reload_handlers.window_growth_not_requested_warn"),
 				"backend", backendID,
 				"model", modelName,
 				"requested_num_ctx", requestedOverride,
 				"loaded_per_client_n_ctx", bridgeErr.CurrentNCtx,
 				"required_n_ctx", bridgeErr.RequiredNCtx,
+				"max_vram_n_ctx", bridgeErr.MaxVRAMNCtx,
 				"plan_target_n_ctx", plan.NewNCtx)
 			writeRequestedWindowTooSmall(w, r, modelName, backendID,
 				requestedOverride, bridgeErr.CurrentNCtx, bridgeErr.RequiredNCtx)
@@ -186,6 +212,23 @@ func (p *Proxy) handleNCtxReload(
 		}
 		p.handleNCtxReloadActual(ctx, w, r, backendID, modelName, plan, bodyBuf, bridgeErr)
 	}
+}
+
+// reactiveGrowthTargetR811 — до какого окна расти, когда клиент заявил окно
+// МЕНЬШЕ нужного, а воркер уже доказал 413-м, что промпт не влезает (R811).
+//
+// Возвращает (цель, можно_расти). Требование к цели — не меньше required; потолок
+// узла (maxVRAMNCtx > 0) уважается: если required выше него, рост невозможен и
+// вызывающий обязан отдать терминальный отказ с числами, а не перезагружать
+// модель в заведомо невыполнимое окно.
+func reactiveGrowthTargetR811(current, required, maxVRAM int) (int, bool) {
+	if required <= 0 || required <= current {
+		return 0, false
+	}
+	if maxVRAM > 0 && required > maxVRAM {
+		return 0, false
+	}
+	return required, true
 }
 
 // writeRequestedWindowTooSmall — понятный отказ вместо «молчаливой» перезагрузки.

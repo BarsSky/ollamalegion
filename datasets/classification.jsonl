@@ -1,0 +1,3 @@
+{"messages":[{"role":"system","content":"Определи тональность отзыва. Ответ — одно слово: positive, negative или neutral."},{"role":"user","content":"Привезли за 20 минут, всё горячее, спасибо!"},{"role":"assistant","content":"positive"}]}
+{"messages":[{"role":"system","content":"Определи тональность отзыва. Ответ — одно слово: positive, negative или neutral."},{"role":"user","content":"Заказ опоздал на час, курьер не позвонил."},{"role":"assistant","content":"negative"}]}
+{"messages":[{"role":"system","content":"Определи тональность отзыва. Ответ — одно слово: positive, negative или neutral."},{"role":"user","content":"Обычная пицца, ничего особенного."},{"role":"assistant","content":"neutral"}]}

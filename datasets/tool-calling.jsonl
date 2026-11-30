@@ -1,0 +1,2 @@
+{"messages":[{"role":"system","content":"Отвечай вызовом инструмента, если данных не хватает."},{"role":"user","content":"Покажи статус заказа 12345"},{"role":"assistant","content":"","tool_calls":[{"function":{"name":"get_order_status","arguments":{"order_id":"12345"}}}]}]}
+{"messages":[{"role":"user","content":"Сколько стоит доставка в центр города?"},{"role":"assistant","content":"","tool_calls":[{"function":{"name":"delivery_price","arguments":{"zone":"center"}}}]}]}

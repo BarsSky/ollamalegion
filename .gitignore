@@ -288,3 +288,4 @@ cmd/cppworker/config/
 
 # R823: скачанные из Hugging Face датасеты (имя owner__файл.jsonl) — данные, не код.
 datasets/*__*.jsonl
+datasets/food-*.jsonl

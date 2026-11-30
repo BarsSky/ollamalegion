@@ -71,6 +71,28 @@ func TestR815ReportNoDiscrepancyWhenPlanMatches(t *testing.T) {
 	}
 }
 
+// TestR815ReportAutoLayersIsNotDiscrepancy — «реши сам» (−1/−2) не план, спорить
+// с ним не о чем.
+//
+// ЖИВОЙ ЗАМЕР (локальный стенд): загрузка с gpuLayers=-1 применила 28 слоёв, и
+// без этой нормализации журнал получал ложное «план и факт разошлись» на каждой
+// автоматической загрузке — то есть R815 сам стал бы шумом, который убирал R813.
+func TestR815ReportAutoLayersIsNotDiscrepancy(t *testing.T) {
+	for _, auto := range []int{-1, -2} {
+		planned := cppbackend.LoadModelOpts{GPULayers: auto, ContextSize: 28672}
+		info := &cppbackend.ModelInfo{GPULayers: 28, ContextSize: 28672}
+		if rep := reloadReportForR815(planned, info); rep.Discrepancy {
+			t.Fatalf("auto gpuLayers=%d помечен как расхождение при факте 28 слоёв: %+v", auto, rep)
+		}
+	}
+	// Окно 0 = «не задано»: смена окна загрузчиком тут тоже не расхождение.
+	planned := cppbackend.LoadModelOpts{GPULayers: 28, ContextSize: 0}
+	info := &cppbackend.ModelInfo{GPULayers: 28, ContextSize: 8192}
+	if rep := reloadReportForR815(planned, info); rep.Discrepancy {
+		t.Fatalf("незаданное окно (0) помечено как расхождение: %+v", rep)
+	}
+}
+
 // TestR815NCtxDiscrepancyCounts — окно тоже часть раскладки: если загрузчик
 // поднял модель с другим окном, это расхождение, о котором надо сказать.
 func TestR815NCtxDiscrepancyCounts(t *testing.T) {

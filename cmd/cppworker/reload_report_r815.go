@@ -57,7 +57,17 @@ func reloadReportForR815(planned cppbackend.LoadModelOpts, info *cppbackend.Mode
 	out.AppliedNCtx = info.ContextSize
 	out.AppliedKVCache = info.KVCacheType
 	out.AppliedUseMmap = info.UseMmap
-	out.Discrepancy = out.AppliedGPULayers != out.PlannedGPULayers || out.AppliedNCtx != out.PlannedNCtx
+	// Расхождение считается только по СРАВНИМЫМ величинам.
+	//
+	// gpuLayers = -1/-2 значит «реши сам» (auto-offload) — это не план, с которым
+	// можно спорить, и предупреждать тут не о чем. Окно 0 значит «не задано».
+	// Живой замер на локальном стенде: загрузка с gpuLayers=-1 применила 28 слоёв,
+	// и без этой нормализации журнал получал ложное «план и факт разошлись» на
+	// каждой автоматической загрузке — то есть R815 сам стал бы шумом (R813).
+	autoLayers := planned.GPULayers < 0
+	layersDiffer := !autoLayers && out.AppliedGPULayers != out.PlannedGPULayers
+	ctxDiffer := planned.ContextSize > 0 && out.AppliedNCtx != out.PlannedNCtx
+	out.Discrepancy = layersDiffer || ctxDiffer
 	return out
 }
 

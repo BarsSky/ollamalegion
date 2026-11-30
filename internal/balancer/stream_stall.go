@@ -107,9 +107,10 @@ type streamStallWatch struct {
 	// закрыть resp.Body, чтобы разбудить чтение.
 	onStall func(stallEvent)
 
-	mu         sync.Mutex
-	last       time.Time
-	sawData    bool
+	mu   sync.Mutex
+	last time.Time
+	// sawContent — приходил ли кадр с СОДЕРЖАНИЕМ (R816). Пока false, тишина —
+	// это prefill промпта, и порог середины стрима к ней не применяется.
 	sawContent bool
 	fired      bool
 	lastPeek   stallEvent
@@ -243,7 +244,6 @@ func (w *streamStallWatch) Touch() {
 	}
 	w.mu.Lock()
 	w.last = time.Now()
-	w.sawData = true
 	w.mu.Unlock()
 }
 
@@ -258,7 +258,6 @@ func (w *streamStallWatch) TouchContent() {
 	}
 	w.mu.Lock()
 	w.last = time.Now()
-	w.sawData = true
 	w.sawContent = true
 	w.mu.Unlock()
 }

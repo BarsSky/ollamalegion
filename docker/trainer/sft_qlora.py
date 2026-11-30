@@ -39,9 +39,17 @@ from datetime import datetime, timezone
 
 def parse_args():
     ap = argparse.ArgumentParser(description="QLoRA SFT run (trainer adapter)")
-    ap.add_argument("--dataset", required=True, help="JSONL: messages[] либо prompt/response")
-    ap.add_argument("--base", required=True, help="каталог 4-bit чекпойнта или HF repo id")
-    ap.add_argument("--out", required=True, help="каталог прогона (run.json, адаптер)")
+    ap.add_argument("--dataset", required=True,
+                    help="JSONL: messages[] / prompt+response / instruction+output (Alpaca) / "
+                         "conversations (ShareGPT) / dialogue / text")
+    # R823: --validate — проверка датасета БЕЗ прогона (CUDA и база не нужны).
+    # Оператор должен узнать «файл не тот» за секунду, а не после загрузки модели:
+    # на странице «Обучение» это делает Go-слой, а здесь — та же логика для
+    # скриптов и CI.
+    ap.add_argument("--validate", action="store_true",
+                    help="только проверить датасет (форматы, число примеров, пропуски) и выйти")
+    ap.add_argument("--base", default="", help="каталог 4-bit чекпойнта или HF repo id")
+    ap.add_argument("--out", default="", help="каталог прогона (run.json, адаптер)")
     ap.add_argument("--steps", type=int, default=50)
     ap.add_argument("--seq", type=int, default=512)
     ap.add_argument("--lr", type=float, default=2e-4)
@@ -97,18 +105,96 @@ def die(code, message):
     raise SystemExit(code)
 
 
+def warn(message):
+    """Предупреждение в лог прогона: не ошибка, но оператор должен видеть."""
+    sys.stderr.write("WARN %s\n" % message)
+    sys.stderr.flush()
+
+
 # --- данные ----------------------------------------------------------------
+
+# Форматы открытых датасетов, которые приводятся к каноническим.
+#
+# ЗАЧЕМ (R823, 2026-11-30). Оператор скачал открытый датасет со страницы
+# «Обучение» и получил «формат unknown, 0 примеров»: файл был в формате
+# {"dialogue":["вопрос","ответ"]}, а парсер понимал только messages[] и
+# prompt/response. Форматов в открытых наборах много, и заставлять оператора
+# переписывать файл руками — это и есть «сухо и мало».
+#
+# ЧТО ПРИНИМАЕМ (порядок важен, первый совпавший выигрывает):
+#   1) {"messages":[{"role","content"}…]}            — канонический чат
+#   2) {"prompt","response"}                          — канонический QA
+#   3) {"instruction","input","output"}               — Alpaca (самый частый)
+#   4) {"conversations":[{"from","value"}…]}          — ShareGPT
+#   5) {"dialogue":["вопрос","ответ",…]}              — чередование реплик
+#   6) {"text"}                                       — продолжение текста (CPT)
+def normalize_record(obj):
+    """Запись датасета → (prompt_messages, assistant_text) либо (None, None).
+
+    Возвращает None в первом поле, если строку привести нельзя: вызывающий сам
+    решает, это ошибка (обучение) или предупреждение (просмотр).
+    """
+    if not isinstance(obj, dict):
+        return None, None
+    # 1) канонический чат
+    if isinstance(obj.get("messages"), list) and obj["messages"]:
+        messages = [
+            {"role": str(m.get("role", "user")), "content": str(m.get("content", ""))}
+            for m in obj["messages"]
+            if isinstance(m, dict)
+        ]
+        if messages and messages[-1]["role"] == "assistant":
+            return messages[:-1], messages[-1]["content"]
+        return None, None
+    # 2) канонический QA
+    if "prompt" in obj and "response" in obj:
+        return [{"role": "user", "content": str(obj["prompt"])}], str(obj["response"])
+    # 3) Alpaca: instruction (+input как контекст) → output
+    if "instruction" in obj and "output" in obj:
+        prompt = str(obj["instruction"])
+        extra = str(obj.get("input") or "").strip()
+        if extra:
+            prompt = prompt + "\n\n" + extra
+        return [{"role": "user", "content": prompt}], str(obj["output"])
+    # 4) ShareGPT: from=human/gpt (встречается system/tool)
+    if isinstance(obj.get("conversations"), list) and obj["conversations"]:
+        role_map = {"human": "user", "user": "user", "gpt": "assistant",
+                    "assistant": "assistant", "system": "system"}
+        messages = []
+        for m in obj["conversations"]:
+            if not isinstance(m, dict):
+                continue
+            role = role_map.get(str(m.get("from", "")).lower())
+            if role is None:
+                continue
+            messages.append({"role": role, "content": str(m.get("value", ""))})
+        if messages and messages[-1]["role"] == "assistant":
+            return messages[:-1], messages[-1]["content"]
+        return None, None
+    # 5) dialogue: плоский список реплик, чередование user/assistant
+    if isinstance(obj.get("dialogue"), list) and len(obj["dialogue"]) >= 2:
+        parts = [str(x) for x in obj["dialogue"]]
+        messages = []
+        for i, text in enumerate(parts):
+            messages.append({"role": "assistant" if i % 2 else "user", "content": text})
+        if messages[-1]["role"] == "assistant":
+            return messages[:-1], messages[-1]["content"]
+        return None, None
+    # 6) CPT: {«text»} — ответа нет, учим на самом тексте
+    if "text" in obj:
+        return [{"role": "user", "content": ""}], str(obj["text"])
+    return None, None
+
 
 def load_samples(path):
     """JSONL → список (prompt_messages, assistant_text).
 
-    Два формата, оба встречаются в реальных наборах:
-      {"messages":[{"role":"user","content":"…"},{"role":"assistant","content":"…"}]}
-      {"prompt":"…","response":"…"}
-    Ответ считается последним сообщением ассистента: обучение на нём, а не на
-    всём диалоге (иначе модель училась бы пересказывать вопрос).
+    Понимает канонические форматы и приводит к ним распространённые открытые
+    (см. normalize_record). Ответ — последнее сообщение ассистента: обучение на
+    нём, а не на всём диалоге (иначе модель училась бы пересказывать вопрос).
     """
     samples = []
+    skipped = 0
     with open(path, "r", encoding="utf-8") as fh:
         for lineno, raw in enumerate(fh, 1):
             raw = raw.strip()
@@ -118,20 +204,18 @@ def load_samples(path):
                 obj = json.loads(raw)
             except json.JSONDecodeError as exc:
                 die(2, "датасет %s: строка %d — не JSON (%s)" % (path, lineno, exc))
-            if isinstance(obj.get("messages"), list) and obj["messages"]:
-                messages = [
-                    {"role": str(m.get("role", "user")), "content": str(m.get("content", ""))}
-                    for m in obj["messages"]
-                ]
-                if messages[-1]["role"] != "assistant":
-                    die(2, "датасет %s: строка %d — последнее сообщение не assistant" % (path, lineno))
-                samples.append((messages[:-1], messages[-1]["content"]))
-            elif "prompt" in obj and "response" in obj:
-                samples.append(([{"role": "user", "content": str(obj["prompt"])}], str(obj["response"])))
-            else:
-                die(2, "датасет %s: строка %d — нужен messages[] или prompt/response" % (path, lineno))
+            prompt_msgs, answer = normalize_record(obj)
+            if prompt_msgs is None:
+                skipped += 1
+                if skipped <= 3:
+                    warn("датасет %s: строка %d — формат не распознан, строка пропущена" % (path, lineno))
+                continue
+            samples.append((prompt_msgs, answer))
     if not samples:
-        die(2, "датасет %s пуст" % path)
+        die(2, "датасет %s: ни одной пригодной строки (форматы: messages, prompt/response, "
+               "instruction/output, conversations, dialogue, text)" % path)
+    if skipped:
+        warn("датасет %s: пропущено строк с нераспознанным форматом: %d" % (path, skipped))
     return samples
 
 
@@ -249,8 +333,27 @@ def rss_gb():
     return float("nan")
 
 
+def validate_dataset(path):
+    """Проверить датасет без прогона: форматы, число примеров, пропуски.
+
+    R823: возвращает 0, если есть хотя бы один пригодный пример. Это тот же
+    разбор, что делает обучение, — значит «проверка прошла» действительно
+    означает «прогон не упадёт на данных».
+    """
+    samples = load_samples(path)
+    lengths = [len(a) for _, a in samples]
+    avg = sum(lengths) / len(lengths) if lengths else 0
+    print("OK dataset=%s samples=%d avg_chars=%d" % (path, len(samples), int(avg)), flush=True)
+    return 0
+
+
 def main():
     args = parse_args()
+    if args.validate:
+        # Проверка данных возможна на любой машине: CUDA и база не нужны.
+        sys.exit(validate_dataset(args.dataset))
+    if not args.base or not args.out:
+        die(2, "нужны --base и --out (или --validate для проверки датасета)")
     if args.steps < 0 or args.seq < 8 or args.batch < 1:
         die(2, "некорректные аргументы: steps>=0, seq>=8, batch>=1")
 

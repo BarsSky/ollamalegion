@@ -32,6 +32,11 @@ const (
 	DatasetFormatMessages = "messages" // {"messages":[{role,content},…]}
 	DatasetFormatPrompt   = "prompt"   // {"prompt":…,"response":…}
 	DatasetFormatText     = "text"     // {"text":…} — продолжение текста
+	// R823: открытые форматы. sft_qlora.py приводит их к каноническим, поэтому
+	// страница обязана показывать их своими именами, а не «unknown».
+	DatasetFormatAlpaca   = "alpaca"   // {"instruction","input"?,"output"}
+	DatasetFormatShareGPT = "sharegpt" // {"conversations":[{from,value},…]}
+	DatasetFormatDialogue = "dialogue" // {"dialogue":["вопрос","ответ",…]}
 	DatasetFormatUnknown  = "unknown"  // ни один шаблон не совпал
 	datasetPreviewLines   = 3          // сколько первых примеров показываем
 	datasetPreviewChars   = 400        // предел на один пример в превью
@@ -203,7 +208,70 @@ func classifyExample(line string) (format, text string, err error) {
 		}
 		return DatasetFormatText, t, nil
 	}
-	return "", "", fmt.Errorf("нет ни messages, ни prompt+response, ни text")
+	// R823: распространённые открытые форматы. Оператор скачал набор со страницы
+	// «Обучение» и увидел «формат unknown, 0 примеров» — файл был {"dialogue":[…]}
+	// из Hugging Face. Показывать «неизвестно» там, где набор читается тренером,
+	// значит врать о совместимости.
+	if instr, ok := rec["instruction"].(string); ok {
+		out, _ := rec["output"].(string)
+		if strings.TrimSpace(instr) == "" || strings.TrimSpace(out) == "" {
+			return "", "", fmt.Errorf("alpaca: пустой instruction или output")
+		}
+		ctx, _ := rec["input"].(string)
+		text := "user: " + instr
+		if strings.TrimSpace(ctx) != "" {
+			text += "\n" + ctx
+		}
+		return DatasetFormatAlpaca, text + "\nassistant: " + out, nil
+	}
+	if convs, ok := rec["conversations"].([]any); ok && len(convs) > 0 {
+		parts, answers := make([]string, 0, len(convs)), 0
+		for _, c := range convs {
+			obj, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
+			role := strings.ToLower(strings.TrimSpace(fmt.Sprint(obj["from"])))
+			value, _ := obj["value"].(string)
+			switch role {
+			case "gpt", "assistant":
+				role = "assistant"
+				answers++
+			case "human", "user":
+				role = "user"
+			case "system":
+				role = "system"
+			default:
+				continue
+			}
+			if strings.TrimSpace(value) != "" {
+				parts = append(parts, role+": "+value)
+			}
+		}
+		if answers == 0 {
+			return "", "", fmt.Errorf("sharegpt: нет ни одной реплики ассистента")
+		}
+		return DatasetFormatShareGPT, strings.Join(parts, "\n"), nil
+	}
+	if dlg, ok := rec["dialogue"].([]any); ok && len(dlg) >= 2 {
+		parts := make([]string, 0, len(dlg))
+		for i, d := range dlg {
+			text := strings.TrimSpace(fmt.Sprint(d))
+			if text == "" {
+				continue
+			}
+			role := "user"
+			if i%2 == 1 {
+				role = "assistant"
+			}
+			parts = append(parts, role+": "+text)
+		}
+		if len(parts) < 2 {
+			return "", "", fmt.Errorf("dialogue: меньше двух непустых реплик")
+		}
+		return DatasetFormatDialogue, strings.Join(parts, "\n"), nil
+	}
+	return "", "", fmt.Errorf("нет ни messages, ни prompt+response, ни text, ни instruction/conversations/dialogue")
 }
 
 // mergeFormat — формат файла. Смешивать форматы в одном датасете можно, но

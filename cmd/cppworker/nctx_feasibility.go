@@ -137,6 +137,16 @@ func logNCtxFeasibility(f NCtxFeasibility) {
 	case nctxStageInfeasible:
 		log.Warnw(i18n.T("cppworker.nctx_feasibility.log_infeasible"), fields...)
 	case nctxStageDegraded:
+		// R815 (2026-11-30): это ПРЕДВАРИТЕЛЬНАЯ оценка, а не факт.
+		//
+		// ЖИВОЙ ЗАМЕР (локальный стенд): запрос окна 28672 при занятой карте дал
+		// `stage=degraded, max_vram_n_ctx=21798`, а загрузчик после выгрузки
+		// соседней модели поднял ВСЕ 28/28 слоёв — то есть «уйдёт в
+		// partial_offload/cpu_only» было неправдой, а оператор читал это как факт.
+		// Что загрузилось на самом деле, печатает подтверждение загрузки (R815).
+		fields = append(fields,
+			"note", "оценка предварительная: считается до освобождения VRAM, "+
+				"итоговую раскладку выбирает загрузчик (факт — в подтверждении загрузки)")
 		log.Warnw(i18n.T("cppworker.nctx_feasibility.log_degraded"), fields...)
 	case nctxStageExactFit:
 		log.Infow(i18n.T("cppworker.nctx_feasibility.log_exact_fit"), fields...)

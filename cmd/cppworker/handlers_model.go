@@ -1138,7 +1138,15 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 					"weights_mb", verdict.Weights.MiB(),
 					"usable_ram_mb", verdict.UsableRAM.MiB(),
 					"usable_vram_mb", verdict.UsableVRAM.MiB(),
-					"verdict", verdict.String())
+					"verdict", verdict.String(),
+					// R815 (2026-11-30): этот вердикт считается ДО выгрузки текущей
+					// копии — её VRAM входит в «занято». На ASTRA-I9 (10:34:28) из-за
+					// этого в журнале стояло cpu_only/usable_vram_mb=0, а загрузчик
+					// после выгрузки поднял 13 слоёв на GPU. Молчаливое расхождение
+					// читалось как «модель работает на CPU». Теперь это сказано явно,
+					// а факт печатает подтверждение загрузки (R815).
+					"note", "вердикт предварительный: посчитан до выгрузки текущей копии, "+
+						"раскладку окончательно выбирает загрузчик по освободившейся VRAM")
 			}
 		}
 		// Use adaptive SelectStrategy which tries all kvCacheTypes (f16->q8_0->q4_0)

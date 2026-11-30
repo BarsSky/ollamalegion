@@ -533,15 +533,47 @@ func runAsyncReload(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 	// успешный reload мог снять деградацию (например, оператор уменьшил n_ctx)
 	// или, наоборот, создать её.
 	//
-	// Почему пересчёт, а не запись из degradedStage: фактическая раскладка —
-	// авторитетнее плана. Хендлер мог не увидеть cpu_only (нет метаданных GGUF,
-	// вердикта нет), а загрузка всё равно прошла без GPU. noteLoadDegradation
-	// смотрит на opts.GPULayers и числа модели, поэтому регистр не разойдётся с
-	// реальностью. degradedStage при этом остаётся нужен для заголовка в 202.
-	noteLoadDegradation(modelName, opts, be)
-	if degradedStage != "" {
-		logger.Get().Warnw(i18n.T("cppworker.handlers_model_async.degraded_confirmed"),
-			"name", modelName, "stage", degradedStage, "gpu_layers", opts.GPULayers)
+	// R815 (2026-11-30): ФАКТ загрузки — единственный источник отчёта.
+	//
+	// ЧТО БЫЛО СЛОМАНО (живой факт ASTRA-I9, 10:34:28). План хендлера говорил
+	// cpu_only/gpu_layers=0: вердикт memfit считался ДО выгрузки текущей копии,
+	// когда её VRAM ещё была занята (usable_vram_mb=0). Загрузчик после выгрузки
+	// пересчитал раскладку по освободившейся памяти, поднял 13 слоёв на GPU и
+	// отработал штатно. А подтверждение и регистр деградации остались от плана:
+	//
+	//	runAsyncReload: подтверждена деградированная загрузка gpu_layers=0 stage=cpu_only
+	//	model loaded ... gpuLayers=13
+	//
+	// Два разных числа об одной загрузке — балансер читал «на GPU ничего», хотя
+	// 13/32 слоёв работали на карте. Теперь отчёт берётся из фактических
+	// параметров загруженной модели, а расхождение с планом называется явно.
+	appliedOpts := opts
+	appliedKnown := false
+	var info *cppbackend.ModelInfo
+	if got, err := be.GetModel(modelName); err == nil && got != nil {
+		info = got
+		appliedKnown = true
+	}
+	report := reloadReportForR815(opts, info)
+	appliedOpts = report.appliedOptsR815(opts)
+	noteLoadDegradation(modelName, appliedOpts, be)
+	if degradedStage != "" || report.Discrepancy {
+		fields := []interface{}{
+			"name", modelName, "stage", degradedStage,
+			"gpu_layers", report.AppliedGPULayers,
+			"planned_gpu_layers", report.PlannedGPULayers,
+			"n_ctx", report.AppliedNCtx,
+			"planned_n_ctx", report.PlannedNCtx,
+		}
+		if !appliedKnown {
+			fields = append(fields, "applied_params_unknown", true)
+		}
+		if report.Discrepancy {
+			fields = append(fields, "note",
+				"план раскладки и факт разошлись: загрузчик пересчитал слои после выгрузки старой копии; "+
+					"отчёт и регистр деградации считаются по факту (R815)")
+		}
+		logger.Get().Warnw(i18n.T("cppworker.handlers_model_async.degraded_confirmed"), fields...)
 	}
 
 	if balancerReg != nil {

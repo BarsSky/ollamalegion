@@ -452,7 +452,10 @@ def main():
 
     alloc, reserved = cuda_mem_gib()
     summary = {
-        "engine": "qlora",
+        # R849: id движка — как в реестре (internal/trainrun: sft-qlora), а не
+        # историческое «qlora»: run.json должен называть движок так же, как
+        # витрина и карточка задания, иначе один прогон описан двумя именами.
+        "engine": "sft-qlora",
         "method": "sft",
         "base": args.base,
         "dataset": args.dataset,

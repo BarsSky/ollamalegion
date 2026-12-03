@@ -499,3 +499,20 @@ func KindOfRefuse(err error) string {
 	}
 	return ""
 }
+// TestR849_ScriptRecordsCanonicalEngineID — run.json прогона обязан называть
+// движок тем же id, что реестр (sft-qlora). Иначе один прогон описан двумя
+// именами («qlora» в run.json, «sft-qlora» в витрине и карточке), и «чем
+// считали» приходится расшифровывать.
+func TestR849_ScriptRecordsCanonicalEngineID(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docker", "trainer", "sft_qlora.py"))
+	if err != nil {
+		t.Fatalf("скрипт прогона: %v", err)
+	}
+	script := string(raw)
+	if !strings.Contains(script, `"engine": "`+DefaultEngineID+`"`) {
+		t.Errorf("run.json записывает движок не как %q: переименование id реестра разошлось со скриптом", DefaultEngineID)
+	}
+	if strings.Contains(script, `"engine": "qlora"`) {
+		t.Errorf("в скрипте остался исторический id «qlora»")
+	}
+}

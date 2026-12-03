@@ -89,16 +89,21 @@ func main() {
 	}
 	gate := traingate.New(gateSettings, nil)
 
-	engineName := normalizeEngine(*engine)
 	realSettings := trainrun.SettingsFromEnv(func(name string) string { return workersrv.EnvStr(name, "") })
 	realSettings.RunsDir = *runsDir
+	// R845: реестр движков. Он строится ВСЕГДА, даже под mock: витрина обязана
+	// показывать, что этот образ умеет, а чего в нём нет (статусы считаются по
+	// наличию скриптов).
+	registry := trainrun.NewRegistry(realSettings)
+	engineName := normalizeEngine(*engine, registry)
 
 	factory := genapi.TrainFactory(*runsDir, *steps, time.Duration(*delayMs)*time.Millisecond)
-	if engineName == EngineQLora {
-		factory = trainrun.Factory(realSettings)
+	if engineName != EngineMock {
+		registry.SetActive(engineName)
+		factory = registry.Factory()
 	}
 
-	engines := []map[string]any{engineDescriptor(engineName, realSettings)}
+	engines := engineCards(engineName, registry, realSettings)
 
 	// R805: история заданий на томе прогонов. Без этого после перезапуска
 	// воркера WebUI показывал пустой список, а вчерашнее задание отдавало 404 —
@@ -120,8 +125,9 @@ func main() {
 				"engines": engines,
 				"limits": map[string]any{
 					"maxActive": *maxActive,
-					// Настоящий прогон реализует SFT; dpo — фаза A5 плана.
-					"methods": methodsFor(engineName),
+					// Методы активного движка: какие training-методы этот образ
+					// реально считает (dpo появится вместе со своим движком).
+					"methods": methodsFor(engineName, registry),
 					// Потребность прогона в VRAM — её читает гейт и (позже)
 					// страница обучения, чтобы оператор видел, по какому числу
 					// отказывают. Не переименовывать: имя обещано в
@@ -140,16 +146,20 @@ func main() {
 				// политика, а не эвристика (balancing.train, фаза A4).
 				"gpu":    "exclusive",
 				"cancel": "queued+running",
+				// R845: какой движок активен и сколько доступно — без этого
+				// «почему запустился не тот движок» выясняется по логам.
+				"activeEngine": engineName,
+				"enginesReady": countReady(registry),
 			}
 			// R807: на КАКОМ воркере идёт обучение и чем он себя считает. В
 			// установке может быть несколько тренеров (разные хосты/образы), и
 			// оператор обязан видеть, к какому именно он подключился: иначе
 			// «почему у меня старая версия/другие лимиты» выясняется по логам.
 			caps["identity"] = map[string]any{
-				"service": version.Get().Service,
-				"version": version.Get().Version,
-				"imageTag": version.Get().ImageTag,
-				"commit":  version.Get().Commit,
+				"service":   version.Get().Service,
+				"version":   version.Get().Version,
+				"imageTag":  version.Get().ImageTag,
+				"commit":    version.Get().Commit,
 				"buildDate": version.Get().BuildDate,
 			}
 			if host, herr := os.Hostname(); herr == nil {
@@ -235,6 +245,11 @@ func main() {
 	// datasetRoutesR820 забирает себе точные пути (/api/train/datasets*, /api/train/hardware),
 	// всё остальное — включая /health и проверку токена — уходит в genapi.
 	rootHandler := datasetRoutesR820(handler, token, realSettings)
+	// R845: витрина движков — перед контрактом заданий, как и ручки данных:
+	// точные пути /api/train/engines* забирает она, остальное уходит дальше.
+	rootHandler = trainrun.EngineRoutes(rootHandler, registry, func(r *http.Request) bool {
+		return trainerAuthorizedR820(r, token)
+	})
 
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", *port),
@@ -246,10 +261,12 @@ func main() {
 		fmt.Printf("trainer: port=%d runs=%s engine=%s max_active=%d vram_gate=enabled required=%dMb strict=%v headroom=%dMb\n",
 			*port, *runsDir, engineName, *maxActive, gateSettings.RequiredMB, gateSettings.Strict, gateSettings.HeadroomMB)
 	}
-	if engineName == EngineQLora {
-		fmt.Printf("trainer: qlora python=%s script=%s datasets=%s base=%q seq=%d steps=%d\n",
-			realSettings.Python, realSettings.Script, realSettings.DatasetsDir, realSettings.BaseModel,
-			realSettings.SeqLen, realSettings.Steps)
+	if engineName != EngineMock {
+		active, _ := registry.Get(engineName)
+		fmt.Printf("trainer: engine=%s (%s) python=%s script=%s datasets=%s base=%q seq=%d steps=%d\n",
+			active.ID, active.Status, realSettings.Python, realSettings.Script,
+			realSettings.DatasetsDir, realSettings.BaseModel, realSettings.SeqLen, realSettings.Steps)
+		fmt.Printf("trainer: engines ready=%d of %d\n", countReady(registry), len(registry.IDs()))
 	}
 	workersrv.Serve(srv, *verbose)
 }
@@ -298,48 +315,120 @@ func intFromAny(v any) int {
 	}
 	return 0
 }
-func normalizeEngine(v string) string {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case EngineQLora, "real", "sft":
-		return EngineQLora
+
+// normalizeEngine приводит значение env/флага к id движка реестра.
+//
+// R845: допустимы и старые имена (qlora/real/sft → sft-qlora), и id любого
+// движка витрины. Неизвестное значение НЕ становится молча mock: это была бы
+// подмена настоящего прогона синтетикой (см. прежний комментарий ниже).
+func normalizeEngine(v string, reg *trainrun.Registry) string {
+	value := strings.ToLower(strings.TrimSpace(v))
+	switch value {
 	case "", EngineMock:
+		if reg != nil {
+			// Витрина обязана говорить «активен mock»: иначе карточка sft-qlora
+			// выглядит активной, хотя прогоны синтетические.
+			reg.SetActiveID(EngineMock)
+		}
 		return EngineMock
-	default:
-		fmt.Fprintf(os.Stderr, "WARN: неизвестный TRAINER_ENGINE=%q — используется %s (допустимо: %s|%s)\n", v, EngineMock, EngineMock, EngineQLora)
-		return EngineMock
+	case EngineQLora, "real", "sft", "sft-qlora":
+		value = trainrun.DefaultEngineID
 	}
+	if reg != nil {
+		if reg.SetActive(value) {
+			return value
+		}
+	}
+	fmt.Fprintf(os.Stderr, "WARN: неизвестный TRAINER_ENGINE=%q — используется %s (движки: %s|%s)\n",
+		v, EngineMock, EngineMock, strings.Join(regIDs(reg), "|"))
+	return EngineMock
 }
 
-func methodsFor(engine string) []string {
-	if engine == EngineQLora {
-		return []string{"sft"}
+// regIDs — id движков для сообщения (nil-реестр не должен ронять старт).
+func regIDs(reg *trainrun.Registry) []string {
+	if reg == nil {
+		return []string{trainrun.DefaultEngineID}
 	}
-	return []string{"sft", "dpo"}
+	return reg.IDs()
 }
 
-// engineDescriptor — что именно считает прогон. status отражает не «жив ли
-// сервис», а «готова ли обвязка»: для qlora это наличие скрипта в образе.
-func engineDescriptor(engine string, s trainrun.Settings) map[string]any {
-	if engine != EngineQLora {
-		return map[string]any{
+// countReady — сколько движков реально доступно в этом образе.
+func countReady(reg *trainrun.Registry) int {
+	if reg == nil {
+		return 0
+	}
+	ready := 0
+	for _, e := range reg.List() {
+		if e.Status == trainrun.EngineReady {
+			ready++
+		}
+	}
+	return ready
+}
+
+// methodsFor — training-методы активного движка. Для mock сохраняется прежнее
+// поведение (sft+dpo): синтетика проверяет контракт обоих методов.
+func methodsFor(engineName string, reg *trainrun.Registry) []string {
+	if engineName == EngineMock {
+		return []string{"sft", "dpo"}
+	}
+	if reg != nil {
+		if desc, ok := reg.Get(engineName); ok {
+			switch desc.ID {
+			case "dpo":
+				return []string{"dpo"}
+			case "sft-qlora", "sft-full", "pretrain", "distill":
+				return []string{"sft"}
+			}
+			if desc.Kind == "postprocess" {
+				return []string{}
+			}
+		}
+	}
+	return []string{"sft"}
+}
+
+// engineCards — витрина для capabilities.
+//
+// Форма совместима со старой страницей: поле name (= id) она читает как раньше,
+// новые поля (title/teaches/status/requires) добавляются рядом. Так обновление
+// воркера не ломает страницу до её собственного обновления.
+func engineCards(engineName string, reg *trainrun.Registry, s trainrun.Settings) []map[string]any {
+	out := make([]map[string]any, 0, 8)
+	if engineName == EngineMock {
+		out = append(out, map[string]any{
+			"id":      EngineMock,
 			"name":    EngineMock,
 			"kind":    "train",
 			"status":  "ready",
-			"methods": methodsFor(engine),
+			"active":  true,
+			"teaches": "Синтетика: проверяет контракт (очередь, прогресс, отмену, артефакты) без GPU и без весов.",
 			"note":    "костяк: прогон синтетический (шаги + run.json), GPU не нужен",
-		}
+			"methods": methodsFor(EngineMock, reg),
+		})
 	}
-	status := "ready"
-	note := "настоящий прогон: python + transformers + peft + bitsandbytes (QLoRA 4-bit)"
-	if _, err := os.Stat(s.Script); err != nil {
-		status = "missing_script"
-		note = "скрипт прогона не найден в образе: " + err.Error()
+	if reg == nil {
+		return out
 	}
-	return map[string]any{
-		"name":    EngineQLora,
-		"kind":    "train",
-		"status":  status,
-		"methods": methodsFor(engine),
-		"note":    note,
+	for _, desc := range reg.List() {
+		out = append(out, map[string]any{
+			"id":         desc.ID,
+			"name":       desc.ID,
+			"title":      desc.Title,
+			"kind":       desc.Kind,
+			"teaches":    desc.Teaches,
+			"status":     desc.Status,
+			"statusNote": desc.StatusNote,
+			"active":     desc.Active,
+			"custom":     desc.Custom,
+			"methods":    methodsFor(desc.ID, reg),
+			"dataset":    desc.Dataset,
+			"params":     desc.Params,
+			"requires":   desc.Requires,
+			"artifacts":  desc.Artifacts,
+			"docs":       desc.Docs,
+			"command":    desc.Command,
+		})
 	}
+	return out
 }

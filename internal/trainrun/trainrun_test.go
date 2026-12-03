@@ -154,8 +154,18 @@ func TestArgv(t *testing.T) {
 
 // fakeRunner печатает строки прогресса и оставляет артефакты так же, как это
 // сделал бы python: тест проверяет проводку, а не torch.
-func fakeRunner(t *testing.T, steps int) Runner {
+// fakeRunner — поддельный python прогона: шаги PROGRESS, run.json, адаптер.
+//
+// pause — пауза между строками прогресса. Нужна там, где тест наблюдает
+// ПРОМЕЖУТОЧНЫЙ прогресс снаружи (карточка задания): без паузы прогон
+// заканчивается быстрее, чем опрашивающий успевает увидеть хоть один шаг, и
+// тест падает «прогресс не передавался» случайным образом.
+func fakeRunner(t *testing.T, steps int, pause ...time.Duration) Runner {
 	t.Helper()
+	stepPause := time.Duration(0)
+	if len(pause) > 0 {
+		stepPause = pause[0]
+	}
 	return func(_ context.Context, argv []string, stdout, stderr io.Writer) error {
 		outDir := ""
 		for i := 0; i+1 < len(argv); i++ {
@@ -176,6 +186,9 @@ func fakeRunner(t *testing.T, steps int) Runner {
 		for i := 1; i <= steps; i++ {
 			if _, err := stdout.Write([]byte("PROGRESS step=" + strconv.Itoa(i) + "/" + strconv.Itoa(steps) + " loss=1.5 tok_s=100\n")); err != nil {
 				return err
+			}
+			if stepPause > 0 {
+				time.Sleep(stepPause)
 			}
 		}
 		if _, err := stdout.Write([]byte("STAGE saving\n")); err != nil {
@@ -222,7 +235,8 @@ func TestRunThroughStore(t *testing.T) {
 
 	opts := Options{DatasetPath: filepath.Join(s.DatasetsDir, "demo.jsonl"), DatasetName: "demo", Base: s.BaseModel, Method: "sft", Steps: 4, SeqLen: 64, LR: 2e-4, Batch: 1}
 	store.Run(context.Background(), job.ID, func(ctx context.Context, p *genjob.Progress) ([]genjob.Artifact, error) {
-		return Run(ctx, s, opts, p.ID(), p, fakeRunner(t, 4))
+		// Пауза между шагами: тест читает ПРОМЕЖУТОЧНЫЙ прогресс из карточки.
+		return Run(ctx, s, opts, p.ID(), p, fakeRunner(t, 4, 3*time.Millisecond))
 	})
 	close(stop)
 

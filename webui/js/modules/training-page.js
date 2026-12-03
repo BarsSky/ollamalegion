@@ -223,6 +223,10 @@
         if (seq && !seq.value) seq.value = String(c.seqLen || 512);
         var model = byId('trainingModel');
         if (model && !model.value) model.value = 'food-1.5b-v4';
+        // R845: витрина движков. В capabilities она уже есть (engines), поэтому
+        // отдельный запрос к /engines не нужен — страница не зовёт две ручки за
+        // одним и тем же списком.
+        renderEngines(c);
         renderHero(c, lastHardware);
     }
 
@@ -617,11 +621,149 @@
         });
     }
 
+    // --------------------------------------------------- витрина движков (R845)
+    //
+    // ЗАЧЕМ ВИТРИНА, А НЕ ОДНА СТРОКА «ДВИЖОК: SFT-QLORA». Вопрос «какой движок
+    // мне нужен» решается разницей: LoRA против полного fine-tune, SFT против
+    // DPO. Список берётся из /api/v1/train/engines: там же честный статус
+    // (ready/missing_script/planned) и объяснение, чего не хватает. Кнопка
+    // «Проверить» — dry-run: показывает argv и проблемы ДО запуска.
+
+    /**
+     * engineRows — строки витрины из ответа воркера. Возвращает ДАННЫЕ, а не
+     * HTML: тест проверяет их без DOM (webui/tests/training-engines-r845.test.js).
+     */
+    function engineRows(list) {
+        return (list || []).map(function (e) {
+            var requires = e.requires || {};
+            var parts = [];
+            if (requires.vramMb) parts.push('VRAM ~' + requires.vramMb + ' МБ');
+            if (requires.gpu) parts.push('GPU');
+            if ((requires.pythonPackages || []).length) parts.push('python: ' + requires.pythonPackages.join(', '));
+            if (requires.script) parts.push('скрипт ' + requires.script);
+            var formats = ((e.dataset || {}) && (e.dataset || {}).formats) || [];
+            var status = e.status || 'planned';
+            var label = status === 'ready' ? 'готов'
+                : (status === 'planned' ? 'не реализован' : 'нет скрипта в образе');
+            return {
+                id: e.id,
+                title: e.title || e.id,
+                kind: e.kind || 'train',
+                status: status,
+                statusLabel: label,
+                badge: status === 'ready' ? 'badge-success'
+                    : (status === 'planned' ? 'badge-info' : 'badge-error'),
+                teaches: e.teaches || e.note || '',
+                active: !!e.active,
+                methods: e.methods || [],
+                formats: formats,
+                requiresText: parts.join(' · '),
+                note: e.statusNote || e.note || '',
+                canValidate: status === 'ready',
+            };
+        });
+    }
+
+    /** dryRunText — человеческий итог dry-run (argv + проблемы + предупреждения). */
+    function dryRunText(res) {
+        if (!res) return '';
+        var lines = [];
+        lines.push('Проверка ' + res.engine + ': ' + (res.ok ? 'можно запускать' : 'не поедет'));
+        (res.problems || []).forEach(function (p) { lines.push('причина: ' + p); });
+        (res.warnings || []).forEach(function (w) { lines.push('внимание: ' + w); });
+        if (res.plan && (res.plan.argv || []).length) {
+            lines.push('argv: ' + res.plan.argv.join(' '));
+        }
+        if (res.dataset) {
+            lines.push('датасет: ' + (res.dataset.file || '—') + ' · ' + (res.dataset.format || '?') +
+                ' · строк ' + (res.dataset.valid || 0));
+        }
+        return lines.join('\n');
+    }
+
+    /** renderEngines — карточки витрины + общий бейдж «готово N из M». */
+    function renderEngines(data) {
+        var box = byId('trainingEngines');
+        if (!box) return;
+        var rows = engineRows(data && data.engines);
+        if (!rows.length) {
+            box.textContent = 'Воркер не отдал список движков';
+            return;
+        }
+        var badge = byId('trainingEnginesBadge');
+        if (badge) {
+            var ready = rows.filter(function (r) { return r.status === 'ready'; }).length;
+            badge.textContent = ready + ' из ' + rows.length + ' готово';
+            badge.className = 'badge ' + (ready === rows.length ? 'badge-success'
+                : (ready > 0 ? 'badge-warning' : 'badge-error'));
+        }
+        box.innerHTML = rows.map(function (r) {
+            var flags = '';
+            if (r.active) flags += ' <span class="badge badge-success">активен</span>';
+            if (r.methods.length) flags += ' <span class="badge">' + escapeHTML(r.methods.join('/')) + '</span>';
+            var actions = r.canValidate
+                ? ' <button type="button" class="btn btn-sm btn-secondary" data-training-engine="' + escapeHTML(r.id) + '">Проверить</button>'
+                : '';
+            var formats = r.formats.length ? '<div class="form-hint">данные: ' + escapeHTML(r.formats.join(', ')) + '</div>' : '';
+            var note = r.note ? '<div class="form-hint">' + escapeHTML(r.note) + '</div>' : '';
+            return '<div class="training-engine-row" style="padding:8px 0;border-bottom:1px solid var(--border-color,#eee)">' +
+                '<div><strong>' + escapeHTML(r.title) + '</strong> ' +
+                '<span class="badge ' + r.badge + '">' + escapeHTML(r.statusLabel) + '</span>' + flags + actions + '</div>' +
+                '<div class="form-hint">' + escapeHTML(r.teaches) + '</div>' +
+                (r.requiresText ? '<div class="form-hint">требует: ' + escapeHTML(r.requiresText) + '</div>' : '') +
+                formats + note + '</div>';
+        }).join('');
+    }
+
+    /**
+     * dryRunEngine — «Проверить» у карточки. Тело собирается из формы, когда
+     * проверяется АКТИВНЫЙ движок (тогда проверка совпадает с будущим
+     * заданием); у остальных движков полей формы просто нет — воркер объяснит,
+     * чего не хватает, и это честнее выдуманных значений.
+     */
+    function dryRunEngine(id) {
+        var out = byId('trainingEngineDryRun');
+        if (out) out.textContent = 'Проверяю ' + id + '…';
+        var body = { engine: id };
+        var dataset = byId('trainingDataset');
+        var steps = byId('trainingSteps');
+        var seq = byId('trainingSeq');
+        var lr = byId('trainingLr');
+        var model = byId('trainingModel');
+        if (dataset && dataset.value) body.dataset = dataset.value;
+        if (steps && steps.value) body.steps = parseInt(steps.value, 10) || undefined;
+        if (seq && seq.value) body.seq = parseInt(seq.value, 10) || undefined;
+        if (lr && lr.value) body.lr = parseFloat(lr.value) || undefined;
+        if (model && model.value) body.out = model.value;
+        return fetchJSON('/api/v1/train/engines/validate', {
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
+            body: JSON.stringify(body),
+        }).then(function (res) {
+            if (out) out.textContent = dryRunText(res);
+            return res;
+        }).catch(function (e) {
+            if (out) out.textContent = 'Проверка не удалась: ' + e.message;
+            return null;
+        });
+    }
     function init() {
         var form = byId('trainingForm');
         if (form) form.addEventListener('submit', submitJob);
         var logLines = byId('trainingLogLines');
         if (logLines) logLines.addEventListener('change', function () { refreshChartAndLog(); });
+        // R845: «Проверить» у карточки движка — делегирование: строки витрины
+        // перерисовываются опросом capabilities, и обработчик на кнопке исчезал
+        // бы вместе с ней.
+        var enginesBox = byId('trainingEngines');
+        if (enginesBox) {
+            enginesBox.addEventListener('click', function (ev) {
+                var btn = ev.target && ev.target.closest ? ev.target.closest('[data-training-engine]') : null;
+                if (!btn) return;
+                ev.preventDefault();
+                dryRunEngine(btn.getAttribute('data-training-engine'));
+            });
+        }
         window.addEventListener('hashchange', onHashChange);
         registerRefreshProvider();
         refreshCaps().then(function () {
@@ -635,6 +777,15 @@
             refreshCaps().catch(function () { });
         }, CAPS_EVERY_MS);
     }
+
+    // Витрина движков отдаётся наружу ради теста без DOM
+    // (webui/tests/training-engines-r845.test.js): строки и итог dry-run —
+    // чистые функции, их ломают данные, а не разметка.
+    window.TrainingPage = {
+        engineRows: engineRows,
+        dryRunText: dryRunText,
+        dryRunEngine: dryRunEngine
+    };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

@@ -216,6 +216,10 @@ COPY docker/trainer/sft_qlora.py /app/train/sft_qlora.py
 # R844: конвертер parquet → jsonl (используется при загрузке датасета с хаба;
 # путь объявлен в ENV ниже, чтобы воркер и образ не разошлись).
 COPY docker/trainer/parquet_to_jsonl.py /app/train/parquet_to_jsonl.py
+# R845: движок merge-export — слияние LoRA с базой (CPU, пост-обработка). Лежит
+# рядом с sft_qlora.py: реестр движков выводит его путь из каталога
+# TRAINER_SCRIPT, поэтому «доложить скрипт в другое место» — это одна переменная.
+COPY docker/trainer/merge_lora.py /app/train/merge_lora.py
 COPY docker/trainer/seed/ /app/datasets/
 
 # R803: Go-бинарник — здесь, ПОСЛЕ колёс и данных (см. комментарий выше про

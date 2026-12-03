@@ -248,6 +248,7 @@ func ResumableRuns(runsDir string, limit int) []map[string]any {
 	}
 	return out
 }
+
 // resolveResume — проверить и разрешить продолжение с чекпоинта (R806).
 //
 // Проверки — до старта прогона, а не через час: «продолжать нечем» должно
@@ -476,12 +477,37 @@ func Argv(s Settings, opts Options, outDir string) []string {
 	}
 }
 
-// Run — один настоящий прогон: каталог, процесс, прогресс, артефакты.
+// Run — прогон SFT-QLoRA по разобранным Options (совместимость с прежним API).
+// Внутри приводит запуск к общему плану: второй движок не должен заводить
+// вторую копию «лог + прогресс + артефакты».
 func Run(ctx context.Context, s Settings, opts Options, jobID string, p *genjob.Progress, runner Runner) ([]genjob.Artifact, error) {
+	outDir := filepath.Join(s.RunsDir, jobID)
+	plan := EnginePlan{
+		Engine:      DefaultEngineID,
+		Argv:        Argv(s, opts, outDir),
+		OutDir:      outDir,
+		Artifacts:   qloraEngine{}.Descriptor().Artifacts,
+		DatasetPath: opts.DatasetPath,
+		Base:        opts.Base,
+		Steps:       opts.Steps,
+	}
+	return RunPlan(ctx, s, plan, jobID, p, runner)
+}
+
+// runPlan — исполнение плана движка: каталог, процесс, прогресс, артефакты.
+//
+// ЕДИНСТВЕННОЕ МЕСТО, где запускается процесс. Всё, что зависит от движка,
+// приходит в плане (argv и список артефактов); всё, что от него не зависит
+// (лог, progress.jsonl, разбор PROGRESS/STAGE, хвост ошибки), живёт здесь —
+// иначе у второго движка появился бы второй лог с другим форматом.
+func runPlan(ctx context.Context, s Settings, plan EnginePlan, jobID string, p *genjob.Progress, runner Runner) ([]genjob.Artifact, error) {
 	if runner == nil {
 		runner = ExecRunner
 	}
-	outDir := filepath.Join(s.RunsDir, jobID)
+	outDir := plan.OutDir
+	if outDir == "" {
+		outDir = filepath.Join(s.RunsDir, jobID)
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return nil, fmt.Errorf("каталог прогона: %w", err)
 	}
@@ -558,8 +584,7 @@ func Run(ctx context.Context, s Settings, opts Options, jobID string, p *genjob.
 		}
 	}()
 
-	argv := Argv(s, opts, outDir)
-	runErr := runner(runCtx, argv, out, out)
+	runErr := runner(runCtx, plan.Argv, out, out)
 	_ = pw.Close()
 	<-done
 
@@ -576,7 +601,7 @@ func Run(ctx context.Context, s Settings, opts Options, jobID string, p *genjob.
 	if p != nil {
 		p.Set(99, "saving")
 	}
-	return Artifacts(outDir)
+	return collectArtifacts(outDir, plan.Artifacts)
 }
 
 // Artifacts — что прогон оставил на диске. run.json обязателен: без него

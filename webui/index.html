@@ -1706,6 +1706,31 @@
                     </div>
                 </div>
 
+                <!-- R845: витрина движков обучения.
+                     Источник — /api/v1/train/engines (реестр воркера): id, «чему
+                     учит», требования и ЧЕСТНЫЙ статус (ready/missing_script/
+                     planned). Тексты собирает training-page.js с подстановкой
+                     данных, поэтому data-i18n здесь не ставится (иначе ключ затёр
+                     бы значения, как у счётчиков медиа).
+                     data-training-* — делегирование: строки перерисовываются
+                     опросом, и обработчик на кнопке терялся бы вместе с ней. -->
+                <div class="card" id="trainingEnginesCard">
+                    <div class="card-header">
+                        <h3><i class="fas fa-cubes section-icon-i"></i>
+                            <span>Движки обучения</span></h3>
+                        <span class="badge" id="trainingEnginesBadge">-</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="form-hint">Один контракт — разные методы: что каждый
+                            движок изучает, какие данные ему нужны и чего не хватает в
+                            этом образе. Прогон идёт АКТИВНЫМ движком воркера
+                            (переключается TRAINER_ENGINE), поэтому «Проверить» —
+                            это dry-run: собранный argv и проблемы до запуска.</p>
+                        <div id="trainingEngines"></div>
+                        <div id="trainingEngineDryRun" class="form-hint"></div>
+                    </div>
+                </div>
+
                 <div class="training-grid">
                     <div class="card">
                         <div class="card-header">

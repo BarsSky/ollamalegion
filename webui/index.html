@@ -1587,6 +1587,20 @@
                     <div class="card-body">
                         <p class="form-hint" data-i18n="media.hint">Бэкенды media_gen: музыка (WAV) и 3D (GLB). Страница появляется, когда в кластере есть медиа-бэкенд.</p>
                         <div id="mediaBackends"></div>
+                        <!-- R852: выбор бэкенда медиа. До этого страница брала
+                             backends[0] для заданий, артефактов и источников весов,
+                             хотя балансер поддерживает ?backend= во всех админ-ручках
+                             и несколько mediaworker'ов регистрируются одновременно.
+                             data-i18n не ставится: опции собирает media-page.js. -->
+                        <div class="form-row" id="mediaBackendRow" style="display:none">
+                            <div class="form-group">
+                                <label for="mediaBackendSelect">Бэкенд</label>
+                                <select id="mediaBackendSelect" class="form-control"></select>
+                                <div class="form-hint" id="mediaBackendHint">Задания, артефакты и источники
+                                    весов — у выбранного воркера: у разных воркеров свои движки,
+                                    модели и том с весами.</div>
+                            </div>
+                        </div>
                         <!-- R-Media (2026-11-27): счётчики медиа-пула
                              (total/ok/failed/rejected). Источник — поле requests в
                              ответе /api/v1/media/backends: те же числа, что уходят в

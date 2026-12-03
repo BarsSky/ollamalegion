@@ -271,3 +271,31 @@ if (failures.length) {
     process.exit(1);
 }
 console.log('\nOK: ' + passed + ' проверок (media-hf-sources)');
+// ============================================================
+// R852: выбор бэкенда медиа
+// ============================================================
+
+check('backendOptions: id/host/статус и «здоровый»', () => {
+    const opts = MediaPage.backendOptions([
+        { id: 'mediaworker', host: '10.0.0.5', mediaPort: 18096, status: 'healthy' },
+        { id: 'mediaworker-2', host: '10.0.0.6', mediaPort: 18096, status: 'unreachable' },
+    ]);
+    assert.strictEqual(opts.length, 2);
+    assert.strictEqual(opts[0].id, 'mediaworker');
+    assert.strictEqual(opts[0].healthy, true);
+    assert.match(opts[0].label, /mediaworker \(10\.0\.0\.5:18096\)/);
+    assert.strictEqual(opts[1].healthy, false);
+    assert.deepStrictEqual(MediaPage.backendOptions(null), []);
+});
+
+check('selectBackend: сохраняет выбор, иначе первый здоровый', () => {
+    const backends = [
+        { id: 'a', status: 'unreachable' },
+        { id: 'b', status: 'healthy' },
+        { id: 'c', status: 'healthy' },
+    ];
+    assert.strictEqual(MediaPage.selectBackend(backends, 'c'), 'c', 'выбранный бэкенд должен сохраняться');
+    assert.strictEqual(MediaPage.selectBackend(backends, 'gone'), 'b', 'пропавший выбор → первый здоровый');
+    assert.strictEqual(MediaPage.selectBackend([{ id: 'x', status: 'unreachable' }], ''), 'x', 'если здоровых нет — первый');
+    assert.strictEqual(MediaPage.selectBackend([], 'a'), '', 'пустой список → пусто');
+});

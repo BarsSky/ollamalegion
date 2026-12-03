@@ -49,7 +49,65 @@
         if (p) p.style.display = visible ? '' : 'none';
     }
 
-    function renderBackends(backends) {
+    // --------------------------------------------------- выбор бэкенда (R852)
+    //
+    // ДО ЭТОГО страница брала backends[0] для формы, заданий, артефактов и
+    // источников весов, хотя балансер поддерживает ?backend= в каждой
+    // админ-ручке, а mediaworker'ов может быть несколько. Теперь бэкенд
+    // выбирается явно, а capabilities собираются по каждому (агрегат): у разных
+    // воркеров разные движки, модели и том с весами.
+
+    function backendOptions(backends) {
+        return (backends || []).map(function (b) {
+            var host = b.host ? String(b.host) + ':' + (b.mediaPort || '') : '';
+            var status = String(b.status || '');
+            var healthy = status.toLowerCase() === 'healthy';
+            return {
+                id: b.id,
+                host: host,
+                status: status,
+                healthy: healthy,
+                label: (b.id || '') + (host ? ' (' + host + ')' : '') + ' · ' + (status || '?'),
+            };
+        });
+    }
+
+    function selectBackend(backends, wanted) {
+        var opts = backendOptions(backends);
+        if (!opts.length) return '';
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i].id === wanted) return wanted;
+        }
+        var healthy = opts.filter(function (o) { return o.healthy; })[0];
+        return (healthy || opts[0]).id;
+    }
+
+    function selectedBackend(backends) {
+        var list = backends || backendsCache || [];
+        var id = selectedBackendId || selectBackend(list, '');
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === id) return list[i];
+        }
+        return list[0] || null;
+    }
+
+    function renderBackendSelect(backends) {
+        var row = byId('mediaBackendRow');
+        var sel = byId('mediaBackendSelect');
+        if (!sel) return;
+        var opts = backendOptions(backends);
+        if (row) row.style.display = opts.length ? '' : 'none';
+        if (!opts.length) { sel.innerHTML = ''; return; }
+        sel.innerHTML = opts.map(function (o) {
+            return '<option value="' + escapeHTML(o.id) + '">' + escapeHTML(o.label) + '</option>';
+        }).join('');
+        sel.value = selectedBackendId;
+        if (sel.value !== selectedBackendId) {
+            selectedBackendId = opts[0].id;
+            sel.value = selectedBackendId;
+        }
+    }
+    function renderBackends(backends, capsById) {
         var box = byId('mediaBackends');
         if (!box) return;
         if (!backends || !backends.length) {
@@ -57,19 +115,25 @@
             return;
         }
         var rows = backends.map(function (b) {
-            // Бейдж статуса — те же классы, что у списка бэкендов на странице
-            // «Модели» (badge/badge-success|warning|error): раньше был голый
-            // <span class="badge">, и «healthy» и «unreachable» выглядели
-            // одинаково зелёно-серыми.
+            var caps = capsById && capsById[b.id];
+            var summary = '';
+            if (caps && caps.engines) {
+                var models = 0;
+                caps.engines.forEach(function (e) { models += (e.models || []).length; });
+                summary = ' · движков: ' + caps.engines.length + ' · моделей: ' + models;
+            } else {
+                summary = ' · capabilities недоступны';
+            }
+            var mark = selectedBackendId === b.id ? ' · <strong>выбран</strong>' : '';
             return '<div class="media-backend-row">' +
                 '<strong>' + escapeHTML(b.id) + '</strong> ' +
                 '<span style="font-family:monospace">' + escapeHTML(b.host) + ':' + b.mediaPort + '</span> ' +
                 '<span class="badge ' + statusBadgeClass(b.status) + '">' + escapeHTML(b.status) + '</span>' +
+                '<span class="form-hint">' + summary + mark + '</span>' +
                 '</div>';
         });
         box.innerHTML = rows.join('');
     }
-
     // statusBadgeClass — цвет бейджа по состоянию бэкенда/задания. Классы те же,
     // что использует страница «Модели» (app-models.js), чтобы медиа не жило
     // своей палитрой.
@@ -325,6 +389,8 @@
     function refreshFormatOptions(caps) {
         var sel = byId('mediaFormat');
         if (!sel) return;
+        var backendSel = byId('mediaBackendSelect');
+        if (backendSel) backendSel.addEventListener('change', onBackendChange);
         var modelSel = byId('mediaModel');
         var formats = formatsFor(caps, modelSel ? modelSel.value : '');
         var prev = sel.value;
@@ -345,6 +411,8 @@
             box.textContent = '';
             return;
         }
+        var backendSel = byId('mediaBackendSelect');
+        if (backendSel) backendSel.addEventListener('change', onBackendChange);
         var modelSel = byId('mediaModel');
         var value = modelSel ? modelSel.value : '';
         var picked = opts.filter(function (o) { return o.value === value; })[0] || null;
@@ -373,36 +441,55 @@
         }
     }
 
-    /**
-     * loadCapabilities — обновить список моделей. Отдельный запрос, потому что
-     * список бэкендов (gate) не отдаёт модели: у бэкенда их нет, они у движка.
-     */
-    function loadCapabilities(backends) {
-        if (!backends || !backends.length) return Promise.resolve(null);
-        var b = backends[0];
-        return fetchJSON('/api/v1/media/capabilities?backend=' + encodeURIComponent(b.id))
-            .then(function (caps) {
-                capsCache = caps;
-                var sig = capsSignature(caps);
-                if (sig !== lastCapsSignature) {
-                    lastCapsSignature = sig;
-                    renderModelSelect(caps);
-                }
-                refreshFormatOptions(caps);
-                renderModelHint(caps);
-                // Живая проба движков — вторым шагом: список моделей появляется
-                // сразу, а «не отвечает» уточняется, когда проба ответит (до 2 с
-                // на движок; при недоступном движке это и есть ожидание).
-                return loadEngineHealth(b.id);
-            })
-            .catch(function () {
-                // capabilities недоступны (воркер лёг) — форма остаётся на модели
-                // по умолчанию: молчать честнее, чем показать пустой список как
-                // «движков нет».
-                return null;
-            });
+    // applyCaps — применить возможности ОДНОГО бэкенда к форме.
+    function applyCaps(caps) {
+        capsCache = caps;
+        var sig = capsSignature(caps);
+        if (sig !== lastCapsSignature) {
+            lastCapsSignature = sig;
+            renderModelSelect(caps);
+        }
+        refreshFormatOptions(caps);
+        renderModelHint(caps);
     }
 
+    function fetchBackendCaps(id) {
+        return fetchJSON('/api/v1/media/capabilities?backend=' + encodeURIComponent(id));
+    }
+
+    // fetchAllCaps — агрегат: у каждого бэкенда свои движки и модели, и
+    // страница обязана показать их все, а не только первого.
+    function fetchAllCaps(backends) {
+        var requests = (backends || []).map(function (b) {
+            return fetchBackendCaps(b.id).then(function (caps) {
+                capsByBackend[b.id] = caps;
+                return [b.id, caps];
+            }).catch(function () {
+                capsByBackend[b.id] = null;
+                return [b.id, null];
+            });
+        });
+        return Promise.all(requests).then(function (pairs) {
+            var out = {};
+            pairs.forEach(function (p) { out[p[0]] = p[1]; });
+            return out;
+        });
+    }
+
+    /**
+     * loadCapabilities — обновить список моделей для ВЫБРАННОГО бэкенда.
+     */
+    function loadCapabilities(backends) {
+        var b = selectedBackend(backends);
+        if (!b) return Promise.resolve(null);
+        return fetchBackendCaps(b.id)
+            .then(function (caps) {
+                capsByBackend[b.id] = caps;
+                applyCaps(caps);
+                return loadEngineHealth(b.id);
+            })
+            .catch(function () { return null; });
+    }
     /**
      * loadEngineHealth — GET /api/v1/media/engines (админ-прокси с токеном
      * воркера). Ошибка пробы не должна ломать форму: модели уже показаны.
@@ -455,22 +542,43 @@
     function gate() {
         return fetchJSON('/api/v1/media/backends').then(function (data) {
             var backends = (data && data.backends) || [];
+            backendsCache = backends;
             setVisible(backends.length > 0);
-            renderBackends(backends);
-            renderCounters(data && data.requests);
-            // R843: источники весов спрашиваются у ТОГО ЖЕ бэкенда, что и
-            // задания: у разных воркеров разные тома и разные установки.
-            hfBackendId = (backends[0] && backends[0].id) || '';
-            if (hfBackendId) refreshHf();
-            // Список движков/моделей — отдельным запросом к capabilities:
-            // в записи бэкенда моделей нет (они у движка, а не у пула).
-            return loadCapabilities(backends).then(function () { return backends; });
+            // Выбор сохраняется, если бэкенд ещё жив; иначе — первый здоровый.
+            selectedBackendId = selectBackend(backends, selectedBackendId);
+            return fetchAllCaps(backends).then(function (capsById) {
+                renderBackends(backends, capsById);
+                renderBackendSelect(backends);
+                renderCounters(data && data.requests);
+                // R843: источники весов — у ТОГО ЖЕ бэкенда, что и задания.
+                hfBackendId = selectedBackendId;
+                if (hfBackendId) refreshHf();
+                var caps = capsById[selectedBackendId] || null;
+                applyCaps(caps);
+                if (selectedBackendId) loadEngineHealth(selectedBackendId);
+                return backends;
+            });
         }).catch(function () {
             setVisible(false);
+            backendsCache = [];
             return [];
         });
     }
 
+    /** onBackendChange — переключить воркера: перечитать его возможности, задания и веса. */
+    function onBackendChange() {
+        var sel = byId('mediaBackendSelect');
+        if (!sel) return;
+        selectedBackendId = sel.value || '';
+        capsCache = null;
+        lastCapsSignature = null;
+        healthCache = null;
+        hfBackendId = selectedBackendId;
+        renderBackends(backendsCache, capsByBackend);
+        loadCapabilities(backendsCache);
+        refreshHf();
+        refreshJobs();
+    }
     function pollJob(id, backendId, format) {
         var box = byId('mediaJobStatus');
         var result = byId('mediaResult');
@@ -526,7 +634,8 @@
         return fetchJSON('/api/v1/media/backends').then(function (data) {
             var backends = (data && data.backends) || [];
             if (!backends.length) { box.textContent = ''; return; }
-            var b = backends[0];
+            var b = selectedBackend(backends);
+            if (!b) return;
             return fetchJSON('/api/v1/media/jobs?backend=' + encodeURIComponent(b.id)).then(function (list) {
                 var jobs = (list && list.jobs) || [];
                 if (!jobs.length) {
@@ -547,7 +656,7 @@
                         // Формат в подписи: по нему понятно, слушать или скачивать.
                         who += ' · <span class="badge">' + escapeHTML(artFormat || artName) + '</span>';
                         var url = '/api/v1/media/artifacts/' + encodeURIComponent(j.id) + '/' +
-                            encodeURIComponent(artName) + '?backend=' + encodeURIComponent(backends[0].id);
+                            encodeURIComponent(artName) + '?backend=' + encodeURIComponent(b.id);
                         link = ' · <a href="' + url + '" target="_blank" rel="noopener">' +
                             escapeHTML(t('media.open', 'открыть')) + '</a>';
                     }
@@ -570,6 +679,10 @@
     // воркера подставляет сервер (/api/v1/media/hf/*, R222).
 
     var hfBackendId = '';
+    // R852: выбранный медиа-бэкенд. Задания, артефакты и источники весов — у него.
+    var backendsCache = [];
+    var capsByBackend = {};
+    var selectedBackendId = '';
     var hfPollTimer = null;
 
     // formatBytes — размер по-человечески. Округление вниз: «10.0 ГБ» на
@@ -847,8 +960,8 @@
             if (!backend) {
                 // POST через админ-API не возвращает backend: берём первый из списка.
                 return fetchJSON('/api/v1/media/backends').then(function (d) {
-                    var b = (d.backends || [])[0];
-                    return pollJob(job.id, b ? b.id : '', format);
+                    var id = selectBackend((d && d.backends) || [], selectedBackendId);
+                    return pollJob(job.id, id, format);
                 });
             }
             return pollJob(job.id, backend, format);
@@ -878,6 +991,8 @@
         // Смена модели переставляет допустимые форматы (ACE-Step: wav/flac/mp3;
         // mesh-движок: glb). Без этого можно было бы запросить формат, которого
         // у выбранной модели нет, и получить 400 уже после отправки.
+        var backendSel = byId('mediaBackendSelect');
+        if (backendSel) backendSel.addEventListener('change', onBackendChange);
         var modelSel = byId('mediaModel');
         if (modelSel) {
             modelSel.addEventListener('change', function () {
@@ -929,6 +1044,8 @@
         hfActivePull: hfActivePull,
         hfModelRows: hfModelRows,
         hfPullRows: hfPullRows,
-        refreshHf: refreshHf
+        refreshHf: refreshHf,
+        backendOptions: backendOptions,
+        selectBackend: selectBackend
     };
 })();

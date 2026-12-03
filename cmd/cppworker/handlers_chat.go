@@ -1427,6 +1427,13 @@ type toolsStreamRun struct {
 	params             bridge.GenerationParams
 	streamContent      bool
 	reasoningEcho      bool
+	// R827 (2026-12-02): content больше не отдаём до конца хода. Ставится,
+	// когда удержание снято по таймауту (R482), а держало оно ОКНО ВЫЗОВА
+	// инструмента (не размышления): накопленное уже отброшено, и продолжение —
+	// хвост разметки вызова (`</parameter>`, `<parameter=...>`), а не текст
+	// ответа. Живой факт: хвост уходил клиенту как content и сохранялся в
+	// историю следующего хода.
+	contentSealed bool
 }
 
 // startToolsStreamGeneration — начало tools-стрима (R527): дельты content и

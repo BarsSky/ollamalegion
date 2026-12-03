@@ -474,6 +474,45 @@
       jobDetailsEl.style.display = 'none';
     }
   }
+
+  // =====================================================================
+  // R829 (2026-12-03): троттлинг GPU — какие причины карты считать тревогой.
+  //
+  // ЖИВАЯ ЖАЛОБА ОПЕРАТОРА: «в мониторе выскакивает предупреждение о троттлинге
+  // видеокарты при 52 °C — это верно? 52 °C это нормальная температура».
+  //
+  // ЧТО БЫЛО. NVML отдаёт битовую маску причин ограничения частот
+  // (nvmlClocksThrottleReasons). Бит 0 (`gpu_idle`) означает ровно то, что
+  // написано: карта в простое, частоты снижены ШТАТНО (P8, 210 MHz, 21 W — это
+  // нормальный рабочий режим, а не троттлинг). Панель же считала тревогой ЛЮБУЮ
+  // непустую маску: живой стенд отдавал `throttleReasons: 1` →
+  // `["gpu_idle"]` → красный баннер «карта сообщает троттлинг (gpu_idle) при
+  // 51 °C». Температура при этом подаётся верно (51-52 °C совпадает с
+  // nvidia-smi), врала ТРАКТОВКА причины.
+  //
+  // КАК СЧИТАЕМ. Благоприятные причины (idle/настройки частот приложением/
+  // sync boost) — не ограничение производительности железа. Всё остальное
+  // (sw_power_cap, hw_slowdown, hw_thermal_slowdown, hw_power_brake_slowdown) —
+  // факт снижения частот. Неизвестная причина трактуется как троттлинг
+  // (fail-open: лучше показать новую причину, чем молча её проглотить).
+  //
+  // ТЕМ ЖЕ ПРАВИЛОМ ПОЛЬЗУЕТСЯ БАЛАНСЕР: hasThrottleR495 в
+  // internal/balancer/bottleneck_classifier.go исключает 1 (`gpu_idle`) и
+  // 2 (`applications_clocks_setting`) — панель обязана совпадать с ним.
+  var GPU_THROTTLE_BENIGN_R829 = ['gpu_idle', 'applications_clocks_setting', 'display_clocks_setting', 'sync_boost'];
+
+  // splitGpuThrottleReasonsR829 — { active, benign } из списка причин NVML.
+  function splitGpuThrottleReasonsR829(list) {
+    var out = { active: [], benign: [] };
+    (Array.isArray(list) ? list : []).forEach(function(raw) {
+      var r = String(raw == null ? '' : raw).trim();
+      if (!r) return;
+      if (GPU_THROTTLE_BENIGN_R829.indexOf(r.toLowerCase()) >= 0) out.benign.push(r);
+      else out.active.push(r);
+    });
+    return out;
+  }
+
   // R641: экспорт для ui-renderer.js (там — локальные ссылки на эти имена).
   window.MonitorUiPanels = {
     imageBlockOf: imageBlockOf,
@@ -498,6 +537,9 @@
     isMediaBackend: isMediaBackend,
     renderMediaRequests: renderMediaRequests,
     renderAutoPullPanel: renderAutoPullPanel,
-    renderVirtualModels: renderVirtualModels
+    renderVirtualModels: renderVirtualModels,
+    // R829: разбор причин троттлинга GPU (живой дефект «троттлинг при 52 °C»).
+    splitGpuThrottleReasonsR829: splitGpuThrottleReasonsR829,
+    GPU_THROTTLE_BENIGN_R829: GPU_THROTTLE_BENIGN_R829
   };
 })();

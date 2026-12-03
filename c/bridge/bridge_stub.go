@@ -395,6 +395,13 @@ func GetContextSizes(m *ModelHandle) (int, int, error) {
 	return 0, 0, fmt.Errorf("context sizes not available in stub mode (llama_stub)")
 }
 
+// PrefixReuseStatus — R839 (2026-12-03): stub-аналог. В stub-режиме реального
+// префикс-кэша нет, наблюдений тоже — «неизвестно» (false, false), и воркер
+// не включает сжатие истории по auto-режиму.
+func PrefixReuseStatus(m *ModelHandle) (bool, bool) {
+	return false, false
+}
+
 // GetLastGPULayers — R83 §3.2 (2026-09-26): stub-аналог реальной bridge.go
 // функции. В stub-режиме реального offload нет, поэтому всегда -1
 // («неизвестно») — cppworker не должен логировать расхождение плана.

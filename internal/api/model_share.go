@@ -266,6 +266,29 @@ func (j *modelShareJob) snapshot() map[string]interface{} {
 	return out
 }
 
+// shareTargetRefusalR824 — почему узел не может быть ПРИЁМНИКОМ переноса
+// ("" — может).
+//
+// ПОЧЕМУ НЕ ОДИН CanHostOwnModels. У роли donor флаг
+// LB_DONOR_ALLOW_OWN_COPIES=1 разрешает копии на стороне балансера, но воркер
+// такого флага не знает и всё равно отвечает 409: обещать перенос на узел,
+// который его отвергнет, нельзя. Поэтому приёмник запрещён и по роли, и по
+// факту поднятого узла (самометка), и по любому другому «своих копий нельзя»
+// (например, воркер логического бэкенда, R92).
+func (s *Server) shareTargetRefusalR824(backendID string) string {
+	if s == nil || s.proxy == nil || backendID == "" {
+		return ""
+	}
+	mark := s.proxy.DonorMarkR304(backendID)
+	if mark.Donor || mark.SelfDeclaredDonor {
+		return i18n.T("api.model_share.target_donor_refused", backendID)
+	}
+	if !mark.CanHostOwnModels {
+		return i18n.T("api.model_share.target_cannot_host", backendID)
+	}
+	return ""
+}
+
 // shareRequest — тело POST /api/v1/models/share.
 type shareRequest struct {
 	Source    string   `json:"source"`
@@ -327,6 +350,26 @@ func (s *Server) startModelShare(req shareRequest) (*modelShareJob, error) {
 			job.Targets = append(job.Targets, modelShareTarget{
 				BackendID: id, State: shareTargetFailed,
 				Error: i18n.T("api.model_share.target_kind_mismatch", tKind, kind, strings.TrimSpace(errstr(kerr)))})
+			continue
+		}
+		// R824 (2026-12-02): ДОНОР — НЕ ПРИЁМНИК.
+		//
+		// ЖИВОЙ ФАКТ (скриншот диалога «Поделиться моделью»): перенос на
+		// cppworker-cyborg (роль не объявлена, но поднят свой rpc-server) отдал
+		// HTTP 409 donor_cannot_host_models — узел отказывает в импорте, потому
+		// что донор держит только память мастера и своих копий не поднимает.
+		// Проверка стоит ДО открытия потока: гигабайты в приёмник, который
+		// гарантированно откажет, гонять незачем, а оператор обязан прочитать
+		// причину, а не «HTTP 409» из середины переноса.
+		if reason := s.shareTargetRefusalR824(id); reason != "" {
+			job.Targets = append(job.Targets, modelShareTarget{
+				BackendID: id, State: shareTargetFailed,
+				Error: reason,
+				Note:  i18n.T("api.model_share.target_donor_note")})
+			if log := logger.Get(); log != nil {
+				log.Infow("model share: приёмник не принимает модель, перенос не начат",
+					"source", src, "target", id, "model", model, "reason", reason)
+			}
 			continue
 		}
 		job.Targets = append(job.Targets, modelShareTarget{BackendID: id, State: shareTargetPending})
@@ -471,6 +514,19 @@ func (s *Server) shareToOne(ctx context.Context, job *modelShareJob, idx int) {
 		job.Targets[idx].FinishedAt = time.Now()
 		job.mu.Unlock()
 	}()
+
+	// R824: вторая проверка того же запрета, уже в фоновой горутине. Роль или узел
+	// раскладки могли появиться между созданием задания и началом копии (оператор
+	// успевает нажать «сделать донором» за секунды) — и тогда поток ушёл бы в
+	// приёмник, который отвечает 409. Отказ должен быть ДО первого байта.
+	if reason := s.shareTargetRefusalR824(backendID); reason != "" {
+		job.mu.Lock()
+		job.Targets[idx].State = shareTargetFailed
+		job.Targets[idx].Error = reason
+		job.Targets[idx].Note = i18n.T("api.model_share.target_donor_note")
+		job.mu.Unlock()
+		return
+	}
 
 	// Предварительная проверка: если у приёмника модель УЖЕ есть и оператор не
 	// просил перезапись — не гоняем гигабайты зря, помечаем skipped с причиной.

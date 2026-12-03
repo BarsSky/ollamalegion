@@ -1,0 +1,342 @@
+{
+  "version": "R841",
+  "title": "Действия балансера: что ожидается в каком случае",
+  "subtitle": "По этой карте локализуется дефект: находим случай, сверяем ожидание с фактом (лог/поле), идём в код и тест. Жизненный цикл запроса — на соседней вкладке.",
+  "docs": {
+    "tech": "../docs/architecture/balancer-behavior-map.ru.md",
+    "human": "../docs/architecture/balancer-behavior-map.ru.md"
+  },
+  "stages": [
+    { "id": "entry", "title": "1. Вход", "hint": "какой маршрут и какие числа пришли от клиента" },
+    { "id": "guards", "title": "2. Предохранители", "hint": "что отклоняется или воспроизводится до апстрима" },
+    { "id": "route", "title": "3. Выбор бэкенда", "hint": "куда уйдёт запрос и почему" },
+    { "id": "load", "title": "4. Загрузка и окно", "hint": "что грузим, с каким окном и раскладкой" },
+    { "id": "gen", "title": "5. Генерация", "hint": "что держим и что отдаём клиенту" },
+    { "id": "history", "title": "6. История и префикс", "hint": "что попадает в промпт и переиспользуется ли" },
+    { "id": "diag", "title": "7. Диагностика", "hint": "где смотреть факт, а не догадку" }
+  ],
+  "nodes": [
+    {
+      "id": "entry-native",
+      "stage": "entry",
+      "title": "POST /api/chat (Ollama)",
+      "detail": [
+        "Клиент присылает model, messages, stream, options.num_ctx, num_predict, tools[].",
+        "Ожидание: NDJSON-поток; content идёт дельтами, tool_calls — отдельным финальным кадром, done:true + done_reason.",
+        "Cline по умолчанию ходит сюда (провайдер Ollama)."
+      ],
+      "outputs": ["message.content дельтами", "message.thinking (политика R470)", "tool_calls + done_reason"],
+      "code": ["cmd/cppworker/handlers_chat.go: handleChat", "internal/balancer/llamacpp_transport.go: proxyRequestLlamaCpp"],
+      "logs": ["/api/chat stream response summary"],
+      "doc": "§2",
+      "errors": []
+    },
+    {
+      "id": "entry-openai",
+      "stage": "entry",
+      "title": "POST /v1/chat/completions",
+      "detail": [
+        "OpenAI-совместимый маршрут: переводится в нативный запрос тем же путём (tools, stop, num_ctx).",
+        "Ожидание: SSE с delta.content / delta.reasoning_content; tool_calls в delta (один кадр)."
+      ],
+      "outputs": ["SSE: delta.content", "finish_reason", "usage"],
+      "code": ["internal/balancer/llamacpp_translate_req.go", "cmd/cppworker/handlers_openai_chat.go: handleV1ChatCompletions"],
+      "logs": ["handleOpenAIChatCompletions"],
+      "doc": "§2",
+      "errors": []
+    },
+    {
+      "id": "guard-repeat",
+      "stage": "guards",
+      "title": "Повтор того же тела",
+      "detail": [
+        "Ожидание: идемпотентный повтор НЕ считается расхождением; повторная генерация по тому же телу помечается в логе (R758), клиент получает 409 только когда это уже явный цикл.",
+        "Смотреть: repeat_count и first_at/last_at в строке R758."
+      ],
+      "outputs": ["200 (повтор разрешён) либо 409 с числами"],
+      "code": ["internal/balancer/request_repeat_guard.go", "internal/balancer/context_guard.go"],
+      "test": "internal/balancer/disk_load_failure_r758_test.go:: TestR758_RepeatTrackerCountsSameBody",
+      "logs": ["R758: клиент ПОВТОРЯЕТ тот же запрос"],
+      "doc": "§3",
+      "errors": ["409 при явном цикле повторов"]
+    },
+    {
+      "id": "guard-divergence",
+      "stage": "guards",
+      "title": "Расхождение контекста",
+      "detail": [
+        "Балансер помнит ответ ассистента за ход. Если клиент прислал ДРУГОЙ ответ за тот же ход — это assistant_modified.",
+        "Ожидание: 409 assistant_modified с подсказкой и заголовком X-Context-Divergence-Accept (осознанно принять расхождение)."
+      ],
+      "outputs": ["409 assistant_modified {turn_id, hint}", "200 при совпадении или принятом расхождении"],
+      "code": ["internal/balancer/context_guard.go: ctxReasonAssistantModified"],
+      "test": "internal/balancer/context_guard_r765_test.go:: TestR765_SameTurnReplayIsNotDivergence",
+      "logs": ["assistant_modified"],
+      "doc": "§3",
+      "errors": ["409 assistant_modified"]
+    },
+    {
+      "id": "guard-breaker",
+      "stage": "guards",
+      "title": "Circuit breaker загрузки",
+      "detail": [
+        "После серии неудачных загрузок модели на бэкенде балансер не долбит апстрим, а отвечает 503 с Retry-After.",
+        "Ожидание: причина с числами в логе, повтор — после истечения окна."
+      ],
+      "outputs": ["503 + Retry-After"],
+      "code": ["internal/balancer/llamacpp_backend_helpers.go: shouldSkip"],
+      "logs": ["circuit breaker open"],
+      "doc": "§4",
+      "errors": ["503 circuit breaker open"]
+    },
+    {
+      "id": "route-select",
+      "stage": "route",
+      "title": "Выбор бэкенда",
+      "detail": [
+        "Считаются активные запросы и вместимость (max_slots), загрузка, наличие модели и совместимость окна.",
+        "Донор (по роли R304 или по факту узла R824/R828) НЕ выбирается исполнителем: у него нет своей копии модели."
+      ],
+      "outputs": ["backend id в request trace", "503/409 при отсутствии подходящего"],
+      "code": ["internal/balancer/donor_exclusive.go: cannotHostModelR304", "internal/balancer/backend_selector.go"],
+      "test": "internal/balancer/donor_self_declared_r824_test.go:: TestR828_SelfDeclaredDonorIsNotExecutor",
+      "logs": ["selectBackend"],
+      "doc": "§5",
+      "errors": ["409 donor_cannot_host_models", "503 нет живого бэкенда"]
+    },
+    {
+      "id": "route-window",
+      "stage": "route",
+      "title": "Окно клиента против загруженного",
+      "detail": [
+        "Резолвер берёт num_ctx из тела, поднимает до окна слота и НЕ опускает ниже загруженного.",
+        "Ожидание: X-Cpp-Ctx — верхний предел; эффективное окно = min(клиент, загруженное)."
+      ],
+      "outputs": ["X-Cpp-Ctx", "запись ResolveNumCtx в логе"],
+      "code": ["internal/balancer/num_ctx_resolver.go: ResolveNumCtx"],
+      "logs": ["ResolveNumCtx"],
+      "doc": "§5",
+      "errors": ["413 с числами, если окно физически не влезает"]
+    },
+    {
+      "id": "load-lazy",
+      "stage": "load",
+      "title": "Модель не загружена → lazy-load",
+      "detail": [
+        "План считает адаптивная стратегия: тип KV берётся ТОТ ЖЕ, что применит загрузка (эффективный), иначе план считал KV по f16 и резал слои.",
+        "Раскладку слоёв по умолчанию выбирает llama.cpp (gpu_layers=-1): он считает по фактическим буферам, а не по размеру .gguf.",
+        "Ожидание: offloaded N/N (все слои), в логе planned_gpu и auto_gpu=true."
+      ],
+      "outputs": ["/api/models: gpu_layers_actual, offload_degraded", "готовность модели"],
+      "code": ["cmd/cppworker/lazyload.go: chooseLazyLoadWindow", "cmd/cppworker/lazyload_layers_r834.go: lazyLoadAutoLayersR834"],
+      "test": "cmd/cppworker/lazyload_layers_r834_test.go:: TestR834_AutoLayersForFitStages",
+      "logs": ["lazy-load: adaptive SelectStrategy applied"],
+      "doc": "§6",
+      "errors": ["413 insufficient_resources, если не влезает даже в RAM"]
+    },
+    {
+      "id": "load-preflight",
+      "stage": "load",
+      "title": "Нужно БОЛЬШЕЕ окно → reload",
+      "detail": [
+        "Перезагрузка запускается только если prompt + n_predict не влезают в загруженное окно.",
+        "Ожидание: в загрузку уходит gpuLayers -1 (или -2 = AUTO), число слоёв не навязывается балансером."
+      ],
+      "outputs": ["reload target_n_ctx", "новое окно после загрузки"],
+      "code": ["internal/balancer/nctx_reload_execute.go: executeAsyncReload", "internal/balancer/nctx_reload_layers_r835.go: reloadGPULayersR835"],
+      "test": "internal/balancer/nctx_reload_layers_r835_test.go:: TestR835_FitStagesSendAuto",
+      "logs": ["preflightNCtxReload(async): starting reload"],
+      "doc": "§6",
+      "errors": ["reload отклонён, если цель не больше текущего окна"]
+    },
+    {
+      "id": "load-cap",
+      "stage": "load",
+      "title": "Окно выше потолка оператора",
+      "detail": [
+        "CPPWORKER_MAX_N_CTX режет клиентское окно ДО гейта n_ctx, чтобы гейт видел ровно то, что уйдёт в llama.cpp.",
+        "Ожидание: requested_window и applied_window в одной строке лога."
+      ],
+      "outputs": ["applied_window в логе", "окно модели = потолок, если клиент просил больше"],
+      "code": ["cmd/cppworker/nctx_cap_r833.go: applyNCtxCapR833"],
+      "test": "cmd/cppworker/nctx_cap_r833_test.go:: TestR833_ContextSizeCapped",
+      "logs": ["R833: окно загрузки ограничено CPPWORKER_MAX_N_CTX"],
+      "doc": "§6",
+      "errors": []
+    },
+    {
+      "id": "load-offload",
+      "stage": "load",
+      "title": "Не влезает целиком → partial offload",
+      "detail": [
+        "Ожидание: часть слоёв уходит в RAM, и это ВИДНО: gpu_layers_actual < n_layers, offload_degraded=true, offload_note с числами.",
+        "Диагностика: GPU util падает, CPU растёт; префилл замедляется в разы, когда на CPU остаются слои при большом окне."
+      ],
+      "outputs": ["/api/models: gpu_layers_actual, offload_degraded, offload_note", "предупреждение балансера"],
+      "code": ["cmd/cppworker/handlers_model_list.go: handleListModels"],
+      "logs": ["partial GPU offload: model does not fit VRAM"],
+      "doc": "§6",
+      "errors": []
+    },
+    {
+      "id": "gen-stream",
+      "stage": "gen",
+      "title": "Стрим: удержание и печать",
+      "detail": [
+        "Пока в хвосте возможна разметка вызова, content держится; по таймауту/объёму — снимается и НЕ отдаётся как content (R827).",
+        "Ожидание: content = только проза; tool_calls — отдельным кадром; в сводке content_sealed/hold_released."
+      ],
+      "outputs": ["деltas content", "финальный кадр с tool_calls", "сводка хода"],
+      "code": ["cmd/cppworker/handlers_chat_stream_generation.go: releaseHoldIfOverdue"],
+      "test": "cmd/cppworker/chat_stream_hold_seal_r827_test.go",
+      "logs": ["content_sealed"],
+      "doc": "§7",
+      "errors": ["обрыв: stream broken (клиент ушёл)"]
+    },
+    {
+      "id": "gen-tools",
+      "stage": "gen",
+      "title": "Инструменты: формат модели",
+      "detail": [
+        "tools[] уходят в chat template; если шаблон их нарисовал — текстовая преамбула не добавляется.",
+        "Результаты инструментов отдаются НАТИВНО (role=tool → <tool_response>), если шаблон это умеет; плоский вид — только fallback.",
+        "Ожидание в промпте: <tool_response> N раз, без «tool result (…):»."
+      ],
+      "outputs": ["tool_calls в кадре", "промпт с <tool_response>"],
+      "code": ["cmd/cppworker/template_tools.go: tryRenderToolsPromptR434", "cmd/cppworker/tool_history.go: buildTemplateToolHistoryR831"],
+      "test": "cmd/cppworker/tool_history_standalone_r831_test.go:: TestR831_StandaloneTemplateGetsNativeToolResults",
+      "logs": ["R434: prompt rendered with tools in template"],
+      "doc": "§7",
+      "errors": ["шаблон не нарисовал tools → текстовая преамбула"]
+    },
+    {
+      "id": "gen-turn-guard",
+      "stage": "gen",
+      "title": "Ход без вызова после «продолжи»",
+      "detail": [
+        "Для Cline ответ без tool_calls = «задача завершена». Если клиент просит продолжить, а прошлый ход не сделал ни одного вызова — в system добавляется подсказка продолжать вызовом.",
+        "Ремонт постфактум невозможен: на no-thinking пути content уже у клиента (R404)."
+      ],
+      "outputs": ["system с подсказкой (399 байт)", "ход с вызовом вместо «пустого продолжения»"],
+      "code": ["cmd/cppworker/turn_guard_r832.go: turnGuardHintForR832"],
+      "test": "cmd/cppworker/turn_guard_r832_test.go:: TestR832_ContinuationAfterCallelessTurnGetsHint",
+      "logs": ["turn guard hint injected (R832)"],
+      "doc": "§7",
+      "errors": []
+    },
+    {
+      "id": "gen-loop",
+      "stage": "gen",
+      "title": "Повтор одного и того же вызова",
+      "detail": [
+        "Один и тот же вызов (имя + аргументы) разрешён N раз подряд (CPPWORKER_TOOL_LOOP_LIMIT), затем цикл останавливается текстом-объяснением.",
+        "Это защита от цикла, а не лечение причины: причину ищем в истории и промпте."
+      ],
+      "outputs": ["текст-объяснение вместо N-го вызова"],
+      "code": ["cmd/cppworker/tool_loop_guard.go: applyToolLoopGuardR776"],
+      "logs": ["R776: инструмент вызывается повторно с теми же аргументами"],
+      "doc": "§7",
+      "errors": []
+    },
+    {
+      "id": "hist-hygiene",
+      "stage": "history",
+      "title": "Утёкшие хвосты разметки",
+      "detail": [
+        "У сообщений ассистента с tool_calls убираются хвосты разметки вызова и обрывки тел (R830) — иначе модель копирует жанр «тело файла в ответе».",
+        "Границы: проза без tool_calls, system и user не меняются."
+      ],
+      "outputs": ["messages_changed / bytes_removed в логе", "промпт без «ion>» и </parameter> в content"],
+      "code": ["cmd/cppworker/history_hygiene_r830.go: historyHygieneR830"],
+      "test": "cmd/cppworker/history_hygiene_r830_test.go:: TestR830_PureMarkupFragmentDropped",
+      "logs": ["R830: хвосты разметки вызова убраны из истории ассистента"],
+      "doc": "§8",
+      "errors": []
+    },
+    {
+      "id": "hist-compact",
+      "stage": "history",
+      "title": "Сжатие старых тел (auto)",
+      "detail": [
+        "Сжимаются СТАРЫЕ тела вызовов и результаты инструментов; последние 2 вызова не трогаются.",
+        "Режим auto: включается только когда мост уже наблюдал неудачный откат префикса (гибридная память). На обычной attention — выключено, иначе сжатие рвёт кэш."
+      ],
+      "outputs": ["messages_changed / bytes_removed", "промпт короче на тела файлов"],
+      "code": ["cmd/cppworker/history_compact_r838.go: historyCompactEnabledForR838"],
+      "test": "cmd/cppworker/history_compact_r838_test.go:: TestR839_AutoModeByObservedReuse",
+      "logs": ["R838: тела старых вызовов и результаты инструментов сжаты"],
+      "doc": "§8",
+      "errors": []
+    },
+    {
+      "id": "hist-reuse",
+      "stage": "history",
+      "title": "Переиспользование префикс-KV",
+      "detail": [
+        "Мост кэширует токены промпта и на следующем ходе откатывает KV до общего префикса. Обычная attention — откат работает (ход ~0.1 с).",
+        "Гибридная память (qwen35) откат не умеет: каждый ход — полный префилл. Лечится подменным chat-шаблоном (пустой <think> в истории) — R840."
+      ],
+      "outputs": ["reused N of M tokens в логе", "полный префилл при гибридной памяти"],
+      "code": ["c/bridge/bridge.c: bridge_prefix_reuse_status", "cmd/cppworker/chat_template_override_r840.go: chatTemplateOverrideR840"],
+      "test": "cmd/cppworker/chat_template_override_r840_test.go:: TestR840_FileReadAndReload",
+      "logs": ["partial rollback unsupported", "R840: используется ПОДМЕННЫЙ chat-шаблон"],
+      "doc": "§8",
+      "errors": []
+    },
+    {
+      "id": "post-cancel",
+      "stage": "gen",
+      "title": "Клиент ушёл раньше",
+      "detail": [
+        "Отмена клиента должна останавливать генерацию на воркере, а не оставлять её крутиться.",
+        "Ожидание: cancel upstream + освобождение слота; в сводке — duration и bytes."
+      ],
+      "outputs": ["cancel upstream reason=client_cancel"],
+      "code": ["internal/balancer/cancel_upstream.go"],
+      "logs": ["cancel upstream: генерация отменена на воркере"],
+      "doc": "§9",
+      "errors": ["stream ended by client (client_cancel)"]
+    },
+    {
+      "id": "diag-facts",
+      "stage": "diag",
+      "title": "Где смотреть факт",
+      "detail": [
+        "/api/models: ctx, gpu_layers_actual, offload_degraded, kv_cache_type — факт раскладки.",
+        "/api/v1/backends: temperature, throttleReasonsList (gpu_idle — не тревога), activeRequests.",
+        "request trace: duration_ms, first_byte_ms, bytes — где именно задержка."
+      ],
+      "outputs": ["/api/models", "/api/v1/backends", "request trace"],
+      "code": ["cmd/cppworker/handlers_model_list.go: handleListModels", "internal/api/handlers_backends_list.go"],
+      "logs": ["request trace"],
+      "doc": "§9",
+      "errors": []
+    }
+  ],
+  "edges": [
+    { "from": "entry-native", "to": "guard-repeat", "label": "" },
+    { "from": "entry-native", "to": "guard-divergence", "label": "" },
+    { "from": "entry-openai", "to": "guard-repeat", "label": "" },
+    { "from": "guard-repeat", "to": "route-select", "label": "не повтор" },
+    { "from": "guard-divergence", "to": "route-select", "label": "контекст сошёлся" },
+    { "from": "guard-breaker", "to": "route-select", "label": "не заблокирован" },
+    { "from": "route-select", "to": "route-window", "label": "" },
+    { "from": "route-select", "to": "load-lazy", "label": "модели нет" },
+    { "from": "route-window", "to": "load-preflight", "label": "окна мало" },
+    { "from": "route-window", "to": "gen-stream", "label": "окно есть" },
+    { "from": "load-lazy", "to": "load-cap", "label": "окно клиента" },
+    { "from": "load-preflight", "to": "load-cap", "label": "" },
+    { "from": "load-cap", "to": "load-offload", "label": "не влезает целиком" },
+    { "from": "load-offload", "to": "gen-stream", "label": "загружено" },
+    { "from": "gen-stream", "to": "gen-tools", "label": "tools[]" },
+    { "from": "gen-stream", "to": "gen-turn-guard", "label": "продолжение" },
+    { "from": "gen-tools", "to": "gen-loop", "label": "повтор вызова" },
+    { "from": "gen-stream", "to": "post-cancel", "label": "клиент ушёл" },
+    { "from": "gen-tools", "to": "hist-hygiene", "label": "следующий ход" },
+    { "from": "hist-hygiene", "to": "hist-compact", "label": "" },
+    { "from": "hist-compact", "to": "hist-reuse", "label": "" },
+    { "from": "hist-reuse", "to": "gen-stream", "label": "промпт собран" },
+    { "from": "gen-stream", "to": "diag-facts", "label": "факт" },
+    { "from": "hist-reuse", "to": "diag-facts", "label": "факт" }
+  ]
+}

@@ -43,6 +43,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -143,6 +144,109 @@ func analyzeTemplateToolCaps(src string) templateToolCaps {
 // Seed-OSS и LFM2.5-8B-A1B читают tool_calls, но результатов не рисуют).
 func usesStructuredToolHistory(caps templateToolCaps) bool {
 	return caps.StructuredCalls && !caps.StandaloneTool && caps.ConsumesToolResults
+}
+
+// buildTemplateToolHistoryR831 — история для НАТИВНОГО рендерера
+// (common_chat_templates_apply): выбирает форму по возможностям шаблона.
+//
+// ЖИВОЙ ДЕФЕКТ (Cline → Qwen3.8-9B, стенд 2026-12-03). Шаблон qwen35 рисует
+// role="tool" сам:
+//
+//	{%- elif message.role == "tool" %}
+//	    {{- '<|im_start|>user' }} … '<tool_response>' + content + '</tool_response>' …
+//
+// но в промпте результаты инструментов выглядели так:
+//
+//	<|im_start|>user
+//	tool result (run_commands): [{"query":"mkdir -p …
+//
+// Причина: `usesStructuredToolHistory` требует `!StandaloneTool`, поэтому
+// Qwen уходил в `buildLegacyToolHistory`, а тот флэттит результат в user-текст
+// с нашим префиксом. Логика legacy рассчитана на НИЗКОУРОВНЕВЫЙ
+// llama_chat_apply_template, который про role="tool" не знает; нативный
+// minja-рендерер (tool_format=2) его знает и нарисовал бы <tool_response> —
+// ровно тот формат, на котором модель обучалась (его же ждёт и
+// multi_step_tool-логика шаблона).
+//
+// Поэтому форма выбирается по РЕНДЕРЕРУ: этот вход только для нативного пути.
+// Для низкоуровневого fallback вызывающий по-прежнему берёт
+// buildLegacyToolHistory.
+func buildTemplateToolHistoryR831(msgs []chatMessage, caps templateToolCaps) []bridge.ChatMessage {
+	if usesStructuredToolHistory(caps) {
+		return buildNativeToolHistory(msgs, caps)
+	}
+	if caps.StandaloneTool && standaloneToolResultsEnabledR831() {
+		return buildStandaloneToolHistoryR831(msgs, caps)
+	}
+	return buildLegacyToolHistory(msgs, caps)
+}
+
+// standaloneToolResultsEnabledR831 — рубильник CPPWORKER_TOOL_RESULTS=legacy
+// возвращает прежний плоский вид (на случай шаблона, который объявляет роль tool,
+// но рисует её неверно).
+func standaloneToolResultsEnabledR831() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_TOOL_RESULTS"))) {
+	case "legacy", "flat", "off", "0", "false", "no":
+		return false
+	}
+	return true
+}
+
+// buildStandaloneToolHistoryR831 — assistant как текст с XML вызова (R475, форма
+// модели), результат инструмента — СТРУКТУРНО role="tool" без нашего префикса:
+// обёртку <tool_response> нарисует шаблон.
+func buildStandaloneToolHistoryR831(msgs []chatMessage, caps templateToolCaps) []bridge.ChatMessage {
+	out := make([]bridge.ChatMessage, 0, len(msgs))
+	var pendingIDs, pendingNames []string
+	pendingUsed := 0
+
+	for _, m := range msgs {
+		switch m.Role {
+		case "assistant":
+			content := m.Content
+			if len(m.ToolCalls) > 0 {
+				if block := legacyToolCallsText(m.ToolCalls, caps); block != "" {
+					if content != "" {
+						content = content + "\n" + block
+					} else {
+						content = block
+					}
+				}
+			}
+			pendingIDs = pendingIDs[:0]
+			pendingNames = pendingNames[:0]
+			for i, call := range m.ToolCalls {
+				id := strings.TrimSpace(call.ID)
+				if id == "" {
+					id = fmt.Sprintf("call_%d", i)
+				}
+				pendingIDs = append(pendingIDs, id)
+				pendingNames = append(pendingNames, call.Function.Name)
+			}
+			pendingUsed = 0
+			out = append(out, bridge.ChatMessage{Role: m.Role, Content: content})
+		case "tool":
+			id := strings.TrimSpace(m.ToolCallID)
+			name := toolMessageName(m)
+			if id == "" && pendingUsed < len(pendingIDs) {
+				id = pendingIDs[pendingUsed]
+				if name == "" && pendingUsed < len(pendingNames) {
+					name = pendingNames[pendingUsed]
+				}
+				pendingUsed++
+			}
+			// Без id (клиент не прислал связку) результат всё равно отдаём
+			// ролью tool: шаблон Qwen рисует <tool_response> независимо от id.
+			out = append(out, bridge.ChatMessage{
+				Role:       "tool",
+				Content:    m.Content,
+				ToolCallID: id,
+			})
+		default:
+			out = append(out, bridge.ChatMessage{Role: m.Role, Content: m.Content})
+		}
+	}
+	return out
 }
 
 // resetTemplateToolCapsCache — сброс кэша (нужен при смене модели/перезагрузке

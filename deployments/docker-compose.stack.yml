@@ -950,6 +950,25 @@ services:
       # одним куском (живой случай: Qwen3.8-27B). 0 = сторож выключен.
       - CPPWORKER_TOOLS_HOLD_MAX_SEC=${CPPWORKER_TOOLS_HOLD_MAX_SEC:-20}
       - CPPWORKER_TOOLS_HOLD_MAX_BYTES=${CPPWORKER_TOOLS_HOLD_MAX_BYTES:-32768}
+      # R830: гигиена истории ассистента (хвосты разметки вызова из прошлых
+      # ответов). Пусто = включена; off — выключить.
+      - CPPWORKER_HISTORY_HYGIENE=${CPPWORKER_HISTORY_HYGIENE:-}
+      # R831: форма результата инструмента в нативном рендерере. Пусто =
+      # role="tool" для шаблонов с <tool_response>; legacy — плоский вид.
+      - CPPWORKER_TOOL_RESULTS=${CPPWORKER_TOOL_RESULTS:-}
+      # R832: подсказка на ход-«пустое продолжение» (клиент просит продолжить,
+      # прошлый ход без вызова). Пусто = включена; off — выключить.
+      - CPPWORKER_TURN_GUARD=${CPPWORKER_TURN_GUARD:-}
+      # R833: потолок окна загрузки. Клиентский num_ctx выше потолка режется при
+      # загрузке (живой замер: 65536 → 30/34 слоя и 169 с до первого контента;
+      # 32768 → 34/34 и 5.8 с). 0/пусто = без потолка.
+      # R838: сжатие старых тел вызовов/результатов в истории (гибридная память
+      # не переиспользует префикс-KV, и тела файлов стоят десятки секунд на ход).
+      # R840: ПОДМЕННЫЙ chat-шаблон (A/B «выравнивание <think> в истории»).
+      # Пусто = шаблон из GGUF. Файл внутри контейнера, формат Jinja.
+      - CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE=${CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE:-}
+      - CPPWORKER_HISTORY_COMPACT=${CPPWORKER_HISTORY_COMPACT:-}
+      - CPPWORKER_MAX_N_CTX=${CPPWORKER_MAX_N_CTX:-}
       # R783: бюджет ответа при ВКЛЮЧЁННЫХ размышлениях. Размышления тратят тот
       # же num_predict и идут первыми, поэтому клиентский «короткий» бюджет даёт
       # не короткий ответ, а пустой. MIN поднимает бюджет до минимума (0 —

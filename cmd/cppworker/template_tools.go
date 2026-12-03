@@ -82,11 +82,11 @@ func tryRenderToolsPromptR434(
 
 	render := func(history []bridge.ChatMessage, enableThinking bool) (string, bool, bool, int, error) {
 		return safeApplyChatTemplateWithTools(
-			modelName, "" /* chatTemplateOverride */, history, string(toolsJSON),
+			modelName, chatTemplateOverrideR840(), history, string(toolsJSON),
 			enableThinking, true /* addGenerationPrompt */)
 	}
 
-	history := buildNativeToolHistory(msgs, caps)
+	history := buildTemplateToolHistoryR831(msgs, caps)
 	prompt, supportsThinking, rendered, toolFormat, err := render(history, reasoningEnabled)
 	if err != nil && usesStructuredToolHistory(caps) {
 		// Шаблон заявил структурные tool_calls, но отрендерить их отказался
@@ -116,7 +116,7 @@ func tryRenderToolsPromptR434(
 	if reasoningEnabled && !supportsThinking {
 		msgs2 := upsertSystemMessage(msgs, injectThinkingInstructionWithLang(
 			extractSystemFromMessages(msgs), lang))
-		prompt2, _, rendered2, format2, err2 := render(buildNativeToolHistory(msgs2, caps), false)
+		prompt2, _, rendered2, format2, err2 := render(buildTemplateToolHistoryR831(msgs2, caps), false)
 		if err2 == nil && prompt2 != "" && rendered2 {
 			logger.Get().Infow("R434: prompt rendered with tools in template + soft thinking instruction",
 				"model", modelName, "tools", len(tools), "prompt_len", len(prompt2),

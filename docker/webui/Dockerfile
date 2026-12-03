@@ -141,6 +141,8 @@ COPY webui/favicon.ico .
 COPY webui/docs/ ./docs/
 COPY docs/architecture/request-lifecycle.md ./docs/architecture/
 COPY docs/architecture/request-lifecycle.ru.md ./docs/architecture/
+# R841: вторая схема — «Действия балансера» (вкладка рядом с жизненным циклом).
+COPY docs/architecture/balancer-behavior-map.ru.md ./docs/architecture/
 
 # === R83 (2026-09-25): единый токен cache-busting на образ ===
 #

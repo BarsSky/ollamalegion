@@ -191,7 +191,8 @@
         if (!state.query) return false;
         var q = state.query.toLowerCase();
         var hay = [n.title, n.stage, (n.detail || []).join(' '), (n.outputs || []).join(' '),
-            (n.code || []).join(' '), (n.errors || []).join(' '), n.doc || ''].join(' ').toLowerCase();
+            (n.code || []).join(' '), (n.errors || []).join(' '), n.test || '',
+            (n.logs || []).join(' '), n.doc || ''].join(' ').toLowerCase();
         return hay.indexOf(q) >= 0;
     }
 
@@ -281,6 +282,21 @@
             var code = el('ul', 'scheme-insp-code');
             n.code.forEach(function (c) { code.appendChild(el('li', '', c)); });
             box.appendChild(code);
+        }
+        // R841: у схемы «Действия балансера» у каждого случая есть проверка
+        // (тест) и маркеры в логе. По ним ожидание сверяется с фактом, не читая
+        // весь код: тест — что поведение закреплено, маркер — что видно в логе.
+        if (n.test) {
+            box.appendChild(el('div', 'scheme-insp-section', 'Проверка'));
+            var testUl = el('ul', 'scheme-insp-code');
+            testUl.appendChild(el('li', '', n.test));
+            box.appendChild(testUl);
+        }
+        if (n.logs && n.logs.length) {
+            box.appendChild(el('div', 'scheme-insp-section', 'Маркеры в логе'));
+            var logUl = el('ul', 'scheme-insp-code');
+            n.logs.forEach(function (l) { logUl.appendChild(el('li', '', l)); });
+            box.appendChild(logUl);
         }
         if (n.doc) {
             var docLink = el('a', 'scheme-insp-doc', 'Техдокумент: ' + n.doc);
@@ -427,18 +443,81 @@
         stage.innerHTML = '<div class="scheme-error">' + msg + '</div>';
     }
 
-    function boot() {
-        bindPanZoom();
-        fetch('docs/scheme.json', { cache: 'no-store' })
+    // R841: на странице две схемы (жизненный цикл запроса и действия балансера).
+    // Переключатель — кнопки с data-scheme; данные грузятся по требованию и
+    // кэшируются, чтобы возврат на вкладку был мгновенным.
+    var schemeCache = {};
+    var tabsWired = false;
+
+    function setActiveTab(btn) {
+        var tabs = document.querySelectorAll('[data-scheme]');
+        for (var i = 0; i < tabs.length; i++) {
+            var active = tabs[i] === btn;
+            tabs[i].classList.toggle('is-active', active);
+            tabs[i].setAttribute('aria-selected', active ? 'true' : 'false');
+        }
+    }
+
+    function resetView() {
+        state.selected = null;
+        state.query = '';
+        var search = document.getElementById('schemeSearch');
+        if (search) search.value = '';
+        var box = document.getElementById('schemeInspector');
+        if (box) { box.classList.remove('is-open'); box.innerHTML = ''; }
+    }
+
+    function loadScheme(url, btn) {
+        setActiveTab(btn);
+        resetView();
+        if (schemeCache[url]) {
+            render(schemeCache[url]);
+            try { history.replaceState(null, '', '#' + url.split('/').pop().replace('.json', '')); } catch (e) {}
+            return;
+        }
+        fetch(url, { cache: 'no-store' })
             .then(function (r) {
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return r.json();
             })
-            .then(render)
+            .then(function (data) {
+                schemeCache[url] = data;
+                render(data);
+                try { history.replaceState(null, '', '#' + url.split('/').pop().replace('.json', '')); } catch (e) {}
+            })
             .catch(function (e) {
-                fail('Не удалось загрузить схему (docs/scheme.json): ' + (e && e.message ? e.message : e) +
+                fail('Не удалось загрузить схему (' + url + '): ' + (e && e.message ? e.message : e) +
                     '. В образе нет файла схемы — обновите WebUI.');
             });
+    }
+
+    function boot() {
+        bindPanZoom();
+        var tabs = document.querySelectorAll('[data-scheme]');
+        if (!tabs.length) {
+            // Старое поведение: одна схема, без переключателя.
+            loadScheme('docs/scheme.json', null);
+            return;
+        }
+        if (!tabsWired) {
+            tabsWired = true;
+            for (var i = 0; i < tabs.length; i++) {
+                (function (btn) {
+                    btn.addEventListener('click', function () {
+                        loadScheme(btn.getAttribute('data-scheme'), btn);
+                    });
+                })(tabs[i]);
+            }
+        }
+        // Прямая ссылка: #balancer открывает вторую схему, иначе — первая.
+        var want = (typeof location !== 'undefined' && location.hash ? location.hash.replace('#', '') : '');
+        var initial = tabs[0];
+        if (want) {
+            for (var j = 0; j < tabs.length; j++) {
+                if (tabs[j].getAttribute('data-scheme').indexOf(want) >= 0) { initial = tabs[j]; break; }
+            }
+        }
+        loadScheme(initial.getAttribute('data-scheme'), initial);
     }
 
     if (document.readyState === 'loading') {

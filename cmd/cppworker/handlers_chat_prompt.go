@@ -158,6 +158,21 @@ var chatPromptNoThinkingFn = buildChatPromptNoThinkingR406
 // buildChatPromptWithOptions — сборка промпта с per-request опциями (R66b):
 // think (reasoning on/off для одного запроса) и format:"json".
 func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatPromptOptions) (string, error) {
+	// R830 (2026-12-03): ГИГИЕНА ИСТОРИИ — до всех подсказок и до рендера.
+	//
+	// История клиента хранит ответы, которые прошлые сборки отдали с утёкшей
+	// разметкой вызова в content (msg 6/8/14 живого дампа). Модель получала их в
+	// каждом промпте, копировала жанр «тело файла в ответе» и в двух ходах
+	// подряд закончила заголовком без вызова — для Cline это «задача завершена».
+	// Чистим ТОЛЬКО сообщения ассистента с tool_calls (там content не был
+	// ответом), см. history_hygiene_r830.go. Ставим ПЕРВЫМ блоком: R445/R455/
+	// R457 читают ту же историю и не должны находить в ней утёкшие хвосты.
+	msgs = historyHygieneR830(msgs, modelName)
+	// R838 (2026-12-03): сжатие СТАРЫХ тел вызовов и результатов инструментов.
+	// На гибридной памяти каждый ход префиллит всю историю, а тела файлов
+	// (в живом дампе 71827 символов у одного editor) уже лежат на диске клиента.
+	msgs = historyCompactR838(msgs, modelName)
+
 	// Извлекаем system промпт (если есть)
 	system := extractSystemFromMessages(msgs)
 	lang := detectPrimaryLanguage(msgs)
@@ -255,6 +270,22 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 			"file_body_answer", fileBodyAnswerHintR457(msgs) != "")
 	}
 
+	// R832 (2026-12-03): ХОД-«ПУСТОЕ ПРОДОЛЖЕНИЕ» — УПРЕЖДАЮЩАЯ ПОДСКАЗКА.
+	//
+	// ЖИВОЙ ДЕФЕКТ (Cline → Qwen3.8-9B, без размышлений): после успешного
+	// editor модель ответила заголовком без вызова, done_reason=stop. Для Cline
+	// ход без вызова = «задача завершена», хотя работа не сделана. Ремонт после
+	// факта невозможен: на no-thinking пути content уже ушёл клиенту, повтор
+	// отклоняется (R404 «stream already started»), поэтому подсказка идёт ДО
+	// генерации и только когда клиент просит продолжить, а прошлый ход не
+	// сделал ни одного вызова.
+	//
+	// МЕСТО ВАЖНО: до рендера tools[] (иначе шаблон не увидит подсказку в
+	// system) и после R455/R457 — те блоки тоже дописывают system.
+	if len(opts.Tools) > 0 {
+		msgs, system = injectTurnGuardHintR832(msgs, system, modelName, true)
+	}
+
 	if len(opts.Tools) > 0 {
 		if mode := templateToolsMode(); mode == templateToolsNative {
 			if prompt, ok := tryRenderToolsPromptR434(modelName, msgs, opts.Tools, lang, reasoningEnabled); ok {
@@ -336,7 +367,7 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 		// вызов, и результат инструмента; на паре role+content результат
 		// терялся целиком и модель просила «подождать вывод».
 		nativePrompt, supportsThinking, err = safeApplyChatTemplateWithThinking(
-			modelName, "" /* chatTemplateOverride */, buildNativeToolHistory(msgs, caps),
+			modelName, chatTemplateOverrideR840(), buildTemplateToolHistoryR831(msgs, caps),
 			true /* enableThinking */, true, /* addGenerationPrompt */
 		)
 		if err != nil && err != bridge.ErrNoChatTemplate && usesStructuredToolHistory(caps) {

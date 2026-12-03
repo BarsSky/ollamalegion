@@ -325,6 +325,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// R522 (§8.3.3): та же проверка финального окна, что и в handleLoadModel.
+	applyNCtxCapR833(&opts, req.Name)
 	gateNCtx, gateSlots := loadWindowForGate(opts)
 	if gateNCtx != opts.ContextSize {
 		logger.Get().Warnw("R522: гейт n_ctx проверяет ФИНАЛЬНОЕ окно, а не исходное",

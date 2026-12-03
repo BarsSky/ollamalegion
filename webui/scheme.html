@@ -34,6 +34,13 @@
         <a class="scheme-link" href="index.html#settings">← В настройки</a>
     </header>
 
+    <div class="scheme-tabs" role="tablist" aria-label="Схемы">
+        <button type="button" class="scheme-tab is-active" role="tab" aria-selected="true"
+                data-scheme="docs/scheme.json">Жизненный цикл запроса</button>
+        <button type="button" class="scheme-tab" role="tab" aria-selected="false"
+                data-scheme="docs/scheme-balancer.json">Действия балансера</button>
+    </div>
+
     <div class="scheme-toolbar">
         <input type="search" id="schemeSearch" placeholder="Поиск по шагам: окно, usage, finish_reason, отказ…" autocomplete="off">
         <button type="button" id="schemeZoomOut" title="Уменьшить">−</button>

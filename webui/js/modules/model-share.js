@@ -30,28 +30,70 @@
     }
 
     /**
+     * targetBlock — почему бэкенд НЕ может быть приёмником ('' = может).
+     *
+     * R824 (2026-12-02). «Поделиться моделью» предлагала приёмником узел,
+     * который считает себя донором: перенос начинался и падал
+     * `HTTP 409 donor_cannot_host_models`. Донор держит только память мастера —
+     * слои модели ему передаёт мастер через rpc-server, файл копии на нём не
+     * нужен вовсе. Поэтому такой узел не выбирается целью, а причина называется
+     * прямо в окне.
+     *
+     * Три источника запрета, и они называются по-разному, потому что советы
+     * оператору разные:
+     *   donor_role — роль donor объявлена в панели: снять роль, если узел
+     *                должен держать модели сам;
+     *   donor_fact — роль не объявлена, но на узле поднят свой узел раскладки
+     *                (rpc-server): погасить узел в карточке бэкенда;
+     *   cannot_host — узел не имеет права держать свои копии по другой причине
+     *                (например, воркер логического бэкенда).
+     */
+    function targetBlock(backend) {
+        if (!backend) return '';
+        var role = String(backend.role || '').toLowerCase();
+        if (backend.donor === true || role === 'donor') return 'donor_role';
+        if (backend.donorSelfDeclared === true) return 'donor_fact';
+        if (backend.canLoadOwnModels === false) return 'cannot_host';
+        return '';
+    }
+
+    /**
+     * splitTargets — разделить бэкенды кластера на пригодные цели и запрещённые.
+     *
+     * Запрещённые не прячутся: оператор обязан видеть, ПОЧЕМУ единственный
+     * соседний узел не приёмник, иначе «переносить некуда» читается как поломка
+     * интерфейса.
+     */
+    function splitTargets(all, sourceId, sourceKind) {
+        var list = all || [];
+        var kind = sourceKind || '';
+        if (!kind) {
+            for (var i = 0; i < list.length; i++) {
+                if (list[i] && list[i].id === sourceId) { kind = kindOf(list[i]); break; }
+            }
+        }
+        var candidates = [];
+        var blocked = [];
+        list.forEach(function (b) {
+            if (!b || !b.id || b.id === sourceId) return;
+            if (kind && kindOf(b) !== kind) return;
+            var why = targetBlock(b);
+            if (why) blocked.push({ id: b.id, reason: why });
+            else candidates.push(b);
+        });
+        return { candidates: candidates, blocked: blocked };
+    }
+
+    /**
      * candidateBackends — куда можно перенести модель: тот же тип, что у
-     * источника, и это не сам источник.
+     * источника, это не сам источник и узел не донор.
      *
      * ПОЧЕМУ ПО ТИПУ: у image-воркера bundle-каталог, у текстового — файл .gguf;
      * перенос между разными типами невозможен технически, и предлагать такой
      * выбор значило бы обещать невыполнимое.
      */
     function candidateBackends(all, sourceId, sourceKind) {
-        var list = all || [];
-        var kind = sourceKind || '';
-        if (!kind) {
-            // Тип источника известен не всегда (вызывающий может передать только
-            // id) — берём его из самого списка бэкендов, иначе фильтр по типу
-            // молча не применился бы и в цели попали бы несовместимые узлы.
-            for (var i = 0; i < list.length; i++) {
-                if (list[i] && list[i].id === sourceId) { kind = kindOf(list[i]); break; }
-            }
-        }
-        return list.filter(function (b) {
-            if (!b || !b.id || b.id === sourceId) return false;
-            return kind ? kindOf(b) === kind : true;
-        });
+        return splitTargets(all, sourceId, sourceKind).candidates;
     }
 
     /** buildShareRequest — тело POST /api/v1/models/share. */
@@ -228,7 +270,7 @@
     // модальное окно
     // ============================================================
 
-    var state = { job: null, timer: null, targets: [], opts: null };
+    var state = { job: null, timer: null, targets: [], blocked: [], opts: null };
 
     function byId(id) {
         return (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
@@ -276,13 +318,52 @@
         if (closeBtn) closeBtn.addEventListener('click', close);
     }
 
-    function renderTargetPicker(box, candidates) {
+    /**
+     * blockedReasonText — человеческая причина, почему цель не приёмник.
+     *
+     * Разные причины — разные действия оператора: снять роль, погасить узел
+     * раскладки или выбрать другой узел вообще.
+     */
+    function blockedReasonText(reason) {
+        switch (String(reason || '')) {
+            case 'donor_role':
+                return t('share.blocked_donor_role',
+                    'роль donor: донор мастера держит только его память и своих копий моделей не поднимает');
+            case 'donor_fact':
+                return t('share.blocked_donor_fact',
+                    'на узле поднят узел раскладки (rpc-server): он донор по факту и своих копий не держит');
+            case 'cannot_host':
+                return t('share.blocked_cannot_host',
+                    'узел не имеет права держать свои копии моделей');
+            default:
+                return '';
+        }
+    }
+
+    function renderTargetPicker(box, candidates, blocked) {
         var body = byId('shareBody');
         if (!body) return;
+        var blockedList = blocked || [];
+        var blockedHtml = blockedList.map(function (b) {
+            return '<div class="share-blocked" style="display:flex;gap:8px;align-items:flex-start;padding:4px 0;' +
+                'font-size:var(--font-size-sm);color:var(--text-muted,#666);">' +
+                '<span style="flex:0 0 auto;">⛔</span>' +
+                '<span><strong>' + esc(b.id) + '</strong> — ' + esc(blockedReasonText(b.reason)) + '</span>' +
+            '</div>';
+        }).join('');
         if (!candidates.length) {
-            body.innerHTML = '<div style="font-size:var(--font-size-sm);">' +
-                esc(t('share.no_targets', 'Других бэкендов того же типа в кластере нет — переносить некуда.')) +
-                '</div>';
+            // R824: пустой список целей обязан называть причину. Раньше здесь
+            // стояло «других бэкендов того же типа нет», и когда соседний узел
+            // БЫЛ, но донором, текст врал.
+            var emptyText = blockedList.length
+                ? t('share.no_available_targets', 'Подходящих приёмников нет — переносить некуда.')
+                : t('share.no_targets', 'Других бэкендов того же типа в кластере нет — переносить некуда.');
+            body.innerHTML =
+                '<div style="font-size:var(--font-size-sm);">' + esc(emptyText) + '</div>' +
+                (blockedHtml
+                    ? '<div style="font-size:var(--font-size-sm);margin-top:8px;">' +
+                        esc(t('share.blocked_hint', 'Приёмниками не могут быть:')) + '</div>' + blockedHtml
+                    : '');
             return;
         }
         var rows = candidates.map(function (b) {
@@ -296,6 +377,10 @@
         body.innerHTML =
             '<div style="font-size:var(--font-size-sm);margin-bottom:6px;">' + esc(t('share.pick_targets', 'Куда перенести:')) + '</div>' +
             rows +
+            (blockedHtml
+                ? '<div style="margin-top:10px;font-size:var(--font-size-sm);">' +
+                    esc(t('share.blocked_hint', 'Приёмниками не могут быть:')) + '</div>' + blockedHtml
+                : '') +
             '<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:var(--font-size-sm);">' +
                 '<input type="checkbox" id="shareOverwrite">' +
                 '<span>' + esc(t('share.overwrite', 'Перезаписать, если модель уже есть на приёмнике')) + '</span>' +
@@ -342,7 +427,7 @@
             renderJob(box, job);
             startPolling(box);
         }).catch(function (err) {
-            renderTargetPicker(box, state.targets);
+            renderTargetPicker(box, state.targets, state.blocked);
             renderError((err && err.message) || String(err));
         });
     }
@@ -427,8 +512,10 @@
                 var source = null;
                 for (var i = 0; i < all.length; i++) { if (all[i] && all[i].id === opts.backendId) { source = all[i]; break; } }
                 var kind = opts.kind || kindOf(source);
-                state.targets = candidateBackends(all, opts.backendId, kind);
-                renderTargetPicker(box, state.targets);
+                var split = splitTargets(all, opts.backendId, kind);
+                state.targets = split.candidates;
+                state.blocked = split.blocked;
+                renderTargetPicker(box, state.targets, state.blocked);
                 return true;
             })
             .catch(function (err) {
@@ -445,6 +532,9 @@
         pure: {
             kindOf: kindOf,
             candidateBackends: candidateBackends,
+            splitTargets: splitTargets,
+            targetBlock: targetBlock,
+            blockedReasonText: blockedReasonText,
             buildShareRequest: buildShareRequest,
             formatBytes: formatBytes,
             formatSpeed: formatSpeed,

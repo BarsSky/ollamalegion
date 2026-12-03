@@ -475,14 +475,27 @@ const Utils = {
      *
      * @param {object} backend запись бэкенда из /api/v1/backends
      * @param {Array} [backends] список, в котором искать мастера (для fallback)
-     * @returns {?{donor:boolean, master:string, ownCopies:string[], canLoad:boolean, note:string}}
+     * @returns {?{donor:boolean, master:string, ownCopies:string[], canLoad:boolean, note:string, selfDeclared:boolean, selfReason:string}}
      *          null — бэкенд не донор (поведение остальных не меняется)
+     *
+     * R824 (2026-12-02): вторая причина пометки — ФАКТ узла, а не роль. Узел,
+     * у которого поднят свой rpc-server, отдаёт память мастеру и сам отказывает
+     * в копиях моделей (donorSelfDeclared). Панель обязана видеть его так же,
+     * как роль donor: иначе «Загрузить» и приёмник переноса обещают действие,
+     * которое воркер отвергнет.
      */
     donorMark(backend, backends) {
         if (!backend) return null;
         const role = String(backend.role || '').toLowerCase();
         // Поле donor — истина от сервера; role — fallback для старого балансера.
-        const isDonor = (backend.donor === true) || role === 'donor';
+        // R824: donorSelfDeclared — узел САМ считает себя донором (поднят свой
+        // rpc-server, роль не donor). Воркер такого узла отказывает в любой
+        // загрузке/импорте модели (409 donor_cannot_host_models), поэтому панель
+        // обязана вести себя с ним как с донором: иначе она показывает кнопку
+        // «Загрузить» и предлагает узел приёмником переноса — оба действия
+        // заканчиваются отказом.
+        const selfDeclared = backend.donorSelfDeclared === true;
+        const isDonor = (backend.donor === true) || role === 'donor' || selfDeclared;
         if (!isDonor) return null;
 
         const df = backend.donorFor || {};
@@ -525,7 +538,11 @@ const Utils = {
             master: master,
             ownCopies: ownCopies,
             canLoad: canLoad,
-            note: String(backend.donorNote || '')
+            note: String(backend.donorNote || ''),
+            // R824: пометка «донор по факту узла», а не по роли. Панель называет
+            // её иначе: роль не назначена, а загрузка всё равно запрещена.
+            selfDeclared: selfDeclared,
+            selfReason: String(backend.donorSelfDeclaredReason || '')
         };
     },
     setGpuLayers(value, inputId, badgeId) {

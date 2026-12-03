@@ -182,6 +182,13 @@ typedef struct {
     int pc_cap;
     llama_seq_id pc_seq;
     int pc_valid;
+    // R839 (2026-12-03): наблюдения за переиспользованием префикса. По ним
+    // воркер решает, компактить ли историю (CPPWORKER_HISTORY_COMPACT=auto):
+    // гибридная память не умеет частичный откат, и первый же запрос с общим
+    // префиксом ставит pc_reuse_failed; на обычной attention ставится
+    // pc_reuse_ok. Значения — «уже наблюдали», а не «поддерживается вообще».
+    int pc_reuse_failed;
+    int pc_reuse_ok;
     pc_mutex_t pc_mu;
 
     // R248/B2 (2026-10-27): mmproj-проектор (opaque mtmd_context*), привязанный
@@ -356,11 +363,19 @@ static int pc_prepare(InternalModel* im, const llama_token* tokens, int n_tokens
     bool trimmed = llama_memory_seq_rm(mem, seq_id, (llama_pos)common, -1);
     if (!trimmed) {
         im->pc_valid = 0;
+        // R839 (2026-12-03): запоминаем, что частичный откат здесь невозможен.
+        // По этому признаку воркер включает сжатие истории
+        // (CPPWORKER_HISTORY_COMPACT=auto): на гибридной памяти префикс между
+        // ходами не переиспользуется, и цена хода = размер истории.
+        im->pc_reuse_failed = 1;
         pc_mu_unlock(&im->pc_mu);
         fprintf(stderr, "[bridge] prefix cache: partial rollback unsupported (recurrent/hybrid memory) — full prefill, no reuse\n");
         return 0;
     }
     int cached = im->pc_count;
+    // R839: переиспользование удалось — модель умеет откат префикса, сжатие
+    // истории ей не нужно и только рвало бы кэш.
+    im->pc_reuse_ok = 1;
     pc_mu_unlock(&im->pc_mu);
 
     fprintf(stderr, "[bridge] prefix cache: reused %d of %d tokens (cached %d, recompute %d)\n", common, n_tokens, cached, n_tokens - common);
@@ -579,6 +594,29 @@ int32_t bridge_get_context_sizes(void* model, int32_t* out_n_ctx, int32_t* out_n
         *out_n_ctx_seq = (int32_t)llama_n_ctx_seq(im->context);
     }
     return 0;
+}
+
+// bridge_prefix_reuse_status — R839 (2026-12-03): умеет ли ЭТА модель
+// переиспользовать префикс-KV между запросами.
+//
+//   1  — переиспользование уже удавалось (в т.ч. после частичного отката);
+//   0  — откат уже НЕ удавался (гибридная/recurrent память: qwen35 и подобные);
+//  -1  — наблюдений ещё нет (модель только загружена).
+//
+// Значения — результат НАБЛЮДЕНИЯ в pc_prepare, а не статическое свойство:
+// воркер по ним решает, сжимать ли историю (CPPWORKER_HISTORY_COMPACT=auto).
+int32_t bridge_prefix_reuse_status(void* model) {
+    if (model == NULL) {
+        return -1;
+    }
+    InternalModel* im = (InternalModel*)model;
+    if (im->pc_reuse_failed) {
+        return 0;
+    }
+    if (im->pc_reuse_ok) {
+        return 1;
+    }
+    return -1;
 }
 
 // bridge_set_embeddings_mode — Round 39 (2026-08-18): dynamic embeddings toggle.

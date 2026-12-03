@@ -926,6 +926,21 @@ int32_t bridge_get_n_vocab(void* model);
 // Возвращает 0 при успехе, -1 при ошибке.
 int32_t bridge_get_context_sizes(void* model, int32_t* out_n_ctx, int32_t* out_n_ctx_seq);
 
+// bridge_prefix_reuse_status — R839 (2026-12-03): умеет ли модель переиспользовать
+// префикс-KV между запросами.
+//
+// ЗАЧЕМ. На гибридной памяти (qwen35: attention + recurrent) частичный откат KV
+// невозможен за пределами снапшотов последнего ubatch, поэтому каждый ход заново
+// префиллит всю историю. Воркер по этому признаку решает, КОМПАКТИТЬ ли историю
+// (CPPWORKER_HISTORY_COMPACT=auto): сжатие тел файлов помогает только там, где
+// переиспользования нет, и вредит там, где оно есть (меняет старую часть
+// промпта → пересчёт префикса с места изменения).
+//
+// Возвращает: 1 — переиспользование уже удавалось (откат поддержан),
+//             0 — откат уже НЕ удавался (гибрид/recurrent),
+//            -1 — наблюдений ещё нет (модель только загружена).
+int32_t bridge_prefix_reuse_status(void* model);
+
 // Round 39 (2026-08-18): embeddings mode constants for bridge_set_embeddings_mode.
 //   BRIDGE_MODE_CHAT      = 0 — chat path (cparams.embeddings=false)
 //   BRIDGE_MODE_EMBEDDING = 1 — embedding path (cparams.embeddings=true)

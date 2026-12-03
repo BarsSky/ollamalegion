@@ -130,6 +130,9 @@
 
                 if (force || state.localModels.length === 0 || state._diskFetchTick > tick) {
                     state.localModels = merged;
+                    // R825: список собран для ЭТОГО бэкенда — метка нужна, чтобы
+                    // следующий проход не счёл его чужим и не подменил панель.
+                    state.localModelsFor = backendId;
                 }
                 // Свежесть инвентаря и причина пустоты — оператору, а не только в лог.
                 state.diskInventory = state.diskInventory || {};
@@ -556,11 +559,37 @@
                 // empty "Размер: -" and "Квантизация: -" even though the model was loaded.
                 // For ollama backends, fall back to `data.ollama.runningModels` shape.
                 if (data.backendType === 'llama_cpp' && data.llamaCpp && Array.isArray(data.llamaCpp.loadedModels)) {
-                    state.localModels = data.llamaCpp.loadedModels;
+                    // R825 (2026-12-02): НЕ затираем состав списка «только
+                    // загруженными» на каждом тике.
+                    //
+                    // ЖИВОЙ ЗАМЕР (стенд): на узле загружена 1 модель, на диске
+                    // 7 файлов. Каждый авто-проход делал два разных рендера
+                    // панели «Модели»: сначала из этого присваивания (1 карточка),
+                    // потом из ответа /api/models/files (7 карточек). Сравнение
+                    // разметки (R689) считало это изменением ДАННЫХ и подменяло
+                    // DOM дважды за тик — формы параметров моделей пересоздавались
+                    // каждые 5 с. Это и есть «обновление страницы заставляет все
+                    // формы скакать».
+                    //
+                    // ПРАВИЛО. Состав списка принадлежит дисковому инвентарю
+                    // (он слиянием добавляет и загруженные, R116/R137); пока
+                    // инвентарь этого бэкенда ещё не приехал (первый заход,
+                    // переключение бэкенда) — показываем загруженные, чтобы
+                    // вкладка не была пустой.
+                    const inv = state.diskInventory && state.diskInventory[backend.id];
+                    // localModelsFor — за какого бэкенда этот список. Без метки
+                    // возврат на бэкенд с уже собранным инвентарём оставил бы на
+                    // экране строки СОСЕДНЕГО узла до ответа /api/models/files.
+                    if (!inv || state.localModelsFor !== backend.id) {
+                        state.localModels = data.llamaCpp.loadedModels;
+                        state.localModelsFor = backend.id;
+                    }
                 } else if (data.ollama && Array.isArray(data.ollama.runningModels)) {
                     state.localModels = data.ollama.runningModels;
+                    state.localModelsFor = backend.id;
                 } else {
                     state.localModels = [];
+                    state.localModelsFor = backend.id;
                 }
                 // R60.5 (2026-09-07): fallback на /api/models/files (R60.3 endpoint) когда
                 // нет загруженных моделей. Иначе вкладка "Модели" пустая если ни одна

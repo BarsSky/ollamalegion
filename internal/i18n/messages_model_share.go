@@ -67,6 +67,25 @@ var messagesAPI = map[string]map[Lang]string{
 		RU: "перенос не начат: не хватает места на диске приёмника",
 		EN: "transfer not started: the receiver does not have enough disk space",
 	},
+	// R824 (2026-12-02): донор — не приёмник переноса.
+	//
+	// ЖИВОЙ ФАКТ: перенос на узел, который считает себя донором (поднят свой
+	// rpc-server), падал HTTP 409 donor_cannot_host_models уже после открытия
+	// потока. Причина называется до начала копирования и объясняет доктрину:
+	// донор держит только память мастера, слои получает по rpc-server, копия
+	// модели ему не нужна.
+	"api.model_share.target_donor_refused": {
+		RU: "приёмник %q не принимает модель: узел работает донором и держит только память мастера — своих копий моделей не поднимает, слои ему передаёт мастер через rpc-server, поэтому копия на доноре не нужна",
+		EN: "receiver %q does not accept the model: the node works as a donor and holds only the master's memory - it does not host model copies of its own, the master passes layers to it over rpc-server, so a copy on the donor is not needed",
+	},
+	"api.model_share.target_donor_note": {
+		RU: "перенос не начат: приёмник — донор, копия модели ему не нужна",
+		EN: "transfer not started: the receiver is a donor and does not need a model copy",
+	},
+	"api.model_share.target_cannot_host": {
+		RU: "приёмник %q не держит своих копий моделей (например, это воркер логического бэкенда)",
+		EN: "receiver %q does not hold model copies of its own (for example, it is a worker of a logical backend)",
+	},
 	// R759 (2026-11-25): сверка состава ПОСЛЕ импорта.
 	//
 	// Живая жалоба: «не копируется полностью все файлы группы для модели image».

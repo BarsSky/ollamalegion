@@ -54,6 +54,13 @@ import (
 // одинаковых строк (класс R299).
 var donorCopyLogR304 = newLogRateLimiter(5 * time.Minute)
 
+// donorSelfDeclaredReasonR824 — машиночитаемая причина самометки донора.
+//
+// Значение ТО ЖЕ, что у воркера (cppbackend.DonorReasonRPCServerEnabled): это одна
+// и та же причина, названная с двух сторон, и разводить два написания значило бы
+// заставлять панель сопоставлять строки.
+const donorSelfDeclaredReasonR824 = "rpc_server_enabled"
+
 // donorAllowOwnCopiesR304 — оператор разрешил донорам держать свои копии.
 //
 // ПОЧЕМУ ФЛАГ-ИСКЛЮЧЕНИЕ, А НЕ ФЛАГ-ВОЗМОЖНОСТЬ. Доктрина — «донор только
@@ -79,6 +86,15 @@ type donorIndexR304 struct {
 	masterID string
 	// donors — донор -> мастер ("" = мастер не назначен; роль уже донорская).
 	donors map[string]string
+	// self — R828: доноры ПО ФАКТУ: роль не donor, но у узла поднят свой
+	// rpc-server, поэтому воркер отказывает в загрузке/импорте модели
+	// (409 donor_cannot_host_models, reason=rpc_server_enabled).
+	//
+	// ЗАЧЕМ В СНИМКЕ. Тот же вопрос, что и у роли: «может ли этот узел держать
+	// модель». Ответ обязан быть в горячем пути без блокировок: живой факт —
+	// балансер выбрал такой узел исполнителем для food-1.5b, авто-загрузка
+	// получила 409, клиент ждал 70 с и получил 503.
+	self map[string]bool
 }
 
 // isDonor — узел имеет роль донора.
@@ -88,6 +104,14 @@ func (idx *donorIndexR304) isDonor(backendID string) bool {
 	}
 	_, ok := idx.donors[backendID]
 	return ok
+}
+
+// isSelfDonor — R828: узел — донор по факту поднятого rpc-server.
+func (idx *donorIndexR304) isSelfDonor(backendID string) bool {
+	if idx == nil {
+		return false
+	}
+	return idx.self[backendID]
 }
 
 // rebuildDonorIndexR304 — пересобрать снимок ролей.
@@ -139,6 +163,23 @@ func (p *Proxy) buildDonorIndexLockedR304() *donorIndexR304 {
 		}
 		idx.donors[id] = master
 	}
+	// R828: донор ПО ФАКТУ. Метрики читаются здесь же (порядок блокировок
+	// p.mu → metricsMgr: обратного порядка в коде нет — поллер пишет метрики,
+	// уже отпустив p.mu, и под metricsMgr не зовёт ничего, что берёт p.mu).
+	idx.self = map[string]bool{}
+	if p.metricsMgr != nil {
+		p.metricsMgr.mu.RLock()
+		for id, lm := range p.metricsMgr.llamaMetrics {
+			if lm == nil || lm.RPCNode == nil || !lm.RPCNode.Enabled {
+				continue
+			}
+			if _, roleDonor := idx.donors[id]; roleDonor {
+				continue
+			}
+			idx.self[id] = true
+		}
+		p.metricsMgr.mu.RUnlock()
+	}
 	return idx
 }
 
@@ -152,10 +193,21 @@ func (p *Proxy) donorIndex() *donorIndexR304 {
 
 // isDonorR304 — у этого бэкенда РОЛЬ донора (факт, без флага разрешения).
 //
-// Роль — единственный источник: «у него случайно поднят rpc-server» донором не
-// делает, иначе ручной тумблер на главном выкидывал бы главного из выбора.
+// Здесь роль — единственный источник: «у него случайно поднят rpc-server» роль
+// не назначает. Но вопрос «может ли узел держать модель» этим НЕ исчерпывается:
+// RPC-узел без роли воркер всё равно считает донором и отказывает в загрузке —
+// см. isSelfDeclaredDonorR824 и cannotHostModelR304 (R828).
 func (p *Proxy) isDonorR304(backendID string) bool {
 	return p.donorIndex().isDonor(backendID)
+}
+
+// isSelfDeclaredDonorR824 — R828: узел сам считает себя донором.
+//
+// Условие одно и то же, что у воркера (cppbackend.DonorOnly) и у нашего
+// DonorMarkR304: роль не donor И поднят собственный rpc-server. Читается из
+// снимка, поэтому годится для горячего пути и не берёт p.mu.
+func (p *Proxy) isSelfDeclaredDonorR824(backendID string) bool {
+	return p.donorIndex().isSelfDonor(backendID)
 }
 
 // donorMasterIDR304 — какой мастеру принадлежит донор ("" — не назначен).
@@ -171,12 +223,17 @@ func (p *Proxy) donorMasterIDR304(donorID string) string {
 //
 // Это единственная точка, которую обязаны спрашивать все селекторы и пути
 // загрузки. Воркер раскладки (R92) не держит модель целиком по построению;
-// донор (R304) — потому что его VRAM отдана мастеру.
+// донор (R304) — потому что его VRAM отдана мастеру; донор ПО ФАКТУ (R828) —
+// потому что воркер такого узла отвечает 409 на загрузку/импорт, даже если роль
+// ему не объявляли (живой факт: выбор исполнителем → 409 → 503 через 70 с).
 func (p *Proxy) cannotHostModelR304(backendID string) bool {
 	if p.isGroupWorkerR92(backendID) {
 		return true
 	}
-	return p.donorHostsForbiddenR304(backendID)
+	if p.donorHostsForbiddenR304(backendID) {
+		return true
+	}
+	return p.isSelfDeclaredDonorR824(backendID)
 }
 
 // donorHostsForbiddenR304 — донору запрещены свои копии (с учётом флага).
@@ -198,6 +255,25 @@ type DonorMarkR304 struct {
 	// Donor — роль донора (то же, что role == "donor"; отдельным полем, чтобы
 	// панель не собирала смысл из строки).
 	Donor bool `json:"donor"`
+	// SelfDeclaredDonor — R824: узел САМ считает себя донором, хотя роль donor
+	// ему не объявляли: на нём поднят собственный узел раскладки (rpc-server).
+	//
+	// ПОЧЕМУ ЭТО ВООБЩЕ ВОЗМОЖНО. Правило воркера (cmd/cppworker/donor_guard.go,
+	// internal/cppbackend/donor_role.go) считает донором ЛЮБУЮ машину с поднятым
+	// rpc-server: раз узел слушает и отдаёт память мастеру, своих копий он не
+	// поднимает. Балансер же роль донора знает только по своей записи — и если
+	// оператор снял роль в панели, воркер об этом узнаёт лишь следующим приказом
+	// (а приказ «погаси узел» уходит ТОЛЬКО если узел поднимал сам балансер,
+	// R133: ручной тумблер оператора не затаптывается).
+	//
+	// ЖИВОЙ ФАКТ (стенд 2026-12-02). cppworker-cyborg: role="" , rpc_server
+	// enabled/running=listening, /api/models отвечает donor=true,
+	// can_load_own_models=false, donor_reason="rpc_server_enabled". Панель при
+	// этом показывала donor=false и предлагала узел приёмником переноса —
+	// перенос падал 409 donor_cannot_host_models после открытия потока.
+	SelfDeclaredDonor bool `json:"selfDeclaredDonor,omitempty"`
+	// SelfDeclaredReason — машиночитаемая причина самометки (rpc_server_enabled).
+	SelfDeclaredReason string `json:"selfDeclaredReason,omitempty"`
 	// MasterBackendID/MasterHost — чей это донор ("" — мастер не назначен).
 	MasterBackendID string `json:"masterBackendId,omitempty"`
 	MasterHost      string `json:"masterHost,omitempty"`
@@ -210,6 +286,11 @@ type DonorMarkR304 struct {
 }
 
 // DonorMarkR304 — собрать пометку по бэкенду.
+//
+// R824: пометка отвечает не только «что решил оператор», но и «что узел о себе
+// сообщает». Второе обязательно: воркер отказывает в загрузке по ФАКТУ поднятого
+// rpc-server, и панель, которая об этом не знает, показывает рабочий узел там,
+// где любая загрузка/перенос закончится 409.
 func (p *Proxy) DonorMarkR304(backendID string) DonorMarkR304 {
 	mark := DonorMarkR304{CanHostOwnModels: true}
 	if p == nil || backendID == "" {
@@ -236,6 +317,17 @@ func (p *Proxy) DonorMarkR304(backendID string) DonorMarkR304 {
 			mark.Note = i18n.T("balancer.donor.note_no_master")
 		}
 		mark.OwnCopies = p.ownCopiesOnBackendR304(backendID)
+		return mark
+	}
+	// R824: роль не донорская, но узел поднял свой rpc-server — значит ПО ФАКТУ
+	// он отдаёт память мастеру и сам откажет в копии модели. Это не «догадка по
+	// соседнему полю»: enabled приходит из /api/models самого воркера (R133),
+	// то же поле, по которому работает его собственный гард.
+	if node := p.RPCNodeReport(backendID); node.Enabled {
+		mark.SelfDeclaredDonor = true
+		mark.SelfDeclaredReason = donorSelfDeclaredReasonR824
+		mark.CanHostOwnModels = false
+		mark.Note = i18n.T("balancer.donor.note_self_declared")
 	}
 	return mark
 }

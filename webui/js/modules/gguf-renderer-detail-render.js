@@ -468,8 +468,23 @@
             parts.push('<span style="color:var(--warning);">' +
                 Utils.escapeHtml(_('gguf.inventory_check_failed', { error: inv.error })) + '</span>');
         } else {
-            const ageSec = inv.fetchedAt ? Math.round((Date.now() - inv.fetchedAt) / 1000) : 0;
-            parts.push(Utils.escapeHtml(_('gguf.inventory_checked', { sec: ageSec })) +
+            // R825 (2026-12-02): АБСОЛЮТНОЕ время проверки, а не «N с назад».
+            //
+            // ЗАЧЕМ МЕНЯТЬ. Панель деталей пересобирается только когда меняются
+            // ДАННЫЕ: новая разметка сравнивается со снимком прошлой (R689).
+            // Относительный возраст — это часы, а не данные: он менялся на
+            // каждом проходе, сравнение честно видело «другое» и подменяло DOM
+            // вместе со всеми формами. Живой замер (стенд): 1 загруженная модель,
+            // 7 файлов на диске, два разных рендера и 2 подмены DOM за каждый
+            // 5-секундный тик при НЕИЗМЕННЫХ данных.
+            //
+            // Абсолютное «проверено в 19:47:03» отвечает на тот же вопрос
+            // оператора и не стареет между проходами. Возраст данных, если он
+            // нужен, показывает строка статуса страницы (GgufRefreshStatus) —
+            // она живёт ВНЕ панели и обновляется своим тиком.
+            const stamp = inv.scannedAt || inv.fetchedAt || 0;
+            const at = (Utils && typeof Utils.formatTime === 'function') ? Utils.formatTime(stamp) : '';
+            parts.push(Utils.escapeHtml(_('gguf.inventory_checked_at', { time: at })) +
                 ' · <span style="color:var(--text-secondary)">' + inv.count + '</span>');
             if ((inv.added && inv.added.length) || (inv.removed && inv.removed.length)) {
                 parts.push('<span style="color:var(--warning);">' + Utils.escapeHtml(_('gguf.inventory_changed', {

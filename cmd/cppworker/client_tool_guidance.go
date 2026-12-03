@@ -234,14 +234,21 @@ func clientToolGuidanceHint(msgs []chatMessage) string {
 		return ""
 	}
 	parts := make([]string, 0, 3)
+	// R832 (2026-12-03): внутренние номера задач из текста промпта убраны.
+	//
+	// ЖИВОЙ ФАКТ (дамп промпта Cline-сессии): модель читала
+	// «Инструкции по инструментам … - R455: Последние команды завершились
+	// ОШИБКОЙ …» — то есть наш внутренний номер правки был частью инструкции.
+	// Модели он ничего не говорит, а место занимает; номера остаются в коде,
+	// логах и CHANGELOG.
 	if h := commandFailureHintR455(msgs); h != "" {
-		parts = append(parts, "R455: "+h)
+		parts = append(parts, h)
 	}
 	if h := repeatedToolCallHintR456(msgs); h != "" {
-		parts = append(parts, "R456: "+h)
+		parts = append(parts, h)
 	}
 	if h := fileBodyAnswerHintR457(msgs); h != "" {
-		parts = append(parts, "R457: "+h)
+		parts = append(parts, h)
 	}
 	if len(parts) == 0 {
 		return ""

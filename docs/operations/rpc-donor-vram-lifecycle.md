@@ -130,6 +130,25 @@ independent levels:
 | cppworker (refusal) | the worker knows its role (the balancer sends it together with the order about its own node) and answers **409 `donor_cannot_host_models`** to a load/import | `role`, `donor`, `can_load_own_models`, `donor_reason`, `own_copies` in `GET /api/models` |
 | WebUI (mark) | a "donor (master: X)" badge, load buttons disabled with an explanation, the action itself refuses | `GET /api/v1/backends`: `donor`, `donorFor`, `canLoadOwnModels`, `ownCopies`, `donorNote` |
 
+**R824: a donor by the fact of its node.** The worker treats a machine as a donor not
+only by the declared role but also when its **rpc-server is up**: a node that listens
+and lends memory to a master does not raise copies of its own
+(`donor_reason: "rpc_server_enabled"`). Until R824 the balancer only knew its own role
+record, so a node whose role the operator had cleared while its layout node stayed up
+looked ordinary in the panel: "Load" and "Share model" offered an action the worker
+answered with `409 donor_cannot_host_models`. Now `GET /api/v1/backends` reports
+`donorSelfDeclared: true` with `donorSelfDeclaredReason: "rpc_server_enabled"`,
+`canLoadOwnModels: false`, and `donorNote` explains what to do: turn the layout node off
+in the backend card (the node then hosts its own models again) or assign the `donor`
+role (it then is the master's donor). A model transfer never selects such a node as a
+receiver - the check runs before the first byte of the stream.
+
+**R828: and not an executor either.** The same fact excludes the node from executor
+selection: the live case - the balancer picked such a node for an autoload of
+`food-1.5b`, the worker answered `409`, the client waited 70 s and got a 503. The
+"self-declared donors" snapshot is rebuilt after every metrics poll, so turning the
+rpc-server off puts the node back into selection without a restart.
+
 If the donor does end up with a copy (left over from a previous role, loaded before
 this fix, or the operator enabled the exception), it is not "silently fixed": the
 balancer logs a warning with the copy name (at most once per 5 minutes per node) and

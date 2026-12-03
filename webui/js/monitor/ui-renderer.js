@@ -40,6 +40,9 @@
   var renderMediaRequests = panels.renderMediaRequests;
   var renderAutoPullPanel = panels.renderAutoPullPanel;
   var renderVirtualModels = panels.renderVirtualModels;
+  // R829: причины троттлинга GPU делятся на «железо ограничило частоты» и
+  // «карта просто в простое» — второе тревогой не является (см. панель-модуль).
+  var splitGpuThrottleReasonsR829 = panels.splitGpuThrottleReasonsR829;
 
   // R238d: служебные статусы/операции приходят от балансера английскими кодами
   // (healthy/offline/load...). Показываем их переведёнными, а неизвестные —
@@ -1003,13 +1006,20 @@
       var gpuM = b.gpu || {};
       var gpuT = Number(gpuM.temperature);
       var gpuReasons = Array.isArray(gpuM.throttleReasonsList) ? gpuM.throttleReasonsList : [];
-      // Троттлинг — факт, а не предсказание: отдельный, более высокий уровень.
-      if (gpuReasons.length) {
+      // R829 (2026-12-03): троттлинг — это ОГРАНИЧЕНИЕ частот железом, а не
+      // любая непустая маска NVML. Живой дефект: стенд отдавал
+      // `throttleReasons: 1` → `["gpu_idle"]`, и панель рисовала красный баннер
+      // «карта сообщает троттлинг (gpu_idle) при 51 °C». 51-52 °C — норма, а
+      // `gpu_idle` — штатное снижение частот в простое (P8). Поэтому тревога
+      // строится по split.active; причина из split.benign только упоминается в
+      // подсказке бейджа (чтобы оператор видел, ПОЧЕМУ маска непустая).
+      var gpuSplit = splitGpuThrottleReasonsR829(gpuReasons);
+      if (gpuSplit.active.length) {
         pushAlert(alerts, {
           level: 'red',
           text: T('monitor.alert.gpuThrottle', {
             backend: b.id,
-            reasons: gpuReasons.join(', '),
+            reasons: gpuSplit.active.join(', '),
             temp: (Number.isFinite(gpuT) && gpuT > 0) ? gpuT : '?'
           })
         }, 'gpuThrottle:' + b.id);
@@ -1300,13 +1310,19 @@
     var t = Number(g.temperature);
     var thr = clusterGpuMaxTemp;
     var reasons = Array.isArray(g.throttleReasonsList) ? g.throttleReasonsList : [];
-    var thermal = reasons.some(function (r) {
+    // R829: 🔥 и красный цвет — только за ФАКТ ограничения частот. `gpu_idle`
+    // (и прочие благоприятные причины) означает «карта в простое»: показывать
+    // за это пожар — тот самый ложный «троттлинг при 52 °C».
+    var split = splitGpuThrottleReasonsR829(reasons);
+    var active = split.active;
+    var benign = split.benign;
+    var thermal = active.some(function (r) {
       return String(r || '').toLowerCase().indexOf('thermal') >= 0;
     });
     if (!Number.isFinite(t) || t <= 0) {
-      if (!reasons.length) return '';
+      if (!active.length) return '';
       return ' <span class="badge badge-orange" title="' +
-        MA.esc(T('monitor.gpu.tempUnknown') + ' | ' + T('monitor.gpu.throttleReasons') + ': ' + reasons.join(', ')) +
+        MA.esc(T('monitor.gpu.tempUnknown') + ' | ' + T('monitor.gpu.throttleReasons') + ': ' + active.join(', ')) +
         '">🔥</span>';
     }
     var style = 'background:rgba(148,163,184,0.14);color:var(--text-secondary);border-color:var(--border)';
@@ -1317,11 +1333,12 @@
     }
     var parts = [T('monitor.gpu.temp') + ': ' + t + ' °C'];
     if (thr > 0) parts.push(T('monitor.gpu.tempThreshold') + ': ' + thr + ' °C');
-    if (reasons.length) parts.push(T('monitor.gpu.throttleReasons') + ': ' + reasons.join(', '));
+    if (active.length) parts.push(T('monitor.gpu.throttleReasons') + ': ' + active.join(', '));
+    else if (benign.length) parts.push(T('monitor.gpu.throttleNone') + ' (' + T('monitor.gpu.throttleIdle') + ')');
     else if (g.throttleKnown) parts.push(T('monitor.gpu.throttleNone'));
     else parts.push(T('monitor.gpu.throttleUnknown'));
     return ' <span class="badge" style="' + style + ';font-size:var(--font-size-xs)" title="' +
-      MA.esc(parts.join(' | ')) + '">' + t + ' °C' + (reasons.length ? ' 🔥' : '') + '</span>';
+      MA.esc(parts.join(' | ')) + '">' + t + ' °C' + (active.length ? ' 🔥' : '') + '</span>';
   }
 
   function renderBackends(bk, modelOps) {

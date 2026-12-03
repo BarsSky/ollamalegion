@@ -33,7 +33,9 @@
 // отсутствие дубля в финале).
 package main
 
-import "strings"
+import (
+	"strings"
+)
 
 // toolsThinkingChunkR404 — NDJSON-кадр reasoning-дельты для tools-стрима.
 //
@@ -78,6 +80,7 @@ func toolsFeedThinkingR404(st *ReasoningStreamState, token string) string {
 //   - вызова инструмента не распознано;
 //   - размышления реально были, и бюджет исчерпан;
 //   - альтернативный промпт построен, и повтора ещё не было.
+//
 // R493 (2026-11-16): два добавленных входа — promptOpensReasoning и
 // reasoningBudget — закрывают живой случай со второго стенда.
 //
@@ -136,16 +139,23 @@ func reasoningBudgetTokensR493() int {
 // включённым по умолчанию. Повтор тогда снова уйдёт в размышления. Нам нужен
 // именно native common_chat_templates_apply с enable_thinking=false.
 func buildChatPromptNoThinkingR406(msgs []chatMessage, modelName string) string {
+	// R830: тот же рубеж гигиены, что и в buildChatPromptWithOptions. Повтор без
+	// размышлений (R406) строится из ИСХОДНОГО среза сообщений, поэтому без
+	// этой строки второй промпт снова получал бы утёкшие хвосты разметки.
+	msgs = historyHygieneR830(msgs, modelName)
+	// R838: то же сжатие, что в buildChatPromptWithOptions (повтор без размышлений
+	// строится из исходного среза и должен видеть ту же историю).
+	msgs = historyCompactR838(msgs, modelName)
 	caps := templateToolCapsForModel(modelName)
 	if p, _, err := safeApplyChatTemplateWithThinking(
-		modelName, "", buildNativeToolHistory(msgs, caps), false, true); err == nil && p != "" {
+		modelName, chatTemplateOverrideR840(), buildTemplateToolHistoryR831(msgs, caps), false, true); err == nil && p != "" {
 		return p
 	}
 	if usesStructuredToolHistory(caps) {
 		// Тот же fallback, что в buildChatPrompt: шаблон отказался рисовать
 		// структурные tool_calls — пробуем текстовую форму.
 		if p, _, err := safeApplyChatTemplateWithThinking(
-			modelName, "", buildLegacyToolHistory(msgs, caps), false, true); err == nil && p != "" {
+			modelName, chatTemplateOverrideR840(), buildLegacyToolHistory(msgs, caps), false, true); err == nil && p != "" {
 			return p
 		}
 	}

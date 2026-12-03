@@ -148,6 +148,9 @@ window.I18N_EN = {
   "backends.donor_detail": "Donor: lends VRAM to master {master} over rpc-server; does not load its own models",
   "backends.donor_detail_no_master": "Donor: master not assigned — lends VRAM over rpc-server; does not load its own models",
   "backends.donor_violation": "the donor holds its own copy: {names} — role violation, unload it or clear the role",
+  // R824 (2026-12-02): a donor by the FACT of a running layout node, no role assigned.
+  "backends.donor_self_declared": "no donor role is declared, but the node runs its own layout node (rpc-server): the worker considers itself a donor, hands VRAM to the master and refuses model copies of its own. To let the node host a model again, turn the layout node off in the backend card; to use it as a donor, assign the donor role",
+  "backends.donor_self_declared_badge": "donor by node fact",
   // R269 (2026-10-29): llama.cpp build freshness against stable upstream.
   // Visibility is decided by computeNotice: only relation=behind and an enabled
   // check (see webui/js/modules/llama-upstream-notice.js).
@@ -464,6 +467,9 @@ window.I18N_EN = {
   "monitor.gpu.throttleReasons": "Throttling",
   "monitor.gpu.throttleNone": "No throttling",
   "monitor.gpu.throttleUnknown": "Throttle reasons are not measured",
+  // R829 (2026-12-03): the NVML mask is non-empty, but the reason is benign.
+  // `gpu_idle` means the card is idle and clocks are low by design (P8).
+  "monitor.gpu.throttleIdle": "the card is idle, clocks are low by design",
   "monitor.alert.parallelismUnused": "Backend {backend}: the worker holds {slots} parallel slots while the balancer admits {effective} — the parallelism potential is not fully used. The balancer changes nothing on its own: if you want it, set maxConcurrentRequests={slots} for this backend or enable LB_CAPACITY_FROM_MODEL_SLOTS=true — the decision is yours.",
   "monitor.alert.rebalance": "Force Rebalance",
   // R696 (2026-11-23): the alert dock is out of flow (does not take height away
@@ -831,6 +837,14 @@ window.I18N_EN = {
   // R759: image bundle transfer shows its CONTENTS — "files: 5 of 7".
   "share.files_expected": "files: {total}",
   "share.files_count": "files: {got} of {total}",
+  // R824 (2026-12-02): a donor is not a transfer receiver. A node that holds only
+  // the master's memory does not accept a model copy (409 donor_cannot_host_models):
+  // the reason is named before the transfer starts, not after the refusal.
+  "share.blocked_donor_role": "role donor: the master's donor holds only its memory and does not host model copies of its own",
+  "share.blocked_donor_fact": "the node runs a layout node (rpc-server): it is a donor by fact and does not host its own copies",
+  "share.blocked_cannot_host": "the node is not allowed to hold its own model copies",
+  "share.blocked_hint": "These cannot be receivers:",
+  "share.no_available_targets": "No suitable receiver — nowhere to transfer.",
 
   // clientAccess — the "Client connection" block next to a backend (2026-10-03).
   // The key is the same one the WebUI sends as X-API-Token; we surface it because
@@ -1621,7 +1635,10 @@ window.I18N_EN = {
   "gguf.tab_about": "About",
   "gguf.models_on_disk": "Models on disk",
   "gguf.no_models_on_disk_hint": "Download a model from HuggingFace or place .gguf files in the worker's models directory.",
-  "gguf.inventory_checked": "Directory checked: {sec}s ago",
+  // R825 (2026-12-02): absolute check time. The relative age changed on EVERY
+  // tick and forced a panel rebuild together with the parameter forms even when
+  // the data was unchanged.
+  "gguf.inventory_checked_at": "Directory checked at {time}",
   "gguf.inventory_rescan": "Check disk",
   "gguf.inventory_rescan_hint": "Re-scan the worker's models directory now, without waiting for the background cycle",
   "gguf.inventory_dir_error": "Models directory unavailable: {error}",
@@ -1717,6 +1734,12 @@ window.I18N_EN = {
   "settings.profiles.step_reload": "Reloading model on backends…",
   "settings.profiles.applied": "Profile applied",
   "settings.profiles.applied_with_errors": "Profile applied with errors on several backends",
+  // R826 (2026-12-02): applying from a backend card sends ?backend=<id> and reloads
+  // ONLY that backend (R228). The window text must name the fact: operators read
+  // "Reloading model on backends…" as "reloads all of them".
+  "settings.profiles.step_reload_one": "Reloading the model on backend {backend}…",
+  "settings.profiles.applied_one": "Profile saved; the model on backend {backend} has been reloaded",
+  "settings.profiles.applied_one_with_errors": "Profile saved, but the reload on backend {backend} failed",
   // R83 (2026-09-29): saving a profile does NOT change an already loaded model.
   "settings.profiles.saved_needs_apply_confirm": "Profile saved. The loaded model is still running with the OLD settings.\n\nApply now? The model will be reloaded (seconds or minutes, in-flight requests to it will be interrupted).\n\n\"Cancel\" — settings apply on the next model load.",
   "settings.profiles.saved_not_applied": "Profile saved. The model is still running with the old settings — changes apply on the next load or via the \"Apply (reload)\" button.",

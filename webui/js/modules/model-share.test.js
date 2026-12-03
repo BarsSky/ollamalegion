@@ -64,6 +64,34 @@ check('candidateBackends: нет кандидатов — пустой спис�
     assert.deepStrictEqual(P.candidateBackends(only, 'solo', 'image'), []);
 });
 
+// R824 (2026-12-02): «Поделиться моделью» предлагала приёмником узел-донор —
+// перенос стартовал и падал HTTP 409 donor_cannot_host_models. Донор держит
+// только память мастера, копия модели ему не нужна: такой узел целью не бывает,
+// а причина называется прямо в окне переноса.
+check('R824: донор не цель переноса, причина названа по каждому основанию', function () {
+    const src = { id: 'gpu', type: 'llama_cpp' };
+    const donorRole = { id: 'd-role', type: 'llama_cpp', role: 'donor', donor: true, canLoadOwnModels: false };
+    const donorFact = { id: 'd-fact', type: 'llama_cpp', role: '', donor: false, donorSelfDeclared: true, canLoadOwnModels: false };
+    const cannotHost = { id: 'layout-worker', type: 'llama_cpp', canLoadOwnModels: false };
+    const free = { id: 'free', type: 'llama_cpp' };
+    const split = P.splitTargets([src, donorRole, donorFact, cannotHost, free], 'gpu', 'text');
+    assert.deepStrictEqual(split.candidates.map(b => b.id), ['free'], 'в цели попал запрещённый узел');
+    assert.deepStrictEqual(split.blocked.map(b => [b.id, b.reason]), [
+        ['d-role', 'donor_role'],
+        ['d-fact', 'donor_fact'],
+        ['layout-worker', 'cannot_host'],
+    ], 'запрещённые узлы должны быть названы с основанием, а не исчезнуть молча');
+    // Старый контракт candidateBackends сохраняется (им пользуются другие места).
+    assert.deepStrictEqual(P.candidateBackends([src, donorRole, donorFact, free], 'gpu', 'text').map(b => b.id), ['free']);
+    // Причины разные: советы оператору тоже разные — снять роль или погасить узел.
+    assert.ok(/роль donor/.test(P.blockedReasonText('donor_role')), 'причина donor_role не названа');
+    assert.ok(/rpc-server/.test(P.blockedReasonText('donor_fact')), 'причина donor_fact не названа');
+    assert.strictEqual(P.blockedReasonText('unknown'), '', 'неизвестное основание не должно выдумывать текст');
+    // Запрет работает и без роли/самометки — по одному полю canLoadOwnModels.
+    assert.strictEqual(P.targetBlock({ id: 'x', canLoadOwnModels: false }), 'cannot_host');
+    assert.strictEqual(P.targetBlock({ id: 'y', canLoadOwnModels: true }), '');
+});
+
 check('buildShareRequest: тело запроса к балансеру', function () {
     const body = P.buildShareRequest('imageworker', 'qwen-image-2.1-uncensored-gguf', ['IMAGEWORKER-34'], false);
     assert.deepStrictEqual(body, {

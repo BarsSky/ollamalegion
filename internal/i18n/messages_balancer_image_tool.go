@@ -464,6 +464,15 @@ var messagesBalancer = map[string]map[Lang]string{
 		RU: "узел — воркер логического бэкенда: модель разрезана между узлами",
 		EN: "the node is a worker of a logical backend: the model is split between nodes",
 	},
+	// R824 (2026-12-02): роль не donor, а узел раскладки поднят — воркер сам
+	// считает себя донором и отказывает в загрузке/импорте модели (409
+	// donor_cannot_host_models, reason=rpc_server_enabled). Панель обязана
+	// называть это ДО попытки переноса: иначе оператор запускает перенос и
+	// получает отказ уже после начала потока.
+	"balancer.donor.note_self_declared": {
+		RU: "роль donor не объявлена, но на узле поднят свой узел раскладки (rpc-server): воркер считает себя донором, отдаёт VRAM мастеру и отказывает в своих копиях моделей. Чтобы узел снова мог держать модель — погасите узел раскладки в карточке бэкенда; чтобы использовать его как донора — назначьте роль donor",
+		EN: "no donor role is declared, but the node runs its own layout node (rpc-server): the worker considers itself a donor, hands VRAM to the master and refuses model copies of its own. To let the node host a model again, turn the layout node off in the backend card; to use it as a donor, assign the donor role",
+	},
 }
 
 func init() { Register(messagesBalancer) }

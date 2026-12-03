@@ -243,6 +243,10 @@ func logToolsStreamSummary(x *toolsStreamRun, sw *safeStreamWriter, r *http.Requ
 		"hold_kept_reasoning", *x.holdKeptReasoning,
 		"hold_max_sec", int(toolsHoldMaxHoldR482().Seconds()),
 		"hold_max_bytes", toolsHoldMaxBytesR482(),
+		// R827: content до конца хода скрыт после снятия удержания по таймауту.
+		// Поле нужно, чтобы «клиент не получил фрагмент разметки» (правильно) не
+		// выглядело в архиве как «ход вообще ничего не отдал» (дефект).
+		"content_sealed", x.contentSealed,
 		"first_content_ms", func() int64 {
 			if (*x.firstContentAt).IsZero() {
 				return -1
@@ -341,6 +345,10 @@ func (x *toolsStreamRun) releaseHoldIfOverdue() bool {
 	reasoningEcho := x.reasoningEcho
 	outputBuf := x.outputBuf
 	r := x.r
+	// R827: чем держалось удержание — размышлениями или окном вызова. Решение
+	// «отдавать ли content после снятия» зависит именно от этого, и читать флаг
+	// нужно ДО того, как release его сбросит.
+	wasReasoningHold := *x.reasoningHold
 	if !*x.reasoningHold && !*x.toolsHold {
 		// Удержание закончилось само (R190 нашёл закрывающий маркер) —
 		// следующий эпизод считается с нуля.
@@ -376,6 +384,15 @@ func (x *toolsStreamRun) releaseHoldIfOverdue() bool {
 	*x.toolsHold = false
 	*x.emittedLen = len(outputBuf.String())
 	*x.holdReleaseReason = why
+	// R827: удержание держало ОКНО ВЫЗОВА, а не размышления — накопленное
+	// отброшено, и всё, что модель допишет до конца хода, принадлежит разметке
+	// вызова. Отдавать это в content нельзя: клиент склеит обрывок
+	// (`</parameter>`, `<parameter=path>`) со своим ответом и сохранит в историю.
+	// Сам вызов доедет финальным кадром: разбор идёт по ПОЛНОМУ буферу, а не по
+	// отданному потоку, поэтому сокрытие content вызов не теряет.
+	if !wasReasoningHold {
+		x.contentSealed = true
+	}
 	// R772: длительность фиксируется ЗДЕСЬ, пока обе метки принадлежат одному
 	// эпизоду удержания. Сводка потом только читает значение — иначе после
 	// естественного закрытия блока (R190 сбрасывает holdSince) она печатала
@@ -383,6 +400,10 @@ func (x *toolsStreamRun) releaseHoldIfOverdue() bool {
 	*x.holdReleasedMs = holdReleaseDurationR772(*x.holdSince, time.Now())
 	*x.holdReleasedAt = time.Now()
 	*x.holdReleasedBytes = held
+	releaseNote := "накопленное не отдаётся (возможны размышления); последующие токены идут в content"
+	if x.contentSealed {
+		releaseNote = "накопленное не отдаётся; content до конца хода скрыт (разметка вызова не должна попасть клиенту) — сам вызов доедет финальным кадром"
+	}
 	logger.Get().Warnw("R482: удержание вывода снято — ход снова потоковый",
 		"model", modelName,
 		"reason", why,
@@ -390,7 +411,8 @@ func (x *toolsStreamRun) releaseHoldIfOverdue() bool {
 		"held_bytes", held,
 		"hold_max_sec", int(toolsHoldMaxHoldR482().Seconds()),
 		"hold_max_bytes", toolsHoldMaxBytesR482(),
-		"note", "накопленное не отдаётся (возможны размышления); последующие токены идут в content")
+		"content_sealed", x.contentSealed,
+		"note", releaseNote)
 	// R483: событие в кольцо воркера — иначе «ответ одним куском» в архиве
 	// диагностики не видно без чтения текста лога.
 	recordWorkerEventR483(r, "/api/chat", "hold_released",
@@ -454,6 +476,11 @@ func (x *toolsStreamRun) onStreamToken(token string) bool {
 		} else {
 			return true
 		}
+	}
+	// R827: удержание окна вызова снято по таймауту — до конца хода content
+	// скрыт (R482). Вызов доедет финальным кадром: разбор идёт по полному буферу.
+	if x.contentSealed {
+		return true
 	}
 	if !streamContent || *x.toolsHold || token == "" {
 		return true

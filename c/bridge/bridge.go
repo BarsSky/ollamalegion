@@ -564,6 +564,30 @@ func GetContextSizes(m *ModelHandle) (nCtx int, nCtxSeq int, err error) {
 	return int(cCtx), int(cSeq), nil
 }
 
+// PrefixReuseStatus — R839 (2026-12-03): умеет ли ЗАГРУЖЕННАЯ модель
+// переиспользовать префикс-KV между запросами (наблюдение, а не статическое
+// свойство).
+//
+//	(true,  true)  — переиспользование уже удавалось (откат префикса поддержан);
+//	(false, true)  — частичный откат уже НЕ удавался (гибридная память: qwen35);
+//	(false, false) — наблюдений нет (модель только загружена).
+//
+// Нужно воркеру, чтобы решать, сжимать ли историю (CPPWORKER_HISTORY_COMPACT=auto):
+// на модели с обычной attention сжатие только рвёт префикс-кэш, на гибридной —
+// уменьшает цену каждого хода.
+func PrefixReuseStatus(m *ModelHandle) (supported bool, known bool) {
+	if m == nil || m.ptr == nil {
+		return false, false
+	}
+	switch int32(C.bridge_prefix_reuse_status(unsafe.Pointer(m.ptr))) {
+	case 0:
+		return false, true
+	case 1:
+		return true, true
+	}
+	return false, false
+}
+
 // GetGPUInfo возвращает информацию о GPU
 func GetGPUInfo(index int) (*GPUDevice, error) {
 	var info C.GPUDeviceInfo

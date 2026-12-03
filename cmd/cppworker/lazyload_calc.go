@@ -82,6 +82,17 @@ type LazyLoadRationale struct {
 	// Если было clamping — на сколько уменьшили.
 	NCtxReductionPct float64
 	GPULayersReduced bool
+
+	// R834 (2026-12-03): раскладка слоёв на ленивой загрузке.
+	//
+	// PlannedGPULayers — что предложила адаптивная стратегия (по размеру файла
+	// и blanket-запасу VRAM), AutoGPULayers — что реально ушло в загрузку:
+	// при auto=true в opts ушло -1, и число слоёв выбрал llama.cpp по
+	// фактической VRAM. Живой повод: план 23/33 при фактических 34/34 на том же
+	// окне и карте — числа обязаны быть видны в одной строке.
+	PlannedGPULayers int
+	AutoGPULayers    bool
+	KVCacheType      string
 }
 
 // autoTuneNCtxOnLoadEnabled — глобальный флаг, управляемый через
@@ -601,6 +612,13 @@ func (r LazyLoadRationale) FormatRationale() string {
 	}
 	if r.KVPlanExact {
 		kv += " kv_exact=true"
+	}
+	// R834: план и факт раскладки слоёв в одной строке.
+	if r.PlannedGPULayers > 0 || r.AutoGPULayers {
+		kv += fmt.Sprintf(" planned_gpu=%d auto_gpu=%v", r.PlannedGPULayers, r.AutoGPULayers)
+	}
+	if r.KVCacheType != "" {
+		kv += " kv_type=" + r.KVCacheType
 	}
 	return fmt.Sprintf(
 		"source=%s requested_nctx=%d applied_nctx=%d reduction_pct=%.1f%% requested_gpu=%d applied_gpu=%d gpu_reduced=%v arch=%s nlayers=%d nembd=%d size_mb=%d available_vram_mb=%d max_viable_nctx=%d %s",

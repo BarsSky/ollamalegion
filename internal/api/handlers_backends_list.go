@@ -133,6 +133,13 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			"canLoadOwnModels": donorMark.CanHostOwnModels,
 			"ownCopies":        donorMark.OwnCopies,
 			"donorNote":        donorMark.Note,
+			// R824 (2026-12-02): узел сам считает себя донором — на нём поднят
+			// собственный rpc-server, хотя роль donor не объявлена. Воркер такого
+			// узла отвечает 409 donor_cannot_host_models на загрузку/импорт, и
+			// панель обязана видеть это ДО действия: иначе кнопка «Загрузить» и
+			// приёмник переноса модели обещают то, что узел отвергнет.
+			"donorSelfDeclared":       donorMark.SelfDeclaredDonor,
+			"donorSelfDeclaredReason": donorMark.SelfDeclaredReason,
 			// R229 (2026-10-22): тумблер раскладки оператора: auto|on|off. В панели это
 			// состояние тумблера, а не догадка по роли — иначе после «выкл» он выглядел
 			// бы включённым, потому что роль главного осталась прежней.

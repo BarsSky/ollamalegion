@@ -1313,6 +1313,36 @@
         }
     }
 
+    // ----- Текст модалки прогресса: СКОУП применения (R826) -----
+    //
+    // ЖИВАЯ ЖАЛОБА: «перезагрузка на одном бэкенде параметров модели помечается
+    // как перезагрузка этой модели на всех бэкендах — это опечатка в окне или
+    // реально модель перезагружается на всех бэкендах?»
+    //
+    // ФАКТ: применение из карточки бэкенда идёт с `?backend=<id>` (R228) и
+    // перезагружает ТОЛЬКО выбранный бэкенд (sync- и async-путь фильтруют состав
+    // одним matchesBackendFilter). А окно говорило «Reload модели на бэкендах…» —
+    // множественным числом. Оператор читал это как «трогает все», и правильно:
+    // текст обязан называть фактический скоуп.
+    function scopeReloadText(backendID) {
+        if (backendID) {
+            return I18N.t('settings.profiles.step_reload_one', { backend: String(backendID) });
+        }
+        return I18N.t('settings.profiles.step_reload', 'Reload модели на бэкендах…');
+    }
+
+    // scopeAppliedText — итоговый тост с тем же скоупом.
+    function scopeAppliedText(backendID, hasErrors) {
+        if (backendID) {
+            return hasErrors
+                ? I18N.t('settings.profiles.applied_one_with_errors', { backend: String(backendID) })
+                : I18N.t('settings.profiles.applied_one', { backend: String(backendID) });
+        }
+        return hasErrors
+            ? I18N.t('settings.profiles.applied_with_errors', 'Профиль применён с ошибками на нескольких бэкендах')
+            : I18N.t('settings.profiles.applied', 'Профиль применён');
+    }
+
     // ----- Apply with progress modal (Round 26 v0.5.13) -----
     // Async path: detect busy → 202 + SSE progress → terminal state.
     // Sync path: 200 + final backends list → close modal.
@@ -1349,7 +1379,7 @@
                     </div>
                     <div class="reload-step pending" data-step="reload">
                         <span class="reload-step-icon">⏵</span>
-                        <span class="reload-step-text">${escapeHtml(I18N.t('settings.profiles.step_reload', 'Reload модели на бэкендах…'))}</span>
+                        <span class="reload-step-text">${escapeHtml(scopeReloadText(backendID))}</span>
                     </div>
                     <div class="reload-step pending" data-step="busy" id="busyStep" style="display:none;">
                         <span class="reload-step-icon">⏵</span>
@@ -1480,22 +1510,22 @@
 
                             const errors = (data.result && data.result.backends || []).filter(b => b.status === 'error');
                             if (errors.length > 0) {
-                                showToast('warning', I18N.t('settings.profiles.applied_with_errors', 'Профиль применён с ошибками на нескольких бэкендах'));
+                                showToast('warning', scopeAppliedText(backendID, true));
                             } else {
-                                showToast('success', I18N.t('settings.profiles.applied', 'Профиль применён'));
+                                showToast('success', scopeAppliedText(backendID, false));
                             }
                             closeBtn.disabled = false;
                         },
                         onError: () => {
                             // SSE упал — fallback на polling
-                            pollUntilDone(progressModel, resp.applyId, overlay, setStep, fillEl, renderBackendResults, closeBtn);
+                            pollUntilDone(progressModel, resp.applyId, overlay, setStep, fillEl, renderBackendResults, closeBtn, backendID);
                         }
                     });
                     // Cleanup: close EventSource when overlay closed
                     closeBtn.addEventListener('click', () => { try { es.close(); } catch (_) {} overlay.remove(); });
                 } else {
                     // Polling fallback
-                    pollUntilDone(progressModel, resp.applyId, overlay, setStep, fillEl, renderBackendResults, closeBtn);
+                    pollUntilDone(progressModel, resp.applyId, overlay, setStep, fillEl, renderBackendResults, closeBtn, backendID);
                     closeBtn.addEventListener('click', () => overlay.remove());
                 }
                 return; // async path, close button enabled by callbacks
@@ -1512,9 +1542,9 @@
 
             const errors = (resp.backends || []).filter(b => b.status === 'error');
             if (errors.length > 0) {
-                showToast('warning', I18N.t('settings.profiles.applied_with_errors', 'Профиль применён с ошибками на нескольких бэкендах'));
+                showToast('warning', scopeAppliedText(backendID, true));
             } else {
-                showToast('success', I18N.t('settings.profiles.applied', 'Профиль применён'));
+                showToast('success', scopeAppliedText(backendID, false));
             }
         } catch (err) {
             setStep('save', 'error');
@@ -1531,7 +1561,7 @@
      * Polling fallback если EventSource не работает.
      * Опрос /status каждые 1s пока terminal.
      */
-    async function pollUntilDone(modelName, applyId, overlay, setStep, fillEl, renderBackendResults, closeBtn) {
+    async function pollUntilDone(modelName, applyId, overlay, setStep, fillEl, renderBackendResults, closeBtn, backendID) {
         try {
             const final = await APPLY_PROGRESS.pollStatus(modelName, applyId, 300000);
             setStep('reload', 'done');
@@ -1542,9 +1572,9 @@
 
             const errors = (final.result && final.result.backends || []).filter(b => b.status === 'error');
             if (errors.length > 0) {
-                showToast('warning', I18N.t('settings.profiles.applied_with_errors', 'Профиль применён с ошибками'));
+                showToast('warning', scopeAppliedText(backendID, true));
             } else {
-                showToast('success', I18N.t('settings.profiles.applied', 'Профиль применён'));
+                showToast('success', scopeAppliedText(backendID, false));
             }
         } catch (err) {
             showToast('error', 'Polling failed: ' + (err.message || err));
@@ -1661,6 +1691,10 @@
         invalidateCachedBlocks,
         openWizard,
         applyProfileWithProgress,
+        // R826: текст окна прогресса называет ФАКТИЧЕСКИЙ скоуп применения
+        // (выбранный бэкенд / все, где модель загружена).
+        scopeReloadText,
+        scopeAppliedText,
         profileToWizardState,
         wizardStateToProfileBody,
         CTX_PRESETS,

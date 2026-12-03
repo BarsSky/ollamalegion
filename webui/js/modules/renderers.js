@@ -150,6 +150,14 @@ const Renderers = (function () {
     function donorBadgeHtml(backend, backends) {
         const dm = donorMarkOf(backend, backends);
         if (!dm) return '';
+        // R824: донор по ФАКТУ узла (роль не назначалась). Называть его «донором
+        // (мастер: X)» нельзя: мастера нет, роль оператор не давал. Но и молчать
+        // нельзя — загрузка на этом узле закончится 409.
+        if (dm.selfDeclared) {
+            const text = dm.note || _t('backends.donor_self_declared');
+            return ' <span class="badge badge-warning" title="' + escapeHtml(text) + '">⛓ ' +
+                escapeHtml(_t('backends.donor_self_declared_badge')) + '</span>';
+        }
         const label = dm.master
             ? _t('backends.donor_badge', { master: dm.master })
             : _t('backends.donor_badge_no_master');
@@ -168,11 +176,19 @@ const Renderers = (function () {
     function donorDetailHtml(backend, backends) {
         const dm = donorMarkOf(backend, backends);
         if (!dm) return '';
-        const mainLine = dm.master
-            ? _t('backends.donor_detail', { master: dm.master })
-            : _t('backends.donor_detail_no_master');
-        let inner = '<div class="be-param-item" style="grid-column:1/-1;">' +
-            '<span class="be-param-value">' + escapeHtml(mainLine) + '</span></div>';
+        let inner = '';
+        if (dm.selfDeclared) {
+            // R824: роль не объявлена — объясняем ФАКТ и что с ним делать.
+            inner = '<div class="be-param-item" style="grid-column:1/-1;">' +
+                '<span class="be-param-value" style="color:var(--warning);">' +
+                escapeHtml(dm.note || _t('backends.donor_self_declared')) + '</span></div>';
+        } else {
+            const mainLine = dm.master
+                ? _t('backends.donor_detail', { master: dm.master })
+                : _t('backends.donor_detail_no_master');
+            inner = '<div class="be-param-item" style="grid-column:1/-1;">' +
+                '<span class="be-param-value">' + escapeHtml(mainLine) + '</span></div>';
+        }
         if (dm.ownCopies.length > 0) {
             inner += '<div class="be-param-item" style="grid-column:1/-1;">' +
                 '<span class="be-param-value" style="color:var(--warning);">⚠ ' +

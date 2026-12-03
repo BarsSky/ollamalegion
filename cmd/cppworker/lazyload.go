@@ -533,18 +533,31 @@ func ensureModelLoadedWithNCtx(ctx context.Context, modelName string, requestedN
 				meta, mErr = mm.GetModelMeta(modelName)
 			}
 			if mErr == nil && meta != nil && meta.NLayers > 0 {
-				strategy := SelectStrategy(&env, modelName, *meta, loadNCtx, *gpuLayers, currentConfig)
+				// R834 (2026-12-03): тип KV для ПЛАНА — тот же, что применит
+				// загрузка. До правки стратегия начинала перебор с f16 (KV вдвое
+				// больше реального q8_0) и резала слои «под f16», а в загрузку тип
+				// не передавался вовсе: мост подставлял свой дефолт. Живой факт —
+				// план 23/33 при фактических 34/34 на том же окне и карте.
+				planKV := lazyLoadStrategyKVTypeR834(modelName, "")
+				strategy := SelectStrategyWithKV(&env, modelName, *meta, loadNCtx, *gpuLayers, currentConfig, planKV)
+				// R834: по умолчанию раскладку слоёв отдаём llama.cpp (-1): его
+				// бюджет считается по фактическим буферам, а не по размеру .gguf и
+				// blanket-запасу 0.85. Явное число слоёв от оператора уважается.
+				appliedGPULayers, autoGPULayers := lazyLoadAutoLayersR834(*gpuLayers, strategy)
 				opts = cppbackend.LoadModelOpts{
-					GPULayers:   strategy.GPULayers,
+					GPULayers:   appliedGPULayers,
 					ContextSize: strategy.NCtx,
 					BatchSize:   *batchSize,
 					UseMmap:     strategy.UseMmap,
+					// R834: план и загрузка видят ОДИН тип KV (гейт n_ctx считает
+					// тем же effectiveKVCacheTypeForLoad — расхождения больше нет).
+					KVCacheType: strategy.KVCacheType,
 				}
 				rationale = LazyLoadRationale{
 					RequestedNCtx:      loadNCtx,
 					RequestedGPULayers: *gpuLayers,
 					AppliedNCtx:        strategy.NCtx,
-					AppliedGPULayers:   strategy.GPULayers,
+					AppliedGPULayers:   appliedGPULayers,
 					AppliedUseMmap:     strategy.UseMmap,
 					Source:             strategy.Stage,
 					NLayers:            meta.NLayers,
@@ -559,12 +572,18 @@ func ensureModelLoadedWithNCtx(ctx context.Context, modelName string, requestedN
 					MaxViableNCtx:      strategy.NCtx,
 					AvailableVRAMBytes: availableVRAMBytes(),
 					AvailableRAMBytes:  availableRAMBytes(),
+					PlannedGPULayers:   strategy.GPULayers,
+					AutoGPULayers:      autoGPULayers,
+					KVCacheType:        strategy.KVCacheType,
 				}
 				logger.Get().Infow("lazy-load: adaptive SelectStrategy applied",
 					"model", modelName,
 					"stage", strategy.Stage,
 					"kv_cache_type", strategy.KVCacheType,
-					"gpu_layers", strategy.GPULayers,
+					"plan_kv_hint", planKV,
+					"planned_gpu_layers", strategy.GPULayers,
+					"applied_gpu_layers", appliedGPULayers,
+					"auto_gpu_layers", autoGPULayers,
 					"n_ctx", strategy.NCtx,
 					"explanation", strategy.Explanation)
 			} else {

@@ -278,6 +278,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// R522 (§8.3.3): гейт — на ФИНАЛЬНОЕ окно (пересчёт «на клиента» → суммарное).
+	applyNCtxCapR833(&opts, req.Name)
 	gateNCtx, gateSlots := loadWindowForGate(opts)
 	if gateNCtx != opts.ContextSize {
 		logger.Get().Warnw("R522: гейт n_ctx проверяет ФИНАЛЬНОЕ окно, а не исходное",
@@ -1063,6 +1064,7 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// R522 (§8.3.3): reload-путь обязан проверять то же финальное окно.
+	applyNCtxCapR833(&opts, req.Name)
 	gateNCtx, gateSlots := loadWindowForGate(opts)
 	if gateNCtx != opts.ContextSize {
 		logger.Get().Warnw("R522: гейт n_ctx проверяет ФИНАЛЬНОЕ окно, а не исходное",

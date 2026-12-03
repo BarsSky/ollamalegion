@@ -270,8 +270,13 @@ func enrichReloadPayload(payload map[string]interface{}, strategy *AdaptiveStrat
 	if strategy == nil {
 		return payload
 	}
-	// gpuLayers: используем из стратегии
-	payload["gpuLayers"] = strategy.GPULayers
+	// R835 (2026-12-03): раскладку слоёв отдаём llama.cpp (-1), если стратегия
+	// считает, что модель влезает на GPU. Раньше здесь уходило число стратегии
+	// (живой факт: модель встала 30/34 при окне 16384→32768, тогда как та же
+	// загрузка без числа слоёв даёт 34/34 — как и ленивая после R834).
+	// Стратегия считает бюджет по размеру .gguf и blanket-запасу 0.85 × VRAM +
+	// 1 ГБ overhead, а llama.cpp — по фактическим буферам.
+	payload["gpuLayers"] = reloadGPULayersR835(strategy, -2)
 	payload["useMmap"] = strategy.UseMmap
 
 	// Round 34 Phase 4: flash attention — передаём рекомендацию strategy в cppworker.

@@ -91,7 +91,7 @@ func promptForGenerateR368(modelName string, req generateRequest, thinking bool)
 	// Тот же защищённый вход в C, что и у чата: recover() + пометка «шаблон
 	// сломан» живут в chat_template_guard.go. Прямой bridge-вызов здесь завёл бы
 	// вторую точку входа без защиты — ровно так уже теряли узел (R91).
-	if prompt, _, err := safeApplyChatTemplateWithThinking(modelName, "", msgs, thinking, true); err == nil && prompt != "" {
+	if prompt, _, err := safeApplyChatTemplateWithThinking(modelName, chatTemplateOverrideR840(), msgs, thinking, true); err == nil && prompt != "" {
 		return prompt, promptSourceTemplateR368
 	}
 	return generatePromptFallbackR368(req, thinking), promptSourceFallbackR368

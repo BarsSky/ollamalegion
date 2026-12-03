@@ -630,8 +630,12 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			// R483: «модель выдала разметку, но вызов не распознан» — в кольцо.
 			recordWorkerEventR483(r, "/api/chat", "unparsed_tool_markup",
 				fmt.Sprintf("raw_len=%d clean_len=%d emitted=%d", len(fullOutput), len(cleanFinalContent(outputForParse)), emittedLen))
-			for _, part := range splitTerminalContentR482(tail, 1024) {
-				emitContentDelta(part)
+			// R827: после снятия удержания по таймауту сырой хвост — это
+			// разметка вызова, а не текст ответа; клиенту он не уходит.
+			if !run.contentSealed {
+				for _, part := range splitTerminalContentR482(tail, 1024) {
+					emitContentDelta(part)
+				}
 			}
 			doneChunk := map[string]interface{}{
 				"model":      modelName,
@@ -720,7 +724,13 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// они НЕ отправлялись клиенту: финальный чанк закрывал стрим, а видимый
 	// текст оставался обрезанным. Флашим остаток прозы (разметку вызова
 	// вырезаем — она не часть ответа).
-	if len(toolCalls) > 0 && emittedLen > 0 && emittedLen < len(fullOutput) {
+	//
+	// R827: после снятия удержания по таймауту content скрыт до конца хода —
+	// остаток буфера там принадлежит разметке вызова, а `visibleTailR429` на
+	// её середине уже не находит начала маркера и отдаёт обрывок
+	// (`es/seal-probe.txt`, `</parameter>`) как «прозу». Именно этим каналом
+	// живой Cline получил в content тело вызова и сохранил его в историю.
+	if !run.contentSealed && len(toolCalls) > 0 && emittedLen > 0 && emittedLen < len(fullOutput) {
 		// R429 (2026-11-04): добор берёт ТОЛЬКО прозу ДО разметки вызова.
 		//
 		// Живой дефект (gemma-4 + Cline, сборка R428): вызов распознан
@@ -877,6 +887,19 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			}
 		}
 
+		// R827: content скрыт после снятия удержания по таймауту. В буфере
+		// осталась разметка вызова; видимая проза уже ушла дельтами ДО удержания,
+		// поэтому в финальный кадр кладём только пояснение (если оно есть), но не
+		// сырой хвост буфера: на середине разметки visibleTailR429 начала маркера
+		// не находит и отдаёт обрывок (`</parameter>`) как «прозу».
+		if run.contentSealed {
+			if unparsedNoticeR430 != "" {
+				content = unparsedNoticeR430
+			} else {
+				content = ""
+			}
+		}
+
 		// R404: thinking уже мог уйти дельтами — тогда в финале его НЕ дублируем.
 		thinkingField := reasoningOut
 		if thinkingStreamed || !reasoningEcho {
@@ -893,7 +916,7 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 				msg["thinking"] = thinkingField
 				msg["reasoning"] = thinkingField
 			}
-			if streamContent && emittedLen > 0 && emittedLen <= len(fullOutput) {
+			if streamContent && !run.contentSealed && emittedLen > 0 && emittedLen <= len(fullOutput) {
 				// R429/R430: хвост режется по началу разметки вызова — тело
 				// вызова в content не попадает никогда.
 				tail, _ := visibleTailR429(fullOutput, emittedLen)
@@ -926,7 +949,7 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 				"model", modelName, "reasoning_len", len(reasoningOut), "reasoning_echo", reasoningEcho,
 				"thinking_streamed", thinkingStreamed, "content_len", len(content),
 				"emitted_len", emittedLen)
-		} else if streamContent && emittedLen > 0 {
+		} else if streamContent && !run.contentSealed && emittedLen > 0 {
 			// R83/v56: префикс ответа уже ушёл дельтами. В финальный чанк кладём
 			// только остаток (клиент, складывающий чанки, не должен получить
 			// текст дважды), а сам остаток отдаём отдельной дельтой.

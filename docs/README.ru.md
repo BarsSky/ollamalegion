@@ -76,6 +76,7 @@
 | **Перенос image-модели** | [RU](operations/image-bundle-transfer-r759.ru.md) | — | Bundle — это каталог из нескольких файлов: что считается «всеми файлами», почему раньше копировалось не всё и как проверяется полнота. |
 | **Runbook tools/tool_calls** | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) | Пошаговый дебаг сбросов tool_calls (сценарии A-G). |
 | **Ре-экспорт GGUF** | [RU](operations/gguf-reexport.ru.md) | — | Опциональный модуль (профиль `reexport`): зачем отдельный сервис, API, как WebUI узнаёт о нём, живой прогон на Inkling-2. |
+| **Тренажёр (обучение)** | [RU](operations/trainer.ru.md) | — | Опциональный модуль (профиль `train`): контракт `/api/train/*`, VRAM-гейт, движки, датасеты, страница «Обучение» и выбор тренажёра-бэкенда (R853). |
 | **Диск Docker заполнен** | [RU](operations/docker-disk-full.ru.md) | — | «Docker Desktop is unable to start» + SIGBUS в bbolt у containerd — это переполненный том с диском данных. Порядок действий от `builder prune` до удаления vhdx и чем проверять заранее. |
 
 ## API и справочники
@@ -103,6 +104,8 @@
 | **Документация WebUI** | [RU](webui/README.ru.md) | — | Что делает каждый блок каждой страницы: каталог на страницу, файл на блок. Начаты «Бэкенды», «Image-модели», «Monitor». |
 | **Агентский цикл Cline** | [RU](features/cline-agent-loop.ru.md) | [EN](features/cline-agent-loop.md) | Контракт tool_calls, ожидание готовности, трассировка, проверка. |
 | **Loop-экспорт Inkling-2** | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) | Почему файл объявляет визиты, что меняет патч и живой вердикт загрузки/KV. |
+| **Движки обучения** | [RU](features/trainer-engines.ru.md) | — | Контракт движков (манифест, dry-run, argv), восемь движков, свой движок, выбор на задание (R845–R853). |
+| **Движки медиа** | [RU](features/media-engines.ru.md) | — | Контракт медиа-движков (музыка/3D), адаптеры, выбор бэкенда и агрегат возможностей (R-Media–R852). |
 
 ## Релизы
 
@@ -110,6 +113,7 @@
 
 | Документ | Русский | English | О чём |
 |---|---|---|---|
+| **v0.7.611: тренажёр-бэкенд, CUDA-imageworker, `--profile all`** | [RU](releases/v0.7.611-release-notes.ru.md) | - | R853: тренажёр — бэкенд типа `trainer` (саморегистрация, TrainRouter, `?backend=`, селектор в UI). R854: CUDA-вариант imageworker проверен на qwen-image-2.1 (offload на 8 ГиБ). R855: `--profile all` поднимает все 7 модулей, README/доки/релиз актуализированы. |
 | **v0.7.241: WebUI — диагностика, пользователи, логи** | [RU](releases/v0.7.241-release-notes.ru.md) | - | R481: доступ к «Диагностике» и архиву логов, создание пользователей WebUI (путь users.json на записываемом томе), переработка страницы логов: поля события отдельно, поиск/фильтр, раскрытие ошибок, выгрузка CSV/JSON, локализация. |
 | **v0.7.240: окно сессии по варианту C** | [RU](releases/v0.7.240-release-notes.ru.md) | - | R480: `need = max(потребность запроса, окно активной сессии в пределах TTL)`, TTL метрики окна, гейт R459 на обходных путях и в очереди, `window_too_small` в `why_queued` (P1-4…P1-8). |
 | **v0.7.239: стадия очереди и чистка** | [RU](releases/v0.7.239-release-notes.ru.md) | - | R480: единая очередь ставит `admission`, generic-путь — `upstream`/`stream`/`client_write`; удалён мёртвый код (P1-9, P2-14). |

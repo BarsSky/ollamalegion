@@ -79,12 +79,14 @@ func (p *Proxy) countBackendsByType() map[types.BackendType]int {
 // R-Image (2026-09-27): image_cpp — валидный тип; до этой правки он молча
 // превращался в Ollama, из-за чего image-бэкенд опрашивался как Ollama
 // (/api/tags) и получал OllamaPort.
+// R853 (2026-12-04): trainer — валидный тип; иначе запись тренажёра
+// нормализовалась бы в Ollama и попала в текстовый пул.
 func normalizeBackendType(bt types.BackendType) types.BackendType {
 	if bt == "" {
 		return types.BackendTypeOllama
 	}
 	switch bt {
-	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia:
+	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia, types.BackendTypeTrainer:
 		return bt
 	default:
 		return types.BackendTypeOllama
@@ -193,8 +195,11 @@ func filterBackendsByEffectiveType(backends []types.BackendMetrics, effectiveTyp
 	}
 	filtered := make([]types.BackendMetrics, 0, len(backends))
 	for _, b := range backends {
-		// Image- и media-бэкенды ортогональны текстовому движку — пропускаем всегда.
-		if b.BackendType == types.BackendTypeImage || b.BackendType == types.BackendTypeMedia {
+		// Image-, media- и trainer-бэкенды ортогональны текстовому движку —
+		// пропускаем всегда (R853: иначе запись тренажёра исчезала бы из
+		// /api/v1/cluster и /api/v1/metrics при backendEngine=llama_cpp).
+		if b.BackendType == types.BackendTypeImage || b.BackendType == types.BackendTypeMedia ||
+			b.BackendType == types.BackendTypeTrainer {
 			filtered = append(filtered, b)
 			continue
 		}

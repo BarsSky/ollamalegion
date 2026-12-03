@@ -15,14 +15,30 @@ see §7 and 7.2; `cppworker v25` is required so that `/api/models` honestly retu
 
 ---
 
-## 1. Three scenarios — choosing a profile
+## 1. Profiles: modules and node roles
+
+**Modules** (combinable; `--profile all` raises ALL of them):
 
 | Scenario | Profile | What comes up | When it is needed |
 |---|---|---|---|
 | **1. Everything on one machine** | `--profile full` | cppworker + imageworker + balancer + webui | one GPU machine, clients connect to it |
-| **2. Backends only** | `--profile worker` | cppworker + imageworker | the balancer already runs on another machine |
+| **2. Backends only** | `--profile worker` | cppworker + imageworker (+ external `agent` with `legacy-agent`) | the balancer already runs on another machine |
 | **3. Control plane only** | `--profile balancer` | balancer + webui | backends register themselves from other machines |
-| 4. External agent (Ollama / rollback) | `--profile legacy-agent` | agent | an Ollama backend that has no code of ours, or a rollback to the external metrics collector |
+| **4. Media** | `--profile media` | mediaworker | music/3D: a separate `media_gen` backend |
+| **5. Training** | `--profile train` | trainer | SFT/DPO runs; the exclusive GPU owner |
+| **6. GGUF re-export** | `--profile reexport` | gguf-reexport | repack/convert model files |
+| **7. ALL modules** | `--profile all` | loadbalancer, webui, cppworker-gpu, imageworker, mediaworker, trainer, gguf-reexport (7 services) | a multi-GPU/roomy box or a showcase stand: every declared module in one compose |
+
+**Node roles / alternative modes** — deliberately NOT in `all` (a node cannot be a
+full module stack AND a donor RPC node / external metrics collector at the same
+time; the extra service would double-register metrics or expose a phantom text
+backend):
+
+| Role | Profile | What comes up | When it is needed |
+|---|---|---|---|
+| RPC donor | `--profile rpc-node` | rpc-node | this machine lends VRAM to a layout master |
+| External metrics agent | `--profile legacy-agent` | agent | an Ollama backend without our code, or a rollback to the external collector |
+| Ollama backend | `--profile ollama` | ollama-agent | text is served by an existing Ollama server |
 
 > **R-Image follow-up (2026-10-07): where the metrics agent now lives.**
 > The metrics collector for llama.cpp workers is embedded IN cppworker
@@ -53,6 +69,11 @@ docker compose -f docker-compose.stack.yml --profile balancer up -d
 # scenario 4 (rollback): external agent instead of the embedded one
 #   in .env: CPPWORKER_AGENT_EMBEDDED=off  and  BALANCER_URL=<external>
 docker compose -f docker-compose.stack.yml --profile worker --profile legacy-agent up -d
+# modules: one at a time or all of them
+docker compose -f docker-compose.stack.yml --profile media up -d
+docker compose -f docker-compose.stack.yml --profile train up -d
+docker compose -f docker-compose.stack.yml --profile reexport up -d
+docker compose -f docker-compose.stack.yml --profile all up -d
 ```
 
 To check which services fall into a profile **without starting** them:
@@ -61,6 +82,10 @@ To check which services fall into a profile **without starting** them:
 docker compose -f docker-compose.stack.yml --profile full --services
 # → cppworker-gpu, imageworker, loadbalancer, webui
 docker compose -f docker-compose.stack.yml --profile worker --services
+# → cppworker-gpu, imageworker (the external agent only with --profile legacy-agent)
+docker compose -f docker-compose.stack.yml --profile all --services
+# → cppworker-gpu, gguf-reexport, imageworker, loadbalancer, mediaworker, trainer, webui
+```
 # → agent, cppworker-gpu, imageworker
 ```
 

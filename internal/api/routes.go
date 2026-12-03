@@ -529,16 +529,24 @@ func (s *Server) setupRoutes() {
 	//
 	// Тренажёр живёт на своём порту (18097) под X-API-Token, а страница
 	// «Обучение» ходит из браузера без токена (R222). Здесь — тонкий прокси
-	// /api/v1/train/<X> → <TRAINER_URL>/api/train/<X>. Не бэкенд типа trainer:
-	// контроль-плоскость, не узел инференса — в выбор бэкендов и VRAM-пулы она
-	// попадать не должна.
+	// /api/v1/train/<X> → <тренажёр>/api/train/<X>.
 	//
+	// R853 (2026-12-04): тренажёр — БЭКЕНД типа trainer. Каждая ручка принимает
+	// ?backend=<id> и проверяет тип (опечатка не должна уводить обучение на
+	// текстовый узел); без параметра берётся первый здоровый trainer-бэкенд, а
+	// если реестр пуст — TRAINER_URL (обратная совместимость).
+	//
+	//   GET    /api/v1/train/backends     — тренажёры + выбранный по умолчанию
 	//   GET    /api/v1/train/capabilities — движки, лимиты, база, VRAM-гейт
 	//   GET    /api/v1/train/jobs         — задания с прогрессом
 	//   POST   /api/v1/train/jobs         — постановка (202)
 	//   GET    /api/v1/train/jobs/{id}    — статус/артефакты
 	//   DELETE /api/v1/train/jobs/{id}    — отмена
 	//   GET    /api/v1/train/artifacts/{job}/{name} — артефакт прогона
+	//
+	// Точный путь /api/v1/train/backends выигрывает у префиксного
+	// /api/v1/train/ (ServeMux: самый длинный шаблон).
+	s.mux.Handle("/api/v1/train/backends", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleTrainBackends), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/train/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleTrainProxy), s.rateLimiter), s.authenticator))
 
 	// Phase 4 (discovery) — «расшифровка» контракта генерации изображений.

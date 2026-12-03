@@ -203,7 +203,13 @@ docker compose -f deployments/docker-compose.stack.yml --profile train build tra
   full --profile train` поднимает только если текстовый воркер остановлен или
   живёт на другой карте;
 - **порт только loopback** `127.0.0.1:${TRAINER_PORT_HOST:-18097}:18097`:
-  наружу модуль не публикуется, доступ — с машины оператора;
+  наружу модуль не публикуется, доступ — с машины оператора; балансер ходит на
+  него по сети `ol-net` (`TRAINER_ADVERTISE_HOST`, по умолчанию `trainer`);
+- **саморегистрация в балансере** (R853): `TRAINER_BALANCER_URL` (по умолчанию
+  `${BALANCER_URL:-http://loadbalancer:18081}`), `TRAINER_BALANCER_TOKEN`,
+  `TRAINER_BACKEND_ID=trainer`, `TRAINER_ADVERTISE_HOST`, `TRAINER_REGISTER_DISABLE`.
+  Без неё балансер знает только `TRAINER_URL`, а страница «Обучение» не может
+  выбрать тренажёр — см. §10.1;
 - **тома:** `${MODELS_DIR}:/app/models:ro` (база — только чтение),
   `trainer_data:/app/data/train` (адаптеры, чекпоинты, `run.json`),
   `trainer_hf_cache:/root/.cache/huggingface` (веса баз скачиваются один раз);
@@ -563,17 +569,17 @@ gpuLayers: 20: состояние loaded за **140.7 с**, раскладка C
 - **Вкладки в WebUI.** Сделано в R802: страница «Обучение» (`#training`),
   200 на `GET /api/v1/train/capabilities` → вкладка есть, 503 → вкладки нет
   вообще (флаг в `.env` был бы вторым источником правды, `gguf-reexport.ru.md` §4).
-- **Типа бэкенда `trainer` и проксирования через балансер.** Сделано в R802,
-  но НЕ типом бэкенда: тренажёр — контроль-плоскость, а не узел инференса, в
-  выбор бэкендов и VRAM-пулы он попадать не должен. Вместо этого — тонкий прокси
-  `/api/v1/train/*` → `TRAINER_URL` (по умолчанию `http://trainer:18097`) с
-  серверным токеном; подробности — §10.
+- **Тип бэкенда `trainer`** — СДЕЛАНО в R853 (см. §10.1): тренажёр регистрируется
+  сам (`POST /api/v1/backends`, `backendType: "trainer"`, `trainerPort: 18097`) и
+  маршрутизируется `TrainRouter` (`/v1/train/*`, `/api/train/*`), но текст и
+  VRAM-пулы инференса его не видят: он остаётся контроль-плоскостью.
 - **Расписания прогонов** (старт в 02:00, стоп в 08:00, продолжение с чекпоинта).
 - **Метрик тренера** в `/api/v1/metrics`: счётчики истории (total/queued/
   running/completed/failed/canceled) отдаются воркером в ответе `/jobs` (R806) и
-  показываются на странице — но не агрегируются балансером: тренер не бэкенд
-  инференса. Внешний мониторинг потребует отдельной секции `trainer`, это осознанно
-  не сделано.
+  показываются на странице — но не агрегируются балансером в отдельную секцию
+  `trainer`. Внешний мониторинг потребует этой секции, это осознанно не сделано.
+  (R853: сам тренажёр теперь бэкенд типа `trainer` и виден в `/api/v1/cluster` /
+  `/api/v1/metrics` как запись — но без GPU-метрик: агента у него нет.)
 - **Перевода сообщений на i18n-каталог** (русские литералы — как во всём
   генеративном каркасе; см. долг медиа-слоя в
   [`media-engines.ru.md`](../features/media-engines.ru.md) §10).
@@ -629,6 +635,10 @@ gpuLayers: 20: состояние loaded за **140.7 с**, раскладка C
 - **Справка на странице** (R807) — основа, данные, параметры, что делать после
   прогона, предупреждения; пути берутся из `capabilities` (`baseModel`,
   `datasetsDir`).
+- **Выбор тренажёра** (R853) — выпадающий список в шапке страницы, если в
+  реестре больше одного бэкенда типа `trainer`; выбор уходит в `?backend=`
+  каждой ручки обучения (capabilities, задания, датасеты, артефакты). Подробно —
+  §10.1.
 - **Гейт** — пункт меню и страница видны, только пока `/api/v1/train/capabilities`
   отвечает 200; проверка раз в 15 с, поэтому поднять/остановить контейнер можно
   без перезагрузки WebUI. Если оператор стоял на скрытой странице — его возвращает
@@ -636,22 +646,82 @@ gpuLayers: 20: состояние loaded за **140.7 с**, раскладка C
 
 КАК ХОДИТ. Браузер → балансер (`/api/v1/train/*`, сессия WebUI) → тренажёр
 (`/api/train/*`, `X-API-Token`). Токена в браузере нет и быть не должно (R222).
-Адрес тренажёра — `TRAINER_URL` (compose: `http://trainer:18097`), токен —
-`TRAINER_API_TOKEN` → `CPPWORKER_API_TOKEN` → `LB_API_TOKEN`.
+Адрес выбирается так: `?backend=<id>` → первый здоровый бэкенд типа `trainer` →
+первый зарегистрированный → `TRAINER_URL` (compose: `http://trainer:18097`).
+Токен — `TRAINER_API_TOKEN` → `CPPWORKER_API_TOKEN` → `LB_API_TOKEN`, а если у
+записи бэкенда задан свой токен, он сильнее.
 
 ПРОВЕРКА ЖИВЬЁМ:
 
 ```powershell
 $t = (Select-String -Path deployments/.env -Pattern '^CPPWORKER_API_TOKEN=(.*)$').Matches[0].Groups[1].Value.Trim()
-Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/v1/train/capabilities' -Headers @{ 'X-API-Token' = $t }
+Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/v1/train/backends' -Headers @{ 'X-API-Token' = $t }
+# source=registry|env, selected=<id>, backends[].trainerPort
+Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/v1/train/capabilities?backend=trainer' -Headers @{ 'X-API-Token' = $t }
 # без токена — 401: прокси не открывает обучение всем, кто дотянулся до WebUI
 ```
 
-ЧЕГО НЕТ НА СТРАНИЦЕ СЕЙЧАС (полный реестр — §9.1): кривой прогресса (loss/tok_s
-из `progress.jsonl`), хвоста `train.log`, списка заданий для «продолжить с»,
-расписаний, паузы активного прогона, уведомления о финише (страница узнаёт
-опросом), секции `trainer` в `/api/v1/metrics`. Продолжение с чекпоинта,
-история после перезапуска и счётчики — СДЕЛАНЫ (R806/R805).
+## 10.1. Тренажёр как бэкенд и несколько тренажёров (R853)
+
+ЗАЧЕМ. До R853 у тренажёра был РОВНО ОДИН адрес (`TRAINER_URL`): на стенде из
+нескольких тренажёров (разные карты/очереди) нельзя было ни выбрать, кому
+отдать задание, ни увидеть в «Кластере», кто вообще существует. Один адрес не
+описывает стенд, а «почему задание ушло не туда» не имело ответа.
+
+ЧТО СДЕЛАНО:
+
+- **Тип бэкенда `trainer`** (`pkg/types`): свой порт `TrainerPort` (default
+  18097), движок `EngineTrainer`, `EffectiveTrainerPort()`, метка/эмодзи, тип
+  разрешён во всех режимах. Запись НЕ попадает в выбор текста: `getDefaultAllowedTypes`
+  вычищает `trainer` так же, как `image_cpp`/`media_gen`, — иначе `/api/generate`
+  мог бы уйти в контроль-плоскость.
+- **Саморегистрация** (`cmd/trainer/registration.go`): `POST /api/v1/backends`
+  с `backendType: "trainer"`, `trainerPort`, меткой `auto-registered`; 12 попыток
+  по 5 с, 409 считается успехом (запись уже есть).
+- **Маршрутизация** (`internal/balancer/train_router.go`): `TrainRouter` для
+  `/v1/train/*` и `/api/train/*`, выбор — `selectByResources` → `selectFreeBackendAny`
+  по типу `trainer`. VRAM-гейта у балансера НЕТ намеренно: у тренажёра свой гейт
+  (`internal/traingate`), и второй гейт отказывал бы по устаревшему кэшу.
+- **Админ-поверхность** (`internal/api/handlers_train.go`): `GET
+  /api/v1/train/backends` (список + `selected` + `source`), `?backend=` в каждой
+  ручке. Неизвестный id — 404, чужой тип — 400: опечатка не должна молча уводить
+  обучение на другой воркер. Заголовок ответа `X-Trainer-Backend` называет
+  запись, которая обслужила запрос (`X-Trainer-URL` — её адрес).
+- **WebUI**: селектор тренажёра в шапке страницы «Обучение»; выбранный id
+  подставляется во ВСЕ ручки, включая карточку датасетов (`training-datasets.js`
+  делегирует в `TrainingPage.trainURL`), иначе список датасетов показывал бы один
+  воркер, а задание уходило на другой.
+
+ПРАВИЛА ВЫБОРА (одинаковые у страницы и у прокси): явный `?backend=` → первый
+ЗДОРОВЫЙ → первый зарегистрированный → `TRAINER_URL`. Пустой реестр — не ошибка:
+это стенд, где тренажёр ещё не саморегистрируется, и поведение прежнее.
+
+ВКЛЮЧЕНИЕ. В compose переменные уже проброшены (§5); для ручного стенда:
+
+```powershell
+docker run -d --name trainer --network ol-net -p 127.0.0.1:18097:18097 `
+  -e TRAINER_BALANCER_URL=http://loadbalancer:18081 `
+  -e TRAINER_BALANCER_TOKEN=$t -e TRAINER_ADVERTISE_HOST=trainer `
+  -e TRAINER_BACKEND_ID=trainer ollama-legion/trainer:r261204-r853
+```
+
+ПРОВЕРКИ:
+
+```powershell
+go test -tags llama_stub ./pkg/types ./cmd/trainer ./internal/api -run "Train"
+go test -tags llama_stub ./internal/balancer -run "Train"
+node webui/tests/training-backends-r853.test.js
+```
+
+ЧЕГО ПОКА НЕТ: GPU-метрик тренажёра (нет встроенного агента — `hasAgent=false`,
+VRAM показывает сам тренажёр в `capabilities.vramGate`), отдельной секции
+`trainer` в `/api/v1/metrics` и балансировки по фактической занятости очереди
+(выбор идёт по active requests, а не по длине очереди заданий).
+
+ЧЕГО НЕТ НА СТРАНИЦЕ СЕЙЧАС (полный реестр — §9.1): расписаний, паузы активного
+прогона, уведомления о финише (страница узнаёт опросом), секции `trainer` в
+`/api/v1/metrics`. Продолжение с чекпоинта, история после перезапуска, счётчики,
+график прогресса, хвост лога и выбор движка — СДЕЛАНЫ (R805–R853).
 
 
 ## 11. Данные обучения: папка, форматы, цели, смена базы, своя модель (R820–R822)

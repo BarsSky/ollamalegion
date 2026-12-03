@@ -131,6 +131,13 @@ func (p *Proxy) determineRequestBackendType(r *http.Request) types.BackendType {
 		return types.BackendTypeMedia
 	}
 
+	// R853 (2026-12-04): запросы обучения — только по явному признаку пути
+	// (/v1/train/* и /api/train/*). Проверка стоит ДО ветки /api/: иначе
+	// /api/train/* попал бы в текстовый selectBackend и ушёл на llama.cpp-узел.
+	if isTrainEndpointPath(path) {
+		return types.BackendTypeTrainer
+	}
+
 	if strings.HasPrefix(path, "/api/") {
 		// Проверяем, какие типы бэкендов разрешены текущим режимом.
 		//

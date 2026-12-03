@@ -21,13 +21,16 @@ func (p *Proxy) getAllowedTypesList(bt types.BackendType) []types.BackendType {
 //
 // R-Image (2026-09-27): image_cpp СОЗНАТЕЛЬНО исключён из списка «по умолчанию».
 // R-Media (2026-11-25): media_gen — по той же причине.
+// R853 (2026-12-04): trainer — тоже: текстовый запрос не должен уходить на
+// контроль-плоскость обучения (там нет ни модели, ни /api/generate).
 //
-// Инвариант: image- и media-бэкенды достижимы ТОЛЬКО по явному признаку запроса
-// (endpoint /v1/images/*, /sdapi/v1/*, /api/image/* или префикс модели sd:;
-// для медиа — /v1/media/* и /api/media/*), который всегда даёт bt == нужному
-// типу → getAllowedTypesList вернёт ровно {image_cpp} или {media_gen}. Если же
-// тип не определён (bt == "", типичный случай текстового /api/generate в
-// смешанном режиме), в списке допустимых не должно быть image/media: иначе
+// Инвариант: image-, media- и trainer-бэкенды достижимы ТОЛЬКО по явному
+// признаку запроса (endpoint /v1/images/*, /sdapi/v1/*, /api/image/* или префикс
+// модели sd:; для медиа — /v1/media/* и /api/media/*; для обучения —
+// /v1/train/* и /api/train/*), который всегда даёт bt == нужному типу →
+// getAllowedTypesList вернёт ровно {image_cpp}, {media_gen} или {trainer}. Если
+// же тип не определён (bt == "", типичный случай текстового /api/generate в
+// смешанном режиме), в списке допустимых не должно быть этих типов: иначе
 // текстовый запрос мог бы уйти на генеративный бэкенд (например, если тот
 // единственный здоровый или получил лучший score по ресурсам).
 func (p *Proxy) getDefaultAllowedTypes() []types.BackendType {
@@ -38,7 +41,7 @@ func (p *Proxy) getDefaultAllowedTypes() []types.BackendType {
 	}
 	textTypes := make([]types.BackendType, 0, len(allowed))
 	for _, t := range allowed {
-		if t == types.BackendTypeImage || t == types.BackendTypeMedia {
+		if t == types.BackendTypeImage || t == types.BackendTypeMedia || t == types.BackendTypeTrainer {
 			continue
 		}
 		textTypes = append(textTypes, t)

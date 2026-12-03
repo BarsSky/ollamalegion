@@ -36,8 +36,11 @@
   выпуск без версии невозможно ни откатить, ни отличить от предыдущего.
 
 .PARAMETER Services
-  Подмножество компонентов: balancer, cppworker, agent, webui, imageworker
-  (по умолчанию все пять).
+  Подмножество компонентов: balancer, cppworker, agent, webui, imageworker и
+  опциональные модули mediaworker, trainer, gguf-reexport (по умолчанию — первые
+  пять). Опциональные модули выпускаются явно и раскатываются своим профилем
+  compose (media / train / reexport) — профиль подмешивается к -ComposeProfile
+  автоматически.
 
 .PARAMETER CudaArch
   CUDA_ARCH для cppworker (по умолчанию 86 = A10/RTX 30xx). Для H100/A100 менять.
@@ -236,8 +239,15 @@ $spec = @{
     # `media`). Тот же принцип, что у gguf-reexport: свой тег, в обычный выпуск
     # стенда не входит, выпускается явно:
     #   pwsh -File scripts/release-all.ps1 -Tag <тег> -Services mediaworker
-    'mediaworker' = @{ Var = "MEDIA_WORKER_TAG"; Repo = "ollama-legion/mediaworker"; ImageTag = $Tag; Alias = "latest"; Optional = $true }}
-
+    'mediaworker' = @{ Var = "MEDIA_WORKER_TAG"; Repo = "ollama-legion/mediaworker"; ImageTag = $Tag; Alias = "latest"; Optional = $true }
+    # R853 (2026-12-04): trainer — опциональный модуль (compose-профиль `train`).
+    # Функционально это ЧЕТВЁРТЫЙ образ с Python-нагрузкой (torch), поэтому он
+    # собирается ЦЕЛЬЮ compose (target torch), как imageworker, а не одной
+    # docker build-командой: вариант сборки задаёт Dockerfile. Тег свой: модуль
+    # не входит в обычный выпуск стенда и раскатывается профилем train.
+    #   pwsh -File scripts/release-all.ps1 -Tag <тег> -Services trainer
+    'trainer' = @{ Var = "TRAINER_TAG"; Repo = "ollama-legion/trainer"; ImageTag = $Tag; Alias = "latest"; Optional = $true }
+}
 foreach ($svc in $Services) {
     if (-not $spec.ContainsKey($svc)) {
         throw "Неизвестный компонент '$svc'. Доступны: $($spec.Keys -join ', ')"
@@ -401,8 +411,43 @@ foreach ($svc in $Services) {
                     Pop-Location
                 }
             }
-            "gguf-reexport" {
-                # R709: опциональный модуль ре-экспорта GGUF. Собирается обычным
+            "trainer" {
+                # R853: тренажёр — compose-цель (target torch): в образе python +
+                # torch, вариант задаётся Dockerfile, а не аргументами одной
+                # команды. Идентичность, как у imageworker, идёт через ОКРУЖЕНИЕ
+                # процесса: compose читает `${GIT_COMMIT:-...}` из env, а не из
+                # аргументов docker build. Тег — тоже через env, потому что
+                # запись TRAINER_TAG в .env идёт ПОСЛЕ сборки: иначе образ
+                # собрался бы со старым тегом и `up -d` не пересоздал бы
+                # контейнер (ровно этот отказ был у imageworker в R591).
+                $identityEnvNames = @('TRAINER_TAG', 'GIT_COMMIT', 'GIT_COMMIT_FULL',
+                                      'GIT_COMMIT_DATE', 'BUILD_DATE', 'BUILD_AUTHOR')
+                $identityEnvPrev = @{}
+                foreach ($n in $identityEnvNames) {
+                    $identityEnvPrev[$n] = [Environment]::GetEnvironmentVariable($n)
+                }
+                Push-Location $envDir
+                try {
+                    $env:TRAINER_TAG = $s.ImageTag
+                    $env:GIT_COMMIT = $identity.GitCommit
+                    $env:GIT_COMMIT_FULL = $identity.GitCommitFull
+                    $env:GIT_COMMIT_DATE = $identity.GitCommitDate
+                    $env:BUILD_DATE = $identity.BuildDate
+                    $env:BUILD_AUTHOR = $identity.Author
+                    & $dockerBin compose -f $ComposeFile --profile $ComposeProfile build trainer
+                } finally {
+                    foreach ($n in $identityEnvNames) {
+                        $prevValue = $identityEnvPrev[$n]
+                        if ($null -eq $prevValue) {
+                            Remove-Item "Env:$n" -ErrorAction SilentlyContinue
+                        } else {
+                            Set-Item "Env:$n" $prevValue
+                        }
+                    }
+                    Pop-Location
+                }
+            }
+            "gguf-reexport" {                # R709: опциональный модуль ре-экспорта GGUF. Собирается обычным
                 # `docker build`, а не compose-целью: вариантов сборки у него два
                 # (light по умолчанию, full с torch), и оба выражаются аргументами
                 # одной команды — compose-цель нужна была imageworker'у из-за
@@ -477,12 +522,28 @@ Set-ImageTagVar -VariableName $r.variable -Value ($r.imageTag -replace '^gpu-', 
 }
 
 # --- деплой ----------------------------------------------------------------
+# R853: профили раскатки = базовый профиль + профиль КАЖДОГО опционального
+# модуля, который реально выпускается. Без этого `-Services trainer` записал бы
+# тег, но `--profile full up -d` не поднял бы контейнер (у тренера профиль
+# train), и «выпуск прошёл» означало бы «контейнер не пересоздан».
+$deployProfiles = @($ComposeProfile)
+$profileByService = @{ 'mediaworker' = 'media'; 'trainer' = 'train'; 'gguf-reexport' = 'reexport' }
+foreach ($svc in $Services) {
+    $moduleProfile = $profileByService[$svc]
+    if ($moduleProfile -and ($deployProfiles -notcontains $moduleProfile)) {
+        $deployProfiles += $moduleProfile
+    }
+}
+
 if (-not $NoDeploy) {
     Push-Location $envDir
     try {
+        $profileArgs = @()
+        foreach ($p in $deployProfiles) { $profileArgs += @('--profile', $p) }
         Write-Host ""
-        Write-Host "docker compose -f $ComposeFile --profile $ComposeProfile up -d (пересоздание изменённых сервисов) ..." -ForegroundColor Cyan
-        docker compose -f $ComposeFile --profile $ComposeProfile up -d
+        Write-Host ("docker compose -f {0} {1} up -d (пересоздание изменённых сервисов) ..." -f
+            $ComposeFile, (($deployProfiles | ForEach-Object { "--profile $_" }) -join ' ')) -ForegroundColor Cyan
+        docker compose -f $ComposeFile @profileArgs up -d
         if ($LASTEXITCODE -ne 0) { throw "docker compose up failed (exit $LASTEXITCODE)" }
     } finally {
         Pop-Location

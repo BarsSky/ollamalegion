@@ -148,6 +148,26 @@ func isMediaEndpointPath(path string) bool {
 	return false
 }
 
+// isTrainEndpointPath — явные пути обучения (контроль-плоскость тренажёра).
+//
+//   - /v1/train/*  — поверхность клиентов (jobs/capabilities/artifacts);
+//   - /api/train/* — нативный контракт тренажёра.
+//
+// НЕ путать с /api/v1/train/* — это управляющая ручка WebUI в API-сервере
+// балансера (internal/api/handlers_train.go), она выбирает бэкенд сама и через
+// этот роутер не идёт. Префиксы разные, поэтому пересечения нет.
+//
+// Текст и картинки на эти пути не попадают: trainer — отдельный класс бэкендов.
+func isTrainEndpointPath(path string) bool {
+	switch {
+	case strings.HasPrefix(path, "/v1/train/"):
+		return true
+	case path == "/api/train" || strings.HasPrefix(path, "/api/train/"):
+		return true
+	}
+	return false
+}
+
 // isOllamaAPIPath — Ollama-нативные пути API. На OpenAI-поверхности (18079) они
 // не обслуживаются: клиенту возвращается понятная ошибка со ссылкой на 18080.
 // Это осознанное решение первого этапа; проксирование этих путей на 18079 —
@@ -170,6 +190,11 @@ func isOllamaAPIPath(path string) bool {
 	}
 	// Медиа-эндпоинты (/api/media/*) — не Ollama: у media_gen свой контракт.
 	if path == "/api/media" || strings.HasPrefix(path, "/api/media/") {
+		return false
+	}
+	// R853: эндпоинты обучения (/api/train/*) — не Ollama: у trainer свой
+	// контракт, и попадать в текстовый flow они не должны ни при каких условиях.
+	if path == "/api/train" || strings.HasPrefix(path, "/api/train/") {
 		return false
 	}
 	return true

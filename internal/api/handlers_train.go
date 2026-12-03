@@ -7,16 +7,27 @@
 // только скриптами из PowerShell, хотя у воркера давно есть и capabilities, и
 // jobs с прогрессом.
 //
-// ЧТО ДЕЛАЕМ. Тонкий прокси: `/api/v1/train/<X>` → `<TRAINER_URL>/api/train/<X>`
+// ЧТО ДЕЛАЕМ. Тонкий прокси: `/api/v1/train/<X>` → `<тренажёр>/api/train/<X>`
 // с серверным токеном. Тело не разбираем — контракт задания принадлежит
 // тренажёру (тот же довод, что у медиа-поверхности). Сессия WebUI проверяется
 // общим AuthMiddleware, поэтому прокси не открывает обучение «всему, кто
 // дотянулся до WebUI».
 //
-// ПОЧЕМУ НЕ БЭКЕНД ТИПА trainer. Тренажёр — контроль-плоскость, а не узел
-// инференса: он не должен попадать в выбор бэкенда для текста и в VRAM-пулы.
-// Адрес берётся из `TRAINER_URL` (по умолчанию `http://trainer:18097` —
-// DNS-имя сервиса в compose-сети).
+// R853 (2026-12-04): ТРЕНАЖЁР СТАЛ БЭКЕНДОМ ТИПА trainer, И ЭТО МЕНЯЕТ ВЫБОР
+// АДРЕСА. Раньше был ровно один TRAINER_URL, и страница «Обучение» не могла ни
+// выбрать тренажёр, ни увидеть его в «Кластере». Теперь:
+//   - `?backend=<id>` — явный выбор записи реестра (опечатка не должна молча
+//     уводить задание на другой тренажёр: неизвестный id — 404);
+//   - без параметра — первый ЗДОРОВЫЙ trainer-бэкенд, иначе первый
+//     зарегистрированный (как у media: «выбран, но нездоров» лучше, чем смена
+//     адреса на дефолтный);
+//   - реестр пуст — прежний TRAINER_URL (обратная совместимость стендов, где
+//     тренажёр ещё не саморегистрируется).
+//
+// ПОЧЕМУ ЭТО НЕ ТЕКСТОВЫЙ БЭКЕНД. Тренажёр — контроль-плоскость, а не узел
+// инференса: selectBackend для текста его не выбирает и в VRAM-пулы инференса он
+// не входит (у него свой гейт — internal/traingate). Тип trainer существует
+// ровно для того, чтобы у записи был свой порт и своя поверхность.
 package api
 
 import (
@@ -32,6 +43,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/types"
 )
 
 // trainerWarnEveryR813 — как часто писать WARN «тренажёр недоступен».
@@ -113,6 +125,169 @@ func trainerAPIToken() string {
 	return ""
 }
 
+// trainerAPITokenFor — токен для КОНКРЕТНОЙ записи тренажёра.
+//
+// Порядок тот же, что у media/image-воркеров: токен бэкенда (его мог задать
+// оператор в WebUI) → общий токен тренажёра → общий токен стека. Пустой токен
+// не ошибка: на dev-стенде тренажёр может быть без авторизации.
+func (s *Server) trainerAPITokenFor(backendID string) string {
+	if backendID != "" && s.proxy != nil {
+		if b := s.proxy.GetBackend(backendID); b != nil && strings.TrimSpace(b.CppWorkerApiToken) != "" {
+			return b.CppWorkerApiToken
+		}
+	}
+	return trainerAPIToken()
+}
+
+// trainBackend — тренажёр в ответе админ-API (страница «Обучение»).
+type trainBackend struct {
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	Host        string              `json:"host"`
+	TrainerPort int                 `json:"trainerPort"`
+	Status      types.BackendStatus `json:"status"`
+}
+
+// handleTrainBackends — GET /api/v1/train/backends: список бэкендов типа trainer
+// и тот, который будет выбран без ?backend=.
+//
+// ЗАЧЕМ. Страница «Обучение» должна показать, к какому тренажёру она
+// подключена, и дать выбрать другой — ровно как селектор медиа-бэкендов
+// (R852). `selected` считает ТА ЖЕ логика, что и прокси: иначе панель
+// показывала бы один тренажёр, а задание уходило на другой.
+func (s *Server) handleTrainBackends(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		s.writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET only"})
+		return
+	}
+	backends := make([]trainBackend, 0)
+	selected := ""
+	if s.proxy != nil {
+		for _, b := range s.proxy.GetAllBackends() {
+			if b.Type != types.BackendTypeTrainer {
+				continue
+			}
+			backends = append(backends, trainBackend{
+				ID:          b.ID,
+				Name:        b.Name,
+				Host:        b.Host,
+				TrainerPort: b.EffectiveTrainerPort(),
+				Status:      b.Status,
+			})
+			if selected == "" || (b.Status == types.StatusHealthy && !trainerBackendHealthy(backends, selected)) {
+				selected = b.ID
+			}
+		}
+	}
+	resp := map[string]interface{}{
+		"backends": backends,
+		"total":    len(backends),
+		"selected": selected,
+	}
+	if len(backends) == 0 {
+		// Реестр пуст: страница обязана видеть, что работа идёт по TRAINER_URL
+		// (обратная совместимость), а не считать, что обучения нет вовсе.
+		if envBase, ok := trainerBaseURL(); ok {
+			resp["source"] = "env"
+			resp["envUrl"] = envBase
+		} else {
+			resp["source"] = "none"
+		}
+	} else {
+		resp["source"] = "registry"
+	}
+	s.writeJSON(w, http.StatusOK, resp)
+}
+
+// trainerBackendHealthy — здоров ли уже выбранный бэкенд в списке.
+// Нужен только чтобы «первый здоровый» не заменялся «первым по порядку».
+func trainerBackendHealthy(list []trainBackend, id string) bool {
+	for _, b := range list {
+		if b.ID == id {
+			return b.Status == types.StatusHealthy
+		}
+	}
+	return false
+}
+
+// trainBackendChoice — куда проксировать запрос обучения.
+type trainBackendChoice struct {
+	Base      string
+	BackendID string // пусто = env-fallback (TRAINER_URL)
+	Source    string // registry | env
+}
+
+// pickTrainBackendR853 выбирает тренажёр для запроса.
+//
+// Возвращает (выбор, статус ошибки, code, message, hint). Статус 0 = успех.
+func (s *Server) pickTrainBackendR853(r *http.Request) (trainBackendChoice, int, string, string, string) {
+	want := strings.TrimSpace(r.URL.Query().Get("backend"))
+	if want != "" {
+		if s.proxy == nil {
+			return trainBackendChoice{}, http.StatusServiceUnavailable, "proxy_unavailable",
+				"реестр бэкендов недоступен", "перезапустите балансер"
+		}
+		b := s.proxy.GetBackend(want)
+		if b == nil {
+			return trainBackendChoice{}, http.StatusNotFound, "trainer_backend_not_found",
+				"бэкенд " + want + " не найден", "выберите тренажёр из GET /api/v1/train/backends"
+		}
+		if b.Type != types.BackendTypeTrainer {
+			return trainBackendChoice{}, http.StatusBadRequest, "trainer_backend_invalid",
+				"бэкенд " + want + " имеет тип " + string(b.Type) + ", а не trainer",
+				"обучение обслуживают только бэкенды типа trainer"
+		}
+		return trainBackendChoice{
+			Base:      fmtTrainerBase(b.Host, b.EffectiveTrainerPort()),
+			BackendID: want,
+			Source:    "registry",
+		}, 0, "", "", ""
+	}
+
+	if s.proxy != nil {
+		var fallbackBase, fallbackID string
+		for _, b := range s.proxy.GetAllBackends() {
+			if b.Type != types.BackendTypeTrainer {
+				continue
+			}
+			if b.Status == types.StatusHealthy {
+				return trainBackendChoice{
+					Base:      fmtTrainerBase(b.Host, b.EffectiveTrainerPort()),
+					BackendID: b.ID,
+					Source:    "registry",
+				}, 0, "", "", ""
+			}
+			if fallbackID == "" {
+				fallbackBase = fmtTrainerBase(b.Host, b.EffectiveTrainerPort())
+				fallbackID = b.ID
+			}
+		}
+		// Нездоровый, но зарегистрированный: пробуем его. Это лучше, чем молча
+		// переключиться на env-адрес другого стенда — ответ будет про конкретный
+		// тренажёр, и страница покажет причину.
+		if fallbackID != "" {
+			return trainBackendChoice{
+				Base:      fallbackBase,
+				BackendID: fallbackID,
+				Source:    "registry",
+			}, 0, "", "", ""
+		}
+	}
+
+	base, ok := trainerBaseURL()
+	if !ok {
+		return trainBackendChoice{}, http.StatusServiceUnavailable, "trainer_misconfigured",
+			"TRAINER_URL не задан или не является http(s)-адресом",
+			"задайте TRAINER_URL (в compose по умолчанию http://trainer:18097) или зарегистрируйте бэкенд типа trainer"
+	}
+	return trainBackendChoice{Base: base, Source: "env"}, 0, "", "", ""
+}
+
+// fmtTrainerBase — http(s)-адрес тренажёра по записи бэкенда.
+func fmtTrainerBase(host string, port int) string {
+	return "http://" + host + ":" + strconv.Itoa(port)
+}
+
 // handleTrainProxy — прокси WebUI → тренажёр.
 //
 //	GET  /api/v1/train/capabilities  — движки, лимиты, база, VRAM-гейт
@@ -122,22 +297,28 @@ func trainerAPIToken() string {
 //	DEL  /api/v1/train/jobs/{id}     — отмена (queued+running)
 //	GET  /api/v1/train/artifacts/{job}/{name} — артефакт прогона
 func (s *Server) handleTrainProxy(w http.ResponseWriter, r *http.Request) {
-	base, ok := trainerBaseURL()
-	if !ok {
-		s.writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
+	choice, status, code, msg, hint := s.pickTrainBackendR853(r)
+	if status != 0 {
+		s.writeJSON(w, status, map[string]interface{}{
 			"error": map[string]string{
-				"code":    "trainer_misconfigured",
-				"message": "TRAINER_URL не задан или не является http(s)-адресом",
-				"hint":    "задайте TRAINER_URL (в compose по умолчанию http://trainer:18097)",
+				"code":    code,
+				"message": msg,
+				"hint":    hint,
 			},
 		})
 		return
 	}
+	base := choice.Base
 
 	rest := strings.TrimPrefix(r.URL.Path, "/api/v1/train")
 	target := base + "/api/train" + rest
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
+	// backend= — параметр ВЫБОРА балансера, а не контракта тренажёра: воркер
+	// про такой ключ не знает и не должен.
+	if q := r.URL.Query(); len(q) > 0 {
+		q.Del("backend")
+		if enc := q.Encode(); enc != "" {
+			target += "?" + enc
+		}
 	}
 
 	var body []byte
@@ -165,7 +346,7 @@ func (s *Server) handleTrainProxy(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	req.Header.Set("X-API-Token", trainerAPIToken())
+	req.Header.Set("X-API-Token", s.trainerAPITokenFor(choice.BackendID))
 	if ct := r.Header.Get("Content-Type"); ct != "" {
 		req.Header.Set("Content-Type", ct)
 	}
@@ -199,6 +380,11 @@ func (s *Server) handleTrainProxy(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", ct)
 	}
 	w.Header().Set("X-Trainer-URL", base)
+	if choice.BackendID != "" {
+		// Какая ИМЕННО запись обслужила запрос: без этого при нескольких
+		// тренажёрах «почему другой движок/лимиты» выясняется по логам.
+		w.Header().Set("X-Trainer-Backend", choice.BackendID)
+	}
 	w.WriteHeader(resp.StatusCode)
 	// Копируем потоком: артефакты (adapter/metrics.json) не проходят через
 	// память целиком.

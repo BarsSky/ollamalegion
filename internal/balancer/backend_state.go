@@ -72,6 +72,10 @@ func (p *Proxy) getBackendPort(backend *types.Backend) int {
 		// EffectiveMediaPort(): MediaPort → 18096 (fallback на CppWorkerPort
 		// намеренно отсутствует: 18092 — порт llama.cpp).
 		return backend.EffectiveMediaPort()
+	case types.EngineTrainer:
+		// R853 (2026-12-04): тренажёр — контроль-плоскость на своём порту.
+		// EffectiveTrainerPort(): TrainerPort → 18097.
+		return backend.EffectiveTrainerPort()
 	default:
 		return backend.OllamaPort
 	}

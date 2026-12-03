@@ -1714,6 +1714,18 @@
                         <!-- R807/R822: ГДЕ идёт обучение (сервис/версия/хост) и что
                              занимает карту. Текст приходит из ответа воркера. -->
                         <div id="trainingWhere" class="form-hint training-where"></div>
+                        <!-- R853: выбор тренажёра, когда их несколько (реестр
+                             бэкендов типа trainer). Строка скрыта, пока реестр
+                             пуст: тогда страница работает по TRAINER_URL, как
+                             раньше. Выбор уходит в ?backend= каждой ручки
+                             обучения — включая датасеты и артефакты. -->
+                        <div class="form-row" id="trainingBackendRow" style="display:none">
+                            <div class="form-group">
+                                <label for="trainingBackendSelect">Тренажёр</label>
+                                <select id="trainingBackendSelect" class="form-control"></select>
+                                <div id="trainingBackendHint" class="form-hint"></div>
+                            </div>
+                        </div>
                         <div id="trainingWarnings"></div>
                         <div id="trainingCaps" class="form-hint"></div>
                         <div id="trainingError" class="training-error" style="display:none"></div>

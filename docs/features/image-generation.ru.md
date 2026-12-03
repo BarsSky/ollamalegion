@@ -538,14 +538,30 @@ docker exec ol-stack-imageworker nvidia-smi -L   # GPU проброшен (CUDA)
 ```bash
 # deployments/.env
 IMAGE_WORKER_BUILD_TARGET=imageworker-cuda
-IMAGE_WORKER_RUNTIME_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-runtime-ubuntu22.04
+IMAGE_WORKER_RUNTIME_BASE=nvidia/cuda:12.2.0-runtime-ubuntu22.04
+IMAGE_WORKER_CUDA_DEVEL_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-devel-ubuntu22.04
 IMAGE_WORKER_CUDA_ARCH=86          # compute capability: 86 = RTX 30xx
-IMAGE_WORKER_TAG=cuda12            # локальная сборка; выпуск (release-all.ps1) ставит сюда тег релиза
+IMAGE_WORKER_TAG=cuda-r261204-r853 # локальная сборка; release-all.ps1 ставит тег релиза
 
 cd deployments
 docker compose -f docker-compose.stack.yml --profile full build imageworker
 docker compose -f docker-compose.stack.yml --profile full up -d
 ```
+
+**Проверено живьём (R854, 2026-12-04, RTX 3070 8 ГиБ, Windows + Docker Desktop/WSL2):**
+
+- сборка цели `imageworker-cuda` — **~19 минут** на 8 ядрах (394 цели CMake: ggml
+  CUDA + stable-diffusion + sd-server), образ **2.72 ГБ** против 631 МБ у Vulkan;
+- `sd-server --list-devices` внутри CUDA-образа: `CUDA0 NVIDIA GeForce RTX 3070`,
+  compute capability 8.6, VRAM 8191 МиБ — движок действительно видит карту;
+- sd15-q4, 512×512 / 6 шагов: **CPU 236.4 с** против **CUDA 3.65 с** (тёплый
+  прогон; холодный 21.8 с вместе с загрузкой модели) — ускорение ~65×;
+- qwen-image-2.1 (diffusion 6.76 ГиБ + llm-энкодер 8.71 ГиБ + VAE 0.63 ГиБ)
+  на 8 ГиБ целиком не влезает, но со `SDWORKER_EXTRA_ARGS=--offload-to-cpu
+  --backend te=cpu` генерирует: 512×512 / 4 шага — **248.6 с** холодный прогон,
+  **44.8 с** тёплый; PNG 512×512 получен (валидная сигнатура). Это рабочий
+  рецепт «модель больше карты», а не обещание скорости: без offload ответ был бы
+  OOM.
 
 При выпуске тег `IMAGE_WORKER_TAG` меняет `scripts/release-all.ps1` (сервис
 `imageworker`): он собирает образ через compose-цель и записывает в
@@ -559,7 +575,10 @@ docker compose -f docker-compose.stack.yml --profile full up -d
 собран текстовый `cppworker`), поэтому сборка не тянет многогигабайтный образ.
 Бинарь собирается на devel-базе, работает на runtime-базе той же версии;
 `SD_BUILD_SHARED_LIBS=OFF` (дефолт sd.cpp) даёт статический ggml/stable-diffusion —
-в рантайме нужны только CUDA-рантайм и libstdc++/libgomp.
+в рантайме нужны только CUDA-рантайм и libstdc++/libgomp. `ldd` собранного
+`sd-server` показывает `libcudart.so.12` и `libcublas.so.12` из `/usr/local/cuda/lib64`
+(их даёт runtime-база), а `libcuda.so.1` подставляет nvidia-container-runtime —
+поэтому `runtime: nvidia` обязателен и при `--list-devices`, и при генерации.
 
 Альтернатива, если собирать не хочется: **нативный image-воркер на хосте + тот же
 балансер** — запустить `sdworker` вне Docker с

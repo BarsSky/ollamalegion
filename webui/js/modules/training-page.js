@@ -40,6 +40,10 @@
     var capsTimer = null;
     var jobsTimer = null;
     var chartTimer = null;
+    // R853: выбранный тренажёр из реестра бэкендов типа trainer. Пусто =
+    // реестр пуст, запросы идут на TRAINER_URL (прежнее поведение).
+    var trainBackends = [];
+    var selectedTrainBackendId = '';
 
     function byId(id) { return document.getElementById(id); }
     function nav() { return document.querySelector(NAV); }
@@ -84,6 +88,132 @@
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
+    }
+
+    // ------------------------------------------------ выбор тренажёра (R853)
+    //
+    // ДО ЭТОГО страница всегда ходила на ОДИН адрес (TRAINER_URL): на стенде из
+    // нескольких тренажёров нельзя было ни увидеть, к какому подключён, ни
+    // переключиться, а селектор движка показывал возможности не того воркера.
+    // Теперь список берётся из реестра (/api/v1/train/backends), а выбор уходит
+    // в ?backend= КАЖДОГО запроса обучения — включая датасеты и артефакты.
+    // Пустой реестр = прежний env-адрес: страница работает как раньше.
+
+    /** trainBackendOptions — опции селектора из записей реестра. */
+    function trainBackendOptions(backends) {
+        return (backends || []).map(function (b) {
+            var host = b.host ? String(b.host) + ':' + (b.trainerPort || '') : '';
+            var status = String(b.status || '');
+            return {
+                id: b.id,
+                host: host,
+                status: status,
+                healthy: status.toLowerCase() === 'healthy',
+                label: (b.id || '') + (host ? ' (' + host + ')' : '') + ' · ' + (status || '?'),
+            };
+        });
+    }
+
+    /**
+     * selectTrainBackend — какой тренажёр выбрать.
+     * Приоритет: прежний выбор оператора → выбор сервера (он считает ту же
+     * логику, что прокси) → первый здоровый → первый вообще. Пустая строка =
+     * реестр пуст (env-адрес).
+     */
+    function selectTrainBackend(backends, wanted, serverPicked) {
+        var opts = trainBackendOptions(backends);
+        if (!opts.length) return '';
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i].id === wanted) return wanted;
+        }
+        for (var j = 0; j < opts.length; j++) {
+            if (opts[j].id === serverPicked) return serverPicked;
+        }
+        var healthy = opts.filter(function (o) { return o.healthy; })[0];
+        return (healthy || opts[0]).id;
+    }
+
+    /** renderTrainBackendSelect — показать/скрыть строку выбора. */
+    function renderTrainBackendSelect(backends, source, envUrl) {
+        var row = byId('trainingBackendRow');
+        var sel = byId('trainingBackendSelect');
+        var hint = byId('trainingBackendHint');
+        var opts = trainBackendOptions(backends);
+        if (row) row.style.display = opts.length ? '' : 'none';
+        if (!sel) return;
+        if (!opts.length) {
+            sel.innerHTML = '';
+            if (hint) {
+                hint.textContent = source === 'env'
+                    ? 'Тренажёр не зарегистрирован как бэкенд: используется адрес ' + (envUrl || 'TRAINER_URL') + '.'
+                    : 'Тренажёр не зарегистрирован как бэкенд.';
+            }
+            return;
+        }
+        sel.innerHTML = opts.map(function (o) {
+            return '<option value="' + escapeHTML(o.id) + '">' + escapeHTML(o.label) + '</option>';
+        }).join('');
+        sel.value = selectedTrainBackendId;
+        if (sel.value !== selectedTrainBackendId) {
+            selectedTrainBackendId = opts[0].id;
+            sel.value = selectedTrainBackendId;
+        }
+        if (hint) {
+            var picked = opts.filter(function (o) { return o.id === selectedTrainBackendId; })[0];
+            hint.textContent = 'Запросы обучения идут на этот тренажёр' +
+                (picked && picked.host ? ' (' + picked.host + ')' : '') + '.';
+        }
+    }
+
+    /**
+     * trainURL — путь ручки обучения с выбранным бэкендом.
+     * Экспортируется (через window.TrainingPage), чтобы модуль датасетов ходил
+     * туда же: иначе список датасетов показывал бы один воркер, а задание
+     * уходило на другой.
+     */
+    function trainURL(path) {
+        if (!selectedTrainBackendId) return path;
+        var sep = path.indexOf('?') >= 0 ? '&' : '?';
+        return path + sep + 'backend=' + encodeURIComponent(selectedTrainBackendId);
+    }
+
+    /** refreshTrainBackends — перечитать реестр и обновить селектор. */
+    function refreshTrainBackends() {
+        return fetchJSON('/api/v1/train/backends').then(function (data) {
+            trainBackends = (data && data.backends) || [];
+            var prev = selectedTrainBackendId;
+            selectedTrainBackendId = selectTrainBackend(trainBackends, prev, (data && data.selected) || '');
+            renderTrainBackendSelect(trainBackends, (data && data.source) || '', (data && data.envUrl) || '');
+            return trainBackends;
+        }).catch(function () {
+            // Реестр недоступен — не блокируем страницу: пусть работает env-путь,
+            // а причину покажет ошибка capabilities.
+            trainBackends = [];
+            selectedTrainBackendId = '';
+            renderTrainBackendSelect([], '', '');
+            return [];
+        });
+    }
+
+    /** onTrainBackendChange — переключить тренажёр и перечитать ЕГО состояние. */
+    function onTrainBackendChange() {
+        var sel = byId('trainingBackendSelect');
+        if (!sel) return Promise.resolve();
+        selectedTrainBackendId = sel.value || '';
+        caps = null;
+        jobs = [];
+        stopJobsTimer();
+        stopChartTimer();
+        selectedJobId = '';
+        var box = byId('trainingJobs');
+        if (box) box.innerHTML = '';
+        var log = byId('trainingLog');
+        if (log) log.textContent = '';
+        return refreshCaps()
+            .then(function () { return refreshHardware(); })
+            .then(function () { return refreshDatasets(); })
+            .then(function () { startJobsTimer(); })
+            .catch(function () { });
     }
 
     function statusBadgeClass(state) {
@@ -275,7 +405,7 @@
     }
 
     function refreshHardware() {
-        return fetchJSON('/api/v1/train/hardware').then(function (hw) {
+        return fetchJSON(trainURL('/api/v1/train/hardware')).then(function (hw) {
             lastHardware = hw;
             renderHero(caps, hw);
             return hw;
@@ -313,7 +443,7 @@
         var list = job.artifacts || [];
         if (!list.length) return '';
         return ' · ' + list.map(function (a) {
-            return '<a href="/api/v1/train/artifacts/' + encodeURIComponent(job.id) + '/' + encodeURIComponent(a.name) + '" target="_blank" rel="noopener">' + escapeHTML(a.name) + '</a>';
+            return '<a href="' + trainURL('/api/v1/train/artifacts/' + encodeURIComponent(job.id) + '/' + encodeURIComponent(a.name)) + '" target="_blank" rel="noopener">' + escapeHTML(a.name) + '</a>';
         }).join(' ');
     }
 
@@ -449,7 +579,7 @@
         var job = currentJob();
         if (!job) { chartMeta([], null); drawChart([]); return; }
         var id = encodeURIComponent(job.id);
-        fetchJSON('/api/v1/train/jobs/' + id + '/progress?tail=400').then(function (data) {
+        fetchJSON(trainURL('/api/v1/train/jobs/' + id + '/progress?tail=400')).then(function (data) {
             var ev = parseProgress(data && data.text);
             drawChart(ev);
             chartMeta(ev, job);
@@ -460,7 +590,7 @@
             if (box && err.code === 'slice_missing') box.textContent = 'Файл прогресса ещё не создан (задание в очереди?).';
         });
         var lines = (byId('trainingLogLines') || {}).value || '200';
-        fetchJSON('/api/v1/train/jobs/' + id + '/log?tail=' + encodeURIComponent(lines)).then(function (data) {
+        fetchJSON(trainURL('/api/v1/train/jobs/' + id + '/log?tail=' + encodeURIComponent(lines))).then(function (data) {
             var pre = byId('trainingLog');
             if (pre) pre.textContent = (data && data.text) || '';
             var meta = byId('trainingLogMeta');
@@ -492,8 +622,13 @@
     }
 
     function refreshCaps() {
-        return refreshBackends().then(function (backends) {
-            return fetchJSON('/api/v1/train/capabilities').then(function (c) {
+        // R853: сначала реестр тренажёров — capabilities запрашиваются у ТОГО,
+        // кого выбрали (или у env-адреса, если реестр пуст). Без этого шага
+        // селектор и страница расходились бы: показан один, опрошен другой.
+        return refreshTrainBackends().then(function () {
+            return refreshBackends();
+        }).then(function (backends) {
+            return fetchJSON(trainURL('/api/v1/train/capabilities')).then(function (c) {
                 caps = c;
                 setVisible(true);
                 showError('');
@@ -504,14 +639,19 @@
             });
         }).catch(function (err) {
             caps = null;
-            setVisible(false);
+            // R853: если в реестре ЕСТЬ чем переключиться (больше одного
+            // тренажёра), страницу не прячем. Иначе упавший выбранный воркер
+            // уносил бы с собой селектор — оператор не смог бы выбрать живой,
+            // хотя он есть. При одном тренажёре поведение прежнее (R802):
+            // нет 200 на capabilities — нет пункта меню.
+            setVisible(trainBackendOptions(trainBackends).length > 1);
             if (onPage()) showError('Тренажёр недоступен: ' + err.message);
             throw err;
         });
     }
 
     function refreshJobs() {
-        return fetchJSON('/api/v1/train/jobs').then(function (data) {
+        return fetchJSON(trainURL('/api/v1/train/jobs')).then(function (data) {
             jobs = (data && data.jobs) || [];
             renderJobs(jobs, (data && data.stats) || null);
             renderWarnings(caps, clientWarnings(caps || {}));
@@ -524,7 +664,7 @@
 
     function cancelJob(id) {
         if (!id || !window.confirm('Отменить задание ' + id + '?')) return;
-        fetchJSON('/api/v1/train/jobs/' + encodeURIComponent(id), { method: 'DELETE' })
+        fetchJSON(trainURL('/api/v1/train/jobs/' + encodeURIComponent(id)), { method: 'DELETE' })
             .then(function () { return refreshJobs(); })
             .catch(function (err) { showError('Отмена не удалась: ' + err.message); });
     }
@@ -590,7 +730,7 @@
         if (status) status.textContent = 'Ставлю задание…';
         showError('');
 
-        fetchJSON('/api/v1/train/jobs', {
+        fetchJSON(trainURL('/api/v1/train/jobs'), {
             method: 'POST',
             headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
             body: JSON.stringify(body)
@@ -868,7 +1008,7 @@
         if (seq && seq.value) body.seq = parseInt(seq.value, 10) || undefined;
         if (lr && lr.value) body.lr = parseFloat(lr.value) || undefined;
         if (model && model.value) body.out = model.value;
-        return fetchJSON('/api/v1/train/engines/validate', {
+        return fetchJSON(trainURL('/api/v1/train/engines/validate'), {
             method: 'POST',
             headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
             body: JSON.stringify(body),
@@ -894,7 +1034,7 @@
             if (out) out.textContent = 'Манифест пуст: вставьте JSON engine.json';
             return Promise.resolve(null);
         }
-        return fetchJSON('/api/v1/train/engines/custom', {
+        return fetchJSON(trainURL('/api/v1/train/engines/custom'), {
             method: 'POST',
             headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
             body: text,
@@ -917,7 +1057,7 @@
         if (!window.confirm('Удалить свой движок ' + id + '? Манифест и каталог будут удалены.')) {
             return Promise.resolve(null);
         }
-        return fetchJSON('/api/v1/train/engines/custom/' + encodeURIComponent(id), { method: 'DELETE' })
+        return fetchJSON(trainURL('/api/v1/train/engines/custom/' + encodeURIComponent(id)), { method: 'DELETE' })
             .then(function (res) {
                 if (out) out.textContent = 'Свой движок удалён: ' + id;
                 return refreshCaps().then(function () { return res; });
@@ -954,6 +1094,10 @@
         if (saveEngine) saveEngine.addEventListener('click', saveCustomEngine);
         var engineSelect = byId('trainingEngine');
         if (engineSelect) engineSelect.addEventListener('change', function () { renderEngineHint(caps); });
+        // R853: селектор тренажёра. Выбор меняет ВСЕ ручки страницы (caps/jobs/
+        // датасеты/артефакты), поэтому обработчик один и он перезапускает опрос.
+        var backendSelect = byId('trainingBackendSelect');
+        if (backendSelect) backendSelect.addEventListener('change', onTrainBackendChange);
         window.addEventListener('hashchange', onHashChange);
         registerRefreshProvider();
         refreshCaps().then(function () {
@@ -971,6 +1115,11 @@
     // Витрина движков отдаётся наружу ради теста без DOM
     // (webui/tests/training-engines-r845.test.js): строки и итог dry-run —
     // чистые функции, их ломают данные, а не разметка.
+    //
+    // R853: trainURL/trainBackendOptions/selectTrainBackend отдаются ещё и
+    // модулю датасетов (training-datasets.js): он обязан ходить на ТОТ ЖЕ
+    // тренажёр, иначе список датасетов показывал бы один воркер, а задание
+    // уходило на другой.
     window.TrainingPage = {
         engineRows: engineRows,
         dryRunText: dryRunText,
@@ -980,7 +1129,16 @@
         engineOptions: engineOptions,
         engineDetail: engineDetail,
         jobEngineLabel: jobEngineLabel,
-        jobHasEngineManifest: jobHasEngineManifest
+        jobHasEngineManifest: jobHasEngineManifest,
+        trainURL: trainURL,
+        trainBackendOptions: trainBackendOptions,
+        selectTrainBackend: selectTrainBackend,
+        refreshTrainBackends: refreshTrainBackends,
+        getSelectedBackend: function () { return selectedTrainBackendId; },
+        setSelectedBackend: function (id) {
+            selectedTrainBackendId = String(id || '');
+            return selectedTrainBackendId;
+        }
     };
 
     if (document.readyState === 'loading') {

@@ -257,6 +257,12 @@ type Backend struct {
 	// llama.cpp, и «одним портом» media-воркер там не живёт.
 	MediaPort int `json:"mediaPort,omitempty"`
 
+	// TrainerPort — порт тренажёра для бэкендов типа trainer.
+	// R853 (2026-12-04): та же изоляция, что у MediaPort: у тренажёра свой
+	// порт и свой контракт (/api/train/*). Пусто/0 → DefaultTrainerPort
+	// (18097). Fallback на CppWorkerPort отсутствует: 18092 — llama.cpp.
+	TrainerPort int `json:"trainerPort,omitempty"`
+
 	// GPUIndex — индекс GPU, на которой реально работает этот бэкенд.
 	//
 	// УКАЗАТЕЛЬ, а не int: 0 — валидный индекс ПЕРВОЙ карты, и в одном int
@@ -370,6 +376,19 @@ func (b *Backend) EffectiveMediaPort() int {
 		return b.MediaPort
 	}
 	return DefaultMediaWorkerPort
+}
+
+// EffectiveTrainerPort — R853 (2026-12-04): порт тренажёра для бэкенда типа
+// trainer. Приоритет: явный TrainerPort → DefaultTrainerPort (18097).
+// Fallback на CppWorkerPort сознательно отсутствует: 18092 — порт llama.cpp.
+func (b *Backend) EffectiveTrainerPort() int {
+	if b == nil {
+		return DefaultTrainerPort
+	}
+	if b.TrainerPort > 0 {
+		return b.TrainerPort
+	}
+	return DefaultTrainerPort
 }
 
 // GPUIndexPtr — указатель на индекс GPU для Backend.GPUIndex.

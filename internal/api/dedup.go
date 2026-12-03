@@ -48,6 +48,12 @@ func backendDedupPort(b types.Backend) int {
 	if b.Type == types.BackendTypeMedia {
 		return b.EffectiveMediaPort()
 	}
+	// R853: тренажёр дедуплицируется по своему порту (18097) — по той же
+	// причине: ollamaPort в его записи не заполнен, а ключ (host, 0) совпал бы
+	// с ключом любой другой записи того же хоста без порта.
+	if b.Type == types.BackendTypeTrainer {
+		return b.EffectiveTrainerPort()
+	}
 	return backendEffectivePort(b.OllamaPort, b.CppWorkerPort)
 }
 

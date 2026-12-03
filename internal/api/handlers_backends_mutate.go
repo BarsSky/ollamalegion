@@ -97,11 +97,13 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 	// R-Image (2026-09-27): добавлен image_cpp — отдельный бэкенд генерации
 	// изображений (свой порт ImagePort, свой каталог моделей, OpenAI/A1111 API).
 	// R-Media (2026-11-25): добавлен media_gen — медиа-воркер (музыка/3D).
+	// R853 (2026-12-04): добавлен trainer — тренажёр (контроль-плоскость обучения).
 	if backendType != types.BackendTypeOllama && backendType != types.BackendTypeLlamaCpp &&
-		backendType != types.BackendTypeImage && backendType != types.BackendTypeMedia {
+		backendType != types.BackendTypeImage && backendType != types.BackendTypeMedia &&
+		backendType != types.BackendTypeTrainer {
 		s.writeJSON(w, http.StatusBadRequest, map[string]interface{}{
 			"success": false,
-			"error":   fmt.Sprintf("Invalid backend type: %s. Allowed: ollama, llama_cpp, image_cpp, media_gen", req.BackendType),
+			"error":   fmt.Sprintf("Invalid backend type: %s. Allowed: ollama, llama_cpp, image_cpp, media_gen, trainer", req.BackendType),
 		})
 		return
 	}
@@ -166,6 +168,12 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 		mediaPort = types.DefaultMediaWorkerPort
 	}
 
+	// R853: тренажёр слушает свой порт (default 18097).
+	trainerPort := req.TrainerPort
+	if trainerPort == 0 && backendType == types.BackendTypeTrainer {
+		trainerPort = types.DefaultTrainerPort
+	}
+
 	backend := types.Backend{
 		ID:                req.ID,
 		Name:              req.Name,
@@ -175,6 +183,7 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 		CppWorkerPort:     cppWorkerPort,
 		ImagePort:         imagePort,
 		MediaPort:         mediaPort,
+		TrainerPort:       trainerPort,
 		Weight:            req.Weight,
 		MaxConcurrentReqs: req.MaxConcurrentReqs,
 		MaxModels:         req.MaxModels,
@@ -252,6 +261,13 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 				mediaPort := backend.EffectiveMediaPort()
 				healthURLs = []string{
 					fmt.Sprintf("http://%s:%d/health", backend.Host, mediaPort),
+				}
+			case types.BackendTypeTrainer:
+				// R853: у тренажёра /health без токена (как у воркеров); на его
+				// порту других владельцев нет.
+				trainerPort := backend.EffectiveTrainerPort()
+				healthURLs = []string{
+					fmt.Sprintf("http://%s:%d/health", backend.Host, trainerPort),
 				}
 			default:
 				healthURLs = []string{fmt.Sprintf("http://%s:%d/api/tags", backend.Host, backend.OllamaPort)}
@@ -355,6 +371,8 @@ func (s *Server) updateBackend(w http.ResponseWriter, r *http.Request, backendID
 		ImagePort int `json:"imagePort"`
 		// R-Media (2026-11-25): порт медиа-воркера (default 18096).
 		MediaPort int `json:"mediaPort"`
+		// R853 (2026-12-04): порт тренажёра (default 18097).
+		TrainerPort int `json:"trainerPort"`
 		// GPUIndex — индекс GPU. Здесь json.RawMessage, а не *int: у PUT
 		// ТРИ исхода, и «ключ отсутствует» обязан отличаться от «null»:
 		//   - ключа нет            → индекс не менять (частичный PUT из WebUI);
@@ -472,6 +490,12 @@ func (s *Server) updateBackend(w http.ResponseWriter, r *http.Request, backendID
 		mediaPort = req.MediaPort
 	}
 
+	// R853: порт тренажёра — та же merge-семантика.
+	trainerPort := existing.TrainerPort
+	if req.TrainerPort > 0 {
+		trainerPort = req.TrainerPort
+	}
+
 	// GPUIndex — merge-семантика с ВОЗМОЖНОСТЬЮ СБРОСА (см. applyGPUIndexUpdate):
 	// ключа нет → не менять; null → сбросить в nil («индекс неизвестен», лок
 	// сосуществования снова хостовый); 0 → явная первая карта.
@@ -579,6 +603,7 @@ func (s *Server) updateBackend(w http.ResponseWriter, r *http.Request, backendID
 		CppWorkerPort:     cppWorkerPort,
 		ImagePort:         imagePort,
 		MediaPort:         mediaPort,
+		TrainerPort:       trainerPort,
 		GPUIndex:          gpuIndex,
 		Weight:            weight,
 		MaxConcurrentReqs: maxConcurrent,

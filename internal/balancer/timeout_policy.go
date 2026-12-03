@@ -24,6 +24,9 @@
 //
 //	LB_ALLOW_PROFILE_TIMEOUTS        — таймауты из per-model профилей (WebUI)
 //	LB_ALLOW_REQUEST_TIMEOUTS        — адаптивный per-request таймаут (proxy)
+//	LB_ALLOW_IMAGE_TIMEOUT_SEC       — HTTP-клиент генерации изображений
+//	LB_ALLOW_MEDIA_TIMEOUT_SEC       — HTTP-клиент медиа-генерации (музыка/3D)
+//	LB_ALLOW_TRAIN_TIMEOUT_SEC       — HTTP-клиент запросов обучения
 //	LB_ALLOW_MODEL_OP_TIMEOUT_SEC    — HTTP-клиент операций с моделью (pull/push)
 //	LB_ALLOW_MODEL_LOAD_TIMEOUT_SEC  — HTTP-запрос загрузки модели
 //	LB_ALLOW_LOAD_WAIT_CAP_SEC       — ожидание готовности модели (poll-циклы)

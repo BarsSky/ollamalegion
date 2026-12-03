@@ -22,6 +22,25 @@ const (
 	// (/api/media/jobs + /v1/media/*). Маршрутизация — только по явному признаку
 	// (endpoint), текст на него не попадает ни при каких условиях.
 	BackendTypeMedia BackendType = "media_gen"
+
+	// BackendTypeTrainer — отдельный бэкенд обучения (тренажёр: LoRA/full/DPO/…).
+	//
+	// R853 (2026-12-04): тот же принцип изоляции, что у image_cpp/media_gen —
+	// свой порт (TrainerPort, default 18097), свой контракт (/api/train/*), свой
+	// выбор движка. Но роль другая: это контроль-плоскость (очередь заданий,
+	// прогресс, артефакты), а не узел инференса. Поэтому:
+	//   - selectBackend для текста его не выбирает, в VRAM-пулы инференса он не
+	//     входит (у тренажёра свой гейт на его стороне);
+	//   - маршрутизация — только по явному признаку (endpoint /api/train/*,
+	//     /v1/train/*), как у media_gen;
+	//   - несколько тренажёров допустимы: запрос уходит выбранному по ?backend=
+	//     или первому здоровому.
+	//
+	// ЗАЧЕМ ТИП, ЕСЛИ ДО R853 БЫЛ ОДИН TRAINER_URL. Один адрес не описывает
+	// стенд из нескольких тренажёров (разные карты/очереди) и не даёт WebUI
+	// выбрать тренажёр; ручка оставалась вне реестра бэкендов, поэтому её не
+	// было ни в «Кластере», ни в выборе бэкенда на странице «Обучение».
+	BackendTypeTrainer BackendType = "trainer"
 )
 
 // DefaultImageWorkerPort — порт image-воркера по умолчанию.
@@ -31,6 +50,11 @@ const DefaultImageWorkerPort = 18093
 // DefaultMediaWorkerPort — порт медиа-воркера по умолчанию.
 // 18093 — image, 18094 — sd-server, 18095 — gguf-reexport; 18096 свободен.
 const DefaultMediaWorkerPort = 18096
+
+// DefaultTrainerPort — порт тренажёра по умолчанию.
+// 18096 — media, 18097 — тренажёр (исторический порт cmd/trainer; на него
+// завязаны compose-профиль train и примеры curl в документации).
+const DefaultTrainerPort = 18097
 
 // DefaultEmbeddedAgentPort — порт /health и метрик ВСТРОЕННОГО агента
 // (R-Image, 2026-10-07).
@@ -51,6 +75,7 @@ const (
 	EngineLlamaCPP  BackendEngine = "llama_cpp"  // llama.cpp через gRPC/HTTP
 	EngineImageCPP  BackendEngine = "image_cpp"  // stable-diffusion.cpp (sd-server)
 	EngineMedia     BackendEngine = "media"      // mediaworker (ACE-Step/Hunyuan3D через адаптеры)
+	EngineTrainer   BackendEngine = "trainer"    // тренажёр (очередь обучений, движки trainrun)
 	EngineAuto      BackendEngine = "auto"       // автоопределение
 )
 
@@ -113,6 +138,12 @@ func (b *Backend) EffectiveAPIStyle() APIStyle {
 	// R-Media: медиа-воркер — async job-контракт (/api/media/jobs) и
 	// OpenAI-подобная поверхность /v1/media/*; Ollama-нативных путей у него нет.
 	if b.Type == BackendTypeMedia {
+		return APIStyleOpenAICompatible
+	}
+	// R853: тренажёр — контроль-плоскость заданий (/api/train/*); Ollama-
+	// нативных путей у него нет. Стиль нужен для полноты контракта: текстовый
+	// прокси его не обслуживает (см. balancer.TrainRouter).
+	if b.Type == BackendTypeTrainer {
 		return APIStyleOpenAICompatible
 	}
 	return APIStyleOllamaNative
@@ -203,6 +234,8 @@ func (e BackendEngine) ToBackendType() BackendType {
 		return BackendTypeImage
 	case EngineMedia:
 		return BackendTypeMedia
+	case EngineTrainer:
+		return BackendTypeTrainer
 	default:
 		return ""
 	}
@@ -255,7 +288,7 @@ func DefaultLlamaCppConfig() *LlamaCppConfig {
 // Массив один и тот же для всех режимов намеренно: он read-only (никто его не
 // мутирует — только читает и фильтрует), а разные литералы неизбежно разошлись
 // бы при следующем добавлении типа.
-var allModeBackendTypes = []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia}
+var allModeBackendTypes = []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia, BackendTypeTrainer}
 
 // ModeBackendTypes — маппинг OperatingMode → допустимые типы бэкендов.
 // С R112 у всех режимов один и тот же набор (см. комментарий выше).
@@ -311,6 +344,8 @@ func ResolveEngine(engine BackendEngine, bt BackendType) BackendEngine {
 		return EngineImageCPP
 	case BackendTypeMedia:
 		return EngineMedia
+	case BackendTypeTrainer:
+		return EngineTrainer
 	default:
 		return EngineOllamaAPI
 	}
@@ -355,7 +390,7 @@ func IsModeImage(mode string) bool {
 
 // AllBackendTypes возвращает список всех типов бэкендов
 func AllBackendTypes() []BackendType {
-	return []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia}
+	return []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia, BackendTypeTrainer}
 }
 
 // BackendTypeLabel возвращает человекочитаемое название типа бэкенда
@@ -369,6 +404,8 @@ func (bt BackendType) Label() string {
 		return "image.cpp"
 	case BackendTypeMedia:
 		return "media"
+	case BackendTypeTrainer:
+		return "trainer"
 	default:
 		return string(bt)
 	}
@@ -385,6 +422,8 @@ func (bt BackendType) Emoji() string {
 		return "🎨"
 	case BackendTypeMedia:
 		return "🎬"
+	case BackendTypeTrainer:
+		return "🎓"
 	default:
 		return "❓"
 	}

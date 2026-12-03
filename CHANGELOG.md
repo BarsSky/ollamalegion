@@ -1,3 +1,129 @@
+## [0.7.611 - R855: unified compose raises every module, release and README actualized, 2026-12-05]
+
+**ПРОБЛЕМА.** Единый `deployments/docker-compose.stack.yml` заявлял профиль `all`,
+но в нём было только 5 сервисов из 7: `mediaworker`, `trainer` и `gguf-reexport`
+жили каждый в своём профиле, а `all` поднимал лишь базовый стенд. Роли узла
+(`rpc-node`, `legacy-agent`, `ollama`) в шапке файла не были описаны вовсе.
+Одновременно README (EN/RU) и docs-индекс отставали от кода: в них не было
+селектора воркеров медиа/обучения, CUDA-варианта imageworker и актуальной
+версии CHANGELOG; `scripts/release-all.ps1` не знал сервис `trainer` и
+раскатывал только базовый профиль (модуль мог быть собран, но не пересоздан).
+
+**ЧТО СДЕЛАНО.**
+
+- `--profile all` — **все 7 модулей** в одной команде: loadbalancer, webui,
+  cppworker-gpu, imageworker, mediaworker, trainer, gguf-reexport. Шапка compose
+  и `docs/operations/deployment-stack.{ru,md}` §1: таблица «модули» и отдельная
+  таблица «роли узла», с объяснением, почему `rpc-node`/`legacy-agent`/`ollama`
+  в `all` не входят (лишний сервис задвоил бы записи метрик или выставил
+  фантомный текстовый бэкенд).
+- `scripts/release-all.ps1`: сервис `trainer` (compose-цель `torch`, env-
+  идентичность как у imageworker), а профили раскатки собираются из базового
+  профиля + профиля каждого выпускаемого модуля (`media`/`train`/`reexport`) —
+  иначе `-Services trainer` записал бы тег, но контейнер не пересоздал.
+- README EN/RU: порты 18095/18096/18097, `--profile all` = 7 сервисов, медиа и
+  обучение как типы бэкендов с селектором воркера и `?backend=`, CUDA-вариант
+  imageworker с замерами, актуальная версия CHANGELOG. `.env.example`: R853-
+  переменные саморегистрации тренажёра.
+- CHANGELOG R853/R854/R855, `docs/README` индекс: страницы тренажёра и медиа.
+
+**Проверка (живой стенд).**
+
+```text
+docker compose -f docker-compose.stack.yml --profile all up -d --no-build
+→ 7/7 контейнеров ol-stack-* healthy:
+  balancer, webui, cppworker-gpu, imageworker (CUDA), mediaworker, trainer, gguf-reexport
+GET /api/v1/backends → llama_cpp:1, image_cpp:1, media_gen:1, trainer:1
+порты 18079/18080/18081/18083/18092/18093/18095/18096/18097 — открыты
+GET /api/v1/train/backends → selected=trainer, source=registry
+```
+
+`docker compose --profile all config --services` печатает ровно 7 сервисов;
+`config --profiles` — 11 профилей (7 модулей + 3 роли + `all`). Release-скрипт
+проверен сухим прогоном `-Services trainer,imageworker,mediaworker -DryRun`:
+профили раскатки `full media train` подмешиваются автоматически.
+
+## [0.7.610 - R854: CUDA-вариант imageworker собран и проверен на qwen-image-2.1, 2026-12-05]
+
+**ПРОБЛЕМА.** На Windows + Docker Desktop/WSL2 Vulkan-ICD NVIDIA в контейнер не
+приезжает (`nvidia_icd.json` отсутствует), и дефолтный Vulkan-образ
+`imageworker` молча уходил на CPU: 512×512 / 8 шагов — **251 с** при GPU-замерах
+9–76 с. qwen-image-2.1 (diffusion 6.76 ГиБ + llm-энкодер 8.71 ГиБ + VAE
+0.63 ГиБ) в таком режиме не запускался вовсе.
+
+**ЧТО СДЕЛАНО.**
+
+- `docker/imageworker/Dockerfile` (стадия `build-sd-server-cuda`, цель
+  `imageworker-cuda`) собран с `SD_CUDA=ON`: CUDA 12.2 devel → static ggml/
+  stable-diffusion → runtime `nvidia/cuda:12.2.0-runtime-ubuntu22.04`;
+  `CUDA_ARCH=86`. Образ **2.72 ГБ**, сборка ~19 мин на 8 ядрах.
+- Compose уже умел выбирать цель (`IMAGE_WORKER_BUILD_TARGET/RUNTIME_BASE/
+  CUDA_DEVEL_BASE/CUDA_ARCH`); добавлен проброс **`SDWORKER_EXTRA_ARGS`** —
+  раскладка «какие веса где» задаётся флагами движка, а не образом.
+- `.env.example` и `docs/features/image-generation.ru.md` §11: рецепт CUDA,
+  требования (runtime nvidia), замеры и ограничение «весов больше, чем VRAM».
+
+**Проверка (живая, RTX 3070 8 ГиБ).**
+
+- `sd-server --list-devices` внутри образа: `CUDA0 NVIDIA GeForce RTX 3070`,
+  compute capability 8.6, VRAM 8191 МиБ; `ldd` показывает `libcudart.so.12` и
+  `libcublas.so.12` (runtime-база) и `libcuda.so.1` (nvidia-container-runtime).
+- sd15-q4, 512×512 / 6 шагов: **CPU 236.44 с против CUDA 3.65 с** (тёплый;
+  холодный 21.8 с с загрузкой) — ускорение ~65×.
+- qwen-image-2.1 на 8 ГиБ со `SDWORKER_EXTRA_ARGS=--offload-to-cpu
+  --backend te=cpu`: 512×512 / 4 шага — **248.6 с** холодный, **44.8 с** тёплый;
+  PNG 512×512 получен и открыт (валидная сигнатура). Без offload 16 ГиБ весов в
+  8 ГиБ не влезают — это ограничение железа, а не дефект образа.
+- В стенде `ol-stack-imageworker` пересоздан на CUDA-образе; генерация через
+  балансер (`POST :18080/v1/images/generations`, sd15) — 14.75 с, 1 изображение.
+
+**Чего это НЕ значит.** Qwen-image-2.1 на 8 ГиБ — рабочий, но медленный сценарий
+(CPU-энкодер + offload); «4 ГБ карта тоже потянет» не проверялось. CUDA-образ
+не заменяет Vulkan по умолчанию: у него нет AMD/Intel, а размер в 4.3 раза
+больше; выбор остаётся за оператором через `IMAGE_WORKER_BUILD_TARGET`.
+
+## [0.7.609 - R853: тренажёр — бэкенд типа trainer, несколько тренажёров и выбор в UI, 2026-12-05]
+
+**ПРОБЛЕМА.** У обучения был РОВНО ОДИН адрес (`TRAINER_URL`): балансер не
+видел тренажёр как бэкенд, страница «Обучение» не могла ни выбрать воркер, ни
+показать, к какому подключена, а на стенде из нескольких тренажёров (разные
+карты/очереди) задание всегда уходило на один. Ровно та же дыра, что закрыли
+R852 для медиа, но здесь не было даже записи в реестре: тренажёр отсутствовал в
+«Кластере», его порт не отдавался ни одной ручкой.
+
+**ЧТО СДЕЛАНО.**
+
+- Тип бэкенда `trainer` (`pkg/types`): `TrainerPort` (default 18097),
+  `EffectiveTrainerPort()`, `EngineTrainer`, метка/эмодзи, тип разрешён во всех
+  режимах и исключён из выбора для текста (`getDefaultAllowedTypes`) — иначе
+  `/api/generate` мог бы уйти в контроль-плоскость.
+- Саморегистрация тренажёра (`cmd/trainer/registration.go`): `POST
+  /api/v1/backends` с `backendType: "trainer"`, `trainerPort`, меткой
+  `auto-registered`; 12 попыток по 5 с, 409 = успех. Compose пробрасывает
+  `TRAINER_BALANCER_URL/TOKEN/BACKEND_ID/ADVERTISE_HOST/REGISTER_DISABLE`.
+- `TrainRouter` (`internal/balancer/train_router.go`): `/v1/train/*` и
+  `/api/train/*` → выбранный тренажёр; выбор `selectByResources` →
+  `selectFreeBackendAny`. VRAM-гейта у балансера нет намеренно — у тренажёра
+  свой (`internal/traingate`), второй отказывал бы по устаревшему кэшу.
+- Админ-поверхность (`internal/api/handlers_train.go`): `GET
+  /api/v1/train/backends` (список, `selected`, `source=registry|env`), `?backend=`
+  во всех ручках. Неизвестный id — 404, чужой тип — 400; параметр `backend` не
+  пересылается тренажёру; заголовки `X-Trainer-URL`/`X-Trainer-Backend` называют
+  адрес и запись. Реестр пуст — прежний `TRAINER_URL` (обратная совместимость).
+- WebUI: селектор «Тренажёр» в шапке страницы «Обучение»; выбранный id уходит в
+  каждую ручку, включая датасеты (`training-datasets.js` делегирует в
+  `TrainingPage.trainURL`) — иначе список датасетов показывал бы один воркер, а
+  задание уходило на другой. Переключение перечитывает caps/железо/задания.
+- Health-check балансера для `trainer` — `/health` (без токена): второй
+  кандидат `/api/train/capabilities` дал бы 401 и пометил живой узел нездоровым.
+
+**Проверка.** `go test -tags llama_stub ./pkg/types ./cmd/trainer ./internal/api
+-run Train` — 13 проверок (тип/порт/стиль, payload регистрации, выбор бэкенда,
+404/400, env-фолбэк); `./internal/balancer -run Train` — 8 (пути, нормализация,
+порт, диспетчер, 503 JSON); `node webui/tests/training-backends-r853.test.js` —
+14. Живая проверка — после пересборки образов (реестр, `?backend=`, селектор в
+HTML/JS, `X-Trainer-Backend`).
+
 ## [0.7.608 - R852: страница «Медиа» — выбор медиа-бэкенда и агрегат возможностей, 2026-12-05]
 
 **ПРОБЛЕМА.** Балансер уже поддерживал несколько `media_gen`-бэкендов и

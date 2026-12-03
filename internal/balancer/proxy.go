@@ -113,6 +113,12 @@ type Proxy struct {
 	// что у imageRouter.
 	mediaRouter *MediaRouter
 
+	// R853 (2026-12-04): маршрутизатор тренажёров (тип trainer):
+	// /v1/train/*, /api/train/*. Контроль-плоскость обучения — тот же принцип
+	// изоляции, что у mediaRouter, но БЕЗ VRAM-гейта балансера: гейт принадлежит
+	// самому тренажёру (internal/traingate).
+	trainRouter *TrainRouter
+
 	// R-Image Phase 6 (2026-10-02): VRAM-гейт и ресурсный лок GPU для
 	// сосуществования image-генерации с текстовым инференсом. Вся логика —
 	// image_resources.go; инициализируется сразу после imageRouter.

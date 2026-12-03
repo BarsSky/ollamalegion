@@ -262,6 +262,15 @@ func (hc *HealthChecker) performCheck(backend *types.Backend) *HealthCheckResult
 			fmt.Sprintf("http://%s:%d/health", backend.Host, port),
 			fmt.Sprintf("http://%s:%d/api/media/capabilities", backend.Host, port),
 		}
+	case types.EngineTrainer:
+		// R853: у тренажёра /health без токена (генapi пропускает его до
+		// проверки X-API-Token) — этого достаточно, чтобы запись была healthy.
+		// /api/train/capabilities требует токен, поэтому как второй кандидат не
+		// годится: балансер получил бы 401 и пометил живой узел нездоровым.
+		port := backend.EffectiveTrainerPort()
+		urls = []string{
+			fmt.Sprintf("http://%s:%d/health", backend.Host, port),
+		}
 	default:
 		urls = []string{fmt.Sprintf("http://%s:%d/api/tags", backend.Host, backend.OllamaPort)}
 	}

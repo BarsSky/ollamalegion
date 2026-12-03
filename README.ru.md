@@ -99,14 +99,15 @@ pwsh -File scripts/up-stack.ps1                      # или сразу соб�
 | `http://localhost:18081` | admin API: бэкенды, очередь, метрики, WebSocket; наружу не публикуйте |
 | `http://localhost:18083` | WebUI |
 | `:18092`, `:18093` | `cppworker` и `imageworker` — служебные, для внутренней сети |
+| `:18095`, `:18096`, `:18097` | `gguf-reexport`, `mediaworker`, `trainer` — модульные порты только на loopback |
 
 Внешние порты — `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`, `CPPWORKER_PORT_HOST`,
-`SDWORKER_PORT`.
+`SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`.
 
 ### Модули стенда (что ещё умеет)
 
-Помимо текстового инференса, в `--profile all` поднимаются модули. Каждый — отдельный
-сервис со своим API и своей страницей в WebUI:
+Помимо текстового инференса, `--profile all` поднимает ВСЕ заявленные модули. Каждый —
+отдельный сервис со своим API и своей страницей в WebUI (7 сервисов):
 
 | Модуль | Сервис | Страница WebUI | Что делает |
 | --- | --- | --- | --- |
@@ -116,12 +117,39 @@ pwsh -File scripts/up-stack.ps1                      # или сразу соб�
 | Обучение | `trainer` | Обучение | QLoRA/SFT прогоны: форма, прогресс, лог, чекпоинты, продолжение |
 | GGUF | `gguf-reexport` | GGUF | пересборка/конвертация файлов моделей |
 
+Медиа и обучение — полноценные типы бэкендов (`media_gen`, `trainer`) со своим портом,
+поверхностью и health-check. Если на стенде больше одного медиа-воркера или тренажёра, на
+странице есть селектор воркера, а каждый запрос несёт `?backend=`; без явного выбора
+балансер берёт первый здоровый. Записи тренажёров видны и в «Кластере», но в текстовый пул
+и в VRAM-пулы инференса они не попадают — у тренажёра свой гейт.
+
 Раскладка по нескольким GPU/узлам: узел-донор отдаёт VRAM мастеру по RPC
 (`rpc-node` профиль / `CPPWORKER_RPC_SERVER_ENABLED`; на странице GGUF у донора видны
 занятая и свободная память, роль и предупреждение «занят своими моделями»).
 
 Модули вынесены в отдельные профили (`media`, `train`, `reexport`), поэтому на машине с
 одной картой их включают по одному: обучение и медиа-движки занимают GPU эксклюзивно.
+`--profile all` — для просторной/многокарточной машины или стенда-витрины. Роли узла
+(`rpc-node`, `legacy-agent`, `ollama`) в `all` НЕ входят намеренно: узел не может быть
+одновременно полным стендом и донором/внешним сборщиком метрик.
+
+**CUDA-образ imageworker.** По умолчанию собирается Vulkan (AMD/Intel и NVIDIA там, где
+ICD проброшен). Там, где Vulkan-NVIDIA в контейнер не приезжает (Windows + Docker
+Desktop/WSL2), собирают CUDA-вариант:
+
+```bash
+# deployments/.env
+IMAGE_WORKER_BUILD_TARGET=imageworker-cuda
+IMAGE_WORKER_RUNTIME_BASE=nvidia/cuda:12.2.0-runtime-ubuntu22.04
+IMAGE_WORKER_CUDA_DEVEL_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-devel-ubuntu22.04
+IMAGE_WORKER_CUDA_ARCH=86        # RTX 30xx; для Blackwell добавьте ;120 и CUDA 12.8+
+cd deployments && docker compose -f docker-compose.stack.yml --profile full build imageworker
+```
+
+Замер на RTX 3070 8 ГиБ: sd15-q4 512x512/6 шагов — CPU 236 с против CUDA 3.65 с;
+qwen-image-2.1 (16 ГиБ весов) на 8 ГиБ идёт только со
+`SDWORKER_EXTRA_ARGS=--offload-to-cpu --backend te=cpu` (248.6 с холодный, 44.8 с тёплый
+на 512x512/4 шага). Подробности — `docs/features/image-generation.ru.md` §11.
 
 Новые страницы и их долги описаны в `docs/operations/trainer.ru.md` (§9.1, §10) и
 `docs/features/media-engines.ru.md`; сборка стенда с нуля — в
@@ -236,5 +264,5 @@ curl -s -H "X-API-Token: $TOKEN" -o diag.zip http://localhost:18081/api/v1/diag/
 
 ## Статус и лицензия
 
-- Последняя запись [CHANGELOG.md](CHANGELOG.md) — 0.7.477 (R679, 2026-11-21).
+- Последняя запись [CHANGELOG.md](CHANGELOG.md) — 0.7.611 (R855, 2026-12-05).
 - Лицензия MIT — [LICENSE.md](LICENSE.md); документация ведётся на русском, часть файлов — только на нём.

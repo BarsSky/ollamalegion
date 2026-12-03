@@ -81,6 +81,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "WARN: TRAINER_API_TOKEN пуст — API без авторизации (только loopback/dev)")
 	}
 
+	// R853: саморегистрация в балансере как бэкенд типа trainer (если задан
+	// TRAINER_BALANCER_URL). Без неё страница «Обучение» не может выбрать этот
+	// тренажёр, а балансер не знает его адреса и порта.
+	startTrainerRegistration(context.Background(), trainerRegisterConfigFromEnv(*port, token))
+
 	// Настройки гейта: env, затем флаг (флаг перекрывает env — как у остальных
 	// параметров воркера).
 	gateSettings := traingate.FromEnv(func(name string) string { return workersrv.EnvStr(name, "") })

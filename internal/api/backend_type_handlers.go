@@ -62,9 +62,10 @@ func (s *Server) handleBackendTypeFilter(w http.ResponseWriter, r *http.Request)
 
 	bt := types.BackendType(typeFilter)
 	if bt != types.BackendTypeOllama && bt != types.BackendTypeLlamaCpp &&
-		bt != types.BackendTypeImage && bt != types.BackendTypeMedia {
+		bt != types.BackendTypeImage && bt != types.BackendTypeMedia &&
+		bt != types.BackendTypeTrainer {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{
-			"error": "invalid backend type: must be 'ollama', 'llama_cpp', 'image_cpp' or 'media_gen'",
+			"error": "invalid backend type: must be 'ollama', 'llama_cpp', 'image_cpp', 'media_gen' or 'trainer'",
 		})
 		return
 	}
@@ -186,12 +187,13 @@ func (s *Server) handleModeSwitch(w http.ResponseWriter, r *http.Request) {
 
 // normalizeBackendAPIType нормализует тип бэкенда в API-контексте
 // R-Image (2026-09-27): image_cpp — валидный тип (до правки молча становился ollama).
+// R853 (2026-12-04): trainer — валидный тип (контроль-плоскость обучения).
 func normalizeBackendAPIType(bt types.BackendType) types.BackendType {
 	if bt == "" {
 		return types.BackendTypeOllama
 	}
 	switch bt {
-	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia:
+	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia, types.BackendTypeTrainer:
 		return bt
 	default:
 		return types.BackendTypeOllama

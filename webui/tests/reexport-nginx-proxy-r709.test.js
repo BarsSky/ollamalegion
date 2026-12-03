@@ -118,8 +118,19 @@ check('сервис объявлен в compose под ОТДЕЛЬНЫМ про
         'нет сервиса gguf-reexport с параметризованным тегом');
     const block = compose.match(/\n  gguf-reexport:\n([\s\S]*?)\n\n/);
     assert.ok(block, 'не найден блок сервиса gguf-reexport');
-    assert.ok(/profiles: \["reexport"\]/.test(block[1]),
-        'сервис обязан быть только под профилем reexport (иначе он появится в full/worker)');
+    // R855 (2026-12-05): модуль обязан быть под reexport и МОЖЕТ дополнительно
+    // входить в all — единый профиль, который поднимает все заявленные модули.
+    // В full/worker/balancer его быть не должно: именно это защищает проверка —
+    // иначе модуль поднимался бы на каждом стенде и тратил место/порт.
+    const profilesMatch = block[1].match(/profiles: \[([^\]]*)\]/);
+    assert.ok(profilesMatch, 'у сервиса не объявлены профили');
+    const profiles = profilesMatch[1].split(',').map(function (s) {
+        return s.trim().replace(/^"|"$/g, '');
+    });
+    assert.ok(profiles.indexOf('reexport') >= 0, 'сервис обязан быть под профилем reexport');
+    ['full', 'worker', 'balancer'].forEach(function (p) {
+        assert.ok(profiles.indexOf(p) < 0, 'сервис не должен входить в профиль ' + p);
+    });
     assert.ok(/MODELS_DIR/.test(block[1]), 'том моделей не подключён');
     assert.ok(/healthcheck:/.test(block[1]), 'нет healthcheck');
     assert.ok(/127\.0\.0\.1:\$\{GGUF_REEXPORT_PORT_HOST/.test(block[1]),

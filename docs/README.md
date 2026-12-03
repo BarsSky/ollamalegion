@@ -66,6 +66,8 @@ Run, update and debug a live cluster.
 | **Repeated model answers** | — | [RU](operations/repeated-answers-r758.ru.md) | "The model answers the same thing again" is a client retry; which log lines prove it and what to fix. |
 | **Image bundle transfer** | — | [RU](operations/image-bundle-transfer-r759.ru.md) | A bundle is a directory of several files: what counts as "all files", why copies used to be incomplete, and how completeness is verified. |
 | **Tools/tool_calls runbook** | [EN](operations/runbook-tools.md) | [RU](operations/runbook-tools.ru.md) | Step-by-step debugging of tool-call resets (scenarios A-G). |
+| **Trainer (fine-tuning)** | — | [RU](operations/trainer.ru.md) | Optional module (`train` profile): `/api/train/*` contract, VRAM gate, engines, datasets, the Training page and trainer-backend selection (R853). |
+| **GGUF re-export module** | — | [RU](operations/gguf-reexport.ru.md) | Optional module (`reexport` profile): why a separate service, its API, how the WebUI discovers it. |
 
 ## API and reference
 
@@ -84,13 +86,15 @@ What the cluster can do for clients.
 
 | Document | English | Russian | What it covers |
 |---|---|---|---|
-| **Image generation** | [EN](features/image-generation.md) | [RU](features/image-generation.ru.md) | sd.cpp image backend, models, clients, VRAM profiles. |
+| **Image generation** | [EN](features/image-generation.md) | [RU](features/image-generation.ru.md) | sd.cpp image backend, models, clients, VRAM profiles; CUDA build and the offload recipe for qwen-image-2.1 (R854). |
 | **Model parameters** | [EN](features/cppworker-model-params.md) | [RU](features/cppworker-model-params.ru.md) | n_ctx resolver, per-model profiles, RAM fallback, proxy surfaces. |
 | **RPC benchmark (27B)** | [EN](features/rpc-benchmark-qwen38.md) | [RU](features/rpc-benchmark-qwen38.ru.md) | Measured layer sharding win on qwen3.8 27B: method and results. |
 | **WebUI auth and roles** | [EN](features/webui-auth.md) | [RU](features/webui-auth.ru.md) | Sessions, roles, CSRF, break-glass token, nginx proxy. |
 | **WebUI demo mode** | [EN](features/webui-demo.md) | [RU](features/webui-demo.ru.md) | Guest showcase of the whole scenario, enabled by WEBUI_DEMO_MODE only. |
 | **Cline agent loop** | [EN](features/cline-agent-loop.md) | [RU](features/cline-agent-loop.ru.md) | Tool-call contract, readiness, tracing and verification. |
 | **Inkling-2 loop export** | [EN](features/inkling2-loop.md) | [RU](features/inkling2-loop.ru.md) | Why the file declares visits, what the patch changes, and the live load/KV verdict. |
+| **Training engines** | — | [RU](features/trainer-engines.ru.md) | Engine contract (manifest, dry-run, argv), eight engines, custom engines, per-job selection (R845–R853). |
+| **Media engines** | — | [RU](features/media-engines.ru.md) | Media engine contract (music/3D), adapters, backend selection and capability aggregate (R-Media–R852). |
 
 ## Releases
 
@@ -98,6 +102,7 @@ What shipped and how it was checked.
 
 | Document | English | Russian | What it covers |
 |---|---|---|---|
+| **v0.7.611 release notes** | — | [RU](releases/v0.7.611-release-notes.ru.md) | R853: trainer backend type (self-registration, TrainRouter, `?backend=`, UI selector). R854: CUDA imageworker verified on qwen-image-2.1 (offload on 8 GB). R855: `--profile all` raises all 7 modules; README/docs/release actualized. |
 | **v1.0 release notes** | [EN](releases/v1.0-release-notes.md) | [RU](releases/v1.0-release-notes.ru.md) | What v1.0 contains: working / partial / stubbed. |
 | **v1.0-rc2 release notes** | [EN](releases/v1.0-rc2-release-notes.md) | [RU](releases/v1.0-rc2-release-notes.ru.md) | Changes since rc1 and how they were verified. |
 | **v0.7.217 release notes** | [EN](releases/v0.7.217-release-notes.md) | [RU](releases/v0.7.217-release-notes.ru.md) | Hygiene, test flake fixes and the last translation leftovers; no new features. |

@@ -29,6 +29,22 @@
     function page() { return byId(PAGE); }
     function onPage() { return (window.location.hash || '').replace(/^#\/?/, '') === 'training'; }
 
+    /**
+     * trainURL — путь ручки обучения с выбранным тренажёром (R853).
+     *
+     * ЗАЧЕМ. У страницы появился селектор тренажёров, и модуль данных обязан
+     * ходить на ТОТ ЖЕ воркер, что и форма запуска: иначе оператор видел бы
+     * датасеты одного тренажёра, а задание уходило на другой — и «датасет не
+     * найден» выглядело бы как ошибка пути. Функция делегирует выбор в
+     * training-page.js (единственный владелец состояния); когда селектора нет
+     * (старая сборка), путь остаётся прежним — env-адрес балансера.
+     */
+    function trainURL(path) {
+        var api = window.TrainingPage;
+        if (api && typeof api.trainURL === 'function') return api.trainURL(path);
+        return path;
+    }
+
     function headers() {
         if (window.Api && typeof window.Api.getAuthHeaders === 'function') {
             return window.Api.getAuthHeaders();
@@ -143,7 +159,7 @@
 
     function refresh() {
         if (!onPage()) return Promise.resolve();
-        return fetchJSON('/api/v1/train/datasets').then(function (data) {
+        return fetchJSON(trainURL('/api/v1/train/datasets')).then(function (data) {
             renderList(data);
             setMsg('');
             return data;
@@ -158,7 +174,7 @@
         if (state.busy) return;
         state.busy = true;
         setMsg('Устанавливаю примеры…');
-        fetchJSON('/api/v1/train/datasets?install=1').then(function (data) {
+        fetchJSON(trainURL('/api/v1/train/datasets?install=1')).then(function (data) {
             var installed = (data && data.installed) || [];
             renderList(data);
             if (installed.length) {
@@ -204,7 +220,7 @@
         var status = byId('trainingHfStatus');
         if (!q.trim()) { if (status) status.textContent = 'Укажите запрос: тема, язык или задача.'; return; }
         if (status) status.textContent = 'Ищу…';
-        fetchJSON('/api/v1/train/datasets/search?q=' + encodeURIComponent(q)).then(function (data) {
+        fetchJSON(trainURL('/api/v1/train/datasets/search?q=' + encodeURIComponent(q))).then(function (data) {
             if (status) status.textContent = 'Найдено: ' + ((data.datasets || []).length);
             renderHfResults(data);
         }).catch(function (err) {
@@ -217,7 +233,7 @@
         if (old) { old.remove(); return; }
         var status = byId('trainingHfStatus');
         if (status) status.textContent = 'Смотрю файлы ' + repo + '…';
-        fetchJSON('/api/v1/train/datasets/files?repo=' + encodeURIComponent(repo)).then(function (data) {
+        fetchJSON(trainURL('/api/v1/train/datasets/files?repo=' + encodeURIComponent(repo))).then(function (data) {
             var files = (data && data.files) || [];
             var box = document.createElement('div');
             box.className = 'training-hf-files';
@@ -253,7 +269,7 @@
         state.busy = true;
         var status = byId('trainingHfStatus');
         if (btn) { btn.disabled = true; btn.textContent = 'Скачиваю…'; }
-        fetchJSON('/api/v1/train/datasets/pull', {
+        fetchJSON(trainURL('/api/v1/train/datasets/pull'), {
             method: 'POST',
             headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
             body: JSON.stringify({ repo: repo, file: file })

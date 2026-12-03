@@ -15,14 +15,29 @@
 
 ---
 
-## 1. Три сценария — выбор профиля
+## 1. Профили: модули и роли узла
+
+**Модули** (комбинируются между собой, а `--profile all` поднимает их ВСЕ):
 
 | Сценарий | Профиль | Что поднимается | Когда нужен |
 |---|---|---|---|
 | **1. Всё на одной машине** | `--profile full` | cppworker + imageworker + balancer + webui | одна GPU-машина, к ней подключаются клиенты |
-| **2. Только бэкенды** | `--profile worker` | cppworker + imageworker | балансер уже работает на другой машине |
+| **2. Только бэкенды** | `--profile worker` | cppworker + imageworker (+ внешний `agent` при `legacy-agent`) | балансер уже работает на другой машине |
 | **3. Только управление** | `--profile balancer` | balancer + webui | бэкенды регистрируются сами с других машин |
-| 4. Внешний агент (Ollama / откат) | `--profile legacy-agent` | agent | Ollama-бэкенд, у которого нет своего кода, или откат к внешнему сборщику метрик |
+| **4. Медиа** | `--profile media` | mediaworker | музыка/3D: отдельный бэкенд `media_gen` |
+| **5. Обучение** | `--profile train` | trainer | SFT/DPO-прогоны: эксклюзивный владелец GPU |
+| **6. Ре-экспорт GGUF** | `--profile reexport` | gguf-reexport | пересборка/конвертация файлов моделей |
+| **7. ВСЕ модули** | `--profile all` | loadbalancer, webui, cppworker-gpu, imageworker, mediaworker, trainer, gguf-reexport (7 сервисов) | многокарточная/просторная машина или стенд-витрина: всё заявленное в одном compose |
+
+**Роли узла / альтернативные режимы** — НЕ входят в `all` намеренно (узел не может
+быть одновременно полноценным стендом и донором RPC / внешним сборщиком метрик —
+лишний сервис задвоил бы записи метрик или выставил фантомный текстовый бэкенд):
+
+| Роль | Профиль | Что поднимается | Когда нужен |
+|---|---|---|---|
+| Донор RPC | `--profile rpc-node` | rpc-node | эта машина отдаёт VRAM мастеру раскладки |
+| Внешний агент метрик | `--profile legacy-agent` | agent | Ollama-бэкенд без нашего кода или откат к внешнему сборщику |
+| Ollama-бэкенд | `--profile ollama` | ollama-agent | текст обслуживает существующий сервер Ollama |
 
 > **R-Image follow-up (2026-10-07): где теперь живёт агент метрик.**
 > Сборщик метрик для llama.cpp-воркеров встроен В cppworker
@@ -52,6 +67,11 @@ docker compose -f docker-compose.stack.yml --profile balancer up -d
 # сценарий 4 (откат): внешний агент вместо встроенного
 #   в .env: CPPWORKER_AGENT_EMBEDDED=off  и  BALANCER_URL=<внешний>
 docker compose -f docker-compose.stack.yml --profile worker --profile legacy-agent up -d
+# модули: по одному или сразу все
+docker compose -f docker-compose.stack.yml --profile media up -d
+docker compose -f docker-compose.stack.yml --profile train up -d
+docker compose -f docker-compose.stack.yml --profile reexport up -d
+docker compose -f docker-compose.stack.yml --profile all up -d
 ```
 
 > **С нуля, когда образов ещё нет** — не этим блоком, а скриптом: прямой `up -d`
@@ -65,7 +85,9 @@ docker compose -f docker-compose.stack.yml --profile worker --profile legacy-age
 docker compose -f docker-compose.stack.yml --profile full --services
 # → cppworker-gpu, imageworker, loadbalancer, webui
 docker compose -f docker-compose.stack.yml --profile worker --services
-# → agent, cppworker-gpu, imageworker
+# → cppworker-gpu, imageworker (внешний agent — только с --profile legacy-agent)
+docker compose -f docker-compose.stack.yml --profile all --services
+# → cppworker-gpu, gguf-reexport, imageworker, loadbalancer, mediaworker, trainer, webui
 ```
 
 **Сценарий 2 требует BALANCER_URL.** Без него воркеры пойдут на

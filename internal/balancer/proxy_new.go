@@ -242,6 +242,11 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 	// фаза (docs/plans/2026-11-25-finetune-and-media-backends.md §3.6).
 	p.mediaRouter = NewMediaRouter(p)
 
+	// R853 (2026-12-04): маршрутизатор тренажёров — /v1/train/* и /api/train/*.
+	// Гейта балансера нет намеренно: VRAM-гейт обучения живёт в самом тренажёре
+	// (internal/traingate) и знает числа своей карты.
+	p.trainRouter = NewTrainRouter(p)
+
 	// R-Image Phase 6 (2026-10-02): VRAM-гейт + лок GPU. Поллер метрик
 	// image-воркеров (GET /api/image/models) стартует сразу: без него гейт
 	// принимал бы решения по пустому кэшу. Останавливается сам при Shutdown

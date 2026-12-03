@@ -174,6 +174,16 @@ func (p *Proxy) LoadState() error {
 			if saved.ImagePort > 0 {
 				p.config.Backends[i].ImagePort = saved.ImagePort
 			}
+			// R-Media/R853: собственные порты воркеров — такие же операторские
+			// правки. Без этих строк «нестандартный порт» (например, второй
+			// mediaworker на 19096 или тренажёр на 19097) терялся при рестарте
+			// балансера и запись начинала звать дефолтный порт чужого сервиса.
+			if saved.MediaPort > 0 {
+				p.config.Backends[i].MediaPort = saved.MediaPort
+			}
+			if saved.TrainerPort > 0 {
+				p.config.Backends[i].TrainerPort = saved.TrainerPort
+			}
 
 			// R250 (2026-10-28): флаг «не использовать бэкенд» — решение оператора.
 			// LoadState переносит поля ПО СПИСКУ, поэтому без этих строк флаг

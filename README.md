@@ -107,14 +107,15 @@ into the image (R486 guard).
 | `http://localhost:18081` | admin API: backends, queue, metrics, WebSocket; do not expose it publicly |
 | `http://localhost:18083` | WebUI |
 | `:18092`, `:18093` | `cppworker` and `imageworker` — service ports for the internal network |
+| `:18095`, `:18096`, `:18097` | `gguf-reexport`, `mediaworker`, `trainer` — loopback-only module ports |
 
 The external ports are `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`,
-`CPPWORKER_PORT_HOST`, `SDWORKER_PORT`.
+`CPPWORKER_PORT_HOST`, `SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`.
 
 ### Stand modules (what else it does)
 
-Besides text inference, `--profile all` starts the modules — each a separate service with
-its own API and its own WebUI page:
+Besides text inference, `--profile all` starts EVERY declared module — each a separate
+service with its own API and its own WebUI page (7 services):
 
 | Module | Service | WebUI page | What it does |
 | --- | --- | --- | --- |
@@ -124,12 +125,40 @@ its own API and its own WebUI page:
 | Training | `trainer` | Training | QLoRA/SFT runs: form, progress, log, checkpoints, resume |
 | GGUF | `gguf-reexport` | GGUF | re-export / convert model files |
 
+Media and training are first-class backend types (`media_gen`, `trainer`) with their own
+port, surface and health check. If a stand has more than one media worker or trainer, the
+WebUI page has a worker selector and every request carries `?backend=` — the balancer
+picks the first healthy worker when no explicit choice was made. Trainer records also
+appear in the cluster view; they never enter the text pool or the inference VRAM pools
+(the trainer has its own VRAM gate).
+
 Multi-node layout: a donor node lends VRAM to the master over RPC (`rpc-node` profile,
 `CPPWORKER_RPC_SERVER_ENABLED`); the GGUF page shows donor used/free memory, its role and a
 "holds its own models" warning.
 
-Modules live in separate profiles (`media`, `train`, `reexport`), so on a single-GPU machine
-they are enabled one at a time: training and media engines take the GPU exclusively.
+Modules live in separate profiles (`media`, `train`, `reexport`) for single-GPU machines,
+where they are enabled one at a time: training and media engines take the GPU exclusively.
+`--profile all` is for a roomy/multi-GPU box or a showcase stand. Node roles (`rpc-node`,
+`legacy-agent`, `ollama`) are deliberately NOT part of `all`: a node cannot be a full stack
+and a donor/collector at the same time.
+
+**CUDA image worker.** The default `imageworker` build is Vulkan (AMD/Intel and NVIDIA
+where the ICD is passed through). Where Vulkan-NVIDIA does not reach the container
+(Windows + Docker Desktop/WSL2), build the CUDA variant:
+
+```bash
+# deployments/.env
+IMAGE_WORKER_BUILD_TARGET=imageworker-cuda
+IMAGE_WORKER_RUNTIME_BASE=nvidia/cuda:12.2.0-runtime-ubuntu22.04
+IMAGE_WORKER_CUDA_DEVEL_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-devel-ubuntu22.04
+IMAGE_WORKER_CUDA_ARCH=86        # RTX 30xx; add ;120 for Blackwell and CUDA 12.8+
+cd deployments && docker compose -f docker-compose.stack.yml --profile full build imageworker
+```
+
+Measured on RTX 3070 8 GB: sd15-q4 512x512/6 steps — CPU 236 s vs CUDA 3.65 s;
+qwen-image-2.1 (16 GB of weights) runs on 8 GB only with
+`SDWORKER_EXTRA_ARGS=--offload-to-cpu --backend te=cpu` (248.6 s cold, 44.8 s warm for
+512x512/4 steps). Details: `docs/features/image-generation.ru.md` §11.
 
 Building the stand from scratch (no images, identity, profiles) —
 `docs/operations/clean-host-build.ru.md` (Russian) and `deployments/README.md`.
@@ -247,6 +276,6 @@ Release and checks:
 
 ## Status and license
 
-- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.477 (R679, 2026-11-21).
+- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.611 (R855, 2026-12-05).
 - MIT license — [LICENSE.md](LICENSE.md); the documentation is maintained in Russian, and some
   files exist only in that language.

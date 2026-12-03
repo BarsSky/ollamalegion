@@ -98,6 +98,10 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			// принимает mediaPort, а GET его не отдаёт, потребитель молча
 			// падает на дефолт 18096.
 			"mediaPort": backend.MediaPort,
+			// R853 (2026-12-04): тот же урок ещё раз — mediaPort отдавался, а
+			// trainerPort нет: страница «Обучение» и «Кластер» не смогли бы
+			// показать, куда именно шлётся задание на обучение.
+			"trainerPort":           backend.TrainerPort,
 			"weight":                backend.Weight,
 			"maxConcurrentRequests": maxConcurrent,
 			// R508 / §6 аудита S3: то же число под тем же именем, что в
@@ -466,13 +470,18 @@ func (s *Server) isSameBackendRegistration(req backendRequest) bool {
 		// единственный порт в запросе это mediaPort.
 		port = req.MediaPort
 	}
+	if port == 0 {
+		// R853: у тренажёра тоже только свой порт (trainerPort).
+		port = req.TrainerPort
+	}
 	if host == "" || port == 0 {
 		return false
 	}
 	sameHost := host == existing.Host
 	samePort := port == existing.CppWorkerPort || port == existing.OllamaPort ||
 		port == existing.ImagePort || port == existing.EffectiveImagePort() ||
-		port == existing.MediaPort || port == existing.EffectiveMediaPort()
+		port == existing.MediaPort || port == existing.EffectiveMediaPort() ||
+		port == existing.TrainerPort || port == existing.EffectiveTrainerPort()
 	return sameHost && samePort
 }
 
@@ -558,6 +567,11 @@ func (s *Server) refreshRegisteredBackend(w http.ResponseWriter, req backendRequ
 	// старом адресе и health-check будет вечно unhealthy.
 	if req.MediaPort > 0 {
 		updated.MediaPort = req.MediaPort
+	}
+	// R853: тренажёр — та же логика: после рестарта/смены TRAINER_PORT запись
+	// обязана переехать на новый порт, иначе health-check вечно unhealthy.
+	if req.TrainerPort > 0 {
+		updated.TrainerPort = req.TrainerPort
 	}
 	if req.AgentPort > 0 {
 		updated.AgentPort = req.AgentPort
@@ -653,6 +667,9 @@ type backendRequest struct {
 	// R-Media (2026-11-25): порт медиа-воркера для backendType=media_gen
 	// (default 18096). Fallback на CppWorkerPort отсутствует намеренно.
 	MediaPort int `json:"mediaPort"`
+	// R853 (2026-12-04): порт тренажёра для backendType=trainer (default 18097).
+	// Fallback на CppWorkerPort отсутствует намеренно (18092 — llama.cpp).
+	TrainerPort int `json:"trainerPort"`
 	// GPUIndex — индекс GPU бэкенда (nil = не задан/неизвестно; см.
 	// types.Backend.GPUIndex). Влияет только на ключ лока сосуществования
 	// image/text: при известном индексе у ОБЕИХ сторон лок берётся по

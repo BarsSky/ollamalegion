@@ -2,13 +2,35 @@
 # OllamaLegion — single compose file for every deployment scenario
 # =============================================================================
 #
-# ONE FILE, FOUR PROFILES. This is the canonical compose file; the other files in
+# ONE FILE, EVERY SCENARIO. This is the canonical compose file; the other files in
 # deployments/ are historical/special-purpose (see docs/operations/docker-compose-guide.ru.md).
 #
-#   full         cppworker-gpu + imageworker + loadbalancer + webui   (all on one box)
-#   worker       cppworker-gpu + imageworker + agent                  (balancer elsewhere)
+# MODULES — combinable, and `--profile all` raises every one of them:
 #   balancer     loadbalancer + webui                                 (backends connect in)
-#   legacy-agent external metrics collector instead of the embedded one
+#   worker       cppworker-gpu + imageworker + agent                  (balancer elsewhere)
+#   full         cppworker-gpu + imageworker + loadbalancer + webui   (all on one box)
+#   media        mediaworker                                          (music/3D)
+#   train        trainer                                              (SFT/DPO/…)
+#   reexport     gguf-reexport                                        (GGUF re-export)
+#   all          ALL of the above in one command (7 services):
+#                docker compose -f docker-compose.stack.yml --profile all up -d
+#
+# NODE ROLES / ALTERNATIVE MODES — deliberately NOT part of `all`:
+#   rpc-node      this machine is a donor RPC node for a master elsewhere
+#   legacy-agent  external metrics collector instead of the embedded agent
+#   ollama        a text backend that talks to an existing Ollama server
+# Why: a node cannot be a full module stack AND a donor RPC node / external
+# collector at the same time. The extra service would double-register metrics
+# and addresses (the exact defect that made image records "blink"), or expose a
+# phantom text backend that the router could actually pick. Start a role profile
+# on the machine whose job is that role:
+#   docker compose -f docker-compose.stack.yml --profile rpc-node up -d
+#
+# Profile checks (no containers are started):
+#   docker compose -f docker-compose.stack.yml config --profiles
+#   docker compose -f docker-compose.stack.yml --profile all config --services
+# Expected module set for `all`: loadbalancer webui cppworker-gpu imageworker
+# mediaworker trainer gguf-reexport.
 #
 # Setup:
 #   cd deployments
@@ -562,6 +584,9 @@ services:
       - LB_FIRST_BYTE_TIMEOUT_SEC
       - LB_ALLOW_GGUF_PROXY_TIMEOUT_SEC
       - LB_ALLOW_IMAGE_TIMEOUT_SEC
+      # R-Media/R853: капы времени на медиа- и учебный запрос через балансер.
+      - LB_ALLOW_MEDIA_TIMEOUT_SEC
+      - LB_ALLOW_TRAIN_TIMEOUT_SEC
       - LB_ALLOW_RPC_INFER_TIMEOUT_SEC
       - LB_ALLOW_RPC_TP_INFER_TIMEOUT_SEC
       # Image-инструмент и каталог пресетов
@@ -1308,6 +1333,15 @@ services:
       # See docs/features/image-generation.md §17.
       - SDWORKER_GENERATION_TIMEOUT_SEC=${SDWORKER_GENERATION_TIMEOUT_SEC:-0}
       - SDWORKER_PRELOAD_MODEL=${SDWORKER_PRELOAD_MODEL:-}
+      # R854 (2026-12-04): довесок к argv sd-server (проброс `SDWORKER_EXTRA_ARGS`).
+      # Зачем: раскладка «какие веса где» задаётся флагами движка, а не образом.
+      # Проверенный случай — qwen-image-2.1 (6.76 ГиБ diffusion + 8.71 ГиБ llm-
+      # энкодер + 0.63 ГиБ VAE) на 8 ГиБ: со `--offload-to-cpu --backend te=cpu`
+      # 512x512/4 шага генерируется (RTX 3070, CUDA-образ): холодный прогон
+      # 248.6 с, тёплый 44.8 с. Без offload 16 ГиБ весов в 8 ГиБ не влезают.
+      # Другие полезные значения: `--backend cpu` (сравнение/аварийный путь),
+      # `--max-vram 6` (бюджет), `--sage-attn` (если собрано с поддержкой).
+      - SDWORKER_EXTRA_ARGS=${SDWORKER_EXTRA_ARGS:-}
       # Worker URL as CLIENTS see it: used in response_format:"url".
       # Default targets a local client (the port is published below).
       # For external clients set SDWORKER_BASE_URL=http://<host>:18093 in .env.
@@ -1665,6 +1699,19 @@ services:
       # Подмена измерения свободной VRAM: нужна на стенде, где nvidia-smi
       # недоступен внутри контейнера, и в проверках без GPU. Пусто = мерить.
       - TRAINER_FREE_VRAM_MB=${TRAINER_FREE_VRAM_MB:-}
+      # R853 (2026-12-04): саморегистрация как бэкенд типа trainer. Без неё
+      # страница «Обучение» не может выбрать этот тренажёр, а балансер держит
+      # только TRAINER_URL — адрес, известный ему одному. Протокол тот же, что у
+      # mediaworker/imageworker: POST /api/v1/backends с trainerPort.
+      - TRAINER_BALANCER_URL=${TRAINER_BALANCER_URL:-${BALANCER_URL:-http://loadbalancer:18081}}
+      - TRAINER_BALANCER_TOKEN=${TRAINER_BALANCER_TOKEN:-${CPPWORKER_API_TOKEN:-}}
+      - TRAINER_BACKEND_ID=${TRAINER_BACKEND_ID:-trainer}
+      # Адрес, под которым тренажёр виден балансеру. Правило R-Image: не
+      # ссылаться на переменную, которую задаёт строка ЭТОГО ЖЕ списка (так
+      # адрес молча подменялся именем контейнера на удалённой машине); здесь
+      # только операторские BACKEND_HOST/TRAINER_ADVERTISE_HOST.
+      - TRAINER_ADVERTISE_HOST=${TRAINER_ADVERTISE_HOST:-${BACKEND_HOST:-trainer}}
+      - TRAINER_REGISTER_DISABLE=${TRAINER_REGISTER_DISABLE:-false}
       - NVIDIA_VISIBLE_DEVICES=all
       - APP_VERSION=${TRAINER_TAG:-dev}
       - LOG_LEVEL=${TRAINER_LOG_LEVEL:-info}
@@ -1689,6 +1736,13 @@ services:
       # Кэш HF — отдельный named volume: веса баз скачиваются один раз и
       # переживают пересоздание контейнера (иначе каждый прогон — снова 6–10 ГБ).
       - trainer_hf_cache:/root/.cache/huggingface
+    depends_on:
+      # R853: регистрация в балансере. OPTIONAL — иначе профиль train не
+      # поднимался бы на стенде, где балансер живёт на другой машине (compose
+      # валидирует depends_on даже для сервисов вне активного профиля).
+      loadbalancer:
+        condition: service_healthy
+        required: false
     deploy:
       resources:
         reservations:

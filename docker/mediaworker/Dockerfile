@@ -77,6 +77,13 @@ COPY config/media-engine-catalog.json /app/config/media-engine-catalog.json
 # Docker копирует в него содержимое с правами app, и воркер сразу может писать
 # (иначе 10 ГБ качались бы в «permission denied» на точке монтирования).
 RUN mkdir -p /app/data/media /app/models /app/hf && chown -R app:app /app
+
+# R843: корень весов по умолчанию — ВНУТРИ образа абсолютным путём. Дефолт
+# бинаря (./data/media-hf) нужен для `go run` на хосте; в контейнере
+# относительный путь значил бы «в слой контейнера», и `docker run` без compose
+# терял бы 10 ГБ при пересоздании — при этом том /app/hf оставался бы пустым.
+ENV MEDIA_HF_ROOT=/app/hf
+
 USER app
 WORKDIR /app
 

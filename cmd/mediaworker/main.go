@@ -192,6 +192,17 @@ func newHFStore(root string, maxFileMB, maxTotalMB int64, concurrency int) *hfpu
 	if token == "" {
 		token = workersrv.EnvStr("MEDIA_HF_TOKEN", "")
 	}
+	// Абсолютный корень: путь попадает в отказы гейта и в статус («где искать
+	// веса»), а относительный путь оператор читал бы от своего текущего каталога,
+	// а не от рабочего каталога воркера.
+	if abs, err := filepath.Abs(root); err == nil {
+		root = abs
+	}
+	// Каталог создаётся на старте: иначе «нет прав на том» выяснялось бы на
+	// первой загрузке 10 ГБ, а не при подъёме контейнера.
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "WARN: корень весов %s не создан: %v (загрузка моделей будет падать)\n", root, err)
+	}
 	client := hfpull.NewClient(hfpull.Config{
 		Endpoint: workersrv.EnvStr("HF_ENDPOINT", ""),
 		Token:    token,

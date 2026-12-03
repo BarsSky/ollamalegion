@@ -3108,6 +3108,7 @@ window.I18N_EN = {
   "reexport.load_node_missing": "no backend selected - pick a node on the left, otherwise there is nowhere to check",
   "reexport.scope_note": "This block works on the re-export service models volume (usually the same volume as the backend selected on the left). Targets inkling2_loop and hf_to_gguf are for GGUF models; image_bundle assembles an image model directory, visible on the Image tab after \"Rescan\".",
   "header.media": "Media",
+"header.training": "Training",
   "nav.media": "Media",
   "nav.training": "Training",
   "media.title": "Media",

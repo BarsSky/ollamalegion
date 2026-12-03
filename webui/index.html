@@ -1597,6 +1597,27 @@
                         <div id="mediaRequests" class="form-hint"></div>
                     </div>
                 </div>
+                <!-- R843: источники весов медиа-моделей (HuggingFace).
+                     Загрузку делает САМ воркер на свой том; браузер только просит
+                     (POST /api/v1/media/hf/pull), а токен воркера подставляет
+                     сервер (R222). data-i18n здесь НЕ ставится: тексты собирает
+                     media-page.js с подстановкой repo/размера/процента — data-i18n
+                     затёр бы числа, как у счётчиков выше. -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-cloud-arrow-down section-icon-i"></i>
+                            <span>Источники весов</span></h3>
+                        <span class="badge" id="mediaHfBadge">-</span>
+                    </div>
+                    <div class="card-body">
+                        <p class="form-hint">Веса моделей качаются на том медиа-воркера
+                            (HuggingFace). Пока весов нет, задание по этой модели не
+                            запустится: воркер ответит 503 и списком файлов.</p>
+                        <div id="mediaHfModels"></div>
+                        <div id="mediaHfMessage" class="form-hint"></div>
+                        <div id="mediaHfPulls"></div>
+                    </div>
+                </div>
                 <div class="card">
                     <div class="card-header">
                         <h3><i class="fas fa-plus section-icon-i"></i>

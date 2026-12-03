@@ -15,6 +15,7 @@ import (
 
 	"ollama-loadbalancer/internal/genapi"
 	"ollama-loadbalancer/internal/genjob"
+	"ollama-loadbalancer/internal/hfpull"
 )
 
 // ErrLifecycleUnsupported — движок не управляет загрузкой/выгрузкой модели
@@ -66,6 +67,27 @@ type Engine interface {
 	Generate(ctx context.Context, req Request, onProgress func(percent int, stage string)) ([]genjob.Artifact, error)
 }
 
+// InstallState — состояние весов модели на диске воркера. Это ответ гейта
+// «можно ли запускать», а не «сколько осталось качать»: прогресс загрузки
+// живёт в hfpull и в HTTP-слое воркера.
+type InstallState struct {
+	Ready bool
+	// Reason — почему не готово (человеческий текст).
+	Reason string
+	// Missing — файлы, которых нет или размер не тот.
+	Missing []string
+	// Uncovered — шаблоны источника, которым не соответствует ни один файл
+	// установки (поставили подмножество): «готово» было бы ложью.
+	Uncovered []string
+	// Dir — каталог установки (оператору нужно знать, где искать).
+	Dir string
+	// TotalBytes/InstalledBytes — объёмы источника и того, что уже на диске.
+	TotalBytes     int64
+	InstalledBytes int64
+	// Partials — недокачанные файлы (.part): отвечают на «идёт ли загрузка».
+	Partials []string
+}
+
 // Options — параметры сборки реестра.
 type Options struct {
 	// ArtifactsDir — корень артефактов воркера (в него движок пишет файлы).
@@ -77,6 +99,13 @@ type Options struct {
 	HTTPClient *http.Client
 	// Warnf — куда сообщать о пропущенных записях каталога.
 	Warnf func(format string, args ...any)
+	// ModelStatus — есть ли веса модели на диске. nil — гейта нет (каталог без
+	// источников и тесты).
+	//
+	// ЗАЧЕМ ХУК, А НЕ ПРОВЕРКА ФАЙЛОВ ЗДЕСЬ: реестр движков не знает, где
+	// лежат загрузки (это том воркера) и по какой раскладке они разложены (это
+	// hfpull). Реестр знает только, что спросить и как отказать.
+	ModelStatus func(engineID string, model ModelSpec) InstallState
 }
 
 // Registry — движки, собранные из каталога, и правила выбора под задание.
@@ -442,6 +471,24 @@ func renderModel(m ModelSpec, isDefault bool) map[string]any {
 	if m.Steps > 0 {
 		item["steps"] = m.Steps
 	}
+	// Источник весов отдаётся и в capabilities: страница «Медиа → Источники»
+	// рисует модель и её репозиторий из одной формы, не сверяя каталог второй
+	// раз (расхождение двух форм уже было дефектом в image-каталоге).
+	if m.Source != nil {
+		revision := m.Source.Revision
+		if revision == "" {
+			revision = hfpull.DefaultRevision
+		}
+		src := map[string]any{
+			"repo":     m.Source.Repo,
+			"revision": revision,
+			"key":      m.Source.Key(),
+		}
+		if len(m.Source.Files) > 0 {
+			src["files"] = m.Source.Files
+		}
+		item["source"] = src
+	}
 	if isDefault {
 		item["default"] = true
 	}
@@ -460,6 +507,21 @@ func (r *Registry) Factory() genapi.Factory {
 		engine, model, err := r.Resolve(format, stringField(body, "model"))
 		if err != nil {
 			return genapi.Spec{}, err
+		}
+		// Гейт «веса на диске» — ПОСЛЕ выбора модели (до этого неизвестно, чьи
+		// веса проверять) и ДО постановки задания: 202 на модель, которой нет на
+		// диске, — обещание работы, которую движок не начнёт.
+		if model.Source != nil && r.opts.ModelStatus != nil {
+			if st := r.opts.ModelStatus(engine.ID(), model); !st.Ready {
+				return genapi.Spec{}, &genapi.RefuseError{Refusal: genapi.Refusal{
+					Status:  http.StatusServiceUnavailable,
+					Code:    "model_not_installed",
+					Message: fmt.Sprintf("весов %s/%s нет на диске: %s", engine.ID(), model.ID, st.Reason),
+					Hint: fmt.Sprintf("скачайте модель: POST /api/media/hf/pull {\"engine\":%q,\"model\":%q}",
+						engine.ID(), model.ID),
+					Fields: installStateFields(st),
+				}}
+			}
 		}
 		body["model"] = engine.ID() + "/" + model.ID
 		body["engine"] = engine.ID()
@@ -510,6 +572,65 @@ func canonicalFormat(format string) string {
 	}
 	return format
 }
+
+// maxMissingInRefusal — сколько отсутствующих файлов перечислять в отказе.
+// Полный список (у большого репозитория это сотни строк) не помогает клиенту:
+// действие всё равно одно — скачать источник.
+const maxMissingInRefusal = 10
+
+// installStateFields — поля отказа «весов нет»: что не так и где смотреть.
+func installStateFields(st InstallState) map[string]any {
+	fields := map[string]any{
+		"dir":            st.Dir,
+		"installedBytes": st.InstalledBytes,
+		"totalBytes":     st.TotalBytes,
+	}
+	if len(st.Missing) > 0 {
+		missing := st.Missing
+		if len(missing) > maxMissingInRefusal {
+			missing = missing[:maxMissingInRefusal]
+			fields["missingTruncated"] = len(st.Missing) - maxMissingInRefusal
+		}
+		fields["missing"] = missing
+	}
+	if len(st.Partials) > 0 {
+		fields["partials"] = st.Partials
+	}
+	if len(st.Uncovered) > 0 {
+		fields["uncovered"] = st.Uncovered
+	}
+	return fields
+}
+
+// FindModel — движок и модель по ссылке "engine/model" или голому id модели.
+// Нужен поверхностям, которые не выбирают формат: источники весов, статус
+// установки, ручная загрузка модели.
+func (r *Registry) FindModel(ref string) (Engine, ModelSpec, bool) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil, ModelSpec{}, false
+	}
+	if engineID, modelID, found := strings.Cut(ref, "/"); found {
+		e, ok := r.Engine(engineID)
+		if !ok {
+			return nil, ModelSpec{}, false
+		}
+		m, ok := e.Model(modelID)
+		if !ok {
+			return nil, ModelSpec{}, false
+		}
+		return e, m, true
+	}
+	for _, e := range r.engines {
+		if m, ok := e.Model(ref); ok {
+			return e, m, true
+		}
+	}
+	return nil, ModelSpec{}, false
+}
+
+// ModelRef — каноническая ссылка «движок/модель».
+func ModelRef(engineID, modelID string) string { return engineID + "/" + modelID }
 
 // builtinCatalog — синтетика без файла каталога: два движка, по одному на вид.
 // Два, а не один, потому что вид — это свойство движка, а не формата: запись

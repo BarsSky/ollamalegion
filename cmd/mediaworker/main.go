@@ -27,7 +27,9 @@ import (
 
 	"ollama-loadbalancer/internal/genapi"
 	"ollama-loadbalancer/internal/genjob"
+	"ollama-loadbalancer/internal/hfpull"
 	"ollama-loadbalancer/internal/mediaengine"
+	"ollama-loadbalancer/internal/mediahf"
 	"ollama-loadbalancer/internal/workersrv"
 	"ollama-loadbalancer/pkg/version"
 )
@@ -55,6 +57,13 @@ func main() {
 	delayMs := flag.Int("mock-delay-ms", workersrv.EnvInt("MEDIA_MOCK_DELAY_MS", 40), "Синтетический прогон: задержка шага, мс")
 	maxActive := flag.Int("max-active", workersrv.EnvInt("MEDIA_MAX_JOBS", 8), "Максимум активных заданий")
 	catalogPath := flag.String("catalog", workersrv.EnvStr("MEDIA_ENGINE_CATALOG", ""), "Каталог движков JSON (пусто — встроенная синтетика)")
+	// Источники весов: том воркера, лимиты и имя токена хаба. Токен читается
+	// из HF_TOKEN (стандарт HuggingFace) или MEDIA_HF_TOKEN (когда на одном
+	// хосте несколько воркеров с разными правами).
+	hfRoot := flag.String("hf-root", workersrv.EnvStr("MEDIA_HF_ROOT", "./data/media-hf"), "Корень установки весов (HuggingFace)")
+	hfMaxFileMB := flag.Int64("hf-max-file-mb", int64(workersrv.EnvInt("MEDIA_HF_MAX_FILE_MB", 65536)), "Лимит одного файла весов, МиБ")
+	hfMaxTotalMB := flag.Int64("hf-max-total-mb", int64(workersrv.EnvInt("MEDIA_HF_MAX_TOTAL_MB", 262144)), "Лимит источника весов целиком, МиБ")
+	hfConcurrency := flag.Int("hf-concurrency", workersrv.EnvInt("MEDIA_HF_CONCURRENCY", 2), "Параллельных загрузок файлов")
 	healthCheck := flag.Bool("healthcheck", false, "One-shot проверка /health и выход")
 	verbose := flag.Bool("verbose", false, "Подробный лог")
 	flag.Parse()
@@ -89,10 +98,18 @@ func main() {
 	// Движки: каталог (если он есть) или встроенная синтетика. Невалидный
 	// каталог — ошибка старта, а не «молча синтетика»: иначе на стенд приехал
 	// бы воркер, который генерирует тишину и считает себя исправным.
+	//
+	// Хранилище весов строится ДО реестра: оно же служит гейтом «весов нет на
+	// диске» (Options.ModelStatus), поэтому иначе пришлось бы поднимать реестр
+	// дважды.
+	hfStore := newHFStore(*hfRoot, *hfMaxFileMB, *hfMaxTotalMB, *hfConcurrency)
 	registry, err := mediaengine.LoadRegistry(resolveCatalogPath(*catalogPath), mediaengine.Options{
 		ArtifactsDir: *artifacts,
 		MockSteps:    *steps,
 		MockDelay:    time.Duration(*delayMs) * time.Millisecond,
+		ModelStatus: func(engineID string, m mediaengine.ModelSpec) mediaengine.InstallState {
+			return mediahf.InstallStateOf(hfStore, engineID, m)
+		},
 		Warnf: func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, "mediaworker: "+format+"\n", args...)
 		},
@@ -129,9 +146,22 @@ func main() {
 	// Служебная поверхность движков — рядом с контрактом заданий: у воркера
 	// одна поверхность (/api/media), а не две (docs/features/media-generation.ru.md §1).
 	engines := mediaengine.NewAdmin(registry, token)
+	// Источники весов (R842/R843) — третья поверхность того же префикса:
+	// наполнение тома не является заданием и не является загрузкой модели.
+	hf := mediahf.New(mediahf.Config{
+		Registry: registry,
+		Store:    hfStore,
+		Token:    token,
+		Limits:   mediahf.Limits{MaxFileMB: *hfMaxFileMB, MaxTotalMB: *hfMaxTotalMB, Concurrency: *hfConcurrency},
+		Logf: func(format string, args ...any) {
+			fmt.Fprintf(os.Stderr, "mediaworker: "+format+"\n", args...)
+		},
+	})
 	mux := http.NewServeMux()
 	mux.Handle("/api/media/engines", engines)
 	mux.Handle("/api/media/engines/", engines)
+	mux.Handle("/api/media/hf", hf)
+	mux.Handle("/api/media/hf/", hf)
 	mux.Handle("/", core)
 
 	srv := &http.Server{
@@ -141,10 +171,42 @@ func main() {
 	}
 
 	if *verbose {
-		fmt.Printf("mediaworker: port=%d artifacts=%s max_active=%d engines=%s\n",
-			*port, *artifacts, *maxActive, describeEngines(registry))
+		fmt.Printf("mediaworker: port=%d artifacts=%s max_active=%d engines=%s hf_root=%s\n",
+			*port, *artifacts, *maxActive, describeEngines(registry), *hfRoot)
 	}
 	workersrv.Serve(srv, *verbose)
+}
+
+// newHFStore — хранилище весов: том, лимиты, клиент хаба из окружения.
+//
+// ЛИМИТЫ ПРИХОДЯТ АРГУМЕНТАМИ, А НЕ ЧИТАЮТСЯ ЗДЕСЬ ПОВТОРНО: значения уже
+// разобраны флагами (флаг + env — один источник), а второй чтение env дало бы
+// воркер, у которого гейт считает по флагу, а поверхность /hf/status
+// показывает число из окружения. Ровно этот класс расхождений уже был поводом
+// для дефекта «литерал типа в политике».
+//
+// Токен НЕ попадает в каталог движков и в лог: он живёт только в окружении
+// воркера и уходит лишь в запросы к хабу.
+func newHFStore(root string, maxFileMB, maxTotalMB int64, concurrency int) *hfpull.Store {
+	token := workersrv.EnvStr("HF_TOKEN", "")
+	if token == "" {
+		token = workersrv.EnvStr("MEDIA_HF_TOKEN", "")
+	}
+	client := hfpull.NewClient(hfpull.Config{
+		Endpoint: workersrv.EnvStr("HF_ENDPOINT", ""),
+		Token:    token,
+	})
+	return &hfpull.Store{
+		Root:          root,
+		Client:        client,
+		MaxFileBytes:  maxFileMB << 20,
+		MaxTotalBytes: maxTotalMB << 20,
+		Concurrency:   concurrency,
+		Retries:       3,
+		Logf: func(format string, args ...any) {
+			fmt.Fprintf(os.Stderr, "mediaworker: "+format+"\n", args...)
+		},
+	}
 }
 
 // resolveCatalogPath — путь каталога движков: явный (флаг/env) или штатный

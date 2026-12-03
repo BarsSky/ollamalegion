@@ -72,7 +72,11 @@ COPY config/media-engine-catalog.json /app/config/media-engine-catalog.json
 
 # Каталог артефактов монтируется томом в compose; создаём заранее, чтобы
 # воркер не зависел от прав на точку монтирования.
-RUN mkdir -p /app/data/media /app/models && chown -R app:app /app
+# /app/hf — том источников весов (R843): воркер качает сюда модели с HuggingFace.
+# Каталог создаётся ДО монтирования тома: при первом подключении named volume
+# Docker копирует в него содержимое с правами app, и воркер сразу может писать
+# (иначе 10 ГБ качались бы в «permission denied» на точке монтирования).
+RUN mkdir -p /app/data/media /app/models /app/hf && chown -R app:app /app
 USER app
 WORKDIR /app
 

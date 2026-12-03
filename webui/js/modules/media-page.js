@@ -458,6 +458,10 @@
             setVisible(backends.length > 0);
             renderBackends(backends);
             renderCounters(data && data.requests);
+            // R843: источники весов спрашиваются у ТОГО ЖЕ бэкенда, что и
+            // задания: у разных воркеров разные тома и разные установки.
+            hfBackendId = (backends[0] && backends[0].id) || '';
+            if (hfBackendId) refreshHf();
             // Список движков/моделей — отдельным запросом к capabilities:
             // в записи бэкенда моделей нет (они у движка, а не у пула).
             return loadCapabilities(backends).then(function () { return backends; });
@@ -556,6 +560,271 @@
         }).catch(function () { /* админ-API недоступен — молча */ });
     }
 
+    // ============================================================
+    // R843: источники весов (HuggingFace)
+    // ============================================================
+    //
+    // ПОЧЕМУ БРАУЗЕР НЕ ХОДИТ НА ХАБ. Веса качает воркер себе на том: у него
+    // есть HF_TOKEN и место, у браузера — ни того, ни другого. Страница видит
+    // только состояние (GET status) и просит загрузку (POST pull); токен
+    // воркера подставляет сервер (/api/v1/media/hf/*, R222).
+
+    var hfBackendId = '';
+    var hfPollTimer = null;
+
+    // formatBytes — размер по-человечески. Округление вниз: «10.0 ГБ» на
+    // несобранной загрузке честнее, чем «10.9».
+    function formatBytes(bytes) {
+        var n = Number(bytes) || 0;
+        if (n <= 0) return '—';
+        var mb = n / (1024 * 1024);
+        if (mb < 1024) return (mb < 10 ? mb.toFixed(1) : String(Math.floor(mb))) + ' МБ';
+        return (mb / 1024).toFixed(1) + ' ГБ';
+    }
+
+    // hfState — состояние установки словами и классом бейджа.
+    function hfState(install) {
+        install = install || {};
+        if (install.ready) return { label: 'готово', badge: 'badge-success' };
+        if ((install.partials || []).length) return { label: 'качается', badge: 'badge-warning' };
+        if ((install.missing || []).length) return { label: 'не хватает файлов', badge: 'badge-error' };
+        return { label: 'нет весов', badge: 'badge-error' };
+    }
+
+    // hfPercent — процент загрузки (0..100).
+    function hfPercent(pull) {
+        var p = (pull && pull.progress) || {};
+        var n = Number(p.percent);
+        if (!isFinite(n)) return 0;
+        return Math.max(0, Math.min(100, Math.round(n)));
+    }
+
+    // hfActivePull — активная загрузка этого источника.
+    function hfActivePull(data, ref) {
+        var pulls = (data && data.pulls) || [];
+        for (var i = 0; i < pulls.length; i++) {
+            if (pulls[i].ref === ref && pulls[i].phase === 'running') return pulls[i];
+        }
+        return null;
+    }
+
+    // hfModelRows — строки моделей из ответа status. Возвращает ДАННЫЕ, а не
+    // HTML: именно их проверяет тест без DOM (webui/tests/media-hf-sources.test.js),
+    // а рендер ниже только раскладывает по элементам.
+    function hfModelRows(data) {
+        return ((data && data.models) || []).map(function (m) {
+            var install = m.install || {};
+            var src = m.source || null;
+            var state = hfState(install);
+            var active = hfActivePull(data, m.ref);
+            return {
+                ref: m.ref || (m.engine + '/' + m.model),
+                engine: m.engine,
+                model: m.model,
+                kind: m.kind,
+                enabled: m.enabled !== false,
+                hasSource: !!src,
+                repo: src ? src.repo : '',
+                revision: src ? (src.revision || 'main') : '',
+                sourceKey: src ? (src.key || '') : '',
+                ready: !!install.ready,
+                stateLabel: state.label,
+                stateBadge: state.badge,
+                reason: install.reason || '',
+                dir: install.dir || '',
+                sizeText: install.totalBytes
+                    ? formatBytes(install.installedBytes) + ' из ' + formatBytes(install.totalBytes)
+                    : '',
+                missingCount: (install.missing || []).length,
+                partials: (install.partials || []).slice(0, 3),
+                pulling: active ? active.id : '',
+                pullPercent: active ? hfPercent(active) : 0,
+                canPull: !!src && !install.ready && !active,
+                // Удалять есть что, если у модели ЕСТЬ источник и на диске
+                // что-то лежит: установка, недокачанный .part или файлы. Один
+                // лишь каталог установки (dir есть всегда, пока источник
+                // заявлен) — не повод предлагать «Удалить»: кнопка вела бы к
+                // «нечего удалять». У модели без источника удалять нечего by
+                // definition — её веса в образе движка.
+                canRemove: !!src && (!!install.ready || (install.partials || []).length > 0 ||
+                    Number(install.installedBytes) > 0),
+            };
+        });
+    }
+
+    // hfPullRows — активные и недавние загрузки.
+    function hfPullRows(data) {
+        return ((data && data.pulls) || []).map(function (p) {
+            var err = p.error || null;
+            return {
+                id: p.id,
+                ref: p.ref,
+                phase: p.phase,
+                percent: hfPercent(p),
+                running: p.phase === 'running',
+                repo: p.repo || '',
+                revision: p.revision || 'main',
+                errorCode: err ? (err.code || '') : '',
+                errorText: err ? (err.message || '') : '',
+                hint: err ? (err.hint || '') : '',
+                startedAt: p.startedAt || '',
+            };
+        });
+    }
+
+    // renderHfModels — строки моделей: что за модель, откуда веса, готово ли, и
+    // кнопки. Кнопки несут data-hf-*, обработчик один (делегирование): строки
+    // перерисовываются опросом, и навешивать обработчики на каждую значило бы
+    // терять их при каждом обновлении.
+    function renderHfModels(data) {
+        var box = byId('mediaHfModels');
+        if (!box) return;
+        var rows = hfModelRows(data);
+        if (!rows.length) {
+            box.textContent = 'Каталог движков пуст';
+            return;
+        }
+        box.innerHTML = rows.map(function (r) {
+            var src = r.hasSource
+                ? '<span style="font-family:monospace">' + escapeHTML(r.repo) + '@' + escapeHTML(r.revision) + '</span>'
+                : '<span class="form-hint">источник не заявлен (веса в образе движка)</span>';
+            var flags = '';
+            if (!r.enabled) flags += ' <span class="badge">движок выключен</span>';
+            if (r.pulling) flags += ' <span class="badge badge-warning">' + r.pullPercent + '%</span>';
+            var detail = '';
+            if (!r.ready && r.reason) detail = '<div class="form-hint">' + escapeHTML(r.reason) + '</div>';
+            var actions = '';
+            if (r.canPull) {
+                actions += ' <button type="button" class="btn btn-secondary btn-sm" data-hf-action="pull" ' +
+                    'data-hf-ref="' + escapeHTML(r.ref) + '">Скачать</button>';
+            }
+            if (r.pulling) {
+                actions += ' <button type="button" class="btn btn-secondary btn-sm" data-hf-action="cancel" ' +
+                    'data-hf-id="' + escapeHTML(r.pulling) + '">Отменить</button>';
+            }
+            if (r.canRemove && !r.pulling) {
+                actions += ' <button type="button" class="btn btn-secondary btn-sm" data-hf-action="remove" ' +
+                    'data-hf-ref="' + escapeHTML(r.ref) + '">Удалить</button>';
+            }
+            return '<div class="media-hf-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0">' +
+                '<strong style="font-family:monospace">' + escapeHTML(r.ref) + '</strong>' +
+                '<span class="badge ' + r.stateBadge + '">' + escapeHTML(r.stateLabel) + '</span>' +
+                (r.sizeText ? '<span>' + escapeHTML(r.sizeText) + '</span>' : '') +
+                src + flags + actions + detail + '</div>';
+        }).join('');
+    }
+
+    // renderHfPulls — активные и недавние загрузки: процент, фаза, причина отказа.
+    function renderHfPulls(data) {
+        var box = byId('mediaHfPulls');
+        if (!box) return;
+        var rows = hfPullRows(data);
+        if (!rows.length) {
+            box.textContent = '';
+            return;
+        }
+        box.innerHTML = rows.slice(0, 8).map(function (r) {
+            var badge = statusBadgeClass(r.running ? 'running' : (r.phase === 'done' ? 'completed' : r.phase));
+            var text = '<span style="font-family:monospace">' + escapeHTML(r.ref) + '</span> ' +
+                '<span class="badge ' + badge + '">' + escapeHTML(r.phase) + '</span> ' +
+                (r.running ? r.percent + '%' : '');
+            if (r.errorText) {
+                text += ' <span class="form-hint">' + escapeHTML(r.errorCode ? r.errorCode + ': ' : '') +
+                    escapeHTML(r.errorText) + (r.hint ? ' — ' + escapeHTML(r.hint) : '') + '</span>';
+            }
+            return '<div class="media-hf-pull" style="padding:2px 0">' + text + '</div>';
+        }).join('');
+    }
+
+    // hfShowMessage — сообщение об ошибке действия (pull/cancel/remove).
+    // Отдельная строка, а не badge: причина отказа хаба длинная (gated/лицензия).
+    function hfShowMessage(text, isError) {
+        var box = byId('mediaHfMessage');
+        if (!box) return;
+        box.textContent = text || '';
+        box.style.color = isError ? 'var(--danger-color, #c0392b)' : '';
+    }
+
+    // postHf — POST к админ-поверхности источников. Свой разбор ошибки, потому
+    // что fetchJSON теряет code/hint: «403» без «примите лицензию» бесполезен.
+    function postHf(path, body) {
+        var url = '/api/v1/media/hf/' + path + '?backend=' + encodeURIComponent(hfBackendId);
+        return fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
+            body: JSON.stringify(body || {}),
+        }).then(function (r) {
+            return r.text().then(function (raw) {
+                var data = null;
+                try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
+                if (!r.ok) {
+                    var e = (data && data.error) || {};
+                    var err = new Error(e.message || ('HTTP ' + r.status));
+                    err.code = e.code || '';
+                    err.hint = e.hint || '';
+                    throw err;
+                }
+                return data;
+            });
+        });
+    }
+
+    function renderHf(data) {
+        renderHfModels(data);
+        renderHfPulls(data);
+        var badge = byId('mediaHfBadge');
+        if (badge) {
+            var rows = hfModelRows(data);
+            var ready = rows.filter(function (r) { return r.ready; }).length;
+            var withSource = rows.filter(function (r) { return r.hasSource; }).length;
+            badge.textContent = withSource ? (ready + ' из ' + withSource + ' готово') : 'источников нет';
+            badge.className = 'badge ' + (withSource && ready === withSource ? 'badge-success'
+                : (ready > 0 ? 'badge-warning' : 'badge-info'));
+        }
+        // Опрос, пока идёт хотя бы одна загрузка: без него «Скачать» показывало
+        // бы 0% до перезагрузки страницы.
+        var active = ((data && data.pulls) || []).some(function (p) { return p.phase === 'running'; });
+        if (hfPollTimer) { window.clearTimeout(hfPollTimer); hfPollTimer = null; }
+        if (active) {
+            hfPollTimer = window.setTimeout(function () { refreshHf(); }, 1500);
+        }
+    }
+
+    // refreshHf — состояние источников. Молча, если ручки нет (старый воркер):
+    // страница «Медиа» не должна ломаться из-за отсутствия R843 на воркере.
+    function refreshHf() {
+        if (!hfBackendId) return Promise.resolve(null);
+        return fetchJSON('/api/v1/media/hf/status?backend=' + encodeURIComponent(hfBackendId))
+            .then(function (data) {
+                renderHf(data);
+                return data;
+            })
+            .catch(function () { return null; });
+    }
+
+    // hfAction — «Скачать»/«Отменить»/«Удалить».
+    function hfAction(action, ref, id) {
+        hfShowMessage('', false);
+        var body = {};
+        if (action === 'pull' || action === 'remove') body.ref = ref;
+        if (action === 'cancel') body.id = id;
+        if (action === 'remove' && !window.confirm('Удалить веса ' + ref + ' с диска воркера?')) {
+            return Promise.resolve(null);
+        }
+        return postHf(action === 'pull' ? 'pull' : (action === 'cancel' ? 'cancel' : 'cleanup'), body)
+            .then(function (out) {
+                hfShowMessage(action === 'pull' ? 'Загрузка запущена: ' + ref + '. Прогресс — ниже.'
+                    : (action === 'cancel' ? 'Отмена запрошена' : 'Веса удалены: ' + ref), false);
+                return refreshHf().then(function () { return out; });
+            })
+            .catch(function (e) {
+                hfShowMessage((e.code ? e.code + ': ' : '') + e.message + (e.hint ? ' — ' + e.hint : ''), true);
+                refreshHf();
+                return null;
+            });
+    }
+
     function submit(ev) {
         ev.preventDefault();
         var fmtEl = byId('mediaFormat');
@@ -592,6 +861,20 @@
     function init() {
         var form = byId('mediaJobForm');
         if (form) form.addEventListener('submit', submit);
+        // R843: кнопки «Скачать»/«Отменить»/«Удалить» — одно делегирование на
+        // контейнер. Строки перерисовываются опросом, поэтому обработчик,
+        // навешенный на кнопку, исчезал бы вместе с ней.
+        var hfBox = byId('mediaHfModels');
+        if (hfBox) {
+            hfBox.addEventListener('click', function (ev) {
+                var btn = ev.target && ev.target.closest ? ev.target.closest('[data-hf-action]') : null;
+                if (!btn) return;
+                ev.preventDefault();
+                hfAction(btn.getAttribute('data-hf-action'),
+                    btn.getAttribute('data-hf-ref') || '',
+                    btn.getAttribute('data-hf-id') || '');
+            });
+        }
         // Смена модели переставляет допустимые форматы (ACE-Step: wav/flac/mp3;
         // mesh-движок: glb). Без этого можно было бы запросить формат, которого
         // у выбранной модели нет, и получить 400 уже после отправки.
@@ -609,6 +892,12 @@
         window.setInterval(function () {
             if (document.querySelector(NAV) && nav().style.display !== 'none') refreshJobs();
         }, 5000);
+        // Источники весов — тот же такт, что у заданий: страницу открывают,
+        // чтобы понять «чего не хватает», и держать её в актуальном состоянии
+        // должно само обновление, а не кнопка «обновить страницу».
+        window.setInterval(function () {
+            if (document.querySelector(NAV) && nav().style.display !== 'none') refreshHf();
+        }, 10000);
     }
 
     if (document.readyState === 'loading') {
@@ -632,6 +921,14 @@
         jobArtifactName: jobArtifactName,
         jobArtifactFormat: jobArtifactFormat,
         jobEngineName: jobEngineName,
-        isAudioFormat: isAudioFormat
+        isAudioFormat: isAudioFormat,
+        // R843: источники весов — чистые помощники для теста без DOM.
+        formatBytes: formatBytes,
+        hfState: hfState,
+        hfPercent: hfPercent,
+        hfActivePull: hfActivePull,
+        hfModelRows: hfModelRows,
+        hfPullRows: hfPullRows,
+        refreshHf: refreshHf
     };
 })();

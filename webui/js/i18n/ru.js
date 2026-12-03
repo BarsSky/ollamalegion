@@ -3167,6 +3167,7 @@ window.I18N_RU = {
   "reexport.load_node_missing": "бэкенд не выбран — выберите узел слева, иначе проверять некуда",
   "reexport.scope_note": "Блок работает с томом моделей сервиса ре-экспорта (обычно это тот же том, что у выбранного слева бэкенда). Цели inkling2_loop и hf_to_gguf — для GGUF-моделей; image_bundle собирает каталог image-модели и после «Пересканировать» виден на вкладке Image.",
   "header.media": "Медиа",
+"header.training": "Обучение",
   "nav.media": "Медиа",
   "nav.training": "Обучение",
   "media.title": "Медиа",

@@ -518,6 +518,9 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("/api/v1/media/backends", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaBackends), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/capabilities", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaCapabilities), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/engines", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaEngines), s.rateLimiter), s.authenticator))
+	// R843: источники весов (HuggingFace). Правило то же: в браузере токена
+	// воркера нет (R222), его подставляет сервер, а путь белый (см. handleMediaHf).
+	s.mux.Handle("/api/v1/media/hf/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaHf), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/jobs", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobs), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/jobs/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobByID), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/artifacts/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaArtifact), s.rateLimiter), s.authenticator))

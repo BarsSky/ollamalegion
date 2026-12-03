@@ -102,6 +102,40 @@ func (s *Server) handleMediaEngines(w http.ResponseWriter, r *http.Request) {
 	s.proxyToMediaWorker(w, r, id, "/api/media/engines")
 }
 
+// handleMediaHf — /api/v1/media/hf/{метод}: источники весов медиа-воркера
+// (R843). GET: status|search|files|pulls|progress, POST: pull|cancel|cleanup.
+//
+// ЗАЧЕМ ПРОКСИ. На воркере поверхность /api/media/hf/* под X-API-Token
+// воркера, а в браузере токена нет и быть не должно (R222) — ровно как у
+// capabilities/engines. Пути белые: иначе один обработчик стал бы прозрачным
+// прокси во ВСЮ поверхность воркера, включая то, что странице не нужно.
+func (s *Server) handleMediaHf(w http.ResponseWriter, r *http.Request) {
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/media/hf/"), "/")
+	switch rest {
+	case "status", "search", "files", "pulls", "progress":
+		if r.Method != http.MethodGet {
+			s.writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET only"})
+			return
+		}
+	case "pull", "cancel", "cleanup":
+		if r.Method != http.MethodPost {
+			s.writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+			return
+		}
+	default:
+		s.writeJSON(w, http.StatusNotFound, map[string]string{
+			"error": "нужен /api/v1/media/hf/{status|search|files|pull|pulls|progress|cancel|cleanup}",
+		})
+		return
+	}
+	id, ok := s.pickMediaBackend(r)
+	if !ok {
+		s.writeMediaNoBackend(w)
+		return
+	}
+	s.proxyToMediaWorker(w, r, id, "/api/media/hf/"+rest)
+}
+
 // handleMediaJobs — POST /api/v1/media/jobs?backend=...: поставить задание.
 // Тело уходит воркеру как есть (контракт задания принадлежит ему).
 func (s *Server) handleMediaJobs(w http.ResponseWriter, r *http.Request) {

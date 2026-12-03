@@ -1521,11 +1521,31 @@ services:
       # + запас 1024) откажет — нужен ≥12 ГБ или снижение
       # balancing.media.vramHeadroomMb; это правда о железе, не дефект.
       - MEDIA_ACE_STEP_ENABLED=${MEDIA_ACE_STEP_ENABLED:-false}
+      # R843: источники весов (HuggingFace). Воркер качает веса САМ на свой том:
+      # в браузере ни токена, ни места (R222), а том переживает пересоздание
+      # контейнера — 10 ГБ ACE-Step заново после `up -d` не нужны.
+      - MEDIA_HF_ROOT=${MEDIA_HF_ROOT:-/app/hf}
+      # Токен хаба: нужен для gated/private и против ограничения частоты.
+      # Пусто = анонимный доступ (публичные модели качаются и так).
+      - HF_TOKEN=${HF_TOKEN:-}
+      # Зеркало хаба: у стендов без прямого доступа к huggingface.co это
+      # единственный способ получить веса.
+      - HF_ENDPOINT=${HF_ENDPOINT:-https://huggingface.co}
+      # Лимиты: один файл и источник целиком. Защита от «скачать датасет на 500
+      # ГБ одной кнопкой»; ошибка называет лимит и как его поднять.
+      - MEDIA_HF_MAX_FILE_MB=${MEDIA_HF_MAX_FILE_MB:-65536}
+      - MEDIA_HF_MAX_TOTAL_MB=${MEDIA_HF_MAX_TOTAL_MB:-262144}
+      - MEDIA_HF_CONCURRENCY=${MEDIA_HF_CONCURRENCY:-2}
     volumes:
       # Медиа-модели: подкаталог media/ того же тома, что у cppworker/imageworker.
       - ${MODELS_DIR:-../models}/media:/app/models:ro
       # Артефакты (WAV/GLB) — named volume: переживают пересоздание контейнера.
       - media_artifacts:/app/data/media:rw
+      # R843: веса медиа-моделей. По умолчанию named volume (права не зависят от
+      # uid воркера); MEDIA_HF_SOURCE=/host/path переключает на bind — это нужно,
+      # когда движок читает веса с хоста (ACE-Step запускается `uv run acestep-api`
+      # на хосте, а не в контейнере).
+      - ${MEDIA_HF_SOURCE:-media_weights}:${MEDIA_HF_ROOT:-/app/hf}
     ports:
       # Только loopback: клиенты ходят через балансер (/v1/media/*), а не в
       # контейнер напрямую. Порт хоста — MEDIA_PORT_HOST, чтобы не путать с
@@ -2085,6 +2105,11 @@ volumes:
   # не терялись при пересоздании контейнера и не попадали в слой образа.
   media_artifacts:
     name: ol-media-artifacts
+  # R843: веса медиа-моделей (ACE-Step, Hunyuan3D), скачанные воркером с
+  # HuggingFace. Отдельный том, а не подкаталог models/media: models/media —
+  # это read-only раздача моделей движку, а здесь запись воркера на 10+ ГБ.
+  media_weights:
+    name: ol-media-weights
   # R709: состояние задач ре-экспорта GGUF (JSON-файл на задачу). Отдельный том,
   # а не папка в моделях: модели — это данные инференса, а здесь служебное
   # состояние модуля, которое не должно попадать в раздачу/инвентаризацию моделей

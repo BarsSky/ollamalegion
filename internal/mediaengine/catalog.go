@@ -29,6 +29,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	"ollama-loadbalancer/internal/hfpull"
 )
 
 // unmarshalStrict разбирает JSON, ЗАПРЕЩАЯ неизвестные поля. Каталог правится
@@ -135,6 +137,47 @@ type ModelSpec struct {
 	Default bool `json:"default,omitempty"`
 	// Steps — подсказка воркеру, сколько шагов просить по умолчанию.
 	Steps int `json:"steps,omitempty"`
+	// Source — откуда взять веса. Отсутствие источника означает «веса
+	// приходят с образом движка или ставятся вручную»: каталог не может
+	// знать про них ничего, и гейт такую модель не проверяет.
+	Source *ModelSource `json:"source,omitempty"`
+}
+
+// ModelSource — источник весов модели на HuggingFace.
+//
+// ЗАЧЕМ В КАТАЛОГЕ, А НЕ В ВОРКЕРЕ. «Какая модель чем является» — это свойство
+// модели, а не кода: у ACE-Step веса лежат в репозитории ACE-Music/Ace-Step1.5,
+// у Hunyuan3D-mini — в tencent/Hunyuan3D-2mini, и добавлять третий движок
+// оператор должен правкой каталога. Воркер по этой записи умеет ровно две
+// вещи: сказать «установлено/нет» и скачать недостающее.
+type ModelSource struct {
+	// Repo — owner/name на HuggingFace.
+	Repo string `json:"repo"`
+	// Revision — ветка/тег/коммит (по умолчанию main).
+	Revision string `json:"revision,omitempty"`
+	// Files — шаблоны путей в репозитории. Пусто — весь репозиторий.
+	// Синтаксис — hfpull.Source.Files (литерал каталога, "**", "*.ext").
+	Files []string `json:"files,omitempty"`
+}
+
+// HFSource превращает запись каталога в источник загрузчика. Label нужен
+// только для сообщений («ace-step-1.5/acestep-v15-turbo»).
+//
+// ПОЧЕМУ ПРЕОБРАЗОВАНИЕ, А НЕ ВТОРАЯ СТРУКТУРА: правила проверки repo/revision
+// и сопоставления шаблонов живут в hfpull; вторая копия разошлась бы с первой
+// на первом же хитром шаблоне (ровно этот класс дефектов уже был с ролями
+// файлов image-bundle).
+func (s ModelSource) HFSource(label string) hfpull.Source {
+	return hfpull.Source{Repo: s.Repo, Revision: s.Revision, Files: s.Files, Label: label}
+}
+
+// Key — repo@revision (для карт состояния и для UI).
+func (s ModelSource) Key() string {
+	rev := s.Revision
+	if rev == "" {
+		rev = hfpull.DefaultRevision
+	}
+	return s.Repo + "@" + rev
 }
 
 // Enabled сообщает, включён ли движок (отсутствие поля = включён).
@@ -298,6 +341,17 @@ func (c *Catalog) Validate() error {
 			}
 			if len(m.Formats) == 0 {
 				add("%s (%s): нет форматов", mw, m.ID)
+			}
+			// Источник весов проверяется ТЕМИ ЖЕ правилами, что и загрузчик
+			// (hfpull.Source.Normalized): кривой repo/шаблон должен падать на
+			// старте воркера, а не через час на загрузке 10 ГБ.
+			if m.Source != nil {
+				if _, err := m.Source.HFSource(e.ID + "/" + m.ID).Normalized(); err != nil {
+					add("%s (%s): source: %v", mw, m.ID, err)
+				}
+				if e.Protocol == ProtocolBuiltinMock {
+					add("%s (%s): у синтетики не может быть источника весов", mw, m.ID)
+				}
 			}
 			for _, f := range m.Formats {
 				if !formatAllowed(e.Kind, f) {

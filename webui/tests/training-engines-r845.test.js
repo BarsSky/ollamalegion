@@ -218,3 +218,55 @@ check('engineOptions: пустой ответ — пустой список (ф�
     assert.deepStrictEqual(TrainingPage.engineOptions(null), []);
     assert.deepStrictEqual(TrainingPage.engineOptions([]), []);
 });
+// ============================================================
+// R848: карточка движка и движок в списке прогонов
+// ============================================================
+
+check('engineDetail: данные, параметры, артефакты и документация', () => {
+    const qlora = ENGINE_FOR_DETAIL();
+    const detail = TrainingPage.engineDetail(qlora);
+    assert.strictEqual(detail.formatsText, 'messages, prompt, text');
+    assert.strictEqual(detail.artifactsText, 'adapter_model.safetensors');
+    assert.match(detail.commandText, /python3/);
+    assert.match(detail.docs, /trainer-engines/);
+    assert.strictEqual(detail.params.length, 2);
+    assert.match(detail.params[0], /Learning rate/);
+    assert.match(detail.params[0], /number/);
+    assert.match(detail.params[0], /min 0/);
+});
+
+check('engineDetail: пост-обработка без данных и без параметров', () => {
+    const merge = TrainingPage.engineRows(ENGINES.engines).filter((r) => r.id === 'merge-export')[0];
+    const detail = TrainingPage.engineDetail(ENGINES.engines.filter((e) => e.id === 'merge-export')[0]);
+    assert.strictEqual(detail.formatsText, 'данные не нужны');
+    assert.deepStrictEqual(detail.params, []);
+    assert.strictEqual(merge.detail.formatsText, 'данные не нужны');
+});
+
+check('jobEngineLabel: движок из params, без догадок', () => {
+    assert.strictEqual(TrainingPage.jobEngineLabel({ params: { engine: 'merge-export' } }), 'merge-export');
+    assert.strictEqual(TrainingPage.jobEngineLabel({ params: {} }), '');
+    assert.strictEqual(TrainingPage.jobEngineLabel({}), '');
+    assert.strictEqual(TrainingPage.jobEngineLabel(null), '');
+});
+
+check('jobHasEngineManifest: бейдж «манифест движка» только при копии в артефактах', () => {
+    assert.strictEqual(TrainingPage.jobHasEngineManifest({ artifacts: [{ name: 'engine-manifest.json' }] }), true);
+    assert.strictEqual(TrainingPage.jobHasEngineManifest({ artifacts: [{ name: 'run.json' }] }), false);
+    assert.strictEqual(TrainingPage.jobHasEngineManifest({}), false);
+});
+
+// Дескриптор для проверки карточки: те же поля, что отдаёт /api/train/engines.
+function ENGINE_FOR_DETAIL() {
+    return {
+        id: 'sft-qlora', title: 'SFT-QLoRA', teaches: '...', kind: 'train', status: 'ready',
+        dataset: { formats: ['messages', 'prompt', 'text'], example: '{"messages":[]}' },
+        params: [
+            { name: 'lr', title: 'Learning rate', type: 'number', default: 0.0002, min: 0, max: 0.01 },
+            { name: 'steps', title: 'Шаги', type: 'int', default: 50 }
+        ],
+        artifacts: ['adapter_model.safetensors'],
+        command: ['python3', '{{script}}', '--lr', '{{param:lr}}'],
+        docs: 'docs/features/trainer-engines.ru.md#sft-qlora'
+    };
+}

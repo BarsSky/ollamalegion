@@ -343,11 +343,14 @@
             return '<div class="training-job" data-job="' + escapeHTML(j.id) + '" style="border-top:1px solid rgba(255,255,255,.08);padding:0.5rem 0;cursor:pointer' + highlight + '">' +
                 '<div><strong>' + escapeHTML(j.model || '') + '</strong> ' +
                 '<span class="badge ' + statusBadgeClass(j.state) + '">' + escapeHTML(j.state || '') + '</span> ' +
-                '<span class="form-hint">' + escapeHTML(j.id || '') + (j.stage ? ' · стадия: ' + escapeHTML(j.stage) : '') + '</span>' + cancel + '</div>' +
+                '<span class="form-hint">' + escapeHTML(j.id || '') +
+                (jobEngineLabel(j) ? ' · движок: ' + escapeHTML(jobEngineLabel(j)) : '') +
+                (j.stage ? ' · стадия: ' + escapeHTML(j.stage) : '') + '</span>' + cancel + '</div>' +
                 progressBar(j.progress) +
                 '<div class="form-hint">' + (j.progress || 0) + '% · ' + escapeHTML(paramsLine(j.params)) +
                 (when ? ' · ' + escapeHTML(String(when).replace('T', ' ').slice(0, 19)) : '') +
                 (j.error ? ' · <span style="color:#ffa198">' + escapeHTML(j.error) + '</span>' : '') +
+                (jobHasEngineManifest(j) ? ' · <span class="badge badge-info">манифест движка</span>' : '') +
                 artifactsHTML(j) + '</div></div>';
         }).join('');
 
@@ -667,6 +670,7 @@
                 canValidate: status === 'ready',
                 custom: custom,
                 manifestHash: e.manifestHash || '',
+                detail: engineDetail(e),
             };
         });
     }
@@ -734,6 +738,48 @@
         if (!picked) { hint.textContent = ''; return; }
         hint.textContent = picked.teaches + (picked.requiresText ? ' · требует: ' + picked.requiresText : '');
     }
+    /**
+     * engineDetail — «карточка движка» для раскрывающегося блока (R848): какие
+     * данные принимает, какие параметры, что оставит на диске и где о нём
+     * прочитать. Всё это уже приходит в дескрипторе — страница не досочиняет.
+     */
+    function engineDetail(e) {
+        var params = (e.params || []).map(function (p) {
+            var bits = [p.title || p.name];
+            if (p.type) bits.push(p.type);
+            if (p.default !== undefined && p.default !== null) bits.push('по умолчанию ' + p.default);
+            if (p.min !== undefined && p.min !== null) bits.push('min ' + p.min);
+            if (p.max !== undefined && p.max !== null) bits.push('max ' + p.max);
+            if ((p.options || []).length) bits.push('варианты: ' + p.options.join('|'));
+            return bits.join(' · ');
+        });
+        var formats = ((e.dataset || {}) && (e.dataset || {}).formats) || [];
+        return {
+            formatsText: formats.length ? formats.join(', ') : 'данные не нужны',
+            example: ((e.dataset || {}) && (e.dataset || {}).example) || '',
+            params: params,
+            artifactsText: (e.artifacts || []).length ? (e.artifacts || []).join(', ') : '—',
+            commandText: (e.command || []).length ? (e.command || []).join(' ') : '',
+            docs: e.docs || '',
+        };
+    }
+
+    /**
+     * jobEngineLabel — каким движком считалось задание (R848). Поле пишется в
+     * params.engine при постановке; до R847 его не было — тогда пусто, а не
+     * «sft» по догадке: выдуманный движок хуже отсутствия.
+     */
+    function jobEngineLabel(job) {
+        var params = (job && job.params) || {};
+        return String(params.engine || '').trim();
+    }
+
+    /** jobHasEngineManifest — в артефактах задания есть копия манифеста своего движка. */
+    function jobHasEngineManifest(job) {
+        return ((job && job.artifacts) || []).some(function (a) {
+            return a && a.name === 'engine-manifest.json';
+        });
+    }
     /** dryRunText — человеческий итог dry-run (argv + проблемы + предупреждения). */
     function dryRunText(res) {
         if (!res) return '';
@@ -782,12 +828,23 @@
             }
             var formats = r.formats.length ? '<div class="form-hint">данные: ' + escapeHTML(r.formats.join(', ')) + '</div>' : '';
             var note = r.note ? '<div class="form-hint">' + escapeHTML(r.note) + '</div>' : '';
+            // R848: подробности движка — в раскрывающемся блоке, чтобы карточка
+            // оставалась карточкой, а не простынёй текста.
+            var detail = r.detail;
+            var details = '<details style="margin-top:4px"><summary class="form-hint">Параметры, данные и артефакты</summary>' +
+                '<div class="form-hint">данные: ' + escapeHTML(detail.formatsText) + '</div>' +
+                (detail.example ? '<div class="form-hint">пример: <code>' + escapeHTML(detail.example) + '</code></div>' : '') +
+                (detail.params.length ? '<div class="form-hint">параметры: ' + escapeHTML(detail.params.join('; ')) + '</div>' : '') +
+                '<div class="form-hint">оставит: ' + escapeHTML(detail.artifactsText) + '</div>' +
+                (detail.commandText ? '<div class="form-hint">команда: <code>' + escapeHTML(detail.commandText) + '</code></div>' : '') +
+                (detail.docs ? '<div class="form-hint">документация: ' + escapeHTML(detail.docs) + '</div>' : '') +
+                '</details>';
             return '<div class="training-engine-row" style="padding:8px 0;border-bottom:1px solid var(--border-color,#eee)">' +
                 '<div><strong>' + escapeHTML(r.title) + '</strong> ' +
                 '<span class="badge ' + r.badge + '">' + escapeHTML(r.statusLabel) + '</span>' + flags + actions + '</div>' +
                 '<div class="form-hint">' + escapeHTML(r.teaches) + '</div>' +
                 (r.requiresText ? '<div class="form-hint">требует: ' + escapeHTML(r.requiresText) + '</div>' : '') +
-                formats + note + '</div>';
+                formats + note + details + '</div>';
         }).join('');
     }
 
@@ -920,7 +977,10 @@
         dryRunEngine: dryRunEngine,
         saveCustomEngine: saveCustomEngine,
         deleteCustomEngine: deleteCustomEngine,
-        engineOptions: engineOptions
+        engineOptions: engineOptions,
+        engineDetail: engineDetail,
+        jobEngineLabel: jobEngineLabel,
+        jobHasEngineManifest: jobHasEngineManifest
     };
 
     if (document.readyState === 'loading') {

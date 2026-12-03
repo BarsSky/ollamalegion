@@ -573,6 +573,10 @@
         if (!model || !dataset) { showError('Нужны имя модели и датасет'); return; }
 
         var body = { model: model, dataset: dataset, method: 'sft', steps: steps, seq: seq, lr: lr, batch: 1 };
+        // R847: движок выбирается на задание. Пусто = активный движок воркера
+        // (прежнее поведение), но список в форме всегда непуст.
+        var engineSel = byId('trainingEngine');
+        if (engineSel && engineSel.value) body.engine = engineSel.value;
         if (caps && caps.baseModel) body.base = caps.baseModel;
         if (resumeFrom) body.resumeFrom = resumeFrom;
 
@@ -667,6 +671,69 @@
         });
     }
 
+    /**
+     * engineOptions — движки для выпадающего списка формы запуска (R847).
+     * Возвращает данные, а не HTML: тест проверяет их без DOM.
+     *
+     * Неготовые движки остаются в списке с disabled: «объявлен, но нельзя» —
+     * факт, который оператор должен видеть, а не дыра в списке. Активный
+     * помечен отдельно (он же выбран по умолчанию).
+     */
+    function engineOptions(list) {
+        return (list || []).map(function (e) {
+            var status = e.status || 'planned';
+            var label = (e.title || e.id) +
+                (status === 'ready' ? '' : ' — ' + (status === 'planned' ? 'не реализован' : 'нет скрипта'));
+            if (e.active) label += ' (активен)';
+            return {
+                id: e.id,
+                label: label,
+                disabled: status !== 'ready',
+                active: !!e.active,
+                teaches: e.teaches || e.note || '',
+                requiresText: (function () {
+                    var r = e.requires || {};
+                    var parts = [];
+                    if (r.vramMb) parts.push('VRAM ~' + r.vramMb + ' МБ');
+                    if (r.gpu) parts.push('GPU');
+                    if ((r.pythonPackages || []).length) parts.push('python: ' + r.pythonPackages.join(', '));
+                    return parts.join(' · ');
+                })(),
+            };
+        });
+    }
+
+    /** renderEngineSelect — заполнить select, сохранив выбор оператора. */
+    function renderEngineSelect(data) {
+        var sel = byId('trainingEngine');
+        if (!sel) return;
+        var options = engineOptions(data && data.engines);
+        if (!options.length) return;
+        var prev = sel.value;
+        sel.innerHTML = options.map(function (o) {
+            return '<option value="' + escapeHTML(o.id) + '"' +
+                (o.disabled ? ' disabled' : '') + '>' + escapeHTML(o.label) + '</option>';
+        }).join('');
+        var keep = options.some(function (o) { return o.id === prev && !o.disabled; });
+        if (keep) {
+            sel.value = prev;
+        } else {
+            var def = options.filter(function (o) { return o.active && !o.disabled; })[0] ||
+                options.filter(function (o) { return !o.disabled; })[0];
+            if (def) sel.value = def.id;
+        }
+        renderEngineHint(data);
+    }
+
+    /** renderEngineHint — что выбранный движок делает и что ему нужно. */
+    function renderEngineHint(data) {
+        var hint = byId('trainingEngineHint');
+        var sel = byId('trainingEngine');
+        if (!hint || !sel) return;
+        var picked = engineOptions(data && data.engines).filter(function (o) { return o.id === sel.value; })[0];
+        if (!picked) { hint.textContent = ''; return; }
+        hint.textContent = picked.teaches + (picked.requiresText ? ' · требует: ' + picked.requiresText : '');
+    }
     /** dryRunText — человеческий итог dry-run (argv + проблемы + предупреждения). */
     function dryRunText(res) {
         if (!res) return '';
@@ -700,6 +767,7 @@
             badge.className = 'badge ' + (ready === rows.length ? 'badge-success'
                 : (ready > 0 ? 'badge-warning' : 'badge-error'));
         }
+        renderEngineSelect(data);
         box.innerHTML = rows.map(function (r) {
             var flags = '';
             if (r.custom) flags += ' <span class="badge badge-info">свой</span>';
@@ -827,6 +895,8 @@
         }
         var saveEngine = byId('trainingEngineSave');
         if (saveEngine) saveEngine.addEventListener('click', saveCustomEngine);
+        var engineSelect = byId('trainingEngine');
+        if (engineSelect) engineSelect.addEventListener('change', function () { renderEngineHint(caps); });
         window.addEventListener('hashchange', onHashChange);
         registerRefreshProvider();
         refreshCaps().then(function () {
@@ -849,7 +919,8 @@
         dryRunText: dryRunText,
         dryRunEngine: dryRunEngine,
         saveCustomEngine: saveCustomEngine,
-        deleteCustomEngine: deleteCustomEngine
+        deleteCustomEngine: deleteCustomEngine,
+        engineOptions: engineOptions
     };
 
     if (document.readyState === 'loading') {

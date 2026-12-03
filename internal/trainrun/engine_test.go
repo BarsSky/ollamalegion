@@ -441,3 +441,61 @@ func TestR845_DocsRatchet(t *testing.T) {
 		}
 	}
 }
+
+// TestR847_FactoryPicksEngineFromBody — движок выбирается на задание: явный
+// engine в теле законен и не требует перезапуска воркера. Это то, без чего
+// витрина из восьми движков оставалась бы «переключай TRAINER_ENGINE».
+func TestR847_FactoryPicksEngineFromBody(t *testing.T) {
+	fx := newEngineFixtureR845(t)
+	reg := NewRegistry(fx.settings)
+
+	// Активный — qlora; задание с явным merge-export должно уйти в него.
+	spec, err := reg.Factory()(map[string]any{"engine": "merge-export", "adapter": "job-a"})
+	if err != nil {
+		t.Fatalf("выбор движка в теле: %v", err)
+	}
+	if spec.Kind != "train" {
+		t.Errorf("вид задания: %q", spec.Kind)
+	}
+	body := map[string]any{"engine": "merge-export", "adapter": "job-a"}
+	spec2, err := reg.Factory()(body)
+	if err != nil {
+		t.Fatalf("повтор: %v", err)
+	}
+	_ = spec2
+	// Разрешённая связка пишется в тело: карточка задания показывает движок.
+	if body["engine"] != "merge-export" {
+		t.Errorf("engine в теле задания: %v", body["engine"])
+	}
+	if reg.ActiveID() != DefaultEngineID {
+		t.Errorf("выбор на задание изменил активный движок: %q", reg.ActiveID())
+	}
+
+	// Без engine — активный (прежнее поведение).
+	plain, err := reg.Factory()(map[string]any{"dataset": "demo"})
+	if err != nil {
+		t.Fatalf("без engine: %v", err)
+	}
+	_ = plain
+
+	// Неизвестный движок — 400-ошибка со списком доступных.
+	_, err = reg.Factory()(map[string]any{"engine": "nope", "dataset": "demo"})
+	if err == nil || !strings.Contains(err.Error(), "не объявлен") || !strings.Contains(err.Error(), DefaultEngineID) {
+		t.Errorf("неизвестный движок: %v", err)
+	}
+
+	// Неготовый движок (planned) — отказ гейта, а не «тихо активный».
+	_, err = reg.Factory()(map[string]any{"engine": "dpo"})
+	if KindOfRefuse(err) != "engine_not_ready" {
+		t.Errorf("планируемый движок: %v", err)
+	}
+}
+
+// KindOfRefuse — код отказа genapi (nil-safe, для тестов).
+func KindOfRefuse(err error) string {
+	var refused *genapi.RefuseError
+	if errors.As(err, &refused) {
+		return refused.Code
+	}
+	return ""
+}

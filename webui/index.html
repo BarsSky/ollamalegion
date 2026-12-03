@@ -1770,6 +1770,19 @@
                                             <div id="trainingDatasetHint" class="form-hint"></div>
                                         </div>
                                     </div>
+                                    <!-- R847: движок выбирается НА ЗАДАНИЕ (поле
+                                         engine в теле), а не только TRAINER_ENGINE.
+                                         Список — из витрины; неготовые движки
+                                         показаны, но disabled: «есть, но нельзя» —
+                                         это факт, а не повод их скрывать.
+                                         data-i18n не ставится: опции из JS. -->
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="trainingEngine">Движок</label>
+                                            <select id="trainingEngine" class="form-control"></select>
+                                            <div id="trainingEngineHint" class="form-hint"></div>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="training-fieldset">
                                     <div class="training-fieldset-title">Как обучаем</div>

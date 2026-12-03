@@ -735,10 +735,12 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/v1/train/capabilities' -Heade
 воспроизводим, даже если манифест потом поправили. Удаление —
 `DELETE /api/train/engines/custom/{id}`.
 
-**Прогон идёт АКТИВНЫМ движком** (`TRAINER_ENGINE` = `sft-qlora` |
-`merge-export` | `mock` | id своего движка). Выбор движка клиентом в теле
-задания появится позже; dry-run чужого движка предупреждает, что прогон пойдёт
-активным.
+**Движок выбирается на задание** (R847): поле `engine` в теле
+`POST /api/train/jobs` (`{"engine":"merge-export","adapter":"job-x"}`). Без поля
+задание идёт активным движком (`TRAINER_ENGINE` = `sft-qlora` | `merge-export` |
+`mock` | id своего движка). Неизвестный движок — 400, неготовый — 503
+`engine_not_ready`. На странице «Обучение» это выпадающий список: неготовые
+движки видны, но недоступны для выбора.
 ### 11.4. Открытые датасеты (Hugging Face Hub)
 
 `GET /api/train/datasets/search?q=<тема|язык|задача>` — поиск по хабу

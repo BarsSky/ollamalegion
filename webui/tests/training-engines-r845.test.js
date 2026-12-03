@@ -195,3 +195,26 @@ if (failures.length) {
     process.exit(1);
 }
 console.log('\nOK: ' + passed + ' проверок (training-engines-r845)');
+// ============================================================
+// R847: выбор движка на задание
+// ============================================================
+
+check('engineOptions: готовые выбираемы, планируемые видны но disabled', () => {
+    const opts = TrainingPage.engineOptions(ENGINES.engines);
+    assert.strictEqual(opts.length, 3);
+    const qlora = opts.filter((o) => o.id === 'sft-qlora')[0];
+    assert.strictEqual(qlora.disabled, false);
+    assert.match(qlora.label, /\(активен\)/);
+    assert.match(qlora.requiresText, /VRAM ~8000/);
+    const dpo = opts.filter((o) => o.id === 'dpo')[0];
+    assert.strictEqual(dpo.disabled, true, 'планируемый движок нельзя выбрать');
+    assert.match(dpo.label, /не реализован/);
+    const merge = opts.filter((o) => o.id === 'merge-export')[0];
+    assert.strictEqual(merge.disabled, false);
+    assert.doesNotMatch(merge.label, /активен/);
+});
+
+check('engineOptions: пустой ответ — пустой список (форма не падает)', () => {
+    assert.deepStrictEqual(TrainingPage.engineOptions(null), []);
+    assert.deepStrictEqual(TrainingPage.engineOptions([]), []);
+});

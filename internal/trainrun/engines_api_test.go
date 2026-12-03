@@ -322,9 +322,10 @@ func TestR846_CustomDryRun(t *testing.T) {
 	if !strings.Contains(strings.Join(joined, " "), "train.py") {
 		t.Errorf("argv dry-run: %v", joined)
 	}
-	warnings, _ := out["warnings"].([]any)
-	if len(warnings) == 0 {
-		t.Errorf("нет предупреждения, что движок не активен: %s", rec.Body.String())
+	// R847: движок выбран в теле задания, поэтому предупреждения «пойдёт
+	// активным» быть не должно — это уже выбор, а не неявное поведение.
+	if warnings, _ := out["warnings"].([]any); len(warnings) != 0 {
+		t.Errorf("предупреждение о неактивном движке при явном выборе: %v", warnings)
 	}
 	// Движок виден в реестре как активный кандидат? Нет: активен встроенный.
 	if reg.ActiveID() != DefaultEngineID {

@@ -323,11 +323,12 @@ func (r *Registry) DryRun(_ context.Context, id string, body map[string]any) Dry
 		res.Problems = append(res.Problems, desc.StatusNote)
 		return res
 	}
-	if desc.ID != r.active {
-		// Проверять чужой движок законно (оператор выбирает), но прогон
-		// запустится АКТИВНЫМ: об этом нужно сказать до запуска, а не после.
+	if desc.ID != r.active && strings.TrimSpace(strOr(body, "engine")) == "" {
+		// Проверять чужой движок законно, но если движок НЕ выбран в теле — прогон
+		// пойдёт активным: об этом нужно сказать до запуска, а не после. Если
+		// тело содержит engine, это уже выбор, и предупреждать не о чем.
 		res.Warnings = append(res.Warnings,
-			fmt.Sprintf("движок %q не активен: задание запустится движком %q (активный движок задаётся TRAINER_ENGINE)", desc.ID, r.active))
+			fmt.Sprintf("движок %q не активен: без поля engine задание запустится движком %q", desc.ID, r.active))
 	}
 	e, _ := r.Engine(desc.ID)
 	req := PlanRequest{Body: body, OutDir: filepath.Join(r.s.RunsDir, "job-preview")}
@@ -376,9 +377,19 @@ func (r *Registry) IDs() []string {
 // включении кастомных движков — с той же проверкой по реестру.
 func (r *Registry) Factory() genapi.Factory {
 	return func(body map[string]any) (genapi.Spec, error) {
-		e, ok := r.Engine(r.active)
+		// R847: движок выбирается НА ЗАДАНИЕ, а не только переменной окружения.
+		// Пока движков было два и оба запускались перезапуском контейнера, «выбор»
+		// был сменой env; с витриной из восьми (и своими движками) это уже
+		// нерабочий способ. Явный engine в теле — законный выбор, отсутствие —
+		// активный движок (прежнее поведение).
+		engineID := r.active
+		if explicit := strings.TrimSpace(strOr(body, "engine")); explicit != "" {
+			engineID = explicit
+		}
+		e, ok := r.Engine(engineID)
 		if !ok {
-			return genapi.Spec{}, fmt.Errorf("активный движок %q не объявлен", r.active)
+			return genapi.Spec{}, fmt.Errorf("движок %q не объявлен (доступны: %s)",
+				engineID, strings.Join(r.IDs(), ", "))
 		}
 		desc := e.Descriptor()
 		if status, note := engineStatus(desc); status != EngineReady {

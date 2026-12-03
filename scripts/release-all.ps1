@@ -303,6 +303,46 @@ foreach ($svc in $Services) {
     # образом, который только что собран локально под другим именем.
     $imageRef = Resolve-ImageRef -Prefix $registryPrefix -Name $s.Repo -Tag $s.ImageTag
 
+    # R855 (2026-12-04): `-SkipBuild` = «зафиксировать то, что уже раскатано», а
+    # не «переписать манифест новым тегом, которого нет в демоне».
+    #
+    # ЖИВОЙ РАССИНХРОН выпуска r261204-r855: cppworker не пересобирался, но
+    # `.env` уже нёс gpu-r261203-2230; манифест переносил старую запись
+    # gpu-r261127-r801, и check-image-tags.ps1 честно падал: «compose возьмёт
+    # один образ, манифест фиксирует другой». Если образа под НОВЫМ тегом нет,
+    # а текущий тег из .env указывает на существующий образ — фиксируем текущий.
+    if ($SkipBuild -and -not (Get-ImageID -ImageRef $imageRef)) {
+        $currentTag = Get-EnvValueR493 -Path $envPath -Name $s.Var
+        if ($currentTag) {
+            # cppworker: compose добавляет префикс `gpu-` к CPPWORKER_GPU_TAG, и
+            # .env хранит тег БЕЗ него — иначе искали бы несуществующий
+            # ollama-legion/cppworker:gpu-r261203-2230 вместо :r261203-2230.
+            $candidates = @($currentTag)
+            if ($s.ImageTag -match '^gpu-' -and $currentTag -notmatch '^gpu-') {
+                $candidates += "gpu-$currentTag"
+            }
+            foreach ($candidateTag in $candidates) {
+                $currentRef = Resolve-ImageRef -Prefix $registryPrefix -Name $s.Repo -Tag $candidateTag
+                if (Get-ImageID -ImageRef $currentRef) {
+                    Write-Host ("[{0}] -SkipBuild: образа {1} нет — фиксирую текущий {2}" -f $svc, $imageRef, $currentRef) -ForegroundColor Yellow
+                    $imageRef = $currentRef
+                    $s.ImageTag = $candidateTag
+                    break
+                }
+            }
+        }
+    }
+
+    # Образа нет ни под новым, ни под текущим тегом (например, agent вычищен
+    # prune'ом, а запись о нём живёт в прошлом манифесте). В режиме -SkipBuild
+    # это НЕ ошибка: сервис не пересобирался, его запись перенесётся из прошлого
+    # манифеста как есть. Раньше здесь получалась запись с пустым imageId и
+    # манифест не писался вовсе (живой отказ r261204-r855: agent/r261126-r791).
+    if ($SkipBuild -and -not (Get-ImageID -ImageRef $imageRef)) {
+        Write-Host ("[{0}] -SkipBuild: образа {1} нет в демоне — запись остаётся из прошлого манифеста" -f $svc, $imageRef) -ForegroundColor Yellow
+        continue
+    }
+
     # R486: идентичность считается ДО сборки и передаётся build-arg'ами.
     # Падение здесь — это отказ выпуска (не «собралось со штампом unknown»).
     $identity = Get-BuildIdentity -Service $svc -Version $Tag -ImageTag $s.ImageTag
@@ -614,9 +654,14 @@ $noIdentityRefresh = $false
 foreach ($img in $manifestImages) {
     if (-not (Get-ImageIdentityR493 -ImageRef ([string]$img.image))) { $noIdentityRefresh = $true; break }
 }
+# R855: при -SkipBuild ничего не собиралось — «выпуском» остаётся HEAD, а
+# записи образов несут свои коммиты. Передавать Services как ReleaseServices
+# нельзя: проверка увидела бы «разные коммиты в одном выпуске» (это нормально
+# для перепина уже раскатанных образов, но не для настоящей сборки).
+$releaseServicesForManifest = if ($SkipBuild) { @() } else { $Services }
 Write-ReleaseManifest -ManifestPath $manifestPath -Tag $Tag -GitCommit $gitCommit `
     -CudaArch $CudaArch -ComposeFile $ComposeFile -ComposeProfile $ComposeProfile `
-    -Images $manifestImages -RepoRoot $repoRoot -ReleaseServices $Services -NoIdentityRefresh:$noIdentityRefresh | Out-Null
+    -Images $manifestImages -RepoRoot $repoRoot -ReleaseServices $releaseServicesForManifest -NoIdentityRefresh:$noIdentityRefresh | Out-Null
 if ($noIdentityRefresh) {
     Write-Host "[release] внимание: часть образов отсутствует в демоне — идентичность перенесена из прошлого манифеста" -ForegroundColor Yellow
 }

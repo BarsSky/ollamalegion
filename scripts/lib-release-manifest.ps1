@@ -222,12 +222,29 @@ function Write-ReleaseManifest {
             }
         } else {
             # Перенос из прошлого манифеста (образ мог быть вычищен prune'ом).
-            $old = $null
-            if ($null -ne $prev) {
-                $old = @($prev.images) | Where-Object { $_.service -eq $entry.service } | Select-Object -First 1
-            }
-            foreach ($k in @('commit', 'commitFull', 'commitDate', 'buildDate', 'author', 'llamaCommit', 'llamaDate', 'rpcProto')) {
-                $entry[$k] = if ($null -ne $old -and $null -ne $old.PSObject.Properties[$k]) { [string]$old.$k } else { '' }
+            #
+            # R855 (2026-12-04): НО СНАЧАЛА — попытка прочитать идентичность
+            # СЕЙЧАС. Живой отказ выпуска r261204-r855: в запуске собирались
+            # только balancer/webui/imageworker/mediaworker/trainer/reexport, а
+            # в прошлом манифесте оставались cppworker/agent со СТАРЫМИ тегами,
+            # которых уже нет в демоне. Флаг NoIdentityRefresh взводился из-за
+            # них на ВЕСЬ выпуск, и свежесобранным mediaworker/trainer (их в
+            # прошлом манифесте не было вовсе) записывались пустые commit/
+            # buildDate — манифест не писался, хотя образы полные.
+            # Правило: перенос из прошлого — только для образа, которого нет в
+            # демоне СЕЙЧАС; свежий образ всегда даёт свою идентичность.
+            $identNow = if ($null -ne $IdentityProvider) { & $IdentityProvider $entry.image } else { Get-ImageIdentityR493 -ImageRef $entry.image }
+            if ($null -ne $identNow -and $identNow.commit) {
+                foreach ($k in $identNow.Keys) { $entry[$k] = $identNow[$k] }
+                $entry.commitDate = Get-CommitDateR493 -RepoRoot $RepoRoot -Commit $entry.commit
+            } else {
+                $old = $null
+                if ($null -ne $prev) {
+                    $old = @($prev.images) | Where-Object { $_.service -eq $entry.service } | Select-Object -First 1
+                }
+                foreach ($k in @('commit', 'commitFull', 'commitDate', 'buildDate', 'author', 'llamaCommit', 'llamaDate', 'rpcProto')) {
+                    $entry[$k] = if ($null -ne $old -and $null -ne $old.PSObject.Properties[$k]) { [string]$old.$k } else { '' }
+                }
             }
         }
         # Пустые необязательные поля не тащим в файл — но commit/buildDate обязательны.

@@ -63,6 +63,26 @@ type Refusal struct {
 // «хоста не интересует» (медиа-воркер так и живёт: его гейт на стороне сервера).
 type Admit func() *Refusal
 
+// RefuseError — отказ, который возвращает Factory, а не Admit.
+//
+// ЗАЧЕМ. Гейт «модель не установлена» проверяется ПОСЛЕ выбора модели: пока
+// неизвестно, какая модель запрошена, неизвестно и то, лежат ли её веса.
+// Admit() такой информации не получает, а превращать «нет весов» в 400
+// («bad_request») значит перекладывать на клиента то, что он не может
+// исправить: тело запроса верное, на диске воркера файлов нет. Форма отказа
+// та же, что у Refusal: код, текст, подсказка и поля.
+type RefuseError struct {
+	Refusal
+}
+
+// Error — текст ошибки (он же уходит клиенту в message).
+func (e *RefuseError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return e.Code
+}
+
 // Config — параметры поверхности. Prefix задаётся без хвостового слэша
 // ("/api/media"), Kind попадает в карточку задания.
 type Config struct {
@@ -194,6 +214,13 @@ func (h *handler) createJob(w http.ResponseWriter, r *http.Request) {
 	}
 	spec, err := h.cfg.Factory(body)
 	if err != nil {
+		// Отказ гейта (например «весов нет на диске») несёт свой HTTP-код:
+		// 400 здесь означал бы «исправьте запрос», а исправлять надо диск.
+		var refused *RefuseError
+		if errors.As(err, &refused) {
+			writeRefusal(w, refused.Refusal)
+			return
+		}
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
@@ -202,23 +229,7 @@ func (h *handler) createJob(w http.ResponseWriter, r *http.Request) {
 	// создания задания (иначе 202 соврёт о приёме работы).
 	if h.cfg.Admit != nil {
 		if refusal := h.cfg.Admit(); refusal != nil {
-			status := refusal.Status
-			if status == 0 {
-				status = http.StatusServiceUnavailable
-			}
-			if refusal.RetryAfter > 0 {
-				w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfter))
-			}
-			payload := map[string]any{}
-			for k, v := range refusal.Fields {
-				payload[k] = v
-			}
-			payload["code"] = refusal.Code
-			payload["message"] = refusal.Message
-			if refusal.Hint != "" {
-				payload["hint"] = refusal.Hint
-			}
-			writeJSON(w, status, map[string]any{"error": payload})
+			writeRefusal(w, *refusal)
 			return
 		}
 	}
@@ -337,4 +348,27 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 	writeJSON(w, status, map[string]any{
 		"error": map[string]string{"code": code, "message": msg},
 	})
+}
+
+// writeRefusal отдаёт отказ гейта: код, текст, подсказку и поля. Одна функция
+// на оба входа (Admit и Factory), чтобы форма ответа не разошлась между
+// «карта занята» и «весов нет».
+func writeRefusal(w http.ResponseWriter, refusal Refusal) {
+	status := refusal.Status
+	if status == 0 {
+		status = http.StatusServiceUnavailable
+	}
+	if refusal.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(refusal.RetryAfter))
+	}
+	payload := map[string]any{}
+	for k, v := range refusal.Fields {
+		payload[k] = v
+	}
+	payload["code"] = refusal.Code
+	payload["message"] = refusal.Message
+	if refusal.Hint != "" {
+		payload["hint"] = refusal.Hint
+	}
+	writeJSON(w, status, map[string]any{"error": payload})
 }

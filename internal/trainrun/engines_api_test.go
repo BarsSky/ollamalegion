@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -173,5 +175,159 @@ func TestR845_FallbackToJobs(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "fallback:/api/train/jobs") {
 		t.Errorf("fallback не получил путь: %s", rec.Body.String())
+	}
+}
+
+// ============================================================
+// R846: свои движки через API
+// ============================================================
+
+// engineSurfaceCustomR846 — поверхность со стендом своих движков.
+func engineSurfaceCustomR846(t *testing.T) (http.Handler, *Registry, engineFixtureR845) {
+	t.Helper()
+	fx := newCustomFixtureR846(t)
+	reg := NewRegistry(fx.settings)
+	h := EngineRoutes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTeapot)
+	}), reg, func(r *http.Request) bool {
+		return r.Header.Get("X-API-Token") == enginesTestToken
+	})
+	return h, reg, fx
+}
+
+// writeCustomScriptR846 — скрипт рядом с engine.json (без него сохранение
+// манифеста отказывает).
+func writeCustomScriptR846(t *testing.T, fx engineFixtureR845, m EngineManifest) {
+	t.Helper()
+	if m.Requires.Script == "" {
+		return
+	}
+	dir := filepath.Join(fx.settings.EnginesDir, m.ID)
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, filepath.FromSlash(m.Requires.Script))), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(m.Requires.Script)), []byte("# stub\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestR846_CustomSaveListDelete(t *testing.T) {
+	h, reg, fx := engineSurfaceCustomR846(t)
+	m := manifestR846("my-engine")
+	writeCustomScriptR846(t, fx, m)
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, out := engineCallR845(t, h, http.MethodPost, "/api/train/engines/custom", string(raw), true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("сохранение своего движка: %d %s", rec.Code, rec.Body.String())
+	}
+	if out["manifestHash"] == "" || out["manifestHash"] == nil {
+		t.Errorf("в ответе нет хеша манифеста: %s", rec.Body.String())
+	}
+	path := filepath.Join(fx.settings.EnginesDir, "my-engine", ManifestName)
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("манифест не записан: %v", err)
+	}
+
+	// Список сразу видит движок (реестр перечитан без рестарта воркера).
+	rec, out = engineCallR845(t, h, http.MethodGet, "/api/train/engines", "", true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("список: %d", rec.Code)
+	}
+	found := false
+	for _, item := range out["engines"].([]any) {
+		e := item.(map[string]any)
+		if e["id"] == "my-engine" {
+			found = true
+			if e["custom"] != true {
+				t.Errorf("движок не помечен custom: %v", e)
+			}
+			if e["manifestHash"] == "" || e["manifestHash"] == nil {
+				t.Errorf("в списке нет хеша манифеста: %v", e)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("свой движок не появился в списке: %s", rec.Body.String())
+	}
+
+	// Карточка доступна как у любого движка.
+	if rec, out = engineCallR845(t, h, http.MethodGet, "/api/train/engines/my-engine", "", true); rec.Code != http.StatusOK {
+		t.Fatalf("карточка своего движка: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Удаление.
+	if rec, _ = engineCallR845(t, h, http.MethodDelete, "/api/train/engines/custom/my-engine", "", true); rec.Code != http.StatusOK {
+		t.Fatalf("удаление: %d %s", rec.Code, rec.Body.String())
+	}
+	if _, ok := reg.Get("my-engine"); ok {
+		t.Error("движок остался в реестре после удаления")
+	}
+	if rec, _ = engineCallR845(t, h, http.MethodDelete, "/api/train/engines/custom/my-engine", "", true); rec.Code != http.StatusNotFound {
+		t.Errorf("повторное удаление: %d", rec.Code)
+	}
+}
+
+func TestR846_CustomSaveRejectsInvalid(t *testing.T) {
+	h, _, _ := engineSurfaceCustomR846(t)
+	// Нет title/teaches/command — манифест невалиден, на диск не попадает.
+	body := `{"id":"bad-engine","version":1,"title":"","teaches":"","paths":{},"command":[],"artifacts":[]}`
+	rec, out := engineCallR845(t, h, http.MethodPost, "/api/train/engines/custom", body, true)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("невалидный манифест принят: %d %s", rec.Code, rec.Body.String())
+	}
+	errObj, _ := out["error"].(map[string]any)
+	if errObj["code"] != "manifest_invalid" {
+		t.Errorf("код ошибки: %v", errObj)
+	}
+	if !strings.Contains(rec.Body.String(), "title") {
+		t.Errorf("причина не названа: %s", rec.Body.String())
+	}
+	// Битый JSON — 400 bad_json.
+	if rec, _ = engineCallR845(t, h, http.MethodPost, "/api/train/engines/custom", `{"id":`, true); rec.Code != http.StatusBadRequest {
+		t.Errorf("битый JSON: %d", rec.Code)
+	}
+	// Не тот метод.
+	if rec, _ = engineCallR845(t, h, http.MethodGet, "/api/train/engines/custom", "", true); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("GET на сохранение: %d", rec.Code)
+	}
+	if rec, _ = engineCallR845(t, h, http.MethodPost, "/api/train/engines/custom/x", "", true); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST на удаление: %d", rec.Code)
+	}
+}
+
+// TestR846_CustomDryRun — dry-run своего движка через API: argv, предупреждение
+// о неактивном движке и проверка пакетов (подменена: torch на хосте нет).
+func TestR846_CustomDryRun(t *testing.T) {
+	h, reg, fx := engineSurfaceCustomR846(t)
+	m := manifestR846("my-engine")
+	writeCustomScriptR846(t, fx, m)
+	raw, _ := json.Marshal(m)
+	if rec, _ := engineCallR845(t, h, http.MethodPost, "/api/train/engines/custom", string(raw), true); rec.Code != http.StatusOK {
+		t.Fatalf("сохранение: %d", rec.Code)
+	}
+	body := `{"engine":"my-engine","dataset":"demo","base":"Qwen/Qwen3.5-4B","lr":0.0003}`
+	rec, out := engineCallR845(t, h, http.MethodPost, "/api/train/engines/validate", body, true)
+	if rec.Code != http.StatusOK || out["ok"] != true {
+		t.Fatalf("dry-run своего движка: %d %s", rec.Code, rec.Body.String())
+	}
+	plan, _ := out["plan"].(map[string]any)
+	argv, _ := plan["argv"].([]any)
+	joined := make([]string, 0, len(argv))
+	for _, a := range argv {
+		joined = append(joined, a.(string))
+	}
+	if !strings.Contains(strings.Join(joined, " "), "train.py") {
+		t.Errorf("argv dry-run: %v", joined)
+	}
+	warnings, _ := out["warnings"].([]any)
+	if len(warnings) == 0 {
+		t.Errorf("нет предупреждения, что движок не активен: %s", rec.Body.String())
+	}
+	// Движок виден в реестре как активный кандидат? Нет: активен встроенный.
+	if reg.ActiveID() != DefaultEngineID {
+		t.Errorf("активный движок изменился от сохранения: %q", reg.ActiveID())
 	}
 }

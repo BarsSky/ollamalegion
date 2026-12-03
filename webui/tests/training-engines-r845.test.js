@@ -64,7 +64,8 @@ const ENGINES = {
         {
             id: 'merge-export', title: 'Слияние адаптера', kind: 'postprocess',
             teaches: 'Как из адаптера получить веса для инференса.',
-            status: 'ready', active: false, dataset: { formats: [] },
+            status: 'ready', active: false, custom: true, manifestHash: 'abc123def456',
+            dataset: { formats: [] },
             requires: { gpu: false, script: '/app/train/merge_lora.py' }
         },
         {
@@ -121,6 +122,16 @@ check('engineRows: пост-обработка без GPU и без данных
     assert.strictEqual(merge.requiresText, 'скрипт /app/train/merge_lora.py');
     assert.strictEqual(merge.formats.length, 0);
     assert.strictEqual(merge.methods.length, 0);
+});
+
+// R846: свой движок помечен «свой» и показывает хеш манифеста — по нему оператор
+// отличает версии одного и того же своего движка.
+check('engineRows: свой движок помечен и несёт хеш манифеста', () => {
+    const custom = TrainingPage.engineRows(ENGINES.engines).filter((r) => r.id === 'merge-export')[0];
+    assert.strictEqual(custom.custom, true);
+    assert.strictEqual(custom.manifestHash, 'abc123def456');
+    const builtin = TrainingPage.engineRows(ENGINES.engines).filter((r) => r.id === 'sft-qlora')[0];
+    assert.strictEqual(builtin.custom, false);
 });
 
 check('engineRows: пустой ответ не роняет страницу', () => {

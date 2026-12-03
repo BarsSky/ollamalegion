@@ -61,6 +61,12 @@ type Settings struct {
 	// Timeout — предохранитель на весь прогон (0 = без ограничения: отмена
 	// приходит через ctx).
 	Timeout time.Duration
+	// ModelsDir — корень базовых моделей (R846). Своему движку разрешены только
+	// пути внутри него: манифест пишет человек, и «абсолютный путь куда угодно»
+	// был бы обходом правила «данные — не команда файловой системе».
+	ModelsDir string
+	// EnginesDir — каталог своих движков (R846): <dir>/<id>/engine.json.
+	EnginesDir string
 }
 
 // Границы, за которыми прогон либо бессмыслен, либо опасен: seq 32768 на 8 ГБ —
@@ -91,6 +97,8 @@ func SettingsFromEnv(get func(string) string) Settings {
 		LR:          atofOr(get("TRAINER_LR"), 2e-4),
 		Seed:        atoiOr(get("TRAINER_SEED"), 42),
 		SaveEvery:   atoiOr(get("TRAINER_SAVE_EVERY"), 500),
+		ModelsDir:   strings.TrimSpace(get("TRAINER_MODELS_DIR")),
+		EnginesDir:  strings.TrimSpace(get("TRAINER_ENGINES_DIR")),
 	}
 	if s.Python == "" {
 		s.Python = "python3"
@@ -103,6 +111,12 @@ func SettingsFromEnv(get func(string) string) Settings {
 	}
 	if s.RunsDir == "" {
 		s.RunsDir = "/app/data/train"
+	}
+	if s.ModelsDir == "" {
+		s.ModelsDir = "/app/models"
+	}
+	if s.EnginesDir == "" {
+		s.EnginesDir = filepath.Join(s.RunsDir, "engines")
 	}
 	return s
 }
@@ -510,6 +524,15 @@ func runPlan(ctx context.Context, s Settings, plan EnginePlan, jobID string, p *
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return nil, fmt.Errorf("каталог прогона: %w", err)
+	}
+
+	// R846: копия манифеста своего движка — ДО процесса. Прогон должен быть
+	// воспроизводим, даже если манифест на диске потом поменяли или удалили.
+	if len(plan.ManifestJSON) > 0 {
+		manifestCopy := filepath.Join(outDir, "engine-manifest.json")
+		if err := os.WriteFile(manifestCopy, plan.ManifestJSON, 0o644); err != nil {
+			return nil, fmt.Errorf("копия манифеста движка: %w", err)
+		}
 	}
 
 	logPath := filepath.Join(outDir, TrainLog)

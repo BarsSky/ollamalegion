@@ -643,6 +643,7 @@
             if (requires.script) parts.push('скрипт ' + requires.script);
             var formats = ((e.dataset || {}) && (e.dataset || {}).formats) || [];
             var status = e.status || 'planned';
+            var custom = !!e.custom;
             var label = status === 'ready' ? 'готов'
                 : (status === 'planned' ? 'не реализован' : 'нет скрипта в образе');
             return {
@@ -660,6 +661,8 @@
                 requiresText: parts.join(' · '),
                 note: e.statusNote || e.note || '',
                 canValidate: status === 'ready',
+                custom: custom,
+                manifestHash: e.manifestHash || '',
             };
         });
     }
@@ -699,11 +702,16 @@
         }
         box.innerHTML = rows.map(function (r) {
             var flags = '';
+            if (r.custom) flags += ' <span class="badge badge-info">свой</span>';
             if (r.active) flags += ' <span class="badge badge-success">активен</span>';
             if (r.methods.length) flags += ' <span class="badge">' + escapeHTML(r.methods.join('/')) + '</span>';
             var actions = r.canValidate
                 ? ' <button type="button" class="btn btn-sm btn-secondary" data-training-engine="' + escapeHTML(r.id) + '">Проверить</button>'
                 : '';
+            if (r.custom) {
+                actions += ' <button type="button" class="btn btn-sm btn-secondary" data-training-engine-delete="' +
+                    escapeHTML(r.id) + '">Удалить</button>';
+            }
             var formats = r.formats.length ? '<div class="form-hint">данные: ' + escapeHTML(r.formats.join(', ')) + '</div>' : '';
             var note = r.note ? '<div class="form-hint">' + escapeHTML(r.note) + '</div>' : '';
             return '<div class="training-engine-row" style="padding:8px 0;border-bottom:1px solid var(--border-color,#eee)">' +
@@ -747,6 +755,53 @@
             return null;
         });
     }
+    /**
+     * saveCustomEngine — «Свой движок»: манифест engine.json из формы уходит в
+     * воркер. Валидация и dry-run на стороне воркера: страница не притворяется,
+     * что умеет проверить argv или пути.
+     */
+    function saveCustomEngine() {
+        var box = byId('trainingEngineManifest');
+        var out = byId('trainingEngineDryRun');
+        if (!box) return Promise.resolve(null);
+        var text = String(box.value || '').trim();
+        if (!text) {
+            if (out) out.textContent = 'Манифест пуст: вставьте JSON engine.json';
+            return Promise.resolve(null);
+        }
+        return fetchJSON('/api/v1/train/engines/custom', {
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
+            body: text,
+        }).then(function (res) {
+            if (out) {
+                out.textContent = 'Свой движок сохранён: ' + res.id +
+                    (res.manifestHash ? ' (манифест ' + String(res.manifestHash).slice(0, 12) + '…)' : '') +
+                    '. Прогон пойдёт им, когда он станет активным (TRAINER_ENGINE).';
+            }
+            return refreshCaps().then(function () { return res; });
+        }).catch(function (e) {
+            if (out) out.textContent = 'Манифест не принят: ' + e.message;
+            return null;
+        });
+    }
+
+    /** deleteCustomEngine — удалить свой движок (только свои: встроенные не удаляются). */
+    function deleteCustomEngine(id) {
+        var out = byId('trainingEngineDryRun');
+        if (!window.confirm('Удалить свой движок ' + id + '? Манифест и каталог будут удалены.')) {
+            return Promise.resolve(null);
+        }
+        return fetchJSON('/api/v1/train/engines/custom/' + encodeURIComponent(id), { method: 'DELETE' })
+            .then(function (res) {
+                if (out) out.textContent = 'Свой движок удалён: ' + id;
+                return refreshCaps().then(function () { return res; });
+            })
+            .catch(function (e) {
+                if (out) out.textContent = 'Не удалось удалить: ' + e.message;
+                return null;
+            });
+    }
     function init() {
         var form = byId('trainingForm');
         if (form) form.addEventListener('submit', submitJob);
@@ -758,12 +813,20 @@
         var enginesBox = byId('trainingEngines');
         if (enginesBox) {
             enginesBox.addEventListener('click', function (ev) {
+                var del = ev.target && ev.target.closest ? ev.target.closest('[data-training-engine-delete]') : null;
+                if (del) {
+                    ev.preventDefault();
+                    deleteCustomEngine(del.getAttribute('data-training-engine-delete'));
+                    return;
+                }
                 var btn = ev.target && ev.target.closest ? ev.target.closest('[data-training-engine]') : null;
                 if (!btn) return;
                 ev.preventDefault();
                 dryRunEngine(btn.getAttribute('data-training-engine'));
             });
         }
+        var saveEngine = byId('trainingEngineSave');
+        if (saveEngine) saveEngine.addEventListener('click', saveCustomEngine);
         window.addEventListener('hashchange', onHashChange);
         registerRefreshProvider();
         refreshCaps().then(function () {
@@ -784,7 +847,9 @@
     window.TrainingPage = {
         engineRows: engineRows,
         dryRunText: dryRunText,
-        dryRunEngine: dryRunEngine
+        dryRunEngine: dryRunEngine,
+        saveCustomEngine: saveCustomEngine,
+        deleteCustomEngine: deleteCustomEngine
     };
 
     if (document.readyState === 'loading') {

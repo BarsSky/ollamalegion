@@ -109,6 +109,9 @@ type EngineDescriptor struct {
 	// Статус заполняется реестром при выдаче (зависит от образа, а не от кода).
 	Status     string `json:"status"`
 	StatusNote string `json:"statusNote,omitempty"`
+	// ManifestHash — sha256 манифеста своего движка (пусто у встроенных). По
+	// нему оператор видит, какая ВЕРСИЯ своего движка сейчас в реестре.
+	ManifestHash string `json:"manifestHash,omitempty"`
 	// Active — движок, которым пойдут задания. Флаг живёт в дескрипторе, а не
 	// только в корне списка: страница рисует карточки и не должна сверять id с
 	// отдельным полем (расхождение двух форм уже было поводом для дефекта).
@@ -126,6 +129,11 @@ type EnginePlan struct {
 	Base          string   `json:"base,omitempty"`
 	Steps         int      `json:"steps,omitempty"`
 	VRAMMB        int      `json:"vramMb,omitempty"`
+	// ManifestHash/ManifestJSON — манифест своего движка (R846). Копия кладётся
+	// в каталог задания перед запуском: прогон обязан быть воспроизводим даже
+	// если манифест потом поправят.
+	ManifestHash string `json:"manifestHash,omitempty"`
+	ManifestJSON []byte `json:"-"`
 }
 
 // PlanRequest — вход для Plan: тело запроса и каталог вывода (в dry-run —
@@ -155,6 +163,9 @@ type Registry struct {
 	byID    map[string]Engine
 	order   []string
 	active  string
+	// customProblems — почему свой движок не загрузился. Отдаётся в витрину:
+	// «движка нет» и «движок сломан» — разные состояния.
+	customProblems []string
 }
 
 // NewRegistry собирает встроенные движки. Кастомные из TRAINER_ENGINES_DIR
@@ -164,6 +175,9 @@ func NewRegistry(s Settings) *Registry {
 	for _, e := range builtinEngines(s) {
 		r.add(e)
 	}
+	// R846: свои движки из TRAINER_ENGINES_DIR. Их проблемы не валят тренер —
+	// это опциональные данные оператора, но видны в витрине.
+	r.loadCustom()
 	r.active = DefaultEngineID
 	if _, ok := r.byID[r.active]; !ok && len(r.order) > 0 {
 		r.active = r.order[0]
@@ -257,6 +271,11 @@ func (r *Registry) Get(id string) (EngineDescriptor, bool) {
 // движок». Статус же отвечает на другой вопрос: «этот образ вообще тот?».
 func engineStatus(desc EngineDescriptor) (string, string) {
 	if desc.Requires.Script == "" {
+		if desc.Custom {
+			// Свой движок без скрипта законен: команда может вызывать бинарь
+			// напрямую. Валидность манифеста уже проверена при загрузке.
+			return EngineReady, ""
+		}
 		if desc.StatusNote != "" {
 			return EnginePlanned, desc.StatusNote
 		}
@@ -315,6 +334,14 @@ func (r *Registry) DryRun(_ context.Context, id string, body map[string]any) Dry
 	if err := e.Validate(r.s, req); err != nil {
 		res.Problems = append(res.Problems, err.Error())
 		return res
+	}
+	// Dry-run — единственное место, где проверяются python-пакеты: проверка
+	// стоит секунды, а витрину спрашивают постоянно.
+	if checker, ok := e.(interface{ CheckPackages(Settings) error }); ok {
+		if err := checker.CheckPackages(r.s); err != nil {
+			res.Problems = append(res.Problems, err.Error())
+			return res
+		}
 	}
 	plan, err := e.Plan(r.s, req)
 	if err != nil {

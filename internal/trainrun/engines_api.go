@@ -55,6 +55,9 @@ func EngineRoutes(next http.Handler, reg *Registry, authorize func(*http.Request
 			// Активный движок может не входить в реестр (mock-образ): страница
 			// обязана это знать, иначе «активного нет в списке» выглядит поломкой.
 			"activeKnown": reg.ActiveKnown(),
+			// Почему свой движок не загрузился: «нет движка» и «движок сломан» —
+			// разные состояния, и второе оператор обязан видеть.
+			"customProblems": reg.CustomProblems(),
 			// Путь к документации: странице нужен адрес, по которому она
 			// откроет раздел про движок, а не «где-то в репозитории».
 			"docs": "docs/features/trainer-engines.ru.md",
@@ -116,6 +119,59 @@ func EngineRoutes(next http.Handler, reg *Registry, authorize func(*http.Request
 		writeEngineJSON(w, http.StatusOK, reg.DryRun(r.Context(), id, body))
 	}))
 
+	mux.HandleFunc("/api/train/engines/custom", guard(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeEngineJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "use POST"})
+			return
+		}
+		var m EngineManifest
+		if r.Body == nil {
+			writeEngineJSON(w, http.StatusBadRequest, map[string]any{"error": "нужно тело engine.json"})
+			return
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+		if err := dec.Decode(&m); err != nil {
+			writeEngineJSON(w, http.StatusBadRequest, map[string]any{
+				"error": map[string]string{"code": "bad_json", "message": "манифест не разобран: " + err.Error()},
+			})
+			return
+		}
+		hash, err := reg.SaveCustom(m)
+		if err != nil {
+			// 400: править нужно манифест, а не повторять запрос.
+			writeEngineJSON(w, http.StatusBadRequest, map[string]any{
+				"error": map[string]string{"code": "manifest_invalid", "message": err.Error()},
+			})
+			return
+		}
+		writeEngineJSON(w, http.StatusOK, map[string]any{
+			"id":             m.ID,
+			"manifestHash":   hash,
+			"note":           "движок сохранён и уже в реестре; прогон пойдёт им, когда он станет активным (TRAINER_ENGINE)",
+			"customProblems": reg.CustomProblems(),
+		})
+	}))
+
+	mux.HandleFunc("/api/train/engines/custom/", guard(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			writeEngineJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "use DELETE"})
+			return
+		}
+		id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/train/engines/custom/"), "/")
+		if id == "" || strings.Contains(id, "/") {
+			writeEngineJSON(w, http.StatusNotFound, map[string]any{
+				"error": map[string]string{"code": "not_found", "message": "нужен /api/train/engines/custom/{id}"},
+			})
+			return
+		}
+		if err := reg.DeleteCustom(id); err != nil {
+			writeEngineJSON(w, http.StatusNotFound, map[string]any{
+				"error": map[string]string{"code": "custom_not_found", "message": err.Error()},
+			})
+			return
+		}
+		writeEngineJSON(w, http.StatusOK, map[string]any{"deleted": id})
+	}))
 	return muxWithFallback(mux, next)
 }
 

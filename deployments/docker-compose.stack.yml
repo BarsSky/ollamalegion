@@ -1654,6 +1654,14 @@ services:
       # R803: шаг промежуточного сохранения адаптера (0 = только на финише).
       - TRAINER_SAVE_EVERY=${TRAINER_SAVE_EVERY:-500}
       - TRAINER_DATASETS_DIR=${TRAINER_DATASETS_DIR:-/app/datasets}
+      # R846: свой движок обучения = каталог с engine.json и скриптом. Лежит на
+      # томе прогонов (переживает пересоздание контейнера); id движка — имя
+      # каталога, поэтому правка манифеста не требует пересборки образа.
+      - TRAINER_ENGINES_DIR=${TRAINER_ENGINES_DIR:-/app/data/train/engines}
+      # Корень базовых моделей: своему движку разрешены только пути внутри него
+      # (и HF repo id). Без переменной дефолт бинаря — /app/models.
+      - TRAINER_MODELS_DIR=${TRAINER_MODELS_DIR:-/app/models}
+      - TRAINER_DATASETS_DIR=${TRAINER_DATASETS_DIR:-/app/datasets}
       # Подмена измерения свободной VRAM: нужна на стенде, где nvidia-smi
       # недоступен внутри контейнера, и в проверках без GPU. Пусто = мерить.
       - TRAINER_FREE_VRAM_MB=${TRAINER_FREE_VRAM_MB:-}

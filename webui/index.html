@@ -1728,6 +1728,23 @@
                             это dry-run: собранный argv и проблемы до запуска.</p>
                         <div id="trainingEngines"></div>
                         <div id="trainingEngineDryRun" class="form-hint"></div>
+                        <!-- R846: свой движок из манифеста. Валидация и dry-run —
+                             на стороне воркера (страница не проверяет argv и пути
+                             сама: две реализации разошлись бы). data-i18n не
+                             ставится — тексты собирает training-page.js. -->
+                        <details style="margin-top:8px">
+                            <summary>Свой движок (engine.json)</summary>
+                            <p class="form-hint">Манифест кладётся в каталог своих
+                                движков воркера и сразу появляется в витрине. Команда —
+                                argv-список без shell, пути данных и базы — только внутри
+                                каталогов воркера; манифест со ссылкой на отсутствующий
+                                скрипт не сохраняется.</p>
+                            <textarea id="trainingEngineManifest" class="form-control"
+                                rows="8" spellcheck="false"
+                                placeholder='{"id":"my-engine","version":1,"title":"...","teaches":"...","paths":{"dataset":"required","base_model":"required"},"command":["python3","{{engine_dir}}/train.py","--dataset","{{dataset}}","--base","{{base_model}}","--out","{{out_dir}}"],"artifacts":["run.json"]}'></textarea>
+                            <button type="button" id="trainingEngineSave"
+                                class="btn btn-sm btn-primary">Сохранить движок</button>
+                        </details>
                     </div>
                 </div>
 

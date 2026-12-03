@@ -187,6 +187,12 @@ RUN python3 -c "import torch; print('torch', torch.__version__, 'cuda', torch.ve
 # документации). Диапазон 4.x означал бы образ, который «собрался и
 # импортируется», но не умеет загрузить базу.
 #
+# R844: pyarrow — ради parquet-датасетов. Открытые наборы на хабе всё чаще лежат
+# ТОЛЬКО в parquet (jsonl бывает отдельной конфигурацией или её нет вовсе), а
+# тренер читает jsonl. Вместе с pyarrow приезжает и конвертер
+# (docker/trainer/parquet_to_jsonl.py), поэтому «скачал датасет» и «датасет
+# читается» — один шаг воркера, а не ручная конвертация оператором.
+#
 # Отдельный слой: колёса этих пакетов ~1 ГБ и меняются редко; слой torch выше
 # (~2.5 ГБ) при их обновлении не пересобирается.
 RUN python3 -m pip install --no-cache-dir --break-system-packages \
@@ -194,9 +200,11 @@ RUN python3 -m pip install --no-cache-dir --break-system-packages \
         "peft>=0.13,<1" \
         "bitsandbytes>=0.43,<1" \
         "accelerate>=0.33,<2" \
-    && python3 -c "import transformers, peft, bitsandbytes, accelerate; \
+        "pyarrow>=15,<22" \
+    && python3 -c "import transformers, peft, bitsandbytes, accelerate, pyarrow; \
 print('train deps:', 'transformers', transformers.__version__, 'peft', peft.__version__, \
-'bitsandbytes', bitsandbytes.__version__, 'accelerate', accelerate.__version__)"
+'bitsandbytes', bitsandbytes.__version__, 'accelerate', accelerate.__version__, \
+'pyarrow', pyarrow.__version__)"
 
 # Адаптер прогона и демонстрационный набор — ПОСЛЕ колёс: код и данные меняются
 # каждый день, а слой зависимостей не должен пересобираться из-за правки датасета.
@@ -205,6 +213,9 @@ print('train deps:', 'transformers', transformers.__version__, 'peft', peft.__ve
 # занят Go-бинарём (COPY --from=build), и COPY в «каталог» поверх файла падает
 # «mkdir /app/trainer: not a directory» — проверено сборкой, а не предположением.
 COPY docker/trainer/sft_qlora.py /app/train/sft_qlora.py
+# R844: конвертер parquet → jsonl (используется при загрузке датасета с хаба;
+# путь объявлен в ENV ниже, чтобы воркер и образ не разошлись).
+COPY docker/trainer/parquet_to_jsonl.py /app/train/parquet_to_jsonl.py
 COPY docker/trainer/seed/ /app/datasets/
 
 # R803: Go-бинарник — здесь, ПОСЛЕ колёс и данных (см. комментарий выше про
@@ -216,6 +227,7 @@ COPY --from=build /out/trainer /app/trainer
 # чтобы `docker run` без compose работал предсказуемо.
 ENV TRAINER_PYTHON=/usr/bin/python3 \
     TRAINER_SCRIPT=/app/train/sft_qlora.py \
+    TRAINER_PARQUET_SCRIPT=/app/train/parquet_to_jsonl.py \
     TRAINER_DATASETS_DIR=/app/datasets
 
 # Пользователя НЕ создаём: прогон пишет чекпоинты в named volumes, кэш HF — в

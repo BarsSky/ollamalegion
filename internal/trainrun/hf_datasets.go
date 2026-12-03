@@ -170,7 +170,13 @@ func ListHFFiles(ctx context.Context, cfg HFConfig, repo string, client *http.Cl
 		case ".jsonl", ".json":
 			file.Loadable = true
 		case ".parquet":
-			file.Note = "parquet не читается тренером: нужен jsonl/json"
+			// R844: parquet НЕ «не читается тренером» больше. В образе trainer:torch
+			// есть pyarrow, и файл конвертируется в jsonl на загрузке тем же
+			// шагом (docs/operations/trainer.ru.md §«Датасеты»). Метка остаётся
+			// видимой: оператор должен знать, что после скачивания появится
+			// .jsonl, а parquet будет удалён.
+			file.Loadable = true
+			file.Note = "Parquet: конвертируется в jsonl при загрузке (pyarrow в образе тренера)"
 		case ".csv", ".arrow", ".gz", ".zip", ".txt", ".md":
 			file.Note = "не датасет обучения (" + ext + ")"
 		default:
@@ -204,8 +210,8 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 		return "", 0, fmt.Errorf("недопустимый путь файла %q", file)
 	}
 	ext := strings.ToLower(filepath.Ext(file))
-	if ext != ".jsonl" && ext != ".json" {
-		return "", 0, fmt.Errorf("файл %q: поддерживаются .jsonl и .json (parquet/CSV конвертируйте заранее)", file)
+	if ext != ".jsonl" && ext != ".json" && ext != ".parquet" {
+		return "", 0, fmt.Errorf("файл %q: поддерживаются .jsonl, .json и .parquet (CSV конвертируйте заранее)", file)
 	}
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", 0, err
@@ -234,7 +240,14 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 	}
 
 	name := safeDatasetName(repo, file)
-	dest := filepath.Join(destDir, name+".jsonl")
+	// Датасетом в каталоге считается ТОЛЬКО .jsonl (тренер читает jsonl/json).
+	// Parquet сначала ложится рядом как .parquet, конвертируется и удаляется —
+	// иначе каталог показывал бы «формат не распознан» на скачанном файле.
+	jsonlDest := filepath.Join(destDir, name+".jsonl")
+	dest := jsonlDest
+	if ext == ".parquet" {
+		dest = filepath.Join(destDir, name+".parquet")
+	}
 	if rel, relErr := filepath.Rel(filepath.Clean(destDir), dest); relErr != nil ||
 		rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", 0, fmt.Errorf("имя файла %q выходит за каталог датасетов", name)
@@ -265,6 +278,20 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 	if err := os.Rename(tmpName, dest); err != nil {
 		_ = os.Remove(tmpName)
 		return "", 0, err
+	}
+	if ext == ".parquet" {
+		// R844: конвертация ПОСЛЕ скачивания и ДО возврата: недоконвертированный
+		// файл не должен появиться в каталоге датасетов вовсе.
+		if err := convertParquetToJSONL(ctx, dest, jsonlDest); err != nil {
+			_ = os.Remove(dest)
+			return "", 0, err
+		}
+		_ = os.Remove(dest)
+		info, statErr := os.Stat(jsonlDest)
+		if statErr != nil {
+			return "", 0, fmt.Errorf("конвертер не создал jsonl: %v", statErr)
+		}
+		return name, info.Size(), nil
 	}
 	return name, written, nil
 }

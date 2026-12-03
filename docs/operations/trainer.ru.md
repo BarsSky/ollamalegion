@@ -721,8 +721,19 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/v1/train/capabilities' -Heade
 «загружаемо»; `POST /api/train/datasets/pull {repo,file}` — скачать в каталог
 датасетов. Правила:
 
-- скачиваются только `.jsonl`/`.json` до 2 ГиБ; parquet/CSV отклоняются с
-  объяснением (конвертер — отдельная зависимость, притворяться нельзя);
+- скачиваются `.jsonl`/`.json` до 2 ГиБ и **parquet** (R844): в образе
+  `trainer:torch` есть `pyarrow`, файл конвертируется в jsonl тем же шагом, а
+  parquet удаляется. CSV по-прежнему отклоняется с объяснением;
+- конвертация parquet → jsonl (`docker/trainer/parquet_to_jsonl.py`) понимает
+  формы `messages`, `conversations` (`from`/`value`), alpaca
+  (`instruction`/`input`/`output`), `prompt`+`response`/`completion` и `text`.
+  Колонку, которую не понял, скрипт НЕ склеивает в текст: падает с кодом 2 и
+  списком колонок — «датасет-мусор» хуже отказа;
+- путь конвертера — `TRAINER_PARQUET_SCRIPT` (дефолт
+  `/app/train/parquet_to_jsonl.py`), python — `TRAINER_PYTHON`. Нет файла —
+  ошибка называет переменную, а не «exit status 2»;
+- недоконвертированный файл в каталог датасетов не попадает: пустой jsonl —
+  ошибка, parquet удаляется, список остаётся прежним;
 - имя файла — `owner__файл.jsonl`: в хабе тысячи `data.jsonl`, без владельца
   непонятно, откуда файл;
 - чужие пути (`..`, абсолютные) отклоняются: репозиторий — это данные, а не

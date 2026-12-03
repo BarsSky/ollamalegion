@@ -82,7 +82,9 @@ func TestR821_SearchEmptyQueryIsExplained(t *testing.T) {
 	}
 }
 
-// TestR821_ListMarksLoadable — parquet/README помечены как незагружаемые.
+// TestR821_ListMarksLoadable — README не датасет; parquet загружаем с R844
+// (конвертируется в jsonl в образе тренера), поэтому проверка parquet переехала
+// в parquet_r844_test.go.
 func TestR821_ListMarksLoadable(t *testing.T) {
 	srv := hfServerR821(t)
 	defer srv.Close()
@@ -97,8 +99,8 @@ func TestR821_ListMarksLoadable(t *testing.T) {
 	if !loadable["data/train.jsonl"] {
 		t.Fatal("jsonl не помечен как загружаемый")
 	}
-	if loadable["data/train.parquet"] {
-		t.Fatal("parquet помечен как загружаемый, хотя тренер его не читает")
+	if !loadable["data/train.parquet"] {
+		t.Fatal("parquet не помечен как загружаемый, хотя R844 конвертирует его в jsonl")
 	}
 	if loadable["README.md"] {
 		t.Fatal("README помечен как датасет обучения")
@@ -143,7 +145,7 @@ func TestR821_PullRejectsForeignPaths(t *testing.T) {
 		{"owner/chat-ru", "../../etc/passwd"},
 		{"owner/chat-ru", "/etc/passwd"},
 		{"../evil", "a.jsonl"},
-		{"owner/chat-ru", "a.parquet"},
+		{"owner/chat-ru", "a.csv"},
 	}
 	for _, c := range cases {
 		if _, _, err := PullHFDatasetFile(context.Background(), HFConfig{Base: "http://127.0.0.1:1"},

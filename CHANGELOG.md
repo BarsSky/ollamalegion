@@ -1,3 +1,34 @@
+## [0.7.606 - R850: образ trainer:torch собран и проверен изнутри — parquet, merge-export, реестр и dry-run, 2026-12-04]
+
+**ЗАЧЕМ.** R844–R849 правили образ тренера (pyarrow и конвертер, `merge_lora.py`,
+реестр движков, id в `run.json`), но образ не пересобирался: всё проверялось
+host-тестами и живым воркером вне контейнера. «Скрипт лежит в репозитории» и
+«скрипт работает в образе с torch» — разные утверждения; на этом уже попадались.
+
+**ЧТО ПРОВЕРЕНО** (образ `ollama-legion/trainer:r261204-r848`, 9.7 ГБ, сборка
+~13 минут: torch 2.14.1+cu126, transformers 5.25.1, peft 0.22.0, bitsandbytes
+0.50.2, accelerate 1.16.0, pyarrow 21.0.0):
+
+- **parquet → jsonl** (R844): parquet сгенерирован pyarrow ВНУТРИ образа,
+  конвертер дал `messages` и `prompt+response` — оба формата распознаны и
+  корректны;
+- **`merge_lora.py`** (R845): `--help` работает, импорты torch/peft/transformers
+  на месте (именно этого не хватало на хосте, где `merge-export` падал);
+- **реестр движков** внутри образа: 9 движков, `ready` — `sft-qlora`,
+  `merge-export` и свой `probe-engine` (загружен из смонтированного
+  `TRAINER_ENGINES_DIR`); шесть — `planned`;
+- **dry-run своего движка** с `pythonPackages: [torch, pyarrow]` прошёл ВНУТРИ
+  образа, argv собран из `engine_dir`/`out_dir`;
+- **dry-run qlora** вернул полный argv с путями образа;
+- **отказ до запуска**: `merge-export` без `adapter` — 400 с причиной, а не
+  падение python.
+
+**Найдено при проверке:** `ENTRYPOINT` образа (`tini -- /app/trainer`) делает
+`docker run image python3 script.py` запуском сервера, а не скрипта — для
+проверок нужен `--entrypoint python3`. Записано в документацию
+(`docs/features/trainer-engines.ru.md` §13), чтобы не искать заново.
+
+Кода этот R не меняет: только проверка и запись результата.
 ## [0.7.605 - R849: run.json называет движок id реестра, 2026-12-04]
 
 **ПРОБЛЕМА.** `sft_qlora.py` писал в `run.json` `"engine": "qlora"` — историческое

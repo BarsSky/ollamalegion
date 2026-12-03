@@ -221,3 +221,40 @@ exec), проверку путей/данных/параметров, налич
    файловой системе.
 5. **`method` в теле задания — про training-метод, а не про движок.** У
    `merge-export` методов нет: он пост-обработка.
+## 13. Проверки
+
+```powershell
+# контракт, реестр, dry-run, свои движки (без GPU и без torch)
+go test -race ./internal/trainrun/
+
+# витрина на странице (без браузера)
+node webui/tests/training-engines-r845.test.js
+```
+
+**Проверка в НАСТОЯЩЕМ образе** (`trainer:torch`, 2026-12-04, R850): образ
+собран за ~13 минут (torch 2.14.1+cu126, transformers 5.25.1, peft 0.22.0,
+bitsandbytes 0.50.2, accelerate 1.16.0, pyarrow 21.0.0; 9.7 ГБ) и проверен
+изнутри:
+
+| Что | Результат |
+|---|---|
+| parquet → jsonl (R844) | сгенерирован parquet pyarrow внутри образа, конвертер дал 2 строки: `messages` и `prompt+response` — оба формата верные |
+| `merge_lora.py` | `--help` работает: torch/peft/transformers импортируются, CLI полный |
+| реестр движков | 9 движков: `sft-qlora`, `merge-export`, свой `probe-engine` — `ready`; шесть — `planned` |
+| свой движок из `TRAINER_ENGINES_DIR` | загружен из смонтированного каталога, `manifestHash` в витрине |
+| dry-run своего движка | `pythonPackages: [torch, pyarrow]` проверены ВНУТРИ образа — ok, argv собран |
+| dry-run qlora | полный argv с путями образа (`/app/train/sft_qlora.py`, `/data/datasets`, `/data/models`) |
+| отказ до запуска | `merge-export` без `adapter` → 400 с причиной |
+
+Запуск для повторной проверки:
+
+```powershell
+docker build -f docker/trainer/Dockerfile --target torch -t ollama-legion/trainer:dev `
+  --build-arg SERVICE=trainer ... .   # args идентичности — как у остальных сервисов
+docker run --rm --entrypoint python3 -v ${PWD}:/data ollama-legion/trainer:dev `
+  /app/train/parquet_to_jsonl.py /data/train.parquet /data/train.jsonl
+```
+
+`--entrypoint` обязателен: ENTRYPOINT образа — `tini -- /app/trainer`, и
+`docker run image python3 …` запустил бы сервер вместо скрипта (на этом легко
+потерять полчаса).

@@ -78,8 +78,8 @@ func TestR845_EnginesList(t *testing.T) {
 		t.Fatalf("движков %d, ожидалось минимум 8: %s", len(list), rec.Body.String())
 	}
 	ready, _ := out["ready"].(float64)
-	if int(ready) != 2 {
-		t.Errorf("готовых движков %v, ожидалось 2 (sft-qlora, merge-export)", out["ready"])
+	if int(ready) != 8 {
+		t.Errorf("готовых движков %v, ожидалось 8 (R851: в фикстуре все скрипты)", out["ready"])
 	}
 	first, _ := list[0].(map[string]any)
 	if first["id"] != DefaultEngineID || first["status"] != EngineReady {

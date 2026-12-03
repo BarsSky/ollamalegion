@@ -720,12 +720,15 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:18080/api/v1/train/capabilities' -Heade
 (dry-run: собранный argv и проблемы до запуска). Подробно — 
 [`docs/features/trainer-engines.ru.md`](../features/trainer-engines.ru.md).
 
-Сегодня в образе доступны два движка: `sft-qlora` (обучение адаптера) и
-`merge-export` (слияние адаптера с базой, CPU — замыкает цикл «обучили →
-запустили»). Остальные (`sft-full`, `dpo`, `distill`, `pretrain`, `embed`,
-`classify`) объявлены в витрине со статусом `planned`: страница показывает, чему
-они будут учить и какого скрипта не хватает, а форма отказывает ДО постановки
-задания.
+В образе `trainer:torch` доступны восемь движков (R851): `sft-qlora` (LoRA-
+адаптер), `sft-full` (все веса), `dpo` (предпочтения), `distill`
+(учитель → ученик), `pretrain` (CPT на сыром тексте), `embed` (контрастивные
+эмбеддинги), `classify` (классификационная голова) и `merge-export` (слияние
+адаптера с базой, CPU — замыкает цикл «обучили → запустили»). Каждый принимает
+свой формат данных (`messages`/`preference`/`pairs`/`classified`/`text`), и
+несовпадение формата отвергается dry-run'ом ДО загрузки модели. Скрипты живут в
+`/app/train` рядом (`_train_common.py` — данные, прогресс, `run.json`); путь
+выводится из каталога `TRAINER_SCRIPT`.
 
 **Свой движок** (R846): каталог `<TRAINER_ENGINES_DIR>/<id>/engine.json` плюс
 скрипт рядом, или `POST /api/train/engines/custom` (манифест записывается только

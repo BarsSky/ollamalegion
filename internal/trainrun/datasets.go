@@ -38,10 +38,16 @@ const (
 	DatasetFormatShareGPT = "sharegpt" // {"conversations":[{from,value},…]}
 	DatasetFormatDialogue = "dialogue" // {"dialogue":["вопрос","ответ",…]}
 	DatasetFormatUnknown  = "unknown"  // ни один шаблон не совпал
-	datasetPreviewLines   = 3          // сколько первых примеров показываем
-	datasetPreviewChars   = 400        // предел на один пример в превью
-	datasetScanMaxLines   = 200000     // предел разбора: дальше считаем по размеру
-	datasetBadLineSamples = 3          // сколько битых строк показать словами
+	// R851: форматы движков, которых раньше не было в витрине. Воркер обязан
+	// распознавать их так же, как скрипты образа (_train_common.py): иначе
+	// dry-run своего/нового движка отвергал бы корректный датасет как unknown.
+	DatasetFormatPreference = "preference"
+	DatasetFormatPairs      = "pairs"
+	DatasetFormatClassified = "classified"
+	datasetPreviewLines     = 3      // сколько первых примеров показываем
+	datasetPreviewChars     = 400    // предел на один пример в превью
+	datasetScanMaxLines     = 200000 // предел разбора: дальше считаем по размеру
+	datasetBadLineSamples   = 3      // сколько битых строк показать словами
 )
 
 // DatasetIssue — предупреждение по датасету (не ошибка: прогон возможен).
@@ -191,6 +197,41 @@ func classifyExample(line string) (format, text string, err error) {
 			return "", "", fmt.Errorf("messages без содержания (все content пустые)")
 		}
 		return DatasetFormatMessages, strings.Join(parts, "\n"), nil
+	}
+	// R851: preference/pairs/classified — ДО prompt+response: у preference тоже
+	// есть prompt, и без явной проверки он был бы принят за обычную пару
+	// prompt/response, а DPO-датасет выглядел бы совместимым с SFT.
+	if _, ok := rec["chosen"]; ok {
+		if _, ok2 := rec["rejected"]; ok2 {
+			p, _ := rec["prompt"].(string)
+			chosen, _ := rec["chosen"].(string)
+			rejected, _ := rec["rejected"].(string)
+			if strings.TrimSpace(chosen) == "" || strings.TrimSpace(rejected) == "" {
+				return "", "", fmt.Errorf("preference: пустой chosen или rejected")
+			}
+			text := "user: " + p + "\nchosen: " + chosen + "\nrejected: " + rejected
+			return DatasetFormatPreference, text, nil
+		}
+	}
+	if anchor, ok := rec["anchor"].(string); ok {
+		if positive, ok2 := rec["positive"].(string); ok2 {
+			if strings.TrimSpace(anchor) == "" || strings.TrimSpace(positive) == "" {
+				return "", "", fmt.Errorf("pairs: пустой anchor или positive")
+			}
+			text := "anchor: " + anchor + "\npositive: " + positive
+			if negative, ok3 := rec["negative"].(string); ok3 && strings.TrimSpace(negative) != "" {
+				text += "\nnegative: " + negative
+			}
+			return DatasetFormatPairs, text, nil
+		}
+	}
+	if text, ok := rec["text"].(string); ok {
+		if label, ok2 := rec["label"]; ok2 {
+			if strings.TrimSpace(text) == "" {
+				return "", "", fmt.Errorf("classified: пустой text")
+			}
+			return DatasetFormatClassified, fmt.Sprintf("text: %s\nlabel: %v", text, label), nil
+		}
 	}
 	if p, ok := rec["prompt"].(string); ok {
 		r, _ := rec["response"].(string)
@@ -368,6 +409,17 @@ func ExampleDatasets() []DatasetExample {
 	continuation := `{"text":"Политика возврата. Клиент вправе вернуть товар в течение 14 дней с момента покупки при сохранении упаковки и наличии чека. Возврат денежных средств выполняется на ту же карту, с которой была произведена оплата, в срок до 10 рабочих дней."}
 {"text":"Доставка. Заказы, оформленные до 18:00, доставляются в тот же день. Заказы после 18:00 — на следующий рабочий день. В праздничные дни срок доставки может быть увеличен на один день."}
 `
+	// R851: примеры для новых движков — те же данные, что ждут их скрипты.
+	preference := `{"prompt":"Сколько идёт доставка на окраину?","chosen":"Обычно 45–60 минут; точное время зависит от зоны — назовите улицу.","rejected":"Не знаю, смотрите на сайте."}
+{"prompt":"Можно оплатить картой при получении?","chosen":"Да, курьер принимает карту и наличные.","rejected":"Карта не работает."}
+`
+	pairs := `{"anchor":"доставка за два часа","positive":"курьер приедет в течение двух часов","negative":"оплата картой при получении"}
+{"anchor":"вегетарианские блюда","positive":"блюда без мяса: салат с киноа и овощной суп","negative":"стейк с кровью"}
+`
+	labeled := `{"text":"Привезли за 20 минут, всё горячее, спасибо!","label":"positive"}
+{"text":"Заказ опоздал на час, курьер не позвонил.","label":"negative"}
+{"text":"Обычная пицца, ничего особенного.","label":"neutral"}
+`
 	count := func(s string) int {
 		n := 0
 		for _, line := range strings.Split(strings.TrimSpace(s), "\n") {
@@ -408,6 +460,22 @@ func ExampleDatasets() []DatasetExample {
 			When: "Нужен «свой голос» в длинных текстах: документация, описания, письма. Это уже " +
 				"дообучение на сыром тексте, а не инструкции: данных нужно на порядок больше (мегабайты).",
 			Records: count(continuation), Content: continuation,
+		},
+		{
+			Name: "preference-dpo", Purpose: "Предпочтения (DPO)", Format: DatasetFormatPreference,
+			When: "Нужно выравнивание, а не знания: пара «лучше/хуже» на один и тот же запрос. " +
+				"Данные дороже SFT — каждый пример требует двух ответов и решения, какой лучше.",
+			Records: count(preference), Content: preference,
+		},
+		{
+			Name: "pairs-embed", Purpose: "Эмбеддинги (поиск, кластеризация)", Format: DatasetFormatPairs,
+			When:    "Нужен поиск по смыслу или дедупликация: пары близких текстов (и, если есть, далёкий пример).",
+			Records: count(pairs), Content: pairs,
+		},
+		{
+			Name: "labeled-classify", Purpose: "Классификация (тональность, категории)", Format: DatasetFormatClassified,
+			When:    "Ответ — одна из закрытых меток, и генерировать текст не нужно: дешевле и точнее.",
+			Records: count(labeled), Content: labeled,
 		},
 	}
 }

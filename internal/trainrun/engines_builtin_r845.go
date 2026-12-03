@@ -244,130 +244,158 @@ func (e mergeEngine) Collect(runDir string) ([]genjob.Artifact, error) {
 
 // builtinEngines — витрина в порядке «сначала простое».
 //
-// Реализованные движки (sft-qlora, merge-export) идут первыми и имеют скрипт в
-// образе. Планируемые объявлены честно: у них нет Requires.Script, поэтому
-// статус planned, а StatusNote объясняет, чего не хватает. Когда скрипт
-// появится в образе (достаточно поля Script ниже), движок сам станет ready —
-// код реестра при этом не меняется.
+// Реализованные движки (sft-qlora, merge-export) идут первыми. Остальные шесть
+// (R851) описаны манифестами и работают тем же кодом, что свои движки
+// (manifestEngine): argv, параметры, пути и артефакты — данные, а не шесть
+// копий кода. Скрипты лежат рядом с TRAINER_SCRIPT в образе; появится скрипт в
+// образе — движок станет ready без правки реестра.
 func builtinEngines(s Settings) []Engine {
-	return []Engine{
-		qloraEngine{s: s},
-		mergeEngine{s: s},
-		plannedEngine{desc: EngineDescriptor{
+	engines := []Engine{qloraEngine{s: s}, mergeEngine{s: s}}
+	for _, m := range builtinManifestsR851(s) {
+		engines = append(engines, &manifestEngine{s: s, m: m, builtin: true})
+	}
+	return engines
+}
+
+// builtinManifestsR851 — шесть движков витрины: данные и argv.
+//
+// Скрипты выводятся из каталога TRAINER_SCRIPT: один ENV-набор описывает весь
+// набор скриптов образа (как у merge-export). Общие аргументы (dataset/base/out)
+// одинаковы у всех, поэтому собраны одной функцией — расхождение в них было бы
+// дефектом «движок не принимает --base».
+func builtinManifestsR851(s Settings) []EngineManifest {
+	scriptDir := filepath.Dir(s.Script)
+	script := func(name string) string { return filepath.Join(scriptDir, name) }
+	args := func(extra ...string) []string {
+		base := []string{"--dataset", "{{dataset}}", "--base", "{{base_model}}", "--out", "{{out_dir}}"}
+		return append(base, extra...)
+	}
+
+	return []EngineManifest{
+		{
 			ID: "sft-full", Version: 1, Title: "SFT полным fine-tune",
-			Teaches: "Чем полный fine-tune отличается от LoRA: обновляются ВСЕ веса — больше качества на своём домене, но и в 3-4 раза больше VRAM и времени.",
+			Teaches: "Чем полный fine-tune отличается от LoRA: обновляются ВСЕ веса — больше качества на своём домене, но в 3-4 раза больше VRAM и времени.",
 			Kind:    "train",
-			Dataset: DatasetSpec{Formats: []string{DatasetFormatMessages, DatasetFormatPrompt, DatasetFormatText}},
+			InputFormats: []string{DatasetFormatMessages, DatasetFormatPrompt, DatasetFormatText,
+				DatasetFormatAlpaca, DatasetFormatShareGPT},
+			Paths: ManifestPaths{Dataset: PathRequired, BaseModel: PathRequired},
+			Command: append([]string{"python3", "{{engine_dir}}/sft_full.py"}, args(
+				"--steps", "{{param:steps}}", "--seq", "{{param:seq}}",
+				"--lr", "{{param:lr}}", "--batch", "{{param:batch}}")...),
 			Params: []ParamSpec{
-				{Name: "steps", Type: ParamInt, Default: 50},
-				{Name: "seq", Type: ParamInt, Default: 512},
-				{Name: "lr", Type: ParamNumber, Default: 1e-5},
+				{Name: "steps", Title: "Шаги", Type: ParamInt, Default: 50},
+				{Name: "seq", Title: "Длина контекста", Type: ParamInt, Default: 512},
+				{Name: "lr", Title: "Learning rate", Type: ParamNumber, Default: 1e-5},
+				{Name: "batch", Title: "Batch", Type: ParamInt, Default: 1},
 			},
-			Command:   []string{"python3", "{{script}}", "--dataset", "{{dataset}}", "--base", "{{base_model}}", "--out", "{{out_dir}}"},
 			Artifacts: []string{"config.json", "model.safetensors"},
+			Requires:  Requires{VRAMMB: 24000, GPU: true, Script: script("sft_full.py")},
 			Docs:      "docs/features/trainer-engines.ru.md#sft-full",
-			Requires:  Requires{VRAMMB: 24000, GPU: true},
-			StatusNote: "скрипт полного fine-tune не реализован: нужен /app/train/sft_full.py " +
-				"(декларация, dry-run и argv у движка уже есть; интерфейс не изменится)",
-		}},
-		plannedEngine{desc: EngineDescriptor{
+		},
+		{
 			ID: "dpo", Version: 1, Title: "DPO (предпочтения)",
-			Teaches: "Выравнивание без RL-инфраструктуры: модель учится предпочитать выбранный ответ отвергнутому — пара chosen/rejected вместо одной правильной реплики.",
-			Kind:    "train",
-			Dataset: DatasetSpec{
-				Formats: []string{"preference"},
-				Example: `{"prompt":"Сколько идёт доставка?","chosen":"По городу — 2 часа.","rejected":"Не знаю."}`,
-			},
+			Teaches:      "Выравнивание без RL-инфраструктуры: модель учится предпочитать выбранный ответ отвергнутому — пара chosen/rejected вместо одной правильной реплики.",
+			Kind:         "train",
+			InputFormats: []string{DatasetFormatPreference},
+			Paths:        ManifestPaths{Dataset: PathRequired, BaseModel: PathRequired},
+			Command: append([]string{"python3", "{{engine_dir}}/dpo.py"}, args(
+				"--steps", "{{param:steps}}", "--seq", "{{param:seq}}",
+				"--lr", "{{param:lr}}", "--beta", "{{param:beta}}")...),
 			Params: []ParamSpec{
-				{Name: "steps", Type: ParamInt, Default: 50},
-				{Name: "beta", Type: ParamNumber, Default: 0.1, Help: "сила привязки к опорной модели"},
+				{Name: "steps", Title: "Шаги", Type: ParamInt, Default: 50},
+				{Name: "seq", Title: "Длина контекста", Type: ParamInt, Default: 512},
+				{Name: "lr", Title: "Learning rate", Type: ParamNumber, Default: 5e-5},
+				{Name: "beta", Title: "Beta (привязка к опорной модели)", Type: ParamNumber,
+					Default: 0.1, Help: "меньше — дальше от базы, больше — консервативнее"},
 			},
-			Command:   []string{"python3", "{{script}}", "--dataset", "{{dataset}}", "--base", "{{base_model}}", "--out", "{{out_dir}}"},
 			Artifacts: []string{"adapter_model.safetensors", "adapter_config.json"},
-			Docs:      "docs/features/trainer-engines.ru.md#dpo",
-			Requires:  Requires{VRAMMB: 9000, GPU: true},
-			StatusNote: "скрипт DPO не реализован: нужен /app/train/dpo.py; формат preference " +
-				"проверяется dry-run'ом уже сейчас",
-		}},
-		plannedEngine{desc: EngineDescriptor{
+			Requires: Requires{VRAMMB: 9000, GPU: true, Script: script("dpo.py"),
+				PythonPackages: []string{"torch", "peft", "transformers"}},
+			Docs: "docs/features/trainer-engines.ru.md#dpo",
+		},
+		{
 			ID: "distill", Version: 1, Title: "Дистилляция (учитель → ученик)",
 			Teaches: "Как перенести поведение большой модели в маленькую: ученик учится на распределении вероятностей учителя, а не только на правильных ответах.",
 			Kind:    "train",
-			Dataset: DatasetSpec{Formats: []string{DatasetFormatMessages}},
+			InputFormats: []string{DatasetFormatMessages, DatasetFormatPrompt,
+				DatasetFormatText, DatasetFormatAlpaca, DatasetFormatShareGPT},
+			Paths: ManifestPaths{Dataset: PathRequired, BaseModel: PathRequired},
+			Command: append([]string{"python3", "{{engine_dir}}/distill.py"}, args(
+				"--teacher", "{{param:teacher}}",
+				"--steps", "{{param:steps}}", "--seq", "{{param:seq}}",
+				"--lr", "{{param:lr}}", "--temperature", "{{param:temperature}}")...),
 			Params: []ParamSpec{
-				{Name: "teacher", Type: ParamString, Help: "каталог/репозиторий модели-учителя"},
-				{Name: "temperature", Type: ParamNumber, Default: 2.0},
+				{Name: "teacher", Title: "Модель-учитель", Type: ParamString,
+					Help: "каталог внутри TRAINER_MODELS_DIR или HF repo id"},
+				{Name: "steps", Title: "Шаги", Type: ParamInt, Default: 50},
+				{Name: "seq", Title: "Длина контекста", Type: ParamInt, Default: 512},
+				{Name: "lr", Title: "Learning rate", Type: ParamNumber, Default: 2e-4},
+				{Name: "temperature", Title: "Температура", Type: ParamNumber, Default: 2.0},
 			},
-			Command:    []string{"python3", "{{script}}", "--dataset", "{{dataset}}", "--base", "{{base_model}}", "--teacher", "{{param:teacher}}", "--out", "{{out_dir}}"},
-			Artifacts:  []string{"adapter_model.safetensors", "adapter_config.json"},
-			Docs:       "docs/features/trainer-engines.ru.md#distill",
-			Requires:   Requires{VRAMMB: 16000, GPU: true},
-			StatusNote: "скрипт дистилляции не реализован: нужен /app/train/distill.py (учитель + ученик в одной карте)",
-		}},
-		plannedEngine{desc: EngineDescriptor{
+			Artifacts: []string{"adapter_model.safetensors", "adapter_config.json"},
+			Requires: Requires{VRAMMB: 16000, GPU: true, Script: script("distill.py"),
+				PythonPackages: []string{"torch", "peft", "transformers"}},
+			Docs: "docs/features/trainer-engines.ru.md#distill",
+		},
+		{
 			ID: "pretrain", Version: 1, Title: "Продолжение предобучения (CPT)",
-			Teaches: "Чем pretrain отличается от SFT: модель учится продолжать сырой текст, а не отвечать в диалоге — так добавляют домен, не ломая инструкции.",
-			Kind:    "train",
-			Dataset: DatasetSpec{Formats: []string{DatasetFormatText}},
+			Teaches:      "Чем pretrain отличается от SFT: модель учится продолжать сырой текст, а не отвечать в диалоге — так добавляют домен, не ломая инструкции. Здесь CPT делается LoRA-адаптером: полный CPT крупной базы требует десятков ГБ VRAM и часов.",
+			Kind:         "train",
+			InputFormats: []string{DatasetFormatText},
+			Paths:        ManifestPaths{Dataset: PathRequired, BaseModel: PathRequired},
+			Command: append([]string{"python3", "{{engine_dir}}/pretrain.py"}, args(
+				"--steps", "{{param:steps}}", "--seq", "{{param:seq}}",
+				"--lr", "{{param:lr}}")...),
 			Params: []ParamSpec{
-				{Name: "steps", Type: ParamInt, Default: 100},
-				{Name: "seq", Type: ParamInt, Default: 1024},
+				{Name: "steps", Title: "Шаги", Type: ParamInt, Default: 100},
+				{Name: "seq", Title: "Длина контекста", Type: ParamInt, Default: 1024},
+				{Name: "lr", Title: "Learning rate", Type: ParamNumber, Default: 2e-4},
 			},
-			Command:    []string{"python3", "{{script}}", "--dataset", "{{dataset}}", "--base", "{{base_model}}", "--out", "{{out_dir}}"},
-			Artifacts:  []string{"adapter_model.safetensors", "adapter_config.json"},
-			Docs:       "docs/features/trainer-engines.ru.md#pretrain",
-			Requires:   Requires{VRAMMB: 12000, GPU: true},
-			StatusNote: "скрипт CPT не реализован: нужен /app/train/pretrain.py",
-		}},
-		plannedEngine{desc: EngineDescriptor{
+			Artifacts: []string{"adapter_model.safetensors", "adapter_config.json"},
+			Requires: Requires{VRAMMB: 12000, GPU: true, Script: script("pretrain.py"),
+				PythonPackages: []string{"torch", "peft", "transformers"}},
+			Docs: "docs/features/trainer-engines.ru.md#pretrain",
+		},
+		{
 			ID: "embed", Version: 1, Title: "Эмбеддинги (пары)",
-			Teaches: "Контрастивное обучение: модель учится класть близкие по смыслу тексты рядом — это поиск и кластеризация, а не генерация.",
-			Kind:    "train",
-			Dataset: DatasetSpec{
-				Formats: []string{"pairs"},
-				Example: `{"anchor":"доставка за 2 часа","positive":"курьер приедет через два часа","negative":"оплата картой"}`,
+			Teaches:      "Контрастивное обучение: модель учится класть близкие по смыслу тексты рядом — это поиск и кластеризация, а не генерация.",
+			Kind:         "train",
+			InputFormats: []string{DatasetFormatPairs},
+			Paths:        ManifestPaths{Dataset: PathRequired, BaseModel: PathRequired},
+			Command: append([]string{"python3", "{{engine_dir}}/embed.py"}, args(
+				"--steps", "{{param:steps}}", "--seq", "{{param:seq}}",
+				"--lr", "{{param:lr}}", "--temperature", "{{param:temperature}}")...),
+			Params: []ParamSpec{
+				{Name: "steps", Title: "Шаги", Type: ParamInt, Default: 100},
+				{Name: "seq", Title: "Длина контекста", Type: ParamInt, Default: 256},
+				{Name: "lr", Title: "Learning rate", Type: ParamNumber, Default: 2e-5},
+				{Name: "temperature", Title: "Температура InfoNCE", Type: ParamNumber, Default: 0.05},
 			},
-			Params:     []ParamSpec{{Name: "steps", Type: ParamInt, Default: 100}},
-			Command:    []string{"python3", "{{script}}", "--dataset", "{{dataset}}", "--base", "{{base_model}}", "--out", "{{out_dir}}"},
-			Artifacts:  []string{"config.json", "model.safetensors"},
-			Docs:       "docs/features/trainer-engines.ru.md#embed",
-			Requires:   Requires{VRAMMB: 6000, GPU: true},
-			StatusNote: "скрипт контрастивного обучения не реализован: нужен /app/train/embed.py",
-		}},
-		plannedEngine{desc: EngineDescriptor{
+			Artifacts: []string{"config.json", "model.safetensors"},
+			Requires:  Requires{VRAMMB: 6000, GPU: true, Script: script("embed.py")},
+			Docs:      "docs/features/trainer-engines.ru.md#embed",
+		},
+		{
 			ID: "classify", Version: 1, Title: "Классификация (голова)",
-			Teaches: "Лёгкий supervised: поверх модели ставится классификационная голова — дешевле генерации, но применимо только к закрытому набору меток.",
-			Kind:    "train",
-			Dataset: DatasetSpec{
-				Formats: []string{"classified"},
-				Example: `{"text":"Курьер опоздал на час","label":"negative"}`,
+			Teaches:      "Лёгкий supervised: поверх модели ставится классификационная голова — дешевле генерации, но применимо только к закрытому набору меток.",
+			Kind:         "train",
+			InputFormats: []string{DatasetFormatClassified},
+			Paths:        ManifestPaths{Dataset: PathRequired, BaseModel: PathRequired},
+			Command: append([]string{"python3", "{{engine_dir}}/classify.py"}, args(
+				"--steps", "{{param:steps}}", "--seq", "{{param:seq}}",
+				"--lr", "{{param:lr}}", "--labels", "{{param:labels}}")...),
+			Params: []ParamSpec{
+				{Name: "steps", Title: "Шаги", Type: ParamInt, Default: 100},
+				{Name: "seq", Title: "Длина контекста", Type: ParamInt, Default: 256},
+				{Name: "lr", Title: "Learning rate", Type: ParamNumber, Default: 2e-5},
+				{Name: "labels", Title: "Метки", Type: ParamString, Default: "",
+					Help: "через запятую; пусто — из данных по алфавиту"},
 			},
-			Params:     []ParamSpec{{Name: "steps", Type: ParamInt, Default: 100}, {Name: "labels", Type: ParamString, Help: "метки через запятую"}},
-			Command:    []string{"python3", "{{script}}", "--dataset", "{{dataset}}", "--base", "{{base_model}}", "--out", "{{out_dir}}"},
-			Artifacts:  []string{"config.json", "model.safetensors"},
-			Docs:       "docs/features/trainer-engines.ru.md#classify",
-			Requires:   Requires{VRAMMB: 6000, GPU: true},
-			StatusNote: "скрипт классификационной головы не реализован: нужен /app/train/classify.py",
-		}},
+			Artifacts: []string{"config.json", "model.safetensors"},
+			Requires:  Requires{VRAMMB: 6000, GPU: true, Script: script("classify.py")},
+			Docs:      "docs/features/trainer-engines.ru.md#classify",
+		},
 	}
-}
-
-// plannedEngine — движок витрины без реализации: отказывает внятно и до
-// постановки задания, а не падением python.
-type plannedEngine struct{ desc EngineDescriptor }
-
-func (p plannedEngine) Descriptor() EngineDescriptor { return p.desc }
-
-func (p plannedEngine) Validate(Settings, PlanRequest) error {
-	return fmt.Errorf("движок %q объявлен, но ещё не реализован: %s", p.desc.ID, p.desc.StatusNote)
-}
-
-func (p plannedEngine) Plan(Settings, PlanRequest) (EnginePlan, error) {
-	return EnginePlan{}, fmt.Errorf("движок %q объявлен, но ещё не реализован: %s", p.desc.ID, p.desc.StatusNote)
-}
-
-func (p plannedEngine) Collect(string) ([]genjob.Artifact, error) {
-	return nil, fmt.Errorf("движок %q не запускается: нет реализации", p.desc.ID)
 }
 
 // expandCommand подставляет плейсхолдеры в argv-шаблон.

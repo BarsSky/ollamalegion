@@ -34,6 +34,9 @@ type engineFixtureR845 struct {
 
 func newEngineFixtureR845(t *testing.T) engineFixtureR845 {
 	t.Helper()
+	// На машине разработчика torch нет: dry-run проверяет python-пакеты, и без
+	// подмены «нет пакетов» перекрыло бы проверяемую логику.
+	stubPythonR846(t)
 	root := t.TempDir()
 	scriptDir := filepath.Join(root, "train")
 	datasets := filepath.Join(root, "datasets")
@@ -43,14 +46,30 @@ func newEngineFixtureR845(t *testing.T) engineFixtureR845 {
 			t.Fatalf("каталог %s: %v", dir, err)
 		}
 	}
-	for _, name := range []string{"sft_qlora.py", "merge_lora.py"} {
-		if err := os.WriteFile(filepath.Join(scriptDir, name), []byte("# stub\n"), 0o644); err != nil {
+	// R851: все скрипты витрины — как в образе trainer:torch.
+	scripts := map[string]string{
+		"sft_qlora.py": "# stub\n", "merge_lora.py": "# stub\n",
+		"sft_full.py": "# stub\n", "dpo.py": "# stub\n", "distill.py": "# stub\n",
+		"pretrain.py": "# stub\n", "embed.py": "# stub\n", "classify.py": "# stub\n",
+	}
+	for name, body := range scripts {
+		if err := os.WriteFile(filepath.Join(scriptDir, name), []byte(body), 0o644); err != nil {
 			t.Fatalf("скрипт %s: %v", name, err)
 		}
 	}
-	demo := `{"messages":[{"role":"user","content":"привет"},{"role":"assistant","content":"здравствуйте"}]}` + "\n"
-	if err := os.WriteFile(filepath.Join(datasets, "demo.jsonl"), []byte(demo), 0o644); err != nil {
-		t.Fatalf("датасет: %v", err)
+	// Датасеты всех форматов: dry-run обязан их распознавать так же, как скрипты.
+	datasetsFixture := map[string]string{
+		"demo.jsonl":         `{"messages":[{"role":"user","content":"привет"},{"role":"assistant","content":"здравствуйте"}]}`,
+		"pair-demo.jsonl":    `{"prompt":"Сколько идёт доставка?","response":"По городу — 2 часа."}`,
+		"pref-demo.jsonl":    `{"prompt":"Сколько идёт доставка?","chosen":"По городу — 2 часа.","rejected":"Не знаю."}`,
+		"pairs-demo.jsonl":   `{"anchor":"доставка за 2 часа","positive":"курьер приедет через два часа","negative":"оплата картой"}`,
+		"labeled-demo.jsonl": `{"text":"Курьер опоздал на час","label":"negative"}`,
+		"text-demo.jsonl":    `{"text":"Доставка по городу занимает два часа. Курьер позвонит заранее."}`,
+	}
+	for name, body := range datasetsFixture {
+		if err := os.WriteFile(filepath.Join(datasets, name), []byte(body+"\n"), 0o644); err != nil {
+			t.Fatalf("датасет %s: %v", name, err)
+		}
 	}
 	// Прогон с адаптером: с него можно лить адаптер в базу.
 	jobDir := filepath.Join(runs, "job-a")
@@ -78,6 +97,7 @@ func newEngineFixtureR845(t *testing.T) engineFixtureR845 {
 		Python:      "python3",
 		Script:      filepath.Join(scriptDir, "sft_qlora.py"),
 		DatasetsDir: datasets,
+		ModelsDir:   filepath.Join(root, "models"),
 		RunsDir:     runs,
 		BaseModel:   model,
 		Steps:       50,
@@ -114,17 +134,18 @@ func TestR845_RegistryList(t *testing.T) {
 			t.Errorf("%s: статус %q, ожидался ready (скрипты в фикстуре есть)", id, got)
 		}
 	}
+	// R851: шесть движков реализованы — скрипты в фикстуре, значит ready.
 	for _, id := range []string{"sft-full", "dpo", "distill", "pretrain", "embed", "classify"} {
 		d, ok := byID[id]
 		if !ok {
-			t.Errorf("планируемый движок %s отсутствует в витрине", id)
+			t.Errorf("движок %s отсутствует в витрине", id)
 			continue
 		}
-		if d.Status != EnginePlanned {
-			t.Errorf("%s: статус %q, ожидался planned", id, d.Status)
+		if d.Status != EngineReady || d.Custom {
+			t.Errorf("%s: статус %q custom=%v, ожидался ready и не свой", id, d.Status, d.Custom)
 		}
-		if d.StatusNote == "" {
-			t.Errorf("%s: planned без объяснения, чего не хватает", id)
+		if len(d.Artifacts) == 0 || len(d.Params) == 0 {
+			t.Errorf("%s: витрина без артефактов/параметров", id)
 		}
 	}
 	if reg.ActiveID() != DefaultEngineID {
@@ -272,23 +293,131 @@ func TestR845_MergeValidation(t *testing.T) {
 	}
 }
 
-func TestR845_DryRunPlannedEngine(t *testing.T) {
+// TestR851_BuiltinEnginesDryRun — каждый из шести движков собирает argv на
+// своём формате данных. Это то, что раньше было «планируемым»: теперь dry-run
+// обязан не только не падать, но и назвать правильный скрипт и параметры.
+func TestR851_BuiltinEnginesDryRun(t *testing.T) {
 	fx := newEngineFixtureR845(t)
 	reg := NewRegistry(fx.settings)
-	for _, id := range []string{"dpo", "sft-full", "embed"} {
-		res := reg.DryRun(context.Background(), id, map[string]any{"dataset": "demo"})
-		if res.OK || len(res.Problems) == 0 {
-			t.Errorf("%s: dry-run обещает запуск: %+v", id, res)
-		}
-		if !strings.Contains(strings.Join(res.Problems, " "), "не реализован") {
-			t.Errorf("%s: причина не названа: %v", id, res.Problems)
-		}
+
+	cases := []struct {
+		id      string
+		dataset string
+		kind    string
+		argv    []string
+	}{
+		{"sft-full", "demo", "train", []string{"sft_full.py", "--lr", "1e-05"}},
+		{"dpo", "pref-demo", "train", []string{"dpo.py", "--beta", "0.1"}},
+		{"distill", "demo", "train", []string{"distill.py", "--teacher"}},
+		{"pretrain", "text-demo", "train", []string{"pretrain.py", "--seq", "1024"}},
+		{"embed", "pairs-demo", "train", []string{"embed.py", "--temperature", "0.05"}},
+		{"classify", "labeled-demo", "train", []string{"classify.py", "--labels"}},
 	}
-	if res := reg.DryRun(context.Background(), "nope", nil); res.OK || len(res.Problems) == 0 || !strings.Contains(res.Problems[0], "sft-qlora") {
+	for _, c := range cases {
+		t.Run(c.id, func(t *testing.T) {
+			body := map[string]any{"dataset": c.dataset}
+			if c.id == "distill" {
+				body["teacher"] = "Qwen/Qwen3.5-4B"
+			}
+			res := reg.DryRun(context.Background(), c.id, body)
+			if !res.OK {
+				t.Fatalf("dry-run: %+v", res)
+			}
+			argv := strings.Join(res.Plan.Argv, " ")
+			for _, want := range append(c.argv, "--dataset", "--base", "--out") {
+				if !strings.Contains(argv, want) {
+					t.Errorf("argv не содержит %q: %v", want, res.Plan.Argv)
+				}
+			}
+			if res.Plan.DatasetPath == "" {
+				t.Error("в плане нет пути датасета")
+			}
+			// Скрипт в argv обязан существовать и лежать в каталоге скриптов:
+			// живая проверка в образе поймала «/sft_full.py» (engine_dir пустой).
+			scriptSeen := false
+			for _, arg := range res.Plan.Argv {
+				if !strings.HasSuffix(arg, ".py") {
+					continue
+				}
+				scriptSeen = true
+				if _, statErr := os.Stat(arg); statErr != nil {
+					t.Errorf("скрипт из argv не существует: %s", arg)
+				}
+				if filepath.Dir(arg) != filepath.Dir(fx.settings.Script) {
+					t.Errorf("скрипт не в каталоге образа: %s", arg)
+				}
+			}
+			if !scriptSeen {
+				t.Error("в argv нет скрипта")
+			}
+			// Пакеты у части движков объявлены: на машине разработчика torch нет,
+			// поэтому проверка подменена (см. stubPythonR846 в фикстуре).
+		})
+	}
+
+	// distill без учителя — отказ с объяснением, а не пустой --teacher в argv.
+	res := reg.DryRun(context.Background(), "distill", map[string]any{"dataset": "demo"})
+	if res.OK || !strings.Contains(strings.Join(res.Problems, " "), "teacher") {
+		t.Errorf("distill без учителя: %+v", res)
+	}
+	// dpo на SFT-датасете — отказ до загрузки модели.
+	res = reg.DryRun(context.Background(), "dpo", map[string]any{"dataset": "demo"})
+	if res.OK || !strings.Contains(strings.Join(res.Problems, " "), "preference") {
+		t.Errorf("dpo на messages: %+v", res)
+	}
+	// Неизвестный движок — список доступных.
+	if res := reg.DryRun(context.Background(), "nope", nil); res.OK ||
+		!strings.Contains(res.Problems[0], "sft-qlora") {
 		t.Errorf("неизвестный движок: %+v", res)
 	}
 }
 
+// TestR851_DatasetFormatsDetected — воркер распознаёт preference/pairs/classified
+// так же, как скрипты образа: иначе dry-run отвергал бы корректные данные.
+func TestR851_DatasetFormatsDetected(t *testing.T) {
+	fx := newEngineFixtureR845(t)
+	cases := map[string]string{
+		"pref-demo.jsonl":    DatasetFormatPreference,
+		"pairs-demo.jsonl":   DatasetFormatPairs,
+		"labeled-demo.jsonl": DatasetFormatClassified,
+		"text-demo.jsonl":    DatasetFormatText,
+		"pair-demo.jsonl":    DatasetFormatPrompt,
+		"demo.jsonl":         DatasetFormatMessages,
+	}
+	for file, want := range cases {
+		info, err := inspectDataset(filepath.Join(fx.settings.DatasetsDir, file))
+		if err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
+		if info.Format != want {
+			t.Errorf("%s: формат %q, ожидался %q", file, info.Format, want)
+		}
+		if info.Valid == 0 {
+			t.Errorf("%s: ни одной пригодной строки", file)
+		}
+	}
+}
+
+// TestR851_MissingBuiltinScriptIsVisible — скрипт не доложен в образ: движок
+// обязан стать missing_script, а задание — отказать 503, а не падать python.
+func TestR851_MissingBuiltinScriptIsVisible(t *testing.T) {
+	fx := newEngineFixtureR845(t)
+	if err := os.Remove(filepath.Join(filepath.Dir(fx.settings.Script), "embed.py")); err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry(fx.settings)
+	desc, ok := reg.Get("embed")
+	if !ok {
+		t.Fatal("движок пропал из реестра")
+	}
+	if desc.Status != EngineMissingScript {
+		t.Fatalf("статус %q, ожидался missing_script", desc.Status)
+	}
+	_, err := reg.Factory()(map[string]any{"engine": "embed", "dataset": "pairs-demo"})
+	if KindOfRefuse(err) != "engine_not_ready" {
+		t.Errorf("задание на движок без скрипта: %v", err)
+	}
+}
 func TestR845_DryRunWarnsInactiveEngine(t *testing.T) {
 	fx := newEngineFixtureR845(t)
 	reg := NewRegistry(fx.settings)
@@ -484,10 +613,12 @@ func TestR847_FactoryPicksEngineFromBody(t *testing.T) {
 		t.Errorf("неизвестный движок: %v", err)
 	}
 
-	// Неготовый движок (planned) — отказ гейта, а не «тихо активный».
+	// R851: dpo теперь реализован, поэтому без датасета отказ другой — «нужен
+	// dataset». Гейт engine_not_ready проверяется отдельно в
+	// TestR851_MissingBuiltinScriptIsVisible.
 	_, err = reg.Factory()(map[string]any{"engine": "dpo"})
-	if KindOfRefuse(err) != "engine_not_ready" {
-		t.Errorf("планируемый движок: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "dataset") {
+		t.Errorf("dpo без датасета: %v", err)
 	}
 }
 
@@ -499,6 +630,7 @@ func KindOfRefuse(err error) string {
 	}
 	return ""
 }
+
 // TestR849_ScriptRecordsCanonicalEngineID — run.json прогона обязан называть
 // движок тем же id, что реестр (sft-qlora). Иначе один прогон описан двумя
 // именами («qlora» в run.json, «sft-qlora» в витрине и карточке), и «чем

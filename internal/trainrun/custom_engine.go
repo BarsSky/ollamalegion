@@ -348,17 +348,19 @@ func knownDatasetFormat(f string) bool {
 }
 
 // customEngine — движок из манифеста.
-type customEngine struct {
+type manifestEngine struct {
 	s    Settings
 	dir  string
 	m    EngineManifest
 	hash string
 	raw  []byte
+	// builtin — движок объявлен в образе, а не оператором (в витрине без пометки «свой»).
+	builtin bool
 }
 
 // Descriptor — карточка витрины. Скрипт (если объявлен) считается от каталога
 // движка: манифест переносим между стендами, абсолютный путь сломал бы это.
-func (e *customEngine) Descriptor() EngineDescriptor {
+func (e *manifestEngine) Descriptor() EngineDescriptor {
 	desc := EngineDescriptor{
 		ID:           e.m.ID,
 		Version:      e.m.Version,
@@ -371,7 +373,7 @@ func (e *customEngine) Descriptor() EngineDescriptor {
 		Artifacts:    e.m.Artifacts,
 		Docs:         e.m.Docs,
 		Requires:     e.m.Requires,
-		Custom:       true,
+		Custom:       !e.builtin,
 		ManifestHash: e.hash,
 	}
 	if desc.Kind == "" {
@@ -384,39 +386,47 @@ func (e *customEngine) Descriptor() EngineDescriptor {
 }
 
 // StatusNoteFor — примечание для витрины: свой движок и его манифест.
-func (e *customEngine) StatusNoteFor() string {
+func (e *manifestEngine) StatusNoteFor() string {
 	return "свой движок из манифеста " + filepath.Join(e.dir, ManifestName)
 }
 
 // ManifestHash — sha256 канонизированного манифеста. Пишется в каталог
 // прогона: «чем считали» должно быть воспроизводимо даже если файл потом
 // поменяли.
-func (e *customEngine) ManifestHash() string { return e.hash }
+func (e *manifestEngine) ManifestHash() string { return e.hash }
 
 // Validate — проверка до постановки задания: данные, пути, значения параметров.
 // Пакеты python здесь НЕ проверяются (это стоит секунды) — их проверяет dry-run.
-func (e *customEngine) Validate(s Settings, req PlanRequest) error {
+func (e *manifestEngine) Validate(s Settings, req PlanRequest) error {
 	_, err := e.plan(s, req, false)
 	return err
 }
 
 // CheckPackages — проверка python-пакетов для dry-run (стоит секунды, поэтому
 // не в Validate: то вызывается и на постановке задания).
-func (e *customEngine) CheckPackages(s Settings) error {
+func (e *manifestEngine) CheckPackages(s Settings) error {
 	return checkPythonPackages(s, e.m.Requires.PythonPackages)
 }
 
 // Plan — план запуска.
-func (e *customEngine) Plan(s Settings, req PlanRequest) (EnginePlan, error) {
+func (e *manifestEngine) Plan(s Settings, req PlanRequest) (EnginePlan, error) {
 	return e.plan(s, req, false)
 }
 
-func (e *customEngine) plan(s Settings, req PlanRequest, withPackages bool) (EnginePlan, error) {
+func (e *manifestEngine) plan(s Settings, req PlanRequest, withPackages bool) (EnginePlan, error) {
 	body := req.Body
 	desc := e.Descriptor()
+	// engine_dir: у своего движка — его каталог, у встроенного каталога нет —
+	// берём каталог скрипта. Иначе {{engine_dir}} подставил бы пустое значение и
+	// argv указывал бы на «/sft_full.py» (найдено проверкой dry-run в образе:
+	// путь существовал только в Requires.Script, а команда шла в корень).
+	engineDir := e.dir
+	if engineDir == "" && e.builtin {
+		engineDir = filepath.Dir(e.m.Requires.Script)
+	}
 	values := map[string]string{
 		PlaceholderOutDir:    req.OutDir,
-		PlaceholderEngineDir: e.dir,
+		PlaceholderEngineDir: engineDir,
 	}
 
 	datasetPath, datasetFormat, err := e.resolveDataset(s, body)
@@ -454,6 +464,18 @@ func (e *customEngine) plan(s Settings, req PlanRequest, withPackages bool) (Eng
 	if err != nil {
 		return EnginePlan{}, fmt.Errorf("движок %q: %w", e.m.ID, err)
 	}
+	// Проверка собранного argv: скрипт, на который он указывает, обязан
+	// существовать. Без неё опечатка в шаблоне (или пустой engine_dir) даёт
+	// «python: can't open file» уже внутри прогона — ровно этот дефект dry-run в
+	// образе и поймал.
+	for _, arg := range argv {
+		if !strings.HasSuffix(strings.ToLower(arg), ".py") || !isAbsoluteAnyOS(arg) {
+			continue
+		}
+		if _, statErr := os.Stat(arg); statErr != nil {
+			return EnginePlan{}, fmt.Errorf("движок %q: скрипт из команды не найден: %s", e.m.ID, arg)
+		}
+	}
 	artifacts := append([]string(nil), e.m.Artifacts...)
 	// Копия манифеста в каталоге задания — обязательный артефакт своего движка:
 	// без неё «воспроизвести прогон» невозможно, а манифест на диске могли
@@ -474,7 +496,7 @@ func (e *customEngine) plan(s Settings, req PlanRequest, withPackages bool) (Eng
 
 // resolveDataset — данные движка: та же проверка корня, что у встроенного
 // прогона (resolveDataset), плюс режим «данные не нужны».
-func (e *customEngine) resolveDataset(s Settings, body map[string]any) (path, format string, err error) {
+func (e *manifestEngine) resolveDataset(s Settings, body map[string]any) (path, format string, err error) {
 	mode := e.m.Paths.Dataset
 	if mode == "" {
 		mode = PathOptional
@@ -512,7 +534,7 @@ func (e *customEngine) resolveDataset(s Settings, body map[string]any) (path, fo
 }
 
 // resolveBase — база: каталог внутри TRAINER_MODELS_DIR или HF repo id.
-func (e *customEngine) resolveBase(s Settings, body map[string]any) (string, error) {
+func (e *manifestEngine) resolveBase(s Settings, body map[string]any) (string, error) {
 	mode := e.m.Paths.BaseModel
 	if mode == "" {
 		mode = PathNone
@@ -542,7 +564,7 @@ func (e *customEngine) resolveBase(s Settings, body map[string]any) (string, err
 }
 
 // Collect — артефакты по манифесту (run.json обязателен, как у всех движков).
-func (e *customEngine) Collect(runDir string) ([]genjob.Artifact, error) {
+func (e *manifestEngine) Collect(runDir string) ([]genjob.Artifact, error) {
 	return collectArtifacts(runDir, append(append([]string(nil), e.m.Artifacts...), "engine-manifest.json"))
 }
 
@@ -743,7 +765,7 @@ var runPythonCheck = func(python, code string) error {
 // движки — опциональные данные оператора, и один кривой файл не должен
 // останавливать обучение. Но и молчать нельзя: проблемы возвращаются списком и
 // видны в /api/train/engines.
-func LoadCustomEngines(dir string, s Settings) ([]*customEngine, []string) {
+func LoadCustomEngines(dir string, s Settings) ([]*manifestEngine, []string) {
 	if strings.TrimSpace(dir) == "" {
 		return nil, nil
 	}
@@ -755,7 +777,7 @@ func LoadCustomEngines(dir string, s Settings) ([]*customEngine, []string) {
 		return nil, []string{fmt.Sprintf("каталог своих движков %s не читается: %v", dir, err)}
 	}
 	var (
-		engines  []*customEngine
+		engines  []*manifestEngine
 		problems []string
 	)
 	for _, entry := range entries {
@@ -790,7 +812,7 @@ func LoadCustomEngines(dir string, s Settings) ([]*customEngine, []string) {
 			}
 			continue
 		}
-		engines = append(engines, &customEngine{
+		engines = append(engines, &manifestEngine{
 			s:    s,
 			dir:  engineDir,
 			m:    m,

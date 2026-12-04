@@ -99,6 +99,13 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 			// Ноль в этих полях читается как «потолок неизвестен», то есть
 			// «заявить больше нельзя», — противоположное смыслу отказа.
 			ceilings := p.ceilingNumbersForR664(backendID, modelName)
+			if v.ClientWindowExceeded {
+				body := clientWindowExceededBodyR858(
+					modelName, backendID, v.ClientWindow, v.Estimated, v.Required,
+					v.Loaded, v.Available, v.Loaded, p.workerMaxNCtxFor(backendID),
+					p.loadedSlotsNCtx(backendID, modelName))
+				return bodyBuf, false, body, http.StatusRequestEntityTooLarge
+			}
 			return bodyBuf, false,
 				contextWindowExhaustedBodyR664(windowRejectNumbersR664{
 					BackendID:          backendID,

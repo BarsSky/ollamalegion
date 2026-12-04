@@ -93,6 +93,11 @@ type growthVerdictR301 struct {
 	// 413 context_window_exhausted_no_growth_request с числами (Required —
 	// минимум к заявке, Available — потолок на клиента).
 	Refuse bool
+	// R858: отказ именно по ЯВНО заявленному клиентскому окну (а не по
+	// загруженному). Тогда handler обязан отдать client_context_window_exceeded
+	// с client_window/loaded/model_max, а не context_window_exhausted.
+	ClientWindowExceeded bool
+	ClientWindow         int
 
 	Estimated int // оценка промпта
 	Loaded    int // окно ОДНОГО слота загруженной модели
@@ -131,6 +136,12 @@ func (v growthVerdictR301) decided() bool { return v.Defer || v.Served || v.Refu
 // вердикт в транспортное действие. Исторический расчёт остался ниже
 // (growthVerdictLegacyR301) и работает при флаге 0 — это и есть путь отката.
 func (p *Proxy) growthVerdictR301(rid, backendID, model string, body []byte, path string, streaming bool) growthVerdictR301 {
+	// R858: клиентский предел проверяется ДО R301/R664. Cline (stream=true)
+	// иначе получал R664-отказ на загруженном 131072, хотя его окно — 65356, и
+	// не узнавал, что переполнил СВОЁ окно.
+	if v, ok := p.clientWindowVerdictR858(rid, backendID, model, body, path, streaming); ok {
+		return v
+	}
 	mode := windowUnifiedModeR493()
 	if mode == windowUnifiedOffR493 {
 		return p.growthVerdictLegacyR301(rid, backendID, model, body, path, streaming)
@@ -149,6 +160,54 @@ func (p *Proxy) growthVerdictR301(rid, backendID, model string, body []byte, pat
 			windowVerdictKindLegacyR493(legacy), mustWindowDecisionR493(unified))
 	}
 	return legacy
+}
+
+// clientWindowVerdictR858 — ранний вердикт «промпт не влезает в явно
+// заявленное клиентское окно». nil/false = проверка не применима (нет num_ctx,
+// нет точного подсчёта, или промпт влезает).
+func (p *Proxy) clientWindowVerdictR858(rid, backendID, model string, body []byte, path string, streaming bool) (growthVerdictR301, bool) {
+	if p == nil || len(body) == 0 {
+		return growthVerdictR301{}, false
+	}
+	requested := ExtractNumCtxFromBody(body)
+	if requested <= 0 {
+		return growthVerdictR301{}, false
+	}
+	clientWindow := requested
+	if cap := p.workerMaxNCtxFor(backendID); cap > 0 && clientWindow > cap {
+		clientWindow = cap
+	}
+	meta := p.extractRequestMeta(body, path)
+	if meta == nil || meta.PromptTokensSource != "tokenizer" || meta.EstimatedPromptTokens <= 0 {
+		return growthVerdictR301{}, false
+	}
+	required := minDeclarableWindowR664(meta.EstimatedPromptTokens)
+	if required <= clientWindow {
+		return growthVerdictR301{}, false
+	}
+	loaded := p.loadedPerSeqNCtx(backendID, model)
+	_, modelMax := p.modelContextInfo(model)
+	v := growthVerdictR301{
+		RID:                  rid,
+		Refuse:               true,
+		ClientWindowExceeded: true,
+		ClientWindow:         clientWindow,
+		Estimated:            meta.EstimatedPromptTokens,
+		Loaded:               loaded,
+		Needed:               required,
+		Required:             required,
+		Available:            modelMax,
+		Streaming:            streaming,
+	}
+	logger.Get().Warnw("R858: prompt exceeds client-declared window — decline before R301/R664",
+		"request_id", rid, "backend", backendID, "model", model,
+		"path", path, "streaming", streaming,
+		"client_window_tokens", clientWindow,
+		"loaded_window_tokens", loaded,
+		"prompt_tokens", meta.EstimatedPromptTokens,
+		"required_window_tokens", required,
+		"max_supported", modelMax)
+	return v, true
 }
 
 // mustWindowDecisionR493 — восстановить решение из вердикта для строки лога

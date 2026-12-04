@@ -521,9 +521,12 @@ func TestRunPreflight_Reload_Success(t *testing.T) {
 	if mock.calls.Load() != 1 {
 		t.Errorf("expected 1 reload call, got %d", mock.calls.Load())
 	}
-	// lastKnownNCtx должен обновиться.
-	if got := coord.LastKnownNCtx("b1"); got != res.TargetNCtx {
-		t.Errorf("expected lastKnownNCtx=%d, got %d", res.TargetNCtx, got)
+	// lastKnownNCtx должен обновиться ФАКТОМ из ответа воркера (R771), а не
+	// планом: mock возвращает context_size=65536 при запросе 50000. R857
+	// запрещает подменять факт планом — иначе урезанное воркером окно
+	// (CPPWORKER_MAX_N_CTX) записывалось бы как запрошенное.
+	if got := coord.LastKnownNCtx("b1"); got != 65536 {
+		t.Errorf("expected lastKnownNCtx=65536 (факт из ответа), got %d", got)
 	}
 }
 

@@ -435,8 +435,12 @@ type NCtxBackendState struct {
 	// совпадения с requested* полями в RequestMeta.
 	CurrentKvCacheType string // "f16"/"q8_0"/"q4_0" — "" = unknown
 
-	CurrentNCtx     int // lastKnownNCtx из координатора
-	MaxVRAMNCtx     int // из cppworker metrics (0 = unknown ИЛИ веса не влезают — см. VRAMKnown)
+	CurrentNCtx int // lastKnownNCtx из координатора
+	MaxVRAMNCtx int // из cppworker metrics (0 = unknown ИЛИ веса не влезают — см. VRAMKnown)
+	// R857 (2026-12-04): жёсткий потолок окна воркера (CPPWORKER_MAX_N_CTX) из
+	// /api/models. 0 = не задан / поллер ещё не видел воркер. Это НЕ оценка
+	// памяти: воркер не поднимет окно выше, даже если VRAM позволяет.
+	WorkerMaxNCtx   int
 	ModelMaxContext int // из GGUF metadata (0 = unknown)
 	// R83 §9.2 (2026-09-26): различает два смысла нуля в MaxVRAMNCtx.
 	//

@@ -305,6 +305,10 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 	var data struct {
 		Count       int `json:"count"`
 		MaxVRAMNCtx int `json:"max_vram_n_ctx"`
+		// R857 (2026-12-04): жёсткий потолок окна воркера (CPPWORKER_MAX_N_CTX).
+		// 0 = не задан. Нужен preflight, чтобы не планировать reload выше
+		// потолка и не ждать полную перезагрузку ради already_loaded.
+		MaxNCtx int `json:"max_n_ctx"`
 		// R593 (2026-11-19): «тень» резерва VRAM из /api/models — потолок окна с
 		// резервом под compute-buffer и размер резерва. Решения по окну НЕ меняют
 		// (решение владельца: сначала показать), нужны карточке бэкенда в WebUI,
@@ -635,6 +639,9 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 	}
 	lm.LoadedModels = loadedModels
 	lm.MaxVRAMNCtx = data.MaxVRAMNCtx
+	// R857: жёсткий потолок окна воркера. Обновляем из каждого полла: оператор
+	// может поднять CPPWORKER_MAX_N_CTX и перезапустить воркер.
+	lm.MaxNCtx = data.MaxNCtx
 	// R593: «тень» резерва VRAM — справочные числа для карточки бэкенда.
 	lm.MaxVRAMNCtxUnreserved = data.MaxVRAMNCtxUnreserved
 	lm.VRAMReserveMB = data.VRAMReserveMB

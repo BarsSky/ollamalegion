@@ -58,6 +58,15 @@ func (p *Proxy) triggerBackgroundGrowthR664(e queuedGrowthR664) growthRunR664 {
 	// планировался «рост», воркер отвечал already_loaded. Урезаем цель до
 	// потолка; если она не больше загруженного окна — заявка больше не нужна.
 	target := e.target
+	// R857 (2026-12-04): сначала потолок воркера из /api/models. Он не зависит
+	// от того, успел ли балансер выучить потолок по факту загрузки (R856), и
+	// действует с первого запроса после старта.
+	if cap := p.workerMaxNCtxFor(e.backendID); cap > 0 && target > cap {
+		logger.Get().Infow("R857: заявка на рост окна урезана до потолка воркера (CPPWORKER_MAX_N_CTX)",
+			"backend", e.backendID, "model", e.model,
+			"requested_n_ctx", target, "ceiling_n_ctx", cap)
+		target = cap
+	}
 	if cap, ok := p.nctxCappedFor(e.backendID, e.model); ok && cap > 0 && target > cap {
 		logger.Get().Infow("R856: заявка на рост окна урезана до потолка воркера",
 			"backend", e.backendID, "model", e.model,

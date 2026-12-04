@@ -95,6 +95,11 @@ func collectInfoStatus() map[string]interface{} {
 
 	status["load_wait_limit_sec"] = loadWaitMaxR303().Seconds()
 	status["load_stale_after_sec"] = loadStaleAfterR303().Seconds()
+	// R857 (2026-12-04): жёсткий потолок окна загрузки (CPPWORKER_MAX_N_CTX).
+	// Балансер читает его из /api/models (поллер), а /api/info оставляет
+	// оператору видимое число: «почему клиент просит 65536, а модель встаёт
+	// на 32768» без похода в env контейнера. 0 = потолок не задан.
+	status["max_n_ctx"] = maxNCtxCapR833()
 	// R135 (2026-10-16): несовпадение CUDA-арок образа и карт. Причина видна
 	// ЗАРАНЕЕ и одним полем, а не выясняется по стеку SIGABRT: на карте, чьей
 	// архитектуры нет в образе, первое же ядро убивает процесс вместе с

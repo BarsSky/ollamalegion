@@ -307,6 +307,35 @@ func DecidePreflight(meta *RequestMeta, state *NCtxBackendState, cfg NCtxReloadC
 			"loaded_per_seq_n_ctx", state.effectivePerSeqNCtx())
 	}
 
+	// (2b) R857 (2026-12-04): потолок окна ВОРКЕРА — не предложение, а факт.
+	//
+	// ЖИВОЙ ДЕФЕКТ (стенд 8 ГБ, Cline прислал num_ctx=65356). Балансер видел
+	// профиль с contextLengthMax=131072, планировал reload до 65536 и ждал его
+	// 85 с. cppworker в это время применял CPPWORKER_MAX_N_CTX=32768 (R833),
+	// отвечал already_loaded, а запрос с промптом 32751 всё равно получал 413:
+	// 32751 + минимальный вывод 512 не влезает в 32768. То есть клиент платил
+	// полную перезагрузку за отказ, который был известен ДО неё.
+	//
+	// Правило: заявку клиента выше потолка воркера урезаем до потолка, а не
+	// отвергаем. Клиенты вроде Cline всегда присылают num_ctx=65536 независимо
+	// от реальной длины промпта; отказ по заявке сломал бы КАЖДЫЙ короткий ход.
+	// Если промпт в потолок не влезает — cppworker ответит 413 сразу (до
+	// prefill), без unload+load; это его работа, а не повод перезагружаться.
+	//
+	// Если поллер ещё не видел /api/models (WorkerMaxNCtx=0) — прежнее
+	// поведение: сначала reload, потолок выяснится по факту (R856 запомнит).
+	if cap := state.WorkerMaxNCtx; cap > 0 && reqWindow > cap {
+		logger.Get().Infow("R857: заявленное окно урезано до потолка воркера",
+			"request_id", meta.RequestID,
+			"backend_id", state.BackendID,
+			"model", meta.ModelName,
+			"requested_per_client", reqWindow,
+			"worker_max_n_ctx", cap,
+			"loaded_per_seq_n_ctx", state.effectivePerSeqNCtx(),
+			"why", "воркер не поднимет окно выше CPPWORKER_MAX_N_CTX; reload выше потолка — это полная перезагрузка ради already_loaded")
+		reqWindow = cap
+	}
+
 	// (3) Модель не загружена — грузим её окном клиента. Решение о загрузке
 	// принимает cppworker (ensureModelLoaded получает num_ctx запроса), поэтому
 	// здесь именно NoOp: «проксируй запрос как есть».

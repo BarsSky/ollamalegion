@@ -209,10 +209,16 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 						entry.err = err
 						return
 					}
-					// Reload успешен — обновляем lastKnownNCtx.
-					c.SetLastKnownNCtx(backendID, decision.TargetNCtx)
+					// Reload успешен. R857: НЕ перезаписываем LastKnownNCtx планом —
+					// DoReload уже записал ФАКТИЧЕСКОЕ окно из ответа воркера
+					// (R505/R771). План мог быть урезан воркером
+					// (CPPWORKER_MAX_N_CTX), и подмена факта планом давала
+					// «loaded 65536» при реальных 32768 → ложный preflight-NoOp
+					// и 413 уже на первом запросе. План записывается только
+					// если DoReload не оставил факта (старый/мок-клиент).
+					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
 					logger.Get().Infow("preflight: async reload succeeded",
-						"backend_id", backendID, "new_n_ctx", decision.TargetNCtx)
+						"backend_id", backendID, "actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx)
 					c.ResetCycleCounter(backendID)
 				})
 				if !startedNew {
@@ -238,9 +244,10 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 							"backend_id", backendID, "error", err)
 						return
 					}
-					c.SetLastKnownNCtx(backendID, decision.TargetNCtx)
+					// R857: факт из DoReload, не план (см. комментарий выше).
+					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
 					logger.Get().Infow("preflight: async reload succeeded",
-						"backend_id", backendID, "new_n_ctx", decision.TargetNCtx)
+						"backend_id", backendID, "actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx)
 					c.ResetCycleCounter(backendID)
 				}()
 			}
@@ -263,11 +270,15 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 				}
 				waitStart := time.Now()
 				if waitErr := c.WaitReloadDone(backendID, modelName, waitArg); waitErr == nil {
-					c.SetLastKnownNCtx(backendID, decision.TargetNCtx)
+					// R857: фактическое окно уже записал DoReload; план не
+					// перезаписывает факт (воркер мог урезать по
+					// CPPWORKER_MAX_N_CTX). Иначе wait-serve отдаёт запрос с
+					// «known 65536» при реальных 32768 → 413 от воркера.
+					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
 					c.ResetCycleCounter(backendID)
 					logger.Get().Infow("preflight: async reload finished while client waited, serving request",
 						"backend_id", backendID, "model", modelName,
-						"new_n_ctx", decision.TargetNCtx,
+						"actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx,
 						"waited_ms", time.Since(waitStart).Milliseconds(),
 						"wait_max_sec", int(wait.Seconds()))
 					// Тот же контракт, что у sync reload: caller продолжает
@@ -347,15 +358,30 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 				EstimatedRetryAfter: 30,
 			}, nil
 		}
-		// Reload успешен — обновляем lastKnownNCtx.
-		c.SetLastKnownNCtx(backendID, decision.TargetNCtx)
+		// R857: DoReload уже записал фактическое окно; план не подменяет факт.
+		actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
 		logger.Get().Infow("preflight: reload succeeded",
-			"backend_id", backendID, "new_n_ctx", decision.TargetNCtx)
+			"backend_id", backendID, "actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx)
 		// Reset cycle counter (если был)
 		c.ResetCycleCounter(backendID)
 		return &PreflightResult{Decision: PreflightReload, TargetNCtx: decision.TargetNCtx}, nil
 	}
 	return &PreflightResult{Decision: PreflightNoOp}, nil
+}
+
+// seedLastKnownNCtxIfUnsetR857 — страховка для путей, где DoReload не оставил
+// факт (старый HTTP-клиент/мок в тестах): записывает план, только если окно
+// вообще неизвестно. Если факт есть — возвращает его и НЕ перезаписывает планом.
+//
+// R857: воркер может применить окно меньше запрошенного (CPPWORKER_MAX_N_CTX),
+// и plan.TargetNCtx != фактическое. План, записанный поверх факта, даёт ложный
+// preflight-NoOp на следующем запросе и 413 от воркера.
+func (c *NCtxReloadCoordinator) seedLastKnownNCtxIfUnsetR857(backendID string, planned int) int {
+	if actual := c.LastKnownNCtx(backendID); actual > 0 {
+		return actual
+	}
+	c.SetLastKnownNCtx(backendID, planned)
+	return planned
 }
 
 // RoundUpPow2 — публичный алиас для roundUpPow2 (нужен в других пакетах).

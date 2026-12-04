@@ -365,6 +365,8 @@ func (lr *LlamaCppRouter) collectPreflightState(backendID, model string) *NCtxBa
 		if lm, ok := mm.SnapshotLlamaCppMetrics(backendID); ok && lm != nil {
 			state.MaxFeasibleContext = lm.MaxFeasibleContext
 			state.GGUFMaxContext = lm.GGUFMaxContext
+			// R857: жёсткий потолок окна воркера (CPPWORKER_MAX_N_CTX).
+			state.WorkerMaxNCtx = lm.MaxNCtx
 			// R83 §9.2: различать «VRAM неизвестна» и «веса не влезают».
 			state.VRAMKnown = lm.VramKnown
 			state.AvailableVRAMMB = lm.AvailableVRAMMB

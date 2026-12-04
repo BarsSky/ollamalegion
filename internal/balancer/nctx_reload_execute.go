@@ -202,6 +202,14 @@ func (p *Proxy) executeAsyncReload(backendID, modelName string, requestedNCtx in
 			"requested_total_n_ctx", requestedNCtx, "ceiling_n_ctx", cap)
 		requestedNCtx = cap
 	}
+	// R857: тот же потолок, но из /api/models — действует до первого факта
+	// загрузки (nctxCappedFor узнаёт потолок только ПОСЛЕ урезанной загрузки).
+	if cap := p.workerMaxNCtxFor(backendID); cap > 0 && requestedNCtx > cap {
+		logger.Get().Infow("R857: цель reload урезана до потолка воркера (CPPWORKER_MAX_N_CTX)",
+			"backend", backendID, "model", modelName,
+			"requested_total_n_ctx", requestedNCtx, "ceiling_n_ctx", cap)
+		requestedNCtx = cap
+	}
 
 	// R271 (2026-10-29): НЕ выгружать модель под чужим активным стримом.
 	//

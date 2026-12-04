@@ -41,6 +41,13 @@ type runInferencePreflightArgs struct {
 	model      string
 	backendID  string
 	backendURL string // полный http(s)://host:port для POST /api/models/reload
+	// bodyOut — R857: сюда возвращается тело, приведённое к потолку окна
+	// воркера (CPPWORKER_MAX_N_CTX). Без этого клиентский num_ctx=65536
+	// оставался в теле, и cppworker на инференсе запускал свой auto-tune:
+	// просил 65536 при загруженных 32768, обрывал запрос
+	// («empty_upstream_stream») вместо ответа в загруженном окне.
+	// nil = вызывающий не просит подмену (старые тесты).
+	bodyOut *[]byte
 }
 
 // runInferencePreflight — единая точка входа для роутеров. Возвращает:
@@ -80,6 +87,21 @@ func (lr *LlamaCppRouter) runInferencePreflight(args runInferencePreflightArgs) 
 	state := lr.collectPreflightState(args.backendID, args.model)
 	if state == nil {
 		return false, nil
+	}
+
+	// R857 (2026-12-04): тело запроса не должно нести num_ctx выше потолка
+	// воркера. Клиенты вроде Cline всегда присылают 65536; preflight урезает
+	// решение до CPPWORKER_MAX_N_CTX, но БЕЗ этой правки воркер получал
+	// num_ctx=65536 при загруженных 32768 и на инференсе запускал свой
+	// AutoTuneNCtx, который обрывал ход (`empty_upstream_stream`), вместо того
+	// чтобы обслужить в загруженном окне. Правим тело ЗДЕСЬ, до RunPreflight,
+	// и возвращаем его вызывающему через bodyOut.
+	if patched := lr.proxy.clampRequestBodyToWorkerCapR857(
+		args.body, args.backendID, meta, state.WorkerMaxNCtx); len(patched) > 0 {
+		args.body = patched
+		if args.bodyOut != nil {
+			*args.bodyOut = patched
+		}
 	}
 
 	// R83 (2026-09-29): PRIMARY — политика администратора решает судьбу запроса

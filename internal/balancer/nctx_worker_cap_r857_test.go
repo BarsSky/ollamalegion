@@ -6,7 +6,10 @@
 // равно получил 413 (промпт 32751 + минимальный вывод 512 > 32768).
 package balancer
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestR857_DecidePreflight_ClampsRequestToWorkerCap — клиент просит больше
 // потолка, но загруженное окно уже равно потолку: рост не нужен, reload не
@@ -77,5 +80,37 @@ func TestR857_DecidePreflight_NoCapKeepsOldBehavior(t *testing.T) {
 	}
 	if res.TargetNCtx != 65536 {
 		t.Fatalf("R857: target = %d, want 65536 (прежнее поведение)", res.TargetNCtx)
+	}
+}
+
+// TestR857_ClampRequestBody — тело запроса тоже приводится к потолку: иначе
+// воркер на инференсе видит num_ctx=65536 при загруженных 32768 и запускает
+// AutoTuneNCtx, обрывая ход (живой `empty_upstream_stream`).
+func TestR857_ClampRequestBody(t *testing.T) {
+	p := &Proxy{}
+	meta := &RequestMeta{ModelName: "m", RequestedNCtxOverride: 65536}
+	body := []byte(`{"model":"m","options":{"num_ctx":65536},"messages":[]}`)
+	out := p.clampRequestBodyToWorkerCapR857(body, "b1", meta, 32768)
+	if strings.Contains(string(out), "65536") {
+		t.Fatalf("R857: в теле остался num_ctx=65536: %s", out)
+	}
+	if !strings.Contains(string(out), "32768") {
+		t.Fatalf("R857: в теле нет num_ctx=32768: %s", out)
+	}
+	if meta.RequestedNCtxOverride != 32768 {
+		t.Fatalf("R857: meta.RequestedNCtxOverride = %d, want 32768", meta.RequestedNCtxOverride)
+	}
+}
+
+// TestR857_ClampRequestBody_NoCap — без потолка/без num_ctx тело не меняется.
+func TestR857_ClampRequestBody_NoCap(t *testing.T) {
+	p := &Proxy{}
+	body := []byte(`{"model":"m","options":{"num_ctx":65536}}`)
+	meta := &RequestMeta{RequestedNCtxOverride: 65536}
+	if got := p.clampRequestBodyToWorkerCapR857(body, "b1", meta, 0); string(got) != string(body) {
+		t.Fatalf("R857: тело изменено без потолка: %s", got)
+	}
+	if meta.RequestedNCtxOverride != 65536 {
+		t.Fatalf("R857: meta изменена без потолка: %d", meta.RequestedNCtxOverride)
 	}
 }

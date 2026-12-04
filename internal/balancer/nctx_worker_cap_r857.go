@@ -13,6 +13,8 @@
 // тогда решения работают по прежним правилам (reload, R856 запомнит факт).
 package balancer
 
+import "ollama-loadbalancer/pkg/logger"
+
 // workerMaxNCtxFor — потолок окна воркера из последнего опроса /api/models.
 // 0 = неизвестен (не путать с «потолка нет» — при 0 решает прежняя логика).
 func (p *Proxy) workerMaxNCtxFor(backendID string) int {
@@ -28,4 +30,38 @@ func (p *Proxy) workerMaxNCtxFor(backendID string) int {
 		return 0
 	}
 	return lm.MaxNCtx
+}
+
+// clampRequestBodyToWorkerCapR857 — привести num_ctx в теле запроса к потолку
+// воркера ДО проксирования.
+//
+// ЗАЧЕМ. Preflight уже решает по потолку, но тело запроса уходит в воркер
+// отдельно. Живой дефект: клиент прислал num_ctx=65536, модель загружена на
+// 32768, preflight дал NoOp (R857), а cppworker на инференсе увидел 65536 и
+// запустил AutoTuneNCtx: `requested_n_ctx=65536` → abort активного запроса →
+// клиент получил `empty_upstream_stream` вместо ответа. Приведение тела
+// оставляет запрос в РЕАЛЬНО загруженном окне: короткий промпт обслуживается,
+// длинный получает честный 413 от воркера.
+//
+// Возвращает исходное тело, если потолок неизвестен, num_ctx не задан или
+// тело не удалось разобрать: молча менять запрос нельзя.
+func (p *Proxy) clampRequestBodyToWorkerCapR857(body []byte, backendID string, meta *RequestMeta, ceiling int) []byte {
+	if p == nil || meta == nil || len(body) == 0 || ceiling <= 0 {
+		return body
+	}
+	if meta.RequestedNCtxOverride <= 0 || meta.RequestedNCtxOverride <= ceiling {
+		return body
+	}
+	patched := patchNumCtxInBody(body, ceiling)
+	if patched == nil {
+		return body
+	}
+	logger.Get().Infow("R857: num_ctx в теле запроса приведён к потолку воркера",
+		"backend", backendID,
+		"model", meta.ModelName,
+		"requested_per_client", meta.RequestedNCtxOverride,
+		"worker_max_n_ctx", ceiling,
+		"why", "иначе воркер на инференсе запускает свой auto-tune и обрывает ход вместо ответа в загруженном окне")
+	meta.RequestedNCtxOverride = ceiling
+	return patched
 }

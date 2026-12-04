@@ -53,30 +53,41 @@ func (p *Proxy) triggerBackgroundGrowthR664(e queuedGrowthR664) growthRunR664 {
 			"backend", e.backendID, "model", e.model, "requested_n_ctx", e.target)
 		return growthNotNeededR664
 	}
+	// R856 (2026-12-04): цель выше применённого воркером потолка не planning'ится.
+	// Живой факт: клиент заявлял 65356, CPPWORKER_MAX_N_CTX=32768 — каждый ход
+	// планировался «рост», воркер отвечал already_loaded. Урезаем цель до
+	// потолка; если она не больше загруженного окна — заявка больше не нужна.
+	target := e.target
+	if cap, ok := p.nctxCappedFor(e.backendID, e.model); ok && cap > 0 && target > cap {
+		logger.Get().Infow("R856: заявка на рост окна урезана до потолка воркера",
+			"backend", e.backendID, "model", e.model,
+			"requested_n_ctx", target, "ceiling_n_ctx", cap)
+		target = cap
+	}
 	loaded := p.loadedPerSeqNCtx(e.backendID, e.model)
-	if loaded > 0 && e.target <= loaded {
+	if loaded > 0 && target <= loaded {
 		// Расти некуда (или клиент заявил не больше загруженного) — это не ошибка:
 		// решение принимал вызывающий по числам, здесь только защита от лишней
 		// перезагрузки.
 		logger.Get().Debugw("R664: фоновый рост не требуется — заявленное окно не больше загруженного",
 			"backend", e.backendID, "model", e.model,
-			"requested_n_ctx", e.target, "loaded_per_seq_n_ctx", loaded)
+			"requested_n_ctx", e.target, "effective_target_n_ctx", target, "loaded_per_seq_n_ctx", loaded)
 		return growthNotNeededR664
 	}
 	if active, pending := growthBlockersR288(p, e.backendID, e.model); active > 0 || pending {
 		logger.Get().Infow("R664: фоновый рост отложен — перезагрузка поверх живого стрима недопустима",
 			"backend", e.backendID, "model", e.model,
 			"active_streams", active, "reload_pending", pending,
-			"requested_n_ctx", e.target, "loaded_per_seq_n_ctx", loaded)
+			"requested_n_ctx", e.target, "effective_target_n_ctx", target, "loaded_per_seq_n_ctx", loaded)
 		return growthDeferredR664
 	}
 	logger.Get().Infow("R664: проактивная заявка клиента — поднимаем окно после его хода",
 		"backend", e.backendID, "model", e.model,
-		"requested_n_ctx", e.target, "loaded_per_seq_n_ctx", loaded,
+		"requested_n_ctx", e.target, "effective_target_n_ctx", target, "loaded_per_seq_n_ctx", loaded,
 		"queued_for", e.since.Format("15:04:05.000"),
 		"effect", "текущий ход клиента уже обслужен; перезагрузка идёт между ходами")
-	// needed = заявленное окно: triggerStreamGrowthR385 пересчитает «на клиента» в
+	// needed = цель: triggerStreamGrowthR385 пересчитает «на клиента» в
 	// суммарное по слотам и запустит асинхронную перезагрузку.
-	p.triggerStreamGrowthR385(e.backendID, e.model, e.target, e.target)
+	p.triggerStreamGrowthR385(e.backendID, e.model, target, target)
 	return growthStartedR664
 }

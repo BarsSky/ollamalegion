@@ -215,6 +215,12 @@ type Proxy struct {
 	// отвечает клиенту 413 с причиной. Ключ — backendID|model. Под p.mu.
 	nctxInfeasible map[string]nctxInfeasible
 
+	// R856 (2026-12-04): применённый воркером ПОТОЛОК окна (nctx_capped.go).
+	// Воркер ограничил n_ctx (CPPWORKER_MAX_N_CTX или гейт памяти) — балансер
+	// запоминает фактическое окно и не планирует рост выше него. Ключ —
+	// backendID|model. Под p.mu.
+	nctxCapped map[string]nctxCapped
+
 	// R119 (2026-10-15): запомненные отказы «такой модели на бэкенде НЕТ»
 	// (model_missing.go): cppworker ответил 404 на попытку загрузки, то есть
 	// модель отсутствует на диске. Пока запись жива (TTL 60 c), preflight НЕ

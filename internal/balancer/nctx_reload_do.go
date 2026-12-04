@@ -174,6 +174,11 @@ func (c *NCtxReloadCoordinator) DoReload(
 			"kvCacheType", strategy.KVCacheType,
 			"gpuLayers", strategy.GPULayers)
 	}
+	// R856: после стратегии возвращаем ФАКТИЧЕСКИЕ flashAttn/mmap загруженной
+	// модели. Стратегия — рекомендация (FlashAttnType может быть 0/-1), а смена
+	// flashAttn заставляет cppworker выгрузить модель (`changed:
+	// flashAttnType 1→-1`, живой замер 66.5 с) без выигрыша по окну.
+	applyReloadHintsToPayload(payloadMap, hints)
 	payload, _ := json.Marshal(payloadMap)
 	// Round 33: добавлен ?wait=true&waitTimeoutSec=300 — cppworker БЛОКИРУЕТ
 	// ответ до завершения reload (max 5 мин). Без этого cppworker возвращает

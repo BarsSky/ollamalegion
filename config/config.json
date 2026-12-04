@@ -106,6 +106,17 @@
                                 "contextLengthMax":  131072
                             },
     "llamaCppModelProfiles":  {
+                                  "Qwen3.8-9B-Distill-uncensored-heretic.Q4_K_M":  {
+                                                                                        "_note":  "R856 (2026-12-04): 9B Q4_K_M + 32k q8_0 KV на RTX 3070 8 ГиБ. numGpuLayers=-2 (memfit auto): 34/34 слоёв, prefill ~6.5 с; с унаследованным defaultModelProfile.numGpuLayers=30 было 30/34 (4 слоя в RAM) и prefill 79 с — живой замер Cline. contextLength 32768 — потолок CPPWORKER_MAX_N_CTX; выше воркер всё равно срежет, а частичный offload делает ход в разы медленнее. flashAttn=true/useMmap=true — фактическая раскладка: n_ctx-reload больше не отправляет -1/дефолт и не выгружает модель ради смены параметра.",
+                                                                                        "contextLength":  32768,
+                                                                                        "batchSize":  512,
+                                                                                        "numGpuLayers":  -2,
+                                                                                        "flashAttn":  true,
+                                                                                        "useMmap":  true,
+                                                                                        "contextLengthAuto":  true,
+                                                                                        "contextLengthMax":  131072,
+                                                                                        "ignoreDefaults":  true
+                                                                                    },
                                   "Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive-Q4_K_M":  {
                                                                                                 "_note":  "2026-06-26: 35B MoE, ~18-20GB Q4_K_M. На 8GB VRAM обязателен numGpuLayers=-2 (auto offload) — иначе partial offload генерирует мусор или NaN, которые cppworker интерпретирует как stop-токен и закрывает стрим на середине. На 20GB VRAM можно numGpuLayers=20. Per-model профиль критичен для стабильной работы — defaultModelProfile.numGpuLayers=30 не подходит для этой модели.\n2026-07-10: добавлены overrideTensors/overrideTensorBufts для MoE offload (routed-experts → CPU) и kvCacheType=q8_0 для экономии VRAM на KV-cache (6.4GB → 3.2GB @ 32K). Без этого 21GB модель не влезает в 24GB A10 с 32K ctx.",
                                                                                                 "contextLength":  32768,

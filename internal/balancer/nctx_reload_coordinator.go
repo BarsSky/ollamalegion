@@ -45,6 +45,21 @@ type ReloadHints struct {
 	// оставался nil → cppbackend падал на cfg.DefaultEnableReasoning (false):
 	// любая перезагрузка тихо выключала уже включённые размышления.
 	EnableReasoning *bool
+	// FlashAttn — R856 (2026-12-04): тип Flash Attention, с которым модель
+	// РАБОТАЕТ сейчас (1=on, 0=off, -1=auto). nil = неизвестно (тогда поле в
+	// тело reload не попадает и поведение прежнее).
+	//
+	// ЖИВОЙ ДЕФЕКТ (стенд 2026-12-04, Cline). Первая загрузка идёт через
+	// executeLlamaCppLoadOnce, который применяет профиль модели
+	// (`flashAttn: true` → 1). Тело n_ctx-reload собиралось без этого поля, и
+	// cppworker брал свой дефолт CPPWORKER_FLASH_ATTN_TYPE=-1. Сравнение
+	// параметров давало `changed: ["flashAttnType 1→-1"]` → воркер выгружал и
+	// заново грузил 5.38 ГиБ модель (замер: 66.5 с) ради параметра, который не
+	// меняет ни окно, ни раскладку. Reload обязан нести ФАКТИЧЕСКИЙ flashAttn.
+	FlashAttn *int
+	// UseMmap — R856: mmap загруженной модели (nil = неизвестно; иначе тело
+	// reload'а не должно молча переключать его на константу true).
+	UseMmap *bool
 }
 
 // SetReloadHintsProvider — установка поставщика хинтов (вызывается Proxy'ем).

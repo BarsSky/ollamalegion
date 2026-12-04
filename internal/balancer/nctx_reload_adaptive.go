@@ -200,6 +200,14 @@ func asyncReloadLoadBody(modelName string, requestedNCtx int, hints ReloadHints)
 	if hints.EnableReasoning != nil {
 		body["enableReasoning"] = *hints.EnableReasoning
 	}
+	// R856: фактический flashAttn/mmap — иначе cppworker видит «параметры
+	// изменились» (flashAttnType 1→-1) и выгружает/заново грузит модель.
+	if hints.FlashAttn != nil {
+		body["flashAttn"] = *hints.FlashAttn
+	}
+	if hints.UseMmap != nil {
+		body["useMmap"] = *hints.UseMmap
+	}
 	return body
 }
 
@@ -238,6 +246,14 @@ func applyReloadHintsToPayload(payload map[string]interface{}, hints ReloadHints
 	}
 	if hints.EnableReasoning != nil {
 		payload["enableReasoning"] = *hints.EnableReasoning
+	}
+	// R856: фактический flashAttn/mmap (см. ReloadHints.FlashAttn) — без них
+	// reload менял параметр загрузки, воркер выгружал модель.
+	if hints.FlashAttn != nil {
+		payload["flashAttn"] = *hints.FlashAttn
+	}
+	if hints.UseMmap != nil {
+		payload["useMmap"] = *hints.UseMmap
 	}
 }
 

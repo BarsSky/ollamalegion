@@ -566,6 +566,21 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 		// включённые размышления).
 		hints.Parallel = prof.Parallel
 		hints.EnableReasoning = prof.EnableReasoning
+		// R856: flashAttn/mmap из профиля — те же параметры, с которыми модель
+		// подняла ПЕРВИЧНАЯ загрузка (applyProfileLoadParams). Без них reload
+		// уходил в дефолты cppworker (-1/true) и сравнение параметров воркера
+		// давало `flashAttnType 1→-1` → полная выгрузка/загрузка модели.
+		if prof.FlashAttn != nil {
+			fa := 0
+			if *prof.FlashAttn {
+				fa = 1
+			}
+			hints.FlashAttn = &fa
+		}
+		if prof.UseMmap != nil {
+			um := *prof.UseMmap
+			hints.UseMmap = &um
+		}
 	}
 	if p.metricsMgr != nil && backendID != "" {
 		p.metricsMgr.mu.RLock()
@@ -586,6 +601,14 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 					// R83-политика (2026-10-01): суммарное окно загруженной
 					// модели — по нему DoReload отсекает «пустые» перезагрузки.
 					hints.WindowNCtx = m.ContextLength
+					// R856: профиля может не быть — берём ФАКТИЧЕСКИЙ flashAttn
+					// загруженной модели. 0 считаем «неизвестно» (cppworker
+					// отдаёт omitempty, и «поле не пришло» неотличимо от off);
+					// -1/1 — однозначны и именно они давали расхождение 1→-1.
+					if hints.FlashAttn == nil && m.FlashAttnType != 0 {
+						fa := m.FlashAttnType
+						hints.FlashAttn = &fa
+					}
 					break
 				}
 			}

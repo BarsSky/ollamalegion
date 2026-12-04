@@ -183,6 +183,26 @@ func (p *Proxy) executeAsyncReload(backendID, modelName string, requestedNCtx in
 		return
 	}
 
+	// R856 (2026-12-04): не просить окно выше применённого воркером потолка.
+	//
+	// Живой факт: воркер ограничил загрузку CPPWORKER_MAX_N_CTX=32768, а
+	// балансер каждый ход планировал рост до 65356 и каждый ход получал
+	// already_loaded. Само по себе это no-op, но при любом расхождении другого
+	// параметра (flashAttn) no-op превращался в полную перезагрузку 5.38 ГиБ.
+	//
+	// Здесь только урезаем цель: решение «перезагрузка не нужна» принимает
+	// вызывающий ДО кэширования целевого окна (см. triggerBackgroundGrowthR664).
+	// Проверять loadedWindowNCtx в этой точке нельзя: preflight уже записал в
+	// кэш reloadTarget (nctx_reload_preflight.go), и сравнение всегда давало бы
+	// «уже покрыто».
+	originalTarget := requestedNCtx
+	if cap, ok := p.nctxCappedFor(backendID, modelName); ok && cap > 0 && requestedNCtx > cap {
+		logger.Get().Infow("R856: цель роста окна урезана до потолка воркера",
+			"backend", backendID, "model", modelName,
+			"requested_total_n_ctx", requestedNCtx, "ceiling_n_ctx", cap)
+		requestedNCtx = cap
+	}
+
 	// R271 (2026-10-29): НЕ выгружать модель под чужим активным стримом.
 	//
 	// ЖИВОЙ ДЕФЕКТ (второй стенд): пока Cline стримил ответ, второй агент (DSH)
@@ -346,6 +366,10 @@ func (p *Proxy) executeAsyncReload(backendID, modelName string, requestedNCtx in
 	// (воркер ответил already_loaded). Кэш обязан брать ФАКТ из ответа.
 	if actual := reloadActualNCtxR771(body); actual > 0 {
 		p.rememberReloadActualNCtxR771(backendID, modelName, requestedNCtx, actual)
+		// R856: если воркер применил окно МЕНЬШЕ запрошенного — это его
+		// потолок (CPPWORKER_MAX_N_CTX/гейт памяти); запоминаем, чтобы не
+		// планировать тот же «рост» каждый следующий ход.
+		p.noteReloadActualNCtxR856(backendID, modelName, originalTarget, actual)
 	}
 	// R296: перезагрузка ПОДТВЕРЖДЕНА воркером — только теперь обрыв чужого
 	// стрима в пределах окна атрибуции честно называется нашим.

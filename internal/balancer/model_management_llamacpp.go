@@ -339,10 +339,24 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 							maxWait = capWait
 						}
 					}
+					// R856 (2026-12-04): оценка воркера (estimatedLoadTimeMs) не
+					// знает холодного чтения GGUF с bind-mount. Живой факт: оценка
+					// 58 с, max_wait 180 с, а реальная загрузка 5.38 ГиБ с
+					// Windows-тома заняла 209.7 с — балансер объявил «load failed»
+					// за 29 с до готовности, клиент ждал первый байт 211.6 с.
+					// Берём максимум из оценки и бюджета по РАЗМЕРУ модели
+					// (autoLoadWaitTimeoutForModel: size/20 МБ/с, либо явный
+					// LB_AUTO_LOAD_WAIT_SEC), не выше операторского capWait.
+					modelBudget := time.Duration(0)
+					if mm.proxy != nil {
+						modelBudget = mm.proxy.autoLoadWaitTimeoutForModel(req.ModelName)
+					}
+					maxWait = loadPollMaxWaitR856(maxWait, modelBudget, capWait)
 					logger.Get().Infow("executeLlamaCppLoad: 202 Accepted (async load), polling for completion",
 						"backend", backendID, "model", req.ModelName,
 						"estimated_ms", loadResp.EstimatedLoadTimeMs,
 						"max_wait", maxWait, "cap_wait", capWait,
+						"model_budget", modelBudget,
 						"multiplier", multiplier, "buffer", bufDur)
 					// R191 (2026-10-20): РАСКЛАДКА РАСШИРЯЕТ ОКНО ОЖИДАНИЯ.
 					// Живой случай: gemma с узлом-донором (RPC0 = 19 слоёв) грузилась дольше
@@ -598,6 +612,31 @@ func (mm *ModelManager) sendCppWorkerRequest(method, url, backendID string, req 
 		WorkerStatus: resp.StatusCode,
 		Error:        fmt.Sprintf("cppworker error (HTTP %d): %s", resp.StatusCode, errMsg),
 	}
+}
+
+// loadPollMaxWaitR856 — бюджет ожидания async-загрузки: оценка воркера не
+// должна быть меньше бюджета по размеру модели.
+//
+// ЖИВОЙ ФАКТ (2026-12-04, Cline, RTX 3070 8 ГиБ). Модель 5.38 ГиБ лежит на
+// Windows bind-mount; cppworker оценил загрузку в 58 с, формула дала max_wait
+// 180 с, а фактическая загрузка заняла 209.7 с. Балансер объявил «async load
+// failed» на 180-й секунде, ушёл в 503-ветку, и только повторная проверка
+// готовности через 29 с спасла запрос (первый байт — 211.6 с).
+//
+// Правило: max(оценка, бюджет по размеру/20 МБ/с или явный LB_AUTO_LOAD_WAIT_SEC),
+// но не выше capWait (операторский потолок). Меньше секунды не бывает (тесты).
+func loadPollMaxWaitR856(estimated, modelBudget, capWait time.Duration) time.Duration {
+	maxWait := estimated
+	if modelBudget > maxWait {
+		maxWait = modelBudget
+	}
+	if capWait > 0 && maxWait > capWait {
+		maxWait = capWait
+	}
+	if maxWait < time.Second {
+		maxWait = time.Second
+	}
+	return maxWait
 }
 
 // urlPathEscape — экранирование пути для подстановки в URL-сегмент (а не в query).

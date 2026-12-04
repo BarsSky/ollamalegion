@@ -260,6 +260,11 @@ func (p *Proxy) nonStreamPreflight(w http.ResponseWriter, r *http.Request, backe
 				loaded = last
 			}
 		}
+		if requested := ExtractNumCtxFromBody(bodyNoStream); requested > loaded {
+			if actual := p.actualLoadedPerSeqR858(backendID, modelFromCtx); actual > loaded {
+				loaded = actual
+			}
+		}
 		if loaded > 0 {
 			w.Header().Set("X-Model-Context-Length", strconv.Itoa(loaded))
 		}

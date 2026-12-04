@@ -13,8 +13,13 @@
 package balancer
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // setClientWindowHeaderR858 — сообщить клиенту действующее окно ЕГО запроса,
@@ -24,4 +29,64 @@ func setClientWindowHeaderR858(w http.ResponseWriter, meta *RequestMeta) {
 		return
 	}
 	w.Header().Set("X-Client-Context-Window", strconv.Itoa(meta.ClientWindowNCtx))
+}
+
+// actualLoadedPerSeqR858 — фактическое окно слота из /api/models воркера.
+//
+// Нужен только для заголовка X-Model-Context-Length после reload: метрики
+// балансера обновляются поллером раз в ~30 с и могут ещё показывать старое
+// окно (живой прогон: модель уже 16384, заголовок 8192). Запрос делается лишь
+// при расхождении, с коротким таймаутом; ошибка = 0, заголовок не ставим.
+func (p *Proxy) actualLoadedPerSeqR858(backendID, modelName string) int {
+	if p == nil || backendID == "" || modelName == "" {
+		return 0
+	}
+	backend := p.GetBackend(backendID)
+	if backend == nil {
+		return 0
+	}
+	port := p.getBackendPort(backend)
+	if port <= 0 {
+		return 0
+	}
+	req, err := http.NewRequest(http.MethodGet,
+		fmt.Sprintf("http://%s:%d/api/models", backend.Host, port), nil)
+	if err != nil {
+		return 0
+	}
+	for _, key := range []string{"CPPWORKER_API_TOKEN", "LB_API_TOKEN"} {
+		if tok := strings.TrimSpace(os.Getenv(key)); tok != "" {
+			req.Header.Set("X-API-Token", tok)
+			break
+		}
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0
+	}
+	var data struct {
+		Models []struct {
+			Name          string `json:"name"`
+			ContextPerSeq int    `json:"context_per_seq"`
+			ContextSize   int    `json:"context_size"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		return 0
+	}
+	for _, m := range data.Models {
+		if !modelNameMatches(m.Name, modelName) {
+			continue
+		}
+		if m.ContextPerSeq > 0 {
+			return m.ContextPerSeq
+		}
+		return m.ContextSize
+	}
+	return 0
 }

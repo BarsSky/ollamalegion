@@ -44,6 +44,19 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 
 	originalPath := r.URL.Path
 
+	// R858: те же X-Model-* и X-Client-Context-Window, что на streaming-пути.
+	// Non-stream /api/chat ранее не отдавал их вовсе, поэтому клиент не видел
+	// ни загруженного окна, ни действующего клиентского.
+	if modelFromCtx != "" {
+		p.addModelCapabilitiesHeaders(w, modelFromCtx)
+	}
+	if requested := ExtractNumCtxFromBody(bodyBuf); requested > 0 {
+		if ceiling := p.workerMaxNCtxFor(backendID); ceiling > 0 && requested > ceiling {
+			requested = ceiling
+		}
+		w.Header().Set("X-Client-Context-Window", strconv.Itoa(requested))
+	}
+
 	// R65d (2026-09-20): нативный путь для Ollama-эндпоинтов — см.
 	// llamacpp_native_path.go. Путь не переписывается, тело не транслируется,
 	// ответ приходит в Ollama-формате и отдаётся как есть.

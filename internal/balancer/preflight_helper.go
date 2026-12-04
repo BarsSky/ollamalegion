@@ -86,8 +86,28 @@ func (lr *LlamaCppRouter) runInferencePreflight(args runInferencePreflightArgs) 
 
 	state := lr.collectPreflightState(args.backendID, args.model)
 	if state == nil {
+		// R858: модель ещё не загружена. Клиентское окно всё равно должно быть
+		// видно в ответе, а воркер загрузит модель ровно с requested num_ctx.
+		if meta.RequestedNCtxOverride > 0 {
+			meta.ClientWindowNCtx = meta.RequestedNCtxOverride
+			setClientWindowHeaderR858(args.w, meta)
+		}
 		return false, nil
 	}
+
+	// R858: даже если preflight не дойдёт до решения (ошибка/NoOp), заголовок
+	// должен показать действующее окно клиента: requested, а не loaded physical.
+	if meta.ClientWindowNCtx == 0 {
+		if meta.RequestedNCtxOverride > 0 {
+			meta.ClientWindowNCtx = meta.RequestedNCtxOverride
+			if cap := state.WorkerMaxNCtx; cap > 0 && meta.ClientWindowNCtx > cap {
+				meta.ClientWindowNCtx = cap
+			}
+		} else {
+			meta.ClientWindowNCtx = state.effectivePerSeqNCtx()
+		}
+	}
+	setClientWindowHeaderR858(args.w, meta)
 
 	// R857 (2026-12-04): тело запроса не должно нести num_ctx выше потолка
 	// воркера. Клиенты вроде Cline всегда присылают 65536; preflight урезает

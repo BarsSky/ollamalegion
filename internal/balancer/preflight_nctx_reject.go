@@ -7,6 +7,7 @@ package balancer
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
@@ -15,6 +16,79 @@ import (
 	"strings"
 	"time"
 )
+
+// clientContextWindowExceededR858 — R858: клиент явно заявил окно, но его
+// промпт (вместе с минимальным выводом) в это окно не влезает.
+//
+// ЭТО НЕ context_window_exhausted_no_growth_request: там окно не было заявлено,
+// и балансер отказывался растить модель «под оценку промпта». Здесь окно
+// заявлено клиентом и является его жёстким пределом; отказ обязан называть
+// именно клиентское окно, а не загруженное/максимальное.
+const clientContextWindowExceededR858 = "client_context_window_exceeded"
+
+// makeClientWindowExceededRejectR858 — 413 с числами клиентского окна.
+func makeClientWindowExceededRejectR858(
+	state *NCtxBackendState, meta *RequestMeta,
+	clientWindow, promptTokens, requiredWindow int,
+) *PreflightResult {
+	return &PreflightResult{
+		Decision:     PreflightReject,
+		RejectStatus: http.StatusRequestEntityTooLarge,
+		RejectBody: clientWindowExceededBodyR858(
+			meta.ModelName, state.BackendID, clientWindow, promptTokens, requiredWindow,
+			state.effectivePerSeqNCtx(), modelMaxForStateR858(state), state.physicalCeiling(),
+			state.WorkerMaxNCtx, state.effectiveSlots()),
+	}
+}
+
+// modelMaxForStateR858 — максимум, который поддерживает МОДЕЛЬ (GGUF), а не
+// действующий потолок обслуживания. В отказе должны быть оба числа: клиент
+// иначе принимает service ceiling за максимум модели.
+func modelMaxForStateR858(state *NCtxBackendState) int {
+	if state == nil {
+		return 0
+	}
+	max := state.GGUFMaxContext
+	if max < state.physicalCeiling() {
+		max = state.physicalCeiling()
+	}
+	return max
+}
+
+// clientWindowExceededBodyR858 — единое тело отказа «промпт не влезает в
+// ЯВНО заявленное клиентом окно». Один сборщик на preflight-движок,
+// streaming-вердикт и legacy-обёртку, иначе пути разойдутся в числах (R679).
+func clientWindowExceededBodyR858(
+	modelName, backendID string,
+	clientWindow, promptTokens, requiredWindow, loadedWindow, modelMax, serviceCeiling, workerMax, slots int,
+) string {
+	if modelName == "" {
+		modelName = "unknown"
+	}
+	body := map[string]interface{}{
+		"error":                  clientContextWindowExceededR858,
+		"model":                  modelName,
+		"backend_id":             backendID,
+		"requested_n_ctx":        clientWindow,
+		"client_window_tokens":   clientWindow,
+		"prompt_tokens":          promptTokens,
+		"required_window_tokens": requiredWindow,
+		"loaded_window_tokens":   loadedWindow,
+		"model_max_context":      modelMax,
+		"service_ceiling":        serviceCeiling,
+		"worker_max_n_ctx":       workerMax,
+		"slots":                  slots,
+		"reason": fmt.Sprintf(
+			"prompt (%d tokens) + minimum output (%d + %d slack) does not fit the client-declared window (%d tokens); model is loaded with %d, model maximum is %d",
+			promptTokens, agentOutputReserveMinTokens, agentWindowSlackTokens,
+			clientWindow, loadedWindow, modelMax),
+		"what_to_do": fmt.Sprintf(
+			"raise options.num_ctx / the client context window to at least %d tokens, or shorten the history, tools and system prompt; the maximum supported window is %d",
+			requiredWindow, modelMax),
+	}
+	encoded, _ := json.Marshal(body)
+	return string(encoded)
+}
 
 // ParamDiff — расхождение между требованием клиента и загруженной моделью.
 //

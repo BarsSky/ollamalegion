@@ -168,6 +168,38 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		return bodyBuf, true, "", http.StatusOK
 	}
 
+	// R858: РАННИЙ ОТКАЗ, ЕСЛИ ПРОМПТ НЕ ВЛЕЗАЕТ В ЯВНО ЗАЯВЛЕННОЕ ОКНО.
+	//
+	// Стоит ДО streaming-вердикта R301: иначе Cline (stream=true) получал
+	// R664-отказ на загруженном 131072, хотя его собственное окно — 65356, и
+	// клиент так и не узнавал, что переполнил СВОЁ окно. Здесь отказ приходит
+	// на границе клиента, с client_context_window_exceeded и числами.
+	if requested := ExtractNumCtxFromBody(bodyBuf); requested > 0 {
+		clientWindow := requested
+		if cap := p.workerMaxNCtxFor(backendID); cap > 0 && clientWindow > cap {
+			clientWindow = cap
+		}
+		meta := p.extractRequestMeta(bodyBuf, requestPath)
+		if meta != nil && meta.PromptTokensSource == "tokenizer" && meta.EstimatedPromptTokens > 0 {
+			required := minDeclarableWindowR664(meta.EstimatedPromptTokens)
+			if required > clientWindow {
+				loaded := p.loadedPerSeqNCtx(backendID, modelName)
+				_, modelMax := p.modelContextInfo(modelName)
+				body := clientWindowExceededBodyR858(
+					modelName, backendID, clientWindow, meta.EstimatedPromptTokens, required,
+					loaded, modelMax, loaded, p.workerMaxNCtxFor(backendID), p.loadedSlotsNCtx(backendID, modelName))
+				logger.Get().Warnw("R858: prompt exceeds client-declared window — early 413",
+					"backend", backendID, "model", modelName,
+					"requested_client_window", clientWindow,
+					"loaded_window_tokens", loaded,
+					"prompt_tokens", meta.EstimatedPromptTokens,
+					"required_window_tokens", required,
+					"max_supported", modelMax)
+				return bodyBuf, false, body, http.StatusRequestEntityTooLarge
+			}
+		}
+	}
+
 	// R119 (2026-10-15): модели вообще НЕТ на этом бэкенде — перезагрузкой её не
 	// создать. Проверяем ЭТО ПЕРВЫМ, до primary/IsReloadPending/streaming-веток:
 	// живой цикл выглядел так — запрос → async-загрузка → cppworker ответил 404
@@ -652,20 +684,36 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		meta := p.extractRequestMeta(bodyBuf, requestPath)
 		if meta != nil {
 			required := requiredNCtxForMeta(meta)
-			if required <= loadedNCtx {
-				// Промпт влезает в текущий n_ctx. Patch body и проксируем.
-				patchedBody := patchNumCtxInBody(bodyBuf, loadedNCtx)
+			if required <= requestedNCtx {
+				// Промпт влезает в ЯВНО заявленное клиентом окно. Patch body
+				// оставляем на requestedNCtx, а не на loadedNCtx: R858 —
+				// загруженное окно может быть БОЛЬШЕ клиентского, и подъём
+				// тела до loaded вернул бы клиенту чужое окно.
+				patchedBody := patchNumCtxInBody(bodyBuf, requestedNCtx)
 				if patchedBody != nil {
-					logger.Get().Infow("preflightNCtxReload: smart-skip reload (prompt fits in current n_ctx)",
+					logger.Get().Infow("preflightNCtxReload: smart-skip reload (prompt fits in client window)",
 						"backend", backendID, "model", modelName,
 						"loaded_n_ctx", loadedNCtx,
 						"requested_n_ctx", requestedNCtx,
+						"effective_client_window", requestedNCtx,
 						"estimated_prompt_tokens", meta.EstimatedPromptTokens,
 						"required_n_ctx", required,
 						"n_predict", meta.RequestedNPredict)
 					return patchedBody, true, "", http.StatusOK
 				}
 				// patchNumCtxInBody вернул nil (не смог распарсить) — fallback на reload.
+			} else {
+				// R858: промпт не влезает в клиентское окно, хотя физически
+				// влезает в loaded. Не поднимаем тело до loaded и не делаем
+				// reload: воркер применит num_ctx из тела и вернёт точный 413
+				// на границе клиента (client window), а не на loaded.
+				logger.Get().Warnw("preflightNCtxReload: prompt exceeds client window — proxying for worker 413",
+					"backend", backendID, "model", modelName,
+					"loaded_n_ctx", loadedNCtx,
+					"requested_n_ctx", requestedNCtx,
+					"estimated_prompt_tokens", meta.EstimatedPromptTokens,
+					"required_n_ctx", required)
+				return bodyBuf, true, "", http.StatusOK
 			}
 		}
 	}

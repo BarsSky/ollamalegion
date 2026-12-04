@@ -113,6 +113,12 @@ type RequestMeta struct {
 	MaxOutputTokensUpperBound *int
 	// RequestedNCtxOverride — num_ctx из тела (0 = не задан).
 	RequestedNCtxOverride int
+	// R858 (2026-12-04): действующее окно ЭТОГО клиента. Заполняется
+	// DecidePreflight: requested num_ctx, урезанное до потолка воркера; 0 =
+	// клиент окно не задавал (тогда действует загруженное окно слота).
+	// Физически модель может быть загружена с БОЛЬШИМ окном — это capacity,
+	// а не предел клиента.
+	ClientWindowNCtx int
 	// EffectiveCeiling — R323: действующий потолок авто-роста окна для этой
 	// модели, посчитанный Proxy.effectiveAutoReloadCeiling = max(env, заявленное
 	// в профиле). Заполняется тем, у кого есть Proxy (runInferencePreflight);

@@ -35,6 +35,16 @@ import (
 // разбитый на множество SSE чанков. Этот прокси аккумулирует content из смежных
 // чанков, детектирует полный JSON, и эмитит чистый NDJSON чанк с tool_calls.
 func (p *Proxy) proxyRequestLlamaCpp(w http.ResponseWriter, r *http.Request, backendID string, bodyBuf []byte) error {
+	// R858: окно клиента — отдельно от загруженного и максимального. Заголовок
+	// ставится до первой записи тела, чтобы клиент видел, в каком окне ЕГО
+	// запрос будет обслуживаться (для стримингового пути preflight helper может
+	// не вызываться вовсе).
+	if requested := ExtractNumCtxFromBody(bodyBuf); requested > 0 {
+		if ceiling := p.workerMaxNCtxFor(backendID); ceiling > 0 && requested > ceiling {
+			requested = ceiling
+		}
+		w.Header().Set("X-Client-Context-Window", strconv.Itoa(requested))
+	}
 	// R664 (шаг A, исправление живого прогона r261120-r679): текущий ход виден
 	// планировщику роста окна.
 	//
@@ -728,9 +738,9 @@ type llamaCppStreamState struct {
 	// хода получала HadTools=false, и следующий запрос с результатом инструмента
 	// отклонялся контекст-стражем (409) — живой архив: 73 отказа + повтор хода.
 	nativeToolCallsJSON string
-	upstreamDoneContent     string
-	upstreamErrorText       string
-	contentBuffer           string
+	upstreamDoneContent string
+	upstreamErrorText   string
+	contentBuffer       string
 
 	// Поверхности ввода-вывода и ошибки записи клиенту (R60.58).
 	w               http.ResponseWriter

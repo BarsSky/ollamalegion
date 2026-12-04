@@ -66,6 +66,13 @@ func (p *Proxy) addModelCapabilitiesHeaders(w http.ResponseWriter, modelName str
 	if loaded, _ := p.modelContextInfo(modelName); loaded > 0 {
 		w.Header().Set("X-Model-Context-Length", strconv.Itoa(loaded))
 	}
+	// R858: максимум, который МОДЕЛЬ поддерживает по метаданным, отдельно от
+	// действующего потолка обслуживания (X-Model-Max-Context) и от окна
+	// конкретного клиента (X-Client-Context-Window). Клиент должен видеть все
+	// три числа, а не одно подменённое.
+	if _, modelMax := p.modelContextInfo(modelName); modelMax > 0 {
+		w.Header().Set("X-Model-Max-Supported-Context", strconv.Itoa(modelMax))
+	}
 }
 
 // modelContextInfo — фактическое окно загруженного инстанса и потолок модели.

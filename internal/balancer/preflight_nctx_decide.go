@@ -336,6 +336,50 @@ func DecidePreflight(meta *RequestMeta, state *NCtxBackendState, cfg NCtxReloadC
 		reqWindow = cap
 	}
 
+	// (2c) R858 (2026-12-04): ЯВНО ЗАЯВЛЕННОЕ ОКНО КЛИЕНТА — ЕГО ПРЕДЕЛ.
+	//
+	// ЖИВОЙ ДЕФЕКТ (второй стенд, Cline). Клиент заявил num_ctx=65356, модель
+	// загружена с 131072. Балансер обслуживал до 131072, клиент считал окно
+	// большим (сервер отдавал 131072/205402/262144) и не сжимал историю, пока
+	// промпт не перевалил 131072. Только там R664 отказывал — уже поздно.
+	//
+	// Теперь, если клиент ЯВНО заявил окно, оно применяется к ЭТОМУ запросу:
+	// промпт + минимальный вывод обязаны в него влезть. Если нет — ранний 413
+	// client_context_window_exceeded с client_window/loaded/model_max. Модель при
+	// этом остаётся загруженной на большем окне: физический KV — capacity, а не
+	// окно клиента.
+	//
+	// Проверка опирается на ТОЧНЫЙ токенизатор (PromptTokensSource="tokenizer").
+	// При эвристике не отказываем здесь: воркер применит num_ctx из тела запроса
+	// и вернёт точный 413; иначе завышенная оценка ломала бы короткие запросы.
+	clientWindow := meta.RequestedNCtxOverride
+	if clientWindow > 0 {
+		if cap := state.WorkerMaxNCtx; cap > 0 && clientWindow > cap {
+			logger.Get().Infow("R858: клиентское окно урезано до потолка воркера",
+				"request_id", meta.RequestID, "backend_id", state.BackendID,
+				"model", meta.ModelName, "requested_client_window", clientWindow,
+				"worker_max_n_ctx", cap)
+			clientWindow = cap
+		}
+		meta.ClientWindowNCtx = clientWindow
+		if meta.PromptTokensSource == "tokenizer" && meta.EstimatedPromptTokens > 0 {
+			required := minDeclarableWindowR664(meta.EstimatedPromptTokens)
+			if required > clientWindow {
+				logger.Get().Warnw("R858: промпт не влезает в ЯВНО заявленное окно клиента — ранний отказ",
+					"request_id", meta.RequestID, "backend_id", state.BackendID,
+					"model", meta.ModelName,
+					"requested_client_window", clientWindow,
+					"loaded_per_seq_n_ctx", state.effectivePerSeqNCtx(),
+					"model_max_context", state.physicalCeiling(),
+					"prompt_tokens", meta.EstimatedPromptTokens,
+					"required_window_tokens", required,
+					"why", "модель загружена с большим окном, но клиент заявил своё; обслуживать больше заявленного нельзя")
+				return makeClientWindowExceededRejectR858(state, meta, clientWindow,
+					meta.EstimatedPromptTokens, required)
+			}
+		}
+	}
+
 	// (3) Модель не загружена — грузим её окном клиента. Решение о загрузке
 	// принимает cppworker (ensureModelLoaded получает num_ctx запроса), поэтому
 	// здесь именно NoOp: «проксируй запрос как есть».

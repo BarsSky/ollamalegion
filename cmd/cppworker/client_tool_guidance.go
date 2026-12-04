@@ -20,6 +20,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -78,21 +79,144 @@ func commandFailedR455(content string) bool {
 	return false
 }
 
-// commandFailureHintR455 — инструкция, если последние команды падали.
+// commandFailureHintR455 — инструкция, если ПОСЛЕДНЯЯ команда завершилась
+// ошибкой.
+//
+// R859 (2026-12-04): детектор больше НЕ сканирует любые tool-результаты и НЕ
+// смотрит окно из 8 результатов.
+//
+// ЖИВОЙ ДЕФЕКТ (второй стенд, Cline + Qwen3.8-27B). Логи: 20 из 27 запросов
+// получали подсказку «последние команды завершились ОШИБКОЙ», причём часть
+// ходов состояла ТОЛЬКО из read_files — команд в них не было вовсе. При этом
+// read_files-результат мог содержать текст файла/лога с «no such file or
+// directory» или «exit code 1». Подсказка залипала на 8 tool-результатов и
+// добавлялась в system КАЖДЫЙ ход: модель считала, что команды до сих пор
+// падают, заново переоценивала задачу и повторяла цикл.
+//
+// Теперь:
+//   - проверяется только ПОСЛЕДНИЙ tool-результат;
+//   - он должен быть результатом КОМАНДНОГО инструмента (run_commands и т.п.);
+//   - успешная последняя команда гасит подсказку, даже если раньше были ошибки;
+//   - 3 подряд неуспешные команды дают не «попробуй ещё», а STOP-инструкцию.
 func commandFailureHintR455(msgs []chatMessage) string {
-	seen := 0
-	for i := len(msgs) - 1; i >= 0 && seen < guidanceTailMessages; i-- {
+	idx, toolName := latestToolResultR859(msgs)
+	if idx < 0 || !isCommandToolNameR859(toolName) {
+		return ""
+	}
+	if !commandFailedR455(msgs[idx].Content) {
+		return ""
+	}
+	streak := commandFailureStreakR859(msgs)
+	if streak >= 3 {
+		return "ОСТАНОВИСЬ: последние " + fmt.Sprintf("%d", streak) + " командных вызова " +
+			"завершились ОШИБКОЙ подряд. Не вызывай инструменты снова и не повторяй " +
+			"анализ: сообщи пользователю, что окружение команд не работает, приведи " +
+			"последнюю ошибку и запроси исправление окружения (shell, путь, права)."
+	}
+	return "Последняя команда завершилась ОШИБКОЙ (ненулевой код возврата или файл не найден). " +
+		"Не повторяй ту же команду дословно: сначала проверь, существует ли файл или каталог " +
+		"(Test-Path / dir / ls), исправь путь — либо используй другой инструмент, если файла действительно нет."
+}
+
+// latestToolResultR859 — индекс последнего tool-результата и имя инструмента.
+//
+// Имя берём из tool_name/name результата; если клиент их не прислал — ищем
+// tool_call_id в предыдущих assistant.tool_calls. Безымянный результат НЕ
+// считаем командным: иначе снова начнём лечить чтение файлов как команды.
+func latestToolResultR859(msgs []chatMessage) (int, string) {
+	for i := len(msgs) - 1; i >= 0; i-- {
 		if !strings.EqualFold(msgs[i].Role, "tool") {
 			continue
 		}
-		seen++
-		if commandFailedR455(msgs[i].Content) {
-			return "Последние команды завершились ОШИБКОЙ (ненулевой код возврата или файл не найден). " +
-				"Не повторяй ту же команду дословно: сначала проверь, существует ли файл или каталог " +
-				"(Test-Path / dir / ls), исправь путь — либо используй другой инструмент, если файла действительно нет."
+		return i, toolResultNameR859(msgs, i)
+	}
+	return -1, ""
+}
+
+func toolResultNameR859(msgs []chatMessage, idx int) string {
+	m := msgs[idx]
+	if n := strings.TrimSpace(m.ToolName); n != "" {
+		return n
+	}
+	if n := strings.TrimSpace(m.Name); n != "" {
+		return n
+	}
+	if id := strings.TrimSpace(m.ToolCallID); id != "" {
+		for j := idx - 1; j >= 0; j-- {
+			for _, tc := range msgs[j].ToolCalls {
+				if strings.TrimSpace(tc.ID) == id && strings.TrimSpace(tc.Function.Name) != "" {
+					return tc.Function.Name
+				}
+			}
+		}
+	}
+	// Нет id/name: допускаем единственный вызов в ближайшем assistant-сообщении
+	// (старые клиенты и юнит-тесты). При нескольких вызовах имя неоднозначно.
+	for j := idx - 1; j >= 0; j-- {
+		if strings.EqualFold(msgs[j].Role, "tool") {
+			break
+		}
+		if strings.EqualFold(msgs[j].Role, "assistant") && len(msgs[j].ToolCalls) == 1 {
+			return msgs[j].ToolCalls[0].Function.Name
 		}
 	}
 	return ""
+}
+
+// isCommandToolNameR859 — является ли инструмент командным. Список намеренно
+// покрывает Cline/Roo/общие имена; read_files/search_codebase сюда не входят.
+func isCommandToolNameR859(name string) bool {
+	n := strings.ToLower(strings.TrimSpace(name))
+	if n == "" {
+		return false
+	}
+	if i := strings.LastIndexAny(n, "./\\"); i >= 0 {
+		n = n[i+1:]
+	}
+	switch n {
+	case "run_commands", "run_command", "execute_command", "run_terminal_cmd",
+		"terminal", "shell", "bash", "powershell", "cmd", "command":
+		return true
+	}
+	return false
+}
+
+// commandFailureStreakR859 — сколько последних КОМАНДНЫХ результатов подряд
+// завершились ошибкой. Чтения/поиски между ними не сбрасывают серию: модель
+// может чередовать read_files и run_commands, оставаясь в цикле. Успешная
+// команда серию сбрасывает.
+func commandFailureStreakR859(msgs []chatMessage) int {
+	streak := 0
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if !strings.EqualFold(msgs[i].Role, "tool") {
+			continue
+		}
+		name := toolResultNameR859(msgs, i)
+		if !isCommandToolNameR859(name) {
+			continue
+		}
+		if commandFailedR455(msgs[i].Content) {
+			streak++
+			if streak >= 3 {
+				return streak
+			}
+			continue
+		}
+		break
+	}
+	return streak
+}
+
+// clientToolGuidanceEnabledR859 — операторский выключатель подсказок.
+// Пусто/1/true — включено; 0/false/no/off — выключено.
+func clientToolGuidanceEnabledR859() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_CLIENT_TOOL_GUIDANCE")))
+	switch v {
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return true
+	}
 }
 
 // toolCallSignatureR456 — сигнатура вызова для сравнения повторов: имя + аргументы.
@@ -230,7 +354,7 @@ func fileBodyAnswerHintR457(msgs []chatMessage) string {
 // Один блок на запрос: истории свойственно накапливать прошлые проблемы, и
 // повторять инструкции на каждую было бы шумом в промпте.
 func clientToolGuidanceHint(msgs []chatMessage) string {
-	if len(msgs) == 0 {
+	if len(msgs) == 0 || !clientToolGuidanceEnabledR859() {
 		return ""
 	}
 	parts := make([]string, 0, 3)

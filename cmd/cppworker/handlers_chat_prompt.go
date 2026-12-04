@@ -263,9 +263,16 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	if hint := clientToolGuidanceHint(msgs); hint != "" {
 		system = strings.TrimSpace(system + "\n\n" + hint)
 		msgs = upsertSystemMessage(msgs, system)
+		failureIdx, failureTool := latestToolResultR859(msgs)
+		failureStreak := 0
+		if failureIdx >= 0 {
+			failureStreak = commandFailureStreakR859(msgs)
+		}
 		logger.Get().Infow("client tool guidance injected (R455/R456/R457)",
 			"model", modelName, "hint_len", len(hint),
 			"command_failed", commandFailureHintR455(msgs) != "",
+			"command_failure_tool", failureTool,
+			"command_failure_streak", failureStreak,
 			"repeated_call", repeatedToolCallHintR456(msgs) != "",
 			"file_body_answer", fileBodyAnswerHintR457(msgs) != "")
 	}

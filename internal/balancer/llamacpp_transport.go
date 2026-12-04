@@ -76,6 +76,12 @@ func (p *Proxy) proxyRequestLlamaCpp(w http.ResponseWriter, r *http.Request, bac
 	if c == nil {
 		return nil
 	}
+	// R858: на успешном streaming-пути тоже нужны max/loaded/клиентское окно,
+	// а не только X-Client-Context-Window. Раньше X-Model-* ставился лишь на
+	// error-пути, и клиент не видел ни максимума модели, ни загруженного окна.
+	if c.modelFromCtx != "" {
+		p.addModelCapabilitiesHeaders(w, c.modelFromCtx)
+	}
 
 	// R758 (2026-11-25): «модель отвечает одно и то же несколько раз» начинается
 	// здесь. Если клиент присылает ТО ЖЕ тело запроса той же сессии повторно, это

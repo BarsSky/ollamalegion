@@ -1,11 +1,27 @@
 {
-    "tag":  "r261204-r858",
-    "builtAt":  "2026-12-04T13:29:38Z",
-    "gitCommit":  "5fffdeb3",
+    "tag":  "r261204-r859",
+    "builtAt":  "2026-12-04T14:43:39Z",
+    "gitCommit":  "e876af96",
     "cudaArch":  "75;86;120",
     "composeFile":  "docker-compose.stack.yml",
     "composeProfile":  "full",
     "images":  [
+                   {
+                       "alias":  "ollama-legion/cppworker:latest-gpu-75-86-120",
+                       "variable":  "CPPWORKER_GPU_TAG",
+                       "service":  "cppworker",
+                       "imageTag":  "gpu-r261204-r859",
+                       "image":  "ollama-legion/cppworker:gpu-r261204-r859",
+                       "imageId":  "sha256:83a67afdbcb38b062e153506b4a0caef716a5b6c8d521c5348ba92082a35af72",
+                       "commit":  "e876af96",
+                       "commitFull":  "e876af9613b0e3d59dc76e9485db57283065c5d9",
+                       "commitDate":  "2026-12-04T17:38:52+03:00",
+                       "buildDate":  "2026-12-04T14:38:57Z",
+                       "author":  "BarsSky",
+                       "llamaCommit":  "5bacb7c868",
+                       "llamaDate":  "2026-11-22",
+                       "rpcProto":  "10.0.2"
+                   },
                    {
                        "alias":  "ollama-legion/balancer:latest",
                        "variable":  "BALANCER_TAG",
@@ -18,22 +34,6 @@
                        "commitDate":  "2026-12-04T16:28:04+03:00",
                        "buildDate":  "2026-12-04T13:28:09Z",
                        "author":  "BarsSky"
-                   },
-                   {
-                       "alias":  "ollama-legion/cppworker:latest-gpu-75-86-120",
-                       "variable":  "CPPWORKER_GPU_TAG",
-                       "service":  "cppworker",
-                       "imageTag":  "gpu-r261204-r857",
-                       "image":  "ollama-legion/cppworker:gpu-r261204-r857",
-                       "imageId":  "sha256:be914a215cf6fac59862ed2d75e3e4d798f70f8a4b1a251f9cfad4eadc776afa",
-                       "commit":  "cefaad57",
-                       "commitFull":  "cefaad57ee1699c62a6f1fd8249c7ebadd8c12c1",
-                       "commitDate":  "2026-12-04T09:23:06+03:00",
-                       "buildDate":  "2026-12-04T06:24:17Z",
-                       "author":  "BarsSky",
-                       "llamaCommit":  "5bacb7c868",
-                       "llamaDate":  "2026-11-22",
-                       "rpcProto":  "10.0.2"
                    },
                    {
                        "alias":  "ollama-legion/webui:latest",

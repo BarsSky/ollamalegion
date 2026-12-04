@@ -251,6 +251,16 @@ func (p *Proxy) nonStreamPreflight(w http.ResponseWriter, r *http.Request, backe
 		}
 	}
 	if preflightOK || (preflightMsg == "" && preflightStatus == http.StatusOK) {
+		// R858: после sync-reload заголовок loaded должен отражать ФАКТ, а не
+		// состояние до перезагрузки (иначе клиент видит старые 2048 при уже
+		// поднятых 4096).
+		if loaded := p.loadedPerSeqNCtx(backendID, modelFromCtx); loaded > 0 {
+			w.Header().Set("X-Model-Context-Length", strconv.Itoa(loaded))
+		} else if p.nctxReload != nil {
+			if loaded := p.nctxReload.LastKnownNCtx(backendID); loaded > 0 {
+				w.Header().Set("X-Model-Context-Length", strconv.Itoa(loaded))
+			}
+		}
 		return bodyNoStream, false
 	}
 

@@ -313,6 +313,24 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		"profile_num_ctx", profileNCtx,
 		"backend_default_num_ctx", backendDefaultNCtx,
 		"chosen_source", chosenSource)
+	// R857 (2026-12-04): тело не должно нести num_ctx выше потолка воркера.
+	//
+	// Живой дефект после первой версии R857: `/api/chat` (Ollama-путь
+	// non-stream) шёл через ЭТУ обёртку, а не через runInferencePreflight.
+	// Балансер видел body_num_ctx=65536, планировал reload до 65536, воркер
+	// применял 32768, и клиент получал 503/400 вместо ответа. Урезаем заявку
+	// ДО выбора источника и правки тела: короткий промпт обслуживается в
+	// загруженном окне, длинный получает 413 воркера сразу.
+	if ceiling := p.workerMaxNCtxFor(backendID); ceiling > 0 && requestedNCtx > ceiling {
+		logger.Get().Infow("R857: num_ctx запроса урезан до потолка воркера (legacy preflight)",
+			"backend", backendID, "model", modelName,
+			"requested_per_client", requestedNCtx, "worker_max_n_ctx", ceiling,
+			"loaded_window_tokens", p.loadedPerSeqNCtx(backendID, modelName))
+		requestedNCtx = ceiling
+		if patched := patchNumCtxInBody(bodyBuf, ceiling); patched != nil {
+			bodyBuf = patched
+		}
+	}
 	if requestedNCtx <= 0 {
 		// Body не задал num_ctx → fallback на profile → backend default.
 		// Это Round 35c+ fix для "Open WebUI шлёт num_ctx=8192 по дефолту,

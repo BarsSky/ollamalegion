@@ -31,6 +31,29 @@ func setClientWindowHeaderR858(w http.ResponseWriter, meta *RequestMeta) {
 	w.Header().Set("X-Client-Context-Window", strconv.Itoa(meta.ClientWindowNCtx))
 }
 
+// refreshLoadedWindowHeaderR858 — выставить X-Model-Context-Length по факту.
+// Метрики поллера после reload могут отставать, поэтому при requested > loaded
+// делается короткий запрос /api/models воркера.
+func (p *Proxy) refreshLoadedWindowHeaderR858(w http.ResponseWriter, backendID, modelName string, body []byte) {
+	if w == nil || backendID == "" || modelName == "" {
+		return
+	}
+	loaded := p.loadedPerSeqNCtx(backendID, modelName)
+	if p.nctxReload != nil {
+		if last := p.nctxReload.LastKnownNCtx(backendID); last > loaded {
+			loaded = last
+		}
+	}
+	if requested := ExtractNumCtxFromBody(body); requested > loaded {
+		if actual := p.actualLoadedPerSeqR858(backendID, modelName); actual > loaded {
+			loaded = actual
+		}
+	}
+	if loaded > 0 {
+		w.Header().Set("X-Model-Context-Length", strconv.Itoa(loaded))
+	}
+}
+
 // actualLoadedPerSeqR858 — фактическое окно слота из /api/models воркера.
 //
 // Нужен только для заголовка X-Model-Context-Length после reload: метрики

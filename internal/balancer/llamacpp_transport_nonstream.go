@@ -205,6 +205,7 @@ func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Req
 
 	// R541 (R2 читаемости): запись ответа клиенту (нативный passthrough, SSE,
 	// перевод OpenAI→Ollama) — отдельной функцией.
+	p.refreshLoadedWindowHeaderR858(w, backendID, modelFromCtx, bodyBuf)
 	return p.writeNonStreamResponse(w, resp, respBody, originalPath, modelFromCtx, nativePath)
 }
 

@@ -1,7 +1,7 @@
 {
     "tag":  "r261204-r858",
-    "builtAt":  "2026-12-04T13:14:14Z",
-    "gitCommit":  "36f106c2",
+    "builtAt":  "2026-12-04T13:29:38Z",
+    "gitCommit":  "5fffdeb3",
     "cudaArch":  "75;86;120",
     "composeFile":  "docker-compose.stack.yml",
     "composeProfile":  "full",
@@ -12,11 +12,11 @@
                        "service":  "balancer",
                        "imageTag":  "r261204-r858",
                        "image":  "ollama-legion/balancer:r261204-r858",
-                       "imageId":  "sha256:8d967b1e51d369ee000df0391cbeb337a8f3a6b74ea9bf1f7a4e635f1ec21bdb",
-                       "commit":  "36f106c2",
-                       "commitFull":  "36f106c299598f681aa2f0457d18dad35240e24a",
-                       "commitDate":  "2026-12-04T16:12:42+03:00",
-                       "buildDate":  "2026-12-04T13:12:47Z",
+                       "imageId":  "sha256:b4137c51659468948292743bc93578cb16438c5a26ca531f79655a7c84a3fc8f",
+                       "commit":  "5fffdeb3",
+                       "commitFull":  "5fffdeb3dded8afbde4b617e5a3c57f880b368af",
+                       "commitDate":  "2026-12-04T16:28:04+03:00",
+                       "buildDate":  "2026-12-04T13:28:09Z",
                        "author":  "BarsSky"
                    },
                    {

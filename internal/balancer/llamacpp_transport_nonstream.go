@@ -265,6 +265,13 @@ func (p *Proxy) nonStreamPreflight(w http.ResponseWriter, r *http.Request, backe
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-NCtx-Reload-Decision", "infeasible")
 		body := []byte(fmt.Sprintf(`{"error":%q,"decision":"n_ctx_infeasible"}`, preflightMsg))
+		// R858: client_context_window_exceeded уже приходит ГОТОВЫМ JSON-телом
+		// с requested/client/loaded/model_max/slots. Не оборачиваем его в
+		// строку error — иначе клиент видит не код, а экранированный JSON.
+		if trimmed := strings.TrimSpace(preflightMsg); strings.HasPrefix(trimmed, "{") && json.Valid([]byte(trimmed)) {
+			body = []byte(trimmed)
+			w.Header().Set("X-NCtx-Reload-Decision", "client-window-exceeded")
+		}
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
 		_, _ = w.Write(body)

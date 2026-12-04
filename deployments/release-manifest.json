@@ -5,6 +5,7 @@
     "cudaArch":  "75;86;120",
     "composeFile":  "docker-compose.stack.yml",
     "composeProfile":  "full",
+    "releasedServices":  ["cppworker"],
     "images":  [
                    {
                        "alias":  "ollama-legion/cppworker:latest-gpu-75-86-120",

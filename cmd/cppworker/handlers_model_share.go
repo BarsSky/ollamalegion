@@ -232,7 +232,6 @@ func handleExportModel(w http.ResponseWriter, r *http.Request) {
 	// явно (`part=1..N`), а состав перечисляет /api/models/export/manifest.
 	partPath := exp.Path
 	partName := filepath.Base(exp.Path)
-	partSize := exp.Size
 	partIndex, partTotal := 0, 0
 	if exp.Split {
 		raw := strings.TrimSpace(r.URL.Query().Get("part"))
@@ -256,7 +255,7 @@ func handleExportModel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p := exp.Parts[n-1]
-		partPath, partName, partSize = p.Path, p.Name, p.Size
+		partPath, partName = p.Path, p.Name
 		partIndex, partTotal = n, len(exp.Parts)
 	} else if strings.TrimSpace(r.URL.Query().Get("part")) != "" {
 		writeJSON(w, http.StatusNotFound, map[string]interface{}{
@@ -286,9 +285,6 @@ func handleExportModel(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "cannot stat model file: "+err.Error())
 		return
-	}
-	if partSize <= 0 {
-		partSize = fi.Size()
 	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")

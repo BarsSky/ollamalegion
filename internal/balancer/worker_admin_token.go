@@ -44,6 +44,7 @@ var workerAdminPathsR307 = map[string]bool{
 	"/api/models/reload":                     true,
 	"/api/models/import":                     true,
 	"/api/models/export":                     true,
+	"/api/models/export/manifest":            true,
 	"/api/v1/cppworker/reset-reload-counter": true,
 }
 

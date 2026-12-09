@@ -34,16 +34,15 @@ type splitMockPart struct {
 // На приёмнике манифест собирается из ФАКТИЧЕСКИ принятых файлов: так сверка
 // «сколько доехало» проверяет реальные импорты, а не намерение теста.
 type splitShareMockWorker struct {
-	srv *httptest.Server
-
-	mu            sync.Mutex
+	srv           *httptest.Server
+	headFilename  string
 	parts         []splitMockPart
-	imported      map[string][]byte
 	importOrder   []string
+	imported      map[string][]byte
+	exportContent []byte
+	mu            sync.Mutex
 	totalParts    int // для манифеста: сколько частей ДОЛЖНО быть (0 = len(parts))
 	manifestHTTP  int // 0 = 200, иначе этот код (старый воркер)
-	headFilename  string
-	exportContent []byte
 	exportCalls   int
 	importCount   int
 }

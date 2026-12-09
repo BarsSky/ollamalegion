@@ -120,6 +120,10 @@ foreach ($wl in $workerLogs) {
     $lines = Get-Content $wl.FullName
     foreach ($ln in @($lines | Select-String -Pattern 'stream response summary')) {
         $line = $ln.Line
+        # R867: структурный разбор живёт на tools-пути. Сводка "(no tools)" его
+        # полей не несёт по определению, поэтому «старым образом» не считается —
+        # иначе обычный чат через OpenWebUI давал бы ложное предупреждение.
+        if ($line -match '\(no tools\)') { continue }
         if ($line -notmatch 'chat_parse=') { $oldImage++; continue }
         $parsed = $line -match 'chat_parse=true'
         if ($parsed) { $parseActive++ } else { $parseFallback++ }

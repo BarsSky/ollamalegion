@@ -5,8 +5,8 @@ repetitions" are gone for internal reasons (not client timeouts). Read-only.
 
 ## 1. What to run
 
-1. Confirm 0.7.621 (R864): worker `GET /api/info` -> `llama_build_source=ldflags`,
-   `llama_build_mismatch=false`; balancer `GET /api/version` -> `r261207-r861`.
+1. Confirm 0.7.622 (R867): worker `GET /api/info` -> `llama_build_source=ldflags`,
+   `llama_build_mismatch=false`; balancer `GET /api/version` -> `r261209-r867`.
 2. Remove `CPPWORKER_LLAMA_BUILD` / `_DATE` from node env if present (ignored, WARN).
 3. Repeat the session that produced repetitions: at least 10-15 turns with tools.
 4. Capture the bundle: `GET /api/v1/diag/bundle` (WebUI: Diagnostics -> download).
@@ -23,7 +23,9 @@ repetitions" are gone for internal reasons (not client timeouts). Read-only.
   `streamed_content_bytes + final_content_len` covers the visible text with
   `content_sealed=false`. A fallback is allowed (see `chat_parse_fallback`); if
   it happens on every turn, check section 6.3 of the troubleshooting guide.
-  Summaries without `chat_parse` mean an old cppworker image.
+  Summaries without `chat_parse` mean an old cppworker image; only summaries
+  from tool turns are counted (the `(no tools)` summary does not carry these
+  fields, and the script skips it).
 - Report counters: turns/statuses, duration p50/p90, `R758` late first byte,
   timeout retries (`repeat_count`), `generated_tokens`, `done_reason`.
 

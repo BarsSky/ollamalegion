@@ -146,6 +146,17 @@ Set-Location $repoRoot
 # Теперь идентичность берётся из OCI-меток самого образа, а неполный манифест не
 # пишется вовсе (throw до записи).
 . (Join-Path $PSScriptRoot 'lib-release-manifest.ps1')
+# R867-fix (2026-12-09): ВОЗВРАЩАЕМ Continue ПОСЛЕ DOT-SOURCING.
+#
+# build-identity.ps1 и lib-release-manifest.ps1 выставляют в своей области видимости
+# $ErrorActionPreference='Stop'. При dot-sourcing это ОБЩАЯ область: до этой строки
+# скрипт жил с Stop, и первая же строка прогресса `docker build` (Docker пишет её в
+# stderr) превращалась в NativeCommandError и обрывала выпуск ПОСЛЕ сборки первого
+# образа. Живой отказ 2026-12-09: balancer собран, cppworker/webui/agent даже не
+# начинали собираться, exit=1 без внятного сообщения. В интерактивной консоли
+# stderr не маршрутизируется через PowerShell, поэтому дефект не воспроизводился —
+# он проявляется при перенаправлении вывода (CI, логи выпуска).
+$ErrorActionPreference = "Continue"
 $registryPrefix = Get-ImageRegistryPrefix -EnvDir (Join-Path $PSScriptRoot '..\deployments')
 
 if ([string]::IsNullOrWhiteSpace($Tag)) {

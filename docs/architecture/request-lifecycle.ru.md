@@ -214,7 +214,7 @@ flowchart TB
 | ждёт ли запрос слот воркера | `inference: all slots busy, request will wait` → `inference: slot acquired after waiting` | `internal/cppbackend/backend.go` |
 | почему AutoTune reload не применился | `autotune reload failed … unload failed: cppworker error (HTTP 401)` | `internal/balancer/autotune.go` |
 | откуда в ответе `<channel\|>` | сырой хвост дельты; на tools-пути — `toolsStreamMarkerScanR414` | `cmd/cppworker/tools_stream_markers.go` |
-| почему ход шёл минутами, а ответ пришёл одним куском | `chat_parse`, `chat_parse_fallback`, `content_sealed`, `streamed_content_bytes`, `final_content_len` | `cmd/cppworker/handlers_chat_parse_r867.go` |
+| почему ход шёл минутами, а ответ пришёл одним куском | `chat_parse`, `chat_parse_fallback`, `content_sealed`, `streamed_content_bytes`, `final_content_len` | `cmd/cppworker/handlers_chat_parse.go` |
 
 ### Почему ответ пришёл одним куском (R867, 2026-12-09)
 

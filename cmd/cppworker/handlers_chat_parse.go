@@ -1,4 +1,4 @@
-// handlers_chat_parse_r867.go - R867 (2026-12-09): структурный разбор ответа
+// handlers_chat_parse.go - R867 (2026-12-09): структурный разбор ответа
 // модели на tools-пути через chat-шаблон и PEG-парсер llama.cpp.
 //
 // ЗАЧЕМ. До R867 воркер сам угадывал границы трёх каналов ответа: искал
@@ -450,9 +450,6 @@ func finalContentForStructuredR867(
 	}
 	return finalContentR867(content, parsed, streamContent, streamedBytes)
 }
-
-// chatParseActiveR867 - был ли ход разобран структурно (для сводки и тестов).
-func (x *toolsStreamRun) chatParseActiveR867() bool { return x.parseActive }
 
 // chatParseSummaryFieldsR867 - поля структурного разбора для сводки хода.
 //

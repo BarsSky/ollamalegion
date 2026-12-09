@@ -85,13 +85,26 @@ function(bridge_link_llama target)
         message(FATAL_ERROR "libvendor-hash.a not found: pass -DVENDOR_HASH_LIB=/path/to/libvendor-hash.a (R248/B3)")
     endif()
 
+    # R867: libllama-common-base.a содержит build-info (llama_build_target,
+    # llama_commit, llama_compiler, llama_build_number). Тест, который тянет
+    # common.cpp.o (наш test_chat_parse_r867 зовёт common_chat_*), без неё не
+    # линкуется: именно это уронило CI job test-c-bridge после R867.
+    if(DEFINED COMMON_BASE_LIB)
+        set(_bridge_common_base_lib "${COMMON_BASE_LIB}")
+    else()
+        find_library(_bridge_common_base_lib llama-common-base
+            PATHS ${CMAKE_CURRENT_SOURCE_DIR}/../../llama.cpp/build/common
+            NO_DEFAULT_PATH
+        )
+    endif()
+
     if(DEFINED COMMON_LIB)
         if(DEFINED LLAMA_LIB)
             target_link_libraries(${target} PRIVATE
-                -Wl,--start-group ${_bridge_vendor_hash_lib} ${_bridge_mtmd_lib} ${COMMON_LIB} ${LLAMA_LIB} ${GGML_LIBS} -Wl,--end-group
+                -Wl,--start-group ${_bridge_common_base_lib} ${_bridge_vendor_hash_lib} ${_bridge_mtmd_lib} ${COMMON_LIB} ${LLAMA_LIB} ${GGML_LIBS} -Wl,--end-group
                 stdc++ m pthread gomp)
         else()
-            target_link_libraries(${target} PRIVATE ${_bridge_vendor_hash_lib} ${_bridge_mtmd_lib} ${COMMON_LIB})
+            target_link_libraries(${target} PRIVATE ${_bridge_common_base_lib} ${_bridge_vendor_hash_lib} ${_bridge_mtmd_lib} ${COMMON_LIB})
         endif()
         return()
     endif()
@@ -129,6 +142,9 @@ add_executable(test_batch_n_tokens
     ../head_dim.c
     # R248/B2: bridge.c вызывает bridge_mtmd_* (mmproj) — компилируем обёртку.
     ../csrc/vision_mtmd.cpp
+    # R867-fix: bridge.c зовёт bridge_reasoning_budget_* (R784) — без этого файла
+    # линковка теста падала: undefined reference to `bridge_reasoning_budget_init`.
+    ../reasoning_budget.c
     # R705-fix (CI, 2026-11-24): bridge.c зовёт ollamalegion_model_head_dim_*_full
     # из csrc/model_hparams.cpp. В c/bridge/CMakeLists.txt файл был, а в тестах —
     # нет, и CI-джоба «C-bridge regression test» падала на линковке:
@@ -199,6 +215,8 @@ add_executable(test_batched_batch
     ../csrc/vision_mtmd.cpp
     # R705-fix: см. test_batch_n_tokens.
     ../csrc/model_hparams.cpp
+    # R867-fix: bridge.c зовёт bridge_reasoning_budget_* — см. test_batch_n_tokens.
+    ../reasoning_budget.c
 )
 target_include_directories(test_batched_batch PRIVATE
     ${CMAKE_SOURCE_DIR}/..

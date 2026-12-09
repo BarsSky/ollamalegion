@@ -26,6 +26,11 @@ import (
 	"ollama-loadbalancer/pkg/logger"
 )
 
+// Правка R867 - только проводка новых хелперов (сессия разбора, восстановление
+// незакрытого вызова, финальный content); декомпозиция - шаг R2/R3 плана
+// читаемости (docs/plans/2026-11-19-readability-refactor.md), не эта правка.
+//
+//nolint:funlen // R867: функция уже в долге R526/R527 (245 операторов при лимите 100).
 func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, jsonMode bool, thinkOverride *bool, tools []openAITool, promptNoThink string, clientCapped bool, msgs []chatMessage, enableThinking bool) {
 	// R83 (2026-09-26): тот же safeStreamWriter, что и в writeChatStreamResponse —
 	// здесь тоже пишут две горутины (heartbeat + финальные чанки), и на длинной

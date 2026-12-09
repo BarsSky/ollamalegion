@@ -34,9 +34,9 @@ import (
 // на каждый Feed. Последний вызов (isFinal=true) тоже берёт чанк из очереди.
 type fakeParseSessionR867 struct {
 	chunks  []bridge.ChatParseChunk
-	failAt  int // индекс Feed, на котором вернуть ошибку (-1 = никогда)
-	calls   int
 	feedIn  []string
+	failAt  int
+	calls   int
 	finaled bool
 	closed  bool
 }
@@ -65,26 +65,26 @@ func (f *fakeParseSessionR867) Close() { f.closed = true }
 
 // parseHarnessR867 - состояние хода, на которое смотрят проверки.
 type parseHarnessR867 struct {
-	run            *toolsStreamRun
-	content        strings.Builder
-	thinking       strings.Builder
-	emittedLen     int
-	streamed       int
-	anyStreamed    bool
-	contentSeen    bool
-	thinkingSeen   bool
-	firstTokenAt   int64
 	firstContentAt time.Time
-	holdSince      time.Time
 	holdReleasedAt time.Time
+	holdSince      time.Time
+	streamErr      error
+	run            *toolsStreamRun
+	thinkingParser *ReasoningStreamState
+	holdReason     string
+	thinking       strings.Builder
+	content        strings.Builder
+	streamed       int
+	firstTokenAt   int64
+	emittedLen     int
 	holdReleasedMs int64
 	holdRelBytes   int
-	holdReason     string
+	anyStreamed    bool
 	holdKept       bool
 	reasoningHold  bool
 	toolsHold      bool
-	thinkingParser *ReasoningStreamState
-	streamErr      error
+	thinkingSeen   bool
+	contentSeen    bool
 }
 
 func newParseHarnessR867(t *testing.T, echo bool) *parseHarnessR867 {
@@ -288,10 +288,10 @@ func TestR867ToolCallsFromStructure(t *testing.T) {
 func TestR867ToolCallConversion(t *testing.T) {
 	cases := []struct {
 		name    string
-		in      []bridge.ChatParseToolCall
-		want    int
 		wantID  string
 		wantArg string
+		in      []bridge.ChatParseToolCall
+		want    int
 	}{
 		{
 			name:    "без id и с пустыми аргументами",
@@ -405,15 +405,15 @@ func TestR867FinalContentRule(t *testing.T) {
 	cases := []struct {
 		name          string
 		content       string
+		want          string
+		streamed      int
 		parsed        bool
 		streamContent bool
-		streamed      int
-		want          string
 	}{
-		{"структурный разбор, текст отдан дельтами", "ответ", true, true, 10, ""},
-		{"структурный разбор, дельт не было (только пояснение)", "размышления без ответа", true, true, 0, "размышления без ответа"},
-		{"поток выключен - кадр носитель ответа", "ответ", true, false, 0, "ответ"},
-		{"прежний текстовый путь не меняется", "ответ", false, true, 10, "ответ"},
+		{name: "структурный разбор, текст отдан дельтами", content: "ответ", parsed: true, streamContent: true, streamed: 10, want: ""},
+		{name: "структурный разбор, дельт не было (только пояснение)", content: "размышления без ответа", parsed: true, streamContent: true, streamed: 0, want: "размышления без ответа"},
+		{name: "поток выключен - кадр носитель ответа", content: "ответ", parsed: true, streamContent: false, streamed: 0, want: "ответ"},
+		{name: "прежний текстовый путь не меняется", content: "ответ", parsed: false, streamContent: true, streamed: 10, want: "ответ"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

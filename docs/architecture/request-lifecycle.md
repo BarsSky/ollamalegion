@@ -227,7 +227,7 @@ client_cap        = min( physical_ceiling, effective_ceiling )
    текст; на структурном пути `content_sealed` всегда `false`. Живой архив A10
    (2026-12-09, Qwen3.8-27B): 33 хода с `final_content_len=0`, 8 из них отдали
    клиенту ~2 байта при 1.1–1.6 КБ накопленного текста. Код:
-   `c/bridge/csrc/chat_parse.cpp`, `cmd/cppworker/handlers_chat_parse_r867.go`;
+   `c/bridge/csrc/chat_parse.cpp`, `cmd/cppworker/handlers_chat_parse.go`;
    тест: `c/bridge/tests/test_chat_parse_r867.cpp` (CI job `test-c-bridge`).
    Если модель не закрыла блок вызова (`</function>` без `</tool_call>`),
    разметка не попадает в поток content: хвост удерживается небольшим окном,

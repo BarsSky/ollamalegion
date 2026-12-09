@@ -450,7 +450,7 @@ var messagesCppworker = map[string]map[Lang]string{
 	// === R867 (2026-12-09): структурный разбор ответа на tools-пути ======
 	// Причины фолбэка на прежний текстовый парсер. Это не ошибки: каждая
 	// означает, что llama.cpp не может назвать каналы для этого шаблона, и
-	// воркер сознательно остаётся на прежнем разборе (см. handlers_chat_parse_r867.go).
+	// воркер сознательно остаётся на прежнем разборе (см. handlers_chat_parse.go).
 	"cppworker.handlers_chat.parse_disabled": {
 		RU: "R867: структурный разбор недоступен, прежний текстовый путь",
 		EN: "R867: structured parsing is unavailable, using the legacy text path",

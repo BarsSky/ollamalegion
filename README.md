@@ -29,30 +29,29 @@ window preflight, and queue -> `cppworker` (llama.cpp, `:18092`) or `imageworker
 
 | What | Value |
 |---|---|
-| Version / round | `0.7.621` / R864 (2026-12-08) |
-| `cppworker` | image `ollama-legion/cppworker:gpu-r261207-r861`, `sha256:a7d002d76cae…` |
-| `balancer` | image `ollama-legion/balancer:r261207-r861`, `sha256:7e787b830132…` |
-| `webui` | image `ollama-legion/webui:r261207-r861`, `sha256:eabf3dcf3904…` |
+| Version / round | `0.7.622` / R867 (2026-12-09) |
+| `cppworker` | image `ollama-legion/cppworker:gpu-r261209-r867`, `sha256:eb9306496f60…` |
+| `balancer` | image `ollama-legion/balancer:r261209-r867`, `sha256:882451b9627f…` |
+| `webui` | image `ollama-legion/webui:r261209-r867`, `sha256:7f10c56cd026…` |
 | llama.cpp in the images | b12969 (`74e7f44650`, 2026-12-03), `rpc_proto=11.0.0` |
 
-What changed in R862–R864:
+What changed in R865–R867:
 
-- **R862/R862.1 — identity from the image only, explicit master↔donor bindings.**
-  The llama.cpp version/date and the RPC protocol are baked into the image at build
-  time (build args `LLAMA_BUILD` / `LLAMA_BUILD_DATE` / `RPC_PROTO`), the runtime
-  variables `CPPWORKER_LLAMA_BUILD`/`_DATE` are ignored (WARN + `/api/info`
-  `llama_build_source`). The operator now assigns a donor to a master explicitly on
-  the "Backends" page: `GET/POST /api/v1/backends/bindings`, `dryRun` →
-  confirmation → apply. See
-  [docs/architecture/rpc-layout-rules.md §6c](docs/architecture/rpc-layout-rules.md).
-- **R863 — model downloads are not in the container layer.** The default is now
-  `<modelsDir>/.downloads` (on the same volume as the models); an explicit
-  `CPPWORKER_DOWNLOADS_DIR` still wins. See
-  [docs/operations/docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md).
-- **R864 — "logical repeats".** R838 no longer compacts history inside the active
-  agent chain, reasoning from history is restored into the prompt, a skipped window
-  reload is a success (not a `503`), and a `409` on an agent turn became a `warn`.
-  See [docs/operations/history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md).
+- **R867 — the chat template names the channels.** The worker parses the turn with
+  llama.cpp `common_chat_session` (auto-parser, PEG): `content` is streamed at once,
+  `reasoning_content` goes to `message.thinking` only with `think:true`, and tool
+  calls come from the structure. No holdback and no `contentSealed` on this path;
+  the final frame does not duplicate delivered content. UTF-8 alignment keeps the
+  partial parse from reclassifying channels, and an unclosed call block is recovered
+  from text. Fallback reasons are in `chat_parse_fallback`,
+  `CPPWORKER_CHAT_PARSE=0` restores the old parser. Details:
+  [release notes](docs/releases/v0.7.622-release-notes.md).
+- **R865 — acceptance over the diagnostic bundle.** `scripts/verify-a10-r864.ps1`
+  checks turns/statuses, R758, repeats, R838, 409, reload and llama.cpp identity;
+  the operator guide is [docs/operations/a10-acceptance-r864.md](docs/operations/a10-acceptance-r864.md).
+- **R862–R864** (identity from the image, explicit master↔donor bindings, downloads
+  outside the container layer, history without "fetch again") are in
+  [v0.7.621 release notes](docs/releases/v0.7.621-release-notes.md).
 
 ## Quick start
 
@@ -374,7 +373,7 @@ Release and checks:
 
 ## Status and license
 
-- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.621 (R864, 2026-12-08).
+- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.622 (R867, 2026-12-09).
 - The version, the images and their `sha256` are in [Current release](#current-release).
 - MIT license — [LICENSE.md](LICENSE.md); the documentation is maintained in Russian, and some
   files exist only in that language.

@@ -295,17 +295,19 @@ Per-slice Prometheus counters in `internal/rpccoordinator/metrics.go`:
   trigger CB transitions. Worker-level health is a separate signal.
 - **No chat template**: `flattenPrompt` joins messages as
   `"role: content\n"`. A real chat template from the coordinator is Phase 9.
-- **Layout transport is not wired up** (see the next section): the Go side
-  is ready, the C side does not read `rpc_servers` yet. (Updated 2026-10-11: the C side
-  is wired up — see below.)
+- **Layout transport is wired up** (R108, 2026-10-11; live probe 2026-10-13):
+  the bridge registers `rpc-server` nodes in the ggml RPC registry and passes their
+  devices into the llama.cpp load; an unreachable node (700 ms probe) is excluded with
+  a reason. What remains is the acceptance numbers for a layer split on two physical
+  machines — see "Live probe of the RPC transport".
 - **Single coordinator**: only one `ModelCoordinator` per balancer (no HA).
 - **No automatic model distribution**: the model must be pre-registered via API or config.
 - **Workers must be pre-registered**: no dynamic discovery (yet).
 
-## What remains for the real transport (S1 of the 2026-10-07 plan)
+## Layout transport: what is done and what remains (S1 of the 2026-10-07 plan)
 
-This section is an exact map of the remaining work: it requires a CUDA build and two
-machines, so it could be neither written nor verified in a session without a stand.
+Below is the map: the transport is wired and verified by a live probe; the remaining
+items are acceptance measurements on two CUDA machines.
 
 ### What is already done (Go side, covered by tests)
 
@@ -317,9 +319,9 @@ machines, so it could be neither written nor verified in a session without a sta
 | Build version | The llama.cpp commit is baked into the image at build time (build arg `LLAMA_BUILD` → `-X pkg/version.LlamaCommit` and `/app/identity.json`) → registration → `types.Backend.BuildInfo` → check of the RPC side compatibility in `POST /api/v1/placement/validate` (`version_mismatch`). Since R862 the runtime env `CPPWORKER_LLAMA_BUILD` is ignored and cannot set this value |
 | Balancer | logical backend (group), `strategy: sharded`, routing to the master, fit over the SUM of the nodes — all done and covered by tests |
 
-Until the transport is built, an enabled RPC is **honestly logged as non-working**, both at
-startup and on every model load: a silent setting would leave the operator guessing why the
-second machine is idle.
+If none of the layout nodes answers, an enabled RPC is honestly logged as non-working
+at startup and on every model load, with the reason (`rpc_node_unreachable`): the
+operator must see why the second machine is idle.
 
 ### What has to be done in the C bridge (`c/bridge`) — DONE (2026-10-11)
 

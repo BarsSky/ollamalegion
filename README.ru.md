@@ -26,30 +26,30 @@ preflight окна и очередь -> `cppworker` (llama.cpp, `:18092`) или
 
 | Что | Значение |
 |---|---|
-| Версия / раунд | `0.7.621` / R864 (2026-12-08) |
-| `cppworker` | образ `ollama-legion/cppworker:gpu-r261207-r861`, `sha256:a7d002d76cae…` |
-| `balancer` | образ `ollama-legion/balancer:r261207-r861`, `sha256:7e787b830132…` |
-| `webui` | образ `ollama-legion/webui:r261207-r861`, `sha256:eabf3dcf3904…` |
+| Версия / раунд | `0.7.622` / R867 (2026-12-09) |
+| `cppworker` | образ `ollama-legion/cppworker:gpu-r261209-r867`, `sha256:eb9306496f60…` |
+| `balancer` | образ `ollama-legion/balancer:r261209-r867`, `sha256:882451b9627f…` |
+| `webui` | образ `ollama-legion/webui:r261209-r867`, `sha256:7f10c56cd026…` |
 | llama.cpp в образах | b12969 (`74e7f44650`, 2026-12-03), `rpc_proto=11.0.0` |
 
-Что изменилось в R862–R864:
+Что изменилось в R865–R867:
 
-- **R862/R862.1 — идентичность только из образа и явные связки мастер↔донор.**
-  Версия/дата llama.cpp и протокол RPC пекутся в образ на сборке (build-аргументы
-  `LLAMA_BUILD` / `LLAMA_BUILD_DATE` / `RPC_PROTO`), рантайм-переменные
-  `CPPWORKER_LLAMA_BUILD`/`_DATE` игнорируются (WARN + `/api/info`
-  `llama_build_source`). Донора мастеру теперь назначает оператор явно на странице
-  «Бэкенды»: `GET/POST /api/v1/backends/bindings`, `dryRun` → подтверждение →
-  применение. Подробнее —
-  [docs/architecture/rpc-layout-rules.ru.md §6c](docs/architecture/rpc-layout-rules.ru.md).
-- **R863 — загрузки моделей не в слое контейнера.** По умолчанию качаем в
-  `<modelsDir>/.downloads` (на том же томе, что модели); явный
-  `CPPWORKER_DOWNLOADS_DIR` по-прежнему главнее. Подробнее —
-  [docs/operations/docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md).
-- **R864 — «логические повторы».** R838 больше не сжимает историю внутри активной
-  агентской цепочки, reasoning из истории возвращается в промпт, пропущенная
-  перезагрузка окна — успех (не `503`), `409` на агентском ходу стал `warn`.
-  Подробнее — [docs/operations/history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md).
+- **R867 — каналы называет chat-шаблон.** Воркер разбирает ход через
+  `common_chat_session` llama.cpp (auto-parser, PEG): `content` стримится сразу,
+  `reasoning_content` уходит в `message.thinking` только при `think:true`, вызовы
+  инструментов приходят структурой. Удержаний и `contentSealed` на этом пути нет,
+  финальный кадр не дублирует уже отданный content. Выравнивание UTF-8 не даёт
+  частичному разбору переклассифицировать каналы, а незакрытый блок вызова
+  восстанавливается из текста. Причины фолбэка — в `chat_parse_fallback`,
+  `CPPWORKER_CHAT_PARSE=0` возвращает прежний разбор. Подробнее —
+  [release notes](docs/releases/v0.7.622-release-notes.ru.md).
+- **R865 — приёмка по диагностическому архиву.** `scripts/verify-a10-r864.ps1`
+  проверяет ходы/статусы, R758, повторы, R838, 409, reload и идентичность
+  llama.cpp; инструкция оператору —
+  [docs/operations/a10-acceptance-r864.ru.md](docs/operations/a10-acceptance-r864.ru.md).
+- **R862–R864** (идентичность из образа, явные связки мастер↔донор, загрузки вне
+  слоя контейнера, история без «получи заново») — в
+  [release notes v0.7.621](docs/releases/v0.7.621-release-notes.ru.md).
 
 ## Быстрый старт
 
@@ -360,6 +360,6 @@ curl -s -H "X-API-Token: $TOKEN" -o diag.zip http://localhost:18081/api/v1/diag/
 
 ## Статус и лицензия
 
-- Последняя запись [CHANGELOG.md](CHANGELOG.md) — 0.7.621 (R864, 2026-12-08).
+- Последняя запись [CHANGELOG.md](CHANGELOG.md) — 0.7.622 (R867, 2026-12-09).
 - Версия, образы и их `sha256` — в разделе [«Текущий выпуск»](#текущий-выпуск).
 - Лицензия MIT — [LICENSE.md](LICENSE.md); документация ведётся на русском, часть файлов — только на нём.

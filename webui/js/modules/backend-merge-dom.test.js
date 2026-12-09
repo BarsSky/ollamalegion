@@ -126,7 +126,8 @@ global.fetch = mockFetch;
 
 // --- inventory: модуль / index.html ----------------------------------------
 
-const MODULE_SRC = fs.readFileSync(path.join(__dirname, 'backend-merge.js'), 'utf8');
+const MODULE_SRC = fs.readFileSync(path.join(__dirname, 'backend-merge.js'), 'utf8') +
+    '\n' + fs.readFileSync(path.join(__dirname, 'backend-merge-html.js'), 'utf8');
 const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
 
 // R238e: модуль подписывается на i18n:changed, чтобы перерисовываться при смене

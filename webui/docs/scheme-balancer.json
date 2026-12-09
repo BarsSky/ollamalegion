@@ -128,7 +128,7 @@
         "Ожидание: offloaded N/N (все слои), в логе planned_gpu и auto_gpu=true."
       ],
       "outputs": ["/api/models: gpu_layers_actual, offload_degraded", "готовность модели"],
-      "code": ["cmd/cppworker/lazyload.go: chooseLazyLoadWindow", "cmd/cppworker/lazyload_layers_r834.go: lazyLoadAutoLayersR834"],
+      "code": ["cmd/cppworker/lazyload.go: chooseLazyLoadWindow", "cmd/cppworker/lazyload_layers.go: lazyLoadAutoLayersR834"],
       "test": "cmd/cppworker/lazyload_layers_r834_test.go:: TestR834_AutoLayersForFitStages",
       "logs": ["lazy-load: adaptive SelectStrategy applied"],
       "doc": "§6",
@@ -143,7 +143,7 @@
         "Ожидание: в загрузку уходит gpuLayers -1 (или -2 = AUTO), число слоёв не навязывается балансером."
       ],
       "outputs": ["reload target_n_ctx", "новое окно после загрузки"],
-      "code": ["internal/balancer/nctx_reload_execute.go: executeAsyncReload", "internal/balancer/nctx_reload_layers_r835.go: reloadGPULayersR835"],
+      "code": ["internal/balancer/nctx_reload_execute.go: executeAsyncReload", "internal/balancer/nctx_reload_layers.go: reloadGPULayersR835"],
       "test": "internal/balancer/nctx_reload_layers_r835_test.go:: TestR835_FitStagesSendAuto",
       "logs": ["preflightNCtxReload(async): starting reload"],
       "doc": "§6",
@@ -158,7 +158,7 @@
         "Ожидание: requested_window и applied_window в одной строке лога."
       ],
       "outputs": ["applied_window в логе", "окно модели = потолок, если клиент просил больше"],
-      "code": ["cmd/cppworker/nctx_cap_r833.go: applyNCtxCapR833"],
+      "code": ["cmd/cppworker/nctx_cap.go: applyNCtxCapR833"],
       "test": "cmd/cppworker/nctx_cap_r833_test.go:: TestR833_ContextSizeCapped",
       "logs": ["R833: окно загрузки ограничено CPPWORKER_MAX_N_CTX"],
       "doc": "§6",
@@ -218,7 +218,7 @@
         "Ремонт постфактум невозможен: на no-thinking пути content уже у клиента (R404)."
       ],
       "outputs": ["system с подсказкой (399 байт)", "ход с вызовом вместо «пустого продолжения»"],
-      "code": ["cmd/cppworker/turn_guard_r832.go: turnGuardHintForR832"],
+      "code": ["cmd/cppworker/turn_guard.go: turnGuardHintForR832"],
       "test": "cmd/cppworker/turn_guard_r832_test.go:: TestR832_ContinuationAfterCallelessTurnGetsHint",
       "logs": ["turn guard hint injected (R832)"],
       "doc": "§7",
@@ -247,7 +247,7 @@
         "Границы: проза без tool_calls, system и user не меняются."
       ],
       "outputs": ["messages_changed / bytes_removed в логе", "промпт без «ion>» и </parameter> в content"],
-      "code": ["cmd/cppworker/history_hygiene_r830.go: historyHygieneR830"],
+      "code": ["cmd/cppworker/history_hygiene.go: historyHygieneR830"],
       "test": "cmd/cppworker/history_hygiene_r830_test.go:: TestR830_PureMarkupFragmentDropped",
       "logs": ["R830: хвосты разметки вызова убраны из истории ассистента"],
       "doc": "§8",
@@ -263,7 +263,7 @@
         "Режим auto: включается только когда мост уже наблюдал неудачный откат префикса (гибридная память). На обычной attention — выключено, иначе сжатие рвёт кэш."
       ],
       "outputs": ["messages_changed / bytes_removed", "boundary=last_user_turn, tool_results=kept_verbatim"],
-      "code": ["cmd/cppworker/history_compact_r838.go: historyCompactR838"],
+      "code": ["cmd/cppworker/history_compact.go: historyCompactR838"],
       "test": "cmd/cppworker/history_compact_r838_test.go:: TestR864_ClosedTurnsCompactedResultsKept",
       "logs": ["R838: тела закрытых вызовов сжаты до стабильного дайджеста"],
       "doc": "§8",
@@ -278,7 +278,7 @@
         "Гибридная память (qwen35) откат не умеет: каждый ход — полный префилл. Лечится подменным chat-шаблоном (пустой <think> в истории) — R840."
       ],
       "outputs": ["reused N of M tokens в логе", "полный префилл при гибридной памяти"],
-      "code": ["c/bridge/bridge.c: bridge_prefix_reuse_status", "cmd/cppworker/chat_template_override_r840.go: chatTemplateOverrideR840"],
+      "code": ["c/bridge/bridge.c: bridge_prefix_reuse_status", "cmd/cppworker/chat_template_override.go: chatTemplateOverrideR840"],
       "test": "cmd/cppworker/chat_template_override_r840_test.go:: TestR840_FileReadAndReload",
       "logs": ["partial rollback unsupported", "R840: используется ПОДМЕННЫЙ chat-шаблон"],
       "doc": "§8",

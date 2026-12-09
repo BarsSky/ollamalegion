@@ -1,4 +1,4 @@
-// logit_bias_r862.go — R862 (2026-12-07): logit_bias доходит до llama.cpp.
+// logit_bias.go — R862 (2026-12-07): logit_bias доходит до llama.cpp.
 //
 // ПРОБЛЕМА. OpenAI-поверхность (`/v1/chat/completions`, `/v1/completions`)
 // принимала `logit_bias` (map "<token_id>": bias) и на этом останавливалась:

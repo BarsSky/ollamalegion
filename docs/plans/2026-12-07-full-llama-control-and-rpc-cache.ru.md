@@ -289,7 +289,7 @@
 
 - `internal/balancer/rpc_layout_guard.go` — порядок узлов/раскладки.
 - `internal/balancer/rpc_layout_node.go` — старт/статус донора.
-- `cmd/cppworker/history_compact_r838.go` — auto-сжатие vs force-снимок.
+- `cmd/cppworker/history_compact.go` — auto-сжатие vs force-снимок.
 - `c/bridge/bridge.h`, `c/bridge/bridge.c`, `c/bridge/bridge.go` — параметры.
 - `cmd/cppworker/chat_request_options.go` — JSON/grammar.
 - `pkg/types/llama_advanced.go` — тип + валидация расширенных параметров.

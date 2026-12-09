@@ -21,8 +21,8 @@
 
 | Шаг | Что делает | Куда смотреть |
 |---|---|---|
-| 1. Гигиена R830 | чистит хвосты утёкшей разметки вызова в сообщениях ассистента с `tool_calls` | `history_hygiene_r830.go` |
-| 2. Сжатие R838 | заменяет тела АРГУМЕНТОВ закрытых вызовов стабильным дайджестом; результаты инструментов не трогает | `history_compact_r838.go` |
+| 1. Гигиена R830 | чистит хвосты утёкшей разметки вызова в сообщениях ассистента с `tool_calls` | `history_hygiene.go` |
+| 2. Сжатие R838 | заменяет тела АРГУМЕНТОВ закрытых вызовов стабильным дайджестом; результаты инструментов не трогает | `history_compact.go` |
 | 3. System и инструкции | `system` извлекается из истории, добавляются инструкции JSON/thinking | `handlers_chat_prompt.go` |
 | 4. Режим reasoning | приоритет: `think` клиента → профиль модели → `CPPWORKER_ENABLE_REASONING` | `requestReasoningMode` |
 | 5. Рендер шаблона | `msgsToBridge` собирает сообщения; для assistant восстанавливается think-блок из `thinking`/`reasoning`/`reasoning_content` (R864) | `handlers_chat_prompt.go: assistantReasoningR864`, `withReasoningR864`, `msgsToBridge` |

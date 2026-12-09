@@ -1,4 +1,4 @@
-// chat_template_override_r840.go — R840 (2026-12-03): источник подменного
+// chat_template_override.go — R840 (2026-12-03): источник подменного
 // chat-шаблона для A/B (CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE).
 //
 // ЗАЧЕМ. Гипотеза (R836): если убрать разрыв «пустой <think> только у

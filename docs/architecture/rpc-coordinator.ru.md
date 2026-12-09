@@ -265,10 +265,10 @@ Circuit breaker state можно посмотреть через `/api/v1/rpc/wo
 
 | Слой | Артефакт |
 |---|---|
-| Переменные | `CPPWORKER_RPC_SERVERS` (`host:port,host:port`), `CPPWORKER_RPC_ENABLE`, `CPPWORKER_MAIN_GPU`, `CPPWORKER_LLAMA_BUILD` — разбор и валидация: `cmd/cppworker/rpc_env.go` |
+| Переменные | `CPPWORKER_RPC_SERVERS` (`host:port,host:port`), `CPPWORKER_RPC_ENABLE`, `CPPWORKER_MAIN_GPU` — разбор и валидация: `cmd/cppworker/rpc_env.go` |
 | Конфиг | `cppbackend.Config.RPCServers / RPCEnabled / LlamaBuild` |
 | Мост | `bridge.ModelConfig.RPCServers` заполняется в `LoadModelWithOpts` (`applyRPCServersR105`) |
-| Версия сборки | `CPPWORKER_LLAMA_BUILD` → регистрация → `types.Backend.BuildInfo` → проверка совместимости сторон RPC в `POST /api/v1/placement/validate` (`version_mismatch`); R486: ФАКТ берётся из запечённого в образ коммита (`/app/identity.json`, `llama_commit`), env — только переопределение оператора |
+| Версия сборки | Коммит llama.cpp запекается в образ на сборке (build-аргумент `LLAMA_BUILD` → `-X pkg/version.LlamaCommit` и `/app/identity.json`) → регистрация → `types.Backend.BuildInfo` → проверка совместимости сторон RPC в `POST /api/v1/placement/validate` (`version_mismatch`). С R862 рантайм-переменная `CPPWORKER_LLAMA_BUILD` игнорируется и это значение задать не может |
 | Версия протокола RPC | `rpc_proto` из `c/llama.cpp/ggml/include/ggml-rpc.h` (`RPC_PROTO_MAJOR/MINOR/PATCH`), запечённая в образ → `config.rpcProto` узла → гейт допуска узла |
 | Балансер | логический бэкенд (группа), `strategy: sharded`, маршрутизация на мастера, фит по СУММЕ узлов — всё готово и покрыто тестами |
 
@@ -302,8 +302,10 @@ Circuit breaker state можно посмотреть через `/api/v1/rpc/wo
 4. **Диагностика.** ✅ Каждый узел логируется отдельно («подключён / НЕ
    подключён»), отсутствие RPC в сборке llama.cpp и недоступность узлов дают
    понятное сообщение в stderr, а не таймаут загрузки модели.
-5. **Версия.** ⏳ Осталось: отдавать реальный коммит llama.cpp из рантайма
-   (`CPPWORKER_LLAMA_BUILD` по-прежнему проставляет образ, а не сама сборка).
+5. **Версия.** ✅ Закрыто иначе: с R486/R862 коммит/дата llama.cpp и протокол RPC
+   запекаются в образ на сборке (build-аргументы `LLAMA_BUILD` / `LLAMA_BUILD_DATE` /
+   `RPC_PROTO` → `-X pkg/version.*` и `/app/identity.json`), поэтому отдавать
+   рантайм-значение нечего, а env `CPPWORKER_LLAMA_BUILD` игнорируется.
 
 ### Что нужно сделать в поставке — СДЕЛАНО (2026-10-11)
 
@@ -314,7 +316,7 @@ Circuit breaker state можно посмотреть через `/api/v1/rpc/wo
   Важная деталь: у образа `ENTRYPOINT=/entrypoint.sh`, который всегда запускает
   `./cppworker`, поэтому сайдкар переопределяет **entrypoint**, а не `command`.
   Старый `docker-compose.rpc.yml` (вместе с `docker/rpcworker/Dockerfile`) удалён в R486: это была заготовка другой схемы, образ `rpcworker:0.1.0-stub` не собирался. Рабочая схема — `ggml-rpc-server` внутри образа cppworker, управление через `CPPWORKER_RPC_*` и настройки балансера.
-- **Версия:** ⏳ Осталось (см. пункт 5 выше).
+- **Версия:** ✅ Запекается в образ на сборке (см. пункт 5 выше).
 
 ### Грабли сборки с RPC (проверено на живой сборке, 2026-10-11)
 
@@ -595,6 +597,41 @@ curl -X POST http://localhost:8080/v1/chat/completions \
 
 Scaffold в `Proxy.ServeHTTP` проверяет `IsRpcCoordinatorMode` →
 если `false`, request идёт через обычный proxy flow без изменений.
+
+## Явные связки «мастер ↔ донор» (R862, 2026-12-07)
+
+Координатор — не единственный потребитель списка доноров: текущую раскладку
+поднимает гард балансера, а с R862 состав доноров можно задать ЯВНО, а не выводить
+из ролей.
+
+Правила (`internal/balancer/rpc_bindings.go`): запись мастера в карте
+`master → []donor` — источник истины (пустая запись = «доноров нет»); один донор
+служит одному мастеру (`rpc-server` донора держит одно соединение); пока карта
+пуста, состав выводится из ролей ровно как раньше; роль `donor` — по-прежнему
+условие участия. Карта персистится в sidecar `backend-bindings.json`
+(`internal/runtimeoverrides/backend_bindings.go`) и восстанавливается при старте ДО
+ролей.
+
+API: `GET/POST /api/v1/backends/bindings` (`internal/api/backend_bindings.go`):
+`GET` отдаёт сохранённые связки и статус узлов (собственный RPC-узел
+`running`/`listening`/`reachable`, сборка llama.cpp, `rpcProto`, активные стримы);
+`POST` с `dryRun:true` возвращает план (`roleChanges`, `servers`, `excluded`,
+`warnings`, `rejected`) и ничего не меняет; `POST` с `dryRun:false` выставляет
+роли, пишет связку, поднимает `rpc-server` доноров в фоне и отдаёт `applied[]` с
+`degraded`/`reason`. Структурные отказы (узел не найден, не `llama_cpp`, сам себе
+донор, донор уже мастер, разные сборки llama.cpp или протоколы RPC) не применяют
+связку вообще; «узел не отчитался» — предупреждение. UI — карточка «Связка «мастер
+↔ доноры»» на странице «Бэкенды» (проверка → подтверждение → применение).
+
+Пара версий для гейта допуска не изменилась: коммит llama.cpp и `RPC_PROTO`
+запекаются в образ на сборке (R862 — рантайм-переменная `CPPWORKER_LLAMA_BUILD`
+игнорируется), уходят в регистрацию и сравниваются в
+`internal/cppbackend/rpc_version_gate.go`. То же правило решает, можно ли вообще
+привязать донора.
+
+Полные правила и матрица отказов — [rpc-layout-rules.ru.md](rpc-layout-rules.ru.md)
+§6c; семантика reload/503 — [layer-sharding.ru.md](layer-sharding.ru.md) («R864:
+пропущенная перезагрузка — успех»).
 
 ## См. также
 

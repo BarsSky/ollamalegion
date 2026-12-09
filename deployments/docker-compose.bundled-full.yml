@@ -127,8 +127,11 @@ services:
       # R486: идентичность сборки (args идентичности; пустое значение валит сборку). llama.cpp-часть —
       # отдельные LLAMA_BUILD / LLAMA_BUILD_DATE / RPC_PROTO из сабмодуля
       # c/llama.cpp (их считает scripts/build-identity.ps1 -Service cppworker).
-      # Не путать с CPPWORKER_LLAMA_BUILD в `environment:` ниже — та переменная
-      # контейнера (рантайм-оверрайд), а это build-arg образа.
+      # R862: это ЕДИНСТВЕННЫЙ способ задать версию llama.cpp — она печётся в
+      # образ (CPPWORKER_LLAMA_BUILD_BAKED + ldflags). Переменной
+      # CPPWORKER_LLAMA_BUILD в `environment:` больше нет: рантайм-значение
+      # воркер игнорирует (WARN в логе), чтобы «версия из .env» не расходилась
+      # с бинарём.
       args:
         CUDA_ARCH: ${CUDA_ARCH:-all}
         SERVICE: cppworker

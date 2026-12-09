@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -82,6 +81,10 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	if modelPath == "" {
 		modelPath = resolveModelPath(modelName)
 	}
+
+	// R860: если оператор/балансер передал путь ко второму shard'у split GGUF,
+	// llama.cpp всё равно требует первый. Резолвим по инвентарю.
+	modelPath = normalizeSplitModelPath(modelPath)
 
 	// R157 (2026-10-16): КАНОНИЗАЦИЯ ИМЕНИ по владельцу файла.
 	//
@@ -209,6 +212,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		KVCacheType: params.KVCacheType,
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
+		Advanced:   req.Advanced,
 	}
 	if profile != nil {
 		// Печатаем РАЗРЕШЁННЫЕ значения, а не поля профиля: оператору нужно
@@ -386,10 +390,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		var sizeBytes int64
-		if fi, statErr := os.Stat(modelPath); statErr == nil {
-			sizeBytes = fi.Size()
-		}
+		sizeBytes := modelSizeBytesForProgress(modelPath)
 		lm := cppbackend.ModelInfo{
 			Name:             modelName,
 			Path:             modelPath,
@@ -535,10 +536,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		// Sync timeout: load still running in background goroutine.
 		// It will UnlockLoad when done. Return 202 with current state.
 		waitedMs := time.Since(loadStart).Milliseconds()
-		var sizeBytes int64
-		if fi, statErr := os.Stat(modelPath); statErr == nil {
-			sizeBytes = fi.Size()
-		}
+		sizeBytes := modelSizeBytesForProgress(modelPath)
 		lm := cppbackend.ModelInfo{
 			Name:             modelName,
 			Path:             modelPath,
@@ -758,92 +756,6 @@ func handleGetModel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, model)
 }
 
-// handleDeleteModel — удаление .gguf файла с диска (DELETE /api/models/delete, /api/delete).
-func handleDeleteModel(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
-		writeError(w, http.StatusMethodNotAllowed, "use POST or DELETE")
-		return
-	}
-
-	name := strings.TrimSpace(r.URL.Query().Get("name"))
-	if name == "" {
-		var req struct {
-			Name string `json:"name"`
-		}
-		if err := decodeJSONRequest(r, &req, 0); err == nil {
-			name = strings.TrimSpace(req.Name)
-		}
-	}
-	if name == "" {
-		writeError(w, http.StatusBadRequest, "name is required (JSON body or ?name= query param)")
-		return
-	}
-
-	filename := name
-	if !strings.HasSuffix(strings.ToLower(filename), ".gguf") {
-		filename = filename + ".gguf"
-	}
-
-	mm := backend.ModelManager()
-	if mm == nil {
-		writeError(w, http.StatusServiceUnavailable, "model manager not available")
-		return
-	}
-
-	// R66d (2026-09-23): удаление алиаса (<name>.gguf.json) удаляет ТОЛЬКО сам
-	// алиас, а не файл-источник. Это отдельная ветка намеренно: иначе (если
-	// когда-нибудь delete начнёт ходить через resolveModelPath, который умеет
-	// резолвить алиасы) удаление алиаса снесло бы сам .gguf модели.
-	if alias, isAlias := mm.AliasByName(name); isAlias {
-		logger.Get().Infow("delete: removing model alias (source file is kept)",
-			"alias", alias.Name, "source", alias.Source, "alias_path", alias.AliasPath)
-		if err := os.Remove(alias.AliasPath); err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to delete alias: "+err.Error())
-			return
-		}
-		if _, scanErr := mm.ScanModels(); scanErr != nil {
-			logger.Get().Warnw("delete: rescan after alias removal failed", "error", scanErr)
-		}
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"status": "deleted", "name": alias.Name, "alias": true, "source": alias.Source,
-		})
-		return
-	}
-
-	modelPath, err := mm.FindModelByPath(filename)
-	if err != nil {
-		writeError(w, http.StatusNotFound, "model not found: "+err.Error())
-		return
-	}
-
-	modelName := strings.TrimSuffix(filepath.Base(modelPath), ".gguf")
-	if _, getErr := backend.GetModel(modelName); getErr == nil {
-		logger.Get().Infow("delete: unloading model from memory before file removal", "name", modelName)
-		if unloadErr := backend.UnloadModel(modelName); unloadErr != nil {
-			logger.Get().Warnw("delete: unload before delete failed", "name", modelName, "error", unloadErr)
-		}
-	}
-
-	logger.Get().Infow("deleting model file", "name", modelName, "path", modelPath)
-	if err := os.Remove(modelPath); err != nil {
-		if os.IsNotExist(err) {
-			writeError(w, http.StatusNotFound, "model file does not exist: "+modelPath)
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "failed to delete model: "+err.Error())
-		return
-	}
-
-	if _, scanErr := mm.ScanModels(); scanErr != nil {
-		logger.Get().Warnw("delete: model rescan failed", "error", scanErr)
-	}
-
-	logger.Get().Infow("model deleted", "name", modelName, "path", modelPath)
-	writeJSON(w, http.StatusOK, map[string]string{
-		"status": "deleted", "name": modelName, "filename": filepath.Base(modelPath),
-	})
-}
-
 // handleReloadModel ? POST /api/models/reload.
 func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -954,6 +866,10 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		// R248/B3: reload НЕ должен выключать vision. Источник — явный
 		// req.MmprojPath, иначе уже загруженный проектор текущей модели.
 		MmprojPath: mmprojPathOrCurrent(req.MmprojPath, current.MmprojPath),
+		// R861 (2026-12-07): nil в запросе = наследовать фактически применённые
+		// расширенные параметры (иначе reload «на другое окно» сбрасывал бы
+		// n_ubatch/load_mode/kv_unified на дефолты llama.cpp).
+		Advanced: advancedOrCurrent(req.Advanced, current),
 	}
 	// Round 7: forward MoE override-tensors (parallel arrays) from request
 	// body to LoadModelOpts so the bridge applies them to llama_model_params.
@@ -1405,10 +1321,7 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	// реальный reload в background goroutine. WebUI settings UI больше
 	// не зависает на 30-60+ сек при reload'е reasoning-модели.
 	if !waitSync {
-		var sizeBytes int64
-		if fi, statErr := os.Stat(modelPath); statErr == nil {
-			sizeBytes = fi.Size()
-		}
+		sizeBytes := modelSizeBytesForProgress(modelPath)
 		lm := cppbackend.ModelInfo{
 			Name:             req.Name,
 			Path:             modelPath,

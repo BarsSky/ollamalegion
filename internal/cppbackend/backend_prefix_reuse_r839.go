@@ -6,7 +6,8 @@
 // ПРИ ПОПЫТКЕ: мост в pc_prepare зовёт llama_memory_seq_rm и запоминает
 // результат. Отсюда семантика «уже наблюдали», а не «модель такая-то»:
 //
-//	(true, true)  — переиспользование уже удавалось;
+//	(true, true)  — переиспользование уже удавалось (частичный откат или
+//	                полный снимок состояния R860);
 //	(false, true) — откат уже не удавался (гибридная память);
 //	(false, false) — наблюдений нет (модель только загружена).
 //
@@ -27,4 +28,10 @@ func (b *Backend) PrefixReuseStatus(modelName string) (supported bool, known boo
 		return false, false
 	}
 	return bridge.PrefixReuseStatus(handle)
+}
+
+// PrefixStateStats — R860: счётчики полного снимка состояния (гибридная
+// память). Не зависит от имени модели: мост один на процесс.
+func (b *Backend) PrefixStateStats() bridge.PrefixStateCounters {
+	return bridge.PrefixStateStats()
 }

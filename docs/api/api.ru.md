@@ -314,7 +314,8 @@ WebUI-страницей GGUF или админскими скриптами, н
 | `/api/tokenize` | `POST` | R467: точный подсчёт токенов токенизатором модели. Тело `{"model":"…","text":"…"}` либо `{"model":"…","messages":[{"role":"user","content":"…"}]}`. Ответ: `tokens`, `source` (`tokenizer` — модель загружена; `estimate` — эвристика, модели нет), `model_loaded`, `notice` (одна строка: chat template и `tools[]` НЕ применяются + причина, если число — оценка). Нужен потому, что решения про окно на стороне балансера опираются на эвристику, завышающую в 2–3 раза | ✅ API_TOKEN |
 | `/api/v1/diag/summary` | `GET` | R476: сводка стенда для разбора одним ответом — `version` (сборка), `flags` (`set`/`unset` по белому списку), `nctx_reload`, `nctx_ceiling`, `model_profiles` (профиль + действующее окно), `cluster` (бэкенды, модели, очередь), `queue_stats`. Секретов не содержит | ✅ Admin/сессия |
 | `/api/v1/diag/bundle` | `GET` | R476: zip-архив для передачи разработчику — `summary.json`, `balancer-logs.txt` (кольцевой буфер), `flags.txt`, `backends/<id>.bundle.zip` (диагностика воркера), `backends/<id>.info.json`, `README.txt`. Токены и пароли не попадают | ✅ Admin/сессия |
-| `/api/v1/cppworker/debug/bundle` | `GET` | R476 (воркер): zip-архив воркера — `info.json`, `logs.txt` (кольцевой буфер, `CPPWORKER_LOG_BUFFER_ENTRIES`), `last-prompt.json`, `last-stream.json`, `prompt-last.txt`, `request-last.json`, `unparsed-tool-calls.jsonl`, `unparsed-ring.json`, `env.json` (белый список), `README.txt` | ✅ `X-API-Token` || `/api/v1/cppworker/reset-reload-counter` | `POST` | Сброс `ramFallbackAttempts` (cycle counter) | ✅ API_TOKEN |
+| `/api/v1/cppworker/debug/bundle` | `GET` | R476 (воркер): zip-архив воркера — `info.json`, `logs.txt` (кольцевой буфер, `CPPWORKER_LOG_BUFFER_ENTRIES`), `last-prompt.json`, `last-stream.json`, `prompt-last.txt`, `request-last.json`, `unparsed-tool-calls.jsonl`, `unparsed-ring.json`, `env.json` (белый список), `README.txt` | ✅ `X-API-Token` |
+| `/api/v1/cppworker/reset-reload-counter` | `POST` | Сброс `ramFallbackAttempts` (cycle counter) | ✅ API_TOKEN |
 | `/api/v1/cppworker/health` | `GET` | Health check (v1 namespace) | ❌ |
 | `/api/v1/cppworker/metrics` | `GET` | Метрики (Prometheus-совместимые) | ❌ |
 | `/api/v1/cppworker/debug/last-prompt` | `GET` | Последний prompt, вызвавший 413 | ✅ API_TOKEN |
@@ -326,6 +327,37 @@ WebUI-страницей GGUF или админскими скриптами, н
 | `/api/diagnostics/clear` | `POST` | Очистить диагностику | ❌ |
 
 См. `cmd/cppworker/router.go` для регистрации всех маршрутов.
+
+#### `/api/info`: идентичность сборки (R448/R486/R862)
+
+`/api/info` (алиас `/info`) — снимок узла без токена. Идентичность llama.cpp с
+R862 берётся ТОЛЬКО из образа (build-аргументы `LLAMA_BUILD` / `LLAMA_BUILD_DATE` /
+`RPC_PROTO` → `ENV CPPWORKER_LLAMA_BUILD_BAKED` + ldflags `-X pkg/version.LlamaCommit`):
+
+| Поле | Значение |
+|---|---|
+| `build_commit`, `build_commit_full`, `build_date`, `build_version`, `build_author`, `build_image_tag`, `build_service` | штамп сборки сервиса (`pkg/version`) |
+| `llama_commit`, `llama_date` | коммит и дата llama.cpp, запечённые в образ |
+| `llama_build`, `llama_build_date` | то же «одной строкой» для панелей: `коммит [дата]` |
+| `llama_build_source` | откуда взята идентичность: `ldflags` (штамп в бинарь — норма), `env_baked_legacy` (старый образ с env-значением), `none` (не запечена) |
+| `llama_build_env` | рантайм-значение `CPPWORKER_LLAMA_BUILD`, если задано: только диагностика |
+| `llama_build_env_ignored` | `true`, если рантайм-переменная задана: она ИГНОРИРУЕТСЯ, версия остаётся запечённой |
+| `llama_build_mismatch` | `true`, только если запечённая идентичность противоречит бинарю; при `ldflags` всегда `false`. Расхождение env ↔ образ здесь НЕ отражается |
+| `rpc_proto` | версия протокола RPC из `ggml-rpc.h`; её же сравнивает гейт раскладки R115 |
+| `cuda_arch_built`, `cuda_arch_ok`, `cuda_arch_warning` | архитектуры, запечённые в образ, против фактической карты |
+| `max_n_ctx` | потолок окна из `CPPWORKER_MAX_N_CTX` (`0` — не задан) |
+| `net` | факты о сети узла (интерфейс, MTU, скорость линка) — это не замер канала |
+
+Проверка одной строкой:
+
+```bash
+curl -s http://localhost:18092/api/info \
+  | jq '{llama_build, llama_build_date, llama_build_source, llama_build_env, llama_build_env_ignored, llama_build_mismatch, rpc_proto}'
+```
+
+Если в `deployments/.env` остались `CPPWORKER_LLAMA_BUILD`/`_DATE`, воркер пишет
+WARN «заданы, но ИГНОРИРУЮТСЯ», а `scripts/check-image-tags.ps1` падает: версия
+меняется только пересборкой образа.
 
 ## Anthropic Messages API (через балансер)
 
@@ -1166,6 +1198,144 @@ const ws = new WebSocket('ws://...'); // new WebSocket(url, protocols) не по
   "message": "Backend removed successfully"
 }
 ```
+
+#### GET /api/v1/backends/bindings
+
+R862: сохранённые **явные связки «мастер → доноры»** и статусы узлов, из которых
+панель «Бэкенды» строит карточку связки. Авторизация — как у остальных ручек
+`/api/v1/backends` (сессия WebUI/Admin, `X-API-Token`).
+
+**Ответ:**
+
+```json
+{
+  "bindings": {
+    "cppworker-gpu-bundled-agent": ["legion2-donor"]
+  },
+  "nodes": [
+    {
+      "id": "cppworker-gpu-bundled-agent",
+      "name": "cppworker-gpu",
+      "host": "192.0.2.10",
+      "type": "llama_cpp",
+      "role": "main",
+      "status": "healthy",
+      "rpcNode": {"known": true, "enabled": true, "running": true,
+                   "listening": true, "reachable": true, "port": 50052},
+      "llamaBuild": "74e7f44650 2026-12-03",
+      "workerVersion": "0.7.621",
+      "rpcProto": "11.0.0",
+      "activeStreams": 0
+    }
+  ],
+  "masters": [ ... ],
+  "donors": [ ... ],
+  "layout": { "cppworker-gpu-bundled-agent": { "...": "состояние гарда раскладки" } },
+  "generatedAt": "2026-12-08T10:11:12Z"
+}
+```
+
+| Поле | Смысл |
+|---|---|
+| `bindings` | сохранённая карта `masterId → [donorId…]`; пустая карта = «связок нет, состав выводится из ролей» |
+| `nodes` | все узлы типа `llama_cpp` (сортировка по `id`) |
+| `masters` / `donors` | те же узлы, отфильтрованные по ТЕКУЩЕЙ роли |
+| `rpcNode` | собственный узел раскладки узла: `known` (узел отчитался), `enabled`, `running`, `listening`, `reachable`, `port` |
+| `llamaBuild`, `workerVersion`, `rpcProto` | сборка llama.cpp, версия воркера и протокол RPC — то, что сравнивается при связывании |
+| `activeStreams` | идёт ли генерация: смена роли будет отложена (R770) |
+| `layout` | состояние гарда раскладки по мастерам |
+| `generatedAt` | момент снимка (UTC, RFC3339) |
+
+#### POST /api/v1/backends/bindings
+
+R862: **проверка (`dryRun`) или применение** явных связок. `dryRun` не меняет
+ничего — ни роли, ни диск, ни раскладку: это подтверждение перед применением.
+Реальное применение выставляет роли (`main` мастеру, `donor` донорам, занятый
+узел откладывается по R770), пишет sidecar `backend-bindings.json`, поднимает
+`rpc-server` доноров и прогоняет гард раскладки.
+
+**Тело запроса:**
+
+```json
+{
+  "bindings": {
+    "cppworker-gpu-bundled-agent": ["legion2-donor"]
+  },
+  "dryRun": true
+}
+```
+
+Пустой объект `"bindings": {}` снимает все связки (возврат к выводу состава из
+ролей). Поле `bindings` обязательно; `dryRun` по умолчанию `false`.
+
+**Ответ (статусы `dry_run` | `rejected` | `applied`):**
+
+```json
+{
+  "status": "dry_run",
+  "dryRun": true,
+  "bindings": {"cppworker-gpu-bundled-agent": ["legion2-donor"]},
+  "plans": [
+    {
+      "masterId": "cppworker-gpu-bundled-agent",
+      "masterHost": "192.0.2.10",
+      "donorIds": ["legion2-donor"],
+      "donors": [ ...статус каждого донора, как в GET... ],
+      "servers": ["192.168.13.34:50052"],
+      "excluded": [],
+      "warnings": [],
+      "nodeUp": true
+    }
+  ],
+  "roleChanges": [
+    {"backendId": "legion2-donor", "from": "standalone", "to": "donor"}
+  ],
+  "rejected": [],
+  "warnings": [],
+  "deferred": []
+}
+```
+
+| Поле | Смысл |
+|---|---|
+| `plans` | по каждому мастеру: перечисленные доноры, их статусы, **предварительный** список адресов `servers` (тот же фильтр готовности, что и при применении) |
+| `excluded` | доноры, чей узел не готов и в раскладку не попадёт — видно ДО применения |
+| `roleChanges` | какие роли будут изменены (`from` → `to`) |
+| `rejected` | структурные отказы: связка НЕ применяется целиком |
+| `warnings` | предупреждения (в т.ч. «узел ещё не отчитался»), применению не мешают |
+| `deferred` | смены ролей, отложенные из-за идущей генерации (`"reason": "busy"`, `activeStreams`) |
+
+При применении (`status: "applied"`) добавляются:
+
+```json
+{
+  "applied": [
+    {"masterId": "cppworker-gpu-bundled-agent", "degraded": false,
+     "servers": ["192.168.13.34:50052"], "reason": "…при degraded=true…"}
+  ],
+  "deferred": [],
+  "persistWarning": "…если связку не удалось записать на диск…"
+}
+```
+
+**Структурные отказы (`rejected`, связка не применяется вообще):**
+
+| Причина (`error`) | Когда |
+|---|---|
+| `мастер не найден` / `донор не найден` | в `id` нет такого бэкенда |
+| `узел не llama_cpp: …` | мастер или донор другого типа (image/media/trainer) |
+| `узел не может быть донором сам себе` | один и тот же `id` в мастере и списке доноров |
+| `узел назначен мастером — сначала снимите с него роль main` | донор уже `main` |
+| `донор уже привязан к мастеру X в этом же запросе` | один донор в двух записях одного запроса |
+| `сборки llama.cpp не совпадают с мастером (у мастера «…», у донора «…»)` | расхождение коммита llama.cpp или протокола RPC |
+
+**Предупреждения (`warnings`, применению не мешают):** `rpc-server` не запущен /
+не слушает порт / не отвечает с балансера, статус узла не `healthy`, сборка
+llama.cpp не сообщается («совместимость не подтверждена» — «не отчитался» это не
+отказ). Смена роли занятого генерацией узла попадает в `deferred`, а не в отказ
+(R770). **Граница:** связка задаёт только адресата донора; сколько слоёв уедет и
+влезет ли модель — по-прежнему решают llama.cpp и свободная VRAM, а нехватка
+видна в `applied[].degraded`/`reason`.
 
 ---
 

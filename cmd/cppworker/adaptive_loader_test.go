@@ -223,10 +223,11 @@ func TestSelectStrategy_DetectArchType_Hints(t *testing.T) {
 		{"qwen2moe_a3b", "qwen2a3b", 24, 4, "moe"},
 		{"qwen3moe_a3b", "qwen3a3b", 16, 2, "moe"},
 		{"qwen3next", "qwen3next", 16, 2, "moe"},
+		{"qwen4exp", "qwen4exp", 16, 2, "moe"},
 		// MoE via nKvHeads hint (nKvHeads*4 < nHeads)
 		{"gqa_heavy_moe", "unknown_arch", 32, 4, "moe"}, // 4*4=16 < 32 → MoE
 		// Dense baselines (nKvHeads not 4x smaller)
-		{"llama_gqa", "llama", 32, 8, "dense"}, // 8*4=32 not < 32
+		{"llama_gqa", "llama", 32, 8, "dense"},    // 8*4=32 not < 32
 		{"qwen2_dense", "qwen2", 28, 28, "dense"}, // 28*4=112 not < 28
 		// Edge: zero heads shouldn't crash
 		{"zero_heads", "unknown", 0, 0, "dense"},
@@ -279,10 +280,10 @@ func TestSelectStrategy_OverrideTensorPatterns(t *testing.T) {
 		"blk.0.attn_v.weight",
 		"blk.0.attn_output.weight",
 		"blk.0.attn_norm.weight",
-		"blk.0.ffn_gate_inp.weight",    // gating, not expert
-		"blk.0.ffn_gate_shexp.weight",  // shared expert
-		"blk.0.ffn_up_shexp.weight",    // shared expert
-		"blk.0.ffn_down_shexp.weight",  // shared expert
+		"blk.0.ffn_gate_inp.weight",   // gating, not expert
+		"blk.0.ffn_gate_shexp.weight", // shared expert
+		"blk.0.ffn_up_shexp.weight",   // shared expert
+		"blk.0.ffn_down_shexp.weight", // shared expert
 		"token_embd.weight",
 		"output.weight",
 	}

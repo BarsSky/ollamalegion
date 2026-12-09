@@ -478,6 +478,20 @@ type LlamaCppModelProfile struct {
 	//   OverrideTensorBufts: ["CPU", "CPU"]
 	OverrideTensors     []string `json:"overrideTensors,omitempty"`
 	OverrideTensorBufts []string `json:"overrideTensorBufts,omitempty"`
+
+	// Advanced — R861 (2026-12-07): расширенные model/context параметры
+	// llama.cpp (n_ubatch, load_mode, offload_kqv, op_offload, kv_unified,
+	// swa_full, no_perf, n_rs_seq, ctx_type, pooling_type, rope/yarn).
+	//
+	// Зачем в профиле, а не только в теле загрузки: профиль — это «настройки
+	// модели», которые переживают перезапуск балансера и применяются при каждой
+	// автозагрузке (как contextLength/parallel/kvCacheType). Прежний
+	// curated-набор задавался только пересборкой образа cppworker.
+	//
+	// nil = не задано (действует дефолт cppworker). Значения проверяются
+	// ValidateProfile → LlamaAdvanced.Validate() при сохранении профиля и
+	// повторно при загрузке (в cppworker — internal/cppbackend).
+	Advanced *LlamaAdvanced `json:"advanced,omitempty"`
 }
 
 // AdvancedTimingConfig — конфигурируемые таймауты

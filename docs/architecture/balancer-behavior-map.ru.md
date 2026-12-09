@@ -28,10 +28,12 @@ R833 | потолок окна загрузки (65536 → 32768 = 34/34 сло�
 R834 | план lazy-load считает ЭФФЕКТИВНЫЙ KV и отдаёт слои llama.cpp | `lazyload_layers_r834_test.go:: TestR834_AutoLayersForFitStages` |
 R835 | перезагрузка окна балансером не навязывает число слоёв | `nctx_reload_layers_r835_test.go:: TestR835_FitStagesSendAuto` |
 R836 | замер: префикс-KV на гибридной памяти не переиспользуется (вывод — в `prefix-cache.ru.md`) | `docs/architecture/prefix-cache.ru.md` |
-R838 | старые тела вызовов/результатов сжимаются в истории | `history_compact_r838_test.go:: TestR838_OldBodiesTrimmedRecentKept` |
+R838 | сжатие истории (R864: только тела аргументов ЗАКРЫТЫХ вызовов, результаты инструментов не усекаются, активная цепочка не трогается) | `history_compact_r838_test.go:: TestR864_ClosedTurnsCompactedResultsKept` |
 R839 | сжатие включается по ФАКТУ (мост наблюдал неудачный откат), а не по имени модели | `history_compact_r838_test.go:: TestR839_AutoModeByObservedReuse` |
 R840 | подменный chat-шаблон: переиспользование префикса и на гибридной модели (6-7×) | `chat_template_override_r840_test.go:: TestR840_FileReadAndReload` |
 R841 | эта карта: вкладка в WebUI + документ + ratchet «карта ↔ код» | `webui/tests/scheme-balancer-map-r841.test.js` |
+R863 | загрузки моделей — на томе моделей (`<modelsDir>/.downloads`), не в слое контейнера | `internal/cppbackend/config_downloads_r863_test.go:: TestR863_ResolveDownloadsDir` |
+R864 | (1) reasoning из истории восстанавливается в промпте; (2) пропуск reload «окно уже покрыто» — success, а не 503; (3) 409 на tool-ходе не рвёт цепочку | `cmd/cppworker/handlers_chat_reasoning_r864_test.go:: TestR864_ReasoningRestoredInPrompt`<br>`internal/balancer/nctx_reload_wait_serve_r771_test.go:: TestR864_WindowCoversTargetIsServedNot503` |
 
 ## Как пользоваться
 
@@ -96,7 +98,7 @@ R841 | эта карта: вкладка в WebUI + документ + ratchet �
 | Случай | Ожидание | Код | Проверка | Маркеры в логе |
 |---|---|---|---|---|
 | Утёкшие хвосты разметки | У сообщений ассистента с tool_calls убираются хвосты разметки вызова и обрывки тел (R830) — иначе модель копирует жанр «тело файла в ответе». Границы: проза без tool_calls, system и user не меняются. | `cmd/cppworker/history_hygiene_r830.go: historyHygieneR830` | `cmd/cppworker/history_hygiene_r830_test.go:: TestR830_PureMarkupFragmentDropped` | `R830: хвосты разметки вызова убраны из истории ассистента` |
-| Сжатие старых тел (auto) | Сжимаются СТАРЫЕ тела вызовов и результаты инструментов; последние 2 вызова не трогаются. Режим auto: включается только когда мост уже наблюдал неудачный откат префикса (гибридная память). На обычной attention — выключено, иначе сжатие рвёт кэш. | `cmd/cppworker/history_compact_r838.go: historyCompactEnabledForR838` | `cmd/cppworker/history_compact_r838_test.go:: TestR839_AutoModeByObservedReuse` | `R838: тела старых вызовов и результаты инструментов сжаты` |
+| Сжатие старых тел (auto) | Сжимаются только тела аргументов ЗАКРЫТЫХ вызовов — стабильным дайджестом `[тело аргумента было передано инструменту: N символов, sha256=…]` без «получи заново». Результаты инструментов НЕ усекаются, активная цепочка (всё после последнего `user`) не трогается: иначе модель повторно читает файлы и повторяет команды («логические повторы», архив A10). Режим auto: включается, только когда мост уже наблюдал неудачный откат префикса. | `cmd/cppworker/history_compact_r838.go: historyCompactR838` | `cmd/cppworker/history_compact_r838_test.go:: TestR864_ClosedTurnsCompactedResultsKept`<br>`cmd/cppworker/history_compact_r838_test.go:: TestR864_NoCompactionInsideActiveChain` | `R838: тела закрытых вызовов сжаты до стабильного дайджеста` |
 | Переиспользование префикс-KV | Мост кэширует токены промпта и на следующем ходе откатывает KV до общего префикса. Обычная attention — откат работает (ход ~0.1 с). Гибридная память (qwen35) откат не умеет: каждый ход — полный префилл. Лечится подменным chat-шаблоном (пустой <think> в истории) — R840. | `c/bridge/bridge.c: bridge_prefix_reuse_status`<br>`cmd/cppworker/chat_template_override_r840.go: chatTemplateOverrideR840` | `cmd/cppworker/chat_template_override_r840_test.go:: TestR840_FileReadAndReload` | `partial rollback unsupported`<br>`R840: используется ПОДМЕННЫЙ chat-шаблон` |
 
 ## 7. Диагностика — где смотреть факт, а не догадку

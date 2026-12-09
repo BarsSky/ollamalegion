@@ -258,13 +258,14 @@
       "stage": "history",
       "title": "Сжатие старых тел (auto)",
       "detail": [
-        "Сжимаются СТАРЫЕ тела вызовов и результаты инструментов; последние 2 вызова не трогаются.",
+        "R864: сжимаются только тела аргументов ЗАКРЫТЫХ вызовов — стабильным дайджестом, без «получи заново»; результаты инструментов не усекаются.",
+        "Активная цепочка (всё после последнего user) не трогается: иначе модель повторяет чтения и команды («логические повторы», архив A10).",
         "Режим auto: включается только когда мост уже наблюдал неудачный откат префикса (гибридная память). На обычной attention — выключено, иначе сжатие рвёт кэш."
       ],
-      "outputs": ["messages_changed / bytes_removed", "промпт короче на тела файлов"],
-      "code": ["cmd/cppworker/history_compact_r838.go: historyCompactEnabledForR838"],
-      "test": "cmd/cppworker/history_compact_r838_test.go:: TestR839_AutoModeByObservedReuse",
-      "logs": ["R838: тела старых вызовов и результаты инструментов сжаты"],
+      "outputs": ["messages_changed / bytes_removed", "boundary=last_user_turn, tool_results=kept_verbatim"],
+      "code": ["cmd/cppworker/history_compact_r838.go: historyCompactR838"],
+      "test": "cmd/cppworker/history_compact_r838_test.go:: TestR864_ClosedTurnsCompactedResultsKept",
+      "logs": ["R838: тела закрытых вызовов сжаты до стабильного дайджеста"],
       "doc": "§8",
       "errors": []
     },

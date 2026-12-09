@@ -43,3 +43,46 @@ int bridge_prefix_cache_enabled(void) {
 int bridge_prefix_cache_min_reuse(void) {
     return PREFIX_CACHE_MIN_REUSE;
 }
+
+// bridge_prefix_state_enabled — CPPWORKER_PREFIX_STATE: "0/false/no/off"
+// выключает полный снимок; "1/true/on/force/always" включает его сразу,
+// не дожидаясь первого неудачного seq_rm. Пустое значение = включено в
+// auto-режиме (снимок только после наблюдения гибридной памяти).
+int bridge_prefix_state_enabled(void) {
+    const char* v = getenv("CPPWORKER_PREFIX_STATE");
+    if (v == NULL || v[0] == '\0') {
+        return 1;
+    }
+    if (strcmp(v, "0") == 0 || strcasecmp(v, "false") == 0 ||
+        strcasecmp(v, "no") == 0 || strcasecmp(v, "off") == 0) {
+        return 0;
+    }
+    return 1;
+}
+
+int bridge_prefix_state_force(void) {
+    const char* v = getenv("CPPWORKER_PREFIX_STATE");
+    if (v == NULL) {
+        return 0;
+    }
+    return strcmp(v, "1") == 0 || strcasecmp(v, "true") == 0 ||
+           strcasecmp(v, "on") == 0 || strcasecmp(v, "force") == 0 ||
+           strcasecmp(v, "always") == 0;
+}
+
+size_t bridge_prefix_state_max_bytes(void) {
+    static const size_t default_bytes = (size_t)8192 * 1024 * 1024;
+    const char* v = getenv("CPPWORKER_PREFIX_STATE_MAX_MB");
+    if (v == NULL || v[0] == '\0') {
+        return default_bytes;
+    }
+    char* end = NULL;
+    unsigned long long mb = strtoull(v, &end, 10);
+    if (end == v || *end != '\0') {
+        return default_bytes;
+    }
+    if (mb == 0) {
+        return 0;
+    }
+    return (size_t)mb * 1024 * 1024;
+}

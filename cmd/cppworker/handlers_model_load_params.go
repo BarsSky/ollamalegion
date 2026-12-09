@@ -24,6 +24,7 @@ import (
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
+
 func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "use POST")
@@ -80,6 +81,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	if modelPath == "" {
 		modelPath = resolveModelPath(modelName)
 	}
+	modelPath = normalizeSplitModelPath(modelPath)
 
 	// R157 (2026-10-16): КАНОНИЗАЦИЯ ИМЕНИ по владельцу файла.
 	//
@@ -169,6 +171,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		EnableReasoning: req.EnableReasoning,
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
+		Advanced:   req.Advanced,
 	}
 	if req.NThreads != nil && *req.NThreads > 0 {
 		opts.NThreads = *req.NThreads
@@ -408,10 +411,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		var sizeBytes int64
-		if fi, statErr := os.Stat(modelPath); statErr == nil {
-			sizeBytes = fi.Size()
-		}
+		sizeBytes := modelSizeBytesForProgress(modelPath)
 		lm := cppbackend.ModelInfo{
 			Name:             modelName,
 			Path:             modelPath,
@@ -542,10 +542,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	case <-timeout.C:
 		// Sync timeout: load still running in background goroutine.
 		waitedMs := time.Since(loadStart).Milliseconds()
-		var sizeBytes int64
-		if fi, statErr := os.Stat(modelPath); statErr == nil {
-			sizeBytes = fi.Size()
-		}
+		sizeBytes := modelSizeBytesForProgress(modelPath)
 		lm := cppbackend.ModelInfo{
 			Name:             modelName,
 			Path:             modelPath,

@@ -2,6 +2,8 @@ package cppbackend
 
 import (
 	"time"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 // LoadModelOpts — опции загрузки модели, передаваемые из WebUI/API
@@ -185,4 +187,9 @@ type LoadModelOpts struct {
 	// текстовая. Путь НЕ угадывается рядом с моделью: только явный запрос
 	// оператора/профиля, иначе «нашёлся похожий файл» даёт ложную capability.
 	MmprojPath string
+
+	// R861: расширенные model/context параметры (n_ubatch, load_mode,
+	// offload_kqv, kv_unified, n_rs_seq, RoPE/YaRN, pooling). nil = не задано;
+	// значения применяются в bridge.ModelConfig.
+	Advanced *types.LlamaAdvanced
 }

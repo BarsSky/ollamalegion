@@ -34,12 +34,18 @@ type GGUFAlias struct {
 
 // GGUFModelMeta — информация о GGUF файле (извлекается из header)
 type GGUFModelMeta struct {
-	Filename     string    `json:"filename"`
-	Path         string    `json:"path"`
-	SizeBytes    int64     `json:"sizeBytes"`
-	ModifiedAt   time.Time `json:"modifiedAt"`
-	Architecture string    `json:"architecture,omitempty"` // из GGUF header
-	FileType     string    `json:"fileType,omitempty"`     // Q4_K_M, Q5_K_M, F16, etc.
+	Filename   string    `json:"filename"`
+	Path       string    `json:"path"`
+	SizeBytes  int64     `json:"sizeBytes"`
+	ModifiedAt time.Time `json:"modifiedAt"`
+	// R860: split GGUF (два и более файлов). Path — первая часть (её требует
+	// llama.cpp), SizeBytes — сумма, SplitPartPaths — все части.
+	SplitParts        int      `json:"splitParts,omitempty"`
+	SplitPartsPresent int      `json:"splitPartsPresent,omitempty"`
+	SplitComplete     bool     `json:"splitComplete,omitempty"`
+	SplitPartPaths    []string `json:"splitPartPaths,omitempty"`
+	Architecture      string   `json:"architecture,omitempty"` // из GGUF header
+	FileType          string   `json:"fileType,omitempty"`     // Q4_K_M, Q5_K_M, F16, etc.
 	// SizeLabel — general.size_label из GGUF ("1.5B", "7B", …). R805: то, что
 	// показывается оператору как число параметров; точнее оценки 12·L·d².
 	SizeLabel string `json:"sizeLabel,omitempty"`
@@ -72,6 +78,8 @@ type GGUFModelMeta struct {
 	NextNPredictLayers    int  `json:"nextnPredictLayers,omitempty"`
 	FullAttentionInterval int  `json:"fullAttentionInterval,omitempty"`
 	HasRecurrentLayersKey bool `json:"hasRecurrentLayersKey,omitempty"`
+	ExplicitKVLayers      int  `json:"explicitKvLayers,omitempty"`
+	IndexerKeyLength      int  `json:"indexerKeyLength,omitempty"`
 
 	// R83 (2026-10-01): KV-sharing и скользящее окно (gemma4/gemma3n).
 	// Без них KV считался как «все слои × n_ctx»: у gemma-4-E4B это 3.17 GB

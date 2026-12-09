@@ -953,6 +953,21 @@ func (s *Server) reloadModelOnCppWorker(backend types.Backend, modelName string,
 		body["overrideTensors"] = profile.OverrideTensors
 		body["overrideTensorBufts"] = profile.OverrideTensorBufts
 	}
+	// R861 (2026-12-07): расширенные параметры llama.cpp из профиля. Без этой
+	// строки «Применить профиль» перезагружал модель с прежними n_ubatch/
+	// load_mode/rope/yarn, и оператор видел «применено», хотя настройка не
+	// доехала.
+	//
+	// Пустой объект отправляется НАМЕРЕННО: «Применить профиль» = «привести
+	// работающий инстанс к профилю». Если в профиле расширенных настроек нет,
+	// cppworker обязан вернуть дефолты llama.cpp, а не унаследовать прежние
+	// (см. advancedOrCurrent в cmd/cppworker/utils.go: {} = снять, отсутствие
+	// ключа = наследовать).
+	if profile.Advanced == nil || profile.Advanced.IsZero() {
+		body["advanced"] = map[string]interface{}{}
+	} else {
+		body["advanced"] = profile.Advanced
+	}
 	bodyBytes, _ := json.Marshal(body)
 
 	req, err := http.NewRequest(http.MethodPost, target, strings.NewReader(string(bodyBytes)))
@@ -1346,6 +1361,23 @@ func mergeModelProfile(existing, update types.LlamaCppModelProfile) types.LlamaC
 	// обновление), >0 = задать окно на слот.
 	if update.ContextPerSeq != 0 {
 		out.ContextPerSeq = update.ContextPerSeq
+	}
+	// R861 (2026-12-07): расширенные параметры llama.cpp.
+	//
+	// Семантика: nil в update = «не менять» (PATCH-like, как у остальных полей),
+	// {} = снять все расширенные настройки (вернуть дефолты cppworker),
+	// непустой объект = заменить целиком (частичное слияние полей внутри
+	// advanced не делаем: оператор присылает весь набор из формы).
+	//
+	// Почему замена, а не мерж по полям: иначе снять ОДНУ настройку (например
+	// offload_kqv) через WebUI было бы нельзя — отсутствие ключа значило бы
+	// «оставить прежнее», и значение залипало бы в профиле навсегда.
+	if update.Advanced != nil {
+		if update.Advanced.IsZero() {
+			out.Advanced = nil
+		} else {
+			out.Advanced = update.Advanced.Clone()
+		}
 	}
 	return out
 }

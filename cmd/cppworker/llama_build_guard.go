@@ -53,7 +53,18 @@ type llamaBuildFacts struct {
 	// Env — значение CPPWORKER_LLAMA_BUILD (намерение оператора).
 	Env string
 	// Compatible — можно ли на этом узле участвовать в раскладке с другими.
+	//
+	// R862: у образа с запечённой идентичностью ВСЕГДА true: env больше не
+	// участвует в решении, сравнивать нечего. Поле оставлено ради совместимости
+	// ответа /api/info (llama_build_mismatch).
 	Compatible bool
+	// EnvIgnored — R862: оператор задал CPPWORKER_LLAMA_BUILD (или _DATE), но
+	// значение ИГНОРИРУЕТСЯ: идентичность сборки (коммит/дата/RPC-протокол)
+	// запекается в образ на этапе сборки. Раньше эти переменные переопределяли
+	// «факт» на запуске контейнера, и расхождение env ↔ образ было самой частой
+	// причиной «узлы несовместимы»/«llama_build_mismatch». Теперь единственный
+	// источник — build-arg образа.
+	EnvIgnored bool
 	// Date — дата коммита llama.cpp (R305), запечённая в образ (YYYY-MM-DD).
 	//
 	// ЗАЧЕМ. Балансер сравнивает сборку узла с последним стабильным релизом. Пока
@@ -79,10 +90,15 @@ func currentLlamaBuildFacts() llamaBuildFacts {
 		// проверка недоступна, и оставляем право на сомнение.
 		return llamaBuildFacts{Binary: "", Env: env, Compatible: true}
 	}
+	// R862: запечённая идентичность — ЕДИНСТВЕННЫЙ источник. Значение из env
+	// сохраняется в facts только для диагностики (llama_build_env) и никогда не
+	// участвует в решении о совместимости: иначе ошибка в .env снова «отключала»
+	// бы защиту и заставляла оператора сверять версии на старте контейнера.
 	return llamaBuildFacts{
 		Binary:     baked,
 		Env:        env,
-		Compatible: llamaBuildCompatible(env, baked),
+		Compatible: true,
+		EnvIgnored: env != "",
 		Date:       bakedLlamaDateR486(),
 	}
 }

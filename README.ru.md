@@ -22,6 +22,35 @@ preflight окна и очередь -> `cppworker` (llama.cpp, `:18092`) или
 [жизненный цикл запроса](docs/architecture/request-lifecycle.ru.md) и
 [балансировка и сессии](docs/architecture/balancing-guide.ru.md).
 
+## Текущий выпуск
+
+| Что | Значение |
+|---|---|
+| Версия / раунд | `0.7.621` / R864 (2026-12-08) |
+| `cppworker` | образ `ollama-legion/cppworker:gpu-r261207-r861`, `sha256:a7d002d76cae…` |
+| `balancer` | образ `ollama-legion/balancer:r261207-r861`, `sha256:7e787b830132…` |
+| `webui` | образ `ollama-legion/webui:r261207-r861`, `sha256:eabf3dcf3904…` |
+| llama.cpp в образах | b12969 (`74e7f44650`, 2026-12-03), `rpc_proto=11.0.0` |
+
+Что изменилось в R862–R864:
+
+- **R862/R862.1 — идентичность только из образа и явные связки мастер↔донор.**
+  Версия/дата llama.cpp и протокол RPC пекутся в образ на сборке (build-аргументы
+  `LLAMA_BUILD` / `LLAMA_BUILD_DATE` / `RPC_PROTO`), рантайм-переменные
+  `CPPWORKER_LLAMA_BUILD`/`_DATE` игнорируются (WARN + `/api/info`
+  `llama_build_source`). Донора мастеру теперь назначает оператор явно на странице
+  «Бэкенды»: `GET/POST /api/v1/backends/bindings`, `dryRun` → подтверждение →
+  применение. Подробнее —
+  [docs/architecture/rpc-layout-rules.ru.md §6c](docs/architecture/rpc-layout-rules.ru.md).
+- **R863 — загрузки моделей не в слое контейнера.** По умолчанию качаем в
+  `<modelsDir>/.downloads` (на том же томе, что модели); явный
+  `CPPWORKER_DOWNLOADS_DIR` по-прежнему главнее. Подробнее —
+  [docs/operations/docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md).
+- **R864 — «логические повторы».** R838 больше не сжимает историю внутри активной
+  агентской цепочки, reasoning из истории возвращается в промпт, пропущенная
+  перезагрузка окна — успех (не `503`), `409` на агентском ходу стал `warn`.
+  Подробнее — [docs/operations/history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md).
+
 ## Быстрый старт
 
 ### Требования
@@ -49,6 +78,14 @@ Copy-Item deployments/.env.bundled-with-agent.example deployments/.env.bundled-w
 | `BALANCER_TAG`, `WEBUI_TAG`, `CPPWORKER_GPU_TAG`, `IMAGE_WORKER_TAG`, `AGENT_TAG` | теги образов; скрипт выпуска пишет их сам |
 
 `CUDA_ARCH` (в примере `75;86;120`) задаётся там же и определяет архитектуры сборки `cppworker`.
+
+**Версию llama.cpp в `.env` не задают.** Коммит/дата llama.cpp и версия протокола RPC
+пекутся в образ на сборке (build-аргументы `LLAMA_BUILD` / `LLAMA_BUILD_DATE` /
+`RPC_PROTO` → `ENV CPPWORKER_LLAMA_BUILD_BAKED` + ldflags). Если добавить в
+`deployments/.env` `CPPWORKER_LLAMA_BUILD` или `CPPWORKER_LLAMA_BUILD_DATE`, воркер
+напишет WARN «заданы, но ИГНОРИРУЮТСЯ», а `scripts/check-image-tags.ps1` упадёт:
+версия меняется только пересборкой образа. Фактическое значение — в `/api/info`
+(`llama_build`, `llama_build_date`, `llama_build_source`, `rpc_proto`).
 
 ### Запуск
 
@@ -90,6 +127,31 @@ pwsh -File scripts/up-stack.ps1                      # или сразу соб�
 `GIT_COMMIT`, `GIT_COMMIT_FULL`, `GIT_COMMIT_DATE`, `BUILD_DATE`, `BUILD_AUTHOR` берутся из
 окружения процесса (не из `.env`): стража R486 требует, чтобы идентичность была ВШИТА в образ.
 
+### Загрузки моделей: на томе моделей (R863)
+
+Каталог загрузок по умолчанию — `<modelsDir>/.downloads`, то есть на том же томе, что и
+модели. Раньше дефолтом был `./downloads` ВНУТРИ контейнера: на Windows/Docker Desktop
+файл модели оставался в `docker_data.vhdx` и после удаления, а место освобождалось только
+сжатием виртуального диска. Явный `CPPWORKER_DOWNLOADS_DIR` (или `downloadsDir` в конфиге
+воркера) по-прежнему главнее — загрузки можно вынести на отдельный быстрый диск.
+Куда качаем — видно в логе старта воркера (`huggingface: downloads dir` с `dir` и
+`models_dir`); скрытый `.downloads` не попадает в инвентарь моделей. Подробности и
+однократное сжатие уже раздутого vhdx — в
+[docs/operations/docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md).
+
+### Раскладка: явные связки «мастер ↔ донор» (R862.1)
+
+Кому донор отдаёт память, задаёт оператор, а не вывод из ролей. На странице «Бэкенды»
+карточка «Связка «мастер ↔ доноры»»: выбрать мастера, отметить доноров чекбоксами
+(видно состояние узла, сборку и «привязан к»), нажать «Проверить статус и план» —
+это `dryRun`, который ничего не меняет, — и применить только из блока подтверждения.
+Результат — отдельный блок с фактическим составом и причиной деградации. Структурные
+отказы (узел не найден / не `llama_cpp` / сам себе донор / донор уже мастер / разные
+сборки llama.cpp или протоколы RPC) связку не применяют вообще; «узел не отчитался» —
+предупреждение. Тот же API — `GET/POST /api/v1/backends/bindings`; правила и матрица
+отказов — [docs/architecture/rpc-layout-rules.ru.md §6c](docs/architecture/rpc-layout-rules.ru.md),
+страница и поля — [docs/webui/backends/README.ru.md](docs/webui/backends/README.ru.md).
+
 ### Адреса после старта
 
 | Адрес | Что это |
@@ -104,28 +166,34 @@ pwsh -File scripts/up-stack.ps1                      # или сразу соб�
 Внешние порты — `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`, `CPPWORKER_PORT_HOST`,
 `SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`.
 
-### Модули стенда (что ещё умеет)
+### Карта модулей
 
-Помимо текстового инференса, `--profile all` поднимает ВСЕ заявленные модули. Каждый —
-отдельный сервис со своим API и своей страницей в WebUI (7 сервисов):
+Восемь компонентов стенда: семь сервисов поднимает `--profile all` (балансер, WebUI,
+cppworker, imageworker, mediaworker, trainer, gguf-reexport), а агент метрик — отдельный
+сервис/роль узла. Подробная работа с каждым — по ссылке в последней колонке.
 
-| Модуль | Сервис | Страница WebUI | Что делает |
-| --- | --- | --- | --- |
-| Текст | `cppworker-gpu` | Модели / GGUF | llama.cpp на GPU; окно, слои, раскладка по узлам |
-| Картинки | `imageworker` | Image-модели | stable-diffusion.cpp: генерация и редактирование |
-| Медиа | `mediaworker` | Медиа | музыка (ACE-Step) и 3D (Hunyuan3D) через адаптеры |
-| Обучение | `trainer` | Обучение | QLoRA/SFT прогоны: форма, прогресс, лог, чекпоинты, продолжение |
-| GGUF | `gguf-reexport` | GGUF | пересборка/конвертация файлов моделей |
+| Модуль | Сервис | Страница WebUI | Что делает | Документация |
+| --- | --- | --- | --- | --- |
+| Балансер | `loadbalancer` | все | маршрутизация, очередь допуска, окно контекста, раскладка, API-совместимость (Ollama/OpenAI/A1111), вход WebUI | [request-lifecycle.ru.md](docs/architecture/request-lifecycle.ru.md), [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) |
+| Текст (cppworker) | `cppworker-gpu` | Модели / GGUF | llama.cpp на GPU: окно, KV-кэш, слои, раскладка по узлам, reasoning | [cppworker-model-params.ru.md](docs/features/cppworker-model-params.ru.md), [layer-sharding.ru.md](docs/architecture/layer-sharding.ru.md) |
+| Агент метрик | `agent` (и встроенный агент) | Monitor | GPU/CPU/RAM-метрики узла для балансера: внешний агент или встроенный в воркер | [agent-deployment.ru.md](docs/operations/agent-deployment.ru.md), [cppworker-metrics-collection.ru.md](docs/api/cppworker-metrics-collection.ru.md) |
+| Картинки | `imageworker` | Image-модели | stable-diffusion.cpp: генерация и редактирование, bundle'ы моделей | [image-generation.ru.md](docs/features/image-generation.ru.md) |
+| Медиа | `mediaworker` | Медиа | музыка (ACE-Step) и 3D (Hunyuan3D) через адаптеры движков | [media-engines.ru.md](docs/features/media-engines.ru.md) |
+| Обучение | `trainer` | Обучение | QLoRA/SFT прогоны: форма, прогресс, лог, чекпоинты, продолжение | [trainer.ru.md](docs/operations/trainer.ru.md), [trainer-engines.ru.md](docs/features/trainer-engines.ru.md) |
+| GGUF | `gguf-reexport` | GGUF | пересборка/конвертация файлов моделей, ре-экспорт | [gguf-reexport.ru.md](docs/operations/gguf-reexport.ru.md) |
+| WebUI | `webui` | — | управление кластером: пользователи и роли, модели, очередь, логи, диагностика | [webui/README.ru.md](docs/webui/README.ru.md) |
 
-Медиа и обучение — полноценные типы бэкендов (`media_gen`, `trainer`) со своим портом,
-поверхностью и health-check. Если на стенде больше одного медиа-воркера или тренажёра, на
-странице есть селектор воркера, а каждый запрос несёт `?backend=`; без явного выбора
-балансер берёт первый здоровый. Записи тренажёров видны и в «Кластере», но в текстовый пул
-и в VRAM-пулы инференса они не попадают — у тренажёра свой гейт.
+`--profile all` поднимает все модули сразу. Медиа и обучение — полноценные типы бэкендов
+(`media_gen`, `trainer`) со своим портом, поверхностью и health-check. Если на стенде
+больше одного медиа-воркера или тренажёра, на странице есть селектор воркера, а каждый
+запрос несёт `?backend=`; без явного выбора балансер берёт первый здоровый. Записи
+тренажёров видны и в «Кластере», но в текстовый пул и в VRAM-пулы инференса они не
+попадают — у тренажёра свой гейт.
 
 Раскладка по нескольким GPU/узлам: узел-донор отдаёт VRAM мастеру по RPC
 (`rpc-node` профиль / `CPPWORKER_RPC_SERVER_ENABLED`; на странице GGUF у донора видны
-занятая и свободная память, роль и предупреждение «занят своими моделями»).
+занятая и свободная память, роль и предупреждение «занят своими моделями»). Кто чей
+донор — задаётся явно (см. «Раскладка: явные связки» выше).
 
 Модули вынесены в отдельные профили (`media`, `train`, `reexport`), поэтому на машине с
 одной картой их включают по одному: обучение и медиа-движки занимают GPU эксклюзивно.
@@ -175,6 +243,13 @@ curl -s -H "X-API-Token: $TOKEN" -H 'Content-Type: application/json' \
   http://localhost:18080/api/chat
 ```
 
+**Что приложить к разбору.** `GET /api/v1/diag/bundle` — zip с `summary.json`,
+логами балансера и архивами воркеров (токены и пароли не попадают). Для «агент
+повторяет одно и то же» этого достаточно: в архиве есть `R758` (повтор хода
+клиентом), `R838` (сжатие истории), `reasoning_sent`, `nctx_reload` и `409`; порядок
+разбора — [docs/operations/history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md)
+и [docs/operations/troubleshooting.ru.md §2b](docs/operations/troubleshooting.ru.md).
+
 ### Остановка и обновление
 
 ```bash
@@ -212,6 +287,14 @@ docker compose -f deployments/docker-compose.stack.yml --profile all down -v   #
 | [webui-auth.ru.md](docs/features/webui-auth.ru.md) | вход, роли, CSRF, сессии |
 | [webui-demo.ru.md](docs/features/webui-demo.ru.md) | демо-режим: WebUI без кластера |
 | [image-generation.ru.md](docs/features/image-generation.ru.md) | генерация изображений на том же балансере |
+| [rpc-coordinator.ru.md](docs/architecture/rpc-coordinator.ru.md) | RPC-координатор: роли, состояние, лимиты |
+| [rpc-layout-rules.ru.md](docs/architecture/rpc-layout-rules.ru.md) | правила раскладки; §6c — явные связки мастер↔донор и матрица отказов |
+| [layer-sharding.ru.md](docs/architecture/layer-sharding.ru.md) | раскладка слоёв по узлам; R864: пропущенная перезагрузка — успех |
+| [history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md) | история диалога, R830/R838, reasoning и «логические повторы» |
+| [model-tuning-reference.ru.md](docs/operations/model-tuning-reference.ru.md) | ручки профиля, бюджет размышлений и цена хода |
+| [nctx-reload-wait-serve-r771.ru.md](docs/operations/nctx-reload-wait-serve-r771.ru.md) | ожидание вместо `503` на перезагрузке окна |
+| [docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md) | диск Docker переполнен; куда качаются модели (R863) |
+| [webui/README.ru.md](docs/webui/README.ru.md) | страницы WebUI и их блоки |
 | [debts.ru.md](docs/architecture/debts.ru.md) | реестр осознанно не сделанного |
 
 История выпусков и тегов образов — [CHANGELOG.md](CHANGELOG.md).
@@ -261,8 +344,22 @@ curl -s -H "X-API-Token: $TOKEN" -o diag.zip http://localhost:18081/api/v1/diag/
   `LB_ADMIN_ENV_SYNC=1`, удаление тома означает потерю входа.
 - **Таймауты по умолчанию выключены:** инференс не ограничен (`LB_REQUEST_TIMEOUT_SEC=0`),
   зависший поток ловит `LB_STREAM_STALL_ABORT_SEC`, первый байт — `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC`.
+- **Пропущенная перезагрузка окна — не отказ:** если загруженное окно уже покрывает
+  требование, перезагрузка не запускается, фактическое окно фиксируется у координатора, а
+  ждущий запрос обслуживается тем же ответом. `503` с `Retry-After` на таком ходу — дефект
+  (R864, [nctx-reload-wait-serve-r771.ru.md](docs/operations/nctx-reload-wait-serve-r771.ru.md)).
+- **История принадлежит клиенту:** сервер собирает промпт из того, что прислал клиент
+  (R830 — гигиена, R838 — сжатие только между пользовательскими ходами, результаты
+  инструментов дословно; R864 — think-блок из `thinking`/`reasoning` возвращается в
+  промпт). Каноническая история сессии на сервере **не реализована**; полная передача
+  reasoning клиенту остаётся opt-in (R470) —
+  [history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md).
+- **`409` на агентском ходу — предупреждение, не отказ:** расхождение assistant-хэша при
+  ходе с инструментами обслуживается (`AcceptedBy=agent_tools_r864`); строгий `409`
+  остался для прозы — [troubleshooting.ru.md §2b](docs/operations/troubleshooting.ru.md).
 
 ## Статус и лицензия
 
-- Последняя запись [CHANGELOG.md](CHANGELOG.md) — 0.7.611 (R855, 2026-12-05).
+- Последняя запись [CHANGELOG.md](CHANGELOG.md) — 0.7.621 (R864, 2026-12-08).
+- Версия, образы и их `sha256` — в разделе [«Текущий выпуск»](#текущий-выпуск).
 - Лицензия MIT — [LICENSE.md](LICENSE.md); документация ведётся на русском, часть файлов — только на нём.

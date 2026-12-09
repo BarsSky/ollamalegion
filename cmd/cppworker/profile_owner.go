@@ -3,6 +3,8 @@ package main
 import (
 	"path/filepath"
 	"strings"
+
+	"ollama-loadbalancer/internal/cppbackend"
 )
 
 // profileLookupNameForPath — под каким ИМЕНЕМ искать профиль модели.
@@ -41,6 +43,7 @@ func profileLookupNameForPath(requested, modelPath string) string {
 		p = strings.ReplaceAll(p, `\`, "/")
 	}
 	base := filepath.Base(p)
+	base = cppbackend.CanonicalGGUFFilename(base)       // split: -00001-of-00002
 	base = strings.TrimSuffix(base, filepath.Ext(base)) // .gguf и прочее
 	base = strings.TrimSpace(base)
 	if base == "" || base == "." || base == string(filepath.Separator) {

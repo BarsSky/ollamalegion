@@ -301,7 +301,8 @@ func detectArchType(arch string, nHeads, nKvHeads int) string {
 		(strings.Contains(archLower, "qwen3") && strings.Contains(archLower, "a3b")) ||
 		strings.Contains(archLower, "qwen3moe") ||
 		strings.Contains(archLower, "qwen3next") ||
-		strings.Contains(archLower, "qwen35moe") {
+		strings.Contains(archLower, "qwen35moe") ||
+		strings.Contains(archLower, "qwen4") {
 		return "moe"
 	}
 	return "dense"
@@ -470,6 +471,10 @@ func SelectStrategyWithKV(
 			// нулевые — это и есть условие входа в ветку.
 			arch := strings.ToLower(meta.Architecture)
 			switch {
+			case strings.Contains(arch, "qwen4"):
+				// Qwen4-35B-A3B: 40 слоёв, 10 QSA с KV, 30 Gated DeltaNet
+				// без per-token KV. Число слоёв здесь только для оценки.
+				numLayers = 40
 			case strings.Contains(arch, "qwen3"), strings.Contains(arch, "qwen35"):
 				// Qwen3.5 72B is 80 layers, Qwen3.6-35B-A3B is 48, Qwen3-32B is 64.
 				if modelBytes > 30*1024*1024*1024 {

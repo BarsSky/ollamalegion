@@ -162,6 +162,21 @@ func TestR118_2_LayoutAllNodesAlive_FullList(t *testing.T) {
 	}
 }
 
+func TestR861_LayoutSkipsDonorUntilNodeReady(t *testing.T) {
+	p, _ := newLayoutGuardTestProxy(t, types.BackendRoleMain, types.BackendRoleDonor)
+	p.metricsMgr.llamaMetrics["donor-1"] = &types.LlamaCppMetrics{
+		RPCNode: &types.RPCNodeStatus{Enabled: true, Running: false, Listening: false, Port: 50052},
+	}
+	if got := p.layoutDonorServers(); len(got) != 0 {
+		t.Fatalf("неготовый узел попал в layout: %v", got)
+	}
+	p.metricsMgr.llamaMetrics["donor-1"].RPCNode.Running = true
+	p.metricsMgr.llamaMetrics["donor-1"].RPCNode.Listening = true
+	if got := p.layoutDonorServers(); len(got) != 1 || got[0] != testDonorAddr {
+		t.Fatalf("готовый узел не попал в layout: %v", got)
+	}
+}
+
 // TestR118_2_LayoutAllNodesDead_LoadsLocally — узел недоступен: раскладка
 // ВЫКЛЮЧАЕТСЯ (загрузка пойдёт локально), а не остаётся с мёртвым адресом.
 // Именно это роняло cppworker («Remote RPC server crashed»).

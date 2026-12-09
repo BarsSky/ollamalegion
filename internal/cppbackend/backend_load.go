@@ -185,6 +185,11 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	if fi, statErr := os.Stat(path); statErr == nil {
 		loadingSizeBytes = fi.Size()
 	}
+	// R860: split GGUF — прогресс и UI должны видеть сумму частей, а не первый
+	// shard (иначе «30 ГБ» на диске и «15 ГБ» в прогрессе).
+	if meta, metaErr := b.modelMetaForVRAM(name); metaErr == nil && meta != nil && meta.SizeBytes > loadingSizeBytes {
+		loadingSizeBytes = meta.SizeBytes
+	}
 
 	// R60.57 follow-up: pre-allocate inst.handle ДО вызова C-bridge.
 	// C-bridge (LoadModelWithEarlyHandle) использует out_handle parameter
@@ -422,6 +427,12 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 			"count", len(opts.OverrideTensors))
 	}
 
+	// R861: расширенные model/context параметры. Ошибка — явный отказ, а не
+	// молчаливая загрузка с другим набором, чем просил оператор.
+	if err := ApplyAdvancedToBridge(opts.Advanced, &cfg); err != nil {
+		return fmt.Errorf("advanced llama parameters: %w", err)
+	}
+
 	// Normalization
 	cfg.RMSNormEps = float32(b.cfg.DefaultRMSNormEps)
 
@@ -639,7 +650,9 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// план заведомо не помещается в VRAM (см. c/bridge/bridge.c). Проверяем,
 	// что фактический offload совпал с планом: молчаливое понижение до
 	// CPU-only нельзя оставлять незамеченным в логах.
-	if applied := bridge.GetLastGPULayers(); applied >= 0 && applied != gpuLayers {
+	// R861: при gpuLayers < 0 (значение по умолчанию — «все слои») мост
+	// репортит фактическое число слоёв на GPU, а не -1; это не клампинг.
+	if applied := bridge.GetLastGPULayers(); applied >= 0 && gpuLayers >= 0 && applied != gpuLayers {
 		logger.Get().Warnw("C-bridge clamped gpu_layers (R83 §3.2): VRAM check rejected the planned offload",
 			"name", name,
 			"requestedGpuLayers", gpuLayers,
@@ -703,6 +716,12 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	if infoTensorSplit != nil {
 		inst.info.TensorSplit = infoTensorSplit
 	}
+	// R862: узлы, с которыми реально загружена эта модель. По ним гейт перед
+	// генерацией и watchdog не пробуют занятый rpc-server (одно соединение на
+	// сервер) и не принимают молчание порта за смерть узла.
+	if len(loadRPCServers) > 0 {
+		inst.info.RPCServers = append([]string(nil), loadRPCServers...)
+	}
 	if infoMmprojPath != "" {
 		inst.info.MmprojPath = infoMmprojPath
 		inst.info.Vision = infoVision
@@ -747,7 +766,14 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// оставляем запрошенное как стартовое значение.
 	inst.info.ContextSize = ctxSize
 	inst.info.GGUFContextLength = meta.ContextLength
-	inst.info.SizeBytes = meta.SizeTotalBytes
+	loadedSizeBytes := meta.SizeTotalBytes
+	// R860: llama.cpp отдаёт SizeTotalBytes по первому shard'у split GGUF;
+	// для карточки/планировщика нужна сумма всех частей.
+	if mmMeta, mmErr := b.modelMetaForVRAM(name); mmErr == nil && mmMeta != nil &&
+		mmMeta.SizeBytes > 0 && uint64(mmMeta.SizeBytes) > loadedSizeBytes {
+		loadedSizeBytes = uint64(mmMeta.SizeBytes)
+	}
+	inst.info.SizeBytes = loadedSizeBytes
 	inst.info.GPUCount = b.gpuCount
 	// R118.16 (2026-10-14): точная раскладка из лога этой загрузки.
 	//
@@ -762,7 +788,7 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// последующей динамической оценки estimatedLoadTimeMs.
 	// sizeBytes = meta.SizeTotalBytes (от llama.cpp, точнее чем os.Stat).
 	b.RecordLoadTime(LoadTimeRecord{
-		SizeBytes:   int64(meta.SizeTotalBytes),
+		SizeBytes:   int64(loadedSizeBytes),
 		ContextSize: ctxSize,
 		DurationMs:  time.Since(loadStartTime).Milliseconds(),
 		Timestamp:   time.Now(),
@@ -790,6 +816,12 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	requestedParallel := resolveNParallel(opts.Parallel, b.cfg.DefaultNParallel)
 	inst.info.Parallel = requestedParallel
 	inst.info.KVCacheType = opts.KVCacheType
+	// R861 (2026-12-07): фактически запрошенные расширенные параметры llama.cpp.
+	// Храним копию: caller может переиспользовать свой объект, а ModelInfo читают
+	// снимки /api/models и reload-путь (наследование при перезагрузке).
+	if opts.Advanced != nil && !opts.Advanced.IsZero() {
+		inst.info.Advanced = opts.Advanced.Clone()
+	}
 	// Окно на клиента — из фактического суммарного n_ctx и числа слотов.
 	//
 	// R83-fix (2026-09-30): числа берём у llama.cpp (llama_n_ctx / llama_n_ctx_seq),

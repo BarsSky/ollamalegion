@@ -104,6 +104,24 @@ type ModelInfo struct {
 	// Parallel=0 = дефолт cppworker (=1), KVCacheType=0 = F16.
 	Parallel    int    `json:"parallel"`    // n_parallel в llama.cpp
 	KVCacheType string `json:"kvCacheType"` // "f16"/"q8_0"/"q4_0"
+	// R861 (2026-12-07): ФАКТИЧЕСКИ применённые расширенные параметры llama.cpp
+	// (n_ubatch, load_mode, offload_kqv, kv_unified, rope/yarn…). nil = не заданы.
+	//
+	// Зачем в ModelInfo:
+	//   1. reload без явного поля наследует их (иначе preflight-reload молча
+	//      сбрасывал бы операторские настройки на дефолты llama.cpp);
+	//   2. /api/models отдаёт их наружу — оператор видит «что реально применено»,
+	//      а не только «что просили при последней загрузке».
+	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
+	// R862 (2026-12-07): узлы раскладки, с которыми ЭТА модель загружена.
+	//
+	// Зачем: rpc-server llama.cpp обслуживает одно соединение за раз. Пока
+	// модель держит сессию, TCP-проба порта виснет/закрывается, и узел
+	// выглядит мёртвым — гейт перед генерацией отвечал 503 на каждый чат при
+	// здоровой раскладке (живой прогон). По этому списку гейт, watchdog и
+	// фильтр загрузки понимают, что узел уже занят этой моделью, и пробу не
+	// делают (см. rpcServersInUseR862).
+	RPCServers []string `json:"rpcServers,omitempty"`
 	// R118.16 (2026-10-14): ТОЧНАЯ раскладка слоёв по устройствам, как её
 	// напечатал llama.cpp при загрузке (`load_tensors: layer N assigned to
 	// device X`). Пусто = не удалось перехватить (stub-сборка или старая

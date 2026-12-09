@@ -39,7 +39,8 @@ func TestBackendModelOpRequest_AllLoadParamsMapped(t *testing.T) {
 		"overrideTensorBufts": ["CPU"],
 		"insecure": true,
 		"stream": true,
-		"force": true
+		"force": true,
+		"advanced": {"n_ubatch": 256, "load_mode": "mmap", "kv_unified": false}
 	}`
 
 	var req backendModelOpRequest
@@ -84,6 +85,17 @@ func TestBackendModelOpRequest_AllLoadParamsMapped(t *testing.T) {
 	}
 	if got.Force == nil || !*got.Force {
 		t.Errorf("Force = %v, want true", got.Force)
+	}
+	// R862: advanced — тот же класс расхождения, что R66d выше: поле есть в
+	// ModelOpRequest и cppworker, но HTTP-слой его не декодировал.
+	if got.Advanced == nil || got.Advanced.NUbatch == nil || *got.Advanced.NUbatch != 256 {
+		t.Fatalf("advanced потерян HTTP-слоем: %#v", got.Advanced)
+	}
+	if got.Advanced.LoadMode == nil || *got.Advanced.LoadMode != "mmap" {
+		t.Errorf("advanced.load_mode = %#v, want mmap", got.Advanced.LoadMode)
+	}
+	if got.Advanced.KVUnified == nil || *got.Advanced.KVUnified {
+		t.Errorf("advanced.kv_unified = %#v, want false", got.Advanced.KVUnified)
 	}
 }
 

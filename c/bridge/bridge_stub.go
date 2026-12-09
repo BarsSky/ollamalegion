@@ -106,6 +106,20 @@ type GenerationParams struct {
 	ReasoningStartText    string
 	ReasoningEndText      string
 	ReasoningForceText    string
+	// Grammar — R862: GBNF-грамматика структурированного вывода. В stub-режиме
+	// не применяется, но поле обязано быть: типы реальной и stub-сборки должны
+	// совпадать, иначе cppworker не соберётся ни под одним тегом.
+	Grammar string
+	// LogitBias — R862: смещения логитов по токенам (OpenAI logit_bias).
+	// В stub-режиме не применяются, но тип обязан совпадать с реальной сборкой.
+	LogitBias []LogitBias
+}
+
+// LogitBias — пара «токен → смещение логита» (R862), общая для реальной и
+// stub-сборки bridge.
+type LogitBias struct {
+	Token int32
+	Bias  float32
 }
 
 // DefaultGenerationParams возвращает параметры по умолчанию
@@ -160,10 +174,23 @@ type ModelConfig struct {
 	// Session 16 (2026-06-27): число параллельных sequences (n_parallel в llama.cpp).
 	// В stub-режиме не используется, но должен присутствовать для совместимости
 	// типов между bridge.go (build tag !llama_stub) и bridge_stub.go (build tag llama_stub).
-	NParallel   int
-	RMSNormEps  float32
-	NoMemoryMap bool
-	RPCBackend  string
+	NParallel int
+	// R861: advanced context/model knobs (stub keeps the same shape).
+	NUbatch          int
+	LoadMode         int
+	OffloadKQV       int
+	OpOffload        int
+	KVUnified        int
+	SWAFull          int
+	NoPerf           int
+	NRsSeq           int
+	CtxType          int
+	PoolingType      int
+	RopeScalingType2 int
+	YarnOrigCtx      int
+	RMSNormEps       float32
+	NoMemoryMap      bool
+	RPCBackend       string
 	// RPCServers — R105 (S1 плана 2026-10-07): адреса rpc-server'ов.
 	// В stub-режиме не используются, но обязаны присутствовать для совместимости
 	// типов между bridge.go (!llama_stub) и bridge_stub.go (llama_stub).
@@ -400,6 +427,27 @@ func GetContextSizes(m *ModelHandle) (int, int, error) {
 // не включает сжатие истории по auto-режиму.
 func PrefixReuseStatus(m *ModelHandle) (bool, bool) {
 	return false, false
+}
+
+// PrefixStateCounters — R860: stub-аналог счётчиков полного снимка состояния.
+// В stub-режиме C-моста нет, поэтому все значения нулевые.
+type PrefixStateCounters struct {
+	Enabled       uint64
+	Saves         uint64
+	SaveSkips     uint64
+	SaveErrors    uint64
+	Bytes         uint64
+	Restores      uint64
+	RestoreHits   uint64
+	RestoreMisses uint64
+	RestoreErrors uint64
+	ReusedTokens  uint64
+	SaveMS        uint64
+	RestoreMS     uint64
+}
+
+func PrefixStateStats() PrefixStateCounters {
+	return PrefixStateCounters{}
 }
 
 // GetLastGPULayers — R83 §3.2 (2026-09-26): stub-аналог реальной bridge.go

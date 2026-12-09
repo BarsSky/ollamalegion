@@ -35,8 +35,10 @@ without intervention is impossible — the node has to be cut off BEFORE the lay
 `CUDA_VERSION=12.8.0` in `deployments/.env`, a single build that runs on both
 the master and the node (`deployments/docker-compose.rpc-node.yml` takes the same
 `CPPWORKER_GPU_TAG`). Then both the commit and (given both sets of
-kernels are present) the architecture match, and the node starts carrying
-`CPPWORKER_LLAMA_BUILD`; otherwise it returns an empty `buildInfo` and the version check is blind.
+kernels are present) the architecture match, and the node starts carrying the
+llama.cpp commit baked into the image (build arg `LLAMA_BUILD`); since R862 the
+runtime env `CPPWORKER_LLAMA_BUILD` is ignored, and without a baked identity the
+node returns an empty `buildInfo` and the version check is blind.
 
 Two build traps, both of which have already cost time:
 
@@ -96,6 +98,10 @@ nodes — in the same order in which `tensor_split` was computed.
 
 ## 5. Configuration from the WebUI
 
+> **R862:** this is the manual bootstrap and the emergency path. The main way to say
+> who is whose donor is the explicit "master ↔ donors" binding (§6c); the roles and
+> node statuses are visible on the same "Backends" page.
+
 The backend parameters tab (GGUF) → the "Layer layout between machines" block:
 a mode checkbox and a node list (one `host:port` per line). The values
 go to `PUT /api/v1/cppworker/config/update` as `rpcEnabled` / `rpcServers`
@@ -106,12 +112,14 @@ silently reload the model: that would be minutes of downtime.
 ## 6. Who assigns donors and who brings the node up (R132/R133, 2026-10-16)
 
 Section 5 described manual configuration of the node list. Starting with R133 the source of truth is
-**the backend's role in the panel**, not `.env` and not the list in the form:
+**the backend's role in the panel**, not `.env` and not the list in the form. Since R862 the role is
+a condition of participation, while ownership ("whose donor is this") is refined by the explicit
+binding (§6c): that binding supplies the addresses once the operator has saved it.
 
 | What | Who decides | Where it is visible |
 |---|---|---|
 | who is a donor, who is the main one, who is self-sufficient | the operator in the panel (`PUT /api/v1/backends/{id}/role`) | the role selector in the backend row |
-| the composition of the node list on the main backend | the balancer (assembles it from the roles, checks liveness, turns the layout off if there are none alive) | `rpcLayout` in `/api/v1/backends` |
+| the composition of the node list on the main backend | the balancer: it takes the addresses from the EXPLICIT R862 binding and, while there is none, from the roles; it checks liveness and turns the layout off if none are alive | `rpcLayout` in `/api/v1/backends`, the binding plan in `POST /api/v1/backends/bindings` |
 | whether `rpc-server` is up ON THE DONOR ITSELF | the balancer sends the donor an order (`rpcServerEnabled=true`) | `rpcNode` in `/api/v1/backends` |
 | whether the decision will survive container recreation | the worker's operator overrides file (takes priority over env) | `/api/v1/cppworker/config` |
 | whether the balancer uses the node at all (R250) | the operator in the panel (`POST /api/v1/backends/{id}/enabled` with `{"enabled":false,"reason":"..."}`) | `disabled` / `disabledReason` / `disabledSince` in `/api/v1/backends`, the "In use" toggle in the node table and the "Excluded" badge in the backends list |
@@ -172,6 +180,79 @@ records that lost it. "Enabled" is a decision too, and it overrides stale "disab
 `state.json`. The cause of "no candidates" is now distinguishable in the log: all matching
 backends excluded by the operator is a separate message, not silence.
 
+## 6c. Explicit "master ↔ donor" bindings (R862/R862.1, 2026-12-07)
+
+**What was wrong.** Before R862 "who is whose donor" was derived from roles alone:
+every backend with role `donor` was given to EVERY master, and with several `main`
+nodes the lowest `id` won (`donor_exclusive.go`). The operator could not assign a
+specific donor to a specific master and could not see why the composition came out
+the way it did. The owner's requirement was "exact choice of which donor belongs to
+which master, with an explicit confirmation and a node status check".
+
+**Rules** (`internal/balancer/rpc_bindings.go`, covered by
+`rpc_bindings_r862_test.go`):
+
+| # | Rule | Consequence |
+|---|---|---|
+| 1 | a master's entry in the `master → []donor` map is the source of truth | an empty entry means "no donors"; exactly the listed donors are used |
+| 2 | one donor serves ONE master | a donor's `rpc-server` holds a single master connection (`listen(sockfd, 1)` in ggml-rpc); a donor bound to another master never enters the list |
+| 3 | while the map is EMPTY the composition is derived from roles as before | a configured stand is not left without donors; a master with no entry in a non-empty map still gets unbound donors |
+| 4 | role `donor` remains a condition of participation | the binding names the addressee, it does not replace the role (the WebUI sets it when saving a binding) |
+
+Values are normalized (trim, drop empties and duplicates, sort); after
+`SetRPCBindings` the R304 donor index is rebuilt ("whose donor is this" — the rule
+that forbids a donor to hold its own copy of a model depends on it).
+
+**Where it lives.** The `backend-bindings.json` sidecar
+(`internal/runtimeoverrides/backend_bindings.go`, atomic write). At startup the
+bindings are restored BEFORE the roles: otherwise the first guard pass would hand
+out every donor by the old rules.
+
+**API.** `GET/POST /api/v1/backends/bindings`
+(`internal/api/backend_bindings.go`, contract in [../api/api.md](../api/api.md)):
+
+- `GET` — the saved bindings plus per-node status: its own RPC node
+  (`running`/`listening`/`reachable`), llama.cpp build, `rpcProto`, active streams;
+- `POST {"bindings":{master:[donor…]},"dryRun":true}` — the plan: `roleChanges`,
+  `servers`, `excluded`, `warnings`, `rejected`; it **changes nothing** (no roles,
+  no disk, no layout);
+- `POST` with `dryRun:false` — apply: roles `main`/`donor` (a busy node is deferred
+  per R770), persist, the donors' `rpc-server` is brought up in the background, the
+  guard runs; the report `applied[]` carries `degraded`/`reason` per master.
+
+**UI ("Backends" page, `webui/js/modules/backend-merge.js`).** The card order
+follows the operator's working order: (1) node status and roles, (2) "Master ↔
+donors binding" — the main path, (3) the collapsed "Manual group layout
+(advanced)" block. In the binding card: master selection, explicit donor
+checkboxes with status and a "bound to" mark, a "Check status and plan" button
+(dryRun) and writing ONLY from the confirmation block; the result is a separate
+block with the actual composition and the degradation reason. Editing the
+checkboxes after a check invalidates the plan.
+
+**Rejection matrix** (structural rejections do not apply the binding AT ALL):
+
+| Rejection | When |
+|---|---|
+| "master not found" / "donor not found" | no such backend |
+| "not llama_cpp" | the master or donor is another type (image/media/trainer) |
+| "a node cannot be its own donor" | the same `id` on both sides |
+| "the node is already a master — remove role main first" | the donor already has `main` |
+| "the donor is already bound to master X in this request" | one donor under two masters |
+| "llama.cpp builds do not match the master" | a different llama.cpp commit or RPC protocol (R114/R115) |
+
+Warnings do not block applying: `rpc-server` not running / port not listening / not
+reachable from the balancer, node status not `healthy`, build not reported
+("compatibility not confirmed" — "has not reported yet" is not a rejection). A role
+change of a node that is generating lands in `deferred` (R770).
+
+**Boundaries.** A binding only names the donor: how many layers move is decided by
+llama.cpp from the context, window and KV; VRAM is not reserved in advance — a
+shortage shows up in `applied[].degraded`/`reason`. That is also why "exact choice"
+is about ownership, not about the number of layers.
+
+Reload/503 semantics are in [layer-sharding.md](layer-sharding.md) ("R864: a skipped
+reload is a success").
+
 ## 7. The live cause of the crashes is a SECOND connection to the node (not versions)
 
 Section 1 asserts the requirement "one commit + its own architecture", and it remains
@@ -231,8 +312,10 @@ The rule from section 1 stopped being advice and became a check in the code
 
 **Where the master learns the node's version from.** `rpc-server` does not expose HTTP, so
 the **node's cppworker surface** is queried: `GET /api/v1/cppworker/config` ->
-`config.llamaBuild` (the same value that is baked into the image as
-`CPPWORKER_LLAMA_BUILD`). Timeout 1.5 s, cache 120 s: the version changes only when the
+`config.llamaBuild` (the llama.cpp commit baked into the image at build time via
+the `LLAMA_BUILD` build arg; since R862 the runtime env
+`CPPWORKER_LLAMA_BUILD` is ignored, so this value cannot be set from `.env`).
+Timeout 1.5 s, cache 120 s: the version changes only when the
 node image is updated, while the device snapshot is taken once every 30 s.
 
 **What happens:**

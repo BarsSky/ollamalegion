@@ -11,12 +11,16 @@
        (иначе compose возьмёт default, и выпуск «не доедет»);
     3. если есть deployments/release-manifest.json — фактически подставляемый
        тег совпадает с тегом из манифеста для каждого компонента;
-    4. R704: llama-штампы воркера: CPPWORKER_LLAMA_BUILD/_DATE из .env ↔
-       llamaCommit/llamaDate манифеста (по короткому SHA) и ↔ метки OCI образа
-       cppworker (ru.ollamalegion.llama.commit/.llama.date), а rpcProto
-       манифеста ↔ метка ru.ollamalegion.rpc.proto (или RPC_PROTO=… из
-       org.opencontainers.image.description). С docker-демоном — полная сверка,
-       без него — офлайн-часть (.env ↔ манифест) и явный ПРОПУСК.
+    4. R862: llama-штампы воркера. Версия/дата llama.cpp и протокол RPC
+       задаются ТОЛЬКО при сборке образа (build-args LLAMA_BUILD /
+       LLAMA_BUILD_DATE / RPC_PROTO), поэтому проверяется:
+         а) в deployments/.env НЕТ CPPWORKER_LLAMA_BUILD/_DATE — их наличие
+            ошибка (в контейнер они не передаются, воркер их игнорирует);
+         б) llamaCommit/llamaDate/rpcProto манифеста ↔ метки OCI образа
+            cppworker (ru.ollamalegion.llama.commit/.llama.date/
+            .rpc.proto) + метка обязана существовать (образ собран с
+            build-arg, а не «unknown»).
+       С docker-демоном — сверка п. «б», без него — п. «а» и явный ПРОПУСК.
 
   ЗАЧЕМ. До R83 теги жили в трёх разных местах и обновлялись тремя разными
   способами, поэтому «пересобрали один компонент, три остались на старых
@@ -27,7 +31,9 @@
   CPPWORKER_LLAMA_BUILD=0eadefebd, а образ собран из 5bacb7c868 — рассинхрон
   видел только рантайм (/api/info → llama_build_mismatch=true), а проверка
   оставалась зелёной, потому что смотрела лишь строки `image:` и идентичность
-  образов. Теперь расхождение видно ДО раскатки.
+  образов. R862 убрал саму возможность такого рассинхрона: версия берётся из
+  запечённой в бинарь идентичности (CPPWORKER_LLAMA_BUILD_BAKED), рантайм-env
+  игнорируется с WARN, а .env-переменные стали ошибкой проверки.
 
   R675 (2026-11-21): дефолтный compose — docker-compose.stack.yml.
 
@@ -474,30 +480,33 @@ if ($cudaArchEnv) {
     Write-Host "CUDA_ARCH в deployments/$usedEnvName не задан — сверка архива с образом пропущена" -ForegroundColor DarkGray
 }
 
-# --- R704: llama-штампы .env ↔ манифест ↔ образ -----------------------------
+# --- R862: llama-штампы манифест ↔ образ cppworker ---------------------------
 #
-# ЗАЧЕМ. Ни `.env` CPPWORKER_LLAMA_BUILD/_DATE, ни манифестные llamaCommit/
-# llamaDate/rpcProto не сверялись ни с чем: рассинхрон ловил только рантайм —
-# воркер сравнивает переменную окружения с запечённым в бинарь коммитом и отдаёт
-# llama_build_mismatch=true в /api/info (cmd/cppworker/llama_build_guard.go).
-# ЖИВОЙ СЛУЧАЙ (второй стенд, .env.example:384-395): CPPWORKER_LLAMA_BUILD=
-# 0eadefebd при образе, собранном из 5bacb7c868 — гейт R114/R115 видел «сборки
-# разные» на одном и том же узле, а проверка выпуска оставалась зелёной.
+# ЗАЧЕМ. С R862 версия/дата llama.cpp и протокол RPC задаются ТОЛЬКО при сборке
+# образа: build-args LLAMA_BUILD / LLAMA_BUILD_DATE / RPC_PROTO → ENV
+# CPPWORKER_LLAMA_BUILD_BAKED + `-X pkg/version.llamaCommit` в бинаре и метки
+# OCI ru.ollamalegion.llama.commit / .llama.date / .rpc.proto. Воркер берёт
+# идентичность ИЗ ОБРАЗА, а одноимённые переменные окружения игнорирует с WARN
+# (cmd/cppworker/main.go, llama_build_guard.go).
+#
+# ПОЧЕМУ УБРАЛИ .env. Раньше версию дублировали в deployments/.env и передавали
+# в контейнер — два источника истины давали живой рассинхрон (второй стенд:
+# env 0eadefebd при образе из 5bacb7c868 → llama_build_mismatch и «сборки
+# разные» на одном узле в гейте R114/R115). Теперь переменная в .env ничего не
+# меняет, но остаётся ловушкой: оператор правит её и не понимает, почему стенд
+# не переехал на другую сборку.
 #
 # ЧТО ПРОВЕРЯЕТСЯ:
-#   1) офлайн: .env CPPWORKER_LLAMA_BUILD ↔ манифест llamaCommit записи
-#      cppworker, CPPWORKER_LLAMA_BUILD_DATE ↔ llamaDate. Сравнение SHA — по
-#      короткому виду: одно значение может быть префиксом другого (7..40 hex);
-#   2) с локальным docker-демоном: те же значения ↔ МЕТКИ ОБРАЗА
-#      (ru.ollamalegion.llama.commit / .llama.date — их пишет
-#      scripts/lib-release-manifest.ps1, то есть это факт из образа, а не
-#      пересказ .env), rpcProto манифеста ↔ ru.ollamalegion.rpc.proto (или
-#      RPC_PROTO=… в org.opencontainers.image.description у старых образов).
-#      Это ловит случай «.env и манифест одинаково отстали от собранного
-#      образа», который офлайн-сверка пропустит.
+#   1) офлайн: в deployments/.env НЕТ CPPWORKER_LLAMA_BUILD/_DATE — наличие
+#      любой из них = ОШИБКА с инструкцией «удалить» (значение бесполезно);
+#   2) с локальным docker-демоном: манифест llamaCommit/llamaDate ↔ метки
+#      образа, rpcProto манифеста ↔ ru.ollamalegion.rpc.proto (или RPC_PROTO=…
+#      в org.opencontainers.image.description у старых образов). Метка
+#      llama.commit обязана быть: без неё образ собран не штатным путём и
+#      идентичности у узла нет вообще.
 #
-# Если docker недоступен, образа нет локально или он собран до R486 (метки нет) —
-# явный ПРОПУСК с причиной: «неизвестно» не выдаём за «совпало».
+# Если docker недоступен, образа нет локально — явный ПРОПУСК с причиной:
+# «неизвестно» не выдаём за «совпало».
 
 # Test-ShortShaMatch — совпадают ли два коммита в коротком виде.
 #
@@ -519,21 +528,25 @@ $llamaEnvDate = ''
 $llamaEnvBuildPresent = $envMap.ContainsKey('CPPWORKER_LLAMA_BUILD')
 $llamaEnvDatePresent = $envMap.ContainsKey('CPPWORKER_LLAMA_BUILD_DATE')
 # Инлайн-комментарий после значения (`...=abc123  # старый`) отрезаем: иначе
-# строка попадёт в сверку и даст ложный «рассинхрон».
+# строка попадёт в текст ошибки и запутает оператора.
 if ($llamaEnvBuildPresent) { $llamaEnvBuild = ([string]$envMap['CPPWORKER_LLAMA_BUILD'] -replace '\s+#.*$', '').Trim() }
 if ($llamaEnvDatePresent) { $llamaEnvDate = ([string]$envMap['CPPWORKER_LLAMA_BUILD_DATE'] -replace '\s+#.*$', '').Trim() }
 
 Write-Host ""
-Write-Host "llama-штампы: $usedEnvName ↔ $ManifestFile ↔ образ cppworker" -ForegroundColor Cyan
+Write-Host "llama-штампы: $ManifestFile ↔ образ cppworker (идентичность задаётся сборкой, R862)" -ForegroundColor Cyan
 
-# Отсутствие переменной — отдельная проблема, а не ПРОПУСК: compose передаёт её
-# воркеру как CPPWORKER_LLAMA_BUILD (docker-compose.stack.yml:773), и без неё узел
-# не сообщает версию llama.cpp — гейт узлов группы раскладки сравнивать нечего.
-if (-not $llamaEnvBuildPresent) {
-    $problems.Add("в deployments/$usedEnvName нет CPPWORKER_LLAMA_BUILD — воркер поднимется без версии llama.cpp (узел сообщит пустую сборку), и рассинхрон с образом не поймает ни эта проверка, ни гейт узлов. Добавьте 'CPPWORKER_LLAMA_BUILD=<git -C c/llama.cpp rev-parse --short HEAD собранного образа>'.")
+# R862: наличие переменной — ОШИБКА, а не «недостача». compose больше не
+# пробрасывает её в контейнер (docker-compose.stack.yml, сервис cppworker-gpu:
+# раздел environment), воркер такие значения ИГНОРИРУЕТ и пишет WARN. Оставленная
+# в .env строка врёт оператору: он ждёт смены сборки, а меняется ноль.
+if ($llamaEnvBuildPresent) {
+    $problems.Add("deployments/$usedEnvName содержит CPPWORKER_LLAMA_BUILD='$llamaEnvBuild' — с R862 версия llama.cpp задаётся ТОЛЬКО при сборке образа (build-arg LLAMA_BUILD). В контейнер переменная не передаётся, воркер её игнорирует (в логе WARN «игнорируется») — то есть строка ничего не меняет и только вводит в заблуждение. УДАЛИТЕ её из deployments/$usedEnvName. Чтобы сменить сборку llama.cpp, пересоберите образ: scripts/build-containers.ps1 (он берёт коммит из сабмодуля c/llama.cpp).")
 }
-if (-not $llamaEnvDatePresent) {
-    $problems.Add("в deployments/$usedEnvName нет CPPWORKER_LLAMA_BUILD_DATE — балансер не сможет сравнить сборку узла с релизом llama.cpp по дате (git -C c/llama.cpp log -1 --format=%cs).")
+if ($llamaEnvDatePresent) {
+    $problems.Add("deployments/$usedEnvName содержит CPPWORKER_LLAMA_BUILD_DATE='$llamaEnvDate' — дата коммита llama.cpp тоже задаётся только сборкой (build-arg LLAMA_BUILD_DATE) и печётся в образ в метку ru.ollamalegion.llama.date + release-manifest.json. УДАЛИТЕ строку из deployments/${usedEnvName}: правильное значение появляется само при сборке образа.")
+}
+if (-not $llamaEnvBuildPresent -and -not $llamaEnvDatePresent) {
+    Write-Host "  OK  в deployments/$usedEnvName нет CPPWORKER_LLAMA_BUILD/_DATE — идентичность llama.cpp берётся только из образа" -ForegroundColor DarkGray
 }
 
 $mfCppRef = ''
@@ -561,25 +574,15 @@ if (Test-Path $manifestPath) {
     Write-Host "  ПРОПУСК  манифеста $ManifestFile нет — сверка llama-штампов с манифестом пропущена" -ForegroundColor DarkGray
 }
 
-# --- 1) офлайн: .env ↔ манифест --------------------------------------------
+# --- 1) офлайн: манифест обязан фиксировать штампы --------------------------
+# Сверять .env больше не с чем (см. выше): единственный офлайн-источник —
+# манифест, и он должен содержать все три поля, иначе онлайн-часть не сможет
+# доказать, что образ собран из того же коммита llama.cpp.
 if ($mfCppReady) {
-    if ($llamaEnvBuild) {
-        if (-not (Test-ShortShaMatch $llamaEnvBuild $mfLlamaCommit)) {
-            $problems.Add("CPPWORKER_LLAMA_BUILD: deployments/$usedEnvName = '$llamaEnvBuild', а $ManifestFile фиксирует llamaCommit = '$mfLlamaCommit' для $mfCppRef — коммиты llama.cpp разные. Это ровно живой рассинхрон llama_build_mismatch (второй стенд: env 0eadefebd против бинаря). Правьте ОДНО из двух: CPPWORKER_LLAMA_BUILD в .env — по собранному образу (git -C c/llama.cpp rev-parse --short HEAD), либо манифест — перевыпуском (scripts/release-all.ps1). Иначе узел сообщает балансеру не ту сборку, и гейт узлов группы раскладки (R114/R115) сравнивает разные коммиты.")
-        } else {
-            Write-Host "  OK  CPPWORKER_LLAMA_BUILD=$llamaEnvBuild совпадает с манифестом (llamaCommit=$mfLlamaCommit)" -ForegroundColor DarkGray
-        }
-    } elseif ($llamaEnvBuildPresent) {
-        Write-Host "  ПРОПУСК  CPPWORKER_LLAMA_BUILD в $usedEnvName пуст — сравнивать нечего" -ForegroundColor DarkGray
-    }
-    if ($llamaEnvDate) {
-        if ($llamaEnvDate -ne $mfLlamaDate) {
-            $problems.Add("CPPWORKER_LLAMA_BUILD_DATE: deployments/$usedEnvName = '$llamaEnvDate', а $ManifestFile фиксирует llamaDate = '$mfLlamaDate' для $mfCppRef — дата коммита llama.cpp не совпадает с собранным образом. Правьте .env (git -C c/llama.cpp log -1 --format=%cs) или перевыпустите манифест: по дате балансер сравнивает сборку узла с релизом llama.cpp.")
-        } else {
-            Write-Host "  OK  CPPWORKER_LLAMA_BUILD_DATE=$llamaEnvDate совпадает с манифестом (llamaDate=$mfLlamaDate)" -ForegroundColor DarkGray
-        }
-    } elseif ($llamaEnvDatePresent) {
-        Write-Host "  ПРОПУСК  CPPWORKER_LLAMA_BUILD_DATE в $usedEnvName пуст — сравнивать нечего" -ForegroundColor DarkGray
+    if (-not $mfLlamaCommit) {
+        $problems.Add("${ManifestFile}: у записи cppworker нет llamaCommit — манифест не фиксирует сборку llama.cpp, и сверять образ не с чем. Перевыпустите манифест (scripts/release-all.ps1 перечитывает метки образа).")
+    } else {
+        Write-Host "  OK  манифест фиксирует llamaCommit=$mfLlamaCommit, llamaDate=$mfLlamaDate, rpcProto=$mfRpcProto для $mfCppRef" -ForegroundColor DarkGray
     }
     if (-not $mfRpcProto) {
         Write-Host "  ПРОПУСК  в $ManifestFile нет rpcProto у записи cppworker — сверка протокола RPC невозможна" -ForegroundColor DarkGray
@@ -633,19 +636,22 @@ if (-not $cppRepo) {
         }
 
         if (-not $labelCommit) {
-            Write-Host "  ПРОПУСК  у образа $cppRef нет метки ru.ollamalegion.llama.commit (собран до R486) — сверка с фактом образа невозможна" -ForegroundColor DarkGray
+            # С R862 метка — единственный штатный носитель идентичности: воркер
+            # читает запечённый CPPWORKER_LLAMA_BUILD_BAKED и игнорирует env,
+            # поэтому «нет метки» больше не безобидный legacy-образ.
+            $problems.Add("у образа ${cppRef} нет метки ru.ollamalegion.llama.commit — идентичность llama.cpp не запечена в образ. С R862 воркер берёт версию ТОЛЬКО из образа (CPPWORKER_LLAMA_BUILD_BAKED + -X pkg/version.llamaCommit), рантайм-env игнорируется, поэтому такой образ поднимется с пустой сборкой и гейт узлов группы раскладки (R114/R115) сравнивать нечего. Соберите образ штатным путём: scripts/build-containers.ps1 или scripts/release-all.ps1 (передают build-args LLAMA_BUILD / LLAMA_BUILD_DATE / RPC_PROTO).")
         } else {
-            # .env ↔ образ: самый прямой признак живого llama_build_mismatch.
-            if ($llamaEnvBuild -and -not (Test-ShortShaMatch $llamaEnvBuild $labelCommit)) {
-                $problems.Add("CPPWORKER_LLAMA_BUILD: deployments/$usedEnvName = '$llamaEnvBuild', а образ ${cppRef} собран из llama.cpp '$labelCommit' (метка ru.ollamalegion.llama.commit) — это и есть живой llama_build_mismatch: воркер отдаст /api/info → llama_build_mismatch=true, и гейт узлов R114/R115 увидит «сборки разные» на одном узле. Правьте CPPWORKER_LLAMA_BUILD в .env по собранному образу (git -C c/llama.cpp rev-parse --short HEAD) либо пересоберите/перевыпустите образ.")
-            } elseif ($llamaEnvBuild) {
-                Write-Host "  OK  CPPWORKER_LLAMA_BUILD=$llamaEnvBuild совпадает с образом ($labelCommit)" -ForegroundColor DarkGray
-            }
+            # манифест ↔ образ: манифест — единственный офлайн-источник, образ —
+            # факт; расхождение значит, что манифест описывает не тот образ.
             if ($mfCppReady -and $mfLlamaCommit -and -not (Test-ShortShaMatch $mfLlamaCommit $labelCommit)) {
                 $problems.Add("$ManifestFile фиксирует llamaCommit = '$mfLlamaCommit', а образ ${cppRef} собран из llama.cpp '$labelCommit' — манифест описывает другой образ. Перевыпустите манифест (scripts/release-all.ps1 перечитывает метки образа) после сборки.")
+            } elseif ($mfCppReady -and $mfLlamaCommit) {
+                Write-Host "  OK  llamaCommit=$mfLlamaCommit совпадает с образом ($labelCommit)" -ForegroundColor DarkGray
             }
-            if ($llamaEnvDate -and $labelDate -and $llamaEnvDate -ne $labelDate) {
-                $problems.Add("CPPWORKER_LLAMA_BUILD_DATE: deployments/$usedEnvName = '$llamaEnvDate', а образ ${cppRef} собран из коммита llama.cpp от '$labelDate' (метка ru.ollamalegion.llama.date). Правьте .env или пересоберите образ: по дате балансер сравнивает сборку узла с релизом llama.cpp.")
+            if ($mfCppReady -and $mfLlamaDate -and $labelDate -and $mfLlamaDate -ne $labelDate) {
+                $problems.Add("llamaDate: $ManifestFile фиксирует '$mfLlamaDate', а образ ${cppRef} собран из коммита llama.cpp от '$labelDate' (метка ru.ollamalegion.llama.date). По дате балансер сравнивает сборку узла с релизом llama.cpp — перевыпустите манифест после сборки.")
+            } elseif ($mfCppReady -and $mfLlamaDate -and $labelDate) {
+                Write-Host "  OK  llamaDate=$mfLlamaDate совпадает с образом" -ForegroundColor DarkGray
             }
         }
 

@@ -66,6 +66,9 @@ var ReasoningArchPrefixes = []string{
 	// вместо 8192 reasoning-политики (R411) — ровно тот же обрыв посреди ответа,
 	// что чинили для gemma-4.
 	"qwen3.8", "qwen38",
+	// Qwen4 по умолчанию thinking-модель (reasoning_effort high), шаблон
+	// использует <think>...</think>; тот же разбор и бюджет, что у qwen3.5.
+	"qwen4", "qwen4exp",
 	"qwen3moe", "qwen3-thinking", "qwen3_thinking",
 	"deepseek-r1", "deepseek_r1", "deepseekr1",
 	"kimi-k2", "kimi_k2", "kimik2",

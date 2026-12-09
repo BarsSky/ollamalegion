@@ -92,6 +92,14 @@ func modelsDirPayload(mm *cppbackend.ModelManager) map[string]interface{} {
 	files := make([]map[string]interface{}, 0)
 	for _, m := range mm.ListModels() {
 		entry := ggufFileMeta(m.Filename, m.SizeBytes, m.ModifiedAt)
+		// R860: split-модель — одна карточка; показываем, сколько частей и
+		// полон ли набор, иначе оператор видит «файл 30 ГБ» без объяснения.
+		if m.SplitParts > 1 {
+			entry["splitParts"] = m.SplitParts
+			entry["splitPartsPresent"] = m.SplitPartsPresent
+			entry["splitComplete"] = m.SplitComplete
+			entry["splitPartPaths"] = m.SplitPartPaths
+		}
 		// R805/R807: подпись числа параметров из GGUF (general.size_label).
 		// /api/tags её уже отдаёт; здесь то же число нужно карточке «Модели на
 		// диске», иначе у одного файла в UI две разные подписи.

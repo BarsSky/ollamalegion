@@ -128,6 +128,64 @@ typedef pthread_mutex_t pc_mutex_t;
 #  define pc_mu_destroy(m) (void)pthread_mutex_destroy(m)
 #endif
 
+// R860 (2026-12-05): счётчики полного снимка состояния. Атомарные: /metrics
+// читает их из другого потока, запись идёт из потока инференса.
+static _Atomic uint64_t g_pc_state_saves;
+static _Atomic uint64_t g_pc_state_save_skips;
+static _Atomic uint64_t g_pc_state_save_errors;
+static _Atomic uint64_t g_pc_state_bytes;
+static _Atomic uint64_t g_pc_state_restores;
+static _Atomic uint64_t g_pc_state_restore_hits;
+static _Atomic uint64_t g_pc_state_restore_misses;
+static _Atomic uint64_t g_pc_state_restore_errors;
+static _Atomic uint64_t g_pc_state_reused_tokens;
+static _Atomic uint64_t g_pc_state_save_us;
+static _Atomic uint64_t g_pc_state_restore_us;
+
+static void pc_stat_add(_Atomic uint64_t* p, uint64_t v) {
+    (void)atomic_fetch_add_explicit(p, v, memory_order_relaxed);
+}
+
+static uint64_t pc_stat_get(const _Atomic uint64_t* p) {
+    return atomic_load_explicit(p, memory_order_relaxed);
+}
+
+// pc_now_us — монотонное время для метрик save/restore. QueryPerformanceCounter
+// на Windows и CLOCK_MONOTONIC на остальных: wall-clock здесь не нужен.
+static int64_t pc_now_us(void) {
+#ifdef _WIN32
+    LARGE_INTEGER freq;
+    LARGE_INTEGER now;
+    QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&now);
+    return (int64_t)((now.QuadPart * 1000000) / freq.QuadPart);
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000000 + (int64_t)(ts.tv_nsec / 1000);
+#endif
+}
+
+// bridge_prefix_state_stats — R860: снимок счётчиков для /api/infer/metrics.
+void bridge_prefix_state_stats(BridgePrefixStateStats* out) {
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->enabled        = (bridge_prefix_cache_enabled() && bridge_prefix_state_enabled()) ? 1 : 0;
+    out->saves          = pc_stat_get(&g_pc_state_saves);
+    out->save_skips     = pc_stat_get(&g_pc_state_save_skips);
+    out->save_errors    = pc_stat_get(&g_pc_state_save_errors);
+    out->bytes          = pc_stat_get(&g_pc_state_bytes);
+    out->restores       = pc_stat_get(&g_pc_state_restores);
+    out->restore_hits   = pc_stat_get(&g_pc_state_restore_hits);
+    out->restore_misses = pc_stat_get(&g_pc_state_restore_misses);
+    out->restore_errors = pc_stat_get(&g_pc_state_restore_errors);
+    out->reused_tokens  = pc_stat_get(&g_pc_state_reused_tokens);
+    out->save_ms        = pc_stat_get(&g_pc_state_save_us) / 1000;
+    out->restore_ms     = pc_stat_get(&g_pc_state_restore_us) / 1000;
+}
+
 // InternalModel — внутреннее представление загруженной модели.
 // ctx_n_ctx хранит размер контекста, с которым модель фактически загружена.
 // Это нужно для pre-flight проверки ёмкости перед llama_decode, чтобы
@@ -189,6 +247,25 @@ typedef struct {
     // pc_reuse_ok. Значения — «уже наблюдали», а не «поддерживается вообще».
     int pc_reuse_failed;
     int pc_reuse_ok;
+    // R860 (2026-12-05): полный снимок состояния последовательности.
+    //
+    // Для гибридной памяти (Qwen4/Qwen3.8) частичный seq_rm не работает:
+    // recurrent-состояние нельзя обрезать до середины. Но llama.cpp умеет
+    // сериализовать ВЕСЬ state (attention KV + recurrent state) и восстановить
+    // его. Снимок делается в конце хода; следующий промпт, который начинается
+    // ровно с pc_tokens[0..pc_state_count), восстанавливается и досчитывается
+    // только хвостом. Это не частичный откат: снимок либо подходит целиком,
+    // либо не используется.
+    uint8_t* pc_state;
+    size_t pc_state_size;
+    int32_t* pc_state_tokens;   // точная копия префикса, к которому относится снимок
+    int pc_state_token_cap;
+    int pc_state_count;
+    llama_seq_id pc_state_seq;
+    int pc_state_valid;
+    // Наблюдение «снимок уже реально спасал ход». По нему R839 понимает, что
+    // эффективное переиспользование есть, и не включает сжатие истории.
+    int pc_state_reuse_ok;
     pc_mutex_t pc_mu;
 
     // R248/B2 (2026-10-27): mmproj-проектор (opaque mtmd_context*), привязанный
@@ -270,6 +347,14 @@ static void pc_init(InternalModel* im) {
     im->pc_cap = 0;
     im->pc_seq = 0;
     im->pc_valid = 0;
+    im->pc_state = NULL;
+    im->pc_state_size = 0;
+    im->pc_state_tokens = NULL;
+    im->pc_state_token_cap = 0;
+    im->pc_state_count = 0;
+    im->pc_state_seq = 0;
+    im->pc_state_valid = 0;
+    im->pc_state_reuse_ok = 0;
     pc_mu_init(&im->pc_mu);
 }
 
@@ -281,6 +366,14 @@ static void pc_destroy(InternalModel* im) {
     im->pc_count = 0;
     im->pc_cap = 0;
     im->pc_valid = 0;
+    free(im->pc_state);
+    im->pc_state = NULL;
+    im->pc_state_size = 0;
+    free(im->pc_state_tokens);
+    im->pc_state_tokens = NULL;
+    im->pc_state_token_cap = 0;
+    im->pc_state_count = 0;
+    im->pc_state_valid = 0;
     pc_mu_unlock(&im->pc_mu);
     pc_mu_destroy(&im->pc_mu);
 }
@@ -291,6 +384,17 @@ static void pc_invalidate(InternalModel* im) {
     if (im == NULL) return;
     pc_mu_lock(&im->pc_mu);
     im->pc_valid = 0;
+    pc_mu_unlock(&im->pc_mu);
+}
+
+// pc_state_invalidate — снимок больше нельзя восстанавливать (ошибка
+// восстановления, смена модели/окна). Буфер не освобождаем: он
+// переиспользуется.
+static void pc_state_invalidate(InternalModel* im) {
+    if (im == NULL) return;
+    pc_mu_lock(&im->pc_mu);
+    im->pc_state_valid = 0;
+    im->pc_state_count = 0;
     pc_mu_unlock(&im->pc_mu);
 }
 
@@ -387,6 +491,7 @@ static void pc_begin(InternalModel* im, const llama_token* tokens, int n_tokens,
     if (im == NULL || tokens == NULL || n_tokens <= 0) return;
     if (im->ctx_n_ctx > 0 && n_tokens > (int)im->ctx_n_ctx) {
         pc_invalidate(im);
+        pc_state_invalidate(im);
         return;
     }
     pc_mu_lock(&im->pc_mu);
@@ -417,6 +522,204 @@ static void pc_append(InternalModel* im, llama_token token) {
         }
     }
     pc_mu_unlock(&im->pc_mu);
+}
+
+// pc_state_should_save — когда вообще делать полный снимок.
+//
+// AUTO: только после того, как частичный seq_rm уже не удался (гибридная
+// память), либо после успешного восстановления снимка. На обычной attention
+// это не нужно: там R493 обходится дешевле, без копирования гигабайтов.
+// FORCE (CPPWORKER_PREFIX_STATE=1): с первого хода — для Qwen4, где первый ход
+// ещё не знает, что seq_rm не умеет частичный откат.
+static int pc_state_should_save(InternalModel* im) {
+    if (im == NULL || !bridge_prefix_cache_enabled() || !bridge_prefix_state_enabled()) {
+        return 0;
+    }
+    if (bridge_prefix_state_force()) {
+        return 1;
+    }
+    return im->pc_reuse_failed || im->pc_state_reuse_ok;
+}
+
+// pc_state_save — сохранить полный state последовательности после хода.
+//
+// Инвариант: снимок соответствует pc_tokens[0..pc_count). Поэтому сохраняем
+// только при pc_valid=1 и не сохраняем, если pc_count уже сдвинулся после
+// неудачного/оборванного хода.
+static void pc_state_save(InternalModel* im) {
+    if (im == NULL || im->context == NULL) {
+        return;
+    }
+    if (!pc_state_should_save(im)) {
+        pc_stat_add(&g_pc_state_save_skips, 1);
+        return;
+    }
+    pc_mu_lock(&im->pc_mu);
+    if (!im->pc_valid || im->pc_count <= 0) {
+        pc_stat_add(&g_pc_state_save_skips, 1);
+        pc_mu_unlock(&im->pc_mu);
+        return;
+    }
+    if (im->pc_state_valid && im->pc_state_count == im->pc_count &&
+        im->pc_state_seq == im->pc_seq) {
+        pc_stat_add(&g_pc_state_save_skips, 1);
+        pc_mu_unlock(&im->pc_mu);
+        return;
+    }
+    const size_t need = llama_state_seq_get_size(im->context, im->pc_seq);
+    const size_t limit = bridge_prefix_state_max_bytes();
+    if (need == 0 || limit == 0 || need > limit) {
+        pc_stat_add(&g_pc_state_save_skips, 1);
+        pc_mu_unlock(&im->pc_mu);
+        if (need == 0) {
+            printf("[bridge] prefix state: save skipped (size=0, state unavailable)\n");
+        } else {
+            printf("[bridge] prefix state: save skipped (size=%llu MB > limit=%llu MB)\n",
+                   (unsigned long long)(need / (1024 * 1024)),
+                   (unsigned long long)(limit / (1024 * 1024)));
+        }
+        return;
+    }
+    uint8_t* buf = (uint8_t*)realloc(im->pc_state, need);
+    if (buf == NULL) {
+        pc_stat_add(&g_pc_state_save_errors, 1);
+        pc_mu_unlock(&im->pc_mu);
+        printf("[bridge] prefix state: save failed (out of memory, %llu bytes)\n",
+               (unsigned long long)need);
+        return;
+    }
+    im->pc_state = buf;
+    int32_t* tokens_copy = (int32_t*)malloc((size_t)im->pc_count * sizeof(int32_t));
+    if (tokens_copy == NULL) {
+        pc_stat_add(&g_pc_state_save_errors, 1);
+        pc_mu_unlock(&im->pc_mu);
+        printf("[bridge] prefix state: save failed (out of memory for %d tokens)\n",
+               im->pc_count);
+        return;
+    }
+    memcpy(tokens_copy, im->pc_tokens, (size_t)im->pc_count * sizeof(int32_t));
+    const int64_t t0 = pc_now_us();
+    const size_t got = llama_state_seq_get_data(im->context, im->pc_state, need, im->pc_seq);
+    const int64_t elapsed = pc_now_us() - t0;
+    if (got != need) {
+        free(tokens_copy);
+        pc_stat_add(&g_pc_state_save_errors, 1);
+        pc_stat_add(&g_pc_state_save_us, (uint64_t)elapsed);
+        im->pc_state_valid = 0;
+        pc_mu_unlock(&im->pc_mu);
+        printf("[bridge] prefix state: save failed (got=%llu want=%llu)\n",
+               (unsigned long long)got, (unsigned long long)need);
+        return;
+    }
+    free(im->pc_state_tokens);
+    im->pc_state_tokens = tokens_copy;
+    im->pc_state_token_cap = im->pc_count;
+    im->pc_state_size = need;
+    im->pc_state_count = im->pc_count;
+    im->pc_state_seq = im->pc_seq;
+    im->pc_state_valid = 1;
+    const int saved_tokens = im->pc_count;
+    pc_mu_unlock(&im->pc_mu);
+    pc_stat_add(&g_pc_state_saves, 1);
+    pc_stat_add(&g_pc_state_save_us, (uint64_t)elapsed);
+    atomic_store_explicit(&g_pc_state_bytes, (uint64_t)need, memory_order_relaxed);
+    printf("[bridge] prefix state: saved %d tokens (%llu bytes) in %.1f ms\n",
+           saved_tokens, (unsigned long long)need, (double)elapsed / 1000.0);
+}
+
+// pc_state_try_restore — попытаться восстановить полный снимок.
+//
+// Возвращает:
+//   > 0 — снимок восстановлен, столько токенов уже в KV (prefix length);
+//     0 — снимка нет / префикс не совпал, можно идти старым путём (seq_rm);
+//    -1 — попытка была и провалилась; вызывающий обязан сделать полный сброс.
+//
+// Почему нельзя частично: recurrent-состояние GDN не имеет per-token снимков.
+// Поэтому требование жёсткое: новый промпт должен НАЧИНАТЬСЯ ровно с
+// pc_tokens[0..pc_state_count), и в нём должен быть хотя бы один новый токен
+// (иначе нечем получить logits).
+static int pc_state_try_restore(InternalModel* im, const llama_token* tokens, int n_tokens, llama_seq_id seq_id) {
+    if (im == NULL || im->context == NULL || tokens == NULL || n_tokens <= 0) {
+        return 0;
+    }
+    if (!bridge_prefix_state_enabled()) {
+        return 0;
+    }
+    pc_mu_lock(&im->pc_mu);
+    if (!im->pc_state_valid || im->pc_state == NULL || im->pc_state_size == 0 ||
+        im->pc_state_tokens == NULL ||
+        im->pc_state_seq != seq_id || im->pc_state_count <= 0) {
+        // Снимка нет — это не miss, а обычный первый/полный ход.
+        pc_mu_unlock(&im->pc_mu);
+        return 0;
+    }
+    if (im->pc_state_count >= n_tokens) {
+        // Снимок покрывает весь промпт: без нового токена нет logits.
+        pc_stat_add(&g_pc_state_restore_misses, 1);
+        const int cached = im->pc_state_count;
+        pc_mu_unlock(&im->pc_mu);
+        printf("[bridge] prefix state: miss (cached %d >= prompt %d, no new token)\n",
+               cached, n_tokens);
+        return 0;
+    }
+    const int state_count = im->pc_state_count;
+    // Сравниваем с копией префикса, а не с pc_tokens: pc_tokens переписывается
+    // каждым новым промптом, а снимок остаётся от старого. Иначе после
+    // расхождения можно восстановить state под не тот префикс.
+    const int common = bridge_prefix_common_len(tokens, n_tokens, im->pc_state_tokens, state_count);
+    if (common != state_count) {
+        pc_stat_add(&g_pc_state_restore_misses, 1);
+        pc_mu_unlock(&im->pc_mu);
+        printf("[bridge] prefix state: miss (common prefix %d of cached %d)\n",
+               common, state_count);
+        return 0;
+    }
+    uint8_t* state = im->pc_state;
+    const size_t state_size = im->pc_state_size;
+    pc_mu_unlock(&im->pc_mu);
+    llama_memory_t mem = llama_get_memory(im->context);
+    if (mem == NULL) {
+        pc_stat_add(&g_pc_state_restore_errors, 1);
+        return -1;
+    }
+    // Восстанавливать можно только в пустую последовательность. Полное
+    // удаление (p0<0, p1<0) recurrent-память поддерживает.
+    bool cleared = llama_memory_seq_rm(mem, seq_id, -1, -1);
+    if (!cleared && seq_id == 0) {
+        llama_memory_clear(mem, false);
+        cleared = true;
+    }
+    if (!cleared) {
+        pc_stat_add(&g_pc_state_restore_errors, 1);
+        printf("[bridge] prefix state: restore failed (cannot clear seq=%d)\n", (int)seq_id);
+        return -1;
+    }
+    pc_stat_add(&g_pc_state_restores, 1);
+    const int64_t t0 = pc_now_us();
+    const size_t got = llama_state_seq_set_data(im->context, state, state_size, seq_id);
+    const int64_t elapsed = pc_now_us() - t0;
+    if (got != state_size) {
+        pc_stat_add(&g_pc_state_restore_errors, 1);
+        pc_stat_add(&g_pc_state_restore_us, (uint64_t)elapsed);
+        pc_state_invalidate(im);
+        pc_invalidate(im);
+        printf("[bridge] prefix state: restore failed (got=%llu want=%llu)\n",
+               (unsigned long long)got, (unsigned long long)state_size);
+        return -1;
+    }
+    pc_mu_lock(&im->pc_mu);
+    im->pc_count = state_count;
+    im->pc_seq = seq_id;
+    im->pc_valid = 1;
+    im->pc_state_reuse_ok = 1;
+    im->pc_reuse_ok = 1;
+    pc_mu_unlock(&im->pc_mu);
+    pc_stat_add(&g_pc_state_restore_hits, 1);
+    pc_stat_add(&g_pc_state_reused_tokens, (uint64_t)state_count);
+    pc_stat_add(&g_pc_state_restore_us, (uint64_t)elapsed);
+    printf("[bridge] prefix state: restored %d tokens (%llu bytes) in %.1f ms\n",
+           state_count, (unsigned long long)state_size, (double)elapsed / 1000.0);
+    return state_count;
 }
 
 // build_batch_with_seq — создаёт llama_batch с явным seq_id для каждого токена.
@@ -568,6 +871,19 @@ int32_t bridge_get_n_vocab(void* model) {
     return (int32_t)llama_vocab_n_tokens(vocab);
 }
 
+// bridge_get_vocab — R862: словарь модели для грамматики (llama_sampler_init_grammar).
+//
+// Грамматике нужен именно `const struct llama_vocab*`, а не число токенов,
+// поэтому отдельная обёртка. NULL = модель не загружена: грамматика
+// пропускается, остальные сэмплеры работают как раньше.
+const struct llama_vocab* bridge_get_vocab(void* model) {
+    if (model == NULL) {
+        return NULL;
+    }
+    InternalModel* im = (InternalModel*)model;
+    return llama_model_get_vocab(im->model);
+}
+
 // bridge_get_context_sizes — R83-fix (2026-09-30): РЕАЛЬНЫЙ n_ctx контекста и
 // окно одного слота (n_ctx_seq), как их видит llama.cpp.
 //
@@ -610,11 +926,15 @@ int32_t bridge_prefix_reuse_status(void* model) {
         return -1;
     }
     InternalModel* im = (InternalModel*)model;
+    // R860: для гибридной памяти частичный seq_rm всё ещё не работает, но
+    // полный снимок состояния — работает. Для воркера это то же самое
+    // «эффективное переиспользование есть»: сжимать историю не нужно, иначе
+    // она сломает префикс, на который рассчитан снимок.
+    if (im->pc_state_reuse_ok || im->pc_reuse_ok) {
+        return 1;
+    }
     if (im->pc_reuse_failed) {
         return 0;
-    }
-    if (im->pc_reuse_ok) {
-        return 1;
     }
     return -1;
 }
@@ -1415,6 +1735,17 @@ static int bridge_rpc_tcp_probe(const char * endpoint, int timeout_ms) {
                 }
             }
         }
+        // R862: RST-закрытие (SO_LINGER=0). Занятый rpc-server не вызывает
+        // accept, поэтому запись пробы навсегда занимала бы его accept-очередь
+        // (backlog = 1), и следующие connect висели до таймаута — живой узел
+        // выглядел мёртвым (живой прогон: 503 rpc_node_unreachable при здоровой
+        // раскладке). RST убирает запись из очереди.
+        {
+            struct linger lg;
+            lg.l_onoff = 1;
+            lg.l_linger = 0;
+            setsockopt(fd, SOL_SOCKET, SO_LINGER, (const char *) &lg, (socklen_t) sizeof(lg));
+        }
 #ifdef _WIN32
         closesocket(fd);
 #else
@@ -1818,6 +2149,13 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     if (config->main_gpu >= 0) {
         model_params.main_gpu = config->main_gpu;
     }
+    // R861: load_mode — способ загрузки весов (auto/none/mmap/mlock/
+    // mmap_mlock/direct_io). -1 = «не задано»: оставляем default_params
+    // (AUTO, которую llama.cpp выбирает по возможностям устройства).
+    if (config->load_mode >= 0) {
+        model_params.load_mode = (enum llama_load_mode)config->load_mode;
+        printf("[bridge] load_mode: %s\n", llama_load_mode_name(model_params.load_mode));
+    }
     // Round 35d (2026-08-13): upstream llama.cpp УДАЛИЛ use_mmap/use_mlock
     // из struct llama_model_params. Теперь mmap/mlock — runtime auto-detected
     // через llama_supports_mmap() / llama_supports_mlock(). Configurable
@@ -1999,6 +2337,71 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     } // else (== -1) — оставляем AUTO из default_params
     ctx_params.rope_freq_base = config->rope_freq_base > 0 ? config->rope_freq_base : 0.0f;
     ctx_params.rope_freq_scale = config->rope_freq_scale > 0 ? config->rope_freq_scale : 0.0f;
+
+    // ============================================================
+    // R861 (2026-12-07): расширенные context/model-параметры llama.cpp.
+    //
+    // ЗАЧЕМ. Прежний curated-набор (n_ctx/n_batch/слои/flash-attn/KV) не
+    // покрывал n_ubatch, load_mode, offload_kqv, op_offload, kv_unified,
+    // swa_full, no_perf, n_rs_seq, ctx_type, pooling_type и RoPE/YaRN — их
+    // можно было задать только пересборкой образа. Теперь значения приходят из
+    // профиля модели/WebUI (types.LlamaAdvanced → bridge.ModelConfig).
+    //
+    // Семантика «не задано»: int-переключатели = -1 (default_params решает
+    // сам), n_ubatch/n_rs_seq/yarn_orig_ctx = 0. Ноль у n_ubatch в llama.cpp
+    // означает «как n_batch», поэтому 0 честно пропускаем.
+    // ============================================================
+    if (config->n_ubatch > 0) {
+        ctx_params.n_ubatch = (uint32_t)config->n_ubatch;
+        printf("[bridge] n_ubatch: %u\n", ctx_params.n_ubatch);
+    }
+    if (config->ctx_type >= 0) {
+        ctx_params.ctx_type = (enum llama_context_type)config->ctx_type;
+    }
+    if (config->pooling_type >= 0) {
+        ctx_params.pooling_type = (enum llama_pooling_type)config->pooling_type;
+    }
+    if (config->n_rs_seq > 0) {
+        ctx_params.n_rs_seq = (uint32_t)config->n_rs_seq;
+        printf("[bridge] n_rs_seq: %u\n", ctx_params.n_rs_seq);
+    }
+    if (config->offload_kqv >= 0) {
+        ctx_params.offload_kqv = config->offload_kqv != 0;
+    }
+    if (config->op_offload >= 0) {
+        ctx_params.op_offload = config->op_offload != 0;
+    }
+    if (config->kv_unified >= 0) {
+        ctx_params.kv_unified = config->kv_unified != 0;
+    }
+    if (config->swa_full >= 0) {
+        ctx_params.swa_full = config->swa_full != 0;
+    }
+    if (config->no_perf >= 0) {
+        ctx_params.no_perf = config->no_perf != 0;
+    }
+    // RoPE scaling: -1 = не задано (оставляем UNSPECIFIED, llama.cpp возьмёт
+    // из модели). Явные 0..3 — как в enum llama_rope_scaling_type.
+    if (config->rope_scaling_type >= 0) {
+        ctx_params.rope_scaling_type = (enum llama_rope_scaling_type)config->rope_scaling_type;
+    }
+    // YaRN: llama.cpp трактует отрицательный yarn_ext_factor как «из модели»,
+    // поэтому 0/дефолт не перетираем — применяем только заданные значения.
+    if (config->yarn_ext_factor != 0.0f) {
+        ctx_params.yarn_ext_factor = config->yarn_ext_factor;
+    }
+    if (config->yarn_attn_factor != 0.0f) {
+        ctx_params.yarn_attn_factor = config->yarn_attn_factor;
+    }
+    if (config->yarn_beta_fast != 0.0f) {
+        ctx_params.yarn_beta_fast = config->yarn_beta_fast;
+    }
+    if (config->yarn_beta_slow != 0.0f) {
+        ctx_params.yarn_beta_slow = config->yarn_beta_slow;
+    }
+    if (config->yarn_orig_ctx > 0) {
+        ctx_params.yarn_orig_ctx = (uint32_t)config->yarn_orig_ctx;
+    }
 
     // ============================================================
     // Session 16 (2026-06-27): Parallel + KVCacheType.
@@ -2540,7 +2943,7 @@ int bridge_mmproj_loaded(ModelHandle model) {
 // но используется в bridge_infer И bridge_infer_stream — оба используют
 // per-request sampler chain). C требует forward declaration до первого
 // использования.
-struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* params, int32_t n_vocab);
+struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* params, const struct llama_vocab* vocab);
 
 // ============================================================
 // R784 (2026-11-27): БЮДЖЕТ РАЗМЫШЛЕНИЙ — подготовка контроллера
@@ -2687,7 +3090,17 @@ InferenceResult bridge_infer(
     // KV обрезан до него, prefill начнётся с этой позиции; иначе полный сброс.
     int pc_reuse = 0;
     if (bridge_prefix_cache_enabled()) {
-        pc_reuse = pc_prepare(im, tokens, actual_tokens, seq_id);
+        // R860: сначала пробуем полный снимок состояния. Для гибридной памяти
+        // это единственный путь переиспользовать префикс; старый seq_rm ниже
+        // остаётся для обычной attention.
+        pc_reuse = pc_state_try_restore(im, tokens, actual_tokens, seq_id);
+        if (pc_reuse < 0) {
+            reset_inference_state(im, seq_id);
+            pc_invalidate(im);
+            pc_reuse = 0;
+        } else if (pc_reuse == 0) {
+            pc_reuse = pc_prepare(im, tokens, actual_tokens, seq_id);
+        }
     }
     if (pc_reuse <= 0) {
         reset_inference_state(im, seq_id);
@@ -2711,7 +3124,7 @@ InferenceResult bridge_infer(
     // Round 35d (2026-08-13): передаём n_vocab для новой сигнатуры
     // llama_sampler_init_penalties.
     int32_t sampler_n_vocab = bridge_get_n_vocab(model);
-    struct llama_sampler* sampler = build_sampler_chain_from_params(params, sampler_n_vocab);
+    struct llama_sampler* sampler = build_sampler_chain_from_params(params, bridge_get_vocab(model));
     if (sampler == NULL) {
         free(output);
         result.status = 1;
@@ -2779,6 +3192,7 @@ InferenceResult bridge_infer(
                 llama_batch_free(batch);
                 reset_inference_state(im, seq_id);
                 pc_invalidate(im);
+                pc_state_invalidate(im);
                 pc_reuse = 0;
                 n_processed = 0;
                 fprintf(stderr, "[bridge] prefix cache: decode failed after reuse — retrying full prefill\n");
@@ -2809,6 +3223,16 @@ InferenceResult bridge_infer(
 
     // R493: KV содержит ровно промпт — это и есть кэшируемый префилл.
     pc_begin(im, tokens, actual_tokens, seq_id);
+
+    // R862: снимок состояния на ГРАНИЦЕ ПРОМПТА, а не после генерации.
+    //
+    // Почему: следующий ход начинается с этого же промпта (плюс ответ и новый
+    // вопрос), то есть префикс гарантированно совпадает. Снимок после
+    // генерации включал ответ, а шаблон следующего хода вставляет разделитель
+    // между ответом и новым сообщением — один токен не совпадал, и hit
+    // пропадал (живой лог: `common prefix 855 of cached 856`). Цена — хвост
+    // ответа не переиспользуется; выигрыш — предсказуемый hit.
+    pc_state_save(im);
 
     free(tokens);
 
@@ -3016,7 +3440,7 @@ InferenceResult bridge_infer_images(
     size_t output_len = 0;
 
     struct llama_sampler* sampler = build_sampler_chain_from_params(
-        params, bridge_get_n_vocab(model));
+        params, bridge_get_vocab(model));
     if (sampler == NULL) {
         free(output);
         result.status = 1;
@@ -3156,14 +3580,18 @@ const char* bridge_mmproj_marker(ModelHandle model) {
 //
 // Forward declaration: n_vocab передаётся из caller (bridge_infer/stream)
 // который имеет доступ к im (InternalModel*).
-struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* params, int32_t n_vocab) {
+struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* params, const struct llama_vocab* vocab) {
     struct llama_sampler_chain_params chain_params = llama_sampler_chain_default_params();
     struct llama_sampler* sampler = llama_sampler_chain_init(chain_params);
     if (sampler == NULL) {
         return NULL;
     }
+    int32_t n_vocab = 0;
+    if (vocab != NULL) {
+        n_vocab = (int32_t)llama_vocab_n_tokens(vocab);
+    }
     if (n_vocab <= 0) {
-        // Defensive: если n_vocab не передан (legacy caller), используем 0 —
+        // Defensive: если vocab не передан (legacy caller), используем 0 —
         // sampler penalties (если есть) skip'нутся, остальное работает.
         n_vocab = 0;
     }
@@ -3174,23 +3602,58 @@ struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* pa
         return sampler;
     }
 
+    // R862: logit_bias — смещения логитов для конкретных токенов (OpenAI
+    // `logit_bias`). Ставится ПЕРВЫМ: penalties/top_k/top_p/temp далее работают
+    // уже с поправленными логитами, поэтому «запретить токен» (bias -100)
+    // действительно исключает его из выбора. Сэмплер копирует массив в свой
+    // vector (llama-sampler.cpp:4054), временный буфер освобождаем сразу.
+    if (params->n_logit_bias > 0 && n_vocab > 0 &&
+        params->logit_bias_tokens != NULL && params->logit_bias_values != NULL) {
+        llama_logit_bias* lb = (llama_logit_bias*)malloc(
+            (size_t)params->n_logit_bias * sizeof(llama_logit_bias));
+        if (lb != NULL) {
+            for (int i = 0; i < params->n_logit_bias; i++) {
+                lb[i].token = (llama_token)params->logit_bias_tokens[i];
+                lb[i].bias = params->logit_bias_values[i];
+            }
+            struct llama_sampler* bs = llama_sampler_init_logit_bias(
+                n_vocab, params->n_logit_bias, lb);
+            if (bs != NULL) {
+                llama_sampler_chain_add(sampler, bs);
+            }
+            free(lb);
+        }
+    }
+
     // Penalty sampler (если любой из penalty > 0) — обновляет логиты
     // с учётом сгенерированных токенов. Применяется ПЕРВЫМ, до фильтров.
     if (params->repeat_penalty > 1.0f ||
         params->frequency_penalty != 0.0f ||
         params->presence_penalty != 0.0f) {
-        // llama_sampler_init_penalties: last_n, repeat, freq, presence
-        // last_n = 64 (default для большинства моделей), параметры penalties
-        // из GenerationParams.
+        // R861: клиентский repeat_last_n больше не теряется: 0/пусто — прежний
+        // дефолт 64, явное значение уходит в llama.cpp как есть.
+        int last_n = params->repeat_last_n > 0 ? params->repeat_last_n : 64;
         struct llama_sampler* penalties = llama_sampler_init_penalties(
             n_vocab,
-            64,
+            last_n,
             params->repeat_penalty,
             params->frequency_penalty,
             params->presence_penalty
         );
         if (penalties != NULL) {
             llama_sampler_chain_add(sampler, penalties);
+        }
+    }
+
+    // R862: GBNF-грамматика структурированного вывода. Ставится до top_k/top_p/
+    // temp, чтобы маска грамматики применялась к «сырым» логитам: иначе фильтры
+    // успели бы повысить вероятность запрещённых грамматикой токенов.
+    // Пустая строка/NULL = без грамматики; без словаря модели грамматику
+    // построить нельзя (llama_sampler_init_grammar требует vocab).
+    if (params->grammar != NULL && params->grammar[0] != '\0' && vocab != NULL) {
+        struct llama_sampler* gs = llama_sampler_init_grammar(vocab, params->grammar, "root");
+        if (gs != NULL) {
+            llama_sampler_chain_add(sampler, gs);
         }
     }
 
@@ -3204,9 +3667,36 @@ struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* pa
         llama_sampler_chain_add(sampler, llama_sampler_init_top_p(params->top_p, 1));
     }
 
+    // R861: min_p / typical_p. Раньше cppworker принимал их из Ollama options,
+    // но C-структура их не знала — значения молча терялись.
+    if (params->min_p > 0.0f) {
+        llama_sampler_chain_add(sampler, llama_sampler_init_min_p(params->min_p, 1));
+    }
+    if (params->typical_p > 0.0f && params->typical_p < 1.0f) {
+        llama_sampler_chain_add(sampler, llama_sampler_init_typical(params->typical_p, 1));
+    }
+
     // Temperature (если != 1.0): масштабирует логиты перед softmax.
     if (params->temperature != 1.0f) {
         llama_sampler_chain_add(sampler, llama_sampler_init_temp(params->temperature));
+    }
+
+    // R861: Mirostat заменяет dist-сэмплер: он сам выбирает токен из
+    // распределения. v1 использует n_vocab и фиксированное m=100, v2 — только
+    // seed/tau/eta. При mirostat=0 остаётся обычный dist/greedy.
+    if (params->mirostat == 1) {
+        struct llama_sampler *m = llama_sampler_init_mirostat(
+            n_vocab, (uint32_t)params->seed, params->mirostat_tau,
+            params->mirostat_eta, 100);
+        if (m != NULL) {
+            llama_sampler_chain_add(sampler, m);
+        }
+    } else if (params->mirostat == 2) {
+        struct llama_sampler *m = llama_sampler_init_mirostat_v2(
+            (uint32_t)params->seed, params->mirostat_tau, params->mirostat_eta);
+        if (m != NULL) {
+            llama_sampler_chain_add(sampler, m);
+        }
     }
 
     // Если все фильтры пустые (defaults: temp=1.0, top_p=1.0, top_k=0) —
@@ -3215,11 +3705,14 @@ struct llama_sampler* build_sampler_chain_from_params(const GenerationParams* pa
     if (params->temperature == 1.0f &&
         (params->top_p <= 0.0f || params->top_p >= 1.0f) &&
         params->top_k <= 0.0f &&
+        params->min_p <= 0.0f &&
+        (params->typical_p <= 0.0f || params->typical_p >= 1.0f) &&
         params->repeat_penalty <= 1.0f &&
         params->frequency_penalty == 0.0f &&
-        params->presence_penalty == 0.0f) {
+        params->presence_penalty == 0.0f &&
+        params->mirostat == 0) {
         llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
-    } else {
+    } else if (params->mirostat == 0) {
         // Dist sampler: финальный сэмплер, возвращает token по распределению.
         llama_sampler_chain_add(sampler, llama_sampler_init_dist(params->seed));
     }
@@ -3328,7 +3821,17 @@ int bridge_infer_stream(
     // R493: переиспользование KV-кэша префилла (см. pc_prepare).
     int pc_reuse = 0;
     if (bridge_prefix_cache_enabled()) {
-        pc_reuse = pc_prepare(im, tokens, actual_tokens, seq_id);
+        // R860: сначала пробуем полный снимок состояния. Для гибридной памяти
+        // это единственный путь переиспользовать префикс; старый seq_rm ниже
+        // остаётся для обычной attention.
+        pc_reuse = pc_state_try_restore(im, tokens, actual_tokens, seq_id);
+        if (pc_reuse < 0) {
+            reset_inference_state(im, seq_id);
+            pc_invalidate(im);
+            pc_reuse = 0;
+        } else if (pc_reuse == 0) {
+            pc_reuse = pc_prepare(im, tokens, actual_tokens, seq_id);
+        }
     }
     if (pc_reuse <= 0) {
         reset_inference_state(im, seq_id);
@@ -3340,7 +3843,7 @@ int bridge_infer_stream(
     // Round 35d (2026-08-13): передаём n_vocab для новой сигнатуры
     // llama_sampler_init_penalties.
     int32_t sampler_n_vocab = bridge_get_n_vocab(model);
-    struct llama_sampler* sampler = build_sampler_chain_from_params(params, sampler_n_vocab);
+    struct llama_sampler* sampler = build_sampler_chain_from_params(params, bridge_get_vocab(model));
     if (sampler == NULL) {
         free(tokens);
         set_error("failed to build sampler chain");
@@ -3381,6 +3884,7 @@ int bridge_infer_stream(
                 llama_batch_free(batch);
                 reset_inference_state(im, seq_id);
                 pc_invalidate(im);
+                pc_state_invalidate(im);
                 pc_reuse = 0;
                 n_processed = 0;
                 fprintf(stderr, "[bridge] prefix cache: decode failed after reuse — retrying full prefill\n");
@@ -3410,6 +3914,11 @@ int bridge_infer_stream(
 
     // R493: KV содержит ровно промпт — это и есть кэшируемый префилл.
     pc_begin(im, tokens, actual_tokens, seq_id);
+
+    // R862: снимок состояния на границе промпта (см. bridge_infer —
+    // почему не после генерации: шаблон следующего хода вставляет разделитель,
+    // и снимок, включающий ответ, терял один токен → промах через ход).
+    pc_state_save(im);
 
     free(tokens);
 

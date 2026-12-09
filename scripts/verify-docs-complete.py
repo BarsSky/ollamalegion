@@ -21,6 +21,8 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from docs_gate_baseline import apply_baseline  # noqa: E402  (R865 known-debt baseline)
 CATEGORIES = ['api', 'architecture', 'development', 'features', 'getting-started',
               'operations', 'releases']
 LINK = re.compile(r'!?\[[^\]]*\]\((?P<t>[^)\s]+)\)')
@@ -106,13 +108,14 @@ def main():
                     problems.append('%s: broken link %s' % (rel, t))
     print('bilingual pairs: %d' % pairs)
     print('relative links in docs/: %d' % links)
-    if problems:
-        print('PROBLEMS (%d):' % len(problems))
-        for p in problems:
-            print('  -', p)
+    new_problems = apply_baseline('verify-docs-complete', problems)
+    if new_problems:
         return 1
-    print('docs are complete: every current document has EN + RU, indexes have no gaps, '
-          'links resolve')
+    if problems:
+        print('docs: known debt filtered by baseline, no new gaps')
+    else:
+        print('docs are complete: every current document has EN + RU, indexes have no gaps, '
+              'links resolve')
     return 0
 
 

@@ -359,6 +359,23 @@ func checkContextGuardR765(sessionKey, model, path string, body []byte, acceptTu
 		if got := contextHash(hist.LastAssistant.Content); got != entry.AssistantHash {
 			verdict.Reason = ctxReasonAssistantModified
 			verdict.Detail = ctxDetailR765("assistant_hash_mismatch", entry, hist)
+			// R864 (2026-12-08): агентский ход не отклоняем.
+			//
+			// Живой архив A10: ровно этот отказ (409, expected=…/0 got=…/130)
+			// заставлял агента пересобирать историю и повторять ход — снаружи
+			// это выглядело как «логический повтор». Причина расхождения —
+			// клиент дописал/переписал СВОЙ ответ ассистента (tool-call-эхо), а
+			// не подменил контекст модели: tool-результаты и ходы ниже сверяются
+			// отдельно (tool_result_mismatch / tool_calls_unrecorded).
+			// Поэтому для ходов с инструментами расхождение assistant-hash —
+			// warn-событие, а не отказ; строгий отказ остаётся для прозы.
+			if entry.HadTools || hist.LastAssistant.HadToolCalls {
+				logger.Get().Warnw("R864: assistant-сообщение изменено на агентском ходу — обслуживаем без 409 (тело истории проверяется отдельно)",
+					"model", model, "path", path, "detail", verdict.Detail)
+				verdict.Refuse = false
+				verdict.AcceptedBy = "agent_tools_r864"
+				return verdict
+			}
 			return refuseIfStrictR765(verdict, acceptTurnID, entry)
 		}
 	}

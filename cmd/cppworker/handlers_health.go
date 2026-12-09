@@ -125,10 +125,21 @@ func collectInfoStatus() map[string]interface{} {
 	// расходится с бинарником (на стенде так и было), а слои раскладки обязаны
 	// ехать на одном коммите — пусть расхождение будет видно в панели, а не
 	// выясняется отказом загрузки.
+	//
+	// R862: идентичность сборки — ТОЛЬКО из образа. Поля env оставлены для
+	// обратной совместимости панелей (llama_build_env, llama_build_mismatch), но
+	// mismatch больше не зависит от env: при запечённом коммите он всегда false,
+	// а заданная переменная помечается llama_build_env_ignored=true.
 	if facts := currentLlamaBuildFacts(); facts.Binary != "" {
 		status["llama_build"] = facts.Binary
-		status["llama_build_env"] = facts.Env
 		status["llama_build_mismatch"] = !facts.Compatible
+		status["llama_build_source"] = factsLlamaBuildSourceR486()
+		if facts.Env != "" {
+			status["llama_build_env"] = facts.Env
+		}
+		if facts.EnvIgnored {
+			status["llama_build_env_ignored"] = true
+		}
 		// R305 (2026-10-30): дата коммита llama.cpp. Пустая строка = образ её не
 		// запекал (старая сборка) — это честное «неизвестно», а не сегодняшняя дата.
 		if facts.Date != "" {

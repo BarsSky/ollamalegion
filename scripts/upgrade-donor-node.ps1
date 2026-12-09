@@ -221,26 +221,24 @@ foreach ($pair in $ExtraEnv) {
     Write-Host "   доп. env: $key=" + (($pair -split '=', 2)[1])
 }
 
-# R168 (2026-10-17): КОММИТ llama.cpp в env-файле берём из НОВОГО образа, а не из
-# старого контейнера.
+# R862 (2026-12-07): строки идентичности llama.cpp из env-файла узла УДАЛЯЮТСЯ.
 #
-# ЗАЧЕМ. env-файл собирается с работающего контейнера, поэтому после обновления
-# образа в нём оставался прежний CPPWORKER_LLAMA_BUILD. Узел поднимался с новым
-# бинарником и старым значением в env — и сверка «что собрано vs что заявлено»
-# (R167) честно писала mismatch, а version_mismatch мешал раскладке. Значение у
-# нового образа уже есть — печётся как CPPWORKER_LLAMA_BUILD_BAKED.
-if (-not $DryRun -and $NewImage) {
-    $imgEnv = (docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' $NewImage 2>$null) -join "`n"
-    $baked = ''
-    foreach ($line in ($imgEnv -split "`n")) {
-        if ($line -match '^CPPWORKER_LLAMA_BUILD_BAKED=(.+)$') { $baked = $Matches[1].Trim() }
-    }
-    if ($baked) {
-        $envBody = @($envBody | Where-Object { $_ -notmatch '^CPPWORKER_LLAMA_BUILD=' })
-        $envBody += "CPPWORKER_LLAMA_BUILD=$baked"
-        Write-Host "   llama.cpp из образа: $baked (env-файл синхронизирован)"
-    } else {
-        Write-Host "   ВНИМАНИЕ: в образе нет CPPWORKER_LLAMA_BUILD_BAKED (старая сборка) — env не трогаю" -ForegroundColor Yellow
+# ЗАЧЕМ. Раньше здесь значение бралось из нового образа (R168) и записывалось в
+# env — потому что воркер читал версию llama.cpp из переменной окружения. С R862
+# идентичность берётся ТОЛЬКО из образа (CPPWORKER_LLAMA_BUILD_BAKED + ldflags
+# pkg/version), а env-значение игнорируется с WARN. Оставленная строка — обманка:
+# оператор обновляет её руками, а узел всё равно сообщает запечённую сборку.
+# Поэтому при обновлении мы её не синхронизируем, а выбрасываем.
+#
+# ВАЖНО (R862.1): чистятся и `*_BAKED`-строки, унаследованные от СТАРОГО
+# контейнера. Живой случай legion2: в env висели CPPWORKER_LLAMA_BUILD_BAKED=unknown
+# и ..._DATE_BAKED=unknown с прежней сборки — `--env-file` перекрыл бы ими
+# значения нового образа, и узел сообщал бы «unknown» вместо запечённого коммита.
+if (-not $DryRun) {
+    $before = @($envBody).Count
+    $envBody = @($envBody | Where-Object { $_ -notmatch '^CPPWORKER_LLAMA_BUILD(_DATE)?(_BAKED)?=' })
+    if ($before -ne @($envBody).Count) {
+        Write-Host "   llama.cpp: строки CPPWORKER_LLAMA_BUILD* удалены из env узла — версия берётся из образа (R862)"
     }
 }
 $tmp = Join-Path $env:TEMP ("upgrade-donor-node-{0}.env" -f (Get-Date -Format 'HHmmss'))

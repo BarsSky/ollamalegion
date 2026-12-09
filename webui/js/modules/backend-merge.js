@@ -64,7 +64,37 @@
         roleApplyBusy: false,
         roleApplyHint: '',
         flagBusy: '',
-        flagHint: ''
+        flagHint: '',
+        // R862 (2026-12-07): ЯВНАЯ связка «мастер → доноры».
+        //
+        // Живая жалоба владельца: «непонятно, что и как отрабатывает, есть ли реакция
+        // на действия … переработать следует сразу по варианту точного выбора
+        // принадлежности к мастеру донора». Поэтому окно больше не спрашивает «пусть
+        // балансер решит»: оператор выбирает МАСТЕРА и конкретных ДОНОРОВ, видит
+        // dryRun-отчёт (смены ролей, адреса, отказы, статусы узлов) и только после
+        // явного подтверждения состав уходит на запись.
+        //
+        // bindings      — сохранённая карта master → [donor] (GET /api/v1/backends/bindings);
+        // bindMasterId  — выбранный в окне мастер; bindSel — отмеченные доноры (черновик);
+        // bindSelMaster — для какого мастера набран bindSel (иначе перезагрузка стирала
+        //                 бы галочки, которые оператор ещё не применил);
+        // bindPlan      — ответ dryRun (план/смены ролей/отказы) ДО подтверждения;
+        // bindPlanDirty — набор меняли после проверки (план устарел, применять нельзя);
+        // bindConfirm   — блок «отбивки» раскрыт: запись возможна только из него;
+        // bindResult    — ответ применения (что получилось на самом деле);
+        // bindStatusAt  — когда снят статус узлов (снимок статуса на экране).
+        bindings: {},
+        bindMasterId: '',
+        bindSel: {},
+        bindSelMaster: '',
+        bindPlan: null,
+        bindPlanDirty: false,
+        bindConfirm: false,
+        bindResult: null,
+        bindHint: '',
+        bindError: '',
+        bindBusy: false,
+        bindStatusAt: ''
     };
 
     // --- i18n и сеть ------------------------------------------------------
@@ -519,21 +549,70 @@
         }).join('');
     }
 
-    // rolesCardHtml — R770 (2026-11-26): «Роли бэкендов» — главный путь.
+    // roleOfNode — роль узла с учётом ЧЕРНОВИКА: оператор мог выбрать роль, но ещё не
+    // нажать «Применить», и таблица обязана показывать именно его выбор.
+    function roleOfNode(st, b) {
+        var draft = st.roleDraft || {};
+        return String(draft[b.id] !== undefined ? draft[b.id] : (b.role || ''));
+    }
+
+    // chipHtml — цветной ярлык статуса. Цвет несёт смысл (зелёный — работает,
+    // жёлтый — работает не полностью, красный — не работает), текст — причину:
+    // оператор должен отличать «процесс не запущен» от «порт не слушается».
+    function chipHtml(text, kind) {
+        return '<span class="bm-chip is-' + kind + '">' + escapeHtml(text) + '</span>';
+    }
+
+    // statusChipOf — состояние узла ТРЕМЯ значениями, а не сырой строкой сервера.
+    // Сырое значение оставляем в скобках, чтобы не терять информацию (degraded и т.п.).
+    function statusChipOf(b) {
+        var status = String((b && b.status) || '');
+        if (status === 'healthy') { return chipHtml(T('merge.nodes.statusHealthy'), 'ok'); }
+        if (status === 'offline' || status === 'unhealthy' || status === 'down' || status === 'error') {
+            return chipHtml(T('merge.nodes.statusOffline'), 'bad');
+        }
+        var label = T('merge.nodes.statusOther');
+        return chipHtml(status ? label + ' (' + status + ')' : label, 'muted');
+    }
+
+    // rpcChipsOf — «отчитался ли RPC-узел, запущен ли процесс, слушается ли порт,
+    // доступен ли он с балансера». Почему отдельными ярлыками, а не одним «ок/не ок»:
+    // причины разные и лечатся по-разному (процесс не запущен / он на другом порту /
+    // порт закрыт фаерволом), а known=false — вообще не ошибка узла, а отсутствие
+    // отчёта. Именно эту проверку требования R862 не хватало оператору.
+    function rpcChipsOf(b) {
+        var node = b && b.rpcNode;
+        if (!node || node.known !== true) { return chipHtml(T('merge.nodes.rpcUnknown'), 'muted'); }
+        var port = node.port ? ':' + node.port : '';
+        var out = [];
+        out.push(node.running
+            ? chipHtml(T('merge.nodes.rpcRunning'), 'ok')
+            : chipHtml(T('merge.nodes.rpcStopped'), 'bad'));
+        out.push(node.listening
+            ? chipHtml(T('merge.nodes.rpcListening') + port, 'ok')
+            : chipHtml(T('merge.nodes.rpcPortClosed'), 'warn'));
+        out.push(node.reachable
+            ? chipHtml(T('merge.nodes.rpcReachable'), 'ok')
+            : chipHtml(T('merge.nodes.rpcUnreachable'), 'warn'));
+        return out.join(' ');
+    }
+
+    // nodesCardHtml — R770/R862: «Состояние узлов» + роль на бэкенд.
     //
-    // ПОЧЕМУ ОТДЕЛЬНАЯ КАРТОЧКА. Требование владельца: «преобразовать к виду, где
-    // у бэкенда имя, ip, тип и выбирается роль, после чего нажать применить, и
-    // балансер запомнит его статус». Ручная пара «главный + донор» (чекбокс
-    // набора + радиокнопка мастера ниже) остаётся как РАСШИРЕННЫЙ инструмент для
-    // ручной раскладки слоёв, но обычная работа с ролями больше не требует
-    // собирать группу: балансер сам решает, какой донор отдаёт память какому
-    // главному.
-    function rolesCardHtml(st) {
+    // ПОЧЕМУ ОТДЕЛЬНАЯ КАРТОЧКА. Требование владельца (R770): «преобразовать к виду,
+    // где у бэкенда имя, ip, тип и выбирается роль, после чего нажать применить, и
+    // балансер запомнит его статус». R862 добавил в ту же таблицу ЧЕСТНЫЙ статус узла
+    // (запущен ли RPC-узел, слушается ли порт, доступен ли он с балансера) и сборку:
+    // без этого оператор менял роль и не понимал, почему раскладка не поехала.
+    //
+    // ВАЖНО: роль здесь больше НЕ решает, чей это донор. Принадлежность задаётся ЯВНО
+    // в карточке связок ниже (требование R862); роль лишь говорит, может ли узел
+    // принимать запросы.
+    function nodesCardHtml(st) {
         var backends = st.backends || [];
         if (!backends.length) { return ''; }
         // Панель рендерится и с частичным состоянием (юнит-тесты и первый рендер
-        // до загрузки бэкендов): отсутствие черновика не ошибка.
-        var draft = st.roleDraft || {};
+        // до загрузки бэкендов): отсутствие черновика не ошибка — его читает roleOfNode.
         var roleLabel = function (r) {
             var map = {
                 '': T('merge.roleAuto'),
@@ -544,7 +623,7 @@
             return map[r] || r;
         };
         var rows = backends.map(function (b) {
-            var current = String(draft[b.id] !== undefined ? draft[b.id] : (b.role || ''));
+            var current = roleOfNode(st, b);
             var pending = (st.rolePending || []).filter(function (p) { return p.backendId === b.id; })[0];
             var pendingHtml = pending
                 ? '<div class="bm-hint" data-role-pending="' + escapeHtml(b.id) + '">' +
@@ -559,6 +638,12 @@
                 '<td>' + escapeHtml(b.name || b.id) + '</td>' +
                 '<td>' + escapeHtml(b.host || '') + '</td>' +
                 '<td>' + escapeHtml(b.type || '') + '</td>' +
+                // R862: статус, RPC-узел и сборка — ровно то, по чему оператор
+                // понимает, поедет раскладка или нет. Без них таблица ролей была
+                // «набором селектов без обратной связи».
+                '<td>' + statusChipOf(b) + '</td>' +
+                '<td>' + rpcChipsOf(b) + '</td>' +
+                '<td>' + escapeHtml(b.llamaBuild || '—') + '</td>' +
                 '<td><select class="form-control" id="bmRoleSelect-' + escapeHtml(b.id) + '" data-role-select="' + escapeHtml(b.id) + '">' +
                 ['', 'main', 'donor', 'standalone'].map(function (r) {
                     return '<option value="' + r + '"' + (r === current ? ' selected' : '') + '>' +
@@ -569,15 +654,27 @@
         var hint = st.roleApplyHint
             ? '<div class="bm-hint bm-action-hint" id="bmRolesResult">' + escapeHtml(st.roleApplyHint) + '</div>'
             : '';
-        return '<div class="bm-roles" id="bmRolesCard">' +
+        return '<div class="bm-roles" id="bmNodesCard">' +
             '<strong>' + escapeHtml(T('merge.roles.title')) + '</strong>' +
+            '<div class="bm-hint">' + escapeHtml(T('merge.nodes.hint')) + '</div>' +
             '<div class="bm-hint">' + escapeHtml(T('merge.roles.hint')) + '</div>' +
+            // Подзаголовок стола: карточка отвечает на два вопроса — «что с узлом»
+            // и «какая у него роль». Первый и называет этот подзаголовок.
+            '<div class="bm-subhead">' + escapeHtml(T('merge.nodes.title')) + '</div>' +
+            // R862.1: обёртка со скроллом. Таблица выросла до 7 колонок (статус,
+            // RPC-узел, сборка + роль), и на узком экране `table-layout: fixed`
+            // от gguf-mp-table ужимал ячейки так, что селект роли выезжал за
+            // карточку. Горизонтальный скролл вместо обрезки содержимого.
+            '<div class="bm-table-scroll">' +
             '<table class="gguf-mp-table bm-roles-table"><thead><tr>' +
             '<th>' + escapeHtml(T('merge.col.node')) + '</th>' +
             '<th>' + escapeHtml(T('merge.col.host')) + '</th>' +
             '<th>' + escapeHtml(T('merge.col.type')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.nodes.col.state')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.nodes.col.rpc')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.nodes.col.build')) + '</th>' +
             '<th>' + escapeHtml(T('merge.col.role')) + '</th>' +
-            '</tr></thead><tbody>' + rows + '</tbody></table>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
             '<div class="bm-actions form-actions">' +
             '<button type="button" class="btn btn-primary" id="bmRolesApply"' +
             (st.roleApplyBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.apply')) + '</button>' +
@@ -649,16 +746,521 @@
         });
     }
 
+    // --- R862: ЯВНАЯ связка «мастер → доноры» -----------------------------
+    //
+    // Требование владельца (2026-12-07): «переработать следует сразу по варианту
+    // точного выбора принадлежности к мастеру донора. И с явной отбивкой с
+    // подтверждением и проверкой статуса узла».
+    //
+    // Отсюда три правила, которые держит весь блок ниже:
+    //  1. НИЧЕГО не решается за оператора: он указывает конкретного мастера и
+    //     конкретных доноров (автоподбор остался только на сервере и только для
+    //     узлов без явной связки);
+    //  2. перед записью — кнопка «Проверить статус и план» (POST dryRun:true), она
+    //     показывает смены ролей, будущие адреса мастера, предупреждения и ОТКАЗЫ
+    //     (несовпадение сборок и т.п.), ничего не меняя;
+    //  3. запись возможна ТОЛЬКО из блока подтверждения: «Применить связку» лишь
+    //     раскрывает его, а POST dryRun:false отправляет кнопка «Подтвердить и
+    //     применить». Один случайный клик раскладку кластера не меняет.
+
+    // bindMasters — кто может быть мастером: роль main с учётом черновика.
+    function bindMasters(st) {
+        var out = [];
+        (st.backends || []).forEach(function (b) {
+            if (roleOfNode(st, b) === 'main') { out.push(b); }
+        });
+        return out;
+    }
+
+    // effectiveMasterId — мастер, с которым работает карточка.
+    //
+    // Явный выбор оператора главнее данных: он мог ткнуть в узел БЕЗ роли main, и
+    // сервер сам поднимет его до мастера при применении (подпись «станет мастером»
+    // говорит об этом прямо). Если выбора нет — берём первого мастера, иначе окно
+    // открывалось бы «пустым» при уже настроенной связке.
+    function effectiveMasterId(st) {
+        var want = String(st.bindMasterId || '');
+        if (want) { return want; }
+        var masters = bindMasters(st);
+        return masters.length ? masters[0].id : '';
+    }
+
+    // nodeLabel — «Имя (id)»: оператор ищет глазами по имени, а id нужен для лога.
+    function nodeLabel(st, id) {
+        var b = backendByID(st, String(id || ''));
+        if (!b) { return String(id || ''); }
+        var name = String(b.name || '');
+        return name && name !== b.id ? name + ' (' + b.id + ')' : String(id || '');
+    }
+
+    // bindingOwnerOf — какому мастеру донор привязан ЯВНО ('' — никому).
+    //
+    // Строки, привязанные к ДРУГОМУ мастеру, не прячем: оператор должен видеть, что
+    // узел занят и кем, иначе окно выглядело бы «потерявшим» донора (та же ошибка,
+    // что R249 ловил в ручном редакторе наборов).
+    function bindingOwnerOf(st, donorId) {
+        var map = st.bindings || {};
+        var masters = Object.keys(map);
+        for (var i = 0; i < masters.length; i++) {
+            var list = map[masters[i]] || [];
+            for (var j = 0; j < list.length; j++) {
+                if (list[j] === donorId) { return masters[i]; }
+            }
+        }
+        return '';
+    }
+
+    // selectedDonorIDs — черновик выбора. Сортируем: тело запроса должно быть
+    // предсказуемым (и в логе балансера, и в тестах), сервер всё равно нормализует.
+    function selectedDonorIDs(st) {
+        return Object.keys(st.bindSel || {}).filter(function (id) {
+            return !!st.bindSel[id];
+        }).sort();
+    }
+
+    // rebuildBindSel — набрать доноров из СОХРАНЁННОЙ связки выбранного мастера.
+    function rebuildBindSel(st, masterId) {
+        var sel = {};
+        var list = (masterId && st.bindings && st.bindings[masterId]) ? st.bindings[masterId] : [];
+        list.forEach(function (id) { sel[id] = true; });
+        st.bindSel = sel;
+        st.bindSelMaster = String(masterId || '');
+    }
+
+    // syncBindMasterR862 — привести выбор мастера и набор доноров к данным сервера.
+    //
+    // Набор доноров пересобирается ТОЛЬКО при смене мастера: иначе перезагрузка панели
+    // (после применения ролей) стирала бы галочки, которые оператор ещё не применил.
+    function syncBindMasterR862() {
+        var st = state;
+        var master = effectiveMasterId(st);
+        if (String(st.bindMasterId || '') !== master) { st.bindMasterId = master; }
+        if (String(st.bindSelMaster || '') !== master) { rebuildBindSel(st, master); }
+        return master;
+    }
+
+    // bindBody — тело POST /api/v1/backends/bindings.
+    //
+    // Карта связок отправляется ЦЕЛИКОМ (так её ждёт сервер), поэтому в ней остаются
+    // записи других мастеров: иначе применение из этого окна молча сняло бы их связки.
+    function bindBody(st, dryRun) {
+        var master = effectiveMasterId(st);
+        var map = {};
+        Object.keys(st.bindings || {}).forEach(function (m) {
+            map[m] = (st.bindings[m] || []).slice();
+        });
+        if (master) { map[master] = selectedDonorIDs(st); }
+        return { bindings: map, dryRun: !!dryRun };
+    }
+
+    // formatAt862 — RFC3339 в вид «2026-12-07 10:11:12 UTC».
+    //
+    // Сырой «2026-12-07T10:11:12Z» оператор читает хуже, а локаль браузера делает вид
+    // невоспроизводимым (в тестах — от машины). Формат фиксирован, часовой пояс — UTC.
+    function formatAt862(value) {
+        var s = String(value || '');
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(s)) {
+            return s.slice(0, 19).replace('T', ' ') + ' UTC';
+        }
+        return s;
+    }
+
+    function nowLabel862() {
+        return formatAt862(new Date().toISOString());
+    }
+
+    // warnItemsHtml — предупреждения сервера приходят в двух видах: строками (внутри
+    // плана мастера) и объектами {backendId, message} (верхний уровень ответа).
+    function warnItemsHtml(list) {
+        return (list || []).map(function (w) {
+            var text = typeof w === 'string'
+                ? w
+                : ((w && w.backendId ? String(w.backendId) + ': ' : '') + String((w && w.message) || ''));
+            return '<li>' + escapeHtml(text) + '</li>';
+        }).join('');
+    }
+
+    // bindConfirmHtml — «отбивка»: что ИМЕННО уйдёт на сервер.
+    //
+    // Показываем план сервера как есть, включая отказы: если хоть один узел отклонён,
+    // подтверждение выключено — сервер в этом случае не применяет НИЧЕГО, и делать
+    // вид, что «применится остальное», нельзя.
+    function bindConfirmHtml(st) {
+        if (!st.bindConfirm || !st.bindPlan) { return ''; }
+        var plan = st.bindPlan || {};
+        var plans = plan.plans || [];
+        var changes = plan.roleChanges || [];
+        var warnings = plan.warnings || [];
+        var rejected = plan.rejected || [];
+        var body = '';
+        if (!plans.length) {
+            body += '<div class="bm-hint">' + escapeHtml(T('merge.bindings.planEmpty')) + '</div>';
+        }
+        plans.forEach(function (item) {
+            var donorNames = (item.donorIds || []).map(function (id) { return nodeLabel(st, id); }).join(', ');
+            var servers = item.servers || [];
+            body += '<div class="bm-bind-summary" data-plan-master="' + escapeHtml(item.masterId || '') + '">' +
+                escapeHtml(T('merge.bindings.master')) + ': <strong>' +
+                escapeHtml(nodeLabel(st, item.masterId)) + '</strong> → ' +
+                (donorNames ? escapeHtml(donorNames) : escapeHtml(T('merge.bindings.planEmpty'))) + '</div>' +
+                '<div class="bm-bind-servers">' + escapeHtml(T('merge.bindings.planServers')) + ': ' +
+                (servers.length ? escapeHtml(servers.join(', ')) : escapeHtml(T('merge.bindings.planEmpty'))) + '</div>';
+        });
+        if (changes.length) {
+            body += '<div class="bm-bind-changes"><strong>' + escapeHtml(T('merge.bindings.planRoleChanges')) +
+                '</strong><ul>' + changes.map(function (c) {
+                    return '<li>' + escapeHtml(T('merge.col.role')) + ' ' + escapeHtml(c.backendId || '') + ': ' +
+                        escapeHtml(c.from ? c.from : '—') + ' → ' + escapeHtml(c.to || '') + '</li>';
+                }).join('') + '</ul></div>';
+        }
+        if (warnings.length) {
+            body += '<div class="bm-bind-warnings"><strong>' + escapeHtml(T('merge.bindings.planWarnings')) +
+                '</strong><ul>' + warnItemsHtml(warnings) + '</ul></div>';
+        }
+        if (rejected.length) {
+            body += '<div class="bm-bind-rejected"><strong>' + escapeHtml(T('merge.bindings.planRejected')) +
+                '</strong><ul>' + rejected.map(function (r) {
+                    return '<li>' + escapeHtml((r.backendId || '') + ' — ' + (r.error || '')) + '</li>';
+                }).join('') + '</ul></div>';
+        }
+        var canConfirm = !rejected.length && !st.bindBusy;
+        return '<div class="bm-bind-confirm" id="bmBindConfirm">' +
+            '<strong>' + escapeHtml(T('merge.bindings.planTitle')) + '</strong>' + body +
+            '<div class="bm-actions form-actions">' +
+            '<button type="button" class="btn btn-primary" id="bmBindConfirmOk"' +
+            (canConfirm ? '' : ' disabled') + '>' + escapeHtml(T('merge.bindings.confirm')) + '</button>' +
+            '<button type="button" class="btn btn-secondary" id="bmBindCancel">' +
+            escapeHtml(T('merge.bindings.cancel')) + '</button>' +
+            '</div></div>';
+    }
+
+    // bindResultHtml — ЧТО ПОЛУЧИЛОСЬ: по каждому мастеру «применено/деградировало»
+    // с причиной, отложенные смены ролей (узел был занят генерацией) и время.
+    //
+    // Отдельно от плана намеренно: план отвечает «что будет», результат — «что стало».
+    // Раньше после нажатия «Применить» окно молчало, и понять, поехала раскладка или
+    // нет, было негде.
+    function bindResultHtml(st) {
+        var res = st.bindResult;
+        if (!res) { return ''; }
+        var applied = res.applied || [];
+        var warnings = res.warnings || [];
+        var deferred = res.deferred || [];
+        var degraded = applied.some(function (item) { return !!(item && item.degraded); });
+        var body = '';
+        applied.forEach(function (item) {
+            var count = (item.servers || []).length;
+            if (item.degraded) {
+                body += '<li class="bm-bind-bad">' + escapeHtml(T('merge.bindings.appliedDegraded', {
+                    master: nodeLabel(st, item.masterId),
+                    reason: item.reason ? String(item.reason) : '—'
+                })) + '</li>';
+            } else {
+                body += '<li class="bm-bind-good">' + escapeHtml(T('merge.bindings.appliedOk', {
+                    master: nodeLabel(st, item.masterId),
+                    count: String(count)
+                })) + '</li>';
+            }
+        });
+        if (!applied.length) {
+            body += '<li class="bm-bind-good">' + escapeHtml(T('merge.bindings.appliedOk', {
+                master: nodeLabel(st, effectiveMasterId(st)),
+                count: '0'
+            })) + '</li>';
+        }
+        if (warnings.length) {
+            body += '<li><strong>' + escapeHtml(T('merge.bindings.planWarnings')) + '</strong><ul>' +
+                warnItemsHtml(warnings) + '</ul></li>';
+        }
+        if (deferred.length) {
+            body += '<li><strong>' + escapeHtml(T('merge.roles.deferred', { count: String(deferred.length) })) +
+                '</strong><ul>' + deferred.map(function (d) {
+                    return '<li>' + escapeHtml(T('merge.bindings.deferredItem', {
+                        backend: nodeLabel(st, d && d.backendId),
+                        role: String((d && d.role) || ''),
+                        streams: String((d && d.activeStreams) || 0)
+                    })) + '</li>';
+                }).join('') + '</ul></li>';
+        }
+        return '<div class="bm-bind-result' + (degraded ? ' is-degraded' : '') + '" id="bmBindResult">' +
+            '<strong>' + escapeHtml(T('merge.bindings.resultTitle')) + '</strong>' +
+            '<div class="bm-hint" id="bmBindResultAt">' +
+            escapeHtml(T('merge.bindings.statusAt', { at: String(res.at || '') })) + '</div>' +
+            '<ul class="bm-bind-result-list">' + body + '</ul></div>';
+    }
+
+    // bindingsCardHtml — ГЛАВНАЯ карточка: явный выбор мастера и его доноров.
+    function bindingsCardHtml(st) {
+        var backends = st.backends || [];
+        if (!backends.length) { return ''; }
+        var masters = bindMasters(st);
+        var masterId = effectiveMasterId(st);
+        // Мастера нет — разрешаем выбрать ЛЮБОЙ узел и говорим об этом прямо: сервер
+        // поднимет его до main при применении связки. Прятать выбор значило бы
+        // заставлять оператора идти в таблицу ролей ради одного действия.
+        var candidates = masters.length ? masters : backends;
+        var promote = !masters.length;
+
+        var options = '';
+        var masterInList = false;
+        candidates.forEach(function (b) { if (b.id === masterId) { masterInList = true; } });
+        if (!masterId) {
+            options += '<option value="" selected>' + escapeHtml(T('merge.bindings.masterPlaceholder')) + '</option>';
+        } else if (!masterInList) {
+            // Выбранный мастер сейчас не main (оператор ткнул в узел без роли или снял
+            // черновик роли). Показываем его первой строкой: иначе селект молча
+            // показывал бы ЧУЖОЙ узел, а применялась бы связка для выбранного.
+            options += '<option value="' + escapeHtml(masterId) + '" selected>' +
+                escapeHtml(nodeLabel(st, masterId) + ' (' + T('merge.bindings.promote') + ')') + '</option>';
+        }
+        options += candidates.map(function (b) {
+            var label = String(b.name || b.id);
+            if (promote) { label += ' (' + T('merge.bindings.promote') + ')'; }
+            return '<option value="' + escapeHtml(b.id) + '"' + (b.id === masterId ? ' selected' : '') + '>' +
+                escapeHtml(label) + '</option>';
+        }).join('');
+
+        var rows = '';
+        backends.forEach(function (b) {
+            if (b.id === masterId) { return; }
+            var owner = bindingOwnerOf(st, b.id);
+            var foreign = !!owner && owner !== masterId;
+            var checked = !foreign && !!(st.bindSel && st.bindSel[b.id]);
+            var ownerHtml;
+            if (!owner) {
+                ownerHtml = '<span class="bm-chip is-muted">' + escapeHtml(T('merge.bindings.free')) + '</span>';
+            } else if (foreign) {
+                ownerHtml = escapeHtml(T('merge.bindings.boundToOther', { master: nodeLabel(st, owner) }));
+            } else {
+                ownerHtml = '<span class="bm-chip is-ok">' + escapeHtml(nodeLabel(st, owner)) + '</span>';
+            }
+            rows += '<tr data-bind-row="' + escapeHtml(b.id) + '"' + (foreign ? ' class="bm-row-off"' : '') + '>' +
+                '<td class="bm-col-pick"><input type="checkbox" data-bind-donor="' + escapeHtml(b.id) + '"' +
+                (checked ? ' checked' : '') + (foreign ? ' disabled' : '') + '></td>' +
+                '<td>' + escapeHtml(b.name || b.id) + '</td>' +
+                '<td>' + escapeHtml(b.host || '') + '</td>' +
+                '<td>' + statusChipOf(b) + '</td>' +
+                '<td>' + rpcChipsOf(b) + '</td>' +
+                '<td>' + escapeHtml(b.llamaBuild || '—') + '</td>' +
+                '<td>' + ownerHtml + '</td>' +
+                '</tr>';
+        });
+
+        // Применить состав можно только по СВЕЖЕМУ плану: правка галочек после
+        // проверки делает план недействительным (он описывает уже другой состав).
+        var canApply = !!(st.bindPlan && !st.bindPlanDirty && !st.bindBusy);
+        var statusAt = st.bindStatusAt
+            ? '<div class="bm-hint" id="bmBindStatusAt">' +
+              escapeHtml(T('merge.bindings.statusAt', { at: String(st.bindStatusAt) })) + '</div>'
+            : '';
+        var hint = st.bindHint
+            ? '<div class="bm-hint bm-action-hint" id="bmBindHint">' + escapeHtml(st.bindHint) + '</div>'
+            : '';
+        var error = st.bindError
+            ? '<div class="bm-error" id="bmBindError">' + escapeHtml(st.bindError) + '</div>'
+            : '';
+        var stale = (st.bindPlan && st.bindPlanDirty && !st.bindBusy)
+            ? '<div class="bm-warn" id="bmBindStale">' + escapeHtml(T('merge.bindings.stale')) + '</div>'
+            : '';
+        return '<div class="bm-bindings" id="bmBindingsCard">' +
+            '<strong>' + escapeHtml(T('merge.bindings.title')) + '</strong>' +
+            '<div class="bm-hint">' + escapeHtml(T('merge.bindings.hint')) + '</div>' +
+            (masters.length ? '' : '<div class="bm-hint" id="bmBindNoMaster">' +
+                escapeHtml(T('merge.bindings.noMaster')) + '</div>') +
+            '<div class="bm-field bm-bind-master form-group">' +
+            '<label class="bm-field-label" for="bmBindMaster">' + escapeHtml(T('merge.bindings.master')) + '</label>' +
+            '<select class="form-control" id="bmBindMaster">' + options + '</select>' +
+            '</div>' +
+            '<div class="bm-table-scroll">' +
+            '<table class="gguf-mp-table bm-bind-table"><thead><tr>' +
+            '<th class="bm-col-pick">' + escapeHtml(T('merge.bindings.col.pick')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.col.node')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.col.host')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.nodes.col.state')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.nodes.col.rpc')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.nodes.col.build')) + '</th>' +
+            '<th>' + escapeHtml(T('merge.bindings.col.boundTo')) + '</th>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+            statusAt +
+            '<div class="bm-actions form-actions">' +
+            '<button type="button" class="btn btn-secondary" id="bmBindCheck"' +
+            (st.bindBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.bindings.check')) + '</button>' +
+            '<button type="button" class="btn btn-primary" id="bmBindApply"' +
+            (canApply ? '' : ' disabled') + '>' + escapeHtml(T('merge.bindings.apply')) + '</button>' +
+            '</div>' + hint + error + stale + bindConfirmHtml(st) + bindResultHtml(st) + '</div>';
+    }
+
+    // markBindPlanStaleR862 — набор изменили после проверки: план относится к старым
+    // галочкам. Подтверждение закрываем (подтверждать нечего), план оставляем —
+    // оператор видит «план устарел», а не пустоту.
+    function markBindPlanStaleR862() {
+        if (state.bindPlan) {
+            state.bindPlanDirty = true;
+            state.bindConfirm = false;
+        }
+        state.bindError = '';
+        state.bindHint = '';
+    }
+
+    // loadBindingsR862 — GET связок и статусов узлов.
+    //
+    // Ошибку НЕ пробрасываем: карточка связок обязана открываться и на сборке без этой
+    // ручки (тот же приём, что у раскладки в R249) — просто покажет пустое состояние.
+    function loadBindingsR862() {
+        return getJSON('/api/v1/backends/bindings').then(function (resp) {
+            state.bindings = (resp && resp.bindings) || {};
+            state.bindStatusAt = formatAt862(resp && resp.generatedAt);
+            syncBindMasterR862();
+            return resp || null;
+        }).catch(function () {
+            state.bindings = state.bindings || {};
+            return null;
+        });
+    }
+
+    // checkBindingsR862 — «Проверить статус и план»: POST dryRun:true, ничего не меняет.
+    function checkBindingsR862() {
+        var st = state;
+        if (!effectiveMasterId(st)) {
+            st.bindError = T('merge.bindings.nothingToApply');
+            st.bindConfirm = false;
+            render();
+            return Promise.resolve(null);
+        }
+        st.bindBusy = true;
+        st.bindError = '';
+        st.bindHint = T('merge.bindings.checking');
+        st.bindPlan = null;
+        st.bindPlanDirty = false;
+        st.bindConfirm = false;
+        render();
+        return postJSON('/api/v1/backends/bindings', bindBody(st, true)).then(function (resp) {
+            st.bindBusy = false;
+            st.bindHint = '';
+            st.bindPlan = resp || null;
+            st.bindPlanDirty = false;
+            // Отчёт dryRun — это и есть «отбивка»: показываем его сразу и ждём
+            // отдельного подтверждения. Отказ (rejected) тоже показываем здесь же.
+            st.bindConfirm = !!(resp && (resp.status === 'dry_run' || resp.status === 'rejected'));
+            st.bindStatusAt = nowLabel862();
+            render();
+            return st.bindPlan;
+        }).catch(function (err) {
+            st.bindBusy = false;
+            st.bindHint = '';
+            // Отказ уже нарисован в панели, поэтому пробрасывать его нельзя: иначе
+            // получилось бы необработанное отклонение промиса.
+            st.bindError = T('merge.bindings.checkFailed') + ': ' + ((err && err.message) || String(err));
+            render();
+            return null;
+        });
+    }
+
+    // openBindConfirmR862 — показать блок подтверждения (сеть не трогаем).
+    function openBindConfirmR862() {
+        var st = state;
+        st.bindError = '';
+        if (!st.bindPlan) {
+            st.bindError = T('merge.bindings.nothingToApply');
+            render();
+            return Promise.resolve(null);
+        }
+        if (st.bindPlanDirty) {
+            st.bindError = T('merge.bindings.stale');
+            render();
+            return Promise.resolve(null);
+        }
+        st.bindConfirm = true;
+        render();
+        return Promise.resolve(null);
+    }
+
+    function cancelBindingsR862() {
+        var st = state;
+        st.bindConfirm = false;
+        st.bindPlan = null;
+        st.bindPlanDirty = false;
+        st.bindError = '';
+        st.bindHint = '';
+        render();
+        return Promise.resolve(null);
+    }
+
+    // applyBindingsR862 — ЗАПИСЬ связки (POST dryRun:false).
+    //
+    // Вызывается ТОЛЬКО кнопкой подтверждения. Проверяем ровно три условия: план есть,
+    // он свежий, отказов нет. В любом другом случае пишем причину текстом и уходим.
+    function applyBindingsR862() {
+        var st = state;
+        if (!st.bindConfirm) {
+            // Первый клик «Применить связку» ничего не пишет: он раскрывает отбивку.
+            return openBindConfirmR862();
+        }
+        if (!st.bindPlan || st.bindPlanDirty) {
+            st.bindError = T('merge.bindings.stale');
+            st.bindConfirm = false;
+            render();
+            return Promise.resolve(null);
+        }
+        var rejected = st.bindPlan.rejected || [];
+        if (rejected.length) {
+            st.bindError = T('merge.bindings.planRejected') + ': ' + rejected.map(function (r) {
+                return (r.backendId || '') + ' — ' + (r.error || '');
+            }).join('; ');
+            st.bindConfirm = false;
+            render();
+            return Promise.resolve(null);
+        }
+        st.bindBusy = true;
+        st.bindError = '';
+        st.bindHint = T('merge.bindings.applying');
+        render();
+        return postJSON('/api/v1/backends/bindings', bindBody(st, false)).then(function (resp) {
+            st.bindBusy = false;
+            st.bindHint = '';
+            st.bindResult = resp || null;
+            if (st.bindResult) { st.bindResult.at = nowLabel862(); }
+            if (resp && resp.bindings) { st.bindings = resp.bindings; }
+            st.bindConfirm = false;
+            st.bindPlan = null;
+            st.bindPlanDirty = false;
+            st.bindStatusAt = nowLabel862();
+            rebuildBindSel(st, effectiveMasterId(st));
+            render();
+            // Состав и роли изменились на сервере — перечитываем узлы, но результат
+            // применения из панели НЕ убираем: оператор должен его увидеть.
+            return loadBackends().then(function () {
+                render();
+                return st.bindResult;
+            }, function () {
+                render();
+                return st.bindResult;
+            });
+        }).catch(function (err) {
+            st.bindBusy = false;
+            st.bindHint = '';
+            st.bindError = T('merge.bindings.applyFailed') + ': ' + ((err && err.message) || String(err));
+            render();
+            return null;
+        });
+    }
+
     function panelHtml(st) {
         return '' +
             // R181: своего заголовка НЕ рисуем - он уже в шапке карточки;
             // дубль «Объединение бэкендов» дважды подряд выглядел ошибкой вёрстки.
             '<div class="bm-header">' +
             '<div class="bm-hint">' + escapeHtml(T('merge.hint')) + '</div></div>' +
-            // R770: главный путь работы с ролями — таблица «бэкенд/ip/тип/роль» +
-            // «Применить». Ниже (model/strategy/…) живёт РАСШИРЕННЫЙ ручной
-            // редактор раскладки, который требует собрать группу.
-            rolesCardHtml(st) +
+            // R862: порядок карточек повторяет порядок работы оператора.
+            // 1) статус узлов и роли; 2) ЯВНАЯ связка мастер → доноры (главный путь);
+            // 3) ручной редактор группы, свёрнутый: он нужен редко и раньше путал,
+            //    потому что стоял на виду вместе с ролями (жалоба «запутано
+            //    разложение»).
+            nodesCardHtml(st) +
+            bindingsCardHtml(st) +
+            '<details class="bm-advanced" id="bmAdvanced">' +
+            '<summary>' + escapeHtml(T('merge.bindings.advancedTitle')) + '</summary>' +
+            '<div class="bm-hint">' + escapeHtml(T('merge.bindings.advancedHint')) + '</div>' +
             '<div class="bm-field bm-model-field form-group">' +
             '<label class="bm-field-label" for="bmModel">' + escapeHtml(T('merge.model')) + '</label>' +
             '<input type="text" class="form-control" id="bmModel" list="bmModelList" autocomplete="off" ' +
@@ -690,6 +1292,7 @@
             '<button type="button" class="btn btn-primary" id="bmApply"' + (st.busy ? ' disabled' : '') + '>' + escapeHtml(T('merge.apply')) + '</button>' +
             '</div>' +
             '<div class="bm-groups">' + groupsHtml(st) + '</div>' +
+            '</details>' +
             resultHtml(st);
     }
 
@@ -838,28 +1441,52 @@
             state.current = null;
             return null;
         });
-        return Promise.all([getJSON('/api/v1/backends'), placementPromise]).then(function (results) {
+        // R862: тот же приём для связок мастер↔донор. Из этого ответа берём и статус
+        // КАЖДОГО узла (rpcNode/llamaBuild/boundTo) — без него таблицы не могут
+        // ответить на вопрос «поедет ли раскладка на этом доноре».
+        var bindingsPromise = loadBindingsR862();
+        return Promise.all([getJSON('/api/v1/backends'), placementPromise, bindingsPromise]).then(function (results) {
             var resp = results[0];
+            var bindState = results[2];
+            var nodeInfo = {};
+            ((bindState && bindState.nodes) || []).forEach(function (n) {
+                if (n && n.id) { nodeInfo[n.id] = n; }
+            });
             var list = (resp && resp.backends) || [];
             state.backends = list.filter(function (b) {
                 return b && b.type === 'image_cpp' ? false : (b.type === 'llama_cpp' || b.type === '');
             }).map(function (b) {
                 var fromCluster = clusterBackendByID(b.id);
+                var node = nodeInfo[b.id] || null;
                 return {
                     id: b.id,
+                    // R862: имя нужно таблицам (оператор ищет узел глазами по имени,
+                    // а не по id из конфига); берём из связок, если /backends не отдал.
+                    name: String(b.name || (node && node.name) || ''),
                     host: b.host,
                     type: b.type,
-                    status: b.status,
+                    status: b.status || (node && node.status) || '',
+                    // R770: текущая роль узла. Раньше она не переносилась в состояние
+                    // панели, и таблица ролей показывала «авто» у всех узлов — теперь
+                    // селект показывает то, что на сервере.
+                    role: String(b.role || (node && node.role) || ''),
                     // R250 (2026-10-28): «не использовать бэкенд» — состояние
                     // тумблера. Читаем из /api/v1/backends: сервер обязан отдавать
                     // флаг в списке, иначе панель показывала бы выключенный узел
                     // рабочим (и повторное нажатие «включить» было бы вслепую).
                     disabled: !!b.disabled,
                     disabledReason: String(b.disabledReason || ''),
+                    // R862: статус RPC-узла, сборка и явная привязка к мастеру.
+                    rpcNode: (node && node.rpcNode) || null,
+                    llamaBuild: String((node && node.llamaBuild) || b.llamaBuild || ''),
+                    boundTo: String((node && node.boundTo) || ''),
                     // R240: имена моделей для подсказки в поле «Модель».
                     models: modelsOfBackend(fromCluster || b)
                 };
             });
+            // Выбор мастера и набор доноров выправляем ПОСЛЕ узлов: иначе связка
+            // ссылалась бы на роли из предыдущей загрузки.
+            syncBindMasterR862();
             // Инвентарь узла: GET /api/v1/backends/{id}/models отдаёт модели,
             // которые лежат на диске (включая незагруженные). Именно они нужны
             // для объединения; cluster state знает только загруженное сейчас.
@@ -1119,6 +1746,18 @@
             return;
         }
         if (t.id === 'bmStrategy') { state.strategy = String(t.value || 'layer'); return; }
+        // R862: смена мастера в карточке связок. Набор доноров набирается заново из
+        // СОХРАНЁННОЙ связки нового мастера, а прежний план помечается устаревшим:
+        // подтверждать состав другого мастера было бы ошибкой.
+        if (t.id === 'bmBindMaster') {
+            state.bindMasterId = String(t.value || '');
+            rebuildBindSel(state, state.bindMasterId);
+            // План относился к ДРУГОМУ мастеру: помечаем его устаревшим (оператор видит
+            // подсказку «проверьте заново»), а не делаем вид, что он актуален.
+            markBindPlanStaleR862();
+            render();
+            return;
+        }
         if (t.id === 'bmLinkMbps') {
             // R166: явный override канала. Пустое = «авто» (автозамер балансера).
             var mbps = parseInt(t.value, 10);
@@ -1139,6 +1778,10 @@
         var roleSelectPrefix = 'bmRoleSelect-';
         if (t.id && String(t.id).indexOf(roleSelectPrefix) === 0) {
             state.roleDraft[String(t.id).slice(roleSelectPrefix.length)] = String(t.value || '');
+            // R862: черновик роли может поменять СПИСОК МАСТЕРОВ в карточке связок
+            // (роль main — единственный кандидат). Приводим выбор мастера к нему,
+            // иначе селект мастера показывал бы узел, которого в списке уже нет.
+            syncBindMasterR862();
             render();
             return;
         }
@@ -1171,6 +1814,20 @@
         // просил вместо `docker stop` (узел пропадал из панели) и снятия роли.
         if (t.id === 'bmDisabled' && backendId) {
             setBackendDisabled(backendId, !!t.checked);
+            return;
+        }
+        // R862: донор в карточке связок. Ветка СТРОГО последняя и только для элемента
+        // БЕЗ id: у заглушек элементов в тестах getAttribute(имя) отдаёт первый
+        // атрибут независимо от имени, и ветка по data-атрибуту выше перехватила бы
+        // выбор узла/мастера/роли (тот же урок, что и в R770).
+        var donorId = t.getAttribute
+            ? t.getAttribute('data-bind-donor')
+            : (t.dataset && t.dataset.bindDonor);
+        if (donorId && !t.id) {
+            if (t.checked) { state.bindSel[String(donorId)] = true; }
+            else { delete state.bindSel[String(donorId)]; }
+            markBindPlanStaleR862();
+            render();
         }
     }
 
@@ -1277,6 +1934,15 @@
         if (!t || !t.id) { return null; }
         if (t.id === 'bmMeasure') { return measureLink(); }
         if (t.id === 'bmRolesApply') { return applyRolesR770(); }
+        // R862: две РАЗНЫЕ кнопки, и это не дубль:
+        //   bmBindCheck     — dryRun:true, показывает план и отказы (ничего не меняет);
+        //   bmBindApply     — только раскрывает блок подтверждения;
+        //   bmBindConfirmOk — единственная кнопка, которая пишет (dryRun:false).
+        // Так один случайный клик не может переложить раскладку кластера.
+        if (t.id === 'bmBindCheck') { return checkBindingsR862(); }
+        if (t.id === 'bmBindApply') { return openBindConfirmR862(); }
+        if (t.id === 'bmBindConfirmOk') { return applyBindingsR862(); }
+        if (t.id === 'bmBindCancel') { return cancelBindingsR862(); }
         if (t.id === 'bmCheck') { return check(); }
         if (t.id === 'bmApply') { return apply(); }
         if (t.id === 'bmSplit') {
@@ -1294,6 +1960,13 @@
         state.result = null;
         state.errorKey = '';
         state.splitInfo = null;
+        // R862: черновик связки — тоже состояние формы (данные из GET не трогаем:
+        // их перечитывает loadBackends).
+        state.bindPlan = null;
+        state.bindPlanDirty = false;
+        state.bindConfirm = false;
+        state.bindError = '';
+        state.bindHint = '';
     }
 
     var api = {
@@ -1330,7 +2003,24 @@
         collectModels: collectModels,
         modelCoverage: modelCoverage,
         modelCoverageText: modelCoverageText,
-        modelsOfBackend: modelsOfBackend
+        modelsOfBackend: modelsOfBackend,
+        // R862: явная связка «мастер → доноры» (карточка статусов и карточка связок).
+        // Экспортируем и карточки, и действия: тест проверяет их напрямую, как и
+        // остальные функции модуля.
+        nodesCardHtml: nodesCardHtml,
+        bindingsCardHtml: bindingsCardHtml,
+        bindConfirmHtml: bindConfirmHtml,
+        bindResultHtml: bindResultHtml,
+        statusChipOf: statusChipOf,
+        rpcChipsOf: rpcChipsOf,
+        bindBody: bindBody,
+        bindingOwnerOf: bindingOwnerOf,
+        loadBindingsR862: loadBindingsR862,
+        checkBindingsR862: checkBindingsR862,
+        applyBindingsR862: applyBindingsR862,
+        openBindConfirmR862: openBindConfirmR862,
+        cancelBindingsR862: cancelBindingsR862,
+        syncBindMasterR862: syncBindMasterR862
     };
 
     // autoMount — подключение без правок app.js: если контейнер есть, панель

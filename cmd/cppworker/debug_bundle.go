@@ -53,6 +53,9 @@ var bundleEnvWhitelistR476 = []string{
 	// Без этой строки флаг не попадал бы в архив: он живёт только в C-коде,
 	// а проверка доков (scripts/check_docs_claims.py) ищет env-имена в Go/скриптах.
 	"CPPWORKER_PREFIX_CACHE",
+	// R860: полный снимок состояния для гибридной памяти (Qwen4/Qwen3.8).
+	"CPPWORKER_PREFIX_STATE",
+	"CPPWORKER_PREFIX_STATE_MAX_MB",
 	"CPPWORKER_LOG_BUFFER_ENTRIES",
 	"CPPWORKER_MAX_N_PREDICT",
 	"CPPWORKER_DEFAULT_N_PREDICT",

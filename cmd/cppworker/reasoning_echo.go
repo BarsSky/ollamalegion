@@ -42,7 +42,13 @@ func toolsThinkingEchoR470(thinkOverride *bool) bool {
 	case "off", "0", "false", "no":
 		return false
 	case "", "auto":
-		// Клиент не просил — не навязываем. Просил явно (think:true) — отдаём.
+		// R470 подтверждён живьём: Cline кладёт thinking в ТЕКСТ ответа, и модель видит
+		// свои же размышления как прошлый ответ (см. R470). Поэтому по умолчанию
+		// эхо ВЫКЛЮЧЕНО, а размышления возвращаются в промпт ТОЛЬКО если клиент
+		// прислал их полем thinking/reasoning в истории (assistantReasoningR864).
+		// Полная передача reasoning без риска требует серверного хранения
+		// истории сессии (вариант A) — это следующий этап, не настройка.
+
 		return thinkOverride != nil && *thinkOverride
 	default:
 		if logger.Get() != nil {

@@ -48,6 +48,36 @@ func TestKVShapeSWAClassWidths(t *testing.T) {
 }
 
 // TestKVShapeSWAStopsGrowing — после окна растут только глобальные слои.
+func TestKVShapeQwen4IndexerClass(t *testing.T) {
+	// Qwen4: 10 QSA layers, 2 KV heads, K=V=256, plus a K-only indexer cache:
+	// one head of 128 elements with 3 slots per row.
+	shape := ModelSpec{
+		KVLayers:        10,
+		NKvHeads:        2,
+		NEmbd:           2048,
+		NHeads:          16,
+		KVHeadDim:       256,
+		IndexerLayers:   10,
+		IndexerHeadDim:  128,
+		IndexerRowSlots: 3,
+	}.KVShape()
+	const wantPerToken = Bytes(10*2*(256+256)*2 + 10*1*128*3*2) // 28160
+	if got := shape.BytesPerToken(KVF16); got != wantPerToken {
+		t.Fatalf("BytesPerToken = %d, want %d (attention + indexer)", got, wantPerToken)
+	}
+	const ctx = 32768
+	if got, want := shape.BytesAtCtx(KVF16, ctx), wantPerToken*ctx; got != want {
+		t.Errorf("BytesAtCtx(%d) = %d, want %d", ctx, got, want)
+	}
+	if got, want := shape.MaxCtxForBudget(KVF16, wantPerToken*1024, 0), 1024; got != want {
+		t.Errorf("MaxCtxForBudget = %d, want %d", got, want)
+	}
+	// KOnly must not silently add a V tensor.
+	if got := (KVLayerClass{Layers: 1, HeadDimK: 128, KVHeads: 1, KOnly: true}).BytesPerLayerPerToken(KVF16); got != 256 {
+		t.Errorf("KOnly layer = %d bytes, want 256", got)
+	}
+}
+
 func TestKVShapeSWAStopsGrowing(t *testing.T) {
 	shape := gemma4ShapeR707()
 	const at = 512

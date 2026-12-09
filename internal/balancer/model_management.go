@@ -128,6 +128,11 @@ type ModelOpRequest struct {
 	ContextPerSeq *int `json:"contextPerSeq,omitempty"`
 	// EnableReasoning — per-model override reasoning-парсера (thinking).
 	EnableReasoning *bool `json:"enableReasoning,omitempty"`
+	// R861: расширенные model/context параметры llama.cpp (n_ubatch,
+	// load_mode, offload_kqv, op_offload, kv_unified, swa_full, no_perf,
+	// n_rs_seq, ctx_type, pooling_type, rope/yarn). nil = не задано, тогда
+	// действует значение профиля модели, затем дефолт cppworker.
+	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 }
 
 // ModelOpResult — результат операции с моделью

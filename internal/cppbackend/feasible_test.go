@@ -19,17 +19,19 @@ import (
 // writeFakeGGUF создаёт минимальный валидный GGUF v3 файл с заданными metadata.
 //
 // GGUF v3 format:
-//   [4]byte  magic = "GGUF"
-//   uint32   version = 3
-//   uint64   tensorCount
-//   uint64   metadataKvCount
-//   [metadata]   — N пар key/value
+//
+//	[4]byte  magic = "GGUF"
+//	uint32   version = 3
+//	uint64   tensorCount
+//	uint64   metadataKvCount
+//	[metadata]   — N пар key/value
 //
 // Metadata KV:
-//   uint64 keyLen
-//   []byte key
-//   uint32 valType  (8=string, 4=uint32)
-//   [value] зависит от типа
+//
+//	uint64 keyLen
+//	[]byte key
+//	uint32 valType  (8=string, 4=uint32)
+//	[value] зависит от типа
 //
 // Возвращает путь к файлу. Caller должен удалить (t.TempDir() авто-удалит).
 func writeFakeGGUF(t *testing.T, dir, filename string, kvPairs map[string]interface{}) string {
@@ -92,6 +94,26 @@ func writeFakeGGUF(t *testing.T, dir, filename string, kvPairs map[string]interf
 			if err := binary.Write(f, binary.LittleEndian, uint32(val)); err != nil {
 				t.Fatal(err)
 			}
+		case []bool:
+			// GGUF array<bool>: type 9, element type 7, count, values.
+			if err := binary.Write(f, binary.LittleEndian, uint32(9)); err != nil {
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, uint32(7)); err != nil {
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, uint64(len(val))); err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range val {
+				var x uint8
+				if b {
+					x = 1
+				}
+				if _, err := f.Write([]byte{x}); err != nil {
+					t.Fatal(err)
+				}
+			}
 		default:
 			t.Fatalf("unsupported kv value type: %T for key %q", v, k)
 		}
@@ -110,12 +132,12 @@ func writeFakeGGUF(t *testing.T, dir, filename string, kvPairs map[string]interf
 func TestComputeFeasible_Qwen36_35B(t *testing.T) {
 	dir := t.TempDir()
 	writeFakeGGUF(t, dir, "Qwen3.6-35B-A3B-UD-Q4_K_M.gguf", map[string]interface{}{
-		"general.architecture":            "qwen3",
-		"qwen3.block_count":               uint32(40),
-		"qwen3.attention.head_count":      uint32(16),
-		"qwen3.attention.head_count_kv":   uint32(2),
-		"qwen3.embedding_length":          uint32(2048),
-		"qwen3.context_length":            uint32(262144), // 262K
+		"general.architecture":          "qwen3",
+		"qwen3.block_count":             uint32(40),
+		"qwen3.attention.head_count":    uint32(16),
+		"qwen3.attention.head_count_kv": uint32(2),
+		"qwen3.embedding_length":        uint32(2048),
+		"qwen3.context_length":          uint32(262144), // 262K
 	})
 
 	cfg := Config{
@@ -191,12 +213,12 @@ func TestComputeFeasible_Qwen36_35B(t *testing.T) {
 func TestComputeFeasible_KVCache_q4_0_vs_f16(t *testing.T) {
 	dir := t.TempDir()
 	writeFakeGGUF(t, dir, "test_7b.gguf", map[string]interface{}{
-		"general.architecture":            "llama",
-		"llama.block_count":               uint32(32),
-		"llama.attention.head_count":      uint32(32),
-		"llama.attention.head_count_kv":   uint32(8),
-		"llama.embedding_length":          uint32(2560),
-		"llama.context_length":            uint32(1048576), // 1M — большой, чтобы не cap
+		"general.architecture":          "llama",
+		"llama.block_count":             uint32(32),
+		"llama.attention.head_count":    uint32(32),
+		"llama.attention.head_count_kv": uint32(8),
+		"llama.embedding_length":        uint32(2560),
+		"llama.context_length":          uint32(1048576), // 1M — большой, чтобы не cap
 	})
 
 	// Test f16
@@ -281,12 +303,12 @@ func TestComputeFeasible_ModelNotFound(t *testing.T) {
 func TestComputeFeasible_ContextLength_ParsedFromGGUF(t *testing.T) {
 	dir := t.TempDir()
 	writeFakeGGUF(t, dir, "with_ctx.gguf", map[string]interface{}{
-		"general.architecture":            "qwen2",
-		"qwen2.block_count":               uint32(32),
-		"qwen2.attention.head_count":      uint32(32),
-		"qwen2.attention.head_count_kv":   uint32(8),
-		"qwen2.embedding_length":          uint32(2560),
-		"qwen2.context_length":            uint32(32768), // 32K
+		"general.architecture":          "qwen2",
+		"qwen2.block_count":             uint32(32),
+		"qwen2.attention.head_count":    uint32(32),
+		"qwen2.attention.head_count_kv": uint32(8),
+		"qwen2.embedding_length":        uint32(2560),
+		"qwen2.context_length":          uint32(32768), // 32K
 	})
 
 	cfg := Config{
@@ -323,9 +345,9 @@ func TestGetSetGlobalBackend(t *testing.T) {
 
 	dir := t.TempDir()
 	cfg := Config{
-		ModelsDir:          dir,
-		DefaultCtxSize:     4096,
-		DefaultBatchSize:   512,
+		ModelsDir:        dir,
+		DefaultCtxSize:   4096,
+		DefaultBatchSize: 512,
 	}
 	b := NewBackend(cfg)
 	SetGlobalBackend(b)

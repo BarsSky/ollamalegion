@@ -1153,6 +1153,12 @@ func ValidateProfile(p types.LlamaCppModelProfile) error {
 	if p.NumGPULayers < -1 {
 		return fmt.Errorf("numGpuLayers must be >= -1 (-1 = all layers), got %d", p.NumGPULayers)
 	}
+	// R861: расширенные параметры llama.cpp. Ошибка сохранения профиля лучше,
+	// чем профиль, который молча не применится при следующей загрузке: значения
+	// уходят в cppworker как есть, а там невалидное значение = отказ загрузки.
+	if err := p.Advanced.Validate(); err != nil {
+		return fmt.Errorf("advanced: %w", err)
+	}
 	return nil
 }
 

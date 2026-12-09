@@ -83,6 +83,40 @@ int main(void) {
     int min_reuse = bridge_prefix_cache_min_reuse();
     check("T10 min_reuse in [1, 256]", min_reuse >= 1 && min_reuse <= 256, 1);
 
+    // T11: полный снимок состояния по умолчанию включён в auto-режиме.
+    test_unsetenv_force("CPPWORKER_PREFIX_STATE");
+    test_unsetenv_force("CPPWORKER_PREFIX_STATE_MAX_MB");
+    check("T11 state default enabled", bridge_prefix_state_enabled(), 1);
+    check("T11 state default not forced", bridge_prefix_state_force(), 0);
+    check("T11 state default max 8 GiB",
+          bridge_prefix_state_max_bytes() == (size_t)8192 * 1024 * 1024, 1);
+
+    // T12: выключение каждым написанием.
+    const char* state_offs[] = {"0", "false", "no", "off", "OFF"};
+    for (size_t i = 0; i < sizeof(state_offs) / sizeof(state_offs[0]); i++) {
+        test_setenv("CPPWORKER_PREFIX_STATE", state_offs[i]);
+        check("T12 state disabled", bridge_prefix_state_enabled(), 0);
+    }
+
+    // T13: force включает снимок с первого хода.
+    const char* state_forces[] = {"1", "true", "on", "force", "always"};
+    for (size_t i = 0; i < sizeof(state_forces) / sizeof(state_forces[0]); i++) {
+        test_setenv("CPPWORKER_PREFIX_STATE", state_forces[i]);
+        check("T13 state enabled", bridge_prefix_state_enabled(), 1);
+        check("T13 state forced", bridge_prefix_state_force(), 1);
+    }
+
+    // T14: предел размера в мегабайтах; 0 — снимки запрещены; мусор — дефолт.
+    test_setenv("CPPWORKER_PREFIX_STATE_MAX_MB", "32");
+    check("T14 max 32 MiB", bridge_prefix_state_max_bytes() == (size_t)32 * 1024 * 1024, 1);
+    test_setenv("CPPWORKER_PREFIX_STATE_MAX_MB", "0");
+    check("T14 max 0 disables", bridge_prefix_state_max_bytes() == 0, 1);
+    test_setenv("CPPWORKER_PREFIX_STATE_MAX_MB", "garbage");
+    check("T14 max garbage -> default",
+          bridge_prefix_state_max_bytes() == (size_t)8192 * 1024 * 1024, 1);
+    test_unsetenv_force("CPPWORKER_PREFIX_STATE");
+    test_unsetenv_force("CPPWORKER_PREFIX_STATE_MAX_MB");
+
     if (failures != 0) {
         printf("\n%d проверок провалено\n", failures);
         return 1;

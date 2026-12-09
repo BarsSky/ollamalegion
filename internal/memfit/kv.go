@@ -47,6 +47,14 @@ type ModelSpec struct {
 	LoopCoreStart int
 	LoopCoreEnd   int
 	LoopCount     int
+
+	// QSA indexer cache (qwen4exp). The cache has one key head per QSA layer and
+	// grows with the context; it has no V tensor. IndexerHeadDim is one key head,
+	// IndexerRowSlots is the number of head-size slots per cached row (llama.cpp
+	// keeps the per-token key and the pooled key side by side, default 3).
+	IndexerLayers   int
+	IndexerHeadDim  int
+	IndexerRowSlots int
 }
 
 // EffectiveKVLayers — сколько слоёв считать хранящими KV (0 → верхняя оценка).
@@ -155,12 +163,14 @@ type KVLayerClass struct {
 	HeadDimK int // ширина головы K (<arch>.attention.key_length[_swa])
 	HeadDimV int // ширина головы V; 0 → равна HeadDimK (value_length опционален)
 	KVHeads  int // число KV-голов (GQA) у слоёв класса
+	// KOnly — класс хранит только K (QSA indexer cache: no V tensor).
+	KOnly bool
 }
 
 // normalized — дозаполнить необязательные поля. V без значения считается равной
 // K: ровно так llama.cpp читает value_length (llama-model.cpp:1662-1663).
 func (c KVLayerClass) normalized() KVLayerClass {
-	if c.HeadDimV <= 0 {
+	if c.HeadDimV <= 0 && !c.KOnly {
 		c.HeadDimV = c.HeadDimK
 	}
 	return c
@@ -169,9 +179,18 @@ func (c KVLayerClass) normalized() KVLayerClass {
 // BytesPerLayerPerToken — байт KV на один слой класса и один токен:
 //
 //	(head_dim_k + head_dim_v) × n_kv_heads × bytes_per_elem
+//
+// KOnly-класс учитывает только K.
 func (c KVLayerClass) BytesPerLayerPerToken(t KVType) Bytes {
 	c = c.normalized()
-	if c.HeadDimK <= 0 || c.HeadDimV <= 0 || c.KVHeads <= 0 {
+	if c.HeadDimK <= 0 || c.KVHeads <= 0 {
+		return 0
+	}
+	if c.KOnly {
+		num, den := KVBytesPerElement(t)
+		return Bytes(int64(c.KVHeads) * int64(c.HeadDimK) * num / den)
+	}
+	if c.HeadDimV <= 0 {
 		return 0
 	}
 	return KVBytesPerLayerPerTokenKV(c.HeadDimK, c.HeadDimV, c.KVHeads, t)
@@ -201,11 +220,14 @@ type KVShape struct {
 	Global    KVLayerClass
 	SWA       KVLayerClass
 	SWAWindow int // окно в токенах; 0 = окна нет
+	// Indexer — QSA indexer cache (qwen4exp): one K-only head per QSA layer,
+	// grows with the context like Global.
+	Indexer KVLayerClass
 }
 
 // BytesPerToken — сумма вкладов всех классов (прирост KV на токен до окна).
 func (s KVShape) BytesPerToken(t KVType) Bytes {
-	return s.Global.BytesPerToken(t) + s.SWA.BytesPerToken(t)
+	return s.Global.BytesPerToken(t) + s.SWA.BytesPerToken(t) + s.Indexer.BytesPerToken(t)
 }
 
 // BytesAtCtx — полный размер KV-кэша на ctx токенов.
@@ -218,15 +240,16 @@ func (s KVShape) BytesAtCtx(t KVType, ctx int) Bytes {
 		return 0
 	}
 	global := s.Global.BytesPerLayerPerToken(t).Mul(int64(s.Global.Layers * ctx))
+	indexer := s.Indexer.BytesPerLayerPerToken(t).Mul(int64(s.Indexer.Layers * ctx))
 	swaLayers := s.SWA.Layers
 	if swaLayers <= 0 {
-		return global
+		return global + indexer
 	}
 	swaCtx := ctx
 	if s.SWAWindow > 0 && swaCtx > s.SWAWindow {
 		swaCtx = s.SWAWindow
 	}
-	return global + s.SWA.BytesPerLayerPerToken(t).Mul(int64(swaLayers*swaCtx))
+	return global + indexer + s.SWA.BytesPerLayerPerToken(t).Mul(int64(swaLayers*swaCtx))
 }
 
 // MaxCtxForBudget — наибольшее окно, которое влезает в budget байт.
@@ -243,15 +266,17 @@ func (s KVShape) BytesAtCtx(t KVType, ctx int) Bytes {
 func (s KVShape) MaxCtxForBudget(t KVType, budget Bytes, ceiling int) int {
 	globalPerToken := s.Global.BytesPerLayerPerToken(t).Mul(int64(s.Global.Layers))
 	swaPerToken := s.SWA.BytesPerLayerPerToken(t).Mul(int64(s.SWA.Layers))
-	total := globalPerToken + swaPerToken
+	indexerPerToken := s.Indexer.BytesPerLayerPerToken(t).Mul(int64(s.Indexer.Layers))
+	total := globalPerToken + swaPerToken + indexerPerToken
 	if budget <= 0 || total <= 0 {
 		return 0
 	}
 	ctx := int(budget / total)
 	if s.SWA.Layers > 0 && s.SWAWindow > 0 && ctx > s.SWAWindow {
 		fixed := swaPerToken.Mul(int64(s.SWAWindow))
-		if budget > fixed && globalPerToken > 0 {
-			ctx = int(budget.Sub(fixed) / globalPerToken)
+		grow := globalPerToken + indexerPerToken
+		if budget > fixed && grow > 0 {
+			ctx = int(budget.Sub(fixed) / grow)
 		}
 	}
 	if ctx < 0 {
@@ -269,7 +294,7 @@ func (s KVShape) MaxCtxForBudget(t KVType, budget Bytes, ceiling int) int {
 // поэтому здесь HeadDimV = HeadDimK: для K ≠ V раскладку собирает вызывающий, у
 // которого есть оба ключа (cppbackend.KVPlan, поля KeyLength/ValueLength).
 func (m ModelSpec) KVShape() KVShape {
-	return KVShape{
+	shape := KVShape{
 		Global: KVLayerClass{
 			Layers:   m.GlobalKVLayers(),
 			HeadDimK: m.EffectiveKVHeadDim(),
@@ -284,6 +309,19 @@ func (m ModelSpec) KVShape() KVShape {
 		},
 		SWAWindow: m.SWAWindow,
 	}
+	if m.IndexerLayers > 0 && m.IndexerHeadDim > 0 {
+		rowSlots := m.IndexerRowSlots
+		if rowSlots <= 0 {
+			rowSlots = 3 // llama.cpp default for a k-pooled indexer
+		}
+		shape.Indexer = KVLayerClass{
+			Layers:   m.IndexerLayers,
+			HeadDimK: m.IndexerHeadDim * rowSlots,
+			KVHeads:  1,
+			KOnly:    true,
+		}
+	}
+	return shape
 }
 
 // KVBytesPerToken — ЕДИНСТВЕННАЯ формула KV-cache на весь проект.

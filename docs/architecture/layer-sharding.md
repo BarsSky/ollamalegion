@@ -208,7 +208,7 @@ If `RPC0` is connected but has 0 layers — see the pitfalls below.
 | The master crashes with `SIGABRT: abort` + `signal arrived during cgo execution` | the node was recreated/killed **under a live model**: an RPC protocol break in llama.cpp = `abort()`; the abort arrives at the moment the socket breaks, BEFORE the watchdog tick (verified: the container restarts) | first unload the model (`keep_alive=0`, `/api/models/unload`), then touch the node. R114 removes the neighbouring class of crashes (see below) |
 | The sidecar shows `unhealthy` in `docker ps` while RPC works | the image's inherited HEALTHCHECK probes HTTP 18092 | in the donor's compose `healthcheck: disable: true` (already set) |
 | The split "works" but it did not get faster | the probe was on a **local** sidecar: both "devices" are the same card, this is a functional check | the §6 acceptance needs a real donor and a TTFT/tok/s measurement |
-| **The stand complains `version_unknown` on group nodes** | the node did not report the llama.cpp version (`buildInfo` is empty) | R114: the version is baked into the image (`ARG LLAMA_BUILD`) and goes into registration; in `deployments/.env` keep `CPPWORKER_LLAMA_BUILD` = `git -C c/llama.cpp rev-parse --short HEAD`. Different values on the master and the donor → `version_mismatch` (LevelError) in `POST /api/v1/placement/validate` |
+| **The stand complains `version_unknown` on group nodes** | the node did not report the llama.cpp version (`buildInfo` is empty) | R114: the version is baked into the image (`ARG LLAMA_BUILD`) and goes into registration; since R862 it cannot be set by env at all (`CPPWORKER_LLAMA_BUILD` is ignored), so `version_unknown` means the image was built without the `LLAMA_BUILD` build arg — rebuild it. Different baked values on the master and the donor → `version_mismatch` (LevelError) in `POST /api/v1/placement/validate` |
 
 ### 4.7 What remains
 
@@ -322,8 +322,9 @@ the node was working on 50055, and the master received a wrong `rpcServers` list
   the operator can shut it down.
 * The port is published by the node container, not by the balancer (a property of the host, as in R118).
 * The RPC protocol is sensitive to the llama.cpp commit: the node and the master must be from the same
-  build. The check is `llama_build`/`llama_build_env`/`llama_build_mismatch` in `/api/info`
-  (R167): a mismatch is now visible instead of dissolving into "the versions seem to match".
+  build. Since R862 the version is baked into the image (build arg `LLAMA_BUILD`) and the env is
+  ignored; the gate is R115/R486 (`version_mismatch` in `POST /api/v1/placement/validate`), and
+  `/api/info` shows `llama_build`/`llama_build_source` for diagnostics.
 
 ### Live check (2026-10-17)
 
@@ -451,3 +452,62 @@ servers passed is exactly the loss of the split.
 (recalculated when the number of devices changes). A node serves one connection —
 a short pause and a readiness check are set before loading, which reduces but does not
 eliminate the race when a client connects at the same time.
+
+## Explicit "master ↔ donor" bindings (R862, 2026-12-07)
+
+Before R862 the master's `rpcServers` composition was derived from roles: every node
+with role `donor` went to EVERY master, and with several `main` nodes the master was
+chosen by the lowest `id`. The operator saw "the role is set" but could not tell
+whose donor it was. R862 adds an explicit `master → []donor` map
+(`internal/balancer/rpc_bindings.go`):
+
+- a master's entry is the source of truth (an empty entry means "no donors"); one
+  donor serves one master; while the map is empty the old role-derived composition
+  applies; role `donor` remains a condition of participation;
+- the map is persisted in the `backend-bindings.json` sidecar
+  (`internal/runtimeoverrides/backend_bindings.go`) and restored at startup BEFORE
+  the roles;
+- the guard takes the donor addresses for the master's `rpcServers` from the map
+  (node readiness and address resolution are the same checks as before); the map
+  also refines the R304 donor index ("whose donor is this");
+- API — `GET/POST /api/v1/backends/bindings` with a `dryRun` plan and an apply
+  report; UI — the "Master ↔ donors binding" card on the "Backends" page. Full
+  rules, the rejection matrix and boundaries are in
+  [rpc-layout-rules.md](rpc-layout-rules.md) §6c; the contract is in
+  [../api/api.md](../api/api.md).
+
+**What a binding does NOT change.** How many layers move to the donor is still
+decided by llama.cpp from the context, window and KV; VRAM is not reserved in
+advance, and a shortage is visible in the apply report (`degraded`/`reason`).
+
+## R864: a skipped window reload is a success, not a 503
+
+The window reload (`nctx_reload`) is part of "apply profile / load model", and what
+the client gets on that path decides whether it repeats the turn. Live A10 archive
+(2026-12-07): the worker reported `loaded_n_ctx=131072` with `required=131072`, the
+reload was correctly skipped ("the window would not change"), but
+`internal/balancer/nctx_reload_do.go` returned an ERROR. The coordinator never
+learned the actual window (`known_n_ctx=0`), the R771 wait could not prove coverage —
+and the client got `503 + Retry-After` for a turn that could already be served. The
+client repeated the turn; from the outside this is "the model answers the same thing".
+
+Now a skipped reload is a success:
+
+```
+nctx_reload: окно уже покрывает цель — перезагрузка не нужна, запрос будет обслужен (R864)
+  backend=… plan_target_n_ctx=… effective_target_n_ctx=… loaded_n_ctx=…
+```
+
+- the actual window is recorded at the coordinator (`SetLastKnownNCtx`);
+- `LastKnownNCtx` is a PER-SLOT window, so the total window from the hints is
+  converted (`perSeqFromTotal` with the slot count);
+- the waiting request is replayed and served with the same answer, without a new
+  reload cycle;
+- regression test: `TestR864_WindowCoversTargetIsServedNot503`.
+
+Reading rule: a `503` with `Retry-After` for a turn whose requirement is already
+covered by the loaded window is a defect, not normal behaviour. Waiting details —
+[../operations/nctx-reload-wait-serve-r771.ru.md](../operations/nctx-reload-wait-serve-r771.ru.md);
+the "logical repeats" walkthrough —
+[../operations/history-and-repetition.ru.md](../operations/history-and-repetition.ru.md).
+

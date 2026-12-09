@@ -311,10 +311,10 @@ machines, so it could be neither written nor verified in a session without a sta
 
 | Layer | Artifact |
 |---|---|
-| Variables | `CPPWORKER_RPC_SERVERS` (`host:port,host:port`), `CPPWORKER_RPC_ENABLE`, `CPPWORKER_MAIN_GPU`, `CPPWORKER_LLAMA_BUILD` — parsing and validation: `cmd/cppworker/rpc_env.go` |
+| Variables | `CPPWORKER_RPC_SERVERS` (`host:port,host:port`), `CPPWORKER_RPC_ENABLE`, `CPPWORKER_MAIN_GPU` — parsing and validation: `cmd/cppworker/rpc_env.go` |
 | Config | `cppbackend.Config.RPCServers / RPCEnabled / LlamaBuild` |
 | Bridge | `bridge.ModelConfig.RPCServers` is filled in `LoadModelWithOpts` (`applyRPCServersR105`) |
-| Build version | `CPPWORKER_LLAMA_BUILD` → registration → `types.Backend.BuildInfo` → check of the RPC side compatibility in `POST /api/v1/placement/validate` (`version_mismatch`) |
+| Build version | The llama.cpp commit is baked into the image at build time (build arg `LLAMA_BUILD` → `-X pkg/version.LlamaCommit` and `/app/identity.json`) → registration → `types.Backend.BuildInfo` → check of the RPC side compatibility in `POST /api/v1/placement/validate` (`version_mismatch`). Since R862 the runtime env `CPPWORKER_LLAMA_BUILD` is ignored and cannot set this value |
 | Balancer | logical backend (group), `strategy: sharded`, routing to the master, fit over the SUM of the nodes — all done and covered by tests |
 
 Until the transport is built, an enabled RPC is **honestly logged as non-working**, both at
@@ -336,8 +336,11 @@ second machine is idle.
 4. **Diagnostics.** ✅ Every node is logged separately ("connected / NOT
    connected"); a llama.cpp build without RPC and unreachable nodes produce a
    clear message on stderr instead of a model-load timeout.
-5. **Version.** ⏳ Remaining: report the real llama.cpp commit from the runtime
-   (`CPPWORKER_LLAMA_BUILD` is still set by the image, not by the build itself).
+5. **Version.** ✅ Closed differently: since R486/R862 the llama.cpp commit/date and
+   the RPC protocol are baked into the image at build time (build args
+   `LLAMA_BUILD` / `LLAMA_BUILD_DATE` / `RPC_PROTO` → `-X pkg/version.*` and
+   `/app/identity.json`), so there is no runtime value to report and the env
+   `CPPWORKER_LLAMA_BUILD` is ignored.
 
 ### What has to be done in the packaging — DONE (2026-10-11)
 
@@ -348,7 +351,7 @@ second machine is idle.
   An important detail: the image has `ENTRYPOINT=/entrypoint.sh`, which always starts
   `./cppworker`, so the sidecar overrides the **entrypoint**, not `command`.
   The old `docker-compose.rpc.yml` (and `docker/rpcworker/Dockerfile`) was removed in R486: it was a scaffold of a different scheme and the `rpcworker:0.1.0-stub` image was never built. The working scheme is `ggml-rpc-server` inside the cppworker image, managed via `CPPWORKER_RPC_*` and balancer settings.
-- **Version:** ⏳ Remaining (see item 5 above).
+- **Version:** ✅ Baked into the image at build time (see item 5 above).
 
 ### Build pitfalls with RPC (verified on a live build, 2026-10-11)
 
@@ -629,6 +632,42 @@ To disable `rpc_coordinator` and return to standard mode:
 
 The scaffold in `Proxy.ServeHTTP` checks `IsRpcCoordinatorMode`; if
 `false`, the request flows through the normal proxy path unchanged.
+
+## Explicit "master ↔ donor" bindings (R862, 2026-12-07)
+
+The coordinator is not the only consumer of the donor list: the current layout is
+built by the balancer's layout guard, and since R862 the donor composition can be
+stated explicitly instead of being inferred from roles.
+
+Rules (`internal/balancer/rpc_bindings.go`): a master's entry in the
+`master → []donor` map is the source of truth (an empty entry means "no donors");
+one donor serves one master (the donor's `rpc-server` holds one connection);
+while the map is empty the composition is derived from roles exactly as before;
+role `donor` remains a condition of participation. The map is persisted in the
+`backend-bindings.json` sidecar (`internal/runtimeoverrides/backend_bindings.go`)
+and restored at startup BEFORE the roles.
+
+API: `GET/POST /api/v1/backends/bindings` (`internal/api/backend_bindings.go`):
+`GET` returns the saved bindings and per-node status (own RPC node
+`running`/`listening`/`reachable`, llama.cpp build, `rpcProto`, active streams);
+`POST` with `dryRun:true` returns the plan (`roleChanges`, `servers`, `excluded`,
+`warnings`, `rejected`) and changes nothing; `POST` with `dryRun:false` sets the
+roles, persists the binding, brings the donors' `rpc-server` up in the background
+and reports `applied[]` with `degraded`/`reason`. Structural rejections (unknown
+node, not `llama_cpp`, self-donor, donor already a master, different llama.cpp
+builds or RPC protocols) do not apply the binding at all; "the node has not
+reported yet" is a warning. UI: the "Master ↔ donors binding" card on the
+"Backends" page (check → confirmation → apply).
+
+The version pair used by the admission gate is unchanged: the llama.cpp commit and
+`RPC_PROTO` are baked into the image at build time (R862 — the runtime env
+`CPPWORKER_LLAMA_BUILD` is ignored), travel through registration and are compared by
+`internal/cppbackend/rpc_version_gate.go`. The same rule decides whether a donor may
+be bound at all.
+
+Full rules and the rejection matrix — [rpc-layout-rules.md](rpc-layout-rules.md) §6c;
+reload/503 semantics — [layer-sharding.md](layer-sharding.md) ("R864: a skipped
+reload is a success").
 
 ## See also
 

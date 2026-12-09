@@ -360,6 +360,7 @@ func TestIsReasoningModel(t *testing.T) {
 		{"deepseek-r1-distill-qwen-7b.Q4_K_M.gguf", true},
 		{"Kimi-K2-Thinking-Q4_K_M.gguf", true},
 		{"gemma-4-E4B-it-Q4_K_M.gguf", true},
+		{"Qwen4-35B-A3B-Q4_K_M.gguf", true},
 		{"seed-oss-36b.Q4_K_M.gguf", true},
 		// Без reasoning (исправлено Round 5 Fix 1: голый "qwen3"
 		// больше НЕ считается reasoning, т.к. Qwen3 выпускается в обоих

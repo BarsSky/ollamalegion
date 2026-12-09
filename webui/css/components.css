@@ -2970,12 +2970,207 @@
     border-top: 1px solid var(--border-subtle, var(--border));
 }
 #backendMergePanel .bm-actions .btn { min-width: 132px; }
+/* R862: у этого блока ПОТЕРЯЛСЯ селектор - объявления висели без правила, то есть
+   были мёртвым кодом (парсер отбрасывал их вместе с «}»). По набору свойств это
+   пустое состояние списка узлов (.bm-empty рисует backendsHtml), его и восстанавливаем. */
+#backendMergePanel .bm-empty {
     font-size: var(--font-size-sm);
     color: var(--text-muted);
     background: var(--glass-bg);
     border: 1px dashed var(--glass-border);
     border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-4);
 }
+/* R862 (2026-12-07): ЯВНАЯ СВЯЗКА «МАСТЕР → ДОНОРЫ» + СТАТУСЫ УЗЛОВ.
+   Требование владельца: «непонятно, что и как отрабатывает … переработать следует
+   сразу по варианту точного выбора принадлежности к мастеру донора … с явной
+   отбивкой с подтверждением и проверкой статуса узла, а также более комфортного
+   оформления». Здесь оформление двух новых карточек: ярлыки статусов, компактная
+   таблица доноров, панель подтверждения и панель результата. */
+#backendMergePanel .bm-roles,
+#backendMergePanel .bm-bindings {
+    display: block;
+    padding: var(--space-4) var(--space-5);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+}
+#backendMergePanel .bm-roles > strong,
+#backendMergePanel .bm-bindings > strong {
+    display: block;
+    margin-bottom: var(--space-1);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+#backendMergePanel .bm-roles > .bm-hint + .bm-hint,
+#backendMergePanel .bm-bindings > .bm-hint + .bm-hint {
+    margin-top: 2px;
+}
+#backendMergePanel .bm-subhead {
+    margin-top: var(--space-3);
+    margin-bottom: var(--space-1);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+/* Ярлыки статуса: цвет = смысл (работает / работает не полностью / не работает),
+   текст = причина. Одним «ок/не ок» оператор не отличал «процесс не запущен» от
+   «порт закрыт фаерволом» - а лечатся они по-разному. */
+#backendMergePanel .bm-chip {
+    display: inline-block;
+    margin: 0 4px 2px 0;
+    padding: 0 7px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-full, 9999px);
+    font-size: var(--font-size-xs);
+    line-height: 18px;
+    white-space: nowrap;
+}
+#backendMergePanel .bm-chip.is-ok {
+    color: var(--success, #22c55e);
+    background: var(--success-soft, rgba(74, 222, 128, 0.15));
+    border-color: transparent;
+}
+#backendMergePanel .bm-chip.is-warn {
+    color: var(--warning, #f59e0b);
+    background: var(--warning-soft, rgba(245, 158, 11, 0.15));
+}
+#backendMergePanel .bm-chip.is-bad {
+    color: var(--danger, #ef4444);
+    background: var(--danger-soft, rgba(248, 113, 113, 0.15));
+}
+#backendMergePanel .bm-chip.is-muted {
+    color: var(--text-muted);
+    background: var(--glass-bg);
+    border-color: var(--glass-border);
+}
+/* Таблица доноров: компактнее списка узлов (её читают построчно, а не изучают). */
+#backendMergePanel .bm-bind-table {
+    width: 100%;
+    margin-top: var(--space-3);
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+}
+
+/* R862.1: ОБЁРТКА СО СКРОЛЛОМ И ОТМЕНА table-layout:fixed.
+   Живой дефект со скриншота 2026-12-07: у таблиц 7 колонок, а `.gguf-mp-table`
+   задаёт `table-layout: fixed` и `width: 100%` - каждая колонка получала ~1/7
+   ширины карточки, длинный текст (сборка «74e7f44650 2026-12-03», чипы RPC)
+   вылезал из ячейки, а селект роли выезжал за границу карточки. Правило:
+   таблица НЕ ужимается ниже своей минимальной ширины, а панель прокручивается. */
+#backendMergePanel .bm-table-scroll {
+    width: 100%;
+    max-width: 100%;
+    margin-top: var(--space-3);
+    overflow-x: auto;
+    overflow-y: hidden;
+    /* Нижний отступ - чтобы скроллбар не наезжал на строки. */
+    padding-bottom: 2px;
+}
+#backendMergePanel .bm-roles-table,
+#backendMergePanel .bm-bind-table {
+    table-layout: auto;
+    width: 100%;
+    min-width: 880px;
+}
+#backendMergePanel .bm-roles-table th,
+#backendMergePanel .bm-roles-table td,
+#backendMergePanel .bm-bind-table th,
+#backendMergePanel .bm-bind-table td {
+    white-space: nowrap;
+    vertical-align: middle;
+}
+/* Селект роли - самая «широкая» ячейка: даём ей минимум и растягиваем контрол,
+   иначе браузер режет подпись «самодостаточный» до многоточия. */
+#backendMergePanel .bm-roles-table td:last-child {
+    min-width: 176px;
+}
+#backendMergePanel .bm-roles-table select {
+    width: 100%;
+    min-width: 160px;
+}
+#backendMergePanel .bm-table-scroll::-webkit-scrollbar { height: 8px; }
+#backendMergePanel .bm-table-scroll::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: var(--radius-full, 9999px);
+}
+#backendMergePanel .bm-bind-table th {
+    padding: 6px 8px;
+    text-align: left;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+#backendMergePanel .bm-bind-table td {
+    padding: 6px 8px;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border-subtle, var(--border));
+}
+#backendMergePanel .bm-bind-table tbody tr:hover { background: var(--border-subtle, rgba(0, 0, 0, 0.03)); }
+#backendMergePanel .bm-bind-table input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; }
+#backendMergePanel .bm-bind-master { max-width: 420px; }
+/* Блок подтверждения - «отбивка»: пока он не подтверждён, на сервер ничего не
+   уходит. Рамка с предупреждающим цветом слева, чтобы его нельзя было принять
+   за уже применённый результат. */
+#backendMergePanel .bm-bind-confirm {
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--warning, #f59e0b);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+}
+#backendMergePanel .bm-bind-confirm ul { margin: 4px 0 0; padding-left: 20px; }
+#backendMergePanel .bm-bind-servers,
+#backendMergePanel .bm-bind-changes,
+#backendMergePanel .bm-bind-warnings,
+#backendMergePanel .bm-bind-rejected { margin-top: var(--space-2); }
+#backendMergePanel .bm-bind-rejected { color: var(--danger, #ef4444); }
+#backendMergePanel .bm-bind-result {
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--success, #22c55e);
+    border-radius: var(--radius-md);
+    background: var(--bg-primary);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+}
+/* Деградация = раскладка работает не в том составе, который задал оператор.
+   Это НЕ успех: цвет меняется, чтобы «применено» нельзя было прочитать как «всё хорошо». */
+#backendMergePanel .bm-bind-result.is-degraded { border-left-color: var(--warning, #f59e0b); }
+#backendMergePanel .bm-bind-result-list { margin: 4px 0 0; padding-left: 20px; }
+#backendMergePanel .bm-bind-good { color: var(--success, #22c55e); }
+#backendMergePanel .bm-bind-bad { color: var(--warning, #f59e0b); }
+/* Расширенный ручной редактор группы: свёрнут и приглушён. Раньше он стоял на виду
+   вместе с ролями - на это и была жалоба «запутано разложение». */
+#backendMergePanel .bm-advanced {
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    background: var(--glass-bg);
+}
+#backendMergePanel .bm-advanced > summary {
+    cursor: pointer;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+#backendMergePanel .bm-advanced > summary:hover { color: var(--text-secondary); }
+#backendMergePanel .bm-advanced[open] > summary { margin-bottom: var(--space-2); }
+#backendMergePanel .bm-advanced[open] > .bm-field:first-of-type { margin-top: var(--space-2); }
 #backendMergePanel .bm-groups { margin-top: 12px; font-size: var(--font-size-sm); }
 #backendMergePanel .bm-groups ul { margin: 6px 0 0; padding-left: 20px; }
 #backendMergePanel .bm-applied { margin-top: 10px; font-size: var(--font-size-sm); }

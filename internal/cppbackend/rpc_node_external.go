@@ -44,6 +44,12 @@ func rpcNodeProbeExternal(addr string, timeout time.Duration) bool {
 	if err != nil {
 		return false
 	}
+	// R862: RST-закрытие (SO_LINGER=0) — иначе запись пробы остаётся в
+	// accept-очереди занятого rpc-server (backlog = 1) и следующие пробы
+	// висят до таймаута, объявляя живой узел мёртвым.
+	if tc, ok := conn.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
+	}
 	_ = conn.Close()
 	return true
 }

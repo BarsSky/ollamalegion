@@ -179,6 +179,23 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	if useLoadWithParams {
 		url = fmt.Sprintf("http://%s:%d/api/models/load-with-params", host, port)
 	}
+	// R861: невалидное расширенное значение — отказ ДО обращения к воркеру с
+	// внятным текстом. Без этой проверки ошибка вернулась бы из cppworker как
+	// «invalid JSON»/«unknown field» и выглядела бы как сбой транспорта.
+	if err := req.Advanced.Validate(); err != nil {
+		msg := fmt.Sprintf("advanced llama parameters: %v", err)
+		if lg := logger.Get(); lg != nil {
+			lg.Errorw("executeLlamaCppLoad: invalid advanced llama parameters",
+				"model", req.ModelName, "backend", backendID, "error", err)
+		}
+		return &ModelOpResult{
+			Success:   false,
+			Operation: req.Operation,
+			ModelName: req.ModelName,
+			BackendID: backendID,
+			Error:     msg,
+		}
+	}
 	body := buildLlamaCppLoadBody(req, overrideTensors, overrideTensorBufts, useLoadWithParams)
 	jsonBody, err := json.Marshal(body)
 	if err != nil {

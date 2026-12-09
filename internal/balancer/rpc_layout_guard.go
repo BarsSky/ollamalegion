@@ -69,6 +69,13 @@ func RPCNodeReachable(addr string, timeout time.Duration) bool {
 	if err != nil {
 		return false
 	}
+	// R862: RST-закрытие (SO_LINGER=0). rpc-server обслуживает одно соединение
+	// за раз и, пока модель держит сессию, не вызывает accept — запись от
+	// обычного close() осталась бы в его очереди (backlog = 1) навсегда, и
+	// следующие пробы висели бы до таймаута (живой узел выглядел мёртвым).
+	if tc, ok := conn.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
+	}
 	_ = conn.Close()
 	return true
 }
@@ -116,26 +123,20 @@ func (p *Proxy) rpcNodePort() int {
 }
 
 // layoutDonorServers — адреса узлов раскладки из ролей бэкендов (host:port).
+//
+// R862: это ПРЕЖНИЙ путь «все доноры всем мастерам». Он остаётся для тумблера
+// оператора RPC=on (там явного адресата нет по смыслу: оператор просит
+// раскладку как таковую) и как источник для мастера без явной связки.
+// Состав по конкретному мастеру считает layoutDonorServersForR862.
 func (p *Proxy) layoutDonorServers() []string {
 	var out []string
 	for _, b := range p.GetAllBackends() {
 		if strings.TrimSpace(b.Role) != types.BackendRoleDonor {
 			continue
 		}
-		host := strings.TrimSpace(b.Host)
-		if host == "" {
-			continue
-		}
-		// R171 (2026-10-17): у ВНЕШНЕГО узла порт не rpcNodePort, а тот, что
-		// сообщил воркер (CPPWORKER_RPC_EXTERNAL_ADDR). Раньше мастер получал
-		// host:50052 и стучался в пустоту (или в Docker-прокси без процесса).
-		// R350 (2026-10-31): но сообщённый адрес ПРОВЕРЯЕТСЯ — если он мёртв, а
-		// host записи бэкенда отвечает, берём host (см. rpcNodeAddrResolved).
-		if addr, _ := p.rpcNodeAddrResolved(&b, rpcNodeServeDialTimeout); addr != "" {
+		if addr := p.donorServerAddrR862(&b); addr != "" {
 			out = append(out, addr)
-			continue
 		}
-		out = append(out, fmt.Sprintf("%s:%d", host, p.rpcNodePort()))
 	}
 	sort.Strings(out)
 	return out
@@ -334,7 +335,9 @@ func (p *Proxy) EnsureRPCLayout(backendID string) (degraded bool, reason string)
 	} else {
 		switch role {
 		case types.BackendRoleMain:
-			wanted = p.layoutDonorServers()
+			// R862: состав берётся по ЯВНОЙ связке мастера (если она задана),
+			// иначе — прежний вывод из ролей. См. rpc_bindings.go, правила 1-3.
+			wanted = p.layoutDonorServersForR862(backendID)
 		case types.BackendRoleDonor:
 			// Донор — источник слоёв, а не потребитель: свою раскладку он не держит.
 			// Если она у него осталась с прежней роли (живой случай: узел был главным,
@@ -619,28 +622,43 @@ func (p *Proxy) EnsureRPCLayoutForAll() int {
 	// проходе (R118.2). Тик = 15 с, TTL = 10 с — оба условия держатся.
 	p.forgetRPCProbeCache()
 	changed := 0
-	for _, b := range p.GetAllBackends() {
+	all := p.GetAllBackends()
+
+	// R861: СНАЧАЛА поднять собственные узлы доноров, и только ПОТОМ раздавать
+	// адреса мастерам. Раньше порядок был обратный: мастер получал endpoint,
+	// которого ещё нет, и первая же генерация падала с «RPC-узел ... недоступен».
+	// Живой архив 2026-12-07: layout применён в 06:36, приказ донору на старт
+	// ушёл только в 07:00, а запросы в 06:40 уже отменялись.
+	for i := range all {
+		b := &all[i]
 		if strings.TrimSpace(b.Role) == "" {
 			continue
 		}
 		if b.Type != "" && b.Type != types.BackendTypeLlamaCpp {
 			continue
 		}
-		// R304: донор обязан держать ТОЛЬКО память мастера. Если у него всё же
-		// есть своя копия (осталась с прежней роли, загружена в обход или
-		// оператор включил исключение), это состояние называется в логе числами
-		// и именами. Выгружать чужую работу фоном нельзя: выгрузка оборвала бы
-		// идущий стрим — решение остаётся за оператором.
 		if mark := p.DonorMarkR304(b.ID); mark.Donor {
 			p.noteDonorOwnCopiesR304(b.ID, mark.OwnCopies)
+		}
+		if did, _ := p.EnsureRPCNodeServing(b.ID); did {
+			changed++
+		}
+	}
+
+	// Теперь раскладка. Гард сам отбросит донора, который ещё не подтвердил
+	// running+listening, поэтому мастер не получит мёртвый адрес.
+	for i := range all {
+		b := &all[i]
+		if strings.TrimSpace(b.Role) == "" {
+			continue
+		}
+		if b.Type != "" && b.Type != types.BackendTypeLlamaCpp {
+			continue
 		}
 		before := p.LayoutGuardStatus(b.ID)
 		p.EnsureRPCLayout(b.ID)
 		after := p.LayoutGuardStatus(b.ID)
 		if before.Enabled != after.Enabled || before.Degraded != after.Degraded {
-			changed++
-		}
-		if did, _ := p.EnsureRPCNodeServing(b.ID); did {
 			changed++
 		}
 	}

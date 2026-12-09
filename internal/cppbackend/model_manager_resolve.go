@@ -16,6 +16,17 @@ func (m *ModelManager) FindModelByPath(path string) (string, error) {
 	// Если путь абсолютный и файл существует
 	if filepath.IsAbs(path) {
 		if _, err := os.Stat(path); err == nil {
+			// R860: только shard. Абсолютный путь к обычному файлу вне modelsDir
+			// не должен подменяться одноимённой моделью из инвентаря.
+			if IsSplitGGUF(filepath.Base(path)) {
+				m.mu.RLock()
+				if meta, ok := m.ggufFiles[CanonicalGGUFFilename(path)]; ok && meta != nil {
+					first := meta.Path
+					m.mu.RUnlock()
+					return first, nil
+				}
+				m.mu.RUnlock()
+			}
 			return filepath.Base(path), nil
 		}
 		return "", fmt.Errorf("model file not found: %s", path)
@@ -54,6 +65,16 @@ func (m *ModelManager) FindModelByPath(path string) (string, error) {
 		}
 	}
 
+	// R860: имя может быть shard'ом (`...-00002-of-00002.gguf`) — ищем
+	// логическую модель по каноническому имени и всегда отдаём первую часть.
+	canonical := CanonicalGGUFFilename(path)
+	if !strings.HasSuffix(strings.ToLower(canonical), ".gguf") {
+		canonical += ".gguf"
+	}
+	if meta, ok := m.ggufFiles[canonical]; ok {
+		return meta.Path, nil
+	}
+
 	// Точное совпадение
 	if meta, ok := m.ggufFiles[path]; ok {
 		return meta.Path, nil
@@ -84,12 +105,34 @@ func (m *ModelManager) FindModelByPath(path string) (string, error) {
 
 // ResolveModelPath находит полный путь к модели
 func (m *ModelManager) ResolveModelPath(nameOrPath string) string {
-	// Проверяем, может это уже полный путь
+	// Проверяем, может это уже полный путь. Абсолютный путь к обычному файлу
+	// возвращаем как есть; shard split-модели нормализуем к первой части.
 	if filepath.IsAbs(nameOrPath) {
 		if _, err := os.Stat(nameOrPath); err == nil {
+			if IsSplitGGUF(filepath.Base(nameOrPath)) {
+				m.mu.RLock()
+				meta, ok := m.ggufFiles[CanonicalGGUFFilename(nameOrPath)]
+				m.mu.RUnlock()
+				if ok && meta != nil && meta.Path != "" {
+					return meta.Path
+				}
+			}
 			return nameOrPath
 		}
 	}
+
+	// R860: split GGUF — по имени shard'а возвращаем первую часть.
+	m.mu.RLock()
+	canonical := CanonicalGGUFFilename(nameOrPath)
+	if !strings.HasSuffix(strings.ToLower(canonical), ".gguf") {
+		canonical += ".gguf"
+	}
+	if meta, ok := m.ggufFiles[canonical]; ok && meta != nil {
+		first := meta.Path
+		m.mu.RUnlock()
+		return first
+	}
+	m.mu.RUnlock()
 
 	// Проверяем путь относительно modelsDir
 	candidate := filepath.Join(m.modelsDir, nameOrPath)

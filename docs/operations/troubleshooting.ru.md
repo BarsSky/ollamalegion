@@ -719,40 +719,154 @@ autotune: triggering async reload … kv_cache q4_0 → q8_0 (quality fix)
 
 ---
 
-## 2a. `llama_build_mismatch=true` в `/api/info` (env расходится с бинарём)
+## 2a. `llama_build_env_ignored=true` в `/api/info`: версия llama.cpp — только из образа (R862)
 
-**Что это значит.** Образ воркера печёт коммит llama.cpp в
-`CPPWORKER_LLAMA_BUILD_BAKED` (из того же исходника, что и `libllama`), а
-`CPPWORKER_LLAMA_BUILD` может быть переопределён на запуске (compose/`.env`).
-`/api/info` отдаёт три поля: `llama_build` (факт из бинаря), `llama_build_env`
-(намерение из env), `llama_build_mismatch` (они не совпали).
+**Что это значит.** С R862 версия llama.cpp (коммит, дата и версия протокола RPC)
+задаётся **только при сборке образа**: build-аргументы `LLAMA_BUILD` /
+`LLAMA_BUILD_DATE` / `RPC_PROTO` пекутся в образ как
+`ENV CPPWORKER_LLAMA_BUILD_BAKED` и в бинарь через ldflags
+(`-X pkg/version.LlamaCommit`). Воркер читает идентичность ИЗ ОБРАЗА
+(`pkg/version`), а не из рантайм-env, поэтому `CPPWORKER_LLAMA_BUILD` и
+`CPPWORKER_LLAMA_BUILD_DATE` на запуске **игнорируются**. Если они всё-таки
+заданы (compose/`.env`), в логе будет WARN
+`CPPWORKER_LLAMA_BUILD/_DATE заданы, но ИГНОРИРУЮТСЯ`, а `/api/info` отдаст
+`llama_build`/`llama_build_date` (что запечено в образ), `llama_build_source`
+(источник — запечённая идентичность, а не рантайм-env), `llama_build_env`
+(только если переменная задана), `llama_build_env_ignored=true` и
+`llama_build_mismatch=false`: переопределить версию на старте нельзя, и
+расхождение env ↔ образ на совместимость не влияет.
+RPC-совместимость по-прежнему проверяет отдельный гейт R115/R486 по запечённой
+паре «коммит + `RPC_PROTO`» (`internal/cppbackend/rpc_version_gate.go`).
 
-**Живой пример (второй стенд, архив 2026-11-16):**
-`llama_commit=b1b770d90`, `llama_build_env=0eadefebd`, `llama_build_mismatch=true`.
-На работу не влияет: RPC-совместимость проверяется отдельным гейтом R115/R486
-(узел с другим коммитом/proto просто не идёт в раскладку), а сам воркер собран
-на baked-коммите. Но при разборе архива это путает: в логе выглядит как «узел
-собран не на той версии».
+**Живой след (до R862).** В архиве второго стенда (2026-11-16) было
+`llama_build=b1b770d90` против `llama_build_env=0eadefebd` и
+`llama_build_mismatch=true` — ровно тот случай, который R862 убрал: `.env`
+переопределял версию, и панель показывала расхождение. Теперь такую строку в
+`.env` держать нельзя: `scripts/check-image-tags.ps1` падает, если в
+`deployments/.env` есть `CPPWORKER_LLAMA_BUILD` или `CPPWORKER_LLAMA_BUILD_DATE`
+(версия задаётся только при сборке образа). В `deployments/.env.example` и
+`deployments/docker-compose.stack.yml` этих переменных нет, в контейнер они не
+передаются.
 
-**Как исправить (операторская сторона, кода это не касается):**
+**Как исправить (операторская сторона):**
 
 ```bash
-# 1) какой коммит РЕАЛЬНО в образе и какой заявлен
-curl -s :18092/api/info | jq '{llama_commit, llama_build, llama_build_env, llama_build_mismatch}'
+# 1) что реально запечено в образ и что задано в env
+curl -s :18092/api/info | jq '{llama_build, llama_build_date, llama_build_source, llama_build_env, llama_build_env_ignored, llama_build_mismatch}'
 
-# 2) в deployments/.env привести LLAMA_BUILD к факту из образа (baked),
-#    либо пересобрать образ на нужном пине и обновить LLAMA_BUILD в .env;
-#    после правки — пересоздать сервис:
+# 2) убрать CPPWORKER_LLAMA_BUILD/_DATE из deployments/.env и пересоздать сервис:
 docker compose --profile full up -d cppworker-gpu
 
-# 3) проверить, что расхождение ушло
-curl -s :18092/api/info | jq '.llama_build_mismatch'   # ожидаем false
+# 3) версию меняет только пересборка образа на нужном пине c/llama.cpp:
+scripts/build-containers.ps1   # передаёт build-аргументы LLAMA_BUILD / LLAMA_BUILD_DATE / RPC_PROTO
 ```
 
-**Почему не правится в репозитории.** `LLAMA_BUILD`/`CUDA_BASE` и прочие
-значения стенда живут в `deployments/.env` (не версионируется); в репозитории
-пекётся только baked-факт (`docker/cppworker/Dockerfile.gpu`,
-`ENV CPPWORKER_LLAMA_BUILD_BAKED`).
+**Почему не правится в репозитории.** Значения стенда (`CUDA_BASE` и прочие)
+живут в `deployments/.env` (не версионируется); в репозитории пекётся только
+baked-факт (`docker/cppworker/Dockerfile.gpu`,
+`ENV CPPWORKER_LLAMA_BUILD_BAKED`). Legacy-путь: у старого образа без запечённой
+идентичности воркер всё ещё падает обратно на env-значение, но помечает его как
+legacy — такой образ надо пересобрать.
+
+## 2b. Логические повторы в ответах модели (R864)
+
+**Симптом.** Агент повторяет одни и те же чтения/команды, модель «отвечает то же
+самое», длинная сессия идёт рывками. До R864 это объяснялось тремя разными
+дефектами механики, а не настройками модели.
+
+**Диагностическая цепочка (по порядку, не перескакивая).**
+
+1. **Повтор запроса клиентом, а не «цикл» модели.** Ищите в логе балансера:
+
+   ```bash
+   docker logs loadbalancer 2>&1 | grep 'R758'
+   # R758: первый байт пришёл поздно — клиент может отвалиться по таймауту и повторить ход
+   #   first_byte_ms=68492 stage=upstream backend=... model=...
+   # R758: клиент ПОВТОРАЕТ тот же запрос (второй и следующий ответ модели — это
+   #   новая генерация по тому же телу) ... repeat_count=2 elapsed_sec=... last_status=503
+   ```
+
+   Если есть R758 — лечится ожиданием (очередь, окно, слои), а не «зацикливанием»:
+   см. [repeated-answers-r758.ru.md](repeated-answers-r758.ru.md). Числа повторов
+   без grep — `GET /api/v1/diag/summary` → секция `repeats`.
+
+2. **Детектор повторов и «слабые ходы».** Тот же `R758`-трекер считает повторы
+   ходов (`repeat_count`), а `R776` — повторы ВЫЗОВОВ инструмента:
+
+   ```
+   R776: инструмент вызывается повторно с теми же аргументами — цикл остановлен
+     signature=... repeat_count=3
+   ```
+
+   `R776` — единственный случай, когда балансер/воркер вмешивается в ответ:
+   третий одинаковый вызов не отдаётся клиенту, вместо него приходит обычный
+   `done=true` с объяснением.
+
+3. **`reasoning_sent=false` — модель не видит свой план.** В логе воркера:
+
+   ```
+   writeChatStreamResponseWithTools: reasoning отделён от ответа
+     reasoning_len=9400 content_len=... reasoning_echo=false reasoning_sent=false
+   ```
+
+   В живом архиве A10 так было **47 из 47** ходов: 9.4К символов размышлений (до
+   34.8К) не доходили ни до клиента, ни в историю. После R864 входная сторона
+   исправлена: если клиент вернул `thinking`/`reasoning`/`reasoning_content` в
+   истории, think-блок восстанавливается в промпте перед `content`. Эхо КЛИЕНТУ
+   по-прежнему opt-in (R470: Cline кладёт `thinking` в текст ответа).
+
+4. **`R838` — сжатие истории.** Ищите:
+
+   ```
+   R838: тела закрытых вызовов сжаты до стабильного дайджеста
+     messages_changed=... bytes_removed=... boundary=last_user_turn tool_results=kept_verbatim
+   ```
+
+   После R864 в строке ОБЯЗАНЫ быть `boundary=last_user_turn` и
+   `tool_results=kept_verbatim`: сжатие не заходит внутрь активной цепочки, а
+   результаты инструментов не вырезаются. Тела аргументов заменяются стабильным
+   дайджестом `[тело аргумента было передано инструменту: N символов, sha256=…]` —
+   без прежнего «получи заново», который и провоцировал повторные чтения. Если
+   `bytes_removed` растёт каждый ход при неизменной истории — смотрите
+   `CPPWORKER_HISTORY_COMPACT` и `CPPWORKER_PREFIX_STATE` (§3 в
+   [history-and-repetition.ru.md](history-and-repetition.ru.md)).
+
+5. **`503` от перезагрузки окна.** Живой архив A10: воркер сообщал
+   `loaded_n_ctx=131072` при `required=131072`, перезагрузка пропускалась, но
+   координатор не узнавал фактическое окно (`known_n_ctx=0`), ожидание R771 не
+   могло доказать покрытие — и клиент получал `503 + Retry-After` на ход, который
+   уже обслуживался. После R864 пропуск перезагрузки — **успех**:
+
+   ```
+   nctx_reload: окно уже покрывает цель — перезагрузка не нужна, запрос будет обслужен (R864)
+   ```
+
+   То есть `503` на уже покрытом окне — это дефект, а не норма; подробности —
+   [nctx-reload-wait-serve-r771.ru.md](nctx-reload-wait-serve-r771.ru.md).
+
+6. **`409 assistant_modified`.** Строка `R765: контекст расходится — запрос
+   отклонён (409)` с причиной в теле. На агентском ходу клиент дописывал свой
+   ответ ассистента (tool-call-эхо), и прежний строгий 409 заставлял его
+   пересобирать историю и повторять ход. После R864 для ходов с инструментами это
+   `warn`:
+
+   ```
+   R864: assistant-сообщение изменено на агентском ходу — обслуживаем без 409
+     (тело истории проверяется отдельно)   AcceptedBy=agent_tools_r864
+   ```
+
+   Строгий `409` остался для прозы — там расхождение действительно означает
+   подмену контекста.
+
+7. **Снимок стенда целиком.** `GET /api/v1/diag/bundle` — zip с
+   `summary.json` (в нём секция `repeats`), `balancer-logs.txt`, `flags.txt` и
+   архивами воркеров (`backends/<id>.bundle.zip`). Этого достаточно, чтобы
+   разобрать случай без переписки логов вручную.
+
+**Что НЕ реализовано.** Каноническая история сессии на сервере (вариант A) и
+keepalive в стриме на время удержания reasoning; полная передача reasoning клиенту
+остаётся opt-in. Подробнее — [history-and-repetition.ru.md](history-and-repetition.ru.md)
+§7.
 
 ## 3. ReloadLoopLimitError (HTTP 413)
 

@@ -320,6 +320,7 @@ var llamaCppLoadBodyKeys = []string{
 	"enableReasoning",
 	"overrideTensors",
 	"overrideTensorBufts",
+	"advanced",
 }
 
 // buildLlamaCppLoadBody собирает тело запроса на загрузку модели для cppworker.
@@ -369,6 +370,12 @@ func buildLlamaCppLoadBody(req ModelOpRequest, overrideTensors, overrideTensorBu
 	}
 	if req.EnableReasoning != nil {
 		body["enableReasoning"] = *req.EnableReasoning
+	}
+	// R861: расширенные llama.cpp-параметры профиля/запроса. Пустая карта не
+	// уходит: cppworker тогда берёт свои env/config-дефолты (см. тест
+	// TestLlamaCppLoadBody_Minimal).
+	if req.Advanced != nil && !req.Advanced.IsZero() {
+		body["advanced"] = req.Advanced
 	}
 	if useLoadWithParams {
 		body["overrideTensors"] = overrideTensors

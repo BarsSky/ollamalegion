@@ -112,9 +112,48 @@ func unreachableRPCServers(servers []string, timeout time.Duration) []string {
 // чтение упало. Возвращает true, если узел держит соединение молча (ждёт клиента)
 // либо что-то прислал сам.
 func rpcNodeAnswers(addr string, dialTimeout time.Duration) bool {
-	conn, err := net.DialTimeout("tcp", addr, dialTimeout)
+	// R862: повторы connect на ТАЙМАУТ.
+	//
+	// rpc-server обслуживает одно соединение за раз, а очередь listen у него
+	// равна 1 (`listen(sockfd, 1)`). Пока модель держит сессию, любая чужая
+	// проба занимает эту очередь; следующая проба (гейт, watchdog, балансер)
+	// остаётся сброшенным SYN и connect висит до таймаута. Одиночная попытка
+	// объявляла живой занятый узел мёртвым: живой прогон давал 503
+	// `rpc_node_unreachable` на каждый чат при здоровой раскладке.
+	//
+	// Отличие от реально мёртвого узла: там connect не удаётся и через повторы
+	// (порт закрыт — мгновенный отказ; хост недоступен — стабильный таймаут),
+	// поэтому три попытки с короткими паузами не ослабляют защиту: после них
+	// узел по-прежнему считается мёртвым.
+	const dialAttempts = 3
+	var conn net.Conn
+	var err error
+	for attempt := 0; attempt < dialAttempts; attempt++ {
+		conn, err = net.DialTimeout("tcp", addr, dialTimeout)
+		if err == nil {
+			break
+		}
+		if ne, ok := err.(net.Error); !ok || !ne.Timeout() {
+			return false // отказ (RST/ECONNREFUSED) — повторять нечего
+		}
+		if attempt < dialAttempts-1 {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
 	if err != nil {
 		return false
+	}
+	// R862: закрываем соединение RST (SO_LINGER=0), а не FIN.
+	//
+	// ЗАЧЕМ. Занятый rpc-server не вызывает accept, поэтому ЛЮБАЯ проба
+	// остаётся в его accept-очереди (backlog = 1). Обычный close() оставляет
+	// запись в очереди, слот заполняется НАВСЕГДА, и все следующие connect
+	// висят до таймаута: живой занятый узел выглядел мёртвым (живой прогон —
+	// каждый третий /api/chat получал 503 при здоровой раскладке).
+	// RST-закрытие убирает запись из очереди, слот остаётся свободным, и
+	// успешный connect означает «узел жив и слушает» даже когда он занят.
+	if tc, ok := conn.(*net.TCPConn); ok {
+		_ = tc.SetLinger(0)
 	}
 	defer conn.Close()
 
@@ -292,6 +331,15 @@ func (b *Backend) checkRPCNodesForInference() error {
 	if b == nil || !b.cfg.RPCEnabled || len(b.cfg.RPCServers) == 0 {
 		return nil
 	}
+	// R862: проба обязана быть, даже если модель уже держит сессию. Живой
+	// прогон доказал обе стороны:
+	//   - без пробы (skip «занятых» узлов) остановка rpc-server роняет мастер:
+	//     llama.cpp на мёртвом узле делает abort(), контейнер перезапускается;
+	//   - с «наивной» пробой занятый сервер выглядел мёртвым (connect висел из-за
+	//     listen backlog = 1, который занимают другие пробы) и каждый чат получал
+	//     503 при здоровой раскладке.
+	// Решение: пробуем всегда, но сама проба умеет отличать «занят» от «мёртв»
+	// (повторы connect на таймаут, см. rpcNodeAnswers).
 	bad := unreachableRPCServers(b.cfg.RPCServers, RPCHealthDialTimeout)
 	if len(bad) == 0 {
 		return nil

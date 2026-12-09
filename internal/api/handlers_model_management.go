@@ -8,6 +8,7 @@ import (
 
 	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/types"
 )
 
 // modelManageHandler — обрабатывает запросы к /api/v1/backends/{id}/models
@@ -67,6 +68,11 @@ type backendModelOpRequest struct {
 	OverrideTensorBufts []string `json:"overrideTensorBufts,omitempty"`
 	Insecure            bool     `json:"insecure,omitempty"`
 	Stream              bool     `json:"stream,omitempty"`
+	// R862 (2026-12-07): расширенные параметры llama.cpp — тот же класс
+	// расхождения, что описан выше (R66d): поле есть в ModelOpRequest и в
+	// cppworker, но HTTP-слой его не декодировал, и настройка терялась при
+	// загрузке из карточки модели.
+	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 }
 
 // toModelOpRequest — маппинг тела HTTP-запроса в ModelOpRequest.
@@ -87,6 +93,7 @@ func (req backendModelOpRequest) toModelOpRequest() balancer.ModelOpRequest {
 		UseMmap:             req.UseMmap,
 		FlashAttn:           req.FlashAttn,
 		BatchSize:           req.BatchSize,
+		Advanced:            req.Advanced,
 	}
 }
 

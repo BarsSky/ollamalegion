@@ -342,7 +342,15 @@ func applyLayoutEnvOverrides(cfgPtr *cppbackend.Config, log *zap.SugaredLogger) 
 	// cfg.LlamaBuild брался из CPPWORKER_LLAMA_BUILD, то есть гейт совместимости
 	// узлов раскладки (R115) сравнивал НАМЕРЕНИЕ оператора с намерением другого
 	// оператора: ошибка в .env отключала защиту молча.
+	//
+	// R862 (2026-12-07): env-переменные CPPWORKER_LLAMA_BUILD/_DATE больше НЕ
+	// влияют ни на cfg.LlamaBuild, ни на /api/info, ни на сравнение узлов.
+	// Оператор просил не держать версию llama.cpp в .env: при сборке она уже
+	// запечена в образ (build-arg LLAMA_BUILD + -X pkg/version.*), а рантайм-
+	// переопределение только путало («в .env одно, в образе другое»). Если
+	// переменные всё-таки заданы, честно пишем, что они игнорируются.
 	envVal := strings.TrimSpace(os.Getenv("CPPWORKER_LLAMA_BUILD"))
+	envDateVal := strings.TrimSpace(os.Getenv("CPPWORKER_LLAMA_BUILD_DATE"))
 	bakedLlama := strings.TrimSpace(version.LlamaCommit)
 	if bakedLlama != "" {
 		cfg.LlamaBuild = bakedLlama
@@ -350,25 +358,30 @@ func applyLayoutEnvOverrides(cfgPtr *cppbackend.Config, log *zap.SugaredLogger) 
 		// Старый образ без запечённого значения: остаётся прежний путь, но об
 		// этом честно пишем — иначе «совместимость» будет мнимой.
 		cfg.LlamaBuild = envVal
+		log.Warnw("cppworker: образ без запечённой идентичности llama.cpp — используется CPPWORKER_LLAMA_BUILD",
+			"legacy_env_llama_build", envVal,
+			"hint", "пересоберите образ scripts/build-containers.ps1: коммит/дата/RPC-протокол должны печься в образ")
 	}
-	// R167 (2026-10-17): env — это НАМЕРЕНИЕ, а не факт. Сверяем с коммитом,
-	// вшитым в бинарник, и говорим вслух, если они разошлись: узлы раскладки
-	// обязаны быть на одном коммите llama.cpp, иначе слои не поедут.
+	// R167 (2026-10-17): env раньше был НАМЕРЕНИЕМ, а не фактом; R862 оставляет
+	// его только диагностикой. Переменная хранится для /api/info
+	// (llama_build_env) и для предупреждения, что она ничего не меняет.
 	envLlamaBuildValue = envVal
 	// R486: версия протокола RPC — тоже факт образа, а не настройка стенда.
 	cfg.RPCProto = strings.TrimSpace(version.RPCProto)
-	if facts := currentLlamaBuildFacts(); !facts.Compatible {
-		log.Warnw(i18n.T("cppworker.main.llama_build_mismatch"),
-			"env_llama_build", facts.Env, "binary_llama_build", facts.Binary,
-			"hint", i18n.T("cppworker.main.llama_build_mismatch_hint"))
-	} else {
-		log.Infow("llama.cpp build info",
-			"env_llama_build", envLlamaBuildValue,
+	facts := currentLlamaBuildFacts()
+	if facts.EnvIgnored {
+		log.Warnw("CPPWORKER_LLAMA_BUILD/_DATE заданы, но ИГНОРИРУЮТСЯ: идентичность llama.cpp запечена в образ при сборке",
+			"env_llama_build", envVal, "env_llama_build_date", envDateVal,
 			"image_llama_build", bakedLlama,
 			"image_llama_build_date", strings.TrimSpace(version.LlamaDate),
-			"rpc_proto", strings.TrimSpace(version.RPCProto),
-			"source", factsLlamaBuildSourceR486())
+			"hint", "удалите CPPWORKER_LLAMA_BUILD/_DATE из deployments/.env и compose: версия задаётся только сборкой образа")
 	}
+	log.Infow("llama.cpp build info",
+		"image_llama_build", bakedLlama,
+		"image_llama_build_date", strings.TrimSpace(version.LlamaDate),
+		"rpc_proto", strings.TrimSpace(version.RPCProto),
+		"source", factsLlamaBuildSourceR486(),
+		"env_llama_build_ignored", facts.EnvIgnored)
 	if cfg.RPCEnabled {
 		// R108 (2026-10-12): предупреждение «транспорт не подключён» убрано.
 		//
@@ -385,6 +398,18 @@ func applyLayoutEnvOverrides(cfgPtr *cppbackend.Config, log *zap.SugaredLogger) 
 }
 
 func applyEnvOverrides(cfgPtr *cppbackend.Config, log *zap.SugaredLogger) {
+	// R862 (2026-12-07): тензорная раскладка/режим сплита (CPPWORKER_SPLIT_MODE,
+	// CPPWORKER_TENSOR_SPLIT, CPPWORKER_MAIN_GPU) применяются ДО снятия копии.
+	//
+	// ЖИВОЙ ДЕФЕКТ (найден локальным RPC-прогоном): applyLayoutEnvOverrides пишет
+	// прямо в *cfgPtr, а в конце этой функции стояло `*cfgPtr = cfg`, где cfg —
+	// копия, снятая РАНЬШЕ. Итог: в логе «applied CPPWORKER_SPLIT_MODE from env
+	// mode=1», а в /api/v1/cppworker/config — defaultSplitMode=0 (значение из
+	// cppworker-defaults.json). При сплите NONE llama.cpp оставляет из списка
+	// устройств только main_gpu, поэтому RPC-узел отбрасывался: в логе
+	// «RPC: устройств в раскладке 2», «список устройств передан (устройств 2)»,
+	// а все слои — на CUDA0 и предупреждение «раскладка НЕ применилась».
+	applyLayoutEnvOverrides(cfgPtr, log)
 	cfg := *cfgPtr
 	// Если --port не передан явно (равен default 18092), а CPPWORKER_PORT
 	// задан в env с отличным значением — применяем env.
@@ -466,7 +491,8 @@ func applyEnvOverrides(cfgPtr *cppbackend.Config, log *zap.SugaredLogger) {
 			"read_timeout", readTimeout.String())
 	}
 
-	applyLayoutEnvOverrides(cfgPtr, log)
+	// R862: applyLayoutEnvOverrides вызван в начале функции — здесь второй раз
+	// не нужен: он писал бы env-раскладку поверх правок этой функции и наоборот.
 	// R123 (2026-10-16, пункт 2 разбора стенда): УЗЕЛ РАСКЛАДКИ ВНУТРИ cppworker.
 	//
 	// Раньше донором был отдельный контейнер (deployments/docker-compose.rpc-node.yml:

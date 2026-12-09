@@ -89,13 +89,23 @@ async function snapshot(page) {
       usersSectionVisible: !!(users && users.style.display !== 'none'),
       // R225: активные сессии в том же разделе.
       sessionsRows: (function () {
-        var tb = document.getElementById('sessionsTableBody');
-        if (!tb) { return 0; }
-        // Плейсхолдер «Загрузка...» не считаем: у гостя список не грузится вовсе.
-        return Array.prototype.filter.call(tb.querySelectorAll('tr'), function (tr) {
-          var text = tr.textContent.trim();
-          return text !== '' && text.indexOf('Загрузка') < 0;
-        }).length;
+        // R865: активные сессии администратора живут в двух таблицах:
+        //   #sessionsTableBody     - сессии инференса (страница «Сессии»);
+        //   #authSessionsTableBody - сессии ВХОДА (раздел «Пользователи»).
+        // R225 проверяет видимость активных сессий администратору; после переноса
+        // сессий входа в раздел «Пользователи» первая таблица пуста без активных
+        // запросов к моделям - тест падал «строк: 0» при живом списке
+        // /api/v1/auth/sessions. Считаем обе.
+        var count = function (id) {
+          var tb = document.getElementById(id);
+          if (!tb) { return 0; }
+          // Плейсхолдер «Загрузка...» не считаем: у гостя список не грузится вовсе.
+          return Array.prototype.filter.call(tb.querySelectorAll('tr'), function (tr) {
+            var text = tr.textContent.trim();
+            return text !== '' && text.indexOf('Загрузка') < 0;
+          }).length;
+        };
+        return count('sessionsTableBody') + count('authSessionsTableBody');
       })(),
       bodyClass: document.body.className,
     };

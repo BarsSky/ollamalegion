@@ -53,6 +53,7 @@ var kvLayersArchs = map[string]bool{
 	"qwen35":    true,
 	"qwen35moe": true,
 	"qwen3next": true,
+	"qwen4exp":  true,
 }
 
 // KVHeadDimFor — размер головы K/V (в элементах):
@@ -179,6 +180,13 @@ type KVPlan struct {
 	// которых llama.cpp считает n_gpu_layers, поэтому слоты и единицы оффлоада
 	// обязаны совпадать: сторож — TestKVPlanSlotsMatchOffloadUnitsR760.
 	Slots int
+
+	// Indexer-кэш QSA (qwen4exp): один K-only ключ на QSA-слой, растёт с n_ctx.
+	// Хранится отдельно от Global: у него нет V, и в KVPlan.KVLayers() он не
+	// входит (это число attention-слоёв, а не слоёв indexer).
+	IndexerLayers   int
+	IndexerHeadDim  int
+	IndexerRowSlots int
 }
 
 // KVLayers — сколько всего слоёв держат кэш (глобальные + SWA).
@@ -211,7 +219,20 @@ func (p KVPlan) Shape() memfit.KVShape {
 		Global:    memfit.KVLayerClass{Layers: p.GlobalLayers, HeadDimK: k, HeadDimV: v, KVHeads: gHeads},
 		SWA:       memfit.KVLayerClass{Layers: p.SWALayers, HeadDimK: sk, HeadDimV: sv, KVHeads: sHeads},
 		SWAWindow: p.SWAWindow,
+		Indexer: memfit.KVLayerClass{
+			Layers:   p.IndexerLayers,
+			HeadDimK: p.IndexerHeadDim * p.indexerRowSlots(),
+			KVHeads:  1,
+			KOnly:    true,
+		},
 	}
+}
+
+func (p KVPlan) indexerRowSlots() int {
+	if p.IndexerRowSlots > 0 {
+		return p.IndexerRowSlots
+	}
+	return 3
 }
 
 // KVPerTokenBytes — «KV на токен» как СУММА по слоям: глобальные считаются
@@ -349,11 +370,13 @@ type KVPlanInput struct {
 	NextNPredictLayers       int // <arch>.nextn_predict_layers (MTP; KV не хранит)
 	FullAttentionInterval    int // <arch>.full_attention_interval (qwen35: каждый N-й — attention)
 	HasExplicitRecurrentList bool
+	ExplicitKVLayers         int    // число KV-слоёв из массива recurrent_layers (0 = неизвестно)
 	SharedKVLayers           int    // <arch>.attention.shared_kv_layers
 	SWAPattern               string // <arch>.attention.sliding_window_pattern ('1' = окно)
 	SWAWindow                int    // <arch>.attention.sliding_window
 	KeyLength                int    // <arch>.attention.key_length
 	ValueLength              int    // <arch>.attention.value_length
+	IndexerKeyLength         int    // <arch>.attention.indexer.key_length (Qwen4 QSA)
 	SWAKeyLength             int    // <arch>.attention.key_length_swa
 	SWAValueLength           int    // <arch>.attention.value_length_swa
 	NKvHeads                 int    // <arch>.attention.head_count_kv (max по массиву)
@@ -363,6 +386,31 @@ type KVPlanInput struct {
 	LoopCount     int
 	LoopCoreStart int
 	LoopCoreEnd   int
+}
+
+// qwen4Indexer* — QSA indexer cache. Only qwen4exp has it; the cache holds one
+// K-only head per QSA layer. The row keeps the per-token key and the pooled key
+// side by side (llama-memory-hybrid-idx.cpp: indexer_head_size * kpool_row,
+// default row = 3).
+func qwen4IndexerLayers(arch string, kvLayers, indexerKeyLength int) int {
+	if arch != "qwen4exp" || indexerKeyLength <= 0 {
+		return 0
+	}
+	return kvLayers
+}
+
+func qwen4IndexerHeadDim(arch string, indexerKeyLength int) int {
+	if arch != "qwen4exp" || indexerKeyLength <= 0 {
+		return 0
+	}
+	return indexerKeyLength
+}
+
+func qwen4IndexerRowSlots(arch string, indexerKeyLength int) int {
+	if arch != "qwen4exp" || indexerKeyLength <= 0 {
+		return 0
+	}
+	return 3
 }
 
 // kvPlanFor — построение раскладки. Здесь только ПРАВИЛА llama.cpp, арифметики
@@ -388,19 +436,26 @@ func kvPlanFor(in KVPlanInput) KVPlan {
 	physOf := layerMap.PhysicalOfVisit
 
 	// 2. Сколько слотов держат кэш и по какому правилу.
-	if kvLayersArchs[lower] && !in.HasExplicitRecurrentList {
-		// Гибридные модели (qwen35/qwen3next): KV хранят только attention-слои,
-		// окна у них нет.
-		layers, exact := KVLayersFor(in.Arch, in.NLayers, in.NextNPredictLayers,
-			in.FullAttentionInterval, in.HasExplicitRecurrentList)
+	if kvLayersArchs[lower] && (!in.HasExplicitRecurrentList || in.ExplicitKVLayers > 0) {
+		// Гибридные модели (qwen35/qwen3next/qwen4exp): KV хранят только
+		// attention-слои, окна у них нет. Если файл дал явный массив
+		// recurrent_layers, число false в нём — точный ответ (Qwen4: 10 из 40).
+		layers, exact := in.ExplicitKVLayers, in.ExplicitKVLayers > 0
+		if layers <= 0 {
+			layers, exact = KVLayersFor(in.Arch, in.NLayers, in.NextNPredictLayers,
+				in.FullAttentionInterval, in.HasExplicitRecurrentList)
+		}
 		return KVPlan{
-			GlobalLayers:   layers,
-			GlobalHeadDim:  in.KeyLength,
-			GlobalHeadDimV: in.ValueLength,
-			GlobalKVHeads:  in.NKvHeads,
-			Exact:          exact,
-			Source:         KVPlanSourcePlan,
-			Slots:          kvSlots,
+			GlobalLayers:    layers,
+			GlobalHeadDim:   in.KeyLength,
+			GlobalHeadDimV:  in.ValueLength,
+			GlobalKVHeads:   in.NKvHeads,
+			Exact:           exact,
+			Source:          KVPlanSourcePlan,
+			Slots:           kvSlots,
+			IndexerLayers:   qwen4IndexerLayers(lower, layers, in.IndexerKeyLength),
+			IndexerHeadDim:  qwen4IndexerHeadDim(lower, in.IndexerKeyLength),
+			IndexerRowSlots: qwen4IndexerRowSlots(lower, in.IndexerKeyLength),
 		}
 	}
 
@@ -529,11 +584,13 @@ func (m *GGUFModelMeta) kvPlanInputR707() KVPlanInput {
 		NextNPredictLayers:       m.NextNPredictLayers,
 		FullAttentionInterval:    m.FullAttentionInterval,
 		HasExplicitRecurrentList: m.HasRecurrentLayersKey,
+		ExplicitKVLayers:         m.ExplicitKVLayers,
 		SharedKVLayers:           m.SharedKVLayers,
 		SWAPattern:               m.SWAPattern,
 		SWAWindow:                m.SlidingWindow,
 		KeyLength:                m.KeyLength,
 		ValueLength:              m.ValueLength,
+		IndexerKeyLength:         m.IndexerKeyLength,
 		SWAKeyLength:             m.SWAKeyLength,
 		SWAValueLength:           m.SWAValueLength,
 		NKvHeads:                 m.NKvHeads,
@@ -566,11 +623,13 @@ func (h *GGUFHeaderInfo) KVPlan() KVPlan {
 		NextNPredictLayers:       h.NextNPredictLayers,
 		FullAttentionInterval:    h.FullAttentionInterval,
 		HasExplicitRecurrentList: h.HasRecurrentLayersKey,
+		ExplicitKVLayers:         h.ExplicitKVLayers,
 		SharedKVLayers:           h.SharedKVLayers,
 		SWAPattern:               h.SWAPattern,
 		SWAWindow:                h.SlidingWindow,
 		KeyLength:                h.KeyLength,
 		ValueLength:              h.ValueLength,
+		IndexerKeyLength:         h.IndexerKeyLength,
 		SWAKeyLength:             h.SWAKeyLength,
 		SWAValueLength:           h.SWAValueLength,
 		NKvHeads:                 h.NKvHeads,

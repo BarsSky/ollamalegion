@@ -124,24 +124,31 @@ func (c *NCtxReloadCoordinator) DoReload(
 		effectiveTarget = strategy.NCtx
 	}
 	if hints.WindowNCtx > 0 && effectiveTarget <= hints.WindowNCtx {
-		cur.err = fmt.Errorf(
-			"reload skipped: effective target n_ctx=%d does not exceed currently loaded n_ctx=%d "+
-				"(adaptive strategy clamped the target); window would not change",
-			effectiveTarget, hints.WindowNCtx)
-		logger.Get().Warnw(i18n.T("balancer.nctx_reload.reload_skipped_window_unchanged_warn"),
+		// R864 (2026-12-08): ЭТО НЕ ОШИБКА, А ДОКАЗАТЕЛЬСТВО, ЧТО ОКНО УЖЕ ЕСТЬ.
+		//
+		// Живой архив A10: воркер сообщал loaded_n_ctx=131072 и required=131072,
+		// перезагрузка пропускалась («окно не изменилось бы»), но балансер
+		// возвращал ошибку, координатор не узнавал фактическое окно
+		// (known_n_ctx=0), ожидание R771 не могло доказать покрытие — и клиент
+		// получал 503+Retry-After на ход, который уже можно было обслужить.
+		// Ретрай клиента давал «тот же ответ» = «логический повтор».
+		//
+		// Теперь пропуск означает success: фиксируем фактическое окно у
+		// координатора (это же значение сообщил воркер), ждущий запрос
+		// переигрывается, а не получает 503.
+		//
+		// LastKnownNCtx трактуется читателями как окно НА СЛОТ (R505), а
+		// hints.WindowNCtx — суммарное окно модели: пересчитываем.
+		perSeq := perSeqFromTotal(hints.WindowNCtx, normalizedSlotsR504(hints.Parallel))
+		c.SetLastKnownNCtx(backendID, perSeq)
+		logger.Get().Infow("nctx_reload: окно уже покрывает цель — перезагрузка не нужна, запрос будет обслужен (R864)",
 			"backend", backendID,
 			"model", modelName,
 			"plan_target_n_ctx", plan.NewNCtx,
-			"strategy_n_ctx", func() int {
-				if strategy != nil {
-					return strategy.NCtx
-				}
-				return 0
-			}(),
 			"effective_target_n_ctx", effectiveTarget,
 			"loaded_n_ctx", hints.WindowNCtx,
 			"reason", i18n.T("balancer.nctx_reload.reload_skipped_reason"))
-		return cur.err
+		return nil
 	}
 
 	payloadMap := map[string]interface{}{

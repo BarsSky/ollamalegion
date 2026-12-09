@@ -44,6 +44,14 @@ type GGUFHeaderInfo struct {
 	NextNPredictLayers    int  `json:"nextnPredictLayers,omitempty"`    // *.nextn_predict_layers (MTP)
 	FullAttentionInterval int  `json:"fullAttentionInterval,omitempty"` // *.full_attention_interval
 	HasRecurrentLayersKey bool `json:"hasRecurrentLayersKey,omitempty"` // в файле есть явный список рекуррентных слоёв
+	// ExplicitKVLayers — число attention-слоёв из явного массива
+	// <arch>.attention.recurrent_layers (0 = массив не разобран). Для Qwen4
+	// (qwen4exp) это 10 QSA-слоёв из 40; без числа KV считался бы по всем 40.
+	ExplicitKVLayers int `json:"explicitKvLayers,omitempty"`
+	// IndexerKeyLength — ширина одной головы K в QSA indexer-кэше Qwen4
+	// (<arch>.attention.indexer.key_length). Кэш хранит только K и растёт с
+	// контекстом, поэтому без него KV Qwen4 занижается.
+	IndexerKeyLength int `json:"indexerKeyLength,omitempty"`
 
 	// R705 (2026-11-24): источник HeadDimK/HeadDimV (bridge.HeadDimSourceGGUF |
 	// HeadDimSourceComputed | ""). НЕ читается из файла: выставляется резолвером —
@@ -127,6 +135,8 @@ var ggufFieldSuffixes = []string{
 	// чтобы раскладка не зависела от версии конвертера.
 	".loop.start",
 	".loop.end",
+	// Qwen4 QSA: отдельный K-only indexer-кэш, растущий с контекстом.
+	".attention.indexer.key_length",
 }
 
 // isLoopSchemaKeyR712 — ключ канонической loop-схемы (*.loop.start /
@@ -154,7 +164,7 @@ func isLoopSchemaKeyR712(key string) bool {
 // мог подобрать окно по метаданным (n_ctx оставался на профиле/дефолте), а
 // gguf_max_context в /api/models был нулевым.
 var ggufModelArchs = []string{
-	"llama", "qwen2", "qwen3", "qwen3moe", "qwen3next", "qwen35", "qwen35moe",
+	"llama", "qwen2", "qwen3", "qwen3moe", "qwen3next", "qwen35", "qwen35moe", "qwen4exp",
 	"gemma2", "gemma4", "gemma3",
 	"starcoder2", "gpt_bigcode", "falcon", "mpt", "phi3", "bert", "nemotron",
 	"inkling2", "inkling2_loop",
@@ -399,6 +409,13 @@ func readGGUFHeaderInfo(path string) (*GGUFHeaderInfo, error) {
 			// число KV-слоёв считается верхней оценкой с exact=false (kv_layers.go).
 			if strings.HasSuffix(key, ".attention.recurrent_layers") {
 				info.HasRecurrentLayersKey = true
+				// R860 (Qwen4): массив 'true' = recurrent (GDN), 'false' = QSA
+				// с KV. Число false — точное число KV-слоёв (40 -> 10), иначе
+				// план считал бы KV по всем 40 слоям.
+				if pattern, ok := readGGUFBoolArray(br, elemType, arrLen); ok {
+					info.ExplicitKVLayers = strings.Count(pattern, "0")
+					continue
+				}
 			}
 			// R700 (2026-11-23): <arch>.attention.head_count / head_count_kv у
 			// новых архитектур приходят МАССИВОМ (по элементу на слой) — так
@@ -502,6 +519,9 @@ func readGGUFHeaderInfo(path string) (*GGUFHeaderInfo, error) {
 //	13 = LoopCount           (.num_loops)                   // R707: визиты loop-схемы
 //	14 = LoopCoreStart       (.loop.core_start / .loop.start)
 //	15 = LoopCoreEnd         (.loop.core_end / .loop.end)
+//	16 = .loop.start (canonical; handled by isLoopSchemaKeyR712)
+//	17 = .loop.end   (canonical; handled by isLoopSchemaKeyR712)
+//	18 = IndexerKeyLength    (.attention.indexer.key_length) // Qwen4 QSA
 func ggufSetField(info *GGUFHeaderInfo, fieldIndex, value int) {
 	switch fieldIndex {
 	case 0:
@@ -536,6 +556,8 @@ func ggufSetField(info *GGUFHeaderInfo, fieldIndex, value int) {
 		info.LoopCoreStart = value
 	case 15:
 		info.LoopCoreEnd = value
+	case 18:
+		info.IndexerKeyLength = value
 	}
 }
 

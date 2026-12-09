@@ -355,6 +355,9 @@ type RPCNodeReport struct {
 	Role string `json:"role,omitempty"`
 	// Wanted — должен ли узел быть поднят по роли (истина только для донора).
 	Wanted bool `json:"wanted"`
+	// Known — воркер вообще отчитался о собственном узле. false = данных нет
+	// (узел ещё не опрашивался), и это НЕ то же самое, что «узел не поднят».
+	Known bool `json:"known"`
 	// Enabled/Running/Listening — что сообщает сам воркер: желание, процесс, порт.
 	Enabled   bool `json:"enabled"`
 	Running   bool `json:"running"`
@@ -385,6 +388,7 @@ func (p *Proxy) RPCNodeReport(backendID string) RPCNodeReport {
 	if p.metricsMgr != nil {
 		p.metricsMgr.mu.RLock()
 		if lm := p.metricsMgr.llamaMetrics[backendID]; lm != nil && lm.RPCNode != nil {
+			rep.Known = true
 			rep.Enabled = lm.RPCNode.Enabled
 			rep.Running = lm.RPCNode.Running
 			rep.Listening = lm.RPCNode.Listening

@@ -1796,6 +1796,9 @@ window.I18N_EN = {
   "settings.profiles.invalid_n_ctx": "n_ctx must be in [256, 262144]",
   "settings.profiles.advanced_toggle_show": "Show advanced",
   "settings.profiles.advanced_toggle_hide": "Hide advanced",
+  // R862: extended llama.cpp parameter errors (n_ubatch/load_mode/rope…).
+  "settings.profiles.advanced_invalid": "Advanced parameters: ",
+  "settings.profiles.advanced_module_missing": "Advanced settings module failed to load — reload the page (Ctrl+F5).",
 
   // ===== gguf Settings tab — backend options (per-backend cppworker) =====
   "gguf.backend_options_title": "Backend load options (this cppworker)",
@@ -2541,7 +2544,7 @@ window.I18N_EN = {
   "monitor.mediaRequests.rejected": "Rejected by gate",
 
   "merge.title": "Backend merge",
-  "merge.hint": "Pick two or more nodes, assign the master and check the split before applying. Nothing is saved until you press Apply.",
+  "merge.hint": "Work order: assign node roles, then bind the master to its donors — that binding defines the split. Every action is checked first (node status and plan), and only an explicit confirmation sends it to the server.",
   // R175: node-list column headers (without them the block read as loose labels).
   "merge.col.node": "Node",
   "merge.col.host": "Host",
@@ -2554,12 +2557,65 @@ window.I18N_EN = {
                 "merge.role.standalone": "standalone",
                 // R770 (2026-11-26): "Backend roles" table — name/IP/type + role + "Apply".
   "merge.roles.title": "Backend roles",
-  "merge.roles.hint": "Choose a role for every node and press Apply: the balancer remembers the status. Which donor gives its memory to which main is decided by the balancer itself. If a node is generating, the role change is deferred until it finishes — running work is never interrupted.",
+  "merge.roles.hint": "Choose a role for every node and press Apply: the balancer remembers the status. The role only says whether a node may receive requests; which master a donor lends memory to is set EXPLICITLY in the master ↔ donor binding below — the balancer does not decide that for you. If a node is generating, the role change is deferred until it finishes — running work is never interrupted.",
   "merge.roles.pending": "waiting for the generation to finish: role \"{role}\", streams {streams}, ~{left} s left",
   "merge.roles.nothing": "Nothing changed — pick a different role",
   "merge.roles.applied": "nodes applied: {count}",
   "merge.roles.deferred": "deferred until the generation ends: {count}",
   "merge.roles.rejected": "not applied: {count}",  "merge.roleFailed": "Failed to save backend role — see balancer log",
+  // R862 (2026-12-07): NODE STATUS inside the roles table — "what actually runs".
+  // rpcNode.known = false means the node has not reported yet; that is not an error.
+  "merge.nodes.title": "Node status",
+  "merge.nodes.hint": "Status snapshot per node: whether the RPC node runs, whether the port listens and whether it is reachable from the balancer. Roles are changed here too and sent by the Apply button.",
+  "merge.nodes.col.state": "State",
+  "merge.nodes.col.rpc": "RPC node",
+  "merge.nodes.rpcUnknown": "no report yet",
+  "merge.nodes.rpcRunning": "running",
+  "merge.nodes.rpcStopped": "stopped",
+  "merge.nodes.rpcListening": "port listening",
+  "merge.nodes.rpcPortClosed": "port closed",
+  "merge.nodes.rpcReachable": "reachable",
+  "merge.nodes.rpcUnreachable": "unreachable",
+  "merge.nodes.col.build": "Build",
+  "merge.nodes.statusHealthy": "online",
+  "merge.nodes.statusOffline": "offline",
+  "merge.nodes.statusOther": "other",
+  // R862: EXPLICIT master → donors binding — the primary flow. The operator names a
+  // master and its donors; status/plan check runs BEFORE writing, and writing happens
+  // only after an explicit confirmation.
+  "merge.bindings.title": "Master ↔ donor binding",
+  "merge.bindings.hint": "Pick a master and tick the donors that lend it memory. This binding is explicit: the balancer picks nothing for you. Press Check status and plan first, then confirm — only then is the layout applied.",
+  "merge.bindings.master": "Master",
+  "merge.bindings.masterPlaceholder": "pick a master",
+  "merge.bindings.noMaster": "No master assigned: pick any node — the server promotes it to master when the binding is applied.",
+  "merge.bindings.promote": "becomes master",
+  "merge.bindings.col.pick": "Pick",
+  "merge.bindings.col.boundTo": "Bound to",
+  "merge.bindings.check": "Check status and plan",
+  "merge.bindings.apply": "Apply binding",
+  "merge.bindings.planTitle": "Binding plan — nothing applied yet",
+  "merge.bindings.planServers": "Addresses the master will receive",
+  "merge.bindings.planRoleChanges": "Role changes",
+  "merge.bindings.planWarnings": "Warnings",
+  "merge.bindings.planRejected": "Rejected",
+  "merge.bindings.planEmpty": "empty",
+  "merge.bindings.confirm": "Confirm and apply",
+  "merge.bindings.cancel": "Cancel",
+  "merge.bindings.stale": "Plan is stale — check again",
+  "merge.bindings.checking": "Checking status and plan…",
+  "merge.bindings.applying": "Applying binding…",
+  "merge.bindings.checkFailed": "Check failed — see the balancer log",
+  "merge.bindings.applyFailed": "Failed to apply the binding — see the balancer log",
+  "merge.bindings.resultTitle": "Apply result",
+  "merge.bindings.appliedOk": "master {master}: layout applied, nodes in the layout {count}",
+  "merge.bindings.appliedDegraded": "master {master}: layout DEGRADED — reason: {reason}",
+  "merge.bindings.deferredItem": "{backend}: role \"{role}\" deferred until the generation ends (streams: {streams})",
+  "merge.bindings.nothingToApply": "Nothing to apply: pick a master and tick donors",
+  "merge.bindings.free": "free",
+  "merge.bindings.boundToOther": "bound to {master} (another master)",
+  "merge.bindings.advancedTitle": "Manual group layout (advanced)",
+  "merge.bindings.advancedHint": "Manual tool: model, nodes, strategy, check and write the rule. For everyday work the master ↔ donor binding above is enough.",
+  "merge.bindings.statusAt": "status snapshot: {at}",
   // R250 (2026-10-28): the "do not use this backend" toggle in the node table.
   // A disabled node stays in the list (otherwise it cannot be re-enabled) but gets
   // no requests and cannot join a merge group.

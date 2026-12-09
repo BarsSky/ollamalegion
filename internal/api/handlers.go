@@ -151,6 +151,17 @@ type BackendRolesStore interface {
 	SaveBackendRoles(map[string]string) error
 }
 
+// BackendBindingsStore — R862 (2026-12-07): НЕОБЯЗАТЕЛЬНАЯ часть хранилища —
+// персист ЯВНОЙ связки «мастер → доноры» (оператор выбрал, какой донор какому
+// мастеру принадлежит, вместо вывода из ролей).
+//
+// Отдельный интерфейс по той же причине, что и BackendRolesStore: реализация и
+// тестовые дубли не обязаны знать про связки, проверка — type-assert'ом.
+type BackendBindingsStore interface {
+	LoadBackendBindings() (map[string][]string, bool, error)
+	SaveBackendBindings(map[string][]string) error
+}
+
 // SetOverridesStore — устанавливает persistent runtime overrides store.
 // nil = оверрайды отключены (по умолчанию для dev-режима).
 // baseSnapshot — snapshot LlamaCppConfig из config.json ДО применения override.
@@ -158,6 +169,10 @@ type BackendRolesStore interface {
 func (s *Server) SetOverridesStore(store OverridesStore, baseSnapshot *types.LlamaCppConfig) {
 	s.overridesStore = store
 	s.baseLlamaCpp = baseSnapshot
+	// R862: связки «мастер → доноры» — операторское решение того же рода.
+	// Поднимаем ДО ролей: restoreBackendRoles сразу прогоняет гард раскладки, и
+	// без связок он успел бы раздать мастеру всех доноров «по старым правилам».
+	s.restoreBackendBindings()
 	// R118: сразу поднимаем сохранённые роли бэкендов — иначе после перезапуска
 	// балансера они терялись (config.json readonly, запись пересобирается агентом).
 	s.restoreBackendRoles()

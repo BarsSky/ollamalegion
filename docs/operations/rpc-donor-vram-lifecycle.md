@@ -47,7 +47,9 @@ loads (it serves one connection at a time), which looked like "the layout broke,
 layers went to the local card".
 
 The patch lives in `docker/cppworker/patches/0001-rpc-tcp-keepalive.patch` and is
-applied at build time to the `c/llama.cpp` submodule (pin - `CPPWORKER_LLAMA_BUILD`).
+applied at build time to the `c/llama.cpp` submodule (the pin is the submodule
+commit, baked into the image by the build arg `LLAMA_BUILD`; since R862 there is
+no runtime env `CPPWORKER_LLAMA_BUILD` to set it).
 
 ### What R215 changed
 

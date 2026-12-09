@@ -879,7 +879,12 @@
             // отправлялись — сохранение профиля из UI теряло авто-режим, и
             // профиль превращался в жёсткий потолок contextLength (32768).
             contextLengthAuto: !!profile.contextLengthAuto,
-            contextLengthMax: profile.contextLengthMax || 0
+            contextLengthMax: profile.contextLengthMax || 0,
+            // R861 (2026-12-07): расширенные параметры llama.cpp (объект
+            // snake_case из профиля: n_ubatch, load_mode, kv_unified, rope/yarn…).
+            // null/undefined = не заданы; форма в этом случае показывает
+            // «не задано» и не отправляет ключи.
+            advanced: (profile.advanced && typeof profile.advanced === 'object') ? profile.advanced : null
             // R401 (2026-11-05): primary из профиля больше не читается — флаг
             // отключён на сервере и снимается при сохранении (см. readWizardState).
         };
@@ -921,6 +926,13 @@
         // Отправляем false, чтобы старый флаг снимался при сохранении
         // (мерж-семантика: отсутствие поля = «не менять»).
         body.primary = false;
+        // R861 (2026-12-07): расширенные параметры llama.cpp. Отправляем ВСЕГДА,
+        // когда элемент формы был на странице: {} = «снять настройки» (вернуть
+        // дефолты), непустой объект = заменить целиком. Так настройку можно и
+        // задать, и убрать — раньше снять её через UI было нельзя.
+        if (state.advanced !== null && state.advanced !== undefined) {
+            body.advanced = state.advanced;
+        }
         return body;
     }
 
@@ -1061,6 +1073,13 @@
                             </select>
                             <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.enable_reasoning_help', 'Включает soft+native thinking для этой модели (gemma-4, deepseek-r1, qwen3-thinking). «Наследовать» = взять из «настроек по умолчанию для новых моделей», а если и там не задано — из env контейнера cppworker. Значение применяется при следующей загрузке и по кнопке «Применить (reload)».'))}</div>
                         </div>
+                        <!-- R861 (2026-12-07): расширенные параметры llama.cpp.
+                             Поля рисует cppworker-advanced.js (одна схема на UI и
+                             сервер): n_ubatch, load_mode, offload_kqv, op_offload,
+                             kv_unified, swa_full, no_perf, n_rs_seq, ctx_type,
+                             pooling_type, rope/yarn. До R861 их можно было
+                             поменять только правкой config.json/пересборкой образа. -->
+                        <div id="wizAdvancedLlama"></div>
                         <!-- R106c (2026-10-12): per-model ТАЙМАУТЫ УБРАНЫ.
                              Договорённость оператора: работа идёт ПО СОСТОЯНИЮ
                              (загрузка/ошибка/готовность), а не по «эфимерному
@@ -1082,6 +1101,19 @@
         // Без этого badge показывает "AUTO" (HTML default) даже если state.numGpuLayers = 0.
         if (typeof Utils !== 'undefined' && Utils.updateGpuLayersBadge) {
             Utils.updateGpuLayersBadge('wizNumGpuLayers', 'wizNumGpuLayersBadge');
+        }
+        // R861: поля расширенных параметров llama.cpp рисует отдельный модуль
+        // (cppworker-advanced.js) — одна схема для UI и сервера. Если модуль не
+        // загрузился (кэш старой страницы), форма остаётся работоспособной:
+        // просто без дополнительных полей, а advanced не отправляется.
+        const advContainer = overlay.querySelector('#wizAdvancedLlama');
+        if (advContainer && window.CppWorkerAdvanced) {
+            window.CppWorkerAdvanced.render(advContainer, state.advanced);
+        } else if (advContainer) {
+            advContainer.innerHTML = '<div class="ctx-help">' +
+                escapeHtml(I18N.t('settings.profiles.advanced_module_missing',
+                    'Модуль расширенных настроек не загрузился — обновите страницу (Ctrl+F5).')) +
+                '</div>';
         }
         // Закрытие по клику на оверлей
         overlay.addEventListener('click', e => {
@@ -1202,7 +1234,12 @@
             // R401 (2026-11-05): primary отключён. Галочки в форме больше нет,
             // поэтому при сохранении флаг всегда снимается — старые профили
             // очищаются при первом же редактировании.
-            primary: false
+            primary: false,
+            // R861: расширенные параметры llama.cpp из формы. Пустой объект =
+            // «все поля пусты» → снять настройки (сервер поймёт {} именно так).
+            advanced: (window.CppWorkerAdvanced && overlay.querySelector('#wizAdvancedLlama'))
+                ? window.CppWorkerAdvanced.read(overlay)
+                : null
         };
     }
 
@@ -1241,6 +1278,16 @@
         }
         // R106c (2026-10-12): валидация таймаутов удалена вместе с полями
         // (в форме их больше нет — работа идёт по состоянию, а не по времени).
+        // R861: расширенные параметры llama.cpp — та же валидация, что на
+        // сервере (pkg/types.LlamaAdvanced.Validate). Ошибку показываем до
+        // отправки: иначе сервер ответит 400 и профиль не сохранится.
+        if (state.advanced && window.CppWorkerAdvanced) {
+            const advCheck = window.CppWorkerAdvanced.validate(state.advanced);
+            if (!advCheck.ok) {
+                showToast('error', I18N.t('settings.profiles.advanced_invalid', 'Расширенные параметры: ') + advCheck.error);
+                return false;
+            }
+        }
         return true;
     }
 

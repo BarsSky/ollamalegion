@@ -142,6 +142,34 @@ type GenerationParams struct {
 	ReasoningStartText string
 	ReasoningEndText   string
 	ReasoningForceText string
+
+	// Grammar — R862 (2026-12-07): GBNF-грамматика структурированного вывода.
+	//
+	// ЗАЧЕМ. Агенты просят JSON/tool-call и раньше получали свободный текст:
+	// поле grammar принималось HTTP-слоем, но в C-мост не доходило. С b12969 в
+	// llama.cpp есть llama_sampler_init_grammar, поэтому грамматика применяется
+	// как первый фильтр цепочки сэмплеров (после penalties, до top_k).
+	//
+	// Пустая строка = без грамматики (прежнее поведение). Корневой символ
+	// фиксирован — "root", как в llama-server.
+	Grammar string
+
+	// LogitBias — R862 (2026-12-07): смещения логитов для конкретных токенов
+	// (OpenAI `logit_bias`: {"<token_id>": bias}). Пусто = без смещений.
+	//
+	// ЗАЧЕМ. Клиенты (Cline, OpenAI SDK) присылают logit_bias, но мост его не
+	// знал: значение терялось на cgo-границе, и запретить/усилить токен было
+	// нельзя. В b12969 есть llama_sampler_init_logit_bias — смещения реально
+	// применяются первым фильтром цепочки.
+	LogitBias []LogitBias
+}
+
+// LogitBias — одна пара «токен → смещение логита» (R862).
+// Token — id токена словаря модели; Bias — добавка к логиту (OpenAI: [-100,100],
+// -100 фактически запрещает токен).
+type LogitBias struct {
+	Token int32
+	Bias  float32
 }
 
 // DefaultGenerationParams возвращает параметры по умолчанию
@@ -188,6 +216,7 @@ type ModelConfig struct {
 	ModelPath     string    // путь к GGUF файлу
 	NContext      int       // размер контекста (4096)
 	NBatch        int       // размер батча (512)
+	NUbatch       int       // микро-батч (0 = llama.cpp default)
 	NThreads      int       // потоков CPU (0 = auto)
 	NThreadsBatch int       // потоков для батча (0 = auto)
 	NGPULayers    int       // слоёв на GPU (-1 = все, 0 = CPU)
@@ -221,6 +250,19 @@ type ModelConfig struct {
 	// 0 = дефолт cppworker (=1). >0 = multi-slot batched generation.
 	// Требует больше VRAM (KV-cache × parallel слотов).
 	NParallel int
+	// R861: advanced llama.cpp model/context knobs. Int values use -1 for
+	// "unset" where 0 is meaningful; 0 means llama.cpp default for sizes.
+	LoadMode         int
+	OffloadKQV       int
+	OpOffload        int
+	KVUnified        int
+	SWAFull          int
+	NoPerf           int
+	NRsSeq           int
+	CtxType          int
+	PoolingType      int
+	RopeScalingType2 int
+	YarnOrigCtx      int
 	// Нормализация
 	RMSNormEps float32
 	// Прочее
@@ -275,6 +317,16 @@ func DefaultModelConfig(path string) ModelConfig {
 		MainGPU:       0,
 		FlashAttnType: -1, // auto
 		UseMmap:       true,
+		// R861: -1 = llama.cpp default for the advanced knobs.
+		LoadMode:         -1,
+		OffloadKQV:       -1,
+		OpOffload:        -1,
+		KVUnified:        -1,
+		SWAFull:          -1,
+		NoPerf:           -1,
+		CtxType:          -1,
+		PoolingType:      -1,
+		RopeScalingType2: -1,
 	}
 }
 
@@ -360,13 +412,13 @@ var ErrVisionUnsupported = fmt.Errorf("bridge: model cannot process images (BRID
 // Заполняется C-кодом при любом не-OK-возврате из bridge_infer/bridge_infer_stream.
 // Доступно через GetLastErrorInfo() сразу после такого возврата.
 type BridgeErrorInfo struct {
-	Code         int    // один из ErrCode* выше
-	CurrentNCtx  int    // фактический n_ctx загруженной модели
-	RequiredNCtx int    // минимальный n_ctx, который нужен для запроса
-	ActualTokens int    // размер prompt в токенах
-	NPredict     int    // запрошенное число генерируемых токенов
-	NCtxOverride int    // значение n_ctx_override из params (0 если не задан)
-	MaxVRAMNCtx  int    // оценочный максимум n_ctx для текущей VRAM (0 если неизвестно)
+	Code         int // один из ErrCode* выше
+	CurrentNCtx  int // фактический n_ctx загруженной модели
+	RequiredNCtx int // минимальный n_ctx, который нужен для запроса
+	ActualTokens int // размер prompt в токенах
+	NPredict     int // запрошенное число генерируемых токенов
+	NCtxOverride int // значение n_ctx_override из params (0 если не задан)
+	MaxVRAMNCtx  int // оценочный максимум n_ctx для текущей VRAM (0 если неизвестно)
 	// R593 (2026-11-19): справочная «тень» — потолок с резервом под compute-buffer
 	// и размер этого резерва. Решение принимается по MaxVRAMNCtx (выше).
 	MaxVRAMNCtxReserved  int
@@ -588,6 +640,45 @@ func PrefixReuseStatus(m *ModelHandle) (supported bool, known bool) {
 	return false, false
 }
 
+// PrefixStateStats — R860 (2026-12-05): счётчики полного снимка состояния
+// последовательности (Qwen4/Qwen3.8, гибридная память). Значения процессные:
+// один мост обслуживает одну загруженную модель за раз.
+type PrefixStateCounters struct {
+	Enabled       uint64
+	Saves         uint64
+	SaveSkips     uint64
+	SaveErrors    uint64
+	Bytes         uint64
+	Restores      uint64
+	RestoreHits   uint64
+	RestoreMisses uint64
+	RestoreErrors uint64
+	ReusedTokens  uint64
+	SaveMS        uint64
+	RestoreMS     uint64
+}
+
+// PrefixStateStats — снимок счётчиков моста. Безопасен и без загруженной
+// модели: счётчики живут на уровне процесса.
+func PrefixStateStats() PrefixStateCounters {
+	var c C.BridgePrefixStateStats
+	C.bridge_prefix_state_stats(&c)
+	return PrefixStateCounters{
+		Enabled:       uint64(c.enabled),
+		Saves:         uint64(c.saves),
+		SaveSkips:     uint64(c.save_skips),
+		SaveErrors:    uint64(c.save_errors),
+		Bytes:         uint64(c.bytes),
+		Restores:      uint64(c.restores),
+		RestoreHits:   uint64(c.restore_hits),
+		RestoreMisses: uint64(c.restore_misses),
+		RestoreErrors: uint64(c.restore_errors),
+		ReusedTokens:  uint64(c.reused_tokens),
+		SaveMS:        uint64(c.save_ms),
+		RestoreMS:     uint64(c.restore_ms),
+	}
+}
+
 // GetGPUInfo возвращает информацию о GPU
 func GetGPUInfo(index int) (*GPUDevice, error) {
 	var info C.GPUDeviceInfo
@@ -690,6 +781,29 @@ func fillRPCEndpointsR108(cCfg *C.ModelConfig, servers []string) func() {
 	}
 }
 
+// applyAdvancedModelConfig — R861: прокинуть расширенные параметры
+// llama_model_params/llama_context_params в C. -1 у int-полей означает
+// «не задано»; C-сторона оставляет default_params.
+func applyAdvancedModelConfig(cCfg *C.ModelConfig, cfg ModelConfig) {
+	cCfg.n_ubatch = C.int(cfg.NUbatch)
+	cCfg.n_threads_batch = C.int(cfg.NThreadsBatch)
+	cCfg.load_mode = C.int(cfg.LoadMode)
+	cCfg.offload_kqv = C.int(cfg.OffloadKQV)
+	cCfg.op_offload = C.int(cfg.OpOffload)
+	cCfg.kv_unified = C.int(cfg.KVUnified)
+	cCfg.swa_full = C.int(cfg.SWAFull)
+	cCfg.no_perf = C.int(cfg.NoPerf)
+	cCfg.n_rs_seq = C.int(cfg.NRsSeq)
+	cCfg.ctx_type = C.int(cfg.CtxType)
+	cCfg.pooling_type = C.int(cfg.PoolingType)
+	cCfg.rope_scaling_type = C.int(cfg.RopeScalingType2)
+	cCfg.yarn_ext_factor = C.float(cfg.YarnExtFactor)
+	cCfg.yarn_attn_factor = C.float(cfg.YarnAttnFactor)
+	cCfg.yarn_beta_fast = C.float(cfg.YarnBetaFast)
+	cCfg.yarn_beta_slow = C.float(cfg.YarnBetaSlow)
+	cCfg.yarn_orig_ctx = C.int(cfg.YarnOrigCtx)
+}
+
 // LoadModel загружает GGUF модель
 func LoadModel(cfg ModelConfig) (*ModelHandle, error) {
 	cCfg := C.ModelConfig{}
@@ -760,6 +874,7 @@ func LoadModel(cfg ModelConfig) (*ModelHandle, error) {
 	//   q4_0 → 2 (enum ggml_type GGML_TYPE_Q4_0 = 2)
 	// Если строка пустая или неизвестная — 0 (bridge.c интерпретирует как default).
 	cCfg.kv_cache_type = C.int(kvCacheTypeToBridgeInt(cfg.KVCacheType))
+	applyAdvancedModelConfig(&cCfg, cfg)
 
 	// Round 7: pack OverrideTensors parallel arrays to C.
 	// Use runtime.Pinner to keep the slice backing array from being
@@ -889,6 +1004,7 @@ func LoadModelWithEarlyHandle(cfg ModelConfig, earlyHandle *ModelHandle) (*Model
 	// Session 16 (2026-06-27): Parallel + KVCacheType.
 	cCfg.n_parallel = C.int(cfg.NParallel)
 	cCfg.kv_cache_type = C.int(kvCacheTypeToBridgeInt(cfg.KVCacheType))
+	applyAdvancedModelConfig(&cCfg, cfg)
 
 	// R83 §3.2/§3.4: числа KV-кэша от планировщика (см. ModelConfig.KVLayers).
 	cCfg.kv_layers = C.int(cfg.KVLayers)
@@ -1317,6 +1433,57 @@ func applyReasoningBudgetR784(cp *C.GenerationParams, p GenerationParams) func()
 	}
 }
 
+// applyGrammarR862 — R862: GBNF-грамматика структурированного вывода в C.
+//
+// Строка аллоцируется в C (C.CString) и освобождается по выходу из bridge_infer*:
+// вызывающий делает `defer applyGrammarR862(&cParams, params)()`. Пустая строка
+// = без грамматики (nil в C, см. build_sampler_chain_from_params).
+func applyGrammarR862(cp *C.GenerationParams, p GenerationParams) func() {
+	if cp == nil || p.Grammar == "" {
+		return func() {}
+	}
+	cs := C.CString(p.Grammar)
+	cp.grammar = cs
+	return func() { C.free(unsafe.Pointer(cs)) }
+}
+
+// applyLogitBiasR862 — R862: смещения логитов в C-параметры.
+//
+// Два параллельных C-массива (токены int32, значения float): так подписан
+// llama_sampler_init_logit_bias. Память освобождается по выходу из bridge_infer*
+// (`defer applyLogitBiasR862(...)()`); сам сэмплер копирует данные к себе, так
+// что освобождать сразу после init безопасно.
+func applyLogitBiasR862(cp *C.GenerationParams, items []LogitBias) func() {
+	if cp == nil || len(items) == 0 {
+		return func() {}
+	}
+	n := len(items)
+	tokens := C.malloc(C.size_t(n) * C.size_t(unsafe.Sizeof(C.int32_t(0))))
+	values := C.malloc(C.size_t(n) * C.size_t(unsafe.Sizeof(C.float(0))))
+	if tokens == nil || values == nil {
+		if tokens != nil {
+			C.free(tokens)
+		}
+		if values != nil {
+			C.free(values)
+		}
+		return func() {}
+	}
+	tokSlice := unsafe.Slice((*C.int32_t)(tokens), n)
+	valSlice := unsafe.Slice((*C.float)(values), n)
+	for i, it := range items {
+		tokSlice[i] = C.int32_t(it.Token)
+		valSlice[i] = C.float(it.Bias)
+	}
+	cp.logit_bias_tokens = (*C.int32_t)(tokens)
+	cp.logit_bias_values = (*C.float)(values)
+	cp.n_logit_bias = C.int(n)
+	return func() {
+		C.free(tokens)
+		C.free(values)
+	}
+}
+
 // Infer выполняет синхронный инференс
 func (m *ModelHandle) Infer(prompt string, params GenerationParams) (*InferenceResult, error) {
 	if m == nil || m.ptr == nil {
@@ -1346,6 +1513,13 @@ func (m *ModelHandle) Infer(prompt string, params GenerationParams) (*InferenceR
 		temperature:       C.float(params.Temperature),
 		top_p:             C.float(params.TopP),
 		top_k:             C.float(params.TopK),
+		min_p:             C.float(params.MinP),
+		typical_p:         C.float(params.TypicalP),
+		tfs_z:             C.float(params.TfsZ),
+		repeat_last_n:     C.int(params.RepeatLastN),
+		mirostat:          C.int(params.Mirostat),
+		mirostat_tau:      C.float(params.MirostatTau),
+		mirostat_eta:      C.float(params.MirostatEta),
 		repeat_penalty:    C.float(params.RepeatPenalty),
 		frequency_penalty: C.float(params.FrequencyPenalty),
 		presence_penalty:  C.float(params.PresencePenalty),
@@ -1359,6 +1533,8 @@ func (m *ModelHandle) Infer(prompt string, params GenerationParams) (*InferenceR
 	}
 	// R784: бюджет размышлений (C-строки маркеров освобождаются на выходе).
 	defer applyReasoningBudgetR784(&cParams, params)()
+	defer applyGrammarR862(&cParams, params)()
+	defer applyLogitBiasR862(&cParams, params.LogitBias)()
 
 	// R63 (2026-09-15): per-inference abort flag вместо per-model. C-bridge
 	// создаёт локальный atomic_int и возвращает указатель через out_abort_flag.
@@ -1485,6 +1661,13 @@ func (m *ModelHandle) InferWithImages(prompt string, images [][]byte, params Gen
 		temperature:       C.float(params.Temperature),
 		top_p:             C.float(params.TopP),
 		top_k:             C.float(params.TopK),
+		min_p:             C.float(params.MinP),
+		typical_p:         C.float(params.TypicalP),
+		tfs_z:             C.float(params.TfsZ),
+		repeat_last_n:     C.int(params.RepeatLastN),
+		mirostat:          C.int(params.Mirostat),
+		mirostat_tau:      C.float(params.MirostatTau),
+		mirostat_eta:      C.float(params.MirostatEta),
 		repeat_penalty:    C.float(params.RepeatPenalty),
 		frequency_penalty: C.float(params.FrequencyPenalty),
 		presence_penalty:  C.float(params.PresencePenalty),
@@ -1496,6 +1679,8 @@ func (m *ModelHandle) InferWithImages(prompt string, images [][]byte, params Gen
 	}
 	// R784: бюджет размышлений (C-строки маркеров освобождаются на выходе).
 	defer applyReasoningBudgetR784(&cParams, params)()
+	defer applyGrammarR862(&cParams, params)()
+	defer applyLogitBiasR862(&cParams, params.LogitBias)()
 
 	var abortFlag unsafe.Pointer
 	var cBufPtr *(*C.uchar)
@@ -1621,6 +1806,13 @@ func (m *ModelHandle) inferStreamWithAbortFlag(prompt string, params GenerationP
 		temperature:       C.float(params.Temperature),
 		top_p:             C.float(params.TopP),
 		top_k:             C.float(params.TopK),
+		min_p:             C.float(params.MinP),
+		typical_p:         C.float(params.TypicalP),
+		tfs_z:             C.float(params.TfsZ),
+		repeat_last_n:     C.int(params.RepeatLastN),
+		mirostat:          C.int(params.Mirostat),
+		mirostat_tau:      C.float(params.MirostatTau),
+		mirostat_eta:      C.float(params.MirostatEta),
 		repeat_penalty:    C.float(params.RepeatPenalty),
 		frequency_penalty: C.float(params.FrequencyPenalty),
 		presence_penalty:  C.float(params.PresencePenalty),
@@ -1633,6 +1825,8 @@ func (m *ModelHandle) inferStreamWithAbortFlag(prompt string, params GenerationP
 	}
 	// R784: бюджет размышлений (C-строки маркеров освобождаются на выходе).
 	defer applyReasoningBudgetR784(&cParams, params)()
+	defer applyGrammarR862(&cParams, params)()
+	defer applyLogitBiasR862(&cParams, params.LogitBias)()
 
 	// Используем cgo.Handle для безопасной передачи Go-контекста в C.
 	// cgo.Handle — это официальный механизм (с Go 1.17) для передачи

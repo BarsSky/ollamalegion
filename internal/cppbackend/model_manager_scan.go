@@ -64,7 +64,7 @@ func (m *ModelManager) ScanModels() ([]GGUFModelMeta, error) {
 	// hf/ — кэш скачиваний. Имя в инвентаре — basename (так его ждут
 	// resolveModelPath и /api/models); при совпадении имён в разных подкаталогах
 	// побеждает встреченный позже (обход лексикографический).
-	skipDirs := map[string]bool{"image": true, "media": true, "hf": true}
+	skipDirs := map[string]bool{"image": true, "media": true, "hf": true, ".downloads": true}
 	walkErr := filepath.WalkDir(m.modelsDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			// Одна недоступная ветка не должна обнулять весь инвентарь.
@@ -75,6 +75,13 @@ func (m *ModelManager) ScanModels() ([]GGUFModelMeta, error) {
 				return nil
 			}
 			if skipDirs[strings.ToLower(d.Name())] {
+				return filepath.SkipDir
+			}
+			// R863: скрытые каталоги (<modelsDir>/.downloads и подобные) — не
+			// инвентарь моделей. Сюда пишутся незавершённые загрузки: если
+			// показать их как модель, оператор увидит «модель» без файла после
+			// отмены, а скан будет читать многогигабайтные .download-файлы.
+			if strings.HasPrefix(d.Name(), ".") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -99,6 +106,11 @@ func (m *ModelManager) ScanModels() ([]GGUFModelMeta, error) {
 	if walkErr != nil {
 		return m.recordDirFailure(fmt.Errorf("walk models dir: %w", walkErr))
 	}
+
+	// R860: split GGUF — один логический файл, а не по записи на shard. Делаем
+	// это ДО алиасов, чтобы их source резолвился в первую часть.
+	newFiles = mergeSplitGGUFModels(newFiles)
+	found = len(newFiles)
 
 	// R66d (2026-09-23): сканируем алиасы моделей (<name>.gguf.json, создаются
 	// через Ollama-совместимый POST /api/create). Раньше они не попадали ни в
@@ -416,8 +428,8 @@ func resolveAliasChain(
 		srcBase := filepath.Base(a.Source)
 		lastPath = a.SourcePath
 
-		// 1. Источник — обычный .gguf, который видит скан.
-		if meta, has := files[srcBase]; has {
+		// 1. Источник — обычный .gguf или split shard, который видит скан.
+		if meta, has := files[CanonicalGGUFFilename(srcBase)]; has {
 			return meta.Path, true
 		}
 		// 2. Файл есть на диске (скан мог его ещё не увидеть).
@@ -475,6 +487,14 @@ func (m *ModelManager) ListModels() []GGUFModelMeta {
 func (m *ModelManager) GetModelMeta(filename string) (*GGUFModelMeta, error) {
 	m.mu.RLock()
 	meta, exists := m.ggufFiles[filename]
+	if !exists {
+		// R860: допускаем имя shard'а и имя без .gguf.
+		canonical := CanonicalGGUFFilename(filename)
+		if !strings.HasSuffix(strings.ToLower(canonical), ".gguf") {
+			canonical += ".gguf"
+		}
+		meta, exists = m.ggufFiles[canonical]
+	}
 	m.mu.RUnlock()
 
 	if !exists {
@@ -532,6 +552,12 @@ func (m *ModelManager) GetModelMeta(filename string) (*GGUFModelMeta, error) {
 			}
 			if hdr.HasRecurrentLayersKey {
 				meta.HasRecurrentLayersKey = true
+			}
+			if meta.ExplicitKVLayers == 0 && hdr.ExplicitKVLayers > 0 {
+				meta.ExplicitKVLayers = hdr.ExplicitKVLayers
+			}
+			if meta.IndexerKeyLength == 0 && hdr.IndexerKeyLength > 0 {
+				meta.IndexerKeyLength = hdr.IndexerKeyLength
 			}
 			// R83 (2026-10-01): KV-sharing + скользящее окно (gemma4/gemma3n).
 			if meta.SharedKVLayers == 0 && hdr.SharedKVLayers > 0 {

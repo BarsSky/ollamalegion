@@ -140,6 +140,35 @@ func buildGenerationParams(req generateRequest) bridge.GenerationParams {
 	}
 	if req.TfsZ != nil {
 		params.TfsZ = float32(*req.TfsZ)
+		// R862: tfs_z — единственный сэмплер из Ollama-набора, которого нет в
+		// llama.cpp b12969 (там удалён tail-free сэмплер). Значение принимается
+		// ради совместимости клиентов (OpenWebUI шлёт 1.0 по умолчанию), но
+		// применить его НЕЛЬЗЯ — и оператор обязан это видеть, а не думать, что
+		// тонкая настройка сработала. Отклонять запрос целиком нельзя:
+		// клиенты шлют tfs_z в каждом запросе.
+		if *req.TfsZ != 1.0 {
+			logger.Get().Warnw("tfs_z is not supported by llama.cpp b12969 (tail-free sampler removed) — value ignored",
+				"model", req.Model, "tfs_z", *req.TfsZ)
+		}
+	}
+	// R862: GBNF-грамматика структурированного вывода. Пустая строка = без
+	// грамматики; сам разбор и применение — в C-мосте
+	// (llama_sampler_init_grammar), невалидная строка даёт предупреждение
+	// llama.cpp в логе воркера.
+	if req.Grammar != nil && *req.Grammar != "" {
+		params.Grammar = *req.Grammar
+	}
+	// R862: logit_bias — смещения логитов по токенам. Применяются мостом первым
+	// фильтром цепочки (llama_sampler_init_logit_bias); невалидные пары
+	// отбрасываются с предупреждением, запрос не отклоняется.
+	if len(req.LogitBias) > 0 {
+		lb, dropped, lbErr := parseLogitBiasR862(req.LogitBias)
+		if lbErr != nil {
+			logger.Get().Warnw("logit_bias: invalid entries dropped",
+				"model", req.Model, "entries", len(req.LogitBias),
+				"dropped", dropped, "error", lbErr)
+		}
+		params.LogitBias = lb
 	}
 	if req.MaxTokens > 0 {
 		params.NPredict = req.MaxTokens

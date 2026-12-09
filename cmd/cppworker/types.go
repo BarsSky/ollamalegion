@@ -1,6 +1,10 @@
 package main
 
-import "time"
+import (
+	"time"
+
+	"ollama-loadbalancer/pkg/types"
+)
 
 // ============================================================
 // Request/Response types
@@ -50,7 +54,14 @@ type generateRequest struct {
 	MinP        *float64 `json:"minP,omitempty"`
 	TypicalP    *float64 `json:"typicalP,omitempty"`
 	TfsZ        *float64 `json:"tfsZ,omitempty"`
-	MaxTokens   int      `json:"maxTokens,omitempty"`
+	// Grammar — R862 (2026-12-07): GBNF-грамматика структурированного вывода.
+	// Пусто = свободный текст (прежнее поведение). Применяется C-мостом как
+	// первый фильтр цепочки сэмплеров (см. c/bridge/bridge.c).
+	Grammar *string `json:"grammar,omitempty"`
+	// LogitBias — R862: смещения логитов по токенам (OpenAI-совместимо,
+	// ключи — id токенов словаря). Непустая карта применяется мостом.
+	LogitBias map[string]float64 `json:"logit_bias,omitempty"`
+	MaxTokens int                `json:"maxTokens,omitempty"`
 	// MaxOutputTokens — R69 (2026-09-23): поле, которое шлёт реальный клиент
 	// Cline (провайдер "ollama"). Строгий декодер раньше отвечал 400
 	// `invalid JSON: json: unknown field "max_output_tokens"`.
@@ -167,6 +178,9 @@ type loadModelRequest struct {
 	// никогда не угадывается рядом с моделью — иначе «нашёлся похожий файл»
 	// даёт ложный capabilities.vision и молчаливые неверные ответы по картинкам.
 	MmprojPath *string `json:"mmprojPath,omitempty"`
+	// R861: расширенные model/context параметры (n_ubatch, load_mode,
+	// offload_kqv, kv_unified, n_rs_seq, RoPE/YaRN, pooling).
+	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 }
 
 type embeddingsRequest struct {
@@ -214,6 +228,8 @@ type reloadModelRequest struct {
 	// R248/B3: mmproj при reload сохраняется (перезагрузка окна контекста не
 	// должна выключать vision). Пустое значение = проектор не задан.
 	MmprojPath *string `json:"mmprojPath,omitempty"`
+	// R861: расширенные model/context параметры при reload.
+	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 }
 
 // loadWithParamsRequest — расширенный набор параметров для
@@ -276,4 +292,6 @@ type loadWithParamsRequest struct {
 	EnableReasoning *bool `json:"enableReasoning,omitempty"`
 	// R248/B3: явный путь к mmproj-проектору (vision). См. loadModelRequest.
 	MmprojPath *string `json:"mmprojPath,omitempty"`
+	// R861: расширенные model/context параметры.
+	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 }

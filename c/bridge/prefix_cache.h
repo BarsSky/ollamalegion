@@ -28,6 +28,7 @@
 #ifndef BRIDGE_PREFIX_CACHE_H
 #define BRIDGE_PREFIX_CACHE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 // bridge_prefix_common_len — длина общего префикса двух последовательностей
@@ -41,5 +42,21 @@ int bridge_prefix_cache_enabled(void);
 // вообще стоит обрезать KV: на нескольких токенах экономия меньше стоимости
 // вызова llama_memory_seq_rm и похода в кэш.
 int bridge_prefix_cache_min_reuse(void);
+
+// bridge_prefix_state_enabled — включён ли полный снимок состояния
+// последовательности (CPPWORKER_PREFIX_STATE). Это отдельный механизм от
+// частичного отката KV: он нужен моделям с гибридной/recurrent-памятью
+// (Qwen4, Qwen3.8 и подобные), где seq_rm не умеет откатить префикс.
+int bridge_prefix_state_enabled(void);
+
+// bridge_prefix_state_force — сохранять снимок в первом же ходу, не дожидаясь
+// наблюдения «частичный откат не удался». Нужен для Qwen4: у неё первый ход
+// ещё не знает, что seq_rm не сработает.
+int bridge_prefix_state_force(void);
+
+// bridge_prefix_state_max_bytes — предельный размер одного снимка. 0 = без
+// снимков. По умолчанию 8 ГиБ: этого хватает на 32K Qwen4 и оставляет запас
+// на 80K; конкретный размер зависит от модели и KV-типа.
+size_t bridge_prefix_state_max_bytes(void);
 
 #endif // BRIDGE_PREFIX_CACHE_H

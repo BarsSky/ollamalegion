@@ -45,15 +45,22 @@
 | **Жизненный цикл запроса (R402)** | [RU](architecture/request-lifecycle.ru.md) | [EN](architecture/request-lifecycle.md) | Обязательная схема: окно контекста (на слот и суммарное), причины завершения, usage, реестр отказов, карта кода. |
 | **Балансировка и сессии** | [RU](architecture/balancing-guide.ru.md) | [EN](architecture/balancing-guide.md) | Скоринг, выбор бэкенда, привязка сессий и моделей. |
 | **Изоляция типов бэкендов** | [RU](architecture/backend-type-isolation.ru.md) | [EN](architecture/backend-type-isolation.md) | Как бэкенды llama.cpp и Ollama живут в одном кластере. |
+| **Окно контекста: числа** | [RU](architecture/context-numbers.ru.md) | - | Откуда берутся окна: слот, суммарное, потолки, заявка клиента и рост. |
+| **Почему запрос ждёт (R493)** | [RU](architecture/availability-first-r493.ru.md) | - | Почему запрос ждёт при свободных узлах и что означает «доступность прежде всего». |
+| **Выравнивание окон (R494)** | [RU](architecture/window-align-r494.ru.md) | - | Выравнивание окон копий одной модели между узлами. |
+| **Переключатели (флаги)** | [RU](architecture/feature-switches.ru.md) | - | Реестр флагов: что и чем включается, включая R862/R863/R864. |
 | **RPC-координатор** | [RU](architecture/rpc-coordinator.ru.md) | [EN](architecture/rpc-coordinator.md) | Распределённый вывод через llama.cpp RPC: роли, состояние, лимиты. |
 | **Виртуальные модели** | [RU](architecture/virtual-router.ru.md) | [EN](architecture/virtual-router.md) | Виртуальные модели alias-on-pool и правила маршрутизации. |
 | **Раскладка слоёв** | [RU](architecture/layer-sharding.ru.md) | [EN](architecture/layer-sharding.md) | Раскладка слоёв по бэкендам, контейнеры, параметры. |
-| **Версия llama.cpp: что зафиксировано** | [RU](architecture/llama-cpp-pin.ru.md) | - | b10731 (2026-09-01) ↔ b11844 (2026-10-23, 1113 коммитов): что даст обновление, проверка совместимости моста, чек-лист. |
+| **Версия llama.cpp: что зафиксировано** | [RU](architecture/llama-cpp-pin.ru.md) | - | Текущий пин — b12969 (`74e7f44650`, 2026-12-03), Qwen4; ниже — исторический разбор b10731 → b11844 и чек-лист обновления. |
+| **Split GGUF** | [RU](architecture/split-gguf.ru.md) | - | Как llama.cpp собирает модель из частей и как воркер сводит их в одну запись, отдаёт первую часть и удаляет все файлы. |
 | **Правила RPC-раскладки** | [RU](architecture/rpc-layout-rules.ru.md) | [EN](architecture/rpc-layout-rules.md) | Правила, добытые живыми падениями: один коммит, архитектура, флаг. |
 | **Канал между узлами** | [RU](architecture/rpc-link-bandwidth.ru.md) | [EN](architecture/rpc-link-bandwidth.md) | Как измеряется скорость канала между узлами и где хранится. |
 | **C-bridge API** | [RU](architecture/bridge-api.ru.md) | [EN](architecture/bridge-api.md) | Мост Go <-> C к llama.cpp: функции, структуры, контракт. |
 | **Контракт балансер <-> cppworker** | [RU](architecture/balancer-cppworker-contract.ru.md) | [EN](architecture/balancer-cppworker-contract.md) | Сетевой контракт балансера и воркера, поле за полем. |
-| **Долги проекта (реестр)** | [RU](architecture/debts.ru.md) | - | Единый список того, что осознанно не сделано: P0/P1/P2, продуктовые решения, внешние проверки, инфраструктура — с file:line и тем, что закрывает. || **Рефакторинг: два мозга, четыре окна, четыре очереди** | [RU](architecture/refactoring-plan.ru.md) | - | План по итогам четырёх аудитов: почему `/api/chat`, `/v1/*` и `/ollama/*` обслуживаются разными машинами, этапы с флагами, тесты-предохранители, критерии отката. || **Агентский цикл: почему симптомы повторяются** | [RU](architecture/agent-loop-diagnostics.ru.md) | - | План диагностики без правок: гипотезы (образ, шаблон, окно, слоты, VRAM, набор инструментов), чем каждая подтверждается, что прислать со стенда; `X-Request-ID`, выгрузка логов через WebUI, флаги ведения логов. |
+| **Долги проекта (реестр)** | [RU](architecture/debts.ru.md) | - | Единый список того, что осознанно не сделано: P0/P1/P2, продуктовые решения, внешние проверки, инфраструктура — с file:line и тем, что закрывает. |
+| **Рефакторинг: два мозга, четыре окна, четыре очереди** | [RU](architecture/refactoring-plan.ru.md) | - | План по итогам четырёх аудитов: почему `/api/chat`, `/v1/*` и `/ollama/*` обслуживаются разными машинами, этапы с флагами, тесты-предохранители, критерии отката. |
+| **Агентский цикл: почему симптомы повторяются** | [RU](architecture/agent-loop-diagnostics.ru.md) | - | План диагностики без правок: гипотезы (образ, шаблон, окно, слоты, VRAM, набор инструментов), чем каждая подтверждается, что прислать со стенда; `X-Request-ID`, выгрузка логов через WebUI, флаги ведения логов. |
 
 ## Эксплуатация
 
@@ -77,7 +84,14 @@
 | **Runbook tools/tool_calls** | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) | Пошаговый дебаг сбросов tool_calls (сценарии A-G). |
 | **Ре-экспорт GGUF** | [RU](operations/gguf-reexport.ru.md) | — | Опциональный модуль (профиль `reexport`): зачем отдельный сервис, API, как WebUI узнаёт о нём, живой прогон на Inkling-2. |
 | **Тренажёр (обучение)** | [RU](operations/trainer.ru.md) | — | Опциональный модуль (профиль `train`): контракт `/api/train/*`, VRAM-гейт, движки, датасеты, страница «Обучение» и выбор тренажёра-бэкенда (R853). |
-| **Диск Docker заполнен** | [RU](operations/docker-disk-full.ru.md) | — | «Docker Desktop is unable to start» + SIGBUS в bbolt у containerd — это переполненный том с диском данных. Порядок действий от `builder prune` до удаления vhdx и чем проверять заранее. |
+| **Диск Docker заполнен** | [RU](operations/docker-disk-full.ru.md) | — | «Docker Desktop is unable to start» + SIGBUS в bbolt у containerd — это переполненный том с диском данных. Порядок действий от `builder prune` до удаления vhdx; загрузки моделей на томе моделей (R863) и однократное сжатие vhdx. |
+| **История и «логические повторы»** | [RU](operations/history-and-repetition.ru.md) | [EN](operations/history-and-repetition.md) | Как собирается промпт из истории клиента: R830 (гигиена), R838 (сжатие только между ходами пользователя, результаты дословно), reasoning из истории (R864), причины повторов, маркеры и числа для проверки, что не реализовано. |
+| **Справка по настройке моделей** | [RU](operations/model-tuning-reference.ru.md) | — | Ручки профиля и env, готовые профили; §2.1 — бюджет размышлений, цена хода и повторы. |
+| **Окно: «дождаться и ответить»** | [RU](operations/nctx-reload-wait-serve-r771.ru.md) | — | `503` вместо ожидания перезагрузки окна: бюджеты, логи; R864 — пропущенная перезагрузка это успех, а не 503. |
+| **Модель на 8 ГБ VRAM** | [RU](operations/model-8gb.ru.md) | — | Что влезает в 8 ГБ, запас VRAM и переключение модели. |
+| **Агент метрик (ollama-agent)** | [RU](operations/ollama-agent.ru.md) | — | Внешний сборщик метрик для узла с Ollama: режимы, запуск, ограничения. |
+| **Всплески размышлений (R772)** | [RU](operations/reasoning-bursts-r772.ru.md) | — | «Ответ пачками и без рассуждений»: что означают числа сводки воркера и как включить видимость размышлений. |
+| **Вход WebUI (эксплуатация)** | [RU](operations/webui-auth.ru.md) | — | Кто и где задаёт логин и пароль: почему вход перестаёт работать после переноса образа/смены `-e` и что проверить. |
 
 ## API и справочники
 
@@ -89,6 +103,7 @@
 | **Переменные окружения** | [RU](api/env-vars.ru.md) | [EN](api/env-vars.md) | Единый справочник переменных: значение по умолчанию и эффект. |
 | **Справочник метрик** | [RU](api/metrics.ru.md) | [EN](api/metrics.md) | Метрики GPU, системы, Ollama и прокси: единицы и смысл. |
 | **Сбор метрик воркера** | [RU](api/cppworker-metrics-collection.ru.md) | [EN](api/cppworker-metrics-collection.md) | Встроенный агент против внешнего поллера: кто что собирает. |
+| **Вход на оффлайн-стенде (R270)** | [RU](api/webui-login-offline.md) | — | Почему «параметры из env не пускают» и как это проверить. |
 
 ## Возможности
 
@@ -97,6 +112,8 @@
 | Документ | Русский | English | О чём |
 |---|---|---|---|
 | **Генерация изображений** | [RU](features/image-generation.ru.md) | [EN](features/image-generation.md) | Image-бэкенд sd.cpp, модели, клиенты, профили VRAM. |
+| **Компоненты image-моделей** | [RU](features/image-components.ru.md) | — | Из чего состоит image-модель: роли файлов, скачивание по компонентам, что считается полным набором. |
+| **Медиа-генерация** | [RU](features/media-generation.ru.md) | — | Медиа-бэкенды (музыка/3D) с точки зрения клиента: запросы, поверхности, жизненный цикл задания. |
 | **Параметры моделей** | [RU](features/cppworker-model-params.ru.md) | [EN](features/cppworker-model-params.md) | n_ctx resolver, профили моделей, RAM fallback, поверхности прокси. |
 | **Замер RPC (27B)** | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) | Измеренный выигрыш раскладки на qwen3.8 27B: методика и результаты. |
 | **Вход и роли WebUI** | [RU](features/webui-auth.ru.md) | [EN](features/webui-auth.md) | Сессии, роли, CSRF, аварийный токен, nginx-прокси. |
@@ -117,7 +134,10 @@
 | **v0.7.241: WebUI — диагностика, пользователи, логи** | [RU](releases/v0.7.241-release-notes.ru.md) | - | R481: доступ к «Диагностике» и архиву логов, создание пользователей WebUI (путь users.json на записываемом томе), переработка страницы логов: поля события отдельно, поиск/фильтр, раскрытие ошибок, выгрузка CSV/JSON, локализация. |
 | **v0.7.240: окно сессии по варианту C** | [RU](releases/v0.7.240-release-notes.ru.md) | - | R480: `need = max(потребность запроса, окно активной сессии в пределах TTL)`, TTL метрики окна, гейт R459 на обходных путях и в очереди, `window_too_small` в `why_queued` (P1-4…P1-8). |
 | **v0.7.239: стадия очереди и чистка** | [RU](releases/v0.7.239-release-notes.ru.md) | - | R480: единая очередь ставит `admission`, generic-путь — `upstream`/`stream`/`client_write`; удалён мёртвый код (P1-9, P2-14). |
-| **v0.7.238: паритет типов** | [RU](releases/v0.7.238-release-notes.ru.md) | - | R479: `/v1/*` доходит до Ollama (нативный passthrough), алиасы `/ollama` и `/openai` снимаются до диспетчеризации, `/v1/models` показывает оба пула, лимит тела и стадии доставки. || **v0.7.237: стадия сбоя и OpenWebUI** | [RU](releases/v0.7.237-release-notes.ru.md) | - | R477/R478: гейт R470 только на tools-пути (ответ OpenWebUI снова идёт), стадии в `request trace`, кольцо сбоев в сводке/архиве и блок «Последние сбои» в WebUI, отказы R459 на INFO, 502 вместо пустого 200. || **v0.7.236: диагностика стенда архивом** | [RU](releases/v0.7.236-release-notes.ru.md) | [EN](releases/v0.7.236-release-notes.md) | R476: `request trace` с `request_id`, `/api/v1/diag/summary`, архив `/api/v1/diag/bundle` (логи балансера + воркеров), страница «Диагностика» с копированием и скачиванием; флаги `LB_REQUEST_TRACE`, `CPPWORKER_LOG_BUFFER_ENTRIES`, `CPPWORKER_LOG_LEVEL`. || **v0.7.235: окно контекста — не догадка** | [RU](releases/v0.7.235-release-notes.ru.md) | [EN](releases/v0.7.235-release-notes.md) | R448–R473: точный подсчёт токенов вместо эвристики, отказ 413 только для окна клиента, рост окна без ложных потолков, честные причины отказов. |
+| **v0.7.238: паритет типов** | [RU](releases/v0.7.238-release-notes.ru.md) | - | R479: `/v1/*` доходит до Ollama (нативный passthrough), алиасы `/ollama` и `/openai` снимаются до диспетчеризации, `/v1/models` показывает оба пула, лимит тела и стадии доставки. |
+| **v0.7.237: стадия сбоя и OpenWebUI** | [RU](releases/v0.7.237-release-notes.ru.md) | - | R477/R478: гейт R470 только на tools-пути (ответ OpenWebUI снова идёт), стадии в `request trace`, кольцо сбоев в сводке/архиве и блок «Последние сбои» в WebUI, отказы R459 на INFO, 502 вместо пустого 200. |
+| **v0.7.236: диагностика стенда архивом** | [RU](releases/v0.7.236-release-notes.ru.md) | [EN](releases/v0.7.236-release-notes.md) | R476: `request trace` с `request_id`, `/api/v1/diag/summary`, архив `/api/v1/diag/bundle` (логи балансера + воркеров), страница «Диагностика» с копированием и скачиванием; флаги `LB_REQUEST_TRACE`, `CPPWORKER_LOG_BUFFER_ENTRIES`, `CPPWORKER_LOG_LEVEL`. |
+| **v0.7.235: окно контекста — не догадка** | [RU](releases/v0.7.235-release-notes.ru.md) | [EN](releases/v0.7.235-release-notes.md) | R448–R473: точный подсчёт токенов вместо эвристики, отказ 413 только для окна клиента, рост окна без ложных потолков, честные причины отказов. |
 | **v1.0: заметки о релизе** | [RU](releases/v1.0-release-notes.ru.md) | [EN](releases/v1.0-release-notes.md) | Что входит в v1.0: работает / частично / заглушка. |
 | **v1.0-rc2: заметки о релизе** | [RU](releases/v1.0-rc2-release-notes.ru.md) | [EN](releases/v1.0-rc2-release-notes.md) | Изменения с rc1 и как они проверялись. |
 | **v0.7.217: заметки о релизе** | [RU](releases/v0.7.217-release-notes.ru.md) | [EN](releases/v0.7.217-release-notes.md) | Гигиена репозитория, починка тестов и последние правки переводов; новых возможностей нет. |

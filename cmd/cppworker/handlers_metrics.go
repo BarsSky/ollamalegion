@@ -54,6 +54,7 @@ func handleInferMetrics(w http.ResponseWriter, r *http.Request) {
 
 	// Per-model stats (with p50/p95/p99 percentiles)
 	models := m.GetModelMetricsSnapshot()
+	prefixState := backend.PrefixStateStats()
 
 	// Totals (snapshot of atomic counters)
 	totalRequests := m.TotalRequests.Load()
@@ -81,6 +82,22 @@ func handleInferMetrics(w http.ResponseWriter, r *http.Request) {
 		"token_latency_ms":       m.TokenLatencyMs.Load(),
 		"reasoning_auto_enables": m.ReasoningAutoEnables.Load(),
 		"unload_timeouts":        m.TotalUnloadTimeouts.Load(),
+		// R860: эффективность полного снимка состояния (Qwen4/Qwen3.8).
+		// Пусто/нули — механизм выключен или ещё не было ходов.
+		"prefix_state": map[string]interface{}{
+			"enabled":        prefixState.Enabled != 0,
+			"saves":          prefixState.Saves,
+			"save_skips":     prefixState.SaveSkips,
+			"save_errors":    prefixState.SaveErrors,
+			"bytes":          prefixState.Bytes,
+			"restores":       prefixState.Restores,
+			"restore_hits":   prefixState.RestoreHits,
+			"restore_misses": prefixState.RestoreMisses,
+			"restore_errors": prefixState.RestoreErrors,
+			"reused_tokens":  prefixState.ReusedTokens,
+			"save_ms":        prefixState.SaveMS,
+			"restore_ms":     prefixState.RestoreMS,
+		},
 	}
 
 	snap := m.GetMetricsSnapshot()
@@ -161,6 +178,7 @@ func handlePrometheusMetrics(w http.ResponseWriter, r *http.Request) {
 
 	snap := m.GetModelMetricsSnapshot()
 	snapGlobal := m.GetMetricsSnapshot()
+	prefixState := backend.PrefixStateStats()
 
 	var b strings.Builder
 	writeProm := func(name, help, kind string, samples []promSample) {
@@ -245,6 +263,43 @@ func handlePrometheusMetrics(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, "# HELP %s %s\n", g.name, g.help)
 		fmt.Fprintf(&b, "# TYPE %s gauge\n", g.name)
 		fmt.Fprintf(&b, "%s %s\n", g.name, formatPromValue(g.value))
+	}
+
+	// R860: полный снимок состояния последовательности. Метрики парные:
+	// saves/restores показывают, что механизм реально работает; errors — что
+	// конкретный шов сломался (а не просто «снимок не подошёл»).
+	prefixCounters := []struct {
+		name, help string
+		value      uint64
+	}{
+		{"cppworker_prefix_state_saves_total", "Full sequence-state snapshots saved", prefixState.Saves},
+		{"cppworker_prefix_state_save_skips_total", "Full sequence-state snapshots skipped (auto/limit)", prefixState.SaveSkips},
+		{"cppworker_prefix_state_save_errors_total", "Full sequence-state snapshot save errors", prefixState.SaveErrors},
+		{"cppworker_prefix_state_restores_total", "Full sequence-state restore attempts", prefixState.Restores},
+		{"cppworker_prefix_state_restore_hits_total", "Full sequence-state restores that succeeded", prefixState.RestoreHits},
+		{"cppworker_prefix_state_restore_misses_total", "Full sequence-state restores skipped (state missing/prefix mismatch)", prefixState.RestoreMisses},
+		{"cppworker_prefix_state_restore_errors_total", "Full sequence-state restore errors", prefixState.RestoreErrors},
+		{"cppworker_prefix_state_reused_tokens_total", "Prompt tokens not re-prefilled thanks to state restores", prefixState.ReusedTokens},
+		{"cppworker_prefix_state_save_ms_total", "Time spent saving sequence state, ms", prefixState.SaveMS},
+		{"cppworker_prefix_state_restore_ms_total", "Time spent restoring sequence state, ms", prefixState.RestoreMS},
+	}
+	for _, c := range prefixCounters {
+		fmt.Fprintf(&b, "# HELP %s %s\n", c.name, c.help)
+		fmt.Fprintf(&b, "# TYPE %s counter\n", c.name)
+		fmt.Fprintf(&b, "%s %s\n", c.name, strconv.FormatUint(c.value, 10))
+	}
+
+	prefixGauges := []struct {
+		name, help string
+		value      uint64
+	}{
+		{"cppworker_prefix_state_enabled", "Full sequence-state snapshot mechanism enabled (0/1)", prefixState.Enabled},
+		{"cppworker_prefix_state_bytes", "Size of the last saved sequence-state snapshot, bytes", prefixState.Bytes},
+	}
+	for _, g := range prefixGauges {
+		fmt.Fprintf(&b, "# HELP %s %s\n", g.name, g.help)
+		fmt.Fprintf(&b, "# TYPE %s gauge\n", g.name)
+		fmt.Fprintf(&b, "%s %s\n", g.name, strconv.FormatUint(g.value, 10))
 	}
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")

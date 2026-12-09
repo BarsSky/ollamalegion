@@ -64,6 +64,10 @@ func mockReloadCppworker(t *testing.T, wantToken string) (*httptest.Server, *int
 		"kvCacheType":         true,
 		"overrideTensors":     true,
 		"overrideTensorBufts": true,
+		// R861 (2026-12-07): расширенные параметры llama.cpp. Мок обязан знать
+		// ключ, иначе тест ловит реальный 400 «unknown field \"advanced\"» на
+		// старом наборе вместо проверки токена.
+		"advanced": true,
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/models/reload" {

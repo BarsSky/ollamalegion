@@ -64,6 +64,19 @@ typedef struct {
     float temperature;
     float top_p;
     float top_k;
+    // R861: sampling knobs that cppworker already accepts from Ollama/OpenAI
+    // clients. Without these fields the values reached bridge.GenerationParams
+    // and were dropped at the cgo boundary.
+    float min_p;
+    float typical_p;
+    // tfs_z is accepted by the public request schema, but llama.cpp b12969 no
+    // longer exposes a tail-free sampler; it stays in the Go layer as a
+    // compatibility field and is not applied here.
+    float tfs_z;
+    int repeat_last_n;
+    int mirostat;           // 0 = off, 1 = Mirostat, 2 = Mirostat v2
+    float mirostat_tau;
+    float mirostat_eta;
     float repeat_penalty;
     float frequency_penalty;
     float presence_penalty;
@@ -76,6 +89,27 @@ typedef struct {
     // токены llama_vocab_is_eog могут не срабатывать при naive-prompt.
     const char** antiprompts;     // массив C-строк (NULL-оконченный)
     int n_antiprompts;            // количество элементов (>= 0; 0 = выключено)
+    // R862 (2026-12-07): GBNF-грамматика структурированного вывода.
+    //
+    // ЗАЧЕМ. До R862 поле grammar принималось HTTP-слоем (и его присылают
+    // агенты для tool-call JSON), но в мост не доходило: модель отвечала
+    // свободным текстом, а клиент не мог разобрать вызов инструмента. В
+    // llama.cpp b12969 есть llama_sampler_init_grammar, поэтому грамматика
+    // применяется как первый фильтр цепочки сэмплеров.
+    //
+    // NULL/"" = без грамматики. Строка GBNF, корневой символ — "root".
+    const char* grammar;
+    // R862: logit_bias — смещения логитов для конкретных токенов (OpenAI
+    // `logit_bias`: {"<token_id>": bias}). Два параллельных массива: токены и
+    // значения; n_logit_bias = 0 выключает смещения.
+    //
+    // ЗАЧЕМ. Клиенты (Cline, OpenAI SDK) присылают logit_bias, но мост его не
+    // знал: поле принималось HTTP-слоем и терялось, ограничить вывод
+    // (например, запретить токен) было нельзя. В b12969 есть
+    // llama_sampler_init_logit_bias, поэтому смещения реально применяются.
+    const int32_t* logit_bias_tokens;
+    const float*   logit_bias_values;
+    int n_logit_bias;
     // Per-request n_ctx override (0 = use effective n_ctx from loaded model).
     // Если задан > 0 и меньше im->ctx_n_ctx, используется для расчёта
     // доступной ёмкости (n_ctx_override - n_predict). Если > im->ctx_n_ctx
@@ -135,6 +169,22 @@ typedef struct {
     int n_threads;                  // количество потоков CPU (default: кол-во ядер)
     int n_threads_batch;            // количество потоков для батча
     int n_ubatch;                   // размер микро-батча
+    // R861: advanced llama.cpp context/model knobs. Negative ints mean
+    // "use llama.cpp default" so the bridge can distinguish unset from 0.
+    int load_mode;                  // enum llama_load_mode; -1 = default
+    int offload_kqv;                // -1 = default, 0/1 = explicit
+    int op_offload;                 // -1 = default, 0/1 = explicit
+    int kv_unified;                 // -1 = default, 0/1 = explicit
+    int swa_full;                   // -1 = default, 0/1 = explicit
+    int no_perf;                    // -1 = default, 0/1 = explicit
+    int n_rs_seq;                   // recurrent-state snapshots; 0 = default
+    int ctx_type;                   // enum llama_context_type; -1 = default
+    int pooling_type;               // enum llama_pooling_type; -1 = default
+    float yarn_ext_factor;
+    float yarn_attn_factor;
+    float yarn_beta_fast;
+    float yarn_beta_slow;
+    int yarn_orig_ctx;
     int n_gpu_layers;               // количество слоёв на GPU (-1 = все)
     int main_gpu;                   // индекс главного GPU
     int flash_attn_type;            // llama_flash_attn_type: -1=auto, 0=disabled, 1=enabled
@@ -936,10 +986,35 @@ int32_t bridge_get_context_sizes(void* model, int32_t* out_n_ctx, int32_t* out_n
 // переиспользования нет, и вредит там, где оно есть (меняет старую часть
 // промпта → пересчёт префикса с места изменения).
 //
-// Возвращает: 1 — переиспользование уже удавалось (откат поддержан),
+// Возвращает: 1 — эффективное переиспользование уже удавалось (частичный
+//                 откат ИЛИ полный снимок состояния),
 //             0 — откат уже НЕ удавался (гибрид/recurrent),
 //            -1 — наблюдений ещё нет (модель только загружена).
 int32_t bridge_prefix_reuse_status(void* model);
+
+// BridgePrefixStateStats — R860 (2026-12-05): счётчики полного снимка
+// состояния последовательности (Qwen4/Qwen3.8 и другие гибридные модели).
+//
+// Зачем отдельно от логов: без чисел нельзя отличить «снимок не сохранился»,
+// «снимок не подошёл по префиксу» и «восстановление упало». Первые два — это
+// ожидаемые misses, третье — дефект, который обязан быть виден на /metrics.
+typedef struct BridgePrefixStateStats {
+    uint64_t enabled;          // 1 = механизм включён
+    uint64_t saves;            // успешных сохранений
+    uint64_t save_skips;       // пропусков (auto-режим/лимит/нечего сохранять)
+    uint64_t save_errors;      // ошибок llama_state_seq_get_*
+    uint64_t bytes;            // размер последнего сохранённого снимка
+    uint64_t restores;         // попыток восстановления
+    uint64_t restore_hits;     // восстановление удалось
+    uint64_t restore_misses;   // снимка нет / префикс не совпал
+    uint64_t restore_errors;   // llama_state_seq_set_* вернул ошибку
+    uint64_t reused_tokens;    // суммарно токенов, не пошедших в префилл
+    uint64_t save_ms;          // суммарное время сохранения
+    uint64_t restore_ms;       // суммарное время восстановления
+} BridgePrefixStateStats;
+
+// bridge_prefix_state_stats — снимок счётчиков. NULL допустим.
+void bridge_prefix_state_stats(BridgePrefixStateStats* out);
 
 // Round 39 (2026-08-18): embeddings mode constants for bridge_set_embeddings_mode.
 //   BRIDGE_MODE_CHAT      = 0 — chat path (cparams.embeddings=false)

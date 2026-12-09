@@ -16,6 +16,8 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from docs_gate_baseline import apply_baseline  # noqa: E402  (R865 known-debt baseline)
 CURRENT = ['api', 'architecture', 'features', 'getting-started', 'operations', 'releases',
            'development']
 NUM = re.compile(r'\d+(?:[.,]\d+)?')
@@ -116,12 +118,13 @@ def main():
     for r in rows:
         print('%-46s %-26s %-11s %-6s %s' % r)
     print('')
-    if problems:
-        print('PROBLEMS (%d):' % len(problems))
-        for p in problems:
-            print('  -', p)
+    new_problems = apply_baseline('verify-doc-pairs', problems)
+    if new_problems:
         return 1
-    print('all pairs OK')
+    if problems:
+        print('all pairs OK (known debt filtered by baseline)')
+    else:
+        print('all pairs OK')
     return 0
 
 

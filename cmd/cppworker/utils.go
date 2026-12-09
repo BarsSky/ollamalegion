@@ -15,6 +15,7 @@ import (
 	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/types"
 )
 
 // ============================================================
@@ -731,6 +732,33 @@ func currentReasoningPtr(info *cppbackend.ModelInfo) *bool {
 	}
 	v := info.ReasoningEnabled
 	return &v
+}
+
+// advancedOrCurrent — R861 (2026-12-07): расширенные параметры llama.cpp при
+// reload.
+//
+// ЗАЧЕМ. reload строит LoadModelOpts заново, и nil в Advanced означает «взять
+// дефолты llama.cpp». То есть перезагрузка ради другого окна (preflight,
+// n_ctx-координатор, AutoTune) молча сбрасывала бы n_ubatch / load_mode /
+// kv_unified / rope-yarn, выставленные оператором: в WebUI настройка есть, а
+// инстанс живёт на дефолтах.
+//
+// Семантика:
+//   - req != nil и непустой  → применить запрошенное;
+//   - req != nil и пустой {} → ЯВНО снять (вернуть дефолты) — так «Применить
+//     профиль» убирает настройки, которых в профиле больше нет;
+//   - req == nil             → наследовать фактически применённые (info.Advanced).
+func advancedOrCurrent(req *types.LlamaAdvanced, info *cppbackend.ModelInfo) *types.LlamaAdvanced {
+	if req != nil {
+		if req.IsZero() {
+			return nil
+		}
+		return req
+	}
+	if info == nil || info.Advanced == nil || info.Advanced.IsZero() {
+		return nil
+	}
+	return info.Advanced.Clone()
 }
 
 // isValidKVCacheType — true, если value соответствует одному из

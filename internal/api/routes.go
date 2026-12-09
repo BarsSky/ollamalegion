@@ -49,6 +49,11 @@ func (s *Server) setupRoutes() {
 	// откладывается до конца генерации (backend_roles_apply.go).
 	s.mux.Handle("/api/v1/backends/roles", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleBackendRolesApplyR770), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/backends/roles/status", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleBackendRolesStatusR770), s.rateLimiter), s.authenticator))
+	// R862 (2026-12-07): ЯВНАЯ связка «мастер → доноры». GET — состояние узлов и
+	// сохранённых связок; POST — проверка (dryRun) или применение с отчётом.
+	// Отдельный путь, а не расширение /roles: у связки другой предмет (состав
+	// раскладки), другая валидация и другой ответ (plans/roleChanges/warnings).
+	s.mux.Handle("/api/v1/backends/bindings", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleBackendBindingsR862), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/backends/", AuthMiddleware(RateLimitMiddleware(s.backendHandler, s.rateLimiter), s.authenticator))
 
 	// Backend types info (публичный, без аутентификации)

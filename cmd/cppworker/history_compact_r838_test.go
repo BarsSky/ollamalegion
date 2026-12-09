@@ -1,8 +1,15 @@
-// history_compact_r838_test.go — R838 (2026-12-03): сжатие старых тел вызовов
-// и результатов инструментов в истории.
+// history_compact_r838_test.go — R838/R864 (2026-12-08): сжатие истории.
 //
-// Фикстуры — из живого дампа Cline (worker-request-last2.json): тела editor до
-// 71827 символов и результаты run_commands по 1.6-3.6 КБ.
+// R864 меняет контракт сжатия по живому архиву A10: внутри активной
+// агентской цепочки R838 срабатывал каждый ход и заменял результаты
+// инструментов на «получи заново» — модель повторяла чтения и команды
+// («логические повторы»), а каждый ход переписывал середину промпта, из-за чего
+// переиспользование префикса было невозможно. Новые правила:
+//   - граница сжатия — последнее ПОЛЬЗОВАТЕЛЬСКОЕ сообщение; всё, что после него,
+//     не трогаем;
+//   - результаты инструментов не усекаем никогда;
+//   - тела аргументов закрытых вызовов заменяются СТАБИЛЬНЫМ дайджестом без
+//     приглашения «перечитай» (тот же вход — та же строка).
 package main
 
 import (
@@ -20,92 +27,133 @@ func bigCallR838(name, path, body string) ollamaToolCall {
 	}
 }
 
-// История «как у агента»: 4 вызова editor, у каждого тело на 2000 символов.
-func historyWithBodiesR838(n int) []chatMessage {
+const digestMarkerR864 = "тело аргумента было передано"
+
+// historyWithTurnsR864 — закрытые ходы: каждый заканчивается новым
+// пользовательским сообщением, поэтому всё до последнего user подлежит сжатию,
+// а результаты инструментов обязаны остаться дословно.
+func historyWithTurnsR864(turns int) []chatMessage {
 	msgs := []chatMessage{{Role: "user", Content: "сделай проект"}}
-	for i := 0; i < n; i++ {
+	for i := 0; i < turns; i++ {
 		body := strings.Repeat("line of file body; ", 120) // ~2280 символов
 		msgs = append(msgs,
 			chatMessage{Role: "assistant", Content: "создаю файл", ToolCalls: []ollamaToolCall{
-				bigCallR838("editor", "d:/hub/file"+string(rune('a'+i))+".py", body),
+				bigCallR838("editor", "d:/hub/file.py", body),
 			}},
 			chatMessage{Role: "tool", ToolName: "editor", ToolCallID: "call_editor",
-				Content: `{"result":"File created successfully","success":true}`},
+				Content: strings.Repeat("command output line\n", 120)}, // ~3000
+			chatMessage{Role: "user", Content: "продолжай"},
 		)
 	}
 	return msgs
 }
 
-// Старые тела вырезаются, свежие (последние 2 вызова) остаются.
-func TestR838_OldBodiesTrimmedRecentKept(t *testing.T) {
+// TestR864_ClosedTurnsCompactedResultsKept — старые тела аргументов сжаты,
+// результаты инструментов — дословно.
+func TestR864_ClosedTurnsCompactedResultsKept(t *testing.T) {
 	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
-	msgs := historyWithBodiesR838(4)
+	msgs := historyWithTurnsR864(2)
 	out := historyCompactR838(msgs, "m")
 
-	// Первые два вызова сжаты: тело стало маркером, путь сохранён.
-	for _, i := range []int{1, 3} {
+	compacted := 0
+	for i := range out {
+		if out[i].Role != "assistant" || len(out[i].ToolCalls) == 0 {
+			continue
+		}
 		var args map[string]interface{}
 		if err := json.Unmarshal(out[i].ToolCalls[0].Function.Arguments, &args); err != nil {
 			t.Fatalf("аргументы %d испорчены: %v", i, err)
 		}
 		body, _ := args["new_text"].(string)
-		if !strings.Contains(body, "вырезано при сжатии истории") {
-			t.Fatalf("вызов %d: тело не сжато: %q", i, body[:60])
-		}
-		if args["path"] == "" {
-			t.Fatalf("вызов %d: потерян путь файла", i)
+		if strings.Contains(body, digestMarkerR864) {
+			compacted++
+			if args["path"] == "" || args["path"] == nil {
+				t.Fatalf("вызов %d: потерян путь файла", i)
+			}
+			if strings.Contains(body, "заново") || strings.Contains(body, "получи") {
+				t.Fatalf("вызов %d: дайджест приглашает перечитать тело: %q", i, body)
+			}
 		}
 	}
-	// Последние два вызова целы.
-	for _, i := range []int{5, 7} {
-		var args map[string]interface{}
-		if err := json.Unmarshal(out[i].ToolCalls[0].Function.Arguments, &args); err != nil {
-			t.Fatalf("аргументы %d испорчены: %v", i, err)
-		}
-		body, _ := args["new_text"].(string)
-		if len(body) < 1200 {
-			t.Fatalf("свежий вызов %d урезан: %d символов", i, len(body))
+	if compacted == 0 {
+		t.Fatal("тела закрытых вызовов не сжаты")
+	}
+	// Результаты инструментов не вырезаются ни при каких условиях.
+	for i := range out {
+		if out[i].Role == "tool" && len(out[i].Content) != len(msgs[i].Content) {
+			t.Fatalf("результат инструмента %d усечён: %d vs %d", i, len(out[i].Content), len(msgs[i].Content))
 		}
 	}
 	// Входной срез не мутирован (по нему строится второй промпт).
-	if len(msgs[1].ToolCalls[0].Function.Arguments) < 1200 {
+	if strings.Contains(string(msgs[1].ToolCalls[0].Function.Arguments), digestMarkerR864) {
 		t.Fatal("входной срез мутирован сжатием")
 	}
 }
 
-// Старые результаты инструментов сокращаются, свежие — нет.
-func TestR838_OldToolResultsTrimmed(t *testing.T) {
+// TestR864_NoCompactionInsideActiveChain — пока не начался новый
+// пользовательский ход, ничего не меняется: именно это ломало агентскую петлю.
+func TestR864_NoCompactionInsideActiveChain(t *testing.T) {
 	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
-	big := strings.Repeat("command output line\n", 120) // ~2400
-	msgs := []chatMessage{
-		{Role: "assistant", Content: "", ToolCalls: []ollamaToolCall{bigCallR838("run_commands", "dir", "")}},
-		{Role: "tool", ToolName: "run_commands", Content: big},
-		{Role: "assistant", Content: "", ToolCalls: []ollamaToolCall{bigCallR838("run_commands", "dir", "")}},
-		{Role: "tool", ToolName: "run_commands", Content: big},
-		{Role: "assistant", Content: "", ToolCalls: []ollamaToolCall{bigCallR838("run_commands", "dir", "")}},
-		{Role: "tool", ToolName: "run_commands", Content: big},
+	msgs := []chatMessage{{Role: "user", Content: "сделай проект"}}
+	for i := 0; i < 3; i++ {
+		msgs = append(msgs,
+			chatMessage{Role: "assistant", Content: "", ToolCalls: []ollamaToolCall{
+				bigCallR838("editor", "a.py", strings.Repeat("x", 3000)),
+			}},
+			chatMessage{Role: "tool", ToolName: "editor", Content: strings.Repeat("ok ", 1000)},
+		)
 	}
 	out := historyCompactR838(msgs, "m")
-	if !strings.Contains(out[1].Content, "вывод инструмента сокращён") {
-		t.Fatalf("старый результат не сокращён: %q", out[1].Content[:80])
+	for i := range msgs {
+		if out[i].Content != msgs[i].Content {
+			t.Fatalf("сообщение %d изменено внутри активной цепочки", i)
+		}
+		if len(msgs[i].ToolCalls) > 0 &&
+			!strings.EqualFold(string(out[i].ToolCalls[0].Function.Arguments), string(msgs[i].ToolCalls[0].Function.Arguments)) {
+			t.Fatalf("вызов %d изменён внутри активной цепочки", i)
+		}
 	}
-	if len(out[5].Content) != len(big) {
-		t.Fatalf("свежий результат изменён: %d vs %d", len(out[5].Content), len(big))
+}
+
+// TestR864_DigestIsStable — один и тот же вход даёт ту же строку: иначе промпт
+// меняется между ходами и префикс не переиспользуется.
+func TestR864_DigestIsStable(t *testing.T) {
+	body := strings.Repeat("z", 2500)
+	a := stableBodyDigestR866(body)
+	b := stableBodyDigestR866(body)
+	if a != b || !strings.Contains(a, digestMarkerR864) {
+		t.Fatalf("дайджест не стабилен: %q vs %q", a, b)
+	}
+	if stableBodyDigestR866(body) == stableBodyDigestR866(body+"x") {
+		t.Fatal("дайджест не отличает разные тела")
+	}
+}
+
+// TestR864_NoUserNoCompaction — без пользовательских сообщений непонятно, что
+// считать свежим: сжатие запрещено.
+func TestR864_NoUserNoCompaction(t *testing.T) {
+	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
+	msgs := []chatMessage{
+		{Role: "assistant", Content: "", ToolCalls: []ollamaToolCall{bigCallR838("editor", "a", strings.Repeat("x", 3000))}},
+		{Role: "tool", ToolName: "editor", Content: "ok"},
+	}
+	out := historyCompactR838(msgs, "m")
+	if strings.Contains(string(out[0].ToolCalls[0].Function.Arguments), digestMarkerR864) {
+		t.Fatal("без user-сообщений сжатие применяться не должно")
 	}
 }
 
 // Проза ассистента, system и user не трогаются.
 func TestR838_ProseUntouched(t *testing.T) {
 	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
-	prose := strings.Repeat("это прозаический ответ модели. ", 200) // ~6000
+	prose := strings.Repeat("это прозаический ответ модели. ", 200)
 	msgs := []chatMessage{
 		{Role: "system", Content: prose},
 		{Role: "user", Content: prose},
 		{Role: "assistant", Content: prose},
 		{Role: "assistant", Content: "", ToolCalls: []ollamaToolCall{bigCallR838("editor", "a", strings.Repeat("x", 2000))}},
 		{Role: "tool", ToolName: "editor", Content: "ok"},
-		{Role: "assistant", Content: "", ToolCalls: []ollamaToolCall{bigCallR838("editor", "b", strings.Repeat("y", 2000))}},
-		{Role: "tool", ToolName: "editor", Content: "ok"},
+		{Role: "user", Content: "дальше"},
 	}
 	out := historyCompactR838(msgs, "m")
 	for _, i := range []int{0, 1, 2} {
@@ -115,41 +163,18 @@ func TestR838_ProseUntouched(t *testing.T) {
 	}
 }
 
-// Мало вызовов (меньше порога) — ничего не сжимаем.
-func TestR838_FewCallsNoop(t *testing.T) {
-	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
-	msgs := historyWithBodiesR838(2)
-	out := historyCompactR838(msgs, "m")
-	if out[1].ToolCalls[0].Function.Arguments == nil ||
-		len(out[1].ToolCalls[0].Function.Arguments) < 1200 {
-		t.Fatal("при двух вызовах сжатие не должно применяться")
-	}
-}
-
-// По умолчанию ВЫКЛЮЧЕНО: на модели с обычной attention сжатие рвёт
-// переиспользование префикса (меняется старая часть промпта), поэтому это
-// осознанный выбор оператора, а не поведение по умолчанию.
-func TestR838_DefaultOff(t *testing.T) {
-	t.Setenv("CPPWORKER_HISTORY_COMPACT", "")
-	msgs := historyWithBodiesR838(4)
-	out := historyCompactR838(msgs, "m")
-	if len(out[1].ToolCalls[0].Function.Arguments) < 1200 {
-		t.Fatal("по умолчанию сжатие не должно применяться")
-	}
-}
-
 // Рубильник.
 func TestR838_SwitchOff(t *testing.T) {
 	t.Setenv("CPPWORKER_HISTORY_COMPACT", "off")
-	msgs := historyWithBodiesR838(4)
+	msgs := historyWithTurnsR864(2)
 	out := historyCompactR838(msgs, "m")
-	if len(out[1].ToolCalls[0].Function.Arguments) < 1200 {
+	if strings.Contains(string(out[1].ToolCalls[0].Function.Arguments), digestMarkerR864) {
 		t.Fatal("при CPPWORKER_HISTORY_COMPACT=off история не должна меняться")
 	}
 }
 
 // OpenAI-форма аргументов (строка с JSON внутри) тоже сжимается.
-func TestR838_OpenAIStringArguments(t *testing.T) {
+func TestR864_OpenAIStringArguments(t *testing.T) {
 	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
 	inner, _ := json.Marshal(map[string]string{"path": "d:/x/a.py", "new_text": strings.Repeat("z", 2000)})
 	calls := func() []ollamaToolCall {
@@ -159,17 +184,14 @@ func TestR838_OpenAIStringArguments(t *testing.T) {
 		}}
 	}
 	msgs := []chatMessage{
+		{Role: "user", Content: "старт"},
 		{Role: "assistant", ToolCalls: calls()},
 		{Role: "tool", ToolName: "editor", Content: "ok"},
-		{Role: "assistant", ToolCalls: calls()},
-		{Role: "tool", ToolName: "editor", Content: "ok"},
-		{Role: "assistant", ToolCalls: calls()},
-		{Role: "tool", ToolName: "editor", Content: "ok"},
+		{Role: "user", Content: "дальше"},
 	}
 	out := historyCompactR838(msgs, "m")
-	// OpenAI-форма: arguments — строка с JSON внутри, поэтому разворачиваем дважды.
 	var innerStr string
-	if err := json.Unmarshal(out[0].ToolCalls[0].Function.Arguments, &innerStr); err != nil {
+	if err := json.Unmarshal(out[1].ToolCalls[0].Function.Arguments, &innerStr); err != nil {
 		t.Fatalf("аргументы OpenAI-формы испорчены (не строка): %v", err)
 	}
 	var parsed map[string]interface{}
@@ -177,10 +199,10 @@ func TestR838_OpenAIStringArguments(t *testing.T) {
 		t.Fatalf("внутренний JSON испорчен: %v", err)
 	}
 	s, _ := parsed["new_text"].(string)
-	if !strings.Contains(s, "вырезано") {
-		t.Fatalf("тело OpenAI-формы не сжато: %q", s[:40])
+	if !strings.Contains(s, digestMarkerR864) {
+		t.Fatalf("тело OpenAI-формы не сжато: %q", s)
 	}
-	if parsed["path"] == "" {
+	if parsed["path"] == nil || parsed["path"] == "" {
 		t.Fatal("потерян path в OpenAI-форме")
 	}
 }
@@ -213,7 +235,7 @@ func mustJSON(t *testing.T, s string) []byte {
 // неудачный откат префикса (гибридная память), и выключается, когда
 // переиспользование работает (обычная attention).
 func TestR839_AutoModeByObservedReuse(t *testing.T) {
-	msgs := historyWithBodiesR838(4)
+	msgs := historyWithTurnsR864(2)
 	cases := []struct {
 		name      string
 		supported bool
@@ -231,7 +253,7 @@ func TestR839_AutoModeByObservedReuse(t *testing.T) {
 			t.Setenv("CPPWORKER_HISTORY_COMPACT", "")
 			prefixReuseStatusFnR839 = func(string) (bool, bool) { return tc.supported, tc.known }
 			out := historyCompactR838(msgs, "m")
-			trimmed := strings.Contains(string(out[1].ToolCalls[0].Function.Arguments), "вырезано")
+			trimmed := strings.Contains(string(out[1].ToolCalls[0].Function.Arguments), digestMarkerR864)
 			if trimmed != tc.wantTrim {
 				t.Fatalf("auto: trimmed=%v, ожидалось %v", trimmed, tc.wantTrim)
 			}
@@ -240,12 +262,29 @@ func TestR839_AutoModeByObservedReuse(t *testing.T) {
 	// Явный on/off главнее наблюдений.
 	prefixReuseStatusFnR839 = func(string) (bool, bool) { return true, true }
 	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
-	if !strings.Contains(string(historyCompactR838(msgs, "m")[1].ToolCalls[0].Function.Arguments), "вырезано") {
+	if !strings.Contains(string(historyCompactR838(msgs, "m")[1].ToolCalls[0].Function.Arguments), digestMarkerR864) {
 		t.Fatal("on должен включать сжатие даже при работающем переиспользовании")
 	}
 	prefixReuseStatusFnR839 = func(string) (bool, bool) { return false, true }
 	t.Setenv("CPPWORKER_HISTORY_COMPACT", "off")
-	if strings.Contains(string(historyCompactR838(msgs, "m")[1].ToolCalls[0].Function.Arguments), "вырезано") {
+	if strings.Contains(string(historyCompactR838(msgs, "m")[1].ToolCalls[0].Function.Arguments), digestMarkerR864) {
 		t.Fatal("off должен выключать сжатие даже на гибридной памяти")
+	}
+}
+
+// R861: force-снимок R860 и auto-сжатие несовместимы.
+func TestR861_ForcedPrefixStateDisablesAutoCompaction(t *testing.T) {
+	msgs := historyWithTurnsR864(2)
+	old := prefixReuseStatusFnR839
+	defer func() { prefixReuseStatusFnR839 = old }()
+	prefixReuseStatusFnR839 = func(string) (bool, bool) { return false, true }
+	t.Setenv("CPPWORKER_HISTORY_COMPACT", "")
+	t.Setenv("CPPWORKER_PREFIX_STATE", "1")
+	if got := string(historyCompactR838(msgs, "m")[1].ToolCalls[0].Function.Arguments); strings.Contains(got, digestMarkerR864) {
+		t.Fatal("force-prefix-state: auto-сжатие должно быть выключено, иначе точный снимок не совпадёт")
+	}
+	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
+	if got := string(historyCompactR838(msgs, "m")[1].ToolCalls[0].Function.Arguments); !strings.Contains(got, digestMarkerR864) {
+		t.Fatal("явный on должен оставаться сильнее prefix-state")
 	}
 }

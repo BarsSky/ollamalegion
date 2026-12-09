@@ -60,6 +60,21 @@ func buildGenerateRequestFromChat(req chatRequest, prompt string) generateReques
 	genReq.KeepAlive = keepAliveFromRaw(req.KeepAlive)
 	genReq._keepAliveDuration = parseKeepAlive(genReq.KeepAlive)
 
+	// R862: GBNF-грамматика структурированного вывода из /api/chat. Раньше поле
+	// принималось и терялось: tool-call JSON модель рисовала свободным текстом.
+	if req.Grammar != nil {
+		g := *req.Grammar
+		genReq.Grammar = &g
+	}
+	// R862: logit_bias из /api/chat (совместимость с OpenAI-полем).
+	if len(req.LogitBias) > 0 {
+		lb := make(map[string]float64, len(req.LogitBias))
+		for k, v := range req.LogitBias {
+			lb[k] = v
+		}
+		genReq.LogitBias = lb
+	}
+
 	return genReq
 }
 
@@ -510,14 +525,57 @@ func extractSystemFromMessages(msgs []chatMessage) string {
 	return ""
 }
 
+// assistantReasoningR864 — reasoning-текст, который клиент вернул в истории.
+//
+// R864 (2026-12-08): ПОЧЕМУ ЭТО ВАЖНО. В живом архиве A10 47 из 47 ходов:
+// reasoning_sent=false — модель генерировала 9.4К символов размышлений (до
+// 34.8К), но клиент их не получал и в историю они не попадали. На следующем
+// ходу модель не видела собственного плана и выводила его заново — это и есть
+// «логические повторы». Поля Thinking/Reasoning/ReasoningContent уже
+// ПРИНИМАЮТСЯ (R106), но раньше явно выбрасывались при сборке промпта.
+func assistantReasoningR864(m chatMessage) string {
+	for _, v := range []string{m.Thinking, m.Reasoning, m.ReasoningContent} {
+		if s := strings.TrimSpace(v); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// withReasoningR864 — assistant-content с восстановленным think-блоком.
+//
+// Qwen-подобные шаблоны рендерят content ассистента как есть, а reasoning в
+// обучающих данных идёт внутри think-блока перед ответом — поэтому
+// восстанавливаем именно этот вид. В клиентский контент (то, что видит человек)
+// ничего не добавляется: это только модель-видимая история.
+//
+// Не дублируем: если клиент уже положил ` thinking` в content (часть клиентов
+// так делает), второй блок сломал бы шаблон.
+func withReasoningR864(content, reasoning string) string {
+	if reasoning == "" || strings.Contains(content, " thinking") {
+		return content
+	}
+	if strings.TrimSpace(content) == "" {
+		return " thinking\n" + reasoning + "\n<｜end▁of▁thinking｜>\n"
+	}
+	return " thinking\n" + reasoning + "\n<｜end▁of▁thinking｜>\n" + content
+}
+
 // msgsToBridge конвертирует []chatMessage в []bridge.ChatMessage.
 // Для assistant-сообщений с ToolCalls сериализует tool_calls в content,
 // так как bridge.ApplyChatTemplate не имеет отдельного поля для tool_calls.
 // Для tool-сообщений content передаётся как есть (уже содержит результат вызова).
+//
+// R864: reasoning из истории (Thinking/Reasoning/ReasoningContent) больше не
+// выбрасывается — он восстанавливается think-блоком перед content (см.
+// assistantReasoningR864). Без этого модель не видит собственного плана.
 func msgsToBridge(msgs []chatMessage) []bridge.ChatMessage {
 	result := make([]bridge.ChatMessage, 0, len(msgs))
 	for _, m := range msgs {
 		content := m.Content
+		if strings.EqualFold(m.Role, "assistant") {
+			content = withReasoningR864(content, assistantReasoningR864(m))
+		}
 		// Если assistant сообщение содержит tool_calls — сериализуем их в content
 		// Round 6 #2: wrap tool_calls as JSON array [{...},{...}] in Hermes/Qwen
 		// format, which llama.cpp chat_template recognizes as structured

@@ -21,6 +21,8 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 // fullLoadRequest возвращает ModelOpRequest со ВСЕМИ полями, которые попадают
@@ -35,6 +37,7 @@ func fullLoadRequest() ModelOpRequest {
 	parallel := 1
 	perSeq := 32768
 	reasoning := true
+	ubatch := 512
 	return ModelOpRequest{
 		ModelName:       "gemma-4-E4B-it-Q4_K_M",
 		ContextSize:     &ctxSize,
@@ -46,6 +49,8 @@ func fullLoadRequest() ModelOpRequest {
 		Parallel:        &parallel,
 		ContextPerSeq:   &perSeq,
 		EnableReasoning: &reasoning,
+		// R861: расширенные параметры уходят в тело как объект `advanced`.
+		Advanced: &types.LlamaAdvanced{NUbatch: &ubatch},
 	}
 }
 

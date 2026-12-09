@@ -350,6 +350,14 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 		perSeqFromProfile = true
 	}
 
+	// R861 (2026-12-07): расширенные параметры llama.cpp из профиля модели.
+	// Приоритет как у остальных полей: явный запрос > профиль модели > дефолт
+	// cppworker. Указатель копируется по значению структуры, чтобы дальнейшая
+	// правка запроса не меняла сохранённый профиль.
+	if req.Advanced == nil && prof.Advanced != nil && !prof.Advanced.IsZero() {
+		req.Advanced = prof.Advanced.Clone()
+	}
+
 	// R255 (2026-10-28): ДВА поля профиля про одно и то же окно — согласовать
 	// ПЕРЕД отправкой воркеру.
 	//

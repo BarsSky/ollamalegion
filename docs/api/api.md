@@ -325,6 +325,38 @@ WebUI page or admin scripts, not by public clients.
 
 See `cmd/cppworker/router.go` for the registration of all routes.
 
+#### `/api/info`: build identity (R448/R486/R862)
+
+`/api/info` (alias `/info`) is a token-free snapshot of the node. Since R862 the
+llama.cpp identity comes ONLY from the image (build args `LLAMA_BUILD` /
+`LLAMA_BUILD_DATE` / `RPC_PROTO` → `ENV CPPWORKER_LLAMA_BUILD_BAKED` + ldflags
+`-X pkg/version.LlamaCommit`):
+
+| Field | Meaning |
+|---|---|
+| `build_commit`, `build_commit_full`, `build_date`, `build_version`, `build_author`, `build_image_tag`, `build_service` | the service build stamp (`pkg/version`) |
+| `llama_commit`, `llama_date` | the llama.cpp commit and date baked into the image |
+| `llama_build`, `llama_build_date` | the same as one string for panels: `commit [date]` |
+| `llama_build_source` | where the identity came from: `ldflags` (stamped into the binary — normal), `env_baked_legacy` (an old image with an env value), `none` (not baked) |
+| `llama_build_env` | the runtime `CPPWORKER_LLAMA_BUILD` value if it is set: diagnostics only |
+| `llama_build_env_ignored` | `true` when the runtime variable is set: it is IGNORED and the baked version stays |
+| `llama_build_mismatch` | `true` only when the baked identity contradicts the binary; with `ldflags` always `false`. An env ↔ image mismatch is NOT reported here |
+| `rpc_proto` | the RPC protocol version from `ggml-rpc.h`; the R115 layout gate compares it |
+| `cuda_arch_built`, `cuda_arch_ok`, `cuda_arch_warning` | architectures baked into the image vs the actual card |
+| `max_n_ctx` | the window ceiling from `CPPWORKER_MAX_N_CTX` (`0` — not set) |
+| `net` | node network facts (interface, MTU, link speed) — not a channel measurement |
+
+One-line check:
+
+```bash
+curl -s http://localhost:18092/api/info \
+  | jq '{llama_build, llama_build_date, llama_build_source, llama_build_env, llama_build_env_ignored, llama_build_mismatch, rpc_proto}'
+```
+
+If `CPPWORKER_LLAMA_BUILD`/`_DATE` are still in `deployments/.env`, the worker logs a
+WARN ("set but IGNORED") and `scripts/check-image-tags.ps1` fails: the version is
+changed only by rebuilding the image.
+
 ## Anthropic Messages API (via the balancer)
 
 R247 (2026-10-26): Anthropic-native clients (Claude Code, `anthropic` SDK) are served by the balancer. The handler translates to the OpenAI surface internally and back, so tools, strict schemas, tool history, retries and admission rules work exactly as on `/v1/chat/completions`.
@@ -1162,6 +1194,144 @@ Remove a backend.
   "message": "Backend removed successfully"
 }
 ```
+
+#### GET /api/v1/backends/bindings
+
+R862: the saved **explicit "master → donors" bindings** plus node statuses — the data
+the WebUI "Backends" page builds its binding card from. Auth is the same as the other
+`/api/v1/backends` routes (WebUI/Admin session, `X-API-Token`).
+
+**Response:**
+
+```json
+{
+  "bindings": {
+    "cppworker-gpu-bundled-agent": ["legion2-donor"]
+  },
+  "nodes": [
+    {
+      "id": "cppworker-gpu-bundled-agent",
+      "name": "cppworker-gpu",
+      "host": "192.0.2.10",
+      "type": "llama_cpp",
+      "role": "main",
+      "status": "healthy",
+      "rpcNode": {"known": true, "enabled": true, "running": true,
+                   "listening": true, "reachable": true, "port": 50052},
+      "llamaBuild": "74e7f44650 2026-12-03",
+      "workerVersion": "0.7.621",
+      "rpcProto": "11.0.0",
+      "activeStreams": 0
+    }
+  ],
+  "masters": [ ... ],
+  "donors": [ ... ],
+  "layout": { "cppworker-gpu-bundled-agent": { "...": "layout guard state" } },
+  "generatedAt": "2026-12-08T10:11:12Z"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `bindings` | the saved `masterId → [donorId…]` map; an empty map means "no bindings — the composition is derived from roles" |
+| `nodes` | every `llama_cpp` node (sorted by `id`) |
+| `masters` / `donors` | the same nodes filtered by their CURRENT role |
+| `rpcNode` | the node's own layout node: `known` (the node reported), `enabled`, `running`, `listening`, `reachable`, `port` |
+| `llamaBuild`, `workerVersion`, `rpcProto` | llama.cpp build, worker version and RPC protocol — what binding compares |
+| `activeStreams` | whether generation is running: a role change will be deferred (R770) |
+| `layout` | layout guard state per master |
+| `generatedAt` | snapshot time (UTC, RFC3339) |
+
+#### POST /api/v1/backends/bindings
+
+R862: **check (`dryRun`) or apply** explicit bindings. `dryRun` changes nothing — no
+roles, no disk, no layout: it is the confirmation step before applying. A real apply
+sets the roles (`main` for the master, `donor` for the donors, a busy node is deferred
+per R770), writes the `backend-bindings.json` sidecar, brings the donors' `rpc-server`
+up in the background and runs the layout guard.
+
+**Request body:**
+
+```json
+{
+  "bindings": {
+    "cppworker-gpu-bundled-agent": ["legion2-donor"]
+  },
+  "dryRun": true
+}
+```
+
+An empty object `"bindings": {}` clears all bindings (back to deriving the composition
+from roles). `bindings` is required; `dryRun` defaults to `false`.
+
+**Response (`status`: `dry_run` | `rejected` | `applied`):**
+
+```json
+{
+  "status": "dry_run",
+  "dryRun": true,
+  "bindings": {"cppworker-gpu-bundled-agent": ["legion2-donor"]},
+  "plans": [
+    {
+      "masterId": "cppworker-gpu-bundled-agent",
+      "masterHost": "192.0.2.10",
+      "donorIds": ["legion2-donor"],
+      "donors": [ ...per-donor status, same as in GET... ],
+      "servers": ["192.168.13.34:50052"],
+      "excluded": [],
+      "warnings": [],
+      "nodeUp": true
+    }
+  ],
+  "roleChanges": [
+    {"backendId": "legion2-donor", "from": "standalone", "to": "donor"}
+  ],
+  "rejected": [],
+  "warnings": [],
+  "deferred": []
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `plans` | per master: the listed donors, their statuses, the **preliminary** `servers` list (the same readiness filter that apply uses) |
+| `excluded` | donors whose node is not ready and will not enter the layout — visible BEFORE applying |
+| `roleChanges` | which roles will change (`from` → `to`) |
+| `rejected` | structural rejections: the binding is NOT applied at all |
+| `warnings` | warnings (including "the node has not reported yet"); they do not block applying |
+| `deferred` | role changes postponed because generation is running (`"reason": "busy"`, `activeStreams`) |
+
+On apply (`status: "applied"`) these are added:
+
+```json
+{
+  "applied": [
+    {"masterId": "cppworker-gpu-bundled-agent", "degraded": false,
+     "servers": ["192.168.13.34:50052"], "reason": "…when degraded=true…"}
+  ],
+  "deferred": [],
+  "persistWarning": "…if the binding could not be written to disk…"
+}
+```
+
+**Structural rejections (`rejected`, the binding is not applied at all):**
+
+| Reason (`error`) | When |
+|---|---|
+| `мастер не найден` / `донор не найден` (master/donor not found) | no such backend `id` |
+| `узел не llama_cpp: …` (not llama_cpp) | the master or donor is another type (image/media/trainer) |
+| `узел не может быть донором сам себе` (self-donor) | the same `id` is both master and donor |
+| `узел назначен мастером — сначала снимите с него роль main` (donor is already a master) | the donor already has role `main` |
+| `донор уже привязан к мастеру X в этом же запросе` (donor already bound in this request) | one donor listed under two masters in a single request |
+| `сборки llama.cpp не совпадают с мастером (у мастера «…», у донора «…»)` (builds differ) | the llama.cpp commit or the RPC protocol differs |
+
+**Warnings (`warnings`, they do not block applying):** `rpc-server` is not running /
+does not listen / is not reachable from the balancer, the node status is not `healthy`,
+the llama.cpp build is not reported ("compatibility not confirmed" — "has not reported
+yet" is not a rejection). A role change of a node that is generating lands in
+`deferred`, not in a rejection (R770). **Boundary:** a binding only names the donor;
+how many layers move and whether the model fits is still decided by llama.cpp and free
+VRAM, and a shortage shows up in `applied[].degraded`/`reason`.
 
 ---
 

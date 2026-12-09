@@ -138,12 +138,15 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		}
 	}()
 
-	// Получаем размер файла модели
+	// Получаем размер файла модели. R860: у split GGUF os.Stat(first part)
+	// даёт только первую часть; берём суммарный размер из инвентаря, иначе
+	// планировщик занижает веса и может увести слишком много слоёв на GPU.
 	fi, err := os.Stat(path)
 	if err != nil {
 		// Если файл не существует, пропускаем проверку (может быть ещё не скачан)
 		return opts, nil
 	}
+	modelSizeBytes := fi.Size()
 
 	// Извлекаем метаданные из GGUF header ДО загрузки модели.
 	var header *GGUFHeaderInfo
@@ -171,6 +174,9 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		nEmbd = meta.NEmbd
 		specArch = meta.Architecture
 		loopCount, loopStart, loopEnd = meta.LoopCount, meta.LoopCoreStart, meta.LoopCoreEnd
+		if meta.SizeBytes > modelSizeBytes {
+			modelSizeBytes = meta.SizeBytes
+		}
 	}
 	if totalLayers <= 0 {
 		var readErr error
@@ -200,7 +206,7 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	}
 	// Если GGUF header не дал результатов — fallback на эвристику по размеру файла
 	if totalLayers <= 0 {
-		totalLayers = estimateLayersFromFileSize(fi.Size())
+		totalLayers = estimateLayersFromFileSize(modelSizeBytes)
 		// nHeads и nEmbd остаются 0, но nKvHeads=2 чтобы estimateKVCacheMB сработал с fallback
 		if nKvHeads <= 0 {
 			nKvHeads = 2
@@ -217,7 +223,7 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// CalculateOptimalGPULayers считал веса как «размер × 0.7», KV — по всем блокам
 	// с head_dim = n_embd/n_heads, а RAM сравнивал с MemTotal; из-за этого
 	// llama.cpp получал gpu_layers=0 и грузил модель целиком на CPU.
-	spec := MemfitSpecFromValues(name, fi.Size(), totalLayers, nHeads, nKvHeads, nEmbd, 0, 0, 0)
+	spec := MemfitSpecFromValues(name, modelSizeBytes, totalLayers, nHeads, nKvHeads, nEmbd, 0, 0, 0)
 	// R760: loop-схема — до всякого расчёта. header.NLayers = block_count (блоки с
 	// весами), а llama.cpp получит n_gpu_layers в визитах; без этих ключей план
 	// «24 слоя» означал «24 из 48 визитов», то есть ноль блоков на GPU.
@@ -256,7 +262,7 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	if _, remoteFree, n := b.remoteVRAMBytes(); n > 0 {
 		totalVRAMMB += remoteFree / (1024 * 1024)
 	}
-	modelSizeMB := fi.Size() / (1024 * 1024)
+	modelSizeMB := modelSizeBytes / (1024 * 1024)
 	if totalVRAMMB > 0 && uint64(modelSizeMB)*100 > totalVRAMMB*70 && !opts.UseMmap {
 		logger.Get().Infow("forcing useMmap=true for large model",
 			"model", name,

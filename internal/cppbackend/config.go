@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -231,7 +232,7 @@ func DefaultConfig() Config {
 		Host:         "0.0.0.0",
 		MetricsPort:  18092,
 		ModelsDir:    "./models",
-		DownloadsDir: "./downloads",
+		DownloadsDir: "",
 		CacheDir:     "./cache",
 		// DefaultCtxSize = 32768: достаточно для длинных диалогов
 		// (system + history ~7000 токенов + user message) с запасом
@@ -719,4 +720,40 @@ func parseFloat(s string, defaultVal float64) float64 {
 		return defaultVal
 	}
 	return v
+}
+
+// ResolveDownloadsDir — куда качать файлы (R863).
+//
+// ПРОБЛЕМА. downloadsDir по умолчанию был "./downloads" — то есть каталог
+// ВНУТРИ контейнера (на записываемом слое). На Windows/Docker Desktop это
+// раздувает vhdx: файл модели на 16 ГБ остаётся в слое даже после удаления, и
+// освободить место можно только сжатием виртуального диска
+// (Optimize-VHD/diskpart compact). Модели при этом лежат на bind-томе
+// (../models), а временные загрузки — в vhdx: ровно та асимметрия, из-за
+// которой «удалил модель — место не вернулось».
+//
+// РЕШЕНИЕ (в коде, а не настройкой стенда): если путь не задан ЯВНО, качаем в
+// <modelsDir>/.downloads — на ТОМ ЖЕ томе, что и модели. Тогда удаление файла
+// освобождает место владельцу тома (на Windows — каталогу на диске C:, а не
+// vhdx), и поведение одинаково на любом стенде. Явный downloadsDir/env
+// CPPWORKER_DOWNLOADS_DIR остаётся: оператор может вынести загрузки на отдельный
+// быстрый диск.
+//
+// ПОЧЕМУ ".downloads" С ТОЧКОЙ: каталог не должен попадать в инвентарь моделей
+// (сканер пропускает скрытые каталоги) и не должен выглядеть как модель.
+//
+// Возвращаемое значение не пустое: при пустом modelsDir остаётся прежнее
+// "./downloads" — совместимость со старым конфигом.
+func (c Config) ResolveDownloadsDir() string {
+	dir := strings.TrimSpace(c.DownloadsDir)
+	// "./downloads" — исторический дефолт (раньше писался в config.json/дефолт);
+	// считаем его «не задан», иначе фикс не доедет до уже настроенных стендов.
+	if dir == "" || filepath.Clean(dir) == "downloads" {
+		models := strings.TrimSpace(c.ModelsDir)
+		if models == "" {
+			return "./downloads"
+		}
+		return filepath.Join(models, ".downloads")
+	}
+	return dir
 }

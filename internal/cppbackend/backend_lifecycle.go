@@ -46,9 +46,15 @@ func NewBackend(cfg Config) *Backend {
 	b.hfDownloader = NewHuggingFaceDownloader(
 		cfg.HuggingFaceToken,
 		cfg.HFMirror,
-		cfg.DownloadsDir,
+		cfg.ResolveDownloadsDir(),
 		cfg.ModelsDir,
 	)
+	// R863: куда реально качаем — видно в логе старта. Иначе на стенде
+	// приходится угадывать, почему место ушло не туда: загрузки больше не
+	// пишутся в слой контейнера (на Windows это раздувало vhdx, и удаление
+	// файла не освобождало диск до сжатия виртуального диска).
+	logger.Get().Infow("huggingface: downloads dir",
+		"dir", cfg.ResolveDownloadsDir(), "models_dir", cfg.ModelsDir)
 	// R66d (2026-09-23): после успешной загрузки пересканируем каталог моделей.
 	// ListModels()/GetModelMeta()/FindModelByPath() работают по кэшу ggufFiles,
 	// который заполняется только в ScanModels(), поэтому без этого скачанная

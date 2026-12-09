@@ -713,6 +713,9 @@ func MemfitSpecFromMeta(name string, meta *GGUFModelMeta) memfit.ModelSpec {
 	spec.KVSWALayers = plan.SWALayers
 	spec.SWAWindow = plan.SWAWindow
 	spec.SWAHeadDim = plan.SWAHeadDim
+	spec.IndexerLayers = plan.IndexerLayers
+	spec.IndexerHeadDim = plan.IndexerHeadDim
+	spec.IndexerRowSlots = plan.IndexerRowSlots
 	if plan.GlobalHeadDim > 0 {
 		spec.KVHeadDim = plan.GlobalHeadDim
 	}
@@ -780,6 +783,9 @@ func applyKVPlanToSpec(spec *memfit.ModelSpec, meta *GGUFModelMeta) {
 	spec.KVSWALayers = plan.SWALayers
 	spec.SWAWindow = plan.SWAWindow
 	spec.SWAHeadDim = plan.SWAHeadDim
+	spec.IndexerLayers = plan.IndexerLayers
+	spec.IndexerHeadDim = plan.IndexerHeadDim
+	spec.IndexerRowSlots = plan.IndexerRowSlots
 	// R760: loop-схема — та же метаинформация, что и раскладка KV, поэтому
 	// переносится здесь же: иначе memfit считал бы визиты равными блокам, а это
 	// ровно то расхождение единиц, из-за которого модель уезжала на CPU.

@@ -158,8 +158,16 @@ func (p *Proxy) buildDonorIndexLockedR304() *donorIndexR304 {
 			continue
 		}
 		master := ""
-		if id != idx.masterID {
+		// R862: явная связка важнее вывода «наименьший ID мастера». Донор,
+		// привязанный к конкретному мастеру, принадлежит ему; непривязанный —
+		// по-прежнему единственному главному (обратная совместимость).
+		if bound := masterBoundToDonorLockedR862(p.rpcBindings, id); bound != "" {
+			master = bound
+		} else if id != idx.masterID {
 			master = idx.masterID
+		}
+		if master == id {
+			master = ""
 		}
 		idx.donors[id] = master
 	}

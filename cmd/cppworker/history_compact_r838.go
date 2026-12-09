@@ -28,6 +28,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -37,16 +38,15 @@ import (
 )
 
 const (
-	// historyCompactKeepTurnsR838 — сколько ПОСЛЕДНИХ сообщений ассистента с
-	// tool_calls (и их результаты) оставить нетронутыми.
-	historyCompactKeepTurnsR838 = 2
 	// historyCompactMinBodyR838 — с какой длины тело аргумента считается большим.
+	//
+	// R864: порог К (сколько последних вызовов не трогать) и пороги усечения
+	// РЕЗУЛЬТАТОВ инструментов удалены вместе с самим усечением. Результат,
+	// который модель уже наблюдала, больше не вырезается: именно он заставлял её
+	// повторять чтения и команды («логические повторы» в живом архиве A10).
+	// Компакция теперь применяется только к закрытым ходам — до последнего
+	// пользовательского сообщения (см. historyCompactR838).
 	historyCompactMinBodyR838 = 1200
-	// historyCompactToolResultR838 — с какой длины старый результат инструмента
-	// начинает сжиматься.
-	historyCompactToolResultR838 = 1500
-	// historyCompactToolHeadR838 — сколько символов старого результата оставить.
-	historyCompactToolHeadR838 = 600
 )
 
 // prefixReuseStatusFnR839 — точка подмены для тестов: (supported, known).
@@ -78,6 +78,24 @@ func historyCompactModeR838() string {
 	return "auto"
 }
 
+// prefixStateForcedR860 — оператор включил полный снимок состояния с первого
+// хода (CPPWORKER_PREFIX_STATE=1/force/always).
+//
+// R861: в этом режиме auto-сжатие истории ОБЯЗАНО молчать. Снимок R860
+// восстанавливается только при точном совпадении префикса; сжатие меняет
+// старую часть промпта на каждом ходу, поэтому снимок никогда не совпадает, а
+// auto-режим R839 по наблюдению «частичный откат не удался» продолжает сжимать
+// историю — замкнутый круг. Живой архив A10 2026-12-07: R838 срабатывал каждый
+// ход, prefix-снимок не давал ни одного hit, первый токен 140-250 с.
+func prefixStateForcedR860() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_PREFIX_STATE"))) {
+	case "1", "true", "yes", "on", "force", "always":
+		return true
+	default:
+		return false
+	}
+}
+
 // historyCompactEnabledForR838 — включено ли сжатие для этой модели.
 //
 // ПОЧЕМУ НЕ ПРОСТО ФЛАГ (R839). На модели с ОБЫЧНОЙ attention префикс-KV
@@ -94,6 +112,11 @@ func historyCompactEnabledForR838(modelName string) bool {
 	case "off":
 		return false
 	}
+	// R861: явный force-снимок R860 приоритетнее auto-сжатия: иначе сжатие
+	// гарантированно ломает точный префикс, ради которого снимок и включён.
+	if prefixStateForcedR860() {
+		return false
+	}
 	supported, known := prefixReuseStatusFnR839(modelName)
 	if !known {
 		// Наблюдений ещё нет (модель только загружена): первый промпт не сжимаем.
@@ -105,25 +128,38 @@ func historyCompactEnabledForR838(modelName string) bool {
 
 // historyCompactR838 — новый срез сообщений со сжатыми старыми телами.
 // Входной срез не мутируется (по нему строится второй промпт).
+//
+// R864 (2026-12-08): СЖАТИЕ ТОЛЬКО МЕЖДУ ПОЛЬЗОВАТЕЛЬСКИМИ ХОДАМИ.
+//
+// ЖИВОЙ АРХИВ A10: за одну сессию R838 срабатывал 98 раз и удалял 10.58 МБ
+// истории, причём внутри активной агентской цепочки. Старые результаты
+// инструментов заменялись на «получи заново» — модель честно повторяла те же
+// чтения файлов и команды, и это выглядело как «логические повторы в ответах».
+// Дополнительно каждый ход менял середину промпта, поэтому переиспользование
+// префикса было невозможно в принципе.
+//
+// НОВОЕ ПРАВИЛО. Граница — индекс ПОСЛЕДНЕГО пользовательского сообщения:
+// всё, что после него (текущая агентская цепочка), не трогаем вообще. Старые
+// результаты инструментов не усекаем: модель имеет право видеть то, что уже
+// наблюдала, — иначе она повторяет работу. Тела аргументов (то, что модель
+// сама отправляла) сжимаем в стабильный дайджест БЕЗ приглашения «перечитай»:
+// дайджест зависит только от исходной строки, поэтому между ходами не меняется
+// и префикс остаётся стабильным.
 func historyCompactR838(msgs []chatMessage, modelName string) []chatMessage {
 	if !historyCompactEnabledForR838(modelName) || len(msgs) == 0 {
 		return msgs
 	}
-	// Индексы «свежих» вызовов: последние K сообщений ассистента с tool_calls и
-	// все сообщения tool после них.
-	keepFrom := 0
-	seen := 0
+	// keepFrom — граница текущего пользовательского хода. Если пользовательских
+	// сообщений нет (продолжение цепочки после system) — компакция запрещена:
+	// непонятно, что модель считает свежим, и ошибка дороже экономии.
+	keepFrom := -1
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if strings.EqualFold(msgs[i].Role, "assistant") && len(msgs[i].ToolCalls) > 0 {
-			seen++
-			if seen == historyCompactKeepTurnsR838 {
-				keepFrom = i
-				break
-			}
+		if strings.EqualFold(msgs[i].Role, "user") {
+			keepFrom = i
+			break
 		}
 	}
-	if keepFrom == 0 {
-		// Свежих вызовов меньше порога — сжимать нечего.
+	if keepFrom <= 0 {
 		return msgs
 	}
 
@@ -134,7 +170,9 @@ func historyCompactR838(msgs []chatMessage, modelName string) []chatMessage {
 
 	for i := 0; i < keepFrom; i++ {
 		msg := out[i]
-		// Старые вызовы: тела аргументов → маркер.
+		// Только тела аргументов СТАРЫХ (закрытых) вызовов ассистента.
+		// Результаты инструментов не трогаем ни при каких условиях: «сокращённый
+		// вывод» заставляет модель перечитывать его заново.
 		if strings.EqualFold(msg.Role, "assistant") && len(msg.ToolCalls) > 0 {
 			calls, saved := compactToolCallsR838(msg.ToolCalls)
 			if saved > 0 {
@@ -143,27 +181,16 @@ func historyCompactR838(msgs []chatMessage, modelName string) []chatMessage {
 				changed++
 				removed += saved
 			}
-			continue
-		}
-		// Старые результаты инструментов: оставить начало.
-		if strings.EqualFold(msg.Role, "tool") && len(msg.Content) > historyCompactToolResultR838 {
-			orig := len(msg.Content)
-			head := msg.Content[:historyCompactToolHeadR838]
-			msg.Content = head + fmt.Sprintf("\n\n[…вывод инструмента сокращён: %d символов из %d; при необходимости получи его заново]",
-				orig-historyCompactToolHeadR838, orig)
-			out[i] = msg
-			changed++
-			removed += orig - len(msg.Content)
 		}
 	}
 
 	if changed == 0 {
 		return msgs
 	}
-	logger.Get().Infow("R838: тела старых вызовов и результаты инструментов сжаты",
+	logger.Get().Infow("R838: тела закрытых вызовов сжаты до стабильного дайджеста",
 		"model", modelName, "messages_changed", changed, "bytes_removed", removed,
-		"keep_last_calls", historyCompactKeepTurnsR838,
-		"why", "каждый ход префиллит историю: тела файлов уже на диске у клиента")
+		"boundary", "last_user_turn", "tool_results", "kept_verbatim",
+		"why", "R864: результат инструмента не вырезаем — иначе модель повторяет чтения; тела аргументов заменяются стабильным дайджестом без «получи заново»")
 	return out
 }
 
@@ -230,8 +257,7 @@ func compactArgsValueR838(v interface{}, depth int, saved *int) bool {
 				if isAnchorKeyR838(k) {
 					continue
 				}
-				t[k] = fmt.Sprintf("[…тело вырезано при сжатии истории: %d символов; файл на диске у клиента — при необходимости прочитай его инструментом]",
-					len(s))
+				t[k] = stableBodyDigestR866(s)
 				*saved += len(s) - len(t[k].(string))
 				changed = true
 				continue
@@ -243,7 +269,7 @@ func compactArgsValueR838(v interface{}, depth int, saved *int) bool {
 	case []interface{}:
 		for i, item := range t {
 			if s, ok := item.(string); ok && len(s) > historyCompactMinBodyR838 {
-				t[i] = fmt.Sprintf("[…тело вырезано при сжатии истории: %d символов]", len(s))
+				t[i] = stableBodyDigestR866(s)
 				*saved += len(s) - len(t[i].(string))
 				changed = true
 				continue
@@ -264,4 +290,16 @@ func isAnchorKeyR838(key string) bool {
 		return true
 	}
 	return false
+}
+
+// stableBodyDigestR866 — стабильное представление вырезанного тела аргумента.
+//
+// Почему не «прочитай файл заново» (R838-редакция): такая подсказка прямо
+// провоцировала повторные чтения и команды — модель видела «тела нет, получи
+// заново» и повторяла шаг. Дайджест сообщает только, что тело было и сколько
+// в нём было: хеш даёт стабильную идентичность (тот же вход — та же строка),
+// поэтому промпт между ходами не меняется.
+func stableBodyDigestR866(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return fmt.Sprintf("[тело аргумента было передано инструменту: %d символов, sha256=%x]", len(body), sum[:4])
 }

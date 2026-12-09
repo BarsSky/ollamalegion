@@ -697,7 +697,7 @@ const backendList = {
         };
         currentLang = 'ru';
         await BM.mount('backendMergePanel');
-        assert.ok(panel.innerHTML.indexOf('Выберите два и более') >= 0,
+        assert.ok(panel.innerHTML.indexOf('Порядок работы') >= 0,
             'до переключения панель должна быть на RU: ' + panel.innerHTML.slice(0, 120));
 
         currentLang = 'en';
@@ -705,9 +705,9 @@ const backendList = {
             'модуль обязан подписаться на i18n:changed (иначе блок живёт до reload)');
         winListeners['i18n:changed']();
 
-        assert.ok(panel.innerHTML.indexOf('Pick two or more') >= 0,
+        assert.ok(panel.innerHTML.indexOf('Work order') >= 0,
             'после смены языка должна быть EN-подсказка: ' + panel.innerHTML.slice(0, 160));
-        assert.ok(panel.innerHTML.indexOf('Выберите два и более') < 0,
+        assert.ok(panel.innerHTML.indexOf('Порядок работы') < 0,
             'RU-текст не должен остаться после переключения');
         assert.ok(panel.innerHTML.indexOf('Node') >= 0, 'заголовки таблицы тоже переводим');
         currentLang = 'ru';
@@ -819,7 +819,10 @@ const backendList = {
             errorKey: '', result: null, plan: null, report: null,
         };
         const html = BM.panelHtml(st);
-        assert.ok(html.indexOf('bmRolesCard') >= 0, 'нет карточки ролей');
+        // R862: карточка ролей переросла в «Состояние узлов» и получила id bmNodesCard
+        // (в ней те же селекты ролей + статус/RPC/сборка). Проверка та же — карточка
+        // обязана быть отрисована.
+        assert.ok(html.indexOf('bmNodesCard') >= 0, 'нет карточки статусов и ролей');
         assert.ok(html.indexOf('bmRoleSelect-node-a') >= 0 && html.indexOf('bmRoleSelect-node-b') >= 0,
             'селект роли на каждый узел');
         assert.ok(html.indexOf('Alpha') >= 0 && html.indexOf('10.0.0.1') >= 0,

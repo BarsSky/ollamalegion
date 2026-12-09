@@ -3,8 +3,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 	"unsafe"
@@ -171,7 +173,41 @@ func loadOptionDiffs(info cppbackend.ModelInfo, opts cppbackend.LoadModelOpts) [
 	if info.KVCacheType != opts.KVCacheType {
 		add("kvCacheType", info.KVCacheType, opts.KVCacheType)
 	}
+	// R862 (2026-12-07): расширенные параметры llama.cpp.
+	//
+	// Без этой строки «Применить профиль» с изменённым advanced видел «same
+	// parameters» и возвращал already_loaded: настройка сохранялась в профиле, но
+	// инстанс продолжал работать со старыми n_ubatch/load_mode/kv_unified.
+	// Сравнение нормализованное (nil и {} — одно и то же «не задано»), иначе
+	// заблокированный reload молча пропускал бы применение.
+	if !sameAdvancedR862(info.Advanced, opts.Advanced) {
+		add("advanced", describeAdvancedR862(info.Advanced), describeAdvancedR862(opts.Advanced))
+	}
 	return diffs
+}
+
+// sameAdvancedR862 — равны ли расширенные параметры: nil и пустой объект
+// означают одно и то же («дефолты llama.cpp»), остальное сравнивается по
+// значению полей.
+func sameAdvancedR862(a, b *types.LlamaAdvanced) bool {
+	aEmpty := a == nil || a.IsZero()
+	bEmpty := b == nil || b.IsZero()
+	if aEmpty || bEmpty {
+		return aEmpty == bEmpty
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+// describeAdvancedR862 — короткое человекочитаемое значение для лога
+// «reloading model because parameters changed».
+func describeAdvancedR862(a *types.LlamaAdvanced) string {
+	if a == nil || a.IsZero() {
+		return "none"
+	}
+	if b, err := json.Marshal(a); err == nil {
+		return string(b)
+	}
+	return "set"
 }
 
 // sameGPULayersR452 — «сколько слоёв просят» против ФАКТИЧЕСКОГО числа слоёв у

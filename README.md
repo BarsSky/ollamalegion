@@ -25,6 +25,35 @@ window preflight, and queue -> `cppworker` (llama.cpp, `:18092`) or `imageworker
 [request lifecycle](docs/architecture/request-lifecycle.ru.md) and
 [balancing and sessions](docs/architecture/balancing-guide.ru.md).
 
+## Current release
+
+| What | Value |
+|---|---|
+| Version / round | `0.7.621` / R864 (2026-12-08) |
+| `cppworker` | image `ollama-legion/cppworker:gpu-r261207-r861`, `sha256:a7d002d76cae…` |
+| `balancer` | image `ollama-legion/balancer:r261207-r861`, `sha256:7e787b830132…` |
+| `webui` | image `ollama-legion/webui:r261207-r861`, `sha256:eabf3dcf3904…` |
+| llama.cpp in the images | b12969 (`74e7f44650`, 2026-12-03), `rpc_proto=11.0.0` |
+
+What changed in R862–R864:
+
+- **R862/R862.1 — identity from the image only, explicit master↔donor bindings.**
+  The llama.cpp version/date and the RPC protocol are baked into the image at build
+  time (build args `LLAMA_BUILD` / `LLAMA_BUILD_DATE` / `RPC_PROTO`), the runtime
+  variables `CPPWORKER_LLAMA_BUILD`/`_DATE` are ignored (WARN + `/api/info`
+  `llama_build_source`). The operator now assigns a donor to a master explicitly on
+  the "Backends" page: `GET/POST /api/v1/backends/bindings`, `dryRun` →
+  confirmation → apply. See
+  [docs/architecture/rpc-layout-rules.md §6c](docs/architecture/rpc-layout-rules.md).
+- **R863 — model downloads are not in the container layer.** The default is now
+  `<modelsDir>/.downloads` (on the same volume as the models); an explicit
+  `CPPWORKER_DOWNLOADS_DIR` still wins. See
+  [docs/operations/docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md).
+- **R864 — "logical repeats".** R838 no longer compacts history inside the active
+  agent chain, reasoning from history is restored into the prompt, a skipped window
+  reload is a success (not a `503`), and a `409` on an agent turn became a `warn`.
+  See [docs/operations/history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md).
+
 ## Quick start
 
 ### Requirements
@@ -56,6 +85,14 @@ Required in `deployments/.env`:
 
 `CUDA_ARCH` (in the example `75;86;120`) is set in the same place and decides which `cppworker`
 build architectures are compiled.
+
+**The llama.cpp version is never set in `.env`.** The llama.cpp commit/date and the RPC
+protocol version are baked into the image at build time (build args `LLAMA_BUILD` /
+`LLAMA_BUILD_DATE` / `RPC_PROTO` → `ENV CPPWORKER_LLAMA_BUILD_BAKED` + ldflags). If
+`CPPWORKER_LLAMA_BUILD` or `CPPWORKER_LLAMA_BUILD_DATE` is added to `deployments/.env`, the
+worker logs a WARN ("set but IGNORED") and `scripts/check-image-tags.ps1` fails: the version is
+changed only by rebuilding the image. The actual value is in `/api/info`
+(`llama_build`, `llama_build_date`, `llama_build_source`, `rpc_proto`).
 
 ### Launch
 
@@ -98,6 +135,33 @@ pwsh -File scripts/up-stack.ps1                                        # или 
 environment and are never taken from `.env` by the Dockerfile itself — the identity must be baked
 into the image (R486 guard).
 
+### Model downloads: on the models volume (R863)
+
+The download directory now defaults to `<modelsDir>/.downloads` — the same volume as
+the models. The old default was `./downloads` INSIDE the container: on Windows/Docker
+Desktop a model file stayed in `docker_data.vhdx` even after deletion, and space was
+released only by compacting the virtual disk. An explicit `CPPWORKER_DOWNLOADS_DIR` (or
+`downloadsDir` in the worker config) still wins — downloads can be moved to a separate
+fast disk. Where it downloads is visible in the worker startup log
+(`huggingface: downloads dir` with `dir` and `models_dir`); the hidden `.downloads`
+directory never appears in the model inventory. Details and the one-time compaction of
+an already inflated vhdx — in
+[docs/operations/docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md).
+
+### Layout: explicit "master ↔ donor" bindings (R862.1)
+
+Which donor gives memory to which master is decided by the operator, not inferred from
+roles. On the "Backends" page, the "Master ↔ donors binding" card: pick the master,
+tick the donors (the row shows node status, build and "bound to"), press "Check status
+and plan" — a `dryRun` that changes nothing — and apply only from the confirmation
+block. The result is a separate block with the actual composition and the degradation
+reason. Structural rejections (node not found / not `llama_cpp` / self-donor / donor
+already a master / different llama.cpp builds or RPC protocols) do not apply the
+binding at all; "the node has not reported yet" is a warning. The same API is
+`GET/POST /api/v1/backends/bindings`; rules and the rejection matrix —
+[docs/architecture/rpc-layout-rules.md §6c](docs/architecture/rpc-layout-rules.md),
+the page and its fields — [docs/webui/backends/README.ru.md](docs/webui/backends/README.ru.md).
+
 ### Addresses after startup
 
 | Address | What it is |
@@ -112,29 +176,35 @@ into the image (R486 guard).
 The external ports are `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`,
 `CPPWORKER_PORT_HOST`, `SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`.
 
-### Stand modules (what else it does)
+### Module map
 
-Besides text inference, `--profile all` starts EVERY declared module — each a separate
-service with its own API and its own WebUI page (7 services):
+Eight stand components: `--profile all` raises seven services (balancer, WebUI,
+cppworker, imageworker, mediaworker, trainer, gguf-reexport), while the metrics agent is
+a separate service/node role. Detailed work on each — follow the link in the last
+column.
 
-| Module | Service | WebUI page | What it does |
-| --- | --- | --- | --- |
-| Text | `cppworker-gpu` | Models / GGUF | llama.cpp on GPU: window, layers, multi-node layout |
-| Images | `imageworker` | Image models | stable-diffusion.cpp generation and editing |
-| Media | `mediaworker` | Media | music (ACE-Step) and 3D (Hunyuan3D) via adapters |
-| Training | `trainer` | Training | QLoRA/SFT runs: form, progress, log, checkpoints, resume |
-| GGUF | `gguf-reexport` | GGUF | re-export / convert model files |
+| Module | Service | WebUI page | What it does | Documentation |
+| --- | --- | --- | --- | --- |
+| Balancer | `loadbalancer` | all | routing, admission queue, context window, layout, API compatibility (Ollama/OpenAI/A1111), WebUI auth | [request-lifecycle.ru.md](docs/architecture/request-lifecycle.ru.md), [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) |
+| Text (cppworker) | `cppworker-gpu` | Models / GGUF | llama.cpp on GPU: window, KV cache, layers, multi-node layout, reasoning | [cppworker-model-params.ru.md](docs/features/cppworker-model-params.ru.md), [layer-sharding.ru.md](docs/architecture/layer-sharding.ru.md) |
+| Metrics agent | `agent` (and the embedded one) | Monitor | GPU/CPU/RAM metrics of the node for the balancer: external agent or embedded in the worker | [agent-deployment.ru.md](docs/operations/agent-deployment.ru.md), [cppworker-metrics-collection.ru.md](docs/api/cppworker-metrics-collection.ru.md) |
+| Images | `imageworker` | Image models | stable-diffusion.cpp generation and editing, model bundles | [image-generation.ru.md](docs/features/image-generation.ru.md) |
+| Media | `mediaworker` | Media | music (ACE-Step) and 3D (Hunyuan3D) via engine adapters | [media-engines.ru.md](docs/features/media-engines.ru.md) |
+| Training | `trainer` | Training | QLoRA/SFT runs: form, progress, log, checkpoints, resume | [trainer.ru.md](docs/operations/trainer.ru.md), [trainer-engines.ru.md](docs/features/trainer-engines.ru.md) |
+| GGUF | `gguf-reexport` | GGUF | re-export / convert model files | [gguf-reexport.ru.md](docs/operations/gguf-reexport.ru.md) |
+| WebUI | `webui` | — | cluster management: users and roles, models, queue, logs, diagnostics | [webui/README.ru.md](docs/webui/README.ru.md) |
 
-Media and training are first-class backend types (`media_gen`, `trainer`) with their own
-port, surface and health check. If a stand has more than one media worker or trainer, the
-WebUI page has a worker selector and every request carries `?backend=` — the balancer
-picks the first healthy worker when no explicit choice was made. Trainer records also
-appear in the cluster view; they never enter the text pool or the inference VRAM pools
-(the trainer has its own VRAM gate).
+`--profile all` starts every module at once. Media and training are first-class backend
+types (`media_gen`, `trainer`) with their own port, surface and health check. If a stand
+has more than one media worker or trainer, the WebUI page has a worker selector and
+every request carries `?backend=` — the balancer picks the first healthy worker when no
+explicit choice was made. Trainer records also appear in the cluster view; they never
+enter the text pool or the inference VRAM pools (the trainer has its own VRAM gate).
 
 Multi-node layout: a donor node lends VRAM to the master over RPC (`rpc-node` profile,
 `CPPWORKER_RPC_SERVER_ENABLED`); the GGUF page shows donor used/free memory, its role and a
-"holds its own models" warning.
+"holds its own models" warning. Which donor belongs to which master is now stated
+explicitly (see "Layout: explicit master ↔ donor bindings" above).
 
 Modules live in separate profiles (`media`, `train`, `reexport`) for single-GPU machines,
 where they are enabled one at a time: training and media engines take the GPU exclusively.
@@ -184,6 +254,14 @@ curl -s -H "X-API-Token: $TOKEN" -H 'Content-Type: application/json' \
   http://localhost:18080/api/chat
 ```
 
+**What to attach to a diagnosis.** `GET /api/v1/diag/bundle` — a zip with
+`summary.json`, the balancer logs and the worker archives (tokens and passwords are
+excluded). For "the agent repeats the same thing" this is enough: the archive contains
+`R758` (client repeated the turn), `R838` (history compaction), `reasoning_sent`,
+`nctx_reload` and `409`; the walkthrough is in
+[docs/operations/history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md)
+and [docs/operations/troubleshooting.ru.md §2b](docs/operations/troubleshooting.ru.md).
+
 ### Stop and upgrade
 
 ```bash
@@ -221,6 +299,14 @@ The table of contents for all documentation is [docs/README.ru.md](docs/README.r
 | [webui-auth.ru.md](docs/features/webui-auth.ru.md) | login, roles, CSRF, sessions |
 | [webui-demo.ru.md](docs/features/webui-demo.ru.md) | demo mode: the WebUI without a cluster |
 | [image-generation.ru.md](docs/features/image-generation.ru.md) | image generation on the same balancer |
+| [rpc-coordinator.ru.md](docs/architecture/rpc-coordinator.ru.md) | the RPC coordinator: roles, state, limits |
+| [rpc-layout-rules.ru.md](docs/architecture/rpc-layout-rules.ru.md) | layout rules; §6c — explicit master↔donor bindings and the rejection matrix |
+| [layer-sharding.ru.md](docs/architecture/layer-sharding.ru.md) | layer layout across nodes; R864: a skipped reload is a success |
+| [history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md) | dialogue history, R830/R838, reasoning and "logical repeats" |
+| [model-tuning-reference.ru.md](docs/operations/model-tuning-reference.ru.md) | profile knobs, the reasoning budget and turn cost |
+| [nctx-reload-wait-serve-r771.ru.md](docs/operations/nctx-reload-wait-serve-r771.ru.md) | waiting instead of a `503` on a window reload |
+| [docker-disk-full.ru.md](docs/operations/docker-disk-full.ru.md) | Docker disk full; where models are downloaded (R863) |
+| [webui/README.ru.md](docs/webui/README.ru.md) | WebUI pages and their blocks |
 | [debts.ru.md](docs/architecture/debts.ru.md) | the register of deliberately undone work |
 
 Release and image-tag history is in [CHANGELOG.md](CHANGELOG.md).
@@ -273,9 +359,22 @@ Release and checks:
 - **Timeouts are off by default:** inference is unbounded (`LB_REQUEST_TIMEOUT_SEC=0`), a stalled
   stream is caught by `LB_STREAM_STALL_ABORT_SEC`, the first byte by
   `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC`.
+- **A skipped window reload is not a refusal:** when the loaded window already covers the
+  requirement, no reload is started, the actual window is recorded at the coordinator and a
+  waiting request is served with the same answer. A `503` with `Retry-After` for such a turn is
+  a defect (R864, [nctx-reload-wait-serve-r771.ru.md](docs/operations/nctx-reload-wait-serve-r771.ru.md)).
+- **The history belongs to the client:** the server builds the prompt from what the client sent
+  (R830 — hygiene, R838 — compaction only between user turns, tool results kept verbatim;
+  R864 — the think block from `thinking`/`reasoning` is restored into the prompt). A canonical
+  server-side session history is **not implemented**; full reasoning echo to the client remains
+  opt-in (R470) — [history-and-repetition.ru.md](docs/operations/history-and-repetition.ru.md).
+- **A `409` on an agent turn is a warning, not a refusal:** an assistant-hash divergence on a
+  turn with tools is served (`AcceptedBy=agent_tools_r864`); the strict `409` remains for prose —
+  [troubleshooting.ru.md §2b](docs/operations/troubleshooting.ru.md).
 
 ## Status and license
 
-- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.611 (R855, 2026-12-05).
+- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.621 (R864, 2026-12-08).
+- The version, the images and their `sha256` are in [Current release](#current-release).
 - MIT license — [LICENSE.md](LICENSE.md); the documentation is maintained in Russian, and some
   files exist only in that language.

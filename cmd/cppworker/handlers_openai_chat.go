@@ -49,10 +49,8 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "messages array is required")
 		return
 	}
-	// R66b: logit_bias принимается, но не применяется — предупреждаем один раз.
-	if len(req.LogitBias) > 0 {
-		warnLogitBiasOnce("v1/chat/completions.logit_bias", len(req.LogitBias))
-	}
+	// R862: logit_bias больше не «принимается и игнорируется» — разбор и
+	// применение ниже, при сборке GenerationParams (см. parseLogitBiasR862).
 
 	// InFlight counter: защищает активные запросы от reload-обрыва.
 	if req.Model != "" && backend.InFlight() != nil {
@@ -203,6 +201,19 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.TopP != nil {
 		params.TopP = float32(*req.TopP)
+	}
+	// R862: logit_bias применяется по-настоящему (llama_sampler_init_logit_bias).
+	// Невалидные пары отбрасываются с предупреждением — клиент не должен
+	// получать отказ из-за одного мусорного ключа.
+	if len(req.LogitBias) > 0 {
+		lb, dropped, lbErr := parseLogitBiasR862(req.LogitBias)
+		if lbErr != nil {
+			logger.Get().Warnw(i18n.T("cppworker.handlers_openai.logit_bias_ignored"),
+				"field", "v1/chat/completions.logit_bias", "entries", len(req.LogitBias),
+				"dropped", dropped, "error", lbErr,
+				"hint", i18n.T("cppworker.handlers_openai.logit_bias_hint"))
+		}
+		params.LogitBias = lb
 	}
 
 	// R248: ход с результатом инструмента — детерминированный (greedy). Живой

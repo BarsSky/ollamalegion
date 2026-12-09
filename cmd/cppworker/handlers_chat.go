@@ -118,6 +118,15 @@ type chatRequest struct {
 	// (structured outputs). RawMessage, потому что Ollama допускает оба типа.
 	Format json.RawMessage `json:"format,omitempty"`
 
+	// Grammar — R862 (2026-12-07): GBNF-грамматика структурированного вывода.
+	// До R862 поле принималось ради совместимости и терялось: агент, просивший
+	// JSON/tool-call по грамматике, получал свободный текст.
+	Grammar *string `json:"grammar,omitempty"`
+
+	// LogitBias — R862: смещения логитов по токенам (OpenAI-совместимо,
+	// ключи — id токенов). Применяется мостом первым фильтром сэмплеров.
+	LogitBias map[string]float64 `json:"logit_bias,omitempty"`
+
 	// Think — включить/выключить reasoning у thinking-моделей (qwen3, gemma-4,
 	// deepseek-r1). Может быть bool или строкой ("low"/"medium"/"high").
 	Think json.RawMessage `json:"think,omitempty"`
@@ -1010,7 +1019,7 @@ func writeChatStreamResponse(w http.ResponseWriter, r *http.Request, modelName, 
 		// R783: аварийный повтор без размышлений, если бюджет ушёл в них.
 		// reasoningEnabled выводим из наличия промпта: он строится ТОЛЬКО когда
 		// режим размышлений у этого запроса включён (см. noThinkingPromptForRetryR783).
-		reasoningEnabled:  strings.TrimSpace(noThinkingPrompt) != "",
+		reasoningEnabled: strings.TrimSpace(noThinkingPrompt) != "",
 		noThinkingPrompt: noThinkingPrompt,
 	}
 	finishChatStream(fin)
@@ -1414,19 +1423,19 @@ type toolsStreamRun struct {
 	// R772: длительность снятого удержания, зафиксированная в момент снятия.
 	// Отдельное поле, а не разность меток в сводке: `holdSince` сбрасывается при
 	// естественном закрытии блока (R190), и разность давала отрицательное число.
-	holdReleasedMs     *int64
-	anyStreamed        *bool
-	contentStreamed    *bool
-	thinkingStreamed   *bool
-	reasoningHold      *bool
-	toolsHold          *bool
-	holdKeptReasoning  *bool
-	modelName          string
-	prompt             string
-	createdAt          string
-	params             bridge.GenerationParams
-	streamContent      bool
-	reasoningEcho      bool
+	holdReleasedMs    *int64
+	anyStreamed       *bool
+	contentStreamed   *bool
+	thinkingStreamed  *bool
+	reasoningHold     *bool
+	toolsHold         *bool
+	holdKeptReasoning *bool
+	modelName         string
+	prompt            string
+	createdAt         string
+	params            bridge.GenerationParams
+	streamContent     bool
+	reasoningEcho     bool
 	// R827 (2026-12-02): content больше не отдаём до конца хода. Ставится,
 	// когда удержание снято по таймауту (R482), а держало оно ОКНО ВЫЗОВА
 	// инструмента (не размышления): накопленное уже отброшено, и продолжение —

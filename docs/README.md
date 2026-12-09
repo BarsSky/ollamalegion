@@ -39,6 +39,10 @@ How routing, sharding and inference work inside.
 | **Request lifecycle (R402)** | [EN](architecture/request-lifecycle.md) | [RU](architecture/request-lifecycle.ru.md) | Normative scheme: context window (per slot and total), terminal reasons, usage, refusal registry, code map. |
 | **Balancing guide** | [EN](architecture/balancing-guide.md) | [RU](architecture/balancing-guide.ru.md) | Scoring, backend selection, session and model affinity. |
 | **Backend type isolation** | [EN](architecture/backend-type-isolation.md) | [RU](architecture/backend-type-isolation.ru.md) | How llama.cpp and Ollama backends coexist in one cluster. |
+| **Context window numbers** | — | [RU](architecture/context-numbers.ru.md) | Where the windows come from: per slot, total, caps, the client's declaration and growth. |
+| **Why a request waits (R493)** | — | [RU](architecture/availability-first-r493.ru.md) | Why a request waits while nodes are free, and what "availability first" means. |
+| **Window alignment (R494)** | — | [RU](architecture/window-align-r494.ru.md) | Aligning the windows of one model's copies across nodes. |
+| **Feature switches** | — | [RU](architecture/feature-switches.ru.md) | The switch registry: what turns on what, including R862/R863/R864. |
 | **RPC coordinator** | [EN](architecture/rpc-coordinator.md) | [RU](architecture/rpc-coordinator.ru.md) | Distributed inference over llama.cpp RPC: roles, state, limits. |
 | **Virtual models** | [EN](architecture/virtual-router.md) | [RU](architecture/virtual-router.ru.md) | Alias-on-pool virtual models and routing rules. |
 | **Layer sharding** | [EN](architecture/layer-sharding.md) | [RU](architecture/layer-sharding.ru.md) | Splitting layers across backends, containers, parameters. |
@@ -68,6 +72,15 @@ Run, update and debug a live cluster.
 | **Tools/tool_calls runbook** | [EN](operations/runbook-tools.md) | [RU](operations/runbook-tools.ru.md) | Step-by-step debugging of tool-call resets (scenarios A-G). |
 | **Trainer (fine-tuning)** | — | [RU](operations/trainer.ru.md) | Optional module (`train` profile): `/api/train/*` contract, VRAM gate, engines, datasets, the Training page and trainer-backend selection (R853). |
 | **GGUF re-export module** | — | [RU](operations/gguf-reexport.ru.md) | Optional module (`reexport` profile): why a separate service, its API, how the WebUI discovers it. |
+| **Clean host build** | — | [RU](operations/clean-host-build.ru.md) | Build identity, building every image, `--profile all`, checks and traps (R809). |
+| **Docker disk full** | — | [RU](operations/docker-disk-full.ru.md) | "Docker Desktop is unable to start" + SIGBUS in containerd's bbolt = a full data volume: from `builder prune` to removing/compacting the vhdx; where models are downloaded (R863) and the one-time compaction. |
+| **History and "logical repeats"** | [EN](operations/history-and-repetition.md) | [RU](operations/history-and-repetition.ru.md) | How the prompt is assembled from the client's history: R830 (hygiene), R838 (compaction only between user turns, tool results verbatim), reasoning from history (R864), why repeats happen, the log markers and numbers to check, what is not implemented. |
+| **Model tuning reference** | — | [RU](operations/model-tuning-reference.ru.md) | Profile and env knobs, ready-made profiles; §2.1 — the reasoning budget, turn cost and repeats. |
+| **Window: "wait and answer"** | — | [RU](operations/nctx-reload-wait-serve-r771.ru.md) | A `503` instead of waiting for a window reload: budgets and logs; R864 — a skipped reload is a success, not a `503`. |
+| **Model on 8 GB VRAM** | — | [RU](operations/model-8gb.ru.md) | What fits in 8 GB, the VRAM margin and switching models. |
+| **Metrics agent (ollama-agent)** | — | [RU](operations/ollama-agent.ru.md) | The separate agent for an Ollama backend (`ollama` profile): why a separate container and how to run it. |
+| **Reasoning bursts (R772)** | — | [RU](operations/reasoning-bursts-r772.ru.md) | "An answer in bursts and without reasoning": what the worker summary numbers mean and how to enable reasoning visibility. |
+| **WebUI auth (operations)** | — | [RU](operations/webui-auth.ru.md) | Who sets the login and password and where: why auth stops working after moving the image or changing `-e`, and what to check. |
 
 ## API and reference
 
@@ -79,6 +92,7 @@ Endpoint, env and metrics references.
 | **Environment variables** | [EN](api/env-vars.md) | [RU](api/env-vars.ru.md) | Single source of truth for every env var, default and effect. |
 | **Metrics reference** | [EN](api/metrics.md) | [RU](api/metrics.ru.md) | GPU, system, Ollama and proxy metrics with units and meaning. |
 | **Worker metrics collection** | [EN](api/cppworker-metrics-collection.md) | [RU](api/cppworker-metrics-collection.ru.md) | Embedded agent vs external poller: what collects what. |
+| **Login on an offline stand (R270)** | — | [RU](api/webui-login-offline.md) | Why "the env parameters do not let me in" and how to check it. |
 
 ## Features
 
@@ -87,6 +101,8 @@ What the cluster can do for clients.
 | Document | English | Russian | What it covers |
 |---|---|---|---|
 | **Image generation** | [EN](features/image-generation.md) | [RU](features/image-generation.ru.md) | sd.cpp image backend, models, clients, VRAM profiles; CUDA build and the offload recipe for qwen-image-2.1 (R854). |
+| **Image model components** | — | [RU](features/image-components.ru.md) | What an image model consists of: file roles, per-component downloads, what counts as a complete set. |
+| **Media generation** | — | [RU](features/media-generation.ru.md) | Media backends (music/3D) from the client's point of view: requests, surfaces, job lifecycle. |
 | **Model parameters** | [EN](features/cppworker-model-params.md) | [RU](features/cppworker-model-params.ru.md) | n_ctx resolver, per-model profiles, RAM fallback, proxy surfaces. |
 | **RPC benchmark (27B)** | [EN](features/rpc-benchmark-qwen38.md) | [RU](features/rpc-benchmark-qwen38.ru.md) | Measured layer sharding win on qwen3.8 27B: method and results. |
 | **WebUI auth and roles** | [EN](features/webui-auth.md) | [RU](features/webui-auth.ru.md) | Sessions, roles, CSRF, break-glass token, nginx proxy. |

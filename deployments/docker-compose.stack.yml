@@ -813,9 +813,11 @@ services:
         # Зачем: балансер сравнивает у узлов раскладки коммит/протокол RPC
         # (version_mismatch), мастер и донор обязаны быть из ОДНОЙ сборки.
         # ВНИМАНИЕ, это РАЗНЫЕ вещи: LLAMA_BUILD (build-arg → факт, что в образе)
-        # и CPPWORKER_LLAMA_BUILD (переменная окружения контейнера, ниже в
-        # `environment:` — рантайм-оверрайд оператора). Раньше build-arg брался
-        # из CPPWORKER_LLAMA_BUILD и устаревал вместе с .env.
+        # и CPPWORKER_LLAMA_BUILD (переменная окружения контейнера). R862:
+        # переменной окружения здесь БОЛЬШЕ НЕТ — версия задаётся только
+        # build-arg'ом и печётся в образ (ldflags + CPPWORKER_LLAMA_BUILD_BAKED),
+        # иначе .env снова становится вторым источником истины и расходится с
+        # бинарём. Рантайм-значение воркер игнорирует с WARN.
         LLAMA_BUILD: ${LLAMA_BUILD:-}
         LLAMA_BUILD_DATE: ${LLAMA_BUILD_DATE:-}
         RPC_PROTO: ${RPC_PROTO:-}
@@ -848,13 +850,21 @@ services:
       - CPPWORKER_HOST=0.0.0.0
       - CPPWORKER_PORT=18092
       - CPPWORKER_MODELS_DIR=/app/models
+      # R863: загрузки — на ТОМ ЖЕ томе, что модели (по умолчанию
+      # /app/models/.downloads), а не в слое контейнера. На Windows слой
+      # раздувал vhdx: удаление файла не освобождало диск до сжатия
+      # виртуального диска. Явное значение (например /app/downloads с
+      # bind-томом на быстрый диск) остаётся возможным.
+      - CPPWORKER_DOWNLOADS_DIR=${CPPWORKER_DOWNLOADS_DIR:-}
       # Version of the running image in the cppworker startup log.
       - APP_VERSION=${CPPWORKER_GPU_TAG:-r83-submodule-v22}
-      # R114 (2026-10-13): версия llama.cpp для проверки совместимости узлов
-      # раскладки. Значение печётся в образ (Dockerfile.gpu: ARG LLAMA_BUILD),
-      # здесь — точка переопределения на запуске; дефолт совпадает с образом,
-      # чтобы пустая переменная в .env не обнуляла её.
-      - CPPWORKER_LLAMA_BUILD=${CPPWORKER_LLAMA_BUILD:-}
+      # R862 (2026-12-07): CPPWORKER_LLAMA_BUILD ЗДЕСЬ БОЛЬШЕ НЕ ПЕРЕДАЁТСЯ.
+      #
+      # Версия/дата llama.cpp и протокол RPC задаются только при сборке образа
+      # (build-args LLAMA_BUILD / LLAMA_BUILD_DATE / RPC_PROTO → ldflags
+      # pkg/version + CPPWORKER_LLAMA_BUILD_BAKED). Рантайм-переменная
+      # игнорируется воркером (WARN в логе) и служила источником живого
+      # рассинхрона: .env отставал от образа, а /api/info показывал mismatch.
       # R135 (2026-10-16): под какие архитектуры CUDA собран образ — чтобы
       # cppworker мог ЗАРАНЕЕ предупредить, что на этой карте первое GPU-ядро
       # убьёт процесс («no kernel image is available»), вместо SIGABRT и

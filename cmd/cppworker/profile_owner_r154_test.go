@@ -63,6 +63,12 @@ func TestR154ProfileLookupNameIsFileOwner(t *testing.T) {
 			want:      "noext",
 			why:       "файл без расширения — владелец это его имя",
 		},
+		{
+			requested: "m",
+			path:      "/models/Qwen4-35B-A3B-Q8_0-00001-of-00002.gguf",
+			want:      "Qwen4-35B-A3B-Q8_0",
+			why:       "split GGUF: профиль принадлежит логической модели, не shard'у",
+		},
 	}
 	for _, c := range cases {
 		got := profileLookupNameForPath(c.requested, c.path)
@@ -77,7 +83,8 @@ func TestR154ProfileLookupNameIsFileOwner(t *testing.T) {
 //
 // Живой дефект: инстанс, поднятый под алиасом (`gemma-4`), не мог обслуживать запросы
 // по каноническому имени — воркер отвечал
-//   "chat generate failed: model gemma-4-E4B-it-Q4_K_M not found" → балансер 502.
+//
+//	"chat generate failed: model gemma-4-E4B-it-Q4_K_M not found" → балансер 502.
 func TestR157CanonicalModelName(t *testing.T) {
 	// Алиас -> имя владельца файла (именно это грузим и регистрируем).
 	if got := canonicalModelName("gemma-4", "/app/models/gemma-4-E4B-it-Q4_K_M.gguf"); got != "gemma-4-E4B-it-Q4_K_M" {

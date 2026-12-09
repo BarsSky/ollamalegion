@@ -55,6 +55,7 @@ func setupRouter() http.Handler {
 	// и запись в каталог моделей, а не публичный трафик генерации. Если токен в
 	// воркере не сконфигурирован, middleware пропускает (legacy-поведение).
 	mux.HandleFunc("/api/models/export", authMiddleware(handleExportModel))
+	mux.HandleFunc("/api/models/export/manifest", authMiddleware(handleExportManifest))
 	mux.HandleFunc("/api/models/import", authMiddleware(handleImportModel))
 	mux.HandleFunc("/api/generate", handleGenerate)
 	mux.HandleFunc("/api/chat", handleChat)

@@ -76,6 +76,7 @@
 | **Приёмка A10 (R864)** | [RU](operations/a10-acceptance-r864.ru.md) | [EN](operations/a10-acceptance-r864.md) | Прогон и проверка архива. |
 | **Ожидание reload (R771)** | [RU](operations/nctx-reload-wait-serve-r771.ru.md) | - | 503, ожидание, пропуск reload. |
 | **Перенос image-bundle** | [RU](operations/image-bundle-transfer-r759.ru.md) | - | Передача bundle между узлами. |
+| **Перенос моделей (R868)** | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) | Одиночный/split GGUF и bundle между узлами. |
 | **Ре-экспорт GGUF** | [RU](operations/gguf-reexport.ru.md) | - | Перепаковка и метаданные. |
 | **Тренер** | [RU](operations/trainer.ru.md) | - | SFT/DPO, данные, чекпоинты. |
 | **Обновление донора** | [RU](operations/donor-update.ru.md) | [EN](operations/donor-update.md) | Обновление и откат образа узла. |
@@ -178,6 +179,8 @@
 | `operations/deployment-troubleshooting.md` | [RU](operations/deployment-troubleshooting.ru.md) | [EN](operations/deployment-troubleshooting.md) |
 | `operations/deployment-troubleshooting.ru.md` | [RU](operations/deployment-troubleshooting.ru.md) | [EN](operations/deployment-troubleshooting.md) |
 | `operations/model-8gb.ru.md` | [RU](operations/model-8gb.ru.md) | - |
+| `operations/model-share.md` | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) |
+| `operations/model-share.ru.md` | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) |
 | `operations/ollama-agent.ru.md` | [RU](operations/ollama-agent.ru.md) | - |
 | `operations/reasoning-bursts-r772.ru.md` | [RU](operations/reasoning-bursts-r772.ru.md) | - |
 | `operations/runbook-tools.md` | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) |

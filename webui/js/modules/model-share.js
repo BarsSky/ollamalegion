@@ -169,11 +169,11 @@
     }
 
     /**
-     * filesLine — «файлов N/M» для image-bundle (для .gguf пусто).
+     * filesLine — «файлов N/M» для image-bundle и split GGUF (R868).
      *
      * Числа приходят из probe источника (totalFiles) и сверки после импорта
      * (filesCopied). Показываем ТОЛЬКО когда известно ожидаемое число: «файлов
-     * 3/0» было бы хуже, чем ничего.
+     * 3/0» было бы хуже, чем ничего. У одиночного .gguf totalFiles=0 — строки нет.
      */
     function filesLine(target) {
         var total = Number((target && target.totalFiles) || 0);

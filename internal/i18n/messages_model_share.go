@@ -133,6 +133,27 @@ var messagesAPI = map[string]map[Lang]string{
 		RU: "источник %s вернул HTTP %d на запрос размера",
 		EN: "source %s returned HTTP %d for the size request",
 	},
+	// R868: многотомный перенос split GGUF.
+	"api.model_share.split_source_too_old": {
+		RU: "источник %s отдал %q как один файл, но это часть split-модели; воркер источника старше R868 (нет манифеста частей) — обновите его, иначе приёмник получит неполную модель",
+		EN: "source %s returned %q as a single file, but that is one part of a split model; the source worker is older than R868 (no parts manifest) - update it, otherwise the receiver gets an incomplete model",
+	},
+	"api.model_share.split_manifest_broken": {
+		RU: "источник %s вернул нечитаемый манифест частей: %v",
+		EN: "source %s returned an unreadable parts manifest: %v",
+	},
+	"api.model_share.split_source_incomplete": {
+		RU: "на источнике %s split-модель %q неполная: найдено %d частей, ожидалось %d — перенос не начат",
+		EN: "on source %s the split model %q is incomplete: %d parts found, %d expected - the transfer was not started",
+	},
+	"api.model_share.split_part_failed": {
+		RU: "часть %d/%d (%s) не перенесена",
+		EN: "part %d/%d (%s) was not transferred",
+	},
+	"api.model_share.split_target_incomplete": {
+		RU: "на приёмнике %d частей вместо %d (суммарно %s вместо %s) — модель неполная, повторите с перезаписью",
+		EN: "the receiver has %d parts instead of %d (%s instead of %s in total) - the model is incomplete, retry with overwrite",
+	},
 	"api.model_share.bytes_gib": {
 		RU: "%.1f ГБ",
 		EN: "%.1f GB",

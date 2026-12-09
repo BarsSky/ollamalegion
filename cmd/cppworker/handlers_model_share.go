@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -36,11 +37,61 @@ import (
 	"ollama-loadbalancer/pkg/logger"
 )
 
-// exportableModel — что именно отдаём: имя файла, путь и размер.
+// exportablePart — одна часть модели на диске (R868, split GGUF).
+//
+// Path наружу не отдаётся: он нужен только экспорту, а манифест описывает
+// состав именами/размерами (по нему балансер и приёмник сверяют перенос).
+type exportablePart struct {
+	Path  string `json:"-"`
+	Name  string `json:"name"`
+	Size  int64  `json:"sizeBytes"`
+	Index int    `json:"index"`
+}
+
+// exportableModel — что именно отдаём: имя, путь, размер и состав частей.
 type exportableModel struct {
 	Filename string
 	Path     string
+	Parts    []exportablePart
 	Size     int64
+	Split    bool
+	Complete bool
+}
+
+// splitExportParts — части split-модели по порядку номеров.
+//
+// meta.SplitPartPaths отсортирован лексикографически; номера частей берём из
+// имён (llama-gguf-split пишет -0000N-of-0000M.gguf), иначе порядок был бы
+// «строковым» (часть 10 перед частью 9). Отсутствующий файл не выдумываем:
+// вызывающий получит неполный список, а Complete=false покажет причину.
+func splitExportParts(meta *cppbackend.GGUFModelMeta) ([]exportablePart, int64) {
+	if meta == nil {
+		return nil, 0
+	}
+	parts := make([]exportablePart, 0, len(meta.SplitPartPaths))
+	var total int64
+	for _, p := range meta.SplitPartPaths {
+		fi, err := os.Stat(p)
+		if err != nil || fi.IsDir() {
+			continue
+		}
+		name := filepath.Base(p)
+		idx := 0
+		if _, n, _, ok := cppbackend.SplitGGUFPart(name); ok {
+			idx = n
+		}
+		parts = append(parts, exportablePart{
+			Path: p, Name: name, Size: fi.Size(), Index: idx,
+		})
+		total += fi.Size()
+	}
+	sort.Slice(parts, func(i, j int) bool {
+		if parts[i].Index == parts[j].Index {
+			return parts[i].Name < parts[j].Name
+		}
+		return parts[i].Index < parts[j].Index
+	})
+	return parts, total
 }
 
 // resolveExportableModel — найти модель по имени (файл, имя без .gguf или алиас).
@@ -61,7 +112,23 @@ func resolveExportableModel(mm *cppbackend.ModelManager, name string) (exportabl
 	for _, m := range mm.ListModels() {
 		if m.Filename == base || m.Filename == base+".gguf" ||
 			strings.TrimSuffix(m.Filename, ".gguf") == strings.TrimSuffix(base, ".gguf") {
-			return exportableModel{Filename: m.Filename, Path: m.Path, Size: m.SizeBytes}, nil
+			exp := exportableModel{
+				Filename: m.Filename, Path: m.Path, Size: m.SizeBytes,
+				Complete: true,
+			}
+			// R868: split-модель — это НЕСКОЛЬКО файлов. Экспорт одной первой
+			// части давал на приёмнике неполную модель, которая не грузится,
+			// поэтому состав обязан быть явным.
+			if m.SplitParts > 1 && len(m.SplitPartPaths) > 0 {
+				parts, total := splitExportParts(&m)
+				exp.Split = true
+				exp.Parts = parts
+				exp.Complete = m.SplitComplete && len(parts) == m.SplitParts
+				if total > 0 {
+					exp.Size = total
+				}
+			}
+			return exp, nil
 		}
 	}
 	// 2) Алиас (<name>.gguf.json) — отдаём его файл-источник.
@@ -74,11 +141,54 @@ func resolveExportableModel(mm *cppbackend.ModelManager, name string) (exportabl
 			if fi, err := os.Stat(a.SourcePath); err == nil {
 				size = fi.Size()
 			}
-			return exportableModel{Filename: filepath.Base(a.SourcePath), Path: a.SourcePath, Size: size}, nil
+			return exportableModel{
+				Filename: filepath.Base(a.SourcePath), Path: a.SourcePath,
+				Size: size, Complete: true,
+			}, nil
 		}
 	}
 	return exportableModel{}, fmt.Errorf("model %q not found on this worker (known: %s)",
 		want, strings.Join(knownModelNames(mm), ", "))
+}
+
+// handleExportManifest — GET/HEAD /api/models/export/manifest?name=...
+//
+// R868: балансеру нужен состав ДО первого байта. HEAD экспорта одного файла
+// для split-модели говорил только про первую часть (и врал о «полном размере»),
+// а по имени части нельзя восстановить список остальных. Манифест отдаёт
+// части, их размеры и признак полноты набора — балансер отказывается начинать
+// перенос неполной модели и качает части по одной.
+func handleExportManifest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		writeError(w, http.StatusMethodNotAllowed, "use GET or HEAD")
+		return
+	}
+	mm := backend.ModelManager()
+	if mm == nil {
+		writeError(w, http.StatusServiceUnavailable, "model manager is not available")
+		return
+	}
+	exp, err := resolveExportableModel(mm, r.URL.Query().Get("name"))
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]interface{}{
+			"error": err.Error(), "code": "model_not_found",
+			"hint": i18n.T("cppworker.model_share.hint_list_files"),
+		})
+		return
+	}
+	parts := exp.Parts
+	if len(parts) == 0 {
+		parts = []exportablePart{{Name: filepath.Base(exp.Path), Size: exp.Size, Index: 1}}
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"name":       filepath.Base(exp.Path),
+		"model":      exp.Filename,
+		"split":      exp.Split,
+		"complete":   exp.Complete,
+		"fileCount":  len(parts),
+		"totalBytes": exp.Size,
+		"parts":      parts,
+	})
 }
 
 // knownModelNames — короткий список имён для сообщений об ошибке.
@@ -116,16 +226,55 @@ func handleExportModel(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// Модель обязана лежать ВНУТРИ каталога моделей: имя приходит извне, и без
-	// проверки «../../etc/passwd» уехало бы на другой узел.
-	if !pathInsideDir(mm.GetModelsDir(), exp.Path) {
-		writeJSON(w, http.StatusForbidden, map[string]interface{}{
-			"error": "model path escapes the models directory",
-			"code":  "path_outside_models_dir", "path": exp.Path,
+	// R868: у split-модели нет одного «файла модели». Отдавать молча первую
+	// часть нельзя: приёмник получал неполный набор, который llama.cpp не
+	// грузит, а отчёт «перенос завершён» оставался зелёным. Часть выбирается
+	// явно (`part=1..N`), а состав перечисляет /api/models/export/manifest.
+	partPath := exp.Path
+	partName := filepath.Base(exp.Path)
+	partSize := exp.Size
+	partIndex, partTotal := 0, 0
+	if exp.Split {
+		raw := strings.TrimSpace(r.URL.Query().Get("part"))
+		if raw == "" {
+			writeJSON(w, http.StatusConflict, map[string]interface{}{
+				"error": fmt.Sprintf("model %q is split into %d files: pass part=1..%d",
+					exp.Filename, len(exp.Parts), len(exp.Parts)),
+				"code":      "split_model_requires_part",
+				"parts":     len(exp.Parts),
+				"fileCount": len(exp.Parts),
+				"hint":      i18n.T("cppworker.model_share.hint_split_parts"),
+			})
+			return
+		}
+		n, convErr := strconv.Atoi(raw)
+		if convErr != nil || n < 1 || n > len(exp.Parts) {
+			writeJSON(w, http.StatusNotFound, map[string]interface{}{
+				"error": fmt.Sprintf("part %q is out of range 1..%d", raw, len(exp.Parts)),
+				"code":  "invalid_part", "parts": len(exp.Parts),
+			})
+			return
+		}
+		p := exp.Parts[n-1]
+		partPath, partName, partSize = p.Path, p.Name, p.Size
+		partIndex, partTotal = n, len(exp.Parts)
+	} else if strings.TrimSpace(r.URL.Query().Get("part")) != "" {
+		writeJSON(w, http.StatusNotFound, map[string]interface{}{
+			"error": "this model is a single file: no parts to select",
+			"code":  "invalid_part", "parts": 1,
 		})
 		return
 	}
-	f, err := os.Open(exp.Path)
+	// Модель обязана лежать ВНУТРИ каталога моделей: имя приходит извне, и без
+	// проверки «../../etc/passwd» уехало бы на другой узел.
+	if !pathInsideDir(mm.GetModelsDir(), partPath) {
+		writeJSON(w, http.StatusForbidden, map[string]interface{}{
+			"error": "model path escapes the models directory",
+			"code":  "path_outside_models_dir", "path": partPath,
+		})
+		return
+	}
+	f, err := os.Open(partPath)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]interface{}{
 			"error": "cannot open model file: " + err.Error(), "code": "model_not_found",
@@ -138,10 +287,17 @@ func handleExportModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "cannot stat model file: "+err.Error())
 		return
 	}
+	if partSize <= 0 {
+		partSize = fi.Size()
+	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("X-Model-Filename", fi.Name())
+	w.Header().Set("X-Model-Filename", partName)
 	w.Header().Set("X-Model-SizeBytes", strconv.FormatInt(fi.Size(), 10))
+	if partTotal > 0 {
+		w.Header().Set("X-Model-Part", strconv.Itoa(partIndex))
+		w.Header().Set("X-Model-Parts", strconv.Itoa(partTotal))
+	}
 	// ServeContent сам ставит Content-Length, понимает Range и корректно
 	// обрабатывает HEAD — то, чем балансер спрашивает размер перед копированием.
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)

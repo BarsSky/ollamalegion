@@ -93,6 +93,10 @@ var messagesCmdR234 = map[string]map[Lang]string{
 		RU: "копия прервалась (сеть/диск) — повторите перенос",
 		EN: "the copy was interrupted (network/disk) — repeat the transfer",
 	},
+	"cppworker.model_share.hint_split_parts": {
+		RU: "split-модель переносится по частям: состав и размеры — GET /api/models/export/manifest, файлы — GET /api/models/export?part=N",
+		EN: "a split model is transferred part by part: the manifest is GET /api/models/export/manifest, files are GET /api/models/export?part=N",
+	},
 	"cppworker.model_share.sha256_mismatch": {
 		RU: "sha256 mismatch — файл побился при переносе",
 		EN: "sha256 mismatch — the file was corrupted during the transfer",

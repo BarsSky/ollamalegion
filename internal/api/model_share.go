@@ -22,12 +22,14 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -157,6 +159,38 @@ type modelShareTarget struct {
 	FilesCopied int `json:"filesCopied,omitempty"`
 }
 
+// sharePart — одна часть модели при многотомном переносе (R868, split GGUF).
+//
+// Балансер качает части ПО ОДНОЙ: приёмник принимает файл за файлом, а прогресс
+// считается по сумме байтов. Index — номер части из имени (1..N).
+type sharePart struct {
+	Name  string `json:"name"`
+	Size  int64  `json:"sizeBytes"`
+	Index int    `json:"index"`
+}
+
+// shareManifest — ответ воркера GET /api/models/export/manifest.
+type shareManifest struct {
+	Name       string      `json:"name"`
+	Model      string      `json:"model"`
+	Parts      []sharePart `json:"parts"`
+	TotalBytes int64       `json:"totalBytes"`
+	FileCount  int         `json:"fileCount"`
+	Split      bool        `json:"split"`
+	Complete   bool        `json:"complete"`
+}
+
+// splitGgufNameRe — имя части split-модели (llama-gguf-split: -00001-of-00002.gguf).
+//
+// Нужен на случай СТАРОГО воркера-источника: манифеста у него нет, HEAD экспорта
+// вернёт имя первой части. Молча копировать её нельзя — приёмник получит
+// неполную модель, поэтому перенос обязан отказать с понятной причиной.
+var splitGgufNameRe = regexp.MustCompile(`(?i)-[0-9]{5}-of-[0-9]{5}\.gguf$`)
+
+func looksLikeSplitGGUF(name string) bool {
+	return splitGgufNameRe.MatchString(strings.TrimSpace(name))
+}
+
 // modelShareJob — задание «перенести <model> с <source> на <targets>».
 type modelShareJob struct {
 	StartedAt  time.Time `json:"startedAt"`
@@ -173,6 +207,9 @@ type modelShareJob struct {
 	Filename string             `json:"filename,omitempty"`
 	Source   string             `json:"source"`
 	Targets  []modelShareTarget `json:"targets"`
+	// parts — состав split-модели (R868). Пусто для одиночного .gguf: тогда
+	// работает прежний путь «один файл», совместимый со старыми воркерами.
+	parts []sharePart
 	// ExpectedFiles / SizeBytes — снимок состава источника (R759).
 	//
 	// У image-bundle «перенеслось» значит «все файлы группы», а не «суммарный
@@ -451,7 +488,7 @@ func (s *Server) runModelShare(ctx context.Context, job *modelShareJob) {
 	// прогресс-бару. Ошибка здесь означает, что переносить нечего: помечаем
 	// задание и каждую цель отказом с одной и той же причиной (иначе цели
 	// остались бы «pending» и UI показывал бы вечное ожидание).
-	total, filename, fileCount, err := s.probeShareSource(ctx, job)
+	total, filename, fileCount, parts, err := s.probeShareSource(ctx, job)
 	if err != nil {
 		job.mu.Lock()
 		job.State = shareStateFailed
@@ -470,6 +507,7 @@ func (s *Server) runModelShare(ctx context.Context, job *modelShareJob) {
 	job.Filename = filename
 	job.ExpectedFiles = fileCount
 	job.SizeBytes = total
+	job.parts = parts
 	for i := range job.Targets {
 		job.Targets[i].Total = total
 		job.Targets[i].TotalFiles = fileCount
@@ -561,6 +599,14 @@ func (s *Server) shareToOne(ctx context.Context, job *modelShareJob, idx int) {
 		return
 	}
 
+	job.mu.Lock()
+	parts := append([]sharePart(nil), job.parts...)
+	job.mu.Unlock()
+	if len(parts) > 0 {
+		s.sharePartsToOneR868(ctx, job, idx, parts)
+		return
+	}
+
 	srcURL, targetURL, err := s.shareEndpointURLs(job, backendID)
 	if err != nil {
 		job.mu.Lock()
@@ -569,7 +615,7 @@ func (s *Server) shareToOne(ctx context.Context, job *modelShareJob, idx int) {
 		job.mu.Unlock()
 		return
 	}
-	copied, err := s.streamModel(ctx, job, idx, srcURL, targetURL)
+	copied, err := s.streamModel(ctx, job, idx, srcURL, targetURL, 0)
 	job.mu.Lock()
 	job.Targets[idx].Bytes = copied
 	if err != nil {
@@ -611,11 +657,183 @@ func (s *Server) shareToOne(ctx context.Context, job *modelShareJob, idx int) {
 	job.mu.Unlock()
 }
 
+// sharePartsToOneR868 — многотомный перенос split-модели на один приёмник.
+//
+// Части идут ПОСЛЕДОВАТЕЛЬНО, байт за байтом через балансер: приёмник принимает
+// файл за файлом и пересканирует инвентарь после каждого. Прогресс — по сумме
+// уже принятых байтов (offset), иначе на каждой части полоса откатывалась бы к
+// нулю. Отмена проверяется МЕЖДУ частями: начатая часть доводится до конца или
+// рвётся ошибкой потока, но следующая уже не начинается.
+func (s *Server) sharePartsToOneR868(ctx context.Context, job *modelShareJob, idx int, parts []sharePart) {
+	job.mu.Lock()
+	backendID := job.Targets[idx].BackendID
+	total := job.Targets[idx].Total
+	job.mu.Unlock()
+	if total <= 0 {
+		for _, p := range parts {
+			total += p.Size
+		}
+	}
+
+	srcBase, err := s.shareWorkerBaseURL(job.Source, job.Kind)
+	if err != nil {
+		s.failTargetR868(job, idx, err.Error())
+		return
+	}
+	dstBase, err := s.shareWorkerBaseURL(backendID, job.Kind)
+	if err != nil {
+		s.failTargetR868(job, idx, err.Error())
+		return
+	}
+
+	offset := int64(0)
+	for i, part := range parts {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			s.failTargetR868(job, idx, i18n.T("api.model_share.canceled_by_operator"))
+			return
+		}
+		srcURL := srcBase + "/api/models/export?name=" + urlQueryEscape(job.Model) +
+			"&part=" + strconv.Itoa(part.Index)
+		targetURL := dstBase + "/api/models/import?filename=" + urlQueryEscape(part.Name)
+		if part.Size > 0 {
+			targetURL += "&size=" + strconv.FormatInt(part.Size, 10)
+		}
+		if job.Overwrite {
+			targetURL += "&overwrite=1"
+		}
+		copied, streamErr := s.streamModel(ctx, job, idx, srcURL, targetURL, offset)
+		if streamErr != nil {
+			s.failTargetR868(job, idx, i18n.T("api.model_share.split_part_failed",
+				i+1, len(parts), part.Name)+": "+streamErr.Error())
+			return
+		}
+		offset = copied
+		job.mu.Lock()
+		job.Targets[idx].Bytes = offset
+		job.Targets[idx].FilesCopied = i + 1
+		job.mu.Unlock()
+	}
+
+	ok, gotFiles, gotBytes, verifyErr := s.verifyShareTargetPartsR868(ctx, job, backendID, parts)
+	job.mu.Lock()
+	defer job.mu.Unlock()
+	if !ok {
+		job.Targets[idx].State = shareTargetFailed
+		job.Targets[idx].Error = verifyErr
+		job.Targets[idx].FilesCopied = gotFiles
+		job.Targets[idx].Note = i18n.T("api.model_share.verify_failed_note")
+		if log := logger.Get(); log != nil {
+			log.Errorw("model share: split model on receiver does not match the source",
+				"job", job.ID, "source", job.Source, "target", backendID, "model", job.Model,
+				"got_files", gotFiles, "got_bytes", gotBytes,
+				"want_files", len(parts), "want_bytes", total)
+		}
+		return
+	}
+	job.Targets[idx].State = shareTargetDone
+	job.Targets[idx].Percent = 100
+	job.Targets[idx].FilesCopied = gotFiles
+}
+
+// failTargetR868 — пометить цель провалившейся с причиной (одна точка, чтобы
+// не забыть FinishedAt/состояние).
+func (s *Server) failTargetR868(job *modelShareJob, idx int, reason string) {
+	job.mu.Lock()
+	job.Targets[idx].State = shareTargetFailed
+	job.Targets[idx].Error = reason
+	job.mu.Unlock()
+}
+
+// verifyShareTargetPartsR868 — сверка ВСЕХ частей на приёмнике после импорта.
+//
+// Основной путь — манифест приёмника (он есть у воркера R868+): число частей,
+// суммарный размер и complete. Если манифеста нет (старый воркер-приёмник),
+// проверяем хотя бы наличие каждого имени в инвентаре /api/models/files: он не
+// умеет отчитываться о split-составе, но принять части по одной может.
+func (s *Server) verifyShareTargetPartsR868(ctx context.Context, job *modelShareJob, backendID string, parts []sharePart) (bool, int, int64, string) {
+	var wantBytes int64
+	for _, p := range parts {
+		wantBytes += p.Size
+	}
+	base, err := s.shareWorkerBaseURL(backendID, job.Kind)
+	if err != nil {
+		return true, 0, 0, ""
+	}
+	if m, ok := s.fetchShareManifestR868(ctx, base, backendID, job.Model); ok {
+		if !m.Complete || len(m.Parts) != len(parts) {
+			return false, len(m.Parts), m.TotalBytes, i18n.T("api.model_share.split_target_incomplete",
+				len(m.Parts), len(parts), shareHumanBytes(m.TotalBytes), shareHumanBytes(wantBytes))
+		}
+		if m.TotalBytes > 0 && wantBytes > 0 && m.TotalBytes != wantBytes {
+			return false, len(m.Parts), m.TotalBytes, i18n.T("api.model_share.split_target_incomplete",
+				len(m.Parts), len(parts), shareHumanBytes(m.TotalBytes), shareHumanBytes(wantBytes))
+		}
+		return true, len(m.Parts), m.TotalBytes, ""
+	}
+	// Манифеста нет: сверяем имена по инвентарю.
+	req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/models/files", nil)
+	if reqErr != nil {
+		return true, 0, 0, ""
+	}
+	s.addWorkerAuth(req, backendID, job.Kind)
+	resp, respErr := s.shareHTTPClient().Do(req)
+	if respErr != nil {
+		return true, 0, 0, ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return true, 0, 0, ""
+	}
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if readErr != nil {
+		return true, 0, 0, ""
+	}
+	missing := 0
+	for _, p := range parts {
+		if !strings.Contains(string(body), `"`+p.Name+`"`) {
+			missing++
+		}
+	}
+	if missing > 0 {
+		return false, len(parts) - missing, 0, i18n.T("api.model_share.split_target_incomplete",
+			len(parts)-missing, len(parts), shareHumanBytes(0), shareHumanBytes(wantBytes))
+	}
+	return true, len(parts), wantBytes, ""
+}
+
+// fetchShareManifestR868 — манифест состава у конкретного воркера (ok=false,
+// если воркер старый или ответ не 200).
+func (s *Server) fetchShareManifestR868(ctx context.Context, base, backendID, model string) (shareManifest, bool) {
+	var m shareManifest
+	u := base + "/api/models/export/manifest?name=" + urlQueryEscape(model)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return m, false
+	}
+	s.addWorkerAuth(req, backendID, "text")
+	resp, err := s.shareHTTPClient().Do(req)
+	if err != nil {
+		return m, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return m, false
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&m); err != nil {
+		return m, false
+	}
+	return m, true
+}
+
 // streamModel — собственно копирование: GET источника → POST приёмнику.
 //
 // Тело POST'а — это тело ответа источника: ни файла на диске балансера, ни
 // буфера в памяти (14 ГБ в RAM недопустимы). Go передаёт поток chunked'ом.
-func (s *Server) streamModel(ctx context.Context, job *modelShareJob, idx int, srcURL, targetURL string) (int64, error) {
+//
+// R868: offset — сколько байт уже перенесено ДО этой части (split GGUF).
+// Прогресс-бар считается по сумме, а не по текущей части: иначе на каждой
+// следующей части полоса откатывалась бы к нулю.
+func (s *Server) streamModel(ctx context.Context, job *modelShareJob, idx int, srcURL, targetURL string, offset int64) (int64, error) {
 	srcReq, err := http.NewRequestWithContext(ctx, http.MethodGet, srcURL, nil)
 	if err != nil {
 		return 0, err
@@ -645,7 +863,7 @@ func (s *Server) streamModel(ctx context.Context, job *modelShareJob, idx int, s
 	job.mu.Unlock()
 
 	pr := &shareProgressReader{
-		r: resp.Body, job: job, idx: idx,
+		r: resp.Body, job: job, idx: idx, n: offset, base: offset,
 		lastEmit: time.Now(), started: time.Now(),
 	}
 	targetReq, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, pr)
@@ -679,6 +897,9 @@ type shareProgressReader struct {
 	job      *modelShareJob
 	idx      int
 	n        int64
+	// base — значение n на старте ТЕКУЩЕЙ части: скорость считается по
+	// приросту, иначе на второй части она выглядела бы как «вся сумма разом».
+	base int64
 }
 
 func (p *shareProgressReader) Read(b []byte) (int, error) {
@@ -698,7 +919,7 @@ func (p *shareProgressReader) Read(b []byte) (int, error) {
 				}
 			}
 			if elapsed := now.Sub(p.started).Seconds(); elapsed > 0.5 {
-				t.SpeedBps = float64(p.n) / elapsed
+				t.SpeedBps = float64(p.n-p.base) / elapsed
 			}
 			p.job.mu.Unlock()
 		}
@@ -716,7 +937,19 @@ func (p *shareProgressReader) Read(b []byte) (int, error) {
 // терял, а приёмнику его никто не передавал — поэтому неполный bundle (меньше
 // файлов при том же суммарном размере его части) принимался как успешный
 // перенос. Теперь число файлов доезжает до приёмника и сверяется после импорта.
-func (s *Server) probeShareSource(ctx context.Context, job *modelShareJob) (int64, string, int, error) {
+func (s *Server) probeShareSource(ctx context.Context, job *modelShareJob) (int64, string, int, []sharePart, error) {
+	// R868: для текстовой модели сначала спрашиваем манифест. Если источник —
+	// воркер R868+, он одним ответом называет ВСЕ части split-модели. Старый
+	// воркер манифеста не знает (404) и остаётся на HEAD-пути ниже.
+	if job.Kind != "image" {
+		total, filename, count, parts, handled, err := s.probeTextManifestR868(ctx, job)
+		if err != nil {
+			return 0, "", 0, nil, err
+		}
+		if handled {
+			return total, filename, count, parts, nil
+		}
+	}
 	var path string
 	switch job.Kind {
 	case "image":
@@ -726,25 +959,25 @@ func (s *Server) probeShareSource(ctx context.Context, job *modelShareJob) (int6
 	}
 	base, err := s.shareWorkerBaseURL(job.Source, job.Kind)
 	if err != nil {
-		return 0, "", 0, err
+		return 0, "", 0, nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, base+path, nil)
 	if err != nil {
-		return 0, "", 0, err
+		return 0, "", 0, nil, err
 	}
 	s.addWorkerAuth(req, job.Source, job.Kind)
 	resp, err := s.shareHTTPClient().Do(req)
 	if err != nil {
-		return 0, "", 0, fmt.Errorf("%s: %w", i18n.T("api.model_share.source_unreachable", job.Source), err)
+		return 0, "", 0, nil, fmt.Errorf("%s: %w", i18n.T("api.model_share.source_unreachable", job.Source), err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-		return 0, "", 0, fmt.Errorf("%s", i18n.T("api.model_share.source_model_missing",
+		return 0, "", 0, nil, fmt.Errorf("%s", i18n.T("api.model_share.source_model_missing",
 			job.Source, job.Model, strings.TrimSpace(string(body))))
 	}
 	if resp.StatusCode != http.StatusOK {
-		return 0, "", 0, fmt.Errorf("%s", i18n.T("api.model_share.source_size_http_status", job.Source, resp.StatusCode))
+		return 0, "", 0, nil, fmt.Errorf("%s", i18n.T("api.model_share.source_size_http_status", job.Source, resp.StatusCode))
 	}
 	total := resp.ContentLength
 	if n := headerInt64(resp.Header, "X-Bundle-Bytes"); n > 0 {
@@ -755,7 +988,59 @@ func (s *Server) probeShareSource(ctx context.Context, job *modelShareJob) (int6
 		fileCount = int(n)
 	}
 	filename := strings.TrimSpace(resp.Header.Get("X-Model-Filename"))
-	return total, filename, fileCount, nil
+	// R868: старый источник отдаёт имя первой части split-модели и молчит об
+	// остальных. Перенос одной части — это гарантированно нерабочая модель на
+	// приёмнике, поэтому отказ лучше «успешного» неполного копирования.
+	if job.Kind != "image" && looksLikeSplitGGUF(filename) {
+		return 0, "", 0, nil, fmt.Errorf("%s", i18n.T("api.model_share.split_source_too_old",
+			job.Source, filename))
+	}
+	return total, filename, fileCount, nil, nil
+}
+
+// probeTextManifestR868 — GET /api/models/export/manifest у источника.
+//
+// handled=false означает «этот воркер манифеста не знает» (старый образ) или
+// модель одиночная: вызывающий продолжает прежним HEAD-путём. Ошибка означает
+// отказ ДО первого байта: неполный split-набор на источнике переносить нельзя,
+// а неполный манифест нельзя выдавать за полный.
+func (s *Server) probeTextManifestR868(ctx context.Context, job *modelShareJob) (int64, string, int, []sharePart, bool, error) {
+	base, err := s.shareWorkerBaseURL(job.Source, job.Kind)
+	if err != nil {
+		return 0, "", 0, nil, false, err
+	}
+	u := base + "/api/models/export/manifest?name=" + urlQueryEscape(job.Model)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return 0, "", 0, nil, false, err
+	}
+	s.addWorkerAuth(req, job.Source, job.Kind)
+	resp, err := s.shareHTTPClient().Do(req)
+	if err != nil {
+		return 0, "", 0, nil, false, nil // HEAD-путь повторит запрос и назовёт причину
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 0, "", 0, nil, false, nil
+	}
+	var m shareManifest
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&m); err != nil {
+		return 0, "", 0, nil, false, fmt.Errorf("%s", i18n.T("api.model_share.split_manifest_broken", job.Source, err))
+	}
+	if !m.Split {
+		return 0, "", 0, nil, false, nil
+	}
+	if !m.Complete || len(m.Parts) == 0 || m.FileCount != len(m.Parts) {
+		return 0, "", 0, nil, true, fmt.Errorf("%s", i18n.T("api.model_share.split_source_incomplete",
+			job.Source, job.Model, len(m.Parts), m.FileCount))
+	}
+	total := m.TotalBytes
+	if total <= 0 {
+		for _, p := range m.Parts {
+			total += p.Size
+		}
+	}
+	return total, strings.TrimSpace(m.Name), len(m.Parts), m.Parts, true, nil
 }
 
 // shareEndpointURLs — URL источника (GET) и приёмника (POST) для этого задания.

@@ -256,3 +256,99 @@ func TestPathInsideDir(t *testing.T) {
 		t.Error("пустые аргументы должны давать false")
 	}
 }
+
+// TestModelShare_SplitManifestAndParts — R868: split GGUF — это несколько
+// файлов, и экспорт обязан перечислять их манифестом и отдавать по частям.
+//
+// ЖИВОЙ ДЕФЕКТ, который ловит тест: экспорт открывал Path первой части и
+// отдавал только её; отчёт о переносе был зелёным, а модель на приёмнике не
+// грузилась (нет остальных shard'ов).
+func TestModelShare_SplitManifestAndParts(t *testing.T) {
+	part1 := bytes.Repeat([]byte("A"), 64)
+	part2 := bytes.Repeat([]byte("B"), 96)
+	newShareBackend(t, map[string][]byte{
+		"split-model-00001-of-00002.gguf": part1,
+		"split-model-00002-of-00002.gguf": part2,
+	})
+
+	manifest := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/models/export/manifest?name=split-model", nil)
+		rec := httptest.NewRecorder()
+		handleExportManifest(rec, req)
+		return rec
+	}
+
+	rec := manifest()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("manifest: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var m map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatalf("manifest JSON: %v", err)
+	}
+	if m["split"] != true {
+		t.Errorf("split = %v, want true", m["split"])
+	}
+	if m["complete"] != true {
+		t.Errorf("complete = %v, want true", m["complete"])
+	}
+	if got, _ := m["fileCount"].(float64); got != 2 {
+		t.Errorf("fileCount = %v, want 2", m["fileCount"])
+	}
+	if got, _ := m["totalBytes"].(float64); got != float64(len(part1)+len(part2)) {
+		t.Errorf("totalBytes = %v, want %d", m["totalBytes"], len(part1)+len(part2))
+	}
+	parts, _ := m["parts"].([]any)
+	if len(parts) != 2 {
+		t.Fatalf("parts = %v, want 2 элемента", m["parts"])
+	}
+	first, _ := parts[0].(map[string]any)
+	second, _ := parts[1].(map[string]any)
+	if first["name"] != "split-model-00001-of-00002.gguf" || second["name"] != "split-model-00002-of-00002.gguf" {
+		t.Errorf("порядок/имена частей: %v, %v", first["name"], second["name"])
+	}
+	if first["sizeBytes"].(float64) != float64(len(part1)) || second["sizeBytes"].(float64) != float64(len(part2)) {
+		t.Errorf("размеры частей: %v, %v", first["sizeBytes"], second["sizeBytes"])
+	}
+
+	// Без part отдавать «первую часть» нельзя — это и был тихий неполный перенос.
+	noPart := shareDo(http.MethodGet, "/api/models/export?name=split-model", nil)
+	if noPart.Code != http.StatusConflict {
+		t.Fatalf("export без part: status=%d, want 409", noPart.Code)
+	}
+	var conflict map[string]any
+	_ = json.Unmarshal(noPart.Body.Bytes(), &conflict)
+	if conflict["code"] != "split_model_requires_part" {
+		t.Errorf("код = %v", conflict["code"])
+	}
+
+	for i, want := range [][]byte{part1, part2} {
+		rec := shareDo(http.MethodGet, "/api/models/export?name=split-model&part="+strconv.Itoa(i+1), nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("part=%d: status=%d body=%s", i+1, rec.Code, rec.Body.String())
+		}
+		if !bytes.Equal(rec.Body.Bytes(), want) {
+			t.Errorf("part=%d: тело %d байт, want %d", i+1, rec.Body.Len(), len(want))
+		}
+		if got := rec.Header().Get("X-Model-Part"); got != strconv.Itoa(i+1) {
+			t.Errorf("part=%d: X-Model-Part=%q", i+1, got)
+		}
+		if got := rec.Header().Get("X-Model-Parts"); got != "2" {
+			t.Errorf("part=%d: X-Model-Parts=%q", i+1, got)
+		}
+	}
+
+	if rec := shareDo(http.MethodGet, "/api/models/export?name=split-model&part=3", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("part=3: status=%d, want 404", rec.Code)
+	}
+	if rec := shareDo(http.MethodGet, "/api/models/export?name=split-model&part=x", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("part=x: status=%d, want 404", rec.Code)
+	}
+
+	// У одиночной модели частей нет: part=1 — это ошибка клиента, а не повод
+	// отдать файл с неверным именем.
+	newShareBackend(t, map[string][]byte{"single.gguf": []byte("single")})
+	if rec := shareDo(http.MethodGet, "/api/models/export?name=single.gguf&part=1", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("single part=1: status=%d, want 404", rec.Code)
+	}
+}

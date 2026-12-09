@@ -691,7 +691,10 @@ func (s *Server) deleteBackend(w http.ResponseWriter, r *http.Request, backendID
 	// позволяет его настраивать. Вернувшийся агент прикрепится к той же записи.
 	// Явное удаление оператором по-прежнему возможно — сначала снимите роль
 	// (PUT .../role с пустым значением), затем DELETE.
-	if backend := s.proxy.GetBackend(backendID); backend != nil && strings.TrimSpace(backend.Role) != "" {
+	// R867-fix: роль читаем СНИМКОМ под state.mu (GetBackendSnapshot), а не через
+	// живой указатель GetBackend: петля применения ролей (startRoleApplyLoopR770)
+	// пишет Role под state.mu, и `-race` честно ловил гонку чтения здесь.
+	if backend, ok := s.proxy.GetBackendSnapshot(backendID); ok && backend != nil && strings.TrimSpace(backend.Role) != "" {
 		role := strings.TrimSpace(backend.Role)
 		detached := s.proxy.DetachAgentFromBackend(backendID)
 		logger.Get().Warnw(i18n.T("api.handlers_backends.delete_backend_role_kept"),

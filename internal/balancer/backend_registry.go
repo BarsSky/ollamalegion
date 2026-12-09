@@ -907,6 +907,29 @@ func (p *Proxy) SetBackendRole(backendID, role string) bool {
 	return true
 }
 
+// SetBackendBuildInfo — R867-fix: запись сборки llama.cpp под state.mu.
+//
+// ЗАЧЕМ. Тесты выставляли BuildInfo через живой указатель GetBackend без замка
+// записи, а фоновый refreshStaleModelCatalogs/GetAllBackends читает её под
+// state.mu — `-race` ловил гонку (CI: TestR862_BuildMismatchRejected). Запись
+// обязана идти тем же замком, что и чтение снимков.
+func (p *Proxy) SetBackendBuildInfo(backendID, buildInfo string) bool {
+	if p == nil || backendID == "" {
+		return false
+	}
+	p.mu.RLock()
+	state, ok := p.backends[backendID]
+	p.mu.RUnlock()
+	if !ok || state == nil || state.Backend == nil {
+		return false
+	}
+	state.mu.Lock()
+	state.Backend.BuildInfo = buildInfo
+	state.mu.Unlock()
+	p.scheduleSave()
+	return true
+}
+
 // SetBackendModelSlots — R83 (2026-09-29): записать фактические слоты модели.
 //
 // Отдельный сеттер, а не правка MaxConcurrentReqs: MaxConcurrentReqs — статическая

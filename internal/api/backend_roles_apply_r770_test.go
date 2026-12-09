@@ -105,7 +105,7 @@ func TestR770_BusyBackendDeferredThenApplied(t *testing.T) {
 	if row["reason"] != "busy" || row["activeStreams"].(float64) < 1 {
 		t.Fatalf("в ответе нет причины/числа стримов: %v", row)
 	}
-	if b := s.proxy.GetBackend(id); b != nil && b.Role == "donor" {
+	if b, _ := s.proxy.GetBackendSnapshot(id); b != nil && b.Role == "donor" {
 		t.Fatal("роль занятого узла не должна меняться сразу")
 	}
 	if pending, _ := r770Status(t, s)["pending"].([]interface{}); len(pending) != 1 {
@@ -117,7 +117,7 @@ func TestR770_BusyBackendDeferredThenApplied(t *testing.T) {
 	s.startRoleApplyLoopR770()
 	deadline := time.Now().Add(6 * time.Second)
 	for time.Now().Before(deadline) {
-		if b := s.proxy.GetBackend(id); b != nil && b.Role == "donor" {
+		if b, _ := s.proxy.GetBackendSnapshot(id); b != nil && b.Role == "donor" {
 			if pending, _ := r770Status(t, s)["pending"].([]interface{}); len(pending) != 0 {
 				t.Fatalf("после применения ожидающих быть не должно: %v", pending)
 			}
@@ -125,7 +125,8 @@ func TestR770_BusyBackendDeferredThenApplied(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	t.Fatalf("отложенная роль не применилась после конца генерации; бэкенд: %+v", s.proxy.GetBackend(id))
+	snap, _ := s.proxy.GetBackendSnapshot(id)
+	t.Fatalf("отложенная роль не применилась после конца генерации; бэкенд: %+v", snap)
 }
 
 // TestR770_InvalidInputReportedPerBackend — ошибка одного узла не отменяет другие.
@@ -133,9 +134,9 @@ func TestR770_InvalidInputReportedPerBackend(t *testing.T) {
 	s, id := newKeptRecordServer(t, "")
 	s.roleApply = &roleApplyStateR770{pending: map[string]*pendingRoleChangeR770{}, busy: func(string) int { return 0 }}
 	out := r770Apply(t, s, map[string]string{
-		id:          "donor",
+		id:           "donor",
 		"нет-такого": "main",
-		"":          "ghost",
+		"":           "ghost",
 	})
 	rejected, _ := out["rejected"].([]interface{})
 	if len(rejected) < 2 {

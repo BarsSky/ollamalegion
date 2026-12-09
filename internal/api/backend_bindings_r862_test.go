@@ -89,7 +89,7 @@ func TestR862_DryRunShowsPlanAndChangesNothing(t *testing.T) {
 	if ids, _ := plan["donorIds"].([]interface{}); len(ids) != 1 || ids[0] != donorID {
 		t.Fatalf("в плане не тот донор: %v", plan["donorIds"])
 	}
-	if b := s.proxy.GetBackend(donorID); b == nil || b.Role != types.BackendRoleDonor {
+	if b, _ := s.proxy.GetBackendSnapshot(donorID); b == nil || b.Role != types.BackendRoleDonor {
 		t.Fatalf("dryRun изменил роль: %+v", b)
 	}
 	if got := s.proxy.RPCBindings(); len(got) != 0 {
@@ -116,7 +116,7 @@ func TestR862_DryRunShowsRoleChanges(t *testing.T) {
 	if row["backendId"] != donorID || row["to"] != types.BackendRoleDonor {
 		t.Fatalf("смена роли описана неверно: %v", row)
 	}
-	if b := s.proxy.GetBackend(donorID); b == nil || b.Role != types.BackendRoleStandalone {
+	if b, _ := s.proxy.GetBackendSnapshot(donorID); b == nil || b.Role != types.BackendRoleStandalone {
 		t.Fatalf("dryRun применил роль: %+v", b)
 	}
 }
@@ -135,7 +135,7 @@ func TestR862_ApplyPersistsAndRebinds(t *testing.T) {
 	if len(got[masterID]) != 1 || got[masterID][0] != donorID {
 		t.Fatalf("карта связок не применилась: %v", got)
 	}
-	if b := s.proxy.GetBackend(donorID); b == nil || b.Role != types.BackendRoleDonor {
+	if b, _ := s.proxy.GetBackendSnapshot(donorID); b == nil || b.Role != types.BackendRoleDonor {
 		t.Fatalf("роль донора не выставлена: %+v", b)
 	}
 	saved, exists, err := store.LoadBackendBindings()
@@ -192,11 +192,14 @@ func TestR862_StructuralRejectionsApplyNothing(t *testing.T) {
 // подтверждения, чем на загрузке модели.
 func TestR862_BuildMismatchRejected(t *testing.T) {
 	s, masterID, donorID := r862Server(t)
-	if b := s.proxy.GetBackend(masterID); b != nil {
-		b.BuildInfo = "74e7f44650"
+	// R867-fix: запись под state.mu (SetBackendBuildInfo), а не через живой
+	// указатель GetBackend: фоновый refreshStaleModelCatalogs читает это поле
+	// под замком, и `-race` ловил гонку.
+	if !s.proxy.SetBackendBuildInfo(masterID, "74e7f44650") {
+		t.Fatalf("не удалось выставить BuildInfo мастеру %s", masterID)
 	}
-	if b := s.proxy.GetBackend(donorID); b != nil {
-		b.BuildInfo = "0eadefebd"
+	if !s.proxy.SetBackendBuildInfo(donorID, "0eadefebd") {
+		t.Fatalf("не удалось выставить BuildInfo донору %s", donorID)
 	}
 	out := r862Post(t, s, map[string][]string{masterID: {donorID}}, true)
 	rejected, _ := out["rejected"].([]interface{})

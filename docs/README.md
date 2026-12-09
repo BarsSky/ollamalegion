@@ -52,7 +52,7 @@
 | **Split GGUF** | [RU](architecture/split-gguf.ru.md) | [EN](architecture/split-gguf.md) | Model parts, first part, deleting the set. |
 | **llama.cpp version** | [RU](architecture/llama-cpp-pin.ru.md) | [EN](architecture/llama-cpp-pin.md) | Pin b12969 and the update checklist. |
 | **Operator rules** | [RU](architecture/operator-rules.ru.md) | [EN](architecture/operator-rules.md) | OR-1...OR-12 registry with steward tests. |
-| **Balancer behaviour map** | [RU](architecture/balancer-behavior-map.ru.md) | - | Entry, guards, choice, history, RPC. |
+| **Balancer behaviour map** | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) | Entry, guards, choice, history, RPC. |
 | **Prefix cache** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | KV reuse and hybrid memory. |
 | **Context window numbers** | [RU](architecture/context-numbers.ru.md) | - | Slot, total window, ceilings, growth. |
 | **Feature switches** | [RU](architecture/feature-switches.ru.md) | - | Flag registry, including R862-R864. |
@@ -121,7 +121,7 @@
 | Document | Russian | English | What it covers |
 |---|---|---|---|
 | **v0.7.621 (R864/R865)** | [RU](releases/v0.7.621-release-notes.ru.md) | [EN](releases/v0.7.621-release-notes.md) | History without "fetch again", reasoning, 503, baseline. |
-| **v0.7.247 (R487/R488)** | [RU](releases/v0.7.247-release-notes.ru.md) | - | Addressable cancel and diagnostics rings. |
+| **v0.7.247 (R487/R488)** | [RU](releases/v0.7.247-release-notes.ru.md) | [EN](releases/v0.7.247-release-notes.md) | Addressable cancel and diagnostics rings. |
 | **v1.0** | [RU](releases/v1.0-release-notes.ru.md) | [EN](releases/v1.0-release-notes.md) | First stable contour and smoke checklist. |
 
 ## Plans and debts
@@ -140,6 +140,8 @@
 | `architecture/availability-first-r493.ru.md` | [RU](architecture/availability-first-r493.ru.md) | - |
 | `architecture/backend-type-isolation.md` | [RU](architecture/backend-type-isolation.ru.md) | [EN](architecture/backend-type-isolation.md) |
 | `architecture/backend-type-isolation.ru.md` | [RU](architecture/backend-type-isolation.ru.md) | [EN](architecture/backend-type-isolation.md) |
+| `architecture/balancer-behavior-map.md` | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) |
+| `architecture/balancer-behavior-map.ru.md` | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) |
 | `architecture/balancer-cppworker-contract.md` | [RU](architecture/balancer-cppworker-contract.ru.md) | [EN](architecture/balancer-cppworker-contract.md) |
 | `architecture/balancer-cppworker-contract.ru.md` | [RU](architecture/balancer-cppworker-contract.ru.md) | [EN](architecture/balancer-cppworker-contract.md) |
 | `architecture/bridge-api.md` | [RU](architecture/bridge-api.ru.md) | [EN](architecture/bridge-api.md) |
@@ -200,13 +202,22 @@
 | `releases/v0.7.240-release-notes.ru.md` | [RU](releases/v0.7.240-release-notes.ru.md) | [EN](releases/v0.7.240-release-notes.md) |
 | `releases/v0.7.241-release-notes.md` | [RU](releases/v0.7.241-release-notes.ru.md) | [EN](releases/v0.7.241-release-notes.md) |
 | `releases/v0.7.241-release-notes.ru.md` | [RU](releases/v0.7.241-release-notes.ru.md) | [EN](releases/v0.7.241-release-notes.md) |
-| `releases/v0.7.242-release-notes.ru.md` | [RU](releases/v0.7.242-release-notes.ru.md) | - |
-| `releases/v0.7.243-release-notes.ru.md` | [RU](releases/v0.7.243-release-notes.ru.md) | - |
-| `releases/v0.7.244-release-notes.ru.md` | [RU](releases/v0.7.244-release-notes.ru.md) | - |
-| `releases/v0.7.245-release-notes.ru.md` | [RU](releases/v0.7.245-release-notes.ru.md) | - |
-| `releases/v0.7.246-release-notes.ru.md` | [RU](releases/v0.7.246-release-notes.ru.md) | - |
-| `releases/v0.7.248-release-notes.ru.md` | [RU](releases/v0.7.248-release-notes.ru.md) | - |
-| `releases/v0.7.611-release-notes.ru.md` | [RU](releases/v0.7.611-release-notes.ru.md) | - |
+| `releases/v0.7.242-release-notes.md` | [RU](releases/v0.7.242-release-notes.ru.md) | [EN](releases/v0.7.242-release-notes.md) |
+| `releases/v0.7.242-release-notes.ru.md` | [RU](releases/v0.7.242-release-notes.ru.md) | [EN](releases/v0.7.242-release-notes.md) |
+| `releases/v0.7.243-release-notes.md` | [RU](releases/v0.7.243-release-notes.ru.md) | [EN](releases/v0.7.243-release-notes.md) |
+| `releases/v0.7.243-release-notes.ru.md` | [RU](releases/v0.7.243-release-notes.ru.md) | [EN](releases/v0.7.243-release-notes.md) |
+| `releases/v0.7.244-release-notes.md` | [RU](releases/v0.7.244-release-notes.ru.md) | [EN](releases/v0.7.244-release-notes.md) |
+| `releases/v0.7.244-release-notes.ru.md` | [RU](releases/v0.7.244-release-notes.ru.md) | [EN](releases/v0.7.244-release-notes.md) |
+| `releases/v0.7.245-release-notes.md` | [RU](releases/v0.7.245-release-notes.ru.md) | [EN](releases/v0.7.245-release-notes.md) |
+| `releases/v0.7.245-release-notes.ru.md` | [RU](releases/v0.7.245-release-notes.ru.md) | [EN](releases/v0.7.245-release-notes.md) |
+| `releases/v0.7.246-release-notes.md` | [RU](releases/v0.7.246-release-notes.ru.md) | [EN](releases/v0.7.246-release-notes.md) |
+| `releases/v0.7.246-release-notes.ru.md` | [RU](releases/v0.7.246-release-notes.ru.md) | [EN](releases/v0.7.246-release-notes.md) |
+| `releases/v0.7.247-release-notes.md` | [RU](releases/v0.7.247-release-notes.ru.md) | [EN](releases/v0.7.247-release-notes.md) |
+| `releases/v0.7.247-release-notes.ru.md` | [RU](releases/v0.7.247-release-notes.ru.md) | [EN](releases/v0.7.247-release-notes.md) |
+| `releases/v0.7.248-release-notes.md` | [RU](releases/v0.7.248-release-notes.ru.md) | [EN](releases/v0.7.248-release-notes.md) |
+| `releases/v0.7.248-release-notes.ru.md` | [RU](releases/v0.7.248-release-notes.ru.md) | [EN](releases/v0.7.248-release-notes.md) |
+| `releases/v0.7.611-release-notes.md` | [RU](releases/v0.7.611-release-notes.ru.md) | [EN](releases/v0.7.611-release-notes.md) |
+| `releases/v0.7.611-release-notes.ru.md` | [RU](releases/v0.7.611-release-notes.ru.md) | [EN](releases/v0.7.611-release-notes.md) |
 | `releases/v1.0-rc2-release-notes.md` | [RU](releases/v1.0-rc2-release-notes.ru.md) | [EN](releases/v1.0-rc2-release-notes.md) |
 | `releases/v1.0-rc2-release-notes.ru.md` | [RU](releases/v1.0-rc2-release-notes.ru.md) | [EN](releases/v1.0-rc2-release-notes.md) |
 | `releases/v1.0-smoke-checklist.md` | [RU](releases/v1.0-smoke-checklist.ru.md) | [EN](releases/v1.0-smoke-checklist.md) |

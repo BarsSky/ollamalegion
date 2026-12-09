@@ -58,3 +58,35 @@
    двуязычными, добавляя EN-двойники; наш новый
    `docs/operations/history-and-repetition.md` уже сделан.
 4. После этого — `scripts/ci.ps1` начисто и выпуск 0.7.621.
+## Фаза 2 — статус на 2026-12-09 (R867, выпуск 0.7.622)
+
+Сделано:
+
+- **Compose-примеры:** 5 из 10 перенесены в `deployments/examples/` —
+  `cocoindex`, `cppworker-remote`, `cppworker-with-agent`,
+  `cppworker-with-agent.standalone`, `mediaworker`. Внутри поправлены
+  относительные пути (сменился project directory), в командах документации
+  добавлен явный `--env-file .env`; все пять проходят `docker compose config`.
+- **Планы:** 60 исторических файлов перенесены в `docs/plans/archive/`
+  (датированные ≤ 2026-11-27 и бездатные без ссылок из кода); обновлены
+  95 относительных целей внутри перенесённых планов, индексы
+  `docs/plans/README.md`/`README.ru.md`, ссылки в CHANGELOG и docs.
+- **Долги структуры (R5/R628), нужные для зелёного CI:** 18 боевых файлов
+  переименованы без `_rNNN`; `webui/js/modules/backend-merge.js` (1983 строки)
+  разложен на `backend-merge.js` + `backend-merge-html.js`. Стражи
+  `TestR506_NoRoundNamedProdFiles` и `TestR628_NoNewGiantFiles` зелёные,
+  baseline размера не увеличивался.
+
+Осознанно НЕ перенесено (иначе в рабочем коде остались бы ложные пути):
+
+- 5 compose: `ace-step`, `imageworker`, `trainer` (полные пути в
+  `docker/*/Dockerfile` и `docker-compose.stack.yml`), `rpc-node`
+  (Go-комментарии и пользовательское сообщение i18n), `test-stub`
+  (`playwright.config.js` запускает его в визуальных тестах). Это не «примеры
+  для чтения», а файлы, на которые ссылаются исполняемые конфиги; перенос
+  требует правки кода/конфигов и отдельной проверки визуальных тестов.
+- 35 планов: на них ссылаются `*.go`, `c/bridge`, `webui/index.html`
+  (подсказка оператору), `Dockerfile`, `.golangci.yml` и
+  `config/media-engine-catalog.json`. Пока эти ссылки живые, перенос сделал бы
+  их ложными; когда ссылки уйдут из кода — файлы можно добить тем же правилом
+  ≤ 2026-11-27.

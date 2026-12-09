@@ -1096,6 +1096,71 @@ int32_t bridge_sample_token(
 //   -1 — bridge internal error (model==NULL)
 int32_t bridge_token_is_eog(ModelHandle model, int32_t token);
 
+// ============================================================
+// R867 (2026-12-09): структурный разбор ответа llama.cpp.
+// ============================================================
+//
+// ЗАЧЕМ. Воркер больше не ищет текстовые маркеры размышлений: chat-шаблон
+// модели через auto-parser (common/chat-auto-parser) строит PEG-парсер ответа,
+// а common_chat_session отдаёт content, reasoning_content и tool_calls как
+// поля. Удержание вывода и contentSealed в воркере после этого не нужны.
+//
+// bridge_chat_parse_session_create — открыть сессию разбора.
+//   model, chat_template_override, tools_json, messages, n_messages,
+//   enable_thinking, add_generation_prompt — те же входы, что у рендера prompt;
+//   out_format — [OUT] common_chat_format (0 = CONTENT_ONLY).
+// Возвращает opaque handle или NULL (нет шаблона/неверные аргументы).
+void* bridge_chat_parse_session_create(
+    void* model,
+    const char* chat_template_override,
+    const char* tools_json,
+    const struct CBridgeChatMessage* messages,
+    int32_t n_messages,
+    bool enable_thinking,
+    bool add_generation_prompt,
+    int32_t* out_format
+);
+
+// bridge_chat_parse_session_info — метаданные для воркера/сэмплера:
+// generation_prompt (префикс шаблона), grammar (GBNF вызовов), thinking_start,
+// thinking_ends_json (JSON-массив закрывающих маркеров), has_template,
+// supports_tool_calls (шаблон описывает структурные вызовы), reasoning_modeled
+// (шаблон описывает блок размышлений - иначе auto-parser не извлекает
+// reasoning_content, и воркер обязан идти прежним текстовым путём).
+// Любой буфер может быть NULL. Возвращает длину последнего записанного поля
+// или -4 (буфер мал), -1 (нет сессии).
+int32_t bridge_chat_parse_session_info(
+    void* handle,
+    char* out_generation_prompt,
+    int32_t gp_size,
+    char* out_grammar,
+    int32_t grammar_size,
+    char* out_thinking_start,
+    int32_t ts_size,
+    char* out_thinking_ends_json,
+    int32_t te_size,
+    bool* out_has_template,
+    bool* out_supports_tool_calls,
+    bool* out_reasoning_modeled
+);
+
+// bridge_chat_parse_session_feed — скормить кусок текста.
+// is_final=true — конец хода (finish). out_json — см. chat_parse.cpp:
+// {content, reasoning_content, content_delta, reasoning_content_delta,
+//  tool_calls[], tool_call_delta, done}.
+// Возвращает длину JSON, -1 неверные аргументы, -4 буфер мал, -5 сессия закрыта.
+int32_t bridge_chat_parse_session_feed(
+    void* handle,
+    const char* chunk,
+    int32_t chunk_len,
+    bool is_final,
+    char* out_json,
+    int32_t out_size
+);
+
+// bridge_chat_parse_session_free — освободить сессию.
+void bridge_chat_parse_session_free(void* handle);
+
 #ifdef __cplusplus
 }
 #endif

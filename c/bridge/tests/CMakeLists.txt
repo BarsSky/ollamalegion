@@ -166,6 +166,11 @@ add_library(bridge_compile_all OBJECT
     # R705-fix: см. test_batch_n_tokens — без этого файла линковка/компиляция
     # моста не сходится с тем, что реально собирает образ.
     ../csrc/model_hparams.cpp
+    # R867 (2026-12-09): структурный разбор ответа (common_chat_session).
+    # Без этой строки файл собирается только в docker-образе: расхождение с
+    # llama.cpp/chat.h всплывало бы лишь на релизной сборке (так уже было с
+    # chat_thinking.cpp при обновлении до 1.0.0).
+    ../csrc/chat_parse.cpp
 )
 target_include_directories(bridge_compile_all PRIVATE
     ${CMAKE_SOURCE_DIR}/..
@@ -274,6 +279,37 @@ target_include_directories(test_prefix_cache PRIVATE
 target_compile_features(test_prefix_cache PRIVATE c_std_99)
 
 # ============================================================
+# test_chat_parse_r867 — R867 (2026-12-09): структурный разбор ответа на
+# РЕАЛЬНОМ chat-шаблоне модели (без загрузки весов).
+#
+# ЗАЧЕМ. Границы content / reasoning / tool_calls обязан называть шаблон модели
+# (PEG-парсер llama.cpp), а не наш текстовый парсер: на архиве A10 2026-12-09
+# 8 ходов из 33 отдали клиенту 2 байта при 1.1-1.6 КБ накопленного текста, во
+# всех 33 final_content_len=0. Тест грузит шаблон Qwen3.8 (тот же, что на
+# стенде) через common_chat_templates_init(nullptr, source) и проверяет каналы
+# на строках-фикстурах из архива: stop-ход, ход с вызовом инструмента, длинные
+# размышления, обрыв по бюджету, а также контракт «сумма дельт = итоговое поле».
+#
+# Ссылки: docs/architecture/ (R867), c/bridge/csrc/chat_parse.cpp.
+# ============================================================
+add_executable(test_chat_parse_r867
+    test_chat_parse_r867.cpp
+)
+target_include_directories(test_chat_parse_r867 PRIVATE
+    ${CMAKE_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_SOURCE_DIR}/../..
+    ${LLAMA_CPP_INCLUDE_DIRS}
+    # chat.h (common_chat_session) — как у bridge_compile_all ниже.
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../llama.cpp/common
+)
+target_compile_definitions(test_chat_parse_r867 PRIVATE
+    TEST_CHAT_TEMPLATE_R867="${CMAKE_CURRENT_SOURCE_DIR}/../testdata/qwen38_9b_chat_template.jinja"
+)
+bridge_link_llama(test_chat_parse_r867)
+target_compile_features(test_chat_parse_r867 PRIVATE cxx_std_17)
+add_test(NAME test_chat_parse_r867 COMMAND test_chat_parse_r867)
+
+# ============================================================
 # Регистрация в ctest — единая точка входа для CI.
 # ============================================================
 # test_window_fit — R493 (2026-11-17): pure-логика окна слота и текст отказа
@@ -356,6 +392,7 @@ add_custom_target(bridge-tests
     COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure
     DEPENDS test_prefix_cache test_batch_n_tokens test_batched_batch test_abort_api
             test_embeddings_mode abort_syntax_test test_window_fit test_kv_budget test_head_dim test_reasoning_budget
+            test_chat_parse_r867
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     COMMENT "Running bridge regression tests (ctest)"
 )

@@ -519,7 +519,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 			if toolsEnabled {
 				promptNoThink = buildChatPromptNoThinkingR406(msgs, actualModel)
 			}
-			writeChatStreamResponseWithTools(w, r, actualModel, prompt, params, promptOpts.JSONMode, promptOpts.ReasoningOverride, req.Tools, promptNoThink, clientSetOutputLimitChat(req.MaxTokens, req.Options.NumPredict))
+			writeChatStreamResponseWithTools(w, r, actualModel, prompt, params, promptOpts.JSONMode, promptOpts.ReasoningOverride, req.Tools, promptNoThink, clientSetOutputLimitChat(req.MaxTokens, req.Options.NumPredict), msgs, reasoningOnR783)
 			return
 		}
 		writeChatStreamResponse(w, r, actualModel, prompt, params, promptOpts.ReasoningOverride, noThinkingPromptForRetryR783(actualModel, msgs, promptOpts))
@@ -1404,6 +1404,7 @@ type toolsStreamRun struct {
 	// сначала указатели/интерфейсы/функции, затем строки, значение params и флаги.
 	ctx                context.Context
 	w                  http.ResponseWriter
+	parseSess          chatParseSessionR867
 	firstTokenAt       *int64
 	holdReleasedAt     *time.Time
 	holdReleaseReason  *string
@@ -1412,6 +1413,7 @@ type toolsStreamRun struct {
 	emitThinkingDelta  func(string)
 	callback           func(string) bool
 	outputBuf          *strings.Builder
+	parseMsgs          []chatMessage
 	sw                 *safeStreamWriter
 	r                  *http.Request
 	thinkingParserCell **ReasoningStreamState
@@ -1433,7 +1435,16 @@ type toolsStreamRun struct {
 	modelName         string
 	prompt            string
 	createdAt         string
+	parseToolsJSON    string
+	parsePending      string
+	parseFallback     string
+	parseErr          string
 	params            bridge.GenerationParams
+	parseContentLen   int
+	parseReasonLen    int
+	parseFormat       int
+	parseCalls        int
+	parseLast         bridge.ChatParseChunk
 	streamContent     bool
 	reasoningEcho     bool
 	// R827 (2026-12-02): content больше не отдаём до конца хода. Ставится,
@@ -1443,6 +1454,24 @@ type toolsStreamRun struct {
 	// ответа. Живой факт: хвост уходил клиенту как content и сохранялся в
 	// историю следующего хода.
 	contentSealed bool
+	// R867: ход разобран структурно (chat template + PEG-парсер llama.cpp).
+	// Удержаний и запечатывания на этом пути нет: каналы названы шаблоном.
+	parseActive bool
+	// parseDone - текущая попытка уже закрыта finish'ем (повторный вызов
+	// parseAttemptR867 не открывает сессию заново).
+	parseDone bool
+	// parseBroken - сессия разбора сорвалась на этой попытке (feed/finish).
+	// Клиенту уже могли уйти дельты, поэтому повторный текстовый разбор опасен.
+	parseBroken bool
+	// R867: разметка вызова попала в контент-канал (модель не закрыла блок).
+	// parseSuppressed - отдача content остановлена с этого места;
+	// parseMarkupAt - позиция маркера в content (для финальной очистки).
+	parseMarkup     bool
+	parseSuppressed bool
+	// parseEmitted - сколько байт content-канала уже отдано клиенту.
+	parseEmitted int
+	// parseMarkupAt - байтовая позиция маркера в content (0 = с начала).
+	parseMarkupAt int
 }
 
 // startToolsStreamGeneration — начало tools-стрима (R527): дельты content и

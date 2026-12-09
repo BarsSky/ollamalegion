@@ -116,6 +116,33 @@ func (b *Backend) ApplyChatTemplateWithTools(
 	)
 }
 
+// NewChatParseSession — R867 (2026-12-09): сессия структурного разбора ответа.
+//
+// Тот же вход, что у ApplyChatTemplateWithTools (шаблон рисует и промпт, и
+// PEG-парсер через auto-parser llama.cpp), но возвращает не промпт, а сессию:
+// воркер отдаёт ей куски сгенерированного текста и получает content,
+// reasoning_content и tool_calls полями, без поиска маркеров.
+func (b *Backend) NewChatParseSession(
+	modelName, chatTemplateOverride, toolsJSON string,
+	messages []bridge.ChatMessage,
+	enableThinking, addGenerationPrompt bool,
+) (*bridge.ChatParseSession, int, error) {
+	inst, err := b.getModelInstance(modelName)
+	if err != nil {
+		return nil, 0, err
+	}
+	if inst.handle == nil {
+		return nil, 0, fmt.Errorf("model %s has no loaded handle", modelName)
+	}
+	// Создание сессии применяет chat-шаблон (то же не потокобезопасное
+	// состояние, что у ApplyChatTemplate) — держим общий мьютекс.
+	chatTemplateMu.Lock()
+	defer chatTemplateMu.Unlock()
+	return inst.handle.NewChatParseSession(
+		chatTemplateOverride, toolsJSON, messages, enableThinking, addGenerationPrompt,
+	)
+}
+
 // GetChatTemplate returns raw chat template from GGUF of a model.
 func (b *Backend) GetChatTemplate(modelName string) (string, error) {
 	inst, err := b.getModelInstance(modelName)

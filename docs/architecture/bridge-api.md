@@ -156,6 +156,67 @@ to `out_buf`, -1 on error, **-2 if template not present in GGUF**.
 
 (Parameter details: see [bridge.h](../../c/bridge/bridge.h))
 
+### Structured response parsing - R867 (2026-12-09)
+
+The chat template knows where reasoning ends and a tool call begins; our text
+parser only guesses. R867 exposes llama.cpp's own PEG parser
+(`common_chat_session`) through the bridge so cppworker receives ready-made
+channels instead of searching for markers.
+
+```c
+void* bridge_chat_parse_session_create(
+    void* model, const char* chat_template_override, const char* tools_json,
+    const struct CBridgeChatMessage* messages, int32_t n_messages,
+    bool enable_thinking, bool add_generation_prompt, int32_t* out_format);
+
+int32_t bridge_chat_parse_session_feed(
+    void* handle, const char* chunk, int32_t chunk_len, bool is_final,
+    char* out_json, int32_t out_size);
+
+int32_t bridge_chat_parse_session_info(
+    void* handle, char* out_generation_prompt, int32_t gp_size,
+    char* out_grammar, int32_t grammar_size, char* out_thinking_start, int32_t ts_size,
+    char* out_thinking_ends_json, int32_t te_size,
+    bool* out_has_template, bool* out_supports_tool_calls, bool* out_reasoning_modeled);
+
+void bridge_chat_parse_session_free(void* handle);
+```
+
+**Feed contract**: `is_final=false` appends a generated chunk; `is_final=true`
+finishes the turn. `out_json` is one line:
+
+```json
+{"content":"...","reasoning_content":"...","content_delta":"...",
+ "reasoning_content_delta":"...","tool_calls":[{"id":"","name":"","arguments":"{}"}],
+ "tool_call_delta":null,"done":true}
+```
+
+`content` and `reasoning_content` are **accumulated**; `*_delta` is the growth
+since the previous call. `arguments` is a JSON string. `out_format` is
+`common_chat_format` (0 = CONTENT_ONLY).
+
+**Two implementation details that are part of the contract:**
+
+1. `reasoning_format` is forced to `AUTO`. With llama.cpp's default `NONE`
+   the auto-parser never extracts `reasoning_content` and everything lands in
+   `content` - the exact defect R867 exists to remove.
+2. The bridge buffers an incomplete UTF-8 tail (up to 3 bytes) between calls.
+   A feed that ends in the middle of a multi-byte character makes the partial
+   PEG parse reclassify channels, and `compute_diffs` then re-emits text the
+   client already received (measured: 70061 bytes of `content_delta` for 2940
+   bytes of content). Tokens are cut arbitrarily by llama.cpp, so alignment is
+   the bridge's job; on `is_final` the tail is fed as-is.
+
+**Fallback signals** (from `..._info`): `has_template == false` or
+`supports_tool_calls == false` for a request with `tools[]`, or
+`reasoning_modeled == false` with thinking enabled. In each case cppworker keeps
+the pre-R867 text parser - the PEG cannot see calls the template does not
+describe, and the heuristic parser can still recover them.
+
+Tests: [`c/bridge/tests/test_chat_parse_r867.cpp`](../../c/bridge/tests/test_chat_parse_r867.cpp)
+(real Qwen3.8 template, A10 archive fixtures, delta invariant) - runs in CI job
+`test-c-bridge` via ctest.
+
 ---
 
 ## Abort API *(Round 31 #6)*

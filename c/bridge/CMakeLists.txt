@@ -112,6 +112,10 @@ set(BRIDGE_SOURCES
     # Чистая логика (без llama.cpp) — проверяется tests/test_reasoning_budget.c.
     reasoning_budget.c
     csrc/chat_thinking.cpp
+    # R867 (2026-12-09): структурный разбор ответа (common_chat_session,
+    # auto-parser шаблона). Без этого файла Go-обёртка падает на линковке
+    # undefined reference bridge_chat_parse_session_*.
+    csrc/chat_parse.cpp
     csrc/vision_mtmd.cpp
     # R705 (2026-11-24): реальная ширина головы K/V из llama_hparams. В публичном
     # include/llama.h нет аксессоров n_embd_head_k/v, поэтому читаем приватный

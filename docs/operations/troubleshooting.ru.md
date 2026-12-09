@@ -1025,6 +1025,65 @@ CPPWORKER_WRITE_TIMEOUT=1800  # 30 минут
    go test ./cmd/cppworker -run "TestApplyCppCtxHeader|TestClampNPredict|TestReloadDisabledForTools|TestParseToolCalls" -tags llama_stub -count=1 -v
    ```
 
+### 6.3 «Ответ пришёл одним куском / content пуст, а работа заняла минуты» (R867)
+
+**Симптом.** В сводке хода `stream response summary` видно
+`streamed_content_bytes` ≈ 2, `final_content_len=0`, `emitted_len` = 1.1–1.6 КБ,
+иногда `content_sealed=true` или `hold_kept_reasoning=true`. Клиент (Cline)
+получает пустой ответ либо всё одним кадром в конце, хотя модель сгенерировала
+тысячи символов. Живой архив A10 (2026-12-09, Qwen3.8-27B): так прошли 33 хода
+из 33, в 8 из них клиенту ушло ~2 байта при 1.1–1.6 КБ в буфере.
+
+**Причина (до R867).** Границы `reasoning_content` / `content` / `tool_calls`
+угадывались текстовыми маркерами. Пока блок размышлений не закрыт, вывод
+удерживался (R471/R482), на таймауте 20 с/32 КБ content «запечатывался»
+(R827), а финальный кадр обнулял content. Текст был сгенерирован и лежал в
+буфере, но до клиента не доезжал.
+
+**Что проверить после обновления (R867).** Границы каналов теперь задаёт
+chat-шаблон модели (`common_chat_session` llama.cpp), `content` уходит сразу.
+
+| Поле сводки | Значение | Что означает |
+|---|---|---|
+| `chat_parse` | `true` | ход разобран структурно: content/reasoning/tool_calls от парсера шаблона |
+| `chat_parse` | `false` + `chat_parse_fallback` | сработал прежний текстовый путь; в причине — почему |
+| `chat_parse_content_bytes` | >0 | байт content прошло через парсер (независимо от отдачи) |
+| `streamed_content_bytes` + `final_content_len` | = видимый текст | инвариант: ничего не потеряно и не продублировано |
+| `content_sealed` | `false` | на структурном пути запечатывания нет по построению |
+
+Причины фолбэка (`chat_parse_fallback`): `content_only` — шаблон не дал
+PEG-парсера; `tools_not_supported` — шаблон не описывает структурные вызовы
+(остаёмся на эвристике, иначе вызов потеряется); `reasoning_not_modeled` —
+шаблон не описывает блок размышлений при `think:true`;
+`generation_prompt_mismatch` — хвост промпта не совпал с generation prompt
+сессии (смотреть `session_prompt_tail`/`prompt_tail` в WARN); `create: ...` —
+шаблон не отрендерился для этого набора сообщений.
+
+**Незакрытый блок вызова.** Если модель оборвалась до `</tool_call>`, разметка
+попадает в `content` (PEG-парсер такой блок вызовом не считает). Хвост content
+удерживается небольшим окном, при появлении маркера отдача прекращается, а сам
+вызов восстанавливается текстовым парсером (в событях хода:
+`chat_parse_markup_in_content` → `chat_parse_call_recovered`). Если вызов
+восстановить нельзя, клиент получает пояснение `chat_parse_markup_unrecovered`,
+а тело вызова в ответ не попадает.
+
+**Рубильник.** `CPPWORKER_CHAT_PARSE=0` (значения `0/off/false/no/legacy`)
+возвращает прежний текстовый путь целиком — без пересборки образа. Нужен, если
+конкретный шаблон auto-parser llama.cpp разбирает неверно.
+
+**Регресс-тест (без GPU и без весов).** Шаблон Qwen3.8 грузится из
+`c/bridge/testdata/qwen38_9b_chat_template.jinja`, фикстуры повторяют ходы A10:
+
+```bash
+cd c/bridge/tests && mkdir -p build && cd build
+cmake .. && make test_chat_parse_r867 && ./test_chat_parse_r867
+```
+
+В CI он идёт job'ом `test-c-bridge` через ctest. Отдельно проверяется инвариант
+«сумма дельт = итоговому полю» на кусках 1/2/3/5/17/64 байта: без выравнивания
+UTF-8 частичный разбор разворачивал каналы и клиент получал размышления дважды
+(подробности — в `docs/architecture/bridge-api.ru.md`, раздел R867).
+
 ---
 
 ## 7. TransferEncodingError при streaming

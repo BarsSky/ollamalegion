@@ -210,6 +210,30 @@ client_cap        = min( physical_ceiling, effective_ceiling )
    отслеживает незакрытый блок размышлений (`Unclosed`) и длину (`ReasoningChars`).
 3. Инструменты: буферизация, `parseToolCallsFromOutput`, удержание маркеров
    (`toolsStreamHoldback`), терминальный чанк `tool_calls`.
+3a. **Структурный разбор ответа (R867, 2026-12-09).** Границы
+   `reasoning_content` / `content` / `tool_calls` на tools-пути задаёт
+   **chat-шаблон модели**, а не наш текстовый парсер. Мост создаёт
+   `common_chat_session` (auto-parser llama.cpp), воркер кормит его токенами и
+   получает готовые каналы: `content` уходит клиенту **сразу** (удержания и
+   `contentSealed` на этом пути не включаются), `reasoning_content` — в
+   `message.thinking` (только при `think:true`, R470), `tool_calls` — структурой
+   в терминальном чанке. Удержание/запечатывание (R414/R482/R827) осталось
+   **фолбэком**: нет шаблона, шаблон не описывает вызовы
+   (`supports_tool_calls=false`), не описывает блок размышлений при включённых
+   размышлениях, либо generation prompt сессии не совпал с хвостом реального
+   промпта. Причина фолбэка видна в сводке хода (`chat_parse=false` +
+   `chat_parse_fallback`), успешный разбор — `chat_parse=true` и байты каналов.
+   Инвариант метрики: `streamed_content_bytes + final_content_len` = весь видимый
+   текст; на структурном пути `content_sealed` всегда `false`. Живой архив A10
+   (2026-12-09, Qwen3.8-27B): 33 хода с `final_content_len=0`, 8 из них отдали
+   клиенту ~2 байта при 1.1–1.6 КБ накопленного текста. Код:
+   `c/bridge/csrc/chat_parse.cpp`, `cmd/cppworker/handlers_chat_parse_r867.go`;
+   тест: `c/bridge/tests/test_chat_parse_r867.cpp` (CI job `test-c-bridge`).
+   Если модель не закрыла блок вызова (`</function>` без `</tool_call>`),
+   разметка не попадает в поток content: хвост удерживается небольшим окном,
+   отдача прекращается на маркере, а вызов восстанавливается текстовым
+   парсером (аргументы в блоке полные). Не восстановился - клиент получает
+   пояснение, а не тело вызова.
 4. **Размышления на tools-пути (R404).** `thinking` — не вызов инструмента,
    поэтому уходит клиенту **дельтами сразу** (`message.thinking`, `done:false`),
    не дожидаясь закрытия блока. Удержание остаётся только для `content`: там

@@ -447,6 +447,50 @@ var messagesCppworker = map[string]map[Lang]string{
 		RU: "handleOpenAICompletions: max_output_tokens ограничил длину ответа сверху",
 		EN: "handleOpenAICompletions: max_output_tokens capped the answer length from above",
 	},
+	// === R867 (2026-12-09): структурный разбор ответа на tools-пути ======
+	// Причины фолбэка на прежний текстовый парсер. Это не ошибки: каждая
+	// означает, что llama.cpp не может назвать каналы для этого шаблона, и
+	// воркер сознательно остаётся на прежнем разборе (см. handlers_chat_parse_r867.go).
+	"cppworker.handlers_chat.parse_disabled": {
+		RU: "R867: структурный разбор недоступен, прежний текстовый путь",
+		EN: "R867: structured parsing is unavailable, using the legacy text path",
+	},
+	"cppworker.handlers_chat.parse_no_autoparser": {
+		RU: "R867: auto-parser не построен для шаблона, прежний текстовый путь",
+		EN: "R867: no auto-parser was built for the template, using the legacy text path",
+	},
+	"cppworker.handlers_chat.parse_info_failed": {
+		RU: "R867: метаданные сессии разбора недоступны, прежний текстовый путь",
+		EN: "R867: parse session metadata is unavailable, using the legacy text path",
+	},
+	"cppworker.handlers_chat.parse_tools_not_supported": {
+		RU: "R867: шаблон не описывает структурные вызовы - прежний текстовый путь",
+		EN: "R867: the template does not describe structured calls - using the legacy text path",
+	},
+	"cppworker.handlers_chat.parse_reasoning_not_modeled": {
+		RU: "R867: шаблон не описывает блок размышлений - прежний текстовый путь",
+		EN: "R867: the template does not describe a reasoning block - using the legacy text path",
+	},
+	"cppworker.handlers_chat.parse_generation_prompt_mismatch": {
+		RU: "R867: generation prompt сессии не совпал с хвостом промпта - прежний текстовый путь",
+		EN: "R867: the session generation prompt does not match the prompt tail - using the legacy text path",
+	},
+	"cppworker.handlers_chat.parse_failed": {
+		RU: "R867: структурный разбор ответа сорвался",
+		EN: "R867: structured response parsing failed",
+	},
+	"cppworker.handlers_chat.parse_markup_in_content": {
+		RU: "R867: разметка вызова в content - отдача скрыта до финала",
+		EN: "R867: call markup landed in content - streaming is hidden until the end of the turn",
+	},
+	"cppworker.handlers_chat.parse_call_recovered": {
+		RU: "R867: незакрытый блок вызова восстановлен из текста",
+		EN: "R867: an unclosed call block was recovered from the text",
+	},
+	"cppworker.handlers_chat.parse_markup_unrecovered": {
+		RU: "R867: разметка в content не восстановлена как вызов - ход получит пояснение",
+		EN: "R867: markup in content was not recovered as a call - the turn will get an explanation",
+	},
 }
 
 func init() { Register(messagesCppworker) }

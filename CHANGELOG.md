@@ -1,3 +1,65 @@
+## [0.7.622 - R867: структурный разбор ответа (chat template + PEG), 2026-12-09]
+
+**ПРОБЛЕМА (архив A10, 2026-12-09, Qwen3.8-27B).** Ходы с `tools[]` теряли
+видимый ответ: во всех 33 ходах `final_content_len=0`, в 8 из них
+`streamed_content_bytes` ≈ 2 байта при 1.1–1.6 КБ накопленного текста
+(`content_sealed=true`, `hold_kept_reasoning=true`), `first_content_ms` до
+202 000. Корень — границы `reasoning_content` / `content` / `tool_calls`
+угадывались нашим текстовым парсером: пока блок размышлений не закрыт, вывод
+удерживался (R190/R414/R471/R482), на таймауте 20 с/32 КБ content
+запечатывался (R827), а финальный кадр его обнулял.
+
+**ЧТО СДЕЛАНО (вариант A: каналы называет chat-шаблон).**
+
+- **Мост: сессия разбора llama.cpp.** `c/bridge/csrc/chat_parse.cpp` оборачивает
+  `common_chat_session` (auto-parser: шаблон модели строит PEG-парсер и GBNF
+  вызовов). C API: `bridge_chat_parse_session_create/feed/info/free`, JSON-ответ
+  `{content, reasoning_content, content_delta, reasoning_content_delta,
+  tool_calls[], tool_call_delta, done}`. `reasoning_format=AUTO` обязателен:
+  при дефолтном `NONE` llama.cpp не извлекает `reasoning_content` вовсе.
+- **R867-fix: выравнивание UTF-8.** Частичный PEG-разбор на куске, разрезанном
+  посреди многобайтового символа, переклассифицирует каналы, и
+  `compute_diffs` повторно отдаёт уже отправленный текст (замер: 70061 байт
+  `content_delta` при содержании 2940). Мост держит неполный UTF-8 хвост до
+  следующего `feed`; с выравниванием расхождений нет на кусках 1/2/3/5/17/64.
+- **Воркер: content стримится сразу, вызовы из структуры.** Новый
+  `cmd/cppworker/handlers_chat_parse_r867.go`: сессия открывается до генерации,
+  callback кормит её токенами, `content_delta` уходит клиенту немедленно,
+  `reasoning_content` — в `message.thinking` только при `think:true` (политика
+  R470), `tool_calls` — структурой в терминальном чанке. Удержания и
+  `contentSealed` на этом пути не включаются; финальный кадр не дублирует уже
+  отданный content.
+- **Незакрытый блок вызова (живой прогон Qwen3.8-9B).** Модель может оборваться
+  на `</function>` без `</tool_call>`: PEG-парсер такой блок вызовом не считает,
+  и разметка попадает в `content`. Теперь хвост content удерживается окном
+  24 байта (маркер приходит по кускам), при появлении маркера отдача content
+  прекращается, а вызов восстанавливается прежним текстовым парсером (аргументы
+  в таком блоке полные). Если восстановить нельзя — клиент получает пояснение
+  вместо тела вызова, как и раньше (R430).
+- **Фолбэк, а не аварийный режим.** Структурный путь включается только если
+  шаблон его описывает: `has_template`, `supports_tool_calls` (при `tools[]`),
+  `reasoning_modeled` (при включённых размышлениях) и generation prompt сессии
+  совпадает с хвостом реального промпта. Иначе — прежний текстовый разбор;
+  причина пишется в сводку хода (`chat_parse=false`, `chat_parse_fallback`:
+  `content_only` / `tools_not_supported` / `reasoning_not_modeled` /
+  `generation_prompt_mismatch` / `create: …`).
+- **Сводка хода.** Новые поля: `chat_parse`, `chat_parse_format`,
+  `chat_parse_content_bytes`, `chat_parse_reasoning_bytes`,
+  `chat_parse_tool_calls`, `chat_parse_fallback`, `chat_parse_error`. Инвариант:
+  `streamed_content_bytes + final_content_len` = весь видимый текст.
+- **Рубильник.** `CPPWORKER_CHAT_PARSE=0` возвращает прежний путь целиком.
+
+**ТЕСТЫ.** `c/bridge/tests/test_chat_parse_r867.cpp` (151 проверка): реальный
+шаблон Qwen3.8 без загрузки весов, фикстуры из архива A10 (stop-ход, вызов
+инструмента, размышления ~3.4 КБ, обрыв по бюджету), инвариант «сумма дельт =
+итоговому полю» на кусках 1/2/3/5/17/64 байта, признаки фолбэка. Цель добавлена
+в `bridge_compile_all` и ctest (CI job `test-c-bridge`). Go-тесты
+`cmd/cppworker/chat_parse_r867_test.go` (11 тестов): немедленная отдача content,
+эхо reasoning по запросу, вызовы из структуры, сбой парсера без дублей,
+фолбэк, правило финального content, поля сводки.
+
+Документация: `docs/architecture/bridge-api.md` (+ru), `request-lifecycle.md`,
+`docs/operations/troubleshooting.ru.md` (§6.3), `feature-switches.ru.md`.
 
 **R865 (приёмка на стенде A10).** Добавлен `scripts/verify-a10-r864.ps1`:
 по диагностическому архиву (ZIP) считает ходы/статусы/длительности, R758,

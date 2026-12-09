@@ -1045,3 +1045,44 @@ func min(a, b int) int {
 	}
 	return b
 }
+
+// R867: структурный разбор ответа в stub-сборке недоступен: реальный парсер
+// живёт в libcommon.a (llama.cpp). Возвращаем явную ошибку, чтобы вызывающий
+// код мог откатиться на прежний текстовый путь.
+type ChatParseToolCall struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+}
+
+type ChatParseChunk struct {
+	Content          string              `json:"content"`
+	ReasoningContent string              `json:"reasoning_content"`
+	ContentDelta     string              `json:"content_delta"`
+	ReasoningDelta   string              `json:"reasoning_content_delta"`
+	ToolCalls        []ChatParseToolCall `json:"tool_calls"`
+	ToolCallDelta    *ChatParseToolCall  `json:"tool_call_delta"`
+	Done             bool                `json:"done"`
+}
+
+type ChatParseSession struct{}
+
+func (m *ModelHandle) NewChatParseSession(
+	chatTemplateOverride string,
+	toolsJSON string,
+	messages []ChatMessage,
+	enableThinking bool,
+	addGenerationPrompt bool,
+) (*ChatParseSession, int, error) {
+	return nil, 0, fmt.Errorf("chat parse session is not available in llama_stub build")
+}
+
+func (s *ChatParseSession) Feed(chunk string, isFinal bool) (ChatParseChunk, error) {
+	return ChatParseChunk{}, fmt.Errorf("chat parse session is not available in llama_stub build")
+}
+
+func (s *ChatParseSession) Info() (string, string, string, []string, bool, bool, bool, error) {
+	return "", "", "", nil, false, false, false, fmt.Errorf("chat parse session is not available in llama_stub build")
+}
+
+func (s *ChatParseSession) Close() {}

@@ -26,7 +26,7 @@ import (
 	"ollama-loadbalancer/pkg/logger"
 )
 
-func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, jsonMode bool, thinkOverride *bool, tools []openAITool, promptNoThink string, clientCapped bool) {
+func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, jsonMode bool, thinkOverride *bool, tools []openAITool, promptNoThink string, clientCapped bool, msgs []chatMessage, enableThinking bool) {
 	// R83 (2026-09-26): тот же safeStreamWriter, что и в writeChatStreamResponse —
 	// здесь тоже пишут две горутины (heartbeat + финальные чанки), и на длинной
 	// генерации без мьютекса фреймы могли перемешаться.
@@ -172,6 +172,26 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		streamContent:     streamContent,
 		reasoningEcho:     reasoningEcho,
 	}
+	// R867: сессия структурного разбора открывается ДО генерации: callback
+	// кормит её токенами по мере поступления. Недоступна (нет шаблона,
+	// auto-parser не построен, generation prompt не совпал) - ход идёт прежним
+	// текстовым путём, причина остаётся в сводке.
+	if chatParseEnabledR867() {
+		run.parseMsgs = msgs
+		if encoded, encErr := json.Marshal(tools); encErr == nil {
+			run.parseToolsJSON = string(encoded)
+		}
+		run.requestParseR867(prompt, enableThinking)
+	}
+	// R867: сессия разбора - C++ объект. Закрываем её на ЛЮБОМ выходе, включая
+	// ошибку генерации до первого токена (startToolsStreamGeneration тогда сам
+	// пишет кадр ошибки и возвращает false).
+	defer func() {
+		if run.parseSess != nil {
+			run.parseSess.Close()
+			run.parseSess = nil
+		}
+	}()
 	if !startToolsStreamGeneration(run) {
 		return
 	}
@@ -195,7 +215,8 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// R108 (2026-10-13): разбор безусловный (по тегам, не по имени модели), а при
 	// явном think=false размышления не отдаются вовсе — см. «Политика отдачи
 	// reasoning» в reasoning_content.go.
-	reasoningOut, outputForParse, toolCalls, hasReasoning, toolCallsFromReasoning := splitToolsOutputR482(fullOutput, thinkOverride, tools)
+	reasoningOut, outputForParse, toolCalls, hasReasoning, toolCallsFromReasoning :=
+		run.parseAttemptR867(fullOutput, thinkOverride, tools)
 	if hasReasoning {
 		logger.Get().Infow(i18n.T("cppworker.handlers_chat.tools_reasoning_split"),
 			"model", modelName, "reasoning_len", len(reasoningOut), "reasoning_echo", reasoningEcho, "content_len", len(outputForParse),
@@ -278,6 +299,9 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			thinkingParser.SetImpliedOpen(PromptOpensReasoning(prompt))
 			thinkingStreamed = false
 			atomic.StoreInt64(&firstTokenAt, 0)
+			// R867: новая попытка - чистая сессия разбора (старая уже закрыта
+			// finish'ем), иначе дельты второй попытки смешались бы с первой.
+			run.requestParseR867(prompt, enableThinking)
 			if retryErr := generateStreamWithRamFallback(ctx, modelName, prompt, params, callback, false); retryErr != nil {
 				logger.Get().Warnw(i18n.T("cppworker.handlers_chat.tools_retry_failed"),
 					"model", modelName, "attempt", attempt, "error", retryErr)
@@ -285,7 +309,8 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			}
 			fullOutput = outputBuf.String()
 			duration = time.Since(start)
-			reasoningOut, outputForParse, toolCalls, hasReasoning, toolCallsFromReasoning = splitToolsOutputR482(fullOutput, thinkOverride, tools)
+			reasoningOut, outputForParse, toolCalls, hasReasoning, toolCallsFromReasoning =
+				run.parseAttemptR867(fullOutput, thinkOverride, tools)
 			logger.Get().Infow(i18n.T("cppworker.handlers_chat.tools_retry_done"),
 				"model", modelName, "attempt", attempt, "raw_len", len(fullOutput),
 				"tool_calls", len(toolCalls), "visible_len", len(cleanFinalContent(outputForParse)),
@@ -334,13 +359,18 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		thinkingParser = NewReasoningStreamState()
 		thinkingParser.SetImpliedOpen(false)
 		atomic.StoreInt64(&firstTokenAt, 0)
+		// R867: повтор без размышлений - сессия тоже без размышлений: её
+		// generation prompt обязан совпасть с promptNoThink (шаблон закроет
+		// <think> сразу), иначе ход вернётся на текстовый разбор.
+		run.requestParseR867(promptNoThink, false)
 		if retryErr := generateStreamWithRamFallback(ctx, modelName, promptNoThink, params, callback, false); retryErr != nil {
 			logger.Get().Warnw("writeChatStreamResponseWithTools: no-thinking retry failed (R406)",
 				"model", modelName, "error", retryErr)
 		} else {
 			fullOutput = outputBuf.String()
 			duration = time.Since(start)
-			reasoningOut, outputForParse, toolCalls, _, toolCallsFromReasoning = splitToolsOutputR482(fullOutput, thinkOverride, tools)
+			reasoningOut, outputForParse, toolCalls, _, toolCallsFromReasoning =
+				run.parseAttemptR867(fullOutput, thinkOverride, tools)
 			// eval_count — сумма обеих попыток: клиент видел thinking первой и
 			// ответ второй; занижать нельзя (по usage он считает контекст).
 			// Для решения о бюджете берём ТОЛЬКО вторую попытку: первая уже
@@ -379,10 +409,13 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			thinkingParser.SetImpliedOpen(PromptOpensReasoning(prompt))
 			thinkingStreamed = false
 			atomic.StoreInt64(&firstTokenAt, 0)
+			// R867: чистый разбор новой попытки (см. R188-повтор выше).
+			run.requestParseR867(prompt, enableThinking)
 			if retryErr := generateStreamWithRamFallback(ctx, modelName, prompt, params, callback, false); retryErr == nil {
 				fullOutput = outputBuf.String()
 				duration = time.Since(start)
-				reasoningOut, outputForParse, toolCalls, _, toolCallsFromReasoning = splitToolsOutputR482(fullOutput, thinkOverride, tools)
+				reasoningOut, outputForParse, toolCalls, _, toolCallsFromReasoning =
+					run.parseAttemptR867(fullOutput, thinkOverride, tools)
 				if stillInvalid := strictToolCallViolations(toolCalls, tools); len(stillInvalid) > 0 {
 					logger.Get().Warnw("strict tool args still invalid after retry",
 						"model", modelName, "violations", truncateForLog(strings.Join(stillInvalid, "; "), 300))
@@ -418,6 +451,39 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	//
 	// R406: generatedTokens посчитан выше и уже учитывает возможный повтор без
 	// размышлений (сумма обеих попыток) — второй раз не пересчитываем.
+
+	// R867 (2026-12-09): НЕЗАКРЫТЫЙ БЛОК ВЫЗОВА ВОССТАНАВЛИВАЕТСЯ ТЕКСТОМ.
+	//
+	// ЖИВОЙ ПРОГОН (Qwen3.8-9B, /api/chat + tools, 2026-12-09): модель выдала
+	//	<tool_call><function=editor><parameter=path>…</parameter></function>
+	// и оборвалась на `</function>` БЕЗ `</tool_call>`. PEG-парсер llama.cpp
+	// такой блок вызовом не считает (шаблон требует закрывающий тег), поэтому
+	// структура пустая, а разметка осталась в content. Отдача content на этом
+	// пути уже остановлена (applyParseChunkR867), но и вызов терять нельзя:
+	// агентский клиент получил бы пояснение «нераспознанный формат» и повторил ход.
+	//
+	// Поэтому, ТОЛЬКО когда структура пуста, а разметка в выводе есть, вызов
+	// восстанавливается прежним текстовым парсером. Это не возврат к угадыванию:
+	// основной путь по-прежнему структурный, а здесь шаблон прямо сказал, что
+	// вызова нет; восстанавливаем ровно то, что уже распознаётся как блок.
+	if run.parseActive && run.parseMarkup && len(toolCalls) == 0 && len(tools) > 0 {
+		recovered, trimmed := recoverStructuredCallR867(run, fullOutput, outputForParse, tools)
+		if len(recovered) > 0 {
+			toolCalls = recovered
+			outputForParse = trimmed
+			recordWorkerEventR483(r, "/api/chat", "chat_parse_call_recovered",
+				fmt.Sprintf("calls=%d content_len=%d", len(recovered), len(outputForParse)))
+			logger.Get().Warnw(i18n.T("cppworker.handlers_chat.parse_call_recovered"),
+				"model", modelName, "tool_calls", len(recovered),
+				"tool", recovered[0].Function.Name,
+				"markup_at", run.parseMarkupAt, "raw_len", len(fullOutput))
+		} else {
+			recordWorkerEventR483(r, "/api/chat", "chat_parse_markup_unrecovered",
+				fmt.Sprintf("content_len=%d raw_len=%d", len(outputForParse), len(fullOutput)))
+			logger.Get().Warnw(i18n.T("cppworker.handlers_chat.parse_markup_unrecovered"),
+				"model", modelName, "content_len", len(outputForParse), "raw_len", len(fullOutput))
+		}
+	}
 
 	// R113 (2026-10-13): РАЗМЕТКА ВЫЗОВА НЕ ЯВЛЯЕТСЯ ОТВЕТОМ.
 	//
@@ -535,6 +601,45 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		// пользователь видел, что именно ответила модель.
 		rawPreview := strings.TrimSpace(sanitizeStreamText(outputForParse))
 		meaningful := stripKnownServiceTokens(rawPreview)
+		// R867 (2026-12-09): НЕЗАКРЫТЫЙ БЛОК ВЫЗОВА ВОССТАНАВЛИВАЕТСЯ ТЕКСТОМ.
+		//
+		// ЖИВОЙ ПРОГОН (Qwen3.8-9B, /api/chat + tools, 2026-12-09): модель выдала
+		//	<tool_call><function=editor><parameter=path>…</parameter></function>
+		// и оборвалась на `</function>` БЕЗ `</tool_call>`. PEG-парсер llama.cpp
+		// такой блок вызовом не считает (шаблон требует закрывающий тег), поэтому
+		// структура пустая, а разметка осталась в content. Отдача content на этом
+		// пути уже остановлена (applyParseChunkR867), но и вызов терять нельзя:
+		// агентский клиент получил бы пояснение «нераспознанный формат» и повторил ход.
+		//
+		// Поэтому, ТОЛЬКО когда структура пуста, а разметка в выводе есть, вызов
+		// восстанавливается прежним текстовым парсером. Это не возврат к угадыванию:
+		// основной путь по-прежнему структурный, а здесь шаблон прямо сказал, что
+		// вызова нет; восстанавливаем ровно то, что уже распознаётся как блок.
+		if run.parseActive && run.parseMarkup && len(toolCalls) == 0 && len(tools) > 0 {
+			recovered := parseToolCallsForRequest(fullOutput, tools)
+			if len(recovered) > 0 {
+				toolCalls = recovered
+				atContent := run.parseMarkupAt
+				if atContent <= 0 || atContent > len(outputForParse) {
+					atContent = toolCallMarkupStartR429(outputForParse)
+				}
+				if atContent >= 0 && atContent <= len(outputForParse) {
+					outputForParse = outputForParse[:atContent]
+				}
+				recordWorkerEventR483(r, "/api/chat", "chat_parse_call_recovered",
+					fmt.Sprintf("calls=%d content_len=%d", len(recovered), len(outputForParse)))
+				logger.Get().Warnw(i18n.T("cppworker.handlers_chat.parse_call_recovered"),
+					"model", modelName, "tool_calls", len(recovered),
+					"tool", recovered[0].Function.Name,
+					"markup_at", atContent, "raw_len", len(fullOutput))
+			} else {
+				recordWorkerEventR483(r, "/api/chat", "chat_parse_markup_unrecovered",
+					fmt.Sprintf("content_len=%d raw_len=%d", len(outputForParse), len(fullOutput)))
+				logger.Get().Warnw(i18n.T("cppworker.handlers_chat.parse_markup_unrecovered"),
+					"model", modelName, "content_len", len(outputForParse), "raw_len", len(fullOutput))
+			}
+		}
+
 		// R113 (2026-10-13): РАЗМЕТКА ВЫЗОВА НЕ ЯВЛЯЕТСЯ ОТВЕТОМ.
 		//
 		// Раньше здесь сырой вывод отдавался как content — и клиент получал в теле
@@ -1016,6 +1121,19 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			logger.Get().Debugw("writeChatStreamResponseWithTools: text response (no tool_calls)",
 				"model", modelName, "content_len", len(content), "json_mode", jsonMode,
 				"stream_content", streamContent, "emitted_len", emittedLen)
+		}
+		// R867: при структурном разборе ВЕСЬ видимый текст уже ушёл дельтами
+		// (парсер называет каналы, удержания нет). Дублировать его в финальном
+		// кадре нельзя: иначе сумма «отдано дельтами + в финале» посчитает
+		// ответ дважды, а клиент, складывающий чанки, покажет его два раза.
+		// Если видимого текста не было вовсе (одни размышления), выше уже
+		// поставлено пояснение R417/R493 - его не трогаем.
+		// R867: правило действует ТОЛЬКО на структурном пути. На прежнем пути
+		// ветки выше уже решили, что класть в финальный кадр (R83/R424/R429):
+		// безусловная перезапись возвращала туда дубль уже отданного текста.
+		if run.parseActive {
+			msg["content"] = finalContentForStructuredR867(content, true, streamContent,
+				*run.streamedBytes, unparsedNoticeR430, len(toolCalls))
 		}
 		// R394 (2026-11-04): причина остановки — с учётом исчерпанного
 		// клиентского лимита. R320 ставил "length" только при незакрытом блоке

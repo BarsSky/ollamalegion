@@ -22,6 +22,7 @@ import (
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
+
 func startToolsStreamGeneration(x *toolsStreamRun) bool {
 	// Неизменяемые входы — локальными именами, чтобы перенесённое тело читалось
 	// как прежде.
@@ -255,6 +256,9 @@ func logToolsStreamSummary(x *toolsStreamRun, sw *safeStreamWriter, r *http.Requ
 		}(),
 	}
 	logArgs = append(logArgs, toolGuardFieldsForLogR496(toolGuardVerdict)...)
+	// R867: каким путём получены content/reasoning/tool_calls - структурным
+	// разбором llama.cpp или прежним текстовым. Пишется всегда, включая нули.
+	logArgs = append(logArgs, x.chatParseSummaryFieldsR867()...)
 	logger.Get().Infow("/api/chat stream response summary", logArgs...)
 
 	doneJSON, _ := json.Marshal(finalChunk)
@@ -451,6 +455,17 @@ func (x *toolsStreamRun) onStreamToken(token string) bool {
 	// R83: чистим управляющие символы (см. stream_sanitize.go).
 	token = sanitizeStreamText(token)
 	outputBuf.WriteString(token)
+	// R867: структурный разбор. Каналы называет chat-шаблон модели, поэтому
+	// content уходит сразу, размышления - в thinking, а удержаний и
+	// запечатывания на этом пути нет вовсе. Ветка стоит ДО releaseHoldIfOverdue:
+	// ни reasoningHold, ни toolsHold здесь не выставляются.
+	if x.parseActive {
+		if token != "" {
+			atomic.CompareAndSwapInt64(x.firstTokenAt, 0, time.Now().UnixNano())
+		}
+		x.feedParseR867(token)
+		return true
+	}
 	// R482: если удержание вывода длится слишком долго (шаблон не закрывает
 	// канал размышлений), снимаем его — иначе весь ответ уйдёт одним куском.
 	if x.releaseHoldIfOverdue() {

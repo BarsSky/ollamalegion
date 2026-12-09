@@ -1,4 +1,4 @@
-# =============================================================================
+﻿# =============================================================================
 # CppBackend Worker GPU — реальный llama.cpp + CUDA
 # =============================================================================
 # Сборка:
@@ -403,9 +403,10 @@ COPY --from=llama-builder /build/llama.cpp /build/llama.cpp
 WORKDIR /build/c/bridge/tests
 RUN mkdir -p build && cd build && \
     cmake -DCOMMON_LIB=/build/llama.cpp/build/common/libllama-common.a .. && \
-    make test_batch_n_tokens test_batched_batch && \
+    make test_batch_n_tokens test_batched_batch test_chat_parse_r867 && \
     ./test_batch_n_tokens && \
-    ./test_batched_batch
+    ./test_batched_batch && \
+    ./test_chat_parse_r867
 
 # -----------------------------------------------------------------------------
 # Stage 4: runtime

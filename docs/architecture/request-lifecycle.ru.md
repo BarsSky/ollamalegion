@@ -214,6 +214,27 @@ flowchart TB
 | ждёт ли запрос слот воркера | `inference: all slots busy, request will wait` → `inference: slot acquired after waiting` | `internal/cppbackend/backend.go` |
 | почему AutoTune reload не применился | `autotune reload failed … unload failed: cppworker error (HTTP 401)` | `internal/balancer/autotune.go` |
 | откуда в ответе `<channel\|>` | сырой хвост дельты; на tools-пути — `toolsStreamMarkerScanR414` | `cmd/cppworker/tools_stream_markers.go` |
+| почему ход шёл минутами, а ответ пришёл одним куском | `chat_parse`, `chat_parse_fallback`, `content_sealed`, `streamed_content_bytes`, `final_content_len` | `cmd/cppworker/handlers_chat_parse_r867.go` |
+
+### Почему ответ пришёл одним куском (R867, 2026-12-09)
+
+Границы `reasoning_content` / `content` / `tool_calls` раньше угадывались по
+текстовым маркерам. Пока блок размышлений не закрыт, вывод удерживался
+(R471/R482), через 20 с / 32 КБ content «запечатывался» (R827), и клиент
+получал пустой ответ, хотя текст был в буфере. Живой архив A10
+(2026-12-09, Qwen3.8-27B): 33 хода из 33 с `final_content_len=0`, в 8 из них
+клиенту ушло около 2 байт при 1.1–1.6 КБ накопленного текста.
+
+Теперь каналы называет chat-шаблон модели (PEG-парсер llama.cpp):
+`content` уходит сразу, `reasoning_content` — в `message.thinking` по
+`think:true` (R470), `tool_calls` — структурой. Удержание и запечатывание
+остались только фолбэком (нет шаблона, шаблон не описывает вызовы или блок
+размышлений, generation prompt не совпал). Причина видна в полях
+`chat_parse` / `chat_parse_fallback`; инвариант `streamed_content_bytes` +
+Если модель не закрыла блок вызова, разметка не уходит в поток: хвост
+удерживается окном, отдача прекращается на маркере, а вызов восстанавливается
+текстовым парсером; иначе клиент получает пояснение, а не тело вызова.
+`final_content_len` = весь видимый текст, `content_sealed=false`.
 
 ---
 

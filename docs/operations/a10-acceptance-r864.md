@@ -19,12 +19,23 @@ repetitions" are gone for internal reasons (not client timeouts). Read-only.
 - `409 assistant_modified` on a tool turn: `refused=false` (warning), not a refusal.
 - `503` on `/api/chat`: no clusters caused by `reload skipped ... window would not
   change`; instead `window already covers the target - reload not needed`.
+- R867: structured parsing is active: tool turns show `chat_parse=true`, and
+  `streamed_content_bytes + final_content_len` covers the visible text with
+  `content_sealed=false`. A fallback is allowed (see `chat_parse_fallback`); if
+  it happens on every turn, check section 6.3 of the troubleshooting guide.
+  Summaries without `chat_parse` mean an old cppworker image.
 - Report counters: turns/statuses, duration p50/p90, `R758` late first byte,
   timeout retries (`repeat_count`), `generated_tokens`, `done_reason`.
 
 ## 3. If it fails
 
 - Old-style `R838` -> update cppworker on the node.
+
+- `structured parsing never turned on` -> check `chat_parse_fallback` in the turn
+  summary: the template has no PEG parser, does not describe calls/reasoning, or
+  the generation prompt did not match.
+- `content_sealed=true` on the structured path -> image and bridge are out of
+  sync: rebuild cppworker (R867).
 - `409 assistant_modified` -> balancer older than R864: update it.
 - Repetitions with clean R838/409 -> look at `R758` and turn duration: this is a
   client timeout, not the mechanism (reduce reasoning budget/window).

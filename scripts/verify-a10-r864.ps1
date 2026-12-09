@@ -112,6 +112,46 @@ foreach ($wl in $workerLogs) {
     if ($skipOld -gt 0) { $fail += "старая реакция на 'reload skipped' ($skipOld) — на узле/балансере старый образ" }
 }
 
+# --- R867: структурный разбор ответа ----------------------------------------
+Section 'R867: структурный разбор ответа (chat template + PEG)'
+$parseActive = 0; $parseFallback = 0; $sealedActive = 0; $lostText = 0; $oldImage = 0
+$fallbackReasons = @{}
+foreach ($wl in $workerLogs) {
+    $lines = Get-Content $wl.FullName
+    foreach ($ln in @($lines | Select-String -Pattern 'stream response summary')) {
+        $line = $ln.Line
+        if ($line -notmatch 'chat_parse=') { $oldImage++; continue }
+        $parsed = $line -match 'chat_parse=true'
+        if ($parsed) { $parseActive++ } else { $parseFallback++ }
+        if ($line -match 'chat_parse_fallback=([^ ]+)') {
+            $r = $Matches[1]
+            if (-not $fallbackReasons.ContainsKey($r)) { $fallbackReasons[$r] = 0 }
+            $fallbackReasons[$r]++
+        }
+        if ($parsed -and $line -match 'content_sealed=true') { $sealedActive++ }
+        $streamed = 0; $finalLen = 0; $rawLen = 0; $reasonChars = 0
+        if ($line -match 'streamed_content_bytes=(\d+)') { $streamed = [int]$Matches[1] }
+        if ($line -match 'final_content_len=(\d+)') { $finalLen = [int]$Matches[1] }
+        if ($line -match 'raw_len=(\d+)') { $rawLen = [int]$Matches[1] }
+        if ($line -match 'reasoning_chars_raw=(\d+)') { $reasonChars = [int]$Matches[1] }
+        # Живой дефект A10: видимый текст сгенерирован, но клиенту ушло ~2 байта.
+        if (($streamed + $finalLen) -lt 16 -and ($rawLen - $reasonChars) -gt 200) { $lostText++ }
+    }
+}
+"структурный разбор: активен=$parseActive, фолбэк=$parseFallback, сводок без chat_parse (старый образ)=$oldImage"
+if ($fallbackReasons.Count -gt 0) {
+    "причины фолбэка: " + (($fallbackReasons.GetEnumerator() | ForEach-Object { "$($_.Key):$($_.Value)" }) -join ', ')
+}
+$markup = @($workerLogs | ForEach-Object { Get-Content $_.FullName } | Select-String -Pattern 'chat_parse_markup_in_content|разметка вызова в content').Count
+$recovered = @($workerLogs | ForEach-Object { Get-Content $_.FullName } | Select-String -Pattern 'call_recovered|восстановлен из текста').Count
+$unrecovered = @($workerLogs | ForEach-Object { Get-Content $_.FullName } | Select-String -Pattern 'markup_unrecovered|не восстановлена как вызов').Count
+"незакрытые блоки вызова: маркер=$markup, восстановлено=$recovered, без восстановления=$unrecovered"
+if ($oldImage -gt 0) { $warn += "сводок без chat_parse=$oldImage — часть узлов на образе до R867" }
+if ($parseFallback -gt 0 -and $parseActive -eq 0) { $fail += "структурный разбор ни разу не включился ($parseFallback фолбэков) — проверьте chat_parse_fallback" }
+if ($sealedActive -gt 0) { $fail += "content_sealed=true на структурном пути ($sealedActive ходов) — противоречие R867" }
+if ($lostText -gt 0) { $fail += "потерян видимый текст: $lostText ходов с streamed+final<16 при живом выводе (дефект A10)" }
+if ($unrecovered -gt 0) { $warn += "$unrecovered ходов с нераспознанной разметкой вызова — смотрите chat_parse_markup_unrecovered" }
+
 # --- идентичность -----------------------------------------------------------
 Section 'Идентичность llama.cpp'
 $infos = @(Get-ChildItem $Dir -Recurse -File | Where-Object { ($_.Name -eq 'info.json' -or $_.Name -like '*.info.json') -and $_.FullName -notmatch '_bundles' } | Where-Object { $_.FullName -notmatch '\\(imageworker|IM-)' })

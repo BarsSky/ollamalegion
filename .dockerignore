@@ -175,3 +175,8 @@ scripts/*
 йывй/
 х/
 8/
+_llama-verify
+_tmp_*
+.tmp-*
+.tmp-diag*
+*_tmp*

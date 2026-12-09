@@ -313,6 +313,69 @@ CPPWORKER_WRITE_TIMEOUT=1800  # 30 minutes
    go test ./cmd/cppworker -run "TestApplyCppCtxHeader|TestClampNPredict|TestReloadDisabledForTools|TestParseToolCalls" -tags llama_stub -count=1 -v
    ```
 
+### 6.3 "Answer arrived in one piece / empty content while the turn took minutes" (R867)
+
+**Symptom.** The turn summary `stream response summary` shows
+`streamed_content_bytes` about 2, `final_content_len=0`, `emitted_len` of
+1.1–1.6 KB, sometimes `content_sealed=true` or `hold_kept_reasoning=true`. The
+client (Cline) receives an empty answer or everything in one frame at the end,
+although the model generated thousands of characters. Live A10 archive
+(2026-12-09, Qwen3.8-27B): 33 of 33 turns looked like this, and in 8 of them the
+client received about 2 bytes while 1.1–1.6 KB sat in the buffer.
+
+**Cause (before R867).** The `reasoning_content` / `content` / `tool_calls`
+boundaries were guessed by text markers. While the reasoning block stayed open,
+output was held (R471/R482); after the 20 s / 32 KB timeout `content` was
+"sealed" (R827) and the final frame zeroed it. The text was generated and sat in
+the buffer, but never reached the client.
+
+**What to check after the upgrade (R867).** The chat template now defines the
+channels (`common_chat_session` of llama.cpp), and `content` is streamed
+immediately.
+
+| Summary field | Value | Meaning |
+|---|---|---|
+| `chat_parse` | `true` | the turn was parsed structurally: content/reasoning/tool_calls come from the template parser |
+| `chat_parse` | `false` + `chat_parse_fallback` | the pre-R867 text path ran; the reason is in the field |
+| `chat_parse_content_bytes` | >0 | bytes of content that passed through the parser (regardless of delivery) |
+| `streamed_content_bytes` + `final_content_len` | = visible text | invariant: nothing lost, nothing duplicated |
+| `content_sealed` | `false` | the structured path never seals content |
+
+Fallback reasons (`chat_parse_fallback`): `content_only` — the template produced
+no PEG parser; `tools_not_supported` — the template does not describe structured
+calls (we stay on the heuristic, otherwise the call would be lost);
+`reasoning_not_modeled` — the template does not describe the reasoning block
+with `think:true`; `generation_prompt_mismatch` — the prompt tail did not match
+the session generation prompt (see `session_prompt_tail`/`prompt_tail` in the
+WARN); `create: ...` — the template failed to render for this message set.
+
+**Unclosed call block.** If the model stops before `</tool_call>`, the markup
+lands in `content` (the PEG parser does not treat such a block as a call). The
+content tail is held by a small window; when the marker appears, streaming stops
+and the call itself is recovered by the text parser (turn events:
+`chat_parse_markup_in_content` → `chat_parse_call_recovered`). If recovery is
+impossible, the client receives the `chat_parse_markup_unrecovered` explanation
+and the call body never reaches the answer.
+
+**Kill switch.** `CPPWORKER_CHAT_PARSE=0` (values `0/off/false/no/legacy`)
+returns the pre-R867 text path in full — no image rebuild needed. Use it when
+the llama.cpp auto-parser mis-parses a specific template.
+
+**Regression test (no GPU, no weights).** The Qwen3.8 template is loaded from
+`c/bridge/testdata/qwen38_9b_chat_template.jinja`, and fixtures repeat A10
+turns:
+
+```bash
+cd c/bridge/tests && mkdir -p build && cd build
+cmake .. && make test_chat_parse_r867 && ./test_chat_parse_r867
+```
+
+CI runs it in the `test-c-bridge` job through ctest. It also checks the
+"sum of deltas = final field" invariant on chunks of 1/2/3/5/17/64 bytes:
+without UTF-8 alignment the partial parse flipped channels and the client saw
+the reasoning twice (details in `docs/architecture/bridge-api.md`, R867
+section).
+
 ---
 
 ## 7. TransferEncodingError During Streaming

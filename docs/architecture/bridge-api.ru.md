@@ -163,6 +163,67 @@ typedef int (*StreamCallback)(const char* token, int token_len, void* user_data)
 
 (Детали параметров см. в [bridge.h](../../c/bridge/bridge.h))
 
+### Структурный разбор ответа — R867 (2026-12-09)
+
+Где кончаются размышления и начинается вызов инструмента, знает chat-шаблон
+модели, а не наш текстовый парсер. R867 отдаёт наружу собственный PEG-парсер
+llama.cpp (`common_chat_session`), и воркер получает готовые каналы вместо
+поиска маркеров.
+
+```c
+void* bridge_chat_parse_session_create(
+    void* model, const char* chat_template_override, const char* tools_json,
+    const struct CBridgeChatMessage* messages, int32_t n_messages,
+    bool enable_thinking, bool add_generation_prompt, int32_t* out_format);
+
+int32_t bridge_chat_parse_session_feed(
+    void* handle, const char* chunk, int32_t chunk_len, bool is_final,
+    char* out_json, int32_t out_size);
+
+int32_t bridge_chat_parse_session_info(
+    void* handle, char* out_generation_prompt, int32_t gp_size,
+    char* out_grammar, int32_t grammar_size, char* out_thinking_start, int32_t ts_size,
+    char* out_thinking_ends_json, int32_t te_size,
+    bool* out_has_template, bool* out_supports_tool_calls, bool* out_reasoning_modeled);
+
+void bridge_chat_parse_session_free(void* handle);
+```
+
+**Контракт feed**: `is_final=false` дописывает кусок генерации, `is_final=true`
+закрывает ход. `out_json` — одна строка:
+
+```json
+{"content":"...","reasoning_content":"...","content_delta":"...",
+ "reasoning_content_delta":"...","tool_calls":[{"id":"","name":"","arguments":"{}"}],
+ "tool_call_delta":null,"done":true}
+```
+
+`content` и `reasoning_content` **накопленные**, `*_delta` — прирост с прошлого
+вызова, `arguments` — строка JSON. `out_format` — `common_chat_format`
+(0 = CONTENT_ONLY).
+
+**Две детали реализации, которые являются частью контракта:**
+
+1. `reasoning_format` принудительно `AUTO`. При дефолтном `NONE` auto-parser
+   llama.cpp вообще не извлекает `reasoning_content`, и всё уходит в `content` —
+   ровно тот живой дефект, ради которого сделан R867.
+2. Мост держит неполный UTF-8 хвост (до 3 байт) между вызовами. Если feed
+   заканчивается посреди многобайтового символа, частичный PEG-разбор
+   переклассифицирует каналы, и `compute_diffs` повторно отдаёт уже отправленный
+   текст (замер: 70061 байт `content_delta` при содержании 2940). Токены
+   llama.cpp режет произвольно, поэтому выравнивание — работа моста; на
+   `is_final` хвост отдаётся как есть.
+
+**Признаки фолбэка** (из `..._info`): `has_template == false`, либо
+`supports_tool_calls == false` при `tools[]` в запросе, либо
+`reasoning_modeled == false` при включённых размышлениях. В каждом случае
+cppworker остаётся на прежнем текстовом парсере: PEG не видит вызовы, которых
+нет в шаблоне, а эвристический парсер их ещё находит.
+
+Тесты: [`c/bridge/tests/test_chat_parse_r867.cpp`](../../c/bridge/tests/test_chat_parse_r867.cpp)
+(реальный шаблон Qwen3.8, фикстуры из архива A10, инвариант дельт) — идут в CI
+job `test-c-bridge` через ctest.
+
 ---
 
 ## Abort API *(Round 31 #6)*

@@ -88,7 +88,7 @@ $ git status --short
 ### 3.2 Объём работ
 
 - 1 файл с 3 точечными изменениями (`tests/first_byte_timeout_test.go`).
-- 2 файла документации (`docs/plans/pre-existing-test-failures.md`, `CHANGELOG.md`).
+- 2 файла документации (`docs/plans/archive/pre-existing-test-failures.md`, `CHANGELOG.md`).
 - Один коммит на новой ветке `fix/pf4-slow-first-token-flaky`.
 - Без изменений в production-коде.
 
@@ -110,7 +110,7 @@ git checkout -b fix/pf4-slow-first-token-flaky
 ```bash
 # Уже прочитано в текущей сессии, drift = 0:
 # - tests/first_byte_timeout_test.go (lines 20-150, 225-265)
-# - docs/plans/pre-existing-test-failures.md (lines 1-200)
+# - docs/plans/archive/pre-existing-test-failures.md (lines 1-200)
 # - internal/balancer/proxy_first_byte_timeout.go (НЕ читался, но НЕ меняется)
 ```
 
@@ -218,7 +218,7 @@ go build -tags llama_stub -o balancer-stub.exe ./cmd/balancer
 
 #### Шаг 7: Документация
 
-**7.1. `docs/plans/pre-existing-test-failures.md` line 215:**
+**7.1. `docs/plans/archive/pre-existing-test-failures.md` line 215:**
 
 Заменить:
 ```
@@ -271,10 +271,10 @@ keepalive-цикле `time.NewTimer(50s)`. Production-код корректен 
 #### Шаг 8: Коммит
 
 ```bash
-git add tests/first_byte_timeout_test.go docs/plans/pre-existing-test-failures.md CHANGELOG.md
+git add tests/first_byte_timeout_test.go docs/plans/archive/pre-existing-test-failures.md CHANGELOG.md
 git status --short
 # M  CHANGELOG.md
-# M  docs/plans/pre-existing-test-failures.md
+# M  docs/plans/archive/pre-existing-test-failures.md
 # M  tests/first_byte_timeout_test.go
 
 git commit -m "fix(tests): PF-4 flaky teardown in TestOpenAIChat_SlowFirstToken_HoldsConnection
@@ -286,7 +286,7 @@ git commit -m "fix(tests): PF-4 flaky teardown in TestOpenAIChat_SlowFirstToken_
 * Lower test ceiling from 70s to 60s (50s upstream + 1-3s proxy + margin).
 * (defensive) startSlowSSEServer: also exit keepalive loop on
   r.Context().Done() so an early client cancel returns immediately.
-* docs/plans/pre-existing-test-failures.md: mark PF-4 as ✅ FIXED Session 18.
+* docs/plans/archive/pre-existing-test-failures.md: mark PF-4 as ✅ FIXED Session 18.
 * CHANGELOG: Session 18 sub-section with diagnosis + fix + AC.
 * All 7 pre-existing failures (PF-1 #1/#2, PF-3..PF-7) now FIXED."
 
@@ -317,7 +317,7 @@ gh pr create --base feature/rpc-model-distribution --head fix/pf4-slow-first-tok
 | 5 | cppworker-stub собирается | `go build -tags llama_stub -o cppworker-stub.exe ./cmd/cppworker` (exit 0) |
 | 6 | balancer-stub собирается | `go build -tags llama_stub -o balancer-stub.exe ./cmd/balancer` (exit 0) |
 | 7 | Commit на ветке `fix/pf4-slow-first-token-flaky` поверх `e36e6c6` | `git log --oneline -2` |
-| 8 | `docs/plans/pre-existing-test-failures.md` обновлён (PF-4 → ✅ FIXED) | grep "PF-4" |
+| 8 | `docs/plans/archive/pre-existing-test-failures.md` обновлён (PF-4 → ✅ FIXED) | grep "PF-4" |
 | 9 | `CHANGELOG.md` содержит подсекцию Session 18 | grep "Session 18" |
 | 10 | Working tree clean (только `c/llama.cpp` untracked) | `git status --short` |
 
@@ -390,8 +390,8 @@ Session 18 — **только test fixture**. Никаких изменений 
 
 ## 7. Контекстные ссылки
 
-- `docs/plans/2026-q3-roadmap.md` — главный roadmap, секция 11 "Метрики успеха Q3".
-- `docs/plans/pre-existing-test-failures.md` — полный список PF-1..PF-7.
+- `docs/plans/archive/2026-q3-roadmap.md` — главный roadmap, секция 11 "Метрики успеха Q3".
+- `docs/plans/archive/pre-existing-test-failures.md` — полный список PF-1..PF-7.
 - `plans/2026-q3-session-18-pf4-plan.md` — детальный план Session 18.
 - `plans/2026-q3-session-17-css-audit-plan.md` — план Session 17 (для истории).
 - `CHANGELOG.md` — секции Sessions 4-17, новая подсекция Session 18.

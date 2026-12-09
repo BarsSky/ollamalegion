@@ -300,7 +300,7 @@ internal/balancer/proxy_request.go    # задача #2 (если выбран �
 | Дата | Событие |
 |------|---------|
 | 2026-06-24 | Сбои обнаружены во время фикса «пустой ответ gemma-4» |
-| 2026-06-24 | Задокументированы в `docs/plans/pre-existing-test-failures.md` (этот файл) |
+| 2026-06-24 | Задокументированы в `docs/plans/archive/pre-existing-test-failures.md` (этот файл) |
 | 2026-06-26 | **PF-1 #1 FIXED**: `TestBackendsHandler_Get` — тест теперь шлёт `?includeUnhealthy=true`, получает `total=2`. Build OK. |
 | 2026-06-26 | **PF-1 #2 FIXED**: `TestServeHTTP_MixedCluster_RoutingByURLPath` — реальные вызовы `proxy.ServeHTTP` удалены (были направлены на фиктивные IP `192.0.2.1:11434`), оставлены только проверки `DetermineRequestBackendTypeForTest`. Теперь проходит за 0.00s вместо timeout 60s. Семантика routing-логики сохранена. |
 | 2026-06-26 | **Обнаружены дополнительные pre-existing failures** (вне scope PF-1, но мешают зелёному CI): |
@@ -444,7 +444,7 @@ non-streaming OpenAI chat completion, а тест ожидает `application/js
 **Все 7 pre-existing failures (PF-1#1, PF-1#2, PF-3, PF-4, PF-5, PF-6, PF-7) закрыты.**
 
 Этот файл остаётся в `plans/` как **история** — он больше не содержит открытых задач.
-Все актуальные планы — в `docs/plans/2026-q3-roadmap.md` и связанных с ним документах.
+Все актуальные планы — в `docs/plans/archive/2026-q3-roadmap.md` и связанных с ним документах.
 
 ### Сводка по фиксам
 
@@ -459,5 +459,5 @@ non-streaming OpenAI chat completion, а тест ожидает `application/js
 
 Все фиксы задокументированы в `CHANGELOG.md` (см. секции Sessions 2/5/13/18).
 Для предотвращения регрессий в roadmap Q3 запланировано:
-- CI/CD scaffolding (P.4 в [production-ready plan](2026-q3-production-ready-plan.md), оценка 1 день)
+- CI/CD scaffolding (P.4 в [production-ready plan](../2026-q3-production-ready-plan.md), оценка 1 день)
 - Coverage >75% для `rpccoordinator`, `rptensor`, `balancer` (Q3 metric, раздел 11 roadmap)

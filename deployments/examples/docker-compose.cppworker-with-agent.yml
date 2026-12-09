@@ -7,13 +7,14 @@
 # Поднимает пару "cppworker-gpu-bundled + agent" и регистрирует backend
 # в балансировщик через WebUI/Admin API.
 #
-# Использование:
+# Использование (файл лежит в deployments/examples/, относительные пути и
+# --env-file отсчитаны от каталога deployments/):
 #   1. Скопируйте .env.bundled.example → .env.cppworker-agent
 #      и заполните BALANCER_URL=http://host.docker.internal:18081
 #      и CPPWORKER_API_TOKEN=<ваш токен>.
 #   2. Соберите и запустите:
 #        $env:DOCKER_BUILDKIT=0
-#        docker compose -f docker-compose.cppworker-with-agent.yml \
+#        docker compose -f examples/docker-compose.cppworker-with-agent.yml \
 #          --env-file .env.cppworker-agent up -d --build
 #   3. Проверьте, что backend зарегистрирован:
 #        curl -H "X-API-Token: $LB_TOKEN" http://localhost:18081/api/v1/backends
@@ -53,7 +54,7 @@ services:
   # =========================================================================
   cppworker-gpu:
     build:
-      context: ..
+      context: ../..
       dockerfile: docker/cppworker/Dockerfile.gpu
     image: ollama-legion/cppworker:gpu
     container_name: cppworker-gpu-with-agent
@@ -78,7 +79,7 @@ services:
       # Round 15.1: opt-in batched parallel inference (требует parallel >= 2).
       - CPPWORKER_ENABLE_BATCHED_PARALLEL=${CPPWORKER_ENABLE_BATCHED_PARALLEL:-false}
     volumes:
-      - ${MODELS_DIR:-./models}:/models
+      - ${MODELS_DIR:-../models}:/models
     networks:
       - cppworker-agent-net
     ports:
@@ -107,7 +108,7 @@ services:
   # =========================================================================
   agent:
     build:
-      context: ..
+      context: ../..
       dockerfile: docker/agent/Dockerfile
       target: agent-gpu
       args:

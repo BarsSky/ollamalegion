@@ -12,7 +12,7 @@
 
 | Файл | Назначение |
 |---|---|
-| `deployments/docker-compose.cppworker-remote.yml` | Бэкенд cppworker + agent, **подключение к внешнему балансеру** |
+| `deployments/examples/docker-compose.cppworker-remote.yml` | Бэкенд cppworker + agent, **подключение к внешнему балансеру** |
 | `deployments/.env.cppworker-remote.example` | Шаблон окружения: 3 обязательных значения + параметры железа |
 | `deployments/docker-compose.fanout-test.yml` | Стенд из **двух** бэкендов с задержкой — чтобы увидеть распределение |
 | `scripts/test-backend-fanout.ps1` | Отправляет N параллельных запросов и показывает, кто обслужил |
@@ -39,7 +39,7 @@
 **Одно место** — переменная окружения `BALANCER_URL` у сервиса **agent**:
 
 ```yaml
-# deployments/docker-compose.cppworker-remote.yml → services.agent.environment
+# deployments/examples/docker-compose.cppworker-remote.yml → services.agent.environment
 - BALANCER_URL=${BALANCER_URL:?задайте BALANCER_URL=http://<хост-балансера>:18081}
 - BALANCER_TOKEN=${BALANCER_TOKEN:?задайте BALANCER_TOKEN}
 ```
@@ -79,7 +79,7 @@ compose-файлах проекта исторически встречаютс�
 | `AGENT_MODE` | **`GPU_MODE`** | режим GPU определяется автоматически |
 | `AGENT_BACKEND_ID` | — (не читается) | id бэкенда берётся из `AGENT_ID` |
 
-В `docker-compose.cppworker-remote.yml` используются **правильные** имена; при
+В `examples/docker-compose.cppworker-remote.yml` используются **правильные** имена; при
 копировании блоков из других файлов проекта это стоит проверять.
 
 ## 3. Порядок запуска
@@ -88,7 +88,7 @@ compose-файлах проекта исторически встречаютс�
 cd deployments
 cp .env.cppworker-remote.example .env
 # заполнить: BALANCER_URL, BALANCER_TOKEN, BACKEND_HOST (+ MODELS_DIR, теги образов)
-docker compose -f docker-compose.cppworker-remote.yml up -d
+docker compose -f examples/docker-compose.cppworker-remote.yml --env-file .env up -d
 
 # проверка регистрации (на балансере):
 curl -H "X-API-Token: $BALANCER_TOKEN" http://<балансер>:18081/api/v1/backends

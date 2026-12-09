@@ -3,8 +3,9 @@
 # Семантический поиск по кодовой базе через AST-based индексацию.
 # Образ: cocoindex/cocoindex-code:latest (slim, LiteLLM + Ollama)
 #
-# Запуск контейнера:
-#   docker compose -f deployments/docker-compose.cocoindex.yml up -d
+# Запуск контейнера (файл лежит в deployments/examples/, относительные
+# пути в томах отсчитаны от этого каталога):
+#   docker compose -f deployments/examples/docker-compose.cocoindex.yml up -d
 #
 # Инициализация проекта:
 #   docker exec ollamalegion-cocoindex ccc init /workspace/ollamalegion
@@ -26,11 +27,11 @@ services:
 
     volumes:
       # Корень проекта ollamalegion (read-only — код не меняем изнутри)
-      - ..:/workspace/ollamalegion:ro
+      - ../..:/workspace/ollamalegion:ro
       # Volume для данных индекса (LMDB работает быстрее на нативной ФС)
       - cocoindex-data:/var/cocoindex
       # Глобальные настройки (эмбеддинг через Ollama)
-      - ../docker/cocoindex/global_settings.yml:/root/.cocoindex_code/global_settings.yml:ro
+      - ../../docker/cocoindex/global_settings.yml:/root/.cocoindex_code/global_settings.yml:ro
 
     environment:
       # Ollama API через балансировщик ollamalegion на хост-машине (Windows)

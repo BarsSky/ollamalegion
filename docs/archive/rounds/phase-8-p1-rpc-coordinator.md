@@ -279,7 +279,7 @@
 ## Связанные документы
 
 - [`docs/plans/2026-q3-production-ready-plan.md`](../../plans/2026-q3-production-ready-plan.md) — главный план §P.1
-- [`docs/plans/2026-q3-roadmap.md`](../../plans/2026-q3-roadmap.md) — секция 3.2
+- [`docs/plans/archive/2026-q3-roadmap.md`](../../plans/archive/2026-q3-roadmap.md) — секция 3.2
 - [`docs/architecture/rpc-coordinator.md`](../../architecture/rpc-coordinator.md) — B1-B8 детали (для расширения в Session 2-3)
 - [`docs/development/style-compliance.md`](../../development/style-compliance.md) — предыдущая фаза (style cleanup)
 

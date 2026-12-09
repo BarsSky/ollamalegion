@@ -83,5 +83,5 @@ cppworker группы хоста; агент остаётся только ре
 - [README.ru.md](README.ru.md) — страница Monitor.
 - [gpu-temperature-r757.ru.md](../../operations/gpu-temperature-r757.ru.md) —
   пороги температуры и троттлинг.
-- [2026-11-26-owner-notes-triage.md](../../plans/2026-11-26-owner-notes-triage.md) §5 —
+- [docs/plans/archive/2026-11-26-owner-notes-triage.md](../../plans/archive/2026-11-26-owner-notes-triage.md) §5 —
   план оставшихся шагов (блок UI, источник температуры, пофанные сенсоры).

@@ -662,7 +662,7 @@ internal/genapi/mock.go              синтетические артефакт
 internal/workersrv/serve.go          запуск, SIGTERM, healthcheck без curl, env-дефолты
 docker/mediaworker/Dockerfile        alpine + статический Go-бинарник (~15 МБ, без torch)
 docker/trainer/Dockerfile            то же для тренера
-deployments/docker-compose.mediaworker.yml   отдельный проект, профиль media, 18096
+deployments/examples/docker-compose.mediaworker.yml   отдельный проект, профиль media, 18096
 deployments/docker-compose.trainer.yml       отдельный проект, профиль train, 18097
 scripts/media-e2e-smoke.ps1          10 проверок: health, auth, job, WAV, GLB, отмена
 scripts/trainer-e2e-smoke.ps1        9 проверок: health, auth, job, run.json, 429, отмена
@@ -689,7 +689,7 @@ powershell -ExecutionPolicy Bypass -File scripts\media-e2e-smoke.ps1
 powershell -ExecutionPolicy Bypass -File scripts\trainer-e2e-smoke.ps1
 
 # образы (минуты; контекст — Go-исходники, c/ и docs/ срезаны .dockerignore)
-docker compose -f deployments/docker-compose.mediaworker.yml --profile media up -d --build
+docker compose -f deployments/examples/docker-compose.mediaworker.yml --profile media up -d --build
 docker compose -f deployments/docker-compose.trainer.yml --profile train up -d --build
 
 # убедиться, что стенд их не видит

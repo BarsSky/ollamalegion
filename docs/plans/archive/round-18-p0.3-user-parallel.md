@@ -114,7 +114,7 @@ Auth: `X-API-Token`. Используется для admin-мониторинг�
 - `cmd/cppworker/user_id_test.go` — unit tests (~4 tests)
 - `cmd/cppworker/handlers_user.go` — `handleInferUsers` (GET /api/infer/users)
 - `cmd/cppworker/handlers_user_test.go` — handler test
-- `docs/plans/round-18-p0.3-user-parallel.md` — этот план
+- `docs/plans/archive/round-18-p0.3-user-parallel.md` — этот план
 
 **Modified**:
 - `internal/cppbackend/config.go` — `MaxParallelPerUser int` field

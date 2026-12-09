@@ -8,10 +8,10 @@
 #      down -f stack.yml` не тронет контейнеры разработки, и наоборот;
 #   3. профиль `media` — сервис не поднимается ни одним общим профилем.
 #
-# ЗАПУСК:
-#   docker compose -f deployments/docker-compose.mediaworker.yml --profile media up -d --build
-#   docker compose -f deployments/docker-compose.mediaworker.yml --profile media logs -f
-#   docker compose -f deployments/docker-compose.mediaworker.yml --profile media down
+# ЗАПУСК (файл лежит в deployments/examples/, относительные пути — от него):
+#   docker compose -f deployments/examples/docker-compose.mediaworker.yml --profile media up -d --build
+#   docker compose -f deployments/examples/docker-compose.mediaworker.yml --profile media logs -f
+#   docker compose -f deployments/examples/docker-compose.mediaworker.yml --profile media down
 #
 # ПРОВЕРКА БЕЗ DOCKER (быстрее и не занимает стенд):
 #   pwsh -File scripts/media-e2e-smoke.ps1
@@ -22,7 +22,7 @@ services:
   mediaworker:
     image: ollama-legion/mediaworker:${MEDIA_TAG:-dev}
     build:
-      context: ..
+      context: ../..
       dockerfile: docker/mediaworker/Dockerfile
     profiles: ["media"]
     container_name: ol-media-dev
@@ -43,7 +43,7 @@ services:
     volumes:
       - media_artifacts:/app/data/media:rw
       # Каталог медиа-моделей: только чтение, общий с будущими движками.
-      - ${MEDIA_MODELS_DIR:-../models/media}:/app/models:ro
+      - ${MEDIA_MODELS_DIR:-../../models/media}:/app/models:ro
     healthcheck:
       # Своим бинарём: в минимальном образе нет curl (как у sdworker).
       test: ["CMD", "/app/mediaworker", "-healthcheck"]

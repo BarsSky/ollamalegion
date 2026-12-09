@@ -109,7 +109,7 @@ POST /api/models/load?wait=true → HTTP 400
   смотрит только на тип KV-cache целиком. Если llama.cpp научится квантовать
   K без flash attention, проверку придётся уточнить.
 - **`useMmap`/`numa` из профиля** на legacy-пути по-прежнему не применяются
-  (см. `2026-10-31-load-profile-legacy-path.md` §4).
+  (см. `../2026-10-31-load-profile-legacy-path.md` §4).
 - **R368** (сырой `/api/generate` изредка даёт `***`) не затронут и остаётся
   отдельной работой; к flash attention он отношения не имеет (проверено:
   воспроизводится при `flashAttn=true`).

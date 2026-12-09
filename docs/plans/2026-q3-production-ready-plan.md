@@ -522,7 +522,7 @@ failures (PF-8, PF-9, ...).
 ### Предусловие — 7.1a Self-hosted runner
 
 **Перед началом P.4** необходимо подготовить инфраструктуру — настроить Windows-машину
-разработчика как GitHub Actions self-hosted runner (см. [roadmap §7.1a](2026-q3-roadmap.md#7-cicd-и-тестирование)).
+разработчика как GitHub Actions self-hosted runner (см. [roadmap §7.1a](archive/2026-q3-roadmap.md#7-cicd-и-тестирование)).
 **Почему:** проект использует cgo + custom C-bridge + Windows nvml build tag, а также
 `c/llama.cpp` subtree, что делает GitHub-hosted runners неоптимальными (cold-cache
 15–20 мин build llama.cpp, нет Windows nvml, ephemeral cache).
@@ -727,9 +727,9 @@ P.3 (real ggml/NCCL) ──────► research-grade v1.1+
 
 ## 9. Связанные документы
 
-- [docs/plans/2026-q3-roadmap.md](2026-q3-roadmap.md) — главный roadmap (sections 3, 7).
+- [docs/plans/archive/2026-q3-roadmap.md](archive/2026-q3-roadmap.md) — главный roadmap (sections 3, 7).
 - [docs/plans/README.md](README.md) — общий статус (Q3 W3-4 ЗАКРЫТ).
-- [docs/plans/2026-q3-session-f-quick-wins.md](2026-q3-session-f-quick-wins.md) — предыдущий этап (UI/UX).
+- [docs/plans/archive/2026-q3-session-f-quick-wins.md](archive/2026-q3-session-f-quick-wins.md) — предыдущий этап (UI/UX).
 - [docs/plans/b8-tensor-parallelism-plan.md](b8-tensor-parallelism-plan.md) — Tensor Parallelism (для P.3).
 - [docs/architecture/rpc-coordinator.ru.md](../architecture/rpc-coordinator.ru.md) — B1-B8 детали.
 

@@ -332,7 +332,7 @@ python scripts/check_docs_claims.py                        → расхожде�
 
 - `internal/balancer/window_serve_as_is_r447.go` — правило отказа;
 - `internal/balancer/window_serve_as_is_r447_test.go` — тесты и живой регресс;
-- `docs/plans/2026-11-17-window-growth-unification.md` — этот файл.
+- `docs/plans/archive/2026-11-17-window-growth-unification.md` — этот файл.
 
 В общем `git diff --stat` дерева видны ещё `deployments/.env.example`,
 `deployments/release-manifest.json` и файлы `webui/**` — **это не моя работа**:

@@ -49,11 +49,11 @@
 | **RPC-координатор** | [RU](architecture/rpc-coordinator.ru.md) | [EN](architecture/rpc-coordinator.md) | Роли, состояние, лимиты RPC-вывода. |
 | **Правила RPC-раскладки** | [RU](architecture/rpc-layout-rules.ru.md) | [EN](architecture/rpc-layout-rules.md) | Один коммит, архитектура, явные связки мастер-донор. |
 | **Раскладка слоёв** | [RU](architecture/layer-sharding.ru.md) | [EN](architecture/layer-sharding.md) | Слои по бэкендам, контейнеры, параметры. |
-| **Split GGUF** | [RU](architecture/split-gguf.ru.md) | - | Сборка модели из частей, первая часть, удаление набора. |
-| **Версия llama.cpp** | [RU](architecture/llama-cpp-pin.ru.md) | - | Пин b12969 и чек-лист обновления. |
+| **Split GGUF** | [RU](architecture/split-gguf.ru.md) | [EN](architecture/split-gguf.md) | Сборка модели из частей, первая часть, удаление набора. |
+| **Версия llama.cpp** | [RU](architecture/llama-cpp-pin.ru.md) | [EN](architecture/llama-cpp-pin.md) | Пин b12969 и чек-лист обновления. |
 | **Правила оператора** | [RU](architecture/operator-rules.ru.md) | [EN](architecture/operator-rules.md) | Реестр OR-1...OR-12 с тестами-сторожами. |
 | **Карта поведения балансера** | [RU](architecture/balancer-behavior-map.ru.md) | - | Вход, предохранители, выбор, история, RPC. |
-| **Кэш префикса** | [RU](architecture/prefix-cache.ru.md) | - | Переиспользование KV и гибридная память. |
+| **Кэш префикса** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | Переиспользование KV и гибридная память. |
 | **Окно контекста: числа** | [RU](architecture/context-numbers.ru.md) | - | Слот, суммарное окно, потолки, рост. |
 | **Переключатели (флаги)** | [RU](architecture/feature-switches.ru.md) | - | Реестр флагов, включая R862-R864. |
 | **Каталог планов** | [RU](plans/README.ru.md) | - | Все планы и отчёты сессий с датами. |
@@ -147,7 +147,8 @@
 | `architecture/bridge-api.md` | [RU](architecture/bridge-api.ru.md) | [EN](architecture/bridge-api.md) |
 | `architecture/bridge-api.ru.md` | [RU](architecture/bridge-api.ru.md) | [EN](architecture/bridge-api.md) |
 | `architecture/model-families.md` | - | [EN](architecture/model-families.md) |
-| `architecture/r459-window-policy-options.ru.md` | [RU](architecture/r459-window-policy-options.ru.md) | - |
+| `architecture/r459-window-policy-options.md` | [RU](architecture/r459-window-policy-options.ru.md) | [EN](architecture/r459-window-policy-options.md) |
+| `architecture/r459-window-policy-options.ru.md` | [RU](architecture/r459-window-policy-options.ru.md) | [EN](architecture/r459-window-policy-options.md) |
 | `architecture/refactoring-plan.ru.md` | [RU](architecture/refactoring-plan.ru.md) | - |
 | `architecture/request-plan-r493.md` | - | [EN](architecture/request-plan-r493.md) |
 | `architecture/rpc-link-bandwidth.md` | [RU](architecture/rpc-link-bandwidth.ru.md) | [EN](architecture/rpc-link-bandwidth.md) |
@@ -155,7 +156,8 @@
 | `architecture/stats-and-context-check.ru.md` | [RU](architecture/stats-and-context-check.ru.md) | - |
 | `architecture/virtual-router.md` | [RU](architecture/virtual-router.ru.md) | [EN](architecture/virtual-router.md) |
 | `architecture/virtual-router.ru.md` | [RU](architecture/virtual-router.ru.md) | [EN](architecture/virtual-router.md) |
-| `architecture/window-align-r494.ru.md` | [RU](architecture/window-align-r494.ru.md) | - |
+| `architecture/window-align-r494.md` | [RU](architecture/window-align-r494.ru.md) | [EN](architecture/window-align-r494.md) |
+| `architecture/window-align-r494.ru.md` | [RU](architecture/window-align-r494.ru.md) | [EN](architecture/window-align-r494.md) |
 | `features/image-components.ru.md` | [RU](features/image-components.ru.md) | - |
 | `features/inkling2-loop.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/inkling2-loop.ru.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
@@ -190,11 +192,16 @@
 | `releases/v0.7.235-release-notes.ru.md` | [RU](releases/v0.7.235-release-notes.ru.md) | [EN](releases/v0.7.235-release-notes.md) |
 | `releases/v0.7.236-release-notes.md` | [RU](releases/v0.7.236-release-notes.ru.md) | [EN](releases/v0.7.236-release-notes.md) |
 | `releases/v0.7.236-release-notes.ru.md` | [RU](releases/v0.7.236-release-notes.ru.md) | [EN](releases/v0.7.236-release-notes.md) |
-| `releases/v0.7.237-release-notes.ru.md` | [RU](releases/v0.7.237-release-notes.ru.md) | - |
-| `releases/v0.7.238-release-notes.ru.md` | [RU](releases/v0.7.238-release-notes.ru.md) | - |
-| `releases/v0.7.239-release-notes.ru.md` | [RU](releases/v0.7.239-release-notes.ru.md) | - |
-| `releases/v0.7.240-release-notes.ru.md` | [RU](releases/v0.7.240-release-notes.ru.md) | - |
-| `releases/v0.7.241-release-notes.ru.md` | [RU](releases/v0.7.241-release-notes.ru.md) | - |
+| `releases/v0.7.237-release-notes.md` | [RU](releases/v0.7.237-release-notes.ru.md) | [EN](releases/v0.7.237-release-notes.md) |
+| `releases/v0.7.237-release-notes.ru.md` | [RU](releases/v0.7.237-release-notes.ru.md) | [EN](releases/v0.7.237-release-notes.md) |
+| `releases/v0.7.238-release-notes.md` | [RU](releases/v0.7.238-release-notes.ru.md) | [EN](releases/v0.7.238-release-notes.md) |
+| `releases/v0.7.238-release-notes.ru.md` | [RU](releases/v0.7.238-release-notes.ru.md) | [EN](releases/v0.7.238-release-notes.md) |
+| `releases/v0.7.239-release-notes.md` | [RU](releases/v0.7.239-release-notes.ru.md) | [EN](releases/v0.7.239-release-notes.md) |
+| `releases/v0.7.239-release-notes.ru.md` | [RU](releases/v0.7.239-release-notes.ru.md) | [EN](releases/v0.7.239-release-notes.md) |
+| `releases/v0.7.240-release-notes.md` | [RU](releases/v0.7.240-release-notes.ru.md) | [EN](releases/v0.7.240-release-notes.md) |
+| `releases/v0.7.240-release-notes.ru.md` | [RU](releases/v0.7.240-release-notes.ru.md) | [EN](releases/v0.7.240-release-notes.md) |
+| `releases/v0.7.241-release-notes.md` | [RU](releases/v0.7.241-release-notes.ru.md) | [EN](releases/v0.7.241-release-notes.md) |
+| `releases/v0.7.241-release-notes.ru.md` | [RU](releases/v0.7.241-release-notes.ru.md) | [EN](releases/v0.7.241-release-notes.md) |
 | `releases/v0.7.242-release-notes.ru.md` | [RU](releases/v0.7.242-release-notes.ru.md) | - |
 | `releases/v0.7.243-release-notes.ru.md` | [RU](releases/v0.7.243-release-notes.ru.md) | - |
 | `releases/v0.7.244-release-notes.ru.md` | [RU](releases/v0.7.244-release-notes.ru.md) | - |

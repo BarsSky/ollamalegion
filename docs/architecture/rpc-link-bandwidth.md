@@ -114,7 +114,7 @@ hyper-connections):
 | Prefill of 512 tokens | 94 ms | 10 ms |
 
 That is, at 10 Gbps the network stops being the bottleneck; memory (weights/KV) and
-GPU VRAM remain. A detailed calculation for two A10s is in `docs/plans/2026-10-17-qwen38-flash-next-a10.md`.
+GPU VRAM remain. A detailed calculation for two A10s is in `docs/plans/archive/2026-10-17-qwen38-flash-next-a10.md`.
 
 ## 8. If something is wrong
 

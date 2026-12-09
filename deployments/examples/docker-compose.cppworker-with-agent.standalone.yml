@@ -14,12 +14,13 @@
 # стартуют первыми; agent регистрирует cppworker в балансер после старта
 # cppworker (depends_on: service_healthy).
 #
-# Использование:
+# Использование (файл лежит в deployments/examples/, относительные пути и
+# --env-file отсчитаны от каталога deployments/):
 #   1. Скопируйте .env.bundled.example → .env.cppworker-standalone
 #      и заполните LB_TOKEN, BALANCER_TOKEN, CUDA_ARCH, MODELS_DIR.
 #   2. Соберите и запустите:
 #        $env:DOCKER_BUILDKIT=0
-#        docker compose -f docker-compose.cppworker-with-agent.standalone.yml \
+#        docker compose -f examples/docker-compose.cppworker-with-agent.standalone.yml \
 #          --env-file .env.cppworker-standalone up -d --build
 #   3. Откройте WebUI: http://localhost:18083
 #   4. Backend "cppworker-gpu-standalone" появится в Backends автоматически
@@ -56,7 +57,7 @@ services:
   # ===========================================================================
   balancer:
     build:
-      context: ..
+      context: ../..
       dockerfile: docker/balancer/Dockerfile
     image: ollama-legion/balancer:latest
     container_name: cppworker-standalone-balancer
@@ -68,7 +69,7 @@ services:
       - BALANCER_API_TOKEN=${LB_TOKEN:-}
       - BALANCER_STATE_DIR=/data
     volumes:
-      - ${STATE_DIR:-./data}:/data
+      - ${STATE_DIR:-../data}:/data
     ports:
       - "${BALANCER_PORT:-18080}:18080"
       - "${BALANCER_ADMIN_PORT:-18081}:18081"
@@ -86,7 +87,7 @@ services:
   # ===========================================================================
   webui:
     build:
-      context: ..
+      context: ../..
       dockerfile: docker/webui/Dockerfile
     image: ollama-legion/webui:latest
     container_name: cppworker-standalone-webui
@@ -107,7 +108,7 @@ services:
   # ===========================================================================
   cppworker-gpu:
     build:
-      context: ..
+      context: ../..
       dockerfile: docker/cppworker/Dockerfile.gpu
       args:
         CUDA_ARCH: ${CUDA_ARCH:-86}
@@ -133,7 +134,7 @@ services:
       # Round 15.1: opt-in batched parallel inference (требует parallel >= 2).
       - CPPWORKER_ENABLE_BATCHED_PARALLEL=${CPPWORKER_ENABLE_BATCHED_PARALLEL:-false}
     volumes:
-      - ${MODELS_DIR:-./models}:/models
+      - ${MODELS_DIR:-../models}:/models
     networks:
       - balancer-net
       - cppworker-agent-net
@@ -159,7 +160,7 @@ services:
   # ===========================================================================
   agent:
     build:
-      context: ..
+      context: ../..
       dockerfile: docker/agent/Dockerfile
       target: agent-gpu
       args:

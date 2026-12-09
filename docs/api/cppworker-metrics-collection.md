@@ -143,8 +143,8 @@ live GPU/CPU/RAM values.
 
 | Scenario | Recommendation | Compose |
 |---|---|---|
-| Production with a GPU node, full monitoring needed | **Sidecar** — agent in the same pod | `docker-compose.cppworker-with-agent.yml` |
-| Standalone demo / single host without external balancer | **Bundled sidecar** | `docker-compose.cppworker-with-agent.standalone.yml` |
+| Production with a GPU node, full monitoring needed | **Sidecar** — agent in the same pod | `examples/docker-compose.cppworker-with-agent.yml` |
+| Standalone demo / single host without external balancer | **Bundled sidecar** | `examples/docker-compose.cppworker-with-agent.standalone.yml` |
 | Bundled stack already deployed (`docker-compose.cppworker-bundled.yml`) | **Nothing to change** — bundled stack works, agent is not required for inference | `docker-compose.cppworker-bundled.yml` |
 | Legacy cppworker without monitoring (metrics = 0, but inference works) | **Add a sidecar agent** | see §6 Troubleshooting |
 | CPU-only cppworker (no GPU) | **Optional** — agent will provide CPU/RAM, but NVML metrics will be empty | any sidecar compose |

@@ -1,7 +1,7 @@
 # Порядок выбора бэкенда: что заложено и как реализовать `leastconn` (R493)
 
 **Дата:** 2026-11-17. **Связанные документы:** `docs/architecture/debts.ru.md` 12n,
-`docs/architecture/balancing-guide.md` §2.1, `docs/plans/2026-11-16-product-decisions-r493.md` §1.
+`docs/architecture/balancing-guide.md` §2.1, `docs/plans/archive/2026-11-16-product-decisions-r493.md` §1.
 
 ---
 

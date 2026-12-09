@@ -1,6 +1,6 @@
 # Docker Compose: deployment files guide
 
-OllamaLegion uses a **multi-file** Docker Compose structure. Each file is responsible for its own component or run mode. All the files live in `deployments/`.
+OllamaLegion uses a **multi-file** Docker Compose structure. Each file is responsible for its own component or run mode. The main files live in `deployments/`, the documented scenario examples in `deployments/examples/` (such rows are marked with the `examples/` prefix in the tables below).
 
 ## Quick reference
 
@@ -13,9 +13,9 @@ OllamaLegion uses a **multi-file** Docker Compose structure. Each file is respon
 | `docker-compose.llama.cpp.yml` | CppWorker + Agent (llama.cpp, GPU) | A separate node with llama.cpp instead of Ollama |
 | `docker-compose.llama.cpu.yml` | CppWorker + Agent (llama.cpp, CPU-only) | The same thing, but without a GPU |
 | `docker-compose.cppworker.yml` | CppWorker only (CPU/GPU/STUB) | Isolated cppworker run with profiles |
-| `docker-compose.cppworker-with-agent.yml` | CppWorker + Agent (sidecar) | Sidecar to an existing balancer; the agent registers the backend |
-| `docker-compose.cppworker-with-agent.standalone.yml` | Balancer + WebUI + CppWorker + Agent | A complete self-contained stack with a cppworker+agent pair |
-| `docker-compose.cocoindex.yml` | CocoIndex (search service) | A specialized component |
+| `examples/docker-compose.cppworker-with-agent.yml` | CppWorker + Agent (sidecar) | Sidecar to an existing balancer; the agent registers the backend |
+| `examples/docker-compose.cppworker-with-agent.standalone.yml` | Balancer + WebUI + CppWorker + Agent | A complete self-contained stack with a cppworker+agent pair |
+| `examples/docker-compose.cocoindex.yml` | CocoIndex (search service) | A specialized component |
 
 ---
 
@@ -336,7 +336,7 @@ The agent inside this stack uses `BACKEND_TYPE=llama_cpp`, so the balancer under
 
 ## 4.1. Sidecar stack: cppworker + agent (cppworker-with-agent)
 
-If you already have an OllamaLegion balancer deployed (via `docker-compose.yml` or `docker-compose.cppworker-bundled.yml`) and you want to add a llama.cpp node to it as a "cppworker + agent" sidecar pair, use `docker-compose.cppworker-with-agent.yml`. This stack is a **minimalist alternative** to `docker-compose.llama.cpp.yml`, focused on tightly coupling cppworker and agent in a single compose network.
+If you already have an OllamaLegion balancer deployed (via `docker-compose.yml` or `docker-compose.cppworker-bundled.yml`) and you want to add a llama.cpp node to it as a "cppworker + agent" sidecar pair, use `examples/docker-compose.cppworker-with-agent.yml`. This stack is a **minimalist alternative** to `docker-compose.llama.cpp.yml`, focused on tightly coupling cppworker and agent in a single compose network.
 
 ### Step 1: Preparation
 
@@ -370,7 +370,7 @@ AGENT_PORT=18032
 
 ```powershell
 $env:DOCKER_BUILDKIT=0
-docker compose -f docker-compose.cppworker-with-agent.yml `
+docker compose -f examples/docker-compose.cppworker-with-agent.yml `
   --env-file .env.cppworker-agent up -d --build
 ```
 
@@ -405,10 +405,10 @@ cppworker-agent-net (bridge):
 
 ### Alternative standalone stack
 
-If you **do not have** an existing balancer and you want a self-contained `balancer + webui + cppworker + agent` stack in a single `docker compose`, use `docker-compose.cppworker-with-agent.standalone.yml`. It brings up all four services and connects them into two bridge networks (`balancer-net` + `cppworker-agent-net`). The same `CPPWORKER_REGISTER_DISABLE=true` is used to prevent duplicate backends.
+If you **do not have** an existing balancer and you want a self-contained `balancer + webui + cppworker + agent` stack in a single `docker compose`, use `examples/docker-compose.cppworker-with-agent.standalone.yml`. It brings up all four services and connects them into two bridge networks (`balancer-net` + `cppworker-agent-net`). The same `CPPWORKER_REGISTER_DISABLE=true` is used to prevent duplicate backends.
 
 ```powershell
-docker compose -f docker-compose.cppworker-with-agent.standalone.yml `
+docker compose -f examples/docker-compose.cppworker-with-agent.standalone.yml `
   --env-file .env.cppworker-standalone up -d --build
 # WebUI: http://localhost:18083
 # The backend cppworker-gpu-standalone appears automatically with hasAgent=true

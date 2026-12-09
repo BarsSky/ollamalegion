@@ -377,8 +377,8 @@ Score = (
 | Ограничение | Описание | Документ |
 |-------------|----------|----------|
 | **Agent → Ollama config** | Агент умеет только ЧИТАТь Ollama API (`/api/tags`, `/api/ps`, `/api/show`). Конфигурирование Ollama через heartbeat response — НЕ реализовано (архитектурное ограничение: Ollama не имеет публичного REST API для изменения runtime-конфигурации) | `docs/webui-gap-analysis.md` §4 |
-| **Virtual Model Router** | Файлы `internal/virtualmodel/` созданы, но pipeline execution (slice-to-slice) не завершён | `docs/plans/rpc-model-distribution-plan.md` |
-| **RPC Coordinator** | Файлы `internal/rpccoordinator/` созданы, но distributed inference engine не завершён | `docs/plans/rpc-model-distribution-plan.md` |
+| **Virtual Model Router** | Файлы `internal/virtualmodel/` созданы, но pipeline execution (slice-to-slice) не завершён | `docs/plans/archive/rpc-model-distribution-plan.md` |
+| **RPC Coordinator** | Файлы `internal/rpccoordinator/` созданы, но distributed inference engine не завершён | `docs/plans/archive/rpc-model-distribution-plan.md` |
 | **UnloadScheduler тесты** | ✅ Unit-тесты созданы: `unload_scheduler_test.go` (10 тестов) | `internal/balancer/unload_scheduler.go` |
 | **AdaptiveWeightTuner тесты** | ✅ Unit-тесты созданы: `weight_tuner_test.go` (12 тестов) | `internal/balancer/weight_tuner.go` |
 | **cmd/balancer/main.go lifecycle** | Нет тестов для проверки порядка инициализации контроллеров и graceful shutdown | `cmd/balancer/main.go` |

@@ -153,8 +153,8 @@ live-значения GPU/CPU/RAM.
 
 | Сценарий | Рекомендация | Compose |
 |---|---|---|
-| Продакшен с GPU-нодой, нужен полный мониторинг | **Sidecar** — agent в той же pod | `docker-compose.cppworker-with-agent.yml` |
-| Standalone демо / один хост без внешнего балансера | **Bundled sidecar** | `docker-compose.cppworker-with-agent.standalone.yml` |
+| Продакшен с GPU-нодой, нужен полный мониторинг | **Sidecar** — agent в той же pod | `examples/docker-compose.cppworker-with-agent.yml` |
+| Standalone демо / один хост без внешнего балансера | **Bundled sidecar** | `examples/docker-compose.cppworker-with-agent.standalone.yml` |
 | Уже развёрнут bundled (`docker-compose.cppworker-bundled.yml`) | **Ничего не менять** — bundled-стек работает, agent не нужен для инференса | `docker-compose.cppworker-bundled.yml` |
 | Legacy cppworker без мониторинга (метрики = 0, но инференс работает) | **Добавить sidecar agent** | см. §6 Troubleshooting |
 | CPU-only cppworker (без GPU) | **Опционально** — agent даст CPU/RAM, но NVML-метрики пустые | любой sidecar compose |

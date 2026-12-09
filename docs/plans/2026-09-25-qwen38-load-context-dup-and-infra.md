@@ -535,7 +535,7 @@ webui — фикстурное событие + тест экранирован�
 
 - **`latest` уже используется в dev/standalone**: `docker-compose.yml:23,140`,
   `docker-compose.full.yml:210,251,315`, `docker-compose.llama.cpp.yml:25,112`,
-  `docker-compose.llama.cpu.yml:16,69`, `docker-compose.cppworker-with-agent.standalone.yml:61,91`.
+  `docker-compose.llama.cpu.yml:16,69`, `examples/docker-compose.cppworker-with-agent.standalone.yml:61,91`.
 
 - **`latest` неоднозначен в этом репозитории** — один репозиторий содержит взаимно
   исключающие варианты: `cppworker:cpu|stub|gpu-86-…|gpu-arch_all|gpu-llamacpp|gpu-86-abort-v2`,

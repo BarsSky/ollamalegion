@@ -387,7 +387,7 @@ needed 4098 > 2048 — ни роста, ни отказа), `TestR447_UnifiedDec
 (единое решение R493 и guard дают один вид), `TestR447_BlockerServesAsIs`
 (blocker R288). Файл — `internal/balancer/window_serve_as_is_r447_test.go`.
 Четыре мутации (по одной на каждое место) роняют свой тест; разбор —
-`docs/plans/2026-11-17-window-growth-unification.md`.
+`docs/plans/archive/2026-11-17-window-growth-unification.md`.
 
 **Остаток, который этой правкой не закрыт:** когда росту ничто не мешает, окно
 всё ещё растят, если под ответ остаётся меньше 256 токенов (`growthNeedR447` п.3,

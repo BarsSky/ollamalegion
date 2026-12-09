@@ -9,7 +9,7 @@
 
 ## 0. Контекст
 
-В `docs/plans/pre-existing-test-failures.md` задокументировано:
+В `docs/plans/archive/pre-existing-test-failures.md` задокументировано:
 
 > **PF-4**: `TestOpenAIChat_SlowFirstToken_HoldsConnection` — timeout 50s в `httptest.Server.Close()`
 > **Файл**: `tests/first_byte_timeout_test.go:114`
@@ -46,7 +46,7 @@ defer func() {
 | Файл | Изменение |
 |---|---|
 | `tests/first_byte_timeout_test.go` (lines 31–117, 143–145) | Применить `Listener.Close() + CloseClientConnections()` teardown в `TestOpenAIChat_SlowFirstToken_HoldsConnection` |
-| `docs/plans/pre-existing-test-failures.md` | Обновить статус PF-4 с ⬜ Backlog на ✅ FIXED 2026-06-27 (Session 18) |
+| `docs/plans/archive/pre-existing-test-failures.md` | Обновить статус PF-4 с ⬜ Backlog на ✅ FIXED 2026-06-27 (Session 18) |
 | `CHANGELOG.md` | Добавить подсекцию `### Fixed (Session 18 — PF-4: flaky test teardown)` |
 
 **Не требуется менять:**
@@ -147,7 +147,7 @@ go test -tags llama_stub ./tests -run "TestOpenAIChat_HeaderTimeout_StillWorks" 
 
 ### 2.4 Документация (10 мин)
 
-**`docs/plans/pre-existing-test-failures.md`** — изменить строку 215:
+**`docs/plans/archive/pre-existing-test-failures.md`** — изменить строку 215:
 ```
 | PF-4 | `TestOpenAIChat_SlowFirstToken_HoldsConnection` | `tests/first_byte_timeout_test.go:114` | ⬜ Backlog (flaky — `httptest.Server.Close()` зависает на `WaitGroup`, не относится к proxy-логике) |
 ```
@@ -199,7 +199,7 @@ keepalive-цикле `time.NewTimer(50s)`. Production-код корректен 
 ```bash
 git checkout -b fix/pf4-slow-first-token-flaky
 # ... apply changes ...
-git add tests/first_byte_timeout_test.go docs/plans/pre-existing-test-failures.md CHANGELOG.md
+git add tests/first_byte_timeout_test.go docs/plans/archive/pre-existing-test-failures.md CHANGELOG.md
 git commit -m "fix(tests): PF-4 flaky teardown in TestOpenAIChat_SlowFirstToken_HoldsConnection
 
 * tests/first_byte_timeout_test.go: use upstream.Listener.Close() +
@@ -209,7 +209,7 @@ git commit -m "fix(tests): PF-4 flaky teardown in TestOpenAIChat_SlowFirstToken_
 * Lower test ceiling from 70s to 60s (50s upstream + 1-3s proxy + margin).
 * (defensive) startSlowSSEServer: also exit keepalive loop on
   r.Context().Done() so an early client cancel returns immediately.
-* docs/plans/pre-existing-test-failures.md: mark PF-4 as ✅ FIXED Session 18.
+* docs/plans/archive/pre-existing-test-failures.md: mark PF-4 as ✅ FIXED Session 18.
 * CHANGELOG: Session 18 sub-section with diagnosis + fix + AC.
 * All 7 pre-existing failures (PF-1 #1/#2, PF-3..PF-7) now FIXED."
 ```
@@ -225,7 +225,7 @@ git commit -m "fix(tests): PF-4 flaky teardown in TestOpenAIChat_SlowFirstToken_
 5. `go build -tags llama_stub -o cppworker-stub.exe ./cmd/cppworker` — exit 0.
 6. `go build -tags llama_stub -o balancer-stub.exe ./cmd/balancer` — exit 0.
 7. `git log` показывает новый commit `fix/pf4-slow-first-token-flaky` поверх `c4d11fe`.
-8. `docs/plans/pre-existing-test-failures.md` обновлён (PF-4 → ✅ FIXED 2026-06-27).
+8. `docs/plans/archive/pre-existing-test-failures.md` обновлён (PF-4 → ✅ FIXED 2026-06-27).
 9. CHANGELOG.md содержит подсекцию Session 18.
 10. Working tree clean (кроме `c/llama.cpp` untracked).
 
@@ -233,8 +233,8 @@ git commit -m "fix(tests): PF-4 flaky teardown in TestOpenAIChat_SlowFirstToken_
 
 ## 4. Связанные документы
 
-- `docs/plans/pre-existing-test-failures.md` — строки 188-220, 215 (статус PF-4).
-- `docs/plans/2026-q3-roadmap.md` — секция 11 "Метрики успеха Q3" (pre-existing failures = ✅).
+- `docs/plans/archive/pre-existing-test-failures.md` — строки 188-220, 215 (статус PF-4).
+- `docs/plans/archive/2026-q3-roadmap.md` — секция 11 "Метрики успеха Q3" (pre-existing failures = ✅).
 - `internal/balancer/proxy_first_byte_timeout.go` — production-код first-byte timeout (НЕ меняется).
 - `internal/balancer/proxy_request.go` — production proxy (НЕ меняется).
 
@@ -250,7 +250,7 @@ git commit -m "fix(tests): PF-4 flaky teardown in TestOpenAIChat_SlowFirstToken_
 - [ ] Запустить `go test -tags llama_stub ./tests -run TestOpenAIChat_SlowFirstToken_HoldsConnection -count=1 -timeout 90s -v`.
 - [ ] Запустить `go test -tags llama_stub ./tests -count=1 -timeout 300s` (full).
 - [ ] Запустить `go test -tags llama_stub ./tests -run TestOpenAIChat_HeaderTimeout_StillWorks -count=1 -timeout 30s` (regression).
-- [ ] Обновить `docs/plans/pre-existing-test-failures.md` (PF-4 → FIXED).
+- [ ] Обновить `docs/plans/archive/pre-existing-test-failures.md` (PF-4 → FIXED).
 - [ ] Добавить подсекцию Session 18 в `CHANGELOG.md`.
 - [ ] Закоммитить.
 - [ ] (Опционально) PR в `feature/rpc-model-distribution`.

@@ -3,8 +3,8 @@
 ## TL;DR
 
 Созданы два новых docker-compose файла для запуска cppworker вместе с agent в режиме `BackendType=llama_cpp`:
-- `deployments/docker-compose.cppworker-with-agent.yml` — sidecar к существующему балансеру
-- `deployments/docker-compose.cppworker-with-agent.standalone.yml` — полный standalone-стек (balancer + webui + cppworker + agent)
+- `deployments/examples/docker-compose.cppworker-with-agent.yml` — sidecar к существующему балансеру
+- `deployments/examples/docker-compose.cppworker-with-agent.standalone.yml` — полный standalone-стек (balancer + webui + cppworker + agent)
 
 Также исправлен баг camelCase в `webui/js/modules/renderers.js:542` (`backend.llama_cpp` → `backend.llamaCpp`) и сброшены кэш-параметры `?v=11/15` для всех CSS/JS-ассетов в `webui/index.html`.
 
@@ -82,7 +82,7 @@ if config.BackendType == types.BackendTypeLlamaCpp {
 
 Создано два compose-файла:
 
-#### `deployments/docker-compose.cppworker-with-agent.yml` (sidecar)
+#### `deployments/examples/docker-compose.cppworker-with-agent.yml` (sidecar)
 
 - Два сервиса: `cppworker-gpu` + `agent`
 - `CPPWORKER_REGISTER_DISABLE=true` на cppworker — Go-side регистрация отключена, чтобы не дублировать бэкенд (issue 2026-06-25, фикс дублей)
@@ -92,7 +92,7 @@ if config.BackendType == types.BackendTypeLlamaCpp {
 - Оба контейнера резервируют NVIDIA GPU
 - Healthcheck встроенными бинарниками (`/app/cppworker -healthcheck`, `/app/agent -healthcheck`)
 
-#### `deployments/docker-compose.cppworker-with-agent.standalone.yml` (bundled)
+#### `deployments/examples/docker-compose.cppworker-with-agent.standalone.yml` (bundled)
 
 Self-contained стек: `balancer` + `webui` + `cppworker-gpu` + `agent` в двух bridge-сетях. Подходит для сценария, когда у пользователя ещё нет развёрнутого балансировщика. Agent регистрирует cppworker во внутренний `balancer:18081` через compose-сеть.
 
@@ -105,8 +105,8 @@ Self-contained стек: `balancer` + `webui` + `cppworker-gpu` + `agent` в д�
 ## Затронутые файлы
 
 ```
-deployments/docker-compose.cppworker-with-agent.yml         (новый, 7.4 КБ)
-deployments/docker-compose.cppworker-with-agent.standalone.yml (новый, 7.0 КБ)
+deployments/examples/docker-compose.cppworker-with-agent.yml         (новый, 7.4 КБ)
+deployments/examples/docker-compose.cppworker-with-agent.standalone.yml (новый, 7.0 КБ)
 docs/operations/docker-compose-guide.ru.md                             (обновлён, +4.1)
 docs/archive/issues/2026-06-29-llamacpp-agent-sidecar.ru.md            (новый, этот файл)
 webui/index.html                                            (обновлён, cache-bust)

@@ -47,10 +47,11 @@
 #   ТОЛЬКО агент. Иначе cppworker (Go-side) и агент создадут две записи на один
 #   физический endpoint — в бэкендах будет дубль.
 #
-# Запуск:
+# Запуск (файл лежит в deployments/examples/, относительные пути — от него):
+#   cd deployments
 #   cp .env.cppworker-remote.example .env
 #   # вписать BALANCER_URL, BALANCER_TOKEN, BACKEND_HOST, MODELS_DIR
-#   docker compose -f docker-compose.cppworker-remote.yml up -d
+#   docker compose -f examples/docker-compose.cppworker-remote.yml --env-file .env up -d
 #
 # Проверка, что подключилось:
 #   curl -H "X-API-Token: $BALANCER_TOKEN" http://<балансер>:18081/api/v1/backends
@@ -95,7 +96,7 @@ services:
 
     volumes:
       # Папка с GGUF-моделями на этой машине.
-      - ${MODELS_DIR:-./models}:/app/models
+      - ${MODELS_DIR:-../models}:/app/models
       - cppworker-cache:/app/.cache
 
     ports:

@@ -71,8 +71,8 @@
 > для смоука — без стенда это неверифицируемая работа. Поэтому сделаны S2+S3, затем S4,
 > серверная часть S5, конфиг-часть S7 и S8 (всё проверяется тестами без железа).
 > Экраны мастера/карточка объединения (JS) — следующий шаг.
-> **Заменяет/дополняет:** `docs/plans/rpc-model-distribution-plan.md` (общий), `docs/plans/b8-tensor-parallelism-plan.md` (research TP),
-> `docs/plans/round-17-multi-gpu-test-plan.md` (тест-план), `docs/plans/2026-09-23-multi-backend-placement-policy.md` (P2: `sharded`/`rpc` на реальном транспорте — тот самый незакрытый пункт).
+> **Заменяет/дополняет:** `docs/plans/archive/rpc-model-distribution-plan.md` (общий), `docs/plans/b8-tensor-parallelism-plan.md` (research TP),
+> `docs/plans/archive/round-17-multi-gpu-test-plan.md` (тест-план), `docs/plans/2026-09-23-multi-backend-placement-policy.md` (P2: `sharded`/`rpc` на реальном транспорте — тот самый незакрытый пункт).
 > **Цель сессии:** перейти от «режимов работы» к единой модели размещения, где балансер сам решает,
 > держать ли модель на одном бэкенде, копией на нескольких, слоями между несколькими GPU на разных машинах
 > или на бэкенде Ollama — и всё это настраивается в одном окне WebUI с проверкой корректности до сохранения.

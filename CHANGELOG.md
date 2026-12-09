@@ -2833,7 +2833,7 @@ VRAM-гейт) и `jobs` с прогрессом у воркера есть да
 
 **ЗАЧЕМ.** Владелец: «можно ли сформировать инструмент в балансере по оптимизации контекстного окна? Чтобы если агент не обладает должным, а клиент (например OpenWebUI) задаёт малое окно 4096, но имеет длинную историю, держать при сессии оптимизированный контекст… это отдельный модуль, что не должен быть встроен жёстко, он должен быть отключаем по флагу в WebUI или API к балансеру, без перезагрузки… Добавь как план на будущее».
 
-**ЧТО СДЕЛАНО.** Добавлен план [`docs/plans/2026-11-27-context-optimizer.ru.md`](docs/plans/2026-11-27-context-optimizer.ru.md) (код НЕ менялся) и строка в [`docs/plans/README.md`](docs/plans/README.md) (раздел WIP). Ключевое из плана:
+**ЧТО СДЕЛАНО.** Добавлен план [`docs/plans/archive/2026-11-27-context-optimizer.ru.md`](docs/plans/archive/2026-11-27-context-optimizer.ru.md) (код НЕ менялся) и строка в [`docs/plans/README.md`](docs/plans/README.md) (раздел WIP). Ключевое из плана:
 
 - **Это сжатие ИСТОРИИ, а не увеличение окна.** Порядок решений: если окно можно поднять (R385/R664) — растим как сейчас; оптимизатор — **последний рубеж перед отказом**, чтобы не появился «второй решающий мозг».
 - **Маркер сессии**: «сжато до сообщения с индексом i и хешем h»; клиент продолжает присылать исходную историю, балансер сверяет хеш (не переписал ли клиент прошлое), отправляет воркеру «сводка + сырой хвост», после ответа хвост растёт и маркер сдвигается вправо; сессия закрылась (TTL/явный сброс/рестарт) — контекст исчез. Инкрементально, а не «пересжимать всё каждый ход»: стабильный префикс = попадание в кэш префилла.
@@ -3350,7 +3350,7 @@ VRAM-гейт) и `jobs` с прогрессом у воркера есть да
 **ТЕСТЫ.** `internal/fanctl/fanctl_test.go` (7): профиль по умолчанию валиден; `minDuty=0`/`maxDuty=0`/точка с `duty=0` отвергаются; интерполяция и зажим по краям (20/40/50/60/75/85/95 °C); битый профиль не даёт максимум; шаг вверх/вниз ограничен, неизвестное текущее — без шага, цель ниже минимума зажимается; обнаружение hwmon читает чип/температуру/обороты и не командует; отсутствие hwmon — «управления нет», а не ошибка. Живой прогон поймал дефект обнаружения: glob `pwm[0-9]*` цеплял `pwm1_enable` и удваивал каналы — теперь фильтр по остатку имени (`pwmChannels`).
 Прогоны: `gofmt -l`, `go vet`, `go test ./internal/fanctl/` — чисто.
 
-**ОСТАЛОСЬ (следующий раунд):** исполнение (ipmitool raw 0x30 0x30 / запись pwm + `pwm_enable`, возврат в авто как fail-safe), контроллер с гистерезисом и журналом решений, API `/api/v1/thermal/*`, блок в Monitor, профили в записываемом томе. План — §5 в `docs/plans/2026-11-26-owner-notes-triage.md`.
+**ОСТАЛОСЬ (следующий раунд):** исполнение (ipmitool raw 0x30 0x30 / запись pwm + `pwm_enable`, возврат в авто как fail-safe), контроллер с гистерезисом и журналом решений, API `/api/v1/thermal/*`, блок в Monitor, профили в записываемом томе. План — §5 в `docs/plans/archive/2026-11-26-owner-notes-triage.md`.
 
 ---## [0.7.517 - R775b: страницы «Модели», «Очередь», «Логи», «Диагностика», 2026-11-26]
 
@@ -3422,7 +3422,7 @@ VRAM-гейт) и `jobs` с прогрессом у воркера есть да
 
 **ТЕСТЫ.** `internal/api/backend_roles_apply_r770_test.go` (4): разбор бюджета (`""/0/45/мусор/-1`); свободный узел получает роль сразу и она видна в записи бэкенда; занятый узел — ответ `deferred` с причиной `busy` и числом стримов, роль НЕ меняется, изменение видно в статусе, а после окончания «генерации» петля применяет его сама и убирает из ожидающих; невалидные узлы/роли перечислены в `rejected`, валидное изменение при этом применяется. Прогоны: `go build -tags llama_stub ./...`, `go test -tags llama_stub ./internal/api -run TestR770` — зелёные.
 
-**Осталось (WebUI-половина R770):** карточка «Роли бэкендов» (имя/IP/тип + роль) с кнопкой «Применить» и индикатором ожидания в `webui/js/modules/backend-merge.js` — серверный контракт для неё готов; подробности в `docs/plans/2026-11-26-owner-notes-triage.md` §6.
+**Осталось (WebUI-половина R770):** карточка «Роли бэкендов» (имя/IP/тип + роль) с кнопкой «Применить» и индикатором ожидания в `webui/js/modules/backend-merge.js` — серверный контракт для неё готов; подробности в `docs/plans/archive/2026-11-26-owner-notes-triage.md` §6.
 
 ---
 ## [0.7.512 - R776: экспорт группы image-модели больше не обрывается на файле >8 ГиБ, 2026-11-26]
@@ -3902,7 +3902,7 @@ ERROR bundle export: write header failed bundle=qwen-image-2.1
 **Итог CI.** `test` (ubuntu, build+test+vet+smoke) — **success** (внутренние пакеты 439 с, `tests/` 333 с). В `CI`: **все джобы зелёные** — C-bridge (после паритета исходников и include-каталогов), WebUI JS tests, i18n balance, lint, static checks, Windows-интеграция (после устранения гонки) и ubuntu-fallback. Итог: оба workflow (`test` и `CI`) на коммите `7708420e` — success, первый зелёный прогон с `40cfc8a5` (2026-11-22). Локальные прогоны после правок: `go build -tags llama_stub ./...` — 0; `go test -tags llama_stub -race ./internal/balancer/` — ok; `go test -tags llama_stub ./tests/` — ok; `node --test webui/tests/*.test.js` — 71/71; `run-webui-tests.js` — 166/166.
 ## [0.7.483 - R732/R733: Фаза 3 ре-экспорта (образ full, живой convert) и Фаза 4 (`image_bundle`), отложенный реестр, 2026-11-25]
 
-Реестры: `docs/plans/2026-11-24-remaining-defects.md` (все D1–D12 закрыты), `docs/plans/2026-11-24-gguf-reexport-module.md` (фазы 0–5), отложенное — `docs/plans/2026-11-24-deferred-register.md`. Образы волны: `gguf-reexport r261120-r733` (+`-full`), `imageworker/webui/balancer/cppworker r261120-r733`.
+Реестры: `docs/plans/2026-11-24-remaining-defects.md` (все D1–D12 закрыты), `docs/plans/archive/2026-11-24-gguf-reexport-module.md` (фазы 0–5), отложенное — `docs/plans/archive/2026-11-24-deferred-register.md`. Образы волны: `gguf-reexport r261120-r733` (+`-full`), `imageworker/webui/balancer/cppworker r261120-r733`.
 
 **Фаза 3: образ `full` и живой `convert` (R732).** Собран `gguf-reexport:r261120-r731-full` — **1.66 ГБ** против 198 МБ light, `capabilities` → `torch_state=present`, `torch 2.11.0+cpu`, `python 3.12.16`, `hf_to_gguf.available=true`. Живой прогон на синтетическом HF-чекпойнте tiny-llama (config+safetensors+SPM: 12 тензоров, 57 536 параметров): `POST /api/reexport/jobs {target: hf_to_gguf, outtype: f16}` → `succeeded` за **6 с** (`stage=done 100 %`), результат **119 712 Б** (12 тензоров, `total_size = 115.5K`); воркер после `POST /api/models/refresh` увидел файл и загрузил: `state=loaded` за **82 мс** (`effective n_ctx=256`). Оговорка записана в доке: запрос генерации на этом файле уронил воркер в `bridge_count_tokens` (`std::out_of_range: _Map_base::at`) — это артефакт синтетического 128-кускового BPE, а не пути конвертации; проверять на реальном чекпойнте.
 
@@ -3960,7 +3960,7 @@ ERROR bundle export: write header failed bundle=qwen-image-2.1
 ## [0.7.479 - волна R684–R716: KV по плану, компоненты image, модуль ре-экспорта GGUF, зелёный CI, 2026-11-24]
 
 Сводная запись: каждый шаг имеет отдельный коммит с измерениями; здесь — то, что важно знать до чтения истории.
-Реестр остатка и статусы: `docs/plans/2026-11-24-remaining-defects.md`; план ре-экспорта: `docs/plans/2026-11-24-gguf-reexport-module.md`.
+Реестр остатка и статусы: `docs/plans/2026-11-24-remaining-defects.md`; план ре-экспорта: `docs/plans/archive/2026-11-24-gguf-reexport-module.md`.
 
 **Память и окно (измерено).**
 - R705: ширина голов K/V берётся из модели (`attention.key_length`), а не как `n_embd/n_heads`: Qwen3-4B 80→**128**, gemma-4 320→**512**, Inkling 96→**128**; источник публикуется (`gguf`/`computed`).
@@ -6818,7 +6818,7 @@ size = 316.75 MiB`; первый же декод промпта 33 812 токе�
 | Страж синтаксиса JS (R565) | 73 модуля, 0 сломанных |
 | Храповик i18n (R575/R586) | мёртвых **0** из 2177, находок 2228 |
 
-**Закрыто по плану WebUI** (`docs/plans/2026-11-19-webui-pages-and-setup.md`):
+**Закрыто по плану WebUI** (`docs/plans/archive/2026-11-19-webui-pages-and-setup.md`):
 
 | Пункт | Раунды | Что именно |
 |---|---|---|
@@ -7305,7 +7305,7 @@ SPA-пути. Следствие: на OpenAI-поверхности (`/v1/*`) �
 121 набор зелёный, Go — 34 пакета (прогон R569).
 ## [0.7.372 - R569: W3 — осиротевшие страницы `rpc-status.html` и `tp-pipeline.html` удалены, 2026-11-19]
 
-Шаг W3 плана `docs/plans/2026-11-19-webui-pages-and-setup.md` (§6).
+Шаг W3 плана `docs/plans/archive/2026-11-19-webui-pages-and-setup.md` (§6).
 
 **Что измерено перед удалением** (а не «на глаз»): ссылки на страницы внутри репозитория —
 
@@ -7360,7 +7360,7 @@ W7-хвоста нужен разбор, который знает (а) лока
 **Проверки.** Ничего в коде не менялось (измерение + запись). WebUI — 121 набор зелёный.
 ## [0.7.370 - R567: W1 закрыт — `updateVariantSections`/`navMap` удалены, реестр страниц сохранён, 2026-11-19]
 
-Последний шаг W1 (`docs/plans/2026-11-19-webui-pages-and-setup.md` §7.4).
+Последний шаг W1 (`docs/plans/archive/2026-11-19-webui-pages-and-setup.md` §7.4).
 
 **Что было.** R566 остановился на `updateVariantSections`/`navMap`: их удаление краснило
 `sidebar-nav-r497`, потому что тест берёт списки страниц (`navModeDependent`,
@@ -7388,7 +7388,7 @@ W7-хвоста нужен разбор, который знает (а) лока
 режим»), все вызовы/экспорт, тела функций и `updateVariantSections`/`navMap` — удалены.
 ## [0.7.369 - R566: W1 (шаг 5) — тела мёртвых mode-функций удалены, кроме `updateVariantSections`, 2026-11-19]
 
-Завершение чистки W1 (`docs/plans/2026-11-19-webui-pages-and-setup.md` §7.4).
+Завершение чистки W1 (`docs/plans/archive/2026-11-19-webui-pages-and-setup.md` §7.4).
 
 **Сделано.** Тела `updateModeCards` (строки 143–151) и `showModeFields` (154–171)
 удалены из `settings-ui.js` — у них не осталось ни вызовов, ни экспорта (R564).
@@ -7440,7 +7440,7 @@ W7-хвоста нужен разбор, который знает (а) лока
 Файл, который наборы не загружают, тестами не покрыт вообще.
 ## [0.7.367 - R564: W1 (шаг 4) — мёртвые mode-функции отвязаны от всех вызовов, 2026-11-19]
 
-Завершение W1 по §7.4 плана (`docs/plans/2026-11-19-webui-pages-and-setup.md`).
+Завершение W1 по §7.4 плана (`docs/plans/archive/2026-11-19-webui-pages-and-setup.md`).
 
 **Что сделано.** Функции режима больше **никем не вызываются и не экспортируются** —
 убраны все связи, а не только разметка:
@@ -7492,7 +7492,7 @@ W7-хвоста нужен разбор, который знает (а) лока
 ## [0.7.365 - R562: W1 (шаг 2) — секция режимов удалена из «Настроек», 2026-11-19]
 
 Основной шаг W1 по решению владельца «режимы сносим» (план:
-`docs/plans/2026-11-19-webui-pages-and-setup.md` §7).
+`docs/plans/archive/2026-11-19-webui-pages-and-setup.md` §7).
 
 **Сделано.** Из `index.html` удалена вся секция `#section-mode` — **175 строк**:
 заголовок «Режим работы», 5 карточек `.mode-card` (`standard`, `replication`,
@@ -7541,7 +7541,7 @@ W7-хвоста нужен разбор, который знает (а) лока
 ложные срабатывания на динамически собираемые ключи — нужен разбор, а не слепое удаление).
 ## [0.7.363 - R560: W1 (шаг 1) — удалён мёртвый мастер режима `mode-wizard.js`, 2026-11-19]
 
-Первый шаг W1 (`docs/plans/2026-11-19-webui-pages-and-setup.md` §7.1–7.3, решение
+Первый шаг W1 (`docs/plans/archive/2026-11-19-webui-pages-and-setup.md` §7.1–7.3, решение
 владельца «режимы сносим»).
 
 **Что проверено перед удалением.** `window.ModeWizard` не вызывается **нигде**:
@@ -7565,7 +7565,7 @@ W7-хвоста нужен разбор, который знает (а) лока
 `settings-overlap-r317` — три места из §7.3) теперь не тянет за собой мастер.
 ## [0.7.362 - R559: W7-хвост — мёртвые ключи i18n удалены, страж дополнен, 2026-11-19]
 
-Продолжение W7 (`docs/plans/2026-11-19-webui-pages-and-setup.md` §6).
+Продолжение W7 (`docs/plans/archive/2026-11-19-webui-pages-and-setup.md` §6).
 
 **Что было.** После R544 (поле «API Token» мастера удалено) и R195 (шаг «Тип
 бэкенда» удалён) в словарях остались ключи без потребителя — проверено поиском по
@@ -7586,7 +7586,7 @@ W7-хвоста нужен разбор, который знает (а) лока
 динамически) и `help` в `pageFromURL`.
 ## [0.7.361 - R558: W7 — мёртвые артефакты WebUI удалены (страница ручных проверок и словари .json), 2026-11-19]
 
-Пункт W7 плана `docs/plans/2026-11-19-webui-pages-and-setup.md` (§6, §4.7).
+Пункт W7 плана `docs/plans/archive/2026-11-19-webui-pages-and-setup.md` (§6, §4.7).
 
 **Что было.** Рядом с рабочими файлами WebUI жили три артефакта, на которые
 **ничто не ссылается** (проверено поиском по репозиторию: 0 вхождений):
@@ -7609,7 +7609,7 @@ WebUI — **120 наборов зелёные**.
 сверка «ключ без потребителя» — отдельным шагом), `help` в `pageFromURL`.
 ## [0.7.360 - R557: W4 — в «Настройках» одна пара Export/Import, 2026-11-19]
 
-Пункт W4 плана `docs/plans/2026-11-19-webui-pages-and-setup.md` (§6).
+Пункт W4 плана `docs/plans/archive/2026-11-19-webui-pages-and-setup.md` (§6).
 
 **Что было.** В «Настройках» стояли **две** пары кнопок импорта/экспорта: одна вверху
 страницы (`#exportSettingsBtn` / `#importSettingsBtn`), вторая — в отдельной секции
@@ -8074,7 +8074,7 @@ top-level). **3 мутации** красный→зелёный: убрать �
 ## [0.7.347 - R544: F10/W6 — в «Настройках» не осталось полей, которые ничего не делают, 2026-11-19]
 
 Закрывает F10 плана `docs/plans/2026-11-19-webui-and-balancer-fixes.md` (§1.9) и
-пункт W6 плана `docs/plans/2026-11-19-webui-pages-and-setup.md` (§4.8 аудита §S-2).
+пункт W6 плана `docs/plans/archive/2026-11-19-webui-pages-and-setup.md` (§4.8 аудита §S-2).
 
 **Что было.** В «Настройках» стояли пять полей, которых не существует как
 настройки:
@@ -8116,7 +8116,7 @@ image-модули) — это НЕ поле формы, отдельный ме
 ## [0.7.346 - R543: W5 — мастер не рисует шаг, которого нет, и не перетирает лимиты дефолтами, 2026-11-19]
 
 Закрывает §4.6 и §5-пункт «payload без `backendEngine`» плана
-`docs/plans/2026-11-19-webui-pages-and-setup.md` (W5). Дефект оказался
+`docs/plans/archive/2026-11-19-webui-pages-and-setup.md` (W5). Дефект оказался
 **двойным**, и вторая половина в плане не значилась — нашлась при правке первой.
 
 **Что было.**
@@ -9146,7 +9146,7 @@ inline-стиля в разметке).
 редактор шаблонов (F6), §2.7 селектор целей (F7), §2.9 окно 200k→131k (F9), §2.8 маршрутизация
 на свободный узел (F8). Скрытие групп полей вариантов (`syncModeFromServer` →
 `updateVariantSections`) уйдёт вместе со сносом «режимов» из UI — это §7 соседнего плана
-`2026-11-19-webui-pages-and-setup.md` (решение владельца: «режимы сносим»), отдельным коммитом.
+`docs/plans/archive/2026-11-19-webui-pages-and-setup.md` (решение владельца: «режимы сносим»), отдельным коммитом.
 
 **Проверки.** Статические: `webui/tests/settings-width-and-nav-dedup-r513.test.js` (5),
 `webui/tests/router-r513.test.js` (8), `webui/tests/settings-form-guard-r513.test.js` (10) —
@@ -9313,7 +9313,7 @@ Playwright + установленный Edge; встроенный chromium в �
 (6 618), «Виртуальные модели» (305), «Состояние» (904) отображаются И остаются видимыми после
 перезагрузки + 3 с; клик по пункту открывает секцию (`active` у секции и пункта).
 
-**Решения (зафиксированы в `docs/plans/2026-11-19-webui-pages-and-setup.md`, §9):**
+**Решения (зафиксированы в `docs/plans/archive/2026-11-19-webui-pages-and-setup.md`, §9):**
 «Виртуальные модели» остаются отдельной страницей (ссылка работает, содержимое не
 дублируется в SPA); «Здоровье» остаётся под именем «Состояние» (срез данных другой, чем у
 «Диагностики»); `rpc-status.html`/`tp-pipeline.html` — только по прямому URL, их судьба
@@ -9778,7 +9778,7 @@ key_length 256). Таблица удалена; байты на элемент �
 балансера и cppworker — сделаю вместе с S2b/S3, чтобы не гонять CUDA-сборку дважды).
 ## [0.7.302 - R497 (продолжение): пункты на отдельные страницы открываются, «Здоровье» → «Состояние», 2026-11-19]
 
-Продолжение разбора WebUI (§4.2 и §4.5 аудита `docs/plans/2026-11-19-webui-pages-and-setup.md`).
+Продолжение разбора WebUI (§4.2 и §4.5 аудита `docs/plans/archive/2026-11-19-webui-pages-and-setup.md`).
 
 **Живой дефект §4.2.** `App.setupNavigation` (`app-listeners.js:81-89`) вешал на
 КАЖДЫЙ `.nav-item` безусловный `preventDefault()` + `switchPage(data-page)`. Для
@@ -9807,7 +9807,7 @@ key_length 256). Таблица удалена; байты на элемент �
 ## [0.7.301 - R497: сайдбар не теряет «Диагностику», «Справку и шаблоны» и служебные страницы, 2026-11-19]
 
 Живое наблюдение владельца: «страницы на краткий миг появляются и пропадают —
-видно только при обновлении со сбросом кэша». Аудит `docs/plans/2026-11-19-webui-pages-and-setup.md`
+видно только при обновлении со сбросом кэша». Аудит `docs/plans/archive/2026-11-19-webui-pages-and-setup.md`
 §4.1 назвал причину по строкам: `SettingsUI.updateVariantSections(mode)` прячет
 КАЖДЫЙ `.nav-item`, которого нет в списке своей копии `navMap`, а копий было
 **пять**, и ни в одной не было `diagnostics`, `reference`, `health`,
@@ -10331,7 +10331,7 @@ balancer/api/cppworker — зелёные; WebUI 108/108 наборов, `i18n_d
 ## [0.7.292 - второй стенд: точные токены без калибровки, честный bridge_info, перезагрузка не поверх живого хода, предупреждение о противоречии профиля, 2026-11-17]
 
 Четыре оставшихся пункта разбора архива второго стенда
-(`docs/plans/2026-11-17-second-stand-fixes-r493.md`). Каждый — с тестом и
+(`docs/plans/archive/2026-11-17-second-stand-fixes-r493.md`). Каждый — с тестом и
 мутационным прогоном.
 
 - **Точный подсчёт токенов больше не зависит от калибровки.**
@@ -10529,7 +10529,7 @@ window is 180224 and cannot grow right now (active streams=1…)». 184296 =
 - Тесты: `window_serve_as_is_r447_test.go` (живой регресс 180224/180200 и
   200000/180224, короткий промпт при окне 2048, паритет с единым решением и с
   вердиктом R301, blocker R288). Мутации: снятие правки в каждом из четырёх мест
-  роняет свой тест (вывод — в `docs/plans/2026-11-17-window-growth-unification.md`).
+  роняет свой тест (вывод — в `docs/plans/archive/2026-11-17-window-growth-unification.md`).
 - Полный `go test -tags llama_stub ./internal/balancer/ -count=1` — зелёный.
 - **Не проверено живьём:** перезагрузка под рост по-прежнему опирается на ОЦЕНКУ
   промпта, когда токенизатор не успел (R473/R493 это смягчают повтором). Запрос
@@ -10787,7 +10787,7 @@ generic-путь последним; на каждом шаге — поведе
 
 ### Оценка: Qwen3.8-27B-FP8 на втором стенде (2×A10 24 GB + 2×8 GB)
 
-Документ: `docs/plans/2026-11-15-qwen38-27b-fp8-second-stand.md` (оценка, НЕ
+Документ: `docs/plans/archive/2026-11-15-qwen38-27b-fp8-second-stand.md` (оценка, НЕ
 замер FP8-файла).
 
 - **FP8 на A10 не ускоряется:** нативное FP8-ядро требует Ada+
@@ -15807,7 +15807,7 @@ stdout контейнера — `docker logs` работает как раньш
 `run-checks.ps1` — зелёный.
 
 **7. Заодно починена документация.** В `CHANGELOG.md` и
-`docs/plans/2026-10-16-session-report.md` восстановлены символы, съеденные при записи из
+`docs/plans/archive/2026-10-16-session-report.md` восстановлены символы, съеденные при записи из
 PowerShell: 28 «голых» CR (ломали строки и съедали букву `r` — отсюда `pc-node` вместо
 `rpc-node`) и 20 управляющих байтов (NUL/BEL/BS/VT/TAB — исчезнувшая обратная кавычка
 вместе со следующей буквой). Восстановление однозначное: `0x07`→`` `a ``, `0x08`→`` `b ``,
@@ -16329,7 +16329,7 @@ reach=True\. Роль снята — узел погашен. Стенд ост�
 **3. Нерешённое на доноре: авто-логин после перезагрузки.** Keepalive работает только
 при залогиненной сессии; `AutoAdminLogon` на доноре не выставлен. Включение требует
 ПАРОЛЯ пользователя, поэтому оставлено владельцу машины (шаги — в
-`docs/plans/2026-10-16-session-report.md`, §13).
+`docs/plans/archive/2026-10-16-session-report.md`, §13).
 
 **4. Правда об арках imageworker.** Заявленное в 0.7.142 «образ под три карты» **не
 было выполнено фактически**: `.env` содержал `IMAGE_WORKER_CUDA_ARCH=75;86;120`, но
@@ -23133,7 +23133,7 @@ max 13.3%», «GPU Утилизация: min 40.0% / max 40.0%».
 
 ### ℹ️ Что НЕ удалено и почему
 
-`docker-compose.agent.gpu.yml` и `docker-compose.cppworker-remote.yml` не проходят
+`docker-compose.agent.gpu.yml` и `examples/docker-compose.cppworker-remote.yml` не проходят
 `compose config` **в одиночку** по замыслу: первый — оверлей к `agent.yml`
 (`-f docker-compose.agent.yml -f docker-compose.agent.gpu.yml`, так его и зовёт
 `scripts/deploy-agent-docker.ps1`), второй требует заданного `BALANCER_URL`. Оба
@@ -23402,7 +23402,7 @@ cppworker не пострадал, потому что его агентская
   игнорировал оператора, тогда как `BALANCER_TOKEN` его читает — установка
   `CPPWORKER_BALANCER_TOKEN` в `.env` дала бы 401 (балансер авторизуется одним
   токеном, воркер ждёт другой). Теперь самоссылка, как у `SDWORKER_BALANCER_TOKEN`.
-- В `docker-compose.cppworker-with-agent.yml` — `AGENT_PUBLIC_PORT` читал
+- В `examples/docker-compose.cppworker-with-agent.yml` — `AGENT_PUBLIC_PORT` читал
   `AGENT_PORT` того же сервиса, из-за чего операторский `AGENT_PUBLIC_PORT`
   игнорировался.
 
@@ -27115,7 +27115,7 @@ llama.cpp-стенде счётчик всегда был нулевым, хот
 ### 🐛 Хвосты P4: health-статус, усыновление реплик по всем метрикам, честный обход копий
 
 Четыре дефекта, найденных нагрузочным стендом P4 (отчёт
-`docs/plans/2026-09-25-placement-p4-load-kpi.md`), закрыты.
+`docs/plans/archive/2026-09-25-placement-p4-load-kpi.md`), закрыты.
 
 **1. Heartbeat агента больше не владеет health-статусом бэкенда**
 
@@ -27179,7 +27179,7 @@ a/b/a, приоритет наименее загруженного), `internal/
 
 Нагрузочный стенд (2×cppworker на одной RTX 3070, стратегия `replicated`)
 вскрыл три дефекта — они закрыты в этом же раунде; полный отчёт с таблицами:
-`docs/plans/2026-09-25-placement-p4-load-kpi.md`.
+`docs/plans/archive/2026-09-25-placement-p4-load-kpi.md`.
 
 **1. Группа репликации усыновляет уже загруженные копии**
 
@@ -28337,7 +28337,7 @@ Min floor = `cap/10` (вместо hardcoded 3min) — позволяет unit-�
 - `deployments/.env.bundled-with-agent.example`: +3 ENV + Round 35c notes
 - `deployments/docker-compose.cppworker-bundled-with-agent.yml`:
   +3 env vars + image tag r35 → r35c
-- `docs/plans/round-35c-env-tunable-polling.md` (NEW, 12KB): полный план
+- `docs/plans/archive/round-35c-env-tunable-polling.md` (NEW, 12KB): полный план
 
 **Image**: `ollama-legion/balancer:cppworker-bundled-r35c` (61.6MB, SHA
 `b5d19ab5759b`). Built 2026-08-13 11:00 UTC.
@@ -28376,7 +28376,7 @@ default cap. Для 70B+ моделей поднять `MAX_WAIT=1800`.
 Три связанных бага, все исправлены в cppworker image
 `gpu-86-abort-r35` (3.86GB) + balancer image
 `cppworker-bundled-r35` (61.6MB). Полный план — в
-[`docs/plans/round-35-cppworker-bundled-r35.md`](docs/plans/round-35-cppworker-bundled-r35.md).
+[`docs/plans/archive/round-35-cppworker-bundled-r35.md`](docs/plans/archive/round-35-cppworker-bundled-r35.md).
 
 1. **Reload→Load fallback** (Round 35 main, commit `df7962e`):
    - `internal/balancer/nctx_reload_handlers.go:786` — async reload path
@@ -28412,7 +28412,7 @@ default cap. Для 70B+ моделей поднять `MAX_WAIT=1800`.
 
 ### 📚 Документация
 
-- `docs/plans/round-35-cppworker-bundled-r35.md` (NEW) — полный план с 9
+- `docs/plans/archive/round-35-cppworker-bundled-r35.md` (NEW) — полный план с 9
   reusable cross-project patterns
 - `docs/plans/README.md` (UPDATED) — Round 35 row добавлен, roadmap обновлён
 - `README.md` (UPDATED) — v0.5.22 entry в "Что нового" + architecture diagram
@@ -30150,7 +30150,7 @@ GitHub UI. **Все остальные CI scripts (`check-runner.ps1`, `setup-ru
 - **Example IP в demo data**: `10.0.0.50/55` в `cmd/monitor/monitor.html`
   и `webui/js/monitor/api.js` гармонизированы с `192.0.2.100` (используется
   в остальных записях) → `192.0.2.50/55`.
-- **Test fixtures**: `10.0.0.1` в `docs/plans/pre-existing-test-failures.md`,
+- **Test fixtures**: `10.0.0.1` в `docs/plans/archive/pre-existing-test-failures.md`,
   `10.99.99.99` в `scripts/cline_routing_test.py` → RFC5737.
 - **nctxReload harmonized**: `config/config.example.json` приведён к
   значениям из `config/config.json` и `.env.bundled-full` (131072/120,
@@ -30209,7 +30209,7 @@ GitHub UI. **Все остальные CI scripts (`check-runner.ps1`, `setup-ru
 - `scripts/run-setup-runner-elevated.ps1` — убран реальный PAT
 - `cmd/monitor/monitor.html` — `10.0.0.50` → `192.0.2.50`
 - `webui/js/monitor/api.js` — `10.0.0.55/50` → `192.0.2.55/50`
-- `docs/plans/pre-existing-test-failures.md` — `10.0.0.1` → `192.0.2.1`
+- `docs/plans/archive/pre-existing-test-failures.md` — `10.0.0.1` → `192.0.2.1`
 - `scripts/cline_routing_test.py` — `10.99.99.99` → `192.0.2.99`
 - `scripts/start-bundled-full.ps1` — пофикшен путь копирования .env.example
 - `config/config.example.json` — nctxReload 131072/120 (harmonized)
@@ -30384,7 +30384,7 @@ header. В проде между клиентом и cppworker должен бы
 - **new** `cmd/cppworker/user_id.go` — `getUserID` + `sanitizeUserID`
 - **new** `cmd/cppworker/user_id_test.go` — 4 unit tests (12 sub-tests для sanitize)
 - **new** `cmd/cppworker/handlers_user.go` — `handleInferUsers`
-- **new** `docs/plans/round-18-p0.3-user-parallel.md` — план
+- **new** `docs/plans/archive/round-18-p0.3-user-parallel.md` — план
 - `internal/cppbackend/config.go` — `MaxParallelPerUser` field + env loading + default
 - `internal/cppbackend/backend.go` — `userTracker` field + `NewUserTracker()` init + `UserTracker()` accessor
 - `cmd/cppworker/handlers_chat.go` — admission в `handleChat`
@@ -30459,7 +30459,7 @@ None. Полностью backward-compatible.
 
 ## [0.5.4 — 2026-08-03]
 
-MINOR-релиз. **Round 22 — общий аудит полноты проброса Ollama API** (docs/plans/round-22-balancer-general-audit.md).
+MINOR-релиз. **Round 22 — общий аудит полноты проброса Ollama API** (docs/plans/archive/round-22-balancer-general-audit.md).
 
 Закрывает 12 ранее необнаруженных багов в пробросе Ollama/OpenAI API до llama.cpp бэкендов:
 read/mgmt endpoints зависали на 10-60s, `/v1/embeddings` не работал, unsupported endpoints
@@ -30522,7 +30522,7 @@ read/mgmt endpoints зависали на 10-60s, `/v1/embeddings` не рабо
 - `cmd/cppworker/handlers_openai.go` — handleV1Embeddings extensions (batch + load)
 - `cmd/cppworker/handlers_embeddings.go` — cleanup (убран handleOpenAIEmbeddings)
 - `cmd/cppworker/router.go` — убран duplicate registration
-- `docs/plans/round-22-balancer-general-audit.md` — обновлён до "Closed" статуса
+- `docs/plans/archive/round-22-balancer-general-audit.md` — обновлён до "Closed" статуса
 
 ### ⚠️ Breaking changes
 
@@ -32354,7 +32354,7 @@ push/PR ──┬──► [self-hosted Windows] ──┐
 - `only-new-issues: true` означает, что pre-existing lint warnings не валят CI,
   но новый код должен проходить чисто. Это стандартная практика для устаревших проектов.
 
-**Refs:** docs/plans/2026-q3-roadmap.md §7.1, docs/plans/2026-q3-production-ready-plan.md §5 (P.4)
+**Refs:** docs/plans/archive/2026-q3-roadmap.md §7.1, docs/plans/2026-q3-production-ready-plan.md §5 (P.4)
 **Files:** 2 new + 1 modified, +275 LOC, 0 Go-tests
 **Branch:** feature/7.1-github-actions (от feature/7.1a-self-hosted-runner)
 
@@ -32386,7 +32386,7 @@ Windows-специфичные тесты (`internal/agent/nvml_unix.go` build t
   метки и их использование, безопасность (3 стратегии защиты от supply-chain атак),
   обслуживание (обновление runner'а, логи, очистка диска, удаление), troubleshooting
   (5 типичных проблем), дальнейшее развитие (TODO: ephemeral Docker runner).
-- `docs/plans/2026-q3-roadmap.md` — добавлена строка `7.1a | Self-hosted CI runner` (0.5–1 день)
+- `docs/plans/archive/2026-q3-roadmap.md` — добавлена строка `7.1a | Self-hosted CI runner` (0.5–1 день)
   в секцию `## 7. CI/CD и тестирование`. Обновлён `## 7.1` — ссылка на self-hosted runner
   с fallback на GitHub-hosted.
 - `docs/plans/2026-q3-production-ready-plan.md` — добавлен раздел «Предусловие — 7.1a Self-hosted
@@ -32407,7 +32407,7 @@ Windows-специфичные тесты (`internal/agent/nvml_unix.go` build t
 4. ✅ Устанавливает как Windows service, автозапуск при загрузке.
 5. ✅ `scripts/check-runner.ps1` — 6 секций диагностики, exit codes 0/1/2.
 6. ✅ `docs/development/ci-self-hosted-runner.ru.md` — 180 LOC, 5 troubleshooting секций, TODO список.
-7. ✅ `docs/plans/2026-q3-roadmap.md` §7.1a — задача задокументирована с оценкой.
+7. ✅ `docs/plans/archive/2026-q3-roadmap.md` §7.1a — задача задокументирована с оценкой.
 8. ✅ `docs/plans/2026-q3-production-ready-plan.md` §5 — P.4 ссылается на 7.1a как блокирующую.
 9. ✅ `README.md` — CI badge + quick-start команды для setup/check.
 10. ✅ Текущая машина готова: Go 1.25.4, Docker 29.5.3, persistent cache работает.
@@ -33642,23 +33642,23 @@ llama_cpp бэкендов кластера. До этой сессии:
 показала, что файл `webui/js/modules/cocoindex.js` **физически отсутствует**
 в проекте (не существует в git, не упоминается в `webui/index.html` или других
 модулях). Термин «cocoindex» в проекте относится к **серверному MCP-сервису**
-(`deployments/docker-compose.cocoindex.yml`, образ `cocoindex/cocoindex-code`),
+(`deployments/examples/docker-compose.cocoindex.yml`, образ `cocoindex/cocoindex-code`),
 а не к WebUI-модулю. Embeddings-функционал уже покрыт через OpenAI-совместимый
 `/v1/embeddings` endpoint в cppworker (`cmd/cppworker/handlers_embeddings.go`)
 и балансировщик (`internal/balancer/llamacpp_handlers_inference.go`).
 Задача закрыта как **not-applicable** — другие методы работы (прямой embeddings
 через балансировщик + cocoindex MCP-сервис для code-search) уже настроены.
-Описание roadmap оставлено для истории в `docs/plans/2026-q3-roadmap.md` (секция 1.1).
+Описание roadmap оставлено для истории в `docs/plans/archive/2026-q3-roadmap.md` (секция 1.1).
 
 **Изменения**:
-- `docs/plans/2026-q3-roadmap.md`:
+- `docs/plans/archive/2026-q3-roadmap.md`:
   - Секция 1.1 — добавлен warning-блок «⚠️ NOT APPLICABLE» с обоснованием.
   - Секция 9 (Месяц 1 Week 2) — помечен как SKIPPED, рекомендован переход к Models tab.
   - Секция 10 (Приоритеты) — PF-5/6/7 отмечены как ✅ DONE Session 13.
 
 ### Fixed (Roadmap Q3 — PF-5/PF-6/PF-7: закрытие pre-existing failures)
 
-**Задача**: из `docs/plans/2026-q3-roadmap.md` раздел 1.2–1.4 — три pre-existing
+**Задача**: из `docs/plans/archive/2026-q3-roadmap.md` раздел 1.2–1.4 — три pre-existing
 test failure в `tests/` оставались красными даже после Session 4:
 
 - **PF-5**: `TestOpenAIChat_HeaderTimeout_StillWorks` (timeout 10s при
@@ -33802,7 +33802,7 @@ curl -X POST -H "X-API-Token: $LB_TOKEN" -H "Content-Type: application/json" \
 5. `go test -tags llama_stub -count=1 ./internal/...` — все тесты
    зелёные.
 6. Pre-existing failures в `./tests/...` (PF-3, PF-4, PF-5, PF-6, PF-7)
-   задокументированы в `docs/plans/pre-existing-test-failures.md` и **не
+   задокументированы в `docs/plans/archive/pre-existing-test-failures.md` и **не
    связаны** с этим изменением.
 
 ### Bugfixes (Session 2 — большая модель на 20GB VRAM + обрыв стрима)
@@ -33985,7 +33985,7 @@ fallback на `n_ctx=4096`, либо ошибку.
     (`tests/first_byte_timeout_test.go:114`) — flaky test,
     `httptest.Server.Close()` зависает на `WaitGroup`. Требует
     `srv.CloseClientConnections()` перед `srv.Close()`.
-  Подробности в `docs/plans/pre-existing-test-failures.md` (секция «Обнаруженные
+  Подробности в `docs/plans/archive/pre-existing-test-failures.md` (секция «Обнаруженные
   pre-existing failures»).
 
 ### Техдолг (Session 1 — A-1, A-2, A-3)

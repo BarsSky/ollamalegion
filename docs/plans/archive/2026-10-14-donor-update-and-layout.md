@@ -58,7 +58,7 @@ SIGABRT: abort
 
 При этом в env RPC-узла стояло `CPPWORKER_LLAMA_BUILD=1d2869c6e` — **тот же, что у
 мастера**, хотя бинарник был из `r115b`. Отсюда ложное «версии совпадают»: гейт
-читает env образа, а не бинарник. Прав `docs/plans/2026-10-13-rpc-full-mode.md`:
+читает env образа, а не бинарник. Прав `docs/plans/archive/2026-10-13-rpc-full-mode.md`:
 проверять надо запуском.
 
 Сделано: образ мастера `ollama-legion/cppworker:gpu-rpc86-r116c` (сборка

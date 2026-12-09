@@ -1739,14 +1739,14 @@ either historical or highly specialized; always start with stack.
 | `docker-compose.bundled-full.yml` | bundled + Ollama + webui | historical |
 | `docker-compose.cppworker-bundled.yml` | cppworker + balancer + webui (without an agent) | working, but without GPU metrics |
 | `docker-compose.cppworker-bundled-with-agent.yml` | the same + an agent | **has variable-name defects**; superseded by stack |
-| `docker-compose.cppworker-with-agent.yml`, `…standalone.yml` | variants of the cppworker+agent pair | historical |
-| `docker-compose.cppworker-remote.yml` | cppworker+agent to an external balancer | working (see §3), but stack covers this too |
+| `examples/docker-compose.cppworker-with-agent.yml`, `examples/…standalone.yml` | variants of the cppworker+agent pair | historical |
+| `examples/docker-compose.cppworker-remote.yml` | cppworker+agent to an external balancer | working (see §3), but stack covers this too |
 | `docker-compose.cppworker.yml` | three cppworker variants by profiles: `cpu` (default), `gpu`, `stub` | working; `stub` had an empty `networks:` until 0.7.39 and the file did not parse |
 | `docker-compose.llama.cpp.yml`, `…llama.cpu.yml` | running the llama.cpp server without our worker | historical (used by `scripts/deploy-llama-remote.*`) |
 | `docker-compose.agent.yml` | starting only the agent (for Ollama backends) | working; in stack the same thing is `--profile legacy-agent` |
 | `docker-compose.agent.gpu.yml` | an **overlay** on `agent.yml` (host network, GPU limits) | not a standalone file: `-f docker-compose.agent.yml -f docker-compose.agent.gpu.yml` |
 | ~~`docker-compose.rpc.yml`~~ | the RPC coordinator (stage P2, stub) | **removed in R486**: the `rpcworker:0.1.0-stub` image was never built, so the file could not start. RPC nodes come up through the `rpc-node` profile from the cppworker image |
-| `docker-compose.cocoindex.yml` | the external cocoindex service | not part of the core |
+| `examples/docker-compose.cocoindex.yml` | the external cocoindex service | not part of the core |
 | `docker-compose.test-stub.yml` | a stub stand for tests (used by `playwright.config.js`) | test |
 | `docker-compose.fanout-test.yml` | a stand for checking request distribution | test (see `scripts/test-backend-fanout.ps1`) |
 

@@ -31,7 +31,7 @@
 > файл `webui/js/modules/cocoindex.js` **физически отсутствует** в проекте —
 > не существует в git, нет упоминаний в `webui/index.html` или других модулях.
 > Термин «cocoindex» в проекте относится к **серверному MCP-сервису**
-> (`deployments/docker-compose.cocoindex.yml`, образ `cocoindex/cocoindex-code`),
+> (`deployments/examples/docker-compose.cocoindex.yml`, образ `cocoindex/cocoindex-code`),
 > а не к WebUI-модулю. Embeddings-функционал уже покрыт через OpenAI-совместимый
 > `/v1/embeddings` endpoint в cppworker (`cmd/cppworker/handlers_embeddings.go`)
 > и балансировщик (`internal/balancer/llamacpp_handlers_inference.go`).
@@ -401,7 +401,7 @@ UI wizard (`webui/js/modules/cppworker-params.js`) уже расширяется
 ## 12. Связанные документы
 
 - `docs/plans/README.md` — текущий roadmap (R-1…R-7, Known Limitations).
-- `docs/plans/pre-existing-test-failures.md` — детальные pre-existing failures.
+- `docs/plans/archive/pre-existing-test-failures.md` — детальные pre-existing failures.
 - `docs/plans/archive/webui-gap-analysis.md` — полный gap-список по WebUI.
 - `docs/plans/archive/unfinished-code-audit.md` — TODO/FIXME/stub-список в коде.
 - `docs/plans/b8-tensor-parallelism-plan.md` — B8 (выполнен, для истории).

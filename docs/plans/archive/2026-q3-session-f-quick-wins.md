@@ -332,9 +332,9 @@ release** без известных TODO-фич для production-операто
 
 ## Связанные документы
 
-- [docs/plans/2026-q3-roadmap.md](2026-q3-roadmap.md) — главный roadmap (section 5).
-- [docs/plans/README.md](README.md) — общий статус (Models tab gaps ЗАКРЫТ, остались только UI/UX).
-- [docs/plans/2026-q3-production-ready-plan.md](2026-q3-production-ready-plan.md) — следующий этап (rpc_coordinator, virtual_router, real ggml, CI/CD).
+- [docs/plans/archive/2026-q3-roadmap.md](2026-q3-roadmap.md) — главный roadmap (section 5).
+- [docs/plans/README.md](../README.md) — общий статус (Models tab gaps ЗАКРЫТ, остались только UI/UX).
+- [docs/plans/2026-q3-production-ready-plan.md](../2026-q3-production-ready-plan.md) — следующий этап (rpc_coordinator, virtual_router, real ggml, CI/CD).
 
 ---
 
@@ -349,7 +349,7 @@ release** без известных TODO-фич для production-операто
 7. CHANGELOG.md — подсекция `### Added (Session F — UI/UX quick wins)`.
 8. Все 4 PR смержены в `integration/q3-w3-4`.
 
-**После Session F:** WebUI полностью готов к 1.0 release. Следующий этап — [production-ready план](2026-q3-production-ready-plan.md).
+**После Session F:** WebUI полностью готов к 1.0 release. Следующий этап — [production-ready план](../2026-q3-production-ready-plan.md).
 
 ---
 

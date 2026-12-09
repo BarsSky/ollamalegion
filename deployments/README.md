@@ -61,7 +61,8 @@ pwsh -File scripts/up-stack.ps1               # или: ./scripts/up-stack.sh
 | `docker-compose.agent.gpu.yml` | **оверлей** к `agent.yml`, не самостоятельный: `-f docker-compose.agent.yml -f docker-compose.agent.gpu.yml` |
 | `docker-compose.test-stub.yml` | стаб-стенд для тестов; им пользуется `playwright.config.js` |
 | `docker-compose.cppworker.yml` | ⚠️ не проходит `compose config` (пустой `networks:` у `cppworker-stub`) — исторический |
-| `docker-compose.full.yml`, `…bundled-full.yml`, `…cppworker-bundled*.yml`, `…cppworker-with-agent*.yml`, `…llama.*.yml`, `…rpc.yml`, `…cocoindex.yml` | исторические |
+| `docker-compose.full.yml`, `…bundled-full.yml`, `…cppworker-bundled*.yml`, `…llama.*.yml`, `…rpc.yml` | исторические |
+| `examples/docker-compose.*.yml` | документированные примеры сценариев (`cppworker-with-agent`, `…standalone`, `cppworker-remote`, `mediaworker`, `cocoindex`): на них ссылается только документация, поэтому они вынесены в [examples/](examples/README.md) — там же индексы и порядок запуска |
 
 ## Теги `latest` для локального стенда
 

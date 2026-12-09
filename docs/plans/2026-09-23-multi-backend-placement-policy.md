@@ -5,7 +5,7 @@
 нужен выбор llama.cpp RPC vs собственный B8.7) и P4 (нагрузочные KPI).
 **Автор:** сессия R66d
 **Связанные документы:** `docs/plans/b8-tensor-parallelism-plan.md` (TP: этапы B8.1-B8.9),
-`docs/plans/rpc-model-distribution-plan.md` (варианты B и C), `docs/plans/README.md`,
+`docs/plans/archive/rpc-model-distribution-plan.md` (варианты B и C), `docs/plans/README.md`,
 `docs/architecture/rpc-coordinator.ru.md`, `docs/architecture/backend-type-isolation.ru.md`
 **Связанный код:** `internal/balancer/placement.go` (R72: резолвер),
 `pkg/types/placement.go` (R72: конфиг и валидация),
@@ -379,7 +379,7 @@ else:
 
 **Факт по R80 (2026-09-25):** замеры на throwaway-стенде (2×cppworker на одной
 RTX 3070 8 ГБ, модель 2.33 ГБ, ctx 4096) — полный отчёт с таблицами и
-методикой: `docs/plans/2026-09-25-placement-p4-load-kpi.md`. Кратко:
+методикой: `docs/plans/archive/2026-09-25-placement-p4-load-kpi.md`. Кратко:
 
 * `single` (1 копия, `n_parallel=1`): 38.6 tok/s на запрос; 4 параллельных →
   33.5 tok/s aggregate, ожидание в очереди до 11.8 с; VRAM 4.6 ГБ;

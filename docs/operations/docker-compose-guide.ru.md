@@ -1,6 +1,6 @@
 # Docker Compose: руководство по файлам развёртывания
 
-В OllamaLegion используется **многофайловая** структура Docker Compose. Каждый файл отвечает за свой компонент или режим работы. Все файлы лежат в `deployments/`.
+В OllamaLegion используется **многофайловая** структура Docker Compose. Каждый файл отвечает за свой компонент или режим работы. Основные файлы лежат в `deployments/`, документированные примеры сценариев — в `deployments/examples/` (в таблицах ниже такие строки помечены префиксом `examples/`).
 
 ## Быстрая шпаргалка
 
@@ -13,9 +13,9 @@
 | `docker-compose.llama.cpp.yml` | CppWorker + Агент (llama.cpp, GPU) | Отдельный узел с llama.cpp вместо Ollama |
 | `docker-compose.llama.cpu.yml` | CppWorker + Агент (llama.cpp, CPU-only) | То же самое, но без GPU |
 | `docker-compose.cppworker.yml` | Только CppWorker (CPU/GPU/STUB) | Изолированный запуск cppworker с профилями |
-| `docker-compose.cppworker-with-agent.yml` | CppWorker + Agent (sidecar) | Sidecar к существующему балансеру; agent регистрирует бэкенд |
-| `docker-compose.cppworker-with-agent.standalone.yml` | Balancer + WebUI + CppWorker + Agent | Полный самодостаточный стек с парой cppworker+agent |
-| `docker-compose.cocoindex.yml` | CocoIndex (поисковый сервис) | Специфичный компонент |
+| `examples/docker-compose.cppworker-with-agent.yml` | CppWorker + Agent (sidecar) | Sidecar к существующему балансеру; agent регистрирует бэкенд |
+| `examples/docker-compose.cppworker-with-agent.standalone.yml` | Balancer + WebUI + CppWorker + Agent | Полный самодостаточный стек с парой cppworker+agent |
+| `examples/docker-compose.cocoindex.yml` | CocoIndex (поисковый сервис) | Специфичный компонент |
 
 ---
 
@@ -336,7 +336,7 @@ llama-net (bridge):
 
 ## 4.1. Sidecar-стек: cppworker + agent (cppworker-with-agent)
 
-Если у вас уже развёрнут балансировщик OllamaLegion (через `docker-compose.yml` или `docker-compose.cppworker-bundled.yml`), и вы хотите добавить к нему llama.cpp-узел как sidecar-пару «cppworker + agent» — используйте `docker-compose.cppworker-with-agent.yml`. Этот стек — **минималистичная альтернатива** `docker-compose.llama.cpp.yml` с упором на тесную связку cppworker и agent в одной compose-сети.
+Если у вас уже развёрнут балансировщик OllamaLegion (через `docker-compose.yml` или `docker-compose.cppworker-bundled.yml`), и вы хотите добавить к нему llama.cpp-узел как sidecar-пару «cppworker + agent» — используйте `examples/docker-compose.cppworker-with-agent.yml`. Этот стек — **минималистичная альтернатива** `docker-compose.llama.cpp.yml` с упором на тесную связку cppworker и agent в одной compose-сети.
 
 ### Шаг 1: Подготовка
 
@@ -370,7 +370,7 @@ AGENT_PORT=18032
 
 ```powershell
 $env:DOCKER_BUILDKIT=0
-docker compose -f docker-compose.cppworker-with-agent.yml `
+docker compose -f examples/docker-compose.cppworker-with-agent.yml `
   --env-file .env.cppworker-agent up -d --build
 ```
 
@@ -405,10 +405,10 @@ cppworker-agent-net (bridge):
 
 ### Альтернативный standalone-стек
 
-Если у вас **нет** существующего балансировщика и вы хотите self-contained стек `balancer + webui + cppworker + agent` в одном `docker compose` — используйте `docker-compose.cppworker-with-agent.standalone.yml`. Он поднимает все четыре сервиса и связывает их в две bridge-сети (`balancer-net` + `cppworker-agent-net`). Используется тот же `CPPWORKER_REGISTER_DISABLE=true` для предотвращения дубликатов бэкендов.
+Если у вас **нет** существующего балансировщика и вы хотите self-contained стек `balancer + webui + cppworker + agent` в одном `docker compose` — используйте `examples/docker-compose.cppworker-with-agent.standalone.yml`. Он поднимает все четыре сервиса и связывает их в две bridge-сети (`balancer-net` + `cppworker-agent-net`). Используется тот же `CPPWORKER_REGISTER_DISABLE=true` для предотвращения дубликатов бэкендов.
 
 ```powershell
-docker compose -f docker-compose.cppworker-with-agent.standalone.yml `
+docker compose -f examples/docker-compose.cppworker-with-agent.standalone.yml `
   --env-file .env.cppworker-standalone up -d --build
 # WebUI: http://localhost:18083
 # Backend cppworker-gpu-standalone появится автоматически с hasAgent=true

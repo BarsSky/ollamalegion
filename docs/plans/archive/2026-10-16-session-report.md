@@ -290,11 +290,11 @@ em-dash в `webui/css/components.css`. Исправлено, `internal/api` сн
 8. **Плавающие тесты под полной нагрузкой** (в изоляции проходят): `cmd/sdworker`
    `TestR120_JobPoll_URLModeHasNoBase64` и `internal/sdbackend`
    `TestHFManager_DeletePartialBundleFileRemovesTemp`. Тот же класс, что задача #4
-   в `docs/plans/pre-existing-test-failures.md`. Последний полный прогон после R133 —
+   в `docs/plans/archive/pre-existing-test-failures.md`. Последний полный прогон после R133 —
    зелёный по всем пакетам.
 9. **Старые планы ссылаются на `ol-rpc-local:50053`** как на локальный RPC-узел;
-   контейнер удалён, документы устарели (`docs/plans/2026-10-14-handoff-r115-r116.md`,
-   `docs/plans/2026-10-14-donor-update-and-layout.md`).
+   контейнер удалён, документы устарели (`docs/plans/archive/2026-10-14-handoff-r115-r116.md`,
+   `docs/plans/archive/2026-10-14-donor-update-and-layout.md`).
 
 ---
 

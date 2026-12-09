@@ -1189,8 +1189,8 @@ docker exec <agent-container> nvidia-smi
 
 | Сценарий | Compose |
 |---|---|
-| Sidecar к существующему балансеру | `deployments/docker-compose.cppworker-with-agent.yml` |
-| Standalone (всё-в-одном) | `deployments/docker-compose.cppworker-with-agent.standalone.yml` |
+| Sidecar к существующему балансеру | `deployments/examples/docker-compose.cppworker-with-agent.yml` |
+| Standalone (всё-в-одном) | `deployments/examples/docker-compose.cppworker-with-agent.standalone.yml` |
 
 Подробнее про архитектуру poller vs agent, legacy `BackendType=""` и все сценарии troubleshooting — в [`cppworker-metrics-collection.md`](../api/cppworker-metrics-collection.ru.md).
 

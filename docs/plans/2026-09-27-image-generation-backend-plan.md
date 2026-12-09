@@ -2,7 +2,7 @@
 
 > **Дата:** 2026-09-27 (rev. 2 — учтены данные исследования `docs/archive/research/sdcpp-lowvram-integration.ru.md`)
 > **Статус:** proposal (код не менялся; разведка выполнена чтением)
-> **Связанные документы:** [`research-sdcpp-lowvram-integration.md`](../archive/research/sdcpp-lowvram-integration.ru.md) (детальные замеры, флаги, размеры моделей), [`backend-type-isolation.md`](../architecture/backend-type-isolation.ru.md), [`round-22-balancer-general-audit.md`](round-22-balancer-general-audit.md), [`2026-09-23-multi-backend-placement-policy.md`](2026-09-23-multi-backend-placement-policy.md), [`2026-09-25-memory-fit-subsystem.md`](2026-09-25-memory-fit-subsystem.md), [`.clinerules`](../../.clinerules) §3, §6, §7, §9
+> **Связанные документы:** [`research-sdcpp-lowvram-integration.md`](../archive/research/sdcpp-lowvram-integration.ru.md) (детальные замеры, флаги, размеры моделей), [`backend-type-isolation.md`](../architecture/backend-type-isolation.ru.md), [`archive/round-22-balancer-general-audit.md`](archive/round-22-balancer-general-audit.md), [`2026-09-23-multi-backend-placement-policy.md`](2026-09-23-multi-backend-placement-policy.md), [`2026-09-25-memory-fit-subsystem.md`](2026-09-25-memory-fit-subsystem.md), [`.clinerules`](../../.clinerules) §3, §6, §7, §9
 
 ---
 

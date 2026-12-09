@@ -1772,14 +1772,14 @@ curl -s -D - -o /dev/null ... http://127.0.0.1:18080/api/chat | grep -i x-backen
 | `docker-compose.bundled-full.yml` | bundled + Ollama + webui | исторический |
 | `docker-compose.cppworker-bundled.yml` | cppworker + balancer + webui (без агента) | рабочий, но без метрик GPU |
 | `docker-compose.cppworker-bundled-with-agent.yml` | то же + агент | **есть дефекты имён переменных**; заменён на stack |
-| `docker-compose.cppworker-with-agent.yml`, `…standalone.yml` | варианты пары cppworker+agent | исторические |
-| `docker-compose.cppworker-remote.yml` | cppworker+agent к внешнему балансеру | рабочий (см. п. 3), но stack покрывает и это |
+| `examples/docker-compose.cppworker-with-agent.yml`, `examples/…standalone.yml` | варианты пары cppworker+agent | исторические |
+| `examples/docker-compose.cppworker-remote.yml` | cppworker+agent к внешнему балансеру | рабочий (см. п. 3), но stack покрывает и это |
 | `docker-compose.cppworker.yml` | три варианта cppworker по профилям: `cpu` (по умолчанию), `gpu`, `stub` | рабочий; у `stub` до 0.7.39 был пустой `networks:` и файл не парсился |
 | `docker-compose.llama.cpp.yml`, `…llama.cpu.yml` | запуск llama.cpp-сервера без нашего воркера | исторические (используются `scripts/deploy-llama-remote.*`) |
 | `docker-compose.agent.yml` | запуск только агента (для Ollama-бэкендов) | рабочий; в stack то же самое — `--profile legacy-agent` |
 | `docker-compose.agent.gpu.yml` | **оверлей** к `agent.yml` (host-сеть, лимиты GPU) | не самостоятельный файл: `-f docker-compose.agent.yml -f docker-compose.agent.gpu.yml` |
 | ~~`docker-compose.rpc.yml`~~ | RPC-координатор (этап P2, stub) | **удалён в R486**: образ `rpcworker:0.1.0-stub` не собирался, файл не мог подняться. RPC-узлы поднимаются профилем `rpc-node` из образа cppworker |
-| `docker-compose.cocoindex.yml` | внешний сервис cocoindex | не относится к ядру |
+| `examples/docker-compose.cocoindex.yml` | внешний сервис cocoindex | не относится к ядру |
 | `docker-compose.test-stub.yml` | стаб-стенд для тестов (им пользуется `playwright.config.js`) | тестовый |
 | `docker-compose.fanout-test.yml` | стенд проверки распределения запросов | тестовый (см. `scripts/test-backend-fanout.ps1`) |
 

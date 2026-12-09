@@ -14,7 +14,7 @@
 - ⏳ Bulk operations (опционально, ~2-3ч)
 - ⏳ Loaded models counter в Dashboard (опционально, ~1ч)
 
-**Roadmap reference:** `docs/plans/2026-q3-roadmap.md`, section 2.2, line 85:
+**Roadmap reference:** `docs/plans/archive/2026-q3-roadmap.md`, section 2.2, line 85:
 > **Model details panel** — модальное окно с полной метадатой модели
 > (size, quantization, family, parameters, expiresAt, digest).
 > Файлы: `webui/js/modules/renderers.js`, `webui/index.html`. Оценка: 3–4 ч.

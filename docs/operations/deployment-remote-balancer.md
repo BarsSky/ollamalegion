@@ -12,7 +12,7 @@ The document answers two questions:
 
 | File | Purpose |
 |---|---|
-| `deployments/docker-compose.cppworker-remote.yml` | cppworker + agent backend, **connection to an external balancer** |
+| `deployments/examples/docker-compose.cppworker-remote.yml` | cppworker + agent backend, **connection to an external balancer** |
 | `deployments/.env.cppworker-remote.example` | Environment template: 3 required values + hardware parameters |
 | `deployments/docker-compose.fanout-test.yml` | Stand of **two** backends with a delay — to see the distribution |
 | `scripts/test-backend-fanout.ps1` | Sends N parallel requests and shows which backend served each one |
@@ -39,7 +39,7 @@ Connection diagram:
 **One place** — the `BALANCER_URL` environment variable of the **agent** service:
 
 ```yaml
-# deployments/docker-compose.cppworker-remote.yml → services.agent.environment
+# deployments/examples/docker-compose.cppworker-remote.yml → services.agent.environment
 - BALANCER_URL=${BALANCER_URL:?задайте BALANCER_URL=http://<хост-балансера>:18081}
 - BALANCER_TOKEN=${BALANCER_TOKEN:?задайте BALANCER_TOKEN}
 ```
@@ -79,7 +79,7 @@ compose files in the project historically contain names that the code **does not
 | `AGENT_MODE` | **`GPU_MODE`** | the GPU mode is detected automatically |
 | `AGENT_BACKEND_ID` | — (not read) | the backend id is taken from `AGENT_ID` |
 
-`docker-compose.cppworker-remote.yml` uses the **correct** names; it is worth checking
+`examples/docker-compose.cppworker-remote.yml` uses the **correct** names; it is worth checking
 this when copying blocks from other project files.
 
 ## 3. Startup order
@@ -88,7 +88,7 @@ this when copying blocks from other project files.
 cd deployments
 cp .env.cppworker-remote.example .env
 # fill in: BALANCER_URL, BALANCER_TOKEN, BACKEND_HOST (+ MODELS_DIR, image tags)
-docker compose -f docker-compose.cppworker-remote.yml up -d
+docker compose -f examples/docker-compose.cppworker-remote.yml --env-file .env up -d
 
 # check the registration (on the balancer):
 curl -H "X-API-Token: $BALANCER_TOKEN" http://<balancer>:18081/api/v1/backends

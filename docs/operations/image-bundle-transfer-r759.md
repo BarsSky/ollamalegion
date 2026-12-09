@@ -65,8 +65,8 @@ defined explicitly, not by silence.
 
 ## Related documents
 
-- [troubleshooting.ru.md](troubleshooting.ru.md) - general incident analysis.
-- [gpu-temperature-r757.ru.md](gpu-temperature-r757.ru.md) - temperature and
+- [troubleshooting.ru.md](troubleshooting.md) - general incident analysis.
+- [gpu-temperature-r757.ru.md](gpu-temperature-r757.md) - temperature and
   throttling (why generation is slow).
-- [repeated-answers-r758.ru.md](repeated-answers-r758.ru.md) - why the model answers
+- [repeated-answers-r758.ru.md](repeated-answers-r758.md) - why the model answers
   "the same thing".

@@ -1,7 +1,7 @@
 # History and logical repetitions (R864)
 
 Why the model starts repeating itself in long sessions and how the 2026-12-08
-release (R864) changed it. Russian original: [history-and-repetition.ru.md](history-and-repetition.ru.md).
+release (R864) changed it. Russian original: [history-and-repetition.ru.md](history-and-repetition.md).
 
 ## 1. How the prompt is assembled
 

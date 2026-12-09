@@ -60,7 +60,7 @@ nctx_reload: окно уже покрывает цель - перезагруз�
 Reading rule: `503` with `Retry-After` for a request whose requirement is already
 covered by the loaded window is a defect, not the norm. Regression test:
 `TestR864_WindowCoversTargetIsServedNot503`. The full analysis of "the model
-repeats the answer" causes - [history-and-repetition.ru.md](history-and-repetition.ru.md).
+repeats the answer" causes - [history-and-repetition.ru.md](history-and-repetition.md).
 
 ## Configuration
 
@@ -110,10 +110,10 @@ worker's response.
 
 - [context-numbers.ru.md](../architecture/context-numbers.ru.md) - where the
   window numbers come from.
-- [window-align-r494.ru.md](../architecture/window-align-r494.ru.md) - aligning the
+- [window-align-r494.ru.md](../architecture/window-align-r494.md) - aligning the
   windows of copies of one model.
 - [feature-switches.ru.md](../architecture/feature-switches.ru.md) - the switch
   registry (including `LB_NCTX_RELOAD_WAIT_SEC`).
-- [gpu-temperature-r757.ru.md](gpu-temperature-r757.ru.md) - why 89-90 °C and
+- [gpu-temperature-r757.ru.md](gpu-temperature-r757.md) - why 89-90 °C and
   `sw_power_cap` on the same stand made generation slow (2.5 tok/s), so the
   agent's prompt had time to grow between attempts.

@@ -65,8 +65,8 @@ and by clearing the gates.
 
 ## Related documents
 
-- [gpu-temperature-r757.ru.md](gpu-temperature-r757.ru.md) - temperature threshold
+- [gpu-temperature-r757.ru.md](gpu-temperature-r757.md) - temperature threshold
   and throttling (the second cause of slow generation).
-- [troubleshooting.ru.md](troubleshooting.ru.md) - general incident analysis.
+- [troubleshooting.ru.md](troubleshooting.md) - general incident analysis.
 - [model-tuning-reference.ru.md](model-tuning-reference.ru.md) - window, KV-cache,
   layers.

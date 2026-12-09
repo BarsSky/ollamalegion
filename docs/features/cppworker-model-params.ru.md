@@ -535,4 +535,4 @@ CPPWORKER_WRITE_TIMEOUT=1800  # 30 минут
 - [`runbook-tools.md`](../operations/runbook-tools.ru.md) — диагностика tools/tool_calls.
 - [`audit-2026-06.md`](../../.cline/audit-2026-06.md) — статус реализации.
 - [`../.clinerules`](../../.clinerules) §3–4 — рабочие правила для n_ctx/RAM fallback.
-- [`../docs/plans/README.md`](../plans/README.md) — roadmap (R-1…R-7).
+- [`../docs/plans/README.md`](../plans/README.ru.md) — roadmap (R-1…R-7).

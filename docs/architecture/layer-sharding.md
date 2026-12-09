@@ -507,7 +507,7 @@ nctx_reload: окно уже покрывает цель — перезагру�
 
 Reading rule: a `503` with `Retry-After` for a turn whose requirement is already
 covered by the loaded window is a defect, not normal behaviour. Waiting details —
-[../operations/nctx-reload-wait-serve-r771.ru.md](../operations/nctx-reload-wait-serve-r771.ru.md);
+[../operations/nctx-reload-wait-serve-r771.ru.md](../operations/nctx-reload-wait-serve-r771.md);
 the "logical repeats" walkthrough —
-[../operations/history-and-repetition.ru.md](../operations/history-and-repetition.ru.md).
+[../operations/history-and-repetition.ru.md](../operations/history-and-repetition.md).
 

@@ -65,10 +65,10 @@ consequence of all its work being a tool call.
 
 ## Related documents
 
-- [repeated-answers-r758.ru.md](repeated-answers-r758.ru.md) - repeated model
+- [repeated-answers-r758.ru.md](repeated-answers-r758.md) - repeated model
   answers (another class of defect).
-- [nctx-reload-wait-serve-r771.ru.md](nctx-reload-wait-serve-r771.ru.md) - why
+- [nctx-reload-wait-serve-r771.ru.md](nctx-reload-wait-serve-r771.md) - why
   some turns waited minutes due to window re-allocation.
-- [gpu-temperature-r757.ru.md](gpu-temperature-r757.ru.md) - why generation on the
+- [gpu-temperature-r757.ru.md](gpu-temperature-r757.md) - why generation on the
   same stand ran at 2.5 tok/s (overheat and `sw_power_cap`), making the hold
   silence look like a "hang".

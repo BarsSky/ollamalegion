@@ -76,7 +76,7 @@ Order of actions (from cheap to expensive):
 
 ## Related documents
 
-- [troubleshooting.ru.md](troubleshooting.ru.md) - the "worker hangs..." section.
+- [troubleshooting.ru.md](troubleshooting.md) - the "worker hangs..." section.
 - [model-tuning-reference.ru.md](model-tuning-reference.ru.md) - window, KV-cache,
   layers.
 - [balancing-guide.md](../architecture/balancing-guide.md) - what the balancer

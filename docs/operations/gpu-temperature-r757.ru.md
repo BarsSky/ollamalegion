@@ -78,5 +78,5 @@ NVML), а НЕ «троттлинга нет» — панель показыва
 - [troubleshooting.ru.md](troubleshooting.ru.md) — раздел «Воркер завис…».
 - [model-tuning-reference.ru.md](model-tuning-reference.ru.md) — окно, KV-cache,
   слои.
-- [balancing-guide.md](../architecture/balancing-guide.md) — на что балансер
+- [balancing-guide.md](../architecture/balancing-guide.ru.md) — на что балансер
   реально смотрит при выборе узла.

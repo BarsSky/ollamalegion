@@ -222,6 +222,9 @@ func TestR679_DeferredGrowthWaitsForForeignStream(t *testing.T) {
 	// Стрим закончился — рост исполняется на БОЛЬШУЮ заявку.
 	release()
 	p.drainDeferredGrowthR664("bk-1")
+	// R869: исполнение идёт через общий single-flight reload'а (reloadDedup),
+	// поэтому перезагрузка асинхронна — ждём её, как и в первом тесте (R741).
+	waitReloadsR679(t, w, 1)
 	if n := w.count(); n != 1 {
 		t.Fatalf("перезагрузок %d после освобождения узла, want 1", n)
 	}

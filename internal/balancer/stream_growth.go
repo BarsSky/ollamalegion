@@ -78,7 +78,12 @@ type streamGrowthPlanR493 struct {
 	Note   string // пояснение для лога, когда роста просто не нужно
 	Refuse string // причина ОТКАЗА, когда рост нужен, но невозможен
 	Target int    // окно НА КЛИЕНТА, до которого растим
-	Grow   bool
+	// Ceiling — потолок окна НА КЛИЕНТА, если он ИЗВЕСТЕН и именно он мешает
+	// росту (R869). Нужен, чтобы отказ был терминальным (413 с числами), а не
+	// «повторите позже»: окно выше известного потолка не вырастет никогда, и
+	// повтор только снова запускал загрузку-пустышку (A10-126: 43/64 слоя).
+	Ceiling int
+	Grow    bool
 }
 
 // streamGrowthCheckR385 — можно ли поднять модель под нужное окно ради
@@ -148,12 +153,31 @@ func (p *Proxy) streamGrowthPlanR385(backendID, model string, needed int) stream
 	ceilingTotal := p.physicalNumCtxCeiling(model, backendID)
 	slots := p.loadedSlotsNCtx(backendID, model)
 	ceiling := derivedWindowCapR466(ceilingTotal, slots)
+	// R869: потолок, который воркер УЖЕ применил, — тоже предел.
+	//
+	// ЖИВОЙ ДЕФЕКТ (A10-126). Воркер поднял модель с окном меньше запрошенного
+	// (гейт памяти: 43/64 слоя на GPU, остальное на CPU). Балансер это окно не
+	// запоминал, следующий запрос снова планировал рост, и каждый ход повторялся
+	// цикл «загрузка → 503 → загрузка». Потолок из R856 знает факт — учитываем
+	// его тем же способом, что и физический: на клиента, а не суммарно.
+	if cappedTotal, ok := p.nctxCappedFor(backendID, model); ok && cappedTotal > 0 {
+		cappedPerClient := derivedWindowCapR466(cappedTotal, slots)
+		if cappedPerClient > 0 && (ceiling <= 0 || cappedPerClient < ceiling) {
+			logger.Get().Infow("R869: потолок роста окна урезан фактическим окном воркера",
+				"backend", backendID, "model", model,
+				"worker_applied_total_n_ctx", cappedTotal,
+				"ceiling_per_client_before", ceiling, "ceiling_per_client_after", cappedPerClient)
+			ceiling = cappedPerClient
+			ceilingTotal = cappedTotal
+		}
+	}
 	loaded := p.loadedPerSeqNCtx(backendID, model)
 	target, grow := growthTargetR493(needed, loaded, ceiling)
 	if !grow {
 		if ceiling > 0 && needed > ceiling {
-			return refuse(fmt.Sprintf("нужно %d на клиента, потолок на клиента %d (суммарный потолок %d, слотов %d)",
-				needed, ceiling, ceilingTotal, normalizedSlotsR504(slots)))
+			return streamGrowthPlanR493{Ceiling: ceiling, Refuse: fmt.Sprintf(
+				"нужно %d на клиента, потолок на клиента %d (суммарный потолок %d, слотов %d)",
+				needed, ceiling, ceilingTotal, normalizedSlotsR504(slots))}
 		}
 		// Не отказ: выровненное нужное окно уже внутри загруженного. Именно этот
 		// случай в архиве 09:53 и перезагружал 27B ВНИЗ на 94–207 токенов.
@@ -222,6 +246,21 @@ func (p *Proxy) triggerStreamGrowthR385(backendID, model string, needed, targetP
 		logger.Get().Infow("R385: окно пересчитано в суммарное",
 			"backend", backendID, "model", model,
 			"per_client", targetPerClient, "slots", slots, "total", target)
+	}
+	// R869: рост на стриминге идёт через ТОТ ЖЕ single-flight, что и async-reload
+	// (reloadDedup), иначе три одновременных клиента запускали ТРИ загрузки одной
+	// модели, воркер отменял предыдущие («model load aborted by user»), и не
+	// обслуживался ни один: в живом прогоне A10 три клиента получили 503, а в
+	// воркер ушли три POST /api/models/load подряд.
+	if p.nctxReload != nil {
+		if !p.nctxReload.StartModelReloadIfNotPending(backendID, model, func(_ *reloadEntry) {
+			p.executeAsyncReload(backendID, model, target, backend)
+		}) {
+			logger.Get().Infow("R385: перезагрузка уже идёт — переиспользуем её (R869 dedup)",
+				"backend", backendID, "model", model,
+				"needed_tokens", needed, "target_per_client", targetPerClient)
+		}
+		return
 	}
 	p.executeAsyncReload(backendID, model, target, backend)
 }

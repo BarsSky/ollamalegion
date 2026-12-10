@@ -328,6 +328,12 @@ func (p *Proxy) executeAsyncReload(backendID, modelName string, requestedNCtx in
 			"backend", backendID, "model", modelName,
 			"target_n_ctx", requestedNCtx,
 			"duration_ms", duration.Milliseconds())
+		// R869: 202 — работа только НАЧАТА. Раньше здесь был return, и заявка
+		// reloadDedup снималась сразу: второй запрос не видел перезагрузки и
+		// запускал вторую загрузку, R771 не мог дождаться, а фактическое окно
+		// не попадало в кэш (в кэш писалось ЦЕЛЕВОЕ значение). Теперь наблюдаем
+		// загрузку до конца: заявка живёт, факт окна записывается.
+		p.awaitAsyncReloadCompletionR869(backendID, modelName, originalTarget)
 		return
 	}
 	if resp.StatusCode != http.StatusOK {

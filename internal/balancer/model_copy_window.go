@@ -216,6 +216,38 @@ func (p *Proxy) modelCopyCoversWindow(backendID, modelName string, requestedNCtx
 	return perSeq >= requestedNCtx
 }
 
+// preferPlacementOverUnfitCopyR869 — если выбранная копия НЕ покрывает окно
+// клиента, спросить соседние узлы (R293), прежде чем растить окно на выбранном.
+//
+// ЖИВОЙ ДЕФЕКТ (A10-126). На узле-владельце модель загружена с окном меньше
+// запрошенного и физически больше не влезает (VRAM занята соседней моделью:
+// 43/64 слоя). Соседний узел свободен, файл модели у него есть, окно вмещает.
+// Балансер всё равно выбирал владельца — и отвечал 503 «окно не вырастет»,
+// хотя обслужить запрос было где.
+//
+// ПОЧЕМУ ОТДЕЛЬНАЯ ФУНКЦИЯ. Правило «выбранная копия не покрывает окно → ищи
+// размещение» должно быть ОДНО для всех путей выбора: llama.cpp-обработчики,
+// Ollama-поверхность (mixed mode) и резервный «живой опрос» (R303). До R869 оно
+// стояло только в одном месте (llama.cpp-путь, ветка кэша), а на Ollama-
+// поверхности и в живом опросе отсутствовало — один и тот же стенд вёл себя
+// по-разному в зависимости от того, какой поверхностью пришёл клиент.
+//
+// Возвращает выбранный узел: либо исходный (переезд не нужен/невозможен), либо
+// альтернативный, который загрузит модель с нужным окном.
+func (p *Proxy) preferPlacementOverUnfitCopyR869(model string, requestedNCtx int, chosen string) string {
+	if p == nil || chosen == "" || requestedNCtx <= 0 {
+		return chosen
+	}
+	if p.modelCopyCoversWindow(chosen, model, requestedNCtx) {
+		return chosen
+	}
+	if alt, reason := p.findPlacementOverReloadR293(model, requestedNCtx, chosen); alt != "" {
+		logPlacementOverReloadR293(model, chosen, alt, reason, requestedNCtx)
+		return alt
+	}
+	return chosen
+}
+
 // selectBackendPreferWindow — выбор бэкенда с учётом окна клиента: если среди
 // УЖЕ загруженных копий есть покрывающая запрос — берём её, иначе прежний путь.
 //
@@ -225,6 +257,9 @@ func (p *Proxy) modelCopyCoversWindow(backendID, modelName string, requestedNCtx
 func (p *Proxy) selectBackendPreferWindow(model string, bt types.BackendType, requestedNCtx int) string {
 	if p != nil && requestedNCtx > 0 && model != "" {
 		if id, why := p.selectModelCopyForWindow(model, requestedNCtx, nil, p.getAllowedTypesList(bt)); id != "" {
+			// R869: копия может НЕ покрывать окно — тогда сначала размещение на
+			// свободном узле, и только если его нет, рост на выбранном.
+			id = p.preferPlacementOverUnfitCopyR869(model, requestedNCtx, id)
 			logger.Get().Infow(i18n.T("balancer.model_copy_window.select_backend_info"),
 				"model", model, "backend", id, "requested_n_ctx", requestedNCtx, "reason", why)
 			return id
@@ -238,7 +273,9 @@ func (p *Proxy) selectBackendPreferWindow(model string, bt types.BackendType, re
 			logger.Get().Infow("R303: выбран узел с уже загруженной копией (живой опрос)",
 				"model", model, "backend", alt,
 				"loaded_per_seq", perSeq, "requested_n_ctx", requestedNCtx)
-			return alt
+			// R869: тот же вопрос, что и в ветке кэша — покрывает ли найденная
+			// живая копия окно; если нет, ищем размещение.
+			return p.preferPlacementOverUnfitCopyR869(model, requestedNCtx, alt)
 		}
 	}
 	return p.selectBackend(model, bt, false)
@@ -266,14 +303,10 @@ func (lr *LlamaCppRouter) selectLlamaCppBackendForModelWithNCtx(model string, re
 		// R293 (2026-10-29): если выбранная копия НЕ покрывает окно клиента, то
 		// прежний путь означал «перезагрузить модель ЗДЕСЬ» — в том числе когда
 		// на этом узле идёт чужой стрим, и он обрывался с «upstream completion».
-		// Сначала пробуем разместить модель на другом свободном узле, где файл
-		// есть и ресурсов хватает; перезагрузка здесь — только если такого нет.
-		if !lr.proxy.modelCopyCoversWindow(id, model, requestedNCtx) {
-			if alt, reason := lr.proxy.findPlacementOverReloadR293(model, requestedNCtx, id); alt != "" {
-				logPlacementOverReloadR293(model, id, alt, reason, requestedNCtx)
-				return alt
-			}
-		}
+		// R869: та же проверка вынесена в общую функцию и применяется ещё и на
+		// Ollama-поверхности и в ветке живого опроса (R303) — раньше три пути
+		// выбора отвечали на этот вопрос по-разному.
+		id = lr.proxy.preferPlacementOverUnfitCopyR869(model, requestedNCtx, id)
 		logger.Get().Infow(i18n.T("balancer.model_copy_window.llamacpp_info"),
 			"model", model, "backend", id, "requested_n_ctx", requestedNCtx, "reason", why)
 		return id
@@ -287,7 +320,7 @@ func (lr *LlamaCppRouter) selectLlamaCppBackendForModelWithNCtx(model string, re
 		logger.Get().Infow("R303: выбран узел с уже загруженной копией (живой опрос)",
 			"model", model, "backend", alt,
 			"loaded_per_seq", perSeq, "requested_n_ctx", requestedNCtx)
-		return alt
+		return lr.proxy.preferPlacementOverUnfitCopyR869(model, requestedNCtx, alt)
 	}
 	return lr.selectLlamaCppBackendForModel(model)
 }

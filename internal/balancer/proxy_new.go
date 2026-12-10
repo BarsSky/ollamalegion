@@ -329,6 +329,19 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 		}
 		return true, ""
 	})
+	// R869: ФАКТ окна на слот после УСПЕШНОЙ перезагрузки — в кэш метрик.
+	//
+	// ЖИВОЙ ДЕФЕКТ (OpenAI-поверхность). DoReload записывал фактическое окно
+	// только в координатор (LastKnownNCtx), а `context_per_seq` в кэше метрик
+	// оставался старым. Следующий запрос сравнивал клиентское окно с этим
+	// устаревшим значением, снова решал «не влезает» и запускал ЕЩЁ ОДНУ
+	// перезагрузку при уже выросшем окне — повтор не обслуживался.
+	p.nctxReload.SetWindowRecorder(func(backendID, model string, perSeq, requestedTotal, actualTotal int) {
+		p.cacheLoadedWindowActualR327(backendID, model, perSeq)
+		// Воркер применил меньше запрошенного — запоминаем его потолок, иначе
+		// preflight следующего запроса снова спланирует тот же рост (R856/R869).
+		p.noteReloadActualNCtxR856(backendID, model, requestedTotal, actualTotal)
+	})
 	logger.Get().Infow("nctx reload coordinator initialized",
 		"auto_reload", p.nctxReload.Config().AutoReloadNCtx)
 

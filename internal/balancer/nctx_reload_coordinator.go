@@ -62,6 +62,22 @@ type ReloadHints struct {
 	UseMmap *bool
 }
 
+// SetWindowRecorder — R869: получатель ФАКТА окна на слот после успешной
+// перезагрузки окна.
+//
+// ЗАЧЕМ. `DoReload` пишет фактическое окно в координатор (LastKnownNCtx), но
+// кэш метрик (`context_per_seq`) — источник решения preflight — оставался со
+// старым окном. Следующий запрос сравнивал клиентское окно с ним, снова решал
+// «не влезает» и запускал ЕЩЁ одну перезагрузку при уже выросшем окне.
+func (c *NCtxReloadCoordinator) SetWindowRecorder(fn func(backendID, modelName string, perSeq, requestedTotal, actualTotal int)) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.windowRecorder = fn
+	c.mu.Unlock()
+}
+
 // SetReloadHintsProvider — установка поставщика хинтов (вызывается Proxy'ем).
 func (c *NCtxReloadCoordinator) SetReloadHintsProvider(fn func(backendID, modelName string) ReloadHints) {
 	if c == nil {
@@ -195,6 +211,15 @@ func (c *NCtxReloadCoordinator) IsReloadPending(backendID, modelName string) boo
 		return false
 	}
 	return c.reloadDedup.IsReloadPending(backendID, modelName)
+}
+
+// TouchPending — продлить заявку на reload, пока идёт реальная фоновая загрузка
+// (R869: загрузка 202 длится минуты, TTL заявки — 5 минут).
+func (c *NCtxReloadCoordinator) TouchPending(backendID, modelName string) {
+	if c == nil || c.reloadDedup == nil {
+		return
+	}
+	c.reloadDedup.touchPending(backendID, modelName)
 }
 
 // BeginExternalReload — R230: пометить reload идущим для путей, которые сами

@@ -74,6 +74,28 @@ func (r *reloadDedupRegistry) StartReloadIfNotPending(
 	callerFn func(entry *reloadEntry),
 ) (*reloadEntry, bool) {
 	r.mu.Lock()
+	// R869: заявка на перезагрузку — ОДНА на (узел, модель), независимо от цели.
+	//
+	// ЖИВОЙ ДЕФЕКТ. Ключ включает targetNCtx, поэтому два решения, пришедшие
+	// одновременно с разными целями (например 32768 и 65536 — два клиента с
+	// разными окнами), создавали ДВЕ записи и запускали ДВЕ загрузки одной модели.
+	// cppworker отменяет предыдущую («model load aborted by user»), и оба клиента
+	// остаются ни с чем. Наблюдение за заявкой (IsReloadPending/WaitReloadDone)
+	// и раньше матчило любую цель — расхождение было только в старте.
+	now := time.Now()
+	for k, v := range r.entries {
+		if k.backendID != backendID || k.modelName != modelName {
+			continue
+		}
+		if !v.expiry.After(now) {
+			continue
+		}
+		r.mu.Unlock()
+		logger.Get().Debugw("reloadDedup: reusing in-flight reload",
+			"backend", backendID, "model", modelName,
+			"requested_target_n_ctx", targetNCtx, "pending_target_n_ctx", k.targetNCtx)
+		return v, false
+	}
 	key := reloadKey{backendID: backendID, modelName: modelName, targetNCtx: targetNCtx}
 	if existing, ok := r.entries[key]; ok {
 		r.mu.Unlock()
@@ -112,8 +134,27 @@ func (r *reloadDedupRegistry) StartReloadIfNotPending(
 	return entry, true
 }
 
-// IsReloadPending возвращает true, если reload для данной модели сейчас идёт.
-// Используется в ensureModelLoadedOnBackend чтобы не запускать LoadModel
+// touchPending — продлить срок жизни заявки на reload.
+//
+// R869: загрузка воркером — фоновая работа на минуты, а заявка живёт defaultTTL
+// (5 мин) от момента старта. Наблюдатель обязан продлевать заявку, пока видит
+// реальную загрузку, иначе на длинной загрузке (A10, 15-ГБ модель) заявка
+// истекает, и следующий запрос запускает вторую загрузку той же модели.
+func (r *reloadDedupRegistry) touchPending(backendID, modelName string) {
+	if r == nil || backendID == "" || modelName == "" {
+		return
+	}
+	r.mu.Lock()
+	now := time.Now()
+	for k, v := range r.entries {
+		if k.backendID == backendID && k.modelName == modelName {
+			v.expiry = now.Add(r.defaultTTL)
+		}
+	}
+	r.mu.Unlock()
+}
+
+// IsReloadPending возвращает true, если reload для данной модели сейчас идёт.// Используется в ensureModelLoadedOnBackend чтобы не запускать LoadModel
 // параллельно с reload.
 func (r *reloadDedupRegistry) IsReloadPending(backendID, modelName string) bool {
 	r.mu.RLock()

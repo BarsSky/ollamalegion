@@ -383,6 +383,10 @@ type NCtxReloadCoordinator struct {
 	// R493 (2026-11-17): последняя проверка перед стартом перезагрузки
 	// (занятость бэкенда). Ставится Proxy'ем; см. SetBeforeReloadGuard.
 	beforeReload func(backendID, modelName string) (bool, string)
+	// R869: получатель ФАКТА окна после успешной перезагрузки: окно на слот,
+	// запрошенное суммарное и фактическое суммарное. Ставится Proxy'ем: пишет
+	// факт в кэш метрик и потолок (R856) — см. SetWindowRecorder.
+	windowRecorder func(backendID, modelName string, perSeq, requestedTotal, actualTotal int)
 
 	metricsByBackend sync.Map
 

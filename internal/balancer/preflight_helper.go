@@ -177,6 +177,25 @@ func (lr *LlamaCppRouter) runInferencePreflight(args runInferencePreflightArgs) 
 	if args.w != nil {
 		if deferNow, estimated, loaded, needed, active, pending := lr.proxy.growthDeferR299(
 			args.backendID, meta.ModelName, args.body, path); deferNow {
+			// R869: если мешает ТОЛЬКО идущая перезагрузка — ждём её и обслуживаем
+			// ТОТ ЖЕ запрос, а не отправляем клиента повторять.
+			//
+			// ЖИВОЙ ДЕФЕКТ (A10-126, OpenAI-поверхность). Рост уже запущен первым
+			// клиентом (250 мс), а второй и третий получали 503 «окно не вырастет» —
+			// хотя через доли секунды окно уже было нужным. Для агента 503 означает
+			// повтор хода, и повторы снова попадали в окно перезагрузки.
+			if active == 0 && pending {
+				if lr.proxy.waitReloadThenServeR771(args.r.Context(), args.backendID, meta.ModelName, needed) {
+					served := removeNumCtxFromBody(args.body)
+					if args.bodyOut != nil {
+						*args.bodyOut = served
+					}
+					logger.Get().Infow("R869: дождались идущей перезагрузки — обслуживаем тот же запрос",
+						"backend", args.backendID, "model", meta.ModelName,
+						"required_tokens", needed, "loaded_before", loaded)
+					return false, &PreflightResult{Decision: PreflightReload, TargetNCtx: needed}
+				}
+			}
 			logger.Get().Infow("preflight helper: context growth deferred before RunPreflight (R299)",
 				"backend", args.backendID, "model", meta.ModelName,
 				"estimated_prompt_tokens", estimated, "required_tokens", needed,
@@ -460,6 +479,10 @@ func (lr *LlamaCppRouter) collectPreflightState(backendID, model string) *NCtxBa
 				}
 			}
 		}
+	}
+	// R869: фактический потолок, который применил воркер (R856), — часть физики.
+	if cap, ok := lr.proxy.nctxCappedFor(backendID, model); ok && cap > 0 {
+		state.WorkerAppliedCeiling = cap
 	}
 	// Round 37 (2026-08-18): diagnostic log для 3-tier resolution.
 	// Помогает оператору понять почему preflight выбрал именно этот n_ctx.

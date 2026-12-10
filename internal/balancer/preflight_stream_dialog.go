@@ -331,6 +331,25 @@ func streamSelfProxyChunked(ctx context.Context, incoming *http.Request, bufrw *
 		writeChunkedStreamError(bufrw, msg)
 		return
 	}
+	// R869: внутренний ответ обязан быть ПОТОКОМ. Если собственный pipeline
+	// ответил обычным JSON (не-SSE), кадров не будет вовсе — клиент получал
+	// «200 и пустоту» после УСПЕШНОЙ перезагрузки. Пустой ответ для агента
+	// неотличим от «модель ничего не сказала», и он повторяет ход.
+	if !isSSEUpstreamResponseR493(resp) {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		msg := "reload done, but the answer is not a stream"
+		if s := strings.TrimSpace(string(body)); s != "" {
+			if len(s) > 400 {
+				s = s[:400] + "…"
+			}
+			msg += ": " + s
+		}
+		logger.Get().Warnw("preflight stream dialog: self-proxy answered non-SSE after reload",
+			"path", incoming.URL.Path, "status", resp.StatusCode,
+			"content_type", resp.Header.Get("Content-Type"), "body_len", len(body))
+		writeChunkedStreamError(bufrw, msg)
+		return
+	}
 
 	// R256: кадры внутреннего ответа проходят через ТОТ ЖЕ фильтр reasoning, что и
 	// обычный путь. Раньше они переливались как есть — размышления и маркеры

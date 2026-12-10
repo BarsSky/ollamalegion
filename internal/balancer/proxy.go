@@ -1,9 +1,11 @@
 package balancer
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -1004,8 +1006,27 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// результат опроса кэшируется на несколько секунд (live_copy_probe.go).
 	if targetBackend != "" && model != "" && !isReadOnlyOrMgmtEndpoint(path) &&
 		p.modelAbsentOnBackendR303(targetBackend, model) {
-		if alt, altPerSeq, ok := p.findLiveLoadedCopyR303(model, parsed.NumCtx,
-			map[string]bool{targetBackend: true}); ok {
+		alt, altPerSeq, hasAlt := p.findLiveLoadedCopyR303(model, parsed.NumCtx,
+			map[string]bool{targetBackend: true})
+		// R869: спасение залипшей сессии имеет смысл ТОЛЬКО если живая копия
+		// обслуживает запрос как есть.
+		//
+		// ЖИВОЙ ДЕФЕКТ (A10-126). Выбор (в т.ч. R293-размещение) отправлял запрос
+		// на свободный узел, чтобы ПОДНЯТЬ там модель с нужным окном. Этот блок
+		// видел «на выбранном узле модели нет» и перевешивал запрос обратно на
+		// загруженную копию — у которой окно меньше запрошенного и расти ему
+		// некуда. Размещение отменялось, клиент получал 503 «окно не вырастет»,
+		// и на каждом повторе всё повторялось.
+		// Поэтому «модель есть» недостаточно: нужна копия, покрывающая окно.
+		rescueCoversWindow := parsed.NumCtx <= 0 || altPerSeq <= 0 || altPerSeq >= parsed.NumCtx
+		if hasAlt && !rescueCoversWindow && logger.Get() != nil {
+			logger.Get().Infow("R303: залипшая сессия НЕ перевозится — живая копия окно не покрывает (R869)",
+				"session", sessionID, "model", model, "from", targetBackend, "live_copy", alt,
+				"live_copy_per_seq", altPerSeq, "requested_n_ctx", parsed.NumCtx,
+				"decision", "оставляем выбранный узел: он поднимет модель с нужным окном")
+			hasAlt = false
+		}
+		if hasAlt {
 			logger.Get().Warnw("R303: сессия залипла на узле без модели — переезжаем туда, где она загружена",
 				"session", sessionID, "model", model, "from", targetBackend, "to", alt,
 				"reason", "sticky_backend_model_absent",
@@ -1187,11 +1208,30 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			v := p.growthVerdictR301(RequestIDFromContext(r.Context()), guardBackend, model, parsed.RawBody, path, parsed.Stream)
 			switch {
 			case v.Grow:
-				// R385: окно можно поднять — запускаем перезагрузку и просим
-				// повторить. Клиент получает те же числа, что и при отказе, но
-				// с причиной «рост начат», а не «нельзя».
+				// R385/R869: окно можно поднять. Запускаем рост и ЖДЁМ его — так
+				// же, как транспорт llama.cpp-пути (serveAfterGrowthWaitR869).
+				//
+				// ЖИВОЙ ДЕФЕКТ (A10-126, нативная поверхность Ollama). Здесь стоял
+				// «trigger + 503 сразу», поэтому из трёх одновременных клиентов
+				// обслуживались два (тем повезло попасть в ветку Defer, где
+				// ожидание уже было), а третий получал 503 с просьбой повторить —
+				// хотя окно поднималось за 300 мс. Теперь ожидание одно на оба пути.
 				logGrowthVerdictR301("servehttp-before-admission", guardBackend, model, path, v)
-				p.triggerStreamGrowthR385(guardBackend, model, v.Needed, v.Target)
+				served, ok := p.serveAfterGrowthWaitR869(r.Context(), guardBackend, model, parsed.RawBody, v)
+				if ok {
+					// Рост доведён до конца: обслуживаем ТОТ ЖЕ запрос на узле, где
+					// окно выросло. Тело без num_ctx — воркер возьмёт своё окно;
+					// гейт очереди продолжает сравнивать с запрошенным окном
+					// (parsed.NumCtx), поэтому заявка не уедет на узкую копию.
+					parsed.RawBody = served
+					r.Body = io.NopCloser(bytes.NewReader(served))
+					targetBackend = guardBackend
+					if sessionID != "" && p.config.Balancing.SessionStickiness && !isEmbeddingsRequest(path) {
+						p.sessionMgr.SetWithProtocol(sessionID, targetBackend, model, clientName,
+							p.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
+					}
+					break
+				}
 				w.Header().Set("X-NCtx-Reload-Decision", "context-growth-starting")
 				// R447: тело пишет ЧИСЛА ВЕРДИКТА (перезагрузка выше уже могла
 				// изменить метрики — иначе тело и текст описывали бы разные

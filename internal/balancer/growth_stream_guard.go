@@ -59,10 +59,45 @@
 package balancer
 
 import (
+	"context"
 	"fmt"
 
 	"ollama-loadbalancer/pkg/logger"
 )
+
+// serveAfterGrowthWaitR869 — единая точка «рост нужен → подождать его → обслужить».
+//
+// ЗАЧЕМ ОТДЕЛЬНАЯ ФУНКЦИЯ. Ответ на вердикт «нужно больше окна» исторически
+// писался ДВАЖДЫ: в транспорте (preflightNCtxReloadIfNeeded) и на поверхности
+// Ollama до admission (proxy.go). Правки, сделанные в одном месте, не доезжали до
+// второго — именно так ожидание R771 появилось в транспорте, но не на
+// Ollama-поверхности, и второй/третий одновременный клиент получал 503, пока
+// первый грузил модель.
+//
+// ПРАВИЛО. Если рост разрешён (v.Grow):
+//   - запускаем его (single-flight: если уже идёт — переиспользуем заявку);
+//   - ЖДЁМ завершения (waitReloadThenServeR771) и, если окно выросло, отдаём тело
+//     для обслуживания ЭТОГО ЖЕ запроса без num_ctx (воркер возьмёт окно
+//     перезагруженной модели);
+//   - не дождались — вызывающий отвечает прежним отказом с числами.
+//
+// Возвращает (body, true) — обслуживать можно; (body, false) — нужен отказ.
+func (p *Proxy) serveAfterGrowthWaitR869(
+	ctx context.Context, backendID, model string, body []byte, v growthVerdictR301,
+) ([]byte, bool) {
+	if p == nil || backendID == "" || !v.Grow {
+		return body, false
+	}
+	p.triggerStreamGrowthR385(backendID, model, v.Needed, v.Target)
+	if !p.waitReloadThenServeR771(ctx, backendID, model, v.Needed) {
+		return body, false
+	}
+	logger.Get().Infow("R869: рост окна завершён — обслуживаем тот же запрос",
+		"backend", backendID, "model", model,
+		"needed_tokens", v.Needed,
+		"loaded_per_seq", p.loadedPerSeqNCtx(backendID, model))
+	return removeNumCtxFromBody(body), true
+}
 
 // growthVerdictR301 — решение по окну для одного запроса.
 //
@@ -560,13 +595,15 @@ func (p *Proxy) growthVerdictLegacyR301(rid, backendID, model string, body []byt
 	// идущий стрим или уже начатая перезагрузка по-прежнему означают «ждать»,
 	// а не «перезагрузить поверх живого ответа» (R271).
 	if v.Active == 0 && !v.ReloadPending {
-		if ok, why := p.streamGrowthCheckR385(backendID, model, v.Needed); ok {
+		plan := p.streamGrowthPlanR385(backendID, model, v.Needed)
+		if plan.Grow {
 			v.Grow = true
 			// R447: текст причины называет срок повтора — writer тела обязан
 			// взять ровно его (раньше в теле стояло 30 при тексте «60 seconds»).
 			v.RetryAfterSec = streamGrowthRetryAfterSecR385
 			return v
-		} else if why != "" {
+		}
+		if plan.Refuse != "" {
 			// R472 (2026-11-06): причина отказа роста — WARN, а не Debug.
 			//
 			// ЖИВОЙ ДЕФЕКТ: клиент получал 503 «a streaming request does not reload
@@ -575,7 +612,24 @@ func (p *Proxy) growthVerdictLegacyR301(rid, backendID, model string, body []byt
 			// видна только на Debug, поэтому по логу нельзя было понять, что именно
 			// решает. Оператор видит отказ — лог обязан назвать его причину.
 			logger.Get().Warnw("R385: окно на стриминге не растим", "backend", backendID,
-				"model", model, "needed_tokens", v.Needed, "loaded_tokens", v.Loaded, "reason", why)
+				"model", model, "needed_tokens", v.Needed, "loaded_tokens", v.Loaded,
+				"reason", plan.Refuse, "ceiling_per_client", plan.Ceiling)
+			// R869: если рост невозможен из-за ИЗВЕСТНОГО потолка (физика или
+			// фактическое окно, которое применил воркер) И ПРОМПТ в загруженное
+			// окно не влезает — это ТЕРМИНАЛЬНЫЙ отказ: окно выше потолка не
+			// вырастет никогда. Раньше такой запрос получал 503 «повторите позже»
+			// и на каждом повторе снова запускал загрузку модели — живой цикл
+			// A10-126. Клиенту нужны числа, а не «позже».
+			//
+			// Условие «промпт не влезает» обязательно: запрос, который воркер
+			// обслужит загруженным окном (клиент попросил больше «на всякий
+			// случай»), обязан обслужиться, а не получить 413 (R301/R664).
+			if plan.Ceiling > 0 && v.Needed > plan.Ceiling && v.Estimated > v.Loaded {
+				v.Refuse = true
+				v.Required = v.Needed
+				v.Available = plan.Ceiling
+				return v
+			}
 		}
 	}
 	// Стриминг: роста не будет. Решение принимается по ПРОМПТУ, а не по

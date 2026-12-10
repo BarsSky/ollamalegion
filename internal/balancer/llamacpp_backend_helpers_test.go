@@ -480,40 +480,52 @@ func TestReloadDedup_WaitDoneNoPending(t *testing.T) {
 	}
 }
 
-// TestReloadDedup_DifferentTargetNCtxIsSeparate — разный targetNCtx → отдельная запись
-// (поведение дедупа по полному ключу, не только по modelName).
-func TestReloadDedup_DifferentTargetNCtxIsSeparate(t *testing.T) {
+// TestReloadDedup_DifferentTargetNCtxIsDedupedR869 — R869: заявка ОДНА на
+// (узел, модель), даже если цели разные.
+//
+// ИСТОРИЯ. Раньше тест назывался DifferentTargetNCtxIsSeparate и закреплял
+// обратное: «разный targetNCtx → отдельная запись». Это оказалось дефектом:
+// два одновременных решения с разными целями (два клиента с разными окнами)
+// запускали ДВЕ загрузки одной модели, cppworker отменял предыдущую
+// («model load aborted by user»), и не обслуживался ни один клиент.
+// Наблюдатели (IsReloadPending/WaitReloadDone) и раньше матчили любую цель —
+// расхождение было только в старте, теперь правило одно на всё.
+func TestReloadDedup_DifferentTargetNCtxIsDedupedR869(t *testing.T) {
 	t.Parallel()
 	r := newReloadDedupRegistry()
 
 	blocker := make(chan struct{})
+	entered := make(chan struct{})
 	entry1, started1 := r.StartReloadIfNotPending("backend-D", "model-V", 4096, func(e *reloadEntry) {
+		close(entered)
 		<-blocker
 		// callerFn не закрывает entry.done — обёртка закроет после возврата.
 	})
 	if !started1 {
 		t.Fatal("первый вызов должен вернуть started=true")
 	}
+	// Дождаться, что загрузка реально вошла: иначе проверка «не стартовала»
+	// ловила бы гонку запуска горутины, а не правило.
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("первая загрузка не стартовала за 2 с")
+	}
 
-	// Другой targetNCtx — это отдельный reload (для теста n_ctx идёт в ключ).
+	// Другой targetNCtx НЕ создаёт вторую загрузку — возвращается существующая.
 	entry2, started2 := r.StartReloadIfNotPending("backend-D", "model-V", 16384, func(e *reloadEntry) {
 		<-blocker
-		// callerFn не закрывает entry.done — обёртка закроет после возврата.
 	})
-	if !started2 {
-		t.Error("reload с другим targetNCtx должен стартовать отдельно")
+	if started2 {
+		t.Error("reload с другим targetNCtx НЕ имеет права стартовать вторую загрузку: воркер отменит предыдущую")
 	}
-	if entry1 == entry2 {
-		t.Error("entry должны различаться")
+	if entry1 != entry2 {
+		t.Error("должна вернуться существующая заявка (её и ждут клиенты)")
 	}
-	// cleanup: разблокируем оба reload (каждый в отдельной горутине) и ждём закрытия.
+	// cleanup: разблокируем reload и ждём закрытия.
 	close(blocker)
 	select {
 	case <-entry1.done:
-	case <-time.After(2 * time.Second):
-	}
-	select {
-	case <-entry2.done:
 	case <-time.After(2 * time.Second):
 	}
 }

@@ -6,7 +6,9 @@
 package balancer
 
 import (
+	"fmt"
 	"net/http"
+
 	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
@@ -424,6 +426,24 @@ func DecidePreflight(meta *RequestMeta, state *NCtxBackendState, cfg NCtxReloadC
 			i18n.T("balancer.preflight_nctx.model_supports_max_context", ceil))
 		// R253: пометка нужна и на отказе — оператор должен видеть, что окно
 		// выведено из промпта, а не запрошено клиентом.
+		tooBig.AgentDerivedWindow = agentDerived
+		return tooBig
+	}
+	// (5a) R869: воркер УЖЕ применил окно меньше запрошенного (гейт памяти).
+	// Планировать тот же рост снова бессмысленно — он упрётся в тот же потолок.
+	//
+	// ЖИВОЙ ДЕФЕКТ (A10-126, OpenAI-поверхность): каждый запрос запускал
+	// перезагрузку, воркер применял 12032 при запросе 32768, и клиент получал
+	// пустой ответ после «успешной» перезагрузки. Теперь — терминальный 413 с
+	// числами (запрошено/применено/потолки), дальше решает оператор.
+	if cap := state.WorkerAppliedCeiling; cap > 0 && targetTotal > cap {
+		logger.Get().Warnw("preflight: воркер уже применял меньшее окно — рост не планируем (R869)",
+			"backend_id", state.BackendID, "model", meta.ModelName,
+			"requested_total", targetTotal, "worker_applied_total_n_ctx", cap,
+			"loaded_per_client", perSeq, "slots", slots)
+		tooBig := makeWindowTooBigReject(state, meta, reqWindow, targetTotal, cap,
+			fmt.Sprintf("воркер применил окно %d токенов при запросе большего — это его потолок "+
+				"(память/слои); поднимите окно административно или освободите VRAM", cap))
 		tooBig.AgentDerivedWindow = agentDerived
 		return tooBig
 	}

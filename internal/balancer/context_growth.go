@@ -163,4 +163,47 @@ func (p *Proxy) contextGrowthBlocker(backendID, model string, meta *RequestMeta)
 	return true, needed, loaded
 }
 
+// growthBlockedOrServedR869 — реакция хендлеров на заблокированный рост окна.
+//
+// ЖИВОЙ ДЕФЕКТ (A10-126, остаток). `contextGrowthBlocker` говорит «отказать» и
+// при активных стримах, и при УЖЕ ИДУЩЕЙ перезагрузке. Второй случай — не повод
+// отказывать: перезагрузка через доли секунды закончится, и этот же запрос можно
+// обслужить. Раньше 503 писали сразу, поэтому запрос, пришедший во время роста
+// окна (ровно то, что делают второй и третий клиенты агента), отправлял клиента
+// повторять — а на повторе он снова попадал в окно роста.
+//
+// ПОЧЕМУ ЗДЕСЬ, А НЕ В КАЖДОМ ХЕНДЛЕРЕ. Таких мест три
+// (llamacpp_handlers_inference.go: /v1/chat/completions, /api/chat, /api/generate),
+// и правка «в одном из трёх» в этой серии уже приводила к расхождению поведения
+// поверхностей. Одна функция — одно правило.
+//
+// Возвращает handled=true, если ответ клиенту уже записан (отказ).
+func (lr *LlamaCppRouter) growthBlockedOrServedR869(
+	w http.ResponseWriter, r *http.Request, backendID, model string, meta *RequestMeta,
+) bool {
+	if lr == nil || lr.proxy == nil || meta == nil || r == nil {
+		return false
+	}
+	blocked, needed, loaded := lr.proxy.contextGrowthBlocker(backendID, model, meta)
+	if !blocked {
+		return false
+	}
+	active, pending := growthBlockersR288(lr.proxy, backendID, model)
+	// Мешает ТОЛЬКО идущая перезагрузка — ждём её и обслуживаем тот же запрос
+	// (R771). Числа в теле отказа нужны, когда ждать бесполезно (чужие стримы).
+	if active == 0 && pending {
+		if lr.proxy.waitReloadThenServeR771(r.Context(), backendID, model, needed) {
+			logger.Get().Infow("R869: запрос пришёл во время перезагрузки окна — дождались и обслуживаем",
+				"backend", backendID, "model", model,
+				"needed_tokens", needed, "loaded_before", loaded)
+			return false
+		}
+	}
+	// R299: в теле отказа — живые activeStreams и reloadPending (см.
+	// growth_guard.go): «active streams=0» без reloadPending читалось оператором
+	// как «никто не мешает».
+	writeContextGrowthDeferred(w, model, needed, loaded, active, pending)
+	return true
+}
+
 var _ = time.Second

@@ -359,6 +359,13 @@ func (c *NCtxReloadCoordinator) DoReload(
 	// слота, и «промпт влезает» оказывалось ложью.
 	perSeq := perSeqFromTotal(actual, normalizedSlotsR504(hints.Parallel))
 	c.SetLastKnownNCtx(backendID, perSeq)
+	// R869: тот же ФАКТ — в кэш метрик (context_per_seq). Без этого preflight
+	// следующего запроса сравнивал окно клиента со СТАРЫМ окном слота и решал,
+	// что нужна ещё одна перезагрузка, хотя окно уже выросло (живой дефект
+	// OpenAI-поверхности: первый запрос обслуживался, второй снова грузил модель).
+	if c.windowRecorder != nil {
+		c.windowRecorder(backendID, modelName, perSeq, plan.NewNCtx, actual)
+	}
 	cur.err = nil
 	logger.Get().Infof("[nctx_reload] backend %s: reload successful, n_ctx=%d суммарно, %d на слот, слотов %d",
 		backendID, actual, perSeq, normalizedSlotsR504(hints.Parallel))

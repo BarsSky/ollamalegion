@@ -794,9 +794,34 @@ func (p *Proxy) proxyRequestOpenAIStreaming(w http.ResponseWriter, r *http.Reque
 	if handled, err := p.openAIStreamNon2xxR493(w, resp); handled {
 		return err
 	}
+	// R869: «это поток или обычный JSON» решается ДО открытия стока.
+	//
+	// ЖИВОЙ ДЕФЕКТ. OpenAI-клиент с `stream:false` (openai-python по умолчанию,
+	// скрипты, часть агентов) получал ОТВЕТ 200 С ПУСТЫМ ТЕЛОМ: сток уже был
+	// перехвачен (Hijack), в соединение уходили заголовки SSE с
+	// `Transfer-Encoding: chunked`, а тело upstream'а (`application/json`)
+	// писалось ВТОРЫМ сырым HTTP-ответом. Клиент читал первый — пустой поток — и
+	// закрывал соединение. Пустой ответ на не-стриминговый вопрос для клиента
+	// неотличим от «модель ничего не сказала».
+	if !isSSEUpstreamResponseR493(resp) {
+		return p.proxyNonStreamingResponse(w, r, resp, backendID)
+	}
 	opened := p.openOpenAIStreamSinkR493(w, resp, backendID, nil, false)
 	defer opened.close()
 	return p.streamOpenAIWithSinkR493(w, r, resp, backendID, opened)
+}
+
+// isSSEUpstreamResponseR493 — upstream ответил потоком (SSE или NDJSON), а не
+// обычным JSON. Одно правило для диспетчера (решение ДО открытия стока) и для
+// самого цикла чтения (R493): иначе заголовки одного формата пишутся, а тело
+// приходит в другом — ровно этот дефект и давал пустой 200.
+func isSSEUpstreamResponseR493(resp *http.Response) bool {
+	if resp == nil {
+		return false
+	}
+	contentType := resp.Header.Get("Content-Type")
+	return strings.Contains(contentType, "text/event-stream") ||
+		strings.Contains(contentType, "application/x-ndjson")
 }
 
 // proxyRequestOpenAIStreamingLegacy — SSE-стриминг БЕЗ hijack'а: пишет в
@@ -819,6 +844,11 @@ func (p *Proxy) proxyRequestOpenAIStreamingLegacy(w http.ResponseWriter, r *http
 	// реализаций больше нет.
 	if handled, err := p.openAIStreamNon2xxR493(w, resp); handled {
 		return err
+	}
+	// R869: не-SSE ответ отдаётся как обычный JSON и здесь — заголовки потока
+	// уже не должны уйти клиенту (см. proxyRequestOpenAIStreaming).
+	if !isSSEUpstreamResponseR493(resp) {
+		return p.proxyNonStreamingResponse(w, r, resp, backendID)
 	}
 	opened := p.openOpenAIStreamSinkR493(w, resp, backendID, nil, true)
 	defer opened.close()

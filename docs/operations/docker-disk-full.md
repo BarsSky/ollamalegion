@@ -56,16 +56,39 @@ unnoticed.
    not shrink by itself.
 
 3. **Compact the disk file on the host** (returns space to the volume holding the
-   vhdx). Only with Docker stopped and as administrator:
+   vhdx). Only with Docker stopped and as administrator.
 
-   ```
-   wsl --shutdown
+   **Run `fstrim` first, or compaction frees almost nothing.** ext4 inside Docker
+   Desktop is mounted without `discard` (live fact 2026-12-10: `/dev/sdd` ->
+   `/mnt/docker-desktop-disk` with `rw,relatime`), so from the VHDX's point of view
+   deleted files still look occupied. `compact vdisk` without TRIM reclaims about
+   zero: the host simply does not know which blocks are free. The order is:
+
+   ```powershell
+   # 1) while Docker is STILL RUNNING - tell the disk which blocks are free
+   wsl -d docker-desktop -- sh -c "sync; fstrim -v /mnt/docker-desktop-disk"
+
+   # 2) stop Docker: the vhdx must be detached
+   docker desktop stop
+   wsl --terminate docker-desktop
+
+   # 3) compact (must be elevated)
    diskpart
      select vdisk file="D:\Docker\disk\docker_data.vhdx"
      attach vdisk readonly
      compact vdisk
      detach vdisk
      exit
+   ```
+
+   `scripts/compact-docker-vhdx.ps1` does all of it (checks admin, runs fstrim,
+   stops Docker, compacts, prints before/after and starts Docker again):
+
+   ```powershell
+   Start-Process powershell -Verb RunAs -ArgumentList @(
+     '-NoProfile','-ExecutionPolicy','Bypass','-File',
+     'C:\Ollama\ollamalegion\scripts\compact-docker-vhdx.ps1'
+   )
    ```
 
    Data inside the disk is not lost: blocks the guest FS no longer uses are
@@ -116,9 +139,10 @@ disk.
 | model inventory | the scanner skips hidden directories: `<modelsDir>/.downloads` does not look like a model, and multi-gigabyte `.download` files are no longer read by the scan |
 
 **One caveat.** R863 does not shrink an already bloated vhdx: new downloads no
-longer go into the layer, but the old blocks must be freed once manually - by
-compacting the virtual disk with Docker stopped (`wsl --shutdown`, then
-`Optimize-VHD -Mode Full` or `diskpart compact vdisk`, see step 3 above).
+longer go into the layer, but the old blocks must be freed once manually - `fstrim`
+before stopping Docker, then compact the virtual disk
+(`scripts/compact-docker-vhdx.ps1` or step 3 above). Without `fstrim`,
+`compact vdisk` frees almost nothing.
 
 ## Prevention
 

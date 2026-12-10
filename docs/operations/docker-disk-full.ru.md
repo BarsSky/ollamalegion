@@ -54,16 +54,40 @@ containerd» бессмысленно: он корректно падает, п�
    этом не уменьшается сам.
 
 3. **Сжать файл диска на хосте** (возвращает место тому, где лежит vhdx).
-   Только при остановленном Docker и от имени администратора:
+   Только при остановленном Docker и от имени администратора.
 
-   ```
-   wsl --shutdown
+   **Сначала `fstrim`, иначе сжатие почти ничего не даст.** ext4 внутри Docker
+   Desktop смонтирован без `discard` (живой факт 2026-12-10: `/dev/sdd` →
+   `/mnt/docker-desktop-disk` с `rw,relatime`), поэтому удалённые файлы остаются
+   «занятыми» с точки зрения VHDX. `compact vdisk` без TRIM освобождает около
+   нуля: хост просто не знает, какие блоки свободны. Порядок такой:
+
+   ```powershell
+   # 1) пока Docker ЖИВ — сообщить диску, что блоки свободны
+   wsl -d docker-desktop -- sh -c "sync; fstrim -v /mnt/docker-desktop-disk"
+
+   # 2) остановить Docker: vhdx должен быть отключён
+   docker desktop stop
+   wsl --terminate docker-desktop
+
+   # 3) сжать (обязательно от администратора)
    diskpart
      select vdisk file="D:\Docker\disk\docker_data.vhdx"
      attach vdisk readonly
      compact vdisk
      detach vdisk
      exit
+   ```
+
+   Всё это делает `scripts/compact-docker-vhdx.ps1` (проверяет права, делает
+   fstrim, останавливает Docker, сжимает, печатает «было/стало» и поднимает
+   Docker обратно):
+
+   ```powershell
+   Start-Process powershell -Verb RunAs -ArgumentList @(
+     '-NoProfile','-ExecutionPolicy','Bypass','-File',
+     'C:\Ollama\ollamalegion\scripts\compact-docker-vhdx.ps1'
+   )
    ```
 
    Данные внутри диска не теряются: убираются блоки, которые гостевая ФС уже не
@@ -113,9 +137,9 @@ Windows/Docker Desktop слой живёт в `docker_data.vhdx`: файла у�
 | инвентарь моделей | сканер пропускает скрытые каталоги: `<modelsDir>/.downloads` не выглядит моделью, а многогигабайтные `.download`-файлы больше не читаются сканом |
 
 **Одна оговорка.** Уже раздутый vhdx R863 не уменьшает: новые загрузки больше не
-уезжают в слой, но старые блоки нужно освободить один раз вручную — сжатием
-виртуального диска при остановленном Docker (`wsl --shutdown`, затем
-`Optimize-VHD -Mode Full` либо `diskpart compact vdisk`, см. шаг 3 выше).
+уезжают в слой, но старые блоки нужно освободить один раз вручную — `fstrim`
+до остановки Docker, затем сжатие виртуального диска (`scripts/compact-docker-vhdx.ps1`
+или шаг 3 выше). Без `fstrim` `compact vdisk` почти не освобождает место.
 
 ## Профилактика
 

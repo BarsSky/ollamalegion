@@ -134,10 +134,25 @@ foreach ($wl in $workerLogs) {
         }
         if ($parsed -and $line -match 'content_sealed=true') { $sealedActive++ }
         $streamed = 0; $finalLen = 0; $rawLen = 0; $reasonChars = 0
+        $toolCalls = 0
         if ($line -match 'streamed_content_bytes=(\d+)') { $streamed = [int]$Matches[1] }
         if ($line -match 'final_content_len=(\d+)') { $finalLen = [int]$Matches[1] }
         if ($line -match 'raw_len=(\d+)') { $rawLen = [int]$Matches[1] }
         if ($line -match 'reasoning_chars_raw=(\d+)') { $reasonChars = [int]$Matches[1] }
+        if ($line -match ' tool_calls=(\d+)') { $toolCalls = [int]$Matches[1] }
+        # R869 (2026-12-10): на структурном пути считать потерянным только
+        # ВИДИМЫЙ текст, который должен был уйти клиенту.
+        #
+        # Живой архив A10 (три среза 07:27/07:41/09:58): проверка дала 39
+        # «потерь текста», хотя все они — ходы, где модель выдала reasoning и
+        # tool_call: content честно пуст, вызов доставлен. Старый счётчик брал
+        # reasoning_chars_raw (текстовый парсер), а структурный путь кладёт весь
+        # вывод в chat_parse_reasoning_bytes. В итоге приёмка показывала дефект,
+        # которого нет, и маскировала настоящие.
+        if ($toolCalls -gt 0 -or $line -match 'done_reason=tool_calls') { continue }
+        if ($parsed -and $line -match 'chat_parse_reasoning_bytes=(\d+)') {
+            $reasonChars = [int]$Matches[1]
+        }
         # Живой дефект A10: видимый текст сгенерирован, но клиенту ушло ~2 байта.
         if (($streamed + $finalLen) -lt 16 -and ($rawLen - $reasonChars) -gt 200) { $lostText++ }
     }

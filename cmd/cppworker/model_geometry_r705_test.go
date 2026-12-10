@@ -228,7 +228,10 @@ func TestR705_SizeVRAMUsesRealHeadDim(t *testing.T) {
 		t.Fatalf("size_vram(128) = %d не больше size_vram(80) = %d — KV всё ещё считается по формуле",
 			gotReal, gotComputed)
 	}
-	const wantDeltaMiB = 475 // (1267 - 792) MiB
+	// R869: KV на GPU считается по-слойно (per-layer × gpuLayers), а не через
+	// долю раскладки. Из-за округления MB на слой разница 128↔80 при 36 слоях =
+	// 468 MiB (прежняя формула «все слои × доля» давала 475 MiB).
+	const wantDeltaMiB = 468
 	gotDelta := float64(gotReal-gotComputed) / (1024 * 1024)
 	if math.Abs(gotDelta-wantDeltaMiB) > 1 {
 		t.Errorf("разница size_vram = %.1f MiB, ожидалось ~%d MiB (KV растёт пропорционально ширине)",

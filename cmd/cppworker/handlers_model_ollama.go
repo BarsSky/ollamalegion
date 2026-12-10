@@ -262,15 +262,38 @@ func estimateVRAMSizeForModel(m *cppbackend.ModelInfo, sizeBytes uint64) uint64 
 	// модели известны: оконные слои ограничены окном, shared_kv не считаются.
 	// Раньше size_vram для gemma-4-E4B (4.2 ГБ весов, ctx 32768) показывал
 	// ~3.5× больше KV, чем модель занимает, и это число уходило в бюджет AutoTune.
-	kvMB := cppbackend.EstimateKVCacheMB(m.NLayers, m.NHeads, m.NKvHeads, m.NEmbd,
+	//
+	// R869 (2026-12-10): ПОЧЕМУ ПРЕЖНЕГО РАСЧЁТА НЕДОСТАТОЧНО.
+	//
+	// Живой архив A10: Ternary-Bonsai-2.5-27B-Q2_0, ctx=131072, kv=q8_0,
+	// 43/64 слоя на GPU. Прежний расчёт брал KV по раскладке (16 «global»
+	// слоёв) и умножал на долю GPU-слоёв (43/64) — получалось ~8.1 ГБ
+	// (`vramUsage` в /api/models), а NVML показывал 21.5 ГБ занятых и 930 МБ
+	// свободных. Причина: KV на GPU выделяется НА КАЖДЫЙ offloaded слой, а не
+	// пропорционально доле раскладки; «оконные» слои в фактической аллокации
+	// занимают полный контекст. Занижение уезжало и в балансер (VRAMUsage), и в
+	// решения о перезагрузке окна.
+	//
+	// Нижняя граница теперь — честная по-слойная геометрия: KV одного слоя
+	// (с теми же +10% запаса, что у остальных оценок) × число GPU-слоёв. Если
+	// раскладка даёт больше (например, KVUnified/окно реально меньше), берём её:
+	// меньше физического факта не показываем.
+	perLayerKVMB := cppbackend.EstimateKVCacheMB(1, m.NHeads, m.NKvHeads, m.NEmbd,
 		m.HeadDimK, m.HeadDimV, m.ContextSize, m.KVCacheType)
+	kvMBOnGPU := perLayerKVMB * gpuLayers
 	if plan, ok := backend.KVPlanForModel(m.Name); ok {
 		if planMB := plan.EstimateKVCacheMB(m.ContextSize, m.KVCacheType); planMB > 0 {
-			kvMB = int(planMB)
+			// Доля раскладки — только если она БОЛЬШЕ по-слойной нижней границы;
+			// иначе занижаем факт (живой дефект A10: 8.1 ГБ против 21.5 ГБ).
+			if planOnGPU := int(float64(planMB) * fraction); planOnGPU > kvMBOnGPU {
+				kvMBOnGPU = planOnGPU
+			}
 		}
 	}
-	kv := uint64(float64(kvMB) * 1024 * 1024 * fraction)
-	return weights + kv
+	if kvMBOnGPU < 0 {
+		kvMBOnGPU = 0
+	}
+	return weights + uint64(kvMBOnGPU)<<20
 }
 
 // quantizationOrUnknown — Ollama отдаёт "unknown" вместо пустой строки.

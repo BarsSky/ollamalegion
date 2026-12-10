@@ -433,7 +433,8 @@ type currentModelInfo struct {
 // реальный reload идёт в фоне. Клиент polls /api/models/load/progress.
 //
 // При ошибке load — пытаемся rollback к старым параметрам.
-// В любом случае UnlockLoad в конце.
+// R869: заявку load/reload берёт и освобождает вызывающий (handleReloadModel);
+// эта функция лок НЕ трогает, иначе снимет чужую заявку.
 //
 // degradedStage (R83 §9.4 шаг 1б, 2026-09-26) — стадия деградации, уже
 // вычисленная хендлером по вердикту memfit до старта фоновой загрузки. Пустая
@@ -467,7 +468,8 @@ func runAsyncReload(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 	// потерял бы работающую модель, не получив права поднять новую.
 	if refused, mark := donorOwnCopyRefusedR304("async-reload"); refused {
 		loadFailures.record(modelName, donorRefusalErrorR304(mark))
-		be.UnlockLoad(modelName)
+		// R869: заявку освобождает вызывающий (handleReloadModel держит её до
+		// конца фоновой работы) — здесь лок не наш.
 		return
 	}
 
@@ -495,7 +497,6 @@ func runAsyncReload(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 	if err := be.UnloadModel(modelName); err != nil {
 		logger.Get().Errorw("runAsyncReload: unload failed",
 			"name", modelName, "error", err)
-		be.UnlockLoad(modelName)
 		return
 	}
 
@@ -543,7 +544,6 @@ func runAsyncReload(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 			logger.Get().Errorw("runAsyncReload: rollback failed (model is no longer loaded!)",
 				"name", modelName, "rollback_error", rollbackErr)
 		}
-		be.UnlockLoad(modelName)
 		return
 	}
 
@@ -607,7 +607,9 @@ func runAsyncReload(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 				info.KVCacheType, info.FlashAttnType, info.UseMmap)
 		}
 	}
-	be.UnlockLoad(modelName)
+	// R869: UnlockLoad делает вызывающий (handleReloadModel), который взял
+	// заявку до 202 и держит её весь фон. Второй unlock здесь мог бы снять
+	// заявку, уже взятую следующим load/reload.
 }
 
 // balancerRegNotifier — локальный интерфейс чтобы не зависеть от точного типа

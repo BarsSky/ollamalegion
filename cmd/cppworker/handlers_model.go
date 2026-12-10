@@ -787,6 +787,50 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// R869 (2026-12-10): single-flight для load/reload.
+	//
+	// ЖИВОЙ ДЕФЕКТ (A10, 2026-12-10). Async-ветка reload раньше сразу писала 202
+	// и запускала runAsyncReload БЕЗ TryLockReload. Поэтому auto-load (65 слоёв)
+	// и reload (другое окно) шли одновременно: reload видел VRAM, занятую чужой
+	// загрузкой, выбирал 43 слоя из 64 и оставлял 930 МБ свободных. После чистого
+	// перезапуска та же модель с 131k помещается с запасом ~8 ГБ. Локальный
+	// контрольный прогон: async reload 8192→32768 планировал 11919 токенов
+	// (AutoTuneNCtx по занятой памяти) и грузил 12032, хотя свежая загрузка того
+	// же 32768 работает.
+	//
+	// Заявка берётся ДО чтения текущей модели: reload временно выгружает модель,
+	// и второй запрос иначе получал бы 404 «model not loaded» вместо «идёт
+	// reload». Держится до конца фоновой (или sync) работы; sync-ветка
+	// освобождает её через defer, async — в горутине.
+	be := backend
+	lockOk, lockErr := be.TryLockReloadR303(req.Name, "reload")
+	if lockErr != nil {
+		logger.Get().Errorw("reload: TryLockReload returned unexpected error",
+			"name", req.Name, "error", lockErr)
+		writeError(w, http.StatusInternalServerError, "reload lock error: "+lockErr.Error())
+		return
+	}
+	if !lockOk {
+		logger.Get().Infow("reload: another load/reload is already in progress, refusing",
+			"name", req.Name)
+		writeJSON(w, http.StatusConflict, map[string]interface{}{
+			"error":          "model is being loaded or reloaded by another request",
+			"name":           req.Name,
+			"retryAfterMs":   2000,
+			"retryWithForce": false,
+			"hint":           "wait for the current load/reload to finish and retry",
+		})
+		return
+	}
+	// owned=false передаёт заявку фоновой горутине: async-ветка освободит её
+	// сама после завершения runAsyncReload.
+	owned := true
+	defer func() {
+		if owned {
+			be.UnlockLoad(req.Name)
+		}
+	}()
+
 	// Round 24 (2026-08-04): async reload (?wait=false default) — Bug #1 fix.
 	// Reload с новыми n_ctx/gpu_layers инициирует UnloadModel + LoadModelWithOpts.
 	// Для gemma-4 (5GB) reload занимает 30-60+ сек, что превышает default
@@ -1174,26 +1218,21 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// === AutoTuneNCtx: если auto_tune_nctx включён — подбираем оптимальные
-	// n_ctx и gpu_layers с учётом реальной свободной VRAM и RAM.
-	// Это позволяет при reload автоматически сделать partial offload,
-	// если запрошенный n_ctx не помещается в VRAM с текущими gpu_layers.
-	if *autoTuneNCtx && opts.ContextSize > current.ContextSize {
-		tuned := AutoTuneNCtx(*current, opts.ContextSize, "")
-		if tuned.RecommendedNCtx > 0 && tuned.Source != "fallback" {
-			logger.Get().Infow("reload: AutoTuneNCtx applied",
-				"name", req.Name,
-				"requested_n_ctx", opts.ContextSize,
-				"tuned_n_ctx", tuned.RecommendedNCtx,
-				"tuned_gpu_layers", tuned.RecommendedGPULayers,
-				"old_gpu_layers", opts.GPULayers,
-				"source", tuned.Source,
-				"max_viable_n_ctx", tuned.MaxViableNCtx)
-			opts.ContextSize = tuned.RecommendedNCtx
-			opts.GPULayers = tuned.RecommendedGPULayers
-			opts.UseMmap = tuned.UseMmap
-		}
-	}
+	// R869 (2026-12-10): ЗДЕСЬ БОЛЬШЕ НЕТ AutoTuneNCtx.
+	//
+	// ЖИВОЙ ДЕФЕКТ (локальный стенд, 2026-12-10). Reload с ctx 8192 на 32768
+	// загружал 12032: AutoTuneNCtx вызывался ДО выгрузки старой копии, видел
+	// VRAM, занятую ею, и возвращал «максимум 11919 токенов». Загрузчик после
+	// unload пересчитывал gpu_layers, но n_ctx уже был подменён планом —
+	// запрошенное окно терялось. На A10 тот же путь дал 43/22 слоя и 930 МБ
+	// свободных при запросе 131072, хотя чистая загрузка той же конфигурации
+	// помещается с запасом ~8 ГБ.
+	//
+	// Правило: reload не уменьшает окно по памяти, занятой ЗАМЕНЯЕМОЙ копией.
+	// Запрошенный ContextSize идёт в загрузчик как есть; планирование
+	// n_ctx/gpu_layers выполняется внутри LoadModelWithOpts ПОСЛЕ unload, на
+	// свежем снимке VRAM. Если после выгрузки окно действительно не влезает —
+	// это решает загрузчик и возвращает ошибку с числами, а не тихий clamp.
 
 	logger.Get().Infow("reloading model with new params",
 		"name", req.Name, "path", modelPath,
@@ -1343,48 +1382,19 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		// должна читать пакетную переменную, которую тесты подменяют и
 		// восстанавливают в cleanup (иначе DATA RACE под -race).
 		// Плюс регистрация в asyncWorkWG (см. async_work_tracker.go).
-		be := backend
+		// R869: заявка уже взята выше (single-flight); фон обязан её вернуть,
+		// но не раньше фактического завершения reload.
 		done := trackAsyncWork()
+		owned = false // заявку держит горутина до конца reload
 		go func() {
 			defer done()
+			defer be.UnlockLoad(req.Name)
 			runAsyncReload(req.Name, modelPath, opts, current, balancerReg, degradedStage, be)
 		}()
 		return
 	}
 
-	lockOk, lockErr := backend.TryLockReloadR303(req.Name, "reload")
-	if lockErr != nil {
-		logger.Get().Errorw("reload: TryLockReload returned unexpected error",
-			"name", req.Name, "error", lockErr)
-		writeError(w, http.StatusInternalServerError, "reload lock error: "+lockErr.Error())
-		return
-	}
-
-	if !lockOk {
-		// R303: ожидание ограничено — вместо бесконечного WaitForLoad клиент
-		// получает типизированный отказ с возрастом заявки (см. load_progress.go).
-		logger.Get().Infow("reload: another goroutine is already loading this model, waiting",
-			"name", req.Name, "wait_limit_sec", loadWaitMaxR303().Seconds())
-		loaded, timedOut := waitLoadBoundedR303(req.Name)
-		if timedOut {
-			writeLoadInProgressR303(w, req.Name, loadWaitMaxR303())
-			return
-		}
-		if loaded {
-			// R303.1: та же проверка, что в async-ветке: «reloaded_by_other» — это
-			// ТОЛЬКО StateLoaded, иначе клиент получает 200 при незавершённой
-			// загрузке (живой дефект, найденный на стенде).
-			if model, getErr := backend.GetModel(req.Name); getErr == nil && model != nil && model.State == cppbackend.StateLoaded {
-				writeJSON(w, http.StatusOK, map[string]interface{}{
-					"status": "reloaded_by_other", "model": model,
-				})
-				return
-			}
-		}
-		writeLoadingResponse(w, req.Name, errModelIsLoading)
-		return
-	}
-	defer backend.UnlockLoad(req.Name)
+	// sync-ветка: заявку освобождает defer-closure выше (owned остаётся true).
 
 	// Round 24 (2026-08-04): sync reload (?wait=true) — bound by waitTimeoutMs.
 	// Если не успели за waitTimeoutMs — возвращаем 202 + Location, reload продолжится

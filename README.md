@@ -29,26 +29,26 @@ window preflight, and queue -> `cppworker` (llama.cpp, `:18092`) or `imageworker
 
 | What | Value |
 |---|---|
-| Version / round | `0.7.622` / R867 (2026-12-09) |
-| `cppworker` | image `ollama-legion/cppworker:gpu-r261209-r867`, `sha256:eb9306496f60…` |
-| `balancer` | image `ollama-legion/balancer:r261209-r867`, `sha256:882451b9627f…` |
-| `webui` | image `ollama-legion/webui:r261209-r867`, `sha256:7f10c56cd026…` |
+| Version / round | `0.7.623` / R868 (2026-12-10) |
+| `cppworker` | image `ollama-legion/cppworker:gpu-r261210-r868`, `sha256:7807349b5347…` |
+| `balancer` | image `ollama-legion/balancer:r261210-r868`, `sha256:e688e4edf898…` |
+| `webui` | image `ollama-legion/webui:r261210-r868`, `sha256:239354e13331…` |
 | llama.cpp in the images | b12969 (`74e7f44650`, 2026-12-03), `rpc_proto=11.0.0` |
 
-What changed in R865–R867:
+What changed in R868:
 
-- **R867 — the chat template names the channels.** The worker parses the turn with
-  llama.cpp `common_chat_session` (auto-parser, PEG): `content` is streamed at once,
-  `reasoning_content` goes to `message.thinking` only with `think:true`, and tool
-  calls come from the structure. No holdback and no `contentSealed` on this path;
-  the final frame does not duplicate delivered content. UTF-8 alignment keeps the
-  partial parse from reclassifying channels, and an unclosed call block is recovered
-  from text. Fallback reasons are in `chat_parse_fallback`,
-  `CPPWORKER_CHAT_PARSE=0` restores the old parser. Details:
-  [release notes](docs/releases/v0.7.622-release-notes.md).
-- **R865 — acceptance over the diagnostic bundle.** `scripts/verify-a10-r864.ps1`
-  checks turns/statuses, R758, repeats, R838, 409, reload and llama.cpp identity;
-  the operator guide is [docs/operations/a10-acceptance-r864.md](docs/operations/a10-acceptance-r864.md).
+- **R868 — split GGUF is transferred with all parts.** "Share model" before copied a
+  single file (the first part of a split model), leaving the receiver with a model
+  llama.cpp cannot load while the job report stayed green. The worker now serves a
+  parts manifest (`GET /api/models/export/manifest`) and per-part files
+  (`export?part=N`; a split model without `part` returns 409), and the balancer
+  streams the parts one by one, tracks progress over the total bytes, and verifies
+  the receiver's composition. An old source worker without the manifest is refused
+  instead of silently sending an incomplete model. A single `.gguf` and image
+  bundles keep their previous paths. Details:
+  [release notes](docs/releases/v0.7.623-release-notes.md).
+- **R865–R867** (structured chat parsing, UTF-8 alignment, bundle acceptance) are in
+  [v0.7.622 release notes](docs/releases/v0.7.622-release-notes.md).
 - **R862–R864** (identity from the image, explicit master↔donor bindings, downloads
   outside the container layer, history without "fetch again") are in
   [v0.7.621 release notes](docs/releases/v0.7.621-release-notes.md).
@@ -373,7 +373,7 @@ Release and checks:
 
 ## Status and license
 
-- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.622 (R867, 2026-12-09).
+- The last entry in [CHANGELOG.md](CHANGELOG.md) is 0.7.623 (R868, 2026-12-10).
 - The version, the images and their `sha256` are in [Current release](#current-release).
 - MIT license — [LICENSE.md](LICENSE.md); the documentation is maintained in Russian, and some
   files exist only in that language.

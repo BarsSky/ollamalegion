@@ -16,7 +16,7 @@
   [приёмка A10](operations/a10-acceptance-r864.ru.md).
 - **Разработчик:** [архитектура](#архитектура), [правила оператора](architecture/operator-rules.ru.md),
   [правила разработки](development/style-compliance.ru.md).
-- **Релиз-инженер:** [выпуск v0.7.622](releases/v0.7.622-release-notes.ru.md),
+- **Релиз-инженер:** [выпуск v0.7.623](releases/v0.7.623-release-notes.ru.md),
   [compose-гайд](operations/docker-compose-guide.ru.md), [долги](architecture/debts.ru.md).
 
 ## Содержание
@@ -122,6 +122,7 @@
 
 | Документ | Русский | English | О чём |
 |---|---|---|---|
+| **v0.7.623 (R868)** | [RU](releases/v0.7.623-release-notes.ru.md) | [EN](releases/v0.7.623-release-notes.md) | Многотомный перенос split GGUF в «Поделиться моделью». |
 | **v0.7.622 (R865–R867)** | [RU](releases/v0.7.622-release-notes.ru.md) | [EN](releases/v0.7.622-release-notes.md) | Структурный разбор ответа, выравнивание UTF-8, приёмка по архиву. |
 | **v0.7.621 (R864/R865)** | [RU](releases/v0.7.621-release-notes.ru.md) | [EN](releases/v0.7.621-release-notes.md) | История без «получи заново», reasoning, 503, baseline. |
 | **v0.7.247 (R487/R488)** | [RU](releases/v0.7.247-release-notes.ru.md) | [EN](releases/v0.7.247-release-notes.md) | Адресная отмена и кольца диагностики. |

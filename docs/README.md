@@ -16,7 +16,7 @@
   [A10 acceptance](operations/a10-acceptance-r864.md).
 - **Developer:** [architecture](#architecture), [operator rules](architecture/operator-rules.md),
   [style and lints](development/style-compliance.md).
-- **Release engineer:** [release v0.7.622](releases/v0.7.622-release-notes.md),
+- **Release engineer:** [release v0.7.623](releases/v0.7.623-release-notes.md),
   [compose guide](operations/docker-compose-guide.md), [debts](architecture/debts.ru.md).
 
 ## Contents
@@ -121,6 +121,7 @@
 
 | Document | Russian | English | What it covers |
 |---|---|---|---|
+| **v0.7.623 (R868)** | [RU](releases/v0.7.623-release-notes.ru.md) | [EN](releases/v0.7.623-release-notes.md) | Multi-part split GGUF transfer in "Share model". |
 | **v0.7.622 (R865–R867)** | [RU](releases/v0.7.622-release-notes.ru.md) | [EN](releases/v0.7.622-release-notes.md) | Structured chat parsing, UTF-8 alignment, bundle acceptance. |
 | **v0.7.621 (R864/R865)** | [RU](releases/v0.7.621-release-notes.ru.md) | [EN](releases/v0.7.621-release-notes.md) | History without "fetch again", reasoning, 503, baseline. |
 | **v0.7.247 (R487/R488)** | [RU](releases/v0.7.247-release-notes.ru.md) | [EN](releases/v0.7.247-release-notes.md) | Addressable cancel and diagnostics rings. |

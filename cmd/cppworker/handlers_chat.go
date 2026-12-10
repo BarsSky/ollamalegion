@@ -424,7 +424,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		HasTools: toolsEnabled,
 	})
 	// Antiprompts для gemma/non-gemma
-	params.Antiprompts = append(params.Antiprompts, defaultAntipromptsForModel(req.Model)...)
+	params.Antiprompts = append(params.Antiprompts, defaultAntipromptsForModel(actualModel)...)
 	logger.Get().Debugw("handleChat: antiprompts",
 		"model", req.Model, "count", len(params.Antiprompts),
 		"antiprompts", params.Antiprompts)
@@ -459,7 +459,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	//    мог показать предупреждение пользователю ДО обрыва ответа.
 	// Это объясняет cutoff-баг из Round 26: при длинной беседе prompt > n_ctx,
 	// reload-loop после 3 попыток → 413 + abrupt stop.
-	warning, adjustedNPredict := ComputeContextWarning(req.Model, prompt, params.NPredict, params.NCtxOverride)
+	warning, adjustedNPredict := ComputeContextWarning(actualModel, prompt, params.NPredict, params.NCtxOverride)
 	if warning.NPredict != params.NPredict {
 		logger.Get().Warnw("handleChat: clamping n_predict to fit n_ctx",
 			"model", req.Model, "old_n_predict", params.NPredict,
@@ -485,7 +485,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// синхронный): считаем ответ и отдаём валидным NDJSON из двух чанков —
 	// content + done. Вместо прежнего отказа 400 на stream+картинку.
 	if len(visionImages) > 0 && req.Stream {
-		result, verr := generateBufferedOrImages(r.Context(), req.Model, prompt, params, toolsEnabled, visionImages)
+		result, verr := generateBufferedOrImages(r.Context(), actualModel, prompt, params, toolsEnabled, visionImages)
 		if verr != nil {
 			if handleInferenceError(w, verr) {
 				return
@@ -528,12 +528,12 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 
 	start := time.Now()
 	hasTools := toolsEnabled
-	result, err := generateBufferedOrImages(r.Context(), req.Model, prompt, params, hasTools, visionImages)
+	result, err := generateBufferedOrImages(r.Context(), actualModel, prompt, params, hasTools, visionImages)
 	// 2026-06-25: записываем snapshot последнего inference для endpoint /debug/last-prompt.
 	// Это помогает диагностировать случаи "prompt_exceeds_context" в Cline/OpenWebUI.
 	// Round 16 P2 fix (2026-07-30): closure form (consistent со всеми другими endpoints).
 	defer func() {
-		recordLastPromptFromError(req.Model, "/api/chat", prompt, &params, hasTools, err)
+		recordLastPromptFromError(actualModel, "/api/chat", prompt, &params, hasTools, err)
 	}()
 	if err != nil {
 		// 2026-06-24: PromptExceedsNCtxError → HTTP 413 (см. inference.go).
@@ -567,8 +567,8 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		// R176: счётчики токенов и причина завершения - состав, по которому клиент
 		// считает цену и скорость. Считаем токенизатором модели; длительности не
 		// выдумываем (в не-стриме не измеряем).
-		PromptEvalCount: countTokensSafe(req.Model, prompt),
-		EvalCount:       countTokensSafe(req.Model, result.Output),
+		PromptEvalCount: countTokensSafe(actualModel, prompt),
+		EvalCount:       countTokensSafe(actualModel, result.Output),
 		// R394: пересчитывается ниже по факту бюджета — «stop» здесь только
 		// значение по умолчанию, а не утверждение о причине.
 		DoneReason: "stop",
@@ -596,7 +596,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		// R113: схема инструментов запроса — для приведения arguments к объекту.
 		if calls := parseToolCallsForRequest(output, req.Tools); len(calls) > 0 {
 			// R440: дамп исходящих аргументов (CPPWORKER_DEBUG_TOOL_ARGS=1).
-			logOutgoingToolCalls(req.Model, "/api/chat(nonstream)", calls, output)
+			logOutgoingToolCalls(actualModel, "/api/chat(nonstream)", calls, output)
 			resp.Message.ToolCalls = ollamaToolCallsFromOpenAI(calls)
 			resp.Message.Content = ""
 		} else {

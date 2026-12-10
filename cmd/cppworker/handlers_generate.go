@@ -291,16 +291,16 @@ func parseStopSequences(stop interface{}) []string {
 // ВАЖНО (2026-06-22): если keep_alive == "0" (клиент явно попросил выгрузить),
 // runGenerateCore вызывает backend.UnloadModel(modelName) после успешного инференса
 // через caller'а (handleGenerate/handleOllamaGenerate должны вызвать applyKeepAlive).
-func runGenerateCore(w http.ResponseWriter, r *http.Request, req generateRequest) (bridge.GenerationParams, string, bool) {
+func runGenerateCore(w http.ResponseWriter, r *http.Request, req generateRequest) (bridge.GenerationParams, string, string, bool) {
 	normalizeGenerateRequest(&req)
 
 	if req.Model == "" {
 		writeError(w, http.StatusBadRequest, "model is required")
-		return bridge.GenerationParams{}, "", false
+		return bridge.GenerationParams{}, "", "", false
 	}
 	if req.Prompt == "" {
 		writeError(w, http.StatusBadRequest, "prompt is required")
-		return bridge.GenerationParams{}, "", false
+		return bridge.GenerationParams{}, "", "", false
 	}
 
 	// R83-политика (2026-10-01): окно загрузки = num_ctx запроса (если задан).
@@ -312,7 +312,7 @@ func runGenerateCore(w http.ResponseWriter, r *http.Request, req generateRequest
 		// живой случай: запрос к llama-3-8b давал Internal Server Error без
 		// объяснения, и клиент повторял запрос.
 		writeModelLoadError(w, req.Model, err)
-		return bridge.GenerationParams{}, "", false
+		return bridge.GenerationParams{}, "", "", false
 	}
 	// Заголовок — до первой записи тела: после Flush он уже не уйдёт.
 	markLoadHeaderR493(w, r.Context())
@@ -337,7 +337,17 @@ func runGenerateCore(w http.ResponseWriter, r *http.Request, req generateRequest
 
 	params := buildGenerationParams(req)
 	ApplyCppCtxHeader(r, &params)
-	return params, prompt, true
+	// R869b: ВОЗВРАЩАЕМ разрешённое имя модели, а не только prompt.
+	//
+	// ЖИВОЙ ДЕФЕКТ. Клиент просит модель по имени файла (`…Q4_K_M.gguf` — именно
+	// это имя отдают /api/models/files и карточка WebUI), а `loadModelMeasuredR493`
+	// регистрирует её под КАНОНИЧЕСКИМ именем без `.gguf`. Ниже генерация,
+	// токенизация и клампы шли по КЛИЕНТСКОМУ имени → воркер отвечал
+	//   "generate failed: model Qwen3-4B-…Q4_K_M.gguf not found"
+	// (на `/api/generate` — 500; на стриме — 200 с кадром-ошибкой). Балансер
+	// превращал это в 503 «stale metric snapshot … retry» и повторял бесконечно.
+	// Возвращаем факт: имя, под которым модель реально поднята.
+	return params, prompt, promptModel, true
 }
 
 // applyKeepAlive — применяет результат парсинга req.KeepAlive после инференса.
@@ -426,9 +436,13 @@ func handleGenerate(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(withLoadScopeR493(r.Context()))
 	logger.Get().Debugw("handleGenerate: cancel tracking enabled",
 		"request_id", requestID, "model", modelName, "user_id", userID)
-	params, prompt, ok := runGenerateCore(w, r, req)
+	params, prompt, resolvedModel, ok := runGenerateCore(w, r, req)
 	if !ok {
 		return
+	}
+	// R869b: дальше работаем с РАЗРЕШЁННЫМ именем (см. runGenerateCore).
+	if resolvedModel != "" {
+		modelName = resolvedModel
 	}
 
 	// Round 26 v0.5.13: n_ctx overflow detection + X-Model-Context-Warning.
@@ -749,9 +763,13 @@ func handleOllamaGenerate(w http.ResponseWriter, r *http.Request) {
 		backend.InFlight().Inc(modelName)
 		defer backend.InFlight().Dec(modelName)
 	}
-	params, prompt, ok := runGenerateCore(w, r, req)
+	params, prompt, resolvedModel, ok := runGenerateCore(w, r, req)
 	if !ok {
 		return
+	}
+	// R869b: дальше работаем с РАЗРЕШЁННЫМ именем (см. runGenerateCore).
+	if resolvedModel != "" {
+		modelName = resolvedModel
 	}
 
 	// keep_alive: после успешного ответа применяется в defer.

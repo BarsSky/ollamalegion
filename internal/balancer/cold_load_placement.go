@@ -662,5 +662,63 @@ func (p *Proxy) startColdLoadBeforeQueueR659(
 	if need <= 0 {
 		return
 	}
+	// R876b (2026-12-11): МОДЕЛИ НЕТ НИГДЕ — ЗАГРУЖАЕМ, А НЕ ЖДЁМ СЛОТ.
+	//
+	// ЖИВОЙ ДЕФЕКТ (Ternary-Bonsai, локальный стенд): загрузка падала, пока файл
+	// ещё копировался; после провала копии модели нет ни на одном узле, а R659
+	// применим только когда ПРОГРЕТАЯ копия уже есть. Запрос уходил в очередь,
+	// где загрузку никто не начинал: `why_queued=model_not_loaded`, бесконечное
+	// ожидание, в логах воркера — только tokenize. Здесь — одна rate-limited
+	// попытка загрузить модель на узел, где её файл есть на диске.
+	if !p.modelLoadedSomewhereR493(model, p.getAllowedTypesList(bt)) {
+		p.startColdStartLoadR876b(model, bt, need)
+		return
+	}
 	p.maybeStartColdLoadR659(model, bt, need)
+}
+
+// startColdStartLoadR876b — загрузка ОТСУТСТВУЮЩЕЙ модели перед очередью.
+//
+// Отличие от R659: там модель уже где-то загружена и мы создаём ВТОРУЮ копию на
+// свободном узле. Здесь копии нет нигде — это обычный холодный старт, который
+// раньше делал только путь `ensureModelLoadedOnBackend`, а он не вызывался,
+// потому что выбор бэкенда падал раньше (модель отсутствует).
+//
+// Rate-limit и breaker — сознательно: неудачная загрузка не должна превращаться
+// в шторм. Дедупликация (120 с) живёт в coldLoadStateR659, breaker (60 с) — в
+// loadBackoff; суммарно модель не «долбится» чаще раза в ~2 минуты, но и не
+// зависает навсегда, как раньше.
+func (p *Proxy) startColdStartLoadR876b(model string, bt types.BackendType, window int) bool {
+	if p == nil || model == "" || window <= 0 || !p.coldLoadAutoLoadAllowedR659() {
+		return false
+	}
+	backendID := p.findLeastLoadedBackendWithModelOnDiskForColdStart(model, p.getAllowedTypesList(bt))
+	if backendID == "" {
+		return false
+	}
+	backend := p.GetBackend(backendID)
+	if backend == nil || types.ResolveEngine(backend.Engine, backend.Type) != types.EngineLlamaCPP {
+		return false
+	}
+	if lr := p.llamaCppRouter; lr != nil && lr.loadBackoff != nil {
+		if skip, reason, until := lr.loadBackoff.shouldSkip(backendID, model); skip {
+			if logger.Get() != nil {
+				logger.Get().Infow("R876b: холодный старт не начат — модель недавно проваливала загрузку",
+					"backend", backendID, "model", model, "reason", reason,
+					"retry_at", until.Format(time.RFC3339))
+			}
+			return false
+		}
+	}
+	if !p.coldLoadStateR659.markStartedR659(backendID, model, time.Now()) {
+		return false
+	}
+	go p.warmupModel(backendID, backend.Host, backend.OllamaPort, model,
+		warmupOptions{NumCtx: window, ContextPerSeq: window})
+	if logger.Get() != nil {
+		logger.Get().Infow("R876b: модели нет ни на одном узле — начата загрузка на узле, где есть файл",
+			"backend", backendID, "model", model, "window", window,
+			"why", "раньше запрос оставался в очереди с model_not_loaded и загрузку никто не начинал")
+	}
+	return true
 }

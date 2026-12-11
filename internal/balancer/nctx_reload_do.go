@@ -111,7 +111,18 @@ func (c *NCtxReloadCoordinator) DoReload(
 	// (единый предикат memfit.WindowCeilings): «не влезает ни при каком окне» —
 	// отказ с числами до unload+load, а не молчаливая подмена окна.
 	targetNCtx := plan.NewNCtx
-	if hints.MemoryKnown {
+	// R874 (2026-12-11): потолок памяти ниже УЖЕ загруженного окна — артефакт
+	// измерения свободной VRAM (модель занимает карту), а не потолок загрузки.
+	// Живой дефект: feasible=7589 при загруженных 32768 резал цель 65536 → 7424
+	// и отменял рост окна, которого требовал клиент и позволяла RAM.
+	if hints.MemoryKnown && !memoryCeilingUsableForHintsR874(hints) {
+		logger.Get().Warnw("R874: потолок памяти из /api/models ниже загруженного окна — не применяю (артефакт свободной VRAM)",
+			"backend", backendID, "model", modelName,
+			"memory_feasible", hints.MemoryFeasible,
+			"loaded_total_n_ctx", hints.WindowNCtx,
+			"requested_target_n_ctx", plan.NewNCtx,
+			"why", "окно уже работает с этим размером — замер свободной памяти не может быть потолком загрузки")
+	} else if hints.MemoryKnown {
 		if hints.MemoryNotFits {
 			cur.err = fmt.Errorf(
 				"R872: окно не поднимается — воркер измерил и модель не помещается в память "+

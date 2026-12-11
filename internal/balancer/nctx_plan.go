@@ -122,7 +122,19 @@ func planNCtxWindow(in nctxWindowInput) nctxWindowPlan {
 	consider(in.PhysicalCeiling, "physical_ceiling")
 	consider(in.WorkerMaxNCtx, "worker_max_n_ctx")
 
-	if in.MemoryKnown {
+	// R874 (2026-12-11): «потолок по памяти» применим как потолок ЗАГРУЗКИ
+	// только если он не ниже УЖЕ ЗАГРУЖЕННОГО окна.
+	//
+	// ЖИВОЙ ДЕФЕКТ (локальный стенд, Qwen3.8-9B загружена с окном 32768):
+	// воркер отдал feasible_max_context=7589 — это замер текущей свободной VRAM
+	// (модель уже занимает карту), а не сколько поднимется после выгрузки.
+	// Preflight/reload принимали 7589 за потолок, резали цель 65536 → 7424 и
+	// отменяли рост окна 503-м, хотя RAM и GGUF-контекст позволяли 65536.
+	// Число ниже работающего окна — артефакт, а не потолок: загруженная модель
+	// доказывает, что окно не меньше загруженного.
+	memoryActionable := in.MemoryKnown &&
+		(in.LoadedPerSeq <= 0 || in.MemoryCeiling <= 0 || in.MemoryCeiling >= in.LoadedPerSeq)
+	if in.MemoryKnown && memoryActionable {
 		if in.MemoryCeiling > 0 {
 			consider(in.MemoryCeiling, "memory")
 		} else {
@@ -137,7 +149,7 @@ func planNCtxWindow(in nctxWindowInput) nctxWindowPlan {
 	p.Source = source
 	// Окно не помещается в VRAM целиком, если воркер так сказал, или если
 	// потолок по памяти выше точного VRAM-потолка (MemoryExact).
-	if in.MemoryKnown && in.MemoryCeiling > 0 {
+	if memoryActionable && in.MemoryCeiling > 0 {
 		p.PartialOnly = in.MemoryPartial || in.MemoryExact == 0
 	}
 
@@ -151,7 +163,7 @@ func planNCtxWindow(in nctxWindowInput) nctxWindowPlan {
 
 	if in.RequestedTotal > 0 {
 		switch {
-		case in.MemoryKnown && in.MemoryNotFits:
+		case memoryActionable && in.MemoryNotFits:
 			p.Refusal = fmt.Sprintf(
 				"модель не помещается в память ни при каком окне (измерено воркером): "+
 					"запрошено %d, max_vram_n_ctx=%d, gguf_max_context=%d",
@@ -220,6 +232,13 @@ func (s *NCtxBackendState) windowCeilingForGrowth() int {
 		return p.CeilingTotal
 	}
 	return s.physicalCeiling()
+}
+
+// memoryCeilingUsableForHintsR874 — то же правило «потолок не ниже факта» для
+// хинтов reload'а: число меньше загруженного окна — артефакт свободной VRAM.
+func memoryCeilingUsableForHintsR874(h ReloadHints) bool {
+	loadedPerSeq := perSeqFromTotal(h.WindowNCtx, normalizedSlotsR504(h.Parallel))
+	return h.MemoryFeasible <= 0 || loadedPerSeq <= 0 || h.MemoryFeasible >= loadedPerSeq
 }
 
 // planSlotsTotal — пересчёт «окно на клиента» → суммарное, одна формула.

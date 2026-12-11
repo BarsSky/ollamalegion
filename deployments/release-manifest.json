@@ -1,11 +1,40 @@
 {
-    "tag":  "r261211-r879",
-    "builtAt":  "2026-12-11T17:44:16Z",
-    "gitCommit":  "e22559d0",
+    "tag":  "r261211-r880",
+    "builtAt":  "2026-12-11T18:53:54Z",
+    "gitCommit":  "1c7b464f",
     "cudaArch":  "75;86;120",
     "composeFile":  "docker-compose.stack.yml",
     "composeProfile":  "full",
     "images":  [
+                   {
+                       "alias":  "",
+                       "variable":  "BALANCER_TAG",
+                       "service":  "balancer",
+                       "imageTag":  "r261211-r880",
+                       "image":  "ollama-legion/balancer:r261211-r880",
+                       "imageId":  "sha256:1f140d3be502de2640859a5f4d04bb61d64665f95417b91537cb684294a8bf3d",
+                       "commit":  "1c7b464f",
+                       "commitFull":  "1c7b464fb56c589d6c01471737b52a5e01bc333f",
+                       "commitDate":  "2026-12-11T21:50:22+03:00",
+                       "buildDate":  "2026-12-11T18:50:30Z",
+                       "author":  "BarsSky"
+                   },
+                   {
+                       "alias":  "",
+                       "variable":  "CPPWORKER_GPU_TAG",
+                       "service":  "cppworker",
+                       "imageTag":  "gpu-r261211-r880",
+                       "image":  "ollama-legion/cppworker:gpu-r261211-r880",
+                       "imageId":  "sha256:49776f90eb079df2216a4634c2791a21c87be4cdc836d77551603b5e8ad54474",
+                       "commit":  "1c7b464f",
+                       "commitFull":  "1c7b464fb56c589d6c01471737b52a5e01bc333f",
+                       "commitDate":  "2026-12-11T21:50:22+03:00",
+                       "buildDate":  "2026-12-11T18:51:58Z",
+                       "author":  "BarsSky",
+                       "llamaCommit":  "74e7f44650",
+                       "llamaDate":  "2026-12-03",
+                       "rpcProto":  "11.0.0"
+                   },
                    {
                        "alias":  "",
                        "variable":  "WEBUI_TAG",
@@ -18,35 +47,6 @@
                        "commitDate":  "2026-12-11T20:41:30+03:00",
                        "buildDate":  "2026-12-11T17:41:31Z",
                        "author":  "BarsSky"
-                   },
-                   {
-                       "alias":  "",
-                       "variable":  "BALANCER_TAG",
-                       "service":  "balancer",
-                       "imageTag":  "r261211-r879",
-                       "image":  "ollama-legion/balancer:r261211-r879",
-                       "imageId":  "sha256:e113c7c046f757b57f2dad906e555be6ce5a3682094d11cc270475ef3fe1caac",
-                       "commit":  "e22559d0",
-                       "commitFull":  "e22559d07f261c80f05652d2d91938a5bebbb85a",
-                       "commitDate":  "2026-12-11T20:41:30+03:00",
-                       "buildDate":  "2026-12-11T17:41:44Z",
-                       "author":  "BarsSky"
-                   },
-                   {
-                       "alias":  "",
-                       "variable":  "CPPWORKER_GPU_TAG",
-                       "service":  "cppworker",
-                       "imageTag":  "gpu-r261211-r879",
-                       "image":  "ollama-legion/cppworker:gpu-r261211-r879",
-                       "imageId":  "sha256:c91c29a639d122c96be338096b57db7e5206b6efc7b15b1f6b8d7ab1da0ee8d5",
-                       "commit":  "e22559d0",
-                       "commitFull":  "e22559d07f261c80f05652d2d91938a5bebbb85a",
-                       "commitDate":  "2026-12-11T20:41:30+03:00",
-                       "buildDate":  "2026-12-11T17:43:10Z",
-                       "author":  "BarsSky",
-                       "llamaCommit":  "74e7f44650",
-                       "llamaDate":  "2026-12-03",
-                       "rpcProto":  "11.0.0"
                    },
                    {
                        "alias":  "ollama-legion/agent:latest",
@@ -117,8 +117,7 @@
                ],
     "releasedServices":  [
                              "balancer",
-                             "cppworker",
-                             "webui"
+                             "cppworker"
                          ],
     "note":  "R862 (2026-12-07): расширенное управление llama.cpp — types.LlamaAdvanced (19 параметров), доставка профиль→балансер→cppworker→C-мост, наследование при reload, WebUI-редактор (cppworker-advanced.js). Пересобраны cppworker (gpu-r261207-r861, CUDA_ARCH=75;86;120, llama 74e7f44650/rpc 11.0.0), balancer и webui; остальные сервисы не менялись.",
     "standDeployed":  {

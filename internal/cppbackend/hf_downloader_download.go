@@ -404,7 +404,9 @@ func (d *HuggingFaceDownloader) fetchFile(ctx context.Context, req HFDownloadReq
 		return res, fmt.Errorf("create models dir: %w", err)
 	}
 
-	// Если целевой файл уже существует, удаляем старый
+	// Если целевой файл уже существует, удаляем старый (перед атомарной
+	// публикацией в moveTempToFinal: на Windows rename на существующий файл
+	// не работает, поэтому старый .gguf убираем заранее).
 	if _, err := os.Stat(finalPath); err == nil {
 		os.Remove(finalPath)
 	}
@@ -465,11 +467,27 @@ func (d *HuggingFaceDownloader) moveTempToFinal(tmpPath, finalPath string, onPha
 	}
 	defer srcFile.Close()
 
-	// Phase 2: create destination
-	dstFile, err := os.Create(finalPath)
+	// Phase 2: create destination.
+	//
+	// R876 (2026-12-11): финальный файл появляется АТОМАРНО через .incoming.
+	//
+	// ЧТО БЫЛО. R66.3 копирует temp → finalPath напрямую (io.Copy), потому что
+	// rename между downloads/ и /app/models/ падал с EXDEV. Но 7.7 ГБ через 9p
+	// копируются минутами, и всё это время /app/models/<name>.gguf существует и
+	// растёт. Сканер каталога видит «resized», балансер запускает авто-загрузку,
+	// llama.cpp читает заголовок с хвостовыми тензорами, которых в файле ещё нет:
+	// «tensor 'blk.39…' data is not within the file bounds». Живой случай:
+	// Ternary-Bonsai-2.5-27B-Q2_0, 18:25–18:27 (download completed 18:27:22,
+	// а загрузки уже падали в 18:25:59 и 18:26:17).
+	//
+	// ТЕПЕРЬ. Копируем в <finalPath>.incoming (та же ФС — rename работает),
+	// затем os.Rename публикует файл атомарно. Сканер ждёт .gguf и видит файл
+	// только целым; имя .incoming в список моделей не попадает.
+	incomingPath := finalPath + ".incoming"
+	dstFile, err := os.Create(incomingPath)
 	if err != nil {
 		os.Remove(tmpPath)
-		return fmt.Errorf("create final file: %w", err)
+		return fmt.Errorf("create incoming file: %w", err)
 	}
 	defer dstFile.Close()
 
@@ -482,7 +500,7 @@ func (d *HuggingFaceDownloader) moveTempToFinal(tmpPath, finalPath string, onPha
 		if n > 0 {
 			if _, writeErr := dstFile.Write(copyBuf[:n]); writeErr != nil {
 				os.Remove(tmpPath)
-				os.Remove(finalPath)
+				os.Remove(incomingPath)
 				return fmt.Errorf("copy to models: %w", writeErr)
 			}
 			if time.Since(lastCopyUpdate) > 500*time.Millisecond {
@@ -498,12 +516,17 @@ func (d *HuggingFaceDownloader) moveTempToFinal(tmpPath, finalPath string, onPha
 		}
 		if readErr != nil {
 			os.Remove(tmpPath)
-			os.Remove(finalPath)
+			os.Remove(incomingPath)
 			return fmt.Errorf("copy read: %w", readErr)
 		}
 	}
 
-	// Copy complete — close dst before removing tmp
+	// Copy complete — публикуем АТОМАРНО (R876).
+	if err := dstFile.Sync(); err != nil {
+		os.Remove(incomingPath)
+		os.Remove(tmpPath)
+		return fmt.Errorf("sync incoming: %w", err)
+	}
 	dstFile.Close()
 	// R710 (2026-11-24): закрываем ИСТОЧНИК до удаления. На Windows удаление
 	// открытого файла запрещено, поэтому прежний порядок (Remove до закрытия
@@ -511,6 +534,13 @@ func (d *HuggingFaceDownloader) moveTempToFinal(tmpPath, finalPath string, onPha
 	// равным готовому: он попадал в orphan-отчёт как «осиротевший темп»,
 	// занимал место и сбивал с толку оператора. На Linux ошибка была невидима.
 	srcFile.Close()
+
+	// Атомарная публикация: в каталоге моделей .gguf появляется только целиком.
+	// Старый файл (если был) удалён в fetchFile ДО этого вызова.
+	if err := os.Rename(incomingPath, finalPath); err != nil {
+		os.Remove(incomingPath)
+		return fmt.Errorf("publish model file: %w", err)
+	}
 
 	if err := os.Remove(tmpPath); err != nil {
 		log.Warnw("failed to remove temp after copy", "tmpPath", tmpPath, "error", err)

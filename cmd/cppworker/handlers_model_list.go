@@ -439,19 +439,22 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	// исчезнуть из минимума: 0 — это ответ «окна нет», а не «нет данных».
 	// Поэтому первый известный ноль остаётся нулём, а не пропускается.
 	topFeasible := 0
-	topFeasibleSet := false
+	topKnown := false
 	topExact := 0
-	topPartial, topKnown, topNotFits := false, false, false
+	topPartial, topNotFits := false, false
 	topGGUF := 0
 	for _, fa := range perModelFeasible {
-		if !topFeasibleSet || (fa.feasibleKnown && fa.feasibleMax < topFeasible) {
+		// Значение с разметкой (измерено воркером) приоритетнее неразмеченного:
+		// иначе порядок обхода карты решал бы, что увидят балансер и WebUI.
+		switch {
+		case fa.feasibleKnown && (!topKnown || fa.feasibleMax < topFeasible):
 			topFeasible = fa.feasibleMax
 			topPartial = fa.feasiblePartial
 			topNotFits = fa.feasibleNotFits
-			topFeasibleSet = true
-		}
-		if fa.feasibleKnown {
 			topKnown = true
+		case !fa.feasibleKnown && !topKnown:
+			// Старый воркер/нет данных: оставляем ноль (прежнее поведение).
+			topFeasible = 0
 		}
 		if fa.feasibleExactMax > 0 && (topExact == 0 || fa.feasibleExactMax < topExact) {
 			topExact = fa.feasibleExactMax
@@ -459,9 +462,6 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 		if fa.ggufMax > topGGUF {
 			topGGUF = fa.ggufMax
 		}
-	}
-	if len(perModelFeasible) == 0 {
-		topFeasibleSet = false
 	}
 
 	resp := map[string]interface{}{

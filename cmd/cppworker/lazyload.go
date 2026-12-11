@@ -502,6 +502,36 @@ func ensureModelLoadedWithNCtx(ctx context.Context, modelName string, requestedN
 		log.Infow("lazy-loading model from filesystem", "model", modelName,
 			"load_n_ctx", loadNCtx, "n_ctx_source", loadNCtxSource)
 
+		// R872 (2026-12-11): ЯВНОЕ ОКНО КЛИЕНТА НЕ ПОУНИЖАЕТСЯ МОЛЧА.
+		//
+		// Раньше окно клиента проходило через chooseLazyLoadWindow, а затем
+		// подменялось strategy.NCtx: при нехватке памяти модель поднималась с
+		// меньшим окном, а клиент продолжал считать, что у него запрошенное
+		// (отсюда «пустые»/обрезанные ответы уже на его стороне). Теперь:
+		// помещается — исполняем запрошенное; не помещается — отказ с числами
+		// ДО загрузки (413 insufficient_resources), а не тихий clamp.
+		if lazyLoadWindowIsExplicitR872(requestedNCtx) {
+			if err := validateExplicitLazyLoadWindowR872(modelName, loadNCtx); err != nil {
+				log.Errorw("lazy-load refused: явно запрошенное клиентом окно не помещается",
+					"model", modelName,
+					"requested_total_n_ctx", loadNCtx,
+					"requested_per_client_n_ctx", requestedNCtx,
+					"slots", slots,
+					"error", err)
+				loadFailures.recordDetailed(modelName, LoadFailureConfigOutOfBounds, err,
+					map[string]interface{}{
+						"requested_n_ctx":      loadNCtx,
+						"requested_per_client": requestedNCtx,
+						"slots":                slots,
+						"source":               loadNCtxSource,
+						"window_source":        "explicit_client",
+						"available_vram_mb":    availableVRAMBytes() / (1024 * 1024),
+						"available_ram_mb":     availableRAMBytes() / (1024 * 1024),
+					})
+				return "", err
+			}
+		}
+
 		// === Auto-tune на LOAD (2026-06-26 BUGFIX) ===
 		//
 		// До этой правки lazy-load шёл с грубыми хардкодами (estimatedLayers=80,
@@ -545,8 +575,10 @@ func ensureModelLoadedWithNCtx(ctx context.Context, modelName string, requestedN
 				// blanket-запасу 0.85. Явное число слоёв от оператора уважается.
 				appliedGPULayers, autoGPULayers := lazyLoadAutoLayersR834(*gpuLayers, strategy)
 				opts = cppbackend.LoadModelOpts{
-					GPULayers:   appliedGPULayers,
-					ContextSize: strategy.NCtx,
+					GPULayers: appliedGPULayers,
+					// R872: явное окно клиента не подменяется планом воркера;
+					// планирование — только когда клиент окно не задавал.
+					ContextSize: lazyLoadAppliedWindowR872(requestedNCtx, loadNCtx, strategy.NCtx),
 					BatchSize:   *batchSize,
 					UseMmap:     strategy.UseMmap,
 					// R834: план и загрузка видят ОДИН тип KV (гейт n_ctx считает
@@ -556,7 +588,7 @@ func ensureModelLoadedWithNCtx(ctx context.Context, modelName string, requestedN
 				rationale = LazyLoadRationale{
 					RequestedNCtx:      loadNCtx,
 					RequestedGPULayers: *gpuLayers,
-					AppliedNCtx:        strategy.NCtx,
+					AppliedNCtx:        opts.ContextSize,
 					AppliedGPULayers:   appliedGPULayers,
 					AppliedUseMmap:     strategy.UseMmap,
 					Source:             strategy.Stage,
@@ -596,6 +628,20 @@ func ensureModelLoadedWithNCtx(ctx context.Context, modelName string, requestedN
 			tunedOpts, calcRationale := calculateLazyLoadOpts(modelName, loadNCtx, *gpuLayers, currentConfig)
 			opts = tunedOpts
 			rationale = calcRationale
+		}
+		// R872 (2026-12-11): окно, ЯВНО заданное клиентом, не понижается планом
+		// ни в одной ветке: влезание уже проверено выше (validateExplicitLazyLoadWindowR872),
+		// а тихое уменьшение — это «клиент думает, что у него 131072, а
+		// обслуживают 12k»: пустые/обрезанные ответы на его стороне.
+		if lazyLoadWindowIsExplicitR872(requestedNCtx) && opts.ContextSize != loadNCtx {
+			log.Warnw("R872: окно lazy-загрузки возвращено к явному запросу клиента",
+				"model", modelName,
+				"requested_total_n_ctx", loadNCtx,
+				"planned_total_n_ctx", opts.ContextSize,
+				"strategy_planned_total_n_ctx", rationale.AppliedNCtx,
+				"why", "решение об окне принял запрос; воркер исполняет или отказывает с числами")
+			opts.ContextSize = loadNCtx
+			rationale.AppliedNCtx = loadNCtx
 		}
 		opts.FlashAttnType = convertFlashAttn(*flashAttn)
 		opts.NUMA = *numa

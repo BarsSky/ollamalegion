@@ -270,6 +270,21 @@ func estimateVRAMSizeForModel(m *cppbackend.ModelInfo, sizeBytes uint64) uint64 
 		}
 	}
 	kv := uint64(float64(kvMB) * 1024 * 1024 * fraction)
+
+	// R872 (2026-12-11): CUDA-контекст и compute/графовые буферы — часть занятой
+	// VRAM, и они растут с окном, а не с долей слоёв.
+	//
+	// ЧТО БЫЛО. size_vram = веса × доля + KV × доля. По живому архиву
+	// diag-a1af3c1e это давало 11 669 МБ против факта NVML 14 335 МБ (модель
+	// Ternary-Bonsai-2.5-27B-Q2_0, окно 131072): занижение ~2.6 ГБ. Это число
+	// уходит в балансер (VRAMUsage → бюджет AutoTune) и в отображение, то есть
+	// «прогноз памяти» систематически обещал больше свободного, чем есть.
+	//
+	// Резерв — тот же, что в проверке «влезет ли окно» (R659/R870):
+	// cppbackend.ComputeBufferReserveMB, одна формула на обе стороны.
+	if reserveMB := cppbackend.ComputeBufferReserveMB(m.ContextSize); reserveMB > 0 {
+		kv += uint64(reserveMB) * 1024 * 1024
+	}
 	return weights + kv
 }
 

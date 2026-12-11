@@ -133,6 +133,10 @@ func feasibilityFromMemfitMode(spec memfit.ModelSpec, budget memfit.Budget,
 	}
 	f.FeasibleMaxNCtx = minPositive(v.MaxExactFitCtx, v.MaxHardCtx, spec.TrainCtx)
 	f.HardMaxNCtx = minPositive(v.MaxHardCtx, spec.TrainCtx)
+	// R872: «влезает целиком в VRAM» и «влезает частично» — разные числа.
+	// При MaxExactFitCtx=0 feasible брался из частичной раскладки (в архиве
+	// diag-a1af3c1e это дало 262144 при max_vram_n_ctx=0).
+	f.PartialOnly = v.MaxExactFitCtx == 0 && f.FeasibleMaxNCtx > 0
 
 	switch v.Stage {
 	case memfit.StageExactFit:

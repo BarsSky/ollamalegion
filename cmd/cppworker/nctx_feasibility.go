@@ -60,6 +60,13 @@ type NCtxFeasibility struct {
 	Degraded        bool
 	Known           bool   // удалось ли вообще что-то посчитать
 	Stage           string // см. nctxStage*
+	// PartialOnly — R872 (2026-12-11): окно НЕ помещается в VRAM целиком
+	// (MaxVRAMNCtx == 0), а FeasibleMaxNCtx получен из «частичной» раскладки
+	// (часть весов/KV на CPU). Потребитель обязан отличать это от реального
+	// потолка VRAM: живой архив diag-a1af3c1e показывал
+	// max_vram_n_ctx=0 и feasible_max_context=262144, и это число уходило в
+	// решения о загрузке.
+	PartialOnly bool
 	// VerdictSuggestion — текст подсказки из internal/memfit (R83 шаг 3). Если
 	// задан, он предпочтительнее собранного здесь: memfit добавляет к нему причину
 	// «поможет квантизация KV», которую прежняя логика не знала.
@@ -96,6 +103,9 @@ func evaluateNCtxFeasibility(model string, l cppbackend.ResourceLimits, requeste
 	f.FeasibleMaxNCtx = minPositive(l.MaxVRAMNCtx, l.MaxRAMNCtx, l.ModelMaxContext)
 	f.HardMaxNCtx = minPositive(l.MaxRAMNCtx, l.ModelMaxContext)
 	f.Known = f.FeasibleMaxNCtx > 0
+	// R872: feasible получен НЕ из VRAM-потолка (его нет), а из частичной
+	// раскладки — потребитель не должен выдавать это за «окно влезает».
+	f.PartialOnly = l.MaxVRAMNCtx == 0 && f.FeasibleMaxNCtx > 0
 
 	switch {
 	case !f.Known:
@@ -132,6 +142,8 @@ func logNCtxFeasibility(f NCtxFeasibility) {
 		"max_ram_n_ctx", f.MaxRAMNCtx,
 		"gguf_max_context", f.GGUFMaxContext,
 		"feasible_max_context", f.FeasibleMaxNCtx,
+		"feasible_partial_only", f.PartialOnly,
+		"feasible_exact_max_context", f.MaxVRAMNCtx,
 	}
 	switch f.Stage {
 	case nctxStageInfeasible:
@@ -249,16 +261,18 @@ func writeNCtxInfeasibleResponse(w http.ResponseWriter, f NCtxFeasibility) {
 	// именно не хватило — локальной VRAM, памяти RPC-узла, RAM или лимита
 	// cgroup. Текст — та же структура, что уходит полем memory_breakdown.
 	body := map[string]interface{}{
-		"error":                errText,
-		"code":                 "n_ctx_infeasible",
-		"model":                f.Model,
-		"requested_n_ctx":      f.RequestedNCtx,
-		"feasible_max_context": f.FeasibleMaxNCtx,
-		"max_vram_n_ctx":       f.MaxVRAMNCtx,
-		"max_ram_n_ctx":        f.MaxRAMNCtx,
-		"gguf_max_context":     f.GGUFMaxContext,
-		"hard_max_n_ctx":       f.HardMaxNCtx,
-		"suggestion":           nctxSuggestion(f),
+		"error":                      errText,
+		"code":                       "n_ctx_infeasible",
+		"model":                      f.Model,
+		"requested_n_ctx":            f.RequestedNCtx,
+		"feasible_max_context":       f.FeasibleMaxNCtx,
+		"feasible_partial_only":      f.PartialOnly,
+		"feasible_exact_max_context": f.MaxVRAMNCtx,
+		"max_vram_n_ctx":             f.MaxVRAMNCtx,
+		"max_ram_n_ctx":              f.MaxRAMNCtx,
+		"gguf_max_context":           f.GGUFMaxContext,
+		"hard_max_n_ctx":             f.HardMaxNCtx,
+		"suggestion":                 nctxSuggestion(f),
 	}
 	if f.Breakdown != nil {
 		body["error"] = errText + ". " + f.Breakdown.Text()
@@ -325,6 +339,8 @@ func checkNCtxBeforeLoad(w http.ResponseWriter, modelName string, requestedNCtx 
 			"configured_max_n_ctx", *ramFallbackMaxNCtx,
 			"hard_max_n_ctx", f.HardMaxNCtx,
 			"feasible_max_context", f.FeasibleMaxNCtx,
+			"feasible_partial_only", f.PartialOnly,
+			"feasible_exact_max_context", f.MaxVRAMNCtx,
 			"max_vram_n_ctx", f.MaxVRAMNCtx,
 			"max_ram_n_ctx", f.MaxRAMNCtx)
 	}

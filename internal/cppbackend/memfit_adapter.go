@@ -328,18 +328,45 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 	// же. Ничего не добавляем, пока RPC не настроен: поведение стенда без RPC
 	// обязано остаться прежним.
 	if withRPC {
-		if remoteFree, remoteTotal, n := b.remoteVRAMBytes(); n > 0 {
+		remoteFree, remoteTotal, n := b.remoteVRAMBytes()
+		rpcSource := "+rpc"
+		if n == 0 && b.cfg.RPCEnabled && len(b.cfg.RPCServers) > 0 {
+			// R881g (2026-12-11): rpc-server обслуживает одно соединение за раз.
+			// Пока модель загружена, живой замер ёмкости узла невозможен — и
+			// прежний код молча планировал ТОЛЬКО по локальной карте, вынося
+			// слои в CPU (живой дефект: 30/65 на GPU, донор 13 слоёв, 35 в CPU,
+			// хотя у донора было ~7.7 ГБ свободно ДО загрузки).
+			//
+			// Для планирования перезагрузки берём ПОСЛЕДНИЙ УСПЕШНЫЙ замер для
+			// того же списка узлов и явно помечаем источник. Это не «выдаём
+			// старое за текущее»: возраст пишется в лог, а для решения «сколько
+			// слоёв поднять» это лучше, чем ноль.
+			if f, t, k, age := b.lastKnownRemoteVRAM(b.cfg.RPCServers); k > 0 {
+				remoteFree, remoteTotal, n = f, t, k
+				rpcSource = "+rpc-last-known"
+				if logger.Get() != nil {
+					logger.Get().Warnw("R881g: живой замер ёмкости RPC недоступен — бюджет по последнему известному",
+						"rpc_devices", k,
+						"remote_free_mb", f/(1024*1024),
+						"snapshot_age_sec", int64(age.Seconds()),
+						"servers", strings.Join(b.cfg.RPCServers, ","),
+						"why", "rpc-server занят загруженной моделью; без этого план считался только по локальной карте")
+				}
+			}
+		}
+		if n > 0 {
 			budget.VRAMTotal += memfit.Bytes(remoteTotal)
 			budget.VRAMFree += memfit.Bytes(remoteFree)
 			budget.VRAMKnown = true
-			budget.Source = budget.Source + "+rpc"
+			budget.Source = budget.Source + rpcSource
 			if logger.Get() != nil {
 				logger.Get().Infow(i18n.T("cppbackend.memfit_adapter.rpc_capacity_added"),
 					"rpc_devices", n,
 					"remote_free_mb", remoteFree/(1024*1024),
 					"remote_total_mb", remoteTotal/(1024*1024),
 					"vram_free_mb", budget.VRAMFree.MiB(),
-					"vram_total_mb", budget.VRAMTotal.MiB())
+					"vram_total_mb", budget.VRAMTotal.MiB(),
+					"rpc_source", rpcSource)
 			}
 		}
 	}

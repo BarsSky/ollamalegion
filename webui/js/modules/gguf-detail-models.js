@@ -271,6 +271,10 @@
                         // R708: раскладка KV — в той же строке меты, что размер и
                         // квантизация. Нет раскладки (старый воркер) — пусто.
                         renderKVPlanLine(m) +
+                        // R881: возможности модели из GGUF (R879) — прямо в
+                        // карточке «Модели на диске». Оператор видит потолок
+                        // окна, архитектуру, reasoning и KV-слои ДО загрузки.
+                        renderModelCapsLine(m) +
                         (isLoaded ? '<span class="badge badge-success">' + _('gguf.tab_loaded') + '</span>' : '') +
                     '</div>' +
                 '</div>' +
@@ -320,6 +324,34 @@
                 '</details>' +
             '</div>';
         }).join('');
+    }
+
+    /**
+     * renderModelCapsLine — R881 (2026-12-11): возможности модели в карточке диска.
+     *
+     * Источник — /api/models/files → files[].capabilities (R879): maxContext из
+     * GGUF n_ctx_train, архитектура, число слоёв, KV-слои, поддержка reasoning.
+     * Эти же факты — ЖЁСТКИЕ ограничения планирования (политика R881), поэтому
+     * оператор обязан видеть их до загрузки. Нет capabilities (старый воркер
+     * или битый header) — строка не рисуется: не выдумываем нули.
+     */
+    function renderModelCapsLine(m) {
+        const c = m && m.capabilities;
+        if (!c) { return ''; }
+        const parts = [];
+        if (c.maxContext > 0) {
+            parts.push((_('gguf.caps_context', 'контекст') + ' ' + c.maxContext));
+        }
+        if (c.architecture) { parts.push(String(c.architecture)); }
+        if (c.nLayers > 0) { parts.push(_('gguf.caps_layers', 'слоёв') + ' ' + c.nLayers); }
+        if (c.kvLayers > 0) { parts.push('KV ' + c.kvLayers); }
+        if (typeof c.reasoning === 'boolean') {
+            parts.push('reasoning ' + (c.reasoning ? '✓' : '—'));
+        }
+        if (!parts.length) { return ''; }
+        return '<span class="gguf-local-caps" title="' +
+            Utils.escapeHtml(_('gguf.caps_title', 'Возможности модели из GGUF-метаданных')) + '">' +
+            Utils.escapeHtml(parts.join(' · ')) + '</span>';
     }
 
     /**

@@ -359,6 +359,15 @@
         out.push(node.reachable
             ? chipHtml(T('merge.nodes.rpcReachable'), 'ok')
             : chipHtml(T('merge.nodes.rpcUnreachable'), 'warn'));
+        var serves = b && b.donorServes;
+        if (serves && serves.known === true) {
+            if (serves.totalLayers > 0) {
+                var names = (serves.models || []).map(function (m) { return m.model + ' ' + m.layers; }).join(', ');
+                out.push(chipHtml(T('merge.nodes.donorServes', { layers: String(serves.totalLayers), models: names }), 'ok'));
+            } else {
+                out.push(chipHtml(T('merge.nodes.donorServesZero'), 'muted'));
+            }
+        }
         return out.join(' ');
     }
 

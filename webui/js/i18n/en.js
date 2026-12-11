@@ -2576,6 +2576,8 @@ window.I18N_EN = {
   "merge.nodes.rpcPortClosed": "port closed",
   "merge.nodes.rpcReachable": "reachable",
   "merge.nodes.rpcUnreachable": "unreachable",
+  "merge.nodes.donorServes": "layers: {layers} ({models})",
+  "merge.nodes.donorServesZero": "layers: 0",
   "merge.nodes.col.build": "Build",
   "merge.nodes.statusHealthy": "online",
   "merge.nodes.statusOffline": "offline",

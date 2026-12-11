@@ -2634,6 +2634,8 @@ window.I18N_RU = {
   "merge.nodes.rpcPortClosed": "порт закрыт",
   "merge.nodes.rpcReachable": "доступен",
   "merge.nodes.rpcUnreachable": "недоступен",
+  "merge.nodes.donorServes": "слоёв: {layers} ({models})",
+  "merge.nodes.donorServesZero": "слоёв: 0",
   "merge.nodes.col.build": "Сборка",
   "merge.nodes.statusHealthy": "онлайн",
   "merge.nodes.statusOffline": "офлайн",

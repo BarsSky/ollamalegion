@@ -65,6 +65,13 @@ type ResourceLimits struct {
 	// R83 шаг 3: различать эти случаи обязательно, иначе нельзя сказать, стоит ли
 	// предупреждать о режиме загрузки (прежний перегруженный ноль это запрещал).
 	VRAMKnown bool
+	// RAMKnown — были ли данные о доступной RAM (budget.RAMKnown).
+	//
+	// R872 (2026-12-11): нужно для fail-closed вывода «модель не помещается ни
+	// при каком окне». Такой вывод делается только когда измерены ОБА ресурса:
+	// при неизвестной RAM ноль MaxRAMNCtx означает «нечем посчитать», а не
+	// «RAM не хватает».
+	RAMKnown bool
 	// R592 (2026-11-19): «тень» резерва VRAM — ВТОРОЕ число того же потолка,
 	// посчитанное так, как его считает C-мост: вся свободная VRAM без резерва и
 	// без скидки на утилизацию.
@@ -135,6 +142,7 @@ func (b *Backend) calculateResourceLimits(name string, budget memfit.Budget) Res
 	var limits ResourceLimits
 
 	limits.VRAMKnown = budget.VRAMKnown
+	limits.RAMKnown = budget.RAMKnown
 	limits.TotalVRAMMB = uint64(budget.VRAMTotal.MiB())
 	limits.AvailableVRAMMB = uint64(budget.VRAMFree.MiB())
 	limits.TotalRAMMB = uint64(budget.RAMTotal.MiB())

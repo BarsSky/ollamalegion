@@ -145,6 +145,12 @@ type LlamaCppMetrics struct {
 	// profile is conservative.
 	MaxFeasibleContext int             `json:"maxFeasibleContext"`
 	GGUFMaxContext     int             `json:"ggufMaxContext"`
+	// R872: различение «нет числа» / «не влезает» / «частичная раскладка»
+	// на верхнем уровне (fallback, когда per-model записи ещё нет).
+	MaxFeasibleExactContext int  `json:"maxFeasibleExactContext,omitempty"`
+	FeasiblePartialOnly     bool `json:"feasiblePartialOnly,omitempty"`
+	FeasibleKnown           bool `json:"feasibleKnown,omitempty"`
+	FeasibleDoesNotFit      bool `json:"feasibleDoesNotFit,omitempty"`
 	LoadedModels       []LlamaCppModel `json:"loadedModels"`
 	// LoadingModels — модели, которые сейчас в процессе загрузки (State="loading").
 	// Заполняется из cppworker /api/models/load/progress (либо из notifyModelLoaded callback).
@@ -275,6 +281,20 @@ type LlamaCppModel struct {
 	// Используется balancer'ом для 3-tier resolution: profile vs feasible vs GGUF.
 	FeasibleMaxContext int `json:"feasibleMaxContext,omitempty"`
 	GGUFMaxContext     int `json:"ggufMaxContext,omitempty"`
+	// R872 (2026-12-11): единый предикат окна (internal/memfit/window.go).
+	//
+	// FeasibleMaxContext выше — обещаемое окно. Ноль в нём раньше означал
+	// одновременно «неизвестно» и «не влезает», и минимумы пропускали его,
+	// подставляя GGUF (архив diag-a1af3c1e: max_vram_n_ctx=0 и
+	// feasible_max_context=262144, после чего в /load уходили 200944/237771).
+	// Теперь смысл нуля различает FeasibleKnown:
+	//   FeasibleKnown=false → данных нет, прежнее поведение;
+	//   FeasibleKnown=true, FeasibleDoesNotFit=true → модель не помещается ни
+	//   при каком окне: это отказ с числами, а не «влезает до GGUF».
+	FeasibleExactMaxContext int  `json:"feasibleExactMaxContext,omitempty"`
+	FeasiblePartialOnly     bool `json:"feasiblePartialOnly,omitempty"`
+	FeasibleKnown           bool `json:"feasibleKnown,omitempty"`
+	FeasibleDoesNotFit      bool `json:"feasibleDoesNotFit,omitempty"`
 	// R83 §9.2 (2026-09-26): per-model `vram_known` из /api/models cppworker.
 	// Если модель не загружена, cppworker отдаёт vram_known=false — тогда preflight
 	// не делает выводов о «веса не влезают» (см. NCtxBackendState.VRAMKnown).

@@ -36,6 +36,7 @@ import (
 
 	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
+	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/logger"
 )
 
@@ -67,6 +68,12 @@ type NCtxFeasibility struct {
 	// max_vram_n_ctx=0 и feasible_max_context=262144, и это число уходило в
 	// решения о загрузке.
 	PartialOnly bool
+	// DoesNotFit — R872: потолки посчитаны (VRAM и RAM измерены, метаданные
+	// есть) и оба равны нулю: модель не помещается ни при каком окне. Это НЕ
+	// «неизвестно»: загрузку нужно отклонять с числами, а не подставлять
+	// обучающий контекст модели. Раньше нули игнорировались в минимумах, и
+	// feasible_max_context становился 262144 при max_vram_n_ctx=0.
+	DoesNotFit bool
 	// VerdictSuggestion — текст подсказки из internal/memfit (R83 шаг 3). Если
 	// задан, он предпочтительнее собранного здесь: memfit добавляет к нему причину
 	// «поможет квантизация KV», которую прежняя логика не знала.
@@ -82,14 +89,6 @@ type NCtxFeasibility struct {
 // лимитам ресурсов. Ноль в любом из полей означает «неизвестно» и НЕ участвует
 // в минимумах — иначе отсутствие метрик GPU превращалось бы в отказ всем.
 func evaluateNCtxFeasibility(model string, l cppbackend.ResourceLimits, requested int) NCtxFeasibility {
-	f := NCtxFeasibility{
-		Model:          model,
-		RequestedNCtx:  requested,
-		MaxVRAMNCtx:    l.MaxVRAMNCtx,
-		MaxRAMNCtx:     l.MaxRAMNCtx,
-		GGUFMaxContext: l.ModelMaxContext,
-	}
-
 	minPositive := func(vals ...int) int {
 		out := 0
 		for _, v := range vals {
@@ -100,17 +99,41 @@ func evaluateNCtxFeasibility(model string, l cppbackend.ResourceLimits, requeste
 		return out
 	}
 
-	f.FeasibleMaxNCtx = minPositive(l.MaxVRAMNCtx, l.MaxRAMNCtx, l.ModelMaxContext)
-	f.HardMaxNCtx = minPositive(l.MaxRAMNCtx, l.ModelMaxContext)
-	f.Known = f.FeasibleMaxNCtx > 0
-	// R872: feasible получен НЕ из VRAM-потолка (его нет), а из частичной
-	// раскладки — потребитель не должен выдавать это за «окно влезает».
-	f.PartialOnly = l.MaxVRAMNCtx == 0 && f.FeasibleMaxNCtx > 0
+	// R872: те же потолки и тот же предикат, что в memfit-пути (см. memfit_gate.go).
+	// Legacy-путь оставлен для путей без метаданных модели, но «влезает ли» он
+	// теперь отвечает fail-closed: нулевые потолки не разбавляются GGUF.
+	ceilings := memfit.WindowCeilings{
+		Exact:          l.MaxVRAMNCtx,
+		Hard:           l.MaxRAMNCtx,
+		Train:          l.ModelMaxContext,
+		ResourcesKnown: l.VRAMKnown && l.RAMKnown,
+	}
+	feas := ceilings.Feasible()
+	f := NCtxFeasibility{
+		Model:           model,
+		RequestedNCtx:   requested,
+		MaxVRAMNCtx:     ceilings.Exact,
+		MaxRAMNCtx:      ceilings.Hard,
+		GGUFMaxContext:  ceilings.Train,
+		FeasibleMaxNCtx: feas.Ctx,
+		PartialOnly:     feas.PartialOnly,
+		DoesNotFit:      feas.DoesNotFit,
+		Known:           feas.Known,
+	}
+	if feas.DoesNotFit {
+		f.HardMaxNCtx = 0
+	} else {
+		f.HardMaxNCtx = minPositive(ceilings.Hard, ceilings.Train)
+	}
 
 	switch {
 	case !f.Known:
 		// Метрик нет (нет GPU/GGUF/агента) — не отказываем и не врём про режим.
 		f.Stage = nctxStageUnknown
+	case f.DoesNotFit:
+		// R872: измерено и не помещается ни при каком окне — это отказ, а не
+		// «неизвестно» и не «влезает до обучающего контекста».
+		f.Stage = nctxStageInfeasible
 	case f.HardMaxNCtx > 0 && requested > f.HardMaxNCtx:
 		f.Stage = nctxStageInfeasible
 	case f.MaxVRAMNCtx == 0:
@@ -143,6 +166,7 @@ func logNCtxFeasibility(f NCtxFeasibility) {
 		"gguf_max_context", f.GGUFMaxContext,
 		"feasible_max_context", f.FeasibleMaxNCtx,
 		"feasible_partial_only", f.PartialOnly,
+		"feasible_does_not_fit", f.DoesNotFit,
 		"feasible_exact_max_context", f.MaxVRAMNCtx,
 	}
 	switch f.Stage {
@@ -267,6 +291,7 @@ func writeNCtxInfeasibleResponse(w http.ResponseWriter, f NCtxFeasibility) {
 		"requested_n_ctx":            f.RequestedNCtx,
 		"feasible_max_context":       f.FeasibleMaxNCtx,
 		"feasible_partial_only":      f.PartialOnly,
+		"feasible_does_not_fit":      f.DoesNotFit,
 		"feasible_exact_max_context": f.MaxVRAMNCtx,
 		"max_vram_n_ctx":             f.MaxVRAMNCtx,
 		"max_ram_n_ctx":              f.MaxRAMNCtx,

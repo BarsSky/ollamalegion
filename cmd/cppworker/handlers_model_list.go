@@ -18,6 +18,7 @@ import (
 
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/cppbackend"
+	"ollama-loadbalancer/internal/memfit"
 )
 
 func handleListModels(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +50,14 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 		exactFitMax int
 		// R83 шаг 3: различать «VRAM неизвестна» и «известна, но веса не влезают».
 		vramKnown bool
+		// R872 (2026-12-11): «какое окно можно обещать» — из единого предиката
+		// memfit.WindowCeilings. feasibleKnown отличает «не влезает»
+		// (doesNotFit=true) от «неизвестно»; feasiblePartialOnly — число получено
+		// из частичной раскладки.
+		feasibleExactMax int
+		feasiblePartial  bool
+		feasibleKnown    bool
+		feasibleNotFits  bool
 		// R592 (2026-11-19): «тень» резерва VRAM — тот же потолок без резерва
 		// (так его считает C-мост) и размер самого резерва. Решения не меняют,
 		// показывают оператору, из чего получилось применяемое число.
@@ -109,22 +118,32 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			modelMaxContext = limits.ModelMaxContext
 		}
 
-		// Round 37: per-model feasible calc. feasible_i = min(VRAM ctx, RAM ctx, GGUFMax).
-		feasibleI := limits.MaxVRAMNCtx
-		if limits.MaxRAMNCtx > 0 && (feasibleI == 0 || limits.MaxRAMNCtx < feasibleI) {
-			feasibleI = limits.MaxRAMNCtx
+		// Round 37 / R872: per-model feasible = ОДИН предикат памяти
+		// (internal/memfit/window.go), а не минимум с игнорированием нулей.
+		//
+		// ЧТО БЫЛО. feasible_i = min(VRAM, RAM, GGUF), где ноль пропускался.
+		// При max_vram_n_ctx=0 и max_ram_n_ctx=0 наружу уходил GGUF-контекст
+		// (в архиве diag-a1af3c1e — 262144), хотя модель не помещалась никуда;
+		// именно это число читал балансер и отправлял в /load окна 200 944/237 771.
+		ceilings := memfit.WindowCeilings{
+			Exact:          limits.MaxVRAMNCtx,
+			Hard:           limits.MaxRAMNCtx,
+			Train:          m.GGUFContextLength,
+			ResourcesKnown: limits.VRAMKnown && limits.RAMKnown,
 		}
-		if m.GGUFContextLength > 0 && (feasibleI == 0 || m.GGUFContextLength < feasibleI) {
-			feasibleI = m.GGUFContextLength
-		}
+		feas := ceilings.Feasible()
 		perModelFeasible[m.Name] = feasibleAgg{
-			feasibleMax:   feasibleI,
-			ggufMax:       m.GGUFContextLength,
-			vramMax:       limits.MaxVRAMNCtx,
-			exactFitMax:   limits.MaxVRAMNCtx,
-			vramKnown:     limits.VRAMKnown,
-			unreservedMax: limits.MaxVRAMNCtxUnreserved,
-			reserveMB:     int(limits.VRAMReserveMB),
+			feasibleMax:      feas.Ctx,
+			ggufMax:          m.GGUFContextLength,
+			vramMax:          limits.MaxVRAMNCtx,
+			exactFitMax:      limits.MaxVRAMNCtx,
+			vramKnown:        limits.VRAMKnown,
+			feasibleExactMax: ceilings.Exact,
+			feasiblePartial:  feas.PartialOnly,
+			feasibleKnown:    feas.Known,
+			feasibleNotFits:  feas.DoesNotFit,
+			unreservedMax:    limits.MaxVRAMNCtxUnreserved,
+			reserveMB:        int(limits.VRAMReserveMB),
 		}
 	}
 
@@ -384,6 +403,7 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 		vramMax, feasibleMax, ggufMax, exactFitMax := 0, 0, m.GGUFContextLength, 0
 		vramKnown := false
 		unreservedMax, reserveMB := 0, 0
+		feasibleExact, feasiblePartial, feasibleKnown, feasibleNotFits := 0, false, false, false
 		if fa, ok := perModelFeasible[m.Name]; ok {
 			feasibleMax = fa.feasibleMax
 			ggufMax = fa.ggufMax
@@ -392,10 +412,20 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			exactFitMax = fa.exactFitMax
 			unreservedMax = fa.unreservedMax
 			reserveMB = fa.reserveMB
+			feasibleExact = fa.feasibleExactMax
+			feasiblePartial = fa.feasiblePartial
+			feasibleKnown = fa.feasibleKnown
+			feasibleNotFits = fa.feasibleNotFits
 		}
 		for k, v := range nctxModeFields(vramMax, ggufMax, feasibleMax, exactFitMax, m.ContextSize, vramKnown) {
 			entry[k] = v
 		}
+		// R872: поля единого предиката окна. Без них балансер не может отличить
+		// «числа нет» от «не влезает» и обязан верить feasible_max_context.
+		entry["feasible_exact_max_context"] = feasibleExact
+		entry["feasible_partial_only"] = feasiblePartial
+		entry["feasible_known"] = feasibleKnown
+		entry["feasible_does_not_fit"] = feasibleNotFits
 		// R592: справочная «тень» резерва VRAM (решения не меняет).
 		for k, v := range nctxShadowFieldsR592(unreservedMax, reserveMB, m.ContextSize, vramKnown) {
 			entry[k] = v
@@ -403,16 +433,35 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 		enrichedModels = append(enrichedModels, entry)
 	}
 
-	// Round 37 (2026-08-18): top-level feasible/GGUF — min across loaded models.
+	// Round 37 / R872: top-level feasible/GGUF — минимум по загруженным моделям.
+	//
+	// Модель, которая не помещается никуда (feasible=0, known=true), НЕ должна
+	// исчезнуть из минимума: 0 — это ответ «окна нет», а не «нет данных».
+	// Поэтому первый известный ноль остаётся нулём, а не пропускается.
 	topFeasible := 0
+	topFeasibleSet := false
+	topExact := 0
+	topPartial, topKnown, topNotFits := false, false, false
 	topGGUF := 0
 	for _, fa := range perModelFeasible {
-		if topFeasible == 0 || (fa.feasibleMax > 0 && fa.feasibleMax < topFeasible) {
+		if !topFeasibleSet || (fa.feasibleKnown && fa.feasibleMax < topFeasible) {
 			topFeasible = fa.feasibleMax
+			topPartial = fa.feasiblePartial
+			topNotFits = fa.feasibleNotFits
+			topFeasibleSet = true
+		}
+		if fa.feasibleKnown {
+			topKnown = true
+		}
+		if fa.feasibleExactMax > 0 && (topExact == 0 || fa.feasibleExactMax < topExact) {
+			topExact = fa.feasibleExactMax
 		}
 		if fa.ggufMax > topGGUF {
 			topGGUF = fa.ggufMax
 		}
+	}
+	if len(perModelFeasible) == 0 {
+		topFeasibleSet = false
 	}
 
 	resp := map[string]interface{}{
@@ -441,10 +490,17 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 		"model_max_context":         modelMaxContext,
 		"gpu_count":                 backend.GetGPUCount(),
 		// Round 37 (2026-08-18): auto-adapt fields.
-		// feasible_max_context = min(VRAM, RAM, GGUF) — recommended max n_ctx.
+		// feasible_max_context = единый предикат памяти (R872): Exact, иначе Hard
+		// (с пометкой partial_only), иначе 0/нет числа — см. memfit.WindowCeilings.
 		// gguf_max_context     = max GGUF training context — hard upper bound.
 		"feasible_max_context": topFeasible,
 		"gguf_max_context":     topGGUF,
+		// R872: те же различения на верхнем уровне. Балансер читает их, когда
+		// per-model записей ещё нет (старый воркер / модель не загружена).
+		"feasible_exact_max_context": topExact,
+		"feasible_partial_only":      topPartial,
+		"feasible_known":             topKnown,
+		"feasible_does_not_fit":      topNotFits,
 		// R83 шаг 3: max_vram_n_ctx = 0 означает ЛИБО «данных о VRAM нет»
 		// (vram_known=false), ЛИБО «веса модели не влезают в VRAM» (vram_known=true,
 		// загрузка пойдёт в partial_offload/cpu_only). Раньше эти случаи были

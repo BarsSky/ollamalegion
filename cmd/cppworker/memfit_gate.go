@@ -123,20 +123,37 @@ func feasibilityFromMemfitMode(spec memfit.ModelSpec, budget memfit.Budget,
 		return out
 	}
 
+	// R872 (2026-12-11): потолки окна и обещаемое число — ОДИН предикат
+	// (internal/memfit/window.go). Здесь только сборка входов.
+	//
+	// «Не влезает» (DoesNotFit) утверждается лишь когда измерены ОБА ресурса:
+	// при неизвестной RAM потолок hard=0 означает «нечем посчитать», а не
+	// «модель никуда не помещается».
+	ceilings := v.CeilingsFor(spec.TrainCtx, budget.VRAMKnown && budget.RAMKnown)
+	feas := ceilings.Feasible()
 	f := NCtxFeasibility{
-		Model:          spec.Name,
-		RequestedNCtx:  requested,
-		MaxVRAMNCtx:    v.MaxExactFitCtx,
-		MaxRAMNCtx:     v.MaxHardCtx,
-		GGUFMaxContext: spec.TrainCtx,
-		Known:          v.CeilingsKnown && spec.Complete(),
+		Model:           spec.Name,
+		RequestedNCtx:   requested,
+		MaxVRAMNCtx:     ceilings.Exact,
+		MaxRAMNCtx:      ceilings.Hard,
+		GGUFMaxContext:  spec.TrainCtx,
+		Known:           ceilings.ResourcesKnown,
+		FeasibleMaxNCtx: feas.Ctx,
+		// R872: «влезает целиком в VRAM» и «влезает частично» — разные числа.
+		// При MaxExactFitCtx=0 feasible берётся из частичной раскладки (в архиве
+		// diag-a1af3c1e это дало 262144 при max_vram_n_ctx=0) — и помечается,
+		// чтобы потребитель не выдавал его за «окно влезает».
+		PartialOnly: feas.PartialOnly,
+		DoesNotFit:  feas.DoesNotFit,
 	}
-	f.FeasibleMaxNCtx = minPositive(v.MaxExactFitCtx, v.MaxHardCtx, spec.TrainCtx)
-	f.HardMaxNCtx = minPositive(v.MaxHardCtx, spec.TrainCtx)
-	// R872: «влезает целиком в VRAM» и «влезает частично» — разные числа.
-	// При MaxExactFitCtx=0 feasible брался из частичной раскладки (в архиве
-	// diag-a1af3c1e это дало 262144 при max_vram_n_ctx=0).
-	f.PartialOnly = v.MaxExactFitCtx == 0 && f.FeasibleMaxNCtx > 0
+	if feas.DoesNotFit {
+		// Fail-closed: ни одно окно не помещается — физический предел НОЛЬ, а не
+		// обучающий контекст модели. Прежний minPositive(0, TrainCtx)=TrainCtx
+		// превращал «не влезает» в «влезает до 262144».
+		f.HardMaxNCtx = 0
+	} else {
+		f.HardMaxNCtx = minPositive(ceilings.Hard, spec.TrainCtx)
+	}
 
 	switch v.Stage {
 	case memfit.StageExactFit:

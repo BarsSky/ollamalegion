@@ -322,10 +322,16 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 		ModelMaxContext int  `json:"model_max_context"`
 		// Round 37 (2026-08-18): feasible + GGUF top-level fields from cppworker.
 		// cppworker exposes them since Round 37 in /api/models.
-		FeasibleMaxContext int    `json:"feasible_max_context"`
-		GGUFMaxContext     int    `json:"gguf_max_context"`
-		AvailableVRAMMB    uint64 `json:"available_vram_mb"`
-		TotalVRAMMB        uint64 `json:"total_vram_mb"`
+		FeasibleMaxContext int `json:"feasible_max_context"`
+		GGUFMaxContext     int `json:"gguf_max_context"`
+		// R872: верхнеуровневые поля единого предиката окна (окно, которое
+		// воркер обещает по памяти, с различением «нет данных» / «не влезает»).
+		FeasibleExactMaxContext int    `json:"feasible_exact_max_context"`
+		FeasiblePartialOnly     bool   `json:"feasible_partial_only"`
+		FeasibleKnown           bool   `json:"feasible_known"`
+		FeasibleDoesNotFit      bool   `json:"feasible_does_not_fit"`
+		AvailableVRAMMB         uint64 `json:"available_vram_mb"`
+		TotalVRAMMB             uint64 `json:"total_vram_mb"`
 		// R115: состав ёмкости раскладки (cppworker R115). Нужен, чтобы балансер
 		// и его UI видели, что часть бюджета приходит с удалённых узлов: без этих
 		// полей бэкенд в режиме раскладки неотличим от обычного с той же суммой.
@@ -432,6 +438,13 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// Round 37 work, so this completes the wire.
 			FeasibleMaxContext int `json:"feasible_max_context,omitempty"`
 			GGUFMaxContext     int `json:"gguf_max_context,omitempty"`
+			// R872 (2026-12-11): поля единого предиката окна. Без них балансер
+			// видит только feasible_max_context и не может отличить «числа нет» от
+			// «модель не влезает ни при каком окне».
+			FeasibleExactMaxContext int  `json:"feasible_exact_max_context,omitempty"`
+			FeasiblePartialOnly     bool `json:"feasible_partial_only,omitempty"`
+			FeasibleKnown           bool `json:"feasible_known,omitempty"`
+			FeasibleDoesNotFit      bool `json:"feasible_does_not_fit,omitempty"`
 			// R83 §9.2 (2026-09-26): per-model vram_known (cppworker отдаёт с R83).
 			// У загруженной модели он true → preflight может отличить «веса не
 			// влезают» от «метрик нет».
@@ -602,6 +615,12 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			FeasibleMaxContext: m.FeasibleMaxContext,
 			GGUFMaxContext:     m.GGUFMaxContext,
 			VramKnown:          m.VramKnown,
+			// R872: различение «нет числа» / «не влезает» / «частичная
+			// раскладка» доезжает до preflight и объявления окна клиенту.
+			FeasibleExactMaxContext: m.FeasibleExactMaxContext,
+			FeasiblePartialOnly:     m.FeasiblePartialOnly,
+			FeasibleKnown:           m.FeasibleKnown,
+			FeasibleDoesNotFit:      m.FeasibleDoesNotFit,
 			// Round 18 P0.1 (2026-08-03): capabilities. Если cppworker не вернул
 			// (старая версия), вычисляем по имени как fallback.
 			// R493-12e (2026-11-12): в fallback передаём ФАКТИЧЕСКОЕ окно
@@ -647,10 +666,23 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 	lm.VRAMReserveMB = data.VRAMReserveMB
 	lm.VramKnown = data.VramKnown
 	lm.ModelMaxContext = data.ModelMaxContext
-	// Round 37 (2026-08-18): per-model feasible/GGUF для 3-tier resolution.
-	// Per-model: prefer per-model feasible (если загружена хоть одна модель).
-	// Top-level: fallback.
-	if len(loadedModels) > 0 {
+	// Round 37 / R872: per-model feasible/GGUF для 3-tier resolution.
+	//
+	// R872: верхнеуровневые поля ВОРКЕРА авторитетны — он считает их тем же
+	// предикатом памяти, что и решение о загрузке (memfit.WindowCeilings), и
+	// публикует различение «нет числа» / «не влезает» / «частичная раскладка».
+	// Прежний fallback «максимум по per-model» копил значение между поллами (поле
+	// не сбрасывалось), а при не-загруженных моделях подставлял top-level.
+	lm.MaxFeasibleContext = data.FeasibleMaxContext
+	lm.MaxFeasibleExactContext = data.FeasibleExactMaxContext
+	lm.FeasiblePartialOnly = data.FeasiblePartialOnly
+	lm.FeasibleKnown = data.FeasibleKnown
+	lm.FeasibleDoesNotFit = data.FeasibleDoesNotFit
+	lm.GGUFMaxContext = data.GGUFMaxContext
+	if !data.FeasibleKnown && len(loadedModels) > 0 {
+		// Старый воркер (до R872): top-level не размечен. Прежнее поведение —
+		// максимум по per-model — сохраняется, чтобы поля не обнулились там, где
+		// раньше они что-то значили.
 		for _, m := range loadedModels {
 			if m.FeasibleMaxContext > lm.MaxFeasibleContext {
 				lm.MaxFeasibleContext = m.FeasibleMaxContext
@@ -659,9 +691,6 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 				lm.GGUFMaxContext = m.GGUFMaxContext
 			}
 		}
-	} else {
-		lm.MaxFeasibleContext = data.FeasibleMaxContext
-		lm.GGUFMaxContext = data.GGUFMaxContext
 	}
 	lm.AvailableVRAMMB = data.AvailableVRAMMB
 	lm.TotalVRAMMB = data.TotalVRAMMB

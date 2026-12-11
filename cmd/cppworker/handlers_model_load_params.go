@@ -153,9 +153,26 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	ctxIntent := 0
+	if req.ContextSize != nil && *req.ContextSize > 0 {
+		ctxIntent = *req.ContextSize
+	}
 	opts := cppbackend.LoadModelOpts{
-		GPULayers:     defaultIntPtr(req.GPULayers, defGPULayers),
-		ContextSize:   defaultIntPtr(req.ContextSize, defCtxSize),
+		GPULayers: defaultIntPtr(req.GPULayers, defGPULayers),
+		// R881 (2026-12-11): env-дефолт окна НЕ подставляется здесь.
+		//
+		// ЧТО БЫЛО. opts.ContextSize предзаполнялся CPPWORKER_CTX_SIZE (обычно
+		// 8192) ДО слияния профиля, а applyProfileToLoadRequest заполняет только
+		// пустое — поэтому профильное окно (например 32768) не применялось к
+		// плану. План раскладки считался для 8192, фактическая загрузка позже
+		// брала профильное 32768 (sync profile внутри LoadModelWithOpts), и
+		// llama.cpp получал gpu_layers, посчитанные для меньшего окна:
+		// живой случай — planned_n_ctx=8192, n_ctx=32768, 30/64 слоёв на GPU,
+		// 35 слоёв на CPU.
+		//
+		// ТЕПЕРЬ. Сначала intent: запрос клиента, затем профиль (ниже), и только
+		// если intent отсутствует — env-дефолт (см. блок после слияния профиля).
+		ContextSize:   ctxIntent,
 		BatchSize:     defaultIntPtr(req.BatchSize, defBatchSize),
 		FlashAttnType: defaultIntPtr(req.FlashAttnType, defFlashAttn),
 		NUMA:          defaultBoolPtr(req.NUMA, defNUMA),
@@ -257,6 +274,23 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+
+	windowSource := "request"
+	if ctxIntent > 0 {
+		windowSource = "request"
+	} else if opts.ContextSize > 0 {
+		windowSource = "profile"
+	} else {
+		opts.ContextSize = defCtxSize
+		windowSource = "env_default"
+	}
+	logger.Get().Infow("R881: окно загрузки выбрано из intent (дефолт — только fallback)",
+		"name", modelName,
+		"window", opts.ContextSize,
+		"window_source", windowSource,
+		"env_default", defCtxSize,
+		"request_ctx_given", req.ContextSize != nil,
+		"why", "env-дефолт не является ограничением: он применяется только при отсутствии запроса и профиля")
 
 	// Round 27 follow-up (v0.5.14 follow-up #3): apply SelectStrategy (memory auto-tune)
 	// BEFORE the actual load. До этого момента AutoTuneNCtx вызывался только в

@@ -524,6 +524,15 @@ type NCtxBackendState struct {
 	// nil = cppworker не сообщил (модель не загружена или старая версия) —
 	// сравнивать не с чем, расхождение не объявляем.
 	CurrentReasoningEnabled *bool
+	// R872 (2026-12-11): различение «окно влезает целиком» / «влезает частично»
+	// / «не влезает вообще» — как его опубликовал воркер (единый предикат
+	// internal/memfit/window.go). До R872 здесь был только MaxFeasibleContext, и
+	// ноль в нём означал одновременно «нет данных» и «не влезает», из-за чего
+	// preflight подставлял GGUF и планировал рост в физически недостижимое окно.
+	FeasibleExactMaxContext int
+	FeasiblePartialOnly     bool
+	FeasibleKnown           bool
+	FeasibleDoesNotFit      bool
 }
 
 // reloadTargetForState — R83-fix (2026-09-30): целевое СУММАРНОЕ окно для

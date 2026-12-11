@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 	"strings"
@@ -96,18 +97,57 @@ func (c *NCtxReloadCoordinator) DoReload(
 			"reason", i18n.T("balancer.nctx_reload.strategy_lowers_gpu_offload_reason"))
 	}
 
-	// Cap target n_ctx to MaxViableNCtx from adaptive strategy.
-	// This prevents auto-reload from escalating to unusable context sizes
-	// on small GPUs (e.g. 131K on 8GB where even q4_0 KV-cache doesn't fit).
+	// R872 (2026-12-11): ЦЕЛЬ ОКНА — РЕШЕНИЕ БАЛАНСЕРА, А НЕ ВОРКЕРА.
+	//
+	// ЧТО БЫЛО. Здесь стояли две подмены цели числом из /adaptive/strategy:
+	//   - cap до strategy.MaxViableNCtx (потолок считал воркер своей формулой);
+	//   - effectiveTarget := strategy.NCtx, если оно задано, — то есть в тело
+	//     reload уходило окно, посчитанное воркером, а не балансером.
+	// В архиве diag-a1af3c1e это и дало окна 200944/237771 при живом потолке
+	// q8_0 ≈125508: загрузка шла с окном, которое физически не создаётся.
+	//
+	// ТЕПЕРЬ. plan.NewNCtx — решение балансера (preflight/nctx_plan). Оно
+	// урезается ТОЛЬКО фактами памяти, которые воркер опубликовал в /api/models
+	// (единый предикат memfit.WindowCeilings): «не влезает ни при каком окне» —
+	// отказ с числами до unload+load, а не молчаливая подмена окна.
 	targetNCtx := plan.NewNCtx
-	if strategy != nil && strategy.MaxViableNCtx > 0 && targetNCtx > strategy.MaxViableNCtx {
-		targetNCtx = strategy.MaxViableNCtx
-		logger.Get().Infow("nctx_reload: capping target n_ctx to MaxViableNCtx from adaptive strategy",
+	if hints.MemoryKnown {
+		if hints.MemoryNotFits {
+			cur.err = fmt.Errorf(
+				"R872: окно не поднимается — воркер измерил и модель не помещается в память "+
+					"ни при каком окне (запрошено %d, max_vram_n_ctx=%d, feasible_max_context=%d)",
+				plan.NewNCtx, hints.MemoryExact, hints.MemoryFeasible)
+			logger.Get().Errorf("[nctx_reload] backend %s: %v", backendID, cur.err)
+			return cur.err
+		}
+		if ceiling := minPositiveInt(hints.MemoryFeasible, hints.WorkerMaxNCtx); ceiling > 0 && targetNCtx > ceiling {
+			clamped := floorAlignR493(ceiling, cppbackend.ContextPadStep)
+			if clamped <= 0 {
+				clamped = ceiling
+			}
+			logger.Get().Warnw("R872: цель окна урезана до потолка памяти воркера (решение балансера, факт воркера)",
+				"backend", backendID,
+				"model", modelName,
+				"requested_target_n_ctx", plan.NewNCtx,
+				"memory_ceiling_total", hints.MemoryFeasible,
+				"worker_max_n_ctx", hints.WorkerMaxNCtx,
+				"clamped_target_n_ctx", clamped,
+				"feasible_exact_max_context", hints.MemoryExact)
+			targetNCtx = clamped
+		}
+	}
+	// Стратегия воркера больше НЕ подменяет цель. Расхождение — только
+	// диагностика: если воркер считает, что окно не поднимется, он ответит
+	// отказом с числами (422), и это увидит оператор.
+	if strategy != nil && strategy.NCtx > 0 && strategy.NCtx < targetNCtx {
+		logger.Get().Warnw("R872: стратегия воркера обещает меньшее окно, чем решил балансер — цель не подменяется",
+			"backend", backendID,
 			"model", modelName,
-			"original_target", plan.NewNCtx,
-			"capped_target", targetNCtx,
-			"max_viable", strategy.MaxViableNCtx,
-			"reason", "VRAM insufficient for requested n_ctx even with best kvCacheType")
+			"strategy_n_ctx", strategy.NCtx,
+			"balancer_target_n_ctx", targetNCtx,
+			"strategy_stage", strategy.Stage,
+			"strategy_max_viable_n_ctx", strategy.MaxViableNCtx,
+			"why", "окно решает балансер; воркер исполняет и отказывает с числами, если не может")
 	}
 
 	// R83-политика (2026-10-01): ЧЕСТНАЯ цель и защита от «пустого» reload.
@@ -119,10 +159,11 @@ func (c *NCtxReloadCoordinator) DoReload(
 	// (логировал цель, а не факт), модель была выгружена на 121 с, и клиент не
 	// получил ничего. Здесь считаем ЭФФЕКТИВНУЮ цель (то, что реально уйдёт в
 	// cppworker) и отказываемся от перезагрузки, если она не больше текущего окна.
+	//
+	// R872: effectiveTarget — уже не strategy.NCtx, а цель балансера (возможно,
+	// урезанная фактами памяти выше). Подмена окна воркером убрана из
+	// enrichReloadPayload.
 	effectiveTarget := targetNCtx
-	if strategy != nil && strategy.NCtx > 0 {
-		effectiveTarget = strategy.NCtx
-	}
 	if hints.WindowNCtx > 0 && effectiveTarget <= hints.WindowNCtx {
 		// R864 (2026-12-08): ЭТО НЕ ОШИБКА, А ДОКАЗАТЕЛЬСТВО, ЧТО ОКНО УЖЕ ЕСТЬ.
 		//

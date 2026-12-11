@@ -45,8 +45,17 @@ func TestR835_EnrichKeepsStrategyFacts(t *testing.T) {
 	if got["gpuLayers"] != -1 {
 		t.Fatalf("gpuLayers = %v, ожидалось -1 (auto)", got["gpuLayers"])
 	}
-	if got["contextSize"] != 32768 {
-		t.Fatalf("contextSize = %v, ожидалось 32768", got["contextSize"])
+	// R872 (2026-12-11): ОКНО РЕШАЕТ БАЛАНСЕР, А НЕ ВОРКЕР.
+	//
+	// Раньше здесь стояло `contextSize = strategy.NCtx` (32768), и воркер своей
+	// формулой подменял окно, посчитанное балансером. В архиве diag-a1af3c1e
+	// это дало окна 200944/237771 при живом потолке q8_0 ≈125508: загрузка шла
+	// с окном, которое физически не создаётся. Теперь стратегия даёт только
+	// раскладку (gpuLayers/KV/flash/mmap), а contextSize остаётся решением
+	// балансера (nctx_plan.go).
+	if got["contextSize"] != 16384 {
+		t.Fatalf("contextSize = %v, ожидалось 16384 (решение балансера; strategy.NCtx не подменяет окно)",
+			got["contextSize"])
 	}
 	if got["kvCacheType"] != "q8_0" {
 		t.Fatalf("kvCacheType = %v, ожидалось q8_0", got["kvCacheType"])

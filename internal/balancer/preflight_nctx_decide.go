@@ -60,6 +60,47 @@ func (c *NCtxReloadCoordinator) growthWorthReload(
 		return true, 0, ""
 	}
 	hints := c.ReloadHintsFor(backendID, modelName)
+
+	// R872 (2026-12-11): если воркер РАЗМЕТИЛ память, смысл роста решает план
+	// балансера (потолок памяти), а не strategy.NCtx из /adaptive/strategy.
+	// Прежний путь ниже оставлен для старого воркера (FeasibleKnown=false):
+	// без разметки прежнее поведение сохраняется один в один.
+	if hints.MemoryKnown {
+		memCeiling := minPositiveInt(hints.MemoryFeasible, hints.WorkerMaxNCtx)
+		partial := hints.MemoryExact == 0 && hints.MemoryFeasible > 0
+		switch {
+		case hints.MemoryNotFits:
+			logger.Get().Warnw("R872: рост окна не планируется — воркер измерил и модель не помещается ни при каком окне",
+				"backend_id", backendID, "model", modelName,
+				"target_total_n_ctx", targetTotalNCtx,
+				"max_vram_n_ctx", hints.MemoryExact,
+				"worker_max_n_ctx", hints.WorkerMaxNCtx)
+			return false, 0, fmt.Sprintf(
+				"воркер измерил: модель не помещается в память ни при каком окне "+
+					"(max_vram_n_ctx=%d, запрошено суммарно %d)",
+				hints.MemoryExact, targetTotalNCtx)
+		case memCeiling > 0 && targetTotalNCtx > memCeiling:
+			achievablePerClient := derivedWindowCapR466(memCeiling, slots)
+			logger.Get().Warnw("R872: рост окна выше потолка памяти не планируется — решение по плану балансера",
+				"backend_id", backendID, "model", modelName,
+				"target_total_n_ctx", targetTotalNCtx,
+				"memory_ceiling_total", memCeiling,
+				"memory_partial_only", partial,
+				"achievable_per_client", achievablePerClient,
+				"current_total_n_ctx", currentTotalNCtx)
+			return false, achievablePerClient, fmt.Sprintf(
+				"цель роста %d выше потолка памяти %d (измерено воркером%s)",
+				targetTotalNCtx, memCeiling, partialSuffix(partial))
+		case memCeiling == 0:
+			// Память размечена, но потолка нет: либо не влезает (выше), либо у
+			// воркера нет числа. Рост не планируем — это отказ, а не догадка.
+			return false, 0, fmt.Sprintf(
+				"воркер не дал потолка окна: рост до %d не планируется", targetTotalNCtx)
+		default:
+			return true, 0, ""
+		}
+	}
+
 	httpClient := &http.Client{Timeout: 3 * time.Second}
 	strategy := queryAdaptiveStrategy(backendAddr, modelName, targetTotalNCtx, hints.KVCacheType, httpClient)
 	if strategy == nil {
@@ -94,6 +135,14 @@ func (c *NCtxReloadCoordinator) growthWorthReload(
 	}
 
 	return true, 0, ""
+}
+
+// partialSuffix — пояснение «частичная раскладка» для текстов отказа.
+func partialSuffix(partial bool) string {
+	if !partial {
+		return ""
+	}
+	return ", окно не помещается в VRAM целиком"
 }
 
 // DecidePreflight решает, что делать с запросом ДО отправки в cppworker.
@@ -273,7 +322,7 @@ func DecidePreflight(meta *RequestMeta, state *NCtxBackendState, cfg NCtxReloadC
 			// может и влезть, а отказ по завышенной оценке гарантированно ломает
 			// ход. Рост не может быть уменьшением (R294): если потолок ниже
 			// загруженного окна, ветка (4) всё равно вернёт NoOp.
-			if capped, cut := capDerivedWindowR466(derived, state.physicalCeiling(), state.effectiveSlots()); cut {
+			if capped, cut := capDerivedWindowR466(derived, state.windowCeilingForGrowth(), state.effectiveSlots()); cut {
 				logger.Get().Warnw("preflight: R466 выведенное окно урезано до потолка (оценка завышена)",
 					"request_id", meta.RequestID,
 					"backend_id", state.BackendID,
@@ -414,6 +463,39 @@ func DecidePreflight(meta *RequestMeta, state *NCtxBackendState, cfg NCtxReloadC
 	// — понятный отказ вместо перезагрузки «в никуда».
 	slots := state.effectiveSlots()
 	targetTotal := perClientToTotal(reqWindow, slots)
+
+	// (5-память) R872 (2026-12-11): ПОТОЛОК ОКНА ПО ПАМЯТИ — из единого
+	// предиката (nctx_plan.go + memfit.WindowCeilings).
+	//
+	// ЧТО БЫЛО. Рост окна проверялся только по физике: min(GGUF, cap профиля,
+	// операторский cap). Память в потолке не участвовала вовсе, поэтому при
+	// max_vram_n_ctx=0 (окно не создаётся) preflight планировал рост до 262144 —
+	// и загрузка падала на создании контекста. Воркер при этом сообщал число, по
+	// которому решение можно было принять ДО unload+load.
+	//
+	// Проверка включается только когда воркер РАЗМЕТИЛ факты (FeasibleKnown):
+	// у старого воркера значения нет, и прежнее поведение сохраняется.
+	if plan := planForState(state, targetTotal); plan.MemoryKnown {
+		if plan.MemoryNotFits || (plan.CeilingTotal > 0 && targetTotal > plan.CeilingTotal) {
+			logger.Get().Warnw("R872: рост окна упирается в память — отказ с числами до перезагрузки",
+				"request_id", meta.RequestID,
+				"backend_id", state.BackendID,
+				"model", meta.ModelName,
+				"requested_per_client", reqWindow,
+				"requested_total", targetTotal,
+				"ceiling_total", plan.CeilingTotal,
+				"ceiling_source", plan.Source,
+				"memory_does_not_fit", plan.MemoryNotFits,
+				"feasible_exact_max_context", state.FeasibleExactMaxContext,
+				"feasible_max_context", state.MaxFeasibleContext,
+				"partial_only", plan.PartialOnly,
+				"slots", slots,
+				"reason", plan.Refusal)
+			tooBig := makeWindowTooBigReject(state, meta, reqWindow, targetTotal, plan.CeilingTotal, plan.Refusal)
+			tooBig.AgentDerivedWindow = agentDerived
+			return tooBig
+		}
+	}
 	if ceil := state.physicalCeiling(); ceil > 0 && targetTotal > ceil {
 		logger.Get().Warnw(i18n.T("balancer.preflight_nctx.requested_window_above_physical_ceiling_warn"),
 			"backend_id", state.BackendID,

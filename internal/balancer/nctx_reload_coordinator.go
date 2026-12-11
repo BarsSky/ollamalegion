@@ -60,6 +60,20 @@ type ReloadHints struct {
 	// UseMmap — R856: mmap загруженной модели (nil = неизвестно; иначе тело
 	// reload'а не должно молча переключать его на константу true).
 	UseMmap *bool
+	// === R872 (2026-12-11): факты памяти для решения об окне ===
+	//
+	// ЗАЧЕМ. Решение «до какого окна перезагружать» принимает балансер, а не
+	// воркер (доктрина владельца проекта). Раньше DoReload брал цель из
+	// ответа воркера (`strategy.NCtx`) и потолок из `strategy.MaxViableNCtx` —
+	// то есть окно фактически планировал воркер, а балансер его исполнял. Здесь
+	// — те же факты, что публикует /api/models, чтобы решение и исполнение
+	// опирались на одно число.
+	MemoryFeasible int
+	MemoryExact    int
+	MemoryKnown    bool
+	MemoryNotFits  bool
+	// WorkerMaxNCtx — жёсткий потолок окна воркера (CPPWORKER_MAX_N_CTX).
+	WorkerMaxNCtx int
 }
 
 // SetWindowRecorder — R869: получатель ФАКТА окна на слот после успешной

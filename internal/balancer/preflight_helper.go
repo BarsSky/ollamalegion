@@ -426,6 +426,12 @@ func (lr *LlamaCppRouter) collectPreflightState(backendID, model string) *NCtxBa
 		if lm, ok := mm.SnapshotLlamaCppMetrics(backendID); ok && lm != nil {
 			state.MaxFeasibleContext = lm.MaxFeasibleContext
 			state.GGUFMaxContext = lm.GGUFMaxContext
+			// R872: различение «нет данных» / «частично» / «не влезает» —
+			// с верхнего уровня, ниже per-model уточняет.
+			state.FeasibleExactMaxContext = lm.MaxFeasibleExactContext
+			state.FeasiblePartialOnly = lm.FeasiblePartialOnly
+			state.FeasibleKnown = lm.FeasibleKnown
+			state.FeasibleDoesNotFit = lm.FeasibleDoesNotFit
 			// R857: жёсткий потолок окна воркера (CPPWORKER_MAX_N_CTX).
 			state.WorkerMaxNCtx = lm.MaxNCtx
 			// R83 §9.2: различать «VRAM неизвестна» и «веса не влезают».
@@ -451,6 +457,12 @@ func (lr *LlamaCppRouter) collectPreflightState(backendID, model string) *NCtxBa
 					if m.GGUFMaxContext > 0 {
 						state.GGUFMaxContext = m.GGUFMaxContext
 					}
+					// R872: per-model различение окна — приоритетнее top-level,
+					// он относится именно к этой модели.
+					state.FeasibleExactMaxContext = m.FeasibleExactMaxContext
+					state.FeasiblePartialOnly = m.FeasiblePartialOnly
+					state.FeasibleKnown = m.FeasibleKnown
+					state.FeasibleDoesNotFit = m.FeasibleDoesNotFit
 					// R60.6 (2026-09-07): model size для EstimateReloadTimeMs.
 					// Из cppworker metrics (Round 60.4 уже заполняет Size).
 					if m.Size > 0 {
@@ -668,6 +680,13 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 					// R83-политика (2026-10-01): суммарное окно загруженной
 					// модели — по нему DoReload отсекает «пустые» перезагрузки.
 					hints.WindowNCtx = m.ContextLength
+					// R872: факты памяти — решение об окне принимает балансер,
+					// а числа даёт воркер (единый предикат memfit.WindowCeilings).
+					hints.MemoryFeasible = m.FeasibleMaxContext
+					hints.MemoryExact = m.FeasibleExactMaxContext
+					hints.MemoryKnown = m.FeasibleKnown
+					hints.MemoryNotFits = m.FeasibleDoesNotFit
+					hints.WorkerMaxNCtx = lm.MaxNCtx
 					// R856: профиля может не быть — берём ФАКТИЧЕСКИЙ flashAttn
 					// загруженной модели. 0 считаем «неизвестно» (cppworker
 					// отдаёт omitempty, и «поле не пришло» неотличимо от off);

@@ -306,10 +306,20 @@ func enrichReloadPayload(payload map[string]interface{}, strategy *AdaptiveStrat
 		payload["kvCacheType"] = strategy.KVCacheType
 	}
 
-	// contextSize: если стратегия уменьшила n_ctx — используем новый
-	if strategy.NCtx > 0 {
-		payload["contextSize"] = strategy.NCtx
-	}
+	// contextSize: R872 (2026-12-11) — ЦЕЛЬ ОКНА РЕШАЕТ БАЛАНСЕР.
+	//
+	// ЧТО БЫЛО: `payload["contextSize"] = strategy.NCtx`, то есть окно загрузки
+	// подменялось числом, которое посчитал ВОРКЕР своей формулой
+	// (adaptive_loader.go: 0.85 × VRAM + overhead, отдельно от memfit и от
+	// балансерного плана). В архиве diag-a1af3c1e это дало окна 200944/237771
+	// при расчётном потолке q8_0 ≈125508: загрузка уходила в partial_offload с
+	// заведомо невыполнимым окном и падала на создании контекста.
+	//
+	// Теперь contextSize в тело reload кладёт DoReload из плана балансера
+	// (nctx_plan.go), а стратегия воркера даёт только раскладку: gpuLayers,
+	// kvCacheType, flashAttn, mmap. Если воркер считает, что окно не поднимется,
+	// он отвечает отказом с числами — и это видно оператору, а не подменяется
+	// молча.
 
 	// Round 51.4 (2026-08-20): REMOVED `payload["adaptiveStage"] = strategy.Stage`.
 	// cppworker's reloadModelRequest struct (cmd/cppworker/types.go:134) does NOT

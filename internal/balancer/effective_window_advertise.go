@@ -20,7 +20,10 @@
 // но подменять ими предел обслуживания нельзя.
 package balancer
 
-import "ollama-loadbalancer/pkg/types"
+import (
+	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/types"
+)
 
 // advertisedMaxContextR469 — действующий потолок окна для КЛИЕНТСКОЙ подсказки.
 //
@@ -45,50 +48,68 @@ func (p *Proxy) advertisedMaxContextR469(modelName string) (eff, ggufMax int) {
 		return 0, 0
 	}
 	_, maxCtx := p.modelContextInfo(modelName)
-	ggufMax, perModelMax, feasibleMax := p.modelContextLimitsR469(modelName)
+	facts := p.modelWindowFactsR872(modelName)
+	ggufMax = facts.GGUFMaxContext
 	if ggufMax <= 0 {
 		ggufMax = maxCtx
 	}
 	// Модели нет в метриках: её СОБСТВЕННЫЙ потолок неизвестен. Операторский cap
 	// сам по себе не потолок этой модели (у неё может быть меньше), поэтому ничего
 	// не обещаем — остаётся прежнее значение из caps.Headers().
-	if ggufMax <= 0 && perModelMax <= 0 {
+	if ggufMax <= 0 && facts.ModelMax <= 0 {
 		return 0, 0
 	}
 	operatorCap := 0
 	if p.nctxReload != nil {
 		operatorCap = p.effectiveAutoReloadCeiling(modelName, p.nctxReload.Config().AutoReloadMaxNCtx)
 	}
-	// R505 / аудит N-8: суммарные источники приводим к единице «на слот» ОДИН раз.
-	// ggufMax и perModelMax — уже на последовательность (n_ctx_train/MaxContext
-	// модели), их не делим. Загруженное окно сюда НЕ входит: это текущее
-	// состояние инстанса (его отдаёт X-Model-Context-Length), а не потолок —
-	// иначе объявленный потолок падал бы до текущего окна и клиент сжимал бы
-	// историю без причины.
-	slots := p.windowSlotsR505(modelName)
-	// R521 (§8.3.2): клиенту нельзя обещать окно, которое НЕ ВЛЕЗАЕТ в память.
-	//
-	// ЖИВОЙ ФАКТ (архив 2026-11-18, A10 24 ГБ, 27B Q4_K_M): объявляли 131072
-	// (min из GGUF 262144, профиля 131072 и env 262144), клиент законно просил
-	// 131072, работа грузилась с этим окном — и первый же decode на 80k-промпте
-	// падал в CUDA OOM. Feasible воркера на том же ходе был ~60 000 (AutoTune
-	// рекомендовал 60 114) — то есть система ЗНАЛА безопасное число и всё равно
-	// обещала больше.
-	//
-	// Берём feasible как ещё один источник min. Он тоже СУММАРНЫЙ (n_ctx модели),
-	// поэтому приводим к окну слота тем же derivedWindowCapR466, что и
-	// операторский cap (R505/N-8: единица объявления — на слот).
-	for _, v := range []int{
-		ggufMax,
-		perModelMax,
-		derivedWindowCapR466(feasibleMax, slots),
-		derivedWindowCapR466(operatorCap, slots),
-	} {
-		if v > 0 && (eff == 0 || v < eff) {
-			eff = v
-		}
+	// R505 / аудит N-8: суммарные источники приводим к единице «на слот» ОДИН раз
+	// (это делает planNCtxWindow), ggufMax и facts.ModelMax — уже на
+	// последовательность, их не делим. Загруженное окно сюда НЕ входит: это
+	// текущее состояние инстанса, а не потолок.
+	perModelMax := facts.ModelMax
+	memoryCeiling := 0
+	if facts.Known {
+		// R872: потолок по памяти — из единого предиката воркера.
+		memoryCeiling = facts.FeasibleMax
+	} else {
+		// Старый воркер: feasible — обычный cap (прежнее поведение R521):
+		// объявлять больше, чем модель влезает, нельзя.
+		perModelMax = minPositiveInt(perModelMax, facts.FeasibleMax)
 	}
-	return eff, ggufMax
+	plan := planNCtxWindow(nctxWindowInput{
+		GGUFMaxContext: ggufMax,
+		PerModelMax:    perModelMax,
+		OperatorCap:    operatorCap,
+		MemoryCeiling:  memoryCeiling,
+		MemoryExact:    facts.FeasibleExact,
+		MemoryPartial:  facts.PartialOnly,
+		MemoryKnown:    facts.Known,
+		MemoryNotFits:  facts.NotFits,
+		Slots:          p.windowSlotsR505(modelName),
+	})
+	if plan.MemoryNotFits {
+		// R872 fail-closed: воркер измерил и сказал, что модель не помещается ни
+		// при каком окне. Объявлять GGUF-потолок вместо этого нельзя; остаётся
+		// прежнее значение из caps.Headers() (eff=0).
+		if logger.Get() != nil {
+			logger.Get().Warnw("R872: окно клиенту не объявляется — воркер измерил и модель не помещается ни при каком окне",
+				"model", modelName,
+				"max_vram_n_ctx", facts.FeasibleExact,
+				"feasible_max_context", facts.FeasibleMax,
+				"gguf_max_context", ggufMax)
+		}
+		return 0, ggufMax
+	}
+	if plan.Source == "memory" && plan.PartialOnly && logger.Get() != nil {
+		logger.Get().Infow("R872: объявленное окно получено из частичной раскладки",
+			"model", modelName,
+			"advertised_per_seq", plan.AdvertisePerSeq,
+			"feasible_total", facts.FeasibleMax,
+			"feasible_exact_total", facts.FeasibleExact,
+			"gguf_max_context", ggufMax)
+	}
+	return plan.AdvertisePerSeq, ggufMax
 }
 
 // advertisedMaxContextTotalR505 — СУММАРНЫЙ потолок окна для отдельного заголовка.
@@ -167,4 +188,63 @@ func (p *Proxy) modelContextLimitsR469(modelName string) (ggufMax, maxCtx, feasi
 		return m.GGUFMaxContext, m.MaxContext, m.FeasibleMaxContext
 	}
 	return 0, 0, 0
+}
+
+// modelWindowFactsR872 — все числа окна по модели из снимка метрик, вместе с
+// различением «нет данных» / «частичная раскладка» / «не влезает».
+//
+// R872: объявление окна клиенту обязано видеть ТЕ ЖЕ факты, что preflight и
+// решатель reload: раньше advertisement брал только feasible_max_context и
+// пропускал ноль, из-за чего при max_vram_n_ctx=0 клиенту объявлялся GGUF
+// (262144) — окно, которое физически не создавалось.
+func (p *Proxy) modelWindowFactsR872(modelName string) (f modelWindowFacts) {
+	if p == nil || p.metricsMgr == nil || modelName == "" {
+		return f
+	}
+	p.metricsMgr.mu.RLock()
+	defer p.metricsMgr.mu.RUnlock()
+	for _, lm := range p.metricsMgr.llamaMetrics {
+		if lm == nil {
+			continue
+		}
+		for i := range lm.LoadedModels {
+			m := &lm.LoadedModels[i]
+			if !modelNameMatches(m.Name, modelName) {
+				continue
+			}
+			f.GGUFMaxContext = m.GGUFMaxContext
+			f.ModelMax = m.MaxContext
+			f.FeasibleMax = m.FeasibleMaxContext
+			f.FeasibleExact = m.FeasibleExactMaxContext
+			f.PartialOnly = m.FeasiblePartialOnly
+			f.Known = m.FeasibleKnown
+			f.NotFits = m.FeasibleDoesNotFit
+			// Старый воркер (до R872): per-model разметки нет — падаем на
+			// верхний уровень ЭТОГО же бэкенда, если он её отдал.
+			if !f.Known {
+				f.Known = lm.FeasibleKnown
+				f.NotFits = lm.FeasibleDoesNotFit
+				if f.FeasibleMax <= 0 {
+					f.FeasibleMax = lm.MaxFeasibleContext
+				}
+				if f.FeasibleExact <= 0 {
+					f.FeasibleExact = lm.MaxFeasibleExactContext
+				}
+				f.PartialOnly = f.PartialOnly || lm.FeasiblePartialOnly
+			}
+			return f
+		}
+	}
+	return f
+}
+
+// modelWindowFacts — числа окна по одной модели (R872).
+type modelWindowFacts struct {
+	GGUFMaxContext int
+	ModelMax       int
+	FeasibleMax    int
+	FeasibleExact  int
+	PartialOnly    bool
+	Known          bool
+	NotFits        bool
 }

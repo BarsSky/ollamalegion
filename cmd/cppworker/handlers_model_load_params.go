@@ -275,15 +275,11 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	windowSource := "request"
-	if ctxIntent > 0 {
-		windowSource = "request"
-	} else if opts.ContextSize > 0 {
-		windowSource = "profile"
-	} else {
-		opts.ContextSize = defCtxSize
-		windowSource = "env_default"
-	}
+	// R881: единый выбор окна по intent (request > profile > env fallback).
+	// profileCtx уже слит в opts.ContextSize выше (applyProfileToLoadRequest).
+	profileCtx := opts.ContextSize
+	windowSource := ""
+	opts.ContextSize, windowSource = resolveLoadWindowIntentR881(ctxIntent, profileCtx, defCtxSize)
 	logger.Get().Infow("R881: окно загрузки выбрано из intent (дефолт — только fallback)",
 		"name", modelName,
 		"window", opts.ContextSize,

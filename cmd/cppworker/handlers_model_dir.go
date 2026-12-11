@@ -138,6 +138,32 @@ func modelsDirPayload(mm *cppbackend.ModelManager) map[string]interface{} {
 					entry["n_kv_heads"] = plan.GlobalKVHeads
 				}
 			}
+			// R879 (2026-12-11): ВОЗМОЖНОСТИ МОДЕЛИ — в карточку «Модели на диске».
+			//
+			// ЗАЧЕМ. До этого у незагруженного файла карточка знала только размер,
+			// квантизацию и KV-план. Оператор не мог понять до загрузки, какой
+			// потолок окна у модели, поддерживает ли она reasoning/tools, какой у
+			// неё архитектура — и это же должно стать ЖЁСТКИМ ограничением
+			// планировщика (дефолты — только fallback, см. R879-политику).
+			//
+			// Источник — metfit-спек (тот же парс GGUF, что у загрузки): числа
+			// совпадают с решением по построению, а не «примерно». Нет метаданных —
+			// блока нет вовсе (как у KV-плана: не выдумываем нули).
+			if spec, ok := backend.MemfitSpec(m.Filename); ok && spec.Complete() {
+				// Только ИЗМЕРЕННЫЕ факты: ничего не выдумываем. tools/vision
+				// требуют разбора шаблона/тензоров — их здесь нет, поэтому ключей
+				// тоже нет (UI покажет только присутствующие).
+				caps := map[string]interface{}{
+					"maxContext": spec.TrainCtx,
+					"nLayers":    spec.NLayers,
+					"kvLayers":   spec.KVLayers,
+					"reasoning":  archInReasoningListR879(spec.Arch),
+				}
+				if spec.Arch != "" {
+					caps["architecture"] = spec.Arch
+				}
+				entry["capabilities"] = caps
+			}
 		}
 		files = append(files, entry)
 	}

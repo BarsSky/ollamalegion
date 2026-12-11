@@ -393,6 +393,9 @@ func runAsyncLoad(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 		}
 		logger.Get().Infow("runAsyncLoad: background load complete",
 			"name", modelName, "duration_ms", duration.Milliseconds())
+		// R870: фактическая раскладка по устройствам — чтобы «сколько слоёв ушло
+		// донору» было видно в логе, а не выяснялось по /api/models.
+		logDeviceSplitR870("load", modelName, appliedInfo)
 		// Notify balancer so the model becomes "ready" for routing.
 		if balancerReg != nil {
 			if info, err := be.GetModel(modelName); err == nil {
@@ -579,6 +582,9 @@ func runAsyncReload(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 	report := reloadReportForR815(opts, info)
 	appliedOpts = report.appliedOptsR815(opts)
 	noteLoadDegradation(modelName, appliedOpts, be)
+	// R870: фактическая раскладка по устройствам после reload (тот же контракт,
+	// что у загрузки: сколько слоёв локально, сколько на RPC-узлах).
+	logDeviceSplitR870("reload", modelName, info)
 	if degradedStage != "" || report.Discrepancy {
 		fields := []interface{}{
 			"name", modelName, "stage", degradedStage,

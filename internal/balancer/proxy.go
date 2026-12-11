@@ -168,6 +168,21 @@ type Proxy struct {
 	rpcLayoutReason  map[string]string
 	rpcProbe         func(string, time.Duration) bool
 
+	// R870 (2026-12-11): заморозка смены раскладки на время загрузки модели.
+	//
+	// ЖИВОЙ АРХИВ стенда 2 (diag-a1af3c1e, A10-126/ASTRA-I9): загрузка
+	// Ternary-Bonsai стартовала С раскладкой (08:24:31, tensor split 0.52/0.48),
+	// а через 15 с гард отправил rpcEnabled=false — адрес донора на миг выпал из
+	// wanted (узел не подтвердил listening), — и llama.cpp не смог создать
+	// контекст: «failed to create context» (08:25:02). Затем гард включил
+	// раскладку обратно, и цикл повторился (09:03, 09:04). Модель не легла ни
+	// локально, ни на донора.
+	//
+	// rpcLayoutFrozenSince — с какого момента смена отложена (под p.mu);
+	// rpcLoadProbe — проверка «на бэкенде грузится модель» (подменяется в тестах).
+	rpcLayoutFrozenSince map[string]time.Time
+	rpcLoadProbe         func(*types.Backend) (loading bool, known bool)
+
 	// R862 (2026-12-07): ЯВНАЯ связка «мастер → доноры» из WebUI.
 	// Карта masterID → отсортированный список donorID. Пустая карта = прежнее
 	// поведение «все доноры всем мастерам» (обратная совместимость). Ключ с

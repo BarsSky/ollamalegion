@@ -1466,6 +1466,8 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// R870: фактическая раскладка по устройствам — и на синхронном reload.
+	logDeviceSplitR870("reload-sync", req.Name, model)
 	// R83 §9.4 шаг 1б (2026-09-26): сообщаем клиенту режим загрузки. Заголовок
 	// обязан быть выставлен ДО writeJSON — после WriteHeader он теряется молча.
 	setDegradedHeader(w, degradedStage)

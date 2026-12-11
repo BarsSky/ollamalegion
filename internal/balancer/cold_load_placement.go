@@ -331,6 +331,45 @@ func (p *Proxy) coldLoadReserveMBR659(backendID string) int {
 	return reserve
 }
 
+// coldLoadComputeReserveMBR870 — резерв под compute-буферы llama.cpp и
+// CUDA-контекст, растущий с окном.
+//
+// ЗАЧЕМ. Резерв выше — это доля ВСЕЙ VRAM (5%, минимум 256 МБ), и он не покрывает
+// графовые буферы, которые растут с n_ctx. Живой архив diag-a1af3c1e (стенд 2,
+// Ternary-Bonsai-2.5-27B-Q2_0: 7 673 МБ весов, 4 352 МБ KV на 131072, 16 KV-слоёв):
+//
+//	прогноз «влезает»: 7 673 + 4 352 + 798 (5% от 15 971) = 12 823 МБ < 13 533 свободных
+//	факт после загрузки: vramUsedMB = 14 335 → ~2 300 МБ сверх «весов и KV»
+//
+// Эти 2.3 ГБ — CUDA-контекст + compute/graph-буферы на большое окно. Их отсутствие
+// в формуле давало ложное «влезает»: модель грузилась частично в RAM, а на 16-ГБ
+// узле контекст не создавался вовсе («failed to create context»).
+//
+// ФОРМУЛА. 512 МБ базовая часть (CUDA-контекст, служебные буферы) + окно/64 МБ,
+// но не больше 2560 МБ: 131072 → 2560, 32768 → 1024, 8192 → 640. Числа выведены
+// из живого замера выше (нужно ~2.3 ГБ на 131072) и округлены вверх — резерв
+// обязан ошибаться в сторону «не влезет», а не «влезет и упадёт».
+func coldLoadComputeReserveMBR870(window int) int {
+	if window <= 0 {
+		return 0
+	}
+	byWindow := window / 64
+	if byWindow > 2560 {
+		byWindow = 2560
+	}
+	return 512 + byWindow
+}
+
+// coldLoadReserveForWindowR870 — итоговый резерв: не меньше доли VRAM и не меньше
+// compute-резерва для конкретного окна.
+func (p *Proxy) coldLoadReserveForWindowR870(backendID string, window int) int {
+	base := p.coldLoadReserveMBR659(backendID)
+	if compute := coldLoadComputeReserveMBR870(window); compute > base {
+		return compute
+	}
+	return base
+}
+
 // coldLoadWindowFitPartsR659 — чистая арифметика вердикта (без замков и сети).
 //
 // Вынесена отдельно, чтобы её звали и решение о загрузке, и список причин
@@ -398,7 +437,7 @@ func (p *Proxy) coldLoadWindowFitR659(backendID, model string, window int) coldL
 			Reason:    "свободная VRAM узла неизвестна",
 		}
 	}
-	reserveMB := p.coldLoadReserveMBR659(backendID)
+	reserveMB := p.coldLoadReserveForWindowR870(backendID, window)
 	slots := p.coldLoadSlotsR659(model)
 	fit := coldLoadWindowFitPartsR659(geo, kvType, window, weightsMB, freeMB, reserveMB, slots)
 	// R787: не влезло в VRAM — проверяем mmap+RAM. Без этого узел с 50 ГБ

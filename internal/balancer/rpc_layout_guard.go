@@ -314,6 +314,15 @@ func (p *Proxy) EnsureRPCLayout(backendID string) (degraded bool, reason string)
 	}
 
 	role := strings.TrimSpace(b.Role)
+	// R870 (2026-12-11): показать ФАКТ раскладки, а не только «конфиг отправлен».
+	//
+	// Живой архив diag-a1af3c1e: на A10-126 модель загрузилась всеми 65 слоями на
+	// CUDA0 (`deviceLayers: CUDA0 0..64`), а на мастер-узле горел «зелёный маркер
+	// раскладки на донора» — маркер означал лишь то, что конфиг отправлен. Числа
+	// слоёв по устройствам не писали ни балансер, ни воркер. Теперь при смене
+	// факта пишем строку «раскладка фактическая: локально N, на доноре M», а при
+	// включённой раскладке и нуле на доноре — предупреждение.
+	p.noteLayoutActualR870(backendID)
 	// R229 (2026-10-22): решение оператора (WebUI-тумблер «RPC» + «Применить»)
 	// важнее роли. Живой дефект: выключенная оператором раскладка возвращалась
 	// ролью главного через ~15 с (и перед каждой загрузкой), то есть тумблер
@@ -408,6 +417,26 @@ func (p *Proxy) EnsureRPCLayout(backendID string) (degraded bool, reason string)
 		}
 	}
 
+	// R870 (2026-12-11): смену раскладки НЕ отправляем, пока на узле грузится
+	// модель.
+	//
+	// ЖИВОЙ ДЕФЕКТ (архив diag-a1af3c1e, стенд 2). Загрузка стартовала с
+	// раскладкой, гард через 15 с отправил rpcEnabled=false (адрес донора на миг
+	// выпал из живого состава), и контекст не создался:
+	//	08:24:31 RPC-раскладка передана в мост servers=[192.168.151.103:50052]
+	//	08:24:46 RPC-режим изменён через API rpc_enabled=false servers=null
+	//	08:25:02 ERROR background load failed … failed to create context
+	//	08:25:14 RPC-режим изменён через API rpc_enabled=true servers=[...]
+	// Дальше цикл повторился (09:03:15→09:03:36, 09:04:20→09:04:30), модель не
+	// легла ни локально, ни на донора. Смена состава посреди загрузки — это
+	// смена правил на ходу: llama.cpp уже строит контекст по старому составу.
+	// Откладываем ровно до конца загрузки (гард ходит раз в 15 с) с пределом
+	// rpcLayoutFreezeMaxR870, чтобы зависшая загрузка не заморозила раскладку
+	// навсегда.
+	if p.layoutChangeDeferredR870(backendID, b, lastKey, key) {
+		return false, ""
+	}
+
 	if err := pushRPCLayoutConfig(b, enabled, alive); err != nil {
 		// R299 (2026-10-29): не спамить одним и тем же предупреждением каждые 20 с.
 		//
@@ -461,6 +490,188 @@ func (p *Proxy) setLayoutReason(backendID, reason string) {
 		return
 	}
 	p.rpcLayoutReason[backendID] = reason
+}
+
+// rpcLayoutFreezeMaxR870 — предел заморозки смены раскладки на время загрузки.
+//
+// Зачем предел. Зависшая загрузка (эмуляция, мёртвый узел, долгий диск) не должна
+// оставлять раскладку в прежнем составе навсегда: поллер помечает загрузку
+// устаревшей за 300 с, и после этого смена состава обязана пройти.
+const rpcLayoutFreezeMaxR870 = 5 * time.Minute
+
+// rpcLayoutDeferredReasonR870 — текст причины для API/WebUI.
+const rpcLayoutDeferredReasonR870 = "смена раскладки отложена: на узле грузится модель (R870)"
+
+// layoutActualFactsR870 — факт раскладки из метрик: что включено и сколько слоёв
+// на локальных GPU, на узлах раскладки и на CPU.
+//
+// ok=false — метрик нет или ни одна модель не загружена: судить не о чем.
+func layoutActualFactsR870(lm *types.LlamaCppMetrics) (enabled bool, servers []string, model string, local, remote, cpu int, ok bool) {
+	if lm == nil {
+		return false, nil, "", 0, 0, 0, false
+	}
+	enabled = lm.RPCEnabled
+	servers = append([]string(nil), lm.RPCServersActive...)
+	sort.Strings(servers)
+	if len(lm.LoadedModels) == 0 {
+		return enabled, servers, "", 0, 0, 0, false
+	}
+	for _, m := range lm.LoadedModels {
+		model = m.Name
+		for _, d := range m.DeviceLayersExact {
+			switch {
+			case strings.HasPrefix(strings.ToUpper(strings.TrimSpace(d.Device)), "RPC"):
+				remote += d.Count
+			case strings.EqualFold(strings.TrimSpace(d.Device), "CPU"):
+				cpu += d.Count
+			default:
+				local += d.Count
+			}
+		}
+	}
+	return enabled, servers, model, local, remote, cpu, true
+}
+
+// noteLayoutActualR870 — написать в лог ФАКТ раскладки модели по устройствам.
+//
+// Отличается от строк «EnsureRPCLayout: раскладка применена»: те говорят, что
+// конфиг ОТПРАВЛЕН, эта — сколько слоёв реально легло на донора. Пишется только
+// при смене факта (иначе гард заспамил бы лог каждые 15 с).
+func (p *Proxy) noteLayoutActualR870(backendID string) {
+	if p == nil || p.metricsMgr == nil || backendID == "" {
+		return
+	}
+	p.metricsMgr.mu.RLock()
+	lm := p.metricsMgr.llamaMetrics[backendID]
+	p.metricsMgr.mu.RUnlock()
+
+	enabled, servers, modelName, local, remote, cpu, ok := layoutActualFactsR870(lm)
+	if !ok {
+		return
+	}
+	fp := fmt.Sprintf("enabled=%t servers=%s model=%s local=%d remote=%d cpu=%d",
+		enabled, strings.Join(servers, ","), modelName, local, remote, cpu)
+	if !changedR813("layout_actual:"+backendID, fp) {
+		return
+	}
+	switch {
+	case enabled && len(servers) > 0 && remote == 0:
+		// Ровно тот живой случай, из-за которого появилась эта строка: маркер
+		// «раскладка применена» зелёный, а на доноре ноль слоёв.
+		logger.Get().Warnw("раскладка включена, но слоёв на доноре 0 — модель полностью локальна (R870)",
+			"backend", backendID, "model", modelName,
+			"servers", servers, "local_layers", local, "remote_layers", remote,
+			"cpu_layers", cpu,
+			"note", "маркер «раскладка применена» означает отправленный конфиг, а не занятые слои донора")
+	case remote > 0:
+		logger.Get().Infow("раскладка фактическая: слои по устройствам (R870)",
+			"backend", backendID, "model", modelName,
+			"servers", servers, "local_layers", local, "remote_layers", remote,
+			"cpu_layers", cpu)
+	}
+}
+
+// probeBackendLoadingR870 — идёт ли на узле загрузка модели (живой /api/models).
+//
+// known=false — ответа нет или формат не разобрался: решение о заморозке в таком
+// случае не принимаем (не блокируем раскладку из-за недоступной телеметрии).
+func probeBackendLoadingR870(b *types.Backend) (loading bool, known bool) {
+	if b == nil || strings.TrimSpace(b.Host) == "" || b.CppWorkerPort <= 0 {
+		return false, false
+	}
+	url := fmt.Sprintf("http://%s:%d/api/models", b.Host, b.CppWorkerPort)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return false, false
+	}
+	if b.CppWorkerApiToken != "" {
+		req.Header.Set("X-API-Token", b.CppWorkerApiToken)
+	}
+	client := &http.Client{Timeout: 2500 * time.Millisecond}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, false
+	}
+	defer func() { _, _ = io.Copy(io.Discard, resp.Body); _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return false, false
+	}
+	var data struct {
+		Models []struct {
+			Name  string `json:"name"`
+			State string `json:"state"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&data); err != nil {
+		return false, false
+	}
+	for _, m := range data.Models {
+		if strings.EqualFold(strings.TrimSpace(m.State), "loading") {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// backendLoadInProgressR870 — проверка через подменяемую в тестах пробу.
+func (p *Proxy) backendLoadInProgressR870(b *types.Backend) (loading bool, known bool) {
+	p.mu.RLock()
+	probe := p.rpcLoadProbe
+	p.mu.RUnlock()
+	if probe == nil {
+		probe = probeBackendLoadingR870
+	}
+	return probe(b)
+}
+
+// clearLayoutFreezeR870 — снять отметку заморозки (загрузка кончилась или предел
+// вышел).
+func (p *Proxy) clearLayoutFreezeR870(backendID string) {
+	p.mu.Lock()
+	delete(p.rpcLayoutFrozenSince, backendID)
+	p.mu.Unlock()
+}
+
+// layoutChangeDeferredR870 — отложить смену состава раскладки на время загрузки.
+//
+// Возвращает true, если СЕЙЧАС менять нельзя и вызывающий обязан выйти, ничего не
+// отправляя. Первое наблюдение загрузки запоминается (первая запись в лог — только
+// на входе в заморозку, чтобы 15-секундный гард не спамил).
+func (p *Proxy) layoutChangeDeferredR870(backendID string, b *types.Backend, lastKey, key string) bool {
+	loading, known := p.backendLoadInProgressR870(b)
+	if !known || !loading {
+		p.clearLayoutFreezeR870(backendID)
+		return false
+	}
+	p.mu.Lock()
+	if p.rpcLayoutFrozenSince == nil {
+		p.rpcLayoutFrozenSince = map[string]time.Time{}
+	}
+	since, frozen := p.rpcLayoutFrozenSince[backendID]
+	if !frozen {
+		since = time.Now()
+		p.rpcLayoutFrozenSince[backendID] = since
+	}
+	p.mu.Unlock()
+
+	frozenFor := time.Since(since)
+	if frozenFor >= rpcLayoutFreezeMaxR870 {
+		logger.Get().Warnw("EnsureRPCLayout: загрузка дольше предела заморозки — применяю смену раскладки принудительно (R870)",
+			"backend", backendID, "frozen_ms", frozenFor.Milliseconds(),
+			"limit_ms", rpcLayoutFreezeMaxR870.Milliseconds(),
+			"applied_key", lastKey, "wanted_key", key)
+		p.clearLayoutFreezeR870(backendID)
+		return false
+	}
+
+	p.setLayoutReason(backendID, rpcLayoutDeferredReasonR870)
+	if !frozen {
+		logger.Get().Infow("EnsureRPCLayout: смена раскладки отложена — на узле грузится модель (R870)",
+			"backend", backendID,
+			"applied_key", lastKey, "wanted_key", key,
+			"max_freeze_ms", rpcLayoutFreezeMaxR870.Milliseconds())
+	}
+	return true
 }
 
 // rpcProbeFunc — функция проверки узла (в тестах подменяется).

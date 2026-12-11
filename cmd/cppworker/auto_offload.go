@@ -126,12 +126,15 @@ func memfitPlanForModel(m cppbackend.ModelInfo, kvCacheType string) (memfit.Verd
 	if nCtx <= 0 {
 		nCtx = currentConfig.DefaultCtxSize
 	}
+	// R881: для загруженной модели бюджет возвращает память заменяемой копии
+	// (иначе double-count: free уже без весов, а memfit вычитает их снова).
+	budget := budgetWithCurrentCopyR881(backend.MemfitBudget(), m)
 	return memfit.Evaluate(spec, memfit.Request{
 		Ctx:    nCtx,
 		KVType: cppbackend.MemfitKVType(kvCacheType),
 		// R396: раскладка для УЖЕ загруженной модели считается в её фактическом
 		// режиме mmap — иначе решение о слоях расходится с тем, как модель живёт.
-	}, backend.MemfitBudget(), cppbackend.MemfitPolicyForMmap(m.UseMmap)), true
+	}, budget, cppbackend.MemfitPolicyForMmap(m.UseMmap)), true
 }
 
 // memfitGPULayersForModel — число GPU-слоёв по вердикту memfit (обёртка над

@@ -1342,6 +1342,22 @@ func finishChatStream(in *chatStreamFinish) {
 	// «бюджет исчерпан / не исчерпан», а не утверждает исчерпание всегда.
 	if notice := emptyAnswerNoticeWithBudgetR461(doneContent, snapR320.ReasoningChars,
 		in.params.NPredict, generatedTokens); notice != "" {
+		// R873: пояснение «только размышления» — это ВИДИМЫЙ ответ клиенту,
+		// который заменяет content. Именно после него Cline запускает
+		// overflow-recovery (compacting → compacted) и затем падает на
+		// «text part … not found». Фиксируем решение с числами и request_id,
+		// чтобы случай находился по логу, а не по скриншоту.
+		logger.Get().Warnw("empty_visible_answer: клиенту уходит пояснение вместо content (R873)",
+			"request_id", getRequestID(r),
+			"model", in.modelName,
+			"path", "/api/chat",
+			"thinking_len", snapR320.ReasoningChars,
+			"n_predict", in.params.NPredict,
+			"generated_tokens", generatedTokens,
+			"done_reason", doneReason,
+			"notice_len", len(notice),
+			"hint", "клиент получает текст-пояснение; Cline трактует это как «output token limit» "+
+				"и запускает compacting-повтор, где и возникает «text part not found»")
 		doneContent = notice
 	}
 	// R477 (2026-11-09): сводка хода на НЕ-tools пути.

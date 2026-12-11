@@ -70,14 +70,22 @@ func r659FirstCallLineIn(t *testing.T, filename, fnName, method string) int {
 //
 // Точка входа — startColdLoadBeforeQueueR659 (в proxy.go от неё одна строка:
 // размер файла proxy.go ограничен стражем R628), поэтому проверяются два звена
-// цепи: вызов точки входа в ServeHTTP (до очереди) и её вызов maybeStartColdLoadR659.
+// цепи: вызов точки входа в теле запроса (до очереди) и её вызов maybeStartColdLoadR659.
+//
+// R873: тело запроса вынесено в serveHTTP (ServeHTTP оборачивает его
+// ErrorResponseMiddleware для логов ответов-ошибок), поэтому сначала
+// проверяется, что обёртка не потеряла вызов тела, затем — прежние инварианты.
 func TestR659_ServeHTTPStartsColdLoadBeforeQueue(t *testing.T) {
-	starts := r659CallLinesIn(t, "proxy.go", "ServeHTTP", "startColdLoadBeforeQueueR659")
+	if delegates := r659CallLinesIn(t, "proxy.go", "ServeHTTP", "serveHTTP"); len(delegates) != 1 {
+		t.Fatalf("(*Proxy).ServeHTTP вызывает serveHTTP %d раз, ожидался 1: "+
+			"обёртка логов не должна терять путь запроса", len(delegates))
+	}
+	starts := r659CallLinesIn(t, "proxy.go", "serveHTTP", "startColdLoadBeforeQueueR659")
 	if len(starts) == 0 {
 		t.Fatal("(*Proxy).ServeHTTP не запускает «загрузку вместо ожидания»: заявка снова " +
 			"будет ждать слот, пока свободные узлы простаивают (живой дефект 2026-11-20)")
 	}
-	queue := r659CallLinesIn(t, "proxy.go", "ServeHTTP", "waitForInferenceBackendWithMoveR480")
+	queue := r659CallLinesIn(t, "proxy.go", "serveHTTP", "waitForInferenceBackendWithMoveR480")
 	if len(queue) == 0 {
 		t.Fatal("в ServeHTTP не найден вызов единой очереди — разметка функции изменилась")
 	}

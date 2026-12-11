@@ -19,6 +19,7 @@ import (
 	"ollama-loadbalancer/internal/rpccoordinator"
 	"ollama-loadbalancer/internal/virtualmodel"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/observability"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -482,8 +483,23 @@ type Proxy struct {
 	}
 }
 
-// ServeHTTP - обработка HTTP запросов
+// ServeHTTP - обработка HTTP запросов.
+//
+// R873 (2026-12-11): каждый ответ со статусом >= 400 логируется одной записью
+// client_error_emitted (request_id, путь, стадия, бэкенд, тело, инициатор).
+// Обёртка покрывает ВСЕ ветки балансера, включая будущие; раньше источник
+// ошибки («своя ветка» или passthrough воркера) искался по косвенным строкам.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// observability start-time нужен только для elapsed_ms в записи об ошибке:
+	// собственный трекер балансера (R493) ставит время позже, после ожиданий.
+	r = r.WithContext(observability.WithStartTime(r.Context(), time.Now()))
+	observability.ErrorResponseMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p.serveHTTP(w, r)
+	}), logClientErrorR873).ServeHTTP(w, r)
+}
+
+// serveHTTP — тело ServeHTTP (прежнее поведение, без изменений).
+func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// R253.1: служебный маркер preflight-диалога принимается ТОЛЬКО от нашего
 	// self-proxy (loopback + пер-процессный токен). Внешний клиент, приславший
 	// такой заголовок, не должен ни отключать рост окна, ни притворяться
@@ -523,6 +539,14 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rid, ctxWithRID := getOrGenerateRequestID(r)
 	r = r.WithContext(ctxWithRID)
 	w.Header().Set(requestIDHeader, rid) // echo в response для удобства curl-проверки
+	// R873 (2026-12-11): ТОТ ЖЕ id уходит ВОРКЕРУ.
+	//
+	// До этой правки балансер генерировал свой request_id, а воркер — свой: две
+	// стороны одного хода нельзя было склеить в логе (у воркера id появлялся
+	// только если клиент прислал заголовок сам). Теперь транзитные транспорты
+	// копируют X-Request-Id из запроса, и id совпадает на всём пути
+	// Cline → балансер → воркер.
+	r.Header.Set(requestIDHeader, rid)
 	// R477 (2026-11-09): стадия хода. Без неё по логу нельзя было сказать, ГДЕ
 	// запрос умер (выбор бэкенда, очередь, preflight, апстрим, стрим).
 	tracker := newStageTrackerR477()

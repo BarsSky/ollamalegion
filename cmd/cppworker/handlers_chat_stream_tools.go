@@ -351,10 +351,17 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 
 		attempt1Tokens := generatedTokens
 		logger.Get().Warnw("writeChatStreamResponseWithTools: reasoning exhausted the output budget — retrying with thinking disabled (R406)",
-			"model", modelName, "n_predict", params.NPredict,
+			"request_id", getRequestID(r),
+			"model", modelName, "path", "/api/chat",
+			"n_predict", params.NPredict,
 			"generated_tokens", generatedTokens,
 			"reasoning_chars", reasoningCharsRawR394(fullOutput),
-			"thinking_streamed", thinkingStreamed)
+			"thinking_streamed", thinkingStreamed,
+			// R873: это решение определяет, увидит ли клиент content вообще.
+			"content_streamed", contentStreamed,
+			"tool_calls", len(toolCalls),
+			"prompt_opens_reasoning", PromptOpensReasoning(prompt),
+			"reasoning_budget", reasoningBudgetTokensR493())
 		outputBuf.Reset()
 		emittedLen = 0
 		toolsHold = false
@@ -703,10 +710,23 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 				reason := toolsTerminalReasonR394(fullOutput, outputForParse, prompt,
 					len(toolCalls), params.NPredict, budgetTokens)
 				logger.Get().Warnw(i18n.T("cppworker.handlers_chat.tools_reasoning_only_notice"),
-					"model", modelName, "raw_len", len(fullOutput),
+					"request_id", getRequestID(r),
+					"model", modelName, "path", "/api/chat", "raw_len", len(fullOutput),
 					"reasoning_chars", reasoningCharsRawR394(fullOutput),
 					"n_predict", params.NPredict, "generated_tokens", generatedTokens,
-					"done_reason", reason)
+					"done_reason", reason,
+					// R873: клиент (Cline) видит ТОЛЬКО это пояснение и запускает
+					// overflow-recovery (compacting) — именно оттуда берётся
+					// «text part … not found». Эти поля показывают состояние
+					// стрима в момент решения, чтобы случай находился по логу.
+					"emitted_len", emittedLen,
+					"content_streamed", contentStreamed,
+					"thinking_streamed", thinkingStreamed,
+					"tool_calls", len(toolCalls),
+					"prompt_opens_reasoning", PromptOpensReasoning(prompt),
+					"reasoning_budget", reasoningBudgetTokensR493(),
+					"hint", "клиенту уходит пояснение вместо content; Cline может запустить "+
+						"overflow-recovery (compacting) и затем упасть на «text part not found»")
 				noticeChunk := map[string]interface{}{
 					"model":       modelName,
 					"created_at":  createdAt,

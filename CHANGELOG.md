@@ -1,3 +1,49 @@
+## [Unreleased — R873: каждый ответ-ошибка виден в логе вместе с источником, 2026-12-11]
+
+**ПРОБЛЕМА (Cline после долгой работы).** Клиент получает
+`Модель сгенерировала только размышления (2943 симв.), видимого ответа нет…` и
+следом `text part 5PjLxiu9NUCjrxXi not found`, стрим валится. По логам нельзя
+было ответить на главный вопрос: КТО отдал этот ответ клиенту — балансер своей
+веткой (очередь/preflight/отказ) или passthrough воркера, на каком маршруте и с
+каким телом. Стратегия «добавить метку, когда случай повторится» уже стоила
+несколько раундов, поэтому покрыты ВСЕ места, где ответ уходит клиенту.
+
+**ЧТО СДЕЛАНО.**
+
+- `pkg/observability/response_errors.go`: `ErrorResponseMiddleware` — одна обёртка
+  на звено. Для каждого ответа со статусом ≥ 400 пишет запись
+  `client_error_emitted` (src=balancer/cppworker): `request_id`, метод, путь,
+  маршрут, статус, `model`, инициатор (балансер/прямой клиент/loopback), remote,
+  User-Agent, `elapsed_ms`, `upstream_request_id`, тело (snippet ≤ 400 симв.).
+  Обёртка сохраняет `http.Flusher`, `Unwrap` и `http.Hijacker` — SSE-стрим и
+  hijacked-путь балансера не меняются (проверено тестами).
+- Воркер (`diag_response_r873.go`, `router.go`, `utils.go`): middleware в цепочке
+  после `RequestIDMiddleware`; плюс `error_response_source` из `writeJSON` —
+  цепочка кадров стека (обработчик@файл:строка) для каждого ответа ≥ 400.
+- Балансер (`diag_response_r873.go`, `proxy.go`, `streaming.go`): обёртка вокруг
+  `ServeHTTP`; кадры-ошибки ВНУТРИ начатого стрима (SSE/NDJSON, статус уже 200)
+  невидимы middleware — для них `client_error_frame_sent` с `emitted_at`
+  (файл:строка), бэкендом, кодом и сообщением.
+- Корреляция: балансер теперь кладёт свой `X-Request-Id` не только в ответ, но и
+  в запрос к воркеру — id один на весь путь Cline → балансер → воркер (раньше у
+  воркера был свой id, и ход нельзя было склеить одним grep'ом).
+- Марки решения «клиенту нечего показать» (живой сценарий): в tools- и
+  non-tools-путях `Warn` c `request_id`, `thinking_len`, `n_predict`,
+  `generated_tokens`, `done_reason`, `content_streamed`, `tool_calls`,
+  `prompt_opens_reasoning`, `reasoning_budget` и подсказкой, что Cline после
+  этого запускает overflow-recovery (compacting) и падает на «text part not
+  found»; решение повтора R406 логируется теми же полями.
+
+**ПРОВЕРКА.** `pkg/observability` (новые тесты: ошибка логируется с телом и
+заголовками, 200 — нет, Flusher/Hijacker сохраняются), `cmd/cppworker` — ok,
+`internal/balancer/...` — ok.
+
+**ЧТО СМОТРЕТЬ ПРИ ВОСПРОИЗВЕДЕНИИ.** Одна ошибка даёт в логе пару строк с одним
+`request_id`: `client_error_emitted (source=balancer)` → `client_error_emitted
+(source=cppworker)`/`error_response_source`, у воркера — точное место в коде.
+Перед ней `empty_visible_answer` или `tools_reasoning_only_notice` объясняет,
+почему content пуст, а `client_error_frame_sent` — кто закрыл стрим.
+
 ## [Unreleased — R872: единый предикат окна и памяти, 2026-12-11]
 
 **ПОЧЕМУ.** Аудит по архиву `diag-a1af3c1e` (стенд 2) нашёл 28 мест, где считаются

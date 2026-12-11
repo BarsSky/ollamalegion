@@ -217,6 +217,10 @@ func writeJSON(w http.ResponseWriter, status int, data interface{}) {
 		logger.Get().Errorw("failed to marshal JSON response", "error", err)
 		body = []byte(`{"error":"internal marshal error"}`)
 	}
+	// R873: КТО отдал ответ-ошибку — файл:строка обработчика в логе. Клиент видит
+	// только тело; без этого источник ошибки (наша ветка? отказ? чужая ошибка?)
+	// ищется по косвенным строкам.
+	logErrorResponseSourceR873(status, body)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(status)

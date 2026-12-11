@@ -145,8 +145,14 @@ func setupRouter() http.Handler {
 	// Без этого panic приводит к EOF без диагностики для клиента.
 	// Round 36 Phase 4: RequestIDMiddleware first, so all subsequent
 	// middleware and handlers can read the request ID from context.
+	//
+	// R873 (2026-12-11): ErrorResponseMiddleware — ПОСЛЕ RequestID (нужен
+	// request_id) и ПЕРЕД loggingMiddleware: каждый ответ со статусом >= 400
+	// попадает в лог с request_id, путём, статусом, телом и инициатором. Одна
+	// обёртка покрывает все обработчики, включая будущие.
 	return recoverMiddleware(
 		corsMiddleware(
 			observability.RequestIDMiddleware(
-				loggingMiddleware(mux))))
+				observability.ErrorResponseMiddleware(
+					loggingMiddleware(mux), logResponseErrorR873))))
 }

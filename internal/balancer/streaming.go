@@ -440,6 +440,10 @@ func sendSSEDone(w http.ResponseWriter, flusher http.Flusher, streamStart time.T
 // Предотвращает TransferEncodingError у клиента при ошибках чтения от бэкенда
 // в NDJSON-стримах (/api/generate с Content-Type: application/x-ndjson).
 func (p *Proxy) SendNDJSONErrorSafe(w http.ResponseWriter, flusher http.Flusher, message, backendID string) {
+	// R873: кадр-ошибка внутри уже начатого стрима (статус 200) — отдельная
+	// запись с местом в коде. Иначе такую ошибку не видит ни middleware, ни
+	// request trace: клиент получает done+error, а лог молчит.
+	logStreamingClientErrorR873("ndjson", backendID, "backend_read_error", message)
 	donePayload, _ := json.Marshal(map[string]interface{}{
 		"done":    true,
 		"error":   "backend_read_error",
@@ -464,6 +468,10 @@ func (p *Proxy) SendNDJSONErrorSafe(w http.ResponseWriter, flusher http.Flusher,
 // Round 35c+ (2026-08-13): streamStart параметр для real total_duration в done-чанке.
 // Если streamStart.IsZero() (legacy callers), total_duration=0.
 func (p *Proxy) SendSSEErrorSafe(w http.ResponseWriter, flusher http.Flusher, code, message, backendID string, streamStart time.Time) {
+	// R873: кадр-ошибка SSE внутри начатого стрима — запись с местом в коде и
+	// бэкендом. Клиент видит event:error, а оператор должен видеть, кто закрыл
+	// поток (балансер/воркер) и на какой ветке.
+	logStreamingClientErrorR873("sse", backendID, code, message)
 	// Отправляем корректное SSE событие ошибки с done:false — информируем о проблеме
 	errorPayload, _ := json.Marshal(map[string]interface{}{
 		"error":     code,

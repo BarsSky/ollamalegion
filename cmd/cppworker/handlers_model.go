@@ -230,6 +230,17 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	// LoadModelWithOpts, там известны и слоты, и конфиг).
 	if req.ContextPerSeq != nil && *req.ContextPerSeq > 0 {
 		opts.ContextPerSeq = *req.ContextPerSeq
+		// R881: план раскладки обязан видеть ТО ЖЕ окно, что уйдёт в загрузку.
+		// Суммарное = PAD256(perSeq) × слоты; иначе memfit/стратегия планируют по
+		// env/профильному ContextSize, а грузится perSeq-окно (живой дефект:
+		// planned_n_ctx=8192, n_ctx=32768, 30/64 слоёв, 35 на CPU).
+		slots := 1
+		if req.Parallel != nil && *req.Parallel > 0 {
+			slots = *req.Parallel
+		}
+		if total := cppbackend.PadContext(*req.ContextPerSeq) * slots; total > 0 {
+			opts.ContextSize = total
+		}
 	}
 	// R83/v67 (2026-10-02): per-model reasoning на legacy /api/models/load.
 	// Балансер шлёт enableReasoning ВСЕГДА при загрузке по профилю модели
@@ -952,6 +963,17 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	// загрузке (пересчёт в суммарный n_ctx делает LoadModelWithOpts).
 	if req.ContextPerSeq != nil && *req.ContextPerSeq > 0 {
 		opts.ContextPerSeq = *req.ContextPerSeq
+		// R881: план раскладки обязан видеть ТО ЖЕ окно, что уйдёт в загрузку.
+		// Суммарное = PAD256(perSeq) × слоты; иначе memfit/стратегия планируют по
+		// env/профильному ContextSize, а грузится perSeq-окно (живой дефект:
+		// planned_n_ctx=8192, n_ctx=32768, 30/64 слоёв, 35 на CPU).
+		slots := 1
+		if req.Parallel != nil && *req.Parallel > 0 {
+			slots = *req.Parallel
+		}
+		if total := cppbackend.PadContext(*req.ContextPerSeq) * slots; total > 0 {
+			opts.ContextSize = total
+		}
 	}
 	if req.KVCacheType != nil && *req.KVCacheType != "" {
 		// Валидируем — пропускаем незнакомые значения (cppbackend fallback'нет

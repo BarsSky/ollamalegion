@@ -549,10 +549,28 @@ func (p *Proxy) noteLayoutActualR870(backendID string) {
 	if !ok {
 		return
 	}
-	fp := fmt.Sprintf("enabled=%t servers=%s model=%s local=%d remote=%d cpu=%d",
-		enabled, strings.Join(servers, ","), modelName, local, remote, cpu)
+	// R882 (2026-12-12): СКОЛЬКО СЛОЁВ ЛЁГ НА КАЖДОГО ДОНОРА.
+	//
+	// При двух и более узлах одного суммарного remote_layers мало: «29 на
+	// донорах» может означать 29 на одном и 0 на втором. Считаем по факту
+	// device_layers (Node у диапазона) и пишем в лог; при запрошенном узле с
+	// нулём слоёв — WARN на этот узел, чтобы молчаливая деградация была видна.
+	donorLayers, donorStr := donorLayerBreakdownR882(lm)
+	fp := fmt.Sprintf("enabled=%t servers=%s model=%s local=%d remote=%d cpu=%d donors=%s",
+		enabled, strings.Join(servers, ","), modelName, local, remote, cpu, donorStr)
 	if !changedR813("layout_actual:"+backendID, fp) {
 		return
+	}
+	if enabled && len(servers) > 0 {
+		for _, srv := range servers {
+			if donorLayersForServerR882(donorLayers, srv) == 0 {
+				logger.Get().Warnw("R882: донор запрошен в раскладке, но слоёв ему не досталось",
+					"backend", backendID, "model", modelName, "server", srv,
+					"donor_layers", donorStr, "local_layers", local, "remote_layers", remote,
+					"hint", "узел в списке есть, но ни один диапазон слоёв на него не указывает — "+
+						"смотрите rpcNode/reachable на доноре и split")
+			}
+		}
 	}
 	switch {
 	case enabled && len(servers) > 0 && remote == 0:
@@ -567,7 +585,7 @@ func (p *Proxy) noteLayoutActualR870(backendID string) {
 		logger.Get().Infow("раскладка фактическая: слои по устройствам (R870)",
 			"backend", backendID, "model", modelName,
 			"servers", servers, "local_layers", local, "remote_layers", remote,
-			"cpu_layers", cpu)
+			"cpu_layers", cpu, "donor_layers", donorStr)
 	}
 }
 

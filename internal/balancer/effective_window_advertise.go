@@ -92,8 +92,13 @@ func (p *Proxy) advertisedMaxContextR469(modelName string) (eff, ggufMax int) {
 		// R872 fail-closed: воркер измерил и сказал, что модель не помещается ни
 		// при каком окне. Объявлять GGUF-потолок вместо этого нельзя; остаётся
 		// прежнее значение из caps.Headers() (eff=0).
+		//
+		// Уровень Debug, а не Warn: эта функция зовётся при сборке заголовков
+		// КАЖДОГО ответа клиенту, и Warn на живом стенде давал бы строку на
+		// каждый запрос. Факт отказа виден там, где принимается решение
+		// (preflight/reload), а не в заголовках.
 		if logger.Get() != nil {
-			logger.Get().Warnw("R872: окно клиенту не объявляется — воркер измерил и модель не помещается ни при каком окне",
+			logger.Get().Debugw("R872: окно клиенту не объявляется — воркер измерил и модель не помещается ни при каком окне",
 				"model", modelName,
 				"max_vram_n_ctx", facts.FeasibleExact,
 				"feasible_max_context", facts.FeasibleMax,
@@ -102,7 +107,8 @@ func (p *Proxy) advertisedMaxContextR469(modelName string) (eff, ggufMax int) {
 		return 0, ggufMax
 	}
 	if plan.Source == "memory" && plan.PartialOnly && logger.Get() != nil {
-		logger.Get().Infow("R872: объявленное окно получено из частичной раскладки",
+		// Тоже горячий путь (заголовки каждого ответа) — только Debug.
+		logger.Get().Debugw("R872: объявленное окно получено из частичной раскладки",
 			"model", modelName,
 			"advertised_per_seq", plan.AdvertisePerSeq,
 			"feasible_total", facts.FeasibleMax,

@@ -272,11 +272,49 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		opts.UseMmap = true
 	}
 
+	policy := MemfitPolicyForMmap(opts.UseMmap)
 	verdict := memfit.Evaluate(spec, memfit.Request{
 		Ctx:       opts.ContextSize,
 		KVType:    MemfitKVType(effectiveKV),
 		GPULayers: opts.GPULayers, // <= 0 = авто: максимум, что влезает
-	}, b.MemfitBudgetFor(name), MemfitPolicyForMmap(opts.UseMmap))
+	}, b.MemfitBudgetFor(name), policy)
+
+	// R871 (2026-12-11): донор — ресурс «когда без него не влезает», а не «всегда,
+	// когда настроен».
+	//
+	// ЖИВОЙ АРХИВ diag-a1af3c1e: на A10-126 (22.5 ГБ локально) модель 7.1 ГБ с
+	// окном 131072 помещается локально, но раскладка была включена — в плане
+	// учитывались +7.2 ГБ донора (окно раздувалось до 237 771), а загрузка дала
+	// `deviceLayers=[CUDA0 0..64]` — на доноре 0 слоёв при зелёном маркере. На
+	// ASTRA-I9 (7.8 ГБ локально) локальный вердикт не exact_fit — там донор нужен.
+	//
+	// Считаем ЛОКАЛЬНЫЙ вердикт на то же окно с автоподбором слоёв: exact_fit →
+	// планируем по локальным числам и помечаем opts, чтобы backend_load не отдавал
+	// узлы в мост. Сомнение (нет окна/метаданных) трактуется как «донор нужен».
+	if b.RPCEnabled() && len(b.ActiveRPCServers()) > 0 {
+		needed, localV := donorNeededR871(spec, opts.ContextSize,
+			MemfitKVType(effectiveKV), policy, b.MemfitBudgetLocal())
+		if !needed {
+			opts.DonorNotNeededR871 = true
+			verdict = localV
+			if logger.Get() != nil {
+				logger.Get().Infow("R871: донор не нужен — модель с этим окном помещается локально",
+					"model", name,
+					"n_ctx", opts.ContextSize,
+					"stage", string(localV.Stage),
+					"gpu_layers", localV.GPULayers,
+					"local_vram_used_mb", (localV.GPUWeights + localV.GPUKV).MiB(),
+					"local_usable_vram_mb", localV.UsableVRAM.MiB(),
+					"servers_configured", b.ActiveRPCServers())
+			}
+		} else if logger.Get() != nil {
+			logger.Get().Debugw("R871: донор нужен — локально не exact_fit",
+				"model", name, "n_ctx", opts.ContextSize,
+				"local_stage", string(localV.Stage),
+				"local_vram_used_mb", (localV.GPUWeights + localV.GPUKV).MiB(),
+				"local_usable_vram_mb", localV.UsableVRAM.MiB())
+		}
+	}
 
 	if logger.Get() != nil {
 		logger.Get().Debugw(i18n.T("cppbackend.backend.memory_verdict"),

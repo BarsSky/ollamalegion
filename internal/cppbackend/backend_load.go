@@ -146,6 +146,17 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	if opts, err = b.checkVRAMForModel(name, path, opts); err != nil {
 		return err
 	}
+	// R871 (2026-12-11): донор подключается только когда без него не влезает.
+	// checkVRAMForModel уже посчитал локальный вердикт (donor_need.go); здесь
+	// решение применяется: узлы не уходят в мост, watchdog не запускается.
+	if opts.DonorNotNeededR871 && len(loadRPCServers) > 0 {
+		logger.Get().Infow("R871: донор не нужен по весу — грузим локально",
+			"model", name,
+			"servers_not_used", loadRPCServers,
+			"note", "модель с запрошенным окном помещается в локальную VRAM; "+
+				"раскладка остаётся настроенной, но в эту загрузку не передаётся")
+		loadRPCServers = nil
+	}
 
 	b.mu.Lock()
 	if _, exists := b.models[name]; exists {

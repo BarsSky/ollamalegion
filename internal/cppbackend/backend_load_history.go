@@ -192,4 +192,15 @@ type LoadModelOpts struct {
 	// offload_kqv, kv_unified, n_rs_seq, RoPE/YaRN, pooling). nil = не задано;
 	// значения применяются в bridge.ModelConfig.
 	Advanced *types.LlamaAdvanced
+
+	// DonorNotNeededR871 — R871 (2026-12-11): донор раскладки для этой загрузки
+	// не нужен (модель с запрошенным окном помещается локально, см.
+	// donor_need.go). Выставляет checkVRAMForModel; потребитель — backend_load.go:
+	// узлы раскладки в мост не отдаются, модель планируется и грузится локально.
+	//
+	// ЗАЧЕМ ОТДЕЛЬНОЕ ПОЛЕ. Решение принимается там, где есть метаданные и
+	// локальный бюджет (checkVRAMForModel), а применяется там, где формируется
+	// список узлов для моста (LoadModelWithOpts). Без явного флага «локальный
+	// вердикт» не отличить от «донора нет».
+	DonorNotNeededR871 bool
 }

@@ -247,7 +247,7 @@ func TestR867StopTurnDeliversWholeContent(t *testing.T) {
 		t.Fatal("content_sealed=true на структурном пути: запечатывания здесь быть не может")
 	}
 	// Финальный кадр не повторяет уже отданный текст.
-	if got := finalContentR867(content, true, true, h.streamed); got != "" {
+	if got := finalContentR867(content, true, true, h.streamed, 0); got != "" {
 		t.Fatalf("content финального кадра = %q, ожидалось пусто", got)
 	}
 }
@@ -417,7 +417,7 @@ func TestR867FinalContentRule(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := finalContentR867(tc.content, tc.parsed, tc.streamContent, tc.streamed); got != tc.want {
+			if got := finalContentR867(tc.content, tc.parsed, tc.streamContent, tc.streamed, 0); got != tc.want {
 				t.Fatalf("finalContentR867=%q, ожидалось %q", got, tc.want)
 			}
 		})
@@ -514,15 +514,15 @@ func TestR867RecoverIncompleteCallFromMarkup(t *testing.T) {
 
 func TestR867FinalContentKeepsNotice(t *testing.T) {
 	const notice = "Модель вызвала инструмент в нераспознанном формате"
-	if got := finalContentForStructuredR867("проза", true, true, 10, notice, 0); got != notice {
+	if got := finalContentForStructuredR867("проза", true, true, 10, 0, notice, 0); got != notice {
 		t.Fatalf("content финального кадра=%q, ожидалось пояснение", got)
 	}
 	// Вызов распознан - пояснение не подменяет пустой content ветки tool_calls.
-	if got := finalContentForStructuredR867("проза", true, true, 10, notice, 1); got != "" {
+	if got := finalContentForStructuredR867("проза", true, true, 10, 0, notice, 1); got != "" {
 		t.Fatalf("content при tool_calls=%q, ожидалось пусто", got)
 	}
 	// Ничего не отдавали - финальный кадр несёт content целиком.
-	if got := finalContentForStructuredR867("проза", true, true, 0, notice, 0); got != "проза" {
+	if got := finalContentForStructuredR867("проза", true, true, 0, 0, notice, 0); got != "проза" {
 		t.Fatalf("content без дельт=%q, ожидалось %q", got, "проза")
 	}
 }

@@ -402,9 +402,18 @@ func chatParseToolCallsR867(calls []bridge.ChatParseToolCall) []openAIToolCall {
 // Если content не отдавался дельтами (streamContent выключен) или дельт не было
 // вовсе (например, клиенту показано только пояснение R417/R493) - кадр остаётся
 // носителем ответа.
-func finalContentR867(content string, parsed, streamContent bool, streamedBytes int) string {
-	if parsed && streamContent && streamedBytes > 0 {
+// R875 (2026-12-11): hiddenBytes — сколько байт content парсер НЕ отдал клиенту
+// (подавление при виде разметки или ошибка парсера). Если > 0, клиент видел
+// только префикс, и финальный кадр обязан донести ХВОСТ: иначе ответ обрывается
+// на середине при done_reason=stop (живой дефект: 908 байт вывода, 174 отданы
+// дельтой, финал пуст → Cline показал обрыв после возобновления).
+func finalContentR867(content string, parsed, streamContent bool, streamedBytes, hiddenBytes int) string {
+	if parsed && streamContent && streamedBytes > 0 && hiddenBytes <= 0 {
 		return ""
+	}
+	if hiddenBytes > 0 && streamedBytes > 0 && streamedBytes < len(content) {
+		// Хвост, который клиент ещё не получал. Дубля нет: отданное — префикс.
+		return content[streamedBytes:]
 	}
 	return content
 }
@@ -443,12 +452,12 @@ func recoverStructuredCallR867(
 // читающий done-кадр, не узнает, что вызов не выполнен (агентский клиент
 // считает ход завершённым и задачу выполненной).
 func finalContentForStructuredR867(
-	content string, parsed, streamContent bool, streamedBytes int, notice string, toolCalls int,
+	content string, parsed, streamContent bool, streamedBytes, hiddenBytes int, notice string, toolCalls int,
 ) string {
-	if parsed && notice != "" && toolCalls == 0 && streamContent && streamedBytes > 0 {
+	if parsed && notice != "" && toolCalls == 0 && streamContent && streamedBytes > 0 && hiddenBytes <= 0 {
 		return notice
 	}
-	return finalContentR867(content, parsed, streamContent, streamedBytes)
+	return finalContentR867(content, parsed, streamContent, streamedBytes, hiddenBytes)
 }
 
 // chatParseSummaryFieldsR867 - поля структурного разбора для сводки хода.
@@ -463,6 +472,10 @@ func (x *toolsStreamRun) chatParseSummaryFieldsR867() []interface{} {
 		"chat_parse_content_bytes", x.parseContentLen,
 		"chat_parse_reasoning_bytes", x.parseReasonLen,
 		"chat_parse_tool_calls", x.parseCalls,
+		// R875: подавление content и сколько байт клиент так и не увидел.
+		"chat_parse_suppressed", x.parseSuppressed,
+		"chat_parse_emitted_bytes", x.parseEmitted,
+		"chat_parse_content_hidden_bytes", x.parseContentLen - x.parseEmitted,
 	}
 	if x.parseFallback != "" {
 		fields = append(fields, "chat_parse_fallback", x.parseFallback)

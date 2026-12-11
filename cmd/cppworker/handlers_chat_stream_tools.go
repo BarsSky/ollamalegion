@@ -1157,8 +1157,15 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		// ветки выше уже решили, что класть в финальный кадр (R83/R424/R429):
 		// безусловная перезапись возвращала туда дубль уже отданного текста.
 		if run.parseActive {
+			// R875: сколько content парсер не отдал клиенту. Если > 0 — финал
+			// обязан донести хвост, иначе ответ обрывается (живой дефект:
+			// streamed=174 при content=908, final_content_len=0, done_reason=stop).
+			hidden := run.parseContentLen - run.parseEmitted
+			if hidden < 0 {
+				hidden = 0
+			}
 			msg["content"] = finalContentForStructuredR867(content, true, streamContent,
-				*run.streamedBytes, unparsedNoticeR430, len(toolCalls))
+				*run.streamedBytes, hidden, unparsedNoticeR430, len(toolCalls))
 		}
 		// R394 (2026-11-04): причина остановки — с учётом исчерпанного
 		// клиентского лимита. R320 ставил "length" только при незакрытом блоке

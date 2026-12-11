@@ -1,3 +1,68 @@
+## [Unreleased — R872: единый предикат окна и памяти, 2026-12-11]
+
+**ПОЧЕМУ.** Аудит по архиву `diag-a1af3c1e` (стенд 2) нашёл 28 мест, где считаются
+окно, память и кэш, и **пять независимых потолков окна**: GGUF-контекст модели, cap
+профиля, операторский cap, потолок воркера (`CPPWORKER_MAX_N_CTX`) и `feasible` из
+памяти. Каждый потребитель брал своё подмножество, поэтому «какое окно можно
+обещать» получало разные ответы. Два самых дорогих расхождения:
+
+* **Fail-open `feasible_max_context`.** В логе R83 одновременно
+  `max_vram_n_ctx=0` и `feasible_max_context=262144`: ноль в потолках пропускался в
+  минимумах, и наружу уходил обучающий контекст модели. Это число читали WebUI,
+  балансер и preflight — после чего в `/load` уходили окна **200 944** и **237 771**
+  при живом потолке q8_0 ≈ **125 508**, загрузка уходила в `partial_offload` с
+  заведомо невыполнимым окном и падала на создании контекста.
+* **Окно планировал воркер, а балансер исполнял.** `nctx_reload_do.go` брал цель из
+  `strategy.NCtx` (`/adaptive/strategy`, формула 0.85 × VRAM + overhead), а
+  `enrichReloadPayload` подменял ею `contextSize` тела reload. Решение балансера
+  (проверка памяти, R659/R521) при этом обходилось.
+
+Плюс `size_vram` занижался на compute-буферы: по архиву оценка 11 669 МБ против
+факта NVML **14 335** МБ (модель Ternary-Bonsai-2.5-27B-Q2_0, окно 131072).
+
+**ЧТО СДЕЛАНО.**
+
+- `internal/memfit/window.go`: **один предикат окна** — `WindowCeilings` и
+  `Feasible()`. Три состояния больше не смешиваются: «влезает целиком» (Exact),
+  «влезает частично» (Hard + `PartialOnly`), «измерено и НЕ влезает ни при каком
+  окне» (`DoesNotFit`, `Ctx=0`) и «ресурсы не измерены» (`Known=false`). Fail-closed:
+  при `DoesNotFit` обучающий контекст потолком памяти больше не подставляется.
+- Воркер использует тот же предикат в гейте (`memfit_gate.go`) и в legacy-оценке
+  (`nctx_feasibility.go`); `feasible_does_not_fit` попадает в лог R83 и в тело
+  отказа. `/api/models` публикует per-model и top-level `feasible_exact_max_context`,
+  `feasible_partial_only`, `feasible_known`, `feasible_does_not_fit`
+  (`handlers_model_list.go`); `ResourceLimits.RAMKnown` отличает «RAM неизвестна» от
+  «RAM не хватает». Поля доезжают до балансера (`pkg/types`, поллер,
+  `NCtxBackendState`).
+- `internal/balancer/nctx_plan.go`: **один план окна** — все потолки сводятся в одной
+  функции (`planNCtxWindow`), её используют объявление клиенту, preflight-рост и
+  reload. Потолок = min(физика, cap профиля, операторский cap, потолок воркера,
+  память), а память входит ТОЛЬКО числами воркера.
+- Объявление окна (`effective_window_advertise.go`) fail-closed: при «не влезает»
+  `X-Model-Max-Context` не выдумывается из GGUF (eff=0 → прежнее значение caps);
+  частичный потолок помечается в логе.
+- Preflight (`preflight_nctx_decide.go`): рост окна выше потолка памяти — отказ с
+  числами ДО перезагрузки (включая «не влезает ни при каком окне»); проверка
+  `growthWorthReload` при размеченной памяти решает по плану балансера, а не по
+  `strategy.NCtx`.
+- Reload (`nctx_reload_do.go`, `nctx_reload_adaptive.go`): цель окна — решение
+  балансера (урезается только фактами памяти воркера); `strategy.NCtx`/`MaxViableNCtx`
+  больше не подменяют окно. Стратегия даёт только раскладку (gpuLayers/KV/flash/mmap).
+- `internal/cppbackend/compute_reserve.go`: **один резерв** на CUDA-контекст и
+  compute-буферы (512 МБ + окно/64, оконная часть ≤ 2560) для обеих сторон;
+  `estimateVRAMSizeForModel` (size_vram) теперь его включает.
+
+**ПРОВЕРКА.** `internal/memfit`, `internal/cppbackend`, `cmd/cppworker`,
+`internal/api`, `internal/agent`, `internal/balancer/...` — `-tags llama_stub`,
+новые тесты `window_test.go`, `nctx_plan_r872_test.go`, `size_vram_compute_r872_test.go`,
+`compute_reserve_test.go` по числам архива (0/262144 → «не влезает», не GGUF;
+125508 → потолок; 52000 на 2 слота → 25 856 на слот; size_vram включает резерв).
+
+**ОСТАЛОСЬ ВНЕ ЭТОГО ШАГА.** Проверка на стенде 2 и сборка единого образа
+75;86;120 — отдельным шагом; для «потери текста» по-прежнему нужен `request_id`
+того хода (текстовый путь в окне r868..HEAD не менялся: notice с R757, бюджет
+вывода не тронут).
+
 ## [Unreleased — R871: донор раскладки только когда без него не влезает, 2026-12-11]
 
 **ПРОБЛЕМА (архив `diag-a1af3c1e`, стенд 2).** Узел раскладки подключался по роли, а

@@ -203,6 +203,59 @@ func (s *Server) proxyToWorker(
 		_ = r.Body.Close()
 	}
 
+	// R872-шаг 2 (2026-12-11): ПРОИСХОЖДЕНИЕ ОКНА при загрузке/перезагрузке.
+	//
+	// ЖИВОЙ ВОПРОС, на который лог отвечает: клиенты просили 131 072, а в
+	// /load уходили 200 944 и 237 771. В архиве diag-a1af3c1e не было ни одной
+	// строки о том, КТО и с какими числами попросил загрузку: тело запроса
+	// проксировалось молча, и источник окна приходилось угадывать.
+	// Здесь фиксируем факт: клиент (WebUI/оператор), бэкенд, путь, модель и
+	// запрошенные окна. Решение не меняется — только наблюдаемость.
+	if r.Method == http.MethodPost && len(bodyBytes) > 0 &&
+		(strings.Contains(path, "/load") || strings.Contains(path, "/reload")) {
+		var w struct {
+			Name    string `json:"name"`
+			Model   string `json:"model"`
+			Ctx     int    `json:"context_size"`
+			CtxCam  int    `json:"contextSize"`
+			NumCtx  int    `json:"num_ctx"`
+			NCtxCam int    `json:"numCtx"`
+			PerSeq  int    `json:"context_per_seq"`
+			PerCam  int    `json:"contextPerSeq"`
+		}
+		if json.Unmarshal(bodyBytes, &w) == nil {
+			requested := w.Ctx
+			if requested == 0 {
+				requested = w.CtxCam
+			}
+			if requested == 0 {
+				requested = w.NumCtx
+			}
+			if requested == 0 {
+				requested = w.NCtxCam
+			}
+			perSeq := w.PerSeq
+			if perSeq == 0 {
+				perSeq = w.PerCam
+			}
+			model := w.Name
+			if model == "" {
+				model = w.Model
+			}
+			if logger.Get() != nil {
+				logger.Get().Infow("R872: проксирование загрузки — окно из запроса клиента",
+					"client", r.RemoteAddr,
+					"real_ip", r.Header.Get("X-Real-IP"),
+					"backend", backendID,
+					"path", path,
+					"model", model,
+					"requested_ctx", requested,
+					"requested_ctx_per_seq", perSeq,
+					"body_bytes", len(bodyBytes))
+			}
+		}
+	}
+
 	// Контекст с таймаутом (R83/v67: 0 = без капа, см. cppWorkerProxyTimeout)
 	proxyTimeout := cppWorkerProxyTimeout()
 	ctx, cancel := proxyContext(r.Context(), proxyTimeout)

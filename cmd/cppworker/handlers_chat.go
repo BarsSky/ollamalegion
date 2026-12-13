@@ -334,6 +334,30 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		policyDecisionR890.Mode = turnPolicyModeR890()
 		recordTurnPolicyR890(turnTraceR889, policyDecisionR890, requestID)
 	}
+	// R898: full-history guard анализирует ИСХОДНУЮ историю до reset и до
+	// вызова модели. Так он видит A/B-цикл, который R776 после reset уже не
+	// видит. Это не terminal: история не переписывается.
+	if guardMode := loopGuardModeR898(); guardMode != loopGuardOffR898 {
+		guardDecision := detectLoopR898(req.Messages)
+		action := "none"
+		if guardDecision.Trip {
+			action = "shadow"
+			if guardMode == loopGuardOnR898 {
+				action = "stop"
+			}
+		}
+		turnTraceR889.Stage("loop_guard", "precheck", action,
+			append([]interface{}{"mode", guardMode, "action", action}, guardDecision.fields()...)...)
+		logLoopGuardR898(requestID, guardDecision, guardMode, action)
+		if guardDecision.Trip && guardMode == loopGuardOnR898 {
+			turnTraceR889.Stage("response", "guard", "loop_guard",
+				"reason", guardDecision.Reason, "period", guardDecision.Period,
+				"tool_names", guardDecision.ToolNames)
+			turnTraceR889.Finish("loop_guard")
+			writeLoopGuardR898(w, r, req)
+			return
+		}
+	}
 	if turnResetModeR891() == turnResetOnR891 {
 		resetMsgsR891, resetOutR891 := applyTurnResetR891(req.Messages, policyDecisionR890)
 		turnTraceR889.Stage("turn_reset", "decided", resetOutR891.Action, resetOutR891.fields()...)

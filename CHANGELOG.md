@@ -27,7 +27,11 @@ mismatch больше не приводит к terminal.
 минимум по main/donor и источник; страница не перезагружает модель.
 Добавлены «Тест генерации» (prompt/eval/t/s, только при свободной модели) и
 чтение prefix-state воркера (saves/restores/hits/misses/reused_tokens) через
-GGUF-прокси. История запусков/экспорт пока не сделаны. Тесты `TestR898_*` и полный cppworker-набор зелёные.
+GGUF-прокси. Вкладка показывает все llama.cpp-бэкенды, включая standalone;
+выбор узла управляет чтением последнего хода (`loop_guard`, `turn_policy`,
+`turn_reset`, generation summary), prefix-state и per-node RPC-замером.
+Генерация для выбранного узла идёт через GGUF-прокси, а не через общий
+балансер. История запусков/экспорт пока не сделаны. Тесты `TestR898_*` и полный cppworker-набор зелёные.
 Живой прогон на 20 read-only парах: `action=stop`, `reason=read_only_streak`,
 модель не вызывалась, `terminal=false`. Образ `gpu-r898-final` (commit
 `30e652c2`) выкачен, модель 65/65.

@@ -20,7 +20,8 @@ const TestsPage = (function () {
         measuring: false,
         backends: [],
         effective: null,
-        lastError: ''
+        lastError: '',
+        selectedBackendId: ''
     };
 
     function t(key, fallback) {
@@ -63,6 +64,31 @@ const TestsPage = (function () {
         if (role === 'main') return t('tests.role_main', 'master');
         if (role === 'donor') return t('tests.role_donor', 'donor');
         return role || '—';
+    }
+
+    // R898: «Тесты» должны показывать не только main/donor, но и
+    // самодостаточные llama.cpp-узлы (standalone/без роли). RPC-замер имеет
+    // смысл для любого воркера, у которого открыт /api/rpc-link-probe.
+    function isLlamaBackend(b) {
+        if (!b) return false;
+        var typ = String(b.type || '').toLowerCase();
+        var role = String(b.role || '').toLowerCase();
+        if (typ === 'llama_cpp' || typ === 'llamacpp') return true;
+        return role === 'main' || role === 'donor' || role === 'standalone';
+    }
+
+    function llamaBackends() {
+        return (state.backends || []).filter(isLlamaBackend);
+    }
+
+    function selectedBackend() {
+        var list = llamaBackends();
+        var id = state.selectedBackendId;
+        for (var i = 0; i < list.length; i++) {
+            if (list[i].id === id) return list[i];
+        }
+        var main = list.filter(function (b) { return String(b.role || '').toLowerCase() === 'main'; })[0];
+        return main || list[0] || null;
     }
 
     function linkOf(b) {
@@ -130,20 +156,18 @@ const TestsPage = (function () {
     function renderTable() {
         var tbody = document.querySelector('#testsBackendsTable tbody');
         if (!tbody) return;
-        var list = (state.backends || []).filter(function (b) {
-            var role = String(b.role || '').toLowerCase();
-            return role === 'main' || role === 'donor';
-        });
+        var list = llamaBackends();
         if (!list.length) {
             tbody.innerHTML = '<tr><td colspan="8" class="tests-empty">' +
-                esc(t('tests.nodes_empty', 'Нет узлов раскладки (main/donor)')) + '</td></tr>';
+                esc(t('tests.nodes_empty', 'Нет llama.cpp-бэкендов')) + '</td></tr>';
             return;
         }
         tbody.innerHTML = list.map(function (b) {
             var auto = b.rpcLinkAuto || null;
             var node = (b.rpcNode && b.rpcNode.running) ? t('tests.rpc_running', 'работает') : t('tests.rpc_off', 'не поднят');
             var mismatch = b.workerReleaseMismatch ? ' <span class="tests-badge tests-badge-warn">release mismatch</span>' : '';
-            return '<tr data-test-backend="' + esc(b.id) + '">' +
+            var sel = (selectedBackend() && selectedBackend().id === b.id) ? ' class="tests-row-selected"' : '';
+            return '<tr data-test-backend="' + esc(b.id) + '"' + sel + '>' +
                 '<td><strong>' + esc(b.id) + '</strong>' + mismatch + '<br><small>' + esc(b.host || '') + '</small></td>' +
                 '<td>' + esc(backendRole(b)) + '</td>' +
                 '<td>' + esc(b.status || '—') + '</td>' +
@@ -153,7 +177,9 @@ const TestsPage = (function () {
                 '<td>' + esc(node) + '<br><small>' + esc(auto ? (auto.measured_at || '') : '') + '</small></td>' +
                 '<td>' + esc(auto ? mbpsText(auto.mbps) : '—') +
                     ' <button class="btn btn-secondary tests-row-measure" data-test-measure="' + esc(b.id) + '">' +
-                    esc(t('tests.measure_node', 'Замерить')) + '</button></td>' +
+                    esc(t('tests.measure_node', 'Замерить')) + '</button>' +
+                    ' <button class="btn btn-secondary tests-row-measure" data-test-prefix="' + esc(b.id) + '">' +
+                    'prefix</button></td>' +
                 '</tr>';
         }).join('');
         Array.prototype.forEach.call(tbody.querySelectorAll('[data-test-measure]'), function (btn) {
@@ -161,12 +187,24 @@ const TestsPage = (function () {
                 measure(btn.getAttribute('data-test-measure'));
             });
         });
+        Array.prototype.forEach.call(tbody.querySelectorAll('[data-test-prefix]'), function (btn) {
+            btn.addEventListener('click', function () {
+                loadPrefix(btn.getAttribute('data-test-prefix'));
+            });
+        });
+        renderBackendSelect();
     }
 
-    function mainBackend() {
-        return (state.backends || []).filter(function (b) {
-            return String(b.role || '').toLowerCase() === 'main';
-        })[0] || null;
+    function renderBackendSelect() {
+        var sel = document.getElementById('testsBackendSelect');
+        if (!sel) return;
+        var list = llamaBackends();
+        var current = selectedBackend();
+        sel.innerHTML = list.map(function (b) {
+            return '<option value="' + esc(b.id) + '"' +
+                (current && current.id === b.id ? ' selected' : '') + '>' +
+                esc(b.id + ' · ' + backendRole(b) + ' · ' + (b.status || '—')) + '</option>';
+        }).join('');
     }
 
     function renderRun(html) {
@@ -181,9 +219,9 @@ const TestsPage = (function () {
     }
 
     async function runGeneration() {
-        var main = mainBackend();
-        var model = main && main.loadedModels && main.loadedModels[0];
-        if (!model) {
+        var b = selectedBackend();
+        var model = b && b.loadedModels && b.loadedModels[0];
+        if (!b || !model) {
             setStatus(t('tests.no_model', 'Модель не загружена'), 'warn');
             return;
         }
@@ -201,7 +239,7 @@ const TestsPage = (function () {
         if (btn) btn.disabled = true;
         setStatus(t('tests.generation_running', 'Тестовый запрос выполняется…'), '');
         try {
-            var r = await window.Api.quickGenerationTest(model.name);
+            var r = await window.Api.quickGenerationTest(model.name, b.id);
             var f = r.final || {};
             var tps = (f.eval_count && f.eval_duration)
                 ? (f.eval_count / (f.eval_duration / 1e9)) : 0;
@@ -221,17 +259,17 @@ const TestsPage = (function () {
         }
     }
 
-    async function loadPrefix() {
-        var main = mainBackend();
-        if (!main) {
-            setStatus(t('tests.not_found', 'Мастер не найден'), 'warn');
+    async function loadPrefix(backendId) {
+        var b = backendId ? llamaBackends().filter(function (x) { return x.id === backendId; })[0] : selectedBackend();
+        if (!b) {
+            setStatus(t('tests.not_found', 'Бэкенд не найден'), 'warn');
             return;
         }
         var btn = document.getElementById('testsPrefixState');
         if (btn) btn.disabled = true;
         setStatus(t('tests.prefix_loading', 'Читаю prefix-state воркера…'), '');
         try {
-            var m = await window.Api.workerMetrics(main.id);
+            var m = await window.Api.workerMetrics(b.id);
             var ps = (m && m.totals && m.totals.prefix_state) || null;
             if (!ps) throw new Error(t('tests.prefix_missing', 'воркер не отдал prefix_state'));
             renderRun(
@@ -250,6 +288,78 @@ const TestsPage = (function () {
             setStatus(t('tests.prefix_error', 'Не удалось прочитать prefix-state') + ': ' + ((e && e.message) || e), 'error');
         } finally {
             if (btn) btn.disabled = false;
+        }
+    }
+
+    function traceStage(trace, name) {
+        var stages = (trace && trace.stages) || [];
+        for (var i = stages.length - 1; i >= 0; i--) {
+            if (stages[i] && stages[i].stage === name) return stages[i];
+        }
+        return null;
+    }
+
+    function traceField(stage, key, fallback) {
+        if (!stage || !stage.fields || stage.fields[key] === undefined ||
+            stage.fields[key] === null || stage.fields[key] === '') return fallback;
+        return stage.fields[key];
+    }
+
+    function renderTrace(trace) {
+        var el = document.getElementById('testsTrace');
+        if (!el) return;
+        if (!trace || !trace.request_id) {
+            el.innerHTML = '<span class="tests-muted">' + esc(t('tests.trace_empty', 'Ходов ещё нет.')) + '</span>';
+            return;
+        }
+        var pol = traceStage(trace, 'turn_policy');
+        var guard = traceStage(trace, 'loop_guard');
+        var reset = traceStage(trace, 'turn_reset');
+        var resp = traceStage(trace, 'response');
+        var req = traceStage(trace, 'request');
+        var rows = [
+            [t('tests.trace_request', 'Запрос'), (trace.request_id || '') + ' · ' + (trace.outcome || '') +
+                ' · msgs=' + traceField(req, 'messages', '—')],
+            [t('tests.trace_policy', 'turn_policy'), traceField(pol, 'action', '—') +
+                ' · reasons=' + traceField(pol, 'reasons', '—') +
+                ' · compaction=' + traceField(pol, 'compaction_summary', '—') +
+                ' · repeats=' + traceField(pol, 'max_observed_repeat', '—')],
+            [t('tests.trace_guard', 'loop_guard'), traceField(guard, 'action', '—') +
+                ' · ' + traceField(guard, 'reason', '—') +
+                ' · pairs=' + traceField(guard, 'pairs', '—') +
+                ' · period=' + traceField(guard, 'period', '—') +
+                ' · tools=' + traceField(guard, 'tool_names', '—')],
+            [t('tests.trace_reset', 'turn_reset'), traceField(reset, 'action', '—') +
+                ' · ' + traceField(reset, 'reason', '—') +
+                ' · terminal=' + traceField(reset, 'terminal', '—')],
+            [t('tests.trace_response', 'Ответ'), 'done=' + traceField(resp, 'done_reason', '—') +
+                ' · tokens=' + traceField(resp, 'generated_tokens', '—') +
+                ' · tools=' + traceField(resp, 'tool_names', '—') +
+                ' · tps=' + traceField(resp, 'generation_tps', '—')]
+        ];
+        el.innerHTML = '<table class="diag-table"><tbody>' + rows.map(function (r) {
+            return '<tr><th>' + esc(r[0]) + '</th><td>' + esc(r[1]) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+
+    async function loadTrace(backendId) {
+        var b = backendId ? llamaBackends().filter(function (x) { return x.id === backendId; })[0] : selectedBackend();
+        if (!b) {
+            renderTrace(null);
+            return;
+        }
+        state.selectedBackendId = b.id;
+        try {
+            if (!window.Api || typeof window.Api.workerTurnTrace !== 'function') {
+                throw new Error(t('tests.api_missing', 'API-обёртка недоступна'));
+            }
+            var trace = await window.Api.workerTurnTrace(b.id);
+            renderTrace(trace);
+        } catch (e) {
+            var el = document.getElementById('testsTrace');
+            if (el) el.innerHTML = '<span class="tests-muted">' +
+                esc(t('tests.trace_error', 'Не удалось получить последний ход') + ': ' + ((e && e.message) || e)) +
+                '</span>';
         }
     }
 
@@ -287,6 +397,7 @@ const TestsPage = (function () {
             state.lastError = '';
             render();
             setStatus(t('tests.ok', 'Состояние получено'), 'ok');
+            loadTrace();
         } catch (e) {
             state.lastError = (e && e.message) ? e.message : String(e);
             setStatus(t('tests.error', 'Не удалось получить состояние') + ': ' + state.lastError, 'error');
@@ -334,6 +445,14 @@ const TestsPage = (function () {
         if (gen) gen.addEventListener('click', runGeneration);
         var prefix = document.getElementById('testsPrefixState');
         if (prefix) prefix.addEventListener('click', loadPrefix);
+        var traceBtn = document.getElementById('testsLoadTrace');
+        if (traceBtn) traceBtn.addEventListener('click', function () { loadTrace(); });
+        var sel = document.getElementById('testsBackendSelect');
+        if (sel) sel.addEventListener('change', function () {
+            state.selectedBackendId = sel.value;
+            render();
+            loadTrace(sel.value);
+        });
     }
 
     function unmount() {
@@ -347,6 +466,7 @@ const TestsPage = (function () {
         measure: measure,
         runGeneration: runGeneration,
         loadPrefix: loadPrefix,
+        loadTrace: loadTrace,
         render: render,
         state: state,
         // для node-тестов (без DOM)

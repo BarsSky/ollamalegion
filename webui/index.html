@@ -1468,9 +1468,11 @@
                     <div class="card-header">
                         <h3><i class="fas fa-flask section-icon-i"></i> <span data-i18n="tests.title">Тесты стенда</span></h3>
                         <div class="card-actions">
+                            <select id="testsBackendSelect" class="tests-backend-select" data-i18n-title="tests.select_backend" title="Бэкенд для чтения хода/prefix-state"></select>
                             <button class="btn btn-secondary" id="testsRefresh" data-i18n="tests.refresh">Обновить</button>
+                            <button class="btn btn-secondary" id="testsLoadTrace" data-i18n="tests.load_trace">Последний ход</button>
                             <button class="btn btn-secondary" id="testsPrefixState" data-admin-only data-i18n="tests.prefix_state">Prefix-state</button>
-                            <button class="btn btn-secondary" id="testsGeneration" data-admin-only data-i18n="tests.generation">Тест генерации</button>
+                            <button class="btn btn-secondary" id="testsGeneration" data-admin-only data-advice="generation-tests-main" data-i18n="tests.generation">Тест генерации</button>
                             <button class="btn btn-primary" id="testsMeasureRpc" data-admin-only data-i18n="tests.measure_rpc">Замерить RPC-канал</button>
                         </div>
                     </div>
@@ -1486,6 +1488,15 @@
                     <div class="card-header"><h3 data-i18n="tests.summary">Сводка</h3></div>
                     <div class="tests-cards" id="testsSummary"></div>
                     <div class="diag-body" id="testsRunResult"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3 data-i18n="tests.last_turn">Последний ход (loop_guard и turn-control)</h3>
+                        <div class="card-actions">
+                            <span class="tests-muted" data-i18n="tests.last_turn_hint">Только чтение; ход может быть in_progress</span>
+                        </div>
+                    </div>
+                    <div class="diag-body" id="testsTrace"></div>
                 </div>
                 <div class="card">
                     <div class="card-header"><h3 data-i18n="tests.nodes">Узлы раскладки и канал</h3></div>

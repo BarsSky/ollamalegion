@@ -159,8 +159,10 @@ read-only цикл, но пока не даёт full-history loop guard — сл
 
 ### Этап 4 — WebUI «Тесты» (после стабилизации)
 
-- [x] Вкладка `#tests` с версиями master/donor, `llama_commit`, `rpc_proto`,
-  состоянием `rpcNode`, загруженной моделью.
+- [x] Вкладка `#tests` показывает ВСЕ llama.cpp-бэкенды (main/donor/standalone),
+  версии, `llama_commit`, `rpc_proto`, `rpcNode` и загруженную модель.
+- [x] Выбор бэкенда: последний ход (`loop_guard`/`turn_policy`/`turn_reset`/
+  generation summary), prefix-state и per-node RPC-замер.
 - [x] Кнопка «Замерить RPC-канал» через существующий
   `POST /api/v1/rpc/link/measure`; показывается **минимум** по main/donor,
   источник и per-node замеры; ничего не перезагружается.

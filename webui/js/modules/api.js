@@ -241,10 +241,17 @@ const Api = (function () {
                 '/proxy/api/infer/metrics');
         },
 
+        // R898: последний ход воркера — turn_policy/loop_guard/turn_reset и
+        // generation/response summary. Только чтение, без влияния на модель.
+        async workerTurnTrace(backendId) {
+            return getJson('/api/v1/gguf/backends/' + encodeURIComponent(backendId) +
+                '/proxy/api/v1/cppworker/debug/last-turn');
+        },
+
         // R898: короткий живой тест генерации через /api/chat.
         // Возвращает итоговый done-кадр Ollama и wall-clock. Не стримит наружу:
         // WebUI нужны prompt_eval_count/duration и eval_duration для статистики.
-        async quickGenerationTest(modelName) {
+        async quickGenerationTest(modelName, backendId) {
             const body = {
                 model: modelName,
                 stream: true,
@@ -253,7 +260,12 @@ const Api = (function () {
             };
             const t0 = (typeof performance !== 'undefined' && performance.now)
                 ? performance.now() : Date.now();
-            const response = await request(`${API_BASE}/api/chat`, {
+            // backendId задан — тестируем ИМЕННО выбранный узел через уже
+            // существующий GGUF-прокси, не отдавая запрос общему балансеру.
+            const url = backendId
+                ? `${API_BASE}/api/v1/gguf/backends/${encodeURIComponent(backendId)}/proxy/api/chat`
+                : `${API_BASE}/api/chat`;
+            const response = await request(url, {
                 method: 'POST',
                 body: JSON.stringify(body),
                 timeoutMs: 180000

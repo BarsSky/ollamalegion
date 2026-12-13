@@ -1638,6 +1638,16 @@
 .tests-empty { color: var(--text-muted, #8b949e); text-align: center; padding: 12px; }
 #tests-page .card { margin-bottom: 14px; }
 #tests-page .tests-actions { padding: 0 16px 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+.tests-backend-select {
+    max-width: 320px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--bg-secondary, #161b22);
+    color: var(--text-primary, #e6edf3);
+    border: 1px solid var(--border, #30363d);
+}
+#testsBackendsTable tr.tests-row-selected td { background: var(--bg-secondary, #161b22); }
+#testsTrace .diag-table th { width: 150px; white-space: nowrap; }
 
 .diag-body { padding: 8px 16px 14px; }
 .diag-body h4 {

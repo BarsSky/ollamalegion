@@ -151,10 +151,11 @@ read-only цикл, но пока не даёт full-history loop guard — сл
 
 ### Этап 3 — модульность и удаление старого поведения
 
-- [ ] `CPPWORKER_TURN_RESET=off` — дефолт; описать в feature-switches/env.
-- [ ] Не вызывать reset на `compaction_summary` ни при каких флагах.
-- [ ] prefix_mismatch не может приводить к terminal.
-- [ ] Оставить reset только экспериментальным модулем.
+- [x] `CPPWORKER_TURN_RESET=off` — дефолт; описано в feature-switches/env.
+- [x] Не вызывать reset на `compaction_summary` ни при каких флагах:
+  `compaction_never_reset`.
+- [x] prefix_mismatch больше не даёт terminal: только rebase без остановки.
+- [x] Reset оставлен только экспериментальным модулем; guard — основной путь.
 
 ### Этап 4 — WebUI «Тесты» (после стабилизации)
 

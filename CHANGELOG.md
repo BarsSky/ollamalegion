@@ -18,7 +18,8 @@
 - `shadow` — только трасса/лог, `off` — выключить.
 
 `CPPWORKER_TURN_RESET` остаётся **off** по умолчанию; reset — экспериментальный
-модуль, а не штатный путь. Тесты `TestR898_*` и полный cppworker-набор зелёные.
+модуль, а не штатный путь. Compaction никогда не запускает reset; prefix
+mismatch больше не приводит к terminal. Тесты `TestR898_*` и полный cppworker-набор зелёные.
 Живой прогон на 20 read-only парах: `action=stop`, `reason=read_only_streak`,
 модель не вызывалась, `terminal=false`. Образ `gpu-r898-final` (commit
 `30e652c2`) выкачен, модель 65/65.

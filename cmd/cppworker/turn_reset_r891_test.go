@@ -177,7 +177,7 @@ func TestR891_SameArgsChangingOutputIsNotTerminal(t *testing.T) {
 	}
 }
 
-func TestR891_PrefixMismatchIsBounded(t *testing.T) {
+func TestR891_PrefixMismatchRebasesWithoutTerminal(t *testing.T) {
 	resetStateClearForTestR891()
 	t.Cleanup(resetStateClearForTestR891)
 	msgs := resetHistoryR891()
@@ -189,8 +189,11 @@ func TestR891_PrefixMismatchIsBounded(t *testing.T) {
 	// же, иначе это уже другая задача и новый state — не тот сценарий.
 	mutated[0].Content = "изменённый system"
 	_, info := applyTurnResetR891(mutated, d)
-	if info.Action != resetActionTerminalR891 {
-		t.Fatalf("action=%s info=%+v, want terminal после исчерпания rebase", info.Action, info)
+	if info.Terminal || info.Action == resetActionTerminalR891 {
+		t.Fatalf("prefix mismatch дал terminal: %+v", info)
+	}
+	if info.Action != resetActionRebaseR891 || !info.PrefixRebased {
+		t.Fatalf("action=%s rebased=%v info=%+v, want rebase", info.Action, info.PrefixRebased, info)
 	}
 }
 

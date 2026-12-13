@@ -287,15 +287,10 @@ func applyTurnResetR891(msgs []chatMessage, decision turnPolicyDecisionR890) ([]
 	out.StateCount = state.Count
 	out.PrefixMatched = matched
 	if !matched {
+		// R898: несовпадение префикса NEVER не даёт terminal. Это может быть
+		// compaction, смена клиентской истории или ручная правка; правильная
+		// реакция — пересобрать baseline и продолжить, а не останавливать задачу.
 		state.Count++
-		if state.Count > resetMaxPerTaskR891 {
-			state.Terminal = true
-			resetStatePutR891(state)
-			out.Action = resetActionTerminalR891
-			out.Reason = "prefix_mismatch_cap"
-			out.Terminal = true
-			return msgs, out
-		}
 		resetMsgs, kept, dropped := buildResetMessagesR891(msgs)
 		if len(resetMsgs) == 0 {
 			out.Action = resetActionNoneR891

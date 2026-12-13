@@ -21,7 +21,9 @@ const TestsPage = (function () {
         backends: [],
         effective: null,
         lastError: '',
-        selectedBackendId: ''
+        selectedBackendId: '',
+        history: [],
+        historyWanted: false
     };
 
     function t(key, fallback) {
@@ -363,6 +365,149 @@ const TestsPage = (function () {
         }
     }
 
+    function historyStart(t) {
+        var ms = Date.parse(t && t.started_at);
+        return isFinite(ms) ? ms : 0;
+    }
+
+    function historyEnd(t) {
+        var ms = Date.parse(t && t.finished_at);
+        return isFinite(ms) ? ms : Date.now();
+    }
+
+    function historyClient(t) {
+        var req = traceStage(t, 'request');
+        var ip = traceField(req, 'client_ip', '');
+        var ua = traceField(req, 'client_ua', '');
+        if (!ip && !ua) return t && t.task_key ? ('task ' + t.task_key) : '—';
+        return (ip || '—') + (ua ? ' · ' + ua : '');
+    }
+
+    function historyKey(t) {
+        var req = traceStage(t, 'request');
+        var ip = traceField(req, 'client_ip', '');
+        var ua = traceField(req, 'client_ua', '');
+        return (t.model || '') + '|' + ip + '|' + ua;
+    }
+
+    function fmtTime(ms) {
+        if (!ms) return '—';
+        try { return new Date(ms).toLocaleString(); } catch (e) { return '—'; }
+    }
+
+    function fmtDuration(ms) {
+        if (!isFinite(ms) || ms < 0) return '—';
+        var s = Math.round(ms / 1000);
+        var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+        if (h > 0) return h + ' ч ' + m + ' мин';
+        if (m > 0) return m + ' мин ' + r + ' с';
+        return r + ' с';
+    }
+
+    function activeSession(list) {
+        var arr = (list || []).slice().sort(function (a, b) {
+            return historyStart(a) - historyStart(b);
+        });
+        if (!arr.length) return null;
+        var last = arr[arr.length - 1];
+        var key = historyKey(last);
+        var start = arr.length - 1;
+        for (var i = arr.length - 2; i >= 0; i--) {
+            if (historyKey(arr[i]) !== key) break;
+            // Разрыв больше 10 минут — это уже другая сессия, даже если клиент тот же.
+            var gap = historyStart(arr[i + 1]) - historyEnd(arr[i]);
+            if (gap > 10 * 60 * 1000) break;
+            start = i;
+        }
+        var parts = arr.slice(start);
+        var since = historyStart(parts[0]);
+        var until = last.outcome === 'in_progress' ? Date.now() : historyEnd(last);
+        return {
+            key: key, traces: parts, start: since, end: until,
+            durationMs: Math.max(0, until - since), active: last.outcome === 'in_progress',
+            model: last.model || '—', client: historyClient(last)
+        };
+    }
+
+    function renderHistory() {
+        var tbody = document.querySelector('#testsHistoryTable tbody');
+        if (!tbody) return;
+        var list = (state.history || []).slice();
+        var session = activeSession(list);
+        var problemsOnly = document.getElementById('testsHistoryProblems');
+        var sessionOnly = document.getElementById('testsHistorySession');
+        var onlyProblems = !!(problemsOnly && problemsOnly.checked);
+        var onlySession = !!(sessionOnly && sessionOnly.checked);
+        var sessionSet = {};
+        if (session) session.traces.forEach(function (t) { sessionSet[t.request_id] = true; });
+        var shown = list.slice().reverse().filter(function (t) {
+            if (onlySession && !sessionSet[t.request_id]) return false;
+            if (!onlyProblems) return true;
+            var guard = traceStage(t, 'loop_guard');
+            var reset = traceStage(t, 'turn_reset');
+            return traceField(guard, 'action', '') === 'stop' ||
+                String(traceField(reset, 'terminal', '')) === 'true';
+        });
+        var sum = document.getElementById('testsSessionSummary');
+        if (sum) {
+            sum.innerHTML = session
+                ? '<strong>' + esc(session.active ? t('tests.session_active', 'Активная сессия') :
+                    t('tests.session_last', 'Последняя сессия')) + '</strong>: ' +
+                    esc(session.model) + ' · ' + esc(session.client) +
+                    '<br>' + esc(t('tests.session_started', 'Начало')) + ': ' + esc(fmtTime(session.start)) +
+                    ' · ' + esc(t('tests.session_duration', 'Длительность')) + ': ' + esc(fmtDuration(session.durationMs)) +
+                    ' · ' + esc(t('tests.session_turns', 'Ходов')) + ': ' + esc(session.traces.length)
+                : '<span class="tests-muted">' + esc(t('tests.history_empty', 'История ходов пуста.')) + '</span>';
+        }
+        if (!shown.length) {
+            tbody.innerHTML = '<tr><td colspan="9" class="tests-empty">' +
+                esc(t('tests.history_empty', 'История ходов пуста.')) + '</td></tr>';
+            return;
+        }
+        tbody.innerHTML = shown.map(function (t) {
+            var req = traceStage(t, 'request');
+            var pol = traceStage(t, 'turn_policy');
+            var guard = traceStage(t, 'loop_guard');
+            var reset = traceStage(t, 'turn_reset');
+            var guardTxt = traceField(guard, 'action', '—') +
+                (traceField(guard, 'reason', '') ? ' / ' + traceField(guard, 'reason', '') : '');
+            var resetTxt = traceField(reset, 'action', '—') +
+                (traceField(reset, 'terminal', '') === 'true' ? ' / terminal' : '');
+            var dur = t.outcome === 'in_progress' ? (Date.now() - historyStart(t)) : (historyEnd(t) - historyStart(t));
+            return '<tr' + (sessionSet[t.request_id] ? ' class="tests-row-selected"' : '') + '>' +
+                '<td>' + esc(fmtTime(historyStart(t))) + '</td>' +
+                '<td>' + esc(fmtDuration(dur)) + '</td>' +
+                '<td>' + esc(t.outcome || '—') + '</td>' +
+                '<td>' + esc(t.model || '—') + '</td>' +
+                '<td>' + esc(historyClient(t)) + '</td>' +
+                '<td>' + esc(traceField(req, 'messages', '—')) + '</td>' +
+                '<td>' + esc(traceField(pol, 'action', '—')) + '</td>' +
+                '<td>' + esc(guardTxt) + '</td>' +
+                '<td>' + esc(resetTxt) + '</td>' +
+                '</tr>';
+        }).join('');
+    }
+
+    async function loadHistory(backendId) {
+        var b = backendId ? llamaBackends().filter(function (x) { return x.id === backendId; })[0] : selectedBackend();
+        if (!b) {
+            state.history = [];
+            renderHistory();
+            return;
+        }
+        try {
+            if (!window.Api || typeof window.Api.workerTurnHistory !== 'function') return;
+            var resp = await window.Api.workerTurnHistory(b.id, 32);
+            state.history = (resp && resp.traces) || [];
+            renderHistory();
+        } catch (e) {
+            var tbody = document.querySelector('#testsHistoryTable tbody');
+            if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="tests-empty">' +
+                esc(t('tests.history_error', 'Не удалось получить историю') + ': ' + ((e && e.message) || e)) +
+                '</td></tr>';
+        }
+    }
+
     function renderEffective() {
         var el = document.getElementById('testsEffective');
         if (!el) return;
@@ -398,6 +543,7 @@ const TestsPage = (function () {
             render();
             setStatus(t('tests.ok', 'Состояние получено'), 'ok');
             loadTrace();
+            loadHistory();
         } catch (e) {
             state.lastError = (e && e.message) ? e.message : String(e);
             setStatus(t('tests.error', 'Не удалось получить состояние') + ': ' + state.lastError, 'error');
@@ -452,6 +598,11 @@ const TestsPage = (function () {
             state.selectedBackendId = sel.value;
             render();
             loadTrace(sel.value);
+            loadHistory(sel.value);
+        });
+        ['testsHistoryProblems', 'testsHistorySession'].forEach(function (id) {
+            var cb = document.getElementById(id);
+            if (cb) cb.addEventListener('change', renderHistory);
         });
     }
 
@@ -467,6 +618,8 @@ const TestsPage = (function () {
         runGeneration: runGeneration,
         loadPrefix: loadPrefix,
         loadTrace: loadTrace,
+        loadHistory: loadHistory,
+        activeSession: activeSession,
         render: render,
         state: state,
         // для node-тестов (без DOM)

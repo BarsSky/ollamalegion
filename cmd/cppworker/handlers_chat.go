@@ -323,6 +323,8 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		"n_ctx_option", req.Options.NumCtx,
 		"max_tokens", req.MaxTokens,
 		"num_predict", req.Options.NumPredict,
+		"client_ip", clientIPR899(r),
+		"client_ua", clientUAR899(r),
 	)
 	// R890: классификация хода. R891 добавляет ПРИМЕНЕНИЕ решения (clean reset /
 	// terminal) под отдельным флагом CPPWORKER_TURN_RESET. Классифицируем и при

@@ -248,6 +248,13 @@ const Api = (function () {
                 '/proxy/api/v1/cppworker/debug/last-turn');
         },
 
+        // R899: история ходов (кольцо воркера, до 32) для сессионной картины.
+        async workerTurnHistory(backendId, limit) {
+            const n = Math.max(1, Math.min(32, Number(limit) || 32));
+            return getJson('/api/v1/gguf/backends/' + encodeURIComponent(backendId) +
+                '/proxy/api/v1/cppworker/debug/last-turn?all=1&limit=' + n);
+        },
+
         // R898: короткий живой тест генерации через /api/chat.
         // Возвращает итоговый done-кадр Ollama и wall-clock. Не стримит наружу:
         // WebUI нужны prompt_eval_count/duration и eval_duration для статистики.

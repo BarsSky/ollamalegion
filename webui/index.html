@@ -1499,6 +1499,32 @@
                     <div class="diag-body" id="testsTrace"></div>
                 </div>
                 <div class="card">
+                    <div class="card-header">
+                        <h3 data-i18n="tests.history_title">История ходов и сессия</h3>
+                        <div class="card-actions">
+                            <label class="tests-filter"><input type="checkbox" id="testsHistorySession"> <span data-i18n="tests.only_session">только активную сессию</span></label>
+                            <label class="tests-filter"><input type="checkbox" id="testsHistoryProblems"> <span data-i18n="tests.only_problems">только проблемы</span></label>
+                        </div>
+                    </div>
+                    <div class="diag-body" id="testsSessionSummary"></div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="testsHistoryTable">
+                            <thead><tr>
+                                <th data-i18n="tests.col_started">Начало</th>
+                                <th data-i18n="tests.col_duration">Длительность</th>
+                                <th data-i18n="tests.col_outcome">Итог</th>
+                                <th data-i18n="tests.col_model">Модель</th>
+                                <th data-i18n="tests.col_client">Клиент</th>
+                                <th data-i18n="tests.col_messages">Сообщений</th>
+                                <th>policy</th>
+                                <th>loop_guard</th>
+                                <th>turn_reset</th>
+                            </tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card">
                     <div class="card-header"><h3 data-i18n="tests.nodes">Узлы раскладки и канал</h3></div>
                     <div class="diag-body">
                         <div id="testsEffective" class="tests-muted"></div>

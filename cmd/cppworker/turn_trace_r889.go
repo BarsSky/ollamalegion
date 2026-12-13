@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -535,7 +536,13 @@ func handleDebugLastTurnR889(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("all") == "1" || r.URL.Query().Get("all") == "true" {
-		traces := turnTraceRingSnapshotsR889(10)
+		limit := 10
+		if raw := r.URL.Query().Get("limit"); raw != "" {
+			if n, err := strconv.Atoi(raw); err == nil && n > 0 && n <= turnTraceRingMaxR889 {
+				limit = n
+			}
+		}
+		traces := turnTraceRingSnapshotsR889(limit)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{
 			"version": turnTraceVersionR889,

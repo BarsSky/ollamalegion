@@ -1,3 +1,18 @@
+## [Unreleased — R897: Cline compaction не должен приводить к terminal, 2026-12-13]
+
+**ЖИВОЙ ДЕФЕКТ.** После двух compaction Cline (`48.9k→23.1k`, затем
+`29.7k→23.2k`) задача завершалась с `prefix_mismatch_cap`. Причина: Cline
+сам переписывает старую часть истории (`Context summary`), а R891-состояние
+считало это «клиент сломал prefix»: `resetCount++`, после лимита — terminal.
+Модель при этом не вызывалась; это был ложный terminal, а не повтор.
+
+**ЧТО СДЕЛАНО.** При `turn_policy.compaction_summary=true` и несовпадении
+prefix R891 делает `client_compaction_rebase`: заново фиксирует baseline/hash,
+не увеличивает resetCount и не ставит terminal. Тест:
+`TestR891_ClientCompactionRebasesWithoutCount`. Образ `gpu-r897-local`
+выкачен; живой replay compaction-истории дал
+`action=rebase_reset reason=client_compaction_rebase terminal=false`.
+
 ## [Unreleased — R896: commit, согласованные образы, WebUI P0, llama.cpp v1.1.1, 2026-12-13]
 
 **СДЕЛАНО.**

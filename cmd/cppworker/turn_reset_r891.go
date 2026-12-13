@@ -279,6 +279,30 @@ func applyTurnResetR891(msgs []chatMessage, decision turnPolicyDecisionR890) ([]
 	out.StateCount = state.Count
 	out.PrefixMatched = matched
 	if !matched {
+		// Cline compaction сам переписывает старую часть истории (Context
+		// summary + удаление сообщений). Это НЕ «клиент сломал prefix»: хэш
+		// baseline после такого сжатия законно не совпадает. Иначе каждый
+		// compaction approximation увеличивал бы resetCount и приводил к
+		// terminal (живой случай 2026-12-13: два compaction подряд →
+		// prefix_mismatch_cap). Пересобираем baseline без штрафа.
+		if decision.CompactionSummary {
+			resetMsgs, kept, dropped := buildResetMessagesR891(msgs)
+			if len(resetMsgs) == 0 {
+				out.Action = resetActionNoneR891
+				out.Reason = "empty_compaction_rebase_plan"
+				return msgs, out
+			}
+			state.Baseline = len(msgs)
+			state.PrefixHash = prefixHashR891(msgs)
+			state.Terminal = false
+			resetStatePutR891(state)
+			out.Action = resetActionRebaseR891
+			out.Reason = "client_compaction_rebase"
+			out.Kept, out.Dropped = kept, dropped
+			out.Messages = len(resetMsgs)
+			out.PrefixRebased = true
+			return resetMsgs, out
+		}
 		state.Count++
 		if state.Count > resetMaxPerTaskR891 {
 			state.Terminal = true

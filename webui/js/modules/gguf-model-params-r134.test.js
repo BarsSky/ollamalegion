@@ -164,14 +164,33 @@ check('A: реестр содержит все 11 параметров конт�
     assert.strictEqual(fields.length, 11, 'в реестре лишние/недостающие параметры: ' + fields.join(','));
 });
 
-check('B: карточка содержит ДВЕ таблицы — действующие и «задать»', function () {
+check('B: карточка содержит таблицы — действующие, advanced-запрошено, «задать»', function () {
     const html = M.renderModelParamsEditor('gemma-4-E4B-it-Q4_K_M', {}, { source: 'loaded', model: LOADED_MODEL, runtime: {} });
     assert.ok(html.indexOf('gguf-mp-table') !== -1, 'нет таблиц параметров');
-    assert.strictEqual((html.match(/class="gguf-mp-table"/g) || []).length, 2, 'таблиц должно быть ровно две');
+    assert.strictEqual((html.match(/class="gguf-mp-table"/g) || []).length, 3, 'таблиц должно быть ровно три');
     assert.ok(html.indexOf('Действующие значения') !== -1, 'нет заголовка «действующие значения»');
+    assert.ok(html.indexOf('Расширенные параметры (запрошено)') !== -1, 'нет advanced-таблицы');
     assert.ok(html.indexOf('Задать для загрузки / перезагрузки') !== -1, 'нет заголовка «задать»');
     assert.ok(html.indexOf('>Параметр<') !== -1, 'нет колонки «Параметр»');
     assert.ok(html.indexOf('>Источник<') !== -1, 'нет колонки «Источник»');
+});
+
+check('B2: advanced-параметры видны, подписаны «запрошено» и не выдают себя за факт', function () {
+    const model = Object.assign({}, LOADED_MODEL, {
+        advanced: { n_ubatch: 256, load_mode: 'mmap' },
+        parameters: {
+            n_ubatch: { value: 256, source: 'profile' },
+            load_mode: { value: 'mmap', source: 'profile' }
+        }
+    });
+    const html = M.renderModelParamsEditor('m', {}, { source: 'loaded', model: model, runtime: {} });
+    assert.ok(html.indexOf('data-advanced-requested="1"') !== -1, 'нет advanced-блока');
+    assert.ok(html.indexOf('n_ubatch') !== -1 && html.indexOf('256') !== -1,
+        'n_ubatch не показан');
+    assert.ok(html.indexOf('Расширенные параметры (запрошено)') !== -1,
+        'advanced-блок не подписан как «запрошено»');
+    assert.ok(html.indexOf('llama.cpp не отдаёт обратно') !== -1,
+        'нет честной оговорки про отсутствие read-back');
 });
 
 check('C: «размышления» читаются из факта воркера (reasoningEnabled), а не из m.enableReasoning', function () {

@@ -71,6 +71,18 @@ func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 		"parallel":        nil,
 		"contextPerSeq":   nil,
 	}
+	// R895/P0: 19 advanced-параметров тоже получают source. Ключи — JSON-имена
+	// LlamaAdvanced: UI показывает «запрошено/кем задано», не выдавая это за
+	// фактически применённое значение llama.cpp.
+	if req.Advanced != nil {
+		for k, v := range advancedLoadParamValues(req.Advanced) {
+			params[k] = v
+		}
+	} else {
+		for k := range advancedLoadParamValues(nil) {
+			params[k] = nil
+		}
+	}
 	if req.ContextSize != nil {
 		params["contextLength"] = *req.ContextSize
 	}
@@ -99,6 +111,83 @@ func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 		params["contextPerSeq"] = *req.ContextPerSeq
 	}
 	return params
+}
+
+// advancedLoadParamValues — плоская карта JSON-имён advanced. nil-поле
+// остаётся nil: это не «ноль», а «никто не задавал».
+func advancedLoadParamValues(a *types.LlamaAdvanced) map[string]interface{} {
+	out := map[string]interface{}{
+		"n_ubatch": nil, "n_threads_batch": nil, "load_mode": nil,
+		"offload_kqv": nil, "op_offload": nil, "kv_unified": nil,
+		"swa_full": nil, "no_perf": nil, "n_rs_seq": nil,
+		"ctx_type": nil, "pooling_type": nil, "rope_scaling_type": nil,
+		"rope_freq_base": nil, "rope_freq_scale": nil,
+		"yarn_ext_factor": nil, "yarn_attn_factor": nil,
+		"yarn_beta_fast": nil, "yarn_beta_slow": nil, "yarn_orig_ctx": nil,
+	}
+	if a == nil {
+		return out
+	}
+	// Разыменовываем только НЕ-nil указатели: typed nil в interface{} не равен
+	// nil, и observe() ошибочно считал бы поле «заполненным».
+	if a.NUbatch != nil {
+		out["n_ubatch"] = *a.NUbatch
+	}
+	if a.NThreadsBatch != nil {
+		out["n_threads_batch"] = *a.NThreadsBatch
+	}
+	if a.LoadMode != nil {
+		out["load_mode"] = *a.LoadMode
+	}
+	if a.OffloadKQV != nil {
+		out["offload_kqv"] = *a.OffloadKQV
+	}
+	if a.OpOffload != nil {
+		out["op_offload"] = *a.OpOffload
+	}
+	if a.KVUnified != nil {
+		out["kv_unified"] = *a.KVUnified
+	}
+	if a.SWAFull != nil {
+		out["swa_full"] = *a.SWAFull
+	}
+	if a.NoPerf != nil {
+		out["no_perf"] = *a.NoPerf
+	}
+	if a.NRsSeq != nil {
+		out["n_rs_seq"] = *a.NRsSeq
+	}
+	if a.CtxType != nil {
+		out["ctx_type"] = *a.CtxType
+	}
+	if a.PoolingType != nil {
+		out["pooling_type"] = *a.PoolingType
+	}
+	if a.RopeScaling != nil {
+		out["rope_scaling_type"] = *a.RopeScaling
+	}
+	if a.RopeFreqBase != nil {
+		out["rope_freq_base"] = *a.RopeFreqBase
+	}
+	if a.RopeFreqScale != nil {
+		out["rope_freq_scale"] = *a.RopeFreqScale
+	}
+	if a.YarnExt != nil {
+		out["yarn_ext_factor"] = *a.YarnExt
+	}
+	if a.YarnAttn != nil {
+		out["yarn_attn_factor"] = *a.YarnAttn
+	}
+	if a.YarnBetaFast != nil {
+		out["yarn_beta_fast"] = *a.YarnBetaFast
+	}
+	if a.YarnBetaSlow != nil {
+		out["yarn_beta_slow"] = *a.YarnBetaSlow
+	}
+	if a.YarnOrigCtx != nil {
+		out["yarn_orig_ctx"] = *a.YarnOrigCtx
+	}
+	return out
 }
 
 // loadProvenanceBuilder — накопитель: держит указатель на живой запрос загрузки

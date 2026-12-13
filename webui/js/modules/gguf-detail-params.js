@@ -21,6 +21,7 @@
         var Utils = ctx.Utils;
         var PARAM_SOURCE_LABELS = ctx.PARAM_SOURCE_LABELS;
         var MODEL_PARAM_SPECS = ctx.MODEL_PARAM_SPECS;
+        var ADVANCED_VIEW_SPECS = ctx.ADVANCED_VIEW_SPECS || [];
         var paramFact = ctx.paramFact;
         var collapseSections = ctx.collapseSections;
         var showToast = function () {
@@ -268,6 +269,34 @@
 
         var mainSpecs = MODEL_PARAM_SPECS.filter(function (s) { return !s.advanced; });
         var advSpecs = MODEL_PARAM_SPECS.filter(function (s) { return s.advanced; });
+        // P0 #1/#2: advanced-параметры видны, но подписаны «запрошено»: воркер
+        // отдаёт их в ModelInfo.advanced как ЗАПРОШЕННЫЕ, а не как факт llama.cpp.
+        // Источник берём из provenance (если балансер его посчитал).
+        var advancedViewHtml = '';
+        if (isLoaded && ADVANCED_VIEW_SPECS.length) {
+            advancedViewHtml = '<div class="gguf-mp-block" data-advanced-requested="1">' +
+                '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_advanced_view', 'Расширенные параметры (запрошено)')) +
+                    '<span class="gguf-mp-sub">' + Utils.escapeHtml(_('gguf.mp_advanced_view_hint',
+                        'Значение из профиля/запроса и его источник. llama.cpp не отдаёт обратно фактически применённые n_ubatch/load_mode/rope_*: это «запрошено», а не «действует».')) + '</span></div>' +
+                '<table class="gguf-mp-table"><thead><tr>' +
+                    '<th>' + Utils.escapeHtml(_('gguf.mp_col_param', 'Параметр')) + '</th>' +
+                    '<th>' + Utils.escapeHtml(_('gguf.mp_col_requested', 'Запрошено')) + '</th>' +
+                    '<th>' + Utils.escapeHtml(_('gguf.mp_col_source', 'Источник')) + '</th>' +
+                '</tr></thead><tbody>' + ADVANCED_VIEW_SPECS.map(function (spec) {
+                    var fact = paramFact(spec, model, runtime);
+                    var origin = paramOrigin(spec, model, runtime);
+                    var shown = fact !== null ? fact : (origin ? origin.value : null);
+                    var src = (origin && PARAM_SOURCE_LABELS[origin.source]) || _('gguf.mp_src_unknown', '—');
+                    return '<tr data-advanced-field="' + Utils.escapeHtml(spec.field) + '">' +
+                        '<td><code>' + Utils.escapeHtml(spec.label || spec.field) + '</code></td>' +
+                        '<td class="gguf-mp-val">' + (shown === null || shown === undefined
+                            ? '<span class="gguf-mp-none">' + Utils.escapeHtml(_('gguf.mp_unknown', '—')) + '</span>'
+                            : Utils.escapeHtml(String(shown))) + '</td>' +
+                        '<td class="gguf-mp-src">' + Utils.escapeHtml(src) + '</td>' +
+                    '</tr>';
+                }).join('') + '</tbody></table>' +
+            '</div>';
+        }
         var activeHint = isLoaded
             ? _('gguf.mp_active_hint_loaded', 'Что реально действует у загруженной модели и кто это поставил.')
             : _('gguf.mp_active_hint_disk', 'Модель не загружена — действующих значений нет. Ниже задайте параметры для следующей загрузки.');
@@ -282,6 +311,7 @@
                     '<th>' + Utils.escapeHtml(_('gguf.mp_col_source', 'Источник')) + '</th>' +
                 '</tr></thead><tbody>' + rowsHtml(mainSpecs, true) + '</tbody></table>' +
             '</div>' +
+            advancedViewHtml +
             '<div class="gguf-mp-block">' +
                 '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_table_set', 'Задать для загрузки / перезагрузки')) +
                     '<span class="gguf-mp-sub">' + Utils.escapeHtml(_('gguf.mp_set_hint',

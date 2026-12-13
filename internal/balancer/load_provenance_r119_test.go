@@ -89,6 +89,38 @@ func TestR119_Provenance_FourSources(t *testing.T) {
 	}
 }
 
+func TestR119_Provenance_AdvancedRequestAndProfile(t *testing.T) {
+	req := ModelOpRequest{ModelName: "m"}
+	b := newLoadProvenanceBuilder(&req)
+	mode := "mmap"
+	nub := 256
+	b.observe(LoadSourceProfile, func() {
+		applyProfileLoadParams(&req, types.LlamaCppModelProfile{
+			Advanced: &types.LlamaAdvanced{NUbatch: &nub, LoadMode: &mode},
+		})
+	})
+	prov := b.finalize()
+	if got := prov["n_ubatch"]; got.Source != LoadSourceProfile || got.Value != 256 {
+		t.Errorf("n_ubatch = %+v, want {256 profile}", got)
+	}
+	if got := prov["load_mode"]; got.Source != LoadSourceProfile || got.Value != "mmap" {
+		t.Errorf("load_mode = %+v, want {mmap profile}", got)
+	}
+	if got := prov["yarn_orig_ctx"]; got.Source != LoadSourceBackend || got.Value != nil {
+		t.Errorf("yarn_orig_ctx = %+v, want nil/backend", got)
+	}
+
+	// Явный advanced в запросе не перетирается профилем (весь объект уже задан).
+	req2 := ModelOpRequest{ModelName: "m", Advanced: &types.LlamaAdvanced{NUbatch: &nub}}
+	b2 := newLoadProvenanceBuilder(&req2)
+	b2.observe(LoadSourceProfile, func() {
+		applyProfileLoadParams(&req2, types.LlamaCppModelProfile{Advanced: &types.LlamaAdvanced{LoadMode: &mode}})
+	})
+	if got := b2.finalize()["n_ubatch"]; got.Source != LoadSourceRequest || got.Value != 256 {
+		t.Errorf("request n_ubatch = %+v, want {256 request}", got)
+	}
+}
+
 // TestR119_Provenance_RequestBeatsProfile — значение из запроса слои не
 // перезаписывают, и source остаётся request (это и есть приоритет оператора-клиента).
 func TestR119_Provenance_RequestBeatsProfile(t *testing.T) {

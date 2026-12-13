@@ -558,6 +558,44 @@
     ];
 
 
+    // ADVANCED_VIEW_SPECS — 19 advanced-параметров для ЧТЕНИЯ в карточке.
+    //
+    // Это не редактор профиля (он в cppworker-advanced.js): здесь показано, что
+    // запрошено у загруженной модели и кто это поставил. llama.cpp не отдаёт
+    // обратно фактически применённые n_ubatch/load_mode/rope_*, поэтому таблица
+    // честно называется «запрошено», а не «действует» (P0 #1/#2).
+    const ADVANCED_VIEW_SPECS = [
+        { field: 'n_ubatch', label: 'n_ubatch', factKeys: ['advanced.n_ubatch'] },
+        { field: 'n_threads_batch', label: 'n_threads_batch', factKeys: ['advanced.n_threads_batch'] },
+        { field: 'load_mode', label: 'load_mode', factKeys: ['advanced.load_mode'] },
+        { field: 'offload_kqv', label: 'offload_kqv', factKeys: ['advanced.offload_kqv'] },
+        { field: 'op_offload', label: 'op_offload', factKeys: ['advanced.op_offload'] },
+        { field: 'kv_unified', label: 'kv_unified', factKeys: ['advanced.kv_unified'] },
+        { field: 'swa_full', label: 'swa_full', factKeys: ['advanced.swa_full'] },
+        { field: 'no_perf', label: 'no_perf', factKeys: ['advanced.no_perf'] },
+        { field: 'n_rs_seq', label: 'n_rs_seq', factKeys: ['advanced.n_rs_seq'] },
+        { field: 'ctx_type', label: 'ctx_type', factKeys: ['advanced.ctx_type'] },
+        { field: 'pooling_type', label: 'pooling_type', factKeys: ['advanced.pooling_type'] },
+        { field: 'rope_scaling_type', label: 'rope_scaling_type', factKeys: ['advanced.rope_scaling_type'] },
+        { field: 'rope_freq_base', label: 'rope_freq_base', factKeys: ['advanced.rope_freq_base'] },
+        { field: 'rope_freq_scale', label: 'rope_freq_scale', factKeys: ['advanced.rope_freq_scale'] },
+        { field: 'yarn_ext_factor', label: 'yarn_ext_factor', factKeys: ['advanced.yarn_ext_factor'] },
+        { field: 'yarn_attn_factor', label: 'yarn_attn_factor', factKeys: ['advanced.yarn_attn_factor'] },
+        { field: 'yarn_beta_fast', label: 'yarn_beta_fast', factKeys: ['advanced.yarn_beta_fast'] },
+        { field: 'yarn_beta_slow', label: 'yarn_beta_slow', factKeys: ['advanced.yarn_beta_slow'] },
+        { field: 'yarn_orig_ctx', label: 'yarn_orig_ctx', factKeys: ['advanced.yarn_orig_ctx'] }
+    ];
+
+    function valueAtPath(obj, path) {
+        var cur = obj;
+        var parts = String(path || '').split('.');
+        for (var i = 0; i < parts.length; i++) {
+            if (cur === undefined || cur === null || typeof cur !== 'object') return undefined;
+            cur = cur[parts[i]];
+        }
+        return cur;
+    }
+
     // paramFact — что о параметре сообщает ВОРКЕР (факт загруженного инстанса).
     function paramFact(spec, m, rt) {
         m = m || {};
@@ -565,8 +603,10 @@
         var keys = spec.factKeys || [];
         for (var i = 0; i < keys.length; i++) {
             var k = keys[i];
-            if (m[k] !== undefined && m[k] !== null && m[k] !== '') return m[k];
-            if (rt[k] !== undefined && rt[k] !== null && rt[k] !== '') return rt[k];
+            var mv = valueAtPath(m, k);
+            if (mv !== undefined && mv !== null && mv !== '') return mv;
+            var rv = valueAtPath(rt, k);
+            if (rv !== undefined && rv !== null && rv !== '') return rv;
         }
         return null;
     }
@@ -581,6 +621,7 @@
         Utils: Utils,
         PARAM_SOURCE_LABELS: PARAM_SOURCE_LABELS,
         MODEL_PARAM_SPECS: MODEL_PARAM_SPECS,
+        ADVANCED_VIEW_SPECS: ADVANCED_VIEW_SPECS,
         paramFact: paramFact,
         collapseSections: collapseSections
     });

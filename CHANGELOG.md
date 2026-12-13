@@ -1,3 +1,28 @@
+## [Unreleased — R900: task contract при Cline basic compaction, 2026-12-14]
+
+**РАЗБОР.** Cline 4.1.28 с Auto Compact on/Agentic при переполнении отправил
+запрос с prompt 33 101 при клиентском окне 32 768. Балансер честно отклонил его
+413 `client_context_window_exceeded` до воркера; потери тела на пути не было.
+Cline ушёл в **basic compaction** и прислал action-log:
+
+```text
+[TASK RESUMPTION] ... Earlier context was compacted.
+Summary of your actions after the request above:
+Files read: ...
+```
+
+Цели и уточнений пользователя в payload больше нет.
+
+**СДЕЛАНО.** Балансер ведёт task ledger (оригинальный запрос + дословные
+уточнения, TTL 2 ч) и при basic compaction инжектит `<TASK CONTRACT>` в system.
+`[TASK RESUMPTION]`, hook-контекст и «продолжи» не считаются уточнениями.
+`LB_TASK_CONTRACT=off|shadow|on`; streaming и non-streaming пути. Raw JSON
+сохраняет tools/tool_calls/options. Живая проверка: system в `request-last.json`
+воркера содержит Original request и уточнение; лог `R900: task contract injected`.
+Тесты `TestR900_*` зелёные. Образ `balancer:r900-contract2` выкачен;
+`model=loaded 65/65`, `active=0`. Цель `TASK CONTRACT` видна в
+`request-last.json` воркера после synthetic basic-compaction запроса.
+
 ## [Unreleased — R898: full-history loop guard вместо reset-цикла, 2026-12-13]
 
 **ПРИЧИНА.** После выключения reset стало видно следующее: Cline compaction

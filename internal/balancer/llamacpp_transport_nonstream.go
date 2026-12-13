@@ -22,6 +22,8 @@ import (
 // proxyRequestLlamaCppNonStream — проксирует запрос к llama.cpp с принудительным
 // отключением streaming (для совместимости с клиентами которые ломают streaming).
 func (p *Proxy) proxyRequestLlamaCppNonStream(w http.ResponseWriter, r *http.Request, backendID string, bodyBuf []byte) error {
+	// R900: same task ledger/contract on the non-streaming path.
+	bodyBuf, _ = applyTaskContractR900(r, bodyBuf)
 	// R664 (шаг A, исправление живого прогона r261120-r679): ход клиента виден
 	// планировщику роста окна и на НЕ-стриминговом пути. Preflight этого пути
 	// тоже ставит заявку «расти в фоне» (growthBackgroundR664), и исполнять её

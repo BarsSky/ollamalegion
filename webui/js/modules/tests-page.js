@@ -1,0 +1,263 @@
+// tests-page.js — R898 (2026-12-13): вкладка «Тесты» WebUI.
+//
+// ЗАЧЕМ. Оператору нужен один экран, где видно, что стенд реально работает:
+// версии master/donor, RPC-протокол, свежий замер канала (балансер → узел) и
+// загруженная модель. Раньше для этого запускали scripts/perf_rpc_link_r892.ps1
+// и сверяли JSON руками.
+//
+// ГРАНИЦЫ. Страница только читает /api/v1/backends и по кнопке вызывает
+// существующий POST /api/v1/rpc/link/measure. Она НЕ меняет раскладку, не
+// перезагружает модель и не выдумывает prefill/generation: эти проверки будут
+// отдельными действиями с подтверждением.
+//
+// Экспортируется как window.TestsPage (см. scripts/check_iife_exports.py).
+const TestsPage = (function () {
+    'use strict';
+
+    var state = {
+        mounted: false,
+        loading: false,
+        measuring: false,
+        backends: [],
+        effective: null,
+        lastError: ''
+    };
+
+    function t(key, fallback) {
+        if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
+            var v = window.I18N.t(key);
+            if (v && v !== key) return v;
+        }
+        return fallback || key;
+    }
+
+    function esc(value) {
+        if (value === null || value === undefined) return '';
+        var s = String(value);
+        if (typeof window !== 'undefined' && window.Utils && typeof window.Utils.escapeHtml === 'function') {
+            return window.Utils.escapeHtml(s);
+        }
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function setStatus(text, kind) {
+        var el = document.getElementById('testsPageStatus');
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = 'diag-status' + (kind ? ' diag-status-' + kind : '');
+    }
+
+    function setUpdated() {
+        var el = document.getElementById('testsPageUpdated');
+        if (el) el.textContent = t('tests.updated', 'Обновлено') + ': ' + new Date().toLocaleTimeString();
+    }
+
+    function mbpsText(v) {
+        if (v === null || v === undefined || !isFinite(Number(v)) || Number(v) <= 0) return '—';
+        return String(Math.round(Number(v))) + ' ' + t('tests.mbps', 'Мбит/с');
+    }
+
+    function backendRole(b) {
+        var role = String((b && b.role) || '').toLowerCase();
+        if (role === 'main') return t('tests.role_main', 'master');
+        if (role === 'donor') return t('tests.role_donor', 'donor');
+        return role || '—';
+    }
+
+    function linkOf(b) {
+        var auto = (b && b.rpcLinkAuto) || null;
+        var n = auto ? Number(auto.mbps) : 0;
+        return n > 0 ? n : 0;
+    }
+
+    function effectiveFromBackends(list) {
+        var best = 0;
+        var who = '';
+        (list || []).forEach(function (b) {
+            var role = String((b && b.role) || '').toLowerCase();
+            if (role !== 'main' && role !== 'donor') return;
+            var n = linkOf(b);
+            if (n > 0 && (best === 0 || n < best)) {
+                best = n;
+                who = b.id || '';
+            }
+        });
+        return best > 0 ? { mbps: best, backendId: who, source: 'auto' } : null;
+    }
+
+    function renderSummary() {
+        var el = document.getElementById('testsSummary');
+        if (!el) return;
+        var list = state.backends || [];
+        var main = list.filter(function (b) { return String(b.role || '').toLowerCase() === 'main'; })[0] || null;
+        var donor = list.filter(function (b) { return String(b.role || '').toLowerCase() === 'donor'; })[0] || null;
+        var eff = state.effective || effectiveFromBackends(list);
+        var model = main && main.loadedModels && main.loadedModels[0] ? main.loadedModels[0] : null;
+        var cards = [
+            {
+                label: t('tests.card_master', 'Мастер'),
+                value: main ? (main.workerVersion || '—') : '—',
+                sub: main ? ((main.llamaBuild && main.llamaBuild.current) || 'llama: —') : t('tests.not_found', 'не найден')
+            },
+            {
+                label: t('tests.card_donor', 'Донор'),
+                value: donor ? (donor.workerVersion || '—') : '—',
+                sub: donor ? ((donor.llamaBuild && donor.llamaBuild.current) || 'llama: —') : t('tests.not_found', 'не найден')
+            },
+            {
+                label: t('tests.card_rpc', 'RPC-канал (минимум)'),
+                value: eff ? mbpsText(eff.mbps) : '—',
+                sub: eff && eff.backendId ? esc(eff.backendId) : t('tests.no_measure', 'замера нет')
+            },
+            {
+                label: t('tests.card_model', 'Модель'),
+                value: model ? (model.name || '—') : '—',
+                sub: model
+                    ? ((model.numGpuLayers || 0) + '/' + (model.nLayers || 0) + ' слоёв, ctx ' + (model.contextLength || 0))
+                    : t('tests.no_model', 'не загружена')
+            }
+        ];
+        el.innerHTML = cards.map(function (c) {
+            return '<div class="tests-card">' +
+                '<div class="tests-card-label">' + esc(c.label) + '</div>' +
+                '<div class="tests-card-value">' + esc(c.value) + '</div>' +
+                '<div class="tests-card-sub">' + esc(c.sub) + '</div>' +
+                '</div>';
+        }).join('');
+    }
+
+    function renderTable() {
+        var tbody = document.querySelector('#testsBackendsTable tbody');
+        if (!tbody) return;
+        var list = (state.backends || []).filter(function (b) {
+            var role = String(b.role || '').toLowerCase();
+            return role === 'main' || role === 'donor';
+        });
+        if (!list.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="tests-empty">' +
+                esc(t('tests.nodes_empty', 'Нет узлов раскладки (main/donor)')) + '</td></tr>';
+            return;
+        }
+        tbody.innerHTML = list.map(function (b) {
+            var auto = b.rpcLinkAuto || null;
+            var node = (b.rpcNode && b.rpcNode.running) ? t('tests.rpc_running', 'работает') : t('tests.rpc_off', 'не поднят');
+            var mismatch = b.workerReleaseMismatch ? ' <span class="tests-badge tests-badge-warn">release mismatch</span>' : '';
+            return '<tr data-test-backend="' + esc(b.id) + '">' +
+                '<td><strong>' + esc(b.id) + '</strong>' + mismatch + '<br><small>' + esc(b.host || '') + '</small></td>' +
+                '<td>' + esc(backendRole(b)) + '</td>' +
+                '<td>' + esc(b.status || '—') + '</td>' +
+                '<td>' + esc(b.workerVersion || '—') + '</td>' +
+                '<td>' + esc((b.llamaBuild && b.llamaBuild.current) || '—') + '</td>' +
+                '<td>' + esc(b.workerRpcProto || '—') + '</td>' +
+                '<td>' + esc(node) + '<br><small>' + esc(auto ? (auto.measured_at || '') : '') + '</small></td>' +
+                '<td>' + esc(auto ? mbpsText(auto.mbps) : '—') +
+                    ' <button class="btn btn-secondary tests-row-measure" data-test-measure="' + esc(b.id) + '">' +
+                    esc(t('tests.measure_node', 'Замерить')) + '</button></td>' +
+                '</tr>';
+        }).join('');
+        Array.prototype.forEach.call(tbody.querySelectorAll('[data-test-measure]'), function (btn) {
+            btn.addEventListener('click', function () {
+                measure(btn.getAttribute('data-test-measure'));
+            });
+        });
+    }
+
+    function renderEffective() {
+        var el = document.getElementById('testsEffective');
+        if (!el) return;
+        var eff = state.effective || effectiveFromBackends(state.backends);
+        if (!eff) {
+            el.innerHTML = '<span class="tests-muted">' + esc(t('tests.no_effective', 'Действующая скорость канала: замеров пока нет.')) + '</span>';
+            return;
+        }
+        var src = eff.source || 'auto';
+        el.innerHTML = '<strong>' + esc(t('tests.effective', 'В оценку раскладки пойдёт')) + ':</strong> ' +
+            esc(mbpsText(eff.mbps)) +
+            ' <span class="tests-muted">(' + esc(src) + (eff.backendId ? ', ' + esc(eff.backendId) : '') + ')</span>';
+    }
+
+    function render() {
+        renderSummary();
+        renderTable();
+        renderEffective();
+        setUpdated();
+    }
+
+    async function load() {
+        if (state.loading) return;
+        state.loading = true;
+        setStatus(t('tests.loading', 'Загружаю состояние стенда…'), '');
+        try {
+            if (!window.Api || typeof window.Api.backends !== 'function') {
+                throw new Error(t('tests.api_missing', 'Api.backends недоступен'));
+            }
+            var resp = await window.Api.backends();
+            state.backends = (resp && resp.backends) || [];
+            state.lastError = '';
+            render();
+            setStatus(t('tests.ok', 'Состояние получено'), 'ok');
+        } catch (e) {
+            state.lastError = (e && e.message) ? e.message : String(e);
+            setStatus(t('tests.error', 'Не удалось получить состояние') + ': ' + state.lastError, 'error');
+        } finally {
+            state.loading = false;
+        }
+    }
+
+    async function measure(backendId) {
+        if (state.measuring) return;
+        state.measuring = true;
+        var btn = document.getElementById('testsMeasureRpc');
+        if (btn) btn.disabled = true;
+        setStatus(t('tests.measuring', 'Замеряю канал… до 60 с на узел'), '');
+        try {
+            if (!window.Api || typeof window.Api.measureRpcLink !== 'function') {
+                throw new Error(t('tests.api_missing', 'Api.measureRpcLink недоступен'));
+            }
+            var resp = await window.Api.measureRpcLink(backendId || '');
+            if (resp && resp.effective) state.effective = resp.effective;
+            var failures = (resp && resp.results || []).filter(function (r) { return r && r.error; });
+            await load();
+            if (failures.length) {
+                setStatus(t('tests.measure_partial', 'Замер завершён с ошибками: ') +
+                    failures.map(function (r) { return r.backendId + ': ' + r.error; }).join('; '), 'warn');
+            } else {
+                setStatus(t('tests.measure_ok', 'Замер канала завершён'), 'ok');
+            }
+        } catch (e) {
+            setStatus(t('tests.measure_error', 'Замер канала не удался') + ': ' + ((e && e.message) || e), 'error');
+        } finally {
+            state.measuring = false;
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    function mount() {
+        if (state.mounted) return;
+        state.mounted = true;
+        var refresh = document.getElementById('testsRefresh');
+        if (refresh) refresh.addEventListener('click', load);
+        var measureAll = document.getElementById('testsMeasureRpc');
+        if (measureAll) measureAll.addEventListener('click', function () { measure(''); });
+    }
+
+    function unmount() {
+        state.mounted = false;
+    }
+
+    return {
+        mount: mount,
+        unmount: unmount,
+        load: load,
+        measure: measure,
+        render: render,
+        state: state,
+        // для node-тестов (без DOM)
+        effectiveFromBackends: effectiveFromBackends,
+        mbpsText: mbpsText
+    };
+})();
+
+try { window.TestsPage = TestsPage; } catch (e) { /* no window (tests) */ }
+if (typeof module !== 'undefined' && module.exports) module.exports = TestsPage;

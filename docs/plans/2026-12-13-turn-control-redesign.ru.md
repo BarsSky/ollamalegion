@@ -159,15 +159,15 @@ read-only цикл, но пока не даёт full-history loop guard — сл
 
 ### Этап 4 — WebUI «Тесты» (после стабилизации)
 
-Отдельная вкладка с безопасными запусками и статистикой:
-
-- RPC link: container→donor / host→donor, Mbps, latency;
-- prefill/generation: prompt size, eval timing, t/s, load_duration;
-- prefix state: hits/misses, reuse %, сравнение первого и повторного хода;
-- версии: master/donor `llama_commit`, `rpc_proto`, mismatch;
-- контекст/compaction: размер prompt, Cline compaction events, счётчики;
-- запуск по кнопке, с подтверждением для тяжёлых проб, без разрушения модели;
-- результаты в историю/экспорт.
+- [x] Вкладка `#tests` с версиями master/donor, `llama_commit`, `rpc_proto`,
+  состоянием `rpcNode`, загруженной моделью.
+- [x] Кнопка «Замерить RPC-канал» через существующий
+  `POST /api/v1/rpc/link/measure`; показывается **минимум** по main/donor,
+  источник и per-node замеры; ничего не перезагружается.
+- [x] Предупреждение `workerReleaseMismatch` в строке узла.
+- [ ] Prefill/generation и prefix-state — отдельные действия с подтверждением
+  (не реализованы; страница намеренно их не запускает).
+- [ ] История результатов/экспорт.
 
 ## 7. Критерии готовности
 

@@ -224,6 +224,16 @@ const Api = (function () {
             return getJson('/api/v1/backends/' + encodeURIComponent(id));
         },
 
+        // R898: замер канала до узла раскладки (POST /api/v1/rpc/link/measure).
+        // Без backendId балансер замеряет всех участников main|donor.
+        async measureRpcLink(backendId) {
+            const response = await request(`${API_BASE}/api/v1/rpc/link/measure`, {
+                method: 'POST',
+                body: JSON.stringify(backendId ? { backendId: backendId } : {})
+            });
+            return response.json();
+        },
+
         // Queue stats
         async queueStats() {
             return getJson('/api/v1/queue/stats');

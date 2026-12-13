@@ -272,6 +272,14 @@
             case 'queue':
                 queuePage(data.queue, data.queueTasks, data.queueHistory);
                 break;
+            case 'tests':
+                // R898: вкладка «Тесты» — монтируем один раз, данные грузим
+                // при каждом входе (свежие версии/замеры канала).
+                if (window.TestsPage) {
+                    window.TestsPage.mount();
+                    window.TestsPage.load();
+                }
+                break;
             case 'diagnostics':
                 if (window.Diagnostics && typeof window.Diagnostics.mount === 'function') {
                     window.Diagnostics.mount();

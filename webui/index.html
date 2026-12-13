@@ -162,6 +162,9 @@
                 <a href="#health" class="nav-item" data-page="health">
                     <span class="nav-icon-wrap"><i class="fas fa-heartbeat fa-fw"></i></span> <span data-i18n="nav.health">Состояние</span>
                 </a>
+                <a href="#tests" class="nav-item" data-page="tests">
+                    <span class="nav-icon-wrap"><i class="fas fa-flask fa-fw"></i></span> <span data-i18n="nav.tests">Тесты</span>
+                </a>
                 <!-- R493 (2026-11-17): страница «Справка и шаблоны» — записи-справка
                      с обоснованием и шаблоны параметров, применяемые на конкретный
                      бэкенд. Своей кнопки «Обновить» НЕ имеет: единственная кнопка
@@ -1453,6 +1456,59 @@
                     </div>
                     <div class="proxy-logs-container" id="proxyLogsContainer">
                         <div class="proxy-log-placeholder" data-i18n="logs.proxy_waiting">Ожидание данных...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- R898: вкладка «Тесты» — безопасные проверки стенда и статистика
+                 RPC-канала. Ничего не перезагружает; замер — существующий
+                 POST /api/v1/rpc/link/measure. -->
+            <div class="page" id="tests-page">
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-flask section-icon-i"></i> <span data-i18n="tests.title">Тесты стенда</span></h3>
+                        <div class="card-actions">
+                            <button class="btn btn-secondary" id="testsRefresh" data-i18n="tests.refresh">Обновить</button>
+                            <button class="btn btn-primary" id="testsMeasureRpc" data-admin-only data-i18n="tests.measure_rpc">Замерить RPC-канал</button>
+                        </div>
+                    </div>
+                    <div class="diag-body">
+                        <div class="diag-hint" data-i18n="tests.hint">Версии master/donor, RPC-протокол, свежий замер канала (балансер → узел) и загруженная модель. Замер идёт через сам балансер и не меняет раскладку.</div>
+                        <div class="diag-statusline">
+                            <span class="diag-status" id="testsPageStatus"></span>
+                            <span class="diag-loaded" id="testsPageUpdated"></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h3 data-i18n="tests.summary">Сводка</h3></div>
+                    <div class="tests-cards" id="testsSummary"></div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h3 data-i18n="tests.nodes">Узлы раскладки и канал</h3></div>
+                    <div class="diag-body">
+                        <div id="testsEffective" class="tests-muted"></div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table" id="testsBackendsTable">
+                            <thead><tr>
+                                <th data-i18n="tests.col_node">Узел</th>
+                                <th data-i18n="tests.col_role">Роль</th>
+                                <th data-i18n="tests.col_status">Статус</th>
+                                <th>worker</th>
+                                <th>llama.cpp</th>
+                                <th>RPC</th>
+                                <th data-i18n="tests.col_rpc_state">Состояние RPC</th>
+                                <th data-i18n="tests.col_measure">Замер</th>
+                            </tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><h3 data-i18n="tests.next_title">Следующие проверки</h3></div>
+                    <div class="diag-body">
+                        <div class="diag-note" data-i18n="tests.next_hint">Prefill/generation, prefix-state и длинная история будут отдельными действиями с подтверждением: они занимают GPU и могут влиять на текущую сессию. Сейчас страница намеренно не запускает их автоматически.</div>
                     </div>
                 </div>
             </div>
@@ -3552,6 +3608,8 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/modules/logs-stream.js?v=R425"></script>
     <!-- R476: страница диагностики (сводка + архив для разбора). -->
     <script defer src="js/modules/diagnostics.js?v=R476"></script>
+    <!-- R898: вкладка «Тесты» (RPC-link и версии узлов). -->
+    <script defer src="js/modules/tests-page.js?v=R898"></script>
     <!-- R493 (2026-11-17): страница «Справка и шаблоны».
          Грузится ПОСЛЕ api.js (нужны Api.reference + Api.clusterModels),
          data-refresh.js (регистрация провайдера 'reference'), gguf-renderer-*js

@@ -163,6 +163,96 @@ const TestsPage = (function () {
         });
     }
 
+    function mainBackend() {
+        return (state.backends || []).filter(function (b) {
+            return String(b.role || '').toLowerCase() === 'main';
+        })[0] || null;
+    }
+
+    function renderRun(html) {
+        var el = document.getElementById('testsRunResult');
+        if (el) el.innerHTML = html;
+    }
+
+    function ms(v) {
+        var n = Number(v);
+        if (!isFinite(n) || n <= 0) return '—';
+        return (n / 1e6).toFixed(1) + ' мс';
+    }
+
+    async function runGeneration() {
+        var main = mainBackend();
+        var model = main && main.loadedModels && main.loadedModels[0];
+        if (!model) {
+            setStatus(t('tests.no_model', 'Модель не загружена'), 'warn');
+            return;
+        }
+        var active = Number(model.activeQueries || 0);
+        if (active > 0) {
+            setStatus(t('tests.model_busy', 'Модель занята запросом; тест не запускаю'), 'warn');
+            return;
+        }
+        if (typeof window.confirm === 'function' &&
+            !window.confirm(t('tests.confirm_generation',
+                'Отправить короткий тестовый запрос в модель? Он займёт GPU на несколько секунд.'))) {
+            return;
+        }
+        var btn = document.getElementById('testsGeneration');
+        if (btn) btn.disabled = true;
+        setStatus(t('tests.generation_running', 'Тестовый запрос выполняется…'), '');
+        try {
+            var r = await window.Api.quickGenerationTest(model.name);
+            var f = r.final || {};
+            var tps = (f.eval_count && f.eval_duration)
+                ? (f.eval_count / (f.eval_duration / 1e9)) : 0;
+            renderRun(
+                '<strong>' + esc(t('tests.generation_done', 'Генерация')) + '</strong>: ' +
+                esc(r.wallMs + ' мс wall, ' + r.chunks + ' чанков') +
+                '<br>prompt: ' + esc((f.prompt_eval_count || 0) + ' токенов, ' + ms(f.prompt_eval_duration)) +
+                '<br>eval: ' + esc((f.eval_count || 0) + ' токенов, ' + ms(f.eval_duration)) +
+                '<br>t/s: ' + esc(tps > 0 ? tps.toFixed(2) : '—') +
+                '<br>done: ' + esc(f.done_reason || '—')
+            );
+            setStatus(t('tests.generation_ok', 'Тест генерации завершён'), 'ok');
+        } catch (e) {
+            setStatus(t('tests.generation_error', 'Тест генерации не удался') + ': ' + ((e && e.message) || e), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function loadPrefix() {
+        var main = mainBackend();
+        if (!main) {
+            setStatus(t('tests.not_found', 'Мастер не найден'), 'warn');
+            return;
+        }
+        var btn = document.getElementById('testsPrefixState');
+        if (btn) btn.disabled = true;
+        setStatus(t('tests.prefix_loading', 'Читаю prefix-state воркера…'), '');
+        try {
+            var m = await window.Api.workerMetrics(main.id);
+            var ps = (m && m.totals && m.totals.prefix_state) || null;
+            if (!ps) throw new Error(t('tests.prefix_missing', 'воркер не отдал prefix_state'));
+            renderRun(
+                '<strong>prefix-state</strong>: ' +
+                esc(ps.enabled ? t('tests.enabled', 'включён') : t('tests.disabled', 'выключен')) +
+                '<br>saves: ' + esc(ps.saves) + ', skips: ' + esc(ps.save_skips) +
+                ', errors: ' + esc(ps.save_errors) +
+                '<br>restores: ' + esc(ps.restores) + ', hits: ' + esc(ps.restore_hits) +
+                ', misses: ' + esc(ps.restore_misses) +
+                '<br>reused tokens: ' + esc(ps.reused_tokens) +
+                ', bytes: ' + esc(ps.bytes) +
+                '<br>save: ' + esc(ms(ps.save_ms)) + ', restore: ' + esc(ms(ps.restore_ms))
+            );
+            setStatus(t('tests.prefix_ok', 'prefix-state прочитан'), 'ok');
+        } catch (e) {
+            setStatus(t('tests.prefix_error', 'Не удалось прочитать prefix-state') + ': ' + ((e && e.message) || e), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
     function renderEffective() {
         var el = document.getElementById('testsEffective');
         if (!el) return;
@@ -240,6 +330,10 @@ const TestsPage = (function () {
         if (refresh) refresh.addEventListener('click', load);
         var measureAll = document.getElementById('testsMeasureRpc');
         if (measureAll) measureAll.addEventListener('click', function () { measure(''); });
+        var gen = document.getElementById('testsGeneration');
+        if (gen) gen.addEventListener('click', runGeneration);
+        var prefix = document.getElementById('testsPrefixState');
+        if (prefix) prefix.addEventListener('click', loadPrefix);
     }
 
     function unmount() {
@@ -251,6 +345,8 @@ const TestsPage = (function () {
         unmount: unmount,
         load: load,
         measure: measure,
+        runGeneration: runGeneration,
+        loadPrefix: loadPrefix,
         render: render,
         state: state,
         // для node-тестов (без DOM)

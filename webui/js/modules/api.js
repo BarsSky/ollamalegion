@@ -234,6 +234,48 @@ const Api = (function () {
             return response.json();
         },
 
+        // R898: prefix-state и счётчики воркера через существующий GGUF-прокси.
+        // WebUI не ходит в cppworker напрямую (CORS/docker network).
+        async workerMetrics(backendId) {
+            return getJson('/api/v1/gguf/backends/' + encodeURIComponent(backendId) +
+                '/proxy/api/infer/metrics');
+        },
+
+        // R898: короткий живой тест генерации через /api/chat.
+        // Возвращает итоговый done-кадр Ollama и wall-clock. Не стримит наружу:
+        // WebUI нужны prompt_eval_count/duration и eval_duration для статистики.
+        async quickGenerationTest(modelName) {
+            const body = {
+                model: modelName,
+                stream: true,
+                messages: [{ role: 'user', content: 'Ответь одним словом: OK.' }],
+                options: { temperature: 0, num_ctx: 32768, num_predict: 8 }
+            };
+            const t0 = (typeof performance !== 'undefined' && performance.now)
+                ? performance.now() : Date.now();
+            const response = await request(`${API_BASE}/api/chat`, {
+                method: 'POST',
+                body: JSON.stringify(body),
+                timeoutMs: 180000
+            });
+            const text = await response.text();
+            const t1 = (typeof performance !== 'undefined' && performance.now)
+                ? performance.now() : Date.now();
+            let final = null;
+            let chunks = 0;
+            text.split(/\r?\n/).forEach(function (line) {
+                line = line.trim();
+                if (!line) return;
+                try {
+                    const obj = JSON.parse(line);
+                    chunks++;
+                    if (obj && obj.done) final = obj;
+                } catch (e) { /* не-NDJSON — не повод падать */ }
+            });
+            if (!final) throw new Error('воркер не вернул done-кадр');
+            return { wallMs: Math.round(t1 - t0), chunks: chunks, final: final };
+        },
+
         // Queue stats
         async queueStats() {
             return getJson('/api/v1/queue/stats');

@@ -53,6 +53,20 @@ window.I18N_EN = {
   "tests.col_status": "Status",
   "tests.col_rpc_state": "RPC state",
   "tests.col_measure": "Measurement",
+  "tests.prefix_state": "Prefix-state",
+  "tests.generation": "Generation test",
+  "tests.confirm_generation": "Send a short test request to the model? It will use the GPU for a few seconds.",
+  "tests.generation_running": "Test request is running…",
+  "tests.generation_done": "Generation",
+  "tests.generation_ok": "Generation test finished",
+  "tests.generation_error": "Generation test failed",
+  "tests.prefix_loading": "Reading worker prefix-state…",
+  "tests.prefix_ok": "prefix-state loaded",
+  "tests.prefix_error": "Could not read prefix-state",
+  "tests.prefix_missing": "worker did not return prefix_state",
+  "tests.model_busy": "Model is busy; not starting the test",
+  "tests.enabled": "enabled",
+  "tests.disabled": "disabled",
   // R675 (2026-11-21): the burger button on narrow screens
   // (index.html:74, data-i18n="[title]nav.menu"). The key existed in neither
   // pack → the literal "nav.menu" became the tooltip value.

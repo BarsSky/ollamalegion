@@ -165,9 +165,12 @@ read-only цикл, но пока не даёт full-history loop guard — сл
   `POST /api/v1/rpc/link/measure`; показывается **минимум** по main/donor,
   источник и per-node замеры; ничего не перезагружается.
 - [x] Предупреждение `workerReleaseMismatch` в строке узла.
-- [ ] Prefill/generation и prefix-state — отдельные действия с подтверждением
-  (не реализованы; страница намеренно их не запускает).
-- [ ] История результатов/экспорт.
+- [x] Prefill/generation: кнопка «Тест генерации» с подтверждением; показывает
+  wall, prompt_eval_count/duration, eval_count/duration, t/s, done_reason.
+  Если модель занята — тест не запускается.
+- [x] Prefix-state: чтение `/api/infer/metrics` через GGUF-прокси; saves/skips,
+  restores/hits/misses, reused tokens, bytes, save/restore ms.
+- [ ] История результатов/экспорт (запуски пока живут только в текущей сессии).
 
 ## 7. Критерии готовности
 

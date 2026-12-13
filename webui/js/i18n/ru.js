@@ -53,6 +53,20 @@ window.I18N_RU = {
   "tests.col_status": "Статус",
   "tests.col_rpc_state": "Состояние RPC",
   "tests.col_measure": "Замер",
+  "tests.prefix_state": "Prefix-state",
+  "tests.generation": "Тест генерации",
+  "tests.confirm_generation": "Отправить короткий тестовый запрос в модель? Он займёт GPU на несколько секунд.",
+  "tests.generation_running": "Тестовый запрос выполняется…",
+  "tests.generation_done": "Генерация",
+  "tests.generation_ok": "Тест генерации завершён",
+  "tests.generation_error": "Тест генерации не удался",
+  "tests.prefix_loading": "Читаю prefix-state воркера…",
+  "tests.prefix_ok": "prefix-state прочитан",
+  "tests.prefix_error": "Не удалось прочитать prefix-state",
+  "tests.prefix_missing": "воркер не отдал prefix_state",
+  "tests.model_busy": "Модель занята запросом; тест не запускаю",
+  "tests.enabled": "включён",
+  "tests.disabled": "выключен",
   // R675 (2026-11-21): подпись кнопки-бургера на узком окне
   // (index.html:74, data-i18n="[title]nav.menu"). Ключа не было ни в одном
   // пакете → в title попадал литерал "nav.menu", а скринридер читал его вслух.

@@ -25,8 +25,9 @@ mismatch больше не приводит к terminal.
 `llama_commit`, `rpc_proto`, состояние `rpcNode`, загруженная модель и кнопка
 «Замерить RPC-канал» через `POST /api/v1/rpc/link/measure`. Показывается
 минимум по main/donor и источник; страница не перезагружает модель.
-Prefill/generation и prefix-state оставлены следующими действиями с
-подтверждением. Тесты `TestR898_*` и полный cppworker-набор зелёные.
+Добавлены «Тест генерации» (prompt/eval/t/s, только при свободной модели) и
+чтение prefix-state воркера (saves/restores/hits/misses/reused_tokens) через
+GGUF-прокси. История запусков/экспорт пока не сделаны. Тесты `TestR898_*` и полный cppworker-набор зелёные.
 Живой прогон на 20 read-only парах: `action=stop`, `reason=read_only_streak`,
 модель не вызывалась, `terminal=false`. Образ `gpu-r898-final` (commit
 `30e652c2`) выкачен, модель 65/65.

@@ -1469,6 +1469,8 @@
                         <h3><i class="fas fa-flask section-icon-i"></i> <span data-i18n="tests.title">Тесты стенда</span></h3>
                         <div class="card-actions">
                             <button class="btn btn-secondary" id="testsRefresh" data-i18n="tests.refresh">Обновить</button>
+                            <button class="btn btn-secondary" id="testsPrefixState" data-admin-only data-i18n="tests.prefix_state">Prefix-state</button>
+                            <button class="btn btn-secondary" id="testsGeneration" data-admin-only data-i18n="tests.generation">Тест генерации</button>
                             <button class="btn btn-primary" id="testsMeasureRpc" data-admin-only data-i18n="tests.measure_rpc">Замерить RPC-канал</button>
                         </div>
                     </div>
@@ -1483,6 +1485,7 @@
                 <div class="card">
                     <div class="card-header"><h3 data-i18n="tests.summary">Сводка</h3></div>
                     <div class="tests-cards" id="testsSummary"></div>
+                    <div class="diag-body" id="testsRunResult"></div>
                 </div>
                 <div class="card">
                     <div class="card-header"><h3 data-i18n="tests.nodes">Узлы раскладки и канал</h3></div>

@@ -1,6 +1,7 @@
 # R900 — task contract вместо заплаток: что теряется и как сохраняется
 
-Дата: 2026-12-14. Статус: реализовано в балансере, ждёт живого Cline-прогона.
+Дата: 2026-12-14. Статус: реализовано, выкачен `balancer:r900-contract2`,
+живой Cline-подобный прогон подтверждён; ждём следующего реального Cline-хода.
 
 ## 1. Что показал разбор полного пути
 
@@ -107,7 +108,8 @@ The action summary below is NOT the task. Do not replace this goal with it.
 
 ## 4. Живая проверка
 
-Синтетический прогон через балансер:
+Живой прогон через балансер с заголовками Cline (`User-Agent:
+ai-sdk-provider-utils/5.0.58`, `X-Real-IP: 172.18.0.1`):
 
 ```text
 first request: original + clarification
@@ -128,9 +130,17 @@ User clarifications (newest last):
 
 ```text
 R900: task contract injected
-goal_chars=58 clarifications=1
-body_bytes_before=419 body_bytes_after=846
+goal_chars=105 clarifications=1
+body_bytes_before=485 body_bytes_after=1023
 ```
+
+Модель в этом же ходе ответила по цели:
+
+```text
+The user is asking to describe the `docker_view_reg` project and propose solutions
+```
+
+а не начала с повторного `read_files`.
 
 Тесты:
 

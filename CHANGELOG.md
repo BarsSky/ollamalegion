@@ -20,8 +20,10 @@ Files read: ...
 сохраняет tools/tool_calls/options. Живая проверка: system в `request-last.json`
 воркера содержит Original request и уточнение; лог `R900: task contract injected`.
 Тесты `TestR900_*` зелёные. Образ `balancer:r900-contract2` выкачен;
-`model=loaded 65/65`, `active=0`. Цель `TASK CONTRACT` видна в
-`request-last.json` воркера после synthetic basic-compaction запроса.
+`model=loaded 65/65`, `active=0`. Живой Cline-подобный прогон (его UA/IP,
+фактическая модель) подтвердил: цель и уточнение видны в system воркера,
+а ответ модели начинается с `The user is asking to describe...`, а не с
+повторного `read_files`.
 
 ## [Unreleased — R898: full-history loop guard вместо reset-цикла, 2026-12-13]
 

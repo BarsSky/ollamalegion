@@ -133,19 +133,21 @@ read-only цикл, но пока не даёт full-history loop guard — сл
 - [x] Зафиксировать проблему и решение в этом документе.
 - [x] Выставить `CPPWORKER_TURN_RESET=off` на стенде и перезапустить воркер.
 - [x] Убедиться, что воркер поднялся с `CPPWORKER_TURN_RESET=off`; модель 65/65.
-- [ ] Убедиться на новом Cline-запросе, что compaction не получает reset/terminal.
+- [x] Убедиться на новом Cline-запросе, что compaction не получает reset/terminal.
 - [x] Реализован R898 full-history guard: `CPPWORKER_LOOP_GUARD_MODE=on`,
-  детектор точного повтора, polling-safe пар и read-only A/B-цикла.
-  `go test -tags llama_stub ./cmd/cppworker` — ok. Живой прогон — после
-  пересборки образа r898.
+  детектор точного повтора, polling-safe пар, read-only A/B-цикла и длинной
+  read-only серии (>=12).
+  `go test -tags llama_stub ./cmd/cppworker` — ok.
+- [x] Живой прогон на 20 read-only парах: `action=stop`,
+  `reason=read_only_streak`, модель не вызывалась, terminal=false.
 
 ### Этап 2 — full-history loop guard
 
 - [x] Вынести анализ исходной истории из reset-пути (`turn_loop_guard_r898.go`).
 - [x] Добавить детектор точного повтора, polling и read-only A/B-цикла.
 - [x] Тесты: `TestR898_*` — точный повтор, polling, A/B, разные чтения.
-- [ ] Живой прогон: guard срабатывает один раз, история не теряется
-  (после сборки `gpu-r898`).
+- [x] Живой прогон: guard срабатывает один раз, история не теряется
+  (образ `gpu-r898-final`, commit `30e652c2`).
 
 ### Этап 3 — модульность и удаление старого поведения
 

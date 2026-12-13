@@ -194,7 +194,7 @@ func TestR891_PrefixMismatchIsBounded(t *testing.T) {
 	}
 }
 
-func TestR891_ClientCompactionRebasesWithoutCount(t *testing.T) {
+func TestR891_ClientCompactionIsNeverReset(t *testing.T) {
 	resetStateClearForTestR891()
 	t.Cleanup(resetStateClearForTestR891)
 	msgs := resetHistoryR891()
@@ -209,23 +209,15 @@ func TestR891_ClientCompactionRebasesWithoutCount(t *testing.T) {
 		chatMessage{Role: "tool", ToolName: "run_commands", Content: `[{"result":"ok","success":true}]`},
 	)
 	_, info := applyTurnResetR891(mutated, d)
-	if info.Action != resetActionRebaseR891 || info.Reason != "client_compaction_rebase" {
-		t.Fatalf("action=%s reason=%s info=%+v, want client_compaction_rebase", info.Action, info.Reason, info)
+	if info.Action != resetActionNoneR891 || info.Reason != "compaction_never_reset" {
+		t.Fatalf("action=%s reason=%s info=%+v, want compaction_never_reset", info.Action, info.Reason, info)
 	}
 	if info.Terminal {
 		t.Fatal("compaction не должен давать terminal")
 	}
-	if info.PrefixMatched || !info.PrefixRebased {
-		t.Fatalf("prefix matched=%v rebased=%v, want false/true", info.PrefixMatched, info.PrefixRebased)
-	}
-	// Следующий запрос с тем же префиксом должен уже матчиться и не тратить resetCount.
-	next := append(mutated,
-		chatMessage{Role: "assistant", ToolCalls: []ollamaToolCall{policyToolCallR890("run_commands", `{"command":"next"}`)}},
-		chatMessage{Role: "tool", ToolName: "run_commands", Content: `[{"result":"ok","success":true}]`},
-	)
-	_, info2 := applyTurnResetR891(next, d)
-	if info2.Action == resetActionTerminalR891 || info2.Terminal {
-		t.Fatalf("после compaction-rebase снова terminal: %+v", info2)
+	// Даже при явно включённом reset история Cline не переписывается.
+	if info.PrefixRebased || info.Messages != 0 || info.Dropped != 0 {
+		t.Fatalf("compaction был переписан: %+v", info)
 	}
 }
 

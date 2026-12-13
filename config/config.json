@@ -96,10 +96,10 @@
                     "output":  "stdout"
                 },
     "defaultModelProfile":  {
-                                "_note":  "Единый источник истины: config/cppworker-defaults.json. Значение здесь — fallback если cppworker не ответил. 32768 покрывает длинные диалоги (system+history ~7000 токенов) + ответ (~25000 токенов).",
+                                "_note":  "Единый источник истины: config/cppworker-defaults.json. Значение здесь — fallback если cppworker не ответил. 32768 покрывает длинные диалоги (system+history ~7000 токенов) + ответ (~25000 токенов). R884: numGpuLayers=-2 (AUTO) — статический номер слоёв не видит VRAM донора и капит раскладку (живой дефект 30/64 при живом доноре на 7 ГБ).",
                                 "contextLength":  32768,
                                 "batchSize":  512,
-                                "numGpuLayers":  30,
+                                "numGpuLayers":  -2,
                                 "useMmap":  true,
                                 "flashAttn":  true,
                                 "contextLengthAuto":  true,

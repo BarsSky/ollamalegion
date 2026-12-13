@@ -112,6 +112,8 @@ func setupRouter() http.Handler {
 	// Диагностика prompt-too-long: метаданные последнего inference-запроса
 	// (для runbook сценария B и для диагностики случаев "prompt_exceeds_context" в Cline).
 	mux.HandleFunc("/api/v1/cppworker/debug/last-prompt", authMiddleware(handleDebugLastPrompt))
+	// R889: детерминированная трасса последнего хода (стадии/решения/итог).
+	mux.HandleFunc("/api/v1/cppworker/debug/last-turn", authMiddleware(handleDebugLastTurnR889))
 	mux.HandleFunc("/api/v1/cppworker/debug/unparsed", authMiddleware(handleDebugUnparsed))
 	// Диагностика stream disconnect: последний snapshot обрыва стрима
 	// (Issue «обрыв ответа без каких-либо ошибок»). Помогает понять, был ли

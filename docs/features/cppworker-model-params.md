@@ -118,7 +118,7 @@ The profile lives in `config.json` under the `llamaCppModelProfiles` key:
 - `contextLength` ∈ `[256, 262144]`. 256K is the ceiling for gemma-4 (native 262144).
 - `contextLength = 0` in a profile is **not allowed**.
 - `batchSize < 1` — error (if set).
-- `numGpuLayers < -1` — error.
+- `numGpuLayers < -2` — error (`-2` = auto by memfit, `-1` = all layers).
 
 ---
 

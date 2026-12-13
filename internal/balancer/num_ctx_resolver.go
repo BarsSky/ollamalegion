@@ -1150,8 +1150,12 @@ func ValidateProfile(p types.LlamaCppModelProfile) error {
 	if p.BatchSize != 0 && p.BatchSize < 1 {
 		return fmt.Errorf("batchSize must be >= 1, got %d", p.BatchSize)
 	}
-	if p.NumGPULayers < -1 {
-		return fmt.Errorf("numGpuLayers must be >= -1 (-1 = all layers), got %d", p.NumGPULayers)
+	// R884: -2 = AUTO (число слоёв считает memfit по свободной памяти). Значение
+	// уже обещано UI (поле принимает min=-2) и docs/operations/model-8gb, но
+	// валидация его отвергала: оператор не мог выбрать AUTO в профиле и оставался
+	// на статическом числе, которое не видит VRAM донора (живой дефект 30/64).
+	if p.NumGPULayers < -2 {
+		return fmt.Errorf("numGpuLayers must be >= -2 (-2 = auto, -1 = all layers), got %d", p.NumGPULayers)
 	}
 	// R861: расширенные параметры llama.cpp. Ошибка сохранения профиля лучше,
 	// чем профиль, который молча не применится при следующей загрузке: значения

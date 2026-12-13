@@ -21,6 +21,9 @@ func TestResolveFamilies(t *testing.T) {
 	}{
 		{"Qwen3.8-27B-UD-Q4_K_M", "qwen", 3, Supported},
 		{"qwen3.8:latest", "qwen", 3, Supported},
+		{"Qwen4-35B-A3B", "qwen", 4, Supported},
+		{"Inkling-2-Mini", "inkling", 2, Supported},
+		{"inkling", "inkling", 0, Supported},
 		{"qwen-2.5-coder-32b", "qwen", 2, Supported},
 		{"gemma-4-E4B-it-Q4_K_M", "gemma", 4, Supported},
 		{"gemma-2-9b-it", "gemma", 2, Supported},
@@ -62,7 +65,8 @@ func TestResolveFamilies(t *testing.T) {
 // отказ, а НЕ молча испорченный ответ.
 func TestUnsupportedVersionIsExplicit(t *testing.T) {
 	cases := []struct{ model, wantFamily string }{
-		{"qwen4.0-70b", "qwen"},
+		{"qwen5.0-70b", "qwen"},
+		{"Inkling-3-Mini", "inkling"},
 		{"gemma-5-27b", "gemma"},
 		{"llama-4-scout", "llama3"},
 	}
@@ -107,17 +111,17 @@ func TestUnknownFamilyNeverRefused(t *testing.T) {
 // поэтому проверяем и порт, и диапазон версий, и само слово «конвертация».
 func TestRefusalTextNamesPortAndRange(t *testing.T) {
 	const openAIPort = 18079
-	res := Resolve("qwen4.0-70b", Meta{})
-	txt := RefusalText("qwen4.0-70b", res, openAIPort)
+	res := Resolve("qwen5.0-70b", Meta{})
+	txt := RefusalText("qwen5.0-70b", res, openAIPort)
 
-	for _, want := range []string{"qwen4.0-70b", "qwen", "не поддерживается", "Ollama API", "18079", "как есть"} {
+	for _, want := range []string{"qwen5.0-70b", "qwen", "не поддерживается", "Ollama API", "18079", "как есть"} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("текст отказа не содержит %q: %s", want, txt)
 		}
 	}
 	// Диапазон поддержанных версий обязан быть в тексте: оператор должен
 	// понимать, какую версию взять вместо этой.
-	if !strings.Contains(txt, "3") {
+	if !strings.Contains(txt, "4") {
 		t.Errorf("текст отказа не содержит диапазон версий: %s", txt)
 	}
 }
@@ -129,6 +133,8 @@ func TestStopStringsPreservePreviousBehaviour(t *testing.T) {
 		"gemma-4-E4B-it-Q4_K_M": {"<start_of_turn>user", "<start_of_turn>model"},
 		"gemma-2-9b-it":         {"<end_of_turn>", "<start_of_turn>user", "<start_of_turn>model"},
 		"qwen3.8-27b":           {"<|im_start|>system", "<|im_start|>user"},
+		"qwen4-35b":             {"<|im_start|>system", "<|im_start|>user"},
+		"inkling-2-mini":        {"<|message_user|>", "<|message_system|>", "<|message_tool|>"},
 		"llama-3.1-8b":          {"<|end|>", "<|user|>", "<|assistant|>"},
 		"unknown-model":         {"<|end|>", "<|user|>", "<|assistant|>"},
 	}
@@ -192,6 +198,12 @@ func TestServiceMarkersForKnownFamilies(t *testing.T) {
 	if !containsStr(gemma, "<end_of_turn>") {
 		t.Errorf("метки gemma не содержат <end_of_turn>: %v", gemma)
 	}
+	inkling := ServiceMarkersFor("Inkling-2-Mini")
+	for _, want := range []string{"<|end_message|>", "<|content_thinking|>", "<|message_user|>"} {
+		if !containsStr(inkling, want) {
+			t.Errorf("метки inkling не содержат %q: %v", want, inkling)
+		}
+	}
 	// generic честно не притворяется, что знает диалект.
 	if got := ServiceMarkersFor("unknown-model"); len(got) != 0 {
 		t.Errorf("generic вернул метки %v, want пусто", got)
@@ -202,12 +214,14 @@ func TestServiceMarkersForKnownFamilies(t *testing.T) {
 // детектор больше не держал собственный список семейств.
 func TestCapabilitiesForTextForm(t *testing.T) {
 	cases := map[string]string{
-		"qwen3.8-27b":   "tool_calls_marker",
-		"gemma-4-E4B":   "tool_code",
-		"llama-3.1-8b":  "python_tag",
-		"hermes-3-8b":   "hermes",
-		"mistral-nemo":  "tool_calls_marker",
-		"unknown-model": "",
+		"qwen3.8-27b":    "tool_calls_marker",
+		"qwen4-35b":      "tool_code",
+		"inkling-2-mini": "",
+		"gemma-4-E4B":    "tool_code",
+		"llama-3.1-8b":   "python_tag",
+		"hermes-3-8b":    "hermes",
+		"mistral-nemo":   "tool_calls_marker",
+		"unknown-model":  "",
 	}
 	for model, want := range cases {
 		res := Resolve(model, Meta{})

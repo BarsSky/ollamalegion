@@ -1226,6 +1226,17 @@ fields.
 > different value (for example, 30) — the behavior will change: now the config
 > wins. Check the "Default settings" block before the first load of a new model.
 
+**R884/R885 (2026-12-12): layers and a busy donor.** A positive
+`numGpuLayers` in "default settings" is a local-only pick, not a layout cap: when
+sharding is active the balancer sends `-2` (AUTO) to the worker and memfit chooses
+the layer count from the actual memory of master and donor. An explicit
+`gpuLayers` in the request or in the profile of that SPECIFIC model still wins.
+Profiles now accept `-2` (AUTO) and `-1` (all layers). Also: a busy donor
+rpc-server does not accept a TCP probe and reports `listening=false`, but if the
+master's `device_layers` contains layers on that node, the layout stays enabled
+(previously the guard disabled it right after a successful load and the next load
+went local — 31/64).
+
 ### 7.4 Why a regular Cline request "did not go through" (R83, 2026-09-30)
 
 The symptom on the local stand (RTX 3070 8 GB, gemma-4, `parallel=2`): a regular

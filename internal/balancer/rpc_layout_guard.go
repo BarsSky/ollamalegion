@@ -386,6 +386,22 @@ func (p *Proxy) EnsureRPCLayout(backendID string) (degraded bool, reason string)
 	// ВАЖНО: гейт перед генерацией (checkRPCNodesForInference) кэш НЕ использует —
 	// там нужна правда сейчас, и это закреплено тестом-сторожем.
 	alive, dead := probeRPCNodes(p.rpcProbeCachedFn(), wanted)
+	// R885: занятый донор не принимает TCP-пробу (rpc-server держит одно
+	// соединение), но факт device_layers доказывает, что он исполняет слои.
+	// Без этой поправки гард сразу после успешной загрузки гасил rpcEnabled, и
+	// следующая загрузка шла локально (живой дефект 31/64).
+	actualDonorLayers := p.activeDonorLayersR885(backendID)
+	if busy := busyDonorsFromActualR885(wanted, actualDonorLayers, alive); len(busy) > 0 {
+		alive = append(alive, busy...)
+		dead = withoutServers(dead, busy)
+		if changedR813("layout_busy_alive:"+backendID, busyDonorFingerprintR885(busy, actualDonorLayers)) {
+			logger.Get().Infow("R885: донор не отвечает на TCP-пробу, но исполняет слои — раскладка остаётся включённой",
+				"backend", backendID, "busy_servers", busy,
+				"layers", busyDonorFingerprintR885(busy, actualDonorLayers),
+				"note", "занятый rpc-server обслуживает одно соединение и не принимает пробу; "+
+					"факт слоёв device_layers главнее пробы")
+		}
+	}
 	if len(wanted) > 0 && len(alive) == 0 {
 		reason = i18n.T("balancer.rpc_layout.nodes_unreachable",
 			strings.Join(dead, ", "))
@@ -497,7 +513,14 @@ func (p *Proxy) setLayoutReason(backendID, reason string) {
 // Зачем предел. Зависшая загрузка (эмуляция, мёртвый узел, долгий диск) не должна
 // оставлять раскладку в прежнем составе навсегда: поллер помечает загрузку
 // устаревшей за 300 с, и после этого смена состава обязана пройти.
-const rpcLayoutFreezeMaxR870 = 5 * time.Minute
+//
+// R886 (2026-12-12): предел поднят с 5 до 30 минут. Живой стенд: донор отдаёт
+// веса по каналу ~31 Мбит/с, полная загрузка 65/65 занимает больше 5 минут.
+// Прежний предел срабатывал ПОСРЕДИ честной загрузки, гард отправлял
+// rpcEnabled=false, и загрузка либо падала, либо теряла донора — следующий ход
+// шёл локально (31/64). 30 минут покрывают медленный, но живой канал; зависшая
+// загрузка всё равно снимается штатным таймаутом загрузки/статусом поллера.
+const rpcLayoutFreezeMaxR870 = 30 * time.Minute
 
 // rpcLayoutDeferredReasonR870 — текст причины для API/WebUI.
 const rpcLayoutDeferredReasonR870 = "смена раскладки отложена: на узле грузится модель (R870)"

@@ -357,6 +357,158 @@ const MonitorBackends = (() => {
         return '<div style="font-size:var(--font-size-xs);color:var(--text-muted)">' + MA.esc(text) + '</div>';
     }
 
+    // ===== R883 (2026-12-12): «последний известный» вклад узлов и слои донора =====
+    //
+    // ЖИВОЙ СИМПТОМ ПОСЛЕ R881g. Monitor показывал remote_free=0 у загруженной
+    // модели, и это читалось как «у донора 0 памяти». Ноль здесь ОЖИДАЕМ: пока
+    // rpc-server донора занят генерацией, живой замер его VRAM невозможен
+    // (R881g). Но последний ИЗМЕРЕННЫЙ снимок у балансера есть (R348 →
+    // rpcRemoteLastKnown в /api/v1/cluster), и показать его надо отдельной
+    // строкой С ВОЗРАСТОМ: «последний замер 12 min ago» — это не текущая
+    // ёмкость, и выдавать его за живые данные нельзя (R132: протухшее не
+    // принимаем за текущее).
+    //
+    // Если снимка нет — пишем явное «нет данных», а не 0: ноль в панели читался
+    // как «у донора нет памяти», хотя донора могли вообще не измерять.
+    //
+    // Эти строки — ТОЛЬКО ПОКАЗ. Решения о загрузке/раскладке принимаются по
+    // живым vramRemote*/availableVramMb; сюда они не попадают.
+    function t883(key, fallback, params) {
+        var i18n = (typeof window !== 'undefined') ? window.I18N : null;
+        if (i18n && typeof i18n.t === 'function') {
+            var s = i18n.t(key, params);
+            if (s && s !== key) return s;
+        }
+        if (!params) return fallback;
+        return String(fallback).replace(/\{(\w+)\}/g, function (all, name) {
+            return Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : all;
+        });
+    }
+
+    // esc883 — экранирование на момент ВЫЗОВА: в браузере модуль объявлен
+    // top-level const и загружается раньше state.js (MA ещё пуст), поэтому
+    // берём window.MonitorApp.esc, а не снимок MA.
+    function esc883(s) {
+        var app = (typeof window !== 'undefined' && window.MonitorApp) || MA || {};
+        return (app && typeof app.esc === 'function') ? app.esc(s) : String(s == null ? '' : s);
+    }
+
+    // llamaCppOf883 — блок метрик llama.cpp (cluster state: llamaCpp, но
+    // принимаем и snake_case: старые/альтернативные источники не должны
+    // оставлять панель без цифр).
+    function llamaCppOf883(b) {
+        return (b && (b.llamaCpp || b.llama_cpp)) || {};
+    }
+
+    // lastKnownOf883 — снапшот R883 из cluster state: {freeMb,totalMb,nodes,ageSec,known}.
+    function lastKnownOf883(b) {
+        var lk = b && (b.rpcRemoteLastKnown || b.rpc_last_known);
+        return (lk && typeof lk === 'object') ? lk : null;
+    }
+
+    function gb883(mb) {
+        var n = Number(mb);
+        if (!isFinite(n) || n < 0) n = 0;
+        return (n / 1024).toFixed(1);
+    }
+
+    // ageText883 — «12 min ago» / «12 мин назад». Единицы — из общих ключей
+    // renderers.age_* (ими уже пользуется страница «Бэкенды», R348): второй
+    // словарь единиц разошёлся бы. just_now не получает «ago» — «только что
+    // назад» не по-русски и не по-английски.
+    function ageText883(sec) {
+        var s = Number(sec);
+        if (!isFinite(s) || s <= 0) return t883('renderers.age_just_now', 'только что');
+        var ago = t883('renderers.ago', 'назад');
+        if (s < 60) return Math.round(s) + ' ' + t883('renderers.age_sec', 'с') + ' ' + ago;
+        if (s < 3600) return Math.round(s / 60) + ' ' + t883('renderers.age_min', 'мин') + ' ' + ago;
+        return Math.round(s / 3600) + ' ' + t883('renderers.age_hour', 'ч') + ' ' + ago;
+    }
+
+    // rpcLastKnownNote — строка «rpc-last-known: 7.0 / 7.9 GB · 12 min ago».
+    //
+    // Рисуется ТОЛЬКО когда раскладка включена, а живого замера узлов нет
+    // (0/неизвестно). Живой замер не дублируем: если он есть, показывать рядом
+    // историю — значит предлагать оператору сравнить число с самим собой.
+    // Возраст приходит с сервера уже пересчитанным на чтении (cluster_state.go).
+    function rpcLastKnownNote(b) {
+        b = b || {};
+        var lc = llamaCppOf883(b);
+        var lk = lastKnownOf883(b);
+        var liveNodes = Number(lc.vramRemoteNodes != null ? lc.vramRemoteNodes : b.vramRemoteNodes) || 0;
+        var liveFree = Number(lc.vramRemoteFreeMb != null ? lc.vramRemoteFreeMb : b.vramRemoteFreeMb) || 0;
+        var liveAvailable = liveNodes > 0 && liveFree > 0;
+        var rpcOn = lc.rpcEnabled === true || liveNodes > 0 || !!(lk && lk.known === true);
+        if (!rpcOn || liveAvailable) return '';
+        var hint = esc883(t883('monitor.rpc.lastKnownHint',
+            'Последний ИЗМЕРЕННЫЙ вклад узлов раскладки (снимок). Это НЕ текущая ёмкость: ' +
+            'пока идёт генерация, живой замер VRAM донора невозможен, поэтому в решениях ' +
+            'о загрузке это число не участвует.'));
+        var label = esc883(t883('monitor.rpc.lastKnown', 'rpc-last-known'));
+        if (lk && lk.known === true) {
+            var freeMB = Number(lk.freeMb) || 0;
+            var totalMB = Number(lk.totalMb) || 0;
+            var nodes = Number(lk.nodes) || 0;
+            var size = gb883(freeMB) + (totalMB > 0 ? (' / ' + gb883(totalMB)) : '') + ' GB';
+            if (nodes > 0) {
+                hint += ' ' + esc883(nodes + ' ' + t883('monitor.rpc.nodes', 'узл.'));
+            }
+            return '<div class="rpc-last-known-note" title="' + hint + '" ' +
+                'style="font-size:var(--font-size-xs);color:var(--text-secondary);white-space:nowrap">' +
+                label + ': ' + size + ' · ' + esc883(ageText883(lk.ageSec)) +
+                '</div>';
+        }
+        // Снимка нет: явное «нет данных» вместо нуля (ноль читался как факт).
+        return '<div class="rpc-last-known-note rpc-last-known-none" title="' + hint + '" ' +
+            'style="font-size:var(--font-size-xs);color:var(--text-muted)">' +
+            esc883(t883('monitor.rpc.noData', 'rpc: нет данных о доноре')) + '</div>';
+    }
+
+    // donorLayersNote — «donor layers: 27 · модель 27 (мастер)».
+    //
+    // ЗАЧЕМ. Донор не держит собственных моделей, и в его строке был виден
+    // только вклад памяти; «донор простаивает» и «донор считает 27 слоёв»
+    // выглядели одинаково. Число берётся из donorServes (R877), а не из
+    // device_layers мастера в JS: разбор по узлам уже сделан на сервере.
+    //
+    // Known=false — метрик ещё нет: пишем «нет данных», а не «0 слоёв»
+    // (0 — законный факт: память раздаётся, но ни один слой не пришёл).
+    function donorLayersNote(b) {
+        b = b || {};
+        var ds = b.donorServes;
+        if (!ds || typeof ds !== 'object') return '';
+        var role = String(b.role || '').toLowerCase();
+        var hint = esc883(t883('monitor.donor.layersHint',
+            'Сколько слоёв этот донор реально исполняет для мастеров раскладки ' +
+            '(по device_layers). 0 = память раздаётся, но ни один слой не пришёл.'));
+        if (ds.known !== true) {
+            // Строку показываем только донору: мастеру «нет данных о доноре»
+            // ничего не сообщает и только засоряет строку.
+            if (role !== 'donor') return '';
+            return '<div class="donor-layers-note donor-layers-none" title="' + hint + '" ' +
+                'style="font-size:var(--font-size-xs);color:var(--text-muted)">' +
+                esc883(t883('monitor.donor.layersNone', 'слоёв у донора: нет данных')) + '</div>';
+        }
+        var total = Number(ds.totalLayers) || 0;
+        if (total <= 0 && role !== 'donor') return '';
+        var models = Array.isArray(ds.models) ? ds.models : [];
+        var parts = [];
+        models.slice(0, 2).forEach(function (m) {
+            if (!m) return;
+            var name = String(m.model || '');
+            var layers = Number(m.layers) || 0;
+            var master = m.backend ? (' (' + String(m.backend) + ')') : '';
+            parts.push(name + (layers > 0 ? ' ' + layers : '') + master);
+        });
+        var more = models.length > 2 ? (' +' + (models.length - 2)) : '';
+        var breakdown = parts.join(' · ') + more;
+        return '<div class="donor-layers-note" title="' + hint + '" ' +
+            'style="font-size:var(--font-size-xs);color:var(--text-secondary)">' +
+            esc883(t883('monitor.donor.layers', 'слоёв у донора')) + ': ' + total +
+            (breakdown ? ' · ' + esc883(breakdown) : '') +
+            '</div>';
+    }
+
     // ===== Sorting =====
     function sort(backends, column, asc) {
         currentSort = { column, asc };
@@ -554,7 +706,7 @@ const MonitorBackends = (() => {
         const moreModels = modelsSource.length > 3 ? (' +' + (modelsSource.length - 3)) : '';
 
         return `<tr data-backend="${MA.esc(b.id)}" title="${MA.esc(tooltip)}">
-            <td><strong>${MA.esc(b.id)}</strong> ${hasAgent}${imageBadges}${typeBadge}${roleSelect(b)}${rpcNodeBadge(b)}${vramRemoteSourceNote(b)}</td>
+            <td><strong>${MA.esc(b.id)}</strong> ${hasAgent}${imageBadges}${typeBadge}${roleSelect(b)}${rpcNodeBadge(b)}${vramRemoteSourceNote(b)}${rpcLastKnownNote(b)}${donorLayersNote(b)}</td>
             <td><span class="badge ${scs}">${b.status}</span></td>
             <td>${bar(gu)} ${gu.toFixed(0)}%</td>
             <td>${bar(vu)} ${vu.toFixed(0)}%${vramWindowNote(b)}</td>
@@ -725,6 +877,9 @@ const MonitorBackends = (() => {
         // R133: состояние узла раскладки и источник вклада узлов — для тестов.
         rpcNodeBadge,
         vramRemoteSourceNote,
+        // R883: последний известный вклад узлов (с возрастом) и слои донора.
+        rpcLastKnownNote,
+        donorLayersNote,
         vramWindowNote,
         // R185: уведомление «архитектура не поддерживается» — для теста
         // (monitor-arch-r185.test.js).

@@ -29,8 +29,10 @@ package balancer
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
+	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -265,8 +267,20 @@ func (p *Proxy) donorServerAddrR862(b *types.Backend) string {
 	// R861: пока собственный узел донора не подтвердил running+listening,
 	// мастеру его адрес не отдаём. Иначе layout применяется, а первая
 	// генерация отменяется на TCP-гейте (живой архив 2026-12-07).
+	//
+	// R885: НО занятый rpc-server рапортует listening=false и не принимает
+	// TCP-пробу, хотя уже исполняет слои нашей модели (ggml-rpc держит одно
+	// соединение). Если факт слоёв на этом доноре есть — адрес обязан остаться,
+	// иначе гард гасит раскладку сразу после успешной загрузки, и следующая
+	// загрузка идёт локально (31/64, 34 слоя на CPU).
 	if running, listening, _, known := p.cppworkerRPCNode(b.ID); known && (!running || !listening) {
-		return ""
+		if layers := p.donorServingLayersR885(b.ID); layers <= 0 {
+			return ""
+		} else if changedR813("donor_busy_ready:"+b.ID, strconv.Itoa(layers)) {
+			logger.Get().Infow("R885: донор занят обслуживанием раскладки — адрес остаётся в составе, несмотря на listening=false",
+				"donor", b.ID, "layers", layers,
+				"note", "rpc-server обслуживает одно соединение; TCP-проба в это время не подключается")
+		}
 	}
 	// R171/R350: у ВНЕШНЕГО узла порт может быть не rpcNodePort; сообщённый
 	// адрес приоритетен, но проверяется (rpcNodeAddrResolved).

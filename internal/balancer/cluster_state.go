@@ -298,6 +298,27 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			metrics.LlamaCpp = *lm
 		}
 
+		// R883 (2026-12-12): снапшот «последнего известного» вклада узлов и картина
+		// «сколько слоёв держит донор» — для Monitor, а не для решений.
+		//
+		// Живой симптом после R881g: у загруженной модели Monitor показывал
+		// remote_free=0, и это читалось как «у донора 0 памяти». Ноль ожидаем —
+		// rpc-server донора занят, живой замер невозможен, — но последний
+		// измеренный снимок в метриках ЕСТЬ (vramRemoteLastKnown*, R348), и панель
+		// обязана показать его с возрастом, не выдавая за живое. Возраст
+		// пересчитывается здесь, на чтении: от поллера приходит возраст на момент
+		// ЕГО ответа, а с тех пор могло пройти больше.
+		//
+		// Заполняется для КАЖДОГО бэкенда и БЕЗ агента (cppworker-типовой случай):
+		// SnapshotLlamaCppMetrics выше читает кэш поллера, а не push агента.
+		// Known=false — «снимка/метрик нет», а не «память донора 0».
+		pollAge := time.Duration(0)
+		if d, okPoll := p.metricsMgr.LlamaCppPollAge(id, state.Timestamp); okPoll {
+			pollAge = d
+		}
+		metrics.RpcRemoteLastKnown = rpcRemoteLastKnownR883(&metrics.LlamaCpp, pollAge)
+		metrics.DonorServes = donorServesFromR877R883(p.DonorServesR877(id))
+
 		// R119 (2026-10-15, пункт 4): происхождение параметров загрузки. Поллер
 		// cppworker про provenance не знает (это знание балансера: какой слой
 		// поставил значение), поэтому приписываем его здесь — тогда WebUI видит

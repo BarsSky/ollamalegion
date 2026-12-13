@@ -530,6 +530,18 @@ window.I18N_EN = {
   "monitor.layout.source_none": "sharding nodes were not measured",
   "monitor.layout.source_cache": "sharding nodes from the last measurement",
   "monitor.layout.source_probed": "sharding nodes measured",
+  // R883 (2026-12-12): the LAST MEASURED node contribution (a snapshot) and the
+  // donor's layers. A zero live vram_remote_* means "a live probe is impossible
+  // right now" (the donor's rpc-server is busy with generation, R881g), so the
+  // panel shows the snapshot with its age and, separately, how many layers the
+  // donor actually executes.
+  "monitor.rpc.lastKnown": "rpc-last-known",
+  "monitor.rpc.lastKnownHint": "The LAST MEASURED contribution of sharding nodes (a snapshot). This is NOT current capacity: while generation is running, a live VRAM probe of the donor is impossible, so this number never feeds load decisions.",
+  "monitor.rpc.noData": "rpc: no donor data",
+  "monitor.rpc.nodes": "node(s)",
+  "monitor.donor.layers": "donor layers",
+  "monitor.donor.layersNone": "donor layers: no data",
+  "monitor.donor.layersHint": "How many layers this donor actually executes for the sharding masters (from device_layers). 0 = memory is shared but no layer arrived.",
   "monitor.layout.localShort": "local",
   "monitor.layout.localTitle": "Sharding is not used — this machine does everything itself",
   "monitor.layout.titleOn": "Layers are split between the local GPU and the nodes",

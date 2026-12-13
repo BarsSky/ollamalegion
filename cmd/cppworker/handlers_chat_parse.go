@@ -336,14 +336,14 @@ func (x *toolsStreamRun) parseAttemptR867(
 		if x.parseDone {
 			*x.emittedLen = len(fullOutput)
 			return x.parseLast.ReasoningContent, x.parseLast.Content,
-				chatParseToolCallsR867(x.parseLast.ToolCalls),
+				chatParseToolCallsWithSchemaR887(x.parseLast.ToolCalls, tools),
 				strings.TrimSpace(x.parseLast.ReasoningContent) != "", false
 		}
 		if x.parseSess != nil {
 			if final, ok := x.finishParseR867(); ok {
 				*x.emittedLen = len(fullOutput)
 				return final.ReasoningContent, final.Content,
-					chatParseToolCallsR867(final.ToolCalls),
+					chatParseToolCallsWithSchemaR887(final.ToolCalls, tools),
 					strings.TrimSpace(final.ReasoningContent) != "", false
 			}
 		}
@@ -353,12 +353,24 @@ func (x *toolsStreamRun) parseAttemptR867(
 		if x.parseBroken && (x.parseContentLen > 0 || x.parseReasonLen > 0) {
 			*x.emittedLen = len(fullOutput)
 			return x.parseLast.ReasoningContent, x.parseLast.Content,
-				chatParseToolCallsR867(x.parseLast.ToolCalls),
+				chatParseToolCallsWithSchemaR887(x.parseLast.ToolCalls, tools),
 				strings.TrimSpace(x.parseLast.ReasoningContent) != "", false
 		}
 		x.parseActive = false
 	}
 	return splitToolsOutputR482(fullOutput, thinkOverride, tools)
+}
+
+// chatParseToolCallsWithSchemaR887 — структурный разбор + приведение аргументов
+// к схеме клиента. Раньше R867-путь отдавал calls клиенту без
+// coerceToolCallsToSchema: живой ответ после R887 содержал
+// commands: ["[\\"cmd\\"]"] и Cline не мог его выполнить. Текстовый путь
+// (splitToolsOutputR482 → parseToolCallsFromOutputWithTools) приведение уже
+// делал; теперь оба пути ведут себя одинаково.
+func chatParseToolCallsWithSchemaR887(
+	calls []bridge.ChatParseToolCall, tools []openAITool,
+) []openAIToolCall {
+	return coerceToolCallsToSchema(chatParseToolCallsR867(calls), tools)
 }
 
 // chatParseToolCallsR867 - вызовы парсера в формат OpenAI-совместимых вызовов

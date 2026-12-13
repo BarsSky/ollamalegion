@@ -1,4 +1,4 @@
-﻿# CppWorker: n_ctx, Per-Model Profiles, Ollama ↔ OpenAI Proxy
+# CppWorker: n_ctx, Per-Model Profiles, Ollama ↔ OpenAI Proxy
 
 > **Версия:** 2.0 (2026-06-22)  
 > **Связанные документы:** [`api.md`](../api/api.ru.md), [`runbook-tools.md`](../operations/runbook-tools.ru.md), [`audit-2026-06.md`](../../.cline/audit-2026-06.md), [`../.clinerules`](../../.clinerules) §3–4  
@@ -118,7 +118,7 @@
 - `contextLength` ∈ `[256, 262144]`. 256K — потолок для gemma-4 (native 262144).
 - `contextLength = 0` в профиле **недопустимо**.
 - `batchSize < 1` — ошибка (если задан).
-- `numGpuLayers < -1` — ошибка.
+- `numGpuLayers < -2` — ошибка (`-2` = auto по memfit, `-1` = все слои).
 
 ---
 

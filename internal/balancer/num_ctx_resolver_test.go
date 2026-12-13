@@ -498,11 +498,12 @@ func TestValidateProfile_BatchSize(t *testing.T) {
 }
 
 func TestValidateProfile_NumGpuLayers(t *testing.T) {
-	// -1 = все слои, ≥0 — допустимо, <-1 — ошибка
+	// R884: -2 = AUTO, -1 = все слои, ≥0 — допустимо, <-2 — ошибка.
+	assert.NoError(t, ValidateProfile(types.LlamaCppModelProfile{ContextLength: 4096, NumGPULayers: -2}))
 	assert.NoError(t, ValidateProfile(types.LlamaCppModelProfile{ContextLength: 4096, NumGPULayers: -1}))
 	assert.NoError(t, ValidateProfile(types.LlamaCppModelProfile{ContextLength: 4096, NumGPULayers: 0}))
 	assert.NoError(t, ValidateProfile(types.LlamaCppModelProfile{ContextLength: 4096, NumGPULayers: 100}))
-	err := ValidateProfile(types.LlamaCppModelProfile{ContextLength: 4096, NumGPULayers: -2})
+	err := ValidateProfile(types.LlamaCppModelProfile{ContextLength: 4096, NumGPULayers: -3})
 	require.Error(t, err)
 }
 

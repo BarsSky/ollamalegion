@@ -256,6 +256,61 @@ func expandStringifiedItemsR437(value interface{}) interface{} {
 	return out
 }
 
+// expandStringifiedStringItemsR887 — строки-JSON внутри массива строк → строки.
+//
+// ЖИВОЙ СЛУЧАЙ (Cline + Ternary-Bonsai, 2026-12-12). После инструкции R887
+// модель исправила PowerShell-команду, но вернула аргумент так:
+//
+//	{"commands": ["[\"& curl.exe …; Write-Output ''; …\"]"]}
+//
+// То есть в массив `commands` (items:string) попала СТРОКА с JSON-массивом.
+// Клиент выполнил бы литерал `["& curl…"]` вместо команды. Правило узкое:
+// раскрываем элемент, только если строка — валидный JSON-массив и КАЖДЫЙ его
+// элемент строка. JSON-массив объектов при items:string не трогаем (R437
+// обрабатывает обратный случай — items:object).
+func expandStringifiedStringItemsR887(value interface{}) interface{} {
+	arr, ok := value.([]interface{})
+	if !ok || len(arr) == 0 {
+		return value
+	}
+	changed := false
+	out := make([]interface{}, 0, len(arr))
+	for _, el := range arr {
+		s, isStr := el.(string)
+		if !isStr {
+			out = append(out, el)
+			continue
+		}
+		trimmed := strings.TrimSpace(s)
+		if len(trimmed) < 2 || trimmed[0] != '[' || !json.Valid([]byte(trimmed)) {
+			out = append(out, el)
+			continue
+		}
+		var parsed []interface{}
+		if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil || len(parsed) == 0 {
+			out = append(out, el)
+			continue
+		}
+		allStrings := true
+		for _, item := range parsed {
+			if _, okStr := item.(string); !okStr {
+				allStrings = false
+				break
+			}
+		}
+		if !allStrings {
+			out = append(out, el)
+			continue
+		}
+		out = append(out, parsed...)
+		changed = true
+	}
+	if !changed {
+		return value
+	}
+	return out
+}
+
 // flattenStringObjectsR435 — массив объектов-обёрток → массив строк.
 //
 // ЖИВОЙ СЛУЧАЙ (gemma-4 с нативной секцией инструментов, R434): при схеме
@@ -557,6 +612,11 @@ func coerceArgumentsValue(raw string, schema toolSchemaInfo, haveSchema bool) (s
 					if typ == "array" {
 						switch schema.paramItemsType(key) {
 						case "string":
+							// R887: массив, в котором лежит СТРОКА с JSON-массивом
+							// строк, → настоящий массив строк. Живой Cline-вызов:
+							// commands: ["[\"cmd1\",\"cmd2\"]"] — клиент не может
+							// выполнить такую команду.
+							v[key] = expandStringifiedStringItemsR887(v[key])
 							// R435: массив объектов-обёрток → массив строк.
 							v[key] = flattenStringObjectsR435(v[key])
 						case "object":

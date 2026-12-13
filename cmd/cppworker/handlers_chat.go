@@ -308,6 +308,44 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	defer cancelCleanup()
 	// R493-12a: ячейка «сколько ушло на загрузку модели» на этот запрос.
 	r = r.WithContext(withLoadScopeR493(r.Context()))
+	// R889: детерминированная трасса хода. Создаём после request_id и до любой
+	// сборки промпта; finish — отдельным defer, чтобы трасса осталась даже на
+	// раннем return (ошибка загрузки/декодирования уже прошла, но валидация
+	// модели/картинок — ещё нет).
+	turnTraceR889 := newTurnTraceR889(requestID, req.Model, "/api/chat", req.Messages)
+	r = r.WithContext(withTurnTraceR889(r.Context(), turnTraceR889))
+	defer traceFinishOnceR889(turnTraceR889, "")
+	turnTraceR889.Stage("request", "received", "ok",
+		"stream", req.Stream,
+		"messages", len(req.Messages),
+		"tools", len(req.Tools),
+		"tool_choice", strings.TrimSpace(string(req.ToolChoice)),
+		"n_ctx_option", req.Options.NumCtx,
+		"max_tokens", req.MaxTokens,
+		"num_predict", req.Options.NumPredict,
+	)
+	// R890: классификация хода. R891 добавляет ПРИМЕНЕНИЕ решения (clean reset /
+	// terminal) под отдельным флагом CPPWORKER_TURN_RESET. Классифицируем и при
+	// включённом R891, даже если shadow-режим R890 выключен: решение нужно.
+	effectiveMsgsR891 := req.Messages
+	var policyDecisionR890 turnPolicyDecisionR890
+	if turnPolicyModeR890() != turnPolicyOffR890 || turnResetModeR891() == turnResetOnR891 {
+		policyDecisionR890 = classifyTurnPolicyR890(req.Messages)
+		policyDecisionR890.Mode = turnPolicyModeR890()
+		recordTurnPolicyR890(turnTraceR889, policyDecisionR890, requestID)
+	}
+	if turnResetModeR891() == turnResetOnR891 {
+		resetMsgsR891, resetOutR891 := applyTurnResetR891(req.Messages, policyDecisionR890)
+		turnTraceR889.Stage("turn_reset", "decided", resetOutR891.Action, resetOutR891.fields()...)
+		logTurnResetR891(requestID, resetOutR891)
+		if resetOutR891.Terminal {
+			writeTerminalR891(w, r, req)
+			return
+		}
+		if resetOutR891.Action != resetActionNoneR891 {
+			effectiveMsgsR891 = resetMsgsR891
+		}
+	}
 	logger.Get().Debugw("handleChat: cancel tracking enabled",
 		"request_id", requestID, "model", req.Model, "user_id", userID)
 
@@ -344,7 +382,9 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// уходят в сборку промпта (promptOpts.Tools) и сначала пробуются в самом chat
 	// template; текстовая преамбула добавляется только если шаблон их не отрисовал.
 	toolsEnabled := len(req.Tools) > 0 && !toolsDisabledByChoice(req.ToolChoice)
-	msgs := req.Messages
+	// R891: в шаблон уходит либо исходная история, либо clean reset/continuation.
+	// req.Messages оставляем исходным для request-дампа и аудита.
+	msgs := effectiveMsgsR891
 
 	// Собираем prompt через GGUF chat template (если доступен)
 	// ApplyChatTemplate использует tokenizer.chat_template из GGUF метаданных,
@@ -356,6 +396,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	promptOpts := chatPromptOptions{
 		JSONMode:   formatWantsJSON(req.Format),
 		JSONSchema: jsonSchemaText(req.Format),
+		Trace:      turnTraceR889,
 	}
 	// R434 (2026-11-05): инструменты передаём В СБОРКУ ПРОМПТА, а не вставляем в
 	// system заранее: решение «шаблон нарисовал секцию инструментов сам» или
@@ -416,6 +457,47 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	genReq := buildGenerateRequestFromChat(req, prompt)
 
 	params := buildGenerationParams(genReq)
+	// R891: на нативном /api/chat, в отличие от OpenAI-пути, политика
+	// tool-followup greedy раньше не применялась. На ходе с результатом
+	// инструмента включаем её и здесь: это не «лечение цикла», а корректность
+	// сэмплинга (R248).
+	toolFollowupGreedyR891 := false
+	if toolsEnabled && hasToolResultForLastCall(msgs) {
+		toolFollowupGreedyR891 = applyToolFollowupDeterminism(msgs, &params, req.Temperature != nil)
+		if toolFollowupGreedyR891 {
+			logger.Get().Infow("tool follow-up: greedy for determinism (native /api/chat)",
+				"model", req.Model, "request_id", requestID,
+				"temperature", params.Temperature, "top_p", params.TopP, "top_k", params.TopK)
+		}
+	}
+	// R891 (диагностика): Cline шлёт options.temperature=0, верхнего поля нет.
+	// Нативный normalizeGenerateRequest трактует 0 как «не задано» → в params
+	// попадает default 0.7. Пишем это в трассу, чтобы не выяснять по коду.
+	tempSourceR891 := "default"
+	if req.Temperature != nil {
+		tempSourceR891 = "request_top_level"
+	} else if req.Options.Temperature != 0 {
+		tempSourceR891 = "options_nonzero"
+	}
+	turnTraceR889.Stage("sampling", "resolved", "ok",
+		"temperature", params.Temperature,
+		"top_p", params.TopP,
+		"top_k", params.TopK,
+		"repeat_penalty", params.RepeatPenalty,
+		"seed", params.Seed,
+		"options_temperature", req.Options.Temperature,
+		"options_top_p", req.Options.TopP,
+		"top_level_temperature_set", req.Temperature != nil,
+		"temperature_source", tempSourceR891,
+		"tool_result_for_last_call", hasToolResultForLastCall(msgs),
+		"tool_followup_greedy", toolFollowupGreedyR891,
+		"tool_followup_policy", func() string {
+			if toolFollowupGreedyR891 {
+				return "native:greedy_applied"
+			}
+			return "native:not_applied"
+		}(),
+	)
 	// Round 6 #6: прокидываем HasTools=true чтобы увеличить резерв токенов
 	// под tools-prompt в n_ctx clamp (для Ollama-пути), как и в Round 4 для
 	// OpenAI handlers. Без этого tools-запросы получают 1024 токен резерва →
@@ -469,6 +551,17 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = adjustedNPredict
 	SetContextWarningHeader(w, warning)
+	turnTraceR889.Stage("prompt", "built", "ok",
+		"prompt_chars", len(prompt),
+		"input_messages", len(msgs),
+		"tools_enabled", toolsEnabled,
+		"tools", len(req.Tools),
+		"json_mode", promptOpts.JSONMode,
+		"n_predict", params.NPredict,
+		"n_ctx_warning", warning.NCtx,
+		"prompt_tokens_warning", warning.PromptTokens,
+		"used_pct", int(warning.UsedPercent),
+	)
 
 	// R65d (2026-09-20): применяем keep_alive, как это делает /api/generate
 	// (handlers_generate.go:353-355). До R65d /api/chat не принимал keep_alive
@@ -497,6 +590,16 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	dispatchPathR889 := "buffered"
+	if req.Stream {
+		dispatchPathR889 = "text_stream"
+		if toolsEnabled || promptOpts.JSONMode {
+			dispatchPathR889 = "tools_stream"
+		}
+	}
+	turnTraceR889.Stage("dispatch", "selected", "ok",
+		"path", dispatchPathR889, "stream", req.Stream,
+		"tools", toolsEnabled, "json_mode", promptOpts.JSONMode)
 	if req.Stream {
 		// При stream=true && tools!=[] стримим токены как обычно, но накапливаем
 		// полный output параллельно. После завершения генерации проверяем tool_calls
@@ -1384,6 +1487,36 @@ func finishChatStream(in *chatStreamFinish) {
 		"stream_bytes", traceBytesR477,
 		"stream_sha256", traceSHAR477,
 	)
+	if tr := turnTraceFromContextR889(r.Context()); tr != nil {
+		outcomeR889 := "text"
+		if len(doneContent) == 0 && snapStreamR477.BytesWritten == 0 {
+			outcomeR889 = "empty"
+		}
+		// R892: те же раздельные prefill/generation/load тайминги, что на
+		// tools-пути; без них обычный /api/chat (OpenWebUI, E2-матрица) не
+		// даёт отличить prefill от генерации.
+		loadDurR892 := loadDurationNsR493(r.Context())
+		timingR892 := map[string]interface{}{
+			"total_duration":       evalNs,
+			"load_duration":        loadDurR892,
+			"prompt_eval_count":    promptTokens,
+			"prompt_eval_duration": promptEvalNs,
+			"eval_count":           generatedTokens,
+			"eval_duration":        evalNs - promptEvalNs,
+		}
+		fieldsR889 := []interface{}{
+			"content_len", len(doneContent),
+			"thinking_len", snapR320.ReasoningChars,
+			"done_reason", fmt.Sprint(doneReason),
+			"generated_tokens", generatedTokens,
+			"n_predict", in.params.NPredict,
+			"streamed_bytes", snapStreamR477.BytesWritten,
+			"stream_chunks", chunksR477,
+		}
+		fieldsR889 = append(fieldsR889, traceTimingFieldsR892(timingR892)...)
+		tr.Stage("response", "summary", outcomeR889, fieldsR889...)
+		tr.Finish(outcomeR889)
+	}
 	doneChunk := map[string]interface{}{
 		"model":                in.modelName,
 		"created_at":           in.createdAt,
@@ -1420,6 +1553,7 @@ type toolsStreamRun struct {
 	// сначала указатели/интерфейсы/функции, затем строки, значение params и флаги.
 	ctx                context.Context
 	w                  http.ResponseWriter
+	trace              *TurnTraceR889
 	parseSess          chatParseSessionR867
 	firstTokenAt       *int64
 	holdReleasedAt     *time.Time
@@ -1488,6 +1622,16 @@ type toolsStreamRun struct {
 	parseEmitted int
 	// parseMarkupAt - байтовая позиция маркера в content (0 = с начала).
 	parseMarkupAt int
+	// R883: сработал предохранитель цикла инструментов (R776). Ход отдан
+	// обычным ТЕКСТОВЫМ ответом: пояснение ушло content-дельтой, финальный кадр
+	// пуст, tool_calls нет; done_reason считается резолвером R320/R394 (stop,
+	// если ход действительно закончен, length — если генерация оборвалась).
+	// Поля нужны сводке хода: по ним случай находится одной строкой, без
+	// скриншота клиента.
+	toolLoopTripped     bool
+	toolLoopSignature   string
+	toolLoopRepeatCount int
+	toolLoopMessage     string
 }
 
 // startToolsStreamGeneration — начало tools-стрима (R527): дельты content и

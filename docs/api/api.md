@@ -282,7 +282,7 @@ curl -X POST http://localhost:18081/api/v1/cppworker/model-profiles/gemma-4-E4B-
   -d '{ "contextLength": 65536 }'
 ```
 
-**Profile validation:** `contextLength` ∈ `[256, 262144]` (256K is the native max for gemma-4), `batchSize >= 1`, `numGpuLayers >= -1` (`-1` = all layers).
+**Profile validation:** `contextLength` ∈ `[256, 262144]` (256K is the native max for gemma-4), `batchSize >= 1`, `numGpuLayers >= -2` (`-2` = auto by memfit, `-1` = all layers).
 
 ### CppWorker: Admin / Diagnostics API
 
@@ -897,6 +897,14 @@ Get cluster state information.
   ]
 }
 ```
+
+R883: each backend also carries `rpcRemoteLastKnown`
+(`freeMb`, `totalMb`, `nodes`, `ageSec`, `known`) and `donorServes`
+(`totalLayers`, `models[] {model, backend, layers}`, `known`). These are
+**display-only**: the live `llamaCpp.vramRemote*` values are not replaced by the
+snapshot and remain the only source for load/placement decisions. `known=false`
+means "no snapshot/metrics", not "donor memory is 0"; `ageSec` is the snapshot
+age recomputed at read time (worker-reported age + time since the last poll).
 
 ---
 

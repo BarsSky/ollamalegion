@@ -150,6 +150,7 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		params:             params,
 		w:                  w,
 		ctx:                ctx,
+		trace:              turnTraceFromContextR889(ctx),
 		modelName:          modelName,
 		createdAt:          createdAt,
 		prompt:             prompt,
@@ -176,6 +177,15 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		holdReleaseReason: &holdReleaseReason,
 		streamContent:     streamContent,
 		reasoningEcho:     reasoningEcho,
+	}
+	if run.trace != nil {
+		run.trace.Stage("generation", "started", "ok",
+			"stream_content", streamContent,
+			"reasoning_echo", reasoningEcho,
+			"tools", len(tools),
+			"prompt_chars", len(prompt),
+			"n_predict", params.NPredict,
+		)
 	}
 	// R867: сессия структурного разбора открывается ДО генерации: callback
 	// кормит её токенами по мере поступления. Недоступна (нет шаблона,
@@ -845,6 +855,88 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		}
 	}
 
+	// R883 (2026-12-12): РЕШЕНИЕ О ЦИКЛЕ — ДО ПЕРВОЙ ФИНАЛЬНОЙ ДЕЛЬТЫ.
+	//
+	// ЖИВОЙ ДЕФЕКТ. Предохранитель R776 срабатывал уже ПОСЛЕ того, как видимая
+	// проза ушла клиенту дельтами, и подставлял пояснение в content ФИНАЛЬНОГО
+	// кадра. Клиент получал два разных представления одного хода: текстовые
+	// дельты без пояснения и финальный кадр с ДРУГИМ текстом. Cline в этом
+	// случае рвёт ход «text part <id> not found» — ровно тот симптом, ради
+	// которого R873 уже логировал источник ответа.
+	//
+	// ПРАВИЛО. Сначала считаем вызовы и решаем судьбу хода; только потом
+	// отдаём хвост удержания и строим финальный кадр. При срабатывании ход
+	// целиком становится ОБЫЧНЫМ ТЕКСТОВЫМ ответом: пояснение уходит
+	// content-дельтой (см. ниже), финальный кадр — пустой content без
+	// tool_calls, а done_reason считает тот же резолвер R320/R394. Ни один
+	// канал не смешивается.
+	loopTripMessage := ""
+	loopTripSignature := ""
+	loopTripCount := 0
+	loopLimit := toolLoopLimitR776()
+	if run.trace != nil {
+		run.trace.Stage("loop_guard", "input", "ok",
+			"tool_calls", len(toolCalls), "limit", loopLimit)
+	}
+	// R891: output-aware предохранение. Если те же аргументы повторяются, но
+	// наблюдения РАЗНЫЕ (легитимный polling), R776 не должен их останавливать.
+	// Это ровно тот случай, на который Cline/OpenHands сделали детектор
+	// output-aware: одинаковый аргумент при меняющемся выводе — не цикл.
+	allowLoopTrip := true
+	if turnResetModeR891() == turnResetOnR891 && len(toolCalls) > 0 {
+		histStats := analyzeHistoryR889(msgs)
+		// Если среди повторных аргументов уже были РАЗНЫЕ наблюдения
+		// (MaxObservedRepeat < MaxRepeat) и текущий вызов довёл бы счётчик до
+		// предела — это polling, а не цикл. При одинаковых наблюдениях guard
+		// работает как раньше.
+		if outputAwarePollingR891(histStats, loopLimit) {
+			allowLoopTrip = false
+			if run.trace != nil {
+				run.trace.Stage("loop_guard", "polling_skip", "ok",
+					"tool_calls", len(toolCalls), "limit", loopLimit,
+					"call_repeat", histStats.MaxRepeat,
+					"observed_repeat", histStats.MaxObservedRepeat,
+				)
+			}
+		}
+	}
+	if len(toolCalls) > 0 && !allowLoopTrip {
+		// Оставляем вызовы как есть: это не цикл, а меняющееся наблюдение.
+		// Ниже guard-ветка не выполняется.
+	}
+	if len(toolCalls) > 0 && allowLoopTrip {
+		if kept, trip, count := applyToolLoopGuardR776(modelName, ollamaToolCallsFromOpenAI(toolCalls)); trip != "" {
+			if run.trace != nil {
+				run.trace.Stage("loop_guard", "trip", "trip",
+					"signature", trip, "repeat_count", count, "limit", toolLoopLimitR776(),
+					"kept_calls", len(kept), "tool_calls_before", len(toolCalls),
+					"emitted_len", emittedLen, "streamed_content_bytes", streamedBytes,
+				)
+			}
+			loopTripMessage = toolLoopTripMessageR776(trip, count)
+			loopTripSignature, loopTripCount = trip, count
+			run.toolLoopTripped = true
+			run.toolLoopSignature = trip
+			run.toolLoopRepeatCount = count
+			run.toolLoopMessage = loopTripMessage
+			logger.Get().Warnw("R776: инструмент вызывается повторно с теми же аргументами — цикл остановлен",
+				"model", modelName, "path", "/api/chat", "request_id", getRequestID(r),
+				"signature", trip, "repeat_count", count,
+				"kept_calls", len(kept), "switch", "CPPWORKER_TOOL_LOOP_LIMIT",
+				// R883: поток к этому моменту уже мог отдать прозу — она остаётся
+				// ТЕКСТОМ, а пояснение добавляется в тот же канал дельтой.
+				"emitted_len", emittedLen, "streamed_content_bytes", streamedBytes,
+				"explanation_len", len(loopTripMessage))
+			recordWorkerEventR483(r, "/api/chat", "tool_loop_breaker",
+				fmt.Sprintf("signature=%s repeat_count=%d emitted_len=%d streamed_content_bytes=%d",
+					trip, count, emittedLen, streamedBytes))
+			toolCalls = nil
+		} else if run.trace != nil {
+			run.trace.Stage("loop_guard", "checked", "pass",
+				"tool_calls", len(toolCalls), "limit", toolLoopLimitR776())
+		}
+	}
+
 	// R248 (2026-10-27): доехать хвост удержания.
 	//
 	// Живой симптом у Cline: текст ответа заканчивается посреди фразы, а следом
@@ -860,7 +952,10 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// её середине уже не находит начала маркера и отдаёт обрывок
 	// (`es/seal-probe.txt`, `</parameter>`) как «прозу». Именно этим каналом
 	// живой Cline получил в content тело вызова и сохранил его в историю.
-	if !run.contentSealed && len(toolCalls) > 0 && emittedLen > 0 && emittedLen < len(fullOutput) {
+	// R883: при срабатывании предохранителя этот добор не нужен — прозу из
+	// удержания и пояснение отдаёт отдельная ветка ниже (одним текстовым
+	// каналом), а тело остановленного вызова в content не попадает.
+	if loopTripMessage == "" && !run.contentSealed && len(toolCalls) > 0 && emittedLen > 0 && emittedLen < len(fullOutput) {
 		// R429 (2026-11-04): добор берёт ТОЛЬКО прозу ДО разметки вызова.
 		//
 		// Живой дефект (gemma-4 + Cline, сборка R428): вызов распознан
@@ -886,29 +981,6 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		emittedLen = callStart
 	}
 
-	// R776 (2026-11-26): ПРЕДОХРАНИТЕЛЬ ЦИКЛА ИНСТРУМЕНТОВ.
-	//
-	// Живая жалоба «зацикливание и повторение»: модель подряд вызывает один и тот
-	// же инструмент с теми же аргументами, получает тот же результат и вызывает
-	// снова — ход не кончается, история клиента растёт. Существующие механизмы
-	// считают «слабые ходы» (R496) и повторы запросов (R758/R765), но не
-	// одинаковые ВЫЗОВЫ. Здесь: третий одинаковый вызов подряд (настраивается
-	// CPPWORKER_TOOL_LOOP_LIMIT, 0 — выключить) НЕ отдаётся клиенту, а вместо
-	// вызова модель получает видимый ответ с объяснением, что вызов повторяется.
-	// Рвём не стрим и не ошибкой: для клиента это обычный done=true ответ, он не
-	// уходит в recovery-цикл, а пользователь видит причину.
-	if len(toolCalls) > 0 {
-		if kept, trip, count := applyToolLoopGuardR776(modelName, ollamaToolCallsFromOpenAI(toolCalls)); trip != "" {
-			logger.Get().Warnw("R776: инструмент вызывается повторно с теми же аргументами — цикл остановлен",
-				"model", modelName, "signature", trip, "repeat_count", count,
-				"kept_calls", len(kept), "switch", "CPPWORKER_TOOL_LOOP_LIMIT")
-			recordWorkerEventR483(r, "/api/chat", "tool_loop_breaker",
-				fmt.Sprintf("signature=%s repeat_count=%d", trip, count))
-			toolCalls = nil
-			outputForParse = toolLoopTripMessageR776(trip, count)
-		}
-	}
-
 	finalChunk := map[string]interface{}{
 		"model":                modelName,
 		"created_at":           createdAt,
@@ -922,7 +994,63 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		"eval_duration":        totalNs - promptEvalNsTools,
 	}
 
+	// R883: предохранитель цикла сработал — ход отдаётся ОДНИМ каналом.
+	//
+	// Пояснение уходит content-дельтой, чтобы весь ход был ОДНИМ текстом.
+	// Финальный кадр с ДРУГИМ текстом балансер не вычищает: R279 сохраняет
+	// несовпавший остаток (потерять реальный текст хуже, чем показать дубль), и
+	// клиент получает два текста одного хода — именно это Cline и не может
+	// привязать («text part … not found»). Поэтому финал пуст, а пояснение
+	// доезжает дельтой; клиент, складывающий чанки, не увидит его дважды.
+	//
+	// Даже при CPPWORKER_TOOLS_STREAM_CONTENT=false пояснение и проза перед
+	// остановленным вызовом идут дельтами: это единственный канал, которым ход
+	// остаётся обычным текстовым ответом, а не смесью «дельта + другой финал».
+	//
+	// tool_calls не отдаются вовсе: смешивать остановленный вызов с текстом —
+	// то же нарушение правила «либо валидный вызов, либо текст» (R883).
+	if loopTripMessage != "" {
+		// Сначала доезжает ПРОЗА, которая уже была в буфере и ещё не ушла
+		// клиенту (R248): она — часть текстового ответа и не должна потеряться
+		// из-за того, что вызов после неё остановлен. Разметку вызова
+		// visibleTailR429 отрезает; тело вызова в content не попадает.
+		if !run.contentSealed && emittedLen < len(fullOutput) {
+			tail, callStart := visibleTailR429(fullOutput, emittedLen)
+			for _, part := range splitTerminalContentR482(tail, 1024) {
+				emitContentDelta(part)
+			}
+			emittedLen = callStart
+		}
+		msg := finalChunk["message"].(map[string]interface{})
+		emitContentDelta(loopTripMessage)
+		msg["content"] = ""
+		// R404/R470: размышления уже могли уйти дельтами; если клиент их просил,
+		// а дельт не было — отдаём отдельным полем, как обычная текстовая ветка.
+		if reasoningEcho && reasoningOut != "" && !thinkingStreamed {
+			msg["thinking"] = reasoningOut
+			msg["reasoning"] = reasoningOut
+		}
+		// R320/R394: причину считаем тем же резолвером, а не литералом. В
+		// обычном случае остановленный вызов — законченный текстовый ход (stop);
+		// если генерация реально оборвалась (незакрытый reasoning / бюджет
+		// n_predict), честным остаётся length. Литерал "stop" здесь был бы
+		// повторением дефекта R320, который этот же путь уже исправлял.
+		finalChunk["done_reason"] = toolsTerminalReasonR394(fullOutput, outputForParse, prompt,
+			len(toolCalls), params.NPredict, budgetTokens)
+		logger.Get().Infow("writeChatStreamResponseWithTools: loop breaker — turn is a plain text answer",
+			"model", modelName, "signature", loopTripSignature, "repeat_count", loopTripCount,
+			"explanation_len", len(loopTripMessage), "emitted_len", emittedLen,
+			"streamed_content_bytes", streamedBytes)
+		logToolsStreamSummary(run, sw, r, start, duration, fullOutput, finalChunk, toolCalls, tools,
+			budgetTokens, generatedTokens, reasoningOut, toolCallsFromReasoning)
+		return
+	}
+
 	if len(toolCalls) > 0 {
+		// R891: не отдаём Cline повторяющийся call_<tool> из прошлых ходов —
+		// иначе tool result не отличить от старого (Qwen Code: duplicate
+		// provider tool-call ids; args-aware replay guard).
+		ensureUniqueToolCallIDsR891(toolCalls, msgs)
 		// R440: что именно уходит клиенту (включается CPPWORKER_DEBUG_TOOL_ARGS=1).
 		logOutgoingToolCalls(modelName, "/api/chat", toolCalls, fullOutput)
 		// Tool calls обнаружены — эмитим message.tool_calls и очищаем content.

@@ -30,9 +30,9 @@ func TestR268_UnsupportedVersionRefusedOnConversionPath(t *testing.T) {
 	p := newFamilyRefusalProxy(18079)
 	rec := httptest.NewRecorder()
 
-	refused := p.refuseUnsupportedModelFamily(rec, "/api/chat", "qwen4.0-70b", true, true)
+	refused := p.refuseUnsupportedModelFamily(rec, "/api/chat", "qwen5.0-70b", true, true)
 	if !refused {
-		t.Fatal("ожидался отказ для qwen4.0 на пути конвертации")
+		t.Fatal("ожидался отказ для qwen5.0 на пути конвертации")
 	}
 	body := rec.Body.String()
 	for _, want := range []string{"не поддерживается", "Ollama API", "18079"} {
@@ -55,8 +55,8 @@ func TestR268_UnsupportedVersionRefusedOnConversionPath(t *testing.T) {
 func TestR268_PassthroughNeverRefused(t *testing.T) {
 	p := newFamilyRefusalProxy(18079)
 	cases := []struct{ path, model string }{
-		{"/v1/chat/completions", "qwen4.0-70b"}, // OpenAI passthrough
-		{"/api/chat", "qwen4.0-70b"},            // нативный Ollama-путь (converting=false)
+		{"/v1/chat/completions", "qwen5.0-70b"}, // OpenAI passthrough
+		{"/api/chat", "qwen5.0-70b"},            // нативный Ollama-путь (converting=false)
 	}
 	for _, c := range cases {
 		rec := httptest.NewRecorder()
@@ -72,7 +72,7 @@ func TestR268_PassthroughNeverRefused(t *testing.T) {
 // TestR268_SupportedAndUnknownNotRefused — исправная работа не ломается.
 func TestR268_SupportedAndUnknownNotRefused(t *testing.T) {
 	p := newFamilyRefusalProxy(18079)
-	for _, model := range []string{"Qwen3.8-27B-UD-Q4_K_M", "gemma-4-E4B", "llama-3.1-8b", "my-custom-gguf"} {
+	for _, model := range []string{"Qwen3.8-27B-UD-Q4_K_M", "Qwen4-35B-A3B", "Inkling-2-Mini", "gemma-4-E4B", "llama-3.1-8b", "my-custom-gguf"} {
 		rec := httptest.NewRecorder()
 		if p.refuseUnsupportedModelFamily(rec, "/api/chat", model, true, true) {
 			t.Errorf("%s: отказ для поддержанной/неизвестной модели недопустим", model)

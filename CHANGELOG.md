@@ -1,3 +1,667 @@
+## [Unreleased — R895: terminal только по последней повторённой паре, 2026-12-13]
+
+**ЖИВОЙ ДЕФЕКТ.** R892-terminal останавливал задачу, если в suffix после reset
+был **любой** повтор пары «вызов+результат», даже если модель уже исправилась:
+в истории были два неудачных `editor` с одинаковым oversized-вводом, затем
+`read_files` и успешный `python -c "import fastapi, requests; print('ok')"`.
+Trace: `max_observed_repeat=2`, `suffix_repeated=2`, `top_observed_sig=editor…`,
+но последняя пара (`run_commands|python…`) уникальна. Мост ставил terminal до
+вызова модели — это ложное срабатывание.
+
+**ЧТО СДЕЛАНО.** `historyStatsR889` теперь хранит `last_observed_sig` и
+`last_two_observed_same`; R891 terminal срабатывает только когда **последняя**
+пара совпала с предыдущей. Повтор в середине suffix, после которого был новый
+прогресс, больше не блокирует задачу. Тест:
+`TestR891_NonTrailingRepeatDoesNotTerminal`; старый
+`TestR891_RepeatAfterResetTerminal` остаётся зелёным.
+
+## [Unreleased — R894: Inkling/Qwen4 в реестре семейств, 2026-12-13]
+
+**ЧТО СДЕЛАНО.** Qwen4 больше не считается «версией выше поддержанной»:
+`qwen4` входит в диапазон qwen (<=4), а его XML tool call (`<tool_call>`/
+`<function=`) отдаётся детектору как `tool_code`. Добавлено отдельное семейство
+`inkling` с блочными стоп-строками (`<|message_user|>`, `<|message_system|>`,
+`<|message_tool|>`) и метками `<|content_*|>`/`<|end_message|>`, чтобы generic
+не останавливал Inkling на чужих маркерах.
+
+**ПРОВЕРКА.** `go test ./internal/modelfamily ./internal/balancer` — ok;
+модельные Go-тесты (`R704/R705/R707/R712/R860`, Qwen4 KV, Inkling reasoning) —
+ok; standalone C `test_head_dim` (Inkling 128 против формулы 96) и
+`test_kv_budget` (32/32) — ok. Живой прогон на модели не делался: подходящего
+стенда/файлов нет.
+
+## [Unreleased — R893: скорость стенда, тайминги и узкие места, 2026-12-13]
+
+**ЧТО СДЕЛАНО.** Добавлены раздельные тайминги в R889-трассу
+(`prompt_eval_ms`, `eval_ms`, `load_ms`, `total_ms`, `generation_tps`,
+`prefill_share_pct`) на tools- и non-tools-путях; тест
+`TestR892_TimingSplitFields`. Образ `gpu-r893-local`, модель 65/65.
+
+**ЖИВЫЕ ЗАМЕРЫ.**
+
+- prefill 6 319/12 620/18 922 токенов: 75.3/141.9/230.0 с (~82–89 ток/с);
+- generation: 4.93 ток/с (77 токенов / 15.6 с);
+- фиксированный overhead ~12 с даже на 30 токенах;
+- prefix 8 212 токенов: 95.5 → 65.0/66.7 с (частичный reuse, не полный);
+- RPC-путь из контейнеров 53–75 Mbps против 396 Mbps с Windows-хоста;
+  GPU 9%/0% — сеть, а не GPU;
+- раскладка 43/22: 6k prefill 59.7 с (лучше), 18.9k 234.7 с (хуже),
+  generation 4.41 ток/с; возвращено 36/29;
+- idle unload 10→120 мин: `load_duration` 11 мс вместо 70 982 мс.
+
+Полный разбор и журнал: `docs/operations/stand-performance-r892.ru.md`.
+
+## [Unreleased — R891b/R892: clean reset → continuation → terminal, 2026-12-12]
+
+**ЧТО СДЕЛАНО.** R890 только классифицировал. R891b применяет границу хода
+под флагом `CPPWORKER_TURN_RESET=on` (по умолчанию `off`):
+
+- первый `clean_reset` собирает промпт из system + исходной задачи + последней
+  реальной инструкции + одной последней пары вызова/результата + короткой
+  пометки моста;
+- запоминает `baseline` (длину) и канонический отпечаток префикса;
+- на следующем запросе той же задачи, если префикс совпал, отдаёт только
+  **suffix** — новые ходы после reset, без старой стены повторов;
+- если в suffix снова два одинаковых вызова или появился guard-текст —
+  **R892 terminal**: обычный текстовый done-кадр без вызова модели;
+- если Cline переписал/сжал префикс — фиксируется `prefix_mismatch`, reset
+  пересобирается; при исчерпании лимита — terminal.
+
+Канонический отпечаток важен: сырые JSON-байты дали ложный
+`prefix_mismatch` на том же самом ходе (`\u0026` vs `&`). Теперь аргументы
+канонизируются перед sha256 (`canonicalArgsHashR891`), и continuation
+работает на реальном запросе Cline.
+
+**OUTPUT-AWARE (R891, после разбора практики Cline/OpenHands).** Детектор
+больше не считает циклом один и тот же вызов с МЕНЯЮЩИМСЯ результатом:
+
+- `analyzeHistoryR889` считает пары `assistant tool_call → tool result` и
+  отдельно `MaxObservedRepeat` / `TopObservedSig` (call signature + sha256
+  результата);
+- R890 классифицирует `repeat_observation_ge2` как reset, а
+  `repeat_args_output_changed` — как normal (polling);
+- R891 terminal ставит только при повторе **пары** «вызов + тот же
+  результат»;
+- R776 на нативном пути пропускает тревогу, если по истории уже были разные
+  наблюдения (`outputAwarePollingR891`), — иначе легитимный polling
+  (Cline/OpenHands ровно про это писали) убивался бы как цикл.
+
+Это закрывает важный false-positive: одинаковая команда при меняющемся
+выводе — не loop. Наш прежний args-only детектор этого не различал.
+
+**CLINE COMPACTION + TOOL HOOK (живой случай).** После Cline compaction
+(`Context compacted · 29.7k → 23.2k tokens · 50 → 39 messages`) в истории
+появились:
+
+- `role=user` с `Context summary: ...` — замена исходной задачи;
+- три одинаковых `ask_question` с ответами `Go...`;
+- после каждого ответа Cline кладёт `role=user` с
+  `<hook_context source="ToolSuccess" tool_name="ask__question">The user has
+  answered...` — это НЕ новая инструкция пользователя.
+
+Старый классификатор видел последний хук как «новое реальное указание»,
+ставил `normal` и не делал reset — модель повторяла вопрос. Исправлено:
+`isToolHookContextR890` исключает hook из real-user, `Context summary`
+остаётся задачей; на хуке после повтора классификатор даёт
+`clean_reset` (`tool_hook_after_loop`). Тест:
+`TestR890_ClineCompactionAndToolHookIsResetCandidate`.
+
+**ЖИВАЯ ПРОВЕРКА COMPACTION (2026-12-12, образ `gpu-r891d-local`).** Запрос
+после Cline compaction (43 сообщения, 3 одинаковых `ask_question`, 3 ответа
+`Go`, 3 hook context):
+
+```text
+turn_policy: clean_reset
+  compaction_summary=true
+  last_user_is_tool_hook=true
+  real_user_messages=1
+  max_repeat=2
+  max_observed_repeat=2
+  reasons=tool_hook_after_loop,repeated_sig_ge2,observed_sig_ge2,last_call_success
+turn_reset: reset
+  kept=4 dropped=39 messages=5
+```
+
+Модель вместо повторного вопроса выдала `read_files` для nginx/registry/app/
+Dockerfile. Следующий запрос:
+
+```text
+turn_reset: continuation
+  prefix_matched=true
+  suffix_messages=2
+  suffix_repeated=1
+```
+
+модель выдала `Get-ChildItem ...` — то есть продолжила сборку, а не зациклилась.
+
+**ИСПРАВЛЕНИЕ ПОСЛЕ «продолжи» (R891e).** Живой скриншот после guard:
+пользователь написал «продолжи», и мост сразу вернул terminal — это была
+ошибка политики, а не повтор модели. Guard-текст в suffix сам по себе не
+является новым циклом. Теперь terminal ставится только если после reset
+появился **новый tool-прогресс** (assistant tool_call / tool result) и в нём
+снова одинаковые пары. Если прогресса нет — `reset_retry`
+(`no_tool_progress_after_reset`), пользователь может продолжить задачу.
+Тест: `TestR891_GuardThenContinueDoesNotTerminal`.
+
+**ЖИВАЯ ПРОВЕРКА «продолжи» (2026-12-12, `r891e-local`).** После reset на
+compaction-истории добавлены guard-текст и user «продолжи»:
+
+```text
+turn_policy: clean_reset (guard_texts=1, post_trip_resumption=true)
+turn_reset: reset_retry
+  prefix_matched=true
+  suffix_messages=2
+  suffix_progress=false
+  reason=no_tool_progress_after_reset
+```
+
+Модель вместо terminal выдала `read_files` — задача продолжилась. То есть
+скриншот «guard → продолжи → terminal» был не повтором модели, а слишком
+жёсткой политикой R891; она исправлена.
+
+**ТЕКУЩИЙ СТАТУС.** `gpu-r891e-local` выкачен, модель `65/65`; в `.env`
+`CPPWORKER_GPU_TAG=r891e-local`, `CPPWORKER_TURN_RESET=on`,
+`CPPWORKER_TURN_POLICY=shadow`.
+
+**УНИКАЛЬНЫЕ TOOL_CALL ID (R891).** `tool_call_ids_r891.go` перед отдачей
+проверяет новые вызовы по всей присланной истории: если ID уже встречался
+(у Cline это был `call_run_commands` на каждом шаге), выдаётся
+`call_<tool>_<seq>`. Прошлая история не переписывается; новые tool result
+больше не смешиваются со старыми по одинаковому ID. Тест:
+`TestR891_UniqueToolCallIDsAgainstHistory`.
+
+**ТЕКУЩИЙ СТАТУС.** Код и образ `cppworker:gpu-r891b-local` собраны, тесты
+зелёные. На стенде в момент проверки идёт фоновая Cline-задача (несколько
+длинных `generation/started`, `turn_policy=normal`, без повторов), поэтому
+образ НЕ выкатывался поверх активного запроса. Выкладка — после её завершения;
+тогда же проверяется continuation на реальных ходах, а не только на replay.
+
+**ЖИВОЙ ПРОГОН (образ `cppworker:gpu-r891-local`, модель 65/65).**
+
+1. Исходная 54-сообщенческая история → `turn_reset: reset`,
+   `kept=5 dropped=49`, модель вместо повтора фильтрованного `docker images`
+   выдала новые команды `docker images; docker compose version`.
+2. Следующий запрос с suffix из 2 новых сообщений → `turn_reset: continuation`,
+   `prefix_matched=true`, `suffix_messages=2`; модель перешла к `read_files`.
+3. Запрос с двумя одинаковыми вызовами в suffix → `turn_reset: terminal`
+   (`suffix_repeated=2`), ответ:
+
+```text
+Задача остановлена мостом: после сброса контекста модель снова повторила тот же вызов инструмента...
+```
+
+без `tool_calls`, `done_reason=stop`; модель не вызывалась.
+
+**ТЕМПЕРАТУРА (R891a).** На нативном `/api/chat` теперь применяется
+`applyToolFollowupDeterminism`: на ходе с результатом инструмента
+`temperature=0, top_p=1, top_k=1`. Трасса `sampling/resolved` показывает
+`tool_followup_greedy=true`, `temperature=0`. Но это **не** заменитель reset:
+при явном greedy повтор всё равно воспроизводится; reset/terminal — основное.
+
+**ФЛАГИ.** `CPPWORKER_TURN_RESET=off|on` (по умолчанию off);
+`CPPWORKER_TURN_POLICY=off|shadow` (shadow по умолчанию). На стенде включено
+`on`, чтобы проверить сценарий; в переносимом профиле решение оператора.
+
+**ПРОВЕРКА.** `go test -tags llama_stub ./cmd/cppworker` — ok; тесты
+`turn_reset_r891_test.go`: первый reset, continuation только suffix,
+terminal после повтора, terminal-retry, prefix mismatch cap, terminal без
+tool_calls, канонический prefix hash (экранирование `\u0026` vs `&`).
+`go vet` — чисто.
+
+## [Unreleased — R891a: temperature=0 Cline на нативном /api/chat, 2026-12-12]
+
+**ГИПОТЕЗА ВЛАДЕЛЬЦА.** Cline присылает `temperature=0`, значение не доходит
+до модели, поэтому на одном и том же контексте получается повтор. Проверено
+по коду, юнит-тестам и живому прогону.
+
+**НАЙДЕННЫЙ ДЕФЕКТ (реальный).** В сохранённом запросе Cline верхнего поля
+`temperature` НЕТ, а в `options` лежит `"temperature":0`. Нативный
+`/api/chat` → `buildGenerateRequestFromChat` → `normalizeGenerateRequest`
+(handlers_generate.go:34) трактует `options.temperature=0` как «клиент не
+задал»; `buildGenerationParams` оставляет default **0.7**. Политика
+`applyToolFollowupDeterminism` (tool_followup_greedy.go:65), которая на
+ходе с результатом инструмента принудительно ставит greedy, вызывается
+ТОЛЬКО в OpenAI-пути (handlers_openai_chat.go:222); на нативном `/api/chat`
+её нет. Итог: Cline думает, что просил greedy, модель сэмплирует при 0.7.
+
+Юнит-тесты (`temperature_path_native_r891_test.go`):
+- `options.temperature=0` без top-level → `params.Temperature=0.7` (дефект
+  зафиксирован);
+- top-level `temperature=0` → `params.Temperature=0` (greedy работает).
+
+**НО ЭТО НЕ КОРЕНЬ ЦИКЛА.** Живой прогон той же сохранённой 54-сообщенческой
+истории с **явным top-level `temperature=0`** (то есть настоящий greedy) снова
+вернул ровно тот же вызов:
+
+```text
+done_reason=tool_calls
+tool=run_commands
+commands=["docker images 2>&1 | Select-String -Pattern 'python|nginx|alpine|registry'"]
+```
+
+То есть при greedy повтор не исчезает — он становится **воспроизводимым**.
+Температура объясняет, почему при 0.7 цикл был «то есть, то нет», но не
+объясняет, почему модель выбирает повтор при наличии успешного результата.
+
+**КОНТРОЛЬНЫЕ КОРОТКИЕ ИСТОРИИ (все при top-level temperature=0).**
+
+| История | Действие модели |
+|---|---|
+| system + задача + один фильтрованный `docker images` + успешный результат | выдала **новые** команды: `docker images`, `docker compose version`, `docker --version` |
+| то же + **второй** идентичный вызов/результат | **повторила** тот же фильтрованный `docker images` |
+| `read_files` результат + фильтрованный `docker images` результат | выдала **новые** команды |
+| полный `docker images` результат (с заголовком) + фильтрованный результат | **повторила** фильтрованный `docker images` |
+| два фильтрованных результата, к последнему добавлено `[output complete; checked patterns… only alpine matched]` | всё равно **повторила** тот же вызов |
+
+То есть:
+- tool-результат в prompt **тот же самый**, `success:true`, без потери символов;
+- модель видела и полный список образов, и фильтрованный результат;
+- даже явное «output complete» не остановило повтор.
+
+Причина не в «битом» или подменённом tool-результате и не в температуре.
+Модель **не принимает успешный результат как достаточный** в этом контексте и
+продолжает уже выбранный паттерн вызова. Greedy делает это воспроизводимым;
+при 0.7 тот же паттерн иногда «соскакивает» в другую ветку. R887 снимает только
+неуспешные пары; успешные повторы остаются.
+
+Корень — **состояние хода**: повторяющийся вызов/результат в истории и
+отсутствие границы, после которой модель обязана пересобрать план или
+остановиться. R891 clean reset/R892 terminal — именно про это.
+
+**ДИАГНОСТИКА.** В R889-трассу добавлена стадия `sampling/resolved`:
+`temperature`, `top_p`, `top_k`, `repeat_penalty`, `seed`,
+`options_temperature`, `top_level_temperature_set`, `temperature_source`,
+`tool_result_for_last_call`, `tool_followup_policy=native:not_applied`.
+Она покажет фактическое значение и источник; образ будет пересобран вместе
+с решением по температуре, чтобы не выгружать модель дважды.
+
+**ВЫВОД.** Дефект проброса температуры нужно исправить отдельно (native
+tool-followup greedy и/или presence-aware options), но он **не заменяет**
+clean reset/terminal. Если включить greedy без reset, цикл может стать
+стабильнее, а не исчезнуть.
+
+## [Unreleased — R890: shadow-классификатор хода (clean_reset/hold), 2026-12-12]
+
+**ЗАЧЕМ.** R889 дал трассу, R887 показал: повтор бывает **успешным** вызовом
+(`last_call_failed=false`), а R887 схлопывает только неудачные пары. Прежде чем
+включать сброс контекста, нужен детерминированный классификатор: какие ходы
+являются кандидатами, а какие трогать нельзя. R890 **не меняет поведение** —
+только классифицирует и пишет решение в трассу.
+
+**ФЛАГ.** `CPPWORKER_TURN_POLICY`:
+
+```text
+off     — не классифицировать
+shadow  — (по умолчанию) классифицировать и писать в трассу/лог, ход не менять
+on/1    — в R890 трактуется как shadow; принудительное действие будет в R891
+```
+
+**КЛАССИФИКАТОР** (`turn_policy_r890.go`):
+
+- `normal` — нет повторных подписей/guard-маркеров, либо пришло **новое**
+  реальное указание пользователя (историю за спиной пользователя не сбрасываем);
+- `clean_reset` — `max_repeat≥2` при последнем tool-результате, либо
+  `[TASK RESUMPTION]`/«продолжи» после guard-текста; в reasons попадают
+  `repeat_ge2`, `repeated_sig_ge2`, `last_call_success|failed`,
+  `guard_text_seen`, `post_trip_resumption`;
+- `hold` — нет реальной задачи/неожиданная последняя роль;
+- `terminal` зарезервирован для R892.
+
+Для `clean_reset` сразу строится **план** (не применяется): system + первая
+реальная задача + последняя реальная инструкция + последняя пара
+assistant tool_call/tool result. Synthetic-ответы R776, «продолжи» и повторные
+пары в план не входят. В трассу пишутся `keep_messages`, `drop_messages`,
+`keep_*`, `top_repeat_sig`, `reasons`, `mode`.
+
+**ЖИВОЙ PROBE (без загрузки модели — невалидное имя, чтобы только пройти
+классификатор).** Сохранённая история Cline, 54 сообщения:
+
+```json
+{"action":"clean_reset",
+ "keep_messages":5,"drop_messages":49,
+ "keep_system":1,"keep_first_task":1,"keep_last_real_user":1,"keep_last_tool_pair":2,
+ "repeated_sigs":3,"max_repeat":3,
+ "top_repeat_sig":"run_commands:f2bd3ec85850",
+ "guard_texts":3,"resumptions":7,"last_call_failed":false,
+ "post_trip_resumption":true,
+ "reasons":"repeat_ge2,repeated_sig_ge2,last_call_success,guard_text_seen,post_trip_resumption"}
+```
+
+То есть из 54 сообщений в чистый reset ушли бы **5** (система, исходная задача,
+последняя реальная инструкция и последняя пара вызова/результата), а 49 — нет.
+Это ещё не действие: R890 только показал, что план не пуст и не потерял задачу.
+
+**ПРОВЕРКА.** `go test -tags llama_stub ./cmd/cppworker` — ok, включая
+`turn_policy_r890_test.go`: нормальная история → normal; три успешных одинаковых
+вызова → clean_reset (с `last_call_success`); «продолжи» после guard →
+clean_reset; новое указание пользователя → normal; нет задачи → hold; план не
+содержит guard/«продолжи»; в трассе нет текста клиента. `go vet` — чисто.
+Живой образ `cppworker:gpu-r890-local`; endpoint `/debug/last-turn` отдаёт
+`turn_policy/classified`.
+
+**ДАЛЬШЕ.** R891 — применить clean reset за отдельным флагом с лимитом один
+reset на `task_key`; R892 — terminal после исчерпания лимита. До этого
+поведение стенда остаётся прежним.
+
+## [Unreleased — R889: детерминированная трасса хода /api/chat, 2026-12-12]
+
+**ЗАЧЕМ.** Разбор R883/R887 упирался в то, что события хода писались в разных
+местах: история чистилась в prompt-сборщике, решение R776 принималось в
+финализаторе tools-стрима, а итог уходил одной сводкой. По логу нельзя было
+ответить, ЧТО именно произошло с ходом и в каком порядке. Введена
+структурированная трасса одного хода и endpoint
+`GET /api/v1/cppworker/debug/last-turn` (в процессе — тоже видно).
+
+**СХЕМА.** `turn_trace_r889.go`: версия, request_id, task_key (хеш первой
+настоящей задачи, не текст), started/finished, outcome и стадии:
+
+```text
+request/received
+history/received     — роли, calls, guard_texts, resumptions, repeated_sigs,
+                       top_repeat_sig, last_tool_name, last_call_failed
+history/repaired     — что удалил/схлопнул R887 (до/после)
+history/guidance_added
+history/final        — сколько сообщений реально ушло в шаблон
+prompt/built         — chars, warning tokens, n_predict
+dispatch/selected    — tools_stream / text_stream / buffered
+generation/started
+loop_guard/input
+loop_guard/checked   — signature/repeat/trip/kept (или pass)
+response/summary     — streamed/emitted/final/tool_calls/done_reason/parse
+request/finished     — duration
+```
+
+Текст клиента, prompt и аргументы команд в трассу НЕ попадают: только
+счётчики, длины, имена инструментов, stable-подписи `toolCallSignatureR776` и
+хеш-ключ задачи. Поля проходят через `safeTraceValueR889` (строки ≤ 256 байт,
+вложенные объекты отбрасываются).
+
+**ЖИВОЙ СНИМОК (replay сохранённого запроса Cline, 54 сообщения).**
+
+```text
+history/received: guard_texts=3 resumptions=7 tool_calls=20
+                  unique_call_sigs=16 repeated_sigs=3 max_repeat=3
+                  top_repeat_sig=run_commands:821fb0c5d183
+                  last_call_failed=false last_tool_name=run_commands
+history/repaired: guard_texts_after=0 messages 54→47 repeated_sigs_after=2
+history/guidance: guidance_len=541
+history/final: 48 сообщений
+prompt/built: 76 166 chars, ~23 681 tokens, n_predict=5751, used_pct=72
+dispatch: tools_stream
+loop_guard: input tool_calls=1 → pass
+response: tool_calls=1, raw_len=173, final_content_len=0
+```
+
+Снимок сразу показал две вещи, которые раньше приходилось выяснять
+сопоставлением строк: R887 убрал 3 synthetic-ответа предохранителя, но
+`repeated_sigs_after=2` — повторные **успешные** вызовы остались; и
+`last_call_failed=false`, поэтому failure-ветка R887 к этому ходу не
+применялась. Модель снова вызвала тот же `docker images` (тот же
+`run_commands:821fb0c5d183`), хотя `result.success=true`.
+
+**ПРОВЕРКА.** `go test -tags llama_stub ./cmd/cppworker` — ok (включая
+`turn_trace_r889_test.go`: порядок стадий, отсутствие текста клиента в JSON,
+счётчики истории, endpoint); `go vet` — чисто. Живой образ
+`cppworker:gpu-r889-local`: `/debug/last-turn` отдаёт стадии и в процессе
+генерации (снято на 7-й стадии), и после завершения.
+
+Отдельный показатель: повторный replay того же 76k-промпта клиент оборвал по
+своему таймауту 900 с. Трасса этого хода (`req4171a097`) содержит
+`generation/started`, но не содержит `response/summary`; последняя стадия —
+`request/finished returned` с `duration_ms=900294`. То есть видно, что это не
+предохранитель и не ответ модели, а незавершённая генерация/обрыв клиента —
+именно то различение, которого раньше не было.
+
+**ГРАНИЦА.** R889 — только диагностика, поведение хода не меняет. R887 и R776
+остаются как есть; по трассе уже видно, что следующий шаг — не очередная
+текстовая инструкция, а граница хода (reset/terminal), но это отдельное
+решение владельца.
+
+## [Unreleased — R887: цикл инструментов — чинить контекст, а не только ответ, 2026-12-12]
+
+**ПОЧЕМУ R883 НЕ ХВАТИЛО.** R883 убрал `text part ... not found` (пояснение
+предохранителя больше не приходит только в финальном кадре), но модель
+продолжала зацикливаться. Живой разбор запроса Cline `req6c29f78f` (10:00:54):
+
+```text
+raw_len=375, streamed_content_bytes=375, tool_calls=0,
+tool_loop_breaker=false, done_reason=stop
+```
+
+`tool_loop_breaker=false` — значит, это НЕ сработал предохранитель. Модель
+**сама** сгенерировала ровно 375 байт текста R776 «Инструмент «run_commands»
+вызван с теми же аргументами 3 раза подряд…». Cline сохранил этот текст как
+ответ ассистента; после Retry модель увидела его в истории и скопировала.
+
+**ЧТО БЫЛО В ИСТОРИИ (снято `/app/diag/request-last.json`, 09:56, 48 сообщений,
+73 654 символа, 23 815 токенов).**
+
+- шесть одинаковых `run_commands` с bash-синтаксисом `echo;` в Windows
+  PowerShell (`echo` = Write-Output без InputObject →
+  `MissingMandatoryParameter`), и модель повторяла строку;
+- два assistant-сообщения, целиком равные тексту предохранителя R776;
+- семь user-сообщений `[TASK RESUMPTION] Please continue where you left off.`;
+- корректный stderr в tool-результатах и system-подсказка R455 «ОСТАНОВИСЬ:
+  последние 3 командных вызова завершились ОШИБКОЙ» — то есть мост **не терял**
+  результаты и не подсовывал чужие данные, но подсказка стояла в НАЧАЛЕ system,
+  за десятками килобайт истории, и модель её не удержала.
+
+Итог: контекст сам себя закрепил. Неудачные вызовы повторялись, предохранитель
+писал объяснение, Cline сохранял его как ответ, Retry добавлял «продолжи», и
+модель либо копировала объяснение, либо снова звала ту же команду.
+
+**ЧТО СДЕЛАНО (только промпт; историю клиента не переписываем).**
+
+- `cmd/cppworker/loop_context_repair_r887.go`:
+  - `repairLoopHistoryR887` выбрасывает assistant-сообщения с текстом
+    предохранителя R776 и схлопывает повторные пары «одинаковый run_commands +
+    неуспешный результат», оставляя последнюю;
+  - `loopGuidanceR887` формирует инструкцию по факту из последнего tool-результата,
+    без текста команды клиента: при `Write-Output`/`echo` прямо говорит, что
+    `echo` без аргумента в PowerShell падает, и требует заменить на
+    `Write-Output ''` или `cmd /c "..."`;
+  - `applyLoopGuidanceR887` ставит эту инструкцию **последней** (в конец
+    последнего user/tool-сообщения), а не в system;
+  - на `[TASK RESUMPTION]` после остановки добавляется «не повторяй
+    остановленный вызов и не копируй текст предохранителя».
+- `cmd/cppworker/tool_args_schema.go`: `expandStringifiedStringItemsR887` —
+  `commands: ["[\"cmd1\",\"cmd2\"]"]` → `commands: ["cmd1","cmd2"]`. Живой
+  ответ модели после R887 исправил синтаксис, но вложил JSON-массив строкой;
+  без приведения Cline выполнил бы литерал массива, а не команду.
+- Тесты: `loop_context_repair_r887_test.go` (удаление текста предохранителя,
+  схлопывание пар, инструкция в конце, resumption, успешная команда, сборка
+  промпта) и `tool_args_commands_r887_test.go` (вложенный массив строк,
+  обычный массив не трогается).
+
+**ЖИВАЯ ПРОВЕРКА (replay сохранённого запроса Cline через R887).** В логе:
+
+```text
+R887: контекст цикла почищен для промпта removed_loop_trip=2
+collapsed_failed_pairs=2 messages_before=48 messages_after=42
+R887: инструкция по циклу добавлена в конец промпта guidance_len=878
+```
+
+Модель вместо повтора `echo;` вернула ту же команду с `Write-Output '';` и
+дописала `Write-Output 'NETCHECK DONE'`. Ручной запуск исправленной строки в
+Windows PowerShell: `302`, `200`, `404`, `NETCHECK DONE`, `EXIT=0` — команда
+теперь выполняется, а не падает на `Write-Output`.
+
+Повторный replay уже с приведением аргументов (`reqf1745e7b`):
+`tool_loop_breaker=false`, `tool_calls=1`, `raw_len=480` — вызов изменён, а не
+повторён; `commands` — настоящий массив из одной строки (не вложенный JSON),
+тот же исправленный текст. То есть R867-путь, который раньше отдавал аргументы
+клиенту без `coerceToolCallsToSchema`, теперь приводит их так же, как текстовый
+путь.
+
+**ГРАНИЦА.** Это не отменяет предохранитель R776: если модель снова повторит
+вызов, он остановит цикл. Но теперь до этого модель получает исправленный
+контекст и конкретную причину ошибки в конце промпта, а не общую подсказку в
+начале. R883 остаётся обязательным: без него пояснение снова ушло бы только в
+финальном кадре.
+
+**СТЕНД.** Работает `cppworker:gpu-r887-local` (R883 + R887 + приведение
+`commands`), `balancer:r886-local` (R884–R886); теги закреплены в
+`deployments/.env`.
+
+## [Unreleased — R884–R886: «раскладка опять маленькая» — дефолтные слои, занятый донор, предел заморозки, 2026-12-12]
+
+**ЖИВОЙ СИМПТОМ (стенд, Ternary-Bonsai-2.5-27B-Q2_0, RTX 3070 8 ГБ + донор
+192.168.13.34 8 ГБ).** Модель загрузилась **30/64**: `CPU=35`, `CUDA0=17`,
+`RPC0=13`; запрос Cline с промптом ~20k токенов завис на prompt-eval больше
+10 минут. В `/api/v1/cluster` провенанс показал прямо:
+`gpuLayers: {"source":"default_profile","value":30}`.
+
+**ПЕРВОПРИЧИНЫ (три независимые, все живые).**
+
+1. **Статический `numGpuLayers` из default-профиля.** «Настройки по умолчанию
+   для новых моделей» содержали `numGpuLayers=30`. Баларсер применял это как
+   явное намерение, memfit получал «просили 30» и раскладывал ровно 30, хотя с
+   донором бюджет ~16 ГБ помещает 65/65. Это тот же класс, что R881 (дефолты —
+   fallback), но R881 закрыл env-дефолты воркера, а не профиль балансера.
+2. **Занятый донор выглядел мёртвым.** После успешной загрузки 65/65 rpc-server
+   донора держит единственное соединение (ggml-rpc `listen(...,1)`): TCP-проба
+   балансера не подключается, сам донор рапортует `listening=false`. Гард
+   считал узел недоступным и отправлял `rpcEnabled=false` сразу после загрузки;
+   следующая загрузка шла локально — 31/64, 34 слоя на CPU.
+3. **Предел заморозки раскладки 5 минут короче честной загрузки.** По каналу
+   ~31 Мбит/с полная 65/65 грузится больше 5 минут. Гард на 5-й минуте
+   принудительно менял раскладку посреди загрузки (на 80 %), загрузка теряла
+   донора/зависала.
+
+Плюс дефект персистентности: `PUT /api/v1/cppworker/load-defaults` записал
+`-1` в `profiles.json → defaultProfile`, но при старте выигрывал старый
+`data/config.json` (30): entrypoint предупреждал, что смонтированный
+`config/config.json` новее рабочей копии, и правка не применялась.
+
+**ЧТО СДЕЛАНО.**
+
+- **R884** `internal/balancer/default_profile_rpc_layers_r884.go`: если
+  раскладка активна, запрос слоёв пуст, а default-профиль даёт положительное
+  число — в воркер уходит `-2` (AUTO), число выбирает memfit по памяти мастера
+  и донора. Явный `gpuLayers` в запросе или в профиле КОНКРЕТНОЙ модели
+  по-прежнему главнее. Подключено в `executeLlamaCppLoadOnce` с WARN и полями
+  `default_gpu_layers`/`request_gpu_layers`. `ValidateProfile` теперь принимает
+  `-2` (AUTO) — UI и docs это уже обещали, а API отвергал.
+- **R885** `internal/balancer/donor_busy_ready_r885.go`:
+  `donorServerAddrR862` не выкидывает донора, если в `device_layers` мастера на
+  нём реально есть слои (только `state=loaded`); `EnsureRPCLayout` добавляет
+  такие узлы в `alive`, даже когда TCP-проба/`listening=false` говорят
+  «мёртв». Мёртвый донор без фактических слоёв по-прежнему отключает раскладку
+  (R118/R861 не ослаблены).
+- **R886** `rpcLayoutFreezeMaxR870` поднят с 5 до **30 минут**: медленная, но
+  живая RPC-загрузка не должна прерываться сменой раскладки; зависшую загрузку
+  снимают штатные таймауты/статус поллера.
+- **Конфиг:** `config/config.json → defaultModelProfile.numGpuLayers` = `-2`
+  (AUTO) с пояснением; рабочая копия `data/config.json` синхронизирована.
+  Собран и запущен локальный образ `ollama-legion/balancer:r886-local`
+  (R884–R886); `data/config.json` теперь отдаёт default-профиль с `-2`.
+
+**ПРОВЕРКА.** `TestR884_*` (5), `TestR885_*` (3), `TestR886_*` (1),
+`TestR870_FreezeHasHardLimit`, `TestR861_LayoutSkipsDonorUntilNodeReady`,
+`TestR118_2_*` — зелёные; `go build -tags llama_stub ./cmd/balancer` — ok;
+полный `go test -tags llama_stub ./internal/balancer/... ./pkg/types/...` —
+ok в чистом прогоне.
+Живой контроль (после возврата донора): загрузка через балансер БЕЗ явного
+`gpuLayers` (действует default-профиль `-2`) дала **65/65, `CUDA0=36`,
+`RPC0=29`, `cpu_layers=0`**. Пока донор был занят загрузкой и рапортовал
+`listening=false`, R885 оставил раскладку включённой
+(`R885: донор занят обслуживанием раскладки — адрес остаётся в составе`).
+Короткий `/api/chat` через балансер: `done_reason=stop`, `content=OK`,
+**4.3 с** на 17 токенов промпта. То есть полная раскладка не только
+планируется, но и обслуживает запрос.
+
+**СТЕНД.** Сейчас работают `ollama-legion/balancer:r886-local` (R884–R886) и
+`ollama-legion/cppworker:gpu-r887-local` (R883 + R887 + приведение `commands`).
+Оба тега прописаны в `deployments/.env` (файл gitignored), иначе
+`docker compose up` вернул бы `r261211-r887` — старый воркер без R883/R887,
+который и давал повтор скриншота `text part ... not found` и цикл команд.
+
+## [Unreleased — R883: loop-breaker — один текстовый канал; Monitor — rpc-last-known и слои донора, 2026-12-12]
+
+**ПРОБЛЕМА (Cline после долгой работы).** Предохранитель цикла инструментов
+(R776) подставлял пояснение в `content` ФИНАЛЬНОГО кадра, не отдавая его
+content-дельтой. Живой запрос Cline (стенд, 2026-12-12 08:14, `req3695684a`)
+это и показал: `streamed_content_bytes=0`, `final_content_len=375`,
+`tool_calls=0`, `done_reason=stop`; 375 — ровно длина текста
+`toolLoopTripMessageR776`, а следующей строкой Cline упал на
+`text part <id> not found`. Тот же симптом, для разбора которого R873 уже
+логировал источник каждого ответа.
+
+**ПЕРВОПРИЧИНА.** Решение о цикле принималось в точке финального кадра, когда
+часть ответа уже отдана. Пояснение клали в конец как текст, которого не было
+среди content-дельт, вместо того чтобы сделать весь ход ОДНИМ потоковым
+текстовым ответом. Клиент, собирающий сообщение из дельт, такой финальный
+content не может привязать к уже созданной части и теряет ход. Если проза до
+вызова успела уйти дельтами, к этому добавлялся второй текст в финале — та же
+ошибка с другой стороны.
+
+**ЧТО СДЕЛАНО (loop-breaker).**
+
+- `cmd/cppworker/handlers_chat_stream_tools.go`: решение о цикле перенесено ДО
+  добора хвоста и построения финального кадра. При срабатывании:
+  проза из удержания (R248) всё равно доезжает клиенту — `visibleTailR429`
+  отрезает только разметку вызова; пояснение уходит **content-дельтой** (всегда,
+  в том числе при `CPPWORKER_TOOLS_STREAM_CONTENT=false`), а финальный кадр
+  остаётся пустым. Финальный кадр с ДРУГИМ текстом балансер не вычищает: R279
+  сохраняет несовпавший остаток, и клиент снова получил бы два текста одного
+  хода. Поэтому финальный кадр пуст, `tool_calls` нет; `done_reason` считается
+  резолвером R320/R394 (`stop` для законченного хода, `length` — если генерация
+  реально оборвалась), а не прошит литералом.
+- `cmd/cppworker/handlers_chat_stream_generation.go`: сводка хода теперь
+  содержит `tool_loop_breaker`, `tool_loop_signature`, `tool_loop_repeat_count`,
+  `tool_loop_explanation_len` рядом с уже существующими `request_id`,
+  `streamed_content_bytes`, `emitted_len`, `final_content_len`. Сторож R496 не
+  получает ложный `empty_answer` (клиенту ушло пояснение дельтой), а R474 не
+  пишет ложное «аргументы выданы текстом» про сознательно остановленный вызов.
+- `cmd/cppworker/tool_loop_guard.go`: контракт исправлен в комментарии —
+  вызывающий обязан отдать пояснение дельтой и пустой финал, а не «финальный
+  кадр с текстом».
+- Тесты `cmd/cppworker/tool_loop_breaker_r883_test.go` (3): три одинаковых
+  вызова → в стриме НЕТ `tool_calls`, пояснение есть content-дельтой, финал пуст,
+  `done_reason=stop`; то же при выключенной потоковой отдаче; сводка содержит все
+  поля с `request_id` и `final_content_len=0`.
+
+**ЖИВОЙ КОНТРОЛЬ (2026-12-12, образ `cppworker:gpu-r883-local`).** Три
+одинаковых `run_commands` подряд; третий ответ — сырые кадры: content-дельта с
+пояснением (375 байт), затем `done:true`, `content:""`, `done_reason:"stop"`,
+**без** `tool_calls`. Сводка: `streamed_content_bytes=375`,
+`final_content_len=0`, `tool_loop_breaker=true`, `tool_loop_repeat_count=3`,
+`tool_calls=0`. Старый живой образ `gpu-r261211-r887` (commit 851ef1cf) не
+содержал R883 вовсе — это и было причиной, почему скриншот Cline повторился:
+исходники были исправлены, но cppworker не пересобран/не выкачен.
+
+**ЧТО СДЕЛАНО (Monitor: rpc-last-known и слои донора).**
+
+- `pkg/types/metrics.go`: в `BackendMetrics` добавлены `rpcRemoteLastKnown`
+  (`freeMb`, `totalMb`, `nodes`, `ageSec`, `known`) и `donorServes`
+  (`totalLayers`, `models[]`, `known`). Оба поля — **только показ**: живые
+  `llamaCpp.vramRemote*` по-прежнему единственный источник для решений
+  загрузки/раскладки (иначе протухший замер снова стал бы «свободной памятью»,
+  класс дефекта R132).
+- `internal/balancer/cluster_state.go` +
+  `internal/balancer/cluster_rpc_last_known_r883.go`: поля заполняются для
+  КАЖДОГО бэкенда в `GET /api/v1/cluster`, включая cppworker без Ollama-агента.
+  Возраст снимка пересчитывается НА ЧТЕНИИ: возраст от воркера (R348) +
+  давность последнего успешного опроса поллера; отрицательные значения
+  клампятся. `known=false` означает «снимка нет», а не «у донора 0 памяти»;
+  `donorServes` берётся из R877 (`device_layers` мастеров).
+- `webui/js/modules/monitor-backends.js` и `webui/js/monitor/layout-panel.js`:
+  в строке бэкенда появилась строка `rpc-last-known: 7.0 / 7.9 GB · 12 min ago`
+  (только когда живого замера узлов нет; иначе историю не дублируем) и
+  `слоёв у донора: N` с разбивкой по модели/мастеру. Если снимка/метрик нет —
+  явное «нет данных», а не 0. Ключи добавлены в `webui/js/i18n/ru.js` и `en.js`.
+- Тесты: `internal/balancer/cluster_rpc_last_known_r883_test.go` (возраст,
+  `known`-семантика, `donorServes` по каждому донору, имена JSON-полей, «нет
+  метрик» ≠ нулевой факт) и
+  `webui/js/modules/monitor-rpc-last-known-r883.test.js` (рендер обоих путей
+  Monitor, «нет данных» вместо нуля, оба языка).
+
+**ПРОВЕРКА.** `go test -tags llama_stub ./cmd/cppworker` — ok (включая
+`-race` на R883); `go test -tags llama_stub ./internal/balancer/...
+./pkg/types/...` — ok в чистом прогоне (326 с); `go vet` по изменённым пакетам —
+чисто; `node scripts/run-webui-tests.js --filter=rpc-last-known-r883` — 1/1,
+`--filter=monitor` — 27/27, `--filter=i18n` — 7/7.
+
 ## [Unreleased — R881: возможности модели — жёсткие ограничения, env-дефолты — только fallback, 2026-12-11]
 
 **РЕШЕНИЕ ВЛАДЕЛЬЦА.** Env-дефолты (`CPPWORKER_CTX_SIZE`, `CPPWORKER_GPU_LAYERS`, …)

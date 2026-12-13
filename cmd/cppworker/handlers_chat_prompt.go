@@ -173,6 +173,22 @@ var chatPromptNoThinkingFn = buildChatPromptNoThinkingR406
 // buildChatPromptWithOptions — сборка промпта с per-request опциями (R66b):
 // think (reasoning on/off для одного запроса) и format:"json".
 func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatPromptOptions) (string, error) {
+	beforeStatsR889 := analyzeHistoryR889(msgs)
+	if opts.Trace != nil {
+		opts.Trace.Stage("history", "received", "ok", beforeStatsR889.kv()...)
+	}
+	// R891b: Cline после ask_question кладёт role=user hook_context без самого
+	// ответа. В шаблоне это два user-сообщения подряд (tool_response с ответом,
+	// затем пустой hook), и модель снова задаёт тот же вопрос. Убираем ТОЛЬКО
+	// synthetic hook из ПРОМПТА; клиентская история не переписывается.
+	if stripped, removed := stripToolHookContextsR891(msgs); removed > 0 {
+		msgs = stripped
+		beforeStatsR889 = analyzeHistoryR889(msgs)
+		if opts.Trace != nil {
+			opts.Trace.Stage("history", "hooks_removed", "ok",
+				"removed", removed, "messages", len(msgs))
+		}
+	}
 	// R830 (2026-12-03): ГИГИЕНА ИСТОРИИ — до всех подсказок и до рендера.
 	//
 	// История клиента хранит ответы, которые прошлые сборки отдали с утёкшей
@@ -187,6 +203,47 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	// На гибридной памяти каждый ход префиллит всю историю, а тела файлов
 	// (в живом дампе 71827 символов у одного editor) уже лежат на диске клиента.
 	msgs = historyCompactR838(msgs, modelName)
+	// R887: после предохранителя цикла в истории остаются его синтетические
+	// ответы и стена одинаковых неудачных команд. Модель копирует первый и
+	// повторяет вторую. Чистим это ТОЛЬКО в промпте и ставим инструкцию в конец.
+	msgs, loopTripSeenR887 := repairLoopHistoryR887(msgs, modelName)
+	afterRepairStatsR889 := analyzeHistoryR889(msgs)
+	if opts.Trace != nil {
+		opts.Trace.Stage("history", "repaired", "ok",
+			"had_trip", loopTripSeenR887,
+			"messages_before", beforeStatsR889.Messages,
+			"messages_after", afterRepairStatsR889.Messages,
+			"guard_texts_before", beforeStatsR889.GuardTexts,
+			"guard_texts_after", afterRepairStatsR889.GuardTexts,
+			"repeated_sigs_before", beforeStatsR889.RepeatedSigs,
+			"repeated_sigs_after", afterRepairStatsR889.RepeatedSigs,
+			"last_role", afterRepairStatsR889.LastRole,
+			"last_tool_name", afterRepairStatsR889.LastToolName,
+			"last_call_failed", afterRepairStatsR889.LastCallFailed,
+		)
+	}
+	if guidance := loopGuidanceR887(msgs, loopTripSeenR887); guidance != "" {
+		msgs = applyLoopGuidanceR887(msgs, guidance)
+		if opts.Trace != nil {
+			opts.Trace.Stage("history", "guidance_added", "ok",
+				"guidance_len", len(guidance),
+				"messages", len(msgs),
+			)
+		}
+		logger.Get().Infow("R887: инструкция по циклу добавлена в конец промпта",
+			"model", modelName, "guidance_len", len(guidance),
+			"messages", len(msgs), "loop_trip_seen", loopTripSeenR887)
+	}
+	if opts.Trace != nil {
+		// Именно столько сообщений уйдёт в chat template из истории. Раньше
+		// prompt/built на стороне handleChat показывал len(req.Messages) (54),
+		// хотя после R887 в шаблон шло 48: расхождение выглядело как «R887 не
+		// применился». Теперь оба числа названы явно.
+		opts.Trace.Stage("history", "final", "ok",
+			"messages", len(msgs),
+			"tools", len(opts.Tools),
+		)
+	}
 
 	// Извлекаем system промпт (если есть)
 	system := extractSystemFromMessages(msgs)

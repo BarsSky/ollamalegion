@@ -99,7 +99,20 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 		ignoreDefaultsSet = modelProf.IgnoreDefaults
 	}
 	if dp, ok := mm.proxy.GetDefaultModelProfile(); ok && !ignoreDefaultsSet {
-		provenance.observe(LoadSourceDefaultProfile, func() { applyProfileLoadParams(&req, dp) })
+		// R884: с активной раскладкой статический numGpuLayers из дефолтного
+		// профиля — локальный подбор, а не намерение. Он не видит VRAM донора и
+		// не даёт memfit выбрать полный offload (живой дефект: 30/64, 35 слоёв
+		// на CPU при живом доноре на 7 ГБ). Профиль модели и явный запрос
+		// главнее и этим правилом не переписываются.
+		dpApply, pinnedLayers := defaultProfileForLoadR884(dp, req.GPULayers,
+			mm.proxy != nil && mm.proxy.RPCLayoutActive(backendID))
+		if pinnedLayers > 0 && logger.Get() != nil {
+			logger.Get().Warnw("R884: статический numGpuLayers из default-профиля не ограничивает раскладку с донором — передаю AUTO",
+				"model", req.ModelName, "backend", backendID,
+				"default_gpu_layers", pinnedLayers, "request_gpu_layers", autoGPULayersR884,
+				"hint", "явный gpuLayers в запросе или профиле модели по-прежнему главнее")
+		}
+		provenance.observe(LoadSourceDefaultProfile, func() { applyProfileLoadParams(&req, dpApply) })
 	} else if ignoreDefaultsSet && logger.Get() != nil {
 		logger.Get().Infow(i18n.T("balancer.model_management.default_profile_skipped_info"),
 			"model", req.ModelName, "backend", backendID)

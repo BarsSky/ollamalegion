@@ -41,6 +41,10 @@ type chatPromptOptions struct {
 	// ToolChoice — сырое значение tool_choice клиента: нужно только для
 	// fallback-преамбулы (вынужденный выбор инструмента, R246).
 	ToolChoice json.RawMessage
+
+	// R889: трасса этого хода. nil у внутренних вызовов (buildChatPromptNoThinking
+	// и тесты), поэтому все записи в неё обязаны быть nil-safe.
+	Trace *TurnTraceR889
 }
 
 // upsertSystemMessage — R66b: записывает итоговый system-промпт (с JSON/

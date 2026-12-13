@@ -141,12 +141,50 @@
     return id || currentMainID();
   }
 
+  // R883 (2026-12-12): последний известный вклад узлов раскладки и слои донора
+  // прямо в строке бэкенда.
+  //
+  // ЖИВОЙ СИМПТОМ. После R881g Monitor показывал remote_free=0 у загруженной
+  // модели, и это читалось как «у донора 0 памяти». Ноль ожидаем: rpc-server
+  // донора занят генерацией, живой замер VRAM невозможен; но снимок последнего
+  // замера уже приходит в /api/v1/cluster (R883: rpcRemoteLastKnown) вместе с
+  // донорскими слоями (donorServes). До R883 строка бэкенда не рисовала ни того,
+  // ни другого — оператор видел только ноль.
+  //
+  // Форматирование — в monitor-backends.js (одна реализация на оба рендерера,
+  // чтобы подписи и escaping не разъехались). Роль донора в снапшоте кластера
+  // не едет, поэтому берём её из /api/v1/backends (state.backends).
+  function roleFromStateR883(id) {
+    if (!id) return '';
+    var list = state.backends || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return String(list[i].role || '').toLowerCase();
+    }
+    return '';
+  }
+
+  function notesR883(b) {
+    var MB = (typeof window !== 'undefined' && window.MonitorBackends) || null;
+    if (!MB) {
+      // В браузере модуль объявлен top-level const — это лексическая привязка,
+      // а не свойство window; в Node-тестах он кладётся в window.MonitorBackends.
+      try { MB = (typeof MonitorBackends !== 'undefined') ? MonitorBackends : null; } catch (e) { MB = null; }
+    }
+    if (!MB) return '';
+    var role = backendRole(b) || roleFromStateR883(b && b.id);
+    var view = (role && role !== backendRole(b)) ? Object.assign({}, b, { role: role }) : b;
+    var out = '';
+    if (typeof MB.rpcLastKnownNote === 'function') out += MB.rpcLastKnownNote(view);
+    if (typeof MB.donorLayersNote === 'function') out += MB.donorLayersNote(view);
+    return out;
+  }
+
   // rowLayoutCell — ячейка «Раскладка (RPC)» для строки таблицы бэкендов.
   function rowLayoutCell(b) {
     if (!isLlamaBackend(b)) {
       return '<td><span style="font-size:var(--font-size-xs);color:var(--text-secondary)">—</span></td>';
     }
-    return '<td>' + roleSelectHtml(b) + layoutChipHtml(b) + '</td>';
+    return '<td>' + roleSelectHtml(b) + layoutChipHtml(b) + notesR883(b) + '</td>';
   }
 
   // bindRowSelectors — обработчики селекторов роли в строках таблицы.

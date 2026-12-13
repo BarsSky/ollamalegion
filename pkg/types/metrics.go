@@ -12,13 +12,13 @@ type BackendMetrics struct {
 	// R598 (R495 S2b): EMA скорости префилла/декода по завершённым запросам —
 	// второй источник для классификатора. Только данные, решения по ним не
 	// принимаются (решение владельца: сначала «тень»). Ноль = не измерено.
-	PrefillTpsEma     float64 `json:"prefillTpsEma,omitempty"`
-	DecodeTpsEma      float64 `json:"decodeTpsEma,omitempty"`
-	ThroughputSamples int64   `json:"throughputSamples,omitempty"`
-	ID        string        `json:"id"`
-	Timestamp time.Time     `json:"timestamp"`
-	Status    BackendStatus `json:"status"`
-	HasAgent  bool          `json:"hasAgent"` // Флаг наличия активного агента
+	PrefillTpsEma     float64       `json:"prefillTpsEma,omitempty"`
+	DecodeTpsEma      float64       `json:"decodeTpsEma,omitempty"`
+	ThroughputSamples int64         `json:"throughputSamples,omitempty"`
+	ID                string        `json:"id"`
+	Timestamp         time.Time     `json:"timestamp"`
+	Status            BackendStatus `json:"status"`
+	HasAgent          bool          `json:"hasAgent"` // Флаг наличия активного агента
 
 	// Идентификатор текущего запроса, для которого собраны эти метрики
 	// (correlation id, прокидывается из middleware и логов).
@@ -124,6 +124,66 @@ type BackendMetrics struct {
 	DisabledReason string `json:"disabledReason,omitempty"`
 	// DisabledSince — момент выключения (UTC, RFC3339). Пусто = не выключен.
 	DisabledSince string `json:"disabledSince,omitempty"`
+
+	// RpcRemoteLastKnown — R883 (2026-12-12): ПОСЛЕДНИЙ ИЗМЕРЕННЫЙ вклад узлов
+	// раскладки (доноров) — отдельно от живого llamaCpp.vramRemoteFreeMb.
+	//
+	// ЗАЧЕМ. После R881g Monitor показывал remote_free=0 у загруженной модели, и
+	// это читалось как «у донора 0 памяти». Ноль здесь ОЖИДАЕМ: пока rpc-server
+	// донора занят генерацией, живой замер его VRAM невозможен, и воркер честно
+	// обнуляет vram_remote_* (R881g). Но последний измеренный снимок у него есть
+	// (R348: vram_remote_last_known_*), балансер его уже разбирает в
+	// LlamaCppMetrics — до R883 он никуда дальше не шёл, и панели было нечего
+	// показать, кроме нуля.
+	//
+	// ТОЛЬКО ПОКАЗ. В отличие от живых vramRemote*, эти числа НЕ участвуют в
+	// выборе бэкенда, preflight и планировании загрузки/раскладки: снапшот
+	// описывает прошлое и, если принять его за ёмкость, балансер снова начнёт
+	// считать занятую память свободной (живой дефект R132). Поле заполняется в
+	// balancer.GetClusterState, поэтому присутствует у всех бэкендов в
+	// GET /api/v1/cluster, включая cppworker без Ollama-агента; Known=false
+	// означает «снимка нет», а не «донор пуст».
+	RpcRemoteLastKnown RpcRemoteLastKnown `json:"rpcRemoteLastKnown"`
+	// DonorServes — R883: сколько слоёв этот бэкенд (как донор) реально
+	// исполняет для мастеров раскладки + разбивка по моделям/мастерам.
+	//
+	// Источник — DonorServesR877 (считается по device_layers мастеров). Поле
+	// нужно карточке/строке Monitor: без него у донора был виден только вклад
+	// памяти, и «память раздаётся» было неотличимо от «слои считаются» (R870).
+	// Known=false — метрик ещё нет; это НЕ «донор ничего не считает».
+	DonorServes DonorServes `json:"donorServes"`
+}
+
+// RpcRemoteLastKnown — R883: снимок «последнего известного» вклада узлов
+// раскладки в budget мастера, как его видел поллер cppworker.
+//
+// AgeSec — возраст СНИМКА в секундах, пересчитанный при чтении: к возрасту,
+// который отдал воркер (сколько прошло до его ответа), добавляется давность
+// последнего успешного опроса поллера. Без этого застрявший опрос показывал бы
+// «12 min ago» про замер, которому уже полчаса.
+type RpcRemoteLastKnown struct {
+	FreeMB  uint64 `json:"freeMb"`
+	TotalMB uint64 `json:"totalMb"`
+	Nodes   int    `json:"nodes"`
+	AgeSec  int64  `json:"ageSec"`
+	// Known=false — замера не было: freeMb/totalMb/nodes не факт, а нули.
+	Known bool `json:"known"`
+}
+
+// DonorServedModel — R883: одна модель, слои которой донор реально исполняет,
+// и мастер, на котором она загружена (как в GET /api/v1/backends → donorServes).
+type DonorServedModel struct {
+	Model   string `json:"model"`
+	Backend string `json:"backend"`
+	Layers  int    `json:"layers"`
+}
+
+// DonorServes — R883: суммарная картина «что донор исполняет».
+type DonorServes struct {
+	TotalLayers int                `json:"totalLayers"`
+	Models      []DonorServedModel `json:"models,omitempty"`
+	// Known=false — метрик ещё нет: 0 нельзя читать как «ничего не считает».
+	Known bool `json:"known"`
 }
 
 // GPUMetrics - метрики GPU

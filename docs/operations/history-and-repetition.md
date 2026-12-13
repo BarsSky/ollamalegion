@@ -36,12 +36,17 @@ reasoning field. Live A10 archive: 47/47 turns `reasoning_sent=false`.
 | Reasoning was dropped | `reasoning_sent=false` | think-block restored from client history |
 | Pointless n_ctx reload answered 503 | `reload skipped ... window would not change` | treated as success, request replayed |
 | 409 broke the agent chain | `assistant_modified` | warn for tool turns (`AcceptedBy=agent_tools_r864`) |
+| The same tool call repeats | `tool_loop_breaker=true`, `tool_loop_signature`, `tool_loop_repeat_count` | R883: the third identical call is stopped; the explanation is a content delta, the final frame is empty and carries no `tool_calls` (`final_content_len=0`) |
 
 ## 5. Stand check
 
 `GET /api/v1/diag/bundle` -> balancer logs: `R758`, `assistant_modified`,
 `reasoning_sent=false`, `R838` events; worker logs: `stream response summary`
-with `generated_tokens`, `done_reason`, `reasoning_chars_raw`.
+with `generated_tokens`, `done_reason`, `reasoning_chars_raw`. A stopped tool
+loop is one such line with `tool_loop_breaker=true` and `final_content_len=0`:
+the explanation already went out as a content delta, so a non-zero
+`final_content_len` or a `tool_calls` field there means the old mixed-channel
+defect is back.
 
 ## 6. Not implemented
 

@@ -281,7 +281,7 @@ curl -X POST http://localhost:18081/api/v1/cppworker/model-profiles/gemma-4-E4B-
   -d '{ "contextLength": 65536 }'
 ```
 
-**Валидация профиля:** `contextLength` ∈ `[256, 262144]` (256K — нативный max для gemma-4), `batchSize >= 1`, `numGpuLayers >= -1` (`-1` = все слои).
+**Валидация профиля:** `contextLength` ∈ `[256, 262144]` (256K — нативный max для gemma-4), `batchSize >= 1`, `numGpuLayers >= -2` (`-2` = auto по memfit, `-1` = все слои).
 
 ### CppWorker: Admin / Diagnostics API
 
@@ -901,6 +901,14 @@ const ws = new WebSocket('ws://...'); // new WebSocket(url, protocols) не по
   ]
 }
 ```
+
+R883: у каждого бэкенда также есть `rpcRemoteLastKnown`
+(`freeMb`, `totalMb`, `nodes`, `ageSec`, `known`) и `donorServes`
+(`totalLayers`, `models[] {model, backend, layers}`, `known`). Это **только
+показ**: живые `llamaCpp.vramRemote*` не подменяются снимком и остаются
+единственным источником для решений загрузки/раскладки. `known=false` означает
+«снимка/метрик нет», а не «память донора 0»; `ageSec` — возраст снимка,
+пересчитанный на чтении (возраст от воркера + давность последнего опроса).
 
 ---
 

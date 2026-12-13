@@ -174,17 +174,31 @@ func logToolsStreamSummary(x *toolsStreamRun, sw *safeStreamWriter, r *http.Requ
 	// не видно. Считаем по СЫРОМУ выводу: в finalContent уже лежит пояснение.
 	_, _, dumpedArgsInsteadOfCall := looksLikeDumpedArgumentsR474(fullOutput)
 	dumpedArgsInsteadOfCall = dumpedArgsInsteadOfCall && len(tools) > 0 && len(toolCalls) == 0
+	// R883: при сработавшем предохранителе цикла в СЫРОМ выводе лежит ровно тот
+	// повторный вызов, который мы сознательно остановили. Писать про него
+	// «аргументы выданы текстом» — ложная тревога: вызов не потерян, он запрещён.
+	if x.toolLoopTripped {
+		dumpedArgsInsteadOfCall = false
+	}
 	// R476: снимок трассировки стрима (если включена CPPWORKER_STREAM_TRACE).
 	streamTraceChunks, streamTraceBytes, streamTraceSHA := sw.StreamTrace()
 	// R496 (2026-11-18): сторож «слабый ход агента» — та же проверка, что в
 	// не-стриме, но здесь заголовки уже отправлены (поток идёт), поэтому диагноз
 	// уходит в сводку и счётчик: строка с числами хода — единственное место, где
 	// оператор сопоставит «пустой/обещающий ответ» с моделью и request_id.
+	// R883: при сработавшем предохранителе видимый ответ пришёл ДЕЛЬТОЙ, а
+	// финальный кадр пуст (R424/R883). Для сторожа «слабый ход» это не пустой
+	// ответ: клиент получил пояснение. Иначе каждый остановленный цикл давал бы
+	// ложный empty_answer в счётчике unresolved.
+	guardVisibleContent := finalContent
+	if x.toolLoopTripped && guardVisibleContent == "" {
+		guardVisibleContent = x.toolLoopMessage
+	}
 	toolGuardVerdict := observeToolGuardR496(modelName, "/api/chat", ToolGuardInputR496{
 		ToolsOffered:    len(tools) > 0,
 		ToolCalls:       len(toolCalls),
 		DoneReason:      doneReasonStringR496(finalChunk["done_reason"]),
-		VisibleContent:  finalContent,
+		VisibleContent:  guardVisibleContent,
 		BudgetExhausted: toolsBudgetExhaustedR394(params.NPredict, budgetTokens),
 	})
 	logArgs := []interface{}{
@@ -200,6 +214,14 @@ func logToolsStreamSummary(x *toolsStreamRun, sw *safeStreamWriter, r *http.Requ
 		// (пропущенные маркеры размышлений, хвост из финального чанка).
 		"emitted_len", *x.emittedLen,
 		"final_content_len", len(finalContent),
+		// R883: предохранитель цикла инструментов сработал. Пишем всегда, чтобы
+		// случай находился по ОДНОЙ строке: signature + repeat_count + сколько
+		// реально ушло дельтами и сколько осталось в финале. request_id выше
+		// связывает строку с ответом балансера и запросом Cline.
+		"tool_loop_breaker", x.toolLoopTripped,
+		"tool_loop_signature", x.toolLoopSignature,
+		"tool_loop_repeat_count", x.toolLoopRepeatCount,
+		"tool_loop_explanation_len", len(x.toolLoopMessage),
 		"thinking_len", len(reasoningOut),
 		"tool_calls", len(toolCalls),
 		"file_body_instead_of_call", fileBodyInsteadOfCall,
@@ -260,6 +282,25 @@ func logToolsStreamSummary(x *toolsStreamRun, sw *safeStreamWriter, r *http.Requ
 	// разбором llama.cpp или прежним текстовым. Пишется всегда, включая нули.
 	logArgs = append(logArgs, x.chatParseSummaryFieldsR867()...)
 	logger.Get().Infow("/api/chat stream response summary", logArgs...)
+
+	// R889: итоговая точка трассы — здесь уже известны все числа, по которым
+	// раньше приходилось сопоставлять несколько строк лога.
+	if x.trace != nil {
+		outcomeR889 := "text"
+		if x.toolLoopTripped {
+			outcomeR889 = "loop_breaker"
+		} else if len(toolCalls) > 0 {
+			outcomeR889 = "tool_calls"
+		} else if len(finalContent) == 0 && *x.streamedBytes == 0 {
+			outcomeR889 = "empty"
+		}
+		fieldsR889 := traceSummaryFieldsR889(x, fullOutput, finalContent, toolCalls,
+			generatedTokens, budgetTokens, duration, reasoningOut, finalChunk["done_reason"])
+		fieldsR889 = append(fieldsR889, x.chatParseSummaryFieldsR867()...)
+		fieldsR889 = append(fieldsR889, traceTimingFieldsR892(finalChunk)...)
+		x.trace.Stage("response", "summary", outcomeR889, fieldsR889...)
+		x.trace.Finish(outcomeR889)
+	}
 
 	doneJSON, _ := json.Marshal(finalChunk)
 	sw.Writef("%s\n", doneJSON)

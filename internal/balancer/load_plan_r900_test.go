@@ -20,6 +20,19 @@ func TestR900_PlanQwen4OnOneA10IsPartialCPU(t *testing.T) {
 	}
 }
 
+func TestR900_ExactKVCanFitWherePercentFallbackCannot(t *testing.T) {
+	// 35 GiB, 42 GB свободной VRAM: процентный fallback (5%+512) не влезает,
+	// точный KV 1 GiB + 512 MB — влезает.
+	plan, ok := planLoadR900WithKV(35*gib, 80, 42000, 77190, 8192, 1024)
+	if !ok || plan.Mode != loadPlanFullGPU {
+		t.Fatalf("exact KV: mode=%s ok=%v, want full_gpu", plan.Mode, ok)
+	}
+	fallback, ok := planLoadR900(35*gib, 80, 42000, 77190, 8192)
+	if !ok || fallback.Mode == loadPlanFullGPU {
+		t.Fatalf("процентный fallback неожиданно дал mode=%s", fallback.Mode)
+	}
+}
+
 func TestR900_PlanMultiNodeWhenLayoutFits(t *testing.T) {
 	plan, ok := planLoadR900WithLayout(35*gib, 80, 20441, 45004, 77190, 8192, true)
 	if !ok || plan.Mode != loadPlanMultiNode {

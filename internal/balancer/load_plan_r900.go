@@ -37,6 +37,18 @@ type loadPlanR900 struct {
 // если воркер реально отчитался RPCEnabled/RPCServersActive и доноры прошли
 // readiness. Full-план по общей ёмкости получает отдельный режим
 // multi_node_rpc; иначе считается локальный partial/reject.
+func planLoadR900WithLayoutKV(sizeBytes int64, nLayers int, localVRAMMB, layoutVRAMMB, freeRAMMB int64, requestedCtx int, kvMB int64, rpcReady bool) (loadPlanR900, bool) {
+	if rpcReady && layoutVRAMMB > localVRAMMB {
+		if plan, ok := planLoadR900WithKV(sizeBytes, nLayers, layoutVRAMMB, freeRAMMB, requestedCtx, kvMB); ok && plan.Mode == loadPlanFullGPU {
+			plan.Mode = loadPlanMultiNode
+			plan.GPULayers = nLayers
+			plan.Reason = "веса + точный KV помещаются в общую VRAM мастер+готовые доноры"
+			return plan, true
+		}
+	}
+	return planLoadR900WithKV(sizeBytes, nLayers, localVRAMMB, freeRAMMB, requestedCtx, kvMB)
+}
+
 func planLoadR900WithLayout(sizeBytes int64, nLayers int, localVRAMMB, layoutVRAMMB, freeRAMMB int64, requestedCtx int, rpcReady bool) (loadPlanR900, bool) {
 	if rpcReady && layoutVRAMMB > localVRAMMB {
 		if plan, ok := planLoadR900(sizeBytes, nLayers, layoutVRAMMB, freeRAMMB, requestedCtx); ok && plan.Mode == loadPlanFullGPU {
@@ -49,7 +61,37 @@ func planLoadR900WithLayout(sizeBytes int64, nLayers int, localVRAMMB, layoutVRA
 	return planLoadR900(sizeBytes, nLayers, localVRAMMB, freeRAMMB, requestedCtx)
 }
 
+// planLoadR900WithKV — точный KV (МБ), когда каталог/воркер отдал KVPlan.
+// Он заменяет процентную оценку; 512 МБ на буферы/процесс остаются.
+func planLoadR900WithKV(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB int64, requestedCtx int, kvMB int64) (loadPlanR900, bool) {
+	if kvMB < 0 {
+		kvMB = 0
+	}
+	return planLoadWithMarginR900(sizeBytes, nLayers, freeVRAMMB, freeRAMMB, requestedCtx, kvMB+512)
+}
+
 func planLoadR900(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB int64, requestedCtx int) (loadPlanR900, bool) {
+	if requestedCtx <= 0 {
+		requestedCtx = 8192
+	}
+	weightsMB := sizeBytes / (1024 * 1024)
+	if weightsMB <= 0 {
+		return loadPlanR900{}, false
+	}
+	// KV/буферы: fallback-оценка, если точной раскладки KV нет. На длинном
+	// окне запас больше: линейно от 5% (8k) до 15% (131k).
+	ctxFactor := float64(requestedCtx) / 131072.0
+	if ctxFactor > 1 {
+		ctxFactor = 1
+	}
+	if ctxFactor < 0 {
+		ctxFactor = 0
+	}
+	kvMargin := int64(float64(weightsMB)*(0.05+0.10*ctxFactor)) + 512
+	return planLoadWithMarginR900(sizeBytes, nLayers, freeVRAMMB, freeRAMMB, requestedCtx, kvMargin)
+}
+
+func planLoadWithMarginR900(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB int64, requestedCtx int, kvMargin int64) (loadPlanR900, bool) {
 	if sizeBytes <= 0 || nLayers <= 0 {
 		return loadPlanR900{}, false
 	}
@@ -60,18 +102,6 @@ func planLoadR900(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB int64, req
 	if weightsMB <= 0 {
 		return loadPlanR900{}, false
 	}
-	// KV/буферы: доля от весов плюс фиксированный запас. На длинном окне
-	// запас больше: живой Qwen3.8-27B при 131k занимает ~4 GB KV, при 8k —
-	// существенно меньше. Формула линейно растёт от 5% (8k) до 15% (131k).
-	ctxFactor := float64(requestedCtx) / 131072.0
-	if ctxFactor > 1 {
-		ctxFactor = 1
-	}
-	if ctxFactor < 0 {
-		ctxFactor = 0
-	}
-	overheadFraction := 0.05 + 0.10*ctxFactor
-	kvMargin := int64(float64(weightsMB)*overheadFraction) + 512
 	plan := loadPlanR900{
 		WeightsMB:  weightsMB,
 		KVMarginMB: kvMargin,

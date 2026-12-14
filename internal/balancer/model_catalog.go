@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -125,7 +126,21 @@ type catalogModelMeta struct {
 	Architecture      string
 	NLayers           int
 	MaxContext        int
-	KVLayers          int
+	// R900: KV-раскладка из /api/models/files. По ней можно считать KV точно
+	// ДО загрузки, а не только процентом от веса.
+	KVLayers       int
+	KVSlots        int
+	KVGlobalLayers int
+	KVSWALayers    int
+	KVSWAWindow    int
+	HeadDimK       int
+	HeadDimV       int
+	NKvHeads       int
+	SWAHeadDim     int
+	SWAHeadDimV    int
+	SWAKvHeads     int
+	KVPlanSource   string
+	KVPlanExact    bool
 }
 
 // backendCatalogEntry — R900: не только имена, но и размер/шарды.
@@ -335,6 +350,42 @@ func (mc *modelCatalog) sizeForModel(model string) (int64, bool) {
 	return best, known
 }
 
+// kvPlanForModelR900 — раскладка KV из каталога в форме cppbackend.KVPlan.
+// Нужна для точного KV до первой загрузки. ok=false, если воркер не отдал
+// kv_plan_source/kv_layers (старый образ/нет метаданных).
+func (mc *modelCatalog) kvPlanForModelR900(model string) (cppbackend.KVPlan, bool) {
+	if mc == nil {
+		return cppbackend.KVPlan{}, false
+	}
+	mc.mu.RLock()
+	defer mc.mu.RUnlock()
+	key := normalizeCatalogModelName(model)
+	for _, entry := range mc.byID {
+		if entry == nil {
+			continue
+		}
+		m, ok := entry.meta[key]
+		if !ok || m.KVPlanSource == "" || m.KVLayers <= 0 {
+			continue
+		}
+		return cppbackend.KVPlan{
+			GlobalLayers:   m.KVGlobalLayers,
+			GlobalHeadDim:  m.HeadDimK,
+			GlobalHeadDimV: m.HeadDimV,
+			GlobalKVHeads:  m.NKvHeads,
+			SWALayers:      m.KVSWALayers,
+			SWAWindow:      m.KVSWAWindow,
+			SWAHeadDim:     m.SWAHeadDim,
+			SWAHeadDimV:    m.SWAHeadDimV,
+			SWAKVHeads:     m.SWAKvHeads,
+			Exact:          m.KVPlanExact,
+			Source:         m.KVPlanSource,
+			Slots:          m.KVSlots,
+		}, true
+	}
+	return cppbackend.KVPlan{}, false
+}
+
 // layersForModel — число слоёв из каталога (нужно для явного partial-plan).
 func (mc *modelCatalog) layersForModel(model string) (int, bool) {
 	if mc == nil {
@@ -515,6 +566,20 @@ func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) 
 			SplitComplete     bool   `json:"splitComplete"`
 			Architecture      string `json:"architecture"`
 			NLayers           int    `json:"nLayers"`
+			KVLayers          int    `json:"kv_layers"`
+			KVSlots           int    `json:"kv_slots"`
+			KVGlobalLayers    int    `json:"kv_global_layers"`
+			KVSWALayers       int    `json:"kv_swa_layers"`
+			KVSWAWindow       int    `json:"kv_swa_window"`
+			KVPlanSource      string `json:"kv_plan_source"`
+			KVPlanExact       bool   `json:"kv_plan_exact"`
+			HeadDimK          int    `json:"head_dim_k"`
+			HeadDimV          int    `json:"head_dim_v"`
+			NKvHeads          int    `json:"n_kv_heads"`
+			SWAHeadDim        int    `json:"head_dim_swa"`
+			SWAHeadDimV       int    `json:"head_dim_swa_v"`
+			SWAKvHeads        int    `json:"n_kv_heads_swa"`
+			MaxContext        int    `json:"maxContext"`
 			Capabilities      struct {
 				Architecture string `json:"architecture"`
 				NLayers      int    `json:"nLayers"`
@@ -553,7 +618,19 @@ func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) 
 			SplitComplete:     f.SplitComplete,
 			Architecture:      arch,
 			NLayers:           layers,
-			KVLayers:          f.Capabilities.KVLayers,
+			KVLayers:          f.KVLayers,
+			KVSlots:           f.KVSlots,
+			KVGlobalLayers:    f.KVGlobalLayers,
+			KVSWALayers:       f.KVSWALayers,
+			KVSWAWindow:       f.KVSWAWindow,
+			KVPlanSource:      f.KVPlanSource,
+			KVPlanExact:       f.KVPlanExact,
+			HeadDimK:          f.HeadDimK,
+			HeadDimV:          f.HeadDimV,
+			NKvHeads:          f.NKvHeads,
+			SWAHeadDim:        f.SWAHeadDim,
+			SWAHeadDimV:       f.SWAHeadDimV,
+			SWAKvHeads:        f.SWAKvHeads,
 			MaxContext:        f.Capabilities.MaxContext,
 		})
 	}

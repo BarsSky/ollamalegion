@@ -969,19 +969,50 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				if ctxPerSeq != nil {
 					ctxForPlan = *ctxPerSeq
 				}
+				// R900: если каталог отдал KVPlan, считаем KV точно (умножаем на
+				// слоты). Иначе остаётся процентный fallback.
+				var kvMB int64
+				if lr.proxy.modelCatalog != nil {
+					if kp, ok := lr.proxy.modelCatalog.kvPlanForModelR900(modelName); ok {
+						if ctxForPlan <= 0 {
+							ctxForPlan = 8192
+						}
+						kvType := "q8_0"
+						if prof, ok := lr.proxy.GetModelProfile(modelName); ok && prof.KVCacheType != "" {
+							kvType = prof.KVCacheType
+						}
+						slots := kp.Slots
+						if slots < 1 {
+							slots = 1
+						}
+						if bytes := kp.KVBytesAtCtx(kvType, ctxForPlan); bytes > 0 {
+							kvMB = bytes * int64(slots) / (1024 * 1024)
+						}
+					}
+				}
 				rpcReady := cap.RPCEnabled && cap.VRAMLayoutFreeMB > 0 && len(cap.RPCServersActive) > 0
 				if rpcReady {
 					ready, notReady := lr.proxy.filterReadyDonorsR900(cap.RPCServersActive, nil)
 					rpcReady = len(notReady) == 0 && len(ready) > 0
 				}
 				if layersOK {
-					if plan, planned := planLoadR900WithLayout(
-						size, layers, cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB,
-						cap.AvailableRAMMB, ctxForPlan, rpcReady); planned {
+					var plan loadPlanR900
+					var planned bool
+					if kvMB > 0 {
+						plan, planned = planLoadR900WithLayoutKV(
+							size, layers, cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB,
+							cap.AvailableRAMMB, ctxForPlan, kvMB, rpcReady)
+					} else {
+						plan, planned = planLoadR900WithLayout(
+							size, layers, cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB,
+							cap.AvailableRAMMB, ctxForPlan, rpcReady)
+					}
+					if planned {
 						ridLog(lr_recentCtx()).Infow("R900: load plan",
 							"backend", backendID, "model", modelName,
 							"mode", plan.Mode, "gpu_layers", plan.GPULayers,
 							"n_layers", plan.NLayers, "weights_mb", plan.WeightsMB,
+							"kv_exact_mb", kvMB, "kv_margin_mb", plan.KVMarginMB,
 							"gpu_weights_mb", plan.GPUWeightsMB, "cpu_weights_mb", plan.CPUWeightsMB,
 							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,
 							"capacity_source", snap.Source,

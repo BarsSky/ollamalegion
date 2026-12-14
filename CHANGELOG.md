@@ -36,6 +36,12 @@ warm-copy (R659 всё ещё только для второй копии), кл
   `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
   принудительное закрытие. Это устраняет расхождение compose и кода.
 
+**R900: обслуживание из WebUI (офлайн-стенд).**
+- Карточка «Обновление образа воркера» в Диагностике: тег → `POST /api/v1/admin/worker/update` → `docker pull` + `docker compose up -d --no-deps --no-build --force-recreate cppworker-gpu`; статус и вывод 64 КБ. Маршрут admin+CSRF, тег проверяется regex, repo/service фиксированы env.
+- В образ балансера добавлены `docker-cli`/`docker-cli-compose`; docker.sock и проект подключаются только opt-in override `deployments/docker-compose.worker-update.yml`, по умолчанию выключено.
+- Сбор статистики для офлайн-стенда остаётся через «Скачать архив диагностики» (сводка + логи + bundle каждого воркера + error-файлы); см. `docs/operations/worker-update-webui.ru.md`.
+- В `.env` для primary: `CPPWORKER_REASONING_TOKEN_BUDGET=2048`; образ `cppworker:gpu-r900-sm86`.
+
 **ЖИВАЯ ПРОВЕРКА (2026-12-14, primary).** Собран и выкачен
 `cppworker:gpu-r900-sm86` (CUDA 12.8, sm_86). `CPPWORKER_REASONING_TOKEN_BUDGET=2048`
 виден воркеру. Запрос `/api/chat` с `reasoning_budget=64`, `think=true` к

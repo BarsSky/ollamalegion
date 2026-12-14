@@ -272,7 +272,7 @@ docker compose -f deployments/docker-compose.stack.yml --profile train up -d --b
 
 # 5) вернуть карту инференсу
 docker compose -f deployments/docker-compose.stack.yml --profile train stop trainer
-docker compose -f deployments/docker-compose.stack.yml --profile full start cppworker-gpu
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker start cppworker-gpu
 ```
 
 `trainer-e2e-smoke.ps1` проверяет: health, capabilities, 401 без токена, 202 на
@@ -291,7 +291,7 @@ docker compose -f deployments/docker-compose.trainer.yml --profile train down
 
 ## 7. Ловушки
 
-1. **Поднять тренер рядом со стендом.** `--profile full --profile train up` на
+1. **Поднять тренер рядом со стендом.** `--profile full --profile worker --profile train up` на
    одной карте = OOM у обоих: текстовый воркер держит 5–6 ГБ весов, тренеру
    нужен весь объём. Правильный порядок: `docker compose stop cppworker-gpu`,
    прогон, затем обратно.

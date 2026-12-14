@@ -1291,7 +1291,7 @@ services:
   #   docker compose -f docker-compose.stack.yml --profile full --profile worker up -d --build imageworker
   #
   # HOW TO DISABLE (image not built, or the GPU is busy with a text model):
-  #   primary : docker compose -f docker-compose.stack.yml --profile full up -d --scale imageworker=0
+  #   primary : docker compose -f docker-compose.stack.yml --profile full --profile worker up -d --scale imageworker=0
   #   reliable (any compose version, works even when the container exists):
   #             docker compose -f docker-compose.stack.yml --profile full --profile worker rm -sf imageworker
   #   by profile : --profile balancer (management only) instead of --profile full
@@ -1643,7 +1643,7 @@ services:
   # поднятый вместе с cppworker-gpu он подерётся за VRAM, и оба упадут по OOM
   # (план §2.9). Поэтому `full` его не поднимает и не должен:
   #   * `--profile train`               — поднять ТОЛЬКО тренер;
-  #   * `--profile full --profile train` — стенд + тренер (только если текстовый
+  #   * `--profile full --profile worker --profile train` — стенд + тренер (только если текстовый
   #     воркер остановлен или живёт на другой карте);
   #   * без профиля train ничего не меняется: сервис не создаётся, порт не
   #     публикуется, образ не собирается.
@@ -1812,7 +1812,7 @@ services:
   # (rpc-node выше): модуль нужен не всем стендам, и «нет модуля» — нормальное
   # состояние, а не поломка. Поэтому:
   #   * `--profile reexport`            — поднять ТОЛЬКО модуль (он самодостаточен);
-  #   * `--profile full --profile reexport` — стенд + модуль;
+  #   * `--profile full --profile worker --profile reexport` — стенд + модуль;
   #   * без профиля reexport ничего не меняется: сервис не создаётся, порт не
   #     публикуется, образ не собирается, обязательных зависимостей не появляется.
   #

@@ -26,6 +26,10 @@ warm-copy (R659 всё ещё только для второй копии), кл
 - `capacity_snapshot_r900.go` — один снимок ёмкости для auto-load:
   worker `/api/models` → метрики агента → unknown; источник пишется в
   `R900 load plan` (`capacity_source`).
+- R900 exact-KV: каталог читает `kv_plan_*`, `head_dim_*`, `n_kv_heads`,
+  `kv_slots` из `/api/models/files`; `planLoadR900WithKV` считает KV по
+  `cppbackend.KVPlan.KVBytesAtCtx` (× слоты), а не только процентом от веса.
+  Если метаданных нет — прежний процентный fallback.
 - `diagnostics.js` — сворачиваемые блоки (aria-expanded, localStorage) и
   плавающая кнопка «Вниз/Вверх» (prefers-reduced-motion, safe-area).
 - R784 теперь читает `CPPWORKER_REASONING_BUDGET` как алиас

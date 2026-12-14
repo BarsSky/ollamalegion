@@ -36,6 +36,12 @@ warm-copy (R659 всё ещё только для второй копии), кл
   `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
   принудительное закрытие. Это устраняет расхождение compose и кода.
 
+**R900: мультиархитектурный worker для второго стенда.** Собран и выкачен
+`ollama-legion/cppworker:gpu-r900-multiarch`: `CUDA_ARCH=75;86;120`, CUDA 12.8,
+llama `1579b02545`, RPC 11.0.0. Проверено `/api/info`: `cuda_arch_built=120;75;86`,
+`cuda_arch_ok=true`. Primary переведён на этот образ; он же подходит для A10 (sm_86)
+и ASTRA/WIN (sm_75). Тег для WebUI updater: `r900-multiarch`.
+
 **R900: обслуживание из WebUI (офлайн-стенд).**
 - Карточка «Обновление образа воркера» в Диагностике: тег → `POST /api/v1/admin/worker/update` → `docker pull` + `docker compose up -d --no-deps --no-build --force-recreate cppworker-gpu`; статус и вывод 64 КБ. Маршрут admin+CSRF, тег проверяется regex, repo/service фиксированы env.
 - В образ балансера добавлены `docker-cli`/`docker-cli-compose`; docker.sock и проект подключаются только opt-in override `deployments/docker-compose.worker-update.yml`, по умолчанию выключено.

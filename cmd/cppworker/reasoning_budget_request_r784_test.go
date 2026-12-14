@@ -39,6 +39,26 @@ func TestR784_EnvParsing(t *testing.T) {
 	}
 }
 
+// TestR900_ReasoningBudgetAlias — compose передавал CPPWORKER_REASONING_BUDGET,
+// а R784 читал только CPPWORKER_REASONING_TOKEN_BUDGET. Ненулевой alias должен
+// включать принудительное закрытие; 0 из soft-настройки — нет.
+func TestR900_ReasoningBudgetAlias(t *testing.T) {
+	t.Setenv("CPPWORKER_REASONING_TOKEN_BUDGET", "")
+	t.Setenv("CPPWORKER_REASONING_BUDGET", "2048")
+	if got := reasoningBudgetEnvR784(); got != 2048 {
+		t.Fatalf("alias 2048 → %d", got)
+	}
+	t.Setenv("CPPWORKER_REASONING_BUDGET", "0")
+	if got := reasoningBudgetEnvR784(); got != -1 {
+		t.Fatalf("soft 0 → %d, want disabled (-1)", got)
+	}
+	t.Setenv("CPPWORKER_REASONING_BUDGET", "2048")
+	t.Setenv("CPPWORKER_REASONING_TOKEN_BUDGET", "128")
+	if got := reasoningBudgetEnvR784(); got != 128 {
+		t.Fatalf("приоритет TOKEN_BUDGET: %d", got)
+	}
+}
+
 // TestR784_ResolvePriority — приоритет: поле запроса → env → выключено;
 // при выключенных размышлениях бюджет не применяется вообще.
 func TestR784_ResolvePriority(t *testing.T) {

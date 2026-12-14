@@ -36,6 +36,18 @@ warm-copy (R659 всё ещё только для второй копии), кл
   `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
   принудительное закрытие. Это устраняет расхождение compose и кода.
 
+**R900: профили full/worker разделены (удалённый worker).** `cppworker-gpu` и
+`imageworker` больше не входят в `full`: `full`/`balancer` — control plane
+(loadbalancer+webui), `worker` — только воркеры, all-in-one — `--profile full
+--profile worker`; `all` остаётся «всё с media/train/reexport». Причина:
+раньше `full` на control-хосте поднимал лишний worker, а remote worker-host
+(`worker`) нельзя было однозначно отличить от all-in-one. Updater worker теперь
+по умолчанию пересоздаёт `cppworker-gpu` профилем `worker`; в документации
+явно сказано, что docker.sock и compose-каталог должны быть на том хосте, где
+реально живёт worker (control-WebUI не пробрасывает Docker удалённо).
+`scripts/up-stack.ps1|sh` по умолчанию используют `full,worker`; обновлены
+README/deployment docs.
+
 **R900: мультиархитектурный worker для второго стенда.** Собран и выкачен
 `ollama-legion/cppworker:gpu-r900-multiarch`: `CUDA_ARCH=75;86;120`, CUDA 12.8,
 llama `1579b02545`, RPC 11.0.0. Проверено `/api/info`: `cuda_arch_built=120;75;86`,

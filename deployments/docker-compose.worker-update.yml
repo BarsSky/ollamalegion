@@ -1,0 +1,33 @@
+# R900: opt-in обновление образа cppworker из WebUI.
+#
+# Это НЕ профиль по умолчанию: docker.sock даёт контейнеру балансера доступ к
+# Docker-демону хоста (эквивалент root). Включайте только на доверенном стенде
+# и не открывайте admin-порт WebUI наружу.
+#
+# Одноразовая настройка (на хосте, где лежит репозиторий):
+#   1. В deployments/.env добавьте:
+#        LB_WORKER_UPDATE_PROJECT_DIR=/абсолютный/путь/к/ollamalegion
+#        DOCKER_GID=<gid docker.sock>   # stat -c '%g' /var/run/docker.sock
+#   2. Пересоздайте балансер с override:
+#        docker compose -f deployments/docker-compose.stack.yml \
+#          -f deployments/docker-compose.worker-update.yml \
+#          --env-file deployments/.env --profile full up -d loadbalancer
+#   3. В WebUI: Диагностика → «Обновление образа воркера» → тег → кнопка.
+#
+# Важно: путь проекта монтируется ВНУТРЬ по тому же абсолютному пути. Иначе
+# относительные bind-тома compose (`../models`, `../config`) разрешились бы в
+# пути контейнера, а не хоста, и `docker compose up` пересоздал бы worker с
+# неверными томами.
+services:
+  loadbalancer:
+    # appuser в образе (uid 1000) должен иметь право открыть docker.sock.
+    group_add:
+      - "${DOCKER_GID:-999}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "${LB_WORKER_UPDATE_PROJECT_DIR:?Set LB_WORKER_UPDATE_PROJECT_DIR in deployments/.env}:/${LB_WORKER_UPDATE_PROJECT_DIR:?Set LB_WORKER_UPDATE_PROJECT_DIR in deployments/.env}:ro"
+    environment:
+      - LB_WORKER_UPDATE_ENABLED=true
+      - LB_WORKER_UPDATE_PROJECT_DIR=${LB_WORKER_UPDATE_PROJECT_DIR}
+      # Если образы лежат в локальном реестре, укажите его явно:
+      # - LB_WORKER_UPDATE_IMAGE_REPO=registry.example/ollama-legion/cppworker

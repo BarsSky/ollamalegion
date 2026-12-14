@@ -316,6 +316,8 @@ func (s *Server) setupRoutes() {
 
 	// Restart endpoint (c аутентификацией и rate limiting, только от webui)
 	s.mux.Handle("/api/v1/admin/restart", AuthMiddleware(RateLimitMiddleware(s.restartHandler, s.rateLimiter), s.authenticator))
+	// R900: обновление образа cppworker из WebUI (opt-in: docker.sock + CLI).
+	s.mux.Handle("/api/v1/admin/worker/update", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleWorkerUpdateR900), s.rateLimiter), s.authenticator))
 
 	// R54.6 (2026-08-24): AutoTune admin endpoints.
 	// R55.2 (2026-08-24): /history — ring buffer последних AutoTune events.

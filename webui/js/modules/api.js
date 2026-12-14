@@ -474,6 +474,19 @@ const Api = (function () {
             return getJson('/api/v1/agents/' + encodeURIComponent(id));
         },
 
+        // R900: обновление образа cppworker из WebUI (opt-in updater).
+        async workerUpdateStatus() {
+            return getJson('/api/v1/admin/worker/update');
+        },
+
+        async startWorkerUpdate(tag) {
+            const response = await request(`${API_BASE}/api/v1/admin/worker/update`, {
+                method: 'POST',
+                body: JSON.stringify({ tag: tag || '' })
+            });
+            return response.json();
+        },
+
         async restartAgent(backendId) {
             const response = await request(`${API_BASE}/api/v1/agents/${encodeURIComponent(backendId)}/restart`, {
                 method: 'POST'

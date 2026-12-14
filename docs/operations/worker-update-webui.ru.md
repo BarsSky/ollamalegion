@@ -1,0 +1,105 @@
+# R900 — статистика и обновление worker из WebUI
+
+Этот документ для офлайн-стенда без SSH/Docker на хосте: оператору доступен
+только WebUI, но нужно собрать статистику и (опционально) обновить образ
+worker.
+
+## 1. Сбор статистики без доступа к хосту
+
+WebUI → **Диагностика** → **Скачать архив диагностики**.
+
+Архив собирается силами балансера и содержит:
+
+- `summary.json` — версии сервисов, флаги, окно, профили, состояние кластера;
+- `balancer-logs.txt/json` и `logs-meta.json`;
+- `failures.json`;
+- `backends/<id>.bundle.zip` — диагностический архив каждого воркера;
+- `backends/<id>.info.json`, `.flags.json`, `.error.txt` — если воркер не
+  ответил, причина попадает в отдельный файл;
+- `README.txt`.
+
+Это работает, даже когда прямой SSH к узлам недоступен: балансер сам ходит к
+воркерам по их портам. Если воркер недоступен, в архиве остаётся
+`backends/<id>.error.txt` с кодом/таймаутом — это тоже ответ для разбора.
+
+## 2. Обновление образа worker из WebUI
+
+Возможность **opt-in**: по умолчанию выключена. Механизм:
+
+```text
+WebUI (admin) → POST /api/v1/admin/worker/update
+  → docker pull <repo>:gpu-<tag>
+  → docker compose -f <project>/deployments/docker-compose.stack.yml
+      --env-file <project>/deployments/.env --profile full
+      up -d --no-deps --no-build --force-recreate cppworker-gpu
+```
+
+Что нужно один раз настроить на хосте:
+
+1. Образ балансера должен содержать `docker-cli` и `docker-cli-compose`
+   (в R900 они добавлены в `docker/balancer/Dockerfile`).
+2. В `deployments/.env`:
+
+   ```env
+   LB_WORKER_UPDATE_PROJECT_DIR=/абсолютный/путь/к/ollamalegion
+   DOCKER_GID=999
+   # при необходимости:
+   # LB_WORKER_UPDATE_IMAGE_REPO=registry.example/ollama-legion/cppworker
+   ```
+
+   `DOCKER_GID` — GID `docker.sock`:
+
+   ```sh
+   stat -c '%g' /var/run/docker.sock
+   ```
+
+3. Запустить/пересоздать балансер с override:
+
+   ```sh
+   docker compose -f deployments/docker-compose.stack.yml \
+     -f deployments/docker-compose.worker-update.yml \
+     --env-file deployments/.env --profile full up -d loadbalancer
+   ```
+
+   Override монтирует `docker.sock` и проект **по тому же абсолютному пути**,
+   иначе относительные bind-тома compose (`../models`, `../config`) разрешатся
+   в пути контейнера, а не хоста.
+
+4. В WebUI: **Диагностика → Обновление образа воркера**, ввести тег
+   (например `r900-sm86`) и нажать **Обновить worker**.
+
+UI показывает статус `running/done/failed` и вывод `docker pull` /
+`docker compose` (последние 64 КБ).
+
+### Безопасность
+
+`/var/run/docker.sock` даёт контейнеру балансера возможности уровня root на
+хосте. Включайте только на доверенном стенде, не публикуйте admin-порт WebUI
+наружу. Маршрут доступен только администратору и только POST с CSRF.
+Обновляются только фиксированные repo/service; тег проверяется regex.
+
+### Docker-группа (если балансер запущен нативно, не в контейнере)
+
+Если `docker` CLI выполняется от обычного пользователя и вы не хотите каждый
+раз использовать `sudo`:
+
+```sh
+sudo usermod -aG docker "$USER"
+newgrp docker
+```
+
+После этого нужно перелогиниться (или выполнить `newgrp docker` в текущей
+оболочке). Проверка:
+
+```sh
+docker ps
+```
+
+Для контейнерного варианта пользователь не нужен: используется
+`group_add` из override с `DOCKER_GID`.
+
+### Офлайн-реестр
+
+Если стенд не имеет доступа к registry, `docker pull` завершится ошибкой — это
+будет видно в статусе. Образ можно заранее загрузить на хост (`docker load`) и
+использовать локальный реестр/тег. UI не скачивает произвольные архивы.

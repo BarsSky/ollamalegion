@@ -679,6 +679,91 @@ const Diagnostics = (function () {
         if (icon) icon.className = atBottom ? 'fas fa-arrow-up' : 'fas fa-arrow-down';
     }
 
+    // R900: обновление образа воркера из WebUI (opt-in updater).
+    var workerUpdateTimer = null;
+
+    function renderWorkerUpdateStatus(st) {
+        var hint = document.getElementById('diagWorkerUpdateHint');
+        var state = document.getElementById('diagWorkerUpdateState');
+        var output = document.getElementById('workerUpdateOutput');
+        var btn = document.getElementById('workerUpdateBtn');
+        if (!st) return;
+        if (hint) {
+            if (!st.enabled) {
+                hint.textContent = t('diag.worker_update_disabled',
+                    'Обновление не включено. Смонтируйте docker.sock и проект по тому же пути.');
+            } else if (!st.docker_available) {
+                hint.textContent = 'Docker CLI недоступен в контейнере балансера.';
+            } else {
+                hint.textContent = 'Сервис: ' + (st.service || '') + ' · образ: ' +
+                    (st.image_repo || '') + ':' + (st.image_prefix || '');
+            }
+        }
+        var job = st.job;
+        if (!job) {
+            if (state) state.textContent = '';
+            if (output) output.hidden = true;
+            if (btn) btn.disabled = false;
+            return;
+        }
+        if (output) {
+            output.hidden = !job.output;
+            output.textContent = job.output || '';
+        }
+        var label = job.status === 'done' ? t('diag.worker_update_done', 'Обновление завершено')
+            : (job.status === 'failed' ? t('diag.worker_update_failed', 'Обновление не удалось')
+                : t('diag.worker_update_running', 'Обновление выполняется…'));
+        if (state) state.textContent = label + (job.error ? ': ' + job.error : '');
+        if (btn) btn.disabled = job.status === 'running';
+        if (job.status === 'running') {
+            if (workerUpdateTimer) clearTimeout(workerUpdateTimer);
+            workerUpdateTimer = setTimeout(refreshWorkerUpdateStatus, 2000);
+        }
+    }
+
+    async function refreshWorkerUpdateStatus() {
+        if (!window.Api || typeof window.Api.workerUpdateStatus !== 'function') return;
+        try {
+            var st = await window.Api.workerUpdateStatus();
+            renderWorkerUpdateStatus(st);
+        } catch (e) {
+            var hint = document.getElementById('diagWorkerUpdateHint');
+            if (hint) hint.textContent = (e && e.message) ? e.message : String(e);
+        }
+    }
+
+    async function startWorkerUpdateFromUI() {
+        var input = document.getElementById('workerUpdateTag');
+        var btn = document.getElementById('workerUpdateBtn');
+        var tag = input ? input.value.trim() : '';
+        if (!tag) {
+            var hint = document.getElementById('diagWorkerUpdateHint');
+            if (hint) hint.textContent = t('diag.worker_update_tag', 'тег образа');
+            if (input) input.focus();
+            return;
+        }
+        if (btn) btn.disabled = true;
+        try {
+            await window.Api.startWorkerUpdate(tag);
+            renderWorkerUpdateStatus({ enabled: true, docker_available: true, job: {
+                status: 'running', tag: tag, output: t('diag.worker_update_started', 'Обновление запущено…')
+            }});
+        } catch (e) {
+            if (btn) btn.disabled = false;
+            var hint2 = document.getElementById('diagWorkerUpdateHint');
+            if (hint2) hint2.textContent = (e && e.message) ? e.message : String(e);
+        }
+    }
+
+    function setupWorkerUpdate() {
+        var btn = document.getElementById('workerUpdateBtn');
+        if (btn && !btn.dataset.bound) {
+            btn.dataset.bound = '1';
+            btn.addEventListener('click', startWorkerUpdateFromUI);
+        }
+        refreshWorkerUpdateStatus();
+    }
+
     var mounted = false;
 
     function mount() {
@@ -698,6 +783,7 @@ const Diagnostics = (function () {
         setupCollapsible();
         ensureScrollFab();
         updateScrollFab();
+        setupWorkerUpdate();
         var copyAll = document.getElementById('diagCopyAll');
         if (copyAll && !copyAll.dataset.bound) {
             copyAll.dataset.bound = '1';

@@ -1659,7 +1659,34 @@
                         </div>
                     </div>
                     <div class="diag-body" id="diagFailures"></div>
-                </div>            </div>
+                </div>
+                <!-- R900: обслуживание worker из WebUI. Opt-in: нужен docker.sock +
+                     docker CLI; при выключенном updater карточка показывает инструкцию. -->
+                <div class="card" id="diagWorkerUpdateCard" data-admin-only>
+                    <div class="card-header">
+                        <h3><i class="fas fa-cloud-arrow-down section-icon-i"></i>
+                            <span data-i18n="diag.worker_update">Обновление образа воркера</span></h3>
+                        <div class="card-actions">
+                            <span class="diag-worker-state" id="diagWorkerUpdateState"></span>
+                        </div>
+                    </div>
+                    <div class="diag-body" id="diagWorkerUpdate">
+                        <div class="diag-hint" data-i18n="diag.worker_update_hint">
+                            Обновление образа cppworker из репозитория и пересоздание контейнера.
+                            Требует включённого updater (docker.sock + доступ к compose-каталогу).
+                        </div>
+                        <div class="diag-worker-row">
+                            <input type="text" id="workerUpdateTag" class="form-control"
+                                   placeholder="r900-sm86" autocomplete="off"
+                                   data-i18n-placeholder="diag.worker_update_tag">
+                            <button type="button" class="btn btn-primary" id="workerUpdateBtn"
+                                    data-i18n="diag.worker_update_btn">Обновить worker</button>
+                        </div>
+                        <div class="diag-note" id="diagWorkerUpdateHint"></div>
+                        <pre class="diag-worker-output" id="workerUpdateOutput" hidden></pre>
+                    </div>
+                </div>
+            </div>
             <!-- R493 (2026-11-17): страница «Справка и шаблоны».
                  КАРКАС СТАТИЧЕСКИЙ, содержимое рисует js/modules/reference-page.js.
                  Причина: тик авто-обновления вызывает refreshPage('reference') каждые

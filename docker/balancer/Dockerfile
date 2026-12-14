@@ -141,7 +141,7 @@ FROM ${ALPINE_BASE} AS production
 WORKDIR /app
 
 # Минимальные зависимости: tzdata, ca-certificates, wget (для HEALTHCHECK)
-RUN apk add --no-cache tzdata ca-certificates wget curl
+RUN apk add --no-cache tzdata ca-certificates wget curl docker-cli docker-cli-compose
 
 # Копирование бинарника из builder
 COPY --from=builder /build/balancer .

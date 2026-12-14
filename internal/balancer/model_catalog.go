@@ -124,6 +124,8 @@ type catalogModelMeta struct {
 	SplitComplete     bool
 	Architecture      string
 	NLayers           int
+	MaxContext        int
+	KVLayers          int
 }
 
 // backendCatalogEntry — R900: не только имена, но и размер/шарды.
@@ -333,6 +335,25 @@ func (mc *modelCatalog) sizeForModel(model string) (int64, bool) {
 	return best, known
 }
 
+// layersForModel — число слоёв из каталога (нужно для явного partial-plan).
+func (mc *modelCatalog) layersForModel(model string) (int, bool) {
+	if mc == nil {
+		return 0, false
+	}
+	mc.mu.RLock()
+	defer mc.mu.RUnlock()
+	key := normalizeCatalogModelName(model)
+	for _, entry := range mc.byID {
+		if entry == nil {
+			continue
+		}
+		if m, ok := entry.meta[key]; ok && m.NLayers > 0 {
+			return m.NLayers, true
+		}
+	}
+	return 0, false
+}
+
 func (mc *modelCatalog) splitCompleteForModel(model string) bool {
 	if mc == nil {
 		return false
@@ -494,6 +515,12 @@ func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) 
 			SplitComplete     bool   `json:"splitComplete"`
 			Architecture      string `json:"architecture"`
 			NLayers           int    `json:"nLayers"`
+			Capabilities      struct {
+				Architecture string `json:"architecture"`
+				NLayers      int    `json:"nLayers"`
+				KVLayers     int    `json:"kvLayers"`
+				MaxContext   int    `json:"maxContext"`
+			} `json:"capabilities"`
 		} `json:"files"`
 		Aliases []struct {
 			Name      string `json:"name"`
@@ -511,14 +538,23 @@ func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) 
 		if n == "" {
 			continue
 		}
+		arch, layers := f.Architecture, f.NLayers
+		if arch == "" {
+			arch = f.Capabilities.Architecture
+		}
+		if layers == 0 {
+			layers = f.Capabilities.NLayers
+		}
 		models = append(models, catalogModelMeta{
 			Name:              n,
 			SizeBytes:         f.SizeBytes,
 			SplitParts:        f.SplitParts,
 			SplitPartsPresent: f.SplitPartsPresent,
 			SplitComplete:     f.SplitComplete,
-			Architecture:      f.Architecture,
-			NLayers:           f.NLayers,
+			Architecture:      arch,
+			NLayers:           layers,
+			KVLayers:          f.Capabilities.KVLayers,
+			MaxContext:        f.Capabilities.MaxContext,
 		})
 	}
 	for _, a := range doc.Aliases {

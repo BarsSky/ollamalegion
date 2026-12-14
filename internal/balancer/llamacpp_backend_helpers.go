@@ -34,7 +34,6 @@ type backendInfo struct {
 // возвращаем последний известный snapshot (модели, которые точно были загружены
 // до reload) — polling корректно завершается при их появлении.
 
-
 // ---------- Backend helpers (llama.cpp specific) ----------
 
 // getLlamaCppBackends возвращает все healthy/degraded llama.cpp бэкенды
@@ -949,6 +948,51 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 		}
 		if opts.GPULayers > 0 {
 			gpuLayers = &opts.GPULayers
+		}
+	}
+
+	// R900: явный RAM/VRAM-план для первой загрузки. Раньше auto-load уходил
+	// с gpuLayers=AUTO; воркер сам решал и падал на CUDA-аллокации, хотя RAM
+	// была достаточной для partial_cpu. Считаем план по сумме shards (каталог),
+	// числу слоёв и свободной RAM/VRAM воркера. Полный GPU-план не меняем —
+	// только partial/reject, чтобы не ломать существующий авто-подбор.
+	if gpuLayers == nil {
+		if b := lr.proxy.GetBackend(backendID); b != nil {
+			if cap, capOK := lr.proxy.capacityForLoad(b.Host, b.CppWorkerPort, b.CppWorkerApiToken); capOK {
+				layers, layersOK := 0, false
+				if lr.proxy.modelCatalog != nil {
+					layers, layersOK = lr.proxy.modelCatalog.layersForModel(modelName)
+				}
+				size := lr.proxy.getModelSizeBytes(modelName)
+				ctxForPlan := 0
+				if ctxPerSeq != nil {
+					ctxForPlan = *ctxPerSeq
+				}
+				if layersOK {
+					if plan, planned := planLoadR900(size, layers, cap.AvailableVRAMMB, cap.AvailableRAMMB, ctxForPlan); planned {
+						ridLog(lr_recentCtx()).Infow("R900: load plan",
+							"backend", backendID, "model", modelName,
+							"mode", plan.Mode, "gpu_layers", plan.GPULayers,
+							"n_layers", plan.NLayers, "weights_mb", plan.WeightsMB,
+							"gpu_weights_mb", plan.GPUWeightsMB, "cpu_weights_mb", plan.CPUWeightsMB,
+							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,
+							"reason", plan.Reason)
+						if plan.Mode == loadPlanReject {
+							return false, fmt.Errorf("R900 load plan: %s: weights=%dMB gpu=%dMB cpu=%dMB vram_free=%dMB ram_free=%dMB",
+								plan.Reason, plan.WeightsMB, plan.GPUWeightsMB, plan.CPUWeightsMB,
+								plan.FreeVRAMMB, plan.FreeRAMMB)
+						}
+						if plan.Mode == loadPlanPartialCPU {
+							gl := plan.GPULayers
+							gpuLayers = &gl
+							if ctxPerSeq == nil {
+								c := plan.NumCtx
+								ctxPerSeq = &c
+							}
+						}
+					}
+				}
+			}
 		}
 	}
 

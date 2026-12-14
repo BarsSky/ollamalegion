@@ -391,16 +391,28 @@ func (p *Proxy) EnsureRPCLayout(backendID string) (degraded bool, reason string)
 	// Без этой поправки гард сразу после успешной загрузки гасил rpcEnabled, и
 	// следующая загрузка шла локально (живой дефект 31/64).
 	actualDonorLayers := p.activeDonorLayersR885(backendID)
-	if busy := busyDonorsFromActualR885(wanted, actualDonorLayers, alive); len(busy) > 0 {
-		alive = append(alive, busy...)
-		dead = withoutServers(dead, busy)
-		if changedR813("layout_busy_alive:"+backendID, busyDonorFingerprintR885(busy, actualDonorLayers)) {
+	busyDonors := busyDonorsFromActualR885(wanted, actualDonorLayers, alive)
+	if len(busyDonors) > 0 {
+		alive = append(alive, busyDonors...)
+		dead = withoutServers(dead, busyDonors)
+		if changedR813("layout_busy_alive:"+backendID, busyDonorFingerprintR885(busyDonors, actualDonorLayers)) {
 			logger.Get().Infow("R885: донор не отвечает на TCP-пробу, но исполняет слои — раскладка остаётся включённой",
-				"backend", backendID, "busy_servers", busy,
-				"layers", busyDonorFingerprintR885(busy, actualDonorLayers),
+				"backend", backendID, "busy_servers", busyDonors,
+				"layers", busyDonorFingerprintR885(busyDonors, actualDonorLayers),
 				"note", "занятый rpc-server обслуживает одно соединение и не принимает пробу; "+
 					"факт слоёв device_layers главнее пробы")
 		}
+	}
+	// R900: TCP-порт ещё не означает готовый rpc-server. Если воркер уже
+	// отчитался running/listening=false, донор не должен считаться применённым.
+	busySet := make(map[string]bool, len(busyDonors))
+	for _, s := range busyDonors {
+		busySet[s] = true
+	}
+	if ready, notReady := p.filterReadyDonorsR900(alive, busySet); len(notReady) > 0 {
+		alive = ready
+		dead = append(dead, notReady...)
+		sort.Strings(dead)
 	}
 	if len(wanted) > 0 && len(alive) == 0 {
 		reason = i18n.T("balancer.rpc_layout.nodes_unreachable",

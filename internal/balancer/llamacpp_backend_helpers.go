@@ -968,8 +968,15 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				if ctxPerSeq != nil {
 					ctxForPlan = *ctxPerSeq
 				}
+				rpcReady := cap.RPCEnabled && cap.VRAMLayoutFreeMB > 0 && len(cap.RPCServersActive) > 0
+				if rpcReady {
+					ready, notReady := lr.proxy.filterReadyDonorsR900(cap.RPCServersActive, nil)
+					rpcReady = len(notReady) == 0 && len(ready) > 0
+				}
 				if layersOK {
-					if plan, planned := planLoadR900(size, layers, cap.AvailableVRAMMB, cap.AvailableRAMMB, ctxForPlan); planned {
+					if plan, planned := planLoadR900WithLayout(
+						size, layers, cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB,
+						cap.AvailableRAMMB, ctxForPlan, rpcReady); planned {
 						ridLog(lr_recentCtx()).Infow("R900: load plan",
 							"backend", backendID, "model", modelName,
 							"mode", plan.Mode, "gpu_layers", plan.GPULayers,
@@ -982,7 +989,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 								plan.Reason, plan.WeightsMB, plan.GPUWeightsMB, plan.CPUWeightsMB,
 								plan.FreeVRAMMB, plan.FreeRAMMB)
 						}
-						if plan.Mode == loadPlanPartialCPU {
+						if plan.Mode == loadPlanPartialCPU || plan.Mode == loadPlanMultiNode {
 							gl := plan.GPULayers
 							gpuLayers = &gl
 							if ctxPerSeq == nil {

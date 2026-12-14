@@ -20,6 +20,23 @@ func TestR900_PlanQwen4OnOneA10IsPartialCPU(t *testing.T) {
 	}
 }
 
+func TestR900_PlanMultiNodeWhenLayoutFits(t *testing.T) {
+	plan, ok := planLoadR900WithLayout(35*gib, 80, 20441, 45004, 77190, 8192, true)
+	if !ok || plan.Mode != loadPlanMultiNode {
+		t.Fatalf("mode=%s ok=%v, want multi_node_rpc", plan.Mode, ok)
+	}
+	if plan.GPULayers != 80 {
+		t.Fatalf("gpu_layers=%d, want 80", plan.GPULayers)
+	}
+}
+
+func TestR900_PlanMultiNodeRequiresReadyRPC(t *testing.T) {
+	plan, ok := planLoadR900WithLayout(35*gib, 80, 20441, 45004, 77190, 8192, false)
+	if !ok || plan.Mode != loadPlanPartialCPU {
+		t.Fatalf("mode=%s ok=%v, want partial_cpu при неготовом RPC", plan.Mode, ok)
+	}
+}
+
 func TestR900_PlanFullGPUWhenFits(t *testing.T) {
 	plan, ok := planLoadR900(10*gib, 40, 30000, 60000, 8192)
 	if !ok || plan.Mode != loadPlanFullGPU {

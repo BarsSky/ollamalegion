@@ -521,10 +521,28 @@ func (p *Proxy) getModelSizeBytes(modelName string) int64 {
 		return 0
 	}
 
-	// Tier 1: per-model profile
+	// R900 tier 0: каталог /api/models/files. Для split-модели там уже сумма
+	// shards (R860), а не размер первого файла. Это единственный источник,
+	// который знает размер ДО загрузки.
+	var catalogSize int64
+	if p.modelCatalog != nil {
+		if size, ok := p.modelCatalog.sizeForModel(modelName); ok {
+			catalogSize = size
+		}
+	}
+
+	// Tier 1: per-model profile. Не даём профилю занизить сумму shards:
+	// берём максимум, иначе старый/ручной SizeBytes снова вернёт «23 GB»
+	// вместо 35 GB.
 	profile, ok := p.GetModelProfile(modelName)
 	if ok && profile.SizeBytes > 0 {
+		if catalogSize > profile.SizeBytes {
+			return catalogSize
+		}
 		return profile.SizeBytes
+	}
+	if catalogSize > 0 {
+		return catalogSize
 	}
 
 	// Tier 2: loadedModel size из llamaMetrics на любом бэкенде

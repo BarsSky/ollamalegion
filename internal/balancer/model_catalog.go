@@ -116,10 +116,25 @@ func normalizeCatalogModelName(name string) string {
 // причину недоступности каталога у воркера (dirError). Без этого оператор видел
 // только «список стал другим» и не мог отличить «файлы удалили» от «каталог
 // отвалился» — ровно та жалоба, из-за которой это и делалось.
+type catalogModelMeta struct {
+	Name              string
+	SizeBytes         int64
+	SplitParts        int
+	SplitPartsPresent int
+	SplitComplete     bool
+	Architecture      string
+	NLayers           int
+}
+
+// backendCatalogEntry — R900: не только имена, но и размер/шарды.
+// Раньше каталог хранил map[string]string, поэтому для незагруженной split-
+// модели балансер не мог получить сумму 23 GB + 12 GB и планировал по одному
+// файлу. Поля sizeBytes/split* уже отдаёт /api/models/files (R860).
 type backendCatalogEntry struct {
 	fetchedAt time.Time
 	changedAt time.Time
 	byName    map[string]string // нормализованное имя → имя у воркера
+	meta      map[string]catalogModelMeta
 	dirError  string
 	names     []string // как у воркера (для API и логов)
 	added     []string
@@ -171,23 +186,34 @@ func (mc *modelCatalog) reset() {
 // и удалённые модели (нормализованные ключи, отсортированы) + признак изменения.
 // Первый снимок изменением не считается (было «не знаем» → стало «знаем»).
 func (mc *modelCatalog) store(backendID string, names []string, dirError string, now time.Time) catalogChange {
+	entries := make([]catalogModelMeta, 0, len(names))
+	for _, n := range names {
+		entries = append(entries, catalogModelMeta{Name: n})
+	}
+	return mc.storeEntries(backendID, entries, dirError, now)
+}
+
+func (mc *modelCatalog) storeEntries(backendID string, models []catalogModelMeta, dirError string, now time.Time) catalogChange {
 	if mc == nil || backendID == "" {
 		return catalogChange{}
 	}
 	entry := &backendCatalogEntry{
 		fetchedAt: now,
-		byName:    make(map[string]string, len(names)),
-		names:     make([]string, 0, len(names)),
+		byName:    make(map[string]string, len(models)),
+		meta:      make(map[string]catalogModelMeta, len(models)),
+		names:     make([]string, 0, len(models)),
 		dirError:  strings.TrimSpace(dirError),
 	}
-	for _, n := range names {
-		n = strings.TrimSpace(n)
+	for _, m := range models {
+		n := strings.TrimSpace(m.Name)
 		if n == "" {
 			continue
 		}
 		entry.names = append(entry.names, n)
 		if key := normalizeCatalogModelName(n); key != "" {
 			entry.byName[key] = n
+			m.Name = n
+			entry.meta[key] = m
 		}
 	}
 
@@ -250,6 +276,83 @@ func (mc *modelCatalog) lookup(backendID, model string) (bool, bool, time.Time) 
 	}
 	_, ok := entry.byName[key]
 	return ok, true, entry.fetchedAt
+}
+
+// lookupMeta — метаданные модели (размер, split) по каталогу бэкенда.
+func (mc *modelCatalog) lookupMeta(backendID, model string) (catalogModelMeta, bool, time.Time) {
+	if mc == nil || backendID == "" {
+		return catalogModelMeta{}, false, time.Time{}
+	}
+	mc.mu.RLock()
+	entry := mc.byID[backendID]
+	mc.mu.RUnlock()
+	if entry == nil {
+		return catalogModelMeta{}, false, time.Time{}
+	}
+	key := normalizeCatalogModelName(model)
+	if key == "" {
+		return catalogModelMeta{}, true, entry.fetchedAt
+	}
+	m, ok := entry.meta[key]
+	return m, ok, entry.fetchedAt
+}
+
+// sizeForModel — максимальный известный размер полного артефакта среди
+// бэкендов. Для split-модели /api/models/files уже отдаёт сумму shards
+// (R860), поэтому здесь нельзя брать размер первого файла.
+func (mc *modelCatalog) sizeForModel(model string) (int64, bool) {
+	if mc == nil {
+		return 0, false
+	}
+	mc.mu.RLock()
+	defer mc.mu.RUnlock()
+	var best int64
+	known := false
+	for _, entry := range mc.byID {
+		if entry == nil {
+			continue
+		}
+		m, ok := entry.meta[normalizeCatalogModelName(model)]
+		if !ok || m.SizeBytes <= 0 {
+			continue
+		}
+		if m.SplitParts > 1 && !m.SplitComplete {
+			// Неполный набор: размер известен, но грузить нельзя. Возвращаем
+			// сумму для честного отказа/fit, полноту проверит отдельный предикат.
+			known = true
+			if m.SizeBytes > best {
+				best = m.SizeBytes
+			}
+			continue
+		}
+		known = true
+		if m.SizeBytes > best {
+			best = m.SizeBytes
+		}
+	}
+	return best, known
+}
+
+func (mc *modelCatalog) splitCompleteForModel(model string) bool {
+	if mc == nil {
+		return false
+	}
+	mc.mu.RLock()
+	defer mc.mu.RUnlock()
+	key := normalizeCatalogModelName(model)
+	for _, entry := range mc.byID {
+		if entry == nil {
+			continue
+		}
+		m, ok := entry.meta[key]
+		if !ok || m.SplitParts <= 1 {
+			continue
+		}
+		if !m.SplitComplete {
+			return false
+		}
+	}
+	return true
 }
 
 // stale — нужен ли бэкенду новый снимок (нет записи или она старше interval).
@@ -356,7 +459,7 @@ func (p *Proxy) backendEndpointSnapshot(backendID string) (base, token string, o
 // R93: вместе со списком возвращаем dirError воркера — «каталог моделей
 // недоступен» (удалённый bind-mount, отвалившийся том). Это НЕ то же самое, что
 // «моделей нет»: список в обоих случаях пуст, а причина видна только здесь.
-func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) ([]string, string, error) {
+func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) ([]catalogModelMeta, string, error) {
 	base, token, ok := p.backendEndpointSnapshot(backendID)
 	if !ok {
 		return nil, "", fmt.Errorf("backend %q not found or has no reachable endpoint", backendID)
@@ -384,10 +487,17 @@ func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) 
 
 	var doc struct {
 		Files []struct {
-			Name string `json:"name"`
+			Name              string `json:"name"`
+			SizeBytes         int64  `json:"sizeBytes"`
+			SplitParts        int    `json:"splitParts"`
+			SplitPartsPresent int    `json:"splitPartsPresent"`
+			SplitComplete     bool   `json:"splitComplete"`
+			Architecture      string `json:"architecture"`
+			NLayers           int    `json:"nLayers"`
 		} `json:"files"`
 		Aliases []struct {
-			Name string `json:"name"`
+			Name      string `json:"name"`
+			SizeBytes int64  `json:"sizeBytes"`
 		} `json:"aliases"`
 		DirError string `json:"dirError"`
 	}
@@ -395,18 +505,30 @@ func (p *Proxy) fetchBackendModelCatalog(ctx context.Context, backendID string) 
 		return nil, "", fmt.Errorf("decode /api/models/files: %w", err)
 	}
 
-	names := make([]string, 0, len(doc.Files)+len(doc.Aliases))
+	models := make([]catalogModelMeta, 0, len(doc.Files)+len(doc.Aliases))
 	for _, f := range doc.Files {
-		if n := strings.TrimSpace(f.Name); n != "" {
-			names = append(names, n)
+		n := strings.TrimSpace(f.Name)
+		if n == "" {
+			continue
 		}
+		models = append(models, catalogModelMeta{
+			Name:              n,
+			SizeBytes:         f.SizeBytes,
+			SplitParts:        f.SplitParts,
+			SplitPartsPresent: f.SplitPartsPresent,
+			SplitComplete:     f.SplitComplete,
+			Architecture:      f.Architecture,
+			NLayers:           f.NLayers,
+		})
 	}
 	for _, a := range doc.Aliases {
-		if n := strings.TrimSpace(a.Name); n != "" {
-			names = append(names, n)
+		n := strings.TrimSpace(a.Name)
+		if n == "" {
+			continue
 		}
+		models = append(models, catalogModelMeta{Name: n, SizeBytes: a.SizeBytes})
 	}
-	return names, strings.TrimSpace(doc.DirError), nil
+	return models, strings.TrimSpace(doc.DirError), nil
 }
 
 // refreshBackendModelCatalog — обновить каталог одного бэкенда.
@@ -417,25 +539,25 @@ func (p *Proxy) refreshBackendModelCatalog(backendID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), modelCatalogFetchTimeout)
 	defer cancel()
 
-	names, dirErr, err := p.fetchBackendModelCatalog(ctx, backendID)
+	models, dirErr, err := p.fetchBackendModelCatalog(ctx, backendID)
 	if err != nil {
 		// Не ошибка уровня стенда: воркер мог моргнуть на reload. Каталог
 		// остаётся прежним, следующий цикл попробует снова.
 		logger.Get().Debugw("model catalog: fetch failed", "backend", backendID, "error", err)
 		return
 	}
-	change := p.modelCatalog.store(backendID, names, dirErr, time.Now())
+	change := p.modelCatalog.storeEntries(backendID, models, dirErr, time.Now())
 	if change.Changed {
 		// R93: изменение инвентаря фиксируем явно — в лог и в EventBus (колокольчик
 		// и recent-errors в WebUI). Оператор узнаёт, что модели появились/исчезли,
 		// без похода по воркерам и без перезапуска контейнеров.
 		logger.Get().Infow("model catalog changed",
 			"backend", backendID, "added", change.Added, "removed", change.Removed,
-			"files", len(names))
-		p.publishModelInventoryChanged(backendID, change, len(names))
+			"files", len(models))
+		p.publishModelInventoryChanged(backendID, change, len(models))
 	} else {
 		logger.Get().Debugw("model catalog refreshed",
-			"backend", backendID, "files", len(names), "dir_error", dirErr)
+			"backend", backendID, "files", len(models), "dir_error", dirErr)
 	}
 	if dirErr != "" {
 		logger.Get().Warnw("model catalog: worker reports models dir unavailable",

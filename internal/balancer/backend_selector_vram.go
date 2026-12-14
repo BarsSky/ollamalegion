@@ -9,8 +9,9 @@
 // CPU), и оператор видел тяжёлую модель на маленькой карте.
 //
 // РЕШЕНИЕ. Порядок кандидатов на загрузку сортируется по пригодности:
-//   1) узлы, где свободная VRAM >= размер модели (с запасом 5%);
-//   2) остальные — по убыванию свободной VRAM (наименее плохой вариант).
+//  1. узлы, где свободная VRAM >= размер модели (с запасом 5%);
+//  2. остальные — по убыванию свободной VRAM (наименее плохой вариант).
+//
 // Узлы без метрик VRAM (0/неизвестно) НЕ поднимаются наверх и не топят
 // известные: при полном отсутствии данных сохраняется исходный порядок
 // (честная деградация вместо выдумки).
@@ -69,19 +70,33 @@ func (p *Proxy) orderCandidatesByVramFit(backendIDs []string, model string) []st
 		id      string
 		known   bool
 		fits    bool
+		ram     bool
 		freeMB  int
 		origIdx int
 	}
 	ranks := make([]rank, 0, len(backendIDs))
 	for i, id := range backendIDs {
 		freeMB, known := p.backendVramFreeMB(id)
-		ranks = append(ranks, rank{
+		r := rank{
 			id:      id,
 			known:   known,
 			fits:    known && float64(freeMB) >= needMB,
 			freeMB:  freeMB,
 			origIdx: i,
-		})
+		}
+		// R900: RAM — такая же ёмкость, как VRAM. Если веса не влезают в
+		// свободную VRAM, но mmap возможен и RAM хватает, узел обязан
+		// остаться кандидатом (загрузка будет частичной/медленной, но
+		// рабочей), а не отбрасываться только по VRAM.
+		if known && !r.fits {
+			if allow, shortfall, ramFree, _, _, src := p.ramFallbackAllowsLoadR787(
+				id, model, needMB, float64(freeMB)); allow {
+				r.fits = true
+				r.ram = true
+				logRAMFallbackLoadR787(id, model, shortfall, ramFree, src, "orderCandidatesByVramFit")
+			}
+		}
+		ranks = append(ranks, r)
 	}
 	sort.SliceStable(ranks, func(i, j int) bool {
 		a, b := ranks[i], ranks[j]

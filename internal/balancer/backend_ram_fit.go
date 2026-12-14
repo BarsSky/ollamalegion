@@ -23,8 +23,83 @@
 package balancer
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+
 	"ollama-loadbalancer/pkg/logger"
 )
+
+// R900: если агентская метрика System.MemoryFree ещё не пришла (сразу после
+// старта/регистрации узла), RAM нельзя считать неизвестной — воркер уже отдаёт
+// available_ram_mb в /api/models. Сеть не должна зваться на каждый fit:
+// короткий кэш 15 с.
+type workerMemoryProbeR900 struct {
+	at       time.Time
+	ramFree  int
+	ramTotal int
+	vramFree int
+	maxNCtx  int
+	ok       bool
+}
+
+var workerMemoryProbeCacheR900 = struct {
+	mu sync.Mutex
+	m  map[string]workerMemoryProbeR900
+}{m: make(map[string]workerMemoryProbeR900)}
+
+func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, bool) {
+	now := time.Now()
+	workerMemoryProbeCacheR900.mu.Lock()
+	if v, ok := workerMemoryProbeCacheR900.m[backendID]; ok && now.Sub(v.at) < 15*time.Second {
+		workerMemoryProbeCacheR900.mu.Unlock()
+		return v, v.ok
+	}
+	workerMemoryProbeCacheR900.mu.Unlock()
+
+	base, token, ok := p.backendEndpointSnapshot(backendID)
+	if !ok {
+		return workerMemoryProbeR900{}, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/models", nil)
+	if err != nil {
+		return workerMemoryProbeR900{}, false
+	}
+	if token != "" {
+		req.Header.Set("X-API-Token", token)
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
+	if err != nil {
+		return workerMemoryProbeR900{}, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return workerMemoryProbeR900{}, false
+	}
+	var doc struct {
+		AvailableRamMB int `json:"available_ram_mb"`
+		TotalRamMB     int `json:"total_ram_mb"`
+		AvailableVRAM  int `json:"available_vram_mb"`
+		MaxNCtx        int `json:"max_n_ctx"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+		return workerMemoryProbeR900{}, false
+	}
+	v := workerMemoryProbeR900{
+		at: now, ramFree: doc.AvailableRamMB, ramTotal: doc.TotalRamMB,
+		vramFree: doc.AvailableVRAM, maxNCtx: doc.MaxNCtx,
+		ok: doc.AvailableRamMB > 0,
+	}
+	workerMemoryProbeCacheR900.mu.Lock()
+	workerMemoryProbeCacheR900.m[backendID] = v
+	workerMemoryProbeCacheR900.mu.Unlock()
+	return v, v.ok
+}
 
 // ramFallbackMarginMBR787 — запас сверх недостающей VRAM: mmap-страницы, буферы
 // префилла и сам процесс воркера тоже живут в RAM. Без запаса «ровно впритык»
@@ -42,14 +117,18 @@ func (p *Proxy) backendRamFreeMBR787(backendID string) (int, bool) {
 	p.metricsMgr.mu.RLock()
 	defer p.metricsMgr.mu.RUnlock()
 	m := p.metricsMgr.metrics[backendID]
-	if m == nil {
-		return 0, false
+	if m != nil {
+		if free := int(m.System.MemoryFree); free > 0 {
+			return free, true
+		}
 	}
-	free := int(m.System.MemoryFree)
-	if free <= 0 {
-		return 0, false
+	// R900: агентская метрика могла ещё не прийти. Воркер /api/models отдаёт
+	// available_ram_mb; это тот же узел, а не выдумка. Без fallback свободная
+	// RAM 77 GB выглядела как «неизвестна» → отказ/попытка вслепую.
+	if probe, ok := probeWorkerMemoryR900(p, backendID); ok {
+		return probe.ramFree, true
 	}
-	return free, true
+	return 0, false
 }
 
 // modelMmapPossibleR787 — будет ли модель читаться через mmap при загрузке.

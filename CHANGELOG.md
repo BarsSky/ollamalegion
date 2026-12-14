@@ -23,6 +23,9 @@ warm-copy (R659 всё ещё только для второй копии), кл
 - `rpc_readiness_r900.go` — донор с отчитавшимся
   `rpc_server.running/listening=false` исключается из `alive`; unknown не
   блокирует, R885 busy сохраняется.
+- `capacity_snapshot_r900.go` — один снимок ёмкости для auto-load:
+  worker `/api/models` → метрики агента → unknown; источник пишется в
+  `R900 load plan` (`capacity_source`).
 - `diagnostics.js` — сворачиваемые блоки (aria-expanded, localStorage) и
   плавающая кнопка «Вниз/Вверх» (prefers-reduced-motion, safe-area).
 - R784 теперь читает `CPPWORKER_REASONING_BUDGET` как алиас

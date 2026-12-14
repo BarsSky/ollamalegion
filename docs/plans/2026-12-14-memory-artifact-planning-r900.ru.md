@@ -114,55 +114,73 @@ reason=gguf_incompatible
   (mmap + RAM), узел остаётся `fits`, помечается `ram`;
 - лог `R787` с shortfall/RAM/source.
 
+### 3.4a. Явный первый план загрузки
+
+`load_plan_r900.go` + вызов в `ensureModelLoadedOnBackend`:
+
+- `planLoadR900(size, nLayers, freeVRAM, freeRAM, ctx)` возвращает
+  `full_gpu | partial_cpu | reject`;
+- full GPU считается с запасом 15% на KV/буферы;
+- partial явно считает `gpuLayers`, оставляя запас VRAM и требуя RAM с
+  коэффициентом 0.8;
+- auto-load при partial передаёт воркеру **явный `gpuLayers`** и (если окно не
+  задано) `contextPerSeq=8192`, вместо `AUTO`/`gpuLayers=0`;
+- при reject возвращает ошибку с числами, не доводя до CUDA OOM;
+- неизвестные nLayers или RAM не дают выдумывать план.
+
+### 3.4b. RPC readiness до «раскладка применена»
+
+`rpc_readiness_r900.go` + `rpc_layout_guard.go`:
+
+- TCP-проба донора дополняется проверкой `metrics.RPCNode`;
+- если воркер отчитался `running=false`/`listening=false`, донор исключается
+  из `alive` и попадает в `dead` с WARN;
+- `known=false` (старый образ/нет телеметрии) не блокирует;
+- занятый донор с фактическими слоями остаётся живым (R885).
+
+### 3.4c. WebUI диагностики
+
+`diagnostics.js`/`pages.css`:
+
+- каждый блок (кроме вводного) получил кнопку сворачивания
+  `aria-expanded` + `aria-controls`;
+- состояние хранится в `localStorage` (`diag.collapsed.<id>`);
+- плавающая кнопка `diagScrollFab` «Вниз» → у низа «Вверх»,
+  `IntersectionObserver`-независимая (scroll/rAF), `prefers-reduced-motion`,
+  `safe-area-inset-bottom`, скрыта вне активной страницы/без прокрутки;
+- ключи `diag.collapse/expand/scroll_down/scroll_up` в ru/en.
+
+### 3.4d. Reasoning budget alias
+
+`reasoningBudgetEnvR784` теперь читает `CPPWORKER_REASONING_TOKEN_BUDGET`,
+а при его отсутствии — ненулевой `CPPWORKER_REASONING_BUDGET`. Раньше compose
+передавал второе имя, а R784 его не видел; 0 из soft-настройки по-прежнему
+означает «без лимита» и не включает принудительное закрытие.
+
 ## 4. Что ещё нужно (следующие правки)
 
-### P0 — единый planner
+### P0 — свести все пути к одному planner
 
-Сейчас остаются разные политики:
+`planLoadR900` уже используется в auto-load, но остаются отдельные политики:
 `placementFitForModel`, `findLeastLoadedOnDisk`, `canLoadModelNow`,
 `coldLoadWindowFit`, worker `adaptive_loader`/`auto_offload`.
+Их нужно перевести на тот же результат (или явно оставить как справочные, без
+права менять план).
 
-Нужно:
+`planColdLoadR659` по-прежнему требует warm-copy; для первой загрузки теперь
+работает load_plan_r900, но два планировщика должны быть сведены в один.
 
-```text
-PlanLoad(artifact, node, window, slots, outputReserve) -> {
-  mode: full_gpu | partial_cpu | multi_node_rpc | reject,
-  gpu_layers, n_ctx, use_mmap, no_kv_offload,
-  weights_gpu, weights_ram, kv, reserve,
-  donors[], reason
-}
-```
+### P0 — multi-node Qwen4
 
-и вызвать его из **всех** путей, включая первую загрузку.
-`planColdLoadR659` должен работать и для первой загрузки, а не только warm-copy.
+`planLoadR900` пока даёт partial_cpu на одной A10. Нужен `multi_node_rpc`
+(A10 + A10) с проверкой обоих shards/свободности и `remote_layers>0`.
+Это отдельный следующий этап; без него Qwen4 может грузиться медленно на одной
+A10, но не распределённо.
 
-### P0 — проверка RPC readiness
+### P1 — полный KV в плане
 
-Перед «раскладка применена»:
-
-```text
-donor.rpcNode.running && listening &&
-rpc_proto == master &&
-llama_commit == master &&
-TCP 50052 reachable
-```
-
-Иначе donor не считается; `remote_layers=0` — ошибка, не успех.
-
-### P0 — не считать Qwen4 загружаемой на одну A10
-
-Даже с суммой 35 GB одна A10 (22.5 GB) не вмещает. Планировщик обязан:
-
-- явно выбрать `multi_node_rpc` (A10 + A10) или `partial_cpu`;
-- не пытаться `full_gpu`;
-- при `multi_node` проверить оба шарда/файлы и свободность обеих A10;
-- при `partial_cpu` задать `gpu_layers`, `n_ctx`, mmap и подтвердить RAM.
-
-### P1 — worker получает явный план
-
-Сейчас auto-load уходит с `gpuLayers=0`/`AUTO`; worker сам решает и падает на
-CUDA allocation. Балансер должен передать explicit `gpuLayers`, `nCtx`,
-`useMmap`, `noKvOffload` из planner, а worker — только валидировать.
+Сейчас KV-запас — 15% весов + 512 MB. Использовать `coldLoadGeometryR659` /
+KVPlan, когда модель уже где-то загружена, и catalog-геометрию для первой.
 
 ### P1 — ошибки и наблюдаемость
 

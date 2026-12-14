@@ -21,7 +21,7 @@ see §7 and 7.2; `cppworker v25` is required so that `/api/models` honestly retu
 
 | Scenario | Profile | What comes up | When it is needed |
 |---|---|---|---|
-| **1. Everything on one machine** | `--profile full` | cppworker + imageworker + balancer + webui | one GPU machine, clients connect to it |
+| **1. Everything on one machine** | `--profile full --profile worker` | cppworker + imageworker + balancer + webui | one GPU machine, clients connect to it |
 | **2. Backends only** | `--profile worker` | cppworker + imageworker (+ external `agent` with `legacy-agent`) | the balancer already runs on another machine |
 | **3. Control plane only** | `--profile balancer` | balancer + webui | backends register themselves from other machines |
 | **4. Media** | `--profile media` | mediaworker | music/3D: a separate `media_gen` backend |
@@ -61,7 +61,7 @@ cp .env.bundled-with-agent.example .env.bundled-with-agent
 #   CPPWORKER_API_TOKEN=<your-token>
 
 # scenario 1
-docker compose -f docker-compose.stack.yml --profile full up -d
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 # scenario 2 (address of the external balancer — BALANCER_URL in .env!)
 docker compose -f docker-compose.stack.yml --profile worker up -d
 # scenario 3
@@ -79,7 +79,7 @@ docker compose -f docker-compose.stack.yml --profile all up -d
 To check which services fall into a profile **without starting** them:
 
 ```bash
-docker compose -f docker-compose.stack.yml --profile full --services
+docker compose -f docker-compose.stack.yml --profile full --profile worker --services
 # → cppworker-gpu, imageworker, loadbalancer, webui
 docker compose -f docker-compose.stack.yml --profile worker --services
 # → cppworker-gpu, imageworker (the external agent only with --profile legacy-agent)
@@ -108,7 +108,7 @@ embedded agent).
 ## 2. Scenario 1: everything on one machine
 
 ```bash
-docker compose -f docker-compose.stack.yml --profile full up -d
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 docker ps --format '{{.Names}}\t{{.Status}}' | grep ol-stack
 ```
 
@@ -263,7 +263,7 @@ goes to both through ONE address, and the balancer accounts for both pools.
 cd deployments
 
 # 1. llama.cpp pool (cppworker + imageworker + balancer + webui)
-docker compose -f docker-compose.stack.yml --profile full up -d
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 
 # 2. Ollama — on the same machine, on its own port (11434 by default).
 #    It is registered by the AGENT: Ollama has none of our Go code, there is nobody to collect metrics.
@@ -781,7 +781,7 @@ Change the token — change **only** this line and recreate the stack:
 # deployments/.env
 CPPWORKER_API_TOKEN=<new-token>
 
-docker compose -f docker-compose.stack.yml --profile full up -d --force-recreate
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d --force-recreate
 ```
 
 ### What you do NOT need to change (and why it is a trap)
@@ -889,7 +889,7 @@ To check what you will get **without starting** anything:
 
 ```bash
 cd deployments
-docker compose -f docker-compose.stack.yml --profile full config | grep 'image:'
+docker compose -f docker-compose.stack.yml --profile full --profile worker config | grep 'image:'
 ```
 
 > ⚠️ **The trailing slash is mandatory.** Compose does not normalize paths: it
@@ -1135,7 +1135,7 @@ cd deployments
 # 1. In .env:
 #    CPPWORKER_N_PARALLEL=2
 # 2. Restart cppworker (the variable is read at startup):
-docker compose -f docker-compose.stack.yml --profile full up -d --force-recreate cppworker-gpu
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d --force-recreate cppworker-gpu
 # 3. Make sure cppworker brought up 2 slots (after the model is loaded):
 curl -s http://127.0.0.1:18092/api/models | jq '.models[] | {name, context_size, max_slots}'
 #    → "max_slots": 2
@@ -1410,7 +1410,7 @@ That is why the release also goes through the same compose:
 
 ```bash
 pwsh -File scripts/release-all.ps1 -Tag r83-submodule-vNN -Services balancer,cppworker
-#   → by default: docker compose -f docker-compose.stack.yml --profile full up -d
+#   → by default: docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 ```
 
 The previous default (`docker-compose.cppworker-bundled-with-agent.yml`, project

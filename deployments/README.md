@@ -24,9 +24,10 @@ pwsh -File scripts/up-stack.ps1               # или: ./scripts/up-stack.sh
 
 | Профиль | Что поднимает | Когда |
 |---|---|---|
-| `all` | **весь стенд**: balancer + webui + cppworker-gpu + imageworker + mediaworker + trainer + gguf-reexport | полный набор с модулями (рекомендуется) |
-| `full` | cppworker + imageworker + balancer + webui | только инференс текста и картинок |
+| `all` | **весь стенд**: balancer + webui + cppworker-gpu + imageworker + mediaworker + trainer + gguf-reexport | полный набор с модулями |
+| `full` | balancer + webui | **control plane**; worker запускается отдельно или профилем `worker` |
 | `worker` | cppworker + imageworker | эта машина — только бэкенд, балансер на другой |
+| `full` + `worker` | balancer + webui + cppworker + imageworker | базовый all-in-one без media/train |
 | `balancer` | balancer + webui | эта машина — управление, воркеры подключаются сами |
 | `media` | mediaworker (музыка/3D) | отдельный профиль: карта нужна движкам ACE-Step/Hunyuan3D |
 | `train` | trainer (QLoRA/SFT) | прогон обучения; GPU занят эксклюзивно |
@@ -127,7 +128,7 @@ libcublasLt.so.12: cannot open shared object file
 
 ```powershell
 docker compose -p ollama-legion-stack --env-file deployments/.env `
-  -f deployments/docker-compose.stack.yml --profile full build imageworker
+  -f deployments/docker-compose.stack.yml --profile full --profile worker build imageworker
 ```
 
 Проверка, что образ собран верно (до запуска): `libcublasLt.so.12` присутствует.

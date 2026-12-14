@@ -52,7 +52,7 @@
 [CmdletBinding()]
 param(
     [string]$ComposeFile = '',
-    [string]$Profile = 'full',
+    [string]$Profile = 'full,worker',
     [int]$ApiPort = 18081,
     [int]$OpenAiPort = 18079,
     [int]$WebUiPort = 18083,
@@ -121,7 +121,11 @@ function Invoke-Compose {
     param([string[]]$ComposeArgs)
     Push-Location $deployDir
     try {
-        $all = @('compose', '-f', $composeName, '--profile', $Profile) + $ComposeArgs
+        $profileArgs = @()
+        foreach ($p in ($Profile -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })) {
+            $profileArgs += @('--profile', $p)
+        }
+        $all = @('compose', '-f', $composeName) + $profileArgs + $ComposeArgs
         $out = & docker @all 2>&1
         return [pscustomobject]@{ Exit = $LASTEXITCODE; Output = ($out | Out-String) }
     } finally { Pop-Location }

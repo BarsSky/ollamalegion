@@ -31,7 +31,9 @@ const (
 	workerUpdateDefaultRepo    = "ollama-legion/cppworker"
 	workerUpdateDefaultPrefix  = "gpu-"
 	workerUpdateDefaultService = "cppworker-gpu"
-	workerUpdateDefaultProfile = "full"
+	// R900: full больше не содержит worker; worker-хост использует profile worker,
+	// all-in-one — full+worker. Для пересоздания одного cppworker-gpu достаточно worker.
+	workerUpdateDefaultProfile = "worker"
 	workerUpdateOutputMax      = 64 << 10
 )
 
@@ -132,11 +134,15 @@ func workerUpdateImageR900(cfg workerUpdateConfigR900, tag string) string {
 }
 
 func workerUpdateComposeArgsR900(cfg workerUpdateConfigR900) []string {
-	return []string{
-		"compose", "-f", cfg.Compose, "--env-file", cfg.EnvFile,
-		"--profile", cfg.Profile, "up", "-d", "--no-deps", "--no-build",
-		"--force-recreate", cfg.Service,
+	args := []string{"compose", "-f", cfg.Compose, "--env-file", cfg.EnvFile}
+	for _, p := range strings.Split(cfg.Profile, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			args = append(args, "--profile", p)
+		}
 	}
+	args = append(args, "up", "-d", "--no-deps", "--no-build",
+		"--force-recreate", cfg.Service)
+	return args
 }
 
 func appendWorkerUpdateOutputR900(job *workerUpdateJobR900, b []byte) {

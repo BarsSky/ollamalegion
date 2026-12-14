@@ -37,7 +37,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 DEPLOYMENTS_DIR="$REPO_ROOT/deployments"
 
-COMPOSE_PROFILE="full"
+COMPOSE_PROFILE="full,worker"
 COMPOSE_FILE="docker-compose.stack.yml"
 NO_BUILD=0
 BUILD_ONLY=0
@@ -60,7 +60,7 @@ up-stack.sh — поднять стек OllamaLegion одной командой
   * установлены docker + docker compose (v2) или docker-compose (v1).
 
 ПАРАМЕТРЫ
-  --profile, -p <имя>     профиль compose (по умолчанию full; worker, balancer, legacy-agent)
+  --profile, -p <имя>     профиль compose: full,worker (по умолчанию), full, worker, balancer, legacy-agent
   --compose-file <файл>   файл compose внутри deployments/ (по умолчанию docker-compose.stack.yml)
   --no-build              не собирать образы (--no-build); падает, если образа нет локально
   --build-only            только собрать (docker compose ... build), не запускать
@@ -294,9 +294,9 @@ changelog_version() {
 # Идентичность llama.cpp нужна только тому образу, который её линкует —
 # cppworker-gpu (профили full/worker), и только когда сборка возможна.
 MAY_BUILD_CPPWORKER=0
-if [ "$COMPOSE_PROFILE" = "full" ] || [ "$COMPOSE_PROFILE" = "worker" ]; then
-    MAY_BUILD_CPPWORKER=1
-fi
+case ",$COMPOSE_PROFILE," in
+    *,worker,*|*,all,*) MAY_BUILD_CPPWORKER=1 ;;
+esac
 if [ "$NO_BUILD" -eq 1 ]; then
     MAY_BUILD_CPPWORKER=0
 fi
@@ -428,7 +428,12 @@ fi
 # ==========================================================================
 # 2. Что из образов уже есть (настоящий ответ на вопрос «почему сборка»)
 # ==========================================================================
-RUN_ARGS=(-f "$COMPOSE_PATH" --env-file "$ENV_PATH" --profile "$COMPOSE_PROFILE")
+RUN_ARGS=(-f "$COMPOSE_PATH" --env-file "$ENV_PATH")
+IFS=',' read -ra PROFILE_LIST <<< "$COMPOSE_PROFILE"
+for p in "${PROFILE_LIST[@]}"; do
+    p="$(printf '%s' "$p" | tr -d '[:space:]')"
+    [ -n "$p" ] && RUN_ARGS+=(--profile "$p")
+done
 
 # --tag — ТОЛЬКО на этот запуск: теги живут в окружении процесса, deployments/.env
 # не переписывается (compose даёт окружению приоритет над .env).

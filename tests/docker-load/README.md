@@ -7,7 +7,7 @@
 
 ```bash
 # стенд (канонический файл — stack.yml)
-cd deployments && docker compose -f docker-compose.stack.yml --profile full up -d
+cd deployments && docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 ```
 
 ## ⚠️ Адреса зашиты константами — сверьте их перед прогоном

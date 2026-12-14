@@ -102,7 +102,7 @@ pwsh -File scripts/release-all.ps1 -Tag <tag>   # build with identity, tags into
 When images with the required tags already exist, compose alone is enough:
 
 ```bash
-docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d
 ```
 
 **From scratch (no images yet):** run `pwsh -File scripts/up-stack.ps1` (or
@@ -118,7 +118,7 @@ identity first:
 ```bash
 # Linux / macOS: export into the current shell, then build
 eval "$(./scripts/build-identity.sh)"
-docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d
 
 # …or write the block into deployments/.env once (compose reads it automatically)
 ./scripts/build-identity.sh --write
@@ -221,7 +221,7 @@ IMAGE_WORKER_BUILD_TARGET=imageworker-cuda
 IMAGE_WORKER_RUNTIME_BASE=nvidia/cuda:12.2.0-runtime-ubuntu22.04
 IMAGE_WORKER_CUDA_DEVEL_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-devel-ubuntu22.04
 IMAGE_WORKER_CUDA_ARCH=86        # RTX 30xx; add ;120 for Blackwell and CUDA 12.8+
-cd deployments && docker compose -f docker-compose.stack.yml --profile full build imageworker
+cd deployments && docker compose -f docker-compose.stack.yml --profile full --profile worker build imageworker
 ```
 
 Measured on RTX 3070 8 GB: sd15-q4 512x512/6 steps — CPU 236 s vs CUDA 3.65 s;
@@ -265,7 +265,7 @@ and [docs/operations/troubleshooting.ru.md §2b](docs/operations/troubleshooting
 
 ```bash
 docker compose -f deployments/docker-compose.stack.yml --profile all down      # volumes are kept
-docker compose -f deployments/docker-compose.stack.yml --profile full down -v  # together with the state
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker down -v  # together with the state
 ```
 
 To upgrade, cut a new release with `scripts/release-all.ps1 -Tag <new-tag>`; to re-pin the tags

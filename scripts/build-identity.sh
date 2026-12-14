@@ -5,7 +5,7 @@
 # (страж R486): без них образ «успешно» собирается и врёт про себя — сообщает
 # unknown. На Windows эти значения вычислял scripts/build-identity.ps1, а на
 # Linux/macOS не было ничего, поэтому чистая сборка
-#   docker compose -f docker-compose.stack.yml --profile full up -d
+#   docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 # падала на страже:
 #   FATAL: GIT_COMMIT not supplied (build arg) — identity must be baked
 #
@@ -13,7 +13,7 @@
 #
 #   1) напечатать export-строки (по умолчанию):
 #        eval "$(./scripts/build-identity.sh)"
-#        docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+#        docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d
 #   2) записать значения в deployments/.env (--write) — тогда обычный
 #      `docker compose up -d` подхватит их сам (compose читает .env);
 #   3) напечатать флаги docker build (--build-args) для ручной сборки.

@@ -26,7 +26,7 @@ pwsh -File scripts/up-stack.ps1                      # or: ./scripts/up-stack.sh
 
 The script checks git, `deployments/.env` and docker, computes the build identity
 (commit, date, branch, version), shows which images are missing, and runs
-`docker compose -f deployments/docker-compose.stack.yml --profile full up -d`.
+`docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d`.
 Compose builds only the missing images, so a second run rebuilds nothing.
 
 ## Health check

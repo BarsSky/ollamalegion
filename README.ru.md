@@ -95,7 +95,7 @@ pwsh -File scripts/release-all.ps1 -Tag <тег>   # сборка с идент�
 Когда образы нужных тегов уже есть, достаточно compose:
 
 ```bash
-docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d
 ```
 
 **С нуля (образов ещё нет):** вместо прямого `docker compose up -d` — `pwsh -File scripts/up-stack.ps1`
@@ -111,7 +111,7 @@ Dockerfile'ах), собирает только недостающие обра�
 ```bash
 # Linux / macOS: в текущую оболочку, затем сборка
 eval "$(./scripts/build-identity.sh)"
-docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d
 
 # …либо один раз записать блок в deployments/.env (compose прочитает сам)
 ./scripts/build-identity.sh --write
@@ -210,7 +210,7 @@ IMAGE_WORKER_BUILD_TARGET=imageworker-cuda
 IMAGE_WORKER_RUNTIME_BASE=nvidia/cuda:12.2.0-runtime-ubuntu22.04
 IMAGE_WORKER_CUDA_DEVEL_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-devel-ubuntu22.04
 IMAGE_WORKER_CUDA_ARCH=86        # RTX 30xx; для Blackwell добавьте ;120 и CUDA 12.8+
-cd deployments && docker compose -f docker-compose.stack.yml --profile full build imageworker
+cd deployments && docker compose -f docker-compose.stack.yml --profile full --profile worker build imageworker
 ```
 
 Замер на RTX 3070 8 ГиБ: sd15-q4 512x512/6 шагов — CPU 236 с против CUDA 3.65 с;

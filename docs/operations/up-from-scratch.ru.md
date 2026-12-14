@@ -26,13 +26,13 @@ pwsh -File scripts/up-stack.ps1                      # или: ./scripts/up-stac
 
 Скрипт проверяет git, `deployments/.env` и docker, считает идентичность сборки
 (коммит, дата, ветка, версия), показывает, каких образов нет, и запускает
-`docker compose -f deployments/docker-compose.stack.yml --profile full up -d`.
+`docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d`.
 Compose собирает только отсутствующие образы, поэтому повторный запуск ничего не
 пересобирает.
 
 ## Чистая сборка без готовых образов (R788)
 
-`docker compose -f deployments/docker-compose.stack.yml --profile full up -d` на машине без
+`docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d` на машине без
 образов собирает их сам. Compose подставляет build-arg'и идентичности со значением `dev`,
 поэтому чистая копия репозитория **не падает** на страже R486 (`FATAL: GIT_COMMIT not supplied`)
 — но и образ честно сообщает `commit=dev`.
@@ -42,7 +42,7 @@ Compose собирает только отсутствующие образы, �
 ```bash
 # Linux / macOS — в текущую оболочку, затем сборка
 eval "$(./scripts/build-identity.sh)"
-docker compose -f deployments/docker-compose.stack.yml --profile full up -d
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d
 
 # …или записать один раз в deployments/.env: compose читает его сам
 ./scripts/build-identity.sh --write

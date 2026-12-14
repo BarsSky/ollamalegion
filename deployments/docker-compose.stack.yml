@@ -5,15 +5,24 @@
 # ONE FILE, EVERY SCENARIO. This is the canonical compose file; the other files in
 # deployments/ are historical/special-purpose (see docs/operations/docker-compose-guide.ru.md).
 #
-# MODULES — combinable, and `--profile all` raises every one of them:
-#   balancer     loadbalancer + webui                                 (backends connect in)
-#   worker       cppworker-gpu + imageworker + agent                  (balancer elsewhere)
-#   full         cppworker-gpu + imageworker + loadbalancer + webui   (all on one box)
+# MODULES — combinable; `full` and `worker` are DISJOINT (R900):
+#   balancer     loadbalancer + webui                                 (control plane)
+#   full         loadbalancer + webui                                 (alias of control; no worker)
+#   worker       cppworker-gpu + imageworker                         (remote worker host)
 #   media        mediaworker                                          (music/3D)
 #   train        trainer                                              (SFT/DPO/…)
 #   reexport     gguf-reexport                                        (GGUF re-export)
-#   all          ALL of the above in one command (7 services):
-#                docker compose -f docker-compose.stack.yml --profile all up -d
+#   all          EVERY module (7 services) — includes media/train/reexport
+#   all-in-one   `--profile full --profile worker` (4 base services, no media/train)
+#
+# ПРИЧИНА РАЗДЕЛЕНИЯ (R900). Раньше cppworker-gpu/imageworker входили и в
+# `worker`, и в `full`. На хосте управления (`full`) запускался лишний worker,
+# а на удалённом воркер-хосте (`worker`) нельзя было однозначно понять, какой
+# профиль обновлять. Теперь:
+#   - control host:  docker compose ... --profile full up -d        (balancer+webui)
+#   - remote worker: docker compose ... --profile worker up -d      (cppworker+imageworker)
+#   - all-in-one:    docker compose ... --profile full --profile worker up -d
+# `--profile all` остаётся «всё, включая media/train/reexport».
 #
 # NODE ROLES / ALTERNATIVE MODES — deliberately NOT part of `all`:
 #   rpc-node      this machine is a donor RPC node for a master elsewhere
@@ -48,7 +57,7 @@
 # Run (raw compose: works when the images already exist, or when the identity
 # build args are ALREADY in the process environment. On a clean machine the
 # identity guard in the Dockerfiles fails the build — see docker/balancer/Dockerfile):
-#   docker compose -f docker-compose.stack.yml --profile full up -d
+#   docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 #
 # Client endpoints: Ollama API :18080, OpenAI :18079, Admin API :18081, WebUI :18083.
 #
@@ -751,7 +760,7 @@ services:
 
   # ═══════════════════════════════════════════════════════════════════════════
   # cppworker-gpu — llama.cpp inference on GPU
-  # Profiles: worker | full
+  # Profiles: worker | all (R900: full is control plane; all-in-one = full+worker)
   # ═══════════════════════════════════════════════════════════════════════════
   cppworker-gpu:
 
@@ -1209,7 +1218,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
-    profiles: ["worker", "full", "all"]
+    profiles: ["worker", "all"]
 
   # ===========================================================================
   # rpc-node — ОТДЕЛЬНЫЙ узел раскладки слоёв (llama.cpp rpc-server)
@@ -1256,7 +1265,7 @@ services:
 
   # ===========================================================================
   # imageworker — image generation (sdworker -> sd-server / stable-diffusion.cpp)
-  # Profiles: worker | full
+  # Profiles: worker | all (R900: full is control plane; all-in-one = full+worker)
   # ===========================================================================
   # A separate backend of type image_cpp (port 18093): its own bundle directory,
   # its own engine, its own OpenAI/A1111 surface. The balancer routes ONLY image
@@ -1279,12 +1288,12 @@ services:
   #   cp build/bin/sd-server docker/imageworker/vendor/sd-server-cuda
   #   SD_SERVER_BIN=sd-server-cuda \
   #   IMAGE_WORKER_RUNTIME_BASE=nvidia/cuda:12.6.0-runtime-ubuntu24.04 \
-  #   docker compose -f docker-compose.stack.yml --profile full up -d --build imageworker
+  #   docker compose -f docker-compose.stack.yml --profile full --profile worker up -d --build imageworker
   #
   # HOW TO DISABLE (image not built, or the GPU is busy with a text model):
   #   primary : docker compose -f docker-compose.stack.yml --profile full up -d --scale imageworker=0
   #   reliable (any compose version, works even when the container exists):
-  #             docker compose -f docker-compose.stack.yml --profile full rm -sf imageworker
+  #             docker compose -f docker-compose.stack.yml --profile full --profile worker rm -sf imageworker
   #   by profile : --profile balancer (management only) instead of --profile full
   #   permanently: remove the service from this file
   # Re-enable: up -d without --scale imageworker=0 (the image builds on --build).
@@ -1515,7 +1524,7 @@ services:
       retries: 3
       # Longer than cppworker: the first engine start warms up Vulkan.
       start_period: 60s
-    profiles: ["worker", "full", "all"]
+    profiles: ["worker", "all"]
 
   # ═══════════════════════════════════════════════════════════════════════════
   # mediaworker — медиа-генерация (музыка/3D), ОПЦИОНАЛЬНЫЙ модуль
@@ -1525,7 +1534,7 @@ services:
   # модуль нужен не всем стендам, а профиль full обязан остаться неизменным —
   # scripts/docker-stack-smoke.ps1 проверяет ровно 5 сервисов профиля full.
   # Включение — осознанный шаг оператора:
-  #   docker compose -f docker-compose.stack.yml --profile full --profile media up -d
+  #   docker compose -f docker-compose.stack.yml --profile full --profile worker --profile media up -d
   #
   # РЕГИСТРАЦИЯ. mediaworker сам делает POST /api/v1/backends с
   # backendType=media_gen и mediaPort=18096 (как sdworker/cppworker); метка

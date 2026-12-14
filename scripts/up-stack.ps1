@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   up-stack.ps1 — поднимает стек OllamaLegion одной командой: считает идентичность
   сборки из git, собирает ОТСУТСТВУЮЩИЕ образы и запускает
@@ -39,8 +39,8 @@
   правило, что в scripts/release-all.ps1 (R493-арх), теперь действует и здесь.
 
 .PARAMETER ComposeProfile
-  Профиль compose. По умолчанию `full` (балансер + webui + cppworker-gpu +
-  imageworker на одной машине). Другие: worker, balancer, legacy-agent, rpc-node.
+  Профиль compose. По умолчанию `full,worker` (control + worker на одной машине);
+  `full` — только control, `worker` — только воркер, `balancer` — control alias.
 
 .PARAMETER ComposeFile
   Файл compose внутри deployments/. По умолчанию docker-compose.stack.yml.
@@ -104,7 +104,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ComposeProfile = 'full',
+    [string]$ComposeProfile = 'full,worker',
     [string]$ComposeFile = 'docker-compose.stack.yml',
     [switch]$NoBuild,
     [switch]$BuildOnly,
@@ -358,7 +358,8 @@ $buildBranch = ''
 
 # Идентичность llama.cpp нужна только тому образу, который её линкует —
 # cppworker-gpu (в профилях full/worker), и только когда возможна сборка.
-$profileHasCppworker = ($ComposeProfile -eq 'full' -or $ComposeProfile -eq 'worker')
+$profileList = @($ComposeProfile -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+$profileHasCppworker = ($profileList -contains 'worker' -or $profileList -contains 'all')
 $mayBuildCppworker = $profileHasCppworker -and (-not $NoBuild)
 if ($BuildOnly -and $Services.Count -gt 0 -and -not ($Services -contains 'cppworker-gpu')) {
     $mayBuildCppworker = $false
@@ -482,9 +483,11 @@ if ($mayBuildCppworker) {
 # ==========================================================================
 $composeBaseArgs = @(
     '-f', $composePath,
-    '--env-file', $envPath,
-    '--profile', $ComposeProfile
+    '--env-file', $envPath
 )
+foreach ($p in $profileList) {
+    $composeBaseArgs += @('--profile', $p)
+}
 
 # -Tag — ТОЛЬКО на этот запуск: теги живут в окружении процесса, deployments/.env
 # не переписывается (compose даёт окружению приоритет над .env).

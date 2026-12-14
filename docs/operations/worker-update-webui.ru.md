@@ -30,9 +30,14 @@ WebUI → **Диагностика** → **Скачать архив диагн�
 WebUI (admin) → POST /api/v1/admin/worker/update
   → docker pull <repo>:gpu-<tag>
   → docker compose -f <project>/deployments/docker-compose.stack.yml
-      --env-file <project>/deployments/.env --profile full
+      --env-file <project>/deployments/.env --profile worker
       up -d --no-deps --no-build --force-recreate cppworker-gpu
 ```
+
+`--profile full` теперь **только control plane** (loadbalancer+webui).
+`cppworker-gpu` и `imageworker` входят в `worker`; all-in-one запускается
+`--profile full --profile worker`. Поэтому пересоздание worker идёт с
+`--profile worker` и не поднимает лишний балансер на удалённом воркер-хосте.
 
 Что нужно один раз настроить на хосте:
 
@@ -70,6 +75,25 @@ WebUI (admin) → POST /api/v1/admin/worker/update
 
 UI показывает статус `running/done/failed` и вывод `docker pull` /
 `docker compose` (последние 64 КБ).
+
+### Где именно работает updater (важно для удалённого worker)
+
+Updater выполняет `docker` **на том Docker-хосте, где запущен контейнер
+балансера**. Поэтому:
+
+- **all-in-one** (`--profile full --profile worker` на одной машине): кнопка
+  WebUI обновляет локальный `cppworker-gpu`; нужен docker.sock на этой машине.
+- **control + remote worker** (`full` на одной машине, `worker` на другой):
+  WebUI на control-машине не имеет доступа к Docker удалённого воркер-хоста.
+  Кнопка на control-хосте обновит только локальный worker (если он есть).
+  Для удалённого worker нужен updater **на его хосте** (локальный
+  docker.sock + compose-каталог) либо отдельный удалённый updater-endpoint —
+  в R900 его в профиле `worker` нет.
+
+То есть «кнопка в WebUI» не пробрасывает Docker через сеть: доступ к Docker
+должен быть на той машине, где реально живёт контейнер worker. Это осознанная
+граница безопасности; не монтируйте docker.sock control-хоста в сеть ради
+удалённых обновлений.
 
 ### Безопасность
 

@@ -432,13 +432,13 @@ Linux-CUDA-релизов у проекта нет, CUDA подключаетс�
 docker compose -f deployments/docker-compose.bundled-full.yml up -d --build
 
 # stack: image-воркер включается профилем worker|full
-docker compose -f deployments/docker-compose.stack.yml --profile full up -d --build imageworker
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d --build imageworker
 
 # только image-воркер (самодостаточный файл)
 docker compose -f deployments/docker-compose.imageworker.yml --profile vulkan up -d
 
 # выключить
-docker compose -f deployments/docker-compose.stack.yml --profile full rm -sf imageworker
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker rm -sf imageworker
 ```
 
 Балансер публикует OpenAI-поверхность (`18079`) — именно на неё шлют запросы
@@ -460,7 +460,7 @@ curl -H "X-API-Token: $TOKEN" http://<хост>:18081/api/v1/image/backends
 
 ```bash
 cd deployments
-docker compose -f docker-compose.stack.yml --profile full up -d --build
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d --build
 ```
 
 | Сервис | Тип бэкенда | Порт | Роль |
@@ -498,7 +498,7 @@ curl -s -H "X-API-Token: $TOKEN" http://<хост>:18081/api/v1/cluster  | jq '.
 ```
 
 **Важно про сборку образов.** В `docker-compose.stack.yml` секция `build:` есть
-у `loadbalancer`, `webui` и `imageworker`, поэтому `--profile full up -d --build`
+у `loadbalancer`, `webui` и `imageworker`, поэтому `--profile full --profile worker up -d --build`
 пересобирает именно их; `cppworker-gpu` и `agent` берутся из образов (их код в
 этой фазе не менялся, а пересборка llama.cpp занимает десятки минут). Без
 `build:` у балансера и WebUI команда `--build` пересобирала бы один image-воркер,
@@ -544,8 +544,8 @@ IMAGE_WORKER_CUDA_ARCH=86          # compute capability: 86 = RTX 30xx
 IMAGE_WORKER_TAG=cuda-r261204-r853 # локальная сборка; release-all.ps1 ставит тег релиза
 
 cd deployments
-docker compose -f docker-compose.stack.yml --profile full build imageworker
-docker compose -f docker-compose.stack.yml --profile full up -d
+docker compose -f docker-compose.stack.yml --profile full --profile worker build imageworker
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 ```
 
 **Проверено живьём (R854, 2026-12-04, RTX 3070 8 ГиБ, Windows + Docker Desktop/WSL2):**

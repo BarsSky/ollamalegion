@@ -379,13 +379,13 @@ binary in `docker/imageworker/vendor/`).
 docker compose -f deployments/docker-compose.bundled-full.yml up -d --build
 
 # stack: enable the image worker with the worker|full profile
-docker compose -f deployments/docker-compose.stack.yml --profile full up -d --build imageworker
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d --build imageworker
 
 # image worker only (self-contained file)
 docker compose -f deployments/docker-compose.imageworker.yml --profile vulkan up -d
 
 # disable
-docker compose -f deployments/docker-compose.stack.yml --profile full rm -sf imageworker
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker rm -sf imageworker
 ```
 
 The balancer publishes the OpenAI surface (`18079`) — that is where clients send
@@ -407,7 +407,7 @@ backend pools behind one balancer:
 
 ```bash
 cd deployments
-docker compose -f docker-compose.stack.yml --profile full up -d --build
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d --build
 ```
 
 | Service | Backend type | Port | Role |
@@ -446,7 +446,7 @@ curl -s -H "X-API-Token: $TOKEN" http://<host>:18081/api/v1/cluster  | jq '.clus
 
 **About building the images.** In `docker-compose.stack.yml` the `build:` section
 exists for `loadbalancer`, `webui` and `imageworker`, so
-`--profile full up -d --build` rebuilds exactly those; `cppworker-gpu` and `agent`
+`--profile full --profile worker up -d --build` rebuilds exactly those; `cppworker-gpu` and `agent`
 come from images (their code did not change in this phase, and rebuilding llama.cpp
 takes tens of minutes). Without `build:` on the balancer and WebUI, `--build`
 rebuilt only the image worker while the balancer/UI stayed on old images — which is
@@ -493,8 +493,8 @@ IMAGE_WORKER_CUDA_ARCH=86          # compute capability: 86 = RTX 30xx
 IMAGE_WORKER_TAG=cuda12            # local build; a release (release-all.ps1) writes the release tag here
 
 cd deployments
-docker compose -f docker-compose.stack.yml --profile full build imageworker
-docker compose -f docker-compose.stack.yml --profile full up -d
+docker compose -f docker-compose.stack.yml --profile full --profile worker build imageworker
+docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 ```
 
 On a release, `scripts/release-all.ps1` changes `IMAGE_WORKER_TAG` (service

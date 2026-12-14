@@ -105,7 +105,7 @@ param(
     # docker-compose.cppworker-bundled-with-agent.yml (проект ol-bundled-*),
     # который делит порты с рабочим стендом ol-stack-* и падал на 18080.
     [string]$ComposeFile = "docker-compose.stack.yml",
-    [string]$ComposeProfile = "full",
+    [string]$ComposeProfile = "full,worker",
     # R486: прогон «на сухую» — печатает, ЧТО было бы собрано и с какими
     # build-arg'ами идентичности, но не вызывает docker и не трогает теги
     # в deployments/.env и release-manifest.json. Нужен, чтобы проверять проводку
@@ -449,7 +449,7 @@ foreach ($svc in $Services) {
                     $env:GIT_COMMIT_DATE = $identity.GitCommitDate
                     $env:BUILD_DATE = $identity.BuildDate
                     $env:BUILD_AUTHOR = $identity.Author
-                    & $dockerBin compose -f $ComposeFile --profile $ComposeProfile build imageworker
+                    & $dockerBin compose -f $ComposeFile --profile worker build imageworker
                 } finally {
                     foreach ($n in $identityEnvNames) {
                         $prevValue = $identityEnvPrev[$n]
@@ -485,7 +485,7 @@ foreach ($svc in $Services) {
                     $env:GIT_COMMIT_DATE = $identity.GitCommitDate
                     $env:BUILD_DATE = $identity.BuildDate
                     $env:BUILD_AUTHOR = $identity.Author
-                    & $dockerBin compose -f $ComposeFile --profile $ComposeProfile build trainer
+                    & $dockerBin compose -f $ComposeFile --profile train build trainer
                 } finally {
                     foreach ($n in $identityEnvNames) {
                         $prevValue = $identityEnvPrev[$n]
@@ -577,7 +577,7 @@ Set-ImageTagVar -VariableName $r.variable -Value ($r.imageTag -replace '^gpu-', 
 # модуля, который реально выпускается. Без этого `-Services trainer` записал бы
 # тег, но `--profile full up -d` не поднял бы контейнер (у тренера профиль
 # train), и «выпуск прошёл» означало бы «контейнер не пересоздан».
-$deployProfiles = @($ComposeProfile)
+$deployProfiles = @($ComposeProfile -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
 $profileByService = @{ 'mediaworker' = 'media'; 'trainer' = 'train'; 'gguf-reexport' = 'reexport' }
 foreach ($svc in $Services) {
     $moduleProfile = $profileByService[$svc]

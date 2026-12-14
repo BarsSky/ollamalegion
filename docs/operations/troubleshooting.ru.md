@@ -755,7 +755,7 @@ RPC-совместимость по-прежнему проверяет отде
 curl -s :18092/api/info | jq '{llama_build, llama_build_date, llama_build_source, llama_build_env, llama_build_env_ignored, llama_build_mismatch}'
 
 # 2) убрать CPPWORKER_LLAMA_BUILD/_DATE из deployments/.env и пересоздать сервис:
-docker compose --profile full up -d cppworker-gpu
+docker compose --profile full --profile worker up -d cppworker-gpu
 
 # 3) версию меняет только пересборка образа на нужном пине c/llama.cpp:
 scripts/build-containers.ps1   # передаёт build-аргументы LLAMA_BUILD / LLAMA_BUILD_DATE / RPC_PROTO

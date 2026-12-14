@@ -29,6 +29,15 @@ warm-copy (R659 всё ещё только для второй копии), кл
   `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
   принудительное закрытие. Это устраняет расхождение compose и кода.
 
+**ЖИВАЯ ПРОВЕРКА (2026-12-14, primary).** Собран и выкачен
+`cppworker:gpu-r900-sm86` (CUDA 12.8, sm_86). `CPPWORKER_REASONING_TOKEN_BUDGET=2048`
+виден воркеру. Запрос `/api/chat` с `reasoning_budget=64`, `think=true` к
+Qwen3.8-9B вернул `content="Paris"`, `reasoning` с принудительно закрытым блоком
+и подсказкой, `done_reason=stop`. Раньше такой блок уходил до полного
+`num_predict` и R783 повторял генерацию.
+**ВАЖНО:** образ только sm_86; на sm_75 (ASTRA/WIN) его выкатывать нельзя —
+для второго стенда нужен образ 75;86;120.
+
 ## [Unreleased — R900: task contract при Cline basic compaction, 2026-12-14]
 
 **РАЗБОР.** Cline 4.1.28 с Auto Compact on/Agentic при переполнении отправил

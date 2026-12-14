@@ -17,7 +17,9 @@ warm-copy (R659 всё ещё только для второй копии), кл
 - `load_plan_r900.go` — явный первый план:
   `full_gpu / partial_cpu / reject`; при partial auto-load передаёт воркеру
   явный `gpuLayers` и `contextPerSeq=8192` вместо AUTO, при reject не доводит
-  до CUDA OOM. Без nLayers/RAM план не выдумывается.
+  до CUDA OOM. Без nLayers/RAM план не выдумывается. Запас KV зависит от окна
+  (5% на 8k, до 15% на 131k). `planLoadR900WithLayout` даёт `multi_node_rpc`,
+  только если RPC enabled, есть активные серверы и доноры прошли readiness.
 - `rpc_readiness_r900.go` — донор с отчитавшимся
   `rpc_server.running/listening=false` исключается из `alive`; unknown не
   блокирует, R885 busy сохраняется.

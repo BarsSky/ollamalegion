@@ -120,9 +120,13 @@ reason=gguf_incompatible
 
 - `planLoadR900(size, nLayers, freeVRAM, freeRAM, ctx)` возвращает
   `full_gpu | partial_cpu | reject`;
-- full GPU считается с запасом 15% на KV/буферы;
+- full GPU считается с запасом 5% на 8k окне и до 15% на 131k (KV растёт с
+  окном, а не фиксирован);
 - partial явно считает `gpuLayers`, оставляя запас VRAM и требуя RAM с
   коэффициентом 0.8;
+- `planLoadR900WithLayout` использует общую VRAM мастер+доноры, только если
+  воркер отчитался `rpc_enabled`/`rpc_servers_active`, а доноры прошли
+  readiness; тогда full-план получает режим `multi_node_rpc`;
 - auto-load при partial передаёт воркеру **явный `gpuLayers`** и (если окно не
   задано) `contextPerSeq=8192`, вместо `AUTO`/`gpuLayers=0`;
 - при reject возвращает ошибку с числами, не доводя до CUDA OOM;
@@ -170,12 +174,15 @@ reason=gguf_incompatible
 `planColdLoadR659` по-прежнему требует warm-copy; для первой загрузки теперь
 работает load_plan_r900, но два планировщика должны быть сведены в один.
 
-### P0 — multi-node Qwen4
+### P0 — multi-node Qwen4: осталась живая проверка
 
-`planLoadR900` пока даёт partial_cpu на одной A10. Нужен `multi_node_rpc`
-(A10 + A10) с проверкой обоих shards/свободности и `remote_layers>0`.
-Это отдельный следующий этап; без него Qwen4 может грузиться медленно на одной
-A10, но не распределённо.
+`planLoadR900WithLayout` выбирает `multi_node_rpc`, если общая VRAM
+мастер+доноры + RPC readiness даёт full-план. Нужно проверить на A10+A10:
+- оба Qwen3.8 выгружены;
+- оба shard'а доступны;
+- `remote_layers>0`;
+- `n_ctx=8192`, затем 32768.
+Без живой проверки это ещё не доказанный multi-node.
 
 ### P1 — полный KV в плане
 

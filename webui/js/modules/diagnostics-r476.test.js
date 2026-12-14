@@ -164,6 +164,17 @@ check('R900: блоки диагностики сворачиваются и п�
         'плавная прокрутка не уважает reduced-motion');
 });
 
+check('R900: карточка обновления worker и её API-контракт', function () {
+    assert.ok(indexHtml.indexOf('id="diagWorkerUpdateCard"') > 0,
+        'нет карточки обновления worker');
+    assert.ok(diagJs.indexOf('startWorkerUpdate') > 0,
+        'модуль не запускает обновление worker');
+    assert.ok(apiJs.indexOf('/api/v1/admin/worker/update') > 0,
+        'Api не знает endpoint обновления worker');
+    assert.ok(diagJs.indexOf('workerUpdateStatus') > 0,
+        'модуль не опрашивает статус обновления');
+});
+
 check('R476: ключи i18n есть в обоих словарях', function () {
     ['nav.diagnostics', 'diag.title', 'diag.copy_all', 'diag.download_bundle', 'diag.flags_unset']
         .forEach(function (key) {

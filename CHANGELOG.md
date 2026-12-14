@@ -1,3 +1,18 @@
+## [Unreleased — R900: split-GGUF размер и RAM в планировании загрузки, 2026-12-14]
+
+**ИСПРАВЛЕНО.** Каталог моделей теперь хранит `sizeBytes`, `splitParts`,
+`splitComplete` из `/api/models/files`; `getModelSizeBytes` использует сумму
+шардов, а профиль не может её занизить. Для Qwen4 23 GB + 12 GB это ~35 GB,
+а не 22568 MB. При отсутствии агентской метрики RAM балансер спрашивает
+`available_ram_mb` у воркера (кэш 15 с). `orderCandidatesByVramFit` при
+нехватке VRAM, но достаточной RAM + mmap оставляет узел кандидатом и пишет
+R787-решение.
+
+**ЕЩЁ НЕ СДЕЛАНО.** Единый planner для первой загрузки/квантизации/RPC,
+проверка RPC readiness до «раскладка применена», worker получает неявный
+`gpuLayers`; Qwen4 multi-node и reasoning budget. См.
+`docs/plans/2026-12-14-memory-artifact-planning-r900.ru.md`.
+
 ## [Unreleased — R900: task contract при Cline basic compaction, 2026-12-14]
 
 **РАЗБОР.** Cline 4.1.28 с Auto Compact on/Agentic при переполнении отправил

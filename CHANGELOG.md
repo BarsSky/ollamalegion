@@ -8,10 +8,24 @@
 нехватке VRAM, но достаточной RAM + mmap оставляет узел кандидатом и пишет
 R787-решение.
 
-**ЕЩЁ НЕ СДЕЛАНО.** Единый planner для первой загрузки/квантизации/RPC,
-проверка RPC readiness до «раскладка применена», worker получает неявный
-`gpuLayers`; Qwen4 multi-node и reasoning budget. См.
-`docs/plans/2026-12-14-memory-artifact-planning-r900.ru.md`.
+**ЕЩЁ НЕ СДЕЛАНО.** Qwen4 multi-node, полный KV-plan, единый planner для
+warm-copy (R659 всё ещё только для второй копии), классификация ошибок
+`insufficient_*`. См. `docs/plans/2026-12-14-memory-artifact-planning-r900.ru.md`.
+
+**СДЕЛАНО ПОСЛЕ ПЕРВОГО ЭТАПА.**
+
+- `load_plan_r900.go` — явный первый план:
+  `full_gpu / partial_cpu / reject`; при partial auto-load передаёт воркеру
+  явный `gpuLayers` и `contextPerSeq=8192` вместо AUTO, при reject не доводит
+  до CUDA OOM. Без nLayers/RAM план не выдумывается.
+- `rpc_readiness_r900.go` — донор с отчитавшимся
+  `rpc_server.running/listening=false` исключается из `alive`; unknown не
+  блокирует, R885 busy сохраняется.
+- `diagnostics.js` — сворачиваемые блоки (aria-expanded, localStorage) и
+  плавающая кнопка «Вниз/Вверх» (prefers-reduced-motion, safe-area).
+- R784 теперь читает `CPPWORKER_REASONING_BUDGET` как алиас
+  `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
+  принудительное закрытие. Это устраняет расхождение compose и кода.
 
 ## [Unreleased — R900: task contract при Cline basic compaction, 2026-12-14]
 

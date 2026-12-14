@@ -133,16 +133,20 @@ func workerUpdateImageR900(cfg workerUpdateConfigR900, tag string) string {
 	return cfg.ImageRepo + ":" + cfg.Prefix + tag
 }
 
-func workerUpdateComposeArgsR900(cfg workerUpdateConfigR900) []string {
+func workerUpdateComposeBaseArgsR900(cfg workerUpdateConfigR900) []string {
 	args := []string{"compose", "-f", cfg.Compose, "--env-file", cfg.EnvFile}
 	for _, p := range strings.Split(cfg.Profile, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			args = append(args, "--profile", p)
 		}
 	}
-	args = append(args, "up", "-d", "--no-deps", "--no-build",
-		"--force-recreate", cfg.Service)
 	return args
+}
+
+func workerUpdateComposeArgsR900(cfg workerUpdateConfigR900) []string {
+	args := workerUpdateComposeBaseArgsR900(cfg)
+	return append(args, "up", "-d", "--no-deps", "--no-build",
+		"--force-recreate", cfg.Service)
 }
 
 func appendWorkerUpdateOutputR900(job *workerUpdateJobR900, b []byte) {
@@ -251,6 +255,25 @@ func runWorkerUpdateR900(cfg workerUpdateConfigR900, job *workerUpdateJobR900) {
 			return fmt.Errorf("timeout after %s", cfg.Timeout)
 		}
 		return err
+	}
+
+	// Нельзя создавать worker там, где его не было: на control-хосте
+	// WebUI=full, worker — на удалённой машине. Иначе кнопка «обновить»
+	// подняла бы лишний локальный cppworker. Обновлять можно только уже
+	// существующий на этом Docker-хосте контейнер (profile worker).
+	psArgs := append(workerUpdateComposeBaseArgsR900(cfg), "ps", "-q", cfg.Service)
+	ps := exec.CommandContext(ctx, cfg.DockerBin, psArgs...)
+	ps.Env = os.Environ()
+	psOut, psErr := ps.Output()
+	if psErr != nil {
+		finish(fmt.Errorf("docker compose ps %s: %w", cfg.Service, psErr))
+		return
+	}
+	if strings.TrimSpace(string(psOut)) == "" {
+		finish(fmt.Errorf("worker service %q is not running on this Docker host "+
+			"(profile %s). Remote worker must be updated on its own host or via a local updater",
+			cfg.Service, cfg.Profile))
+		return
 	}
 
 	image := job.Image

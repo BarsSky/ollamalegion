@@ -958,7 +958,8 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	// только partial/reject, чтобы не ломать существующий авто-подбор.
 	if gpuLayers == nil {
 		if b := lr.proxy.GetBackend(backendID); b != nil {
-			if cap, capOK := lr.proxy.capacityForLoad(b.Host, b.CppWorkerPort, b.CppWorkerApiToken); capOK {
+			if snap, capOK := lr.proxy.capacitySnapshotR900(backendID); capOK {
+				cap := snap.workerCapacity
 				layers, layersOK := 0, false
 				if lr.proxy.modelCatalog != nil {
 					layers, layersOK = lr.proxy.modelCatalog.layersForModel(modelName)
@@ -983,6 +984,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"n_layers", plan.NLayers, "weights_mb", plan.WeightsMB,
 							"gpu_weights_mb", plan.GPUWeightsMB, "cpu_weights_mb", plan.CPUWeightsMB,
 							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,
+							"capacity_source", snap.Source,
 							"reason", plan.Reason)
 						if plan.Mode == loadPlanReject {
 							return false, fmt.Errorf("R900 load plan: %s: weights=%dMB gpu=%dMB cpu=%dMB vram_free=%dMB ram_free=%dMB",

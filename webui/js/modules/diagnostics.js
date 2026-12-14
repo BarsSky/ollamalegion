@@ -507,6 +507,7 @@ const Diagnostics = (function () {
             stamp.textContent = lastSummary && lastSummary.generated_at
                 ? t('diag.loaded_at', 'Снято') + ': ' + lastSummary.generated_at : '';
         }
+        updateScrollFab();
     }
 
     async function load() {
@@ -546,6 +547,138 @@ const Diagnostics = (function () {
         }
     }
 
+    // R900: сворачиваемые блоки диагностики. Состояние — в localStorage, чтобы
+    // оператор не заново схлопывал длинную страницу после каждого обновления.
+    function collapseKey(id) { return 'diag.collapsed.' + id; }
+
+    function readCollapsed(id) {
+        try { return window.localStorage && window.localStorage.getItem(collapseKey(id)) === '1'; }
+        catch (e) { return false; }
+    }
+
+    function writeCollapsed(id, collapsed) {
+        try {
+            if (window.localStorage) {
+                window.localStorage.setItem(collapseKey(id), collapsed ? '1' : '0');
+            }
+        } catch (e) { /* приватный режим/запрет storage — просто не запоминаем */ }
+    }
+
+    function setDiagCollapsed(card, collapsed, persist) {
+        if (!card) return;
+        var body = card.querySelector('.diag-body[id]');
+        var btn = card.querySelector('.diag-collapse-toggle');
+        if (!body || !btn) return;
+        body.hidden = !!collapsed;
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        btn.setAttribute('title', collapsed
+            ? t('diag.expand', 'Развернуть блок')
+            : t('diag.collapse', 'Свернуть блок'));
+        btn.setAttribute('aria-label', btn.getAttribute('title'));
+        card.classList.toggle('diag-collapsed', !!collapsed);
+        var icon = btn.querySelector('i');
+        if (icon) icon.className = collapsed ? 'fas fa-chevron-right' : 'fas fa-chevron-down';
+        if (persist) writeCollapsed(body.id, !!collapsed);
+    }
+
+    function setupCollapsible() {
+        var page = document.getElementById('diagnostics-page');
+        if (!page) return;
+        var cards = page.querySelectorAll('.card');
+        for (var i = 0; i < cards.length; i++) {
+            var card = cards[i];
+            if (card.classList.contains('diag-intro')) continue;
+            var body = card.querySelector('.diag-body[id]');
+            if (!body) continue;
+            card.classList.add('diag-collapsible');
+            if (card.dataset.diagCollapseBound) continue;
+            card.dataset.diagCollapseBound = '1';
+            var header = card.querySelector('.card-header');
+            if (!header) continue;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'diag-collapse-toggle';
+            btn.setAttribute('aria-controls', body.id);
+            btn.setAttribute('aria-expanded', 'true');
+            btn.title = t('diag.collapse', 'Свернуть блок');
+            btn.setAttribute('aria-label', btn.title);
+            btn.innerHTML = '<i class="fas fa-chevron-down"></i>';
+            header.insertBefore(btn, header.firstChild);
+            (function (cardRef) {
+                btn.addEventListener('click', function () {
+                    setDiagCollapsed(cardRef, !cardRef.classList.contains('diag-collapsed'), true);
+                    updateScrollFab();
+                });
+            })(card);
+            setDiagCollapsed(card, readCollapsed(body.id), false);
+        }
+    }
+
+    var fabRaf = 0;
+    var fabScrollBound = false;
+
+    function ensureScrollFab() {
+        var page = document.getElementById('diagnostics-page');
+        if (!page) return null;
+        var fab = document.getElementById('diagScrollFab');
+        if (!fab) {
+            fab = document.createElement('button');
+            fab.id = 'diagScrollFab';
+            fab.type = 'button';
+            fab.className = 'diag-scroll-fab';
+            fab.innerHTML = '<i class="fas fa-arrow-down"></i><span></span>';
+            page.appendChild(fab);
+            fab.addEventListener('click', function () {
+                var top = (fab.getAttribute('data-direction') === 'up');
+                var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                window.scrollTo({ top: top ? 0 : document.documentElement.scrollHeight, behavior: reduce ? 'auto' : 'smooth' });
+                if (top) fab.setAttribute('data-direction', 'down');
+                updateScrollFab();
+            });
+        }
+        if (!fabScrollBound) {
+            fabScrollBound = true;
+            window.addEventListener('scroll', function () {
+                if (fabRaf) return;
+                fabRaf = (window.requestAnimationFrame || function (fn) { return setTimeout(fn, 50); })(function () {
+                    fabRaf = 0;
+                    updateScrollFab();
+                });
+            }, { passive: true });
+            window.addEventListener('resize', updateScrollFab);
+            if (window.MutationObserver) {
+                try {
+                    new MutationObserver(function () { updateScrollFab(); }).observe(page, {
+                        attributes: true, attributeFilter: ['class']
+                    });
+                } catch (e) { /* старый браузер — останутся scroll/resize */ }
+            }
+        }
+        return fab;
+    }
+
+    function updateScrollFab() {
+        var page = document.getElementById('diagnostics-page');
+        var fab = document.getElementById('diagScrollFab');
+        if (!page || !fab) return;
+        if (!page.classList.contains('active')) {
+            fab.classList.remove('is-visible');
+            return;
+        }
+        var doc = document.documentElement;
+        var scrollable = doc.scrollHeight > window.innerHeight + 40;
+        var atBottom = doc.scrollHeight - (window.scrollY + window.innerHeight) <= 80;
+        fab.classList.toggle('is-visible', scrollable);
+        fab.setAttribute('data-direction', atBottom ? 'up' : 'down');
+        var label = atBottom ? t('diag.scroll_up', 'Вверх') : t('diag.scroll_down', 'Вниз');
+        var span = fab.querySelector('span');
+        if (span) span.textContent = label;
+        fab.setAttribute('aria-label', label);
+        fab.setAttribute('title', label);
+        var icon = fab.querySelector('i');
+        if (icon) icon.className = atBottom ? 'fas fa-arrow-up' : 'fas fa-arrow-down';
+    }
+
     var mounted = false;
 
     function mount() {
@@ -562,6 +695,9 @@ const Diagnostics = (function () {
         // ожидаемых 2–3; счётчик — в verify-webui-refresh-r493.js).
         if (mounted) return;
         mounted = true;
+        setupCollapsible();
+        ensureScrollFab();
+        updateScrollFab();
         var copyAll = document.getElementById('diagCopyAll');
         if (copyAll && !copyAll.dataset.bound) {
             copyAll.dataset.bound = '1';

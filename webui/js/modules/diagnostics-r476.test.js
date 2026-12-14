@@ -149,6 +149,21 @@ check('R476: секреты не попадают в список флагов',
     });
 });
 
+check('R900: блоки диагностики сворачиваются и помнят состояние', function () {
+    assert.ok(diagJs.indexOf('diag-collapse-toggle') > 0,
+        'нет кнопки сворачивания блока');
+    assert.ok(diagJs.indexOf('diag.collapsed.') > 0,
+        'состояние блоков не хранится в localStorage');
+    assert.ok(diagJs.indexOf('aria-expanded') > 0,
+        'кнопка сворачивания не сообщает состояние скринридеру');
+    assert.ok(diagJs.indexOf('diagScrollFab') > 0,
+        'нет плавающей кнопки навигации');
+    assert.ok(diagJs.indexOf('data-direction') > 0,
+        'плавающая кнопка не переключается вниз/вверх');
+    assert.ok(/prefers-reduced-motion/.test(diagJs),
+        'плавная прокрутка не уважает reduced-motion');
+});
+
 check('R476: ключи i18n есть в обоих словарях', function () {
     ['nav.diagnostics', 'diag.title', 'diag.copy_all', 'diag.download_bundle', 'diag.flags_unset']
         .forEach(function (key) {

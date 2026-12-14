@@ -1652,6 +1652,68 @@
 #testsHistoryTable td { font-size: 12px; }
 
 .diag-body { padding: 8px 16px 14px; }
+/* R900: сворачиваемые блоки. Кнопка — настоящий button с aria-expanded,
+   поэтому работает с клавиатуры и скринридером. */
+.diag-collapsible .card-header {
+    gap: 8px;
+}
+.diag-collapse-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--border, #30363d);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary, #c9d1d9);
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+.diag-collapse-toggle:hover {
+    border-color: var(--primary, #58a6ff);
+    color: var(--primary, #58a6ff);
+}
+.diag-collapse-toggle:focus-visible {
+    outline: 2px solid var(--primary, #58a6ff);
+    outline-offset: 2px;
+}
+.diag-collapsed .diag-body { display: none; }
+/* Плавающая кнопка «Вниз/Вверх»: показывается только на активной странице
+   диагностики и только если она действительно прокручивается. */
+.diag-scroll-fab {
+    position: fixed;
+    right: max(24px, env(safe-area-inset-right, 0px) + 16px);
+    bottom: max(24px, env(safe-area-inset-bottom, 0px) + 16px);
+    z-index: 900;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    min-width: 46px;
+    height: 46px;
+    padding: 0 14px;
+    border: 1px solid var(--border, #30363d);
+    border-radius: 23px;
+    background: var(--bg-secondary, #161b22);
+    color: var(--text-primary, #e6edf3);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    font-size: 13px;
+}
+.diag-scroll-fab.is-visible { display: inline-flex; }
+.diag-scroll-fab:hover {
+    border-color: var(--primary, #58a6ff);
+    color: var(--primary, #58a6ff);
+}
+.diag-scroll-fab:focus-visible {
+    outline: 2px solid var(--primary, #58a6ff);
+    outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .diag-collapse-toggle,
+    .diag-scroll-fab { transition: none; }
+}
 .diag-body h4 {
     font-size: 13px;
     margin: 10px 0 6px;

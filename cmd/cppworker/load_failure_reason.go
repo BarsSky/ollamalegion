@@ -150,7 +150,8 @@ func classifyLoadFailureReason(err error, errText string) LoadFailureReason {
 
 	case strings.Contains(text, "insufficient"), strings.Contains(text, "out of memory"),
 		strings.Contains(text, "cannot allocate"), strings.Contains(text, "oom"),
-		strings.Contains(text, "failed to allocate"):
+		strings.Contains(text, "failed to allocate"), strings.Contains(text, "unable to allocate"),
+		strings.Contains(text, "failed to allocate cuda"), strings.Contains(text, "cuda error"):
 		return LoadFailureInsufficientResources
 
 	case strings.Contains(text, "alias source"):

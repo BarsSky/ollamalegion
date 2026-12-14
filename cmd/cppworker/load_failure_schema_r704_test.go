@@ -108,6 +108,15 @@ func TestR704_ClassifySchemaUnsupported(t *testing.T) {
 			want: "insufficient_resources",
 		},
 		{
+			// Живой Qwen4/A10: llama.cpp печатает unable to allocate CUDA0 buffer,
+			// а не «out of memory». Раньше строка уходила в gguf_incompatible.
+			name: "unable to allocate CUDA0 buffer — insufficient_resources",
+			err: errors.New("failed to load model from /app/models/Qwen4-00001-of-00002.gguf\n\n" +
+				"[llama.cpp] llama_model_load: error loading model: unable to allocate CUDA0 buffer\n" +
+				"[llama.cpp] llama_model_load_from_file_impl: failed to load model"),
+			want: "insufficient_resources",
+		},
+		{
 			name: "строки про тензоры без «not found» — не схема",
 			err: errors.New("llama_model_load: error loading model: check_tensor_dims: " +
 				"tensor 'blk.0.attn_q.weight' has wrong shape"),

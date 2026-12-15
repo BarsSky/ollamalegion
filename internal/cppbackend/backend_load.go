@@ -986,6 +986,27 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 		"flashAttnType", opts.FlashAttnType,
 		"gpuCount", b.gpuCount)
 
+	// R901: health barrier ПОСЛЕ загрузки и ДО объявления модели готовой.
+	// Раньше модель считалась loaded, а первый инференс выяснял, что RPC-узел
+	// уже недоступен, и клиент получал 502. Проверяем фактический загрузочный
+	// состав, только если раскладка реально применилась (не degraded), и при
+	// отказе выгружаем модель, чтобы следующий запрос мог перестроить план.
+	if len(loadRPCServers) > 0 && !infoLayoutDegraded {
+		if bad := unreachableRPCServers(loadRPCServers, RPCHealthDialTimeout); len(bad) > 0 {
+			logger.Get().Errorw("R901: post-load RPC health check failed — unloading model",
+				"name", name, "unreachable", strings.Join(bad, ","),
+				"servers", strings.Join(loadRPCServers, ","))
+			if err := b.UnloadModel(name); err != nil {
+				logger.Get().Errorw("R901: unload after post-load RPC failure failed",
+					"name", name, "error", err)
+			}
+			return &RPCNodeUnreachableError{
+				Endpoint: bad[0],
+				Reason:   i18n.T("cppbackend.rpc_health.no_tcp_answer_before_generation"),
+			}
+		}
+	}
+
 	// R114 (2026-10-13): модель загружена с раскладкой — включаем наблюдение за
 	// узлами. Пропажа узла ПОСЛЕ загрузки иначе проявляется только на следующем
 	// запросе: llama.cpp обращается к мёртвому устройству и падает с abort().

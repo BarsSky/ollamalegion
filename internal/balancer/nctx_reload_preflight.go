@@ -575,7 +575,7 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 	// клиент получает явную ошибку, а не тихую смену n_ctx. Отдельная копия
 	// под параметры клиента — задача размещения (следующий слой).
 	if pinned, ok := p.GetPinnedModelProfile(modelName); ok && loadedNCtx > 0 && requestedNCtx > loadedNCtx {
-		msg := fmt.Sprintf("model %q is pinned with n_ctx=%d (profile %q); client requested n_ctx=%d. "+
+		msg := fmt.Sprintf("model %q is pinned with n_ctx=%d (profile contextLength=%d); client requested n_ctx=%d. "+
 			"The pinned copy is not reloaded to client parameters",
 			modelName, loadedNCtx, pinned.ContextLength, requestedNCtx)
 		logger.Get().Warnw("R901: pinned model window mismatch — refusing client override",

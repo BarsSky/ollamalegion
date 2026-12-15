@@ -79,7 +79,8 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	// состоянии узла, но если путь загрузки только что измерял донора, ответ
 	// показывает ту же ёмкость, что и решение о раскладке (иначе балансер видел
 	// «не влезает» там, где раскладка на донора проходит).
-	vramKnownAgg := backend.MemfitBudgetCached().VRAMKnown
+	aggBudget := backend.MemfitBudgetCached()
+	vramKnownAgg := aggBudget.VRAMKnown
 
 	for _, m := range models {
 		if m.State != cppbackend.StateLoaded {
@@ -158,19 +159,37 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 
 	// 2a. Fallback: if no models loaded, query bridge directly for live VRAM/RAM.
 	// Fixes /api/models returning available_vram_mb:0 when no model is loaded yet.
+	// R901: сначала берём агрегированный бюджет (локальные GPU + RPC VRAM/RAM),
+	// иначе R900/балансер видели только локальные числа и не учитывали доноров.
 	if totalVRAMMB == 0 || availableVRAMMB == 0 {
-		if dev, err := bridge.GetGPUInfo(0); err == nil && dev != nil {
-			totalVRAMMB = uint64(dev.VRAMTotalMB)
+		if aggBudget.VRAMKnown {
+			totalVRAMMB = uint64(aggBudget.VRAMTotal.MiB())
 			if availableVRAMMB == 0 {
-				availableVRAMMB = uint64(dev.VRAMFreeMB)
+				availableVRAMMB = uint64(aggBudget.VRAMFree.MiB())
+			}
+		}
+		if totalVRAMMB == 0 || availableVRAMMB == 0 {
+			if dev, err := bridge.GetGPUInfo(0); err == nil && dev != nil {
+				totalVRAMMB = uint64(dev.VRAMTotalMB)
+				if availableVRAMMB == 0 {
+					availableVRAMMB = uint64(dev.VRAMFreeMB)
+				}
 			}
 		}
 	}
 	if totalRAMMB == 0 || availableRAMMB == 0 {
-		if ramGB := cppbackend.GetSystemRAMGB(); ramGB > 0 {
-			totalRAMMB = uint64(ramGB) * 1024
+		if aggBudget.RAMKnown {
+			totalRAMMB = uint64(aggBudget.RAMTotal.MiB())
 			if availableRAMMB == 0 {
-				availableRAMMB = totalRAMMB - 4096
+				availableRAMMB = uint64(aggBudget.RAMAvail.MiB())
+			}
+		}
+		if totalRAMMB == 0 || availableRAMMB == 0 {
+			if ramGB := cppbackend.GetSystemRAMGB(); ramGB > 0 {
+				totalRAMMB = uint64(ramGB) * 1024
+				if availableRAMMB == 0 {
+					availableRAMMB = totalRAMMB - 4096
+				}
 			}
 		}
 	}

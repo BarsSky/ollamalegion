@@ -66,6 +66,11 @@ func RPCEndpointForDeviceR901(device string) string {
 	return ""
 }
 
+// LocalGPUDeviceNamesR901 — stub: локальные GPU не перечисляются.
+func LocalGPUDeviceNamesR901() []string {
+	return nil
+}
+
 // GenerationParams — параметры генерации
 type GenerationParams struct {
 	NPredict         int

@@ -341,6 +341,10 @@ int bridge_collect_devices(const ModelConfig* config, BridgeDeviceInfo* out, int
 // следующей загрузки модели.
 const char* bridge_rpc_endpoint_for_device(const char* name);
 
+// R901: имена локальных GPU (не-CPU), для rpc-server -d. Возвращает число
+// записанных строк (каждая NUL-terminated в пределах out_stride).
+int bridge_collect_local_gpu_names(char* out, int out_stride, int max);
+
 // Выгрузка модели
 void bridge_free_model(ModelHandle model);
 

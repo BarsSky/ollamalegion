@@ -178,6 +178,7 @@ func TestR132_CachedDeviceCountNeverDials(t *testing.T) {
 func remoteDevice() bridge.DeviceInfo {
 	return bridge.DeviceInfo{
 		Name:        "RPC0",
+		Type:        1, // R901: remote GPU, не CPU/RAM
 		IsRemote:    true,
 		MemoryFree:  4 << 30,
 		MemoryTotal: 6 << 30,

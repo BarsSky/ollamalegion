@@ -151,6 +151,12 @@ func (b *Backend) MemfitBudgetCached() memfit.Budget {
 		budget.VRAMKnown = true
 		budget.Source = budget.Source + "+rpc-cached"
 	}
+	if free, total, n, fresh := b.cachedRemoteRAM(); fresh && n > 0 {
+		budget.RAMAvail += memfit.Bytes(free)
+		budget.RAMTotal += memfit.Bytes(total)
+		budget.RAMKnown = true
+		budget.Source = budget.Source + "+rpc-cached-ram"
+	}
 	return budget
 }
 
@@ -188,7 +194,28 @@ func (b *Backend) cachedRemoteVRAM() (free, total uint64, devices int, fresh boo
 		return 0, 0, 0, false
 	}
 	for _, dev := range b.rpcDevices {
-		if !dev.IsRemote {
+		if !dev.IsRemote || dev.Type == 0 {
+			continue
+		}
+		free += dev.MemoryFree
+		total += dev.MemoryTotal
+		devices++
+	}
+	return free, total, devices, devices > 0
+}
+
+// cachedRemoteRAM — R901: удалённая CPU-память из уже собранного снимка.
+func (b *Backend) cachedRemoteRAM() (free, total uint64, devices int, fresh bool) {
+	if b == nil {
+		return 0, 0, 0, false
+	}
+	b.rpcDevMu.Lock()
+	defer b.rpcDevMu.Unlock()
+	if b.rpcDevices == nil || b.rpcDevAt.IsZero() || time.Since(b.rpcDevAt) > rpcDeviceTTL {
+		return 0, 0, 0, false
+	}
+	for _, dev := range b.rpcDevices {
+		if !dev.IsRemote || dev.Type != 0 {
 			continue
 		}
 		free += dev.MemoryFree
@@ -329,6 +356,7 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 	// обязано остаться прежним.
 	if withRPC {
 		remoteFree, remoteTotal, n := b.remoteVRAMBytes()
+		remoteRAMFree, remoteRAMTotal, nRAM := b.remoteRAMBytes()
 		rpcSource := "+rpc"
 		if n == 0 && b.cfg.RPCEnabled && len(b.cfg.RPCServers) > 0 {
 			// R881g (2026-12-11): rpc-server обслуживает одно соединение за раз.
@@ -364,9 +392,29 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 					"rpc_devices", n,
 					"remote_free_mb", remoteFree/(1024*1024),
 					"remote_total_mb", remoteTotal/(1024*1024),
+					"rpc_ram_devices", nRAM,
+					"remote_ram_free_mb", remoteRAMFree/(1024*1024),
+					"remote_ram_total_mb", remoteRAMTotal/(1024*1024),
 					"vram_free_mb", budget.VRAMFree.MiB(),
 					"vram_total_mb", budget.VRAMTotal.MiB(),
+					"ram_avail_mb", budget.RAMAvail.MiB(),
 					"rpc_source", rpcSource)
+			}
+		}
+		// R901: удалённая CPU-память доноров — отдельный пул. Она добавляется
+		// даже если GPU-устройств у RPC нет (CPU-only донор).
+		if nRAM > 0 {
+			budget.RAMAvail += memfit.Bytes(remoteRAMFree)
+			budget.RAMTotal += memfit.Bytes(remoteRAMTotal)
+			budget.RAMKnown = true
+			budget.Source = budget.Source + "+rpc-ram"
+			if logger.Get() != nil {
+				logger.Get().Infow("R901: RPC RAM учтена в бюджете",
+					"rpc_ram_devices", nRAM,
+					"remote_ram_free_mb", remoteRAMFree/(1024*1024),
+					"remote_ram_total_mb", remoteRAMTotal/(1024*1024),
+					"ram_avail_mb", budget.RAMAvail.MiB(),
+					"ram_total_mb", budget.RAMTotal.MiB())
 			}
 		}
 	}
@@ -526,9 +574,25 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 
 // remoteVRAMBytes — суммарная память удалённых RPC-устройств: (свободно, всего,
 // сколько устройств). Ноль устройств = планировщик считает только локальную карту.
+// R901: удалённое CPU-устройство — это RAM донора, а не VRAM. Раньше все
+// удалённые устройства складывались в VRAM; при подключении CPU это завышало бы
+// GPU-бюджет и скрывало реальную RAM.
 func (b *Backend) remoteVRAMBytes() (free, total uint64, devices int) {
 	for _, dev := range rpcSnapshotForTest(b) {
-		if !dev.IsRemote {
+		if !dev.IsRemote || dev.Type == 0 {
+			continue
+		}
+		free += dev.MemoryFree
+		total += dev.MemoryTotal
+		devices++
+	}
+	return free, total, devices
+}
+
+// remoteRAMBytes — удалённая CPU-память доноров, отдельно от VRAM.
+func (b *Backend) remoteRAMBytes() (free, total uint64, devices int) {
+	for _, dev := range rpcSnapshotForTest(b) {
+		if !dev.IsRemote || dev.Type != 0 {
 			continue
 		}
 		free += dev.MemoryFree

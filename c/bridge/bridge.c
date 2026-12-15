@@ -1939,6 +1939,25 @@ static ggml_backend_dev_t * bridge_collect_rpc_devices(
 // слоёв (memfit) и пропорциях tensor_split ДО загрузки модели: он обязан видеть
 // свободную память удалённых узлов, иначе считает ёмкость только по локальной
 // карте и урезает план так, что удалённый узел простаивает.
+// bridge_collect_local_gpu_names — R901: имена локальных GPU для rpc-server -d.
+// Не зависит от RPC-конфига: донору нужен собственный GPU + CPU для раздачи
+// RAM. Формат — по одной строке на устройство, только не-CPU типы.
+int bridge_collect_local_gpu_names(char * out, int out_stride, int max) {
+    if (out == NULL || out_stride <= 0 || max <= 0) return 0;
+    int written = 0;
+    size_t n = ggml_backend_dev_count();
+    for (size_t i = 0; i < n && written < max; ++i) {
+        ggml_backend_dev_t dev = ggml_backend_dev_get(i);
+        if (dev == NULL) continue;
+        if (ggml_backend_dev_type(dev) == GGML_BACKEND_DEVICE_TYPE_CPU) continue;
+        const char * name = ggml_backend_dev_name(dev);
+        if (name == NULL || name[0] == '\0') continue;
+        snprintf(out + (size_t) written * (size_t) out_stride, (size_t) out_stride, "%s", name);
+        ++written;
+    }
+    return written;
+}
+
 int bridge_collect_devices(const ModelConfig * config, BridgeDeviceInfo * out, int max) {
     if (out == NULL || max <= 0) return 0;
     int n = 0;

@@ -32,6 +32,7 @@ import (
 	"sync"
 	"time"
 
+	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
@@ -184,6 +185,10 @@ type RPCServerChild struct {
 	lastExit    string
 	lastExitAt  time.Time
 	lastExitPID int
+	// R901: состав устройств rpc-server. Пусто + includeCPU = GPU через bridge
+	// плюс CPU (RAM донора), чтобы мастер мог планировать удалённую RAM.
+	devices    []string
+	includeCPU bool
 	// exitTimes — времена смертей за последний час: бюджет автоперезапусков.
 	exitTimes []time.Time
 	// restartAt — момент запланированного перезапуска (пусто = не запланирован).
@@ -215,7 +220,44 @@ func NewRPCServerChild(cfg Config) *RPCServerChild {
 		log:          newRPCServerLog(os.Stdout),
 		debug:        cfg.RPCServerDebug,
 		restart:      cfg.RPCServerRestart,
+		devices:      append([]string(nil), cfg.RPCServerDevices...),
+		includeCPU:   cfg.RPCServerIncludeCPU,
 	}
+}
+
+// deviceArgsR901 — аргументы -d для rpc-server. Явный список имеет приоритет;
+// иначе при includeCPU добавляем CPU к локальным GPU, обнаруженным bridge.
+// Если bridge не смог перечислить GPU, не передаём -d: rpc-server сам выберет
+// доступные ускорители (без риска unknown device).
+// ВАЖНО: вызывается из Start под c.mu; повторный Lock здесь — deadlock.
+func (c *RPCServerChild) deviceArgsR901() []string {
+	if c == nil {
+		return nil
+	}
+	explicit := append([]string(nil), c.devices...)
+	includeCPU := c.includeCPU
+	if len(explicit) > 0 {
+		return explicit
+	}
+	if !includeCPU {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, name := range bridge.LocalGPUDeviceNamesR901() {
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	if !seen["CPU"] {
+		out = append(out, "CPU")
+	}
+	return out
 }
 
 // Enabled — желаемое состояние (оператор включил узел).
@@ -307,7 +349,11 @@ func (c *RPCServerChild) Start() error {
 	}
 
 	stopCh := make(chan struct{})
-	args := append(append([]string{}, c.extraArgs...), "-H", c.bind, "-p", strconv.Itoa(c.port))
+	args := append([]string{}, c.extraArgs...)
+	if devices := c.deviceArgsR901(); len(devices) > 0 {
+		args = append(args, "-d", strings.Join(devices, ","))
+	}
+	args = append(args, "-H", c.bind, "-p", strconv.Itoa(c.port))
 	cmd := exec.Command(c.bin, args...)
 	// R172 (2026-10-18): вывод дочернего процесса идёт в кольцевой буфер узла,
 	// который ДУБЛИРУЕТ его в stdout контейнера (`docker logs` работает как
@@ -624,7 +670,21 @@ func (c *RPCServerChild) RequiresRecreate(cfg Config) bool {
 		c.port != port ||
 		c.bin != bin ||
 		c.externalAddr != rpcNodeExternalAddr(cfg) ||
-		c.debug != cfg.RPCServerDebug
+		c.debug != cfg.RPCServerDebug ||
+		c.includeCPU != cfg.RPCServerIncludeCPU ||
+		!sameRPCServerDevicesR901(c.devices, cfg.RPCServerDevices)
+}
+
+func sameRPCServerDevicesR901(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if strings.TrimSpace(a[i]) != strings.TrimSpace(b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // Status — снимок состояния для метрик и UI.

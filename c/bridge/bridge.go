@@ -750,6 +750,26 @@ func CollectDevices(cfg ModelConfig) []DeviceInfo {
 	return out
 }
 
+// LocalGPUDeviceNamesR901 — имена локальных GPU для rpc-server -d. R901:
+// default rpc-server отдаёт только ускорители; чтобы донор отдавал ещё и RAM,
+// Go-супервизор формирует список GPU + CPU.
+func LocalGPUDeviceNamesR901() []string {
+	const stride, max = 64, 32
+	buf := make([]C.char, stride*max)
+	n := C.bridge_collect_local_gpu_names(&buf[0], stride, max)
+	if n <= 0 {
+		return nil
+	}
+	out := make([]string, 0, int(n))
+	for i := 0; i < int(n); i++ {
+		name := C.GoString(&buf[i*stride])
+		if name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // RPCEndpointForDeviceR901 — точный endpoint RPC-устройства по имени
 // (RPC0/RPC1/...), записанный C-мостом при подключении серверов. Нужен, когда
 // лог llama.cpp не содержит строки с адресом для каждого удалённого устройства.

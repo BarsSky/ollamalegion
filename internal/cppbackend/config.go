@@ -133,6 +133,14 @@ type Config struct {
 	// сообщает «Remote RPC server crashed or returned malformed response».
 	// По умолчанию выключено: лог объёмный и замедляет загрузку модели.
 	RPCServerDebug bool `json:"rpcServerDebug,omitempty"`
+	// RPCServerIncludeCPU — R901: отдавать донорам не только GPU, но и CPU/RAM.
+	// По умолчанию true; отключается CPPWORKER_RPC_SERVER_INCLUDE_CPU=0.
+	// Без CPU-устройства RAM донора недоступна мастеру, и учитывать её в
+	// планировщике было бы ложной ёмкостью.
+	RPCServerIncludeCPU bool `json:"rpcServerIncludeCPU"`
+	// RPCServerDevices — явный список устройств для rpc-server (-d). Пусто =
+	// локальные GPU (обнаруживаются через bridge) + CPU при IncludeCPU.
+	RPCServerDevices []string `json:"rpcServerDevices,omitempty"`
 	// RPCServerRestart — R172: поднимать узел заново после нештатной смерти.
 	//
 	// Отдельный контейнер узла жил с restart: unless-stopped, а дочерний процесс
@@ -290,7 +298,8 @@ func DefaultConfig() Config {
 		// R172 (2026-10-18): узел раскладки переживает падение так же, как его
 		// переживал отдельный контейнер (restart: unless-stopped). Причина смерти
 		// при этом не прячется: exit-статус и хвост лога остаются в статусе.
-		RPCServerRestart: true,
+		RPCServerRestart:    true,
+		RPCServerIncludeCPU: true,
 
 		// Round 15.1: opt-in. Greedy argmax пока — НЕ для production
 		// creative generation, только для тестов / classification workloads.
@@ -569,6 +578,18 @@ func LoadConfigFromEnv() Config {
 	}
 	if v := os.Getenv("CPPWORKER_RPC_SERVER_RESTART"); strings.TrimSpace(v) != "" {
 		cfg.RPCServerRestart = !(v == "0" || strings.EqualFold(v, "false") || strings.EqualFold(v, "no"))
+	}
+	if v := os.Getenv("CPPWORKER_RPC_SERVER_INCLUDE_CPU"); strings.TrimSpace(v) != "" {
+		cfg.RPCServerIncludeCPU = !(v == "0" || strings.EqualFold(v, "false") || strings.EqualFold(v, "no"))
+	}
+	if v := os.Getenv("CPPWORKER_RPC_SERVER_DEVICES"); strings.TrimSpace(v) != "" {
+		var devices []string
+		for _, part := range strings.Split(v, ",") {
+			if name := strings.TrimSpace(part); name != "" {
+				devices = append(devices, name)
+			}
+		}
+		cfg.RPCServerDevices = devices
 	}
 	if cfg.RPCServerBind == "" {
 		cfg.RPCServerBind = DefaultRPCServerBind

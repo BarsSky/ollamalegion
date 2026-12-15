@@ -1944,6 +1944,11 @@ static ggml_backend_dev_t * bridge_collect_rpc_devices(
 // RAM. Формат — по одной строке на устройство, только не-CPU типы.
 int bridge_collect_local_gpu_names(char * out, int out_stride, int max) {
     if (out == NULL || out_stride <= 0 || max <= 0) return 0;
+    // До backend.NewBackend реестр устройств может быть ещё не загружен;
+    // llama_backend_init делает это же перед перечислением.
+    if (ggml_backend_reg_count() == 0) {
+        ggml_backend_load_all();
+    }
     int written = 0;
     size_t n = ggml_backend_dev_count();
     for (size_t i = 0; i < n && written < max; ++i) {

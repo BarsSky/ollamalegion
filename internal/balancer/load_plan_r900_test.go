@@ -43,14 +43,26 @@ func TestR900_KVPlanSlotsIsNotParallel(t *testing.T) {
 	}
 }
 
+func TestR900_Qwen38NineBFitsFullyWithExactKV(t *testing.T) {
+	// Живой primary: free VRAM 7097 MB, Qwen3.8-9B 5512 MB, ctx 32768, KV 544.
+	plan, ok := planLoadR900WithKV(5512*1024*1024, 32, 7097, 15360, 32768, 544)
+	if !ok {
+		t.Fatal("план не построен")
+	}
+	if plan.GPULayers != 32 || plan.Mode != loadPlanFullGPU {
+		t.Fatalf("mode=%s gpu_layers=%d, ожидался full_gpu 32; иначе 1 CPU-слой на 72k prefill",
+			plan.Mode, plan.GPULayers)
+	}
+}
+
 func TestR900_ExactKVCanFitWherePercentFallbackCannot(t *testing.T) {
-	// 35 GiB, 42 GB свободной VRAM: процентный fallback (5%+512) не влезает,
+	// 35 GiB, 39.5 GB свободной VRAM: процентный fallback (5%+512) не влезает,
 	// точный KV 1 GiB + 512 MB — влезает.
-	plan, ok := planLoadR900WithKV(35*gib, 80, 42000, 77190, 8192, 1024)
+	plan, ok := planLoadR900WithKV(35*gib, 80, 39500, 77190, 8192, 1024)
 	if !ok || plan.Mode != loadPlanFullGPU {
 		t.Fatalf("exact KV: mode=%s ok=%v, want full_gpu", plan.Mode, ok)
 	}
-	fallback, ok := planLoadR900(35*gib, 80, 42000, 77190, 8192)
+	fallback, ok := planLoadR900(35*gib, 80, 39500, 77190, 8192)
 	if !ok || fallback.Mode == loadPlanFullGPU {
 		t.Fatalf("процентный fallback неожиданно дал mode=%s", fallback.Mode)
 	}

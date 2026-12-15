@@ -17,7 +17,10 @@ const (
 
 	// Оценка KV/буферов для первичного плана: 5% на 8k, до 15% на 131k.
 	// Цена ложного full_gpu — CUDA OOM и 503, поэтому VRAM/RAM safety < 1.
-	loadPlanVramSafety = 0.90
+	// 0.95, а не 0.90: точный KV уже содержит реальный расчёт, а 512 MB
+	// reserve — накладные. 0.90 поверх этого отправлял Qwen3.8-9B с 7.1 GB
+	// free на partial (31/32) и превращал 72k prefill в много минут CPU.
+	loadPlanVramSafety = 0.95
 	loadPlanRamSafety  = 0.80
 )
 

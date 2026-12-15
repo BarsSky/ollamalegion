@@ -197,6 +197,9 @@ docker logs -f ol-stack-cppworker-gpu   # ищем "RPC: узел … подкл
 | `CPPWORKER_GPU_LAYERS` | число | Сколько слоёв отдать GPU. **Должно превышать то, что влезает локально** — иначе memfit урежет до локального объёма и делить будет нечего |
 | `CPPWORKER_AUTO_OFFLOAD` | `true` / `false` | Другой переключатель (авто-оффлоад), на раскладку не влияет |
 | `CPPWORKER_AUTO_TUNE_NCTX_ON_LOAD` | `true` / `false` | Подгонка контекста под память; считает ёмкость с учётом RPC, но может уменьшить n_ctx |
+| `CPPWORKER_RPC_SERVER_DEVICES` (донор) | `CUDA0,CPU` | Явный список `-d`; пусто = локальные GPU + CPU при IncludeCPU |
+| `CPPWORKER_RPC_SERVER_INCLUDE_CPU` (донор) | `true` / `false` | Отдавать CPU/RAM донора как RPC-устройство (по умолчанию true) |
+| `CPPWORKER_RPC_PEER_HTTP_PORT` (мастер) | `18092` | HTTP-порт донорского worker’а для получения манифеста `rpc-devices`; 0 = не запрашивать |
 | `RPC_PORT` (донор) | `50052` | Публикуемый порт сайдкара |
 
 Порт `50052` — не контракт, а значение по умолчанию в compose и правилах

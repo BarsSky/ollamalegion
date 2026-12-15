@@ -242,11 +242,36 @@ func (ps *profileSyncerT) applyProfileOnLoad(modelName string) *types.LlamaCppMo
 // закреплённый профиль. Шаблон доступен в UI/API, но не меняет параметры
 // клиентской загрузки.
 func (ps *profileSyncerT) applyPinnedProfileOnLoad(modelName string) *types.LlamaCppModelProfile {
+	ps.refreshIfStaleForPinnedLoad()
 	prof := ps.applyProfileOnLoad(modelName)
 	if prof == nil || (!prof.Pinned && !prof.Disabled) {
 		return nil
 	}
 	return prof
+}
+
+// refreshIfStaleForPinnedLoad — R901: pin/unpin должен доезжать до следующей
+// загрузки, а не ждать 5-минутный фоновый опрос. Если кэш уже хоть раз
+// заполнялся и старше 30 с, обновляем его best-effort. Нулевой lastFetchAt
+// (тесты/passive-кэш без URL) не трогаем.
+const pinnedProfileFreshTTL = 30 * time.Second
+
+func (ps *profileSyncerT) refreshIfStaleForPinnedLoad() {
+	if ps == nil || ps.balancerURL == "" {
+		return
+	}
+	ps.mu.RLock()
+	last := ps.lastFetchAt
+	ps.mu.RUnlock()
+	if last.IsZero() || time.Since(last) < pinnedProfileFreshTTL {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := ps.fetchNow(ctx); err != nil && ps.logger != nil {
+		ps.logger.Debugw("profileSyncer: fresh fetch before pinned load failed (using cache)",
+			"error", err)
+	}
 }
 
 // lookupProfile — резолв профиля с ПРИЗНАКОМ того, как он нашёлся (ключ и шаг

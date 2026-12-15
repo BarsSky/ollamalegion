@@ -67,8 +67,14 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	// применения слоёв (сравнением снимков), поэтому не может разойтись с тем,
 	// что реально уехало в cppworker. См. load_provenance.go.
 	provenance := newLoadProvenanceBuilder(&req)
+	applyPinnedProfile := false
 	if prof, ok := mm.profileForLoad(req.ModelName); ok && prof.Pinned {
-		provenance.observe(LoadSourceProfile, func() { applyPinnedProfileLoadParamsR901(&req, prof) })
+		// Отдельная копия под параметры клиента: pinned-копия уже живёт на
+		// другом узле, поэтому на этом узле pinned-профиль не перебивает запрос.
+		if !mm.proxy.hasLoadedPinnedCopyElsewhereR901(req.ModelName, backendID) {
+			applyPinnedProfile = true
+			provenance.observe(LoadSourceProfile, func() { applyPinnedProfileLoadParamsR901(&req, prof) })
+		}
 	}
 	// R83 (2026-09-30): «настройки по умолчанию для новых моделей».
 	//
@@ -95,8 +101,10 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	// профиль модели (когда ignoreDefaults=false) работают как раньше; приоритет:
 	// явный запрос > профиль модели > дефолт > env cppworker.
 	ignoreDefaultsSet := false
-	if modelProf, ok := mm.profileForLoad(req.ModelName); ok && modelProf.Pinned {
-		ignoreDefaultsSet = modelProf.IgnoreDefaults
+	if applyPinnedProfile {
+		if modelProf, ok := mm.profileForLoad(req.ModelName); ok && modelProf.Pinned {
+			ignoreDefaultsSet = modelProf.IgnoreDefaults
+		}
 	}
 	if dp, ok := mm.proxy.GetDefaultModelProfile(); ok && !ignoreDefaultsSet {
 		// R884: с активной раскладкой статический numGpuLayers из дефолтного

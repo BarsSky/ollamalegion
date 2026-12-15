@@ -82,6 +82,11 @@ func (p *Proxy) findPlacementOverReloadR293(model string, requiredPerSeq int, cu
 	reason := ""
 	if n := p.activeStreamsOnBackend(currentBackendID); n > 0 {
 		reason = "current backend has active streams"
+	} else if _, pinned := p.GetPinnedModelProfile(model); pinned {
+		// R901: закреплённую копию нельзя перезагружать под окно клиента.
+		// Ищем отдельный узел/копию под параметры клиента; если его нет,
+		// preflight вернёт явный отказ, а не перебьёт pin.
+		reason = "current backend holds a pinned copy"
 	} else if ceiling := p.backendWindowCeilingR293(currentBackendID, model); ceiling > 0 && requiredPerSeq > ceiling {
 		reason = "current backend cannot fit the required window"
 	}

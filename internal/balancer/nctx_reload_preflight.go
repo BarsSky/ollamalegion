@@ -391,28 +391,6 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 			"backend", backendID, "model", modelName, "requested_n_ctx", requestedNCtx)
 	}
 
-	// R901: если у модели есть закреплённый профиль, явный запрос больше
-	// закреплённого окна на клиента не должен ни перезагружать pinned-копию, ни
-	// тихо подменять её параметры. Отдельная копия под параметры клиента —
-	// задача размещения; до её реализации отказываем понятно.
-	if !clientSilentAboutNCtx {
-		if pinned, ok := p.GetPinnedModelProfile(modelName); ok {
-			slots := pinned.Parallel
-			if slots < 1 {
-				slots = 1
-			}
-			_, pinnedPerSeq, _ := resolveDeclaredWindow(pinned.ContextLength, pinned.ContextPerSeq, slots)
-			if pinnedPerSeq > 0 && requestedNCtx > pinnedPerSeq {
-				msg := fmt.Sprintf("model %q is pinned with window=%d per sequence (profile %q); "+
-					"client requested n_ctx=%d", modelName, pinnedPerSeq, pinned.ContextLength, requestedNCtx)
-				logger.Get().Warnw("R901: pinned profile window mismatch — refusing client override",
-					"backend", backendID, "model", modelName,
-					"pinned_per_seq", pinnedPerSeq, "requested_n_ctx", requestedNCtx)
-				return bodyBuf, false, msg, http.StatusConflict
-			}
-		}
-	}
-
 	// R545 (F9): отказ по потолку авто-reload перенесён НИЖЕ — после
 	// resolveLoadedWindowNCtx (см. блок «ПОТОЛОК auto-reload — ТОЛЬКО для
 	// загруженной модели»). Здесь он стоял ДО определения состояния модели и

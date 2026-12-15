@@ -160,6 +160,23 @@ func TestR293_PlacementWhenCurrentCannotFitWindow(t *testing.T) {
 	}
 }
 
+// TestR901_PinnedCopyPlacedOnAlternative — закреплённую копию нельзя
+// перезагружать под окно клиента; при наличии свободного узла грузим отдельную
+// копию под параметры клиента.
+func TestR901_PinnedCopyPlacedOnAlternative(t *testing.T) {
+	p := newPlacementTestProxy(t)
+	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
+		placementTestModel: {ContextLength: 8192, Pinned: true},
+	})
+	alt, reason := p.findPlacementOverReloadR293(placementTestModel, 16384, "node-current")
+	if alt != "node-alt" {
+		t.Fatalf("pinned placement = %q (reason=%q), want node-alt", alt, reason)
+	}
+	if reason == "" {
+		t.Fatal("pinned placement reason is empty")
+	}
+}
+
 // TestR293_FlagOffRestoresPreviousBehaviour — LB_PLACE_OVER_RELOAD=0.
 func TestR293_FlagOffRestoresPreviousBehaviour(t *testing.T) {
 	t.Setenv("LB_PLACE_OVER_RELOAD", "0")

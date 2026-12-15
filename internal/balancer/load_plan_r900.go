@@ -7,6 +7,8 @@
 // дать partial_cpu с явным числом слоёв либо честный отказ.
 package balancer
 
+import "ollama-loadbalancer/internal/cppbackend"
+
 const (
 	loadPlanFullGPU    = "full_gpu"
 	loadPlanPartialCPU = "partial_cpu"
@@ -59,6 +61,25 @@ func planLoadR900WithLayout(sizeBytes int64, nLayers int, localVRAMMB, layoutVRA
 		}
 	}
 	return planLoadR900(sizeBytes, nLayers, localVRAMMB, freeRAMMB, requestedCtx)
+}
+
+// kvMBForPlanR900 — KV-кэш одного/нескольких параллельных слотов.
+//
+// ВАЖНО (регресс R900): cppbackend.KVPlan.Slots — не parallel. Это число
+// блоков/визитов модели (n_layer_all), в которых llama.cpp считает
+// n_gpu_layers; для Qwen3.8-9B оно равно 33 при parallel=1. Раньше это число
+// ошибочно умножалось на KVBytesAtCtx → 17.9 GB вместо ~2.1 GB и загрузка
+// отклонялась с insufficient RAM. Параллельные слоты приходят только из
+// профиля/факта max_slots.
+func kvMBForPlanR900(kp cppbackend.KVPlan, kvType string, ctx, parallel int) int64 {
+	if ctx <= 0 || parallel < 1 {
+		return 0
+	}
+	bytes := kp.KVBytesAtCtx(kvType, ctx)
+	if bytes <= 0 {
+		return 0
+	}
+	return bytes * int64(parallel) / (1024 * 1024)
 }
 
 // planLoadR900WithKV — точный KV (МБ), когда каталог/воркер отдал KVPlan.

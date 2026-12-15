@@ -1,6 +1,10 @@
 package balancer
 
-import "testing"
+import (
+	"testing"
+
+	"ollama-loadbalancer/internal/cppbackend"
+)
 
 const gib = 1024 * 1024 * 1024
 
@@ -17,6 +21,25 @@ func TestR900_PlanQwen4OnOneA10IsPartialCPU(t *testing.T) {
 	}
 	if plan.CPUWeightsMB <= 0 {
 		t.Fatalf("CPUWeightsMB=%d, want >0", plan.CPUWeightsMB)
+	}
+}
+
+func TestR900_KVPlanSlotsIsNotParallel(t *testing.T) {
+	plan := cppbackend.KVPlan{
+		GlobalLayers: 8, GlobalHeadDim: 256, GlobalKVHeads: 4,
+		Slots: 33, Source: "plan",
+	}
+	one := kvMBForPlanR900(plan, "q8_0", 131072, 1)
+	plan.Slots = 1
+	oneNoSlots := kvMBForPlanR900(plan, "q8_0", 131072, 1)
+	if one != oneNoSlots {
+		t.Fatalf("Slots модели ошибочно умножен на KV: %d != %d", one, oneNoSlots)
+	}
+	if one <= 0 || one > 4096 {
+		t.Fatalf("KV Qwen3.8-9B @131k = %d MB, ожидались единицы GB", one)
+	}
+	if two := kvMBForPlanR900(plan, "q8_0", 131072, 2); two <= one {
+		t.Fatalf("parallel=2 должен удваивать KV: %d vs %d", two, one)
 	}
 }
 

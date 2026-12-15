@@ -972,22 +972,27 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				// R900: если каталог отдал KVPlan, считаем KV точно (умножаем на
 				// слоты). Иначе остаётся процентный fallback.
 				var kvMB int64
+				parallel := 1
 				if lr.proxy.modelCatalog != nil {
 					if kp, ok := lr.proxy.modelCatalog.kvPlanForModelR900(modelName); ok {
 						if ctxForPlan <= 0 {
 							ctxForPlan = 8192
 						}
 						kvType := "q8_0"
-						if prof, ok := lr.proxy.GetModelProfile(modelName); ok && prof.KVCacheType != "" {
-							kvType = prof.KVCacheType
+						if prof, ok := lr.proxy.GetModelProfile(modelName); ok {
+							if prof.KVCacheType != "" {
+								kvType = prof.KVCacheType
+							}
+							if prof.Parallel > 1 {
+								parallel = prof.Parallel
+							}
 						}
-						slots := kp.Slots
-						if slots < 1 {
-							slots = 1
-						}
-						if bytes := kp.KVBytesAtCtx(kvType, ctxForPlan); bytes > 0 {
-							kvMB = bytes * int64(slots) / (1024 * 1024)
-						}
+						// R900 FIX: kp.Slots — число блоков/визитов модели для
+						// llama.cpp n_gpu_layers, а НЕ число параллельных слотов.
+						// Умножение на kp.Slots давало KV×33 (Qwen3.8-9B:
+						// 17.9 GB вместо 2.1 GB) и R900 reject. KVBytesAtCtx уже
+						// учитывает все KV-слои; умножаем только на parallel.
+						kvMB = kvMBForPlanR900(kp, kvType, ctxForPlan, parallel)
 					}
 				}
 				rpcReady := cap.RPCEnabled && cap.VRAMLayoutFreeMB > 0 && len(cap.RPCServersActive) > 0
@@ -1012,6 +1017,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"backend", backendID, "model", modelName,
 							"mode", plan.Mode, "gpu_layers", plan.GPULayers,
 							"n_layers", plan.NLayers, "weights_mb", plan.WeightsMB,
+							"ctx", ctxForPlan, "parallel", parallel,
 							"kv_exact_mb", kvMB, "kv_margin_mb", plan.KVMarginMB,
 							"gpu_weights_mb", plan.GPUWeightsMB, "cpu_weights_mb", plan.CPUWeightsMB,
 							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,

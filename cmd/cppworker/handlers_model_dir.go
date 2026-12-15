@@ -149,15 +149,21 @@ func modelsDirPayload(mm *cppbackend.ModelManager) map[string]interface{} {
 			// Источник — metfit-спек (тот же парс GGUF, что у загрузки): числа
 			// совпадают с решением по построению, а не «примерно». Нет метаданных —
 			// блока нет вовсе (как у KV-плана: не выдумываем нули).
-			if spec, ok := backend.MemfitSpec(m.Filename); ok && spec.Complete() {
-				// Только ИЗМЕРЕННЫЕ факты: ничего не выдумываем. tools/vision
-				// требуют разбора шаблона/тензоров — их здесь нет, поэтому ключей
-				// тоже нет (UI покажет только присутствующие).
+			if spec, ok := backend.MemfitSpec(m.Filename); ok && spec.NLayers > 0 {
+				// R901: nLayers — самостоятельная измеренная величина. Раньше
+				// capabilities требовал spec.Complete(), то есть ещё KV/head_dim;
+				// у Qwen4 split-GGUF часть KV-метаданных отсутствовала, и
+				// nLayers не публиковался — R900 не мог построить план и молча
+				// уходил в worker AUTO. Публикуем то, что реально измерено.
 				caps := map[string]interface{}{
-					"maxContext": spec.TrainCtx,
-					"nLayers":    spec.NLayers,
-					"kvLayers":   spec.KVLayers,
-					"reasoning":  archInReasoningListR879(spec.Arch),
+					"nLayers":   spec.NLayers,
+					"reasoning": archInReasoningListR879(spec.Arch),
+				}
+				if spec.TrainCtx > 0 {
+					caps["maxContext"] = spec.TrainCtx
+				}
+				if spec.KVLayers > 0 {
+					caps["kvLayers"] = spec.KVLayers
 				}
 				if spec.Arch != "" {
 					caps["architecture"] = spec.Arch

@@ -552,6 +552,9 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	resp["vram_layout_free_mb"] = layout.LayoutFree >> 20
 	resp["vram_layout_total_mb"] = layout.LayoutTotal >> 20
 	resp["vram_remote_nodes"] = layout.Nodes
+	resp["ram_remote_free_mb"] = layout.RemoteRAMFree >> 20
+	resp["ram_remote_total_mb"] = layout.RemoteRAMTotal >> 20
+	resp["ram_remote_nodes"] = layout.RemoteRAMNodes
 	resp["vram_remote_source"] = layout.RemoteSource
 	// R348 (2026-10-31): ПОСЛЕДНИЙ измеренный вклад узлов — отдельно от текущего.
 	//

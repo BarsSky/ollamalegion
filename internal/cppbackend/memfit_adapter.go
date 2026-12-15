@@ -246,7 +246,7 @@ func (b *Backend) lastKnownRemoteVRAM(servers []string) (free, total uint64, nod
 
 	sumRemote := func(devs []bridge.DeviceInfo) (f, t uint64, n int) {
 		for _, dev := range devs {
-			if !dev.IsRemote {
+			if !dev.IsRemote || dev.Type == 0 {
 				continue
 			}
 			f += dev.MemoryFree
@@ -556,6 +556,12 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		SplitMode:  b.cfg.DefaultSplitMode,
 		RPCServers: servers,
 	}, servers)
+	// R901: RPC-протокол не сообщает CPU/GPU; донорский worker отдаёт
+	// control-plane манифест устройств. Меняем Type только в планировочном
+	// снимке, не трогая тип устройства внутри llama.cpp.
+	if !skipped {
+		snapshot = b.applyRPCPeerManifestsR901(snapshot)
+	}
 	b.rpcDevices = snapshot
 	b.rpcDevAt = time.Now()
 	if skipped {

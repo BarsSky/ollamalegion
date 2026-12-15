@@ -86,6 +86,8 @@ func setupRouter() http.Handler {
 	// файл из контейнера. Поддерживает DELETE (с query params) и POST (с body).
 	mux.HandleFunc("/api/hf/cleanup", handleHFCleanup)
 	mux.HandleFunc("/api/pull", handlePull)
+	// R901: манифест устройств rpc-server для классификации remote VRAM/RAM.
+	mux.HandleFunc("/api/v1/cppworker/rpc-devices", handleRPCServerDevicesR901)
 	mux.HandleFunc("/api/v1/cppworker/config", handleCppWorkerGetConfig)
 	mux.HandleFunc("/api/v1/cppworker/config/update", authMiddleware(handleCppWorkerUpdateConfig))
 	mux.HandleFunc("/api/v1/cppworker/config/reload", authMiddleware(handleCppWorkerReloadConfig))

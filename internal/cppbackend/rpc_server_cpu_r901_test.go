@@ -22,4 +22,18 @@ func TestR901_DefaultIncludesCPU(t *testing.T) {
 	if !DefaultConfig().RPCServerIncludeCPU {
 		t.Fatal("donor CPU/RAM must be included by default")
 	}
+	if DefaultConfig().RPCPeerHTTPPort != DefaultRPCPeerHTTPPort {
+		t.Fatal("master must have a default RPC peer manifest port")
+	}
+}
+
+func TestR901_StatusPublishesDeviceManifest(t *testing.T) {
+	c := &RPCServerChild{
+		enabled:        true,
+		deviceManifest: []string{"CUDA0", "CPU"},
+	}
+	st := c.Status()
+	if len(st.Devices) != 2 || st.Devices[0] != "CUDA0" || st.Devices[1] != "CPU" {
+		t.Fatalf("Devices = %v, want [CUDA0 CPU]", st.Devices)
+	}
 }

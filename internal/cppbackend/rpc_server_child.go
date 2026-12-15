@@ -115,6 +115,10 @@ type RPCServerStatus struct {
 	// LastExitPID — чей это был процесс: после перезапуска PID новый, и без
 	// этого поля «упал тот же узел или предыдущий» не различить.
 	LastExitPID int `json:"lastExitPid,omitempty"`
+	// Devices — R901: фактический список устройств, переданный rpc-server в -d
+	// (например, ["CUDA0","CPU"]). Нужен мастеру, чтобы отличить удалённую RAM
+	// (CPU) от VRAM: RPC-протокол llama.cpp всегда отдаёт тип GPU.
+	Devices []string `json:"devices,omitempty"`
 	// Restarting — узел поднимается автоматически, и момент известен. Отличается
 	// от running=false: это не «узел лежит», а «узел вернётся».
 	Restarting     bool `json:"restarting,omitempty"`
@@ -189,6 +193,10 @@ type RPCServerChild struct {
 	// плюс CPU (RAM донора), чтобы мастер мог планировать удалённую RAM.
 	devices    []string
 	includeCPU bool
+	// deviceManifest — фактический -d, с которым поднят последний процесс.
+	// Отличается от devices (желаемый конфиг): при includeCPU в манифест попадают
+	// локальные GPU + CPU. Пусто = rpc-server сам выбрал устройства.
+	deviceManifest []string
 	// exitTimes — времена смертей за последний час: бюджет автоперезапусков.
 	exitTimes []time.Time
 	// restartAt — момент запланированного перезапуска (пусто = не запланирован).
@@ -350,9 +358,11 @@ func (c *RPCServerChild) Start() error {
 
 	stopCh := make(chan struct{})
 	args := append([]string{}, c.extraArgs...)
-	if devices := c.deviceArgsR901(); len(devices) > 0 {
-		args = append(args, "-d", strings.Join(devices, ","))
+	manifest := c.deviceArgsR901()
+	if len(manifest) > 0 {
+		args = append(args, "-d", strings.Join(manifest, ","))
 	}
+	c.deviceManifest = append([]string(nil), manifest...)
 	args = append(args, "-H", c.bind, "-p", strconv.Itoa(c.port))
 	cmd := exec.Command(c.bin, args...)
 	// R172 (2026-10-18): вывод дочернего процесса идёт в кольцевой буфер узла,
@@ -711,6 +721,7 @@ func (c *RPCServerChild) Status() RPCServerStatus {
 		Bin:       c.bin,
 		Restarts:  c.restarts,
 		LastError: c.lastErr,
+		Devices:   append([]string(nil), c.deviceManifest...),
 
 		// R172: причина прошлой смерти и параметры наблюдаемости.
 		LastExit:       c.lastExit,

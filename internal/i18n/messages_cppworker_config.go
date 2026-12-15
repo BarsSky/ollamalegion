@@ -196,6 +196,10 @@ var messagesMisc = map[string]map[Lang]string{
 		RU: "EnvironmentProfile: ёмкость RPC-узлов добавлена",
 		EN: "EnvironmentProfile: RPC node capacity added",
 	},
+	"cppworker.adaptive_loader.rpc_ram_capacity_added": {
+		RU: "R901: ёмкость RPC RAM добавлена в EnvironmentProfile",
+		EN: "R901: RPC RAM capacity added to EnvironmentProfile",
+	},
 	"cppworker.adaptive_loader.reload_budget_reclaim": {
 		RU: "handleAdaptiveStrategy: бюджет reload'а учитывает память самой модели",
 		EN: "handleAdaptiveStrategy: the reload budget accounts for the memory of the model being reloaded",

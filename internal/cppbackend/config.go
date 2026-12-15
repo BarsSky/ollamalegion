@@ -141,6 +141,12 @@ type Config struct {
 	// RPCServerDevices — явный список устройств для rpc-server (-d). Пусто =
 	// локальные GPU (обнаруживаются через bridge) + CPU при IncludeCPU.
 	RPCServerDevices []string `json:"rpcServerDevices,omitempty"`
+	// RPCPeerHTTPPort — R901: HTTP-порт донорского worker'а, у которого мастер
+	// спрашивает манифест устройств rpc-server (какие из удалённых устройств —
+	// CPU/RAM). RPC-протокол llama.cpp не передаёт тип устройства, поэтому
+	// классификация идёт по control-plane HTTP, а не угадыванием.
+	// 0 = метаданные не запрашивать (все удалённые устройства считаются GPU).
+	RPCPeerHTTPPort int `json:"rpcPeerHttpPort,omitempty"`
 	// RPCServerRestart — R172: поднимать узел заново после нештатной смерти.
 	//
 	// Отдельный контейнер узла жил с restart: unless-stopped, а дочерний процесс
@@ -300,6 +306,7 @@ func DefaultConfig() Config {
 		// при этом не прячется: exit-статус и хвост лога остаются в статусе.
 		RPCServerRestart:    true,
 		RPCServerIncludeCPU: true,
+		RPCPeerHTTPPort:     DefaultRPCPeerHTTPPort,
 
 		// Round 15.1: opt-in. Greedy argmax пока — НЕ для production
 		// creative generation, только для тестов / classification workloads.
@@ -590,6 +597,11 @@ func LoadConfigFromEnv() Config {
 			}
 		}
 		cfg.RPCServerDevices = devices
+	}
+	if v := os.Getenv("CPPWORKER_RPC_PEER_HTTP_PORT"); strings.TrimSpace(v) != "" {
+		if n := parseInt(v, cfg.RPCPeerHTTPPort); n >= 0 && n <= 65535 {
+			cfg.RPCPeerHTTPPort = n
+		}
 	}
 	if cfg.RPCServerBind == "" {
 		cfg.RPCServerBind = DefaultRPCServerBind

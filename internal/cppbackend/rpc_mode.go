@@ -179,9 +179,14 @@ type LayoutBreakdown struct {
 	LayoutFree, LayoutTotal uint64
 	// LocalFree/LocalTotal — только устройства этой машины.
 	LocalFree, LocalTotal uint64
-	// RemoteFree/RemoteTotal/Nodes — вклад узлов раскладки.
+	// RemoteFree/RemoteTotal/Nodes — вклад узлов раскладки (VRAM).
 	RemoteFree, RemoteTotal uint64
 	Nodes                   int
+	// RemoteRAMFree/RemoteRAMTotal/RemoteRAMNodes — R901: удалённая CPU/RAM
+	// доноров. RPC-протокол не передаёт тип устройства, классификация идёт по
+	// манифесту донорского worker'а; это отдельный пул, не VRAM.
+	RemoteRAMFree, RemoteRAMTotal uint64
+	RemoteRAMNodes                int
 	// R348 (2026-10-31): ПОСЛЕДНИЙ ИЗМЕРЕННЫЙ вклад узлов — отдельно от текущего.
 	//
 	// ЗАЧЕМ ОТДЕЛЬНЫЕ ПОЛЯ, А НЕ «пусть RemoteFree показывает старое». R132 уже
@@ -224,7 +229,8 @@ func (b *Backend) LayoutBreakdown() LayoutBreakdown {
 	out.LayoutTotal = uint64(budget.VRAMTotal)
 
 	out.RemoteFree, out.RemoteTotal, out.Nodes = b.RPCCapacityBytes()
-	if out.Nodes > 0 {
+	out.RemoteRAMFree, out.RemoteRAMTotal, out.RemoteRAMNodes = b.RPCRAMCapacityBytes()
+	if out.Nodes > 0 || out.RemoteRAMNodes > 0 {
 		out.RemoteSource = RemoteSourceProbed
 	} else {
 		out.RemoteSource = RemoteSourceNone
@@ -266,9 +272,13 @@ func (b *Backend) LayoutBreakdownCached() LayoutBreakdown {
 
 	remoteFree, remoteTotal, remoteNodes, fresh := b.cachedRemoteVRAM()
 	out.RemoteFree, out.RemoteTotal, out.Nodes = remoteFree, remoteTotal, remoteNodes
-	if fresh {
+	ramFree, ramTotal, ramNodes, ramFresh := b.cachedRemoteRAM()
+	if ramFresh {
+		out.RemoteRAMFree, out.RemoteRAMTotal, out.RemoteRAMNodes = ramFree, ramTotal, ramNodes
+	}
+	if fresh || ramFresh {
 		out.RemoteSource = RemoteSourceCache
-		out.Known = out.Known || out.Nodes > 0
+		out.Known = out.Known || out.Nodes > 0 || out.RemoteRAMNodes > 0
 	} else {
 		out.RemoteSource = RemoteSourceNone
 	}

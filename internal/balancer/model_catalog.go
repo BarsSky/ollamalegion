@@ -314,6 +314,46 @@ func (mc *modelCatalog) lookupMeta(backendID, model string) (catalogModelMeta, b
 	return m, ok, entry.fetchedAt
 }
 
+// resolveModelKeyLocked — ключ метаданных каталога для запрошенного имени.
+// Точное имя (после normalizeCatalogModelName) приоритетно; если его нет,
+// допускается единственное fuzzy-совпадение (алиас без квантования, например
+// "qwen3.8-9b" → "qwen3.8-9b-q4_k_m"). Несколько разных совпадений — это
+// неоднозначность, а не повод угадывать и вытеснять чужую модель.
+// Вызывается под mc.mu.
+func (mc *modelCatalog) resolveModelKeyLocked(model string) (string, bool) {
+	key := normalizeCatalogModelName(model)
+	if key == "" {
+		return "", false
+	}
+	for _, entry := range mc.byID {
+		if entry == nil {
+			continue
+		}
+		if _, ok := entry.meta[key]; ok {
+			return key, true
+		}
+	}
+	matched := ""
+	for _, entry := range mc.byID {
+		if entry == nil {
+			continue
+		}
+		for k := range entry.meta {
+			if !modelNameMatches(k, key) {
+				continue
+			}
+			if matched == "" {
+				matched = k
+				continue
+			}
+			if matched != k {
+				return "", false
+			}
+		}
+	}
+	return matched, matched != ""
+}
+
 // sizeForModel — максимальный известный размер полного артефакта среди
 // бэкендов. Для split-модели /api/models/files уже отдаёт сумму shards
 // (R860), поэтому здесь нельзя брать размер первого файла.
@@ -323,13 +363,17 @@ func (mc *modelCatalog) sizeForModel(model string) (int64, bool) {
 	}
 	mc.mu.RLock()
 	defer mc.mu.RUnlock()
+	key, ok := mc.resolveModelKeyLocked(model)
+	if !ok {
+		return 0, false
+	}
 	var best int64
 	known := false
 	for _, entry := range mc.byID {
 		if entry == nil {
 			continue
 		}
-		m, ok := entry.meta[normalizeCatalogModelName(model)]
+		m, ok := entry.meta[key]
 		if !ok || m.SizeBytes <= 0 {
 			continue
 		}
@@ -359,7 +403,10 @@ func (mc *modelCatalog) kvPlanForModelR900(model string) (cppbackend.KVPlan, boo
 	}
 	mc.mu.RLock()
 	defer mc.mu.RUnlock()
-	key := normalizeCatalogModelName(model)
+	key, ok := mc.resolveModelKeyLocked(model)
+	if !ok {
+		return cppbackend.KVPlan{}, false
+	}
 	for _, entry := range mc.byID {
 		if entry == nil {
 			continue
@@ -393,7 +440,10 @@ func (mc *modelCatalog) layersForModel(model string) (int, bool) {
 	}
 	mc.mu.RLock()
 	defer mc.mu.RUnlock()
-	key := normalizeCatalogModelName(model)
+	key, ok := mc.resolveModelKeyLocked(model)
+	if !ok {
+		return 0, false
+	}
 	for _, entry := range mc.byID {
 		if entry == nil {
 			continue

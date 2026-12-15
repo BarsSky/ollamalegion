@@ -87,6 +87,7 @@ func TestR397_AutoGrowMaxRaisesCeiling(t *testing.T) {
 				ContextLength:     32768,
 				ContextLengthAuto: true,
 				ContextLengthMax:  131072,
+				Pinned:            true,
 			},
 		},
 	}}
@@ -107,7 +108,7 @@ func TestR397_AutoGrowMaxRaisesCeiling(t *testing.T) {
 	}
 	// Заявленный максимум ниже env не понижает потолок.
 	p.config.LlamaCppModelProfiles["small"] = types.LlamaCppModelProfile{
-		ContextLength: 16384, ContextLengthAuto: true, ContextLengthMax: 32768,
+		ContextLength: 16384, ContextLengthAuto: true, ContextLengthMax: 32768, Pinned: true,
 	}
 	if got := p.effectiveAutoReloadCeiling("small", 65536); got != 65536 {
 		t.Fatalf("потолок = %d, want 65536 (env выше заявленного максимума)", got)
@@ -129,6 +130,7 @@ func TestR397_ProfileLookupFindsSubstringKey(t *testing.T) {
 				ContextLength:     32768,
 				ContextLengthAuto: true,
 				ContextLengthMax:  131072,
+				Pinned:            true,
 			},
 		},
 	}}
@@ -141,7 +143,7 @@ func TestR397_ProfileLookupFindsSubstringKey(t *testing.T) {
 		t.Fatalf("потолок = %d, want 131072 (contextLengthMax профиля, найденного по substring)", got)
 	}
 	// Точный ключ по-прежнему в приоритете: два профиля, один точный.
-	p.config.LlamaCppModelProfiles["Qwen3.8-27B-UD-Q4_K_M"] = types.LlamaCppModelProfile{ContextLength: 65536}
+	p.config.LlamaCppModelProfiles["Qwen3.8-27B-UD-Q4_K_M"] = types.LlamaCppModelProfile{ContextLength: 65536, Pinned: true}
 	if prof, ok := p.GetModelProfile("Qwen3.8-27B-UD-Q4_K_M"); !ok || prof.ContextLength != 65536 {
 		t.Fatalf("точный ключ должен выигрывать у substring: %+v (ok=%v)", prof, ok)
 	}

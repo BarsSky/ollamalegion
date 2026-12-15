@@ -40,10 +40,12 @@ func newSeededProfileSyncerR83() *profileSyncerT {
 		BatchSize:     512,
 		NumGPULayers:  -2,
 		KVCacheType:   "q8_0",
+		Pinned:        true,
 	}
 	ps.cache["Qwen3.6-35B-A3B-UD-Q4_K_M"] = types.LlamaCppModelProfile{
 		ContextLength: 65536,
 		KVCacheType:   "q4_0",
+		Pinned:        true,
 	}
 	return ps
 }

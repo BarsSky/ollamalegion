@@ -102,7 +102,7 @@ func TestR83_SilentClient_NotLoadedModel_KeepsDefaultsPath(t *testing.T) {
 	// loadedNCtx = 0 → модель не загружена.
 	p := newProxyForSilentNCtx(t, backendID, modelName, 0)
 	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
-		modelName: {ContextLength: 16384},
+		modelName: {ContextLength: 16384, Pinned: true},
 	})
 	stub := &stubMetricsDoer{loadedNCtx: 0}
 	p.metricsHTTPDoer = stub

@@ -293,13 +293,40 @@ func (s *Server) runAsyncApplyJob(job *applyJob, busyBackends []string) {
 	if hasErrors {
 		finalState = applyStatePartial
 	}
+	// R901: закрепляем профиль только после успешного завершения apply.
+	hasSuccess := false
+	for _, r := range results {
+		if r.Status == "reloaded" || r.Status == "loaded" {
+			hasSuccess = true
+			break
+		}
+	}
+	finalProfile := job.Profile
+	if hasSuccess && !hasErrors {
+		finalProfile.Pinned = true
+		s.proxy.SetModelProfile(job.Model, finalProfile)
+		if s.configSaver != nil {
+			if err := s.configSaver(); err != nil {
+				log.Warnw("async apply: pin persist failed, trying profiles fallback",
+					"model", job.Model, "applyId", job.ApplyID, "error", err)
+				if err := s.proxy.SaveProfilesToFile(); err != nil {
+					log.Errorw("async apply: pin persist fallback failed",
+						"model", job.Model, "applyId", job.ApplyID, "error", err)
+				}
+			}
+		} else if err := s.proxy.SaveProfilesToFile(); err != nil {
+			log.Errorw("async apply: pin persist fallback failed",
+				"model", job.Model, "applyId", job.ApplyID, "error", err)
+		}
+	}
 
 	updateApplyJob(job.ApplyID, func(j *applyJob) {
 		j.State = finalState
 		j.Terminal = true
+		j.Profile = finalProfile
 		j.FinalBody = &modelProfileApplyResponse{
 			Model:    job.Model,
-			Profile:  job.Profile,
+			Profile:  finalProfile,
 			Backends: results,
 		}
 	})

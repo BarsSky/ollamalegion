@@ -1831,6 +1831,8 @@ window.I18N_EN = {
   "settings.profiles.batch_size": "Batch Size (optional)",
   "settings.profiles.num_gpu_layers": "Num GPU Layers (optional)",
   "settings.profiles.notes": "Notes",
+  "settings.profiles.pinned": "Pin profile (not a template)",
+  "settings.profiles.pinned_help": "A template is not applied automatically. A pinned profile is applied to auto-loads and is not overridden by client parameters.",
   "settings.profiles.created": "Profile created",
   "settings.profiles.updated": "Profile updated",
   "settings.profiles.deleted": "Profile deleted",

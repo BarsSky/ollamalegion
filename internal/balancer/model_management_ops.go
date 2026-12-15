@@ -422,6 +422,50 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 	}
 }
 
+// applyPinnedProfileLoadParamsR901 — R901: закреплённый профиль не является
+// fallback'ом, он ПЕРЕБИВАЕТ клиентские параметры загрузки. Шаблоны сюда не
+// попадают (их отсекает prof.Pinned в executeLlamaCppLoad).
+func applyPinnedProfileLoadParamsR901(req *ModelOpRequest, prof types.LlamaCppModelProfile) {
+	if req == nil || !prof.Pinned {
+		return
+	}
+	pinned := ModelOpRequest{ModelName: req.ModelName}
+	applyProfileLoadParams(&pinned, prof)
+	if pinned.ContextSize != nil {
+		req.ContextSize = pinned.ContextSize
+	}
+	if pinned.ContextPerSeq != nil {
+		req.ContextPerSeq = pinned.ContextPerSeq
+	}
+	if pinned.GPULayers != nil {
+		req.GPULayers = pinned.GPULayers
+	}
+	if pinned.BatchSize != nil {
+		req.BatchSize = pinned.BatchSize
+	}
+	if pinned.FlashAttn != nil {
+		req.FlashAttn = pinned.FlashAttn
+	}
+	if pinned.UseMmap != nil {
+		req.UseMmap = pinned.UseMmap
+	}
+	if pinned.KVCacheType != nil {
+		req.KVCacheType = pinned.KVCacheType
+	}
+	if pinned.Parallel != nil {
+		req.Parallel = pinned.Parallel
+	}
+	if pinned.EnableReasoning != nil {
+		req.EnableReasoning = pinned.EnableReasoning
+	}
+	if pinned.EnableBatchedParallel != nil {
+		req.EnableBatchedParallel = pinned.EnableBatchedParallel
+	}
+	if pinned.Advanced != nil {
+		req.Advanced = pinned.Advanced
+	}
+}
+
 // resolveOverrideTensors — резолвит per-tensor override для load.
 // Приоритет: явные поля req.OverrideTensors > сохранённый LlamaCppModelProfile.
 // Возвращает согласованные по длине parallel arrays или пустые slices.
@@ -434,9 +478,9 @@ func (mm *ModelManager) resolveOverrideTensors(req ModelOpRequest) ([]string, []
 	if len(req.OverrideTensors) > 0 && len(req.OverrideTensors) == len(req.OverrideTensorBufts) {
 		return req.OverrideTensors, req.OverrideTensorBufts
 	}
-	// 2) сохранённый профиль.
+	// 2) сохранённый ЗАКРЕПЛЁННЫЙ профиль (шаблон не меняет раскладку).
 	if mm.proxy != nil {
-		if prof, ok := mm.proxy.GetModelProfile(req.ModelName); ok {
+		if prof, ok := mm.proxy.GetPinnedModelProfile(req.ModelName); ok {
 			if len(prof.OverrideTensors) > 0 && len(prof.OverrideTensors) == len(prof.OverrideTensorBufts) {
 				return prof.OverrideTensors, prof.OverrideTensorBufts
 			}

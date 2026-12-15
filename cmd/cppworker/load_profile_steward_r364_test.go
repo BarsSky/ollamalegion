@@ -40,9 +40,11 @@ var loadSinksR364 = []string{"runAsyncLoad", "runAsyncReload", "LoadModelWithOpt
 // profileDoorsR364 — штатные способы спросить «а что говорит профиль модели».
 var profileDoorsR364 = []string{
 	"readProfileForLoadR364",
+	"readPinnedProfileForLoadR901",
 	"applyProfileToLoadRequest",
 	"applySyncedProfileToLazyLoadOpts",
 	"applyProfileOnLoad",
+	"applyPinnedProfileOnLoad",
 }
 
 // TestR364STEWARD_EveryLoadPathConsultsModelProfile — проверка.
@@ -98,8 +100,8 @@ func TestR364STEWARD_LegacyLoadUsesResolver(t *testing.T) {
 		t.Error("handleLoadModel не зовёт resolveLoadParamsR364 — приоритет «запрос > профиль > конфиг» " +
 			"перестал быть общим правилом и снова размазан по обработчику")
 	}
-	if !calls["readProfileForLoadR364"] {
-		t.Error("handleLoadModel не зовёт readProfileForLoadR364 — профиль модели снова не читается на legacy-пути")
+	if !calls["readPinnedProfileForLoadR901"] {
+		t.Error("handleLoadModel не зовёт readPinnedProfileForLoadR901 — закреплённый профиль модели не читается на legacy-пути")
 	}
 }
 

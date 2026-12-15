@@ -42,7 +42,7 @@ func profilesServerR228(t *testing.T, hits *int32) *httptest.Server {
 		}
 		atomic.AddInt32(hits, 1)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"models":{"gemma-4-E4B-it-Q4_K_M":{"contextLength":12288,"batchSize":512,"numGpuLayers":-1,"kvCacheType":"q4_0","parallel":1}}}`))
+		_, _ = w.Write([]byte(`{"models":{"gemma-4-E4B-it-Q4_K_M":{"contextLength":12288,"batchSize":512,"numGpuLayers":-1,"kvCacheType":"q4_0","parallel":1,"pinned":true}}}`))
 	}))
 	t.Cleanup(srv.Close)
 	return srv

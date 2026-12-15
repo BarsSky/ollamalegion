@@ -328,7 +328,7 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 	// R83-fix (2026-09-30): клиент вообще не задал окно? Это отдельный случай,
 	// см. правило ниже (не перезагружать уже загруженную модель).
 	clientSilentAboutNCtx := requestedNCtx <= 0
-	profileNCtx := p.GetModelProfileNumCtx(modelName)
+	profileNCtx := p.GetPinnedModelProfileNumCtx(modelName)
 	backendDefaultNCtx := 0
 	if backendID != "" {
 		backendDefaultNCtx = p.GetBackendDefaultNumCtx(backendID)
@@ -389,6 +389,28 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		}
 		logger.Get().Debugw("preflightNCtxReload: using profile/backend fallback (body had no num_ctx)",
 			"backend", backendID, "model", modelName, "requested_n_ctx", requestedNCtx)
+	}
+
+	// R901: если у модели есть закреплённый профиль, явный запрос больше
+	// закреплённого окна на клиента не должен ни перезагружать pinned-копию, ни
+	// тихо подменять её параметры. Отдельная копия под параметры клиента —
+	// задача размещения; до её реализации отказываем понятно.
+	if !clientSilentAboutNCtx {
+		if pinned, ok := p.GetPinnedModelProfile(modelName); ok {
+			slots := pinned.Parallel
+			if slots < 1 {
+				slots = 1
+			}
+			_, pinnedPerSeq, _ := resolveDeclaredWindow(pinned.ContextLength, pinned.ContextPerSeq, slots)
+			if pinnedPerSeq > 0 && requestedNCtx > pinnedPerSeq {
+				msg := fmt.Sprintf("model %q is pinned with window=%d per sequence (profile %q); "+
+					"client requested n_ctx=%d", modelName, pinnedPerSeq, pinned.ContextLength, requestedNCtx)
+				logger.Get().Warnw("R901: pinned profile window mismatch — refusing client override",
+					"backend", backendID, "model", modelName,
+					"pinned_per_seq", pinnedPerSeq, "requested_n_ctx", requestedNCtx)
+				return bodyBuf, false, msg, http.StatusConflict
+			}
+		}
 	}
 
 	// R545 (F9): отказ по потолку авто-reload перенесён НИЖЕ — после
@@ -569,6 +591,22 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		return bodyBuf, true, "", http.StatusOK
 	}
 
+	// R901: загруженная копия с закреплённым (Pinned) профилем — не
+	// перезагружаем её под большее окно клиента. Это и есть «настройки
+	// закреплены и не перебиваются клиентом»; если запрос не помещается,
+	// клиент получает явную ошибку, а не тихую смену n_ctx. Отдельная копия
+	// под параметры клиента — задача размещения (следующий слой).
+	if pinned, ok := p.GetPinnedModelProfile(modelName); ok && loadedNCtx > 0 && requestedNCtx > loadedNCtx {
+		msg := fmt.Sprintf("model %q is pinned with n_ctx=%d (profile %q); client requested n_ctx=%d. "+
+			"The pinned copy is not reloaded to client parameters",
+			modelName, loadedNCtx, pinned.ContextLength, requestedNCtx)
+		logger.Get().Warnw("R901: pinned model window mismatch — refusing client override",
+			"backend", backendID, "model", modelName,
+			"loaded_per_seq", loadedNCtx, "requested_n_ctx", requestedNCtx,
+			"pinned_context", pinned.ContextLength)
+		return bodyBuf, false, msg, http.StatusConflict
+	}
+
 	// 3. R60.35: stickiness check с учётом `required` (prompt + n_predict).
 	//
 	// Симптом (R60.35): OpenWebUI шлёт num_ctx=2048 в body, модель loaded
@@ -620,6 +658,16 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		nPredict := meta.RequestedNPredict
 		required := meta.EstimatedPromptTokens + nPredict + 1 + reserveSlack
 		if required > loadedNCtx {
+			if pinned, ok := p.GetPinnedModelProfile(modelName); ok && loadedNCtx > 0 {
+				msg := fmt.Sprintf("model %q is pinned with n_ctx=%d (profile %q); prompt requires %d tokens. "+
+					"The pinned copy is not reloaded to client parameters",
+					modelName, loadedNCtx, pinned.ContextLength, required)
+				logger.Get().Warnw("R901: pinned model prompt overflow — refusing client override",
+					"backend", backendID, "model", modelName,
+					"loaded_per_seq", loadedNCtx, "required", required,
+					"pinned_context", pinned.ContextLength)
+				return bodyBuf, false, msg, http.StatusConflict
+			}
 			// R60.35: prompt не влезает → trigger reload на larger n_ctx.
 			// Сначала patch'нем body чтобы убрать body num_ctx (чтобы
 			// после reload cppworker не получал n_ctx=2048 опять).

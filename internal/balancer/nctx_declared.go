@@ -167,7 +167,7 @@ func (p *Proxy) declaredWindowTotal(modelName string) int {
 	if p == nil {
 		return 0
 	}
-	prof, ok := p.GetModelProfile(modelName)
+	prof, ok := p.GetPinnedModelProfile(modelName)
 	if !ok {
 		return 0
 	}

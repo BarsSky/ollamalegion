@@ -67,8 +67,8 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	// применения слоёв (сравнением снимков), поэтому не может разойтись с тем,
 	// что реально уехало в cppworker. См. load_provenance.go.
 	provenance := newLoadProvenanceBuilder(&req)
-	if prof, ok := mm.profileForLoad(req.ModelName); ok {
-		provenance.observe(LoadSourceProfile, func() { applyProfileLoadParams(&req, prof) })
+	if prof, ok := mm.profileForLoad(req.ModelName); ok && prof.Pinned {
+		provenance.observe(LoadSourceProfile, func() { applyPinnedProfileLoadParamsR901(&req, prof) })
 	}
 	// R83 (2026-09-30): «настройки по умолчанию для новых моделей».
 	//
@@ -95,7 +95,7 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	// профиль модели (когда ignoreDefaults=false) работают как раньше; приоритет:
 	// явный запрос > профиль модели > дефолт > env cppworker.
 	ignoreDefaultsSet := false
-	if modelProf, ok := mm.profileForLoad(req.ModelName); ok {
+	if modelProf, ok := mm.profileForLoad(req.ModelName); ok && modelProf.Pinned {
 		ignoreDefaultsSet = modelProf.IgnoreDefaults
 	}
 	if dp, ok := mm.proxy.GetDefaultModelProfile(); ok && !ignoreDefaultsSet {

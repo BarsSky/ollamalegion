@@ -434,6 +434,11 @@ type LlamaCppModelProfile struct {
 	// профиль с parallel=2 отдавал max_slots=1 и запросы шли последовательно.
 	// nil = авто: включаем batched, если parallel>1; false = явно legacy.
 	EnableBatchedParallel *bool `json:"enableBatchedParallel,omitempty"`
+	// Pinned — R901: профиль не шаблон, а закреплённые оператором настройки.
+	// Шаблон (Pinned=false) НЕ применяется к автозагрузкам; закреплённый
+	// профиль применяется к ним и не перебивается клиентом. Ставится только
+	// успешным ручным apply; снимается unapply/ошибкой apply.
+	Pinned bool `json:"pinned,omitempty"`
 
 	// ContextPerSeq — R83 (2026-09-30): окно контекста НА КЛИЕНТА (на слот).
 	//

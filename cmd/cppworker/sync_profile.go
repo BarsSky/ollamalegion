@@ -199,14 +199,14 @@ func lazyLoadProfileFor(modelName string) *types.LlamaCppModelProfile {
 	if profileSyncer == nil {
 		return nil
 	}
-	prof := profileSyncer.applyProfileOnLoad(modelName)
+	prof := profileSyncer.applyPinnedProfileOnLoad(modelName)
 	if prof == nil {
 		if profileSyncer.snapshotSize() == 0 {
 			if err := profileSyncer.fetchNow(context.Background()); err != nil {
 				logger.Get().Warnw(i18n.T("cppworker.sync_profile.lazy_load_failed"),
 					"model", modelName, "error", err)
 			}
-			prof = profileSyncer.applyProfileOnLoad(modelName)
+			prof = profileSyncer.applyPinnedProfileOnLoad(modelName)
 		}
 	}
 	return prof
@@ -236,6 +236,17 @@ func (ps *profileSyncerT) applyProfileOnLoad(modelName string) *types.LlamaCppMo
 		return &found.Profile
 	}
 	return nil
+}
+
+// applyPinnedProfileOnLoad — R901: к автозагрузке применяется только
+// закреплённый профиль. Шаблон доступен в UI/API, но не меняет параметры
+// клиентской загрузки.
+func (ps *profileSyncerT) applyPinnedProfileOnLoad(modelName string) *types.LlamaCppModelProfile {
+	prof := ps.applyProfileOnLoad(modelName)
+	if prof == nil || (!prof.Pinned && !prof.Disabled) {
+		return nil
+	}
+	return prof
 }
 
 // lookupProfile — резолв профиля с ПРИЗНАКОМ того, как он нашёлся (ключ и шаг
@@ -391,7 +402,7 @@ func applyMaxTokensCap(modelName string, nPredict *int) {
 	if profileSyncer == nil || nPredict == nil {
 		return
 	}
-	prof := profileSyncer.applyProfileOnLoad(modelName)
+	prof := profileSyncer.applyPinnedProfileOnLoad(modelName)
 	if prof == nil || prof.MaxTokens <= 0 {
 		return
 	}

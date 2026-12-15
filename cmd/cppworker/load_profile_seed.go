@@ -103,11 +103,26 @@ type profileForLoadR364 struct {
 // коротким алиасом (`gemma-4`) поднимает тот же файл, и профиль алиаса молча
 // подменял бы параметры оператора.
 func readProfileForLoadR364(modelName, modelPath string) *profileForLoadR364 {
+	return readProfileForLoadModeR364(modelName, modelPath, false)
+}
+
+// readPinnedProfileForLoadR901 — только закреплённый профиль. Шаблон
+// (Pinned=false) не подставляется в параметры загрузки.
+func readPinnedProfileForLoadR901(modelName, modelPath string) *profileForLoadR364 {
+	return readProfileForLoadModeR364(modelName, modelPath, true)
+}
+
+func readProfileForLoadModeR364(modelName, modelPath string, pinnedOnly bool) *profileForLoadR364 {
 	if profileSyncer == nil {
 		return nil
 	}
 	key := profileLookupNameForPath(modelName, modelPath)
-	prof := profileSyncer.applyProfileOnLoad(key)
+	var prof *types.LlamaCppModelProfile
+	if pinnedOnly {
+		prof = profileSyncer.applyPinnedProfileOnLoad(key)
+	} else {
+		prof = profileSyncer.applyProfileOnLoad(key)
+	}
 	if prof == nil {
 		return nil
 	}

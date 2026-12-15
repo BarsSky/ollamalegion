@@ -867,6 +867,9 @@
             // только органа управления.
             enableReasoning: (profile.enableReasoning === null || profile.enableReasoning === undefined)
                 ? '' : (profile.enableReasoning ? 'on' : 'off'),
+            // R901: шаблон (false) не применяется к автозагрузкам; закреплённый
+            // профиль применяется и не перебивается клиентом.
+            pinned: !!profile.pinned,
             notes: profile.notes || '',
             // R106c (2026-10-12): per-model ТАЙМАУТЫ УБРАНЫ из UI.
             //
@@ -914,6 +917,8 @@
         // поэтому явное «выключено» доезжает и не подменяется наследованием.
         if (state.enableReasoning === 'on') body.enableReasoning = true;
         else if (state.enableReasoning === 'off') body.enableReasoning = false;
+        // R901: явный false снимает pin; шаблон не применяется автоматически.
+        body.pinned = !!state.pinned;
         // R106c: таймауты больше не отправляются из UI (см. комментарий выше).
         // R67a: auto/max отправляем ВСЕГДА (в т.ч. false/0) — сервер применяет их
         // по факту передачи, поэтому явное «выключить авто» и «снять потолок»
@@ -1010,6 +1015,11 @@
                     <div class="wizard-field">
                         <label>${escapeHtml(I18N.t('settings.profiles.notes', 'Заметки'))}</label>
                         <textarea id="wizNotes" rows="2" placeholder="${escapeHtml(I18N.t('settings.profiles.notes', 'Например: 256K для gemma-4'))}">${escapeHtml(state.notes)}</textarea>
+                        <label style="display:flex;gap:6px;align-items:center;margin-top:6px;">
+                            <input type="checkbox" id="wizPinned" ${state.pinned ? 'checked' : ''}>
+                            ${escapeHtml(I18N.t('settings.profiles.pinned', 'Закрепить профиль (не шаблон)'))}
+                        </label>
+                        <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.pinned_help', 'Шаблон не применяется автоматически. Закреплённый профиль применяется к автозагрузкам и не перебивается параметрами клиента.'))}</div>
                         <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.notes_help', 'Свободное описание (назначение, особенности производительности).'))}</div>
                     </div>
                     <div class="wizard-field">
@@ -1224,6 +1234,7 @@
             kvCacheType: overlay.querySelector('#wizKVCacheType').value,
             // R106b (2026-10-12): reasoning для конкретной модели (3 состояния).
             enableReasoning: ((overlay.querySelector('#wizEnableReasoning') || {}).value || ''),
+            pinned: !!(overlay.querySelector('#wizPinned') && overlay.querySelector('#wizPinned').checked),
             notes: (overlay.querySelector('#wizNotes').value || '').trim(),
             // R67a: потолок n_ctx (авто-режим + максимум).
             contextLengthAuto: !!(overlay.querySelector('#wizCtxAuto') && overlay.querySelector('#wizCtxAuto').checked),

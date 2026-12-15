@@ -29,6 +29,7 @@ func TestR83v52_LazyLoadTakesKVCacheTypeFromProfile(t *testing.T) {
 		BatchSize:     512,
 		NumGPULayers:  -1,
 		KVCacheType:   "q4_0",
+		Pinned:        true,
 	}
 	profileSyncer = ps
 
@@ -64,6 +65,7 @@ func TestR83v52_LazyLoadKeepsExplicitPlan(t *testing.T) {
 		BatchSize:     256,
 		NumGPULayers:  -1,
 		KVCacheType:   "f16",
+		Pinned:        true,
 	}
 	profileSyncer = ps
 

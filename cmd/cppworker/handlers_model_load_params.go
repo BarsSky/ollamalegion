@@ -241,7 +241,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 			logger.Get().Infow(i18n.T("cppworker.handlers_model.load_profile_from_file_owner"),
 				"requested", modelName, "profile_key", profileName, "path", modelPath)
 		}
-		if prof := profileSyncer.applyProfileOnLoad(profileName); prof != nil {
+		if prof := profileSyncer.applyPinnedProfileOnLoad(profileName); prof != nil {
 			if !applyProfileToLoadRequest(prof, &opts.ContextSize, &opts.BatchSize, &opts.GPULayers, &opts.KVCacheType, &opts.Parallel) {
 				logger.Get().Warnw("handleLoadWithParams: profile is disabled, refusing load",
 					"name", modelName, "profile", prof)

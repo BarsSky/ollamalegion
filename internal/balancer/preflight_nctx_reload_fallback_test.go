@@ -29,7 +29,7 @@ func TestPreflightNCtxReload_NoBodyNumCtx_UseProfileFallback(t *testing.T) {
 	cppWorker, currentNCtx, _ := makeMockCppWorkerWithReload(t, modelName, 0)
 	p := buildProxyWithCppWorkerBackend(t, cppWorker.URL, modelName)
 	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
-		"gemma-4": {ContextLength: 32768},
+		"gemma-4": {ContextLength: 32768, Pinned: true},
 	})
 
 	// body без num_ctx (как Open WebUI иногда шлёт)
@@ -63,7 +63,7 @@ func TestPreflightNCtxReload_BodyNumCtx8192_Profile32768_Loaded32768_NoReload(t 
 	cppWorker, _, _ := makeMockCppWorkerWithReload(t, modelName, 32768)
 	p := buildProxyWithMockInitialCtx(t, cppWorker.URL, modelName, 32768)
 	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
-		"gemma-4": {ContextLength: 32768},
+		"gemma-4": {ContextLength: 32768, Pinned: true},
 	})
 
 	// body имеет num_ctx=8192 (Open WebUI default)

@@ -47,7 +47,7 @@ func effectiveKVCacheTypeForLoad(modelName, explicit string) string {
 		return explicit
 	}
 	if profileSyncer != nil {
-		if prof := profileSyncer.applyProfileOnLoad(modelName); prof != nil &&
+		if prof := profileSyncer.applyPinnedProfileOnLoad(modelName); prof != nil &&
 			isValidKVCacheType(prof.KVCacheType) {
 			// Профиль перебивает дефолт конфига. Путь используется хендлерами,
 			// которые не применяют профиль в opts до гейта (handleLoadModel,

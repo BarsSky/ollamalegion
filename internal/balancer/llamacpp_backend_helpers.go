@@ -984,7 +984,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							ctxForPlan = 8192
 						}
 						kvType := "q8_0"
-						if prof, ok := lr.proxy.GetModelProfile(modelName); ok {
+						if prof, ok := lr.proxy.GetPinnedModelProfile(modelName); ok {
 							if prof.KVCacheType != "" {
 								kvType = prof.KVCacheType
 							}

@@ -127,6 +127,27 @@ func (p *Proxy) GetModelProfileNumCtx(modelName string) int {
 	return 0
 }
 
+// GetPinnedModelProfileNumCtx — R901: contextLength только закреплённого
+// профиля. Шаблон (Pinned=false) не диктует окно автозагрузке.
+func (p *Proxy) GetPinnedModelProfileNumCtx(modelName string) int {
+	prof, ok := p.GetPinnedModelProfile(modelName)
+	if !ok {
+		return 0
+	}
+	return prof.ContextLength
+}
+
+// GetPinnedModelProfile — R901: профиль для применения к загрузке/запросу.
+// Шаблоны читаются UI/API через GetModelProfile, но не участвуют в решениях
+// планировщика и не подменяют параметры клиента.
+func (p *Proxy) GetPinnedModelProfile(modelName string) (types.LlamaCppModelProfile, bool) {
+	prof, ok := p.GetModelProfile(modelName)
+	if !ok || !prof.Pinned {
+		return types.LlamaCppModelProfile{}, false
+	}
+	return prof, true
+}
+
 // NormalizeModelProfileKey — привести имя модели к КЛЮЧУ ПРОФИЛЯ (R136, 2026-10-16).
 //
 // ЖИВОЙ ДЕФЕКТ (воспроизведён сквозным тестом от лица WebUI). Карточка модели НА
@@ -859,14 +880,14 @@ func (p *Proxy) maxNumCtxForModel(modelName string, backendID string) int {
 		return ceil
 	}
 
-	// Tier 1: per-model profile (auto-aware via resolveModelMaxContext v3)
-	if mp, ok := p.config.LlamaCppModelProfiles[modelName]; ok && mp.ContextLength > 0 {
+	// Tier 1: закреплённый per-model profile (шаблон не задаёт потолок запроса)
+	if mp, ok := p.config.LlamaCppModelProfiles[modelName]; ok && mp.ContextLength > 0 && mp.Pinned {
 		return p.resolveModelMaxContext(backendID, modelName, mp.ContextLength, mp.ContextLengthAuto, mp.ContextLengthMax, 0)
 	}
 	// Case-insensitive substring match (для профиля "gemma-4" → модель "gemma-4-E4B-it-Q4_K_M")
 	for name, mp := range p.config.LlamaCppModelProfiles {
 		if containsFold(name, modelName) || containsFold(modelName, name) {
-			if mp.ContextLength > 0 {
+			if mp.ContextLength > 0 && mp.Pinned {
 				return p.resolveModelMaxContext(backendID, modelName, mp.ContextLength, mp.ContextLengthAuto, mp.ContextLengthMax, 0)
 			}
 		}
@@ -1074,8 +1095,8 @@ func (p *Proxy) ResolveNumCtx(modelName string, body []byte, backendID string) R
 		return ResolvedNumCtx{Value: n, Source: NumCtxSourceRequest}
 	}
 
-	// Tier 2: из per-model profile
-	if n := p.GetModelProfileNumCtx(modelName); n > 0 {
+	// Tier 2: из закреплённого per-model profile (шаблон окно не диктует)
+	if n := p.GetPinnedModelProfileNumCtx(modelName); n > 0 {
 		return ResolvedNumCtx{Value: n, Source: NumCtxSourceProfile}
 	}
 

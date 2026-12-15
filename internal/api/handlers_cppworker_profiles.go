@@ -641,6 +641,10 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 		return
 	}
 
+	// R901: ручной apply — транзакция. Пока загрузка не подтверждена,
+	// профиль НЕ pinned: иначе новый/старый шаблон начнёт автоматически
+	// применяться к клиентским загрузкам даже при провале apply.
+	merged.Pinned = false
 	// Шаг 2: сохранить merged профиль в config + profiles.json fallback
 	s.proxy.SetModelProfile(modelName, merged)
 	persistOK := false
@@ -665,6 +669,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 	// auto-registration, и его backend появляется только в runtime state proxy.
 	// Если итерировать по s.config.Backends — apply всегда возвращает "skipped".
 	results := make([]modelProfileApplyBackendResult, 0)
+	appliedOK := false
 
 	// Round 26 v0.5.13 (Bug #1+#2): проверяем busy state каждого бэкенда.
 	// Если модель генерирует ответ, cppworker handleReloadModel сделает
@@ -793,6 +798,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 		// "reloaded", даже когда cppworker отвечал already_loaded и НЕ менял
 		// параметры — UI показывал успех, а n_ctx оставался прежним.
 		if status == "already_loaded" {
+			appliedOK = true
 			results = append(results, modelProfileApplyBackendResult{
 				BackendID: backendID,
 				Status:    "skipped",
@@ -801,11 +807,33 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 			})
 			continue
 		}
+		appliedOK = true
 		results = append(results, modelProfileApplyBackendResult{
 			BackendID: backendID,
 			Status:    "reloaded",
 			Message:   status,
 		})
+	}
+
+	// R901: pin только после фактического успеха хотя бы одного apply.
+	// Полный провал оставляет профиль шаблоном (Pinned=false), чтобы stale
+	// настройки не применялись к следующему клиентскому auto-load.
+	if appliedOK {
+		merged.Pinned = true
+		s.proxy.SetModelProfile(modelName, merged)
+		if s.configSaver != nil {
+			if err := s.configSaver(); err != nil {
+				log.Warnw("applyModelProfile: pin persist failed, trying profiles fallback",
+					"model", modelName, "error", err)
+				if err := s.proxy.SaveProfilesToFile(); err != nil {
+					log.Errorw("applyModelProfile: pin persist fallback failed",
+						"model", modelName, "error", err)
+				}
+			}
+		} else if err := s.proxy.SaveProfilesToFile(); err != nil {
+			log.Errorw("applyModelProfile: pin persist fallback failed",
+				"model", modelName, "error", err)
+		}
 	}
 
 	// Сортируем результаты по backendID для детерминированного ответа
@@ -816,6 +844,7 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 	log.Infow("model profile applied",
 		"model", modelName,
 		"contextLength", merged.ContextLength,
+		"pinned", merged.Pinned,
 		"backends", len(results))
 
 	s.writeJSON(w, http.StatusOK, modelProfileApplyResponse{
@@ -1147,6 +1176,8 @@ type profilePresence struct {
 	// администратором». Без указателя снять флаг из UI было бы нельзя
 	// (`"primary": false` неотличимо от «поле не прислали»).
 	Primary *bool `json:"primary"`
+	// Pinned — R901: шаблон vs закреплённые настройки. Явный false снимает pin.
+	Pinned *bool `json:"pinned"`
 	// IgnoreDefaults — R83: снятие «профиль не подставляет параметры» тоже
 	// должно быть возможно явным false.
 	IgnoreDefaults *bool `json:"ignoreDefaults"`
@@ -1210,6 +1241,9 @@ func mergeProfileUpdate(existing, values types.LlamaCppModelProfile, presence pr
 	}
 	if presence.Primary != nil {
 		out.Primary = *presence.Primary
+	}
+	if presence.Pinned != nil {
+		out.Pinned = *presence.Pinned
 	}
 	if presence.IgnoreDefaults != nil {
 		out.IgnoreDefaults = *presence.IgnoreDefaults
@@ -1329,6 +1363,11 @@ func mergeModelProfile(existing, update types.LlamaCppModelProfile) types.LlamaC
 	if update.AutoTune != nil {
 		v := *update.AutoTune
 		out.AutoTune = &v
+	}
+	// R901: bool без omitempty различаем через presence (mergeProfileUpdate);
+	// здесь значение только для прямых вызовов mergeModelProfile.
+	if update.Pinned {
+		out.Pinned = true
 	}
 	if update.SizeBytes != 0 {
 		out.SizeBytes = update.SizeBytes

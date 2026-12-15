@@ -171,7 +171,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	// reasoning выключен — и выдал 2.9 tok/s против 25.9 у инстанса, поднятого
 	// балансером. Приоритет тот же, что у балансера:
 	// явный запрос > профиль модели > конфиг/env (см. load_profile_seed.go).
-	profile := readProfileForLoadR364(modelName, modelPath)
+	profile := readPinnedProfileForLoadR901(modelName, modelPath)
 	if profile != nil && profile.Profile.Disabled {
 		// Профиль помечает модель сломанной (например, upstream GGML_ASSERT):
 		// грузить её нельзя, иначе клиент уходит в crash-loop (Round 27).
@@ -1004,7 +1004,7 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 			logger.Get().Infow(i18n.T("cppworker.handlers_model.reload_profile_from_file_owner"),
 				"requested", req.Name, "profile_key", profileName, "path", modelPath)
 		}
-		if prof := profileSyncer.applyProfileOnLoad(profileName); prof != nil {
+		if prof := profileSyncer.applyPinnedProfileOnLoad(profileName); prof != nil {
 			// For reload: apply profile to fields that are still zero-value
 			// (i.e. user didn't override them via body).
 			if !applyProfileToLoadRequest(prof, &opts.ContextSize, &opts.BatchSize, &opts.GPULayers, &opts.KVCacheType, &opts.Parallel) {

@@ -1,6 +1,8 @@
 package balancer
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 
 	"ollama-loadbalancer/pkg/types"
@@ -18,6 +20,20 @@ func TestR901_PinnedProfileOverridesClientLoadParams(t *testing.T) {
 	}
 	if req.KVCacheType == nil || *req.KVCacheType != "q8_0" {
 		t.Fatalf("pinned kv not applied: %+v", req.KVCacheType)
+	}
+}
+
+func TestR901_PinnedLoadedProfileRefusesLargerWindow(t *testing.T) {
+	const model = "pinned-loaded"
+	cppWorker, _, _ := makeMockCppWorkerWithReload(t, model, 32768)
+	p := buildProxyWithMockInitialCtx(t, cppWorker.URL, model, 32768)
+	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
+		model: {ContextLength: 32768, Pinned: true},
+	})
+	body := []byte(`{"model":"pinned-loaded","messages":[{"role":"user","content":"x"}],"options":{"num_ctx":131072}}`)
+	_, ok, msg, status := p.preflightNCtxReloadIfNeeded(nil, "test-backend", model, body, "/api/chat")
+	if ok || status != http.StatusConflict || !strings.Contains(msg, "pinned") {
+		t.Fatalf("pinned larger window: ok=%v status=%d msg=%q, want 409 pinned error", ok, status, msg)
 	}
 }
 

@@ -44,32 +44,27 @@ func isCapacityPlanUnsupportedR902(err error) bool {
 	return errors.Is(err, errCapacityPlanUnsupportedR902)
 }
 
-func isCapacityPlanStaleR902(err error) bool {
-	var ce *capacityPlanErrorR902
-	return errors.As(err, &ce) && strings.HasPrefix(ce.Code, "capacity_plan_")
-}
-
-func isCapacityPlanRegistryStaleR902(err error) bool {
-	var ce *capacityPlanErrorR902
-	return errors.As(err, &ce) && ce.Code == "rpc_registry_stale"
-}
-
 // capacityPlanR902 — ответ planning-ручки. Встраивает workerCapacity, чтобы
 // вызывающий код мог использовать те же поля, что и раньше.
 type capacityPlanR902 struct {
 	workerCapacity
-	PlanID               string `json:"plan_id"`
-	Fresh                bool   `json:"fresh"`
-	Source               string `json:"capacity_source"`
-	SnapshotAgeSec       int64  `json:"snapshot_age_sec"`
-	SnapshotSeq          uint64 `json:"snapshot_seq"`
-	CapacityEpoch        uint64 `json:"capacity_epoch"`
-	RPCReady             bool   `json:"rpc_ready"`
-	RegistryStale        bool   `json:"rpc_registry_stale"`
-	DeviceClassification string `json:"device_classification"`
+	PlanID   string `json:"plan_id"`
+	Fresh    bool   `json:"fresh"`
+	Source   string `json:"capacity_source"`
+	RPCReady bool   `json:"rpc_ready"`
 }
 
-func (p *Proxy) capacityPlanForBackendR902(backendID, model string, lease bool, allowLastKnown ...bool) (capacityPlanR902, error) {
+func (p *Proxy) capacityPlanForBackendR902(backendID, model string, lease bool) (capacityPlanR902, error) {
+	return p.requestCapacityPlanR902(backendID, model, lease, false)
+}
+
+// capacityPlanForReclaimR902 — отдельная дверь для reclaim: lease=false,
+// allow_last_known=true. Решающие пути (R900/loadFit/probe) её не используют.
+func (p *Proxy) capacityPlanForReclaimR902(backendID, model string) (capacityPlanR902, error) {
+	return p.requestCapacityPlanR902(backendID, model, false, true)
+}
+
+func (p *Proxy) requestCapacityPlanR902(backendID, model string, lease, allowLastKnown bool) (capacityPlanR902, error) {
 	var out capacityPlanR902
 	if p == nil || strings.TrimSpace(backendID) == "" {
 		return out, fmt.Errorf("backend id is empty")
@@ -78,9 +73,8 @@ func (p *Proxy) capacityPlanForBackendR902(backendID, model string, lease bool, 
 	if !ok {
 		return out, fmt.Errorf("backend %q not found or has no reachable endpoint", backendID)
 	}
-	allowStale := len(allowLastKnown) > 0 && allowLastKnown[0]
 	body, err := json.Marshal(map[string]interface{}{
-		"model": model, "lease": lease, "allow_last_known": allowStale,
+		"model": model, "lease": lease, "allow_last_known": allowLastKnown,
 	})
 	if err != nil {
 		return out, err
@@ -138,8 +132,17 @@ func (p *Proxy) capacityPlanForBackendR902(backendID, model string, lease bool, 
 // старый воркер не умеет capacity/plan, возвращает (zero, false). Ошибки
 // свежего контракта (busy/stale) не маскируются: вызывающий должен решить
 // явно, а не откатываться к /api/models.
-func (p *Proxy) capacityPlanOptionalForBackendR902(backendID, model string, lease bool, allowLastKnown ...bool) (capacityPlanR902, bool, error) {
-	plan, err := p.capacityPlanForBackendR902(backendID, model, lease, allowLastKnown...)
+func (p *Proxy) capacityPlanOptionalForBackendR902(backendID, model string, lease bool) (capacityPlanR902, bool, error) {
+	plan, err := p.capacityPlanForBackendR902(backendID, model, lease)
+	return capacityPlanOptionalResultR902(plan, err)
+}
+
+func (p *Proxy) capacityPlanOptionalForReclaimR902(backendID, model string) (capacityPlanR902, bool, error) {
+	plan, err := p.capacityPlanForReclaimR902(backendID, model)
+	return capacityPlanOptionalResultR902(plan, err)
+}
+
+func capacityPlanOptionalResultR902(plan capacityPlanR902, err error) (capacityPlanR902, bool, error) {
 	if err == nil {
 		return plan, true, nil
 	}

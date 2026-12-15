@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -211,6 +212,62 @@ func TestR902_LoadBodyCarriesPlanIDThroughExecution(t *testing.T) {
 	}
 	if got["plan_id"] != "plan-through" {
 		t.Fatalf("plan_id reached worker as %v, want plan-through (body=%v)", got["plan_id"], got)
+	}
+}
+
+func TestR902_LoadRetryDoesNotReuseConsumedPlan(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []map[string]interface{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/models/load", "/api/models/load-with-params":
+			var body map[string]interface{}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			bodies = append(bodies, body)
+			n := len(bodies)
+			mu.Unlock()
+			if n == 1 {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{
+					"error": "model is loading", "loading": true,
+				})
+				return
+			}
+			w.Header().Set("Location", "/api/models/load/progress?model=m")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"status": "loading", "estimatedLoadTimeMs": 100,
+			})
+		case "/api/models":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"models": []map[string]interface{}{{"name": "m", "state": "loaded"}},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	host, port := hostPortOf(t, srv.URL)
+	mm := NewModelManager(nil)
+	res := mm.executeLlamaCppLoad(host, port, "b1", ModelOpRequest{
+		Operation: "load", ModelName: "m", PlanID: "p-retry",
+	})
+	if res == nil || !res.Success {
+		t.Fatalf("retry load failed: %+v", res)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) < 2 {
+		t.Fatalf("load attempts = %d, want >=2", len(bodies))
+	}
+	if bodies[0]["plan_id"] != "p-retry" {
+		t.Fatalf("first attempt plan_id = %v", bodies[0]["plan_id"])
+	}
+	if _, ok := bodies[1]["plan_id"]; ok {
+		t.Fatalf("retry reused consumed plan_id: %v", bodies[1]["plan_id"])
 	}
 }
 

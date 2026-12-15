@@ -182,30 +182,34 @@ func (b *Backend) CachedRemoteDeviceCount() int {
 // сегодняшнюю. Опрос узлов здесь не выполняется НИКОГДА — в этом весь смысл
 // функции (см. MemfitBudgetCached).
 func (b *Backend) cachedRemoteVRAM() (free, total uint64, devices int, fresh bool) {
-	if b == nil {
-		return 0, 0, 0, false
-	}
-	b.rpcDevMu.Lock()
-	defer b.rpcDevMu.Unlock()
-	if b.rpcDevices == nil || b.rpcDevAt.IsZero() {
-		return 0, 0, 0, false
-	}
-	if time.Since(b.rpcDevAt) > rpcDeviceTTL {
-		return 0, 0, 0, false
-	}
-	for _, dev := range b.rpcDevices {
-		if !dev.IsRemote || dev.Type == 0 {
+	return b.cachedRemoteCapacity(false)
+}
+
+// cachedRemoteRAM — R901: удалённая CPU-память из уже собранного снимка.
+func (b *Backend) cachedRemoteRAM() (free, total uint64, devices int, fresh bool) {
+	return b.cachedRemoteCapacity(true)
+}
+
+// remoteCapacityByKind — единственная реализация суммирования удалённой
+// памяти: cpuOnly=false → VRAM-устройства, cpuOnly=true → CPU/RAM.
+func remoteCapacityByKind(devs []bridge.DeviceInfo, cpuOnly bool) (free, total uint64, devices int) {
+	for _, dev := range devs {
+		if !dev.IsRemote {
+			continue
+		}
+		if (dev.Type == 0) != cpuOnly {
 			continue
 		}
 		free += dev.MemoryFree
 		total += dev.MemoryTotal
 		devices++
 	}
-	return free, total, devices, devices > 0
+	return free, total, devices
 }
 
-// cachedRemoteRAM — R901: удалённая CPU-память из уже собранного снимка.
-func (b *Backend) cachedRemoteRAM() (free, total uint64, devices int, fresh bool) {
+// cachedRemoteCapacity — общий путь R132 для VRAM/RAM: снимок только если
+// он свежий, без единого RPC-вызова.
+func (b *Backend) cachedRemoteCapacity(cpuOnly bool) (free, total uint64, devices int, fresh bool) {
 	if b == nil {
 		return 0, 0, 0, false
 	}
@@ -214,14 +218,7 @@ func (b *Backend) cachedRemoteRAM() (free, total uint64, devices int, fresh bool
 	if b.rpcDevices == nil || b.rpcDevAt.IsZero() || time.Since(b.rpcDevAt) > rpcDeviceTTL {
 		return 0, 0, 0, false
 	}
-	for _, dev := range b.rpcDevices {
-		if !dev.IsRemote || dev.Type != 0 {
-			continue
-		}
-		free += dev.MemoryFree
-		total += dev.MemoryTotal
-		devices++
-	}
+	free, total, devices = remoteCapacityByKind(b.rpcDevices, cpuOnly)
 	return free, total, devices, devices > 0
 }
 
@@ -238,66 +235,24 @@ func (b *Backend) cachedRemoteRAM() (free, total uint64, devices int, fresh bool
 // последний УСПЕШНЫЙ замер для ТОГО ЖЕ списка узлов (rpcDevGood, R174). Снимок для
 // другого списка не годится: это была бы память машины, которой в раскладке нет.
 func (b *Backend) lastKnownRemoteVRAM(servers []string) (free, total uint64, nodes int, age time.Duration) {
-	if b == nil {
-		return 0, 0, 0, 0
-	}
-	b.rpcDevMu.Lock()
-	defer b.rpcDevMu.Unlock()
-
-	sumRemote := func(devs []bridge.DeviceInfo) (f, t uint64, n int) {
-		for _, dev := range devs {
-			if !dev.IsRemote || dev.Type == 0 {
-				continue
-			}
-			f += dev.MemoryFree
-			t += dev.MemoryTotal
-			n++
-		}
-		return f, t, n
-	}
-
-	if f, t, n := sumRemote(b.rpcDevices); n > 0 {
-		snapshotAge := time.Duration(0)
-		if !b.rpcDevAt.IsZero() {
-			snapshotAge = time.Since(b.rpcDevAt)
-			if snapshotAge < 0 {
-				snapshotAge = 0
-			}
-		}
-		return f, t, n, snapshotAge
-	}
-
-	good, goodAge, ok := b.lastGoodRPCSnapshotLocked(servers)
-	if !ok {
-		return 0, 0, 0, 0
-	}
-	if f, t, n := sumRemote(good); n > 0 {
-		return f, t, n, goodAge
-	}
-	return 0, 0, 0, 0
+	return b.lastKnownRemoteCapacity(servers, false)
 }
 
 // lastKnownRemoteRAM — R902: последний известный вклад удалённой CPU/RAM.
 // Симметрично lastKnownRemoteVRAM: не выдаём историю за текущую ёмкость, но
 // сохраняем её для планирования в занятом состоянии и для UI.
 func (b *Backend) lastKnownRemoteRAM(servers []string) (free, total uint64, nodes int, age time.Duration) {
+	return b.lastKnownRemoteCapacity(servers, true)
+}
+
+func (b *Backend) lastKnownRemoteCapacity(servers []string, cpuOnly bool) (free, total uint64, nodes int, age time.Duration) {
 	if b == nil {
 		return 0, 0, 0, 0
 	}
 	b.rpcDevMu.Lock()
 	defer b.rpcDevMu.Unlock()
-	sumRemote := func(devs []bridge.DeviceInfo) (f, t uint64, n int) {
-		for _, dev := range devs {
-			if !dev.IsRemote || dev.Type != 0 {
-				continue
-			}
-			f += dev.MemoryFree
-			t += dev.MemoryTotal
-			n++
-		}
-		return f, t, n
-	}
-	if f, t, n := sumRemote(b.rpcDevices); n > 0 {
+
+	if f, t, n := remoteCapacityByKind(b.rpcDevices, cpuOnly); n > 0 {
 		snapshotAge := time.Duration(0)
 		if !b.rpcDevAt.IsZero() {
 			snapshotAge = time.Since(b.rpcDevAt)
@@ -307,11 +262,12 @@ func (b *Backend) lastKnownRemoteRAM(servers []string) (free, total uint64, node
 		}
 		return f, t, n, snapshotAge
 	}
+
 	good, goodAge, ok := b.lastGoodRPCSnapshotLocked(servers)
 	if !ok {
 		return 0, 0, 0, 0
 	}
-	if f, t, n := sumRemote(good); n > 0 {
+	if f, t, n := remoteCapacityByKind(good, cpuOnly); n > 0 {
 		return f, t, n, goodAge
 	}
 	return 0, 0, 0, 0
@@ -581,7 +537,6 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 					"reason", why, "age_sec", int(age.Seconds()),
 					"servers", key)
 			}
-			b.rpcPeerManifests = b.rpcGoodManifests
 			b.rpcDevMeta = b.rpcGoodMeta
 			b.setRPCSnapshotLocked(good, "last-known")
 			return b.rpcDevices
@@ -589,7 +544,6 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		snapshot := bridge.CollectDevices(bridge.ModelConfig{
 			SplitMode: b.cfg.DefaultSplitMode,
 		})
-		b.rpcPeerManifests = nil
 		b.rpcDevMeta = rpcSnapshotMetaR902{Classification: "none"}
 		b.setRPCSnapshotLocked(snapshot, "local-busy")
 		if logger.Get() != nil && (b.rpcWarnAt.IsZero() || time.Since(b.rpcWarnAt) >= rpcDeviceTTL) {
@@ -622,7 +576,6 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		snapshot := bridge.CollectDevices(bridge.ModelConfig{
 			SplitMode: b.cfg.DefaultSplitMode,
 		})
-		b.rpcPeerManifests = nil
 		b.rpcDevMeta = rpcSnapshotMetaR902{Classification: "none"}
 		b.setRPCSnapshotLocked(snapshot, "local-unreachable")
 		return snapshot
@@ -647,16 +600,14 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 	}, servers)
 	// R901/R902: RPC-протокол не сообщает CPU/GPU; донорский worker отдаёт
 	// control-plane манифест устройств. Меняем Type только в планировочном
-	// снимке, не трогая тип устройства внутри llama.cpp. Манифесты сохраняем и
-	// для детектора stale RPC-реестра.
-	var manifests map[string][]string
+	// снимке, не трогая тип устройства внутри llama.cpp. Метаданные
+	// manifest↔device фиксируем здесь же для детектора stale RPC-реестра.
 	manifestStatus := rpcSnapshotMetaR902{Classification: "none"}
 	if !skipped {
-		snapshot, manifests, manifestStatus = b.applyRPCPeerManifestsR902(snapshot)
+		snapshot, manifestStatus = b.applyRPCPeerManifestsR902(snapshot)
 	} else {
 		manifestStatus = rpcManifestStatusR902(snapshot, nil)
 	}
-	b.rpcPeerManifests = manifests
 	b.rpcDevMeta = manifestStatus
 	source := "fresh"
 	if skipped {
@@ -673,7 +624,6 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		b.rpcDevGood = snapshot
 		b.rpcDevGoodAt = time.Now()
 		b.rpcDevGoodKey = strings.Join(servers, ",")
-		b.rpcGoodManifests = manifests
 		b.rpcGoodMeta = manifestStatus
 	}
 	return snapshot
@@ -685,28 +635,12 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 // удалённые устройства складывались в VRAM; при подключении CPU это завышало бы
 // GPU-бюджет и скрывало реальную RAM.
 func (b *Backend) remoteVRAMBytes() (free, total uint64, devices int) {
-	for _, dev := range rpcSnapshotForTest(b) {
-		if !dev.IsRemote || dev.Type == 0 {
-			continue
-		}
-		free += dev.MemoryFree
-		total += dev.MemoryTotal
-		devices++
-	}
-	return free, total, devices
+	return remoteCapacityByKind(rpcSnapshotForTest(b), false)
 }
 
 // remoteRAMBytes — удалённая CPU-память доноров, отдельно от VRAM.
 func (b *Backend) remoteRAMBytes() (free, total uint64, devices int) {
-	for _, dev := range rpcSnapshotForTest(b) {
-		if !dev.IsRemote || dev.Type != 0 {
-			continue
-		}
-		free += dev.MemoryFree
-		total += dev.MemoryTotal
-		devices++
-	}
-	return free, total, devices
+	return remoteCapacityByKind(rpcSnapshotForTest(b), true)
 }
 
 // remoteDevices — только удалённые устройства из снимка (для tensor_split).

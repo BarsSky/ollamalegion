@@ -37,7 +37,7 @@ func (p *Proxy) reclaimIdleModelsForLoadR901(backendID, modelName string, b *typ
 	// R902: reclaim — тоже решение о загрузке. Берём свежий planning-снимок
 	// (без lease), а к кэшу /api/models откатываемся только для RPC-off/старого
 	// локального воркера.
-	plan, planOK, planErr := p.capacityPlanOptionalForBackendR902(backendID, modelName, false, true)
+	plan, planOK, planErr := p.capacityPlanOptionalForReclaimR902(backendID, modelName)
 	if planErr != nil {
 		return
 	}
@@ -91,7 +91,7 @@ func (p *Proxy) reclaimIdleModelsForLoadR901(backendID, modelName string, b *typ
 		}
 		// Пересчитываем только после успешного unload: воркер мог вернуть 409
 		// (активные запросы) или 404 (уже выгружена).
-		if c2, err := p.capacityPlanForBackendR902(backendID, modelName, false, true); err == nil {
+		if c2, err := p.capacityPlanForReclaimR902(backendID, modelName); err == nil {
 			vramFree = c2.AvailableVRAMMB
 			if c2.VRAMLayoutFreeMB > vramFree {
 				vramFree = c2.VRAMLayoutFreeMB

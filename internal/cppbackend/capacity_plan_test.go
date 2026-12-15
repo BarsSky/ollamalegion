@@ -59,7 +59,7 @@ func TestR902_RegistryStaleDetected(t *testing.T) {
 	}
 	b.rpcDevMu.Unlock()
 
-	meta := b.capacityPlanSnapshotMetaR902([]string{"192.0.2.10:50052"})
+	meta := b.capacityPlanSnapshotMetaR902()
 	if !meta.RegistryStale || meta.RegistryExpected != 2 || meta.RegistryActual != 1 {
 		t.Fatalf("stale registry not detected: %+v", meta)
 	}
@@ -73,7 +73,6 @@ func TestR902_FreshPlanUsesRemoteRAMAndManifest(t *testing.T) {
 			{Name: "RPC1", IsRemote: true, Type: 0, MemoryFree: 3000 << 20, MemoryTotal: 4000 << 20},
 		}
 		bb.rpcDevMu.Lock()
-		bb.rpcPeerManifests = map[string][]string{"192.0.2.10:50052": {"CUDA0", "CPU"}}
 		bb.rpcDevMeta = rpcSnapshotMetaR902{Classification: "manifest", Expected: 2, Actual: 2, Peers: 1}
 		bb.setRPCSnapshotLocked(devs, "fresh")
 		bb.rpcDevMu.Unlock()
@@ -132,7 +131,6 @@ func TestR902_PlanRejectsStaleRegistry(t *testing.T) {
 	rpcSnapshotForTest = func(bb *Backend) []bridge.DeviceInfo {
 		devs := []bridge.DeviceInfo{{Name: "RPC0", IsRemote: true, Type: 1, MemoryFree: 7 << 30, MemoryTotal: 8 << 30}}
 		bb.rpcDevMu.Lock()
-		bb.rpcPeerManifests = map[string][]string{"192.0.2.10:50052": {"CUDA0", "CPU"}}
 		bb.rpcDevMeta = rpcSnapshotMetaR902{Classification: "manifest-mismatch", Expected: 2, Actual: 1, Peers: 1, Stale: true}
 		bb.setRPCSnapshotLocked(devs, "fresh")
 		bb.rpcDevMu.Unlock()
@@ -164,8 +162,8 @@ func TestR902_BusyPlanReturnsBusyNotStale(t *testing.T) {
 	if !IsCapacityPlanCodeR902(err, CapacityPlanCodeBusy) {
 		t.Fatalf("error = %v, want %s", err, CapacityPlanCodeBusy)
 	}
-	if _, err := b.BuildCapacityPlanR902("m", true, true); !IsCapacityPlanCodeR902(err, CapacityPlanCodeBusy) {
-		t.Fatalf("lease=true with allow_last_known must still reject busy: %v", err)
+	if _, err := b.BuildReclaimCapacityPlanR902("m"); !IsCapacityPlanCodeR902(err, CapacityPlanCodeBusy) {
+		t.Fatalf("reclaim without last-known must still reject busy: %v", err)
 	}
 }
 
@@ -201,7 +199,7 @@ func TestR902_AllowLastKnownForReclaimWhileBusy(t *testing.T) {
 	b.rpcGoodMeta = rpcSnapshotMetaR902{Classification: "manifest", Expected: 2, Actual: 2, Peers: 1}
 	b.rpcDevMu.Unlock()
 
-	ev, err := b.BuildCapacityPlanR902("new-model", false, true)
+	ev, err := b.BuildReclaimCapacityPlanR902("new-model")
 	if err != nil {
 		t.Fatalf("reclaim plan with allow_last_known: %v", err)
 	}

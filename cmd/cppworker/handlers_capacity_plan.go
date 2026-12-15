@@ -46,18 +46,17 @@ func handleCapacityPlanR902(w http.ResponseWriter, r *http.Request) {
 	if req.AllowLastKnown != nil {
 		allowLastKnown = *req.AllowLastKnown
 	}
-	ev, err := backend.BuildCapacityPlanR902(req.Model, lease, allowLastKnown)
+	var ev cppbackend.CapacityPlanEvidenceR902
+	var err error
+	if allowLastKnown && !lease {
+		ev, err = backend.BuildReclaimCapacityPlanR902(req.Model)
+	} else {
+		ev, err = backend.BuildCapacityPlanR902(req.Model, lease)
+	}
 	if err != nil {
 		var ce *cppbackend.CapacityPlanErrorR902
 		if errors.As(err, &ce) {
-			resp := map[string]interface{}{
-				"error": ce.Message,
-				"code":  ce.Code,
-			}
-			if ce.RetryAfterSec > 0 {
-				resp["retry_after_sec"] = ce.RetryAfterSec
-			}
-			writeJSON(w, http.StatusConflict, resp)
+			writeCapacityPlanErrorR902(w, err)
 			return
 		}
 		writeError(w, http.StatusInternalServerError, err.Error())

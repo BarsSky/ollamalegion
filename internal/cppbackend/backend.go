@@ -206,13 +206,9 @@ type Backend struct {
 	rpcDevKey string
 	// R902: поколение снимка и его происхождение. Планировочный lease
 	// проверяет, что между plan и load снимок не пересобирался под другим
-	// составом/значениями. rpcPeerManifests — последний известный манифест
-	// устройств доноров; по нему детектируется stale RPC-реестр llama.cpp
-	// (например, мастер видит 1 устройство, а донор уже отдаёт CUDA0+CPU).
-	rpcSnapshotSeq   uint64
-	rpcDevSource     string
-	rpcPeerManifests map[string][]string
-	rpcGoodManifests map[string][]string
+	// составом/значениями.
+	rpcSnapshotSeq uint64
+	rpcDevSource   string
 	// R902: метаданные манифеста фиксируются в момент сборки снимка. Позже
 	// C-карта endpoint'ов может быть сброшена (начало загрузки), поэтому
 	// пересчитывать manifest↔device по ней нельзя — это давало ложный stale.

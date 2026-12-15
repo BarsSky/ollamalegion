@@ -200,26 +200,26 @@ func (p *Proxy) loadFitRefusal(backendID, modelName, host string, port int, toke
 	// planning-снимок, а не кэш /api/models. Для старого воркера без
 	// capacity/plan RPC-бэкенд не проверяем вовсе: пусть решает воркер на
 	// пути загрузки, а не устаревшие нули.
-	plan, planOK, planErr := p.capacityPlanOptionalForBackendR902(backendID, modelName, false)
-	if p.GetBackend(backendID) == nil {
-		// Юнит-тесты/незарегистрированный бэкенд: старого пути capacityForLoad
-		// достаточно, RPC-решение по кэшу всё равно не принимаем.
-		planOK, planErr = false, nil
-	}
-	if planErr != nil {
-		return false, ""
-	}
 	var cap workerCapacity
 	var ok bool
-	if planOK {
-		if !plan.Fresh {
-			// last-known под занятостью: не делаем терминальный отказ по
-			// устаревшей картине; загрузчик проверит фактическую ёмкость.
+	if p.GetBackend(backendID) != nil {
+		plan, planOK, planErr := p.capacityPlanOptionalForBackendR902(backendID, modelName, false)
+		if planErr != nil {
 			return false, ""
 		}
-		cap = plan.workerCapacity
-		ok = true
-	} else {
+		if planOK {
+			if !plan.Fresh {
+				// last-known под занятостью: не делаем терминальный отказ по
+				// устаревшей картине; загрузчик проверит фактическую ёмкость.
+				return false, ""
+			}
+			cap = plan.workerCapacity
+			ok = true
+		}
+	}
+	if !ok {
+		// Старый воркер/незарегистрированный бэкенд: fallback на /api/models
+		// только для RPC-off. RPC-решение по кэшу не принимаем.
 		cap, ok = p.capacityForLoad(host, port, token)
 		if !ok {
 			return false, ""

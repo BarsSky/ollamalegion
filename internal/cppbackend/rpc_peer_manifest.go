@@ -81,12 +81,6 @@ func (b *Backend) rpcPeerManifestR901(endpoint string) ([]string, bool) {
 	return out, len(out) > 0
 }
 
-// applyRPCPeerManifestsR901 — совместимая обёртка: вернуть только снимок.
-func (b *Backend) applyRPCPeerManifestsR901(snapshot []bridge.DeviceInfo) []bridge.DeviceInfo {
-	out, _, _ := b.applyRPCPeerManifestsR902(snapshot)
-	return out
-}
-
 // rpcManifestStatusR902 — зафиксировать manifest↔device сверку прямо в момент
 // сборки снимка. bridge endpoint-карта позднее сбрасывается началом загрузки,
 // поэтому нельзя пересчитывать это при чтении метаданных.
@@ -121,12 +115,12 @@ func rpcManifestStatusR902(snapshot []bridge.DeviceInfo, manifests map[string][]
 }
 
 // applyRPCPeerManifestsR902 — запросить манифесты для удалённых устройств
-// снимка, применить классификацию и вернуть манифесты/метаданные для детектора
-// stale RPC-реестра. Снимок уже собран C-мостом; endpoint каждого
-// RPC-устройства известен по bridge_rpc_map.
-func (b *Backend) applyRPCPeerManifestsR902(snapshot []bridge.DeviceInfo) ([]bridge.DeviceInfo, map[string][]string, rpcSnapshotMetaR902) {
+// снимка, применить классификацию и вернуть метаданные для детектора stale
+// RPC-реестра. Снимок уже собран C-мостом; endpoint каждого RPC-устройства
+// известен по bridge_rpc_map.
+func (b *Backend) applyRPCPeerManifestsR902(snapshot []bridge.DeviceInfo) ([]bridge.DeviceInfo, rpcSnapshotMetaR902) {
 	if b == nil || len(snapshot) == 0 || b.cfg.RPCPeerHTTPPort <= 0 {
-		return snapshot, nil, rpcManifestStatusR902(snapshot, nil)
+		return snapshot, rpcManifestStatusR902(snapshot, nil)
 	}
 	manifests := make(map[string][]string)
 	seen := make(map[string]bool)
@@ -148,7 +142,7 @@ func (b *Backend) applyRPCPeerManifestsR902(snapshot []bridge.DeviceInfo) ([]bri
 	}
 	status := rpcManifestStatusR902(snapshot, manifests)
 	if len(manifests) == 0 {
-		return snapshot, manifests, status
+		return snapshot, status
 	}
 	out := applyRPCDeviceKindsR901(snapshot, manifests, bridge.RPCEndpointForDeviceR901)
 	if logger.Get() != nil {
@@ -166,7 +160,7 @@ func (b *Backend) applyRPCPeerManifestsR902(snapshot []bridge.DeviceInfo) ([]bri
 			"rpc_remote_ram_devices", cpu,
 			"peers_with_manifest", len(manifests))
 	}
-	return out, manifests, status
+	return out, status
 }
 
 // applyRPCDeviceKindsR901 — чистая функция классификации: только планировочный

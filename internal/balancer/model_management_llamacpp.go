@@ -228,6 +228,25 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 			Error:     fmt.Sprintf("failed to marshal request body: %v", err),
 		}
 	}
+	// R902: plan_id одноразовый. Повтор POST (например, 503 «model is loading»)
+	// не должен отправлять уже сожжённый lease: иначе воркер ответит
+	// capacity_plan_stale вместо повторной попытки. Начиная со второй попытки
+	// загрузка идёт без plan_id — воркер сам обновит MemfitBudget.
+	retryJSONBody := jsonBody
+	if req.PlanID != "" {
+		retryReq := req
+		retryReq.PlanID = ""
+		retryJSONBody, err = json.Marshal(buildLlamaCppLoadBody(retryReq, overrideTensors, overrideTensorBufts, useLoadWithParams))
+		if err != nil {
+			return &ModelOpResult{
+				Success:   false,
+				Operation: req.Operation,
+				ModelName: req.ModelName,
+				BackendID: backendID,
+				Error:     fmt.Sprintf("failed to marshal retry request body: %v", err),
+			}
+		}
+	}
 
 	// R83/v67 (2026-10-02): без капа по умолчанию.
 	//
@@ -248,7 +267,11 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	}
 
 	for attempt := 0; attempt < llamaCppLoadMaxRetries; attempt++ {
-		httpReq, reqErr := http.NewRequest("POST", url, bytes.NewReader(jsonBody))
+		attemptBody := jsonBody
+		if attempt > 0 {
+			attemptBody = retryJSONBody
+		}
+		httpReq, reqErr := http.NewRequest("POST", url, bytes.NewReader(attemptBody))
 		if reqErr != nil {
 			return &ModelOpResult{
 				Success:   false,

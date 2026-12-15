@@ -54,7 +54,6 @@ func IsCapacityPlanCodeR902(err error, code string) bool {
 type capacityPlanLeaseR902 struct {
 	ID            string
 	Model         string
-	CreatedAt     time.Time
 	ExpiresAt     time.Time
 	SnapshotSeq   uint64
 	CapacityEpoch uint64
@@ -64,7 +63,6 @@ type capacityPlanLeaseR902 struct {
 // Layout принадлежат одному снимку; HTTP-слой сериализует их в поля, которые
 // уже понимает балансер, плюс метаданные происхождения/lease.
 type CapacityPlanEvidenceR902 struct {
-	Model  string
 	PlanID string
 
 	Fresh          bool
@@ -84,21 +82,27 @@ type CapacityPlanEvidenceR902 struct {
 	Layout LayoutBreakdown
 }
 
-// BuildCapacityPlanR902 собирает planning-снимок.
+// BuildCapacityPlanR902 собирает свежий planning-снимок.
 //
 // lease=true создаёт одноразовый план для последующей загрузки; lease=false
-// используется предпроверками (reclaim/fit), которым нужен только ответ и
-// которые не собираются передавать plan_id.
-//
-// allowLastKnown=true разрешён только для вспомогательной очистки (reclaim):
-// когда раскладка занята, живой замер RPC невозможен, но выгрузить idle-копии
-// всё равно нужно. Такой ответ явно помечен Fresh=false/Source=last-known, а
-// решающие пути (R900, loadFit, lease=true) его не принимают.
-func (b *Backend) BuildCapacityPlanR902(model string, lease bool, allowLastKnown ...bool) (CapacityPlanEvidenceR902, error) {
-	// Last-known не может быть lease-планом: иначе он стал бы разрешением на
-	// загрузку по устаревшей ёмкости. Разрешён только вспомогательный ответ
-	// (lease=false) для reclaim.
-	allowStale := len(allowLastKnown) > 0 && allowLastKnown[0] && !lease
+// используется предпроверками (fit/reclaim), которым нужен только ответ и
+// которые не собираются передавать plan_id. Last-known здесь запрещён
+// всегда: для вспомогательной очистки есть отдельный BuildReclaimCapacityPlanR902.
+func (b *Backend) BuildCapacityPlanR902(model string, lease bool) (CapacityPlanEvidenceR902, error) {
+	return b.buildCapacityPlanR902(model, lease, false)
+}
+
+// BuildReclaimCapacityPlanR902 — единственная дверь для last-known. Она
+// используется только reclaim'ом idle-моделей: при занятой раскладке живой
+// замер RPC невозможен, но выгрузить idle-копии всё равно нужно. Ответ всегда
+// lease=false, Fresh=false/Source=last-known; загрузочный lease отсюда получить
+// нельзя.
+func (b *Backend) BuildReclaimCapacityPlanR902(model string) (CapacityPlanEvidenceR902, error) {
+	return b.buildCapacityPlanR902(model, false, true)
+}
+
+func (b *Backend) buildCapacityPlanR902(model string, lease, allowLastKnown bool) (CapacityPlanEvidenceR902, error) {
+	allowStale := allowLastKnown && !lease
 	var out CapacityPlanEvidenceR902
 	if b == nil {
 		return out, &CapacityPlanErrorR902{Code: CapacityPlanCodeBusy, Message: "backend is not initialized"}
@@ -166,7 +170,7 @@ func (b *Backend) BuildCapacityPlanR902(model string, lease bool, allowLastKnown
 			layout.Known = true
 		}
 	}
-	meta := b.capacityPlanSnapshotMetaR902(servers)
+	meta := b.capacityPlanSnapshotMetaR902()
 
 	// Разные ответы /api/models и планировочного пути запрещены: если RPC
 	// настроен, а манифест донора говорит о другом числе устройств, чем видит
@@ -189,7 +193,6 @@ func (b *Backend) BuildCapacityPlanR902(model string, lease bool, allowLastKnown
 	}
 
 	out = CapacityPlanEvidenceR902{
-		Model:                model,
 		Fresh:                true,
 		Source:               "local",
 		SnapshotAgeSec:       int64(meta.Age.Seconds()),
@@ -225,7 +228,6 @@ func (b *Backend) BuildCapacityPlanR902(model string, lease bool, allowLastKnown
 		b.activeCapacityPlan = &capacityPlanLeaseR902{
 			ID:            id,
 			Model:         normalizeCapacityPlanModelR902(model),
-			CreatedAt:     now,
 			ExpiresAt:     expires,
 			SnapshotSeq:   out.SnapshotSeq,
 			CapacityEpoch: out.CapacityEpoch,
@@ -271,7 +273,7 @@ func (b *Backend) ValidateAndConsumeCapacityPlanR902(planID, model string) error
 		return &CapacityPlanErrorR902{Code: "capacity_plan_model_mismatch", Message: "capacity plan was issued for another model"}
 	}
 
-	meta := b.capacityPlanSnapshotMetaR902(b.ActiveRPCServers())
+	meta := b.capacityPlanSnapshotMetaR902()
 	if meta.RegistryStale {
 		return &CapacityPlanErrorR902{
 			Code: CapacityPlanCodeRegistryStale,
@@ -311,7 +313,7 @@ func (b *Backend) CheckRPCRegistryReadyR902() error {
 	if !b.RPCEnabled() || len(servers) == 0 {
 		return nil
 	}
-	meta := b.capacityPlanSnapshotMetaR902(servers)
+	meta := b.capacityPlanSnapshotMetaR902()
 	if !meta.RegistryStale {
 		return nil
 	}
@@ -391,7 +393,7 @@ func (b *Backend) RPCSnapshotInfoR902() RPCSnapshotInfoR902 {
 	if b == nil {
 		return RPCSnapshotInfoR902{}
 	}
-	meta := b.capacityPlanSnapshotMetaR902(b.ActiveRPCServers())
+	meta := b.capacityPlanSnapshotMetaR902()
 	return RPCSnapshotInfoR902{
 		Age:              meta.Age,
 		Seq:              meta.SnapshotSeq,
@@ -416,7 +418,7 @@ func (b *Backend) LastKnownRPCRAMCapacityR902() (free, total uint64, nodes int, 
 
 // capacityPlanSnapshotMetaR902 читает только уже собранный снимок. Никаких
 // RPC-вызовов: вызывается в том числе из ValidateAndConsume.
-func (b *Backend) capacityPlanSnapshotMetaR902(servers []string) rpcCapacityPlanMetaR902 {
+func (b *Backend) capacityPlanSnapshotMetaR902() rpcCapacityPlanMetaR902 {
 	b.rpcDevMu.Lock()
 	defer b.rpcDevMu.Unlock()
 	meta := rpcCapacityPlanMetaR902{
@@ -452,7 +454,6 @@ func (b *Backend) capacityPlanSnapshotMetaR902(servers []string) rpcCapacityPlan
 			meta.Classification = "none"
 		}
 	}
-	_ = servers // servers kept in signature for future per-server filtering
 	return meta
 }
 

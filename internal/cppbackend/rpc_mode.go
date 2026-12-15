@@ -86,7 +86,6 @@ func (b *Backend) SetRPCConfig(enabled bool, servers []string) {
 	b.rpcDevices = nil
 	b.rpcDevAt = time.Time{}
 	b.rpcDevSource = ""
-	b.rpcPeerManifests = nil
 	b.rpcDevMeta = rpcSnapshotMetaR902{}
 	b.rpcSnapshotSeq++
 	b.rpcDevMu.Unlock()
@@ -152,11 +151,14 @@ func (b *Backend) layoutBusy() (bool, string) {
 		// класс GGML_ABORT, что и опрос во время генерации (R115/R881g).
 		// Поэтому загруженная/загружающаяся модель считается занятостью
 		// раскладки: план и бюджет обязаны брать last-known, а не звонить.
-		if m, err := b.GetModel(name); err == nil && m != nil &&
-			(m.State == StateLoaded || m.State == StateLoading) {
+		m, err := b.GetModel(name)
+		if err != nil || m == nil {
+			continue
+		}
+		if m.State == StateLoaded || m.State == StateLoading {
 			return true, "model_loaded:" + name
 		}
-		if b.activeQueriesFor(name) > 0 {
+		if m.ActiveQueries > 0 {
 			return true, "inference:" + name
 		}
 	}

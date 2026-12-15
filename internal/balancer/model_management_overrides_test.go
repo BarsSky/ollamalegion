@@ -21,11 +21,13 @@ func TestResolveOverrideTensors(t *testing.T) {
 	profiles := map[string]types.LlamaCppModelProfile{
 		"qwen3-a3b": {
 			ContextLength:       16384,
+			Pinned:              true,
 			OverrideTensors:     profileOverride,
 			OverrideTensorBufts: profileBufts,
 		},
 		"gemma-4": {
 			ContextLength: 8192, // no override-tensors
+			Pinned:        true,
 		},
 	}
 
@@ -121,6 +123,7 @@ func TestResolveOverrideTensors_MismatchedExplicitFallbackToProfile(t *testing.T
 	profiles := map[string]types.LlamaCppModelProfile{
 		"qwen3-a3b": {
 			ContextLength:       16384,
+			Pinned:              true,
 			OverrideTensors:     []string{`blk\.\d+\.ffn_.*_exps\.weight`},
 			OverrideTensorBufts: []string{"CPU"},
 		},

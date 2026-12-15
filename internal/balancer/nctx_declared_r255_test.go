@@ -89,7 +89,7 @@ func TestR255_OnlyOneFieldSet(t *testing.T) {
 func TestR255_DeclaredWindowRaisesAutoGrowthCeiling(t *testing.T) {
 	p := &Proxy{config: &types.LoadBalancerConfig{
 		LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
-			"qwen3.8-27b": {ContextLength: 256000, ContextPerSeq: 131072, Parallel: 2},
+			"qwen3.8-27b": {ContextLength: 256000, ContextPerSeq: 131072, Parallel: 2, Pinned: true},
 		},
 	}}
 
@@ -115,7 +115,7 @@ func TestR255_DeclaredWindowRaisesAutoGrowthCeiling(t *testing.T) {
 	}
 
 	// per-seq больше суммарного — потолок берёт большее из двух.
-	p.config.LlamaCppModelProfiles["big"] = types.LlamaCppModelProfile{ContextLength: 0, ContextPerSeq: 98304, Parallel: 2}
+	p.config.LlamaCppModelProfiles["big"] = types.LlamaCppModelProfile{ContextLength: 0, ContextPerSeq: 98304, Parallel: 2, Pinned: true}
 	if got := p.effectiveAutoReloadCeiling("big", 131072); got != 196608 {
 		t.Fatalf("по per-seq = %d, want 196608 (98304 × 2)", got)
 	}

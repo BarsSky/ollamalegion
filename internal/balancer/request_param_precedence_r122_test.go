@@ -23,7 +23,7 @@ func coldProxyWithProfile(t *testing.T, ctxLen int) *Proxy {
 	t.Helper()
 	p := admissionTestProxy(t, 4)
 	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
-		"gemma": {ContextLength: ctxLen},
+		"gemma": {ContextLength: ctxLen, Pinned: true},
 	})
 	return p
 }

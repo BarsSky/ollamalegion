@@ -93,6 +93,7 @@ func TestExecuteLlamaCppLoad_AppliesProfileParamsWhenRequestOmitted(t *testing.T
 			FlashAttn:     boolPtrProfile(true),
 			UseMmap:       boolPtrProfile(false),
 			KVCacheType:   "q4_0",
+			Pinned:        true,
 		},
 	})
 
@@ -173,7 +174,7 @@ func TestExecuteLlamaCppLoad_ProfileMatchedByGGUFName(t *testing.T) {
 	host, port := parseTestHostPort(t, srv.URL)
 
 	mm := newModelManagerWithProfiles(map[string]types.LlamaCppModelProfile{
-		"gemma-4-E4B-it-Q4_K_M": {ContextLength: 32768, NumGPULayers: 20},
+		"gemma-4-E4B-it-Q4_K_M": {ContextLength: 32768, NumGPULayers: 20, Pinned: true},
 	})
 
 	res := mm.executeLlamaCppLoad(host, port, "test-backend", ModelOpRequest{

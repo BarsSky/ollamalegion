@@ -205,7 +205,7 @@ func TestResolveNumCtx_BodyWinsOverProfile(t *testing.T) {
 	p := &Proxy{
 		config: &types.LoadBalancerConfig{
 			LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
-				"gemma-4": {ContextLength: 16384},
+				"gemma-4": {ContextLength: 16384, Pinned: true},
 			},
 			Backends: []types.Backend{
 				{ID: "llama-1", Type: types.BackendTypeLlamaCpp, CppWorkerConfig: &types.LlamaCppConfig{ContextLength: 8192}},
@@ -223,7 +223,7 @@ func TestResolveNumCtx_ProfileWinsOverBackend(t *testing.T) {
 	p := &Proxy{
 		config: &types.LoadBalancerConfig{
 			LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
-				"gemma-4": {ContextLength: 16384},
+				"gemma-4": {ContextLength: 16384, Pinned: true},
 			},
 			Backends: []types.Backend{
 				{ID: "llama-1", Type: types.BackendTypeLlamaCpp, CppWorkerConfig: &types.LlamaCppConfig{ContextLength: 8192}},
@@ -263,7 +263,7 @@ func TestApplyCppCtxHeader_SetsHeaderOnResolved(t *testing.T) {
 	p := &Proxy{
 		config: &types.LoadBalancerConfig{
 			LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
-				"gemma-4": {ContextLength: 16384},
+				"gemma-4": {ContextLength: 16384, Pinned: true},
 			},
 		},
 	}
@@ -289,7 +289,7 @@ func TestApplyCppCtxHeader_BodyWinsHeaders(t *testing.T) {
 	p := &Proxy{
 		config: &types.LoadBalancerConfig{
 			LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
-				"gemma-4": {ContextLength: 16384},
+				"gemma-4": {ContextLength: 16384, Pinned: true},
 			},
 		},
 	}

@@ -23,7 +23,9 @@ func newCeilingTestProxy(t *testing.T, model string, profile *types.LlamaCppMode
 	cfg := &types.LoadBalancerConfig{}
 	p := &Proxy{config: cfg, backends: map[string]*BackendState{}, metricsMgr: NewMetricsManager()}
 	if profile != nil {
-		cfg.LlamaCppModelProfiles = map[string]types.LlamaCppModelProfile{model: *profile}
+		pinned := *profile
+		pinned.Pinned = true
+		cfg.LlamaCppModelProfiles = map[string]types.LlamaCppModelProfile{model: pinned}
 	}
 	p.nctxReload = NewNCtxReloadCoordinator(NCtxReloadConfig{
 		AutoReloadNCtx:    true,

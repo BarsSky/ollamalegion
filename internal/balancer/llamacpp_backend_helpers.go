@@ -1008,6 +1008,23 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				// только VRAM совпадающей loaded/loading-копии — после unload она
 				// освободится; чужая модель остаётся занятой.
 				reclaimMB := cap.reclaimableVRAMMBFor(modelName)
+				if reclaimMB == 0 && lr.proxy.metricsMgr != nil {
+					// /api/models на время reload может уже не перечислять
+					// модель, хотя её VRAM ещё не освобождена. Последний снимок
+					// метрик знает размер той же копии — берём его, чтобы не
+					// планировать 0 GPU-слоёв по «занятой» карте.
+					if lm, ok := lr.proxy.metricsMgr.SnapshotLlamaCppMetrics(backendID); ok && lm != nil {
+						for _, m := range lm.LoadedModels {
+							if m.State != "loaded" && m.State != "loading" {
+								continue
+							}
+							if modelNameMatches(m.Name, modelName) && m.VRAMUsage > 0 {
+								reclaimMB = int64(m.VRAMUsage)
+								break
+							}
+						}
+					}
+				}
 				localVRAMMB := cap.AvailableVRAMMB
 				layoutVRAMMB := cap.VRAMLayoutFreeMB
 				if reclaimMB > 0 {

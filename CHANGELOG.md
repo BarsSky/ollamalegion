@@ -36,6 +36,15 @@ warm-copy (R659 всё ещё только для второй копии), кл
   `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
   принудительное закрытие. Это устраняет расхождение compose и кода.
 
+**R900: вытеснение загруженной модели в CPU при reload (fixed).**
+В `handleReloadModel` auto-offload вызывал `SelectStrategy` с сырым
+`globalEnv.Get()`: VRAM заменяемой копии считалась занятой, стратегия занижала
+`gpuLayers`, после unload модель грузилась с меньшим GPU-планом; при повторных
+сессиях/перезагрузках процесс повторялся. В `/adaptive/strategy` reclaim уже был
+(R83-fix), но reload его не применял. Теперь оба пути используют
+`envWithReloadReclaimR900`: FreeVRAM += VRAM текущей копии, с ограничением по
+TotalVRAM. Добавлен `TestR900_ReloadEnvReclaimsCurrentModel`.
+
 **R900: регрессия auto-load — KV×Slots и лишний partial CPU (fixed).**
 Живой Cline не мог поднять Qwen3.8-9B: `R900: load plan mode=reject`,
 `kv_exact_mb=17952`, `free_ram_mb=15360`, хотя реальный KV при 32768 был 544 MB.

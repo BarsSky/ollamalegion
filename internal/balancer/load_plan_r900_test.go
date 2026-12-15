@@ -95,6 +95,34 @@ func TestR900_PlanFullGPUWhenFits(t *testing.T) {
 	}
 }
 
+func TestR900_ReclaimSameModelVRAMOnReload(t *testing.T) {
+	cap := workerCapacity{
+		AvailableVRAMMB: 1687,
+		TotalVRAMMB:     24576,
+		Models: []workerModelCapacity{{
+			Name: "Qwen3.8-27B-UD-Q4_K_M", State: "loaded",
+			SizeVRAM: 17000 * 1024 * 1024,
+		}},
+	}
+	reclaim := cap.reclaimableVRAMMBFor("Qwen3.8-27B-UD-Q4_K_M")
+	if reclaim != 17000 {
+		t.Fatalf("reclaim=%d MB, ожидалось 17000 (VRAM текущей копии)", reclaim)
+	}
+	if got := cap.reclaimableVRAMMBFor("other-model"); got != 0 {
+		t.Fatalf("чужая модель ошибочно вернулась в бюджет: %d MB", got)
+	}
+	// Живой кейс 07:29:54: free=1687, RAM=96256; без reclaim план дал
+	// gpu_layers=0 (вся модель в RAM), с reclaim должен оставить GPU-слои.
+	without, ok := planLoadR900WithKV(15701*1024*1024, 65, 1687, 96256, 131072, 4352)
+	if !ok || without.GPULayers != 0 {
+		t.Fatalf("без reclaim ожидался partial 0, получено mode=%s layers=%d", without.Mode, without.GPULayers)
+	}
+	with, ok := planLoadR900WithKV(15701*1024*1024, 65, 1687+reclaim, 96256, 131072, 4352)
+	if !ok || with.GPULayers <= 0 {
+		t.Fatalf("с reclaim всё ещё 0 GPU-слоёв: mode=%s", with.Mode)
+	}
+}
+
 func TestR900_PlanRejectsWithoutRAM(t *testing.T) {
 	plan, ok := planLoadR900(35*gib, 80, 20441, 1000, 8192)
 	if !ok || plan.Mode != loadPlanReject {

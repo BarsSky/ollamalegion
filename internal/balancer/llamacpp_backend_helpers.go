@@ -1000,16 +1000,38 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 					ready, notReady := lr.proxy.filterReadyDonorsR900(cap.RPCServersActive, nil)
 					rpcReady = len(notReady) == 0 && len(ready) > 0
 				}
+				// R900 reload race: /api/models отдаёт свободную VRAM уже БЕЗ
+				// текущей копии модели, а rebalance/auto-load во время reload
+				// может планировать ту же модель. Без reclaim план видел
+				// «остаток карты» и выбирал 0 слоёв (живой лог: A10-126
+				// free_vram=1687 → gpu_layers=0, RAM 96 GB). Возвращаем в бюджет
+				// только VRAM совпадающей loaded/loading-копии — после unload она
+				// освободится; чужая модель остаётся занятой.
+				reclaimMB := cap.reclaimableVRAMMBFor(modelName)
+				localVRAMMB := cap.AvailableVRAMMB
+				layoutVRAMMB := cap.VRAMLayoutFreeMB
+				if reclaimMB > 0 {
+					localVRAMMB += reclaimMB
+					if cap.TotalVRAMMB > 0 && localVRAMMB > cap.TotalVRAMMB {
+						localVRAMMB = cap.TotalVRAMMB
+					}
+					if layoutVRAMMB > 0 {
+						layoutVRAMMB += reclaimMB
+						if cap.VRAMLayoutTotalMB > 0 && layoutVRAMMB > cap.VRAMLayoutTotalMB {
+							layoutVRAMMB = cap.VRAMLayoutTotalMB
+						}
+					}
+				}
 				if layersOK {
 					var plan loadPlanR900
 					var planned bool
 					if kvMB > 0 {
 						plan, planned = planLoadR900WithLayoutKV(
-							size, layers, cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB,
+							size, layers, localVRAMMB, layoutVRAMMB,
 							cap.AvailableRAMMB, ctxForPlan, kvMB, rpcReady)
 					} else {
 						plan, planned = planLoadR900WithLayout(
-							size, layers, cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB,
+							size, layers, localVRAMMB, layoutVRAMMB,
 							cap.AvailableRAMMB, ctxForPlan, rpcReady)
 					}
 					if planned {
@@ -1020,6 +1042,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"ctx", ctxForPlan, "parallel", parallel,
 							"kv_exact_mb", kvMB, "kv_margin_mb", plan.KVMarginMB,
 							"gpu_weights_mb", plan.GPUWeightsMB, "cpu_weights_mb", plan.CPUWeightsMB,
+							"reclaim_vram_mb", reclaimMB,
 							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,
 							"capacity_source", snap.Source,
 							"reason", plan.Reason)

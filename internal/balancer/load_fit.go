@@ -37,19 +37,56 @@ const loadFitProbeTimeout = 2500 * time.Millisecond
 
 // workerCapacity — то, что нам нужно из /api/models про свободную память.
 type workerCapacity struct {
-	AvailableRAMMB     int64    `json:"available_ram_mb"`
-	AvailableVRAMMB    int64    `json:"available_vram_mb"`
-	TotalRAMMB         int64    `json:"total_ram_mb"`
-	TotalVRAMMB        int64    `json:"total_vram_mb"`
-	VRAMLayoutFreeMB   int64    `json:"vram_layout_free_mb"`
-	VRAMLocalFreeMB    int64    `json:"vram_local_free_mb"`
-	VRAMRemoteFreeMB   int64    `json:"vram_remote_free_mb"`
-	VRAMRemoteNodes    int64    `json:"vram_remote_nodes"`
-	VRAMLayoutTotalMB  int64    `json:"vram_layout_total_mb"`
-	RPCEnabled         bool     `json:"rpc_enabled"`
-	RPCServersActive   []string `json:"rpc_servers_active"`
-	AvailableRAMKnown  bool     `json:"-"`
-	AvailableVRAMKnown bool     `json:"-"`
+	Models             []workerModelCapacity `json:"models"`
+	AvailableRAMMB     int64                 `json:"available_ram_mb"`
+	AvailableVRAMMB    int64                 `json:"available_vram_mb"`
+	TotalRAMMB         int64                 `json:"total_ram_mb"`
+	TotalVRAMMB        int64                 `json:"total_vram_mb"`
+	VRAMLayoutFreeMB   int64                 `json:"vram_layout_free_mb"`
+	VRAMLocalFreeMB    int64                 `json:"vram_local_free_mb"`
+	VRAMRemoteFreeMB   int64                 `json:"vram_remote_free_mb"`
+	VRAMRemoteNodes    int64                 `json:"vram_remote_nodes"`
+	VRAMLayoutTotalMB  int64                 `json:"vram_layout_total_mb"`
+	RPCEnabled         bool                  `json:"rpc_enabled"`
+	RPCServersActive   []string              `json:"rpc_servers_active"`
+	AvailableRAMKnown  bool                  `json:"-"`
+	AvailableVRAMKnown bool                  `json:"-"`
+}
+
+// workerModelCapacity — минимальная запись /api/models для reclaim при
+// перезагрузке той же модели. Размер уже занятой копии не надо считать
+// «чужим»: после unload он вернётся в бюджет (R900 reload race).
+type workerModelCapacity struct {
+	Name      string `json:"name"`
+	State     string `json:"state"`
+	SizeVRAM  uint64 `json:"size_vram"`
+	VRAMUsage uint64 `json:"vram_usage"`
+}
+
+// reclaimableVRAMMBFor — VRAM, которую освободит unload текущей копии модели
+// name. Только loaded/loading и только при совпадении имени: чужую модель
+// возвращать в бюджет нельзя.
+func (c workerCapacity) reclaimableVRAMMBFor(modelName string) int64 {
+	if strings.TrimSpace(modelName) == "" {
+		return 0
+	}
+	for _, m := range c.Models {
+		if !modelNameMatches(m.Name, modelName) {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(m.State)) {
+		case "loaded", "loading":
+		default:
+			continue
+		}
+		if m.SizeVRAM > 0 {
+			return int64(m.SizeVRAM / (1024 * 1024))
+		}
+		if m.VRAMUsage > 0 {
+			return int64(m.VRAMUsage)
+		}
+	}
+	return 0
 }
 
 // capacityForLoad — свободная память бэкенда по его же /api/models.

@@ -71,7 +71,7 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	if prof, ok := mm.profileForLoad(req.ModelName); ok && prof.Pinned {
 		// Отдельная копия под параметры клиента: pinned-копия уже живёт на
 		// другом узле, поэтому на этом узле pinned-профиль не перебивает запрос.
-		if !mm.proxy.hasLoadedPinnedCopyElsewhereR901(req.ModelName, backendID) {
+		if mm.proxy == nil || !mm.proxy.hasLoadedPinnedCopyElsewhereR901(req.ModelName, backendID) {
 			applyPinnedProfile = true
 			provenance.observe(LoadSourceProfile, func() { applyPinnedProfileLoadParamsR901(&req, prof) })
 		}

@@ -537,6 +537,10 @@ const rpcLayoutFreezeMaxR870 = 30 * time.Minute
 // rpcLayoutDeferredReasonR870 — текст причины для API/WebUI.
 const rpcLayoutDeferredReasonR870 = "смена раскладки отложена: на узле грузится модель (R870)"
 
+// R901: загруженная модель держит RPC-сессии донора; смена состава под ней
+// гарантированно ломает inference и приводит к watchdog-unload.
+const rpcLayoutDeferredLoadedReasonR901 = "смена раскладки отложена: на узле загружена модель (R901)"
+
 // layoutActualFactsR870 — факт раскладки из метрик: что включено и сколько слоёв
 // на локальных GPU, на узлах раскладки и на CPU.
 //
@@ -677,6 +681,67 @@ func (p *Proxy) backendLoadInProgressR870(b *types.Backend) (loading bool, known
 	return probe(b)
 }
 
+// backendModelOccupancyR870 — R901: различает loading и loaded. Пока модель
+// загружена, менять rpcServers нельзя: занятые rpc-server'ы доноров не
+// принимают TCP-пробу, а llama.cpp держит старый набор устройств.
+func (p *Proxy) backendModelOccupancyR870(b *types.Backend) (loading, loaded, known bool) {
+	p.mu.RLock()
+	probe := p.rpcOccupancyProbe
+	legacy := p.rpcLoadProbe
+	p.mu.RUnlock()
+	if probe != nil {
+		return probe(b)
+	}
+	if legacy != nil {
+		// Тесты R870 подменяют только loading-пробу; сохраняем их контракт.
+		loading, known = legacy(b)
+		return loading, false, known
+	}
+	return probeBackendOccupancyR870(b)
+}
+
+// probeBackendOccupancyR870 — живое состояние моделей на узле.
+func probeBackendOccupancyR870(b *types.Backend) (loading, loaded, known bool) {
+	if b == nil || strings.TrimSpace(b.Host) == "" || b.CppWorkerPort <= 0 {
+		return false, false, false
+	}
+	url := fmt.Sprintf("http://%s:%d/api/models", b.Host, b.CppWorkerPort)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return false, false, false
+	}
+	if b.CppWorkerApiToken != "" {
+		req.Header.Set("X-API-Token", b.CppWorkerApiToken)
+	}
+	client := &http.Client{Timeout: 2500 * time.Millisecond}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, false, false
+	}
+	defer func() { _, _ = io.Copy(io.Discard, resp.Body); _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return false, false, false
+	}
+	var data struct {
+		Models []struct {
+			Name  string `json:"name"`
+			State string `json:"state"`
+		} `json:"models"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&data); err != nil {
+		return false, false, false
+	}
+	for _, m := range data.Models {
+		switch strings.ToLower(strings.TrimSpace(m.State)) {
+		case "loading":
+			loading = true
+		case "loaded":
+			loaded = true
+		}
+	}
+	return loading, loaded, true
+}
+
 // clearLayoutFreezeR870 — снять отметку заморозки (загрузка кончилась или предел
 // вышел).
 func (p *Proxy) clearLayoutFreezeR870(backendID string) {
@@ -691,10 +756,28 @@ func (p *Proxy) clearLayoutFreezeR870(backendID string) {
 // отправляя. Первое наблюдение загрузки запоминается (первая запись в лог — только
 // на входе в заморозку, чтобы 15-секундный гард не спамил).
 func (p *Proxy) layoutChangeDeferredR870(backendID string, b *types.Backend, lastKey, key string) bool {
-	loading, known := p.backendLoadInProgressR870(b)
-	if !known || !loading {
+	loading, loaded, known := p.backendModelOccupancyR870(b)
+	if !known || (!loading && !loaded) {
 		p.clearLayoutFreezeR870(backendID)
 		return false
+	}
+	if loaded {
+		// R901: loaded model owns its RPC servers. Do not apply a new layout
+		// even after the loading freeze limit — only unload/drain releases it.
+		p.setLayoutReason(backendID, rpcLayoutDeferredLoadedReasonR901)
+		p.mu.Lock()
+		if p.rpcLayoutFrozenSince == nil {
+			p.rpcLayoutFrozenSince = map[string]time.Time{}
+		}
+		if _, frozen := p.rpcLayoutFrozenSince[backendID]; !frozen {
+			p.rpcLayoutFrozenSince[backendID] = time.Now()
+			p.mu.Unlock()
+			logger.Get().Infow("EnsureRPCLayout: смена раскладки отложена — на узле загружена модель (R901)",
+				"backend", backendID, "applied_key", lastKey, "wanted_key", key)
+			return true
+		}
+		p.mu.Unlock()
+		return true
 	}
 	p.mu.Lock()
 	if p.rpcLayoutFrozenSince == nil {

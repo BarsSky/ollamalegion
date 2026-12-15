@@ -353,6 +353,34 @@ func (b *Backend) checkRPCNodesForInference() error {
 	}
 }
 
+// checkRPCNodesForInstanceR901 — проверять СЕРВЕРЫ ЗАГРУЖЕННОЙ МОДЕЛИ, а не
+// текущий конфиг бэкенда. R901: cfg.RPCServers может измениться (reload/role
+// update), пока модель уже использует старый состав; проверять новый список
+// бессмысленно, а старый — обязательно. Пустой список = модель загружена без
+// RPC, проверок нет.
+func (b *Backend) checkRPCNodesForInstanceR901(inst *modelInstance) error {
+	if inst == nil {
+		return b.checkRPCNodesForInference()
+	}
+	servers := append([]string(nil), inst.info.RPCServers...)
+	if len(servers) == 0 {
+		// Старые/тестовые инстансы до R862 не хранят состав; сохраняем прежнюю
+		// проверку по конфигу. Для новых загруженных моделей список непустой.
+		return b.checkRPCNodesForInference()
+	}
+	bad := unreachableRPCServers(servers, RPCHealthDialTimeout)
+	if len(bad) == 0 {
+		return nil
+	}
+	logger.Get().Errorw(i18n.T("cppbackend.rpc_health.inference_not_started"),
+		"unreachable", strings.Join(bad, ","),
+		"servers", strings.Join(servers, ","))
+	return &RPCNodeUnreachableError{
+		Endpoint: bad[0],
+		Reason:   i18n.T("cppbackend.rpc_health.no_tcp_answer_before_generation"),
+	}
+}
+
 // activeQueriesFor — число активных запросов к модели (0, если модели нет).
 func (b *Backend) activeQueriesFor(name string) int {
 	b.mu.RLock()

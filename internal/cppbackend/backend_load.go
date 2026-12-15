@@ -794,6 +794,21 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// принимает план только если сумма слоёв = n_layers + 1, см.
 	// layerPlanFromExactR118) — при несовпадении он показывает расчёт.
 	inst.info.DeviceLayers = bridge.DeviceLayers()
+	// R901: при AUTO (gpuLayers < 0) C-мост отдаёт последнее отрицательное
+	// n_gpu_layers как 0, хотя раскладка уже исполняется на CUDA/RPC. Это
+	// рождало ложное «cpu_only» и занижало size_vram. Если запрошен AUTO и
+	// device_layers содержит GPU/RPC, восстанавливаем фактическое число слоёв.
+	if gpuLayers < 0 && inst.info.GPULayers == 0 {
+		if actual := gpuLayersFromDeviceLayersR901(inst.info.DeviceLayers, meta.NLayers); actual > 0 {
+			inst.info.GPULayers = actual
+			if meta.NLayers > 0 && actual >= meta.NLayers {
+				inst.info.OffloadDegraded = false
+				inst.info.OffloadNote = ""
+			}
+			logger.Get().Infow("R901: applied GPU layers derived from device_layers",
+				"name", name, "gpu_layers", actual, "n_layers", meta.NLayers)
+		}
+	}
 
 	// Round 25: записываем реальное время load'а в историю для
 	// последующей динамической оценки estimatedLoadTimeMs.

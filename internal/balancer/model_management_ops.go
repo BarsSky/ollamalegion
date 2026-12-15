@@ -341,6 +341,18 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 		par := prof.Parallel
 		req.Parallel = &par
 	}
+	// R901: параллельность из WebUI должна работать без перезапуска воркера.
+	// Явный per-load/профильный выбор batched имеет приоритет; иначе parallel>1
+	// включает true-parallel путь автоматически (раньше env оставался false и
+	// max_slots был 1).
+	if req.EnableBatchedParallel == nil && prof.EnableBatchedParallel != nil {
+		v := *prof.EnableBatchedParallel
+		req.EnableBatchedParallel = &v
+	}
+	if req.EnableBatchedParallel == nil && req.Parallel != nil && *req.Parallel > 1 {
+		v := true
+		req.EnableBatchedParallel = &v
+	}
 	// R83 (2026-09-30): окно на клиента из профиля — как и parallel, работает и
 	// при обычной загрузке (раньше такие поля терялись вне пути .../apply).
 	perSeqFromProfile := false

@@ -387,6 +387,8 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	//   ?wait=true  → блокирующий (legacy Ollama clients), max waitTimeoutMs
 	//   ?wait=false → async (default), возврат 202 + Location немедленно
 	waitSync, waitTimeoutMs := parseLoadWaitParams(r)
+	// R901: applies to both async and sync paths (async returns early).
+	autoEnableBatchedParallelR901(&opts)
 	estimatedMs := estimateLoadTimeMs(modelPath, opts.ContextSize)
 
 	// R303: мёртвую заявку на загрузку снимаем сами (см. load_progress.go).

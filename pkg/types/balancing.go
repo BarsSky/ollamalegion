@@ -429,6 +429,12 @@ type LlamaCppModelProfile struct {
 	// и размышления в ответе не появлялись. nil = наследовать config.EnableReasoning.
 	EnableReasoning *bool `json:"enableReasoning,omitempty"`
 
+	// R901: true parallel inference для parallel>1. Раньше это был только
+	// CPPWORKER_ENABLE_BATCHED_PARALLEL (env на старте контейнера), поэтому
+	// профиль с parallel=2 отдавал max_slots=1 и запросы шли последовательно.
+	// nil = авто: включаем batched, если parallel>1; false = явно legacy.
+	EnableBatchedParallel *bool `json:"enableBatchedParallel,omitempty"`
+
 	// ContextPerSeq — R83 (2026-09-30): окно контекста НА КЛИЕНТА (на слот).
 	//
 	// > 0 → суммарный n_ctx = PAD256(ContextPerSeq) × слотов, поэтому «16384 на

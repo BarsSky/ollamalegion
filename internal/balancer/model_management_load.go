@@ -371,6 +371,9 @@ func buildLlamaCppLoadBody(req ModelOpRequest, overrideTensors, overrideTensorBu
 	if req.EnableReasoning != nil {
 		body["enableReasoning"] = *req.EnableReasoning
 	}
+	if req.EnableBatchedParallel != nil {
+		body["enableBatchedParallel"] = *req.EnableBatchedParallel
+	}
 	// R861: расширенные llama.cpp-параметры профиля/запроса. Пустая карта не
 	// уходит: cppworker тогда берёт свои env/config-дефолты (см. тест
 	// TestLlamaCppLoadBody_Minimal).

@@ -621,14 +621,21 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	// Agent забирает поле тем же циклом опроса (см. internal/agent/collector.go)
 	// и передаёт балансеру, который публикует уведомление с severity=warning.
 	if d, ok := degradedLoads.latest(); ok && !d.IsEmpty() {
-		resp["load_degraded"] = map[string]interface{}{
-			"model":       d.Model,
-			"stage":       d.Stage,
-			"reason":      d.Reason,
-			"detail":      d.Detail,
-			"at":          d.At.UTC().Format(time.RFC3339),
-			"severity":    "warning",
-			"diagnostics": d.Numbers,
+		// R901: cpu_only относится только к реально загруженной копии. После
+		// watchdog-unload запись не должна переживать модель и путать оператора.
+		m, err := backend.GetModel(d.Model)
+		if err != nil || m == nil || m.State != cppbackend.StateLoaded {
+			degradedLoads.clear(d.Model)
+		} else {
+			resp["load_degraded"] = map[string]interface{}{
+				"model":       d.Model,
+				"stage":       d.Stage,
+				"reason":      d.Reason,
+				"detail":      d.Detail,
+				"at":          d.At.UTC().Format(time.RFC3339),
+				"severity":    "warning",
+				"diagnostics": d.Numbers,
+			}
 		}
 	}
 

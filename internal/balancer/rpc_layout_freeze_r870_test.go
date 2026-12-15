@@ -79,6 +79,35 @@ func TestR870_LayoutChangeAppliedWhenLoadFinished(t *testing.T) {
 	}
 }
 
+func TestR901_LayoutChangeDeferredWhileLoaded(t *testing.T) {
+	p := &Proxy{}
+	loadedState := true
+	p.rpcOccupancyProbe = func(b *types.Backend) (loading, loaded, known bool) {
+		return false, loadedState, true
+	}
+	b := testBackendR870()
+	if !p.layoutChangeDeferredR870(b.ID, b, "old", "new") {
+		t.Fatal("смена rpcServers под загруженной моделью обязана откладываться")
+	}
+	p.mu.RLock()
+	reason := p.rpcLayoutReason[b.ID]
+	p.mu.RUnlock()
+	if reason != rpcLayoutDeferredLoadedReasonR901 {
+		t.Fatalf("reason = %q, want %q", reason, rpcLayoutDeferredLoadedReasonR901)
+	}
+	// Даже после формального лимита R870 загруженная модель не даёт менять layout.
+	p.mu.Lock()
+	p.rpcLayoutFrozenSince[b.ID] = time.Now().Add(-rpcLayoutFreezeMaxR870 - time.Second)
+	p.mu.Unlock()
+	if !p.layoutChangeDeferredR870(b.ID, b, "old", "new") {
+		t.Fatal("загруженную модель нельзя разморозить по таймауту loading")
+	}
+	loadedState = false
+	if p.layoutChangeDeferredR870(b.ID, b, "old", "new") {
+		t.Fatal("после unload смена раскладки должна быть разрешена")
+	}
+}
+
 func TestR870_LayoutChangeNotDeferredWhenStateUnknown(t *testing.T) {
 	p := &Proxy{}
 	// Проба не получила ответа (worker недоступен/старый): блокировать раскладку

@@ -183,6 +183,10 @@ type Proxy struct {
 	// rpcLoadProbe — проверка «на бэкенде грузится модель» (подменяется в тестах).
 	rpcLayoutFrozenSince map[string]time.Time
 	rpcLoadProbe         func(*types.Backend) (loading bool, known bool)
+	// R901: occupancy probe distinguishes loading/loaded; a loaded model's
+	// RPC layout must never be changed underneath it (RPC1/RPC2 busy donors
+	// look dead to TCP probes). Legacy rpcLoadProbe remains for tests.
+	rpcOccupancyProbe func(*types.Backend) (loading, loaded, known bool)
 
 	// R862 (2026-12-07): ЯВНАЯ связка «мастер → доноры» из WebUI.
 	// Карта masterID → отсортированный список donorID. Пустая карта = прежнее

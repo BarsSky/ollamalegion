@@ -174,6 +174,9 @@ type loadModelRequest struct {
 	//
 	// nil = inherit (cppbackend.LoadModelOpts.EnableReasoning → cfg.DefaultEnableReasoning).
 	EnableReasoning *bool `json:"enableReasoning,omitempty"`
+	// R901: per-load batched parallel. nil = авто (при parallel>1), false = legacy.
+	// Принимается legacy /api/models/load наравне с load-with-params.
+	EnableBatchedParallel *bool `json:"enableBatchedParallel,omitempty"`
 	// R248/B3 (2026-10-27): путь к mmproj-проектору (vision). Явный путь,
 	// никогда не угадывается рядом с моделью — иначе «нашёлся похожий файл»
 	// даёт ложный capabilities.vision и молчаливые неверные ответы по картинкам.
@@ -225,6 +228,9 @@ type reloadModelRequest struct {
 	// opts.EnableReasoning оставался nil → cppbackend падал на
 	// cfg.DefaultEnableReasoning (false), и флаг «включить размышления» терялся.
 	EnableReasoning *bool `json:"enableReasoning,omitempty"`
+	// R901: per-load true-parallel переключатель, чтобы WebUI мог применить
+	// parallel без перезапуска контейнера.
+	EnableBatchedParallel *bool `json:"enableBatchedParallel,omitempty"`
 	// R248/B3: mmproj при reload сохраняется (перезагрузка окна контекста не
 	// должна выключать vision). Пустое значение = проектор не задан.
 	MmprojPath *string `json:"mmprojPath,omitempty"`

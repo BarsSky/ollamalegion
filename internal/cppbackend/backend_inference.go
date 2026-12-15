@@ -39,7 +39,7 @@ func (b *Backend) Generate(modelName string, prompt string, params bridge.Genera
 
 	// R114 (2026-10-13): узел раскладки пропал — генерацию не начинаем: llama.cpp
 	// на мёртвом RPC-устройстве вызывает abort() и роняет процесс.
-	if err := b.checkRPCNodesForInference(); err != nil {
+	if err := b.checkRPCNodesForInstanceR901(inst); err != nil {
 		return nil, err
 	}
 
@@ -149,7 +149,7 @@ func (b *Backend) GenerateWithImages(ctx context.Context, modelName string, prom
 		return nil, err
 	}
 	// R114: мёртвый RPC-узел — не начинаем (llama.cpp уронил бы процесс).
-	if err := b.checkRPCNodesForInference(); err != nil {
+	if err := b.checkRPCNodesForInstanceR901(inst); err != nil {
 		return nil, err
 	}
 	if inst.slots == nil {
@@ -228,7 +228,7 @@ func (b *Backend) GenerateStreamWithAbort(ctx context.Context, modelName string,
 	// R114 (2026-10-13): узел раскладки пропал — генерацию не начинаем: llama.cpp
 	// на мёртвом RPC-устройстве вызывает abort() и роняет процесс (клиент получил
 	// бы не ошибку, а перезапуск мастера).
-	if err := b.checkRPCNodesForInference(); err != nil {
+	if err := b.checkRPCNodesForInstanceR901(inst); err != nil {
 		return nil, err
 	}
 

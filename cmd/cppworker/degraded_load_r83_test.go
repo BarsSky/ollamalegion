@@ -224,6 +224,9 @@ func TestDegraded_ModelsExposesLoadDegraded(t *testing.T) {
 	backend = newTestBackend()
 
 	const model = "Qwen3.8-27B-UD-Q4_K_M"
+	if err := backend.InjectLoadedModelForTest(model); err != nil {
+		t.Fatalf("InjectLoadedModelForTest: %v", err)
+	}
 	degradedLoads.clear(model)
 	degradedLoads.record(&DegradedNotice{
 		Model:  model,

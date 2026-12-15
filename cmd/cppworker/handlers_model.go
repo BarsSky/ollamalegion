@@ -208,8 +208,9 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		// Round 44 (2026-08-19): kvCacheType/parallel — та же обработка, что в
 		// handleLoadWithParams; значения приходят из resolveLoadParamsR364,
 		// то есть с учётом профиля модели (R364).
-		Parallel:    params.Parallel,
-		KVCacheType: params.KVCacheType,
+		Parallel:              params.Parallel,
+		KVCacheType:           params.KVCacheType,
+		EnableBatchedParallel: req.EnableBatchedParallel,
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
 		Advanced:   req.Advanced,
@@ -306,6 +307,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	if !checkNCtxBeforeLoad(w, modelName, gateNCtx, opts.KVCacheType, opts.UseMmap) {
 		return
 	}
+	autoEnableBatchedParallelR901(&opts)
 
 	logger.Get().Infow("loading model",
 		"name", modelName, "path", modelPath,
@@ -728,6 +730,10 @@ func handleUnloadModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
+	// R901: cpu_only — состояние ЗАГРУЖЕННОЙ модели. После выгрузки (в т.ч.
+	// watchdog) запись не должна оставаться в /api/models и поднимать ложное
+	// уведомление «загружена без GPU».
+	degradedLoads.clear(name)
 	// Round 34 (2026-08-12) Phase 3: notify balancer что модель unloaded.
 	// Без этого lastKnownNCtx в NCtxReloadCoordinator остаётся прежним (после
 	// `idle_unload_after` 10m), preflight думает модель загружена с большим
@@ -910,8 +916,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		// Session 16 (2026-06-27): Parallel + KVCacheType через /api/models/reload
 		// для применения Per-Model Profile (parallel + kvCacheType).
 		// По умолчанию (nil от клиента) — inherit из текущей загрузки.
-		Parallel:    current.Parallel,
-		KVCacheType: current.KVCacheType,
+		Parallel:              current.Parallel,
+		KVCacheType:           current.KVCacheType,
+		EnableBatchedParallel: req.EnableBatchedParallel,
 		// R83/v67 (2026-10-02): reasoning НЕ сбрасывается перезагрузкой.
 		// Было: opts.EnableReasoning = nil → cppbackend падал на
 		// cfg.DefaultEnableReasoning (false), и любой preflight-reload молча
@@ -1112,10 +1119,10 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 			}
 			if degradedStageFromVerdict(verdict) != "" {
 				degradedStage = degradedStageFromVerdict(verdict)
-				degraded := degradedNoticeFromVerdict(req.Name, verdict, m.ContextSize)
-				if degraded != nil {
-					degradedLoads.record(degraded)
-				}
+				// R901: вердикт предварительный (до выгрузки старой копии). Не
+				// публикуем его как факт: после загрузки noteLoadDegradation
+				// пересчитает режим по фактическому GPULayers. Иначе UI получал
+				// «cpu_only» даже когда загрузчик поднял все слои на GPU.
 				logger.Get().Warnw(i18n.T("cppworker.handlers_model.reload_cpu_only_degraded"),
 					"name", req.Name,
 					"requested_n_ctx", m.ContextSize,
@@ -1394,6 +1401,8 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// R901: apply to both async and sync reload paths.
+	autoEnableBatchedParallelR901(&opts)
 	// Round 24 (2026-08-04) Bug #1 fix: async reload by default.
 	// Если wait=false (default), возвращаем 202 + Location и запускаем
 	// реальный reload в background goroutine. WebUI settings UI больше

@@ -106,6 +106,14 @@ func (p *Proxy) DisableRPCLayoutFor(backendID, reason string) {
 	if b == nil || b.CppWorkerPort <= 0 {
 		return
 	}
+	// R901: не выключаем rpcServers под загружающейся/загруженной моделью:
+	// это тот же дефект, что и обновление состава при loaded. Ждём unload.
+	if loading, loaded, known := p.backendModelOccupancyR870(b); known && (loading || loaded) {
+		p.setLayoutReason(backendID, "R901: отключение RPC отложено до unload модели")
+		logger.Get().Warnw("R901: RPC layout disable deferred while model is loading/loaded",
+			"backend", backendID, "loading", loading, "loaded", loaded, "reason", reason)
+		return
+	}
 	if err := pushRPCLayoutConfig(b, false, nil); err != nil {
 		logger.Get().Warnw(i18n.T("balancer.rpc_layout_failure.disable_failed_warn"),
 			"backend", backendID, "error", err)

@@ -964,6 +964,11 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				if lr.proxy.modelCatalog != nil {
 					layers, layersOK = lr.proxy.modelCatalog.layersForModel(modelName)
 				}
+				if !layersOK {
+					ridLog(lr_recentCtx()).Infow("R900: load plan skipped",
+						"backend", backendID, "model", modelName,
+						"reason", "model catalog has no nLayers geometry; worker will use its own AUTO planner")
+				}
 				size := lr.proxy.getModelSizeBytes(modelName)
 				ctxForPlan := 0
 				if ctxPerSeq != nil {
@@ -1050,6 +1055,14 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 						plan, planned = planLoadR900WithLayout(
 							size, layers, localVRAMMB, layoutVRAMMB,
 							cap.AvailableRAMMB, ctxForPlan, rpcReady)
+					}
+					if !planned {
+						ridLog(lr_recentCtx()).Infow("R900: load plan skipped",
+							"backend", backendID, "model", modelName,
+							"reason", "planner could not build a plan from available inputs",
+							"size_bytes", size, "n_layers", layers,
+							"free_vram_mb", localVRAMMB, "layout_vram_mb", layoutVRAMMB,
+							"free_ram_mb", cap.AvailableRAMMB, "rpc_ready", rpcReady)
 					}
 					if planned {
 						ridLog(lr_recentCtx()).Infow("R900: load plan",

@@ -218,6 +218,16 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 		return
 	}
+	// R901: не меняем live rpcServers/rpcEnabled под загружающейся/загруженной
+	// моделью. Балансер это уже откладывает; прямой вызов API тоже не должен
+	// ломать сессию доноров (RPC1/RPC2 не отвечают на TCP-пробу, пока заняты).
+	if backend != nil && rpcUpdateChangesLiveR901(updates, currentConfig) && backendHasActiveModelR901() {
+		writeJSON(w, http.StatusConflict, map[string]interface{}{
+			"error": "RPC layout is locked while a model is loading or loaded; unload it first",
+			"code":  "rpc_layout_locked",
+		})
+		return
+	}
 
 	applied := []string{}
 	validationErrors := []string{}

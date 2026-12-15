@@ -336,6 +336,11 @@ typedef struct {
 // узел не подключился — тогда раскладка локальная, как было).
 int bridge_collect_devices(const ModelConfig* config, BridgeDeviceInfo* out, int max);
 
+// R901: endpoint RPC-узла по имени удалённого устройства (RPC0/RPC1/...).
+// Возвращает "" для локальных/неизвестных устройств. Строка живёт до
+// следующей загрузки модели.
+const char* bridge_rpc_endpoint_for_device(const char* name);
+
 // Выгрузка модели
 void bridge_free_model(ModelHandle model);
 

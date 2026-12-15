@@ -63,6 +63,44 @@ __attribute__((constructor)) static void disable_stdout_buffering(void) {
 // загрузке (`load_tensors: layer N assigned to device X`). Здесь строки
 // перехватываются и уходят в Go (см. c/bridge/layers_plan.go), а вывод в stderr
 // сохраняется через колбэк, который стоял до нас.
+// R901: endpoint по имени RPC-устройства (RPC0/RPC1/...). Раньше Go-сторона
+// узнавала адрес только из строки `load_tensors: RPC0[addr] ...`; llama.cpp
+// печатает такую строку не для каждого удалённого устройства, и RPC1/RPC2
+// оставались без Node — R885/R882 считали доноров незанятыми/мёртвыми.
+// Запоминаем соответствие при подключении серверов, это точные имена устройств.
+#define BRIDGE_RPC_MAP_MAX 32
+static char g_rpc_map_names[BRIDGE_RPC_MAP_MAX][64];
+static char g_rpc_map_endpoints[BRIDGE_RPC_MAP_MAX][128];
+static int g_rpc_map_count = 0;
+
+static void bridge_rpc_map_reset(void) {
+    g_rpc_map_count = 0;
+    memset(g_rpc_map_names, 0, sizeof(g_rpc_map_names));
+    memset(g_rpc_map_endpoints, 0, sizeof(g_rpc_map_endpoints));
+}
+
+static void bridge_rpc_map_record(const char * name, const char * endpoint) {
+    if (name == NULL || endpoint == NULL || name[0] == '\0' || endpoint[0] == '\0') return;
+    for (int i = 0; i < g_rpc_map_count; ++i) {
+        if (strcmp(g_rpc_map_names[i], name) == 0) {
+            snprintf(g_rpc_map_endpoints[i], sizeof(g_rpc_map_endpoints[i]), "%s", endpoint);
+            return;
+        }
+    }
+    if (g_rpc_map_count >= BRIDGE_RPC_MAP_MAX) return;
+    snprintf(g_rpc_map_names[g_rpc_map_count], sizeof(g_rpc_map_names[g_rpc_map_count]), "%s", name);
+    snprintf(g_rpc_map_endpoints[g_rpc_map_count], sizeof(g_rpc_map_endpoints[g_rpc_map_count]), "%s", endpoint);
+    g_rpc_map_count++;
+}
+
+const char * bridge_rpc_endpoint_for_device(const char * name) {
+    if (name == NULL) return "";
+    for (int i = 0; i < g_rpc_map_count; ++i) {
+        if (strcmp(g_rpc_map_names[i], name) == 0) return g_rpc_map_endpoints[i];
+    }
+    return "";
+}
+
 static BridgeLogLineFn g_log_line_fn = NULL;
 static ggml_log_callback g_log_prev_cb = NULL;
 static void* g_log_prev_ud = NULL;
@@ -1822,6 +1860,9 @@ static ggml_backend_dev_t * bridge_collect_device_list(
         size_t dev_count = ggml_backend_reg_dev_count(reg);
         for (size_t d = 0; d < dev_count && n < cap - 1; ++d) {
             devices[n] = ggml_backend_reg_dev_get(reg, d);
+            if (devices[n] != NULL) {
+                bridge_rpc_map_record(ggml_backend_dev_name(devices[n]), endpoint);
+            }
             if (remote != NULL) remote[n] = 1;
             ++n;
         }
@@ -1887,6 +1928,8 @@ static ggml_backend_dev_t * bridge_collect_device_list(
 static ggml_backend_dev_t * bridge_collect_rpc_devices(
     const ModelConfig * config, int * out_len
 ) {
+    // R901: новый load — новая карта RPC-устройство → endpoint.
+    bridge_rpc_map_reset();
     return bridge_collect_device_list(config, out_len, NULL);
 }
 

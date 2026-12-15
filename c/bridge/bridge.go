@@ -750,6 +750,18 @@ func CollectDevices(cfg ModelConfig) []DeviceInfo {
 	return out
 }
 
+// RPCEndpointForDeviceR901 — точный endpoint RPC-устройства по имени
+// (RPC0/RPC1/...), записанный C-мостом при подключении серверов. Нужен, когда
+// лог llama.cpp не содержит строки с адресом для каждого удалённого устройства.
+func RPCEndpointForDeviceR901(device string) string {
+	if device == "" {
+		return ""
+	}
+	cdev := C.CString(device)
+	defer C.free(unsafe.Pointer(cdev))
+	return C.GoString(C.bridge_rpc_endpoint_for_device(cdev))
+}
+
 // fillRPCEndpointsR108 — S1 (2026-10-11): положить RPC-узлы раскладки в C-конфиг.
 //
 // Возвращает функцию освобождения: C-строки и массив указателей должны жить,

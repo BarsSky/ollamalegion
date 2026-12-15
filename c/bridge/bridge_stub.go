@@ -61,6 +61,11 @@ func CollectDevices(cfg ModelConfig) []DeviceInfo {
 	return nil
 }
 
+// RPCEndpointForDeviceR901 — stub: C-мост отсутствует, адресов узлов нет.
+func RPCEndpointForDeviceR901(device string) string {
+	return ""
+}
+
 // GenerationParams — параметры генерации
 type GenerationParams struct {
 	NPredict         int

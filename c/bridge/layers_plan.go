@@ -102,6 +102,7 @@ func ResetRecentLogLines() {
 	recentLogTail = nil
 	recentLogMu.Unlock()
 }
+
 // ResetDeviceLayers — сбросить план перед загрузкой модели и поставить перехват
 // лог-строк llama.cpp (перехват идемпотентен, см. bridge_install_log_capture).
 //
@@ -118,7 +119,6 @@ func ResetDeviceLayers() {
 func DeviceLayers() []DeviceLayerRange {
 	return deviceLayersSnapshot()
 }
-
 
 var (
 	deviceLayersMu sync.Mutex
@@ -253,8 +253,14 @@ func deviceLayersSnapshot() []deviceLayerRange {
 	var cur deviceLayerRange
 	for i, l := range layers {
 		dev := cp[l]
+		node := nodes[dev]
+		if node == "" {
+			// R901: лог llama.cpp не всегда печатает адрес для RPC1/RPC2;
+			// C-мост знает точное соответствие device name → endpoint.
+			node = RPCEndpointForDeviceR901(dev)
+		}
 		if i == 0 {
-			cur = deviceLayerRange{Device: dev, From: l, To: l, Count: 1, Node: nodes[dev]}
+			cur = deviceLayerRange{Device: dev, From: l, To: l, Count: 1, Node: node}
 			continue
 		}
 		if dev == cur.Device && l == cur.To+1 {
@@ -263,7 +269,7 @@ func deviceLayersSnapshot() []deviceLayerRange {
 			continue
 		}
 		out = append(out, cur)
-		cur = deviceLayerRange{Device: dev, From: l, To: l, Count: 1, Node: nodes[dev]}
+		cur = deviceLayerRange{Device: dev, From: l, To: l, Count: 1, Node: node}
 	}
 	out = append(out, cur)
 	return out

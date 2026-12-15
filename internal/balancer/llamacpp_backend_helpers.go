@@ -951,6 +951,13 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 		}
 	}
 
+	// R901: освободить незакреплённые idle-модели, если под новую не хватает
+	// VRAM. Делаем ДО R900-плана, чтобы план видел реально доступную память, а
+	// не отправлял тяжёлую модель в RAM при свободных reclaimable-слотах.
+	if b := lr.proxy.GetBackend(backendID); b != nil {
+		lr.proxy.reclaimIdleModelsForLoadR901(backendID, modelName, b)
+	}
+
 	// R900: явный RAM/VRAM-план для первой загрузки. Раньше auto-load уходил
 	// с gpuLayers=AUTO; воркер сам решал и падал на CUDA-аллокации, хотя RAM
 	// была достаточной для partial_cpu. Считаем план по сумме shards (каталог),

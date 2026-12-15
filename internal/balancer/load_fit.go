@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -61,6 +62,9 @@ type workerModelCapacity struct {
 	State     string `json:"state"`
 	SizeVRAM  uint64 `json:"size_vram"`
 	VRAMUsage uint64 `json:"vram_usage"`
+	// ActiveQueries — R901: nil = поле не пришло (старый воркер/неизвестно).
+	// Такие модели не считаем автоматически свободными для вытеснения.
+	ActiveQueries *int `json:"active_queries,omitempty"`
 }
 
 // reclaimableVRAMMBFor — VRAM, которую освободит unload текущей копии модели
@@ -87,6 +91,47 @@ func (c workerCapacity) reclaimableVRAMMBFor(modelName string) int64 {
 		}
 	}
 	return 0
+}
+
+// reclaimableIdleModelsR901 — загруженные НЕзакреплённые модели без активных
+// запросов, которые можно выгрузить, чтобы тяжёлая модель не уходила в RAM.
+// Возвращает кандидатов по убыванию освобождаемой VRAM.
+func (p *Proxy) reclaimableIdleModelsR901(cap workerCapacity, target string) []workerModelCapacity {
+	out := make([]workerModelCapacity, 0)
+	for _, m := range cap.Models {
+		state := strings.ToLower(strings.TrimSpace(m.State))
+		if state != "loaded" {
+			continue
+		}
+		if modelNameMatches(m.Name, target) {
+			continue
+		}
+		// Неизвестная занятость (старый воркер) — не рискуем чужой генерацией.
+		if m.ActiveQueries == nil || *m.ActiveQueries > 0 {
+			continue
+		}
+		if p != nil {
+			if _, pinned := p.GetPinnedModelProfile(m.Name); pinned {
+				continue
+			}
+		}
+		if m.SizeVRAM == 0 && m.VRAMUsage == 0 {
+			continue
+		}
+		out = append(out, m)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		vi := out[i].SizeVRAM
+		if vi == 0 {
+			vi = out[i].VRAMUsage
+		}
+		vj := out[j].SizeVRAM
+		if vj == 0 {
+			vj = out[j].VRAMUsage
+		}
+		return vi > vj
+	})
+	return out
 }
 
 // capacityForLoad — свободная память бэкенда по его же /api/models.

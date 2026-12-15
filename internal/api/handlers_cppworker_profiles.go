@@ -766,6 +766,12 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 		// модель вообще. Теперь пробуем перезагрузку, а факт «модели нет» берём из
 		// ответа воркера (404/not loaded) — это авторитетный источник.
 
+		// R901: если модель не загружена на этом узле, освободить idle
+		// незакреплённые копии под её VRAM (ручной apply идёт мимо
+		// auto-load ensureModelLoadedOnBackend).
+		if s.proxy != nil {
+			s.proxy.ReclaimIdleModelsForLoadR901(backendID, modelName)
+		}
 		// Reload через cppworker
 		status, err := s.reloadModelOnCppWorker(backend, modelName, merged)
 		if err != nil {

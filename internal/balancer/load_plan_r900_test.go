@@ -136,6 +136,21 @@ func TestR900_CapacityJSONParsesCurrentModelVRAM(t *testing.T) {
 	}
 }
 
+func TestR900_FullGPUSendsInitialWindow(t *testing.T) {
+	plan, ok := planLoadR900(10*gib, 40, 30000, 60000, 0)
+	if !ok || plan.Mode != loadPlanFullGPU {
+		t.Fatalf("mode=%s ok=%v, want full_gpu", plan.Mode, ok)
+	}
+	ctx := contextPerSeqForPlanR900(nil, plan)
+	if ctx == nil || *ctx != 8192 {
+		t.Fatalf("full_gpu должен передать стартовое окно 8192 воркеру, got %v", ctx)
+	}
+	explicit := 131072
+	if got := contextPerSeqForPlanR900(&explicit, plan); got == nil || *got != 131072 {
+		t.Fatalf("явное окно клиента перезаписано: %v", got)
+	}
+}
+
 func TestR900_PlanRejectsWithoutRAM(t *testing.T) {
 	plan, ok := planLoadR900(35*gib, 80, 20441, 1000, 8192)
 	if !ok || plan.Mode != loadPlanReject {

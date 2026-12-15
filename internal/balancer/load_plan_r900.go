@@ -87,6 +87,21 @@ func kvMBForPlanR900(kp cppbackend.KVPlan, kvType string, ctx, parallel int) int
 
 // planLoadR900WithKV — точный KV (МБ), когда каталог/воркер отдал KVPlan.
 // Он заменяет процентную оценку; 512 МБ на буферы/процесс остаются.
+// contextPerSeqForPlanR900 — окно, которое надо передать воркеру при загрузке.
+// Явное окно запроса сохраняется; иначе берётся NumCtx плана (R900 fallback
+// 8192). Это закрывает full_gpu-ветку: без него воркер брал свой
+// defaultCtxSize (128000 на втором стенде), хотя план считался для 8192.
+func contextPerSeqForPlanR900(existing *int, plan loadPlanR900) *int {
+	if existing != nil {
+		return existing
+	}
+	if plan.NumCtx > 0 {
+		v := plan.NumCtx
+		return &v
+	}
+	return nil
+}
+
 func planLoadR900WithKV(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB int64, requestedCtx int, kvMB int64) (loadPlanR900, bool) {
 	if kvMB < 0 {
 		kvMB = 0

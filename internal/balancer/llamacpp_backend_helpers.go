@@ -1068,13 +1068,14 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 								plan.Reason, plan.WeightsMB, plan.GPUWeightsMB, plan.CPUWeightsMB,
 								plan.FreeVRAMMB, plan.FreeRAMMB)
 						}
+						// R900: окно начальной загрузки должно быть передано и для
+						// full_gpu. Иначе воркер возьмёт свой defaultCtxSize (на
+						// втором стенде 128000), а план был посчитан для 8192:
+						// «начальное окно 8192» существовало только на бумаге.
+						ctxPerSeq = contextPerSeqForPlanR900(ctxPerSeq, plan)
 						if plan.Mode == loadPlanPartialCPU || plan.Mode == loadPlanMultiNode {
 							gl := plan.GPULayers
 							gpuLayers = &gl
-							if ctxPerSeq == nil {
-								c := plan.NumCtx
-								ctxPerSeq = &c
-							}
 						}
 					}
 				}

@@ -146,17 +146,16 @@ func applyRPCCapacity(ep *EnvironmentProfile) {
 		return
 	}
 	free, total, n := backend.RPCCapacityBytes()
-	if n <= 0 {
-		return
+	if n > 0 {
+		ep.FreeVRAM += int64(free)
+		ep.TotalVRAM += int64(total)
+		logger.Get().Infow(i18n.T("cppworker.adaptive_loader.rpc_capacity_added"),
+			"rpc_devices", n,
+			"remote_free_mb", free/(1024*1024),
+			"remote_total_mb", total/(1024*1024),
+			"free_vram_mb", ep.FreeVRAM/(1024*1024),
+			"total_vram_mb", ep.TotalVRAM/(1024*1024))
 	}
-	ep.FreeVRAM += int64(free)
-	ep.TotalVRAM += int64(total)
-	logger.Get().Infow(i18n.T("cppworker.adaptive_loader.rpc_capacity_added"),
-		"rpc_devices", n,
-		"remote_free_mb", free/(1024*1024),
-		"remote_total_mb", total/(1024*1024),
-		"free_vram_mb", ep.FreeVRAM/(1024*1024),
-		"total_vram_mb", ep.TotalVRAM/(1024*1024))
 
 	// R901: удалённая CPU/RAM доноров — отдельный пул. Считаем только по
 	// control-plane манифесту устройств; если донор старый/метаданных нет,

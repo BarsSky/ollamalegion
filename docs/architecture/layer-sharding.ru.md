@@ -113,6 +113,31 @@ RPC-узлов добавлена в бюджет`, `EnvironmentProfile: ёмк�
 добавлена`, снимок устройств кэшируется на `rpcDeviceTTL = 30s`
 (`internal/cppbackend/memfit_adapter.go`).
 
+### 3.1. RPC-донор: VRAM и RAM — разные пулы (R901)
+
+`rpc-server` может отдавать `-d CUDA0,CPU`. Но клиент llama.cpp всегда
+возвращает для RPC-устройства тип GPU (`ggml_backend_rpc_device_get_type`),
+поэтому по одному RPC-протоколу нельзя отличить донорскую VRAM от RAM.
+
+Классификация сделана по control-plane, без изменения типа устройства для
+llama.cpp:
+
+* донорский worker публикует фактический `-d`-манифест:
+  `GET /api/v1/cppworker/rpc-devices` → `{"devices":["CUDA0","CPU"]}`
+  (то же видно в `/api/models` в `rpc_server.devices`);
+* мастер запрашивает манифест у `<rpc-host>: CPPWORKER_RPC_PEER_HTTP_PORT`
+  (по умолчанию 18092) при построении снимка устройств;
+* только в **планировочном снимке** устройства с `CPU` помечаются как RAM;
+  llama.cpp продолжает видеть RPC-устройство как GPU и может раскладывать на
+  него слои;
+* `MemfitBudget`/`EnvironmentProfile` учитывают такую память в RAM, а
+  `/api/models` отдаёт отдельные `ram_remote_free_mb/total_mb/nodes`; VRAM-бюджет
+  её не включает.
+
+Старый донор без манифеста (или внешний `rpc-server`) классификации не даёт:
+его RPC-устройства считаются GPU, как раньше. Для корректного учёта RAM нужен
+новый worker-образ и доступный HTTP-порт донорского worker'а.
+
 ---
 
 ## 4. Что нужно, запустить и проверить

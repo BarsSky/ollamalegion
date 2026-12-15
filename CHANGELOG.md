@@ -36,6 +36,18 @@ warm-copy (R659 всё ещё только для второй копии), кл
   `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
   принудительное закрытие. Это устраняет расхождение compose и кода.
 
+**R900: регрессия auto-load — KV×Slots и лишний partial CPU (fixed).**
+Живой Cline не мог поднять Qwen3.8-9B: `R900: load plan mode=reject`,
+`kv_exact_mb=17952`, `free_ram_mb=15360`, хотя реальный KV при 32768 был 544 MB.
+Причина: `cppbackend.KVPlan.Slots` (33 — блоки/визиты модели для n_gpu_layers)
+был ошибочно умножен на `KVBytesAtCtx` как число параллельных слотов.
+Исправлено: `kvMBForPlanR900` умножает только на `parallel` из профиля.
+Второй эффект: `loadPlanVramSafety=0.90` поверх точного KV отправил 9B в
+partial 31/32, и 72k prefill Cline зависал; снижено до 0.95 — модель снова
+`full_gpu 33/33`. Добавлены регрессии:
+`TestR900_KVPlanSlotsIsNotParallel`, `TestR900_Qwen38NineBFitsFullyWithExactKV`.
+Живая проверка: `/api/chat` через балансер → `OK`, модель loaded, active 0.
+
 **R900: профили full/worker разделены (удалённый worker).** `cppworker-gpu` и
 `imageworker` больше не входят в `full`: `full`/`balancer` — control plane
 (loadbalancer+webui), `worker` — только воркеры, all-in-one — `--profile full

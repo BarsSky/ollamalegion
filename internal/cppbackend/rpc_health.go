@@ -277,6 +277,12 @@ func (b *Backend) runRPCWatchdog(wd *rpcWatchdog) {
 		}
 
 		if lost == "" {
+			// R901: при фактической DeviceLayers модель держит RPC-сессию;
+			// TCP-проба занятого rpc-server не является доказательством
+			// смерти. Смерть проявит генерация/ошибка RPC, а не этот сторож.
+			if b.rpcLayoutEvidenceKnownR901(wd.model) {
+				continue
+			}
 			bad := unreachableRPCServers(wd.servers, RPCHealthDialTimeout)
 			if len(bad) == 0 {
 				continue
@@ -362,11 +368,14 @@ func (b *Backend) checkRPCNodesForInstanceR901(inst *modelInstance) error {
 	if inst == nil {
 		return b.checkRPCNodesForInference()
 	}
-	servers := append([]string(nil), inst.info.RPCServers...)
-	if len(servers) == 0 {
+	servers, known := rpcHealthProbeServersForInstanceR901(inst)
+	if !known {
 		// Старые/тестовые инстансы до R862 не хранят состав; сохраняем прежнюю
 		// проверку по конфигу. Для новых загруженных моделей список непустой.
 		return b.checkRPCNodesForInference()
+	}
+	if len(servers) == 0 {
+		return nil
 	}
 	bad := unreachableRPCServers(servers, RPCHealthDialTimeout)
 	if len(bad) == 0 {
@@ -379,6 +388,55 @@ func (b *Backend) checkRPCNodesForInstanceR901(inst *modelInstance) error {
 		Endpoint: bad[0],
 		Reason:   i18n.T("cppbackend.rpc_health.no_tcp_answer_before_generation"),
 	}
+}
+
+// rpcHealthProbeServersForInstanceR901 — какие RPC-серверы можно проверять
+// TCP-пробой для данного загруженного инстанса.
+//
+// R901 (живой Qwen4-архив 2026-12-15): после успешной загрузки модель держит
+// RPC-сессию с донорами; rpc-server обслуживает одно соединение, поэтому проба
+// на занятый порт падает по таймауту. Пост-загрузочный health barrier и гейт
+// перед генерацией приняли это за смерть A10-126 и ASTRA-I9 и выгрузили
+// исправную модель (26 и 12 слоёв реально исполнялись).
+//
+// Если мост уже записал фактическую раскладку (DeviceLayers), это более сильное
+// доказательство живости, чем TCP-проба: модель загрузилась и держит сессию.
+// Для старых/тестовых инстансов без DeviceLayers сохраняем прежнюю пробу —
+// она нужна для проверки мёртвого узла до первого назначения слоёв.
+func rpcHealthProbeServersForInstanceR901(inst *modelInstance) (servers []string, known bool) {
+	if inst == nil {
+		return nil, false
+	}
+	inst.tokenMu.Lock()
+	defer inst.tokenMu.Unlock()
+	if len(inst.info.DeviceLayers) > 0 {
+		// Раскладка фактически известна: узлы, занятые этой моделью, не
+		// пробуем (это и есть busy-донор из R885).
+		return nil, true
+	}
+	servers = append([]string(nil), inst.info.RPCServers...)
+	if len(servers) == 0 {
+		return nil, false
+	}
+	return servers, true
+}
+
+// rpcLayoutEvidenceKnownR901 — есть ли у модели фактическая раскладка слоёв.
+// Нужно watchdog'у: пока модель держит RPC-сессию, проба занятого rpc-server
+// не отличима от смерти, и выгружать по ней модель нельзя.
+func (b *Backend) rpcLayoutEvidenceKnownR901(model string) bool {
+	if b == nil {
+		return false
+	}
+	b.mu.RLock()
+	inst := b.models[model]
+	b.mu.RUnlock()
+	if inst == nil {
+		return false
+	}
+	inst.tokenMu.Lock()
+	defer inst.tokenMu.Unlock()
+	return len(inst.info.DeviceLayers) > 0
 }
 
 // activeQueriesFor — число активных запросов к модели (0, если модели нет).

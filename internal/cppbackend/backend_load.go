@@ -992,7 +992,13 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// состав, только если раскладка реально применилась (не degraded), и при
 	// отказе выгружаем модель, чтобы следующий запрос мог перестроить план.
 	if len(loadRPCServers) > 0 && !infoLayoutDegraded {
-		if bad := unreachableRPCServers(loadRPCServers, RPCHealthDialTimeout); len(bad) > 0 {
+		// R901: если мост уже записал фактическую раскладку, занятые RPC-узлы
+		// не пробуем — это busy-сессия текущей модели (R885), а не мёртвый узел.
+		probe, known := rpcHealthProbeServersForInstanceR901(inst)
+		if !known {
+			probe = loadRPCServers
+		}
+		if bad := unreachableRPCServers(probe, RPCHealthDialTimeout); len(bad) > 0 {
 			logger.Get().Errorw("R901: post-load RPC health check failed — unloading model",
 				"name", name, "unreachable", strings.Join(bad, ","),
 				"servers", strings.Join(loadRPCServers, ","))

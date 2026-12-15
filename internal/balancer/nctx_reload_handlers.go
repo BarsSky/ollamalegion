@@ -94,6 +94,22 @@ func (p *Proxy) handleNCtxReload(
 		"limited_by", plan.LimitedBy,
 		"reason", plan.Reason)
 
+	if plan.Decision == DecisionReload {
+		if msg := p.pinnedAutoReloadRefusalR901(modelName, plan.NewNCtx); msg != "" {
+			p.nctxReload.RecordDecision(backendID, "reject-pinned", msg)
+			logger.Get().Warnw("R901: reactive auto-reload refused for pinned model",
+				"backend", backendID, "model", modelName,
+				"target_n_ctx", plan.NewNCtx, "reason", msg)
+			if isNCtxReloadStreaming(r) {
+				writeStreamingRejectNDJSON(w, http.StatusConflict, modelName,
+					&ReloadPlan{Decision: DecisionReject, Reason: msg, NewNCtx: plan.NewNCtx}, bridgeErr)
+			} else {
+				writeNCtxJSONError(w, http.StatusConflict, msg, "pinned")
+			}
+			return
+		}
+	}
+
 	switch plan.Decision {
 	case DecisionNoOp:
 		p.nctxReload.RecordDecision(backendID, "noop", plan.Reason)

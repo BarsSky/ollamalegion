@@ -327,6 +327,9 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 		if active := p.ActiveStreamsOnBackend(backendID); active > 0 {
 			return false, fmt.Sprintf("на бэкенде идёт %d стрим(ов)", active)
 		}
+		if _, pinned := p.GetPinnedModelProfile(model); pinned {
+			return false, fmt.Sprintf("модель %q закреплена (pinned); авто-reload запрещён до unpin", model)
+		}
 		return true, ""
 	})
 	// R869: ФАКТ окна на слот после УСПЕШНОЙ перезагрузки — в кэш метрик.

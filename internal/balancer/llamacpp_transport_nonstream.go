@@ -274,6 +274,15 @@ func (p *Proxy) nonStreamPreflight(w http.ResponseWriter, r *http.Request, backe
 		return bodyNoStream, false
 	}
 
+	// R901: preflight отказал (pinned-модель/занятый донор) — это терминальный
+	// отказ. Раньше 409 проваливался ниже, ждал «готовности» уже загруженной
+	// модели, отправлял запрос и провоцировал реактивный n_ctx-reload, который
+	// поднимал pinned-модель на клиентском окне.
+	if preflightStatus == http.StatusConflict {
+		writeNCtxJSONError(w, http.StatusConflict, preflightMsg, "pinned")
+		return nil, true
+	}
+
 	// R118.7 (2026-10-14): окно ФИЗИЧЕСКИ недостижимо (cppworker уже отвечал
 	// 422 n_ctx_infeasible, потолок запомнен). Ждать нечего и проксировать
 	// нельзя: запрос ушёл бы на бэкенд с меньшим окном слота, и клиент получил

@@ -280,6 +280,12 @@ func (p *Proxy) applyPreflightOutcome(
 			"backend", backendID, "model", modelFromCtx, "new_body_len", len(newBodyBuf),
 			"native_path", nativePath, "upstream_body_len", len(newTranslatedBody))
 	} else if preflightMsg != "" || preflightStatus != http.StatusOK {
+		// R901: preflight отказал (pinned-модель/занятый донор) — терминальный
+		// 409, не проваливаемся в ожидание reload/503.
+		if preflightStatus == http.StatusConflict {
+			writeNCtxJSONError(w, http.StatusConflict, preflightMsg, "pinned")
+			return newBodyBuf, newTranslatedBody, true
+		}
 		// R118.7 (2026-10-14): окно физически недостижимо (cppworker отвечал 422
 		// n_ctx_infeasible) — клиенту понятный 413, а не «async-reload» 503,
 		// который он будет повторять бесконечно.

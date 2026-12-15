@@ -1,6 +1,7 @@
 package balancer
 
 import (
+	"encoding/json"
 	"testing"
 
 	"ollama-loadbalancer/internal/cppbackend"
@@ -120,6 +121,18 @@ func TestR900_ReclaimSameModelVRAMOnReload(t *testing.T) {
 	with, ok := planLoadR900WithKV(15701*1024*1024, 65, 1687+reclaim, 96256, 131072, 4352)
 	if !ok || with.GPULayers <= 0 {
 		t.Fatalf("с reclaim всё ещё 0 GPU-слоёв: mode=%s", with.Mode)
+	}
+}
+
+func TestR900_CapacityJSONParsesCurrentModelVRAM(t *testing.T) {
+	raw := `{"available_vram_mb":1687,"total_vram_mb":24576,
+		"models":[{"name":"Qwen3.8-27B-UD-Q4_K_M","state":"loaded","size_vram":17825792000}]}`
+	var cap workerCapacity
+	if err := json.Unmarshal([]byte(raw), &cap); err != nil {
+		t.Fatal(err)
+	}
+	if got := cap.reclaimableVRAMMBFor("Qwen3.8-27B-UD-Q4_K_M"); got != 17000 {
+		t.Fatalf("reclaim из /api/models = %d MB, ожидалось 17000", got)
 	}
 }
 

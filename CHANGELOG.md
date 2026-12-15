@@ -36,6 +36,18 @@ warm-copy (R659 всё ещё только для второй копии), кл
   `CPPWORKER_REASONING_TOKEN_BUDGET`; 0 из soft-настройки не включает
   принудительное закрытие. Это устраняет расхождение compose и кода.
 
+**R900: rebalance/reload во время загрузки планировал 0 GPU-слоёв (fixed).**
+Живой архив второго стенда 2026-12-15 07:29:54: A10-126 уже держал
+Qwen3.8-27B (60/64 слоёв), при этом шёл reload, а решение rebalance вызвало
+auto-load. План R900 видел `free_vram_mb=1687` (VRAM занята той же моделью),
+не учитывал её и отправил `gpuLayers=0`; после unload модель встала 0/64,
+вся VRAM освободилась. Теперь до расчёта плана в бюджет возвращается VRAM
+совпадающей loaded/loading-копии: из `/api/models` (`size_vram`), а если на
+время reload модель исчезла из ответа — из последнего снимка метрик
+(`VRAMUsage`). Добавлены `reclaim_vram_mb` в лог и регрессия
+`TestR900_ReclaimSameModelVRAMOnReload`. Также reload-планировщик воркера
+использует тот же reclaim (`envWithReloadReclaimR900`).
+
 **R900: вытеснение загруженной модели в CPU при reload (fixed).**
 В `handleReloadModel` auto-offload вызывал `SelectStrategy` с сырым
 `globalEnv.Get()`: VRAM заменяемой копии считалась занятой, стратегия занижала

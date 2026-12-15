@@ -346,3 +346,34 @@ WebUI — статика + nginx-прокси; учётные данные он 
 работать), а этот файл — **переключатели** (чем это можно выключить). Новый
 флаг без записи здесь или правило без теста роняют CI, поэтому «потерялось»
 больше не означает «никто не заметил».
+
+## З. RPC-манифест и планирование ёмкости (R901–R902)
+
+| Переменная | Умолчание | Смысл |
+| --- | --- | --- |
+| `CPPWORKER_RPC_PEER_HTTP_PORT` | `18092` | HTTP-порт, по которому мастер спрашивает у донора `GET /api/v1/cppworker/rpc-devices`. `0` отключает запрос манифеста; без манифеста классификация CPU/RAM остаётся fallback-GPU |
+| `CPPWORKER_RPC_SERVER_INCLUDE_CPU` | `true` | донор передаёт `rpc-server -d` собственный CPU как RPC-устройство: его RAM учитывается отдельно от VRAM. `0` — только GPU |
+| `CPPWORKER_RPC_SERVER_DEVICES` | пусто | явный список устройств для `rpc-server -d` (например `CUDA0,CPU`) вместо автосборки; имеет приоритет над `INCLUDE_CPU` |
+
+R902: `POST /api/v1/cppworker/capacity/plan` — свежий planning-снимок с
+одноразовым `plan_id`; `/api/models` остаётся справочным и не ходит в RPC.
+Ответ `/api/models` содержит `remote_snapshot_*`, `ram_remote_last_known_*`,
+`vram_remote_last_known_*`, `rpc_registry_stale` и `device_classification`.
+Lease инвалидируется при load/unload/смене RPC-конфига и при смене поколения
+RPC-снимка; stale RPC-реестр (манифест разошёлся с числом устройств llama.cpp)
+блокирует загрузку до перезапуска воркера.
+
+## И. Обновление worker-образа из WebUI (R900)
+
+| Переменная | Умолчание | Смысл |
+| --- | --- | --- |
+| `LB_WORKER_UPDATE_ENABLED` | `false` | разрешить ручное обновление worker-контейнера из WebUI/API |
+| `LB_WORKER_UPDATE_PROJECT_DIR` | пусто | абсолютный путь к проекту на хосте (монтируется в контейнер) |
+| `LB_WORKER_UPDATE_COMPOSE_FILE` | `deployments/docker-compose.stack.yml` | compose-файл, используемый update-командой |
+| `LB_WORKER_UPDATE_ENV_FILE` | `deployments/.env` | env-файл для compose |
+| `LB_WORKER_UPDATE_TIMEOUT_SEC` | `300` | таймаут операции обновления |
+| `LB_WORKER_UPDATE_IMAGE_REPO` | `ollama-legion` | репозиторий образов worker |
+| `LB_WORKER_UPDATE_IMAGE_PREFIX` | `gpu-` | префикс тега worker-образа |
+| `LB_WORKER_UPDATE_SERVICE` | `cppworker-gpu` | имя compose-сервиса для обновления |
+| `LB_WORKER_UPDATE_PROFILE` | `worker` | compose-профиль worker |
+| `LB_WORKER_UPDATE_DOCKER_BIN` | `docker` | путь к docker CLI внутри контейнера |

@@ -64,6 +64,13 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	// это canonical model name для inference / dedup / metrics.
 	modelName = strings.TrimSuffix(modelName, ".gguf")
 
+	// R902: свежий planning-lease (если передан балансером) проверяется до
+	// какой-либо выгрузки/загрузки. Без плана stale RPC-реестр и ручная
+	// загрузка всё равно инвалидируют чужие планы.
+	if !validateLoadCapacityPlanR902(w, req.PlanID, modelName) {
+		return
+	}
+
 	// R91 (2026-10-08): явная загрузка модели — штатный способ оператора вылечить
 	// узел после cgo SIGSEGV в chat template (см. chat_template_guard.go). Снимаем
 	// пометку: следующий запрос снова попробует родной шаблон из GGUF.
@@ -786,6 +793,13 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	if donorLoadGuard(w) {
 		return
 	}
+	// R902: reload — тоже unload+load и тоже не должен исполняться при stale
+	// RPC-реестре; активные capacity lease после начала reload недействительны.
+	if err := backend.CheckRPCRegistryReadyR902(); err != nil {
+		writeCapacityPlanErrorR902(w, err)
+		return
+	}
+	backend.InvalidateCapacityPlansR902("reload start")
 	var req reloadModelRequest
 	// Round 36 Phase 2: strict JSON decoder.
 	if err := types.DecodeJSONRequest(r.Body, types.MaxRequestBodyBytes, &req); err != nil {

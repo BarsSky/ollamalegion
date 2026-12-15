@@ -66,6 +66,11 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	// это canonical model name для inference / dedup / metrics.
 	modelName = strings.TrimSuffix(modelName, ".gguf")
 
+	// R902: см. handleLoadModel. Одинаковая проверка на обеих дверях загрузки.
+	if !validateLoadCapacityPlanR902(w, req.PlanID, modelName) {
+		return
+	}
+
 	// R91 (2026-10-08): явная загрузка модели — штатный способ оператора вылечить
 	// узел после cgo SIGSEGV в chat template (см. chat_template_guard.go). Снимаем
 	// пометку: следующий запрос снова попробует родной шаблон из GGUF.

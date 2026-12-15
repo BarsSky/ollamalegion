@@ -927,6 +927,9 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	var ctxSize *int
 	var ctxPerSeq *int
 	var gpuLayers *int
+	// R902: lease свежего planning-снимка. Передаётся в load как plan_id;
+	// без него воркер сам обновит MemfitBudget и не примет чужой план.
+	planIDR902 := ""
 	if len(extraOpts) > 0 {
 		opts := extraOpts[0]
 		if opts.NumCtx > 0 {
@@ -965,7 +968,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	// только partial/reject, чтобы не ломать существующий авто-подбор.
 	if gpuLayers == nil {
 		if b := lr.proxy.GetBackend(backendID); b != nil {
-			snap, capOK := lr.proxy.capacitySnapshotR900(backendID)
+			snap, capOK := lr.proxy.capacitySnapshotR900(backendID, modelName)
 			if !capOK {
 				ridLog(lr_recentCtx()).Infow("R900: load plan skipped",
 					"backend", backendID, "model", modelName,
@@ -1014,7 +1017,12 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 					}
 				}
 				rpcReady := cap.RPCEnabled && cap.VRAMLayoutFreeMB > 0 && len(cap.RPCServersActive) > 0
-				if rpcReady {
+				if snap.PlanBacked {
+					// R902: свежий снимок уже знает, есть ли реальные RPC-
+					// устройства. Не выводим готовность снова из локально
+					// непустого layout.
+					rpcReady = snap.RPCReady
+				} else if rpcReady {
 					ready, notReady := lr.proxy.filterReadyDonorsR900(cap.RPCServersActive, nil)
 					rpcReady = len(notReady) == 0 && len(ready) > 0
 				}
@@ -1078,6 +1086,9 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"free_ram_mb", cap.AvailableRAMMB, "rpc_ready", rpcReady)
 					}
 					if planned {
+						// Lease нужен для атомарной проверки при загрузке. Для
+						// плана из метрик/локального fallback lease нет.
+						planIDR902 = snap.PlanID
 						ridLog(lr_recentCtx()).Infow("R900: load plan",
 							"backend", backendID, "model", modelName,
 							"mode", plan.Mode, "gpu_layers", plan.GPULayers,
@@ -1088,6 +1099,8 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"reclaim_vram_mb", reclaimMB,
 							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,
 							"capacity_source", snap.Source,
+							"capacity_fresh", snap.Fresh,
+							"plan_id", snap.PlanID,
 							"reason", plan.Reason)
 						if plan.Mode == loadPlanReject {
 							return false, fmt.Errorf("R900 load plan: %s: weights=%dMB gpu=%dMB cpu=%dMB vram_free=%dMB ram_free=%dMB",
@@ -1156,6 +1169,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	//
 	// Sync mode (LB_AUTO_LOAD_ASYNC=0) для debug / long-running клиентов.
 	opReq := buildAutoLoadRequest(modelName, ctxSize, ctxPerSeq, gpuLayers)
+	opReq.PlanID = planIDR902
 	if lr.proxy.lbAutoLoadAsync {
 		// Async mode: kick off load in goroutine, return immediately.
 		// mm.ExecuteOperation handles dedup (mm.activeOps), state update (R60.32),

@@ -176,7 +176,7 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 	// свободную память бэкенда. Живой разбор: балансер ставил тяжёлую модель на
 	// узел, где уже жила другая, и запускал загрузку, которая не могла
 	// поместиться — слот и очередь занимались на десятки минут, клиент терял ход.
-	if mm.proxy != nil {
+	if mm.proxy != nil && req.PlanID == "" {
 		token := ""
 		if b := mm.proxy.GetBackend(backendID); b != nil {
 			token = b.CppWorkerApiToken

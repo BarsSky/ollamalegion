@@ -570,6 +570,25 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	resp["vram_remote_last_known_total_mb"] = layout.RemoteLastKnownTotal >> 20
 	resp["vram_remote_last_known_nodes"] = layout.RemoteLastKnownNodes
 	resp["vram_remote_last_known_age_sec"] = int64(layout.RemoteLastKnownAge.Seconds())
+	// R902: RAM-история симметрична VRAM и тоже только для показа. Решения
+	// о загрузке идут через POST /api/v1/cppworker/capacity/plan.
+	ramLastFree, ramLastTotal, ramLastNodes, ramLastAge := backend.LastKnownRPCRAMCapacityR902()
+	resp["ram_remote_last_known_free_mb"] = ramLastFree >> 20
+	resp["ram_remote_last_known_total_mb"] = ramLastTotal >> 20
+	resp["ram_remote_last_known_nodes"] = ramLastNodes
+	resp["ram_remote_last_known_age_sec"] = int64(ramLastAge.Seconds())
+	// R902: происхождение и полнота последнего RPC-снимка. stale=true не
+	// означает «узлов нет» — это «текущая ёмкость узлов не измерена».
+	snapInfo := backend.RPCSnapshotInfoR902()
+	resp["remote_snapshot_age_sec"] = int64(snapInfo.Age.Seconds())
+	resp["remote_snapshot_stale"] = layout.RPCEnabled && layout.RemoteSource == cppbackend.RemoteSourceNone
+	resp["remote_snapshot_source"] = snapInfo.Source
+	resp["remote_snapshot_seq"] = snapInfo.Seq
+	resp["rpc_registry_stale"] = snapInfo.RegistryStale
+	resp["rpc_registry_expected_devices"] = snapInfo.RegistryExpected
+	resp["rpc_registry_actual_devices"] = snapInfo.RegistryActual
+	resp["device_classification"] = snapInfo.Classification
+	resp["rpc_ready"] = snapInfo.RemoteDevices > 0 || snapInfo.RemoteRAMDevices > 0
 
 	// R133 (2026-10-16): состояние СОБСТВЕННОГО узла раскладки этой машины.
 	//

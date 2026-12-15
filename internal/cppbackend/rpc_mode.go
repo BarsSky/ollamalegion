@@ -85,7 +85,11 @@ func (b *Backend) SetRPCConfig(enabled bool, servers []string) {
 	b.rpcDevMu.Lock()
 	b.rpcDevices = nil
 	b.rpcDevAt = time.Time{}
+	b.rpcDevSource = ""
+	b.rpcPeerManifests = nil
+	b.rpcSnapshotSeq++
 	b.rpcDevMu.Unlock()
+	b.InvalidateCapacityPlansR902("rpc config changed")
 }
 
 // layoutBusy — идёт ли загрузка модели или инференс (и что именно).
@@ -142,6 +146,15 @@ func (b *Backend) layoutBusy() (bool, string) {
 	}
 	b.mu.RUnlock()
 	for _, name := range names {
+		// R902: загруженная (даже простаивающая) модель держит RPC-сессию
+		// донора. Живой опрос памяти в этот момент небезопасен — это тот же
+		// класс GGML_ABORT, что и опрос во время генерации (R115/R881g).
+		// Поэтому загруженная/загружающаяся модель считается занятостью
+		// раскладки: план и бюджет обязаны брать last-known, а не звонить.
+		if m, err := b.GetModel(name); err == nil && m != nil &&
+			(m.State == StateLoaded || m.State == StateLoading) {
+			return true, "model_loaded:" + name
+		}
 		if b.activeQueriesFor(name) > 0 {
 			return true, "inference:" + name
 		}

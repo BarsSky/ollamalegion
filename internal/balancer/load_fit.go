@@ -196,9 +196,37 @@ func (p *Proxy) loadFitRefusal(backendID, modelName, host string, port int, toke
 	if sizeBytes <= 0 {
 		return false, ""
 	}
-	cap, ok := p.capacityForLoad(host, port, token)
-	if !ok {
+	// R902: предпроверка «не влезает» — тоже решение о загрузке. Берём свежий
+	// planning-снимок, а не кэш /api/models. Для старого воркера без
+	// capacity/plan RPC-бэкенд не проверяем вовсе: пусть решает воркер на
+	// пути загрузки, а не устаревшие нули.
+	plan, planOK, planErr := p.capacityPlanOptionalForBackendR902(backendID, modelName, false)
+	if p.GetBackend(backendID) == nil {
+		// Юнит-тесты/незарегистрированный бэкенд: старого пути capacityForLoad
+		// достаточно, RPC-решение по кэшу всё равно не принимаем.
+		planOK, planErr = false, nil
+	}
+	if planErr != nil {
 		return false, ""
+	}
+	var cap workerCapacity
+	var ok bool
+	if planOK {
+		if !plan.Fresh {
+			// last-known под занятостью: не делаем терминальный отказ по
+			// устаревшей картине; загрузчик проверит фактическую ёмкость.
+			return false, ""
+		}
+		cap = plan.workerCapacity
+		ok = true
+	} else {
+		cap, ok = p.capacityForLoad(host, port, token)
+		if !ok {
+			return false, ""
+		}
+		if cap.RPCEnabled && len(cap.RPCServersActive) > 0 {
+			return false, ""
+		}
 	}
 	sizeMB := int64(sizeBytes / (1024 * 1024))
 	free := cap.freeCapacityMB()

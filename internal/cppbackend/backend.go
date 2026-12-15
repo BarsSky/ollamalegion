@@ -204,6 +204,23 @@ type Backend struct {
 	// R229: состав узлов, для которого собран rpcDevices. Изменился (донор исключён)
 	// → снимок недействителен, иначе в нём остаются устройства мёртвого узла.
 	rpcDevKey string
+	// R902: поколение снимка и его происхождение. Планировочный lease
+	// проверяет, что между plan и load снимок не пересобирался под другим
+	// составом/значениями. rpcPeerManifests — последний известный манифест
+	// устройств доноров; по нему детектируется stale RPC-реестр llama.cpp
+	// (например, мастер видит 1 устройство, а донор уже отдаёт CUDA0+CPU).
+	rpcSnapshotSeq   uint64
+	rpcDevSource     string
+	rpcPeerManifests map[string][]string
+	rpcGoodManifests map[string][]string
+
+	// R902: одноразовый lease свежего planning-снимка. capacityPlanMu не
+	// пересекается с rpcDevMu: lease не должен блокировать сбор снимка, а
+	// сбор снимка не должен держать lease во время RPC-перечисления.
+	capacityPlanMu     sync.Mutex
+	capacityEpoch      uint64
+	capacityPlanSeq    uint64
+	activeCapacityPlan *capacityPlanLeaseR902
 
 	// R229 (2026-10-22): узлы, исключённые как НЕДОСТУПНЫЕ на время работы с
 	// моделью (TCP-проба, см. rpc_reach.go). Отдаётся в /api/models как

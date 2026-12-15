@@ -88,6 +88,7 @@ func setupRouter() http.Handler {
 	mux.HandleFunc("/api/pull", handlePull)
 	// R901: манифест устройств rpc-server для классификации remote VRAM/RAM.
 	mux.HandleFunc("/api/v1/cppworker/rpc-devices", handleRPCServerDevicesR901)
+	mux.HandleFunc("/api/v1/cppworker/capacity/plan", authMiddleware(handleCapacityPlanR902))
 	mux.HandleFunc("/api/v1/cppworker/config", handleCppWorkerGetConfig)
 	mux.HandleFunc("/api/v1/cppworker/config/update", authMiddleware(handleCppWorkerUpdateConfig))
 	mux.HandleFunc("/api/v1/cppworker/config/reload", authMiddleware(handleCppWorkerReloadConfig))

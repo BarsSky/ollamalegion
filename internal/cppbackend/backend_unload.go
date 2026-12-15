@@ -46,6 +46,8 @@ func (b *Backend) removeOwnInstance(name string, inst *modelInstance) {
 
 // UnloadModel выгружает модель
 func (b *Backend) UnloadModel(name string) error {
+	// R902: выгрузка меняет свободную ёмкость — все активные планы устарели.
+	b.InvalidateCapacityPlansR902("unload start")
 	return b.unloadModel(name, nil)
 }
 

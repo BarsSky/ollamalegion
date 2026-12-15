@@ -59,6 +59,27 @@ func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, b
 	}
 	workerMemoryProbeCacheR900.mu.Unlock()
 
+	// R902: RAM-fallback — часть решения о загрузке. Сначала свежий planning-
+	// снимок; /api/models читаем только для старого воркера без capacity/plan.
+	plan, planErr := p.capacityPlanForBackendR902(backendID, "", false)
+	if planErr == nil {
+		if !plan.Fresh {
+			return workerMemoryProbeR900{}, false
+		}
+		v := workerMemoryProbeR900{
+			at: now, ramFree: int(plan.AvailableRAMMB), ramTotal: int(plan.TotalRAMMB),
+			vramFree: int(plan.AvailableVRAMMB),
+			ok:       plan.AvailableRAMMB > 0,
+		}
+		workerMemoryProbeCacheR900.mu.Lock()
+		workerMemoryProbeCacheR900.m[backendID] = v
+		workerMemoryProbeCacheR900.mu.Unlock()
+		return v, v.ok
+	}
+	if !isCapacityPlanUnsupportedR902(planErr) {
+		return workerMemoryProbeR900{}, false
+	}
+
 	base, token, ok := p.backendEndpointSnapshot(backendID)
 	if !ok {
 		return workerMemoryProbeR900{}, false

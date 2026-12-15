@@ -71,6 +71,9 @@ func applyRPCServersR105(cfg *bridge.ModelConfig, configured []string) []string 
 
 // LoadModelWithOpts — загрузка модели с опциями (кэш, GPU-слои, split).
 func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path string, opts LoadModelOpts) error {
+	// R902: начало любой загрузки меняет ёмкость/занятость. Старые planning-
+	// leases больше не действительны; новый план должен быть построен заново.
+	b.InvalidateCapacityPlansR902("load start")
 	// R83: single-flight — загрузка одной модели за раз (см. loadSingleFlight).
 	// Без него второй запрос проходит checkVRAMForModel на устаревшем снимке
 	// свободной VRAM и запускает вторую загрузку того же файла параллельно.

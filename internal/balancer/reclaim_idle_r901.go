@@ -34,9 +34,29 @@ func (p *Proxy) reclaimIdleModelsForLoadR901(backendID, modelName string, b *typ
 	if sizeBytes <= 0 {
 		return
 	}
-	cap, ok := p.capacityForLoad(b.Host, b.CppWorkerPort, b.CppWorkerApiToken)
-	if !ok {
+	// R902: reclaim — тоже решение о загрузке. Берём свежий planning-снимок
+	// (без lease), а к кэшу /api/models откатываемся только для RPC-off/старого
+	// локального воркера.
+	plan, planOK, planErr := p.capacityPlanOptionalForBackendR902(backendID, modelName, false, true)
+	if planErr != nil {
 		return
+	}
+	var cap workerCapacity
+	if planOK {
+		// Для reclaim допустим явный last-known: при занятой раскладке живой
+		// замер RPC запрещён, а idle-копии всё равно нужно освободить. R900,
+		// loadFit и lease=true такой ответ не принимают.
+		cap = plan.workerCapacity
+	} else {
+		var ok bool
+		cap, ok = p.capacityForLoad(b.Host, b.CppWorkerPort, b.CppWorkerApiToken)
+		if !ok {
+			return
+		}
+		if cap.RPCEnabled && len(cap.RPCServersActive) > 0 {
+			// Старый воркер + RPC: не вытесняем по устаревшей картине.
+			return
+		}
 	}
 	// Если целевая модель уже загружена/грузится, вытеснять под неё нечего.
 	for _, m := range cap.Models {
@@ -71,7 +91,14 @@ func (p *Proxy) reclaimIdleModelsForLoadR901(backendID, modelName string, b *typ
 		}
 		// Пересчитываем только после успешного unload: воркер мог вернуть 409
 		// (активные запросы) или 404 (уже выгружена).
-		if c2, ok2 := p.capacityForLoad(b.Host, b.CppWorkerPort, b.CppWorkerApiToken); ok2 {
+		if c2, err := p.capacityPlanForBackendR902(backendID, modelName, false, true); err == nil {
+			vramFree = c2.AvailableVRAMMB
+			if c2.VRAMLayoutFreeMB > vramFree {
+				vramFree = c2.VRAMLayoutFreeMB
+			}
+		} else if err != nil && !isCapacityPlanUnsupportedR902(err) {
+			vramFree += freed
+		} else if c2, ok2 := p.capacityForLoad(b.Host, b.CppWorkerPort, b.CppWorkerApiToken); ok2 {
 			vramFree = c2.AvailableVRAMMB
 			if c2.VRAMLayoutFreeMB > vramFree {
 				vramFree = c2.VRAMLayoutFreeMB

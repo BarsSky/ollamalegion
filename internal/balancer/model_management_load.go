@@ -374,6 +374,11 @@ func buildLlamaCppLoadBody(req ModelOpRequest, overrideTensors, overrideTensorBu
 	if req.EnableBatchedParallel != nil {
 		body["enableBatchedParallel"] = *req.EnableBatchedParallel
 	}
+	// R902: lease свежего planning-снимка. Принимается обеими дверями
+	// загрузки cppworker; без него воркер сам обновит MemfitBudget.
+	if req.PlanID != "" {
+		body["plan_id"] = req.PlanID
+	}
 	// R861: расширенные llama.cpp-параметры профиля/запроса. Пустая карта не
 	// уходит: cppworker тогда берёт свои env/config-дефолты (см. тест
 	// TestLlamaCppLoadBody_Minimal).

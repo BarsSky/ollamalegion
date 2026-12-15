@@ -125,8 +125,11 @@ type streamChunk struct {
 }
 
 type loadModelRequest struct {
-	Name        string    `json:"name"`
-	Path        string    `json:"path,omitempty"`
+	Name string `json:"name"`
+	Path string `json:"path,omitempty"`
+	// R902: одноразовый lease свежего planning-снимка (capacity/plan).
+	// Пусто — загрузка без плана, воркер сам обновит MemfitBudget.
+	PlanID      string    `json:"plan_id,omitempty"`
 	GPULayers   *int      `json:"gpuLayers,omitempty"`
 	ContextSize *int      `json:"contextSize,omitempty"`
 	BatchSize   *int      `json:"batchSize,omitempty"`
@@ -255,8 +258,10 @@ type reloadModelRequest struct {
 // Совместимость: loadWithParamsRequest обратно совместим с loadModelRequest —
 // все поля имеют одинаковые имена в JSON.
 type loadWithParamsRequest struct {
-	Name          string    `json:"name"`
-	Path          string    `json:"path,omitempty"`
+	Name string `json:"name"`
+	Path string `json:"path,omitempty"`
+	// R902: одноразовый lease свежего planning-снимка (capacity/plan).
+	PlanID        string    `json:"plan_id,omitempty"`
 	GPULayers     *int      `json:"gpuLayers,omitempty"`
 	ContextSize   *int      `json:"contextSize,omitempty"`
 	BatchSize     *int      `json:"batchSize,omitempty"`

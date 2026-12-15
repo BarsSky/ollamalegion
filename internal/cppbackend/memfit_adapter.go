@@ -277,6 +277,64 @@ func (b *Backend) lastKnownRemoteVRAM(servers []string) (free, total uint64, nod
 	return 0, 0, 0, 0
 }
 
+// lastKnownRemoteRAM — R902: последний известный вклад удалённой CPU/RAM.
+// Симметрично lastKnownRemoteVRAM: не выдаём историю за текущую ёмкость, но
+// сохраняем её для планирования в занятом состоянии и для UI.
+func (b *Backend) lastKnownRemoteRAM(servers []string) (free, total uint64, nodes int, age time.Duration) {
+	if b == nil {
+		return 0, 0, 0, 0
+	}
+	b.rpcDevMu.Lock()
+	defer b.rpcDevMu.Unlock()
+	sumRemote := func(devs []bridge.DeviceInfo) (f, t uint64, n int) {
+		for _, dev := range devs {
+			if !dev.IsRemote || dev.Type != 0 {
+				continue
+			}
+			f += dev.MemoryFree
+			t += dev.MemoryTotal
+			n++
+		}
+		return f, t, n
+	}
+	if f, t, n := sumRemote(b.rpcDevices); n > 0 {
+		snapshotAge := time.Duration(0)
+		if !b.rpcDevAt.IsZero() {
+			snapshotAge = time.Since(b.rpcDevAt)
+			if snapshotAge < 0 {
+				snapshotAge = 0
+			}
+		}
+		return f, t, n, snapshotAge
+	}
+	good, goodAge, ok := b.lastGoodRPCSnapshotLocked(servers)
+	if !ok {
+		return 0, 0, 0, 0
+	}
+	if f, t, n := sumRemote(good); n > 0 {
+		return f, t, n, goodAge
+	}
+	return 0, 0, 0, 0
+}
+
+// rpcLastKnownFallbackAllowed — R902: last-known разрешён только когда живой
+// замер невозможен (идёт загрузка/инференс) или снимок уже явно помечен
+// last-known. Свежий неуспешный опрос узлов (unreachable/guard) не должен
+// подменяться старой ёмкостью: иначе план выглядел бы свежим, а опирался на
+// донора, которого сейчас нет.
+func (b *Backend) rpcLastKnownFallbackAllowed() bool {
+	if b == nil {
+		return false
+	}
+	if busy, _ := b.layoutBusy(); busy {
+		return true
+	}
+	b.rpcDevMu.Lock()
+	src := b.rpcDevSource
+	b.rpcDevMu.Unlock()
+	return src == "last-known"
+}
+
 // memfitBudget — общий расчёт; withRPC решает, спрашивать ли удалённые узлы.
 func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 	budget := memfit.Budget{
@@ -358,7 +416,7 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 		remoteFree, remoteTotal, n := b.remoteVRAMBytes()
 		remoteRAMFree, remoteRAMTotal, nRAM := b.remoteRAMBytes()
 		rpcSource := "+rpc"
-		if n == 0 && b.cfg.RPCEnabled && len(b.cfg.RPCServers) > 0 {
+		if n == 0 && b.cfg.RPCEnabled && len(b.cfg.RPCServers) > 0 && b.rpcLastKnownFallbackAllowed() {
 			// R881g (2026-12-11): rpc-server обслуживает одно соединение за раз.
 			// Пока модель загружена, живой замер ёмкости узла невозможен — и
 			// прежний код молча планировал ТОЛЬКО по локальной карте, вынося
@@ -379,6 +437,20 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 						"snapshot_age_sec", int64(age.Seconds()),
 						"servers", strings.Join(b.cfg.RPCServers, ","),
 						"why", "rpc-server занят загруженной моделью; без этого план считался только по локальной карте")
+				}
+			}
+		}
+		rpcRAMSource := "+rpc-ram"
+		if nRAM == 0 && b.cfg.RPCEnabled && len(b.cfg.RPCServers) > 0 && b.rpcLastKnownFallbackAllowed() {
+			if f, t, k, age := b.lastKnownRemoteRAM(b.cfg.RPCServers); k > 0 {
+				remoteRAMFree, remoteRAMTotal, nRAM = f, t, k
+				rpcRAMSource = "+rpc-ram-last-known"
+				if logger.Get() != nil {
+					logger.Get().Warnw("R902: живой замер RPC RAM недоступен — бюджет по последнему известному",
+						"rpc_ram_devices", k,
+						"remote_ram_free_mb", f/(1024*1024),
+						"snapshot_age_sec", int64(age.Seconds()),
+						"servers", strings.Join(b.cfg.RPCServers, ","))
 				}
 			}
 		}
@@ -407,7 +479,7 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 			budget.RAMAvail += memfit.Bytes(remoteRAMFree)
 			budget.RAMTotal += memfit.Bytes(remoteRAMTotal)
 			budget.RAMKnown = true
-			budget.Source = budget.Source + "+rpc-ram"
+			budget.Source = budget.Source + rpcRAMSource
 			if logger.Get() != nil {
 				logger.Get().Infow("R901: RPC RAM учтена в бюджете",
 					"rpc_ram_devices", nRAM,
@@ -428,6 +500,17 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 // удалённой машине). Держать его в горячем пути нельзя: R83 §3.2 уже показал,
 // как CUDA-вызов в MemfitBudget подвешивал GET /api/models на время генерации.
 const rpcDeviceTTL = 30 * time.Second
+
+// setRPCSnapshotLocked — единственная точка записи снимка и его поколения.
+// R902: планировочный lease привязан к rpcSnapshotSeq; любая пересборка снимка
+// (включая last-known во время busy) меняет поколение и делает старый план
+// недействительным. Вызывается под rpcDevMu.
+func (b *Backend) setRPCSnapshotLocked(snapshot []bridge.DeviceInfo, source string) {
+	b.rpcDevices = snapshot
+	b.rpcDevAt = time.Now()
+	b.rpcDevSource = source
+	b.rpcSnapshotSeq++
+}
 
 // rpcDeviceSnapshot — список устройств раскладки (локальные + удалённые), как его
 // видит llama.cpp, с кэшем rpcDeviceTTL.
@@ -459,6 +542,8 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 	if key := strings.Join(servers, ","); b.rpcDevKey != key {
 		b.rpcDevices = nil
 		b.rpcDevAt = time.Time{}
+		b.rpcDevSource = ""
+		b.rpcSnapshotSeq++
 		b.rpcDevKey = key
 	}
 	if !b.rpcDevAt.IsZero() && time.Since(b.rpcDevAt) < rpcDeviceTTL {
@@ -495,15 +580,15 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 					"reason", why, "age_sec", int(age.Seconds()),
 					"servers", key)
 			}
-			b.rpcDevices = good
-			b.rpcDevAt = time.Now()
+			b.rpcPeerManifests = b.rpcGoodManifests
+			b.setRPCSnapshotLocked(good, "last-known")
 			return b.rpcDevices
 		}
 		snapshot := bridge.CollectDevices(bridge.ModelConfig{
 			SplitMode: b.cfg.DefaultSplitMode,
 		})
-		b.rpcDevices = snapshot
-		b.rpcDevAt = time.Now()
+		b.rpcPeerManifests = nil
+		b.setRPCSnapshotLocked(snapshot, "local-busy")
 		if logger.Get() != nil && (b.rpcWarnAt.IsZero() || time.Since(b.rpcWarnAt) >= rpcDeviceTTL) {
 			b.rpcWarnAt = time.Now()
 			logger.Get().Warnw(i18n.T("cppbackend.memfit_adapter.snapshot_without_rpc"),
@@ -534,8 +619,8 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		snapshot := bridge.CollectDevices(bridge.ModelConfig{
 			SplitMode: b.cfg.DefaultSplitMode,
 		})
-		b.rpcDevices = snapshot
-		b.rpcDevAt = time.Now()
+		b.rpcPeerManifests = nil
+		b.setRPCSnapshotLocked(snapshot, "local-unreachable")
 		return snapshot
 	}
 
@@ -556,14 +641,20 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		SplitMode:  b.cfg.DefaultSplitMode,
 		RPCServers: servers,
 	}, servers)
-	// R901: RPC-протокол не сообщает CPU/GPU; донорский worker отдаёт
+	// R901/R902: RPC-протокол не сообщает CPU/GPU; донорский worker отдаёт
 	// control-plane манифест устройств. Меняем Type только в планировочном
-	// снимке, не трогая тип устройства внутри llama.cpp.
+	// снимке, не трогая тип устройства внутри llama.cpp. Манифесты сохраняем и
+	// для детектора stale RPC-реестра.
+	var manifests map[string][]string
 	if !skipped {
-		snapshot = b.applyRPCPeerManifestsR901(snapshot)
+		snapshot, manifests = b.applyRPCPeerManifestsR902(snapshot)
 	}
-	b.rpcDevices = snapshot
-	b.rpcDevAt = time.Now()
+	b.rpcPeerManifests = manifests
+	source := "fresh"
+	if skipped {
+		source = "local-guard"
+	}
+	b.setRPCSnapshotLocked(snapshot, source)
 	if skipped {
 		// Предохранитель после падения: RPC-устройств в снимке нет, планировщик
 		// считает только локальную карту. В лог причина уже ушла (R382).
@@ -574,6 +665,7 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		b.rpcDevGood = snapshot
 		b.rpcDevGoodAt = time.Now()
 		b.rpcDevGoodKey = strings.Join(servers, ",")
+		b.rpcGoodManifests = manifests
 	}
 	return snapshot
 }

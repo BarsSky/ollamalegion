@@ -126,6 +126,8 @@ type ModelOpRequest struct {
 	// cppworker (он знает и слоты, и env CPPWORKER_N_PARALLEL), а memfit там же
 	// проверяет суммарный объём.
 	ContextPerSeq *int `json:"contextPerSeq,omitempty"`
+	// R902: одноразовый lease свежего planning-снимка (capacity/plan).
+	PlanID string `json:"planId,omitempty"`
 	// EnableReasoning — per-model override reasoning-парсера (thinking).
 	EnableReasoning *bool `json:"enableReasoning,omitempty"`
 	// R901: per-load выбор true-parallel пути. nil = авто (включить при

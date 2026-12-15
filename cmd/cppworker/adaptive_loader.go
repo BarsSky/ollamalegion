@@ -1039,6 +1039,22 @@ func initAdaptiveLoader(reloadFn func(string, float64) error) {
 // В момент reload'а модель выгружается, поэтому её текущая VRAM возвращается в
 // бюджет. Без этого стратегия считала раскладку невыполнимой и уходила в
 // cpu_only для модели, которая прямо сейчас работает на GPU.
+// envWithReloadReclaimR900 — единый бюджет для reload: FreeVRAM + VRAM
+// заменяемой копии, с ограничением TotalVRAM. Используется и
+// /adaptive/strategy, и handleReloadModel (R900), чтобы оба пути видели
+// одинаковую ёмкость и не отправляли модель в CPU из-за её же веса в VRAM.
+func envWithReloadReclaimR900(env EnvironmentProfile, models []cppbackend.ModelInfo, name string) (EnvironmentProfile, uint64) {
+	reclaim := reloadReclaimableVRAM(models, name)
+	if reclaim == 0 {
+		return env, 0
+	}
+	env.FreeVRAM += int64(reclaim)
+	if env.TotalVRAM > 0 && env.FreeVRAM > env.TotalVRAM {
+		env.FreeVRAM = env.TotalVRAM
+	}
+	return env, reclaim
+}
+
 func reloadReclaimableVRAM(models []cppbackend.ModelInfo, name string) uint64 {
 	if name == "" {
 		return 0
@@ -1170,12 +1186,10 @@ func handleAdaptiveStrategy(w http.ResponseWriter, r *http.Request) {
 	// она освобождается. Ограничиваем сверху total VRAM (иначе стратегия решила
 	// бы, что памяти больше, чем есть на карте).
 	if backend != nil {
-		if reclaim := reloadReclaimableVRAM(backend.ListModels(), resolvedName); reclaim > 0 {
-			before := env.FreeVRAM
-			env.FreeVRAM += int64(reclaim)
-			if env.TotalVRAM > 0 && env.FreeVRAM > env.TotalVRAM {
-				env.FreeVRAM = env.TotalVRAM
-			}
+		var reclaim uint64
+		before := env.FreeVRAM
+		env, reclaim = envWithReloadReclaimR900(env, backend.ListModels(), resolvedName)
+		if reclaim > 0 {
 			logger.Get().Infow(i18n.T("cppworker.adaptive_loader.reload_budget_reclaim"),
 				"model", resolvedName,
 				"free_vram_before_mb", before/(1024*1024),

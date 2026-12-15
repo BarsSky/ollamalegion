@@ -1137,6 +1137,23 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		// and handles MoE, dynamic overhead, and VRAM/RAM limits.
 		if globalEnv != nil {
 			env := globalEnv.Get()
+			// R900: reload заменяемой копии освобождает её VRAM. Без reclaim
+			// SelectStrategy видит карту ЗАНЯТОЙ собственной моделью, с каждым
+			// reload снижает gpu_layers и постепенно переселяет модель в CPU
+			// (живой сюжет: несколько сессий → 34→31→... слоёв, хотя после
+			// unload карта свободна). memfit уже умеет budgetWithCurrentCopyR881,
+			// а legacy SelectStrategy получал сырой env.
+			if backend != nil {
+				var reclaim uint64
+				env, reclaim = envWithReloadReclaimR900(env, backend.ListModels(), current.Name)
+				if reclaim > 0 {
+					logger.Get().Infow("R900: reload budget includes current copy VRAM",
+						"name", current.Name,
+						"model_vram_mb", int64(reclaim)/(1024*1024),
+						"free_vram_for_reload_mb", env.FreeVRAM/(1024*1024),
+						"total_vram_mb", env.TotalVRAM/(1024*1024))
+				}
+			}
 			ggufMeta := cppbackend.GGUFModelMeta{
 				Architecture: m.Architecture,
 				NLayers:      m.NLayers,

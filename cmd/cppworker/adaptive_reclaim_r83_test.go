@@ -31,6 +31,21 @@ func loadedGemma() cppbackend.ModelInfo {
 // TestR83Fix_ReclaimableVRAM_LoadedModel — загруженная модель возвращает в
 // бюджет свою VRAM: без этого на 8 GB карте стратегия видит «свободно 4.6 GB,
 // веса 4.0 GiB + KV + overhead» и уходит в cpu_only при живой GPU-раскладке.
+func TestR900_ReloadEnvReclaimsCurrentModel(t *testing.T) {
+	env := EnvironmentProfile{FreeVRAM: 4 << 30, TotalVRAM: 8 << 30}
+	got, reclaim := envWithReloadReclaimR900(env,
+		[]cppbackend.ModelInfo{loadedGemma()}, loadedGemma().Name)
+	if reclaim == 0 {
+		t.Fatal("reload helper не вернул VRAM заменяемой модели")
+	}
+	if got.FreeVRAM <= env.FreeVRAM {
+		t.Fatalf("FreeVRAM не вырос: %d → %d", env.FreeVRAM, got.FreeVRAM)
+	}
+	if got.FreeVRAM > got.TotalVRAM {
+		t.Fatalf("FreeVRAM=%d выше TotalVRAM=%d", got.FreeVRAM, got.TotalVRAM)
+	}
+}
+
 func TestR83Fix_ReclaimableVRAM_LoadedModel(t *testing.T) {
 	got := reloadReclaimableVRAM([]cppbackend.ModelInfo{loadedGemma()}, "gemma-4-E4B-it-Q4_K_M")
 	if got == 0 {

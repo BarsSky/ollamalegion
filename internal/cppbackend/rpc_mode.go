@@ -87,6 +87,7 @@ func (b *Backend) SetRPCConfig(enabled bool, servers []string) {
 	b.rpcDevAt = time.Time{}
 	b.rpcDevSource = ""
 	b.rpcPeerManifests = nil
+	b.rpcDevMeta = rpcSnapshotMetaR902{}
 	b.rpcSnapshotSeq++
 	b.rpcDevMu.Unlock()
 	b.InvalidateCapacityPlansR902("rpc config changed")

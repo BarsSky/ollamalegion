@@ -6,14 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/logger"
 )
-
-// rpcEndpointForDeviceR902 — точка подмены для юнит-тестов: в stub-сборке
-// C-карта endpoint'ов пуста. В бою это bridge.RPCEndpointForDeviceR901.
-var rpcEndpointForDeviceR902 = bridge.RPCEndpointForDeviceR901
 
 // R902: planning-контракт для решений о загрузке.
 //
@@ -351,6 +346,18 @@ func (b *Backend) capacityEpochR902() uint64 {
 	return b.capacityEpoch
 }
 
+// rpcSnapshotMetaR902 — снимок manifest-проверки, зафиксированный в момент
+// сборки RPC-снимка. C-карта endpoint'ов (bridge.RPCEndpointForDeviceR901)
+// живёт только до следующей загрузки/сброса; вычислять по ней stale позже
+// нельзя (R902: живой ложный stale после успешной загрузки).
+type rpcSnapshotMetaR902 struct {
+	Classification string
+	Expected       int
+	Actual         int
+	Peers          int
+	Stale          bool
+}
+
 type rpcCapacityPlanMetaR902 struct {
 	Source           string
 	Age              time.Duration
@@ -420,7 +427,6 @@ func (b *Backend) capacityPlanSnapshotMetaR902(servers []string) rpcCapacityPlan
 		meta.Age = time.Since(b.rpcDevAt)
 	}
 	remote, remoteRAM := 0, 0
-	counts := make(map[string]int)
 	for _, dev := range b.rpcDevices {
 		if !dev.IsRemote {
 			continue
@@ -430,26 +436,21 @@ func (b *Backend) capacityPlanSnapshotMetaR902(servers []string) rpcCapacityPlan
 		} else {
 			remote++
 		}
-		if ep := strings.TrimSpace(rpcEndpointForDeviceR902(dev.Name)); ep != "" {
-			counts[ep]++
-		}
 	}
 	meta.RemoteDevices = remote
 	meta.RemoteRAMDevices = remoteRAM
-	if len(b.rpcPeerManifests) > 0 {
-		meta.Classification = "manifest"
-		for ep, kinds := range b.rpcPeerManifests {
-			meta.RegistryExpected += len(kinds)
-			meta.RegistryActual += counts[ep]
-			if counts[ep] != len(kinds) {
-				meta.RegistryStale = true
-				meta.Classification = "manifest-mismatch"
-			}
+	if b.rpcDevices != nil {
+		meta.RegistryStale = b.rpcDevMeta.Stale
+		meta.RegistryExpected = b.rpcDevMeta.Expected
+		meta.RegistryActual = b.rpcDevMeta.Actual
+		meta.Classification = b.rpcDevMeta.Classification
+	}
+	if meta.Classification == "" {
+		if remote+remoteRAM > 0 {
+			meta.Classification = "fallback-gpu"
+		} else {
+			meta.Classification = "none"
 		}
-	} else if remote+remoteRAM > 0 {
-		meta.Classification = "fallback-gpu"
-	} else {
-		meta.Classification = "none"
 	}
 	_ = servers // servers kept in signature for future per-server filtering
 	return meta

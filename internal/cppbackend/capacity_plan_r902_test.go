@@ -48,18 +48,14 @@ func TestR902_PlanRejectsModelMismatch(t *testing.T) {
 }
 
 func TestR902_RegistryStaleDetected(t *testing.T) {
-	oldEP := rpcEndpointForDeviceR902
-	rpcEndpointForDeviceR902 = func(string) string { return "192.0.2.10:50052" }
-	defer func() { rpcEndpointForDeviceR902 = oldEP }()
-
 	b := &Backend{cfg: Config{RPCEnabled: true, RPCServers: []string{"192.0.2.10:50052"}}}
 	b.rpcDevMu.Lock()
 	b.rpcDevices = []bridge.DeviceInfo{{
 		Name: "RPC0", IsRemote: true, Type: 1,
 		MemoryFree: 7 << 30, MemoryTotal: 8 << 30,
 	}}
-	b.rpcPeerManifests = map[string][]string{
-		"192.0.2.10:50052": {"CUDA0", "CPU"},
+	b.rpcDevMeta = rpcSnapshotMetaR902{
+		Classification: "manifest-mismatch", Expected: 2, Actual: 1, Peers: 1, Stale: true,
 	}
 	b.rpcDevMu.Unlock()
 
@@ -71,8 +67,6 @@ func TestR902_RegistryStaleDetected(t *testing.T) {
 
 func TestR902_FreshPlanUsesRemoteRAMAndManifest(t *testing.T) {
 	oldSnap := rpcSnapshotForTest
-	oldEP := rpcEndpointForDeviceR902
-	rpcEndpointForDeviceR902 = func(string) string { return "192.0.2.10:50052" }
 	rpcSnapshotForTest = func(bb *Backend) []bridge.DeviceInfo {
 		devs := []bridge.DeviceInfo{
 			{Name: "RPC0", IsRemote: true, Type: 1, MemoryFree: 7000 << 20, MemoryTotal: 8000 << 20},
@@ -80,13 +74,13 @@ func TestR902_FreshPlanUsesRemoteRAMAndManifest(t *testing.T) {
 		}
 		bb.rpcDevMu.Lock()
 		bb.rpcPeerManifests = map[string][]string{"192.0.2.10:50052": {"CUDA0", "CPU"}}
+		bb.rpcDevMeta = rpcSnapshotMetaR902{Classification: "manifest", Expected: 2, Actual: 2, Peers: 1}
 		bb.setRPCSnapshotLocked(devs, "fresh")
 		bb.rpcDevMu.Unlock()
 		return devs
 	}
 	defer func() {
 		rpcSnapshotForTest = oldSnap
-		rpcEndpointForDeviceR902 = oldEP
 	}()
 
 	b := &Backend{cfg: Config{RPCEnabled: true, RPCServers: []string{"192.0.2.10:50052"}}}
@@ -123,13 +117,10 @@ func TestR902_FreshPlanUsesRemoteRAMAndManifest(t *testing.T) {
 }
 
 func TestR902_CheckRegistryReadyRejectsStale(t *testing.T) {
-	oldEP := rpcEndpointForDeviceR902
-	rpcEndpointForDeviceR902 = func(string) string { return "192.0.2.10:50052" }
-	defer func() { rpcEndpointForDeviceR902 = oldEP }()
 	b := &Backend{cfg: Config{RPCEnabled: true, RPCServers: []string{"192.0.2.10:50052"}}}
 	b.rpcDevMu.Lock()
 	b.rpcDevices = []bridge.DeviceInfo{{Name: "RPC0", IsRemote: true, Type: 1}}
-	b.rpcPeerManifests = map[string][]string{"192.0.2.10:50052": {"CUDA0", "CPU"}}
+	b.rpcDevMeta = rpcSnapshotMetaR902{Classification: "manifest-mismatch", Expected: 2, Actual: 1, Peers: 1, Stale: true}
 	b.rpcDevMu.Unlock()
 	if err := b.CheckRPCRegistryReadyR902(); err == nil || !IsCapacityPlanCodeR902(err, CapacityPlanCodeRegistryStale) {
 		t.Fatalf("stale registry was not rejected at load gate: %v", err)
@@ -138,19 +129,17 @@ func TestR902_CheckRegistryReadyRejectsStale(t *testing.T) {
 
 func TestR902_PlanRejectsStaleRegistry(t *testing.T) {
 	oldSnap := rpcSnapshotForTest
-	oldEP := rpcEndpointForDeviceR902
-	rpcEndpointForDeviceR902 = func(string) string { return "192.0.2.10:50052" }
 	rpcSnapshotForTest = func(bb *Backend) []bridge.DeviceInfo {
 		devs := []bridge.DeviceInfo{{Name: "RPC0", IsRemote: true, Type: 1, MemoryFree: 7 << 30, MemoryTotal: 8 << 30}}
 		bb.rpcDevMu.Lock()
 		bb.rpcPeerManifests = map[string][]string{"192.0.2.10:50052": {"CUDA0", "CPU"}}
+		bb.rpcDevMeta = rpcSnapshotMetaR902{Classification: "manifest-mismatch", Expected: 2, Actual: 1, Peers: 1, Stale: true}
 		bb.setRPCSnapshotLocked(devs, "fresh")
 		bb.rpcDevMu.Unlock()
 		return devs
 	}
 	defer func() {
 		rpcSnapshotForTest = oldSnap
-		rpcEndpointForDeviceR902 = oldEP
 	}()
 
 	b := &Backend{cfg: Config{RPCEnabled: true, RPCServers: []string{"192.0.2.10:50052"}}}
@@ -209,6 +198,7 @@ func TestR902_AllowLastKnownForReclaimWhileBusy(t *testing.T) {
 	}
 	b.rpcDevGoodAt = time.Now()
 	b.rpcDevGoodKey = servers[0]
+	b.rpcGoodMeta = rpcSnapshotMetaR902{Classification: "manifest", Expected: 2, Actual: 2, Peers: 1}
 	b.rpcDevMu.Unlock()
 
 	ev, err := b.BuildCapacityPlanR902("new-model", false, true)

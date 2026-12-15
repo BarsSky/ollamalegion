@@ -543,6 +543,7 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		b.rpcDevices = nil
 		b.rpcDevAt = time.Time{}
 		b.rpcDevSource = ""
+		b.rpcDevMeta = rpcSnapshotMetaR902{}
 		b.rpcSnapshotSeq++
 		b.rpcDevKey = key
 	}
@@ -581,6 +582,7 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 					"servers", key)
 			}
 			b.rpcPeerManifests = b.rpcGoodManifests
+			b.rpcDevMeta = b.rpcGoodMeta
 			b.setRPCSnapshotLocked(good, "last-known")
 			return b.rpcDevices
 		}
@@ -588,6 +590,7 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 			SplitMode: b.cfg.DefaultSplitMode,
 		})
 		b.rpcPeerManifests = nil
+		b.rpcDevMeta = rpcSnapshotMetaR902{Classification: "none"}
 		b.setRPCSnapshotLocked(snapshot, "local-busy")
 		if logger.Get() != nil && (b.rpcWarnAt.IsZero() || time.Since(b.rpcWarnAt) >= rpcDeviceTTL) {
 			b.rpcWarnAt = time.Now()
@@ -620,6 +623,7 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 			SplitMode: b.cfg.DefaultSplitMode,
 		})
 		b.rpcPeerManifests = nil
+		b.rpcDevMeta = rpcSnapshotMetaR902{Classification: "none"}
 		b.setRPCSnapshotLocked(snapshot, "local-unreachable")
 		return snapshot
 	}
@@ -646,10 +650,14 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 	// снимке, не трогая тип устройства внутри llama.cpp. Манифесты сохраняем и
 	// для детектора stale RPC-реестра.
 	var manifests map[string][]string
+	manifestStatus := rpcSnapshotMetaR902{Classification: "none"}
 	if !skipped {
-		snapshot, manifests = b.applyRPCPeerManifestsR902(snapshot)
+		snapshot, manifests, manifestStatus = b.applyRPCPeerManifestsR902(snapshot)
+	} else {
+		manifestStatus = rpcManifestStatusR902(snapshot, nil)
 	}
 	b.rpcPeerManifests = manifests
+	b.rpcDevMeta = manifestStatus
 	source := "fresh"
 	if skipped {
 		source = "local-guard"
@@ -666,6 +674,7 @@ func (b *Backend) rpcDeviceSnapshot() []bridge.DeviceInfo {
 		b.rpcDevGoodAt = time.Now()
 		b.rpcDevGoodKey = strings.Join(servers, ",")
 		b.rpcGoodManifests = manifests
+		b.rpcGoodMeta = manifestStatus
 	}
 	return snapshot
 }

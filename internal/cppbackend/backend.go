@@ -213,6 +213,11 @@ type Backend struct {
 	rpcDevSource     string
 	rpcPeerManifests map[string][]string
 	rpcGoodManifests map[string][]string
+	// R902: метаданные манифеста фиксируются в момент сборки снимка. Позже
+	// C-карта endpoint'ов может быть сброшена (начало загрузки), поэтому
+	// пересчитывать manifest↔device по ней нельзя — это давало ложный stale.
+	rpcDevMeta  rpcSnapshotMetaR902
+	rpcGoodMeta rpcSnapshotMetaR902
 
 	// R902: одноразовый lease свежего planning-снимка. capacityPlanMu не
 	// пересекается с rpcDevMu: lease не должен блокировать сбор снимка, а

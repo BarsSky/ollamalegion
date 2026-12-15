@@ -965,7 +965,13 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	// только partial/reject, чтобы не ломать существующий авто-подбор.
 	if gpuLayers == nil {
 		if b := lr.proxy.GetBackend(backendID); b != nil {
-			if snap, capOK := lr.proxy.capacitySnapshotR900(backendID); capOK {
+			snap, capOK := lr.proxy.capacitySnapshotR900(backendID)
+			if !capOK {
+				ridLog(lr_recentCtx()).Infow("R900: load plan skipped",
+					"backend", backendID, "model", modelName,
+					"reason", "capacity snapshot unavailable; worker will use its own planner")
+			}
+			if capOK {
 				cap := snap.workerCapacity
 				layers, layersOK := 0, false
 				if lr.proxy.modelCatalog != nil {

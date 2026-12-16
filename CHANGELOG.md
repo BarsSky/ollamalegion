@@ -14,12 +14,25 @@
   `loadModelRequest`/`loadWithParamsRequest`/`reloadModelRequest` →
   `LoadModelOpts.PlacementPolicy` → `checkVRAMForModel`/memfit. API-путь
   «Применить профиль» также отправляет политику в reload.
+- Закреплённый профиль (`applyPinnedProfileLoadParamsR901`) переносит
+  `placementPolicy` как остальные поля загрузки.
+- **ИСПРАВЛЕНО.** R871-решение «донор не нужен» пересчитывало локальный
+  вердикт без `RequireFullVRAM`/`GPULayersLocked` и могло перезаписать
+  policy-aware `does_not_fit` на `exact_fit`; теперь локальный и основной
+  вердикты считаются одним `memfit.Request` (`TestR9061_DonorNeedHonorsPolicyAndLockedLayers`,
+  `TestR9061_RequireFullVRAMRejectsPartialAndRAM`).
 
 **ПРОВЕРЕНО.** `TestR9061_RequireFullVRAMRejectsPartialAndRAM`,
 `TestR9061_ResolvePlacementPolicy`, `TestR9061_ResolveLoadParamsPlacementPolicy`,
-валидация/merge/reload-body в balancer и api, WebUI-тест мастера профиля;
-целевые пакеты — зелёные. Полный Go-прогон, сборка и проверка на стенде —
-после коммита.
+`TestR9061_DonorNeedHonorsPolicyAndLockedLayers`, валидация/merge/reload-body
+в balancer и api, WebUI-тест мастера профиля; целевые пакеты — зелёные.
+На стенде r906.1c: PUT профиля с `placementPolicy=bogus` → 400; валидный
+`require_full_vram` сохраняется и читается; прямой `POST /api/models/load`
+Qwen3-4B с `gpuLayers=0, placementPolicy=require_full_vram` → 500 с сообщением
+`нужно 2.40 GiB (веса 2.33 GiB + KV 76 MiB), доступно VRAM 13.30 GiB; ... RAM
+запрещены` (после исправления R871); WebUI r906.1c отдаёт мастер с селектором
+`auto`/`require_full_vram`/`allow_partial_offload`. Полный
+`go test -tags llama_stub ./...` — зелёный.
 
 ## [Unreleased — R908.2: soft-режим как тай-брейкер среди равных, 2026-12-16]
 

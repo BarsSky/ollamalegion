@@ -620,5 +620,7 @@ cppworker → `LoadModelOpts.PlacementPolicy` → `memfit.Request.RequireFullVRA
 `does_not_fit` с причиной `placement_policy_requires_full_vram` и сообщением с
 требуемым объёмом (веса + KV) и доступной VRAM. Явный `numGpuLayers`/AUTO не
 обходят политику; в обоих случаях `checkVRAMForModel` возвращает отказ с
-числами. `require_full_vram` применяется также к reload и lazy-load по профилю;
+числами. R871-решение о ненужности донора считает локальный вердикт тем же
+`memfit.Request` с политикой и зафиксированными слоями и не перезаписывает
+policy-aware отказ на `exact_fit`. `require_full_vram` применяется также к reload и lazy-load по профилю;
 неизвестное значение отклоняется валидацией профиля и API (400).

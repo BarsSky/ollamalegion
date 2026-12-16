@@ -619,4 +619,7 @@ amount (weights + KV) and available VRAM. Explicit `numGpuLayers` and AUTO do no
 bypass the policy; in both cases `checkVRAMForModel` returns a refusal with
 numbers. `require_full_vram` also applies to reload and lazy-load from the
 profile; an unknown value is rejected by profile validation and the API (400).
+The R871 donor-not-needed decision evaluates its local verdict with the same
+`memfit.Request` (policy and locked layers), so it cannot replace a policy-aware
+refusal with `exact_fit`.
 

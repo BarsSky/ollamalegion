@@ -83,7 +83,9 @@
   `does_not_fit` с причиной `placement_policy_requires_full_vram`; сообщение
   содержит требуемый объём (веса + KV), доступную VRAM и запрет RAM/partial;
 - `LoadModelOpts.PlacementPolicy` передаётся в `checkVRAMForModel`, поэтому
-  политика действует и для `numGpuLayers`/AUTO, и для явного числа слоёв.
+  политика действует и для `numGpuLayers`/AUTO, и для явного числа слоёв;
+  R871-проверка «донор не нужен» получает тот же `memfit.Request` и не может
+  перезаписать политику/`GPULayersLocked` локальным exact_fit.
 
 ## Контракт для следующего этапа (пока не реализовано)
 

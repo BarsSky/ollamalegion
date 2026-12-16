@@ -604,7 +604,9 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 				if wThroughput.RequestStart.IsZero() {
 					wThroughput.RequestStart = st.llamaStartTime
 				}
-				st.p.recordThroughputSampleR598(st.backendID, promptTokens, evalTokens, wThroughput)
+				modelForSample := *st.modelFromCtx
+				contextForSample := ExtractNumCtxFromBody(st.bodyBuf)
+				st.p.recordThroughputSampleR598(st.backendID, modelForSample, contextForSample, promptTokens, evalTokens, wThroughput)
 			}
 		}
 	}

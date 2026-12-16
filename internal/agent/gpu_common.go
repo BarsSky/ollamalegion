@@ -164,6 +164,27 @@ func parseNvidiaSmiOutput(output string) types.GPUMetrics {
 		}
 	}
 
+	// R908.1: VRAM многокартового узла. Раньше парсер брал память только
+	// первой строки, и потенциал/балансировщик видели VRAM одной карты. Суммируем
+	// MemoryTotal/Used/Free по всем строкам; скалярные метрики (частота,
+	// температура, питание) остаются от первого GPU: это по-прежнему один
+	// источник для мгновенных показателей.
+	for i := 1; i < len(lines); i++ {
+		parts := strings.Split(lines[i], ",")
+		if len(parts) < 6 {
+			continue
+		}
+		if val, err := strconv.ParseUint(strings.TrimSpace(parts[3]), 10, 64); err == nil {
+			metrics.MemoryTotal += val
+		}
+		if val, err := strconv.ParseUint(strings.TrimSpace(parts[4]), 10, 64); err == nil {
+			metrics.MemoryUsed += val
+		}
+		if val, err := strconv.ParseUint(strings.TrimSpace(parts[5]), 10, 64); err == nil {
+			metrics.MemoryFree += val
+		}
+	}
+
 	// R495 (2026-11-18): новые столбцы — ТОЛЬКО В КОНЕЦ запроса (индексы 11+).
 	//
 	// Почему в конец, а не «по порядку»: на текущий порядок опираются и

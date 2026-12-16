@@ -1,7 +1,7 @@
 # Backend potential and level (R908)
 
-> **Version:** 1.0 (2026-12-16)
-> **Status:** v1 - provisional score, WebUI display only
+> **Version:** 1.1 (2026-12-16)
+> **Status:** v1 - provisional score; R908.1/R908.2 add measurements and shadow mode, backend choice unchanged
 > **Applies to:** `internal/backendpotential`, `internal/agent`, WebUI
 > **Related documents:** [`balancing-guide.md`](balancing-guide.md),
 > [`layer-sharding.md`](layer-sharding.md),
@@ -181,11 +181,10 @@ agent update the bus width appears and the same node receives full points.
 3. **Bandwidth is a theoretical peak.** `MemClock * 2 * bus / 8` gives
    nameplate bandwidth, not achieved bandwidth on a specific model. Real
    bandwidth depends on architecture, ECC, load, and memory access patterns.
-4. **Multiple GPUs.** Homogeneous configuration is assumed: bus width and clock
-   come from the first GPU and are multiplied by `gpu.count`. `gpu.memoryTotal`
-   is used as received; if a specific metrics path reports only the first
-   card's memory, the VRAM component is underestimated. Separate per-GPU memory
-   aggregation is left for the next phase; v1 exposes this through
+4. **Multiple GPUs.** R908.1 sums `memoryTotal/used/free` across all GPUs in the
+   nvidia-smi and NVML paths. Bus width, clocks, model, temperature, and power
+   still come from the first GPU and are multiplied by `gpu.count`, so a
+   heterogeneous configuration remains approximate; v1 exposes this through
    `inputs.gpuCount` and `confidence`.
 5. **RAM speed is not measured.** System RAM counts by capacity only.
 6. **CPU by threads only.** The CPU model is shown in `inputs.cpuModel`, but its
@@ -222,20 +221,54 @@ The `potential` field is present in:
 - `GET /api/v1/backends` (for records with metrics);
 - `GET /api/v1/backends/{id}` (through cluster state).
 
+### 6.1. R908.1/R908.2: measurements and shadow recommendation
+
+**R908.1 — calibration data.**
+
+- `throughput_ema.go` still exposes the per-backend aggregate
+  (`PrefillTpsEma`/`DecodeTpsEma`) and now also stores slices by
+  `(backend, model, requested context)`. The number of slices is capped at 1024
+  keys so arbitrary `num_ctx` values cannot grow memory without bound; beyond
+  the cap only the per-backend aggregate is updated.
+- `GET /api/v1/admin/throughput` returns these samples (EMA, observation counts,
+  backend/model/context). It is read-only calibration material and uses the same
+  authentication as other admin endpoints.
+- GPU memory bus width, clocks, and model still come from the first GPU, but VRAM
+  is summed across all cards in the nvidia-smi/NVML paths.
+- Samples do not affect backend selection.
+
+**R908.2 — shadow recommendation.**
+
+- The pure `internal/backendplacement` package takes the model burden (weights +
+  KV from the profile/catalog) and the potential of already-allowed candidates.
+  A light model prefers lower potential, a heavy one higher, a medium one the
+  median.
+- Flag `LB_POTENTIAL_PLACEMENT`: `off` (default) or `shadow`. In shadow the
+  recommendation is compared with the actual choice and logged on a transition;
+  **the actual choice does not change**.
+- Shadow is wired into two cold-load paths: choosing a free node for load
+  (stage 3b) and cold start by a file on disk (stage 3c). P1/P2 (already
+  loaded/warming model) is not touched.
+- `soft`/`on` are not implemented yet: the flag falls back to `off` with a
+  warning, so it cannot create a false impression of an active policy.
+
 ## 7. Next steps: calibration and placement
 
 This section records the plan; R908 does not enable any of it in routing.
 
-1. **Collect measurements.** Use `prefillTpsEma`/`decodeTpsEma` and actual loads
-   by model, quantization, and context. Store the measurement context: model,
-   weight size, KV, slot count, GPU count.
+1. **Collect measurements (R908.1: mechanism exists, data is still needed).**
+   `GET /api/v1/admin/throughput` already returns slices by
+   `(backend, model, context)` with EMA and observation counts. Accumulate data
+   across quantizations, contexts, slot counts, and GPU counts, then verify that
+   the samples do not mix different load regimes.
 2. **Calibrate coefficients.** Choose weights and scales so the predicted Score
    ranks nodes close to measured decode/prefill. Remember that decode is
    memory-bandwidth-bound, while prefill benefits more from GPU compute.
-3. **Account for the model.** Introduce a "model burden" for a specific load:
-   weights + KV + buffers + context. Place heavy models on higher-level nodes
-   and light models on lower-level nodes, but only among nodes that pass the
-   hard `memfit` check from R906.
+3. **Account for the model.** R908.2 already computes model burden for shadow
+   (weights + KV from profile/catalog); enforcement still needs checks for other
+   factors (slots, concurrent requests, peak regimes). Place heavy models on
+   higher-level nodes and light models on lower-level nodes, but only among
+   nodes that pass the hard `memfit` check from R906.
 4. **Master and donor.** For RPC placement, do not pick a master that is
    noticeably weaker than its donor. A candidate policy rule: the master's
    level must not be below the donor's level; on ties prefer higher
@@ -243,9 +276,9 @@ This section records the plan; R908 does not enable any of it in routing.
 5. **Keep existing guarantees.** Explicit `numGpuLayers` and `Pinned` profiles
    are not recalculated. R906 priority VRAM -> local RAM -> donor RAM remains.
    The score can only be a preference/tie-breaker.
-6. **Roll out gradually.** Start in shadow mode (compare recommendations with
-   current choice), then a flag, then enforcement. A kill switch must restore
-   previous routing.
+6. **Roll out gradually.** Shadow is implemented (R908.2: `off|shadow`, logs
+   differences). The next steps are `soft` as a tie-breaker and only then `on`.
+   A kill switch must restore previous routing.
 7. **Verify.** Stand scenarios: A10 + small card, A10 + RTX 3070, A10 with a
    strong donor, CPU-only, an older agent without bus width. Check that a heavy
    model never lands on a lower-level node and that a donor does not become
@@ -254,7 +287,7 @@ This section records the plan; R908 does not enable any of it in routing.
 ## 8. Verification
 
 ```powershell
-go test ./internal/backendpotential
+go test ./internal/backendpotential ./internal/backendplacement
 go test -tags llama_stub ./internal/agent
 go test -tags llama_stub ./internal/balancer ./internal/api
 node webui/tests/backend-potential-r908.test.js
@@ -265,14 +298,21 @@ Key tests:
 
 - `internal/backendpotential/potential_test.go` - A10/3070/A100 examples,
   unknown bus width, CPU-only, empty snapshot, level boundaries;
-- `internal/agent/collector_gpu_test.go` and `gpu_merge_test.go` - GPU model and
-  preservation of the new fields during metric merge;
+- `internal/agent/collector_gpu_test.go` and `gpu_merge_test.go` - GPU model,
+  preservation of the new fields during metric merge, and multi-GPU VRAM sum;
+- `internal/backendplacement/placement_test.go` - node choice for
+  light/medium/heavy models, fit/confidence filters;
+- `internal/balancer/potential_placement_r908_test.go` - throughput slices,
+  flag, and unchanged choice in shadow, including both cold-load paths;
+- `internal/api/handlers_throughput_r908_test.go` - contract of
+  `GET /api/v1/admin/throughput`;
 - `webui/tests/backend-potential-r908.test.js` - badge, card, unknown data, and
   escaping.
 
 ## 9. Open questions for the next version
 
-- How to aggregate VRAM/RAM and bandwidth for heterogeneous multi-GPU.
+- How to compute bandwidth/clocks for heterogeneous multi-GPU: VRAM is now
+  summed across cards, but bus width and clocks still come from the first one.
 - Whether PCIe and network belong in the node level or only in placement.
 - How to calibrate Score from live measurements without leaking current load
   into the node's "nameplate" level.

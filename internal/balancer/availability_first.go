@@ -540,6 +540,11 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 	}
 	var bestID string
 	bestScore := -1.0
+	// R908.2: shadow-рекомендация по потенциалу среди тех же допущенных
+	// кандидатов. Сбор списка включается только в режиме shadow; фактический
+	// выбор ниже не меняется.
+	placementMode := potentialPlacementModeR908()
+	var eligibleForShadow []string
 	// R817 (2026-11-30): политика C — дубль только без деградации. Причины
 	// отказа запоминаем, чтобы напечатать ОДИН раз на переход (R813): иначе это
 	// снова стало бы строкой на каждый запрос.
@@ -556,6 +561,9 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 				deniedBackend, deniedReason = backendID, reason
 			}
 			continue
+		}
+		if placementMode == potentialPlacementShadowR908 {
+			eligibleForShadow = append(eligibleForShadow, backendID)
 		}
 		score := p.calculateScore(backendID)
 		if score > bestScore {
@@ -582,6 +590,9 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 			logger.Get().Debugw("R493: узел под загрузку не изменился (R813)",
 				"backend", bestID, "model", model, "score", bestScore)
 		}
+	}
+	if placementMode == potentialPlacementShadowR908 && bestID != "" && len(eligibleForShadow) > 0 {
+		p.logPotentialPlacementShadowR908(model, bestID, p.placementCandidatesByIDR908(eligibleForShadow))
 	}
 	return bestID
 }

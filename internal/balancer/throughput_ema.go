@@ -50,10 +50,17 @@ type throughputSampleR598 struct {
 type throughputEMAR598 struct {
 	mu   sync.Mutex
 	byID map[string]throughputSampleR598
+	// R908.1: разрезы по модели и запрошенному окну. byID остаётся агрегатом
+	// для существующего API; byModel нужен калибровке потенциала, где скорость
+	// 7B на 8K и 27B на 128K нельзя смешивать в одно среднее.
+	byModel map[throughputModelKeyR908]throughputSampleR598
 }
 
 func newThroughputEMAR598() *throughputEMAR598 {
-	return &throughputEMAR598{byID: make(map[string]throughputSampleR598)}
+	return &throughputEMAR598{
+		byID:    make(map[string]throughputSampleR598),
+		byModel: make(map[throughputModelKeyR908]throughputSampleR598),
+	}
 }
 
 // observe — учесть завершённый запрос. Неположительные скорости игнорируются
@@ -133,7 +140,7 @@ func (p *Proxy) throughputTrackerR598() *throughputEMAR598 {
 // Вызывается из того же места, где уже читаются `prompt_eval_count`/`eval_count`
 // (llamacpp_transport.go), — «одно число, один источник»: скорости считаются из
 // тех окон, которые клиент получает в статистике ответа.
-func (p *Proxy) recordThroughputSampleR598(backendID string, promptTokens, evalTokens int64, windows statsWindowsR493) {
+func (p *Proxy) recordThroughputSampleR598(backendID, model string, context int, promptTokens, evalTokens int64, windows statsWindowsR493) {
 	if p == nil || backendID == "" {
 		return
 	}
@@ -141,7 +148,7 @@ func (p *Proxy) recordThroughputSampleR598(backendID string, promptTokens, evalT
 		return
 	}
 	d := windows.Durations()
-	p.throughputTrackerR598().observe(backendID,
+	p.throughputTrackerR598().observeDetailedR908(backendID, model, context,
 		tpsFromWindowsR598(promptTokens, d.PromptEval),
 		tpsFromWindowsR598(evalTokens, d.Eval))
 }

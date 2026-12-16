@@ -38,6 +38,7 @@
 | `LB_AUTH_TOKENS` | CSV | — | `conf.Auth.Tokens` | Highest | Used ONLY if `LB_API_TOKEN` is empty. |
 | ~~`LB_ALGORITHM`~~ | — | — | — | — | **Removed (R493, 12n):** there is no algorithm switch. If left in the environment, the balancer logs one warning `LB_ALGORITHM is removed and has no effect`. Selection order is controlled by `LB_SELECTION_ORDER`. |
 | `LB_SELECTION_ORDER` | string | `unified` | — | Highest | Order in which already-allowed candidates are considered: `unified` (VRAM fit, default) or `leastconn` (fewer active requests first; ties keep the VRAM-fit order). Unknown value → `unified` + one warning. Applies only to ordering, never to admission filters. See `docs/plans/2026-11-17-selection-order-plan.md`. |
+| `LB_POTENTIAL_PLACEMENT` | string | `off` | — | Highest | **R908.2:** `off` — do nothing; `shadow` — recommend a node by potential among already-allowed candidates and log a difference from the actual choice, **without changing the choice**; `soft`/`on` are reserved for the next stage and currently fall back to `off` with a warning. See `docs/architecture/backend-potential.md`. |
 | `LB_DATA_DIR` | path | `/app/data` | `dataDir` | Highest | Volume mount path. |
 | `LOG_LEVEL` | string | — | `conf.Logging.Level` | Only if `--log-level` flag is NOT set | |
 | `LB_STREAMING_NEVER_TIMEOUT` | bool | `false` | All streaming timeouts = 0 | **HIGHEST** (above env and config) | `1/true/yes` → disable. For OpenWebUI multi-turn. |

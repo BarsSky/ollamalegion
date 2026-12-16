@@ -40,6 +40,10 @@
 > `memClock` вместе с `memoryBusWidthBits`). `model` и `count` показываются в
 > подсказке/карточке потенциала.
 >
+> R908.1: в ветках nvidia-smi и NVML `memoryTotal`/`memoryUsed`/`memoryFree`
+> суммируются по всем GPU; модель, частота, температура и питание остаются от
+> первого GPU.
+>
 > Подробная формула и границы: [`../architecture/backend-potential.ru.md`](../architecture/backend-potential.ru.md).
 
 ---

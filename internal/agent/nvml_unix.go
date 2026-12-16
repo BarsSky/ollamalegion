@@ -267,6 +267,22 @@ func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 		fmt.Printf("[NVML] Failed to get memory info: %v\n", ret)
 	}
 
+	// R908.1: многокартовый узел. Суммируем память остальных GPU; частота,
+	// температура и питание остаются от первого устройства.
+	for i := 1; i < count; i++ {
+		dev, dret := nvml.DeviceGetHandleByIndex(i)
+		if dret != nvml.SUCCESS {
+			continue
+		}
+		mem, mret := dev.GetMemoryInfo()
+		if mret != nvml.SUCCESS {
+			continue
+		}
+		metrics.MemoryTotal += mem.Total / 1024 / 1024
+		metrics.MemoryUsed += mem.Used / 1024 / 1024
+		metrics.MemoryFree += mem.Free / 1024 / 1024
+	}
+
 	// Температура
 	thermals, ret := device.GetTemperature(nvml.TEMPERATURE_GPU)
 	if ret == nvml.SUCCESS {

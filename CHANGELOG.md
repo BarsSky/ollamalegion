@@ -1,3 +1,38 @@
+## [Unreleased — R908.1: живые замеры по модели/контексту и shadow-рекомендация R908.2, 2026-12-16]
+
+**ДОБАВЛЕНО.**
+- **Замеры для калибровки.** `throughput_ema.go` по-прежнему отдаёт агрегат по
+  бэкенду, но теперь хранит разрезы `(backend, model, запрошенное окно)`.
+  `GET /api/v1/admin/throughput` отдаёт эти замеры (EMA, число наблюдений,
+  backend/model/context); это read-only, под AuthMiddleware. Замеры не влияют на
+  выбор.
+- **Multi-GPU VRAM.** nvidia-smi и NVML теперь суммируют
+  `memoryTotal`/`memoryUsed`/`memoryFree` по всем GPU. Частоты, модель,
+  температура и питание остаются от первого GPU; heterogeneous-конфигурация
+  по-прежнему отражается в `confidence`.
+- **Чистая рекомендация размещения.** `internal/backendplacement`: вес модели
+  (веса + KV по профилю/каталогу), класс `light/medium/heavy`, выбор кандидата
+  по потенциалу (лёгкая - ниже, тяжёлая - выше, средняя - медиана). Учитываются
+  только уже допущенные кандидаты и `confidence >= 0.80`.
+- **Shadow без смены выбора.** Флаг `LB_POTENTIAL_PLACEMENT=off|shadow`
+  (по умолчанию `off`). В shadow рекомендация сравнивается с фактическим
+  выбором и пишется в лог на переход; выбор НЕ меняется. Подключено к двум
+  путям холодной загрузки: 3b (`pickLoadableFromCandidatesR493`) и 3c
+  (`findLeastLoadedOnDisk`). P1/P2 и загруженные модели не затрагиваются.
+  `soft`/`on` зарезервированы и пока отклоняются в `off` с предупреждением.
+- Документация: разделы R908.1/R908.2 в `docs/architecture/backend-potential.*`,
+  `LB_POTENTIAL_PLACEMENT` в `docs/api/env-vars.*` и
+  `docs/architecture/feature-switches.ru.md`, комментарий в `.env.example`.
+- Тесты: `internal/backendplacement/placement_test.go`,
+  `internal/balancer/potential_placement_r908_test.go`,
+  `internal/api/handlers_throughput_r908_test.go`, multi-GPU проверка в
+  `internal/agent/collector_gpu_test.go`.
+
+**ПРОВЕРЕНО.** Полный `go test -tags llama_stub ./...` — зелёный; целевые
+тесты `TestR9081_*`, `TestR9082_*`, `internal/backendplacement`, R506/R628 и
+R387/R499-стюарды — зелёные; `docker compose config` для stack — OK. WebUI в
+этом этапе не менялся.
+
 ## [Unreleased — R908: оценка потенциала и уровня бэкенда, 2026-12-16]
 
 **ДОБАВЛЕНО.**

@@ -908,7 +908,17 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 		return ""
 	}
 	p.mu.RLock()
-	defer p.mu.RUnlock()
+	unlocked := false
+	defer func() {
+		if !unlocked {
+			p.mu.RUnlock()
+		}
+	}()
+	// R908.2: список допущенных кандидатов собирается только для shadow-замера
+	// и только на холодном старте. Снимаем p.mu перед записью в лог (после
+	// выбора), чтобы потенциально долгий лог не шёл под корневым локом.
+	placementMode := potentialPlacementModeR908()
+	var eligibleForShadow []string
 
 	// needMB — сколько свободной VRAM нужно модели (только для холодного старта).
 	needMB := 0.0
@@ -987,6 +997,9 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 				continue
 			}
 		}
+		if coldStart && placementMode == potentialPlacementShadowR908 {
+			eligibleForShadow = append(eligibleForShadow, id)
+		}
 		loadRatio := float64(active) / float64(maxReqs)
 		if bestBackendID == "" || loadRatio < bestLoadRatio {
 			bestBackendID, bestLoadRatio, bestScore = id, loadRatio, p.calculateScore(id)
@@ -1003,6 +1016,11 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 		// Снимок протух — обновляем в фоне, но решение принимаем по тому, что
 		// есть: ждать сеть в горячем пути выбора нельзя.
 		go p.refreshStaleModelCatalogs()
+	}
+	p.mu.RUnlock()
+	unlocked = true
+	if coldStart && placementMode == potentialPlacementShadowR908 && bestBackendID != "" && len(eligibleForShadow) > 0 {
+		p.logPotentialPlacementShadowR908(modelName, bestBackendID, p.placementCandidatesByIDR908(eligibleForShadow))
 	}
 	return bestBackendID
 }

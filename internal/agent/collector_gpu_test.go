@@ -308,6 +308,21 @@ func TestParseNvidiaSmiOutput(t *testing.T) {
 	assert.Equal(t, "Tesla T4", m.Model)
 }
 
+// TestParseNvidiaSmiOutput_MultiGPUAggregatesMemory_R9081 — VRAM нескольких
+// карт суммируется, а мгновенные скаляры остаются от первой (R908.1).
+func TestParseNvidiaSmiOutput_MultiGPUAggregatesMemory_R9081(t *testing.T) {
+	output := "0, NVIDIA A10, 10, 24576, 1000, 23576, 40, 50, 150, 1500, 6250, 20, 0x0, 0, 4, 16\n" +
+		"1, NVIDIA A10, 20, 24576, 2000, 22576, 45, 60, 150, 1500, 6250, 30, 0x0, 0, 4, 16"
+	m := parseNvidiaSmiOutput(output)
+	assert.EqualValues(t, 49152, m.MemoryTotal, "VRAM должна быть суммой двух карт")
+	assert.EqualValues(t, 3000, m.MemoryUsed)
+	assert.EqualValues(t, 46152, m.MemoryFree)
+	assert.Equal(t, "NVIDIA A10", m.Model)
+	assert.Equal(t, float64(10), m.UsagePercent, "скалярные метрики берутся с первого GPU")
+	assert.Equal(t, 40, m.Temperature)
+	assert.Equal(t, 1500, m.GPUClock)
+}
+
 // TestCountGPUs — проверка подсчёта GPU из вывода nvidia-smi.
 //
 // NB: реализация делает `len(strings.Split(TrimSpace(out), "\n"))`.

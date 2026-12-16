@@ -318,6 +318,9 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("/api/v1/admin/restart", AuthMiddleware(RateLimitMiddleware(s.restartHandler, s.rateLimiter), s.authenticator))
 	// R900: обновление образа cppworker из WebUI (opt-in: docker.sock + CLI).
 	s.mux.Handle("/api/v1/admin/worker/update", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleWorkerUpdateR900), s.rateLimiter), s.authenticator))
+	// R908.1: живые замеры prefill/decode по модели и контексту — материал для
+	// калибровки потенциала. Read-only, под той же авторизацией, что админ-ручки.
+	s.mux.Handle("/api/v1/admin/throughput", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleThroughputSamplesR908), s.rateLimiter), s.authenticator))
 
 	// R54.6 (2026-08-24): AutoTune admin endpoints.
 	// R55.2 (2026-08-24): /history — ring buffer последних AutoTune events.

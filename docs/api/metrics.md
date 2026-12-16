@@ -40,6 +40,10 @@ The agent collects **all available data** from the Ollama server and the host, f
 > `memClock` together with `memoryBusWidthBits`). `model` and `count` are shown
 > in the potential tooltip/card.
 >
+> R908.1: in the nvidia-smi and NVML paths
+> `memoryTotal`/`memoryUsed`/`memoryFree` are summed across all GPUs; model,
+> clock, temperature, and power still come from the first GPU.
+>
 > Full formula and limits: [`../architecture/backend-potential.md`](../architecture/backend-potential.md).
 
 ---

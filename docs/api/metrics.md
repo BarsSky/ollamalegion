@@ -36,6 +36,8 @@ The agent collects **all available data** from the Ollama server and the host, f
 | `model` | string | - | nvidia-smi / NVML | Potential card | R908: GPU model name |
 | `count` | int | units | nvidia-smi / NVML | Potential card | R908: number of physical GPUs |
 | `memoryBusWidthBits` | int | bits | NVML (`DeviceGetMemoryBusWidth`) | Potential card | R908: memory bus width; nvidia-smi does not expose this field |
+| `cores` | int | units | NVML `DeviceGetNumGpuCores` | Potential input | R908 v2: CUDA-core count of the first GPU |
+| `computeCapability` | string | - | NVML `GetCudaComputeCapability` / nvidia-smi `compute_cap` | Potential input | R908 v2: GPU architecture, `major.minor` |
 
 > **Note:** `powerLimit`, `gpuClock`, `memClock` are not printed as separate
 > columns, but since R908 they take part in the potential score. R908.1b uses
@@ -46,6 +48,10 @@ The agent collects **all available data** from the Ollama server and the host, f
 > R908.1: in the nvidia-smi and NVML paths
 > `memoryTotal`/`memoryUsed`/`memoryFree` are summed across all GPUs; model,
 > clock, temperature, and power still come from the first GPU.
+>
+> R908 v2: `cores` and `computeCapability` are for the first GPU. The potential
+> uses `cores * gpuClockMax / 6144` as an effective frequency; without NVML the
+> core count is unknown and it falls back to the physical clock.
 >
 > Full formula and limits: [`../architecture/backend-potential.md`](../architecture/backend-potential.md).
 

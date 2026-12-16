@@ -37,8 +37,8 @@ func TestR908_ClusterStateCarriesPotential(t *testing.T) {
 	if !pot.Known || pot.Level != "A" {
 		t.Fatalf("potential known=%v level=%q score=%.1f, want known A", pot.Known, pot.Level, pot.Score)
 	}
-	if pot.Version != "v1-provisional" || !pot.Provisional {
-		t.Fatalf("version/provisional = %q/%v, want v1-provisional/true", pot.Version, pot.Provisional)
+	if pot.Version != "v2-provisional" || !pot.Provisional {
+		t.Fatalf("version/provisional = %q/%v, want v2-provisional/true", pot.Version, pot.Provisional)
 	}
 	if pot.Inputs.MemoryBandwidthGBs < 599 || pot.Inputs.MemoryBandwidthGBs > 601 {
 		t.Fatalf("memory bandwidth = %.2f GB/s, want 600", pot.Inputs.MemoryBandwidthGBs)

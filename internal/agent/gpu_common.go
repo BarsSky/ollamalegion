@@ -21,7 +21,8 @@ const nvidiaSmiFieldsR495 = "index,name,utilization.gpu,memory.total,memory.used
 	"temperature.gpu,power.draw,power.limit,clocks.gr,clocks.mem," + // 0..10 — исторические
 	"utilization.memory,clocks_throttle_reasons.active,pstate," + // 11..13
 	"pcie.link.gen.current,pcie.link.width.current," + // 14..15
-	"clocks.max.graphics,clocks.max.memory" // 16..17 — R908.1b: capability-частоты
+	"clocks.max.graphics,clocks.max.memory," + // 16..17 — R908.1b: capability-частоты
+	"compute_cap" // 18 — R908 v2: архитектура GPU (major.minor)
 
 // executeNvidiaSmi - выполнение nvidia-smi и получение вывода
 func executeNvidiaSmi() (string, error) {
@@ -227,8 +228,35 @@ func parseNvidiaSmiOutput(output string) types.GPUMetrics {
 			metrics.MemClockMax = val
 		}
 	}
+	if len(parts) >= 19 {
+		if cap := strings.TrimSpace(parts[18]); cap != "" && cap != "N/A" && !strings.HasPrefix(cap, "[Not") {
+			metrics.ComputeCapability = cap
+		}
+	}
 
 	return metrics
+}
+
+// gpuCoresForModel — R908 v2 fallback числа CUDA-ядер по известной модели.
+//
+// NVML DeviceGetNumGpuCores на живом RTX 3070/WSL вернул NOT_SUPPORTED, а
+// nvidia-smi число ядер не отдаёт. Таблица намеренно небольшая: только
+// проверенные модели, для остальных cores остаётся 0 и потенциал считает по
+// частоте. Значения — CUDA cores (shader units), не SM.
+func gpuCoresForModel(model string) int {
+	n := strings.ToUpper(strings.TrimSpace(model))
+	if strings.HasPrefix(n, "NVIDIA A100") {
+		return 6912
+	}
+	switch n {
+	case "NVIDIA A10", "NVIDIA A10G":
+		return 9216
+	case "NVIDIA GEFORCE RTX 3070":
+		return 5888
+	case "NVIDIA GEFORCE RTX 5060 LAPTOP GPU":
+		return 3328
+	}
+	return 0
 }
 
 // parseThrottleMask — разбор `clocks_throttle_reasons.active`.

@@ -46,7 +46,7 @@
 |---|---|---|---|
 | **Жизненный цикл запроса** | [RU](architecture/request-lifecycle.ru.md) | [EN](architecture/request-lifecycle.md) | Окно, причины завершения, usage, реестр отказов. |
 | **Балансировка и сессии** | [RU](architecture/balancing-guide.ru.md) | [EN](architecture/balancing-guide.md) | Скоринг, выбор бэкенда, привязка сессий. |
-| **Оценка потенциала бэкенда** | [RU](architecture/backend-potential.ru.md) | [EN](architecture/backend-potential.md) | Уровень S/A/B/C/D по железу, формула v1, границы, план калибровки. |
+| **Оценка потенциала бэкенда** | [RU](architecture/backend-potential.ru.md) | [EN](architecture/backend-potential.md) | Уровень S/A/B/C/D по железу, формула v2, границы, план калибровки. |
 | **RPC-координатор** | [RU](architecture/rpc-coordinator.ru.md) | [EN](architecture/rpc-coordinator.md) | Роли, состояние, лимиты RPC-вывода. |
 | **Правила RPC-раскладки** | [RU](architecture/rpc-layout-rules.ru.md) | [EN](architecture/rpc-layout-rules.md) | Один коммит, архитектура, явные связки мастер-донор. |
 | **Раскладка слоёв** | [RU](architecture/layer-sharding.ru.md) | [EN](architecture/layer-sharding.md) | Слои по бэкендам, контейнеры, параметры. |

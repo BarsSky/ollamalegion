@@ -1,3 +1,22 @@
+## [Unreleased — R908 v2: GPU cores/compute capability и архитектурный GPU-компонент, 2026-12-16]
+
+**ДОБАВЛЕНО.**
+- `GPUMetrics` получил `cores` (NVML `DeviceGetNumGpuCores`) и
+  `computeCapability` (NVML/`nvidia-smi compute_cap`). nvidia-smi-запрос
+  дополнен колонкой `compute_cap` в конце; исторические индексы не сдвинуты.
+- Встроенный агент `cppworker` и `agent` собираются с NVML и заполняют ядра и
+  архитектуру; при отсутствии NVML остаётся fallback на частоту.
+- Формула стала `v2-provisional`: компонент `gpu_compute` считает
+  `cores * maxClock / 6144` как эффективную частоту (при отсутствии ядер —
+  прежняя физическая частота). Это устраняет замороженный потолок 12 баллов
+  у RTX 3070 и RTX 5060 Laptop, но шкала 6144 остаётся предварительной.
+- `BackendPotentialInputs` отдаёт `gpuCores`, `computeCapability` и
+  `gpuComputeMHz`; WebUI показывает единицу `MHz-eq` без изменения кода.
+- Документация формулы/метрик и WebUI-тест обновлены; `potential` теперь
+  `v2-provisional`.
+- **ПРОВЕРЕНО.** Целевые Go/Python/WebUI-тесты; полный Go-прогон — после
+  сборки и раскатки новых образов.
+
 ## [Unreleased — R908.1c: окно декода в throughput-замерах, 2026-12-16]
 
 **ИСПРАВЛЕНО.**

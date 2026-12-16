@@ -14,8 +14,8 @@ package types
 // высокий уровень и как раз притягивал бы тяжёлые модели (живой риск, который
 // R908 должен предотвращать). Донор оценивается собственным уровнем.
 //
-// ЭТАП. В v1 поле только показывается в WebUI и не участвует в выборе
-// бэкенда. Будущий этап использует Potential.Score/Level как ориентир
+// ЭТАП. В v2 поле только показывается в WebUI и не участвует в выборе
+// бэкенда (shadow). Будущий этап использует Potential.Score/Level как ориентир
 // размещения после калибровки по измерениям токенов/с; контракт и ограничения
 // описаны в docs/architecture/backend-potential.ru.md.
 type BackendPotential struct {
@@ -27,7 +27,7 @@ type BackendPotential struct {
 	// false означает «оценивать нечего», а не «потенциал равен нулю».
 	Known bool `json:"known"`
 
-	// Provisional — true для v1: коэффициент ещё не откалиброван на живых
+	// Provisional — true для v2: коэффициент ещё не откалиброван на живых
 	// замерах и не должен использоваться как жёсткое правило размещения.
 	Provisional bool `json:"provisional"`
 
@@ -71,19 +71,27 @@ type BackendPotentialComponent struct {
 	Known bool `json:"known"`
 
 	// Value и Unit — нормализованное значение для показа оператору.
-	// Для GPU-вычислительного компонента Value — частота GPU (MHz), а
-	// количество GPU видно в Inputs.GPUCount.
+	// Для GPU-вычислительного компонента v2 Value — эффективная частота
+	// (cores * maxClock / referenceCores), а не физическая частота; исходные
+	// cores/clock/архитектура видны в Inputs.GPU...
 	Value float64 `json:"value,omitempty"`
 	Unit  string  `json:"unit,omitempty"`
 }
 
-// BackendPotentialInputs — нормализованные входы формулы v1.
+// BackendPotentialInputs — нормализованные входы формулы v2.
 type BackendPotentialInputs struct {
 	VRAMTotalMB uint64 `json:"vramTotalMB,omitempty"`
 	RAMTotalMB  uint64 `json:"ramTotalMB,omitempty"`
 	GPUModel    string `json:"gpuModel,omitempty"`
 	GPUCount    int    `json:"gpuCount,omitempty"`
 	GPUClockMHz int    `json:"gpuClockMHz,omitempty"`
+	// GPUCores / ComputeCapability / GPUComputeMHz — R908 v2. GPUComputeMHz —
+	// эффективная частота для Score: cores * GPUClockMHz / referenceCores;
+	// при отсутствии cores равна GPUClockMHz. ComputeCapability хранится для
+	// диагностики/калибровки и пока в баллы не входит.
+	GPUCores          int     `json:"gpuCores,omitempty"`
+	ComputeCapability string  `json:"computeCapability,omitempty"`
+	GPUComputeMHz     float64 `json:"gpuComputeMHz,omitempty"`
 	// GPUClockCurrentMHz / MemClockCurrentMHz — что было на карте в момент
 	// опроса (может быть P8). GPUClockMHz/MemClockMHz выше — capability-
 	// значения, использованные в Score (max, иначе текущее).

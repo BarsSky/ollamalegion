@@ -323,6 +323,23 @@ func TestParseNvidiaSmiOutput_MultiGPUAggregatesMemory_R9081(t *testing.T) {
 	assert.Equal(t, 1500, m.GPUClock)
 }
 
+// TestR908v2_GPUCoresFallbackTable — живые RTX 3070/5060 Laptop и A10/A100
+// получают ядра из таблицы, когда NVML GetNumGpuCores не поддерживается.
+func TestR908v2_GPUCoresFallbackTable(t *testing.T) {
+	cases := map[string]int{
+		"NVIDIA GeForce RTX 3070":            5888,
+		"NVIDIA GeForce RTX 5060 Laptop GPU": 3328,
+		"NVIDIA A10":                         9216,
+		"NVIDIA A100-SXM4-80GB":              6912,
+		"NVIDIA GeForce RTX 3060":            0,
+	}
+	for model, want := range cases {
+		if got := gpuCoresForModel(model); got != want {
+			t.Errorf("gpuCoresForModel(%q) = %d, want %d", model, got, want)
+		}
+	}
+}
+
 // TestCountGPUs — проверка подсчёта GPU из вывода nvidia-smi.
 //
 // NB: реализация делает `len(strings.Split(TrimSpace(out), "\n"))`.

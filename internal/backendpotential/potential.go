@@ -5,7 +5,7 @@
 // метрик. Так её можно использовать и в состоянии кластера, и в API, и в
 // будущем планировщике, не протягивая туда зависимости балансировщика.
 //
-// Формула v1 — ПРЕДВАРИТЕЛЬНАЯ. Она нужна, чтобы оператор увидел уровень
+// Формула v2 — ПРЕДВАРИТЕЛЬНАЯ. Она нужна, чтобы оператор увидел уровень
 // бэкенда и сравнил узлы, а не чтобы принимать по ней решения о загрузке.
 // Подробный разбор входов, ограничений и плана калибровки — в
 // docs/architecture/backend-potential.ru.md.
@@ -20,7 +20,7 @@ import (
 const (
 	// Version входит в ответ API. Меняйте её при изменении формулы или
 	// семантики компонентов: старые и новые значения нельзя сравнивать молча.
-	Version = "v1-provisional"
+	Version = "v2-provisional"
 
 	// MaxScore — сумма весов всех компонентов.
 	MaxScore = 100.0
@@ -46,6 +46,12 @@ const (
 	clockHighMHz   = 1800.0
 	cpuLowThreads  = 4.0
 	cpuHighThreads = 128.0
+
+	// gpuReferenceCores — опорное число ядер для перевода core*clock в
+	// «эффективную частоту». Выбрано под типовой парк 8–24 GiB; это
+	// предварительная шкала v2, а не физическая константа. При cores=0
+	// используется физическая частота (совместимость со старыми агентами).
+	gpuReferenceCores = 6144.0
 )
 
 // Level thresholds. Это границы буквенных уровней для Score; они не меняют
@@ -119,7 +125,7 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 
 	// Полоса памяти считается ТОЛЬКО при наличии ширины шины. Частота
 	// памяти без шины несравнима между GDDR и HBM, поэтому подменять её
-	// «примерной полосой» в v1 нельзя. Если шина неизвестна — компонент
+	// «примерной полосой» в v2 нельзя. Если шина неизвестна — компонент
 	// известен как отсутствующий, confidence падает, а баллы не выдумываются.
 	// R908.1b: для capability-оценки берём максимальную частоту памяти, а не
 	// текущую P8-частоту (на холостом ходу 405 МГц вместо 7001). Если агент
@@ -151,18 +157,24 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 		knownWeight += MemorySpeedMaxPoints
 	}
 
-	// GPU compute: частота GPU как грубый proxy через архитектуры плюс
-	// небольшой бонус за несколько GPU. Это не FLOPS и не токены/с; после
-	// калибровки на замерах prefill/decode компонент следует заменить.
+	// GPU compute: v2 учитывает число CUDA-ядер и максимальную частоту.
+	// Одна частота не различает карты (RTX 3070 2100 МГц и RTX 5060 Laptop
+	// 3090 МГц обе упирались в потолок 12), поэтому считаем core*clock и
+	// переводим в эффективную частоту через опорное число ядер. Это не FLOPS:
+	// после калибровки компонент следует уточнить по prefill/decode.
 	gpuClockForScore := m.GPU.GPUClockMax
 	if gpuClockForScore <= 0 {
 		gpuClockForScore = m.GPU.GPUClock
 	}
-	gpuClockKnown := gpuClockForScore > 0
+	gpuComputeMHz := float64(gpuClockForScore)
+	if m.GPU.Cores > 0 && gpuClockForScore > 0 {
+		gpuComputeMHz = float64(m.GPU.Cores) * float64(gpuClockForScore) / gpuReferenceCores
+	}
+	gpuClockKnown := gpuComputeMHz > 0
 	gpuClockPoints := 0.0
 	countBonus := 0.0
 	if gpuClockKnown {
-		gpuClockPoints = linearPoints(float64(gpuClockForScore), clockLowMHz, clockHighMHz, 12.0)
+		gpuClockPoints = linearPoints(gpuComputeMHz, clockLowMHz, clockHighMHz, 12.0)
 		if gpuCount > 1 {
 			countBonus = 3.0 * clamp01(float64(gpuCount-1)/3.0)
 		}
@@ -172,8 +184,8 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 		Max:    GPUComputeMaxPoints,
 		Points: round1(gpuClockPoints + countBonus),
 		Known:  gpuClockKnown,
-		Value:  float64(gpuClockForScore),
-		Unit:   "MHz",
+		Value:  round1(gpuComputeMHz),
+		Unit:   "MHz-eq",
 	}
 	components = append(components, gpuCompute)
 	if gpuClockKnown {
@@ -214,6 +226,9 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 		GPUModel:           m.GPU.Model,
 		GPUCount:           gpuCount,
 		GPUClockMHz:        gpuClockForScore,
+		GPUCores:           m.GPU.Cores,
+		ComputeCapability:  m.GPU.ComputeCapability,
+		GPUComputeMHz:      round1(gpuComputeMHz),
 		GPUClockCurrentMHz: m.GPU.GPUClock,
 		MemClockMHz:        memClockForScore,
 		MemClockCurrentMHz: m.GPU.MemClock,

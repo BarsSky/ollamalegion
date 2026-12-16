@@ -54,6 +54,10 @@ func (a *Agent) collectGPUInfoNVML() GPUInfo {
 // памяти через nvidia-smi получить нельзя. 0 = «неизвестно».
 func collectGPUMemoryBusWidthNVML() int { return 0 }
 
+// collectGPUComputeNVML — Windows stub: nvidia-smi-ветка отдаёт compute_cap,
+// число ядер без Linux-NVML недоступно.
+func collectGPUComputeNVML() (int, string) { return 0, "" }
+
 // collectGPUMetricsNVML - сбор метрик через NVML (Windows fallback)
 // Использует nvidia-smi; при недоступности возвращает пустые метрики.
 func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {

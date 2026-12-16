@@ -211,11 +211,20 @@ type GPUMetrics struct {
 	GPUClockMax int `json:"gpuClockMax,omitempty"`
 	MemClockMax int `json:"memClockMax,omitempty"`
 
+	// R908 v2: архитектурные признаки GPU. Cores — число CUDA-ядер первого
+	// GPU (NVML DeviceGetNumGpuCores); ComputeCapability — «major.minor» (NVML
+	// GetCudaComputeCapability или nvidia-smi compute_cap). Нужны, потому что
+	// одна частота не различает карты: RTX 3070 (2100 МГц, 5888 ядер) и
+	// RTX 5060 Laptop (3090 МГц, 3328 ядер) обе упирались в потолок 12 баллов.
+	// 0 / "" = старый агент; потенциал откатывается к частоте.
+	Cores             int    `json:"cores,omitempty"`
+	ComputeCapability string `json:"computeCapability,omitempty"`
+
 	// R908: ключевые аппаратные признаки для оценки потенциала бэкенда.
 	//
 	// Model — имя модели GPU (nvidia-smi name / NVML GetName), например
-	// "NVIDIA A10". Нужно только для показа оператору и для будущей
-	// калибровки; в v1 расчёт потенциала опирается на числовые поля.
+	// "NVIDIA A10". Показывается оператору; в v2 расчёт потенциала опирается
+	// на числовые поля cores/clock/память.
 	Model string `json:"model,omitempty"`
 
 	// Count — число физических GPU, от которых собраны эти метрики.

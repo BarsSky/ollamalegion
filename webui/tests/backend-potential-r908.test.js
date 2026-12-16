@@ -30,17 +30,17 @@ function backend(overrides) {
   return {
     id: 'a10',
     potential: Object.assign({
-      version: 'v1-provisional',
+      version: 'v2-provisional',
       known: true,
       provisional: true,
-      score: 63.7,
+      score: 64.8,
       level: 'A',
       confidence: 1,
       components: [
         { key: 'vram', max: 40, points: 25.9, known: true, value: 24, unit: 'GiB' },
         { key: 'ram', max: 15, points: 9, known: true, value: 64, unit: 'GiB' },
         { key: 'memory_speed', max: 20, points: 12, known: true, value: 600, unit: 'GB/s' },
-        { key: 'gpu_compute', max: 15, points: 10.8, known: true, value: 1695, unit: 'MHz' },
+        { key: 'gpu_compute', max: 15, points: 12, known: true, value: 2542.5, unit: 'MHz-eq' },
         { key: 'cpu', max: 10, points: 6, known: true, value: 32, unit: 'threads' }
       ],
       inputs: {
@@ -55,8 +55,8 @@ function backend(overrides) {
 const badge = BP.badgeHtml(backend(), { compact: true });
 assert.ok(badge.includes('bp-level-a'), 'badge must use the level class');
 assert.ok(badge.includes('data-potential-level="A"'));
-assert.ok(badge.includes('data-potential-score="63.7"'));
-assert.ok(badge.includes('style="--bp-score:63.7"'));
+assert.ok(badge.includes('data-potential-score="64.8"'));
+assert.ok(badge.includes('style="--bp-score:64.8"'));
 assert.ok(badge.includes('>A<'), 'gauge letter must be visible');
 assert.ok(!badge.includes('bp-badge-label'), 'compact badge must not add a text label');
 assert.ok(badge.includes('title="'), 'badge must carry the breakdown in title');
@@ -70,13 +70,13 @@ assert.strictEqual(BP.badgeHtml({}, { compact: true }), '', 'missing potential m
 
 const detail = BP.detailHtml(backend());
 assert.ok(detail.includes('bp-detail bp-level-a'), 'detail must use the level class');
-assert.ok(detail.includes('data-potential-version="v1-provisional"'));
-assert.ok(detail.includes('63.7 / 100'));
+assert.ok(detail.includes('data-potential-version="v2-provisional"'));
+assert.ok(detail.includes('64.8 / 100'));
 assert.ok(detail.includes('bp-components'));
 assert.ok(detail.includes('data-potential-component="vram"'));
 assert.ok(detail.includes('24 GiB'));
 assert.ok(detail.includes('600 GB/s'));
-assert.ok(detail.includes('1695 MHz'));
+assert.ok(detail.includes('2542.5 MHz-eq'));
 assert.ok(detail.includes('confidence') || detail.includes('Confidence'), 'detail must show confidence');
 
 const unknown = BP.detailHtml(backend({

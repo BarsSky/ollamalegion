@@ -238,6 +238,27 @@ func collectGPUMemoryBusWidthNVML() int {
 	return int(width)
 }
 
+// collectGPUComputeNVML — R908 v2: число CUDA-ядер и compute capability
+// первого GPU. Ошибки/старый драйвер дают 0 и "", потенциал откатывается к
+// частоте. Это не обязательные поля: без них оценка остаётся корректной, но
+// не различает карты с одинаково высокой частотой.
+func collectGPUComputeNVML() (cores int, capability string) {
+	if !nvmlAvailable() {
+		return 0, ""
+	}
+	device, ret := nvml.DeviceGetHandleByIndex(0)
+	if ret != nvml.SUCCESS {
+		return 0, ""
+	}
+	if n, cret := device.GetNumGpuCores(); cret == nvml.SUCCESS && n > 0 {
+		cores = int(n)
+	}
+	if major, minor, cret := device.GetCudaComputeCapability(); cret == nvml.SUCCESS {
+		capability = fmt.Sprintf("%d.%d", major, minor)
+	}
+	return cores, capability
+}
+
 // collectGPUMetricsNVML - сбор метрик через NVML (Unix/Linux)
 func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 	metrics := types.GPUMetrics{}
@@ -265,6 +286,15 @@ func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 	}
 	if width, wret := device.GetMemoryBusWidth(); wret == nvml.SUCCESS {
 		metrics.MemoryBusWidthBits = int(width)
+	}
+	if n, cret := device.GetNumGpuCores(); cret == nvml.SUCCESS {
+		metrics.Cores = int(n)
+	}
+	if major, minor, cret := device.GetCudaComputeCapability(); cret == nvml.SUCCESS {
+		metrics.ComputeCapability = fmt.Sprintf("%d.%d", major, minor)
+	}
+	if metrics.Cores <= 0 {
+		metrics.Cores = gpuCoresForModel(metrics.Model)
 	}
 
 	// Utilization GPU (%)

@@ -35,6 +35,9 @@ const nvidiaSmi16R495 = "0, NVIDIA A10, 62, 23028, 20000, 3028, 58, 141.20, 150.
 // nvidiaSmi18R495 — R908.1b: 16 колонок + max-частоты GPU/памяти.
 const nvidiaSmi18R495 = "0, NVIDIA GeForce RTX 3070, 24, 8192, 1617, 6575, 52, 25.49, 220.00, 210, 405, 0, 0x0, 8, 4, 16, 2100, 7001\n"
 
+// nvidiaSmi19R495 — R908 v2: 18 колонок + compute_cap.
+const nvidiaSmi19R495 = "0, NVIDIA GeForce RTX 3070, 24, 8192, 1617, 6575, 52, 25.49, 220.00, 210, 405, 0, 0x0, 8, 4, 16, 2100, 7001, 8.6\n"
+
 // TestR495_ParserElevenColumns — регрессия: старый вывод парсится как раньше,
 // новые поля остаются «неизвестно» (mem busy 0, pstate -1, throttle не измерен).
 func TestR495_ParserElevenColumns(t *testing.T) {
@@ -224,6 +227,18 @@ func TestR9081_ParserMaxClocks(t *testing.T) {
 	}
 }
 
+// TestR908v2_ParserComputeCapability — архитектура едет отдельным полем и не
+// сдвигает исторические колонки.
+func TestR908v2_ParserComputeCapability(t *testing.T) {
+	m := parseNvidiaSmiOutput(nvidiaSmi19R495)
+	if m.ComputeCapability != "8.6" {
+		t.Fatalf("ComputeCapability = %q, want 8.6", m.ComputeCapability)
+	}
+	if m.GPUClockMax != 2100 || m.MemClockMax != 7001 {
+		t.Fatalf("max clocks = %d/%d, want 2100/7001", m.GPUClockMax, m.MemClockMax)
+	}
+}
+
 // TestR495_QueryColumnsOnlyAppended — сторож ПОРЯДКА колонок запроса.
 //
 // ЗАЧЕМ ОТДЕЛЬНО. Тесты парсера получают готовые CSV-строки и про запрос ничего
@@ -241,7 +256,7 @@ func TestR495_QueryColumnsOnlyAppended(t *testing.T) {
 	newOnes := []string{
 		"utilization.memory", "clocks_throttle_reasons.active", "pstate",
 		"pcie.link.gen.current", "pcie.link.width.current",
-		"clocks.max.graphics", "clocks.max.memory",
+		"clocks.max.graphics", "clocks.max.memory", "compute_cap",
 	}
 
 	fields := strings.Split(nvidiaSmiFieldsR495, ",")

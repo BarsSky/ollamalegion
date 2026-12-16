@@ -36,6 +36,8 @@
 | `model` | string | — | nvidia-smi / NVML | Карточка потенциала | R908: имя модели GPU |
 | `count` | int | шт | nvidia-smi / NVML | Карточка потенциала | R908: число физических GPU |
 | `memoryBusWidthBits` | int | бит | NVML (`DeviceGetMemoryBusWidth`) | Карточка потенциала | R908: ширина шины памяти; nvidia-smi это поле не отдаёт |
+| `cores` | int | шт | NVML `DeviceGetNumGpuCores` | Вход потенциала | R908 v2: число CUDA-ядер первого GPU |
+| `computeCapability` | string | — | NVML `GetCudaComputeCapability` / nvidia-smi `compute_cap` | Вход потенциала | R908 v2: архитектура GPU, `major.minor` |
 
 > **Примечание:** `powerLimit`, `gpuClock`, `memClock` не выводятся отдельными
 > колонками, но с R908 участвуют в расчёте потенциала. R908.1b: для оценки
@@ -47,6 +49,10 @@
 > R908.1: в ветках nvidia-smi и NVML `memoryTotal`/`memoryUsed`/`memoryFree`
 > суммируются по всем GPU; модель, частота, температура и питание остаются от
 > первого GPU.
+>
+> R908 v2: `cores` и `computeCapability` относятся к первому GPU. Потенциал
+> использует `cores * gpuClockMax / 6144` как эффективную частоту; без NVML
+> число ядер неизвестно, и он откатывается к физической частоте.
 >
 > Подробная формула и границы: [`../architecture/backend-potential.ru.md`](../architecture/backend-potential.ru.md).
 

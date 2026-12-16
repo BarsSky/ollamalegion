@@ -44,7 +44,7 @@ func TestR908_BackendsListCarriesPotential(t *testing.T) {
 	if pot["known"] != true {
 		t.Fatalf("potential.known = %v, want true", pot["known"])
 	}
-	if pot["version"] != "v1-provisional" {
-		t.Fatalf("potential.version = %v, want v1-provisional", pot["version"])
+	if pot["version"] != "v2-provisional" {
+		t.Fatalf("potential.version = %v, want v2-provisional", pot["version"])
 	}
 }

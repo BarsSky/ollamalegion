@@ -42,6 +42,10 @@ func (a *Agent) collectGPUInfoNVML() GPUInfo {
 // collectGPUMemoryBusWidthNVML — R908: без тега nvml ширина шины недоступна.
 func collectGPUMemoryBusWidthNVML() int { return 0 }
 
+// collectGPUComputeNVML — R908 v2: без NVML число ядер/архитектура неизвестны;
+// nvidia-smi-ветка всё равно может отдать compute_cap.
+func collectGPUComputeNVML() (int, string) { return 0, "" }
+
 // collectGPUMetricsNVML - сбор метрик через NVML (stub для сборки без NVML)
 func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 	fmt.Println("[NVML] Disabled - returning empty metrics")

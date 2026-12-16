@@ -1020,6 +1020,12 @@ func mergeGPUMetrics(primary, local types.GPUMetrics) types.GPUMetrics {
 	if local.MemClockMax > 0 {
 		merged.MemClockMax = local.MemClockMax
 	}
+	if local.Cores > 0 {
+		merged.Cores = local.Cores
+	}
+	if local.ComputeCapability != "" {
+		merged.ComputeCapability = local.ComputeCapability
+	}
 
 	if localUsable {
 		merged.UsagePercent = local.UsagePercent

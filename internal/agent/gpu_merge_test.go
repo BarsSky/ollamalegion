@@ -52,6 +52,8 @@ func localProbe() types.GPUMetrics {
 		MemoryBusWidthBits: 256,
 		GPUClockMax:        2100,
 		MemClockMax:        7001,
+		Cores:              5888,
+		ComputeCapability:  "8.6",
 	}
 }
 
@@ -71,6 +73,8 @@ func TestMergeGPUMetrics_FillsWhatEngineDoesNotKnow(t *testing.T) {
 	assert.Equal(t, 256, got.MemoryBusWidthBits)
 	assert.Equal(t, 2100, got.GPUClockMax)
 	assert.Equal(t, 7001, got.MemClockMax)
+	assert.Equal(t, 5888, got.Cores)
+	assert.Equal(t, "8.6", got.ComputeCapability)
 }
 
 // TestMergeGPUMetrics_LocalVRAMWinsOverStaleEngine — ГЛАВНЫЙ сценарий жалобы

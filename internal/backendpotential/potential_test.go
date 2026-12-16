@@ -32,8 +32,32 @@ func component(t *testing.T, p types.BackendPotential, key string) types.Backend
 	return types.BackendPotentialComponent{}
 }
 
+// TestR908v2_A10WithCoresMatchesDocs — пример A10 в документации v2: 9216
+// ядер поднимают эффективную частоту до 2542.5 МГц, GPU-компонент — 12/15,
+// итог 64.8.
+func TestR908v2_A10WithCoresMatchesDocs(t *testing.T) {
+	m := fullGPU(types.BackendMetrics{}, 24*1024, 64, 32, 1695, 6250, 384, 1)
+	m.GPU.GPUClockMax = 1695
+	m.GPU.MemClockMax = 6250
+	m.GPU.Cores = 9216
+	m.GPU.ComputeCapability = "8.6"
+	p := Evaluate(m)
+	if p.Score != 64.8 {
+		t.Fatalf("score = %.1f, want docs example 64.8", p.Score)
+	}
+	gpu := component(t, p, "gpu_compute")
+	if gpu.Points != 12 || math.Abs(gpu.Value-2542.5) > 0.1 || gpu.Unit != "MHz-eq" {
+		t.Fatalf("gpu component = %+v, want 12 points / 2542.5 MHz-eq", gpu)
+	}
+	if p.Inputs.GPUComputeMHz != 2542.5 {
+		t.Fatalf("gpuComputeMHz = %.1f, want 2542.5", p.Inputs.GPUComputeMHz)
+	}
+}
+
 func TestR908_A10IsA(t *testing.T) {
-	// A10: 24 GiB, GDDR6 384 bit x 6250 MHz -> 600 ГБ/с.
+	// A10 от СТАРОГО агента (без gpu.cores): fallback на физическую частоту.
+	// 24 GiB, GDDR6 384 bit x 6250 MHz -> 600 ГБ/с; пример v2 с cores даёт
+	// 64.8 (TestR908v2_A10WithCoresMatchesDocs).
 	m := fullGPU(types.BackendMetrics{}, 24*1024, 64, 32, 1695, 6250, 384, 1)
 	p := Evaluate(m)
 
@@ -149,6 +173,40 @@ func TestR908_LevelBoundaries(t *testing.T) {
 // TestR9081_CapabilityClocksNotIdleP8 — потенциал описывает железо, а не
 // текущее состояние. На холостом ходу RTX 3070 отдаёт 210/405 МГц; оценка
 // обязана использовать max-частоты 2100/7001, если агент их сообщил.
+// TestR908v2_GPUCoresBreakTheTie — v2 использует cores*maxClock. Обе карты
+// выше потолка по физической частоте, но RTX 3070 (5888 ядер) получает больше
+// баллов, чем RTX 5060 Laptop (3328 ядер), и компонент перестаёт быть
+// замороженным.
+func TestR908v2_GPUCoresBreakTheTie(t *testing.T) {
+	local := fullGPU(types.BackendMetrics{}, 8*1024, 32, 16, 2100, 7001, 256, 1)
+	local.GPU.GPUClockMax = 2100
+	local.GPU.MemClockMax = 7001
+	local.GPU.Cores = 5888
+	local.GPU.ComputeCapability = "8.6"
+	remote := fullGPU(types.BackendMetrics{}, 8*1024, 32, 16, 3090, 12001, 128, 1)
+	remote.GPU.GPUClockMax = 3090
+	remote.GPU.MemClockMax = 12001
+	remote.GPU.Cores = 3328
+	remote.GPU.ComputeCapability = "12.0"
+
+	pl := Evaluate(local)
+	pr := Evaluate(remote)
+	gl := component(t, pl, "gpu_compute")
+	gr := component(t, pr, "gpu_compute")
+	if !(gl.Points > gr.Points) {
+		t.Fatalf("gpu points local=%.1f remote=%.1f, want local > remote", gl.Points, gr.Points)
+	}
+	if math.Abs(gl.Value-2012.5) > 0.2 || math.Abs(gr.Value-1673.9) > 0.2 {
+		t.Fatalf("gpu effective MHz = %.1f / %.1f, want 2012.5 / 1673.9", gl.Value, gr.Value)
+	}
+	if pl.Inputs.GPUCores != 5888 || pl.Inputs.ComputeCapability != "8.6" || pl.Inputs.GPUComputeMHz != 2012.5 {
+		t.Fatalf("inputs = %+v", pl.Inputs)
+	}
+	if pr.Inputs.GPUCores != 3328 || pr.Inputs.ComputeCapability != "12.0" {
+		t.Fatalf("remote inputs = %+v", pr.Inputs)
+	}
+}
+
 func TestR9081_CapabilityClocksNotIdleP8(t *testing.T) {
 	m := fullGPU(types.BackendMetrics{}, 8*1024, 32, 16, 210, 405, 256, 1)
 	m.GPU.GPUClockMax = 2100
@@ -172,5 +230,8 @@ func TestR9081_CapabilityClocksNotIdleP8(t *testing.T) {
 func TestR908_CodeVersionIsExplicit(t *testing.T) {
 	if Version == "" {
 		t.Fatal("version must be non-empty")
+	}
+	if Version != "v2-provisional" {
+		t.Fatalf("version = %q, want v2-provisional after GPU cores change", Version)
 	}
 }

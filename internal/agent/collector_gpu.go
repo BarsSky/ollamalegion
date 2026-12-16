@@ -145,6 +145,20 @@ func (a *Agent) collectGPUMetrics() types.GPUMetrics {
 	// тегом nvml); без неё потенциал не будет выдумывать полосу памяти.
 	metrics.Count = countGPUs(output)
 	metrics.MemoryBusWidthBits = collectGPUMemoryBusWidthNVML()
+	// R908 v2: число CUDA-ядер nvidia-smi не отдаёт; добираем через NVML.
+	// compute_cap уже разобран из nvidia-smi, NVML может уточнить его.
+	if cores, capability := collectGPUComputeNVML(); cores > 0 || capability != "" {
+		metrics.Cores = cores
+		if capability != "" {
+			metrics.ComputeCapability = capability
+		}
+	}
+	// R908 v2 fallback: на части GeForce/WSL nvmlDeviceGetNumGpuCores отвечает
+	// NOT_SUPPORTED (живой RTX 3070 на драйвере 617). Для нескольких известных
+	// карт число ядер берём из таблицы; неизвестная модель остаётся на частоте.
+	if metrics.Cores <= 0 {
+		metrics.Cores = gpuCoresForModel(metrics.Model)
+	}
 
 	// Физические идентификаторы карт: по ним балансер понимает, что два бэкенда
 	// на одной машине видят ОДНУ видеокарту, и не складывает её память дважды

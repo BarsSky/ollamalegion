@@ -113,6 +113,30 @@ RPC-узлов добавлена в бюджет`, `EnvironmentProfile: ёмк�
 добавлена`, the device snapshot is cached for `rpcDeviceTTL = 30s`
 (`internal/cppbackend/memfit_adapter.go`).
 
+### 3.1. RPC donor: VRAM and RAM are different pools (R901)
+
+`rpc-server` may expose `-d CUDA0,CPU`. But the llama.cpp client always returns
+GPU type for an RPC device (`ggml_backend_rpc_device_get_type`), so the RPC
+protocol alone cannot distinguish donor VRAM from RAM.
+
+Classification is done through the control plane, without changing the device
+type for llama.cpp:
+
+* the donor worker publishes the actual `-d` manifest:
+  `GET /api/v1/cppworker/rpc-devices` → `{"devices":["CUDA0","CPU"]}` (also
+  visible in `/api/models` as `rpc_server.devices`);
+* the master requests the manifest from `<rpc-host>: CPPWORKER_RPC_PEER_HTTP_PORT`
+  (default 18092) when building the device snapshot;
+* only in the **planning snapshot** are devices marked `CPU` classified as RAM;
+  llama.cpp still sees the RPC device as GPU and may place layers on it;
+* `MemfitBudget`/`EnvironmentProfile` account for such memory as RAM, while
+  `/api/models` reports separate `ram_remote_free_mb/total_mb/nodes`; the VRAM
+  budget does not include it.
+
+An old donor without a manifest (or an external `rpc-server`) provides no
+classification: its RPC devices are treated as GPU, as before. Correct RAM
+accounting requires the new worker image and a reachable donor worker HTTP port.
+
 ---
 
 ## 4. What is needed, how to run and verify
@@ -510,4 +534,89 @@ covered by the loaded window is a defect, not normal behaviour. Waiting details 
 [../operations/nctx-reload-wait-serve-r771.ru.md](../operations/nctx-reload-wait-serve-r771.md);
 the "logical repeats" walkthrough —
 [../operations/history-and-repetition.ru.md](../operations/history-and-repetition.md).
+
+## R902: fresh planning contract, lease and stale RPC registry
+
+`GET /api/models` is **observability only**. It does not call RPC, may return
+stale values, and is not a basis for deciding whether a model fits. For an
+explicit load intent the worker provides:
+
+```http
+POST /api/v1/cppworker/capacity/plan
+{"model":"...","lease":true}
+```
+
+The response contains a fresh RPC-device snapshot (with CPU classified as RAM),
+`available_vram_mb`/`available_ram_mb`, `fresh`, `capacity_source`,
+`snapshot_seq`, `capacity_epoch`, `device_classification` and a one-shot
+`plan_id`. The lease is bound to the snapshot/capacity generation and the model,
+and lives for 5 minutes.
+
+Rules:
+
+- if the RPC snapshot cannot be taken safely (a load/inference is in progress or
+  a model is loaded and holds an RPC session), the endpoint returns
+  `409 capacity_plan_busy` instead of a stale plan;
+- `plan_id` is passed to `POST /api/models/load` and `load-with-params`; the
+  worker checks it before any unload/load and burns it at start. Reuse,
+  expiration, a model change, a snapshot/capacity generation change, or any
+  other load/unload returns `409 capacity_plan_stale`;
+- `lease=false` and `allow_last_known=true` are reserved for auxiliary reclaim of
+  idle models: such a response explicitly says `fresh=false` and is not accepted
+  by R900, loadFit, or a plan-backed load;
+- a stale RPC registry in llama.cpp (the donor manifest expects a different
+  device count than the process sees) returns `409 rpc_registry_stale`; planning
+  and loading are blocked until the worker restarts, so a new layout is not
+  accepted on the old device set;
+- `/api/models` exposes `remote_snapshot_age_sec`, `remote_snapshot_stale`,
+  `remote_snapshot_source`, `rpc_registry_stale`, `device_classification`,
+  `ram_remote_last_known_*` and `vram_remote_last_known_*` for display only.
+
+R900, `loadFitRefusal`, reclaim and RAM fallback read capacity via the fresh
+contract.
+
+## R906: VRAM → local RAM → donor RAM priority
+
+The R905 archive `diag-685f9cc4c9f0` showed the reverse: Qwen4 received 30 of
+35 remote layers on donor CPU/RAM while VRAM was free. The cause was that
+tensor_split was computed from all RPC devices including CPU/RAM, and donor RAM
+was included in the local RAM budget.
+
+R906 rule:
+
+1. The GPU class (local GPUs + RPC GPUs) gets VRAM units; with a fully-VRAM plan
+   the RPC CPU device share in tensor_split is zero.
+2. The CPU remainder is first placed in the master's local RAM (taking mmap
+   policy and KV cache into account).
+3. Only if local RAM is insufficient, the minimal required part of the layers
+   goes to RPC CPU devices on donors (their RAM).
+4. Explicit `numGpuLayers` (except AUTO `-2`) and a Pinned profile with a
+   specific `numGpuLayers` are not recalculated; if VRAM cannot hold the
+   requested number, the load gets an honest refusal with numbers.
+5. Donor RAM is no longer part of `RAMAvail`/`available_ram_mb`; the capacity
+   plan reports local and donor RAM separately.
+
+Functions: `memfit.fillTierSplit` (tiers and minimum remote remainder),
+`CalculateTensorSplitWithRPCPriority` (class shares) and
+`Request.GPULayersLocked`. The future model-capability and compensation contract
+is in
+[../plans/2026-12-16-vram-first-tiered-allocation.ru.md](../plans/2026-12-16-vram-first-tiered-allocation.ru.md).
+
+### R906.1: model placement policy
+
+`LlamaCppModelProfile` has a `placementPolicy` field:
+
+- `auto` (empty value) — the R906 priority: VRAM → local RAM → donor RAM;
+- `require_full_vram` — weights and KV must fit entirely in VRAM; local and
+  donor RAM and partial offload are forbidden;
+- `allow_partial_offload` — partial offload is allowed (same as `auto`).
+
+The policy travels profile → `applyProfileLoadParams` → cppworker load body →
+`LoadModelOpts.PlacementPolicy` → `memfit.Request.RequireFullVRAM`. In memfit a
+non-`exact_fit` verdict with `require_full_vram` becomes `does_not_fit` with
+reason `placement_policy_requires_full_vram` and a message with the required
+amount (weights + KV) and available VRAM. Explicit `numGpuLayers` and AUTO do not
+bypass the policy; in both cases `checkVRAMForModel` returns a refusal with
+numbers. `require_full_vram` also applies to reload and lazy-load from the
+profile; an unknown value is rejected by profile validation and the API (400).
 

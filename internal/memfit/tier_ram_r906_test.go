@@ -59,6 +59,14 @@ func TestR9061_RequireFullVRAMRejectsPartialAndRAM(t *testing.T) {
 	if exact.Stage != StageExactFit {
 		t.Fatalf("require_full_vram exact stage=%s, want exact_fit: %s", exact.Stage, exact.String())
 	}
+
+	// Явный gpuLayers=0 даже на карте, куда модель влезает целиком, не
+	// обходит require_full_vram: CPU-only запрещён политикой.
+	cpuOnly := Evaluate(m, Request{Ctx: 8192, KVType: KVQ8, GPULayers: 0, GPULayersLocked: true, RequireFullVRAM: true},
+		exactBudget, Policy{VRAMUtil: 1, RAMUtil: 1})
+	if cpuOnly.Stage != StageDoesNotFit || cpuOnly.Fits() || !cpuOnly.HasReason(ReasonRequiresFullVRAM) {
+		t.Fatalf("locked gpuLayers=0 with require_full_vram = %s fits=%v reasons=%v", cpuOnly.Stage, cpuOnly.Fits(), cpuOnly.Reasons)
+	}
 }
 
 // TestR906_VRAMPriorityBeforeLocalRAM — при достаточной VRAM план не трогает

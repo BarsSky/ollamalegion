@@ -274,6 +274,14 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	}
 
 	policy := MemfitPolicyForMmap(opts.UseMmap)
+	if opts.PlacementPolicy != "" || opts.GPULayersLocked {
+		logger.Get().Infow("R906.1: memfit placement request",
+			"model", name,
+			"placementPolicy", opts.PlacementPolicy,
+			"requireFullVRAM", types.RequiresFullVRAM(opts.PlacementPolicy),
+			"gpuLayers", opts.GPULayers,
+			"gpuLayersLocked", opts.GPULayersLocked)
+	}
 	verdict := memfit.Evaluate(spec, memfit.Request{
 		Ctx:             opts.ContextSize,
 		KVType:          MemfitKVType(effectiveKV),

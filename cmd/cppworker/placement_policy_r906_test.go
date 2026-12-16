@@ -1,10 +1,24 @@
 package main
 
 import (
+	"encoding/json"
 	"testing"
 
 	"ollama-loadbalancer/pkg/types"
 )
+
+func TestR9061_LoadModelRequestDecodesZeroGPULayers(t *testing.T) {
+	var req loadModelRequest
+	if err := json.Unmarshal([]byte(`{"name":"m","gpuLayers":0,"placementPolicy":"require_full_vram"}`), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.GPULayers == nil || *req.GPULayers != 0 {
+		t.Fatalf("gpuLayers = %v, want pointer to 0", req.GPULayers)
+	}
+	if req.PlacementPolicy == nil || *req.PlacementPolicy != types.PlacementPolicyRequireFullVRAM {
+		t.Fatalf("placementPolicy = %v, want require_full_vram", req.PlacementPolicy)
+	}
+}
 
 func TestR9061_ResolvePlacementPolicy(t *testing.T) {
 	explicit := types.PlacementPolicyAllowPartialOffload

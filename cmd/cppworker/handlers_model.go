@@ -229,6 +229,13 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
 		Advanced:   req.Advanced,
 	}
+	if opts.PlacementPolicy != "" || opts.GPULayersLocked {
+		logger.Get().Infow("R906.1: load placement policy",
+			"name", modelName,
+			"placementPolicy", opts.PlacementPolicy,
+			"gpuLayers", opts.GPULayers,
+			"gpuLayersLocked", opts.GPULayersLocked)
+	}
 	if profile != nil {
 		// Печатаем РАЗРЕШЁННЫЕ значения, а не поля профиля: оператору нужно
 		// видеть, что реально уедет в llama.cpp (явный запрос мог перебить

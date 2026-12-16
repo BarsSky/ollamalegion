@@ -248,9 +248,11 @@ func (p *Proxy) backendByNodeHostR383(host string) *types.Backend {
 
 // reloadModelForLayoutHealR383 — выгрузить и загрузить модель на мастере.
 //
-// Через HTTP самого воркера, а не через ModelManager: нам нужна ровно та же
-// загрузка «без параметров», которую воркер выполняет по профилю (R364), — с
-// профилем окна/квантования, а не с числами из балансера.
+// Через HTTP самого воркера, а не через ModelManager: нам нужна загрузка без
+// клиентских параметров. Параметры профиля модели при этом обязаны уйти явно:
+// воркер без них берёт CPPWORKER_CTX_SIZE (на втором стенде 128000), хотя
+// профиль Qwen3.8 задаёт 32768. Раньше R383 отправлял только name/path и
+// поднимал чужое окно, ломая память/планировщик.
 func (p *Proxy) reloadModelForLayoutHealR383(backendID, model, path string) error {
 	b := p.backendByIDR383(backendID)
 	if b == nil {
@@ -281,8 +283,17 @@ func (p *Proxy) reloadModelForLayoutHealR383(backendID, model, path string) erro
 		return fmt.Errorf("неизвестен путь модели %q — перезагрузить нечем", model)
 	}
 
-	// 2. Загрузка без параметров: окно/квантование берутся из профиля (R364).
-	loadBody, err := json.Marshal(map[string]string{"name": model, "path": path})
+	// 2. Загрузка с параметрами профиля модели (окно/квантование/слои).
+	// Пустой профиль — fallback на дефолты воркера.
+	loadReq := ModelOpRequest{ModelName: model}
+	if prof, ok := p.GetModelProfile(model); ok {
+		applyProfileLoadParams(&loadReq, prof)
+	}
+	loadPayload := buildLlamaCppLoadBody(loadReq, nil, nil, false)
+	// model_hint остаётся нужен воркеру для резолва файла, даже когда профиль
+	// не найден.
+	loadPayload["path"] = path
+	loadBody, err := json.Marshal(loadPayload)
 	if err != nil {
 		return err
 	}

@@ -59,8 +59,9 @@ func RecordTruncationR790(ev TruncationEventR790) {
 		ev.Time = time.Now()
 	}
 	if ev.Hint == "" {
-		ev.Hint = "ответ закончился по length: генерация упёрлась в n_predict или окно контекста; " +
-			"клиент получил неполный ответ (увеличьте max_tokens/num_ctx или уменьшите историю)"
+		ev.Hint = "воркер сообщил done_reason=length; причину (лимит ответа, окно или " +
+			"внутренняя пометка воркера) проверьте по backend, профилю и числам prompt/eval — " +
+			"сам по себе length не доказывает нехватку max_tokens/num_ctx"
 	}
 	truncationMuR790.Lock()
 	defer truncationMuR790.Unlock()
@@ -91,7 +92,8 @@ func TruncationFieldsR790() map[string]interface{} {
 		"total":    total,
 		"by_model": byModel,
 		"events":   events,
-		"note": "ответы, завершённые по length (обрезаны n_predict/окном). " +
-			"Клиенту уходит обычный done-кадр — поэтому частоту и причины видно только здесь",
+		"note": "ответы, помеченные воркером done_reason/finish_reason=length. " +
+			"Причину проверяйте по requested_budget/prompt/eval и логу backend: length не всегда означает " +
+			"нехватку max_tokens (это может быть окно или внутренняя пометка воркера)",
 	}
 }

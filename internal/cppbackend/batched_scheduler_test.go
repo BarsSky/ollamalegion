@@ -2,7 +2,7 @@
 //
 // Покрывает:
 //   1. NewBatchedScheduler: validation (nil model, NParallel=0, WindowMs>50)
-//   2. RegisterSession: capacity check, seq_id assignment
+//   2. RegisterSession: capacity check, seq_id assignment (0..N-1, reuse with KV clear)
 //   3. argmaxToken: правильный argmax, tie-breaking (первый wins)
 //   4. isEOGToken: heuristic работает на 1, 2, не на других
 //   5. Run loop: basic flow с mock model (требует интеграции)
@@ -15,6 +15,7 @@ package cppbackend
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
 	"time"
@@ -284,6 +285,101 @@ func TestBatchedSessionParams_Round15_2(t *testing.T) {
 		t.Errorf("Seed = %v, want 42", state2.Seed)
 	}
 	bs.UnregisterSession(id2)
+}
+
+// TestBatchedScheduler_SeqIDsStayInRangeAndReuse — R902-fix: n_seq_max
+// равен nParallel, поэтому допустимы только seq_id 0..nParallel-1. Старый
+// nextSeq=1 давал первому запросу 1, второму 2 (вне диапазона) — второй
+// llama_decode падал, а при nParallel=2 третий запрос уже не мог работать.
+func TestBatchedScheduler_SeqIDsStayInRangeAndReuse(t *testing.T) {
+	var dummy bridge.ModelHandle
+	bs, err := NewBatchedScheduler(BatchedSchedulerConfig{
+		Model: &dummy, NParallel: 2, WindowMs: 5,
+	})
+	if err != nil {
+		t.Fatalf("NewBatchedScheduler: %v", err)
+	}
+	defer bs.Stop()
+
+	register := func() (BatchedSessionID, *BatchedSessionState) {
+		t.Helper()
+		id, st, err := bs.RegisterSession(BatchedSessionParams{
+			Prompt: []int32{1, 2, 3}, MaxTokens: 10,
+		})
+		if err != nil {
+			t.Fatalf("RegisterSession: %v", err)
+		}
+		return id, st
+	}
+	id1, st1 := register()
+	id2, st2 := register()
+	if st1.SeqID != 0 || st2.SeqID != 1 {
+		t.Fatalf("seq_id = (%d,%d), want (0,1) для n_parallel=2", st1.SeqID, st2.SeqID)
+	}
+	bs.UnregisterSession(id1)
+	id3, st3 := register()
+	if st3.SeqID != 0 {
+		t.Fatalf("reused seq_id = %d, want 0", st3.SeqID)
+	}
+	if id3 == id1 {
+		t.Fatalf("session id reused: %d", id3)
+	}
+	bs.UnregisterSession(id2)
+	bs.UnregisterSession(id3)
+}
+
+// TestBatchedScheduler_MarkAllClosesTokenCh — ошибка BatchedDecode не
+// должна оставлять HTTP-запрос висящим: handler читает TokenCh до EOF.
+// Раньше markAllSessionsFinished закрывал только DoneCh, слот навсегда
+// оставался занят, а монитор показывал фантомную активную сессию.
+func TestBatchedScheduler_MarkAllClosesTokenCh(t *testing.T) {
+	var dummy bridge.ModelHandle
+	bs, err := NewBatchedScheduler(BatchedSchedulerConfig{
+		Model: &dummy, NParallel: 2, WindowMs: 5,
+	})
+	if err != nil {
+		t.Fatalf("NewBatchedScheduler: %v", err)
+	}
+	defer bs.Stop()
+
+	id, st, err := bs.RegisterSession(BatchedSessionParams{
+		Prompt: []int32{1, 2, 3}, MaxTokens: 10,
+	})
+	if err != nil {
+		t.Fatalf("RegisterSession: %v", err)
+	}
+	bs.markAllSessionsFinished(errors.New("batched decode failed"))
+	select {
+	case <-st.TokenCh:
+	case <-time.After(time.Second):
+		t.Fatal("TokenCh не закрыт после markAllSessionsFinished — запрос зависнет")
+	}
+	select {
+	case <-st.DoneCh:
+	case <-time.After(time.Second):
+		t.Fatal("DoneCh не закрыт после markAllSessionsFinished")
+	}
+	if st.Err == nil {
+		t.Fatal("Err не выставлен после ошибки batch decode")
+	}
+	bs.UnregisterSession(id)
+}
+
+// TestBatchedMaxTokensR902 — длинный n_predict клиента не подменяется
+// hard-cap 4096; ограничение — только окно слота минус prompt.
+func TestBatchedMaxTokensR902(t *testing.T) {
+	if got := batchedMaxTokensR902(8192, 65536, 374); got != 8192 {
+		t.Fatalf("8192 при окне 65536 = %d, want 8192", got)
+	}
+	if got := batchedMaxTokensR902(100000, 65536, 65500); got != 36 {
+		t.Fatalf("при остатке окна 36 = %d, want 36", got)
+	}
+	if got := batchedMaxTokensR902(0, 0, 374); got <= 0 {
+		t.Fatalf("дефолтный бюджет = %d, want > 0", got)
+	}
+	if got := batchedMaxTokensR902(256, 0, 374); got != 256 {
+		t.Fatalf("без известного окна = %d, want 256", got)
+	}
 }
 
 // TestArgmaxToken_StillWorksAsFallback проверяет что argmaxToken

@@ -357,17 +357,15 @@ func (b *Backend) batchedInferStream(inst *modelInstance, modelName string, prom
 	}
 
 	// 2. Determine MaxTokens.
-	// Round 16 P2 fix (2026-07-30): используем константы вместо magic numbers
-	// + ссылка на bridge.DefaultGenerationParams().NPredict для default.
-	// Раньше было `maxTokens = 2048` hardcoded — при изменении дефолта в
-	// bridge.go забылось бы тут.
-	const batchedMaxTokensCap = 4096
-	maxTokens := params.NPredict
-	if maxTokens <= 0 || maxTokens > batchedMaxTokensCap {
-		// Batched path: cap at 4096 чтобы один greedy loop не съел всю память.
-		// Default = bridge.DefaultGenerationParams().NPredict (current 2048).
-		maxTokens = bridge.DefaultGenerationParams().NPredict
-	}
+	// Round 16 P2 fix (2026-07-30): default из DefaultGenerationParams, без
+	// magic-числа 2048.
+	//
+	// R902-fix: раньше любой NPredict > 4096 молча заменялся дефолтом
+	// (обычно 2048/4096). Клиент просил 8192, а в журнале воркера
+	// появлялось max_tokens=4096 — и длинный ответ обрывался, хотя
+	// контекст слота был больше. Теперь уважаем NPredict клиента и
+	// ограничиваем его только фактическим окном слота за вычетом prompt.
+	maxTokens := batchedMaxTokensR902(params.NPredict, inst.info.ContextPerSeq, len(tokens))
 
 	// 3. Register session.
 	// Round 15.2: pass Temperature/Seed из params для sampling.
@@ -474,6 +472,25 @@ streamLoop:
 		return nil, b.diagnoseInferenceFailure(inst, modelName, state.Err)
 	}
 	return nil, nil
+}
+
+// batchedMaxTokensR902 — бюджет генерации batched-сессии. NPredict клиента
+// приоритетнее hard-cap; ограничиваем его только окном слота за вычетом уже
+// занятого prompt. Ноль/отрицательный NPredict означает дефолт воркера.
+func batchedMaxTokensR902(requested, perSeq, promptTokens int) int {
+	maxTokens := requested
+	if maxTokens <= 0 {
+		maxTokens = bridge.DefaultGenerationParams().NPredict
+	}
+	if perSeq > 0 {
+		if remaining := perSeq - promptTokens; remaining > 0 && maxTokens > remaining {
+			maxTokens = remaining
+		}
+	}
+	if maxTokens <= 0 {
+		maxTokens = 1
+	}
+	return maxTokens
 }
 
 // GetEmbeddings получает эмбеддинги текста

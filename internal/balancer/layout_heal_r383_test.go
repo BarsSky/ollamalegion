@@ -7,6 +7,8 @@ package balancer
 // с токеном воркера.
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -122,6 +124,7 @@ func TestR383_ReloadPath(t *testing.T) {
 	var mu sync.Mutex
 	var calls []string
 	var auth []string
+	var loadPayload map[string]interface{}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -130,6 +133,14 @@ func TestR383_ReloadPath(t *testing.T) {
 		mu.Unlock()
 		switch r.URL.Path {
 		case "/api/models/unload", "/api/models/load":
+			if r.URL.Path == "/api/models/load" {
+				raw, _ := io.ReadAll(r.Body)
+				var payload map[string]interface{}
+				_ = json.Unmarshal(raw, &payload)
+				mu.Lock()
+				loadPayload = payload
+				mu.Unlock()
+			}
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write([]byte(`{"success":true}`))
 		default:
@@ -150,6 +161,9 @@ func TestR383_ReloadPath(t *testing.T) {
 	}
 	p.backends["master"].Backend.CppWorkerApiToken = "tok-383"
 	p.mu.Unlock()
+	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
+		"m": {ContextLength: 32768, Parallel: 2, KVCacheType: "q8_0"},
+	})
 
 	if err := p.reloadModelForLayoutHealR383("master", "m", "/app/models/m.gguf"); err != nil {
 		t.Fatalf("перезагрузка через воркер не удалась: %v", err)
@@ -174,6 +188,18 @@ func TestR383_ReloadPath(t *testing.T) {
 		if a != "Bearer tok-383" {
 			t.Errorf("вызов %d без токена воркера: Authorization=%q", i, a)
 		}
+	}
+	if loadPayload == nil {
+		t.Fatal("load body не доехал до воркера")
+	}
+	if got, _ := loadPayload["contextSize"].(float64); got != 32768 {
+		t.Errorf("R383 load contextSize = %v, want 32768 из профиля (не CPPWORKER_CTX_SIZE)", loadPayload["contextSize"])
+	}
+	if got, _ := loadPayload["parallel"].(float64); got != 2 {
+		t.Errorf("R383 load parallel = %v, want 2 из профиля", loadPayload["parallel"])
+	}
+	if loadPayload["path"] != "/app/models/m.gguf" {
+		t.Errorf("R383 load path = %v", loadPayload["path"])
 	}
 }
 

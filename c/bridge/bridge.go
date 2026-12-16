@@ -2597,6 +2597,16 @@ func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, e
 	}
 	defer C.free(cSeqs)
 
+	// Каждая sequence получает свой C-буфер токенов. Освобождаем все буферы
+	// после C-вызова (включая ранние ошибки): раньше C.free(cTokensPtr) не
+	// вызывался вовсе, и каждый batched prefill/шаг оставлял утечку в C-heap.
+	cTokenPtrs := make([]unsafe.Pointer, 0, len(sequences))
+	defer func() {
+		for _, p := range cTokenPtrs {
+			C.free(p)
+		}
+	}()
+
 	// Заполняем C-массив: для каждой BatchedSequence вычисляем указатель
 	// на i-й элемент CBridgeBatchedSeq и заполняем его.
 	// Используем unsafe.Pointer arithmetic (как в C, cSeqs + i).
@@ -2606,7 +2616,6 @@ func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, e
 	// (bridge.c) делает explicit cast int32_t → llama_* внутри.
 	for i, seq := range sequences {
 		if len(seq.Tokens) == 0 {
-			C.free(cSeqs)
 			return nil, fmt.Errorf("sequences[%d].Tokens is empty", i)
 		}
 
@@ -2614,9 +2623,9 @@ func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, e
 		// Используем C.malloc — Go GC не знает про этот указатель.
 		cTokensPtr := C.malloc(C.size_t(len(seq.Tokens)) * C.size_t(unsafe.Sizeof(C.int32_t(0))))
 		if cTokensPtr == nil {
-			C.free(cSeqs)
 			return nil, fmt.Errorf("malloc failed for sequence tokens")
 		}
+		cTokenPtrs = append(cTokenPtrs, cTokensPtr)
 		// Копируем int32 напрямую (tokens — int32_t в C-стороне, не llama_token).
 		cTokensSlice := unsafe.Slice((*C.int32_t)(cTokensPtr), len(seq.Tokens))
 		for j, t := range seq.Tokens {
@@ -2629,10 +2638,6 @@ func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, e
 		seqPtr.n_tokens = C.int32_t(len(seq.Tokens))
 		seqPtr.seq_id = C.int32_t(seq.SeqID)
 		seqPtr.start_pos = C.int32_t(seq.StartPos)
-
-		// TODO: free cTokensPtr после llama_decode. Сейчас leak (для
-		// batched_decode который вызывается тысячи раз это критично).
-		// Можно использовать sync.Pool для переиспользования буферов.
 	}
 
 	// Аллоцируем logits_out буфер: n_sequences * n_vocab float32.
@@ -2676,6 +2681,28 @@ func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, e
 		result[i] = logitsOut[start:end:end]
 	}
 	return result, nil
+}
+
+// ClearSequence очищает KV-регион одной последовательности (слота) перед
+// повторным использованием seq_id в batched-режиме. seq_id=0 — обычный слот,
+// а не «очистить весь кэш» (в отличие от legacy reset_inference_state).
+func (m *ModelHandle) ClearSequence(seqID int32) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	if seqID < 0 {
+		return fmt.Errorf("invalid seq_id=%d", seqID)
+	}
+	rc := C.bridge_clear_sequence(unsafe.Pointer(m.ptr), C.int32_t(seqID))
+	if rc != 0 {
+		info := GetLastErrorInfo()
+		errMsg := info.Message
+		if errMsg == "" {
+			errMsg = C.GoString(C.bridge_last_error())
+		}
+		return fmt.Errorf("bridge_clear_sequence failed (code=%d): %s", rc, errMsg)
+	}
+	return nil
 }
 
 // ============================================================

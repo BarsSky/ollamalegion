@@ -37,6 +37,45 @@ func TestR901_PinnedLoadedProfileRefusesLargerWindow(t *testing.T) {
 	}
 }
 
+// TestR902_ColdUsesUnpinnedProfileHint — клиент не задал num_ctx: профиль
+// модели (даже незакреплённый) — это load hint, а не повод брать
+// backend_default=2048. Явный num_ctx клиента по-прежнему выше профиля.
+func TestR902_ColdUsesUnpinnedProfileHint(t *testing.T) {
+	p := &Proxy{config: &types.LoadBalancerConfig{
+		LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
+			"Qwen4-35B-A3B-UD-Q4_K_M": {ContextLength: 65356},
+		},
+		Backends: []types.Backend{{
+			ID: "b1", CppWorkerConfig: &types.LlamaCppConfig{ContextLength: 2048},
+		}},
+	}}
+	res := p.ResolveNumCtx("Qwen4-35B-A3B-UD-Q4_K_M", nil, "b1")
+	if res.Value != 65356 || res.Source != NumCtxSourceProfile {
+		t.Fatalf("cold ResolveNumCtx = (%d,%q), want (65356,%q)", res.Value, res.Source, NumCtxSourceProfile)
+	}
+	res = p.ResolveNumCtx("Qwen4-35B-A3B-UD-Q4_K_M",
+		[]byte(`{"model":"Qwen4-35B-A3B-UD-Q4_K_M","options":{"num_ctx":8192}}`), "b1")
+	if res.Value != 8192 || res.Source != NumCtxSourceRequest {
+		t.Fatalf("explicit ResolveNumCtx = (%d,%q), want (8192,%q): профиль не спорит с клиентом",
+			res.Value, res.Source, NumCtxSourceRequest)
+	}
+}
+
+// TestR902_ColdPinnedUsesPerSeq — pinned-профиль с ContextLength=131072 и
+// ContextPerSeq=65356 не должен выдавать 131072 каждому из двух слотов:
+// иначе суммарное окно требует 262144. Окно на клиента = ContextPerSeq.
+func TestR902_ColdPinnedUsesPerSeq(t *testing.T) {
+	p := &Proxy{config: &types.LoadBalancerConfig{
+		LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
+			"m": {ContextLength: 131072, ContextPerSeq: 65356, Pinned: true, Parallel: 2},
+		},
+	}}
+	res := p.ResolveNumCtx("m", nil, "b1")
+	if res.Value != 65356 || res.Source != NumCtxSourceProfile {
+		t.Fatalf("pinned per-seq ResolveNumCtx = (%d,%q), want (65356,%q)", res.Value, res.Source, NumCtxSourceProfile)
+	}
+}
+
 func TestR901_TemplateProfileContextIgnored(t *testing.T) {
 	p := &Proxy{config: &types.LoadBalancerConfig{
 		LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{

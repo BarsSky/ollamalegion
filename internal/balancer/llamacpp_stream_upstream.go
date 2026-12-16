@@ -504,7 +504,7 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 			// одной точкой, чтобы счётчик диагностики и сообщение оператору не
 			// разъехались. Сам кадр клиенту не меняем: формат уже отдан.
 			st.p.noteTruncationR793(ev)
-			logger.Get().Warnw("R790: ответ обрезан (done_reason=length) — клиент получил неполный ответ",
+			logger.Get().Warnw("R790: воркер пометил ответ done_reason=length — проверьте причину по числам/профилю",
 				"backend", st.backendID, "model", ev.Model, "path", st.originalPath,
 				"prompt_tokens", ev.PromptTokens, "eval_tokens", ev.EvalTokens,
 				"content_bytes", ev.ContentBytes, "reasoning_chars", ev.ReasoningChars,

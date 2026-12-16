@@ -21,6 +21,7 @@ import "strings"
 //	/ollama/api/...  -> /api/...
 //	/ollama/v1/...   -> /v1/...
 //	/openai/v1/...   -> /v1/...
+//	/v1/api/...      -> /api/...   (Ollama base URL ошибочно указан с /v1)
 //
 // Возвращает (нормализованный путь, был ли переписан). Неизвестные комбинации
 // (например `/ollama/health`) не трогаем: пусть честно ответит 404 своей
@@ -33,6 +34,12 @@ func normalizeSurfaceAliasPathR479(path string) (string, bool) {
 		return strings.TrimPrefix(path, "/ollama"), true
 	case strings.HasPrefix(path, "/openai/v1/"):
 		return strings.TrimPrefix(path, "/openai"), true
+	// OpenWebUI/клиенты иногда сохраняют Ollama base URL как
+	// http://host:18080/v1 и затем приклеивают /api/tags → /v1/api/tags.
+	// Это единственный нестандартный путь, который принимаем; /v1/models и
+	// /v1/chat/completions не затронуты.
+	case strings.HasPrefix(path, "/v1/api/"):
+		return strings.TrimPrefix(path, "/v1"), true
 	}
 	return path, false
 }

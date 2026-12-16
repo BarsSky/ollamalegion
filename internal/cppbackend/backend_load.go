@@ -680,7 +680,14 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// узел не становился устройством модели, и 42 слоя уезжали на локальную карту.
 	// Проверяем ПО ФАКТУ и говорим вслух, а не оставляем оператору догадки по скорости.
 	{
-		servers := b.activeRPCServers()
+		// Сверяем именно то, что реально ушло в мост. activeRPCServers() —
+		// это настройка узла: при R871 (модель влезает локально) и R380
+		// (узел не готов) она непустая, но в эту загрузку серверы намеренно
+		// не передавались. Проверка по настройке давала ложный
+		// layout_degraded=true, после чего балансер R383 перезагружал
+		// локальную модель «для лечения» — параллельно с реальной загрузкой
+		// и с чужим окном из CPPWORKER_CTX_SIZE.
+		servers := bridgeRPCServers
 		layers := bridge.DeviceLayers()
 		// R493e: результат — в локальные переменные, публикация под b.mu ниже.
 		if degraded, reason := layoutRegistration(servers, layers); degraded {
@@ -733,8 +740,8 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// R862: узлы, с которыми реально загружена эта модель. По ним гейт перед
 	// генерацией и watchdog не пробуют занятый rpc-server (одно соединение на
 	// сервер) и не принимают молчание порта за смерть узла.
-	if len(loadRPCServers) > 0 {
-		inst.info.RPCServers = append([]string(nil), loadRPCServers...)
+	if len(bridgeRPCServers) > 0 {
+		inst.info.RPCServers = append([]string(nil), bridgeRPCServers...)
 	}
 	if infoMmprojPath != "" {
 		inst.info.MmprojPath = infoMmprojPath
@@ -898,9 +905,9 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 
 	// Round 15.1 (2026-07-30): initialize BatchedScheduler если включён
 	// (per-model override или global toggle). Требует Parallel >= 2 потому
-	// что batched path использует seq_id (1..N), а seq_id=0 зарезервирован
-	// для legacy single-slot. NParallel в BatchedSchedulerConfig = Parallel
-	// (max concurrent sessions).
+	// что batched path занимает слоты 0..N-1 (n_seq_max=Parallel) и
+	// переиспользует освободившиеся seq_id с очисткой KV. NParallel в
+	// BatchedSchedulerConfig = Parallel (max concurrent sessions).
 	//
 	// Effective flag = opts.EnableBatchedParallel (если != nil) иначе
 	// b.cfg.EnableBatchedParallel (env / JSON config). Per-model wins.
@@ -994,17 +1001,17 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// уже недоступен, и клиент получал 502. Проверяем фактический загрузочный
 	// состав, только если раскладка реально применилась (не degraded), и при
 	// отказе выгружаем модель, чтобы следующий запрос мог перестроить план.
-	if len(loadRPCServers) > 0 && !infoLayoutDegraded {
+	if len(bridgeRPCServers) > 0 && !infoLayoutDegraded {
 		// R901: если мост уже записал фактическую раскладку, занятые RPC-узлы
 		// не пробуем — это busy-сессия текущей модели (R885), а не мёртвый узел.
 		probe, known := rpcHealthProbeServersForInstanceR901(inst)
 		if !known {
-			probe = loadRPCServers
+			probe = bridgeRPCServers
 		}
 		if bad := unreachableRPCServers(probe, RPCHealthDialTimeout); len(bad) > 0 {
 			logger.Get().Errorw("R901: post-load RPC health check failed — unloading model",
 				"name", name, "unreachable", strings.Join(bad, ","),
-				"servers", strings.Join(loadRPCServers, ","))
+				"servers", strings.Join(bridgeRPCServers, ","))
 			if err := b.UnloadModel(name); err != nil {
 				logger.Get().Errorw("R901: unload after post-load RPC failure failed",
 					"name", name, "error", err)
@@ -1020,8 +1027,8 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// узлами. Пропажа узла ПОСЛЕ загрузки иначе проявляется только на следующем
 	// запросе: llama.cpp обращается к мёртвому устройству и падает с abort().
 	// Watchdog выгружает модель в простое, и следующий запрос грузит её заново.
-	if len(loadRPCServers) > 0 {
-		b.startRPCWatchdog(name, loadRPCServers)
+	if len(bridgeRPCServers) > 0 {
+		b.startRPCWatchdog(name, bridgeRPCServers)
 	}
 
 	return nil

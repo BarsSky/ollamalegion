@@ -52,7 +52,7 @@ func TestR793_PublishesWarningNotification(t *testing.T) {
 	if ev.Model != "Qwen3.8-9B-Distill" || ev.BackendID != "cppworker-gpu" {
 		t.Errorf("модель/бэкенд потеряны: model=%q backend=%q", ev.Model, ev.BackendID)
 	}
-	for _, needle := range []string{"Не хватает размера на полный ответ", "Qwen3.8-9B-Distill", "50566", "1024", "num_predict"} {
+	for _, needle := range []string{"Воркер пометил ответ", "Qwen3.8-9B-Distill", "cppworker-gpu", "50566", "1024", "num_predict"} {
 		if !strings.Contains(ev.Message, needle) {
 			t.Errorf("в сообщении нет %q: %s", needle, ev.Message)
 		}
@@ -63,6 +63,83 @@ func TestR793_PublishesWarningNotification(t *testing.T) {
 
 	if got := TruncationFieldsR790()["total"].(int); got != 1 {
 		t.Fatalf("truncations.total = %d, ожидалось 1: уведомление не отменяет учёт", got)
+	}
+}
+
+// TestR793_MismatchDoesNotBlameMaxTokens — R902-fix: воркер отдал
+// done_reason=length при eval=62 и клиентском лимите 8192. Цифры не
+// подтверждают исчерпание max_tokens, поэтому предупреждение не должно
+// советовать увеличивать max_tokens; оно называет backend и предлагает
+// проверить окно/профиль/лог.
+func TestR793_MismatchDoesNotBlameMaxTokens(t *testing.T) {
+	resetTruncationsR790()
+	ResetTruncationNoticesR793()
+	truncationNoticeEveryR793 = 0
+	t.Cleanup(func() {
+		truncationNoticeEveryR793 = time.Minute
+		ResetTruncationNoticesR793()
+	})
+
+	bus, counter := newCountingBus(t)
+	p := &Proxy{eventBus: bus}
+	p.noteTruncationR793(TruncationEventR790{
+		BackendID: "cppworker-gpu-bundled-agent", Model: "Qwen4-35B-A3B-UD-Q4_K_M",
+		Path: "/api/chat", DoneReason: "length", PromptTokens: 374, EvalTokens: 62,
+		RequestedBudget: 8192,
+	})
+	waitEvents(t, counter, 1)
+	counter.mu.Lock()
+	events := append([]types.Event(nil), counter.events...)
+	counter.mu.Unlock()
+	if len(events) != 1 {
+		t.Fatalf("событий = %d, want 1", len(events))
+	}
+	msg := events[0].Message
+	for _, needle := range []string{"не подтверждают", "backend cppworker-gpu-bundled-agent", "num_ctx", "8192"} {
+		if !strings.Contains(msg, needle) {
+			t.Errorf("в сообщении нет %q: %s", needle, msg)
+		}
+	}
+	if strings.Contains(msg, "Увеличьте max_tokens") {
+		t.Errorf("ложный совет при неизрасходованном бюджете: %s", msg)
+	}
+}
+
+// TestR793_ReasoningOnlyNamesReasoningNotMaxTokens — у ответа нет видимого
+// текста, только размышления. Тогда причина — reasoning-бюджет/профиль, а не
+// max_tokens клиента; уведомление называет backend и не советует менять
+// num_predict.
+func TestR793_ReasoningOnlyNamesReasoningNotMaxTokens(t *testing.T) {
+	resetTruncationsR790()
+	ResetTruncationNoticesR793()
+	truncationNoticeEveryR793 = 0
+	t.Cleanup(func() {
+		truncationNoticeEveryR793 = time.Minute
+		ResetTruncationNoticesR793()
+	})
+
+	bus, counter := newCountingBus(t)
+	p := &Proxy{eventBus: bus}
+	body := []byte(`{"model":"m","done":true,"done_reason":"length",` +
+		`"prompt_eval_count":374,"eval_count":62,` +
+		`"message":{"role":"assistant","content":"","thinking":"long reasoning"}}`)
+	reqBody := []byte(`{"model":"m","options":{"num_predict":8192}}`)
+	p.noteTruncationFromBodyR793(body, "m", "backend-x", "/api/chat", reqBody)
+	waitEvents(t, counter, 1)
+	counter.mu.Lock()
+	events := append([]types.Event(nil), counter.events...)
+	counter.mu.Unlock()
+	if len(events) != 1 {
+		t.Fatalf("событий = %d, want 1", len(events))
+	}
+	msg := events[0].Message
+	for _, needle := range []string{"внутри размышлений", "backend backend-x", "reasoning"} {
+		if !strings.Contains(msg, needle) {
+			t.Errorf("в сообщении нет %q: %s", needle, msg)
+		}
+	}
+	if strings.Contains(msg, "Увеличьте max_tokens") {
+		t.Errorf("reasoning-only не должен советовать max_tokens: %s", msg)
 	}
 }
 

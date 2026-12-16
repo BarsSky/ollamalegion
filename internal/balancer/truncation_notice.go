@@ -121,6 +121,9 @@ func (p *Proxy) noteTruncationR793(ev TruncationEventR790) {
 		}
 		return
 	}
+	if ev.Hint == "" {
+		ev.Hint = truncationHintR793(ev)
+	}
 	RecordTruncationR790(ev)
 	if p == nil || p.eventBus == nil {
 		return
@@ -168,6 +171,7 @@ func (p *Proxy) noteTruncationR793(ev TruncationEventR790) {
 			"eval_tokens":      ev.EvalTokens,
 			"content_bytes":    ev.ContentBytes,
 			"reasoning_chars":  ev.ReasoningChars,
+			"requested_budget": ev.RequestedBudget,
 			"hint":             ev.Hint,
 			"repeats_window":   repeats,
 			"notice_every_sec": int(truncationNoticeEveryR793.Seconds()),
@@ -181,22 +185,83 @@ func (p *Proxy) noteTruncationR793(ev TruncationEventR790) {
 	}
 }
 
-// truncationNoticeMessageR793 — текст для колокольчика и панели: ЧТО кончилось,
-// ЧЬИ это числа и ЧТО сделать. Без «модель виновата»: кончился бюджет/окно.
+// truncationBudgetExhaustedR793 — цифры подтверждают, что модель упёрлась
+// именно в клиентский лимит ответа. Без такого подтверждения фраза
+// «увеличьте max_tokens» вводит оператора в заблуждение: на втором стенде
+// воркер отдал done_reason=length при eval=62 и n_predict=8192 — лимит
+// клиента не был исчерпан.
+func truncationBudgetExhaustedR793(ev TruncationEventR790) bool {
+	return ev.RequestedBudget > 0 && ev.EvalTokens > 0 &&
+		ev.EvalTokens >= ev.RequestedBudget-1
+}
+
+// truncationHintR793 — короткая причина для диагностики и события.
+func truncationHintR793(ev TruncationEventR790) string {
+	backend := ev.BackendID
+	if backend == "" {
+		backend = "неизвестен"
+	}
+	switch {
+	case ev.DoneReason != "" && ev.DoneReason != "length":
+		return "причина завершения: " + ev.DoneReason
+	case truncationBudgetExhaustedR793(ev):
+		return fmt.Sprintf("исчерпан лимит ответа клиента num_predict/max_tokens=%d (backend %s; prompt %d, ответ %d)",
+			ev.RequestedBudget, backend, ev.PromptTokens, ev.EvalTokens)
+	case ev.ContentBytes == 0 && ev.ReasoningChars > 0:
+		return fmt.Sprintf("модель завершилась внутри размышлений (видимого ответа 0 байт, размышлений %d символов, backend %s) — это reasoning-бюджет/профиль, а не max_tokens",
+			ev.ReasoningChars, backend)
+	case ev.RequestedBudget > 0:
+		return fmt.Sprintf("воркер пометил done_reason=length, но ответ %d < лимита клиента %d: изменять max_tokens не требуется, проверьте окно/профиль и лог backend %s",
+			ev.EvalTokens, ev.RequestedBudget, backend)
+	default:
+		return fmt.Sprintf("воркер пометил done_reason=length; клиентский лимит num_predict/max_tokens не задан — проверьте окно/профиль и лог backend %s; это не подтверждённая нехватка max_tokens",
+			backend)
+	}
+}
+
+// truncationNoticeMessageR793 — текст для колокольчика и панели.
+//
+// Сообщение обязано быть доказательным: если цифры не показывают исчерпание
+// клиентского бюджета, писать «увеличьте max_tokens» нельзя — иначе оператор
+// меняет не тот параметр и не на том бэкенде. Всегда называем backend, путь,
+// prompt/eval и бюджет (или его отсутствие).
 func truncationNoticeMessageR793(ev TruncationEventR790) string {
-	reason := "упёрлась в num_predict (max_tokens клиента)"
-	if ev.DoneReason != "" && ev.DoneReason != "length" {
-		reason = "причина: " + ev.DoneReason
+	backend := ev.BackendID
+	if backend == "" {
+		backend = "неизвестен"
 	}
-	msg := fmt.Sprintf("Не хватает размера на полный ответ: модель %s обрезана (%s)", ev.Model, reason)
-	if ev.PromptTokens > 0 || ev.EvalTokens > 0 {
-		msg += fmt.Sprintf("; prompt %d токенов, ответ %d токенов", ev.PromptTokens, ev.EvalTokens)
-	}
+	where := "backend " + backend
 	if ev.Path != "" {
-		msg += ", путь " + ev.Path
+		where += ", путь " + ev.Path
 	}
-	msg += ". Увеличьте max_tokens (num_predict) или окно num_ctx, либо сократите историю/вложения."
-	return msg
+	numbers := ""
+	if ev.PromptTokens > 0 || ev.EvalTokens > 0 {
+		numbers = fmt.Sprintf("; prompt %d, ответ %d", ev.PromptTokens, ev.EvalTokens)
+	}
+
+	switch {
+	case ev.DoneReason != "" && ev.DoneReason != "length":
+		return fmt.Sprintf("Ответ модели %s завершён не по length (причина: %s%s; %s). Если ответ неполный, проверьте лог backend.",
+			ev.Model, ev.DoneReason, numbers, where)
+	case truncationBudgetExhaustedR793(ev):
+		return fmt.Sprintf("Не хватает лимита ответа: модель %s упёрлась в num_predict/max_tokens=%d%s; %s. "+
+			"Увеличьте max_tokens (num_predict) в клиенте или сократите историю/вложения; backend менять не нужно.",
+			ev.Model, ev.RequestedBudget, numbers, where)
+	case ev.ContentBytes == 0 && ev.ReasoningChars > 0:
+		return fmt.Sprintf("Ответ модели %s закончился внутри размышлений (done_reason=length, видимого ответа 0 байт, размышлений %d символов%s); %s. "+
+			"Это не нехватка max_tokens клиента: проверьте reasoning-бюджет/профиль модели и лог backend %s.",
+			ev.Model, ev.ReasoningChars, numbers, where, backend)
+	case ev.RequestedBudget > 0:
+		return fmt.Sprintf("Воркер пометил ответ модели %s как обрезанный (done_reason=length), но цифры не подтверждают лимит клиента: "+
+			"ответ %d токенов при num_predict/max_tokens=%d%s; %s. Не меняйте max_tokens вслепую — проверьте окно num_ctx/профиль модели "+
+			"и лог backend %s; если клиент получил полный ответ, это внутренняя пометка воркера.",
+			ev.Model, ev.EvalTokens, ev.RequestedBudget, numbers, where, backend)
+	default:
+		return fmt.Sprintf("Воркер пометил ответ модели %s как обрезанный (done_reason=length), но клиентский лимит num_predict/max_tokens не задан%s; %s. "+
+			"Это не доказывает нехватку max_tokens: проверьте окно num_ctx/профиль модели и лог backend %s; "+
+			"если клиент получил полный ответ, предупреждение не требует менять параметры.",
+			ev.Model, numbers, where, backend)
+	}
 }
 
 // noteTruncationFromBodyR793 — учёт обрезанного НЕ-стримингового ответа.
@@ -214,6 +279,10 @@ func (p *Proxy) noteTruncationFromBodyR793(body []byte, model, backendID, path s
 	if reason != "length" {
 		return
 	}
+	contentBytes, reasoningChars := truncationBodyContentR793(body)
+	if contentBytes == 0 && reasoningChars == 0 {
+		contentBytes = len(body) // неизвестная форма — сохраняем хотя бы оценку
+	}
 	p.noteTruncationR793(TruncationEventR790{
 		BackendID:       backendID,
 		Model:           model,
@@ -221,9 +290,66 @@ func (p *Proxy) noteTruncationFromBodyR793(body []byte, model, backendID, path s
 		DoneReason:      reason,
 		PromptTokens:    promptTok,
 		EvalTokens:      evalTok,
-		ContentBytes:    len(body),
+		ContentBytes:    contentBytes,
+		ReasoningChars:  reasoningChars,
 		RequestedBudget: ClientOutputBudget(reqBody),
 	})
+}
+
+// truncationBodyContentR793 — размер видимого ответа и размышлений из тела
+// не-стримингового ответа. Нужен, чтобы отличать реальный лимит max_tokens
+// от «модель закончилась внутри размышлений»: в последнем случае клиент не
+// получает видимого ответа, хотя done_reason тот же length.
+func truncationBodyContentR793(body []byte) (contentBytes, reasoningChars int) {
+	var ollama struct {
+		Response  string `json:"response"`
+		Thinking  string `json:"thinking"`
+		Reasoning string `json:"reasoning"`
+		Message   struct {
+			Content   string `json:"content"`
+			Thinking  string `json:"thinking"`
+			Reasoning string `json:"reasoning"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(body, &ollama) == nil {
+		content := ollama.Message.Content
+		if content == "" {
+			content = ollama.Response
+		}
+		reasoning := ollama.Message.Thinking
+		if reasoning == "" {
+			reasoning = ollama.Message.Reasoning
+		}
+		if reasoning == "" {
+			reasoning = ollama.Thinking
+		}
+		if reasoning == "" {
+			reasoning = ollama.Reasoning
+		}
+		if content != "" || reasoning != "" {
+			return len(content), len([]rune(reasoning))
+		}
+	}
+	var openai struct {
+		Choices []struct {
+			Message struct {
+				Content          string `json:"content"`
+				ReasoningContent string `json:"reasoning_content"`
+			} `json:"message"`
+			Text string `json:"text"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(body, &openai) == nil && len(openai.Choices) > 0 {
+		ch := openai.Choices[0]
+		content := ch.Message.Content
+		if content == "" {
+			content = ch.Text
+		}
+		if content != "" || ch.Message.ReasoningContent != "" {
+			return len(content), len([]rune(ch.Message.ReasoningContent))
+		}
+	}
+	return 0, 0
 }
 
 // truncationFromJSONR793 — вытащить (reason, prompt, eval) из тела ответа.

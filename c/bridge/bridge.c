@@ -892,6 +892,37 @@ struct llama_batch build_batched_batch(
     return batch;
 }
 
+// bridge_clear_sequence — очистить KV-регион одной sequence перед повторным
+// использованием seq_id в batched-режиме. В отличие от reset_inference_state,
+// seq_id=0 здесь не означает «очистить весь кэш».
+int bridge_clear_sequence(void* model, int32_t seq_id) {
+    if (model == NULL) {
+        set_error("bridge_clear_sequence: model is NULL");
+        return -1;
+    }
+    if (seq_id < 0) {
+        set_error("bridge_clear_sequence: negative seq_id");
+        return -2;
+    }
+    InternalModel* im = (InternalModel*)model;
+    if (im->context == NULL) {
+        set_error("bridge_clear_sequence: context is NULL");
+        return -1;
+    }
+    llama_memory_t mem = llama_get_memory(im->context);
+    if (mem == NULL) {
+        return 0;
+    }
+    if (!llama_memory_seq_rm(mem, (llama_seq_id)seq_id, -1, -1)) {
+        char err_buf[128];
+        snprintf(err_buf, sizeof(err_buf),
+            "bridge_clear_sequence: llama_memory_seq_rm failed (seq_id=%d)", (int)seq_id);
+        set_error(err_buf);
+        return -1;
+    }
+    return 0;
+}
+
 // bridge_get_n_vocab — возвращает vocab size модели (для аллокации logits буфера
 // в bridge_batched_decode). Простая обёртка над llama_vocab_n_tokens.
 //
@@ -1208,6 +1239,7 @@ int bridge_batched_decode(
         // Все sequences пустые — нет чего декодить. Возвращаем success с
         // logits_out заполненным нулями (caller всё равно ничего не использует).
         memset(logits_out, 0, (size_t)n_sequences * n_vocab * sizeof(float));
+        llama_batch_free(batch);
         return 0;
     }
 
@@ -1229,7 +1261,11 @@ int bridge_batched_decode(
     im->embeddings_mode = BRIDGE_MODE_CHAT;
     int decode_rc = llama_decode(im->context, batch);
     if (decode_rc != 0) {
-        set_error("llama_decode failed in bridge_batched_decode");
+        char err_buf[160];
+        snprintf(err_buf, sizeof(err_buf),
+            "llama_decode failed in bridge_batched_decode (rc=%d, n_tokens=%d)",
+            decode_rc, (int)batch.n_tokens);
+        set_error(err_buf);
         llama_batch_free(batch);
         return -1;
     }

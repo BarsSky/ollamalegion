@@ -968,6 +968,13 @@ int bridge_batched_decode(
     float* logits_out
 );
 
+// bridge_clear_sequence — очистить KV-регион одной sequence (slot) перед
+// повторным использованием seq_id в batched-режиме. В отличие от
+// reset_inference_state, seq_id=0 здесь НЕ означает «очистить весь кэш»:
+// batched-слоты нумеруются с нуля, и seq_id=0 — обычная последовательность.
+// Возвращает 0 при успехе, -1 при ошибке (last_error установлен).
+int bridge_clear_sequence(void* model, int32_t seq_id);
+
 // bridge_get_n_vocab — возвращает vocab size модели. Нужен для аллокации
 // logits_out в bridge_batched_decode (size = n_sequences * n_vocab).
 // Возвращает -1 при ошибке.

@@ -1095,9 +1095,24 @@ func (p *Proxy) ResolveNumCtx(modelName string, body []byte, backendID string) R
 		return ResolvedNumCtx{Value: n, Source: NumCtxSourceRequest}
 	}
 
-	// Tier 2: из закреплённого per-model profile (шаблон окно не диктует)
-	if n := p.GetPinnedModelProfileNumCtx(modelName); n > 0 {
-		return ResolvedNumCtx{Value: n, Source: NumCtxSourceProfile}
+	// Tier 2: профиль модели, когда клиент окно не задал. Закреплённый
+	// профиль имеет приоритет, но и обычный профиль — это load hint.
+	//
+	// R901 запрещал шаблону перебивать ЯВНЫЙ запрос (Tier 1), и это правило
+	// остаётся. Но при молчании клиента игнорировать и профиль нельзя: на
+	// втором стенде Qwen4 (профиль 65356) после холодного запроса без num_ctx
+	// получил backend_default=2048 и обрезал ответы, а Qwen3.8 через R383 —
+	// CPPWORKER_CTX_SIZE=128000 вместо профильных 32768. Профиль заполняет
+	// только отсутствие заявки и не спорит с ней.
+	if prof, ok := p.GetPinnedModelProfile(modelName); ok {
+		if n := modelProfileClientWindowR902(prof); n > 0 {
+			return ResolvedNumCtx{Value: n, Source: NumCtxSourceProfile}
+		}
+	}
+	if prof, ok := p.GetModelProfile(modelName); ok {
+		if n := modelProfileClientWindowR902(prof); n > 0 {
+			return ResolvedNumCtx{Value: n, Source: NumCtxSourceProfile}
+		}
 	}
 
 	// Tier 3: из per-backend default
@@ -1127,6 +1142,21 @@ func (p *Proxy) ResolveNumCtx(modelName string, body []byte, backendID string) R
 	}
 
 	return ResolvedNumCtx{Value: 0, Source: NumCtxSourceNone}
+}
+
+// modelProfileClientWindowR902 — окно НА КЛИЕНТА из профиля. ContextPerSeq
+// приоритетнее: ContextLength — суммарное окно модели, и при parallel=2 его
+// нельзя выдавать каждому клиенту (иначе запрос на 131072 при двух слотах
+// требует 262144). Если ContextPerSeq не задан, сохраняем совместимость:
+// ContextLength используется как прежний load hint.
+func modelProfileClientWindowR902(prof types.LlamaCppModelProfile) int {
+	if prof.ContextPerSeq > 0 {
+		return prof.ContextPerSeq
+	}
+	if prof.ContextLength > 0 {
+		return prof.ContextLength
+	}
+	return 0
 }
 
 // recordDesiredNCtx — R69: запомнить клиентский n_ctx в координаторе reload'а

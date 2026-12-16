@@ -34,6 +34,8 @@ func TestR479_SurfaceAliasNormalized(t *testing.T) {
 		{reason: "инференс через алиас", in: "/ollama/api/chat", want: "/api/chat", alias: true},
 		{reason: "OpenAI через алиас ollama", in: "/ollama/v1/models", want: "/v1/models", alias: true},
 		{reason: "алиас openai", in: "/openai/v1/chat/completions", want: "/v1/chat/completions", alias: true},
+		{reason: "Ollama base URL с /v1: теги", in: "/v1/api/tags", want: "/api/tags", alias: true},
+		{reason: "Ollama base URL с /v1: ps", in: "/v1/api/ps", want: "/api/ps", alias: true},
 		{reason: "прямой путь не меняем", in: "/api/tags", want: "/api/tags", alias: false},
 		{reason: "неизвестный путь не выдумываем", in: "/ollama/health", want: "/ollama/health", alias: false},
 		{reason: "прямой OpenAI-путь", in: "/v1/models", want: "/v1/models", alias: false},

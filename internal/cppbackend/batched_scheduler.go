@@ -111,7 +111,13 @@ type BatchedScheduler struct {
 
 	mu       sync.Mutex
 	sessions map[BatchedSessionID]*BatchedSessionState
-	nextSeq  int32 // next available seq_id (1, 2, 3, ...)
+	// seq_id — номер слота llama.cpp в диапазоне [0, nParallel). Раньше
+	// nextSeq начинался с 1 и только рос: при n_seq_max=2 первый запрос
+	// получал seq_id=1, второй — seq_id=2 (вне диапазона) и падал в
+	// llama_decode. Теперь свободные номера переиспользуются, а KV старого
+	// слота очищается перед новым использованием.
+	seqInUse map[int32]bool
+	seqDirty map[int32]bool
 	nextID   BatchedSessionID
 
 	// stopOnce — single channel для graceful shutdown.
@@ -162,7 +168,8 @@ func NewBatchedScheduler(cfg BatchedSchedulerConfig) (*BatchedScheduler, error) 
 		interval:  time.Duration(cfg.WindowMs) * time.Millisecond,
 		modelLock: cfg.ModelLock, // может быть nil для тестов
 		sessions:  make(map[BatchedSessionID]*BatchedSessionState),
-		nextSeq:   1, // 0 зарезервирован для legacy single-slot
+		seqInUse:  make(map[int32]bool),
+		seqDirty:  make(map[int32]bool),
 		stop:      make(chan struct{}),
 		done:      make(chan struct{}),
 	}, nil
@@ -217,9 +224,28 @@ func (bs *BatchedScheduler) RegisterSession(params BatchedSessionParams) (Batche
 			len(bs.sessions), bs.nParallel)
 	}
 
+	seqID, ok := bs.allocSeqIDLocked()
+	if !ok {
+		return 0, nil, fmt.Errorf("BatchedScheduler: no free seq_id (n_parallel=%d)", bs.nParallel)
+	}
+	// Повторный seq_id обязан начинаться с чистого KV-региона: иначе
+	// llama_decode увидит токены прошлой сессии и упадёт «failed to initialize
+	// batch». Первое использование слота чистить не нужно.
+	if bs.seqDirty[seqID] {
+		if bs.modelLock != nil {
+			bs.modelLock.Lock()
+		}
+		clearErr := bs.model.ClearSequence(seqID)
+		if bs.modelLock != nil {
+			bs.modelLock.Unlock()
+		}
+		if clearErr != nil {
+			return 0, nil, fmt.Errorf("BatchedScheduler: clear seq_id=%d: %w", seqID, clearErr)
+		}
+		delete(bs.seqDirty, seqID)
+	}
+	bs.seqInUse[seqID] = true
 	bs.nextID++
-	seqID := bs.nextSeq
-	bs.nextSeq++
 
 	state := &BatchedSessionState{
 		ID:          bs.nextID,
@@ -328,29 +354,34 @@ func (bs *BatchedScheduler) UnregisterSession(id BatchedSessionID) {
 	bs.mu.Lock()
 	defer bs.mu.Unlock()
 	if state, ok := bs.sessions[id]; ok {
-		// Если session ещё не finished — закрываем с ошибкой.
+		// Если session ещё не finished — закрываем с ошибкой. Оба канала
+		// закрываются атомарно с выставлением Finished: tick и
+		// markAllSessionsFinished видят флаг и не закрывают их повторно.
 		state.mu.Lock()
 		if !state.Finished {
 			state.Err = errors.New("session unregistered before completion")
 			state.Finished = true
 			close(state.DoneCh)
-		}
-		state.mu.Unlock()
-		// Закрываем TokenCh только если ещё не закрыт (Finished sessions
-		// уже имеют закрытый TokenCh).
-		select {
-		case <-state.TokenCh:
-			// Уже закрыт
-		default:
-			// Безопасное закрытие: если никто не читает — GC дойдёт позже.
-			// Используем recover для safety.
-			defer func() { _ = recover() }()
 			close(state.TokenCh)
 		}
+		state.mu.Unlock()
 		delete(bs.sessions, id)
+		delete(bs.seqInUse, state.SeqID)
+		bs.seqDirty[state.SeqID] = true
 		logger.Get().Infow("BatchedScheduler: session unregistered",
 			"id", id, "active", len(bs.sessions))
 	}
+}
+
+// allocSeqIDLocked — самый младший свободный seq_id в [0, nParallel).
+// Вызывается под bs.mu при RegisterSession.
+func (bs *BatchedScheduler) allocSeqIDLocked() (int32, bool) {
+	for id := int32(0); id < bs.nParallel; id++ {
+		if !bs.seqInUse[id] {
+			return id, true
+		}
+	}
+	return 0, false
 }
 
 // Stop — graceful shutdown. Закрывает scheduler (Run() возвращается).
@@ -420,6 +451,11 @@ func (bs *BatchedScheduler) markAllSessionsFinished(err error) {
 			s.Err = err
 			s.Finished = true
 			close(s.DoneCh)
+			// TokenCh обязан быть закрыт вместе с DoneCh: handler читает
+			// TokenCh до EOF. Раньше при ошибке BatchedDecode закрывался
+			// только DoneCh, HTTP-запрос висел вечно, слот не освобождался,
+			// а монитор показывал фантомную активную сессию.
+			close(s.TokenCh)
 		}
 		s.mu.Unlock()
 	}

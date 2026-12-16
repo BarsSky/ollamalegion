@@ -140,6 +140,21 @@ func (p *Proxy) throughputTrackerR598() *throughputEMAR598 {
 // Вызывается из того же места, где уже читаются `prompt_eval_count`/`eval_count`
 // (llamacpp_transport.go), — «одно число, один источник»: скорости считаются из
 // тех окон, которые клиент получает в статистике ответа.
+// throughputWindowsForSampleR598 — R908.1b: окно для калибровочного замера.
+//
+// В streaming-пути `statsWindowsNative` изначально хранит только RequestStart и
+// UpstreamSent, а границу префилла пишет в отдельное поле `firstDeltaTime`.
+// Без переноса этой границы Durations() кладёт всё время после отправки в
+// PromptEval, Eval остаётся нулём, и decodeTps в /api/v1/admin/throughput
+// навсегда 0. Нативный done-чанк при этом уже содержит eval_count — числа
+// выглядят измеренными, хотя декод не посчитан.
+func throughputWindowsForSampleR598(w statsWindowsR493, firstDelta time.Time) statsWindowsR493 {
+	if w.FirstDelta.IsZero() {
+		w.FirstDelta = firstDelta
+	}
+	return w
+}
+
 func (p *Proxy) recordThroughputSampleR598(backendID, model string, context int, promptTokens, evalTokens int64, windows statsWindowsR493) {
 	if p == nil || backendID == "" {
 		return

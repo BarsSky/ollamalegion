@@ -1,3 +1,15 @@
+## [Unreleased — R908.1c: окно декода в throughput-замерах, 2026-12-16]
+
+**ИСПРАВЛЕНО.**
+- Живой замер после раскатки R908.1b показал `decodeTps=0` при 7 сгенерированных
+  токенах. Причина: streaming-путь писал границу префилла в `firstDeltaTime`, а
+  `statsWindowsNative` передавал в `recordThroughputSampleR598` окно без
+  `FirstDelta`; `Durations()` складывал всё после отправки в `PromptEval`, а
+  `Eval` оставлял нулём. Теперь `throughputWindowsForSampleR598` переносит
+  `firstDeltaTime` в окно замера: decode/prefill считаются по своим отрезкам.
+- Тест `TestR9081_ThroughputWindowsUseFirstDelta`; полный Go-прогон — после
+  сборки.
+
 ## [Unreleased — R908.1b: capability-частоты GPU/памяти и NVML в WSL, 2026-12-16]
 
 **ИЗМЕНЕНО.**

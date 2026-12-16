@@ -22,12 +22,33 @@ package balancer
 import (
 	"math"
 	"testing"
+	"time"
 )
 
 func within(t *testing.T, got, want float64, what string) {
 	t.Helper()
 	if math.Abs(got-want) > 1e-9 {
 		t.Errorf("%s = %v, want %v", what, got, want)
+	}
+}
+
+// TestR9081_ThroughputWindowsUseFirstDelta — R908.1b: граница префилла из
+// streaming-поля firstDeltaTime обязана попасть в окно замера, иначе decode
+// никогда не считается (Eval=0) и калибровка живёт на нулях.
+func TestR9081_ThroughputWindowsUseFirstDelta(t *testing.T) {
+	now := time.Now()
+	w := statsWindowsR493{
+		RequestStart: now.Add(-10 * time.Second),
+		UpstreamSent: now.Add(-8 * time.Second),
+		End:          now,
+	}
+	got := throughputWindowsForSampleR598(w, now.Add(-6*time.Second))
+	d := got.Durations()
+	if d.PromptEval != int64(2*time.Second) {
+		t.Fatalf("PromptEval = %v, want 2s (from upstream sent to first delta)", time.Duration(d.PromptEval))
+	}
+	if d.Eval != int64(6*time.Second) {
+		t.Fatalf("Eval = %v, want 6s (from first delta to done)", time.Duration(d.Eval))
 	}
 }
 

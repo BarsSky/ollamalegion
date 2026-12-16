@@ -252,6 +252,10 @@ The `potential` field is present in:
 - R908.1b: the Score uses capability clocks `gpuClockMax`/`memClockMax`, not
   current P8 values; `inputs` expose both. NVML is also searched in the WSL
   path, otherwise bus width stayed unknown on Docker Desktop/WSL.
+- R908.1c: the prefill boundary `firstDeltaTime` is transferred into the
+  throughput window. Before, the streaming path passed a window without
+  `FirstDelta`, so `decodeTps` was always 0 and `prefillTps` included generation
+  time.
 - Samples do not affect backend selection.
 
 **R908.2 — shadow recommendation.**

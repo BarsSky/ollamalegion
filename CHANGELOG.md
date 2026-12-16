@@ -8,6 +8,9 @@
 - В 3b/3c собираются `tiedForSoft`; `on` по-прежнему отклоняется в `off`.
 - Документация флага обновлена: `LB_POTENTIAL_PLACEMENT`, `.env.example`,
   compose, env-vars, feature-switches; тесты на 3b и 3c.
+- **ПРОВЕРЕНО.** `TestR9082_SoftTieBreaksColdLoad` и
+  `TestR9082_SoftTieBreaksColdStartOnDisk` — зелёные; полный
+  `go test -tags llama_stub ./...` — зелёный.
 
 ## [Unreleased — R908 v2: GPU cores/compute capability и архитектурный GPU-компонент, 2026-12-16]
 
@@ -17,6 +20,9 @@
   дополнен колонкой `compute_cap` в конце; исторические индексы не сдвинуты.
 - Встроенный агент `cppworker` и `agent` собираются с NVML и заполняют ядра и
   архитектуру; при отсутствии NVML остаётся fallback на частоту.
+- На живом RTX 3070/WSL `nvmlDeviceGetNumGpuCores` вернул NOT_SUPPORTED;
+  для проверенных моделей (RTX 3070, RTX 5060 Laptop, A10/A100) ядра берутся
+  из небольшой таблицы fallback, для остальных — только частота.
 - Формула стала `v2-provisional`: компонент `gpu_compute` считает
   `cores * maxClock / 6144` как эффективную частоту (при отсутствии ядер —
   прежняя физическая частота). Это устраняет замороженный потолок 12 баллов
@@ -25,8 +31,10 @@
   `gpuComputeMHz`; WebUI показывает единицу `MHz-eq` без изменения кода.
 - Документация формулы/метрик и WebUI-тест обновлены; `potential` теперь
   `v2-provisional`.
-- **ПРОВЕРЕНО.** Целевые Go/Python/WebUI-тесты; полный Go-прогон — после
-  сборки и раскатки новых образов.
+- **ПРОВЕРЕНО.** Целевые Go/Python/WebUI-тесты; полный
+  `go test -tags llama_stub ./...` — зелёный. На стенде v2 раскатан:
+  RTX 3070 cores=5888 (eff 2012.5), RTX 5060 Laptop cores=3328 (eff 1673.8);
+  scores 37.1 и 32.7, confidence 1.0.
 
 ## [Unreleased — R908.1c: окно декода в throughput-замерах, 2026-12-16]
 

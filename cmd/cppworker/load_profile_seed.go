@@ -56,7 +56,9 @@ type loadProfileSeedR364 struct {
 	// (R366), чтобы legacy-путь и остальные три считали одинаково.
 	FlashAttn   *bool
 	KVCacheType string
-	Parallel    int
+	// PlacementPolicy — R906.1: auto/require_full_vram/allow_partial_offload.
+	PlacementPolicy string
+	Parallel        int
 	// Reasoning — три состояния: nil (профиль молчит), &true / &false.
 	Reasoning *bool
 }
@@ -79,6 +81,11 @@ type loadParamsR364 struct {
 	FlashAttnType int
 	Parallel      int
 	KVCacheType   string
+	// PlacementPolicy — R906.1. PlacementPolicyInvalid/Raw — для честного 400
+	// при неизвестном значении (не подменяем auto молча).
+	PlacementPolicy        string
+	PlacementPolicyRaw     string
+	PlacementPolicyInvalid bool
 	// KVCacheRaw — что просили (запрос или профиль), если тип оказался
 	// неподдержанным: нужно для предупреждения с конкретным значением.
 	KVCacheRaw string
@@ -130,13 +137,14 @@ func readProfileForLoadModeR364(modelName, modelPath string, pinnedOnly bool) *p
 		Key:     key,
 		Profile: prof,
 		Seed: loadProfileSeedR364{
-			ContextSize: prof.ContextLength,
-			BatchSize:   prof.BatchSize,
-			GPULayers:   prof.NumGPULayers,
-			FlashAttn:   prof.FlashAttn,
-			KVCacheType: prof.KVCacheType,
-			Parallel:    prof.Parallel,
-			Reasoning:   prof.EnableReasoning,
+			ContextSize:     prof.ContextLength,
+			BatchSize:       prof.BatchSize,
+			GPULayers:       prof.NumGPULayers,
+			FlashAttn:       prof.FlashAttn,
+			KVCacheType:     prof.KVCacheType,
+			PlacementPolicy: prof.PlacementPolicy,
+			Parallel:        prof.Parallel,
+			Reasoning:       prof.EnableReasoning,
 		},
 	}
 }
@@ -187,5 +195,20 @@ func resolveLoadParamsR364(req loadModelRequest, seed loadProfileSeedR364, defs 
 		kv = ""
 	}
 	out.KVCacheType = kv
+
+	// R906.1: политика размещения — явный запрос > профиль > auto.
+	policyRaw := seed.PlacementPolicy
+	if req.PlacementPolicy != nil {
+		policyRaw = *req.PlacementPolicy
+	}
+	if policyRaw != "" {
+		policy, ok := resolvePlacementPolicyR906(req.PlacementPolicy, seed.PlacementPolicy)
+		if !ok {
+			out.PlacementPolicyInvalid = true
+			out.PlacementPolicyRaw = policyRaw
+		} else {
+			out.PlacementPolicy = policy
+		}
+	}
 	return out
 }

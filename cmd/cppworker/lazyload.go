@@ -923,6 +923,13 @@ func applySyncedProfileToLazyLoadOpts(modelName string, opts *cppbackend.LoadMod
 	if !applyProfileToLoadRequest(prof, &ctxSize, &batch, &gpuLayers, &kvCacheType, &parallel) {
 		return fmt.Errorf("model %s is marked as disabled in profile", modelName)
 	}
+	if opts.PlacementPolicy == "" && prof.PlacementPolicy != "" {
+		if policy, ok := resolvePlacementPolicyR906(nil, prof.PlacementPolicy); ok {
+			opts.PlacementPolicy = policy
+		} else {
+			return fmt.Errorf("invalid placementPolicy in profile: %s", prof.PlacementPolicy)
+		}
+	}
 	// R366 (2026-10-31): flash attention из профиля. На этом пути «явного
 	// значения клиента» нет вовсе: opts.FlashAttnType сложился из флага/env
 	// (CPPWORKER_FLASH_ATTN_TYPE) выше по коду, поэтому request=nil, а дефолтом

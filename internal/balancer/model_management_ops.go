@@ -325,6 +325,13 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 		kv := prof.KVCacheType
 		req.KVCacheType = &kv
 	}
+	// R906.1: политика размещения — явный запрос > профиль модели > auto.
+	if req.PlacementPolicy == nil && prof.PlacementPolicy != "" {
+		if policy := types.NormalizePlacementPolicy(prof.PlacementPolicy); policy != "" {
+			p := policy
+			req.PlacementPolicy = &p
+		}
+	}
 	// R83/v62 (2026-10-02): reasoning из профиля модели (галочка WebUI).
 	// Приоритет как у остальных полей: явный запрос > профиль модели > дефолт > env.
 	if req.EnableReasoning == nil && prof.EnableReasoning != nil {
@@ -451,6 +458,9 @@ func applyPinnedProfileLoadParamsR901(req *ModelOpRequest, prof types.LlamaCppMo
 	}
 	if pinned.KVCacheType != nil {
 		req.KVCacheType = pinned.KVCacheType
+	}
+	if pinned.PlacementPolicy != nil {
+		req.PlacementPolicy = pinned.PlacementPolicy
 	}
 	if pinned.Parallel != nil {
 		req.Parallel = pinned.Parallel

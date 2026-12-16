@@ -312,6 +312,7 @@ var llamaCppLoadBodyKeys = []string{
 	"contextSize",
 	"gpuLayers",
 	"kvCacheType",
+	"placementPolicy",
 	"useMmap",
 	"flashAttn",
 	"batchSize",
@@ -350,6 +351,9 @@ func buildLlamaCppLoadBody(req ModelOpRequest, overrideTensors, overrideTensorBu
 	// R54.6 (2026-08-24): AutoTune fields — apply to /api/models/load body.
 	if req.KVCacheType != nil {
 		body["kvCacheType"] = *req.KVCacheType
+	}
+	if req.PlacementPolicy != nil && *req.PlacementPolicy != "" {
+		body["placementPolicy"] = *req.PlacementPolicy
 	}
 	if req.UseMmap != nil {
 		body["useMmap"] = *req.UseMmap

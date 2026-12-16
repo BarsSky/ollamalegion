@@ -153,9 +153,11 @@ type loadModelRequest struct {
 	// Fix: accept the same extended runtime fields on the legacy endpoint
 	// that loadWithParamsRequest already accepts. Mirrors Session 16
 	// (2026-06-27) Per-Model Profile semantics.
-	Parallel            *int     `json:"parallel,omitempty"`       // 0 = inherit (1)
-	ContextPerSeq       *int     `json:"contextPerSeq,omitempty"`  // R83: окно НА КЛИЕНТА (см. ниже)
-	KVCacheType         *string  `json:"kvCacheType,omitempty"`    // "f16"/"q8_0"/"q4_0"
+	Parallel      *int    `json:"parallel,omitempty"`      // 0 = inherit (1)
+	ContextPerSeq *int    `json:"contextPerSeq,omitempty"` // R83: окно НА КЛИЕНТА (см. ниже)
+	KVCacheType   *string `json:"kvCacheType,omitempty"`   // "f16"/"q8_0"/"q4_0"
+	// R906.1: auto/require_full_vram/allow_partial_offload. Пусто — auto/профиль.
+	PlacementPolicy     *string  `json:"placementPolicy,omitempty"`
 	OverrideTensor      *string  `json:"overrideTensor,omitempty"` // legacy: "blk\\..*=CPU"
 	OverrideTensors     []string `json:"overrideTensors,omitempty"`
 	OverrideTensorBufts []string `json:"overrideTensorBufts,omitempty"`
@@ -223,6 +225,8 @@ type reloadModelRequest struct {
 	// KVCacheType принимает строковое значение "f16"/"q8_0"/"q4_0"
 	// (а не int). Внутри маппится в bridge-числа через kvCacheTypeToString helper.
 	KVCacheType *string `json:"kvCacheType,omitempty"`
+	// R906.1: auto/require_full_vram/allow_partial_offload.
+	PlacementPolicy *string `json:"placementPolicy,omitempty"`
 	// Round 7: parallel arrays for MoE override-tensors.
 	OverrideTensors     []string `json:"overrideTensors,omitempty"`
 	OverrideTensorBufts []string `json:"overrideTensorBufts,omitempty"`
@@ -278,9 +282,11 @@ type loadWithParamsRequest struct {
 	ContextPerSeq *int `json:"contextPerSeq,omitempty"`
 	// KVCacheType принимает строковое значение "f16"/"q8_0"/"q4_0".
 	// Внутри LoadModelOpts это тоже string (см. cppbackend.LoadModelOpts).
-	KVCacheType    *string `json:"kvCacheType,omitempty"`
-	SplitMode      *int    `json:"splitMode,omitempty"`      // 0=layer, 1=row
-	OverrideTensor *string `json:"overrideTensor,omitempty"` // legacy: "blk\\..*=CPU"
+	KVCacheType *string `json:"kvCacheType,omitempty"`
+	// R906.1: auto/require_full_vram/allow_partial_offload.
+	PlacementPolicy *string `json:"placementPolicy,omitempty"`
+	SplitMode       *int    `json:"splitMode,omitempty"`      // 0=layer, 1=row
+	OverrideTensor  *string `json:"overrideTensor,omitempty"` // legacy: "blk\\..*=CPU"
 	// Round 7: parallel arrays for per-tensor override-tensors.
 	// Each pair is (regex-pattern, buft-name). Prefer these over OverrideTensor.
 	OverrideTensors     []string `json:"overrideTensors,omitempty"`

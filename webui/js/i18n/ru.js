@@ -1827,6 +1827,11 @@ window.I18N_RU = {
   // R106b (2026-10-12): reasoning конкретной модели — 3 состояния
   // (наследовать / включено / выключено). До этого поля в форме не было, и
   // включить размышления конкретной модели из WebUI было нечем.
+  "settings.profiles.placement_policy": "Политика размещения",
+  "settings.profiles.placement_auto": "auto — VRAM → локальная RAM → RAM доноров",
+  "settings.profiles.placement_require_full_vram": "require_full_vram — только целиком в VRAM",
+  "settings.profiles.placement_allow_partial_offload": "allow_partial_offload — частичный offload разрешён",
+  "settings.profiles.placement_policy_help": "require_full_vram запрещает RAM и частичный offload: если веса и KV не помещаются в VRAM, загрузка отклоняется с числами. auto и allow_partial_offload сохраняют приоритет VRAM → локальная RAM → RAM доноров. Политика применяется при загрузке/перезагрузке по профилю.",
   "settings.profiles.enable_reasoning": "Размышления (reasoning/thinking)",
   "settings.profiles.enable_reasoning_help": "Включает soft+native thinking для этой модели (gemma-4, deepseek-r1, qwen3-thinking). «Наследовать» = взять из «настроек по умолчанию для новых моделей», а если и там не задано — из env контейнера cppworker. Значение применяется при следующей загрузке и по кнопке «Применить (reload)».",
   "settings.profiles.parallel_help": "Число параллельных sequences (batched generation). Слоты ДЕЛЯТ окно контекста (llama.cpp: n_ctx_seq = n_ctx / слоты), а не умножают KV-cache: при 16384 и 2 слотах каждый клиент получит 8192. Чтобы дать окно на клиента, используйте «окно на клиента». 0 = дефолт cppworker (1).",

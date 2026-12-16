@@ -739,6 +739,9 @@
         // Session 16 (2026-06-27): Parallel + KVCacheType (advanced fields).
         if (profile.parallel && profile.parallel > 0) meta.push('parallel=' + profile.parallel);
         if (profile.kvCacheType && profile.kvCacheType !== '') meta.push('kv=' + profile.kvCacheType);
+        if (profile.placementPolicy && profile.placementPolicy !== 'auto' && profile.placementPolicy !== '') {
+            meta.push('placement=' + profile.placementPolicy);
+        }
         // R106c (2026-10-12): per-model timeouts больше не показываем — из формы
         // они убраны (работа идёт по состоянию). Значения, оставшиеся в старых
         // профилях, сервер продолжает применять, но в UI они не выставляются.
@@ -855,6 +858,8 @@
             // kvCacheType — "f16"/"q8_0"/"q4_0", "" = наследовать default (F16).
             parallel: (profile.parallel === undefined || profile.parallel === null) ? 0 : profile.parallel,
             kvCacheType: profile.kvCacheType || '',
+            // R906.1: политика размещения модели. Пустое значение = auto.
+            placementPolicy: profile.placementPolicy || 'auto',
             // R106b (2026-10-12): reasoning/thinking ДЛЯ ЭТОЙ МОДЕЛИ.
             // Три состояния: '' = наследовать (настройки по умолчанию → env
             // контейнера), 'on' = включено, 'off' = выключено.
@@ -911,6 +916,8 @@
         // Оба поля опциональные (omit = inherit). Если >0 / != "" — пробрасываем в API.
         if (state.parallel > 0) body.parallel = state.parallel;
         if (state.kvCacheType && state.kvCacheType !== '') body.kvCacheType = state.kvCacheType;
+        // R906.1: всегда отправляем, чтобы auto мог снять прежнюю require_full_vram.
+        body.placementPolicy = state.placementPolicy || 'auto';
         // R106b (2026-10-12): reasoning — 3 состояния. '' = ключ НЕ отправляем
         // (тогда сервер оставляет прежнее значение: мерж-семантика профиля).
         // Сервер различает «не прислали» и «прислали false» через profilePresence,
@@ -1011,6 +1018,15 @@
                             <button type="button" class="btn btn-secondary" data-gpu-value="0"
                                     onclick="Utils.setGpuLayers(0,'wizNumGpuLayers','wizNumGpuLayersBadge')">CPU (0)</button>
                         </div>
+                    </div>
+                    <div class="wizard-field">
+                        <label>${escapeHtml(I18N.t('settings.profiles.placement_policy', 'Политика размещения'))}</label>
+                        <select id="wizPlacementPolicy">
+                            <option value="auto"${state.placementPolicy === 'auto' ? ' selected' : ''}>${escapeHtml(I18N.t('settings.profiles.placement_auto', 'auto — VRAM → локальная RAM → RAM доноров'))}</option>
+                            <option value="require_full_vram"${state.placementPolicy === 'require_full_vram' ? ' selected' : ''}>${escapeHtml(I18N.t('settings.profiles.placement_require_full_vram', 'require_full_vram — только целиком в VRAM'))}</option>
+                            <option value="allow_partial_offload"${state.placementPolicy === 'allow_partial_offload' ? ' selected' : ''}>${escapeHtml(I18N.t('settings.profiles.placement_allow_partial_offload', 'allow_partial_offload — частичный offload разрешён'))}</option>
+                        </select>
+                        <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.placement_policy_help', 'require_full_vram запрещает RAM и частичный offload: если веса и KV не помещаются в VRAM, загрузка отклоняется с числами. auto и allow_partial_offload сохраняют приоритет VRAM → локальная RAM → RAM доноров. Политика применяется при загрузке/перезагрузке по профилю.'))}</div>
                     </div>
                     <div class="wizard-field">
                         <label>${escapeHtml(I18N.t('settings.profiles.notes', 'Заметки'))}</label>
@@ -1232,6 +1248,8 @@
             // Session 16 (2026-06-27): Parallel + KVCacheType (advanced fields).
             parallel: parseInt(overlay.querySelector('#wizParallel').value, 10) || 0,
             kvCacheType: overlay.querySelector('#wizKVCacheType').value,
+            // R906.1: политика размещения модели.
+            placementPolicy: ((overlay.querySelector('#wizPlacementPolicy') || {}).value || 'auto'),
             // R106b (2026-10-12): reasoning для конкретной модели (3 состояния).
             enableReasoning: ((overlay.querySelector('#wizEnableReasoning') || {}).value || ''),
             pinned: !!(overlay.querySelector('#wizPinned') && overlay.querySelector('#wizPinned').checked),
@@ -1285,6 +1303,11 @@
         const allowedReasoning = ['', 'on', 'off'];
         if (allowedReasoning.indexOf(state.enableReasoning) === -1) {
             showToast('error', "enableReasoning должен быть одним из ['', 'on', 'off']");
+            return false;
+        }
+        const allowedPlacement = ['auto', 'require_full_vram', 'allow_partial_offload'];
+        if (allowedPlacement.indexOf(state.placementPolicy) === -1) {
+            showToast('error', "placementPolicy должен быть одним из ['auto', 'require_full_vram', 'allow_partial_offload']");
             return false;
         }
         // R106c (2026-10-12): валидация таймаутов удалена вместе с полями

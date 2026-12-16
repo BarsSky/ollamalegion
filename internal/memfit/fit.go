@@ -41,6 +41,9 @@ const (
 	// почти не попадают на GPU. Код существует, чтобы расхождение единиц было
 	// видно в вердикте, логе и диагностике, а не выяснялось по низкому GPU %.
 	ReasonLayerUnitsLegacy ReasonCode = "gpu_layers_in_physical_units"
+	// R906.1: профиль модели требует полного размещения в VRAM; частичная
+	// выгрузка в RAM (локальную или донорскую) запрещена.
+	ReasonRequiresFullVRAM ReasonCode = "placement_policy_requires_full_vram"
 )
 
 type Reason struct {
@@ -70,6 +73,10 @@ type Request struct {
 	// только в том, что превышение VRAM даёт does_not_fit, а не тихий clamp.
 	GPULayersLocked bool
 	GPULayers       int
+	// RequireFullVRAM — R906.1: политика профиля require_full_vram. При
+	// не-exact_fit вердикт принудительно становится does_not_fit; RAM и
+	// частичный offload не используются.
+	RequireFullVRAM bool
 }
 
 // Verdict — структурированный результат. Один и тот же объект питает HTTP-ответ,
@@ -437,7 +444,30 @@ func Ceilings(m ModelSpec, kv KVType, b Budget, p Policy) (exactFitCtx, hardCtx 
 //
 // Функция чистая: ни окружения, ни побочных эффектов, ни логов. Ровно поэтому её
 // поведение проверяется golden-тестами на реальных числах железа.
+// Evaluate — R906.1: при RequireFullVRAM любой не-exact_fit вердикт становится
+// честным отказом. Само размещение считает evaluate; здесь политика только
+// запрещает частичный offload и RAM-часть.
 func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
+	v := evaluate(m, req, b, p)
+	if !req.RequireFullVRAM || v.Stage == StageExactFit {
+		return v
+	}
+	v.Stage = StageDoesNotFit
+	if v.KVTotal > 0 {
+		need := v.Weights + v.KVTotal
+		detail := fmt.Sprintf("политика require_full_vram: нужно %s (веса %s + KV %s), доступно VRAM %s; частичный offload и RAM запрещены",
+			need, v.Weights, v.KVTotal, v.UsableVRAM)
+		v.Reasons = append(v.Reasons, Reason{ReasonRequiresFullVRAM, detail})
+		v.Suggestion = fmt.Sprintf("Политика require_full_vram: %s. Уменьшите n_ctx/квант или выберите бэкенд с большей VRAM.", detail)
+	} else {
+		detail := fmt.Sprintf("политика require_full_vram: полное размещение в VRAM не подтверждено (доступно VRAM %s); частичный offload и RAM запрещены", v.UsableVRAM)
+		v.Reasons = append(v.Reasons, Reason{ReasonRequiresFullVRAM, detail})
+		v.Suggestion = fmt.Sprintf("Политика require_full_vram: %s. Уменьшите n_ctx/квант или выберите бэкенд с большей VRAM.", detail)
+	}
+	return v
+}
+
+func evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	kvType := req.KVType.Normalize()
 	lm := m.LayerMap()
 	v := Verdict{

@@ -1,3 +1,26 @@
+## [Unreleased — R906.1: placementPolicy в профиле модели, 2026-12-17]
+
+**ДОБАВЛЕНО.**
+- `LlamaCppModelProfile.PlacementPolicy`: `auto` (пусто), `require_full_vram`,
+  `allow_partial_offload`. Валидируется в `ValidateProfile`, API профилей
+  отвечает `400` на неизвестное значение; WebUI-мастер профиля получил
+  селектор политики.
+- `memfit.Request.RequireFullVRAM`: при `require_full_vram` любой не-`exact_fit`
+  вердикт становится `does_not_fit` с причиной
+  `placement_policy_requires_full_vram`; сообщение содержит нужный объём
+  (веса + KV), доступную VRAM и запрет RAM/частичного offload.
+- Политика проходит через загрузку/перезагрузку/lazy-load:
+  `applyProfileLoadParams` → `placementPolicy` в теле → cppworker
+  `loadModelRequest`/`loadWithParamsRequest`/`reloadModelRequest` →
+  `LoadModelOpts.PlacementPolicy` → `checkVRAMForModel`/memfit. API-путь
+  «Применить профиль» также отправляет политику в reload.
+
+**ПРОВЕРЕНО.** `TestR9061_RequireFullVRAMRejectsPartialAndRAM`,
+`TestR9061_ResolvePlacementPolicy`, `TestR9061_ResolveLoadParamsPlacementPolicy`,
+валидация/merge/reload-body в balancer и api, WebUI-тест мастера профиля;
+целевые пакеты — зелёные. Полный Go-прогон, сборка и проверка на стенде —
+после коммита.
+
 ## [Unreleased — R908.2: soft-режим как тай-брейкер среди равных, 2026-12-16]
 
 **ДОБАВЛЕНО.**

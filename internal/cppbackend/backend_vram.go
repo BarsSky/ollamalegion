@@ -6,6 +6,7 @@ import (
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/types"
 	"os"
 )
 
@@ -278,6 +279,7 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		KVType:          MemfitKVType(effectiveKV),
 		GPULayers:       opts.GPULayers, // <= 0 = авто: максимум, что влезает
 		GPULayersLocked: opts.GPULayersLocked,
+		RequireFullVRAM: types.RequiresFullVRAM(opts.PlacementPolicy),
 	}, b.MemfitBudgetFor(name), policy)
 
 	// R871 (2026-12-11): донор — ресурс «когда без него не влезает», а не «всегда,

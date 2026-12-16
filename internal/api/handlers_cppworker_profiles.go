@@ -951,6 +951,11 @@ func (s *Server) reloadModelOnCppWorker(backend types.Backend, modelName string,
 	if profile.KVCacheType != "" {
 		body["kvCacheType"] = profile.KVCacheType
 	}
+	// R906.1: политика размещения — чтобы «Применить профиль» не терял
+	// require_full_vram/allow_partial_offload и не откатывал их молча в auto.
+	if policy := types.NormalizePlacementPolicy(profile.PlacementPolicy); policy != "" && profile.PlacementPolicy != "" {
+		body["placementPolicy"] = profile.PlacementPolicy
+	}
 	// R119 (2026-10-15): contextPerSeq и enableReasoning — профиль их хранит,
 	// cppworker их принимает (reloadModelRequest, cmd/cppworker/types.go), а
 	// «Применить профиль» их НЕ отправлял.
@@ -1345,6 +1350,10 @@ func mergeModelProfile(existing, update types.LlamaCppModelProfile) types.LlamaC
 	if update.KVCacheType != "" {
 		out.KVCacheType = update.KVCacheType
 	}
+	// R906.1: auto — валидное значение для явного снятия require_full_vram.
+	if update.PlacementPolicy != "" {
+		out.PlacementPolicy = update.PlacementPolicy
+	}
 	// R67a (2026-09-23): per-model таймауты, maxTokens, AutoTune, Disabled и
 	// SizeBytes. Раньше mergeModelProfile их НЕ знал, а upsert теперь работает
 	// через мерж — без этого создание/обновление профиля молча теряло таймауты
@@ -1470,6 +1479,9 @@ func validateModelProfile(p types.LlamaCppModelProfile) error {
 		// OK
 	default:
 		return fmt.Errorf("kvCacheType must be one of ['', 'f16', 'q8_0', 'q4_0'], got %q", p.KVCacheType)
+	}
+	if !types.IsValidPlacementPolicy(p.PlacementPolicy) {
+		return fmt.Errorf("placementPolicy must be one of ['auto', 'require_full_vram', 'allow_partial_offload'], got %q", p.PlacementPolicy)
 	}
 	// Round 7 (2026-07-09): validate override-tensors.
 	// Длины должны совпадать (parallel arrays). Каждый buft должен быть

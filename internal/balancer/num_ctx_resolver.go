@@ -1214,6 +1214,9 @@ func ValidateProfile(p types.LlamaCppModelProfile) error {
 	if err := p.Advanced.Validate(); err != nil {
 		return fmt.Errorf("advanced: %w", err)
 	}
+	if !types.IsValidPlacementPolicy(p.PlacementPolicy) {
+		return fmt.Errorf("placementPolicy must be one of auto, require_full_vram, allow_partial_offload; got %q", p.PlacementPolicy)
+	}
 	return nil
 }
 

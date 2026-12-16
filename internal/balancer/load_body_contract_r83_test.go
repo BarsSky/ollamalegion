@@ -31,6 +31,7 @@ func fullLoadRequest() ModelOpRequest {
 	ctxSize := 65536
 	gpuLayers := -1
 	kv := "q4_0"
+	placementPolicy := types.PlacementPolicyRequireFullVRAM
 	useMmap := true
 	flashAttn := 1
 	batchSize := 512
@@ -43,6 +44,7 @@ func fullLoadRequest() ModelOpRequest {
 		ContextSize:     &ctxSize,
 		GPULayers:       &gpuLayers,
 		KVCacheType:     &kv,
+		PlacementPolicy: &placementPolicy,
 		UseMmap:         &useMmap,
 		FlashAttn:       &flashAttn,
 		BatchSize:       &batchSize,

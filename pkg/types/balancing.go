@@ -470,6 +470,16 @@ type LlamaCppModelProfile struct {
 	// на 8GB GPU.
 	KVCacheType string `json:"kvCacheType,omitempty"` // "" = inherit, "f16"/"q8_0"/"q4_0"
 
+	// PlacementPolicy — R906.1: что разрешено при размещении модели.
+	//
+	//	"" / "auto"              — VRAM → локальная RAM → RAM доноров (прежний порядок);
+	//	"require_full_vram"      — веса и KV целиком в VRAM; RAM и partial offload запрещены;
+	//	"allow_partial_offload"  — частичный offload разрешён (как auto).
+	//
+	// Проверяется в ValidateProfile и применяется в memfit/загрузке. Пустое
+	// значение сохраняет совместимость со старыми профилями.
+	PlacementPolicy string `json:"placementPolicy,omitempty"`
+
 	// MaxTokens — верхняя граница output tokens per request (Round 26, 2026-08-06).
 	// 0 = no cap. Если клиент (Cline/OpenWebUI) запрашивает max_tokens=32000,
 	// а профиль говорит 8192, то cppworker ограничит n_predict до 8192

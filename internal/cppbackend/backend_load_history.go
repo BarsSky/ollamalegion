@@ -133,11 +133,13 @@ type LoadModelOpts struct {
 	TensorSplit     []float32
 
 	// Extended parameters (для /api/models/load-with-params)
-	NThreads       int    // 0 = auto (use physical cores)
-	Parallel       int    // 0 = 1 (no batching)
-	KVCacheType    string // "" = inherit (default F16), "f16"/"q8_0"/"q4_0" — explicit type
-	SplitMode      int    // 0=layer, 1=row
-	OverrideTensor string // legacy single-string override, empty = no override
+	NThreads    int    // 0 = auto (use physical cores)
+	Parallel    int    // 0 = 1 (no batching)
+	KVCacheType string // "" = inherit (default F16), "f16"/"q8_0"/"q4_0" — explicit type
+	// PlacementPolicy — R906.1: ""/auto, require_full_vram, allow_partial_offload.
+	PlacementPolicy string
+	SplitMode       int    // 0=layer, 1=row
+	OverrideTensor  string // legacy single-string override, empty = no override
 
 	// ContextPerSeq — R83 (2026-09-30): окно контекста НА КЛИЕНТА (на слот).
 	//

@@ -198,6 +198,9 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
 		Advanced:   req.Advanced,
 	}
+	if !applyRequestPlacementPolicyR906(w, req.PlacementPolicy, &opts) {
+		return
+	}
 	if req.NThreads != nil && *req.NThreads > 0 {
 		opts.NThreads = *req.NThreads
 	}
@@ -255,6 +258,9 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 				// запрос не задавал gpuLayers. AutoTuneNCtx не имеет права
 				// пересчитать их после профиля.
 				opts.GPULayersLocked = true
+			}
+			if !applyProfilePlacementPolicyR906(w, prof.PlacementPolicy, &opts) {
+				return
 			}
 			if !applyProfileToLoadRequest(prof, &opts.ContextSize, &opts.BatchSize, &opts.GPULayers, &opts.KVCacheType, &opts.Parallel) {
 				logger.Get().Warnw("handleLoadWithParams: profile is disabled, refusing load",

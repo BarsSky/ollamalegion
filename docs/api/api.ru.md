@@ -268,6 +268,7 @@ curl -X PUT http://localhost:18081/api/v1/cppworker/model-profiles/gemma-4-E4B-i
     "batchSize": 1024,
     "numGpuLayers": -1,
     "flashAttn": true,
+    "placementPolicy": "auto",
     "notes": "Cline + long system prompt"
   }'
 ```
@@ -281,7 +282,7 @@ curl -X POST http://localhost:18081/api/v1/cppworker/model-profiles/gemma-4-E4B-
   -d '{ "contextLength": 65536 }'
 ```
 
-**Валидация профиля:** `contextLength` ∈ `[256, 262144]` (256K — нативный max для gemma-4), `batchSize >= 1`, `numGpuLayers >= -2` (`-2` = auto по memfit, `-1` = все слои).
+**Валидация профиля:** `contextLength` ∈ `[256, 262144]` (256K — нативный max для gemma-4), `batchSize >= 1`, `numGpuLayers >= -2` (`-2` = auto по memfit, `-1` = все слои). `placementPolicy` — `auto` (по умолчанию), `require_full_vram` или `allow_partial_offload`; неизвестное значение — `400`. `require_full_vram` требует, чтобы веса и KV целиком помещались в VRAM: при нехватке загрузка отклоняется с требуемым и доступным объёмом, без RAM и partial offload. Политика доезжает до загрузки, reload и lazy-load.
 
 ### CppWorker: Admin / Diagnostics API
 

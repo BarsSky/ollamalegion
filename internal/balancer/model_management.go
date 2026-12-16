@@ -102,9 +102,11 @@ type ModelOpRequest struct {
 	// cppworker /api/models/load принимает эти поля; если nil — cppworker
 	// использует default (model profile из cppworker-defaults.json).
 	KVCacheType *string `json:"kvCacheType,omitempty"` // f16 | q8_0 | q4_0
-	UseMmap     *bool   `json:"useMmap,omitempty"`     // default true
-	FlashAttn   *int    `json:"flashAttn,omitempty"`   // -1=auto, 0=off, 1=on
-	BatchSize   *int    `json:"batchSize,omitempty"`
+	// R906.1: политика размещения модели. nil — взять из профиля/дефолта auto.
+	PlacementPolicy *string `json:"placementPolicy,omitempty"`
+	UseMmap         *bool   `json:"useMmap,omitempty"`   // default true
+	FlashAttn       *int    `json:"flashAttn,omitempty"` // -1=auto, 0=off, 1=on
+	BatchSize       *int    `json:"batchSize,omitempty"`
 
 	// R83 (2026-09-29): ПАРАЛЛЕЛЬНОСТЬ и РАЗМЫШЛЕНИЯ.
 	//

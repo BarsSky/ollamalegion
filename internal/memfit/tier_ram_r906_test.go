@@ -36,6 +36,31 @@ func tierBudgetR906(vramFree, localRAM, remoteRAM int64) Budget {
 	}
 }
 
+// TestR9061_RequireFullVRAMRejectsPartialAndRAM — политика профиля
+// require_full_vram превращает любой не-exact_fit вердикт в отказ, даже когда
+// RAM (локальная или донорская) могла бы принять остаток.
+func TestR9061_RequireFullVRAMRejectsPartialAndRAM(t *testing.T) {
+	m := tierTestModelR906()
+	b := tierBudgetR906(26, 100, 200)
+	auto := Evaluate(m, Request{Ctx: 8192, KVType: KVQ8}, b, Policy{VRAMUtil: 1, RAMUtil: 1})
+	if auto.Stage != StagePartial {
+		t.Fatalf("auto stage = %s, want partial_offload: %s", auto.Stage, auto.String())
+	}
+	full := Evaluate(m, Request{Ctx: 8192, KVType: KVQ8, RequireFullVRAM: true}, b, Policy{VRAMUtil: 1, RAMUtil: 1})
+	if full.Stage != StageDoesNotFit || full.Fits() {
+		t.Fatalf("require_full_vram stage=%s fits=%v, want does_not_fit: %s", full.Stage, full.Fits(), full.String())
+	}
+	if !full.HasReason(ReasonRequiresFullVRAM) {
+		t.Fatalf("require_full_vram verdict missing reason: %s", full.String())
+	}
+
+	exactBudget := tierBudgetR906(140, 40, 0)
+	exact := Evaluate(m, Request{Ctx: 8192, KVType: KVQ8, RequireFullVRAM: true}, exactBudget, Policy{VRAMUtil: 1, RAMUtil: 1})
+	if exact.Stage != StageExactFit {
+		t.Fatalf("require_full_vram exact stage=%s, want exact_fit: %s", exact.Stage, exact.String())
+	}
+}
+
 // TestR906_VRAMPriorityBeforeLocalRAM — при достаточной VRAM план не трогает
 // ни локальную RAM, ни RAM доноров.
 func TestR906_VRAMPriorityBeforeLocalRAM(t *testing.T) {

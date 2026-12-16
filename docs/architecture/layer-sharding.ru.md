@@ -604,3 +604,21 @@ tensor_split считался по свободной памяти всех RPC-
 `Request.GPULayersLocked`. Контракт будущих возможностей модели и
 компенсирования между несколькими моделями — в
 [../plans/2026-12-16-vram-first-tiered-allocation.ru.md](../plans/2026-12-16-vram-first-tiered-allocation.ru.md).
+
+### R906.1: политика размещения модели
+
+В `LlamaCppModelProfile` добавлено поле `placementPolicy`:
+
+- `auto` (пустое значение) — приоритет R906: VRAM → локальная RAM → RAM доноров;
+- `require_full_vram` — веса и KV обязаны целиком поместиться в VRAM;
+  локальная и донорская RAM, а также частичный offload запрещены;
+- `allow_partial_offload` — частичный offload разрешён (как `auto`).
+
+Политика проходит путь профиль → `applyProfileLoadParams` → тело загрузки
+cppworker → `LoadModelOpts.PlacementPolicy` → `memfit.Request.RequireFullVRAM`.
+В memfit не-`exact_fit` вердикт при `require_full_vram` становится
+`does_not_fit` с причиной `placement_policy_requires_full_vram` и сообщением с
+требуемым объёмом (веса + KV) и доступной VRAM. Явный `numGpuLayers`/AUTO не
+обходят политику; в обоих случаях `checkVRAMForModel` возвращает отказ с
+числами. `require_full_vram` применяется также к reload и lazy-load по профилю;
+неизвестное значение отклоняется валидацией профиля и API (400).

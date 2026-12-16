@@ -1894,6 +1894,11 @@ window.I18N_EN = {
   "settings.profiles.use_mmap_help": "Memory-map the model file. False disables mmap (full read into RAM). nil = inherit.",
   "settings.profiles.parallel": "Parallel sequences",
   // R106b (2026-10-12): per-model reasoning — three states (inherit / on / off).
+  "settings.profiles.placement_policy": "Placement policy",
+  "settings.profiles.placement_auto": "auto — VRAM → local RAM → donor RAM",
+  "settings.profiles.placement_require_full_vram": "require_full_vram — VRAM only, full model",
+  "settings.profiles.placement_allow_partial_offload": "allow_partial_offload — partial offload allowed",
+  "settings.profiles.placement_policy_help": "require_full_vram forbids RAM and partial offload: if weights and KV do not fit in VRAM, the load is rejected with the numbers. auto and allow_partial_offload preserve the VRAM → local RAM → donor RAM priority. The policy is applied on load/reload from the profile.",
   "settings.profiles.enable_reasoning": "Reasoning (thinking)",
   "settings.profiles.enable_reasoning_help": "Enables the soft+native thinking path for this model (gemma-4, deepseek-r1, qwen3-thinking). \"Inherit\" takes the value from \"defaults for new models\", and if that is unset — from the cppworker container env. The value applies on the next load and via the \"Apply (reload)\" button.",
   "settings.profiles.parallel_help": "Number of parallel sequences (batched generation). Slots SPLIT the context window (llama.cpp: n_ctx_seq = n_ctx / slots), they do not multiply the KV-cache: 16384 with 2 slots gives each client 8192. Use \"context per client\" to set the per-client window. 0 = inherit cppworker default (1).",

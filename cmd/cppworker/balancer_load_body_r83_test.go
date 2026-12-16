@@ -35,6 +35,7 @@ var balancerLoadBodyKeys = []string{
 	"contextSize",
 	"gpuLayers",
 	"kvCacheType",
+	"placementPolicy",
 	"useMmap",
 	"flashAttn",
 	"batchSize",
@@ -55,6 +56,7 @@ func balancerLoadBodyJSON(t *testing.T) []byte {
 		"contextSize":         65536,
 		"gpuLayers":           -1,
 		"kvCacheType":         "q4_0",
+		"placementPolicy":     "require_full_vram",
 		"useMmap":             true,
 		"flashAttn":           1,
 		"batchSize":           512,
@@ -112,6 +114,9 @@ func TestBalancerLoadBody_AcceptedByLegacyAndParamsEndpoints(t *testing.T) {
 	if legacy.KVCacheType == nil || *legacy.KVCacheType != "q4_0" {
 		t.Fatalf("legacy: kvCacheType = %v, want q4_0", legacy.KVCacheType)
 	}
+	if legacy.PlacementPolicy == nil || *legacy.PlacementPolicy != "require_full_vram" {
+		t.Fatalf("legacy: placementPolicy = %v, want require_full_vram", legacy.PlacementPolicy)
+	}
 
 	var params loadWithParamsRequest
 	if err := decodeStrict(t, raw, &params); err != nil {
@@ -119,6 +124,9 @@ func TestBalancerLoadBody_AcceptedByLegacyAndParamsEndpoints(t *testing.T) {
 	}
 	if params.EnableReasoning == nil || !*params.EnableReasoning {
 		t.Fatalf("load-with-params: enableReasoning = %v, want true", params.EnableReasoning)
+	}
+	if params.PlacementPolicy == nil || *params.PlacementPolicy != "require_full_vram" {
+		t.Fatalf("load-with-params: placementPolicy = %v, want require_full_vram", params.PlacementPolicy)
 	}
 }
 

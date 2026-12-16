@@ -203,6 +203,10 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 			"name", modelName, "kvCacheType", params.KVCacheRaw,
 			"validValues", []string{"f16", "q8_0", "q4_0"})
 	}
+	if params.PlacementPolicyInvalid {
+		writeInvalidPlacementPolicy(w, params.PlacementPolicyRaw, "request")
+		return
+	}
 	opts := cppbackend.LoadModelOpts{
 		GPULayers: params.GPULayers,
 		GPULayersLocked: (req.GPULayers != nil && *req.GPULayers != -2) ||
@@ -219,6 +223,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		// то есть с учётом профиля модели (R364).
 		Parallel:              params.Parallel,
 		KVCacheType:           params.KVCacheType,
+		PlacementPolicy:       params.PlacementPolicy,
 		EnableBatchedParallel: req.EnableBatchedParallel,
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
@@ -985,6 +990,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 				"validValues", []string{"f16", "q8_0", "q4_0"})
 		}
 	}
+	if !applyRequestPlacementPolicyR906(w, req.PlacementPolicy, &opts) {
+		return
+	}
 
 	// Round 26 (2026-08-06): pull-based profile sync from balancer.
 	// При reload запрошенные параметры имеют приоритет над профилем (явный вызов),
@@ -999,6 +1007,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		if prof := profileSyncer.applyPinnedProfileOnLoad(profileName); prof != nil {
 			if prof.HasFixedGPULayers() {
 				opts.GPULayersLocked = true
+			}
+			if !applyProfilePlacementPolicyR906(w, prof.PlacementPolicy, &opts) {
+				return
 			}
 			// For reload: apply profile to fields that are still zero-value
 			// (i.e. user didn't override them via body).

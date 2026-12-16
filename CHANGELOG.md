@@ -1,3 +1,27 @@
+## [Unreleased — R907: сценарный memory-стенд балансера, 2026-12-16]
+
+**ДОБАВЛЕНО.**
+- `internal/balancer/r907_memory_harness_test.go` — memory-aware мок
+  cppworker: `/api/models/files` с size/KV-планом, свежий
+  `/api/v1/cppworker/capacity/plan`, `memfit`-расчёт загрузки и перезагрузки,
+  раздельные VRAM/локальная RAM/донорская RAM, фактические tier-слои и отказ
+  HTTP 422 при нехватке памяти. Включается только при `Memory != nil`;
+  поведение прежних R869-сценариев не меняется.
+- `internal/balancer/r907_memory_scenarios_test.go` — сценарии
+  «клиенты → балансер → бэкенды» с печатью решений: выбор узла по VRAM,
+  рост окна с KV и локальной RAM, приоритет локальной RAM перед донорской,
+  несколько клиентов/бэкендов, веса больше VRAM, отказ без переподписки.
+- `TestR907_MemoryScenario_BudgetUnknownNotInvented` — legacy-воркер без
+  capacity-плана не ломает обслуживание уже загруженной модели.
+- Описание и команда запуска:
+  `docs/plans/2026-12-16-memory-scenarios-r907.ru.md`.
+
+**ЗАПУСК.**
+
+```powershell
+go test -tags llama_stub ./internal/balancer -run TestR907 -v
+```
+
 ## [Unreleased — R906: VRAM-first tiers, локальная RAM перед донорской, фиксация GPU-слоёв, 2026-12-16]
 
 **ИСПРАВЛЕНО.**

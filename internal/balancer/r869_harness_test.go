@@ -33,18 +33,19 @@ import (
 	"testing"
 	"time"
 
+	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
 
 // r869WorkerOpts — начальное состояние мока воркера.
 type r869WorkerOpts struct {
-	ID      string
-	Model   string
-	Loaded  bool
-	PerSeq  int // окно на слот у загруженной модели
-	Slots   int // parallel
-	GGUFMax int // физический потолок окна, который воркер сообщает
+	ID       string
+	Model    string
+	Loaded   bool
+	PerSeq   int // окно на слот у загруженной модели
+	Slots    int // parallel
+	GGUFMax  int // физический потолок окна, который воркер сообщает
 	Feasible int // feasible-потолок (0 = не сообщается)
 	// VRAM, которую «видит» агент балансера (не сам воркер): из неё считается
 	// свободная память для размещения и для решения «влезает ли большее окно».
@@ -62,6 +63,9 @@ type r869WorkerOpts struct {
 	LoadClamp int
 	// NoFileOnDisk — у узла нет файла модели (каталог опрошен, модели нет).
 	NoFileOnDisk bool
+	// R907: memory-aware режим для сценариев распределения VRAM/RAM/KV.
+	// nil — прежнее поведение стенда R869 (без capacity/plan и без RAM).
+	Memory *r907MemoryOpts
 }
 
 // r869Worker — управляемый мок cppworker.
@@ -71,13 +75,13 @@ type r869Worker struct {
 	srv   *httptest.Server
 	port  int
 
-	mu       sync.Mutex
-	loaded   bool
-	loading  bool
-	perSeq   int
-	slots    int
-	ggufMax  int
-	feasible int
+	mu        sync.Mutex
+	loaded    bool
+	loading   bool
+	perSeq    int
+	slots     int
+	ggufMax   int
+	feasible  int
 	vramTotal uint64
 	vramUsed  uint64
 
@@ -88,6 +92,21 @@ type r869Worker struct {
 	reloadMode   string // "" | "error" | "clamp" | "hang"
 	chatMode     string // "" | "hang" | "garbage"
 	noFile       bool
+	// R907: memory-aware состояние (nil у прежних сценариев).
+	mem            *r907MemoryOpts
+	memPlan        *memfit.Verdict
+	memWindow      int
+	memKVType      string
+	memUseMmap     bool
+	pendingPlan    *memfit.Verdict
+	pendingWindow  int
+	pendingKVType  string
+	pendingUseMmap bool
+	ramTotal       uint64
+	ramUsed        uint64
+	remoteVRAMUsed uint64
+	remoteRAMUsed  uint64
+	planSeq        int64
 
 	chats     int32
 	loads     int32
@@ -105,6 +124,9 @@ func newR869Worker(t *testing.T, o r869WorkerOpts) *r869Worker {
 	if o.ID == "" {
 		o.ID = "w"
 	}
+	if o.Model == "" && o.Memory != nil && o.Memory.Spec.Name != "" {
+		o.Model = o.Memory.Spec.Name
+	}
 	if o.Model == "" {
 		o.Model = "m1"
 	}
@@ -120,6 +142,10 @@ func newR869Worker(t *testing.T, o r869WorkerOpts) *r869Worker {
 		vramTotal: o.TotalVRAMMB, vramUsed: o.UsedVRAMMB,
 		loadDelay: o.LoadDelay, reloadDelay: o.ReloadDelay,
 		loadClamp: o.LoadClamp, noFile: o.NoFileOnDisk,
+		mem: o.Memory,
+	}
+	if w.mem != nil {
+		w.initMemoryR907()
 	}
 	w.srv = httptest.NewServer(http.HandlerFunc(w.handle))
 	w.port = portFromURLR869(t, w.srv.URL)
@@ -208,6 +234,9 @@ func (w *r869Worker) modelJSONLocked(state string) map[string]interface{} {
 }
 
 func (w *r869Worker) handle(rw http.ResponseWriter, r *http.Request) {
+	if w.mem != nil && w.handleMemoryR907(rw, r) {
+		return
+	}
 	switch r.URL.Path {
 	case "/health", "/api/health":
 		json.NewEncoder(rw).Encode(map[string]string{"status": "ok"})
@@ -798,10 +827,10 @@ func newR869Harness(t *testing.T, workers []*r869Worker, mutate ...func(*types.L
 			StatePath: t.TempDir() + "/state.json",
 		},
 		Balancing: types.BalancingSettings{
-			ModelAffinity:      true,
-			SessionStickiness:  true,
-			RequestTimeout:     10,
-			QueueMaxSize:       100,
+			ModelAffinity:     true,
+			SessionStickiness: true,
+			RequestTimeout:    10,
+			QueueMaxSize:      100,
 			NCtxReload: types.NCtxReloadSettings{
 				AutoReloadNCtx:       true,
 				AutoReloadMaxNCtx:    262144,
@@ -846,6 +875,10 @@ func newR869Harness(t *testing.T, workers []*r869Worker, mutate ...func(*types.L
 // seedAgentMetrics — то, что в бою присылает агент узла: GPU/VRAM, число слотов,
 // список загруженных моделей (кэш выбора копии читает ИМЕННО его).
 func (h *r869Harness) seedAgentMetrics(w *r869Worker) {
+	if w.mem != nil {
+		h.seedMemoryMetricsR907(w)
+		return
+	}
 	w.mu.Lock()
 	total, used := w.vramTotal, w.vramUsed
 	w.mu.Unlock()

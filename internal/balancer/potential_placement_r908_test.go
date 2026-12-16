@@ -77,8 +77,12 @@ func TestR9082_ModeParser(t *testing.T) {
 		t.Fatalf("shadow mode = %q, want shadow", got)
 	}
 	t.Setenv(potentialPlacementEnvR908, "soft")
+	if got := potentialPlacementModeR908(); got != potentialPlacementSoftR908 {
+		t.Fatalf("soft mode = %q, want soft", got)
+	}
+	t.Setenv(potentialPlacementEnvR908, "on")
 	if got := potentialPlacementModeR908(); got != potentialPlacementOffR908 {
-		t.Fatalf("unimplemented soft mode = %q, want off", got)
+		t.Fatalf("unimplemented on mode = %q, want off", got)
 	}
 }
 
@@ -148,6 +152,84 @@ func TestR9082_ShadowDoesNotChangeColdLoadChoice(t *testing.T) {
 	}
 	if rec.BackendID != "low" {
 		t.Fatalf("recommended = %q, want low for light model", rec.BackendID)
+	}
+}
+
+// makePotentialSoftTieFixtureR908 — оба узла одинаковы для основного
+// calculateScore (VRAM/RAM/CPU/слот), но потенциал разный. Тогда только soft
+// может выбрать более слабый для лёгкой модели узел, не меняя первичные
+// фильтры.
+func makePotentialSoftTieFixtureR908(t *testing.T) (*Proxy, func()) {
+	t.Helper()
+	p, restore := preparePotentialPlacementTestR908(t)
+	p.metricsMgr.mu.Lock()
+	for _, id := range []string{"low", "high"} {
+		m := p.metricsMgr.metrics[id]
+		m.GPU.MemoryTotal = 8192
+		m.GPU.MemoryUsed = 0
+		m.GPU.MemoryFree = 8192
+		m.System.MemoryTotal = 32 * 1024
+		m.System.CPU.ThreadCount = 16
+		m.GPU.GPUClock = 1500
+		m.GPU.MemClock = 6000
+		m.GPU.MemoryBusWidthBits = 256
+		m.GPU.Count = 1
+		m.GPU.Model = id
+		m.Ollama.MaxConcurrentRequests = 1
+	}
+	low := p.metricsMgr.metrics["low"]
+	low.GPU.GPUClockMax = 1500
+	low.GPU.Cores = 2048
+	high := p.metricsMgr.metrics["high"]
+	high.GPU.GPUClockMax = 3000
+	high.GPU.Cores = 8192
+	p.metricsMgr.mu.Unlock()
+	return p, restore
+}
+
+// TestR9082_SoftTieBreaksColdLoad — soft меняет выбор только среди равных по
+// основному score кандидатов и только в сторону рекомендации потенциала.
+func TestR9082_SoftTieBreaksColdLoad(t *testing.T) {
+	p, restore := makePotentialSoftTieFixtureR908(t)
+	defer restore()
+	// Одинаковые первичные метрики; порядок high,low сохраняет orderCandidates.
+	t.Setenv(potentialPlacementEnvR908, "off")
+	offChoice := p.pickLoadableFromCandidatesR493([]string{"high", "low"}, "m4b")
+	if offChoice != "high" {
+		t.Fatalf("off choice = %q, want high (first tied candidate)", offChoice)
+	}
+	burden := p.modelBurdenR908("m4b")
+	cands := p.placementCandidatesByIDR908([]string{"low", "high"})
+	rec, ok := backendplacement.Recommend(burden, cands, backendplacement.Options{})
+	if !ok || rec.BackendID != "low" {
+		t.Fatalf("recommendation = %+v, want low for light model", rec)
+	}
+
+	t.Setenv(potentialPlacementEnvR908, "shadow")
+	if got := p.pickLoadableFromCandidatesR493([]string{"high", "low"}, "m4b"); got != offChoice {
+		t.Fatalf("shadow changed tied choice: %q -> %q", offChoice, got)
+	}
+
+	t.Setenv(potentialPlacementEnvR908, "soft")
+	if got := p.pickLoadableFromCandidatesR493([]string{"high", "low"}, "m4b"); got != "low" {
+		t.Fatalf("soft tie-break = %q, want low (potential recommendation)", got)
+	}
+}
+
+// TestR9082_SoftTieBreaksColdStartOnDisk — тот же tie-breaker на 3c.
+func TestR9082_SoftTieBreaksColdStartOnDisk(t *testing.T) {
+	p, restore := makePotentialSoftTieFixtureR908(t)
+	defer restore()
+	catalogStoreR552(p, "low", []string{"m4b.gguf"}, "")
+	catalogStoreR552(p, "high", []string{"m4b.gguf"}, "")
+	t.Setenv(potentialPlacementEnvR908, "off")
+	offChoice := p.findLeastLoadedOnDisk("m4b", p.getAllowedTypesList(types.BackendTypeLlamaCpp), nil, true)
+	if offChoice != "high" {
+		t.Fatalf("off cold-start on disk choice = %q, want high (id tie-break)", offChoice)
+	}
+	t.Setenv(potentialPlacementEnvR908, "soft")
+	if got := p.findLeastLoadedOnDisk("m4b", p.getAllowedTypesList(types.BackendTypeLlamaCpp), nil, true); got != "low" {
+		t.Fatalf("soft cold-start on disk choice = %q, want low (potential recommendation)", got)
 	}
 }
 

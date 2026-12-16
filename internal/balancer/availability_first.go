@@ -545,6 +545,7 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 	// выбор ниже не меняется.
 	placementMode := potentialPlacementModeR908()
 	var eligibleForShadow []string
+	var tiedForSoft []string
 	// R817 (2026-11-30): политика C — дубль только без деградации. Причины
 	// отказа запоминаем, чтобы напечатать ОДИН раз на переход (R813): иначе это
 	// снова стало бы строкой на каждый запрос.
@@ -569,6 +570,17 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 		if score > bestScore {
 			bestScore = score
 			bestID = backendID
+			tiedForSoft = []string{backendID}
+		} else if score == bestScore && bestID != "" {
+			// Несколько равноценных победителей: только для них soft имеет
+			// право применить рекомендацию по потенциалу.
+			tiedForSoft = append(tiedForSoft, backendID)
+		}
+	}
+	if placementMode == potentialPlacementSoftR908 && bestID != "" && len(tiedForSoft) > 1 {
+		if recommended, ok := p.potentialSoftTieBreakR908(model, tiedForSoft); ok && recommended != bestID {
+			p.logPotentialPlacementSoftR908(model, bestID, recommended, tiedForSoft)
+			bestID = recommended
 		}
 	}
 	if bestID == "" && deniedBackend != "" {

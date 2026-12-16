@@ -919,6 +919,7 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 	// выбора), чтобы потенциально долгий лог не шёл под корневым локом.
 	placementMode := potentialPlacementModeR908()
 	var eligibleForShadow []string
+	var tiedForSoft []string
 
 	// needMB — сколько свободной VRAM нужно модели (только для холодного старта).
 	needMB := 0.0
@@ -1001,13 +1002,21 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 			eligibleForShadow = append(eligibleForShadow, id)
 		}
 		loadRatio := float64(active) / float64(maxReqs)
+		score := p.calculateScore(id)
 		if bestBackendID == "" || loadRatio < bestLoadRatio {
-			bestBackendID, bestLoadRatio, bestScore = id, loadRatio, p.calculateScore(id)
+			bestBackendID, bestLoadRatio, bestScore = id, loadRatio, score
+			tiedForSoft = []string{id}
 			continue
 		}
 		if loadRatio == bestLoadRatio {
-			if score := p.calculateScore(id); score > bestScore || (score == bestScore && id < bestBackendID) {
+			if score > bestScore {
 				bestBackendID, bestScore = id, score
+				tiedForSoft = []string{id}
+			} else if score == bestScore {
+				tiedForSoft = append(tiedForSoft, id)
+				if id < bestBackendID {
+					bestBackendID = id
+				}
 			}
 		}
 	}
@@ -1019,6 +1028,12 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 	}
 	p.mu.RUnlock()
 	unlocked = true
+	if coldStart && bestBackendID != "" && placementMode == potentialPlacementSoftR908 && len(tiedForSoft) > 1 {
+		if recommended, ok := p.potentialSoftTieBreakR908(modelName, tiedForSoft); ok && recommended != bestBackendID {
+			p.logPotentialPlacementSoftR908(modelName, bestBackendID, recommended, tiedForSoft)
+			bestBackendID = recommended
+		}
+	}
 	if coldStart && placementMode == potentialPlacementShadowR908 && bestBackendID != "" && len(eligibleForShadow) > 0 {
 		p.logPotentialPlacementShadowR908(modelName, bestBackendID, p.placementCandidatesByIDR908(eligibleForShadow))
 	}

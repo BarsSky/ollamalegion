@@ -1,18 +1,17 @@
 // potential_placement.go — R908.1/R908.2: живые замеры и shadow-рекомендация
 // узла по потенциалу.
 //
-// ГРАНИЦА. В R908.2 режим только наблюдает: фактический выбор бэкенда не
-// меняется. Рекомендация строится по уже допущенным кандидатам (после слотов,
-// каталога, fit и duplicate-policy), сравнивается с выбранным узлом и пишется
-// в лог на переход. Это материал для калибровки и проверки, а не новая политика
-// размещения.
+// ГРАНИЦА. off/shadow только наблюдают: фактический выбор бэкенда не
+// меняется. soft — тай-брейкер: рекомендация применяется только среди
+// кандидатов с одинаковым первичным score (или loadRatio+score в 3c), после
+// всех жёстких проверок. on (полная политика) пока не реализован.
 //
 // ФЛАГ: LB_POTENTIAL_PLACEMENT
 //
 //	off    (по умолчанию) — ничего не считать;
 //	shadow — считать рекомендацию и писать отличие от фактического выбора;
-//	soft/on — зарезервированы на следующий этап; сейчас отклоняются в off с
-//	          предупреждением, чтобы оператор не думал, что включил политику.
+//	soft — применять рекомендацию как тай-брейкер среди равных кандидатов;
+//	on — зарезервирован, сейчас отклоняется в off с предупреждением.
 package balancer
 
 import (
@@ -31,6 +30,7 @@ const (
 	potentialPlacementEnvR908    = "LB_POTENTIAL_PLACEMENT"
 	potentialPlacementOffR908    = "off"
 	potentialPlacementShadowR908 = "shadow"
+	potentialPlacementSoftR908   = "soft"
 
 	// defaultBurdenContextR908 — контекст для оценки веса модели, когда в
 	// профиле его нет. Это только shadow-оценка; загрузка по-прежнему берёт
@@ -53,6 +53,8 @@ func potentialPlacementModeR908() string {
 		return potentialPlacementOffR908
 	case potentialPlacementShadowR908:
 		return potentialPlacementShadowR908
+	case potentialPlacementSoftR908:
+		return potentialPlacementSoftR908
 	default:
 		potentialPlacementWarnOnceR908(raw)
 		return potentialPlacementOffR908
@@ -69,8 +71,8 @@ func potentialPlacementWarnOnceR908(value string) {
 	}
 	logger.Get().Warnw("unknown LB_POTENTIAL_PLACEMENT value, using off",
 		"value", value,
-		"valid", potentialPlacementOffR908+"|"+potentialPlacementShadowR908,
-		"hint", "R908.2: soft/on ещё не реализованы; см. docs/architecture/backend-potential.ru.md")
+		"valid", potentialPlacementOffR908+"|"+potentialPlacementShadowR908+"|"+potentialPlacementSoftR908,
+		"hint", "R908.2: soft — тай-брейкер; on ещё не реализован; см. docs/architecture/backend-potential.ru.md")
 }
 
 // resetPotentialPlacementWarningsR908 — только для тестов.
@@ -161,6 +163,36 @@ func (p *Proxy) placementCandidatesByIDR908(ids []string) []backendplacement.Can
 		out = append(out, p.placementCandidateR908(id, hasAgent[id]))
 	}
 	return out
+}
+
+// potentialSoftTieBreakR908 — выбрать узел по потенциалу среди кандидатов с
+// ОДИНАКОВЫМ первичным баллом. Вызывается только после того, как жёсткие
+// фильтры и основной выбор уже дали несколько равноценных победителей.
+// Рекомендация не может вывести за пределы этого списка.
+func (p *Proxy) potentialSoftTieBreakR908(model string, tied []string) (string, bool) {
+	if p == nil || model == "" || len(tied) < 2 || potentialPlacementModeR908() != potentialPlacementSoftR908 {
+		return "", false
+	}
+	rec, ok := backendplacement.Recommend(p.modelBurdenR908(model), p.placementCandidatesByIDR908(tied), backendplacement.Options{
+		MinConfidence: backendplacement.DefaultMinConfidence,
+	})
+	if !ok || rec.BackendID == "" {
+		return "", false
+	}
+	return rec.BackendID, true
+}
+
+// logPotentialPlacementSoftR908 — зафиксировать смену выбора именно
+// тай-брейкером. Без смены строка не пишется.
+func (p *Proxy) logPotentialPlacementSoftR908(model, from, to string, tied []string) {
+	if p == nil || model == "" || from == "" || to == "" || from == to {
+		return
+	}
+	if !changedR813("potential_soft:"+model, from+">"+to) {
+		return
+	}
+	logger.Get().Infow("R908 placement soft: potential tie-breaker changed choice",
+		"model", model, "from", from, "to", to, "tied", strings.Join(tied, ","))
 }
 
 // logPotentialPlacementShadowR908 — сравнить фактический выбор с рекомендацией

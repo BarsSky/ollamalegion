@@ -284,20 +284,24 @@ The `potential` field is present in:
   time.
 - Samples do not affect backend selection.
 
-**R908.2 — shadow recommendation.**
+**R908.2 — shadow and soft.**
 
 - The pure `internal/backendplacement` package takes the model burden (weights +
   KV from the profile/catalog) and the potential of already-allowed candidates.
   A light model prefers lower potential, a heavy one higher, a medium one the
   median.
-- Flag `LB_POTENTIAL_PLACEMENT`: `off` (default) or `shadow`. In shadow the
-  recommendation is compared with the actual choice and logged on a transition;
-  **the actual choice does not change**.
-- Shadow is wired into two cold-load paths: choosing a free node for load
+- Flag `LB_POTENTIAL_PLACEMENT`: `off` (default), `shadow`, or `soft`. In
+  shadow the recommendation is compared with the actual choice and logged on a
+  transition; **the actual choice does not change**. In soft the recommendation
+  is a **tie-breaker** only among candidates with the same primary score
+  (stage 3b) or the same loadRatio+score (stage 3c); hard filters and priority
+  of already-allowed nodes do not change.
+- Shadow/soft are wired into two cold-load paths: choosing a free node for load
   (stage 3b) and cold start by a file on disk (stage 3c). P1/P2 (already
   loaded/warming model) is not touched.
-- `soft`/`on` are not implemented yet: the flag falls back to `off` with a
-  warning, so it cannot create a false impression of an active policy.
+- `on` is not implemented yet: the flag falls back to `off` with a warning, so it
+  cannot create a false impression of an active policy. The v2 scale and `soft`
+  require separate live validation before `on`.
 
 ## 7. Next steps: calibration and placement
 
@@ -339,9 +343,10 @@ python scripts/calibrate_backend_potential.py `
 5. **Keep existing guarantees.** Explicit `numGpuLayers` and `Pinned` profiles
    are not recalculated. R906 priority VRAM -> local RAM -> donor RAM remains.
    The score can only be a preference/tie-breaker.
-6. **Roll out gradually.** Shadow is implemented (R908.2: `off|shadow`, logs
-   differences). The next steps are `soft` as a tie-breaker and only then `on`.
-   A kill switch must restore previous routing.
+6. **Roll out gradually.** Shadow and soft are implemented (R908.2:
+   `off|shadow|soft`; soft is only a tie-breaker among equal candidates). The
+   next step is `on` after v2 is validated on live data. A kill switch must
+   restore previous routing.
 7. **Verify.** Stand scenarios: A10 + small card, A10 + RTX 3070, A10 with a
    strong donor, CPU-only, an older agent without bus width. Check that a heavy
    model never lands on a lower-level node and that a donor does not become

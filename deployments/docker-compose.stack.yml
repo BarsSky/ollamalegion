@@ -348,9 +348,10 @@ services:
       # проверять возраст). Влияет только при LB_CAPACITY_SINGLE_SOURCE=on.
       - LB_CAPACITY_NODE_CLAIM_TTL_SEC=${LB_CAPACITY_NODE_CLAIM_TTL_SEC:-900}
       - LB_GPU_BOTTLENECK=${LB_GPU_BOTTLENECK:-shadow}
-      # R908.2: shadow-рекомендация узла по потенциалу. off (дефолт) — не считать;
+      # R908.2: рекомендация узла по потенциалу. off (дефолт) — не считать;
       # shadow — писать в лог отличие рекомендации от фактического выбора, НЕ
-      # меняя выбор. soft/on зарезервированы на следующий этап.
+      # меняя выбор; soft — тай-брейкер среди равных кандидатов холодной
+      # загрузки; on зарезервирован.
       - LB_POTENTIAL_PLACEMENT=${LB_POTENTIAL_PLACEMENT:-off}
       - LB_WINDOW_UNIFIED=${LB_WINDOW_UNIFIED:-0}
       # R493-12p (2026-11-13, этап 4 «два мозга»): один вход в очередь.

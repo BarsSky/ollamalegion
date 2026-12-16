@@ -51,6 +51,36 @@ class CalibrationReportTest(unittest.TestCase):
         self.assertEqual(len(groups[("m1", 32768)]["rows"]), 1)
         self.assertEqual(groups[("m1", 32768)]["usableBackends"], 1)
 
+    def test_component_correlations_and_frozen_component(self):
+        c = {"backends": []}
+        t = {"samples": []}
+        for i, (vram, bw, score, tps) in enumerate([(10, 10, 80, 30), (6, 8, 60, 20), (2, 4, 40, 10)]):
+            c["backends"].append({
+                "id": f"b{i}",
+                "potential": {
+                    "known": True, "level": "C", "score": score, "confidence": 1.0,
+                    "components": [
+                        {"key": "vram", "points": vram, "known": True, "value": vram, "unit": "GiB"},
+                        {"key": "memory_speed", "points": bw, "known": True, "value": bw * 50, "unit": "GB/s"},
+                        {"key": "gpu_compute", "points": 12, "known": True, "value": 2000, "unit": "MHz"},
+                    ],
+                },
+            })
+            t["samples"].append({
+                "backendId": f"b{i}", "model": "m1", "context": 1024,
+                "decodeTps": tps, "prefillTps": tps * 10, "decodeSamples": 1, "prefillSamples": 1,
+            })
+        report = cbp.build_report(c, t)
+        g = report["groups"][0]
+        dec = g["componentCorrelations"]["decode"]
+        self.assertAlmostEqual(dec["vram"]["spearman"], 1.0)
+        self.assertAlmostEqual(dec["memory_speed"]["spearman"], 1.0)
+        self.assertTrue(dec["gpu_compute"]["varying"] is False)
+        self.assertIsNone(dec["gpu_compute"]["spearman"])
+        text = cbp.render_report(report)
+        self.assertIn("Component correlations", text)
+        self.assertIn("no variation", text)
+
     def test_min_samples_filters(self):
         report = cbp.build_report(cluster(), throughput(), min_samples=2)
         groups = {(g["model"], g["context"]): g for g in report["groups"]}

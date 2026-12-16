@@ -137,12 +137,25 @@ def build_report(cluster: dict[str, Any], throughput: dict[str, Any], min_sample
         backend_id = str(sample.get("backendId") or "")
         backend = backends_by_id.get(backend_id) or {}
         potential = backend.get("potential") or {}
+        components = {}
+        for comp in (potential.get("components") or []):
+            if not isinstance(comp, dict) or not comp.get("key"):
+                continue
+            components[str(comp["key"])] = {
+                "points": _num(comp.get("points")),
+                "value": _num(comp.get("value")),
+                "unit": str(comp.get("unit") or ""),
+                "known": bool(comp.get("known")),
+            }
+        inputs = potential.get("inputs") or {}
         groups.setdefault((model, context), []).append({
             "backendId": backend_id,
             "level": potential.get("level") or "",
             "score": _num(potential.get("score")),
             "confidence": _num(potential.get("confidence")),
             "known": bool(potential.get("known")) and bool(potential.get("level")),
+            "gpuModel": str(inputs.get("gpuModel") or ""),
+            "components": components,
             "decodeTps": _num(sample.get("decodeTps")),
             "prefillTps": _num(sample.get("prefillTps")),
             "decodeSamples": decode_samples,
@@ -164,12 +177,38 @@ def build_report(cluster: dict[str, Any], throughput: dict[str, Any], min_sample
             "spearmanPrefill": spearman([p[0] for p in prefill_pairs], [p[1] for p in prefill_pairs]),
             "decodeDiscordant": discordant_pairs(decode_pairs),
             "prefillDiscordant": discordant_pairs(prefill_pairs),
+            "componentCorrelations": {
+                "decode": component_correlations(rows, "decodeTps"),
+                "prefill": component_correlations(rows, "prefillTps"),
+            },
         })
     return {
         "backends": len(backends_by_id),
         "samples": len(throughput.get("samples") or []),
         "groups": report_groups,
     }
+
+
+def component_correlations(rows: list[dict[str, Any]], tps_key: str) -> dict[str, dict[str, Any]]:
+    """Ранговая корреляция points каждого компонента потенциала с TPS."""
+    keys = sorted({key for row in rows for key in (row.get("components") or {})})
+    out: dict[str, dict[str, Any]] = {}
+    for key in keys:
+        pairs: list[tuple[float, float]] = []
+        for row in rows:
+            comp = (row.get("components") or {}).get(key) or {}
+            tps = _num(row.get(tps_key))
+            if comp.get("known") and tps > 0:
+                pairs.append((_num(comp.get("points")), tps))
+        points = [p[0] for p in pairs]
+        out[key] = {
+            "spearman": spearman(points, [p[1] for p in pairs]),
+            "n": len(pairs),
+            "varying": len(set(points)) > 1,
+            "minPoints": min(points) if points else None,
+            "maxPoints": max(points) if points else None,
+        }
+    return out
 
 
 def render_report(report: dict[str, Any]) -> str:
@@ -198,6 +237,22 @@ def render_report(report: dict[str, Any]) -> str:
             f"Spearman(score, prefill)={_fmt(group['spearmanPrefill'], 3)}  "
             f"usable_backends={group['usableBackends']}"
         )
+        comps = group.get("componentCorrelations") or {}
+        dec = comps.get("decode") or {}
+        pre = comps.get("prefill") or {}
+        if dec or pre:
+            lines.append("Component correlations (component points vs TPS):")
+            for key in sorted(set(dec.keys()) | set(pre.keys())):
+                d = dec.get(key) or {}
+                pr = pre.get(key) or {}
+                note = ""
+                if d and not d.get("varying", True):
+                    note = "  [no variation: points frozen]"
+                lines.append(
+                    f"  {key:14} decode={_fmt(d.get('spearman'), 3):>6} (n={d.get('n', 0)})  "
+                    f"prefill={_fmt(pr.get('spearman'), 3):>6} (n={pr.get('n', 0)})  "
+                    f"points={_fmt(d.get('minPoints'), 1)}..{_fmt(d.get('maxPoints'), 1)}{note}"
+                )
         if group["usableBackends"] < 2:
             lines.append("Verdict: need at least two backends with known potential in this group.")
         elif group["spearmanDecode"] is None:

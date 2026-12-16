@@ -279,8 +279,12 @@ This section records the plan; R908 does not enable any of it in routing.
 
 For a first analysis, `scripts/calibrate_backend_potential.py` joins
 `/api/v1/cluster` and `/api/v1/admin/throughput`, prints Score-vs-decode/prefill
-tables, and reports Spearman rank correlation for each `(model, context)` pair.
-The tool only shows mismatches; it does not change coefficients.
+tables, reports Spearman rank correlation for each `(model, context)` pair, and
+correlates individual components (`vram`, `ram`, `memory_speed`, `gpu_compute`,
+`cpu`) with TPS. A frozen component (identical `points` across nodes) is marked
+separately: for example `gpu_compute` hits its ceiling and does not distinguish
+cards. With two nodes any ±1 correlation is arithmetic, not proof; the tool
+shows material and does not change coefficients.
 
 ```powershell
 python scripts/calibrate_backend_potential.py `

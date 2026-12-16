@@ -29,16 +29,19 @@ The agent collects **all available data** from the Ollama server and the host, f
 | `temperature` | int | °C | NVML | ✅ | GPU temperature |
 | `powerUsage` | int | W | NVML | ✅ | Power consumption |
 | `powerLimit` | int | W | NVML | ❌ | Power limit (TDP) |
-| `gpuClock` | int | MHz | NVML | ❌ | GPU frequency |
-| `memClock` | int | MHz | NVML | ❌ | Memory frequency |
+| `gpuClock` | int | MHz | NVML | ❌ | Current GPU frequency |
+| `memClock` | int | MHz | NVML | ❌ | Current memory frequency |
+| `gpuClockMax` | int | MHz | nvidia-smi `clocks.max.graphics` / NVML `GetMaxClockInfo` | Potential card | R908.1b: GPU capability clock |
+| `memClockMax` | int | MHz | nvidia-smi `clocks.max.memory` / NVML `GetMaxClockInfo` | Potential card | R908.1b: memory capability clock |
 | `model` | string | - | nvidia-smi / NVML | Potential card | R908: GPU model name |
 | `count` | int | units | nvidia-smi / NVML | Potential card | R908: number of physical GPUs |
 | `memoryBusWidthBits` | int | bits | NVML (`DeviceGetMemoryBusWidth`) | Potential card | R908: memory bus width; nvidia-smi does not expose this field |
 
 > **Note:** `powerLimit`, `gpuClock`, `memClock` are not printed as separate
-> columns, but since R908 they take part in the potential score (`gpuClock` and
-> `memClock` together with `memoryBusWidthBits`). `model` and `count` are shown
-> in the potential tooltip/card.
+> columns, but since R908 they take part in the potential score. R908.1b uses
+> capability clocks `gpuClockMax`/`memClockMax` (current idle P8 values such as
+> 210/405 MHz are not a hardware level); if max is not reported, current values
+> are used. `model` and `count` are shown in the potential tooltip/card.
 >
 > R908.1: in the nvidia-smi and NVML paths
 > `memoryTotal`/`memoryUsed`/`memoryFree` are summed across all GPUs; model,

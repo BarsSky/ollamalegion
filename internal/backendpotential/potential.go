@@ -121,9 +121,16 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 	// памяти без шины несравнима между GDDR и HBM, поэтому подменять её
 	// «примерной полосой» в v1 нельзя. Если шина неизвестна — компонент
 	// известен как отсутствующий, confidence падает, а баллы не выдумываются.
+	// R908.1b: для capability-оценки берём максимальную частоту памяти, а не
+	// текущую P8-частоту (на холостом ходу 405 МГц вместо 7001). Если агент
+	// старый и max не сообщил — откат к текущей.
+	memClockForScore := m.GPU.MemClockMax
+	if memClockForScore <= 0 {
+		memClockForScore = m.GPU.MemClock
+	}
 	bandwidthGBs := 0.0
-	if m.GPU.MemClock > 0 && m.GPU.MemoryBusWidthBits > 0 {
-		perGPU := float64(m.GPU.MemClock) * 2.0 * float64(m.GPU.MemoryBusWidthBits) / 8.0 / 1000.0
+	if memClockForScore > 0 && m.GPU.MemoryBusWidthBits > 0 {
+		perGPU := float64(memClockForScore) * 2.0 * float64(m.GPU.MemoryBusWidthBits) / 8.0 / 1000.0
 		devices := gpuCount
 		if devices <= 0 {
 			devices = 1
@@ -147,11 +154,15 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 	// GPU compute: частота GPU как грубый proxy через архитектуры плюс
 	// небольшой бонус за несколько GPU. Это не FLOPS и не токены/с; после
 	// калибровки на замерах prefill/decode компонент следует заменить.
-	gpuClockKnown := m.GPU.GPUClock > 0
+	gpuClockForScore := m.GPU.GPUClockMax
+	if gpuClockForScore <= 0 {
+		gpuClockForScore = m.GPU.GPUClock
+	}
+	gpuClockKnown := gpuClockForScore > 0
 	gpuClockPoints := 0.0
 	countBonus := 0.0
 	if gpuClockKnown {
-		gpuClockPoints = linearPoints(float64(m.GPU.GPUClock), clockLowMHz, clockHighMHz, 12.0)
+		gpuClockPoints = linearPoints(float64(gpuClockForScore), clockLowMHz, clockHighMHz, 12.0)
 		if gpuCount > 1 {
 			countBonus = 3.0 * clamp01(float64(gpuCount-1)/3.0)
 		}
@@ -161,7 +172,7 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 		Max:    GPUComputeMaxPoints,
 		Points: round1(gpuClockPoints + countBonus),
 		Known:  gpuClockKnown,
-		Value:  float64(m.GPU.GPUClock),
+		Value:  float64(gpuClockForScore),
 		Unit:   "MHz",
 	}
 	components = append(components, gpuCompute)
@@ -202,8 +213,10 @@ func Evaluate(m types.BackendMetrics) types.BackendPotential {
 		RAMTotalMB:         m.System.MemoryTotal,
 		GPUModel:           m.GPU.Model,
 		GPUCount:           gpuCount,
-		GPUClockMHz:        m.GPU.GPUClock,
-		MemClockMHz:        m.GPU.MemClock,
+		GPUClockMHz:        gpuClockForScore,
+		GPUClockCurrentMHz: m.GPU.GPUClock,
+		MemClockMHz:        memClockForScore,
+		MemClockCurrentMHz: m.GPU.MemClock,
 		MemoryBusWidthBits: m.GPU.MemoryBusWidthBits,
 		MemoryBandwidthGBs: round2(bandwidthGBs),
 		CPUModel:           m.System.CPU.Model,

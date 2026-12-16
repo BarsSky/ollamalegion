@@ -20,7 +20,8 @@ import (
 const nvidiaSmiFieldsR495 = "index,name,utilization.gpu,memory.total,memory.used,memory.free," +
 	"temperature.gpu,power.draw,power.limit,clocks.gr,clocks.mem," + // 0..10 — исторические
 	"utilization.memory,clocks_throttle_reasons.active,pstate," + // 11..13
-	"pcie.link.gen.current,pcie.link.width.current" // 14..15
+	"pcie.link.gen.current,pcie.link.width.current," + // 14..15
+	"clocks.max.graphics,clocks.max.memory" // 16..17 — R908.1b: capability-частоты
 
 // executeNvidiaSmi - выполнение nvidia-smi и получение вывода
 func executeNvidiaSmi() (string, error) {
@@ -216,6 +217,14 @@ func parseNvidiaSmiOutput(output string) types.GPUMetrics {
 		}
 		if val, err := strconv.Atoi(strings.TrimSpace(parts[15])); err == nil {
 			metrics.PCIELinkWidth = val
+		}
+	}
+	if len(parts) >= 18 {
+		if val, err := strconv.Atoi(strings.TrimSpace(parts[16])); err == nil {
+			metrics.GPUClockMax = val
+		}
+		if val, err := strconv.Atoi(strings.TrimSpace(parts[17])); err == nil {
+			metrics.MemClockMax = val
 		}
 	}
 

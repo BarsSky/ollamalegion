@@ -1,7 +1,7 @@
 # Оценка потенциала и уровня бэкенда (R908)
 
-> **Версия:** 1.1 (2026-12-16)
-> **Статус:** v1 — предварительная оценка; R908.1/R908.2: сбор замеров и shadow-режим, выбор бэкенда не меняется
+> **Версия:** 1.2 (2026-12-16)
+> **Статус:** v1 — предварительная оценка; R908.1/R908.2: сбор замеров и shadow-режим, R908.1b: capability-частоты; выбор бэкенда не меняется
 > **Относится к:** `internal/backendpotential`, `internal/agent`, WebUI
 > **Связанные документы:** [`balancing-guide.ru.md`](balancing-guide.ru.md),
 > [`layer-sharding.ru.md`](layer-sharding.ru.md),
@@ -65,8 +65,8 @@ LLM на llama.cpp проходит две фазы с разными узким
 |---|---|---|
 | VRAM | `gpu.memoryTotal` | агент: nvidia-smi / NVML; для llama.cpp - локальный опрос или `/api/gpu` воркера |
 | RAM | `system.memoryTotal` | агент: системные метрики |
-| Частота GPU | `gpu.gpuClock` | nvidia-smi / NVML |
-| Частота памяти | `gpu.memClock` | nvidia-smi / NVML |
+| Частота GPU | `gpu.gpuClockMax`, fallback `gpu.gpuClock` | nvidia-smi `clocks.max.graphics` / NVML `GetMaxClockInfo` |
+| Частота памяти | `gpu.memClockMax`, fallback `gpu.memClock` | nvidia-smi `clocks.max.memory` / NVML `GetMaxClockInfo` |
 | Ширина шины памяти | `gpu.memoryBusWidthBits` | R908: NVML `DeviceGetMemoryBusWidth`; nvidia-smi такое поле не отдаёт |
 | Число GPU | `gpu.count` | R908: число устройств из nvidia-smi/NVML; fallback - длина `gpu.uuids` или 1 при наличии VRAM |
 | Модель GPU | `gpu.model` | R908: nvidia-smi name / NVML `GetName`; показывается оператору |
@@ -78,6 +78,16 @@ HBM: у HBM частота может быть ниже при кратно бо
 собранный с тегом `nvml`, добирает ширину через NVML даже в ветке, где
 основные метрики пришли из nvidia-smi. Если шина неизвестна, компонент
 скорости памяти не оценивается, а не подменяется догадкой.
+
+R908.1b: на холостом ходу `gpuClock`/`memClock` падают до P8 (на живом RTX
+3070 это 210/405 МГц при capability 2100/7001), поэтому потенциал использует
+`gpuClockMax`/`memClockMax`, а текущие значения остаются для монитора и
+диагностики. Если max не сообщён старым агентом, оценка откатывается к
+текущим. Поиск `libnvidia-ml.so.1` расширен на WSL-путь
+`/usr/lib/wsl/drivers/*/`: без него NVML не инициализировался и ширина шины
+оставалась неизвестной даже в образе с тегом `nvml`. GPU-образ `cppworker`
+теперь тоже собирает встроенного агента с `-tags nvml`; раньше ширина шины
+на GPU-воркере всегда была 0.
 
 Формула собирает производную структуру `types.BackendPotential`:
 
@@ -102,7 +112,9 @@ HBM: у HBM частота может быть ниже при кратно бо
     "gpuModel": "NVIDIA A10",
     "gpuCount": 1,
     "gpuClockMHz": 1695,
+    "gpuClockCurrentMHz": 1695,
     "memClockMHz": 6250,
+    "memClockCurrentMHz": 6250,
     "memoryBusWidthBits": 384,
     "memoryBandwidthGBs": 600,
     "cpuThreads": 32
@@ -126,14 +138,16 @@ HBM: у HBM частота может быть ниже при кратно бо
 
 Пояснения к формуле:
 
-- **BW_GBs** = `MemClock_MHz * 2 * MemoryBusWidth_bits / 8 / 1000 * GPUCount`.
+- **BW_GBs** = `MemClockMax_MHz * 2 * MemoryBusWidth_bits / 8 / 1000 * GPUCount`
+  (если `memClockMax` не сообщён, берётся текущая `memClock`).
   Множитель 2 учитывает DDR-передачу; для однородных карт полоса узла
   умножается на их количество. При неизвестной шине компонент получает
   `known=false` и 0 баллов.
 - **GPUCount** берётся из `gpu.count`; если его нет, из числа UUID, если нет и
   их - 1 при наличии VRAM. Для нескольких GPU к частоте добавляется
   `3 * min((count - 1) / 3, 1)`: это небольшая поправка, а не попытка оценить
-  FLOPS.
+  FLOPS. Для `GPU_MHz` используется `gpuClockMax`, а при его отсутствии -
+  текущая `gpuClock`.
 - **CPU**: при `threadCount > 0` используется он, иначе `coreCount`.
 - **Score** = сумма `points` компонентов; каждый компонент округляется до
   одного знака. Неизвестный компонент даёт 0 баллов и не увеличивает
@@ -164,7 +178,7 @@ HBM: у HBM частота может быть ниже при кратно бо
 | Узел (пример) | VRAM | RAM | Память | GPU | CPU | Score | Level |
 |---|---:|---:|---:|---:|---:|---:|---|
 | A10, 24 GiB, 64 GiB RAM | 25.8 | 9.0 | 12.0 | 10.9 | 6.0 | 63.7 | A |
-| RTX 3070, 8 GiB, 32 GiB RAM | 10.0 | 6.0 | 10.0 | 11.5 | 4.0 | 41.5 | B |
+| RTX 3070, 8 GiB, 32 GiB RAM (max clock 2100/7001) | 10.0 | 6.0 | 10.0 | 12.0 | 4.0 | 42.0 | B |
 | A100, 80 GiB, 256 GiB RAM | 40.0 | 15.0 | 18.3 | 7.7 | 8.0 | 89.0 | S |
 | CPU-only, 64 GiB RAM, 32 потока | 0 (known) | 9.0 | нет данных | нет данных | 6.0 | 15.0 | D |
 
@@ -239,6 +253,10 @@ C - приглушённый, D - красный. Разметка и стили
   эндпоинт закрыт той же авторизацией, что остальные admin-ручки.
 - Ширина памяти, частота и модель GPU остаются от первого GPU, но VRAM
   суммируется по всем картам в nvidia-smi/NVML.
+- R908.1b: для Score используются capability-частоты `gpuClockMax`/
+  `memClockMax`, а не текущие P8-значения; в `inputs` отдаются оба варианта.
+  NVML ищется также в WSL-пути, иначе ширина шины на Docker Desktop/WSL
+  оставалась неизвестной.
 - Замеры не влияют на выбор бэкенда.
 
 **R908.2 — shadow-рекомендация.**
@@ -259,6 +277,18 @@ C - приглушённый, D - красный. Разметка и стили
 
 Этот раздел фиксирует план, но в R908 ничего из него не включается в
 маршрутизацию.
+
+Для первичного анализа уже есть `scripts/calibrate_backend_potential.py`: он
+соединяет `/api/v1/cluster` и `/api/v1/admin/throughput`, печатает таблицы
+`Score` против decode/prefill и ранг Спирмена по каждой паре
+`(model, context)`. Инструмент только показывает расхождения, коэффициенты не
+меняет.
+
+```powershell
+python scripts/calibrate_backend_potential.py `
+  --cluster artifacts/cluster.json `
+  --throughput artifacts/throughput.json
+```
 
 1. **Собрать замеры (R908.1: механизм есть, нужны данные).**
    `GET /api/v1/admin/throughput` уже отдаёт разрезы `(backend, model, context)`

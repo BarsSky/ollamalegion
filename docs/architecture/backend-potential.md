@@ -1,7 +1,7 @@
 # Backend potential and level (R908)
 
-> **Version:** 1.1 (2026-12-16)
-> **Status:** v1 - provisional score; R908.1/R908.2 add measurements and shadow mode, backend choice unchanged
+> **Version:** 1.2 (2026-12-16)
+> **Status:** v1 - provisional score; R908.1/R908.2 add measurements and shadow mode, R908.1b adds capability clocks; backend choice unchanged
 > **Applies to:** `internal/backendpotential`, `internal/agent`, WebUI
 > **Related documents:** [`balancing-guide.md`](balancing-guide.md),
 > [`layer-sharding.md`](layer-sharding.md),
@@ -63,8 +63,8 @@ snapshot:
 |---|---|---|
 | VRAM | `gpu.memoryTotal` | agent: nvidia-smi / NVML; llama.cpp: local probe or worker `/api/gpu` |
 | RAM | `system.memoryTotal` | agent system metrics |
-| GPU clock | `gpu.gpuClock` | nvidia-smi / NVML |
-| Memory clock | `gpu.memClock` | nvidia-smi / NVML |
+| GPU clock | `gpu.gpuClockMax`, fallback `gpu.gpuClock` | nvidia-smi `clocks.max.graphics` / NVML `GetMaxClockInfo` |
+| Memory clock | `gpu.memClockMax`, fallback `gpu.memClock` | nvidia-smi `clocks.max.memory` / NVML `GetMaxClockInfo` |
 | Memory bus width | `gpu.memoryBusWidthBits` | R908: NVML `DeviceGetMemoryBusWidth`; nvidia-smi has no such field |
 | GPU count | `gpu.count` | R908: device count from nvidia-smi/NVML; fallback is `gpu.uuids` length or 1 when VRAM is present |
 | GPU model | `gpu.model` | R908: nvidia-smi name / NVML `GetName`; shown to the operator |
@@ -76,6 +76,16 @@ HBM: HBM can run at a lower clock while delivering a multiple of the bandwidth.
 An agent built with the `nvml` tag fetches the bus width through NVML even on
 the nvidia-smi path. If the bus width is unknown, the memory-speed component
 is not estimated; it is not replaced with a guess.
+
+R908.1b: at idle `gpuClock`/`memClock` drop to P8 (on a live RTX 3070 that is
+210/405 MHz versus capability 2100/7001), so the potential uses
+`gpuClockMax`/`memClockMax`; the current values remain for the monitor and
+diagnostics. If an older agent does not report max, the estimate falls back to
+current values. NVML library discovery now also covers the WSL path
+`/usr/lib/wsl/drivers/*/`: without it NVML did not initialize and bus width
+stayed unknown even in an image built with the `nvml` tag. The GPU `cppworker`
+image now also builds its embedded agent with `-tags nvml`; previously bus width
+was always 0 on a GPU worker.
 
 The formula produces a derived `types.BackendPotential`:
 
@@ -100,7 +110,9 @@ The formula produces a derived `types.BackendPotential`:
     "gpuModel": "NVIDIA A10",
     "gpuCount": 1,
     "gpuClockMHz": 1695,
+    "gpuClockCurrentMHz": 1695,
     "memClockMHz": 6250,
+    "memClockCurrentMHz": 6250,
     "memoryBusWidthBits": 384,
     "memoryBandwidthGBs": 600,
     "cpuThreads": 32
@@ -124,13 +136,15 @@ between 48 and 64 GiB, and "64 times more" must not become "64 times better".
 
 Formula details:
 
-- **BW_GBs** = `MemClock_MHz * 2 * MemoryBusWidth_bits / 8 / 1000 * GPUCount`.
+- **BW_GBs** = `MemClockMax_MHz * 2 * MemoryBusWidth_bits / 8 / 1000 * GPUCount`
+  (if `memClockMax` is absent, the current `memClock` is used).
   The factor of 2 accounts for DDR transfers; for homogeneous cards aggregate
   bandwidth is multiplied by GPU count. When bus width is unknown, the component
   gets `known=false` and 0 points.
 - **GPUCount** comes from `gpu.count`, then from the number of UUIDs, then 1
   when VRAM is present. The multi-GPU frequency bonus is
   `3 * min((count - 1) / 3, 1)`: a small correction, not a FLOPS estimate.
+  `GPU_MHz` uses `gpuClockMax`, falling back to current `gpuClock`.
 - **CPU**: use `threadCount` when positive, otherwise `coreCount`.
 - **Score** is the sum of component `points`; each component is rounded to one
   decimal. An unknown component contributes 0 points and does not increase
@@ -161,7 +175,7 @@ scores depend on actual `MemoryTotal`, RAM, clocks, bus width, and GPU count.
 | Node (example) | VRAM | RAM | Memory | GPU | CPU | Score | Level |
 |---|---:|---:|---:|---:|---:|---:|---|
 | A10, 24 GiB, 64 GiB RAM | 25.8 | 9.0 | 12.0 | 10.9 | 6.0 | 63.7 | A |
-| RTX 3070, 8 GiB, 32 GiB RAM | 10.0 | 6.0 | 10.0 | 11.5 | 4.0 | 41.5 | B |
+| RTX 3070, 8 GiB, 32 GiB RAM (max clock 2100/7001) | 10.0 | 6.0 | 10.0 | 12.0 | 4.0 | 42.0 | B |
 | A100, 80 GiB, 256 GiB RAM | 40.0 | 15.0 | 18.3 | 7.7 | 8.0 | 89.0 | S |
 | CPU-only, 64 GiB RAM, 32 threads | 0 (known) | 9.0 | no data | no data | 6.0 | 15.0 | D |
 
@@ -235,6 +249,9 @@ The `potential` field is present in:
   authentication as other admin endpoints.
 - GPU memory bus width, clocks, and model still come from the first GPU, but VRAM
   is summed across all cards in the nvidia-smi/NVML paths.
+- R908.1b: the Score uses capability clocks `gpuClockMax`/`memClockMax`, not
+  current P8 values; `inputs` expose both. NVML is also searched in the WSL
+  path, otherwise bus width stayed unknown on Docker Desktop/WSL.
 - Samples do not affect backend selection.
 
 **R908.2 — shadow recommendation.**
@@ -255,6 +272,17 @@ The `potential` field is present in:
 ## 7. Next steps: calibration and placement
 
 This section records the plan; R908 does not enable any of it in routing.
+
+For a first analysis, `scripts/calibrate_backend_potential.py` joins
+`/api/v1/cluster` and `/api/v1/admin/throughput`, prints Score-vs-decode/prefill
+tables, and reports Spearman rank correlation for each `(model, context)` pair.
+The tool only shows mismatches; it does not change coefficients.
+
+```powershell
+python scripts/calibrate_backend_potential.py `
+  --cluster artifacts/cluster.json `
+  --throughput artifacts/throughput.json
+```
 
 1. **Collect measurements (R908.1: mechanism exists, data is still needed).**
    `GET /api/v1/admin/throughput` already returns slices by

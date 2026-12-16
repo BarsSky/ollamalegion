@@ -203,6 +203,14 @@ type GPUMetrics struct {
 	GPUClock     int     `json:"gpuClock"`     // Частота GPU (MHz)
 	MemClock     int     `json:"memClock"`     // Частота памяти (MHz)
 
+	// R908.1b: максимальные (capability) частоты GPU и памяти. Текущие
+	// GPUClock/MemClock на холостом ходу падают до P8 (например 210/405 МГц),
+	// поэтому для оценки потенциала использовать их нельзя — уровень узла
+	// зависел бы от того, была ли на карте нагрузка в момент опроса.
+	// 0 = старый агент/драйвер не сообщил; оценка откатывается к текущим.
+	GPUClockMax int `json:"gpuClockMax,omitempty"`
+	MemClockMax int `json:"memClockMax,omitempty"`
+
 	// R908: ключевые аппаратные признаки для оценки потенциала бэкенда.
 	//
 	// Model — имя модели GPU (nvidia-smi name / NVML GetName), например

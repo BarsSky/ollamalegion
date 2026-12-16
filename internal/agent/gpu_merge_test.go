@@ -50,6 +50,8 @@ func localProbe() types.GPUMetrics {
 		Model:              "NVIDIA GeForce RTX 3070",
 		Count:              1,
 		MemoryBusWidthBits: 256,
+		GPUClockMax:        2100,
+		MemClockMax:        7001,
 	}
 }
 
@@ -67,6 +69,8 @@ func TestMergeGPUMetrics_FillsWhatEngineDoesNotKnow(t *testing.T) {
 	assert.Equal(t, "NVIDIA GeForce RTX 3070", got.Model)
 	assert.Equal(t, 1, got.Count)
 	assert.Equal(t, 256, got.MemoryBusWidthBits)
+	assert.Equal(t, 2100, got.GPUClockMax)
+	assert.Equal(t, 7001, got.MemClockMax)
 }
 
 // TestMergeGPUMetrics_LocalVRAMWinsOverStaleEngine — ГЛАВНЫЙ сценарий жалобы

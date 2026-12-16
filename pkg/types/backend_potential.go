@@ -79,12 +79,17 @@ type BackendPotentialComponent struct {
 
 // BackendPotentialInputs — нормализованные входы формулы v1.
 type BackendPotentialInputs struct {
-	VRAMTotalMB        uint64  `json:"vramTotalMB,omitempty"`
-	RAMTotalMB         uint64  `json:"ramTotalMB,omitempty"`
-	GPUModel           string  `json:"gpuModel,omitempty"`
-	GPUCount           int     `json:"gpuCount,omitempty"`
-	GPUClockMHz        int     `json:"gpuClockMHz,omitempty"`
+	VRAMTotalMB uint64 `json:"vramTotalMB,omitempty"`
+	RAMTotalMB  uint64 `json:"ramTotalMB,omitempty"`
+	GPUModel    string `json:"gpuModel,omitempty"`
+	GPUCount    int    `json:"gpuCount,omitempty"`
+	GPUClockMHz int    `json:"gpuClockMHz,omitempty"`
+	// GPUClockCurrentMHz / MemClockCurrentMHz — что было на карте в момент
+	// опроса (может быть P8). GPUClockMHz/MemClockMHz выше — capability-
+	// значения, использованные в Score (max, иначе текущее).
+	GPUClockCurrentMHz int     `json:"gpuClockCurrentMHz,omitempty"`
 	MemClockMHz        int     `json:"memClockMHz,omitempty"`
+	MemClockCurrentMHz int     `json:"memClockCurrentMHz,omitempty"`
 	MemoryBusWidthBits int     `json:"memoryBusWidthBits,omitempty"`
 	MemoryBandwidthGBs float64 `json:"memoryBandwidthGBs,omitempty"`
 	CPUModel           string  `json:"cpuModel,omitempty"`

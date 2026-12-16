@@ -29,15 +29,19 @@
 | `temperature` | int | °C | NVML | ✅ | Температура GPU |
 | `powerUsage` | int | W | NVML | ✅ | Потребление энергии |
 | `powerLimit` | int | W | NVML | ❌ | Лимит мощности (TDP) |
-| `gpuClock` | int | MHz | NVML | ❌ | Частота GPU |
-| `memClock` | int | MHz | NVML | ❌ | Частота памяти |
+| `gpuClock` | int | MHz | NVML | ❌ | Текущая частота GPU |
+| `memClock` | int | MHz | NVML | ❌ | Текущая частота памяти |
+| `gpuClockMax` | int | MHz | nvidia-smi `clocks.max.graphics` / NVML `GetMaxClockInfo` | Карточка потенциала | R908.1b: capability-частота GPU |
+| `memClockMax` | int | MHz | nvidia-smi `clocks.max.memory` / NVML `GetMaxClockInfo` | Карточка потенциала | R908.1b: capability-частота памяти |
 | `model` | string | — | nvidia-smi / NVML | Карточка потенциала | R908: имя модели GPU |
 | `count` | int | шт | nvidia-smi / NVML | Карточка потенциала | R908: число физических GPU |
 | `memoryBusWidthBits` | int | бит | NVML (`DeviceGetMemoryBusWidth`) | Карточка потенциала | R908: ширина шины памяти; nvidia-smi это поле не отдаёт |
 
 > **Примечание:** `powerLimit`, `gpuClock`, `memClock` не выводятся отдельными
-> колонками, но с R908 участвуют в расчёте потенциала (`gpuClock` и
-> `memClock` вместе с `memoryBusWidthBits`). `model` и `count` показываются в
+> колонками, но с R908 участвуют в расчёте потенциала. R908.1b: для оценки
+> берутся capability-частоты `gpuClockMax`/`memClockMax` (текущие P8-частоты
+> 210/405 МГц нельзя использовать как уровень железа); если max не сообщён,
+> используется текущая частота. `model` и `count` показываются в
 > подсказке/карточке потенциала.
 >
 > R908.1: в ветках nvidia-smi и NVML `memoryTotal`/`memoryUsed`/`memoryFree`

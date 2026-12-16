@@ -1014,6 +1014,12 @@ func mergeGPUMetrics(primary, local types.GPUMetrics) types.GPUMetrics {
 	if local.MemoryBusWidthBits > 0 {
 		merged.MemoryBusWidthBits = local.MemoryBusWidthBits
 	}
+	if local.GPUClockMax > 0 {
+		merged.GPUClockMax = local.GPUClockMax
+	}
+	if local.MemClockMax > 0 {
+		merged.MemClockMax = local.MemClockMax
+	}
 
 	if localUsable {
 		merged.UsagePercent = local.UsagePercent

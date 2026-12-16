@@ -65,6 +65,33 @@ func TestR493d_UniversalDockerfileTakesArchFromArg(t *testing.T) {
 	}
 }
 
+// TestR9081b_CppworkerGpuBuildsEmbeddedAgentWithNVML — живой дефект R908.1:
+// GPU-воркер собрал встроенного агента без тега nvml, поэтому
+// memoryBusWidthBits всегда был 0 и компонент memory_speed потенциала терялся.
+// Отдельный agent уже собирался с nvml; теперь это обязано быть и здесь.
+func TestR9081b_CppworkerGpuBuildsEmbeddedAgentWithNVML(t *testing.T) {
+	const path = "../../docker/cppworker/Dockerfile.gpu"
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("не читается %s: %v", path, err)
+	}
+	if !strings.Contains(string(raw), "go build -trimpath -tags nvml") {
+		t.Error("Dockerfile.gpu снова собирает cppworker без -tags nvml: " +
+			"встроенный агент потеряет memoryBusWidthBits и memory_speed потенциала")
+	}
+	if !strings.Contains(string(raw), "go mod download github.com/NVIDIA/go-nvml") {
+		t.Error("Dockerfile.gpu не скачивает go-nvml перед go list: " +
+			"без кэша {{.Dir}} пуст и -I/-include указывают в корень")
+	}
+	if !strings.Contains(string(raw), "CGO_CFLAGS=\"-I${NVML_DIR}/pkg/nvml ${CGO_CFLAGS}\"") {
+		t.Error("Dockerfile.gpu не приоритизирует nvml.h из go-nvml: " +
+			"CUDA-образ содержит старый /usr/local/cuda/include/nvml.h")
+	}
+	if strings.Contains(string(raw), "-include ${NVML_DIR}/pkg/nvml/nvml.h") {
+		t.Error("Dockerfile.gpu снова передаёт -include nvml.h: cgo применяет CFLAGS к ассемблеру runtime/cgo")
+	}
+}
+
 // TestR493d_BuildScriptDoesNotPickDockerfileByArch — скрипт выпуска обязан
 // указывать один и тот же файл независимо от -CudaArch.
 func TestR493d_BuildScriptDoesNotPickDockerfileByArch(t *testing.T) {

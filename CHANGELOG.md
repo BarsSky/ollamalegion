@@ -1,3 +1,33 @@
+## [Unreleased — R908.1b: capability-частоты GPU/памяти и NVML в WSL, 2026-12-16]
+
+**ИЗМЕНЕНО.**
+- Живой стенд после раскатки R908.1 показал, что `gpuClock`/`memClock` на
+  холостом ходу равны P8-значениям (RTX 3070: 210/405 МГц вместо capability
+  2100/7001), а `memoryBusWidthBits` не заполнялся: NVML не находил
+  `libnvidia-ml.so.1` в WSL-пути Docker Desktop.
+- `GPUMetrics` получил `gpuClockMax`/`memClockMax`; агент берёт их из
+  `clocks.max.graphics`/`clocks.max.memory` (nvidia-smi) и
+  `GetMaxClockInfo` (NVML). Потенциал считает GPU/полосу по capability-частотам,
+  текущие частоты остаются для монитора и диагностики; при отсутствии max —
+  откат к текущим. `BackendPotentialInputs` отдаёт и capability, и текущие
+  значения.
+- `nvmlLibraryPresent` теперь ищет библиотеку и по WSL-пути
+  `/usr/lib/wsl/drivers/*/libnvidia-ml.so.1`; на живом стенде это включает
+  NVML и даёт `memoryBusWidthBits`.
+- Встроенный агент `cppworker` (GPU-образ) теперь собирается с `-tags nvml`:
+  до этого `memoryBusWidthBits` на GPU-воркере всегда оставался 0, хотя
+  отдельный `agent` уже был с NVML. Дополнительно приоритизирован `nvml.h` из
+  модуля go-nvml: старый `/usr/local/cuda/include/nvml.h` в CUDA-образе
+  перекрывал новый и ломал cgo-сборку. Перед `go list` модуль go-nvml явно
+  скачивается, иначе `{{.Dir}}` пуст и include path указывает в корень.
+- `scripts/calibrate_backend_potential.py` + `scripts/test_calibrate_backend_potential.py`:
+  отчёт, соединяющий `/api/v1/cluster` с `/api/v1/admin/throughput`, таблицы
+  Score против decode/prefill и ранг Спирмена по `(model, context)`. Это
+  анализатор, коэффициенты он не меняет.
+- Документация и тесты обновлены; `R908.1b` собирается отдельным тегом.
+- **ПРОВЕРЕНО.** Целевые тесты парсера max-частот, потенциала, merge и
+  Python-анализатора — зелёные; полный Go-прогон — зелёный (после сборки).
+
 ## [Unreleased — R908.1: живые замеры по модели/контексту и shadow-рекомендация R908.2, 2026-12-16]
 
 **ДОБАВЛЕНО.**

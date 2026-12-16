@@ -1,4 +1,4 @@
-﻿# =============================================================================
+# =============================================================================
 # CppBackend Worker GPU — реальный llama.cpp + CUDA
 # =============================================================================
 # Сборка:
@@ -366,8 +366,20 @@ RUN test -n "$LLAMA_BUILD_DATE" && test "$LLAMA_BUILD_DATE" != "unknown" || \
 RUN test -n "$RPC_PROTO" && test "$RPC_PROTO" != "unknown" || \
         (echo "FATAL: RPC_PROTO not supplied (build arg) — identity must be baked, see scripts/build-identity.ps1" >&2; exit 1)
 
-RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 GOMAXPROCS=2 \
-    go build -trimpath \
+# R908.1b: встроенный агент должен собираться с NVML, иначе
+# memoryBusWidthBits всегда 0 и компонент memory_speed потенциала теряется
+# на GPU-воркере (отдельный agent уже собирается с -tags "nvml llama_stub").
+# В CUDA-образе /usr/local/cuda/include/nvml.h старше заголовка go-nvml из
+# модуля; без приоритета локального nvml.h там не находятся новые типы
+# (nvmlVgpuTypeMaxInstance_t и т.п.). CGO_CFLAGS подставляет каталог модуля
+# первым, сохраняя CUDA/llama include paths из ENV выше. Отдельный
+# `-include nvml.h` нельзя: cgo передаёт CFLAGS и ассемблеру runtime/cgo.
+RUN go mod download github.com/NVIDIA/go-nvml && \
+    NVML_DIR="$(go list -m -f '{{.Dir}}' github.com/NVIDIA/go-nvml)" && \
+    test -n "${NVML_DIR}" && test -f "${NVML_DIR}/pkg/nvml/nvml.h" && \
+    CGO_CFLAGS="-I${NVML_DIR}/pkg/nvml ${CGO_CFLAGS}" \
+    CGO_ENABLED=1 GOOS=linux GOARCH=amd64 GOMAXPROCS=2 \
+    go build -trimpath -tags nvml \
     -ldflags "-w -s \
       -X ollama-loadbalancer/pkg/version.Service=${SERVICE} \
       -X ollama-loadbalancer/pkg/version.Version=${VERSION} \

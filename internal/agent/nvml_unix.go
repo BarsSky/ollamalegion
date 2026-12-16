@@ -5,6 +5,7 @@ package agent
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 
 	"github.com/NVIDIA/go-nvml/pkg/nvml"
@@ -35,10 +36,22 @@ var nvmlLibraryPaths = []string{
 	"/usr/lib64/libnvidia-ml.so.1",
 	"/lib/x86_64-linux-gnu/libnvidia-ml.so.1",
 	"/usr/lib/aarch64-linux-gnu/libnvidia-ml.so.1",
-	"/usr/lib64/libnvidia-ml.so.1",
 	"/usr/local/lib/libnvidia-ml.so.1",
 	"/usr/lib/libnvidia-ml.so.1",
 	"/lib64/libnvidia-ml.so.1",
+	"/usr/local/nvidia/lib64/libnvidia-ml.so.1",
+	"/usr/local/nvidia/lib/libnvidia-ml.so.1",
+	"/usr/lib/wsl/lib/libnvidia-ml.so.1",
+}
+
+// nvmlLibraryGlobs — пути, где имя каталога зависит от версии драйвера.
+// R908.1b: WSL-стенд Docker Desktop кладёт libnvidia-ml.so.1 в
+// /usr/lib/wsl/drivers/<nvmdi.inf_...>/; ldconfig его видит, а фиксированный
+// список выше — нет, из-за чего NVML не инициализировался и ширина шины
+// памяти (memoryBusWidthBits) оставалась неизвестной.
+var nvmlLibraryGlobs = []string{
+	"/usr/lib/wsl/drivers/*/libnvidia-ml.so.1",
+	"/usr/lib/wsl/lib/libnvidia-ml.so.1",
 }
 
 // nvmlLibraryPresent - проверяет наличие libnvidia-ml.so.1 по известным путям.
@@ -51,6 +64,11 @@ func nvmlLibraryPresent() (string, bool) {
 	for _, p := range nvmlLibraryPaths {
 		if _, err := os.Stat(p); err == nil {
 			return p, true
+		}
+	}
+	for _, pattern := range nvmlLibraryGlobs {
+		if matches, err := filepath.Glob(pattern); err == nil && len(matches) > 0 {
+			return matches[0], true
 		}
 	}
 	return "", false
@@ -314,6 +332,10 @@ func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 	} else {
 		fmt.Printf("[NVML] Failed to get GPU clock: %v\n", ret)
 	}
+	// R908.1b: capability-частота для потенциала, независимо от P8 на холостом ходу.
+	if maxGPUClock, mret := device.GetMaxClockInfo(nvml.CLOCK_GRAPHICS); mret == nvml.SUCCESS {
+		metrics.GPUClockMax = int(maxGPUClock)
+	}
 
 	// Частота памяти
 	memClock, ret := device.GetClockInfo(nvml.CLOCK_MEM)
@@ -321,6 +343,9 @@ func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 		metrics.MemClock = int(memClock)
 	} else {
 		fmt.Printf("[NVML] Failed to get memory clock: %v\n", ret)
+	}
+	if maxMemClock, mret := device.GetMaxClockInfo(nvml.CLOCK_MEM); mret == nvml.SUCCESS {
+		metrics.MemClockMax = int(maxMemClock)
 	}
 
 	// R495 (2026-11-18): занятость ПАМЯТИ и причины троттлинга.

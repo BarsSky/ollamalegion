@@ -146,6 +146,29 @@ func TestR908_LevelBoundaries(t *testing.T) {
 	}
 }
 
+// TestR9081_CapabilityClocksNotIdleP8 — потенциал описывает железо, а не
+// текущее состояние. На холостом ходу RTX 3070 отдаёт 210/405 МГц; оценка
+// обязана использовать max-частоты 2100/7001, если агент их сообщил.
+func TestR9081_CapabilityClocksNotIdleP8(t *testing.T) {
+	m := fullGPU(types.BackendMetrics{}, 8*1024, 32, 16, 210, 405, 256, 1)
+	m.GPU.GPUClockMax = 2100
+	m.GPU.MemClockMax = 7001
+	p := Evaluate(m)
+
+	if p.Inputs.GPUClockMHz != 2100 || p.Inputs.GPUClockCurrentMHz != 210 {
+		t.Fatalf("gpu clock inputs = %+v, want capability 2100 / current 210", p.Inputs)
+	}
+	if p.Inputs.MemClockMHz != 7001 || p.Inputs.MemClockCurrentMHz != 405 {
+		t.Fatalf("mem clock inputs = %+v, want capability 7001 / current 405", p.Inputs)
+	}
+	if got := component(t, p, "gpu_compute").Value; got != 2100 {
+		t.Fatalf("gpu_compute value = %.0f MHz, want capability 2100", got)
+	}
+	if got := component(t, p, "memory_speed").Value; math.Abs(got-448.06) > 0.2 {
+		t.Fatalf("memory bandwidth = %.2f GB/s, want ~448.06 from max mem clock", got)
+	}
+}
+
 func TestR908_CodeVersionIsExplicit(t *testing.T) {
 	if Version == "" {
 		t.Fatal("version must be non-empty")

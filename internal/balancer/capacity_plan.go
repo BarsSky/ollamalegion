@@ -123,7 +123,7 @@ func (p *Proxy) requestCapacityPlanR902(backendID, model string, lease, allowLas
 	if lease && strings.TrimSpace(out.PlanID) == "" {
 		return out, fmt.Errorf("capacity/plan returned no plan_id")
 	}
-	out.AvailableRAMKnown = out.AvailableRAMMB > 0
+	out.AvailableRAMKnown = out.AvailableRAMMB > 0 || out.RAMLocalFreeMB > 0 || out.RAMRemoteKnown
 	out.AvailableVRAMKnown = out.AvailableVRAMMB > 0 || out.VRAMLayoutFreeMB > 0
 	return out, nil
 }

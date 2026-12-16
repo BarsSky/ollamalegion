@@ -67,7 +67,11 @@ func analyzeLoadedModelWithWorkload(p *ModelProfileInfo, workload WorkloadStats,
 	}
 
 	// 2) Analyze num_gpu_layers
-	if p.CurrentNumGPULayers != 0 {
+	//
+	// R906: если пользователь зафиксировал число GPU-слоёв (Pinned-профиль с
+	// конкретным numGpuLayers), AutoTune не предлагает и не применяет другое
+	// значение. Менять его может только ручная правка профиля.
+	if p.CurrentNumGPULayers != 0 && !p.GPULayersFixed {
 		optimalLayers, reasoningLayers := computeOptimalNumGPULayersWithKV(p, kvForLayers)
 		if optimalLayers != 0 && optimalLayers != p.CurrentNumGPULayers {
 			analysis.Recommendations = append(analysis.Recommendations, AutoTuneRecommendation{
@@ -156,6 +160,11 @@ func AnalyzeBackend(proxy *Proxy, backendID, backendType string, models []types.
 			FeasibleMaxContext:   m.FeasibleMaxContext,
 			// R54.2: per-model AutoTune switch (after inheritance).
 			AutoTuneEnabled: IsAutoTuneEnabled(proxy, m.Name),
+		}
+		if proxy != nil {
+			if profile, ok := proxy.GetModelProfile(m.Name); ok && profile.HasFixedGPULayers() {
+				prof.GPULayersFixed = true
+			}
 		}
 		// R707: раскладка KV (глобальные/оконные слои, ширины, окно) — без неё
 		// AutoTune считает KV по всем слоям и советует q4_0 там, где окно влезает.

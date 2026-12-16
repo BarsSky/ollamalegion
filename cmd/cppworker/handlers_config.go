@@ -925,6 +925,14 @@ func reloadAllLoadedWithDefaults() ([]string, []string) {
 			// Round 12: Parallel (n_parallel) — load-affecting, reload подхватит.
 			Parallel: currentConfig.DefaultNParallel,
 		}
+		// R906: Pinned-профиль с конкретными GPU-слоями не должен терять их
+		// при применении глобальных default-настроек.
+		if profileSyncer != nil {
+			if prof := profileSyncer.applyPinnedProfileOnLoad(m.Name); prof != nil && prof.HasFixedGPULayers() {
+				opts.GPULayers = prof.NumGPULayers
+				opts.GPULayersLocked = true
+			}
+		}
 		// Если в currentConfig задан defaultTensorSplit и AutoGPUDistribution
 		// отключён — используем явный split из конфига (приоритет над runtime m.TensorSplit).
 		// Если AutoGPUDistribution=true — оставляем m.TensorSplit (auto-распределение в
@@ -956,7 +964,7 @@ func reloadAllLoadedWithDefaults() ([]string, []string) {
 			// поставил gpu_layers=27/42, хотя следом cppworker сам писал
 			// "VRAM sufficient (vramFreeMB=7069, требуется 6537)" — 15 слоёв
 			// остались на CPU и генерация шла медленно при свободной VRAM.
-			if *autoOffload {
+			if *autoOffload && !loadOpts.GPULayersLocked {
 				ggufMeta := cppbackend.GGUFModelMeta{
 					Architecture: info.Architecture,
 					NLayers:      info.NLayers,

@@ -270,6 +270,137 @@ func (m *GPUManager) CalculateTensorSplitWithRPC(remote []bridge.DeviceInfo) Ten
 	}
 }
 
+// CalculateTensorSplitWithRPCPriority — R906: приоритет VRAM.
+//
+// В отличие от CalculateTensorSplitWithRPC (исторический расчёт по свободной
+// памяти всех устройств), здесь раскладка задаётся двумя классами:
+//   - vramUnits — сколько единиц оффлоада должно уйти в GPU-устройства (локальные
+//     GPU и удалённые RPC GPU);
+//   - remoteUnits — сколько единиц уходит в RPC CPU-устройства (RAM доноров).
+//
+// Устройства класса GPU получают суммарную долю vramUnits/(vramUnits+remoteUnits),
+// RPC CPU — remoteUnits/(vramUnits+remoteUnits). Внутри класса доли делятся по
+// свободной памяти. Поэтому свободная VRAM используется первой, а RAM доноров
+// получает только остаток и никогда не оттягивает на себя VRAM-слои.
+//
+// remote — удалённые устройства в порядке моста; локальные GPU идут первыми.
+// Тип remote CPU определяется по Type==0 после R901-классификации манифеста.
+func (m *GPUManager) CalculateTensorSplitWithRPCPriority(remote []bridge.DeviceInfo, vramUnits, remoteUnits int) TensorSplit {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	totalUnits := vramUnits + remoteUnits
+	if totalUnits < 0 {
+		totalUnits = 0
+	}
+	if vramUnits < 0 {
+		vramUnits = 0
+	}
+	if remoteUnits < 0 {
+		remoteUnits = 0
+	}
+
+	// Локальные GPU (их порядок — порядок CUDA, он же порядок моста).
+	localFree := make([]uint64, 0, len(m.devices))
+	for _, dev := range m.devices {
+		used := m.gpuUsage[dev.Index]
+		free := uint64(0)
+		if dev.VRAMTotalMB > used {
+			free = dev.VRAMTotalMB - used
+		}
+		localFree = append(localFree, free)
+	}
+	// Удалённые: сохраняем порядок моста, делим на GPU и RPC CPU.
+	remoteGPUFree := make([]uint64, 0, len(remote))
+	remoteCPUFree := make([]uint64, 0, len(remote))
+	for _, dev := range remote {
+		free := dev.MemoryFree / (1024 * 1024)
+		if dev.Type == 0 {
+			remoteCPUFree = append(remoteCPUFree, free)
+		} else {
+			remoteGPUFree = append(remoteGPUFree, free)
+		}
+	}
+
+	// Если план не задан (оба класса нулевые), отдаём нули: llama.cpp увидит
+	// all_zero и n_gpu_layers=0, то есть ничего не оффлоадит. Не даём fallback
+	// «по свободной памяти» выбрать CPU-устройства вместо GPU.
+	nDevices := len(localFree) + len(remote)
+	ratios := make([]float32, nDevices)
+	if totalUnits == 0 || nDevices == 0 {
+		return TensorSplit{Ratios: ratios, MainGPU: 0, GPUCount: nDevices, NGPULayers: -1}
+	}
+
+	gpuClass := float32(vramUnits) / float32(totalUnits)
+	cpuClass := float32(remoteUnits) / float32(totalUnits)
+
+	gpuWeights := make([]uint64, 0, len(localFree)+len(remoteGPUFree))
+	gpuWeights = append(gpuWeights, localFree...)
+	gpuWeights = append(gpuWeights, remoteGPUFree...)
+	gpuTotal := uint64(0)
+	for _, w := range gpuWeights {
+		gpuTotal += w
+	}
+	cpuTotal := uint64(0)
+	for _, w := range remoteCPUFree {
+		cpuTotal += w
+	}
+
+	assignClass := func(start int, weights []uint64, total uint64, classShare float32) {
+		if classShare <= 0 || len(weights) == 0 {
+			return
+		}
+		if total == 0 {
+			// Нет данных о свободной памяти — делим класс поровну между его
+			// устройствами, но только внутри класса.
+			for i := range weights {
+				ratios[start+i] = classShare / float32(len(weights))
+			}
+			return
+		}
+		for i, w := range weights {
+			ratios[start+i] = classShare * float32(w) / float32(total)
+		}
+	}
+
+	// Локальные GPU + удалённые GPU — один GPU-класс.
+	assignClass(0, gpuWeights, gpuTotal, gpuClass)
+	// RPC CPU-устройства — отдельный класс; их позиции идут после всех удалённых
+	// GPU в порядке remote. Собираем итоговый массив в порядке моста: сначала
+	// локальные GPU, затем удалённые (GPU и CPU в исходном порядке).
+	// Выше gpuWeights уже содержит локальные+удалённые GPU подряд, поэтому
+	// пересобираем хвост remote по исходному порядку.
+	if len(remote) > 0 {
+		gpuIdx, cpuIdx := len(localFree), 0
+		for i := range remote {
+			pos := len(localFree) + i
+			if remote[i].Type == 0 {
+				if cpuClass <= 0 || len(remoteCPUFree) == 0 {
+					ratios[pos] = 0
+				} else if cpuTotal == 0 {
+					ratios[pos] = cpuClass / float32(len(remoteCPUFree))
+				} else {
+					ratios[pos] = cpuClass * float32(remoteCPUFree[cpuIdx]) / float32(cpuTotal)
+				}
+				cpuIdx++
+			} else {
+				if gpuClass <= 0 || len(gpuWeights) == 0 {
+					ratios[pos] = 0
+				} else if gpuTotal == 0 {
+					ratios[pos] = gpuClass / float32(len(gpuWeights))
+				} else {
+					ratios[pos] = gpuClass * float32(gpuWeights[gpuIdx]) / float32(gpuTotal)
+				}
+				gpuIdx++
+			}
+		}
+	}
+	// Локальные GPU были назначены assignClass в позициях 0..len(local)-1.
+	// При наличии remote GPU выше хвост remote переписан; локальные не затронуты.
+
+	return TensorSplit{Ratios: ratios, MainGPU: 0, GPUCount: nDevices, NGPULayers: -1}
+}
+
 // calculateManual возвращает ручное распределение (равномерное как fallback)
 func (m *GPUManager) calculateManual() TensorSplit {
 	n := len(m.devices)

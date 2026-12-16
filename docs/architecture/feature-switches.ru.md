@@ -352,7 +352,7 @@ WebUI — статика + nginx-прокси; учётные данные он 
 | Переменная | Умолчание | Смысл |
 | --- | --- | --- |
 | `CPPWORKER_RPC_PEER_HTTP_PORT` | `18092` | HTTP-порт, по которому мастер спрашивает у донора `GET /api/v1/cppworker/rpc-devices`. `0` отключает запрос манифеста; без манифеста классификация CPU/RAM остаётся fallback-GPU |
-| `CPPWORKER_RPC_SERVER_INCLUDE_CPU` | `true` | донор передаёт `rpc-server -d` собственный CPU как RPC-устройство: его RAM учитывается отдельно от VRAM. `0` — только GPU |
+| `CPPWORKER_RPC_SERVER_INCLUDE_CPU` | `true` | донор передаёт `rpc-server -d` собственный CPU как RPC-устройство. R906: его RAM — отдельный fallback-пул, который расходуется только после VRAM и локальной RAM; доля в tensor_split выделяется лишь на остаток. `0` — только GPU |
 | `CPPWORKER_RPC_SERVER_DEVICES` | пусто | явный список устройств для `rpc-server -d` (например `CUDA0,CPU`) вместо автосборки; имеет приоритет над `INCLUDE_CPU` |
 
 R902: `POST /api/v1/cppworker/capacity/plan` — свежий planning-снимок с

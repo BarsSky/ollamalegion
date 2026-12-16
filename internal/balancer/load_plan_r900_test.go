@@ -79,6 +79,29 @@ func TestR900_PlanMultiNodeWhenLayoutFits(t *testing.T) {
 	}
 }
 
+// TestR906_PartialPlanUsesAllDonorVRAM — R906: если общая VRAM мастер+доноры
+// не вмещает модель целиком, частичный план всё равно обязан считать GPU-слои
+// по общей VRAM, а не только по локальной карте. Иначе R900 заранее ограничил
+// бы число GPU-слоёв, и донорская VRAM простаивала бы.
+func TestR906_PartialPlanUsesAllDonorVRAM(t *testing.T) {
+	const size = 45 * gib
+	local, ok := planLoadR900(size, 80, 20441, 77190, 8192)
+	if !ok || local.Mode != loadPlanPartialCPU {
+		t.Fatalf("контрольный локальный план: mode=%s ok=%v", local.Mode, ok)
+	}
+	withRPC, ok := planLoadR900WithLayout(size, 80, 20441, 45004, 77190, 8192, true)
+	if !ok || withRPC.Mode != loadPlanPartialCPU {
+		t.Fatalf("RPC-план: mode=%s ok=%v, want partial_cpu", withRPC.Mode, ok)
+	}
+	if withRPC.FreeVRAMMB != 45004 {
+		t.Fatalf("RPC-план считал VRAM=%d, want layout 45004", withRPC.FreeVRAMMB)
+	}
+	if withRPC.GPULayers <= local.GPULayers {
+		t.Fatalf("RPC-план дал GPU-слоёв %d <= локальных %d: донорская VRAM не использована",
+			withRPC.GPULayers, local.GPULayers)
+	}
+}
+
 func TestR900_PlanMultiNodeRequiresReadyRPC(t *testing.T) {
 	plan, ok := planLoadR900WithLayout(35*gib, 80, 20441, 45004, 77190, 8192, false)
 	if !ok || plan.Mode != loadPlanPartialCPU {

@@ -930,15 +930,28 @@ func tryRamFallbackReload(modelName string, requestedNCtx int, hasTools bool) (b
 		return false, fmt.Errorf("cannot resolve model path for %s", modelName)
 	}
 
+	// R906: Pinned-профиль с конкретным numGpuLayers не даёт RAM-fallback
+	// автоматически менять GPU-слои. Окно/контекст по-прежнему может быть
+	// скорректировано, но слои остаются выбором пользователя.
+	gpuLayersLocked := false
+	if profileSyncer != nil {
+		if prof := profileSyncer.applyPinnedProfileOnLoad(modelName); prof != nil && prof.HasFixedGPULayers() {
+			gpuLayersLocked = true
+		}
+	}
 	newGPULayers := effectiveRamFallbackGPULayers(current.GPULayers)
+	if gpuLayersLocked {
+		newGPULayers = current.GPULayers
+	}
 	opts := cppbackend.LoadModelOpts{
-		GPULayers:     newGPULayers,
-		ContextSize:   requestedNCtx,
-		BatchSize:     current.BatchSize,
-		FlashAttnType: current.FlashAttnType,
-		NUMA:          current.NUMA,
-		UseMmap:       true, // RAM fallback через mmap
-		TensorSplit:   current.TensorSplit,
+		GPULayers:       newGPULayers,
+		GPULayersLocked: gpuLayersLocked,
+		ContextSize:     requestedNCtx,
+		BatchSize:       current.BatchSize,
+		FlashAttnType:   current.FlashAttnType,
+		NUMA:            current.NUMA,
+		UseMmap:         true, // RAM fallback через mmap
+		TensorSplit:     current.TensorSplit,
 		// Session 16+ (gemma-4/qwen3 fix): RAM fallback must use q4_0 KV-cache to fit big n_ctx in 8GB VRAM.
 		// Without this, llama.cpp reserves f16 KV and OOMs on 65536+ for any model.
 		KVCacheType: "q4_0",
@@ -960,7 +973,9 @@ func tryRamFallbackReload(modelName string, requestedNCtx int, hasTools bool) (b
 	// HTTP 413 + structured JSON (writeInsufficientResourcesResponse).
 	tuned := AutoTuneNCtx(*current, requestedNCtx, "")
 	opts.ContextSize = tuned.RecommendedNCtx
-	opts.GPULayers = tuned.RecommendedGPULayers
+	if !gpuLayersLocked {
+		opts.GPULayers = tuned.RecommendedGPULayers
+	}
 	opts.UseMmap = tuned.UseMmap
 	logger.Get().Infow("AutoTuneNCtx: applied to RAM-fallback reload",
 		"model", modelName,

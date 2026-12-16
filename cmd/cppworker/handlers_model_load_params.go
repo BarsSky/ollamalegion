@@ -164,6 +164,9 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	}
 	opts := cppbackend.LoadModelOpts{
 		GPULayers: defaultIntPtr(req.GPULayers, defGPULayers),
+		// R906: запрос с явным gpuLayers (кроме AUTO -2) — намерение
+		// пользователя; AutoTuneNCtx и memfit не меняют это число.
+		GPULayersLocked: req.GPULayers != nil && *req.GPULayers != -2,
 		// R881 (2026-12-11): env-дефолт окна НЕ подставляется здесь.
 		//
 		// ЧТО БЫЛО. opts.ContextSize предзаполнялся CPPWORKER_CTX_SIZE (обычно
@@ -247,6 +250,12 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 				"requested", modelName, "profile_key", profileName, "path", modelPath)
 		}
 		if prof := profileSyncer.applyPinnedProfileOnLoad(profileName); prof != nil {
+			if prof.HasFixedGPULayers() {
+				// Pinned-профиль с конкретными GPU-слоями: фиксируем, даже если
+				// запрос не задавал gpuLayers. AutoTuneNCtx не имеет права
+				// пересчитать их после профиля.
+				opts.GPULayersLocked = true
+			}
 			if !applyProfileToLoadRequest(prof, &opts.ContextSize, &opts.BatchSize, &opts.GPULayers, &opts.KVCacheType, &opts.Parallel) {
 				logger.Get().Warnw("handleLoadWithParams: profile is disabled, refusing load",
 					"name", modelName, "profile", prof)
@@ -336,7 +345,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 			*req.ContextSize = tunedOpts.ContextSize
 			opts.ContextSize = tunedOpts.ContextSize
 		}
-		if tunedOpts.GPULayers != 0 && tunedOpts.GPULayers != tunedGPULayers {
+		if !opts.GPULayersLocked && tunedOpts.GPULayers != 0 && tunedOpts.GPULayers != tunedGPULayers {
 			if req.GPULayers != nil {
 				*req.GPULayers = tunedOpts.GPULayers
 			}

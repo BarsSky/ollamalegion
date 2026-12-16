@@ -33,6 +33,8 @@ const (
 	ReasonRAMShort          ReasonCode = "not_enough_ram_for_cpu_part"
 	ReasonRequestedSplit    ReasonCode = "requested_gpu_layers_do_not_fit"
 	ReasonKVQuantLever      ReasonCode = "kv_quantization_would_make_it_fit"
+	// R906: VRAM и локальная RAM исчерпаны, часть слоёв вынесена в RAM доноров.
+	ReasonRemoteRAMFallback ReasonCode = "remote_ram_fallback"
 	// ReasonLayerUnitsLegacy — запрошенное число совпало с числом ФИЗИЧЕСКИХ
 	// блоков у loop-модели, где визитов больше. Это значение из прежних единиц
 	// (план в блоках): оно означает не «все слои», а «серединку», и веса при нём
@@ -61,7 +63,13 @@ type Request struct {
 	KVType KVType
 	// GPULayers > 0 — ограничить число слоёв на GPU (например, при reload с
 	// явными параметрами). <= 0 — автоматически, максимум по свободной VRAM.
-	GPULayers int
+	// GPULayersLocked — R906: значение задано пользователем/Pinned-профилем и
+	// не подлежит автоматическому изменению. Тогда 0 — явный «только CPU»,
+	// -1 — явные «все слои в VRAM», -2 — всё ещё AUTO (не должен приходить с
+	// locked=true). Для положительного значения разница с прежним поведением
+	// только в том, что превышение VRAM даёт does_not_fit, а не тихий clamp.
+	GPULayersLocked bool
+	GPULayers       int
 }
 
 // Verdict — структурированный результат. Один и тот же объект питает HTTP-ответ,
@@ -87,11 +95,30 @@ type Verdict struct {
 
 	UsableVRAM Bytes
 	UsableRAM  Bytes
+	// UsableRemoteRAM — доступная RAM донорских RPC CPU-устройств (fallback
+	// после локальной RAM). Ноль, когда донорской CPU-памяти нет/неизвестна.
+	UsableRemoteRAM Bytes
 
-	// GPULayers — сколько ЕДИНИЦ ОФФЛОАДА просить у llama.cpp. Это n_gpu_layers
-	// как он есть: визиты + выходной слой, отсчёт с конца. Ровно это число уходит
-	// в загрузку, поэтому в вердикте оно обязано быть в тех же единицах.
+	// RemoteCPUWeights/RemoteCPUKV — часть CPU-памяти, которая уходит на
+	// донорские RPC CPU-устройства; LocalCPUWeights/LocalCPUKV — остаток,
+	// который остаётся на CPU мастера. Вместе они дают CPUWeights/CPUKV.
+	RemoteCPUWeights Bytes
+	RemoteCPUKV      Bytes
+	LocalCPUWeights  Bytes
+	LocalCPUKV       Bytes
+
+	// GPULayers — сколько ЕДИНИЦ ОФФЛОАДА просить у llama.cpp (n_gpu_layers:
+	// визиты + выходной слой). С удалёнными CPU/RAM-устройствами сюда входят
+	// и они: llama.cpp считает RPC CPU-устройство GPU-устройством. VRAMGPULayers
+	// и RemoteCPULayers раскладывают это число по фактическим пулам.
 	GPULayers int
+	// VRAMGPULayers — единицы оффлоада, физически размещённые в VRAM (локальной
+	// и донорской). Это то число, которое пользователь задаёт как слои на GPU.
+	VRAMGPULayers int
+	// RemoteCPULayers — единицы, ушедшие в RAM доноров через RPC CPU-устройства.
+	RemoteCPULayers int
+	// LocalCPULayers — единицы, оставшиеся на CPU мастера (локальная RAM/mmap).
+	LocalCPULayers int
 	// TotalLayers — максимум для GPULayers (LayerMap.MaxOffloadUnits): визиты + 1.
 	TotalLayers int
 	// PhysicalLayers — блоков С ВЕСАМИ (<arch>.block_count). У обычной модели
@@ -153,12 +180,14 @@ func (v Verdict) String() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "stage=%s kv=%s weights=%s kv_total=%s", v.Stage, v.KVType, v.Weights, v.KVTotal)
 	fmt.Fprintf(&b, " mmap_weights=%v", v.Mmap)
-	fmt.Fprintf(&b, " gpu_layers=%d/%d", v.GPULayers, v.TotalLayers)
+	fmt.Fprintf(&b, " gpu_layers=%d/%d vram_gpu_layers=%d remote_cpu_layers=%d local_cpu_layers=%d",
+		v.GPULayers, v.TotalLayers, v.VRAMGPULayers, v.RemoteCPULayers, v.LocalCPULayers)
 	// Единицы видны в одной строке: без них «24 из 48» невозможно отличить от
 	// «24 визитов из 49» — а это и был дефект слоёв (R760).
 	fmt.Fprintf(&b, " gpu_weight_blocks=%d/%d visits=%d", v.GPUPhysicalLayers, v.PhysicalLayers, v.Visits)
-	fmt.Fprintf(&b, " vram_used=%s/%s ram_used=%s/%s",
-		v.GPUWeights+v.GPUKV, v.UsableVRAM, v.CPUWeights+v.CPUKV, v.UsableRAM)
+	fmt.Fprintf(&b, " vram_used=%s/%s ram_used=%s/%s remote_ram_used=%s/%s",
+		v.GPUWeights+v.GPUKV, v.UsableVRAM, v.LocalCPUWeights+v.LocalCPUKV, v.UsableRAM,
+		v.RemoteCPUWeights+v.RemoteCPUKV, v.UsableRemoteRAM)
 	fmt.Fprintf(&b, " max_exact_fit_n_ctx=%d max_hard_n_ctx=%d", v.MaxExactFitCtx, v.MaxHardCtx)
 	for _, r := range v.Reasons {
 		fmt.Fprintf(&b, " reason=%s(%s)", r.Code, r.Detail)
@@ -175,11 +204,17 @@ type split struct {
 	kvTotal    Bytes
 	total      Bytes
 
-	g          int // слоёв на GPU
-	gpuWeights Bytes
-	cpuWeights Bytes
-	gpuKV      Bytes
-	cpuKV      Bytes
+	g             int // единиц оффлоада в VRAM (локальной + донорские GPU)
+	remote        int // единиц оффлоада в RAM доноров (RPC CPU-устройства)
+	localLayers   int // единиц, оставшихся на CPU мастера
+	gpuWeights    Bytes
+	cpuWeights    Bytes // всё, что не в VRAM: remote + local
+	gpuKV         Bytes
+	cpuKV         Bytes
+	remoteWeights Bytes
+	remoteKV      Bytes
+	localWeights  Bytes
+	localKV       Bytes
 
 	exactFit bool
 	fits     bool
@@ -216,17 +251,14 @@ func computeSplit(m ModelSpec, ctx int, kv KVType, b Budget, p Policy) split {
 	s.total = m.SizeBytes + s.kvTotal
 
 	lm := m.LayerMap()
-	uv, ur := b.UsableVRAM(p), b.UsableRAM(p)
+	uv := b.UsableVRAM(p)
 
 	if s.total <= uv {
 		s.exactFit = true
-		s.fits = true
 		// Полный оффлоад — это ВСЕ единицы (визиты + выходной слой), а не число
 		// физических блоков: при меньшем значении блок 0 и часть визитов остаются
 		// на CPU даже когда места хватает с запасом.
-		s.g = lm.MaxOffloadUnits()
-		s.gpuWeights, s.gpuKV = m.SizeBytes, s.kvTotal
-		return s
+		return fillTierSplit(s, m, b, p, lm.MaxOffloadUnits())
 	}
 
 	// Наибольшая раскладка, которая влезает в VRAM. Граница монотонна по units
@@ -242,21 +274,94 @@ func computeSplit(m ModelSpec, ctx int, kv KVType, b Budget, p Policy) split {
 		}
 	}
 	s.g = lo
-	s.gpuWeights, s.gpuKV = gpuPart(m, s.kvTotal, lo)
+	return fillTierSplit(s, m, b, p, lo)
+}
+
+// fillTierSplit раскладывает CPU-часть по трём пулам: VRAM → локальная RAM →
+// RAM доноров. VRAM и GPU получают максимум, который им позволяет VRAM;
+// локальная RAM используется до донорской. Формулы весов и KV — те же, что в
+// computeSplit/gpuPart (включая mmap: веса на локальном CPU могут быть файловым
+// кэшем, а на RPC CPU-устройстве донора они резидентны).
+//
+// g — желаемое число единиц оффлоада в VRAM. Оно не увеличивается автоматически
+// до «как влезет», если пришло из явного numGpuLayers: вызывающий может передать
+// больше, чем помещается, и тогда gpuFits=false (честный отказ вместо тихой
+// подмены пользовательского значения).
+func fillTierSplit(s split, m ModelSpec, b Budget, p Policy, g int) split {
+	lm := m.LayerMap()
+	maxUnits := lm.MaxOffloadUnits()
+	if g < 0 {
+		g = 0
+	}
+	if g > maxUnits {
+		g = maxUnits
+	}
+	s.g = g
+	s.gpuWeights, s.gpuKV = gpuPart(m, s.kvTotal, g)
 	s.cpuWeights = m.SizeBytes.Sub(s.gpuWeights)
 	s.cpuKV = s.kvTotal.Sub(s.gpuKV)
-	// R396 (2026-11-04): предикат по RAM.
-	//
-	// cpuWeights считаются РЕЗИДЕНТНЫМИ только без mmap. С mmap веса на CPU —
-	// файловый кэш: страницы вытесняются, обязательны только KV и буферы. Без
-	// этого условия отказ получала загрузка, которую llama.cpp выполняет: живой
-	// случай A10 — 27B Q4_K_M (16.4 GB) при RAM 20 GB и n_ctx=131072 с q4_0
-	// упирался в «max_ram_n_ctx=82824» и 422, хотя веса читаются с диска.
-	residentCPUWeights := s.cpuWeights
-	if p.WeightsMmap {
-		residentCPUWeights = 0
+
+	ur := b.UsableRAM(p)
+	remoteUsable := b.UsableRemoteRAM(p)
+	gpuFits := true
+	if b.VRAMKnown && s.gpuWeights+s.gpuKV > b.UsableVRAM(p) {
+		gpuFits = false
 	}
-	s.fits = residentCPUWeights+s.cpuKV <= ur
+
+	// localFitsFor сообщает, помещается ли локальный CPU-остаток при данном
+	// числе единиц remote. Донорская RAM в локальный предикат не подмешивается.
+	localFitsFor := func(remote int) bool {
+		if remote < 0 {
+			remote = 0
+		}
+		if g+remote > maxUnits {
+			remote = maxUnits - g
+		}
+		offW, offKV := gpuPart(m, s.kvTotal, g+remote)
+		localW := m.SizeBytes.Sub(offW)
+		if p.WeightsMmap {
+			localW = 0
+		}
+		localKV := s.kvTotal.Sub(offKV)
+		return localW+localKV <= ur
+	}
+
+	remote := 0
+	fits := gpuFits && localFitsFor(0)
+	if gpuFits && !localFitsFor(0) && b.RemoteRAMKnown && remoteUsable > 0 && g < maxUnits {
+		maxRemote := maxUnits - g
+		if !localFitsFor(maxRemote) {
+			fits = false
+		} else {
+			// Минимальное число единиц, которое надо убрать из локальной RAM в
+			// донорскую. Монотонно: с ростом remote локальный остаток уменьшается.
+			lo, hi := 1, maxRemote
+			for lo < hi {
+				mid := (lo + hi) / 2
+				if localFitsFor(mid) {
+					hi = mid
+				} else {
+					lo = mid + 1
+				}
+			}
+			remote = lo
+			offW, offKV := gpuPart(m, s.kvTotal, g+remote)
+			remoteW := offW.Sub(s.gpuWeights)
+			remoteKV := offKV.Sub(s.gpuKV)
+			fits = remoteW+remoteKV <= remoteUsable
+		}
+	} else if gpuFits && !localFitsFor(0) && (!b.RemoteRAMKnown || remoteUsable <= 0) {
+		fits = false
+	}
+
+	offW, offKV := gpuPart(m, s.kvTotal, g+remote)
+	s.remote = remote
+	s.localLayers = maxUnits - g - remote
+	s.remoteWeights = offW.Sub(s.gpuWeights)
+	s.remoteKV = offKV.Sub(s.gpuKV)
+	s.localWeights = m.SizeBytes.Sub(offW)
+	s.localKV = s.kvTotal.Sub(offKV)
+	s.fits = fits
 	return s
 }
 
@@ -336,14 +441,15 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	kvType := req.KVType.Normalize()
 	lm := m.LayerMap()
 	v := Verdict{
-		KVType:         kvType,
-		TotalLayers:    lm.MaxOffloadUnits(),
-		PhysicalLayers: lm.Physical,
-		Visits:         lm.Visits,
-		Weights:        m.SizeBytes,
-		UsableVRAM:     b.UsableVRAM(p),
-		UsableRAM:      b.UsableRAM(p),
-		Mmap:           p.WeightsMmap,
+		KVType:          kvType,
+		TotalLayers:     lm.MaxOffloadUnits(),
+		PhysicalLayers:  lm.Physical,
+		Visits:          lm.Visits,
+		Weights:         m.SizeBytes,
+		UsableVRAM:      b.UsableVRAM(p),
+		UsableRAM:       b.UsableRAM(p),
+		UsableRemoteRAM: b.UsableRemoteRAM(p),
+		Mmap:            p.WeightsMmap,
 	}
 
 	if !m.Complete() {
@@ -360,7 +466,7 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 		return v
 	}
 	v.MaxExactFitCtx, v.MaxHardCtx = Ceilings(m, kvType, b, p)
-	v.CeilingsKnown = b.VRAMKnown || b.RAMKnown
+	v.CeilingsKnown = b.VRAMKnown || b.RAMKnown || b.RemoteRAMKnown
 
 	if req.Ctx <= 0 {
 		v.Stage = StageUnknown
@@ -369,7 +475,7 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	}
 
 	// Неопределённость ресурсов — отдельное состояние, а не тихий «пропуск проверки».
-	if !b.VRAMKnown && !b.RAMKnown {
+	if !b.VRAMKnown && !b.RAMKnown && !b.RemoteRAMKnown {
 		if p.UnknownIsFatal {
 			v.Stage = StageDoesNotFit
 			v.Reasons = append(v.Reasons, Reason{ReasonBudgetUnknown,
@@ -384,7 +490,7 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	if !b.VRAMKnown {
 		v.Reasons = append(v.Reasons, Reason{ReasonVRAMUnknown, "свободная VRAM неизвестна — расчёт только по RAM"})
 	}
-	if !b.RAMKnown {
+	if !b.RAMKnown && !b.RemoteRAMKnown {
 		v.Reasons = append(v.Reasons, Reason{ReasonRAMUnknown, "доступная RAM неизвестна — расчёт только по VRAM"})
 	}
 
@@ -398,39 +504,75 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	}
 
 	s := computeSplit(m, req.Ctx, kvType, b, p)
-	v.KVTotal = s.kvTotal
-	v.GPULayers = s.g
-	v.GPUWeights, v.CPUWeights = s.gpuWeights, s.cpuWeights
-	v.GPUKV, v.CPUKV = s.gpuKV, s.cpuKV
-
-	// Явное ограничение числа слоёв: считаем именно запрошенный вариант.
-	if req.GPULayers > 0 && req.GPULayers < s.g {
+	// Явное число GPU-слоёв — это число единиц, размещённых в VRAM. Автоматика
+	// не имеет права молча его уменьшать: если оно не помещается в VRAM, вердикт
+	// будет does_not_fit с причиной. Донорская RAM может принять только остаток
+	// CPU-части, но не подменить запрошенные пользователем GPU-слои.
+	//
+	// R906: locked=true сохраняет и особые значения (0 = только CPU, -1 = все
+	// слои в VRAM). Для AUTO (-2 или <=0 без locked) остаётся прежний расчёт.
+	if req.GPULayersLocked || req.GPULayers > 0 {
 		g := req.GPULayers
-		if max := lm.MaxOffloadUnits(); g > max {
-			g = max
+		// locked -1 означает «все слои в VRAM»; без locked отрицательное —
+		// AUTO (исторический контракт).
+		allUnits := false
+		if req.GPULayersLocked && g < 0 {
+			if g == -2 {
+				// -2 — это AUTO даже при пришедшем флаге: не запираем случайный
+				// авто-план как жёсткий.
+				req.GPULayersLocked = false
+				g = 0
+			} else {
+				allUnits = true
+				g = lm.MaxOffloadUnits()
+			}
 		}
-		v.GPULayers = g
-		v.GPUWeights, v.GPUKV = gpuPart(m, s.kvTotal, g)
-		v.CPUWeights = m.SizeBytes.Sub(v.GPUWeights)
-		v.CPUKV = s.kvTotal.Sub(v.GPUKV)
-		s.gpuWeights, s.cpuWeights, s.gpuKV, s.cpuKV = v.GPUWeights, v.CPUWeights, v.GPUKV, v.CPUKV
-		residentCPUWeights := v.CPUWeights
-		if p.WeightsMmap {
-			residentCPUWeights = 0
-		}
-		s.fits = residentCPUWeights+v.CPUKV <= v.UsableRAM
-		v.Reasons = append(v.Reasons, Reason{ReasonRequestedSplit,
-			fmt.Sprintf("запрошено %d единиц оффлоада из %d (по VRAM помещается %d)", g, v.TotalLayers, s.g)})
-		// Миграционная защита (R760): у loop-модели «все слои» в прежних единицах —
-		// это число ФИЗИЧЕСКИХ блоков, и как визиты оно означает лишь часть
-		// раскладки. Не переинтерпретируем запрос, но фиксируем расхождение.
-		if g == lm.Physical && lm.Looped() {
-			v.Reasons = append(v.Reasons, Reason{ReasonLayerUnitsLegacy,
-				fmt.Sprintf("%d — это число блоков с весами, а слоёв-исполнений %d: на GPU уйдёт %d блок(ов); полный оффлоад — %d",
-					g, lm.Visits, lm.OffloadedPhysicalLayers(g), lm.MaxOffloadUnits())})
+		if req.GPULayersLocked || req.GPULayers > 0 {
+			if g < 0 {
+				g = 0
+			}
+			if max := lm.MaxOffloadUnits(); g > max {
+				g = max
+			}
+			requestedAuto := s.g
+			if g != s.g {
+				s = fillTierSplit(s, m, b, p, g)
+			}
+			if g < lm.MaxOffloadUnits() {
+				s.exactFit = false
+			}
+			if allUnits {
+				v.Reasons = append(v.Reasons, Reason{ReasonRequestedSplit,
+					fmt.Sprintf("пользователь зафиксировал все %d единиц оффлоада в VRAM", g)})
+			} else {
+				v.Reasons = append(v.Reasons, Reason{ReasonRequestedSplit,
+					fmt.Sprintf("запрошено %d единиц оффлоада в VRAM из %d (по VRAM помещается %d)", g, v.TotalLayers, requestedAuto)})
+			}
+			if !s.fits && b.VRAMKnown && s.gpuWeights+s.gpuKV > b.UsableVRAM(p) {
+				v.Reasons = append(v.Reasons, Reason{ReasonRequestedSplit,
+					fmt.Sprintf("запрошенные %d единиц GPU не помещаются в VRAM (%s > %s)", g,
+						(s.gpuWeights + s.gpuKV), b.UsableVRAM(p))})
+			}
+			// Миграционная защита (R760): у loop-модели «все слои» в прежних единицах —
+			// это число ФИЗИЧЕСКИХ блоков, и как визиты оно означает лишь часть
+			// раскладки. Не переинтерпретируем запрос, но фиксируем расхождение.
+			if g == lm.Physical && lm.Looped() {
+				v.Reasons = append(v.Reasons, Reason{ReasonLayerUnitsLegacy,
+					fmt.Sprintf("%d — это число блоков с весами, а слоёв-исполнений %d: на GPU уйдёт %d блок(ов); полный оффлоад — %d",
+						g, lm.Visits, lm.OffloadedPhysicalLayers(g), lm.MaxOffloadUnits())})
+			}
 		}
 	}
-	v.GPUPhysicalLayers = lm.OffloadedPhysicalLayers(v.GPULayers)
+	v.KVTotal = s.kvTotal
+	v.VRAMGPULayers = s.g
+	v.RemoteCPULayers = s.remote
+	v.LocalCPULayers = s.localLayers
+	v.GPULayers = s.g + s.remote
+	v.GPUWeights, v.CPUWeights = s.gpuWeights, s.cpuWeights
+	v.GPUKV, v.CPUKV = s.gpuKV, s.cpuKV
+	v.RemoteCPUWeights, v.RemoteCPUKV = s.remoteWeights, s.remoteKV
+	v.LocalCPUWeights, v.LocalCPUKV = s.localWeights, s.localKV
+	v.GPUPhysicalLayers = lm.OffloadedPhysicalLayers(s.g)
 
 	if s.exactFit {
 		v.Stage = StageExactFit
@@ -470,10 +612,17 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 				"n_ctx=%d обслуживается CPU-частью (веса %s + KV %s в RAM, доступно %s), "+
 				"слои на GPU определит C-сторона при загрузке.",
 				req.Ctx, v.CPUWeights, v.CPUKV, v.UsableRAM)
+		} else if v.RemoteCPULayers > 0 {
+			v.Stage = StagePartial
+			v.Reasons = append(v.Reasons, Reason{ReasonRemoteRAMFallback,
+				fmt.Sprintf("VRAM и локальная RAM исчерпаны: %d единиц — VRAM, %d — RAM доноров, %d — CPU мастера",
+					v.VRAMGPULayers, v.RemoteCPULayers, v.LocalCPULayers)})
+			v.Suggestion = fmt.Sprintf("n_ctx=%d помещается с VRAM-приоритетом: %d единиц в VRAM, %d в RAM доноров, %d на CPU мастера.",
+				req.Ctx, v.VRAMGPULayers, v.RemoteCPULayers, v.LocalCPULayers)
 		} else {
 			v.Stage = StagePartial
 			v.Suggestion = fmt.Sprintf("n_ctx=%d помещается с частичным оффлоадом: %d/%d единиц на GPU (блоков с весами на GPU %d из %d), остальное в RAM.",
-				req.Ctx, v.GPULayers, v.TotalLayers, v.GPUPhysicalLayers, v.PhysicalLayers)
+				req.Ctx, v.VRAMGPULayers, v.TotalLayers, v.GPUPhysicalLayers, v.PhysicalLayers)
 		}
 		return v
 	}
@@ -481,9 +630,20 @@ func Evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	// Не влезает. Считаем, что именно предложить.
 	v.Stage = StageDoesNotFit
 	cpuPart := v.CPUWeights + v.CPUKV
-	v.Reasons = append(v.Reasons, Reason{ReasonRAMShort,
-		fmt.Sprintf("CPU-части нужно %s (веса %s + KV %s), доступно %s — не хватает %s",
-			cpuPart, v.CPUWeights, v.CPUKV, v.UsableRAM, cpuPart.Sub(v.UsableRAM))})
+	if b.RemoteRAMKnown && v.UsableRemoteRAM > 0 {
+		localNeed := v.LocalCPUWeights + v.LocalCPUKV
+		if p.WeightsMmap {
+			localNeed = v.LocalCPUKV
+		}
+		remoteNeed := v.RemoteCPUWeights + v.RemoteCPUKV
+		v.Reasons = append(v.Reasons, Reason{ReasonRAMShort,
+			fmt.Sprintf("CPU-части нужно %s (веса %s + KV %s): локально доступно %s, в RAM доноров %s, нужно локально %s / донорам %s",
+				cpuPart, v.CPUWeights, v.CPUKV, v.UsableRAM, v.UsableRemoteRAM, localNeed, remoteNeed)})
+	} else {
+		v.Reasons = append(v.Reasons, Reason{ReasonRAMShort,
+			fmt.Sprintf("CPU-части нужно %s (веса %s + KV %s), доступно %s — не хватает %s",
+				cpuPart, v.CPUWeights, v.CPUKV, v.UsableRAM, cpuPart.Sub(v.UsableRAM))})
+	}
 
 	if kvType != KVQ4 {
 		if s4 := computeSplit(m, req.Ctx, KVQ4, b, p); s4.fits {

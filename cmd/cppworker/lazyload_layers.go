@@ -56,7 +56,10 @@ func lazyLoadStrategyKVTypeR834(modelName, explicit string) string {
 // Возвращает (gpuLayers, auto).
 func lazyLoadAutoLayersR834(requestedGPULayers int, strategy LoadStrategyResult) (int, bool) {
 	if requestedGPULayers >= 0 {
-		return strategy.GPULayers, false
+		// R906: явное число GPU-слоёв пользователя не подменяется планом
+		// стратегии. Прежний код отдавал strategy.GPULayers, из-за чего
+		// numGpuLayers=30 при плане 23 тихо превращался в 23.
+		return requestedGPULayers, false
 	}
 	switch strategy.Stage {
 	case "exact_fit", "partial_offload":

@@ -40,6 +40,9 @@ const loadFitProbeTimeout = 2500 * time.Millisecond
 type workerCapacity struct {
 	Models             []workerModelCapacity `json:"models"`
 	AvailableRAMMB     int64                 `json:"available_ram_mb"`
+	RAMLocalFreeMB     int64                 `json:"ram_local_avail_mb"`
+	RAMRemoteFreeMB    int64                 `json:"ram_remote_free_mb"`
+	RAMRemoteTotalMB   int64                 `json:"ram_remote_total_mb"`
 	AvailableVRAMMB    int64                 `json:"available_vram_mb"`
 	TotalRAMMB         int64                 `json:"total_ram_mb"`
 	TotalVRAMMB        int64                 `json:"total_vram_mb"`
@@ -52,6 +55,28 @@ type workerCapacity struct {
 	RPCServersActive   []string              `json:"rpc_servers_active"`
 	AvailableRAMKnown  bool                  `json:"-"`
 	AvailableVRAMKnown bool                  `json:"-"`
+	RAMRemoteKnown     bool                  `json:"ram_remote_known"`
+}
+
+// localRAMForPlanR906 — локальная RAM по контракту R906. Старый воркер не
+// отдаёт ram_local_avail_mb и складывает доноров в available_ram_mb; для него
+// сохраняем прежнее значение, чтобы не потерять данные.
+func (c workerCapacity) localRAMForPlanR906() int64 {
+	if c.RAMLocalFreeMB > 0 {
+		return c.RAMLocalFreeMB
+	}
+	return c.AvailableRAMMB
+}
+
+// totalRAMForPlanR906 — локальная RAM + донорская RAM только если воркер
+// подтвердил новый контракт (ram_local_avail_mb/ram_remote_known). Для старого
+// воркера available_ram_mb уже включает доноров — не удваиваем.
+func (c workerCapacity) totalRAMForPlanR906() int64 {
+	local := c.localRAMForPlanR906()
+	if c.RAMLocalFreeMB > 0 && c.RAMRemoteKnown {
+		return local + c.RAMRemoteFreeMB
+	}
+	return local
 }
 
 // workerModelCapacity — минимальная запись /api/models для reclaim при
@@ -170,7 +195,7 @@ func (p *Proxy) capacityForLoad(host string, port int, token string) (workerCapa
 	if cap.AvailableRAMMB <= 0 && cap.AvailableVRAMMB <= 0 && cap.VRAMLayoutFreeMB <= 0 {
 		return cap, false
 	}
-	cap.AvailableRAMKnown = cap.AvailableRAMMB > 0
+	cap.AvailableRAMKnown = cap.AvailableRAMMB > 0 || cap.RAMLocalFreeMB > 0 || cap.RAMRemoteKnown
 	cap.AvailableVRAMKnown = cap.AvailableVRAMMB > 0 || cap.VRAMLayoutFreeMB > 0
 	return cap, true
 }
@@ -181,7 +206,7 @@ func (c workerCapacity) freeCapacityMB() int64 {
 	if c.VRAMLayoutFreeMB > vram {
 		vram = c.VRAMLayoutFreeMB
 	}
-	return c.AvailableRAMMB + vram
+	return c.totalRAMForPlanR906() + vram
 }
 
 // loadFitRefusal — нужно ли отказать в загрузке по нехватке памяти.
@@ -238,14 +263,15 @@ func (p *Proxy) loadFitRefusal(backendID, modelName, host string, port int, toke
 			logger.Get().Debugw(i18n.T("balancer.load_fit.fits_debug"),
 				"backend", backendID, "model", modelName,
 				"size_mb", sizeMB, "free_mb", free,
-				"ram_mb", cap.AvailableRAMMB, "vram_mb", cap.AvailableVRAMMB,
+				"ram_mb", cap.totalRAMForPlanR906(), "local_ram_mb", cap.localRAMForPlanR906(),
+				"remote_ram_mb", cap.RAMRemoteFreeMB, "vram_mb", cap.AvailableVRAMMB,
 				"layout_free_mb", cap.VRAMLayoutFreeMB)
 		}
 		return false, ""
 	}
 	reason := i18n.T("balancer.load_fit.not_fit_reason",
 		modelName, sizeMB, backendID, free,
-		cap.AvailableRAMMB, cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB, cap.VRAMRemoteNodes,
+		cap.totalRAMForPlanR906(), cap.AvailableVRAMMB, cap.VRAMLayoutFreeMB, cap.VRAMRemoteNodes,
 		loadFitRefusalCode)
 	return true, reason
 }

@@ -106,8 +106,17 @@ func (p *Proxy) ApplyAutoTunePlan(backendID string, plan *AutoTuneReloadPlan) *A
 		req.ContextSize = &cs
 	}
 	if plan.NumGPULayers != 0 {
-		gl := plan.NumGPULayers
-		req.GPULayers = &gl
+		// R906: GPU-слои, зафиксированные пользователем (Pinned-профиль или
+		// явный numGpuLayers), AutoTune не меняет. Остальные параметры плана
+		// (окно, KV) при этом применяются; слойный параметр просто не уходит.
+		if prof, ok := p.GetModelProfile(plan.ModelName); ok && prof.HasFixedGPULayers() {
+			logger.Get().Infow("autotune: GPU layers are fixed by user; layer change skipped",
+				"backend", backendID, "model", plan.ModelName,
+				"fixed_gpu_layers", prof.NumGPULayers, "recommended", plan.NumGPULayers)
+		} else {
+			gl := plan.NumGPULayers
+			req.GPULayers = &gl
+		}
 	}
 	if plan.KVCacheType != "" {
 		kt := plan.KVCacheType

@@ -552,9 +552,16 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	resp["vram_layout_free_mb"] = layout.LayoutFree >> 20
 	resp["vram_layout_total_mb"] = layout.LayoutTotal >> 20
 	resp["vram_remote_nodes"] = layout.Nodes
+	// R906: локальная RAM явно отделена от донорской. available_ram_mb уже
+	// локальный (MemfitBudget больше не складывает туда RPC RAM), а
+	// ram_local_avail_mb позволяет новому балансеру отличить новый контракт от
+	// старого воркера, где available_ram_mb включал доноров.
+	resp["ram_local_avail_mb"] = aggBudget.RAMAvail.MiB()
+	resp["ram_local_total_mb"] = aggBudget.RAMTotal.MiB()
 	resp["ram_remote_free_mb"] = layout.RemoteRAMFree >> 20
 	resp["ram_remote_total_mb"] = layout.RemoteRAMTotal >> 20
 	resp["ram_remote_nodes"] = layout.RemoteRAMNodes
+	resp["ram_remote_known"] = aggBudget.RemoteRAMKnown
 	resp["vram_remote_source"] = layout.RemoteSource
 	// R348 (2026-10-31): ПОСЛЕДНИЙ измеренный вклад узлов — отдельно от текущего.
 	//

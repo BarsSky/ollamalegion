@@ -1068,14 +1068,20 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				if layersOK {
 					var plan loadPlanR900
 					var planned bool
+					// R906: R900 — грубый планировщик. Для решения «влезает/не
+					// влезает» он видит всю RAM (локальную + дозволенную
+					// донорскую), но GPU-слои считает по общей VRAM. Точную
+					// раскладку VRAM → локальная RAM → донорская RAM делает
+					// worker'ский tiered-memfit.
+					planRAMMB := cap.totalRAMForPlanR906()
 					if kvMB > 0 {
 						plan, planned = planLoadR900WithLayoutKV(
 							size, layers, localVRAMMB, layoutVRAMMB,
-							cap.AvailableRAMMB, ctxForPlan, kvMB, rpcReady)
+							planRAMMB, ctxForPlan, kvMB, rpcReady)
 					} else {
 						plan, planned = planLoadR900WithLayout(
 							size, layers, localVRAMMB, layoutVRAMMB,
-							cap.AvailableRAMMB, ctxForPlan, rpcReady)
+							planRAMMB, ctxForPlan, rpcReady)
 					}
 					if !planned {
 						ridLog(lr_recentCtx()).Infow("R900: load plan skipped",
@@ -1083,7 +1089,8 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"reason", "planner could not build a plan from available inputs",
 							"size_bytes", size, "n_layers", layers,
 							"free_vram_mb", localVRAMMB, "layout_vram_mb", layoutVRAMMB,
-							"free_ram_mb", cap.AvailableRAMMB, "rpc_ready", rpcReady)
+							"free_ram_mb", cap.totalRAMForPlanR906(), "local_ram_mb", cap.localRAMForPlanR906(),
+							"remote_ram_mb", cap.RAMRemoteFreeMB, "rpc_ready", rpcReady)
 					}
 					if planned {
 						// Lease нужен для атомарной проверки при загрузке. Для
@@ -1098,6 +1105,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"gpu_weights_mb", plan.GPUWeightsMB, "cpu_weights_mb", plan.CPUWeightsMB,
 							"reclaim_vram_mb", reclaimMB,
 							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,
+							"local_ram_mb", cap.localRAMForPlanR906(), "remote_ram_mb", cap.RAMRemoteFreeMB,
 							"capacity_source", snap.Source,
 							"capacity_fresh", snap.Fresh,
 							"plan_id", snap.PlanID,

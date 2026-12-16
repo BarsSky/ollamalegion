@@ -204,7 +204,9 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 			"validValues", []string{"f16", "q8_0", "q4_0"})
 	}
 	opts := cppbackend.LoadModelOpts{
-		GPULayers:     params.GPULayers,
+		GPULayers: params.GPULayers,
+		GPULayersLocked: (req.GPULayers != nil && *req.GPULayers != -2) ||
+			(profile != nil && profile.Profile != nil && profile.Profile.HasFixedGPULayers()),
 		ContextSize:   params.ContextSize,
 		BatchSize:     params.BatchSize,
 		FlashAttnType: params.FlashAttnType,
@@ -752,34 +754,6 @@ func handleUnloadModel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "unloaded", "name": name})
 }
 
-// handleListModels ? GET /api/models.
-//
-// Расширен 2026-06-26: теперь возвращает top-level поля с лимитами VRAM/RAM
-// и max n_ctx для балансировщика (preflight_nctx). До этой фичи балансер
-// видел max_vram_n_ctx=0 и model_max_context=0 для всех моделей
-// (env_log.txt строки 121, 133) и не мог расчитать целевой n_ctx.
-//
-// Лимиты считаются для первой загруженной модели. Если моделей несколько,
-// берём минимальный MaxVRAMNCtx (т.к. лимиты VRAM делятся между моделями).
-// Если моделей нет — лимиты возвращаются для дефолтной модели из ModelManager.
-//
-// NB: эти поля — ресурсы cppworker'а, а не конкретной модели. Для каждой
-// модели балансер может запросить /api/v1/cluster/models/{name}/reload с
-// явным contextSize — в этом случае он сам подберёт n_ctx.
-func handleGetModel(w http.ResponseWriter, r *http.Request) {
-	name := r.URL.Query().Get("name")
-	if name == "" {
-		writeError(w, http.StatusBadRequest, "name query parameter is required")
-		return
-	}
-	model, err := backend.GetModel(name)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, model)
-}
-
 // handleReloadModel ? POST /api/models/reload.
 func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -908,13 +882,17 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	opts := cppbackend.LoadModelOpts{
-		GPULayers:     defaultIntPtr(req.GPULayers, current.GPULayers),
-		ContextSize:   defaultIntPtr(req.ContextSize, current.ContextSize),
-		BatchSize:     defaultIntPtr(req.BatchSize, current.BatchSize),
-		FlashAttnType: defaultIntPtr(req.FlashAttn, current.FlashAttnType),
-		NUMA:          defaultBoolPtr(req.NUMA, current.NUMA),
-		UseMmap:       defaultBoolPtr(req.UseMmap, current.UseMmap),
-		TensorSplit:   current.TensorSplit,
+		GPULayers: defaultIntPtr(req.GPULayers, current.GPULayers),
+		// R906: явный запрос (не AUTO) фиксирует GPU-слои. Pinned-профиль с
+		// конкретным numGpuLayers фиксирует их ниже, даже если тело reload
+		// пустое и унаследовало текущее значение.
+		GPULayersLocked: req.GPULayers != nil && *req.GPULayers != -2,
+		ContextSize:     defaultIntPtr(req.ContextSize, current.ContextSize),
+		BatchSize:       defaultIntPtr(req.BatchSize, current.BatchSize),
+		FlashAttnType:   defaultIntPtr(req.FlashAttn, current.FlashAttnType),
+		NUMA:            defaultBoolPtr(req.NUMA, current.NUMA),
+		UseMmap:         defaultBoolPtr(req.UseMmap, current.UseMmap),
+		TensorSplit:     current.TensorSplit,
 		// R179 (2026-10-19): РЕЖИМ РАСКЛАДКИ ОБЯЗАН ДОЕХАТЬ ДО МОСТА И ЗДЕСЬ.
 		//
 		// ЖИВАЯ ПРИЧИНА потери раскладки при «Применить профиль»: reload собирал
@@ -1019,6 +997,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 				"requested", req.Name, "profile_key", profileName, "path", modelPath)
 		}
 		if prof := profileSyncer.applyPinnedProfileOnLoad(profileName); prof != nil {
+			if prof.HasFixedGPULayers() {
+				opts.GPULayersLocked = true
+			}
 			// For reload: apply profile to fields that are still zero-value
 			// (i.e. user didn't override them via body).
 			if !applyProfileToLoadRequest(prof, &opts.ContextSize, &opts.BatchSize, &opts.GPULayers, &opts.KVCacheType, &opts.Parallel) {
@@ -1081,7 +1062,7 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if opts.GPULayers == -2 || (*autoOffload && opts.GPULayers == current.GPULayers) {
+	if !opts.GPULayersLocked && (opts.GPULayers == -2 || (*autoOffload && opts.GPULayers == current.GPULayers)) {
 		// Создаём временный ModelInfo с запрошенным n_ctx для расчёта.
 		m := *current
 		m.ContextSize = opts.ContextSize

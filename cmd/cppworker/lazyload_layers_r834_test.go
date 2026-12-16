@@ -29,10 +29,12 @@ func TestR834_ExplicitLayersHonoured(t *testing.T) {
 	if auto || got != 12 {
 		t.Fatalf("явные слои: got (%d, auto=%v), ожидалось (12, false)", got, auto)
 	}
-	// Оператор задал 30, стратегия ужала до 23 — применяем план (он ≤ запроса).
+	// R906: оператор задал 30 — автоматика не имеет права тихо заменить его
+	// планом 23. Если 30 не помещается, это проверит memfit/загрузчик и вернёт
+	// отказ с числами, а не подменит значение.
 	got, auto = lazyLoadAutoLayersR834(30, LoadStrategyResult{GPULayers: 23, Stage: "partial_offload"})
-	if auto || got != 23 {
-		t.Fatalf("ужатый план: got (%d, auto=%v), ожидалось (23, false)", got, auto)
+	if auto || got != 30 {
+		t.Fatalf("явные 30 слоёв изменены: got (%d, auto=%v), ожидалось (30, false)", got, auto)
 	}
 }
 

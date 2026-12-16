@@ -91,6 +91,11 @@ func (p *Proxy) triggerAutoTuneReload(backendID, modelName string, freeVRAM, fre
 		FeasibleMaxContext:   loadedModel.FeasibleMaxContext,
 		AutoTuneEnabled:      true,
 	}
+	// R906: не предлагать и не применять изменение GPU-слоёв, если модель
+	// зафиксирована пользователем (Pinned-профиль с конкретным numGpuLayers).
+	if profile, ok := p.GetModelProfile(modelName); ok && profile.HasFixedGPULayers() {
+		prof.GPULayersFixed = true
+	}
 	// R707: раскладка KV по слоям из метрик воркера (gemma-4/Qwen3.8 — не все
 	// слои держат кэш). Без неё reload считает KV по NLayers и советует меньше окна.
 	applyKVPlanToProfileR707(prof, &loadedModel)

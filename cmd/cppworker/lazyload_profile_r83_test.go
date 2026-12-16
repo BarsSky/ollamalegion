@@ -90,6 +90,32 @@ func TestR83v52_LazyLoadKeepsExplicitPlan(t *testing.T) {
 	}
 }
 
+// TestR906_PinnedFixedGPULayersOverrideAutoPlan — R906: отрицательное значение
+// в lazy-плане — это AUTO/«все слои» стратегии, а не явный выбор оператора.
+// Pinned-профиль с конкретным numGpuLayers обязан победить такой auto-план и
+// зафиксировать число слоёв.
+func TestR906_PinnedFixedGPULayersOverrideAutoPlan(t *testing.T) {
+	old := profileSyncer
+	defer func() { profileSyncer = old }()
+	ps := &profileSyncerT{cache: map[string]types.LlamaCppModelProfile{}}
+	ps.cache["gemma-4-E4B-it-Q4_K_M"] = types.LlamaCppModelProfile{
+		NumGPULayers: 35,
+		Pinned:       true,
+	}
+	profileSyncer = ps
+	opts := cppbackend.LoadModelOpts{
+		GPULayers:     -1,
+		FlashAttnType: -1,
+	}
+	if err := applySyncedProfileToLazyLoadOpts("gemma-4-E4B-it-Q4_K_M", &opts); err != nil {
+		t.Fatalf("applySyncedProfileToLazyLoadOpts: %v", err)
+	}
+	if opts.GPULayers != 35 || !opts.GPULayersLocked {
+		t.Fatalf("pinned-слои не применены/не зафиксированы: layers=%d locked=%v",
+			opts.GPULayers, opts.GPULayersLocked)
+	}
+}
+
 // TestR83v52_LazyLoadDisabledProfileIsRefusal — disabled-профиль это отказ, а не
 // молчаливая загрузка «как получится».
 func TestR83v52_LazyLoadDisabledProfileIsRefusal(t *testing.T) {

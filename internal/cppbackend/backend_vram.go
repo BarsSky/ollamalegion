@@ -274,9 +274,10 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 
 	policy := MemfitPolicyForMmap(opts.UseMmap)
 	verdict := memfit.Evaluate(spec, memfit.Request{
-		Ctx:       opts.ContextSize,
-		KVType:    MemfitKVType(effectiveKV),
-		GPULayers: opts.GPULayers, // <= 0 = авто: максимум, что влезает
+		Ctx:             opts.ContextSize,
+		KVType:          MemfitKVType(effectiveKV),
+		GPULayers:       opts.GPULayers, // <= 0 = авто: максимум, что влезает
+		GPULayersLocked: opts.GPULayersLocked,
 	}, b.MemfitBudgetFor(name), policy)
 
 	// R871 (2026-12-11): донор — ресурс «когда без него не влезает», а не «всегда,
@@ -386,6 +387,14 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		return opts, fmt.Errorf("cannot load model %s: %s", name, verdict.Suggestion)
 	}
 
+	// R906: сохраняем tiered-план для tensor_split. GPULayers — общий
+	// n_gpu_layers; VRAMGPULayers — сколько из него получили GPU-устройства;
+	// RemoteCPULayers — сколько ушло в RAM доноров. Автоматика не меняет явно
+	// запрошенные GPU-слои: memfit сохраняет их как VRAMGPULayers.
+	opts.VRAMGPULayers = verdict.VRAMGPULayers
+	opts.RemoteCPULayers = verdict.RemoteCPULayers
+	opts.TierPlanSet = true
+
 	// Раскладка слоёв и mmap — из вердикта. Вне exact_fit часть модели живёт в RAM,
 	// поэтому mmap обязателен.
 	if verdict.GPULayers != opts.GPULayers {
@@ -393,11 +402,16 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 			"model", name,
 			"requestedGPULayers", opts.GPULayers,
 			"optimalGPULayers", verdict.GPULayers,
+			"vramGpuLayers", verdict.VRAMGPULayers,
+			"remoteCpuLayers", verdict.RemoteCPULayers,
+			"localCpuLayers", verdict.LocalCPULayers,
 			"stage", string(verdict.Stage),
 			"vramRequiredMB", (verdict.GPUWeights + verdict.GPUKV).MiB(),
 			"vramAvailableMB", verdict.UsableVRAM.MiB(),
 			"ramRequiredMB", (verdict.CPUWeights + verdict.CPUKV).MiB(),
-			"ramAvailableMB", verdict.UsableRAM.MiB())
+			"ramAvailableMB", verdict.UsableRAM.MiB(),
+			"remoteRamRequiredMB", (verdict.RemoteCPUWeights + verdict.RemoteCPUKV).MiB(),
+			"remoteRamAvailableMB", verdict.UsableRemoteRAM.MiB())
 		opts.GPULayers = verdict.GPULayers
 	}
 	if verdict.Stage != memfit.StageExactFit {

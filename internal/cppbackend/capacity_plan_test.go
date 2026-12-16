@@ -66,6 +66,7 @@ func TestR902_RegistryStaleDetected(t *testing.T) {
 }
 
 func TestR902_FreshPlanUsesRemoteRAMAndManifest(t *testing.T) {
+	t.Setenv("CPPWORKER_AVAILABLE_RAM_BYTES", "1048576000") // 1000 MiB локальной RAM
 	oldSnap := rpcSnapshotForTest
 	rpcSnapshotForTest = func(bb *Backend) []bridge.DeviceInfo {
 		devs := []bridge.DeviceInfo{
@@ -102,8 +103,13 @@ func TestR902_FreshPlanUsesRemoteRAMAndManifest(t *testing.T) {
 	if ev.Layout.RemoteFree != 7000<<20 || ev.Layout.RemoteRAMFree != 3000<<20 {
 		t.Fatalf("layout remote free vram/ram = %d/%d", ev.Layout.RemoteFree, ev.Layout.RemoteRAMFree)
 	}
-	if ev.Budget.VRAMFree <= 0 || ev.Budget.RAMAvail <= 0 {
-		t.Fatalf("budget did not include remote capacity: %+v", ev.Budget)
+	if ev.Budget.VRAMFree <= 0 || ev.Budget.RemoteRAMAvail != 3000<<20 || !ev.Budget.RemoteRAMKnown {
+		t.Fatalf("budget did not include remote VRAM/RAM capacity: %+v", ev.Budget)
+	}
+	// R906: донорская RAM не подмешивается в локальную RAMAvail — иначе она
+	// выглядит локальной и расходуется раньше VRAM.
+	if ev.Budget.RAMAvail != 1048576000 {
+		t.Fatalf("донорская RAM подмешана в локальную RAMAvail: %+v", ev.Budget)
 	}
 
 	// Снимок изменился после плана — lease обязан стать недействительным.

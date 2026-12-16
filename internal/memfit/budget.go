@@ -25,6 +25,13 @@ type Budget struct {
 	RAMLimit      Bytes
 	RAMLimitKnown bool
 
+	// RemoteRAMAvail/Total/Known — R906: память RPC CPU-устройств доноров
+	// (их системная RAM), отдельный пул. В RAMAvail она НЕ входит: локальная
+	// RAM всегда расходуется первой, донорская — только после неё.
+	RemoteRAMAvail Bytes
+	RemoteRAMTotal Bytes
+	RemoteRAMKnown bool
+
 	// Резервы: VRAM под CUDA-контекст/буферы, RAM под систему и runtime.
 	VRAMReserve Bytes
 	RAMReserve  Bytes
@@ -112,6 +119,16 @@ func (b Budget) UsableRAM(p Policy) Bytes {
 		eff = b.RAMLimit
 	}
 	return eff.Sub(b.RAMReserve).Scale(permille(p.RAMUtil), 1000)
+}
+
+// UsableRemoteRAM — сколько RAM доноров можно отдать модели. Это отдельный
+// fallback-пул: он не смешивается с локальной RAM, чтобы планировщик сначала
+// заполнял VRAM, затем локальную RAM и только потом донорскую.
+func (b Budget) UsableRemoteRAM(p Policy) Bytes {
+	if !b.RemoteRAMKnown || b.RemoteRAMAvail <= 0 {
+		return 0
+	}
+	return b.RemoteRAMAvail.Sub(b.RAMReserve).Scale(permille(p.RAMUtil), 1000)
 }
 
 // RAMProbe — результат чтения системной памяти.

@@ -152,9 +152,12 @@ func (b *Backend) MemfitBudgetCached() memfit.Budget {
 		budget.Source = budget.Source + "+rpc-cached"
 	}
 	if free, total, n, fresh := b.cachedRemoteRAM(); fresh && n > 0 {
-		budget.RAMAvail += memfit.Bytes(free)
-		budget.RAMTotal += memfit.Bytes(total)
-		budget.RAMKnown = true
+		// R906: донорская RAM — отдельный fallback-пул. В локальную RAMAvail
+		// не добавляем: иначе она выглядит как локальная и попадает в планы
+		// раньше, чем VRAM.
+		budget.RemoteRAMAvail = memfit.Bytes(free)
+		budget.RemoteRAMTotal = memfit.Bytes(total)
+		budget.RemoteRAMKnown = true
 		budget.Source = budget.Source + "+rpc-cached-ram"
 	}
 	return budget
@@ -432,16 +435,19 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 		// R901: удалённая CPU-память доноров — отдельный пул. Она добавляется
 		// даже если GPU-устройств у RPC нет (CPU-only донор).
 		if nRAM > 0 {
-			budget.RAMAvail += memfit.Bytes(remoteRAMFree)
-			budget.RAMTotal += memfit.Bytes(remoteRAMTotal)
-			budget.RAMKnown = true
+			// R906: донорская RAM — только fallback после локальной RAM и VRAM.
+			// Не прибавляем её к RAMAvail: иначе планировщик считает её локальной.
+			budget.RemoteRAMAvail = memfit.Bytes(remoteRAMFree)
+			budget.RemoteRAMTotal = memfit.Bytes(remoteRAMTotal)
+			budget.RemoteRAMKnown = true
 			budget.Source = budget.Source + rpcRAMSource
 			if logger.Get() != nil {
-				logger.Get().Infow("R901: RPC RAM учтена в бюджете",
+				logger.Get().Infow("R906: RPC RAM вынесена в отдельный fallback-бюджет",
 					"rpc_ram_devices", nRAM,
 					"remote_ram_free_mb", remoteRAMFree/(1024*1024),
 					"remote_ram_total_mb", remoteRAMTotal/(1024*1024),
-					"ram_avail_mb", budget.RAMAvail.MiB(),
+					"local_ram_avail_mb", budget.RAMAvail.MiB(),
+					"remote_ram_avail_mb", budget.RemoteRAMAvail.MiB(),
 					"ram_total_mb", budget.RAMTotal.MiB())
 			}
 		}

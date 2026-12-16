@@ -510,6 +510,14 @@ type LlamaCppModelProfile struct {
 	Advanced *LlamaAdvanced `json:"advanced,omitempty"`
 }
 
+// HasFixedGPULayers — R906: в профиле задано конкретное число GPU-слоёв
+// (не «не задано» 0 и не AUTO -2). Такое значение — намерение пользователя:
+// автоматика не меняет его при загрузке, AutoTune и будущей компенсации между
+// моделями; меняет только ручная правка профиля.
+func (p LlamaCppModelProfile) HasFixedGPULayers() bool {
+	return p.NumGPULayers != 0 && p.NumGPULayers != -2
+}
+
 // AdvancedTimingConfig — конфигурируемые таймауты
 type AdvancedTimingConfig struct {
 	ZombieSessionThresholdSec int `json:"zombieSessionThresholdSec"` // порог зомби-сессий, сек (default: 120)

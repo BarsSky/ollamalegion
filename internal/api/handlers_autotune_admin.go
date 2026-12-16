@@ -241,6 +241,11 @@ func (s *Server) buildPlanFromReport(proxy *balancer.Proxy, backendID, modelName
 		FeasibleMaxContext:   loadedModel.FeasibleMaxContext,
 		AutoTuneEnabled:      balancer.IsAutoTuneEnabled(proxy, loadedModel.Name),
 	}
+	// R906: зафиксированные пользователем GPU-слои не являются предметом
+	// AutoTune-рекомендации/применения.
+	if profile, ok := proxy.GetModelProfile(loadedModel.Name); ok && profile.HasFixedGPULayers() {
+		prof.GPULayersFixed = true
+	}
 	analysis := balancer.AnalyzeLoadedModelPublic(prof)
 	if analysis == nil || !analysis.IsSubOptimal {
 		return nil

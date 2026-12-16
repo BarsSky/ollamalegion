@@ -44,10 +44,14 @@ type loadPlanR900 struct {
 // multi_node_rpc; иначе считается локальный partial/reject.
 func planLoadR900WithLayoutKV(sizeBytes int64, nLayers int, localVRAMMB, layoutVRAMMB, freeRAMMB int64, requestedCtx int, kvMB int64, rpcReady bool) (loadPlanR900, bool) {
 	if rpcReady && layoutVRAMMB > localVRAMMB {
-		if plan, ok := planLoadR900WithKV(sizeBytes, nLayers, layoutVRAMMB, freeRAMMB, requestedCtx, kvMB); ok && plan.Mode == loadPlanFullGPU {
-			plan.Mode = loadPlanMultiNode
-			plan.GPULayers = nLayers
-			plan.Reason = "веса + точный KV помещаются в общую VRAM мастер+готовые доноры"
+		if plan, ok := planLoadR900WithKV(sizeBytes, nLayers, layoutVRAMMB, freeRAMMB, requestedCtx, kvMB); ok {
+			if plan.Mode == loadPlanFullGPU {
+				plan.Mode = loadPlanMultiNode
+				plan.GPULayers = nLayers
+				plan.Reason = "веса + точный KV помещаются в общую VRAM мастер+готовые доноры"
+			} else if plan.Mode == loadPlanPartialCPU {
+				plan.Reason = "часть слоёв в RAM; VRAM-слои рассчитаны по общей VRAM мастер+готовые доноры"
+			}
 			return plan, true
 		}
 	}
@@ -56,10 +60,14 @@ func planLoadR900WithLayoutKV(sizeBytes int64, nLayers int, localVRAMMB, layoutV
 
 func planLoadR900WithLayout(sizeBytes int64, nLayers int, localVRAMMB, layoutVRAMMB, freeRAMMB int64, requestedCtx int, rpcReady bool) (loadPlanR900, bool) {
 	if rpcReady && layoutVRAMMB > localVRAMMB {
-		if plan, ok := planLoadR900(sizeBytes, nLayers, layoutVRAMMB, freeRAMMB, requestedCtx); ok && plan.Mode == loadPlanFullGPU {
-			plan.Mode = loadPlanMultiNode
-			plan.GPULayers = nLayers
-			plan.Reason = "веса + запас KV помещаются в общую VRAM мастер+готовые доноры"
+		if plan, ok := planLoadR900(sizeBytes, nLayers, layoutVRAMMB, freeRAMMB, requestedCtx); ok {
+			if plan.Mode == loadPlanFullGPU {
+				plan.Mode = loadPlanMultiNode
+				plan.GPULayers = nLayers
+				plan.Reason = "веса + запас KV помещаются в общую VRAM мастер+готовые доноры"
+			} else if plan.Mode == loadPlanPartialCPU {
+				plan.Reason = "часть слоёв в RAM; VRAM-слои рассчитаны по общей VRAM мастер+готовые доноры"
+			}
 			return plan, true
 		}
 	}

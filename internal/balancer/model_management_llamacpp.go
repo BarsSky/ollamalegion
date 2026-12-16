@@ -38,6 +38,12 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 		}
 	}
 
+	// R906: напомнить оператору о загруженной модели с жёстко заданными
+	// GPU-слоями — её VRAM-доля не будет автоматически перераспределена.
+	if mm != nil && mm.proxy != nil {
+		mm.proxy.warnPinnedGPULayersOnLoadR906(backendID, req.ModelName)
+	}
+
 	// R118.2/R118.3: гард раскладки и локальный повтор после её отказа живут в
 	// обёртке executeLlamaCppLoad (rpc_layout_failure.go) — здесь остаётся
 	// только сама загрузка.

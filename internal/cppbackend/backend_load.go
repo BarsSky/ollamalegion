@@ -569,8 +569,42 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 		// удалённое устройство из списка остаётся без весов (живой симптом:
 		// «устройств в раскладке 2», а свободная память узла не используется).
 		ts := b.gpuManager.CalculateTensorSplit(0) // 0 = unknown estimate
-		if remote := remoteDevices(b.rpcDeviceSnapshot()); len(remote) > 0 {
-			ts = b.gpuManager.CalculateTensorSplitWithRPC(remote)
+		// R906: tensor_split обязан описывать ТОТ ЖЕ список устройств, который
+		// уйдёт в мост. Если донор не нужен (R871) или узел исключён, его
+		// устройства не должны получать доли — иначе длина ratios разойдётся
+		// с llama_model_params.devices.
+		remote := remoteDevices(b.rpcDeviceSnapshot())
+		switch {
+		case opts.DonorNotNeededR871 || len(loadRPCServers) == 0:
+			remote = nil
+		case len(remote) > 0:
+			allowed := make(map[string]bool, len(loadRPCServers))
+			for _, ep := range loadRPCServers {
+				allowed[ep] = true
+			}
+			kept := make([]bridge.DeviceInfo, 0, len(remote))
+			for _, dev := range remote {
+				ep := bridge.RPCEndpointForDeviceR901(dev.Name)
+				// Пустой endpoint — неизвестная привязка (stub/старый мост);
+				// не отбрасываем, чтобы не потерять устройство молча.
+				if ep == "" || allowed[ep] {
+					kept = append(kept, dev)
+				}
+			}
+			remote = kept
+		}
+		if len(remote) > 0 {
+			if opts.TierPlanSet {
+				// R906: VRAM → локальная RAM → RAM доноров. GPU-устройства
+				// получают свою долю по VRAM, RPC CPU — только остаток по RAM.
+				ts = b.gpuManager.CalculateTensorSplitWithRPCPriority(
+					remote, opts.VRAMGPULayers, opts.RemoteCPULayers)
+			} else {
+				// Нет метаданных/плана — исторический расчёт по свободной
+				// памяти всех устройств. Донорская CPU/RAM может участвовать,
+				// пока worker не получил метаданные для точного tier-плана.
+				ts = b.gpuManager.CalculateTensorSplitWithRPC(remote)
+			}
 		}
 		if ts.GPUCount > 1 {
 			cfg.TensorSplit = ts.Ratios

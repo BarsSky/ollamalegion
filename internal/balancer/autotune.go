@@ -119,6 +119,10 @@ type ModelProfileInfo struct {
 	// R54.2: AutoTune switch (после per-model override resolution).
 	// UI показывает это как badge: "AutoTune ON" / "AutoTune OFF (manual)".
 	AutoTuneEnabled bool
+
+	// R906: GPU-слои зафиксированы пользователем (Pinned-профиль или явный
+	// numGpuLayers). AutoTune не даёт рекомендацию по layers и не применяет её.
+	GPULayersFixed bool
 }
 
 // computeOptimalKVCacheType — Round 54.1: вычисляет optimal KV cache type.

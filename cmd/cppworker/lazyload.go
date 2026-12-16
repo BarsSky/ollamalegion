@@ -907,6 +907,14 @@ func applySyncedProfileToLazyLoadOpts(modelName string, opts *cppbackend.LoadMod
 		"contextLength", prof.ContextLength, "numGpuLayers", prof.NumGPULayers,
 		"kvCacheType", prof.KVCacheType, "parallel", prof.Parallel)
 	ctxSize, batch, gpuLayers := opts.ContextSize, opts.BatchSize, opts.GPULayers
+	// R906: отрицательное значение в lazy-плане — это AUTO/«все слои» от
+	// стратегии, а не явный выбор клиента. Pinned-профиль с конкретным
+	// numGpuLayers важнее такого auto-плана. Положительный план не трогаем:
+	// существующий контракт «явный план профиль не перезаписывает» сохранён.
+	if prof.HasFixedGPULayers() && gpuLayers < 0 {
+		gpuLayers = prof.NumGPULayers
+		opts.GPULayersLocked = true
+	}
 	kvCacheType := opts.KVCacheType
 	// R135 (2026-10-16): parallel из профиля — иначе ленивая загрузка поднимала
 	// модель с одним слотом, хотя оператор выставил два (живой замер инструмента

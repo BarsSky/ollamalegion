@@ -39,6 +39,10 @@ type memoryBreakdown struct {
 	RAMLimitMB    int64
 	RAMLimitKnown bool
 	RAMSource     string
+	// R906: донорская RAM — отдельный fallback-пул после локальной RAM.
+	RemoteRAMAvailMB int64
+	RemoteRAMTotalMB int64
+	RemoteRAMKnown   bool
 
 	WeightsMB    int64
 	GPUWeightsMB int64
@@ -48,10 +52,17 @@ type memoryBreakdown struct {
 	UsableVRAMMB int64
 	UsableRAMMB  int64
 
-	GPULayers   int
-	TotalLayers int
-	KVPerToken  int
-	Stage       string
+	GPULayers          int
+	VRAMGPULayers      int
+	RemoteCPULayers    int
+	LocalCPULayers     int
+	TotalLayers        int
+	KVPerToken         int
+	Stage              string
+	RemoteCPUWeightsMB int64
+	RemoteCPUKVMB      int64
+	LocalCPUWeightsMB  int64
+	LocalCPUKVMB       int64
 
 	// R760: единицы. Без них «gpu_layers 24 из 48» невозможно разобрать: это
 	// 24 визита из 49 единиц, покрывающие 0 блоков с весами (loop-схема).
@@ -72,27 +83,37 @@ type memoryBreakdown struct {
 // здесь только присваивания.
 func buildMemoryBreakdown(budget memfit.Budget, v memfit.Verdict, rpcDevices int) memoryBreakdown {
 	return memoryBreakdown{
-		VRAMFreeMB:    budget.VRAMFree.MiB(),
-		VRAMTotalMB:   budget.VRAMTotal.MiB(),
-		VRAMKnown:     budget.VRAMKnown,
-		RPCDevices:    rpcDevices,
-		RAMAvailMB:    budget.RAMAvail.MiB(),
-		RAMTotalMB:    budget.RAMTotal.MiB(),
-		RAMLimitMB:    budget.RAMLimit.MiB(),
-		RAMLimitKnown: budget.RAMLimitKnown,
-		RAMSource:     budget.Source,
-		WeightsMB:     v.Weights.MiB(),
-		GPUWeightsMB:  v.GPUWeights.MiB(),
-		CPUWeightsMB:  v.CPUWeights.MiB(),
-		GPUKVMB:       v.GPUKV.MiB(),
-		CPUKVMB:       v.CPUKV.MiB(),
-		UsableVRAMMB:  v.UsableVRAM.MiB(),
-		UsableRAMMB:   v.UsableRAM.MiB(),
-		GPULayers:     v.GPULayers,
-		TotalLayers:   v.TotalLayers,
-		KVPerToken:    int(v.KVPerToken),
-		Stage:         string(v.Stage),
-		Mmap:          v.Mmap,
+		VRAMFreeMB:         budget.VRAMFree.MiB(),
+		VRAMTotalMB:        budget.VRAMTotal.MiB(),
+		VRAMKnown:          budget.VRAMKnown,
+		RPCDevices:         rpcDevices,
+		RAMAvailMB:         budget.RAMAvail.MiB(),
+		RAMTotalMB:         budget.RAMTotal.MiB(),
+		RAMLimitMB:         budget.RAMLimit.MiB(),
+		RAMLimitKnown:      budget.RAMLimitKnown,
+		RAMSource:          budget.Source,
+		RemoteRAMAvailMB:   budget.RemoteRAMAvail.MiB(),
+		RemoteRAMTotalMB:   budget.RemoteRAMTotal.MiB(),
+		RemoteRAMKnown:     budget.RemoteRAMKnown,
+		WeightsMB:          v.Weights.MiB(),
+		GPUWeightsMB:       v.GPUWeights.MiB(),
+		CPUWeightsMB:       v.CPUWeights.MiB(),
+		GPUKVMB:            v.GPUKV.MiB(),
+		CPUKVMB:            v.CPUKV.MiB(),
+		UsableVRAMMB:       v.UsableVRAM.MiB(),
+		UsableRAMMB:        v.UsableRAM.MiB(),
+		GPULayers:          v.GPULayers,
+		VRAMGPULayers:      v.VRAMGPULayers,
+		RemoteCPULayers:    v.RemoteCPULayers,
+		LocalCPULayers:     v.LocalCPULayers,
+		TotalLayers:        v.TotalLayers,
+		KVPerToken:         int(v.KVPerToken),
+		Stage:              string(v.Stage),
+		Mmap:               v.Mmap,
+		RemoteCPUWeightsMB: v.RemoteCPUWeights.MiB(),
+		RemoteCPUKVMB:      v.RemoteCPUKV.MiB(),
+		LocalCPUWeightsMB:  v.LocalCPUWeights.MiB(),
+		LocalCPUKVMB:       v.LocalCPUKV.MiB(),
 		// R760: единицы слоёв — в отчёт, а не только в лог.
 		Visits:          v.Visits,
 		PhysicalLayers:  v.PhysicalLayers,
@@ -116,27 +137,37 @@ func layerUnitsNoteR760(v memfit.Verdict) string {
 // явно передаётся парными *_known.
 func (m memoryBreakdown) Fields() map[string]interface{} {
 	return map[string]interface{}{
-		"vram_free_mb":    m.VRAMFreeMB,
-		"vram_total_mb":   m.VRAMTotalMB,
-		"vram_known":      m.VRAMKnown,
-		"rpc_devices":     m.RPCDevices,
-		"ram_avail_mb":    m.RAMAvailMB,
-		"ram_total_mb":    m.RAMTotalMB,
-		"ram_limit_mb":    m.RAMLimitMB,
-		"ram_limit_known": m.RAMLimitKnown,
-		"ram_source":      m.RAMSource,
-		"weights_mb":      m.WeightsMB,
-		"gpu_weights_mb":  m.GPUWeightsMB,
-		"cpu_weights_mb":  m.CPUWeightsMB,
-		"gpu_kv_mb":       m.GPUKVMB,
-		"cpu_kv_mb":       m.CPUKVMB,
-		"usable_vram_mb":  m.UsableVRAMMB,
-		"usable_ram_mb":   m.UsableRAMMB,
-		"gpu_layers":      m.GPULayers,
-		"total_layers":    m.TotalLayers,
-		"kv_per_token":    m.KVPerToken,
-		"stage":           m.Stage,
-		"mmap_weights":    m.Mmap,
+		"vram_free_mb":          m.VRAMFreeMB,
+		"vram_total_mb":         m.VRAMTotalMB,
+		"vram_known":            m.VRAMKnown,
+		"rpc_devices":           m.RPCDevices,
+		"ram_avail_mb":          m.RAMAvailMB,
+		"ram_total_mb":          m.RAMTotalMB,
+		"ram_limit_mb":          m.RAMLimitMB,
+		"ram_limit_known":       m.RAMLimitKnown,
+		"ram_source":            m.RAMSource,
+		"ram_remote_avail_mb":   m.RemoteRAMAvailMB,
+		"ram_remote_total_mb":   m.RemoteRAMTotalMB,
+		"ram_remote_known":      m.RemoteRAMKnown,
+		"weights_mb":            m.WeightsMB,
+		"gpu_weights_mb":        m.GPUWeightsMB,
+		"cpu_weights_mb":        m.CPUWeightsMB,
+		"gpu_kv_mb":             m.GPUKVMB,
+		"cpu_kv_mb":             m.CPUKVMB,
+		"usable_vram_mb":        m.UsableVRAMMB,
+		"usable_ram_mb":         m.UsableRAMMB,
+		"gpu_layers":            m.GPULayers,
+		"vram_gpu_layers":       m.VRAMGPULayers,
+		"remote_cpu_layers":     m.RemoteCPULayers,
+		"local_cpu_layers":      m.LocalCPULayers,
+		"total_layers":          m.TotalLayers,
+		"remote_cpu_weights_mb": m.RemoteCPUWeightsMB,
+		"remote_cpu_kv_mb":      m.RemoteCPUKVMB,
+		"local_cpu_weights_mb":  m.LocalCPUWeightsMB,
+		"local_cpu_kv_mb":       m.LocalCPUKVMB,
+		"kv_per_token":          m.KVPerToken,
+		"stage":                 m.Stage,
+		"mmap_weights":          m.Mmap,
 		// R760: единицы слоёв. Ключи новые, поэтому старые читатели не ломаются.
 		"visits":            m.Visits,
 		"physical_layers":   m.PhysicalLayers,
@@ -168,6 +199,9 @@ func (m memoryBreakdown) Text() string {
 		fmt.Fprintf(&b, " including %d RPC node(s)", m.RPCDevices)
 	}
 	fmt.Fprintf(&b, "; RAM available %d MB of %d MB", m.RAMAvailMB, m.RAMTotalMB)
+	if m.RemoteRAMKnown {
+		fmt.Fprintf(&b, " (local); donor RAM fallback %d MB of %d MB", m.RemoteRAMAvailMB, m.RemoteRAMTotalMB)
+	}
 	if m.RAMLimitKnown {
 		fmt.Fprintf(&b, " (cgroup headroom %d MB)", m.RAMLimitMB)
 	} else {
@@ -182,8 +216,9 @@ func (m memoryBreakdown) Text() string {
 	fmt.Fprintf(&b, "; weights %d MB (GPU %d + CPU %d), KV %d MB (GPU %d + CPU %d) at %d bytes/token (%.0f KB/token)",
 		m.WeightsMB, m.GPUWeightsMB, m.CPUWeightsMB,
 		m.GPUKVMB+m.CPUKVMB, m.GPUKVMB, m.CPUKVMB, m.KVPerToken, float64(m.KVPerToken)/1024.0)
-	fmt.Fprintf(&b, "; usable for KV: VRAM %d MB, RAM %d MB; plan gpu_layers %d/%d, stage %s",
-		m.UsableVRAMMB, m.UsableRAMMB, m.GPULayers, m.TotalLayers, m.Stage)
+	fmt.Fprintf(&b, "; usable for KV: VRAM %d MB, RAM %d MB; plan gpu_layers %d/%d (vram %d, remote_cpu %d, local_cpu %d), stage %s",
+		m.UsableVRAMMB, m.UsableRAMMB, m.GPULayers, m.TotalLayers,
+		m.VRAMGPULayers, m.RemoteCPULayers, m.LocalCPULayers, m.Stage)
 	if m.LayerUnitsNote != "" {
 		fmt.Fprintf(&b, "; %s", m.LayerUnitsNote)
 	}

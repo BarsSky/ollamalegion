@@ -198,7 +198,7 @@ docker logs -f ol-stack-cppworker-gpu   # ищем "RPC: узел … подкл
 | `CPPWORKER_AUTO_OFFLOAD` | `true` / `false` | Другой переключатель (авто-оффлоад), на раскладку не влияет |
 | `CPPWORKER_AUTO_TUNE_NCTX_ON_LOAD` | `true` / `false` | Подгонка контекста под память; считает ёмкость с учётом RPC, но может уменьшить n_ctx |
 | `CPPWORKER_RPC_SERVER_DEVICES` (донор) | `CUDA0,CPU` | Явный список `-d`; пусто = локальные GPU + CPU при IncludeCPU |
-| `CPPWORKER_RPC_SERVER_INCLUDE_CPU` (донор) | `true` / `false` | Отдавать CPU/RAM донора как RPC-устройство (по умолчанию true) |
+| `CPPWORKER_RPC_SERVER_INCLUDE_CPU` (донор) | `true` / `false` | Отдавать CPU/RAM донора как RPC-устройство. R906: RAM донора используется только после VRAM и локальной RAM, а не как обычный GPU-класс |
 | `CPPWORKER_RPC_PEER_HTTP_PORT` (мастер) | `18092` | HTTP-порт донорского worker’а для получения манифеста `rpc-devices`; 0 = не запрашивать |
 | `RPC_PORT` (донор) | `50052` | Публикуемый порт сайдкара |
 
@@ -577,3 +577,30 @@ nctx_reload: окно уже покрывает цель — перезагру�
 [../operations/nctx-reload-wait-serve-r771.ru.md](../operations/nctx-reload-wait-serve-r771.ru.md),
 разбор «логических повторов» —
 [../operations/history-and-repetition.ru.md](../operations/history-and-repetition.ru.md).
+
+## R906: приоритет VRAM → локальная RAM → RAM доноров
+
+R905-архив `diag-685f9cc4c9f0` показал обратную картину: Qwen4 получал 30 из
+35 удалённых слоёв на CPU/RAM доноров, хотя VRAM была свободна. Причина —
+tensor_split считался по свободной памяти всех RPC-устройств, включая CPU/RAM,
+а донорская RAM входила в локальный RAM-бюджет.
+
+Правило R906:
+
+1. GPU-класс (локальные GPU + RPC GPU) получает VRAM-единицы; при полностью
+   VRAM-плане доля RPC CPU-устройств в tensor_split равна нулю.
+2. CPU-остаток сначала помещается в локальную RAM мастера (с учётом mmap-
+   политики и KV-кэша).
+3. Только если локальной RAM не хватает, минимально необходимая часть слоёв
+   уходит в RPC CPU-устройства доноров (их RAM).
+4. Явный `numGpuLayers` (кроме AUTO `-2`) и Pinned-профиль с конкретным
+   `numGpuLayers` не пересчитываются; если VRAM не вмещает запрошенное число,
+   загрузка получает честный отказ с числами.
+5. Донорская RAM больше не входит в `RAMAvail`/`available_ram_mb`; capacity
+   plan отдаёт локальную и донорскую RAM раздельно.
+
+Функции: `memfit.fillTierSplit` (уровни и минимальный remote-остаток),
+`CalculateTensorSplitWithRPCPriority` (доли классов) и
+`Request.GPULayersLocked`. Контракт будущих возможностей модели и
+компенсирования между несколькими моделями — в
+[../plans/2026-12-16-vram-first-tiered-allocation.ru.md](../plans/2026-12-16-vram-first-tiered-allocation.ru.md).

@@ -107,7 +107,9 @@ func handleCapacityPlanR902(w http.ResponseWriter, r *http.Request) {
 		"available_vram_mb":    budget.VRAMFree.MiB(),
 		"total_vram_mb":        budget.VRAMTotal.MiB(),
 		"available_ram_mb":     budget.RAMAvail.MiB(),
+		"ram_local_avail_mb":   budget.RAMAvail.MiB(),
 		"total_ram_mb":         budget.RAMTotal.MiB(),
+		"ram_local_total_mb":   budget.RAMTotal.MiB(),
 		"vram_layout_free_mb":  layout.LayoutFree >> 20,
 		"vram_layout_total_mb": layout.LayoutTotal >> 20,
 		"vram_local_free_mb":   layout.LocalFree >> 20,
@@ -118,6 +120,7 @@ func handleCapacityPlanR902(w http.ResponseWriter, r *http.Request) {
 		"ram_remote_free_mb":   layout.RemoteRAMFree >> 20,
 		"ram_remote_total_mb":  layout.RemoteRAMTotal >> 20,
 		"ram_remote_nodes":     layout.RemoteRAMNodes,
+		"ram_remote_known":     budget.RemoteRAMKnown,
 		"vram_remote_source":   layout.RemoteSource,
 		"vram_known":           budget.VRAMKnown,
 	}

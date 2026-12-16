@@ -120,13 +120,17 @@ func (b *Backend) ResetLoadHistory() {
 
 // Если значение 0/empty — используется llama.cpp default (без override).
 type LoadModelOpts struct {
-	GPULayers     int
-	ContextSize   int
-	BatchSize     int
-	FlashAttnType int
-	NUMA          bool
-	UseMmap       bool
-	TensorSplit   []float32
+	GPULayers int
+	// GPULayersLocked — R906: число GPU-слоёв задано явно (запрос или
+	// Pinned-профиль). Автоматика не меняет его: memfit сохраняет значение,
+	// вплоть до честного отказа при нехватке VRAM.
+	GPULayersLocked bool
+	ContextSize     int
+	BatchSize       int
+	FlashAttnType   int
+	NUMA            bool
+	UseMmap         bool
+	TensorSplit     []float32
 
 	// Extended parameters (для /api/models/load-with-params)
 	NThreads       int    // 0 = auto (use physical cores)
@@ -203,4 +207,14 @@ type LoadModelOpts struct {
 	// список узлов для моста (LoadModelWithOpts). Без явного флага «локальный
 	// вердикт» не отличить от «донора нет».
 	DonorNotNeededR871 bool
+
+	// R906: результат tiered-плана memfit. GPULayers остаётся общим
+	// n_gpu_layers для llama.cpp (VRAM + RPC CPU); VRAMGPULayers — фактический
+	// VRAM-слой, RemoteCPULayers — fallback в RAM доноров. Нужны tensor_split'у:
+	// именно по этим двум числам GPU-устройства получают приоритетную долю, а
+	// RPC CPU-устройства — только остаток. TierPlanSet=false означает, что
+	// метаданных/бюджета нет и работает прежний расчёт.
+	VRAMGPULayers   int
+	RemoteCPULayers int
+	TierPlanSet     bool
 }

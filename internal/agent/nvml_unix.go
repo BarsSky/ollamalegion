@@ -201,6 +201,25 @@ func (a *Agent) collectGPUInfoNVML() GPUInfo {
 	return info
 }
 
+// collectGPUMemoryBusWidthNVML — R908: ширина шины памяти первого GPU в
+// битах. nvidia-smi-ветка не может получить это поле, а без него частота
+// памяти не превращается в сравнимую полосу (GDDR vs HBM). Ошибка/NVML не
+// собран — 0 = «неизвестно».
+func collectGPUMemoryBusWidthNVML() int {
+	if !nvmlAvailable() {
+		return 0
+	}
+	device, ret := nvml.DeviceGetHandleByIndex(0)
+	if ret != nvml.SUCCESS {
+		return 0
+	}
+	width, ret := device.GetMemoryBusWidth()
+	if ret != nvml.SUCCESS {
+		return 0
+	}
+	return int(width)
+}
+
 // collectGPUMetricsNVML - сбор метрик через NVML (Unix/Linux)
 func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 	metrics := types.GPUMetrics{}
@@ -221,6 +240,13 @@ func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 	if ret != nvml.SUCCESS {
 		fmt.Printf("[NVML] Failed to get device handle: %v\n", ret)
 		return metrics
+	}
+	metrics.Count = count
+	if name, nret := device.GetName(); nret == nvml.SUCCESS {
+		metrics.Model = name
+	}
+	if width, wret := device.GetMemoryBusWidth(); wret == nvml.SUCCESS {
+		metrics.MemoryBusWidthBits = int(width)
 	}
 
 	// Utilization GPU (%)

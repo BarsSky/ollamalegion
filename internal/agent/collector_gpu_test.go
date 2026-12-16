@@ -274,6 +274,7 @@ func TestParseNvidiaSmiOutput(t *testing.T) {
 	assert.Equal(t, 350, m.PowerLimit)
 	assert.Equal(t, 1800, m.GPUClock)
 	assert.Equal(t, 9500, m.MemClock)
+	assert.Equal(t, "NVIDIA GeForce RTX 3090", m.Model, "R908: имя GPU нужно для показа/калибровки")
 
 	// Пустой ввод — пустые метрики без паники.
 	//
@@ -304,6 +305,7 @@ func TestParseNvidiaSmiOutput(t *testing.T) {
 	assert.Equal(t, 0, m.PowerLimit)
 	assert.Equal(t, 210, m.GPUClock)
 	assert.Equal(t, 405, m.MemClock)
+	assert.Equal(t, "Tesla T4", m.Model)
 }
 
 // TestCountGPUs — проверка подсчёта GPU из вывода nvidia-smi.
@@ -325,4 +327,3 @@ func TestParseGPUMModels(t *testing.T) {
 	models = parseGPUMModels("0, GPU0\n1, GPU1")
 	assert.Equal(t, []string{"GPU0", "GPU1"}, models)
 }
-

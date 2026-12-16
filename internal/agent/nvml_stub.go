@@ -39,6 +39,9 @@ func (a *Agent) collectGPUInfoNVML() GPUInfo {
 	return GPUInfo{Count: 0, Models: []string{}}
 }
 
+// collectGPUMemoryBusWidthNVML — R908: без тега nvml ширина шины недоступна.
+func collectGPUMemoryBusWidthNVML() int { return 0 }
+
 // collectGPUMetricsNVML - сбор метрик через NVML (stub для сборки без NVML)
 func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {
 	fmt.Println("[NVML] Disabled - returning empty metrics")

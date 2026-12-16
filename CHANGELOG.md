@@ -1,3 +1,43 @@
+## [Unreleased — R908: оценка потенциала и уровня бэкенда, 2026-12-16]
+
+**ДОБАВЛЕНО.**
+- `internal/backendpotential` — чистая формула v1 «потенциал бэкенда»:
+  VRAM (40), RAM (15), скорость памяти (20), GPU (15), CPU (10). Уровни
+  `S/A/B/C/D`, `confidence` как полнота входных данных. Оценка локальная:
+  донорская память и RPC-узлы не учитываются, текущая загрузка/температура
+  тоже. Это пока только отображение, в маршрутизации не участвует.
+- `types.BackendPotential` и поле `potential` в `BackendMetrics`. Оно отдаётся
+  в `/api/v1/cluster`, `/api/v1/backends` (для записей с метриками) и
+  `/api/v1/backends/{id}`.
+- `GPUMetrics`: `model`, `count`, `memoryBusWidthBits`. Агент получает ширину
+  шины через NVML (nvidia-smi такого поля не отдаёт), а модель и число GPU —
+  из nvidia-smi/NVML. Без ширины шины компонент скорости памяти честно
+  помечается `known=false`, а не угадывается.
+- WebUI: `webui/js/modules/backend-potential.js` и
+  `webui/css/backend-potential.css`. Компактный бейдж (кольцо score + буква
+  уровня) в таблице дашборда, на странице «Бэкенды» и в Monitor; в раскрытой
+  строке страницы «Бэкенды» — карточка с разложением по компонентам.
+  Локализация RU/EN.
+- Документация: `docs/architecture/backend-potential.ru.md` и `.md` — разбор
+  факторов генерации, формула, примеры, ограничения, план калибровки и
+  будущего применения для размещения (тяжёлые модели на уровень выше, мастер
+  не слабее донора).
+- Тесты: `internal/backendpotential/potential_test.go`,
+  `webui/tests/backend-potential-r908.test.js`, проверки сохранения новых
+  GPU-полей в `internal/agent`.
+
+**ИЗМЕНЕНИЯ ПОВЕДЕНИЯ.** В GET `/api/v1/backends` добавляется поле
+`potential`; существующие поля не переименованы. Маршрутизация, `memfit` и
+R906/R907 не изменены.
+
+**ЗАПУСК.**
+
+```powershell
+go test ./internal/backendpotential
+go test -tags llama_stub ./internal/agent ./internal/balancer ./internal/api
+node webui/tests/backend-potential-r908.test.js
+```
+
 ## [Unreleased — R907: сценарный memory-стенд балансера, 2026-12-16]
 
 **ДОБАВЛЕНО.**

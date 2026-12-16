@@ -109,6 +109,10 @@ func parseNvidiaSmiOutput(output string) types.GPUMetrics {
 	parts := strings.Split(line, ",")
 
 	if len(parts) >= 11 {
+		// R908: имя модели — только для показа/будущей калибровки, числовые
+		// индексы ниже не меняются.
+		metrics.Model = strings.TrimSpace(parts[1])
+
 		// Usage percent
 		if val, err := strconv.ParseFloat(strings.TrimSpace(parts[2]), 64); err == nil {
 			metrics.UsagePercent = val

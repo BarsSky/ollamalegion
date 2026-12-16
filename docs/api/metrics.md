@@ -31,8 +31,16 @@ The agent collects **all available data** from the Ollama server and the host, f
 | `powerLimit` | int | W | NVML | ❌ | Power limit (TDP) |
 | `gpuClock` | int | MHz | NVML | ❌ | GPU frequency |
 | `memClock` | int | MHz | NVML | ❌ | Memory frequency |
+| `model` | string | - | nvidia-smi / NVML | Potential card | R908: GPU model name |
+| `count` | int | units | nvidia-smi / NVML | Potential card | R908: number of physical GPUs |
+| `memoryBusWidthBits` | int | bits | NVML (`DeviceGetMemoryBusWidth`) | Potential card | R908: memory bus width; nvidia-smi does not expose this field |
 
-> **Note:** `powerLimit`, `gpuClock`, `memClock` are collected by the agent but **not displayed in the WebUI**.
+> **Note:** `powerLimit`, `gpuClock`, `memClock` are not printed as separate
+> columns, but since R908 they take part in the potential score (`gpuClock` and
+> `memClock` together with `memoryBusWidthBits`). `model` and `count` are shown
+> in the potential tooltip/card.
+>
+> Full formula and limits: [`../architecture/backend-potential.md`](../architecture/backend-potential.md).
 
 ---
 

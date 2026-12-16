@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"ollama-loadbalancer/internal/backendpotential"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -369,6 +370,13 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			}
 		}
 		backendState.mu.Unlock()
+
+		// R908: оценка локального аппаратного потенциала. Считается в конце,
+		// когда уже сведены agent-метрики и llama.cpp-срез, но НЕ читает
+		// RPC-поля и не влияет на выбор бэкенда. Узлы без данных получают
+		// known=false — это «нечего оценивать», а не «ноль».
+		potential := backendpotential.Evaluate(metrics)
+		metrics.Potential = &potential
 
 		state.Backends = append(state.Backends, metrics)
 	}

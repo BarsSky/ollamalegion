@@ -140,6 +140,12 @@ func (a *Agent) collectGPUMetrics() types.GPUMetrics {
 		markGPUAvailable()
 	}
 
+	// R908: число GPU и ширина шины памяти. nvidia-smi не умеет
+	// memory.bus_width, поэтому шину добираем через NVML (если агент собран с
+	// тегом nvml); без неё потенциал не будет выдумывать полосу памяти.
+	metrics.Count = countGPUs(output)
+	metrics.MemoryBusWidthBits = collectGPUMemoryBusWidthNVML()
+
 	// Физические идентификаторы карт: по ним балансер понимает, что два бэкенда
 	// на одной машине видят ОДНУ видеокарту, и не складывает её память дважды
 	// (R-Image follow-up, 2026-10-07). Ошибка здесь не критична: пустой срез

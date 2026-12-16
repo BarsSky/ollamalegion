@@ -14,10 +14,12 @@
   <link rel="stylesheet" href="css/base.css?v=R425">
   <link rel="stylesheet" href="css/monitor-app.css?v=R425">
   <link rel="stylesheet" href="css/monitor.css?v=R425">
+  <!-- R908: бейдж оценки потенциала бэкенда в таблице Monitor. -->
+  <link rel="stylesheet" href="css/backend-potential.css?v=R908">
   <!-- R232: стили демо-режима (активны только при body.demo-mode) -->
   <link rel="stylesheet" href="css/demo.css?v=R425">
-  <script src="js/i18n/ru.js?v=R708"></script>
-  <script src="js/i18n/en.js?v=R708"></script>
+  <script src="js/i18n/ru.js?v=R908"></script>
+  <script src="js/i18n/en.js?v=R908"></script>
   <script src="js/i18n/index.js?v=R425"></script>
   <script src="js/monitor/backend-type-badges.js?v=R425"></script>
   <!-- R59.3 (2026-09-03): WEBUI_CONFIG содержит API_TOKEN, инжектированный
@@ -757,6 +759,8 @@
        execute in document order, and config.js (defer) runs before
        init.js (defer) before any api() call. -->
   <script defer src="js/modules/utils.js?v=R425"></script>
+  <!-- R908: бейдж потенциала; грузится до ui-renderer.js. -->
+  <script defer src="js/modules/backend-potential.js?v=R908"></script>
   <!-- R104 (S6 плана 2026-10-07): карточка логических бэкендов (групп). -->
   <script defer src="js/modules/monitor-groups.js?v=R425"></script>
   <script defer src="js/modules/monitor-charts.js?v=R425"></script>
@@ -784,7 +788,7 @@
   <!-- R829 (2026-12-03): ?v поднят — иначе браузер держит старый файл и ложный
        баннер «троттлинг (gpu_idle) при 52 °C» остаётся на экране. -->
   <script defer src="js/monitor/ui-renderer-panels.js?v=R829"></script>
-  <script defer src="js/monitor/ui-renderer.js?v=R829"></script>
+  <script defer src="js/monitor/ui-renderer.js?v=R908"></script>
   <script defer src="js/monitor/sparkline.js?v=R425"></script>
   <script defer src="js/monitor/canvas-topology.js?v=R425"></script>
   <script defer src="js/monitor/canvas-conveyor.js?v=R425"></script>

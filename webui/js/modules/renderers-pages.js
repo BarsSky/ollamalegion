@@ -66,7 +66,15 @@
             // (без агента) в этой колонке стояло «01.01.1, 02:30:17».
             const lastContact = Utils.formatDate(b.lastAgentContact);
             const maxModels = b.runtimeMaxModels || b.maxModels || b.ollama?.maxModels || '-';
-            const detailsHtml = renderOllamaParams(b) + donorDetailHtml(b, backends);
+            // R908: оценка потенциала рисуется до параметров загрузки, чтобы
+            // оператор сначала видел уровень узла, а затем его runtime-детали.
+            const potentialBadge = window.BackendPotential
+                ? window.BackendPotential.badgeHtml(b, { compact: true })
+                : '';
+            const potentialDetail = window.BackendPotential
+                ? window.BackendPotential.detailHtml(b)
+                : '';
+            const detailsHtml = potentialDetail + renderOllamaParams(b) + donorDetailHtml(b, backends);
             const rowId = 'be-row-' + idx;
             const safeId = escapeHtml(b.id);
             // R-Image (2026-10-02): у image-бэкенда порт воркера - imagePort.
@@ -141,7 +149,7 @@
 
             return `
                 <tr class="be-main-row" data-expand="${rowId}" style="cursor:pointer;">
-                    <td><div class="backend-id-cell"><span class="backend-id-name">${escapeHtml(b.id)}</span><div class="backend-id-badges">${getBackendTypeBadge(b)} <span class="be-expand-icon">▶</span></div></div></td>
+                    <td><div class="backend-id-cell"><span class="backend-id-name">${escapeHtml(b.id)}</span><div class="backend-id-badges">${potentialBadge} ${getBackendTypeBadge(b)} <span class="be-expand-icon">▶</span></div></div></td>
                     <td>${escapeHtml(b.name || b.id)}</td>
                     <td>${escapeHtml(b.host)}</td>
                     <td>${portHtml}</td>

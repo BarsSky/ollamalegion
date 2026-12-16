@@ -46,6 +46,7 @@
 |---|---|---|---|
 | **Request lifecycle** | [RU](architecture/request-lifecycle.ru.md) | [EN](architecture/request-lifecycle.md) | Window, finish reasons, usage, refusal registry. |
 | **Balancing and sessions** | [RU](architecture/balancing-guide.ru.md) | [EN](architecture/balancing-guide.md) | Scoring, backend choice, session binding. |
+| **Backend potential** | [RU](architecture/backend-potential.ru.md) | [EN](architecture/backend-potential.md) | S/A/B/C/D hardware level, v1 formula, limits, calibration plan. |
 | **RPC coordinator** | [RU](architecture/rpc-coordinator.ru.md) | [EN](architecture/rpc-coordinator.md) | Roles, state, RPC output limits. |
 | **RPC layout rules** | [RU](architecture/rpc-layout-rules.ru.md) | [EN](architecture/rpc-layout-rules.md) | One commit, architecture, explicit master-donor bindings. |
 | **Layer sharding** | [RU](architecture/layer-sharding.ru.md) | [EN](architecture/layer-sharding.md) | Layers across backends, containers, parameters. |

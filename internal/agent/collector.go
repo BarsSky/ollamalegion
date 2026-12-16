@@ -1002,6 +1002,19 @@ func mergeGPUMetrics(primary, local types.GPUMetrics) types.GPUMetrics {
 		merged.PCIELinkWidth = local.PCIELinkWidth
 	}
 
+	// R908: имя/число GPU и ширина шины памяти. Как и R495-поля, переносим
+	// ВНЕ localUsable: даже если локальный опрос не дал температуры/частот,
+	// шина и модель могут быть известны, и терять их молча нельзя.
+	if local.Model != "" {
+		merged.Model = local.Model
+	}
+	if local.Count > 0 {
+		merged.Count = local.Count
+	}
+	if local.MemoryBusWidthBits > 0 {
+		merged.MemoryBusWidthBits = local.MemoryBusWidthBits
+	}
+
 	if localUsable {
 		merged.UsagePercent = local.UsagePercent
 		merged.Temperature = local.Temperature
@@ -1056,6 +1069,13 @@ func mapLlamaGPUMetricsWithUUIDs(gpus []LlamaGPUInfo, uuids []string) types.GPUM
 		}
 		usedVRAM += uint64(g.VRAMTotalMB - free)
 	}
+	model := ""
+	for _, g := range gpus {
+		if name := strings.TrimSpace(g.Name); name != "" {
+			model = name
+			break
+		}
+	}
 	return types.GPUMetrics{
 		UsagePercent: 0, // llama.cpp не даёт процент загрузки GPU
 		MemoryTotal:  totalVRAM,
@@ -1066,6 +1086,8 @@ func mapLlamaGPUMetricsWithUUIDs(gpus []LlamaGPUInfo, uuids []string) types.GPUM
 		PowerLimit:   0,
 		GPUClock:     0,
 		MemClock:     0,
+		Model:        model,
+		Count:        len(gpus),
 		UUIDs:        uuids,
 	}
 }

@@ -46,6 +46,10 @@ func localProbe() types.GPUMetrics {
 		GPUClock:     1755,
 		MemClock:     6801,
 		UUIDs:        []string{"GPU-6f8d5f3b-1dde-cbcf-8c26-4a1d0dbead34"},
+		// R908: аппаратные признаки для потенциала.
+		Model:              "NVIDIA GeForce RTX 3070",
+		Count:              1,
+		MemoryBusWidthBits: 256,
 	}
 }
 
@@ -59,6 +63,10 @@ func TestMergeGPUMetrics_FillsWhatEngineDoesNotKnow(t *testing.T) {
 	assert.Equal(t, float64(1), got.UsagePercent, "загрузка GPU должна прийти от nvidia-smi")
 	assert.Equal(t, 51, got.PowerUsage)
 	assert.Equal(t, 220, got.PowerLimit)
+	// R908: модель/количество/шина памяти не теряются при слиянии с движком.
+	assert.Equal(t, "NVIDIA GeForce RTX 3070", got.Model)
+	assert.Equal(t, 1, got.Count)
+	assert.Equal(t, 256, got.MemoryBusWidthBits)
 }
 
 // TestMergeGPUMetrics_LocalVRAMWinsOverStaleEngine — ГЛАВНЫЙ сценарий жалобы

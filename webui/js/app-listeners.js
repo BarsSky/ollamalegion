@@ -166,6 +166,11 @@
             'gpu.memoryUsed': x.gpu && x.gpu.memoryUsed,
             'system.cpuUsagePercent': x.system && x.system.cpuUsagePercent,
             'system.memoryUsed': x.system && x.system.memoryUsed,
+            // R908: уровень/score потенциала меняется редко, но если агент
+            // прислал шину/модель GPU, бейдж обязан обновиться без перезагрузки.
+            'potential.level': x.potential && x.potential.level,
+            'potential.score': x.potential && x.potential.score,
+            'potential.confidence': x.potential && x.potential.confidence,
             'prediction.secondsToCritical': x.prediction && x.prediction.secondsToCritical
         })).sort(function(m, n) { return m.id.localeCompare(n.id); }));
         return normalize(a) === normalize(b);

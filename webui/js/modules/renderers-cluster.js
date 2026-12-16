@@ -686,9 +686,15 @@
             }
             _predCache[b.id] = { class: predClass, text: predText };
 
+            // R908: компактный бейдж уровня рядом с ID. Полная расшифровка —
+            // в title; развёрнутая карточка есть на странице «Бэкенды».
+            const potentialBadge = window.BackendPotential
+                ? window.BackendPotential.badgeHtml(b, { compact: true })
+                : '';
+
             return `
                 <tr>
-                    <td><div class="backend-id-cell"><span class="backend-id-name">${escapeHtml(b.id)}</span><div class="backend-id-badges">${getBackendTypeBadge(b)} ${getBackendModeBadge(b)}</div></div></td>
+                    <td><div class="backend-id-cell"><span class="backend-id-name">${escapeHtml(b.id)}</span><div class="backend-id-badges">${potentialBadge} ${getBackendTypeBadge(b)} ${getBackendModeBadge(b)}</div></div></td>
                     <td>${statusBadge(b.status)}${donorBadgeHtml(b, backends)}</td>
                     <td>${escapeHtml(gpuUsage)}${gpuHidden}</td>
                     <td>${escapeHtml(vramPercent)}</td>

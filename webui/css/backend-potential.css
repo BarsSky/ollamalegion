@@ -1,0 +1,302 @@
+/*
+ * backend-potential.css - R908 (2026-12-16): визуализация оценки потенциала
+ * бэкенда (уровень S/A/B/C/D + score).
+ *
+ * Цвет уровня задаётся одним --bp-color; остальные оттенки выводятся через
+ * color-mix, поэтому бейдж и развёрнутая карточка автоматически следуют
+ * светлой/тёмной теме. Числа (кольцо score, полоса компонента) приходят из
+ * data/potential и не являются декорацией: ширина всегда равна доле баллов.
+ */
+
+.bp-badge {
+    --bp-color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px 2px 2px;
+    border: 1px solid color-mix(in srgb, var(--bp-color) 38%, var(--border));
+    border-radius: var(--radius-full);
+    background: linear-gradient(135deg,
+        color-mix(in srgb, var(--bp-color) 14%, var(--bg-card)),
+        var(--bg-card));
+    color: var(--text-primary);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    line-height: 1;
+    vertical-align: middle;
+    white-space: nowrap;
+    box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+
+.bp-badge-compact {
+    padding-right: 8px;
+}
+
+.bp-level-s { --bp-color: var(--warning); }
+.bp-level-a { --bp-color: var(--accent); }
+.bp-level-b { --bp-color: var(--success); }
+.bp-level-c { --bp-color: var(--text-muted); }
+.bp-level-d { --bp-color: var(--danger); }
+.bp-level-none { --bp-color: var(--text-muted); }
+
+.bp-gauge {
+    --bp-pct: calc(var(--bp-score, 0) * 1%);
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    padding: 2px;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    background: conic-gradient(var(--bp-color) var(--bp-pct),
+        color-mix(in srgb, var(--bp-color) 16%, transparent) 0);
+}
+
+.bp-gauge-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--bg-card);
+}
+
+.bp-gauge-letter {
+    color: var(--bp-color);
+    font-size: var(--font-size-xs);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0;
+}
+
+.bp-badge-score {
+    color: var(--text-primary);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.bp-badge-label {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    line-height: 1;
+}
+
+/* Развёрнутая карточка в раскрытой строке страницы «Бэкенды». */
+.bp-detail {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--bp-color) 30%, var(--border));
+    border-radius: var(--radius-md);
+    background: linear-gradient(135deg,
+        color-mix(in srgb, var(--bp-color) 9%, var(--bg-card)),
+        var(--bg-card));
+}
+
+.bp-detail-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.bp-detail-gauge {
+    --bp-pct: calc(var(--bp-score, 0) * 1%);
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+    padding: 4px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: conic-gradient(var(--bp-color) var(--bp-pct),
+        color-mix(in srgb, var(--bp-color) 15%, transparent) 0);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--bp-color) 18%, transparent);
+}
+
+.bp-detail-gauge-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--bg-card);
+}
+
+.bp-detail-gauge-letter {
+    color: var(--bp-color);
+    font-size: var(--font-size-lg);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.bp-detail-copy {
+    min-width: 0;
+}
+
+.bp-detail-title {
+    color: var(--text-primary);
+    font-size: var(--font-size-base);
+    font-weight: 700;
+    line-height: 1.25;
+    margin-bottom: 4px;
+}
+
+.bp-detail-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.bp-detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+}
+
+.bp-detail-score {
+    color: var(--text-primary);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.bp-detail-sep {
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    opacity: 0.65;
+}
+
+.bp-detail-confidence.is-low {
+    color: var(--warning);
+}
+
+.bp-detail-caption {
+    margin-top: 4px;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.bp-components {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: var(--space-3) var(--space-4);
+}
+
+.bp-component {
+    min-width: 0;
+}
+
+.bp-component-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: 4px;
+}
+
+.bp-component-label {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+.bp-component-value {
+    color: var(--text-primary);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.bp-bar {
+    height: 5px;
+    overflow: hidden;
+    border-radius: var(--radius-full);
+    background: color-mix(in srgb, var(--bp-color) 14%, var(--bg-secondary));
+}
+
+.bp-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg,
+        color-mix(in srgb, var(--bp-color) 55%, transparent),
+        var(--bp-color));
+}
+
+.bp-component-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-top: 3px;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    line-height: 1.3;
+}
+
+.bp-component-points {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.bp-component-unknown .bp-component-value {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.bp-component-unknown .bp-bar {
+    opacity: 0.55;
+}
+
+.bp-detail.bp-level-none {
+    --bp-color: var(--text-muted);
+}
+
+.bp-detail-note {
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+    border-top: 1px solid color-mix(in srgb, var(--bp-color) 16%, var(--border));
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    line-height: 1.45;
+}
+
+.bp-badge:hover {
+    border-color: color-mix(in srgb, var(--bp-color) 60%, var(--border));
+}
+
+@media (max-width: 900px) {
+    .bp-badge-label {
+        display: none;
+    }
+    .bp-detail-gauge {
+        width: 44px;
+        height: 44px;
+        flex-basis: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bp-badge {
+        transition: none;
+    }
+}

@@ -51,6 +51,11 @@ type BackendMetrics struct {
 	// ни состояния (у текстовых они лежат в Ollama/LlamaCpp).
 	Image *ImageBackendMetrics `json:"image,omitempty"`
 
+	// R908: производная оценка локального аппаратного потенциала. nil у
+	// метрик, которые ещё не проходили через GetClusterState/агрегацию
+	// (например, сырой push агента), — WebUI обязан переживать отсутствие.
+	Potential *BackendPotential `json:"potential,omitempty"`
+
 	// GPU метрики
 	GPU GPUMetrics `json:"gpu"`
 
@@ -197,6 +202,30 @@ type GPUMetrics struct {
 	PowerLimit   int     `json:"powerLimit"`   // Лимит мощности (W)
 	GPUClock     int     `json:"gpuClock"`     // Частота GPU (MHz)
 	MemClock     int     `json:"memClock"`     // Частота памяти (MHz)
+
+	// R908: ключевые аппаратные признаки для оценки потенциала бэкенда.
+	//
+	// Model — имя модели GPU (nvidia-smi name / NVML GetName), например
+	// "NVIDIA A10". Нужно только для показа оператору и для будущей
+	// калибровки; в v1 расчёт потенциала опирается на числовые поля.
+	Model string `json:"model,omitempty"`
+
+	// Count — число физических GPU, от которых собраны эти метрики.
+	// 0 = неизвестно. Два бэкенда на одной карте присылают одинаковый UUID,
+	// поэтому Count здесь не заменяет UUID-дедупликацию: это именно число
+	// устройств на узле.
+	Count int `json:"count,omitempty"`
+
+	// MemoryBusWidthBits — ширина шины памяти одного GPU в битах (NVML
+	// DeviceGetMemoryBusWidth). Вместе с MemClock даёт теоретическую полосу
+	// памяти: MemClock(MHz) × 2 × ширина(бит) / 8 / 1000 (ГБ/с).
+	//
+	// ЗАЧЕМ ОТДЕЛЬНОЕ ПОЛЕ. Частота памяти сама по себе не сравнима между
+	// GDDR и HBM: у HBM она ниже при кратно большей полосе. nvidia-smi поле
+	// memory.bus_width не отдаёт, поэтому в nvidia-smi-ветке агент добирает
+	// его из NVML. 0 = неизвестно; тогда компонент скорости памяти в
+	// потенциале не оценивается, а confidence снижается (см. R908).
+	MemoryBusWidthBits int `json:"memoryBusWidthBits,omitempty"`
 
 	// UUIDs — ФИЗИЧЕСКИЕ идентификаторы карт этой машины
 	// (nvidia-smi --query-gpu=uuid, например "GPU-6f8d5f3b-…").

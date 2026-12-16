@@ -50,6 +50,10 @@ func (a *Agent) collectGPUInfoNVML() GPUInfo {
 	return getGPUInfo()
 }
 
+// collectGPUMemoryBusWidthNVML — R908: на Windows go-nvml недоступен, шину
+// памяти через nvidia-smi получить нельзя. 0 = «неизвестно».
+func collectGPUMemoryBusWidthNVML() int { return 0 }
+
 // collectGPUMetricsNVML - сбор метрик через NVML (Windows fallback)
 // Использует nvidia-smi; при недоступности возвращает пустые метрики.
 func (a *Agent) collectGPUMetricsNVML() types.GPUMetrics {

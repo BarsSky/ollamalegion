@@ -31,8 +31,16 @@
 | `powerLimit` | int | W | NVML | ❌ | Лимит мощности (TDP) |
 | `gpuClock` | int | MHz | NVML | ❌ | Частота GPU |
 | `memClock` | int | MHz | NVML | ❌ | Частота памяти |
+| `model` | string | — | nvidia-smi / NVML | Карточка потенциала | R908: имя модели GPU |
+| `count` | int | шт | nvidia-smi / NVML | Карточка потенциала | R908: число физических GPU |
+| `memoryBusWidthBits` | int | бит | NVML (`DeviceGetMemoryBusWidth`) | Карточка потенциала | R908: ширина шины памяти; nvidia-smi это поле не отдаёт |
 
-> **Примечание:** `powerLimit`, `gpuClock`, `memClock` собираются агентом, но **не отображаются в WebUI**.
+> **Примечание:** `powerLimit`, `gpuClock`, `memClock` не выводятся отдельными
+> колонками, но с R908 участвуют в расчёте потенциала (`gpuClock` и
+> `memClock` вместе с `memoryBusWidthBits`). `model` и `count` показываются в
+> подсказке/карточке потенциала.
+>
+> Подробная формула и границы: [`../architecture/backend-potential.ru.md`](../architecture/backend-potential.ru.md).
 
 ---
 

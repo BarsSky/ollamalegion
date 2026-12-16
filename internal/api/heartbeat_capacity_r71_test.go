@@ -148,6 +148,10 @@ func TestHeartbeatR71_DoesNotWriteCapacityAndServesNodeCapacity_BackendScoped(t 
 
 // Раньше heartbeat создавал runtime-лимит с нуля (у бэкенда без лимитов).
 func TestHeartbeatR71_DoesNotCreateRuntimeLimit(t *testing.T) {
+	// Проверяем именно правило heartbeat (не создаёт runtime-лимит), поэтому
+	// временно выключаем независимый слой capacity-from-model-slots: без
+	// загруженных слотов R117 намеренно отдаёт 1, а не статический max.
+	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "false")
 	backend := nodeOwnedBackend()
 	backend.RuntimeMaxConcurrentRequests = 0
 	backend.RuntimeCapacityFromNode = false

@@ -1,3 +1,28 @@
+## [Unreleased — R905: параллельность по фактическим слотам включена, ожидание роста окна без ложных 503, 2026-12-16]
+
+**ИСПРАВЛЕНО.**
+- **R869 + capacity from model slots:** при `LB_CAPACITY_FROM_MODEL_SLOTS=true`
+  модель с одним слотом (capacity=1) детерминированно давала одному из трёх
+  одновременных клиентов `503 context_growth_pending`: первый запрос запускал
+  single-flight перезагрузку окна, а остальные видели `reloadPending=true` и
+  классифицировались как отказ. Теперь вердикт различает `Grow` (запустить
+  рост) и `WaitReload` (ждать уже идущую перезагрузку); оба идут через
+  `serveAfterGrowthWaitR869` и обслуживают тот же запрос. Исправлены legacy- и
+  unified-решение, pre-admission Ollama-поверхности и transport-preflight.
+  Проверено с фактическим capacity: один слот и два слота — все три клиента
+  получают 200, рост ровно один.
+- **`LB_CAPACITY_FROM_MODEL_SLOTS`** теперь включён по умолчанию: смешение
+  бэкендов с `parallel=1` и `parallel=N` — штатная ситуация, а вместимость
+  каждого узла считается по его фактическим слотам. Явный `false` сохраняет
+  прежнее правило runtime/static capacity. Документация, compose default и
+  тесты обновлены; тесты, проверявшие только статическое правило, теперь
+  отключают слоты явно или задают фактические слоты модели.
+
+**ПРОВЕРЕНО.** Полный `go test -tags llama_stub ./...` — зелёный; отдельный
+регресс `TestR902_ConcurrentGrowthWithModelSlotsCapacity` (slots=1 и slots=2) и
+`TestR902_ReloadPendingWaitsInsteadOfDefer` (streaming/non-streaming,
+legacy/unified).
+
 ## [Unreleased — R904: зелёный полный прогон тестов и проверка upstream llama.cpp, 2026-12-16]
 
 **ИСПРАВЛЕНО (падавшие тесты).**
@@ -23,9 +48,9 @@
   при ошибке (запрос больше не зависает и не держит слот), учитывает n_predict
   клиента вместо hard-cap 4096; холодная загрузка без `num_ctx` берёт load hint
   профиля; R793 не приписывает `done_reason=length` нехватке `max_tokens`, если
-  цифры этого не подтверждают. `LB_CAPACITY_FROM_MODEL_SLOTS` остаётся opt-in:
-  для Qwen4 с `parallel=2` его нужно явно включить, иначе admission пропускает
-  один слот.
+  цифры этого не подтверждают. На момент R904 `LB_CAPACITY_FROM_MODEL_SLOTS`
+  оставался opt-in; причина (гонка ожидания роста окна при capacity=1) снята в
+  R905, флаг включён по умолчанию.
 - Полный `go test -tags llama_stub ./...` и `npm run test:webui` (194/194)
   зелёные; `check-image-tags.ps1 -EnvFile .env.example` - OK; оба compose-файла
   UniMate проходят `docker compose config`.

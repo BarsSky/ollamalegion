@@ -20,6 +20,9 @@ import (
 // кластерный ответ отдаёт оба числа: effectiveMaxConcurrentRequests (то, что
 // реально применяет резолвер) и runtimeModelSlots (факт от воркера).
 func TestClusterState_CapacityAdvisoryFields_R83fix(t *testing.T) {
+	// Явный false нужен, чтобы проверить именно баннер «потенциал не раскрыт»:
+	// по умолчанию (R902-fix) слоты модели уже используются.
+	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "false")
 	p := newProxyWithCleanup(t, &types.LoadBalancerConfig{
 		LoadBalancer: types.LoadBalancerSettings{
 			Host: "localhost", Port: 8080, APIPort: 8081,

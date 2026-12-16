@@ -129,7 +129,8 @@ func TestR479_RejectionsKnowLoadThreshold(t *testing.T) {
 	p := r460Proxy()
 	loaded := []types.LlamaCppModel{{Name: r460Model, ContextLength: 65536}}
 	p.backends["loaded"] = &BackendState{Backend: &types.Backend{
-		ID: "loaded", MaxConcurrentReqs: 10, Status: types.StatusHealthy, Type: types.BackendTypeLlamaCpp,
+		ID: "loaded", MaxConcurrentReqs: 10, RuntimeModelSlots: 10,
+		Status: types.StatusHealthy, Type: types.BackendTypeLlamaCpp,
 	}}
 	p.backends["loaded"].ActiveReqs = 9 // 90% при пороге 80%: слот есть, но не берём
 	p.metricsMgr.llamaMetrics["loaded"] = &types.LlamaCppMetrics{LoadedModels: loaded}

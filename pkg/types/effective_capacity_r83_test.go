@@ -69,11 +69,26 @@ func TestBackend_EffectiveMaxConcurrentRequests_NilSafe(t *testing.T) {
 	}
 }
 
-// TestBackend_CapacityFromSlots_OptIn — учёт слотов модели выключен по умолчанию и
-// включается переменной окружения. Это защищает уже проверенные пути
-// (admission-очередь, слот-менеджер, выбор бэкенда) от смены поведения при
-// обновлении: пока оператор не включил флаг, всё работает как раньше.
-func TestBackend_CapacityFromSlots_OptIn(t *testing.T) {
+// TestBackend_CapacityFromSlots_MixedBackends — R902-fix: слоты считаются
+// независимо для каждого бэкенда. Узел с parallel=1 не получает вместимость
+// соседнего узла с parallel=2 (и наоборот), поэтому смешанный кластер безопасен.
+func TestBackend_CapacityFromSlots_MixedBackends(t *testing.T) {
+	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "")
+	t.Setenv("CPPWORKER_CAPACITY_FROM_SLOTS", "")
+	one := &Backend{MaxConcurrentReqs: 4, RuntimeModelSlots: 1}
+	two := &Backend{MaxConcurrentReqs: 4, RuntimeModelSlots: 2}
+	if got := one.EffectiveMaxConcurrentRequests(); got != 1 {
+		t.Errorf("бэкенд с parallel=1: effective = %d, want 1", got)
+	}
+	if got := two.EffectiveMaxConcurrentRequests(); got != 2 {
+		t.Errorf("бэкенд с parallel=2: effective = %d, want 2", got)
+	}
+}
+
+// TestBackend_CapacityFromSlots_DefaultOn — R902-fix: фактические слоты модели
+// учитываются по умолчанию (смешение backend с parallel=1 и parallel=N — норма).
+// Явный false возвращает статическую вместимость.
+func TestBackend_CapacityFromSlots_DefaultOn(t *testing.T) {
 	b := &Backend{
 		MaxConcurrentReqs: 1,
 		RuntimeModelSlots: 3, // cppworker сообщил три слота
@@ -81,12 +96,17 @@ func TestBackend_CapacityFromSlots_OptIn(t *testing.T) {
 
 	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "")
 	t.Setenv("CPPWORKER_CAPACITY_FROM_SLOTS", "")
+	if got := b.EffectiveMaxConcurrentRequests(); got != 3 {
+		t.Errorf("по умолчанию effective = %d, want 3 (слоты модели)", got)
+	}
+
+	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "false")
 	if got := b.EffectiveMaxConcurrentRequests(); got != 1 {
-		t.Errorf("при выключенном флаге effective = %d, want 1 (прежнее поведение)", got)
+		t.Errorf("при явном false effective = %d, want 1 (прежнее поведение)", got)
 	}
 
 	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "true")
 	if got := b.EffectiveMaxConcurrentRequests(); got != 3 {
-		t.Errorf("при включённом флаге effective = %d, want 3 (слоты модели)", got)
+		t.Errorf("при true effective = %d, want 3 (слоты модели)", got)
 	}
 }

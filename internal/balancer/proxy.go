@@ -1243,8 +1243,9 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		if guardBackend != "" {
 			v := p.growthVerdictR301(RequestIDFromContext(r.Context()), guardBackend, model, parsed.RawBody, path, parsed.Stream)
 			switch {
-			case v.Grow:
-				// R385/R869: окно можно поднять. Запускаем рост и ЖДЁМ его — так
+			case v.Grow, v.WaitReload:
+				// R385/R869: окно можно поднять (Grow) или уже поднимается
+				// (WaitReload). Запускаем рост при необходимости и ЖДЁМ его — так
 				// же, как транспорт llama.cpp-пути (serveAfterGrowthWaitR869).
 				//
 				// ЖИВОЙ ДЕФЕКТ (A10-126, нативная поверхность Ollama). Здесь стоял

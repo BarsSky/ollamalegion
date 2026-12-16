@@ -252,7 +252,7 @@ services:
       # Backend capacity = the ACTUAL number of model slots (cppworker reports
       # max_slots in /api/models), so the balancer admits as many parallel requests
       # as the loaded model has slots instead of serialising them.
-      - LB_CAPACITY_FROM_MODEL_SLOTS=${LB_CAPACITY_FROM_MODEL_SLOTS:-false}
+      - LB_CAPACITY_FROM_MODEL_SLOTS=${LB_CAPACITY_FROM_MODEL_SLOTS:-true}
       # R900: task contract from the original request + real user clarifications.
       # Injected into the system prompt only after Cline/basic compaction replaced
       # history with an action log. off|shadow|on.

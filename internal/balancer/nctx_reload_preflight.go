@@ -83,7 +83,7 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		logGrowthVerdictR301("transport-preflight", backendID, modelName, requestPath, v)
 		// R447: числа вердикта едут к writer'у тела вместе с запросом — иначе
 		// тело пересчитает их после перезагрузки и разойдётся с текстом.
-		if v.Grow || v.decided() {
+		if v.Grow || v.WaitReload || v.decided() {
 			recordGrowthNumbersR447(ctx, v)
 		}
 		if v.Refuse {
@@ -120,12 +120,13 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 				}),
 				http.StatusRequestEntityTooLarge
 		}
-		if v.Grow {
-			// R385/R869: окно можно поднять — запускаем перезагрузку и ЖДЁМ её,
-			// чтобы обслужить ЭТОТ ЖЕ запрос, а не отправлять клиента повторять.
-			// Одна реализация на все пути — serveAfterGrowthWaitR869: раньше
-			// ожидание стояло только здесь, и поверхность Ollama (proxy.go) его не
-			// имела, поэтому второй и третий одновременный клиент получали 503.
+		if v.Grow || v.WaitReload {
+			// R385/R869: окно можно поднять (Grow) или уже поднимается
+			// (WaitReload) — ЖДЁМ его, чтобы обслужить ЭТОТ ЖЕ запрос, а не
+			// отправлять клиента повторять. Одна реализация на все пути —
+			// serveAfterGrowthWaitR869: раньше ожидание стояло только здесь, и
+			// поверхность Ollama (proxy.go) его не имела, поэтому второй и третий
+			// одновременный клиент получали 503.
 			served, ok := p.serveAfterGrowthWaitR869(ctx, backendID, modelName, bodyBuf, v)
 			if ok {
 				return served, true, "", http.StatusOK

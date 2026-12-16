@@ -39,6 +39,38 @@ func r301LongStreamBody() string {
 	return `{"model":"m","messages":[{"role":"user","content":"` + long + `"}],"stream":true}`
 }
 
+// TestR902_ReloadPendingWaitsInsteadOfDefer — R902-fix: если перезагрузка
+// этого окна уже идёт, запросу не нужно отвечать 503. Он ждёт single-flight
+// reload и обслуживается. Проверяем обе поверхности и оба движка решений
+// (legacy и unified): при capacity из фактических слотов это критично, иначе
+// пришедший во время роста второй клиент получал context_growth_pending.
+func TestR902_ReloadPendingWaitsInsteadOfDefer(t *testing.T) {
+	for _, mode := range []string{"0", "1"} {
+		t.Run("window_unified="+mode, func(t *testing.T) {
+			t.Setenv("LB_WINDOW_UNIFIED", mode)
+			for _, streaming := range []bool{true, false} {
+				body := declaredLongBodyR493()
+				if !streaming {
+					body = strings.Replace(body, `"stream":true`, `"stream":false`, 1)
+				}
+				p := newGrowthGuardProxyR299()
+				release, ok := p.nctxReload.BeginExternalReload("bk-1", "m")
+				if !ok {
+					t.Fatal("не удалось пометить перезагрузку идущей")
+				}
+				v := p.growthVerdictR301("rid-test", "bk-1", "m", []byte(body), "/api/chat", streaming)
+				if !v.WaitReload || v.Defer || v.Grow {
+					t.Errorf("streaming=%v: verdict=%+v, want WaitReload only (ждать идущую перезагрузку)", streaming, v)
+				}
+				if v.ReloadPending != true {
+					t.Errorf("streaming=%v: ReloadPending=false в вердикте, хотя reload идёт", streaming)
+				}
+				release()
+			}
+		})
+	}
+}
+
 // TestR301_StreamingServedWithLoadedWindow — окно растить НЕ нужно: промпт
 // влезает, клиент просто попросил больше. Обслуживаем, приведя num_ctx к окну
 // слота (та же логика, что у политики primary, R83).

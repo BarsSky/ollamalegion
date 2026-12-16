@@ -22,6 +22,7 @@ package balancer
 //  5. сбой загрузки на выбранном узле → переезд, а не 503 без чисел.
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -288,6 +289,53 @@ func TestR869_A10_ConcurrentClientsSingleGrowth(t *testing.T) {
 	// OpenAI-пути. Раньше третий получал 503 «окно не вырастет» при росте за 300 мс.
 	if okCount != 3 {
 		t.Errorf("обслужено %d из 3 клиентов (окно %d): ожидание роста не сработало", okCount, perSeq)
+	}
+}
+
+// TestR902_ConcurrentGrowthWithModelSlotsCapacity — тот же сценарий R869, но
+// capacity берётся из фактических слотов модели. При одном слоте (у Qwen3.8/
+// модели с parallel=1) балансер пропускает одного клиента; остальные обязаны
+// дождаться single-flight роста, а не получить 503 context_growth_pending.
+// Проверяем оба типа бэкенда: один слот и два слота.
+func TestR902_ConcurrentGrowthWithModelSlotsCapacity(t *testing.T) {
+	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "true")
+	for _, slots := range []int{1, 2} {
+		t.Run(fmt.Sprintf("slots=%d", slots), func(t *testing.T) {
+			w1 := newR869Worker(t, r869WorkerOpts{
+				ID: "par-owner", Model: "m1", Loaded: true, PerSeq: 8192,
+				Slots: slots, GGUFMax: 131072, TotalVRAMMB: 24000, UsedVRAMMB: 4000,
+				LoadDelay: 250 * time.Millisecond,
+			})
+			h := newR869Harness(t, []*r869Worker{w1})
+			h.waitSettled()
+
+			body := r869ChatBody("m1", 32768, 40000)
+			type result struct {
+				i          int
+				statusCode int
+			}
+			results := make(chan result, 3)
+			for i := 0; i < 3; i++ {
+				go func(i int) {
+					resp := h.chat(body, map[string]string{"X-Session-ID": "s-par-r902"}, 20*time.Second)
+					results <- result{i, resp.status}
+				}(i)
+			}
+			okCount := 0
+			for i := 0; i < 3; i++ {
+				r := <-results
+				t.Logf("client %d: status=%d", r.i, r.statusCode)
+				if r.statusCode == http.StatusOK {
+					okCount++
+				}
+			}
+			if growth := growthAttempts(w1); growth != 1 {
+				t.Errorf("загрузок = %d, want 1: single-flight рост должен быть один", growth)
+			}
+			if okCount != 3 {
+				t.Errorf("обслужено %d из 3 клиентов при slots=%d (capacity из модели): ожидание роста сломано", okCount, slots)
+			}
+		})
 	}
 }
 

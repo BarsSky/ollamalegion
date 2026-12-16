@@ -696,17 +696,26 @@ func (b *Backend) EffectiveMaxConcurrentRequests() int {
 
 // CapacityFromModelSlotsEnabled — включён ли учёт фактических слотов модели.
 //
-// Читается из окружения на каждом вызове: резолвер горячий, но чтение одной
-// переменной дешевле, чем риск рассинхрона кэша (в тестах окружение меняется
-// через t.Setenv).
+// R902-fix: включено по умолчанию. Модель, загруженная с n_parallel=2, должна
+// пропускать два одновременных запроса независимо от типа бэкенда; смешение
+// узлов с parallel=1 и parallel=N — нормальная ситуация. Явное
+// false/0 сохраняет прежнее правило runtime/static capacity. Читается из
+// окружения на каждом вызове: резолвер горячий, а в тестах окружение меняется
+// через t.Setenv.
 func CapacityFromModelSlotsEnabled() bool {
 	for _, name := range []string{"LB_CAPACITY_FROM_MODEL_SLOTS", "CPPWORKER_CAPACITY_FROM_SLOTS"} {
-		switch strings.ToLower(strings.TrimSpace(os.Getenv(name))) {
+		raw := strings.ToLower(strings.TrimSpace(os.Getenv(name)))
+		if raw == "" {
+			continue
+		}
+		switch raw {
+		case "0", "false", "no", "off":
+			return false
 		case "1", "true", "yes", "on":
 			return true
 		}
 	}
-	return false
+	return true
 }
 
 // ResolveEffectiveCapacity — чистая функция резолвера вместимости: вынесена

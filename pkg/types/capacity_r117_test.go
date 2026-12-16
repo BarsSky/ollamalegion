@@ -110,21 +110,21 @@ func TestR117_CapacityTable(t *testing.T) {
 	}
 }
 
-// TestR117_FlagOffKeepsLegacyBehaviour — без флага правила R117 нет: нода остаётся
-// источником правды (прежнее поведение стендов, которые флаг не включали).
-func TestR117_FlagOffKeepsLegacyBehaviour(t *testing.T) {
+// TestR117_FlagOnByDefault — R902-fix: фактические слоты модели учитываются
+// по умолчанию; явный false возвращает прежнее правило.
+func TestR117_FlagOnByDefault(t *testing.T) {
 	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "")
 	t.Setenv("CPPWORKER_CAPACITY_FROM_SLOTS", "")
 
-	b := r117Backend(BackendTypeLlamaCpp, 2, 0, 0, true)
-	if got := b.EffectiveMaxConcurrentRequests(); got != 2 {
-		t.Errorf("EffectiveMaxConcurrentRequests() = %d, want 2 (флаг выключен — прежнее поведение)", got)
+	b := r117Backend(BackendTypeLlamaCpp, 2, 0, 4, true)
+	if got := b.EffectiveMaxConcurrentRequests(); got != 4 {
+		t.Errorf("по умолчанию EffectiveMaxConcurrentRequests() = %d, want 4 (слоты модели)", got)
 	}
 
-	// И слоты модели при выключенном флаге игнорируются (R83: opt-in).
+	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "false")
 	b2 := r117Backend(BackendTypeLlamaCpp, 1, 0, 4, true)
 	if got := b2.EffectiveMaxConcurrentRequests(); got != 1 {
-		t.Errorf("EffectiveMaxConcurrentRequests() = %d, want 1: при выключенном флаге "+
+		t.Errorf("при явном false EffectiveMaxConcurrentRequests() = %d, want 1: "+
 			"RuntimeModelSlots не учитывается", got)
 	}
 }

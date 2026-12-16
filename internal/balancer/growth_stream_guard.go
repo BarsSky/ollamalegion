@@ -85,10 +85,12 @@ import (
 func (p *Proxy) serveAfterGrowthWaitR869(
 	ctx context.Context, backendID, model string, body []byte, v growthVerdictR301,
 ) ([]byte, bool) {
-	if p == nil || backendID == "" || !v.Grow {
+	if p == nil || backendID == "" || (!v.Grow && !v.WaitReload) {
 		return body, false
 	}
-	p.triggerStreamGrowthR385(backendID, model, v.Needed, v.Target)
+	if v.Grow {
+		p.triggerStreamGrowthR385(backendID, model, v.Needed, v.Target)
+	}
 	if !p.waitReloadThenServeR771(ctx, backendID, model, v.Needed) {
 		return body, false
 	}
@@ -117,6 +119,12 @@ type growthVerdictR301 struct {
 	// запрос больше не «довольствуется» загруженным окном, если модель можно
 	// перезагрузить: это требование оператора (см. stream_growth.go).
 	Grow bool
+	// WaitReload — перезагрузка этой модели уже идёт. Запросу не нужно
+	// запускать вторую: он ждёт текущую (single-flight) и обслуживается тем же
+	// телом. Это НЕ отказ 503: иначе параллельный клиент во время роста окна
+	// получал transient error, а при capacity из фактических слотов (1 слот у
+	// модели) такие клиенты появлялись почти гарантированно.
+	WaitReload bool
 	// Background — R664 (исправление живого прогона r679): рост по заявке клиента
 	// нужен, но его нельзя исполнять под текущим ходом — заявка уходит в очередь
 	// отложенного роста (growth_deferral.go) и исполняется после хода.
@@ -156,7 +164,7 @@ type growthVerdictR301 struct {
 }
 
 // decided — вердикт что-то предписывает (отказ или подмена тела).
-func (v growthVerdictR301) decided() bool { return v.Defer || v.Served || v.Refuse }
+func (v growthVerdictR301) decided() bool { return v.Defer || v.Served || v.Refuse || v.WaitReload }
 
 // growthVerdictR301 — единственное место, где решается «растим / обслуживаем /
 // отказываем» для запроса, которому нужно больше окна, чем загружено.
@@ -342,6 +350,14 @@ func windowVerdictFromDecisionR493(rid string, d windowDecisionR493, streaming b
 		v.BackgroundTarget = d.BackgroundTarget
 		return v, true
 	case windowDeferR493:
+		// Идущая перезагрузка — это не отказ: single-flight уже поднимает окно,
+		// поэтому запрос ждёт её и обслуживается. Отказ 503 остаётся только при
+		// активных стримах (перезагрузка поверх них оборвала бы чужой ответ).
+		if d.ReloadPending {
+			v.WaitReload = true
+			v.RetryAfterSec = d.RetryAfterSec
+			return v, true
+		}
 		if streaming {
 			return serveOrDeferR493()
 		}
@@ -386,6 +402,11 @@ func windowVerdictKindLegacyR493(v growthVerdictR301) windowKindR493 {
 		// «отложено»: иначе «тень» (LB_WINDOW_UNIFIED=2) показала бы расхождение
 		// там, где поведение совпадает, а лог врал бы о виде вердикта.
 		return windowRefuseR493
+	case v.WaitReload:
+		// В едином решении «идёт перезагрузка» — windowDefer (ждать), но
+		// транспортный вердикт различает «отказать» и «дождаться той же
+		// перезагрузки». Для сравнения видов это тот же windowDefer.
+		return windowDeferR493
 	case v.Grow:
 		return windowGrowR493
 	case v.Defer:
@@ -577,6 +598,14 @@ func (p *Proxy) growthVerdictLegacyR301(rid, backendID, model string, body []byt
 			if served, _ := windowServeAsIsR447(estimated, loaded, meta.RequestedNCtxOverride); served {
 				return v
 			}
+			// Если перезагрузка уже идёт, это не отказ: ждём её. Иначе
+			// не-стриминговый клиент, пришедший одновременно с ростом окна,
+			// получал 503 до admission, хотя мог дождаться и быть обслужен.
+			if v.ReloadPending {
+				v.WaitReload = true
+				v.RetryAfterSec = growthDeferRetryAfterSecR447
+				return v
+			}
 			v.Defer = true
 			v.RetryAfterSec = growthDeferRetryAfterSecR447
 		}
@@ -657,6 +686,18 @@ func (p *Proxy) growthVerdictLegacyR301(rid, backendID, model string, body []byt
 	// окно)): оператор не должен видеть в тексте одно число, а в requiredTokens
 	// другое. Отказ при этом принимается по ПРОМПТУ (см. выше), поэтому запрос,
 	// который обслуживается укороченным ответом, отказа не получит.
+	//
+	// R902-fix: если перезагрузка уже идёт — ждём её, а не отвечаем 503. Раньше
+	// второй/третий одновременный клиент видел reloadPending=true, получал
+	// Defer, хотя single-flight уже поднимал ровно нужное окно. При capacity из
+	// фактических слотов (1 слот у модели) это воспроизводилось стабильно; с
+	// двумя слотами маскировалось таймингом. Ждать безопасно: новая перезагрузка
+	// не запускается, используется уже идущая.
+	if v.ReloadPending {
+		v.WaitReload = true
+		v.RetryAfterSec = streamGrowthRetryAfterSecR385
+		return v
+	}
 	v.Defer = true
 	v.RetryAfterSec = growthDeferRetryAfterSecR447
 	return v
@@ -696,7 +737,8 @@ func logGrowthVerdictR301(where, backendID, model, path string, v growthVerdictR
 		"where", where,
 		"backend", backendID, "model", model, "path", path,
 		"streaming", v.Streaming,
-		"defer", v.Defer, "grow", v.Grow, "served_with_loaded_window", v.Served,
+		"defer", v.Defer, "grow", v.Grow, "wait_reload", v.WaitReload,
+		"served_with_loaded_window", v.Served,
 		// R664 (шаг B): окончательный отказ «заявки нет» и числа к заявке — иначе
 		// в логе видно отказ, но не видно, что клиенту заявить.
 		"refuse_with_numbers", v.Refuse,

@@ -29,11 +29,14 @@ import "ollama-loadbalancer/internal/memfit"
 //
 // localV — локальный вердикт (пригодится вызывающему для лога: он показывает,
 // ЧЕМ именно модель помещается или не помещается локально).
-func donorNeededR871(spec memfit.ModelSpec, ctx int, kvType memfit.KVType, policy memfit.Policy, local memfit.Budget) (bool, memfit.Verdict) {
-	if ctx <= 0 {
+func donorNeededR871(spec memfit.ModelSpec, req memfit.Request, policy memfit.Policy, local memfit.Budget) (bool, memfit.Verdict) {
+	if req.Ctx <= 0 {
 		return true, memfit.Verdict{}
 	}
-	v := memfit.Evaluate(spec, memfit.Request{Ctx: ctx, KVType: kvType}, local, policy)
+	// R906.1: локальный вердикт считается ТЕМ ЖЕ Request, что и основной:
+	// иначе R871 перезаписывал policy-aware verdict (require_full_vram) на
+	// вердикт без политики/GPULayersLocked и грузил модель вопреки профилю.
+	v := memfit.Evaluate(spec, req, local, policy)
 	if v.Stage == memfit.StageExactFit {
 		return false, v
 	}

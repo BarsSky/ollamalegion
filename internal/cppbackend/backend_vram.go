@@ -282,13 +282,14 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 			"gpuLayers", opts.GPULayers,
 			"gpuLayersLocked", opts.GPULayersLocked)
 	}
-	verdict := memfit.Evaluate(spec, memfit.Request{
+	placementRequest := memfit.Request{
 		Ctx:             opts.ContextSize,
 		KVType:          MemfitKVType(effectiveKV),
 		GPULayers:       opts.GPULayers, // <= 0 = авто: максимум, что влезает
 		GPULayersLocked: opts.GPULayersLocked,
 		RequireFullVRAM: types.RequiresFullVRAM(opts.PlacementPolicy),
-	}, b.MemfitBudgetFor(name), policy)
+	}
+	verdict := memfit.Evaluate(spec, placementRequest, b.MemfitBudgetFor(name), policy)
 
 	// R871 (2026-12-11): донор — ресурс «когда без него не влезает», а не «всегда,
 	// когда настроен».
@@ -303,8 +304,7 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// планируем по локальным числам и помечаем opts, чтобы backend_load не отдавал
 	// узлы в мост. Сомнение (нет окна/метаданных) трактуется как «донор нужен».
 	if b.RPCEnabled() && len(b.ActiveRPCServers()) > 0 {
-		needed, localV := donorNeededR871(spec, opts.ContextSize,
-			MemfitKVType(effectiveKV), policy, b.MemfitBudgetLocal())
+		needed, localV := donorNeededR871(spec, placementRequest, policy, b.MemfitBudgetLocal())
 		if !needed {
 			opts.DonorNotNeededR871 = true
 			verdict = localV

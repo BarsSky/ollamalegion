@@ -43,11 +43,11 @@ func localBudgetR871(freeMB, totalMB int64) memfit.Budget {
 }
 
 func TestR871_DonorNotNeededOnA10(t *testing.T) {
-	needed, v := donorNeededR871(ternaryBonsaiSpecR871(), 131072,
-		memfit.KVQ8, MemfitPolicyForMmap(true), localBudgetR871(20441, 22502))
+	needed, v := donorNeededR871(ternaryBonsaiSpecR871(),
+		memfit.Request{Ctx: 131072, KVType: memfit.KVQ8}, MemfitPolicyForMmap(true), localBudgetR871(20441, 22502))
 	if needed {
 		t.Fatalf("A10-126 (20 441 МБ свободно) обязан обходиться без донора: stage=%s vram_used=%d usable=%d",
-			v.Stage, (v.GPUWeights+v.GPUKV).MiB(), v.UsableVRAM.MiB())
+			v.Stage, (v.GPUWeights + v.GPUKV).MiB(), v.UsableVRAM.MiB())
 	}
 	if v.Stage != memfit.StageExactFit {
 		t.Fatalf("локальный вердикт A10 = %s, want exact_fit", v.Stage)
@@ -60,8 +60,8 @@ func TestR871_DonorNotNeededOnA10(t *testing.T) {
 }
 
 func TestR871_DonorNeededOnAstra(t *testing.T) {
-	needed, v := donorNeededR871(ternaryBonsaiSpecR871(), 131072,
-		memfit.KVQ8, MemfitPolicyForMmap(true), localBudgetR871(6398, 7780))
+	needed, v := donorNeededR871(ternaryBonsaiSpecR871(),
+		memfit.Request{Ctx: 131072, KVType: memfit.KVQ8}, MemfitPolicyForMmap(true), localBudgetR871(6398, 7780))
 	if !needed {
 		t.Fatalf("ASTRA-I9 (6 398 МБ свободно, веса 7 317 МБ) не может обойтись без донора, но вердикт «не нужен»: stage=%s",
 			v.Stage)
@@ -70,10 +70,24 @@ func TestR871_DonorNeededOnAstra(t *testing.T) {
 
 func TestR871_UnknownWindowKeepsDonor(t *testing.T) {
 	// Окно не названо — судить не о чем; отбирать донора у планировщика нельзя.
-	needed, _ := donorNeededR871(ternaryBonsaiSpecR871(), 0,
-		memfit.KVQ8, MemfitPolicyForMmap(true), localBudgetR871(20441, 22502))
+	needed, _ := donorNeededR871(ternaryBonsaiSpecR871(),
+		memfit.Request{Ctx: 0, KVType: memfit.KVQ8}, MemfitPolicyForMmap(true), localBudgetR871(20441, 22502))
 	if !needed {
 		t.Fatal("при неизвестном окне донор обязан остаться доступным")
+	}
+}
+
+// TestR9061_DonorNeedHonorsPolicyAndLockedLayers — R871 не должен подменять
+// policy-aware вердикт локальным вердиктом без политики/запрошенных слоёв.
+func TestR9061_DonorNeedHonorsPolicyAndLockedLayers(t *testing.T) {
+	needed, v := donorNeededR871(ternaryBonsaiSpecR871(),
+		memfit.Request{Ctx: 8192, KVType: memfit.KVQ8, GPULayers: 0, GPULayersLocked: true, RequireFullVRAM: true},
+		MemfitPolicyForMmap(true), localBudgetR871(20441, 22502))
+	if !needed {
+		t.Fatal("locked CPU-only + require_full_vram must not be treated as locally exact_fit")
+	}
+	if v.Stage != memfit.StageDoesNotFit || !v.HasReason(memfit.ReasonRequiresFullVRAM) {
+		t.Fatalf("local verdict = %s reasons=%v, want policy refusal", v.Stage, v.Reasons)
 	}
 }
 

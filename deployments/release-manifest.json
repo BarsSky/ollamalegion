@@ -1,7 +1,7 @@
 {
-    "tag":  "r904",
-    "builtAt":  "2026-12-16T08:06:47Z",
-    "gitCommit":  "3fa7562d",
+    "tag":  "r905",
+    "builtAt":  "2026-12-16T08:39:10Z",
+    "gitCommit":  "812b5dd3",
     "cudaArch":  "75;86;120",
     "composeFile":  "docker-compose.stack.yml",
     "composeProfile":  "full,worker",
@@ -10,13 +10,13 @@
                        "alias":  "ollama-legion/balancer:latest",
                        "variable":  "BALANCER_TAG",
                        "service":  "balancer",
-                       "imageTag":  "r904",
-                       "image":  "ollama-legion/balancer:r904",
-                       "imageId":  "sha256:fd3dced48fec676661c1cba122d02f13a85ac3c0217488a9442e9d3cc629694f",
-                       "commit":  "3fa7562d",
-                       "commitFull":  "3fa7562dc2237752b8f23175c6c18762ae42eb69",
-                       "commitDate":  "2026-12-16T11:01:42+03:00",
-                       "buildDate":  "2026-12-16T08:03:12Z",
+                       "imageTag":  "r905",
+                       "image":  "ollama-legion/balancer:r905",
+                       "imageId":  "sha256:f32fe3a749a5a0edcb154dc579b3085a15f137fea8c4031fa434413ae37aed4d",
+                       "commit":  "812b5dd3",
+                       "commitFull":  "812b5dd3b1d2046884dccb7dc5ead8a93ca76b3c",
+                       "commitDate":  "2026-12-16T11:37:37+03:00",
+                       "buildDate":  "2026-12-16T08:37:41Z",
                        "author":  "BarsSky"
                    },
                    {
@@ -116,9 +116,7 @@
                    }
                ],
     "releasedServices":  [
-                             "balancer",
-                             "cppworker",
-                             "webui"
+                             "balancer"
                          ],
     "note":  "R862 (2026-12-07): расширенное управление llama.cpp — types.LlamaAdvanced (19 параметров), доставка профиль→балансер→cppworker→C-мост, наследование при reload, WebUI-редактор (cppworker-advanced.js). Пересобраны cppworker (gpu-r261207-r861, CUDA_ARCH=75;86;120, llama 74e7f44650/rpc 11.0.0), balancer и webui; остальные сервисы не менялись.",
     "standDeployed":  {

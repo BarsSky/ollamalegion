@@ -138,6 +138,13 @@ func (p *Proxy) determineRequestBackendType(r *http.Request) types.BackendType {
 		return types.BackendTypeTrainer
 	}
 
+	// R903: запросы анимации — только по явному признаку пути (/v1/unimate/*
+	// и /api/unimate/*). Проверка стоит ДО ветки /api/: иначе /api/unimate/*
+	// попал бы в текстовый selectBackend.
+	if isUnimateEndpointPath(path) {
+		return types.BackendTypeUnimate
+	}
+
 	if strings.HasPrefix(path, "/api/") {
 		// Проверяем, какие типы бэкендов разрешены текущим режимом.
 		//

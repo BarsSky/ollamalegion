@@ -41,6 +41,18 @@ const (
 	// выбрать тренажёр; ручка оставалась вне реестра бэкендов, поэтому её не
 	// было ни в «Кластере», ни в выборе бэкенда на странице «Обучение».
 	BackendTypeTrainer BackendType = "trainer"
+
+	// BackendTypeUnimate — отдельный бэкенд генерации 3D-анимаций (unimateworker).
+	//
+	// R903 (2026-12-16): тот же принцип изоляции, что у media_gen/trainer —
+	// свой порт (UnimatePort, default 18100), своя поверхность (/api/unimate/*),
+	// свой каталог движков (UniMate-чекпойнты и встроенная синтетика). Это
+	// контроль-плоскость/генератор, а не узел текстового инференса:
+	//   - selectBackend для текста его не выбирает, в текстовые VRAM-пулы он не
+	//     входит (у него свой гейт);
+	//   - маршрутизация — только по явному пути (/api/unimate/*, /v1/unimate/*);
+	//   - несколько unimateworker'ов допустимы: ?backend=<id> или первый здоровый.
+	BackendTypeUnimate BackendType = "unimate"
 )
 
 // DefaultImageWorkerPort — порт image-воркера по умолчанию.
@@ -55,6 +67,15 @@ const DefaultMediaWorkerPort = 18096
 // 18096 — media, 18097 — тренажёр (исторический порт cmd/trainer; на него
 // завязаны compose-профиль train и примеры curl в документации).
 const DefaultTrainerPort = 18097
+
+// DefaultUnimateWorkerPort — порт unimateworker (анимация) по умолчанию.
+// 18096 — media, 18097 — trainer, 18098 — ACE-Step bridge, 18099 — Hunyuan3D.
+const DefaultUnimateWorkerPort = 18100
+
+// DefaultUnimateEnginePort — порт unimate-engine (HTTP-мост к UniMate) по
+// умолчанию. Это не порт бэкенда балансера, а адрес движка, который воркер
+// указывает в каталоге (см. config/unimate-catalog.json).
+const DefaultUnimateEnginePort = 18101
 
 // DefaultEmbeddedAgentPort — порт /health и метрик ВСТРОЕННОГО агента
 // (R-Image, 2026-10-07).
@@ -76,6 +97,7 @@ const (
 	EngineImageCPP  BackendEngine = "image_cpp"  // stable-diffusion.cpp (sd-server)
 	EngineMedia     BackendEngine = "media"      // mediaworker (ACE-Step/Hunyuan3D через адаптеры)
 	EngineTrainer   BackendEngine = "trainer"    // тренажёр (очередь обучений, движки trainrun)
+	EngineUnimate   BackendEngine = "unimate"    // unimateworker (генерация 3D-анимаций)
 	EngineAuto      BackendEngine = "auto"       // автоопределение
 )
 
@@ -144,6 +166,11 @@ func (b *Backend) EffectiveAPIStyle() APIStyle {
 	// нативных путей у него нет. Стиль нужен для полноты контракта: текстовый
 	// прокси его не обслуживает (см. balancer.TrainRouter).
 	if b.Type == BackendTypeTrainer {
+		return APIStyleOpenAICompatible
+	}
+	// R903: unimateworker — контроль-плоскость/генератор анимаций
+	// (/api/unimate/*); Ollama-нативных путей у него нет.
+	if b.Type == BackendTypeUnimate {
 		return APIStyleOpenAICompatible
 	}
 	return APIStyleOllamaNative
@@ -236,6 +263,8 @@ func (e BackendEngine) ToBackendType() BackendType {
 		return BackendTypeMedia
 	case EngineTrainer:
 		return BackendTypeTrainer
+	case EngineUnimate:
+		return BackendTypeUnimate
 	default:
 		return ""
 	}
@@ -288,7 +317,7 @@ func DefaultLlamaCppConfig() *LlamaCppConfig {
 // Массив один и тот же для всех режимов намеренно: он read-only (никто его не
 // мутирует — только читает и фильтрует), а разные литералы неизбежно разошлись
 // бы при следующем добавлении типа.
-var allModeBackendTypes = []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia, BackendTypeTrainer}
+var allModeBackendTypes = []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia, BackendTypeTrainer, BackendTypeUnimate}
 
 // ModeBackendTypes — маппинг OperatingMode → допустимые типы бэкендов.
 // С R112 у всех режимов один и тот же набор (см. комментарий выше).
@@ -346,6 +375,8 @@ func ResolveEngine(engine BackendEngine, bt BackendType) BackendEngine {
 		return EngineMedia
 	case BackendTypeTrainer:
 		return EngineTrainer
+	case BackendTypeUnimate:
+		return EngineUnimate
 	default:
 		return EngineOllamaAPI
 	}
@@ -390,7 +421,7 @@ func IsModeImage(mode string) bool {
 
 // AllBackendTypes возвращает список всех типов бэкендов
 func AllBackendTypes() []BackendType {
-	return []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia, BackendTypeTrainer}
+	return []BackendType{BackendTypeOllama, BackendTypeLlamaCpp, BackendTypeImage, BackendTypeMedia, BackendTypeTrainer, BackendTypeUnimate}
 }
 
 // BackendTypeLabel возвращает человекочитаемое название типа бэкенда
@@ -406,6 +437,8 @@ func (bt BackendType) Label() string {
 		return "media"
 	case BackendTypeTrainer:
 		return "trainer"
+	case BackendTypeUnimate:
+		return "unimate"
 	default:
 		return string(bt)
 	}
@@ -424,6 +457,8 @@ func (bt BackendType) Emoji() string {
 		return "🎬"
 	case BackendTypeTrainer:
 		return "🎓"
+	case BackendTypeUnimate:
+		return "🏃"
 	default:
 		return "❓"
 	}

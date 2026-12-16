@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-16",
+  "notices": [
+    "Код UniMate — MIT, чекпойнты Linzhan/UniMate — CC BY-NC 4.0 (некоммерческое использование).",
+    "mock-unimate — встроенная синтетика без GPU: пишет валидный GLB (1 skin, LINEAR) и PNG-превью; нужна для проверок контракта.",
+    "unimate-uniml3d включается UNIMATE_ENGINE_ENABLED=true, когда поднят unimate-engine и на томе есть веса (UNIMATE_HF_ROOT).",
+    "HY-Motion 1.0 в каталог не включён: требуется 24–26 ГБ VRAM (даже Lite) и только гуманоиды."
+  ],
+  "engines": [
+    {
+      "id": "mock-unimate",
+      "kind": "motion",
+      "protocol": "builtin_mock",
+      "enabled": "${UNIMATE_MOCK_ENABLED:-true}",
+      "cancelGenerating": true,
+      "lifecycle": false,
+      "models": [
+        {
+          "id": "mock-walk",
+          "vramMb": 256,
+          "formats": ["glb", "fbx", "png"],
+          "default": true,
+          "maxFrames": 60,
+          "fps": 30,
+          "license": "MIT (mock)"
+        }
+      ]
+    },
+    {
+      "id": "unimate-uniml3d",
+      "kind": "motion",
+      "protocol": "http_json",
+      "endpoint": "${UNIMATE_ENGINE_URL:-http://127.0.0.1:18101}",
+      "tokenEnv": "UNIMATE_ENGINE_TOKEN",
+      "outputDirEnv": "UNIMATE_ENGINE_OUTPUT_DIR",
+      "enabled": "${UNIMATE_ENGINE_ENABLED:-false}",
+      "cancelGenerating": true,
+      "lifecycle": false,
+      "timeoutSec": 600,
+      "healthPath": "/health",
+      "models": [
+        {
+          "id": "unimate_uniml3d_f60_v3",
+          "vramMb": 6000,
+          "formats": ["glb", "fbx", "png"],
+          "maxFrames": 60,
+          "fps": 30,
+          "default": true,
+          "license": "CC BY-NC 4.0",
+          "source": {
+            "repo": "Linzhan/UniMate",
+            "revision": "main",
+            "files": [
+              "unimate_uniml3d_f60_v3/config.json",
+              "unimate_uniml3d_f60_v3/dataset_stats.npy",
+              "unimate_uniml3d_f60_v3/checkpoints/checkpoint_step_150000.pt"
+            ]
+          }
+        },
+        {
+          "id": "unimate_mixamo_f60_v2",
+          "vramMb": 5000,
+          "formats": ["glb", "fbx", "png"],
+          "maxFrames": 60,
+          "fps": 30,
+          "license": "CC BY-NC 4.0",
+          "source": {
+            "repo": "Linzhan/UniMate",
+            "revision": "main",
+            "files": [
+              "unimate_mixamo_f60_v2/config.json",
+              "unimate_mixamo_f60_v2/dataset_stats.npy",
+              "unimate_mixamo_f60_v2/checkpoints/checkpoint_step_120000.pt"
+            ]
+          }
+        },
+        {
+          "id": "unimate_truebones_f60_v2",
+          "vramMb": 5000,
+          "formats": ["glb", "fbx", "png"],
+          "maxFrames": 60,
+          "fps": 30,
+          "license": "CC BY-NC 4.0",
+          "source": {
+            "repo": "Linzhan/UniMate",
+            "revision": "main",
+            "files": [
+              "unimate_truebones_f60_v2/config.json",
+              "unimate_truebones_f60_v2/dataset_stats.npy",
+              "unimate_truebones_f60_v2/checkpoints/checkpoint_step_80000.pt"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

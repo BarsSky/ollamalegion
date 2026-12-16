@@ -101,7 +101,10 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			// R853 (2026-12-04): тот же урок ещё раз — mediaPort отдавался, а
 			// trainerPort нет: страница «Обучение» и «Кластер» не смогли бы
 			// показать, куда именно шлётся задание на обучение.
-			"trainerPort":           backend.TrainerPort,
+			"trainerPort": backend.TrainerPort,
+			// R903: порт unimateworker — по тому же уроку, что imagePort/mediaPort/
+			// trainerPort: POST уже принимает unimatePort, GET обязан его отдавать.
+			"unimatePort":           backend.UnimatePort,
 			"weight":                backend.Weight,
 			"maxConcurrentRequests": maxConcurrent,
 			// R508 / §6 аудита S3: то же число под тем же именем, что в
@@ -479,6 +482,10 @@ func (s *Server) isSameBackendRegistration(req backendRequest) bool {
 		// R853: у тренажёра тоже только свой порт (trainerPort).
 		port = req.TrainerPort
 	}
+	if port == 0 {
+		// R903: у unimateworker только свой порт (unimatePort).
+		port = req.UnimatePort
+	}
 	if host == "" || port == 0 {
 		return false
 	}
@@ -486,7 +493,8 @@ func (s *Server) isSameBackendRegistration(req backendRequest) bool {
 	samePort := port == existing.CppWorkerPort || port == existing.OllamaPort ||
 		port == existing.ImagePort || port == existing.EffectiveImagePort() ||
 		port == existing.MediaPort || port == existing.EffectiveMediaPort() ||
-		port == existing.TrainerPort || port == existing.EffectiveTrainerPort()
+		port == existing.TrainerPort || port == existing.EffectiveTrainerPort() ||
+		port == existing.UnimatePort || port == existing.EffectiveUnimatePort()
 	return sameHost && samePort
 }
 
@@ -577,6 +585,10 @@ func (s *Server) refreshRegisteredBackend(w http.ResponseWriter, req backendRequ
 	// обязана переехать на новый порт, иначе health-check вечно unhealthy.
 	if req.TrainerPort > 0 {
 		updated.TrainerPort = req.TrainerPort
+	}
+	// R903: unimateworker — та же логика для unimatePort.
+	if req.UnimatePort > 0 {
+		updated.UnimatePort = req.UnimatePort
 	}
 	if req.AgentPort > 0 {
 		updated.AgentPort = req.AgentPort
@@ -675,6 +687,9 @@ type backendRequest struct {
 	// R853 (2026-12-04): порт тренажёра для backendType=trainer (default 18097).
 	// Fallback на CppWorkerPort отсутствует намеренно (18092 — llama.cpp).
 	TrainerPort int `json:"trainerPort"`
+	// R903: порт unimateworker для backendType=unimate (default 18100).
+	// Fallback на CppWorkerPort отсутствует намеренно (18092 — llama.cpp).
+	UnimatePort int `json:"unimatePort"`
 	// GPUIndex — индекс GPU бэкенда (nil = не задан/неизвестно; см.
 	// types.Backend.GPUIndex). Влияет только на ключ лока сосуществования
 	// image/text: при известном индексе у ОБЕИХ сторон лок берётся по

@@ -172,6 +172,11 @@ markLiteralUses(allText);
     const BT = String.fromCharCode(96), Q1 = String.fromCharCode(39), Q2 = String.fromCharCode(34);
     const DL = String.fromCharCode(0x24);
     for (const k of ruKeys) {
+        // R903: уже использованный ключ незачем искать динамикой — это не меняет
+        // результат (used/unused), но убирает ~2947 полных проходов по allText
+        // (на 7.5 МБ webui замер: 112 с -> 6 с; иначе тест-раннер с 120 с
+        // таймаутом рискует падать по времени после роста словаря).
+        if (used.has(k)) continue;
         const parts = k.split('.');
         for (let i = 1; i < parts.length; i++) {
             const pre = parts.slice(0, i).join('.') + '.';

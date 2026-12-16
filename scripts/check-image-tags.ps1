@@ -123,6 +123,8 @@ $varSeen = @{}
 # ровно тот тег, который записан в .env.example и в манифесте.
 $optionalProfileVars = @{
     'GGUF_REEXPORT_TAG' = 'reexport'
+    # R903: UniMate — опциональные профили unimate/unimate-engine.
+    'UNIMATE_TAG'       = 'unimate'
 }
 
 foreach ($m in $imageLines) {

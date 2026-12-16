@@ -110,6 +110,11 @@ const Utils = {
         if (bt === 'ollama') {
             return '<span class="badge backend-type-ollama">🦙 Ollama</span>';
         }
+        if (bt === 'unimate') {
+            // R903: тип unimate (генератор анимаций) - ортогональный класс
+            // бэкендов; ярлык совпадает по смыслу с Label()/Emoji() сервера.
+            return '<span class="badge backend-type-unimate">🏃 unimate</span>';
+        }
         return '';
     },
 

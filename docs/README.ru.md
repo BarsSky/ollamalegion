@@ -50,7 +50,7 @@
 | **Правила RPC-раскладки** | [RU](architecture/rpc-layout-rules.ru.md) | [EN](architecture/rpc-layout-rules.md) | Один коммит, архитектура, явные связки мастер-донор. |
 | **Раскладка слоёв** | [RU](architecture/layer-sharding.ru.md) | [EN](architecture/layer-sharding.md) | Слои по бэкендам, контейнеры, параметры. |
 | **Split GGUF** | [RU](architecture/split-gguf.ru.md) | [EN](architecture/split-gguf.md) | Сборка модели из частей, первая часть, удаление набора. |
-| **Версия llama.cpp** | [RU](architecture/llama-cpp-pin.ru.md) | [EN](architecture/llama-cpp-pin.md) | Пин b12969 и чек-лист обновления. |
+| **Версия llama.cpp** | [RU](architecture/llama-cpp-pin.ru.md) | [EN](architecture/llama-cpp-pin.md) | Пин v1.1.1, проверка upstream (RPC 12) и чек-лист обновления. |
 | **Правила оператора** | [RU](architecture/operator-rules.ru.md) | [EN](architecture/operator-rules.md) | Реестр OR-1...OR-12 с тестами-сторожами. |
 | **Карта поведения балансера** | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) | Вход, предохранители, выбор, история, RPC. |
 | **Кэш префикса** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | Переиспользование KV и гибридная память. |
@@ -167,6 +167,7 @@
 | `features/inkling2-loop.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/inkling2-loop.ru.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/media-engines.ru.md` | [RU](features/media-engines.ru.md) | - |
+| `features/unimate.ru.md` | [RU](features/unimate.ru.md) | - |
 | `features/media-generation.ru.md` | [RU](features/media-generation.ru.md) | - |
 | `features/rpc-benchmark-qwen38.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |
 | `features/rpc-benchmark-qwen38.ru.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |

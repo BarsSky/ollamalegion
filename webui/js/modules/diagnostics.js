@@ -638,14 +638,18 @@ const Diagnostics = (function () {
         }
         if (!fabScrollBound) {
             fabScrollBound = true;
-            window.addEventListener('scroll', function () {
-                if (fabRaf) return;
-                fabRaf = (window.requestAnimationFrame || function (fn) { return setTimeout(fn, 50); })(function () {
-                    fabRaf = 0;
-                    updateScrollFab();
-                });
-            }, { passive: true });
-            window.addEventListener('resize', updateScrollFab);
+            // R903: в headless/node-окружении тесты подменяют window объектом без
+            // addEventListener; в браузере ветка выполняется как раньше.
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('scroll', function () {
+                    if (fabRaf) return;
+                    fabRaf = (window.requestAnimationFrame || function (fn) { return setTimeout(fn, 50); })(function () {
+                        fabRaf = 0;
+                        updateScrollFab();
+                    });
+                }, { passive: true });
+                window.addEventListener('resize', updateScrollFab);
+            }
             if (window.MutationObserver) {
                 try {
                     new MutationObserver(function () { updateScrollFab(); }).observe(page, {

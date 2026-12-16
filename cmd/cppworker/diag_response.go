@@ -1,4 +1,4 @@
-// diag_response_r873.go — R873 (2026-12-11): ответ-ошибка клиенту виден в логе
+// diag_response.go — R873 (2026-12-11): ответ-ошибка клиенту виден в логе
 // вместе с ТЕМ, КТО его отдал (файл:строка обработчика) и инициатором.
 //
 // ЗАЧЕМ. Живой случай: Cline после долгой работы получил «text part … not found»
@@ -22,6 +22,7 @@ import (
 
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/observability"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // diagBodyLimitR873 — сколько символов тела ответа-ошибки писать в лог.
@@ -49,7 +50,9 @@ func logResponseErrorR873(r *http.Request, rec observability.ResponseErrorRecord
 		"remote", r.RemoteAddr,
 		"user_agent", diagTruncR873(r.UserAgent(), 80),
 		"elapsed_ms", observability.ElapsedSinceStart(ctx).Milliseconds(),
-		"body", rec.BodySnippet,
+		// R761: по умолчанию в лог уходит длина и отпечаток; текст тела - только
+		// при явном LB_ALLOW_SENSITIVE_LOG_TEXT=1 (redact.Preview).
+		"body", redact.Preview(rec.BodySnippet, diagBodyLimitR873),
 		"hint", "source=cppworker: ошибку отдал воркер; тот же request_id ищите в логе балансера")
 }
 
@@ -69,7 +72,7 @@ func logErrorResponseSourceR873(status int, body []byte) {
 	log.Infow("error_response_source: кто отдал ответ-ошибку",
 		"status", status,
 		"source", diagCallSitesR873(3),
-		"body", diagTruncR873(oneLineR873(string(body)), diagBodyLimitR873),
+		"body", redact.Preview(oneLineR873(string(body)), diagBodyLimitR873),
 		"origin", "cppworker writeJSON",
 		"hint", "цепочка вызовов от обработчика к writeJSON; request_id — в строке client_error_emitted")
 }

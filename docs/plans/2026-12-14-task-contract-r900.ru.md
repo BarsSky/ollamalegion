@@ -71,7 +71,7 @@ Ollama-модель попадает в эту категорию.
 
 Новый модуль:
 
-`internal/balancer/task_contract_r900.go`
+`internal/balancer/task_contract.go`
 
 Что делает:
 

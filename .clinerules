@@ -404,6 +404,14 @@ curl -X POST -H "X-API-Token: $LB_TOKEN" \
 - **Прочее:** `filterBackendsByEffectiveType` пропускает `image_cpp` всегда (иначе Monitor теряет image-ноды при `backendEngine=llama_cpp`); `warmupModel` пропускает image-бэкенды (нет текстового прогрева); `/v1/models` получает алиасы `sd-cpp-local`, `dall-e-2`, `dall-e-3`.
 - **Документация:** `docs/features/image-generation.ru.md` (подключение клиентов), `docs/archive/research/sdcpp-lowvram-integration.ru.md` (движок, флаги, модели), `docs/plans/2026-09-27-image-generation-backend-plan.md` (план и статус фаз).
 
+### unimate — сервис 3D-анимации (R903, 2026-12-16)
+
+- **Что это:** отдельный тип бэкенда `unimate` (порт **18100**), воркер `cmd/unimateworker` + внешний движок `unimate-engine` (18101, UniMate: torch/CUDA/bpy) по протоколу `http_json`. Чекпойнты UniMate — CC BY-NC 4.0 (некоммерческие).
+- **Поверхности:** `/v1/unimate/*` и `/api/unimate/*` — через `UnimateRouter`; `/api/v1/unimate/*` — админ-прокси WebUI (`internal/api/handlers_unimate.go`) с подстановкой токена воркера. Тип `unimate` намеренно исключён из `getDefaultAllowedTypes`: текст на него не уходит.
+- **VRAM-гейт:** `internal/balancer/unimate_gate.go` (`balancing.unimate`, оценка из `limits.vramEstimateMb`); нехватка VRAM → 503, занятая карта → 409 `unimate_gpu_busy`. Гейт не применяется к ригам/разметке/статусу/отмене.
+- **Воркер:** риги-активы `/api/unimate/assets*`, разметка через `POST /preprocess` движка (в воркере нет bpy), задания с контрактом `status=queued|running|done|failed|cancelled`, стадии `preprocess|sampling|animating`, ошибка `{code,message}`, проверка GLB (1 skin, LINEAR, без morph targets, POSITION+индексы). Промпт не логируется (R761).
+- **Документация:** `docs/features/unimate.ru.md`; отдельный compose-проект `deployments/docker-compose.unimate.yml` и явные профили `unimate` (воркер) / `unimate-engine` (движок) в `docker-compose.stack.yml` (в `full`/`all` не входят; тома `ol-unimate-*` общие), каталог `config/unimate-catalog.json`, сквозной сценарий без GPU — `scripts/unimate-mock-e2e-smoke.ps1`.
+
 ### Маршрутизация по пути
 
 - `/v1/*` (OpenAI-совместимые) → всегда `llama_cpp` (`determineRequestBackendType`), КРОМЕ явных image-признаков.

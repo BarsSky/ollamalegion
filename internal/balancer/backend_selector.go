@@ -41,7 +41,7 @@ func (p *Proxy) getDefaultAllowedTypes() []types.BackendType {
 	}
 	textTypes := make([]types.BackendType, 0, len(allowed))
 	for _, t := range allowed {
-		if t == types.BackendTypeImage || t == types.BackendTypeMedia || t == types.BackendTypeTrainer {
+		if t == types.BackendTypeImage || t == types.BackendTypeMedia || t == types.BackendTypeTrainer || t == types.BackendTypeUnimate {
 			continue
 		}
 		textTypes = append(textTypes, t)

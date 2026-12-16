@@ -54,6 +54,10 @@ func backendDedupPort(b types.Backend) int {
 	if b.Type == types.BackendTypeTrainer {
 		return b.EffectiveTrainerPort()
 	}
+	// R903: unimateworker — собственный порт 18100, как media/trainer.
+	if b.Type == types.BackendTypeUnimate {
+		return b.EffectiveUnimatePort()
+	}
 	return backendEffectivePort(b.OllamaPort, b.CppWorkerPort)
 }
 

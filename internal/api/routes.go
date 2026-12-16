@@ -532,6 +532,37 @@ func (s *Server) setupRoutes() {
 	s.mux.Handle("/api/v1/media/jobs/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaJobByID), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/media/artifacts/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleMediaArtifact), s.rateLimiter), s.authenticator))
 
+	// R903 (2026-12-16): анимация (UniMate) — админ-поверхность WebUI.
+	//
+	// В браузере токена unimateworker нет: балансер выбирает бэкенд типа
+	// unimate по ?backend= (иначе первый здоровый), подставляет его токен и
+	// проксирует запрос потоком (multipart-риг до 150 МБ и Range-артефакты).
+	//
+	//   GET    /api/v1/unimate/backends
+	//   GET    /api/v1/unimate/capabilities?backend=
+	//   GET    /api/v1/unimate/engines?backend=
+	//   POST   /api/v1/unimate/engines/{id}/load|unload?backend=
+	//   GET    /api/v1/unimate/models?backend=
+	//   GET|POST /api/v1/unimate/assets?backend=
+	//   GET|DELETE /api/v1/unimate/assets/{id}?backend=
+	//   POST   /api/v1/unimate/assets/{id}/preprocess?backend=
+	//   GET    /api/v1/unimate/assets/{id}/files/{name}?backend=
+	//   GET|POST /api/v1/unimate/jobs?backend=
+	//   GET|DELETE /api/v1/unimate/jobs/{id}?backend=
+	//   GET    /api/v1/unimate/artifacts/{job}/{name}?backend=
+	//
+	// Все маршруты — под AuthMiddleware + RateLimitMiddleware, как media/train.
+	s.mux.Handle("/api/v1/unimate/backends", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateBackends), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/capabilities", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/engines", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/engines/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/models", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/assets", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/assets/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/jobs", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/jobs/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/artifacts/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
+
 	// R802 (2026-11-29): обучение (тренажёр) — админ-поверхность WebUI.
 	//
 	// Тренажёр живёт на своём порту (18097) под X-API-Token, а страница

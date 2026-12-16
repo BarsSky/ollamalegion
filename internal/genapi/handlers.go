@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"strconv"
@@ -92,6 +93,21 @@ type Config struct {
 	Store        *genjob.Store
 	Capabilities func() map[string]any
 	Factory      Factory
+	// JobView — необязательная форма карточки задания в ответе (R903).
+	// Пусто = исторический формат genjob.Job (state/error строкой). Сервис
+	// unimate отдаёт свой контракт (status/error объектом/artifacts.bytes),
+	// не меняя формат media/trainer. Применяется ко всем ручкам заданий:
+	// POST /jobs, GET /jobs, GET/DELETE /jobs/{id}.
+	JobView func(genjob.Job) map[string]any
+	// JobFilter — необязательный фильтр списка GET /jobs (R903): unimate
+	// поддерживает ?status=... по отображаемому статусу. raw-состояние
+	// genjob остаётся внутренним.
+	JobFilter func(genjob.Job, url.Values) bool
+	// JobListLimit — максимум заданий в GET /jobs (R903). 0 = без ограничения.
+	JobListLimit int
+	// QueueFullStatus — HTTP-код при переполненной очереди. 0 = 429 (media/train),
+	// unimate по ТЗ использует 409.
+	QueueFullStatus int
 	// Admit — необязательный гейт допуска (VRAM тренера). nil = без гейта.
 	Admit Admit
 	// JobLog / JobProgress — R807: откуда брать срез файлов ПРОГОНА по id задания
@@ -193,10 +209,27 @@ func (h *handler) handleJobs(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		jobs := h.cfg.Store.List()
+		if h.cfg.JobFilter != nil {
+			filtered := jobs[:0]
+			for _, job := range jobs {
+				if h.cfg.JobFilter(job, r.URL.Query()) {
+					filtered = append(filtered, job)
+				}
+			}
+			jobs = filtered
+		}
+		if h.cfg.JobListLimit > 0 && len(jobs) > h.cfg.JobListLimit {
+			jobs = jobs[:h.cfg.JobListLimit]
+		}
 		// R806: счётчики истории рядом с заданиями — их показывает страница
 		// «Обучение»; отдельного /metrics у воркера нет (тренер не бэкенд
-		// инференса, агрегировать нечего).
-		writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs, "count": len(jobs), "stats": h.cfg.Store.Stats()})
+		// инференса, агрегировать нечего). Счётчики — по всей истории, даже
+		// если список отфильтрован/ограничен (иначе «всего» врало бы).
+		view := make([]any, 0, len(jobs))
+		for _, job := range jobs {
+			view = append(view, h.presentJob(job))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"jobs": view, "count": len(view), "stats": h.cfg.Store.Stats()})
 	case http.MethodPost:
 		h.createJob(w, r)
 	default:
@@ -237,7 +270,11 @@ func (h *handler) createJob(w http.ResponseWriter, r *http.Request) {
 	job, err := h.cfg.Store.Create(spec.Kind, model, body)
 	if err != nil {
 		if errors.Is(err, genjob.ErrQueueFull) {
-			writeError(w, http.StatusTooManyRequests, "queue_full", "очередь заполнена, повторите позже")
+			status := h.cfg.QueueFullStatus
+			if status == 0 {
+				status = http.StatusTooManyRequests
+			}
+			writeError(w, status, "queue_full", "очередь заполнена, повторите позже")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "create_failed", err.Error())
@@ -247,7 +284,7 @@ func (h *handler) createJob(w http.ResponseWriter, r *http.Request) {
 	go h.cfg.Store.Run(context.Background(), job.ID, work)
 
 	w.Header().Set("Location", fmt.Sprintf("%s/jobs/%s", h.cfg.Prefix, job.ID))
-	writeJSON(w, http.StatusAccepted, job)
+	writeJSON(w, http.StatusAccepted, h.presentJob(job))
 }
 
 func (h *handler) handleJobByID(w http.ResponseWriter, r *http.Request, id string) {
@@ -275,7 +312,7 @@ func (h *handler) handleJobByID(w http.ResponseWriter, r *http.Request, id strin
 			writeError(w, http.StatusNotFound, "job_not_found", "задание не найдено")
 			return
 		}
-		writeJSON(w, http.StatusOK, job)
+		writeJSON(w, http.StatusOK, h.presentJob(job))
 	case http.MethodDelete:
 		if err := h.cfg.Store.Cancel(id); err != nil {
 			switch {
@@ -289,7 +326,7 @@ func (h *handler) handleJobByID(w http.ResponseWriter, r *http.Request, id strin
 			return
 		}
 		job, _ := h.cfg.Store.Get(id)
-		writeJSON(w, http.StatusOK, job)
+		writeJSON(w, http.StatusOK, h.presentJob(job))
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "GET или DELETE")
 	}
@@ -334,6 +371,15 @@ func (h *handler) handleArtifact(w http.ResponseWriter, r *http.Request, rest st
 		return
 	}
 	writeError(w, http.StatusNotFound, "artifact_not_found", "артефакт не найден в задании")
+}
+
+// presentJob — карточка задания в форме сервиса. Один хелпер на все ручки:
+// иначе POST вернул бы один формат, а GET через секунду — другой.
+func (h *handler) presentJob(job genjob.Job) any {
+	if h.cfg.JobView != nil {
+		return h.cfg.JobView(job)
+	}
+	return job
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

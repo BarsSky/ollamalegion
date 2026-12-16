@@ -168,6 +168,25 @@ func isTrainEndpointPath(path string) bool {
 	return false
 }
 
+// isUnimateEndpointPath — явные пути генерации анимаций (unimateworker).
+//
+//   - /v1/unimate/*  — поверхность клиентов (assets/jobs/artifacts);
+//   - /api/unimate/* — нативный контракт unimateworker.
+//
+// НЕ путать с /api/v1/unimate/* — это управляющая ручка WebUI в API-сервере
+// балансера (internal/api/handlers_unimate.go), она выбирает бэкенд сама и
+// через этот роутер не идёт. Текст на эти пути не попадает: unimate —
+// отдельный класс бэкендов.
+func isUnimateEndpointPath(path string) bool {
+	switch {
+	case strings.HasPrefix(path, "/v1/unimate/"):
+		return true
+	case path == "/api/unimate" || strings.HasPrefix(path, "/api/unimate/"):
+		return true
+	}
+	return false
+}
+
 // isOllamaAPIPath — Ollama-нативные пути API. На OpenAI-поверхности (18079) они
 // не обслуживаются: клиенту возвращается понятная ошибка со ссылкой на 18080.
 // Это осознанное решение первого этапа; проксирование этих путей на 18079 —
@@ -195,6 +214,10 @@ func isOllamaAPIPath(path string) bool {
 	// R853: эндпоинты обучения (/api/train/*) — не Ollama: у trainer свой
 	// контракт, и попадать в текстовый flow они не должны ни при каких условиях.
 	if path == "/api/train" || strings.HasPrefix(path, "/api/train/") {
+		return false
+	}
+	// R903: анимация (/api/unimate/*) — тоже не Ollama.
+	if path == "/api/unimate" || strings.HasPrefix(path, "/api/unimate/") {
 		return false
 	}
 	return true

@@ -59,6 +59,7 @@
     <link rel="stylesheet" href="css/data.css?v=R425">
     <link rel="stylesheet" href="css/pages.css?v=R708">
     <link rel="stylesheet" href="css/training.css?v=R822">
+    <link rel="stylesheet" href="css/unimate.css?v=R903">
     <link rel="stylesheet" href="css/layout.css?v=R425">
     <link rel="stylesheet" href="css/responsive.css?v=R425">
     <!-- R232: стили демо-режима (активны только при body.demo-mode) -->
@@ -129,6 +130,12 @@
                      (/api/v1/train/capabilities отвечает 200). -->
                 <a href="#training" class="nav-item" data-page="training">
                     <span class="nav-icon-wrap"><i class="fas fa-graduation-cap fa-fw"></i></span> <span data-i18n="nav.training">Обучение</span>
+                </a>
+                <!-- R903 (2026-12-16): генерация 3D-анимаций (unimateworker + UniMate).
+                     Видимость переключает unimate-page.js: пункт меню и страница
+                     появляются, только когда балансер видит бэкенд типа unimate. -->
+                <a href="#unimate" class="nav-item" data-page="unimate">
+                    <span class="nav-icon-wrap"><i class="fas fa-film fa-fw"></i></span> <span data-i18n="nav.unimate">Анимация</span>
                 </a>
                 <!-- R595 (2026-11-19): страница стала обычной SPA-страницей. Было
                      href="virtual-models.html" target="_blank": отдельный файл со
@@ -1469,7 +1476,6 @@
                         <h3><i class="fas fa-flask section-icon-i"></i> <span data-i18n="tests.title">Тесты стенда</span></h3>
                         <div class="card-actions">
                             <select id="testsBackendSelect" class="tests-backend-select" data-i18n-title="tests.select_backend" title="Бэкенд для чтения хода/prefix-state"></select>
-                            <button class="btn btn-secondary" id="testsRefresh" data-i18n="tests.refresh">Обновить</button>
                             <button class="btn btn-secondary" id="testsLoadTrace" data-i18n="tests.load_trace">Последний ход</button>
                             <button class="btn btn-secondary" id="testsPrefixState" data-admin-only data-i18n="tests.prefix_state">Prefix-state</button>
                             <button class="btn btn-secondary" id="testsGeneration" data-admin-only data-advice="generation-tests-main" data-i18n="tests.generation">Тест генерации</button>
@@ -1806,6 +1812,149 @@
                     </div>
                     <div class="card-body">
                         <div id="mediaJobs"></div>
+                    </div>
+                </div>
+            </div>
+            <!-- R903 (2026-12-16): страница «Анимация» (unimateworker + UniMate).
+                 Видимость переключает unimate-page.js по /api/v1/unimate/backends:
+                 без бэкенда типа unimate пункт меню и страница скрыты. Все запросы
+                 страницы идут только на /api/v1/unimate/* (админ-поверхность
+                 балансера); токен воркера в браузере не фигурирует. -->
+            <div class="page" id="unimate-page">
+                <div id="unimatePageMessage" class="unimate-message" role="alert" hidden></div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-film section-icon-i"></i>
+                            <span data-i18n="unimate.title">Анимация</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <p class="form-hint" data-i18n="unimate.hint">Генерация 3D-анимаций UniMate: загрузите риг, разметьте его и опишите действие. Страница появляется, когда в кластере есть бэкенд типа unimate.</p>
+                        <div id="unimateBackends"></div>
+                        <div class="form-row" id="unimateBackendRow" style="display:none">
+                            <div class="form-group">
+                                <label for="unimateBackendSelect" data-i18n="unimate.backend.select">Бэкенд</label>
+                                <select id="unimateBackendSelect" class="form-control"></select>
+                                <div class="form-hint" data-i18n="unimate.backend.hint">Риги, модели и задания принадлежат выбранному unimateworker-у.</div>
+                            </div>
+                        </div>
+                        <div id="unimateCapsSource" class="form-hint"></div>
+                        <details id="unimateHelp" class="unimate-help">
+                            <summary data-i18n="unimate.help.title">Как задавать параметры (подробно)</summary>
+                            <ul class="unimate-help-list">
+                                <li data-i18n="unimate.help.workflow">Порядок работы: загрузите риг, нажмите «Разметить», выберите размеченный риг и модель, задайте промпт и параметры, затем «Запустить анимацию». Результаты появятся в карточке задания.</li>
+                                <li data-i18n="unimate.help.rig">Риг: GLB, glTF или FBX с одним скелетом. При разметке определяется facing-пара (например, Left/Right Thigh) и сохраняется cond.npy; без разметки задание не запустится. Скелеты больше 70 суставов лучше упростить.</li>
+                                <li data-i18n="unimate.help.prompt">Промпт: английский, одно действие, шаблон «An object &lt;действие&gt;.». Лимит обычно 300 символов (точное значение видно в счётчике). Пресеты - готовые примеры; несколько действий в одном промпте обычно дают менее предсказуемый результат.</li>
+                                <li data-i18n="unimate.help.model">Модель: unimate_uniml3d_f60_v3 - универсальная для разных скелетов; unimate_mixamo_f60_v2 - для гуманоидов; unimate_truebones_f60_v2 - для животных. Клип до 60 кадров при 30 fps. Чекпойнты UniMate - CC BY-NC 4.0, только некоммерческое использование.</li>
+                                <li data-i18n="unimate.help.format">Формат: GLB + превью PNG (по умолчанию) или GLB + FBX + превью PNG. FBX нужен для Blender, Unreal и Unity; GLB удобнее для веба. Превью PNG создаётся в обоих режимах.</li>
+                                <li data-i18n="unimate.help.repetitions">Репликаций: от 1 до 4 независимых вариантов на запуск. Имена файлов получают суффикс -rep1..-repN; число файлов и время растут, длина одного клипа не меняется.</li>
+                                <li data-i18n="unimate.help.seed">Seed: целое число, по умолчанию 0. При одинаковых риге, модели, промпте и seed вариант воспроизводим; измените seed, чтобы получить альтернативное движение.</li>
+                                <li data-i18n="unimate.help.cfg">CFG scale: от 1 до 10, по умолчанию 3.0. Больше - строже следование промпту, меньше - больше свободы; крайние значения могут ухудшить плавность.</li>
+                                <li data-i18n="unimate.help.limits">Лимиты воркера (размер и число ригов, очередь, длина промпта, VRAM) задаёт администратор; оценка VRAM модели видна в таблице. Не запускайте UniMate одновременно с текстовым или media-инференсом на карте 8 ГБ.</li>
+                                <li data-i18n="unimate.help.auto">Флаг autoPreprocess: true доступен в API и автоматически размечает риг перед инференсом; на этой странице используется ручная кнопка «Разметить».</li>
+                                <li data-i18n="unimate.help.errors">Типовые ответы: 400 - неверный промпт, формат или риг; 409 - риг не размечен, идёт разметка или очередь заполнена; 503 - движок недоступен, не установлены веса или не хватает VRAM. Код ошибки показывается в сообщении страницы и в карточке задания.</li>
+                            </ul>
+                        </details>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-microchip section-icon-i"></i>
+                            <span data-i18n="unimate.engines.title">Движки</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="unimateEngineMessage" class="unimate-message" role="alert" hidden></div>
+                        <div id="unimateEngines"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-cubes section-icon-i"></i>
+                            <span data-i18n="unimate.models.title">Модели</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="unimateModels"></div>
+                        <p class="form-hint unimate-license-note" data-i18n="unimate.license.note">Чекпойнты UniMate (Linzhan/UniMate) распространяются под лицензией CC BY-NC 4.0: некоммерческое использование. Код UniMate - MIT.</p>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-person-walking section-icon-i"></i>
+                            <span data-i18n="unimate.assets.title">Риги</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <p class="form-hint" data-i18n="unimate.assets.hint">GLB, glTF или FBX с одним скелетом. После загрузки нажмите «Разметить»: без cond.npy генерация не запустится.</p>
+                        <form id="unimateUploadForm" class="unimate-upload-row">
+                            <div class="form-group">
+                                <label for="unimateAssetFile" data-i18n="unimate.asset.file">Файл рига</label>
+                                <input type="file" id="unimateAssetFile" class="form-control" accept=".glb,.gltf,.fbx">
+                                <div class="form-hint" data-i18n="unimate.asset.formatHint">Поддерживаются .glb, .gltf и .fbx; лимит размера задаёт воркер.</div>
+                            </div>
+                            <button type="submit" id="unimateUploadBtn" class="btn btn-primary" data-i18n="unimate.asset.upload">Загрузить риг</button>
+                        </form>
+                        <div id="unimateAssetMessage" class="unimate-message" role="alert" hidden></div>
+                        <div id="unimateAssets"></div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-play section-icon-i"></i>
+                            <span data-i18n="unimate.generate.title">Генерация</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="unimateJobForm">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="unimateJobAsset" data-i18n="unimate.generate.asset">Риг</label>
+                                    <select id="unimateJobAsset" class="form-control"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="unimateJobModel" data-i18n="unimate.generate.model">Модель</label>
+                                    <select id="unimateJobModel" class="form-control"></select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="unimateJobFormat" data-i18n="unimate.format">Формат</label>
+                                    <select id="unimateJobFormat" class="form-control">
+                                        <option value="glb" data-i18n="unimate.format.glb">GLB + превью PNG</option>
+                                        <option value="glb+fbx" data-i18n="unimate.format.glb_fbx">GLB + FBX + превью PNG</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="unimateJobPrompt" data-i18n="unimate.prompt.label">Промпт</label>
+                                <textarea id="unimateJobPrompt" class="form-control" rows="3" maxlength="300" data-i18n-placeholder="unimate.prompt.placeholder" placeholder="An object walks forward."></textarea>
+                                <div class="form-hint" data-i18n="unimate.prompt.hint">Короткое описание одного действия по-английски в стиле «An object &lt;действие&gt;.».</div>
+                                <div class="form-hint" id="unimatePromptCounter"></div>
+                            </div>
+                            <div class="unimate-presets-row">
+                                <span class="form-hint" data-i18n="unimate.prompt.presets">Пресеты</span>
+                                <div id="unimatePromptPresets" class="unimate-preset-chips"></div>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="unimateJobRepetitions" data-i18n="unimate.repetitions">Репликаций</label>
+                                    <input id="unimateJobRepetitions" class="form-control" type="number" min="1" max="4" step="1" value="1">
+                                </div>
+                                <div class="form-group">
+                                    <label for="unimateJobSeed" data-i18n="unimate.seed">Seed</label>
+                                    <input id="unimateJobSeed" class="form-control" type="number" step="1" value="0">
+                                </div>
+                                <div class="form-group">
+                                    <label for="unimateJobCfgScale" data-i18n="unimate.cfgScale">CFG scale</label>
+                                    <input id="unimateJobCfgScale" class="form-control" type="number" min="1" max="10" step="0.1" value="3">
+                                </div>
+                            </div>
+                            <div id="unimateJobMessage" class="unimate-message" role="alert" hidden></div>
+                            <button type="submit" id="unimateGenerateBtn" class="btn btn-primary" data-i18n="unimate.generate.start">Запустить анимацию</button>
+                        </form>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fas fa-list section-icon-i"></i>
+                            <span data-i18n="unimate.jobs.title">Задания</span></h3>
+                    </div>
+                    <div class="card-body">
+                        <div id="unimateJobs"></div>
                     </div>
                 </div>
             </div>
@@ -3530,6 +3679,8 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <!-- R802 (2026-11-29): страница «Обучение» (тренажёр). Гейт по /api/v1/train/capabilities. -->
     <script defer src="js/modules/training-page.js?v=R822"></script>
     <script defer src="js/modules/training-datasets.js?v=R822"></script>
+    <!-- R903 (2026-12-16): страница «Анимация» (unimateworker + UniMate). -->
+    <script defer src="js/modules/unimate-page.js?v=R903"></script>
     <script defer src="js/modules/image-models-page.js?v=R425"></script>
     <!-- R755 (2026-11-25): бейджи форматов файлов (GGUF/safetensors × роль ×
          семейство, MLX-предупреждение). Правила приходят с воркера

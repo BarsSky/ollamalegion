@@ -1,0 +1,149 @@
+# =============================================================================
+# UniMate: unimateworker + unimate-engine. ОТДЕЛЬНЫЙ compose-проект.
+# =============================================================================
+# ЗАЧЕМ ОТДЕЛЬНО. Движок анимации - это torch CUDA 12.4, bpy 4.0 и чекпойнты
+# UniMate (CC BY-NC 4.0, некоммерческая лицензия). Образ ~8-10 ГБ и на 8 ГБ
+# карте конкурирует с текстовым/media-инференсом, поэтому он не входит ни в
+# `full`, ни в `media`: `name:` фиксирован и не совпадает с именем стенда.
+#
+# СХЕМА:
+#
+#     клиент -> балансер -> unimateworker --http_json--> unimate-engine -> UniMate
+#                          очередь, риги,                 /preprocess      (torch/CUDA/bpy)
+#                          артефакты                      /generate
+#
+# ЗАПУСК:
+#   # сеть стенда (создаётся docker-compose.stack.yml; имя фиксировано ol-net)
+#   docker network inspect ol-net >/dev/null || docker network create ol-net
+#   # контракт без GPU: воркер + встроенная синтетика
+#   docker compose -f deployments/docker-compose.unimate.yml up -d --build
+#   # настоящий движок (тяжёлый образ, GPU, веса):
+#   docker compose -f deployments/docker-compose.unimate.yml --profile engine up -d --build
+#   # включить движок в каталоге воркера:
+#   #   UNIMATE_ENGINE_ENABLED=true UNIMATE_MOCK_ENABLED=false (см. .env.unimate.example)
+#
+# ОБЩИЕ ТОМА:
+#   unimate_data   - /app/data у обоих: задания (<job>/), риги (<asset>/).
+#                    Пути одинаковые, поэтому outputDirEnv/assetDir не требуют
+#                    пересчёта путей.
+#   unimate_weights - /app/data/unimate-hf у воркера и /weights у движка.
+#                    Раскладка hfpull: <repo>/<revision>/<checkpoint>/...
+#                    (например /weights/Linzhan/UniMate/main/unimate_uniml3d_f60_v3).
+#                    Тот же том читает гейт весов воркера (UNIMATE_HF_ROOT).
+# =============================================================================
+name: ollama-legion-unimate
+
+services:
+  unimateworker:
+    image: ${UNIMATE_WORKER_IMAGE:-ollama-legion/unimateworker:${UNIMATE_TAG:-dev}}
+    build:
+      context: ..
+      dockerfile: docker/unimateworker/Dockerfile
+      args:
+        SERVICE: unimateworker
+        VERSION: ${UNIMATE_TAG:-dev}
+        IMAGE_TAG: ${UNIMATE_TAG:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
+        BUILD_AUTHOR: ${BUILD_AUTHOR:-}
+    container_name: ol-unimateworker
+    restart: unless-stopped
+    ports:
+      # API - только loopback: WebUI ходит через балансер (/api/v1/unimate/*).
+      - "127.0.0.1:${UNIMATE_WORKER_PORT_HOST:-18100}:18100"
+    environment:
+      - UNIMATE_PORT=18100
+      - UNIMATE_ARTIFACTS_DIR=/app/data/unimate
+      - UNIMATE_ASSETS_DIR=/app/data/unimate-assets
+      - UNIMATE_HF_ROOT=/app/data/unimate-hf
+      - UNIMATE_API_TOKEN=${UNIMATE_API_TOKEN:-${CPPWORKER_API_TOKEN:-}}
+      - UNIMATE_BALANCER_URL=${UNIMATE_BALANCER_URL:-http://loadbalancer:18081}
+      - UNIMATE_BALANCER_TOKEN=${UNIMATE_BALANCER_TOKEN:-${CPPWORKER_API_TOKEN:-${UNIMATE_API_TOKEN:-}}}
+      - UNIMATE_ADVERTISE_HOST=${UNIMATE_ADVERTISE_HOST:-unimateworker}
+      - UNIMATE_BACKEND_ID=${UNIMATE_BACKEND_ID:-unimateworker}
+      - UNIMATE_REGISTER_DISABLE=${UNIMATE_REGISTER_DISABLE:-false}
+      - UNIMATE_MAX_JOBS=${UNIMATE_MAX_JOBS:-4}
+      - UNIMATE_MAX_ASSETS=${UNIMATE_MAX_ASSETS:-32}
+      - UNIMATE_ASSETS_MAX_MB=${UNIMATE_ASSETS_MAX_MB:-150}
+      - UNIMATE_PROMPT_MAX=${UNIMATE_PROMPT_MAX:-300}
+      # Каталог unimateworker читает endpoint/переключатели из env.
+      - UNIMATE_ENGINE_URL=${UNIMATE_ENGINE_URL:-http://unimate-engine:18101}
+      - UNIMATE_ENGINE_ENABLED=${UNIMATE_ENGINE_ENABLED:-false}
+      - UNIMATE_MOCK_ENABLED=${UNIMATE_MOCK_ENABLED:-true}
+      - UNIMATE_ENGINE_TOKEN=${UNIMATE_ENGINE_TOKEN:-}
+      # Путь вывода с точки зрения движка совпадает с воркерским (общий том).
+      - UNIMATE_ENGINE_OUTPUT_DIR=/app/data/unimate
+    volumes:
+      - unimate_data:/app/data
+      - unimate_weights:/app/data/unimate-hf
+    networks: [ol-net]
+    depends_on:
+      unimate-engine:
+        condition: service_healthy
+        required: false
+    labels:
+      - "ollama-legion.role=unimateworker"
+
+  unimate-engine:
+    image: ${UNIMATE_ENGINE_IMAGE:-ollama-legion/unimate-engine:${UNIMATE_TAG:-dev}}
+    build:
+      context: ..
+      dockerfile: docker/unimate-engine/Dockerfile
+      args:
+        SERVICE: unimate-engine
+        VERSION: ${UNIMATE_TAG:-dev}
+        IMAGE_TAG: ${UNIMATE_TAG:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
+        BUILD_AUTHOR: ${BUILD_AUTHOR:-}
+        UNIMATE_REPO: ${UNIMATE_REPO:-https://github.com/Friedrich-M/UniMate.git}
+        UNIMATE_REV: ${UNIMATE_REV:-main}
+    profiles: ["engine"]
+    container_name: ol-unimate-engine
+    restart: unless-stopped
+    runtime: nvidia
+    ports:
+      - "127.0.0.1:${UNIMATE_ENGINE_PORT_HOST:-18101}:18101"
+    environment:
+      - UNIMATE_BRIDGE_PORT=18101
+      - UNIMATE_ENGINE_TOKEN=${UNIMATE_ENGINE_TOKEN:-}
+      - UNIMATE_REPO_DIR=/opt/unimate
+      # Раскладка hfpull: <weights>/<repo>/<revision>/<checkpoint>.
+      - UNIMATE_RUNS_DIR=/weights/Linzhan/UniMate/main
+      - UNIMATE_WORK_DIR=/tmp/unimate-bridge
+      # Текст-энкодер flan-t5-base скачивается при первом запуске: кэш HF
+      # переживает пересоздание контейнера.
+      - HF_HOME=/hf-cache
+      - HF_TOKEN=${HF_TOKEN:-}
+      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    volumes:
+      - unimate_data:/app/data
+      - unimate_weights:/weights
+      - unimate_hf_cache:/hf-cache
+    networks: [ol-net]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18101/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    labels:
+      - "ollama-legion.role=unimate-engine"
+
+networks:
+  ol-net:
+    external: true
+    name: ol-net
+
+volumes:
+  unimate_data:
+    name: ${UNIMATE_DATA_VOLUME:-ol-unimate-data}
+  unimate_weights:
+    name: ${UNIMATE_WEIGHTS_VOLUME:-ol-unimate-weights}
+  unimate_hf_cache:
+    name: ${UNIMATE_HF_CACHE_VOLUME:-ol-unimate-hf-cache}

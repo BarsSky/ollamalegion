@@ -1,4 +1,4 @@
-﻿/**
+/**
  * backend-type-filter.js — Backend Type Filter & GGUF Tab Visibility
  * OllamaLegion WebUI
  *
@@ -502,6 +502,9 @@
             if (counts.llama_cpp) items.push({ label: 'llama.cpp', icon: '🦒' });
             if (counts.ollama) items.push({ label: 'Ollama', icon: '🦙' });
             if (counts.image_cpp) items.push({ label: 'image.cpp', icon: '🎨' });
+            // R903: анимация - ортогональный класс бэкендов; в текстовый фильтр
+            // не входит, но в фактическом составе кластера должна быть видна.
+            if (counts.unimate) items.push({ label: 'unimate', icon: '🏃' });
             if (items.length === 0) return null;
             return {
                 items: items,

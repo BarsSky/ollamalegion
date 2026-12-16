@@ -170,17 +170,21 @@ the page and its fields — [docs/webui/backends/README.ru.md](docs/webui/backen
 | `http://localhost:18081` | admin API: backends, queue, metrics, WebSocket; do not expose it publicly |
 | `http://localhost:18083` | WebUI |
 | `:18092`, `:18093` | `cppworker` and `imageworker` — service ports for the internal network |
-| `:18095`, `:18096`, `:18097` | `gguf-reexport`, `mediaworker`, `trainer` — loopback-only module ports |
+| `:18095`, `:18096`, `:18097`, `:18100` | `gguf-reexport`, `mediaworker`, `trainer`, `unimateworker` — loopback-only module ports |
+| `:18101` | `unimate-engine` — animation engine (stack profile `unimate-engine` or separate compose, loopback) |
 
 The external ports are `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`,
-`CPPWORKER_PORT_HOST`, `SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`.
+`CPPWORKER_PORT_HOST`, `SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`,
+`UNIMATE_WORKER_PORT_HOST`, `UNIMATE_ENGINE_PORT_HOST`.
 
 ### Module map
 
 Eight stand components: `--profile all` raises seven services (balancer, WebUI,
 cppworker, imageworker, mediaworker, trainer, gguf-reexport), while the metrics agent is
-a separate service/node role. Detailed work on each — follow the link in the last
-column.
+a separate service/node role. Animation (`unimateworker` + `unimate-engine`, ~8-10 GB
+engine image and CC BY-NC 4.0 weights) is available through explicit stack profiles
+`unimate` / `unimate-engine` and as a separate compose project; it is not part of
+`--profile all`. Detailed work on each — follow the link in the last column.
 
 | Module | Service | WebUI page | What it does | Documentation |
 | --- | --- | --- | --- | --- |
@@ -189,16 +193,21 @@ column.
 | Metrics agent | `agent` (and the embedded one) | Monitor | GPU/CPU/RAM metrics of the node for the balancer: external agent or embedded in the worker | [agent-deployment.ru.md](docs/operations/agent-deployment.ru.md), [cppworker-metrics-collection.ru.md](docs/api/cppworker-metrics-collection.ru.md) |
 | Images | `imageworker` | Image models | stable-diffusion.cpp generation and editing, model bundles | [image-generation.ru.md](docs/features/image-generation.ru.md) |
 | Media | `mediaworker` | Media | music (ACE-Step) and 3D (Hunyuan3D) via engine adapters | [media-engines.ru.md](docs/features/media-engines.ru.md) |
+| Animation | `unimateworker` + `unimate-engine` (profiles `unimate` / `unimate-engine` or separate compose project) | Animation | UniMate 3D animation: rig + prompt -> GLB/FBX/preview; UniMate engine (torch/CUDA/bpy), CC BY-NC 4.0 weights | [unimate.ru.md](docs/features/unimate.ru.md) |
 | Training | `trainer` | Training | QLoRA/SFT runs: form, progress, log, checkpoints, resume | [trainer.ru.md](docs/operations/trainer.ru.md), [trainer-engines.ru.md](docs/features/trainer-engines.ru.md) |
 | GGUF | `gguf-reexport` | GGUF | re-export / convert model files | [gguf-reexport.ru.md](docs/operations/gguf-reexport.ru.md) |
 | WebUI | `webui` | — | cluster management: users and roles, models, queue, logs, diagnostics | [webui/README.ru.md](docs/webui/README.ru.md) |
 
-`--profile all` starts every module at once. Media and training are first-class backend
-types (`media_gen`, `trainer`) with their own port, surface and health check. If a stand
-has more than one media worker or trainer, the WebUI page has a worker selector and
-every request carries `?backend=` — the balancer picks the first healthy worker when no
-explicit choice was made. Trainer records also appear in the cluster view; they never
-enter the text pool or the inference VRAM pools (the trainer has its own VRAM gate).
+`--profile all` starts every stand module at once. Media, training and animation are
+first-class backend types (`media_gen`, `trainer`, `unimate`) with their own port, surface
+and health check. If a stand has more than one media worker, trainer or unimateworker, the
+WebUI page has a worker selector and every request carries `?backend=` — the balancer picks
+the first healthy worker when no explicit choice was made. Trainer and unimate records also
+appear in the cluster view; they never enter the text pool or the inference VRAM pools.
+Animation is enabled explicitly: `--profile unimate` starts `unimateworker` (built-in
+synthetic backend by default), and `--profile unimate-engine` adds the heavy GPU engine
+(~8-10 GB image, CC BY-NC 4.0 weights; not part of `full`/`all`). The same module is also
+available as a separate compose project `deployments/docker-compose.unimate.yml`.
 
 Multi-node layout: a donor node lends VRAM to the master over RPC (`rpc-node` profile,
 `CPPWORKER_RPC_SERVER_ENABLED`); the GGUF page shows donor used/free memory, its role and a

@@ -77,6 +77,11 @@ type BalancingSettings struct {
 	// не нужна: у старых config.json секции media просто нет.
 	Media ImageResourceSettings `json:"media"`
 
+	// R903 (2026-12-16): политика сосуществования для генерации анимаций
+	// (тип unimate). Как и media, переиспользует ImageResourceSettings; нулевые
+	// значения дают дефолты через Effective* методы, миграция не нужна.
+	Unimate ImageResourceSettings `json:"unimate"`
+
 	// Feature flags
 	UseEnhancedScoring bool `json:"useEnhancedScoring"` // Расширенный скоринг v2 (полная формула)
 	ModelLoadTimeout   int  `json:"modelLoadTimeout"`   // Таймаут ожидания загрузки модели (сек, default 120)

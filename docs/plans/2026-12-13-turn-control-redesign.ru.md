@@ -143,7 +143,7 @@ read-only цикл, но пока не даёт full-history loop guard — сл
 
 ### Этап 2 — full-history loop guard
 
-- [x] Вынести анализ исходной истории из reset-пути (`turn_loop_guard_r898.go`).
+- [x] Вынести анализ исходной истории из reset-пути (`turn_loop_guard.go`).
 - [x] Добавить детектор точного повтора, polling и read-only A/B-цикла.
 - [x] Тесты: `TestR898_*` — точный повтор, polling, A/B, разные чтения.
 - [x] Живой прогон: guard срабатывает один раз, история не теряется

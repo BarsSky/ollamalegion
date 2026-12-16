@@ -76,6 +76,10 @@ func (p *Proxy) getBackendPort(backend *types.Backend) int {
 		// R853 (2026-12-04): тренажёр — контроль-плоскость на своём порту.
 		// EffectiveTrainerPort(): TrainerPort → 18097.
 		return backend.EffectiveTrainerPort()
+	case types.EngineUnimate:
+		// R903: unimateworker — генератор анимаций на своём порту.
+		// EffectiveUnimatePort(): UnimatePort → 18100.
+		return backend.EffectiveUnimatePort()
 	default:
 		return backend.OllamaPort
 	}

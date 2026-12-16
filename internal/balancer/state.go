@@ -184,6 +184,10 @@ func (p *Proxy) LoadState() error {
 			if saved.TrainerPort > 0 {
 				p.config.Backends[i].TrainerPort = saved.TrainerPort
 			}
+			// R903: unimatePort — такая же операторская правка.
+			if saved.UnimatePort > 0 {
+				p.config.Backends[i].UnimatePort = saved.UnimatePort
+			}
 
 			// R250 (2026-10-28): флаг «не использовать бэкенд» — решение оператора.
 			// LoadState переносит поля ПО СПИСКУ, поэтому без этих строк флаг

@@ -86,7 +86,7 @@ func normalizeBackendType(bt types.BackendType) types.BackendType {
 		return types.BackendTypeOllama
 	}
 	switch bt {
-	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia, types.BackendTypeTrainer:
+	case types.BackendTypeOllama, types.BackendTypeLlamaCpp, types.BackendTypeImage, types.BackendTypeMedia, types.BackendTypeTrainer, types.BackendTypeUnimate:
 		return bt
 	default:
 		return types.BackendTypeOllama
@@ -199,7 +199,7 @@ func filterBackendsByEffectiveType(backends []types.BackendMetrics, effectiveTyp
 		// пропускаем всегда (R853: иначе запись тренажёра исчезала бы из
 		// /api/v1/cluster и /api/v1/metrics при backendEngine=llama_cpp).
 		if b.BackendType == types.BackendTypeImage || b.BackendType == types.BackendTypeMedia ||
-			b.BackendType == types.BackendTypeTrainer {
+			b.BackendType == types.BackendTypeTrainer || b.BackendType == types.BackendTypeUnimate {
 			filtered = append(filtered, b)
 			continue
 		}

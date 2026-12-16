@@ -84,7 +84,7 @@ load_ms, total_ms
 generation_tps, prefill_share_pct
 ```
 
-Реализация: `traceTimingFieldsR892` в `turn_trace_r889.go`, вызов из
+Реализация: `traceTimingFieldsR892` в `turn_trace.go`, вызов из
 `handlers_chat_stream_generation.go`. Тест:
 `TestR892_TimingSplitFields`.
 

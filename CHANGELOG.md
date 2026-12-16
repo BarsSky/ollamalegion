@@ -1,3 +1,111 @@
+## [Unreleased — R904: зелёный полный прогон тестов и проверка upstream llama.cpp, 2026-12-16]
+
+**ИСПРАВЛЕНО (падавшие тесты).**
+- **R506:** 29 боевых файлов с `_rNNN` в имени переименованы по теме
+  (`diag_response.go`, `turn_policy.go`, `load_plan.go` и т.д.); ссылки в
+  документации/CHANGELOG обновлены. Страж `TestR506_NoRoundNamedProdFiles`
+  зелёный.
+- **R761:** `cmd/cppworker/diag_response.go` и
+  `internal/balancer/diag_response.go` логируют тело ответа только через
+  `redact.Preview` (длина/отпечаток по умолчанию; сырой текст - при
+  `LB_ALLOW_SENSITIVE_LOG_TEXT=1`). Страж `TestR761_NoClientTextInLogs` зелёный.
+- **R628:** `internal/balancer/proxy.go` 1504→1494 непустых строк (CORS-блок
+  вынесен в `proxy_cors.go`); `cmd/cppworker/handlers_chat.go` 1603→1401
+  (типы `/api/chat` вынесены в `chat_types.go`). Оба файла ушли ниже порога
+  1500, `TestR628_NoNewGiantFiles` зелёный.
+- **R96:** `planProxyR96` использует заведомо закрытый порт вместо живого
+  `127.0.0.1:18092`; флейк `WaitStopped` на машине со вторым стендом снят.
+- **Второй стенд (R902-доработки):** `/v1/api/*` теперь нормализуется в
+  `/api/*` (клиенты с Ollama base URL `/v1` снова видят модели); ложный
+  `layout_degraded` при R871 больше не запускает R383-перезагрузку Qwen3.8,
+  а R383 передаёт параметры профиля модели, а не `CPPWORKER_CTX_SIZE=128000`;
+  BatchedScheduler использует seq_id 0..N-1 с очисткой KV, закрывает TokenCh
+  при ошибке (запрос больше не зависает и не держит слот), учитывает n_predict
+  клиента вместо hard-cap 4096; холодная загрузка без `num_ctx` берёт load hint
+  профиля; R793 не приписывает `done_reason=length` нехватке `max_tokens`, если
+  цифры этого не подтверждают. `LB_CAPACITY_FROM_MODEL_SLOTS` остаётся opt-in:
+  для Qwen4 с `parallel=2` его нужно явно включить, иначе admission пропускает
+  один слот.
+- Полный `go test -tags llama_stub ./...` и `npm run test:webui` (194/194)
+  зелёные; `check-image-tags.ps1 -EnvFile .env.example` - OK; оба compose-файла
+  UniMate проходят `docker compose config`.
+
+**llama.cpp.**
+- Текущий пин - стабильный **v1.1.1** (`1579b02545`, RPC 11.0.0), последний
+  стабильный релиз GitHub; `/api/v1/backends` подтверждает `up_to_date`.
+  Относительно b12969 (`74e7f44650`) это 8 коммитов, ключевой для нас -
+  RPC-исправление stale `alloc_size` cache (#33611) и ggml 1.2.0.
+- Upstream master `3f4c934b95` (2026-12-16) - 385 коммитов после v1.1.1, но это
+  не релиз; RPC-протокол поднят до **12.0.0**. В кандидате: RPC-исправления
+  кэша графов/`SUPPORTS_OP`, серия BF16 CUDA/CPU-ядер, MoE/speculative и новые
+  модели.
+- Кандидат проверен во временном контексте: патч `0001-rpc-tcp-keepalive`
+  требует ребилда под новый `transport.cpp`; из-за миграции stb→Wuffs нужна
+  `-lvendor-wuffs` в `CGO_LDFLAGS` (и копирование `build/vendor/wuffs` в
+  GPU-стадию). После этих правок CPU-образ собрался, `/info` показал
+  `llama_build=3f4c934b95`, `rpc_proto=12.0.0`; на CPU прошёл `/api/chat` на
+  `food-0.5b-v2-f16`. Пин не менялся: RPC 12 ломает смешивание с текущими
+  узлами и требует синхронного обновления всего кластера; GPU-бенчмарк
+  кандидата не выполнялся, чтобы не занимать второй стенд. Подробности:
+  `docs/architecture/llama-cpp-pin.ru.md` §6.
+
+## [Unreleased — R903: сервис анимации UniMate (unimateworker + unimate-engine + WebUI), 2026-12-16]
+
+**ДОБАВЛЕНО.** Новый тип бэкенда `unimate` (порт 18100, `/api/unimate/*`,
+`/v1/unimate/*`), маршрутизация и VRAM-гейт `balancing.unimate` (503 при
+нехватке VRAM, 409 при занятой карте), health-check и саморегистрация
+`unimateworker`. Воркер: риги-активы (.glb/.gltf/.fbx, лимиты размера/числа,
+статусы uploaded/preprocessing/preprocessed/failed), разметка через
+`POST /preprocess` движка, задания с промптом ≤300 (не логируется), моделью,
+форматом `glb|glb+fbx`, репликациями 1..4, seed, cfgScale; карточка задания
+`status=queued|running|done|failed|cancelled`, стадии preprocess/sampling/
+animating, ошибка `{code,message}`, отмена, Range-артефакты; проверка GLB
+(1 skin, LINEAR, без morph targets, POSITION+индексы) и PNG-превью. Каталог
+`config/unimate-catalog.json`: встроенная синтетика, три чекпойнта UniMate
+(источник Linzhan/UniMate, лицензия CC BY-NC 4.0, гейт весов по манифесту
+hfpull). Python-мост `tools/unimate-bridge` (rig_preprocess → sample →
+animate_motion, отмена убивает подпроцесс, `/load|/unload` → 501, промпт не
+логируется), Python-мок `tools/mock-unimate-engine` (валидный GLB/PNG/FBX,
+NDJSON, инъекции отказа/отмены), генератор фикстур и тестовый риг
+`humanoid.glb` (20 костей). Dockerfile воркера/движка, отдельный compose-проект
+`deployments/docker-compose.unimate.yml` (тома данных/весов/кэша HF, профиль
+engine), `.env.unimate.example`, `scripts/setup_unimate_engine.ps1|sh` +
+`install_weights.py`. Те же сервисы добавлены в `docker-compose.stack.yml` явными
+профилями `unimate` (воркер, mock без GPU) и `unimate-engine` (тяжёлый движок,
+тома `ol-unimate-data/weights/hf-cache` совпадают с отдельным проектом),
+`UNIMATE_API_TOKEN` проброшен в loadbalancer; в `full`/`all` не входят. Блок
+`UniMate (R903)` добавлен в `.env.example`. WebUI: пункт «Анимация» (#unimate),
+сворачиваемая подробная справка `#unimateHelp` «Как задавать параметры»
+(`unimate.help.*`, ru/en), страница выбора
+воркера/движка/модели, загрузка и разметка рига с превью и предупреждением >70
+суставов, форма генерации с пресетами, задания с прогрессом/отменой/ссылками
+на GLB/FBX/PNG; i18n ru/en. Документация `docs/features/unimate.ru.md`.
+
+**ПОПУТНО.** `scripts/i18n_dead_keys.js` в динамическом проходе пропускает уже
+найденные ключи: результат идентичен, но полный прогон на 7.5 МБ WebUI ускоряется
+со ~112 с до ~6 с (иначе после роста словаря тест-раннер с таймаутом 120 с
+рисковал падать по времени). Сняты предсуществующие красные тесты HEAD, мешавшие
+приёмке: страничная кнопка `testsRefresh` убрана (обновление «Тестов» - через
+`DataRefresh('tests')`), слушатели `diagnostics.js` защищены проверкой
+`window.addEventListener`, добавлены недостающие ru/en-переводы `gguf.caps_*` и
+`gguf.mp_*`, em-dash в двух комментариях `webui/css/pages.css` заменён на дефис.
+
+**ИЗМЕНЕНО.** `internal/genapi`: необязательные `JobView`, `JobFilter`,
+`JobListLimit`, `QueueFullStatus` (media/trainer не затронуты);
+`internal/genjob`: `ErrorCode` из ошибок с `Code() string`;
+`internal/genartifact`: PNG/FBX/NPY; `backendDedupPort`, порт `unimatePort` в
+GET/POST/PUT бэкендов, перенос порта в state.json; `LB_ALLOW_UNIMATE_TIMEOUT_SEC`
+в `.env.example` и compose.stack; бейдж типа unimate в WebUI и состав кластера.
+
+**ПРОВЕРЕНО.** `go test -tags llama_stub ./internal/unimate ./cmd/unimateworker ...`,
+`go test -tags llama_stub ./internal/api` (полный), `npm run test:webui` (194/194),
+i18n-ключи, сквозной сценарий без GPU (воркер + Python-мок через балансер, 31/31).
+Полный `go test -tags llama_stub ./...` на этом HEAD дополнительно краснеет на
+предсуществующих стражах `tests` (R506/R761/R628) и тайминг-флейках R96 в
+`internal/balancer` при работающем втором стенде; они не относятся к R903
+(`docs/features/unimate.ru.md` §10). Реальный GPU-прогон UniMate на RTX 3070 -
+приёмка стенда.
+
 ## [Unreleased — R900: split-GGUF размер и RAM в планировании загрузки, 2026-12-14]
 
 **ИСПРАВЛЕНО.** Каталог моделей теперь хранит `sizeBytes`, `splitParts`,
@@ -14,16 +122,16 @@ warm-copy (R659 всё ещё только для второй копии), кл
 
 **СДЕЛАНО ПОСЛЕ ПЕРВОГО ЭТАПА.**
 
-- `load_plan_r900.go` — явный первый план:
+- `load_plan.go` — явный первый план:
   `full_gpu / partial_cpu / reject`; при partial auto-load передаёт воркеру
   явный `gpuLayers` и `contextPerSeq=8192` вместо AUTO, при reject не доводит
   до CUDA OOM. Без nLayers/RAM план не выдумывается. Запас KV зависит от окна
   (5% на 8k, до 15% на 131k). `planLoadR900WithLayout` даёт `multi_node_rpc`,
   только если RPC enabled, есть активные серверы и доноры прошли readiness.
-- `rpc_readiness_r900.go` — донор с отчитавшимся
+- `rpc_readiness.go` — донор с отчитавшимся
   `rpc_server.running/listening=false` исключается из `alive`; unknown не
   блокирует, R885 busy сохраняется.
-- `capacity_snapshot_r900.go` — один снимок ёмкости для auto-load:
+- `capacity_snapshot.go` — один снимок ёмкости для auto-load:
   worker `/api/models` → метрики агента → unknown; источник пишется в
   `R900 load plan` (`capacity_source`).
 - R900 exact-KV: каталог читает `kv_plan_*`, `head_dim_*`, `n_kv_heads`,
@@ -378,7 +486,7 @@ turn_reset: reset_retry
 `CPPWORKER_GPU_TAG=r891e-local`, `CPPWORKER_TURN_RESET=on`,
 `CPPWORKER_TURN_POLICY=shadow`.
 
-**УНИКАЛЬНЫЕ TOOL_CALL ID (R891).** `tool_call_ids_r891.go` перед отдачей
+**УНИКАЛЬНЫЕ TOOL_CALL ID (R891).** `tool_call_ids.go` перед отдачей
 проверяет новые вызовы по всей присланной истории: если ID уже встречался
 (у Cline это был `call_run_commands` на каждом шаге), выдаётся
 `call_<tool>_<seq>`. Прошлая история не переписывается; новые tool result
@@ -511,7 +619,7 @@ shadow  — (по умолчанию) классифицировать и пис
 on/1    — в R890 трактуется как shadow; принудительное действие будет в R891
 ```
 
-**КЛАССИФИКАТОР** (`turn_policy_r890.go`):
+**КЛАССИФИКАТОР** (`turn_policy.go`):
 
 - `normal` — нет повторных подписей/guard-маркеров, либо пришло **новое**
   реальное указание пользователя (историю за спиной пользователя не сбрасываем);
@@ -567,7 +675,7 @@ reset на `task_key`; R892 — terminal после исчерпания лим�
 структурированная трасса одного хода и endpoint
 `GET /api/v1/cppworker/debug/last-turn` (в процессе — тоже видно).
 
-**СХЕМА.** `turn_trace_r889.go`: версия, request_id, task_key (хеш первой
+**СХЕМА.** `turn_trace.go`: версия, request_id, task_key (хеш первой
 настоящей задачи, не текст), started/finished, outcome и стадии:
 
 ```text
@@ -667,7 +775,7 @@ tool_loop_breaker=false, done_reason=stop
 
 **ЧТО СДЕЛАНО (только промпт; историю клиента не переписываем).**
 
-- `cmd/cppworker/loop_context_repair_r887.go`:
+- `cmd/cppworker/loop_context_repair.go`:
   - `repairLoopHistoryR887` выбрасывает assistant-сообщения с текстом
     предохранителя R776 и схлопывает повторные пары «одинаковый run_commands +
     неуспешный результат», оставляя последнюю;
@@ -750,14 +858,14 @@ Windows PowerShell: `302`, `200`, `404`, `NETCHECK DONE`, `EXIT=0` — кома�
 
 **ЧТО СДЕЛАНО.**
 
-- **R884** `internal/balancer/default_profile_rpc_layers_r884.go`: если
+- **R884** `internal/balancer/default_profile_rpc_layers.go`: если
   раскладка активна, запрос слоёв пуст, а default-профиль даёт положительное
   число — в воркер уходит `-2` (AUTO), число выбирает memfit по памяти мастера
   и донора. Явный `gpuLayers` в запросе или в профиле КОНКРЕТНОЙ модели
   по-прежнему главнее. Подключено в `executeLlamaCppLoadOnce` с WARN и полями
   `default_gpu_layers`/`request_gpu_layers`. `ValidateProfile` теперь принимает
   `-2` (AUTO) — UI и docs это уже обещали, а API отвергал.
-- **R885** `internal/balancer/donor_busy_ready_r885.go`:
+- **R885** `internal/balancer/donor_busy_ready.go`:
   `donorServerAddrR862` не выкидывает донора, если в `device_layers` мастера на
   нём реально есть слои (только `state=loaded`); `EnsureRPCLayout` добавляет
   такие узлы в `alive`, даже когда TCP-проба/`listening=false` говорят
@@ -854,7 +962,7 @@ content не может привязать к уже созданной част
   загрузки/раскладки (иначе протухший замер снова стал бы «свободной памятью»,
   класс дефекта R132).
 - `internal/balancer/cluster_state.go` +
-  `internal/balancer/cluster_rpc_last_known_r883.go`: поля заполняются для
+  `internal/balancer/cluster_rpc_last_known.go`: поля заполняются для
   КАЖДОГО бэкенда в `GET /api/v1/cluster`, включая cppworker без Ollama-агента.
   Возраст снимка пересчитывается НА ЧТЕНИИ: возраст от воркера (R348) +
   давность последнего успешного опроса поллера; отрицательные значения
@@ -896,7 +1004,7 @@ content не может привязать к уже созданной част
 
 **ЧТО СДЕЛАНО.**
 
-- `cmd/cppworker/window_intent_r881.go`: единый резолвер окна
+- `cmd/cppworker/window_intent.go`: единый резолвер окна
   `resolveLoadWindowIntentR881` — `запрос → профиль → env`, с источником
   (`request|profile|env_default`); используется в `handleLoadWithParams`,
   дефолт больше не перебивает intent. Тест `window_intent_r881_test.go`
@@ -943,10 +1051,10 @@ reasoning без поддержки → явный отказ; reload с тем 
   User-Agent, `elapsed_ms`, `upstream_request_id`, тело (snippet ≤ 400 симв.).
   Обёртка сохраняет `http.Flusher`, `Unwrap` и `http.Hijacker` — SSE-стрим и
   hijacked-путь балансера не меняются (проверено тестами).
-- Воркер (`diag_response_r873.go`, `router.go`, `utils.go`): middleware в цепочке
+- Воркер (`diag_response.go`, `router.go`, `utils.go`): middleware в цепочке
   после `RequestIDMiddleware`; плюс `error_response_source` из `writeJSON` —
   цепочка кадров стека (обработчик@файл:строка) для каждого ответа ≥ 400.
-- Балансер (`diag_response_r873.go`, `proxy.go`, `streaming.go`): обёртка вокруг
+- Балансер (`diag_response.go`, `proxy.go`, `streaming.go`): обёртка вокруг
   `ServeHTTP`; кадры-ошибки ВНУТРИ начатого стрима (SSE/NDJSON, статус уже 200)
   невидимы middleware — для них `client_error_frame_sent` с `emitted_at`
   (файл:строка), бэкендом, кодом и сообщением.
@@ -1020,7 +1128,7 @@ reasoning без поддержки → явный отказ; reload с тем 
 - Reload (`nctx_reload_do.go`, `nctx_reload_adaptive.go`): цель окна — решение
   балансера (урезается только фактами памяти воркера); `strategy.NCtx`/`MaxViableNCtx`
   больше не подменяют окно. Стратегия даёт только раскладку (gpuLayers/KV/flash/mmap).
-- Воркер — исполнитель и на lazy-load (`lazyload_window_r872.go`): явный `num_ctx`
+- Воркер — исполнитель и на lazy-load (`lazyload_window.go`): явный `num_ctx`
   клиента больше не подменяется `strategy.NCtx`. Помещается — исполняется
   запрошенное; не помещается — 413 `insufficient_resources` с числами ДО загрузки.
   Раньше модель молча поднималась с меньшим окном, клиент считал, что у него

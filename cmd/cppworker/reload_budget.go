@@ -1,6 +1,6 @@
 package main
 
-// reload_budget_r881.go — R881 (2026-12-11): бюджет планирования reload
+// reload_budget.go — R881 (2026-12-11): бюджет планирования reload
 // возвращает память ЗАМЕНЯЕМОЙ копии.
 //
 // ЖИВОЙ ДЕФЕКТ. Reload идёт как unload+load, но решение о gpu_layers

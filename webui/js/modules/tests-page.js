@@ -583,8 +583,6 @@ const TestsPage = (function () {
     function mount() {
         if (state.mounted) return;
         state.mounted = true;
-        var refresh = document.getElementById('testsRefresh');
-        if (refresh) refresh.addEventListener('click', load);
         var measureAll = document.getElementById('testsMeasureRpc');
         if (measureAll) measureAll.addEventListener('click', function () { measure(''); });
         var gen = document.getElementById('testsGeneration');
@@ -629,4 +627,12 @@ const TestsPage = (function () {
 })();
 
 try { window.TestsPage = TestsPage; } catch (e) { /* no window (tests) */ }
+// R493/R903: у страницы нет своей кнопки «Обновить» - обновление идёт через
+// единый реестр DataRefresh (кнопка в шапке). data-refresh.js подключается
+// раньше tests-page.js (index.html), поэтому регистрация доступна сразу.
+try {
+    if (window.DataRefresh && typeof window.DataRefresh.register === 'function') {
+        window.DataRefresh.register('tests', function () { return TestsPage.load(); });
+    }
+} catch (e) { /* no window/DataRefresh (node-тесты) */ }
 if (typeof module !== 'undefined' && module.exports) module.exports = TestsPage;

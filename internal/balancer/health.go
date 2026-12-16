@@ -271,6 +271,17 @@ func (hc *HealthChecker) performCheck(backend *types.Backend) *HealthCheckResult
 		urls = []string{
 			fmt.Sprintf("http://%s:%d/health", backend.Host, port),
 		}
+	case types.EngineUnimate:
+		// R903: unimateworker отдаёт /health без токена; /api/unimate/
+		// capabilities требует X-API-Token воркера, поэтому он проверяется
+		// только как диагностическая проба с токеном (unimate Admin), а не
+		// health-check'ом балансера. Плановая проба capabilities на healthy не
+		// влияет: health важнее и не должен зависеть от секрета.
+		port := backend.EffectiveUnimatePort()
+		urls = []string{
+			fmt.Sprintf("http://%s:%d/health", backend.Host, port),
+			fmt.Sprintf("http://%s:%d/api/unimate/capabilities", backend.Host, port),
+		}
 	default:
 		urls = []string{fmt.Sprintf("http://%s:%d/api/tags", backend.Host, backend.OllamaPort)}
 	}

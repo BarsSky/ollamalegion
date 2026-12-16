@@ -1,0 +1,433 @@
+/* unimate.css - R903 (2026-12-16): страница «Анимация».
+ *
+ * Только то, чего нет в общих компонентах: бейджи статусов, чипсы промптов,
+ * карточки ригов/превью, прогресс-бар и служебные сообщения. Каркас, поля и
+ * кнопки берутся из общих классов (card, form-row, form-group, form-control,
+ * form-hint, btn). Тёмная и светлая темы - через переменные тем.
+ */
+
+.unimate-message {
+    margin: 10px 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-md, 8px);
+    border: 1px solid var(--border);
+    background: var(--info-soft);
+    color: var(--text-primary, var(--text-secondary));
+    font-size: var(--font-size-sm, 13px);
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.unimate-message.is-error {
+    border-color: var(--danger);
+    background: var(--danger-bg-soft);
+    color: var(--danger);
+}
+
+.unimate-message.is-ok {
+    border-color: var(--success);
+    background: var(--success-bg-soft);
+    color: var(--success);
+}
+
+.unimate-help {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 8px);
+    background: var(--bg-secondary, transparent);
+}
+
+.unimate-help summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--text-primary, var(--text-secondary));
+}
+
+.unimate-help summary:hover {
+    color: var(--accent);
+}
+
+.unimate-help-list {
+    margin: 8px 0 0 18px;
+    padding: 0;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm, 13px);
+    line-height: 1.5;
+}
+
+.unimate-help-list li {
+    margin-bottom: 6px;
+}
+
+.unimate-help-list li:last-child {
+    margin-bottom: 0;
+}
+
+.badge.backend-type-unimate {
+    background: var(--warning-bg-soft);
+    color: var(--warning);
+}
+
+.unimate-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--font-size-xs, 11px);
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    background: var(--info-soft);
+    color: var(--accent);
+}
+
+.unimate-status-queued,
+.unimate-status-running,
+.unimate-status-uploaded,
+.unimate-status-preprocessing,
+.unimate-status-starting,
+.unimate-status-loading {
+    background: var(--warning-bg-soft);
+    color: var(--warning);
+}
+
+.unimate-status-done,
+.unimate-status-preprocessed,
+.unimate-status-healthy,
+.unimate-status-ready,
+.unimate-status-loaded {
+    background: var(--success-bg-soft);
+    color: var(--success);
+}
+
+.unimate-status-failed,
+.unimate-status-cancelled,
+.unimate-status-canceling,
+.unimate-status-unhealthy,
+.unimate-status-offline,
+.unimate-status-unreachable,
+.unimate-status-disabled {
+    background: var(--danger-bg-soft);
+    color: var(--danger);
+}
+
+.unimate-mono {
+    font-family: var(--font-mono, monospace);
+    font-size: var(--font-size-xs, 12px);
+    overflow-wrap: anywhere;
+}
+
+.unimate-table-wrap {
+    overflow-x: auto;
+    margin-top: 8px;
+}
+
+.unimate-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm, 13px);
+}
+
+.unimate-table th,
+.unimate-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+
+.unimate-table th {
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: var(--font-size-xs, 12px);
+    white-space: nowrap;
+}
+
+.unimate-empty {
+    padding: 14px;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm, 13px);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md, 8px);
+    margin-top: 8px;
+}
+
+.unimate-backend-row,
+.unimate-engine-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--font-size-sm, 13px);
+}
+
+.unimate-backend-row:last-child,
+.unimate-engine-row:last-child {
+    border-bottom: 0;
+}
+
+.unimate-engine-meta {
+    flex: 1 1 320px;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs, 12px);
+}
+
+.unimate-engine-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.unimate-upload-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.unimate-upload-row .form-group {
+    flex: 1 1 320px;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.unimate-asset-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.unimate-asset-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 8px);
+    background: var(--bg-secondary);
+    min-width: 0;
+}
+
+.unimate-asset-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.unimate-asset-preview {
+    width: 100%;
+    max-height: 150px;
+    object-fit: contain;
+    border-radius: var(--radius-sm, 6px);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+}
+
+.unimate-asset-preview-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 92px;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm, 6px);
+    font-size: var(--font-size-xs, 12px);
+}
+
+.unimate-asset-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs, 12px);
+}
+
+.unimate-asset-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: auto;
+}
+
+.unimate-warning {
+    color: var(--warning);
+    font-size: var(--font-size-xs, 12px);
+}
+
+.unimate-error {
+    color: var(--danger);
+    font-size: var(--font-size-xs, 12px);
+    overflow-wrap: anywhere;
+}
+
+.unimate-presets-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 8px 0 12px;
+}
+
+.unimate-preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.unimate-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs, 12px);
+    cursor: pointer;
+    line-height: 1.5;
+}
+
+.unimate-chip:hover,
+.unimate-chip:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.unimate-progress {
+    height: 7px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--border);
+    margin: 6px 0;
+}
+
+.unimate-progress-bar {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width 0.25s ease;
+}
+
+.unimate-job {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.unimate-job:last-child {
+    border-bottom: 0;
+}
+
+.unimate-job-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.unimate-job-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs, 12px);
+}
+
+.unimate-job-prompt {
+    margin-top: 6px;
+    font-size: var(--font-size-sm, 13px);
+    overflow-wrap: anywhere;
+}
+
+.unimate-job-prompt-label {
+    color: var(--text-secondary);
+    margin-right: 4px;
+}
+
+.unimate-job-artifacts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-top: 8px;
+}
+
+.unimate-artifact-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm, 6px);
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--accent);
+    text-decoration: none;
+    font-size: var(--font-size-xs, 12px);
+}
+
+.unimate-artifact-link:hover,
+.unimate-artifact-link:focus-visible {
+    border-color: var(--accent);
+}
+
+.unimate-artifact-preview {
+    max-width: 180px;
+    max-height: 110px;
+    object-fit: contain;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm, 6px);
+    background: var(--bg-card);
+}
+
+.unimate-job-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.unimate-license-note {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-left: 3px solid var(--warning);
+    background: var(--warning-bg-soft);
+}
+
+.unimate-license-badge {
+    background: var(--warning-bg-soft);
+    color: var(--warning);
+    border-radius: 999px;
+    padding: 2px 7px;
+    font-size: var(--font-size-xs, 11px);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.unimate-small-muted {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs, 12px);
+}
+
+@media (max-width: 720px) {
+    .unimate-upload-row {
+        align-items: stretch;
+    }
+
+    .unimate-asset-list {
+        grid-template-columns: 1fr;
+    }
+}

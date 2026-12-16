@@ -4,7 +4,7 @@ import (
 	"ollama-loadbalancer/pkg/logger"
 )
 
-// capacity_snapshot_r900.go — R900/R902: один снимок ёмкости для планирования.
+// capacity_snapshot.go — R900/R902: один снимок ёмкости для планирования.
 //
 // R902: источник — свежий planning-контракт воркера, а не кэшированный
 // /api/models. Если воркер старый и не умеет capacity/plan, для RPC-настроенного

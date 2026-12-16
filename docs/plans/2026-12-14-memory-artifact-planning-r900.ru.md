@@ -116,7 +116,7 @@ reason=gguf_incompatible
 
 ### 3.4a. Явный первый план загрузки
 
-`load_plan_r900.go` + вызов в `ensureModelLoadedOnBackend`:
+`load_plan.go` + вызов в `ensureModelLoadedOnBackend`:
 
 - `planLoadR900(size, nLayers, freeVRAM, freeRAM, ctx)` возвращает
   `full_gpu | partial_cpu | reject`;
@@ -134,7 +134,7 @@ reason=gguf_incompatible
 
 ### 3.4b. RPC readiness до «раскладка применена»
 
-`rpc_readiness_r900.go` + `rpc_layout_guard.go`:
+`rpc_readiness.go` + `rpc_layout_guard.go`:
 
 - TCP-проба донора дополняется проверкой `metrics.RPCNode`;
 - если воркер отчитался `running=false`/`listening=false`, донор исключается

@@ -122,6 +122,10 @@ type Proxy struct {
 	// самому тренажёру (internal/traingate).
 	trainRouter *TrainRouter
 
+	// R903 (2026-12-16): маршрутизатор unimateworker'ов (тип unimate):
+	// /v1/unimate/* и /api/unimate/*. Гейт VRAM — unimate_gate.go.
+	unimateRouter *UnimateRouter
+
 	// R-Image Phase 6 (2026-10-02): VRAM-гейт и ресурсный лок GPU для
 	// сосуществования image-генерации с текстовым инференсом. Вся логика —
 	// image_resources.go; инициализируется сразу после imageRouter.
@@ -590,20 +594,9 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		"remote", r.RemoteAddr,
 	)
 
-	// CORS headers для всех ответов (нужно для OpenWebUI и других браузерных клиентов)
-	origin := r.Header.Get("Origin")
-	if origin != "" {
-		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, Accept, Origin")
-		w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Type")
-		w.Header().Set("Access-Control-Max-Age", "86400")
-	}
-
-	// Обработка CORS preflight (OPTIONS) запросов
-	if r.Method == "OPTIONS" {
-		w.WriteHeader(http.StatusNoContent)
+	// CORS headers и preflight OPTIONS вынесены в proxy_cors.go (R628: proxy.go
+	// держим ниже порога 1500 непустых строк).
+	if applyCORSHeaders(w, r) {
 		return
 	}
 

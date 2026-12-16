@@ -1,4 +1,4 @@
-// diag_response_r873.go — R873 (2026-12-11): каждая ошибка, отданная КЛИЕНТУ,
+// diag_response.go — R873 (2026-12-11): каждая ошибка, отданная КЛИЕНТУ,
 // видна в логе балансера вместе с request_id, стадией, бэкендом и телом.
 //
 // ЗАЧЕМ. Живой случай (Cline после долгой работы): «text part … not found» и
@@ -22,6 +22,7 @@ import (
 
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/observability"
+	"ollama-loadbalancer/pkg/redact"
 )
 
 // diagBodyLimitR873Bal — сколько символов тела ответа писать в лог.
@@ -55,7 +56,9 @@ func logClientErrorR873(r *http.Request, rec observability.ResponseErrorRecord) 
 		"user_agent", diagTruncR873Bal(r.UserAgent(), 80),
 		"elapsed_ms", observability.ElapsedSinceStart(r.Context()).Milliseconds(),
 		"upstream_request_id", strings.TrimSpace(rec.Headers.Get("X-Upstream-Request-Id")),
-		"body", rec.BodySnippet,
+		// R761: тело ошибки логируется только через redact (длина+отпечаток по
+		// умолчанию); сырой текст - только при LB_ALLOW_SENSITIVE_LOG_TEXT=1.
+		"body", redact.Preview(rec.BodySnippet, diagBodyLimitR873Bal),
 		"hint", "source=balancer: ошибку отдал балансер (своя ветка или passthrough воркера); "+
 			"upstream_request_id — id ответа воркера, тот же ищите в логе воркера")
 }

@@ -263,6 +263,12 @@ type Backend struct {
 	// (18097). Fallback на CppWorkerPort отсутствует: 18092 — llama.cpp.
 	TrainerPort int `json:"trainerPort,omitempty"`
 
+	// UnimatePort — порт unimateworker (генерация 3D-анимаций) для бэкендов
+	// типа unimate. R903 (2026-12-16): та же изоляция, что у MediaPort/
+	// TrainerPort — свой порт (DefaultUnimateWorkerPort 18100) и свой контракт
+	// (/api/unimate/*). Fallback на CppWorkerPort отсутствует.
+	UnimatePort int `json:"unimatePort,omitempty"`
+
 	// GPUIndex — индекс GPU, на которой реально работает этот бэкенд.
 	//
 	// УКАЗАТЕЛЬ, а не int: 0 — валидный индекс ПЕРВОЙ карты, и в одном int
@@ -389,6 +395,19 @@ func (b *Backend) EffectiveTrainerPort() int {
 		return b.TrainerPort
 	}
 	return DefaultTrainerPort
+}
+
+// EffectiveUnimatePort — R903: порт unimateworker для бэкенда типа unimate.
+// Приоритет: явный UnimatePort → DefaultUnimateWorkerPort (18100). Fallback на
+// CppWorkerPort сознательно отсутствует: 18092 — порт llama.cpp.
+func (b *Backend) EffectiveUnimatePort() int {
+	if b == nil {
+		return DefaultUnimateWorkerPort
+	}
+	if b.UnimatePort > 0 {
+		return b.UnimatePort
+	}
+	return DefaultUnimateWorkerPort
 }
 
 // GPUIndexPtr — указатель на индекс GPU для Backend.GPUIndex.

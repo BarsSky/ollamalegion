@@ -100,10 +100,10 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 	// R853 (2026-12-04): добавлен trainer — тренажёр (контроль-плоскость обучения).
 	if backendType != types.BackendTypeOllama && backendType != types.BackendTypeLlamaCpp &&
 		backendType != types.BackendTypeImage && backendType != types.BackendTypeMedia &&
-		backendType != types.BackendTypeTrainer {
+		backendType != types.BackendTypeTrainer && backendType != types.BackendTypeUnimate {
 		s.writeJSON(w, http.StatusBadRequest, map[string]interface{}{
 			"success": false,
-			"error":   fmt.Sprintf("Invalid backend type: %s. Allowed: ollama, llama_cpp, image_cpp, media_gen, trainer", req.BackendType),
+			"error":   fmt.Sprintf("Invalid backend type: %s. Allowed: ollama, llama_cpp, image_cpp, media_gen, trainer, unimate", req.BackendType),
 		})
 		return
 	}
@@ -174,6 +174,12 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 		trainerPort = types.DefaultTrainerPort
 	}
 
+	// R903: unimateworker слушает свой порт (default 18100).
+	unimatePort := req.UnimatePort
+	if unimatePort == 0 && backendType == types.BackendTypeUnimate {
+		unimatePort = types.DefaultUnimateWorkerPort
+	}
+
 	backend := types.Backend{
 		ID:                req.ID,
 		Name:              req.Name,
@@ -184,6 +190,7 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 		ImagePort:         imagePort,
 		MediaPort:         mediaPort,
 		TrainerPort:       trainerPort,
+		UnimatePort:       unimatePort,
 		Weight:            req.Weight,
 		MaxConcurrentReqs: req.MaxConcurrentReqs,
 		MaxModels:         req.MaxModels,
@@ -268,6 +275,13 @@ func (s *Server) addBackend(w http.ResponseWriter, r *http.Request) {
 				trainerPort := backend.EffectiveTrainerPort()
 				healthURLs = []string{
 					fmt.Sprintf("http://%s:%d/health", backend.Host, trainerPort),
+				}
+			case types.BackendTypeUnimate:
+				// R903: unimateworker отдаёт /health без токена; на его порту
+				// других владельцев нет.
+				unimatePort := backend.EffectiveUnimatePort()
+				healthURLs = []string{
+					fmt.Sprintf("http://%s:%d/health", backend.Host, unimatePort),
 				}
 			default:
 				healthURLs = []string{fmt.Sprintf("http://%s:%d/api/tags", backend.Host, backend.OllamaPort)}
@@ -373,6 +387,8 @@ func (s *Server) updateBackend(w http.ResponseWriter, r *http.Request, backendID
 		MediaPort int `json:"mediaPort"`
 		// R853 (2026-12-04): порт тренажёра (default 18097).
 		TrainerPort int `json:"trainerPort"`
+		// R903: порт unimateworker (default 18100).
+		UnimatePort int `json:"unimatePort"`
 		// GPUIndex — индекс GPU. Здесь json.RawMessage, а не *int: у PUT
 		// ТРИ исхода, и «ключ отсутствует» обязан отличаться от «null»:
 		//   - ключа нет            → индекс не менять (частичный PUT из WebUI);
@@ -496,6 +512,12 @@ func (s *Server) updateBackend(w http.ResponseWriter, r *http.Request, backendID
 		trainerPort = req.TrainerPort
 	}
 
+	// R903: порт unimateworker — та же merge-семантика.
+	unimatePort := existing.UnimatePort
+	if req.UnimatePort > 0 {
+		unimatePort = req.UnimatePort
+	}
+
 	// GPUIndex — merge-семантика с ВОЗМОЖНОСТЬЮ СБРОСА (см. applyGPUIndexUpdate):
 	// ключа нет → не менять; null → сбросить в nil («индекс неизвестен», лок
 	// сосуществования снова хостовый); 0 → явная первая карта.
@@ -604,6 +626,7 @@ func (s *Server) updateBackend(w http.ResponseWriter, r *http.Request, backendID
 		ImagePort:         imagePort,
 		MediaPort:         mediaPort,
 		TrainerPort:       trainerPort,
+		UnimatePort:       unimatePort,
 		GPUIndex:          gpuIndex,
 		Weight:            weight,
 		MaxConcurrentReqs: maxConcurrent,

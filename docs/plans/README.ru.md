@@ -20,6 +20,7 @@
 | - | Session F — WebUI: UI/UX quick wins (Q3 W3-4 post-final) | - | [EN](archive/2026-q3-session-f-quick-wins.md) |
 | - | OllamaLegion — Roadmap Q3 2026 (после B8) | - | [EN](archive/2026-q3-roadmap.md) |
 | - | Production-Ready план (Sessions G+): rpc_coordinator + virtual_router + real ggml + CI/CD | - | [EN](2026-q3-production-ready-plan.md) |
+| 2026-12-16 | ТЗ: сервис анимации UniMate — unimateworker + unimate-engine + страница «Анимация» в WebUI | [RU](2026-12-16-unimate-animation-service.ru.md) | - |
 | 2026-12-08 | Технический долг WebUI — срез 2026-12-08 (0.7.621 / R864) | [RU](2026-12-08-webui-debts.ru.md) | - |
 | 2026-12-08 | Чистка репозитория перед релизом 0.7.621 (R864) — план и статус | [RU](2026-12-08-repo-cleanup.ru.md) | - |
 | 2026-12-07 | R861: полноценное управление llama.cpp, RPC и кэш на A10 | [RU](2026-12-07-full-llama-control-and-rpc-cache.ru.md) | - |

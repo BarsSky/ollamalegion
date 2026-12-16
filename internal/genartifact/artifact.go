@@ -17,6 +17,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 
@@ -80,6 +84,104 @@ func WriteGLB(dir, name string) (genjob.Artifact, error) {
 		return genjob.Artifact{}, err
 	}
 	return genjob.Artifact{Name: name, Format: "glb", Size: int64(len(out)), Path: path}, nil
+}
+
+// WritePNG — валидный PNG-превью (R903). Содержимое — простой градиент:
+// клиент проверяет магию/размер/показ, а не картинку. Используется
+// синтетикой unimate и mock-движком, когда реального рендера нет.
+func WritePNG(dir, name string) (genjob.Artifact, error) {
+	const w, h = 320, 180
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			// Тёмно-синий → бирюзовый градиент: превью заметно в UI.
+			r := uint8(17 + x*40/w)
+			g := uint8(42 + y*110/h)
+			b := uint8(90 + x*80/w)
+			img.SetRGBA(x, y, color.RGBA{R: r, G: g, B: b, A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return genjob.Artifact{}, err
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		return genjob.Artifact{}, err
+	}
+	return genjob.Artifact{Name: name, Format: "png", Size: int64(buf.Len()), Path: path}, nil
+}
+
+// WriteFBX — минимальный ASCII FBX для синтетики/мока (R903). Настоящий
+// UniMate-экспорт пишет полноценный бинарный/ASCII FBX; здесь проверяется
+// только наличие файла и разумная шапка, поэтому заголовок совместим с
+// типичными просмотрщиками, а содержимое — пустая сцена.
+func WriteFBX(dir, name string) (genjob.Artifact, error) {
+	body := fmt.Sprintf(`; FBX 7.4.0 project file
+FBXHeaderExtension:  {
+    FBXHeaderVersion: 1003
+    FBXVersion: 7400
+    Creator: "OllamaLegion synthetic unimate artifact"
+}
+GlobalSettings:  {
+    Version: 1000
+    Properties70:  {
+        P: "UpAxis", "int", "Integer", "",1
+        P: "UpAxisSign", "int", "Integer", "",1
+        P: "FrontAxis", "int", "Integer", "",2
+        P: "FrontAxisSign", "int", "Integer", "",1
+        P: "CoordAxis", "int", "Integer", "",0
+        P: "CoordAxisSign", "int", "Integer", "",1
+        P: "UnitScaleFactor", "double", "Number", "",1
+    }
+}
+Objects:  {
+}
+Connections:  {
+}
+`)
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		return genjob.Artifact{}, err
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return genjob.Artifact{}, err
+	}
+	return genjob.Artifact{Name: name, Format: "fbx", Size: st.Size(), Path: path}, nil
+}
+
+// WriteNPY — numpy .npy v1.0 с float32 1×1 (R903). Настоящий cond.npy пишет
+// rig_preprocess (словарь с топологией); синтетике нужен валидный контейнер,
+// который numpy прочитает, а воркер не путает с отсутствующим файлом.
+func WriteNPY(dir, name string) (genjob.Artifact, error) {
+	const headerDict = "{'descr': '<f4', 'fortran_order': False, 'shape': (1, 1), }"
+	headerLen := len(headerDict) + 1 // обязательный \n
+	preamble := 10                   // magic(6) + version(2) + header_len(2)
+	if rem := (preamble + headerLen) % 64; rem != 0 {
+		headerLen += 64 - rem
+	}
+	header := headerDict
+	if pad := headerLen - len(header) - 1; pad > 0 {
+		header += string(bytes.Repeat([]byte(" "), pad))
+	}
+	header += "\n"
+
+	var buf bytes.Buffer
+	buf.Write([]byte{0x93, 'N', 'U', 'M', 'P', 'Y', 1, 0})
+	_ = binary.Write(&buf, binary.LittleEndian, uint16(headerLen))
+	buf.WriteString(header)
+	// 1 × 1 float32 = 0.0
+	buf.Write(make([]byte, 4))
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		return genjob.Artifact{}, err
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return genjob.Artifact{}, err
+	}
+	return genjob.Artifact{Name: name, Format: "npy", Size: st.Size(), Path: path}, nil
 }
 
 // WriteJSON — отчёт о прогоне (run.json тренера, отчёт движка). Формат

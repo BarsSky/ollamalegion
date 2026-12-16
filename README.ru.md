@@ -160,16 +160,21 @@ pwsh -File scripts/up-stack.ps1                      # или сразу соб�
 | `http://localhost:18081` | admin API: бэкенды, очередь, метрики, WebSocket; наружу не публикуйте |
 | `http://localhost:18083` | WebUI |
 | `:18092`, `:18093` | `cppworker` и `imageworker` — служебные, для внутренней сети |
-| `:18095`, `:18096`, `:18097` | `gguf-reexport`, `mediaworker`, `trainer` — модульные порты только на loopback |
+| `:18095`, `:18096`, `:18097`, `:18100` | `gguf-reexport`, `mediaworker`, `trainer`, `unimateworker` — модульные порты только на loopback |
+| `:18101` | `unimate-engine` — движок анимаций (профиль `unimate-engine` в stack или отдельный compose, loopback) |
 
 Внешние порты — `LB_PORT`, `LB_OPENAI_PORT`, `LB_ADMIN_PORT`, `WEBUI_PORT`, `CPPWORKER_PORT_HOST`,
-`SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`.
+`SDWORKER_PORT`, `MEDIA_WORKER_PORT`, `TRAINER_PORT_HOST`, `UNIMATE_WORKER_PORT_HOST`,
+`UNIMATE_ENGINE_PORT_HOST`.
 
 ### Карта модулей
 
 Восемь компонентов стенда: семь сервисов поднимает `--profile all` (балансер, WebUI,
 cppworker, imageworker, mediaworker, trainer, gguf-reexport), а агент метрик — отдельный
-сервис/роль узла. Подробная работа с каждым — по ссылке в последней колонке.
+сервис/роль узла. Анимация (`unimateworker` + `unimate-engine`, образ движка ~8-10 ГБ и
+веса CC BY-NC 4.0) доступна явными профилями `unimate` / `unimate-engine` в stack и
+отдельным compose-проектом; в `--profile all` не входит.
+Подробная работа с каждым — по ссылке в последней колонке.
 
 | Модуль | Сервис | Страница WebUI | Что делает | Документация |
 | --- | --- | --- | --- | --- |
@@ -178,16 +183,21 @@ cppworker, imageworker, mediaworker, trainer, gguf-reexport), а агент ме
 | Агент метрик | `agent` (и встроенный агент) | Monitor | GPU/CPU/RAM-метрики узла для балансера: внешний агент или встроенный в воркер | [agent-deployment.ru.md](docs/operations/agent-deployment.ru.md), [cppworker-metrics-collection.ru.md](docs/api/cppworker-metrics-collection.ru.md) |
 | Картинки | `imageworker` | Image-модели | stable-diffusion.cpp: генерация и редактирование, bundle'ы моделей | [image-generation.ru.md](docs/features/image-generation.ru.md) |
 | Медиа | `mediaworker` | Медиа | музыка (ACE-Step) и 3D (Hunyuan3D) через адаптеры движков | [media-engines.ru.md](docs/features/media-engines.ru.md) |
+| Анимация | `unimateworker` + `unimate-engine` (профили `unimate` / `unimate-engine` или отдельный compose-проект) | Анимация | 3D-анимация UniMate: риг + промпт → GLB/FBX/превью; движок UniMate (torch/CUDA/bpy) и веса CC BY-NC 4.0 | [unimate.ru.md](docs/features/unimate.ru.md) |
 | Обучение | `trainer` | Обучение | QLoRA/SFT прогоны: форма, прогресс, лог, чекпоинты, продолжение | [trainer.ru.md](docs/operations/trainer.ru.md), [trainer-engines.ru.md](docs/features/trainer-engines.ru.md) |
 | GGUF | `gguf-reexport` | GGUF | пересборка/конвертация файлов моделей, ре-экспорт | [gguf-reexport.ru.md](docs/operations/gguf-reexport.ru.md) |
 | WebUI | `webui` | — | управление кластером: пользователи и роли, модели, очередь, логи, диагностика | [webui/README.ru.md](docs/webui/README.ru.md) |
 
-`--profile all` поднимает все модули сразу. Медиа и обучение — полноценные типы бэкендов
-(`media_gen`, `trainer`) со своим портом, поверхностью и health-check. Если на стенде
-больше одного медиа-воркера или тренажёра, на странице есть селектор воркера, а каждый
-запрос несёт `?backend=`; без явного выбора балансер берёт первый здоровый. Записи
-тренажёров видны и в «Кластере», но в текстовый пул и в VRAM-пулы инференса они не
-попадают — у тренажёра свой гейт.
+`--profile all` поднимает все модули стенда сразу. Медиа, обучение и анимация — полноценные
+типы бэкендов (`media_gen`, `trainer`, `unimate`) со своим портом, поверхностью и health-check.
+Если на стенде больше одного медиа-воркера, тренажёра или unimateworker'а, на странице есть
+селектор воркера, а каждый запрос несёт `?backend=`; без явного выбора балансер берёт первый
+здоровый. Записи тренажёров и unimate видны в «Кластере», но в текстовый пул и в VRAM-пулы
+инференса они не попадают — у каждого свой гейт. Анимация включается явно:
+`--profile unimate` поднимает `unimateworker` (работает на встроенной синтетике),
+`--profile unimate-engine` добавляет тяжёлый GPU-движок (образ ~8-10 ГБ и веса CC BY-NC 4.0;
+в `full`/`all` не входят). Тот же модуль доступен отдельным compose-проектом
+`deployments/docker-compose.unimate.yml`.
 
 Раскладка по нескольким GPU/узлам: узел-донор отдаёт VRAM мастеру по RPC
 (`rpc-node` профиль / `CPPWORKER_RPC_SERVER_ENABLED`; на странице GGUF у донора видны

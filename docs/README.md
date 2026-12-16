@@ -50,7 +50,7 @@
 | **RPC layout rules** | [RU](architecture/rpc-layout-rules.ru.md) | [EN](architecture/rpc-layout-rules.md) | One commit, architecture, explicit master-donor bindings. |
 | **Layer sharding** | [RU](architecture/layer-sharding.ru.md) | [EN](architecture/layer-sharding.md) | Layers across backends, containers, parameters. |
 | **Split GGUF** | [RU](architecture/split-gguf.ru.md) | [EN](architecture/split-gguf.md) | Model parts, first part, deleting the set. |
-| **llama.cpp version** | [RU](architecture/llama-cpp-pin.ru.md) | [EN](architecture/llama-cpp-pin.md) | Pin b12969 and the update checklist. |
+| **llama.cpp version** | [RU](architecture/llama-cpp-pin.ru.md) | [EN](architecture/llama-cpp-pin.md) | Pin v1.1.1, upstream check (RPC 12) and the update checklist. |
 | **Operator rules** | [RU](architecture/operator-rules.ru.md) | [EN](architecture/operator-rules.md) | OR-1...OR-12 registry with steward tests. |
 | **Balancer behaviour map** | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) | Entry, guards, choice, history, RPC. |
 | **Prefix cache** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | KV reuse and hybrid memory. |
@@ -165,6 +165,7 @@
 | `features/inkling2-loop.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/inkling2-loop.ru.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/media-engines.ru.md` | [RU](features/media-engines.ru.md) | - |
+| `features/unimate.ru.md` | [RU](features/unimate.ru.md) | - |
 | `features/media-generation.ru.md` | [RU](features/media-generation.ru.md) | - |
 | `features/rpc-benchmark-qwen38.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |
 | `features/rpc-benchmark-qwen38.ru.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |

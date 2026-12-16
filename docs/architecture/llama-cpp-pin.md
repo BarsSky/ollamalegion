@@ -1,10 +1,11 @@
 # The llama.cpp version in the project: what is pinned and what an update would give
 
-> **Current as of R861 (2026-12-06):** the pin has been updated to **b12969**
-> (`74e7f44650`, 2026-12-03); it contains Qwen4 (`qwen4exp`) and the Qwen4 template.
-> Sections 1–5 below are the historical analysis of the b10731 → b11844 move, not
-> the current state; the current tests and boundaries are in `CHANGELOG.md` (R861)
-> and `docs/architecture/split-gguf.ru.md`.
+> **Current as of R904 (2026-12-16):** the project pin is stable **v1.1.1**
+> (`1579b02545`, 2026-12-04, RPC 11.0.0); the previous pin was b12969
+> (`74e7f44650`, 2026-12-03). Sections 1–5 below are the historical analysis of the
+> b10731 → b11844 move, not the current state. The current verification and
+> upstream check are in §6; tests and boundaries are in `CHANGELOG.md` (R861, R896,
+> R904) and `docs/architecture/split-gguf.ru.md`.
 
 **Date:** 2026-11-07 · **Verified against the local clone of `c/llama.cpp`** (no
 assumptions about an external repository: every number below comes from the git of
@@ -127,3 +128,54 @@ separate branch/PR with the regression from item 4, not "while we are at it".
 
 For now b10731 is pinned: release v0.7.235 was built and verified on it, and the
 llama.cpp update is not required by any of the R448–R473 fixes.
+
+## 6. Current state and upstream check (R904, 2026-12-16)
+
+**Pinned:** `c/llama.cpp` → `1579b02545` = tag **v1.1.1** (2026-12-04), RPC
+**11.0.0**. Confirmed by the upstream peeled tag
+`refs/tags/v1.1.1^{}` = `1579b02545` (`git ls-remote`), the submodule status,
+and the identity/labels of the running `cppworker:gpu-r902` image.
+
+**What b12969 → v1.1.1 gives (8 commits):**
+
+- `rpc : fix stale alloc_size cache entry reused for larger src tensor` (#33611)
+  — directly relevant to our RPC layout path;
+- `sync : ggml` and `ggml : bump version to 1.2.0`;
+- Vulkan `pool1d`, Hexagon CONV2D_DW moves/optimizations, UI slideshow.
+- RPC protocol is unchanged (11.0.0), so v1.1.1 master/donor nodes are compatible.
+- The stand's `GET /api/v1/backends` reports `llamaBuild.latestStable = v1.1.1`
+  and `relation = up_to_date`.
+
+**Upstream master on 2026-12-16:** `3f4c934b95` (2026-12-16), **385 commits**
+ahead of v1.1.1; the latest **stable** GitHub release is still **v1.1.1**, with no
+v1.1.2/v1.2 tag. Notable in master:
+
+- `RPC_PROTO_MAJOR_VERSION` **11 → 12**;
+- RPC: erase cached graphs when a buffer is freed (#34669), single-op
+  `SUPPORTS_OP` (#34414), large transport refactor;
+- CUDA/CPU: BF16 kernels/fusions (SSM_CONV/GATED_DELTA_NET, MMVQ/MMVF, RMS_NORM,
+  RoPE), MoE tiles/MMQ, AVX-VNNI Q4_K repack, tiled flash-attn with
+  quantized/asymmetric KV;
+- speculative/MoE: draft/target compute buffers sharing, expert cache; new model
+  support (Qwen4-Exp Hadamard, DSpark/Spark2.5, Clef-2, Qwen3.5 fixes, etc.).
+
+**Candidate check (temporary context, pin unchanged):**
+
+- Project patches: `0003-rpc-session-loss.patch` applies; `0001-rpc-tcp-keepalive.patch`
+  **does not** — `transport.cpp` was refactored, the patch had to be rebased.
+- New upstream dependency: `libmtmd.a` now requires **libvendor-wuffs.a**
+  (stb → Wuffs). The CPU image built only after adding `-lvendor-wuffs` to
+  `CGO_LDFLAGS`; GPU `go-builder` also needs `COPY build/vendor/wuffs`, and the
+  C-bridge tests need wuffs linkage.
+- With those two adjustments the CPU image `cppworker:candidate-cpu` built;
+  `/info` reported `llama_build=3f4c934b95`, `rpc_proto=12.0.0`; on CPU the
+  `food-0.5b-v2-f16` model loaded and produced valid `/api/chat` output.
+- CUDA build/benchmark of the candidate and a live GPU run were not performed:
+  the pin was not changed, and the second stand's GPU was left alone.
+
+**Recommendation:** stay on v1.1.1. Moving to master now requires a major RPC
+update (12.0.0; mixed nodes are rejected by R115/R486), rebasing the local patch,
+and wuffs linkage in every build/test stage; master is not a release yet. Take the
+next stable tag as a separate task: update the submodule, port the keepalive patch,
+add wuffs to the build/tests, then update all nodes together and rerun the
+RPC/chat/KV regression.

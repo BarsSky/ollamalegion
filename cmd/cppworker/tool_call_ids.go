@@ -1,4 +1,4 @@
-// tool_call_ids_r891.go — R891 (2026-12-12): уникальные tool_call ID на ходу.
+// tool_call_ids.go — R891 (2026-12-12): уникальные tool_call ID на ходу.
 //
 // ЖИВОЙ ЗАПРОС Cline: все вызовы run_commands имели id="call_run_commands".
 // Для модели это повторяющиеся «части» одного и того же вызова; Qwen Code

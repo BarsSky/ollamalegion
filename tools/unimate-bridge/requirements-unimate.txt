@@ -1,0 +1,51 @@
+# requirements-unimate.txt - окружение unimate-engine (Python 3.10, CUDA 12.4).
+#
+# Пины синхронизированы с requirements.txt UniMate (проверенная комбинация).
+# Установка:
+#   python3 -m pip install --upgrade pip "setuptools<81" wheel
+#   python3 -m pip install --no-build-isolation -r requirements-unimate.txt
+#
+# --no-build-isolation обязателен: Motion собирается legacy setup.py через
+# pkg_resources, которого нет в setuptools >= 81; изолированная сборка всегда
+# берёт свежий setuptools и падает.
+--extra-index-url https://download.pytorch.org/whl/cu124
+--extra-index-url https://download.blender.org/pypi/
+
+setuptools<81
+
+# Core / training
+numpy==2.2.6
+torch==2.5.1+cu124
+torchvision==0.20.1+cu124
+torch-geometric==2.7.0
+torchdiffeq==0.2.5
+einops==0.8.2
+accelerate==1.14.0
+tensorboard==2.20.0
+
+# Text conditioning and captioning
+transformers==5.16.1
+sentencepiece==0.2.1
+clip @ git+https://github.com/openai/CLIP.git
+spacy>=3.8,<3.9
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+num2words==0.5.14
+openai==3.3.1
+google-genai==2.19.0
+
+# HuggingFace Hub (also installs the `hf` CLI)
+huggingface_hub==1.29.0
+
+# Animation / rigs
+Motion @ git+https://github.com/inbar-2344/Motion.git
+bpy==4.0.0
+
+# Imaging and CLI
+matplotlib==3.10.8
+imageio==2.37.3
+imageio-ffmpeg==0.6.0
+pillow==12.2.0
+tyro==1.0.12
+rich==14.3.3
+loguru==0.7.3
+tqdm==4.67.3

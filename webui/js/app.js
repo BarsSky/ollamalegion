@@ -374,7 +374,9 @@ const ui = (function () {
     // ?page=health молча открывала дашборд, а F5 терял открытую страницу.
     // `virtual-models` — тоже SPA с R595. Отдельных html-страниц в меню больше нет.
     function pageFromURL() {
-        var known = ['dashboard', 'monitor', 'health', 'backends', 'models', 'sessions', 'queue', 'gguf', 'image', 'virtual-models', 'agents', 'logs', 'diagnostics', 'reference', 'settings'];
+        // R903: unimate добавлен, иначе прямая ссылка #unimate/?page=unimate
+        // (и F5 на странице «Анимация») молча возвращала бы на дашборд.
+        var known = ['dashboard', 'monitor', 'health', 'backends', 'models', 'sessions', 'queue', 'gguf', 'image', 'media', 'training', 'unimate', 'virtual-models', 'agents', 'logs', 'diagnostics', 'reference', 'settings'];
         var candidate = '';
         try {
             // ?page= приоритетнее хэша: так адрес, записанный switchPage
@@ -441,7 +443,9 @@ const ui = (function () {
             // пакет переводов не поднялся; сам ключ header.health добавлен в
             // ru.js/en.js (его наличие для каждой data-page требует
             // scripts/check_webui_i18n_keys.py).
-            health: 'Cluster Health'
+            health: 'Cluster Health',
+            // R903: fallback заголовка страницы «Анимация» (ключ header.unimate).
+            unimate: 'Animation'
         };
         return titles[page] || 'Dashboard';
     }

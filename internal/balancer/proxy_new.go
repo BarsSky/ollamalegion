@@ -247,6 +247,10 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 	// (internal/traingate) и знает числа своей карты.
 	p.trainRouter = NewTrainRouter(p)
 
+	// R903 (2026-12-16): маршрутизатор генерации анимаций — /v1/unimate/* и
+	// /api/unimate/*. Только явные пути; текст на него не попадает.
+	p.unimateRouter = NewUnimateRouter(p)
+
 	// R-Image Phase 6 (2026-10-02): VRAM-гейт + лок GPU. Поллер метрик
 	// image-воркеров (GET /api/image/models) стартует сразу: без него гейт
 	// принимал бы решения по пустому кэшу. Останавливается сам при Shutdown

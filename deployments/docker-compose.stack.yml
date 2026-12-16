@@ -11,8 +11,11 @@
 #   worker       cppworker-gpu + imageworker                         (remote worker host)
 #   media        mediaworker                                          (music/3D)
 #   train        trainer                                              (SFT/DPO/…)
+#   unimate      unimateworker (built-in mock; real engine needs --profile unimate-engine)
+#   unimate-engine unimate-engine only (GPU, ~8-10 GB image, CC BY-NC 4.0 weights)
 #   reexport     gguf-reexport                                        (GGUF re-export)
 #   all          EVERY module (7 services) — includes media/train/reexport
+#                (UniMate deliberately NOT in all/full: explicit profiles only)
 #   all-in-one   `--profile full --profile worker` (4 base services, no media/train)
 #
 # ПРИЧИНА РАЗДЕЛЕНИЯ (R900). Раньше cppworker-gpu/imageworker входили и в
@@ -229,6 +232,9 @@ services:
       #   agent     -> BALANCER_TOKEN
       #   webui     -> API_TOKEN
       - LB_API_TOKEN=${CPPWORKER_API_TOKEN:?set CPPWORKER_API_TOKEN in deployments/.env}
+      # R903: админ-поверхность /api/v1/unimate/*. Токен для unimateworker;
+      # если отдельный UNIMATE_API_TOKEN не задан - общий токен стека.
+      - UNIMATE_API_TOKEN=${UNIMATE_API_TOKEN:-${CPPWORKER_API_TOKEN:-}}
       # R802: админ-поверхность тренажёра (/api/v1/train/*). Адрес контроль-плоскости;n      # токен берётся из TRAINER_API_TOKEN/CPPWORKER_API_TOKEN (в bundled-стеке он один).
       - TRAINER_URL=${TRAINER_URL:-http://trainer:18097}
       # R715 (D3, часть 2): версия WebUI в диагностической сводке (summary.json →
@@ -600,6 +606,7 @@ services:
       # R-Media/R853: капы времени на медиа- и учебный запрос через балансер.
       - LB_ALLOW_MEDIA_TIMEOUT_SEC
       - LB_ALLOW_TRAIN_TIMEOUT_SEC
+      - LB_ALLOW_UNIMATE_TIMEOUT_SEC
       - LB_ALLOW_RPC_INFER_TIMEOUT_SEC
       - LB_ALLOW_RPC_TP_INFER_TIMEOUT_SEC
       # Image-инструмент и каталог пресетов
@@ -1798,6 +1805,131 @@ services:
       start_period: 60s
 
   # ═══════════════════════════════════════════════════════════════════════════
+  # UniMate — 3D-анимации (ОПЦИОНАЛЬНЫЙ модуль)
+  # Profiles: unimate (воркер) / unimate-engine (тяжёлый GPU-движок)
+  # ═══════════════════════════════════════════════════════════════════════════
+  # ВОРКЕР (~30 МБ, Go, без GPU/cgo) - лёгкий: очередь, риги, разметка,
+  # прогресс и артефакты. Без движка он использует встроенную синтетику, поэтому
+  # `--profile unimate` полезен для проверки контракта и WebUI на машине без GPU.
+  #
+  # ДВИЖОК (~8-10 ГБ: torch CUDA 12.4 + bpy 4.0) вынесен в отдельный профиль
+  # unimate-engine: он нужен только для настоящего UniMate, требует NVIDIA runtime
+  # и веса CC BY-NC 4.0 (tom ol-unimate-weights). Ни full, ни all его не поднимают.
+  #   docker compose ... --profile full --profile unimate up -d --build
+  #   docker compose ... --profile full --profile unimate --profile unimate-engine up -d --build
+  #   docker compose ... --profile unimate up -d --build   (воркер на отдельном хосте,
+  #                                                        задайте UNIMATE_BALANCER_URL)
+  # После установки весов включите UNIMATE_ENGINE_ENABLED=true и
+  # UNIMATE_MOCK_ENABLED=false в .env (см. docs/features/unimate.ru.md §7).
+  #
+  # Отдельный проект deployments/docker-compose.unimate.yml остаётся для
+  # изолированной разработки/прогона; имена томов здесь те же (ol-unimate-*),
+  # поэтому воркер и движок из разных проектов видят одни данные. Не запускайте
+  # одновременно два воркера/движка на одну карту и один и тот же backend ID.
+  # ═══════════════════════════════════════════════════════════════════════════
+  unimateworker:
+    image: ${IMAGE_REGISTRY:-}ollama-legion/unimateworker:${UNIMATE_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/unimateworker/Dockerfile
+      args:
+        SERVICE: unimateworker
+        VERSION: ${UNIMATE_TAG:-dev}
+        IMAGE_TAG: ${UNIMATE_TAG:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
+        BUILD_AUTHOR: ${BUILD_AUTHOR:-}
+    container_name: ol-stack-unimateworker
+    restart: unless-stopped
+    profiles: ["unimate"]
+    ports:
+      # Только loopback: WebUI и клиенты ходят через балансер.
+      - "127.0.0.1:${UNIMATE_WORKER_PORT_HOST:-18100}:18100"
+    environment:
+      - UNIMATE_PORT=18100
+      - UNIMATE_ARTIFACTS_DIR=/app/data/unimate
+      - UNIMATE_ASSETS_DIR=/app/data/unimate-assets
+      - UNIMATE_HF_ROOT=/app/data/unimate-hf
+      - UNIMATE_API_TOKEN=${UNIMATE_API_TOKEN:-${CPPWORKER_API_TOKEN:-}}
+      # Регистрация в балансере идёт общим токеном стека (LB_API_TOKEN).
+      - UNIMATE_BALANCER_URL=${UNIMATE_BALANCER_URL:-http://loadbalancer:18081}
+      - UNIMATE_BALANCER_TOKEN=${UNIMATE_BALANCER_TOKEN:-${CPPWORKER_API_TOKEN:-${UNIMATE_API_TOKEN:-}}}
+      - UNIMATE_ADVERTISE_HOST=${UNIMATE_ADVERTISE_HOST:-unimateworker}
+      - UNIMATE_BACKEND_ID=${UNIMATE_BACKEND_ID:-unimateworker}
+      - UNIMATE_REGISTER_DISABLE=${UNIMATE_REGISTER_DISABLE:-false}
+      - UNIMATE_MAX_JOBS=${UNIMATE_MAX_JOBS:-4}
+      - UNIMATE_MAX_ASSETS=${UNIMATE_MAX_ASSETS:-32}
+      - UNIMATE_ASSETS_MAX_MB=${UNIMATE_ASSETS_MAX_MB:-150}
+      - UNIMATE_PROMPT_MAX=${UNIMATE_PROMPT_MAX:-300}
+      - UNIMATE_ENGINE_URL=${UNIMATE_ENGINE_URL:-http://unimate-engine:18101}
+      # Движок включается отдельно: сначала должны быть установлены веса.
+      - UNIMATE_ENGINE_ENABLED=${UNIMATE_ENGINE_ENABLED:-false}
+      - UNIMATE_MOCK_ENABLED=${UNIMATE_MOCK_ENABLED:-true}
+      - UNIMATE_ENGINE_TOKEN=${UNIMATE_ENGINE_TOKEN:-}
+      - UNIMATE_ENGINE_OUTPUT_DIR=/app/data/unimate
+    volumes:
+      - unimate_data:/app/data
+      - unimate_weights:/app/data/unimate-hf
+    networks: [ol-net]
+    depends_on:
+      loadbalancer:
+        condition: service_healthy
+        required: false
+      unimate-engine:
+        condition: service_healthy
+        required: false
+    labels:
+      - "ollama-legion.role=unimateworker"
+
+  unimate-engine:
+    image: ${IMAGE_REGISTRY:-}ollama-legion/unimate-engine:${UNIMATE_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/unimate-engine/Dockerfile
+      args:
+        SERVICE: unimate-engine
+        VERSION: ${UNIMATE_TAG:-dev}
+        IMAGE_TAG: ${UNIMATE_TAG:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
+        BUILD_AUTHOR: ${BUILD_AUTHOR:-}
+        UNIMATE_REPO: ${UNIMATE_REPO:-https://github.com/Friedrich-M/UniMate.git}
+        UNIMATE_REV: ${UNIMATE_REV:-main}
+    container_name: ol-stack-unimate-engine
+    restart: unless-stopped
+    profiles: ["unimate-engine"]
+    runtime: nvidia
+    ports:
+      - "127.0.0.1:${UNIMATE_ENGINE_PORT_HOST:-18101}:18101"
+    environment:
+      - UNIMATE_BRIDGE_PORT=18101
+      - UNIMATE_ENGINE_TOKEN=${UNIMATE_ENGINE_TOKEN:-}
+      - UNIMATE_REPO_DIR=/opt/unimate
+      - UNIMATE_RUNS_DIR=/weights/Linzhan/UniMate/main
+      - UNIMATE_WORK_DIR=/tmp/unimate-bridge
+      - HF_HOME=/hf-cache
+      - HF_TOKEN=${HF_TOKEN:-}
+      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    volumes:
+      - unimate_data:/app/data
+      - unimate_weights:/weights
+      - unimate_hf_cache:/hf-cache
+    networks: [ol-net]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18101/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    labels:
+      - "ollama-legion.role=unimate-engine"
+
+  # ═══════════════════════════════════════════════════════════════════════════
   # gguf-reexport — ре-экспорт GGUF (ОПЦИОНАЛЬНЫЙ модуль)
   # Profiles: reexport — и НИ ОДНОГО другого.
   # ═══════════════════════════════════════════════════════════════════════════
@@ -2222,3 +2354,11 @@ volumes:
     name: ol-trainer-data
   trainer_hf_cache:
     name: ol-trainer-hf-cache
+  # R903: UniMate. Имена совпадают с docker-compose.unimate.yml: воркер из стека
+  # и движок из отдельного проекта видят одни риги, задания и веса.
+  unimate_data:
+    name: ol-unimate-data
+  unimate_weights:
+    name: ol-unimate-weights
+  unimate_hf_cache:
+    name: ol-unimate-hf-cache

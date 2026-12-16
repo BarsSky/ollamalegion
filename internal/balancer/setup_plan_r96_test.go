@@ -23,10 +23,15 @@ func planProxyR96(t *testing.T, vramFreeMB ...int) *Proxy {
 	cfg.Backends = make([]types.Backend, 0, len(vramFreeMB))
 	for i := range vramFreeMB {
 		cfg.Backends = append(cfg.Backends, types.Backend{
-			ID:                "r96-node-" + string(rune('a'+i)),
-			Name:              "node",
-			Host:              "127.0.0.1",
-			CppWorkerPort:     18092,
+			ID:   "r96-node-" + string(rune('a'+i)),
+			Name: "node",
+			Host: "127.0.0.1",
+			// Заведомо закрытый порт: R96 проверяет планирование, а не сеть.
+			// На 18092 может работать живой стенд; тогда фоновый поллер успевает
+			// повиснуть в HTTP-опросе и WaitStopped ниже падает по 10-секундному
+			// бюджету (флейк на машине со вторым стендом). Закрытый порт даёт
+			// немедленный connection refused и делает тест независимым от стенда.
+			CppWorkerPort:     1,
 			Type:              types.BackendTypeLlamaCpp,
 			Status:            types.StatusHealthy,
 			MaxConcurrentReqs: 1,

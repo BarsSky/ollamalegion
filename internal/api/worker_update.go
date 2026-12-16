@@ -1,4 +1,4 @@
-// worker_update_r900.go — R900: обновление образа cppworker из WebUI.
+// worker_update.go — R900: обновление образа cppworker из WebUI.
 //
 // ЗАЧЕМ. Оператор без SSH/Docker на хосте (офлайн-стенд) всё равно должен
 // уметь обновить worker: WebUI → balancer → docker CLI. Это opt-in: по

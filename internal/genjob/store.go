@@ -51,18 +51,23 @@ type Artifact struct {
 // Job — задание. Копии наружу отдаются через Get/List: конкурентная правка
 // полей «живого» задания не должна менять то, что уже отдали в JSON.
 type Job struct {
-	ID         string         `json:"id"`
-	Kind       string         `json:"kind"`
-	Model      string         `json:"model"`
-	State      State          `json:"state"`
-	Stage      string         `json:"stage"`
-	Progress   int            `json:"progress"`
-	Params     map[string]any `json:"params,omitempty"`
-	Artifacts  []Artifact     `json:"artifacts,omitempty"`
-	Error      string         `json:"error,omitempty"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	StartedAt  *time.Time     `json:"startedAt,omitempty"`
-	FinishedAt *time.Time     `json:"finishedAt,omitempty"`
+	ID        string         `json:"id"`
+	Kind      string         `json:"kind"`
+	Model     string         `json:"model"`
+	State     State          `json:"state"`
+	Stage     string         `json:"stage"`
+	Progress  int            `json:"progress"`
+	Params    map[string]any `json:"params,omitempty"`
+	Artifacts []Artifact     `json:"artifacts,omitempty"`
+	Error     string         `json:"error,omitempty"`
+	// ErrorCode — машинный код ошибки (например cuda_oom), если работа вернула
+	// ошибку, реализующую интерфейс Code() string. Поле необязательное:
+	// существующие потребители (media/trainer) его не видят в JSON при пустом
+	// значении, поэтому контракт не ломается.
+	ErrorCode  string     `json:"errorCode,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	StartedAt  *time.Time `json:"startedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
 func (j *Job) clone() Job {
@@ -263,6 +268,13 @@ func (s *Store) Run(ctx context.Context, id string, work func(context.Context, *
 		cur.State = StateFailed
 		cur.Stage = "failed"
 		cur.Error = err.Error()
+		// Ошибки движков/валидаторов могут нести машинный код (Code() string):
+		// карточка задания unimate отдаёт его в error.code. Для остальных
+		// сервисов поле остаётся пустым (omitempty).
+		var coded interface{ Code() string }
+		if errors.As(err, &coded) && coded.Code() != "" {
+			cur.ErrorCode = coded.Code()
+		}
 	default:
 		cur.State = StateCompleted
 		cur.Stage = "completed"

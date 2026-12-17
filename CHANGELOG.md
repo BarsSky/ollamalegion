@@ -75,10 +75,10 @@ HTTP 422 для `require_full_vram` и полную политику `on` на 3
 worker empty-output error propagation и изоляция admission-тестов от живого
 воркера). WebUI-набор — 197/197, asset-проверка и `git diff --check` — зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.5 + cppworker r909.3, commit `f1f6b891`/`7b013f8f`, 2026-12-17).**
-- Собраны и раскатаны `balancer:r909.1` → `r909.5`, `webui:r909.1`,
-  `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.1`/`e9062ca0`.
+**ЖИВАЯ ПРОВЕРКА (balancer r909.5 + webui r909.3 + cppworker r909.3, commit `f1f6b891`/`263d7693`/`7b013f8f`, 2026-12-17).**
+- Собраны и раскатаны `balancer:r909.1` → `r909.5`, `webui:r909.1` →
+  `r909.3`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.3`/`263d7693`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с

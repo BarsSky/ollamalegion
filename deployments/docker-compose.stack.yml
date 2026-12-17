@@ -918,6 +918,10 @@ services:
       # устройствами, включая удалённые.
       - CPPWORKER_RPC_ENABLE=${CPPWORKER_RPC_ENABLE:-}
       - CPPWORKER_RPC_SERVERS=${CPPWORKER_RPC_SERVERS:-}
+      # R906.2: pure memory layout planner. auto (default) uses LayoutPlan for
+      # RPC tensor split; shadow logs without changing the split; off/legacy
+      # rolls back. Empty = default auto.
+      - CPPWORKER_LAYOUT_PLAN=${CPPWORKER_LAYOUT_PLAN:-}
       # R172 (2026-10-18): узел раскладки ВНУТРИ этого же воркера (дочерний
       # rpc-server) — чтобы донору не требовался ВТОРОЙ контейнер.
       #

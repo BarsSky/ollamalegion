@@ -505,8 +505,16 @@ func (m *ModelManager) GetModelMeta(filename string) (*GGUFModelMeta, error) {
 	// R83: условие включает KeyLength — параметры реального KV-кэша
 	// (key_length/nextn/recurrent) обязаны добираться и для моделей, у которых
 	// уже заполнены NLayers/NEmbd/NHeads/ContextLength.
-	if meta.NLayers == 0 || meta.NEmbd == 0 || meta.NHeads == 0 || meta.ContextLength == 0 || meta.KeyLength == 0 {
-		if hdr, err := ReadGGUFHeader(meta.Path); err == nil && hdr != nil {
+	if meta.NLayers == 0 || meta.NEmbd == 0 || meta.NHeads == 0 || meta.NKvHeads == 0 || meta.ContextLength == 0 || meta.KeyLength == 0 {
+		hdr, readErr := ReadGGUFHeader(meta.Path)
+		if readErr != nil && logger.Get() != nil {
+			// Не отказываем загрузке: ошибка парсинга лишь оставляет геометрию
+			// неизвестной (и тогда memfit вернёт unknown). Но она должна быть
+			// видна в логе — иначе R906 снова молча уйдёт в старый RPC split.
+			logger.Get().Warnw("R906: failed to read GGUF geometry header",
+				"model", meta.Filename, "path", meta.Path, "error", readErr)
+		}
+		if hdr != nil {
 			m.mu.Lock()
 			if meta.NLayers == 0 {
 				meta.NLayers = hdr.NLayers

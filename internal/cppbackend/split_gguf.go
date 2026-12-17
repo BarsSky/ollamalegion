@@ -133,16 +133,21 @@ func mergeSplitGGUFModels(files map[string]*GGUFModelMeta) map[string]*GGUFModel
 			firstPath = parts[0].Path
 		}
 		sort.Strings(paths)
-		out[base] = &GGUFModelMeta{
-			Filename:          base,
-			Path:              firstPath,
-			SizeBytes:         size,
-			ModifiedAt:        modified,
-			SplitParts:        total,
-			SplitPartsPresent: len(parts),
-			SplitComplete:     complete,
-			SplitPartPaths:    paths,
-		}
+		// Начните с метаданных первого shard: имя/размер/список частей
+		// заменяем ниже, а геометрия (NLayers/NHeads/NKvHeads/KeyLength/
+		// recurrent_layers/QSA) остаётся. Раньше новый struct обнулял её,
+		// и каталог/API до ленивого GetModelMeta видел split-модель без
+		// геометрии (живой симптом R900 «no nLayers geometry» для Qwen4).
+		merged := *parts[0]
+		merged.Filename = base
+		merged.Path = firstPath
+		merged.SizeBytes = size
+		merged.ModifiedAt = modified
+		merged.SplitParts = total
+		merged.SplitPartsPresent = len(parts)
+		merged.SplitComplete = complete
+		merged.SplitPartPaths = paths
+		out[base] = &merged
 	}
 	return out
 }

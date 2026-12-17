@@ -380,6 +380,40 @@ func readGGUFHeaderInfo(path string) (*GGUFHeaderInfo, error) {
 			}
 			_ = val // не используем, пропускаем
 
+		case 1: // int8
+			var val int8
+			if err := binary.Read(br, binary.LittleEndian, &val); err != nil {
+				return nil, fmt.Errorf("read key[%q] int8: %w", key, err)
+			}
+			if fi, ok := ggufKeyMap[key]; ok {
+				ggufSetField(info, fi, int(val))
+			}
+
+		case 2: // uint16
+			var val uint16
+			if err := binary.Read(br, binary.LittleEndian, &val); err != nil {
+				return nil, fmt.Errorf("read key[%q] uint16: %w", key, err)
+			}
+			if fi, ok := ggufKeyMap[key]; ok {
+				ggufSetField(info, fi, int(val))
+			}
+
+		case 3: // int16
+			var val int16
+			if err := binary.Read(br, binary.LittleEndian, &val); err != nil {
+				return nil, fmt.Errorf("read key[%q] int16: %w", key, err)
+			}
+			if fi, ok := ggufKeyMap[key]; ok {
+				ggufSetField(info, fi, int(val))
+			}
+
+		case 12: // float64
+			var val float64
+			if err := binary.Read(br, binary.LittleEndian, &val); err != nil {
+				return nil, fmt.Errorf("read key[%q] float64: %w", key, err)
+			}
+			_ = val
+
 		case 0: // uint8
 			var val uint8
 			if err := binary.Read(br, binary.LittleEndian, &val); err != nil {

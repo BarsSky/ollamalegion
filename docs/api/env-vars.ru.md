@@ -98,6 +98,7 @@
 | Env var | Type | Default | Override target | Приоритет vs CLI flag | Notes |
 |---------|------|---------|-----------------|------------------------|-------|
 | `CPPWORKER_PORT` | int | `18092` | `--port` flag | Env проигрывает flag | |
+| `CPPWORKER_LAYOUT_PLAN` | string | `auto` | (cppworker-local) | Env читается при загрузке | R906.2: `auto` использует LayoutPlan для RPC tensor split при известном `TierPlanSet`; `shadow` только логирует план и оставляет прежнюю раскладку; `legacy`/`off` — откат. Неизвестное значение → `auto` с предупреждением. Не влияет на API, профили, R908 и маршрутизацию |
 | `CPPWORKER_AUTO_KV_CACHE` | bool | `true` | `autoKVCacheEnabled` | Env проигрывает `--auto-kv-cache` flag | |
 | `CPPWORKER_CPU_ONLY_MAX_NCTX` | int | `65536` | `cpuOnlyMaxNCtx` | Env проигрывает `--cpu-only-max-n-ctx` flag | |
 | `CPPWORKER_RAM_FALLBACK_N_CTX` | bool | — | `*ramFallbackNCtx` | **R60.18 F4**: env применяется только если CLI flag НЕ задан (одинаково в startup и reload path) | До F4: silent state divergence на /config/reload |

@@ -87,6 +87,62 @@ func writeFakeGGUF(t *testing.T, dir, filename string, kvPairs map[string]interf
 			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
 				t.Fatal(err)
 			}
+		case uint8:
+			if err := binary.Write(f, binary.LittleEndian, uint32(0)); err != nil { // GGUF type 0 = uint8
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
+		case int8:
+			if err := binary.Write(f, binary.LittleEndian, uint32(1)); err != nil { // GGUF type 1 = int8
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
+		case uint16:
+			if err := binary.Write(f, binary.LittleEndian, uint32(2)); err != nil { // GGUF type 2 = uint16
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
+		case int16:
+			if err := binary.Write(f, binary.LittleEndian, uint32(3)); err != nil { // GGUF type 3 = int16
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
+		case uint64:
+			if err := binary.Write(f, binary.LittleEndian, uint32(10)); err != nil { // GGUF type 10 = uint64
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
+		case int64:
+			if err := binary.Write(f, binary.LittleEndian, uint32(11)); err != nil { // GGUF type 11 = int64
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
+		case float32:
+			if err := binary.Write(f, binary.LittleEndian, uint32(6)); err != nil { // GGUF type 6 = float32
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
+		case float64:
+			if err := binary.Write(f, binary.LittleEndian, uint32(12)); err != nil { // GGUF type 12 = float64
+				t.Fatal(err)
+			}
+			if err := binary.Write(f, binary.LittleEndian, val); err != nil {
+				t.Fatal(err)
+			}
 		case int:
 			if err := binary.Write(f, binary.LittleEndian, uint32(4)); err != nil {
 				t.Fatal(err)

@@ -1,3 +1,43 @@
+## [Unreleased — R906.2: LayoutPlan, сценарный бенчмарк и геометрия GGUF, 2026-12-17]
+
+**ДОБАВЛЕНО.**
+- `internal/layoutplan` — независимый чистый планировщик классов памяти:
+  `FromVerdict` / `Allocate` превращают `VRAMGPULayers` и `RemoteCPULayers`
+  в доли local GPU, remote GPU и RPC CPU/RAM в порядке C-моста. RPC CPU/RAM
+  больше не попадает в GPU-класс по свободной памяти.
+- Сценарный тест и бенчмарк `BenchmarkLayoutPlanScenarios`: малые стенды,
+  Qwen4-подобный A10-стенд, гибридный RAM, средний кластер, гигантский
+  кластер и дефицит VRAM. Метрики: `vram_units`, `local_ram_units`,
+  `remote_ram_units`, `vram_fill_pct`, `ratio_sum`, `violations`.
+- `CPPWORKER_LAYOUT_PLAN=auto|shadow|legacy|off`. `auto` использует
+  `layoutplan.Allocate` для RPC tensor split только при `TierPlanSet`;
+  `shadow` пишет план в лог, оставляя прежнюю раскладку; `legacy/off` —
+  полный откат. Внешние API и профили не менялись.
+- `R906 layout plan` и `R906 layout plan shadow` в логе: стадия, единицы
+  классов, доли, заполнение VRAM/RAM, `ratio_sum`, предупреждения.
+- Документация: `docs/architecture/layout-plan.ru.md` и `.md`.
+
+**ИСПРАВЛЕНО.**
+- `ReadGGUFHeader` понимает скалярные типы `int8`, `uint16`, `int16`,
+  `float64`: раньше первый же такой мета-ключ ронял разбор заголовка, и
+  геометрия модели терялась (`R906 geometry unavailable`). Закрыто тестом
+  `TestR9061_GGUFHeaderSupportsAllScalarTypes`.
+- `mergeSplitGGUFModels` сохраняет геометрию первого shard при сборке
+  записи split-модели, а `GetModelMeta` лениво читает заголовок и при
+  отсутствии `NKvHeads`. Ошибка чтения заголовка логируется.
+- RPC `tensor_split` при известном `TierPlanSet` теперь строится из
+  `layoutplan.Allocate` (при режиме `auto`), поэтому свободная RAM доноров
+  не может перетянуть слои у VRAM. Тест `TestR9062_LayoutPlanMatchesPrioritySplit`
+  сверяет доли с прежним R906-расчётом.
+
+**НЕ МЕНЯЛОСЬ.** R906.1 `placementPolicy`, R908-потенциал/выбор узла,
+маршрутизация балансера, WebUI и профили. При неизвестной геометрии новый
+отказ не введён: остаётся legacy fallback с явным предупреждением.
+
+**ПРОВЕРЕНО.** `go test -tags llama_stub ./internal/layoutplan ./internal/cppbackend ./internal/memfit`
+— зелёный; сценарный бенчмарк — `violations=0`, `ratio_sum=1.0` на всех
+семи сценариях; Qwen4-подобный сценарий даёт `remote_ram_units=0`.
+
 ## [Unreleased — R906.1: placementPolicy в профиле модели, 2026-12-17]
 
 **ДОБАВЛЕНО.**

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/i18n"
+	"ollama-loadbalancer/internal/layoutplan"
 	"ollama-loadbalancer/pkg/logger"
 	"os"
 	"strings"
@@ -594,16 +595,42 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 			remote = kept
 		}
 		if len(remote) > 0 {
-			if opts.TierPlanSet {
-				// R906: VRAM → локальная RAM → RAM доноров. GPU-устройства
-				// получают свою долю по VRAM, RPC CPU — только остаток по RAM.
-				ts = b.gpuManager.CalculateTensorSplitWithRPCPriority(
-					remote, opts.VRAMGPULayers, opts.RemoteCPULayers)
-			} else {
-				// Нет метаданных/плана — исторический расчёт по свободной
-				// памяти всех устройств. Донорская CPU/RAM может участвовать,
-				// пока worker не получил метаданные для точного tier-плана.
-				ts = b.gpuManager.CalculateTensorSplitWithRPC(remote)
+			mode := layoutPlanMode()
+			usedPlan := false
+			if opts.TierPlanSet && mode != "legacy" {
+				alloc := layoutplan.Allocate(opts.VRAMGPULayers, opts.RemoteCPULayers, b.layoutDevices(remote))
+				if mode == "shadow" {
+					if logger.Get() != nil {
+						logger.Get().Infow("R906 layout plan shadow",
+							"model", name,
+							"ratios", alloc.Ratios(),
+							"main_gpu", alloc.MainGPU,
+							"warnings", alloc.Warnings)
+					}
+				} else if len(alloc.Warnings) == 0 {
+					ts = tensorSplitFromAllocation(alloc)
+					usedPlan = true
+				} else if logger.Get() != nil {
+					logger.Get().Warnw("R906 layout plan has warnings; keeping legacy RPC split",
+						"model", name, "warnings", alloc.Warnings)
+				}
+			}
+			if !usedPlan {
+				if opts.TierPlanSet {
+					// R906: VRAM → локальная RAM → RAM доноров. GPU-устройства
+					// получают свою долю по VRAM, RPC CPU — только остаток по RAM.
+					ts = b.gpuManager.CalculateTensorSplitWithRPCPriority(
+						remote, opts.VRAMGPULayers, opts.RemoteCPULayers)
+				} else {
+					// Нет метаданных/плана — исторический расчёт по свободной
+					// памяти всех устройств. Донорская CPU/RAM может участвовать,
+					// пока worker не получил метаданные для точного tier-плана.
+					if mode != "legacy" && logger.Get() != nil {
+						logger.Get().Warnw("R906 layout plan unavailable; legacy RPC split may include RPC CPU/RAM",
+							"model", name)
+					}
+					ts = b.gpuManager.CalculateTensorSplitWithRPC(remote)
+				}
 			}
 		}
 		if ts.GPUCount > 1 {

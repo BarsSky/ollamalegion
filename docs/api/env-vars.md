@@ -98,6 +98,7 @@
 | Env var | Type | Default | Override target | Priority vs CLI flag | Notes |
 |---------|------|---------|-----------------|------------------------|-------|
 | `CPPWORKER_PORT` | int | `18092` | `--port` flag | Env loses to flag | |
+| `CPPWORKER_LAYOUT_PLAN` | string | `auto` | (cppworker-local) | Read at load time | R906.2: `auto` uses LayoutPlan for RPC tensor split when `TierPlanSet` is known; `shadow` only logs the plan and keeps the legacy split; `legacy`/`off` rolls back. Unknown value → `auto` with a warning. Does not change API, profiles, R908 or routing |
 | `CPPWORKER_AUTO_KV_CACHE` | bool | `true` | `autoKVCacheEnabled` | Env loses to `--auto-kv-cache` flag | |
 | `CPPWORKER_CPU_ONLY_MAX_NCTX` | int | `65536` | `cpuOnlyMaxNCtx` | Env loses to `--cpu-only-max-n-ctx` flag | |
 | `CPPWORKER_RAM_FALLBACK_N_CTX` | bool | — | `*ramFallbackNCtx` | **R60.18 F4**: env applies only if the CLI flag is NOT set (the same in the startup and reload paths) | Before F4: silent state divergence on /config/reload |

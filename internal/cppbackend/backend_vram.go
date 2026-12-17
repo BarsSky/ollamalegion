@@ -384,6 +384,18 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		if logger.Get() != nil {
 			logger.Get().Debugw(i18n.T("cppbackend.backend.no_model_metadata"),
 				"model", name, "requested_gpu_layers", opts.GPULayers)
+			if layoutPlanMode() != "legacy" {
+				logger.Get().Warnw("R906 geometry unavailable — memfit verdict unknown; RPC fallback may use RPC CPU/RAM",
+					"model", name,
+					"n_layers", totalLayers,
+					"n_heads", nHeads,
+					"n_kv_heads", nKvHeads,
+					"n_embd", nEmbd,
+					"kv_layers", spec.KVLayers,
+					"kv_head_dim", spec.KVHeadDim,
+					"meta_present", meta != nil,
+					"header_present", header != nil)
+			}
 		}
 		return opts, nil
 	}
@@ -404,6 +416,14 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	opts.VRAMGPULayers = verdict.VRAMGPULayers
 	opts.RemoteCPULayers = verdict.RemoteCPULayers
 	opts.TierPlanSet = true
+	if layoutPlanMode() != "legacy" {
+		planRemote := remoteDevices(b.rpcDeviceSnapshot())
+		if opts.DonorNotNeededR871 {
+			planRemote = nil
+		}
+		plan := b.buildLayoutPlan(verdict, planRemote)
+		logLayoutPlan(name, plan)
+	}
 
 	// Раскладка слоёв и mmap — из вердикта. Вне exact_fit часть модели живёт в RAM,
 	// поэтому mmap обязателен.

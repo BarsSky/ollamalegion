@@ -73,16 +73,23 @@ type DevicePlan struct {
 	ExpectedUnits float64
 }
 
-// Plan is a pure result. Verdict is retained for diagnostics and quality
-// checks; DevicePlans is aligned to Input.Devices.
-type Plan struct {
-	Verdict             memfit.Verdict
-	Source              Source
+// Allocation is the device-level mapping of already-decided tier units. It is
+// deliberately independent of memfit: the loader can call Allocate with the
+// final units and the exact device list that will be passed to the bridge.
+type Allocation struct {
 	Devices             []DevicePlan
 	Warnings            []string
 	GPUClassShare       float64
 	RemoteRAMClassShare float64
 	MainGPU             int
+}
+
+// Plan is a pure result. Verdict is retained for diagnostics and quality
+// checks; DevicePlans is aligned to Input.Devices.
+type Plan struct {
+	Verdict memfit.Verdict
+	Source  Source
+	Allocation
 }
 
 // Build evaluates memfit and maps the resulting verdict to device allocations.
@@ -94,31 +101,36 @@ func Build(in Input) Plan {
 // FromVerdict is the pure core of the planner. It never invokes memfit and
 // never mutates its arguments.
 func FromVerdict(v memfit.Verdict, devices []Device) Plan {
-	p := Plan{
-		Verdict: v,
-		Source:  SourceMemfit,
-		Devices: make([]DevicePlan, len(devices)),
-	}
-	for i, d := range devices {
-		p.Devices[i] = DevicePlan{Device: d}
-	}
-
+	p := Plan{Verdict: v, Source: SourceMemfit}
 	if v.Stage == memfit.StageUnknown {
 		p.Source = SourceUnknown
+		p.Allocation = Allocate(0, 0, devices)
 		p.Warnings = append(p.Warnings, "memfit stage is unknown; no layout plan")
-		p.MainGPU = firstGPUIndex(devices)
 		return p
 	}
+	p.Allocation = Allocate(v.VRAMGPULayers, v.RemoteCPULayers, devices)
+	return p
+}
 
-	vramUnits := clampUnits(v.VRAMGPULayers)
-	remoteUnits := clampUnits(v.RemoteCPULayers)
-	totalUnits := vramUnits + remoteUnits
-	p.MainGPU = firstGPUIndex(devices)
-	if totalUnits == 0 {
-		return p
+// Allocate maps already-decided tier units onto devices. vramUnits are units
+// for local+RPC GPU devices; remoteUnits are units for RPC CPU/RAM devices.
+// Local-CPU units are not tensor-split devices and are intentionally absent.
+func Allocate(vramUnits, remoteUnits int, devices []Device) Allocation {
+	a := Allocation{
+		Devices: make([]DevicePlan, len(devices)),
+		MainGPU: firstGPUIndex(devices),
 	}
-	p.GPUClassShare = float64(vramUnits) / float64(totalUnits)
-	p.RemoteRAMClassShare = float64(remoteUnits) / float64(totalUnits)
+	for i, d := range devices {
+		a.Devices[i] = DevicePlan{Device: d}
+	}
+	vramUnits = clampUnits(vramUnits)
+	remoteUnits = clampUnits(remoteUnits)
+	totalUnits := vramUnits + remoteUnits
+	if totalUnits == 0 {
+		return a
+	}
+	a.GPUClassShare = float64(vramUnits) / float64(totalUnits)
+	a.RemoteRAMClassShare = float64(remoteUnits) / float64(totalUnits)
 
 	gpuWeights := make([]uint64, 0, len(devices))
 	gpuIndices := make([]int, 0, len(devices))
@@ -146,15 +158,12 @@ func FromVerdict(v memfit.Verdict, devices []Device) Plan {
 	}
 
 	if vramUnits > 0 && len(gpuIndices) == 0 {
-		p.Warnings = append(p.Warnings, "VRAM units requested but no GPU devices are present")
+		a.Warnings = append(a.Warnings, "VRAM units requested but no GPU devices are present")
 	}
 	if remoteUnits > 0 && len(ramIndices) == 0 {
-		p.Warnings = append(p.Warnings, "remote-RAM units requested but no RPC CPU/RAM devices are present")
+		a.Warnings = append(a.Warnings, "remote-RAM units requested but no RPC CPU/RAM devices are present")
 	}
 
-	// Assign the GPU class. FreeBytes is the capacity weight; if all devices
-	// report zero free memory, the class is split equally so the plan remains
-	// deterministic instead of putting every layer on the last device.
 	assign := func(indices []int, weights []uint64, total uint64, units int) {
 		if len(indices) == 0 || units <= 0 {
 			return
@@ -165,13 +174,13 @@ func FromVerdict(v memfit.Verdict, devices []Device) Plan {
 			if total > 0 {
 				share = float64(weights[k]) / float64(total)
 			}
-			p.Devices[idx].Ratio += float64(units) / float64(totalUnits) * share
-			p.Devices[idx].ExpectedUnits = float64(units) * share
+			a.Devices[idx].Ratio += float64(units) / float64(totalUnits) * share
+			a.Devices[idx].ExpectedUnits = float64(units) * share
 		}
 	}
 	assign(gpuIndices, gpuWeights, gpuTotal, vramUnits)
 	assign(ramIndices, ramWeights, ramTotal, remoteUnits)
-	return p
+	return a
 }
 
 // Usable reports whether the plan can replace the legacy tensor-split path.
@@ -188,18 +197,18 @@ func (p Plan) OffloadUnits() int {
 }
 
 // Ratios returns the tensor-split ratios in bridge order.
-func (p Plan) Ratios() []float32 {
-	out := make([]float32, len(p.Devices))
-	for i, d := range p.Devices {
+func (a Allocation) Ratios() []float32 {
+	out := make([]float32, len(a.Devices))
+	for i, d := range a.Devices {
 		out[i] = float32(d.Ratio)
 	}
 	return out
 }
 
 // RatioSum is a quick invariant helper for callers and tests.
-func (p Plan) RatioSum() float64 {
+func (a Allocation) RatioSum() float64 {
 	var sum float64
-	for _, d := range p.Devices {
+	for _, d := range a.Devices {
 		sum += d.Ratio
 	}
 	return sum

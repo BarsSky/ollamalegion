@@ -46,9 +46,10 @@
   глобального переключателя auto-refresh; скрытая вкладка не опрашивается.
   `DataRefresh` публикует `ollama:auth-change`, и Query-страницы выключают
   `enabled`/`refetchInterval` при истёкшей сессии, чтобы не было 401-шторма.
-  Backend-события `ws-message` инвалидируют активные `agents`/`queue` сразу;
-  polling остаётся fallback, а инвалидация сессий/очереди и ETag — следующий
-  шаг.
+  Backend-события `ws-message` инвалидируют активные
+  `agents`/`queue`/`sessions` сразу; polling остаётся fallback. Ревизия
+  снимка кластера и content ETag уже есть; WebUI шлёт `If-None-Match` и
+  обрабатывает 304, не пропуская обогащение конфигурации.
 
 ## Этапы
 
@@ -129,10 +130,16 @@
 ### Этап 5 — query-инвалидация и серверные версии
 
 - WebSocket/SSE-события инвалидируют ключи Query, polling — fallback.
-  Сейчас backend-события (`backend_add`, `status_change`, `limits_change`,
-  `reconfigure_request`, AutoTune reload) инвалидируют `agents`/`queue` с
-  дебаунсом; для сессий и остальных ресурсов оставлен polling.
-- Сервер отдаёт ревизию/ETag снимка; устаревшие ответы не применяются.
+  Backend-события (`backend_add`, `status_change`, `limits_change`,
+  `reconfigure_request`, AutoTune reload) инвалидируют
+  `agents`/`queue`/`sessions` с дебаунсом. Legacy-хранилища
+  (backends/logs/models) пока опрашиваются по таймеру.
+- Backend `/api/v1/cluster` возвращает монотонный `snapshotRevision`,
+  выдаваемый вместе с чтением снимка; WebUI отбрасывает более старые ответы
+  до и после обогащения, включая устаревшие ошибки. Ответ также несёт content
+  `ETag` (ревизия и верхний timestamp исключены); `Api.cluster()` кэширует
+  тело, шлёт `If-None-Match`, а 304 возвращает закэшированное тело и при этом
+  продолжает обновлять конфигурацию из `/api/v1/backends`.
 - Один запрос на ресурс; при необходимости — объединённый snapshot для
   дашборда.
 

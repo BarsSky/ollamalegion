@@ -169,6 +169,21 @@ global.I18N = {
 // --- модули: api.js (общий путь запросов) + settings-registry.js -------------
 require('./api.js');
 assert.ok(global.Api && global.Api.hotSettings, 'api.js должен публиковать Api.hotSettings');
+
+// R909: UI-state для черновиков «горячих» настроек. Минимальный in-memory
+// двойник с тем же контрактом getJSON/setJSON/remove.
+const uiStateStore = new Map();
+global.UIState = {
+    getJSON(key, fallback) {
+        if (!uiStateStore.has(key)) { return fallback; }
+        return JSON.parse(JSON.stringify(uiStateStore.get(key)));
+    },
+    setJSON(key, value) {
+        uiStateStore.set(key, JSON.parse(JSON.stringify(value)));
+    },
+    remove(key) { uiStateStore.delete(key); },
+};
+
 require('./settings-registry.js');
 const SR = global.SettingsRegistry;
 assert.ok(SR, 'window.SettingsRegistry должен быть экспортирован');
@@ -644,6 +659,29 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'
         }
         assert.strictEqual(navClicks, 1, 'кнопка «Открыть «Монитор»» не переключает страницу');
         assert.strictEqual(prevented2, 1, 'клик по кнопке «Монитор» не гасит default-поведение');
+    });
+
+    await check('R909: черновик «горячей» настройки переживает reload через UIState', async function () {
+        routes = { 'GET /api/v1/settings': { status: 200, body: fixture() } };
+        await SR.load();
+        const panel = DOM['hotSettingsPanel'];
+        const inputFn = (panel._listeners.input || [])[0];
+        assert.ok(typeof inputFn === 'function', 'обработчик input не привязан');
+        inputFn({
+            target: {
+                getAttribute: function (key) { return key === 'data-hot-input' ? 'LB_ADMISSION_WAIT_SEC' : null; },
+                value: '321',
+            },
+        });
+        assert.strictEqual(SR.state.drafts.LB_ADMISSION_WAIT_SEC, '321');
+        assert.deepStrictEqual(uiStateStore.get('settings.drafts'),
+            { LB_ADMISSION_WAIT_SEC: '321' }, 'черновик не записан в UIState');
+        // Имитируем F5: модуль загружается заново и читает черновик из UIState.
+        delete require.cache[require.resolve('./settings-registry.js')];
+        delete global.SettingsRegistry;
+        require('./settings-registry.js');
+        assert.strictEqual(global.SettingsRegistry.state.drafts.LB_ADMISSION_WAIT_SEC, '321',
+            'после reload черновик не восстановлен');
     });
 
     console.log('\nsettings-registry: ' + passed + ' проверок пройдено' +

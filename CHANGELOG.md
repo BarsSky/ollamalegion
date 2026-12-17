@@ -99,6 +99,10 @@
   модуля читали `window.UIState` при загрузке до появления стора, поэтому
   восстановление после F5 не срабатывало; тест `ui-state-r909.test.js`
   проверяет порядок скриптов.
+- R909 follow-up: несохранённые черновики «горячих» настроек
+  (`SettingsRegistry.state.drafts`) сохраняются в `UIState`
+  (`settings.drafts`) и восстанавливаются после F5; применение/сброс строки
+  удаляют черновик. Тест: `settings-registry.test.js`.
 - Docs/i18n ворота: `verify-doc-pairs.py` — 0 новых проблем (добавлены
   английские `unimate` и `worker-update-webui`, выровнены
   `history-and-repetition` и `stand-performance-r892`, baseline уменьшен с 35

@@ -73,6 +73,41 @@
     // get()/set()/reset().
     var MANAGED_IN_ROLES = { LB_DONOR_ALLOW_OWN_COPIES: true };
 
+    // R909 follow-up: черновики «горячих» настроек — UI-состояние. Оператор
+    // часто набирает несколько значений, применяет их по одному и обновляет
+    // страницу; без сохранения несохранённый текст пропадал. UIState общий с
+    // modern-островом; значение читается при загрузке модуля, поэтому
+    // ui-state.js обязан идти до settings-registry.js (defer-порядок).
+    function loadDraftsR909() {
+        try {
+            if (typeof window !== 'undefined' && window.UIState &&
+                typeof window.UIState.getJSON === 'function') {
+                var raw = window.UIState.getJSON('settings.drafts', {});
+                if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                    var out = {};
+                    Object.keys(raw).forEach(function (k) {
+                        if (typeof raw[k] === 'string') { out[k] = raw[k]; }
+                    });
+                    return out;
+                }
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return {};
+    }
+
+    function persistDraftsR909() {
+        try {
+            if (typeof window === 'undefined' || !window.UIState) { return; }
+            if (Object.keys(state.drafts).length) {
+                if (typeof window.UIState.setJSON === 'function') {
+                    window.UIState.setJSON('settings.drafts', state.drafts);
+                }
+            } else if (typeof window.UIState.remove === 'function') {
+                window.UIState.remove('settings.drafts');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
     // state — единственная копия состояния реестра в панели (см. шапку модуля).
     var state = {
         root: null,
@@ -81,7 +116,7 @@
         error: '',
         settings: [],
         priority: ['override', 'env', 'default'],
-        drafts: {},    // name -> сырой текст, набранный, но ещё не применённый
+        drafts: loadDraftsR909(), // name -> сырой текст, набранный, но ещё не применённый (UIState)
         messages: {},  // name -> {kind: 'ok'|'error', text} последний результат строки
         busy: {}       // name -> true, пока по строке идёт PUT/POST
     };
@@ -546,6 +581,7 @@
         return api.set(name, parsed.value).then(function (res) {
             delete state.busy[name];
             delete state.drafts[name];
+            persistDraftsR909();
             applyServerEntry(item, res);
             state.messages[name] = { kind: 'ok', text: t('settings.hot.applied') };
             render();
@@ -579,6 +615,7 @@
         return api.reset(name).then(function () {
             delete state.busy[name];
             delete state.drafts[name];
+            persistDraftsR909();
             // Значение после сброса считает СЕРВЕР, поэтому сначала перечитываем
             // реестр (load() чистит старые сообщения), и только потом пишем в
             // строку «сброшено» — иначе оператор не увидит подтверждения.
@@ -786,6 +823,7 @@
         // Черновик: перерисовка после ответа сервера не должна стирать то, что
         // оператор набрал в ДРУГИХ строках, но ещё не применил.
         state.drafts[name] = target.value;
+        persistDraftsR909();
     }
 
     /**

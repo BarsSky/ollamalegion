@@ -157,11 +157,12 @@ Contract:
 
 - Legacy `window.UIState` (same `ollamalegion.ui.v1.` prefix as the modern
   store) added; the active logs tab and search/level filters, the active
-  GGUF detail tab and the expanded backend-merge advanced block now survive F5
-  and auto-refresh. `ui-state.js` is loaded before its load-time consumers
-  (`backend-merge.js`, `gguf-renderer-state.js`); the script-order test in
-  `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, form
-  drafts and the GGUF/settings/forms migration.
+  GGUF detail tab, the expanded backend-merge advanced block and unapplied
+  drafts in the hot-settings registry now survive F5 and auto-refresh.
+  `ui-state.js` is loaded before its load-time consumers (`backend-merge.js`,
+  `gguf-renderer-state.js`, `settings-registry.js`); the script-order test in
+  `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, other
+  form drafts and the GGUF/settings/forms migration.
 - Migrate GGUF/settings/forms to keyed rendering and finish the persistent
   UI-state store for tabs, filters and form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;

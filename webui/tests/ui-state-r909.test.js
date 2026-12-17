@@ -93,6 +93,8 @@ check('UIState: загружается до backend-merge и gguf-renderer-state
         'ui-state.js обязан грузиться до backend-merge.js (тот читает его при загрузке)');
     assert.ok(uiScript < index.indexOf('js/modules/gguf-renderer-state.js?v='),
         'ui-state.js обязан грузиться до gguf-renderer-state.js (тот читает его при загрузке)');
+    assert.ok(uiScript < index.indexOf('js/modules/settings-registry.js?v='),
+        'ui-state.js обязан грузиться до settings-registry.js (черновики читаются при загрузке)');
 });
 
 console.log('\nui-state R909: ' + passed + ' passed, ' + (process.exitCode ? 1 : 0) + ' failed');

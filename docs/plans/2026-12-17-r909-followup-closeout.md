@@ -92,15 +92,15 @@ Contract:
 
 ## 4. Live stand and donor verification
 
-- **Deployed 2026-12-17:** images `balancer:r909.6` from commit `2cfe7a5f`,
-  `webui:r909.10` from commit `b359c36d`, and `cppworker:gpu-r909.3` from commit
+- **Deployed 2026-12-17:** images `balancer:r909.7` from commit `6bb377a4`,
+  `webui:r909.11` from commit `6bb377a4`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.10` / `b359c36d`. The stack carries R906.3 +
+  `/identity.json` reports `r909.11` / `6bb377a4`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
-  block and hot-settings drafts, visual thermal-host grouping and sessions WS
-  invalidation.
+  block and hot-settings drafts, cluster snapshot revision with stale-response
+  guard, visual thermal-host grouping and sessions WS invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a
@@ -184,7 +184,9 @@ Contract:
   Admission/image-lock test fixtures now stop the live llama.cpp poller and
   reset `RuntimeModelSlots`, so a real `max_slots=2` model on 127.0.0.1:18092
   cannot change test capacity. Full `go test -tags llama_stub -p 1 -count=1 ./...`
-  passes on `b165dacd`.
+  passes on `6bb377a4` (the first run hit the known
+  `TestLlamaModelLoadedConfirmsReplica_R81` flake; the isolated retry and the
+  full rerun are green).
 - Documentation/i18n gates: `verify-doc-pairs.py` now reports zero NEW
   PROBLEMS (added English `unimate` and `worker-update-webui`, reconciled
   `history-and-repetition` and `stand-performance-r892`, shrunk the baseline

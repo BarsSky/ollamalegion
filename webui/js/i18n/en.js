@@ -1046,6 +1046,7 @@ window.I18N_EN = {
   // R774r (2026-11-26): per-host fan control on the Backends page.
   "thermal.title": "Fan control by host",
   "thermal.hint": "Temperature and fans belong to the host, not to a single worker",
+  "thermal.local_host": "Local host",
   "thermal.open": "Fans",
   "thermal.no_hosts": "No hosts found (no backends registered)",
   "thermal.no_agent": "the worker on this host does not expose fan control (no cppworker)",

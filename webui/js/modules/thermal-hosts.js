@@ -1,4 +1,4 @@
-﻿// thermal-hosts.js — R774r/R775 (2026-11-26): обдув ПО ФИЗИЧЕСКОМУ ХОСТУ.
+// thermal-hosts.js — R774r/R775 (2026-11-26): обдув ПО ФИЗИЧЕСКОМУ ХОСТУ.
 //
 // ЧТО ЗДЕСЬ. Карточка «Обдув по хостам» на странице «Бэкенды»: одна карточка на
 // физический хост (несколько воркеров на одной машине делят вентиляторы), внутри —
@@ -62,8 +62,65 @@
 
     // ---------- чистые функции (тест без DOM) ----------
 
+    // R909 follow-up: API группирует по GPU UUID, а воркеры без метрик
+    // (mediaworker/trainer) — по имени контейнера. На одном Docker-хосте это
+    // даёт несколько карточек и подпись «imageworker» вместо хоста. Для
+    // визуального отображения объединяем группы, чьи адреса — имена сервисов
+    // без сетевого адреса (нет точки/двоеточия), в одну карточку «Локальный
+    // хост». Это только отображение; настоящую идентичность хоста и переделку
+    // модуля обдува ведём отдельным будущим планом.
+    function looksLikeNetworkHost(host) {
+        var h = String(host || '').trim();
+        return h.indexOf('.') >= 0 || h.indexOf(':') >= 0;
+    }
+
+    function isLocalServiceGroup(row) {
+        if (!row.backends.length) { return false; }
+        return row.backends.every(function (b) {
+            var h = String(b.host || '').trim();
+            return h !== '' && !looksLikeNetworkHost(h);
+        });
+    }
+
+    function localGroupScore(row) {
+        return (row.hasAgent ? 4 : 0) + (row.cppWorkerPort > 0 ? 2 : 0) +
+            (row.channels.length ? 1 : 0) + (row.thermal ? 1 : 0);
+    }
+
+    function mergeLocalHostRows(rows) {
+        var local = [];
+        var remote = [];
+        rows.forEach(function (row) {
+            if (isLocalServiceGroup(row)) local.push(row); else remote.push(row);
+        });
+        if (!local.length) return remote;
+
+        var rep = local.slice().sort(function (a, b) {
+            return localGroupScore(b) - localGroupScore(a);
+        })[0];
+        var byId = {};
+        var backends = [];
+        var maxTemp = 0;
+        local.forEach(function (row) {
+            if (row.maxTemp > maxTemp) maxTemp = row.maxTemp;
+            row.backends.forEach(function (b) {
+                if (byId[b.id]) return;
+                byId[b.id] = true;
+                backends.push(b);
+            });
+        });
+        backends.sort(function (a, b) { return String(a.id).localeCompare(String(b.id)); });
+        return [Object.assign({}, rep, {
+            hostLabel: t('thermal.local_host', 'Локальный хост'),
+            backends: backends,
+            maxTemp: maxTemp,
+            localGroup: true,
+            localMerged: local.length > 1,
+        })].concat(remote);
+    }
+
     function hostRows(data) {
-        return ((data && data.hosts) || []).map(function (h) {
+        var rows = ((data && data.hosts) || []).map(function (h) {
             var th = h.thermal || {};
             var chans = th.channels || [];
             var temps = chans.map(function (c) { return c.tempC; }).filter(function (v) { return typeof v === 'number' && v > 0; });
@@ -71,8 +128,15 @@
                 host: String(h.host || ''),
                 hostLabel: String(h.hostLabel || h.host || ''),
                 backends: (h.backends || []).map(function (b) {
-                    return { id: String(b.id || ''), type: String(b.type || b.backendType || ''), role: String(b.role || ''), status: String(b.status || '') };
+                    return {
+                        id: String(b.id || ''),
+                        host: String(b.host || ''),
+                        type: String(b.type || b.backendType || ''),
+                        role: String(b.role || ''),
+                        status: String(b.status || ''),
+                    };
                 }),
+                cppWorkerPort: h.cppWorkerPort || 0,
                 hasAgent: !!h.hasAgent,
                 agentPort: h.agentPort || 0,
                 agentError: String(h.agentError || ''),
@@ -81,8 +145,12 @@
                 maxTemp: temps.length ? Math.max.apply(null, temps) : 0,
                 channels: chans,
                 profile: th.profile || null,
+                thermal: h.thermal || null,
+                localGroup: false,
+                localMerged: false,
             };
         });
+        return mergeLocalHostRows(rows);
     }
 
     function pointsToText(points) {
@@ -242,7 +310,9 @@
                     ? t('thermal.agent_error', 'ошибка: ') + r.agentError
                     : t('thermal.channels', 'каналов: ') + r.channels.length + ' · ' + t('thermal.controllable', 'управляемых: ') + r.controllable +
                       (r.locked ? ' · ' + t('thermal.locked', 'управление заперто токеном') : ''));
-            return '<div class="card" data-host="' + escape(r.host) + '" style="margin-bottom:10px;">' +
+            return '<div class="card" data-host="' + escape(r.host) + '"' +
+                (r.localGroup ? ' data-thermal-local="1"' : '') +
+                ' style="margin-bottom:10px;">' +
                 '<div class="card-header" style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;">' +
                 '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
                 '<h3 style="margin:0;font-size:var(--font-size-md);"><i class="fas fa-server section-icon-i"></i> ' + escape(r.hostLabel || r.host) + '</h3>' +

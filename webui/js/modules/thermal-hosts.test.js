@@ -1,4 +1,4 @@
-﻿// thermal-hosts.test.js — R774r/R775 (2026-11-26): карточки обдува ПО ХОСТУ.
+// thermal-hosts.test.js — R774r/R775 (2026-11-26): карточки обдува ПО ХОСТУ.
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -30,6 +30,51 @@ check('hostRows: несколько воркеров на одном хосте 
     assert.strictEqual(rows.length, 1);
     assert.strictEqual(rows[0].backends.length, 2);
     assert.strictEqual(rows[0].maxTemp, 72);
+});
+
+check('hostRows: локальные воркеры одного хоста → одна карточка «Локальный хост»', function () {
+    const rows = T.hostRows({ hosts: [
+        {
+            host: 'gpu:GPU-donor', hostLabel: '192.168.13.34', hasAgent: true, agentPort: 18034,
+            backends: [{ id: 'cppworker-cyborg-bundled-agent', host: '192.168.13.34', type: 'llama_cpp' }],
+        },
+        {
+            host: 'gpu:GPU-local', hostLabel: 'imageworker', hasAgent: true, agentPort: 18034,
+            cppWorkerPort: 18092,
+            backends: [
+                { id: 'cppworker-gpu-bundled-agent', host: 'cppworker-gpu', type: 'llama_cpp' },
+                { id: 'imageworker', host: 'imageworker', type: 'image_cpp' },
+            ],
+        },
+        {
+            host: 'host:mediaworker', hostLabel: 'mediaworker', hasAgent: false,
+            backends: [{ id: 'mediaworker', host: 'mediaworker', type: 'media_gen' }],
+        },
+        {
+            host: 'host:trainer', hostLabel: 'trainer', hasAgent: false,
+            backends: [{ id: 'trainer', host: 'trainer', type: 'trainer' }],
+        },
+    ] });
+    assert.strictEqual(rows.length, 2, 'должны остаться локальный хост и удалённый донор: ' + rows.map(function (r) { return r.hostLabel; }).join(','));
+    const local = rows.filter(function (r) { return r.localGroup; })[0];
+    assert.ok(local, 'нет объединённой локальной карточки');
+    assert.strictEqual(local.hostLabel, 'Локальный хост');
+    assert.strictEqual(local.host, 'gpu:GPU-local', 'для действия «Обдув» сохраняется исходный ключ группы');
+    assert.strictEqual(local.backends.length, 4, 'в локальной карточке все воркеры');
+    assert.strictEqual(local.hasAgent, true);
+    assert.strictEqual(local.localMerged, true);
+    const donor = rows.filter(function (r) { return r.hostLabel === '192.168.13.34'; })[0];
+    assert.ok(donor, 'удалённый хост должен остаться отдельной карточкой');
+    assert.strictEqual(donor.backends.length, 1);
+});
+
+check('hostRows: удалённый IP-хост не сливается с локальными сервисами', function () {
+    const rows = T.hostRows({ hosts: [
+        { host: 'gpu:GPU-donor', hostLabel: '192.168.13.34', backends: [{ id: 'donor', host: '192.168.13.34', type: 'llama_cpp' }] },
+        { host: 'gpu:GPU-local', hostLabel: 'imageworker', backends: [{ id: 'img', host: 'imageworker', type: 'image_cpp' }] },
+    ] });
+    assert.strictEqual(rows.length, 2);
+    assert.strictEqual(rows.filter(function (r) { return r.localGroup; }).length, 1);
 });
 
 check('parsePoints/sort/clamp: точки, порядок, безопасные границы', function () {
@@ -78,6 +123,13 @@ check('vendored Chart.js и dragdata лежат локально, без CDN', f
     assert.ok(fs.existsSync(path.join(VENDOR, 'CHARTJS-PLUGIN-DRAGDATA-LICENSE.txt')), 'нет лицензии плагина');
     assert.ok(INDEX.indexOf('js/vendor/chart.umd.js') !== -1, 'страница не подключает локальный Chart.js');
     assert.ok(INDEX.indexOf('cdn.jsdelivr.net') === -1 && INDEX.indexOf('unpkg.com') === -1, 'CDN в разметке недопустим');
+});
+
+check('i18n: подпись локального хоста есть в RU и EN', function () {
+    const ru = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'ru.js'), 'utf8');
+    const en = fs.readFileSync(path.join(__dirname, '..', 'i18n', 'en.js'), 'utf8');
+    assert.ok(ru.indexOf('"thermal.local_host"') !== -1, 'нет ключа thermal.local_host в ru.js');
+    assert.ok(en.indexOf('"thermal.local_host"') !== -1, 'нет ключа thermal.local_host в en.js');
 });
 
 check('карточка и скрипт подключены к странице «Бэкенды»', function () {

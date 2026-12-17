@@ -191,5 +191,20 @@ Contract:
   one host-level contract; do not use task-specific potential formulas as a
   substitute for shared host facts. This can affect balancer scoring/placement
   and needs an explicit source/age marker.
+- **Thermal-hosts module functional rework** is future development, outside
+  this goal. The module currently has no reliable host identity, host-level
+  collector or control target; see
+  [2026-12-17-thermal-hosts-rework.md](2026-12-17-thermal-hosts-rework.md).
 - **Qwen4 live validation** stays on the second stand (offline from this host);
   run the Qwen4/Cline/OpenWebUI acceptance there when it is back.
+
+## 8. Current-goal visual fix — «Обдув по хостам»
+
+- The «Обдув по хостам» card must show one card per host, with worker chips
+  inside, instead of one card per worker.
+- Transitional visual grouping: API groups whose backend hosts are local
+  Docker service names (no IP/dots/colon) are merged into one «Локальный хост»
+  card; IP-addressed remote groups (for example `192.168.13.34`) stay separate.
+  The representative group keeps its `host` key for existing actions.
+- The functional thermal module (real host identity, host collectors, command
+  targeting) is explicitly not part of this goal; see the future plan above.

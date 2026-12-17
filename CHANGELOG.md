@@ -41,6 +41,29 @@ request-driven/R659/on и полные
 `go test -tags llama_stub ./internal/cppbackend/ ./cmd/cppworker/ -count=1`
 после R909 — зелёные. Новые R909-тесты покрывают `PlanUnknown`/RPC fallback,
 HTTP 422 для `require_full_vram` и полную политику `on` на 3b/3c.
+Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `e9062ca0`
+зелёный (после переименования двух production-файлов по стражу R506).
+WebUI-набор — 197/197, asset-проверка и `git diff --check` — зелёные.
+
+**ЖИВАЯ ПРОВЕРКА (r909.1, commit `e9062ca0`, 2026-12-17).**
+- Собраны и раскатаны `balancer:r909.1`, `webui:r909.1`,
+  `cppworker:gpu-r909.1`; контейнеры здоровы, WebUI `/identity.json` отдаёт
+  `r909.1`/`e9062ca0`.
+- Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
+  `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
+  `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с
+  `contextPerSeq=2048`, `batchSize=512`, `parallel=2`, `max_slots=2`,
+  `n_ubatch=256`; `/api/v1/gguf/backends` показывает `source=request` для всех
+  перечисленных полей.
+- Два одновременных OpenAI-запроса оба получили 200 с content; long prompt
+  4073 символа / 918 prompt-токенов при `n_batch=512` — 200/`OK` за 1.24 с.
+- В логе воркера: `R906 layout plan source=memfit stage=exact_fit`,
+  `BatchedScheduler started ... n_parallel=2`.
+- Донор `cppworker-cyborg-bundled-agent` здоров (поднят на r906.1c), но для
+  Qwen3-4B не понадобился. Qwen4-35B в текущих каталогах моделей отсутствует,
+  поэтому Qwen4-специфичная проверка и реальные Cline/OpenWebUI остаются
+  открытыми; также найдено, что пустой ответ воркера (первый токен EOG)
+  балансер сейчас превращает в `empty_upstream_stream` — отдельный follow-up.
 
 ## [Unreleased — R909: chunked batched-prefill + современный WebUI-рантайм, 2026-12-17]
 

@@ -61,20 +61,40 @@ Contract:
 - R909 error semantics: `require_full_vram` refusals from sync load,
   load-with-params and reload now return HTTP 422 instead of 500; tests cover
   the classifier and wiring.
-- Still to do: partial-offload VRAM-shortage live run and enabling/deciding
-  `on`/`soft` with calibration data.
+- `LB_POTENTIAL_PLACEMENT=soft` is enabled in `deployments/.env` for the
+  next deployment; `on` is implemented and tested but remains an explicit
+  operator decision. Still to do: partial-offload VRAM-shortage live run.
 
 ## 4. Live stand and donor verification
 
-- Build images for R906.3 and the new R909 follow-up code; the last archive
-  showed `balancer:r906.1c` / `cppworker:gpu-r906.2`, not R906.3.
-- Validate with the active donor (`cppworker-cyborg-bundled-agent`):
-  - long Cline/OpenWebUI request and two slots;
-  - request-load fields win over pinned profile;
-  - layout degradation does not produce `409 capacity plan is no longer active`;
-  - the real model decode path (not only `gcc -fsyntax-only`) works.
-- The local stack currently reports healthy backends; confirm donor role before
-  each destructive/live scenario.
+- **Deployed 2026-12-17:** images `balancer:r909.1`, `webui:r909.1`,
+  `cppworker:gpu-r909.1` from commit `e9062ca0`; all three containers healthy,
+  WebUI `/identity.json` reports `r909.1` / `e9062ca0`. The stack now carries
+  R906.3 + R909 + the request-driven/R908/RPC follow-ups.
+- **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
+  `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
+  `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a
+  loaded model with `contextPerSeq=2048`, `batchSize=512`, `parallel=2`,
+  `max_slots=2`, `n_ubatch=256`. `/api/v1/gguf/backends` provenance reports
+  `source=request` for `batchSize`, `contextPerSeq`, `gpuLayers`, `parallel`,
+  `kvCacheType`, `flashAttn`, `useMmap` and `n_ubatch`.
+- **Two slots:** two concurrent non-stream OpenAI requests both returned 200
+  with content; BatchedScheduler ran with `n_parallel=2`.
+- **Long prompt / R909 prefill:** a 4073-char, 918-prompt-token request above
+  `n_batch=512` returned 200/`OK` in 1.24 s.
+- **Layout plan:** worker logged `R906 layout plan source=memfit stage=exact_fit`
+  and `BatchedScheduler started ... n_parallel=2`; the active donor
+  `cppworker-cyborg-bundled-agent` is healthy but was not needed for this
+  small model.
+- **Observed, not fixed:** when the worker legitimately returns empty content
+  (first token EOG), the balancer currently turns the empty stream into
+  `empty_upstream_stream` instead of an empty assistant message. Track as a
+  separate follow-up.
+- **Still pending:** Qwen4 35B is not present in the current model volumes
+  (`D:\ollama-legion-models` has 8 files; the donor has 3, none is Qwen4), so
+  Qwen4-specific two-slot/donor layout and real Cline/OpenWebUI long-prompt
+  runs remain open. Also pending: forced layout degradation (409), crash-log
+  preservation and R870 live 18/24 confirmation.
 
 ## 5. R909 staged WebUI items
 

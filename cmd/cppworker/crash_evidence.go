@@ -16,9 +16,11 @@ import (
 )
 
 const (
-	crashEvidenceEnv       = "CPPWORKER_CRASH_EVIDENCE_FILE"
-	crashEvidenceInterval  = time.Second
-	crashEvidenceTailLines = 200
+	crashEvidenceEnv        = "CPPWORKER_CRASH_EVIDENCE_FILE"
+	crashEvidenceInterval   = 2 * time.Second
+	crashEvidenceLlamaLines = 100
+	crashEvidenceRPCLines   = 100
+	crashEvidenceGoLogLines = 50
 )
 
 // crashEvidenceSnapshot — последнее состояние воркера до возможного падения.
@@ -39,12 +41,13 @@ type crashEvidenceSnapshot struct {
 
 // crashEvidencePaths — файлы текущего запуска и предыдущего (последнего
 // падения/перезапуска). Явный env полезен для тестов и нестандартных томов;
-// в контейнере по умолчанию используется смонтированный /app/.cache.
+// в контейнере по умолчанию используется смонтированный /app/config (он
+// writable для appuser, в отличие от root-owned /app/.cache).
 func crashEvidencePaths() (current, previous string) {
 	path := strings.TrimSpace(os.Getenv(crashEvidenceEnv))
 	if path == "" {
-		if st, err := os.Stat("/app/.cache"); err == nil && st.IsDir() {
-			path = filepath.Join("/app/.cache", "cppworker-crash-evidence.json")
+		if st, err := os.Stat("/app/config"); err == nil && st.IsDir() {
+			path = filepath.Join("/app/config", "cppworker-crash-evidence.json")
 		}
 	}
 	if path == "" {
@@ -57,13 +60,13 @@ func crashEvidencePaths() (current, previous string) {
 // лог llama.cpp (мост), состояние rpc-server и последние ошибки загрузки.
 func buildCrashEvidenceSnapshot(now time.Time) crashEvidenceSnapshot {
 	s := crashEvidenceSnapshot{SavedAt: now.UTC(), Version: version.Get().Version}
-	if lines := bridge.RecentLogLines(crashEvidenceTailLines); len(lines) > 0 {
+	if lines := bridge.RecentLogLines(crashEvidenceLlamaLines); len(lines) > 0 {
 		s.LlamaTail = append([]string(nil), lines...)
 	}
 	if rpcServerChild != nil {
 		st := rpcServerChild.Status()
 		s.RPCServer = &st
-		if tail := rpcServerChild.LogTail(crashEvidenceTailLines); len(tail) > 0 {
+		if tail := rpcServerChild.LogTail(crashEvidenceRPCLines); len(tail) > 0 {
 			s.RPCLogLines = append([]cppbackend.RPCServerLogLine(nil), tail...)
 		}
 	}
@@ -72,8 +75,8 @@ func buildCrashEvidenceSnapshot(now time.Time) crashEvidenceSnapshot {
 	}
 	if broker := logger.GetBroker(); broker != nil {
 		entries := broker.Snapshot()
-		if len(entries) > crashEvidenceTailLines {
-			entries = entries[len(entries)-crashEvidenceTailLines:]
+		if len(entries) > crashEvidenceGoLogLines {
+			entries = entries[len(entries)-crashEvidenceGoLogLines:]
 		}
 		if len(entries) > 0 {
 			s.GoLogTail = append([]logger.LogEntry(nil), entries...)
@@ -96,6 +99,17 @@ func writeCrashEvidence(path string, snap crashEvidenceSnapshot) error {
 		return err
 	}
 	return os.WriteFile(path, append(raw, '\n'), 0o600)
+}
+
+// crashEvidenceFingerprint — стабильный отпечаток содержимого без SavedAt:
+// пока логи/статус не меняются, файл не переписывается каждые 2 секунды.
+func crashEvidenceFingerprint(snap crashEvidenceSnapshot) string {
+	snap.SavedAt = time.Time{}
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 // rotateCrashEvidence — сохранить последний файл предыдущего запуска.
@@ -122,15 +136,23 @@ func startCrashEvidenceRecorder() func() {
 	stop := make(chan struct{})
 	var stopOnce sync.Once
 	var writeWarnOnce sync.Once
+	lastFingerprint := ""
 	writeOnce := func() {
-		if err := writeCrashEvidence(current, buildCrashEvidenceSnapshot(time.Now())); err != nil {
+		snap := buildCrashEvidenceSnapshot(time.Now())
+		fingerprint := crashEvidenceFingerprint(snap)
+		if fingerprint != "" && fingerprint == lastFingerprint {
+			return
+		}
+		if err := writeCrashEvidence(current, snap); err != nil {
 			writeWarnOnce.Do(func() {
 				if logger.Get() != nil {
 					logger.Get().Warnw("crash evidence: write failed (will keep trying)",
 						"path", current, "error", err)
 				}
 			})
+			return
 		}
+		lastFingerprint = fingerprint
 	}
 	writeOnce()
 	go func() {
@@ -181,7 +203,7 @@ func handleCrashEvidence(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"enabled": false,
 			"note": "crash evidence file is not configured; set " + crashEvidenceEnv +
-				" or mount /app/.cache",
+				" or mount a writable /app/config",
 		})
 		return
 	}

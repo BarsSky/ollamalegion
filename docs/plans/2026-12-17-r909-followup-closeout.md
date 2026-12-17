@@ -42,7 +42,8 @@ Contract:
   `layout actual ... local_layers=19, remote_layers=15` (not the old 4/38).
 - Crash evidence is now persisted by cppworker: periodic snapshot of llama.cpp
   tail, RPC-server status/log, load failures and Go-log tail in
-  `/app/.cache/cppworker-crash-evidence.json`; after restart the prior file is
+  `/app/config/cppworker-crash-evidence.json` (the `/app/.cache` volume is
+  root-owned and not writable by appuser); after restart the prior file is
   `.previous`. Added `GET /api/v1/cppworker/crash-evidence` and both files are
   included in the diagnostic bundle. **Live restart verification is pending.**
 - Remaining: live force-degrade test with the donor active (409 race) after the

@@ -77,11 +77,12 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.5` from commit `f1f6b891`,
-  `webui:r909.3` from commit `263d7693`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.4` from commit `3cf4b44a`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.3` / `263d7693`. The stack carries R906.3 +
+  `/identity.json` reports `r909.4` / `3cf4b44a`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
-  empty-output error propagation fix and legacy backends expansion persistence.
+  empty-output error propagation fix, legacy backends expansion persistence and
+  the legacy UI-state store for logs.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a
@@ -116,6 +117,11 @@ Contract:
   `ollamalegion.ui.v1.backends.expanded`; live and browser-smoke checks keep
   the row open (`display:table-row`, arrow `▼`) after both redraw and refresh.
   WebUI r909.3 carries the fix and a new content-cache token.
+- Logs UI state (R909 follow-up): selected «Прокси» tab, search
+  `r909-ui-state-check` and level `error` were written to
+  `ollamalegion.ui.v1.logs.tab` / `.logs.filters`; after F5 all three were
+  restored (`tabProxy/panelProxy=true`, input values intact). WebUI r909.4
+  carries `window.UIState`; WebUI suite 198/198 and browser smoke are green.
 - **Qwen4:** per operator note, Qwen4 runs on the second stand, which is offline
   and unreachable from this host. Qwen4-specific layout and real
   Cline/OpenWebUI long-prompt runs are therefore explicitly deferred to that

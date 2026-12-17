@@ -147,10 +147,10 @@ WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff
 флейк `TestLlamaModelLoadedConfirmsReplica_R81`; отдельный повтор теста и
 текущий полный прогон — зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.9 + webui r909.13 + cppworker r909.3, commit `ca03e444`/`9f9a8d1d`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.9 + webui r909.14 + cppworker r909.3, commit `ca03e444`/`204a5e1b`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.9`, `webui:r909.1` →
-  `r909.13`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.13`/`9f9a8d1d`.
+  `r909.14`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.14`/`204a5e1b`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -193,7 +193,8 @@ WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff
   statusChange, limitsChange и clusterState теперь планируют отложенный
   `refreshPage` для `backends` и `models` (debounce 250 мс), не дожидаясь
   периодического таймера; логи остаются потоковыми. Тест
-  `webui/tests/legacy-invalidation-r909.test.js`.
+  `webui/tests/legacy-invalidation-r909.test.js`. Живой Playwright:
+  `statusChange` на открытой странице `models` вызвал `refreshPage('models')`.
 - **«Обдув по хостам» (визуальная группировка):** WebUI r909.5 показывает две
   карточки — «Локальный хост» с четырьмя воркерами (`cppworker-gpu`,
   `imageworker`, `mediaworker`, `trainer`) и отдельный `192.168.13.34`.

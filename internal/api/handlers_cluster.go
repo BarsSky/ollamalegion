@@ -228,9 +228,32 @@ func (s *Server) clusterHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state := s.proxy.GetClusterState()
+	state := s.nextClusterSnapshotR909()
 
 	s.writeJSON(w, http.StatusOK, state)
+}
+
+// nextClusterSnapshotR909 — R909 stage 5: прочитать состояние кластера и
+// выдать ему монотонный номер снимка.
+//
+// ЗАЧЕМ. Опросы /api/v1/cluster идут из нескольких мест (таймер, WebSocket,
+// ручное обновление). Сеть может доставить более старый ответ позже нового;
+// без ревизии он перезаписывал свежие метрики. Номер выдаётся под мьютексом
+// вместе с чтением снимка, поэтому больший номер всегда соответствует более
+// позднему чтению. Сам GetClusterState берёт свои блокировки; здесь не
+// удерживается ни одна из них дольше необходимого.
+func (s *Server) nextClusterSnapshotR909() *types.ClusterState {
+	s.clusterSnapshotMu.Lock()
+	defer s.clusterSnapshotMu.Unlock()
+
+	s.clusterSnapshotRev++
+	state := s.proxy.GetClusterState()
+	if state == nil {
+		return nil
+	}
+	cp := *state
+	cp.SnapshotRevision = s.clusterSnapshotRev
+	return &cp
 }
 
 // Секция "agent" в PUT /api/v1/cluster/config НЕ поддерживается (R65d).

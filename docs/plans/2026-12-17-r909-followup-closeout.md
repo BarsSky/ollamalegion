@@ -167,10 +167,12 @@ Contract:
 - Migrate GGUF/settings/forms to keyed rendering and finish the persistent
   UI-state store for tabs, filters and form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;
-  browser smoke confirms a sessions refetch without polling. Still open:
-  server snapshot revisions/ETag, invalidation for legacy stores
-  (backends/logs/models), and removing legacy guards once those pages move to
-  Query.
+  browser smoke confirms a sessions refetch without polling. Server-side
+  `snapshotRevision` is now returned by `GET /api/v1/cluster`; the WebUI drops
+  stale responses before enrichment and before applying (including stale
+  errors). Still open: content ETag/If-None-Match, invalidation for legacy
+  stores (backends/logs/models), and removing legacy guards once those pages
+  move to Query.
 
 ## 6. Verification and hygiene
 

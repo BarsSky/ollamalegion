@@ -103,6 +103,13 @@
   (`SettingsRegistry.state.drafts`) сохраняются в `UIState`
   (`settings.drafts`) и восстанавливаются после F5; применение/сброс строки
   удаляют черновик. Тест: `settings-registry.test.js`.
+- R909 stage 5: `GET /api/v1/cluster` возвращает монотонный
+  `snapshotRevision`; номер выдаётся под тем же мьютексом, что и чтение
+  снимка. WebUI (`app-settings.js`) отбрасывает ответы с меньшей/равной
+  ревизией до и после асинхронного обогащения, включая ошибки старых опросов.
+  Тесты: `TestClusterSnapshotRevisionR909`,
+  `webui/tests/cluster-snapshot-revision-r909.test.js`. Content ETag
+  (If-None-Match) остаётся следующим шагом.
 - Docs/i18n ворота: `verify-doc-pairs.py` — 0 новых проблем (добавлены
   английские `unimate` и `worker-update-webui`, выровнены
   `history-and-repetition` и `stand-performance-r892`, baseline уменьшен с 35
@@ -128,7 +135,7 @@ HTTP 422 для `require_full_vram` и полную политику `on` на 3
 зелёный (после перевода i18n-каталогов и правок документации; сюда входят
 crash evidence, R499 env guard, Windows atomic-write flake fix, worker
 empty-output error propagation, изоляция admission-тестов и UI-state).
-WebUI-набор — 199/199, browser-smoke, asset-проверка и `git diff --check` —
+WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff --check` —
 зелёные.
 
 **ЖИВАЯ ПРОВЕРКА (balancer r909.6 + webui r909.10 + cppworker r909.3, commit `2cfe7a5f`/`b359c36d`/`7b013f8f`, 2026-12-18).**

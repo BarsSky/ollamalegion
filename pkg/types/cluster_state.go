@@ -4,10 +4,15 @@ import "time"
 
 // ClusterState - состояние кластера
 type ClusterState struct {
-	Timestamp       time.Time `json:"timestamp"`
-	TotalBackends   int       `json:"totalBackends"`
-	HealthyBackends int       `json:"healthyBackends"`
-	TotalRequests   int64     `json:"totalRequests"`
+	// SnapshotRevision — R909 stage 5: монотонный номер снимка, который
+	// назначает GET /api/v1/cluster. Клиент сравнивает его, чтобы поздний ответ
+	// старого запроса не перезаписал более свежий снимок. В WS/других путях
+	// поле отсутствует (0) и не сериализуется.
+	SnapshotRevision uint64    `json:"snapshotRevision,omitempty"`
+	Timestamp        time.Time `json:"timestamp"`
+	TotalBackends    int       `json:"totalBackends"`
+	HealthyBackends  int       `json:"healthyBackends"`
+	TotalRequests    int64     `json:"totalRequests"`
 	// D4.2 (2026-11-25): totalRequests считает ТОЛЬКО успешно проксированные
 	// запросы (инкремент стоит после ответа апстрима). При отказах панель
 	// показывала 0 там, где клиенты уже получали 503: живой замер на стенде —

@@ -27,6 +27,12 @@ type Server struct {
 
 	proxy  *balancer.Proxy
 	config *types.LoadBalancerConfig
+
+	// R909 stage 5: монотонный revision снимков /api/v1/cluster. Мьютекс
+	// сериализует чтение состояния и выдачу номера: два параллельных запроса
+	// получают ревизии в порядке фактически прочитанных снимков.
+	clusterSnapshotMu  sync.Mutex
+	clusterSnapshotRev uint64
 	// imageResources — переопределение политики сосуществования
 	// (balancing.image) из WebUI: файл в записываемом томе + мутация config.
 	// imageResourcesMu защищает запись в config.Balancing.Image от гонки с

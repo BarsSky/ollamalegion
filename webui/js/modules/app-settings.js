@@ -80,6 +80,10 @@
     var MIN_FREE_DISK_DEFAULT = 10240;
     var MIN_FREE_DISK_MAX = 1048576;
     var diskGuardCache = { at: 0, backends: null };
+    // R909 stage 5: последний применённый snapshotRevision из /api/v1/cluster.
+    // Ответы с меньшим/равным номером — результат более старого опроса; их
+    // нельзя применять поверх уже показанных данных.
+    var lastClusterSnapshotRevisionR909 = 0;
 
     function i18nT(key, vars, fallback) {
         var out = fallback || key;
@@ -433,8 +437,17 @@
     window.App.applyBackendConfig = applyBackendConfig;
 
     async function fetchClusterState() {
+        let responseRevision = 0;
         try {
             const state = await Api.cluster();
+            // R909 stage 5: snapshotRevision — монотонный номер снимка. Новый
+            // сервер присылает его в /api/v1/cluster; старый (0) работает как
+            // раньше. Проверяем и до, и после асинхронного обогащения: пока
+            // шёл второй запрос, мог примениться более свежий снимок.
+            responseRevision = Number(state && state.snapshotRevision) || 0;
+            if (responseRevision > 0 && responseRevision <= lastClusterSnapshotRevisionR909) {
+                return;
+            }
             // R65d (2026-09-20): обогащаем бэкенды их КОНФИГУРАЦИЕЙ.
             //
             // GET /api/v1/cluster отдаёт []types.BackendMetrics — там нет
@@ -448,6 +461,12 @@
             // (handlers_backends.go:189-214), то есть НАДМНОЖЕСТВО нужных полей.
             // Мержим их в state.backends, метрики из /cluster имеют приоритет.
             state.backends = await enrichBackendsWithConfig(state.backends || []);
+            if (responseRevision > 0 && responseRevision <= lastClusterSnapshotRevisionR909) {
+                return;
+            }
+            if (responseRevision > 0) {
+                lastClusterSnapshotRevisionR909 = responseRevision;
+            }
 
             // R-Image: пункт навигации и страница «Image-бэкенды» существуют
             // только пока в кластере есть image_cpp-бэкенд. Синхронизируем
@@ -483,6 +502,10 @@
             // первого тика таймера, хотя данные уже пришли.
             if (window.DataRefresh) window.DataRefresh.markFresh();
         } catch (e) {
+            // Ошибка старого опроса не должна гасить уже успешный свежий снимок.
+            if (responseRevision > 0 && responseRevision <= lastClusterSnapshotRevisionR909) {
+                return;
+            }
             Api.handleError(e, window.I18N ? I18N.t('app.error_loading_cluster') : 'Error loading cluster state');
             if (window.DataRefresh) window.DataRefresh.markError(e);
         }

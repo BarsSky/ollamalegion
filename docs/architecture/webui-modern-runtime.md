@@ -46,9 +46,9 @@ UI state and DOM were coupled through markup recreation**.
   and the global auto-refresh toggle; a hidden tab is not polled. `DataRefresh`
   publishes `ollama:auth-change`, and Query pages disable
   `enabled`/`refetchInterval` when the session is expired so there is no
-  401 storm. Backend `ws-message` events invalidate active `agents`/`queue`
-  immediately; polling remains the fallback, and session/queue invalidation
-  plus ETag are the next step.
+  401 storm. Backend `ws-message` events invalidate active
+  `agents`/`queue`/`sessions` immediately; polling remains the fallback. The
+  cluster snapshot revision is in place; a content ETag is the next step.
 
 ## Stages
 
@@ -141,7 +141,10 @@ remaining pages where the complaint reproduces literally.
   `reconfigure_request`, AutoTune reload) invalidate `agents`/`queue`/`sessions`
   with a debounce. Legacy stores (backends/logs/models) still use polling until
   they move to Query or get their own invalidation path.
-- The server returns a snapshot revision/ETag; stale responses are not applied.
+- Backend `/api/v1/cluster` returns a monotonic `snapshotRevision` assigned
+  together with the snapshot read; the WebUI drops older/equal responses
+  before enrichment and again before applying, including stale errors. A
+  content ETag/If-None-Match path for caching is still open.
 - One request per resource; if needed, a combined snapshot for the dashboard.
 
 ## Acceptance criteria

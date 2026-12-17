@@ -139,6 +139,16 @@ func admissionTestProxy(t *testing.T, maxReqs int) *Proxy {
 	if p.GetBackend("llama_adm") == nil {
 		t.Fatal("backend llama_adm not registered")
 	}
+	// R909 flake isolation: 127.0.0.1:18092 — живой cppworker на тестовом
+	// стенде. Немедленный poll поллера мог подхватить max_slots=2 загруженной
+	// модели и поднять EffectiveMaxConcurrentRequests выше maxReqs, из-за чего
+	// «занятый» слот оказывался свободен. Останавливаем поллер и сбрасываем
+	// фактические слоты, чтобы тест не зависел от состояния живого стенда.
+	if p.llamaCppMetricsPoller != nil {
+		p.llamaCppMetricsPoller.Stop()
+		p.llamaCppMetricsPoller.WaitStopped(5 * time.Second)
+	}
+	p.SetBackendModelSlots("llama_adm", 0)
 	return p
 }
 

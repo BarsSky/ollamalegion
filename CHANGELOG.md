@@ -41,6 +41,11 @@
   `profiles.json`; `CPPWORKER_CRASH_EVIDENCE_FILE` описан в env-документации.
   Красные `TestImageResources_AllowToolLoadRoundTrip` и
   `TestR499_EveryReadVarIsDocumented` закрыты.
+- R909: тестовые фикстуры admission/image-lock теперь останавливают живой
+  llama.cpp-поллер и сбрасывают `RuntimeModelSlots`; они больше не зависят от
+  `max_slots=2` реальной модели на `127.0.0.1:18092`. Это устранило
+  `TestAdmission_WaitTimeout_R67b`, `TestAdmission_SameSessionYieldsToNewSession_R67b`
+  и `TestImageLockWaitCap_BusySlotsIsNotCapped` на живом стенде.
 - R909: при пустом выводе модели воркер присылает error-чанк
   (`finish_reason=error` + `error="model produced an empty response..."`).
   Балансер теперь сохраняет причину в `upstream_stream_error`, а не теряет её

@@ -133,7 +133,10 @@ Contract:
 - Windows atomic-write flakes fixed with `internal/fsutil.RenameReplace`
   (image-resources, image-model-profiles, profiles.json), and the new
   `CPPWORKER_CRASH_EVIDENCE_FILE` env var is documented for the R499 guard.
-  Full `go test -tags llama_stub -p 1 -count=1 ./...` on `041a5415` passes.
+  Admission/image-lock test fixtures now stop the live llama.cpp poller and
+  reset `RuntimeModelSlots`, so a real `max_slots=2` model on 127.0.0.1:18092
+  cannot change test capacity. Full-suite verification is repeated after the
+  empty-output and fixture fixes.
 - Address the pre-existing documentation/i18n gates debt (five known
   doc-pair problems and the i18n budget 586/471) without adding new debt.
 - Update `CHANGELOG.md` and the staged rollout document after each stage.

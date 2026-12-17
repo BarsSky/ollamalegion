@@ -63,8 +63,8 @@ type imgResStub struct {
 	loadStatus int
 	// afterLoad — тело /api/image/models ПОСЛЕ загрузки: имитирует переход
 	// not_loaded → loaded, без которого автозагрузку не проверить.
-	afterLoad   string
-	loadDone    bool
+	afterLoad string
+	loadDone  bool
 	// genBody — тело ответа на «генерацию» (любой путь кроме models/VRAM).
 	// Пусто = дефолт с b64_json; инструмент generate_image просит url-режим,
 	// поэтому тесты подменяют тело через setGenBody.
@@ -365,6 +365,12 @@ func newImgResProxyOpts(
 		// прогонов В ИЗОЛЯЦИИ, без правок кода продукта. Теперь ждём цикла, чтобы
 		// инжект ложился в неподвижное состояние.
 		p.llamaCppMetricsPoller.WaitStopped(5 * time.Second)
+	}
+	// R909: немедленный первый poll уже мог подхватить max_slots живой модели
+	// на 127.0.0.1:18092 до Stop(). Сбрасываем RuntimeModelSlots, иначе
+	// EffectiveMaxConcurrentRequests игнорирует тестовый MaxConcurrentReqs.
+	for _, b := range p.GetAllBackends() {
+		p.SetBackendModelSlots(b.ID, 0)
 	}
 	t.Cleanup(func() {
 		if p.imageRes != nil {

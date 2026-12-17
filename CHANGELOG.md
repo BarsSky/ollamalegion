@@ -147,10 +147,10 @@ WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff
 флейк `TestLlamaModelLoadedConfirmsReplica_R81`; отдельный повтор теста и
 текущий полный прогон — зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.9 + webui r909.12 + cppworker r909.3, commit `ca03e444`/`a8481b5a`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.9 + webui r909.13 + cppworker r909.3, commit `ca03e444`/`9f9a8d1d`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.9`, `webui:r909.1` →
-  `r909.12`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.12`/`a8481b5a`.
+  `r909.13`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.13`/`9f9a8d1d`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -159,7 +159,8 @@ WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff
   остаётся открытым (`sessionStorage` → `backendMerge.advanced` → reload),
   `gguf.detailPane=settings` восстанавливается в `GgufModule.state`, а
   черновик `LB_ADMISSION_WAIT_SEC=321` остаётся в поле после reload
-  (`settings.drafts`).
+  (`settings.drafts`), а поиск сессий `r909-search` — в `#sessionSearch`
+  после reload (`search.sessions`).
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с

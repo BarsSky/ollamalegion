@@ -83,7 +83,11 @@ Contract:
   the classifier and wiring.
 - `LB_POTENTIAL_PLACEMENT=soft` is enabled in `deployments/.env` for the
   next deployment; `on` is implemented and tested but remains an explicit
-  operator decision. Still to do: partial-offload VRAM-shortage live run.
+  operator decision.
+- Partial-offload VRAM-shortage live run closed by the forced-degrade 9B load:
+  R906 plan `partial_offload` (30 GPU units, 4 local RAM units, 0 remote),
+  R870 actual `local_layers=30, cpu_layers=4, remote_layers=0`; request
+  200/`Blue`, no 409.
 
 ## 4. Live stand and donor verification
 

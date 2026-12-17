@@ -80,6 +80,13 @@ Contract:
   `kvCacheType`, `flashAttn`, `useMmap` and `n_ubatch`.
 - **Two slots:** two concurrent non-stream OpenAI requests both returned 200
   with content; BatchedScheduler ran with `n_parallel=2`.
+- **Donor layout live:** `Qwen3.8-9B-Distill-uncensored-heretic.Q4_K_M` was
+  loaded at `parallel=2`, `num_ctx=32768` per slot; after the 4B model was
+  unloaded the worker placed **19 layers on CUDA0 and 15 layers on RPC0**
+  (`192.168.13.34:50052`). Worker log: `R906 layout plan source=memfit
+  stage=exact_fit`, `layout actual ... local_layers=19, remote_layers=15,
+  layout_degraded=false`. Two concurrent requests on that RPC-backed model both
+  returned 200/`Blue`. This verifies donor use and R870 actual-layout logging.
 - **Long prompt / R909 prefill:** a 4073-char, 918-prompt-token request above
   `n_batch=512` returned 200/`OK` in 1.24 s.
 - **Layout plan:** worker logged `R906 layout plan source=memfit stage=exact_fit`
@@ -92,9 +99,8 @@ Contract:
   separate follow-up.
 - **Still pending:** Qwen4 35B is not present in the current model volumes
   (`D:\ollama-legion-models` has 8 files; the donor has 3, none is Qwen4), so
-  Qwen4-specific two-slot/donor layout and real Cline/OpenWebUI long-prompt
-  runs remain open. Also pending: forced layout degradation (409), crash-log
-  preservation and R870 live 18/24 confirmation.
+  Qwen4-specific layout and real Cline/OpenWebUI long-prompt runs remain open.
+  Also pending: forced layout degradation (409) and crash-log preservation.
 
 ## 5. R909 staged WebUI items
 

@@ -57,13 +57,20 @@ WebUI-набор — 197/197, asset-проверка и `git diff --check` — �
   перечисленных полей.
 - Два одновременных OpenAI-запроса оба получили 200 с content; long prompt
   4073 символа / 918 prompt-токенов при `n_batch=512` — 200/`OK` за 1.24 с.
-- В логе воркера: `R906 layout plan source=memfit stage=exact_fit`,
-  `BatchedScheduler started ... n_parallel=2`.
-- Донор `cppworker-cyborg-bundled-agent` здоров (поднят на r906.1c), но для
-  Qwen3-4B не понадобился. Qwen4-35B в текущих каталогах моделей отсутствует,
-  поэтому Qwen4-специфичная проверка и реальные Cline/OpenWebUI остаются
-  открытыми; также найдено, что пустой ответ воркера (первый токен EOG)
-  балансер сейчас превращает в `empty_upstream_stream` — отдельный follow-up.
+- **Раскладка на доноре:** `Qwen3.8-9B-Distill-uncensored-heretic.Q4_K_M`
+  загружен с `parallel=2`, `num_ctx=32768` на слот: воркер разложил **19 слоёв
+  на CUDA0 и 15 на RPC0** (`192.168.13.34:50052`). В логе:
+  `R906 layout plan ... stage=exact_fit` и
+  `layout actual ... local_layers=19, remote_layers=15, layout_degraded=false`.
+  Два одновременных запроса на этой RPC-модели также вернули 200. Это подтверждает
+  реальное использование донора и корректность R870-фактов (а не 4/38).
+- В логе воркера: `BatchedScheduler started ... n_parallel=2` для обеих моделей.
+- Донор `cppworker-cyborg-bundled-agent` здоров (поднят на r906.1c): для
+  Qwen3-4B он не понадобился, для 9B получил 15 слоёв. Qwen4-35B в текущих
+  каталогах моделей отсутствует, поэтому Qwen4-специфичная проверка и реальные
+  Cline/OpenWebUI остаются открытыми; также найдено, что пустой ответ воркера
+  (первый токен EOG) балансер сейчас превращает в `empty_upstream_stream` —
+  отдельный follow-up.
 
 ## [Unreleased — R909: chunked batched-prefill + современный WebUI-рантайм, 2026-12-17]
 

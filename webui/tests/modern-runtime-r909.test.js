@@ -263,6 +263,18 @@ function read(rel) {
             'backends expanded scope missing');
     });
 
+    check('legacy backends fallback keeps the expanded assessment across auto-refresh', function () {
+        const pages = read('webui/js/modules/renderers-pages.js');
+        assert.ok(pages.indexOf("BACKENDS_EXPANDED_KEY = 'ollamalegion.ui.v1.backends.expanded'") > 0,
+            'legacy fallback must share the modern expanded-state key');
+        assert.ok(pages.indexOf('const expandedIds = readBackendsExpanded();') > 0,
+            'legacy render must read the expanded set on every page redraw');
+        assert.ok(pages.indexOf('backendsRowData(b, backends, isExpanded)') > 0,
+            'legacy render must pass expanded state into the row');
+        assert.ok(pages.indexOf('writeBackendsExpanded(expanded)') > 0,
+            'legacy click must persist the toggled backend id');
+    });
+
     check('modern index invalidates Query keys from ws-message events', function () {
         const index = read('webui/src/modern/index.jsx');
         assert.ok(index.indexOf('queryKeysForEvent') > 0, 'queryKeysForEvent not wired');

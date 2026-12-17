@@ -177,6 +177,32 @@
             };
     }
 
+    // R909 follow-up: одинаковый ключ UI-state для modern-острова и legacy-
+    // fallback. Если modern-ui.js не загрузился (старый кэш, ошибка скрипта),
+    // страница «Бэкенды» рисуется legacy-веткой; раньше она при каждом
+    // auto-refresh пересоздавала tbody и схлопывала раскрытую «Оценку».
+    const BACKENDS_EXPANDED_KEY = 'ollamalegion.ui.v1.backends.expanded';
+
+    function readBackendsExpanded() {
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+                const parsed = JSON.parse(sessionStorage.getItem(BACKENDS_EXPANDED_KEY) || '[]');
+                if (Array.isArray(parsed)) {
+                    return new Set(parsed.map(String));
+                }
+            }
+        } catch (e) { /* приватный режим/повреждённое значение — пустой набор */ }
+        return new Set();
+    }
+
+    function writeBackendsExpanded(expanded) {
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage) {
+                sessionStorage.setItem(BACKENDS_EXPANDED_KEY, JSON.stringify(Array.from(expanded)));
+            }
+        } catch (e) { /* UI-состояние не критично для работы страницы */ }
+    }
+
     function backendsPage(backends) {
         const tbody = document.getElementById('backendsManageBody');
         if (!tbody) return;
@@ -193,31 +219,38 @@
             return;
         }
 
+        const expandedIds = readBackendsExpanded();
         tbody.innerHTML = backends.map((b, idx) => {
             const rowId = 'be-row-' + idx;
-            const parts = backendsRowData(b, backends, false);
-            return '<tr class="be-main-row" data-expand="' + rowId + '" style="cursor:pointer;">' +
+            const key = String((b && b.id) || rowId);
+            const isExpanded = expandedIds.has(key);
+            const parts = backendsRowData(b, backends, isExpanded);
+            return '<tr class="be-main-row" data-expand="' + rowId +
+                '" data-backend-id="' + escapeHtml(key) + '" style="cursor:pointer;">' +
                 parts.mainInner +
-                '</tr><tr class="be-detail-row" id="' + rowId + '" style="display:none;">' +
+                '</tr><tr class="be-detail-row" id="' + rowId +
+                '" data-backend-id="' + escapeHtml(key) + '" style="display:' +
+                (isExpanded ? 'table-row' : 'none') + ';">' +
                 parts.detailInner +
                 '</tr>';
         }).join('');
 
-        // Attach row expand handlers (legacy fallback; Preact-остров делает это сам)
+        // Attach row expand handlers (legacy fallback; Preact-остров делает это сам).
+        // Раскрытый набор хранится в общем UI-state store, поэтому auto-refresh
+        // (повторный backendsPage) не закрывает панель оценки.
         tbody.querySelectorAll('.be-main-row').forEach(row => {
             row.addEventListener('click', function () {
                 const targetId = this.getAttribute('data-expand');
+                const key = String(this.getAttribute('data-backend-id') || targetId);
                 const detailRow = document.getElementById(targetId);
                 const icon = this.querySelector('.be-expand-icon');
-                if (detailRow) {
-                    if (detailRow.style.display === 'none' || detailRow.style.display === '') {
-                        detailRow.style.display = 'table-row';
-                        if (icon) icon.textContent = '▼';
-                    } else {
-                        detailRow.style.display = 'none';
-                        if (icon) icon.textContent = '▶';
-                    }
-                }
+                if (!detailRow) return;
+                const expanded = readBackendsExpanded();
+                const willOpen = !expanded.has(key);
+                if (willOpen) expanded.add(key); else expanded.delete(key);
+                writeBackendsExpanded(expanded);
+                detailRow.style.display = willOpen ? 'table-row' : 'none';
+                if (icon) icon.textContent = willOpen ? '▼' : '▶';
             });
         });
     }

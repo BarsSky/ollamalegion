@@ -92,7 +92,11 @@ UI state and DOM were coupled through markup recreation**.
 - Backends moved to a keyed Preact table: `backendsPage()` passes the
   filtered/sorted snapshot to `backends-store`, `Renderers.backendsRow` remains
   the only source of cell HTML, and expanded row IDs and `<tr>` DOM nodes
-  survive the next poll. The legacy header and filters are unchanged.
+  survive the next poll. If `modern-ui.js` is unavailable (old cache or script
+  failure), the legacy fallback still shares the
+  `ollamalegion.ui.v1.backends.expanded` state key and renders the expanded
+  assessment row and arrow after a redraw; the browser smoke covers both paths.
+  The legacy header and filters are unchanged.
 - Models moved to a keyed Preact grid: `modelsPage()` passes the
   `{models, backendMap}` snapshot to `models-store`, cards are keyed by
   `backend + model`, and content is built by `Renderers.modelCardData`. After

@@ -554,6 +554,46 @@ async function launchBrowser() {
             };
         });
 
+        // R909 follow-up: the legacy backends fallback (modern-ui.js missing,
+        // old cache or script failure) used to rebuild tbody and collapse the
+        // expanded assessment on every auto-refresh. It must share the same
+        // persistent UI-state key and keep the panel open after a redraw.
+        const legacyPage = await context.newPage();
+        await legacyPage.route('**/modern-ui.js*', (route) => route.abort());
+        await legacyPage.goto('http://127.0.0.1:18183/?page=backends', {
+            waitUntil: 'domcontentloaded',
+            timeout: 30000,
+        });
+        await legacyPage.waitForFunction(() => !!(window.Renderers && window.Renderers.backendsPage), { timeout: 20000 });
+        await legacyPage.evaluate(() => {
+            window.__legacyBackend = {
+                id: 'legacy-backend', name: 'Legacy Backend', host: '127.0.0.1', status: 'healthy',
+                type: 'llama_cpp', backendType: 'llama_cpp', cppWorkerPort: 18092,
+                labels: [], potential: {
+                    version: 'v2-provisional', known: true, provisional: true,
+                    level: 'B', score: 55, confidence: 0.8,
+                    components: [], inputs: { vramTotalMB: 8192 },
+                },
+            };
+            window.Renderers.backendsPage([window.__legacyBackend]);
+        });
+        await legacyPage.waitForSelector('#backendsManageBody .be-main-row', { timeout: 10000 });
+        await legacyPage.locator('#backendsManageBody .be-main-row').first().click({ position: { x: 5, y: 5 } });
+        await legacyPage.waitForTimeout(100);
+        const legacyBackendsBefore = await legacyPage.evaluate(() => ({
+            display: getComputedStyle(document.querySelector('#backendsManageBody .be-detail-row')).display,
+            hasPotential: !!document.querySelector('#backendsManageBody .be-detail-row .bp-detail'),
+            session: sessionStorage.getItem('ollamalegion.ui.v1.backends.expanded'),
+        }));
+        await legacyPage.evaluate(() => window.Renderers.backendsPage([window.__legacyBackend]));
+        await legacyPage.waitForTimeout(100);
+        const legacyBackendsAfter = await legacyPage.evaluate(() => ({
+            display: getComputedStyle(document.querySelector('#backendsManageBody .be-detail-row')).display,
+            icon: document.querySelector('#backendsManageBody .be-main-row .be-expand-icon')?.textContent,
+            session: sessionStorage.getItem('ollamalegion.ui.v1.backends.expanded'),
+        }));
+        await legacyPage.close();
+
         console.log(JSON.stringify({
             before,
             after,
@@ -572,6 +612,8 @@ async function launchBrowser() {
             sessionStatsHitsAfter: sessionHitsAfter,
             backendsBefore,
             backendsAfter,
+            legacyBackendsBefore,
+            legacyBackendsAfter,
             modelSelectionBefore,
             modelSelectionAfter,
             modelSortAfter,
@@ -605,6 +647,9 @@ async function launchBrowser() {
             !backendsAfter.sameRow || !backendsAfter.sameDetail ||
             !backendsAfter.expanded || backendsAfter.icon !== '▼' ||
             !backendsAfter.renamed ||
+            legacyBackendsBefore.display !== 'table-row' || !legacyBackendsBefore.hasPotential ||
+            !String(legacyBackendsBefore.session || '').includes('legacy-backend') ||
+            legacyBackendsAfter.display !== 'table-row' || legacyBackendsAfter.icon !== '▼' ||
             modelSelectionBefore.selected !== 1 || !modelSelectionBefore.checked ||
             !modelSelectionBefore.cardSelected ||
             modelSelectionAfter.selected !== 1 || !modelSelectionAfter.checked ||

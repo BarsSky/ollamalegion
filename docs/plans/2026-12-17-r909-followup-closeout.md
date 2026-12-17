@@ -109,12 +109,19 @@ Contract:
   is now surfaced by the balancer as `upstream_stream_error` with the worker
   reason. A stream with no error chunk still returns the R220
   `empty_upstream_stream` error.
+- Backends “Оценка” panel persistence (operator report): the modern keyed
+  island already kept the detail row open through auto-refresh and F5. With
+  `modern-ui.js` blocked, the legacy fallback reproduced the reported collapse
+  (`display:none`, arrow `▶`) after a redraw. The fallback now shares
+  `ollamalegion.ui.v1.backends.expanded`; live and browser-smoke checks keep
+  the row open (`display:table-row`, arrow `▼`) after both redraw and refresh.
+  WebUI r909.2 carries the fix and a new content-cache token.
 - **Qwen4:** per operator note, Qwen4 runs on the second stand, which is offline
   and unreachable from this host. Qwen4-specific layout and real
   Cline/OpenWebUI long-prompt runs are therefore explicitly deferred to that
   stand; their absence from the local model volumes is expected. The local
-  r909.1/r909.3 stack verifies the same code paths with Qwen3-4B and RPC-backed
-  Qwen3.8-9B instead.
+  balancer r909.5 / cppworker r909.3 stack verifies the same code paths with
+  Qwen3-4B and RPC-backed Qwen3.8-9B instead.
 - Remaining local item: forced layout degradation (409). Crash evidence is
   implemented and restart-verified (see stage 2).
 

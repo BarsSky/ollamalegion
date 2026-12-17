@@ -50,6 +50,21 @@ const ui = (function () {
         });
     }
 
+    // R909 follow-up: поиск по таблице сессий — тоже UI-состояние. Поле
+    // #sessionSearch читает modern-остров, а legacy-таблица получает фильтр
+    // после каждого render (см. app-data.js case 'sessions').
+    function readSavedSearchR909(name) {
+        if (!window.UIState || typeof window.UIState.getString !== 'function') return '';
+        try { return String(window.UIState.getString('search.' + name, '') || ''); }
+        catch (e) { return ''; }
+    }
+
+    function saveSearchR909(name, value) {
+        if (!window.UIState || typeof window.UIState.setString !== 'function') return;
+        try { window.UIState.setString('search.' + name, String(value || '')); }
+        catch (e) { /* UI-состояние не критично */ }
+    }
+
     // ---- Initialization ----
 
     function init() {
@@ -569,7 +584,16 @@ const ui = (function () {
         var backendSearch = document.getElementById('backendSearch');
         if (backendSearch) backendSearch.addEventListener('input', Utils.debounce((e) => filterBackends(e.target.value), 150));
         var sessionSearch = document.getElementById('sessionSearch');
-        if (sessionSearch) sessionSearch.addEventListener('input', Utils.debounce((e) => filterSessions(e.target.value), 150));
+        if (sessionSearch) {
+            var savedSessionSearch = readSavedSearchR909('sessions');
+            if (savedSessionSearch) {
+                sessionSearch.value = savedSessionSearch;
+            }
+            sessionSearch.addEventListener('input', Utils.debounce(function(e) {
+                saveSearchR909('sessions', e.target.value);
+                filterSessions(e.target.value);
+            }, 150));
+        }
 
         document.getElementById('clearLogs').addEventListener('click', () => {
             data.logs = [];

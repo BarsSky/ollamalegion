@@ -83,6 +83,15 @@ check('UIState: подключён к фильтрам и активной вк�
     assert.ok(listeners.indexOf("setString('logs.tab'") > 0, 'app-listeners.js не сохраняет вкладку');
 });
 
+check('UIState: поиск сессий сохраняется и переживает render/F5', () => {
+    const app = read('webui/js/app.js');
+    const data = read('webui/js/modules/app-data.js');
+    assert.ok(app.indexOf("readSavedSearchR909('sessions')") > 0, 'поиск сессий не восстанавливается');
+    assert.ok(app.indexOf("saveSearchR909('sessions'") > 0, 'ввод поиска сессий не сохраняется');
+    assert.ok(data.indexOf('sessionSearchEl.value') > 0,
+        'после render поиск сессий не применяется повторно');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

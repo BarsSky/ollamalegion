@@ -280,6 +280,15 @@
                 break;
             case 'sessions':
                 sessionsPage(data.sessions);
+                // R909: после перерисовки строк поиск сессий не должен
+                // «отпускать» — поле #sessionSearch хранит запрос, а modern-
+                // остров дополнительно перечитывает его в своём эффекте.
+                if (typeof filterSessions === 'function') {
+                    var sessionSearchEl = document.getElementById('sessionSearch');
+                    if (sessionSearchEl && sessionSearchEl.value) {
+                        filterSessions(sessionSearchEl.value);
+                    }
+                }
                 break;
             case 'queue':
                 queuePage(data.queue, data.queueTasks, data.queueHistory);

@@ -103,6 +103,10 @@
   (`SettingsRegistry.state.drafts`) сохраняются в `UIState`
   (`settings.drafts`) и восстанавливаются после F5; применение/сброс строки
   удаляют черновик. Тест: `settings-registry.test.js`.
+- R909 follow-up: поиск по таблице сессий (`#sessionSearch`) сохраняется в
+  `UIState` (`search.sessions`) и восстанавливается после F5; legacy-таблица
+  повторно применяет фильтр после следующего render, modern-остров читает
+  значение поля в своём эффекте. Тест: `ui-state-r909.test.js`.
 - R909 stage 5: `GET /api/v1/cluster` возвращает монотонный
   `snapshotRevision`; номер выдаётся под тем же мьютексом, что и чтение
   снимка. WebUI (`app-settings.js`) отбрасывает ответы с меньшей ревизией до

@@ -92,12 +92,12 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.5` from commit `f1f6b891`,
-  `webui:r909.4` from commit `3cf4b44a`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.5` from commit `0c064650`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.4` / `3cf4b44a`. The stack carries R906.3 +
+  `/identity.json` reports `r909.5` / `0c064650`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
-  empty-output error propagation fix, legacy backends expansion persistence and
-  the legacy UI-state store for logs.
+  empty-output error propagation fix, legacy backends expansion persistence,
+  the legacy UI-state store for logs and the visual thermal-host grouping.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a
@@ -208,3 +208,8 @@ Contract:
   The representative group keeps its `host` key for existing actions.
 - The functional thermal module (real host identity, host collectors, command
   targeting) is explicitly not part of this goal; see the future plan above.
+- Live WebUI check (r909.5): the section renders two cards — «Локальный хост»
+  with chips `cppworker-gpu-bundled-agent`, `imageworker`, `mediaworker`,
+  `trainer`, and the separate `192.168.13.34` donor card. The legacy
+  `imageworker:18092` thermal error remains inside the local card; fixing it is
+  the future module rework, not this goal.

@@ -95,10 +95,10 @@ worker empty-output error propagation и изоляция admission-тестов
 воркера). WebUI-набор — 198/198, browser-smoke, asset-проверка и
 `git diff --check` — зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.5 + webui r909.4 + cppworker r909.3, commit `f1f6b891`/`3cf4b44a`/`7b013f8f`, 2026-12-17).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.5 + webui r909.5 + cppworker r909.3, commit `f1f6b891`/`0c064650`/`7b013f8f`, 2026-12-17).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.5`, `webui:r909.1` →
-  `r909.4`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.4`/`3cf4b44a`.
+  `r909.5`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.5`/`0c064650`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с
@@ -124,6 +124,11 @@ worker empty-output error propagation и изоляция admission-тестов
   `r909-ui-state-check` и уровень `error`; записаны
   `ollamalegion.ui.v1.logs.tab` и `.logs.filters`; после F5 вкладка и оба
   поля восстановлены. WebUI r909.4; browser smoke зелёный.
+- **«Обдув по хостам» (визуальная группировка):** WebUI r909.5 показывает две
+  карточки — «Локальный хост» с четырьмя воркерами (`cppworker-gpu`,
+  `imageworker`, `mediaworker`, `trainer`) и отдельный `192.168.13.34`.
+  Внутренняя ошибка `imageworker:18092` осталась; это будущая переработка
+  модуля, не текущая цель.
 - **Форсированная деградация RPC:** временно очищена связка master→donor,
   донор оставался healthy; capacity plan воркера — `source=local,
   rpc_ready=false`; 9B auto-load (`parallel=2, num_ctx=32768`) — 200/`Blue`

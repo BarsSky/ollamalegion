@@ -51,10 +51,10 @@ HTTP 422 для `require_full_vram` и полную политику `on` на 3
 зелёный (после переименования двух production-файлов по стражу R506).
 WebUI-набор — 197/197, asset-проверка и `git diff --check` — зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (r909.1, commit `e9062ca0`, 2026-12-17).**
+**ЖИВАЯ ПРОВЕРКА (r909.1 + cppworker r909.3, commit `e9062ca0`/`7b013f8f`, 2026-12-17).**
 - Собраны и раскатаны `balancer:r909.1`, `webui:r909.1`,
-  `cppworker:gpu-r909.1`; контейнеры здоровы, WebUI `/identity.json` отдаёт
-  `r909.1`/`e9062ca0`.
+  `cppworker:gpu-r909.1`, затем `cppworker:gpu-r909.3`; контейнеры здоровы,
+  WebUI `/identity.json` отдаёт `r909.1`/`e9062ca0`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с
@@ -71,6 +71,11 @@ WebUI-набор — 197/197, asset-проверка и `git diff --check` — �
   Два одновременных запроса на этой RPC-модели также вернули 200. Это подтверждает
   реальное использование донора и корректность R870-фактов (а не 4/38).
 - В логе воркера: `BatchedScheduler started ... n_parallel=2` для обеих моделей.
+- **Crash evidence:** после загрузки Qwen3-4B и `docker restart` воркера
+  `GET /api/v1/cppworker/crash-evidence` вернул `previous.llamaTail` из 100
+  строк; diagnostic bundle содержал `crash-evidence-current.json` и
+  `crash-evidence-previous.json`. Файл лежит в `/app/config` (`.cache` оказался
+  root-owned и не writable для appuser), поэтому путь исправлен в r909.3.
 - Донор `cppworker-cyborg-bundled-agent` здоров (поднят на r906.1c): для
   Qwen3-4B он не понадобился, для 9B получил 15 слоёв. Qwen4-35B в текущих
   каталогах моделей отсутствует, поэтому Qwen4-специфичная проверка и реальные

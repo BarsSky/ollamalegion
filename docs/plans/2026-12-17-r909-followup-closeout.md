@@ -45,9 +45,13 @@ Contract:
   `/app/config/cppworker-crash-evidence.json` (the `/app/.cache` volume is
   root-owned and not writable by appuser); after restart the prior file is
   `.previous`. Added `GET /api/v1/cppworker/crash-evidence` and both files are
-  included in the diagnostic bundle. **Live restart verification is pending.**
-- Remaining: live force-degrade test with the donor active (409 race) after the
-  crash-evidence restart check.
+  included in the diagnostic bundle.
+- Crash-evidence live: after loading Qwen3-4B, `docker restart` of the worker
+  moved the prior snapshot to `.previous`; `GET /api/v1/cppworker/crash-evidence`
+  returned previous `llamaTail` with 100 lines, and the diagnostic bundle
+  contained both `crash-evidence-current.json` and
+  `crash-evidence-previous.json`.
+- Remaining: live force-degrade test with the donor active (409 race).
 
 ## 3. R908 leftovers
 
@@ -72,10 +76,11 @@ Contract:
 
 ## 4. Live stand and donor verification
 
-- **Deployed 2026-12-17:** images `balancer:r909.1`, `webui:r909.1`,
-  `cppworker:gpu-r909.1` from commit `e9062ca0`; all three containers healthy,
-  WebUI `/identity.json` reports `r909.1` / `e9062ca0`. The stack now carries
-  R906.3 + R909 + the request-driven/R908/RPC follow-ups.
+- **Deployed 2026-12-17:** images `balancer:r909.1`, `webui:r909.1` from commit
+  `e9062ca0` and `cppworker:gpu-r909.3` from commit `7b013f8f` (crash-evidence
+  fix); all three containers healthy, WebUI `/identity.json` reports
+  `r909.1` / `e9062ca0`. The stack carries R906.3 + R909 + the
+  request-driven/R908/RPC follow-ups plus crash evidence.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a

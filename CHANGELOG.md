@@ -22,6 +22,12 @@
   Явный `CPPWORKER_LAYOUT_PLAN=legacy` сохраняет прежний fallback.
 - R909: отказ `require_full_vram` в синхронных `load`, `load-with-params` и
   `reload` теперь возвращает HTTP 422 с причиной политики вместо общего 500.
+- R909: cppworker сохраняет crash-evidence снимок (хвост llama.cpp-лога,
+  RPC-server статус/лог, последние load-failure и хвост Go-логов) в
+  `/app/.cache/cppworker-crash-evidence.json`; после перезапуска предыдущий
+  снимок остаётся в `.previous`. Добавлены
+  `GET /api/v1/cppworker/crash-evidence` (current/previous) и включение обоих
+  файлов в diagnostic bundle. Проверка: `TestCrashEvidence*`.
 - R909: режим `LB_POTENTIAL_PLACEMENT=on` реализован. Рекомендация по
   потенциалу применяется среди всех кандидатов, прошедших жёсткие проверки
   (этапы 3b и 3c), включая смену узла при другом первичном score; смена

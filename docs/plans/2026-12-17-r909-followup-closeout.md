@@ -29,7 +29,8 @@ Contract:
 - R659/R876b cold-load pre-start paths now also receive the request spec; warmup
   uses the queue plan window but preserves the request's other load fields, with
   profile hints filling only missing keys.
-- Still to check: live donor verification and full-suite regression run.
+- Live OpenAI path verified on `r909.1`; R659/R876b cold-load paths are
+  unit-tested; full Go suite and WebUI suite are green on `e9062ca0`.
 
 ## 2. RPC layout / capacity-plan race (in progress)
 
@@ -37,12 +38,15 @@ Contract:
   current composition.
 - If a stale plan still exists when the guard degrades the layout, drop
   `plan_id` instead of sending a doomed lease.
-- R870 actual-layout logging (`layoutActualFactsR870`/`noteLayoutActualR870`)
-  already reads `device_layers` from worker metrics in this workspace; the old
-  4/38 line is not emitted by this code. Verify on the deployed image with a real
-  18/24 layout.
-- Remaining: live force-degrade test with the donor active and preserving the
-  worker crash stderr/abort reason across restarts.
+- R870 actual-layout logging was verified live on the 9B RPC load:
+  `layout actual ... local_layers=19, remote_layers=15` (not the old 4/38).
+- Crash evidence is now persisted by cppworker: periodic snapshot of llama.cpp
+  tail, RPC-server status/log, load failures and Go-log tail in
+  `/app/.cache/cppworker-crash-evidence.json`; after restart the prior file is
+  `.previous`. Added `GET /api/v1/cppworker/crash-evidence` and both files are
+  included in the diagnostic bundle. **Live restart verification is pending.**
+- Remaining: live force-degrade test with the donor active (409 race) after the
+  crash-evidence restart check.
 
 ## 3. R908 leftovers
 

@@ -101,6 +101,7 @@ func setupRouter() http.Handler {
 	// и причина его смерти. Закрыт токеном: в строках видны пути моделей и
 	// параметры буферов, а ручка нужна оператору, а не клиенту.
 	mux.HandleFunc("/api/v1/cppworker/rpc-server/log", authMiddleware(handleRPCServerLog))
+	mux.HandleFunc("/api/v1/cppworker/crash-evidence", authMiddleware(handleCrashEvidence))
 	// R129 (2026-10-16, пункт 3): приёмник замера пропускной способности между
 	// узлами. Дорогая ручка (десятки МБ трафика) — вызывается только по явному
 	// запросу мастера/оператора, не поллером.

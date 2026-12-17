@@ -17,6 +17,8 @@
 //	unparsed-tool-calls.jsonl — хвост файла срывов разбора вызовов
 //	unparsed-ring.json     — последние срывы из памяти
 //	env.json               — только флаги диагностики/логов/окна (без секретов)
+//	crash-evidence-*.json  — последний снимок llama.cpp/RPC/load-failure
+//	                         (current и previous = состояние до перезапуска)
 //	README.txt             — что это за архив и как его читать
 //
 // Секреты (токены, ключи) в архив НЕ попадают: env.json собирается по
@@ -172,6 +174,10 @@ func handleDebugBundle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	bundleAddTextR476(zw, "logs.txt", bundleLogsTextSinceR476(cutoff))
+	if current, previous := crashEvidencePaths(); current != "" {
+		bundleAddFileR476(zw, "crash-evidence-current.json", current)
+		bundleAddFileR476(zw, "crash-evidence-previous.json", previous)
+	}
 	// R761: текст клиента и текст ответа модели в архив НЕ попадают по умолчанию.
 	//
 	// Живая жалоба владельца проекта: «писать чувствительные данные нельзя». ZIP
@@ -347,6 +353,8 @@ const bundleReadmeR476 = `Диагностический архив cppworker (R
   last-stream.json — последний обрыв стрима (если был)
   unparsed-ring.json — срывы разбора вызовов инструментов (последние)
   env.json        — только флаги диагностики/логов/окна (белый список)
+  crash-evidence-current.json  — текущий снимок llama.cpp/RPC/load-failure
+  crash-evidence-previous.json — снимок предыдущего запуска (после перезапуска)
 
 ТЕКСТ КЛИЕНТА И ОТВЕТА МОДЕЛИ (R761):
   prompt-last.txt / request-last.json / unparsed-tool-calls.jsonl попадают в архив

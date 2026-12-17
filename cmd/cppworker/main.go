@@ -170,6 +170,8 @@ func main() {
 		os.Exit(runAutoLoad(*autoLoadModel, os.Stdout))
 	}
 
+	stopCrashEvidence := startCrashEvidenceRecorder()
+	defer stopCrashEvidence()
 	prepareWorkerRuntime(log)
 
 	router := setupRouter()

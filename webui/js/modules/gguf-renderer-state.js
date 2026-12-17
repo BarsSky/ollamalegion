@@ -63,6 +63,19 @@
         return 'about';
     }
 
+    // R909 follow-up: фильтр «показывать нерабочие бэкенды» — UI-состояние.
+    // Раньше он сбрасывался на false после каждого F5, и оператор заново искал
+    // переключатель, чтобы увидеть offline/unhealthy узлы.
+    function initialShowUnhealthyR909() {
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function' &&
+                window.UIState.getString('gguf.showUnhealthy', '0') === '1') {
+                return true;
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return false;
+    }
+
     // ---- State ----
     M.state = {
         registeredBackends: [],
@@ -70,7 +83,7 @@
         selectedBackendId: null,
         // Показывать нерабочие (unhealthy/offline/draining) бэкенды в GGUF-списке.
         // По умолчанию скрываем, чтобы не отображались заглушки/недоступные ноды.
-        showUnhealthy: false,
+        showUnhealthy: initialShowUnhealthyR909(),
         // Detail data for selected backend
         detailPane: initialDetailPaneR909(), // 'about' | 'models' | 'loaded' | 'downloads' | 'hf' | 'settings' | 'reexport'
         detailLoading: false,

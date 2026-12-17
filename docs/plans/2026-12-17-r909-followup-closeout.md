@@ -160,9 +160,9 @@ Contract:
 
 - Legacy `window.UIState` (same `ollamalegion.ui.v1.` prefix as the modern
   store) added; the active logs tab and search/level filters, the active
-  GGUF detail tab, the expanded backend-merge advanced block, unapplied drafts
-  in the hot-settings registry and the sessions search now survive F5 and
-  auto-refresh.
+  GGUF detail tab, GGUF show-unhealthy filter, the expanded backend-merge
+  advanced block, unapplied drafts in the hot-settings registry and the
+  sessions search now survive F5 and auto-refresh.
   `ui-state.js` is loaded before its load-time consumers (`backend-merge.js`,
   `gguf-renderer-state.js`, `settings-registry.js`); the script-order test in
   `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, other

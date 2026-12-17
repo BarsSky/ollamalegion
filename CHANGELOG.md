@@ -107,6 +107,9 @@
   `UIState` (`search.sessions`) и восстанавливается после F5; legacy-таблица
   повторно применяет фильтр после следующего render, modern-остров читает
   значение поля в своём эффекте. Тест: `ui-state-r909.test.js`.
+- R909 follow-up: чекбокс «показывать нерабочие бэкенды» на странице GGUF
+  сохраняется в `UIState` (`gguf.showUnhealthy`) и восстанавливается после F5.
+  Тест: `gguf-detail-pane-ui-state-r909.test.js`.
 - R909 stage 5: `GET /api/v1/cluster` возвращает монотонный
   `snapshotRevision`; номер выдаётся под тем же мьютексом, что и чтение
   снимка. WebUI (`app-settings.js`) отбрасывает ответы с меньшей ревизией до

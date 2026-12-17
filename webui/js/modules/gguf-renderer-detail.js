@@ -437,6 +437,9 @@
         if (showUnhealthyCb) {
             showUnhealthyCb.addEventListener('change', function () {
                 state.showUnhealthy = this.checked;
+                if (window.UIState && typeof window.UIState.setString === 'function') {
+                    window.UIState.setString('gguf.showUnhealthy', state.showUnhealthy ? '1' : '0');
+                }
                 if (typeof M.updateBackendsList === 'function') M.updateBackendsList();
             });
         }

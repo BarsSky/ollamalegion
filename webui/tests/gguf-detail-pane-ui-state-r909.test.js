@@ -12,11 +12,13 @@ const DETAIL_MODULE = path.join(ROOT, 'webui', 'js', 'modules', 'gguf-renderer-d
 
 global.window = global;
 
-function loadState(saved) {
+function loadState(saved, showUnhealthy) {
     global.GgufModule = {};
     global.UIState = {
         getString(key, fallback) {
-            return key === 'gguf.detailPane' ? saved : fallback;
+            if (key === 'gguf.detailPane') return saved;
+            if (key === 'gguf.showUnhealthy') return showUnhealthy || fallback;
+            return fallback;
         },
         setString() {},
     };
@@ -53,6 +55,14 @@ check('клик по вкладке GGUF сохраняет её в UIState', ()
     const src = fs.readFileSync(DETAIL_MODULE, 'utf8');
     assert.ok(src.indexOf('window.UIState.setString(\'gguf.detailPane\', id)') > 0,
         'обработчик вкладки не сохраняет gguf.detailPane');
+});
+
+check('фильтр «показывать нерабочие бэкенды» восстанавливается из UIState', () => {
+    const state = loadState('about', '1');
+    assert.strictEqual(state.showUnhealthy, true);
+    const src = fs.readFileSync(DETAIL_MODULE, 'utf8');
+    assert.ok(src.indexOf("setString('gguf.showUnhealthy'") > 0,
+        'обработчик чекбокса не сохраняет gguf.showUnhealthy');
 });
 
 console.log('\ngguf detail-pane UI state R909: ' + passed + ' passed');

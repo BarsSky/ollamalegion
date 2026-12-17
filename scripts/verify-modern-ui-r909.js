@@ -297,6 +297,14 @@ async function launchBrowser() {
             const rows = Array.from(document.querySelectorAll('#sessionsTableBody tr[data-session-id]'));
             return rows.filter((row) => getComputedStyle(row).display !== 'none').length;
         });
+        const sessionHitsBeforeWs = sessionStatsHits;
+        await page.evaluate(() => {
+            window.dispatchEvent(new CustomEvent('ws-message', {
+                detail: { eventType: 'status_change', backendId: 'smoke-backend', data: {} },
+            }));
+        });
+        await page.waitForTimeout(400);
+        const sessionHitsAfterWs = sessionStatsHits;
         const sessionHitsBefore = sessionStatsHits;
         await page.evaluate(() => window.ModernUI.refreshPage('sessions'));
         await page.waitForTimeout(400);
@@ -608,6 +616,8 @@ async function launchBrowser() {
             sessionsBefore,
             sessionSearchBeforeRefresh,
             sessionsAfter,
+            sessionHitsBeforeWs,
+            sessionHitsAfterWs,
             sessionStatsHitsBefore: sessionHitsBefore,
             sessionStatsHitsAfter: sessionHitsAfter,
             backendsBefore,
@@ -642,7 +652,8 @@ async function launchBrowser() {
             sessionsAfter.rows !== 2 || !sessionsAfter.sameFirst || !sessionsAfter.sameSecond ||
             sessionsAfter.totalSessions !== '2' ||
             !String(sessionsAfter.sessionRate || '').startsWith('8') ||
-            sessionsAfter.visible !== 1 || sessionHitsAfter <= sessionHitsBefore ||
+            sessionsAfter.visible !== 1 || sessionHitsAfterWs <= sessionHitsBeforeWs ||
+            sessionHitsAfter <= sessionHitsBefore ||
             !backendsBefore.expanded || backendsBefore.icon !== '▼' ||
             !backendsAfter.sameRow || !backendsAfter.sameDetail ||
             !backendsAfter.expanded || backendsAfter.icon !== '▼' ||

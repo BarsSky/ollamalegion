@@ -82,11 +82,11 @@ function read(rel) {
         assert.strictEqual(runtime.authExpiredNow(), false);
     });
 
-    await checkAsync('runtime: WebSocket event types invalidate agents and queue', async function () {
-        assert.deepStrictEqual(runtime.queryKeysForEvent('status_change'), ['agents', 'queue']);
-        assert.deepStrictEqual(runtime.queryKeysForEvent('statusChange'), ['agents', 'queue']);
-        assert.deepStrictEqual(runtime.queryKeysForEvent('backend_add'), ['agents', 'queue']);
-        assert.deepStrictEqual(runtime.queryKeysForEvent('autotune_reload_succeeded'), ['agents', 'queue']);
+    await checkAsync('runtime: WebSocket event types invalidate agents, queue and sessions', async function () {
+        assert.deepStrictEqual(runtime.queryKeysForEvent('status_change'), ['agents', 'queue', 'sessions']);
+        assert.deepStrictEqual(runtime.queryKeysForEvent('statusChange'), ['agents', 'queue', 'sessions']);
+        assert.deepStrictEqual(runtime.queryKeysForEvent('backend_add'), ['agents', 'queue', 'sessions']);
+        assert.deepStrictEqual(runtime.queryKeysForEvent('autotune_reload_succeeded'), ['agents', 'queue', 'sessions']);
         assert.deepStrictEqual(runtime.queryKeysForEvent('metrics'), []);
         assert.deepStrictEqual(runtime.queryKeysForEvent('proxy_log'), []);
         assert.deepStrictEqual(runtime.queryKeysForEvent(''), []);

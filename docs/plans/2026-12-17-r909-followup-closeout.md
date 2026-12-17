@@ -159,9 +159,11 @@ Contract:
   GGUF/settings/forms migration.
 - Migrate GGUF/settings/forms to keyed rendering and finish the persistent
   UI-state store for tabs, filters and form drafts.
-- Add server snapshot revisions/ETag and complete WS invalidation beyond
-  `agents`/`queue`; remove legacy guards once the corresponding pages are
-  migrated.
+- WS invalidation now covers `agents`/`queue`/`sessions` for backend events;
+  browser smoke confirms a sessions refetch without polling. Still open:
+  server snapshot revisions/ETag, invalidation for legacy stores
+  (backends/logs/models), and removing legacy guards once those pages move to
+  Query.
 
 ## 6. Verification and hygiene
 

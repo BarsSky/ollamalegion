@@ -136,9 +136,10 @@ remaining pages where the complaint reproduces literally.
 ### Stage 5 — query invalidation and server versions
 
 - WebSocket/SSE events invalidate Query keys, polling is the fallback.
-  Currently backend events (`backend_add`, `status_change`, `limits_change`,
-  `reconfigure_request`, AutoTune reload) invalidate `agents`/`queue` with a
-  debounce; sessions and other resources still use polling.
+  Backend events (`backend_add`, `status_change`, `limits_change`,
+  `reconfigure_request`, AutoTune reload) invalidate `agents`/`queue`/`sessions`
+  with a debounce. Legacy stores (backends/logs/models) still use polling until
+  they move to Query or get their own invalidation path.
 - The server returns a snapshot revision/ETag; stale responses are not applied.
 - One request per resource; if needed, a combined snapshot for the dashboard.
 

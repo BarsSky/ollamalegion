@@ -35,6 +35,10 @@
   группировка; функциональная переработка модуля обдува вынесена в отдельный
   будущий план `docs/plans/2026-12-17-thermal-hosts-rework.md` и в текущую
   цель не входит.
+- R909: серверные WS-события `backend_add`/`backend_remove`/`status_change`/
+  `limits_change`/`reconfigure_request`/AutoTune теперь инвалидируют не только
+  `agents` и `queue`, но и Query-страницу `sessions`. Browser-smoke подтвердил
+  дополнительный запрос `/api/v1/sessions` после `status_change` (6 → 7).
 - R909: режим `LB_POTENTIAL_PLACEMENT=on` реализован. Рекомендация по
   потенциалу применяется среди всех кандидатов, прошедших жёсткие проверки
   (этапы 3b и 3c), включая смену узла при другом первичном score; смена

@@ -29,18 +29,18 @@ export function getQueryClient() {
     return queryClient;
 }
 
-// R909: WebSocket-события backend/metrics меняют состав агентов и очередь.
-// Сервер исторически присылает snake_case (`status_change`), а legacy-shell
-// местами ждёт camelCase; normalizer принимает оба варианта.
+// R909: WebSocket-события backend/metrics меняют состав агентов, очередь и
+// привязки сессий. Сервер исторически присылает snake_case (`status_change`),
+// а legacy-shell местами ждёт camelCase; normalizer принимает оба варианта.
 const WS_QUERY_INVALIDATION = {
-    backendAdd: ['agents', 'queue'],
-    backendRemove: ['agents', 'queue'],
-    statusChange: ['agents', 'queue'],
-    limitsChange: ['agents', 'queue'],
-    reconfigureRequest: ['agents', 'queue'],
-    autotuneReloadTriggered: ['agents', 'queue'],
-    autotuneReloadSucceeded: ['agents', 'queue'],
-    autotuneReloadFailed: ['agents', 'queue'],
+    backendAdd: ['agents', 'queue', 'sessions'],
+    backendRemove: ['agents', 'queue', 'sessions'],
+    statusChange: ['agents', 'queue', 'sessions'],
+    limitsChange: ['agents', 'queue', 'sessions'],
+    reconfigureRequest: ['agents', 'queue', 'sessions'],
+    autotuneReloadTriggered: ['agents', 'queue', 'sessions'],
+    autotuneReloadSucceeded: ['agents', 'queue', 'sessions'],
+    autotuneReloadFailed: ['agents', 'queue', 'sessions'],
 };
 
 export function normalizeWsEventType(eventType) {

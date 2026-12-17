@@ -128,7 +128,7 @@ Contract:
 - Windows atomic-write flakes fixed with `internal/fsutil.RenameReplace`
   (image-resources, image-model-profiles, profiles.json), and the new
   `CPPWORKER_CRASH_EVIDENCE_FILE` env var is documented for the R499 guard.
-  Targeted tests pass; full-suite rerun is the final gate.
+  Full `go test -tags llama_stub -p 1 -count=1 ./...` on `041a5415` passes.
 - Address the pre-existing documentation/i18n gates debt (five known
   doc-pair problems and the i18n budget 586/471) without adding new debt.
 - Update `CHANGELOG.md` and the staged rollout document after each stage.

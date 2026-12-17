@@ -53,8 +53,8 @@ request-driven/R659/on и полные
 `go test -tags llama_stub ./internal/cppbackend/ ./cmd/cppworker/ -count=1`
 после R909 — зелёные. Новые R909-тесты покрывают `PlanUnknown`/RPC fallback,
 HTTP 422 для `require_full_vram` и полную политику `on` на 3b/3c.
-Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `e9062ca0`
-зелёный (после переименования двух production-файлов по стражу R506).
+Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `041a5415`
+зелёный (crash evidence, R499 env guard и Windows atomic-write flake fix).
 WebUI-набор — 197/197, asset-проверка и `git diff --check` — зелёные.
 
 **ЖИВАЯ ПРОВЕРКА (r909.1 + cppworker r909.3, commit `e9062ca0`/`7b013f8f`, 2026-12-17).**

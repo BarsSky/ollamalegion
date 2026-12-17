@@ -64,16 +64,18 @@ Contract:
   unload the donor was re-enabled in 12 s. Stand is clean (no model loaded,
   binding restored).
 
-## 3. R908 leftovers
+## 3. R908 leftovers (closed for the current stand)
 
 - R909 implemented `on` for both cold-load paths (3b and 3c): potential
   recommendation now applies among all hard-eligible candidates, not only tied
-  ones. `off`/`shadow`/`soft` semantics are unchanged. For the next stand
-  deployment `LB_POTENTIAL_PLACEMENT=soft` is enabled (safer tie-breaker);
-  switching to `on` still requires a decision on the v2 calibration gaps
-  (Qwen3-4B ctx 1024 decode order mismatch, noisy prefill).
-- Resolve the v2 calibration gaps (decode order 5/6, Qwen3-4B ctx 1024,
-  noisy prefill, NVML `GetNumGpuCores` fallback).
+  ones. `off`/`shadow`/`soft` semantics are unchanged. `LB_POTENTIAL_PLACEMENT=soft`
+  is enabled; after the v2 calibration review, `on` remains disabled by
+  decision (Qwen3-4B ctx 1024 mismatch, noisy prefill).
+- Calibration v2 closed for the current two-node stand: 5/6 groups match
+  Score-vs-decode; Qwen3-4B ctx 1024 is inverted (Score 37.1 vs 32.7, decode
+  61.1 vs 65.4); two-node rank correlation of ±1 is arithmetic, not proof.
+  No coefficient changes; `on` waits for independent third-node/second-stand
+  data. NVML `GetNumGpuCores` fallback is implemented and tested.
 - R909 safe fallback: unknown-geometry `memfit` verdict now sets
   `LoadModelOpts.PlanUnknown` and the load drops RPC servers in non-legacy
   layout modes, so the legacy tensor split cannot allocate RPC CPU/RAM layers
@@ -81,9 +83,8 @@ Contract:
 - R909 error semantics: `require_full_vram` refusals from sync load,
   load-with-params and reload now return HTTP 422 instead of 500; tests cover
   the classifier and wiring.
-- `LB_POTENTIAL_PLACEMENT=soft` is enabled in `deployments/.env` for the
-  next deployment; `on` is implemented and tested but remains an explicit
-  operator decision.
+- `LB_POTENTIAL_PLACEMENT=soft` is enabled in `deployments/.env`; `on` is
+  implemented and tested but stays disabled by the calibration decision above.
 - Partial-offload VRAM-shortage live run closed by the forced-degrade 9B load:
   R906 plan `partial_offload` (30 GPU units, 4 local RAM units, 0 remote),
   R870 actual `local_layers=30, cpu_layers=4, remote_layers=0`; request
@@ -92,12 +93,13 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.5` from commit `f1f6b891`,
-  `webui:r909.5` from commit `0c064650`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.6` from commit `9fc71569`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.5` / `0c064650`. The stack carries R906.3 +
+  `/identity.json` reports `r909.6` / `9fc71569`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
-  the legacy UI-state store for logs and the visual thermal-host grouping.
+  the legacy UI-state store for logs, visual thermal-host grouping and
+  sessions WS invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a

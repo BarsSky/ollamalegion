@@ -307,6 +307,15 @@ The `potential` field is present in:
   R908 v2 set the Score order matched decode in 5/6 groups (Qwen3-4B ctx 1024
   is a mismatch), and prefill is noisier. Enabling `on` in production should
   wait for a decision on this mismatch.
+- **Calibration decision (2026-12-17):** the two-node v2 set is closed for the
+  current stand. In group Qwen3-4B ctx 1024 the Score order put the local node
+  first (37.1 vs 32.7) while decode did the opposite (61.1 vs 65.4 TPS); with
+  only two nodes, any rank correlation of ±1 is arithmetic rather than proof,
+  and prefill remains noisier than decode. `LB_POTENTIAL_PLACEMENT=soft` stays
+  active as the safe tie-breaker; `on` remains disabled until independent data
+  from a third node or the second stand exists. No coefficients are changed.
+  The unknown-geometry fallback, placementPolicy HTTP semantics and the
+  partial-offload live run are closed as recorded in the R909 closeout plan.
 
 ## 7. Next steps: calibration and placement
 

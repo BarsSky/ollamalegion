@@ -30,7 +30,21 @@
     var MOUNT_ID = 'backendMergePanel';
     var DEFAULT_TPS = 30;
 
+    // R909 follow-up: раскрытый блок «Ручная раскладка группами (расширенно)» —
+    // UI-состояние. Храним в общем window.UIState, чтобы писать в API/язык/
+    // повторную отрисовку не схлопывали его и F5 возвращал оператору открытый
+    // блок. Сам модуль обдува/раскладки это не меняет.
+    function initialAdvancedOpenR909() {
+        try {
+            if (globalThis.UIState && typeof globalThis.UIState.getString === 'function') {
+                return globalThis.UIState.getString('backendMerge.advanced', '0') === '1';
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return false;
+    }
+
     var state = {
+        advancedOpen: initialAdvancedOpenR909(),
         lang: 'ru',
         backends: [],
         selected: {},      // backendId -> true
@@ -1283,6 +1297,16 @@
         });
         root.addEventListener('input', handleInput);
         root.addEventListener('change', handleInput);
+        // R909 follow-up: <details id="bmAdvanced"> не всплывает — ловим toggle
+        // в фазе захвата и запоминаем состояние в общем UIState.
+        root.addEventListener('toggle', function (e) {
+            var t = e && e.target;
+            if (!t || t.id !== 'bmAdvanced') { return; }
+            state.advancedOpen = !!t.open;
+            if (globalThis.UIState && typeof globalThis.UIState.setString === 'function') {
+                globalThis.UIState.setString('backendMerge.advanced', state.advancedOpen ? '1' : '0');
+            }
+        }, true);
     }
 
     // onLanguageChanged — перерисовать панель при смене языка интерфейса.

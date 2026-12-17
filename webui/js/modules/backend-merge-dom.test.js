@@ -849,6 +849,21 @@ const backendList = {
         });
     });
 
+    check('R909: раскрытый bmAdvanced восстанавливается и сохраняется через UIState', function () {
+        const old = BM.state.advancedOpen;
+        BM.state.advancedOpen = true;
+        const html = BM.panelHtml(BM.state);
+        assert.ok(/<details class="bm-advanced" id="bmAdvanced" open>/.test(html),
+            'открытый блок не получает open при перерисовке');
+        BM.state.advancedOpen = old;
+        assert.ok(MODULE_SRC.indexOf("getString('backendMerge.advanced'") >= 0,
+            'состояние не читается из UIState');
+        assert.ok(MODULE_SRC.indexOf("setString('backendMerge.advanced'") >= 0,
+            'состояние не сохраняется в UIState');
+        assert.ok(MODULE_SRC.indexOf("root.addEventListener('toggle'") >= 0,
+            'нет обработчика раскрытия/сворачивания details');
+    });
+
     // --- итог -------------------------------------------------------------
 
     console.log('\n' + passed + ' passed, ' + failures.length + ' failed');

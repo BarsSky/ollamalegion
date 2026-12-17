@@ -752,7 +752,7 @@
             //    разложение»).
             nodesCardHtml(st) +
             bindingsCardHtml(st) +
-            '<details class="bm-advanced" id="bmAdvanced">' +
+            '<details class="bm-advanced" id="bmAdvanced"' + (st.advancedOpen ? ' open' : '') + '>' +
             '<summary>' + escapeHtml(T('merge.bindings.advancedTitle')) + '</summary>' +
             '<div class="bm-hint">' + escapeHtml(T('merge.bindings.advancedHint')) + '</div>' +
             '<div class="bm-field bm-model-field form-group">' +

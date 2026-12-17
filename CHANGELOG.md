@@ -90,6 +90,10 @@
   `downloads`/`hf`/`settings`/`reexport`) сохраняется в том же `UIState` и
   восстанавливается после F5; неизвестное значение откатывается на `about`.
   Тест: `webui/tests/gguf-detail-pane-ui-state-r909.test.js`.
+- R909 follow-up: раскрытый блок «Ручная раскладка группами (расширенно)»
+  (`#bmAdvanced`) сохраняется в `UIState` (`backendMerge.advanced`) и
+  восстанавливается после F5/перерисовки; toggle ловится в capture-фазе.
+  Тест: `backend-merge-dom.test.js` (R909 check).
 - Docs/i18n ворота: `verify-doc-pairs.py` — 0 новых проблем (добавлены
   английские `unimate` и `worker-update-webui`, выровнены
   `history-and-repetition` и `stand-performance-r892`, baseline уменьшен с 35

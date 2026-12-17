@@ -16,12 +16,21 @@ import (
 	"ollama-loadbalancer/internal/genapi"
 	"ollama-loadbalancer/internal/genjob"
 	"ollama-loadbalancer/internal/hfpull"
+	"ollama-loadbalancer/internal/i18n"
 )
+
+// lifecycleUnsupportedError — текст берётся из каталога i18n в момент Error():
+// язык может переключиться уже после инициализации пакета.
+type lifecycleUnsupportedError struct{}
+
+func (lifecycleUnsupportedError) Error() string {
+	return i18n.T("mediaengine.engine.lifecycle_unsupported")
+}
 
 // ErrLifecycleUnsupported — движок не управляет загрузкой/выгрузкой модели
 // (синтетика; движок, который грузит модель лениво внутри себя). Это не ошибка
 // воркера: ручка /engines/{id}/load отвечает 501 и объясняет, почему.
-var ErrLifecycleUnsupported = errors.New("движок не управляет загрузкой модели")
+var ErrLifecycleUnsupported error = lifecycleUnsupportedError{}
 
 // Request — одно задание для движка. Поля — надмножество текущего контракта
 // /api/media/jobs: движок вправе понять больше (lyrics, duration), но воркер
@@ -151,7 +160,7 @@ func LoadRegistry(path string, opts Options) (*Registry, error) {
 		reg.source = "builtin"
 		// Не молчим: «воркер здоров, но генерирует синтетику» — самое дорогое
 		// недоразумение этого слоя (docs/features/media-engines.ru.md §8).
-		opts.Warnf("каталог движков не задан: работаю на встроенной синтетике (source=builtin)")
+		opts.Warnf("%s", i18n.T("mediaengine.engine.builtin_catalog_warning"))
 		return reg, nil
 	}
 
@@ -171,7 +180,7 @@ func LoadRegistry(path string, opts Options) (*Registry, error) {
 		}
 		// Выключенный движок — не ошибка, но оператор должен видеть, что
 		// ACE-Step объявлен и выключен, а не «пропал из каталога».
-		opts.Warnf("движки объявлены и выключены: %s", strings.Join(names, ", "))
+		opts.Warnf("%s", i18n.T("mediaengine.engine.disabled_engines_warning", strings.Join(names, ", ")))
 	}
 	return reg, nil
 }
@@ -179,7 +188,7 @@ func LoadRegistry(path string, opts Options) (*Registry, error) {
 // NewRegistry — движки по разобранному каталогу.
 func NewRegistry(cat *Catalog, opts Options) (*Registry, error) {
 	if cat == nil {
-		return nil, fmt.Errorf("медиа-движки: каталог пуст")
+		return nil, errors.New(i18n.T("mediaengine.engine.empty_catalog"))
 	}
 	if err := cat.Validate(); err != nil {
 		return nil, err
@@ -209,11 +218,11 @@ func NewRegistry(cat *Catalog, opts Options) (*Registry, error) {
 		case ProtocolHTTPJSON:
 			reg.engines = append(reg.engines, newHTTPEngine(spec, opts))
 		default:
-			return nil, fmt.Errorf("медиа-движки: protocol %q не поддержан", spec.Protocol)
+			return nil, errors.New(i18n.T("mediaengine.engine.unsupported_protocol", spec.Protocol))
 		}
 	}
 	if len(reg.engines) == 0 {
-		return nil, fmt.Errorf("медиа-движки: нет ни одного включённого движка")
+		return nil, errors.New(i18n.T("mediaengine.engine.no_enabled_engines"))
 	}
 	return reg, nil
 }
@@ -249,8 +258,8 @@ func (r *Registry) Disabled() []EngineSpec { return r.disabled }
 func (r *Registry) Resolve(format, model string) (Engine, ModelSpec, error) {
 	canonical, ok := NormalizeFormat(format)
 	if !ok {
-		return nil, ModelSpec{}, fmt.Errorf("формат %q не поддержан (ожидалось %s)",
-			format, strings.Join(allFormats(), "|"))
+		return nil, ModelSpec{}, errors.New(i18n.T("mediaengine.engine.unsupported_format",
+			format, strings.Join(allFormats(), "|")))
 	}
 	kind, _ := KindOfFormat(canonical)
 
@@ -261,14 +270,14 @@ func (r *Registry) Resolve(format, model string) (Engine, ModelSpec, error) {
 		if engineID, modelID, found := strings.Cut(model, "/"); found {
 			if e, ok := r.Engine(engineID); ok {
 				if e.Kind() != kind {
-					return nil, ModelSpec{}, fmt.Errorf(
-						"движок %q — %s, а формат %q — %s; выберите движок вида %s",
-						engineID, e.Kind(), canonical, kind, kind)
+					return nil, ModelSpec{}, errors.New(i18n.T(
+						"mediaengine.engine.engine_kind_mismatch",
+						engineID, e.Kind(), canonical, kind, kind))
 				}
 				m, ok := e.Model(modelID)
 				if !ok {
-					return nil, ModelSpec{}, fmt.Errorf("у движка %q нет модели %q (есть: %s)",
-						engineID, modelID, strings.Join(modelIDs(e), ", "))
+					return nil, ModelSpec{}, errors.New(i18n.T("mediaengine.engine.engine_model_missing",
+						engineID, modelID, strings.Join(modelIDs(e), ", ")))
 				}
 				if err := checkFormat(e, m, canonical); err != nil {
 					return nil, ModelSpec{}, err
@@ -294,21 +303,21 @@ func (r *Registry) Resolve(format, model string) (Engine, ModelSpec, error) {
 		// docs/features/media-engines.ru.md §3.
 		if e, ok := r.Engine(model); ok {
 			if e.Kind() != kind {
-				return nil, ModelSpec{}, fmt.Errorf(
-					"движок %q — %s, а формат %q — %s; выберите движок вида %s",
-					model, e.Kind(), canonical, kind, kind)
+				return nil, ModelSpec{}, errors.New(i18n.T(
+					"mediaengine.engine.engine_kind_mismatch",
+					model, e.Kind(), canonical, kind, kind))
 			}
 			m, ok := e.DefaultModel()
 			if !ok {
-				return nil, ModelSpec{}, fmt.Errorf("у движка %q нет ни одной модели", model)
+				return nil, ModelSpec{}, errors.New(i18n.T("mediaengine.engine.engine_no_models", model))
 			}
 			if err := checkFormat(e, m, canonical); err != nil {
 				return nil, ModelSpec{}, err
 			}
 			return e, m, nil
 		}
-		return nil, ModelSpec{}, fmt.Errorf("модель %q неизвестна (движки: %s; модели: %s)",
-			model, strings.Join(r.engineIDs(kind), ", "), strings.Join(r.knownModels(kind), ", "))
+		return nil, ModelSpec{}, errors.New(i18n.T("mediaengine.engine.unknown_model",
+			model, strings.Join(r.engineIDs(kind), ", "), strings.Join(r.knownModels(kind), ", ")))
 	}
 
 	for _, e := range r.engines {
@@ -324,8 +333,8 @@ func (r *Registry) Resolve(format, model string) (Engine, ModelSpec, error) {
 		}
 		return e, m, nil
 	}
-	return nil, ModelSpec{}, fmt.Errorf("нет движка %s, умеющего формат %q (доступны: %s)",
-		kind, canonical, strings.Join(r.knownModels(kind), ", "))
+	return nil, ModelSpec{}, errors.New(i18n.T("mediaengine.engine.no_engine_for_format",
+		kind, canonical, strings.Join(r.knownModels(kind), ", ")))
 }
 
 func checkFormat(e Engine, m ModelSpec, canonical string) error {
@@ -334,8 +343,8 @@ func checkFormat(e Engine, m ModelSpec, canonical string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("модель %q движка %q не умеет формат %q (умеет: %s)",
-		m.ID, e.ID(), canonical, strings.Join(m.Formats, ", "))
+	return errors.New(i18n.T("mediaengine.engine.model_format_unsupported",
+		m.ID, e.ID(), canonical, strings.Join(m.Formats, ", ")))
 }
 
 func modelIDs(e Engine) []string {
@@ -358,7 +367,7 @@ func (r *Registry) knownModels(kind string) []string {
 		}
 	}
 	if len(out) == 0 {
-		return []string{"(нет)"}
+		return []string{i18n.T("mediaengine.engine.none_placeholder")}
 	}
 	sort.Strings(out)
 	return out
@@ -373,7 +382,7 @@ func (r *Registry) engineIDs(kind string) []string {
 		}
 	}
 	if len(out) == 0 {
-		return []string{"(нет)"}
+		return []string{i18n.T("mediaengine.engine.none_placeholder")}
 	}
 	return out
 }
@@ -516,8 +525,8 @@ func (r *Registry) Factory() genapi.Factory {
 				return genapi.Spec{}, &genapi.RefuseError{Refusal: genapi.Refusal{
 					Status:  http.StatusServiceUnavailable,
 					Code:    "model_not_installed",
-					Message: fmt.Sprintf("весов %s/%s нет на диске: %s", engine.ID(), model.ID, st.Reason),
-					Hint: fmt.Sprintf("скачайте модель: POST /api/media/hf/pull {\"engine\":%q,\"model\":%q}",
+					Message: i18n.T("mediaengine.engine.model_not_installed", engine.ID(), model.ID, st.Reason),
+					Hint: i18n.T("mediaengine.engine.download_hint",
 						engine.ID(), model.ID),
 					Fields: installStateFields(st),
 				}}
@@ -547,7 +556,7 @@ func (r *Registry) Factory() genapi.Factory {
 				return func(ctx context.Context, p *genjob.Progress) ([]genjob.Artifact, error) {
 					dir := filepath.Join(r.opts.ArtifactsDir, job.ID)
 					if err := os.MkdirAll(dir, 0o755); err != nil {
-						return nil, fmt.Errorf("каталог артефактов: %w", err)
+						return nil, fmt.Errorf("%s: %w", i18n.T("mediaengine.engine.artifacts_dir_failed"), err)
 					}
 					req.JobID = job.ID
 					req.OutputDir = dir

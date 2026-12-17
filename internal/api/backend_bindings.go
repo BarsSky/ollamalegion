@@ -37,6 +37,7 @@ import (
 	"strings"
 	"time"
 
+	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -52,7 +53,7 @@ func (s *Server) restoreBackendBindings() {
 	}
 	bindings, exists, err := store.LoadBackendBindings()
 	if err != nil {
-		logger.Get().Warnw("bindings: не удалось прочитать backend-bindings.json", "error", err)
+		logger.Get().Warnw(i18n.T("api.backend_bindings.load_failed"), "error", err)
 		return
 	}
 	if !exists {
@@ -61,7 +62,7 @@ func (s *Server) restoreBackendBindings() {
 	if s.proxy != nil {
 		s.proxy.SetRPCBindings(bindings)
 	}
-	logger.Get().Infow("bindings: связки мастер↔донор восстановлены", "masters", len(bindings))
+	logger.Get().Infow(i18n.T("api.backend_bindings.restored"), "masters", len(bindings))
 }
 
 // persistBackendBindings — записать связки на диск (best-effort, как роли).
@@ -71,7 +72,7 @@ func (s *Server) persistBackendBindings(bindings map[string][]string) error {
 		return nil
 	}
 	if err := store.SaveBackendBindings(bindings); err != nil {
-		logger.Get().Warnw("bindings: не удалось сохранить backend-bindings.json", "error", err)
+		logger.Get().Warnw(i18n.T("api.backend_bindings.save_failed"), "error", err)
 		return err
 	}
 	return nil
@@ -254,7 +255,7 @@ func (s *Server) applyBindingsR862(w http.ResponseWriter, r *http.Request) {
 			if d := strings.TrimSpace(rawDonor); d != "" && d == m {
 				rejected = append(rejected, map[string]string{
 					"backendId": m,
-					"error":     "узел не может быть донором сам себе — выберите другого донора",
+					"error":     i18n.T("api.backend_bindings.self_donor_hint"),
 				})
 			}
 		}
@@ -280,11 +281,11 @@ func (s *Server) applyBindingsR862(w http.ResponseWriter, r *http.Request) {
 	for _, masterID := range masterIDs {
 		master := s.proxy.GetBackend(masterID)
 		if master == nil {
-			rejected = append(rejected, map[string]string{"backendId": masterID, "error": "мастер не найден"})
+			rejected = append(rejected, map[string]string{"backendId": masterID, "error": i18n.T("api.backend_bindings.master_not_found")})
 			continue
 		}
 		if master.Type != "" && master.Type != types.BackendTypeLlamaCpp {
-			rejected = append(rejected, map[string]string{"backendId": masterID, "error": "узел не llama_cpp: раскладка на нём невозможна"})
+			rejected = append(rejected, map[string]string{"backendId": masterID, "error": i18n.T("api.backend_bindings.master_not_llama")})
 			continue
 		}
 		plan := bindingPlanR862{MasterID: masterID, MasterHost: master.Host, DonorIDs: []string{}}
@@ -293,26 +294,26 @@ func (s *Server) applyBindingsR862(w http.ResponseWriter, r *http.Request) {
 
 		for _, donorID := range normalized[masterID] {
 			if donorID == masterID {
-				rejected = append(rejected, map[string]string{"backendId": donorID, "error": "узел не может быть донором сам себе"})
+				rejected = append(rejected, map[string]string{"backendId": donorID, "error": i18n.T("api.backend_bindings.self_donor")})
 				continue
 			}
 			if prev, dup := donorOwner[donorID]; dup {
 				rejected = append(rejected, map[string]string{"backendId": donorID,
-					"error": fmt.Sprintf("донор уже привязан к мастеру %s в этом же запросе", prev)})
+					"error": i18n.T("api.backend_bindings.donor_already_bound", prev)})
 				continue
 			}
 			donor := s.proxy.GetBackend(donorID)
 			if donor == nil {
-				rejected = append(rejected, map[string]string{"backendId": donorID, "error": "донор не найден"})
+				rejected = append(rejected, map[string]string{"backendId": donorID, "error": i18n.T("api.backend_bindings.donor_not_found")})
 				continue
 			}
 			if donor.Type != "" && donor.Type != types.BackendTypeLlamaCpp {
-				rejected = append(rejected, map[string]string{"backendId": donorID, "error": "узел не llama_cpp: отдать слои не может"})
+				rejected = append(rejected, map[string]string{"backendId": donorID, "error": i18n.T("api.backend_bindings.donor_not_llama")})
 				continue
 			}
 			if strings.TrimSpace(donor.Role) == types.BackendRoleMain {
 				rejected = append(rejected, map[string]string{"backendId": donorID,
-					"error": "узел назначен мастером — сначала снимите с него роль main"})
+					"error": i18n.T("api.backend_bindings.donor_is_main")})
 				continue
 			}
 			donorNode := s.bindingNodeR862(donor)
@@ -324,30 +325,30 @@ func (s *Server) applyBindingsR862(w http.ResponseWriter, r *http.Request) {
 			// поднимется ли вообще раскладка на этом доноре.
 			if !donorNode.RPCNode.Running {
 				plan.Warnings = append(plan.Warnings,
-					fmt.Sprintf("%s: rpc-server не запущен — слои на него не лягут, пока узел не поднимется", labelOfR862(donorNode)))
+					i18n.T("api.backend_bindings.warn_rpc_not_running", labelOfR862(donorNode)))
 			} else if !donorNode.RPCNode.Listening {
 				plan.Warnings = append(plan.Warnings,
-					fmt.Sprintf("%s: rpc-server запущен, но порт %d не слушается", labelOfR862(donorNode), donorNode.RPCNode.Port))
+					i18n.T("api.backend_bindings.warn_rpc_port_not_listening", labelOfR862(donorNode), donorNode.RPCNode.Port))
 			} else if !donorNode.RPCNode.Reachable {
 				plan.Warnings = append(plan.Warnings,
-					fmt.Sprintf("%s: порт rpc-server не отвечает с балансера (сеть/фаервол)", labelOfR862(donorNode)))
+					i18n.T("api.backend_bindings.warn_rpc_unreachable", labelOfR862(donorNode)))
 			}
 			if donorNode.Status != "" && donorNode.Status != string(types.StatusHealthy) {
 				plan.Warnings = append(plan.Warnings,
-					fmt.Sprintf("%s: статус узла %q", labelOfR862(donorNode), donorNode.Status))
+					i18n.T("api.backend_bindings.warn_node_status", labelOfR862(donorNode), donorNode.Status))
 			}
 			// Сборки обязаны совпадать: протокол RPC чувствителен к коммиту
 			// llama.cpp (R114/R115), иначе загрузка падает таймаутом.
 			if !buildsCompatibleR862(masterNode, donorNode) {
 				rejected = append(rejected, map[string]string{"backendId": donorID,
-					"error": fmt.Sprintf("сборки llama.cpp не совпадают с мастером (у мастера %q, у донора %q) — раскладка не поедет",
+					"error": i18n.T("api.backend_bindings.build_mismatch",
 						versionLabelR862(masterNode), versionLabelR862(donorNode))})
 				plan.DonorIDs = plan.DonorIDs[:len(plan.DonorIDs)-1]
 				plan.Donors = plan.Donors[:len(plan.Donors)-1]
 				continue
 			} else if versionLabelR862(masterNode) == "" || versionLabelR862(donorNode) == "" {
 				plan.Warnings = append(plan.Warnings,
-					fmt.Sprintf("%s: сборка llama.cpp не сообщается — совместимость не подтверждена", labelOfR862(donorNode)))
+					i18n.T("api.backend_bindings.warn_build_unknown", labelOfR862(donorNode)))
 			}
 			// Планируемые смены ролей (показываем ДО применения).
 			if strings.TrimSpace(donor.Role) != types.BackendRoleDonor {
@@ -502,7 +503,7 @@ func (s *Server) ensureNodeServingSafeR862(backendID string) {
 		}
 	}()
 	if _, reason := s.proxy.EnsureRPCNodeServing(backendID); reason != "" {
-		logger.Get().Infow("bindings: rpc-server донора пока не поднят", "backend", backendID, "reason", reason)
+		logger.Get().Infow(i18n.T("api.backend_bindings.donor_rpc_not_up"), "backend", backendID, "reason", reason)
 	}
 }
 

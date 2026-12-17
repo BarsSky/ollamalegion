@@ -93,13 +93,13 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.5` from commit `f1f6b891`,
-  `webui:r909.6` from commit `9fc71569`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.7` from commit `5fb938f0`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.6` / `9fc71569`. The stack carries R906.3 +
+  `/identity.json` reports `r909.7` / `5fb938f0`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
-  the legacy UI-state store for logs, visual thermal-host grouping and
-  sessions WS invalidation.
+  the legacy UI-state store for logs and GGUF tabs, visual thermal-host
+  grouping and sessions WS invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a
@@ -178,8 +178,15 @@ Contract:
   reset `RuntimeModelSlots`, so a real `max_slots=2` model on 127.0.0.1:18092
   cannot change test capacity. Full `go test -tags llama_stub -p 1 -count=1 ./...`
   passes on `b165dacd`.
-- Address the pre-existing documentation/i18n gates debt (five known
-  doc-pair problems and the i18n budget 586/471) without adding new debt.
+- Documentation/i18n gates: `verify-doc-pairs.py` now reports zero NEW
+  PROBLEMS (added English `unimate` and `worker-update-webui`, reconciled
+  `history-and-repetition` and `stand-performance-r892`, shrunk the baseline
+  from 35 to 32 known entries). `verify-docs-complete.py` reports no new gaps.
+  The untranslated log/error budget is now **463 / 471** (was 586), after
+  moving the trainrun, backend-bindings, mediaengine, reference and
+  unimate-error messages into new i18n catalogs. `check_docs_claims.py` still
+  reports the pre-existing six README links that resolve under `docs/webui/`
+  and are outside this round's debt.
 - Update `CHANGELOG.md` and the staged rollout document after each stage.
 
 ## 7. Follow-up backlog (operator note, 2026-12-17)

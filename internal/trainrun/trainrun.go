@@ -31,6 +31,7 @@ import (
 
 	"ollama-loadbalancer/internal/genapi"
 	"ollama-loadbalancer/internal/genjob"
+	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
 
@@ -169,12 +170,12 @@ func parseBody(s Settings, body map[string]any) (Options, error) {
 		method = "sft"
 	}
 	if method != "sft" {
-		return Options{}, fmt.Errorf("метод %q не поддержан: настоящий прогон реализует sft (dpo — фаза A5 плана)", method)
+		return Options{}, errors.New(i18n.T("trainrun.trainrun.method_unsupported", method))
 	}
 
 	datasetName := strings.TrimSpace(strOr(body, "dataset"))
 	if datasetName == "" {
-		return Options{}, errors.New("dataset не задан: укажите имя файла из каталога датасетов или путь к .jsonl")
+		return Options{}, errors.New(i18n.T("trainrun.trainrun.dataset_required"))
 	}
 	path, name, err := resolveDataset(s.DatasetsDir, datasetName)
 	if err != nil {
@@ -186,7 +187,7 @@ func parseBody(s Settings, body map[string]any) (Options, error) {
 		base = s.BaseModel
 	}
 	if base == "" {
-		return Options{}, errors.New("base не задан, а база по умолчанию не сконфигурирована (TRAINER_BASE_MODEL): укажите поле base")
+		return Options{}, errors.New(i18n.T("trainrun.trainrun.base_required"))
 	}
 
 	steps := clampInt(intOr(body, "steps", s.Steps), 1, MaxSteps)
@@ -194,7 +195,7 @@ func parseBody(s Settings, body map[string]any) (Options, error) {
 	batch := clampInt(intOr(body, "batch", 1), 1, MaxBatch)
 	lr := floatOr(body, "lr", s.LR)
 	if lr <= 0 || lr > 1 {
-		return Options{}, fmt.Errorf("lr=%v вне диапазона (0, 1]: проверьте значение", lr)
+		return Options{}, errors.New(i18n.T("trainrun.trainrun.lr_out_of_range", lr))
 	}
 
 	// R806: продолжение с чекпоинта предыдущего задания (resumeFrom=<job-id>).
@@ -275,19 +276,19 @@ func resolveResume(s Settings, from string, steps int) (adapter string, startSte
 	// Имя задания приходит из HTTP: ни слэшей, ни «..» — только id из этого же
 	// каталога токенов.
 	if strings.ContainsAny(from, "/\\") || from == "." || from == ".." {
-		return "", 0, fmt.Errorf("resumeFrom=%q: ожидается id задания, а не путь", from)
+		return "", 0, errors.New(i18n.T("trainrun.trainrun.resume_from_not_id", from))
 	}
 	dir := filepath.Join(s.RunsDir, from)
 	adapter = filepath.Join(dir, "adapter")
 	if _, statErr := os.Stat(filepath.Join(adapter, "adapter_config.json")); statErr != nil {
-		return "", 0, fmt.Errorf("resumeFrom=%q: в %s нет adapter/adapter_config.json — продолжать нечем", from, dir)
+		return "", 0, errors.New(i18n.T("trainrun.trainrun.resume_adapter_missing", from, dir))
 	}
 	startStep = readCheckpointStep(dir)
 	if startStep <= 0 {
-		return "", 0, fmt.Errorf("resumeFrom=%q: в %s нет checkpoint.json с шагом — неизвестно, откуда продолжать", from, dir)
+		return "", 0, errors.New(i18n.T("trainrun.trainrun.resume_checkpoint_missing", from, dir))
 	}
 	if startStep >= steps {
-		return "", 0, fmt.Errorf("resumeFrom=%q: пройдено %d шагов из %d — продолжать нечего (увеличьте steps)", from, startStep, steps)
+		return "", 0, errors.New(i18n.T("trainrun.trainrun.resume_finished", from, startStep, steps))
 	}
 	return adapter, startStep, nil
 }
@@ -340,16 +341,16 @@ func resolveDataset(dir, value string) (path, name string, err error) {
 	root := filepath.Clean(dir)
 	rel, relErr := filepath.Rel(root, candidate)
 	if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", "", fmt.Errorf("датасет %q вне каталога датасетов (%s): путь наружу не разрешён", value, root)
+		return "", "", errors.New(i18n.T("trainrun.trainrun.dataset_outside", value, root))
 	}
 	info, statErr := os.Stat(candidate)
 	if statErr != nil || info.IsDir() {
 		available := AvailableDatasets(root)
-		hint := "каталог пуст"
+		hint := i18n.T("trainrun.trainrun.dataset_hint_dir_empty")
 		if len(available) > 0 {
-			hint = "доступны: " + strings.Join(available, ", ")
+			hint = i18n.T("trainrun.trainrun.dataset_hint_available", strings.Join(available, ", "))
 		}
-		return "", "", fmt.Errorf("датасет %q не найден в %s (%s)", value, root, hint)
+		return "", "", errors.New(i18n.T("trainrun.trainrun.dataset_not_found", value, root, hint))
 	}
 	return candidate, rel, nil
 }
@@ -455,7 +456,7 @@ type Runner func(ctx context.Context, argv []string, stdout, stderr io.Writer) e
 // ExecRunner — боевой запуск: процесс, argv[0] — интерпретатор.
 func ExecRunner(ctx context.Context, argv []string, stdout, stderr io.Writer) error {
 	if len(argv) == 0 {
-		return errors.New("пустой argv")
+		return errors.New(i18n.T("trainrun.trainrun.empty_argv"))
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Stdout = stdout
@@ -523,7 +524,7 @@ func runPlan(ctx context.Context, s Settings, plan EnginePlan, jobID string, p *
 		outDir = filepath.Join(s.RunsDir, jobID)
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return nil, fmt.Errorf("каталог прогона: %w", err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("trainrun.trainrun.run_dir_failed"), err)
 	}
 
 	// R846: копия манифеста своего движка — ДО процесса. Прогон должен быть
@@ -531,14 +532,14 @@ func runPlan(ctx context.Context, s Settings, plan EnginePlan, jobID string, p *
 	if len(plan.ManifestJSON) > 0 {
 		manifestCopy := filepath.Join(outDir, "engine-manifest.json")
 		if err := os.WriteFile(manifestCopy, plan.ManifestJSON, 0o644); err != nil {
-			return nil, fmt.Errorf("копия манифеста движка: %w", err)
+			return nil, fmt.Errorf("%s: %w", i18n.T("trainrun.trainrun.manifest_copy_failed"), err)
 		}
 	}
 
 	logPath := filepath.Join(outDir, TrainLog)
 	logFile, err := os.Create(logPath)
 	if err != nil {
-		return nil, fmt.Errorf("лог прогона: %w", err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("trainrun.trainrun.run_log_failed"), err)
 	}
 	defer func() { _ = logFile.Close() }()
 
@@ -549,7 +550,7 @@ func runPlan(ctx context.Context, s Settings, plan EnginePlan, jobID string, p *
 	progressPath := filepath.Join(outDir, "progress.jsonl")
 	progressFile, err := os.Create(progressPath)
 	if err != nil {
-		return nil, fmt.Errorf("файл прогресса: %w", err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("trainrun.trainrun.progress_file_failed"), err)
 	}
 	defer func() { _ = progressFile.Close() }()
 
@@ -612,13 +613,13 @@ func runPlan(ctx context.Context, s Settings, plan EnginePlan, jobID string, p *
 	<-done
 
 	if scanErr != nil {
-		return nil, fmt.Errorf("чтение вывода прогона: %w", scanErr)
+		return nil, fmt.Errorf("%s: %w", i18n.T("trainrun.trainrun.run_output_read_failed"), scanErr)
 	}
 	if runErr != nil {
 		if errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded) {
 			return nil, runErr
 		}
-		return nil, fmt.Errorf("прогон завершился ошибкой (%v); хвост %s:\n%s", runErr, TrainLog, tailOf(logPath, 2000))
+		return nil, errors.New(i18n.T("trainrun.trainrun.run_failed_with_tail", runErr, TrainLog, tailOf(logPath, 2000)))
 	}
 
 	if p != nil {
@@ -633,7 +634,7 @@ func runPlan(ctx context.Context, s Settings, plan EnginePlan, jobID string, p *
 func Artifacts(outDir string) ([]genjob.Artifact, error) {
 	runJSON := filepath.Join(outDir, "run.json")
 	if _, err := os.Stat(runJSON); err != nil {
-		return nil, fmt.Errorf("прогон не оставил run.json в %s: %w", outDir, err)
+		return nil, fmt.Errorf("%s: %w", i18n.T("trainrun.trainrun.run_json_missing", outDir), err)
 	}
 	var out []genjob.Artifact
 	add := func(name, format string) {
@@ -653,23 +654,23 @@ func Artifacts(outDir string) ([]genjob.Artifact, error) {
 func tailOf(path string, limit int64) string {
 	f, err := os.Open(path)
 	if err != nil {
-		return "(лог недоступен: " + err.Error() + ")"
+		return i18n.T("trainrun.trainrun.log_tail_unavailable", err.Error())
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return "(лог недоступен: " + err.Error() + ")"
+		return i18n.T("trainrun.trainrun.log_tail_unavailable", err.Error())
 	}
 	offset := info.Size() - limit
 	if offset < 0 {
 		offset = 0
 	}
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
-		return "(лог недоступен: " + err.Error() + ")"
+		return i18n.T("trainrun.trainrun.log_tail_unavailable", err.Error())
 	}
 	data, err := io.ReadAll(io.LimitReader(f, limit))
 	if err != nil {
-		return "(лог недоступен: " + err.Error() + ")"
+		return i18n.T("trainrun.trainrun.log_tail_unavailable", err.Error())
 	}
 	return strings.TrimSpace(string(data))
 }

@@ -39,6 +39,7 @@ import (
 	"strings"
 
 	"ollama-loadbalancer/internal/genjob"
+	"ollama-loadbalancer/internal/i18n"
 )
 
 // ManifestName — имя файла манифеста в каталоге движка.
@@ -456,13 +457,13 @@ func (e *manifestEngine) plan(s Settings, req PlanRequest, withPackages bool) (E
 	}
 	if script := desc.Requires.Script; script != "" {
 		if _, statErr := os.Stat(script); statErr != nil {
-			return EnginePlan{}, fmt.Errorf("скрипт движка %q не найден: %s", e.m.ID, script)
+			return EnginePlan{}, errors.New(i18n.T("trainrun.custom_engine.script_not_found", e.m.ID, script))
 		}
 	}
 
 	argv, err := expandCommand(e.m.Command, values)
 	if err != nil {
-		return EnginePlan{}, fmt.Errorf("движок %q: %w", e.m.ID, err)
+		return EnginePlan{}, fmt.Errorf("%s: %w", i18n.T("trainrun.custom_engine.engine_failed", e.m.ID), err)
 	}
 	// Проверка собранного argv: скрипт, на который он указывает, обязан
 	// существовать. Без неё опечатка в шаблоне (или пустой engine_dir) даёт
@@ -473,7 +474,7 @@ func (e *manifestEngine) plan(s Settings, req PlanRequest, withPackages bool) (E
 			continue
 		}
 		if _, statErr := os.Stat(arg); statErr != nil {
-			return EnginePlan{}, fmt.Errorf("движок %q: скрипт из команды не найден: %s", e.m.ID, arg)
+			return EnginePlan{}, errors.New(i18n.T("trainrun.custom_engine.command_script_not_found", e.m.ID, arg))
 		}
 	}
 	artifacts := append([]string(nil), e.m.Artifacts...)
@@ -507,7 +508,7 @@ func (e *manifestEngine) resolveDataset(s Settings, body map[string]any) (path, 
 	}
 	if value == "" {
 		if mode == PathRequired {
-			return "", "", fmt.Errorf("движок %q требует dataset: укажите файл из каталога датасетов", e.m.ID)
+			return "", "", errors.New(i18n.T("trainrun.custom_engine.dataset_required", e.m.ID))
 		}
 		return "", "", nil
 	}
@@ -529,8 +530,8 @@ func (e *manifestEngine) resolveDataset(s Settings, body map[string]any) (path, 
 			return path, format, nil
 		}
 	}
-	return "", "", fmt.Errorf("датасет %q имеет формат %q, а движок %q принимает %s",
-		value, format, e.m.ID, strings.Join(e.m.InputFormats, "|"))
+	return "", "", errors.New(i18n.T("trainrun.custom_engine.dataset_format_mismatch",
+		value, format, e.m.ID, strings.Join(e.m.InputFormats, "|")))
 }
 
 // resolveBase — база: каталог внутри TRAINER_MODELS_DIR или HF repo id.
@@ -552,7 +553,7 @@ func (e *manifestEngine) resolveBase(s Settings, body map[string]any) (string, e
 	}
 	if value == "" {
 		if mode == PathRequired {
-			return "", fmt.Errorf("движок %q требует base: укажите каталог базы или HF repo id", e.m.ID)
+			return "", errors.New(i18n.T("trainrun.custom_engine.base_required", e.m.ID))
 		}
 		return "", nil
 	}
@@ -576,7 +577,7 @@ func resolveParams(specs []ParamSpec, body map[string]any) (map[string]string, e
 		raw, present := body[p.Name]
 		if !present || raw == nil {
 			if p.Default == nil {
-				return nil, fmt.Errorf("параметр %q не задан, а значения по умолчанию нет", p.Name)
+				return nil, errors.New(i18n.T("trainrun.custom_engine.param_missing", p.Name))
 			}
 			raw = p.Default
 		}
@@ -584,19 +585,19 @@ func resolveParams(specs []ParamSpec, body map[string]any) (map[string]string, e
 		case ParamInt:
 			n, ok := toFloat(raw)
 			if !ok || n != float64(int64(n)) {
-				return nil, fmt.Errorf("параметр %q: ожидалось целое число, получено %v", p.Name, raw)
+				return nil, errors.New(i18n.T("trainrun.custom_engine.param_expected_int", p.Name, raw))
 			}
 			if (p.Min != nil && n < *p.Min) || (p.Max != nil && n > *p.Max) {
-				return nil, fmt.Errorf("параметр %q=%v вне диапазона", p.Name, raw)
+				return nil, errors.New(i18n.T("trainrun.custom_engine.param_out_of_range", p.Name, raw))
 			}
 			out[p.Name] = strconv.FormatInt(int64(n), 10)
 		case ParamNumber:
 			n, ok := toFloat(raw)
 			if !ok {
-				return nil, fmt.Errorf("параметр %q: ожидалось число, получено %v", p.Name, raw)
+				return nil, errors.New(i18n.T("trainrun.custom_engine.param_expected_number", p.Name, raw))
 			}
 			if (p.Min != nil && n < *p.Min) || (p.Max != nil && n > *p.Max) {
-				return nil, fmt.Errorf("параметр %q=%v вне диапазона", p.Name, raw)
+				return nil, errors.New(i18n.T("trainrun.custom_engine.param_out_of_range", p.Name, raw))
 			}
 			out[p.Name] = strconv.FormatFloat(n, 'g', -1, 64)
 		case ParamBool:
@@ -606,17 +607,17 @@ func resolveParams(specs []ParamSpec, body map[string]any) (map[string]string, e
 			case string:
 				b, ok := parseBool(v)
 				if !ok {
-					return nil, fmt.Errorf("параметр %q: ожидалось true/false, получено %q", p.Name, v)
+					return nil, errors.New(i18n.T("trainrun.custom_engine.param_expected_bool_string", p.Name, v))
 				}
 				out[p.Name] = strconv.FormatBool(b)
 			default:
-				return nil, fmt.Errorf("параметр %q: ожидалось true/false, получено %v", p.Name, raw)
+				return nil, errors.New(i18n.T("trainrun.custom_engine.param_expected_bool_value", p.Name, raw))
 			}
 		default: // ParamString
 			switch v := raw.(type) {
 			case string:
 				if len(p.Options) > 0 && !containsString(p.Options, v) {
-					return nil, fmt.Errorf("параметр %q=%q: допустимо %s", p.Name, v, strings.Join(p.Options, "|"))
+					return nil, errors.New(i18n.T("trainrun.custom_engine.param_not_allowed", p.Name, v, strings.Join(p.Options, "|")))
 				}
 				out[p.Name] = v
 			case json.Number:
@@ -624,7 +625,7 @@ func resolveParams(specs []ParamSpec, body map[string]any) (map[string]string, e
 			case float64, int, int64:
 				out[p.Name] = fmt.Sprint(v)
 			default:
-				return nil, fmt.Errorf("параметр %q: ожидалась строка, получено %v", p.Name, raw)
+				return nil, errors.New(i18n.T("trainrun.custom_engine.param_expected_string", p.Name, raw))
 			}
 		}
 	}
@@ -685,7 +686,7 @@ func resolveModelPath(modelsDir, value string) (string, error) {
 		return "", nil
 	}
 	if strings.HasPrefix(value, "~") {
-		return "", fmt.Errorf("база %q: сокращение ~ не раскрывается, укажите путь внутри %s", value, modelsDir)
+		return "", errors.New(i18n.T("trainrun.custom_engine.base_tilde_unsupported", value, modelsDir))
 	}
 	root := filepath.Clean(modelsDir)
 
@@ -700,7 +701,7 @@ func resolveModelPath(modelsDir, value string) (string, error) {
 	if root != "" {
 		rel, err := filepath.Rel(root, local)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return "", fmt.Errorf("база %q вне каталога моделей (%s): путь наружу не разрешён", value, root)
+			return "", errors.New(i18n.T("trainrun.custom_engine.base_outside_models", value, root))
 		}
 	}
 	if !explicitPath {
@@ -713,12 +714,12 @@ func resolveModelPath(modelsDir, value string) (string, error) {
 	}
 	if explicitPath {
 		if info, err := os.Stat(local); err != nil || !info.IsDir() {
-			return "", fmt.Errorf("каталог базы %q не найден в %s", value, root)
+			return "", errors.New(i18n.T("trainrun.custom_engine.base_dir_not_found", value, root))
 		}
 		return local, nil
 	}
 	if info, err := os.Stat(local); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("каталог базы %q не найден в %s", value, root)
+		return "", errors.New(i18n.T("trainrun.custom_engine.base_dir_not_found", value, root))
 	}
 	return local, nil
 }
@@ -738,7 +739,7 @@ func checkPythonPackages(s Settings, packages []string) error {
 	}
 	code += "sys.exit(2 if missing else 0)\n"
 	if err := runPythonCheck(python, code); err != nil {
-		return fmt.Errorf("нет python-пакетов движка (%s): %v", strings.Join(packages, ", "), err)
+		return errors.New(i18n.T("trainrun.custom_engine.python_packages_missing", strings.Join(packages, ", "), err))
 	}
 	return nil
 }
@@ -854,10 +855,10 @@ func canonicalManifest(raw []byte) []byte {
 // показал бы движок, который не запускается.
 func SaveCustomManifest(dir string, m EngineManifest, s Settings) (string, error) {
 	if strings.TrimSpace(dir) == "" {
-		return "", errors.New("каталог своих движков не настроен (TRAINER_ENGINES_DIR)")
+		return "", errors.New(i18n.T("trainrun.custom_engine.engines_dir_not_configured_env"))
 	}
 	if problems := ValidateManifest(m, s); len(problems) > 0 {
-		return "", fmt.Errorf("манифест невалиден:\n  - %s", strings.Join(problems, "\n  - "))
+		return "", errors.New(i18n.T("trainrun.custom_engine.manifest_invalid", strings.Join(problems, "\n  - ")))
 	}
 	engineDir := filepath.Join(dir, m.ID)
 	// Скрипт проверяется ДО записи манифеста: манифест, ссылающийся на
@@ -865,11 +866,11 @@ func SaveCustomManifest(dir string, m EngineManifest, s Settings) (string, error
 	// витрине, который не запускается. Лучше отказать сейчас.
 	if script := strings.TrimSpace(m.Requires.Script); script != "" {
 		if _, err := os.Stat(filepath.Join(engineDir, filepath.FromSlash(script))); err != nil {
-			return "", fmt.Errorf("скрипт %q не найден в каталоге движка %s: положите его рядом с %s", script, engineDir, ManifestName)
+			return "", errors.New(i18n.T("trainrun.custom_engine.manifest_script_not_found", script, engineDir, ManifestName))
 		}
 	}
 	if err := os.MkdirAll(engineDir, 0o755); err != nil {
-		return "", fmt.Errorf("каталог движка: %w", err)
+		return "", fmt.Errorf("%s: %w", i18n.T("trainrun.custom_engine.engine_dir_failed"), err)
 	}
 	raw, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -878,12 +879,12 @@ func SaveCustomManifest(dir string, m EngineManifest, s Settings) (string, error
 	raw = append(raw, '\n')
 	tmp := filepath.Join(engineDir, ManifestName+".tmp")
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
-		return "", fmt.Errorf("запись манифеста: %w", err)
+		return "", fmt.Errorf("%s: %w", i18n.T("trainrun.custom_engine.manifest_write_failed"), err)
 	}
 	final := filepath.Join(engineDir, ManifestName)
 	if err := os.Rename(tmp, final); err != nil {
 		_ = os.Remove(tmp)
-		return "", fmt.Errorf("переименование манифеста: %w", err)
+		return "", fmt.Errorf("%s: %w", i18n.T("trainrun.custom_engine.manifest_rename_failed"), err)
 	}
 	return manifestHash(m), nil
 }
@@ -891,14 +892,14 @@ func SaveCustomManifest(dir string, m EngineManifest, s Settings) (string, error
 // DeleteCustomEngine удаляет каталог своего движка.
 func DeleteCustomEngine(dir, id string) error {
 	if !customIDPattern.MatchString(id) {
-		return fmt.Errorf("id %q недопустим", id)
+		return errors.New(i18n.T("trainrun.custom_engine.id_invalid", id))
 	}
 	if strings.TrimSpace(dir) == "" {
-		return errors.New("каталог своих движков не настроен")
+		return errors.New(i18n.T("trainrun.custom_engine.engines_dir_not_configured"))
 	}
 	target := filepath.Join(dir, id)
 	if _, err := os.Stat(filepath.Join(target, ManifestName)); err != nil {
-		return fmt.Errorf("свой движок %q не найден: %v", id, err)
+		return errors.New(i18n.T("trainrun.custom_engine.custom_engine_not_found", id, err))
 	}
 	return os.RemoveAll(target)
 }

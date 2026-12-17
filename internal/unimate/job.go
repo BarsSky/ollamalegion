@@ -21,6 +21,7 @@ import (
 
 	"ollama-loadbalancer/internal/genapi"
 	"ollama-loadbalancer/internal/genjob"
+	"ollama-loadbalancer/internal/i18n"
 )
 
 const (
@@ -139,18 +140,18 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 		if assets == nil {
 			return genapi.Spec{}, &genapi.RefuseError{Refusal: genapi.Refusal{
 				Status: http.StatusServiceUnavailable, Code: "assets_unavailable",
-				Message: "хранилище ригов недоступно",
+				Message: i18n.T("unimate.job.assets_unavailable"),
 			}}
 		}
 		// --- prompt: обязателен, не логируется ---------------------------
 		prompt, _ := body["prompt"].(string)
 		prompt = strings.TrimSpace(prompt)
 		if prompt == "" {
-			return genapi.Spec{}, refusal(400, "prompt_required", "нужен непустой prompt")
+			return genapi.Spec{}, refusal(400, "prompt_required", i18n.T("unimate.job.prompt_required"))
 		}
 		if utf8.RuneCountInString(prompt) > promptMax {
 			return genapi.Spec{}, refusal(400, "prompt_too_long",
-				fmt.Sprintf("prompt длиннее %d символов", promptMax))
+				i18n.T("unimate.job.prompt_too_long", promptMax))
 		}
 
 		nested := map[string]any{}
@@ -166,7 +167,7 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 		}
 		if reps < 1 || reps > DefaultMaxRepetitions {
 			return genapi.Spec{}, refusal(400, "bad_num_repetitions",
-				fmt.Sprintf("numRepetitions должен быть 1…%d", DefaultMaxRepetitions))
+				i18n.T("unimate.job.repetitions_range", DefaultMaxRepetitions))
 		}
 		seed, err := int64Option(body, nested, "seed", defaultSeed)
 		if err != nil {
@@ -177,12 +178,12 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 			return genapi.Spec{}, refusal(400, "bad_cfg_scale", err.Error())
 		}
 		if cfgScale < 1 || cfgScale > 10 {
-			return genapi.Spec{}, refusal(400, "bad_cfg_scale", "cfgScale должен быть в диапазоне 1…10")
+			return genapi.Spec{}, refusal(400, "bad_cfg_scale", i18n.T("unimate.job.cfg_scale_range"))
 		}
 		formatName, needed, ok := NormalizeRequestFormat(stringField(body, "format"))
 		if !ok {
 			return genapi.Spec{}, refusal(400, "bad_format",
-				fmt.Sprintf("формат %q не поддержан (glb или glb+fbx)", stringField(body, "format")))
+				i18n.T("unimate.job.bad_format", stringField(body, "format")))
 		}
 
 		// --- выбор движка и модели ---------------------------------------
@@ -204,13 +205,13 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 			if !st.Ready {
 				reason := st.Reason
 				if reason == "" {
-					reason = "файлы весов отсутствуют"
+					reason = i18n.T("unimate.job.weights_missing_files")
 				}
 				return genapi.Spec{}, &genapi.RefuseError{Refusal: genapi.Refusal{
 					Status:  http.StatusServiceUnavailable,
 					Code:    "model_not_installed",
-					Message: fmt.Sprintf("веса модели %s не установлены: %s", model.ID, reason),
-					Hint:    "положите чекпойнт в том весов (" + st.Dir + ") и повторите задание",
+					Message: i18n.T("unimate.job.weights_not_installed", model.ID, reason),
+					Hint:    i18n.T("unimate.job.weights_hint", st.Dir),
 					Fields: map[string]any{
 						"engine": engine.ID(), "model": model.ID, "dir": st.Dir,
 						"missing": st.Missing, "installedBytes": st.InstalledBytes, "totalBytes": st.TotalBytes,
@@ -222,7 +223,7 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 		// --- актив --------------------------------------------------------
 		assetID := strings.TrimSpace(stringField(body, "assetId"))
 		if assetID == "" {
-			return genapi.Spec{}, refusal(400, "asset_required", "нужен assetId")
+			return genapi.Spec{}, refusal(400, "asset_required", i18n.T("unimate.job.asset_required"))
 		}
 		asset, ok := assets.Get(assetID)
 		if !ok {
@@ -232,7 +233,7 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 			}
 			return genapi.Spec{}, &genapi.RefuseError{Refusal: genapi.Refusal{
 				Status: http.StatusBadRequest, Code: "asset_not_found",
-				Message: "актив " + assetID + " не найден",
+				Message: i18n.T("unimate.job.asset_not_found", assetID),
 				Fields:  map[string]any{"available": avail},
 			}}
 		}
@@ -240,14 +241,14 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 		if asset.Status != AssetPreprocessed {
 			if !autoPre || (asset.Status != AssetUploaded && asset.Status != AssetFailed) {
 				code := "asset_not_preprocessed"
-				msg := fmt.Sprintf("актив %s не размечен (status=%s); выполните POST /api/unimate/assets/%s/preprocess", assetID, asset.Status, assetID)
+				msg := i18n.T("unimate.job.asset_not_preprocessed", assetID, asset.Status, assetID)
 				if asset.Status == AssetPreprocessing {
 					code = "asset_busy"
-					msg = fmt.Sprintf("актив %s сейчас размечается; повторите позже", assetID)
+					msg = i18n.T("unimate.job.asset_preprocessing", assetID)
 				}
 				return genapi.Spec{}, &genapi.RefuseError{Refusal: genapi.Refusal{
 					Status: http.StatusConflict, Code: code, Message: msg,
-					Hint:   "разметьте риг кнопкой «Разметить» или передайте autoPreprocess:true",
+					Hint:   i18n.T("unimate.job.preprocess_hint"),
 					Fields: map[string]any{"assetId": assetID, "assetStatus": asset.Status},
 				}}
 			}
@@ -294,7 +295,7 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 					// перечитываем его перед запуском.
 					cur, ok := assets.Get(assetID)
 					if !ok {
-						return nil, newError("asset_not_found", "актив "+assetID+" удалён после постановки задания")
+						return nil, newError("asset_not_found", i18n.T("unimate.job.asset_deleted", assetID))
 					}
 					if cur.Status != AssetPreprocessed {
 						if autoPre {
@@ -310,23 +311,23 @@ func (r *Registry) Factory(assets *AssetStore, promptMax int) genapi.Factory {
 								if cur2.Error != nil && cur2.Error.Code != "" {
 									code = cur2.Error.Code
 								}
-								return nil, newError(code, "автоматическая разметка актива не удалась: "+err.Error())
+								return nil, newError(code, i18n.T("unimate.job.auto_preprocess_failed", err.Error()))
 							}
 							cur, _ = assets.Get(assetID)
 							if cur.Status != AssetPreprocessed {
-								return nil, newError("preprocess_failed", "актив не размечен после автоматической разметки")
+								return nil, newError("preprocess_failed", i18n.T("unimate.job.asset_still_not_preprocessed"))
 							}
 							p.Set(15, "sampling")
 						} else {
-							return nil, newError("asset_changed", fmt.Sprintf(
-								"актив %s изменился после постановки задания (status=%s); разместите его заново", assetID, cur.Status))
+							return nil, newError("asset_changed", i18n.T(
+								"unimate.job.asset_changed", assetID, cur.Status))
 						}
 					} else {
 						p.Set(5, "sampling")
 					}
 					outDir := filepath.Join(r.opts.ArtifactsDir, job.ID)
 					if err := os.MkdirAll(outDir, 0o755); err != nil {
-						return nil, newError("export_failed", "каталог артефактов: "+err.Error())
+						return nil, newError("export_failed", i18n.T("unimate.job.artifacts_dir_failed", err.Error()))
 					}
 					req := Request{
 						JobID:          job.ID,
@@ -365,7 +366,7 @@ func validateArtifacts(outDir string, needed []string, arts []genjob.Artifact) (
 	out := make([]genjob.Artifact, 0, len(arts))
 	for _, a := range arts {
 		if a.Name == "" || strings.ContainsAny(a.Name, `/\`) || strings.Contains(a.Name, "..") {
-			return nil, newError("artifact_contract_violation", "недопустимое имя артефакта")
+			return nil, newError("artifact_contract_violation", i18n.T("unimate.job.bad_artifact_name"))
 		}
 		path := a.Path
 		if path == "" {
@@ -374,11 +375,11 @@ func validateArtifacts(outDir string, needed []string, arts []genjob.Artifact) (
 		// Файл обязан лежать в каталоге задания (без обхода через ..).
 		cleanOut := filepath.Clean(outDir) + string(filepath.Separator)
 		if !strings.HasPrefix(filepath.Clean(path)+string(filepath.Separator), cleanOut) {
-			return nil, newError("artifact_contract_violation", "артефакт вне каталога задания")
+			return nil, newError("artifact_contract_violation", i18n.T("unimate.job.artifact_outside_job_dir"))
 		}
 		st, err := os.Stat(path)
 		if err != nil || st.IsDir() {
-			return nil, newError("artifact_contract_violation", fmt.Sprintf("артефакт %s не найден на диске", a.Name))
+			return nil, newError("artifact_contract_violation", i18n.T("unimate.job.artifact_missing", a.Name))
 		}
 		a.Path = path
 		a.Size = st.Size()
@@ -392,11 +393,11 @@ func validateArtifacts(outDir string, needed []string, arts []genjob.Artifact) (
 	}
 	for _, f := range needed {
 		if counts[f] == 0 {
-			return nil, newError("artifact_contract_violation", fmt.Sprintf("движок не создал обязательный артефакт формата %s", f))
+			return nil, newError("artifact_contract_violation", i18n.T("unimate.job.required_artifact_missing", f))
 		}
 	}
 	if counts["png"] == 0 {
-		return nil, newError("artifact_contract_violation", "движок не создал PNG-превью")
+		return nil, newError("artifact_contract_violation", i18n.T("unimate.job.png_preview_missing"))
 	}
 	for _, a := range out {
 		if a.Format != "glb" {
@@ -453,12 +454,12 @@ func intOption(body, nested map[string]any, key string, def int) (int, error) {
 	case json.Number:
 		n, err := v.Int64()
 		if err != nil {
-			return 0, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 		}
 		return int(n), nil
 	case float64:
 		if v != float64(int64(v)) {
-			return 0, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 		}
 		return int(v), nil
 	case int:
@@ -468,11 +469,11 @@ func intOption(body, nested map[string]any, key string, def int) (int, error) {
 	case string:
 		var n int
 		if _, err := fmt.Sscanf(strings.TrimSpace(v), "%d", &n); err != nil {
-			return 0, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 		}
 		return n, nil
 	}
-	return 0, fmt.Errorf("%s должен быть целым числом", key)
+	return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 }
 
 func int64Option(body, nested map[string]any, key string, def int64) (int64, error) {
@@ -484,12 +485,12 @@ func int64Option(body, nested map[string]any, key string, def int64) (int64, err
 	case json.Number:
 		n, err := v.Int64()
 		if err != nil {
-			return 0, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 		}
 		return n, nil
 	case float64:
 		if v != float64(int64(v)) {
-			return 0, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 		}
 		return int64(v), nil
 	case int:
@@ -499,11 +500,11 @@ func int64Option(body, nested map[string]any, key string, def int64) (int64, err
 	case string:
 		var n int64
 		if _, err := fmt.Sscanf(strings.TrimSpace(v), "%d", &n); err != nil {
-			return 0, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 		}
 		return n, nil
 	}
-	return 0, fmt.Errorf("%s должен быть целым числом", key)
+	return 0, fmt.Errorf("%s", i18n.T("unimate.job.int_required", key))
 }
 
 func floatOption(body, nested map[string]any, key string, def float64) (float64, error) {
@@ -515,7 +516,7 @@ func floatOption(body, nested map[string]any, key string, def float64) (float64,
 	case json.Number:
 		f, err := v.Float64()
 		if err != nil {
-			return 0, fmt.Errorf("%s должен быть числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.number_required", key))
 		}
 		return f, nil
 	case float64:
@@ -527,9 +528,9 @@ func floatOption(body, nested map[string]any, key string, def float64) (float64,
 	case string:
 		var f float64
 		if _, err := fmt.Sscanf(strings.TrimSpace(v), "%f", &f); err != nil {
-			return 0, fmt.Errorf("%s должен быть числом", key)
+			return 0, fmt.Errorf("%s", i18n.T("unimate.job.number_required", key))
 		}
 		return f, nil
 	}
-	return 0, fmt.Errorf("%s должен быть числом", key)
+	return 0, fmt.Errorf("%s", i18n.T("unimate.job.number_required", key))
 }

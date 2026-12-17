@@ -30,6 +30,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"ollama-loadbalancer/internal/i18n"
 )
 
 // HFHost по умолчанию. Переопределяется TRAINER_HF_URL (зеркало в закрытой сети
@@ -89,7 +91,7 @@ func HFConfigFromEnv(get func(string) string) HFConfig {
 func SearchHFDatasets(ctx context.Context, cfg HFConfig, query string, limit int, client *http.Client) ([]HFDataset, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
-		return nil, errors.New("пустой запрос: укажите тему, например «russian instructions» или «medical qa»")
+		return nil, errors.New(i18n.T("trainrun.hf_datasets.empty_query"))
 	}
 	if limit <= 0 || limit > 50 {
 		limit = 20
@@ -111,7 +113,7 @@ func SearchHFDatasets(ctx context.Context, cfg HFConfig, query string, limit int
 		Tags       []string `json:"tags"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("ответ хаба не разобран: %v", err)
+		return nil, errors.New(i18n.T("trainrun.hf_datasets.search_response_parse_failed", err))
 	}
 	out := make([]HFDataset, 0, len(raw))
 	for _, r := range raw {
@@ -139,10 +141,10 @@ func SearchHFDatasets(ctx context.Context, cfg HFConfig, query string, limit int
 func ListHFFiles(ctx context.Context, cfg HFConfig, repo string, client *http.Client) ([]HFFile, error) {
 	repo = strings.TrimSpace(repo)
 	if repo == "" {
-		return nil, errors.New("не указан репозиторий")
+		return nil, errors.New(i18n.T("trainrun.hf_datasets.repo_required"))
 	}
 	if !validRepoName(repo) {
-		return nil, fmt.Errorf("имя репозитория %q не похоже на «owner/name»", repo)
+		return nil, errors.New(i18n.T("trainrun.hf_datasets.repo_name_invalid", repo))
 	}
 	if client == nil {
 		client = &http.Client{Timeout: hfSearchTimeout}
@@ -157,7 +159,7 @@ func ListHFFiles(ctx context.Context, cfg HFConfig, repo string, client *http.Cl
 		} `json:"siblings"`
 	}
 	if err := json.Unmarshal(body, &meta); err != nil {
-		return nil, fmt.Errorf("описание репозитория не разобрано: %v", err)
+		return nil, errors.New(i18n.T("trainrun.hf_datasets.repo_meta_parse_failed", err))
 	}
 	out := make([]HFFile, 0, len(meta.Siblings))
 	for _, s := range meta.Siblings {
@@ -200,18 +202,18 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 	repo = strings.TrimSpace(repo)
 	file = strings.TrimSpace(file)
 	if !validRepoName(repo) {
-		return "", 0, fmt.Errorf("имя репозитория %q не похоже на «owner/name»", repo)
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.repo_name_invalid", repo))
 	}
 	if file == "" {
-		return "", 0, errors.New("не указан файл внутри репозитория")
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.file_required"))
 	}
 	// Файл тоже чужой: только относительный путь внутри репозитория.
 	if filepath.IsAbs(file) || strings.Contains(file, "..") {
-		return "", 0, fmt.Errorf("недопустимый путь файла %q", file)
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.file_path_invalid", file))
 	}
 	ext := strings.ToLower(filepath.Ext(file))
 	if ext != ".jsonl" && ext != ".json" && ext != ".parquet" {
-		return "", 0, fmt.Errorf("файл %q: поддерживаются .jsonl, .json и .parquet (CSV конвертируйте заранее)", file)
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.file_ext_unsupported", file))
 	}
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", 0, err
@@ -233,10 +235,10 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return "", 0, fmt.Errorf("хаб требует токен (приватный или лимитированный репозиторий): задайте TRAINER_HF_TOKEN")
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.auth_token_required"))
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", 0, fmt.Errorf("хаб ответил %d на %s", resp.StatusCode, u)
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.hub_status_on_url", resp.StatusCode, u))
 	}
 
 	name := safeDatasetName(repo, file)
@@ -250,7 +252,7 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 	}
 	if rel, relErr := filepath.Rel(filepath.Clean(destDir), dest); relErr != nil ||
 		rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", 0, fmt.Errorf("имя файла %q выходит за каталог датасетов", name)
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.file_name_outside", name))
 	}
 
 	tmp, err := os.CreateTemp(destDir, ".hf-*.part")
@@ -269,11 +271,11 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 	}
 	if written > maxPullBytes {
 		_ = os.Remove(tmpName)
-		return "", 0, fmt.Errorf("файл больше %s: скачайте его на том вручную", humanBytes(maxPullBytes))
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.file_too_large", humanBytes(maxPullBytes)))
 	}
 	if written == 0 {
 		_ = os.Remove(tmpName)
-		return "", 0, errors.New("хаб отдал пустой файл")
+		return "", 0, errors.New(i18n.T("trainrun.hf_datasets.empty_file"))
 	}
 	if err := os.Rename(tmpName, dest); err != nil {
 		_ = os.Remove(tmpName)
@@ -289,7 +291,7 @@ func PullHFDatasetFile(ctx context.Context, cfg HFConfig, repo, file, destDir st
 		_ = os.Remove(dest)
 		info, statErr := os.Stat(jsonlDest)
 		if statErr != nil {
-			return "", 0, fmt.Errorf("конвертер не создал jsonl: %v", statErr)
+			return "", 0, errors.New(i18n.T("trainrun.hf_datasets.converter_no_jsonl", statErr))
 		}
 		return name, info.Size(), nil
 	}
@@ -314,7 +316,7 @@ func hfGet(ctx context.Context, cfg HFConfig, client *http.Client, u string) ([]
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("хаб ответил %d: %s", resp.StatusCode, u)
+		return nil, errors.New(i18n.T("trainrun.hf_datasets.hub_status", resp.StatusCode, u))
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 }
@@ -324,9 +326,9 @@ func friendlyHFError(err error) error {
 	msg := strings.ToLower(err.Error())
 	switch {
 	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "timeout"):
-		return fmt.Errorf("хаб не ответил вовремя (%v): проверьте сеть контейнера тренера и TRAINER_HF_URL", err)
+		return errors.New(i18n.T("trainrun.hf_datasets.hub_timeout", err))
 	case strings.Contains(msg, "no such host"):
-		return fmt.Errorf("DNS хаба не разрешается из контейнера тренера: задайте TRAINER_HF_URL с доступным зеркалом")
+		return errors.New(i18n.T("trainrun.hf_datasets.hub_dns_failed"))
 	default:
 		return err
 	}

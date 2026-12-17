@@ -20,11 +20,14 @@ package trainrun
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"ollama-loadbalancer/internal/i18n"
 )
 
 // Форматы датасета, которые понимает sft_qlora.py.
@@ -177,7 +180,7 @@ func inspectDataset(path string) (DatasetInfo, error) {
 func classifyExample(line string) (format, text string, err error) {
 	var rec map[string]any
 	if err := json.Unmarshal([]byte(line), &rec); err != nil {
-		return "", "", fmt.Errorf("не JSON: %v", err)
+		return "", "", errors.New(i18n.T("trainrun.datasets.not_json", err))
 	}
 	if msgs, ok := rec["messages"].([]any); ok && len(msgs) > 0 {
 		parts := make([]string, 0, len(msgs))
@@ -194,7 +197,7 @@ func classifyExample(line string) (format, text string, err error) {
 			parts = append(parts, role+": "+content)
 		}
 		if len(parts) == 0 {
-			return "", "", fmt.Errorf("messages без содержания (все content пустые)")
+			return "", "", errors.New(i18n.T("trainrun.datasets.messages_empty"))
 		}
 		return DatasetFormatMessages, strings.Join(parts, "\n"), nil
 	}
@@ -207,7 +210,7 @@ func classifyExample(line string) (format, text string, err error) {
 			chosen, _ := rec["chosen"].(string)
 			rejected, _ := rec["rejected"].(string)
 			if strings.TrimSpace(chosen) == "" || strings.TrimSpace(rejected) == "" {
-				return "", "", fmt.Errorf("preference: пустой chosen или rejected")
+				return "", "", errors.New(i18n.T("trainrun.datasets.preference_empty"))
 			}
 			text := "user: " + p + "\nchosen: " + chosen + "\nrejected: " + rejected
 			return DatasetFormatPreference, text, nil
@@ -216,7 +219,7 @@ func classifyExample(line string) (format, text string, err error) {
 	if anchor, ok := rec["anchor"].(string); ok {
 		if positive, ok2 := rec["positive"].(string); ok2 {
 			if strings.TrimSpace(anchor) == "" || strings.TrimSpace(positive) == "" {
-				return "", "", fmt.Errorf("pairs: пустой anchor или positive")
+				return "", "", errors.New(i18n.T("trainrun.datasets.pairs_empty"))
 			}
 			text := "anchor: " + anchor + "\npositive: " + positive
 			if negative, ok3 := rec["negative"].(string); ok3 && strings.TrimSpace(negative) != "" {
@@ -228,7 +231,7 @@ func classifyExample(line string) (format, text string, err error) {
 	if text, ok := rec["text"].(string); ok {
 		if label, ok2 := rec["label"]; ok2 {
 			if strings.TrimSpace(text) == "" {
-				return "", "", fmt.Errorf("classified: пустой text")
+				return "", "", errors.New(i18n.T("trainrun.datasets.classified_empty"))
 			}
 			return DatasetFormatClassified, fmt.Sprintf("text: %s\nlabel: %v", text, label), nil
 		}
@@ -236,16 +239,16 @@ func classifyExample(line string) (format, text string, err error) {
 	if p, ok := rec["prompt"].(string); ok {
 		r, _ := rec["response"].(string)
 		if strings.TrimSpace(p) == "" {
-			return "", "", fmt.Errorf("prompt пустой")
+			return "", "", errors.New(i18n.T("trainrun.datasets.prompt_empty"))
 		}
 		if strings.TrimSpace(r) == "" {
-			return "", "", fmt.Errorf("response пустой (пример без ответа не учит ничему)")
+			return "", "", errors.New(i18n.T("trainrun.datasets.response_empty"))
 		}
 		return DatasetFormatPrompt, "user: " + p + "\nassistant: " + r, nil
 	}
 	if t, ok := rec["text"].(string); ok {
 		if strings.TrimSpace(t) == "" {
-			return "", "", fmt.Errorf("text пустой")
+			return "", "", errors.New(i18n.T("trainrun.datasets.text_empty"))
 		}
 		return DatasetFormatText, t, nil
 	}
@@ -256,7 +259,7 @@ func classifyExample(line string) (format, text string, err error) {
 	if instr, ok := rec["instruction"].(string); ok {
 		out, _ := rec["output"].(string)
 		if strings.TrimSpace(instr) == "" || strings.TrimSpace(out) == "" {
-			return "", "", fmt.Errorf("alpaca: пустой instruction или output")
+			return "", "", errors.New(i18n.T("trainrun.datasets.alpaca_empty"))
 		}
 		ctx, _ := rec["input"].(string)
 		text := "user: " + instr
@@ -290,7 +293,7 @@ func classifyExample(line string) (format, text string, err error) {
 			}
 		}
 		if answers == 0 {
-			return "", "", fmt.Errorf("sharegpt: нет ни одной реплики ассистента")
+			return "", "", errors.New(i18n.T("trainrun.datasets.sharegpt_no_assistant"))
 		}
 		return DatasetFormatShareGPT, strings.Join(parts, "\n"), nil
 	}
@@ -308,11 +311,11 @@ func classifyExample(line string) (format, text string, err error) {
 			parts = append(parts, role+": "+text)
 		}
 		if len(parts) < 2 {
-			return "", "", fmt.Errorf("dialogue: меньше двух непустых реплик")
+			return "", "", errors.New(i18n.T("trainrun.datasets.dialogue_too_short"))
 		}
 		return DatasetFormatDialogue, strings.Join(parts, "\n"), nil
 	}
-	return "", "", fmt.Errorf("нет ни messages, ни prompt+response, ни text, ни instruction/conversations/dialogue")
+	return "", "", errors.New(i18n.T("trainrun.datasets.unknown_format"))
 }
 
 // mergeFormat — формат файла. Смешивать форматы в одном датасете можно, но

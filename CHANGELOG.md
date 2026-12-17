@@ -90,6 +90,13 @@
   `downloads`/`hf`/`settings`/`reexport`) сохраняется в том же `UIState` и
   восстанавливается после F5; неизвестное значение откатывается на `about`.
   Тест: `webui/tests/gguf-detail-pane-ui-state-r909.test.js`.
+- Docs/i18n ворота: `verify-doc-pairs.py` — 0 новых проблем (добавлены
+  английские `unimate` и `worker-update-webui`, выровнены
+  `history-and-repetition` и `stand-performance-r892`, baseline уменьшен с 35
+  до 32 записей); `verify-docs-complete.py` — без новых пробелов. Бюджет
+  непереведённых логов/ошибок снижен с 586 до **463 / 471** переводами
+  trainrun, backend-bindings, mediaengine, reference и unimate-ошибок в новые
+  i18n-каталоги.
 - UI-подсказка pinned-профиля и документация приведены к новому правилу
   «request → pinned fallback → default → env» для auto-load.
 
@@ -105,13 +112,13 @@ HTTP 422 для `require_full_vram` и полную политику `on` на 3
 Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `b165dacd`
 зелёный (crash evidence, R499 env guard, Windows atomic-write flake fix,
 worker empty-output error propagation и изоляция admission-тестов от живого
-воркера). WebUI-набор — 198/198, browser-smoke, asset-проверка и
+воркера). WebUI-набор — 199/199, browser-smoke, asset-проверка и
 `git diff --check` — зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.5 + webui r909.6 + cppworker r909.3, commit `f1f6b891`/`9fc71569`/`7b013f8f`, 2026-12-17).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.5 + webui r909.7 + cppworker r909.3, commit `f1f6b891`/`5fb938f0`/`7b013f8f`, 2026-12-17).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.5`, `webui:r909.1` →
-  `r909.6`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.6`/`9fc71569`.
+  `r909.7`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.7`/`5fb938f0`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с

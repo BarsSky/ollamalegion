@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
 
@@ -103,7 +104,7 @@ func (s *Store) Load() bool {
 	}
 	data, missing, err := readFile(s.path)
 	if err != nil {
-		logger.Get().Warnw("reference: не удалось прочитать файл хранилища — работаем без данных",
+		logger.Get().Warnw(i18n.T("reference.store.read_failed"),
 			"path", s.path, "error", err)
 		return false
 	}
@@ -131,13 +132,13 @@ func readFile(path string) (data []byte, missing bool, err error) {
 func (s *Store) applyFile(data []byte) {
 	var doc Doc
 	if err := json.Unmarshal(data, &doc); err != nil {
-		logger.Get().Warnw("reference: файл хранилища не разобран — работаем без данных",
+		logger.Get().Warnw(i18n.T("reference.store.parse_failed"),
 			"path", s.path, "error", err)
 		return
 	}
 	if doc.Version != SchemaVersion {
 		// Как profiles_persistence.go:86-90: неизвестная версия — warn и НЕ читаем.
-		logger.Get().Warnw("reference: неизвестная версия файла хранилища — работаем без данных",
+		logger.Get().Warnw(i18n.T("reference.store.unknown_version"),
 			"path", s.path, "version", doc.Version, "expected", SchemaVersion)
 		return
 	}
@@ -163,17 +164,17 @@ func (s *Store) applyFile(data []byte) {
 		Templates:       templates,
 	}
 	s.mu.Unlock()
-	logger.Get().Infow("reference: файл хранилища загружен",
+	logger.Get().Infow(i18n.T("reference.store.loaded"),
 		"path", s.path,
 		"recommendations", len(doc.Recommendations),
 		"templates", len(templates),
 		"params_repaired", repaired)
 	if repaired > 0 {
 		if warn := s.persistWarningLocked(); warn != "" {
-			logger.Get().Warnw("reference: починенные params шаблонов остались только в памяти",
+			logger.Get().Warnw(i18n.T("reference.store.repaired_memory_only"),
 				"path", s.path, "repaired", repaired, "warning", warn)
 		} else {
-			logger.Get().Infow("reference: params шаблонов починены (массив → объект)",
+			logger.Get().Infow(i18n.T("reference.store.params_repaired"),
 				"path", s.path, "repaired", repaired)
 		}
 	}
@@ -248,11 +249,11 @@ func (s *Store) EnsureSeedTemplates() int {
 		return 0
 	}
 	if warn := s.persistWarningLocked(); warn != "" {
-		logger.Get().Warnw("reference: seed-шаблоны добавлены только в память",
+		logger.Get().Warnw(i18n.T("reference.store.seed_templates_memory_only"),
 			"path", s.path, "added", added, "warning", warn)
 		return added
 	}
-	logger.Get().Infow("reference: недостающие seed-шаблоны добавлены",
+	logger.Get().Infow(i18n.T("reference.store.seed_templates_added"),
 		"path", s.path, "added", added, "templates_total", len(s.doc.Templates))
 	return added
 }
@@ -268,11 +269,11 @@ func (s *Store) seed() bool {
 	if err != nil {
 		// Сид не сохранился — не падаем: записи живут в памяти до рестарта,
 		// оператор увидит warn в логе.
-		logger.Get().Warnw("reference: сид из доков не записан на диск",
+		logger.Get().Warnw(i18n.T("reference.store.seed_not_written"),
 			"path", s.path, "error", err)
 		return true
 	}
-	logger.Get().Infow("reference: однократный сид из docs/operations/model-tuning-reference.ru.md выполнен",
+	logger.Get().Infow(i18n.T("reference.store.seeded"),
 		"path", s.path,
 		"recommendations", len(doc.Recommendations),
 		"templates", len(doc.Templates))
@@ -485,9 +486,9 @@ func (s *Store) DeleteTemplate(id string) (bool, string) {
 // persistWarningLocked — запись на диск без отказа операции.
 func (s *Store) persistWarningLocked() string {
 	if err := s.saveLocked(); err != nil {
-		logger.Get().Warnw("reference: запись файла хранилища не удалась — изменение только в памяти",
+		logger.Get().Warnw(i18n.T("reference.store.persist_failed"),
 			"path", s.path, "error", err)
-		return "изменение сохранено в памяти, но файл " + s.path + " записать не удалось: " + err.Error()
+		return i18n.T("reference.store.persist_warning", s.path, err.Error())
 	}
 	return ""
 }

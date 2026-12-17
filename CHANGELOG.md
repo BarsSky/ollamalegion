@@ -35,6 +35,12 @@
   в `deployments/.env` включён `LB_POTENTIAL_PLACEMENT=soft` (безопасный
   тай-брейкер); переход на `on` оставлен явным решением оператора до
   закрытия расхождения калибровки Qwen3-4B ctx 1024.
+- R909: Windows-флейк атомарной записи конфигурации исправлен общим
+  `internal/fsutil.RenameReplace` (повтор rename с паузой, аварийное удаление
+  назначения вместо падения) для `image-resources`, `image-model-profiles` и
+  `profiles.json`; `CPPWORKER_CRASH_EVIDENCE_FILE` описан в env-документации.
+  Красные `TestImageResources_AllowToolLoadRoundTrip` и
+  `TestR499_EveryReadVarIsDocumented` закрыты.
 - UI-подсказка pinned-профиля и документация приведены к новому правилу
   «request → pinned fallback → default → env» для auto-load.
 

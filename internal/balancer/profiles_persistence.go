@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"ollama-loadbalancer/internal/fsutil"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
@@ -193,7 +194,7 @@ func (p *Proxy) SaveProfilesToFile() error {
 	if err := os.WriteFile(tmpPath, data, 0644); err != nil {
 		return fmt.Errorf("write tmp %s: %w", tmpPath, err)
 	}
-	if err := os.Rename(tmpPath, path); err != nil {
+	if err := fsutil.RenameReplace(tmpPath, path); err != nil {
 		// Cleanup tmp file
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("rename %s -> %s: %w", tmpPath, path, err)

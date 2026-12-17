@@ -110,7 +110,8 @@ Contract:
 - **Still pending:** Qwen4 35B is not present in the current model volumes
   (`D:\ollama-legion-models` has 8 files; the donor has 3, none is Qwen4), so
   Qwen4-specific layout and real Cline/OpenWebUI long-prompt runs remain open.
-  Also pending: forced layout degradation (409) and crash-log preservation.
+  Also pending: forced layout degradation (409). Crash evidence is implemented
+  and restart-verified (see stage 2).
 
 ## 5. R909 staged WebUI items
 
@@ -124,7 +125,10 @@ Contract:
 
 - Keep `go test -tags llama_stub ./...`, `node scripts/run-webui-tests.js
   --quiet`, browser-smoke and asset checks green.
-- Fix or document the Windows `TestProfilesPersistence_AtomicWrite` flake.
+- Windows atomic-write flakes fixed with `internal/fsutil.RenameReplace`
+  (image-resources, image-model-profiles, profiles.json), and the new
+  `CPPWORKER_CRASH_EVIDENCE_FILE` env var is documented for the R499 guard.
+  Targeted tests pass; full-suite rerun is the final gate.
 - Address the pre-existing documentation/i18n gates debt (five known
   doc-pair problems and the i18n budget 586/471) without adding new debt.
 - Update `CHANGELOG.md` and the staged rollout document after each stage.

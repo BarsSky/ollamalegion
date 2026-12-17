@@ -27,6 +27,7 @@ import (
 	"strings"
 	"sync"
 
+	"ollama-loadbalancer/internal/fsutil"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -244,7 +245,7 @@ func (s *ImageModelProfileStore) Save() error {
 	if err := os.WriteFile(tmp, data, 0644); err != nil {
 		return fmt.Errorf("write image model profiles temp %s: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := fsutil.RenameReplace(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("rename image model profiles %s: %w", path, err)
 	}

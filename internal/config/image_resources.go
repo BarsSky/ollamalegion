@@ -34,6 +34,7 @@ import (
 	"sync"
 	"time"
 
+	"ollama-loadbalancer/internal/fsutil"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
@@ -197,7 +198,7 @@ func (s *ImageResourcesStore) Save(in types.ImageResourceSettings) error {
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
 		return fmt.Errorf("write image resources temp %s: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, s.path); err != nil {
+	if err := fsutil.RenameReplace(tmp, s.path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("rename image resources %s: %w", s.path, err)
 	}

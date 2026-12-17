@@ -96,7 +96,9 @@
   до 32 записей); `verify-docs-complete.py` — без новых пробелов. Бюджет
   непереведённых логов/ошибок снижен с 586 до **463 / 471** переводами
   trainrun, backend-bindings, mediaengine, reference и unimate-ошибок в новые
-  i18n-каталоги.
+  i18n-каталоги. `check_docs_claims.py` — расхождений нет (README-индекс
+  указывает реальные `docs/webui/...` пути, Markdown-ссылки остались
+  относительными).
 - UI-подсказка pinned-профиля и документация приведены к новому правилу
   «request → pinned fallback → default → env» для auto-load.
 
@@ -109,14 +111,15 @@ request-driven/R659/on и полные
 `go test -tags llama_stub ./internal/cppbackend/ ./cmd/cppworker/ -count=1`
 после R909 — зелёные. Новые R909-тесты покрывают `PlanUnknown`/RPC fallback,
 HTTP 422 для `require_full_vram` и полную политику `on` на 3b/3c.
-Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `b165dacd`
-зелёный (crash evidence, R499 env guard, Windows atomic-write flake fix,
-worker empty-output error propagation и изоляция admission-тестов от живого
-воркера). WebUI-набор — 199/199, browser-smoke, asset-проверка и
-`git diff --check` — зелёные.
+Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `2cfe7a5f`
+зелёный (после перевода i18n-каталогов и правок документации; сюда входят
+crash evidence, R499 env guard, Windows atomic-write flake fix, worker
+empty-output error propagation, изоляция admission-тестов и UI-state).
+WebUI-набор — 199/199, browser-smoke, asset-проверка и `git diff --check` —
+зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.5 + webui r909.7 + cppworker r909.3, commit `f1f6b891`/`5fb938f0`/`7b013f8f`, 2026-12-17).**
-- Собраны и раскатаны `balancer:r909.1` → `r909.5`, `webui:r909.1` →
+**ЖИВАЯ ПРОВЕРКА (balancer r909.6 + webui r909.7 + cppworker r909.3, commit `2cfe7a5f`/`5fb938f0`/`7b013f8f`, 2026-12-18).**
+- Собраны и раскатаны `balancer:r909.1` → `r909.6`, `webui:r909.1` →
   `r909.7`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
   `/identity.json` отдаёт `r909.7`/`5fb938f0`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,

@@ -92,7 +92,7 @@ Contract:
 
 ## 4. Live stand and donor verification
 
-- **Deployed 2026-12-17:** images `balancer:r909.5` from commit `f1f6b891`,
+- **Deployed 2026-12-17:** images `balancer:r909.6` from commit `2cfe7a5f`,
   `webui:r909.7` from commit `5fb938f0`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
   `/identity.json` reports `r909.7` / `5fb938f0`. The stack carries R906.3 +
@@ -184,9 +184,10 @@ Contract:
   from 35 to 32 known entries). `verify-docs-complete.py` reports no new gaps.
   The untranslated log/error budget is now **463 / 471** (was 586), after
   moving the trainrun, backend-bindings, mediaengine, reference and
-  unimate-error messages into new i18n catalogs. `check_docs_claims.py` still
-  reports the pre-existing six README links that resolve under `docs/webui/`
-  and are outside this round's debt.
+  unimate-error messages into new i18n catalogs. `check_docs_claims.py` now
+  reports no discrepancies: the README index rows for `webui/image` and
+  `webui/monitor` point to the real `docs/webui/...` paths while the Markdown
+  links remain valid relative links.
 - Update `CHANGELOG.md` and the staged rollout document after each stage.
 
 ## 7. Follow-up backlog (operator note, 2026-12-17)

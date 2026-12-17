@@ -231,6 +231,6 @@
 | `releases/v1.0-rc2-release-notes.ru.md` | [RU](releases/v1.0-rc2-release-notes.ru.md) | [EN](releases/v1.0-rc2-release-notes.md) |
 | `releases/v1.0-smoke-checklist.md` | [RU](releases/v1.0-smoke-checklist.ru.md) | [EN](releases/v1.0-smoke-checklist.md) |
 | `releases/v1.0-smoke-checklist.ru.md` | [RU](releases/v1.0-smoke-checklist.ru.md) | [EN](releases/v1.0-smoke-checklist.md) |
-| `webui/image/share-bundle.md` | - | [EN](webui/image/share-bundle.md) |
-| `webui/image/test-help.md` | - | [EN](webui/image/test-help.md) |
-| `webui/monitor/fans.md` | - | [EN](webui/monitor/fans.md) |
+| `docs/webui/image/share-bundle.md` | - | [EN](webui/image/share-bundle.md) |
+| `docs/webui/image/test-help.md` | - | [EN](webui/image/test-help.md) |
+| `docs/webui/monitor/fans.md` | - | [EN](webui/monitor/fans.md) |

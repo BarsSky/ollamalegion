@@ -107,11 +107,14 @@ Contract:
   (first token EOG), the balancer currently turns the empty stream into
   `empty_upstream_stream` instead of an empty assistant message. Track as a
   separate follow-up.
-- **Still pending:** Qwen4 35B is not present in the current model volumes
-  (`D:\ollama-legion-models` has 8 files; the donor has 3, none is Qwen4), so
-  Qwen4-specific layout and real Cline/OpenWebUI long-prompt runs remain open.
-  Also pending: forced layout degradation (409). Crash evidence is implemented
-  and restart-verified (see stage 2).
+- **Qwen4:** per operator note, Qwen4 runs on the second stand, which is offline
+  and unreachable from this host. Qwen4-specific layout and real
+  Cline/OpenWebUI long-prompt runs are therefore explicitly deferred to that
+  stand; their absence from the local model volumes is expected. The local
+  r909.1/r909.3 stack verifies the same code paths with Qwen3-4B and RPC-backed
+  Qwen3.8-9B instead.
+- Remaining local item: forced layout degradation (409). Crash evidence is
+  implemented and restart-verified (see stage 2).
 
 ## 5. R909 staged WebUI items
 
@@ -132,3 +135,19 @@ Contract:
 - Address the pre-existing documentation/i18n gates debt (five known
   doc-pair problems and the i18n budget 586/471) without adding new debt.
 - Update `CHANGELOG.md` and the staged rollout document after each stage.
+
+## 7. Follow-up backlog (operator note, 2026-12-17)
+
+- **Host-centric grouping in WebUI/API.** Different worker types on one physical
+  host (e.g. cppworker and imageworker) are currently shown as separate machines;
+  the registry distinguishes backends by ID/agent, not by host. Add a host-level
+  view/grouping keyed by the real node (NodeAddr or equivalent) while keeping
+  per-worker-type cards and per-type potential evaluation.
+- **Consistent host resource telemetry.** Workers of different types on the same
+  host report different CPU/RAM/GPU usage in common/dashboard cards. Audit the
+  agent/worker collectors (cppworker, imageworker, sdworker/mediaworker) against
+  one host-level contract; do not use task-specific potential formulas as a
+  substitute for shared host facts. This can affect balancer scoring/placement
+  and needs an explicit source/age marker.
+- **Qwen4 live validation** stays on the second stand (offline from this host);
+  run the Qwen4/Cline/OpenWebUI acceptance there when it is back.

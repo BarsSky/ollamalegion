@@ -134,21 +134,23 @@ request-driven/R659/on и полные
 `go test -tags llama_stub ./internal/cppbackend/ ./cmd/cppworker/ -count=1`
 после R909 — зелёные. Новые R909-тесты покрывают `PlanUnknown`/RPC fallback,
 HTTP 422 для `require_full_vram` и полную политику `on` на 3b/3c.
-Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `6bb377a4`
+Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `ca03e444`
 зелёный (после перевода i18n-каталогов и правок документации; сюда входят
 crash evidence, R499 env guard, Windows atomic-write flake fix, worker
 empty-output error propagation, изоляция admission-тестов и UI-state).
 WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff --check` —
-зелёные. Первый полный прогон поймал известный флейк
-`TestLlamaModelLoadedConfirmsReplica_R81`; отдельный повтор теста и полный
-повторный прогон — зелёные.
+зелёные. В предыдущем прогоне на `6bb377a4` один раз проявился известный
+флейк `TestLlamaModelLoadedConfirmsReplica_R81`; отдельный повтор теста и
+текущий полный прогон — зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.7 + webui r909.11 + cppworker r909.3, commit `6bb377a4`/`6bb377a4`/`7b013f8f`, 2026-12-18).**
-- Собраны и раскатаны `balancer:r909.1` → `r909.7`, `webui:r909.1` →
-  `r909.11`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.11`/`6bb377a4`.
-- **Snapshot revision:** два последовательных `GET /api/v1/cluster` вернули
-  `snapshotRevision=1` и `2`; старый/равный снимок WebUI больше не применяет.
+**ЖИВАЯ ПРОВЕРКА (balancer r909.9 + webui r909.12 + cppworker r909.3, commit `ca03e444`/`a8481b5a`/`7b013f8f`, 2026-12-18).**
+- Собраны и раскатаны `balancer:r909.1` → `r909.9`, `webui:r909.1` →
+  `r909.12`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.12`/`a8481b5a`.
+- **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
+  вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
+  ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
+  `If-None-Match` и получил 304 (тело взято из ETag-кэша, `pageErrors=[]`).
 - **UIState после F5:** Playwright подтвердил, что раскрытый `#bmAdvanced`
   остаётся открытым (`sessionStorage` → `backendMerge.advanced` → reload),
   `gguf.detailPane=settings` восстанавливается в `GgufModule.state`, а

@@ -92,15 +92,16 @@ Contract:
 
 ## 4. Live stand and donor verification
 
-- **Deployed 2026-12-17:** images `balancer:r909.7` from commit `6bb377a4`,
-  `webui:r909.11` from commit `6bb377a4`, and `cppworker:gpu-r909.3` from commit
+- **Deployed 2026-12-17:** images `balancer:r909.9` from commit `ca03e444`,
+  `webui:r909.12` from commit `a8481b5a`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.11` / `6bb377a4`. The stack carries R906.3 +
+  `/identity.json` reports `r909.12` / `a8481b5a`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
   block and hot-settings drafts, cluster snapshot revision with stale-response
-  guard, visual thermal-host grouping and sessions WS invalidation.
+  guard and content ETag/If-None-Match, visual thermal-host grouping and
+  sessions WS invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a
@@ -186,9 +187,9 @@ Contract:
   Admission/image-lock test fixtures now stop the live llama.cpp poller and
   reset `RuntimeModelSlots`, so a real `max_slots=2` model on 127.0.0.1:18092
   cannot change test capacity. Full `go test -tags llama_stub -p 1 -count=1 ./...`
-  passes on `6bb377a4` (the first run hit the known
-  `TestLlamaModelLoadedConfirmsReplica_R81` flake; the isolated retry and the
-  full rerun are green).
+  passes on `ca03e444` (the previous run on `6bb377a4` hit the known
+  `TestLlamaModelLoadedConfirmsReplica_R81` flake once; the isolated retry and
+  the current full run are green).
 - Documentation/i18n gates: `verify-doc-pairs.py` now reports zero NEW
   PROBLEMS (added English `unimate` and `worker-update-webui`, reconciled
   `history-and-repetition` and `stand-performance-r892`, shrunk the baseline

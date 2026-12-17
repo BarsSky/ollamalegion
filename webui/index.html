@@ -3728,6 +3728,11 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/modules/renderers.js?v=R425"></script>
     <!-- R102 (2026-10-10, S6 плана 2026-10-07): окно «Объединение бэкендов».
          Модуль сам монтируется в #backendMergePanel на странице «Бэкенды». -->
+    <!-- R909 follow-up: общее UI-состояние legacy-страниц (вкладки/фильтры/
+         черновики), namespace ollamalegion.ui.v1. Должно идти ДО модулей,
+         которые читают его при загрузке: backend-merge.js и
+         gguf-renderer-state.js (defer-скрипты выполняются в порядке документа). -->
+    <script defer src="js/modules/ui-state.js?v=R909"></script>
     <script defer src="js/modules/backend-merge-html.js?v=R628"></script>
         <script defer src="js/modules/backend-merge.js?v=R425"></script>
     <!-- R774t (2026-11-26): интерактивный график кривой обдува. Vendored Chart.js 4
@@ -3847,9 +3852,6 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/modules/reference-page.js?v=R493"></script>
     <!-- R57.2 (2026-09-03): app-core.js provides theme/density/i18n/AutoTune/showToast
          via window.App namespace. MUST be loaded BEFORE app.js (app.js init() calls App.*). -->
-    <!-- R909 follow-up: общее UI-состояние legacy-страниц (вкладки/фильтры/
-         черновики), тот же namespace ollamalegion.ui.v1., что у modern-острова. -->
-    <script defer src="js/modules/ui-state.js?v=R909"></script>
     <script defer src="js/app-core.js?v=R425"></script>
     <!-- R57.3 (2026-09-03): app-listeners.js provides setup* functions (navigation,
          restart handler, WebSocket events, API events, logs tab navigation).

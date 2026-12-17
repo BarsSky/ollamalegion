@@ -83,5 +83,17 @@ check('UIState: подключён к фильтрам и активной вк�
     assert.ok(listeners.indexOf("setString('logs.tab'") > 0, 'app-listeners.js не сохраняет вкладку');
 });
 
+check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
+    const index = read('webui/index.html');
+    const uiScript = index.indexOf('js/modules/ui-state.js');
+    assert.ok(uiScript > 0, 'ui-state.js не подключён в index.html');
+    assert.strictEqual((index.match(/js\/modules\/ui-state\.js/g) || []).length, 1,
+        'ui-state.js должен быть подключён ровно один раз');
+    assert.ok(uiScript < index.indexOf('js/modules/backend-merge.js?v='),
+        'ui-state.js обязан грузиться до backend-merge.js (тот читает его при загрузке)');
+    assert.ok(uiScript < index.indexOf('js/modules/gguf-renderer-state.js?v='),
+        'ui-state.js обязан грузиться до gguf-renderer-state.js (тот читает его при загрузке)');
+});
+
 console.log('\nui-state R909: ' + passed + ' passed, ' + (process.exitCode ? 1 : 0) + ' failed');
 if (process.exitCode) process.exit(1);

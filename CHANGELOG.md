@@ -41,10 +41,11 @@
   `profiles.json`; `CPPWORKER_CRASH_EVIDENCE_FILE` описан в env-документации.
   Красные `TestImageResources_AllowToolLoadRoundTrip` и
   `TestR499_EveryReadVarIsDocumented` закрыты.
-- R909: завершение с `finish_reason=stop` без content (нулевой ответ модели,
-  EOG первым токеном) больше не превращается в `empty_upstream_stream`:
-  аккумулятор считает такой поток валидным пустым assistant-ответом. Поток без
-  `finish_reason` по-прежнему даёт R220-ошибку.
+- R909: при пустом выводе модели воркер присылает error-чанк
+  (`finish_reason=error` + `error="model produced an empty response..."`).
+  Балансер теперь сохраняет причину в `upstream_stream_error`, а не теряет её
+  и не отдаёт общий `empty_upstream_stream`; R220-контракт для потока без
+  error-чанка сохраняется.
 - UI-подсказка pinned-профиля и документация приведены к новому правилу
   «request → pinned fallback → default → env» для auto-load.
 

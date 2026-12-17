@@ -326,7 +326,7 @@ func (p *Proxy) proxyRequestOpenAIStreamAsNonStream(
 			"отдаём ошибку вместо пустого 200",
 			"backend", backendID, "model", accum.model)
 		keepalive.Stop()
-		_, _ = w.Write(accum.orEmptyUpstreamError(nil))
+		_, _ = w.Write(accum.orWorkerStreamError())
 		if flusher != nil {
 			flusher.Flush()
 		}
@@ -381,6 +381,7 @@ type openAIStreamAccumulator struct {
 	reasoning       strings.Builder
 	toolCalls       []map[string]interface{}
 	finishReason    string
+	streamError     string
 	usage           map[string]interface{}
 	id              string
 	object          string
@@ -402,6 +403,13 @@ func (a *openAIStreamAccumulator) addChunk(payload string) {
 	var chunk map[string]interface{}
 	if err := json.Unmarshal([]byte(payload), &chunk); err != nil {
 		return
+	}
+	// R909: воркер отдаёт explicit error-чанк при пустом выводе модели
+	// (finish_reason=error + error="..."). Раньше поле терялось, и клиент
+	// получал общий empty_upstream_stream без причины. Сохраняем текст, чтобы
+	// финальный empty-путь отдал его как upstream_stream_error.
+	if e, ok := chunk["error"].(string); ok && strings.TrimSpace(e) != "" {
+		a.streamError = e
 	}
 	if v, ok := chunk["id"].(string); ok && a.id == "" {
 		a.id = v
@@ -459,13 +467,11 @@ func (a *openAIStreamAccumulator) addChunk(payload string) {
 	}
 }
 
-// isEmpty — был ли поток совсем без данных (ни content, ни reasoning, ни
-// tool_calls, ни finish_reason). Такое состояние означает оборванный апстрим,
-// а не пустой ответ. R909: finish_reason=stop без текста — это валидный
-// zero-token ответ модели (например, EOG первым токеном), а не обрыв: его
-// нельзя превращать в empty_upstream_stream.
+// isEmpty — был ли поток без данных (ни content, ни reasoning, ни tool_calls).
+// Такое состояние означает оборванный апстрим либо explicit error-чанк, а не
+// обычный ответ. R220-контракт сохраняем: пустой поток не отдаём как 200.
 func (a *openAIStreamAccumulator) isEmpty() bool {
-	return a.content.Len() == 0 && a.reasoning.Len() == 0 && len(a.toolCalls) == 0 && a.finishReason == ""
+	return a.content.Len() == 0 && a.reasoning.Len() == 0 && len(a.toolCalls) == 0
 }
 
 // orEmptyUpstreamError — тело явной ошибки вместо пустого 200.
@@ -486,6 +492,23 @@ func (a *openAIStreamAccumulator) orEmptyUpstreamError(cause error) []byte {
 			"message": msg,
 			"type":    "upstream_error",
 			"code":    "empty_upstream_stream",
+		},
+	})
+	return body
+}
+
+// orWorkerStreamError — explicit error-чанк от воркера (например, пустой
+// вывод модели) без потери его текста. Если воркер причину не назвал,
+// возвращаем общий R220-ответ.
+func (a *openAIStreamAccumulator) orWorkerStreamError() []byte {
+	if a == nil || strings.TrimSpace(a.streamError) == "" {
+		return a.orEmptyUpstreamError(nil)
+	}
+	body, _ := json.Marshal(map[string]interface{}{
+		"error": map[string]interface{}{
+			"message": a.streamError,
+			"type":    "upstream_error",
+			"code":    "upstream_stream_error",
 		},
 	})
 	return body

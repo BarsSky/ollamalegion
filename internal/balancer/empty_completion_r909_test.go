@@ -4,33 +4,34 @@ package balancer
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
-// TestR909_EmptyCompletionWithFinishReasonIsValid — воркер может завершить
-// ответ нулём токенов (finish_reason=stop, EOG первым токеном). Это не обрыв
-// потока: балансер обязан вернуть пустой assistant-ответ, а не ошибку
-// empty_upstream_stream. R220-ошибка остаётся для потока без finish_reason.
-func TestR909_EmptyCompletionWithFinishReasonIsValid(t *testing.T) {
+// TestR909_WorkerStreamErrorIsPropagated — воркер при пустом выводе модели
+// присылает error-чанк (finish_reason=error + error="..."). Балансер обязан
+// сохранить причину в upstream_stream_error, а не отдавать общий
+// empty_upstream_stream или молчаливый finish_reason=error без текста.
+func TestR909_WorkerStreamErrorIsPropagated(t *testing.T) {
 	a := newOpenAIStreamAccumulator("m")
-	a.addChunk(`{"id":"cmpl-empty","choices":[{"index":0,"delta":{"role":"assistant"},"finish_reason":"stop"}]}`)
-	if a.isEmpty() {
-		t.Fatal("finish_reason=stop without content must not be treated as an empty upstream stream")
+	a.addChunk(`{"id":"cmpl-empty","choices":[{"index":0,"delta":{},"finish_reason":"error"}],"error":"model produced an empty response (EOG as first token)"}`)
+	if !a.isEmpty() {
+		t.Fatal("empty content with an error chunk must stay on the empty-stream error path")
 	}
 	var resp struct {
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-			Message      struct {
-				Role    string `json:"role"`
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
+		Error struct {
+			Code    string `json:"code"`
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
 	}
-	if err := json.Unmarshal(a.toNonStreamResponse(false), &resp); err != nil {
+	if err := json.Unmarshal(a.orWorkerStreamError(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if len(resp.Choices) != 1 || resp.Choices[0].FinishReason != "stop" ||
-		resp.Choices[0].Message.Role != "assistant" || resp.Choices[0].Message.Content != "" {
-		t.Fatalf("empty completion changed: %+v", resp)
+	if resp.Error.Code != "upstream_stream_error" || resp.Error.Type != "upstream_error" {
+		t.Fatalf("error envelope = %+v", resp.Error)
+	}
+	if !strings.Contains(resp.Error.Message, "model produced an empty response") {
+		t.Fatalf("worker reason lost: %q", resp.Error.Message)
 	}
 }

@@ -135,8 +135,8 @@ Contract:
   `CPPWORKER_CRASH_EVIDENCE_FILE` env var is documented for the R499 guard.
   Admission/image-lock test fixtures now stop the live llama.cpp poller and
   reset `RuntimeModelSlots`, so a real `max_slots=2` model on 127.0.0.1:18092
-  cannot change test capacity. Full-suite verification is repeated after the
-  empty-output and fixture fixes.
+  cannot change test capacity. Full `go test -tags llama_stub -p 1 -count=1 ./...`
+  passes on `b165dacd`.
 - Address the pre-existing documentation/i18n gates debt (five known
   doc-pair problems and the i18n budget 586/471) without adding new debt.
 - Update `CHANGELOG.md` and the staged rollout document after each stage.

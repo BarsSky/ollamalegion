@@ -35,8 +35,12 @@
 отказ не введён: остаётся legacy fallback с явным предупреждением.
 
 **ПРОВЕРЕНО.** `go test -tags llama_stub ./internal/layoutplan ./internal/cppbackend ./internal/memfit`
-— зелёный; сценарный бенчмарк — `violations=0`, `ratio_sum=1.0` на всех
-семи сценариях; Qwen4-подобный сценарий даёт `remote_ram_units=0`.
+— зелёный; полный `go test -tags llama_stub ./...` — зелёный; сценарный
+бенчмарк — `violations=0`, `ratio_sum=1.0` на всех семи сценариях;
+Qwen4-подобный сценарий даёт `remote_ram_units=0`. Добавлен сквозной тест
+`TestR9062_CheckVRAMBuildsTierPlanFromSplitGeometry`: split-GGUF
+`Qwen4-35B-A3B-UD-Q4_K_M` с типами `uint16/int8/int16`, `checkVRAMForModel`
+выставляет `TierPlanSet` и VRAM-first план без remote RAM.
 
 ## [Unreleased — R906.1: placementPolicy в профиле модели, 2026-12-17]
 

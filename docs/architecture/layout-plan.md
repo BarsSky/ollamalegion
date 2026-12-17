@@ -123,6 +123,20 @@ CPPWORKER_LAYOUT_PLAN=shadow
 CPPWORKER_LAYOUT_PLAN=off
 ```
 
+### A10 stand checklist
+
+1. Run cppworker with image `gpu-r906.2`; the default is `CPPWORKER_LAYOUT_PLAN=auto`.
+2. Load Qwen4 with the same profile (`parallel=2`, total context 262144).
+3. The worker log must contain `R906 layout plan` with `remote_ram_units=0`,
+   `ratio_sum=1`, and a `tensorSplit` where the GPU class receives the whole
+   plan. No `R906 geometry unavailable` warning should appear.
+4. In `/api/models`, local `CUDA0` must get more than 4 layers (the incident
+   archive had 4 local + 38 RPC), and free A10 VRAM must decrease by the
+   model/quantized-KV amount.
+5. If behavior diverges, set `CPPWORKER_LAYOUT_PLAN=shadow` and attach the
+   `R906 layout plan` / `R906 layout plan shadow` logs; shadow keeps the
+   layout unchanged and is safe for comparison.
+
 ## 6. Scenario test and benchmark
 
 `internal/layoutplan` needs no GPU. `scenarios_test.go` covers stands from one
@@ -158,9 +172,15 @@ Quality metrics from the current run (all scenarios: `ratio_sum=1.0`,
 | giant_shortage | partial_offload | 82 | 43 | 4 | 99.5% |
 
 Benchmark metrics: `vram_units`, `local_ram_units`, `remote_ram_units`,
-`vram_fill_pct`, `local_ram_fill_pct`, `remote_ram_fill_pct`, `ratio_sum`,
+`vram_fill_pct`, `local_ram_fill_pct`, `remote_ram_fill_pct`,
+`gpu_class_pct`, `remote_ram_class_pct`, `gpu_balance_err`, `ratio_sum`,
 `violations`. `ns/op` measures calculation cost only; layout quality is judged
 by the listed metrics, not by speed.
+
+The end-to-end test `TestR9062_CheckVRAMBuildsTierPlanFromSplitGeometry` covers
+a split-GGUF Qwen4 with `uint16/int8/int16` metadata through
+`checkVRAMForModel`: the plan must set `TierPlanSet` and stay VRAM-first with
+zero remote RAM.
 
 ## 7. Deliberately unchanged
 

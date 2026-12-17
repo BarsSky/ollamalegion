@@ -125,6 +125,20 @@ CPPWORKER_LAYOUT_PLAN=shadow
 CPPWORKER_LAYOUT_PLAN=off
 ```
 
+### Чек-лист стенда A10
+
+1. Запустить cppworker с образом `gpu-r906.2`; по умолчанию `CPPWORKER_LAYOUT_PLAN=auto`.
+2. Загрузить Qwen4 с тем же профилем (`parallel=2`, суммарное окно 262144).
+3. В логе воркера должны быть `R906 layout plan` с `remote_ram_units=0`,
+   `ratio_sum=1` и `tensorSplit`, где GPU-класс получает весь план.
+   Предупреждения `R906 geometry unavailable` быть не должно.
+4. В `/api/models` у загруженной модели локальный `CUDA0` должен получить
+   больше 4 слоёв (в аварийном архиве было 4 локальных + 38 RPC), а свободная
+   VRAM A10 — уменьшиться на величину модели/квантованного KV.
+5. Если поведение расходится, включить `CPPWORKER_LAYOUT_PLAN=shadow` и
+   приложить логи `R906 layout plan` / `R906 layout plan shadow` — shadow не
+   меняет раскладку и безопасен для сравнения.
+
 ## 6. Сценарный тест и бенчмарк
 
 `internal/layoutplan` не требует GPU. В `scenarios_test.go` собраны стенды от
@@ -160,9 +174,15 @@ go test ./internal/layoutplan -run '^$' -bench BenchmarkLayoutPlanScenarios -ben
 | giant_shortage | partial_offload | 82 | 43 | 4 | 99.5% |
 
 Метрики бенчмарка: `vram_units`, `local_ram_units`, `remote_ram_units`,
-`vram_fill_pct`, `local_ram_fill_pct`, `remote_ram_fill_pct`, `ratio_sum`,
+`vram_fill_pct`, `local_ram_fill_pct`, `remote_ram_fill_pct`,
+`gpu_class_pct`, `remote_ram_class_pct`, `gpu_balance_err`, `ratio_sum`,
 `violations`. Время `ns/op` — только стоимость расчёта; качество раскладки
 оценивается по перечисленным метрикам, а не по скорости.
+
+Сквозной тест `TestR9062_CheckVRAMBuildsTierPlanFromSplitGeometry` проверяет
+путь от split-GGUF Qwen4 с типами метаданных `uint16/int8/int16` до
+`checkVRAMForModel`: план обязан выставить `TierPlanSet` и VRAM-first без
+remote RAM.
 
 ## 7. Что намеренно не менялось
 

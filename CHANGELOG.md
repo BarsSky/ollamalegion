@@ -51,6 +51,13 @@
   Балансер теперь сохраняет причину в `upstream_stream_error`, а не теряет её
   и не отдаёт общий `empty_upstream_stream`; R220-контракт для потока без
   error-чанка сохраняется.
+- R909 (2): принудительная деградация RPC-раскладки проверена живьём на
+  r909.5/r909.3: после временного пустого master→donor binding (сам донор
+  оставался healthy) воркер построил capacity plan `source=local,
+  rpc_ready=false`, 9B auto-load с `parallel=2, num_ctx=32768` прошёл как
+  `partial_offload` (30 слоёв GPU, 4 CPU, `remote_layers=0`) и вернул
+  200/`Blue`; `409 capacity plan is no longer active` не возник. Binding
+  восстановлен, раскладка включилась обратно за 12 с.
 - R909 follow-up: раскрытая панель «Оценка» на странице «Бэкенды» теперь
   переживает автообновление и в legacy-fallback (когда `modern-ui.js` не
   загрузился). Legacy-ветка использует тот же ключ
@@ -110,6 +117,12 @@ worker empty-output error propagation и изоляция admission-тестов
   `r909-ui-state-check` и уровень `error`; записаны
   `ollamalegion.ui.v1.logs.tab` и `.logs.filters`; после F5 вкладка и оба
   поля восстановлены. WebUI r909.4; browser smoke зелёный.
+- **Форсированная деградация RPC:** временно очищена связка master→donor,
+  донор оставался healthy; capacity plan воркера — `source=local,
+  rpc_ready=false`; 9B auto-load (`parallel=2, num_ctx=32768`) — 200/`Blue`
+  за 109.9 с, `partial_offload` (30 GPU/4 CPU, `remote_layers=0`). Ошибки
+  `409 capacity plan is no longer active` нет. После восстановления binding
+  и выгрузки модели раскладка снова включилась (12 с); стенд чист.
 - Донор `cppworker-cyborg-bundled-agent` здоров (поднят на r906.1c): для
   Qwen3-4B он не понадобился, для 9B получил 15 слоёв. Qwen4 по сообщению
   оператора выносится на второй стенд (сейчас оффлайн и недоступен отсюда);

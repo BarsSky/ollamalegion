@@ -32,7 +32,7 @@ Contract:
 - Live OpenAI path verified on `r909.1`; R659/R876b cold-load paths are
   unit-tested; full Go suite and WebUI suite are green on `e9062ca0`.
 
-## 2. RPC layout / capacity-plan race (in progress)
+## 2. RPC layout / capacity-plan race (done)
 
 - Build the R900/R902 capacity plan only after `EnsureRPCLayout` has applied the
   current composition.
@@ -51,7 +51,18 @@ Contract:
   returned previous `llamaTail` with 100 lines, and the diagnostic bundle
   contained both `crash-evidence-current.json` and
   `crash-evidence-previous.json`.
-- Remaining: live force-degrade test with the donor active (409 race).
+- **Forced-degrade live (2026-12-17, balancer r909.5 / worker r909.3):** after
+  unloading Qwen3-4B, the master→donor binding was temporarily set to an
+  explicit empty donor list (donor process stayed healthy). The balancer layout
+  guard logged `раскладка выключена (самодостаточный режим)`; the worker
+  capacity plan was `source=local, rpc_ready=false`. A follow-up 9B auto-load
+  with `parallel=2, num_ctx=32768` returned HTTP 200/`Blue` (109.9 s), with
+  R906 `partial_offload`, `local_ram_units=4`, `remote_ram_units=0`, and R870
+  actual `local_layers=30, remote_layers=0, cpu_layers=4,
+  rpc_servers_requested=[]`; no `409 capacity plan is no longer active` was
+  present in the body or logs. The original binding was restored; after model
+  unload the donor was re-enabled in 12 s. Stand is clean (no model loaded,
+  binding restored).
 
 ## 3. R908 leftovers
 
@@ -122,6 +133,11 @@ Contract:
   `ollamalegion.ui.v1.logs.tab` / `.logs.filters`; after F5 all three were
   restored (`tabProxy/panelProxy=true`, input values intact). WebUI r909.4
   carries `window.UIState`; WebUI suite 198/198 and browser smoke are green.
+- **Forced RPC degradation:** empty master→donor binding (donor process kept
+  healthy) produced `capacity plan ... source=local, rpc_ready=false` and a
+  9B auto-load `partial_offload` with `remote_layers=0`; the request returned
+  200/`Blue` and no `409` occurred. Binding restored and layout re-enabled in
+  12 s; evidence in `artifacts/r909-forced-degrade-*`.
 - **Qwen4:** per operator note, Qwen4 runs on the second stand, which is offline
   and unreachable from this host. Qwen4-specific layout and real
   Cline/OpenWebUI long-prompt runs are therefore explicitly deferred to that

@@ -58,6 +58,11 @@
   redraw передаёт `expanded` в строку и её деталь. До исправления блокировка
   `modern-ui.js` воспроизводила схлопывание панели; после — панель остаётся
   открытой. Browser-smoke проверяет оба пути.
+- R909 follow-up: добавлен legacy-стор `window.UIState` с тем же namespace
+  `ollamalegion.ui.v1.`, что у modern-острова. Активная вкладка логов и
+  фильтры «Системных логов» (поиск/уровень) теперь переживают F5 и
+  автообновление; битый JSON и недоступный sessionStorage не ломают страницу.
+  Тест: `webui/tests/ui-state-r909.test.js`.
 - UI-подсказка pinned-профиля и документация приведены к новому правилу
   «request → pinned fallback → default → env» для auto-load.
 

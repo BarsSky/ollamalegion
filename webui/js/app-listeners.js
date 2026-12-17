@@ -365,21 +365,43 @@
     App.setupLogsTabNavigation = function() {
         const ctx = App.context;
         const Renderers = window.Renderers;
+
+        // R909 follow-up: выбранная вкладка логов — UI-состояние. Раньше после
+        // F5/перезахода она сбрасывалась на «Системные», хотя активный таб
+        // «Прокси» оператор уже выбрал. Храним через общий window.UIState.
+        function activateLogsTab(tab, persist) {
+            if (!tab) return;
+            document.querySelectorAll('.logs-tab').forEach(function(t) { t.classList.remove('active'); });
+            document.querySelectorAll('.logs-panel').forEach(function(p) { p.classList.remove('active'); });
+            tab.classList.add('active');
+            var tabName = tab.dataset.logsTab || 'system';
+            var panelName = 'logsPanel' + tabName.charAt(0).toUpperCase() + tabName.slice(1);
+            var panel = document.getElementById(panelName);
+            if (panel) panel.classList.add('active');
+            if (persist && window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString('logs.tab', tabName);
+            }
+            if (tabName === 'proxy') {
+                if (Renderers && typeof Renderers.proxyLogs === 'function' && ctx && ctx.data) {
+                    Renderers.proxyLogs(ctx.data.proxyLogs);
+                }
+            }
+        }
+
         document.querySelectorAll('.logs-tab').forEach(function(tab) {
             tab.addEventListener('click', function() {
-                document.querySelectorAll('.logs-tab').forEach(function(t) { t.classList.remove('active'); });
-                document.querySelectorAll('.logs-panel').forEach(function(p) { p.classList.remove('active'); });
-                this.classList.add('active');
-                var tabName = this.dataset.logsTab;
-                var panelName = 'logsPanel' + tabName.charAt(0).toUpperCase() + tabName.slice(1);
-                var panel = document.getElementById(panelName);
-                if (panel) panel.classList.add('active');
-                if (tabName === 'proxy') {
-                    if (Renderers && typeof Renderers.proxyLogs === 'function' && ctx && ctx.data) {
-                        Renderers.proxyLogs(ctx.data.proxyLogs);
-                    }
-                }
+                activateLogsTab(this, true);
             });
         });
+
+        var savedTab = 'system';
+        if (window.UIState && typeof window.UIState.getString === 'function') {
+            var stored = window.UIState.getString('logs.tab', 'system');
+            if (stored === 'system' || stored === 'proxy') savedTab = stored;
+        }
+        if (savedTab !== 'system' && typeof document.querySelector === 'function') {
+            var restored = document.querySelector('.logs-tab[data-logs-tab="' + savedTab + '"]');
+            if (restored) activateLogsTab(restored, false);
+        }
     };
 })();

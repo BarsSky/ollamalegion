@@ -32,6 +32,24 @@ const ui = (function () {
     let currentPage = 'dashboard';
     let dashboardRenderTimer = null;
 
+    // R909 follow-up: фильтры «Системных логов» — UI-состояние, а не серверные
+    // данные. Храним через общий window.UIState (тот же key namespace, что у
+    // modern-острова), чтобы поиск и уровень переживали F5 и автообновление.
+    function readLogUiFilters() {
+        if (!window.UIState || typeof window.UIState.getJSON !== 'function') return null;
+        var saved = window.UIState.getJSON('logs.filters', null);
+        return (saved && typeof saved === 'object') ? saved : null;
+    }
+
+    function saveLogUiFilters() {
+        if (!window.UIState || typeof window.UIState.setJSON !== 'function') return;
+        var f = window.logFilters || {};
+        window.UIState.setJSON('logs.filters', {
+            level: typeof f.level === 'string' ? f.level : 'all',
+            search: typeof f.search === 'string' ? f.search : ''
+        });
+    }
+
     // ---- Initialization ----
 
     function init() {
@@ -561,18 +579,32 @@ const ui = (function () {
         // Раньше селект уровня применялся только при экспорте, а поиска не было
         // вовсе — «поля не корректно заполняются, не информативно».
         var logsSearchEl = document.getElementById('logsSearch');
+        var logsLevelEl = document.getElementById('logsLevelFilter');
+        var restoredLogFilters = readLogUiFilters();
+        if (restoredLogFilters) {
+            window.logFilters = window.logFilters || {};
+            if (typeof restoredLogFilters.level === 'string') {
+                window.logFilters.level = restoredLogFilters.level;
+                if (logsLevelEl) logsLevelEl.value = restoredLogFilters.level;
+            }
+            if (typeof restoredLogFilters.search === 'string') {
+                window.logFilters.search = restoredLogFilters.search;
+                if (logsSearchEl) logsSearchEl.value = restoredLogFilters.search;
+            }
+        }
         if (logsSearchEl) {
             logsSearchEl.addEventListener('input', Utils.debounce(function (e) {
                 window.logFilters = window.logFilters || {};
                 window.logFilters.search = e.target.value;
+                saveLogUiFilters();
                 renderLogs(data.logs);
             }, 150));
         }
-        var logsLevelEl = document.getElementById('logsLevelFilter');
         if (logsLevelEl) {
             logsLevelEl.addEventListener('change', function () {
                 window.logFilters = window.logFilters || {};
                 window.logFilters.level = logsLevelEl.value;
+                saveLogUiFilters();
                 renderLogs(data.logs);
             });
         }

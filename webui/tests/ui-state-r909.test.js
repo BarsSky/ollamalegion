@@ -1,0 +1,87 @@
+// ui-state-r909.test.js — R909 follow-up: общее UI-состояние legacy-страниц.
+//
+// Проверяет:
+//   1. window.UIState читает/пишет строки и JSON в sessionStorage с общим
+//      namespace ollamalegion.ui.v1. (его же использует modern-остров);
+//   2. повреждённый JSON возвращает fallback, а не ломает страницу;
+//   3. при недоступном sessionStorage остаётся in-memory fallback;
+//   4. фильтры логов и выбранная вкладка действительно подключены к UIState
+//      в app.js/app-listeners.js и скрипт загружается до них.
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }
+
+const backing = new Map();
+global.window = global;
+global.sessionStorage = {
+    getItem(key) { return backing.has(key) ? backing.get(key) : null; },
+    setItem(key, value) { backing.set(key, String(value)); },
+    removeItem(key) { backing.delete(key); },
+};
+
+require('../js/modules/ui-state.js');
+const UIState = global.UIState;
+
+let passed = 0;
+function check(name, fn) {
+    try {
+        fn();
+        passed++;
+        console.log('  ✓ ' + name);
+    } catch (e) {
+        console.error('  ✗ ' + name + ' — ' + (e && e.message));
+        process.exitCode = 1;
+    }
+}
+
+check('UIState: общий namespace ollamalegion.ui.v1.', () => {
+    assert.ok(UIState, 'window.UIState не определён');
+    assert.strictEqual(UIState.key('logs.tab'), 'ollamalegion.ui.v1.logs.tab');
+    assert.strictEqual(UIState.prefix, 'ollamalegion.ui.v1.');
+});
+
+check('UIState: строки сохраняются и читаются', () => {
+    UIState.setString('logs.tab', 'proxy');
+    assert.strictEqual(backing.get('ollamalegion.ui.v1.logs.tab'), 'proxy');
+    assert.strictEqual(UIState.getString('logs.tab', 'system'), 'proxy');
+    assert.strictEqual(UIState.getString('missing.key', 'fallback'), 'fallback');
+});
+
+check('UIState: JSON-фильтры сохраняются, битый JSON даёт fallback', () => {
+    UIState.setJSON('logs.filters', { level: 'error', search: 'timeout' });
+    assert.deepStrictEqual(UIState.getJSON('logs.filters', null), { level: 'error', search: 'timeout' });
+    backing.set('ollamalegion.ui.v1.logs.filters', '{bad');
+    assert.deepStrictEqual(UIState.getJSON('logs.filters', { level: 'all', search: '' }),
+        { level: 'all', search: '' });
+});
+
+check('UIState: без sessionStorage остаётся in-memory fallback', () => {
+    delete global.sessionStorage;
+    UIState.setString('memory.only', 'value');
+    UIState.setJSON('memory.json', { ok: true });
+    assert.strictEqual(UIState.getString('memory.only', ''), 'value');
+    assert.deepStrictEqual(UIState.getJSON('memory.json', null), { ok: true });
+});
+
+check('UIState: подключён к фильтрам и активной вкладке логов', () => {
+    const index = read('webui/index.html');
+    const app = read('webui/js/app.js');
+    const listeners = read('webui/js/app-listeners.js');
+    const uiScript = index.indexOf('js/modules/ui-state.js');
+    assert.ok(uiScript > 0, 'ui-state.js не подключён в index.html');
+    assert.ok(uiScript < index.indexOf('js/app-listeners.js'), 'ui-state.js обязан грузиться до app-listeners.js');
+    assert.ok(uiScript < index.indexOf('js/app.js?v='), 'ui-state.js обязан грузиться до app.js');
+    assert.ok(app.indexOf("getJSON('logs.filters'") > 0, 'app.js не читает сохранённые фильтры');
+    assert.ok(app.indexOf("setJSON('logs.filters'") > 0, 'app.js не сохраняет фильтры');
+    assert.ok(app.indexOf('saveLogUiFilters()') > 0, 'обработчики поиска/уровня не вызывают сохранение');
+    assert.ok(listeners.indexOf("getString('logs.tab'") > 0, 'app-listeners.js не восстанавливает вкладку');
+    assert.ok(listeners.indexOf("setString('logs.tab'") > 0, 'app-listeners.js не сохраняет вкладку');
+});
+
+console.log('\nui-state R909: ' + passed + ' passed, ' + (process.exitCode ? 1 : 0) + ' failed');
+if (process.exitCode) process.exit(1);

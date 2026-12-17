@@ -127,6 +127,10 @@ Contract:
 
 ## 5. R909 staged WebUI items
 
+- Legacy `window.UIState` (same `ollamalegion.ui.v1.` prefix as the modern
+  store) added; the active logs tab and search/level filters now survive F5 and
+  auto-refresh. Remaining: other tabs/filters, form drafts and the
+  GGUF/settings/forms migration.
 - Migrate GGUF/settings/forms to keyed rendering and finish the persistent
   UI-state store for tabs, filters and form drafts.
 - Add server snapshot revisions/ETag and complete WS invalidation beyond

@@ -10,7 +10,6 @@ import (
 	"math"
 	"net/http"
 	"strings"
-	"time"
 
 	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/internal/i18n"
@@ -237,20 +236,11 @@ func (s *Server) clusterHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to encode cluster state", http.StatusInternalServerError)
 		return
 	}
-	// R909 stage 5: ETag по содержимому снимка. Ревизия и верхний timestamp
-	// исключены: ревизия растёт на каждый запрос, а timestamp меняется сам по
-	// себе; иначе 304 не случился бы никогда. Вложенные метрики (активность,
-	// модели, метрики узлов) входят в хеш — при их изменении ETag меняется.
-	etag := ""
-	if state != nil {
-		canonical := *state
-		canonical.SnapshotRevision = 0
-		canonical.Timestamp = time.Time{}
-		if canonicalBody, err := json.Marshal(&canonical); err == nil {
-			sum := sha256.Sum256(canonicalBody)
-			etag = fmt.Sprintf("\"%x\"", sum[:16])
-		}
-	}
+	// R909 stage 5: ETag по содержимому снимка. Ревизия и «возрастные» поля
+	// (timestamp/ageSec) исключены: они меняются на каждом опросе сами по себе,
+	// иначе 304 не случился бы никогда. Остальные метрики (активность, модели,
+	// состояние узлов) входят в хеш — при их изменении ETag меняется.
+	etag := snapshotETagR909(state)
 	w.Header().Set("Cache-Control", "no-cache")
 	if etag != "" {
 		w.Header().Set("ETag", etag)
@@ -262,6 +252,49 @@ func (s *Server) clusterHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
+}
+
+// snapshotETagR909 — content ETag снимка кластера. В каноническую копию не
+// попадают snapshotRevision, любые поля timestamp и ageSec: это часы/возраст,
+// а не изменение состояния. Остальные поля, включая вложенные метрики и
+// rpcRemoteLastKnown (кроме ageSec), участвуют в хеше.
+func snapshotETagR909(state *types.ClusterState) string {
+	if state == nil {
+		return ""
+	}
+	raw, err := json.Marshal(state)
+	if err != nil {
+		return ""
+	}
+	var node interface{}
+	if err := json.Unmarshal(raw, &node); err != nil {
+		return ""
+	}
+	stripSnapshotVolatileR909(node)
+	canonical, err := json.Marshal(node)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(canonical)
+	return fmt.Sprintf("\"%x\"", sum[:16])
+}
+
+func stripSnapshotVolatileR909(v interface{}) {
+	switch x := v.(type) {
+	case map[string]interface{}:
+		for k, child := range x {
+			low := strings.ToLower(k)
+			if low == "timestamp" || low == "agesec" || low == "snapshotrevision" {
+				x[k] = nil
+				continue
+			}
+			stripSnapshotVolatileR909(child)
+		}
+	case []interface{}:
+		for _, child := range x {
+			stripSnapshotVolatileR909(child)
+		}
+	}
 }
 
 // ifNoneMatchR909 — сравнение If-None-Match с ETag снимка: допускает список

@@ -41,6 +41,10 @@
   `profiles.json`; `CPPWORKER_CRASH_EVIDENCE_FILE` описан в env-документации.
   Красные `TestImageResources_AllowToolLoadRoundTrip` и
   `TestR499_EveryReadVarIsDocumented` закрыты.
+- R909: завершение с `finish_reason=stop` без content (нулевой ответ модели,
+  EOG первым токеном) больше не превращается в `empty_upstream_stream`:
+  аккумулятор считает такой поток валидным пустым assistant-ответом. Поток без
+  `finish_reason` по-прежнему даёт R220-ошибку.
 - UI-подсказка pinned-профиля и документация приведены к новому правилу
   «request → pinned fallback → default → env» для auto-load.
 

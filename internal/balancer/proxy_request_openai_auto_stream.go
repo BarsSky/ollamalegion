@@ -460,9 +460,12 @@ func (a *openAIStreamAccumulator) addChunk(payload string) {
 }
 
 // isEmpty — был ли поток совсем без данных (ни content, ни reasoning, ни
-// tool_calls). Такое состояние означает оборванный апстрим, а не пустой ответ.
+// tool_calls, ни finish_reason). Такое состояние означает оборванный апстрим,
+// а не пустой ответ. R909: finish_reason=stop без текста — это валидный
+// zero-token ответ модели (например, EOG первым токеном), а не обрыв: его
+// нельзя превращать в empty_upstream_stream.
 func (a *openAIStreamAccumulator) isEmpty() bool {
-	return a.content.Len() == 0 && a.reasoning.Len() == 0 && len(a.toolCalls) == 0
+	return a.content.Len() == 0 && a.reasoning.Len() == 0 && len(a.toolCalls) == 0 && a.finishReason == ""
 }
 
 // orEmptyUpstreamError — тело явной ошибки вместо пустого 200.

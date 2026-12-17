@@ -103,10 +103,10 @@ Contract:
   and `BatchedScheduler started ... n_parallel=2`; the active donor
   `cppworker-cyborg-bundled-agent` is healthy but was not needed for this
   small model.
-- **Observed, not fixed:** when the worker legitimately returns empty content
-  (first token EOG), the balancer currently turns the empty stream into
-  `empty_upstream_stream` instead of an empty assistant message. Track as a
-  separate follow-up.
+- Empty completion fixed: `finish_reason=stop` without content (EOG as first
+  token) is now a valid zero-token assistant answer; the balancer no longer
+  turns it into `empty_upstream_stream`. A truly truncated stream with no
+  `finish_reason` still returns the R220 error.
 - **Qwen4:** per operator note, Qwen4 runs on the second stand, which is offline
   and unreachable from this host. Qwen4-specific layout and real
   Cline/OpenWebUI long-prompt runs are therefore explicitly deferred to that

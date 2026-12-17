@@ -127,8 +127,8 @@ remaining pages where the complaint reproduces literally.
 - Expanded rows/logs, open log fields, model selection (sessionStorage) and
   model sorting/search (localStorage) already survive F5. Legacy pages now have
   `window.UIState` with the same `ollamalegion.ui.v1.` prefix; it persists the
-  active logs tab and search/level filters. Other tabs, filters and form drafts
-  still need to move to this layer.
+  active logs tab, search/level filters and the active GGUF detail tab. Other
+  tabs, filters and form drafts still need to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

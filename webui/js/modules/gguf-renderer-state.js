@@ -46,6 +46,23 @@
         return fallback || key;
     };
 
+    // R909 follow-up: активная вкладка деталей GGUF — UI-состояние. Читаем её
+    // из общего window.UIState (namespace ollamalegion.ui.v1.), чтобы F5 и
+    // переходы по страницам возвращали оператору «Модели»/«Настройки»/etc.,
+    // а не сбрасывали панель на «Инфо». Неизвестное значение — fallback about.
+    function initialDetailPaneR909() {
+        var allowed = { about: true, models: true, loaded: true, downloads: true, hf: true, settings: true, reexport: true };
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function') {
+                var saved = window.UIState.getString('gguf.detailPane', 'about');
+                if (typeof saved === 'string' && Object.prototype.hasOwnProperty.call(allowed, saved)) {
+                    return saved;
+                }
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return 'about';
+    }
+
     // ---- State ----
     M.state = {
         registeredBackends: [],
@@ -55,7 +72,7 @@
         // По умолчанию скрываем, чтобы не отображались заглушки/недоступные ноды.
         showUnhealthy: false,
         // Detail data for selected backend
-        detailPane: 'about', // 'about' | 'models' | 'downloads' | 'hf' | 'settings'
+        detailPane: initialDetailPaneR909(), // 'about' | 'models' | 'loaded' | 'downloads' | 'hf' | 'settings' | 'reexport'
         detailLoading: false,
         detailError: null,
         workerInfo: null,

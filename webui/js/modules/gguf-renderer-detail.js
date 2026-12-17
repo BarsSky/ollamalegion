@@ -60,6 +60,9 @@
             var id = tab.getAttribute('data-detail-tab');
             if (id) {
                 state.detailPane = id;
+                if (window.UIState && typeof window.UIState.setString === 'function') {
+                    window.UIState.setString('gguf.detailPane', id);
+                }
                 // R59.9 (2026-09-03): call refreshDetailPanel (not just
                 // refreshDetailPane) so the tab row itself re-renders
                 // with the new `active` class. Before this, content

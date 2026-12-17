@@ -86,6 +86,10 @@
   фильтры «Системных логов» (поиск/уровень) теперь переживают F5 и
   автообновление; битый JSON и недоступный sessionStorage не ломают страницу.
   Тест: `webui/tests/ui-state-r909.test.js`.
+- R909 follow-up: активная вкладка деталей GGUF (`about`/`models`/`loaded`/
+  `downloads`/`hf`/`settings`/`reexport`) сохраняется в том же `UIState` и
+  восстанавливается после F5; неизвестное значение откатывается на `about`.
+  Тест: `webui/tests/gguf-detail-pane-ui-state-r909.test.js`.
 - UI-подсказка pinned-профиля и документация приведены к новому правилу
   «request → pinned fallback → default → env» для auto-load.
 

@@ -127,10 +127,13 @@ empty-output error propagation, изоляция admission-тестов и UI-st
 WebUI-набор — 199/199, browser-smoke, asset-проверка и `git diff --check` —
 зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.6 + webui r909.7 + cppworker r909.3, commit `2cfe7a5f`/`5fb938f0`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.6 + webui r909.9 + cppworker r909.3, commit `2cfe7a5f`/`4b2c96c6`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.6`, `webui:r909.1` →
-  `r909.7`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.7`/`5fb938f0`.
+  `r909.9`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.9`/`4b2c96c6`.
+- **UIState после F5:** Playwright подтвердил, что раскрытый `#bmAdvanced`
+  остаётся открытым (`sessionStorage` → `backendMerge.advanced` → reload),
+  а `gguf.detailPane=settings` восстанавливается в `GgufModule.state`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с

@@ -93,13 +93,13 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.6` from commit `2cfe7a5f`,
-  `webui:r909.7` from commit `5fb938f0`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.9` from commit `4b2c96c6`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.7` / `5fb938f0`. The stack carries R906.3 +
+  `/identity.json` reports `r909.9` / `4b2c96c6`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
-  the legacy UI-state store for logs and GGUF tabs, visual thermal-host
-  grouping and sessions WS invalidation.
+  the legacy UI-state store for logs, GGUF tabs and the backend-merge advanced
+  block, visual thermal-host grouping and sessions WS invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a

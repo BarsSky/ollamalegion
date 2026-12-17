@@ -47,9 +47,12 @@
   `DataRefresh` публикует `ollama:auth-change`, и Query-страницы выключают
   `enabled`/`refetchInterval` при истёкшей сессии, чтобы не было 401-шторма.
   Backend-события `ws-message` инвалидируют активные
-  `agents`/`queue`/`sessions` сразу; polling остаётся fallback. Ревизия
-  снимка кластера и content ETag уже есть; WebUI шлёт `If-None-Match` и
-  обрабатывает 304, не пропуская обогащение конфигурации.
+  `agents`/`queue`/`sessions` сразу; polling остаётся fallback. Legacy-страницы
+  `backends`/`models` тоже получают отложенный refresh по WebSocket-событию,
+  не дожидаясь таймера; логи остаются событийными через
+  `addLog`/`addProxyLog`. Ревизия снимка кластера и content ETag уже есть;
+  WebUI шлёт `If-None-Match` и обрабатывает 304, не пропуская обогащение
+  конфигурации.
 
 ## Этапы
 

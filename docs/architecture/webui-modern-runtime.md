@@ -47,9 +47,12 @@ UI state and DOM were coupled through markup recreation**.
   publishes `ollama:auth-change`, and Query pages disable
   `enabled`/`refetchInterval` when the session is expired so there is no
   401 storm. Backend `ws-message` events invalidate active
-  `agents`/`queue`/`sessions` immediately; polling remains the fallback. The
-  cluster snapshot revision and content ETag are in place; the WebUI sends
-  `If-None-Match` and handles 304 without dropping the config enrichment path.
+  `agents`/`queue`/`sessions` immediately; polling remains the fallback. Legacy
+  `backends`/`models` pages also get a debounced refresh on backend WebSocket
+  events instead of waiting for the periodic timer; logs remain event-driven via
+  `addLog`/`addProxyLog`. The cluster snapshot revision and content ETag are in
+  place; the WebUI sends `If-None-Match` and handles 304 without dropping the
+  config enrichment path.
 
 ## Stages
 

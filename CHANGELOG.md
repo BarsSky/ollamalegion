@@ -189,6 +189,11 @@ WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff
 - **WS-инвалидация sessions:** browser-smoke после `status_change` на активной
   странице сессий дал дополнительный запрос `/api/v1/sessions` (6 → 7);
   polling остаётся fallback. WebUI r909.6.
+- **WS-инвалидация legacy backends/models:** события backendAdd/Remove,
+  statusChange, limitsChange и clusterState теперь планируют отложенный
+  `refreshPage` для `backends` и `models` (debounce 250 мс), не дожидаясь
+  периодического таймера; логи остаются потоковыми. Тест
+  `webui/tests/legacy-invalidation-r909.test.js`.
 - **«Обдув по хостам» (визуальная группировка):** WebUI r909.5 показывает две
   карточки — «Локальный хост» с четырьмя воркерами (`cppworker-gpu`,
   `imageworker`, `mediaworker`, `trainer`) и отдельный `192.168.13.34`.

@@ -189,7 +189,11 @@
         newBackends = [...newBackends].sort(function(a, b) { return (a.id || '').localeCompare(b.id || ''); });
         if (backendsEqual(ctx.data.backends, newBackends)) return;
         ctx.data.backends = newBackends;
-        if (ctx.currentPage === 'dashboard') scheduleDashboardRender();
+        if (ctx.currentPage === 'dashboard') {
+            scheduleDashboardRender();
+        } else {
+            scheduleLegacyPageRefresh(ctx.currentPage);
+        }
         broadcastCrossTab('clusterStateChanged');
     }
     // R59.4 (2026-09-03): expose to App.* so app.js's fetchClusterState()
@@ -204,7 +208,11 @@
         const b = ctx.data.backends.find(x => x.id === backendId);
         if (b && b.status !== newStatus) {
             b.status = newStatus;
-            if (ctx.currentPage === 'dashboard') scheduleDashboardRender();
+            if (ctx.currentPage === 'dashboard') {
+                scheduleDashboardRender();
+            } else {
+                scheduleLegacyPageRefresh(ctx.currentPage);
+            }
         } else if (!b) {
             if (ctx.fetchClusterState) ctx.fetchClusterState();
         }
@@ -216,6 +224,28 @@
         ctx.dashboardRenderTimer = setTimeout(function() {
             ctx.dashboardRenderTimer = null;
             if (ctx.refreshPage) ctx.refreshPage('dashboard');
+        }, 250);
+    }
+
+    // R909 stage 5: legacy-страницы backends/models получают обновление по
+    // WebSocket-событию, не дожидаясь 5-секундного таймера. Логи уже идут
+    // потоком addLog/addProxyLog и сюда не относятся. refreshPage сам уважает
+    // фокус/FormDirty-защиту и ModernUI.ownsPage; keyed-острова сохраняют
+    // открытые строки/поиск.
+    function scheduleLegacyPageRefresh(page) {
+        if (page !== 'backends' && page !== 'models') return;
+        const ctx = App.context;
+        if (!ctx) return;
+        if (!ctx._legacyPageRefreshTimers) ctx._legacyPageRefreshTimers = {};
+        const timers = ctx._legacyPageRefreshTimers;
+        if (timers[page]) clearTimeout(timers[page]);
+        timers[page] = setTimeout(function() {
+            timers[page] = null;
+            const current = App.context;
+            if (current && current.currentPage === page &&
+                typeof current.refreshPage === 'function') {
+                current.refreshPage(page);
+            }
         }, 250);
     }
 

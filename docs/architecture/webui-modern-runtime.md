@@ -48,7 +48,8 @@ UI state and DOM were coupled through markup recreation**.
   `enabled`/`refetchInterval` when the session is expired so there is no
   401 storm. Backend `ws-message` events invalidate active
   `agents`/`queue`/`sessions` immediately; polling remains the fallback. The
-  cluster snapshot revision is in place; a content ETag is the next step.
+  cluster snapshot revision and content ETag are in place; the WebUI sends
+  `If-None-Match` and handles 304 without dropping the config enrichment path.
 
 ## Stages
 
@@ -142,9 +143,13 @@ remaining pages where the complaint reproduces literally.
   with a debounce. Legacy stores (backends/logs/models) still use polling until
   they move to Query or get their own invalidation path.
 - Backend `/api/v1/cluster` returns a monotonic `snapshotRevision` assigned
-  together with the snapshot read; the WebUI drops older/equal responses
-  before enrichment and again before applying, including stale errors. A
-  content ETag/If-None-Match path for caching is still open.
+  together with the snapshot read; the WebUI drops older responses before
+  enrichment and again before applying, including stale errors. The response
+  also carries a content `ETag` (excluding the revision and top-level
+  timestamp); `Api.cluster()` caches the body and sends `If-None-Match`, and a
+  304 returns the cached body while still refreshing `/api/v1/backends`
+  configuration. `X-Snapshot-Revision` ordering remains the stale-response
+  guard, not the cache validator.
 - One request per resource; if needed, a combined snapshot for the dashboard.
 
 ## Acceptance criteria

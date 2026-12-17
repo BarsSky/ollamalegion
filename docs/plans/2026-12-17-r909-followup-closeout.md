@@ -170,9 +170,11 @@ Contract:
   browser smoke confirms a sessions refetch without polling. Server-side
   `snapshotRevision` is now returned by `GET /api/v1/cluster`; the WebUI drops
   stale responses before enrichment and before applying (including stale
-  errors). Still open: content ETag/If-None-Match, invalidation for legacy
-  stores (backends/logs/models), and removing legacy guards once those pages
-  move to Query.
+  errors). `GET /api/v1/cluster` also returns a content `ETag` (revision and
+  top-level timestamp excluded); `Api.cluster()` sends `If-None-Match`, caches
+  the body and handles 304 while still refreshing backend configuration. Still
+  open: invalidation for legacy stores (backends/logs/models) and removing
+  legacy guards once those pages move to Query.
 
 ## 6. Verification and hygiene
 

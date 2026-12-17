@@ -359,6 +359,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Agent-ID, X-API-Token")
+	// R909 stage 5: ETag нужен WebUI для условного GET /api/v1/cluster и при
+	// прямом обращении к API (не через nginx same-origin).
+	w.Header().Set("Access-Control-Expose-Headers", "ETag")
 
 	if r.Method == http.MethodOptions {
 		w.WriteHeader(http.StatusOK)

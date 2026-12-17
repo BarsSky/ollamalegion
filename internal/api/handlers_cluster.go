@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"time"
 
 	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/internal/i18n"
@@ -230,7 +232,52 @@ func (s *Server) clusterHandler(w http.ResponseWriter, r *http.Request) {
 
 	state := s.nextClusterSnapshotR909()
 
-	s.writeJSON(w, http.StatusOK, state)
+	body, err := json.Marshal(state)
+	if err != nil {
+		http.Error(w, "failed to encode cluster state", http.StatusInternalServerError)
+		return
+	}
+	// R909 stage 5: ETag по содержимому снимка. Ревизия и верхний timestamp
+	// исключены: ревизия растёт на каждый запрос, а timestamp меняется сам по
+	// себе; иначе 304 не случился бы никогда. Вложенные метрики (активность,
+	// модели, метрики узлов) входят в хеш — при их изменении ETag меняется.
+	etag := ""
+	if state != nil {
+		canonical := *state
+		canonical.SnapshotRevision = 0
+		canonical.Timestamp = time.Time{}
+		if canonicalBody, err := json.Marshal(&canonical); err == nil {
+			sum := sha256.Sum256(canonicalBody)
+			etag = fmt.Sprintf("\"%x\"", sum[:16])
+		}
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+		if ifNoneMatchR909(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
+// ifNoneMatchR909 — сравнение If-None-Match с ETag снимка: допускает список
+// тегов, weak-форму W/... и *.
+func ifNoneMatchR909(header, etag string) bool {
+	if header == "" || etag == "" {
+		return false
+	}
+	for _, part := range strings.Split(header, ",") {
+		tag := strings.TrimSpace(part)
+		tag = strings.TrimPrefix(tag, "W/")
+		if tag == "*" || tag == etag {
+			return true
+		}
+	}
+	return false
 }
 
 // nextClusterSnapshotR909 — R909 stage 5: прочитать состояние кластера и

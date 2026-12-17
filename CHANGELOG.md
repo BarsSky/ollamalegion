@@ -105,11 +105,14 @@
   удаляют черновик. Тест: `settings-registry.test.js`.
 - R909 stage 5: `GET /api/v1/cluster` возвращает монотонный
   `snapshotRevision`; номер выдаётся под тем же мьютексом, что и чтение
-  снимка. WebUI (`app-settings.js`) отбрасывает ответы с меньшей/равной
-  ревизией до и после асинхронного обогащения, включая ошибки старых опросов.
-  Тесты: `TestClusterSnapshotRevisionR909`,
-  `webui/tests/cluster-snapshot-revision-r909.test.js`. Content ETag
-  (If-None-Match) остаётся следующим шагом.
+  снимка. WebUI (`app-settings.js`) отбрасывает ответы с меньшей ревизией до
+  и после асинхронного обогащения, включая ошибки старых опросов.
+  `GET /api/v1/cluster` также отдаёт content `ETag` (ревизия и верхний
+  `timestamp` исключены); `Api.cluster()` кэширует тело, шлёт
+  `If-None-Match` и обрабатывает 304, при этом конфигурация бэкендов
+  (`/api/v1/backends`) по-прежнему обновляется. Тесты:
+  `TestClusterSnapshotRevisionR909`, `TestClusterSnapshotETagR909`,
+  `webui/tests/cluster-snapshot-revision-r909.test.js`.
 - Docs/i18n ворота: `verify-doc-pairs.py` — 0 новых проблем (добавлены
   английские `unimate` и `worker-update-webui`, выровнены
   `history-and-repetition` и `stand-performance-r892`, baseline уменьшен с 35

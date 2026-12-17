@@ -445,7 +445,7 @@
             // раньше. Проверяем и до, и после асинхронного обогащения: пока
             // шёл второй запрос, мог примениться более свежий снимок.
             responseRevision = Number(state && state.snapshotRevision) || 0;
-            if (responseRevision > 0 && responseRevision <= lastClusterSnapshotRevisionR909) {
+            if (responseRevision > 0 && responseRevision < lastClusterSnapshotRevisionR909) {
                 return;
             }
             // R65d (2026-09-20): обогащаем бэкенды их КОНФИГУРАЦИЕЙ.
@@ -461,7 +461,7 @@
             // (handlers_backends.go:189-214), то есть НАДМНОЖЕСТВО нужных полей.
             // Мержим их в state.backends, метрики из /cluster имеют приоритет.
             state.backends = await enrichBackendsWithConfig(state.backends || []);
-            if (responseRevision > 0 && responseRevision <= lastClusterSnapshotRevisionR909) {
+            if (responseRevision > 0 && responseRevision < lastClusterSnapshotRevisionR909) {
                 return;
             }
             if (responseRevision > 0) {

@@ -59,6 +59,11 @@ const Api = (function () {
         ? Number(CFG.API_READ_TIMEOUT_MS)
         : 20000;
 
+    // R909 stage 5: ETag-кэш GET-ответов, которые явно запросили etag:true.
+    // На 304 возвращаем последнее тело; для /api/v1/cluster это тот же снимок
+    // (ревизия/время снимка обновляются в fetchClusterState по признаку 304).
+    const etagCache = new Map();
+
     // Internal: build fetch options with auth headers
     function getOptions(options = {}) {
         const headers = {
@@ -91,6 +96,11 @@ const Api = (function () {
         }
         try {
             const response = await fetch(url, opts);
+            // R909 stage 5: 304 — не ошибка для GET с If-None-Match; вызывающий
+            // код (getJson) вернёт последнее закэшированное тело.
+            if (response.status === 304 && options.allowNotModified) {
+                return response;
+            }
             if (!response.ok) {
                 const text = await response.text().catch(() => '');
                 let body = text;
@@ -139,10 +149,33 @@ const Api = (function () {
         }
     }
 
-    // Internal: generic GET returning JSON
-    async function getJson(endpoint) {
-        const response = await request(`${API_BASE}${endpoint}`);
-        return response.json();
+    // Internal: generic GET returning JSON. options.etag включает условный
+    // GET (If-None-Match) и локальный кэш тела по URL.
+    async function getJson(endpoint, options = {}) {
+        const url = `${API_BASE}${endpoint}`;
+        const useEtag = !!options.etag;
+        const cached = useEtag ? etagCache.get(url) : null;
+        const headers = {};
+        if (cached && cached.etag) {
+            headers['If-None-Match'] = cached.etag;
+        }
+        const response = await request(url, {
+            headers: headers,
+            allowNotModified: useEtag,
+        });
+        if (response.status === 304) {
+            return cached ? cached.data : null;
+        }
+        const data = await response.json();
+        if (useEtag) {
+            const etag = response.headers && typeof response.headers.get === 'function'
+                ? response.headers.get('ETag')
+                : '';
+            if (etag) {
+                etagCache.set(url, { etag: etag, data: data });
+            }
+        }
+        return data;
     }
 
     /**
@@ -199,7 +232,7 @@ const Api = (function () {
 
         // Cluster state
         async cluster() {
-            return getJson('/api/v1/cluster');
+            return getJson('/api/v1/cluster', { etag: true });
         },
 
         // R65d (2026-09-20): registered backends WITH their configuration.

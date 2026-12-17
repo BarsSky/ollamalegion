@@ -191,19 +191,59 @@
         }
         var backends = data.backends || [];
         if (backends.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="loading-cell">' + (window.I18N ? I18N.t('common.loading') : 'Loading...') + '</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" class="loading-cell">' + (window.I18N ? I18N.t('common.loading') : 'Loading...') + '</td></tr>';
             return;
         }
+        var sourceLabel = function(src) {
+            if (!src) return '';
+            var key = 'settings.capacity_source.' + src;
+            var fallback = {
+                model_slots: 'слоты модели',
+                model_slots_unknown: 'слоты неизвестны',
+                operator: 'лимит оператора',
+                node: 'заявка узла',
+                static: 'конфиг'
+            }[src] || src;
+            if (window.I18N && typeof I18N.t === 'function') {
+                var t = I18N.t(key);
+                if (t && t !== key) return t;
+            }
+            return fallback;
+        };
         var rowsHtml = backends.map(function(b) {
-            var maxConcurrent = b.maxConcurrentRequests || b.activeRequests || 10;
+            // R906.3: в поле ввода — НАМЕРЕНИЕ оператора (runtimeMax), а не
+            // эффективная вместимость. Иначе ввод «2» при слотах модели 1
+            // превращался в effective=1 и выглядел как «настройка не применилась».
+            // Старые ответы без runtime-поля поддерживаем: fallback на effective.
+            var limit = (b.runtimeMaxConcurrentRequests !== undefined && b.runtimeMaxConcurrentRequests !== null)
+                ? b.runtimeMaxConcurrentRequests
+                : b.maxConcurrentRequests;
+            if (!limit && limit !== 0) limit = 0;
+            var slots = b.runtimeModelSlots || 0;
+            var effective = (b.effectiveMaxConcurrentRequests !== undefined && b.effectiveMaxConcurrentRequests !== null)
+                ? b.effectiveMaxConcurrentRequests
+                : (b.maxConcurrentRequests || 0);
+            var source = sourceLabel(b.maxConcurrentRequestsSource || '');
             var maxModels = b.maxModels || 0;
             var statusClass = b.status === 'healthy' ? 'badge-success' : (b.status === 'warning' ? 'badge-warning' : 'badge-error');
             var statusText = b.status || (window.I18N ? I18N.t('common.unknown') : 'Unknown');
+            var hostText = Utils.escapeHtml(b.host || '-');
+            if (b.agentPort) {
+                hostText += '<div style="color:var(--text-muted);font-size:var(--font-size-xs);">agent :' + Utils.escapeHtml(String(b.agentPort)) + '</div>';
+            }
+            var effectiveColor = (slots > 0 && effective < slots) ? 'color:var(--warning,#e0a030);font-weight:600;' : '';
+            var effectiveTitle = 'Модель держит ' + (slots || '?') + ' слотов; балансер пропускает ' + effective +
+                (source ? ' (' + source + ')' : '') + '.';
+            if (slots > 0 && effective < slots) {
+                effectiveTitle += ' Потенциал раскрыт не полностью: увеличьте лимит балансера или проверьте, что слоты модели учитываются.';
+            }
             return '<tr>' +
                 '<td><strong>' + Utils.escapeHtml(b.id || '-') + '</strong></td>' +
-                '<td>' + Utils.escapeHtml(b.host || '-') + '</td>' +
-                '<td>' + (b.agentPort || '-') + '</td>' +
-                '<td><input type="number" class="form-control backend-limit-input" data-backend-id="' + Utils.escapeHtml(b.id) + '" data-limit-type="maxConcurrent" value="' + maxConcurrent + '" min="1" style="width:100px;"></td>' +
+                '<td>' + hostText + '</td>' +
+                '<td>' + (slots || '—') + '</td>' +
+                '<td><input type="number" class="form-control backend-limit-input" data-backend-id="' + Utils.escapeHtml(b.id) + '" data-limit-type="maxConcurrent" value="' + limit + '" min="0" style="width:100px;" placeholder="0 = авто" title="Лимит допуска балансера. 0 = автоматически по слотам модели. Применяется сразу, без перезагрузки модели."></td>' +
+                '<td title="' + Utils.escapeHtml(effectiveTitle) + '"><span style="' + effectiveColor + '">' + effective + '</span>' +
+                    (source ? ' <span style="color:var(--text-muted);font-size:var(--font-size-xs);">(' + Utils.escapeHtml(source) + ')</span>' : '') + '</td>' +
                 '<td><input type="number" class="form-control backend-limit-input" data-backend-id="' + Utils.escapeHtml(b.id) + '" data-limit-type="maxModels" value="' + maxModels + '" min="0" style="width:100px;"></td>' +
                 '<td><span class="badge ' + statusClass + '">' + statusText + '</span></td>' +
             '</tr>';
@@ -218,11 +258,14 @@
             var backendId = input.dataset.backendId;
             var limitType = input.dataset.limitType;
             if (!limits[backendId]) limits[backendId] = {};
-            limits[backendId][limitType] = parseInt(input.value) || 0;
+            var n = parseInt(input.value, 10);
+            if (!isFinite(n) || n < 0) n = 0;
+            limits[backendId][limitType] = n;
         });
         var promises = Object.keys(limits).map(function(backendId) {
             var l = limits[backendId];
-            return Api.updateBackendLimitsFull(backendId, l.maxConcurrent || 10, l.maxModels || 0);
+            // 0 — осознанное «авто по слотам модели», а не «10 по умолчанию».
+            return Api.updateBackendLimitsFull(backendId, l.maxConcurrent, l.maxModels || 0);
         });
         Promise.all(promises).then(function() {
             showToast(window.I18N ? I18N.t('settings.saved') : 'Backend limits saved', 'success');
@@ -837,7 +880,7 @@ function renderModelDetailsOkSection(modelName, okBackends, resp) {
         html += modelDetailsRow('Context size (n_ctx)', modelInfo.context_size);
         html += modelDetailsRow('GPU layers', modelInfo.gpu_layers);
         html += modelDetailsRow('Batch size', modelInfo.batch_size);
-        html += modelDetailsRow('Parallel (n_parallel)', modelInfo.parallel);
+        html += modelDetailsRow('Model slots (n_parallel)', modelInfo.parallel);
         html += modelDetailsRow('KV cache type', modelInfo.kv_cache_type);
         html += modelDetailsRow('Flash attention', modelInfo.flash_attn);
         html += modelDetailsRow('Use mmap', modelInfo.use_mmap);

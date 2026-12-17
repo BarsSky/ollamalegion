@@ -267,7 +267,7 @@ window.I18N_EN = {
   "backends.host": "Host",
   "backends.ollama_port": "Ollama Port",
   "backends.agent_port": "Agent Port",
-  "backends.max_concurrent": "Max Concurrent",
+  "backends.max_concurrent": "Balancer admission",
   "backends.max_models": "Max Models",
   "backends.has_agent": "Agent",
   "backends.tags": "Tags",
@@ -563,7 +563,7 @@ window.I18N_EN = {
   // R829 (2026-12-03): the NVML mask is non-empty, but the reason is benign.
   // `gpu_idle` means the card is idle and clocks are low by design (P8).
   "monitor.gpu.throttleIdle": "the card is idle, clocks are low by design",
-  "monitor.alert.parallelismUnused": "Backend {backend}: the worker holds {slots} parallel slots while the balancer admits {effective} — the parallelism potential is not fully used. The balancer changes nothing on its own: if you want it, set maxConcurrentRequests={slots} for this backend or enable LB_CAPACITY_FROM_MODEL_SLOTS=true — the decision is yours.",
+  "monitor.alert.parallelismUnused": "Backend {backend}: the model holds {slots} parallel slots while the balancer admits {effective} — the parallelism potential is not fully used. To use all slots, set maxConcurrentRequests={slots} in Settings → Backend Limits (applies immediately, no model reload). To reduce the model slots instead, edit parallel in the model profile and click “Apply (reload)”. The balancer changes nothing on its own.",
   "monitor.alert.rebalance": "Force Rebalance",
   // R696 (2026-11-23): the alert dock is out of flow (does not take height away
   // from the monitor area). toggle — counter button label, merged — how many
@@ -1456,9 +1456,16 @@ window.I18N_EN = {
   "settings.hot.reset_viewer": "Reset is available to administrators only: the server rejects the request (403) for the read-only role",
 
   // Backend Limits Settings
-  "settings.backend_limits_desc": "Configure Max Concurrent Requests and Max Models limits for each backend. For backends without an agent, limits apply only at the balancer level.",
-  "settings.backend_limits_max_concurrent": "Max Concurrent",
+  "settings.backend_limits_desc": "Model slots (parallel) are the worker's physical limit; edit them in the model profile and apply with “Apply (reload)”. The balancer limit is an optional throttle: it applies immediately, without reloading the model, and cannot exceed the model slots. 0 = follow the model slots automatically.",
+  "settings.backend_limits_model_slots": "Model slots",
+  "settings.backend_limits_limit": "Balancer limit",
+  "settings.backend_limits_effective": "Admitted",
   "settings.backend_limits_max_models": "Max Models",
+  "settings.capacity_source.model_slots": "model slots",
+  "settings.capacity_source.model_slots_unknown": "model slots unknown",
+  "settings.capacity_source.operator": "operator limit",
+  "settings.capacity_source.node": "node claim",
+  "settings.capacity_source.static": "config",
   "settings.save_backend_limits": "Save Backend Limits",
 
   // Agent Settings

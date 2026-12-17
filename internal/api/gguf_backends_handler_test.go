@@ -42,7 +42,11 @@ func TestBuildGgufBgInfo(t *testing.T) {
 		Ollama: types.OllamaMetrics{
 			ActiveRequests: 3,
 		},
-		MaxConcurrentRequests: 10,
+		MaxConcurrentRequests:          10,
+		RuntimeMaxConcurrentRequests:   4,
+		MaxConcurrentRequestsSource:    types.CapacitySourceOperator,
+		RuntimeModelSlots:              2,
+		EffectiveMaxConcurrentRequests: 1,
 		LlamaCpp: types.LlamaCppMetrics{
 			LoadedModels: []types.LlamaCppModel{
 				{Name: "gemma-4-E4B-Q4_K_M", ContextLength: 32768},
@@ -62,6 +66,10 @@ func TestBuildGgufBgInfo(t *testing.T) {
 	assert.Equal(t, int64(6144), info.GPUMemory.FreeMB)
 	assert.Equal(t, 3, info.ActiveReqs)
 	assert.Equal(t, 10, info.MaxReqs)
+	assert.Equal(t, 2, info.RuntimeModelSlots, "R906.3: слоты модели отдаются карточке отдельно от допуска")
+	assert.Equal(t, 1, info.EffectiveMaxConcurrentRequests)
+	assert.Equal(t, 4, info.RuntimeMaxConcurrentRequests)
+	assert.Equal(t, types.CapacitySourceOperator, info.MaxConcurrentRequestsSource)
 	assert.True(t, info.HasAgent)
 	require.Len(t, info.Models, 2, "1 loaded + 1 warming-up")
 

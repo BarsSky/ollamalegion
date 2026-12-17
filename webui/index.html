@@ -2655,7 +2655,7 @@
                             </div>
                             <div class="settings-section-body open">
                                 <p style="color:var(--text-muted);margin-bottom:12px;font-size:var(--font-size-sm);" data-i18n="settings.backend_limits_desc">
-                                    Настройте лимиты Max Concurrent Requests и Max Models для каждого бэкенда. Для бэкендов без агента лимиты применяются только на уровне балансировщика.
+                                    Слоты модели (parallel) — физический предел воркера; меняются в профиле модели и применяются только после «Применить (reload)». Лимит балансера — необязательный троттлинг: применяется сразу, без перезагрузки модели, и не может превысить слоты модели. 0 = автоматически по слотам модели.
                                 </p>
                                 <div class="table-responsive">
                                     <table class="data-table" id="backendLimitsTable">
@@ -2663,14 +2663,15 @@
                                             <tr>
                                                 <th>ID</th>
                                                 <th data-i18n="backends.host">Хост</th>
-                                                <th data-i18n="backends.agent_port">Порт агента</th>
-                                                <th data-i18n="settings.backend_limits_max_concurrent">Max Concurrent</th>
+                                                <th data-i18n="settings.backend_limits_model_slots">Слоты модели</th>
+                                                <th data-i18n="settings.backend_limits_limit">Лимит балансера</th>
+                                                <th data-i18n="settings.backend_limits_effective">Пропускается</th>
                                                 <th data-i18n="settings.backend_limits_max_models">Max Models</th>
                                                 <th data-i18n="metrics.status">Статус</th>
                                             </tr>
                                         </thead>
                                         <tbody id="backendLimitsBody">
-                                            <tr><td colspan="6" class="loading-cell" data-i18n="common.loading">Загрузка...</td></tr>
+                                            <tr><td colspan="7" class="loading-cell" data-i18n="common.loading">Загрузка...</td></tr>
                                         </tbody>
                                     </table>
                                 </div>
@@ -3427,8 +3428,9 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
                             <input type="number" id="formBackendWeight" class="form-control" value="1" min="0" step="0.1">
                         </div>
                         <div class="form-group">
-                            <label>Max Concurrent</label>
-                            <input type="number" id="formBackendMaxConcurrent" class="form-control" value="10" min="1">
+                            <label>Лимит допуска балансера (0 = авто)</label>
+                            <input type="number" id="formBackendMaxConcurrent" class="form-control" value="0" min="0">
+                            <small style="color: var(--text-muted); font-size:var(--font-size-xs);">Применяется сразу, без перезагрузки модели; не может превысить слоты модели (parallel). 0 = автоматически по слотам модели.</small>
                         </div>
                     </div>
                     <div class="form-row">

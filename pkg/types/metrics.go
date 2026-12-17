@@ -91,6 +91,15 @@ type BackendMetrics struct {
 	// --- Monitor-friendly computed fields (filled by GetClusterState) ---
 	Score                 float64 `json:"score"`                 // Calculated routing score
 	MaxConcurrentRequests int     `json:"maxConcurrentRequests"` // From backend config
+	// RuntimeMaxConcurrentRequests — операторский лимит допуска (PUT /limits,
+	// WebUI). 0 = не задан / авто по слотам модели. В отличие от
+	// MaxConcurrentRequests (эффективная вместимость) это НАМЕРЕНИЕ оператора,
+	// его нельзя показывать в поле ввода вместо эффективного числа.
+	RuntimeMaxConcurrentRequests int `json:"runtimeMaxConcurrentRequests,omitempty"`
+	// MaxConcurrentRequestsSource — откуда взялась эффективная вместимость
+	// (model_slots/operator/node/static/model_slots_unknown). Нужен WebUI, чтобы
+	// отличить «модель держит 2 слота, но лимит 1» от «модель вообще 1 слот».
+	MaxConcurrentRequestsSource string `json:"maxConcurrentRequestsSource,omitempty"`
 	// EffectiveMaxConcurrentRequests — R83-fix (2026-10-09): сколько запросов
 	// балансер РЕАЛЬНО пропускает на этот бэкенд
 	// (Backend.EffectiveMaxConcurrentRequests: слоты модели / runtime-лимит /

@@ -341,6 +341,25 @@
         merged.maxConcurrentRequests = (b.maxConcurrentRequests !== undefined && b.maxConcurrentRequests !== null)
             ? b.maxConcurrentRequests
             : cfg.maxConcurrentRequests;
+        // R906.3: намерение оператора и источник эффективной вместимости нельзя
+        // терять при слиянии конфига с метриками: иначе поле ввода снова
+        // покажет effective вместо runtimeMax, а подпись источника исчезнет.
+        if (cfg.runtimeMaxConcurrentRequests !== undefined && cfg.runtimeMaxConcurrentRequests !== null) {
+            merged.runtimeMaxConcurrentRequests = cfg.runtimeMaxConcurrentRequests;
+        } else if (b.runtimeMaxConcurrentRequests !== undefined && b.runtimeMaxConcurrentRequests !== null) {
+            merged.runtimeMaxConcurrentRequests = b.runtimeMaxConcurrentRequests;
+        }
+        if (cfg.maxConcurrentRequestsSource) {
+            merged.maxConcurrentRequestsSource = cfg.maxConcurrentRequestsSource;
+        } else if (b.maxConcurrentRequestsSource) {
+            merged.maxConcurrentRequestsSource = b.maxConcurrentRequestsSource;
+        }
+        if (b.runtimeModelSlots !== undefined && b.runtimeModelSlots !== null) {
+            merged.runtimeModelSlots = b.runtimeModelSlots;
+        }
+        if (b.effectiveMaxConcurrentRequests !== undefined && b.effectiveMaxConcurrentRequests !== null) {
+            merged.effectiveMaxConcurrentRequests = b.effectiveMaxConcurrentRequests;
+        }
         merged.autoTune = cfg.autoTune;
         merged.apiStyle = cfg.apiStyle;
         merged.effectiveApiStyle = cfg.effectiveApiStyle;

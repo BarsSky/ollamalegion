@@ -299,6 +299,23 @@ function makeLimitsRebuild(table) {
     };
 }
 
+check('R906.3: поле лимита показывает runtimeMax (намерение), а не effective', () => {
+    const table = buildLimitsTable();
+    const rebuild = makeLimitsRebuild(table);
+    rebuild([{
+        id: 'b1', host: 'h', status: 'healthy',
+        runtimeModelSlots: 2,
+        effectiveMaxConcurrentRequests: 1,
+        maxConcurrentRequests: 1,
+        runtimeMaxConcurrentRequests: 0,
+        maxConcurrentRequestsSource: 'model_slots',
+    }]);
+    const conc = table.inputs.filter(function (i) { return i.getAttribute('data-limit-type') === 'maxConcurrent'; })[0];
+    assert.ok(conc, 'в таблице нет поля maxConcurrent');
+    assert.strictEqual(conc.value, '0',
+        '0 = авто по слотам модели; поле не должно показывать effective=1 и терять настройку');
+});
+
 check('R676: набранное в таблице лимитов переживает пересборку (blur, потом тик)', () => {
     const table = buildLimitsTable();
     const rebuild = makeLimitsRebuild(table);

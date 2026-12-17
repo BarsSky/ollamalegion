@@ -3,6 +3,7 @@
 > **Version:** 1.0 (2026-12-17)
 > **Applies to:** cppworker, `internal/layoutplan`, R906/R906.1
 > **Related:** [`layer-sharding.md`](layer-sharding.md),
+> [`parallelism.md`](parallelism.md),
 > [`backend-potential.md`](backend-potential.md),
 > [`../plans/2026-12-16-vram-first-tiered-allocation.ru.md`](../plans/2026-12-16-vram-first-tiered-allocation.ru.md)
 

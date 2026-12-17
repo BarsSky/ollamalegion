@@ -269,7 +269,7 @@ window.I18N_RU = {
   "backends.host": "Хост",
   "backends.ollama_port": "Ollama Порт",
   "backends.agent_port": "Порт агента",
-  "backends.max_concurrent": "Max Concurrent",
+  "backends.max_concurrent": "Допуск балансера",
   "backends.max_models": "Max Models",
   "backends.has_agent": "Агент",
   "backends.tags": "Метки",
@@ -676,9 +676,16 @@ window.I18N_RU = {
   "settings.hot.reset_viewer": "Сброс доступен только администратору: у роли «только чтение» сервер отклонит запрос (403)",
 
   // Backend Limits Settings
-  "settings.backend_limits_desc": "Настройка максимального числа параллельных запросов и моделей для каждого бэкенда. Для бэкендов без агента лимиты применяются только на уровне балансировщика.",
-  "settings.backend_limits_max_concurrent": "Макс. параллельно",
+  "settings.backend_limits_desc": "Слоты модели (parallel) — физический предел воркера; меняются в профиле модели и применяются только после «Применить (reload)». Лимит балансера — необязательный троттлинг: применяется сразу, без перезагрузки модели, и не может превысить слоты модели. 0 = автоматически по слотам модели.",
+  "settings.backend_limits_model_slots": "Слоты модели",
+  "settings.backend_limits_limit": "Лимит балансера",
+  "settings.backend_limits_effective": "Пропускается",
   "settings.backend_limits_max_models": "Макс. моделей",
+  "settings.capacity_source.model_slots": "слоты модели",
+  "settings.capacity_source.model_slots_unknown": "слоты неизвестны",
+  "settings.capacity_source.operator": "лимит оператора",
+  "settings.capacity_source.node": "заявка узла",
+  "settings.capacity_source.static": "конфиг",
   "settings.save_backend_limits": "Сохранить лимиты бэкендов",
 
   // Agent Settings
@@ -743,7 +750,7 @@ window.I18N_RU = {
   // жалоба оператора: «предупреждение о троттлинге при 52 °C — это верно?».
   // Нет: `gpu_idle` — штатное снижение частот в простое (P8), не ограничение.
   "monitor.gpu.throttleIdle": "карта в простое, частоты снижены штатно",
-  "monitor.alert.parallelismUnused": "Бэкенд {backend}: воркер держит {slots} параллельных слотов, а балансер пропускает {effective} — потенциал раскрыт не полностью. Балансер сам ничего не меняет: если это нужно, выставьте maxConcurrentRequests={slots} для этого бэкенда или включите LB_CAPACITY_FROM_MODEL_SLOTS=true — решение за вами.",
+  "monitor.alert.parallelismUnused": "Бэкенд {backend}: модель держит {slots} параллельных слотов, а балансер пропускает {effective} — потенциал раскрыт не полностью. Чтобы использовать все слоты, выставьте maxConcurrentRequests={slots} в «Настройки → Лимиты бэкендов» (применяется сразу, без перезагрузки модели). Если нужно наоборот уменьшить слоты модели, измените parallel в профиле и нажмите «Применить (reload)». Балансер сам ничего не меняет.",
   "monitor.alert.rebalance": "Принудительное перераспределение",
   // R696 (2026-11-23): док предупреждений вынесен из потока (не отнимает высоту
   // у области монитора). toggle — подпись кнопки-счётчика, merged — сколько

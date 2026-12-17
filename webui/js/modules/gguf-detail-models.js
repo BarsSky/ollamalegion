@@ -852,13 +852,59 @@
         }
 
         const parallel = pick(m.parallel, m.maxSlots, rt.parallel);
+        const profileEntry = profileEntryFor(m.name || m.model || '', m.path);
+        const profileParallel = (profileEntry && Number(profileEntry.parallel) > 0)
+            ? Number(profileEntry.parallel) : null;
         if (parallel !== null) {
+            let parallelValue = String(parallel) + (m.maxSlots ? ' (max ' + m.maxSlots + ')' : '');
+            let parallelTone = 'normal';
+            let parallelTitle = 'Слоты загруженной модели (llama.cpp n_parallel). ' +
+                'Это физический предел воркера: он задаётся в профиле модели (parallel) ' +
+                'и меняется только перезагрузкой («Применить (reload)»). ' +
+                'Лимит балансера ниже этого числа показывается отдельным чипом admission.';
+            if (profileParallel !== null && Number(parallel) !== profileParallel) {
+                parallelTone = 'warn';
+                parallelValue += ' (профиль ' + profileParallel + ' → нужен reload)';
+                parallelTitle = 'Профиль модели задаёт parallel=' + profileParallel +
+                    ', а загруженная модель работает с parallel=' + parallel + '. ' +
+                    'Сохранение профиля не меняет уже загруженную модель: нажмите ' +
+                    '«Применить (reload)» (или перезагрузите модель).';
+            }
             flags.push({
                 label: 'parallel',
-                value: String(parallel) + (m.maxSlots ? ' (max ' + m.maxSlots + ')' : ''),
-                title: 'Число параллельных слотов (llama.cpp n_parallel)',
-                tone: 'normal'
+                value: parallelValue,
+                title: parallelTitle,
+                tone: parallelTone
             });
+        }
+        // R906.3: отдельный чип допуска балансера. Он НЕ равен parallel: это
+        // число запросов, которое балансер реально пропускает (effective), а
+        // parallel — физические слоты воркера. Лимит допуска применяется сразу
+        // (PUT /limits), без перезагрузки модели; слоты требуют reload.
+        const selectedBackend = (state.registeredBackends || []).find(function (b) {
+            return b && b.id === state.selectedBackendId;
+        });
+        if (selectedBackend) {
+            const admitted = Number(
+                selectedBackend.effectiveMaxConcurrentRequests ||
+                selectedBackend.maxConcurrentReqs ||
+                selectedBackend.maxConcurrentRequests || 0);
+            const slots = Number(selectedBackend.runtimeModelSlots || parallel || 0);
+            if (admitted > 0) {
+                const limited = slots > 0 && admitted < slots;
+                flags.push({
+                    label: 'admission',
+                    value: slots > 0 ? admitted + '/' + slots : String(admitted),
+                    tone: limited ? 'warn' : 'normal',
+                    title: (limited
+                        ? 'Балансер пропускает ' + admitted + ' запрос(ов), хотя модель держит ' + slots +
+                          ' слота: потенциал раскрыт не полностью. '
+                        : 'Балансер пропускает ' + admitted + ' запрос(ов)') +
+                        '; модель держит ' + (slots || '?') + ' слотов. ' +
+                        'Лимит допуска применяется сразу, без перезагрузки модели; ' +
+                        'слоты модели задаются профилем (parallel) и требуют «Применить (reload)».'
+                });
+            }
         }
 
         // ── kv ──────────────────────────────────────────────────────────────

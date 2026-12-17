@@ -251,6 +251,44 @@ check('R182: без деградации чипа «раскладка» нет'
     assert.strictEqual(chipText(pane, 'раскладка'), null, 'ложное предупреждение о деградации недопустимо');
 });
 
+// ── 8. R906.3: слоты модели и допуск балансера — разные числа ───────────────
+check('R906.3: профиль parallel изменён, но модель не перезагружена — чип предупреждает', function () {
+    const pane = paneFor(freshState({
+        loadedModels: [{
+            name: 'gemma-4-E4B-it-Q4_K_M',
+            parallel: 1,
+            maxSlots: 1,
+        }],
+        modelProfiles: {
+            'gemma-4-E4B-it-Q4_K_M': { parallel: 2 },
+        },
+    }));
+    const v = chipText(pane, 'parallel');
+    assert.ok(v && v.indexOf('1') === 0, 'parallel должен показывать факт загруженной модели: ' + v);
+    assert.ok(v && v.indexOf('нужен reload') >= 0, 'без пометки о reload оператор не знает, почему настройка не применилась: ' + v);
+    const t = chipTitle(pane, 'parallel');
+    assert.ok(t && t.indexOf('parallel=2') >= 0 && t.indexOf('parallel=1') >= 0,
+        'подсказка обязана назвать и профиль, и загруженный факт: ' + t);
+});
+
+check('R906.3: admission показывает effective/слоты и объясняет, что лимит применяется сразу', function () {
+    const pane = paneFor(freshState({
+        registeredBackends: [{
+            id: 'bk-1',
+            backendType: 'llama_cpp',
+            runtimeModelSlots: 2,
+            effectiveMaxConcurrentRequests: 1,
+            maxConcurrentReqs: 1,
+        }],
+        loadedModels: [{ name: 'gemma-4-E4B-it-Q4_K_M', parallel: 2, maxSlots: 2 }],
+    }));
+    const v = chipText(pane, 'admission');
+    assert.strictEqual(v, '1/2', 'admission должен показывать effective/слоты, получено: ' + v);
+    const t = chipTitle(pane, 'admission');
+    assert.ok(t && t.indexOf('применяется сразу') >= 0 && t.indexOf('reload') >= 0,
+        'подсказка должна различать немедленный лимит и reload слотов: ' + t);
+});
+
 let failed = 0;
 console.log('');
 results.forEach(function (r) {

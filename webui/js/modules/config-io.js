@@ -139,7 +139,11 @@
         });
         var result = {};
         Object.keys(limits).forEach(function(id) {
-            result[id] = { maxConcurrentRequests: limits[id].maxConcurrent || 10, maxModels: limits[id].maxModels || 0 };
+            // 0 — валидное «авто по слотам модели»; не превращаем его в 10.
+            result[id] = {
+                maxConcurrentRequests: (limits[id].maxConcurrent !== undefined) ? limits[id].maxConcurrent : 10,
+                maxModels: limits[id].maxModels || 0
+            };
         });
         return result;
     }
@@ -404,7 +408,9 @@
                 Object.keys(s.backendLimits).forEach(function(backendId) {
                     var bl = s.backendLimits[backendId];
                     if (bl) {
-                        Api.updateBackendLimitsFull(backendId, bl.maxConcurrentRequests || 10, bl.maxModels || 0).catch(function(err) {
+                        var limit = (bl.maxConcurrentRequests !== undefined && bl.maxConcurrentRequests !== null)
+                            ? bl.maxConcurrentRequests : 10;
+                        Api.updateBackendLimitsFull(backendId, limit, bl.maxModels || 0).catch(function(err) {
                             console.error('Failed to update limits for ' + backendId, err);
                         });
                     }

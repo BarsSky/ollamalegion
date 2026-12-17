@@ -23,7 +23,14 @@ type ggufBgInfo struct {
 	VRAMUsage     float64             `json:"vramUsagePercent"`
 	ActiveReqs    int                 `json:"activeRequests"`
 	MaxReqs       int                 `json:"maxConcurrentReqs"`
-	HasAgent      bool                `json:"hasAgent"`
+	// R906.3: явно показываем в карточке загруженной модели, сколько слотов
+	// держит воркер и сколько запросов реально пропускает балансер. MaxReqs —
+	// прежнее имя эффективной вместимости, оставлено для совместимости.
+	RuntimeModelSlots              int    `json:"runtimeModelSlots,omitempty"`
+	EffectiveMaxConcurrentRequests int    `json:"effectiveMaxConcurrentRequests,omitempty"`
+	RuntimeMaxConcurrentRequests   int    `json:"runtimeMaxConcurrentRequests,omitempty"`
+	MaxConcurrentRequestsSource    string `json:"maxConcurrentRequestsSource,omitempty"`
+	HasAgent                       bool   `json:"hasAgent"`
 }
 
 type ggufBgModelInfo struct {
@@ -246,10 +253,14 @@ func buildGgufBgInfo(bm types.BackendMetrics, bt types.BackendType) ggufBgInfo {
 			UsedMB:  int64(bm.GPU.MemoryUsed),
 			FreeMB:  int64(bm.GPU.MemoryTotal - bm.GPU.MemoryUsed),
 		},
-		VRAMUsage:  bm.VRAMUsagePercent,
-		ActiveReqs: bm.Ollama.ActiveRequests,
-		MaxReqs:    bm.MaxConcurrentRequests,
-		HasAgent:   bm.HasAgent,
+		VRAMUsage:                      bm.VRAMUsagePercent,
+		ActiveReqs:                     bm.Ollama.ActiveRequests,
+		MaxReqs:                        bm.MaxConcurrentRequests,
+		RuntimeModelSlots:              bm.RuntimeModelSlots,
+		EffectiveMaxConcurrentRequests: bm.EffectiveMaxConcurrentRequests,
+		RuntimeMaxConcurrentRequests:   bm.RuntimeMaxConcurrentRequests,
+		MaxConcurrentRequestsSource:    bm.MaxConcurrentRequestsSource,
+		HasAgent:                       bm.HasAgent,
 	}
 }
 

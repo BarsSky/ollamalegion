@@ -96,7 +96,9 @@
                 if (config && config.runtimeMaxModels !== undefined && config.runtimeMaxModels !== null && config.runtimeMaxModels !== 0) {
                     document.getElementById('formBackendMaxModels').value = config.runtimeMaxModels;
                 }
-                if (config && (config.runtimeMaxConcurrentRequests !== undefined && config.runtimeMaxConcurrentRequests !== null && config.runtimeMaxConcurrentRequests !== 0)) {
+                // R906.3: 0 — валидное «авто», поэтому показываем runtime-лимит
+                // даже нулевым. Fallback на effective остаётся для старых API.
+                if (config && config.runtimeMaxConcurrentRequests !== undefined && config.runtimeMaxConcurrentRequests !== null) {
                     document.getElementById('formBackendMaxConcurrent').value = config.runtimeMaxConcurrentRequests;
                 }
                 if (config && config.gpuMode) {
@@ -129,7 +131,9 @@
         document.getElementById('formBackendAgentPort').value = (backend && backend.agentPort) || 18032;
         document.getElementById('formBackendWeight').value = (backend && backend.weight) || 1;
         document.getElementById('formBackendMaxConcurrent').value =
-            (backend && (backend.maxConcurrentRequests || backend.maxConcurrentReqs)) || 10;
+            (backend && backend.runtimeMaxConcurrentRequests !== undefined && backend.runtimeMaxConcurrentRequests !== null)
+                ? backend.runtimeMaxConcurrentRequests
+                : ((backend && (backend.maxConcurrentRequests || backend.maxConcurrentReqs)) || 0);
         document.getElementById('formBackendMaxModels').value =
             (backend && (backend.maxModels || backend.runtimeMaxModels)) || 0;
         document.getElementById('formBackendLabels').value = ((backend && backend.labels) || []).join(',');
@@ -216,7 +220,10 @@
         const ollamaPort = _getInt('formBackendOllamaPort', 11434);
         const agentPort = _getInt('formBackendAgentPort', 18032);
         const weight = parseFloat(_getInput('formBackendWeight', '1')) || 1;
-        const maxConcurrent = _getInt('formBackendMaxConcurrent', 10);
+        // 0 — валидное «авто по слотам модели»; общий _getInt превращал его в 10.
+        const maxConcurrentEl = document.getElementById('formBackendMaxConcurrent');
+        const maxConcurrentParsed = maxConcurrentEl ? parseInt(maxConcurrentEl.value, 10) : 10;
+        const maxConcurrent = isFinite(maxConcurrentParsed) ? maxConcurrentParsed : 10;
         const maxModels = _getInt('formBackendMaxModels', 0);
         const gpuMode = _getInput('formBackendGpuMode', 'auto');
         const labels = _getInput('formBackendLabels', '')

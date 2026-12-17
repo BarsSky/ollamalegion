@@ -47,6 +47,10 @@ struct llama_batch build_batch_with_seq(
 
 // build_batched_batch — Round 15.1 (2026-07-29): true batched parallel.
 //
+// R909: legacy-хелпер, оставлен для test_batched_batch и внешних C-вызовов.
+// Штатный bridge_batched_decode теперь использует llama_batch_ext +
+// llama_process (см. bridge.c).
+//
 // Контракт:
 //   - n_sequences == 0:
 //       * возвращается batch с n_tokens=0 (no-op)

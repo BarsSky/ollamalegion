@@ -93,3 +93,55 @@ curl -s -H "X-API-Token: $TOKEN" http://127.0.0.1:18081/api/v1/backends |
 3. In Backend Limits set `0` (auto) or the desired limit; no reload is needed.
 4. Check `admission=.../...` in the model card or the `/api/v1/backends` fields.
 5. If `admission` is below slots, check whether the balancer limit is set below the slots.
+
+## 7. `n_ctx` and `n_batch` are different limits
+
+R909 fixes a live Cline failure: a 25 057-token prompt with `batchSize=1024`
+and `parallel=2` crashed cppworker. The model was loaded with
+`contextPerSeq=131072` (262 144 total), so **the context window was large enough**.
+The failure was the size of a single `llama_decode` call:
+
+| Parameter | Meaning | Example |
+|---|---|---|
+| `n_ctx` / `contextPerSeq` | how many tokens the model can keep in KV cache | 131072 per slot |
+| `n_batch` | how many tokens one `llama_decode` processes per call | 1024 |
+| `n_ubatch` | internal compute micro-batch | depends on the load |
+
+`llama.cpp` requires `n_tokens <= n_batch` for each decode. The batched scheduler
+used to send the entire remaining prompt in one call and hit
+`GGML_ASSERT(n_tokens_all <= n_batch)`. It now chunks prefill by `n_batch`, caps
+the total budget across all active sessions, and the C bridge returns an error
+instead of aborting the process. On load, `n_batch` is raised to at least the
+slot count (`n_seq_max`), so even a generation step can include one token per
+active session.
+
+Operator rule: **a long prompt is fine as long as it fits the slot window**. It
+must not be limited by `batchSize`; if prompt plus output reserve exceeds the
+window, increase the profile or compact history, not `n_batch`.
+
+### What llama.cpp already provides (and what it does not)
+
+R909 checked the pinned `c/llama.cpp` sources:
+
+* `llama_context::decode()` contains `GGML_ASSERT(n_tokens_all <= cparams.n_batch)`
+  (`src/llama-context.cpp`). `llama_process(..., DECODE, ...)` goes through the
+  same `decode`, so **llama.cpp does not split an oversized input batch by
+  `n_batch` itself**.
+* The internal `llama_batch_allocr` splits an accepted batch into **ubatches** by
+  `n_ubatch`; that does not replace the `n_batch` check.
+* The C++ common library has `common_batch` and `common_batch::get_sub_batch`
+  (`common/common.h`, `common/common.cpp`). Its comment says entries can exceed
+  `n_batch`, use `get_sub_batch()` to decode them in chunks. Examples
+  `examples/parallel`, `tools/batched-bench`, `tools/perplexity` do exactly that:
+  they manually loop over `min(n_batch, remaining)`.
+* The official C API `llama_batch_ext` is context-bound and capped by `n_batch`:
+  `add_token` returns an error on overflow. It still accepts only one chunk; it
+  has no cross-session scheduling.
+
+So the mechanical C++ helper `get_sub_batch` is not a replacement for our
+`BatchedScheduler`: llama.cpp knows nothing about independent sessions,
+generation-first policy, positions, or sampling after every chunk. The scheduler
+stays; the C bridge no longer uses the hand-built deprecated `llama_batch`
+builder — `bridge_batched_decode` now uses the official `llama_batch_ext` +
+`llama_process`. The old `build_batched_batch` is kept only for C tests/external
+callers.

@@ -310,6 +310,13 @@
     // ---- Agents ----
 
     async function fetchAgents() {
+        // R909: страница «Агенты» стала Query-страницей (modern-ui.js). Второй
+        // источник data.agents (legacy fetch на каждом тике) не нужен и только
+        // дублировал бы запрос. У страницы нет других потребителей data.agents.
+        if (window.ModernUI && typeof window.ModernUI.ownsPage === 'function' &&
+            window.ModernUI.ownsPage('agents')) {
+            return;
+        }
         try {
             data.agents = await Api.agentsStats();
             if (getCurrentPage() === 'agents') renderAgentsPage(data.agents);

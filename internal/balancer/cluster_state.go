@@ -394,6 +394,14 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 	state.Backends = filterBackendsByEffectiveType(state.Backends, effectiveType)
 	state.EffectiveBackendType = effectiveType
 
+	// R909: /api/v1/cluster собирался обходом map p.backends, поэтому порядок
+	// строк менялся между опросами. WebUI — это список с ключами по ID; без
+	// стабильного порядка DOM-строки перескакивают, а состояние раскрытой
+	// строки «переезжает» на другой бэкенд. Сортируем по ID как по контракту.
+	sort.SliceStable(state.Backends, func(i, j int) bool {
+		return state.Backends[i].ID < state.Backends[j].ID
+	})
+
 	// --- RecentClients для монитора ---
 	state.RecentClients = p.getRecentClients()
 

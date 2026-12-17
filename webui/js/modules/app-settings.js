@@ -489,6 +489,14 @@
     }
 
     async function fetchQueue() {
+        // R909: когда открыта Preact-страница очереди, её данные тянет
+        // единственный Query-слой (modern-ui.js). Старый глобальный fetchQueue
+        // нужен остальным страницам (dashboard/шапка), но на самой очереди он
+        // только дублировал бы запрос и создавал второй источник истины.
+        if (window.ModernUI && window.ModernUI.ownsPage('queue') &&
+            getCurrentPage() === 'queue') {
+            return;
+        }
         try {
             data.queue = await Api.queueStats();
             // R91 (2026-10-08): реальная очередь — admission (ожидание слота), а
@@ -506,6 +514,11 @@
     }
 
     async function fetchQueueDetails() {
+        // R909: details нужны только легаси-странице очереди; Preact-пилот
+        // запрашивает их сам через Query, когда режим admission выключен.
+        if (window.ModernUI && window.ModernUI.ownsPage('queue')) {
+            return;
+        }
         try {
             const res = await Api.queueDetails();
             const all = res.all || [];
@@ -526,6 +539,11 @@
     }
 
     async function fetchQueueHistory() {
+        // R909: история не показывается на Preact-странице очереди; держать
+        // отдельный легаси-запрос на каждом тике незачем.
+        if (window.ModernUI && window.ModernUI.ownsPage('queue')) {
+            return;
+        }
         try {
             const res = await Api.queueHistory();
             data.queueHistory = res.history || [];
@@ -538,6 +556,13 @@
     }
 
     async function fetchSessions() {
+        // R909: когда открыта Query-страница сессий, её данные тянет
+        // modern-ui.js (['sessions','list']). Legacy fetch нужен дашборду на
+        // других страницах, но на самой сессии он только дублировал бы запрос.
+        if (window.ModernUI && typeof window.ModernUI.ownsPage === 'function' &&
+            window.ModernUI.ownsPage('sessions') && getCurrentPage() === 'sessions') {
+            return;
+        }
         try {
             const res = await Api.sessions();
             data.sessions = res.sessions || [];

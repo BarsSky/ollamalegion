@@ -79,7 +79,15 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 		// другом узле, поэтому на этом узле pinned-профиль не перебивает запрос.
 		if mm.proxy == nil || !mm.proxy.hasLoadedPinnedCopyElsewhereR901(req.ModelName, backendID) {
 			applyPinnedProfile = true
-			provenance.observe(LoadSourceProfile, func() { applyPinnedProfileLoadParamsR901(&req, prof) })
+			if req.LoadOrigin == LoadOriginRequest {
+				// R909: auto-load по запросу клиента. Явные load-поля запроса
+				// главнее pinned-профиля; профиль только заполняет пропуски.
+				// Ручная загрузка (LoadOrigin пуст/manual) сохраняет прежний
+				// R901-override.
+				provenance.observe(LoadSourceProfile, func() { applyProfileLoadParams(&req, prof) })
+			} else {
+				provenance.observe(LoadSourceProfile, func() { applyPinnedProfileLoadParamsR901(&req, prof) })
+			}
 		}
 	}
 	// R83 (2026-09-30): «настройки по умолчанию для новых моделей».

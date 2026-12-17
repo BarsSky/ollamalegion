@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -54,6 +55,12 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 				Protocol:      session.Protocol,
 			})
 		}
+		// R909: GetAll() отдаёт сессии в порядке map. Таблица WebUI — keyed-
+		// список; стабильный ID-порядок нужен, чтобы строки не перескакивали
+		// между опросами, а состояние раскрытой строки не «переезжало».
+		sort.SliceStable(result, func(i, j int) bool {
+			return result[i].ID < result[j].ID
+		})
 
 		s.writeJSON(w, http.StatusOK, map[string]interface{}{
 			"total":    len(result),

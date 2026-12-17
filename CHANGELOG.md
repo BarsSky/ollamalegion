@@ -1,3 +1,186 @@
+## [Unreleased — R909 follow-up: request-driven auto-load, 2026-12-17]
+
+**ИСПРАВЛЕНО.**
+- Auto-load по inference-запросу стал request-driven: явные `num_batch`,
+  `num_gpu`, `parallel`, `kv_cache_type`, `flash_attn`, `use_mmap`, `advanced`
+  и `num_ctx` из Ollama-`options` или OpenAI-корня доезжают до `/api/models/load`.
+  Для request-origin pinned-профиль применяется только как fallback для
+  незаданных полей; ручная загрузка сохраняет R901-приоритет pinned-профиля.
+  Добавлены `ResolvedLoadSpec`/`LoadOrigin`/`LoadSources`, честные источники
+  provenance (включая `placementPolicy`) и тест сквозного пути
+  `/v1/chat/completions → auto-load`.
+- R659/R876b (загрузка «вместо ожидания» на свободном узле) также передают
+  request-спецификацию: окно берётся из плана очереди, остальные явные поля
+  запроса доезжают до `/load`, а профильные хинты заполняют только пропуски.
+- R900/R902-план теперь строится после актуальной RPC-раскладки; при её
+  деградации уже выстроенный `plan_id` сбрасывается, чтобы не получать
+  `409 capacity plan is no longer active`. Добавлены R909-тесты порядка вызова
+  и нового request/plan helper'а.
+- R909: неизвестная геометрия/бюджет (`memfit.StageUnknown`) помечает
+  `LoadModelOpts.PlanUnknown`; не-legacy загрузка исключает RPC-серверы из этой
+  загрузки, чтобы старый tensor-split не разложил слои в RPC CPU/RAM вслепую.
+  Явный `CPPWORKER_LAYOUT_PLAN=legacy` сохраняет прежний fallback.
+- R909: отказ `require_full_vram` в синхронных `load`, `load-with-params` и
+  `reload` теперь возвращает HTTP 422 с причиной политики вместо общего 500.
+- R909: режим `LB_POTENTIAL_PLACEMENT=on` реализован. Рекомендация по
+  потенциалу применяется среди всех кандидатов, прошедших жёсткие проверки
+  (этапы 3b и 3c), включая смену узла при другом первичном score; смена
+  логируется. `off`/`shadow`/`soft` не меняются. Для следующей раскатки стенда
+  в `deployments/.env` включён `LB_POTENTIAL_PLACEMENT=soft` (безопасный
+  тай-брейкер); переход на `on` оставлен явным решением оператора до
+  закрытия расхождения калибровки Qwen3-4B ctx 1024.
+- UI-подсказка pinned-профиля и документация приведены к новому правилу
+  «request → pinned fallback → default → env» для auto-load.
+
+**ПРОВЕРЕНО.** Целевые тесты `TestR909*`, `TestR901*`, `TestR122*`, `TestR127*`,
+`TestR902*`, `TestR861*`, включая `TestR909R659ColdLoadCarriesRequestFields`,
+queue-путь `TestR909QueueR659ColdLoadCarriesRequestFields` и новые
+`TestR9093_*` для `on`; полный
+`go test -tags llama_stub ./internal/balancer/ -count=1` после
+request-driven/R659/on и полные
+`go test -tags llama_stub ./internal/cppbackend/ ./cmd/cppworker/ -count=1`
+после R909 — зелёные. Новые R909-тесты покрывают `PlanUnknown`/RPC fallback,
+HTTP 422 для `require_full_vram` и полную политику `on` на 3b/3c.
+
+## [Unreleased — R909: chunked batched-prefill + современный WebUI-рантайм, 2026-12-17]
+
+**ИСПРАВЛЕНО.**
+- `BatchedScheduler` больше не отправляет весь оставшийся prompt одним
+  decode: prefill режется на чанки в пределах `n_batch`, суммарный
+  бюджет учитывает все активные сессии, generation получает токен первым.
+  Причина живого сбоя Cline: prompt 25 057 токенов при `batchSize=1024`
+  упирался в `GGML_ASSERT(n_tokens_all <= cparams.n_batch)` и ронял cppworker.
+  Промежуточный чанк только двигает `NextPos`, сэмплирование — на финальном.
+- Проверены встроенные средства закреплённого `c/llama.cpp`: в
+  `llama_context::decode()` стоит тот же assert, поэтому `llama_decode` /
+  `llama_process` сами не дробят входной batch по `n_batch`. C++
+  `common_batch::get_sub_batch` умеет резать один caller-owned batch (так
+  делают examples/parallel, tools/batched-bench), но не планирует независимые
+  сессии и generation-first. Планировщик оставлен; C-мост переведён с
+  deprecated `llama_batch` на официальный `llama_batch_ext` +
+  `llama_process`. `build_batched_batch` оставлен только для C-тестов и
+  внешних вызывающих. Возврат старого билдера в штатный путь ловит
+  `TestR909BridgeBatchedDecodeUsesOfficialBatchAPI`.
+- C-мост `bridge_batched_decode` проверяет `total_tokens > ctx_n_batch`:
+  вместо SIGABRT/перезапуска воркера возвращается понятная ошибка (плюс
+  `llama_batch_ext_add_token` сам контролирует вместимость). При загрузке
+  `n_batch` контекста поднимается до `n_seq_max`, если оператор задал его
+  меньше числа слотов, — это согласует контекст с floor в планировщике.
+- `NewBatchedScheduler` получает фактический `NBatch` загрузки (0 → 512,
+  меньше `NParallel` поднимается до `NParallel`), в лог старта добавлен
+  `n_batch`.
+- Query-инвалидация через WebSocket: backend-события `backend_add/remove`,
+  `status_change`, `limits_change`, `reconfigure_request` и AutoTune reload
+  (snake_case и camelCase) инвалидируют активные `['agents']` и `['queue']` с
+  дебаунсом 150 мс. Страница агентов обновляется сразу по событию, не дожидаясь
+  пятисекундного polling; polling остаётся fallback.
+- Query-страницы (очередь, агенты, сессии) теперь уважают истечение сессии:
+  `DataRefresh` публикует `ollama:auth-change` (включая случай, когда
+  `markFresh()` снимает устаревший флаг), а modern-рантайм выключает
+  `enabled`/`refetchInterval` и включает опрос обратно после входа. Убирает
+  потенциальный 401-шторм от новых Query-циклов.
+- Страница «Модели» больше не теряет bulk-выбор при обновлении: `modelsGrid`
+  рисует `checked` у чекбокса и класс `selected` карточки по состоянию
+  `bulkModels._selected`, а не только по DOM. Раньше каждый опрос пересоздавал
+  карточки с пустыми чекбоксами, и следующий `renderToolbar()` очищал выбранные
+  модели.
+- Детерминированный порядок серверных списков: `/api/v1/cluster` сортирует
+  бэкенды по ID, `/api/v1/agents/stats` — агентов по ID, `/api/v1/sessions` —
+  сессии по ID. Убран источник «прыгающих» строк при опросе. Порядок
+  закреплён тестами `TestR909ClusterBackendsSortedByID` и
+  `TestR909AgentStatsSortedByID`.
+
+**ДОБАВЛЕНО.**
+- Новый WebUI-рантайм (целевая архитектура варианта A): Preact +
+  `@tanstack/preact-query`, сборка `scripts/build-webui-modern.js` в
+  `webui/js/modules/modern-ui.js`. Docker WebUI остаётся offline и копирует
+  готовый бандл; devDependencies не попадают в образ.
+- Пилотная страница «Очередь» перенесена на Query: один источник данных
+  (`queue/stats`, затем `queue/details` только в легаси-режиме), стабильные
+  ключи строк, отсутствие page-wide `innerHTML` на каждом тике.
+- Страница «Агенты» стала Query-страницей: единственный ключ
+  `['agents','stats']`, Preact владеет `#agentsTableBody` (keyed по `agent.id`)
+  и тремя счётчиками карточек, legacy `fetchAgents()` отключён. Каркас
+  страницы и модалка деталей агента остались прежними; запрос за строки/счётчики
+  больше не дублируется глобальным циклом.
+- Страница «Сессии» стала Query-страницей `['sessions','list']`: Preact владеет
+  `#sessionsTableBody` (keyed по `session.id`), обновляет dashboard-метрики
+  `totalSessions`/`sessionRate` и зеркалит `data.sessions` для дашборда. Legacy
+  `fetchSessions()` отключён на открытой странице сессий; поиск остаётся
+  DOM-фильтром и повторно применяется после каждого commit.
+- Системные логи стали keyed Preact-островом: `renderLogs()` больше не
+  пересобирает `#logsContainer`, а передаёт снимок в `logs-store`; строки
+  идентифицируются по содержимому (FNV-хеш + occurrence), раскрытое сообщение
+  и открытый `<details>` полей переживают новые записи и смену фильтра.
+- Страница «Бэкенды» переведена на keyed Preact-таблицу: legacy
+  `backendsPage()` передаёт отфильтрованный и отсортированный список в
+  `backends-store`; строки ключуются по `backend.id`, раскрытые детали
+  (`expandedIds`) и сами `<tr>` переживают опрос. HTML ячеек по-прежнему
+  строит один общий `Renderers.backendsRow` — дублирования разметки нет.
+- Добавлен persistent UI-state store (`createPersistentSet`): раскрытые строки
+  бэкендов и раскрытые сообщения/поля системных логов сохраняются в
+  sessionStorage (fallback — память) и переживают F5 в той же вкладке.
+  Серверные снимки по-прежнему лежат отдельно в Query/store.
+- Модели сохраняют UI-состояние между перезагрузками: `bulkModels._selected`
+  — в sessionStorage, сортировка и поиск — в localStorage. Защита пустого
+  снимка в ModelsGrid не даёт `renderToolbar()` стереть восстановленный выбор
+  до прихода карточек; сортировка/поиск применяются заново после рендера.
+- Страница «Модели» переведена на keyed Preact-сетку: `modelsPage()` передаёт
+  `{models, backendMap}` в `models-store`, карточки ключуются по
+  `backend + model` и строятся общим `Renderers.modelCardData`. После каждого
+  commit компонент заново применяет текущие сортировку, поиск и bulk-тулбар;
+  выбранные модели, DOM-узел карточки и порядок сортировки сохраняются после
+  опроса. Немедленный `bulkModels.renderToolbar()` в legacy-слое отключён для
+  этого пути, чтобы не очищать выбор до рендера.
+- `window.ModernUI` + события `ollama:app-ready` / `ollama:page-change` /
+  `ollama:auto-change`: legacy shell не перерисовывает перенесённую страницу,
+  кнопка «Обновить» инвалидирует её Query-ключ, пауза авто-обновления
+  останавливает `refetchInterval`.
+- Старые `fetchQueueDetails`/`fetchQueueHistory` отключены для перенесённой
+  очереди; глобальный `fetchQueue` не дублирует запрос, когда открыта
+  Preact-страница очереди. Для Query-страницы агентов legacy `fetchAgents()`
+  отключён полностью; для сессий `fetchSessions()` отключён только на открытой
+  странице сессий, чтобы дашборд на других вкладках продолжал получать данные.
+  Пауза/видимость вкладки, проверка 401 и CSRF-заголовки по-прежнему идут через
+  существующие `Api`/`DataRefresh`.
+- `webui/tests/modern-runtime-r909.test.js` — контракт рантайма и точек
+  подключения, включая восстановление persistent UI-set из sessionStorage в
+  новом экземпляре store; `npm run verify:webui-modern` — browser-smoke с mock-API
+  (проверяет DOM-идентичность строк очереди после 5-секундного опроса,
+  обновление Query-страницы агентов без потери строк и счётчиков, сохранение
+  раскрытой строки бэкенда и её `<tr>` после обновления данных, а также
+  сохранение раскрытого лога и открытых полей после вставки новой записи).
+- Лицензии собранных библиотек — `webui/js/vendor/preact-query-LICENSES.txt`;
+  план следующих этапов — `webui/src/modern/README.md` и
+  `docs/architecture/webui-modern-runtime.ru.md`.
+
+**НЕ МЕНЯЛОСЬ.** Страницы GGUF, settings и др. пока рендерятся legacy-слоем;
+их перенос — следующие этапы. Очередь, агенты и сессии уже на Query, модели,
+логи и бэкенды — на keyed Preact-островах, но их заголовки, вкладки, фильтры и
+экспорт остаются legacy-элементами. Семантика профиля/параметров загрузки и
+R906-раскладка не менялись.
+
+**ПРОВЕРЕНО.** `scripts/run-checks.ps1 -SkipJs`: все шесть Go-пакетов прошли
+последовательно (balancer, cppbackend, api, i18n, cmd/cppworker, cmd/balancer);
+CUDA self-test — PASS. Полный `go test -tags llama_stub -p 1 -count=1 ./...`
+во втором прогоне зелёный; первый поймал несвязанный Windows-флейк
+`TestProfilesPersistence_AtomicWrite` (rename: Access is denied), изолированный
+повтор и пакетный прогон зелёные. `node scripts/run-webui-tests.js --quiet` —
+197/197. Browser-smoke `npm run verify:webui-modern`: `modern=true`; строки
+очереди сохраняют DOM-узлы после 5-секундного опроса; агенты обновляются без
+потери строк/счётчиков, пауза polling при истёкшей сессии и возобновление
+после входа, `ws-message` со `status_change` сразу инвалидирует активный Query;
+сессии сохраняют строки, dashboard-счётчики и активный поиск; бэкенды —
+раскрытую строку и `<tr>`; модели — выбор, сортировку, поиск и DOM-карточку,
+в том числе после F5; логи — `log-message-expanded`, открытый `<details>` и
+DOM-строку после новой записи; `pageErrors=0`. `bridge.c` с новым
+`llama_batch_ext`/`llama_process` прошёл `gcc -std=c11 -fsyntax-only` против
+локальных `c/llama.cpp/include`; реальный decode с моделью не запускался —
+это проверяет штатная сборка образа cppworker. Документная пара
+`docs/architecture/webui-modern-runtime.md` + `.ru.md` проходит
+`verify-doc-pairs`; остальные красные ворота репозитория — существующий долг
+вне R909 (непереведённые `internal/*` сообщения и две старые RU-only главы).
+
 ## [Unreleased — R906.3: единая семантика параллельности в WebUI и API, 2026-12-17]
 
 **ДОБАВЛЕНО.**

@@ -429,9 +429,11 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 	}
 }
 
-// applyPinnedProfileLoadParamsR901 — R901: закреплённый профиль не является
-// fallback'ом, он ПЕРЕБИВАЕТ клиентские параметры загрузки. Шаблоны сюда не
-// попадают (их отсекает prof.Pinned в executeLlamaCppLoad).
+// applyPinnedProfileLoadParamsR901 — R901: закреплённый профиль перебивает
+// параметры РУЧНОЙ загрузки (WebUI/админский API). R909: auto-load по запросу
+// клиента сюда не приходит — там pinned-профиль применяется через
+// applyProfileLoadParams как fallback, а явные load-поля запроса сохраняются.
+// Шаблоны сюда не попадают (их отсекает prof.Pinned в executeLlamaCppLoad).
 func applyPinnedProfileLoadParamsR901(req *ModelOpRequest, prof types.LlamaCppModelProfile) {
 	if req == nil || !prof.Pinned {
 		return

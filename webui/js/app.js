@@ -293,6 +293,13 @@ const ui = (function () {
         initLogsStream();
 
         addLog(window.I18N ? I18N.t('app.webui_initialized') : 'WebUI initialized', 'info');
+
+        // R909: единая точка «приложение готово» для нового Preact/Query-рантайма.
+        // События page-change / auto-change дополняют её; старый код не обязан
+        // знать о новом рантайме, а новый — читать внутренние переменные app.js.
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('ollama:app-ready', { detail: { page: currentPage } }));
+        }
     }
 
 
@@ -330,6 +337,11 @@ const ui = (function () {
         // обновлялась: заголовок при смене языка брался от 'dashboard'. Держим
         // обе копии в одном месте, чтобы они не разъезжались.
         if (window.App && window.App.state) window.App.state.currentPage = page;
+        // R909: новый рантайм (Preact/Query) сам решает, когда опрашивать свои
+        // страницы. Старый shell только сообщает, какая страница активна.
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('ollama:page-change', { detail: { page: page, previous: prevPage } }));
+        }
         var titleKey = 'header.' + page;
         var h1 = document.getElementById('pageTitle');
         if (h1 && window.I18N) h1.textContent = I18N.t(titleKey);
@@ -808,7 +820,18 @@ const ui = (function () {
         // Models sort dropdown
         var modelsSortBy = document.getElementById('modelsSortBy');
         if (modelsSortBy) {
+            // R909: последняя выбранная сортировка переживает F5 (как и поиск
+            // выше), но не смешивается с серверным снимком модели.
+            try {
+                var savedSort = localStorage.getItem('ollamalegion_models_sort');
+                if (savedSort && Array.prototype.some.call(modelsSortBy.options, function (o) {
+                    return o.value === savedSort;
+                })) {
+                    modelsSortBy.value = savedSort;
+                }
+            } catch (e) { /* ignore */ }
             modelsSortBy.addEventListener('change', function() {
+                try { localStorage.setItem('ollamalegion_models_sort', modelsSortBy.value); } catch (e) { /* ignore */ }
                 applyModelsSort();
             });
         }

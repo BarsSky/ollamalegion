@@ -21,8 +21,31 @@
 (function () {
     'use strict';
 
+    // R909: выбор моделей — UI-состояние, переживающее F5. Серверные данные
+    // по-прежнему приходят из /api/v1/cluster; sessionStorage хранит только
+    // ключи выбранных карточек. syncSelectionWithDom уберёт исчезнувшие.
+    const SELECTION_STORAGE_KEY = 'ollamalegion.bulkModels.selected.v1';
+
+    function loadSelection() {
+        try {
+            if (typeof sessionStorage === 'undefined') return [];
+            const raw = sessionStorage.getItem(SELECTION_STORAGE_KEY);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed)
+                ? parsed.filter(function (value) { return typeof value === 'string'; })
+                : [];
+        } catch (e) { return []; }
+    }
+
+    function persistSelection() {
+        try {
+            if (typeof sessionStorage === 'undefined') return;
+            sessionStorage.setItem(SELECTION_STORAGE_KEY, JSON.stringify(Array.from(selected)));
+        } catch (e) { /* приватный режим — выбор живёт до перезагрузки */ }
+    }
+
     // selected: Set ключей `${backendId}::${modelName}`.
-    const selected = new Set();
+    const selected = new Set(loadSelection());
 
     // Подписка на смену языка — перерендерить toolbar (если он видим) с новыми строками.
     if (typeof window !== 'undefined') {
@@ -64,6 +87,7 @@
         // Синхронизируем selected с DOM (убираем ключи, чьих карточек больше нет).
         selected.clear();
         newSelection.forEach(function (k) { selected.add(k); });
+        persistSelection();
 
         renderToolbar();
     }
@@ -86,6 +110,7 @@
                 }
             }
         });
+        persistSelection();
         renderToolbar();
     }
 
@@ -102,6 +127,7 @@
             }
         });
         selected.clear();
+        persistSelection();
         renderToolbar();
     }
 
@@ -133,6 +159,7 @@
                 card.classList.add('selected');
             }
         });
+        persistSelection();
         renderToolbar();
     }
 
@@ -157,6 +184,7 @@
                 if (card) card.classList.add('selected');
             }
         });
+        persistSelection();
         renderToolbar();
     }
 
@@ -217,6 +245,7 @@
             if (!existingKeys.has(k)) toDelete.push(k);
         });
         toDelete.forEach(function (k) { selected.delete(k); });
+        persistSelection();
     }
 
     /**

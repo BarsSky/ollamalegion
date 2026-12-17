@@ -290,18 +290,23 @@ The `potential` field is present in:
   KV from the profile/catalog) and the potential of already-allowed candidates.
   A light model prefers lower potential, a heavy one higher, a medium one the
   median.
-- Flag `LB_POTENTIAL_PLACEMENT`: `off` (default), `shadow`, or `soft`. In
+- Flag `LB_POTENTIAL_PLACEMENT`: `off` (default), `shadow`, `soft`, or `on`. In
   shadow the recommendation is compared with the actual choice and logged on a
   transition; **the actual choice does not change**. In soft the recommendation
   is a **tie-breaker** only among candidates with the same primary score
   (stage 3b) or the same loadRatio+score (stage 3c); hard filters and priority
   of already-allowed nodes do not change.
-- Shadow/soft are wired into two cold-load paths: choosing a free node for load
-  (stage 3b) and cold start by a file on disk (stage 3c). P1/P2 (already
+- `on` (R909) applies the potential recommendation among **all** candidates
+  that already passed the hard checks; it may change the choice even when the
+  primary score differed. A light model goes to the weaker node, a heavy one to
+  the stronger node, a medium one to the median. Choice changes are logged.
+- Shadow/soft/on are wired into two cold-load paths: choosing a free node for
+  load (stage 3b) and cold start by a file on disk (stage 3c). P1/P2 (already
   loaded/warming model) is not touched.
-- `on` is not implemented yet: the flag falls back to `off` with a warning, so it
-  cannot create a false impression of an active policy. The v2 scale and `soft`
-  require separate live validation before `on`.
+- The v2 scale and active `soft`/`on` require separate live acceptance: on the
+  R908 v2 set the Score order matched decode in 5/6 groups (Qwen3-4B ctx 1024
+  is a mismatch), and prefill is noisier. Enabling `on` in production should
+  wait for a decision on this mismatch.
 
 ## 7. Next steps: calibration and placement
 

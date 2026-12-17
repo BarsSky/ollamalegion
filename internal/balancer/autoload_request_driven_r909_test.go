@@ -1,0 +1,158 @@
+package balancer
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+
+	"ollama-loadbalancer/pkg/types"
+)
+
+// TestR909AutoLoadUsesRequestFieldsOverPinnedProfile — сквозной путь
+// /v1/chat/completions → auto-load: явные load-поля запроса должны попасть в
+// тело /api/models/load, даже если у модели есть pinned-профиль с другими
+// значениями. Профиль при этом остаётся fallback'ом для незаданных полей.
+func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
+	var loaded atomic.Bool
+	var mu sync.Mutex
+	var loadBodies []map[string]interface{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/models":
+			w.Header().Set("Content-Type", "application/json")
+			if loaded.Load() {
+				fmt.Fprint(w, `{"count":1,"models":[{"name":"qwen-r909","path":"qwen-r909.gguf","state":"loaded","contextSize":32768,"contextPerSeq":16384,"maxSlots":2,"parallel":2}]}`)
+			} else {
+				fmt.Fprint(w, `{"count":0,"models":[]}`)
+			}
+		case "/api/models/load", "/api/models/load-with-params":
+			var body map[string]interface{}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			loadBodies = append(loadBodies, body)
+			mu.Unlock()
+			loaded.Store(true)
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"success":true,"message":"loaded"}`)
+		case "/api/models/load/progress":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"state":"loaded"}`)
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			fmt.Fprint(w, "data: {\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}]}\n\n")
+			fmt.Fprint(w, "data: [DONE]\n\n")
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			fmt.Fprint(w, `{"status":"ok"}`)
+		}
+	}))
+	defer upstream.Close()
+
+	p, router, _ := makeTestLlamaProxy(t, upstream.URL)
+	p.lbAutoLoadAsync = false
+	p.ReplaceModelProfiles(map[string]types.LlamaCppModelProfile{
+		"qwen-r909": {
+			Pinned:          true,
+			ContextLength:   32768,
+			ContextPerSeq:   16384,
+			BatchSize:       2048,
+			Parallel:        2,
+			KVCacheType:     "q8_0",
+			NumGPULayers:    10,
+			UseMmap:         boolPtrR909(false),
+			FlashAttn:       boolPtrR909(false),
+			IgnoreDefaults:  false,
+			PlacementPolicy: types.PlacementPolicyRequireFullVRAM,
+		},
+	})
+
+	body := `{
+		"model":"qwen-r909",
+		"stream":true,
+		"messages":[{"role":"user","content":"hi"}],
+		"num_ctx":8192,
+		"num_batch":512,
+		"num_gpu":20,
+		"parallel":3,
+		"kv_cache_type":"f16",
+		"flash_attn":1,
+		"use_mmap":true,
+		"advanced":{"n_ubatch":256}
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	if !router.Route(rec, req) {
+		t.Fatalf("router did not handle request: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("request status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(loadBodies) == 0 {
+		t.Fatal("cppworker did not receive /api/models/load")
+	}
+	load := loadBodies[0]
+	assertLoadIntR909(t, load, "batchSize", 512)
+	assertLoadIntR909(t, load, "parallel", 3)
+	assertLoadIntR909(t, load, "gpuLayers", 20)
+	assertLoadIntR909(t, load, "flashAttn", 1)
+	assertLoadIntR909(t, load, "contextPerSeq", 8192)
+	if got, _ := load["kvCacheType"].(string); got != "f16" {
+		t.Fatalf("kvCacheType = %v, want request f16 (not profile q8_0)", load["kvCacheType"])
+	}
+	if got, ok := load["useMmap"].(bool); !ok || !got {
+		t.Fatalf("useMmap = %v, want request true (not profile false)", load["useMmap"])
+	}
+	if got, _ := load["placementPolicy"].(string); got != types.PlacementPolicyRequireFullVRAM {
+		t.Fatalf("placementPolicy = %v, want profile fallback %q", load["placementPolicy"], types.PlacementPolicyRequireFullVRAM)
+	}
+	adv, ok := load["advanced"].(map[string]interface{})
+	if !ok || adv["n_ubatch"] != float64(256) {
+		t.Fatalf("advanced.n_ubatch = %v, want request 256", load["advanced"])
+	}
+
+	prov := p.LoadProvenance("llama_test", "qwen-r909")
+	if prov == nil {
+		t.Fatal("load provenance not recorded")
+	}
+	if got := prov["batchSize"].Source; got != LoadSourceRequest {
+		t.Fatalf("batchSize provenance = %q, want request", got)
+	}
+	if got := prov["contextPerSeq"].Source; got != LoadSourceRequest {
+		t.Fatalf("contextPerSeq provenance = %q, want request", got)
+	}
+	if got := prov["parallel"].Source; got != LoadSourceRequest {
+		t.Fatalf("parallel provenance = %q, want request", got)
+	}
+	if got := prov["kvCacheType"].Source; got != LoadSourceRequest {
+		t.Fatalf("kvCacheType provenance = %q, want request", got)
+	}
+	if got := prov["placementPolicy"].Source; got != LoadSourceProfile {
+		t.Fatalf("placementPolicy provenance = %q, want profile fallback", got)
+	}
+	if prov["useMmap"].Value != true {
+		t.Fatalf("useMmap effective = %v, want request true", prov["useMmap"].Value)
+	}
+}
+
+func assertLoadIntR909(t *testing.T, load map[string]interface{}, key string, want int) {
+	t.Helper()
+	got, ok := load[key]
+	if !ok {
+		t.Fatalf("load body missing %s; body=%v", key, load)
+	}
+	f, ok := got.(float64)
+	if !ok || int(f) != want {
+		t.Fatalf("%s = %v, want %d", key, got, want)
+	}
+}

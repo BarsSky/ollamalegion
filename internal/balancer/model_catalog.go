@@ -914,9 +914,9 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 			p.mu.RUnlock()
 		}
 	}()
-	// R908.2: список допущенных кандидатов собирается только для shadow-замера
-	// и только на холодном старте. Снимаем p.mu перед записью в лог (после
-	// выбора), чтобы потенциально долгий лог не шёл под корневым локом.
+	// R908.2: список допущенных кандидатов собирается для shadow-замера и
+	// on-политики только на холодном старте. Снимаем p.mu перед записью в лог
+	// (после выбора), чтобы потенциально долгий лог не шёл под корневым локом.
 	placementMode := potentialPlacementModeR908()
 	var eligibleForShadow []string
 	var tiedForSoft []string
@@ -998,7 +998,7 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 				continue
 			}
 		}
-		if coldStart && placementMode == potentialPlacementShadowR908 {
+		if coldStart && (placementMode == potentialPlacementShadowR908 || placementMode == potentialPlacementOnR908) {
 			eligibleForShadow = append(eligibleForShadow, id)
 		}
 		loadRatio := float64(active) / float64(maxReqs)
@@ -1031,6 +1031,12 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 	if coldStart && bestBackendID != "" && placementMode == potentialPlacementSoftR908 && len(tiedForSoft) > 1 {
 		if recommended, ok := p.potentialSoftTieBreakR908(modelName, tiedForSoft); ok && recommended != bestBackendID {
 			p.logPotentialPlacementSoftR908(modelName, bestBackendID, recommended, tiedForSoft)
+			bestBackendID = recommended
+		}
+	}
+	if coldStart && bestBackendID != "" && placementMode == potentialPlacementOnR908 && len(eligibleForShadow) > 1 {
+		if recommended, ok := p.potentialRecommendationR908(modelName, eligibleForShadow); ok && recommended != bestBackendID {
+			p.logPotentialPlacementOnR908(modelName, bestBackendID, recommended, eligibleForShadow)
 			bestBackendID = recommended
 		}
 	}

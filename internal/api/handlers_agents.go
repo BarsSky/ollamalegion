@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -808,6 +809,11 @@ func (s *Server) agentStatsHandler(w http.ResponseWriter, r *http.Request) {
 			"agentPort":     backend.AgentPort,
 		})
 	}
+	// R909: GetAllBackends обходит map — без сортировки таблица агентов
+	// перескакивала при каждом опросе. ID — стабильный ключ строки.
+	sort.SliceStable(agents, func(i, j int) bool {
+		return fmt.Sprint(agents[i]["id"]) < fmt.Sprint(agents[j]["id"])
+	})
 
 	s.writeJSON(w, http.StatusOK, map[string]interface{}{
 		"totalAgents":   len(agents),

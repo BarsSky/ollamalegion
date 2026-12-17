@@ -4,14 +4,16 @@
 // ГРАНИЦА. off/shadow только наблюдают: фактический выбор бэкенда не
 // меняется. soft — тай-брейкер: рекомендация применяется только среди
 // кандидатов с одинаковым первичным score (или loadRatio+score в 3c), после
-// всех жёстких проверок. on (полная политика) пока не реализован.
+// всех жёстких проверок. on — полная политика: рекомендация по потенциалу
+// применяется среди всех кандидатов, уже прошедших жёсткие проверки; тяжёлая
+// модель предпочитает сильный узел, лёгкая — слабый.
 //
 // ФЛАГ: LB_POTENTIAL_PLACEMENT
 //
 //	off    (по умолчанию) — ничего не считать;
 //	shadow — считать рекомендацию и писать отличие от фактического выбора;
 //	soft — применять рекомендацию как тай-брейкер среди равных кандидатов;
-//	on — зарезервирован, сейчас отклоняется в off с предупреждением.
+//	on — применять рекомендацию как фактический выбор среди допущенных.
 package balancer
 
 import (
@@ -31,6 +33,7 @@ const (
 	potentialPlacementOffR908    = "off"
 	potentialPlacementShadowR908 = "shadow"
 	potentialPlacementSoftR908   = "soft"
+	potentialPlacementOnR908     = "on"
 
 	// defaultBurdenContextR908 — контекст для оценки веса модели, когда в
 	// профиле его нет. Это только shadow-оценка; загрузка по-прежнему берёт
@@ -55,6 +58,8 @@ func potentialPlacementModeR908() string {
 		return potentialPlacementShadowR908
 	case potentialPlacementSoftR908:
 		return potentialPlacementSoftR908
+	case potentialPlacementOnR908:
+		return potentialPlacementOnR908
 	default:
 		potentialPlacementWarnOnceR908(raw)
 		return potentialPlacementOffR908
@@ -71,8 +76,8 @@ func potentialPlacementWarnOnceR908(value string) {
 	}
 	logger.Get().Warnw("unknown LB_POTENTIAL_PLACEMENT value, using off",
 		"value", value,
-		"valid", potentialPlacementOffR908+"|"+potentialPlacementShadowR908+"|"+potentialPlacementSoftR908,
-		"hint", "R908.2: soft — тай-брейкер; on ещё не реализован; см. docs/architecture/backend-potential.ru.md")
+		"valid", potentialPlacementOffR908+"|"+potentialPlacementShadowR908+"|"+potentialPlacementSoftR908+"|"+potentialPlacementOnR908,
+		"hint", "R908.2: soft — тай-брейкер; on — полная политика по потенциалу; см. docs/architecture/backend-potential.ru.md")
 }
 
 // resetPotentialPlacementWarningsR908 — только для тестов.
@@ -173,7 +178,17 @@ func (p *Proxy) potentialSoftTieBreakR908(model string, tied []string) (string, 
 	if p == nil || model == "" || len(tied) < 2 || potentialPlacementModeR908() != potentialPlacementSoftR908 {
 		return "", false
 	}
-	rec, ok := backendplacement.Recommend(p.modelBurdenR908(model), p.placementCandidatesByIDR908(tied), backendplacement.Options{
+	return p.potentialRecommendationR908(model, tied)
+}
+
+// potentialRecommendationR908 — чистая рекомендация по уже допущенным узлам
+// (без проверки режима). Общая для soft/on; жёсткие фильтры должен был
+// выполнить вызывающий.
+func (p *Proxy) potentialRecommendationR908(model string, candidates []string) (string, bool) {
+	if p == nil || model == "" || len(candidates) == 0 {
+		return "", false
+	}
+	rec, ok := backendplacement.Recommend(p.modelBurdenR908(model), p.placementCandidatesByIDR908(candidates), backendplacement.Options{
 		MinConfidence: backendplacement.DefaultMinConfidence,
 	})
 	if !ok || rec.BackendID == "" {
@@ -193,6 +208,20 @@ func (p *Proxy) logPotentialPlacementSoftR908(model, from, to string, tied []str
 	}
 	logger.Get().Infow("R908 placement soft: potential tie-breaker changed choice",
 		"model", model, "from", from, "to", to, "tied", strings.Join(tied, ","))
+}
+
+// logPotentialPlacementOnR908 — зафиксировать смену выбора полной политикой
+// on (в отличие от soft, выбор может не совпадать по первичному score).
+func (p *Proxy) logPotentialPlacementOnR908(model, from, to string, eligible []string) {
+	if p == nil || model == "" || from == "" || to == "" || from == to {
+		return
+	}
+	if !changedR813("potential_on:"+model, from+">"+to) {
+		return
+	}
+	logger.Get().Infow("R908 placement on: potential policy changed choice",
+		"model", model, "from", from, "to", to,
+		"eligible", strings.Join(eligible, ","))
 }
 
 // logPotentialPlacementShadowR908 — сравнить фактический выбор с рекомендацией

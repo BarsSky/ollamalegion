@@ -32,6 +32,29 @@ func writeInvalidPlacementPolicy(w http.ResponseWriter, raw, where string) {
 			" (valid: auto, require_full_vram, allow_partial_offload)")
 }
 
+// writePlacementPolicyRefusalR909 — R909: отказ по политике require_full_vram
+// — это не «внутренняя ошибка сервера» (500), а семантически понятный отказ
+// 422. memfit кладёт причину в текст ошибки загрузки; распознаём её здесь,
+// чтобы не менять типы ошибок по всему стеку.
+func writePlacementPolicyRefusalR909(w http.ResponseWriter, action string, err error) bool {
+	if err == nil {
+		return false
+	}
+	low := strings.ToLower(err.Error())
+	if !strings.Contains(low, "require_full_vram") {
+		return false
+	}
+	if !strings.Contains(low, "политик") && !strings.Contains(low, "policy") {
+		return false
+	}
+	if action == "" {
+		action = "load"
+	}
+	writeError(w, http.StatusUnprocessableEntity,
+		action+" refused by placementPolicy: "+err.Error())
+	return true
+}
+
 // applyRequestPlacementPolicyR906 — перенести явную политику тела в opts.
 func applyRequestPlacementPolicyR906(w http.ResponseWriter, explicit *string, opts *cppbackend.LoadModelOpts) bool {
 	if explicit == nil || *explicit == "" {

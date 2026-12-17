@@ -8,7 +8,8 @@ cppworker (`cmd/cppworker`) использует `cgo` для вызова C-ф�
 вместо `os/exec` на llama-cli. Это даёт:
 
 - **Прямое управление** над `llama_context` и `llama_model` (atomic flags,
-  KV-cache manipulation, custom batched decode).
+  KV-cache manipulation, batched decode через официальный
+  `llama_batch_ext` + `llama_process`).
 - **Кооперативный cancel** через `bridge_request_abort` (Round 31 #6) —
   client disconnect → atomic flag → `BRIDGE_ERR_ABORTED` в течение <100ms
   (single batch time).

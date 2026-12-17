@@ -927,6 +927,14 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	var ctxSize *int
 	var ctxPerSeq *int
 	var gpuLayers *int
+	// R909: request-origin спецификация auto-load. Если она задана, явные
+	// load-поля запроса (batch/parallel/kv/flash/mmap/advanced) и источник окна
+	// доезжают до загрузки и до R900-плана. Legacy-поля NumCtx/GPULayers ниже
+	// остаются для старых вызывающих.
+	var spec *ResolvedLoadSpec
+	if len(extraOpts) > 0 {
+		spec = extraOpts[0].Spec
+	}
 	// R902: lease свежего planning-снимка. Передаётся в load как plan_id;
 	// без него воркер сам обновит MemfitBudget и не примет чужой план.
 	planIDR902 := ""
@@ -953,12 +961,39 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 			gpuLayers = &opts.GPULayers
 		}
 	}
+	if spec != nil {
+		if spec.Request.ContextSize != nil {
+			v := *spec.Request.ContextSize
+			ctxSize = &v
+		}
+		if spec.Request.ContextPerSeq != nil {
+			v := *spec.Request.ContextPerSeq
+			ctxPerSeq = &v
+		}
+		if spec.Request.GPULayers != nil {
+			v := *spec.Request.GPULayers
+			gpuLayers = &v
+		}
+	}
 
 	// R901: освободить незакреплённые idle-модели, если под новую не хватает
 	// VRAM. Делаем ДО R900-плана, чтобы план видел реально доступную память, а
 	// не отправлял тяжёлую модель в RAM при свободных reclaimable-слотах.
 	if b := lr.proxy.GetBackend(backendID); b != nil {
 		lr.proxy.reclaimIdleModelsForLoadR901(backendID, modelName, b)
+	}
+
+	// R909: RPC-раскладка обязана быть актуальной ДО построения R900/R902
+	// plan_id. Раньше EnsureRPCLayout вызывался уже внутри executeLlamaCppLoad,
+	// после того как plan_id был получен и вшит в запрос; при деградации состава
+	// узлов воркер отвечал 409 "capacity plan is no longer active". Теперь план
+	// строится после применения актуальной раскладки (в execute повторный вызов
+	// идемпотентен).
+	if lr.proxy != nil {
+		if degraded, reason := lr.proxy.EnsureRPCLayout(backendID); degraded {
+			ridLog(lr_recentCtx()).Warnw("R909: RPC layout degraded before load plan — capacity plan will be built for the live layout",
+				"backend", backendID, "model", modelName, "reason", reason)
+		}
 	}
 
 	// R900: явный RAM/VRAM-план для первой загрузки. Раньше auto-load уходил
@@ -994,19 +1029,17 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				// слоты). Иначе остаётся процентный fallback.
 				var kvMB int64
 				parallel := 1
+				kvType := "q8_0"
+				if lr.proxy != nil {
+					// R909: план и загрузка должны видеть один и тот же effective
+					// parallel/KV. Явные поля request-origin важнее pinned-профиля;
+					// для legacy-вызовов (spec == nil) сохраняется прежний R900-путь.
+					parallel, kvType = lr.proxy.resolveAutoLoadPlanParamsR909(modelName, backendID, spec)
+				}
 				if lr.proxy.modelCatalog != nil {
 					if kp, ok := lr.proxy.modelCatalog.kvPlanForModelR900(modelName); ok {
 						if ctxForPlan <= 0 {
 							ctxForPlan = 8192
-						}
-						kvType := "q8_0"
-						if prof, ok := lr.proxy.GetPinnedModelProfile(modelName); ok {
-							if prof.KVCacheType != "" {
-								kvType = prof.KVCacheType
-							}
-							if prof.Parallel > 1 {
-								parallel = prof.Parallel
-							}
 						}
 						// R900 FIX: kp.Slots — число блоков/визитов модели для
 						// llama.cpp n_gpu_layers, а НЕ число параллельных слотов.
@@ -1164,9 +1197,27 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	if len(extraOpts) > 0 {
 		requestedNumCtx = extraOpts[0].NumCtx
 	}
+	loadOrigin := ""
+	requestedBatchSize := 0
+	requestedParallel := 0
+	requestedKV := ""
+	if spec != nil {
+		loadOrigin = spec.Origin
+		if spec.Request.BatchSize != nil {
+			requestedBatchSize = *spec.Request.BatchSize
+		}
+		if spec.Request.Parallel != nil {
+			requestedParallel = *spec.Request.Parallel
+		}
+		if spec.Request.KVCacheType != nil {
+			requestedKV = *spec.Request.KVCacheType
+		}
+	}
 	ridLog(lr_recentCtx()).Infow("ensureModelLoadedOnBackend: auto-loading model",
 		"backend", backendID, "model", modelName, "step", "execute_op=load",
-		"requestedNumCtx", requestedNumCtx,
+		"requestedNumCtx", requestedNumCtx, "loadOrigin", loadOrigin,
+		"requestedBatchSize", requestedBatchSize, "requestedParallel", requestedParallel,
+		"requestedKVCacheType", requestedKV,
 		"contextPerSeq", ctxPerSeq, "contextSize", ctxSize, "gpuLayers", gpuLayers)
 
 	// R60.33 (2026-09-10): async auto-load. По умолчанию auto-load
@@ -1176,7 +1227,25 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	// загруженную модель → 200.
 	//
 	// Sync mode (LB_AUTO_LOAD_ASYNC=0) для debug / long-running клиентов.
-	opReq := buildAutoLoadRequest(modelName, ctxSize, ctxPerSeq, gpuLayers)
+	var opReq ModelOpRequest
+	if spec != nil {
+		// R909: копируем все явные load-поля запроса (batch/parallel/kv/flash/
+		// mmap/advanced) и источники. R900-план мог скорректировать окно/слои —
+		// они подставляются ниже, остальные поля запроса сохраняются.
+		opReq = spec.Request
+		opReq.Operation = "load"
+		opReq.ModelName = modelName
+		opReq.ContextSize = ctxSize
+		opReq.ContextPerSeq = ctxPerSeq
+		if gpuLayers != nil {
+			opReq.GPULayers = gpuLayers
+		}
+		if opReq.LoadOrigin == "" {
+			opReq.LoadOrigin = LoadOriginRequest
+		}
+	} else {
+		opReq = buildAutoLoadRequest(modelName, ctxSize, ctxPerSeq, gpuLayers)
+	}
 	opReq.PlanID = planIDR902
 	if lr.proxy.lbAutoLoadAsync {
 		// Async mode: kick off load in goroutine, return immediately.

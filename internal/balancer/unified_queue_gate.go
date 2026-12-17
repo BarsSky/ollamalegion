@@ -141,7 +141,12 @@ func (p *Proxy) sessionQueueGateR480(from, model string) (func(string) bool, int
 func (p *Proxy) waitForInferenceBackendWithMoveR480(
 	ctx context.Context, model string, bt types.BackendType, session, from string,
 	requestedNCtx, requestTokens int,
+	loadSpecs ...*ResolvedLoadSpec,
 ) (backendID string, release func(), waited time.Duration, position int, err error) {
+	var loadSpec *ResolvedLoadSpec
+	if len(loadSpecs) > 0 {
+		loadSpec = loadSpecs[0]
+	}
 	var move *queueMoveR480
 	coldWindow := 0
 	if from != "" {
@@ -164,13 +169,17 @@ func (p *Proxy) waitForInferenceBackendWithMoveR480(
 			}
 		}
 	}
-	return p.waitForInferenceBackendR480(ctx, model, bt, session, move, coldWindow)
+	return p.waitForInferenceBackendR480(ctx, model, bt, session, move, coldWindow, loadSpec)
 }
 
 func (p *Proxy) waitForInferenceBackendR480(
 	ctx context.Context, model string, bt types.BackendType, session string, move *queueMoveR480,
-	coldWindow int,
+	coldWindow int, loadSpecs ...*ResolvedLoadSpec,
 ) (backendID string, release func(), waited time.Duration, position int, err error) {
+	var loadSpec *ResolvedLoadSpec
+	if len(loadSpecs) > 0 {
+		loadSpec = loadSpecs[0]
+	}
 	gate := func(string) bool { return true }
 	if move != nil && move.gate != nil {
 		gate = move.gate
@@ -193,7 +202,7 @@ func (p *Proxy) waitForInferenceBackendR480(
 	// очереди: она обслужится тем, что станет готово раньше.
 	lastColdAttempt := time.Time{}
 	if coldWindow > 0 {
-		p.maybeStartColdLoadR659(model, bt, coldWindow)
+		p.maybeStartColdLoadR659(model, bt, coldWindow, loadSpec)
 		lastColdAttempt = time.Now()
 	}
 	wait := p.admissionWaitBudget()
@@ -254,7 +263,7 @@ func (p *Proxy) waitForInferenceBackendR480(
 		// редко (coldLoadRetryEveryR659), потому что загрузка идёт минуты, а
 		// решение о ней — не бесплатное (метрики + каталог).
 		if coldWindow > 0 && time.Since(lastColdAttempt) >= coldLoadRetryEveryR659 {
-			p.maybeStartColdLoadR659(model, bt, coldWindow)
+			p.maybeStartColdLoadR659(model, bt, coldWindow, loadSpec)
 			lastColdAttempt = time.Now()
 		}
 		remaining := time.Until(deadline)

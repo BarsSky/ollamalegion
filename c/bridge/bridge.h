@@ -890,6 +890,12 @@ typedef struct CBridgeBatchedSeq CBridgeBatchedSeq;
 
 // build_batched_batch — создаёт ОДИН llama_batch для N sequences.
 //
+// R909 (2026-12-17): legacy-хелпер, оставлен для C-тестов
+// (c/bridge/tests/test_batched_batch.c) и внешних C-потребителей. Штатный
+// bridge_batched_decode больше его не вызывает: там используется официальный
+// llama_batch_ext + llama_process из текущего llama.cpp. Новый код должен
+// идти через llama_batch_ext, а не через этот deprecated llama_batch.
+//
 // Каждый токен получает seq_id своей sequence (для KV-cache routing).
 // В каждой sequence последний токен получает logits=1 (для sampling
 // в следующей итерации), промежуточные — logits=0.
@@ -918,24 +924,27 @@ struct llama_batch build_batched_batch(
     const struct CBridgeBatchedSeq* sequences, int32_t n_sequences
 );
 
-// bridge_batched_decode — Round 15.1: ОДИН llama_decode call для N sequences.
+// bridge_batched_decode — Round 15.1: один decode-call для N sequences.
 // Round 15.2 (2026-07-30): теперь поддерживает multi-token sequences для
 // batched prefill (все prompt токены за один call вместо N).
 //
-// Использует build_batched_batch для сборки llama_batch, затем llama_decode
-// выполняет forward pass на GPU (matmul shared между sequences → real
-// parallel throughput, в отличие от Round 13 где каждый inference сериализуется
-// через inst.mu).
+// R909 (2026-12-17): использует официальный C API llama_batch_ext +
+// llama_process (LLAMA_PROCESS_TYPE_DECODE). Caller (Go BatchedScheduler)
+// обязан присылать чанк суммарно не больше n_batch: llama.cpp НЕ умеет сам
+// дробить входной batch по n_batch, внутри llama_context::decode стоит
+// GGML_ASSERT(n_tokens_all <= cparams.n_batch). Готовый к нарезке C++
+// common_batch::get_sub_batch умеет только резать один caller-owned batch;
+// межсессионное планирование (generation-first, кому сколько prompt-токенов)
+// остаётся задачей Go-планировщика.
 //
-// После успешного llama_decode, logits для ПОСЛЕДНЕГО токена каждой sequence
-// (тот где build_batched_batch ставит logits=1) копируются в logits_out.
+// После успешного llama_process, logits для ПОСЛЕДНЕГО токена каждой sequence
+// (тот где выставляется output_logits) копируются в logits_out.
 // Caller (Go BatchedScheduler) делает per-seq sampling используя свой Sampler
 // на своих logits (sampler state — per-session, не общий).
 //
 // Locking: lock-семантика полностью на стороне вызывающего (Go BatchedScheduler
 // держит instance.mu на время вызова — как Round 8 сделал для bridge_infer).
-// Здесь НЕ берём никаких блокировок — это просто wrapper над build_batched_batch
-// + llama_decode + per-seq logits copy.
+// Здесь НЕ берём никаких блокировок.
 //
 // Параметры:
 //   model          — загруженная модель (ModelHandle из bridge_load_model)
@@ -958,7 +967,7 @@ struct llama_batch build_batched_batch(
 //        или n_vocab<=0 или sequences[i].n_tokens < 0)
 //
 // Сложность: O(n_sequences * n_vocab) на копирование logits — это доминирующий
-// overhead относительно одного llama_decode call. Для n_vocab=150K и 4 sequences
+// overhead относительно одного decode-call. Для n_vocab=150K и 4 sequences
 // это ~600K float = 2.4 MB memcpy — negligible vs GPU compute time.
 int bridge_batched_decode(
     void* model,

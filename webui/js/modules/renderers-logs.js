@@ -378,6 +378,15 @@
     }
 
     function logs(logEntries) {
+        // R909: системные логи рисует Preact-остров modern-ui.js. Legacy-слой
+        // остаётся владельцем потока/фильтров/кнопок и передаёт снимок в store;
+        // page-wide innerHTML здесь больше не выполняется, поэтому раскрытые
+        // сообщения/поля и scroll переживают новые записи и смену поиска.
+        if (window.ModernUI && window.ModernUI.logs &&
+            typeof window.ModernUI.logs.setEntries === 'function') {
+            window.ModernUI.logs.setEntries(logEntries);
+            return;
+        }
         const container = document.getElementById('logsContainer');
         if (!container) return;
         const all = Array.isArray(logEntries) ? logEntries : [];

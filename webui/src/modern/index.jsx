@@ -1,0 +1,195 @@
+/**
+ * R909 modern WebUI runtime entrypoint.
+ *
+ * Loaded as a classic script after app.js. It exposes window.ModernUI, which
+ * the legacy shell uses for two things:
+ *   - ownsPage(page): the legacy renderer must not rebuild this page's DOM;
+ *   - refreshPage(page): the header Refresh button invalidates the page's
+ *     TanStack Query slices.
+ *
+ * Pilots are mounted into the existing page containers; the shell, navigation
+ * and all unmigrated pages stay untouched. New pages are added to PAGES and
+ * replaced incrementally.
+ */
+import { render } from 'preact';
+import { QueryClientProvider } from '@tanstack/preact-query';
+import { getQueryClient, queryKeysForEvent } from './runtime.js';
+import QueuePage from './pages/queue-page.jsx';
+import AgentsTable from './pages/agents-table.jsx';
+import SessionsTable from './pages/sessions-table.jsx';
+import LogsList from './pages/logs-list.jsx';
+import BackendsRows from './pages/backends-rows.jsx';
+import ModelsGrid from './pages/models-grid.jsx';
+import { createLogsStore } from './stores/logs-store.js';
+import { createBackendsStore } from './stores/backends-store.js';
+import { createModelsStore } from './stores/models-store.js';
+
+const PAGES = {
+    queue: {
+        component: QueuePage,
+        queryKey: ['queue'],
+    },
+    agents: {
+        component: AgentsTable,
+        queryKey: ['agents'],
+        // Каркас страницы (metric-card + table + модалка деталей) остаётся
+        // legacy; Preact владеет только tbody и числами карточек.
+        rootId: 'agentsTableBody',
+    },
+    sessions: {
+        component: SessionsTable,
+        queryKey: ['sessions'],
+        // Каркас/поиск остаются legacy; Preact владеет tbody.
+        rootId: 'sessionsTableBody',
+    },
+};
+
+// Логи — не отдельная страница, а остров внутри legacy-страницы: её вкладки,
+// фильтры и кнопки экспорта остаются на месте. renderLogs() кладёт снимок сюда.
+const logsStore = createLogsStore();
+
+// Бэкенды: keyed-строки внутри legacy-таблицы; фильтры/заголовок остаются
+// прежними, backendsPage() передаёт сюда уже отфильтрованный список.
+const backendsStore = createBackendsStore();
+
+// Модели: keyed-карточки в legacy-сетке. Сортировка/поиск/выбор остаются
+// UI-состоянием legacy-слоя и применяются компонентом после каждого commit.
+const modelsStore = createModelsStore();
+
+let booted = false;
+
+function mount(page) {
+    const entry = PAGES[page];
+    const rootId = entry && entry.rootId ? entry.rootId : page + '-page';
+    const root = document.getElementById(rootId);
+    if (!entry || !root || root.dataset.modernPage === '1') return;
+    root.dataset.modernPage = '1';
+    root.innerHTML = '';
+    render(
+        <QueryClientProvider client={getQueryClient()}>
+            <entry.component />
+        </QueryClientProvider>,
+        root
+    );
+}
+
+function mountLogsIsland() {
+    const root = document.getElementById('logsContainer');
+    if (!root || root.dataset.modernLogs === '1') return;
+    root.dataset.modernLogs = '1';
+    root.innerHTML = '';
+    render(<LogsList store={logsStore} />, root);
+}
+
+function mountBackendsTable() {
+    const root = document.getElementById('backendsManageBody');
+    if (!root || root.dataset.modernBackends === '1') return;
+    root.dataset.modernBackends = '1';
+    root.innerHTML = '';
+    render(<BackendsRows store={backendsStore} />, root);
+}
+
+function mountModelsGrid() {
+    const root = document.getElementById('modelsGrid');
+    if (!root || root.dataset.modernModels === '1') return;
+    root.dataset.modernModels = '1';
+    root.innerHTML = '';
+    render(<ModelsGrid store={modelsStore} />, root);
+}
+
+function boot() {
+    if (booted) return;
+    booted = true;
+    Object.keys(PAGES).forEach(mount);
+    mountLogsIsland();
+    mountBackendsTable();
+    mountModelsGrid();
+}
+
+function initAutoBridge() {
+    if (window.__modernUiAutoBridge) return;
+    if (!window.DataRefresh || typeof window.DataRefresh.onAutoChange !== 'function') return;
+    window.__modernUiAutoBridge = true;
+    window.DataRefresh.onAutoChange(function (enabled) {
+        window.dispatchEvent(new CustomEvent('ollama:auto-change', { detail: { auto: !!enabled } }));
+    });
+}
+
+function initWsInvalidation() {
+    if (window.__modernUiWsInvalidation) return;
+    if (typeof window.addEventListener !== 'function') return;
+    window.__modernUiWsInvalidation = true;
+    const pending = new Set();
+    let timer = null;
+
+    function flush() {
+        timer = null;
+        if (!pending.size) return;
+        const keys = Array.from(pending);
+        pending.clear();
+        keys.forEach(function (key) {
+            getQueryClient().invalidateQueries({
+                queryKey: [key],
+                refetchType: 'active',
+            });
+        });
+    }
+
+    window.addEventListener('ws-message', function (ev) {
+        const payload = (ev && ev.detail) || {};
+        const keys = queryKeysForEvent(payload.eventType || payload.type);
+        if (!keys.length) return;
+        keys.forEach(function (key) { pending.add(key); });
+        if (!timer) timer = setTimeout(flush, 150);
+    });
+}
+
+function ownsPage(page) {
+    return Object.prototype.hasOwnProperty.call(PAGES, page);
+}
+
+function refreshPage(page) {
+    const entry = PAGES[page];
+    if (!entry) return Promise.resolve(false);
+    // The query component marks DataRefresh fresh when the refetch succeeds.
+    return getQueryClient().invalidateQueries({ queryKey: entry.queryKey, refetchType: 'active' })
+        .then(function () { return true; });
+}
+
+window.ModernUI = {
+    ownsPage: ownsPage,
+    refreshPage: refreshPage,
+    pages: Object.keys(PAGES),
+    queryClient: getQueryClient(),
+    // R909: мост legacy renderLogs() → Preact-остров системных логов.
+    logs: {
+        setEntries: function (entries) { logsStore.setEntries(entries); },
+        getEntries: function () { return logsStore.getEntries(); },
+    },
+    backends: {
+        setBackends: function (backends) { backendsStore.setBackends(backends); },
+        getBackends: function () { return backendsStore.getBackends(); },
+    },
+    models: {
+        setModels: function (payload) { modelsStore.setModels(payload); },
+        getModels: function () { return modelsStore.getModels(); },
+    },
+};
+
+initAutoBridge();
+initWsInvalidation();
+
+window.addEventListener('ollama:app-ready', function () {
+    initAutoBridge();
+    boot();
+});
+
+// Fallback for the rare case where this bundle is loaded after app init
+// (e.g. an old cached HTML and a fresh script). app.js still dispatches
+// app-ready, but if that event already happened we must not leave the page blank.
+if (window.__olAppInitialized) {
+    setTimeout(function () {
+        initAutoBridge();
+        boot();
+    }, 0);
+}

@@ -542,6 +542,9 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 			if respondLoadRefusalR704(w, modelName, loadErr) {
 				return
 			}
+			if writePlacementPolicyRefusalR909(w, "load", loadErr) {
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "load failed: "+loadErr.Error())
 			return
 		}
@@ -1515,6 +1518,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		if rollbackErr := backend.LoadModelWithOpts(reloadCtx, req.Name, modelPath, oldOpts); rollbackErr != nil {
 			logger.Get().Errorw("reload rollback failed (model is no longer loaded!)",
 				"name", req.Name, "rollback_error", rollbackErr)
+		}
+		if writePlacementPolicyRefusalR909(w, "reload", err) {
+			return
 		}
 		writeError(w, http.StatusInternalServerError, "reload failed: "+err.Error())
 		return

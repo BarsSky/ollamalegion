@@ -8,9 +8,14 @@
     "test:visual:update": "playwright test --config=playwright.config.js --update-snapshots",
     "test:visual:report": "playwright show-report",
     "test:webui": "node scripts/run-webui-tests.js",
-    "test:webui:filter": "node scripts/run-webui-tests.js --filter="
+    "test:webui:filter": "node scripts/run-webui-tests.js --filter=",
+    "build:webui": "node scripts/build-webui-modern.js",
+    "verify:webui-modern": "node scripts/verify-modern-ui-r909.js"
   },
   "devDependencies": {
-    "@playwright/test": "1.49.0"
+    "@playwright/test": "1.49.0",
+    "@tanstack/preact-query": "5.108.7",
+    "esbuild": "0.28.2",
+    "preact": "11.3.0"
   }
 }

@@ -3,12 +3,17 @@
 //
 // Архитектура: single-goroutine scheduler, периодически (по тикеру
 // batchedWindowMs) собирает ОДИН токен от каждой active session,
-// вызывает bridge_batched_decode (ОДИН llama_decode call для всех
+// вызывает bridge_batched_decode (ОДИН llama_process(DECODE) call для всех
 // sessions параллельно), сэмплирует следующий токен per-session
 // (пока greedy argmax), и рассылает токены в каналы каждой session.
 //
 // Это шаг 3.3 из дизайн-дока docs/archive/plans/round-15-batched-parallel.md.
-// Предыдущие шаги (3.1-3.2) добавили C-side build_batched_batch + bridge_batched_decode.
+// C-side bridge_batched_decode с R909 использует официальный llama_batch_ext +
+// llama_process. llama.cpp не разбивает batch по n_batch сам (в
+// llama_context::decode стоит GGML_ASSERT n_tokens <= n_batch); его
+// common_batch::get_sub_batch — только C++-контейнер для нарезки одного
+// caller-owned batch. Межсессионное планирование (generation-first и
+// распределение остатка) остаётся здесь.
 // Round 13 multi-slot path остаётся default (opt-in через EnableBatchedParallel).
 //
 // State machine per session:
@@ -44,6 +49,12 @@ import (
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
+
+// defaultBatchedNBatch — значение n_batch, если загрузка не передала его явно.
+// Совпадает с дефолтом C-моста (bridge.c: config->n_batch <= 0 → 512).
+// R909: n_batch — это лимит ОДНОГО llama_decode, а не окно контекста. Prefill
+// длинного промпта обязан резаться на чанки не больше этого числа.
+const defaultBatchedNBatch = 512
 
 // BatchedSessionID — уникальный ID сессии в scheduler'е. Выдаётся
 // RegisterSession. Используется как ключ в sessions map.
@@ -99,6 +110,7 @@ type BatchedSessionState struct {
 type BatchedScheduler struct {
 	model     *bridge.ModelHandle
 	nParallel int32         // max concurrent sessions (= llama n_seq_max)
+	nBatch    int           // max tokens per single decode (R909)
 	windowMs  int32         // batching window (default 5ms)
 	interval  time.Duration // = time.Duration(windowMs) * time.Millisecond
 
@@ -138,7 +150,11 @@ type BatchedScheduler struct {
 type BatchedSchedulerConfig struct {
 	Model     *bridge.ModelHandle
 	NParallel int32 // должно совпадать с n_parallel в ModelConfig
-	WindowMs  int32 // batching window (default 5ms; range 1-50)
+	// NBatch — фактический n_batch загруженного контекста (R909).
+	// 0 = defaultBatchedNBatch; меньше NParallel поднимается до NParallel,
+	// потому что даже генерационный шаг должен включать все слоты.
+	NBatch   int   // max tokens per single decode
+	WindowMs int32 // batching window (default 5ms; range 1-50)
 	// ModelLock — external lock, держится scheduler'ом на время llama_decode
 	// (Round 8 BUGFIX: serialize access к llama.cpp context). nil → scheduler
 	// НЕ лочит (deprecated, только для unit-тестов).
@@ -161,9 +177,21 @@ func NewBatchedScheduler(cfg BatchedSchedulerConfig) (*BatchedScheduler, error) 
 	if cfg.WindowMs > 50 {
 		return nil, fmt.Errorf("NewBatchedScheduler: WindowMs > 50 not supported (max 50ms), got %d", cfg.WindowMs)
 	}
+	nBatch := cfg.NBatch
+	if nBatch <= 0 {
+		nBatch = defaultBatchedNBatch
+	}
+	if nBatch < int(cfg.NParallel) {
+		// llama_decode с параллельными seq_ids всё равно требует хотя бы по
+		// одному токену на активную сессию. Если оператор задал n_batch меньше
+		// n_parallel, поднимаем лимит до числа слотов, иначе часть сессий
+		// голодала бы на каждом generation-тике.
+		nBatch = int(cfg.NParallel)
+	}
 	return &BatchedScheduler{
 		model:     cfg.Model,
 		nParallel: cfg.NParallel,
+		nBatch:    nBatch,
 		windowMs:  cfg.WindowMs,
 		interval:  time.Duration(cfg.WindowMs) * time.Millisecond,
 		modelLock: cfg.ModelLock, // может быть nil для тестов
@@ -413,7 +441,7 @@ func (bs *BatchedScheduler) ActiveSessions() []BatchedSessionID {
 // Tick loop:
 //  1. Собрать active sessions (filter Finished).
 //  2. Для каждой session подготовить BatchedSequence (1 token, pos = NextPos).
-//  3. Вызвать model.BatchedDecode (ОДИН llama_decode для всех sessions).
+//  3. Вызвать model.BatchedDecode (ОДИН llama_process(DECODE) для всех sessions).
 //  4. Для каждой session сэмплировать next token (greedy argmax пока).
 //  5. Отправить token в session.TokenCh, инкрементировать NextPos/NextToken.
 //  6. Если EOG (или MaxTokens) — пометить Finished, close DoneCh + TokenCh.
@@ -461,17 +489,126 @@ func (bs *BatchedScheduler) markAllSessionsFinished(err error) {
 	}
 }
 
+// batchedWorkView — снимок одной активной сессии для планировщика шага.
+type batchedWorkView struct {
+	// Prefill — сессия ещё ingest'ит prompt; Remaining — сколько токенов
+	// промпта осталось. Для generation Prefill=false, Remaining не используется.
+	Prefill   bool
+	Remaining int
+}
+
+// batchedWorkTicket — разрешённая работа для одной сессии в текущем
+// llama_decode. Tokens для generation всегда 1; для prefill — размер чанка.
+type batchedWorkTicket struct {
+	Index        int
+	Tokens       int
+	Generate     bool
+	FinalPrefill bool
+}
+
+// planBatchedWork — R909: разложить суммарный бюджет n_batch между active
+// сессиями. Функция чистая: C-мост, сэмплирование и состояние здесь не нужны,
+// поэтому chunking можно тестировать без реальной модели.
+//
+// Правила:
+//   - generation-сессии получают по одному токену (иначе следующий токен
+//     задержится на тик);
+//   - prefill-сессии делят остаток бюджета; маленькие остатки добираются
+//     следующими проходами, чтобы бюджет не простаивал;
+//   - ни один ticket не превышает остаток промпта;
+//   - сумма Tokens по всем tickets не превышает nBatch.
+func planBatchedWork(views []batchedWorkView, nBatch int) []batchedWorkTicket {
+	if nBatch <= 0 {
+		nBatch = defaultBatchedNBatch
+	}
+	counts := make([]int, len(views))
+	budget := nBatch
+
+	// Generation идёт первым: клиент уже видит поток и не должен ждать prefill
+	// другой сессии. nBatch >= NParallel гарантируется конструктором.
+	for i := range views {
+		if views[i].Prefill {
+			continue
+		}
+		if budget > 0 {
+			counts[i] = 1
+			budget--
+		}
+	}
+
+	// Prefill: справедливо распределяем остаток. Первый проход даёт равную долю,
+	// последующие добирают остаток у сессий, которым доля не нужна целиком
+	// (например, prompt 10 токенов при бюджете 1024).
+	for budget > 0 {
+		indices := make([]int, 0, len(views))
+		for i := range views {
+			if views[i].Prefill && counts[i] < views[i].Remaining {
+				indices = append(indices, i)
+			}
+		}
+		if len(indices) == 0 {
+			break
+		}
+		share := budget / len(indices)
+		if share < 1 {
+			share = 1
+		}
+		progressed := false
+		for _, i := range indices {
+			if budget <= 0 {
+				break
+			}
+			leftInPrompt := views[i].Remaining - counts[i]
+			take := share
+			if take > leftInPrompt {
+				take = leftInPrompt
+			}
+			if take > budget {
+				take = budget
+			}
+			if take <= 0 {
+				continue
+			}
+			counts[i] += take
+			budget -= take
+			progressed = true
+		}
+		if !progressed {
+			break
+		}
+	}
+
+	tickets := make([]batchedWorkTicket, 0, len(views))
+	for i := range views {
+		if counts[i] <= 0 {
+			continue
+		}
+		if views[i].Prefill {
+			tickets = append(tickets, batchedWorkTicket{
+				Index:        i,
+				Tokens:       counts[i],
+				FinalPrefill: counts[i] >= views[i].Remaining,
+			})
+			continue
+		}
+		tickets = append(tickets, batchedWorkTicket{
+			Index:    i,
+			Tokens:   1,
+			Generate: true,
+		})
+	}
+	return tickets
+}
+
 // tick — один цикл batched inference.
 //
-// Phase 1: PREFILL (Round 15.2 — multi-token).
+// Phase 1: PREFILL (Round 15.2 — multi-token; R909 — chunked).
 //
-//	Каждая session ингестит ВСЕ оставшиеся prompt токены за ОДИН call
-//	(через bridge_batched_decode с n_tokens>1). Round 15.1 делал
-//	1 токен за call — медленно (80 calls для 4 sessions × 20 prompt tokens).
-//	Round 15.2: 4 calls для тех же 4 sessions (по 1 call на session).
-//	Logits копируются для ПОСЛЕДНЕГО токена каждой sequence —
-//	используем их для первого sampled token (это эффективнее чем
-//	отдельный generation tick с prompt[last]).
+//	Round 15.2 отправлял ВСЕ оставшиеся prompt-токены за один call, но
+//	llama.cpp требует n_tokens <= n_batch; длинный prompt (25 057 при
+//	1024) ронял процесс через GGML_ASSERT. R909 режет prefill на чанки по
+//	бюджету n_batch (суммарно по всем активным сессиям) и сэмплирует только
+//	на финальном чанке. Промежуточные чанки лишь двигают NextPos.
 //
 // Phase 2: GENERATION.
 //
@@ -479,7 +616,7 @@ func (bs *BatchedScheduler) markAllSessionsFinished(err error) {
 //	(последний сгенерированный) для BatchedDecode (1 token за call).
 //	После decode делаем greedy argmax и диспатчим в TokenCh.
 func (bs *BatchedScheduler) tick(ctx context.Context) {
-	// Шаг 1: собираем active sessions.
+	// Шаг 1: собираем active sessions в детерминированном порядке.
 	bs.mu.Lock()
 	active := make([]*BatchedSessionState, 0, len(bs.sessions))
 	for _, s := range bs.sessions {
@@ -494,51 +631,91 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 	if len(active) == 0 {
 		return // нечего декодить
 	}
+	sort.Slice(active, func(i, j int) bool {
+		return active[i].SeqID < active[j].SeqID
+	})
 
-	// Шаг 2: готовим BatchedSequence для каждой session.
-	// В PREFILL phase — отправляем ВСЕ оставшиеся prompt токены за раз
-	// (multi-token sequence, n_tokens может быть 1..len(prompt)).
-	// В GENERATION phase — отправляем ОДИН NextToken за раз.
-	sequences := make([]bridge.BatchedSequence, 0, len(active))
-	// activeByIdx — маппинг sequences index → session. Нужен в шаге 4
-	// для правильного обновления state (sessions которые finished в
-	// шаге 1 уже отфильтрованы).
-	for _, s := range active {
+	// Шаг 2: snapshot для чистой планировки. R909: prefill длинного промпта
+	// режется на чанки по бюджета n_batch. Раньше сюда попадал весь остаток
+	// prompt'а, и llama.cpp падал на GGML_ASSERT(n_tokens_all <= n_batch).
+	views := make([]batchedWorkView, len(active))
+	for i, s := range active {
 		s.mu.Lock()
 		if !s.PrefillDone {
-			// Prefill: отправляем prompt[NextPos:]. StartPos = NextPos.
-			// n_tokens = len(prompt) - NextPos (оставшиеся токены).
-			if int(s.NextPos) < len(s.Prompt) {
-				tokensToIngest := s.Prompt[s.NextPos:]
-				sequences = append(sequences, bridge.BatchedSequence{
-					Tokens:   tokensToIngest, // borrow — НЕ копируется
-					SeqID:    s.SeqID,
-					StartPos: s.NextPos,
-				})
-			} else {
-				// Defensive: NextPos уже == len(prompt) — отметить PrefillDone.
-				// Не должно происходить, но на всякий случай.
+			remaining := len(s.Prompt) - int(s.NextPos)
+			if remaining <= 0 {
+				// Defensive: NextPos уже == len(prompt). Не должно происходить
+				// после chunked prefill, но старый код имел этот edge-case.
 				s.PrefillDone = true
-				s.NextToken = s.Prompt[len(s.Prompt)-1]
-				s.mu.Unlock()
-				continue
+				if len(s.Prompt) > 0 {
+					s.NextToken = s.Prompt[len(s.Prompt)-1]
+				}
+			} else {
+				views[i] = batchedWorkView{Prefill: true, Remaining: remaining}
 			}
-		} else {
-			// Generation: 1 token (s.NextToken = последний сгенерированный).
+		}
+		s.mu.Unlock()
+	}
+
+	tickets := planBatchedWork(views, bs.nBatch)
+	if len(tickets) == 0 {
+		return // все сессии уже завершены или ждут следующего тика
+	}
+
+	// Шаг 3: собираем sequences строго в порядке tickets. Именно этот порядок
+	// задаёт соответствие logits[i] → session.
+	//
+	// BatchedSequence.Tokens — borrow (без копирования), C-мост копирует их в
+	// C-heap на время вызова. Промежуточный prefill-чанк не сэмплируется:
+	// logits последнего токена чанка нужны только для финального чанка.
+	type batchedInFlight struct {
+		ticket   batchedWorkTicket
+		startPos int32
+		session  *BatchedSessionState
+	}
+	sequences := make([]bridge.BatchedSequence, 0, len(tickets))
+	inFlight := make([]batchedInFlight, 0, len(tickets))
+	for _, ticket := range tickets {
+		s := active[ticket.Index]
+		s.mu.Lock()
+		if s.Finished {
+			s.mu.Unlock()
+			continue
+		}
+		startPos := s.NextPos
+		if ticket.Generate || s.PrefillDone {
 			sequences = append(sequences, bridge.BatchedSequence{
 				Tokens:   []int32{s.NextToken}, // borrow — НЕ копируется
 				SeqID:    s.SeqID,
-				StartPos: s.NextPos,
+				StartPos: startPos,
 			})
+			inFlight = append(inFlight, batchedInFlight{ticket: ticket, startPos: startPos, session: s})
+		} else {
+			if startPos < 0 || int(startPos) >= len(s.Prompt) {
+				s.mu.Unlock()
+				continue
+			}
+			end := int(startPos) + ticket.Tokens
+			if end > len(s.Prompt) {
+				end = len(s.Prompt)
+			}
+			ticket.Tokens = end - int(startPos)
+			ticket.FinalPrefill = end >= len(s.Prompt)
+			sequences = append(sequences, bridge.BatchedSequence{
+				Tokens:   s.Prompt[startPos:end], // borrow — НЕ копируется
+				SeqID:    s.SeqID,
+				StartPos: startPos,
+			})
+			inFlight = append(inFlight, batchedInFlight{ticket: ticket, startPos: startPos, session: s})
 		}
 		s.mu.Unlock()
 	}
 
 	if len(sequences) == 0 {
-		return // все sessions finished (defensive path)
+		return
 	}
 
-	// Шаг 3: ОДИН llama_decode для всех sequences.
+	// Шаг 3: ОДИН llama_process(DECODE) для всех sequences.
 	// Round 8 BUGFIX: llama.cpp context is not thread-safe. Держим
 	// modelLock (modelInstance.mu) на время BatchedDecode.
 	if bs.modelLock != nil {
@@ -555,109 +732,91 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 	}
 
 	// Шаг 4: per-session update + dispatch.
-	// PREFILL phase: используем logits[session_idx] для первого sampled
-	//   token (это logits последнего prompt токена — корректно!), set
-	//   NextToken = sampled, NextPos = len(prompt), PrefillDone=true.
-	//   Dispatch в TokenCh (это первый ответ клиенту).
-	// GENERATION phase: greedy argmax + dispatch (как раньше).
-	for i, s := range active {
+	// PREFILL: промежуточный чанк только двигает NextPos; финальный чанк
+	//   сэмплирует первый токен (logits последнего prompt-токена) и переводит
+	//   сессию в GENERATION.
+	// GENERATION: сэмплируем следующий токен и диспатчим его.
+	for i, work := range inFlight {
+		s := work.session
 		s.mu.Lock()
 		if s.Finished {
 			s.mu.Unlock()
 			continue
 		}
 
-		if !s.PrefillDone {
-			// PREFILL (Round 15.2): use logits from last prompt token to sample
-			// first generated token. Это экономит 1 generation tick vs
-			// Round 15.1 (где первый token был NextToken=prompt[last] без sample).
-			// Round 15.2: temperature sampling (через bridge_sample_token C-side).
-			// s.Temperature = 0 (default) → greedy argmax. > 0 → softmax+multinomial.
-			firstToken := sampleFromLogits(bs.model, logits[i], s.Temperature, s.Seed)
+		// Промежуточный prefill-чанк: никакого сэмплирования и никакого
+		// клиентского токена. Только фиксируем, сколько prompt'а уже ingested.
+		if !work.ticket.Generate && !work.ticket.FinalPrefill {
+			s.NextPos = work.startPos + int32(work.ticket.Tokens)
+			s.mu.Unlock()
+			continue
+		}
 
-			// State transitions: prompt ingested, generation phase begins.
-			s.PrefillDone = true
-			s.NextPos = int32(len(s.Prompt)) // all prompt ingested
-			s.NextToken = firstToken
+		firstToken := sampleFromLogits(bs.model, logits[i], s.Temperature, s.Seed)
+
+		if work.ticket.Generate {
+			// GENERATION: temperature sampling (Round 15.2).
 			s.Generated = append(s.Generated, firstToken)
+			s.NextPos++
 			// Round 15.2: vocab-aware EOG detection через C-bridge.
 			isFinished := isEOGTokenModel(bs.model, firstToken) || len(s.Generated) >= s.MaxTokens
+			// Готовим NextToken для следующего tick'а.
+			s.NextToken = firstToken
 			if isFinished {
 				s.Finished = true
 			}
 			s.mu.Unlock()
 
-			// Dispatch first generated token (или close если finished).
+			// Шаг 5: non-blocking dispatch; TokenCh полон → токен пропускается,
+			// чтобы медленный consumer не блокировал остальные сессии.
+			select {
+			case s.TokenCh <- firstToken:
+			case <-ctx.Done():
+				return
+			default:
+				dropCnt := tickDropCounter.Add(1)
+				if dropCnt == 1 || dropCnt%1000 == 0 {
+					logger.Get().Warnw("BatchedScheduler: TokenCh full, dropping token (consumer too slow)",
+						"session_id", s.ID, "seq_id", s.SeqID,
+						"generated_tokens", len(s.Generated),
+						"drop_count_total", dropCnt)
+				}
+			}
+
 			if isFinished {
 				close(s.TokenCh)
 				close(s.DoneCh)
-				logger.Get().Infow("BatchedScheduler: session finished (during prefill→gen transition)",
-					"id", s.ID, "seq_id", s.SeqID, "first_token", firstToken,
+				logger.Get().Infow("BatchedScheduler: session finished",
+					"id", s.ID, "seq_id", s.SeqID, "generated_tokens", len(s.Generated),
 					"eog", isEOGTokenModel(bs.model, firstToken), "max_reached", len(s.Generated) >= s.MaxTokens)
-			} else {
-				select {
-				case s.TokenCh <- firstToken:
-					// OK
-				case <-ctx.Done():
-					return
-				}
 			}
 			continue
 		}
 
-		// GENERATION: temperature sampling (Round 15.2). logits[i] = []float32 длины n_vocab.
-		// s.Temperature = 0 → greedy (как Round 15.1). > 0 → softmax+multinomial.
-		nextToken := sampleFromLogits(bs.model, logits[i], s.Temperature, s.Seed)
-
-		// Шаг 5: обновляем session state.
-		s.Generated = append(s.Generated, nextToken)
-		s.NextPos++
-		// Round 15.2: vocab-aware EOG detection через C-bridge.
-		isFinished := isEOGTokenModel(bs.model, nextToken) || len(s.Generated) >= s.MaxTokens
-
-		// Готовим NextToken для следующего tick'а (всегда — для batched
-		// decoder нужны logits от nextToken, не от текущего).
-		// В greedy argmax — это просто nextToken.
-		s.NextToken = nextToken
-
+		// ФИНАЛЬНЫЙ PREFILL-ЧАНК: prompt ingested полностью, сэмплируем
+		// первый сгенерированный токен.
+		s.PrefillDone = true
+		s.NextPos = int32(len(s.Prompt))
+		s.NextToken = firstToken
+		s.Generated = append(s.Generated, firstToken)
+		isFinished := isEOGTokenModel(bs.model, firstToken) || len(s.Generated) >= s.MaxTokens
 		if isFinished {
 			s.Finished = true
 		}
 		s.mu.Unlock()
 
-		// Шаг 6: диспатч.
-		// Round 16 code-review fix (2026-07-30): non-blocking send +
-		// context check. Раньше blocking send блокировал ВСЕ остальные
-		// сессии в batch при медленном consumer'е (head-of-line blocking).
-		// Теперь если TokenCh полон — пропускаем token для ЭТОЙ сессии
-		// (state всё равно обновлён выше: Generated++, NextPos++, NextToken
-		// обновлён — model не re-sample'нет), counter инкрементится для
-		// observability. Consumer в catch-up mode прочитает следующие
-		// токены, этот токен просто потерян (acceptable для streaming
-		// UI — не блокирует всю ноду).
-		select {
-		case s.TokenCh <- nextToken:
-			// OK — consumer успевает
-		case <-ctx.Done():
-			return
-		default:
-			// TokenCh полон — consumer отстал. Skip этот token.
-			// Логируем не на каждом — counter-based throttle.
-			dropCnt := tickDropCounter.Add(1)
-			if dropCnt == 1 || dropCnt%1000 == 0 {
-				logger.Get().Warnw("BatchedScheduler: TokenCh full, dropping token (consumer too slow)",
-					"session_id", s.ID, "seq_id", s.SeqID,
-					"generated_tokens", len(s.Generated),
-					"drop_count_total", dropCnt)
-			}
-		}
-
 		if isFinished {
 			close(s.TokenCh)
 			close(s.DoneCh)
-			logger.Get().Infow("BatchedScheduler: session finished",
-				"id", s.ID, "seq_id", s.SeqID, "generated_tokens", len(s.Generated),
-				"eog", isEOGTokenModel(bs.model, nextToken), "max_reached", len(s.Generated) >= s.MaxTokens)
+			logger.Get().Infow("BatchedScheduler: session finished (during prefill→gen transition)",
+				"id", s.ID, "seq_id", s.SeqID, "first_token", firstToken,
+				"eog", isEOGTokenModel(bs.model, firstToken), "max_reached", len(s.Generated) >= s.MaxTokens)
+		} else {
+			select {
+			case s.TokenCh <- firstToken:
+			case <-ctx.Done():
+				return
+			}
 		}
 	}
 }

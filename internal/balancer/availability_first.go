@@ -540,9 +540,9 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 	}
 	var bestID string
 	bestScore := -1.0
-	// R908.2: shadow-рекомендация по потенциалу среди тех же допущенных
-	// кандидатов. Сбор списка включается только в режиме shadow; фактический
-	// выбор ниже не меняется.
+	// R908.2: shadow/on-рекомендация по потенциалу среди тех же допущенных
+	// кандидатов. Сбор списка включается только для shadow/on; в shadow
+	// фактический выбор ниже не меняется, в on — заменяется рекомендацией.
 	placementMode := potentialPlacementModeR908()
 	var eligibleForShadow []string
 	var tiedForSoft []string
@@ -563,7 +563,7 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 			}
 			continue
 		}
-		if placementMode == potentialPlacementShadowR908 {
+		if placementMode == potentialPlacementShadowR908 || placementMode == potentialPlacementOnR908 {
 			eligibleForShadow = append(eligibleForShadow, backendID)
 		}
 		score := p.calculateScore(backendID)
@@ -581,6 +581,13 @@ func (p *Proxy) pickLoadableFromCandidatesR493(candidates []string, model string
 		if recommended, ok := p.potentialSoftTieBreakR908(model, tiedForSoft); ok && recommended != bestID {
 			p.logPotentialPlacementSoftR908(model, bestID, recommended, tiedForSoft)
 			bestID = recommended
+		}
+	}
+	if placementMode == potentialPlacementOnR908 && bestID != "" && len(eligibleForShadow) > 1 {
+		if recommended, ok := p.potentialRecommendationR908(model, eligibleForShadow); ok && recommended != bestID {
+			p.logPotentialPlacementOnR908(model, bestID, recommended, eligibleForShadow)
+			bestID = recommended
+			bestScore = p.calculateScore(bestID)
 		}
 	}
 	if bestID == "" && deniedBackend != "" {

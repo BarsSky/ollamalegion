@@ -1,5 +1,11 @@
 // test_batched_batch.c — regression test для build_batched_batch (Round 15.1).
 //
+// R909 (2026-12-17): этот тест проверяет ТОЛЬКО legacy-хелпер
+// build_batched_batch (deprecated llama_batch). Штатный bridge_batched_decode
+// теперь использует официальный llama_batch_ext + llama_process; его контракт
+// проверяется сборкой/интеграцией cppworker. Хелпер оставлен для внешних
+// C-вызывающих, чтобы не ломать существующий C API.
+//
 // ЗАЧЕМ: Round 15.1 добавляет multi-sequence batch для true parallel inference.
 // build_batched_batch собирает N sequences в ОДИН llama_batch с явным seq_id
 // для каждого токена, что позволяет llama_decode выполнить forward pass

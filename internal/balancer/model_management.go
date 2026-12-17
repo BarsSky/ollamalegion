@@ -130,6 +130,14 @@ type ModelOpRequest struct {
 	ContextPerSeq *int `json:"contextPerSeq,omitempty"`
 	// R902: одноразовый lease свежего planning-снимка (capacity/plan).
 	PlanID string `json:"planId,omitempty"`
+	// R909: LoadOrigin — manual (WebUI/админский API) или request (auto-load по
+	// inference-запросу). Только request-путь имеет право на приоритет явных
+	// параметров запроса над pinned-профилем. В тело cppworker не уходит.
+	LoadOrigin string `json:"-"`
+	// R909: LoadSources — начальное происхождение параметров, уже известное
+	// до применения профилей (например, contextPerSeq пришло из профиля по
+	// решению ResolveNumCtx). Ключи совпадают с trackedLoadParams.
+	LoadSources map[string]string `json:"-"`
 	// EnableReasoning — per-model override reasoning-парсера (thinking).
 	EnableReasoning *bool `json:"enableReasoning,omitempty"`
 	// R901: per-load выбор true-parallel пути. nil = авто (включить при

@@ -1,0 +1,157 @@
+# WebUI: rendering and refresh architecture (R909)
+
+## What was wrong
+
+Before R909, page updates worked like this:
+
+1. `fetchQueue`, `fetchQueueDetails`, `fetchQueueHistory` (and similar
+   sources) updated the shared `data` object and **themselves** called
+   `refreshPage(...)`. In one 5-second tick a page could be redrawn
+   several times.
+2. Renderers (`backendsPage`, `sessionsPage`, `renderLogs`, `queuePage`, etc.)
+   assigned `innerHTML` wholesale. Row nodes, expanded panels, `<details>`,
+   scroll and entered values all disappeared.
+3. Row state was tied to the index (`be-row-${idx}`), and server lists
+   (`/api/v1/cluster`, agents, sessions) traversed a map without sorting.
+   So on the next poll rows could jump, and expanded state could move to
+   another entity.
+4. Point defences (`RefreshGuard`, `FormDirty`, `SafeForm`, GGUF state
+   snapshots) treated individual fields but did not change the contract:
+   a new widget or a new page broke again.
+
+Conclusion: the problem is not polling frequency, but that **server data,
+UI state and DOM were coupled through markup recreation**.
+
+## Target architecture
+
+- **Server state** — Query cache (TanStack Query): resource keys, background
+  refetch, `isFetching` separate from `isPending`, structural sharing of
+  responses, request cancellation/versioning. The WebUI bundle includes Preact
+  and `@tanstack/preact-query`.
+- **UI state** — separate from the server: expanded row/section IDs, tab,
+  sorting, filter, selected item, scroll. The queue page does not need it yet;
+  backends and system logs use keyed Preact islands with external stores (logs
+  are a WebSocket stream, backends are a snapshot already filtered by the
+  legacy layer). Queue, agents and sessions are fully on the Query layer;
+  models, logs and backends are keyed Preact islands.
+- **View layer** — Preact components keyed by stable entity ID
+  (`backend:<id>`, `queue:<session/position>`, `log:<id>`). Polling updates
+  only changed values; the DOM row and its state are not recreated.
+- **System events** — the legacy shell publishes `ollama:app-ready`,
+  `ollama:page-change`; the new runtime reports which pages it owns. The old
+  `refreshPage` leaves those pages alone.
+- **Server lists** — deterministic order and stable IDs. In R909 the cluster
+  backend list, agents and sessions are sorted.
+- **Polling** — one Query per resource; the interval depends on the active page
+  and the global auto-refresh toggle; a hidden tab is not polled. `DataRefresh`
+  publishes `ollama:auth-change`, and Query pages disable
+  `enabled`/`refetchInterval` when the session is expired so there is no
+  401 storm. Backend `ws-message` events invalidate active `agents`/`queue`
+  immediately; polling remains the fallback, and session/queue invalidation
+  plus ETag are the next step.
+
+## Stages
+
+### Stage 0 — stop the cause of long-prompt crashes (done)
+
+- `BatchedScheduler` chunks prefill by `n_batch`, accounts for the total budget
+  of active sessions, and samples only on the final chunk.
+- The C bridge checks `batch.n_tokens > ctx_n_batch` and returns an error
+  instead of `GGML_ASSERT`/SIGABRT.
+- Tests: a 25 057-token prompt with `n_batch=1024`; two concurrent sessions;
+  a small prompt and an unused budget remainder.
+
+### Stage 1 — WebUI runtime foundation (done)
+
+- Build `scripts/build-webui-modern.js` → `webui/js/modules/modern-ui.js`
+  (Preact + TanStack Query). The Docker image stays offline.
+- `webui/src/modern/runtime.js`: event bridge, `QueryClient`,
+  `usePageRuntime`, `usePageQuery`, interval policy.
+- `window.ModernUI`: `ownsPage`, `refreshPage`, shared `queryClient`.
+- Legacy shell: `ollama:app-ready`, `ollama:page-change`, no redraw of migrated
+  pages, forwarding of the Refresh button.
+
+### Stage 2 — queue, agents, sessions, models, logs and backends (done)
+
+- One Query for `queue/stats`, `queue/details` only for legacy mode.
+- Stable row keys, no page-wide `innerHTML`.
+- Legacy `fetchQueueDetails`/`fetchQueueHistory` are disabled for the migrated
+  page; `fetchQueue` does not duplicate the request while the queue is active.
+- Agents moved to a Query page: `['agents','stats']` is the only source, Preact
+  owns `#agentsTableBody` and the three card counters, legacy `fetchAgents()` is
+  disabled. The table shell and agent detail modal remain legacy.
+- Sessions moved to a Query page `['sessions','list']`: Preact owns
+  `#sessionsTableBody`, updates dashboard metrics and mirrors `data.sessions`
+  for the not-yet-migrated dashboard. Legacy `fetchSessions()` is disabled on
+  the open sessions page; search remains a DOM filter and is re-applied after
+  each commit.
+- System logs moved to a keyed Preact island: `renderLogs()` passes a snapshot
+  to `logs-store`, rows get a stable content-based key, and the expanded message
+  and `<details>` fields survive new entries and filter changes. Tabs, filters
+  and export remain legacy page elements.
+- Backends moved to a keyed Preact table: `backendsPage()` passes the
+  filtered/sorted snapshot to `backends-store`, `Renderers.backendsRow` remains
+  the only source of cell HTML, and expanded row IDs and `<tr>` DOM nodes
+  survive the next poll. The legacy header and filters are unchanged.
+- Models moved to a keyed Preact grid: `modelsPage()` passes the
+  `{models, backendMap}` snapshot to `models-store`, cards are keyed by
+  `backend + model`, and content is built by `Renderers.modelCardData`. After
+  each commit the component re-applies legacy sorting, search and the bulk
+  toolbar; selected models and the card DOM node survive polling.
+- Browser smoke checks queue row DOM identity after polling, the agents Query
+  page refresh without losing `<tr>` rows or counters, polling pause on an
+  expired session and WS invalidation of agents, sessions rows and search
+  survival, backend row expansion survival, and log message plus fields
+  survival after a new entry is inserted. For models it checks keyed cards,
+  selection, sorting, search and their restoration after F5.
+
+### Stage 3 — GGUF, settings and forms (next; queue, agents, sessions, models, logs and backends are done)
+
+Goal: remove panel/field recreation and lost expanded state/scroll on the
+remaining pages where the complaint reproduces literally.
+
+- GGUF/settings: keyed panels/forms, remove special snapshot/restore modules
+  after moving to the common keyed renderer and UI-state store.
+- Models already use keyed cards and preserve selection/sorting/search; agents
+  and sessions are already on Query; logs and backends keep HTML list rendering
+  only as a fallback without ModernUI.
+
+### Stage 4 — forms, tables and UI-state store
+
+- Form drafts keyed by entity; a server response must not overwrite a dirty
+  field.
+- Expanded rows/logs, open log fields, model selection (sessionStorage) and
+  model sorting/search (localStorage) already survive F5. Tabs and filters of
+  other pages still need to move to this layer.
+- Live metrics update cells without changing order; sorting by metric only on
+  explicit operator choice, with hysteresis.
+- Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.
+
+### Stage 5 — query invalidation and server versions
+
+- WebSocket/SSE events invalidate Query keys, polling is the fallback.
+  Currently backend events (`backend_add`, `status_change`, `limits_change`,
+  `reconfigure_request`, AutoTune reload) invalidate `agents`/`queue` with a
+  debounce; sessions and other resources still use polling.
+- The server returns a snapshot revision/ETag; stale responses are not applied.
+- One request per resource; if needed, a combined snapshot for the dashboard.
+
+## Acceptance criteria
+
+- An open row/section stays open after 3–5 polling cycles; an expanded log and
+  its scroll survive.
+- Input field text, focus and caret are not lost; the server updates the other
+  fields.
+- When source order changes, DOM rows keep their identity; order changes only
+  by UI rules.
+- A stale response does not roll back newer data.
+- One tick does not trigger several full redraws of one page.
+- `go test -tags llama_stub ./...` and `npm run test:webui` are green.
+
+## Files
+
+- `webui/src/modern/` — runtime and pilot sources.
+- `scripts/build-webui-modern.js` — bundle build.
+- `webui/tests/modern-runtime-r909.test.js` — runtime contract.
+- `scripts/verify-modern-ui-r909.js` — browser smoke (queue, agents, sessions, models, backends, logs).
+- `webui/src/modern/README.md` — short guide and rules for new pages.

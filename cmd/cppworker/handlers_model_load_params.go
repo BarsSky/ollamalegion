@@ -566,6 +566,9 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 			if respondLoadRefusalR704(w, modelName, loadErr) {
 				return
 			}
+			if writePlacementPolicyRefusalR909(w, "load", loadErr) {
+				return
+			}
 			writeError(w, http.StatusInternalServerError, "load failed: "+loadErr.Error())
 			return
 		}

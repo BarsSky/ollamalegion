@@ -1035,7 +1035,7 @@
                             <input type="checkbox" id="wizPinned" ${state.pinned ? 'checked' : ''}>
                             ${escapeHtml(I18N.t('settings.profiles.pinned', 'Закрепить профиль (не шаблон)'))}
                         </label>
-                        <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.pinned_help', 'Шаблон не применяется автоматически. Закреплённый профиль применяется к автозагрузкам и не перебивается параметрами клиента.'))}</div>
+                        <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.pinned_help', 'Шаблон не применяется автоматически. Закреплённый профиль применяется к автозагрузкам и ручным загрузкам. При автозагрузке по запросу клиента явные параметры запроса имеют приоритет; профиль заполняет только незаданные поля.'))}</div>
                         <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.notes_help', 'Свободное описание (назначение, особенности производительности).'))}</div>
                     </div>
                     <div class="wizard-field">

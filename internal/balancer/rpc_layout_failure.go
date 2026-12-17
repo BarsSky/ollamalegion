@@ -197,6 +197,17 @@ func (mm *ModelManager) executeLlamaCppLoad(host string, port int, backendID str
 			logger.Get().Warnw(i18n.T("balancer.rpc_layout_failure.degraded_warn"),
 				"backend", backendID, "model", req.ModelName, "reason", reason)
 			layoutActive = mm.proxy.RPCLayoutActive(backendID)
+			// R909: EnsureRPCLayout мог изменить/выключить RPC-раскладку уже
+			// после того, как capacity plan был построен. Отправлять старый
+			// plan_id воркеру нельзя — он вернёт 409 capacity plan is no longer
+			// active. Основной путь (ensureModelLoadedOnBackend) уже строит план
+			// после актуальной раскладки; это страховка от гонки между планированием
+			// и загрузкой.
+			if req.PlanID != "" {
+				logger.Get().Warnw("R909: RPC layout changed before load — dropping stale capacity plan_id",
+					"backend", backendID, "model", req.ModelName, "plan_id", req.PlanID)
+				req.PlanID = ""
+			}
 		}
 	}
 

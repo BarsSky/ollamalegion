@@ -1190,7 +1190,13 @@ field the value and its **source** are shown:
 | "not set" | neither here nor there — cppworker applies its internal default |
 
 Priority when loading a model: **explicit request → model profile → default
-settings → cppworker env**. The "Edit" button writes the values into the balancer
+settings → cppworker env**. R909 extends this rule for client-request auto-loads
+to every load field (`num_batch`, `num_gpu`, `parallel`, `kv_cache_type`,
+`flash_attn`, `use_mmap`, `advanced`): an explicit request field wins over the
+pinned profile, and the profile only fills missing fields. Manual loads keep the
+pinned-profile priority. Each field's provenance is recorded as
+`request/profile/default_profile/backend` without relabeling a fallback value as
+`request`. The "Edit" button writes the values into the balancer
 config (`PUT /api/v1/cppworker/load-defaults`) — no container restart is needed. The
 "Do not apply these values (ignoreDefaults)" checkbox returns control to the
 container environment.

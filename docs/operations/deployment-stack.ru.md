@@ -1402,6 +1402,14 @@ docker logs --since 1h ol-stack-cppworker-gpu 2>&1 | grep -c 'double free'
 **`num_ctx` запроса → профиль модели → env `CPPWORKER_CTX_SIZE`**
 (лестница реализована в `sync_profile.go`; запрос не перебивается профилем).
 
+R909: для auto-load по inference-запросу это правило распространено на все
+load-поля (`num_batch`, `num_gpu`, `parallel`, `kv_cache_type`, `flash_attn`,
+`use_mmap`, `advanced`): явное поле запроса главнее закреплённого профиля,
+профиль добирает только пропуски. Для ручной загрузки приоритет pinned-профиля
+сохранён. Источник каждого поля пишется в provenance
+(`request/profile/default_profile/backend`) без подмены fallback-значения на
+`request`.
+
 Единицы измерения важны: `num_ctx` клиента — окно **на клиента**, а `n_ctx`
 модели — **суммарное** (llama.cpp делит его между слотами:
 `n_ctx_seq = PAD(n_ctx / n_seq_max, 256)`). Пересчёт — `loadTotalNCtxForRequest`

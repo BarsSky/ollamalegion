@@ -158,6 +158,14 @@
     var renderedPages = Object.create(null);
 
     function refreshPage(page, options) {
+        // R909: страницу, которую уже ведёт новый Preact/Query-рантайм, старый
+        // innerHTML-рендерер не трогает. Иначе обновление из старого
+        // fetchQueue/fetchQueueDetails снова пересоздало бы узлы и уничтожило
+        // state, ради сохранения которого страница и перенесена.
+        if (window.ModernUI && typeof window.ModernUI.ownsPage === 'function' &&
+            window.ModernUI.ownsPage(page)) {
+            return;
+        }
         // R666 (2026-11-21): ЗАЩИТА ОТ ПЕРЕРИСОВКИ — В ЕДИНСТВЕННОЙ ТОЧКЕ ВХОДА.
         //
         // Живая жалоба (продолжение R512/R662): «постоянный сброс обновлением форм
@@ -262,7 +270,11 @@
                 modelsPage(filterBackendsForUI(data.backends));
                 // Session A — Bulk operations: после re-render моделей сбросить
                 // stale selections в toolbar (selected Set живёт дольше DOM).
-                if (window.bulkModels && typeof window.bulkModels.renderToolbar === 'function') {
+                // R909: при Preact-сетке toolbar обновляет сам компонент после
+                // commit карточек; немедленный вызов здесь увидел бы старый DOM
+                // и очистил бы только что сохранённый выбор.
+                if (!(window.ModernUI && window.ModernUI.models) &&
+                    window.bulkModels && typeof window.bulkModels.renderToolbar === 'function') {
                     window.bulkModels.renderToolbar();
                 }
                 break;
@@ -607,6 +619,15 @@
         // дальше используется как значение — иначе между запросом и его ответом
         // страница могла смениться, и перерисовка ушла бы не туда.
         var page = getCurrentPage();
+        // R909: заголовочная кнопка «Обновить» для migrated pages должна
+        // перезапросить Query-кэш, а не ждать, пока старый DataRefresh найдёт
+        // провайдера, которого у Preact-страницы нет.
+        if (window.ModernUI && typeof window.ModernUI.ownsPage === 'function' &&
+            window.ModernUI.ownsPage(page) && typeof window.ModernUI.refreshPage === 'function') {
+            return Promise.resolve(window.ModernUI.refreshPage(page)).then(function () {
+                return true;
+            });
+        }
         if (window.DataRefresh && typeof window.DataRefresh.refresh === 'function') {
             return window.DataRefresh.refresh(page).then(function () {
                 // R513: у «Настроек» провайдер уже обошёл все её источники —
@@ -848,7 +869,10 @@
         DR.register('models', function () {
             return Promise.resolve(fetchClusterState()).then(function () {
                 modelsPage(data.backends);
-                if (window.bulkModels && typeof window.bulkModels.renderToolbar === 'function') {
+                // R909: см. case 'models' — при Preact-сетке toolbar обновляется
+                // компонентом после commit карточек.
+                if (!(window.ModernUI && window.ModernUI.models) &&
+                    window.bulkModels && typeof window.bulkModels.renderToolbar === 'function') {
                     window.bulkModels.renderToolbar();
                 }
             });

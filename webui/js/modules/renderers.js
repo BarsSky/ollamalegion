@@ -327,9 +327,16 @@ const Renderers = (function () {
         statusLabel: statusLabel
     });
     var backendsPage = pagesRenderers.backendsPage;
+    // R909: та же строка бэкенда для Preact-острова (modern-ui.js). Legacy
+    // backendsPage использует её в fallback-ветке; HTML-контракт один.
+    var backendsRow = pagesRenderers.backendsRow;
     var modelsPage = pagesRenderers.modelsPage;
     var sessionsPage = pagesRenderers.sessionsPage;
+    // R909: строка сессии для Query-таблицы (modern-ui.js) и legacy-fallback.
+    var sessionRow = pagesRenderers.sessionRow;
     var agentsPage = pagesRenderers.agentsPage;
+    // R909: строка агента для Query-таблицы (modern-ui.js) и legacy-fallback.
+    var agentRow = pagesRenderers.agentRow;
     var ggufPage = pagesRenderers.ggufPage;
 
     /**
@@ -623,15 +630,13 @@ const Renderers = (function () {
         return out;
     }
 
-    function modelsGrid(allModels, backendMap) {
-        if (!allModels.length) return loading(_t('models.no_models'));
-
+    // R909: карточка модели как данные (inner HTML + атрибуты) для Preact-сетки
+    // и legacy-fallback. Один источник разметки, без дублирования.
+    function modelCardData(m, backendMap, backendList) {
         // R304: список бэкендов для поиска мастера — из уже собранного backendMap
         // (тот же набор записей, что пришёл в modelsPage). Второй источник не
         // заводим: master-по-роли — fallback внутри Utils.donorMark.
-        const _backendList = Object.keys(backendMap || {}).map(function (k) { return backendMap[k]; });
-
-        return allModels.map(m => {
+        const _backendList = backendList || Object.keys(backendMap || {}).map(function (k) { return backendMap[k]; });
             // Round 18 (2026-07-10): cppworker does NOT track per-model VRAM/RAM,
             // reports 0. Show "—" instead of "0 MB" to avoid misleading operators.
             // Same for size when file is missing/corrupt.
@@ -675,6 +680,14 @@ const Renderers = (function () {
             // Для image-моделей checkbox НЕ рисуем: bulk load/unload идёт
             // ollama-путём бэкенда и image-воркер его не понимает.
             const safeNameAttr = escapeHtml(m.name);
+            // R909: выбор моделей живёт в bulkModels._selected (Set ключей
+            // backend::model). Раньше modelsGrid всегда рисовал чекбоксы
+            // снятыми, и следующий же renderToolbar() удалял выбор из Set.
+            // Теперь состояние выбора — часть рендера карточки, а не DOM-only.
+            const selectedKey = (m.backend || '') + '::' + (m.name || '');
+            const isSelected = !!(window.bulkModels && window.bulkModels._selected &&
+                typeof window.bulkModels._selected.has === 'function' &&
+                window.bulkModels._selected.has(selectedKey));
             // R304: у донора «Загрузить» недоступна — его VRAM отдана мастеру
             // через rpc-server, и своя копия отнимает ровно те гигабайты, ради
             // которых донора назначили. Кнопка остаётся на месте (не прячем:
@@ -706,10 +719,17 @@ const Renderers = (function () {
                       `<button class="btn btn-unload" data-admin-only onclick="window.modelCardAction('unload', '${safeBackend}', '${safeName}')" ${m.backendStatus !== 'healthy' ? 'disabled' : ''}>${_t('models.unload')}</button>` +
                       `<button class="btn btn-delete" data-admin-only onclick="window.modelCardAction('delete', '${safeBackend}', '${safeName}')" ${m.backendStatus !== 'healthy' ? 'disabled' : ''}>${_t('models.delete')}</button>`);
 
-            return `
-                <div class="model-card" data-backend="${safeBackend}" data-model="${safeName}" data-model-name="${escapeHtml(m.name).toLowerCase()}" data-backend-type="${escapeHtml(backendType)}" data-size-bytes="${sizeBytes}" data-vram-mb="${vramMB === null ? 0 : vramMB}">
+            return {
+                className: 'model-card' + (isSelected ? ' selected' : ''),
+                backend: m.backend || '',
+                model: m.name || '',
+                modelNameLower: String(m.name || '').toLowerCase(),
+                backendType: backendType,
+                sizeBytes: sizeBytes,
+                vramMb: vramMB === null ? 0 : vramMB,
+                inner: `
                     ${isImageModel ? '' : `<label class="model-card-checkbox" onclick="event.stopPropagation();" title="${escapeHtml(_t('models.bulk.select_this'))}">
-                        <input type="checkbox" class="model-select-cb"
+                        <input type="checkbox" class="model-select-cb"${isSelected ? ' checked' : ''}
                                data-backend="${safeBackend}" data-model="${safeNameAttr}"
                                onchange="window.bulkModels.onSelectionChanged()">
                     </label>`}
@@ -738,8 +758,23 @@ const Renderers = (function () {
                     <div class="model-card-actions">
                         ${actionsHtml}
                     </div>
-                </div>
-            `;
+                `,
+            };
+    }
+
+    function modelsGrid(allModels, backendMap) {
+        if (!allModels.length) return loading(_t('models.no_models'));
+        const backendList = Object.keys(backendMap || {}).map(function (k) { return backendMap[k]; });
+        return allModels.map(m => {
+            const card = modelCardData(m, backendMap, backendList);
+            return '<div class="' + card.className + '"' +
+                ' data-backend="' + escapeHtml(card.backend) + '"' +
+                ' data-model="' + escapeHtml(card.model) + '"' +
+                ' data-model-name="' + escapeHtml(card.modelNameLower) + '"' +
+                ' data-backend-type="' + escapeHtml(card.backendType || '') + '"' +
+                ' data-size-bytes="' + card.sizeBytes + '"' +
+                ' data-vram-mb="' + card.vramMb + '">' +
+                card.inner + '</div>';
         }).join('');
     }
 
@@ -1127,6 +1162,7 @@ const Renderers = (function () {
     return {
         dashboard,
         backendsPage,
+        backendsRow,
         modelsPage,
         // R-Image (2026-10-02): раскрытая строка image-бэкенда и переход на
         // страницу «Изображения». Экспортируем и для юнит-тестов
@@ -1139,6 +1175,7 @@ const Renderers = (function () {
         gpuCluster,
         runtimeCluster,
         sessionsPage,
+        sessionRow,
         queuePage,
         // R91 (2026-10-08): чистый маппинг статистики очереди — экспортируем для
         // юнит-теста (webui/js/modules/renderers-queue.test.js).
@@ -1151,12 +1188,15 @@ const Renderers = (function () {
         // рисовала одну модель двумя карточками одного бэкенда.
         dedupModelCards,
         modelCardKey,
+        // R909: та же карточка модели для Preact-сетки (modern-ui.js).
+        modelCardData,
         isZeroTimestamp,
         logs,
         predictionAlerts,
         proxyLogs,
         copyProxyLogs,
         agentsPage,
+        agentRow,
         renderAgentDetails,
         ggufPage,
         ggufFilterBackend,

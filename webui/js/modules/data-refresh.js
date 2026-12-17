@@ -128,6 +128,7 @@
     // =====================================================================
 
     function markFresh() {
+        const wasAuthExpired = state.authExpired;
         state.lastOkAt = Date.now();
         state.lastError = '';
         // R679: НЕ снимаем authExpired по одному успешному ответу. Запрос, ушедший
@@ -140,6 +141,10 @@
             state.authExpired = false;
         }
         render();
+        // R909: если markFresh всё же снял флаг (ложная тревога, когда
+        // SessionExpiry уже не считает сессию истёкшей), modern-Query обязан
+        // узнать об этом тем же событием, что и setAuthExpired.
+        if (wasAuthExpired && !state.authExpired) dispatchAuthChange();
     }
 
     /**
@@ -151,11 +156,31 @@
      * (нейтральный статус), а не краснеет ошибкой на каждом тике — ровно то, что
      * просили: «не должен показывать ошибку пачками».
      */
+    // R909: Query-страницы (очередь/агенты/сессии) не входят в общий
+    // legacy-цикл, но обязаны уважать то же правило «сессия истекла —
+    // опрос бессмыслен». Событие даёт modern-рантайму остановить
+    // refetchInterval/enabled без параллельного источника правды.
+    function dispatchAuthChange() {
+        if (typeof window !== 'undefined' &&
+            typeof window.dispatchEvent === 'function' &&
+            typeof CustomEvent === 'function') {
+            try {
+                window.dispatchEvent(new CustomEvent('ollama:auth-change', {
+                    detail: { authExpired: !!state.authExpired },
+                }));
+            } catch (e) { /* событие не критично */ }
+        }
+    }
+
     function setAuthExpired(on) {
+        const changed = state.authExpired !== !!on;
         state.authExpired = !!on;
         if (state.authExpired) { state.lastError = ''; }
         render();
+        if (changed) dispatchAuthChange();
     }
+
+    function isAuthExpired() { return !!state.authExpired; }
 
     function markError(err) {
         // R679: пока сессия истекла, ошибки обновления — следствие одного факта,
@@ -367,6 +392,7 @@
         markFresh: markFresh,
         markError: markError,
         setAuthExpired: setAuthExpired,
+        isAuthExpired: isAuthExpired,
         setAuto: setAuto,
         isAuto: isAuto,
         toggleAuto: toggleAuto,

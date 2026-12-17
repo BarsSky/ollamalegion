@@ -51,15 +51,11 @@
      *   sizeBytes,vramEstimateMb,activeQueries}].
      * Показываем ровно это. Значения экранируем: строки приходят от воркера.
      */
-    function backendsPage(backends) {
-        const tbody = document.getElementById('backendsManageBody');
-        if (!tbody) return;
-        if (!backends.length) {
-            tbody.innerHTML = emptyRow(14, _t('renderers.no_data'));
-            return;
-        }
-
-        tbody.innerHTML = backends.map((b, idx) => {
+    // R909: строки страницы «Бэкенды» строятся этой функцией и legacy-веткой,
+    // и Preact-островом modern-ui.js. Возвращает внутренности <tr>: mainInner
+    // (14 ячеек) и detailInner (одна colspan=14 с деталями). Обёртки <tr>
+    // создаёт вызывающий — legacy добавляет data-expand/id, modern — key/onClick.
+    function backendsRowData(b, backends, expanded) {
             const labels = (b.labels || []).join(', ') || '-';
             // Utils.formatDate — не только «пусто ли поле»: Go отдаёт нулевое
             // время строкой "0001-01-01T00:00:00Z", и раньше у image-бэкенда
@@ -75,7 +71,6 @@
                 ? window.BackendPotential.detailHtml(b)
                 : '';
             const detailsHtml = potentialDetail + renderOllamaParams(b) + donorDetailHtml(b, backends);
-            const rowId = 'be-row-' + idx;
             const safeId = escapeHtml(b.id);
             // R-Image (2026-10-02): у image-бэкенда порт воркера - imagePort.
             // cppWorkerPort у него 0, а ollamaPort приходит из конфига (11434) и
@@ -147,9 +142,9 @@
                 </div>
             ` : '';
 
-            return `
-                <tr class="be-main-row" data-expand="${rowId}" style="cursor:pointer;">
-                    <td><div class="backend-id-cell"><span class="backend-id-name">${escapeHtml(b.id)}</span><div class="backend-id-badges">${potentialBadge} ${getBackendTypeBadge(b)} <span class="be-expand-icon">▶</span></div></div></td>
+            return {
+                mainInner: `
+                    <td><div class="backend-id-cell"><span class="backend-id-name">${escapeHtml(b.id)}</span><div class="backend-id-badges">${potentialBadge} ${getBackendTypeBadge(b)} <span class="be-expand-icon">${expanded ? '▼' : '▶'}</span></div></div></td>
                     <td>${escapeHtml(b.name || b.id)}</td>
                     <td>${escapeHtml(b.host)}</td>
                     <td>${portHtml}</td>
@@ -172,19 +167,43 @@
                         <button class="action-btn model" data-admin-only onclick="event.stopPropagation(); ui.openModelManageModal('${safeId}')" title="${_t('models.manage_title')}">${_t('models.manage_action')}</button>
                         <button class="action-btn" data-admin-only onclick="event.stopPropagation(); ui.toggleBackendEnabled('${safeId}', ${b.disabled ? 'true' : 'false'})" title="${b.disabled ? _t('backends.use_on_hint') : _t('backends.use_off_hint')}">${b.disabled ? _t('backends.use_on') : _t('backends.use_off')}</button>
                     </td>
-                </tr>
-                <tr class="be-detail-row" id="${rowId}" style="display:none;">
-                    <td colspan="14">
-                        <div class="be-detail-content">
-                            ${detailsHtml}
-                            ${agentActionsHtml}
-                        </div>
-                    </td>
-                </tr>
-            `;
+                `,
+                detailInner: `<td colspan="14">
+                    <div class="be-detail-content">
+                        ${detailsHtml}
+                        ${agentActionsHtml}
+                    </div>
+                </td>`,
+            };
+    }
+
+    function backendsPage(backends) {
+        const tbody = document.getElementById('backendsManageBody');
+        if (!tbody) return;
+        // R909: таблицу ведёт Preact-остров. Legacy-функция остаётся точкой
+        // входа (switchPage/refreshPage/тесты) и передаёт уже отфильтрованный
+        // и отсортированный список в store; innerHTML здесь больше не пишется.
+        if (window.ModernUI && window.ModernUI.backends &&
+            typeof window.ModernUI.backends.setBackends === 'function') {
+            window.ModernUI.backends.setBackends(backends);
+            return;
+        }
+        if (!backends.length) {
+            tbody.innerHTML = emptyRow(14, _t('renderers.no_data'));
+            return;
+        }
+
+        tbody.innerHTML = backends.map((b, idx) => {
+            const rowId = 'be-row-' + idx;
+            const parts = backendsRowData(b, backends, false);
+            return '<tr class="be-main-row" data-expand="' + rowId + '" style="cursor:pointer;">' +
+                parts.mainInner +
+                '</tr><tr class="be-detail-row" id="' + rowId + '" style="display:none;">' +
+                parts.detailInner +
+                '</tr>';
         }).join('');
 
-        // Attach row expand handlers
+        // Attach row expand handlers (legacy fallback; Preact-остров делает это сам)
         tbody.querySelectorAll('.be-main-row').forEach(row => {
             row.addEventListener('click', function () {
                 const targetId = this.getAttribute('data-expand');
@@ -321,6 +340,13 @@
         Utils.setText('modelsLoaded', dedupedModels.filter(m => m.backendStatus === 'healthy').length);
 
         Utils.setHTML('backendLoadList', backendLoad(backends));
+        // R909: карточки моделей ведёт Preact-остров. Сортировка/фильтр/выбор
+        // применяются после его commit (см. models-grid.jsx), а не сразу здесь.
+        if (window.ModernUI && window.ModernUI.models &&
+            typeof window.ModernUI.models.setModels === 'function') {
+            window.ModernUI.models.setModels({ models: dedupedModels, backendMap: backendMap });
+            return;
+        }
         Utils.setHTML('modelsGrid', modelsGrid(dedupedModels, backendMap));
         // Применяем текущую сортировку (если в UI активна) сразу после рендера
         if (window.ui && typeof window.ui.applyModelsSort === 'function') {
@@ -335,6 +361,18 @@
         }
     }
 
+    function sessionRowData(s) {
+        const clientIcon = getClientIcon(s.clientName);
+        return `
+                <td><code>${escapeHtml(s.id?.substring(0, 16) || 'N/A')}...</code></td>
+                <td>${escapeHtml(s.backendId || '-')}</td>
+                <td>${escapeHtml(s.model || '-')}${protocolBadge(s.protocol)}</td>
+                <td>${s.requestCount || 0}</td>
+                <td>${Utils.formatDate(s.lastRequestAt)}</td>
+                <td>${escapeHtml(s.clientIP || '-')}</td>
+                <td>${clientIcon} ${escapeHtml(s.clientName || '-')}</td>`;
+    }
+
     function sessionsPage(sessions) {
         const tbody = document.getElementById('sessionsTableBody');
         if (!tbody) return;
@@ -342,23 +380,30 @@
             tbody.innerHTML = emptyRow(7, _t('sessions.no_sessions'));
             return;
         }
-        tbody.innerHTML = sessions.map(s => {
-            const clientIcon = getClientIcon(s.clientName);
-            return `
-            <tr>
-                <td><code>${escapeHtml(s.id?.substring(0, 16) || 'N/A')}...</code></td>
-                <td>${escapeHtml(s.backendId || '-')}</td>
-                <td>${escapeHtml(s.model || '-')}${protocolBadge(s.protocol)}</td>
-                <td>${s.requestCount || 0}</td>
-                <td>${Utils.formatDate(s.lastRequestAt)}</td>
-                <td>${escapeHtml(s.clientIP || '-')}</td>
-                <td>${clientIcon} ${escapeHtml(s.clientName || '-')}</td>
-            </tr>
-            `;
-        }).join('');
+        tbody.innerHTML = sessions.map(s => '<tr>' + sessionRowData(s) + '</tr>').join('');
     }
 
     // ---- Agents Page ----
+
+    function agentRowData(a) {
+        const status = a.status || 'unknown';
+        const statusClass = status === 'healthy' ? 'success' : (status === 'unhealthy' ? 'danger' : 'warning');
+        const uptime = a.uptime ? formatUptime(a.uptime) : '-';
+        // Utils.formatDate вместо локальной проверки на falsy: нулевое время
+        // Go ("0001-01-01T00:00:00Z") истинно и давало дату «01.01.1».
+        const lastHb = Utils.formatDateFirst(a.lastHeartbeat, a.lastAgentContact);
+        return '<td><strong>' + escapeHtml(a.id || '-') + '</strong></td>' +
+            '<td>' + escapeHtml(a.host || '-') + '</td>' +
+            '<td>' + escapeHtml(String(a.agentPort || a.port || '-')) + '</td>' +
+            '<td>' + badge(statusLabel(status), statusClass) + '</td>' +
+            '<td>' + escapeHtml(a.platform || '-') + '</td>' +
+            '<td>' + escapeHtml(uptime) + '</td>' +
+            '<td>' + escapeHtml(lastHb) + '</td>' +
+            '<td>' + escapeHtml(a.ollamaVersion || a.ollama_version || '-') + '</td>' +
+            '<td>' +
+                '<button class="action-btn view" onclick="ui.showAgentDetails(\'' + escapeHtml(a.id) + '\')" title="' + _t('agents.details') + '">' + _t('agents.details') + '</button>' +
+            '</td>';
+    }
 
     function agentsPage(agentsData) {
         const tbody = document.getElementById('agentsTableBody');
@@ -373,25 +418,7 @@
         Utils.setText('agentsOffline', (agentsData.totalAgents || 0) - (agentsData.healthyAgents || 0));
 
         tbody.innerHTML = agentsData.agents.map(function(a) {
-            const status = a.status || 'unknown';
-            const statusClass = status === 'healthy' ? 'success' : (status === 'unhealthy' ? 'danger' : 'warning');
-            const uptime = a.uptime ? formatUptime(a.uptime) : '-';
-            // Utils.formatDate вместо локальной проверки на falsy: нулевое время
-            // Go ("0001-01-01T00:00:00Z") истинно и давало дату «01.01.1».
-            const lastHb = Utils.formatDateFirst(a.lastHeartbeat, a.lastAgentContact);
-            return '<tr>' +
-                '<td><strong>' + escapeHtml(a.id || '-') + '</strong></td>' +
-                '<td>' + escapeHtml(a.host || '-') + '</td>' +
-                '<td>' + escapeHtml(String(a.agentPort || a.port || '-')) + '</td>' +
-                '<td>' + badge(statusLabel(status), statusClass) + '</td>' +
-                '<td>' + escapeHtml(a.platform || '-') + '</td>' +
-                '<td>' + escapeHtml(uptime) + '</td>' +
-                '<td>' + escapeHtml(lastHb) + '</td>' +
-                '<td>' + escapeHtml(a.ollamaVersion || a.ollama_version || '-') + '</td>' +
-                '<td>' +
-                    '<button class="action-btn view" onclick="ui.showAgentDetails(\'' + escapeHtml(a.id) + '\')" title="' + _t('agents.details') + '">' + _t('agents.details') + '</button>' +
-                '</td>' +
-            '</tr>';
+            return '<tr>' + agentRowData(a) + '</tr>';
         }).join('');
     }
 
@@ -444,9 +471,12 @@
 
         return {
             backendsPage: backendsPage,
+            backendsRow: backendsRowData,
             modelsPage: modelsPage,
             sessionsPage: sessionsPage,
+            sessionRow: sessionRowData,
             agentsPage: agentsPage,
+            agentRow: agentRowData,
             ggufPage: ggufPage
         };
     };

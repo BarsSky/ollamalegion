@@ -81,8 +81,8 @@ func TestR9082_ModeParser(t *testing.T) {
 		t.Fatalf("soft mode = %q, want soft", got)
 	}
 	t.Setenv(potentialPlacementEnvR908, "on")
-	if got := potentialPlacementModeR908(); got != potentialPlacementOffR908 {
-		t.Fatalf("unimplemented on mode = %q, want off", got)
+	if got := potentialPlacementModeR908(); got != potentialPlacementOnR908 {
+		t.Fatalf("on mode = %q, want on", got)
 	}
 }
 
@@ -230,6 +230,39 @@ func TestR9082_SoftTieBreaksColdStartOnDisk(t *testing.T) {
 	t.Setenv(potentialPlacementEnvR908, "soft")
 	if got := p.findLeastLoadedOnDisk("m4b", p.getAllowedTypesList(types.BackendTypeLlamaCpp), nil, true); got != "low" {
 		t.Fatalf("soft cold-start on disk choice = %q, want low (potential recommendation)", got)
+	}
+}
+
+// TestR9093_OnModeUsesPotentialAcrossPrimaryScore — on, в отличие от soft, не
+// требует равенства первичного score: рекомендация потенциала может заменить
+// выбранный по score узел, но только среди уже прошедших жёсткие фильтры.
+func TestR9093_OnModeUsesPotentialAcrossPrimaryScore(t *testing.T) {
+	p, restore := preparePotentialPlacementTestR908(t)
+	defer restore()
+	t.Setenv(potentialPlacementEnvR908, "off")
+	offChoice := p.pickLoadableFromCandidatesR493([]string{"low", "high"}, "m4b")
+	if offChoice != "high" {
+		t.Fatalf("off choice = %q, want high (primary score)", offChoice)
+	}
+	t.Setenv(potentialPlacementEnvR908, "on")
+	if got := p.pickLoadableFromCandidatesR493([]string{"low", "high"}, "m4b"); got != "low" {
+		t.Fatalf("on choice = %q, want low (potential recommendation for light model)", got)
+	}
+}
+
+// TestR9093_OnModeColdStartOnDisk — та же полная политика на пути этапа 3c.
+func TestR9093_OnModeColdStartOnDisk(t *testing.T) {
+	p, restore := preparePotentialPlacementTestR908(t)
+	defer restore()
+	catalogStoreR552(p, "low", []string{"m4b.gguf"}, "")
+	catalogStoreR552(p, "high", []string{"m4b.gguf"}, "")
+	t.Setenv(potentialPlacementEnvR908, "off")
+	if got := p.findLeastLoadedOnDisk("m4b", p.getAllowedTypesList(types.BackendTypeLlamaCpp), nil, true); got != "high" {
+		t.Fatalf("off cold-start on disk choice = %q, want high (primary score)", got)
+	}
+	t.Setenv(potentialPlacementEnvR908, "on")
+	if got := p.findLeastLoadedOnDisk("m4b", p.getAllowedTypesList(types.BackendTypeLlamaCpp), nil, true); got != "low" {
+		t.Fatalf("on cold-start on disk choice = %q, want low (potential recommendation)", got)
 	}
 }
 

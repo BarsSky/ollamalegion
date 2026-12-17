@@ -236,4 +236,25 @@ check('счётчики страницы считают модели после 
         'осталась карточка без данных: размер из loadedModels не попал в разметку');
 });
 
+check('выбор модели — часть рендера карточки, а не только DOM', function () {
+    // R909: после опроса карточки пересоздавались с unchecked-чекбоксами, и
+    // bulkModels.renderToolbar() удалял выбор из Set. Теперь modelsGrid обязан
+    // отрисовать checked и класс selected по bulkModels._selected.
+    const key = BACKEND + '::Qwen3-Instruct-2507-q4km';
+    global.window.bulkModels = { _selected: new Set([key]) };
+    const backends = [{
+        id: BACKEND,
+        status: 'healthy',
+        backendType: 'llama_cpp',
+        ollama: { runningModels: [OLLAMA_PROJECTION] },
+        llamaCpp: { loadedModels: [LOADED_MODELS_ENTRY] },
+    }];
+    R.modelsPage(backends);
+    const grid = byId['modelsGrid'].innerHTML;
+    assert.ok(grid.indexOf('class="model-card selected"') !== -1,
+        'карточка выбранной модели не получила класс selected');
+    assert.ok(grid.indexOf('class="model-select-cb" checked') !== -1,
+        'чекбокс выбранной модели не сохранил checked после рендера');
+});
+
 console.log('\nrenderers-models-dedup: все проверки пройдены (' + checks + ')');

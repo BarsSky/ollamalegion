@@ -219,4 +219,9 @@ type LoadModelOpts struct {
 	VRAMGPULayers   int
 	RemoteCPULayers int
 	TierPlanSet     bool
+	// PlanUnknown — checkVRAMForModel не получил вердикт memfit (нет геометрии
+	// или известного бюджета). R909: при активном layout-плане RPC-серверы в
+	// эту загрузку не передаются, чтобы исторический tensor_split не разложил
+	// слои в RPC CPU/RAM вслепую. Явный legacy-режим сохраняет старое поведение.
+	PlanUnknown bool
 }

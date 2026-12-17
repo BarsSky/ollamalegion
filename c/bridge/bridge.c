@@ -814,6 +814,11 @@ struct llama_batch build_batch_with_seq(
 // build_batched_batch — Round 15.1 (2026-07-29): multi-sequence batch для
 // true batched parallel inference.
 //
+// R909: legacy-хелпер, оставлен для C-тестов и внешних вызывающих. Штатный
+// bridge_batched_decode использует официальный llama_batch_ext +
+// llama_process; новый код не должен добавлять вызовы этого deprecated
+// llama_batch-билдера.
+//
 // Создаёт ОДИН llama_batch, содержащий токены от N sequences. Каждый токен
 // получает seq_id своей sequence (через batch.seq_id[i][0]), что позволяет
 // llama_decode выполнить forward pass для всех sequences параллельно в
@@ -1177,23 +1182,31 @@ int32_t bridge_token_is_eog(ModelHandle model, int32_t token) {
     return 0;
 }
 
-// bridge_batched_decode — Round 15.1: ОДИН llama_decode для N sequences.
+// bridge_batched_decode — Round 15.1: один decode для N sequences.
+//
+// R909: не собираем deprecated llama_batch вручную. Используем официальный
+// C API llama_batch_ext + llama_process (см. c/llama.cpp/include/llama.h).
+// llama.cpp НЕ разбивает большой llama_batch сам: llama_context::decode()
+// содержит GGML_ASSERT(n_tokens_all <= cparams.n_batch)
+// (c/llama.cpp/src/llama-context.cpp). В C++ common-библиотеке есть
+// common_batch::get_sub_batch (c/llama.cpp/common/common.h), но это только
+// контейнер для нарезки одного caller-owned batch; планирование между
+// сессиями (кому сколько токенов, generation-first) остаётся в Go
+// BatchedScheduler. Сюда Go присылает уже готовый чанк <= n_batch, а
+// llama_batch_ext дополнительно сам контролирует вместимость: add_token
+// возвращает -1 при переполнении.
 //
 // Поток:
 //  1. Validate args (model, sequences, logits_out, n_vocab).
-//  2. Собрать llama_batch через build_batched_batch (multi-seq population).
-//  3. llama_decode(im->context, batch) — ОДИН forward pass на GPU.
-//  4. Для каждой sequence: logits на позиции batch.logits_index(seq_idx) →
-//     копируем в logits_out[seq_idx * n_vocab + token_id].
-//  5. llama_batch_free(batch) — cleanup.
+//  2. Посчитать total_tokens и проверить n_batch guard.
+//  3. Построить llama_batch_ext: tokens, pos, seq_id, output_logits.
+//  4. llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) — один forward pass.
+//  5. Скопировать logits последнего токена каждой sequence.
+//  6. llama_batch_ext_free(batch) — cleanup.
 //
-// Шаг 4 важен: llama.cpp экспортирует logits через llama_get_logits_ith(ctx, i)
-// где i — индекс в batch (только для token с logits=1). build_batched_batch
-// выставляет logits=1 на ПОСЛЕДНЕМ токене каждой sequence, так что каждый
-// sequence имеет ровно один i_batch с logits.
-//
-// Logits copying: memcopy from llama_get_logits_ith to logits_out[seq_idx*n_vocab+...].
-// Это dominant overhead для batched_decode, но всё равно < 1% от GPU compute time.
+// Шаг 5 важен: llama.cpp экспортирует logits через llama_get_logits_ith(ctx, i),
+// где i — индекс в batch (только для token с output logits). Наш batch
+// выставляет output logits на ПОСЛЕДНЕМ токене каждой sequence.
 int bridge_batched_decode(
     void* model,
     const struct CBridgeBatchedSeq* sequences,
@@ -1217,11 +1230,8 @@ int bridge_batched_decode(
     InternalModel* im = (InternalModel*)model;
 
     // Шаг 1: validate sequences — n_tokens должен быть >= 0 (n=0 = skip).
-    // Round 15.2 (2026-07-30): раньше требовался n_tokens==1 для single-step
-    // decode. Теперь поддерживаем multi-token (для batched prefill — все
-    // prompt токены за один call). Logits extraction ниже корректно
-    // обрабатывает любой n_tokens: i_batch каждой sequence = sum(prev) + n - 1
-    // (позиция последнего токена = где build_batched_batch ставит logits=1).
+    // Round 15.2 (2026-07-30): поддерживаем multi-token (batched prefill).
+    int32_t total_tokens = 0;
     for (int32_t s = 0; s < n_sequences; s++) {
         if (sequences[s].n_tokens < 0) {
             char err_buf[256];
@@ -1231,25 +1241,90 @@ int bridge_batched_decode(
             set_error(err_buf);
             return -2;
         }
+        if (sequences[s].n_tokens > 0 && sequences[s].tokens == NULL) {
+            char err_buf[192];
+            snprintf(err_buf, sizeof(err_buf),
+                "bridge_batched_decode: sequences[%d].tokens is NULL with n_tokens=%d",
+                s, sequences[s].n_tokens);
+            set_error(err_buf);
+            return -2;
+        }
+        total_tokens += sequences[s].n_tokens;
     }
 
-    // Шаг 2: собираем batch.
-    struct llama_batch batch = build_batched_batch(sequences, n_sequences);
-    if (batch.n_tokens == 0) {
+    if (total_tokens == 0) {
         // Все sequences пустые — нет чего декодить. Возвращаем success с
         // logits_out заполненным нулями (caller всё равно ничего не использует).
         memset(logits_out, 0, (size_t)n_sequences * n_vocab * sizeof(float));
-        llama_batch_free(batch);
         return 0;
     }
 
-    // Шаг 3: ОДИН llama_decode. Locking — на стороне вызывающего (Go BatchedScheduler
+    // R909: защита от процесса-убийцы. llama.cpp делает
+    // GGML_ASSERT(n_tokens_all <= cparams.n_batch) внутри llama_context::decode:
+    // превышение лимита — это SIGABRT и перезапуск воркера, а не код ошибки.
+    // BatchedScheduler режет prefill на чанки, но C-граница должна возвращать
+    // понятную ошибку, даже если Go-планировщик когда-нибудь ошибётся или
+    // появится новый вызывающий.
+    if (im->ctx_n_batch > 0 && (uint32_t)total_tokens > im->ctx_n_batch) {
+        char err_buf[192];
+        snprintf(err_buf, sizeof(err_buf),
+            "bridge_batched_decode: total_tokens=%d exceeds n_batch=%u; "
+            "caller must split the prompt into chunks",
+            (int)total_tokens, (unsigned)im->ctx_n_batch);
+        set_error(err_buf);
+        return -1;
+    }
+
+    // Шаг 2: официальный C API батча. llama_batch_ext привязан к контексту:
+    // его n_tokens_max = llama_n_batch(ctx), поэтому переполнение невозможно
+    // незаметно — add_token вернёт ошибку. Позиции/seq_id задаём явно.
+    struct llama_batch_ext* batch = llama_batch_ext_init(im->context);
+    if (batch == NULL) {
+        set_error("bridge_batched_decode: llama_batch_ext_init failed");
+        return -1;
+    }
+    for (int32_t s = 0; s < n_sequences; s++) {
+        int32_t n = sequences[s].n_tokens;
+        if (n <= 0) {
+            continue;
+        }
+        for (int32_t j = 0; j < n; j++) {
+            int32_t idx = llama_batch_ext_add_token(
+                batch,
+                (llama_seq_id)sequences[s].seq_id,
+                (llama_token)sequences[s].tokens[j]
+            );
+            if (idx < 0) {
+                char err_buf[192];
+                snprintf(err_buf, sizeof(err_buf),
+                    "bridge_batched_decode: llama_batch_ext_add_token failed "
+                    "(seq=%d idx=%d rc=%d n_tokens=%d n_batch=%u)",
+                    s, j, (int)idx, (int)total_tokens, (unsigned)im->ctx_n_batch);
+                set_error(err_buf);
+                llama_batch_ext_free(batch);
+                return -1;
+            }
+            llama_pos pos = (llama_pos)(sequences[s].start_pos + j);
+            if (!llama_batch_ext_set_pos(batch, idx, &pos)) {
+                set_error("bridge_batched_decode: llama_batch_ext_set_pos failed");
+                llama_batch_ext_free(batch);
+                return -1;
+            }
+            if (j == n - 1 && !llama_batch_ext_set_output_logits(batch, idx, true)) {
+                set_error("bridge_batched_decode: llama_batch_ext_set_output_logits failed");
+                llama_batch_ext_free(batch);
+                return -1;
+            }
+        }
+    }
+
+    // Шаг 3: ОДИН decode. Locking — на стороне вызывающего (Go BatchedScheduler
     // держит instance.mu, как Round 8 сделал для bridge_infer_stream).
     // Round 31 #6: abort check в batched path. Закрывает G2 — multi-slot
     // сценарий (n_parallel > 1) не имел cancel-хука до этого.
     if (atomic_load(&im->abort_requested)) {
         set_error("batched decode aborted by user");
-        llama_batch_free(batch);
+        llama_batch_ext_free(batch);
         return BRIDGE_ERR_ABORTED;
     }
     // Round 39: ensure chat mode (cparams.embeddings=false) so llama.cpp
@@ -1259,41 +1334,30 @@ int bridge_batched_decode(
     // mode is back to chat.
     llama_set_embeddings(im->context, false);
     im->embeddings_mode = BRIDGE_MODE_CHAT;
-    int decode_rc = llama_decode(im->context, batch);
+    int decode_rc = llama_process(im->context, LLAMA_PROCESS_TYPE_DECODE, batch);
     if (decode_rc != 0) {
         char err_buf[160];
         snprintf(err_buf, sizeof(err_buf),
-            "llama_decode failed in bridge_batched_decode (rc=%d, n_tokens=%d)",
-            decode_rc, (int)batch.n_tokens);
+            "llama_process(DECODE) failed in bridge_batched_decode (rc=%d, n_tokens=%d)",
+            decode_rc, (int)total_tokens);
         set_error(err_buf);
-        llama_batch_free(batch);
+        llama_batch_ext_free(batch);
         return -1;
     }
 
-    // Шаг 4: копируем logits каждой sequence в logits_out.
-    // batch.logits_index() (или вручную) даёт индекс последнего токена
-    // каждой sequence (с logits=1).
-    //
-    // После build_batched_batch:
-    //   - sequences[0] занимает tokens [0, sequences[0].n_tokens)
-    //   - sequences[1] занимает [sequences[0].n_tokens, ...)
-    //   - last token sequences[s] — позиция sum(prev) + sequences[s].n_tokens - 1
-    //
-    // Для n_tokens=1 (наш случай) — i_batch каждой sequence = sum(prev).
+    // Шаг 4: копируем logits последнего токена каждой sequence в logits_out.
+    // Позиция last token sequences[s] = offset + n - 1; output logits там
+    // выставлен выше. При n_tokens=1 это просто offset.
     int32_t offset = 0;
     for (int32_t s = 0; s < n_sequences; s++) {
         int32_t n = sequences[s].n_tokens;
-        // Defensive: если caller передал multi-token (мы уже bailed, но на всякий случай)
         if (n <= 0) {
-            // Skip — нет logits для пустой sequence.
-            offset += 0;
             continue;
         }
-        // Last token of this sequence = offset + n - 1
         int32_t i_batch = offset + n - 1;
         const float* src_logits = llama_get_logits_ith(im->context, i_batch);
         if (src_logits == NULL) {
-            // Это не должно происходить если batch корректный, но defensive.
+            // Это не должно происходить при корректном batch, но defensive.
             memset(logits_out + s * n_vocab, 0, n_vocab * sizeof(float));
         } else {
             memcpy(logits_out + s * n_vocab, src_logits, n_vocab * sizeof(float));
@@ -1302,7 +1366,7 @@ int bridge_batched_decode(
     }
 
     // Шаг 5: cleanup.
-    llama_batch_free(batch);
+    llama_batch_ext_free(batch);
     return 0;
 }
 
@@ -2520,6 +2584,17 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     if (config->n_parallel > 0) {
         ctx_params.n_seq_max = (uint32_t)config->n_parallel;
         printf("[bridge] parallel sequences (n_seq_max): %d\n", ctx_params.n_seq_max);
+    }
+
+    // R909: планировщик обязан отправить хотя бы по одному токену на активную
+    // сессию за один decode. Если оператор задал n_batch меньше n_seq_max,
+    // поднимаем n_batch контекста до числа слотов — иначе очередь не сможет
+    // обслужить все сессии, а guard ниже отвергнет любой корректный batched-
+    // step. Обычно n_batch (512/1024) уже больше n_parallel (2..8).
+    if (ctx_params.n_batch < ctx_params.n_seq_max) {
+        printf("[bridge] n_batch raised to n_seq_max: requested=%u n_seq_max=%u\n",
+               (unsigned)ctx_params.n_batch, (unsigned)ctx_params.n_seq_max);
+        ctx_params.n_batch = ctx_params.n_seq_max;
     }
 
     // kv_cache_type — управление квантизацией KV-cache через (type_k, type_v).

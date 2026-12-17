@@ -135,7 +135,8 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 				"path", path,
 				"recover", r)
 			retOpts = opts // возвращаем оригинальные опции без изменений
-			retErr = nil   // не блокируем загрузку
+			retOpts.PlanUnknown = true
+			retErr = nil // не блокируем загрузку
 		}
 	}()
 
@@ -381,11 +382,15 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// сервис отказывался бы загружать всё, чего нет в каталоге (и ломал бы
 	// stub-режим, где моделей на диске нет вовсе).
 	if verdict.Stage == memfit.StageUnknown {
+		// R909: без вердикта нельзя отдавать слои RPC CPU/RAM вслепую.
+		// LoadModelWithOpts при активном плане исключит RPC-серверы из этой
+		// загрузки (legacy оставляет прежний fallback).
+		opts.PlanUnknown = true
 		if logger.Get() != nil {
 			logger.Get().Debugw(i18n.T("cppbackend.backend.no_model_metadata"),
 				"model", name, "requested_gpu_layers", opts.GPULayers)
 			if layoutPlanMode() != "legacy" {
-				logger.Get().Warnw("R906 geometry unavailable — memfit verdict unknown; RPC fallback may use RPC CPU/RAM",
+				logger.Get().Warnw("R906 geometry unavailable — memfit verdict unknown; R909 disables RPC layout for this load to avoid blind RPC CPU/RAM allocation",
 					"model", name,
 					"n_layers", totalLayers,
 					"n_heads", nHeads,

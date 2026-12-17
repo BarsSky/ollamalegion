@@ -1767,7 +1767,7 @@ window.I18N_RU = {
   "settings.profiles.num_gpu_layers": "Num GPU Layers (опционально)",
   "settings.profiles.notes": "Заметки",
   "settings.profiles.pinned": "Закрепить профиль (не шаблон)",
-  "settings.profiles.pinned_help": "Шаблон не применяется автоматически. Закреплённый профиль применяется к автозагрузкам и не перебивается параметрами клиента.",
+  "settings.profiles.pinned_help": "Шаблон не применяется автоматически. Закреплённый профиль применяется к автозагрузкам и ручным загрузкам. При автозагрузке по запросу клиента явные параметры запроса имеют приоритет; профиль заполняет только незаданные поля.",
   "settings.profiles.created": "Профиль создан",
   "settings.profiles.updated": "Профиль обновлён",
   "settings.profiles.deleted": "Профиль удалён",

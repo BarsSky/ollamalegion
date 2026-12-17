@@ -215,7 +215,8 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		if resolved.Value > 0 {
 			loadOpts.NumCtx = resolved.Value
 		}
-		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+		loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolved)
+		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
 			logger.Get().Errorw("handleOpenAIChatCompletions: auto-load failed",
 				"backend", backendID, "model", model, "error", loadErr)
 			// R60.16: include Retry-After so clients (Cline/Roo/openai-python)
@@ -576,7 +577,8 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 		if resolved.Value > 0 {
 			loadOpts.NumCtx = resolved.Value
 		}
-		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+		loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolved)
+		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
 			logger.Get().Errorw("handleOpenAICompletion: auto-load failed",
 				"backend", backendID, "model", model, "error", loadErr)
 			// R60.16: include Retry-After so clients back off (see chat completions).
@@ -778,7 +780,9 @@ func (lr *LlamaCppRouter) handleOpenAIEmbeddings(w http.ResponseWriter, r *http.
 
 	// Auto-load (если модель ещё не загружена).
 	if model != "" {
-		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{Ctx: r.Context(), SessionKey: RequestSessionKey(r, bodyBuf)}); loadErr != nil {
+		resolved := lr.proxy.ResolveNumCtx(model, bodyBuf, backendID)
+		spec := lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolved)
+		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: resolved.Value, Spec: spec, Ctx: r.Context(), SessionKey: RequestSessionKey(r, bodyBuf)}); loadErr != nil {
 			logger.Get().Errorw("handleOpenAIEmbeddings: auto-load failed",
 				"backend", backendID, "model", model, "error", loadErr)
 			// R60.16: include Retry-After so clients back off (see chat completions).
@@ -974,7 +978,8 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 	if resolvedLoad.Value > 0 {
 		loadOpts.NumCtx = resolvedLoad.Value
 	}
-	if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+	loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolvedLoad)
+	if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
 		// R60.41: downgraded to Info — это не "error" в обычном смысле, это
 		// просто "load стартовал async, клиенту надо подождать". Реальная
 		// ошибка была бы только если load полностью провалился (sync path,
@@ -1168,7 +1173,8 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 	if resolvedLoad.Value > 0 {
 		loadOpts.NumCtx = resolvedLoad.Value
 	}
-	if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+	loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolvedLoad)
+	if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
 		logger.Get().Errorw("handleGenerate: auto-load failed",
 			"backend", backendID, "model", model, "error", loadErr)
 		// R60.16: include Retry-After so clients back off (see chat completions).

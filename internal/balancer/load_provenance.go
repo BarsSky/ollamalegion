@@ -70,6 +70,10 @@ func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 		"enableReasoning": nil,
 		"parallel":        nil,
 		"contextPerSeq":   nil,
+		// R909: placementPolicy давно едет в теле загрузки и приходит из профиля,
+		// но в provenance не попадал. Добавляем, чтобы fallback профиля не
+		// выглядел как backend.
+		"placementPolicy": nil,
 	}
 	// R895/P0: 19 advanced-параметров тоже получают source. Ключи — JSON-имена
 	// LlamaAdvanced: UI показывает «запрошено/кем задано», не выдавая это за
@@ -109,6 +113,9 @@ func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 	}
 	if req.ContextPerSeq != nil {
 		params["contextPerSeq"] = *req.ContextPerSeq
+	}
+	if req.PlacementPolicy != nil && *req.PlacementPolicy != "" {
+		params["placementPolicy"] = *req.PlacementPolicy
 	}
 	return params
 }
@@ -198,7 +205,23 @@ type loadProvenanceBuilder struct {
 }
 
 func newLoadProvenanceBuilder(req *ModelOpRequest) *loadProvenanceBuilder {
-	return &loadProvenanceBuilder{req: req, prov: loadProvenance{}}
+	b := &loadProvenanceBuilder{req: req, prov: loadProvenance{}}
+	// R909: auto-load может заранее знать, что часть полей пришла не из
+	// запроса (например, ContextPerSeq решил ResolveNumCtx из профиля).
+	// Сеем эти источники до применения слоёв, иначе finalize объявил бы их
+	// request — ровно та ложь, на которую указывал разбор Qwen4.
+	if req != nil && len(req.LoadSources) > 0 {
+		tracked := trackedLoadParams(*req)
+		for key, src := range req.LoadSources {
+			if src == "" {
+				continue
+			}
+			if val, ok := tracked[key]; ok && val != nil {
+				b.prov[key] = loadParamOrigin{Value: val, Source: src}
+			}
+		}
+	}
+	return b
 }
 
 // observe — вызвать слой и записать, какие параметры он заполнил.

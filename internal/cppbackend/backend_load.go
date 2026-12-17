@@ -161,6 +161,11 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 				"раскладка остаётся настроенной, но в эту загрузку не передаётся")
 		loadRPCServers = nil
 	}
+	if kept, dropped := filterRPCServersForUnknownPlanR909(loadRPCServers, opts.PlanUnknown, layoutPlanMode()); len(dropped) > 0 {
+		logger.Get().Warnw("R909: layout plan unknown — RPC servers are disabled for this load to avoid blind RPC CPU/RAM allocation",
+			"model", name, "servers_not_used", dropped)
+		loadRPCServers = kept
+	}
 
 	b.mu.Lock()
 	if _, exists := b.models[name]; exists {
@@ -980,6 +985,10 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 		bs, err := NewBatchedScheduler(BatchedSchedulerConfig{
 			Model:     handle,
 			NParallel: int32(parallelSlots),
+			// R909: лимит ОДНОГО llama_decode. Длинный prompt режется по нему
+			// в BatchedScheduler; иначе llama.cpp падает на
+			// GGML_ASSERT(n_tokens_all <= n_batch) (Cline: 25 057 > 1024).
+			NBatch:    batchSize,
 			WindowMs:  5,        // 5ms batching window (per design doc R3)
 			ModelLock: &inst.mu, // serialize llama_decode access (Round 8 BUGFIX)
 		})
@@ -993,7 +1002,7 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 			inst.info.BatchedParallel = true
 			go bs.Run(bsCtx)
 			logger.Get().Infow("BatchedScheduler started (Round 15.1 batched parallel mode)",
-				"name", name, "n_parallel", parallelSlots, "window_ms", 5)
+				"name", name, "n_parallel", parallelSlots, "n_batch", bs.nBatch, "window_ms", 5)
 		}
 	} else if enableBatched && parallelSlots < 2 {
 		logger.Get().Warnw("EnableBatchedParallel=true but parallel < 2; ignoring (need parallel >= 2 for batched seq_ids)",

@@ -264,9 +264,10 @@ func (p *Proxy) proxyRequest(w http.ResponseWriter, r *http.Request, backendID s
 			}
 			if model != "" {
 				resolved := p.ResolveNumCtx(model, bodyBuf, backendID)
+				spec := p.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolved)
 				if _, loadErr := p.llamaCppRouter.ensureModelLoadedOnBackend(
 					backendID, model,
-					warmupOptions{NumCtx: resolved.Value, Ctx: r.Context(), SessionKey: RequestSessionKey(r, bodyBuf)},
+					warmupOptions{NumCtx: resolved.Value, Spec: spec, Ctx: r.Context(), SessionKey: RequestSessionKey(r, bodyBuf)},
 				); loadErr != nil {
 					// R325.1 (2026-10-30, найдено живой матрицей API): ТАЙМАУТ
 					// ЗАГРУЗКИ — НЕ ОТКАЗ. Загрузка воркера идёт 140-260 с, а
@@ -1012,6 +1013,11 @@ type warmupOptions struct {
 	NumCtx    int // optional: override n_ctx (0 = not set, cppworker использует default)
 	GPULayers int // optional: override gpu_layers (0 = not set, cppworker использует default)
 
+	// R909: request-origin спецификация auto-load со всеми явными load-полями
+	// запроса и их источниками. Если задана, ensureModelLoadedOnBackend берёт
+	// параметры из неё вместо legacy-полей NumCtx/GPULayers.
+	Spec *ResolvedLoadSpec
+
 	// R67a (2026-09-23): контекст запроса клиента и ключ сессии/пользователя.
 	// Нужны, чтобы ожидание авто-загрузки прерывалось при отмене клиентом
 	// (Ctx) и чтобы в логах/очереди различать разных пользователей OpenWebUI
@@ -1220,6 +1226,12 @@ func (p *Proxy) warmupLlamaCppModel(backendID, host string, port int, model stri
 	if opts.GPULayers > 0 {
 		loadBody["gpuLayers"] = opts.GPULayers
 	}
+	// R909: для request-origin (R659/R876b) переносим явные load-поля запроса.
+	// Окно уже задано opts.NumCtx/ContextPerSeq из плана очереди; helper его не
+	// меняет. Явные поля запроса далее не перетираются хинтами профиля.
+	if opts.Spec != nil {
+		applyRequestLoadFieldsToWarmupPayloadR909(loadBody, opts.Spec.Request)
+	}
 	// R119 (2026-10-15): прогрев обязан поднимать модель с ТЕМИ ЖЕ настройками,
 	// что и обычная загрузка из профиля.
 	//
@@ -1231,7 +1243,14 @@ func (p *Proxy) warmupLlamaCppModel(backendID, host string, port int, model stri
 	//
 	// Поля добавляются ТОЛЬКО когда хинт известен (профиль/фактическое
 	// состояние), поэтому на стендах без профилей тело не меняется.
-	applyReloadHintsToPayload(loadBody, p.reloadHintsFor(backendID, model))
+	hints := p.reloadHintsFor(backendID, model)
+	if opts.Spec != nil {
+		// R909: явные поля запроса главнее профиля; профиль/факты добирают
+		// только отсутствующие ключи.
+		applyReloadHintsToPayloadMissingR909(loadBody, hints)
+	} else {
+		applyReloadHintsToPayload(loadBody, hints)
+	}
 	loadBodyBytes, _ := json.Marshal(loadBody)
 
 	go func() {

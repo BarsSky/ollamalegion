@@ -576,7 +576,7 @@ func (p *Proxy) planColdLoadR659(model string, bt types.BackendType, window int)
 // и предъявляет admin-токен воркера (R307). Здесь добавлено ровно одно —
 // ОКНО: NumCtx/ContextPerSeq = plan.Window, то есть окно на КЛИЕНТА (R83),
 // а не суммарное (суммарное воркер считает сам как PAD256(per) × слоты).
-func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string) bool {
+func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string, loadSpecs ...*ResolvedLoadSpec) bool {
 	if p == nil || plan.BackendID == "" || model == "" || plan.Window <= 0 {
 		return false
 	}
@@ -605,8 +605,11 @@ func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string) bool {
 	// а p.client собран с Timeout:0 (таймаут задаётся контекстом запроса). Узел,
 	// который принимает TCP и молчит, подвесил бы обработчик клиента ещё до
 	// очереди. Здесь ждать нечего: решение принято, дальше — работа воркера.
-	go p.warmupModel(plan.BackendID, backend.Host, backend.OllamaPort, model,
-		warmupOptions{NumCtx: plan.Window, ContextPerSeq: plan.Window})
+	opts := warmupOptions{NumCtx: plan.Window, ContextPerSeq: plan.Window}
+	if len(loadSpecs) > 0 {
+		opts.Spec = loadSpecs[0]
+	}
+	go p.warmupModel(plan.BackendID, backend.Host, backend.OllamaPort, model, opts)
 	if logger.Get() != nil {
 		logger.Get().Infow("R659: загрузка вместо ожидания — на свободном узле начата загрузка модели",
 			"backend", plan.BackendID, "model", model,
@@ -622,12 +625,12 @@ func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string) bool {
 
 // maybeStartColdLoadR659 — решить и, если можно, запустить загрузку. Возвращает
 // план (для логов/тестов) и признак «запустили».
-func (p *Proxy) maybeStartColdLoadR659(model string, bt types.BackendType, window int) (coldLoadPlanR659, bool) {
+func (p *Proxy) maybeStartColdLoadR659(model string, bt types.BackendType, window int, loadSpecs ...*ResolvedLoadSpec) (coldLoadPlanR659, bool) {
 	plan, ok := p.planColdLoadR659(model, bt, window)
 	if !ok {
 		return coldLoadPlanR659{}, false
 	}
-	if !p.startColdLoadR659(plan, model) {
+	if !p.startColdLoadR659(plan, model, loadSpecs...) {
 		return plan, false
 	}
 	return plan, true
@@ -662,6 +665,9 @@ func (p *Proxy) startColdLoadBeforeQueueR659(
 	if need <= 0 {
 		return
 	}
+	// R909: R659/R876b — тоже auto-load по запросу. Передаём явные load-поля
+	// клиента, чтобы профиль/дефолт не перебили их; окно остаётся из плана need.
+	spec := p.requestLoadSpecForColdLoadR909(model, parsed)
 	// R876b (2026-12-11): МОДЕЛИ НЕТ НИГДЕ — ЗАГРУЖАЕМ, А НЕ ЖДЁМ СЛОТ.
 	//
 	// ЖИВОЙ ДЕФЕКТ (Ternary-Bonsai, локальный стенд): загрузка падала, пока файл
@@ -671,10 +677,10 @@ func (p *Proxy) startColdLoadBeforeQueueR659(
 	// ожидание, в логах воркера — только tokenize. Здесь — одна rate-limited
 	// попытка загрузить модель на узел, где её файл есть на диске.
 	if !p.modelLoadedSomewhereR493(model, p.getAllowedTypesList(bt)) {
-		p.startColdStartLoadR876b(model, bt, need)
+		p.startColdStartLoadR876b(model, bt, need, spec)
 		return
 	}
-	p.maybeStartColdLoadR659(model, bt, need)
+	p.maybeStartColdLoadR659(model, bt, need, spec)
 }
 
 // startColdStartLoadR876b — загрузка ОТСУТСТВУЮЩЕЙ модели перед очередью.
@@ -688,7 +694,7 @@ func (p *Proxy) startColdLoadBeforeQueueR659(
 // в шторм. Дедупликация (120 с) живёт в coldLoadStateR659, breaker (60 с) — в
 // loadBackoff; суммарно модель не «долбится» чаще раза в ~2 минуты, но и не
 // зависает навсегда, как раньше.
-func (p *Proxy) startColdStartLoadR876b(model string, bt types.BackendType, window int) bool {
+func (p *Proxy) startColdStartLoadR876b(model string, bt types.BackendType, window int, loadSpecs ...*ResolvedLoadSpec) bool {
 	if p == nil || model == "" || window <= 0 || !p.coldLoadAutoLoadAllowedR659() {
 		return false
 	}
@@ -713,8 +719,11 @@ func (p *Proxy) startColdStartLoadR876b(model string, bt types.BackendType, wind
 	if !p.coldLoadStateR659.markStartedR659(backendID, model, time.Now()) {
 		return false
 	}
-	go p.warmupModel(backendID, backend.Host, backend.OllamaPort, model,
-		warmupOptions{NumCtx: window, ContextPerSeq: window})
+	opts := warmupOptions{NumCtx: window, ContextPerSeq: window}
+	if len(loadSpecs) > 0 {
+		opts.Spec = loadSpecs[0]
+	}
+	go p.warmupModel(backendID, backend.Host, backend.OllamaPort, model, opts)
 	if logger.Get() != nil {
 		logger.Get().Infow("R876b: модели нет ни на одном узле — начата загрузка на узле, где есть файл",
 			"backend", backendID, "model", model, "window", window,

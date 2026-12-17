@@ -1361,7 +1361,8 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		unifiedBackend, unifiedRelease, unifiedWaited, unifiedPosition, waitErr :=
 			p.waitForInferenceBackendWithMoveR480(ctxWithRID, model, bt, sessionKey, sessionFromBackend,
-				parsed.NumCtx, p.promptTokensForMoveR480(parsed.RawBody, path))
+				parsed.NumCtx, p.promptTokensForMoveR480(parsed.RawBody, path),
+				p.requestLoadSpecForColdLoadR909(model, parsed))
 		if waitErr == nil {
 			acquiredBackend = unifiedBackend
 			targetBackend = unifiedBackend

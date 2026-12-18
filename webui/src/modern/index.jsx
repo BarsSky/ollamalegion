@@ -21,10 +21,12 @@ import LogsList from './pages/logs-list.jsx';
 import BackendsRows from './pages/backends-rows.jsx';
 import ModelsGrid from './pages/models-grid.jsx';
 import GgufBackendsList from './pages/gguf-backends-list.jsx';
+import HotSettingsPanel from './pages/hot-settings-panel.jsx';
 import { createLogsStore } from './stores/logs-store.js';
 import { createBackendsStore } from './stores/backends-store.js';
 import { createModelsStore } from './stores/models-store.js';
 import { createGgufBackendsStore } from './stores/gguf-backends-store.js';
+import { createSettingsRegistryStore } from './stores/settings-registry-store.js';
 
 const PAGES = {
     queue: {
@@ -62,6 +64,10 @@ const modelsStore = createModelsStore();
 // остаются в legacy GgufModule, снимок видимых бэкендов кладёт сюда
 // updateBackendsList(). При отсутствии ModernUI работает прежний innerHTML.
 const ggufBackendsStore = createGgufBackendsStore();
+
+// Горячие настройки: keyed-строки внутри legacy-контейнера. SettingsRegistry
+// остаётся владельцем данных/действий и вызывает refresh() из render().
+const settingsRegistryStore = createSettingsRegistryStore();
 
 let booted = false;
 
@@ -114,6 +120,16 @@ function mountGgufBackendsList() {
     return true;
 }
 
+function mountHotSettingsPanel() {
+    const root = document.getElementById('hotSettingsPanel');
+    if (!root) return false;
+    if (root.dataset.modernHotSettings === '1') return true;
+    root.dataset.modernHotSettings = '1';
+    root.innerHTML = '';
+    render(<HotSettingsPanel store={settingsRegistryStore} />, root);
+    return true;
+}
+
 function boot() {
     if (booted) return;
     booted = true;
@@ -122,6 +138,7 @@ function boot() {
     mountBackendsTable();
     mountModelsGrid();
     mountGgufBackendsList();
+    mountHotSettingsPanel();
 }
 
 function initAutoBridge() {
@@ -196,6 +213,11 @@ window.ModernUI = {
         setBackends: function (backends) { ggufBackendsStore.setBackends(backends); },
         getBackends: function () { return ggufBackendsStore.getBackends(); },
         mount: function () { return mountGgufBackendsList(); },
+    },
+    settingsRegistry: {
+        refresh: function () { settingsRegistryStore.refresh(); },
+        getRevision: function () { return settingsRegistryStore.getRevision(); },
+        mount: function () { return mountHotSettingsPanel(); },
     },
 };
 

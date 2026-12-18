@@ -102,8 +102,8 @@ Contract:
   block, hot-settings drafts and sessions search, cluster snapshot revision
   with stale-response guard and content ETag/If-None-Match, legacy
   backends/models WS invalidation, keyed GGUF backend list, main settings-form
-  drafts, GGUF detail form drafts, visual thermal-host grouping and sessions WS
-  invalidation.
+  drafts, GGUF detail form drafts, keyed hot-settings rows, visual thermal-host
+  grouping and sessions WS invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a
@@ -171,8 +171,11 @@ Contract:
   `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, other
   form drafts and the GGUF/settings/forms migration.
 - GGUF left backend list is now keyed by backend ID via a Preact island and
-  store; legacy list rendering remains the no-ModernUI fallback. Remaining:
-  GGUF detail/settings/forms keyed rendering and the rest of the persistent
+  store; legacy list rendering remains the no-ModernUI fallback.
+- Hot-settings registry rows are now keyed by setting name via a Preact island
+  and revision store; `SettingsRegistry` keeps ownership of data/actions and
+  keeps `swapPanel` as the no-ModernUI fallback. Remaining: GGUF
+  detail/settings/forms keyed rendering and the rest of the persistent
   UI-state store for tabs, filters and form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;
   browser smoke confirms a sessions refetch without polling. Server-side

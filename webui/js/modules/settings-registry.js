@@ -436,14 +436,19 @@
         var out = [renderSummaries()];
         groupItems().forEach(function (bucket) {
             out.push('<div class="hot-settings-group" data-hot-group="' + escapeHtml(bucket.group) + '">' +
-                '<h5 class="settings-subheader">' +
-                    '<i class="' + groupIcon(bucket.group) + '" aria-hidden="true"></i> ' +
-                    escapeHtml(groupTitle(bucket.group)) +
-                '</h5>');
+                renderGroupHeader(bucket.group));
             bucket.items.forEach(function (item) { out.push(renderRow(item)); });
             out.push('</div>');
         });
         return out.join('');
+    }
+
+    /** R909 stage 3: заголовок группы отдельно — его использует keyed-остров. */
+    function renderGroupHeader(group) {
+        return '<h5 class="settings-subheader">' +
+            '<i class="' + groupIcon(group) + '" aria-hidden="true"></i> ' +
+            escapeHtml(groupTitle(group)) +
+            '</h5>';
     }
 
     /**
@@ -488,18 +493,32 @@
             return false;
         }
         state.root = el;
+        // R909 stage 3: keyed Preact-остров владеет строками реестра. Без
+        // ModernUI остаётся прежний swapPanel-fallback (он нужен и node-тестам).
+        var MU = (typeof window !== 'undefined' && window.ModernUI && window.ModernUI.settingsRegistry) || null;
+        if (MU) {
+            if (typeof MU.mount === 'function') MU.mount();
+            if (el.dataset && el.dataset.modernHotSettings === '1' && typeof MU.refresh === 'function') {
+                MU.refresh();
+                reapplyAccordionHeights();
+                return true;
+            }
+        }
         swapPanel(el, renderPanel());
-        // R66b-reapply: секция — аккордеон с inline max-height, посчитанным по
-        // высоте содержимого. Строки реестра приходят ПОСЛЕ первого расчёта, и
-        // без пересчёта блок остался бы обрезанным («видно две настройки из
-        // семнадцати»). Тот же приём, что app.js применяет при показе страницы.
+        reapplyAccordionHeights();
+        return true;
+    }
+
+    // R66b-reapply: секция — аккордеон с inline max-height, посчитанным по
+    // высоте содержимого. Строки реестра приходят ПОСЛЕ первого расчёта, и
+    // без пересчёта блок остался бы обрезанным.
+    function reapplyAccordionHeights() {
         try {
             if (typeof window !== 'undefined' && window.SettingsUI &&
                 typeof window.SettingsUI.reapplyAccordionHeights === 'function') {
                 window.SettingsUI.reapplyAccordionHeights();
             }
         } catch (e) { /* высоты — не повод не показать настройки */ }
-        return true;
     }
 
     function containerEl() {
@@ -899,6 +918,12 @@
         openMonitorPage: openMonitorPage,
         render: render,
         renderPanel: renderPanel,
+        // R909 stage 3: keyed-остров собирает строки из тех же функций, что и
+        // innerHTML-fallback, чтобы разметка/переводы не разъехались.
+        renderGroupHeader: renderGroupHeader,
+        renderRow: renderRow,
+        renderSummaries: renderSummaries,
+        groupItems: groupItems,
         coerceValue: coerceValue,
         groupTitle: groupTitle,
         sourceLabel: sourceLabel,

@@ -121,6 +121,10 @@
 - Черновики формы деталей GGUF (по backend, поля, изменённые оператором) теперь
   сохраняются в `UIState` (`gguf.formDraft`) и подмешиваются в restore-путь
   после F5; успешное сохранение очищает черновик backend.
+- Реестр «горячих» настроек теперь рисует keyed-строки Preact-островом
+  (`hot-settings-panel.jsx` + `settings-registry-store.js`); SettingsRegistry
+  остаётся владельцем данных/действий и зовёт `ModernUI.settingsRegistry.refresh()`,
+  а старый `swapPanel` остаётся fallback'ом без ModernUI.
 - Остаётся: keyed-рендер GGUF detail/settings/forms и удаление специальных
   snapshot/restore-модулей после перевода на общий keyed-рендер и UI-state
   store.

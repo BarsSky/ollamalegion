@@ -125,6 +125,11 @@
   `stores/gguf-backends-store.js`). `updateBackendsList()` передаёт видимые
   бэкенды в store; legacy `renderBackendsList()` остаётся fallback'ом без
   ModernUI. Тест: `webui/tests/gguf-keyed-list-r909.test.js`.
+- R909 stage 3: строки реестра «горячих» настроек переведены на keyed
+  Preact-остров (`hot-settings-panel.jsx` + `settings-registry-store.js`).
+  `SettingsRegistry` остаётся владельцем данных/действий и вызывает
+  `ModernUI.settingsRegistry.refresh()`; старый `swapPanel` сохранён как
+  fallback без ModernUI. Тест: `settings-registry-keyed-r909.test.js`.
 - R909 flake fix: `syncLoadedInstances` снимает `loadedFn` вне `g.mu`; теперь
   группа помнит `revision`, а `DropInstance`/`AdoptLoadedInstance`/
   `scaleUpGroup`/`scaleDownGroup` её поднимают. Если за время снимка пришёл

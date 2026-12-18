@@ -283,11 +283,12 @@ function read(rel) {
         assert.ok(index.indexOf('initWsInvalidation()') > 0, 'WS invalidation init not called');
     });
 
-    check('GGUF detail shell is a persistent keyed island (About, Downloads, HF)', function () {
+    check('GGUF detail shell is a persistent keyed island (About, Downloads, HF, Re-export)', function () {
         const renderer = read('webui/js/modules/gguf-renderer-detail-render.js');
         assert.ok(renderer.indexOf('renderAboutSections') > 0, 'About sections not split');
         assert.ok(renderer.indexOf('renderDownloadsSections') > 0, 'Downloads sections not split');
         assert.ok(renderer.indexOf('renderHuggingFaceModernData') > 0, 'HF modern payload missing');
+        assert.ok(renderer.indexOf("pane: 'reexport'") > 0, 'Re-export modern payload missing');
         assert.ok(renderer.indexOf('M.renderDetailModernData = renderDetailModernData') > 0,
             'modern detail data dispatch is not exported');
         const page = read('webui/src/modern/pages/gguf-detail-shell.jsx');
@@ -306,6 +307,8 @@ function read(rel) {
             'refreshDetailPanel/Pane bypass the modern detail shell');
         assert.ok(refresh.indexOf('MU.unmount(panel)') > 0,
             'pane switch does not unmount the keyed detail shell');
+        assert.ok(refresh.indexOf("st.detailPane === 'reexport'") > 0,
+            'Re-export module mount is not wired into the modern shell');
         const detail = read('webui/js/modules/gguf-renderer-detail.js');
         assert.ok(detail.indexOf("closest('#ggufRefreshDetail')") > 0,
             'detail refresh button must use the delegated click handler');

@@ -1,4 +1,4 @@
-## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About + Downloads + HF), 2026-12-18]
+## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About, Downloads, HF, Re-export), 2026-12-18]
 
 **СДЕЛАНО.**
 - Введён общий keyed detail shell `gguf-detail-shell.jsx` +
@@ -6,10 +6,12 @@
   header/tabs из legacy-рендера и keyed-payload панели, а при переходе на
   неперенесённую вкладку снимается до legacy-перерисовки.
 - Перенесены панели `about` (секции `donor/gpu/host/worker/models/access`),
-  `downloads` (keyed-секции `active/history/orphans`) и `hf` (search-инпут
+  `downloads` (keyed-секции `active/history/orphans`), `hf` (search-инпут
   рисуется Preact-компонентом; результаты и файлы — keyed-секции
-  `results/files`). Авто-обновление меняет только изменившиеся секции;
-  legacy-рендеры собираются из тех же секций.
+  `results/files`) и `reexport` (keyed-хост `#ggufReexportHost` для
+  опционального модуля). Авто-обновление меняет только изменившиеся секции;
+  legacy-рендеры собираются из тех же секций, а модуль ре-экспорта получает
+  точку входа после монтирования/обновления.
 - Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
   header внутри острова больше не теряет click-listener.
 - Тесты: `gguf-detail-keyed-r909.test.js` (handoff legacy ↔ ModernUI для About,
@@ -19,8 +21,8 @@
   пересобранного бандла). Добавлен опциональный browser-check
   `scripts/verify-modern-detail-r909.js` / `npm run verify:webui-detail`.
 
-**ОСТАЛОСЬ.** Остальные GGUF detail panes (models/loaded/reexport), формы
-параметров модели и снятие special snapshot/restore + legacy-заслонов.
+**ОСТАЛОСЬ.** Остальные GGUF detail panes (models/loaded), формы параметров
+модели и снятие special snapshot/restore + legacy-заслонов.
 
 ## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]
 

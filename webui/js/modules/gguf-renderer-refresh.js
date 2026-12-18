@@ -1167,6 +1167,10 @@ M.refreshActiveQueriesPolling = function() {
         if (typeof MU.mount !== 'function') return false;
         try {
             MU.mount(panel, data);
+            // Re-export — не отдельный компонент, а опциональный модуль внутри
+            // keyed-хоста #ggufReexportHost; после (пере)монтирования даём ему
+            // точку входа, как это делает legacy renderIntoDetail.
+            if (st.detailPane === 'reexport') mountReexportIfPaneR746();
             return true;
         } catch (e) {
             console.warn('[gguf] detail modern mount failed:', e);

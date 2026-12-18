@@ -142,12 +142,14 @@ remaining pages where the complaint reproduces literally.
   `gguf-detail-store.js`): it owns `#ggufDetailPanel` persistently, receives the
   header/tabs from the legacy renderer and the content through a keyed payload.
   Migrated panes are `about` (two columns of `donor/gpu/host/worker/models/access`
-  sections), `downloads` (keyed `active/history/orphans` sections) and `hf` (the
+  sections), `downloads` (keyed `active/history/orphans` sections), `hf` (the
   search input is rendered by Preact and synced with legacy state; results/files
-  are keyed `results/files` sections). Auto-refresh updates only changed sections,
-  chrome is re-rendered inside the island, and switching to an unmigrated pane
-  unmounts the shell before the legacy renderer takes over. The backend refresh
-  button uses delegated click handling so it survives header rebuilds.
+  are keyed `results/files` sections) and `reexport` (keyed
+  `#ggufReexportHost` for the optional re-export module). Auto-refresh updates
+  only changed sections, chrome is re-rendered inside the island, and switching
+  to an unmigrated pane unmounts the shell before the legacy renderer takes over.
+  The backend refresh button uses delegated click handling so it survives header
+  rebuilds.
 - Per-model profile cards are keyed by model name via
   `cpp-profiles-list.jsx` + `cpp-profiles-store.js`; CppWorkerParams keeps
   ownership of data/actions and uses a delegated click handler over the list.
@@ -157,9 +159,9 @@ remaining pages where the complaint reproduces literally.
 - The backend-limits table (`#backendLimitsBody`) is keyed by backend id via
   `backend-limits-rows.jsx` + `backend-limits-store.js`; local input edits
   survive settings refreshes and no longer depend on `RefreshGuard` in modern
-  mode. Remaining: other GGUF detail panes (models/loaded/reexport),
-  per-model params forms and removal of the special snapshot/restore modules
-  after moving to the common keyed renderer and UI-state store.
+  mode. Remaining: other GGUF detail panes (models/loaded), per-model params forms
+  and removal of the special snapshot/restore modules after moving to the common
+  keyed renderer and UI-state store.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.

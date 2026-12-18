@@ -1083,6 +1083,16 @@
                 sections: d.sections,
             };
         }
+        if (state.detailPane === 'reexport') {
+            const backend = M.currentBackend();
+            if (!backend) return null;
+            return {
+                pane: 'reexport',
+                headerHtml: renderDetailHeader(backend),
+                tabsHtml: renderDetailTabs(),
+                sections: [{ key: 'host', html: '<div id="ggufReexportHost"></div>' }],
+            };
+        }
         return null;
     }
 

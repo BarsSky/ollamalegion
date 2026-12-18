@@ -103,6 +103,14 @@ assert.deepStrictEqual(hf.sections.map(function (s) { return s.key; }), ['result
 assert.ok(hf.sections[0].html.indexOf('id="ggufHfSearchResults"') !== -1, 'HF results host missing');
 assert.ok(hf.sections[1].html.indexOf('id="ggufHfModelFiles"') !== -1, 'HF files host missing');
 
+// Re-export: the shell owns only the empty host; the optional module mounts in it.
+M.state.detailPane = 'reexport';
+const reexport = M.renderDetailModernData();
+assert.ok(reexport && reexport.pane === 'reexport', 'Re-export modern payload missing');
+assert.deepStrictEqual(reexport.sections.map(function (s) { return s.key; }), ['host']);
+assert.ok(reexport.sections[0].html.indexOf('id="ggufReexportHost"') !== -1,
+    'Re-export host id missing');
+
 // Unmigrated panes must stay on the legacy path (and keep their form guard).
 M.state.detailPane = 'models';
 assert.strictEqual(M.renderDetailModernData(), null, 'models pane must not get a modern payload');

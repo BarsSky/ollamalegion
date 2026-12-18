@@ -148,17 +148,17 @@ request-driven/R659/on и полные
 `go test -tags llama_stub ./internal/cppbackend/ ./cmd/cppworker/ -count=1`
 после R909 — зелёные. Новые R909-тесты покрывают `PlanUnknown`/RPC fallback,
 HTTP 422 для `require_full_vram` и полную политику `on` на 3b/3c.
-Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `ca03e444`
+Полный `go test -tags llama_stub -p 1 -count=1 ./...` на коммите `158acc7a`
 зелёный (после перевода i18n-каталогов и правок документации; сюда входят
 crash evidence, R499 env guard, Windows atomic-write flake fix, worker
 empty-output error propagation, изоляция admission-тестов и UI-state).
-WebUI-набор — 200/200, browser-smoke, asset-проверка и `git diff --check` —
-зелёные. В предыдущем прогоне на `6bb377a4` один раз проявился известный
-флейк `TestLlamaModelLoadedConfirmsReplica_R81`; отдельный повтор теста и
-текущий полный прогон — зелёные.
+WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff --check` —
+зелёные. Флейк `TestLlamaModelLoadedConfirmsReplica_R81` устранён: revision-
+guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
+после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.9 + webui r909.15 + cppworker r909.3, commit `ca03e444`/`74f90f7e`/`7b013f8f`, 2026-12-18).**
-- Собраны и раскатаны `balancer:r909.1` → `r909.9`, `webui:r909.1` →
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.15 + cppworker r909.3, commit `158acc7a`/`74f90f7e`/`7b013f8f`, 2026-12-18).**
+- Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
   `r909.15`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
   `/identity.json` отдаёт `r909.15`/`74f90f7e`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`

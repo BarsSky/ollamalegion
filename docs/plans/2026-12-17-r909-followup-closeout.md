@@ -92,7 +92,7 @@ Contract:
 
 ## 4. Live stand and donor verification
 
-- **Deployed 2026-12-17:** images `balancer:r909.9` from commit `ca03e444`,
+- **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
   `webui:r909.15` from commit `74f90f7e`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
   `/identity.json` reports `r909.15` / `74f90f7e`. The stack carries R906.3 +
@@ -190,10 +190,10 @@ Contract:
   Admission/image-lock test fixtures now stop the live llama.cpp poller and
   reset `RuntimeModelSlots`, so a real `max_slots=2` model on 127.0.0.1:18092
   cannot change test capacity. Full `go test -tags llama_stub -p 1 -count=1 ./...`
-  passes (the known `TestLlamaModelLoadedConfirmsReplica_R81` flake is fixed
-  by the group revision guard in `syncLoadedInstances` and by clearing
-  `metrics.LlamaCpp.LoadedModels`/`LoadingModels` on unload; stress 500x and
-  the deterministic `unload_race_r909_test.go` are green).
+  passes on `158acc7a` (the known `TestLlamaModelLoadedConfirmsReplica_R81`
+  flake is fixed by the group revision guard in `syncLoadedInstances` and by
+  clearing `metrics.LlamaCpp.LoadedModels`/`LoadingModels` on unload; stress
+  500x and the deterministic `unload_race_r909_test.go` are green).
 - Documentation/i18n gates: `verify-doc-pairs.py` now reports zero NEW
   PROBLEMS (added English `unimate` and `worker-update-webui`, reconciled
   `history-and-repetition` and `stand-performance-r892`, shrunk the baseline

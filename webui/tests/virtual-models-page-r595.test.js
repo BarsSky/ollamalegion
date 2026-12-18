@@ -147,6 +147,16 @@ const app = fs.readFileSync(path.join(ROOT, 'webui', 'js', 'app.js'), 'utf8') + 
     assert.ok(/case 'virtual-models':/.test(app), 'refreshPage не знает про страницу');
 });
 
+check('R909: черновик формы виртуальной модели хранится в UIState', function () {
+    const src = fs.readFileSync(MODULE, 'utf8');
+    assert.ok(src.indexOf("FORM_DRAFT_KEY = 'virtualModels.formDraft'") >= 0,
+        'нет ключа UIState для черновика формы');
+    assert.ok(src.indexOf('restoreFormDraftR909()') >= 0, 'черновик не восстанавливается при mount');
+    assert.ok(src.indexOf('clearFormDraftR909()') >= 0, 'черновик не очищается после создания');
+    assert.ok(src.indexOf("form.addEventListener('input', saveFormDraftR909)") >= 0,
+        'ввод формы не сохраняется');
+});
+
 if (failures.length) {
     console.error('\nИТОГ: ' + failures.length + ' провалов из ' + (checks + failures.length));
     process.exit(1);

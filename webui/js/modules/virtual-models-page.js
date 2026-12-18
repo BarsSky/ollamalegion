@@ -176,6 +176,58 @@
 
     var state = { models: [], enabled: true, loaded: false };
 
+    // R909: незавершённая форма создания виртуальной модели переживает F5.
+    // Черновик — только UI-состояние; серверные данные и валидация не меняются.
+    var FORM_DRAFT_KEY = 'virtualModels.formDraft';
+    var FORM_FIELDS = ['vm-name', 'vm-description', 'vm-model', 'vm-selection', 'vm-backends', 'vm-timeout'];
+
+    function readFormDraftR909() {
+        try {
+            if (!window.UIState || typeof window.UIState.getJSON !== 'function') return null;
+            var d = window.UIState.getJSON(FORM_DRAFT_KEY, null);
+            return (d && typeof d === 'object' && !Array.isArray(d)) ? d : null;
+        } catch (e) { return null; }
+    }
+
+    function saveFormDraftR909() {
+        try {
+            if (!window.UIState || typeof window.UIState.setJSON !== 'function') return;
+            var d = {};
+            var any = false;
+            FORM_FIELDS.forEach(function (id) {
+                var el = byId(id);
+                if (!el) return;
+                var v = String(el.value === undefined || el.value === null ? '' : el.value);
+                d[id] = v;
+                if (v !== '') any = true;
+            });
+            if (any) window.UIState.setJSON(FORM_DRAFT_KEY, d);
+            else if (typeof window.UIState.remove === 'function') window.UIState.remove(FORM_DRAFT_KEY);
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function clearFormDraftR909() {
+        try {
+            if (window.UIState && typeof window.UIState.remove === 'function') {
+                window.UIState.remove(FORM_DRAFT_KEY);
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function restoreFormDraftR909() {
+        var d = readFormDraftR909();
+        if (!d) return false;
+        var restored = false;
+        FORM_FIELDS.forEach(function (id) {
+            if (typeof d[id] !== 'string') return;
+            var el = byId(id);
+            if (!el) return;
+            el.value = d[id];
+            restored = true;
+        });
+        return restored;
+    }
+
     function byId(id) { return document.getElementById(id); }
 
     function setError(msg) {
@@ -240,6 +292,7 @@
                 if (!resp.ok) return readError(resp).then(function (msg) { throw new Error(msg); });
                 var form = byId('vm-form');
                 if (form && typeof form.reset === 'function') form.reset();
+                clearFormDraftR909();
                 return load();
             })
             .catch(function (err) {
@@ -273,6 +326,9 @@
         var form = byId('vm-form');
         if (form) {
             form.addEventListener('submit', onCreate);
+            form.addEventListener('input', saveFormDraftR909);
+            form.addEventListener('change', saveFormDraftR909);
+            restoreFormDraftR909();
         }
         var host = byId('vm-models');
         if (host) {

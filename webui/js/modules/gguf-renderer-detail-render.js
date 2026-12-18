@@ -517,9 +517,7 @@
             // 5-секундный тик при НЕИЗМЕННЫХ данных.
             //
             // Абсолютное «проверено в 19:47:03» отвечает на тот же вопрос
-            // оператора и не стареет между проходами. Возраст данных, если он
-            // нужен, показывает строка статуса страницы (GgufRefreshStatus) —
-            // она живёт ВНЕ панели и обновляется своим тиком.
+            // оператора и не стареет между проходами.
             const stamp = inv.scannedAt || inv.fetchedAt || 0;
             const at = (Utils && typeof Utils.formatTime === 'function') ? Utils.formatTime(stamp) : '';
             parts.push(Utils.escapeHtml(_('gguf.inventory_checked_at', { time: at })) +

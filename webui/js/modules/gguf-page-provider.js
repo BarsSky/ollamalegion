@@ -36,7 +36,7 @@
  * с фокусом в поле), индикатор свежести в шапке честно показывал, что данные
  * устарели на 21 с, и оператор не мог понять, работает ли обновление вообще.
  * С R909 follow-up запрос данных идёт ВСЕГДА, а keyed detail shell сам держит
- * поля формы. Оператору свежесть видна строкой #ggufAutoStatus.
+ * поля формы. Свежесть данных показывает общий индикатор шапки.
  *
  * ЭКСПОРТ: window.GgufPageProvider = { register, _isTypingInDetail }.
  */
@@ -96,13 +96,7 @@
             if (typeof M.refreshActiveDownloads === 'function') {
                 jobs.push(Promise.resolve(M.refreshActiveDownloads()));
             }
-            return Promise.all(jobs).then(function (results) {
-                // R689: проход дошёл до конца — данные обновлены. Строка над
-                // панелью показывает это число, пока перерисовка отложена.
-                var S = window.GgufRefreshStatus;
-                if (S && typeof S.noteSuccess === 'function') S.noteSuccess();
-                return results;
-            });
+            return Promise.all(jobs);
         });
         return true;
     }

@@ -709,8 +709,8 @@
             //
             // Для страниц из REFRESH_WHILE_TYPING (GGUF) тик идёт дальше: запросы
             // выполняются; DOM keyed-панели переживает refresh, а legacy-fallback
-            // больше не откладывается special snapshot-модулем. Оператор видит
-            // строку #ggufAutoStatus со свежестью данных.
+            // больше не откладывается special snapshot-модулем. Свежесть данных
+            // видна в общем индикаторе шапки.
             if (window.RefreshGuard && typeof window.RefreshGuard.isEditingIn === 'function') {
                 var editingPageEl = document.getElementById(page + '-page');
                 if (window.RefreshGuard.isEditingIn(editingPageEl) &&

@@ -39,8 +39,10 @@
   (R688/R689/R825) удалён. `gguf-form-drafts.js` держит только UIState-черновики
   полей (`gguf.formDraft`) и раскрытые секции; GGUF больше не зависит от
   `SafeForm`/`FormDirty`/`RefreshGuard`, а legacy-`renderIntoDetail` заменяет DOM
-  напрямую. Тесты удалённого слоя заменены точечным
-  `gguf-form-drafts-r909.test.js`; полный WebUI — 215/215.
+  напрямую. Вместе с ним удалены guard-era `gguf-refresh-status.js`, строка
+  `#ggufAutoStatus`, её вызов в провайдере и мёртвые ключи `gguf.auto.*`; свежесть
+  данных показывает общий индикатор шапки. Тесты удалённого слоя заменены
+  точечным `gguf-form-drafts-r909.test.js`; полный WebUI — 215/215.
 - R628: после выноса loaded-панели `gguf-renderer-detail-render.js` вырос до
   1695 непустых строк, и полный Go-набор снова поймал новый giant-файл.
   Отрисовка `renderLoadingCard`/`renderLoadedModelCardParts`/

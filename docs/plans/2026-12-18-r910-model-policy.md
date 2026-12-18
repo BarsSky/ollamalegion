@@ -81,11 +81,13 @@
   (`tests.selectedBackend`, `tests.historyProblems`, `tests.historySession`),
   а также выборы backend/model/asset «Анимации»
   (`unimate.selectedBackend`, `unimate.selectedModel`, `unimate.selectedAsset`).
-  Special snapshot/restore-модуль GGUF (R688/R689) удалён; GGUF больше не зависит
-  от `SafeForm`/`FormDirty`/`RefreshGuard`, остался только `gguf-form-drafts.js`
-  с черновиком и раскрытыми секциями. Общие legacy-заслоны ещё используются
-  основными «Настройками» и legacy-таблицами других страниц; остаются также
-  новые вкладки/фильтры/черновики, если найдутся.
+  Special snapshot/restore-модуль GGUF (R688/R689) удалён, вместе с ним
+  guard-era `gguf-refresh-status.js`, строка `#ggufAutoStatus` и мёртвые ключи
+  `gguf.auto.*`; GGUF больше не зависит от `SafeForm`/`FormDirty`/`RefreshGuard`,
+  остался только `gguf-form-drafts.js` с черновиком и раскрытыми секциями.
+  Общие legacy-заслоны ещё используются основными «Настройками» и
+  legacy-таблицами других страниц; остаются также новые
+  вкладки/фильтры/черновики, если найдутся.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload

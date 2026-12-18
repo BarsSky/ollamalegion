@@ -552,14 +552,42 @@ const Diagnostics = (function () {
     function collapseKey(id) { return 'diag.collapsed.' + id; }
 
     function readCollapsed(id) {
-        try { return window.localStorage && window.localStorage.getItem(collapseKey(id)) === '1'; }
-        catch (e) { return false; }
+        var key = collapseKey(id);
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function') {
+                var current = window.UIState.getString(key, null);
+                if (current === '1' || current === '0') return current === '1';
+            }
+        } catch (e) { /* fallback на localStorage ниже */ }
+        try {
+            var legacy = window.localStorage && window.localStorage.getItem(key);
+            if (legacy === '1' || legacy === '0') {
+                try {
+                    if (window.UIState && typeof window.UIState.setString === 'function') {
+                        window.UIState.setString(key, legacy);
+                    }
+                    if (window.localStorage) window.localStorage.removeItem(key);
+                } catch (e) { /* ignore */ }
+                return legacy === '1';
+            }
+        } catch (e) { /* ignore */ }
+        return false;
     }
 
     function writeCollapsed(id, collapsed) {
+        var key = collapseKey(id);
+        try {
+            if (window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString(key, collapsed ? '1' : '0');
+                try {
+                    if (window.localStorage) window.localStorage.removeItem(key);
+                } catch (e) { /* ignore */ }
+                return;
+            }
+        } catch (e) { /* fallback на localStorage */ }
         try {
             if (window.localStorage) {
-                window.localStorage.setItem(collapseKey(id), collapsed ? '1' : '0');
+                window.localStorage.setItem(key, collapsed ? '1' : '0');
             }
         } catch (e) { /* приватный режим/запрет storage — просто не запоминаем */ }
     }

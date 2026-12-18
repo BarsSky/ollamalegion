@@ -145,6 +145,18 @@ check('UIState: вкладка Image-моделей и черновик HF-по�
     assert.ok(hf.indexOf('saveHfTaskDraftR909') > 0, 'фильтр задачи HF не сохраняется при change/search');
 });
 
+check('UIState: секции «Настроек» и свёрнутые блоки диагностики сохраняются', () => {
+    const settings = read('webui/js/modules/settings-ui.js');
+    assert.ok(settings.indexOf("'settings.sections'") > 0, 'секции настроек не хранятся в UIState');
+    assert.ok(settings.indexOf('ui.getJSON') > 0, 'секции настроек не читаются из UIState');
+    assert.ok(settings.indexOf('ui.setJSON') > 0, 'секции настроек не пишутся в UIState');
+    assert.ok(settings.indexOf('readAccordionState') > 0, 'нет чтения состояния аккордеонов');
+    const diag = read('webui/js/modules/diagnostics.js');
+    assert.ok(diag.indexOf('diag.collapsed.') > 0, 'ключ свёрнутых блоков диагностики потерян');
+    assert.ok(diag.indexOf('window.UIState.getString') > 0, 'свёрнутые блоки не читаются из UIState');
+    assert.ok(diag.indexOf('window.UIState.setString') > 0, 'свёрнутые блоки не пишутся в UIState');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');
@@ -157,6 +169,10 @@ check('UIState: загружается до backend-merge и gguf-renderer-state
         'ui-state.js обязан грузиться до gguf-renderer-state.js (тот читает его при загрузке)');
     assert.ok(uiScript < index.indexOf('js/modules/settings-registry.js?v='),
         'ui-state.js обязан грузиться до settings-registry.js (черновики читаются при загрузке)');
+    assert.ok(uiScript < index.indexOf('js/modules/settings-ui.js?v='),
+        'ui-state.js обязан грузиться до settings-ui.js (состояние секций читается при загрузке)');
+    assert.ok(uiScript < index.indexOf('js/modules/diagnostics.js?v='),
+        'ui-state.js обязан грузиться до diagnostics.js (свёрнутые блоки читаются при загрузке)');
 });
 
 console.log('\nui-state R909: ' + passed + ' passed, ' + (process.exitCode ? 1 : 0) + ' failed');

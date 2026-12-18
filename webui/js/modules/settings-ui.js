@@ -1,4 +1,4 @@
-﻿/**
+/**
  * settings-ui.js — Mode Selector, Accordion Sections, Field Visibility
  * OllamaLegion WebUI
  */
@@ -14,6 +14,7 @@
     };
 
     const STORAGE_KEY_SECTIONS = 'ollamalegion_settings_sections';
+    const SECTIONS_UI_KEY = 'settings.sections';
 
     // ---- Запись в поля (R676) ----
     //
@@ -77,17 +78,61 @@
         });
     }
 
+    function readAccordionState() {
+        var ui = (typeof window !== 'undefined') ? window.UIState : null;
+        if (ui && typeof ui.getJSON === 'function') {
+            try {
+                var current = ui.getJSON(SECTIONS_UI_KEY, null);
+                if (current && typeof current === 'object' && !Array.isArray(current)) {
+                    return current;
+                }
+            } catch (e) { /* читаем legacy-ключ ниже */ }
+            try {
+                var legacy = JSON.parse((typeof localStorage !== 'undefined'
+                    ? localStorage.getItem(STORAGE_KEY_SECTIONS) : '') || 'null');
+                if (legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
+                    if (typeof ui.setJSON === 'function') ui.setJSON(SECTIONS_UI_KEY, legacy);
+                    if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY_SECTIONS);
+                    return legacy;
+                }
+            } catch (e) { /* ignore */ }
+            return {};
+        }
+        try {
+            return JSON.parse((typeof localStorage !== 'undefined'
+                ? localStorage.getItem(STORAGE_KEY_SECTIONS) : '') || '{}') || {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function writeAccordionState(state) {
+        var ui = (typeof window !== 'undefined') ? window.UIState : null;
+        if (ui && typeof ui.setJSON === 'function') {
+            ui.setJSON(SECTIONS_UI_KEY, state);
+            try {
+                if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY_SECTIONS);
+            } catch (e) { /* ignore */ }
+            return;
+        }
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(STORAGE_KEY_SECTIONS, JSON.stringify(state));
+            }
+        } catch (e) { /* ignore */ }
+    }
+
     function saveAccordionState(sectionId, isOpen) {
         try {
-            var state = JSON.parse(localStorage.getItem(STORAGE_KEY_SECTIONS) || '{}');
+            var state = readAccordionState();
             state[sectionId] = isOpen;
-            localStorage.setItem(STORAGE_KEY_SECTIONS, JSON.stringify(state));
+            writeAccordionState(state);
         } catch (e) { /* ignore */ }
     }
 
     function restoreAccordionState() {
         try {
-            var state = JSON.parse(localStorage.getItem(STORAGE_KEY_SECTIONS) || '{}');
+            var state = readAccordionState();
             document.querySelectorAll('.settings-section').forEach(function (section) {
                 var header = section.querySelector('.settings-section-header');
                 var body = section.querySelector('.settings-section-body');

@@ -1,10 +1,10 @@
-// GGUF About pane store — R909 follow-up.
+// GGUF detail-shell store — R909 follow-up.
 //
-// The legacy GGUF renderer supplies the already-built chrome (header/tabs HTML)
-// and keyed About sections; Preact keeps the section DOM nodes stable while
-// auto-refresh updates the data. The store is intentionally tiny and has no
-// network logic: GgufModule remains the owner of server state.
-export function createGgufAboutStore() {
+// The legacy GGUF renderer supplies already-built chrome (header/tabs HTML) and
+// the keyed pane payload (About sections or generic HTML blocks); Preact keeps
+// the persistent panel root and renders the blocks. The store has no network or
+// server-state logic: GgufModule remains the owner of server state.
+export function createGgufDetailStore() {
     let state = null;
     const listeners = new Set();
 

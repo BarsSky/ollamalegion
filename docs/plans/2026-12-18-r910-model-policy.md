@@ -46,11 +46,12 @@
   `/api/v1/media/jobs?backend=mediaworker` — вне R910).
 - [ ] R909 UI: вкладка Image-моделей и HF-поиск переведены в UIState
   (`d1a70e0e`), HF-фильтр задачи — `caef02c9`; секции «Настроек» и свёрнутые
-  блоки диагностики — `d00376ef`. Панель About GGUF переведена на keyed
-  Preact-остров с постоянным shell (`gguf-about-pane.jsx` +
-  `gguf-about-store.js`), refresh-кнопка делегирована; остальные GGUF detail
-  panes, формы параметров модели, остальные вкладки/фильтры/черновики, special
-  snapshot/restore-модули и legacy-заслоны ещё нет.
+  блоки диагностики — `d00376ef`. GGUF detail shell (`gguf-detail-shell.jsx` +
+  `gguf-detail-store.js`) постоянно владеет панелью; перенесены About и
+  Downloads, refresh-кнопка делегирована; остальные GGUF detail panes
+  (models/loaded/hf/reexport), формы параметров модели, остальные
+  вкладки/фильтры/черновики, special snapshot/restore-модули и legacy-заслоны
+  ещё нет.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload

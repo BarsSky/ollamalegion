@@ -1,23 +1,24 @@
-## [Unreleased — R909 follow-up: keyed GGUF About pane, 2026-12-18]
+## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About + Downloads), 2026-12-18]
 
 **СДЕЛАНО.**
-- Панель «О бэкенде» GGUF стала keyed detail pane: `gguf-about-pane.jsx` +
-  `gguf-about-store.js` постоянно владеют `#ggufDetailPanel`; header/tabs и
-  секции `gpu/host/worker/models/donor/access` обновляются через store, DOM
-  секций переживает авто-обновление, а при переходе на другую вкладку остров
-  снимается до legacy-рендера.
-- `renderAboutPane` разложен на `renderAboutSections`; legacy-разметка
-  собирается из тех же секций, поэтому прежние тесты и вид панели сохранены.
+- Введён общий keyed detail shell `gguf-detail-shell.jsx` +
+  `gguf-detail-store.js`: он постоянно владеет `#ggufDetailPanel`, получает
+  header/tabs из legacy-рендера и keyed-payload панели, а при переходе на
+  неперенесённую вкладку снимается до legacy-перерисовки.
+- Перенесены панели `about` (секции `donor/gpu/host/worker/models/access`) и
+  `downloads` (keyed-секции `active/history/orphans`). Авто-обновление меняет
+  только изменившиеся секции; legacy-рендеры собираются из тех же секций.
 - Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
   header внутри острова больше не теряет click-listener.
-- Тесты: `gguf-about-keyed-r909.test.js` (handoff legacy ↔ ModernUI, unmount
-  перед сменой вкладки, fallback при loading), `gguf-host-ram.test.js`
-  (keyed-секции совпадают с legacy-разметкой), `modern-runtime-r909.test.js`
-  (контракт острова и пересобранного бандла). Добавлен опциональный
-  browser-check `scripts/verify-modern-about-r909.js` / `npm run verify:webui-about`.
+- Тесты: `gguf-detail-keyed-r909.test.js` (handoff legacy ↔ ModernUI для About,
+  Downloads и неперенесённой вкладки), `gguf-detail-modern-r909.test.js`
+  (keyed-payload совпадает с legacy-разметкой), `gguf-host-ram.test.js`,
+  `modern-runtime-r909.test.js` (контракт острова и пересобранного бандла).
+  Добавлен опциональный browser-check `scripts/verify-modern-detail-r909.js` /
+  `npm run verify:webui-detail`.
 
-**ОСТАЛОСЬ.** Остальные GGUF detail panes (models/loaded/downloads/hf/reexport),
-формы параметров модели и снятие special snapshot/restore + legacy-заслонов.
+**ОСТАЛОСЬ.** Остальные GGUF detail panes (models/loaded/hf/reexport), формы
+параметров модели и снятие special snapshot/restore + legacy-заслонов.
 
 ## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]
 

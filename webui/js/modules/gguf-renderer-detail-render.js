@@ -974,7 +974,7 @@
             (loadingHtml ? '<div class="gguf-loaded-loading-block">' + loadingHtml + '</div>' : '') + loadedHtml;
     }
 
-    function renderDownloadsPane() {
+    function renderDownloadsSections() {
         const dls = state.activeDownloads || [];
         const history = state.downloadHistory || [];
         const orphans = state.orphanDownloads || [];
@@ -1023,7 +1023,52 @@
                 '</div>' +
                '</div>');
 
-        return activeHtml + historyHtml + orphanHtml;
+        const sections = [{ key: 'active', html: activeHtml }];
+        if (historyHtml) sections.push({ key: 'history', html: historyHtml });
+        if (orphanHtml) sections.push({ key: 'orphans', html: orphanHtml });
+        return sections;
+    }
+
+    function renderDownloadsPane() {
+        return renderDownloadsSections().map(function (s) { return s.html; }).join('');
+    }
+
+    function renderDownloadsModernData() {
+        const backend = M.currentBackend();
+        if (!backend) return null;
+        return {
+            headerHtml: renderDetailHeader(backend),
+            tabsHtml: renderDetailTabs(),
+            sections: renderDownloadsSections(),
+        };
+    }
+
+    // R909 follow-up: единая точка для keyed detail shell. Пока перенесены
+    // About и Downloads; остальные панели возвращают null и остаются на
+    // legacy-пути (вместе с form-state/RefreshGuard).
+    function renderDetailModernData() {
+        if (!state.selectedBackendId) return null;
+        if (state.detailPane === 'about') {
+            const d = renderAboutModernData();
+            if (!d) return null;
+            return {
+                pane: 'about',
+                headerHtml: d.headerHtml,
+                tabsHtml: d.tabsHtml,
+                about: { left: d.left, right: d.right, accessHtml: d.accessHtml },
+            };
+        }
+        if (state.detailPane === 'downloads') {
+            const d = renderDownloadsModernData();
+            if (!d) return null;
+            return {
+                pane: 'downloads',
+                headerHtml: d.headerHtml,
+                tabsHtml: d.tabsHtml,
+                sections: d.sections,
+            };
+        }
+        return null;
     }
 
     function renderOrphanItem(o) {
@@ -1511,6 +1556,8 @@
     M.renderDetailPane = renderDetailPane;
     M.renderAboutPane = renderAboutPane;
     M.renderAboutModernData = renderAboutModernData;
+    M.renderDownloadsSections = renderDownloadsSections;
+    M.renderDetailModernData = renderDetailModernData;
     // R91: хост-метрики (RAM/CPU/диск) — экспортируем для юнит-тестов:
     // webui/js/modules/gguf-host-ram.test.js проверяет, что RAM хоста реально
     // попадает в разметку панели «Инфо», а не только парсится.

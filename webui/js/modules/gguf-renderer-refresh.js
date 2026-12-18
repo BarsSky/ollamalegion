@@ -1139,29 +1139,23 @@ M.refreshActiveQueriesPolling = function() {
     }
 
     /**
-     * R909 follow-up: About — первый keyed detail pane. Пока открыт About и
-     * нет загрузки/ошибки, панель целиком принадлежит ModernUI.ggufAbout;
-     * данные обновляются через store, а DOM секций не пересоздаётся. При
-     * переходе на другую вкладку остров снимается ДО legacy-перерисовки.
+     * R909 follow-up: общий keyed detail shell. Пока открыта перенесённая
+     * вкладка (About, Downloads) и нет загрузки/ошибки, панель целиком
+     * принадлежит ModernUI.ggufDetail; данные обновляются через store, а DOM
+     * keyed-блоков не пересоздаётся. При переходе на неперенесённую вкладку
+     * остров снимается ДО legacy-перерисовки.
      */
-    function renderModernAboutR910(panel) {
+    function renderModernDetailR910(panel) {
         if (typeof window === 'undefined') return false;
-        var MU = window.ModernUI && window.ModernUI.ggufAbout;
+        var MU = window.ModernUI && window.ModernUI.ggufDetail;
         if (!MU) return false;
         var st = M.state || {};
-        var useAbout = st.detailPane === 'about' && !st.detailLoading && !st.detailError;
-        if (!useAbout) {
-            if (typeof MU.unmount === 'function') {
-                try { MU.unmount(panel); } catch (e) { /* legacy rebuild продолжит работу */ }
-            }
-            return false;
-        }
         var data = null;
-        if (typeof M.renderAboutModernData === 'function') {
+        if (!st.detailLoading && !st.detailError && typeof M.renderDetailModernData === 'function') {
             try {
-                data = M.renderAboutModernData();
+                data = M.renderDetailModernData();
             } catch (e) {
-                console.warn('[gguf] about modern data failed:', e);
+                console.warn('[gguf] detail modern data failed:', e);
             }
         }
         if (!data) {
@@ -1175,7 +1169,7 @@ M.refreshActiveQueriesPolling = function() {
             MU.mount(panel, data);
             return true;
         } catch (e) {
-            console.warn('[gguf] about modern mount failed:', e);
+            console.warn('[gguf] detail modern mount failed:', e);
             return false;
         }
     }
@@ -1183,14 +1177,14 @@ M.refreshActiveQueriesPolling = function() {
     M.refreshDetailPanel = function(opts) {
         const panel = document.getElementById('ggufDetailPanel');
         if (!panel) return false;
-        if (renderModernAboutR910(panel)) return true;
+        if (renderModernDetailR910(panel)) return true;
         if (typeof M.renderDetailPanel !== 'function') return false;
         return renderIntoDetail(panel, function () { return M.renderDetailPanel(); }, opts);
     };
 
     M.refreshDetailPane = function(opts) {
         const panel = document.getElementById('ggufDetailPanel');
-        if (panel && renderModernAboutR910(panel)) return true;
+        if (panel && renderModernDetailR910(panel)) return true;
         const pane = document.getElementById('ggufDetailContent');
         if (!pane) {
             // Остров снят при смене вкладки — нужна полная legacy-сборка.

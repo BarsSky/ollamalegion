@@ -23,7 +23,7 @@ import ModelsGrid from './pages/models-grid.jsx';
 import GgufBackendsList from './pages/gguf-backends-list.jsx';
 import HotSettingsPanel from './pages/hot-settings-panel.jsx';
 import GgufSettingsForm from './pages/gguf-settings-form.jsx';
-import GgufAboutPane from './pages/gguf-about-pane.jsx';
+import GgufDetailShell from './pages/gguf-detail-shell.jsx';
 import CppProfilesList from './pages/cpp-profiles-list.jsx';
 import AutotunePerModelList from './pages/autotune-per-model-list.jsx';
 import BackendLimitsRows from './pages/backend-limits-rows.jsx';
@@ -33,7 +33,7 @@ import { createModelsStore } from './stores/models-store.js';
 import { createGgufBackendsStore } from './stores/gguf-backends-store.js';
 import { createSettingsRegistryStore } from './stores/settings-registry-store.js';
 import { createGgufSettingsFormStore } from './stores/gguf-settings-form-store.js';
-import { createGgufAboutStore } from './stores/gguf-about-store.js';
+import { createGgufDetailStore } from './stores/gguf-detail-store.js';
 import { createCppProfilesStore } from './stores/cpp-profiles-store.js';
 import { createAutotuneStore } from './stores/autotune-store.js';
 import { createBackendLimitsStore } from './stores/backend-limits-store.js';
@@ -83,11 +83,12 @@ const settingsRegistryStore = createSettingsRegistryStore();
 // вместе с detail-панелью, поэтому остров монтируется по требованию.
 const ggufSettingsFormStore = createGgufSettingsFormStore();
 
-// GGUF About: первый постоянно смонтированный keyed detail pane. Корень
-// #ggufDetailPanel один; legacy-слой отдаёт сюда chrome и секции, а при
-// переключении вкладки снимает остров перед собственной перерисовкой.
-const ggufAboutStore = createGgufAboutStore();
-let ggufAboutRoot = null;
+// GGUF detail shell: постоянно смонтированные keyed detail panes (About,
+// Downloads и следующие). Корень #ggufDetailPanel один; legacy-слой отдаёт сюда
+// chrome и payload, а при переключении на неперенесённую вкладку снимает
+// остров перед собственной перерисовкой.
+const ggufDetailStore = createGgufDetailStore();
+let ggufDetailRoot = null;
 
 // Per-model профили в Settings/GGUF: контейнер пересоздаётся вместе с панелью.
 const cppProfilesStore = createCppProfilesStore();
@@ -171,34 +172,34 @@ function mountGgufSettingsForm(container) {
     return true;
 }
 
-function mountGgufAbout(container, data) {
+function mountGgufDetail(container, data) {
     const root = (container && container.nodeType === 1)
         ? container : document.getElementById('ggufDetailPanel');
     if (!root) return false;
-    if (ggufAboutRoot && ggufAboutRoot !== root) {
-        render(null, ggufAboutRoot);
-        ggufAboutRoot = null;
+    if (ggufDetailRoot && ggufDetailRoot !== root) {
+        render(null, ggufDetailRoot);
+        ggufDetailRoot = null;
     }
-    if (ggufAboutRoot !== root) {
-        ggufAboutRoot = root;
+    if (ggufDetailRoot !== root) {
+        ggufDetailRoot = root;
         root.innerHTML = '';
-        ggufAboutStore.setState(data);
-        render(<GgufAboutPane store={ggufAboutStore} />, root);
+        ggufDetailStore.setState(data);
+        render(<GgufDetailShell store={ggufDetailStore} />, root);
         return true;
     }
-    ggufAboutStore.setState(data);
+    ggufDetailStore.setState(data);
     return true;
 }
 
-function unmountGgufAbout(container) {
-    if (!ggufAboutRoot) return false;
+function unmountGgufDetail(container) {
+    if (!ggufDetailRoot) return false;
     const root = (container && container.nodeType === 1)
         ? container : document.getElementById('ggufDetailPanel');
-    if (root && root !== ggufAboutRoot) return false;
-    const mounted = ggufAboutRoot;
-    ggufAboutRoot = null;
+    if (root && root !== ggufDetailRoot) return false;
+    const mounted = ggufDetailRoot;
+    ggufDetailRoot = null;
     render(null, mounted);
-    ggufAboutStore.setState(null);
+    ggufDetailStore.setState(null);
     return true;
 }
 
@@ -340,9 +341,9 @@ window.ModernUI = {
         clear: function () { ggufSettingsFormStore.clear(); },
         getState: function () { return ggufSettingsFormStore.getState(); },
     },
-    ggufAbout: {
-        mount: function (container, data) { return mountGgufAbout(container, data); },
-        unmount: function (container) { return unmountGgufAbout(container); },
+    ggufDetail: {
+        mount: function (container, data) { return mountGgufDetail(container, data); },
+        unmount: function (container) { return unmountGgufDetail(container); },
     },
     cppProfiles: {
         mount: function (container) { return mountCppProfilesList(container); },

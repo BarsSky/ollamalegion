@@ -11,7 +11,7 @@
     "test:webui:filter": "node scripts/run-webui-tests.js --filter=",
     "build:webui": "node scripts/build-webui-modern.js",
     "verify:webui-modern": "node scripts/verify-modern-ui-r909.js",
-    "verify:webui-about": "node scripts/verify-modern-about-r909.js"
+    "verify:webui-detail": "node scripts/verify-modern-detail-r909.js"
   },
   "devDependencies": {
     "@playwright/test": "1.49.0",

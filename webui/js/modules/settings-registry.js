@@ -539,16 +539,12 @@
         // покажет свежие effective-значения.
         // R676 (2026-11-21): после ухода из поля набранное тоже не теряется —
         // значения переносит swapPanel ниже.
-        if (typeof window !== 'undefined' && window.RefreshGuard &&
-            typeof window.RefreshGuard.isEditingIn === 'function' &&
-            window.RefreshGuard.isEditingIn(el)) {
-            return false;
-        }
-        state.root = el;
-        // R909 stage 3: keyed Preact-остров владеет строками реестра. Без
-        // ModernUI остаётся прежний swapPanel-fallback (он нужен и node-тестам).
+        // R909 stage 3: keyed Preact-остров владеет строками и полями реестра.
+        // Пока он смонтирован, заслон ввода не нужен: поля keyed и переживают
+        // refresh. Без ModernUI остаётся прежний RefreshGuard + swapPanel-fallback.
         var MU = (typeof window !== 'undefined' && window.ModernUI && window.ModernUI.settingsRegistry) || null;
         if (MU) {
+            state.root = el;
             if (typeof MU.mount === 'function') MU.mount();
             if (el.dataset && el.dataset.modernHotSettings === '1' && typeof MU.refresh === 'function') {
                 MU.refresh();
@@ -556,6 +552,12 @@
                 return true;
             }
         }
+        if (typeof window !== 'undefined' && window.RefreshGuard &&
+            typeof window.RefreshGuard.isEditingIn === 'function' &&
+            window.RefreshGuard.isEditingIn(el)) {
+            return false;
+        }
+        state.root = el;
         swapPanel(el, renderPanel());
         reapplyAccordionHeights();
         return true;

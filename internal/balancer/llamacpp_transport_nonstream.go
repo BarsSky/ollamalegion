@@ -279,6 +279,13 @@ func (p *Proxy) nonStreamPreflight(w http.ResponseWriter, r *http.Request, backe
 	// модели, отправлял запрос и провоцировал реактивный n_ctx-reload, который
 	// поднимал pinned-модель на клиентском окне.
 	if preflightStatus == http.StatusConflict {
+		// R910: owner-window отказ приходит готовым JSON-телом с blocking[].
+		if trimmed := strings.TrimSpace(preflightMsg); strings.HasPrefix(trimmed, "{") && json.Valid([]byte(trimmed)) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(trimmed))
+			return nil, true
+		}
 		writeNCtxJSONError(w, http.StatusConflict, preflightMsg, "pinned")
 		return nil, true
 	}

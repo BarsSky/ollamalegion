@@ -213,6 +213,12 @@ func (lr *LlamaCppRouter) runInferencePreflight(args runInferencePreflightArgs) 
 	if meta != nil && lr.proxy != nil {
 		meta.EffectiveCeiling = lr.proxy.effectiveAutoReloadCeiling(meta.ModelName, coord.Config().AutoReloadMaxNCtx)
 	}
+	// R910: если окно принадлежит другому чату, preflight не имеет права
+	// перезагружать чужую копию. Вместо этого пытаемся поднять новую копию с
+	// нужным окном (R659); при отсутствии места — структурированный отказ.
+	if handled, res := lr.proxy.interceptNonOwnerWindowReloadR910(args, meta, state, coord.Config()); handled {
+		return true, res
+	}
 	res, err := coord.RunPreflight(
 		args.r.Context(),
 		args.backendID,
@@ -228,6 +234,9 @@ func (lr *LlamaCppRouter) runInferencePreflight(args runInferencePreflightArgs) 
 		logger.Get().Warnw("preflight helper: RunPreflight failed (continuing without preflight)",
 			"backend", args.backendID, "error", err)
 		return false, nil
+	}
+	if name := preflightDecisionNameR910(res.Decision); name != "" {
+		setModelRequestDiagDecisionR910(args.r.Context(), name)
 	}
 	switch res.Decision {
 	case PreflightReject:

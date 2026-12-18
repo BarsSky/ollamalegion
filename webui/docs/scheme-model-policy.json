@@ -262,6 +262,27 @@
       "errors": ["owner_shape_busy", "owner_shape_reload_failed"]
     },
     {
+      "id": "owner-window",
+      "stage": "ownership",
+      "title": "Окно принадлежит другому чату: новая копия вместо reload",
+      "detail": [
+        "interceptNonOwnerWindowReloadR910 срабатывает, если DecidePreflight хочет reload, а владелец копии — другой чат.",
+        "Если другая загруженная копия уже покрывает окно — 503 owner_window_other_copy_available и повтор запроса. Иначе пробуется новая копия через R659; она принадлежит чату-инициатору, клиент получает 503 owner_window_new_copy_loading.",
+        "Если новую копию поднять нельзя — 503 owner_window_locked с blocking[] (num_ctx requested/available/preferred), owner, request_chat и backend_rejections.",
+        "Legacy preflightNCtxReloadIfNeeded и реактивный handleNCtxReload отказывают (409) вместо reload чужой копии; владелец своей копии проходит штатный preflight."
+      ],
+      "outputs": ["owner_window_new_copy_loading", "owner_window_other_copy_available", "owner_window_locked", "blocking[]"],
+      "code": [
+        "internal/balancer/owner_window_preflight.go: interceptNonOwnerWindowReloadR910",
+        "internal/balancer/owner_window_preflight.go: ownerWindowMutationBlockedR910",
+        "internal/balancer/preflight_helper.go: runInferencePreflight",
+        "internal/balancer/nctx_reload_preflight.go: preflightNCtxReloadIfNeeded"
+      ],
+      "test": "internal/balancer/owner_window_preflight_r910_test.go:: TestR910_NonOwnerWindowReloadStartsNewCopy",
+      "doc": "§5.6",
+      "errors": ["owner_window_new_copy_loading", "owner_window_other_copy_available", "owner_window_locked"]
+    },
+    {
       "id": "capacity-operator",
       "stage": "capacity",
       "title": "R71/R501: операторский лимит важнее заявки узла",
@@ -365,9 +386,10 @@
       "detail": [
         "/api/v1/diag/summary отдаёт recent_model_requests — кольцо последних 32 записей на процесс.",
         "В записи есть requested (поля с present), reasoning.effective/source, identity и итог маршрутизации: backend, status, stage, duration_ms.",
-        "Запись создаётся на входе и обновляется на финише тем же request_id; при выключенной трассировке остаётся входной снимок. Тексты сообщений не сохраняются."
+        "Дополнительно: decision (owner_shape_reload, owner_window_new_copy_loading, preflight_reload…), load_origin, resolved, resolved_from и owner (чат-владелец копии).",
+        "Запись создаётся на входе и обновляется тем же request_id; decision/owner/resolved дописываются через updateModelRequestDiagR910Ctx даже при выключенной трассировке. Тексты сообщений не сохраняются."
       ],
-      "outputs": ["recent_model_requests", "recent_model_requests[].requested", "recent_model_requests[].identity"],
+      "outputs": ["recent_model_requests", "recent_model_requests[].requested", "recent_model_requests[].identity", "recent_model_requests[].decision", "recent_model_requests[].owner", "recent_model_requests[].resolved"],
       "code": [
         "internal/balancer/model_request_diag.go: ModelRequestDiagnosticsR910",
         "internal/api/diag_summary.go: diagSummaryPayloadR476"
@@ -437,7 +459,7 @@
       "stage": "diag",
       "title": "Границы этапа: что пока не сделано",
       "detail": [
-        "Владелец не меняет num_ctx, parallel и gpu_layers: окно ведёт preflight/R385, параллель — оператор. Non-owner window preflight не ограничен владением.",
+        "Владелец не меняет num_ctx/parallel/gpu_layers через owner-shape и не умеет уменьшать окно; рост окна — preflight/R385, параллель — оператор. Non-owner window preflight больше не reload-ит чужую копию: primary — новая копия или 503, legacy/reactive — конфликт.",
         "Shape-изменение идёт через обычный inference-запрос, без отдельного API; для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
         "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию и общего API смены shape нет. Записи владения не персистентны."
       ],
@@ -464,6 +486,8 @@
     { "from": "owner-claim", "to": "owner-reasoning", "label": "явный think" },
     { "from": "owner-reasoning", "to": "owner-inject", "label": "без явного сигнала" },
     { "from": "owner-claim", "to": "owner-shape", "label": "shape-поля" },
+    { "from": "owner-claim", "to": "owner-window", "label": "чужое окно" },
+    { "from": "owner-window", "to": "copy-queue", "label": "новая копия" },
     { "from": "owner-shape", "to": "limits", "label": "границы" },
     { "from": "policy-window", "to": "capacity-operator", "label": "ёмкость" },
     { "from": "manual-load", "to": "capacity-operator", "label": "оператор" },

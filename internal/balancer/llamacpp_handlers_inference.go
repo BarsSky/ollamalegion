@@ -217,6 +217,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		}
 		loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolved)
 		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+			lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 			logger.Get().Errorw("handleOpenAIChatCompletions: auto-load failed",
 				"backend", backendID, "model", model, "error", loadErr)
 			// R60.16: include Retry-After so clients (Cline/Roo/openai-python)
@@ -250,6 +251,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 			logger.Get().Infow(i18n.T("balancer.llamacpp_handlers_inference.r82_migrate_chat_completions_info"),
 				"backend", backendID, "model", model)
 		}
+		lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 	}
 
 	r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
@@ -593,6 +595,7 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 		}
 		loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolved)
 		if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+			lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 			logger.Get().Errorw("handleOpenAICompletion: auto-load failed",
 				"backend", backendID, "model", model, "error", loadErr)
 			// R60.16: include Retry-After so clients back off (see chat completions).
@@ -622,6 +625,7 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 			logger.Get().Infow(i18n.T("balancer.llamacpp_handlers_inference.r82_migrate_completion_info"),
 				"backend", backendID, "model", model)
 		}
+		lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 	}
 
 	r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
@@ -997,6 +1001,7 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolvedLoad)
 	if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+		lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 		// R60.41: downgraded to Info — это не "error" в обычном смысле, это
 		// просто "load стартовал async, клиенту надо подождать". Реальная
 		// ошибка была бы только если load полностью провалился (sync path,
@@ -1019,6 +1024,7 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 		logger.Get().Infow(i18n.T("balancer.llamacpp_handlers_inference.r82_migrate_chat_info"),
 			"backend", backendID, "model", model)
 	}
+	lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 
 	// Update LastKnownNCtx after model load.
 	if loadedNCtx := lr.proxy.getLoadedNCtxFromMetrics(backendID, model); loadedNCtx > 0 {
@@ -1203,6 +1209,7 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 	}
 	loadOpts.Spec = lr.proxy.ResolveRequestLoadSpec(model, bodyBuf, backendID, resolvedLoad)
 	if newBackend, loadErr := lr.ensureModelLoadedWithFailover(backendID, model, warmupOptions{NumCtx: loadOpts.NumCtx, GPULayers: loadOpts.GPULayers, Spec: loadOpts.Spec, Ctx: r.Context(), SessionKey: inferenceKeys.QueueKey}); loadErr != nil {
+		lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 		logger.Get().Errorw("handleGenerate: auto-load failed",
 			"backend", backendID, "model", model, "error", loadErr)
 		// R60.16: include Retry-After so clients back off (see chat completions).
@@ -1221,6 +1228,7 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 		logger.Get().Infow(i18n.T("balancer.llamacpp_handlers_inference.r82_migrate_generate_info"),
 			"backend", backendID, "model", model)
 	}
+	lr.proxy.decorateModelRequestDiagR910(r.Context(), backendID, model, loadOpts.Spec)
 
 	// Update LastKnownNCtx after model load.
 	if loadedNCtx := lr.proxy.getLoadedNCtxFromMetrics(backendID, model); loadedNCtx > 0 {

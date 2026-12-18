@@ -825,6 +825,20 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 			http.StatusNotFound
 	}
 
+	// R910: окно принадлежит другому чату — этот legacy-путь не имеет права
+	// перезагружать чужую копию. Возвращаем структурированный 409.
+	if owner, chat, blocked := p.ownerWindowMutationBlockedR910(ctx, backendID, modelName); blocked {
+		setModelRequestDiagOwnerR910(ctx, owner)
+		setModelRequestDiagDecisionR910(ctx, "owner_window_locked")
+		logger.Get().Warnw("R910: preflightNCtxReload отказан — окно принадлежит другому чату",
+			"backend", backendID, "model", modelName,
+			"owner_chat", owner.ChatID, "request_chat", chat.ID,
+			"requested_n_ctx", requestedNCtx, "loaded_n_ctx", loadedNCtx)
+		return bodyBuf, false,
+			ownerWindowLockedJSONR910(modelName, backendID, owner, chat, requestedNCtx, loadedNCtx),
+			http.StatusConflict
+	}
+
 	logger.Get().Infow("preflightNCtxReload: detected n_ctx mismatch, scheduling async reload",
 		"backend", backendID, "model", modelName,
 		"loaded_n_ctx", loadedNCtx,

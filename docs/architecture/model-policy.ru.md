@@ -257,6 +257,27 @@ JSON-объект, остальные поля и типы сохраняютс�
   заголовком `X-LB-Owner-Shape: ignored_current_unavailable`, а inference-запрос
   обслуживается как раньше.
 
+### 5.6. Чужое окно: новая копия вместо reload
+
+**Случай карты: «Окно принадлежит другому чату: новая копия вместо reload» (`owner-window`).**
+
+Если preflight собирается вырастить окно (`DecidePreflight` → reload), а
+владелец загруженной копии — другой чат, `interceptNonOwnerWindowReloadR910` не
+допускает reload этой копии. Если уже есть другая загруженная копия с нужным
+окном, клиент получает 503 `owner_window_other_copy_available` и повторяет
+запрос. Иначе балансер пытается поднять новую копию через R659
+(`maybeStartColdLoadR659`) с окном из решения; она принадлежит чату-инициатору.
+Клиент получает 503 `owner_window_new_copy_loading`; после готовности копии
+повторный запрос может выбрать её. Если новую копию поднять нельзя, возвращается
+503 `owner_window_locked` с `blocking[]` (num_ctx requested/available/preferred),
+`owner`, `request_chat` и `backend_rejections`.
+
+Legacy-путь `preflightNCtxReloadIfNeeded` при том же условии возвращает 409 с
+JSON `owner_window_locked`, не запуская reload. Реактивный `handleNCtxReload`
+после ошибки upstream тоже отказывает (409; для streaming — NDJSON). Владелец
+своей копии по-прежнему проходит штатный preflight/reload; уменьшение окна
+через owner-запрос не делается.
+
 ## 6. Ёмкость, копии и reclaim
 
 ### 6.1. R71/R501: операторский лимит
@@ -355,10 +376,16 @@ owner-аренды: копия, чей `LeaseUntil` ещё в будущем, н
 `batch_size`, `gpu_layers`, `kv_cache_type`, `flash_attn`, `use_mmap`,
 `advanced`, а также сырые `think`, `chat_template_kwargs`, `reasoning_effort`),
 `reasoning` (`effective`, `source`), `identity` и итог маршрутизации
-(`backend`, `status`, `stage`, `duration_ms`). У каждого поля есть `present`,
+(`backend`, `status`, `stage`, `duration_ms`). Дополнительно записываются
+`decision` (например, `owner_shape_reload`, `owner_window_new_copy_loading`,
+`preflight_reload`, `owner_shape_busy`), `load_origin`, `resolved` (финальные
+значения параметров), `resolved_from` (источник каждого параметра) и `owner`
+(чат-владелец копии). У каждого поля есть `present`,
 поэтому `false` и `0` отличимы от «не прислали». Запись создаётся на входе и
-обновляется на финише тем же `request_id`; при выключенной трассировке остаётся
-входной снимок. Текст сообщений не сохраняется.
+обновляется тем же `request_id`; `decision`, `owner` и `resolved` дописываются
+через `updateModelRequestDiagR910Ctx` даже при выключенной трассировке, а
+финальные `status`/`backend` без трассировки могут остаться пустыми. Текст
+сообщений не сохраняется.
 
 ### 7.2. model_ownership
 
@@ -399,10 +426,12 @@ owner-аренды: копия, чей `LeaseUntil` ещё в будущем, н
 
 **Случай карты: «Границы этапа: что пока не сделано» (`limits`).**
 
-- Владелец не меняет `num_ctx`, `parallel` и `gpu_layers` через этот путь:
-  окно по-прежнему ведёт preflight/R385, параллельность — оператор. Non-owner
-  window preflight не ограничен владением; это отдельный незакрытый случай
-  политики.
+- Владелец не меняет `num_ctx`, `parallel` и `gpu_layers` через owner-shape и не
+  умеет уменьшать окно: рост окна идёт штатным preflight/R385, параллельность —
+  оператор. Non-owner window preflight больше не перезагружает чужую копию:
+  primary-путь поднимает новую копию или возвращает структурированный 503,
+  legacy/reactive возвращают структурированный конфликт. Автоматического
+  подбора параметров под конкретную свободную копию по-прежнему нет.
 - Shape-изменение не создаёт отдельного API-эндпоинта и работает через обычный
   inference-запрос; для `flash_attn`/`use_mmap`/`advanced` текущее состояние
   должно быть известно воркеру (runtime config и `/api/models`).
@@ -434,8 +463,11 @@ owner-аренды: копия, чей `LeaseUntil` ещё в будущем, н
 - Ключевые Go-тесты: `internal/balancer/client_autoload_policy_r910_test.go`,
   `internal/balancer/chat_identity_r910_test.go`,
   `internal/balancer/model_request_diag_r910_test.go`,
+  `internal/balancer/model_request_diag_enrich_r910_test.go`,
   `internal/balancer/reasoning_request_r910_test.go`,
   `internal/balancer/owner_shape_params_r910_test.go`,
+  `internal/balancer/owner_window_preflight_r910_test.go`,
+  `internal/balancer/owner_window_legacy_r910_test.go`,
   `internal/balancer/reclaim_idle_r901_test.go`,
   `internal/balancer/cold_load_placement_r659_test.go`,
   `internal/balancer/model_copy_window_r118_test.go`.

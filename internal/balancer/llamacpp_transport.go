@@ -283,6 +283,14 @@ func (p *Proxy) applyPreflightOutcome(
 		// R901: preflight отказал (pinned-модель/занятый донор) — терминальный
 		// 409, не проваливаемся в ожидание reload/503.
 		if preflightStatus == http.StatusConflict {
+			// R910: owner-window отказ приходит готовым JSON с blocking[] —
+			// не заворачиваем его в обёртку pinned и не теряем структуру.
+			if trimmed := strings.TrimSpace(preflightMsg); strings.HasPrefix(trimmed, "{") && json.Valid([]byte(trimmed)) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_, _ = w.Write([]byte(trimmed))
+				return newBodyBuf, newTranslatedBody, true
+			}
 			writeNCtxJSONError(w, http.StatusConflict, preflightMsg, "pinned")
 			return newBodyBuf, newTranslatedBody, true
 		}

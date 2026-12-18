@@ -31,6 +31,12 @@ func (p *Proxy) preflightNCtxReloadIfNeededSync(
 		// Можно проксировать сразу (reload не нужен или ошибка до запуска reload).
 		return body, true, "", http.StatusOK, 0
 	}
+	if status != http.StatusServiceUnavailable {
+		// Терминальный отказ до запуска reload (409 owner/pinned/donor, 413
+		// infeasible, 404 model missing). Его нельзя выдавать за «reload
+		// запущен идёт»: иначе sync-путь ждал бы таймаут и терял тело/статус.
+		return body, false, msg, status, 0
+	}
 	// Reload запущен в фоне — ждём его завершения.
 	logger.Get().Infow("preflightNCtxReloadIfNeededSync: waiting for async reload to complete",
 		"backend", backendID, "model", modelName,

@@ -260,6 +260,27 @@ preserves it since R910).
   entry and `X-LB-Owner-Shape: ignored_current_unavailable`, and the inference
   request proceeds as before.
 
+### 5.6. Someone else's window: a new copy instead of reload
+
+**Map case: "The window belongs to another chat: a new copy instead of reload" (`owner-window`).**
+
+If preflight is about to grow the window (`DecidePreflight` -> reload) while the
+loaded copy belongs to another chat, `interceptNonOwnerWindowReloadR910` forbids
+reloading that copy. If another loaded copy already covers the required window, the
+client gets 503 `owner_window_other_copy_available` and repeats the request.
+Otherwise the balancer tries to start a new copy through R659
+(`maybeStartColdLoadR659`) with the window from the decision; that copy belongs to
+the initiating chat. The client gets 503 `owner_window_new_copy_loading`; once the
+copy is ready, a retry can select it. If no new copy can be started, it returns 503
+`owner_window_locked` with `blocking[]` (num_ctx requested/available/preferred),
+`owner`, `request_chat` and `backend_rejections`.
+
+The legacy path `preflightNCtxReloadIfNeeded` returns 409 with the
+`owner_window_locked` JSON under the same condition and does not reload. The
+reactive `handleNCtxReload` after an upstream error also refuses (409; NDJSON for
+streaming). The owner of the copy still passes regular preflight/reload; explicit
+window shrinking through an owner request is not done.
+
 ## 6. Capacity, copies and reclaim
 
 ### 6.1. R71/R501: operator limit
@@ -358,10 +379,15 @@ last 32 records. A record contains `requested` (fields `num_ctx`, `parallel`,
 `batch_size`, `gpu_layers`, `kv_cache_type`, `flash_attn`, `use_mmap`, `advanced`,
 plus raw `think`, `chat_template_kwargs`, `reasoning_effort`), `reasoning`
 (`effective`, `source`), `identity` and the routing result (`backend`, `status`,
-`stage`, `duration_ms`). Every field has `present`, so `false` and `0` differ from
-"not sent". The record is created at ingress and updated at finish with the same
-`request_id`; with tracing disabled the ingress snapshot remains. Message text is
-not stored.
+`stage`, `duration_ms`). Additionally it records `decision` (for example
+`owner_shape_reload`, `owner_window_new_copy_loading`, `preflight_reload`,
+`owner_shape_busy`), `load_origin`, `resolved` (final parameter values),
+`resolved_from` (parameter sources) and `owner` (the chat owning the copy). Every
+field has `present`, so `false` and `0` differ from "not sent". The record is
+created at ingress and updated under the same `request_id`; `decision`, `owner`
+and `resolved` are written through `updateModelRequestDiagR910Ctx` even when
+tracing is disabled, while final `status`/`backend` may be empty without tracing.
+Message text is not stored.
 
 ### 7.2. model_ownership
 
@@ -402,10 +428,13 @@ remains `backend`.
 
 **Map case: "Stage boundaries: what is not done yet" (`limits`).**
 
-- The owner cannot change `num_ctx`, `parallel` or `gpu_layers` through this path:
-  the window is still driven by preflight/R385, parallelism is operator-managed.
-  Non-owner window preflight is not restricted by ownership; this is a separate
-  open policy case.
+- The owner cannot change `num_ctx`, `parallel` or `gpu_layers` through owner-shape
+  and cannot shrink the window: window growth still goes through regular
+  preflight/R385, parallelism is operator-managed. Non-owner window preflight no
+  longer reloads another chat's copy: the primary path starts a new copy or returns
+  a structured 503, and the legacy/reactive paths return a structured conflict.
+  Automatic parameter selection for a particular free-slot copy still does not
+  exist.
 - The shape change has no dedicated API endpoint and works through a regular
   inference request; for `flash_attn`/`use_mmap`/`advanced` the worker must report
   the current state (runtime config and `/api/models`).
@@ -436,8 +465,11 @@ remains `backend`.
 - Key Go tests: `internal/balancer/client_autoload_policy_r910_test.go`,
   `internal/balancer/chat_identity_r910_test.go`,
   `internal/balancer/model_request_diag_r910_test.go`,
+  `internal/balancer/model_request_diag_enrich_r910_test.go`,
   `internal/balancer/reasoning_request_r910_test.go`,
   `internal/balancer/owner_shape_params_r910_test.go`,
+  `internal/balancer/owner_window_preflight_r910_test.go`,
+  `internal/balancer/owner_window_legacy_r910_test.go`,
   `internal/balancer/reclaim_idle_r901_test.go`,
   `internal/balancer/cold_load_placement_r659_test.go`,
   `internal/balancer/model_copy_window_r118_test.go`.

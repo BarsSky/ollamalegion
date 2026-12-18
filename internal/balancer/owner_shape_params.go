@@ -252,10 +252,14 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 		if w != nil {
 			w.Header().Set("X-LB-Owner-Shape", "ignored_current_unavailable")
 		}
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_skipped_unavailable")
 		return false
 	}
 	changes := ownerShapeChangesR910(cur, fields)
 	if changes.empty() {
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_unchanged")
 		return false
 	}
 	streams, active := p.ownerShapeBusyR910(backendID, modelName, owner.ChatKey, currentSessionID)
@@ -267,6 +271,8 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 				{"param": "other_active_sessions", "value": len(active), "preferred": 0},
 			}, 30,
 			"wait until other active sessions finish, then repeat the request with the same parameters")
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_busy")
 		return true
 	}
 	payload := map[string]interface{}{
@@ -284,6 +290,8 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 		writeOwnerShapeRefusalR910(w, http.StatusInternalServerError,
 			"owner_shape_payload", "could not encode parameter change",
 			backendID, modelName, changes.Names, nil, nil, 5, "retry the request")
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_reload_failed")
 		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), ownerShapeReloadTimeoutR910)
@@ -293,6 +301,8 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 	if err != nil {
 		writeOwnerShapeRefusalR910(w, http.StatusInternalServerError,
 			"owner_shape_request", err.Error(), backendID, modelName, changes.Names, nil, nil, 5, "retry the request")
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_reload_failed")
 		return true
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -304,6 +314,8 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 			active, []map[string]interface{}{
 				{"param": "model_params", "preferred": "retry after reload/load completes"},
 			}, 10, "the model reload could not be confirmed; repeat the request after a short wait")
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_reload_failed")
 		return true
 	}
 	defer resp.Body.Close()
@@ -317,6 +329,8 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 			backendID, modelName, changes.Names, nil, []map[string]interface{}{
 				{"param": "model_params", "preferred": "retry after the model reload completes"},
 			}, 5, "repeat the request after a short wait")
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_reload_pending")
 		return true
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -334,6 +348,8 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 			backendID, modelName, changes.Names, nil, []map[string]interface{}{
 				{"param": "model_params", "preferred": "wait for the model/worker to become available"},
 			}, 30, "worker body: "+truncateStringR910(string(respBody), 1024))
+		setModelRequestDiagOwnerR910(r.Context(), owner)
+		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_reload_failed")
 		return true
 	}
 	// Успех: фиксируем факт в ownership и обновляем кэш модели, чтобы
@@ -342,6 +358,8 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 	p.updateOwnerShapeMetricsR910(backendID, modelName, respBody)
 	logger.Get().Infow("R910: owner shape parameters applied",
 		"backend", backendID, "model", modelName, "params", changes.Names)
+	setModelRequestDiagOwnerR910(r.Context(), owner)
+	setModelRequestDiagDecisionR910(r.Context(), "owner_shape_reload")
 	return false
 }
 

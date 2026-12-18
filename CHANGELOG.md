@@ -177,10 +177,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.19 + cppworker r909.3, commit `158acc7a`/`b69e2417`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.20 + cppworker r909.3, commit `158acc7a`/`a618e839`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.19`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.19`/`b69e2417`.
+  `r909.20`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.20`/`a618e839`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -205,6 +205,10 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же
   (`sameNode=true`), клик по второй выбрал `cppworker-gpu-bundled-agent`
   (`active=1`, вкладок деталей 7), `pageErrors=[]`.
+- **Keyed hot-settings rows:** Playwright на `webui:r909.20` подтвердил
+  `#hotSettingsPanel[data-modern-hot-settings="1"]`, 31 keyed-строку и поле
+  ввода; после `SettingsRegistry.render()` узел первой строки и сама панель
+  остались теми же (`sameRow=true`, `samePanel=true`), `pageErrors=[]`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с

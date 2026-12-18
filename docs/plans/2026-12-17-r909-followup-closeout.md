@@ -93,9 +93,9 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.19` from commit `b69e2417`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.20` from commit `a618e839`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.19` / `b69e2417`. The stack carries R906.3 +
+  `/identity.json` reports `r909.20` / `a618e839`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced

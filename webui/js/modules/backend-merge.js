@@ -43,6 +43,36 @@
         return false;
     }
 
+    // R909: выбранные, но ещё не применённые роли — черновик формы. Храним в
+    // UIState по backendId; после F5 оператор не теряет начатую раскладку.
+    function initialRoleDraftR909() {
+        try {
+            if (globalThis.UIState && typeof globalThis.UIState.getJSON === 'function') {
+                var d = globalThis.UIState.getJSON('backendMerge.roleDraft', null);
+                if (d && typeof d === 'object' && !Array.isArray(d)) {
+                    var out = {};
+                    Object.keys(d).forEach(function (k) {
+                        if (typeof d[k] === 'string') out[k] = d[k];
+                    });
+                    return out;
+                }
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return {};
+    }
+
+    function persistRoleDraftR909() {
+        try {
+            if (!globalThis.UIState) return;
+            var has = state.roleDraft && Object.keys(state.roleDraft).length > 0;
+            if (has && typeof globalThis.UIState.setJSON === 'function') {
+                globalThis.UIState.setJSON('backendMerge.roleDraft', state.roleDraft);
+            } else if (!has && typeof globalThis.UIState.remove === 'function') {
+                globalThis.UIState.remove('backendMerge.roleDraft');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
     var state = {
         advancedOpen: initialAdvancedOpenR909(),
         lang: 'ru',
@@ -73,7 +103,7 @@
         // rolePending — изменения, которые сервер принял, но держит до конца
         // генерации (GET /api/v1/backends/roles/status): без их показа нажатие на
         // занятом узле выглядело бы как «не сработало».
-        roleDraft: {},
+        roleDraft: initialRoleDraftR909(),
         rolePending: [],
         roleApplyBusy: false,
         roleApplyHint: '',
@@ -353,6 +383,7 @@
             }
             st.roleApplyHint = bits.join(' · ');
             st.roleDraft = {};
+            persistRoleDraftR909();
             return refreshRolesStatusR770();
         }).then(function () {
             return loadBackends();
@@ -1023,6 +1054,7 @@
         var roleSelectPrefix = 'bmRoleSelect-';
         if (t.id && String(t.id).indexOf(roleSelectPrefix) === 0) {
             state.roleDraft[String(t.id).slice(roleSelectPrefix.length)] = String(t.value || '');
+            persistRoleDraftR909();
             // R862: черновик роли может поменять СПИСОК МАСТЕРОВ в карточке связок
             // (роль main — единственный кандидат). Приводим выбор мастера к нему,
             // иначе селект мастера показывал бы узел, которого в списке уже нет.

@@ -864,6 +864,15 @@ const backendList = {
             'нет обработчика раскрытия/сворачивания details');
     });
 
+    check('R909: черновик ролей сохраняется в UIState и очищается применением', function () {
+        assert.ok(MODULE_SRC.indexOf("getJSON('backendMerge.roleDraft'") >= 0,
+            'черновик ролей не читается из UIState');
+        assert.ok(MODULE_SRC.indexOf("setJSON('backendMerge.roleDraft'") >= 0,
+            'черновик ролей не сохраняется в UIState');
+        assert.ok(MODULE_SRC.indexOf('persistRoleDraftR909()') > 0,
+            'нет сохранения/очистки черновика ролей');
+    });
+
     // --- итог -------------------------------------------------------------
 
     console.log('\n' + passed + ' passed, ' + failures.length + ' failed');

@@ -113,6 +113,10 @@
   (поиск + модель) сохраняются в `UIState` (`reference.tab`,
   `reference.filters`) и восстанавливаются после F5. Тест:
   `ui-state-r909.test.js`.
+- R909 follow-up: черновик выбранных, но ещё не применённых ролей в окне
+  «Объединение бэкендов» сохраняется в `UIState`
+  (`backendMerge.roleDraft`), очищается после успешного «Применить». Тест:
+  `backend-merge-dom.test.js`.
 - R909 stage 3: черновики полей панели деталей GGUF сохраняются в `UIState`
   (`gguf.formDraft`) по `selectedBackendId`; изменённые поля переносятся через
   существующий restore-путь после F5. Успешное сохранение (`noteSaved`)

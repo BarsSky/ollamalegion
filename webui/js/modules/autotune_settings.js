@@ -202,6 +202,16 @@
     function renderPerModelList() {
         const list = document.getElementById('autotune-per-model-list');
         if (!list) return;
+        // R909 stage 3: keyed Preact-остров владеет строками и сохраняет выбор
+        // оператора; RefreshGuard нужен только legacy-fallback'у ниже.
+        if (window.ModernUI && window.ModernUI.autotune &&
+            typeof window.ModernUI.autotune.setSnapshot === 'function') {
+            if (typeof window.ModernUI.autotune.mount === 'function') {
+                window.ModernUI.autotune.mount(list);
+            }
+            window.ModernUI.autotune.setSnapshot(availableModels, currentConfig);
+            return;
+        }
         // R513 (2026-11-19): список — это `<select>` на каждую модель; его
         // пересборка закрывает выпадающий список и сбрасывает выбор, если
         // оператор как раз выбирает значение. Пока фокус внутри списка —

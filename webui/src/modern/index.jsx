@@ -24,6 +24,7 @@ import GgufBackendsList from './pages/gguf-backends-list.jsx';
 import HotSettingsPanel from './pages/hot-settings-panel.jsx';
 import GgufSettingsForm from './pages/gguf-settings-form.jsx';
 import CppProfilesList from './pages/cpp-profiles-list.jsx';
+import AutotunePerModelList from './pages/autotune-per-model-list.jsx';
 import { createLogsStore } from './stores/logs-store.js';
 import { createBackendsStore } from './stores/backends-store.js';
 import { createModelsStore } from './stores/models-store.js';
@@ -31,6 +32,7 @@ import { createGgufBackendsStore } from './stores/gguf-backends-store.js';
 import { createSettingsRegistryStore } from './stores/settings-registry-store.js';
 import { createGgufSettingsFormStore } from './stores/gguf-settings-form-store.js';
 import { createCppProfilesStore } from './stores/cpp-profiles-store.js';
+import { createAutotuneStore } from './stores/autotune-store.js';
 
 const PAGES = {
     queue: {
@@ -79,6 +81,9 @@ const ggufSettingsFormStore = createGgufSettingsFormStore();
 
 // Per-model профили в Settings/GGUF: контейнер пересоздаётся вместе с панелью.
 const cppProfilesStore = createCppProfilesStore();
+
+// AutoTune: keyed-список per-model override; данные/сохранение — в legacy.
+const autotuneStore = createAutotuneStore();
 
 let booted = false;
 
@@ -164,6 +169,17 @@ function mountCppProfilesList(container) {
     return true;
 }
 
+function mountAutotuneList(container) {
+    const root = (container && container.nodeType === 1)
+        ? container : document.getElementById('autotune-per-model-list');
+    if (!root) return false;
+    if (root.dataset.modernAutotune === '1') return true;
+    root.dataset.modernAutotune = '1';
+    root.innerHTML = '';
+    render(<AutotunePerModelList store={autotuneStore} />, root);
+    return true;
+}
+
 function boot() {
     if (booted) return;
     booted = true;
@@ -179,6 +195,8 @@ function boot() {
     if (settingsForm) mountGgufSettingsForm(settingsForm);
     const profiles = document.getElementById('cppProfilesList');
     if (profiles) mountCppProfilesList(profiles);
+    const autotune = document.getElementById('autotune-per-model-list');
+    if (autotune) mountAutotuneList(autotune);
 }
 
 function initAutoBridge() {
@@ -271,6 +289,11 @@ window.ModernUI = {
         mount: function (container) { return mountCppProfilesList(container); },
         setModels: function (models) { cppProfilesStore.setModels(models); },
         getModels: function () { return cppProfilesStore.getModels(); },
+    },
+    autotune: {
+        mount: function (container) { return mountAutotuneList(container); },
+        setSnapshot: function (models, config) { autotuneStore.setSnapshot(models, config); },
+        getSnapshot: function () { return autotuneStore.getSnapshot(); },
     },
 };
 

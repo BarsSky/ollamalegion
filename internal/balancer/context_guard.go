@@ -376,6 +376,17 @@ func checkContextGuardR765(sessionKey, model, path string, body []byte, acceptTu
 				verdict.AcceptedBy = "agent_tools_r864"
 				return verdict
 			}
+			// R909: предыдущий ответ модели был пустым (Qwen4/Cline вернул
+			// length без content). Клиент добавил свой assistant-текст при
+			// повторе/nudge — сверять и защищать здесь нечего. Без этой ветки
+			// каждый nudge получал 409 assistant_modified и до воркера не доходил.
+			if entry.AssistantLen == 0 && strings.TrimSpace(hist.LastAssistant.Content) != "" {
+				logger.Get().Warnw("R909: предыдущий ответ модели пуст — клиент дописал assistant при повторе, обслуживаем без 409",
+					"model", model, "path", path, "detail", verdict.Detail)
+				verdict.Refuse = false
+				verdict.AcceptedBy = "empty_assistant_r909"
+				return verdict
+			}
 			return refuseIfStrictR765(verdict, acceptTurnID, entry)
 		}
 	}

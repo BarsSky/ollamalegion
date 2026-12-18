@@ -472,6 +472,58 @@ func finalContentForStructuredR867(
 	return finalContentR867(content, parsed, streamContent, streamedBytes, hiddenBytes)
 }
 
+// recoveredEmptyParseR909 - восстановленный результат пустого структурного
+// разбора (R909).
+type recoveredEmptyParseR909 struct {
+	reasoningOut   string
+	outputForParse string
+	toolCalls      []openAIToolCall
+	hasReasoning   bool
+	fromReasoning  bool
+}
+
+// recoverEmptyParseR909 - пустой структурный разбор при непустом сыром выводе.
+//
+// ЗАЧЕМ. Qwen4 через Cline: PEG вернул пустые content/reasoning/tool_calls,
+// хотя llama.cpp сгенерировал 157-617 токенов. Ход закрывался done_reason=length
+// без ответа, и Cline запускал три nudge-повтора. Сырой вывод нельзя терять:
+// prompt-aware разбор отделяет размышления от видимого текста, а вызовы
+// инструментов восстанавливаются прежним текстовым парсером.
+//
+// ВАЖНО. Без закрывающего reasoning-маркера весь вывод - размышления, а не
+// content: именно это отличает SplitReasoningContentFromPrompt от legacy-пути.
+func recoverEmptyParseR909(prompt, fullOutput string, thinkOverride *bool, tools []openAITool) recoveredEmptyParseR909 {
+	var out recoveredEmptyParseR909
+	if strings.TrimSpace(fullOutput) == "" {
+		return out
+	}
+	reasoning, visible, hasReasoning := SplitReasoningContentFromPrompt(prompt, fullOutput)
+	out.hasReasoning = hasReasoning
+	if hasReasoning {
+		if toolsThinkingEchoR470(thinkOverride) {
+			out.reasoningOut = reasoning
+		}
+		out.outputForParse = visible
+	} else {
+		out.outputForParse = fullOutput
+	}
+	if len(tools) > 0 {
+		out.toolCalls = parseToolCallsForRequest(out.outputForParse, tools)
+		if len(out.toolCalls) == 0 && hasReasoning && strings.TrimSpace(reasoning) != "" {
+			if calls := parseToolCallsForRequest(reasoning, tools); len(calls) > 0 {
+				out.toolCalls = calls
+				out.fromReasoning = true
+			}
+		}
+	}
+	if len(out.toolCalls) > 0 {
+		if at := toolCallMarkupStartR429(out.outputForParse); at >= 0 {
+			out.outputForParse = out.outputForParse[:at]
+		}
+	}
+	return out
+}
+
 // chatParseSummaryFieldsR867 - поля структурного разбора для сводки хода.
 //
 // Пишутся ВСЕГДА (в том числе нули на фолбэке): по ним в архиве диагностики

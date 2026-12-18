@@ -117,6 +117,30 @@ func toolsShouldRetryWithoutThinkingR406(nPredict, generatedTokens int, fullOutp
 	return toolsBudgetExhaustedR394(nPredict, generatedTokens)
 }
 
+// toolsShouldRetryWithoutThinkingR783R909 — R909: аварийный повтор без
+// размышлений на tools-пути по общему правилу R783.
+//
+// ЗАЧЕМ. R406 требовал исчерпанного n_predict или reasoningBudget. Qwen4 через
+// Cline закончил ход EOG внутри размышлений после 157-617 токенов, не отдав ни
+// видимого ответа, ни tool_call. Клиент получил done_reason=length, запустил
+// три nudge-повтора и упал с «maximum output token limit». Общее правило R783
+// уже умеет отличать такой вывод (reasoningAteAnswerR783); здесь оно
+// применяется к tools-ходу, но только пока клиенту не ушло видимого текста.
+func toolsShouldRetryWithoutThinkingR783R909(prompt, fullOutput, visible, promptNoThink string,
+	contentStreamed bool, toolCalls int,
+) bool {
+	if contentStreamed || toolCalls > 0 {
+		return false
+	}
+	if strings.TrimSpace(promptNoThink) == "" || strings.TrimSpace(visible) != "" {
+		return false
+	}
+	if !reasoningFallbackWithoutThinkingR783() {
+		return false
+	}
+	return reasoningAteAnswerR783(prompt, fullOutput)
+}
+
 // reasoningBudgetTokensR493 — лимит токенов на размышления из конфига воркера
 // (0 = без лимита). Один читатель, чтобы «сколько разрешено думать» не
 // разъехалось между поверхностями.

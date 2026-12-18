@@ -246,6 +246,37 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// и по ней бюджет всегда выглядел бы исчерпанным.
 	budgetTokens := generatedTokens
 
+	// R909: Qwen4 через Cline - структурный парсер может вернуть пустые
+	// content/reasoning/tool_calls при непустом сыром выводе. Восстанавливаем
+	// вывод до решения о повторе, иначе ход уходит клиенту как пустой length.
+	applyEmptyParseRecoveryR909 := func() {
+		if !run.parseActive || len(toolCalls) > 0 || contentStreamed ||
+			strings.TrimSpace(reasoningOut) != "" ||
+			strings.TrimSpace(cleanFinalContent(outputForParse)) != "" ||
+			strings.TrimSpace(fullOutput) == "" {
+			return
+		}
+		rec := recoverEmptyParseR909(prompt, fullOutput, thinkOverride, tools)
+		if !rec.hasReasoning && len(rec.toolCalls) == 0 && strings.TrimSpace(cleanFinalContent(rec.outputForParse)) == "" {
+			return
+		}
+		reasoningOut = rec.reasoningOut
+		outputForParse = rec.outputForParse
+		toolCalls = rec.toolCalls
+		hasReasoning = rec.hasReasoning
+		toolCallsFromReasoning = rec.fromReasoning
+		logger.Get().Infow("writeChatStreamResponseWithTools: пустой структурный разбор восстановлен по сырому выводу (R909)",
+			"request_id", getRequestID(r),
+			"model", modelName,
+			"reasoning_len", len(reasoningOut),
+			"content_len", len(cleanFinalContent(outputForParse)),
+			"tool_calls", len(toolCalls))
+		recordWorkerEventR483(r, "/api/chat", "chat_parse_empty_recovered",
+			fmt.Sprintf("reasoning_len=%d content_len=%d tool_calls=%d",
+				len(reasoningOut), len(cleanFinalContent(outputForParse)), len(toolCalls)))
+	}
+	applyEmptyParseRecoveryR909()
+
 	// R83/v59 (2026-10-01) + R110 (2026-10-13): повтор генерации, когда видимого
 	// ответа не получилось.
 	//
@@ -336,6 +367,9 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		}
 	}
 
+	// R909: повтор R188 мог снова получить пустой структурный разбор.
+	applyEmptyParseRecoveryR909()
+
 	// R406 (2026-11-03): АВАРИЙНЫЙ ПОВТОР БЕЗ РАЗМЫШЛЕНИЙ.
 	//
 	// ЖИВОЙ ДЕФЕКТ (Cline): клиент задаёт max_tokens (4096), модель тратит весь
@@ -355,12 +389,19 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// R527: повтора ещё не было — блок ниже единственный вход в него, поэтому
 	// retried=false. Переменная-флаг удалена: присваивание после повтора ни на что
 	// не влияло (ineffassign), и она не переживала свою же область чтения.
-	if toolsShouldRetryWithoutThinkingR406(params.NPredict, generatedTokens, fullOutput,
+	retryWithoutThinking := toolsShouldRetryWithoutThinkingR406(params.NPredict, generatedTokens, fullOutput,
 		cleanFinalContent(outputForParse), promptNoThink, contentStreamed, len(toolCalls), false,
-		PromptOpensReasoning(prompt), reasoningBudgetTokensR493()) {
+		PromptOpensReasoning(prompt), reasoningBudgetTokensR493())
+	retryReason := "reasoning_budget_or_output_limit"
+	if !retryWithoutThinking {
+		retryWithoutThinking = toolsShouldRetryWithoutThinkingR783R909(prompt, fullOutput,
+			cleanFinalContent(outputForParse), promptNoThink, contentStreamed, len(toolCalls))
+		retryReason = "reasoning_ate_visible_answer"
+	}
+	if retryWithoutThinking {
 
 		attempt1Tokens := generatedTokens
-		logger.Get().Warnw("writeChatStreamResponseWithTools: reasoning exhausted the output budget — retrying with thinking disabled (R406)",
+		logger.Get().Warnw("writeChatStreamResponseWithTools: visible answer is missing after reasoning — retrying with thinking disabled (R406)",
 			"request_id", getRequestID(r),
 			"model", modelName, "path", "/api/chat",
 			"n_predict", params.NPredict,
@@ -371,7 +412,10 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			"content_streamed", contentStreamed,
 			"tool_calls", len(toolCalls),
 			"prompt_opens_reasoning", PromptOpensReasoning(prompt),
-			"reasoning_budget", reasoningBudgetTokensR493())
+			"reasoning_budget", reasoningBudgetTokensR493(),
+			// R909: повтор не только по исчерпанному бюджету: Qwen4 закончил
+			// ход внутри размышлений, не отдав ни ответа, ни вызова.
+			"retry_reason", retryReason)
 		outputBuf.Reset()
 		emittedLen = 0
 		toolsHold = false
@@ -409,6 +453,9 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 				"visible_len", len(cleanFinalContent(outputForParse)))
 		}
 	}
+
+	// R909: повтор без thinking тоже мог вернуть пустой структурный разбор.
+	applyEmptyParseRecoveryR909()
 
 	// R247 (2026-10-26), этап A+F плана: STRICT-аргументы.
 	//
@@ -451,6 +498,9 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			}
 		}
 	}
+
+	// R909: после strict-повтора разбор мог снова оказаться пустым.
+	applyEmptyParseRecoveryR909()
 
 	// R404: выпустить хвост, который парсер thinking удерживал (возможный
 	// неполный маркер). Без этого последние символы размышлений терялись бы:
@@ -799,10 +849,22 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			reason := toolsTerminalReasonR394(fullOutput, outputForParse, prompt,
 				len(toolCalls), params.NPredict, budgetTokens)
 			logger.Get().Warnw(i18n.T("cppworker.handlers_chat.tools_empty_after_prefix"),
-				"model", modelName, "emitted_len", emittedLen, "raw_len", len(fullOutput),
+				"request_id", getRequestID(r),
+				"model", modelName, "path", "/api/chat", "emitted_len", emittedLen, "raw_len", len(fullOutput),
 				"n_predict", params.NPredict, "generated_tokens", generatedTokens,
 				"visible_len", len(strings.TrimSpace(cleanFinalContent(outputForParse))),
 				"reasoning_chars", reasoningCharsRawR394(fullOutput),
+				"streamed_content_bytes", streamedBytes,
+				"thinking_streamed", thinkingStreamed,
+				"any_streamed", anyStreamed,
+				"chat_parse", run.parseActive,
+				"chat_parse_content_bytes", run.parseContentLen,
+				"chat_parse_reasoning_bytes", run.parseReasonLen,
+				"chat_parse_tool_calls", run.parseCalls,
+				"chat_parse_emitted_bytes", run.parseEmitted,
+				"chat_parse_suppressed", run.parseSuppressed,
+				"chat_parse_error", run.parseErr,
+				"chat_parse_fallback", run.parseFallback,
 				"done_reason", reason)
 			doneChunk := map[string]interface{}{
 				"model":       modelName,

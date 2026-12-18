@@ -122,6 +122,14 @@ func (c workerCapacity) reclaimableVRAMMBFor(modelName string) int64 {
 // запросов, которые можно выгрузить, чтобы тяжёлая модель не уходила в RAM.
 // Возвращает кандидатов по убыванию освобождаемой VRAM.
 func (p *Proxy) reclaimableIdleModelsR901(cap workerCapacity, target string) []workerModelCapacity {
+	return p.reclaimableIdleModelsForBackendR910(cap, target, "")
+}
+
+// reclaimableIdleModelsForBackendR910 — то же, но с учётом бэкенда и аренды
+// владельца. R910: модель, у которой ещё жив owner-lease, не вытесняем даже при
+// нулевых active_queries: чат может продолжать работу, а его активность могла
+// быть только что. После истечения аренды копия снова обычный idle-кандидат.
+func (p *Proxy) reclaimableIdleModelsForBackendR910(cap workerCapacity, target, backendID string) []workerModelCapacity {
 	out := make([]workerModelCapacity, 0)
 	for _, m := range cap.Models {
 		state := strings.ToLower(strings.TrimSpace(m.State))
@@ -138,6 +146,11 @@ func (p *Proxy) reclaimableIdleModelsR901(cap workerCapacity, target string) []w
 		if p != nil {
 			if _, pinned := p.GetPinnedModelProfile(m.Name); pinned {
 				continue
+			}
+			if backendID != "" {
+				if owner, ok := p.ModelOwnershipR910(backendID, m.Name); ok && owner.LeaseUntil.After(time.Now()) {
+					continue
+				}
 			}
 		}
 		if m.SizeVRAM == 0 && m.VRAMUsage == 0 {

@@ -11,7 +11,7 @@
     { "id": "identity", "title": "2. Идентичность чата", "hint": "кто владеет загрузкой" },
     { "id": "policy", "title": "3. Политика загрузки", "hint": "окно на слот, parallel, batched" },
     { "id": "manual", "title": "4. Ручная загрузка", "hint": "профиль и оператор" },
-    { "id": "ownership", "title": "5. Владение и reasoning", "hint": "claim, аренда, think" },
+    { "id": "ownership", "title": "5. Владение, reasoning и параметры", "hint": "claim, аренда, think, shape-reload" },
     { "id": "capacity", "title": "6. Ёмкость и копии", "hint": "R71/R501, очередь, reclaim" },
     { "id": "diag", "title": "7. Диагностика и границы", "hint": "факты и что ещё не сделано" }
   ],
@@ -190,9 +190,9 @@
       "detail": [
         "modelOwnershipLeaseR910 — дефолт 30 минут, не env. claim выставляет LeaseUntil.",
         "touchOwnerForChatModelR910 и touchModelOwnershipIfOwnedR910 продлевают аренду при запросах владельца и подтверждении загруженной копии; явный reasoning владельца тоже продлевает.",
-        "Истёкшая аренда пока только наблюдаема: выгрузка, reclaim, вытеснение и выбор копии её не используют. ReleaseModelOwnershipR910 не вызывается ручной выгрузкой."
+        "Активная аренда защищает копию от idle-reclaim (reclaimableIdleModelsForBackendR910); успешная ручная/idle-выгрузка снимает запись владельца. Вытеснения и приоритета выбора по аренде по-прежнему нет."
       ],
-      "outputs": ["lastSeenAt", "leaseUntil = now + 30 минут"],
+      "outputs": ["lastSeenAt", "leaseUntil = now + 30 минут", "защита от idle-reclaim"],
       "code": [
         "internal/balancer/model_ownership.go: modelOwnershipLeaseR910",
         "internal/balancer/model_ownership.go: touchOwnerForChatModelR910",
@@ -238,6 +238,28 @@
       "test": "internal/balancer/reasoning_request_r910_test.go:: TestR910_OwnerReasoningPersistsAndInjects",
       "doc": "§5.4",
       "errors": []
+    },
+    {
+      "id": "owner-shape",
+      "stage": "ownership",
+      "title": "Владелец меняет batch/KV/flash/mmap/advanced",
+      "detail": [
+        "applyOwnerShapeParamsR910 вызывается после preflight и применяет только отличия batch_size, kv_cache_type, flash_attn, use_mmap, advanced.",
+        "Текущие значения читаются из runtime config воркера (batch/KV/flash/mmap/batched/окно) и /api/models (advanced); равные поля не перезагружают модель.",
+        "Изменение разрешено только владельцу и только при отсутствии чужих активных сессий/стримов; иначе возвращается структурированный 409 owner_shape_busy с blocking[] и preferred.",
+        "Reload идёт синхронно (wait=true), сохраняет enableBatchedParallel и не трогает parallel/num_ctx/gpu_layers; после успеха обновляются кэш модели и shapeChangedAt/shapeParams владельца.",
+        "Если runtime config недоступен, изменение пропускается (лог + X-LB-Owner-Shape), inference-запрос продолжается."
+      ],
+      "outputs": ["owner_shape_busy 409", "batchSize/kvCacheType/flashAttn/useMmap/advanced", "shapeChangedAt", "shapeParams"],
+      "code": [
+        "internal/balancer/owner_shape_params.go: applyOwnerShapeParamsR910",
+        "internal/balancer/owner_shape_params.go: ownerShapeChangesR910",
+        "internal/balancer/owner_shape_params.go: currentOwnerShapeR910",
+        "internal/balancer/llamacpp_handlers_inference.go: handleOpenAIChatCompletions"
+      ],
+      "test": "internal/balancer/owner_shape_params_r910_test.go:: TestR910_OwnerShapeAppliesDiffAndReloadsOnce",
+      "doc": "§5.5",
+      "errors": ["owner_shape_busy", "owner_shape_reload_failed"]
     },
     {
       "id": "capacity-operator",
@@ -303,9 +325,10 @@
       "detail": [
         "startColdLoadR659 проверяет loadedCopyCoversWindowR910: при уже загруженной копии с подходящим окном вторая загрузка не запускается даже для занятой копии.",
         "Заявка остаётся в очереди и обслуживается тем, что освободится раньше. R876b поднимает модель, только если её нет нигде.",
-        "Предохранители R659: breaker, дедупликация 120 секунд и запрет неподходящего окна."
+        "Предохранители R659: breaker, дедупликация 120 секунд и запрет неподходящего окна.",
+        "При таймауте ожидания 503 содержит backend_rejections и blocking[] (param/requested/available/preferred/reason); те же поля есть у preflight 413 и context-growth 503."
       ],
-      "outputs": ["заявка в очереди", "POST /load второй копии не отправлен"],
+      "outputs": ["заявка в очереди", "POST /load второй копии не отправлен", "blocking[]"],
       "code": [
         "internal/balancer/cold_load_placement.go: startColdLoadR659",
         "internal/balancer/model_copy_window.go: loadedCopyCoversWindowR910"
@@ -322,14 +345,15 @@
       "detail": [
         "reclaimIdleModelsForLoadR901 срабатывает перед загрузкой, когда свободной VRAM меньше размера модели.",
         "Кандидаты: loaded, не target, ActiveQueries известно и равно 0, не pinned, размер известен. Выгрузка по убыванию VRAM через /api/models/unload с пересчётом ёмкости.",
-        "Владелец и аренда не учитываются; pinned/active/unknown-копии не трогаются."
+        "R910: активная owner-аренда (LeaseUntil в будущем) защищает копию от выгрузки; после истечения аренды копия снова кандидат. Успешная выгрузка снимает запись владельца.",
+        "Pinned/active/unknown-копии не трогаются; reclaimed-модели выгружаются через /api/models/unload."
       ],
       "outputs": ["освобождённая VRAM", "маркер R901"],
       "code": [
         "internal/balancer/reclaim_idle.go: reclaimIdleModelsForLoadR901",
-        "internal/balancer/load_fit.go: reclaimableIdleModelsR901"
+        "internal/balancer/load_fit.go: reclaimableIdleModelsForBackendR910"
       ],
-      "test": "internal/balancer/reclaim_idle_r901_test.go:: TestR901_ReclaimableIdleModels",
+      "test": "internal/balancer/reclaim_idle_r901_test.go:: TestR910_ReclaimProtectsActiveOwnerLease",
       "logs": ["R901: idle-модель выгружена ради VRAM новой модели"],
       "doc": "§6.5",
       "errors": []
@@ -358,10 +382,10 @@
       "title": "model_ownership: кто владеет копией и до когда",
       "detail": [
         "/api/v1/diag/summary отдаёт model_ownership — стабильно отсортированный список записей backend|model.",
-        "Поля: backendId, model, chatId, chatKey, chatSource, clientKey, clientSource, since, lastSeenAt, leaseUntil, reasoningOverride, reasoningSource, reasoningUpdatedAt.",
-        "Записи живут в памяти, не переживают рестарт и не удаляются ручной выгрузкой; сверяйте с фактически загруженной моделью."
+        "Поля: backendId, model, chatId, chatKey, chatSource, clientKey, clientSource, since, lastSeenAt, leaseUntil, reasoningOverride, reasoningSource, reasoningUpdatedAt, shapeChangedAt, shapeParams.",
+        "Записи живут в памяти и не переживают рестарт; успешная выгрузка (ручная или idle-reclaim) снимает запись. Claim до асинхронной загрузки может остаться после её провала."
       ],
-      "outputs": ["model_ownership", "leaseUntil", "reasoningOverride"],
+      "outputs": ["model_ownership", "leaseUntil", "reasoningOverride", "shapeChangedAt", "shapeParams"],
       "code": [
         "internal/balancer/model_ownership.go: ModelOwnershipsR910",
         "internal/balancer/model_ownership.go: modelOwnershipR910"
@@ -413,9 +437,9 @@
       "stage": "diag",
       "title": "Границы этапа: что пока не сделано",
       "detail": [
-        "Аренда владельца только наблюдаема: нет вытеснения, reclaim или приоритета выбора по владельцу и сроку. Ручная выгрузка не вызывает ReleaseModelOwnershipR910.",
-        "Владелец меняет только reasoning. Shape/load-параметры не хранятся в записи владельца, не подмешиваются и не имеют API мутации.",
-        "Структурированного отказа по блокирующим параметрам (HTTP-отказ с именем параметра) нет. Записи владения не персистентны; claim до асинхронной загрузки может остаться после провала."
+        "Владелец не меняет num_ctx, parallel и gpu_layers: окно ведёт preflight/R385, параллель — оператор. Non-owner window preflight не ограничен владением.",
+        "Shape-изменение идёт через обычный inference-запрос, без отдельного API; для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
+        "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию и общего API смены shape нет. Записи владения не персистентны."
       ],
       "outputs": ["ограничения этапа"],
       "code": [
@@ -439,6 +463,8 @@
     { "from": "owner-claim", "to": "owner-lease", "label": "leaseUntil" },
     { "from": "owner-claim", "to": "owner-reasoning", "label": "явный think" },
     { "from": "owner-reasoning", "to": "owner-inject", "label": "без явного сигнала" },
+    { "from": "owner-claim", "to": "owner-shape", "label": "shape-поля" },
+    { "from": "owner-shape", "to": "limits", "label": "границы" },
     { "from": "policy-window", "to": "capacity-operator", "label": "ёмкость" },
     { "from": "manual-load", "to": "capacity-operator", "label": "оператор" },
     { "from": "capacity-operator", "to": "capacity-unknown", "label": "нет слотов" },

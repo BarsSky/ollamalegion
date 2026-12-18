@@ -493,9 +493,16 @@ func makePreflightRejectWithSuggestion(state *NCtxBackendState, required int, re
 	if suggestion == "" {
 		suggestion = "Increase the client's context window request, or raise contextLengthMax/LB_NCTX_RELOAD_MAX_N_CTX; a model profile's contextLength is only the initial-load hint"
 	}
+	preferred := state.CurrentNCtx
+	if state.physicalCeiling() > 0 && (preferred == 0 || required > state.physicalCeiling()) {
+		preferred = state.physicalCeiling()
+	}
+	blocking := windowBlockingParamR910(required, state.CurrentNCtx, preferred)
+	blocking.BackendID = state.BackendID
 	body := map[string]interface{}{
 		"error":                 "preflight: prompt + n_predict exceeds n_ctx for this backend",
 		"reason":                reason,
+		"blocking":              []blockingParamR910{blocking},
 		"required_n_ctx":        required,
 		"current_n_ctx":         state.CurrentNCtx,
 		"model_max_context":     state.ModelMaxContext,

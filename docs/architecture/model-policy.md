@@ -189,9 +189,12 @@ sets `LeaseUntil`, and `touchOwnerForChatModelR910` and
 confirmation of a loaded copy. Explicit reasoning by the owner also extends the
 lease.
 
-An expired lease is currently observable only: it does not trigger an unload,
-reclaim or eviction and is not part of copy selection. `ReleaseModelOwnershipR910`
-exists, but manual unload handlers do not call it.
+The lease already participates in idle reclaim: `reclaimableIdleModelsForBackendR910`
+does not evict a copy whose `LeaseUntil` is still in the future, even with zero
+active queries. After expiry the copy is a normal reclaim candidate again. A
+successful unload through `executeLlamaCppUnload` and an idle unload remove the
+ownership record (`ReleaseModelOwnershipR910`). The lease still is not a separate
+evictor and gives no copy-selection priority.
 
 ### 5.3. Explicit reasoning and OpenAI aliases
 
@@ -226,6 +229,36 @@ Injection is enabled only for `/api/chat` and `/v1/chat/completions`;
 object, other fields and types are preserved, key order is not guaranteed. The
 hooks sit after `ensureModelLoadedOnBackend`, so the owner is already fixed for
 the first request.
+
+### 5.5. Owner shape parameters through reload
+
+**Map case: "The owner changes batch/KV/flash/mmap/advanced" (`owner-shape`).**
+
+`applyOwnerShapeParamsR910` runs after preflight and applies only differences in
+`batch_size`, `kv_cache_type`, `flash_attn`, `use_mmap` and `advanced`. Values come
+from `ExtractRequestLoadParams` (Ollama `options.*` or the OpenAI root). Current
+state is read from `GET /api/v1/cppworker/config/runtime` (batch/KV/flash/mmap/
+batched/window), while `advanced` comes from `/api/models` metrics (the poller
+preserves it since R910).
+
+- Only the chat whose `ChatKey` matches the backend+model owner may change fields.
+  Explicit shape fields from a non-owner are ignored and its request runs as before.
+- Before reload the code checks `activeStreamsOnModel` and other recent sessions on
+  the copy; the current session and the same chat are not considered foreign. If
+  busy, it returns a structured 409 `owner_shape_busy` with `blocking[]`
+  (`active_streams`, `other_active_sessions`, preferred=0) and the session list.
+- The change set is minimal: equal fields are not sent. The reload body carries
+  `name`, `force=true`, changed fields and the preserved `enableBatchedParallel`;
+  `parallel`, `num_ctx` and `gpu_layers` are not sent. `advanced` is merged with the
+  current value (only supplied fields change).
+- Reload is synchronous: `POST /api/models/reload?wait=true&waitTimeoutSec=300`.
+  On success the model cache is refreshed from the response
+  (`updateOwnerShapeMetricsR910`) and the ownership record gets `shapeChangedAt` and
+  `shapeParams`. A worker error returns a structured refusal with `blocking[]` and
+  `preferred`; 202 means "reload is still running" (503 + Retry-After). If current
+  parameters cannot be read (no runtime config), the change is skipped with a log
+  entry and `X-LB-Owner-Shape: ignored_current_unavailable`, and the inference
+  request proceeds as before.
 
 ## 6. Capacity, copies and reclaim
 
@@ -292,6 +325,13 @@ loads a missing model if it is absent everywhere. The previous R659 safeguards
 remain: a breaker after a failed load, 120 second deduplication and refusing to
 load an unsuitable window.
 
+When the slot wait still times out, the 503 response (`writeAdmissionUnavailable`)
+carries `backend_rejections` and a separate `blocking[]`: for each reason —
+`param`, `requested`, `available`, `preferred`, `backend_id`, `reason`. For the
+window the preferred value is the ready copy's window; for VRAM/disk/RAM it is the
+required threshold; for slots it is 0 active queries. The same fields were added to
+the preflight 413 refusal and to the context-growth 503.
+
 ### 6.5. Idle reclaim
 
 **Map case: "Idle reclaim: unpinned copies without active requests" (`idle-reclaim`).**
@@ -299,10 +339,13 @@ load an unsuitable window.
 `reclaimIdleModelsForLoadR901` runs before a new load when free VRAM is less than
 the model size. Only loaded unpinned models whose `ActiveQueries` is known and
 equals 0, whose size is known and whose name differs from the target are
-candidates. They are unloaded in descending order of freed VRAM through
-`/api/models/unload`; capacity is recalculated after each unload. Pinned, active
-and unknown-occupancy copies are untouched. Reclaim uses a planning snapshot with
-allowed last-known data and does not look at the owner or the lease.
+candidates. R910 adds active owner-lease protection: a copy whose `LeaseUntil` is
+still in the future is not evicted even with zero queries. After the lease expires
+it becomes a candidate again. A successful unload removes the ownership record
+(`ReleaseModelOwnershipR910`). Candidates are unloaded in descending order of freed
+VRAM through `/api/models/unload`; capacity is recalculated after each unload.
+Pinned, active and unknown-occupancy copies are untouched. Reclaim uses a planning
+snapshot with allowed last-known data.
 
 ## 7. Diagnostics
 
@@ -327,9 +370,11 @@ not stored.
 `/api/v1/diag/summary` returns `model_ownership`, a stably sorted list of
 `backend|model` records: `backendId`, `model`, `chatId`, `chatKey`, `chatSource`,
 `clientKey`, `clientSource`, `since`, `lastSeenAt`, `leaseUntil`,
-`reasoningOverride`, `reasoningSource`, `reasoningUpdatedAt`. Records live in
-memory, do not survive a restart and are not removed on manual unload; the
-consumer must compare them with the actually loaded model.
+`reasoningOverride`, `reasoningSource`, `reasoningUpdatedAt`, `shapeChangedAt`,
+`shapeParams`. A successful unload (manual or idle reclaim) removes the record; a
+claim made before an asynchronous load may remain after its failure. Records live
+in memory and do not survive a restart; the consumer must compare them with the
+actually loaded model.
 
 ### 7.3. sessions and chat fields
 
@@ -357,21 +402,23 @@ remains `backend`.
 
 **Map case: "Stage boundaries: what is not done yet" (`limits`).**
 
-- The owner lease is observable only: there is no eviction, reclaim or copy
-  selection priority based on the owner or lease expiry. Manual unload does not
-  call `ReleaseModelOwnershipR910`.
-- The owner can change reasoning only. Shape and load parameters (`num_ctx`,
-  `parallel`, `batch`, `gpu_layers`, KV, `flash_attn`, `use_mmap`, `advanced`) are
-  not stored in the ownership record, are not injected and have no mutation API;
-  an explicit request still sets them for a new load by the general rules.
-- There is no structured refusal for blocking parameters (for example, an HTTP
-  refusal naming the parameter and the owner); the existing window and memory-fit
-  checks apply.
-- Ownership records are not persistent and are not removed on manual unload; a
-  claim is created before an asynchronous load and may remain after its failure. A
-  manually or preloaded copy gets no owner until a chat reloads it.
-- When the conversation changes without `sessionID` reuse (R252), a new chat key
-  is produced and the previous owner is not carried over.
+- The owner cannot change `num_ctx`, `parallel` or `gpu_layers` through this path:
+  the window is still driven by preflight/R385, parallelism is operator-managed.
+  Non-owner window preflight is not restricted by ownership; this is a separate
+  open policy case.
+- The shape change has no dedicated API endpoint and works through a regular
+  inference request; for `flash_attn`/`use_mmap`/`advanced` the worker must report
+  the current state (runtime config and `/api/models`).
+- The lease participates only in idle reclaim, not in eviction or copy-selection
+  priority; ownership records are non-persistent, do not survive restart and may
+  remain after a failed asynchronous load.
+- A structured `blocking[]` exists for owner-shape (`owner_shape_busy` and reload
+  errors), for preflight/context-growth windows and for slot-wait responses
+  (`backend_rejections` + blocking). There is still no automatic parameter selection
+  for a particular free-slot copy and no general shape-mutation API.
+- A manually or preloaded copy gets no owner until a chat reloads it; when the
+  conversation changes without `sessionID` reuse (R252), a new key is produced and
+  the owner is not carried over.
 - Owner-default is a boolean `think` only; the effort level is not stored. It does
   not apply to `/api/generate` and `/v1/completions`; an explicit client signal
   always wins.
@@ -390,6 +437,8 @@ remains `backend`.
   `internal/balancer/chat_identity_r910_test.go`,
   `internal/balancer/model_request_diag_r910_test.go`,
   `internal/balancer/reasoning_request_r910_test.go`,
+  `internal/balancer/owner_shape_params_r910_test.go`,
+  `internal/balancer/reclaim_idle_r901_test.go`,
   `internal/balancer/cold_load_placement_r659_test.go`,
   `internal/balancer/model_copy_window_r118_test.go`.
 - Running the map: `node webui/tests/scheme-model-policy-r910.test.js`; nearby

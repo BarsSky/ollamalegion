@@ -280,6 +280,12 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		bodyBuf = nb
 		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
 	}
+	// R910: владелец может изменить shape-параметры загруженной копии
+	// (batch/kv/flash/mmap/advanced) через тот же запрос. Не-владелец поля
+	// игнорирует; занятая модель даёт структурированный 409.
+	if lr.proxy.applyOwnerShapeParamsR910(w, r, backendID, model, inferenceKeys.SessionID, bodyBuf) {
+		return
+	}
 
 	resolved := lr.proxy.ApplyCppCtxHeader(r, model, bodyBuf, backendID)
 	if resolved.Value > 0 {
@@ -619,6 +625,9 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 	}
 
 	r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
+	if lr.proxy.applyOwnerShapeParamsR910(w, r, backendID, model, inferenceKeys.SessionID, bodyBuf) {
+		return
+	}
 
 	resolved := lr.proxy.ApplyCppCtxHeader(r, model, bodyBuf, backendID)
 	if resolved.Value > 0 {
@@ -1025,6 +1034,9 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 		bodyBuf = nb
 		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
 	}
+	if lr.proxy.applyOwnerShapeParamsR910(w, r, backendID, model, inferenceKeys.SessionID, bodyBuf) {
+		return
+	}
 
 	resolved := lr.proxy.ApplyCppCtxHeader(r, model, bodyBuf, backendID)
 	if resolved.Value > 0 {
@@ -1215,6 +1227,9 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 		lr.proxy.nctxReload.SetLastKnownNCtx(backendID, loadedNCtx)
 		logger.Get().Debugw("handleGenerate: updated LastKnownNCtx",
 			"backend", backendID, "model", model, "loaded_n_ctx", loadedNCtx)
+	}
+	if lr.proxy.applyOwnerShapeParamsR910(w, r, backendID, model, inferenceKeys.SessionID, bodyBuf) {
+		return
 	}
 
 	resolved := lr.proxy.ApplyCppCtxHeader(r, model, bodyBuf, backendID)

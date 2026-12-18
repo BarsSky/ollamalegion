@@ -143,15 +143,15 @@ type LlamaCppMetrics struct {
 	// 0 = unknown (cppworker didn't report — pre-Round 37 build).
 	// Used by preflight resolveModelMaxContext v2 for auto-relax when
 	// profile is conservative.
-	MaxFeasibleContext int             `json:"maxFeasibleContext"`
-	GGUFMaxContext     int             `json:"ggufMaxContext"`
+	MaxFeasibleContext int `json:"maxFeasibleContext"`
+	GGUFMaxContext     int `json:"ggufMaxContext"`
 	// R872: различение «нет числа» / «не влезает» / «частичная раскладка»
 	// на верхнем уровне (fallback, когда per-model записи ещё нет).
-	MaxFeasibleExactContext int  `json:"maxFeasibleExactContext,omitempty"`
-	FeasiblePartialOnly     bool `json:"feasiblePartialOnly,omitempty"`
-	FeasibleKnown           bool `json:"feasibleKnown,omitempty"`
-	FeasibleDoesNotFit      bool `json:"feasibleDoesNotFit,omitempty"`
-	LoadedModels       []LlamaCppModel `json:"loadedModels"`
+	MaxFeasibleExactContext int             `json:"maxFeasibleExactContext,omitempty"`
+	FeasiblePartialOnly     bool            `json:"feasiblePartialOnly,omitempty"`
+	FeasibleKnown           bool            `json:"feasibleKnown,omitempty"`
+	FeasibleDoesNotFit      bool            `json:"feasibleDoesNotFit,omitempty"`
+	LoadedModels            []LlamaCppModel `json:"loadedModels"`
 	// LoadingModels — модели, которые сейчас в процессе загрузки (State="loading").
 	// Заполняется из cppworker /api/models/load/progress (либо из notifyModelLoaded callback).
 	// Используется UI (монитор, вкладка бэкендов, GGUF-таб) для отображения
@@ -275,6 +275,10 @@ type LlamaCppModel struct {
 	KvCacheType   string `json:"kvCacheType,omitempty"`
 	FlashAttnType int    `json:"flashAttnType,omitempty"` // -1=auto, 0=off, 1=on
 	UseMmap       bool   `json:"useMmap,omitempty"`
+	// R910: фактически запрошенные advanced-параметры загруженной копии
+	// (из advanced в /api/models). Без них владелец не мог сравнить текущее
+	// состояние с явным запросом и неясно было, нужна ли перезагрузка.
+	Advanced *LlamaAdvanced `json:"advanced,omitempty"`
 	// === Round 37 (2026-08-18): per-model feasible/GGUF max context ===
 	// Заполняется из enriched /api/models per-model `feasible_max_context` /
 	// `gguf_max_context` (см. cmd/cppworker/handlers_model.go Round 37 changes).

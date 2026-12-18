@@ -276,8 +276,11 @@ type Proxy struct {
 	loadProvenance map[string]loadProvenanceRecord
 
 	// R910: владение загруженной моделью — чат, который инициировал загрузку.
-	// Ключ backendID|model (как у loadProvenance). Под p.mu.
-	modelOwners map[string]modelOwnershipR910
+	// Ключ backendID|model. Свой mutex (modelOwnersMu), а не p.mu: владение
+	// читается/пишется на каждом запросе, а p.mu уже вложенно читается в
+	// backendRejectionsR460, и лишний writer там давал RLock-дедлок.
+	modelOwners   map[string]modelOwnershipR910
+	modelOwnersMu sync.RWMutex
 
 	// lbAutoLoadAsync — R60.33 (2026-09-10): если true, auto-load
 	// запускается в goroutine и balancer сразу возвращает 503+Retry-After

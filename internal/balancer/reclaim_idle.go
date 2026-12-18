@@ -75,7 +75,7 @@ func (p *Proxy) reclaimIdleModelsForLoadR901(backendID, modelName string, b *typ
 	if vramFree >= needMB {
 		return
 	}
-	candidates := p.reclaimableIdleModelsR901(cap, modelName)
+	candidates := p.reclaimableIdleModelsForBackendR910(cap, modelName, backendID)
 	for _, m := range candidates {
 		if vramFree >= needMB {
 			break
@@ -89,6 +89,10 @@ func (p *Proxy) reclaimIdleModelsForLoadR901(backendID, modelName string, b *typ
 				"backend", backendID, "target", modelName, "victim", m.Name, "error", err)
 			continue
 		}
+		// R910: явная выгрузка снимает владение (аренда больше не указывает на
+		// существующую копию). При reload той же модели этого не делаем — владелец
+		// остаётся тем же чатом.
+		p.ReleaseModelOwnershipR910(backendID, m.Name)
 		// Пересчитываем только после успешного unload: воркер мог вернуть 409
 		// (активные запросы) или 404 (уже выгружена).
 		if c2, err := p.capacityPlanForReclaimR902(backendID, modelName); err == nil {

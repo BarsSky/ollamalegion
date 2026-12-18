@@ -429,6 +429,8 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			KvCacheType   string `json:"kv_cache_type,kvCacheType,omitempty"`
 			FlashAttnType int    `json:"flash_attn_type,flashAttnType,omitempty"`
 			UseMmap       bool   `json:"use_mmap,useMmap,omitempty"`
+			// R910: текущие advanced-параметры для owner-сравнения.
+			Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 			// R45 (2026-08-19): per-model feasible + GGUF max context for 3-tier
 			// resolution in preflight_helper.go. cppworker has reported these
 			// per-model since Round 37 (2026-08-18). The poller used to copy
@@ -609,6 +611,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			KvCacheType:   m.KvCacheType,
 			FlashAttnType: m.FlashAttnType,
 			UseMmap:       m.UseMmap,
+			Advanced:      m.Advanced,
 			// R45 (2026-08-19): wire per-model feasible + GGUF max into the
 			// LoadedModels entry so preflight_helper.collectPreflightState can
 			// prefer per-model values over top-level (see preflight_helper.go

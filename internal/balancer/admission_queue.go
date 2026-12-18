@@ -942,8 +942,10 @@ func writeAdmissionUnavailable(
 	if len(opts) > 0 && opts[0].Need > 0 {
 		mv = &backendRejectionMoveR480{Need: opts[0].Need, NeedSource: opts[0].NeedSource}
 	}
+	var blocking []blockingParamR910
 	if proxy != nil {
 		rejections := proxy.backendRejectionsR460(model, "", mv)
+		blocking = blockingParamsFromRejectionsR910(rejections)
 		if len(rejections) > 0 {
 			payload["backend_rejections"] = rejections
 			payload["backend_rejections_hint"] = "each entry explains why that backend could not take the request " +
@@ -967,6 +969,12 @@ func writeAdmissionUnavailable(
 			"need_source": mv.NeedSource,
 			"hint":        "R459/R480: копия с известным окном меньше нужного не берёт живую сессию (осознанное правило)",
 		}
+		if len(blocking) == 0 {
+			blocking = append(blocking, windowBlockingParamR910(mv.Need, 0, 0))
+		}
+	}
+	if len(blocking) > 0 {
+		payload["blocking"] = blocking
 	}
 	writeJSON(w, http.StatusServiceUnavailable, payload)
 }

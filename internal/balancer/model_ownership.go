@@ -41,6 +41,10 @@ type modelOwnershipR910 struct {
 	ReasoningOverride  *bool     `json:"reasoningOverride,omitempty"`
 	ReasoningSource    string    `json:"reasoningSource,omitempty"`
 	ReasoningUpdatedAt time.Time `json:"reasoningUpdatedAt,omitempty"`
+	// R910: последнее применённое владельцем изменение shape-параметров
+	// (batch/kv/flash/mmap/advanced). Для диагностики «кто и что менял».
+	ShapeChangedAt time.Time `json:"shapeChangedAt,omitempty"`
+	ShapeParams    []string  `json:"shapeParams,omitempty"`
 }
 
 func modelOwnershipKeyR910(backendID, modelName string) string {
@@ -55,7 +59,7 @@ func (p *Proxy) claimModelOwnershipR910(backendID, modelName string, chat ChatId
 	}
 	now := time.Now()
 	key := modelOwnershipKeyR910(backendID, modelName)
-	p.mu.Lock()
+	p.modelOwnersMu.Lock()
 	if p.modelOwners == nil {
 		p.modelOwners = make(map[string]modelOwnershipR910, 8)
 	}
@@ -81,7 +85,7 @@ func (p *Proxy) claimModelOwnershipR910(backendID, modelName string, chat ChatId
 		rec.ReasoningUpdatedAt = old.ReasoningUpdatedAt
 	}
 	p.modelOwners[key] = rec
-	p.mu.Unlock()
+	p.modelOwnersMu.Unlock()
 }
 
 // touchOwnerForChatModelR910 — обновить аренду, если этот чат уже владеет
@@ -92,7 +96,7 @@ func (p *Proxy) touchOwnerForChatModelR910(chatKey, modelName string) {
 		return
 	}
 	now := time.Now()
-	p.mu.Lock()
+	p.modelOwnersMu.Lock()
 	for key, rec := range p.modelOwners {
 		if rec.ChatKey != chatKey || !strings.EqualFold(strings.TrimSpace(rec.Model), strings.TrimSpace(modelName)) {
 			continue
@@ -101,7 +105,7 @@ func (p *Proxy) touchOwnerForChatModelR910(chatKey, modelName string) {
 		rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 		p.modelOwners[key] = rec
 	}
-	p.mu.Unlock()
+	p.modelOwnersMu.Unlock()
 }
 
 // touchModelOwnershipIfOwnedR910 — точечное обновление для (backend, model)
@@ -112,13 +116,13 @@ func (p *Proxy) touchModelOwnershipIfOwnedR910(backendID, modelName, chatKey str
 	}
 	now := time.Now()
 	key := modelOwnershipKeyR910(backendID, modelName)
-	p.mu.Lock()
+	p.modelOwnersMu.Lock()
 	if rec, ok := p.modelOwners[key]; ok && rec.ChatKey == chatKey {
 		rec.LastSeenAt = now
 		rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 		p.modelOwners[key] = rec
 	}
-	p.mu.Unlock()
+	p.modelOwnersMu.Unlock()
 }
 
 // ModelOwnershipR910 — текущий владелец копии (backend, model).
@@ -127,9 +131,9 @@ func (p *Proxy) ModelOwnershipR910(backendID, modelName string) (modelOwnershipR
 		return modelOwnershipR910{}, false
 	}
 	key := modelOwnershipKeyR910(backendID, modelName)
-	p.mu.RLock()
+	p.modelOwnersMu.RLock()
 	rec, ok := p.modelOwners[key]
-	p.mu.RUnlock()
+	p.modelOwnersMu.RUnlock()
 	return rec, ok
 }
 
@@ -140,12 +144,12 @@ func (p *Proxy) ModelOwnershipsR910() []modelOwnershipR910 {
 	if p == nil {
 		return nil
 	}
-	p.mu.RLock()
+	p.modelOwnersMu.RLock()
 	out := make([]modelOwnershipR910, 0, len(p.modelOwners))
 	for _, rec := range p.modelOwners {
 		out = append(out, rec)
 	}
-	p.mu.RUnlock()
+	p.modelOwnersMu.RUnlock()
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].BackendID == out[j].BackendID {
 			return out[i].Model < out[j].Model
@@ -163,10 +167,10 @@ func (p *Proxy) setModelOwnershipReasoningR910(backendID, modelName, chatKey str
 	}
 	key := modelOwnershipKeyR910(backendID, modelName)
 	now := time.Now()
-	p.mu.Lock()
+	p.modelOwnersMu.Lock()
 	rec, ok := p.modelOwners[key]
 	if !ok || rec.ChatKey != chatKey {
-		p.mu.Unlock()
+		p.modelOwnersMu.Unlock()
 		return false
 	}
 	v := enabled
@@ -176,7 +180,7 @@ func (p *Proxy) setModelOwnershipReasoningR910(backendID, modelName, chatKey str
 	rec.LastSeenAt = now
 	rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 	p.modelOwners[key] = rec
-	p.mu.Unlock()
+	p.modelOwnersMu.Unlock()
 	return true
 }
 
@@ -186,9 +190,9 @@ func (p *Proxy) ReleaseModelOwnershipR910(backendID, modelName string) bool {
 		return false
 	}
 	key := modelOwnershipKeyR910(backendID, modelName)
-	p.mu.Lock()
+	p.modelOwnersMu.Lock()
 	_, ok := p.modelOwners[key]
 	delete(p.modelOwners, key)
-	p.mu.Unlock()
+	p.modelOwnersMu.Unlock()
 	return ok
 }

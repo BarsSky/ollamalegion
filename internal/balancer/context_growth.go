@@ -83,7 +83,10 @@ func writeContextGrowthDeferred(w http.ResponseWriter, model string, needed, loa
 			"loadedWindowTokens": loadedPerSeq,
 			"activeStreams":      activeStreams,
 			"reloadPending":      reloadPending,
-			"hint":               "raise the model context window (WebUI → model card) or shorten the history",
+			"blocking": []blockingParamR910{
+				windowBlockingParamR910(needed, loadedPerSeq, loadedPerSeq),
+			},
+			"hint": "raise the model context window (WebUI → model card) or shorten the history",
 		},
 	})
 }

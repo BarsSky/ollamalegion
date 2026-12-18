@@ -623,6 +623,10 @@ func (mm *ModelManager) executeLlamaCppUnload(host string, port int, backendID s
 			if mmgr := mm.proxy.GetMetricsManager(); mmgr != nil {
 				mmgr.UpdateLlamaCppModelUnloaded(backendID, req.ModelName)
 			}
+			// R910: ручная/API-выгрузка снимает владельца. Reload той же модели
+			// этим путём не идёт (у него отдельный handler), поэтому аренда чата
+			// при обычной смене параметров сохраняется.
+			mm.proxy.ReleaseModelOwnershipR910(backendID, req.ModelName)
 		}
 		return &ModelOpResult{
 			Success:   true,

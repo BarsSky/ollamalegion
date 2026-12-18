@@ -86,10 +86,12 @@ func TestR910_NativeSurfaceUsesOnlyThink(t *testing.T) {
 	p := &Proxy{config: &types.LoadBalancerConfig{}}
 	chatKey := "chat:native-1"
 	p.claimModelOwnershipR910("bk", "m", ChatIdentityR910{ID: "chat-1", Key: chatKey})
+	p.modelOwnersMu.Lock()
 	rec := p.modelOwners[modelOwnershipKeyR910("bk", "m")]
 	off := false
 	rec.ReasoningOverride = &off
 	p.modelOwners[modelOwnershipKeyR910("bk", "m")] = rec
+	p.modelOwnersMu.Unlock()
 
 	body := []byte(`{"model":"m","messages":[],"reasoning_effort":"high"}`)
 	req := requestWithChat(t, "/api/chat", string(body), chatKey)

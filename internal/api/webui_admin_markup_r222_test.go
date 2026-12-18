@@ -44,7 +44,9 @@ func TestR222_StaticAdminControlsAreMarked(t *testing.T) {
 // перерисовки списка моделей разметка ролей снова теряется.
 func TestR222_DynamicAdminControlsAreMarked(t *testing.T) {
 	files := []string{
-		"../../webui/js/modules/gguf-renderer-detail-render.js",
+		// R628/R909: loaded- и disk-кнопки моделей (включая unload) перенесены
+		// из renderer'а в gguf-detail-models.js; в renderer'е динамических
+		// admin-кнопок больше нет, поэтому требовать маркер в нём бессмысленно.
 		"../../webui/js/modules/gguf-detail-models.js",
 		"../../webui/js/modules/gguf-detail-params.js",
 		"../../webui/js/modules/renderers.js",

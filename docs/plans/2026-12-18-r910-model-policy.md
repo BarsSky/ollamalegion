@@ -27,6 +27,10 @@
   `gguf-detail-settings.js` (1499) — ниже порога 1500 непустых строк; вынесены
   `proxy_interceptors.go`, `llamacpp_backend_helpers_autoload.go` и общие
   render-helper'ы `reference-page-helpers.js` (коммит `7df3061a`).
+  R909 follow-up: после loaded-панели `gguf-renderer-detail-render.js` вырос до
+  1695 строк, и полный Go-набор поймал новый giant-файл; отрисовка
+  loading/loaded-карточек перенесена в фабрику `gguf-detail-models.js`.
+  Сейчас 1485/1343 непустых строк соответственно; R628-страж снова зелёный.
 - Qwen/Cline: PEG-парсер переведён на text-mode без special-маркеров, batched-
   декодирование сохраняет special-токены; крэш-регрессия в C++. Образ
   `cppworker:gpu-r910.7`.
@@ -63,16 +67,23 @@
   получает те же значения. Hardware/runtime env оставлен, граница описана в §8.
   Pre-existing gap C-моста (`rope_freq_base/scale`, `rope_scaling_factor`,
   `rms_norm_eps` не прокидываются) зафиксирован отдельно и в этот шаг не входит.
-- [ ] Финальные полные ворота, сборка, схема/документация.
+- [ ] Финальные полные ворота, сборка, схема/документация. Текущее состояние
+  проверено (см. §3), но ворота нужно повторить после закрытия оставшегося R909-
+  долга (snapshot/restore-модули и legacy-заслоны).
 
 ## 3. Проверено
 
-- `go test -tags llama_stub ./...` — зелёный после R628 (`7df3061a`), включая
-  `./tests`.
-- `node scripts/run-webui-tests.js --quiet` — 212/212.
+- `go test -tags llama_stub ./...` — зелёный после R628 и переноса loaded-
+  панели, включая `./tests` (R628-страж, R222-страж admin-кнопок).
+- `scripts/run-checks.ps1` — 6 Go-пакетов, 100 JS-наборов, CUDA-арки self-test,
+  i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные.
+- `node scripts/run-webui-tests.js --quiet` — 214/214.
 - `i18n-scan`: 469/471 (бюджет); `verify-doc-pairs` / `verify-docs-complete` —
   без новых проблем (известные baseline-долги отфильтрованы); assets,
-  WebUI i18n keys и docs claims — зелёные.
+  WebUI i18n keys, docs claims и IIFE-export guard — зелёные.
+- `node scripts/build-webui-modern.js` — бандл пересобран; `verify:webui-modern`
+  и `verify:webui-detail` — зелёные. `go build -tags llama_stub ./...` — OK
+  (нативная сборка C-моста без llama.h в окружении не запускалась).
 - Живые R910-проверки: shape-API (400/409), `model-owners.json` (загрузка и
   release в контейнере `r910.13`); Edge browser-check Monitor/root без
   pageErrors, shape-модалка содержит 6 полей; `verify:webui-modern` зелёный.

@@ -179,8 +179,13 @@ global.CppWorkerParams = { applyProfileWithProgress: function (name) { applyWith
     fs.readFileSync(path.join(__dirname, 'gguf-detail-settings.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-detail-params.js'), 'utf8');
     // R909 follow-up: card markup moved into renderLocalModelCardParts; the
     // legacy renderModelsPane now assembles the same parts.
+    const modelsSrc = fs.readFileSync(path.join(__dirname, 'gguf-detail-models.js'), 'utf8');
     const diskPane = src.slice(src.indexOf('function renderLocalModelCardParts'), src.indexOf('function renderModelsPane'));
-    const loadedPane = src.slice(src.indexOf('function renderLoadedModelCardParts'), src.indexOf('function renderLoadedModernData'));
+    // R628: loaded-карточка уехала в gguf-detail-models.js; режем по её
+    // исходнику, иначе indexOf находил wrapper renderLoadedModernData в renderer.
+    const loadedPane = modelsSrc.slice(
+        modelsSrc.indexOf('function renderLoadedModelCardParts'),
+        modelsSrc.indexOf('function renderLoadedModernData'));
     check('редактор есть в списке моделей на диске (пункт 6)',
         diskPane.indexOf('renderModelParamsEditor') !== -1 && diskPane.indexOf('data-model-acc') !== -1);
     check('редактор есть в карточке загруженной модели (пункт 5)',

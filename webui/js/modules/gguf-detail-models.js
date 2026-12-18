@@ -26,6 +26,12 @@
         var unloadingElapsedMs = ctx.unloadingElapsedMs;
         var unloadingItemFor = ctx.unloadingItemFor;
         var renderModelParamsEditor = ctx.renderModelParamsEditor;
+        // R628/R909: loaded-карточки, loading/unloading-состояния и live-редактор
+        // параметров перенесены сюда из renderer'а; зависимости приходят из ctx.
+        var lookupRuntimeModel = ctx.lookupRuntimeModel;
+        var renderUnloadingCard = ctx.renderUnloadingCard;
+        var donorContributionHtml = ctx.donorContributionHtml;
+        var loadedParamsFor = ctx.loadedParamsFor;
         // R674 (2026-11-21): ВТОРАЯ ПОЛОВИНА фикса. R672 добавил эти два ключа в
         // литерал вызывающего (gguf-renderer-detail-render.js:485-486), но фабрика
         // их не читала — тело продолжало видеть bare-имена, и таб «Модели» падал на
@@ -1144,9 +1150,236 @@
         return flags;
     }
 
+    function renderLoadingCard(lm) {
+        // R395: у ошибки время уже не идёт — растущий счётчик выглядел как
+        // бесконечная загрузка (жалоба: счётчик висит после загрузки модели).
+        const isError = lm.state === 'error';
+        const startedAt = lm.loadingStartedAt ? new Date(lm.loadingStartedAt).getTime() : Date.now();
+        const elapsedMs = (lm.elapsedMs && lm.elapsedMs > 0) ? lm.elapsedMs : (Date.now() - startedAt);
+        const elapsedSec = Math.max(0, Math.floor(elapsedMs / 1000));
+        const elapsedLabel = elapsedSec < 60
+            ? elapsedSec + 's'
+            : Math.floor(elapsedSec / 60) + 'm ' + (elapsedSec % 60) + 's';
+        let stateIcon, stateColor, stateText;
+        if (isError) {
+            stateIcon = 'fa-times-circle';
+            stateColor = 'var(--danger, #d9534f)';
+            stateText = (_('gguf.load_error_short') || 'Load error');
+        } else {
+            stateIcon = 'fa-spinner fa-spin';
+            stateColor = 'var(--accent, #4a9eff)';
+            stateText = (_('gguf.loading_indicator') || 'Loading');
+        }
+        return '<div class="gguf-loaded-model-item gguf-loaded-model-loading" style="border-left:3px solid ' + stateColor + ';">' +
+            '<div class="gguf-loaded-model-name">' +
+                '<i class="fas ' + stateIcon + '" style="color:' + stateColor + ';margin-right:6px;"></i>' +
+                Utils.escapeHtml(lm.name) +
+            '</div>' +
+            '<div class="gguf-loaded-model-info">' +
+                '<span style="color:' + stateColor + ';">' + stateText + '</span>' +
+                (isError ? '' : '<span style="margin-left:12px;">' + (_('gguf.elapsed') || 'Elapsed') + ': ' + elapsedLabel + '</span>') +
+            '</div>' +
+            (lm.error ? '<div class="gguf-loaded-model-info" style="color:var(--danger,#d9534f);font-size:var(--font-size-xs);">' +
+                '<i class="fas fa-exclamation-triangle"></i> ' + Utils.escapeHtml(lm.error) +
+            '</div>' : '') +
+        '</div>';
+    }
+
+    // renderLoadedModelCardParts — R909 follow-up: загруженная карточка
+    // раскладывается на body (всё до <details>) и стабильный редактор. Modern
+    // shell рендерит body в display:contents-обёртке, чтобы сохранить flex-
+    // раскладку .gguf-loaded-model-item, а редактор держит в постоянном host.
+    function renderLoadedModelCardParts(m) {
+        const unloadingArr = (state.selectedBackendId && state.unloadingModels && state.unloadingModels[state.selectedBackendId]) || [];
+        const name = m.model || m.name || m.path || '-';
+        // Ищем runtime-параметры (n_ctx, gpu_layers) этой модели.
+        // Ключ ищем по имени или по path, потому что cppworker может вернуть
+        // «gemma-4.gguf» а loadedModels — «gemma-4» (без расширения).
+        //
+        // R66d (2026-09-23): добавлен поиск без расширения .gguf и по basename,
+        // потому что карта runtimeModels приходит из
+        // /api/v1/cppworker/config/runtime с ключом m.name (без .gguf), а
+        // список загруженных моделей балансера может содержать имя файла.
+        const rt = lookupRuntimeModel(state.runtimeModels, name, m.path);
+        // R83/v67: contextLength — поле, которое реально отдаёт балансер в
+        // loadedModels (раньше здесь были только ctxSize/contextSize, поэтому
+        // в строке состояния показывался прочерк «ctx_size: -»).
+        const ctx = m.ctxSize || m.contextSize || m.contextLength || (rt && rt.context_size) || '-';
+        const vram = m.vramBytes ? formatFileSize(m.vramBytes) : (m.vramUsage ? m.vramUsage + ' MB' : '-');
+        // Runtime-блок (показываем рядом с default если rt есть).
+        // Поля из cppworker: context_size, gpu_layers, batch_size, flash_attn_type,
+        // gguf_context_length, n_layers, n_embd, state.
+        let rtHtml = '';
+        if (rt) {
+            const rtCtx = rt.context_size || 0;
+            const rtGpu = (rt.gpu_layers !== undefined) ? rt.gpu_layers : null;
+            const rtLayers = rt.n_layers || 0;
+            const meta = [];
+            // R83/v67 (2026-10-02): ctx/gpu_layers/batch/flash_attn/layers/mmap
+            // переехали в строку флагов (buildLoadedFlags) — раньше они были
+            // здесь, но без kv-cache, параллельности и reasoning, и по строке
+            // нельзя было понять, применились ли настройки модели.
+            if (rt.gguf_context_length && rt.gguf_context_length !== rtCtx) {
+                meta.push('<span title="Max n_ctx per GGUF metadata">gguf_max=' + Utils.escapeHtml(String(rt.gguf_context_length)) + '</span>');
+            }
+            // R66d: CPU-offload — прямая причина «модель работает медленно,
+            // хотя VRAM свободна». cppworker в auto-режиме (gpu_layers=-2)
+            // сам уменьшает число слоёв на GPU, если не хватает VRAM под
+            // KV-cache. В UI это было не видно: показывались только
+            // запрошенные/default-значения, поэтому пользователь не понимал,
+            // почему генерация медленная.
+            let offloadBadge = '';
+            if (rtGpu !== null && rtGpu !== undefined && rtLayers > 0) {
+                if (rtGpu === 0) {
+                    offloadBadge = '<span class="badge" style="background:rgba(217,83,79,0.2);color:#ff7b76;margin-left:6px;" ' +
+                        'title="' + Utils.escapeHtml(_('gguf.cpu_only_title') || 'Модель загружена целиком на CPU (gpu_layers=0) — генерация будет очень медленной') + '">' +
+                        (Utils.escapeHtml(_('gguf.cpu_only') || 'CPU only')) + '</span>';
+                } else if (rtGpu > 0 && rtGpu < rtLayers) {
+                    offloadBadge = '<span class="badge" style="background:rgba(240,173,78,0.2);color:#f0ad4e;margin-left:6px;" ' +
+                        'title="' + Utils.escapeHtml(_('gguf.partial_offload_title') || 'Часть слоёв на CPU: слотов на GPU не хватило под выбранный n_ctx/VRAM. Уменьшите n_ctx или kv-cache, чтобы ускорить генерацию') + '">' +
+                        (Utils.escapeHtml(_('gguf.partial_offload') || 'CPU offload')) + ': ' + rtGpu + '/' + rtLayers + '</span>';
+                }
+            }
+            if (meta.length > 0 || offloadBadge) {
+                rtHtml = '<div class="gguf-loaded-model-info" style="margin-top:4px;display:flex;gap:12px;flex-wrap:wrap;font-family:monospace;font-size:var(--font-size-xs);">' +
+                    meta.join('') + offloadBadge +
+                    '</div>';
+            }
+        }
+        // Round 26 v0.5.13: busy badge. Если activeQueries > 0, показываем
+        // "🔴 Generating (N active)" inline рядом с именем модели.
+        const activeCount = (state.activeQueries && state.activeQueries[name]) || 0;
+        const busyBadge = activeCount > 0
+            ? '<span class="gguf-loaded-busy-badge" style="display:inline-flex;align-items:center;gap:6px;margin-left:8px;padding:2px 8px;background:rgba(217,83,79,0.15);color:#ff7b76;border-radius:10px;font-size:var(--font-size-xs);font-weight:600;" title="' + (_('gguf.busy_badge_title') || 'Active generations') + '">' +
+                '<span style="display:inline-block;width:6px;height:6px;background:#ff7b76;border-radius:50%;animation:gguf-pulse 1.2s infinite;"></span>' +
+                (_('gguf.busy_badge') || 'Generating') + ' (' + activeCount + ' ' + (_('gguf.active_short') || 'active') + ')' +
+                '<button class="btn btn-xs gguf-cancel-gen-btn" data-model-name="' + Utils.escapeHtml(name) + '" ' +
+                        'style="margin-left:4px;padding:1px 8px;font-size:var(--font-size-xs);line-height:1.4;background:#d9534f;color:#fff;border:none;border-radius:8px;cursor:pointer;" ' +
+                        'title="' + (_('gguf.cancel_generation') || 'Cancel active generation') + '">' +
+                    '<i class="fas fa-times"></i> ' + (_('common.cancel') || 'Cancel') +
+                '</button>' +
+              '</span>'
+            : '';
+        // R83/v67 (2026-10-02): строка состояния со ВСЕМИ флагами модели.
+        const flags = buildLoadedFlags(m, rt);
+        const flagsHtml = flags.length > 0
+            ? '<div class="gguf-loaded-model-flags" style="margin-top:4px;display:flex;gap:8px;flex-wrap:wrap;font-family:monospace;font-size:var(--font-size-xs);">' +
+                flags.map(function (f) {
+                    const color = f.tone === 'ok' ? '#5cb85c'
+                        : (f.tone === 'warn' ? '#f0ad4e'
+                        : (f.tone === 'off' ? 'var(--text-muted)' : 'var(--text-secondary)'));
+                    return '<span class="gguf-flag" style="color:' + color + ';padding:1px 6px;background:var(--bg-tertiary);border-radius:6px;" ' +
+                        'title="' + Utils.escapeHtml(f.title) + '">' +
+                        Utils.escapeHtml(f.label) + '=' + Utils.escapeHtml(f.value) + '</span>';
+                }).join('') +
+              '</div>'
+            : '';
+        const unloading = unloadingArr.some(function(item) {
+            const want = String(item.handle || item.name || '');
+            return want && (want === String(m.handle || '') || want === name);
+        });
+        // R119 (пункт 4): рядом со значениями показываем ИСТОЧНИК каждого
+        // параметра загрузки — иначе «настройки применились?» остаётся догадкой.
+        const sourcesHtml = renderParamSources(m.parameters || (rt && rt.parameters));
+        const bodyHtml = '<div class="gguf-loaded-model-name">' + Utils.escapeHtml(name) + busyBadge + '</div>' +
+            '<div class="gguf-loaded-model-info">' +
+                '<span>' + _('gguf.ctx_size') + ': ' + ctx + '</span>' +
+                '<span style="margin-left:12px;">VRAM: ' + vram + '</span>' +
+            '</div>' +
+            flagsHtml +
+            sourcesHtml +
+            rtHtml +
+            // Выгружается: кнопка «Выгрузить» заменяется на состояние с
+            // таймером. Так оператор видит, что команда принята и работа
+            // идёт, а не нажимает кнопку повторно (второй unload вернул бы
+            // «model not found»).
+            (unloading
+                ? '<div class="gguf-loaded-model-unloading-inline" style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:var(--font-size-xs);color:var(--warning, #e0a030);">' +
+                    '<i class="fas fa-spinner fa-spin"></i>' +
+                    '<span>' + Utils.escapeHtml(_('gguf.unloading', 'Выгружается…')) + '</span>' +
+                    '<span style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.elapsed', 'Прошло')) + ': ' +
+                        formatElapsedShort(unloadingElapsedMs(unloadingArr.filter(function(item) {
+                            const want = String(item.handle || item.name || '');
+                            return want === String(m.handle || '') || want === name;
+                        })[0])) + '</span>' +
+                  '</div>'
+                : '<button class="btn btn-sm btn-danger gguf-unload-btn" data-admin-only data-handle="' + Utils.escapeHtml(m.handle || name) + '">' +
+                    '<i class="fas fa-stop"></i> ' + _('gguf.unload_model') +
+                  '</button>') +
+            donorContributionHtml(m);
+        const summaryHtml = '<i class="fas fa-sliders"></i> ' +
+            Utils.escapeHtml(_('gguf.mp_open_loaded', 'Параметры модели — изменить и применить'));
+        const editorHtml = renderModelParamsEditor(name, loadedParamsFor(m, rt), {
+            source: 'loaded', model: m, runtime: rt,
+        });
+        const html = '<div class="gguf-loaded-model-item">' + bodyHtml +
+            // R126 (пункт 5): параметры загруженной модели можно раскрыть,
+            // изменить и применить — модель уйдёт в перезагрузку. Значения
+            // предзаполняем тем, что известно о загруженном инстансе.
+            '<details class="gguf-mp-acc" data-model-acc="' + Utils.escapeHtml(name) + '">' +
+                '<summary class="gguf-mp-summary">' + summaryHtml + '</summary>' +
+                editorHtml +
+            '</details>' +
+        '</div>';
+        return {
+            key: name + '|' + String(m.handle || m.path || ''),
+            name: name,
+            bodyHtml: bodyHtml,
+            summaryHtml: summaryHtml,
+            editorHtml: editorHtml,
+            html: html,
+        };
+    }
+
+    function renderLoadedModernData() {
+        const models = state.loadedModels || [];
+        const loadingArr = (state.selectedBackendId && state.loadingModels && state.loadingModels[state.selectedBackendId]) || [];
+        const unloadingArr = (state.selectedBackendId && state.unloadingModels && state.unloadingModels[state.selectedBackendId]) || [];
+        // Выгружаемые, которых УЖЕ нет в списке загруженных: cppworker удаляет
+        // запись из реестра в начале выгрузки, поэтому карточка нужна отдельно —
+        // иначе в момент самой долгой операции (FreeModel) на экране не было бы
+        // вообще ничего.
+        const unloadingStandalone = unloadingArr.filter(function(item) {
+            const want = String(item.handle || item.name || '');
+            return !models.some(function(m) {
+                return String(m.handle || m.model || m.name || '') === want;
+            });
+        });
+        if (models.length === 0 && loadingArr.length === 0 && unloadingArr.length === 0) {
+            return {
+                emptyHtml: '<div class="gguf-empty-state">' +
+                    '<div class="empty-icon"><i class="fas fa-brain"></i></div>' +
+                    '<div>' + _('gguf.no_loaded_models') + '</div>' +
+                '</div>',
+                unloadingHtml: '',
+                loadingHtml: '',
+                cards: [],
+            };
+        }
+        const loadingHtml = loadingArr.map(renderLoadingCard).join('');
+        const unloadingHtml = unloadingStandalone.map(function(item) { return renderUnloadingCard(item); }).join('');
+        return {
+            emptyHtml: '',
+            unloadingHtml: unloadingHtml ? '<div class="gguf-loaded-unloading-block">' + unloadingHtml + '</div>' : '',
+            loadingHtml: loadingHtml ? '<div class="gguf-loaded-loading-block">' + loadingHtml + '</div>' : '',
+            cards: models.map(renderLoadedModelCardParts),
+        };
+    }
+
+    function renderLoadedPane() {
+        const data = renderLoadedModernData();
+        if (data.emptyHtml) return data.emptyHtml;
+        return data.unloadingHtml + data.loadingHtml + data.cards.map(function (c) { return c.html; }).join('');
+    }
+
+
         return {
             renderModelsPane: renderModelsPane,
             renderModelsModernData: renderModelsModernData,
+            // R628/R909: ключ панели loaded остаётся в detail-render; сама
+            // отрисовка карточек/состояний — здесь, рядом с models.
+            renderLoadedPane: renderLoadedPane,
+            renderLoadedModernData: renderLoadedModernData,
             renderLocalModelCardParts: renderLocalModelCardParts,
             exactLayerPlanJS: exactLayerPlanJS,
             deriveLayerPlanJS: deriveLayerPlanJS,

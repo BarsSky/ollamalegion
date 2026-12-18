@@ -22,6 +22,15 @@
   монтирования/обновления.
 - Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
   header внутри острова больше не теряет click-listener.
+- R628: после выноса loaded-панели `gguf-renderer-detail-render.js` вырос до
+  1695 непустых строк, и полный Go-набор снова поймал новый giant-файл.
+  Отрисовка `renderLoadingCard`/`renderLoadedModelCardParts`/
+  `renderLoadedModernData`/`renderLoadedPane` перенесена в фабрику
+  `gguf-detail-models.js` (её ctx получил нужные helper'ы). Итог:
+  `gguf-renderer-detail-render.js` — 1485, `gguf-detail-models.js` — 1343
+  непустых строк; R628-страж зелёный. R222-страж admin-кнопок больше не требует
+  маркер в renderer'е, где таких кнопок не осталось, но по-прежнему проверяет
+  модули с фактической разметкой.
 - Тесты: `gguf-detail-keyed-r909.test.js` (handoff legacy ↔ ModernUI для About,
   Downloads, Models, Loaded, Settings и fallback-состояния),
   `gguf-detail-modern-r909.test.js`

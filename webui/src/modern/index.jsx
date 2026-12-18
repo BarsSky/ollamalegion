@@ -310,6 +310,7 @@ window.ModernUI = {
         mount: function (container) { return mountAutotuneList(container); },
         setSnapshot: function (models, config) { autotuneStore.setSnapshot(models, config); },
         getSnapshot: function () { return autotuneStore.getSnapshot(); },
+        resetDrafts: function () { autotuneStore.resetDrafts(); },
     },
     backendLimits: {
         mount: function (container) { return mountBackendLimits(container); },

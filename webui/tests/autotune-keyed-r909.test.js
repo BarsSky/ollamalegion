@@ -21,6 +21,8 @@ check('остров и стор AutoTune существуют, строки keye
     assert.ok(component.indexOf('key={name}') >= 0, 'нет key по имени модели');
     assert.ok(component.indexOf('autotune-per-model-override') >= 0, 'нет селектора override');
     assert.ok(component.indexOf('data-model={name}') >= 0, 'нет data-model для saveConfig');
+    assert.ok(component.indexOf("autotune.draft") >= 0, 'черновик не хранится в UIState');
+    assert.ok(component.indexOf('resetVersion') >= 0, 'нет сброса локальных правок после save');
     assert.ok(store.indexOf('setSnapshot') >= 0 && store.indexOf('subscribe') >= 0,
         'стор не публикует setSnapshot/subscribe');
 });

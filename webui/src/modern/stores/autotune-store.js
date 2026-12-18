@@ -4,6 +4,7 @@ export function createAutotuneStore() {
     let snapshot = {
         models: [],
         config: { globalEnabled: true, perModel: {} },
+        resetVersion: 0,
     };
     const listeners = new Set();
 
@@ -26,6 +27,15 @@ export function createAutotuneStore() {
                         perModel: (config.perModel && typeof config.perModel === 'object') ? config.perModel : {},
                     }
                     : { globalEnabled: true, perModel: {} },
+                resetVersion: snapshot.resetVersion,
+            };
+            emit();
+        },
+        resetDrafts() {
+            snapshot = {
+                models: snapshot.models,
+                config: snapshot.config,
+                resetVersion: snapshot.resetVersion + 1,
             };
             emit();
         },

@@ -81,6 +81,10 @@
             }
             const data = await r.json();
             showStatus('AutoTune config saved (in-memory; persisted to data/state.json)', 'success');
+            if (window.ModernUI && window.ModernUI.autotune &&
+                typeof window.ModernUI.autotune.resetDrafts === 'function') {
+                window.ModernUI.autotune.resetDrafts();
+            }
             await render();
         } catch (e) {
             showStatus('Save failed: ' + e.message, 'error');

@@ -154,6 +154,10 @@
   раскрытые оператором секции переживают keyed-рендер, кнопки
   перепривязываются после обновлений, а без ModernUI остаётся
   innerHTML-fallback. Тест: `webui/tests/gguf-settings-keyed-r909.test.js`.
+- R909 stage 3: карточки per-model профилей переведены на keyed Preact-остров
+  (`cpp-profiles-list.jsx` + `cpp-profiles-store.js`); CppWorkerParams отдаёт
+  разметку карточки и обрабатывает действия делегированным кликом, legacy
+  innerHTML остаётся fallback'ом. Тест: `webui/tests/cpp-profiles-keyed-r909.test.js`.
 - R909 stage 3: строки реестра «горячих» настроек переведены на keyed
   Preact-остров (`hot-settings-panel.jsx` + `settings-registry-store.js`).
   `SettingsRegistry` остаётся владельцем данных/действий и вызывает
@@ -212,10 +216,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.31 + cppworker r909.3, commit `158acc7a`/`f50bfc14`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.32 + cppworker r909.3, commit `158acc7a`/`faf1e7da`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.31`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.31`/`f50bfc14`.
+  `r909.32`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.32`/`faf1e7da`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -271,6 +275,10 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   раскрыта вручную; после `setForm()` с тем же HTML узел секции и поле
   `#ggufOptCtxSize` те же, секция осталась открытой (`open2=true`),
   `pageErrors=[]`.
+- **Keyed per-model profiles:** Playwright на `webui:r909.32` открыл Settings
+  GGUF: `#cppProfilesList[data-modern-cpp-profiles="1"]`, 20 keyed-карточек
+  профилей; повторный `setModels()` с тем же списком сохранил узел первой
+  карточки (`same=true`), `pageErrors=[]`.
 - **Keyed GGUF backend list:** Playwright на `webui:r909.16` подтвердил
   `#ggufBackendList[data-modern-gguf-backends="1"]` с двумя карточками;
   после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же

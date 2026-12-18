@@ -102,8 +102,8 @@ Contract:
   block, hot-settings drafts and sessions search, cluster snapshot revision
   with stale-response guard and content ETag/If-None-Match, legacy
   backends/models WS invalidation, keyed GGUF backend list, main settings-form
-  drafts, GGUF detail form drafts, keyed GGUF settings sections, keyed
-  hot-settings rows/fields, Reference
+  drafts, GGUF detail form drafts, keyed GGUF settings sections/rows, keyed
+  per-model profile cards, keyed hot-settings rows/fields, Reference
   tab/filter state, backend-merge role and binding drafts, virtual-model and
   training form drafts, visual thermal-host grouping and sessions WS
   invalidation.
@@ -186,7 +186,9 @@ Contract:
 - GGUF backend settings form sections are now keyed by `data-acc`, and rows
   inside each section by their control/class, via a Preact island and store;
   loading/status lives outside the form, so reload and auto-refresh no longer
-  wipe rendered sections and operator-opened sections survive. Remaining: other
+  wipe rendered sections and operator-opened sections survive.
+- Per-model profile cards are keyed by model name via a Preact island/store;
+  CppWorkerParams keeps data/actions and uses delegated clicks. Remaining: other
   GGUF detail panes, per-model params forms and the rest of the persistent
   UI-state store for tabs, filters and form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;

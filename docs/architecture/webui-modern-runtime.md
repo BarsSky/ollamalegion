@@ -137,9 +137,13 @@ remaining pages where the complaint reproduces literally.
   (`gguf-settings-form.jsx` + `gguf-settings-form-store.js`). The loading
   spinner/status lives separately from the form, so reloading/auto-refresh no
   longer wipes already-rendered sections; operator-opened sections survive
-  keyed re-renders and buttons are rebound after updates. Remaining: GGUF detail
-  panes, per-model params forms and removal of the special snapshot/restore
-  modules after moving to the common keyed renderer and UI-state store.
+  keyed re-renders and buttons are rebound after updates.
+- Per-model profile cards are keyed by model name via
+  `cpp-profiles-list.jsx` + `cpp-profiles-store.js`; CppWorkerParams keeps
+  ownership of data/actions and uses a delegated click handler over the list.
+  Remaining: other GGUF detail panes, per-model params forms and removal of the
+  special snapshot/restore modules after moving to the common keyed renderer
+  and UI-state store.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.

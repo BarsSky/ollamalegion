@@ -512,7 +512,8 @@ remains `backend`.
 - A structured `blocking[]` exists for owner-shape (`owner_shape_busy` and reload
   errors), for preflight/context-growth windows and for slot-wait responses
   (`backend_rejections` + blocking). There is still no automatic parameter selection
-  for a particular free-slot copy and no general shape-mutation API.
+  for a particular free-slot copy; shape changes go through `action=shape` or an
+  inference request, and Monitor has no interactive shape editor yet.
 - A manually or preloaded copy gets no owner until a chat reloads it; when the
   conversation changes without `sessionID` reuse (R252), a new key is produced and
   the owner is not carried over.

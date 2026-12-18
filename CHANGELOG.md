@@ -22,6 +22,10 @@
   монтирования/обновления.
 - Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
   header внутри острова больше не теряет click-listener.
+- R909 legacy-guard: `refreshPage` больше не применяет focus-заслон
+  `RefreshGuard` к keyed-странице `gguf` (её поля переживают обновление);
+  `settings` и прочие страницы заслон сохраняют. Поведение закреплено
+  интеграционным тестом `form-dirty-guard.test.js`.
 - R628: после выноса loaded-панели `gguf-renderer-detail-render.js` вырос до
   1695 непустых строк, и полный Go-набор снова поймал новый giant-файл.
   Отрисовка `renderLoadingCard`/`renderLoadedModelCardParts`/

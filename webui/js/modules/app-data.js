@@ -199,7 +199,12 @@
         // про курсор/позицию ввода, а не про значения.
         var currentPageName = getCurrentPage();
         if (!(options && options.force) && page === currentPageName && renderedPages[page] === true) {
-            if (window.RefreshGuard && typeof window.RefreshGuard.isEditingIn === 'function' &&
+            // R909: GGUF-страница уже полностью keyed; её поля переживают
+            // обновление, поэтому legacy focus-guard больше не применим к ней
+            // (тик уже обходил его через REFRESH_WHILE_TYPING_PAGES). Для
+            // остальных страниц заслон сохранён.
+            if (!REFRESH_WHILE_TYPING_PAGES[String(page || '')] &&
+                window.RefreshGuard && typeof window.RefreshGuard.isEditingIn === 'function' &&
                 window.RefreshGuard.isEditingIn(document.getElementById(page + '-page'))) {
                 return;
             }

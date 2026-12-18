@@ -163,9 +163,11 @@
   (`backend-limits-rows.jsx` + `backend-limits-store.js`); локальные правки
   полей переживают refresh настроек и в modern-режиме больше не зависят от
   `RefreshGuard`. Все GGUF detail panes (`about/models/loaded/downloads/hf/
-  settings/reexport`) теперь принадлежат keyed shell. Остаётся удалить
-  специальные snapshot/restore-модули и legacy-заслоны, которые ещё нужны
-  legacy-fallback'у без ModernUI и служебным загрузчикам настроек.
+  settings/reexport`) теперь принадлежат keyed shell; legacy focus-заслон
+  `refreshPage` для keyed-страницы `gguf` снят (для остальных страниц сохранён).
+  Остаётся удалить специальные snapshot/restore-модули и legacy-заслоны,
+  которые ещё нужны legacy-fallback'у без ModernUI и служебным загрузчикам
+  настроек.
 - Модели уже используют keyed-карточки и сохраняют выбор/сортировку/поиск;
   агенты и сессии уже на Query; у логов и бэкендов HTML-рендер списка остался
   только как fallback без ModernUI.

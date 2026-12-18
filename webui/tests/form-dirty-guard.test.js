@@ -656,6 +656,34 @@ const SERVER_2048 = {
         assert.strictEqual(providerCalls, 1, 'провайдер gguf не вызван: список моделей и статусы не обновятся');
     });
 
+    // R909: GGUF полностью keyed, поэтому legacy focus-guard не должен
+    // блокировать refreshPage('gguf'); settings и прочие страницы его сохраняют.
+    await acheck('R909: refreshPage не применяет legacy focus-guard к keyed GGUF', async () => {
+        const stack = buildSettingsStack({ serverConfig: SERVER_2048, page: 'gguf' });
+        let renders = 0;
+        stack.elements.ggufContainer = makeEl('ggufContainer');
+        stack.window.GgufRenderer = { render: function () { renders++; } };
+        stack.sandbox.GgufRenderer = stack.window.GgufRenderer;
+        stack.window.RefreshGuard = { isEditingIn: function () { return true; } };
+        stack.dataApi.refreshPage('gguf');
+        stack.dataApi.refreshPage('gguf');
+        assert.strictEqual(renders, 2,
+            'focus-guard всё ещё блокирует refreshPage keyed-GGUF-страницы');
+    });
+
+    await acheck('R909: focus-guard остаётся для не-keyed страницы settings', async () => {
+        const stack = buildSettingsStack({ serverConfig: SERVER_2048 });
+        let registryLoads = 0;
+        stack.window.RefreshGuard = { isEditingIn: function () { return true; } };
+        stack.window.SettingsRegistry = {
+            load: function () { registryLoads++; return Promise.resolve([]); }
+        };
+        stack.dataApi.refreshPage('settings');
+        stack.dataApi.refreshPage('settings');
+        assert.strictEqual(registryLoads, 1,
+            'focus-guard снят и для settings — legacy-форма снова будет перерисовываться');
+    });
+
     // (г) навигация снимает защиту только с покидаемой страницы (app.js).
     check('R676(г): switchPage снимает защиту только с покидаемой страницы', () => {
         const appJs = fs.readFileSync(path.join(root, 'js', 'app.js'), 'utf8');

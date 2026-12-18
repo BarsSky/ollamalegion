@@ -165,9 +165,10 @@ remaining pages where the complaint reproduces literally.
   `backend-limits-rows.jsx` + `backend-limits-store.js`; local input edits
   survive settings refreshes and no longer depend on `RefreshGuard` in modern
   mode. All GGUF detail panes (`about/models/loaded/downloads/hf/settings/
-  reexport`) now belong to the keyed shell. Remaining: removal of the special
-  snapshot/restore modules and legacy guards still needed by the no-ModernUI
-  fallback and settings-loader bookkeeping.
+  reexport`) now belong to the keyed shell; the legacy `RefreshGuard` focus gate
+  for `refreshPage` is removed for the keyed `gguf` page (other pages keep it).
+  Remaining: removal of the special snapshot/restore modules and legacy guards
+  still needed by the no-ModernUI fallback and settings-loader bookkeeping.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.

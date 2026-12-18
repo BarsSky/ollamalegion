@@ -31,6 +31,10 @@
   `ol-stack-webui`/`ol-stack-balancer` пересозданы и healthy. Live Playwright
   smoke — 12/12 (3 известных console.error); Monitor/root browser-check без
   pageErrors; shape-API на новом образе — 400 `missing options`, 409 `no_owner`.
+- Локальный выкат WebUI `r910.15` (commit `cd6c9938`): special snapshot-модуль
+  удалён, `gguf-form-drafts.js` отдаётся 200, старый
+  `gguf-detail-form-state.js` — 404; `ol-stack-webui` healthy, balancer остаётся
+  `r910.14`. Live Playwright smoke — 12/12 (3 известных console.error).
 - R909 follow-up: special snapshot/restore-модуль `gguf-detail-form-state.js`
   (R688/R689/R825) удалён. `gguf-form-drafts.js` держит только UIState-черновики
   полей (`gguf.formDraft`) и раскрытые секции; GGUF больше не зависит от

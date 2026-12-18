@@ -50,6 +50,10 @@
   `webui:r910.14` (commit `f3c7f454`), контейнеры пересозданы и healthy;
   Playwright smoke 12/12, Monitor/root browser-check без pageErrors, shape-API
   400/409 на новом образе.
+- [x] Финальный выкат после удаления snapshot-модуля: `webui:r910.15`
+  (commit `cd6c9938`), `ol-stack-webui` healthy, balancer остаётся `r910.14`;
+  новый `/js/modules/gguf-form-drafts.js` — 200, старый form-state — 404;
+  live Playwright smoke 12/12.
 - [x] Локальный Docker Desktop после рестарта: direct-host порты 18079–18081
   восстановлены, `:18092` восстановлен рестартом cppworker; WebUI `:18083` и
   reverse-proxy API работают. Live Playwright smoke через Edge — 12/12 шагов
@@ -88,11 +92,10 @@
   получает те же значения. Hardware/runtime env оставлен, граница описана в §8.
   Pre-existing gap C-моста (`rope_freq_base/scale`, `rope_scaling_factor`,
   `rms_norm_eps` не прокидываются) зафиксирован отдельно и в этот шаг не входит.
-- [ ] Финальные полные ворота, сборка, схема/документация. Прогон на
-  `f3c7f454` (образы `r910.14`) был зелёным (полный Go-набор, 217 WebUI-наборов,
-  `run-checks.ps1`, static-ворота, live-smoke 12/12), но код изменён удалением
-  R688/R689 snapshot-модуля. После правки WebUI даёт 215/215; нужен повторный
-  полный Go/static/run-checks-прогон и сборка нового образа WebUI.
+- [x] Финальные полные ворота, сборка, схема/документация после удаления
+  R688/R689 snapshot-модуля. На коде `cd6c9938` WebUI `r910.15`: полный
+  Go-набор, 215 WebUI-наборов, `run-checks.ps1` (6 Go-пакетов, 103 JS-набора,
+  CUDA self-test, 3 ворот), static-ворота и live-smoke 12/12 — зелёные.
 
 ## 3. Проверено
 
@@ -116,6 +119,11 @@
 - Финальный локальный выкат R909-follow-up: `webui:r910.14` /
   `balancer:r910.14` (identity `f3c7f454`), direct-host smoke 12/12; live-код
   содержит новые UIState-модули, shape-API на новом образе — 400/409.
+- После удаления snapshot-модуля: `webui:r910.15` (identity `cd6c9938`);
+  `ol-stack-webui` healthy, `gguf-form-drafts.js` 200 / старый form-state 404;
+  live smoke 12/12. Полный Go-набор — зелёный; WebUI — 215/215;
+  `run-checks.ps1` — зелёный; static-ворота (IIFE 226, assets 172, i18n keys,
+  docs claims, ctx-contract) — зелёные; i18n-scan 469/471.
 - Образы `balancer:r910.13`, `webui:r910.13`, `cppworker:gpu-r910.7` собраны
   и выкачены в локальный стек; direct-host API-порты после Docker Desktop
   restart требуют отдельной проверки (reverse-proxy WebUI работает).

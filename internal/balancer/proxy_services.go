@@ -276,6 +276,11 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 	}
 
 	// 5. Сохраняем состояние
+	// R910: владение (включая актуальный lease) сбрасываем до основного state:
+	// ошибка записи ownership не должна отменять сохранение state.
+	if err := p.SaveModelOwnershipsToFile(); err != nil {
+		logger.Get().Warnw("failed to save model ownerships during shutdown", "error", err)
+	}
 	if err := p.FlushState(); err != nil {
 		logger.Get().Errorw("failed to save state during shutdown", "error", err)
 		return fmt.Errorf("failed to save state: %w", err)

@@ -286,6 +286,13 @@ func main() {
 	} else if loaded > 0 {
 		log.Printf("Loaded %d model profile(s) from /app/data/profiles.json", loaded)
 	}
+	// R910: владение копиями переживает рестарт. Файл лежит рядом со state.json;
+	// существующие в памяти записи (если успели появиться) приоритетнее файла.
+	if loaded, err := proxy.LoadModelOwnershipsFromFile(); err != nil {
+		log.Printf("Warning: failed to load model owners from disk: %v", err)
+	} else if loaded > 0 {
+		log.Printf("Loaded %d model owner record(s) from model-owners.json", loaded)
+	}
 
 	// Справка-рекомендации и шаблоны параметров загрузки (страница WebUI
 	// «Справка/рекомендации + шаблоны»).

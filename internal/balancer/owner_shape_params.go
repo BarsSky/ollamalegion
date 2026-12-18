@@ -537,9 +537,9 @@ func (p *Proxy) noteOwnerShapeAppliedR910(backendID, modelName, chatKey string, 
 	key := modelOwnershipKeyR910(backendID, modelName)
 	now := time.Now()
 	p.modelOwnersMu.Lock()
-	defer p.modelOwnersMu.Unlock()
 	rec, ok := p.modelOwners[key]
 	if !ok || rec.ChatKey != chatKey {
+		p.modelOwnersMu.Unlock()
 		return
 	}
 	rec.ShapeChangedAt = now
@@ -555,6 +555,8 @@ func (p *Proxy) noteOwnerShapeAppliedR910(backendID, modelName, chatKey string, 
 	rec.LastSeenAt = now
 	rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 	p.modelOwners[key] = rec
+	p.modelOwnersMu.Unlock()
+	p.markModelOwnersChangedR910(true)
 }
 
 // writeOwnerShapeRefusalR910 — структурированный отказ. В blocking[] всегда

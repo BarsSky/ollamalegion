@@ -174,13 +174,14 @@
       "detail": [
         "В ensureModelLoadedOnBackend claimModelOwnershipR910 вызывается только после подтверждённого успеха: проигравший дедупликацию чат не перезаписывает владельца, провал не оставляет запись. В R659/R876b владелец передаётся через ResolvedLoadSpec.Owner и фиксируется при старте асинхронного прогрева (неудачный прогрев может оставить запись до истечения аренды).",
         "Уже загруженная копия владельца не меняет; аренда продлевается, только если чат уже владеет копией.",
-        "Другой чат при новой загрузке становится владельцем и сбрасывает reasoning; тот же чат сохраняет Since и reasoning. Запись живёт в памяти процесса."
+        "Другой чат при новой загрузке становится владельцем и сбрасывает reasoning; тот же чат сохраняет Since и reasoning. Запись сериализуется в model-owners.json рядом со state.json и переживает рестарт."
       ],
       "outputs": ["modelOwnershipR910 по backend|model", "ChatID/ChatKey/Since/LeaseUntil"],
       "code": [
         "internal/balancer/model_ownership.go: claimModelOwnershipR910",
         "internal/balancer/llamacpp_backend_helpers.go: ensureModelLoadedOnBackend",
-        "internal/balancer/cold_load_placement.go: startColdLoadR659"
+        "internal/balancer/cold_load_placement.go: startColdLoadR659",
+        "internal/balancer/model_ownership_persistence.go: SaveModelOwnershipsToFile"
       ],
       "test": "internal/balancer/autoload_ownership_r910_test.go:: TestR910_AutoLoadOwnershipBelongsToInitiator",
       "doc": "§5.1",
@@ -301,9 +302,10 @@
       "detail": [
         "POST /api/v1/model-ownership (action=assign|release) — админская ручка Monitor; защищена AuthMiddleware, модель передаётся в теле, чтобы не ломать имена со слэшами.",
         "assign принимает только ChatKey активной сессии этой копии backend+model (GetSessionSnapshotsR910); иначе 409 chat_not_active. Повторное назначение того же чата сохраняет его reasoning/shape-историю, смена чата начинает запись заново.",
-        "release снимает владельца и идемпотентен (released true|false). WebUI Monitor показывает в строке чата кнопки «назначить»/«освободить»; строки облачных моделей и строки без ChatKey кнопок не получают."
+        "release снимает владельца и идемпотентен (released true|false). WebUI Monitor показывает в строке чата кнопки «назначить»/«освободить»; строки облачных моделей и строки без ChatKey кнопок не получают.",
+        "Изменения владельца пишутся в model-owners.json и переживают рестарт балансера."
       ],
-      "outputs": ["владелец backend+model", "409 chat_not_active", "released true|false", "Monitor owner-action"],
+      "outputs": ["владелец backend+model", "409 chat_not_active", "released true|false", "Monitor owner-action", "model-owners.json"],
       "code": [
         "internal/api/handlers_model_ownership.go: handleModelOwnership",
         "internal/api/handlers_model_ownership.go: activeOwnershipChatR910",
@@ -438,12 +440,14 @@
       "detail": [
         "/api/v1/diag/summary отдаёт model_ownership — стабильно отсортированный список записей backend|model.",
         "Поля: backendId, model, chatId, chatKey, chatSource, clientKey, clientSource, since, lastSeenAt, leaseUntil, reasoningOverride, reasoningSource, reasoningUpdatedAt, shapeChangedAt, shapeParams, shapeGpuLayers, shapeGpuLayersEffective.",
-        "Записи живут в памяти и не переживают рестарт; успешная выгрузка (ручная или idle-reclaim) снимает запись. Claim до асинхронной загрузки может остаться после её провала."
+        "Записи подгружаются из model-owners.json на старте и переживают рестарт; успешная выгрузка (ручная или idle-reclaim) снимает запись. Claim до асинхронной загрузки может остаться после её провала."
       ],
       "outputs": ["model_ownership", "leaseUntil", "reasoningOverride", "shapeChangedAt", "shapeParams", "shapeGpuLayers", "shapeGpuLayersEffective"],
       "code": [
         "internal/balancer/model_ownership.go: ModelOwnershipsR910",
-        "internal/balancer/model_ownership.go: modelOwnershipR910"
+        "internal/balancer/model_ownership.go: modelOwnershipR910",
+        "internal/balancer/model_ownership_persistence.go: LoadModelOwnershipsFromFile",
+        "internal/balancer/model_ownership_persistence.go: SaveModelOwnershipsToFile"
       ],
       "test": "internal/balancer/reasoning_request_r910_test.go:: TestR910_OwnerReasoningPersistsAndInjects",
       "doc": "§7.2",
@@ -496,7 +500,7 @@
         "Владелец не меняет num_ctx/parallel через owner-shape и не умеет уменьшать окно; рост окна — preflight/R385, параллель — оператор. gpu_layers — только явным неотрицательным числом (-1/-2 остаются preflight/R900). Non-owner window preflight больше не reload-ит чужую копию: primary — новая копия или 503, legacy/reactive — конфликт.",
         "Назначение и освобождение владельца доступны из Monitor (owner-manual); shape-изменение идёт через обычный inference-запрос, action=shape в /api/v1/model-ownership или shape-форму Monitor: для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
         "19 advanced-полей и placementPolicy без профиля/запроса остаются за worker-конфигом/env; базовые batch/GPU/flash/mmap/KV уже получают встроенные дефолты балансера.",
-        "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию пока нет. Записи владения не персистентны."
+        "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию пока нет. Записи владения персистентны (model-owners.json), lease-обновления пишутся не чаще раза в минуту и на shutdown."
       ],
       "outputs": ["ограничения этапа"],
       "code": [

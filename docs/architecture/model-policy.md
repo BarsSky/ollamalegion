@@ -186,8 +186,9 @@ a record until the lease expires.
 An already loaded copy does not change its owner: on readiness confirmation only
 the lease is extended if the chat already owns that copy. If another chat starts
 a new load of the same backend+model pair, it becomes the owner and the reasoning
-state is reset; the same chat on reload keeps `Since` and reasoning. The record
-lives in process memory and is not serialized into state.json.
+state is reset; the same chat on reload keeps `Since` and reasoning. The record is
+serialized separately to `model-owners.json` next to state.json (see §5.2), so
+ownership survives a balancer restart.
 
 ### 5.2. Lease of 30 minutes
 
@@ -205,6 +206,15 @@ active queries. After expiry the copy is a normal reclaim candidate again. A
 successful unload through `executeLlamaCppUnload` and an idle unload remove the
 ownership record (`ReleaseModelOwnershipR910`). The lease still is not a separate
 evictor and gives no copy-selection priority.
+
+The ownership snapshot (including reasoning, shape history and lease) is written
+atomically to `model-owners.json` next to `state.json`: claim/assign/release,
+owner-reasoning and shape changes save immediately; ordinary lease extensions are
+saved at most once per minute; graceful shutdown adds a final save. At startup
+`LoadModelOwnershipsFromFile` loads the file; a record already present in process
+memory takes priority over the file. A write error is logged and does not break
+in-memory ownership. A failed asynchronous load can still leave a record (now on
+disk as well) until release or owner replacement.
 
 ### 5.3. Explicit reasoning and OpenAI aliases
 
@@ -335,8 +345,8 @@ reasoning/shape). `release` removes the record and is idempotent: 200 with
 `released:true|false`.
 
 Manual operations do not replace reasoning/shape control through the owner's
-requests and do not make ownership persistent: the record still lives in process
-memory and disappears on restart.
+requests; they change the same persistent `model-owners.json` record (see §5.2),
+so assignment and release also survive a balancer restart.
 
 ## 6. Capacity, copies and reclaim
 
@@ -455,9 +465,9 @@ Message text is not stored.
 `clientKey`, `clientSource`, `since`, `lastSeenAt`, `leaseUntil`,
 `reasoningOverride`, `reasoningSource`, `reasoningUpdatedAt`, `shapeChangedAt`,
 `shapeParams`, `shapeGpuLayers`, `shapeGpuLayersEffective`. A successful unload (manual or idle reclaim) removes the record; a
-claim made before an asynchronous load may remain after its failure. Records live
-in memory and do not survive a restart; the consumer must compare them with the
-actually loaded model.
+claim made before an asynchronous load may remain after its failure. Records are
+loaded from `model-owners.json` at startup and survive a restart; the consumer
+must still compare them with the actually loaded model.
 
 ### 7.3. sessions and chat fields
 
@@ -512,8 +522,9 @@ remains `backend`.
   "assign/release owner" buttons (see §5.7), and the owner also gets a `shape`
   button with a shape form (see §5.5); lease and unload use the regular mechanisms.
 - The lease participates only in idle reclaim, not in eviction or copy-selection
-  priority; ownership records are non-persistent, do not survive restart and may
-  remain after a failed asynchronous load.
+  priority. Ownership records are now persistent (`model-owners.json`) but may
+  remain after a failed asynchronous load; lease extensions reach disk at most once
+  per minute and again on graceful shutdown.
 - A structured `blocking[]` exists for owner-shape (`owner_shape_busy` and reload
   errors), for preflight/context-growth windows and for slot-wait responses
   (`backend_rejections` + blocking). There is still no automatic parameter selection
@@ -528,9 +539,9 @@ remains `backend`.
 - `recent_model_requests[].reasoning.effective` is computed by OpenAI alias
   precedence and on the native surface is a candidate rather than a guaranteed
   applied value; owner injection is surface-aware.
-- The diagnostics ring keeps the last 32 records, while the ownership map is
-  unbounded; both structures live in process memory, with no persistence across
-  restarts and no prompt texts.
+- The diagnostics ring keeps the last 32 records and lives in process memory; the
+  ownership map is unbounded and serialized to `model-owners.json` (without prompt
+  texts), but its on-disk size is not separately capped.
 
 ## 9. Checks and links
 

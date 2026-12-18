@@ -94,6 +94,7 @@ func (p *Proxy) claimModelOwnershipR910(backendID, modelName string, chat ChatId
 	}
 	p.modelOwners[key] = rec
 	p.modelOwnersMu.Unlock()
+	p.markModelOwnersChangedR910(true)
 }
 
 // AssignModelOwnershipR910 — R910: ручное назначение владельца оператором
@@ -124,6 +125,7 @@ func (p *Proxy) AssignModelOwnershipR910(backendID, modelName string, chat ChatI
 		old.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 		p.modelOwners[key] = old
 		p.modelOwnersMu.Unlock()
+		p.markModelOwnersChangedR910(true)
 		return true
 	}
 	p.modelOwnersMu.Unlock()
@@ -140,6 +142,7 @@ func (p *Proxy) touchOwnerForChatModelR910(chatKey, modelName string) {
 		return
 	}
 	now := time.Now()
+	changed := false
 	p.modelOwnersMu.Lock()
 	for key, rec := range p.modelOwners {
 		if rec.ChatKey != chatKey || !strings.EqualFold(strings.TrimSpace(rec.Model), strings.TrimSpace(modelName)) {
@@ -148,8 +151,12 @@ func (p *Proxy) touchOwnerForChatModelR910(chatKey, modelName string) {
 		rec.LastSeenAt = now
 		rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 		p.modelOwners[key] = rec
+		changed = true
 	}
 	p.modelOwnersMu.Unlock()
+	if changed {
+		p.markModelOwnersChangedR910(false)
+	}
 }
 
 // touchModelOwnershipIfOwnedR910 — точечное обновление для (backend, model)
@@ -160,13 +167,18 @@ func (p *Proxy) touchModelOwnershipIfOwnedR910(backendID, modelName, chatKey str
 	}
 	now := time.Now()
 	key := modelOwnershipKeyR910(backendID, modelName)
+	changed := false
 	p.modelOwnersMu.Lock()
 	if rec, ok := p.modelOwners[key]; ok && rec.ChatKey == chatKey {
 		rec.LastSeenAt = now
 		rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 		p.modelOwners[key] = rec
+		changed = true
 	}
 	p.modelOwnersMu.Unlock()
+	if changed {
+		p.markModelOwnersChangedR910(false)
+	}
 }
 
 // ModelOwnershipR910 — текущий владелец копии (backend, model).
@@ -225,6 +237,7 @@ func (p *Proxy) setModelOwnershipReasoningR910(backendID, modelName, chatKey str
 	rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 	p.modelOwners[key] = rec
 	p.modelOwnersMu.Unlock()
+	p.markModelOwnersChangedR910(true)
 	return true
 }
 
@@ -238,5 +251,8 @@ func (p *Proxy) ReleaseModelOwnershipR910(backendID, modelName string) bool {
 	_, ok := p.modelOwners[key]
 	delete(p.modelOwners, key)
 	p.modelOwnersMu.Unlock()
+	if ok {
+		p.markModelOwnersChangedR910(true)
+	}
 	return ok
 }

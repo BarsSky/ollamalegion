@@ -281,6 +281,10 @@ type Proxy struct {
 	// backendRejectionsR460, и лишний writer там давал RLock-дедлок.
 	modelOwners   map[string]modelOwnershipR910
 	modelOwnersMu sync.RWMutex
+	// R910: частота записи lease-обновлений в model-owners.json. Под своим
+	// mutex, чтобы не держать modelOwnersMu на файловом I/O.
+	modelOwnersPersistMu   sync.Mutex
+	modelOwnersLastPersist time.Time
 
 	// lbAutoLoadAsync — R60.33 (2026-09-10): если true, auto-load
 	// запускается в goroutine и balancer сразу возвращает 503+Retry-After

@@ -93,9 +93,9 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.30` from commit `4b1b62a1`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.31` from commit `f50bfc14`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.30` / `4b1b62a1`. The stack carries R906.3 +
+  `/identity.json` reports `r909.31` / `f50bfc14`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
@@ -183,11 +183,12 @@ Contract:
   ownership of data/actions. With the island mounted the `RefreshGuard` focus
   gate is skipped because focused fields survive refresh; `swapPanel` + guard
   remain the no-ModernUI fallback.
-- GGUF backend settings form sections are now keyed by `data-acc` via a Preact
-  island and store; loading/status lives outside the form, so reload and
-  auto-refresh no longer wipe rendered sections. Remaining: other GGUF detail
-  panes, per-model params forms and the rest of the persistent UI-state store
-  for tabs, filters and form drafts.
+- GGUF backend settings form sections are now keyed by `data-acc`, and rows
+  inside each section by their control/class, via a Preact island and store;
+  loading/status lives outside the form, so reload and auto-refresh no longer
+  wipe rendered sections and operator-opened sections survive. Remaining: other
+  GGUF detail panes, per-model params forms and the rest of the persistent
+  UI-state store for tabs, filters and form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;
   browser smoke confirms a sessions refetch without polling. Server-side
   `snapshotRevision` is now returned by `GET /api/v1/cluster`; the WebUI drops

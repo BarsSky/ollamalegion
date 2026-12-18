@@ -133,10 +133,11 @@ remaining pages where the complaint reproduces literally.
   `RefreshGuard` focus gate is skipped (focused fields survive refresh); the old
   `swapPanel` + guard path stays as the no-ModernUI fallback.
 - The GGUF backend settings form now renders top-level `<details>` sections
-  keyed by `data-acc` (`gguf-settings-form.jsx` +
-  `gguf-settings-form-store.js`). The loading spinner/status lives separately
-  from the form, so reloading/auto-refresh no longer wipes already-rendered
-  sections; buttons are rebound after keyed updates. Remaining: GGUF detail
+  keyed by `data-acc` and, inside each section, keyed `.gguf-acc-body` rows
+  (`gguf-settings-form.jsx` + `gguf-settings-form-store.js`). The loading
+  spinner/status lives separately from the form, so reloading/auto-refresh no
+  longer wipes already-rendered sections; operator-opened sections survive
+  keyed re-renders and buttons are rebound after updates. Remaining: GGUF detail
   panes, per-model params forms and removal of the special snapshot/restore
   modules after moving to the common keyed renderer and UI-state store.
 - Models already use keyed cards and preserve selection/sorting/search; agents

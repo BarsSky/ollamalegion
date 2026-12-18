@@ -5,6 +5,22 @@
 
   var MA = window.MonitorApp;
 
+  // R910: состояние формы shape владельца. Запрос синхронный (reload может идти
+  // минуты), поэтому повторное открытие формы во время ожидания запрещено.
+  var ownerShapeTarget = null;
+  var ownerShapePending = false;
+
+  function ownerActionToken() {
+    try {
+      return new URLSearchParams(location.search).get('token')
+        || localStorage.getItem('apiToken')
+        || (window.WEBUI_CONFIG && window.WEBUI_CONFIG.API_TOKEN)
+        || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
   // Save AutoPull config
   window.saveAutoPullConfig = function() {
     if (MA.demoMode) { alert(MA.T('monitor.rebalance.disabled')); return; }
@@ -195,13 +211,143 @@
     });
   };
 
+  // R910: форма shape владельца. Сам запрос идёт через action=shape ownership
+  // API и синхронно ждёт reload (до 5 минут): MonitorApiXhr имеет таймаут 20с,
+  // поэтому здесь отдельный fetch с длинным AbortController.
+  window.openOwnerShapeModal = function(backendId, model) {
+    if (!backendId || !model) return;
+    if (MA.demoMode) { alert(MA.T('monitor.rebalance.disabled')); return; }
+    if (ownerShapePending) {
+      _showRebalanceBanner(MA.T('monitor.ownerShape.pending', {
+        model: ownerShapeTarget ? ownerShapeTarget.model : model,
+        backend: ownerShapeTarget ? ownerShapeTarget.backendId : backendId
+      }), false);
+      return;
+    }
+    ownerShapeTarget = { backendId: backendId, model: model };
+    ['ownerShapeBatch', 'ownerShapeGpu', 'ownerShapeKv', 'ownerShapeFlash',
+      'ownerShapeMmap', 'ownerShapeAdvanced'].forEach(function(id) {
+      var el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    var targetEl = document.getElementById('ownerShapeTarget');
+    if (targetEl) {
+      targetEl.textContent = MA.T('monitor.ownerShape.target', {
+        model: model, backend: backendId
+      });
+    }
+    var applyBtn = document.getElementById('ownerShapeApply');
+    if (applyBtn) applyBtn.disabled = false;
+    var modal = document.getElementById('ownerShapeModal');
+    if (modal) modal.style.display = 'flex';
+    var batchEl = document.getElementById('ownerShapeBatch');
+    if (batchEl && typeof batchEl.focus === 'function') batchEl.focus();
+  };
+
+  window.closeOwnerShapeModal = function() {
+    var modal = document.getElementById('ownerShapeModal');
+    if (modal) modal.style.display = 'none';
+  };
+
+  window.applyOwnerShapeAction = function() {
+    if (!ownerShapeTarget || ownerShapePending) return;
+    var target = ownerShapeTarget;
+    function field(id) {
+      var el = document.getElementById(id);
+      return el ? el.value : '';
+    }
+    var values = {
+      batch: field('ownerShapeBatch'),
+      gpu: field('ownerShapeGpu'),
+      kv: field('ownerShapeKv'),
+      flash: field('ownerShapeFlash'),
+      mmap: field('ownerShapeMmap'),
+      advanced: field('ownerShapeAdvanced')
+    };
+    var built = typeof MA.buildOwnerShapeOptions === 'function'
+      ? MA.buildOwnerShapeOptions(values)
+      : { error: 'empty' };
+    if (built.error) {
+      var errorKeys = {
+        batch: 'monitor.ownerShape.error.batch',
+        gpu: 'monitor.ownerShape.error.gpu',
+        kv: 'monitor.ownerShape.error.kv',
+        flash: 'monitor.ownerShape.error.flash',
+        mmap: 'monitor.ownerShape.error.mmap',
+        advanced: 'monitor.ownerShape.error.advanced',
+        empty: 'monitor.ownerShape.error.empty'
+      };
+      alert(MA.T(errorKeys[built.error] || 'monitor.ownerShape.error.empty'));
+      return;
+    }
+    var q = MA.T('monitor.ownerShape.confirm', {
+      model: target.model, backend: target.backendId
+    });
+    if (typeof window.confirm === 'function' && !window.confirm(q)) return;
+
+    var headers = { 'Content-Type': 'application/json' };
+    var token = ownerActionToken();
+    if (token) headers['X-API-Token'] = token;
+    var ctrl = new AbortController();
+    var tid = setTimeout(function() { ctrl.abort(); }, 300000);
+    ownerShapePending = true;
+    var applyBtn = document.getElementById('ownerShapeApply');
+    if (applyBtn) applyBtn.disabled = true;
+    _showRebalanceBanner(MA.T('monitor.ownerShape.pending', {
+      model: target.model, backend: target.backendId
+    }), false);
+
+    fetch(MA.API_BASE + '/api/v1/model-ownership', {
+      method: 'POST',
+      headers: headers,
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        action: 'shape',
+        backendId: target.backendId,
+        model: target.model,
+        options: built.options
+      })
+    }).then(function(r) {
+      clearTimeout(tid);
+      return r.json().catch(function() { return {}; }).then(function(body) {
+        if (!r.ok) {
+          throw new Error((body && (body.message || body.error)) || (r.status + ' ' + r.statusText));
+        }
+        return body || {};
+      });
+    }).then(function() {
+      ownerShapePending = false;
+      if (applyBtn) applyBtn.disabled = false;
+      window.closeOwnerShapeModal();
+      _showRebalanceBanner(MA.T('monitor.ownerShape.success', {
+        model: target.model, backend: target.backendId
+      }), true);
+      if (typeof window.fetchAll === 'function') window.fetchAll();
+    }).catch(function(e) {
+      clearTimeout(tid);
+      ownerShapePending = false;
+      if (applyBtn) applyBtn.disabled = false;
+      console.error('[monitor] owner shape failed:', e);
+      _showRebalanceBanner(MA.T('monitor.ownerShape.failed', {
+        error: (e && e.message) ? e.message : 'Unknown'
+      }), false);
+    });
+  };
+
   // R910: ручное назначение/освобождение владельца копии из строки сессии
   // Monitor. Назначение принимает только активный чат этой копии; API
   // отклоняет остальных (chat_not_active), поэтому после ошибки UI просто
-  // обновляет снимок.
+  // обновляет снимок. shape открывает форму выше и не использует этот
+  // короткий запрос: reload может длиться минуты.
   window.ownerControlAction = function(action, backendId, model, chatKey, chatId) {
-    if (action !== 'assign' && action !== 'release') return;
     if (!backendId || !model) return;
+    if (action === 'shape') {
+      if (typeof window.openOwnerShapeModal === 'function') {
+        window.openOwnerShapeModal(backendId, model);
+      }
+      return;
+    }
+    if (action !== 'assign' && action !== 'release') return;
     if (MA.demoMode) { alert(MA.T('monitor.rebalance.disabled')); return; }
     if (action === 'assign' && !chatKey) return;
     var chatLabel = chatId || chatKey || '?';

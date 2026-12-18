@@ -284,8 +284,14 @@ the current owner's shape through `ApplyOwnerShapeFromMonitorR910`. The adapter
 substitutes the owner into the chat context and calls the same
 `applyOwnerShapeParamsR910`, so the owner-only rule, `owner_shape_busy`, diff,
 synchronous reload and `X-LB-Owner-Shape` remain single-source. Without an owner
-the API returns 409 `no_owner`; without `options`, 400. Monitor shape editing in
-the UI is not present yet: an interactive form/button is a separate step.
+the API returns 409 `no_owner`; without `options`, 400.
+
+The owner chat's Monitor row has a `shape` button: it opens a form for `batchSize`,
+`gpuLayers` (>= 0 only), `kvCacheType`, `flashAttn`, `useMmap` and `advanced` JSON.
+An empty field means "keep". The form builds `options` and calls the same
+`action=shape` with a separate 300 s fetch timeout (the reload is synchronous and
+may take minutes). On error the form stays open with the reason; on success Monitor
+refreshes the snapshot.
 
 ### 5.6. Someone else's window: a new copy instead of reload
 
@@ -494,26 +500,25 @@ remains `backend`.
   a structured 503, and the legacy/reactive paths return a structured conflict.
   Automatic parameter selection for a particular free-slot copy still does not
   exist.
-- The shape change works through a regular inference request or through
-  `POST /api/v1/model-ownership` with `action=shape`; there is no dedicated shape
-  endpoint, and Monitor still has no interactive shape form. For
+- The shape change works through a regular inference request, through
+  `POST /api/v1/model-ownership` with `action=shape`, and through the `shape`
+  button on the owner row in Monitor; there is no dedicated shape endpoint. For
   `flash_attn`/`use_mmap`/`advanced` the worker must report the current state
   (runtime config and `/api/models`).
 - The 19 advanced fields and `placementPolicy` still fall back to worker
   config/env when neither a profile nor the request provides them; the basic
   `batch/GPU/flash/mmap/KV` fields now receive compiled balancer built-ins.
 - WebUI Monitor displays the copy owner as a badge and provides
-  "assign/release owner" buttons (see §5.7); there are still no shape-parameter
-  edit buttons in the UI — shape changes go through the owner's requests (lease and
-  unload use the regular mechanisms).
+  "assign/release owner" buttons (see §5.7), and the owner also gets a `shape`
+  button with a shape form (see §5.5); lease and unload use the regular mechanisms.
 - The lease participates only in idle reclaim, not in eviction or copy-selection
   priority; ownership records are non-persistent, do not survive restart and may
   remain after a failed asynchronous load.
 - A structured `blocking[]` exists for owner-shape (`owner_shape_busy` and reload
   errors), for preflight/context-growth windows and for slot-wait responses
   (`backend_rejections` + blocking). There is still no automatic parameter selection
-  for a particular free-slot copy; shape changes go through `action=shape` or an
-  inference request, and Monitor has no interactive shape editor yet.
+  for a particular free-slot copy; shape changes go through `action=shape`, the
+  Monitor form or an inference request.
 - A manually or preloaded copy gets no owner until a chat reloads it; when the
   conversation changes without `sessionID` reuse (R252), a new key is produced and
   the owner is not carried over.

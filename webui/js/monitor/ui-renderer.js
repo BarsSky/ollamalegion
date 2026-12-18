@@ -1793,7 +1793,11 @@
         ' data-owner-chat-key="' + MA.esc(s.chatKey) + '"' +
         ' data-owner-chat-id="' + MA.esc(!s.chatId && s.id ? s.id : (s.chatId || '')) + '"';
       if (s.isModelOwner) {
-        ownerActions = ' <button type="button" class="owner-action owner-action-release"' +
+        ownerActions = ' <button type="button" class="owner-action owner-action-shape"' +
+          ' data-owner-action="shape"' + ownerAttrs +
+          ' title="' + MA.esc(T('monitor.sessions.ownerShapeTitle')) + '">' +
+          MA.esc(T('monitor.sessions.ownerShape')) + '</button>' +
+          ' <button type="button" class="owner-action owner-action-release"' +
           ' data-owner-action="release"' + ownerAttrs +
           ' title="' + MA.esc(T('monitor.sessions.ownerReleaseTitle')) + '">' +
           MA.esc(T('monitor.sessions.ownerRelease')) + '</button>';

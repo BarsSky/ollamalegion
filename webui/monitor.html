@@ -94,6 +94,40 @@
   </div>
 </header>
 <div id="topoTooltip" style="display:none;position:fixed;pointer-events:none;z-index:1000;background:var(--glass-bg);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--glass-border);border-radius:10px;padding:10px 14px;font-size:var(--font-size-xs);line-height:1.6;max-width:340px;box-shadow:var(--glass-shadow);color:var(--text-primary);white-space:normal;overflow-wrap:anywhere;word-break:break-word"></div>
+  <!-- R910: shape-параметры владельца копии из строки чата Monitor. -->
+  <div id="ownerShapeModal" style="display:none;position:fixed;inset:0;z-index:2100;background:rgba(0,0,0,0.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center" onclick="closeOwnerShapeModal()">
+    <div style="background:var(--glass-bg);border:1px solid var(--glass-border);border-radius:14px;padding:20px 24px;max-width:540px;width:90%;max-height:85vh;overflow-y:auto;box-shadow:var(--glass-shadow);color:var(--text-primary);font-size:var(--font-size-sm);line-height:1.6;position:relative" onclick="event.stopPropagation()">
+      <button type="button" onclick="closeOwnerShapeModal()" style="position:absolute;top:10px;right:12px;background:none;border:none;font-size:var(--font-size-lg);cursor:pointer;color:var(--text-secondary)">✕</button>
+      <h3 data-i18n="monitor.ownerShape.title" style="margin-bottom:8px;font-size:var(--font-size-md)">Owner shape parameters</h3>
+      <p data-i18n="monitor.ownerShape.hint" style="margin:0 0 8px;color:var(--text-secondary)">Leave a field empty to keep it. A change reloads the model.</p>
+      <p id="ownerShapeTarget" style="margin:0 0 10px;font-family:var(--font-mono);font-size:var(--font-size-xs);color:var(--text-secondary)"></p>
+      <label style="display:block;margin-top:8px"><span data-i18n="monitor.ownerShape.batch">batchSize</span>
+        <input id="ownerShapeBatch" type="number" min="1" step="1" data-i18n-placeholder="monitor.ownerShape.unchanged" placeholder="unchanged" style="width:100%;box-sizing:border-box;margin-top:2px;padding:4px 6px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-secondary);color:var(--text-primary);font:inherit"></label>
+      <label style="display:block;margin-top:8px"><span data-i18n="monitor.ownerShape.gpu">gpuLayers (&gt;=0)</span>
+        <input id="ownerShapeGpu" type="number" min="0" step="1" data-i18n-placeholder="monitor.ownerShape.unchanged" placeholder="unchanged" style="width:100%;box-sizing:border-box;margin-top:2px;padding:4px 6px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-secondary);color:var(--text-primary);font:inherit"></label>
+      <label style="display:block;margin-top:8px"><span data-i18n="monitor.ownerShape.kv">kvCacheType</span>
+        <select id="ownerShapeKv" style="width:100%;box-sizing:border-box;margin-top:2px;padding:4px 6px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-secondary);color:var(--text-primary);font:inherit">
+          <option value="" data-i18n="monitor.ownerShape.unchanged">unchanged</option>
+          <option value="f16">f16</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option>
+        </select></label>
+      <label style="display:block;margin-top:8px"><span data-i18n="monitor.ownerShape.flash">flashAttn</span>
+        <select id="ownerShapeFlash" style="width:100%;box-sizing:border-box;margin-top:2px;padding:4px 6px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-secondary);color:var(--text-primary);font:inherit">
+          <option value="" data-i18n="monitor.ownerShape.unchanged">unchanged</option>
+          <option value="-1">auto (-1)</option><option value="0">off (0)</option><option value="1">on (1)</option>
+        </select></label>
+      <label style="display:block;margin-top:8px"><span data-i18n="monitor.ownerShape.mmap">useMmap</span>
+        <select id="ownerShapeMmap" style="width:100%;box-sizing:border-box;margin-top:2px;padding:4px 6px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-secondary);color:var(--text-primary);font:inherit">
+          <option value="" data-i18n="monitor.ownerShape.unchanged">unchanged</option>
+          <option value="true">on</option><option value="false">off</option>
+        </select></label>
+      <label style="display:block;margin-top:8px"><span data-i18n="monitor.ownerShape.advanced">advanced (JSON)</span>
+        <textarea id="ownerShapeAdvanced" rows="3" data-i18n-placeholder="monitor.ownerShape.advancedPlaceholder" placeholder='{"n_ubatch":256}' style="width:100%;box-sizing:border-box;margin-top:2px;padding:4px 6px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-secondary);color:var(--text-primary);font-family:var(--font-mono);font-size:var(--font-size-xs)"></textarea></label>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button type="button" onclick="closeOwnerShapeModal()" data-i18n="monitor.ownerShape.cancel">Cancel</button>
+        <button type="button" id="ownerShapeApply" onclick="applyOwnerShapeAction()" data-i18n="monitor.ownerShape.apply">Apply</button>
+      </div>
+    </div>
+  </div>
 <main>
   <div class="topo-section">
     <div class="topo-viewport" id="topoViewport">
@@ -768,6 +802,7 @@
   <script defer src="js/modules/monitor-backends.js?v=R883"></script>
   <script defer src="js/monitor/state.js?v=R425"></script>
   <script defer src="js/monitor/api.js?v=R425"></script>
+  <script defer src="js/monitor/owner-shape.js?v=R910"></script>
   <!-- R317 (этап 5 рефакторинга настроек): панель ролей управляет ОДНОЙ строкой
        горячего реестра — LB_DONOR_ALLOW_OWN_COPIES. Владелец значений реестра —
        js/modules/settings-registry.js (get/set/reset, GET/PUT/POST

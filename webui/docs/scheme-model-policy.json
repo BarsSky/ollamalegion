@@ -253,16 +253,21 @@
         "Reload идёт синхронно (wait=true), сохраняет enableBatchedParallel и не трогает parallel/num_ctx; после успеха обновляются кэш модели и shapeChangedAt/shapeParams/shapeGpuLayers/shapeGpuLayersEffective владельца.",
         "gpu_layers принимается только неотрицательным числом; воркер может снизить фактическое значение, повтор того же запроса при том же фактическом отличии тогда пропускается (X-LB-Owner-Shape) без reload-цикла.",
         "Если runtime config недоступен, изменение пропускается (лог + X-LB-Owner-Shape), inference-запрос продолжается.",
-        "Monitor-API: POST /api/v1/model-ownership action=shape с options вызывает ApplyOwnerShapeFromMonitorR910; адаптер подставляет текущего владельца в chat-контекст и идёт через тот же hook. Без владельца — 409 no_owner, без options — 400; интерактивной shape-формы в UI пока нет."
+        "Monitor-API: POST /api/v1/model-ownership action=shape с options вызывает ApplyOwnerShapeFromMonitorR910; адаптер подставляет текущего владельца в chat-контекст и идёт через тот же hook. Без владельца — 409 no_owner, без options — 400.",
+        "Monitor-UI: в строке владельца кнопка shape открывает форму batchSize/gpuLayers/kvCacheType/flashAttn/useMmap/advanced JSON; пустые поля не отправляются, fetch ждёт sync reload до 300 с."
       ],
-      "outputs": ["owner_shape_busy 409", "batchSize/kvCacheType/flashAttn/useMmap/gpuLayers/advanced", "shapeChangedAt", "shapeParams", "shapeGpuLayers", "shapeGpuLayersEffective", "action=shape", "no_owner 409"],
+      "outputs": ["owner_shape_busy 409", "batchSize/kvCacheType/flashAttn/useMmap/gpuLayers/advanced", "shapeChangedAt", "shapeParams", "shapeGpuLayers", "shapeGpuLayersEffective", "action=shape", "no_owner 409", "Monitor shape form"],
       "code": [
         "internal/balancer/owner_shape_params.go: applyOwnerShapeParamsR910",
         "internal/balancer/owner_shape_params.go: ApplyOwnerShapeFromMonitorR910",
         "internal/balancer/owner_shape_params.go: ownerShapeChangesR910",
         "internal/balancer/owner_shape_params.go: currentOwnerShapeR910",
         "internal/api/handlers_model_ownership.go: handleModelOwnership",
-        "internal/balancer/llamacpp_handlers_inference.go: handleOpenAIChatCompletions"
+        "internal/balancer/llamacpp_handlers_inference.go: handleOpenAIChatCompletions",
+        "webui/js/monitor/owner-shape.js: buildOwnerShapeOptions",
+        "webui/js/monitor/init.js: openOwnerShapeModal",
+        "webui/js/monitor/ui-renderer.js: owner-action-shape",
+        "webui/monitor.html: ownerShapeModal"
       ],
       "test": "internal/balancer/owner_shape_params_r910_test.go:: TestR910_OwnerShapeAppliesDiffAndReloadsOnce",
       "doc": "§5.5",
@@ -489,9 +494,9 @@
       "title": "Границы этапа: что пока не сделано",
       "detail": [
         "Владелец не меняет num_ctx/parallel через owner-shape и не умеет уменьшать окно; рост окна — preflight/R385, параллель — оператор. gpu_layers — только явным неотрицательным числом (-1/-2 остаются preflight/R900). Non-owner window preflight больше не reload-ит чужую копию: primary — новая копия или 503, legacy/reactive — конфликт.",
-        "Назначение и освобождение владельца доступны из Monitor (owner-manual); shape-изменение идёт через обычный inference-запрос или action=shape в /api/v1/model-ownership, интерактивной shape-формы в UI пока нет: для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
+        "Назначение и освобождение владельца доступны из Monitor (owner-manual); shape-изменение идёт через обычный inference-запрос, action=shape в /api/v1/model-ownership или shape-форму Monitor: для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
         "19 advanced-полей и placementPolicy без профиля/запроса остаются за worker-конфигом/env; базовые batch/GPU/flash/mmap/KV уже получают встроенные дефолты балансера.",
-        "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию пока нет, отдельного shape-редактора в UI нет. Записи владения не персистентны."
+        "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию пока нет. Записи владения не персистентны."
       ],
       "outputs": ["ограничения этапа"],
       "code": [

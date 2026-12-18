@@ -375,6 +375,58 @@
             '</div>';
     }
 
+    // R909 stage 3: view-model строки для keyed-острова. Остров рисует поля
+    // нативными Preact-элементами (узлы не пересоздаются), а всю семантику
+    // (черновик, busy, права, подсказки, переводы) по-прежнему решает реестр.
+    function rowView(item) {
+        var name = String(item.name || '');
+        var type = normalizeType(item.type);
+        var draft = state.drafts[name];
+        var value = (draft !== undefined)
+            ? String(draft)
+            : (type === 'bool'
+                ? String(item.effective ? 1 : 0)
+                : String(item.effective === undefined || item.effective === null ? '' : item.effective));
+        var msg = state.messages[name];
+        var busy = !!state.busy[name];
+        var admin = adminNow();
+        var canReset = item.source === 'override';
+        var resetTitle = !admin
+            ? t('settings.hot.reset_viewer')
+            : (canReset ? t('settings.hot.reset_hint') : t('settings.hot.reset_disabled'));
+        return {
+            name: name,
+            source: String(item.source || ''),
+            sourceLabel: sourceLabel(item.source),
+            sourceBadgeClass: badgeClass(item.source),
+            effectiveText: effectiveText(item),
+            effectiveTitle: t('settings.hot.effective'),
+            description: String(item.description || ''),
+            type: type,
+            value: value,
+            unit: unitLabel(item.type),
+            busy: busy,
+            message: msg ? {
+                kind: msg.kind,
+                text: String(msg.text || ''),
+                className: 'hot-setting-msg ' + (msg.kind === 'ok' ? 'is-ok' : (msg.kind === 'error' ? 'is-error' : ''))
+            } : null,
+            canResetNow: canReset && !busy && admin,
+            admin: admin,
+            resetTitle: resetTitle,
+            hint: hintFor(item),
+            managed: !!MANAGED_IN_ROLES[name],
+            managedLabel: t('settings.hot.managed_in_roles'),
+            openMonitorLabel: t('settings.hot.open_monitor'),
+            labels: {
+                apply: t('settings.hot.apply'),
+                reset: t('settings.hot.reset'),
+                boolOff: t('settings.hot.bool_off'),
+                boolOn: t('settings.hot.bool_on')
+            }
+        };
+    }
+
     function groupItems() {
         var map = {};
         var order = [];
@@ -922,6 +974,7 @@
         // innerHTML-fallback, чтобы разметка/переводы не разъехались.
         renderGroupHeader: renderGroupHeader,
         renderRow: renderRow,
+        rowView: rowView,
         renderSummaries: renderSummaries,
         groupItems: groupItems,
         coerceValue: coerceValue,

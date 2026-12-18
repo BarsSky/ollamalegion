@@ -20,7 +20,7 @@ check('компонент и стор существуют, rows keyed по им
     const store = read('webui/src/modern/stores/settings-registry-store.js');
     assert.ok(component.indexOf("key={'row:' + name}") >= 0, 'нет key по имени настройки');
     assert.ok(component.indexOf('renderGroupHeader') >= 0, 'остров не использует общий заголовок группы');
-    assert.ok(component.indexOf('renderRow') >= 0, 'остров не использует общую разметку строки');
+    assert.ok(component.indexOf('rowView') >= 0, 'остров не использует view-model строки');
     assert.ok(store.indexOf('refresh()') >= 0 && store.indexOf('subscribe') >= 0,
         'стор не публикует refresh/subscribe');
 });

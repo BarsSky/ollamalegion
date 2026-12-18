@@ -189,10 +189,12 @@
   политики image-ресурсов (`imagePolicy.formDraft`), черновик формы Media
   (`media.formDraft`, включая backend/model/format), черновик формы GGUF
   re-export (`gguf.reexportDraft`), а также сортировка и фильтр таблицы
-  бэкендов Monitor (`monitor.backendsSort`, `monitor.backendsFilter`) и выбор
+  бэкендов Monitor (`monitor.backendsSort`, `monitor.backendsFilter`), выбор
   целей/overwrite в «Поделиться моделью» (`modelShare.formDraft.<backendId|model>`)
-  также хранятся в UIState. Остальные вкладки, фильтры и черновики форм ещё
-  предстоит перенести в этот слой.
+  и выбранный бэкенд/фильтры истории «Тестов» (`tests.selectedBackend`,
+  `tests.historyProblems`, `tests.historySession`) также хранятся в UIState.
+  Остальные вкладки, фильтры и черновики форм ещё предстоит перенести в этот
+  слой.
 - Живые метрики обновляют ячейки, не меняя порядок; сортировка по метрике —
   только по явному выбору оператора, с гистерезисом.
 - Удалить зависимость корректности от `RefreshGuard`, `FormDirty`, `SafeForm`.

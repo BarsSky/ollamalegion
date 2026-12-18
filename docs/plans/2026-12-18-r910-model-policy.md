@@ -69,8 +69,10 @@
   фильтр реально подключён в `init.js`), черновик «Поделиться моделью»
   (`modelShare.formDraft.*`) и снят focus-заслон `RefreshGuard` для keyed-
   страницы `gguf` в `refreshPage` (settings/остальные страницы сохраняют
-  заслон). Остались удаление special snapshot/restore-модулей и legacy-
-  заслонов, остальные вкладки/фильтры/черновики и финальные ворота.
+  заслон), а также выбранный бэкенд и фильтры истории «Тестов»
+  (`tests.selectedBackend`, `tests.historyProblems`, `tests.historySession`).
+  Остались удаление special snapshot/restore-модулей и legacy-заслонов,
+  остальные вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload
@@ -87,7 +89,7 @@
   панели, включая `./tests` (R628-страж, R222-страж admin-кнопок).
 - `scripts/run-checks.ps1` — 6 Go-пакетов, 100 JS-наборов, CUDA-арки self-test,
   i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные.
-- `node scripts/run-webui-tests.js --quiet` — 215/215.
+- `node scripts/run-webui-tests.js --quiet` — 216/216.
 - `i18n-scan`: 469/471 (бюджет); `verify-doc-pairs` / `verify-docs-complete` —
   без новых проблем (известные baseline-долги отфильтрованы); assets,
   WebUI i18n keys, docs claims и IIFE-export guard — зелёные.

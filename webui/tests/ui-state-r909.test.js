@@ -253,6 +253,15 @@ check('UIState: черновик ModelShare сохраняется по исто
     assert.ok(share.indexOf('clearShareDraft(opts)') > 0, 'успешный запуск не очищает черновик');
 });
 
+check('UIState: выбранный бэкенд и фильтры «Тестов» сохраняются', () => {
+    const tests = read('webui/js/modules/tests-page.js');
+    assert.ok(tests.indexOf("'tests.selectedBackend'") > 0, 'нет выбранного бэкенда Тестов');
+    assert.ok(tests.indexOf("'tests.historyProblems'") > 0, 'нет фильтра problems Тестов');
+    assert.ok(tests.indexOf("'tests.historySession'") > 0, 'нет фильтра session Тестов');
+    assert.ok(tests.indexOf('saveTestsSelectedBackend()') > 0, 'выбор бэкенда Тестов не сохраняется');
+    assert.ok(tests.indexOf('writeTestsBool(f.key') > 0, 'фильтры Тестов не сохраняются');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

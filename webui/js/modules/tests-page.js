@@ -14,6 +14,46 @@
 const TestsPage = (function () {
     'use strict';
 
+    // R909 follow-up: выбранный бэкенд и фильтры истории «Тестов» — UI-состояние.
+    function testsUIState() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function readTestsString(key, fallback) {
+        var ui = testsUIState();
+        if (!ui || typeof ui.getString !== 'function') return fallback;
+        try { return String(ui.getString(key, fallback) || ''); } catch (e) { return fallback; }
+    }
+
+    function writeTestsString(key, value) {
+        var ui = testsUIState();
+        if (!ui || typeof ui.setString !== 'function') return;
+        try { ui.setString(key, String(value === undefined || value === null ? '' : value)); } catch (e) { /* ignore */ }
+    }
+
+    function readTestsBool(key) {
+        var ui = testsUIState();
+        if (!ui || typeof ui.getString !== 'function') return null;
+        try {
+            var v = String(ui.getString(key, '') || '');
+            if (v === '1') return true;
+            if (v === '0') return false;
+        } catch (e) { /* ignore */ }
+        return null;
+    }
+
+    function writeTestsBool(key, on) {
+        writeTestsString(key, on ? '1' : '0');
+    }
+
+    function readTestsSelectedBackend() {
+        return readTestsString('tests.selectedBackend', '');
+    }
+
+    function saveTestsSelectedBackend() {
+        writeTestsString('tests.selectedBackend', state.selectedBackendId || '');
+    }
+
     var state = {
         mounted: false,
         loading: false,
@@ -21,7 +61,7 @@ const TestsPage = (function () {
         backends: [],
         effective: null,
         lastError: '',
-        selectedBackendId: '',
+        selectedBackendId: readTestsSelectedBackend(),
         history: [],
         historyWanted: false
     };
@@ -351,6 +391,7 @@ const TestsPage = (function () {
             return;
         }
         state.selectedBackendId = b.id;
+        saveTestsSelectedBackend();
         try {
             if (!window.Api || typeof window.Api.workerTurnTrace !== 'function') {
                 throw new Error(t('tests.api_missing', 'API-обёртка недоступна'));
@@ -594,13 +635,25 @@ const TestsPage = (function () {
         var sel = document.getElementById('testsBackendSelect');
         if (sel) sel.addEventListener('change', function () {
             state.selectedBackendId = sel.value;
+            saveTestsSelectedBackend();
             render();
             loadTrace(sel.value);
             loadHistory(sel.value);
         });
-        ['testsHistoryProblems', 'testsHistorySession'].forEach(function (id) {
-            var cb = document.getElementById(id);
-            if (cb) cb.addEventListener('change', renderHistory);
+        // R909 follow-up: фильтры истории переживают F5. Значение восстанавливаем
+        // до навешивания обработчика, чтобы UI сразу показывал сохранённый выбор.
+        [
+            { id: 'testsHistoryProblems', key: 'tests.historyProblems' },
+            { id: 'testsHistorySession', key: 'tests.historySession' }
+        ].forEach(function (f) {
+            var cb = document.getElementById(f.id);
+            if (!cb) return;
+            var saved = readTestsBool(f.key);
+            if (saved !== null) cb.checked = saved;
+            cb.addEventListener('change', function () {
+                writeTestsBool(f.key, !!cb.checked);
+                renderHistory();
+            });
         });
     }
 

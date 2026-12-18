@@ -96,6 +96,9 @@ ModernUI и служебным загрузчикам настроек.
 - «Поделиться моделью»: выбранные цели и `overwrite` сохраняются в UIState по
   ключу `modelShare.formDraft.<backendId|model>`, восстанавливаются в
   target-picker и очищаются при успешном запуске/закрытии.
+- «Тесты»: выбранный бэкенд (`tests.selectedBackend`) и фильтры истории
+  `problems/session` (`tests.historyProblems`, `tests.historySession`)
+  сохраняются в UIState и восстанавливаются при mount.
 - Документация WebUI-рантайма и план R910 фиксируют новые ключи и оставшуюся
   часть UI-state/keyed-миграции.
 

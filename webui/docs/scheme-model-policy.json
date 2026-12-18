@@ -169,7 +169,7 @@
       "stage": "ownership",
       "title": "Владелец назначается при загрузке по запросу чата",
       "detail": [
-        "claimModelOwnershipR910 вызывается перед новой загрузкой в ensureModelLoadedOnBackend, а в R659/R876b — через ResolvedLoadSpec.Owner из сохранённой identity чата.",
+        "В ensureModelLoadedOnBackend claimModelOwnershipR910 вызывается только после подтверждённого успеха: проигравший дедупликацию чат не перезаписывает владельца, провал не оставляет запись. В R659/R876b владелец передаётся через ResolvedLoadSpec.Owner и фиксируется при старте асинхронного прогрева (неудачный прогрев может оставить запись до истечения аренды).",
         "Уже загруженная копия владельца не меняет; аренда продлевается, только если чат уже владеет копией.",
         "Другой чат при новой загрузке становится владельцем и сбрасывает reasoning; тот же чат сохраняет Since и reasoning. Запись живёт в памяти процесса."
       ],
@@ -179,7 +179,7 @@
         "internal/balancer/llamacpp_backend_helpers.go: ensureModelLoadedOnBackend",
         "internal/balancer/cold_load_placement.go: startColdLoadR659"
       ],
-      "test": "internal/balancer/autoload_request_driven_r909_test.go:: TestR909AutoLoadUsesRequestFieldsOverPinnedProfile",
+      "test": "internal/balancer/autoload_ownership_r910_test.go:: TestR910_AutoLoadOwnershipBelongsToInitiator",
       "doc": "§5.1",
       "errors": []
     },

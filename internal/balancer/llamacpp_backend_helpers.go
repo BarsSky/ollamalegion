@@ -798,6 +798,15 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	// инициирована чатом, он становится владельцем новой копии; уже готовая
 	// копия владельца не меняет, но аренда существующего владельца обновляется.
 	chatIdent, _ := chatIdentityFromContextR910(reqCtx)
+	// R910-fix: владелец фиксируется только после УСПЕШНОЙ загрузки. Раньше
+	// claim стоял до ExecuteOperation: проигравший дедупликацию чат или
+	// запрос с отвергнутым R900-планом перезаписывал владельца чужой копии,
+	// а после провала загрузки оставалась призрачная запись.
+	claimLoadOwner := func() {
+		if chatIdent.Key != "" {
+			lr.proxy.claimModelOwnershipR910(backendID, modelName, chatIdent)
+		}
+	}
 
 	ridLog(lr_recentCtx()).Debugw("ensureModelLoadedOnBackend: enter",
 		"backend", backendID, "model", modelName, "step", "enter")
@@ -934,13 +943,9 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 			"backend", backendID, "model", modelName)
 		return false, fmt.Errorf("model manager not available")
 	}
-	// R910: это точка, где мы действительно инициируем новую загрузку по
-	// запросу чата. Владелец фиксируется на копии заранее: успешная загрузка
-	// наследует его, а провальная запись не должна показываться как живая
-	// (вызывающие/диагностика проверяют наличие модели).
-	if chatIdent.Key != "" {
-		lr.proxy.claimModelOwnershipR910(backendID, modelName, chatIdent)
-	}
+	// R910-fix: здесь мы только запускаем загрузку; claimLoadOwner будет
+	// вызван после подтверждённого успеха (см. ниже), чтобы неуспешная
+	// операция не оставляла владельца и не отбирала копию у её инициатора.
 	var ctxSize *int
 	var ctxPerSeq *int
 	var gpuLayers *int
@@ -1364,6 +1369,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				loadDone <- fmt.Errorf("%s", result.Error)
 			} else {
 				lr.loadBackoff.recordSuccess(backendID, modelName)
+				claimLoadOwner()
 				ridLog(lr_recentCtx()).Infow("ensureModelLoadedOnBackend: async load complete",
 					"backend", backendID, "model", modelName)
 				loadDone <- nil
@@ -1456,6 +1462,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 			strings.Contains(errStr, "not implemented") || strings.Contains(errStr, "501") {
 			ridLog(lr_recentCtx()).Warnw("ensureModelLoadedOnBackend: explicit load not supported by upstream, falling back to lazy-load",
 				"backend", backendID, "model", modelName, "error", result.Error)
+			claimLoadOwner()
 			return true, nil
 		}
 
@@ -1474,6 +1481,9 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 					ridLog(lr_recentCtx()).Infow("ensureModelLoadedOnBackend: model became ready while polling after load error",
 						"backend", backendID, "model", modelName,
 						"step", "ready_after_load_error")
+					// Мы получили ошибку "loading/already in progress", а не
+					// подтверждённый старт своей загрузки: модель могла поднять
+					// другая заявка. Владельца здесь не назначаем.
 					return true, nil
 				}
 				if loadWaitExpired(pollDeadline) {
@@ -1508,6 +1518,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				"backend", backendID, "model", modelName)
 			// Round 26 v0.5.14: успешный load сбрасывает circuit breaker
 			lr.loadBackoff.recordSuccess(backendID, modelName)
+			claimLoadOwner()
 			return true, nil
 		}
 		models := lr.queryCppWorkerModels(backendID)

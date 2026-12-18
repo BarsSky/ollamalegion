@@ -164,17 +164,19 @@ batched, а явный `false` в профиле сохраняется.
 **Случай карты: «Владелец назначается при загрузке по запросу чата» (`owner-claim`).**
 
 Владелец — чат (`ChatKey`), а не пользователь целиком и не `sessionID`.
-`claimModelOwnershipR910` вызывается перед новой загрузкой в
-`ensureModelLoadedOnBackend`, а в холодных путях R659/R876b — через
-`ResolvedLoadSpec.Owner`, взятый из сохранённой identity чата.
+В `ensureModelLoadedOnBackend` `claimModelOwnershipR910` вызывается только после
+подтверждённого успеха загрузки: проигравший дедупликацию чат не перезаписывает
+владельца, а провал не оставляет призрачную запись. В холодных путях R659/R876b
+владелец передаётся через `ResolvedLoadSpec.Owner`, взятый из сохранённой
+identity чата, и фиксируется при старте асинхронного прогрева; там неудачный
+прогрев всё ещё может оставить запись до истечения аренды.
 
 Уже загруженная копия владельца не меняет: при подтверждении готовности лишь
 продлевается аренда, если чат уже владеет этой копией. Если другой чат
 инициирует новую загрузку той же пары backend+model, владельцем становится он,
 а состояние reasoning сбрасывается; тот же чат при перезагрузке сохраняет
-`Since` и reasoning. Запись живёт в памяти процесса, не сериализуется в
-state.json и не привязана к ручной загрузке. Запись создаётся до асинхронной
-загрузки, поэтому неудачная загрузка может оставить владельца в диагностике.
+`Since` и reasoning. Запись живёт в памяти процесса и не сериализуется в
+state.json.
 
 ### 5.2. Аренда 30 минут
 
@@ -462,6 +464,7 @@ owner-аренды: копия, чей `LeaseUntil` ещё в будущем, н
 - Ратчет: [scheme-model-policy-r910.test.js](../../webui/tests/scheme-model-policy-r910.test.js).
 - Ключевые Go-тесты: `internal/balancer/client_autoload_policy_r910_test.go`,
   `internal/balancer/chat_identity_r910_test.go`,
+  `internal/balancer/autoload_ownership_r910_test.go`,
   `internal/balancer/model_request_diag_r910_test.go`,
   `internal/balancer/model_request_diag_enrich_r910_test.go`,
   `internal/balancer/reasoning_request_r910_test.go`,

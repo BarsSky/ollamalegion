@@ -167,17 +167,18 @@ batched, while an explicit `false` in the profile is preserved.
 **Map case: "Ownership is assigned on a load initiated by a chat" (`owner-claim`).**
 
 The owner is a chat (`ChatKey`), not a whole user and not a `sessionID`.
-`claimModelOwnershipR910` is called before a new load in
-`ensureModelLoadedOnBackend`, and on the R659/R876b cold paths through
-`ResolvedLoadSpec.Owner`, taken from the stored chat identity.
+In `ensureModelLoadedOnBackend`, `claimModelOwnershipR910` is called only after a
+confirmed successful load: a chat that loses deduplication does not overwrite the
+owner, and a failure leaves no ghost record. On the R659/R876b cold paths ownership
+is passed through `ResolvedLoadSpec.Owner` taken from the stored chat identity and
+is fixed when the asynchronous warmup starts; there a failed warmup can still leave
+a record until the lease expires.
 
 An already loaded copy does not change its owner: on readiness confirmation only
 the lease is extended if the chat already owns that copy. If another chat starts
 a new load of the same backend+model pair, it becomes the owner and the reasoning
 state is reset; the same chat on reload keeps `Since` and reasoning. The record
-lives in process memory, is not serialized into state.json and is not tied to
-manual loading. The record is created before the asynchronous load, so a failed
-load may leave an owner in diagnostics.
+lives in process memory and is not serialized into state.json.
 
 ### 5.2. Lease of 30 minutes
 
@@ -464,6 +465,7 @@ remains `backend`.
 - Ratchet: [scheme-model-policy-r910.test.js](../../webui/tests/scheme-model-policy-r910.test.js).
 - Key Go tests: `internal/balancer/client_autoload_policy_r910_test.go`,
   `internal/balancer/chat_identity_r910_test.go`,
+  `internal/balancer/autoload_ownership_r910_test.go`,
   `internal/balancer/model_request_diag_r910_test.go`,
   `internal/balancer/model_request_diag_enrich_r910_test.go`,
   `internal/balancer/reasoning_request_r910_test.go`,

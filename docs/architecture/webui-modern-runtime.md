@@ -159,7 +159,7 @@ remaining pages where the complaint reproduces literally.
   model sorting/search (localStorage) already survive F5. Legacy pages now have
   `window.UIState` with the same `ollamalegion.ui.v1.` prefix; it persists the
   active logs tab, search/level filters, the active GGUF detail tab, the GGUF
-  show-unhealthy filter, the expanded backend-merge advanced block, unapplied
+  show-unhealthy filter, the GGUF HF search query, the expanded backend-merge advanced block, unapplied
   hot-settings drafts, the sessions search, the main settings-form draft
   (fields read by `saveSettings`, cleared on save/reset) and the Reference
   tab/search/model filter, the backend-merge role draft and the binding

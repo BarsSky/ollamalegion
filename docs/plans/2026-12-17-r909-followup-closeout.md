@@ -93,9 +93,9 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.34` from commit `0e9e912d`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.35` from commit `b237839a`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.34` / `0e9e912d`. The stack carries R906.3 +
+  `/identity.json` reports `r909.35` / `b237839a`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
@@ -164,7 +164,8 @@ Contract:
 
 - Legacy `window.UIState` (same `ollamalegion.ui.v1.` prefix as the modern
   store) added; the active logs tab and search/level filters, the active
-  GGUF detail tab, GGUF show-unhealthy filter, the expanded backend-merge
+  GGUF detail tab, GGUF show-unhealthy filter, the GGUF HF search query, the
+  expanded backend-merge
   advanced block, unapplied drafts in the hot-settings registry, the main
   settings-form draft (fields read by `saveSettings`), GGUF detail form drafts
   (per backend, cleared on save), the sessions search, the Reference

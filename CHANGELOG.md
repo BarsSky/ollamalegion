@@ -144,6 +144,10 @@
   `UIState` (`search.sessions`) и восстанавливается после F5; legacy-таблица
   повторно применяет фильтр после следующего render, modern-остров читает
   значение поля в своём эффекте. Тест: `ui-state-r909.test.js`.
+- R909 follow-up: поисковый запрос HuggingFace (`#ggufHfDetailSearch`)
+  сохраняется в `UIState` (`gguf.hfQuery`) и восстанавливается после F5; при
+  вводе, Enter, клике по чипу и кнопке «Найти» значение синхронизируется.
+  Тест: `gguf-detail-pane-ui-state-r909.test.js`.
 - R909 follow-up: чекбокс «показывать нерабочие бэкенды» на странице GGUF
   сохраняется в `UIState` (`gguf.showUnhealthy`) и восстанавливается после F5.
   Тест: `gguf-detail-pane-ui-state-r909.test.js`.
@@ -225,10 +229,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.34 + cppworker r909.3, commit `158acc7a`/`0e9e912d`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.35 + cppworker r909.3, commit `158acc7a`/`b237839a`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.34`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.34`/`0e9e912d`.
+  `r909.35`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.35`/`b237839a`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -248,6 +252,9 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   `#ggufOptCtxSize` у `cppworker-cyborg-bundled-agent` с 65536 на 4096;
   черновик записан в `gguf.formDraft` по backendId. После reload и повторного
   открытия вкладки «Настройки» значение снова 4096; `pageErrors=[]`.
+- **Поиск HF в деталях GGUF:** Playwright на `webui:r909.35` ввёл `qwen3.8`;
+  значение записано в `gguf.hfQuery`. После reload и открытия вкладки HF поле
+  снова `qwen3.8`, `pageErrors=[]`.
 - **Вкладка и фильтры «Справки и шаблонов»:** Playwright на `webui:r909.21`
   сохранил вкладку «Шаблоны», поиск `r909-ref` и выбранную модель
   `Qwen3-4B-Instruct-2507-Q4_K_M`; после reload вкладка и оба фильтра

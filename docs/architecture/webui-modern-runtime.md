@@ -196,9 +196,10 @@ remaining pages where the complaint reproduces literally.
   form draft (`imageBackends.editorDraft.<id|__new__>`), the image-resources
   policy draft (`imagePolicy.formDraft`), the Media form draft
   (`media.formDraft`, including backend/model/format), the GGUF re-export form
-  draft (`gguf.reexportDraft`), and the Monitor backend-table sort/filter
-  (`monitor.backendsSort`, `monitor.backendsFilter`). Other tabs, filters and
-  form drafts still need to move to this layer.
+  draft (`gguf.reexportDraft`), the Monitor backend-table sort/filter
+  (`monitor.backendsSort`, `monitor.backendsFilter`) and target/overwrite choices
+  in "Share model" (`modelShare.formDraft.<backendId|model>`). Other tabs, filters
+  and form drafts still need to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

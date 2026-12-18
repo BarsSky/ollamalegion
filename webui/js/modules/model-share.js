@@ -272,11 +272,75 @@
 
     var state = { job: null, timer: null, targets: [], blocked: [], opts: null };
 
+    // R909 follow-up: выбранные цели и «перезаписать» — черновик UIState по
+    // источнику (backendId|model). Модалка пересоздаётся, поэтому поля читаются
+    // из её корня box, а не из глобального документа.
+    var SHARE_DRAFT_PREFIX = 'modelShare.formDraft.';
+
+    function shareDraftKey(opts) {
+        opts = opts || {};
+        return SHARE_DRAFT_PREFIX + encodeURIComponent(String(opts.backendId || '') + '|' + String(opts.model || ''));
+    }
+
+    function shareDraftUI() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function collectShareDraft(box) {
+        var targets = [];
+        if (box && typeof box.querySelectorAll === 'function') {
+            var nodes = box.querySelectorAll('.share-target-cb');
+            for (var i = 0; i < nodes.length; i++) {
+                if (nodes[i] && nodes[i].checked) targets.push(String(nodes[i].value));
+            }
+        }
+        var overwrite = false;
+        if (box && typeof box.querySelector === 'function') {
+            var ow = box.querySelector('#shareOverwrite');
+            overwrite = !!(ow && ow.checked);
+        }
+        return { targets: targets, overwrite: overwrite };
+    }
+
+    function saveShareDraft(box, opts) {
+        var ui = shareDraftUI();
+        if (!ui || typeof ui.setJSON !== 'function' || !opts) return;
+        try { ui.setJSON(shareDraftKey(opts), collectShareDraft(box)); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function restoreShareDraft(box, opts) {
+        var ui = shareDraftUI();
+        if (!ui || typeof ui.getJSON !== 'function' || !box || !opts) return false;
+        var draft = null;
+        try { draft = ui.getJSON(shareDraftKey(opts), null); } catch (e) { return false; }
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false;
+        if (box && typeof box.querySelectorAll === 'function' && Array.isArray(draft.targets)) {
+            var nodes = box.querySelectorAll('.share-target-cb');
+            for (var i = 0; i < nodes.length; i++) {
+                nodes[i].checked = draft.targets.indexOf(String(nodes[i].value)) !== -1;
+            }
+        }
+        if (box && typeof box.querySelector === 'function' && typeof draft.overwrite === 'boolean') {
+            var ow = box.querySelector('#shareOverwrite');
+            if (ow) ow.checked = draft.overwrite;
+        }
+        return true;
+    }
+
+    function clearShareDraft(opts) {
+        var ui = shareDraftUI();
+        if (!ui || typeof ui.remove !== 'function' || !opts) return;
+        try { ui.remove(shareDraftKey(opts)); } catch (e) { /* ignore */ }
+    }
+
     function byId(id) {
         return (typeof document !== 'undefined' && document.getElementById) ? document.getElementById(id) : null;
     }
 
     function close() {
+        // Закрытие — отмена/завершение: несохранённый выбор целей не должен
+        // всплывать при следующем открытии чужой или той же модели.
+        clearShareDraft(state.opts);
         if (state.timer) { clearInterval(state.timer); state.timer = null; }
         var modal = byId(MODAL_ID);
         if (modal && modal.parentNode) modal.parentNode.removeChild(modal);
@@ -299,6 +363,9 @@
         box.id = MODAL_ID + 'Body';
         modal.appendChild(box);
         modal.addEventListener('click', function (ev) { if (ev.target === modal) close(); });
+        // R909 follow-up: bubbling change на корне модалки переживает
+        // перерисовки #shareBody; state.opts на этот момент уже выставлен open().
+        box.addEventListener('change', function () { saveShareDraft(box, state.opts); });
         document.body.appendChild(modal);
         return box;
     }
@@ -389,6 +456,9 @@
             '<div style="display:flex;gap:8px;margin-top:14px;">' +
                 '<button class="btn btn-primary" id="shareStart">' + esc(t('share.start', 'Начать перенос')) + '</button>' +
             '</div>';
+        // R909 follow-up: вернуть выбранные цели/overwrite до привязки кнопки,
+        // чтобы F5 или повторное открытие не сбрасывали решение оператора.
+        restoreShareDraft(box, state.opts);
         var start = byId('shareStart');
         if (start) start.addEventListener('click', function () { submit(box); });
     }
@@ -424,6 +494,7 @@
             body: buildShareRequest(opts.backendId, opts.model, targets, overwrite)
         }).then(function (job) {
             state.job = job;
+            clearShareDraft(opts);
             renderJob(box, job);
             startPolling(box);
         }).catch(function (err) {
@@ -529,6 +600,13 @@
     window.ModelShare = {
         open: open,
         close: close,
+        _draft: {
+            keyFor: shareDraftKey,
+            collect: collectShareDraft,
+            save: saveShareDraft,
+            restore: restoreShareDraft,
+            clear: clearShareDraft
+        },
         pure: {
             kindOf: kindOf,
             candidateBackends: candidateBackends,

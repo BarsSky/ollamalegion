@@ -170,5 +170,44 @@ check('formatBytes/formatSpeed: человеческие единицы', functi
     assert.ok(/MiB\/s/.test(P.formatSpeed(10 * 1024 * 1024)));
 });
 
+check('R909: черновик ModelShare сохраняется по источнику и восстанавливается', function () {
+    const prevUI = global.UIState;
+    const saved = {};
+    global.UIState = {
+        getJSON: function (key, def) { return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : def; },
+        setJSON: function (key, value) { saved[key] = JSON.parse(JSON.stringify(value)); },
+        remove: function (key) { delete saved[key]; }
+    };
+    try {
+        const nodes = [
+            { value: 'gpu-1', checked: false },
+            { value: 'gpu-2', checked: true }
+        ];
+        const overwrite = { checked: true };
+        const box = {
+            querySelectorAll: function (sel) { return sel === '.share-target-cb' ? nodes : []; },
+            querySelector: function (sel) { return sel === '#shareOverwrite' ? overwrite : null; }
+        };
+        const opts = { backendId: 'src-1', model: 'gemma-4.gguf' };
+        const key = MS._draft.keyFor(opts);
+        assert.ok(key.indexOf('modelShare.formDraft.') === 0, 'ключ черновика ModelShare потерян');
+        MS._draft.save(box, opts);
+        assert.ok(saved[key], 'черновик ModelShare не записан');
+        assert.deepStrictEqual(saved[key].targets, ['gpu-2']);
+        assert.strictEqual(saved[key].overwrite, true);
+        nodes[0].checked = false;
+        nodes[1].checked = false;
+        overwrite.checked = false;
+        assert.strictEqual(MS._draft.restore(box, opts), true);
+        assert.strictEqual(nodes[0].checked, false);
+        assert.strictEqual(nodes[1].checked, true, 'выбранная цель не восстановлена');
+        assert.strictEqual(overwrite.checked, true, 'overwrite не восстановлен');
+        MS._draft.clear(opts);
+        assert.strictEqual(Object.prototype.hasOwnProperty.call(saved, key), false, 'черновик не очищен');
+    } finally {
+        global.UIState = prevUI;
+    }
+});
+
 console.log('\nmodel-share: ' + passed + ' проверок пройдено');
 process.exit(0);

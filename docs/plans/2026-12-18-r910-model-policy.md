@@ -64,11 +64,11 @@
   image-бэкенда (`imageBackends.editorDraft.*`), черновик политики
   image-ресурсов (`imagePolicy.formDraft`), черновик формы Media
   (`media.formDraft`), черновик формы GGUF re-export
-  (`gguf.reexportDraft`, слой `gguf-reexport-draft.js`), а также сортировка и
-  фильтр таблицы бэкендов Monitor (`monitor.backendsSort`,
-  `monitor.backendsFilter`; фильтр реально подключён в `init.js`). Остались
-  удаление special snapshot/restore-модулей и legacy-заслонов, остальные
-  вкладки/фильтры/черновики и финальные ворота.
+  (`gguf.reexportDraft`, слой `gguf-reexport-draft.js`), сортировка и фильтр
+  таблицы бэкендов Monitor (`monitor.backendsSort`, `monitor.backendsFilter`;
+  фильтр реально подключён в `init.js`) и черновик «Поделиться моделью»
+  (`modelShare.formDraft.*`). Остались удаление special snapshot/restore-модулей
+  и legacy-заслонов, остальные вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload

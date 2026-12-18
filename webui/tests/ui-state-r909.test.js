@@ -245,6 +245,14 @@ check('UIState: сортировка и фильтр Monitor сохраняют�
     assert.ok(html.indexOf('js/modules/ui-state.js') > 0, 'monitor.html не подключает UIState');
 });
 
+check('UIState: черновик ModelShare сохраняется по источнику', () => {
+    const share = read('webui/js/modules/model-share.js');
+    assert.ok(share.indexOf("'modelShare.formDraft.'") > 0, 'нет ключа черновика ModelShare');
+    assert.ok(share.indexOf('restoreShareDraft(box, state.opts)') > 0, 'черновик не восстанавливается в target picker');
+    assert.ok(share.indexOf('saveShareDraft(box, state.opts)') > 0, 'выбор целей не сохраняется');
+    assert.ok(share.indexOf('clearShareDraft(opts)') > 0, 'успешный запуск не очищает черновик');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

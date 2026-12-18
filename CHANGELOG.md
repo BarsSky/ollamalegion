@@ -89,6 +89,9 @@ ModernUI и служебным загрузчикам настроек.
   (`monitor.backendsSort`, `monitor.backendsFilter`); `monitor.html` подключает
   `ui-state.js` до модуля, `init.js` впервые реально вызывает
   `setupFilter('backendFilter')`, а фильтр больше не теряет регистр ввода.
+- «Поделиться моделью»: выбранные цели и `overwrite` сохраняются в UIState по
+  ключу `modelShare.formDraft.<backendId|model>`, восстанавливаются в
+  target-picker и очищаются при успешном запуске/закрытии.
 - Документация WebUI-рантайма и план R910 фиксируют новые ключи и оставшуюся
   часть UI-state/keyed-миграции.
 

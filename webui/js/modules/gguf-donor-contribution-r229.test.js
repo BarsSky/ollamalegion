@@ -65,18 +65,40 @@ const LOADED = {
     device_layers_exact: [
         { device: 'CPU', from: 0, to: 0, count: 1 },
         { device: 'CUDA0', from: 1, to: 23, count: 23 },
-        { device: 'RPC0', from: 24, to: 42, count: 19, node: '192.0.2.10:50052' }
+        { device: 'RPC0', from: 24, to: 42, count: 19, node: '192.0.2.10:50052', memory_type: 'VRAM' }
     ]
 };
 
-check('R229: карточка вклада донора показывает узел, слои и оценку памяти', function () {
+check('R229/R909: карточка вклада донора показывает узел, слои, тип памяти и оценку', function () {
     const html = M.donorContributionHtml(LOADED);
     assert.ok(/gguf-donor-card/.test(html), 'карточки нет: ' + html);
     assert.ok(/Вклад доноров/.test(html), 'нет заголовка карточки');
     assert.ok(/192\.0\.2\.10:50052/.test(html), 'в карточке нет адреса узла');
-    assert.ok(/19/.test(html) && /из 42/.test(html), 'нет «19 из 42»: ' + html);
-    assert.ok(/~1819 МБ/.test(html), 'нет оценки памяти по доле слоёв: ' + html);
+    assert.ok(/Тип памяти/.test(html), 'нет колонки типа памяти: ' + html);
+    assert.ok(/VRAM/.test(html), 'тип памяти VRAM не показан: ' + html);
+    // R909: 1+23+19=43 назначенных llama.cpp единицы при n_layers=42.
+    assert.ok(/19/.test(html) && /из 43/.test(html), 'нет «19 из 43»: ' + html);
+    assert.ok(/~1776 МБ/.test(html), 'нет оценки памяти по доле всех назначенных единиц: ' + html);
     assert.ok(/оценка/i.test(html), 'оценка не подписана словами');
+});
+
+check('R909: несколько устройств одного узла и типов памяти группируются по типу', function () {
+    const grouped = {
+        name: 'Qwen4-35B-A3B-UD-Q4_K_M',
+        n_layers: 40,
+        size_bytes: 35184587040,
+        device_layers_exact: [
+            { device: 'CUDA0', count: 19 },
+            { device: 'RPC0', count: 6, node: 'node-a:50052', memory_type: 'VRAM' },
+            { device: 'RPC4', count: 15, node: 'node-a:50052', memory_type: 'VRAM' },
+            { device: 'RPC1', count: 2, node: 'node-a:50052', memory_type: 'RAM' }
+        ]
+    };
+    const html = M.donorContributionHtml(grouped);
+    assert.ok(/21/.test(html) && /из 42/.test(html), 'VRAM-устройства одного узла не сложены: ' + html);
+    assert.ok(/RPC0, RPC4/.test(html), 'устройства объединённой строки не показаны: ' + html);
+    assert.ok(/RAM/.test(html), 'RAM-строка не показана отдельно: ' + html);
+    assert.ok(/~16777 МБ/.test(html), 'оценка 21 слоя от 42 назначенных единиц неверна: ' + html);
 });
 
 check('R229: локальные CUDA/CPU не выдаются за вклад донора', function () {

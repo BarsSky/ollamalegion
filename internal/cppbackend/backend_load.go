@@ -739,6 +739,8 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 			"appliedGpuLayers", applied)
 	}
 
+	var loadedDeviceLayers []bridge.DeviceLayerRange
+
 	// R176 (2026-10-19): СВЕРКА «ПЕРЕДАЛИ / ЗАГРУЗИЛОСЬ».
 	//
 	// Причина, найденная R174: серверы передавались (`RPC-раскладка передана в мост`),
@@ -755,6 +757,9 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 		// и с чужим окном из CPPWORKER_CTX_SIZE.
 		servers := bridgeRPCServers
 		layers := bridge.DeviceLayers()
+		// R909: тип памяти диапазонов (VRAM/RAM) вычисляем до b.mu: снимок
+		// rpcDevMu не должен браться под b.mu (обратный порядок блокировок).
+		loadedDeviceLayers = b.annotateDeviceLayersMemoryTypeR909(layers)
 		// R493e: результат — в локальные переменные, публикация под b.mu ниже.
 		if degraded, reason := layoutRegistration(servers, layers); degraded {
 			infoLayoutDegraded = true
@@ -869,7 +874,8 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// От перепутывания защищает проверка суммы в потребителе (балансер
 	// принимает план только если сумма слоёв = n_layers + 1, см.
 	// layerPlanFromExactR118) — при несовпадении он показывает расчёт.
-	inst.info.DeviceLayers = bridge.DeviceLayers()
+	// R909: тип памяти каждого диапазона (VRAM/RAM) уже проставлен до b.mu.
+	inst.info.DeviceLayers = loadedDeviceLayers
 	// R901: при AUTO (gpuLayers < 0) C-мост отдаёт последнее отрицательное
 	// n_gpu_layers как 0, хотя раскладка уже исполняется на CUDA/RPC. Это
 	// рождало ложное «cpu_only» и занижало size_vram. Если запрошен AUTO и

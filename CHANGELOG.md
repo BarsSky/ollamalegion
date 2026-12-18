@@ -1,3 +1,63 @@
+## [Unreleased — R909 follow-up: Qwen4/Cline streaming и атрибуция доноров, 2026-12-18]
+
+**ПРОБЛЕМА (диагностика 97cc78c81ac4, Qwen4-35B-A3B-UD-Q4_K_M через Cline).**
+- Четыре хода с `tools=16` получили `done_reason=length` при `n_predict=16384`,
+  `reasoning_budget=1024` и всего 157–617 сгенерированных токенах. Cline принял
+  это за исчерпание output-token limit, трижды прислал nudge и упал с
+  «Model reached the maximum output token limit before completing the turn».
+  Реального упора в лимит вывода при этом не было: `max_reached=false`, EOG
+  наступил задолго до `n_predict`.
+- Воркер логировал `writeChatStreamResponseWithTools: вывод пуст после отданного
+  префикса`: структурный PEG-разбор вернул пустые content/reasoning/tool_calls
+  при непустом сыром выводе. Tools-путь не применял общее правило R783
+  (`reasoningAteAnswerR783`) — R406 требовал исчерпанного `n_predict` или
+  `reasoning_budget`.
+- На следующем nudge балансер отвечал 409 `assistant_hash_mismatch`:
+  ожидался пустой assistant (модель не отдала текста), клиент присылал
+  добавленный assistant-текст. Nudge не доходил до воркера.
+
+**ИСПРАВЛЕНО.**
+- `recoverEmptyParseR909`: при пустом структурном разборе и непустом сыром
+  выводе восстанавливает reasoning/content prompt-aware разбором и tool calls
+  прежним текстовым парсером. Применяется после первой попытки и после каждого
+  повтора, пока клиенту не отправлен видимый content.
+- Tools-путь использует общее правило R783 для повтора без thinking, если
+  размышления съели весь ответ (короткий EOG внутри reasoning), — с тем же
+  выключателем `CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING`.
+- R765: если записанный ответ модели пуст, добавленный клиентом assistant при
+  повторе не даёт 409 (`accepted_by=empty_assistant_r909`); подмена непустого
+  ответа по-прежнему отклоняется в strict.
+- Диагностика пустого хода дополнена `request_id`, `streamed_content_bytes`,
+  `thinking_streamed`, `chat_parse_*`; добавлено событие
+  `chat_parse_empty_recovered`. В архиве теперь видно, что реально ушло клиенту.
+- **Атрибуция доноров (RPC0).** Строки `load_tensors: RPC0[addr] model buffer
+  size` содержат ЛОКАЛЬНЫЙ номер буфера сервера (0=GPU, 1=CPU), а не глобальное
+  устройство. Парсер лога перезаписывал узел глобального RPC0 адресом последнего
+  сервера — в архиве это дало два диапазона на `192.168.50.126` (6 и 15 слоёв)
+  вместо разных узлов. Теперь узел RPC-устройства берётся только из точной
+  карты C-моста (R901); регресс `TestR909RPCNodeMapNotBufferLog`.
+- В `device_layers_exact` добавлен `memory_type` (VRAM/RAM): воркер проставляет
+  его по классификации RPC-манифеста/имени локального устройства. Поле проходит
+  через поллер и API до WebUI.
+- Карточка «Вклад доноров»: колонка «Тип памяти», группировка по узлу и типу
+  памяти (несколько устройств одного узла складываются), оценка памяти — от
+  суммы фактически назначенных llama.cpp единиц слоёв, а не от `n_layers`
+  (у Qwen4 42 единицы при `n_layers=40`; старый расчёт завышал долю и
+  показывал «6 из 40 / 15 из 40»).
+- По архиву: все назначенные 42 единицы лежат на CUDA/RPC-устройствах, CPU/RAM
+  диапазонов нет. Дубль `192.168.50.126` — ошибка атрибуции RPC0, а не выгрузка
+  слоёв в RAM; после исправления карта C-моста даёт разные узлы для 6 и 15 слоёв.
+
+**ПРОВЕРЕНО.**
+- `go test -tags llama_stub ./c/bridge ./internal/cppbackend ./internal/balancer
+  ./cmd/cppworker` — зелёные; новые тесты R909: `empty_parse_recovery_r909_test.go`,
+  `context_guard_empty_r909_test.go`, `device_layers_memory_type_r909_test.go`,
+  `TestR909RPCNodeMapNotBufferLog`.
+- WebUI: `node scripts/run-webui-tests.js --quiet` — 208/208; обновлён
+  `gguf-donor-contribution-r229.test.js` (тип памяти, 42 назначенные единицы,
+  группировка). Живой Cline/Qwen4-повтор на втором стенде не выполнялся: в
+  локальном стенде нет Qwen4 и доступа ко второму стенду.
+
 ## [Unreleased — R909 follow-up: request-driven auto-load, 2026-12-17]
 
 **ИСПРАВЛЕНО.**

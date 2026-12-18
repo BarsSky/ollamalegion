@@ -267,11 +267,12 @@ type runtimeModelR118 struct {
 // llama.cpp. Нумерация слоёв — как в логе: 0…n_layer, где последний номер —
 // выходной слой (llama.cpp зовёт get_layer_buft_list для 0..n_layer_all).
 type exactDeviceRangeR118 struct {
-	Device string `json:"device"`
-	From   int    `json:"from"`
-	To     int    `json:"to"`
-	Count  int    `json:"count"`
-	Node   string `json:"node,omitempty"`
+	Device     string `json:"device"`
+	From       int    `json:"from"`
+	To         int    `json:"to"`
+	Count      int    `json:"count"`
+	Node       string `json:"node,omitempty"`
+	MemoryType string `json:"memory_type,omitempty"`
 }
 
 // deviceLayerRange — R118: сколько слоёв и какой диапазон получило устройство.

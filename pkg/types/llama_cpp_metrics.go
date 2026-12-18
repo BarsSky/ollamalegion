@@ -357,6 +357,8 @@ type DeviceLayerRange struct {
 	To     int    `json:"to"`
 	Count  int    `json:"count"`
 	Node   string `json:"node,omitempty"`
+	// MemoryType — R909: VRAM или RAM по фактической классификации устройства.
+	MemoryType string `json:"memory_type,omitempty"`
 }
 
 // R346 (2026-10-30): типы LlamaCppGPUInfo/LlamaCppGPUDevice удалены вместе с

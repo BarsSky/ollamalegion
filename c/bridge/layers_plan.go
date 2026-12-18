@@ -31,11 +31,13 @@ type deviceLayerRange struct {
 	From   int    `json:"from"`
 	To     int    `json:"to"`
 	Count  int    `json:"count"`
-	// Node — адрес узла раскладки для устройства RPC0/RPC1 (из строки
-	// `load_tensors: RPC0[192.0.2.10:50052] model buffer size = ...`).
-	// Пусто у локальных GPU и CPU. Заполняется фактом, а не порядком узлов:
-	// список узлов балансер сортирует, и позиция RPC0 в нём — догадка.
+	// Node — адрес узла раскладки для RPC-устройства (R909: из точной карты
+	// C-моста, а не из строки model buffer size). Пусто у локальных GPU и CPU.
 	Node string `json:"node,omitempty"`
+	// MemoryType — фактический тип памяти устройства: VRAM или RAM.
+	// Заполняет воркер по классификации RPC-манифеста; нужно WebUI, чтобы
+	// отличить видеопамять от донорской RAM.
+	MemoryType string `json:"memory_type,omitempty"`
 }
 
 // DeviceLayerRange — то же самое для внешних пакетов (cppworker отдаёт это в
@@ -124,8 +126,11 @@ var (
 	deviceLayersMu sync.Mutex
 	// deviceLayersByLayer — слой → устройство (как сообщил llama.cpp).
 	deviceLayersByLayer = map[int]string{}
-	// deviceNodeByDevice — RPC0 → 192.0.2.10:50052 (адрес узла из лога).
-	deviceNodeByDevice = map[string]string{}
+	// R909: узел RPC-устройства берётся ТОЛЬКО из точной карты C-моста.
+	// Строки `load_tensors: RPC0[addr] model buffer size` содержат номер
+	// буфера внутри одного сервера (0=GPU, 1=CPU), а не глобальное имя RPC0;
+	// разбор этих строк подменял узел RPC0 адресом последнего сервера.
+	rpcEndpointForDeviceR901 = RPCEndpointForDeviceR901
 )
 
 // parseLayerAssignment — разобрать строку llama.cpp.
@@ -168,46 +173,11 @@ func parseLayerAssignment(line string) (int, string, bool) {
 	return num, dev, true
 }
 
-// parseRPCEndpoint — разобрать строку llama.cpp с адресом узла раскладки:
-//
-//	"load_tensors: RPC0[192.0.2.10:50052] model buffer size = 1251.07 MiB"
-//
-// Возвращает (устройство, адрес, ok). Адрес нужен, чтобы показать оператору
-// «слои ушли на узел X» ФАКТОМ: список узлов в API отсортирован, и связывать
-// RPC0 с первым узлом списка было бы догадкой.
-func parseRPCEndpoint(line string) (string, string, bool) {
-	open := strings.Index(line, "[")
-	if open <= 0 {
-		return "", "", false
-	}
-	rel := strings.Index(line[open:], "]")
-	if rel <= 0 {
-		return "", "", false
-	}
-	head := strings.TrimSpace(line[:open])
-	if i := strings.LastIndexAny(head, " \t"); i >= 0 {
-		head = head[i+1:]
-	}
-	if !strings.HasPrefix(strings.ToUpper(head), "RPC") {
-		return "", "", false
-	}
-	endpoint := strings.TrimSpace(line[open+1 : open+rel])
-	if head == "" || endpoint == "" {
-		return "", "", false
-	}
-	return head, endpoint, true
-}
-
 // recordLayerAssignment — запомнить строку лога (вызывается из C-колбэка).
-// Одна и та же функция разбирает и назначение слоя, и адрес узла: строки идут
-// одним потоком, а лишний проход по строкам в потоке загрузки модели не нужен.
+// Разбираем только назначение слоя. Строки с `model buffer size` содержат
+// локальный номер буфера RPC (0=GPU, 1=CPU), а не глобальное имя RPC0/RPC4;
+// использовать их для привязки устройства к узлу нельзя (R909).
 func recordLayerAssignment(line string) {
-	if dev, endpoint, ok := parseRPCEndpoint(line); ok {
-		deviceLayersMu.Lock()
-		deviceNodeByDevice[dev] = endpoint
-		deviceLayersMu.Unlock()
-		return
-	}
 	layer, dev, ok := parseLayerAssignment(line)
 	if !ok {
 		return
@@ -221,7 +191,6 @@ func recordLayerAssignment(line string) {
 func resetDeviceLayers() {
 	deviceLayersMu.Lock()
 	deviceLayersByLayer = map[int]string{}
-	deviceNodeByDevice = map[string]string{}
 	deviceLayersMu.Unlock()
 }
 
@@ -233,10 +202,6 @@ func deviceLayersSnapshot() []deviceLayerRange {
 	cp := make(map[int]string, len(deviceLayersByLayer))
 	for k, v := range deviceLayersByLayer {
 		cp[k] = v
-	}
-	nodes := make(map[string]string, len(deviceNodeByDevice))
-	for k, v := range deviceNodeByDevice {
-		nodes[k] = v
 	}
 	deviceLayersMu.Unlock()
 	if len(cp) == 0 {
@@ -253,11 +218,12 @@ func deviceLayersSnapshot() []deviceLayerRange {
 	var cur deviceLayerRange
 	for i, l := range layers {
 		dev := cp[l]
-		node := nodes[dev]
-		if node == "" {
-			// R901: лог llama.cpp не всегда печатает адрес для RPC1/RPC2;
-			// C-мост знает точное соответствие device name → endpoint.
-			node = RPCEndpointForDeviceR901(dev)
+		// R909: узел RPC-устройства — только из точной карты C-моста.
+		// Строки `RPC0[addr] model buffer size` относятся к локальному номеру
+		// буфера сервера и для глобального RPC0 давали адрес последнего узла.
+		node := ""
+		if strings.HasPrefix(strings.ToUpper(dev), "RPC") {
+			node = rpcEndpointForDeviceR901(dev)
 		}
 		if i == 0 {
 			cur = deviceLayerRange{Device: dev, From: l, To: l, Count: 1, Node: node}

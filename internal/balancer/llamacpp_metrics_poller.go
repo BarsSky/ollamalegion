@@ -468,11 +468,12 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// device X`). Пусто = cppworker не сообщил — потребитель обязан
 			// отличить это от «все слои на CPU».
 			DeviceLayers []struct {
-				Device string `json:"device"`
-				From   int    `json:"from"`
-				To     int    `json:"to"`
-				Count  int    `json:"count"`
-				Node   string `json:"node,omitempty"`
+				Device     string `json:"device"`
+				From       int    `json:"from"`
+				To         int    `json:"to"`
+				Count      int    `json:"count"`
+				Node       string `json:"node,omitempty"`
+				MemoryType string `json:"memory_type,omitempty"`
 			} `json:"device_layers_exact,omitempty"`
 		} `json:"models"`
 	}
@@ -526,6 +527,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 		for _, d := range m.DeviceLayers {
 			devLayers = append(devLayers, types.DeviceLayerRange{
 				Device: d.Device, From: d.From, To: d.To, Count: d.Count, Node: d.Node,
+				MemoryType: d.MemoryType,
 			})
 		}
 		// R213 (2026-10-21): gpu_layers как ФАКТ, а не ноль.
@@ -1008,11 +1010,12 @@ func capabilitiesOrFallback(cppCaps *types.ModelCapabilities, name, architecture
 // отдаются. Пустой вход остаётся nil («cppworker не сообщил»), а не пустым
 // слайсом: потребитель обязан отличать «неизвестно» от «слоёв нет».
 func deviceLayersFromWire(in []struct {
-	Device string `json:"device"`
-	From   int    `json:"from"`
-	To     int    `json:"to"`
-	Count  int    `json:"count"`
-	Node   string `json:"node,omitempty"`
+	Device     string `json:"device"`
+	From       int    `json:"from"`
+	To         int    `json:"to"`
+	Count      int    `json:"count"`
+	Node       string `json:"node,omitempty"`
+	MemoryType string `json:"memory_type,omitempty"`
 }) []types.DeviceLayerRange {
 	if len(in) == 0 {
 		return nil
@@ -1020,11 +1023,12 @@ func deviceLayersFromWire(in []struct {
 	out := make([]types.DeviceLayerRange, 0, len(in))
 	for _, r := range in {
 		out = append(out, types.DeviceLayerRange{
-			Device: r.Device,
-			From:   r.From,
-			To:     r.To,
-			Count:  r.Count,
-			Node:   r.Node,
+			Device:     r.Device,
+			From:       r.From,
+			To:         r.To,
+			Count:      r.Count,
+			Node:       r.Node,
+			MemoryType: r.MemoryType,
 		})
 	}
 	return out

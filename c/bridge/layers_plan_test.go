@@ -46,6 +46,14 @@ func TestR118_16_ParseLayerAssignment(t *testing.T) {
 }
 
 func TestR118_16_SnapshotAggregatesRanges(t *testing.T) {
+	prev := rpcEndpointForDeviceR901
+	rpcEndpointForDeviceR901 = func(dev string) string {
+		if dev == "RPC0" {
+			return "192.0.2.10:50052"
+		}
+		return ""
+	}
+	defer func() { rpcEndpointForDeviceR901 = prev }()
 	resetDeviceLayers()
 	// 1..3 CUDA0, 4..5 RPC0, 6 CPU — как после настоящей загрузки.
 	for _, line := range []string{
@@ -55,8 +63,9 @@ func TestR118_16_SnapshotAggregatesRanges(t *testing.T) {
 		"load_tensors: layer   4 assigned to device RPC0, is_swa = 0",
 		"load_tensors: layer   5 assigned to device RPC0, is_swa = 1",
 		"load_tensors: layer   6 assigned to device CPU, is_swa = 0",
-		// Адрес узла llama.cpp печатает отдельной строкой (живой формат).
-		"load_tensors: RPC0[192.0.2.10:50052] model buffer size =  1251.07 MiB",
+		// R909: строка buffer size НЕ должна подменять узел RPC0. Она
+		// относится к локальному буферу сервера, а не к глобальному устройству.
+		"load_tensors: RPC0[192.0.2.99:50052] model buffer size =  1251.07 MiB",
 	} {
 		recordLayerAssignment(line)
 	}
@@ -93,36 +102,43 @@ func TestR118_16_SnapshotAggregatesRanges(t *testing.T) {
 	}
 }
 
-func TestR118_16_ParseRPCEndpoint(t *testing.T) {
-	cases := []struct {
-		line string
-		dev  string
-		ep   string
-		ok   bool
-	}{
-		{"load_tensors: RPC0[192.0.2.10:50052] model buffer size =  1251.07 MiB", "RPC0", "192.0.2.10:50052", true},
-		{"load_tensors: RPC1[10.0.0.5:50052] model buffer size =  10.00 MiB", "RPC1", "10.0.0.5:50052", true},
-		// Локальные GPU и CPU печатаются без адреса — их не разбираем.
-		{"load_tensors:        CUDA0 model buffer size =  1177.51 MiB", "", "", false},
-		{"load_tensors:   CPU_Mapped model buffer size =  1936.74 MiB", "", "", false},
-		// Назначение слоя — не адрес.
-		{"load_tensors: layer  33 assigned to device CUDA0, is_swa = 1", "", "", false},
-		// Строка bridge начинается с '[' — это не устройство llama.cpp.
-		{"[bridge] RPC: узел 192.0.2.10:50052 подключён", "", "", false},
-		{"", "", "", false},
-	}
-	for _, c := range cases {
-		dev, ep, ok := parseRPCEndpoint(c.line)
-		if ok != c.ok || dev != c.dev || ep != c.ep {
-			t.Errorf("parseRPCEndpoint(%q) = (%q, %q, %v), want (%q, %q, %v)",
-				c.line, dev, ep, ok, c.dev, c.ep, c.ok)
+func TestR909RPCNodeMapNotBufferLog(t *testing.T) {
+	prev := rpcEndpointForDeviceR901
+	rpcEndpointForDeviceR901 = func(dev string) string {
+		switch dev {
+		case "RPC0":
+			return "192.168.151.103:50052"
+		case "RPC2":
+			return "192.168.151.151:50052"
+		case "RPC4":
+			return "192.168.50.126:50052"
 		}
+		return ""
 	}
-	// Запись адреса не должна создавать слой в плане.
+	defer func() { rpcEndpointForDeviceR901 = prev }()
 	resetDeviceLayers()
-	recordLayerAssignment("load_tensors: RPC0[192.0.2.10:50052] model buffer size = 1.00 MiB")
-	if got := deviceLayersSnapshot(); len(got) != 0 {
-		t.Errorf("строка с адресом узла не должна давать слои: %+v", got)
+	for _, line := range []string{
+		"load_tensors: layer 0 assigned to device CUDA0",
+		"load_tensors: layer 1 assigned to device RPC0",
+		"load_tensors: layer 2 assigned to device RPC2",
+		"load_tensors: layer 3 assigned to device RPC4",
+		// Каждый сервер печатает buffer-имя с ЛОКАЛЬНЫМ номером GPU=0.
+		// Последняя строка раньше перезаписывала узел глобального RPC0.
+		"load_tensors: RPC0[192.168.151.103:50052] model buffer size = 100 MiB",
+		"load_tensors: RPC0[192.168.151.151:50052] model buffer size = 100 MiB",
+		"load_tensors: RPC0[192.168.50.126:50052] model buffer size = 100 MiB",
+	} {
+		recordLayerAssignment(line)
+	}
+	plan := deviceLayersSnapshot()
+	if len(plan) != 4 {
+		t.Fatalf("диапазонов = %d, want 4 (%+v)", len(plan), plan)
+	}
+	want := []string{"", "192.168.151.103:50052", "192.168.151.151:50052", "192.168.50.126:50052"}
+	for i, node := range want {
+		if plan[i].Node != node {
+			t.Fatalf("%s.Node = %q, want %q", plan[i].Device, plan[i].Node, node)
+		}
 	}
 }
 

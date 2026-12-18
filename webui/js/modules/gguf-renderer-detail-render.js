@@ -657,10 +657,17 @@
         m = m || {};
         var ranges = m.device_layers_exact || m.deviceLayersExact || null;
         if (!ranges || !ranges.length) return '';
-        var totalLayers = Number(m.n_layers != null ? m.n_layers : m.nLayers) || 0;
+        var declaredTotal = Number(m.n_layers != null ? m.n_layers : m.nLayers) || 0;
+        // R909: доля — от всех назначенных llama.cpp единиц (Qwen4: 42 при n_layers=40).
+        var assignedTotal = ranges.reduce(function (sum, r) {
+            var ac = Number((r || {}).count) || 0;
+            return ac > 0 ? sum + ac : sum;
+        }, 0);
+        var totalLayers = assignedTotal > 0 ? assignedTotal : declaredTotal;
         var sizeBytes = Number(m.size_bytes != null ? m.size_bytes : (m.sizeBytes != null ? m.sizeBytes : m.size)) || 0;
         var modelName = String(m.name || m.model || '');
-        var rows = [];
+        var groups = {};
+        var order = [];
         for (var i = 0; i < ranges.length; i++) {
             var r = ranges[i] || {};
             var dev = String(r.device || '');
@@ -669,16 +676,34 @@
             if (!/^RPC/i.test(dev) && !node) continue;
             var count = Number(r.count) || 0;
             if (count <= 0) continue;
+            var memoryType = String(r.memory_type || r.memoryType || '').trim().toUpperCase();
+            if (!memoryType) {
+                if (/^CUDA/i.test(dev)) memoryType = 'VRAM';
+                else if (/^CPU/i.test(dev)) memoryType = 'RAM';
+            }
+            var key = (node || dev) + '|' + memoryType;
+            if (!groups[key]) {
+                groups[key] = { node: node || dev, memoryType: memoryType, count: 0, devices: [] };
+                order.push(key);
+            }
+            groups[key].count += count;
+            if (dev && groups[key].devices.indexOf(dev) === -1) groups[key].devices.push(dev);
+        }
+        if (!order.length) return '';
+        var rows = [];
+        for (var oi = 0; oi < order.length; oi++) {
+            var g = groups[order[oi]];
             var mb = (sizeBytes > 0 && totalLayers > 0)
-                ? Math.round(sizeBytes * (count / totalLayers) / (1024 * 1024))
+                ? Math.round(sizeBytes * (g.count / totalLayers) / (1024 * 1024))
                 : null;
-            rows.push('<tr><td>' + Utils.escapeHtml(node || dev) + '</td>' +
-                '<td>' + Utils.escapeHtml(String(count)) +
-                    (totalLayers > 0 ? ' ' + Utils.escapeHtml(_('gguf.donor_of', 'из')) + ' ' + totalLayers : '') +
+            var devices = g.devices.length > 1 ? '<div style="font-size:var(--font-size-xs);color:var(--text-secondary);">' + Utils.escapeHtml(g.devices.join(', ')) + '</div>' : '';
+            rows.push('<tr><td>' + Utils.escapeHtml(g.node) + devices + '</td>' +
+                '<td>' + Utils.escapeHtml(String(g.count)) +
+                    (totalLayers > 0 ? ' ' + Utils.escapeHtml(_('gguf.donor_of', 'из')) + ' ' + Utils.escapeHtml(String(totalLayers)) : '') +
                 '</td>' +
+                '<td>' + Utils.escapeHtml(g.memoryType || '—') + '</td>' +
                 '<td>' + (mb === null ? '—' : '~' + mb + ' ' + Utils.escapeHtml(_('gguf.mb', 'МБ'))) + '</td></tr>');
         }
-        if (!rows.length) return '';
         return '<div class="gguf-donor-card" style="margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:6px;">' +
             '<div style="font-size:var(--font-size-xs);font-weight:600;">' + Utils.escapeHtml(_('gguf.donor_title', 'Вклад доноров')) +
                 (modelName ? '<span style="font-weight:400;color:var(--text-secondary);"> — ' +
@@ -686,11 +711,12 @@
             '<table class="gguf-mp-table" style="margin-top:4px;"><thead><tr>' +
                 '<th>' + Utils.escapeHtml(_('gguf.donor_node', 'Узел')) + '</th>' +
                 '<th>' + Utils.escapeHtml(_('gguf.donor_layers', 'Слои')) + '</th>' +
+                '<th>' + Utils.escapeHtml(_('gguf.donor_mem_type', 'Тип памяти')) + '</th>' +
                 '<th>' + Utils.escapeHtml(_('gguf.donor_mem', 'Память (оценка)')) + '</th>' +
             '</tr></thead><tbody>' + rows.join('') + '</tbody></table>' +
             '<div style="font-size:var(--font-size-xs);color:var(--text-secondary);margin-top:4px;">' +
                 Utils.escapeHtml(_('gguf.donor_hint',
-                    'Оценка памяти — по доле слоёв модели; точную память узла воркер по-узлово не отдаёт.')) +
+                    'Тип памяти — по фактической классификации устройства. Доли — от всех назначенных llama.cpp единиц слоёв; точную память узла воркер по-узлово не отдаёт.')) +
             '</div></div>';
     }
 

@@ -1,3 +1,55 @@
+## [Unreleased — R910: параметры моделей, владение чатами и ёмкость, 2026-12-18]
+
+**СДЕЛАНО.**
+- Auto-load по inference-запросу использует единый request-driven resolver:
+  явные load-поля запроса → pinned/default-профиль → встроенные дефолты.
+  Клиентская автозагрузка получает `parallel=1`, явный batched и окно на
+  клиента; ручная загрузка сохраняет приоритет pinned-профиля.
+- Встроенные дефолты балансера для `batchSize`, `gpuLayers`, `flashAttn`,
+  `useMmap`, `kvCacheType`; источник фиксируется в `LoadSources`/provenance.
+- Per-chat владение копией: устойчивый `ChatKey`, claim после успешной
+  загрузки, owner-only reasoning без перезагрузки, owner-shape
+  (`batch/KV/flash/mmap/gpuLayers/advanced`) с reload-loop guard, lease 30 минут
+  и защита аренды в idle-reclaim.
+- Ручное управление владельцем: `POST /api/v1/model-ownership`
+  (`assign|release|shape`), Monitor-бейдж и кнопки, форма shape; owner-shape
+  API переиспользует тот же hook и owner-контекст.
+- Владение переживает рестарт: снимок (chat-идентификаторы, reasoning, shape,
+  lease) атомарно пишется в `model-owners.json` рядом со `state.json`; lease-
+  обновления — не чаще раза в минуту, плюс сброс на graceful shutdown.
+- Политика ёмкости: подходящая свободная копия первой, очередь к занятой,
+  структурированные `blocking[]` с `param/requested/available/preferred`,
+  owner-gated window reload без перезагрузки чужой копии; R71/R501 сохраняют
+  операторские лимиты, R901 передаёт batched явно, `maxModels` не затирается
+  heartbeat-эхом.
+- Диагностика: `decision`, owner/chat-идентификаторы, `load_origin`,
+  `resolved`/`resolved_from`; Monitor показывает раскрываемые чаты клиентов,
+  владельца и shape-форму, исправлена обрезка таблицы.
+- Qwen/Cline: PEG-парсер переведён на text-mode без special-маркеров, batched-
+  декодирование сохраняет special-токены; крэш-исправление подтверждено
+  C++-регрессией. Cline/Qwen4 реально проверяется на втором стенде.
+- R628: `proxy.go` (1469), `llamacpp_backend_helpers.go` (1465),
+  `reference-page.js` (1412) и `gguf-detail-settings.js` (1499) разложены ниже
+  порога 1500 непустых строк; вынесены `proxy_interceptors.go`,
+  `llamacpp_backend_helpers_autoload.go` и рендер-helper'ы `reference-page`.
+
+**ПРОВЕРЕНО.**
+- `go test -tags llama_stub ./...` — зелёный после R628 (`7df3061a`);
+  WebUI `node scripts/run-webui-tests.js --quiet` — 212/212.
+- Документные/asset-ворота: `verify-doc-pairs`, `verify-docs-complete`,
+  `i18n-scan`, `check_webui_assets`, `check_webui_i18n_keys`,
+  `check_docs_claims` — зелёные (с известными baseline-долгами).
+- Живые проверки R910: shape-API (400/409 refusal), `model-owners.json`
+  загрузка/release в контейнере; R910-образы `balancer:r910.12`,
+  `webui:r910.12`, Qwen-fix `cppworker:gpu-r910.7`.
+
+**ОГРАНИЧЕНИЯ.** См. §8 `docs/architecture/model-policy.ru.md`: advanced-поля
+и часть load-настроек остаются worker/env, нет автоматического подбора
+параметров под свободную копию и owner-управления `num_ctx`/`parallel`;
+ручная/предзагруженная копия не получает авто-владельца; lease не участвует в
+приоритете выбора. Реальная приёмка Qwen4/Cline/OpenWebUI и R908 `on` требуют
+второго стенда.
+
 ## [Unreleased — R909 follow-up: лимит maxModels переживает heartbeat, 2026-12-18]
 
 **ПРОБЛЕМА (живое воспроизведение на локальном стенде).** Оператор выставляет

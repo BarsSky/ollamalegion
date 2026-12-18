@@ -181,6 +181,16 @@
     function loadBackendLimits() {
         var tbody = document.getElementById('backendLimitsBody');
         if (!tbody) return;
+        // R909 stage 3: keyed-остров владеет строками и сохраняет правки
+        // оператора; RefreshGuard остаётся только legacy-fallback'у ниже.
+        if (window.ModernUI && window.ModernUI.backendLimits &&
+            typeof window.ModernUI.backendLimits.setBackends === 'function') {
+            if (typeof window.ModernUI.backendLimits.mount === 'function') {
+                window.ModernUI.backendLimits.mount(tbody);
+            }
+            window.ModernUI.backendLimits.setBackends(data.backends || []);
+            return;
+        }
         // R513: лимиты — это `<input type="number">` в таблице; пересборка
         // innerHTML уносит набранное значение вместе со строкой. Пока оператор
         // правит число в этой таблице, её не перерисовываем (R676: после ухода из

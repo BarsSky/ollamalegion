@@ -25,6 +25,7 @@ import HotSettingsPanel from './pages/hot-settings-panel.jsx';
 import GgufSettingsForm from './pages/gguf-settings-form.jsx';
 import CppProfilesList from './pages/cpp-profiles-list.jsx';
 import AutotunePerModelList from './pages/autotune-per-model-list.jsx';
+import BackendLimitsRows from './pages/backend-limits-rows.jsx';
 import { createLogsStore } from './stores/logs-store.js';
 import { createBackendsStore } from './stores/backends-store.js';
 import { createModelsStore } from './stores/models-store.js';
@@ -33,6 +34,7 @@ import { createSettingsRegistryStore } from './stores/settings-registry-store.js
 import { createGgufSettingsFormStore } from './stores/gguf-settings-form-store.js';
 import { createCppProfilesStore } from './stores/cpp-profiles-store.js';
 import { createAutotuneStore } from './stores/autotune-store.js';
+import { createBackendLimitsStore } from './stores/backend-limits-store.js';
 
 const PAGES = {
     queue: {
@@ -84,6 +86,9 @@ const cppProfilesStore = createCppProfilesStore();
 
 // AutoTune: keyed-список per-model override; данные/сохранение — в legacy.
 const autotuneStore = createAutotuneStore();
+
+// Лимиты бэкендов: keyed-строки таблицы настроек; сохранение — в AppModels.
+const backendLimitsStore = createBackendLimitsStore();
 
 let booted = false;
 
@@ -177,6 +182,17 @@ function mountAutotuneList(container) {
     root.dataset.modernAutotune = '1';
     root.innerHTML = '';
     render(<AutotunePerModelList store={autotuneStore} />, root);
+    return true;
+}
+
+function mountBackendLimits(container) {
+    const root = (container && container.nodeType === 1)
+        ? container : document.getElementById('backendLimitsBody');
+    if (!root) return false;
+    if (root.dataset.modernBackendLimits === '1') return true;
+    root.dataset.modernBackendLimits = '1';
+    root.innerHTML = '';
+    render(<BackendLimitsRows store={backendLimitsStore} />, root);
     return true;
 }
 
@@ -294,6 +310,11 @@ window.ModernUI = {
         mount: function (container) { return mountAutotuneList(container); },
         setSnapshot: function (models, config) { autotuneStore.setSnapshot(models, config); },
         getSnapshot: function () { return autotuneStore.getSnapshot(); },
+    },
+    backendLimits: {
+        mount: function (container) { return mountBackendLimits(container); },
+        setBackends: function (backends) { backendLimitsStore.setBackends(backends); },
+        getBackends: function () { return backendLimitsStore.getBackends(); },
     },
 };
 

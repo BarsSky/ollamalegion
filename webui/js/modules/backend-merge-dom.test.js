@@ -880,6 +880,10 @@ const backendList = {
             'черновик связки не сохраняется в UIState');
         assert.ok(MODULE_SRC.indexOf('persistBindDraftR909()') > 0,
             'нет сохранения черновика связки');
+        assert.ok(MODULE_SRC.indexOf("getString('backendMerge.bindMaster'") >= 0,
+            'выбранный мастер не читается из UIState');
+        assert.ok(MODULE_SRC.indexOf('dirty: true') >= 0,
+            'черновик связки должен отличаться от серверного baseline');
     });
 
     // --- итог -------------------------------------------------------------

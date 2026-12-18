@@ -75,11 +75,35 @@
 
     // R909: черновик карточки «мастер → доноры»: выбранный мастер и отмеченные
     // доноры. После F5 оператор продолжает начатый выбор, а не начинает заново.
+    function initialBindMasterR909() {
+        try {
+            if (globalThis.UIState && typeof globalThis.UIState.getString === 'function') {
+                return String(globalThis.UIState.getString('backendMerge.bindMaster', '') || '');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return '';
+    }
+
+    function persistBindMasterR909() {
+        try {
+            if (!globalThis.UIState) return;
+            if (state.bindMasterId) {
+                if (typeof globalThis.UIState.setString === 'function') {
+                    globalThis.UIState.setString('backendMerge.bindMaster', String(state.bindMasterId));
+                }
+            } else if (typeof globalThis.UIState.remove === 'function') {
+                globalThis.UIState.remove('backendMerge.bindMaster');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
     function initialBindDraftR909() {
         try {
             if (globalThis.UIState && typeof globalThis.UIState.getJSON === 'function') {
                 var d = globalThis.UIState.getJSON('backendMerge.bindDraft', null);
-                if (d && typeof d === 'object' && !Array.isArray(d)) {
+                // dirty — признак того, что это правка оператора, а не серверный
+                // baseline: иначе F5 мог бы вернуть устаревший набор доноров.
+                if (d && d.dirty === true && typeof d === 'object' && !Array.isArray(d)) {
                     var sel = {};
                     if (d.sel && typeof d.sel === 'object' && !Array.isArray(d.sel)) {
                         Object.keys(d.sel).forEach(function (k) {
@@ -97,6 +121,14 @@
         return { masterId: '', sel: {}, selMaster: '' };
     }
 
+    function clearBindDraftR909() {
+        try {
+            if (globalThis.UIState && typeof globalThis.UIState.remove === 'function') {
+                globalThis.UIState.remove('backendMerge.bindDraft');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
     function persistBindDraftR909() {
         try {
             if (!globalThis.UIState) return;
@@ -106,7 +138,8 @@
                 globalThis.UIState.setJSON('backendMerge.bindDraft', {
                     masterId: String(st.bindMasterId || ''),
                     sel: st.bindSel || {},
-                    selMaster: String(st.bindSelMaster || '')
+                    selMaster: String(st.bindSelMaster || ''),
+                    dirty: true
                 });
             } else if (!has && typeof globalThis.UIState.remove === 'function') {
                 globalThis.UIState.remove('backendMerge.bindDraft');
@@ -114,6 +147,7 @@
         } catch (e) { /* UI-состояние не критично */ }
     }
 
+    var initialBindMaster = initialBindMasterR909();
     var initialBindDraft = initialBindDraftR909();
 
     var state = {
@@ -171,9 +205,9 @@
         // bindResult    — ответ применения (что получилось на самом деле);
         // bindStatusAt  — когда снят статус узлов (снимок статуса на экране).
         bindings: {},
-        bindMasterId: initialBindDraft.masterId,
-        bindSel: initialBindDraft.sel,
-        bindSelMaster: initialBindDraft.selMaster,
+        bindMasterId: initialBindDraft.masterId || initialBindMaster,
+        bindSel: initialBindDraft.masterId ? initialBindDraft.sel : {},
+        bindSelMaster: initialBindDraft.masterId ? initialBindDraft.selMaster : '',
         bindPlan: null,
         bindPlanDirty: false,
         bindConfirm: false,
@@ -486,7 +520,6 @@
         list.forEach(function (id) { sel[id] = true; });
         st.bindSel = sel;
         st.bindSelMaster = String(masterId || '');
-        persistBindDraftR909();
     }
 
     // syncBindMasterR862 — привести выбор мастера и набор доноров к данным сервера.
@@ -498,7 +531,6 @@
         var master = effectiveMasterId(st);
         if (String(st.bindMasterId || '') !== master) { st.bindMasterId = master; }
         if (String(st.bindSelMaster || '') !== master) { rebuildBindSel(st, master); }
-        persistBindDraftR909();
         return master;
     }
 
@@ -652,6 +684,8 @@
             st.bindPlanDirty = false;
             st.bindStatusAt = nowLabel862();
             rebuildBindSel(st, effectiveMasterId(st));
+            clearBindDraftR909();
+            persistBindMasterR909();
             render();
             // Состав и роли изменились на сервере — перечитываем узлы, но результат
             // применения из панели НЕ убираем: оператор должен его увидеть.
@@ -1073,6 +1107,8 @@
         if (t.id === 'bmBindMaster') {
             state.bindMasterId = String(t.value || '');
             rebuildBindSel(state, state.bindMasterId);
+            clearBindDraftR909();
+            persistBindMasterR909();
             // План относился к ДРУГОМУ мастеру: помечаем его устаревшим (оператор видит
             // подсказку «проверьте заново»), а не делаем вид, что он актуален.
             markBindPlanStaleR862();

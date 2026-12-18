@@ -533,6 +533,15 @@ check('модуль не рендерит сгенерированные кар�
         assert.strictEqual(global.UIState.getString('imageModels.hfQuery', ''), 'FLUX.1-schnell',
             'поисковый запрос не записан в общий UIState');
     });
+    check('UIState: фильтр задачи HF сохраняется при change', function () {
+        const taskEl = getEl('imHfTask');
+        const previous = taskEl.value;
+        taskEl.value = '';
+        getEl('image-page').dispatch('change', { target: taskEl });
+        assert.strictEqual(global.UIState.getString('imageModels.hfTask', 'text-to-image'), '',
+            'фильтр «любая задача» не записан в общий UIState');
+        taskEl.value = previous;
+    });
     check('поиск: HF-токен уходит в X-HF-Token, авторизация — в X-API-Token', function () {
         const rec = requests.filter(function (r) { return r.url.indexOf('/hf/search') !== -1; })[0];
         assert.strictEqual(rec.headers['X-HF-Token'], 'hf_secret');

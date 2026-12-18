@@ -140,6 +140,9 @@ check('UIState: вкладка Image-моделей и черновик HF-по�
     assert.ok(hf.indexOf("'imageModels.hfQuery'") > 0, 'HF-поиск не хранится в UIState');
     assert.ok(hf.indexOf('restoreHfQueryDraftR909()') > 0, 'HF-поиск не восстанавливается при mount');
     assert.ok(hf.indexOf('saveHfQueryDraftR909') > 0, 'HF-поиск не сохраняется при вводе/поиске');
+    assert.ok(hf.indexOf("'imageModels.hfTask'") > 0, 'фильтр задачи HF не хранится в UIState');
+    assert.ok(hf.indexOf('restoreHfTaskDraftR909()') > 0, 'фильтр задачи HF не восстанавливается при mount');
+    assert.ok(hf.indexOf('saveHfTaskDraftR909') > 0, 'фильтр задачи HF не сохраняется при change/search');
 });
 
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {

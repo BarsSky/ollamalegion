@@ -40,6 +40,8 @@
     // запускает поиск сам — после F5 оператор видит набранный текст и решает,
     // повторять ли запрос.
     var HF_QUERY_UI_KEY = 'imageModels.hfQuery';
+    // Task filter («только text-to-image» / «любая задача») is UI state too.
+    var HF_TASK_UI_KEY = 'imageModels.hfTask';
 
     // Таймауты: управляющие запросы к воркеру быстрые, но поиск HF ходит в
     // интернет, поэтому у него свой, более щедрый лимит.
@@ -2773,6 +2775,7 @@
         }
         var taskSel = el('imHfTask');
         state.task = taskSel ? String(taskSel.value || '') : state.task;
+        saveHfTaskDraftR909(state.task);
         state.searching = true;
         state.searchError = '';
         renderSearchResults();
@@ -3423,6 +3426,11 @@
     function onChange(ev) {
         var target = ev && ev.target;
         if (!target || !target.getAttribute) return;
+        if (target.id === 'imHfTask') {
+            state.task = String(target.value == null ? '' : target.value);
+            saveHfTaskDraftR909(state.task);
+            return;
+        }
         // R710: ручная форма компонента — репозиторий и отметки файлов.
         if (target.getAttribute('data-icom-manual-repo') !== null && state.componentManual) {
             state.componentManual.repo = String(target.value || '');
@@ -3589,10 +3597,32 @@
         } catch (e) { /* приватный режим/старый UIState */ }
     }
 
+    /** restoreHfTaskDraftR909 — вернуть фильтр задачи HF после F5. */
+    function restoreHfTaskDraftR909() {
+        try {
+            if (!window.UIState || typeof window.UIState.getString !== 'function') return;
+            var saved = window.UIState.getString(HF_TASK_UI_KEY, null);
+            if (saved === null || (saved !== '' && saved !== 'text-to-image')) return;
+            var select = el('imHfTask');
+            if (select) select.value = saved;
+            state.task = saved;
+        } catch (e) { /* UIState недоступен */ }
+    }
+
+    /** saveHfTaskDraftR909 — запомнить выбранный фильтр задачи HF. */
+    function saveHfTaskDraftR909(value) {
+        try {
+            if (window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString(HF_TASK_UI_KEY, String(value == null ? '' : value));
+            }
+        } catch (e) { /* приватный режим/старый UIState */ }
+    }
+
     function mount() {
         if (mounted) return;
         mounted = true;
         restoreHfQueryDraftR909();
+        restoreHfTaskDraftR909();
         var page = el('image-page') || document;
         if (page && page.addEventListener) {
             // Делегирование: контент табов перерисовывается, слушатели — одни.

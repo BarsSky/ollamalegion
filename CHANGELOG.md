@@ -162,10 +162,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.15 + cppworker r909.3, commit `158acc7a`/`74f90f7e`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.16 + cppworker r909.3, commit `158acc7a`/`f41662c5`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.15`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.15`/`74f90f7e`.
+  `r909.16`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.16`/`f41662c5`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -177,6 +177,11 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   (`settings.drafts`), а поиск сессий `r909-search` — в `#sessionSearch`
   после reload (`search.sessions`). Чекбокс `#ggufShowUnhealthy` также остался
   отмеченным после reload (`gguf.showUnhealthy=1`).
+- **Keyed GGUF backend list:** Playwright на `webui:r909.16` подтвердил
+  `#ggufBackendList[data-modern-gguf-backends="1"]` с двумя карточками;
+  после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же
+  (`sameNode=true`), клик по второй выбрал `cppworker-gpu-bundled-agent`
+  (`active=1`, вкладок деталей 7), `pageErrors=[]`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с

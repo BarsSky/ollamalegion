@@ -44,9 +44,33 @@
         disabled: 'выключен'
     };
 
+    // R909 follow-up: выбранные backend/model/asset — UI-состояние страницы
+    // «Анимация». Храним в общем UIState, чтобы F5 возвращал тот же выбор.
+    function unimateUIState() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function readUnimateString(key, fallback) {
+        var ui = unimateUIState();
+        if (!ui || typeof ui.getString !== 'function') return fallback;
+        try { return String(ui.getString(key, fallback) || ''); } catch (e) { return fallback; }
+    }
+
+    function writeUnimateString(key, value) {
+        var ui = unimateUIState();
+        if (!ui || typeof ui.setString !== 'function') return;
+        try { ui.setString(key, String(value === undefined || value === null ? '' : value)); } catch (e) { /* ignore */ }
+    }
+
+    function saveUnimateSelections() {
+        writeUnimateString('unimate.selectedBackend', state.selectedBackend || '');
+        writeUnimateString('unimate.selectedModel', state.selectedModel || '');
+        writeUnimateString('unimate.selectedAsset', state.selectedAsset || '');
+    }
+
     var state = {
         backends: [],
-        selectedBackend: '',
+        selectedBackend: readUnimateString('unimate.selectedBackend', ''),
         caps: null,
         engines: null,
         assets: [],
@@ -54,8 +78,8 @@
         loadedBackend: '',
         visible: false,
         busyAssets: {},
-        selectedAsset: '',
-        selectedModel: '',
+        selectedAsset: readUnimateString('unimate.selectedAsset', ''),
+        selectedModel: readUnimateString('unimate.selectedModel', ''),
         jobsTimer: null,
         gateTimer: null
     };
@@ -366,6 +390,7 @@
         if (sel.value !== state.selectedBackend && opts.length) {
             state.selectedBackend = opts[0].id;
             sel.value = state.selectedBackend;
+            writeUnimateString('unimate.selectedBackend', state.selectedBackend);
         }
     }
 
@@ -453,10 +478,12 @@
     function fillModelSelect(caps) {
         var sel = byId('unimateJobModel');
         if (!sel) return;
+        var beforeModel = state.selectedModel;
         var opts = modelOptions(caps);
         if (!opts.length) {
             sel.innerHTML = '<option value="">' + escapeHTML(t('unimate.models.empty', 'Модели не объявлены')) + '</option>';
             state.selectedModel = '';
+            if (beforeModel !== '') saveUnimateSelections();
             return;
         }
         sel.innerHTML = opts.map(function (o) {
@@ -474,15 +501,18 @@
         if (!chosen) chosen = opts[0].value;
         state.selectedModel = chosen;
         sel.value = chosen;
+        if (beforeModel !== chosen) saveUnimateSelections();
     }
 
     function fillAssetSelect() {
         var sel = byId('unimateJobAsset');
         if (!sel) return;
+        var beforeAsset = state.selectedAsset;
         var opts = assetOptions(state.assets);
         if (!opts.length) {
             sel.innerHTML = '<option value="">' + escapeHTML(t('unimate.generate.noAssets', 'Нет размеченных ригов - загрузите и размечьте риг')) + '</option>';
             state.selectedAsset = '';
+            if (beforeAsset !== '') saveUnimateSelections();
             return;
         }
         sel.innerHTML = opts.map(function (o) {
@@ -492,6 +522,7 @@
         opts.forEach(function (o) { if (o.value === state.selectedAsset) exists = true; });
         if (!exists) state.selectedAsset = opts[0].value;
         sel.value = state.selectedAsset;
+        if (beforeAsset !== state.selectedAsset) saveUnimateSelections();
     }
 
     function renderAssets(assets) {
@@ -733,6 +764,7 @@
             var sel = selectBackend(backends, state.selectedBackend, data && data.selected);
             var changed = sel !== state.selectedBackend;
             state.selectedBackend = sel;
+            if (changed) writeUnimateString('unimate.selectedBackend', state.selectedBackend);
             setVisible(backends.length > 0);
             renderBackends(backends);
             renderBackendSelect(backends);
@@ -765,6 +797,7 @@
         state.selectedModel = '';
         state.selectedAsset = '';
         state.loadedBackend = '';
+        saveUnimateSelections();
         renderBackends(state.backends);
         loadBackendData();
     }
@@ -982,9 +1015,15 @@
         var backendSel = byId('unimateBackendSelect');
         if (backendSel) backendSel.addEventListener('change', onBackendChange);
         var modelSel = byId('unimateJobModel');
-        if (modelSel) modelSel.addEventListener('change', function () { state.selectedModel = modelSel.value || ''; });
+        if (modelSel) modelSel.addEventListener('change', function () {
+            state.selectedModel = modelSel.value || '';
+            saveUnimateSelections();
+        });
         var assetSel = byId('unimateJobAsset');
-        if (assetSel) assetSel.addEventListener('change', function () { state.selectedAsset = assetSel.value || ''; });
+        if (assetSel) assetSel.addEventListener('change', function () {
+            state.selectedAsset = assetSel.value || '';
+            saveUnimateSelections();
+        });
 
         document.addEventListener('click', function (ev) {
             var tgt = ev.target;
@@ -1044,6 +1083,8 @@
     }
 
     window.UnimatePage = {
+        _state: state,
+        _saveUIState: saveUnimateSelections,
         gate: gate,
         refreshCapabilities: refreshCapabilities,
         refreshEngines: refreshEngines,

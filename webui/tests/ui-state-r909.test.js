@@ -262,6 +262,15 @@ check('UIState: выбранный бэкенд и фильтры «Тестов
     assert.ok(tests.indexOf('writeTestsBool(f.key') > 0, 'фильтры Тестов не сохраняются');
 });
 
+check('UIState: выбранные backend/model/asset UniMate сохраняются', () => {
+    const un = read('webui/js/modules/unimate-page.js');
+    assert.ok(un.indexOf("'unimate.selectedBackend'") > 0, 'нет backend UniMate');
+    assert.ok(un.indexOf("'unimate.selectedModel'") > 0, 'нет model UniMate');
+    assert.ok(un.indexOf("'unimate.selectedAsset'") > 0, 'нет asset UniMate');
+    assert.ok(un.indexOf('saveUnimateSelections()') > 0, 'выбор UniMate не сохраняется');
+    assert.ok(un.indexOf('_saveUIState: saveUnimateSelections') > 0, 'нет тестового шва состояния UniMate');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

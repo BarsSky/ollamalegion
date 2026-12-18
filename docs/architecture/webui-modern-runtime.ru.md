@@ -191,8 +191,10 @@
   re-export (`gguf.reexportDraft`), а также сортировка и фильтр таблицы
   бэкендов Monitor (`monitor.backendsSort`, `monitor.backendsFilter`), выбор
   целей/overwrite в «Поделиться моделью» (`modelShare.formDraft.<backendId|model>`)
-  и выбранный бэкенд/фильтры истории «Тестов» (`tests.selectedBackend`,
-  `tests.historyProblems`, `tests.historySession`) также хранятся в UIState.
+  выбранный бэкенд/фильтры истории «Тестов» (`tests.selectedBackend`,
+  `tests.historyProblems`, `tests.historySession`), а также выборы backend/
+  model/asset страницы «Анимация» (`unimate.selectedBackend`,
+  `unimate.selectedModel`, `unimate.selectedAsset`) также хранятся в UIState.
   Остальные вкладки, фильтры и черновики форм ещё предстоит перенести в этот
   слой.
 - Живые метрики обновляют ячейки, не меняя порядок; сортировка по метрике —

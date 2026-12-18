@@ -201,7 +201,9 @@ remaining pages where the complaint reproduces literally.
   (`monitor.backendsSort`, `monitor.backendsFilter`), target/overwrite choices
   in "Share model" (`modelShare.formDraft.<backendId|model>`) and the Tests page
   selected backend/history filters (`tests.selectedBackend`,
-  `tests.historyProblems`, `tests.historySession`). Other tabs, filters and form
+  `tests.historyProblems`, `tests.historySession`) and the Animation page
+  backend/model/asset choices (`unimate.selectedBackend`,
+  `unimate.selectedModel`, `unimate.selectedAsset`). Other tabs, filters and form
   drafts still need to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.

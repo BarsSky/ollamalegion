@@ -99,6 +99,10 @@ ModernUI и служебным загрузчикам настроек.
 - «Тесты»: выбранный бэкенд (`tests.selectedBackend`) и фильтры истории
   `problems/session` (`tests.historyProblems`, `tests.historySession`)
   сохраняются в UIState и восстанавливаются при mount.
+- «Анимация»: выборы backend/model/asset (`unimate.selectedBackend`,
+  `unimate.selectedModel`, `unimate.selectedAsset`) читаются при загрузке,
+  сохраняются при смене select и при изменении допустимого выбора после
+  обновления capabilities.
 - Документация WebUI-рантайма и план R910 фиксируют новые ключи и оставшуюся
   часть UI-state/keyed-миграции.
 

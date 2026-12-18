@@ -125,7 +125,8 @@ OpenAI/generic корень): `batch_size`, `gpu_layers`, `kv_cache_type`,
 Если окна нет ни в запросе, ни в pinned/default-профиле, остаётся встроенное
 окно `32768`. Скомпилированные дефолты остальных полей клиентской автозагрузки:
 `batch=512`, `gpuLayers=-2` (AUTO), `flashAttn=-1` (auto), `useMmap=true`,
-`kvCacheType=q8_0`, reasoning `false`. Они применяются в
+`kvCacheType=q8_0`, reasoning `false`, `placementPolicy=auto`,
+`offload_kqv=true`, `rope_scaling_type=none` и YaRN-факторы `1/1/32/1`. Они применяются в
 `applyClientAutoloadBuiltinDefaultsR910` после R900-плана, поэтому R900 успевает
 выбрать явное число GPU-слоёв для `partial_cpu`/`multi_node`; `-2` остаётся
 только fallback-ом для `full_gpu`/неизвестной геометрии и не берётся из env.
@@ -513,9 +514,23 @@ identity чата сохраняется позже. Это идентифика
   владельца Monitor; отдельного shape-эндпоинта нет. Для
   `flash_attn`/`use_mmap`/`advanced` текущее состояние должно быть известно
   воркеру (runtime config и `/api/models`).
-- 19 advanced-полей и `placementPolicy` без профиля/запроса по-прежнему
-  определяются worker-конфигом/env; базовые `batch/GPU/flash/mmap/KV` теперь
-  получают скомпилированные встроенные дефолты балансера.
+- `placementPolicy` и безопасные model-level advanced-дефолты, которые раньше
+  могли приходить из worker env (`offload_kqv=true`,
+  `rope_scaling_type=none`, YaRN `ext/attn/beta-fast/beta-slow = 1/1/32/1`),
+  теперь получают скомпилированные дефолты балансера при клиентской
+  автозагрузке, если профиль/запрос их не задали. Остальные advanced-поля
+  (`n_threads_batch`, `load_mode`, `op_offload`, `kv_unified`, `swa_full`,
+  `no_perf`, `n_rs_seq`, `ctx_type`, `pooling_type`, `yarn_orig_ctx`) без
+  профиля/запроса остаются worker-решениями. Hardware/runtime env
+  (`CPPWORKER_N_THREADS`, `CPPWORKER_NUMA`, `CPPWORKER_USE_MLOCK`,
+  `CPPWORKER_MAIN_GPU`, `CPPWORKER_SPLIT_MODE`, `CPPWORKER_TENSOR_SPLIT`,
+  `CPPWORKER_RPC_*`) намеренно не отправляются балансером. Worker env для
+  `CPPWORKER_ROPE_FREQ_BASE/SCALE`, `CPPWORKER_ROPE_SCALING_TYPE/FACTOR`,
+  `CPPWORKER_NO_KV_OFFLOAD` и `CPPWORKER_RMS_NORM_EPS` C-мост сейчас не
+  форвардит; клиентская автозагрузка от них не зависит. Отдельная
+  pre-existing граница: C-мост не прокидывает `rope_freq_base/scale`,
+  `rope_scaling_factor` и `rms_norm_eps`; это не решается встроенными
+  дефолтами и требует отдельной работы с мостом.
 - WebUI Monitor показывает владельца копии бейджем и даёт кнопки
   «назначить/освободить владельца» (см. §5.7), а у владельца — кнопку `shape` с
   формой shape-полей (см. §5.5); аренда и выгрузка идут через обычные механизмы.

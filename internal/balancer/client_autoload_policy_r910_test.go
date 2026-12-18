@@ -6,6 +6,10 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
+func boolPtrR910Test(v bool) *bool          { return &v }
+func strPtrR910Test(v string) *string       { return &v }
+func float32PtrR910Test(v float32) *float32 { return &v }
+
 // TestR910ClientAutoLoadWindowFromProfiles — клиентское окно остаётся окном
 // слота; профильное суммарное окно при P=1 пересчитывается, чтобы автозагрузка
 // не получала лишний контекст.
@@ -128,6 +132,31 @@ func TestR910ClientAutoLoadBuiltinLoadFields(t *testing.T) {
 			t.Fatalf("%s source = %q, want builtin", c.name, src)
 		}
 	}
+	if spec.Request.PlacementPolicy == nil || *spec.Request.PlacementPolicy != requestAutoPlacementPolicyBuiltinR910 {
+		t.Fatalf("placementPolicy = %v, want builtin %q", spec.Request.PlacementPolicy, requestAutoPlacementPolicyBuiltinR910)
+	}
+	if spec.Request.Advanced == nil {
+		t.Fatal("advanced builtins were not applied")
+	}
+	adv := spec.Request.Advanced
+	if adv.OffloadKQV == nil || !*adv.OffloadKQV {
+		t.Fatalf("advanced.offload_kqv = %v, want true", adv.OffloadKQV)
+	}
+	if adv.RopeScaling == nil || *adv.RopeScaling != requestAutoRopeScalingBuiltinR910 {
+		t.Fatalf("advanced.rope_scaling_type = %v, want %q", adv.RopeScaling, requestAutoRopeScalingBuiltinR910)
+	}
+	if adv.YarnExt == nil || *adv.YarnExt != requestAutoYarnExtBuiltinR910 ||
+		adv.YarnAttn == nil || *adv.YarnAttn != requestAutoYarnAttnBuiltinR910 ||
+		adv.YarnBetaFast == nil || *adv.YarnBetaFast != requestAutoYarnBetaFastBuiltinR910 ||
+		adv.YarnBetaSlow == nil || *adv.YarnBetaSlow != requestAutoYarnBetaSlowBuiltinR910 {
+		t.Fatalf("YaRN builtins missing: %+v", adv)
+	}
+	for _, key := range []string{"placementPolicy", "offload_kqv", "rope_scaling_type",
+		"yarn_ext_factor", "yarn_attn_factor", "yarn_beta_fast", "yarn_beta_slow"} {
+		if src := spec.Request.LoadSources[key]; src != LoadSourceBuiltin {
+			t.Fatalf("%s source = %q, want builtin", key, src)
+		}
+	}
 
 	// Явные поля запроса не перетираются.
 	explicit := p.ResolveRequestLoadSpec("unknown", []byte(`{
@@ -170,6 +199,70 @@ func TestR910ClientAutoLoadBuiltinLoadFields(t *testing.T) {
 	}
 }
 
+// TestR910AutoloadAdvancedDefaultsRespectRequestAndProfile — новые builtins
+// placementPolicy/advanced заполняют только пустые поля. Явный запрос и
+// pinned/default-профиль главнее; manual-загрузка не получает client builtins.
+func TestR910AutoloadAdvancedDefaultsRespectRequestAndProfile(t *testing.T) {
+	explicit := ModelOpRequest{
+		LoadOrigin:      LoadOriginRequest,
+		PlacementPolicy: strPtrR910Test(types.PlacementPolicyRequireFullVRAM),
+		Advanced: &types.LlamaAdvanced{
+			OffloadKQV:  boolPtrR910Test(false),
+			RopeScaling: strPtrR910Test("yarn"),
+			YarnExt:     float32PtrR910Test(1.5),
+			NUbatch:     intPtrR909(256),
+		},
+	}
+	applyClientAutoloadBuiltinDefaultsR910(&explicit)
+	if *explicit.PlacementPolicy != types.PlacementPolicyRequireFullVRAM {
+		t.Fatalf("request placementPolicy overwritten: %q", *explicit.PlacementPolicy)
+	}
+	if explicit.Advanced.OffloadKQV == nil || *explicit.Advanced.OffloadKQV {
+		t.Fatalf("request offload_kqv overwritten: %v", explicit.Advanced.OffloadKQV)
+	}
+	if explicit.Advanced.RopeScaling == nil || *explicit.Advanced.RopeScaling != "yarn" {
+		t.Fatalf("request rope_scaling_type overwritten: %v", explicit.Advanced.RopeScaling)
+	}
+	if explicit.Advanced.YarnExt == nil || *explicit.Advanced.YarnExt != 1.5 {
+		t.Fatalf("request yarn_ext_factor overwritten: %v", explicit.Advanced.YarnExt)
+	}
+	if explicit.Advanced.NUbatch == nil || *explicit.Advanced.NUbatch != 256 {
+		t.Fatalf("request n_ubatch overwritten: %v", explicit.Advanced.NUbatch)
+	}
+	if explicit.Advanced.YarnAttn == nil || *explicit.Advanced.YarnAttn != requestAutoYarnAttnBuiltinR910 {
+		t.Fatalf("missing builtin yarn_attn_factor: %v", explicit.Advanced.YarnAttn)
+	}
+
+	profileReq := ModelOpRequest{LoadOrigin: LoadOriginRequest}
+	applyProfileLoadParams(&profileReq, types.LlamaCppModelProfile{
+		PlacementPolicy: types.PlacementPolicyRequireFullVRAM,
+		Advanced: &types.LlamaAdvanced{
+			OffloadKQV:   boolPtrR910Test(false),
+			YarnBetaFast: float32PtrR910Test(64),
+		},
+	})
+	applyClientAutoloadBuiltinDefaultsR910(&profileReq)
+	if profileReq.PlacementPolicy == nil || *profileReq.PlacementPolicy != types.PlacementPolicyRequireFullVRAM {
+		t.Fatalf("profile placementPolicy overwritten: %v", profileReq.PlacementPolicy)
+	}
+	if profileReq.Advanced.OffloadKQV == nil || *profileReq.Advanced.OffloadKQV {
+		t.Fatalf("profile offload_kqv overwritten: %v", profileReq.Advanced.OffloadKQV)
+	}
+	if profileReq.Advanced.YarnBetaFast == nil || *profileReq.Advanced.YarnBetaFast != 64 {
+		t.Fatalf("profile yarn_beta_fast overwritten: %v", profileReq.Advanced.YarnBetaFast)
+	}
+	if profileReq.Advanced.YarnExt == nil || *profileReq.Advanced.YarnExt != requestAutoYarnExtBuiltinR910 {
+		t.Fatalf("profile missing builtin yarn_ext_factor: %v", profileReq.Advanced.YarnExt)
+	}
+
+	manual := ModelOpRequest{LoadOrigin: LoadOriginManual}
+	applyClientAutoloadBuiltinDefaultsR910(&manual)
+	if manual.PlacementPolicy != nil || manual.Advanced != nil {
+		t.Fatalf("manual load received client builtins: placement=%v advanced=%+v",
+			manual.PlacementPolicy, manual.Advanced)
+	}
+}
+
 // TestR910ColdLoadPayloadGetsBuiltinLoadFields — R659/R876b идут в warmup
 // напрямую. Spec остаётся с явными полями, а скомпилированные дефолты
 // добавляются в payload ПОСЛЕ профильных/фактических hints: builtin не должен
@@ -201,8 +294,18 @@ func TestR910ColdLoadPayloadGetsBuiltinLoadFields(t *testing.T) {
 		body["enableReasoning"] != requestAutoReasoningBuiltinR910 {
 		t.Fatalf("cold payload builtins missing: %+v", body)
 	}
+	if body["placementPolicy"] != requestAutoPlacementPolicyBuiltinR910 {
+		t.Fatalf("cold placementPolicy = %v, want %q", body["placementPolicy"], requestAutoPlacementPolicyBuiltinR910)
+	}
+	bodyAdv, ok := body["advanced"].(*types.LlamaAdvanced)
+	if !ok || bodyAdv == nil || bodyAdv.OffloadKQV == nil || !*bodyAdv.OffloadKQV ||
+		bodyAdv.RopeScaling == nil || *bodyAdv.RopeScaling != requestAutoRopeScalingBuiltinR910 ||
+		bodyAdv.YarnExt == nil || *bodyAdv.YarnExt != requestAutoYarnExtBuiltinR910 {
+		t.Fatalf("cold advanced builtins missing: %#v", body["advanced"])
+	}
 
 	// Профильные hints не перетираются builtin-ами.
+	profileAdv := &types.LlamaAdvanced{OffloadKQV: boolPtrR910Test(false)}
 	profiled := map[string]interface{}{
 		"batchSize":       2048,
 		"gpuLayers":       12,
@@ -210,12 +313,23 @@ func TestR910ColdLoadPayloadGetsBuiltinLoadFields(t *testing.T) {
 		"useMmap":         false,
 		"kvCacheType":     "q4_0",
 		"enableReasoning": true,
+		"placementPolicy": types.PlacementPolicyRequireFullVRAM,
+		"advanced":        profileAdv,
 	}
 	applyBuiltinLoadFieldsToWarmupPayloadR910(profiled)
 	if profiled["batchSize"] != 2048 || profiled["gpuLayers"] != 12 ||
 		profiled["flashAttn"] != 0 || profiled["useMmap"] != false ||
 		profiled["kvCacheType"] != "q4_0" || profiled["enableReasoning"] != true {
 		t.Fatalf("cold payload builtins overwrote profile hints: %+v", profiled)
+	}
+	if profiled["placementPolicy"] != types.PlacementPolicyRequireFullVRAM {
+		t.Fatalf("cold payload builtins overwrote placementPolicy: %v", profiled["placementPolicy"])
+	}
+	if profileAdv.OffloadKQV == nil || *profileAdv.OffloadKQV {
+		t.Fatalf("cold payload builtins overwrote advanced.offload_kqv: %v", profileAdv.OffloadKQV)
+	}
+	if profileAdv.YarnExt == nil || *profileAdv.YarnExt != requestAutoYarnExtBuiltinR910 {
+		t.Fatalf("cold payload did not add missing YaRN builtin: %v", profileAdv.YarnExt)
 	}
 }
 

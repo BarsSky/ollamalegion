@@ -187,6 +187,10 @@ func applyBuiltinLoadFieldsToWarmupPayloadR910(body map[string]interface{}) {
 	if _, ok := body["enableReasoning"]; !ok {
 		body["enableReasoning"] = requestAutoReasoningBuiltinR910
 	}
+	// R910 follow-up: the request-driven warmup path must carry the same
+	// placement/advanced built-ins as the policy path; otherwise the worker
+	// env/config would decide them for a warmup load.
+	applyClientAutoloadAdvancedAndPlacementToBodyR910(body)
 }
 
 // applyReloadHintsToPayloadMissingR909 — request-origin вариант warmup: хинты

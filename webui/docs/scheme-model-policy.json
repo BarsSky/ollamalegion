@@ -115,7 +115,7 @@
         "profilePerSlotWindowR910: сначала ContextPerSeq, затем ContextLength; при Parallel>1 суммарное окно делится на слоты профиля.",
         "Клиентская автозагрузка всегда Parallel=1, поэтому num_ctx — окно одного слота, а суммарное окно равно ему же.",
         "Размер окна без источника — 32768; скомпилированный reasoning-дефолт — false; R900-план для request-origin тоже видит parallel=1.",
-        "Остальные load-поля без профиля/запроса: batch=512, gpuLayers=-2 (AUTO), flashAttn=-1, useMmap=true, kvCacheType=q8_0. Helper применяется после R900-плана (primary) либо добавляет те же значения в warmup-payload после профильных hints (R659/R876b); advanced/placementPolicy остаются worker-конфигом."
+        "Остальные load-поля без профиля/запроса: batch=512, gpuLayers=-2 (AUTO), flashAttn=-1, useMmap=true, kvCacheType=q8_0, placementPolicy=auto, offload_kqv=true, rope_scaling_type=none, YaRN 1/1/32/1. Helper применяется после R900-плана (primary) либо добавляет те же значения в warmup-payload после профильных hints (R659/R876b); остальные advanced-поля и hardware/runtime env остаются worker."
       ],
       "outputs": ["окно одного слота", "суммарное окно == окну слота", "parallel=1", "builtin batch/gpuLayers/flashAttn/useMmap/kvCacheType"],
       "code": [
@@ -499,7 +499,7 @@
       "detail": [
         "Владелец не меняет num_ctx/parallel через owner-shape и не умеет уменьшать окно; рост окна — preflight/R385, параллель — оператор. gpu_layers — только явным неотрицательным числом (-1/-2 остаются preflight/R900). Non-owner window preflight больше не reload-ит чужую копию: primary — новая копия или 503, legacy/reactive — конфликт.",
         "Назначение и освобождение владельца доступны из Monitor (owner-manual); shape-изменение идёт через обычный inference-запрос, action=shape в /api/v1/model-ownership или shape-форму Monitor: для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
-        "19 advanced-полей и placementPolicy без профиля/запроса остаются за worker-конфигом/env; базовые batch/GPU/flash/mmap/KV уже получают встроенные дефолты балансера.",
+        "placementPolicy и безопасные model-level advanced-дефолты (offload_kqv=true, rope_scaling_type=none, YaRN 1/1/32/1) без профиля/запроса получают встроенные дефолты балансера; остальные advanced-поля и hardware/runtime env остаются worker-решениями. Worker env для ROPE_*, RMS_NORM_EPS и NO_KV_OFFLOAD C-мост не форвардит; rope_freq_base/scale, rope_scaling_factor и rms_norm_eps в мост пока не прокидываются.",
         "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию пока нет. Записи владения персистентны (model-owners.json), lease-обновления пишутся не чаще раза в минуту и на shutdown."
       ],
       "outputs": ["ограничения этапа"],

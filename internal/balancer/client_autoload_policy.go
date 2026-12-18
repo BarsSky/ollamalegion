@@ -38,7 +38,99 @@ const (
 	requestAutoFlashAttnBuiltinR910 = -1
 	requestAutoUseMmapBuiltinR910   = true
 	requestAutoKVCacheBuiltinR910   = "q8_0"
+
+	// R910 follow-up: model-level advanced defaults that used to be reached
+	// through worker env/config on client auto-load. These values match the
+	// effective bridge defaults (only safe, model-agnostic ones are pinned):
+	//   * offload_kqv=true      — CPPWORKER_NO_KV_OFFLOAD is not forwarded to C;
+	//   * rope_scaling_type=none — the worker string env is not forwarded;
+	//   * YaRN factors          — the only advanced fields that really reach C
+	//                             from worker defaults.
+	// RopeFreqBase/Scale, RopeScalingFactor and RMSNormEps intentionally stay
+	// out: their worker env values are not forwarded to the C bridge and forcing
+	// them per model would override model metadata.
+	requestAutoPlacementPolicyBuiltinR910 = types.PlacementPolicyAuto
+	requestAutoOffloadKQVBuiltinR910      = true
+	requestAutoRopeScalingBuiltinR910     = "none"
+	requestAutoYarnExtBuiltinR910         = float32(1)
+	requestAutoYarnAttnBuiltinR910        = float32(1)
+	requestAutoYarnBetaFastBuiltinR910    = float32(32)
+	requestAutoYarnBetaSlowBuiltinR910    = float32(1)
 )
+
+// applyClientAutoloadAdvancedBuiltinsR910 fills only the nil advanced fields
+// with the compiled client auto-load defaults. Explicit request/profile values
+// win; markBuiltin is called only for fields this helper actually sets.
+func applyClientAutoloadAdvancedBuiltinsR910(a *types.LlamaAdvanced, markBuiltin func(string)) {
+	if a == nil {
+		return
+	}
+	mark := func(key string) {
+		if markBuiltin != nil {
+			markBuiltin(key)
+		}
+	}
+	if a.OffloadKQV == nil {
+		v := requestAutoOffloadKQVBuiltinR910
+		a.OffloadKQV = &v
+		mark("offload_kqv")
+	}
+	if a.RopeScaling == nil {
+		v := requestAutoRopeScalingBuiltinR910
+		a.RopeScaling = &v
+		mark("rope_scaling_type")
+	}
+	if a.YarnExt == nil {
+		v := requestAutoYarnExtBuiltinR910
+		a.YarnExt = &v
+		mark("yarn_ext_factor")
+	}
+	if a.YarnAttn == nil {
+		v := requestAutoYarnAttnBuiltinR910
+		a.YarnAttn = &v
+		mark("yarn_attn_factor")
+	}
+	if a.YarnBetaFast == nil {
+		v := requestAutoYarnBetaFastBuiltinR910
+		a.YarnBetaFast = &v
+		mark("yarn_beta_fast")
+	}
+	if a.YarnBetaSlow == nil {
+		v := requestAutoYarnBetaSlowBuiltinR910
+		a.YarnBetaSlow = &v
+		mark("yarn_beta_slow")
+	}
+}
+
+// applyClientAutoloadAdvancedAndPlacementToBodyR910 is the warmup-payload
+// counterpart: it mirrors the policy built-ins for request-origin loads whose
+// spec.Request did not pass through applyClientAutoloadBuiltinDefaultsR910.
+// Existing request/profile advanced fields and placementPolicy are never
+// overwritten.
+func applyClientAutoloadAdvancedAndPlacementToBodyR910(body map[string]interface{}) {
+	if body == nil {
+		return
+	}
+	if _, ok := body["placementPolicy"]; !ok {
+		body["placementPolicy"] = requestAutoPlacementPolicyBuiltinR910
+	}
+	var adv *types.LlamaAdvanced
+	if raw, ok := body["advanced"]; ok && raw != nil {
+		typed, isTyped := raw.(*types.LlamaAdvanced)
+		if !isTyped {
+			// Do not clobber an advanced object in an unknown representation.
+			return
+		}
+		adv = typed
+	}
+	if adv == nil {
+		adv = &types.LlamaAdvanced{}
+	}
+	applyClientAutoloadAdvancedBuiltinsR910(adv, nil)
+	if !adv.IsZero() {
+		body["advanced"] = adv
+	}
+}
 
 // profilePerSlotWindowR910 — окно ОДНОГО слота из профиля.
 //
@@ -100,9 +192,10 @@ func (p *Proxy) clientAutoloadPerSeqWindowR910(model string, body []byte, resolv
 
 // applyClientAutoloadBuiltinDefaultsR910 — заполнить только пустые поля
 // клиентской автозагрузки скомпилированными дефолтами балансера: окно,
-// reasoning, batch, gpuLayers, flashAttn, useMmap и KV. Профильные значения
-// (pinned/default) и явные поля запроса к этому моменту уже применены и не
-// перезаписываются.
+// reasoning, batch, gpuLayers, flashAttn, useMmap, KV, placementPolicy и
+// безопасные model-level advanced-поля (offload_kqv, rope_scaling_type=none,
+// YaRN). Профильные значения (pinned/default) и явные поля запроса к этому
+// моменту уже применены и не перезаписываются.
 //
 // Применяется в executeLlamaCppLoadOnce ПОСЛЕ R900-плана ensure-пути: план
 // успевает выбрать явное число GPU-слоёв для partial/multi. R659/R876b идут
@@ -113,7 +206,7 @@ func applyClientAutoloadBuiltinDefaultsR910(req *ModelOpRequest) {
 		return
 	}
 	if req.LoadSources == nil {
-		req.LoadSources = make(map[string]string, 8)
+		req.LoadSources = make(map[string]string, 24)
 	}
 	markBuiltin := func(key string) {
 		if req.LoadSources[key] == "" {
@@ -150,6 +243,15 @@ func applyClientAutoloadBuiltinDefaultsR910(req *ModelOpRequest) {
 		req.KVCacheType = &v
 		markBuiltin("kvCacheType")
 	}
+	if req.PlacementPolicy == nil {
+		v := requestAutoPlacementPolicyBuiltinR910
+		req.PlacementPolicy = &v
+		markBuiltin("placementPolicy")
+	}
+	if req.Advanced == nil {
+		req.Advanced = &types.LlamaAdvanced{}
+	}
+	applyClientAutoloadAdvancedBuiltinsR910(req.Advanced, markBuiltin)
 	// Окно для клиентской автозагрузки обычно уже задано явным решением
 	// clientAutoloadPerSeqWindowR910. Последний fallback — скомпилированное окно
 	// (никогда не CPPWORKER_CTX_SIZE).

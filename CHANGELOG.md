@@ -1,3 +1,39 @@
+## [Unreleased — R910 follow-up: model-level env defaults → balancer built-ins, 2026-12-18]
+
+**СДЕЛАНО.**
+- Клиентская автозагрузка теперь явно получает встроенные
+  `placementPolicy=auto`, `offload_kqv=true`, `rope_scaling_type=none` и
+  YaRN-дефолты `ext/attn/beta-fast/beta-slow = 1/1/32/1`, если ни профиль, ни
+  запрос их не задали. Источник фиксируется как `builtin` в `LoadSources`.
+- Те же дефолты добавляются в request-origin warmup-payload (R659/R876b)
+  через `applyBuiltinLoadFieldsToWarmupPayloadR910`; явные/профильные
+  advanced-поля и `placementPolicy` не перетираются.
+- Новые проверки: расширены `TestR910ClientAutoLoadBuiltinLoadFields` и
+  `TestR910ColdLoadPayloadGetsBuiltinLoadFields`; добавлен
+  `TestR910AutoloadAdvancedDefaultsRespectRequestAndProfile`.
+
+**ГРАНИЦА.**
+- Hardware/runtime env остаётся за воркером: `CPPWORKER_N_THREADS`,
+  `CPPWORKER_NUMA`, `CPPWORKER_USE_MLOCK`, `CPPWORKER_MAIN_GPU`,
+  `CPPWORKER_SPLIT_MODE`, `CPPWORKER_TENSOR_SPLIT`, `CPPWORKER_RPC_*`; эти
+  значения не отправляются балансером при автозагрузке.
+- Остальные advanced-поля (`n_threads_batch`, `load_mode`, `op_offload`,
+  `kv_unified`, `swa_full`, `no_perf`, `n_rs_seq`, `ctx_type`, `pooling_type`,
+  `yarn_orig_ctx`) без профиля/запроса остаются worker-решениями.
+- Worker env для `CPPWORKER_ROPE_FREQ_BASE/SCALE`,
+  `CPPWORKER_ROPE_SCALING_TYPE/FACTOR`, `CPPWORKER_NO_KV_OFFLOAD` и
+  `CPPWORKER_RMS_NORM_EPS` не форвардится C-мостом. Отдельная pre-existing
+  граница: `rope_freq_base/scale`, `rope_scaling_factor` и `rms_norm_eps` в
+  C-мост пока не прокидываются; это не закрывается встроенными дефолтами и
+  требует отдельной работы с мостом.
+
+**ПРОВЕРЕНО.** `go test -tags llama_stub -run TestR910 ./internal/balancer` и
+полный `go test -tags llama_stub -count=1 ./internal/balancer` — зелёные
+(317 с); `go build -tags llama_stub ./...` — успешно. Документная пара
+`docs/architecture/model-policy.{ru,md}` проходит `verify-doc-pairs`,
+`scheme-model-policy-r910.test.js` — 12/12; JSON схемы валиден. C-мост и
+образы в этом шаге не менялись.
+
 ## [Unreleased — R910: параметры моделей, владение чатами и ёмкость, 2026-12-18]
 
 **СДЕЛАНО.**

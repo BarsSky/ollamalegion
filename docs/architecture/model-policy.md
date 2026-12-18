@@ -128,7 +128,9 @@ equals that same value, and a profile total window does not inflate the load.
 If there is no window in the request or in the pinned/default profile, the
 built-in window `32768` remains. The compiled defaults for the other client
 auto-load fields are `batch=512`, `gpuLayers=-2` (AUTO), `flashAttn=-1` (auto),
-`useMmap=true`, `kvCacheType=q8_0`, and reasoning `false`. They are applied by
+`useMmap=true`, `kvCacheType=q8_0`, reasoning `false`, `placementPolicy=auto`,
+`offload_kqv=true`, `rope_scaling_type=none`, and YaRN factors `1/1/32/1`.
+They are applied by
 `applyClientAutoloadBuiltinDefaultsR910` after the R900 plan, so R900 still picks
 an explicit GPU layer count for `partial_cpu`/`multi_node`; `-2` is only the
 fallback for `full_gpu`/unknown geometry and is not read from env. Profile and
@@ -515,9 +517,22 @@ remains `backend`.
   button on the owner row in Monitor; there is no dedicated shape endpoint. For
   `flash_attn`/`use_mmap`/`advanced` the worker must report the current state
   (runtime config and `/api/models`).
-- The 19 advanced fields and `placementPolicy` still fall back to worker
-  config/env when neither a profile nor the request provides them; the basic
-  `batch/GPU/flash/mmap/KV` fields now receive compiled balancer built-ins.
+- `placementPolicy` and the safe model-level advanced defaults that could
+  previously come from worker env (`offload_kqv=true`,
+  `rope_scaling_type=none`, YaRN `ext/attn/beta-fast/beta-slow = 1/1/32/1`) now
+  receive compiled balancer built-ins on client auto-load when neither a profile
+  nor the request provides them. The other advanced fields (`n_threads_batch`,
+  `load_mode`, `op_offload`, `kv_unified`, `swa_full`, `no_perf`, `n_rs_seq`,
+  `ctx_type`, `pooling_type`, `yarn_orig_ctx`) remain worker decisions without a
+  profile/request. Hardware/runtime env (`CPPWORKER_N_THREADS`, `CPPWORKER_NUMA`,
+  `CPPWORKER_USE_MLOCK`, `CPPWORKER_MAIN_GPU`, `CPPWORKER_SPLIT_MODE`,
+  `CPPWORKER_TENSOR_SPLIT`, `CPPWORKER_RPC_*`) is intentionally not sent by the
+  balancer. Worker env for `CPPWORKER_ROPE_FREQ_BASE/SCALE`,
+  `CPPWORKER_ROPE_SCALING_TYPE/FACTOR`, `CPPWORKER_NO_KV_OFFLOAD`, and
+  `CPPWORKER_RMS_NORM_EPS` is not forwarded by the C bridge; client auto-load
+  does not depend on it. Separate pre-existing boundary: the bridge does not
+  forward `rope_freq_base/scale`, `rope_scaling_factor`, or `rms_norm_eps`;
+  compiled defaults do not address that and it needs separate bridge work.
 - WebUI Monitor displays the copy owner as a badge and provides
   "assign/release owner" buttons (see §5.7), and the owner also gets a `shape`
   button with a shape form (see §5.5); lease and unload use the regular mechanisms.

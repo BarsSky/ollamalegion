@@ -1028,36 +1028,18 @@ M.refreshActiveQueriesPolling = function() {
         if (typeof M.refreshDetailPanel === 'function') M.refreshDetailPanel();
     };
 
-    // ---- Пересборка панели деталей (R688) ---------------------------------
-    //
-    // Обе функции заменяют DOM через innerHTML, поэтому каждая пересборка — это
-    // пересоздание полей формы вместе с набранными значениями. Правило одно:
-    // автоматические проходы передают {auto:true} (см. gguf-page-provider.js,
-    // опросы загрузок/запросов и refreshDetail), явные действия оператора —
-    // нет. Подробности и обоснование — в js/modules/gguf-detail-form-state.js.
-    function detailFormState() {
-        return (typeof window !== 'undefined' && window.GgufDetailFormState) || null;
-    }
-
-    function renderIntoDetail(node, renderFn, opts) {
-        var G = detailFormState();
-        if (G && typeof G.rebuild === 'function') {
-            var rebuilt = G.rebuild(node, renderFn, opts);
-            // R691 (2026-11-23): пересборка РЕАЛЬНО произошла — вернуть
-            // асинхронные блоки (профили, «что получат новые модели», каталог,
-            // параметры моделей) из кэша СРАЗУ, синхронно, и поставить их
-            // фоновое обновление. Без этого в свежей разметке панели на их месте
-            // оставалась заглушка «Загрузка…» до повторного клика по вкладке
-            // (живой замер r690: 2 блока в заглушке, 0 фоновых запросов за 20 с).
-            if (rebuilt) { restoreAsyncBlocks(node); }
-            mountReexportIfPaneR746();
-            mountBackendOptionsModernR909();
-            return rebuilt;
-        }
-        // Модуль защиты не загружен (усечённая сборка/тест): прежнее поведение.
+    // ---- Пересборка панели деталей (R909 follow-up) ------------------------
+    // Legacy-fallback просто заменяет DOM; keyed shell (ModernUI.ggufDetail)
+    // owns input-узлы и переживает refresh без special snapshot-модуля.
+    function renderIntoDetail(node, renderFn) {
+        // R909 follow-up: special snapshot/restore-модуль удалён. Keyed shell
+        // сам сохраняет поля; legacy-fallback больше не откладывает
+        // пересборку из-за фокуса и не переносит значения через innerHTML.
         var html = renderFn();
         if (html === null || html === undefined) { return false; }
         node.innerHTML = String(html);
+        // R691: вернуть асинхронные блоки (профили, defaults, каталог,
+        // параметры моделей) из кэша сразу и поставить фоновое обновление.
         restoreAsyncBlocks(node);
         mountReexportIfPaneR746();
         mountBackendOptionsModernR909();

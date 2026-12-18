@@ -393,8 +393,7 @@ const cacheFile = path.join(SRC, 'js', 'modules', 'gguf-async-cache.js');
 const cacheModuleExists = fs.existsSync(cacheFile);
 const Cache = cacheModuleExists ? require(cacheFile) : null;
 if (Cache && Cache._reset) { Cache._reset(); }
-const guardFile = path.join(SRC, 'js', 'modules', 'gguf-detail-form-state.js');
-const formState = fs.existsSync(guardFile) ? require(guardFile) : null;
+const formState = require(path.join(SRC, 'js', 'modules', 'gguf-form-drafts.js'));
 require(path.join(SRC, 'js', 'modules', 'gguf-renderer-refresh.js'));
 
 // --- моки API ----------------------------------------------------------------
@@ -747,7 +746,7 @@ check('R691(з): смена страницы стирает кэш, устаре
 check('R691(и): порядок скриптов, restore после пересборки, регистрация блоков', function () {
     const indexHtml = read('index.html');
     const refreshSrc = read('js/modules/gguf-renderer-refresh.js');
-    const formStateSrc = read('js/modules/gguf-detail-form-state.js');
+    const formStateSrc = read('js/modules/gguf-form-drafts.js');
     const paramsSrc = read('js/modules/cppworker-params.js');
     const detailParamsSrc = read('js/modules/gguf-detail-params.js');
     const settingsSrc = read('js/modules/gguf-detail-settings.js');

@@ -3773,12 +3773,8 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <!-- R57.5d-1 (2026-09-03): action handlers (load/unload/cancel/download/HF search). -->
     <script defer src="js/modules/gguf-renderer-actions.js?v=R425"></script>
     <!-- R57.5d-2 (2026-09-03): data refresh + active queries polling + downloads polling. -->
-    <!-- R688 (2026-11-22): до refresh — обе функции пересборки панели
-         (refreshDetailPanel/Pane) зовут window.GgufDetailFormState, чтобы не
-         стирать незавершённый ввод оператора в форме параметров загрузки. -->
-    <!-- R689 (2026-11-23): строка обратной связи над панелью — «данные
-         обновлены N с назад · перерисовка приостановлена, пока вы вводите».
-         Грузится ДО модуля защиты: тот зовёт её при отложенной пересборке. -->
+    <!-- R909 follow-up: строка свежести данных над панелью; special
+         snapshot/restore-модуль больше не загружается. -->
     <script defer src="js/modules/gguf-refresh-status.js?v=R689"></script>
     <!-- R691 (2026-11-23): кэш содержимого асинхронных блоков правой панели
          (профили моделей, «что получат новые модели», каталог, параметры модели).
@@ -3786,7 +3782,9 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
          window.GgufAsyncCache.restore(root), а модули блоков — register().
          Без него пересборка снова оставляла бы блоки заглушкой «Загрузка…». -->
     <script defer src="js/modules/gguf-async-cache.js?v=R691"></script>
-    <script defer src="js/modules/gguf-detail-form-state.js?v=R691"></script>
+    <!-- R909 follow-up: special snapshot/restore-модуль удалён; остаётся
+         черновик полей/раскрытых секций без legacy-заслонов. -->
+    <script defer src="js/modules/gguf-form-drafts.js?v=R909"></script>
     <script defer src="js/modules/gguf-renderer-refresh.js?v=R708"></script>
     <script defer src="js/modules/gguf-page-provider.js?v=R425"></script>
     <!-- R57.5e (2026-09-03): delegated click handler + bindEvents + bindSettingsChange. -->

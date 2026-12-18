@@ -169,38 +169,11 @@
 
     // ---- Backend options load/save ----
 
-    // formState — общий слой «пересборка панели не стирает ввод» (R688).
-    // Резолвится в момент вызова: модуль подключается отдельным тегом, а тесты
-    // поднимают фабрику без него — отсутствие не должно ронять рендер формы.
+    // formState — черновик полей/раскрытых секций после удаления special
+    // snapshot-модуля. Резолвится в момент вызова: тесты поднимают фабрику без
+    // него — отсутствие не должно ронять рендер формы.
     function formState() {
-        return (typeof window !== 'undefined' && window.GgufDetailFormState) || null;
-    }
-
-    /**
-     * rebaselinePanel — R689: сообщить слою защиты, что панель уже показывает
-     * актуальный вид после ПРЯМОЙ дорисовки формы.
-     *
-     * ЗАЧЕМ. Форма параметров загрузки рисуется напрямую в
-     * #ggufBackendOptionsContainer (и кэшируется в state._settingsFormHtmlByBackend).
-     * С этого момента рендер панели впервые содержит форму, а не заглушку
-     * «Загрузка…». Без rebaseline следующий авто-проход считает это изменением
-     * данных, пересобирает панель — и уничтожает профили/defaults/catalog,
-     * которые к тому моменту уже приехали (живой замер: высота панели
-     * 4268 → 1935 px, блоки снова «Загрузка…»). После rebaseline пересборки нет:
-     * страница уже показывает ровно то, что нарисовал бы рендер.
-     */
-    function rebaselinePanel() {
-        var G = formState();
-        if (!G || typeof G.rebaseline !== 'function') { return false; }
-        if (typeof M.renderDetailPanel === 'function') {
-            var panel = document.getElementById('ggufDetailPanel');
-            if (panel) G.rebaseline(panel, M.renderDetailPanel());
-        }
-        if (typeof M.renderDetailPane === 'function') {
-            var pane = document.getElementById('ggufDetailContent');
-            if (pane) G.rebaseline(pane, M.renderDetailPane());
-        }
-        return true;
+        return (typeof window !== 'undefined' && window.GgufFormDraftsR909) || null;
     }
 
     /**
@@ -359,15 +332,9 @@
                 container.innerHTML = formHtml;
             }
             bindBackendOptionsButtonsR909(container);
-            // R688: свежая форма — новые узлы. Объявляем их значения базовыми
-            // (иначе первые же серверные значения выглядели бы «правкой
-            // оператора» и навсегда блокировали пересборку панели) и возвращаем
-            // раскрытые секции, запомненные до спиннера.
+            // R909 follow-up: после прямой дорисовки формы возвращаем черновик
+            // её полей (UIState) и раскрытые секции, запомненные до спиннера.
             if (G && typeof G.afterRender === 'function') G.afterRender(container);
-            // R689: форма нарисована напрямую — сообщаем об этом слою защиты,
-            // иначе ближайший авто-проход пересоберёт панель и снова превратит
-            // профили/defaults/catalog в «Загрузка…» (см. rebaselinePanel).
-            rebaselinePanel();
             // R691 (2026-11-23): это же и ЯВНЫЙ Reload асинхронных блоков вкладки
             // («Обновить параметры»/клик по табу). Кэш блоков больше не свежий, но
             // содержимое не стирается (заглушки не будет), а данные догружаются

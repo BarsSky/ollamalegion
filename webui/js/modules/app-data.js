@@ -106,9 +106,9 @@
     // жалобы: пока оператор заполняет параметры загрузки, список моделей и статусы
     // бэкендов замирали на две минуты TTL (замер: 0 запросов страницы за 20 с), а
     // после истечения TTL правая панель пересобиралась целиком и набранное
-    // терялось. Теперь данные обновляются всегда (тик идёт), а панель не
-    // пересобирается, пока в её форме есть несохранённые правки — защиту держит
-    // js/modules/gguf-detail-form-state.js (её зовут refreshDetailPanel/Pane).
+    // терялось. R909 follow-up: special snapshot-модуль удалён; в modern-режиме
+    // поля держит keyed detail shell, legacy-fallback пересобирает панель без
+    // focus-guard. Тик при этом продолжает обновлять данные страницы.
     var SAFE_FORM_PAGES = { settings: true, gguf: true };
 
     // R689 (2026-11-23): страницы, на которых тик авто-обновления НЕ
@@ -708,11 +708,9 @@
             // видел «обновление пропало», хотя защищать надо было только DOM.
             //
             // Для страниц из REFRESH_WHILE_TYPING (GGUF) тик идёт дальше: запросы
-            // выполняются, а панель не пересобирается — её держит защита формы
-            // (gguf-detail-form-state.js, {auto:true}), а оператор видит строку
-            // #ggufAutoStatus «данные обновлены 3 с назад · перерисовка
-            // приостановлена, пока вы вводите». Перерисовку самой страницы всё
-            // равно не делает refreshPage: у него собственный фокус-заслон.
+            // выполняются; DOM keyed-панели переживает refresh, а legacy-fallback
+            // больше не откладывается special snapshot-модулем. Оператор видит
+            // строку #ggufAutoStatus со свежестью данных.
             if (window.RefreshGuard && typeof window.RefreshGuard.isEditingIn === 'function') {
                 var editingPageEl = document.getElementById(page + '-page');
                 if (window.RefreshGuard.isEditingIn(editingPageEl) &&

@@ -118,9 +118,11 @@
   (`gguf-backends-list.jsx` + `gguf-backends-store.js`); `updateBackendsList()`
   передаёт видимые бэкенды в остров, legacy `renderBackendsList()` остаётся
   fallback'ом без ModernUI.
-- Черновики формы деталей GGUF (по backend, поля, изменённые оператором) теперь
-  сохраняются в `UIState` (`gguf.formDraft`) и подмешиваются в restore-путь
-  после F5; успешное сохранение очищает черновик backend.
+- Черновики формы деталей GGUF (по backend, поля, изменённые оператором)
+  сохраняются в `UIState` (`gguf.formDraft`) через `gguf-form-drafts.js`;
+  успешное сохранение очищает черновик backend. Special snapshot/restore-модуль
+  R688/R689 удалён, поэтому GGUF больше не зависит от `RefreshGuard`,
+  `FormDirty` и `SafeForm`; остаётся только помощник черновика/раскрытых секций.
 - Реестр «горячих» настроек теперь рисует keyed-строки и keyed-поля
   `input`/`select` Preact-островом (`hot-settings-panel.jsx` +
   `settings-registry-store.js`); SettingsRegistry остаётся владельцем
@@ -165,9 +167,10 @@
   `RefreshGuard`. Все GGUF detail panes (`about/models/loaded/downloads/hf/
   settings/reexport`) теперь принадлежат keyed shell; legacy focus-заслон
   `refreshPage` для keyed-страницы `gguf` снят (для остальных страниц сохранён).
-  Остаётся удалить специальные snapshot/restore-модули и legacy-заслоны,
-  которые ещё нужны legacy-fallback'у без ModernUI и служебным загрузчикам
-  настроек.
+  Special snapshot/restore-модуль GGUF удалён (`gguf-form-drafts.js` держит
+  только черновики/раскрытые секции). Общие `SafeForm`/`RefreshGuard`/`FormDirty`
+  ещё нужны legacy-формам других страниц (основные «Настройки» и legacy-таблицы);
+  их снятие — вне этого GGUF-follow-up.
 - Модели уже используют keyed-карточки и сохраняют выбор/сортировку/поиск;
   агенты и сессии уже на Query; у логов и бэкендов HTML-рендер списка остался
   только как fallback без ModernUI.

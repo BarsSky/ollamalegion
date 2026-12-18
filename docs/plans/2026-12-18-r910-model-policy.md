@@ -77,19 +77,22 @@
   (`tests.selectedBackend`, `tests.historyProblems`, `tests.historySession`),
   а также выборы backend/model/asset «Анимации»
   (`unimate.selectedBackend`, `unimate.selectedModel`, `unimate.selectedAsset`).
-  Остались удаление special snapshot/restore-модулей и legacy-заслонов,
-  остальные вкладки/фильтры/черновики.
+  Special snapshot/restore-модуль GGUF (R688/R689) удалён; GGUF больше не зависит
+  от `SafeForm`/`FormDirty`/`RefreshGuard`, остался только `gguf-form-drafts.js`
+  с черновиком и раскрытыми секциями. Общие legacy-заслоны ещё используются
+  основными «Настройками» и legacy-таблицами других страниц; остаются также
+  новые вкладки/фильтры/черновики, если найдутся.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload
   получает те же значения. Hardware/runtime env оставлен, граница описана в §8.
   Pre-existing gap C-моста (`rope_freq_base/scale`, `rope_scaling_factor`,
   `rms_norm_eps` не прокидываются) зафиксирован отдельно и в этот шаг не входит.
-- [x] Финальные полные ворота, сборка, схема/документация. На коде `f3c7f454`
-  (образы `r910.14`) прогнаны полный Go-набор, 217 WebUI-наборов,
-  `run-checks.ps1` (6 Go-пакетов, 103 JS-набора, CUDA self-test, 3 ворот),
-  static-ворота и live-smoke 12/12; результаты — в §3. При дальнейшей правке
-  R909-долга ворота требуется повторить.
+- [ ] Финальные полные ворота, сборка, схема/документация. Прогон на
+  `f3c7f454` (образы `r910.14`) был зелёным (полный Go-набор, 217 WebUI-наборов,
+  `run-checks.ps1`, static-ворота, live-smoke 12/12), но код изменён удалением
+  R688/R689 snapshot-модуля. После правки WebUI даёт 215/215; нужен повторный
+  полный Go/static/run-checks-прогон и сборка нового образа WebUI.
 
 ## 3. Проверено
 
@@ -99,7 +102,8 @@
   i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные. Static-ворота:
   IIFE-export (226 файлов), assets (172), WebUI i18n keys, docs claims,
   ctx-contract — зелёные; i18n-scan 469/471 (бюджет).
-- `node scripts/run-webui-tests.js --quiet` — 217/217.
+- `node scripts/run-webui-tests.js --quiet` — 215/215 (после замены R688/R689/R825
+  на `gguf-form-drafts-r909.test.js`).
 - `i18n-scan`: 469/471 (бюджет); `verify-doc-pairs` / `verify-docs-complete` —
   без новых проблем (известные baseline-долги отфильтрованы); assets,
   WebUI i18n keys, docs claims и IIFE-export guard — зелёные.

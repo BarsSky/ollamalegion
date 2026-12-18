@@ -31,6 +31,12 @@
   `ol-stack-webui`/`ol-stack-balancer` пересозданы и healthy. Live Playwright
   smoke — 12/12 (3 известных console.error); Monitor/root browser-check без
   pageErrors; shape-API на новом образе — 400 `missing options`, 409 `no_owner`.
+- R909 follow-up: special snapshot/restore-модуль `gguf-detail-form-state.js`
+  (R688/R689/R825) удалён. `gguf-form-drafts.js` держит только UIState-черновики
+  полей (`gguf.formDraft`) и раскрытые секции; GGUF больше не зависит от
+  `SafeForm`/`FormDirty`/`RefreshGuard`, а legacy-`renderIntoDetail` заменяет DOM
+  напрямую. Тесты удалённого слоя заменены точечным
+  `gguf-form-drafts-r909.test.js`; полный WebUI — 215/215.
 - R628: после выноса loaded-панели `gguf-renderer-detail-render.js` вырос до
   1695 непустых строк, и полный Go-набор снова поймал новый giant-файл.
   Отрисовка `renderLoadingCard`/`renderLoadedModelCardParts`/
@@ -51,9 +57,9 @@
   параметров диска/загруженной модели, обновление live-блока «Действующие
   значения» и вызов settings-hook.
 
-**ОСТАЛОСЬ.** Все GGUF detail panes теперь в keyed shell; осталось удалить
-special snapshot/restore-модули и legacy-заслоны, ещё нужные fallback'у без
-ModernUI и служебным загрузчикам настроек.
+**ОСТАЛОСЬ.** Все GGUF detail panes в keyed shell, special snapshot-модуль
+удалён. Общие legacy-заслоны `SafeForm`/`RefreshGuard`/`FormDirty` ещё
+используются основными «Настройками» и legacy-таблицами других страниц.
 
 ## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]
 

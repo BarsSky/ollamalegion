@@ -123,9 +123,11 @@ remaining pages where the complaint reproduces literally.
   + `gguf-backends-store.js`); `updateBackendsList()` feeds visible backends to
   the island, while the legacy `renderBackendsList()` stays as the fallback
   without ModernUI.
-- GGUF detail form drafts (per backend, fields changed by the operator) now
-  persist in `UIState` under `gguf.formDraft` and merge into the form-state
-  restore path after F5; successful saves clear the backend draft.
+- GGUF detail form drafts (per backend, fields changed by the operator) persist
+  in `UIState` under `gguf.formDraft` via `gguf-form-drafts.js`; successful saves
+  clear the backend draft. The R688/R689 special snapshot/restore module is
+  removed, so GGUF no longer depends on `RefreshGuard`, `FormDirty` or
+  `SafeForm`; only the draft/open-section helper remains.
 - The hot-settings registry now renders keyed Preact rows and keyed input/select
   controls (`hot-settings-panel.jsx` + `settings-registry-store.js`);
   SettingsRegistry keeps the data/actions and calls
@@ -167,8 +169,10 @@ remaining pages where the complaint reproduces literally.
   mode. All GGUF detail panes (`about/models/loaded/downloads/hf/settings/
   reexport`) now belong to the keyed shell; the legacy `RefreshGuard` focus gate
   for `refreshPage` is removed for the keyed `gguf` page (other pages keep it).
-  Remaining: removal of the special snapshot/restore modules and legacy guards
-  still needed by the no-ModernUI fallback and settings-loader bookkeeping.
+  The special GGUF snapshot/restore module is removed (`gguf-form-drafts.js` only
+  keeps drafts/open sections). Generic `SafeForm`/`RefreshGuard`/`FormDirty`
+  remain for legacy forms on other pages (main Settings and legacy tables);
+  removing them is outside this GGUF follow-up.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.

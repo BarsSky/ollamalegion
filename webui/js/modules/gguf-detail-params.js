@@ -687,14 +687,12 @@
     // fillModelParamEditor — разложить значения профиля по форме и по колонке
     // «В профиле». Пустое значение профиля остаётся «не задано» (наследуется).
     //
-    // R688 (2026-11-22): значения записывает ПРОГРАММА (гидратация профиля), а не
-    // оператор. После записи объявляем их базовыми (SafeForm.markBase): иначе
-    // следующая же пересборка панели считала бы любое подставленное значение
-    // «несохранённой правкой» и откладывала обновление данных навсегда.
+    // R909 follow-up: значения записывает ПРОГРАММА (гидратация профиля), а не
+    // оператор. Keyed-редактор сам держит input-узлы; legacy SafeForm.markBase
+    // больше не нужен.
     function fillModelParamEditor(editorEl, profile) {
         if (!editorEl) return;
         profile = profile || {};
-        var SF = (typeof window !== 'undefined' && window.SafeForm) || null;
         var C = asyncCache();
         MODEL_PARAM_SPECS.forEach(function (spec) {
             var raw = profile[spec.field];
@@ -723,7 +721,6 @@
             } else {
                 input.value = '';
             }
-            if (SF && typeof SF.markBase === 'function') SF.markBase(input);
         });
     }
 
@@ -809,7 +806,7 @@
             // «Сохранить» в параметрах бэкенда): значения оператора больше не
             // считаются незавершённой правкой, авто-обновление снова управляет
             // панелью и подставит свежий профиль.
-            var G = (typeof window !== 'undefined' && window.GgufDetailFormState) || null;
+            var G = (typeof window !== 'undefined' && window.GgufFormDraftsR909) || null;
             if (G && typeof G.noteSaved === 'function') {
                 G.noteSaved(document.getElementById('ggufDetailContent') ||
                     document.getElementById('ggufDetailPanel') || 'gguf-page');

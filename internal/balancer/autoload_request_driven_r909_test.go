@@ -162,6 +162,100 @@ func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
 	}
 }
 
+// TestR910AutoLoadPinsBuiltinLoadFields — сквозной путь клиентской автозагрузки
+// без запроса/профиля: финальное тело /api/models/load должно содержать
+// скомпилированные дефолты, а provenance — источник builtin. Это проверяет, что
+// helper действительно доезжает до воркера, а не только заполняет spec.
+func TestR910AutoLoadPinsBuiltinLoadFields(t *testing.T) {
+	var loaded atomic.Bool
+	var mu sync.Mutex
+	var loadBodies []map[string]interface{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/models":
+			w.Header().Set("Content-Type", "application/json")
+			if loaded.Load() {
+				fmt.Fprint(w, `{"count":1,"models":[{"name":"qwen-builtin","path":"qwen-builtin.gguf","state":"loaded","contextSize":32768,"contextPerSeq":32768,"maxSlots":1,"parallel":1}]}`)
+			} else {
+				fmt.Fprint(w, `{"count":0,"models":[]}`)
+			}
+		case "/api/models/load", "/api/models/load-with-params":
+			var body map[string]interface{}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			loadBodies = append(loadBodies, body)
+			mu.Unlock()
+			loaded.Store(true)
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"success":true,"message":"loaded"}`)
+		case "/api/models/load/progress":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"state":"loaded"}`)
+		case "/v1/chat/completions":
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			fmt.Fprint(w, "data: {\"id\":\"x\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"}}]}\n\n")
+			fmt.Fprint(w, "data: [DONE]\n\n")
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			fmt.Fprint(w, `{"status":"ok"}`)
+		}
+	}))
+	defer upstream.Close()
+
+	p, router, _ := makeTestLlamaProxy(t, upstream.URL)
+	p.lbAutoLoadAsync = false
+	body := `{
+		"model":"qwen-builtin",
+		"stream":true,
+		"messages":[{"role":"user","content":"hi"}]
+	}`
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-User-Id", "diag-user")
+	req.Header.Set("X-Chat-Id", "diag-chat")
+	req = withChatScopeR910(req)
+	rec := httptest.NewRecorder()
+	if !router.Route(rec, req) {
+		t.Fatalf("router did not handle request: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("request status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(loadBodies) == 0 {
+		t.Fatal("cppworker did not receive /api/models/load")
+	}
+	load := loadBodies[0]
+	assertLoadIntR909(t, load, "batchSize", requestAutoBatchBuiltinR910)
+	assertLoadIntR909(t, load, "gpuLayers", requestAutoGPULayersBuiltinR910)
+	assertLoadIntR909(t, load, "flashAttn", requestAutoFlashAttnBuiltinR910)
+	assertLoadIntR909(t, load, "contextPerSeq", requestAutoWindowBuiltinR910)
+	assertLoadIntR909(t, load, "parallel", 1)
+	if got, ok := load["useMmap"].(bool); !ok || got != requestAutoUseMmapBuiltinR910 {
+		t.Fatalf("useMmap = %v, want builtin %v", load["useMmap"], requestAutoUseMmapBuiltinR910)
+	}
+	if got, gotOK := load["kvCacheType"].(string); !gotOK || got != requestAutoKVCacheBuiltinR910 {
+		t.Fatalf("kvCacheType = %v, want builtin %s", load["kvCacheType"], requestAutoKVCacheBuiltinR910)
+	}
+	if got, ok := load["enableBatchedParallel"].(bool); !ok || got {
+		t.Fatalf("enableBatchedParallel = %v, want explicit false", load["enableBatchedParallel"])
+	}
+
+	prov := p.LoadProvenance("llama_test", "qwen-builtin")
+	if prov == nil {
+		t.Fatal("load provenance not recorded")
+	}
+	for _, key := range []string{"batchSize", "gpuLayers", "flashAttn", "useMmap", "kvCacheType", "contextPerSeq"} {
+		if got := prov[key].Source; got != LoadSourceBuiltin {
+			t.Fatalf("%s provenance = %q, want builtin (body=%v)", key, got, load)
+		}
+	}
+}
+
 func assertLoadIntR909(t *testing.T, load map[string]interface{}, key string, want int) {
 	t.Helper()
 	got, ok := load[key]

@@ -173,8 +173,10 @@
   innerHTML остаётся fallback'ом. Тест: `webui/tests/cpp-profiles-keyed-r909.test.js`.
 - R909 stage 3: per-model список AutoTune переведён на keyed Preact-остров
   (`autotune-per-model-list.jsx` + `autotune-store.js`); локальный выбор
-  оператора переживает серверные refresh без `RefreshGuard`, legacy-список с
-  guard остаётся fallback'ом. Тест: `webui/tests/autotune-keyed-r909.test.js`.
+  оператора переживает серверные refresh без `RefreshGuard` и F5 через
+  `UIState` (`autotune.draft`), после успешного save черновик сбрасывается;
+  legacy-список с guard остаётся fallback'ом. Тест:
+  `webui/tests/autotune-keyed-r909.test.js`.
 - R909 stage 3: таблица лимитов бэкендов переведена на keyed Preact-остров
   (`webui/src/modern/pages/backend-limits-rows.jsx` +
   `stores/backend-limits-store.js`). Локальные правки полей переживают refresh
@@ -239,10 +241,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.38 + cppworker r909.3, commit `158acc7a`/`8a0db6d7`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.39 + cppworker r909.3, commit `158acc7a`/`a5e5cca5`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.38`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.38`/`8a0db6d7`.
+  `r909.39`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.39`/`a5e5cca5`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -319,6 +321,10 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   (`model-A`, `model-B`). Выбор `model-A` изменён с `true` на `false`; повторный
   `setSnapshot` с серверным `true` сохранил узел и выбор `false`
   (`sameNode=true`, hint `(explicit: OFF)`), `pageErrors=[]`.
+- **Черновик AutoTune:** Playwright на `webui:r909.39` после synthetic-снимка
+  изменил `model-A` на `false` и получил `autotune.draft`. После reload и
+  повторной подачи того же снимка select снова показывает `false`; черновик на
+  месте, `pageErrors=[]`.
 - **Keyed backend limits:** Playwright на `webui:r909.36` открыл Settings:
   `#backendLimitsBody[data-modern-backend-limits="1"]`, 5 бэкендов / 10 полей.
   Поле `cppworker-cyborg-bundled-agent|maxConcurrent` изменено с `1` на `7`;

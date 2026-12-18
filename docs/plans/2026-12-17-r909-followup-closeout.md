@@ -93,9 +93,9 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.38` from commit `8a0db6d7`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.39` from commit `a5e5cca5`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.38` / `8a0db6d7`. The stack carries R906.3 +
+  `/identity.json` reports `r909.39` / `a5e5cca5`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
@@ -103,8 +103,9 @@ Contract:
   with stale-response guard and content ETag/If-None-Match, legacy
   backends/models WS invalidation, keyed GGUF backend list, main settings-form
   drafts, GGUF detail form drafts, keyed GGUF settings sections/rows, keyed
-  per-model profile cards, keyed AutoTune overrides, keyed backend-limits rows
-  and drafts, keyed hot-settings rows/fields, Reference editor drafts and filter state, backend-merge role and binding drafts, virtual-model and
+  per-model profile cards, keyed AutoTune overrides/drafts, keyed backend-limits
+  rows and drafts, keyed hot-settings rows/fields, Reference editor drafts and
+  filter state, backend-merge role and binding drafts, virtual-model and
   training form drafts, visual thermal-host grouping and sessions WS
   invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
@@ -172,8 +173,9 @@ Contract:
   tab/search/model filter, the backend-merge role draft (cleared on apply) and
   the binding master/donor draft, the virtual-model creation form draft, the
   training form/manifest/log-lines draft, backend-limit drafts, the Reference
-  editor drafts and the selected reference template/model/backend/mode now
-  survive F5 and auto-refresh; save/reset clear the settings draft.
+  editor drafts, the selected reference template/model/backend/mode and AutoTune
+  override drafts now survive F5 and auto-refresh; save/reset clear the
+  settings draft.
   `ui-state.js` is loaded before its load-time consumers (`backend-merge.js`,
   `gguf-renderer-state.js`, `settings-registry.js`); the script-order test in
   `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, other

@@ -190,9 +190,10 @@ Contract:
   Admission/image-lock test fixtures now stop the live llama.cpp poller and
   reset `RuntimeModelSlots`, so a real `max_slots=2` model on 127.0.0.1:18092
   cannot change test capacity. Full `go test -tags llama_stub -p 1 -count=1 ./...`
-  passes on `ca03e444` (the previous run on `6bb377a4` hit the known
-  `TestLlamaModelLoadedConfirmsReplica_R81` flake once; the isolated retry and
-  the current full run are green).
+  passes (the known `TestLlamaModelLoadedConfirmsReplica_R81` flake is fixed
+  by the group revision guard in `syncLoadedInstances` and by clearing
+  `metrics.LlamaCpp.LoadedModels`/`LoadingModels` on unload; stress 500x and
+  the deterministic `unload_race_r909_test.go` are green).
 - Documentation/i18n gates: `verify-doc-pairs.py` now reports zero NEW
   PROBLEMS (added English `unimate` and `worker-update-webui`, reconciled
   `history-and-repetition` and `stand-performance-r892`, shrunk the baseline

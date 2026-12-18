@@ -377,6 +377,18 @@ func (mm *MetricsManager) UpdateLlamaCppModelUnloaded(backendID, model string) {
 			}
 			bm.Ollama.RunningModels = running
 		}
+		// R909 follow-up: backendHasModelByID сначала проверяет
+		// p.backendHasModel(metrics, model), а тот смотрит ещё и в
+		// metrics.LlamaCpp.LoadedModels. Раньше этот источник не чистился:
+		// после события unload goroutine ensurePlacementInstances могла
+		// «усыновить» инстанс обратно по устаревшим метрикам (флейк
+		// TestLlamaModelLoadedConfirmsReplica_R81). Чистим также LoadingModels.
+		if len(bm.LlamaCpp.LoadedModels) > 0 {
+			bm.LlamaCpp.LoadedModels = filterOutModelR493(bm.LlamaCpp.LoadedModels, model)
+		}
+		if len(bm.LlamaCpp.LoadingModels) > 0 {
+			bm.LlamaCpp.LoadingModels = filterOutModelR493(bm.LlamaCpp.LoadingModels, model)
+		}
 	}
 }
 

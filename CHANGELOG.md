@@ -110,6 +110,13 @@
 - R909 follow-up: чекбокс «показывать нерабочие бэкенды» на странице GGUF
   сохраняется в `UIState` (`gguf.showUnhealthy`) и восстанавливается после F5.
   Тест: `gguf-detail-pane-ui-state-r909.test.js`.
+- R909 flake fix: `syncLoadedInstances` снимает `loadedFn` вне `g.mu`; теперь
+  группа помнит `revision`, а `DropInstance`/`AdoptLoadedInstance`/
+  `scaleUpGroup`/`scaleDownGroup` её поднимают. Если за время снимка пришёл
+  unload, устаревший снимок не воскрешает инстанс как LOADED. Дополнительно
+  `UpdateLlamaCppModelUnloaded` чистит `metrics.LlamaCpp.LoadedModels` и
+  `LoadingModels`. Детерминированный тест: `unload_race_r909_test.go`;
+  стресс-прогон `TestLlamaModelLoadedConfirmsReplica_R81` 500 раз — зелёный.
 - R909 stage 5: `GET /api/v1/cluster` возвращает монотонный
   `snapshotRevision`; номер выдаётся под тем же мьютексом, что и чтение
   снимка. WebUI (`app-settings.js`) отбрасывает ответы с меньшей ревизией до

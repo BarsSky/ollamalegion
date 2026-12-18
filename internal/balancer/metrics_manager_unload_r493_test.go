@@ -38,6 +38,10 @@ func TestUnloadEventClearsAllLoadedSources(t *testing.T) {
 		Ollama: types.OllamaMetrics{
 			RunningModels: []types.RunningModel{{Name: model}, {Name: other}},
 		},
+		LlamaCpp: types.LlamaCppMetrics{
+			LoadedModels:  []types.LlamaCppModel{{Name: model, State: "loaded"}, {Name: other, State: "loaded"}},
+			LoadingModels: []types.LlamaCppModel{{Name: model, State: "loading"}},
+		},
 	}
 	// Контроль условия: до выгрузки модель видна как загруженная.
 	p := &Proxy{metricsMgr: mm}

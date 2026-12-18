@@ -45,6 +45,12 @@ type ModelGroup struct {
 	Config    types.ModelGroupConfig
 	Instances map[string]*types.ModelInstanceState // backendID → state
 	mu        sync.RWMutex
+	// revision растёт при любых структурных/статусных изменениях состава
+	// инстансов. syncLoadedInstances снимает «где модель загружена» вне
+	// g.mu; если за это время состав изменился (например, пришёл unload),
+	// устаревший снимок не должен усыновить инстанс обратно (R909 flake
+	// TestLlamaModelLoadedConfirmsReplica_R81).
+	revision uint64
 }
 
 // NewModelGroupManager создаёт новый менеджер групп моделей.
@@ -227,6 +233,7 @@ func (mgr *ModelGroupManager) UpdateGroup(cfg types.ModelGroupConfig) error {
 		for id := range g.Instances {
 			if !targetMap[id] {
 				delete(g.Instances, id)
+				g.revision++
 			}
 		}
 	}
@@ -430,6 +437,7 @@ func (mgr *ModelGroupManager) syncLoadedInstances(g *ModelGroup) {
 
 	g.mu.RLock()
 	modelName := g.Config.ModelName
+	revBefore := g.revision
 	g.mu.RUnlock()
 	if modelName == "" {
 		return
@@ -447,6 +455,13 @@ func (mgr *ModelGroupManager) syncLoadedInstances(g *ModelGroup) {
 	dropped := make([]string, 0)
 
 	g.mu.Lock()
+	// Пока снимали loadedFn, мог прийти unload (DropInstance) или новое
+	// событие loaded. В таком случае это уже не актуальный снимок: не
+	// воскрешаем только что снятый инстанс (R909 flake R81).
+	if g.revision != revBefore {
+		g.mu.Unlock()
+		return
+	}
 	for backendID := range loadedNow {
 		inst, exists := g.Instances[backendID]
 		if exists && inst.Status == types.ModelStateLoaded {
@@ -486,6 +501,9 @@ func (mgr *ModelGroupManager) syncLoadedInstances(g *ModelGroup) {
 				dropped = append(dropped, backendID)
 			}
 		}
+	}
+	if len(adopted) > 0 || len(dropped) > 0 {
+		g.revision++
 	}
 	g.mu.Unlock()
 
@@ -535,6 +553,7 @@ func (mgr *ModelGroupManager) AdoptLoadedInstance(modelName, backendID string) b
 		inst.LoadedAt = now
 		inst.LastUsedAt = now
 	}
+	g.revision++
 	g.mu.Unlock()
 
 	logger.Get().Infow("group instance confirmed loaded by backend event",
@@ -558,6 +577,7 @@ func (mgr *ModelGroupManager) DropInstance(modelName, backendID string) bool {
 	_, exists := g.Instances[backendID]
 	if exists {
 		delete(g.Instances, backendID)
+		g.revision++
 	}
 	g.mu.Unlock()
 	if exists {
@@ -606,6 +626,7 @@ func (mgr *ModelGroupManager) scaleUpGroup(g *ModelGroup, needed int) {
 			LoadedAt:   time.Now(),
 			LastUsedAt: time.Now(),
 		}
+		g.revision++
 		g.mu.Unlock()
 
 		// Запускаем warmup асинхронно. R80: успешный вызов warmup = «загрузка
@@ -621,6 +642,7 @@ func (mgr *ModelGroupManager) scaleUpGroup(g *ModelGroup, needed int) {
 				g.mu.Lock()
 				if inst, ok := g.Instances[bID]; ok {
 					inst.Status = types.ModelStateNotLoaded
+					g.revision++
 				}
 				g.mu.Unlock()
 				return
@@ -673,6 +695,7 @@ func (mgr *ModelGroupManager) scaleDownGroup(g *ModelGroup, excess int) {
 		g.mu.Lock()
 		if _, ok := g.Instances[inst.backendID]; ok {
 			delete(g.Instances, inst.backendID)
+			g.revision++
 		}
 		g.mu.Unlock()
 

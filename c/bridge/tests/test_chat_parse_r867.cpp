@@ -20,6 +20,9 @@
 //      размышления не должны утечь в ответ;
 //   5. дельты: склейка дельт посимвольного потока совпадает с итоговыми полями
 //      (это контракт стрима, на котором воркер отдаёт content сразу).
+//   6. текстовый feed: токен-маркеры шаблона (при реальном словаре) не
+//      разбирают сгенерированный текст без токенов; очистка specials обязательна
+//      (исходный дефект Qwen4/Cline, R867-fix).
 //
 // R867-fix: ЖИВОЙ ДЕФЕКТ ВЫРАВНИВАНИЯ UTF-8. Если кусок текста заканчивается
 // посреди многобайтового символа, частичный PEG-разбор на следующем куске
@@ -356,6 +359,121 @@ static void test_capabilities_decide_fallback() {
           "простой шаблон неожиданно описывает блок размышлений");
 }
 
+// R867-fix: контракт «PEG-парсер с токен-маркерами НЕЛЬЗЯ кормить одним
+// текстом». Это исходная причина живого дефекта Qwen4/Cline: шаблон с
+// реальным словарём строит Token(<think>), Token(</think>),
+// Token(<tool_call>), а C-мост передавал в common_chat_session только текст
+// (generated tokens = NULL). Стартовый <think> приходил из generation_prompt
+// токеном, а сгенерированный </think> — текстом и не находился: разбор
+// возвращал пустые каналы, после чего R909/R867-восстановление отдавало
+// клиенту сырой вывод и получало повторные вызовы инструментов.
+//
+// Здесь без модели и без большого словаря создаётся ровно тот же контракт:
+// фальшивые special-маркеры + фальшивый токенизатор generation_prompt. В
+// токен-режиме текстовый feed обязан не разобраться; после очистки specials
+// (так делает bridge_chat_parse_session_create) тот же feed обязан разделиться
+// на reasoning/content. Связку с C-мостом держит Go-guard
+// TestR867BridgeMarkersTextMode, а этот тест фиксирует причину и результат.
+struct fake_special_r867 {
+    const char * text;
+    llama_token id;
+};
+
+static common_peg_tokens fake_specials_r867() {
+    common_peg_tokens out;
+    const fake_special_r867 defs[] = {
+        {"<think>", 900001},
+        {"</think>", 900002},
+        {"<tool_call>", 900003},
+        {"</tool_call>", 900004},
+    };
+    for (const auto & d : defs) {
+        out.ids[d.text] = d.id;
+        out.tokens[d.id] = common_peg_token{d.text, LLAMA_TOKEN_ATTR_CONTROL};
+    }
+    return out;
+}
+
+static common_chat_input tokenize_fake_r867(const std::string & text, const common_peg_tokens & specials) {
+    common_chat_input out;
+    out.text = text;
+    out.tokens.assign(text.size(), LLAMA_TOKEN_NULL);
+    for (const auto & kv : specials.tokens) {
+        const std::string & piece = kv.second.text;
+        if (piece.empty()) {
+            continue;
+        }
+        size_t pos = 0;
+        while ((pos = text.find(piece, pos)) != std::string::npos) {
+            out.tokens[pos] = kv.first;
+            pos += piece.size();
+        }
+    }
+    return out;
+}
+
+static bool parse_text_feed_r867(
+    const std::string & template_src,
+    bool token_mode,
+    const std::string & raw,
+    std::string & reasoning,
+    std::string & content) {
+    common_chat_templates_ptr tmpls = common_chat_templates_init(nullptr, template_src);
+    if (tmpls == nullptr) {
+        return false;
+    }
+    const common_peg_tokens specials = fake_specials_r867();
+    if (token_mode) {
+        common_chat_templates_set_specials(tmpls.get(), specials);
+    } else {
+        // Тот же выбор, что делает C-мост: парсер шаблона остаётся, но его
+        // токен-маркеры отключены — разбор идёт литералами.
+        common_chat_templates_set_specials(tmpls.get(), common_peg_tokens{});
+    }
+    common_chat_templates_inputs inputs = make_inputs_r867("обнови файл", true);
+    common_chat_params applied = common_chat_templates_apply(tmpls.get(), inputs);
+    common_chat_parser_params pp(applied);
+    pp.parser = applied.parser;
+    pp.generation_prompt = tokenize_fake_r867(applied.generation_prompt, specials);
+    try {
+        common_chat_msg msg = common_chat_parse(common_chat_input(raw), false, pp);
+        reasoning = msg.reasoning_content;
+        content = msg.content;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+static void test_token_aware_parser_rejects_text_feed(const std::string & template_path) {
+    const std::string template_src = read_file(template_path);
+    const std::string reasoning = reasoning_a10();
+    const std::string content = content_a10();
+    const std::string raw = reasoning + "\n</think>\n\n" + content;
+
+    std::string token_reasoning, token_content;
+    const bool token_parsed = parse_text_feed_r867(
+        template_src, true, raw, token_reasoning, token_content);
+    const bool token_split_ok = token_parsed &&
+        trim(token_reasoning) == trim(reasoning) &&
+        trim(token_content) == trim(content);
+    CHECK(!token_split_ok,
+          "токен-парсер неожиданно разобрал текстовый feed: проверка текстового контракта моста устарела");
+
+    std::string text_reasoning, text_content;
+    const bool text_parsed = parse_text_feed_r867(
+        template_src, false, raw, text_reasoning, text_content);
+    CHECK(text_parsed, "текстовый режим не смог разобрать stop-ход");
+    if (text_parsed) {
+        CHECK(trim(text_reasoning) == trim(reasoning),
+              "текстовый режим: reasoning=%zu байт, ожидалось %zu",
+              text_reasoning.size(), reasoning.size());
+        CHECK(trim(text_content) == trim(content),
+              "текстовый режим: content=%zu байт, ожидалось %zu",
+              text_content.size(), content.size());
+    }
+}
+
 int main(int argc, char ** argv) {
     const std::string template_path = (argc > 1) ? argv[1] : TEST_CHAT_TEMPLATE_R867;
     std::printf("R867 chat parse test: template=%s\n", template_path.c_str());
@@ -374,6 +492,7 @@ int main(int argc, char ** argv) {
     test_long_reasoning(tmpls);
     test_truncated_turn(tmpls);
     test_capabilities_decide_fallback();
+    test_token_aware_parser_rejects_text_feed(template_path);
 
     if (g_failures != 0) {
         std::printf("R867 chat parse test: FAILED (%d of %d checks)\n", g_failures, g_checks);

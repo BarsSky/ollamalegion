@@ -121,6 +121,14 @@ check('UIState: вкладка и фильтры «Справки и шабло�
     assert.ok(ref.indexOf('restoreReferenceUiR909()') > 0, 'нет вызова восстановления при mount');
 });
 
+check('UIState: черновики редакторов «Справки и шаблонов» сохраняются', () => {
+    const ref = read('webui/js/modules/reference-page.js');
+    assert.ok(ref.indexOf("'reference.editorDraft'") > 0, 'нет черновика редактора рекомендации');
+    assert.ok(ref.indexOf("'reference.tplEditorDraft'") > 0, 'нет черновика редактора шаблона');
+    assert.ok(ref.indexOf('saveReferenceEditorDraftsR909()') > 0, 'черновики не сохраняются');
+    assert.ok(ref.indexOf('restoreReferenceEditorDraftsR909()') > 0, 'черновики не восстанавливаются');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

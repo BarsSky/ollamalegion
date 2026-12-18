@@ -104,9 +104,43 @@
                     if (typeof f.model === 'string') state.filter.model = f.model;
                 }
             }
+            restoreReferenceEditorDraftsR909();
             var search = byId('referenceSearch');
             if (search && state.filter.search) search.value = state.filter.search;
         } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    // R909: редакторы рекомендации/шаблона — формы с потенциально большим
+    // текстом. Черновик живёт в UIState, пока редактор открыт; закрытие/успешное
+    // сохранение его очищают.
+    function validReferenceEditorDraftR909(e) {
+        return !!(e && typeof e === 'object' && !Array.isArray(e) &&
+            Object.prototype.toString.call(e.params) === '[object Array]' &&
+            Object.prototype.toString.call(e.sources) === '[object Array]' &&
+            e.applies && typeof e.applies === 'object');
+    }
+
+    function validReferenceTplEditorDraftR909(e) {
+        return !!(e && typeof e === 'object' && !Array.isArray(e) &&
+            Object.prototype.toString.call(e.params) === '[object Array]');
+    }
+
+    function saveReferenceEditorDraftsR909() {
+        try {
+            if (!window.UIState) return;
+            if (state.editor) window.UIState.setJSON('reference.editorDraft', state.editor);
+            else if (typeof window.UIState.remove === 'function') window.UIState.remove('reference.editorDraft');
+            if (state.tplEditor) window.UIState.setJSON('reference.tplEditorDraft', state.tplEditor);
+            else if (typeof window.UIState.remove === 'function') window.UIState.remove('reference.tplEditorDraft');
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function restoreReferenceEditorDraftsR909() {
+        if (!window.UIState || typeof window.UIState.getJSON !== 'function') return;
+        var ed = window.UIState.getJSON('reference.editorDraft', null);
+        if (validReferenceEditorDraftR909(ed)) state.editor = ed;
+        var tpl = window.UIState.getJSON('reference.tplEditorDraft', null);
+        if (validReferenceTplEditorDraftR909(tpl)) state.tplEditor = tpl;
     }
 
     var t = helpers.t;
@@ -519,6 +553,7 @@
         if (!e) {
             host.hidden = true;
             host.innerHTML = '';
+            saveReferenceEditorDraftsR909();
             return;
         }
         host.hidden = false;
@@ -617,6 +652,7 @@
                 '</div>' +
             '</div>' +
             '</div>';
+        saveReferenceEditorDraftsR909();
     }
 
     // =====================================================================
@@ -1245,6 +1281,7 @@
         if (!e) {
             host.hidden = true;
             host.innerHTML = '';
+            saveReferenceEditorDraftsR909();
             return;
         }
         host.hidden = false;
@@ -1302,6 +1339,7 @@
                         'data-ref-id="' + esc(e.id) + '">' + esc(t('reference.tpl_editor.delete', 'Удалить')) + '</button>') +
             '</div>' +
             '</div>';
+        saveReferenceEditorDraftsR909();
     }
 
     function applyTplEditorInput(field, index, input) {
@@ -1463,6 +1501,7 @@
         if (tplEditField) {
             var tplEditIndex = Number(target.getAttribute('data-ref-index'));
             applyTplEditorInput(tplEditField, isNaN(tplEditIndex) ? NaN : tplEditIndex, target);
+            saveReferenceEditorDraftsR909();
             return;
         }
         if (target.id === 'referenceSearch') {
@@ -1497,6 +1536,7 @@
         var editField = target.getAttribute('data-ref-edit');
         if (editField) {
             applyEditorInput(editField, Number(target.getAttribute('data-ref-index')), target);
+            saveReferenceEditorDraftsR909();
         }
     }
 
@@ -1520,6 +1560,10 @@
         }
         restoreReferenceUiR909();
         renderAll();
+        // R909: рекомендательный редактор не входит в renderAll (чтобы автотик
+        // не перерисовывал открытую форму), поэтому восстановленный черновик
+        // рисуем здесь один раз.
+        renderEditor();
         // Первичная загрузка: страница открыта, данных ещё нет. Дальше данные
         // обновляет только провайдер (кнопка/тик).
         load().catch(function () { /* текст ошибки уже на странице */ });

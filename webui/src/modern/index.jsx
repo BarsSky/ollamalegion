@@ -22,11 +22,13 @@ import BackendsRows from './pages/backends-rows.jsx';
 import ModelsGrid from './pages/models-grid.jsx';
 import GgufBackendsList from './pages/gguf-backends-list.jsx';
 import HotSettingsPanel from './pages/hot-settings-panel.jsx';
+import GgufSettingsForm from './pages/gguf-settings-form.jsx';
 import { createLogsStore } from './stores/logs-store.js';
 import { createBackendsStore } from './stores/backends-store.js';
 import { createModelsStore } from './stores/models-store.js';
 import { createGgufBackendsStore } from './stores/gguf-backends-store.js';
 import { createSettingsRegistryStore } from './stores/settings-registry-store.js';
+import { createGgufSettingsFormStore } from './stores/gguf-settings-form-store.js';
 
 const PAGES = {
     queue: {
@@ -68,6 +70,10 @@ const ggufBackendsStore = createGgufBackendsStore();
 // Горячие настройки: keyed-строки внутри legacy-контейнера. SettingsRegistry
 // остаётся владельцем данных/действий и вызывает refresh() из render().
 const settingsRegistryStore = createSettingsRegistryStore();
+
+// GGUF: keyed-секции формы настроек backend. Контейнер создаётся динамически
+// вместе с detail-панелью, поэтому остров монтируется по требованию.
+const ggufSettingsFormStore = createGgufSettingsFormStore();
 
 let booted = false;
 
@@ -130,6 +136,18 @@ function mountHotSettingsPanel() {
     return true;
 }
 
+function mountGgufSettingsForm(container) {
+    const root = (container && container.nodeType === 1)
+        ? container : document.getElementById('ggufBackendOptionsContainer');
+    if (!root) return false;
+    if (root.dataset.modernGgufSettingsForm !== '1') {
+        root.dataset.modernGgufSettingsForm = '1';
+        root.innerHTML = '';
+    }
+    render(<GgufSettingsForm store={ggufSettingsFormStore} />, root);
+    return true;
+}
+
 function boot() {
     if (booted) return;
     booted = true;
@@ -139,6 +157,10 @@ function boot() {
     mountModelsGrid();
     mountGgufBackendsList();
     mountHotSettingsPanel();
+    // Контейнер формы настроек GGUF появляется только после detail-панели.
+    // Если страница уже отрисована к моменту boot — поднимаем остров сейчас.
+    const settingsForm = document.getElementById('ggufBackendOptionsContainer');
+    if (settingsForm) mountGgufSettingsForm(settingsForm);
 }
 
 function initAutoBridge() {
@@ -218,6 +240,14 @@ window.ModernUI = {
         refresh: function () { settingsRegistryStore.refresh(); },
         getRevision: function () { return settingsRegistryStore.getRevision(); },
         mount: function () { return mountHotSettingsPanel(); },
+    },
+    ggufSettingsForm: {
+        mount: function (container) { return mountGgufSettingsForm(container); },
+        begin: function (backendId, statusHtml) { ggufSettingsFormStore.begin(backendId, statusHtml); },
+        setStatus: function (statusHtml) { ggufSettingsFormStore.setStatus(statusHtml); },
+        setForm: function (backendId, formHtml) { ggufSettingsFormStore.setForm(backendId, formHtml); },
+        clear: function () { ggufSettingsFormStore.clear(); },
+        getState: function () { return ggufSettingsFormStore.getState(); },
     },
 };
 

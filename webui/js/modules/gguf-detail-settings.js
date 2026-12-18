@@ -39,6 +39,41 @@
         var PARAM_SOURCE_LABELS = ctx.PARAM_SOURCE_LABELS;
         var formatElapsedShort = ctx.formatElapsedShort;
 
+    // R909 stage 3: keyed-остров формы настроек бэкенда. Если ModernUI есть,
+    // секции формы живут в Preact-сторе, а не пересоздаются через innerHTML.
+    function modernBackendOptionsR909() {
+        try {
+            var MU = (typeof window !== 'undefined' && window.ModernUI && window.ModernUI.ggufSettingsForm) || null;
+            return (MU && typeof MU.mount === 'function') ? MU : null;
+        } catch (e) { return null; }
+    }
+
+    // Кнопки формы привязываются после отрисовки/обновления секций. Флаг на
+    // самой кнопке не даёт навесить обработчик дважды, если Preact переиспользовал
+    // узел; новая кнопка (после замены секции) получает обработчик заново.
+    function bindBackendOptionsButtonsR909(container) {
+        if (!container) return;
+        var reloadBtn = container.querySelector('#ggufBackendOptionsReload');
+        if (reloadBtn && !reloadBtn._ggufBoundR909) {
+            reloadBtn._ggufBoundR909 = true;
+            reloadBtn.addEventListener('click', loadAndRenderBackendOptions);
+        }
+        var saveBtn = container.querySelector('#ggufBackendOptionsSave');
+        if (saveBtn && !saveBtn._ggufBoundR909) {
+            saveBtn._ggufBoundR909 = true;
+            saveBtn.addEventListener('click', saveBackendOptions);
+        }
+        var promoteBtn = container.querySelector('#ggufBackendOptionsPromote');
+        if (promoteBtn && !promoteBtn._ggufBoundR909) {
+            promoteBtn._ggufBoundR909 = true;
+            promoteBtn.addEventListener('click', promoteBackendOptionsToDefaults);
+        }
+    }
+
+    function bindBackendOptionsButtonsSoonR909(container) {
+        setTimeout(function () { bindBackendOptionsButtonsR909(container); }, 0);
+    }
+
     function renderSettingsPane() {
         const backend = M.currentBackend();
         const backendId = backend ? Utils.escapeHtml(backend.id) : '';
@@ -49,9 +84,12 @@
         // каждые 3s) затирал форму на «Loading…», и пользователь видел её
         // на краткий миг, потом она исчезала.
         const cached = backend && state._settingsFormHtmlByBackend[backend.id];
-        const backendOptionsInner = cached
+        // R909: ModernUI владеет keyed-секциями; пустой контейнер заполняет
+        // mountBackendOptionsModernR909() после отрисовки панели.
+        const modernForm = modernBackendOptionsR909();
+        const backendOptionsInner = modernForm ? '' : (cached
             ? cached.html
-            : '<div class="loading"><i class="fas fa-spinner fa-spin"></i> ' + (window.I18N ? I18N.t('common.loading', 'Loading…') : 'Loading…') + '</div>';
+            : '<div class="loading"><i class="fas fa-spinner fa-spin"></i> ' + (window.I18N ? I18N.t('common.loading', 'Loading…') : 'Loading…') + '</div>');
         return '' +
             '<div class="gguf-settings-form">' +
 
@@ -193,9 +231,13 @@
     async function loadAndRenderBackendOptions() {
         const container = document.getElementById('ggufBackendOptionsContainer');
         if (!container) return;
+        const modernForm = modernBackendOptionsR909();
+        if (modernForm) modernForm.mount(container);
         const backend = M.currentBackend();
         if (!backend) {
-            container.innerHTML = '<div class="gguf-empty-state">' + (window.I18N ? I18N.t('gguf.no_backend_selected') : '') + '</div>';
+            const emptyHtml = '<div class="gguf-empty-state">' + (window.I18N ? I18N.t('gguf.no_backend_selected') : '') + '</div>';
+            if (modernForm) modernForm.setForm('', emptyHtml);
+            else container.innerHTML = emptyHtml;
             return;
         }
         // R688: спиннер ниже заменяет форму через innerHTML, поэтому раскрытые
@@ -210,11 +252,13 @@
         let elapsedTimer = null;
         function updateSpinner() {
             const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
-            container.innerHTML = '<div class="loading"><i class="fas fa-spinner fa-spin"></i> ' +
+            const html = '<div class="loading"><i class="fas fa-spinner fa-spin"></i> ' +
                 Utils.escapeHtml(_('common.loading', 'Loading…')) + ' (' + elapsed + 's)' +
                 '<div style="margin-top:4px;font-size:var(--font-size-xs);color:var(--text-muted);">' +
                 Utils.escapeHtml(backend.id) +
                 '</div></div>';
+            if (modernForm) modernForm.begin(backend.id, html);
+            else container.innerHTML = html;
         }
         updateSpinner();
         elapsedTimer = setInterval(updateSpinner, 2000);
@@ -225,7 +269,7 @@
         const hardTimeout = setTimeout(() => {
             if (elapsedTimer) clearInterval(elapsedTimer);
             const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
-            container.innerHTML =
+            const timeoutHtml =
                 '<div class="gguf-empty-state" style="color:var(--danger);padding:12px;">' +
                     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
                         '<i class="fas fa-exclamation-triangle"></i>' +
@@ -243,8 +287,13 @@
                         '</span>' +
                     '</div>' +
                 '</div>';
-            const retry = document.getElementById('ggufBackendOptionsReload');
-            if (retry) retry.addEventListener('click', loadAndRenderBackendOptions);
+            if (modernForm) {
+                modernForm.setForm(backend.id, timeoutHtml);
+                bindBackendOptionsButtonsSoonR909(container);
+            } else {
+                container.innerHTML = timeoutHtml;
+                bindBackendOptionsButtonsR909(container);
+            }
         }, 15000);
         try {
             const data = await GgufApi.requestViaBackend(backend.id, '/api/v1/cppworker/config');
@@ -279,7 +328,7 @@
                 const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
                 const renderMsg = renderErr && renderErr.message ? renderErr.message : String(renderErr);
                 console.error('[gguf-renderer] renderBackendOptionsForm failed:', renderErr);
-                container.innerHTML =
+                const renderErrHtml =
                     '<div class="gguf-empty-state" style="color:var(--danger);padding:12px;">' +
                         '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
                             '<i class="fas fa-exclamation-triangle"></i>' +
@@ -295,13 +344,26 @@
                             '<i class="fas fa-sync"></i> Retry' +
                         '</button>' +
                     '</div>';
-                const retry = document.getElementById('ggufBackendOptionsReload');
-                if (retry) retry.addEventListener('click', loadAndRenderBackendOptions);
+                if (modernForm) {
+                    modernForm.setForm(backend.id, renderErrHtml);
+                    bindBackendOptionsButtonsSoonR909(container);
+                } else {
+                    container.innerHTML = renderErrHtml;
+                    bindBackendOptionsButtonsR909(container);
+                }
                 return;
             }
             if (!state._settingsFormHtmlByBackend) state._settingsFormHtmlByBackend = {};
             state._settingsFormHtmlByBackend[backend.id] = { html: formHtml, cfg: cfg, ts: Date.now() };
-            container.innerHTML = formHtml;
+            if (modernForm) {
+                modernForm.setForm(backend.id, formHtml);
+                // Preact обновляет keyed-секции асинхронно; R688/R691 ниже
+                // работают с уже готовым DOM формы.
+                await new Promise(function (resolve) { setTimeout(resolve, 0); });
+            } else {
+                container.innerHTML = formHtml;
+            }
+            bindBackendOptionsButtonsR909(container);
             // R688: свежая форма — новые узлы. Объявляем их значения базовыми
             // (иначе первые же серверные значения выглядели бы «правкой
             // оператора» и навсегда блокировали пересборку панели) и возвращаем
@@ -328,14 +390,9 @@
             if (Utils.updateGpuLayersBadge) {
                 Utils.updateGpuLayersBadge('ggufOptGpuLayers', 'ggufOptGpuLayersBadge');
             }
-            // Привязываем handlers
-            const reloadBtn = container.querySelector('#ggufBackendOptionsReload');
-            if (reloadBtn) reloadBtn.addEventListener('click', loadAndRenderBackendOptions);
-            const saveBtn = container.querySelector('#ggufBackendOptionsSave');
-            if (saveBtn) saveBtn.addEventListener('click', saveBackendOptions);
-            // R106b (2026-10-12): перенос значений формы в приоритетный слой.
-            const promoteBtn = container.querySelector('#ggufBackendOptionsPromote');
-            if (promoteBtn) promoteBtn.addEventListener('click', promoteBackendOptionsToDefaults);
+            // R909: кнопки формы обрабатывает делегированный слушатель
+            // контейнера (ensureBackendOptionsDelegationR909); он переживает
+            // keyed-перерисовку секций и не плодит дубли.
             const elapsedSec = ((Date.now() - t0) / 1000).toFixed(1);
             showToast(_('gguf.backend_options_loaded') + ' (' + elapsedSec + 's)', 'success');
         } catch (e) {
@@ -346,7 +403,7 @@
             // Расширенный error message: показываем что случилось + подсказку.
             // До этого фикса пользователь видел "aborted/timeout" без объяснений
             // и думал что это "infinite loading" (спиннер висел до timeout).
-            container.innerHTML =
+            const errorHtml =
                 '<div class="gguf-empty-state" style="color:var(--danger);padding:12px;">' +
                     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
                         '<i class="fas fa-exclamation-triangle"></i>' +
@@ -368,8 +425,13 @@
                         '</span>' +
                     '</div>' +
                 '</div>';
-            const retry = document.getElementById('ggufBackendOptionsReload');
-            if (retry) retry.addEventListener('click', loadAndRenderBackendOptions);
+            if (modernForm) {
+                modernForm.setForm(backend.id, errorHtml);
+                bindBackendOptionsButtonsSoonR909(container);
+            } else {
+                container.innerHTML = errorHtml;
+                bindBackendOptionsButtonsR909(container);
+            }
         }
     }
 

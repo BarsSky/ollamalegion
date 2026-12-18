@@ -1051,6 +1051,7 @@ M.refreshActiveQueriesPolling = function() {
             // (живой замер r690: 2 блока в заглушке, 0 фоновых запросов за 20 с).
             if (rebuilt) { restoreAsyncBlocks(node); }
             mountReexportIfPaneR746();
+            mountBackendOptionsModernR909();
             return rebuilt;
         }
         // Модуль защиты не загружен (усечённая сборка/тест): прежнее поведение.
@@ -1059,6 +1060,7 @@ M.refreshActiveQueriesPolling = function() {
         node.innerHTML = String(html);
         restoreAsyncBlocks(node);
         mountReexportIfPaneR746();
+        mountBackendOptionsModernR909();
         return true;
     }
 
@@ -1078,6 +1080,42 @@ M.refreshActiveQueriesPolling = function() {
         var st = M.state;
         if (!st || st.detailPane !== 'reexport') { return; }
         try { Re.mount(); } catch (e) { console.warn('[gguf] reexport mount failed:', e); }
+    }
+
+    /**
+     * R909 stage 3: keyed-остров формы настроек backend. Detail-панель
+     * пересобирается целиком, поэтому после каждой сборки нужно заново
+     * смонтировать остров и, если формы ещё нет, запустить её загрузку.
+     * Стор держит секции для текущего backend, поэтому перерисовка не
+     * уничтожает форму и не плодит запросы.
+     */
+    function mountBackendOptionsModernR909() {
+        if (typeof window === 'undefined') return false;
+        var MU = window.ModernUI && window.ModernUI.ggufSettingsForm;
+        if (!MU || typeof MU.mount !== 'function') return false;
+        var root = document.getElementById('ggufBackendOptionsContainer');
+        if (!root) return false;
+        try { MU.mount(root); } catch (e) {
+            console.warn('[gguf] settings form modern mount failed:', e);
+            return false;
+        }
+        var st = (typeof MU.getState === 'function') ? MU.getState() : null;
+        var backend = M.state && M.state.selectedBackendId;
+        if (M.state && M.state.detailPane === 'settings' && backend) {
+            var mismatch = !st || st.backendId !== backend || (!st.formHtml && !st.statusHtml);
+            if (mismatch && typeof M.loadAndRenderBackendOptions === 'function') {
+                Promise.resolve().then(function () {
+                    // Повторная проверка: пока микрозадача ждала, остров мог
+                    // получить форму/статус от уже идущей загрузки.
+                    var now = (typeof MU.getState === 'function') ? MU.getState() : null;
+                    if (now && now.backendId === backend && (now.formHtml || now.statusHtml)) return;
+                    try { M.loadAndRenderBackendOptions(); } catch (e) {
+                        console.warn('[gguf] backend options load failed:', e);
+                    }
+                });
+            }
+        }
+        return true;
     }
 
     /**
@@ -1117,4 +1155,6 @@ M.refreshActiveQueriesPolling = function() {
     // R118.16: отдельно — чтобы тест мог проверить приоритет «факт важнее
     // расчёта» без похода в сеть (applyLayoutState ходит на воркер).
     M.resolveDeviceLayers = resolveDeviceLayers;
+    // R909 stage 3: используется после начальной отрисовки gguf-страницы.
+    M.mountBackendOptionsModernR909 = mountBackendOptionsModernR909;
 })();

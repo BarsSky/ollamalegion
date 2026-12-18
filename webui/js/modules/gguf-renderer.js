@@ -126,6 +126,11 @@ const GgufRenderer = (window.GgufRenderer = (function () {
         if (!container) return;
         container.innerHTML = buildPageHtml();
         bindEvents(container);
+        // R909 stage 3: если активна вкладка Settings, поднять keyed-остров
+        // формы настроек (он живёт внутри detail-панели).
+        if (typeof M.mountBackendOptionsModernR909 === 'function') {
+            M.mountBackendOptionsModernR909();
+        }
         // R746: блок ре-экспорта живёт во вкладке бэкенда «Ре-экспорт» и
         // монтируется после отрисовки панели (mountReexportIfPaneR746 в
         // gguf-renderer-refresh.js). Здесь — только проба доступности: без неё

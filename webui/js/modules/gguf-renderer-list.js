@@ -96,6 +96,22 @@
             return '<div class="gguf-empty-state">' + M._('gguf.no_registered_backends') + '</div>';
         }
         return visible.map(function (b) {
+            return M.renderBackendItem(b);
+        }).join('');
+    };
+
+    // R909 stage 3: item-разметка вынесена в чистую функцию. Keyed Preact-остров
+    // (webui/src/modern) рендерит каждый backend отдельным узлом с key=id, а
+    // legacy-fallback продолжает собирать полный список через renderBackendsItem.
+    M.renderBackendItem = function(b) {
+        var parts = M.renderBackendItemParts(b);
+        return '<div class="' + parts.className + '" data-backend-id="' +
+            window.Utils.escapeHtml(parts.id) + '">' + parts.innerHtml + '</div>';
+    };
+
+    M.renderBackendItemParts = function(b) {
+        const state = M.state;
+        {
             const isActive = state.selectedBackendId === b.id;
             const statusClass = b.status === 'healthy' ? 'connected' :
                 (b.status === 'offline' ? 'disconnected' : 'warn');
@@ -160,8 +176,10 @@
                     '</div>';
                 }).join('');
             }
-            return '' +
-                '<div class="gguf-backend-item ' + (isActive ? 'active' : '') + '" data-backend-id="' + window.Utils.escapeHtml(b.id) + '">' +
+            return {
+                id: String(b.id),
+                className: 'gguf-backend-item ' + (isActive ? 'active' : ''),
+                innerHtml:
                     '<div class="gguf-backend-item-header">' +
                         '<span class="gguf-status-dot ' + statusClass + '"></span>' +
                         '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + window.Utils.escapeHtml(b.id) + '</span>' +
@@ -179,8 +197,8 @@
                     // без строки памяти и роли «кто кому» оператор шёл на другую вкладку.
                     backendMemoryLine(b) +
                     backendDonorLine(b, state.registeredBackends) +
-                    (loadingHtml ? '<div class="gguf-backend-loading-list">' + loadingHtml + '</div>' : '') +
-                '</div>';
-        }).join('');
+                    (loadingHtml ? '<div class="gguf-backend-loading-list">' + loadingHtml + '</div>' : '')
+            };
+        }
     };
 })();

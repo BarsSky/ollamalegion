@@ -110,6 +110,11 @@
 - R909 follow-up: чекбокс «показывать нерабочие бэкенды» на странице GGUF
   сохраняется в `UIState` (`gguf.showUnhealthy`) и восстанавливается после F5.
   Тест: `gguf-detail-pane-ui-state-r909.test.js`.
+- R909 stage 3: левый список бэкендов GGUF переведён на keyed Preact-остров
+  (`webui/src/modern/pages/gguf-backends-list.jsx` +
+  `stores/gguf-backends-store.js`). `updateBackendsList()` передаёт видимые
+  бэкенды в store; legacy `renderBackendsList()` остаётся fallback'ом без
+  ModernUI. Тест: `webui/tests/gguf-keyed-list-r909.test.js`.
 - R909 flake fix: `syncLoadedInstances` снимает `loadedFn` вне `g.mu`; теперь
   группа помнит `revision`, а `DropInstance`/`AdoptLoadedInstance`/
   `scaleUpGroup`/`scaleDownGroup` её поднимают. Если за время снимка пришёл

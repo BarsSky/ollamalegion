@@ -375,6 +375,20 @@
     M.updateBackendsList = function() {
         const list = document.getElementById('ggufBackendList');
         if (!list) return;
+        // R909 stage 3: keyed Preact-остров владеет карточками, когда ModernUI
+        // загружен. Если современный бандл отсутствует/выключен — прежний
+        // innerHTML-fallback остаётся полностью рабочим.
+        var MU = (typeof window !== 'undefined' && window.ModernUI && window.ModernUI.ggufBackends) || null;
+        if (MU) {
+            if (typeof MU.mount === 'function') MU.mount();
+            if (list.dataset.modernGgufBackends === '1' && typeof MU.setBackends === 'function') {
+                var visible = (typeof M.visibleBackends === 'function')
+                    ? M.visibleBackends()
+                    : ((M.state && M.state.registeredBackends) || []);
+                MU.setBackends(visible);
+                return;
+            }
+        }
         if (typeof M.renderBackendsList === 'function') {
             list.innerHTML = M.renderBackendsList();
         }

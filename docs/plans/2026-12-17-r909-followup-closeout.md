@@ -167,7 +167,9 @@ Contract:
   `gguf-renderer-state.js`, `settings-registry.js`); the script-order test in
   `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, other
   form drafts and the GGUF/settings/forms migration.
-- Migrate GGUF/settings/forms to keyed rendering and finish the persistent
+- GGUF left backend list is now keyed by backend ID via a Preact island and
+  store; legacy list rendering remains the no-ModernUI fallback. Remaining:
+  GGUF detail/settings/forms keyed rendering and the rest of the persistent
   UI-state store for tabs, filters and form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;
   browser smoke confirms a sessions refetch without polling. Server-side

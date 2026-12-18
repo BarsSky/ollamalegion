@@ -33,7 +33,8 @@ UI state and DOM were coupled through markup recreation**.
   backends and system logs use keyed Preact islands with external stores (logs
   are a WebSocket stream, backends are a snapshot already filtered by the
   legacy layer). Queue, agents and sessions are fully on the Query layer;
-  models, logs and backends are keyed Preact islands.
+  models, logs, backends and the GGUF left backend list are keyed Preact
+  islands.
 - **View layer** — Preact components keyed by stable entity ID
   (`backend:<id>`, `queue:<session/position>`, `log:<id>`). Polling updates
   only changed values; the DOM row and its state are not recreated.
@@ -113,13 +114,18 @@ UI state and DOM were coupled through markup recreation**.
   survival after a new entry is inserted. For models it checks keyed cards,
   selection, sorting, search and their restoration after F5.
 
-### Stage 3 — GGUF, settings and forms (next; queue, agents, sessions, models, logs and backends are done)
+### Stage 3 — GGUF, settings and forms (in progress; left backend list is keyed, detail/settings/forms remain)
 
 Goal: remove panel/field recreation and lost expanded state/scroll on the
 remaining pages where the complaint reproduces literally.
 
-- GGUF/settings: keyed panels/forms, remove special snapshot/restore modules
-  after moving to the common keyed renderer and UI-state store.
+- GGUF left backend list is now keyed by backend ID (`gguf-backends-list.jsx`
+  + `gguf-backends-store.js`); `updateBackendsList()` feeds visible backends to
+  the island, while the legacy `renderBackendsList()` stays as the fallback
+  without ModernUI.
+- Remaining: GGUF detail/settings/forms keyed rendering and removal of the
+  special snapshot/restore modules after moving to the common keyed renderer
+  and UI-state store.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.

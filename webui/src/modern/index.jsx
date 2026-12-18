@@ -20,9 +20,11 @@ import SessionsTable from './pages/sessions-table.jsx';
 import LogsList from './pages/logs-list.jsx';
 import BackendsRows from './pages/backends-rows.jsx';
 import ModelsGrid from './pages/models-grid.jsx';
+import GgufBackendsList from './pages/gguf-backends-list.jsx';
 import { createLogsStore } from './stores/logs-store.js';
 import { createBackendsStore } from './stores/backends-store.js';
 import { createModelsStore } from './stores/models-store.js';
+import { createGgufBackendsStore } from './stores/gguf-backends-store.js';
 
 const PAGES = {
     queue: {
@@ -55,6 +57,11 @@ const backendsStore = createBackendsStore();
 // Модели: keyed-карточки в legacy-сетке. Сортировка/поиск/выбор остаются
 // UI-состоянием legacy-слоя и применяются компонентом после каждого commit.
 const modelsStore = createModelsStore();
+
+// GGUF: keyed-карточки левого списка; фильтр showUnhealthy/выбор backend
+// остаются в legacy GgufModule, снимок видимых бэкендов кладёт сюда
+// updateBackendsList(). При отсутствии ModernUI работает прежний innerHTML.
+const ggufBackendsStore = createGgufBackendsStore();
 
 let booted = false;
 
@@ -97,6 +104,16 @@ function mountModelsGrid() {
     render(<ModelsGrid store={modelsStore} />, root);
 }
 
+function mountGgufBackendsList() {
+    const root = document.getElementById('ggufBackendList');
+    if (!root) return false;
+    if (root.dataset.modernGgufBackends === '1') return true;
+    root.dataset.modernGgufBackends = '1';
+    root.innerHTML = '';
+    render(<GgufBackendsList store={ggufBackendsStore} />, root);
+    return true;
+}
+
 function boot() {
     if (booted) return;
     booted = true;
@@ -104,6 +121,7 @@ function boot() {
     mountLogsIsland();
     mountBackendsTable();
     mountModelsGrid();
+    mountGgufBackendsList();
 }
 
 function initAutoBridge() {
@@ -174,10 +192,21 @@ window.ModernUI = {
         setModels: function (payload) { modelsStore.setModels(payload); },
         getModels: function () { return modelsStore.getModels(); },
     },
+    ggufBackends: {
+        setBackends: function (backends) { ggufBackendsStore.setBackends(backends); },
+        getBackends: function () { return ggufBackendsStore.getBackends(); },
+        mount: function () { return mountGgufBackendsList(); },
+    },
 };
 
 initAutoBridge();
 initWsInvalidation();
+
+window.addEventListener('ollama:page-change', function () {
+    // GGUF-страница строится лениво при первом заходе: монтируем остров,
+    // когда #ggufBackendList появляется в DOM.
+    mountGgufBackendsList();
+});
 
 window.addEventListener('ollama:app-ready', function () {
     initAutoBridge();

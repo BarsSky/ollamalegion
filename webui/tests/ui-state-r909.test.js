@@ -197,6 +197,14 @@ check('UIState: черновик формы image-бэкенда сохраня�
     assert.ok(page.indexOf('clearBackendDraft(activeEditorDraftKey)') > 0, 'закрытие не очищает черновик');
 });
 
+check('UIState: черновик политики image-ресурсов сохраняется и очищается', () => {
+    const page = read('webui/js/modules/image-resources-policy.js');
+    assert.ok(page.indexOf("'imagePolicy.formDraft'") > 0, 'нет ключа черновика политики');
+    assert.ok(page.indexOf('restorePolicyDraft()') > 0, 'черновик не восстанавливается в render');
+    assert.ok(page.indexOf('savePolicyDraft()') > 0, 'ввод политики не сохраняется');
+    assert.ok(page.indexOf('clearPolicyDraft()') > 0, 'сохранение/сброс не очищают черновик');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

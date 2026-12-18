@@ -182,10 +182,11 @@
   training, лимитов бэкендов и AutoTune. Черновик формы Image-теста
   (`imageTest.formDraft`), черновик мастера per-model профиля
   (`cppWorker.profileWizardDraft.<model|__new__>`), черновик редактора
-  image-профиля (`imageProfile.draft.<name>` / `.new.<name|__new__>`) и черновик
-  формы image-бэкенда (`imageBackends.editorDraft.<id|__new__>`) также хранятся
-  в UIState. Остальные вкладки, фильтры и черновики форм ещё предстоит перенести
-  в этот слой.
+  image-профиля (`imageProfile.draft.<name>` / `.new.<name|__new__>`), черновик
+  формы image-бэкенда (`imageBackends.editorDraft.<id|__new__>`) и черновик
+  политики image-ресурсов (`imagePolicy.formDraft`) также хранятся в UIState.
+  Остальные вкладки, фильтры и черновики форм ещё предстоит перенести в этот
+  слой.
 - Живые метрики обновляют ячейки, не меняя порядок; сортировка по метрике —
   только по явному выбору оператора, с гистерезисом.
 - Удалить зависимость корректности от `RefreshGuard`, `FormDirty`, `SafeForm`.

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * image-resources-policy.js — R84 (2026-10-03): настройка политики
  * сосуществования image-генерации с текстовым инференсом из WebUI.
  *
@@ -41,6 +41,62 @@
         // способом что-то поменять. Пока dirty=true, форму не перерисовываем.
         dirty: false
     };
+
+    // R909 follow-up: черновик формы политики в UIState. Ключ один — форма
+    // одна на страницу; поля читаются по постоянным id, чекбоксы — booleans.
+    var POLICY_DRAFT_KEY = 'imagePolicy.formDraft';
+    var POLICY_DRAFT_FIELDS = [
+        { id: 'imPolicyCoexistence', kind: 'value' },
+        { id: 'imPolicyHeadroom', kind: 'value' },
+        { id: 'imPolicyWait', kind: 'value' },
+        { id: 'imPolicyFuse', kind: 'value' },
+        { id: 'imPolicyBlockUnknown', kind: 'check' },
+        { id: 'imPolicyGateOff', kind: 'check' },
+        { id: 'imPolicyAllowLoad', kind: 'check' }
+    ];
+
+    function policyDraftUI() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function collectPolicyDraft() {
+        var draft = {};
+        POLICY_DRAFT_FIELDS.forEach(function (f) {
+            var el = byId(f.id);
+            if (!el) return;
+            if (f.kind === 'check') draft[f.id] = !!el.checked;
+            else draft[f.id] = el.value === null || el.value === undefined ? '' : String(el.value);
+        });
+        return draft;
+    }
+
+    function savePolicyDraft() {
+        var ui = policyDraftUI();
+        if (!ui || typeof ui.setJSON !== 'function') return;
+        try { ui.setJSON(POLICY_DRAFT_KEY, collectPolicyDraft()); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function restorePolicyDraft() {
+        var ui = policyDraftUI();
+        if (!ui || typeof ui.getJSON !== 'function') return false;
+        var draft = null;
+        try { draft = ui.getJSON(POLICY_DRAFT_KEY, null); } catch (e) { return false; }
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false;
+        POLICY_DRAFT_FIELDS.forEach(function (f) {
+            if (!Object.prototype.hasOwnProperty.call(draft, f.id)) return;
+            var el = byId(f.id);
+            if (!el) return;
+            if (f.kind === 'check') el.checked = !!draft[f.id];
+            else el.value = draft[f.id] === null || draft[f.id] === undefined ? '' : String(draft[f.id]);
+        });
+        return true;
+    }
+
+    function clearPolicyDraft() {
+        var ui = policyDraftUI();
+        if (!ui || typeof ui.remove !== 'function') return;
+        try { ui.remove(POLICY_DRAFT_KEY); } catch (e) { /* ignore */ }
+    }
 
     // =====================================================================
     // Pure helpers (покрыты node-тестом)
@@ -334,6 +390,12 @@
                 escapeHtml(t('imagePolicy.unsaved', 'Есть несохранённые изменения — нажмите «Сохранить». Автообновление формы приостановлено, чтобы не стереть ввод.')) +
                 '</span></div>' +
             (state.error ? '<div style="margin-top:10px;color:var(--danger);font-size:var(--font-size-xs);">' + escapeHtml(state.error) + '</div>' : '');
+        // R909 follow-up: после перерисовки возвращаем несохранённый черновик и
+        // снова помечаем форму dirty, чтобы авто-тик её не затёр.
+        if (restorePolicyDraft()) {
+            markDirty(true);
+            updateHints();
+        }
         return true;
     }
 
@@ -468,6 +530,7 @@
             state.saving = false;
             state.data = data;
             markDirty(false);
+            clearPolicyDraft();
             render();
             toast(t('imagePolicy.saved', 'Политика сохранена и применена'), 'success');
             refreshPolicyColumn();
@@ -489,6 +552,7 @@
             state.saving = false;
             state.data = data;
             markDirty(false);
+            clearPolicyDraft();
             render();
             toast(t('imagePolicy.reset_done', 'Возвращены встроенные значения'), 'success');
             refreshPolicyColumn();
@@ -537,10 +601,17 @@
             // их сразу, не дожидаясь «Сохранить».
             // Меняем только подсказку/предупреждение: полная перерисовка стёрла
             // бы выбор оператора.
-            host.addEventListener('change', function () { markDirty(true); updateHints(); });
+            host.addEventListener('change', function () {
+                markDirty(true);
+                updateHints();
+                savePolicyDraft();
+            });
             // input — набор числа в поле: change на нём сработает только по
             // потере фокуса, а перерисовка могла прийти и раньше.
-            host.addEventListener('input', function () { markDirty(true); });
+            host.addEventListener('input', function () {
+                markDirty(true);
+                savePolicyDraft();
+            });
         }
         return true;
     }
@@ -564,7 +635,10 @@
             load: load,
             save: save,
             reset: reset,
-            readForm: readForm
+            readForm: readForm,
+            collectPolicyDraft: collectPolicyDraft,
+            savePolicyDraft: savePolicyDraft,
+            restorePolicyDraft: restorePolicyDraft
         },
         _state: state,
         pure: {

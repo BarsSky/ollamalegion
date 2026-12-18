@@ -400,6 +400,42 @@ const API_RESPONSE = {
         assert.strictEqual(put.body.allowToolLoad, true, 'автозагрузка из инструмента сброшена в false');
     });
 
+    await check('R909: черновик политики сохраняется, восстанавливается и чистится сохранением', async function () {
+        const prev = global.UIState;
+        const saved = {};
+        global.UIState = {
+            getJSON: function (key, def) { return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : def; },
+            setJSON: function (key, value) { saved[key] = JSON.parse(JSON.stringify(value)); },
+            remove: function (key) { delete saved[key]; },
+        };
+        try {
+            P.mount();
+            getEl('imPolicyCoexistence').value = 'offload';
+            getEl('imPolicyHeadroom').value = '1024';
+            getEl('imPolicyWait').value = '30';
+            getEl('imPolicyFuse').value = '600';
+            getEl('imPolicyBlockUnknown').checked = true;
+            getEl('imPolicyGateOff').checked = false;
+            getEl('imPolicyAllowLoad').checked = false;
+            getEl('imPolicyHost').dispatch('change', {});
+            const key = 'imagePolicy.formDraft';
+            assert.ok(saved[key], 'черновик политики не записан');
+            assert.strictEqual(saved[key].imPolicyHeadroom, '1024');
+            assert.strictEqual(saved[key].imPolicyBlockUnknown, true);
+            getEl('imPolicyHeadroom').value = '';
+            getEl('imPolicyBlockUnknown').checked = false;
+            assert.strictEqual(P._actions.restorePolicyDraft(), true);
+            assert.strictEqual(getEl('imPolicyHeadroom').value, '1024', 'резерв VRAM не восстановлен');
+            assert.strictEqual(getEl('imPolicyBlockUnknown').checked, true, 'чекбокс не восстановлен');
+            responseFor = function () { return { status: 200, body: API_RESPONSE }; };
+            await P._actions.save();
+            assert.strictEqual(Object.prototype.hasOwnProperty.call(saved, key), false,
+                'черновик не очищен после сохранения');
+        } finally {
+            global.UIState = prev;
+        }
+    });
+
     console.log('\n' + (failures.length ? 'FAILED: ' + failures.length : 'ИТОГ: все проверки пройдены (' + passed + ')'));
     if (failures.length) failures.forEach(function (f) { console.error(' - ' + f); });
     process.exit(failures.length ? 1 : 0);

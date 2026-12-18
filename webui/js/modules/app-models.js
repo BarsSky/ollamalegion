@@ -279,6 +279,10 @@
         });
         Promise.all(promises).then(function() {
             showToast(window.I18N ? I18N.t('settings.saved') : 'Backend limits saved', 'success');
+            if (window.ModernUI && window.ModernUI.backendLimits &&
+                typeof window.ModernUI.backendLimits.resetDrafts === 'function') {
+                window.ModernUI.backendLimits.resetDrafts();
+            }
             fetchClusterState();
         }).catch(function(err) {
             showToast((window.I18N ? I18N.t('common.error') : 'Error') + ': ' + (err.message || err), 'error');

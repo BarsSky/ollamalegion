@@ -315,6 +315,7 @@ window.ModernUI = {
         mount: function (container) { return mountBackendLimits(container); },
         setBackends: function (backends) { backendLimitsStore.setBackends(backends); },
         getBackends: function () { return backendLimitsStore.getBackends(); },
+        resetDrafts: function () { backendLimitsStore.resetDrafts(); },
     },
 };
 

@@ -21,6 +21,8 @@ check('остров и стор лимитов существуют, строк�
     assert.ok(component.indexOf('key={id}') >= 0, 'нет key по backend id');
     assert.ok(component.indexOf('backend-limit-input') >= 0, 'нет input-контракта saveBackendLimits');
     assert.ok(component.indexOf('data-limit-type="maxConcurrent"') >= 0, 'нет maxConcurrent');
+    assert.ok(component.indexOf("backendLimits.draft") >= 0, 'черновик не хранится в UIState');
+    assert.ok(component.indexOf('resetVersion') >= 0, 'нет сброса локальных правок после save');
     assert.ok(store.indexOf('setBackends') >= 0 && store.indexOf('subscribe') >= 0,
         'стор не публикует setBackends/subscribe');
 });

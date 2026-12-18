@@ -7,13 +7,22 @@
  * значению и не требует RefreshGuard.
  */
 import { Fragment } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
-function useBackends(store) {
-    const [backends, setBackends] = useState(() => store.getBackends());
+function useSnapshot(store) {
+    const [snapshot, setSnapshot] = useState(() => (
+        typeof store.getSnapshot === 'function'
+            ? store.getSnapshot()
+            : { backends: store.getBackends(), resetVersion: 0 }
+    ));
     useEffect(() => {
         let alive = true;
-        const sync = () => { if (alive) setBackends(store.getBackends()); };
+        const sync = () => {
+            if (!alive) return;
+            setSnapshot(typeof store.getSnapshot === 'function'
+                ? store.getSnapshot()
+                : { backends: store.getBackends(), resetVersion: 0 });
+        };
         const unsubscribe = store.subscribe(sync);
         sync();
         return () => {
@@ -21,7 +30,30 @@ function useBackends(store) {
             unsubscribe();
         };
     }, [store]);
-    return backends;
+    return snapshot;
+}
+
+function readDraftR909() {
+    try {
+        if (window.UIState && typeof window.UIState.getJSON === 'function') {
+            const d = window.UIState.getJSON('backendLimits.draft', null);
+            if (d && typeof d === 'object' && !Array.isArray(d)) return d;
+        }
+    } catch (e) { /* UI-состояние не критично */ }
+    return {};
+}
+
+function writeDraftR909(overrides) {
+    try {
+        if (!window.UIState) return;
+        if (overrides && Object.keys(overrides).length) {
+            if (typeof window.UIState.setJSON === 'function') {
+                window.UIState.setJSON('backendLimits.draft', overrides);
+            }
+        } else if (typeof window.UIState.remove === 'function') {
+            window.UIState.remove('backendLimits.draft');
+        }
+    } catch (e) { /* UI-состояние не критично */ }
 }
 
 function tr(key, fallback) {
@@ -61,8 +93,20 @@ function rowKey(backend, type) {
 }
 
 export default function BackendLimitsRows({ store }) {
-    const backends = useBackends(store);
-    const [overrides, setOverrides] = useState({});
+    const snapshot = useSnapshot(store);
+    const backends = snapshot.backends || [];
+    const [overrides, setOverrides] = useState(() => readDraftR909());
+    const initialResetVersion = useRef(snapshot.resetVersion);
+
+    useEffect(function () {
+        writeDraftR909(overrides);
+    }, [overrides]);
+
+    useEffect(function () {
+        if (initialResetVersion.current === snapshot.resetVersion) return;
+        initialResetVersion.current = snapshot.resetVersion;
+        setOverrides({});
+    }, [snapshot.resetVersion]);
 
     if (!backends.length) {
         return (

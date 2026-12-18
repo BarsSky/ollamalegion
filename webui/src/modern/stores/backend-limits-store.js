@@ -2,6 +2,7 @@
 // таблицы лимитов. AppModels остаётся владельцем данных и сохранения.
 export function createBackendLimitsStore() {
     let backends = [];
+    let resetVersion = 0;
     const listeners = new Set();
 
     function emit() {
@@ -14,8 +15,15 @@ export function createBackendLimitsStore() {
         getBackends() {
             return backends;
         },
+        getSnapshot() {
+            return { backends: backends, resetVersion: resetVersion };
+        },
         setBackends(next) {
             backends = Array.isArray(next) ? next.slice() : [];
+            emit();
+        },
+        resetDrafts() {
+            resetVersion++;
             emit();
         },
         subscribe(fn) {

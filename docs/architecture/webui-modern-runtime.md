@@ -193,9 +193,10 @@ remaining pages where the complaint reproduces literally.
   (`imageTest.formDraft`), the per-model profile wizard draft
   (`cppWorker.profileWizardDraft.<model|__new__>`), the image-profile editor
   draft (`imageProfile.draft.<name>` / `.new.<name|__new__>`), the image backend
-  form draft (`imageBackends.editorDraft.<id|__new__>`) and the image-resources
-  policy draft (`imagePolicy.formDraft`). Other tabs, filters and form drafts
-  still need to move to this layer.
+  form draft (`imageBackends.editorDraft.<id|__new__>`), the image-resources
+  policy draft (`imagePolicy.formDraft`) and the Media form draft
+  (`media.formDraft`, including backend/model/format). Other tabs, filters and
+  form drafts still need to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

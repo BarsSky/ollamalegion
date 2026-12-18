@@ -16,6 +16,72 @@
     var PAGE = 'media-page';
     var NAV = '.nav-item[data-page="media"]';
 
+    // R909 follow-up: черновик формы «Медиа» в UIState. Backend/prompt/steps
+    // можно вернуть сразу, model/format — только после загрузки capabilities
+    // выбранного backend'а, поэтому они ждут в mediaPendingDraft.
+    var MEDIA_DRAFT_KEY = 'media.formDraft';
+    var MEDIA_DRAFT_FIELDS = ['mediaBackendSelect', 'mediaModel', 'mediaFormat', 'mediaSteps', 'mediaPrompt'];
+    var mediaPendingDraft = null;
+
+    function mediaDraftUI() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function collectMediaDraft() {
+        var draft = {};
+        MEDIA_DRAFT_FIELDS.forEach(function (id) {
+            var el = byId(id);
+            if (el && el.value !== undefined) draft[id] = String(el.value);
+        });
+        return draft;
+    }
+
+    function saveMediaDraft() {
+        var ui = mediaDraftUI();
+        if (!ui || typeof ui.setJSON !== 'function') return;
+        try { ui.setJSON(MEDIA_DRAFT_KEY, collectMediaDraft()); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function restoreMediaDraft() {
+        var ui = mediaDraftUI();
+        if (!ui || typeof ui.getJSON !== 'function') return false;
+        var draft = null;
+        try { draft = ui.getJSON(MEDIA_DRAFT_KEY, null); } catch (e) { return false; }
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false;
+        mediaPendingDraft = draft;
+        if (Object.prototype.hasOwnProperty.call(draft, 'mediaBackendSelect')) {
+            selectedBackendId = String(draft.mediaBackendSelect || '');
+        }
+        ['mediaSteps', 'mediaPrompt'].forEach(function (id) {
+            if (!Object.prototype.hasOwnProperty.call(draft, id)) return;
+            var el = byId(id);
+            if (el) el.value = draft[id] === null || draft[id] === undefined ? '' : String(draft[id]);
+        });
+        return true;
+    }
+
+    function applyPendingMediaModel(caps) {
+        if (!mediaPendingDraft || !caps) return;
+        if (!Object.prototype.hasOwnProperty.call(mediaPendingDraft, 'mediaModel')) return;
+        var wanted = String(mediaPendingDraft.mediaModel || '');
+        var sel = byId('mediaModel');
+        var opts = modelOptions(caps);
+        var available = opts.some(function (o) { return o.value === wanted && !o.disabled; });
+        if (sel && available) sel.value = wanted;
+        delete mediaPendingDraft.mediaModel;
+    }
+
+    function applyPendingMediaFormat(caps) {
+        if (!mediaPendingDraft || !caps) return;
+        if (!Object.prototype.hasOwnProperty.call(mediaPendingDraft, 'mediaFormat')) return;
+        var wanted = String(mediaPendingDraft.mediaFormat || '');
+        var sel = byId('mediaFormat');
+        var modelSel = byId('mediaModel');
+        var formats = formatsFor(caps, modelSel ? modelSel.value : '');
+        if (sel && formats.indexOf(wanted) !== -1) sel.value = wanted;
+        delete mediaPendingDraft.mediaFormat;
+    }
+
     function byId(id) { return document.getElementById(id); }
     function nav() { return document.querySelector(NAV); }
     function page() { return byId(PAGE); }
@@ -449,7 +515,11 @@
             lastCapsSignature = sig;
             renderModelSelect(caps);
         }
+        // Черновик model/format возвращаем после наполнения option'ов и до
+        // пересчёта форматов/подсказки, чтобы зависимые поля были согласованы.
+        applyPendingMediaModel(caps);
         refreshFormatOptions(caps);
+        applyPendingMediaFormat(caps);
         renderModelHint(caps);
     }
 
@@ -972,8 +1042,15 @@
     }
 
     function init() {
+        restoreMediaDraft();
         var form = byId('mediaJobForm');
-        if (form) form.addEventListener('submit', submit);
+        if (form) {
+            form.addEventListener('submit', submit);
+            // Ввод/смена модели или формата (включая select'ы) сохраняются как
+            // черновик; модельный select/format восстанавливаются в applyCaps.
+            form.addEventListener('input', saveMediaDraft);
+            form.addEventListener('change', saveMediaDraft);
+        }
         // R843: кнопки «Скачать»/«Отменить»/«Удалить» — одно делегирование на
         // контейнер. Строки перерисовываются опросом, поэтому обработчик,
         // навешенный на кнопку, исчезал бы вместе с ней.
@@ -992,6 +1069,7 @@
         // mesh-движок: glb). Без этого можно было бы запросить формат, которого
         // у выбранной модели нет, и получить 400 уже после отправки.
         var backendSel = byId('mediaBackendSelect');
+        if (backendSel) backendSel.addEventListener('change', saveMediaDraft);
         if (backendSel) backendSel.addEventListener('change', onBackendChange);
         var modelSel = byId('mediaModel');
         if (modelSel) {
@@ -1046,6 +1124,11 @@
         hfPullRows: hfPullRows,
         refreshHf: refreshHf,
         backendOptions: backendOptions,
-        selectBackend: selectBackend
+        selectBackend: selectBackend,
+        _draft: {
+            collectMediaDraft: collectMediaDraft,
+            saveMediaDraft: saveMediaDraft,
+            restoreMediaDraft: restoreMediaDraft
+        }
     };
 })();

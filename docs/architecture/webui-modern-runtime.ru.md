@@ -183,8 +183,9 @@
   (`imageTest.formDraft`), черновик мастера per-model профиля
   (`cppWorker.profileWizardDraft.<model|__new__>`), черновик редактора
   image-профиля (`imageProfile.draft.<name>` / `.new.<name|__new__>`), черновик
-  формы image-бэкенда (`imageBackends.editorDraft.<id|__new__>`) и черновик
-  политики image-ресурсов (`imagePolicy.formDraft`) также хранятся в UIState.
+  формы image-бэкенда (`imageBackends.editorDraft.<id|__new__>`), черновик
+  политики image-ресурсов (`imagePolicy.formDraft`) и черновик формы Media
+  (`media.formDraft`, включая backend/model/format) также хранятся в UIState.
   Остальные вкладки, фильтры и черновики форм ещё предстоит перенести в этот
   слой.
 - Живые метрики обновляют ячейки, не меняя порядок; сортировка по метрике —

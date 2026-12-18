@@ -205,6 +205,17 @@ check('UIState: черновик политики image-ресурсов сох�
     assert.ok(page.indexOf('clearPolicyDraft()') > 0, 'сохранение/сброс не очищают черновик');
 });
 
+check('UIState: черновик формы Media сохраняется и восстанавливается', () => {
+    const media = read('webui/js/modules/media-page.js');
+    assert.ok(media.indexOf("'media.formDraft'") > 0, 'нет ключа черновика Media');
+    assert.ok(media.indexOf('restoreMediaDraft();') > 0, 'черновик Media не восстанавливается в init');
+    assert.ok(media.indexOf("form.addEventListener('input', saveMediaDraft)") > 0,
+        'ввод формы Media не сохраняется');
+    assert.ok(media.indexOf('applyPendingMediaModel(caps)') > 0 &&
+        media.indexOf('applyPendingMediaFormat(caps)') > 0,
+        'model/format не восстанавливаются после capabilities');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

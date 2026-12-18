@@ -58,10 +58,10 @@
   UIState-черновик формы Image-теста, черновик мастера per-model профиля
   (`cppWorker.profileWizardDraft.*`, включая advanced-поля), черновик
   редактора image-профиля (`imageProfile.draft.*`), черновик формы
-  image-бэкенда (`imageBackends.editorDraft.*`) и черновик политики
-  image-ресурсов (`imagePolicy.formDraft`). Остались удаление special
-  snapshot/restore-модулей и legacy-заслонов, остальные
-  вкладки/фильтры/черновики и финальные ворота.
+  image-бэкенда (`imageBackends.editorDraft.*`), черновик политики
+  image-ресурсов (`imagePolicy.formDraft`) и черновик формы Media
+  (`media.formDraft`). Остались удаление special snapshot/restore-модулей и
+  legacy-заслонов, остальные вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload

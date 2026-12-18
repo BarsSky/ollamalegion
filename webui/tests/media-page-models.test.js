@@ -217,6 +217,42 @@ check('isAudioFormat: что можно слушать в <audio>', function () 
     });
 });
 
+check('R909: черновик формы Media сохраняется и восстанавливается', function () {
+    const prevUI = global.UIState;
+    const prevGet = global.document.getElementById;
+    const saved = {};
+    const els = {};
+    ['mediaBackendSelect', 'mediaModel', 'mediaFormat', 'mediaSteps', 'mediaPrompt'].forEach(function (id) {
+        els[id] = { value: '' };
+    });
+    global.UIState = {
+        getJSON: function (key, def) { return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : def; },
+        setJSON: function (key, value) { saved[key] = JSON.parse(JSON.stringify(value)); },
+        remove: function (key) { delete saved[key]; }
+    };
+    global.document.getElementById = function (id) { return els[id] || null; };
+    try {
+        els.mediaBackendSelect.value = 'mediaworker';
+        els.mediaModel.value = 'ace-step-1.5/acestep-v15-turbo';
+        els.mediaFormat.value = 'flac';
+        els.mediaSteps.value = '8';
+        els.mediaPrompt.value = 'lo-fi jazz';
+        MediaPage._draft.saveMediaDraft();
+        const key = 'media.formDraft';
+        assert.ok(saved[key], 'черновик Media не записан');
+        assert.strictEqual(saved[key].mediaModel, 'ace-step-1.5/acestep-v15-turbo');
+        assert.strictEqual(saved[key].mediaPrompt, 'lo-fi jazz');
+        els.mediaPrompt.value = '';
+        els.mediaSteps.value = '';
+        assert.strictEqual(MediaPage._draft.restoreMediaDraft(), true);
+        assert.strictEqual(els.mediaPrompt.value, 'lo-fi jazz', 'промпт не восстановлен');
+        assert.strictEqual(els.mediaSteps.value, '8', 'шаги не восстановлены');
+    } finally {
+        global.UIState = prevUI;
+        global.document.getElementById = prevGet;
+    }
+});
+
 console.log('\nOK: ' + passed + ' проверок (media-page-models)');
 if (failures.length) {
     console.error('ПАДЕНИЯ:\n  ' + failures.join('\n  '));

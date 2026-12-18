@@ -873,6 +873,15 @@ const backendList = {
             'нет сохранения/очистки черновика ролей');
     });
 
+    check('R909: черновик выбора мастера/доноров сохраняется в UIState', function () {
+        assert.ok(MODULE_SRC.indexOf("getJSON('backendMerge.bindDraft'") >= 0,
+            'черновик связки не читается из UIState');
+        assert.ok(MODULE_SRC.indexOf("setJSON('backendMerge.bindDraft'") >= 0,
+            'черновик связки не сохраняется в UIState');
+        assert.ok(MODULE_SRC.indexOf('persistBindDraftR909()') > 0,
+            'нет сохранения черновика связки');
+    });
+
     // --- итог -------------------------------------------------------------
 
     console.log('\n' + passed + ' passed, ' + failures.length + ' failed');

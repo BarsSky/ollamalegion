@@ -73,6 +73,49 @@
         } catch (e) { /* UI-состояние не критично */ }
     }
 
+    // R909: черновик карточки «мастер → доноры»: выбранный мастер и отмеченные
+    // доноры. После F5 оператор продолжает начатый выбор, а не начинает заново.
+    function initialBindDraftR909() {
+        try {
+            if (globalThis.UIState && typeof globalThis.UIState.getJSON === 'function') {
+                var d = globalThis.UIState.getJSON('backendMerge.bindDraft', null);
+                if (d && typeof d === 'object' && !Array.isArray(d)) {
+                    var sel = {};
+                    if (d.sel && typeof d.sel === 'object' && !Array.isArray(d.sel)) {
+                        Object.keys(d.sel).forEach(function (k) {
+                            if (d.sel[k] === true) sel[k] = true;
+                        });
+                    }
+                    return {
+                        masterId: typeof d.masterId === 'string' ? d.masterId : '',
+                        sel: sel,
+                        selMaster: typeof d.selMaster === 'string' ? d.selMaster : ''
+                    };
+                }
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return { masterId: '', sel: {}, selMaster: '' };
+    }
+
+    function persistBindDraftR909() {
+        try {
+            if (!globalThis.UIState) return;
+            var st = state;
+            var has = !!(st.bindMasterId || Object.keys(st.bindSel || {}).length || st.bindSelMaster);
+            if (has && typeof globalThis.UIState.setJSON === 'function') {
+                globalThis.UIState.setJSON('backendMerge.bindDraft', {
+                    masterId: String(st.bindMasterId || ''),
+                    sel: st.bindSel || {},
+                    selMaster: String(st.bindSelMaster || '')
+                });
+            } else if (!has && typeof globalThis.UIState.remove === 'function') {
+                globalThis.UIState.remove('backendMerge.bindDraft');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    var initialBindDraft = initialBindDraftR909();
+
     var state = {
         advancedOpen: initialAdvancedOpenR909(),
         lang: 'ru',
@@ -128,9 +171,9 @@
         // bindResult    — ответ применения (что получилось на самом деле);
         // bindStatusAt  — когда снят статус узлов (снимок статуса на экране).
         bindings: {},
-        bindMasterId: '',
-        bindSel: {},
-        bindSelMaster: '',
+        bindMasterId: initialBindDraft.masterId,
+        bindSel: initialBindDraft.sel,
+        bindSelMaster: initialBindDraft.selMaster,
         bindPlan: null,
         bindPlanDirty: false,
         bindConfirm: false,
@@ -443,6 +486,7 @@
         list.forEach(function (id) { sel[id] = true; });
         st.bindSel = sel;
         st.bindSelMaster = String(masterId || '');
+        persistBindDraftR909();
     }
 
     // syncBindMasterR862 — привести выбор мастера и набор доноров к данным сервера.
@@ -454,6 +498,7 @@
         var master = effectiveMasterId(st);
         if (String(st.bindMasterId || '') !== master) { st.bindMasterId = master; }
         if (String(st.bindSelMaster || '') !== master) { rebuildBindSel(st, master); }
+        persistBindDraftR909();
         return master;
     }
 
@@ -1103,6 +1148,7 @@
         if (donorId && !t.id) {
             if (t.checked) { state.bindSel[String(donorId)] = true; }
             else { delete state.bindSel[String(donorId)]; }
+            persistBindDraftR909();
             markBindPlanStaleR862();
             render();
         }

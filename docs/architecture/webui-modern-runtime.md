@@ -148,8 +148,9 @@ remaining pages where the complaint reproduces literally.
   show-unhealthy filter, the expanded backend-merge advanced block, unapplied
   hot-settings drafts, the sessions search, the main settings-form draft
   (fields read by `saveSettings`, cleared on save/reset) and the Reference
-  tab/search/model filter and the backend-merge role draft. Other tabs, filters
-  and form drafts still need to move to this layer.
+  tab/search/model filter, the backend-merge role draft and the binding
+  master/donor draft. Other tabs, filters and form drafts still need to move to
+  this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

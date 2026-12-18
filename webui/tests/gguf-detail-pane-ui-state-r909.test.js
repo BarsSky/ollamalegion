@@ -12,12 +12,13 @@ const DETAIL_MODULE = path.join(ROOT, 'webui', 'js', 'modules', 'gguf-renderer-d
 
 global.window = global;
 
-function loadState(saved, showUnhealthy) {
+function loadState(saved, showUnhealthy, hfQuery) {
     global.GgufModule = {};
     global.UIState = {
         getString(key, fallback) {
             if (key === 'gguf.detailPane') return saved;
             if (key === 'gguf.showUnhealthy') return showUnhealthy || fallback;
+            if (key === 'gguf.hfQuery') return hfQuery || fallback;
             return fallback;
         },
         setString() {},
@@ -63,6 +64,14 @@ check('фильтр «показывать нерабочие бэкенды» �
     const src = fs.readFileSync(DETAIL_MODULE, 'utf8');
     assert.ok(src.indexOf("setString('gguf.showUnhealthy'") > 0,
         'обработчик чекбокса не сохраняет gguf.showUnhealthy');
+});
+
+check('поисковый запрос HF восстанавливается из UIState и сохраняется', () => {
+    const state = loadState('hf', '0', 'qwen3.8');
+    assert.strictEqual(state.hfSearchQuery, 'qwen3.8');
+    const src = fs.readFileSync(DETAIL_MODULE, 'utf8');
+    assert.ok(src.indexOf("setString('gguf.hfQuery'") > 0,
+        'обработчики HF-поиска не сохраняют gguf.hfQuery');
 });
 
 console.log('\ngguf detail-pane UI state R909: ' + passed + ' passed');

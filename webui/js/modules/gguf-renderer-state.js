@@ -76,6 +76,16 @@
         return false;
     }
 
+    // R909: поисковый запрос HuggingFace в панели деталей — UI-состояние.
+    function initialHfQueryR909() {
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function') {
+                return String(window.UIState.getString('gguf.hfQuery', '') || '');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return '';
+    }
+
     // ---- State ----
     M.state = {
         registeredBackends: [],
@@ -139,7 +149,7 @@
         // Array of {filename, size, modified, path}
         orphanDownloads: [],
         // HF search within the detail view
-        hfSearchQuery: '',
+        hfSearchQuery: initialHfQueryR909(),
         hfSearchResults: [],
         hfSearchSelected: null,
         hfModelFiles: [],

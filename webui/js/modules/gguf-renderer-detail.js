@@ -23,6 +23,15 @@
 
     const M = (window.GgufModule = window.GgufModule || {});
 
+    // R909: поисковый запрос HF переживает F5 через общий UIState.
+    function saveHfQueryR909(q) {
+        try {
+            if (window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString('gguf.hfQuery', String(q || ''));
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
     // ---- Delegated detail panel click handler ----
 
     M.onDetailPanelClick = function(e) {
@@ -320,6 +329,7 @@
             if (inputEl) {
                 inputEl.value = q;
                 state.hfSearchQuery = q;
+                saveHfQueryR909(q);
                 if (typeof M.refreshDetail === 'function') M.refreshDetail();
                 if (typeof M.doHfSearch === 'function') M.doHfSearch();
             }
@@ -331,6 +341,7 @@
             var dInputEl = document.getElementById('ggufHfDetailSearch');
             if (dInputEl) dInputEl.value = dq;
             state.hfSearchQuery = dq;
+            saveHfQueryR909(dq);
             if (typeof M.refreshDetail === 'function') M.refreshDetail();
             if (dq.indexOf('/') >= 0 && typeof M.viewHfFiles === 'function') {
                 M.viewHfFiles({ id: dq });
@@ -364,7 +375,10 @@
         var hfBtn = e.target.closest('#ggufHfDetailSearchBtn');
         if (hfBtn) {
             var inp = document.getElementById('ggufHfDetailSearch');
-            if (inp && M.state) M.state.hfSearchQuery = inp.value;
+            if (inp && M.state) {
+                M.state.hfSearchQuery = inp.value;
+                saveHfQueryR909(inp.value);
+            }
             if (typeof M.doHfSearch === 'function') M.doHfSearch();
             return;
         }
@@ -392,6 +406,7 @@
         if (!state) return;
         // Только синхронизация value → state. Никаких API-вызовов.
         state.hfSearchQuery = input.value;
+        saveHfQueryR909(input.value);
         // Если пользователь стирает поле до <2 chars — очищаем результаты.
         var q = input.value.trim();
         if (q.length < 2 && state.hfSearchResults && state.hfSearchResults.length) {
@@ -407,6 +422,7 @@
         if (!input || input.id !== 'ggufHfDetailSearch') return;
         var state = M.state;
         if (state) state.hfSearchQuery = input.value;
+        saveHfQueryR909(input.value);
         var q = input.value.trim();
         if (q.length >= 2 && q.indexOf('/') >= 0) {
             if (typeof M.viewHfFiles === 'function') M.viewHfFiles({ id: q });

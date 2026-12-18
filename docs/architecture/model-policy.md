@@ -278,6 +278,15 @@ OpenAI root). Current state is read from `GET /api/v1/cppworker/config/runtime`
   entry and `X-LB-Owner-Shape: ignored_current_unavailable`, and the inference
   request proceeds as before.
 
+**Monitor adapter.** `POST /api/v1/model-ownership` with `action=shape`,
+`backendId`, `model` and `options` (the same fields as Ollama `options.*`) applies
+the current owner's shape through `ApplyOwnerShapeFromMonitorR910`. The adapter
+substitutes the owner into the chat context and calls the same
+`applyOwnerShapeParamsR910`, so the owner-only rule, `owner_shape_busy`, diff,
+synchronous reload and `X-LB-Owner-Shape` remain single-source. Without an owner
+the API returns 409 `no_owner`; without `options`, 400. Monitor shape editing in
+the UI is not present yet: an interactive form/button is a separate step.
+
 ### 5.6. Someone else's window: a new copy instead of reload
 
 **Map case: "The window belongs to another chat: a new copy instead of reload" (`owner-window`).**
@@ -485,9 +494,11 @@ remains `backend`.
   a structured 503, and the legacy/reactive paths return a structured conflict.
   Automatic parameter selection for a particular free-slot copy still does not
   exist.
-- The shape change has no dedicated API endpoint and works through a regular
-  inference request; for `flash_attn`/`use_mmap`/`advanced` the worker must report
-  the current state (runtime config and `/api/models`).
+- The shape change works through a regular inference request or through
+  `POST /api/v1/model-ownership` with `action=shape`; there is no dedicated shape
+  endpoint, and Monitor still has no interactive shape form. For
+  `flash_attn`/`use_mmap`/`advanced` the worker must report the current state
+  (runtime config and `/api/models`).
 - The 19 advanced fields and `placementPolicy` still fall back to worker
   config/env when neither a profile nor the request provides them; the basic
   `batch/GPU/flash/mmap/KV` fields now receive compiled balancer built-ins.

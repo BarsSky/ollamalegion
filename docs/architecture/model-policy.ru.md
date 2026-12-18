@@ -276,6 +276,15 @@ gpu_layers), а `advanced` — из метрик `/api/models` (поллер с�
   заголовком `X-LB-Owner-Shape: ignored_current_unavailable`, а inference-запрос
   обслуживается как раньше.
 
+**Monitor-адаптер.** `POST /api/v1/model-ownership` с `action=shape`,
+`backendId`, `model` и `options` (те же поля, что в Ollama `options.*`) применяет
+shape текущего владельца через `ApplyOwnerShapeFromMonitorR910`. Адаптер
+подставляет владельца в chat-контекст и вызывает тот же
+`applyOwnerShapeParamsR910`, поэтому owner-only правило, `owner_shape_busy`,
+diff, sync reload и `X-LB-Owner-Shape` остаются едиными. Без владельца API
+отвечает 409 `no_owner`; без `options` — 400. Мониторное shape-редактирование в
+UI пока отсутствует: интерактивная форма/кнопка — отдельный шаг.
+
 ### 5.6. Чужое окно: новая копия вместо reload
 
 **Случай карты: «Окно принадлежит другому чату: новая копия вместо reload» (`owner-window`).**
@@ -483,9 +492,11 @@ identity чата сохраняется позже. Это идентифика
   primary-путь поднимает новую копию или возвращает структурированный 503,
   legacy/reactive возвращают структурированный конфликт. Автоматического
   подбора параметров под конкретную свободную копию по-прежнему нет.
-- Shape-изменение не создаёт отдельного API-эндпоинта и работает через обычный
-  inference-запрос; для `flash_attn`/`use_mmap`/`advanced` текущее состояние
-  должно быть известно воркеру (runtime config и `/api/models`).
+- Shape-изменение работает через обычный inference-запрос или через
+  `POST /api/v1/model-ownership` с `action=shape`; отдельного shape-эндпоинта нет,
+  а интерактивной формы shape в Monitor пока нет. Для
+  `flash_attn`/`use_mmap`/`advanced` текущее состояние должно быть известно
+  воркеру (runtime config и `/api/models`).
 - 19 advanced-полей и `placementPolicy` без профиля/запроса по-прежнему
   определяются worker-конфигом/env; базовые `batch/GPU/flash/mmap/KV` теперь
   получают скомпилированные встроенные дефолты балансера.

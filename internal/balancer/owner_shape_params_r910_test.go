@@ -149,6 +149,66 @@ func ownerShapeRequestR910(t *testing.T, chatKey, body, sessionID string) *http.
 // TestR910_OwnerShapeAppliesDiffAndReloadsOnce — владелец меняет batch/flash/
 // mmap/advanced; в reload уходит только отличие, advanced склеивается с текущим,
 // parallel/окно не отправляются, а повторный тот же запрос reload не повторяет.
+// TestR910_OwnerShapeFromMonitorUsesOwnerContext — Monitor-API передаёт shape
+// от имени текущего владельца, не требуя inference-запроса с его chat-скоупом.
+// Правила (reload, diff, повтор без изменений) остаются теми же, что у
+// inference-пути; второй одинаковый вызов reload не повторяет.
+func TestR910_OwnerShapeFromMonitorUsesOwnerContext(t *testing.T) {
+	state := newOwnerShapeServerR910()
+	srv := httptest.NewServer(state)
+	defer srv.Close()
+	p := newOwnerShapeProxyR910(t, srv)
+	const chatKey = "chat:owner-monitor-shape"
+	p.claimModelOwnershipR910("b1", "m", ChatIdentityR910{ID: "chat-1", Key: chatKey, Source: "test"})
+
+	body := []byte(`{"options":{"num_batch":1024,"flash_attn":1,"use_mmap":false}}`)
+	// В запросе API нет chatScope/chat identity: adapter обязан подставить
+	// владельца сам, иначе hook отклонит изменение как не-owner.
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/model-ownership", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+	if p.ApplyOwnerShapeFromMonitorR910(w, r, "b1", "m", body) {
+		t.Fatalf("monitor shape was refused: %d %s", w.Code, w.Body.String())
+	}
+	state.mu.Lock()
+	reloads := state.reloads
+	last := state.lastBody
+	state.mu.Unlock()
+	if reloads != 1 {
+		t.Fatalf("reloads = %d, want 1", reloads)
+	}
+	if last["batchSize"] != float64(1024) || last["flashAttn"] != float64(1) || last["useMmap"] != false {
+		t.Fatalf("reload payload missing shape changes: %v", last)
+	}
+
+	// Тот же набор полей ещё раз: владельцу уже применено, reload не нужен.
+	w = httptest.NewRecorder()
+	if p.ApplyOwnerShapeFromMonitorR910(w, r, "b1", "m", body) {
+		t.Fatalf("repeat monitor shape was refused: %d %s", w.Code, w.Body.String())
+	}
+	state.mu.Lock()
+	reloads = state.reloads
+	state.mu.Unlock()
+	if reloads != 1 {
+		t.Fatalf("reloads after repeat = %d, want 1", reloads)
+	}
+
+	// Без владельца adapter ничего не применяет (API до вызова отвечает 409).
+	p.ReleaseModelOwnershipR910("b1", "m")
+	w = httptest.NewRecorder()
+	if p.ApplyOwnerShapeFromMonitorR910(w, r, "b1", "m", body) {
+		t.Fatalf("monitor shape without owner wrote a refusal: %d %s", w.Code, w.Body.String())
+	}
+	if w.Code != http.StatusOK || w.Body.Len() != 0 {
+		t.Fatalf("monitor shape without owner touched response: %d %s", w.Code, w.Body.String())
+	}
+	state.mu.Lock()
+	reloads = state.reloads
+	state.mu.Unlock()
+	if reloads != 1 {
+		t.Fatalf("ownerless monitor shape reloaded: %d, want 1", reloads)
+	}
+}
+
 func TestR910_OwnerShapeAppliesDiffAndReloadsOnce(t *testing.T) {
 	state := newOwnerShapeServerR910()
 	srv := httptest.NewServer(state)

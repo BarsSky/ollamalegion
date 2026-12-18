@@ -132,4 +132,17 @@ func TestR910ModelOwnershipAPIValidation(t *testing.T) {
 	if _, ok := srv.proxy.ModelOwnershipR910("llama_mock", "m"); ok {
 		t.Fatal("failed assignment left an ownership record")
 	}
+
+	// shape без options — 400; shape без владельца — 409 no_owner (владельца
+	// сначала назначают через assign/manual, затем меняют параметры).
+	rec = postModelOwnershipR910(t, srv,
+		`{"action":"shape","backendId":"llama_mock","model":"m"}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "missing options") {
+		t.Fatalf("shape without options = %d %s, want 400 missing options", rec.Code, rec.Body.String())
+	}
+	rec = postModelOwnershipR910(t, srv,
+		`{"action":"shape","backendId":"llama_mock","model":"m","options":{"num_batch":1024}}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "no_owner") {
+		t.Fatalf("shape without owner = %d %s, want 409 no_owner", rec.Code, rec.Body.String())
+	}
 }

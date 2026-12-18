@@ -423,6 +423,40 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 	return false
 }
 
+// ApplyOwnerShapeFromMonitorR910 — R910: адаптер Monitor-API для shape-полей
+// текущего владельца копии. Он не дублирует правила: подставляет владельца в
+// chat-контекст запроса и вызывает тот же applyOwnerShapeParamsR910, что и
+// inference-путь (owner-busy, diff, sync reload, X-LB-Owner-Shape). Поэтому
+// оператор меняет shape от имени владельца, но не обходит его ограничения.
+//
+// Возвращает true, если hook уже записал отказ/ошибку в w (вызывающий не должен
+// писать ответ повторно). false — hook вернулся штатно (изменение применено или
+// менять нечего).
+func (p *Proxy) ApplyOwnerShapeFromMonitorR910(
+	w http.ResponseWriter, r *http.Request,
+	backendID, modelName string, body []byte,
+) bool {
+	if p == nil || r == nil || backendID == "" || modelName == "" {
+		return false
+	}
+	owner, ok := p.ModelOwnershipR910(backendID, modelName)
+	if !ok || owner.ChatKey == "" {
+		return false
+	}
+	req := withChatScopeR910(r)
+	if req == nil {
+		return false
+	}
+	setChatIdentityInContextR910(req.Context(), ChatIdentityR910{
+		ID:           owner.ChatID,
+		Key:          owner.ChatKey,
+		Source:       owner.ChatSource,
+		ClientKey:    owner.ClientKey,
+		ClientSource: owner.ClientSource,
+	})
+	return p.applyOwnerShapeParamsR910(w, req, backendID, modelName, "", body)
+}
+
 // updateOwnerShapeMetricsR910 — обновить кэш загруженной модели по ответу
 // worker /api/models/reload. Без этого повторный запрос того же владельца до
 // очередного poll видел бы старые параметры и запускал reload снова.

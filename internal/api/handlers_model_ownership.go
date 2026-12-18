@@ -6,7 +6,9 @@
 // оператору две явные операции монитора:
 //
 //	assign  — назначить владельцем ЧАТА, который уже активен на этой копии;
-//	release — снять владельца (копия остаётся загруженной, но без владельца).
+//	release — снять владельца (копия остаётся загруженной, но без владельца);
+//	shape   — применить shape-поля текущего владельца через его же путь
+//	          (owner_shape_busy / reload / X-LB-Owner-Shape).
 //
 // Назначение принимает только ChatKey активной сессии backend+model: иначе
 // можно записать ключ, который никогда не совпадёт с запросами и будет
@@ -29,6 +31,8 @@ type modelOwnershipRequest struct {
 	BackendID string `json:"backendId"`
 	Model     string `json:"model"`
 	ChatKey   string `json:"chatKey,omitempty"`
+	// Options — load-поля для action=shape (как в inference-запросе владельца).
+	Options json.RawMessage `json:"options,omitempty"`
 }
 
 // activeOwnershipChatR910 ищет активную сессию чата на конкретной копии и
@@ -60,6 +64,7 @@ func activeOwnershipChatR910(
 //
 //	{"action":"assign","backendId":"A10-126","model":"qwen","chatKey":"conv:..."}
 //	{"action":"release","backendId":"A10-126","model":"qwen"}
+//	{"action":"shape","backendId":"A10-126","model":"qwen","options":{"num_batch":1024}}
 //
 // Ручка защищена AuthMiddleware и предназначена для Monitor; тексты промптов
 // и секреты в ответ/лог не попадают.
@@ -150,10 +155,45 @@ func (s *Server) handleModelOwnership(w http.ResponseWriter, r *http.Request) {
 			"released":  released,
 		})
 
+	case "shape":
+		if len(req.Options) == 0 || string(req.Options) == "null" {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{
+				"error":   "missing options",
+				"message": "shape requires load fields in options (e.g. num_batch, num_gpu, kv_cache_type, flash_attn, use_mmap, advanced)",
+			})
+			return
+		}
+		if _, ok := s.proxy.ModelOwnershipR910(backendID, modelName); !ok {
+			s.writeJSON(w, http.StatusConflict, map[string]string{
+				"error":   "no_owner",
+				"message": "model has no owner; assign an owner before changing shape",
+			})
+			return
+		}
+		// shape-путь синхронный: reload может идти минуты. Снимаем серверный
+		// WriteTimeout, иначе успешный ответ оборвётся на 60 с.
+		extendWriteDeadline(w)
+		shapeBody := append([]byte(`{"options":`), req.Options...)
+		shapeBody = append(shapeBody, '}')
+		handled := s.proxy.ApplyOwnerShapeFromMonitorR910(w, r, backendID, modelName, shapeBody)
+		if handled {
+			return
+		}
+		if lg := logger.Get(); lg != nil {
+			lg.Infow("R910: owner shape request handled from Monitor",
+				"backend", backendID, "model", modelName)
+		}
+		s.writeJSON(w, http.StatusOK, map[string]interface{}{
+			"status":    "ok",
+			"action":    "shape",
+			"backendId": backendID,
+			"model":     modelName,
+		})
+
 	default:
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error":   "invalid action",
-			"message": "supported actions: assign, release",
+			"message": "supported actions: assign, release, shape",
 		})
 	}
 }

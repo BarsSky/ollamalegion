@@ -105,6 +105,7 @@
                 }
             }
             restoreReferenceEditorDraftsR909();
+            restoreReferenceTplDraftR909();
             var search = byId('referenceSearch');
             if (search && state.filter.search) search.value = state.filter.search;
         } catch (e) { /* UI-состояние не критично */ }
@@ -141,6 +142,30 @@
         if (validReferenceEditorDraftR909(ed)) state.editor = ed;
         var tpl = window.UIState.getJSON('reference.tplEditorDraft', null);
         if (validReferenceTplEditorDraftR909(tpl)) state.tplEditor = tpl;
+    }
+
+    // R909: выбранный шаблон и применённые к нему модель/бэкенд/режим также
+    // переживают F5; это форма применения, а не данные справочника.
+    function saveReferenceTplDraftR909() {
+        try {
+            if (!window.UIState || typeof window.UIState.setJSON !== 'function') return;
+            window.UIState.setJSON('reference.tplDraft', {
+                id: String(state.tpl.id || ''),
+                model: String(state.tpl.model || ''),
+                backendId: String(state.tpl.backendId || ''),
+                mode: String(state.tpl.mode || 'profile+reload')
+            });
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function restoreReferenceTplDraftR909() {
+        if (!window.UIState || typeof window.UIState.getJSON !== 'function') return;
+        var d = window.UIState.getJSON('reference.tplDraft', null);
+        if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+        if (typeof d.id === 'string') state.tpl.id = d.id;
+        if (typeof d.model === 'string') state.tpl.model = d.model;
+        if (typeof d.backendId === 'string') state.tpl.backendId = d.backendId;
+        if (typeof d.mode === 'string') state.tpl.mode = d.mode;
     }
 
     var t = helpers.t;
@@ -825,6 +850,7 @@
             state.tpl.id = templateId;
             state.tpl.preview = null;
             state.tpl.error = null;
+            saveReferenceTplDraftR909();
             showStatus('ok', t('reference.to_template.created', 'Шаблон «{value}» создан из записи', { value: templateId }));
             return load();
         }).catch(function (err) {
@@ -863,6 +889,7 @@
                 }).catch(function () { /* подсказка не критична: шаблон уже показан */ });
             }
         }
+        saveReferenceTplDraftR909();
         renderTemplateList();
     }
 
@@ -1092,6 +1119,7 @@
                 state.tpl.id = '';
                 state.tpl.preview = null;
                 state.tpl.error = null;
+                saveReferenceTplDraftR909();
             }
             renderAll();
             return results;
@@ -1264,7 +1292,10 @@
         if (typeof window.confirm === 'function' && !window.confirm(ask)) return Promise.resolve(false);
         return wrapper.remove('templates', String(id)).then(function () {
             if (state.tplEditor && String(state.tplEditor.id) === String(id)) closeTplEditor();
-            if (String(state.tpl.id) === String(id)) state.tpl.id = '';
+            if (String(state.tpl.id) === String(id)) {
+                state.tpl.id = '';
+                saveReferenceTplDraftR909();
+            }
             showStatus('ok', t('reference.tpl_editor.deleted', 'Шаблон «{value}» удалён', { value: id }));
             return load();
         }).catch(function (err) {
@@ -1530,6 +1561,7 @@
             } else if (tplField === 'mode') {
                 state.tpl.mode = String(target.value || 'profile+reload');
             }
+            saveReferenceTplDraftR909();
             renderTemplateList();
             return;
         }

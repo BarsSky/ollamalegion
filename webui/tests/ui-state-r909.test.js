@@ -127,6 +127,8 @@ check('UIState: черновики редакторов «Справки и ша
     assert.ok(ref.indexOf("'reference.tplEditorDraft'") > 0, 'нет черновика редактора шаблона');
     assert.ok(ref.indexOf('saveReferenceEditorDraftsR909()') > 0, 'черновики не сохраняются');
     assert.ok(ref.indexOf('restoreReferenceEditorDraftsR909()') > 0, 'черновики не восстанавливаются');
+    assert.ok(ref.indexOf("'reference.tplDraft'") > 0, 'нет черновика выбранного шаблона/режима');
+    assert.ok(ref.indexOf('saveReferenceTplDraftR909()') > 0, 'выбор шаблона не сохраняется');
 });
 
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {

@@ -85,6 +85,102 @@
     // нельзя применять поверх уже показанных данных.
     var lastClusterSnapshotRevisionR909 = 0;
 
+    // R909 stage 3/4: черновики основной формы настроек. Сохраняем только поля,
+    // которые реально читает saveSettings (не пароли, не таблицу лимитов
+    // бэкендов и не редакторы других страниц). При F5 значения возвращаются
+    // поверх серверных как «правка оператора», поэтому SafeForm/FormDirty не
+    // дают автообновлению их перетереть; успешное сохранение/сброс очищает.
+    var SETTINGS_DRAFT_IDS = [
+        'useEnhancedScoring', 'modelAffinity', 'sessionStickiness', 'predictionFiltering',
+        'gpuMaxUsage', 'vramMaxUsage', 'cpuMaxUsage', 'ramMaxUsage', 'minFreeDisk', 'gpuMaxTemp',
+        'modelReplicationMinInstances', 'modelReplicationMaxInstances', 'modelReplicationIdleUnload',
+        'rpcCoordinatorURL', 'rpcCoordinatorWorkerPort', 'rpcCoordinatorProtocol',
+        'virtualModelsCoordMode', 'distInferenceGrpcPort',
+        'gpuLayers', 'ctxSize', 'batchSize', 'flashAttnType', 'nThreads',
+        'flashAttn', 'numa', 'useMmap', 'useMlock', 'gpuStrategy', 'tensorSplit',
+        'splitMode', 'mainGpu', 'rpcBackend', 'autoGpuDistribution', 'noMemoryMap',
+        'kvCacheType', 'noKvOffload', 'ropeFreqBase', 'ropeFreqScale', 'ropeScalingType',
+        'ropeScalingFactor', 'yarnExtFactor', 'yarnAttnFactor', 'yarnBetaFast', 'yarnBetaSlow',
+        'rmsNormEps', 'idleUnloadMinutes', 'enableMetrics', 'metricsRetention',
+        'enableReasoning', 'reasoningBudget'
+    ];
+    var settingsDraftRestoredR909 = false;
+    var settingsDraftEventsBoundR909 = false;
+
+    function settingsDraftValueR909(el) {
+        if (!el) return '';
+        if (el.type === 'checkbox' || el.type === 'radio') return el.checked === true;
+        return String(el.value === undefined || el.value === null ? '' : el.value);
+    }
+
+    function readSettingsFormDraftR909() {
+        try {
+            if (window.UIState && typeof window.UIState.getJSON === 'function') {
+                var d = window.UIState.getJSON('settings.formDraft', null);
+                if (d && typeof d === 'object' && !Array.isArray(d)) return d;
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return null;
+    }
+
+    function clearSettingsFormDraftR909() {
+        try {
+            if (window.UIState && typeof window.UIState.remove === 'function') {
+                window.UIState.remove('settings.formDraft');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function onSettingsDraftEventR909(event) {
+        var el = event && event.target;
+        if (!el || !el.id || SETTINGS_DRAFT_IDS.indexOf(el.id) === -1) return;
+        var draft = readSettingsFormDraftR909() || {};
+        draft[el.id] = settingsDraftValueR909(el);
+        try {
+            if (window.UIState && typeof window.UIState.setJSON === 'function') {
+                window.UIState.setJSON('settings.formDraft', draft);
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function bindSettingsDraftEventsR909() {
+        if (settingsDraftEventsBoundR909 || typeof document === 'undefined') return;
+        settingsDraftEventsBoundR909 = true;
+        document.addEventListener('input', onSettingsDraftEventR909, true);
+        document.addEventListener('change', onSettingsDraftEventR909, true);
+    }
+
+    function restoreSettingsFormDraftOnceR909() {
+        if (settingsDraftRestoredR909) return;
+        settingsDraftRestoredR909 = true;
+        bindSettingsDraftEventsR909();
+        var draft = readSettingsFormDraftR909();
+        if (!draft) return;
+        Object.keys(draft).forEach(function (id) {
+            if (SETTINGS_DRAFT_IDS.indexOf(id) === -1) return;
+            var el = document.getElementById(id);
+            if (!el) return;
+            var serverValue = settingsDraftValueR909(el);
+            var draftValue = draft[id];
+            if (String(serverValue) === String(draftValue)) return;
+            // База остаётся серверной: SafeForm будет считать поле изменённым
+            // оператором и не даст автообновлению перетереть черновик.
+            if (window.SafeForm && typeof window.SafeForm.markBase === 'function') {
+                window.SafeForm.markBase(el, serverValue);
+            }
+            if (el.type === 'checkbox' || el.type === 'radio') {
+                el.checked = draftValue === true;
+            } else {
+                el.value = String(draftValue);
+            }
+            if (window.FormDirty && typeof window.FormDirty.noteEdit === 'function') {
+                window.FormDirty.noteEdit(el);
+            }
+        });
+    }
+
+    bindSettingsDraftEventsR909();
+
     function i18nT(key, vars, fallback) {
         var out = fallback || key;
         try {
@@ -611,6 +707,9 @@
         if (!confirmed) return;
 
         Api.resetConfig().then(function (result) {
+            // R909: сброс настроек не должен возвращать старый черновик формы
+            // после перезагрузки страницы.
+            clearSettingsFormDraftR909();
             showToast(
                 (window.I18N ? I18N.t('settings.reset_success') : 'Настройки сброшены. Страница будет перезагружена.'),
                 'success'
@@ -643,6 +742,7 @@
         // Сначала пытаемся загрузить с сервера. Если не получилось — fallback в localStorage.
         Api.config().then(function (serverConfig) {
             applyServerConfig(serverConfig);
+            restoreSettingsFormDraftOnceR909();
             // Запоминаем время последней синхронизации
             localStorage.setItem('ollamalegion_last_sync', Date.now().toString());
         }).catch(function (err) {
@@ -653,6 +753,7 @@
                 try {
                     var config = JSON.parse(saved);
                     applyLocalConfig(config);
+                    restoreSettingsFormDraftOnceR909();
                 } catch (e) {
                     console.error('Failed to parse localStorage config', e);
                 }
@@ -1265,6 +1366,8 @@
             // R757: то же для порога температуры GPU — сравнение «узел выше
             // порога» должно пересчитаться сразу после сохранения.
             refreshGpuTempHint();
+            // R909: сервер принял значения — черновик формы больше не нужен.
+            clearSettingsFormDraftR909();
             if (!silent) showToast(window.I18N ? I18N.t('settings.saved') : 'Settings saved', 'success');
         }).catch(function (err) {
             if (!silent) showToast((window.I18N ? I18N.t('common.error') : 'Error') + ': ' + (err.message || err), 'error');

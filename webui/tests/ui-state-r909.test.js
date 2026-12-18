@@ -92,6 +92,18 @@ check('UIState: поиск сессий сохраняется и пережив
         'после render поиск сессий не применяется повторно');
 });
 
+check('UIState: черновик основной формы настроек сохраняется и сбрасывается', () => {
+    const settings = read('webui/js/modules/app-settings.js');
+    assert.ok(settings.indexOf("getJSON('settings.formDraft'") > 0, 'черновик не читается');
+    assert.ok(settings.indexOf("setJSON('settings.formDraft'") > 0, 'ввод не сохраняется');
+    assert.ok(settings.indexOf('restoreSettingsFormDraftOnceR909()') > 0,
+        'черновик не восстанавливается после загрузки конфигурации');
+    assert.ok(settings.indexOf('clearSettingsFormDraftR909()') > 0,
+        'черновик не очищается после сохранения/сброса');
+    assert.ok(settings.indexOf("'gpuMaxTemp'") > 0 && settings.indexOf("'userNewName'") === -1,
+        'в черновик должны попадать только поля saveSettings, без формы пользователей');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

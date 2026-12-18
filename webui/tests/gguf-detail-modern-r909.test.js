@@ -111,8 +111,39 @@ assert.deepStrictEqual(reexport.sections.map(function (s) { return s.key; }), ['
 assert.ok(reexport.sections[0].html.indexOf('id="ggufReexportHost"') !== -1,
     'Re-export host id missing');
 
-// Unmigrated panes must stay on the legacy path (and keep their form guard).
+// Models: every disk model becomes a keyed card with a stable params host.
 M.state.detailPane = 'models';
-assert.strictEqual(M.renderDetailModernData(), null, 'models pane must not get a modern payload');
+M.state.localModels = [{
+    name: 'gemma-test.gguf', filename: 'gemma-test.gguf', path: '/models/gemma-test.gguf',
+    size: 1234, quantization: 'Q4_K_M',
+}];
+M.state.loadedModels = [];
+const modelsPayload = M.renderDetailModernData();
+assert.ok(modelsPayload && modelsPayload.pane === 'models', 'models modern payload missing');
+assert.strictEqual(modelsPayload.backendId, 'cppworker-gpu');
+assert.strictEqual(modelsPayload.cards.length, 1);
+const card = modelsPayload.cards[0];
+assert.ok(card.key.indexOf('gemma-test.gguf') === 0, 'model card key missing');
+assert.ok(card.infoHtml.indexOf('gemma-test.gguf') !== -1, 'model card info missing');
+assert.ok(card.actionsHtml.indexOf('gguf-load-btn') !== -1, 'model load button missing');
+assert.ok(card.summaryHtml.indexOf('gguf.mp_open_for_model') === -1, 'summary should carry translated text');
+assert.ok(card.editorHtml.indexOf('gguf-mp-editor') !== -1, 'model params editor missing in card payload');
+const legacyModelsHtml = M.renderModelsPane();
+assert.ok(legacyModelsHtml.indexOf('gguf-local-card') !== -1, 'legacy card markup missing');
+assert.strictEqual(legacyModelsHtml.indexOf('gguf-mp-editor') !== -1, true, 'legacy card lost params editor');
+
+// Empty disk list: keyed shell still gets an explicit empty state + inventory note.
+M.state.localModels = [];
+M.state.diskInventory = { 'cppworker-gpu': { count: 0, dirError: 'no mount' } };
+const emptyModels = M.renderDetailModernData();
+assert.ok(emptyModels && emptyModels.pane === 'models', 'empty models payload missing');
+assert.strictEqual(emptyModels.cards.length, 0);
+assert.ok(emptyModels.emptyHtml.indexOf('gguf-empty-state') !== -1, 'empty state missing');
+assert.ok(emptyModels.noteHtml.indexOf('gguf-inventory-note') !== -1, 'inventory note missing');
+M.state.diskInventory = null;
+
+// Loaded pane is still unmigrated: keep its form guard and legacy path.
+M.state.detailPane = 'loaded';
+assert.strictEqual(M.renderDetailModernData(), null, 'loaded pane must not get a modern payload');
 
 console.log('gguf detail modern payloads: OK');

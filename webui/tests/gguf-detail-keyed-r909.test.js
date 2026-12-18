@@ -47,6 +47,15 @@ const downloadsData = {
         { key: 'orphans', html: '<div class="gguf-downloads-section">ORPHANS</div>' },
     ],
 };
+const modelsData = {
+    pane: 'models',
+    backendId: 'cppworker-gpu',
+    headerHtml: '<div class="gguf-detail-header">H</div>',
+    tabsHtml: '<div class="gguf-detail-tabs">T</div>',
+    noteHtml: '',
+    emptyHtml: '',
+    cards: [{ key: 'm.gguf|/models/m.gguf', name: 'm.gguf', infoHtml: 'INFO', actionsHtml: 'ACT', summaryHtml: 'SUM', editorHtml: 'EDITOR' }],
+};
 
 M.state = { detailPane: 'about', detailLoading: false, detailError: null };
 M.renderDetailPanel = function () {
@@ -60,6 +69,7 @@ M.renderDetailPane = function () {
 M.renderDetailModernData = function () {
     if (M.state.detailPane === 'about') return aboutData;
     if (M.state.detailPane === 'downloads') return downloadsData;
+    if (M.state.detailPane === 'models') return modelsData;
     return null;
 };
 
@@ -99,8 +109,16 @@ assert.ok(mounted && mounted.data.pane === 'downloads', 'Downloads data did not 
 assert.strictEqual(mounted.data.sections.length, 2, 'Downloads keyed sections missing');
 assert.strictEqual(calls.legacyPanel, 0, 'Downloads pane rebuilt by legacy renderer');
 
-// Switching to an unmigrated pane unmounts before the legacy renderer takes over.
+// Models use the same shell with keyed cards and stable editor payloads.
 M.state.detailPane = 'models';
+M.refreshDetailPanel();
+assert.strictEqual(calls.mount, 4, 'Models pane did not mount through the detail shell');
+assert.ok(mounted && mounted.data.pane === 'models', 'Models data did not reach the shell');
+assert.strictEqual(mounted.data.cards.length, 1, 'Models keyed cards missing');
+assert.strictEqual(calls.legacyPanel, 0, 'Models pane rebuilt by legacy renderer');
+
+// Switching to an unmigrated pane unmounts before the legacy renderer takes over.
+M.state.detailPane = 'loaded';
 M.refreshDetailPanel();
 assert.strictEqual(calls.unmount, 1, 'detail shell was not unmounted before legacy rebuild');
 assert.strictEqual(calls.legacyPanel, 1, 'legacy panel was not rendered after leaving keyed panes');
@@ -110,7 +128,7 @@ assert.ok(panel.innerHTML.indexOf('legacy-panel') !== -1, 'legacy markup missing
 // Coming back to About remounts the persistent shell.
 M.state.detailPane = 'about';
 M.refreshDetailPanel();
-assert.strictEqual(calls.mount, 4, 'About shell not remounted on return');
+assert.strictEqual(calls.mount, 5, 'About shell not remounted on return');
 assert.ok(mounted && mounted.data.pane === 'about', 'About shell missing after return');
 
 // Loading/error states are legacy states: the shell must step aside.

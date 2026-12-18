@@ -69,6 +69,38 @@ window.__hf2 = {
     {key:'files', html:'<div id="ggufHfModelFiles">FILES-2</div>'}
   ]
 };
+window.__models1 = {
+  pane: 'models',
+  backendId: 'b1',
+  headerHtml: '<div class="gguf-detail-header">M</div>',
+  tabsHtml: '<div class="gguf-detail-tabs">TM</div>',
+  noteHtml: '',
+  emptyHtml: '',
+  cards: [{
+    key: 'm.gguf|/models/m.gguf',
+    name: 'm.gguf',
+    infoHtml: '<div class="gguf-local-name">MODEL-1</div>',
+    actionsHtml: '',
+    summaryHtml: 'Params',
+    editorHtml: '<div class="gguf-mp-editor" data-model="m.gguf"><input id="mpTest" data-field="contextLength" value="1024"></div>'
+  }]
+};
+window.__models2 = {
+  pane: 'models',
+  backendId: 'b1',
+  headerHtml: '<div class="gguf-detail-header">M2</div>',
+  tabsHtml: '<div class="gguf-detail-tabs">TM2</div>',
+  noteHtml: '',
+  emptyHtml: '',
+  cards: [{
+    key: 'm.gguf|/models/m.gguf',
+    name: 'm.gguf',
+    infoHtml: '<div class="gguf-local-name">MODEL-2</div>',
+    actionsHtml: '',
+    summaryHtml: 'Params',
+    editorHtml: '<div class="gguf-mp-editor" data-model="m.gguf"><input id="mpTest" data-field="contextLength" value="2048"></div>'
+  }]
+};
 window.__clicks = 0;
 window.__searchClicks = 0;
 const panel = document.getElementById('ggufDetailPanel');
@@ -188,6 +220,45 @@ window.__hasApi = !!(window.ModernUI && window.ModernUI.ggufDetail);
         await page.locator('#ggufHfDetailSearchBtn').click();
         assert.strictEqual(await page.evaluate(function () { return window.__searchClicks; }), 1,
             'delegated HF search button did not work inside the shell');
+
+        await page.evaluate(function () { window.__mount(window.__models1); });
+        await page.waitForTimeout(50);
+        await page.locator('.gguf-mp-summary').click();
+        await page.waitForTimeout(50);
+        const modelStart = await page.evaluate(function () {
+            window.__modelCard = document.querySelector('.gguf-local-card');
+            window.__mpInput = document.getElementById('mpTest');
+            return {
+                cardName: (document.querySelector('.gguf-local-name') || {}).textContent || '',
+                input: !!window.__mpInput,
+                editor: !!document.querySelector('.gguf-mp-editor'),
+                open: !!document.querySelector('details.gguf-mp-acc[open]'),
+            };
+        });
+        assert.strictEqual(modelStart.cardName, 'MODEL-1', 'model card not rendered');
+        assert.strictEqual(modelStart.input, true, 'model params input not injected');
+        assert.strictEqual(modelStart.editor, true, 'model params editor missing in card');
+        assert.strictEqual(modelStart.open, true, 'model params details did not open');
+
+        await page.fill('#mpTest', '7777');
+        await page.evaluate(function () { window.__mount(window.__models2); });
+        await page.waitForTimeout(80);
+        const modelAfter = await page.evaluate(function () {
+            const card = document.querySelector('.gguf-local-card');
+            const input = document.getElementById('mpTest');
+            return {
+                sameCard: card === window.__modelCard,
+                sameInput: input === window.__mpInput,
+                value: input ? input.value : '',
+                name: (document.querySelector('.gguf-local-name') || {}).textContent || '',
+                open: !!document.querySelector('details.gguf-mp-acc[open]'),
+            };
+        });
+        assert.strictEqual(modelAfter.sameCard, true, 'model card DOM node was replaced on store update');
+        assert.strictEqual(modelAfter.sameInput, true, 'model params input was replaced on store update');
+        assert.strictEqual(modelAfter.value, '7777', 'operator input was lost on store update');
+        assert.strictEqual(modelAfter.open, true, 'open model params details closed on store update');
+        assert.strictEqual(modelAfter.name, 'MODEL-2', 'model card info did not update');
 
         assert.strictEqual(await page.evaluate(function () { return window.__unmount(); }), true,
             'unmount returned false');

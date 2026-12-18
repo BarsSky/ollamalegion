@@ -600,6 +600,7 @@
         renderModelParamsEditor: function () { return renderModelParamsEditor.apply(null, arguments); }
     });
     var renderModelsPane = ggufDetailModels.renderModelsPane;
+    var renderModelsModernData = ggufDetailModels.renderModelsModernData;
     var exactLayerPlanJS = ggufDetailModels.exactLayerPlanJS;
     var deriveLayerPlanJS = ggufDetailModels.deriveLayerPlanJS;
     var firstLayerFrom = ggufDetailModels.firstLayerFrom;
@@ -1091,6 +1092,30 @@
                 headerHtml: renderDetailHeader(backend),
                 tabsHtml: renderDetailTabs(),
                 sections: [{ key: 'host', html: '<div id="ggufReexportHost"></div>' }],
+            };
+        }
+        if (state.detailPane === 'models') {
+            const backend = M.currentBackend();
+            if (!backend) return null;
+            const d = renderModelsModernData();
+            if (!d) return null;
+            return {
+                pane: 'models',
+                backendId: state.selectedBackendId || '',
+                headerHtml: renderDetailHeader(backend),
+                tabsHtml: renderDetailTabs(),
+                noteHtml: d.noteHtml || '',
+                emptyHtml: d.emptyHtml || '',
+                cards: Array.isArray(d.cards) ? d.cards.map(function (c) {
+                    return {
+                        key: c.key,
+                        name: c.name,
+                        infoHtml: c.infoHtml,
+                        actionsHtml: c.actionsHtml,
+                        summaryHtml: c.summaryHtml,
+                        editorHtml: c.editorHtml,
+                    };
+                }) : [],
             };
         }
         return null;
@@ -1650,6 +1675,7 @@
     M.measureLinkSpeed = measureLinkSpeed;
     // R126 (пункты 5-6): редактор параметров модели прямо в карточке.
     M.renderModelParamsEditor = renderModelParamsEditor;
+    M.renderModelsModernData = renderModelsModernData;
     M.collectModelParams = collectModelParams;
     M.applyModelParams = applyModelParams;
     M.loadedParamsFor = loadedParamsFor;

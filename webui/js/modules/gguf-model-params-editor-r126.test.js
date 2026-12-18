@@ -177,7 +177,9 @@ global.CppWorkerParams = { applyProfileWithProgress: function (name) { applyWith
     const src = fs.readFileSync(path.join(__dirname, 'gguf-renderer-detail-render.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(__dirname, 'gguf-detail-models.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(__dirname, 'gguf-detail-settings.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-detail-params.js'), 'utf8');
-    const diskPane = src.slice(src.indexOf('function renderModelsPane'), src.indexOf('function exactLayerPlanJS'));
+    // R909 follow-up: card markup moved into renderLocalModelCardParts; the
+    // legacy renderModelsPane now assembles the same parts.
+    const diskPane = src.slice(src.indexOf('function renderLocalModelCardParts'), src.indexOf('function renderModelsPane'));
     const loadedPane = src.slice(src.indexOf('function renderLoadedPane'), src.indexOf('function renderDownloadsPane'));
     check('редактор есть в списке моделей на диске (пункт 6)',
         diskPane.indexOf('renderModelParamsEditor') !== -1 && diskPane.indexOf('data-model-acc') !== -1);

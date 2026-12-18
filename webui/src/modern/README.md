@@ -46,10 +46,11 @@ npm run verify:webui-detail  # опциональный browser-check keyed Abou
 - **GGUF detail shell** — постоянный keyed-остров (`gguf-detail-shell.jsx` +
   `gguf-detail-store.js`) владеет `#ggufDetailPanel`; уже перенесены панели
   `about` (keyed-секции), `downloads` (keyed active/history/orphans), `hf`
-  (search-инпут в Preact, keyed results/files) и `reexport` (keyed-хост
-  опционального модуля). header/tabs и содержимое обновляются через store,
-  DOM keyed-секций переживает авто-обновление, а смена вкладки на
-  неперенесённую снимает остров до legacy-рендера.
+  (search-инпут в Preact, keyed results/files), `reexport` (keyed-хост
+  опционального модуля) и `models` (keyed-карточки диска + стабильный host
+  редактора параметров, `gguf.modelCardsOpen`). header/tabs и содержимое
+  обновляются через store, DOM keyed-секций переживает авто-обновление, а смена
+  вкладки на неперенесённую снимает остров до legacy-рендера.
 - **Системные логи** — Preact-остров внутри legacy-страницы: `renderLogs()`
   больше не пересобирает `#logsContainer`, а кладёт снимок в logs-store;
   строки keyed по содержимому, раскрытое сообщение и открытый блок «поля»
@@ -80,10 +81,10 @@ npm run verify:webui-detail  # опциональный browser-check keyed Abou
 
 ## Что дальше (этапы)
 
-1. **GGUF / settings** — keyed-панели и формы. About, Downloads, HF и Re-export
-   уже keyed; остались models/loaded, формы параметров модели и специальные
-   snapshot/restore-модули, которые нужно убрать после перевода на общий
-   keyed-рендер и UI-state store.
+1. **GGUF / settings** — keyed-панели и формы. About, Downloads, HF, Re-export и
+   Models уже keyed; остались панель `loaded`, редактор загруженной модели и
+   специальные snapshot/restore-модули, которые нужно убрать после перевода на
+   общий keyed-рендер и UI-state store.
 2. **UI-state store (расширение)** — раскрытые логи/бэкенды, выбор моделей,
    сортировка и поиск уже переживают F5. Осталось перенести туда вкладки,
    фильтры других страниц и черновики форм (по ключу сущности), чтобы серверные

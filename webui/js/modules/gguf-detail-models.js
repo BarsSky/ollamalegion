@@ -206,124 +206,153 @@
             Utils.escapeHtml(kvPlanLineText(f)) + '</span>';
     }
 
-    function renderModelsPane() {
+    function renderModelsEmptyHtml(inv) {
+        // R93: пустой список обязан объяснять причину. «Каталог недоступен»
+        // (удалённый bind-mount, отвалившийся том) — это не «моделей нет».
+        const hint = (inv && inv.dirError)
+            ? '<p style="font-size:var(--font-size-xs);margin-top:8px;color:var(--danger);">' +
+                Utils.escapeHtml(_('gguf.inventory_dir_error', { error: inv.dirError })) + '</p>'
+            : '<p style="font-size:var(--font-size-xs);margin-top:8px;">' + _('gguf.no_models_on_disk_hint') + '</p>';
+        return '<div class="gguf-empty-state">' +
+            '<div class="empty-icon"><i class="fas fa-folder-open"></i></div>' +
+            '<div>' + _('gguf.no_local_models') + '</div>' +
+            hint +
+        '</div>';
+    }
+
+    // renderLocalModelCardParts — R909 follow-up: карточка диска разложена на
+    // части. Legacy renderModelsPane собирает из них прежнюю разметку, а
+    // modern detail shell получает info/actions/summary/editor отдельно и держит
+    // редактор параметров в стабильном host-узле.
+    function renderLocalModelCardParts(m, idx, donorBlocked) {
+        const name = m.name || m.filename || m.path || '-';
+        const size = m.size ? formatFileSize(m.size) : '-';
+        const quant = m.quantization || m.quant || '-';
+        // Round 24 (2026-08-04) Bug #2 fix: isLoaded check was unreliable.
+        // Old check `(lm.model || lm.name) === name || lm.path === m.path` failed
+        // when user loaded via API (e.g., balancer auto-warmup) with name without
+        // .gguf extension: lm.name="Qwen3-Instruct-2507-q4km" vs
+        // m.name="Qwen3-Instruct-2507-q4km.gguf" → no match → state shows
+        // "Load" button for already-loaded model. Or reverse: stale loadedModels
+        // after switch backends → "Unload" button for unloaded model.
+        //
+        // Robust check: compare normalized names (strip .gguf) AND check if
+        // lm.path basename matches m.name (when lm.path is available).
+        const nameNoExt = stripGGUF(name);
+        const isLoaded = state.loadedModels.some(function (lm) {
+            const lmName = lm.model || lm.name || '';
+            // 1) Exact match (handles case where both have .gguf or both don't).
+            if (lmName && lmName === name) return true;
+            // 2) Normalized match (strip .gguf from both sides).
+            if (lmName && stripGGUF(lmName) === nameNoExt) return true;
+            // 3) Path basename match (m.name is a basename from /api/models/files;
+            //    lm.path is full path from /api/models — compare basenames).
+            if (lm.path) {
+                const lmPathBase = lm.path.split(/[\\/]/).pop();
+                if (lmPathBase === name || stripGGUF(lmPathBase) === nameNoExt) {
+                    return true;
+                }
+            }
+            return false;
+        });
+        const infoHtml = '<div class="gguf-local-name">' + Utils.escapeHtml(name) + '</div>' +
+            '<div class="gguf-local-meta">' +
+                '<span>' + _('gguf.model_size') + ': ' + size + '</span>' +
+                '<span>' + _('gguf.quantization') + ': ' + quant + '</span>' +
+                // R708: раскладка KV — в той же строке меты, что размер и
+                // квантизация. Нет раскладки (старый воркер) — пусто.
+                renderKVPlanLine(m) +
+                // R881: возможности модели из GGUF (R879) — прямо в
+                // карточке «Модели на диске». Оператор видит потолок
+                // окна, архитектуру, reasoning и KV-слои ДО загрузки.
+                renderModelCapsLine(m) +
+                (isLoaded ? '<span class="badge badge-success">' + _('gguf.tab_loaded') + '</span>' : '') +
+            '</div>';
+        const actionsHtml = (isLoaded
+                ? (isUnloadingHandle(name)
+                    // Идёт выгрузка: вместо кнопки — состояние с таймером,
+                    // иначе клик по «Выгрузить» снова уходил бы в API и
+                    // возвращал «model not found».
+                    ? '<span class="gguf-local-unloading" style="display:flex;align-items:center;gap:6px;font-size:var(--font-size-xs);color:var(--warning, #e0a030);">' +
+                        '<i class="fas fa-spinner fa-spin"></i>' +
+                        Utils.escapeHtml(_('gguf.unloading', 'Выгружается…')) + ' ' +
+                        formatElapsedShort(unloadingElapsedMs(unloadingItemFor(name))) +
+                      '</span>'
+                    : '<button class="btn btn-sm btn-danger gguf-unload-btn" data-admin-only data-handle="' + Utils.escapeHtml(loadedHandleFor(name)) + '">' +
+                        '<i class="fas fa-stop"></i> ' + _('gguf.unload_model') +
+                      '</button>')
+                : (donorBlocked
+                    // R304: у донора вместо кнопки — причина. Кнопку не
+                    // гасим «молча»: оператор должен прочитать, ПОЧЕМУ
+                    // здесь нельзя грузить (VRAM отдана мастеру), и что
+                    // делать (снять роль донора).
+                    ? '<span class="gguf-donor-note" style="display:inline-flex;align-items:center;gap:6px;font-size:var(--font-size-xs);color:var(--warning, #e0a030);max-width:320px;">' +
+                        '<i class="fas fa-shield-halved"></i>' +
+                        Utils.escapeHtml(_('models.donor_load_blocked', 'Донор не поднимает свои копии моделей: его VRAM отдана мастеру через rpc-server.')) +
+                      '</span>'
+                    : '<button class="btn btn-sm btn-primary gguf-load-btn" data-admin-only data-idx="' + idx + '">' +
+                        '<i class="fas fa-play"></i> ' + _('gguf.load_model') +
+                      '</button>')) +
+            '<button class="btn btn-sm btn-secondary gguf-delete-btn" data-admin-only data-idx="' + idx + '" title="' + _('gguf.delete_model') + '">' +
+                '<i class="fas fa-trash"></i>' +
+            '</button>' +
+            // R89: перенос модели на другой бэкенд (второй машине не нужно
+            // качать тот же файл из HuggingFace заново).
+            '<button class="btn btn-sm btn-secondary gguf-share-btn" data-admin-only data-share-model="' +
+                Utils.escapeHtml(name) + '" title="' + _('share.title', 'Поделиться моделью') + '">' +
+                '<i class="fas fa-share-nodes"></i>' +
+            '</button>';
+        const summaryHtml = '<i class="fas fa-sliders"></i> ' +
+            Utils.escapeHtml(_('gguf.mp_open_for_model', 'Параметры запуска этой модели'));
+        const editorHtml = renderModelParamsEditor(name, {}, { source: 'disk' });
+        const html = '<div class="gguf-local-card">' +
+            '<div class="gguf-local-icon"><i class="fas fa-cube"></i></div>' +
+            '<div class="gguf-local-info">' + infoHtml + '</div>' +
+            '<div class="gguf-local-actions" style="display:flex;gap:6px;flex-wrap:wrap;">' + actionsHtml + '</div>' +
+            // R126 (пункт 6): клик по имени модели раскрывает выбор параметров
+            // запуска. Раньше параметры задавались только в отдельном блоке
+            // настроек — «приходилось изгаляться в настройках отдельным полем».
+            '<details class="gguf-mp-acc" data-model-acc="' + Utils.escapeHtml(name) + '">' +
+                '<summary class="gguf-mp-summary">' + summaryHtml + '</summary>' +
+                editorHtml +
+            '</details>' +
+        '</div>';
+        return {
+            key: name + '|' + String(m.path || ''),
+            name: name,
+            infoHtml: infoHtml,
+            actionsHtml: actionsHtml,
+            summaryHtml: summaryHtml,
+            editorHtml: editorHtml,
+            html: html,
+        };
+    }
+
+    function renderModelsModernData() {
         const models = state.localModels || [];
         const inv = (state.diskInventory && state.selectedBackendId)
             ? state.diskInventory[state.selectedBackendId] : null;
-        const note = renderInventoryNote(inv);
-        if (models.length === 0) {
-            // R93: пустой список обязан объяснять причину. «Каталог недоступен»
-            // (удалённый bind-mount, отвалившийся том) — это не «моделей нет».
-            const hint = (inv && inv.dirError)
-                ? '<p style="font-size:var(--font-size-xs);margin-top:8px;color:var(--danger);">' +
-                    Utils.escapeHtml(_('gguf.inventory_dir_error', { error: inv.dirError })) + '</p>'
-                : '<p style="font-size:var(--font-size-xs);margin-top:8px;">' + _('gguf.no_models_on_disk_hint') + '</p>';
-            return '<div class="gguf-empty-state">' +
-                '<div class="empty-icon"><i class="fas fa-folder-open"></i></div>' +
-                '<div>' + _('gguf.no_local_models') + '</div>' +
-                hint +
-            '</div>' + note;
-        }
+        const noteHtml = renderInventoryNote(inv);
+        const emptyHtml = models.length === 0 ? renderModelsEmptyHtml(inv) : '';
         // R304: донор не поднимает свои копии — состояние берём ОДИН раз на
         // отрисовку списка (не внутри map и без нового запроса: см.
         // M.donorMarkFor, источник — уже загруженный список бэкендов).
         const donorBlocked = (typeof M.loadBlockedByDonor === 'function')
             ? M.loadBlockedByDonor(state.selectedBackendId)
             : false;
-        return note + models.map(function (m, idx) {
-            const name = m.name || m.filename || m.path || '-';
-            const size = m.size ? formatFileSize(m.size) : '-';
-            const quant = m.quantization || m.quant || '-';
-            // Round 24 (2026-08-04) Bug #2 fix: isLoaded check was unreliable.
-            // Old check `(lm.model || lm.name) === name || lm.path === m.path` failed
-            // when user loaded via API (e.g., balancer auto-warmup) with name without
-            // .gguf extension: lm.name="Qwen3-Instruct-2507-q4km" vs
-            // m.name="Qwen3-Instruct-2507-q4km.gguf" → no match → state shows
-            // "Load" button for already-loaded model. Or reverse: stale loadedModels
-            // after switch backends → "Unload" button for unloaded model.
-            //
-            // Robust check: compare normalized names (strip .gguf) AND check if
-            // lm.path basename matches m.name (when lm.path is available).
-            const nameNoExt = stripGGUF(name);
-            const isLoaded = state.loadedModels.some(function (lm) {
-                const lmName = lm.model || lm.name || '';
-                // 1) Exact match (handles case where both have .gguf or both don't).
-                if (lmName && lmName === name) return true;
-                // 2) Normalized match (strip .gguf from both sides).
-                if (lmName && stripGGUF(lmName) === nameNoExt) return true;
-                // 3) Path basename match (m.name is a basename from /api/models/files;
-                //    lm.path is full path from /api/models — compare basenames).
-                if (lm.path) {
-                    const lmPathBase = lm.path.split(/[\\/]/).pop();
-                    if (lmPathBase === name || stripGGUF(lmPathBase) === nameNoExt) {
-                        return true;
-                    }
-                }
-                return false;
-            });
-            return '<div class="gguf-local-card">' +
-                '<div class="gguf-local-icon"><i class="fas fa-cube"></i></div>' +
-                '<div class="gguf-local-info">' +
-                    '<div class="gguf-local-name">' + Utils.escapeHtml(name) + '</div>' +
-                    '<div class="gguf-local-meta">' +
-                        '<span>' + _('gguf.model_size') + ': ' + size + '</span>' +
-                        '<span>' + _('gguf.quantization') + ': ' + quant + '</span>' +
-                        // R708: раскладка KV — в той же строке меты, что размер и
-                        // квантизация. Нет раскладки (старый воркер) — пусто.
-                        renderKVPlanLine(m) +
-                        // R881: возможности модели из GGUF (R879) — прямо в
-                        // карточке «Модели на диске». Оператор видит потолок
-                        // окна, архитектуру, reasoning и KV-слои ДО загрузки.
-                        renderModelCapsLine(m) +
-                        (isLoaded ? '<span class="badge badge-success">' + _('gguf.tab_loaded') + '</span>' : '') +
-                    '</div>' +
-                '</div>' +
-                '<div class="gguf-local-actions" style="display:flex;gap:6px;flex-wrap:wrap;">' +
-                    (isLoaded
-                        ? (isUnloadingHandle(name)
-                            // Идёт выгрузка: вместо кнопки — состояние с таймером,
-                            // иначе клик по «Выгрузить» снова уходил бы в API и
-                            // возвращал «model not found».
-                            ? '<span class="gguf-local-unloading" style="display:flex;align-items:center;gap:6px;font-size:var(--font-size-xs);color:var(--warning, #e0a030);">' +
-                                '<i class="fas fa-spinner fa-spin"></i>' +
-                                Utils.escapeHtml(_('gguf.unloading', 'Выгружается…')) + ' ' +
-                                formatElapsedShort(unloadingElapsedMs(unloadingItemFor(name))) +
-                              '</span>'
-                            : '<button class="btn btn-sm btn-danger gguf-unload-btn" data-admin-only data-handle="' + Utils.escapeHtml(loadedHandleFor(name)) + '">' +
-                                '<i class="fas fa-stop"></i> ' + _('gguf.unload_model') +
-                              '</button>')
-                        : (donorBlocked
-                            // R304: у донора вместо кнопки — причина. Кнопку не
-                            // гасим «молча»: оператор должен прочитать, ПОЧЕМУ
-                            // здесь нельзя грузить (VRAM отдана мастеру), и что
-                            // делать (снять роль донора).
-                            ? '<span class="gguf-donor-note" style="display:inline-flex;align-items:center;gap:6px;font-size:var(--font-size-xs);color:var(--warning, #e0a030);max-width:320px;">' +
-                                '<i class="fas fa-shield-halved"></i>' +
-                                Utils.escapeHtml(_('models.donor_load_blocked', 'Донор не поднимает свои копии моделей: его VRAM отдана мастеру через rpc-server.')) +
-                              '</span>'
-                            : '<button class="btn btn-sm btn-primary gguf-load-btn" data-admin-only data-idx="' + idx + '">' +
-                                '<i class="fas fa-play"></i> ' + _('gguf.load_model') +
-                              '</button>')) +
-                    '<button class="btn btn-sm btn-secondary gguf-delete-btn" data-admin-only data-idx="' + idx + '" title="' + _('gguf.delete_model') + '">' +
-                        '<i class="fas fa-trash"></i>' +
-                    '</button>' +
-                    // R89: перенос модели на другой бэкенд (второй машине не нужно
-                    // качать тот же файл из HuggingFace заново).
-                    '<button class="btn btn-sm btn-secondary gguf-share-btn" data-admin-only data-share-model="' +
-                        Utils.escapeHtml(name) + '" title="' + _('share.title', 'Поделиться моделью') + '">' +
-                        '<i class="fas fa-share-nodes"></i>' +
-                    '</button>' +
-                '</div>' +
-                // R126 (пункт 6): клик по имени модели раскрывает выбор параметров
-                // запуска. Раньше параметры задавались только в отдельном блоке
-                // настроек — «приходилось изгаляться в настройках отдельным полем».
-                '<details class="gguf-mp-acc" data-model-acc="' + Utils.escapeHtml(name) + '">' +
-                    '<summary class="gguf-mp-summary"><i class="fas fa-sliders"></i> ' +
-                        Utils.escapeHtml(_('gguf.mp_open_for_model', 'Параметры запуска этой модели')) + '</summary>' +
-                    renderModelParamsEditor(name, {}, { source: 'disk' }) +
-                '</details>' +
-            '</div>';
-        }).join('');
+        return {
+            noteHtml: noteHtml,
+            emptyHtml: emptyHtml,
+            cards: models.map(function (m, idx) {
+                return renderLocalModelCardParts(m, idx, donorBlocked);
+            }),
+        };
+    }
+
+    function renderModelsPane() {
+        const data = renderModelsModernData();
+        if (data.emptyHtml) return data.emptyHtml + data.noteHtml;
+        return data.noteHtml + data.cards.map(function (c) { return c.html; }).join('');
     }
 
     /**
@@ -1117,6 +1146,8 @@
 
         return {
             renderModelsPane: renderModelsPane,
+            renderModelsModernData: renderModelsModernData,
+            renderLocalModelCardParts: renderLocalModelCardParts,
             exactLayerPlanJS: exactLayerPlanJS,
             deriveLayerPlanJS: deriveLayerPlanJS,
             firstLayerFrom: firstLayerFrom,

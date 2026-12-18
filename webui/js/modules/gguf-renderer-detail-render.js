@@ -1068,6 +1068,21 @@
                 sections: d.sections,
             };
         }
+        if (state.detailPane === 'hf') {
+            const d = renderHuggingFaceModernData();
+            if (!d) return null;
+            return {
+                pane: 'hf',
+                headerHtml: d.headerHtml,
+                tabsHtml: d.tabsHtml,
+                search: {
+                    query: d.searchQuery,
+                    placeholder: d.searchPlaceholder,
+                    label: d.searchButtonLabel,
+                },
+                sections: d.sections,
+            };
+        }
         return null;
     }
 
@@ -1178,6 +1193,31 @@
             '<div id="ggufHfModelFiles" style="' + (state.hfSearchSelected ? '' : 'display:none;') + ';margin-top:16px;">' +
                 renderHfModelFiles() +
             '</div>';
+    }
+
+    /**
+     * R909 follow-up: ключевые блоки HF для keyed detail shell. Поисковая форма
+     * рисуется Preact-компонентом (input должен переживать store-обновления);
+     * результаты и файлы остаются legacy-HTML в keyed-секциях.
+     */
+    function renderHuggingFaceModernData() {
+        const backend = M.currentBackend();
+        if (!backend) return null;
+        const resultsHtml = '<div id="ggufHfSearchResults">' + renderHfSearchResults() + '</div>';
+        const filesHtml = '<div id="ggufHfModelFiles" style="' +
+            (state.hfSearchSelected ? '' : 'display:none;') + 'margin-top:16px;">' +
+            renderHfModelFiles() + '</div>';
+        return {
+            headerHtml: renderDetailHeader(backend),
+            tabsHtml: renderDetailTabs(),
+            searchQuery: state.hfSearchQuery || '',
+            searchPlaceholder: _('gguf.search_placeholder'),
+            searchButtonLabel: _('gguf.search_btn'),
+            sections: [
+                { key: 'results', html: resultsHtml },
+                { key: 'files', html: filesHtml },
+            ],
+        };
     }
 
     /**
@@ -1557,6 +1597,7 @@
     M.renderAboutPane = renderAboutPane;
     M.renderAboutModernData = renderAboutModernData;
     M.renderDownloadsSections = renderDownloadsSections;
+    M.renderHuggingFaceModernData = renderHuggingFaceModernData;
     M.renderDetailModernData = renderDetailModernData;
     // R91: хост-метрики (RAM/CPU/диск) — экспортируем для юнит-тестов:
     // webui/js/modules/gguf-host-ram.test.js проверяет, что RAM хоста реально

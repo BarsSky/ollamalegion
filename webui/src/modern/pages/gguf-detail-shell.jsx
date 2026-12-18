@@ -57,6 +57,23 @@ export default function GgufDetailShell({ store }) {
                 dangerouslySetInnerHTML={{ __html: data.tabsHtml || '' }}
             />
             <div id="ggufDetailContent" className="gguf-detail-content">
+                {data.search ? (
+                    <div key="hf-search" className="gguf-search-form">
+                        <div className="gguf-search-row">
+                            <input
+                                type="text"
+                                id="ggufHfDetailSearch"
+                                data-focus-key="hf-search"
+                                className="form-control gguf-search-input"
+                                value={data.search.query || ''}
+                                placeholder={data.search.placeholder || ''}
+                            />
+                            <button className="btn btn-primary" id="ggufHfDetailSearchBtn">
+                                {data.search.label || ''}
+                            </button>
+                        </div>
+                    </div>
+                ) : null}
                 {about ? (
                     <Fragment>
                         <div className="gguf-about-grid">

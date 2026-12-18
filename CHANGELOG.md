@@ -1,23 +1,25 @@
-## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About + Downloads), 2026-12-18]
+## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About + Downloads + HF), 2026-12-18]
 
 **СДЕЛАНО.**
 - Введён общий keyed detail shell `gguf-detail-shell.jsx` +
   `gguf-detail-store.js`: он постоянно владеет `#ggufDetailPanel`, получает
   header/tabs из legacy-рендера и keyed-payload панели, а при переходе на
   неперенесённую вкладку снимается до legacy-перерисовки.
-- Перенесены панели `about` (секции `donor/gpu/host/worker/models/access`) и
-  `downloads` (keyed-секции `active/history/orphans`). Авто-обновление меняет
-  только изменившиеся секции; legacy-рендеры собираются из тех же секций.
+- Перенесены панели `about` (секции `donor/gpu/host/worker/models/access`),
+  `downloads` (keyed-секции `active/history/orphans`) и `hf` (search-инпут
+  рисуется Preact-компонентом; результаты и файлы — keyed-секции
+  `results/files`). Авто-обновление меняет только изменившиеся секции;
+  legacy-рендеры собираются из тех же секций.
 - Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
   header внутри острова больше не теряет click-listener.
 - Тесты: `gguf-detail-keyed-r909.test.js` (handoff legacy ↔ ModernUI для About,
   Downloads и неперенесённой вкладки), `gguf-detail-modern-r909.test.js`
-  (keyed-payload совпадает с legacy-разметкой), `gguf-host-ram.test.js`,
-  `modern-runtime-r909.test.js` (контракт острова и пересобранного бандла).
-  Добавлен опциональный browser-check `scripts/verify-modern-detail-r909.js` /
-  `npm run verify:webui-detail`.
+  (keyed-payload About/Downloads/HF совпадает с legacy-разметкой),
+  `gguf-host-ram.test.js`, `modern-runtime-r909.test.js` (контракт острова и
+  пересобранного бандла). Добавлен опциональный browser-check
+  `scripts/verify-modern-detail-r909.js` / `npm run verify:webui-detail`.
 
-**ОСТАЛОСЬ.** Остальные GGUF detail panes (models/loaded/hf/reexport), формы
+**ОСТАЛОСЬ.** Остальные GGUF detail panes (models/loaded/reexport), формы
 параметров модели и снятие special snapshot/restore + legacy-заслонов.
 
 ## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]

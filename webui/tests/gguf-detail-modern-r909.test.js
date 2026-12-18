@@ -89,6 +89,20 @@ assert.ok(about && about.pane === 'about' && about.about, 'About modern payload 
 assert.ok(about.about.left.some(function (s) { return s.key === 'gpu'; }), 'About GPU section missing');
 assert.ok(about.about.right.some(function (s) { return s.key === 'worker'; }), 'About worker section missing');
 
+// HF: search form is data for the Preact input; results/files stay keyed blocks.
+M.state.detailPane = 'hf';
+M.state.hfSearchQuery = 'Qwen3';
+M.state.hfSearching = false;
+M.state.hfSearchResults = [];
+M.state.hfLastError = null;
+M.state.hfSearchSelected = null;
+const hf = M.renderDetailModernData();
+assert.ok(hf && hf.pane === 'hf' && hf.search, 'HF modern payload missing');
+assert.strictEqual(hf.search.query, 'Qwen3');
+assert.deepStrictEqual(hf.sections.map(function (s) { return s.key; }), ['results', 'files']);
+assert.ok(hf.sections[0].html.indexOf('id="ggufHfSearchResults"') !== -1, 'HF results host missing');
+assert.ok(hf.sections[1].html.indexOf('id="ggufHfModelFiles"') !== -1, 'HF files host missing');
+
 // Unmigrated panes must stay on the legacy path (and keep their form guard).
 M.state.detailPane = 'models';
 assert.strictEqual(M.renderDetailModernData(), null, 'models pane must not get a modern payload');

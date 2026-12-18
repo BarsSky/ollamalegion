@@ -137,12 +137,14 @@
 - Появился общий keyed detail shell GGUF (`gguf-detail-shell.jsx` +
   `gguf-detail-store.js`): он постоянно владеет `#ggufDetailPanel`, header/tabs
   получает из legacy-рендера, а содержимое — через keyed-payload. Перенесены
-  панели `about` (две колонки секций `donor/gpu/host/worker/models/access`) и
-  `downloads` (keyed-секции `active/history/orphans`). Авто-обновление меняет
-  только изменившиеся секции, заголовок и вкладки перерисовываются внутри
-  острова, а при переходе на неперенесённую вкладку остров снимается до
-  legacy-рендера. Кнопка «Обновить бэкенд» переведена на делегированный
-  обработчик, чтобы переживать пересборку header.
+  панели `about` (две колонки секций `donor/gpu/host/worker/models/access`),
+  `downloads` (keyed-секции `active/history/orphans`) и `hf` (search-инпут
+  рисуется Preact-компонентом и синхронизируется с legacy state; результаты и
+  файлы — keyed-секции `results/files`). Авто-обновление меняет только
+  изменившиеся секции, заголовок и вкладки перерисовываются внутри острова, а
+  при переходе на неперенесённую вкладку остров снимается до legacy-рендера.
+  Кнопка «Обновить бэкенд» переведена на делегированный обработчик, чтобы
+  переживать пересборку header.
 - Карточки per-model профилей теперь keyed по имени модели
   (`cpp-profiles-list.jsx` + `cpp-profiles-store.js`); CppWorkerParams остаётся
   владельцем данных/действий и использует делегированный клик по списку.
@@ -152,9 +154,9 @@
 - Таблица лимитов бэкендов (`#backendLimitsBody`) теперь keyed по id бэкенда
   (`backend-limits-rows.jsx` + `backend-limits-store.js`); локальные правки
   полей переживают refresh настроек и в modern-режиме больше не зависят от
-  `RefreshGuard`. Остаётся: остальные GGUF detail panes (models/loaded/hf/
-  reexport), формы параметров модели и удаление специальных snapshot/restore-
-  модулей после перевода на общий keyed-рендер и UI-state store.
+  `RefreshGuard`. Остаётся: остальные GGUF detail panes (models/loaded/reexport),
+  формы параметров модели и удаление специальных snapshot/restore-модулей после
+  перевода на общий keyed-рендер и UI-state store.
 - Модели уже используют keyed-карточки и сохраняют выбор/сортировку/поиск;
   агенты и сессии уже на Query; у логов и бэкендов HTML-рендер списка остался
   только как fallback без ModernUI.

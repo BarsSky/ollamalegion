@@ -49,10 +49,32 @@ window.__downloads = {
     {key:'orphans', html:'<div class="gguf-downloads-section">ORPHANS</div>'}
   ]
 };
+window.__hf1 = {
+  pane: 'hf',
+  headerHtml: '<div class="gguf-detail-header"><button id="ggufRefreshDetail">H</button></div>',
+  tabsHtml: '<div class="gguf-detail-tabs">TH</div>',
+  search: {query:'qwen', placeholder:'Find a model', label:'Search'},
+  sections: [
+    {key:'results', html:'<div id="ggufHfSearchResults">RESULTS-1</div>'},
+    {key:'files', html:'<div id="ggufHfModelFiles">FILES-1</div>'}
+  ]
+};
+window.__hf2 = {
+  pane: 'hf',
+  headerHtml: '<div class="gguf-detail-header"><button id="ggufRefreshDetail">H2</button></div>',
+  tabsHtml: '<div class="gguf-detail-tabs">TH2</div>',
+  search: {query:'qwen2', placeholder:'Find a model', label:'Search'},
+  sections: [
+    {key:'results', html:'<div id="ggufHfSearchResults">RESULTS-2</div>'},
+    {key:'files', html:'<div id="ggufHfModelFiles">FILES-2</div>'}
+  ]
+};
 window.__clicks = 0;
+window.__searchClicks = 0;
 const panel = document.getElementById('ggufDetailPanel');
 panel.addEventListener('click', function (e) {
   if (e.target.closest && e.target.closest('#ggufRefreshDetail')) window.__clicks++;
+  if (e.target.closest && e.target.closest('#ggufHfDetailSearchBtn')) window.__searchClicks++;
 });
 window.__mount = function (data) { ModernUI.ggufDetail.mount(panel, data); };
 window.__unmount = function () { return ModernUI.ggufDetail.unmount(panel); };
@@ -128,6 +150,45 @@ window.__hasApi = !!(window.ModernUI && window.ModernUI.ggufDetail);
         assert.ok(downloads.text.indexOf('ACTIVE') !== -1 && downloads.text.indexOf('ORPHANS') !== -1,
             'Downloads section content missing');
 
+        await page.evaluate(function () { window.__mount(window.__hf1); });
+        await page.waitForTimeout(50);
+        await page.evaluate(function () {
+            window.__hfInput = document.getElementById('ggufHfDetailSearch');
+            window.__hfResults = document.querySelector('[data-gguf-detail-key="results"]');
+        });
+        const hfStart = await page.evaluate(function () {
+            return {
+                input: !!window.__hfInput,
+                value: (window.__hfInput || {}).value || '',
+                results: (window.__hfResults || {}).textContent || '',
+            };
+        });
+        assert.strictEqual(hfStart.input, true, 'HF keyed search input missing');
+        assert.strictEqual(hfStart.value, 'qwen', 'HF search input did not receive the query');
+        assert.ok(hfStart.results.indexOf('RESULTS-1') !== -1, 'HF results section missing');
+
+        await page.fill('#ggufHfDetailSearch', 'qwen2');
+        await page.evaluate(function () { window.__mount(window.__hf2); });
+        await page.waitForTimeout(80);
+        const hfAfter = await page.evaluate(function () {
+            const input = document.getElementById('ggufHfDetailSearch');
+            const results = document.querySelector('[data-gguf-detail-key="results"]');
+            return {
+                sameInput: input === window.__hfInput,
+                value: input ? input.value : '',
+                sameResults: results === window.__hfResults,
+                text: (document.getElementById('ggufDetailContent') || {}).textContent || '',
+            };
+        });
+        assert.strictEqual(hfAfter.sameInput, true, 'HF search input DOM node was replaced on store update');
+        assert.strictEqual(hfAfter.value, 'qwen2', 'HF search input value was not preserved/updated');
+        assert.strictEqual(hfAfter.sameResults, true, 'HF keyed results wrapper was replaced on store update');
+        assert.ok(hfAfter.text.indexOf('RESULTS-2') !== -1 && hfAfter.text.indexOf('FILES-2') !== -1,
+            'HF sections did not update: ' + hfAfter.text);
+        await page.locator('#ggufHfDetailSearchBtn').click();
+        assert.strictEqual(await page.evaluate(function () { return window.__searchClicks; }), 1,
+            'delegated HF search button did not work inside the shell');
+
         assert.strictEqual(await page.evaluate(function () { return window.__unmount(); }), true,
             'unmount returned false');
         const cleared = await page.evaluate(function () {
@@ -138,7 +199,7 @@ window.__hasApi = !!(window.ModernUI && window.ModernUI.ggufDetail);
         });
         assert.strictEqual(cleared.children, 0, 'unmount left children in the panel');
         assert.strictEqual(cleared.keyed, 0, 'unmount left keyed detail nodes behind');
-        console.log('verify-modern-detail-r909: OK (7 checks)');
+        console.log('verify-modern-detail-r909: OK');
     } finally {
         await browser.close();
         server.close();

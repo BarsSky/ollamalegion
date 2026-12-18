@@ -47,9 +47,9 @@
 - [ ] R909 UI: вкладка Image-моделей и HF-поиск переведены в UIState
   (`d1a70e0e`), HF-фильтр задачи — `caef02c9`; секции «Настроек» и свёрнутые
   блоки диагностики — `d00376ef`. GGUF detail shell (`gguf-detail-shell.jsx` +
-  `gguf-detail-store.js`) постоянно владеет панелью; перенесены About и
-  Downloads, refresh-кнопка делегирована; остальные GGUF detail panes
-  (models/loaded/hf/reexport), формы параметров модели, остальные
+  `gguf-detail-store.js`) постоянно владеет панелью; перенесены About,
+  Downloads и HF, refresh-кнопка делегирована; остальные GGUF detail panes
+  (models/loaded/reexport), формы параметров модели, остальные
   вкладки/фильтры/черновики, special snapshot/restore-модули и legacy-заслоны
   ещё нет.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской

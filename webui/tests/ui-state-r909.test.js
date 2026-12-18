@@ -131,6 +131,17 @@ check('UIState: черновики редакторов «Справки и ша
     assert.ok(ref.indexOf('saveReferenceTplDraftR909()') > 0, 'выбор шаблона не сохраняется');
 });
 
+check('UIState: вкладка Image-моделей и черновик HF-поиска сохраняются', () => {
+    const page = read('webui/js/modules/image-models-page.js');
+    assert.ok(page.indexOf("'imageModels.tab'") > 0, 'таб Image-моделей не хранится в UIState');
+    assert.ok(page.indexOf('UIState.getString') > 0, 'таб не читается из UIState');
+    assert.ok(page.indexOf('UIState.setString') > 0, 'таб не пишется в UIState');
+    const hf = read('webui/js/modules/image-models-hf.js');
+    assert.ok(hf.indexOf("'imageModels.hfQuery'") > 0, 'HF-поиск не хранится в UIState');
+    assert.ok(hf.indexOf('restoreHfQueryDraftR909()') > 0, 'HF-поиск не восстанавливается при mount');
+    assert.ok(hf.indexOf('saveHfQueryDraftR909') > 0, 'HF-поиск не сохраняется при вводе/поиске');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

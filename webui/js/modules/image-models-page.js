@@ -35,6 +35,10 @@
     var PAGE_ID = 'image-page';
     var TABS_ID = 'imTabs';
     var STORAGE_KEY = 'ollamalegion_image_models_tab';
+    // R909 follow-up: active tab lives in the shared window.UIState store; the
+    // old localStorage key is read once and removed after migration (fallback
+    // remains for pages/tests where UIState is unavailable).
+    var TAB_UI_KEY = 'imageModels.tab';
     var SELFTEST_RESULT_ID = 'imSelfTestResult';
     // R88 (2026-10-08): капов у проверки НЕТ (0 = не взводим). Причина — та же
     // доктрина, что у балансера и воркера: работа не обрывается по будильнику,
@@ -118,6 +122,48 @@
     }
 
     /**
+     * readSavedTab — активный таб из общего UIState, с fallback на старый
+     * localStorage-ключ для уже открытых вкладок и тестов без ui-state.js.
+     */
+    function readSavedTab() {
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function') {
+                var current = String(window.UIState.getString(TAB_UI_KEY, '') || '');
+                if (TABS.indexOf(current) !== -1) return current;
+            }
+        } catch (e) { /* fallback ниже */ }
+        try {
+            var legacy = localStorage.getItem(STORAGE_KEY) || '';
+            return TABS.indexOf(legacy) !== -1 ? legacy : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    /**
+     * writeSavedTab — писать в UIState, убирая legacy-ключ после успешной
+     * миграции; без UIState страница продолжает работать через localStorage.
+     */
+    function writeSavedTab(tab) {
+        var savedToUIState = false;
+        try {
+            if (window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString(TAB_UI_KEY, tab);
+                savedToUIState = true;
+            }
+        } catch (e) { savedToUIState = false; }
+        try {
+            if (savedToUIState) {
+                if (window.localStorage && typeof window.localStorage.removeItem === 'function') {
+                    window.localStorage.removeItem(STORAGE_KEY);
+                }
+            } else {
+                localStorage.setItem(STORAGE_KEY, tab);
+            }
+        } catch (e) { /* приватный режим */ }
+    }
+
+    /**
      * showTab — показать таб: класс .active на кнопке и на панели.
      *
      * Панели используют те же классы, что страница «GGUF модели»
@@ -133,16 +179,14 @@
             var panel = byId(panelId(id));
             if (panel && panel.classList) panel.classList.toggle('active', id === tab);
         });
-        try { localStorage.setItem(STORAGE_KEY, tab); } catch (e) { /* приватный режим */ }
+        writeSavedTab(tab);
         // Табы-модули получают шанс догрузить свои данные при первом показе.
         renderTabs();
         return tab;
     }
 
     function restoreTab() {
-        var saved = '';
-        try { saved = localStorage.getItem(STORAGE_KEY) || ''; } catch (e) { saved = ''; }
-        showTab(TABS.indexOf(saved) !== -1 ? saved : 'overview');
+        showTab(readSavedTab() || 'overview');
     }
 
     // ============================================================

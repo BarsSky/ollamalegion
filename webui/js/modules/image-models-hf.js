@@ -35,6 +35,11 @@
 
     var TAB_IDS = ['hf', 'downloads'];
     var HF_TOKEN_KEY = 'ollamalegion_hf_token';
+    // R909 follow-up: поисковый запрос HF переживает F5 через общий UIState
+    // (как gguf.hfQuery на странице GGUF). Ключ не хранит результаты и не
+    // запускает поиск сам — после F5 оператор видит набранный текст и решает,
+    // повторять ли запрос.
+    var HF_QUERY_UI_KEY = 'imageModels.hfQuery';
 
     // Таймауты: управляющие запросы к воркеру быстрые, но поиск HF ходит в
     // интернет, поэтому у него свой, более щедрый лимит.
@@ -2751,6 +2756,7 @@
         if (!requireBackend()) return false;
         var q = String(query === undefined ? (el('imHfQuery') ? el('imHfQuery').value : state.query) : query).trim();
         state.query = q;
+        saveHfQueryDraftR909(q);
         // Новый поиск = новый список карточек: раскрытая модель из прошлой выдачи
         // в нём может отсутствовать, поэтому раскрытие сбрасываем, а карточку
         // файлов паркуем на место (иначе она осталась бы висеть «в воздухе»).
@@ -3486,7 +3492,12 @@
      */
     function onInput(ev) {
         var target = ev && ev.target;
-        if (!target || target.id !== 'imgBundleName') return;
+        if (!target) return;
+        if (target.id === 'imHfQuery') {
+            saveHfQueryDraftR909(target.value);
+            return;
+        }
+        if (target.id !== 'imgBundleName') return;
         renderCart();
     }
 
@@ -3551,9 +3562,37 @@
         return true;
     }
 
+    /** restoreHfQueryDraftR909 — вернуть набранный HF-запрос после F5. */
+    function restoreHfQueryDraftR909() {
+        var input = el('imHfQuery');
+        if (!input || input.value) return;
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function') {
+                var saved = String(window.UIState.getString(HF_QUERY_UI_KEY, '') || '');
+                if (saved) input.value = saved;
+            }
+        } catch (e) { /* UIState недоступен — остаёмся с пустым полем */ }
+    }
+
+    /** saveHfQueryDraftR909 — сохранить текущий текст поля HF-поиска. */
+    function saveHfQueryDraftR909(value) {
+        try {
+            if (!window.UIState) return;
+            var saved = String(value == null ? '' : value);
+            if (saved) {
+                if (typeof window.UIState.setString === 'function') {
+                    window.UIState.setString(HF_QUERY_UI_KEY, saved);
+                }
+            } else if (typeof window.UIState.remove === 'function') {
+                window.UIState.remove(HF_QUERY_UI_KEY);
+            }
+        } catch (e) { /* приватный режим/старый UIState */ }
+    }
+
     function mount() {
         if (mounted) return;
         mounted = true;
+        restoreHfQueryDraftR909();
         var page = el('image-page') || document;
         if (page && page.addEventListener) {
             // Делегирование: контент табов перерисовывается, слушатели — одни.

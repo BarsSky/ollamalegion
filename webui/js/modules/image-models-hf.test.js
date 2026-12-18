@@ -90,6 +90,12 @@ global.localStorage = {
     setItem: function (k, v) { store[k] = String(v); },
     removeItem: function (k) { delete store[k]; },
 };
+const uiStore = {};
+global.UIState = {
+    getString: function (k, def) { return Object.prototype.hasOwnProperty.call(uiStore, k) ? uiStore[k] : def; },
+    setString: function (k, v) { uiStore[k] = String(v); },
+    remove: function (k) { delete uiStore[k]; },
+};
 global.WEBUI_CONFIG = { API_BASE: 'http://balancer.test:18081', API_TOKEN: 'test-token' };
 global.Api = { getAuthHeaders: function () { return { 'Content-Type': 'application/json', 'X-API-Token': 'test-token' }; } };
 
@@ -522,6 +528,10 @@ check('модуль не рендерит сгенерированные кар�
         assert.ok(rec.url.indexOf('query=FLUX.1-schnell') !== -1, 'нет query: ' + rec.url);
         assert.ok(rec.url.indexOf('limit=20') !== -1, 'нет limit');
         assert.ok(rec.url.indexOf('task=text-to-image') !== -1, 'нет фильтра задачи');
+    });
+    check('UIState: HF-поиск сохраняет запрос для восстановления после F5', function () {
+        assert.strictEqual(global.UIState.getString('imageModels.hfQuery', ''), 'FLUX.1-schnell',
+            'поисковый запрос не записан в общий UIState');
     });
     check('поиск: HF-токен уходит в X-HF-Token, авторизация — в X-API-Token', function () {
         const rec = requests.filter(function (r) { return r.url.indexOf('/hf/search') !== -1; })[0];

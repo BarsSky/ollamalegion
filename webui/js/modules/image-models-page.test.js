@@ -176,6 +176,32 @@ function tabPanel(tab) {
         assert.ok(tabPanel('overview').classList.contains('active'), 'не вернулись на overview');
     });
 
+    check('UIState: активный таб хранится в общем store, legacy-ключ удаляется', function () {
+        const prevUIState = window.UIState;
+        const ui = {
+            _d: {},
+            getString: function (k, def) { return Object.prototype.hasOwnProperty.call(this._d, k) ? this._d[k] : def; },
+            setString: function (k, v) { this._d[k] = String(v); },
+            remove: function (k) { delete this._d[k]; },
+        };
+        window.UIState = ui;
+        try {
+            Page.showTab('downloads');
+            assert.strictEqual(ui._d['imageModels.tab'], 'downloads', 'таб не записан в UIState');
+            assert.strictEqual(localStorage.getItem('ollamalegion_image_models_tab'), null,
+                'legacy localStorage-ключ не удалён после миграции');
+            // Восстановление: при activeTab=overview mount берёт сохранённый таб.
+            Page.showTab('overview');
+            ui._d['imageModels.tab'] = 'settings';
+            Page.mount();
+            assert.ok(tabPanel('settings').classList.contains('active'), 'таб не восстановлен из UIState');
+        } finally {
+            if (prevUIState === undefined) delete window.UIState;
+            else window.UIState = prevUIState;
+            Page.showTab('overview');
+        }
+    });
+
     // 2026-10-03: таб «Тест» — единственное место, где показывается картинка;
     // шелл обязан отдать ему контекст, иначе форма/результат останутся пустыми.
     check('таб «Тест»: шелл зовёт рендер модуля теста с контекстом таба', function () {

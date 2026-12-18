@@ -4566,6 +4566,12 @@ int32_t bridge_tokenize(ModelHandle model, const char* text, int32_t* out_buf, i
 // Семантика lstrip=0 (default) — сохраняет ведущий space для первого токена
 // в "свежем" слове, что соответствует поведению bridge_infer_stream.
 //
+// R867-fix (2026-12-18): special=true, как в legacy bridge_infer_stream.
+// Иначе batched-путь терял <think>/</think>/<tool_call> (это special tokens),
+// и структурный PEG-парсер воркера получал текст без границ каналов/вызовов
+// (Qwen4/Cline: пустой разбор -> R909-восстановление и цикл вызовов).
+// EOG не отдаём: legacy-путь останавливается до него.
+//
 // Контракт возврата:
 //   >= 0 — bytes written в out_buf (НЕ включая '\0'; null-terminated если
 //          хватает места)
@@ -4583,9 +4589,14 @@ int32_t bridge_token_to_piece(ModelHandle model, int32_t token, char* out_buf, i
         return -1;
     }
 
+    if (llama_vocab_is_eog(im->vocab, (llama_token)token)) {
+        out_buf[0] = '\0';
+        return 0;
+    }
+
     // llama_token_to_piece возвращает число байт (без '\0'). Если >= buf_size —
     // текст обрезан. Caller может retry с большим буфером.
-    int n = llama_token_to_piece(im->vocab, (llama_token)token, out_buf, (int)buf_size - 1, 0, false);
+    int n = llama_token_to_piece(im->vocab, (llama_token)token, out_buf, (int)buf_size - 1, 0, true);
     if (n < 0) {
         set_error("bridge_token_to_piece: llama_token_to_piece returned negative");
         return -1;

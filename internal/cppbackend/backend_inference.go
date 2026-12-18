@@ -453,8 +453,8 @@ streamLoop:
 			generated++
 			piece := inst.handle.TokenToPiece(tok)
 			if piece == "" {
-				// Некоторые токены (BOS, special) декодируются в пустую строку.
-				// Пропускаем — callback их всё равно не отдаст клиенту.
+				// EOG (и пустые special-токены) не отдаём клиенту; структурные
+				// special-маркеры теперь декодируются (R867-fix).
 				continue
 			}
 			if !callback(piece) {

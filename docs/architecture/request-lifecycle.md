@@ -213,7 +213,7 @@ client_cap        = min( physical_ceiling, effective_ceiling )
 3a. **Структурный разбор ответа (R867, 2026-12-09).** Границы
    `reasoning_content` / `content` / `tool_calls` на tools-пути задаёт
    **chat-шаблон модели**, а не наш текстовый парсер. Мост создаёт
-   `common_chat_session` (auto-parser llama.cpp), воркер кормит его токенами и
+   `common_chat_session` (auto-parser llama.cpp), воркер кормит его фрагментами текста и
    получает готовые каналы: `content` уходит клиенту **сразу** (удержания и
    `contentSealed` на этом пути не включаются), `reasoning_content` — в
    `message.thinking` (только при `think:true`, R470), `tool_calls` — структурой

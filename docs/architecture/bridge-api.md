@@ -143,7 +143,10 @@ Tokenize text into caller-allocated int32 buffer. Returns count written
 
 ### `int32_t bridge_token_to_piece(ModelHandle model, int32_t token, char* out_buf, int32_t buf_size)`
 
-Convert single token to UTF-8 bytes. Returns bytes written, or -1/-2 on error.
+Convert single token to UTF-8 bytes. Special tokens are decoded as text (needed
+for `<think>`/`</think>`/`<tool_call>` in the batched path); EOG returns 0 and an
+empty string, matching the legacy stream that stops before EOG. Returns bytes
+written, or -1/-2 on error.
 
 ---
 
@@ -195,7 +198,7 @@ finishes the turn. `out_json` is one line:
 since the previous call. `arguments` is a JSON string. `out_format` is
 `common_chat_format` (0 = CONTENT_ONLY).
 
-**Two implementation details that are part of the contract:**
+**Three implementation details that are part of the contract:**
 
 1. `reasoning_format` is forced to `AUTO`. With llama.cpp's default `NONE`
    the auto-parser never extracts `reasoning_content` and everything lands in
@@ -206,6 +209,13 @@ since the previous call. `arguments` is a JSON string. `out_format` is
    client already received (measured: 70061 bytes of `content_delta` for 2940
    bytes of content). Tokens are cut arbitrarily by llama.cpp, so alignment is
    the bridge's job; on `is_final` the tail is fed as-is.
+3. R867-fix (2026-12-18): `feed` carries text only, without `token_id`
+   (`common_chat_input` marks all tokens as `LLAMA_TOKEN_NULL`). The parse-only
+   template clears its special-token registry: in the specialized Qwen parser,
+   `p.token("<think>")`, `p.token("</think>")`, `p.token("<tool_call>")` fall back
+   to literal matching. Otherwise Qwen3.8 put the visible answer into reasoning
+   ("reasoning only") and Qwen4 returned an empty parse followed by the R909
+   recovery. Prompt rendering keeps the special tokens.
 
 **Fallback signals** (from `..._info`): `has_template == false` or
 `supports_tool_calls == false` for a request with `tools[]`, or

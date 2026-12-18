@@ -2432,9 +2432,9 @@ func (m *ModelHandle) Tokenize(text string) ([]int32, error) {
 // int32 токенов из BatchedScheduler.TokenCh перед отправкой клиенту через
 // SSE. Возвращает строку; пустая строка если ошибка или model==nil.
 //
-// Семантика соответствует llama_token_to_piece с lstrip=0 (сохраняет
-// ведущий space для первого токена в "свежем" слове) — что совпадает с
-// поведением bridge_infer_stream (line 1405 bridge.c).
+// Семантика соответствует llama_token_to_piece с lstrip=0 и special=true
+// (сохраняет ведущий space и structural-маркеры). EOG возвращает пустую
+// строку, поэтому batched-поток не отдаёт его клиенту.
 func (m *ModelHandle) TokenToPiece(token int32) string {
 	if m == nil || m.ptr == nil {
 		return ""

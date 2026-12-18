@@ -149,8 +149,10 @@ typedef int (*StreamCallback)(const char* token, int token_len, void* user_data)
 
 ### `int32_t bridge_token_to_piece(ModelHandle model, int32_t token, char* out_buf, int32_t buf_size)`
 
-Преобразует одиночный токен в байты UTF-8. Возвращает число записанных байт
-или -1/-2 при ошибке.
+Преобразует одиночный токен в байты UTF-8. Special tokens декодируются как
+текст (нужны для `<think>`/`</think>`/`<tool_call>` в batched-пути); EOG
+возвращает 0 и пустую строку, как legacy-поток, который останавливается до
+EOG. Возвращает число записанных байт или -1/-2 при ошибке.
 
 ---
 
@@ -202,7 +204,7 @@ void bridge_chat_parse_session_free(void* handle);
 вызова, `arguments` — строка JSON. `out_format` — `common_chat_format`
 (0 = CONTENT_ONLY).
 
-**Две детали реализации, которые являются частью контракта:**
+**Три детали реализации, которые являются частью контракта:**
 
 1. `reasoning_format` принудительно `AUTO`. При дефолтном `NONE` auto-parser
    llama.cpp вообще не извлекает `reasoning_content`, и всё уходит в `content` —
@@ -213,6 +215,13 @@ void bridge_chat_parse_session_free(void* handle);
    текст (замер: 70061 байт `content_delta` при содержании 2940). Токены
    llama.cpp режет произвольно, поэтому выравнивание — работа моста; на
    `is_final` хвост отдаётся как есть.
+3. R867-fix (2026-12-18): `feed` передаёт только текст, без `token_id`
+   (`common_chat_input` помечает все tokens как `LLAMA_TOKEN_NULL`). Для
+   parse-only шаблона реестр special очищается: в специализированном парсере
+   Qwen `p.token("<think>")`, `p.token("</think>")`, `p.token("<tool_call>")`
+   откатываются к literal. Иначе Qwen3.8 отдавал видимый ответ в reasoning
+   («только размышления»), а Qwen4 получал пустой разбор и R909-восстановление.
+   Рендер промпта special-токены сохраняет.
 
 **Признаки фолбэка** (из `..._info`): `has_template == false`, либо
 `supports_tool_calls == false` при `tools[]` в запросе, либо

@@ -704,6 +704,10 @@ int32_t bridge_tokenize(
 // первого токена в "свежем" слове, что соответствует поведению
 // bridge_infer_stream. Если нужно aggressive lstrip — caller может сам
 // пропустить первый пробел.
+//
+// R867-fix (2026-12-18): special tokens декодируются как текст — иначе
+// batched-путь терял <think>/</think>/<tool_call>. EOG возвращает 0 и пустую
+// строку (legacy bridge_infer_stream тоже останавливается до EOG).
 int32_t bridge_token_to_piece(
     ModelHandle model,
     int32_t token,

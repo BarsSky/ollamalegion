@@ -285,6 +285,17 @@ void* bridge_chat_parse_session_create(
             return NULL;
         }
 
+        // R867-fix: мост кормит парсер ТОЛЬКО текстом, без token_id (см.
+        // ChatParseSession.Feed -> common_chat_input(text)). Шаблонный
+        // auto-parser с vocab строит маркеры размышлений/вызовов как
+        // Token(<think>), Token(</think>), Token(<tool_call>), а у текстового
+        // потока все tokens = LLAMA_TOKEN_NULL: маркеры не находятся. Qwen3.8
+        // отдавал видимый ответ в reasoning («только размышления»), Qwen4
+        // получал пустой разбор -> R909-восстановление и цикл вызовов. Очищаем
+        // реестр special для ЭТОГО parse-only шаблона: p.token(...) откатывается
+        // к literal и находит те же маркеры в тексте. Рендер промпта не затронут.
+        common_chat_templates_set_specials(tmpls.get(), common_peg_tokens{});
+
         auto h = std::make_unique<BridgeChatParseSession>();
         h->tmpls = std::move(tmpls);
         common_chat_templates_inputs inputs = build_inputs_r867(

@@ -93,16 +93,16 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.25` from commit `9004a875`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.27` from commit `3d5625da`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.25` / `9004a875`. The stack carries R906.3 +
+  `/identity.json` reports `r909.27` / `3d5625da`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
   block, hot-settings drafts and sessions search, cluster snapshot revision
   with stale-response guard and content ETag/If-None-Match, legacy
   backends/models WS invalidation, keyed GGUF backend list, main settings-form
-  drafts, GGUF detail form drafts, keyed hot-settings rows, Reference
+  drafts, GGUF detail form drafts, keyed hot-settings rows/fields, Reference
   tab/filter state, backend-merge role and binding drafts, virtual-model form
   draft, visual thermal-host grouping and sessions WS invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
@@ -175,11 +175,13 @@ Contract:
   form drafts and the GGUF/settings/forms migration.
 - GGUF left backend list is now keyed by backend ID via a Preact island and
   store; legacy list rendering remains the no-ModernUI fallback.
-- Hot-settings registry rows are now keyed by setting name via a Preact island
-  and revision store; `SettingsRegistry` keeps ownership of data/actions and
-  keeps `swapPanel` as the no-ModernUI fallback. Remaining: GGUF
-  detail/settings/forms keyed rendering and the rest of the persistent
-  UI-state store for tabs, filters and form drafts.
+- Hot-settings registry rows and their input/select controls are now keyed by
+  setting name via a Preact island and revision store; `SettingsRegistry` keeps
+  ownership of data/actions. With the island mounted the `RefreshGuard` focus
+  gate is skipped because focused fields survive refresh; `swapPanel` + guard
+  remain the no-ModernUI fallback. Remaining: GGUF detail/settings/forms keyed
+  rendering and the rest of the persistent UI-state store for tabs, filters and
+  form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;
   browser smoke confirms a sessions refetch without polling. Server-side
   `snapshotRevision` is now returned by `GET /api/v1/cluster`; the WebUI drops

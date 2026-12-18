@@ -126,10 +126,12 @@ remaining pages where the complaint reproduces literally.
 - GGUF detail form drafts (per backend, fields changed by the operator) now
   persist in `UIState` under `gguf.formDraft` and merge into the form-state
   restore path after F5; successful saves clear the backend draft.
-- The hot-settings registry now renders keyed Preact rows
-  (`hot-settings-panel.jsx` + `settings-registry-store.js`); SettingsRegistry
-  keeps the data/actions and calls `ModernUI.settingsRegistry.refresh()`, while
-  the old `swapPanel` stays as the no-ModernUI fallback.
+- The hot-settings registry now renders keyed Preact rows and keyed input/select
+  controls (`hot-settings-panel.jsx` + `settings-registry-store.js`);
+  SettingsRegistry keeps the data/actions and calls
+  `ModernUI.settingsRegistry.refresh()`. With the island mounted the
+  `RefreshGuard` focus gate is skipped (focused fields survive refresh); the old
+  `swapPanel` + guard path stays as the no-ModernUI fallback.
 - Remaining: GGUF detail/settings/forms keyed rendering and removal of the
   special snapshot/restore modules after moving to the common keyed renderer
   and UI-state store.

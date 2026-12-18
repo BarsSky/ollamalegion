@@ -147,6 +147,12 @@
   `SettingsRegistry` остаётся владельцем данных/действий и вызывает
   `ModernUI.settingsRegistry.refresh()`; старый `swapPanel` сохранён как
   fallback без ModernUI. Тест: `settings-registry-keyed-r909.test.js`.
+- R909 stage 3: поля `input`/`select` горячих настроек теперь рендерятся
+  нативными keyed Preact-элементами (`rowView` в SettingsRegistry). При
+  смонтированном острове `RefreshGuard`-заслон ввода пропускается: фокус и
+  набранное значение переживают refresh; legacy `swapPanel` + guard остаются
+  fallback'ом без ModernUI. Тест: `settings-form-guard-r513.test.js`
+  (fallback-контракт) и `settings-registry-keyed-r909.test.js`.
 - R909 flake fix: `syncLoadedInstances` снимает `loadedFn` вне `g.mu`; теперь
   группа помнит `revision`, а `DropInstance`/`AdoptLoadedInstance`/
   `scaleUpGroup`/`scaleDownGroup` её поднимают. Если за время снимка пришёл
@@ -194,10 +200,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.25 + cppworker r909.3, commit `158acc7a`/`9004a875`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.27 + cppworker r909.3, commit `158acc7a`/`3d5625da`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.25`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.25`/`9004a875`.
+  `r909.27`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.27`/`3d5625da`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -244,6 +250,10 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   `#hotSettingsPanel[data-modern-hot-settings="1"]`, 31 keyed-строку и поле
   ввода; после `SettingsRegistry.render()` узел первой строки и сама панель
   остались теми же (`sameRow=true`, `samePanel=true`), `pageErrors=[]`.
+- **Keyed hot-settings controls:** Playwright на `webui:r909.27` набрал в
+  focused-поле `LB_OPENAI_AUTO_STREAM_KEEPALIVE_SEC` значение `23456` и вызвал
+  `SettingsRegistry.render()`: значение и фокус сохранились, узел поля тот же
+  (`sameInput=true`), черновик в `settings.drafts`, `pageErrors=[]`.
 - Запрос `/v1/chat/completions` с явными `num_ctx=2048`, `num_batch=512`,
   `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`, `flash_attn=1`,
   `use_mmap=true`, `advanced.n_ubatch=256` поднял модель с

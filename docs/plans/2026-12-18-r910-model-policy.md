@@ -51,8 +51,9 @@
   Downloads, HF, Re-export, Models, Loaded и Settings (keyed-карточки; live-
   блоки параметров обновляются без подмены input-узлов; settings-загрузчики
   стартуют один раз на новый DOM), refresh-кнопка делегирована; добавлен
-  UIState-черновик формы Image-теста. Остались удаление special
-  snapshot/restore-модулей и legacy-заслонов, остальные
+  UIState-черновик формы Image-теста и черновик мастера per-model профиля
+  (`cppWorker.profileWizardDraft.*`, включая advanced-поля). Остались удаление
+  special snapshot/restore-модулей и legacy-заслонов, остальные
   вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,

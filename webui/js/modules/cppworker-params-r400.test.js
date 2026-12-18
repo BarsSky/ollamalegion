@@ -88,11 +88,22 @@ function makeElement(id) {
         dispatch: function (type, ev) { (this._listeners[type] || []).forEach(function (fn) { fn(ev || { target: this }); }); },
         getAttribute: function () { return null; },
         setAttribute: function () {},
+        type: (id === 'wizCtxAuto' || id === 'wizPinned') ? 'checkbox' : '',
         querySelector: function (sel) {
             if (sel && sel.length > 1 && sel[0] === '#') return getEl(sel.slice(1));
             return getEl('sel:' + sel);
         },
-        querySelectorAll: function () { return []; },
+        querySelectorAll: function (sel) {
+            if (sel === 'input[id],select[id],textarea[id]') {
+                return [
+                    'wizModelName', 'wizCtxSlider', 'wizCtxMax', 'wizCtxAuto', 'wizBatchSize',
+                    'wizNumGpuLayers', 'wizPlacementPolicy', 'wizNotes', 'wizPinned',
+                    'wizFlashAttn', 'wizNUMA', 'wizUseMmap', 'wizParallel', 'wizKVCacheType',
+                    'wizEnableReasoning'
+                ].map(getEl);
+            }
+            return [];
+        },
         closest: function () { return null; },
         appendChild: function () {}, removeChild: function () {}, remove: function () {},
         focus: function () {},
@@ -212,6 +223,49 @@ function tick() {
         assert.ok(calls.upsert, 'PROFILES.upsert не вызван');
         assert.strictEqual(calls.upsert.body.primary, false,
             'primary=true остался в теле профиля, хотя флаг отключён: ' + JSON.stringify(calls.upsert.body));
+    });
+
+    await check('R909: черновик мастера профиля восстанавливается и чистится отменой', async function () {
+        const previousUIState = global.UIState;
+        const storeKeys = {};
+        global.UIState = {
+            getJSON: function (key) { return Object.prototype.hasOwnProperty.call(storeKeys, key) ? storeKeys[key] : null; },
+            setJSON: function (key, value) { storeKeys[key] = JSON.parse(JSON.stringify(value)); },
+            remove: function (key) { delete storeKeys[key]; }
+        };
+        const key = 'cppWorker.profileWizardDraft.draft-model-r909';
+        storeKeys[key] = {
+            wizCtxSlider: '8192',
+            wizCtxMax: '16384',
+            wizBatchSize: '512',
+            wizNumGpuLayers: '0',
+            wizNotes: 'draft notes',
+            wizCtxAuto: true,
+            wizPinned: true
+        };
+        try {
+            P.openWizard('draft-model-r909', {
+                contextLength: 4096, contextLengthMax: 4096, notes: 'server notes', pinned: false,
+            });
+            assert.strictEqual(getEl('wizCtxSlider').value, '8192', 'n_ctx черновика не восстановлен');
+            assert.strictEqual(getEl('wizCtxMax').value, '16384', 'contextLengthMax черновика не восстановлен');
+            assert.strictEqual(getEl('wizBatchSize').value, '512', 'batchSize черновика не восстановлен');
+            assert.strictEqual(getEl('wizNotes').value, 'draft notes', 'notes черновика не восстановлены');
+            assert.strictEqual(getEl('wizCtxAuto').checked, true, 'checkbox авто-контекста не восстановлен');
+            assert.strictEqual(getEl('wizPinned').checked, true, 'checkbox pinned не восстановлен');
+            getEl('wizCancel').dispatch('click');
+            assert.strictEqual(Object.prototype.hasOwnProperty.call(storeKeys, key), false,
+                'черновик не очищен при отмене');
+        } finally {
+            global.UIState = previousUIState;
+        }
+    });
+
+    await check('R909: сохранение мастера профиля очищает черновик', function () {
+        assert.ok(MODULE_SRC.indexOf('clearWizardDraft(wizardDraftKey(isNew, name))') > 0,
+            'успешное сохранение не очищает черновик мастера профиля');
+        assert.ok(MODULE_SRC.indexOf('saveWizardDraft(overlay, draftKey)') > 0,
+            'ввод в мастере профиля не сохраняется в черновик');
     });
 
     await check('i18n: подсказка о поднятии максимума есть в ru.js и en.js', function () {

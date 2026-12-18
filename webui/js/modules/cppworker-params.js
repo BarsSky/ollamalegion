@@ -47,6 +47,71 @@
     const CTX_MIN = 256;
     const CTX_MAX = 262144; // 256K — для gemma-4
 
+    // R909 follow-up: черновик мастера per-model профиля по ключу сущности
+    // (модель или '__new__'). Поля читаются/пишутся generic-обходом по id,
+    // включая поля advanced-секции (wizAdv_*). Сохранение/отмена чистят черновик.
+    const WIZARD_DRAFT_PREFIX = 'cppWorker.profileWizardDraft.';
+
+    function wizardDraftKey(isNew, name) {
+        return WIZARD_DRAFT_PREFIX + (isNew ? '__new__' : String(name || ''));
+    }
+
+    function wizardDraftUI() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function collectWizardDraft(overlay) {
+        const fields = {};
+        if (!overlay || typeof overlay.querySelectorAll !== 'function') return fields;
+        const nodes = overlay.querySelectorAll('input[id],select[id],textarea[id]');
+        Array.prototype.forEach.call(nodes || [], function (el) {
+            if (!el || !el.id) return;
+            if (el.type === 'checkbox' || el.type === 'radio') fields[el.id] = !!el.checked;
+            else fields[el.id] = el.value === null || el.value === undefined ? '' : String(el.value);
+        });
+        return fields;
+    }
+
+    function saveWizardDraft(overlay, key) {
+        const ui = wizardDraftUI();
+        if (!ui || typeof ui.setJSON !== 'function') return;
+        try { ui.setJSON(key, collectWizardDraft(overlay)); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function restoreWizardDraft(overlay, key) {
+        const ui = wizardDraftUI();
+        if (!ui || typeof ui.getJSON !== 'function' || !overlay) return false;
+        let draft = null;
+        try { draft = ui.getJSON(key, null); } catch (e) { return false; }
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false;
+        const nodes = overlay.querySelectorAll('input[id],select[id],textarea[id]');
+        let changed = false;
+        Array.prototype.forEach.call(nodes || [], function (el) {
+            if (!el || !el.id || !Object.prototype.hasOwnProperty.call(draft, el.id)) return;
+            const value = draft[el.id];
+            if (el.type === 'checkbox' || el.type === 'radio') {
+                const checked = !!value;
+                if (!!el.checked !== checked) { el.checked = checked; changed = true; }
+                return;
+            }
+            const next = value === null || value === undefined ? '' : String(value);
+            if (el.tagName === 'SELECT' && el.options && el.options.length) {
+                const exists = Array.prototype.some.call(el.options, function (o) {
+                    return String(o.value) === next;
+                });
+                if (!exists) return;
+            }
+            if (String(el.value) !== next) { el.value = next; changed = true; }
+        });
+        return changed;
+    }
+
+    function clearWizardDraft(key) {
+        const ui = wizardDraftUI();
+        if (!ui || typeof ui.remove !== 'function') return;
+        try { ui.remove(key); } catch (e) { /* ignore */ }
+    }
+
     // R106c (2026-10-12): ЗДЕСЬ БЫЛИ функции estimateStreamTimeoutGB /
     // estimateIdleTimeoutGB / getModelSizeBytesForName и константы TIMEOUT_MIN/MAX.
     // Они существовали только для подсказок и автозаполнения per-model ТАЙМАУТОВ,
@@ -973,6 +1038,7 @@
     function openWizard(modelName, profile) {
         const isNew = !profile;
         const state = profileToWizardState(profile || {});
+        const draftKey = wizardDraftKey(isNew, modelName);
 
         // R106c (2026-10-12): расчёты «эвристических таймаутов» удалены вместе с
         // полями: UI больше не предлагает выставлять время на работу модели.
@@ -1163,9 +1229,13 @@
                     'Модуль расширенных настроек не загрузился — обновите страницу (Ctrl+F5).')) +
                 '</div>';
         }
-        // Закрытие по клику на оверлей
+        // Закрытие по клику на оверлей (отмена редактирования — черновик не
+        // должен всплыть при следующем открытии).
         overlay.addEventListener('click', e => {
-            if (e.target === overlay) closeWizard();
+            if (e.target === overlay) {
+                clearWizardDraft(draftKey);
+                closeWizard();
+            }
         });
 
         // Элементы
@@ -1229,7 +1299,10 @@
         });
 
         // Handlers кнопок
-        overlay.querySelector('#wizCancel').addEventListener('click', closeWizard);
+        overlay.querySelector('#wizCancel').addEventListener('click', () => {
+            clearWizardDraft(draftKey);
+            closeWizard();
+        });
         overlay.querySelector('#wizSave').addEventListener('click', () => onWizardSave(overlay, isNew));
 
         // R106c (2026-10-12): обработчики «Reasoning mode (×3 таймаут)» и
@@ -1245,6 +1318,18 @@
                 onWizardSave(overlay, isNew);
             }
         });
+
+        // R909 follow-up: восстановить черновик после advanced-рендера и
+        // штатных обработчиков, затем пересчитать зависимые подписи (ctx/GPU).
+        // Слушатели ввода вешаем после восстановления, чтобы программная
+        // синхронизация не считалась правкой оператора.
+        restoreWizardDraft(overlay, draftKey);
+        updatePresets();
+        if (typeof Utils !== 'undefined' && Utils.updateGpuLayersBadge) {
+            Utils.updateGpuLayersBadge('wizNumGpuLayers', 'wizNumGpuLayersBadge');
+        }
+        overlay.addEventListener('input', () => saveWizardDraft(overlay, draftKey));
+        overlay.addEventListener('change', () => saveWizardDraft(overlay, draftKey));
 
         // Фокус на первое поле
         if (isNew) {
@@ -1358,6 +1443,7 @@
         const body = wizardStateToProfileBody(state);
         try {
             await PROFILES.upsert(name, body);
+            clearWizardDraft(wizardDraftKey(isNew, name));
             closeWizard();
             // R691: профиль записан — кэш списка профилей, каталога и параметров
             // моделей больше не свежий (заглушки не будет: последнее содержимое

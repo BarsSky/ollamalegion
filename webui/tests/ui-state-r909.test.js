@@ -166,6 +166,16 @@ check('UIState: черновик формы Image-теста сохраняет�
     assert.ok(test.indexOf('saveFormDraft();') > 0, 'нет вызова сохранения после действий истории/профиля');
 });
 
+check('UIState: черновик мастера per-model профиля сохраняется по ключу сущности', () => {
+    const cpp = read('webui/js/modules/cppworker-params.js');
+    assert.ok(cpp.indexOf("'cppWorker.profileWizardDraft.'") > 0, 'префикс черновика мастера профиля потерян');
+    assert.ok(cpp.indexOf('wizardDraftKey(isNew, modelName)') > 0, 'ключ черновика не привязан к модели/new');
+    assert.ok(cpp.indexOf('restoreWizardDraft(overlay, draftKey)') > 0, 'черновик не восстанавливается при открытии');
+    assert.ok(cpp.indexOf('saveWizardDraft(overlay, draftKey)') > 0, 'ввод мастера не сохраняется');
+    assert.ok(cpp.indexOf('clearWizardDraft(wizardDraftKey(isNew, name))') > 0, 'сохранение не очищает черновик');
+    assert.ok(cpp.indexOf('clearWizardDraft(draftKey)') > 0, 'отмена не очищает черновик');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

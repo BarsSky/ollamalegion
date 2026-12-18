@@ -189,9 +189,10 @@ remaining pages where the complaint reproduces literally.
   recommendation/template editor drafts, the selected reference
   template/model/backend/mode and AutoTune per-model override drafts, the
   Image-models active tab, HF search query and HF task filter, the settings
-  section accordion, the collapsed diagnostics blocks, and the Image-test form
-  draft (`imageTest.formDraft`). Other tabs, filters and form drafts still need to
-  move to this layer.
+  section accordion, the collapsed diagnostics blocks, the Image-test form draft
+  (`imageTest.formDraft`) and the per-model profile wizard draft
+  (`cppWorker.profileWizardDraft.<model|__new__>`). Other tabs, filters and form
+  drafts still need to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

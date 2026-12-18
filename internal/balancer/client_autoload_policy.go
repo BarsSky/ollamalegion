@@ -23,11 +23,21 @@ const (
 	// для клиентской автозагрузки.
 	requestAutoWindowBuiltinR910 = 32768
 	// R910: скомпилированный дефолт reasoning для клиентской автозагрузки:
-	// без профиля/default модель по умолчанию не «думает». Остальные поля
-	// (batch, gpuLayers, flashAttn, useMmap, KV) пока остаются за
-	// профилем/default или worker-конфигом — их массовый перенос на балансер
-	// меняет раскладку памяти и вынесен из этого шага.
+	// без профиля/default модель по умолчанию не «думает».
 	requestAutoReasoningBuiltinR910 = false
+	// R910: скомпилированные дефолты остальных load-полей для клиентской
+	// автозагрузки. Раньше их без профиля выбирал worker-env (CPPWORKER_*), и
+	// одна и та же модель на разных узлах могла ехать с разной раскладкой.
+	//
+	// gpuLayers = -2 (AUTO), а не -1: R900-план успевает выбрать явное число
+	// слоёв для partial_cpu/multi_node до того, как этот fallback применяется.
+	// Если же плана нет/он full_gpu, воркер сам подберёт раскладку по памяти, но
+	// уже не из env. -1 форсировал бы «все слои» и мог дать CUDA OOM.
+	requestAutoBatchBuiltinR910     = 512
+	requestAutoGPULayersBuiltinR910 = -2
+	requestAutoFlashAttnBuiltinR910 = -1
+	requestAutoUseMmapBuiltinR910   = true
+	requestAutoKVCacheBuiltinR910   = "q8_0"
 )
 
 // profilePerSlotWindowR910 — окно ОДНОГО слота из профиля.
@@ -88,19 +98,57 @@ func (p *Proxy) clientAutoloadPerSeqWindowR910(model string, body []byte, resolv
 	return requestAutoWindowBuiltinR910, LoadSourceBuiltin
 }
 
-// applyClientAutoloadBuiltinDefaultsR910 — заполнить только пустые поля,
-// которые R910 уже принял как политику балансера: финальное окно (если его не
-// дал ни клиент, ни профиль) и reasoning-дефолт. Остальные load-поля не
-// подменяются: иначе непрофильная модель меняла бы раскладку памяти/работу
-// воркера относительно его конфигурации. Профильные значения (pinned/default)
-// к этому моменту уже применены и не перезаписываются.
+// applyClientAutoloadBuiltinDefaultsR910 — заполнить только пустые поля
+// клиентской автозагрузки скомпилированными дефолтами балансера: окно,
+// reasoning, batch, gpuLayers, flashAttn, useMmap и KV. Профильные значения
+// (pinned/default) и явные поля запроса к этому моменту уже применены и не
+// перезаписываются.
+//
+// Применяется в executeLlamaCppLoadOnce ПОСЛЕ R900-плана ensure-пути: план
+// успевает выбрать явное число GPU-слоёв для partial/multi. R659/R876b идут
+// warmup-ом напрямую и получают те же значения в payload через
+// applyBuiltinLoadFieldsToWarmupPayloadR910 (после профильных hints).
 func applyClientAutoloadBuiltinDefaultsR910(req *ModelOpRequest) {
 	if req == nil || req.LoadOrigin != LoadOriginRequest {
 		return
 	}
+	if req.LoadSources == nil {
+		req.LoadSources = make(map[string]string, 8)
+	}
+	markBuiltin := func(key string) {
+		if req.LoadSources[key] == "" {
+			req.LoadSources[key] = LoadSourceBuiltin
+		}
+	}
 	if req.EnableReasoning == nil {
 		v := requestAutoReasoningBuiltinR910
 		req.EnableReasoning = &v
+		markBuiltin("enableReasoning")
+	}
+	if req.BatchSize == nil {
+		v := requestAutoBatchBuiltinR910
+		req.BatchSize = &v
+		markBuiltin("batchSize")
+	}
+	if req.GPULayers == nil {
+		v := requestAutoGPULayersBuiltinR910
+		req.GPULayers = &v
+		markBuiltin("gpuLayers")
+	}
+	if req.FlashAttn == nil {
+		v := requestAutoFlashAttnBuiltinR910
+		req.FlashAttn = &v
+		markBuiltin("flashAttn")
+	}
+	if req.UseMmap == nil {
+		v := requestAutoUseMmapBuiltinR910
+		req.UseMmap = &v
+		markBuiltin("useMmap")
+	}
+	if req.KVCacheType == nil {
+		v := requestAutoKVCacheBuiltinR910
+		req.KVCacheType = &v
+		markBuiltin("kvCacheType")
 	}
 	// Окно для клиентской автозагрузки обычно уже задано явным решением
 	// clientAutoloadPerSeqWindowR910. Последний fallback — скомпилированное окно
@@ -108,6 +156,7 @@ func applyClientAutoloadBuiltinDefaultsR910(req *ModelOpRequest) {
 	if req.ContextPerSeq == nil && req.ContextSize == nil {
 		v := requestAutoWindowBuiltinR910
 		req.ContextPerSeq = &v
+		markBuiltin("contextPerSeq")
 	}
 }
 

@@ -161,6 +161,34 @@ func applyRequestLoadFieldsToWarmupPayloadR909(body map[string]interface{}, req 
 	}
 }
 
+// applyBuiltinLoadFieldsToWarmupPayloadR910 — скомпилированные дефолты
+// клиентской автозагрузки для R659/R876b warmup: заполняют только ключи, которых
+// нет ни в запросе, ни в профильных/фактических hints. Окно, parallel и batched
+// уже заданы планом/спекой и здесь не трогаются.
+func applyBuiltinLoadFieldsToWarmupPayloadR910(body map[string]interface{}) {
+	if body == nil {
+		return
+	}
+	if _, ok := body["batchSize"]; !ok {
+		body["batchSize"] = requestAutoBatchBuiltinR910
+	}
+	if _, ok := body["gpuLayers"]; !ok {
+		body["gpuLayers"] = requestAutoGPULayersBuiltinR910
+	}
+	if _, ok := body["flashAttn"]; !ok {
+		body["flashAttn"] = requestAutoFlashAttnBuiltinR910
+	}
+	if _, ok := body["useMmap"]; !ok {
+		body["useMmap"] = requestAutoUseMmapBuiltinR910
+	}
+	if _, ok := body["kvCacheType"]; !ok {
+		body["kvCacheType"] = requestAutoKVCacheBuiltinR910
+	}
+	if _, ok := body["enableReasoning"]; !ok {
+		body["enableReasoning"] = requestAutoReasoningBuiltinR910
+	}
+}
+
 // applyReloadHintsToPayloadMissingR909 — request-origin вариант warmup: хинты
 // профиля/измерений заполняют только отсутствующие поля, не перебивая явные
 // параметры запроса.

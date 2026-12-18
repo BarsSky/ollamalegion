@@ -1248,6 +1248,12 @@ func (p *Proxy) warmupLlamaCppModel(backendID, host string, port int, model stri
 		// R909: явные поля запроса главнее профиля; профиль/факты добирают
 		// только отсутствующие ключи.
 		applyReloadHintsToPayloadMissingR909(loadBody, hints)
+		// R910: то, что не дали ни запрос, ни профиль/факты, получает
+		// встроенные дефолты клиентской автозагрузки. Ставить ПОСЛЕ hints,
+		// иначе builtin перебил бы профиль.
+		if opts.Spec.Origin == LoadOriginRequest {
+			applyBuiltinLoadFieldsToWarmupPayloadR910(loadBody)
+		}
 	} else {
 		applyReloadHintsToPayload(loadBody, hints)
 	}

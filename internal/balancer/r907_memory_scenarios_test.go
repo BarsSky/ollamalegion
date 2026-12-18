@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/internal/memfit"
+	"ollama-loadbalancer/pkg/types"
 )
 
 // r907MemModel — синтетическая модель с явной геометрией KV.
@@ -186,6 +187,14 @@ func newR907Harness(t *testing.T, specs []r907BackendSpec) (*r869Harness, []*r86
 	return h, workers
 }
 
+// r907PinUseMmapOffR910 — сценарий хочет проверить worker-раскладку с
+// use_mmap=false. С R910 клиентская автозагрузка без профиля получает
+// встроенное useMmap=true и больше не берёт это из worker-env, поэтому
+// намерение сценария фиксируем явным default-профилем (он главнее builtin).
+func r907PinUseMmapOffR910(h *r869Harness) {
+	h.px.SetDefaultModelProfile(types.LlamaCppModelProfile{UseMmap: boolPtrR909(false)})
+}
+
 func r907PlanOf(t *testing.T, w *r869Worker) *memfit.Verdict {
 	t.Helper()
 	_, _, _, plan, _, _, _ := w.memorySnapshotR907()
@@ -297,6 +306,7 @@ func TestR907_MemoryScenarios(t *testing.T) {
 				t.Logf("SCENARIO 3/%s: model=%s (8 GiB), VRAM=12288 MiB, localRAM=%d MiB, donorRAM=32768 MiB; client window=131072",
 					tc.name, modelName, tc.localRAM)
 				h, workers := newR907Harness(t, []r907BackendSpec{b})
+				r907PinUseMmapOffR910(h)
 				w := workers[0]
 				d := r907Chat(t, h, r907ClientSpec{Name: "client-1", Model: modelName, Window: 131072})
 				d.log(t)
@@ -370,6 +380,7 @@ func TestR907_MemoryScenarios(t *testing.T) {
 		t.Logf("SCENARIO 5: model=%s (18 GiB), VRAM=12288 MiB (меньше весов), localRAM=65536 MiB; client window=32768",
 			modelName)
 		h, workers := newR907Harness(t, []r907BackendSpec{b})
+		r907PinUseMmapOffR910(h)
 		w := workers[0]
 		d := r907Chat(t, h, r907ClientSpec{Name: "client-1", Model: modelName, Window: 32768})
 		d.log(t)
@@ -400,6 +411,7 @@ func TestR907_MemoryScenarios(t *testing.T) {
 		t.Logf("SCENARIO 6: model=%s (18 GiB), VRAM=8192 MiB, localRAM=4096 MiB; client window=32768 — памяти нет ни в одном пуле",
 			modelName)
 		h, workers := newR907Harness(t, []r907BackendSpec{b})
+		r907PinUseMmapOffR910(h)
 		// Отказ должен быть быстрым, а не 60-секундным ожиданием слота.
 		t.Setenv("LB_AUTO_LOAD_WAIT_SEC", "2")
 		t.Setenv("LB_NCTX_RELOAD_WAIT_SEC", "2")

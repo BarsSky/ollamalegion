@@ -172,10 +172,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.17 + cppworker r909.3, commit `158acc7a`/`681eca51`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.19 + cppworker r909.3, commit `158acc7a`/`b69e2417`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.17`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.17`/`681eca51`.
+  `r909.19`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.19`/`b69e2417`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -191,6 +191,10 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   изменил `#gpuMaxTemp` с 85 на 87; в `sessionStorage` появился
   `settings.formDraft`, после reload значение осталось 87. Отдельная проверка
   с `88` пережила 6.5-секундный auto-refresh-тик; `pageErrors=[]`.
+- **Черновик формы деталей GGUF:** Playwright на `webui:r909.19` изменил
+  `#ggufOptCtxSize` у `cppworker-cyborg-bundled-agent` с 65536 на 4096;
+  черновик записан в `gguf.formDraft` по backendId. После reload и повторного
+  открытия вкладки «Настройки» значение снова 4096; `pageErrors=[]`.
 - **Keyed GGUF backend list:** Playwright на `webui:r909.16` подтвердил
   `#ggufBackendList[data-modern-gguf-backends="1"]` с двумя карточками;
   после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же

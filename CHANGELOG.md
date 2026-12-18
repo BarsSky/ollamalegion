@@ -26,6 +26,11 @@
   `RefreshGuard` к keyed-странице `gguf` (её поля переживают обновление);
   `settings` и прочие страницы заслон сохраняют. Поведение закреплено
   интеграционным тестом `form-dirty-guard.test.js`.
+- Локальный выкат R909-follow-up: собраны `ollama-legion/webui:r910.14` и
+  `ollama-legion/balancer:r910.14` (commit `f3c7f454`), контейнеры
+  `ol-stack-webui`/`ol-stack-balancer` пересозданы и healthy. Live Playwright
+  smoke — 12/12 (3 известных console.error); Monitor/root browser-check без
+  pageErrors; shape-API на новом образе — 400 `missing options`, 409 `no_owner`.
 - R628: после выноса loaded-панели `gguf-renderer-detail-render.js` вырос до
   1695 непустых строк, и полный Go-набор снова поймал новый giant-файл.
   Отрисовка `renderLoadingCard`/`renderLoadedModelCardParts`/

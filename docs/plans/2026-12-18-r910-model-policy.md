@@ -46,6 +46,10 @@
   `webui:r910.13` + `cppworker:gpu-r910.7`; Monitor/root открываются в Edge,
   shape-модалка содержит 6 полей, live-check `model-owners.json` на `r910.13`
   загружает и снимает владельца.
+- [x] Финальный локальный выкат R909-follow-up: `balancer:r910.14` /
+  `webui:r910.14` (commit `f3c7f454`), контейнеры пересозданы и healthy;
+  Playwright smoke 12/12, Monitor/root browser-check без pageErrors, shape-API
+  400/409 на новом образе.
 - [x] Локальный Docker Desktop после рестарта: direct-host порты 18079–18081
   восстановлены, `:18092` восстановлен рестартом cppworker; WebUI `:18083` и
   reverse-proxy API работают. Live Playwright smoke через Edge — 12/12 шагов
@@ -101,6 +105,9 @@
 - Живые R910-проверки: shape-API (400/409), `model-owners.json` (загрузка и
   release в контейнере `r910.13`); Edge browser-check Monitor/root без
   pageErrors, shape-модалка содержит 6 полей; `verify:webui-modern` зелёный.
+- Финальный локальный выкат R909-follow-up: `webui:r910.14` /
+  `balancer:r910.14` (identity `f3c7f454`), direct-host smoke 12/12; live-код
+  содержит новые UIState-модули, shape-API на новом образе — 400/409.
 - Образы `balancer:r910.13`, `webui:r910.13`, `cppworker:gpu-r910.7` собраны
   и выкачены в локальный стек; direct-host API-порты после Docker Desktop
   restart требуют отдельной проверки (reverse-proxy WebUI работает).

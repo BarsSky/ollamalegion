@@ -45,8 +45,13 @@ async function withTimeout(promise, ms, label) {
     let browser;
     try {
         console.log(`[smoke] launching chromium → ${BASE_URL}`);
+        // Chromium from node_modules does not start reliably on all Windows hosts
+        // (the spawn succeeds but the first newContext hangs); prefer the installed
+        // Edge channel as the repository's other live checks do, then fall back.
+        const launchArgs = ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'];
         browser = await withTimeout(
-            chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] }),
+            chromium.launch({ channel: 'msedge', headless: true, args: launchArgs })
+                .catch(() => chromium.launch({ headless: true, args: launchArgs })),
             90000,
             'chromium.launch'
         );

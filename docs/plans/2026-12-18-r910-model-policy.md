@@ -39,14 +39,15 @@
   `webui:r910.13` + `cppworker:gpu-r910.7`; Monitor/root открываются в Edge,
   shape-модалка содержит 6 полей, live-check `model-owners.json` на `r910.13`
   загружает и снимает владельца.
-- [ ] Локальный Docker Desktop после рестарта: direct-host порты 18079–18081
-  работают, `:18092` (cppworker) пока отдаёт `empty reply`; WebUI `:18083` и
-  reverse-proxy API работают. Устранить/подтвердить и повторить полный
-  live-smoke.
+- [x] Локальный Docker Desktop после рестарта: direct-host порты 18079–18081
+  восстановлены, `:18092` восстановлен рестартом cppworker; WebUI `:18083` и
+  reverse-proxy API работают. Live Playwright smoke через Edge — 12/12 шагов
+  (в консоли остаются pre-login 401 `/api/v1/i18n` и 405
+  `/api/v1/media/jobs?backend=mediaworker` — вне R910).
 - [ ] R909 UI: начато — вкладка Image-моделей и HF-поиск переведены в UIState
-  (`d1a70e0e`). Остались keyed GGUF detail panes, формы параметров модели,
-  остальные вкладки/фильтры/черновики, special snapshot/restore-модули и
-  legacy-заслоны.
+  (`d1a70e0e`), HF-фильтр задачи — `caef02c9`. Остались keyed GGUF detail panes,
+  формы параметров модели, остальные вкладки/фильтры/черновики, special
+  snapshot/restore-модули и legacy-заслоны.
 - [ ] Оставшиеся модель-зависимые env-дефолты auto-load: вынести во встроенные
   значения/профили с тестами; hardware/runtime env оставить и документировать
   границу.

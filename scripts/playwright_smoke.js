@@ -79,6 +79,23 @@ async function withTimeout(promise, ms, label) {
 
         await page.screenshot({ path: path.join(ARTIFACT_DIR, '01-home.png'), fullPage: true });
 
+        // With auth enabled the page opens behind the break-glass token form;
+        // use the same X-API-Token the API checks below already trust, then
+        // continue as the authenticated operator.
+        try {
+            const tokenInput = page.locator('#authToken');
+            if (await tokenInput.count() > 0 && await tokenInput.isVisible()) {
+                await tokenInput.fill(TOKEN);
+                await page.locator('#authTokenSubmit').click({ timeout: 10000 });
+                await page.waitForTimeout(1500);
+                const stillVisible = await tokenInput.isVisible().catch(() => false);
+                record('UI auth via API token', !stillVisible,
+                    stillVisible ? 'login overlay still visible' : '');
+            }
+        } catch (e) {
+            record('UI auth via API token', false, e.message);
+        }
+
         // --- 2. Title ---
         try {
             const titleText = await page.title();
@@ -152,6 +169,16 @@ async function withTimeout(promise, ms, label) {
         }
 
         await page.screenshot({ path: path.join(ARTIFACT_DIR, '02-after-checks.png'), fullPage: true });
+
+        // Backends live on their own SPA page; the dashboard has navigation only.
+        // Navigate there so the next check exercises a real backend row.
+        try {
+            const backendsNav = page.locator('a.nav-item[data-page="backends"]').first();
+            if (await backendsNav.count()) {
+                await backendsNav.click({ timeout: 5000 });
+                await page.waitForTimeout(1500);
+            }
+        } catch (e) { /* the next step reports the missing row */ }
 
         // --- 8. Кликаем по первому бэкенду, если есть ---
         try {

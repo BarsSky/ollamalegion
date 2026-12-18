@@ -762,6 +762,205 @@
         }).filter(function (n) { return !!n; });
     }
 
+    function renderTargets(targets) {
+        var list = Object.prototype.toString.call(targets) === '[object Array]' ? targets : [];
+        if (!list.length) {
+            return '<div class="reference-empty">' +
+                esc(t('reference.targets.none', 'Ни на одном llama.cpp-бэкенде модели нет')) + '</div>';
+        }
+        return '<ul class="reference-targets">' + list.map(function (tg) {
+            var stateText = tg.loaded
+                ? t('reference.targets.loaded', 'загружена')
+                : t('reference.targets.not_loaded', 'не загружена');
+            var extra = [];
+            if (tg.loaded && tg.contextLength) extra.push('ctx=' + String(tg.contextLength));
+            if (tg.activeQueries !== undefined && tg.activeQueries !== null) extra.push('activeQueries=' + String(tg.activeQueries));
+            return '<li><code>' + esc(tg.backendId) + '</code> — ' + esc(stateText) +
+                (extra.length ? ' <span class="reference-muted">(' + esc(extra.join(', ')) + ')</span>' : '') +
+                '</li>';
+        }).join('') + '</ul>';
+    }
+
+    function renderMemory(memory) {
+        var mem = memory && typeof memory === 'object' ? memory : null;
+        if (!mem) return '';
+        var verdict = mem.checked
+            ? (mem.feasible
+                ? t('reference.memory.feasible', 'память: помещается')
+                : t('reference.memory.not_feasible', 'память: НЕ помещается'))
+            : t('reference.memory.not_checked', 'память: проверить не удалось (cppworker не ответил)');
+        var cls = !mem.checked ? 'reference-memory-unknown' : (mem.feasible ? 'reference-memory-ok' : 'reference-memory-bad');
+        var extras = [];
+        if (mem.stage) extras.push(t('reference.memory.stage', 'этап: {value}', { value: mem.stage }));
+        if (mem.degraded) extras.push(t('reference.memory.degraded', 'часть слоёв уйдёт в RAM'));
+        return '<div class="reference-memory ' + cls + '">' +
+            '<strong>' + esc(verdict) + '</strong>' +
+            (mem.message ? ' <span>' + esc(mem.message) + '</span>' : '') +
+            (extras.length ? ' <span class="reference-muted">(' + esc(extras.join('; ')) + ')</span>' : '') +
+            '</div>';
+    }
+
+    /**
+     * renderPreview — отчёт предпросмотра: diff, нарушения, память, цели.
+     *
+     * Ничего не сохраняет (dry-run на сервере): это ответ `POST …/preview`.
+     */
+    function renderPreview(preview) {
+        var p = preview && typeof preview === 'object' ? preview : null;
+        if (!p) return '';
+        var valid = p.valid || { ok: true, violations: [] };
+        var violations = Object.prototype.toString.call(valid.violations) === '[object Array]' ? valid.violations : [];
+        var okBadge = (p.ok && valid.ok)
+            ? '<span class="badge badge-success">' + esc(t('reference.preview.ok', 'можно применять')) + '</span>'
+            : '<span class="badge badge-danger">' + esc(t('reference.preview.not_ok', 'есть нарушения')) + '</span>';
+        var html = '<div class="reference-preview" data-ref-preview="1">' +
+            '<div class="reference-preview-head">' +
+                '<strong>' + esc(t('reference.preview.title', 'Предпросмотр (ничего не сохранено)')) + '</strong> ' +
+                '<span class="reference-muted">' + esc(p.model || '') + '</span> ' + okBadge +
+            '</div>' +
+            '<div class="reference-preview-section"><span class="reference-preview-label">' +
+                esc(t('reference.preview.diff_title', 'Что изменится')) + ':</span>' + renderDiff(p.diff) + '</div>';
+        if (violations.length) {
+            html += '<div class="reference-preview-section"><span class="reference-preview-label">' +
+                esc(t('reference.preview.violations', 'Нарушения проверки')) + ':</span>' +
+                '<ul class="reference-violations">' + violations.map(function (v) {
+                    return '<li>' + esc((v && v.field ? v.field + ': ' : '') + ((v && v.message) || '')) + '</li>';
+                }).join('') + '</ul></div>';
+        }
+        html += '<div class="reference-preview-section">' + renderMemory(p.memory) + '</div>';
+        html += '<div class="reference-preview-section"><span class="reference-preview-label">' +
+            esc(t('reference.preview.targets', 'Где применимо')) + ':</span>' + renderTargets(p.targets) + '</div>';
+        var warnings = Object.prototype.toString.call(p.warnings) === '[object Array]' ? p.warnings : [];
+        if (warnings.length) {
+            html += '<ul class="reference-warnings">' + warnings.map(function (w) {
+                return '<li>' + esc(w) + '</li>';
+            }).join('') + '</ul>';
+        }
+        return html + '</div>';
+    }
+
+    /**
+     * renderTemplateDetail — управление применением выбранного шаблона.
+     *
+     * `ctx` (необязательный) позволяет проверить функцию тестом без DOM:
+     * {tplState, models, targets}. В приложении ctx не передаётся и значения
+     * берутся из состояния.
+     */
+    function renderTemplateDetail(tpl, ctx) {
+        var c = ctx || {};
+        var tplState = c.tplState || state.tpl;
+        var models = Object.prototype.toString.call(c.models) === '[object Array]'
+            ? c.models : modelChoices(tplState.model);
+        var targets = Object.prototype.toString.call(c.targets) === '[object Array]'
+            ? c.targets : loadedTargetsFor(state.loadedModels, tplState.model, state.catalog);
+        var gate = applyGate({
+            model: tplState.model,
+            backendId: tplState.backendId,
+            mode: tplState.mode,
+            targets: targets
+        });
+        var modelOptions = ['<option value="">' + esc(t('reference.tpl.pick_model', '— выберите модель —')) + '</option>']
+            .concat(models.map(function (name) {
+                return '<option value="' + esc(name) + '"' +
+                    (String(name) === String(tplState.model) ? ' selected' : '') + '>' + esc(name) + '</option>';
+            })).join('');
+        var backendOptions = ['<option value="">' + esc(t('reference.tpl.pick_backend', '— выберите бэкенд —')) + '</option>']
+            .concat(targets.map(function (tg) {
+                // R516: узел, где файл есть, а модель не загружена, помечаем —
+                // иначе оператор не понимает, почему применение «зависло».
+                var label = tg.loaded === false
+                    ? tg.backendId + ' ' + t('reference.tpl.on_disk', '(файл на диске, не загружена)')
+                    : tg.backendId;
+                return '<option value="' + esc(tg.backendId) + '"' +
+                    (String(tg.backendId) === String(tplState.backendId) ? ' selected' : '') + '>' + esc(label) + '</option>';
+            })).join('');
+        var applyDisabled = gate.disabled ? ' disabled' : '';
+        var previewDisabled = String(tplState.model || '') ? '' : ' disabled';
+
+        return '<div class="reference-tpl-detail" data-ref-tpl-detail="' + esc(tpl && tpl.id) + '">' +
+            '<div class="reference-tpl-controls">' +
+                '<label class="reference-field"><span>' + esc(t('reference.tpl.model', 'Модель (загруженная в кластере)')) + '</span>' +
+                    '<select class="form-control" data-ref-tpl="model">' + modelOptions + '</select></label>' +
+                '<label class="reference-field"><span>' + esc(t('reference.tpl.backend', 'Бэкенд, где модель загружена')) + '</span>' +
+                    '<select class="form-control" data-ref-tpl="backendId">' + backendOptions + '</select></label>' +
+                '<label class="reference-field"><span>' + esc(t('reference.tpl.mode', 'Режим применения')) + '</span>' +
+                    '<select class="form-control" data-ref-tpl="mode">' +
+                        '<option value="profile+reload"' + (tplState.mode === 'profile+reload' ? ' selected' : '') + '>' +
+                            esc(t('reference.tpl.mode_reload', 'профиль + reload (на выбранном бэкенде)')) + '</option>' +
+                        '<option value="profile-only"' + (tplState.mode === 'profile-only' ? ' selected' : '') + '>' +
+                            esc(t('reference.tpl.mode_profile_only', 'только профиль (без reload)')) + '</option>' +
+                    '</select></label>' +
+            '</div>' +
+            '<div class="reference-tpl-actions">' +
+                // Предпросмотр — POST (dry-run), а сервер по контракту требует
+                // admin на любой не-read-only метод; поэтому кнопка тоже admin-only.
+                '<button type="button" class="btn btn-secondary" data-admin-only data-ref-action="preview"' + previewDisabled + '>' +
+                    esc(t('reference.tpl.preview', 'Предпросмотр')) + '</button>' +
+                '<button type="button" class="btn btn-primary" data-admin-only data-ref-action="apply"' + applyDisabled + '>' +
+                    esc(t('reference.tpl.apply', 'Применить')) + '</button>' +
+                // R516: предупреждение «будет загрузка» — не отказ, кнопка активна.
+                ((gate.disabled || gate.warn)
+                    ? '<span class="reference-apply-hint' + (gate.disabled ? '' : ' is-warning') + '">' +
+                        esc(gateText(gate.disabled ? gate.reason : gate.warn)) + '</span>'
+                    : '') +
+            '</div>' +
+            (tplState.error ? '<div class="reference-status reference-status-error">' + errorHtml(tplState.error) + '</div>' : '') +
+            (tplState.busy ? '<div class="reference-empty">' + esc(t('reference.tpl.busy', 'Считаю предпросмотр…')) + '</div>' : '') +
+            // R515: подсказка «кто уже совпадает» — API отдаёт usage.usedByProfiles
+            // в GET …/templates/{id}, а страница его не показывала вовсе.
+            (typeof tplState.usedByProfiles !== 'undefined' && tplState.usedByProfiles
+                ? '<div class="reference-tpl-usage">' +
+                    (tplState.usedByProfiles.length
+                        ? esc(t('reference.tpl_editor.usage_some',
+                            'Значения шаблона уже совпадают с профилями: {value}',
+                            { value: tplState.usedByProfiles.join(', ') }))
+                        : esc(t('reference.tpl_editor.usage_none',
+                            'Ни один профиль модели пока не совпадает со значениями шаблона.'))) +
+                  '</div>'
+                : '') +
+            renderPreview(tplState.preview) +
+            '</div>';
+    }
+
+    /** renderTemplateCard — карточка шаблона: параметры, comment, деталь по требованию. */
+    function renderTemplateCard(tpl) {
+        if (!tpl) return '';
+        var id = String(tpl.id || '');
+        var expanded = String(state.tpl.id) === id;
+        var rows = paramRows(tpl.params);
+        var related = tpl.basedOn
+            ? '<span class="badge badge-info">' + esc(t('reference.tpl.based_on', 'из записи: {value}', { value: tpl.basedOn })) + '</span>'
+            : '';
+        return '<div class="reference-card' + (expanded ? ' is-expanded' : '') + '" data-ref-tpl-card="' + esc(id) + '">' +
+            '<div class="reference-card-head">' +
+                '<div class="reference-card-headline">' +
+                    '<h4 class="reference-card-title">' + esc(tpl.name || id) + '</h4>' +
+                    '<div class="reference-card-badges">' +
+                        '<code class="reference-id">' + esc(id) + '</code> ' +
+                        '<span class="badge reference-chip">' + esc(t('reference.tpl.version', 'версия {value}', { value: tpl.version || 1 })) + '</span> ' +
+                        '<span class="badge reference-chip">' + esc(t('reference.tpl.params_count', 'параметров: {value}', { value: rows.length })) + '</span> ' +
+                        related +
+                    '</div>' +
+                '</div>' +
+                '<div class="reference-card-actions">' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-ref-action="toggle-tpl" data-ref-id="' + esc(id) + '">' +
+                        esc(expanded ? t('reference.tpl.collapse', 'Свернуть') : t('reference.tpl.expand', 'Открыть')) + '</button>' +
+                    // R515: правка и удаление шаблона. Сервер их умел всегда
+                    // (PUT/DELETE …/templates/{id}), а в UI кнопок не было —
+                    // на это и была жалоба «шаблоны нельзя править».
+                    '<button type="button" class="btn btn-secondary btn-sm" data-admin-only data-ref-action="edit-tpl" data-ref-id="' + esc(id) + '">' +
+                        esc(t('reference.tpl_editor.edit_short', 'Изменить')) + '</button>' +
+                    '<button type="button" class="btn btn-danger btn-sm" data-admin-only data-ref-action="delete-tpl" data-ref-id="' + esc(id) + '">' +
+                        esc(t('reference.tpl_editor.delete_short', 'Удалить')) + '</button>' +
+                '</div>' +
+            '</div>' +
+            (tpl.comment ? '<p class="reference-card-comment">' + esc(tpl.comment) + '</p>' : '') +
+            renderParamsTable(tpl.params) +
+            (expanded ? renderTemplateDetail(tpl) : '') +
+            '</div>';
+    }
+
+
     // R642: экспорт для reference-page.js (там — локальные ссылки на эти имена).
     window.ReferencePageHelpers = {
         state: state,
@@ -795,6 +994,11 @@
         recMetaHtml: recMetaHtml,
         renderRecommendationRow: renderRecommendationRow,
         renderRecommendationList: renderRecommendationList,
+        renderTargets: renderTargets,
+        renderMemory: renderMemory,
+        renderPreview: renderPreview,
+        renderTemplateDetail: renderTemplateDetail,
+        renderTemplateCard: renderTemplateCard,
         templateById: templateById,
         modelChoices: modelChoices,
         backendChoices: backendChoices,

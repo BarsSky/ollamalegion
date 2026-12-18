@@ -635,63 +635,13 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		atomic.AddInt64(&p.totalAttempts, 1)
 	}
 
-	// Phase 8 (2026-07-10): P.1 — rpc_coordinator production mode scaffold.
-	// Если balancer в OperatingMode=rpc_coordinator + dispatcher инициализирован
-	// + path is intercepted inference endpoint → маршрутизируем через
-	// ModelCoordinator. Phase 8.5: добавлен scaffold (полная версия в Phase 9).
-	//
-	// ВАЖНО: scaffold безопасен — если rpcDispatcher == nil (default bundled
-	// config) или mode != rpc_coordinator, выполнение идёт дальше как обычно
-	// (existing behavior preserved). Phase 9 заменит ServeHTTP stub на полную
-	// реализацию (parse body, call ShouldRoute, dispatch Infer/Stream).
-	if IsRpcCoordinatorMode(p.config.Balancing.OperatingMode) &&
-		p.rpcDispatcher != nil &&
-		p.rpcDispatcher.IsRpcPath(r.URL.Path) {
-		logger.Get().Debugw("rpc_coordinator: intercepting request",
-			"path", r.URL.Path, "method", r.Method)
-		p.rpcDispatcher.ServeHTTP(w, r)
+	// R628: RPC-coordinator и virtual-router (включая pool по placement policy)
+	// вынесены в proxy_interceptors.go, порядок обработки не меняется.
+	if p.tryInterceptRPCCoordinatorR628(w, r) {
 		return
 	}
-
-	// Phase 8 (2026-07-11): P.2 — virtual_router production mode interceptor.
-	// Если balancer в OperatingMode=virtual_router + VirtualRouter инициализирован
-	// + path is intercepted inference endpoint → проверяем body на virtual model.
-	//
-	// ВАЖНО: VirtualRouter парсит body сам (нужно для extract model name).
-	// Если model не в registry — falls through к стандартному flow без изменений.
-	// Default bundled config (OperatingMode="standard" или "") → не срабатывает.
-	//
-	// R74 (P1, placement policy): pool для КОНКРЕТНОЙ модели решает политика —
-	// `balancing.placement.models[].strategy=pool` (или `auto` для алиаса)
-	// включает тот же путь БЕЗ глобального operatingMode=virtual_router.
-	if p.virtualRouter != nil &&
-		p.virtualRouter.IsActive() &&
-		p.virtualRouter.IsVirtualPathRequest(r) {
-		if virtualModel, matched := p.virtualRouter.MatchVirtualRequest(r); matched {
-			poolEnabled := IsVirtualRouterMode(p.config.Balancing.OperatingMode)
-			poolSource := "operatingMode"
-			if !poolEnabled {
-				sizeGB := float64(p.getModelSizeBytes(virtualModel)) / (1024 * 1024 * 1024)
-				decision := p.ResolvePlacement(virtualModel, sizeGB, r.Header.Get("X-LB-Placement"))
-				p.recordPlacementDecision(decision)
-				if decision.Strategy == types.PlacementPool {
-					poolEnabled = true
-					poolSource = string(decision.Source)
-				}
-			}
-			if poolEnabled {
-				w.Header().Set("X-LB-Placement", string(types.PlacementPool))
-				w.Header().Set("X-LB-Placement-Source", poolSource)
-				logger.Get().Infow("virtual_router: intercepting request (pool)",
-					"path", r.URL.Path, "method", r.Method,
-					"model", virtualModel, "pool_source", poolSource)
-				p.virtualRouter.ServeHTTP(w, r)
-				return
-			}
-			logger.Get().Warnw(i18n.T("balancer.proxy.virtual_alias_pool_not_allowed_warn"),
-				"path", r.URL.Path, "model", virtualModel,
-				"operating_mode", p.config.Balancing.OperatingMode)
-		}
+	if p.tryInterceptVirtualRouterR628(w, r) {
+		return
 	}
 
 	// Единый разбор тела запроса (избегаем повторного чтения в recordRecentClient + proxyRequest)

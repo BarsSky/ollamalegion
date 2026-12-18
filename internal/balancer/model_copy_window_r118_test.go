@@ -39,7 +39,7 @@ import (
 
 const (
 	winMain  = "cppworker-gpu-bundled-agent"
-	winFree = "cppworker-cyborg-bundled-agent"
+	winFree  = "cppworker-cyborg-bundled-agent"
 	winModel = "gemma-4-E4B-it-Q4_K_M"
 )
 
@@ -116,6 +116,17 @@ func TestR118_5_BothCovering_PreferMain(t *testing.T) {
 	id, _ := p.selectModelCopyForWindow(winModel, 8192, nil, allowedLlama())
 	if id != winMain {
 		t.Fatalf("выбрана копия %q, ожидался главный бэкенд %q", id, winMain)
+	}
+}
+
+// TestR910_BothCovering_PreferFreeOverBusyMain — R910: политика ёмкости
+// требует сначала использовать подходящую свободную копию, даже если занятая
+// копия — main. Роль остаётся tie-break только при равной загрузке.
+func TestR910_BothCovering_PreferFreeOverBusyMain(t *testing.T) {
+	p := newCopyWindowProxy(t, 16384, 8192, 1, 0)
+	id, why := p.selectModelCopyForWindow(winModel, 8192, nil, allowedLlama())
+	if id != winFree {
+		t.Fatalf("выбрана копия %q (%s), ожидалась свободная %q при занятом main", id, why, winFree)
 	}
 }
 

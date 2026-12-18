@@ -38,19 +38,21 @@ func fullLoadRequest() ModelOpRequest {
 	parallel := 1
 	perSeq := 32768
 	reasoning := true
+	batched := false
 	ubatch := 512
 	return ModelOpRequest{
-		ModelName:       "gemma-4-E4B-it-Q4_K_M",
-		ContextSize:     &ctxSize,
-		GPULayers:       &gpuLayers,
-		KVCacheType:     &kv,
-		PlacementPolicy: &placementPolicy,
-		UseMmap:         &useMmap,
-		FlashAttn:       &flashAttn,
-		BatchSize:       &batchSize,
-		Parallel:        &parallel,
-		ContextPerSeq:   &perSeq,
-		EnableReasoning: &reasoning,
+		ModelName:             "gemma-4-E4B-it-Q4_K_M",
+		ContextSize:           &ctxSize,
+		GPULayers:             &gpuLayers,
+		KVCacheType:           &kv,
+		PlacementPolicy:       &placementPolicy,
+		UseMmap:               &useMmap,
+		FlashAttn:             &flashAttn,
+		BatchSize:             &batchSize,
+		Parallel:              &parallel,
+		ContextPerSeq:         &perSeq,
+		EnableReasoning:       &reasoning,
+		EnableBatchedParallel: &batched,
 		// R861: расширенные параметры уходят в тело как объект `advanced`.
 		Advanced: &types.LlamaAdvanced{NUbatch: &ubatch},
 	}

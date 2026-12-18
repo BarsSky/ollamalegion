@@ -584,6 +584,18 @@ func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string, loadSpecs
 	if backend == nil {
 		return false
 	}
+	// R910 (политика ёмкости): если уже есть загруженная копия модели с окном
+	// на слот, покрывающим запрос, НЕ создаём вторую копию «вместо ожидания».
+	// Свободная копия обслужила бы запрос штатно; занятая — повод встать в
+	// очередь к ней. Вторую копию запускаем только когда подходящей по окну
+	// копии нет (параметры не подходят) или её файл отсутствует.
+	if p.loadedCopyCoversWindowR910(model, plan.Window) {
+		if logger.Get() != nil {
+			logger.Get().Infow("R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот",
+				"model", model, "window", plan.Window, "target_backend", plan.BackendID)
+		}
+		return false
+	}
 	// Breaker: узел, который уже проваливал загрузку этой модели, не долбим —
 	// иначе каждая заявка в очереди повторяла бы заведомо неудачную попытку.
 	if lr := p.llamaCppRouter; lr != nil && lr.loadBackoff != nil {
@@ -598,6 +610,10 @@ func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string, loadSpecs
 	}
 	if !p.coldLoadStateR659.markStartedR659(plan.BackendID, model, time.Now()) {
 		return false
+	}
+	// R910: загрузка, начатая этим путём, тоже принадлежит чату-инициатору.
+	if len(loadSpecs) > 0 && loadSpecs[0] != nil && loadSpecs[0].Owner != nil {
+		p.claimModelOwnershipR910(plan.BackendID, model, *loadSpecs[0].Owner)
 	}
 	fit := plan.Fit
 	// АСИНХРОННО, ХОТЯ warmupModel И САМ УЖЕ ЗАГРУЖАЕТ АСИНХРОННО. Его
@@ -668,6 +684,12 @@ func (p *Proxy) startColdLoadBeforeQueueR659(
 	// R909: R659/R876b — тоже auto-load по запросу. Передаём явные load-поля
 	// клиента, чтобы профиль/дефолт не перебили их; окно остаётся из плана need.
 	spec := p.requestLoadSpecForColdLoadR909(model, parsed)
+	// R910: если чат уже известен по sessionID, R659/R876b сохраняет его владельцем.
+	if spec != nil {
+		if chat, ok := p.sessionChatIdentityOf(sessionID); ok && chat.Key != "" {
+			spec.Owner = &chat
+		}
+	}
 	// R876b (2026-12-11): МОДЕЛИ НЕТ НИГДЕ — ЗАГРУЖАЕМ, А НЕ ЖДЁМ СЛОТ.
 	//
 	// ЖИВОЙ ДЕФЕКТ (Ternary-Bonsai, локальный стенд): загрузка падала, пока файл
@@ -718,6 +740,9 @@ func (p *Proxy) startColdStartLoadR876b(model string, bt types.BackendType, wind
 	}
 	if !p.coldLoadStateR659.markStartedR659(backendID, model, time.Now()) {
 		return false
+	}
+	if len(loadSpecs) > 0 && loadSpecs[0] != nil && loadSpecs[0].Owner != nil {
+		p.claimModelOwnershipR910(backendID, model, *loadSpecs[0].Owner)
 	}
 	opts := warmupOptions{NumCtx: window, ContextPerSeq: window}
 	if len(loadSpecs) > 0 {

@@ -299,7 +299,11 @@ func r659MasterAndFree(t *testing.T, sizeBytes uint64) (*Proxy, *r659Worker) {
 		r659Node{
 			id: "master", port: 1, slots: 1, active: 1,
 			totalMB: 23028, freeMB: 2471,
-			loaded: []types.LlamaCppModel{r659LoadedModel(sizeBytes, 8, 2, 64, 131072)},
+			// R910: у мастера окно НА СЛОТ меньше запрашиваемого (65536 <
+			// 131072) — подходящей копии нет, поэтому R659 вправе поднять новую
+			// на свободном узле. Занятая копия с окном 131072 теперь означала
+			// бы «встать в очередь», а не вторую загрузку.
+			loaded: []types.LlamaCppModel{r659LoadedModel(sizeBytes, 8, 2, 64, 65536)},
 		},
 		r659Node{
 			id: "a10", port: -1, slots: 1, active: 0,
@@ -382,6 +386,30 @@ func TestR659_WindowDoesNotFitNoLoad(t *testing.T) {
 	}
 	if got := r659NoLoad(t, worker); len(got) != 0 {
 		t.Fatalf("POST /load отправлен, хотя окно не влезает: %v", got)
+	}
+}
+
+// TestR910_SuitableBusyCopyQueuesInsteadOfSecondLoad — R910: если на кластере
+// уже есть подходящая по окну копия (пусть и занятая), новую не поднимаем —
+// заявка должна ждать слот у неё.
+func TestR910_SuitableBusyCopyQueuesInsteadOfSecondLoad(t *testing.T) {
+	p, worker := r659Proxy(t,
+		r659Node{
+			id: "master", port: 1, slots: 1, active: 1,
+			totalMB: 23028, freeMB: 2471,
+			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 131072)},
+		},
+		r659Node{id: "a10", port: -1, slots: 1, active: 0, totalMB: 23028, freeMB: 20490},
+	)
+	plan, ok := p.planColdLoadR659(r659Model, types.BackendTypeLlamaCpp, 131072)
+	if !ok {
+		t.Fatal("план для свободного узла не построен")
+	}
+	if p.startColdLoadR659(plan, r659Model) {
+		t.Fatal("вторая загрузка запущена, хотя есть подходящая занятая копия")
+	}
+	if got := r659NoLoad(t, worker); len(got) != 0 {
+		t.Fatalf("POST /load при подходящей занятой копии: %v", got)
 	}
 }
 
@@ -571,12 +599,13 @@ func TestR659_QueueAttemptsLoadWhileWaiting(t *testing.T) {
 		r659Node{
 			id: "master", port: 1, slots: 1, active: 1,
 			totalMB: 23028, freeMB: 2471,
-			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 131072)},
+			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 65536)},
 		},
 		r659Node{id: "a10", port: -1, slots: 1, active: 0, totalMB: 23028, freeMB: 20490},
 	)
 	p.setAdmissionWait(1500 * time.Millisecond)
-	// Сессия привязана к занятому мастеру с окном 131072 — состояние из архива.
+	// R910: у мастера окно 65536, запросу нужно 131072 — подходящей копии
+	// нет, поэтому очередь вправе инициировать новую загрузку на свободном узле.
 	p.sessionMgr.SetWithProtocol("s-arch", "master", r659Model, "cli", "127.0.0.1", "ua", "")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
@@ -622,7 +651,7 @@ func TestR659_RequestServedFromNewCopyAfterLoad(t *testing.T) {
 		r659Node{
 			id: "master", port: 1, slots: 1, active: 1,
 			totalMB: 23028, freeMB: 2471,
-			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 131072)},
+			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 65536)},
 		},
 		r659Node{id: "a10", port: -1, slots: 1, active: 0, totalMB: 23028, freeMB: 20490},
 	)

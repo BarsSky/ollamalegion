@@ -23,7 +23,10 @@ type SessionManager struct {
 	// SessionIdentity). Отдельная карта, а не поля types.Session: наружу
 	// (/api/v1/sessions) эти данные не отдаются, и публичный контракт не меняется.
 	identity map[string]SessionIdentity
-	stopCh   chan struct{}
+	// chat — R910: стабильная идентичность чата по sessionID. Отдельно от
+	// identity, чтобы API/UI могли показать чат без раскрытия prompt-признаков.
+	chat   map[string]ChatIdentityR910
+	stopCh chan struct{}
 }
 
 // NewSessionManager - создание менеджера сессий с дефолтным TTL
@@ -44,6 +47,7 @@ func NewSessionManagerWithTTL(sessionTTL, idleTTL time.Duration) *SessionManager
 	sm := &SessionManager{
 		sessions:        make(map[string]*types.Session),
 		identity:        make(map[string]SessionIdentity, 8),
+		chat:            make(map[string]ChatIdentityR910, 8),
 		ttl:             sessionTTL,
 		idleTTL:         idleTTL,
 		zombieThreshold: defaultZombieSessionThreshold,
@@ -279,6 +283,7 @@ func (sm *SessionManager) cleanup() {
 			// R252: идентичность живёт ровно столько же, сколько запись —
 			// иначе карта росла бы вместе с числом завершённых задач.
 			delete(sm.identity, id)
+			delete(sm.chat, id)
 		}
 		sm.mu.Unlock()
 	}
@@ -287,6 +292,7 @@ func (sm *SessionManager) cleanup() {
 	// не должны копиться — подчищаем тем же проходом.
 	sm.mu.Lock()
 	sm.pruneIdentities(now, 0)
+	sm.pruneChats(now, 0)
 	sm.mu.Unlock()
 }
 
@@ -316,6 +322,7 @@ func (sm *SessionManager) ForceRemove(id string) bool {
 	if _, exists := sm.sessions[id]; exists {
 		delete(sm.sessions, id)
 		delete(sm.identity, id)
+		delete(sm.chat, id)
 		return true
 	}
 	return false
@@ -420,6 +427,7 @@ func (sm *SessionManager) Delete(id string) bool {
 	if _, exists := sm.sessions[id]; exists {
 		delete(sm.sessions, id)
 		delete(sm.identity, id)
+		delete(sm.chat, id)
 		return true
 	}
 	return false
@@ -433,6 +441,9 @@ func (sm *SessionManager) Clear() {
 	sm.sessions = make(map[string]*types.Session)
 	if sm.identity != nil {
 		sm.identity = make(map[string]SessionIdentity, 8)
+	}
+	if sm.chat != nil {
+		sm.chat = make(map[string]ChatIdentityR910, 8)
 	}
 }
 
@@ -461,13 +472,16 @@ func (sm *SessionManager) SetWithProtocol(id, backendID, model, clientName, clie
 		if protocol != "" {
 			session.Protocol = protocol
 		}
+		if chat, ok := sm.chat[id]; ok {
+			applyChatIdentityToSession(session, chat)
+		}
 	} else {
 		if clientIP == "" {
 			// Не используем fingerprint/id как IP — оставляем пустым
 			// IP будет заполнен при следующем реальном запросе через getClientRealIP
 			clientIP = ""
 		}
-		sm.sessions[id] = &types.Session{
+		session := &types.Session{
 			ID:            id,
 			BackendID:     backendID,
 			Model:         model,
@@ -478,6 +492,53 @@ func (sm *SessionManager) SetWithProtocol(id, backendID, model, clientName, clie
 			CreatedAt:     now,
 			LastRequestAt: now,
 			RequestCount:  1,
+		}
+		if chat, ok := sm.chat[id]; ok {
+			applyChatIdentityToSession(session, chat)
+		}
+		sm.sessions[id] = session
+	}
+}
+
+// ChatIdentityOf — R910: сохранённая идентичность чата для sessionID.
+func (sm *SessionManager) ChatIdentityOf(id string) (ChatIdentityR910, bool) {
+	if sm == nil || id == "" {
+		return ChatIdentityR910{}, false
+	}
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	chat, ok := sm.chat[id]
+	return chat, ok
+}
+
+// SetChatIdentity — R910: запомнить чат и применить его к уже созданной сессии.
+func (sm *SessionManager) SetChatIdentity(id string, chat ChatIdentityR910) {
+	if sm == nil || id == "" {
+		return
+	}
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+	if sm.chat == nil {
+		sm.chat = make(map[string]ChatIdentityR910, 8)
+	}
+	sm.chat[id] = chat
+	if s := sm.sessions[id]; s != nil {
+		applyChatIdentityToSession(s, chat)
+	}
+}
+
+// pruneChats — R910: чистим идентичности чатов, для которых сессия так и не
+// была создана или уже удалена. Записи без сессии старше maxAge удаляются.
+func (sm *SessionManager) pruneChats(now time.Time, maxAge time.Duration) {
+	if maxAge <= 0 {
+		maxAge = sm.ttl
+	}
+	for id, chat := range sm.chat {
+		if _, ok := sm.sessions[id]; ok {
+			continue
+		}
+		if chat.UpdatedAt.IsZero() || now.Sub(chat.UpdatedAt) > maxAge {
+			delete(sm.chat, id)
 		}
 	}
 }

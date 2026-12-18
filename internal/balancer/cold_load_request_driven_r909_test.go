@@ -63,7 +63,8 @@ func TestR909R659ColdLoadCarriesRequestFields(t *testing.T) {
 	for key, want := range map[string]int{
 		"batchSize": 512,
 		"gpuLayers": 20,
-		"parallel":  3,
+		// R910: клиентская автозагрузка всегда один слот.
+		"parallel":  1,
 		"flashAttn": 1,
 	} {
 		f, ok := body[key].(float64)

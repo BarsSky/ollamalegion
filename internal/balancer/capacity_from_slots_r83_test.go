@@ -186,7 +186,9 @@ func TestR83_Poller_AgentReregistrationDoesNotResetSlots(t *testing.T) {
 	mutate(func(b *types.Backend) {
 		b.MaxConcurrentReqs = 1
 		b.RuntimeMaxConcurrentRequests = 1
-		b.RuntimeCapacityFromNode = true
+		// R910: это операторский лимит; признак node-owned не должен
+		// превращать его в заявку узла и отменять понижение фактических слотов.
+		b.RuntimeCapacityFromNode = false
 	})
 	// Операторское значение (1) НИЖЕ слотов (2) → оно и выигрывает.
 	check(1, "лимит ниже слотов")

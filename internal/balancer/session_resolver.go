@@ -277,6 +277,12 @@ type inferenceKeysR378 struct {
 	QueueKey string
 	// QueueSource — чем является QueueKey для монитора (client/derived/none).
 	QueueSource string
+	// R910: стабильная идентичность чата/клиента, независимая от номера
+	// сессии. Заполняется из тех же источников identity, что и ключи.
+	ChatID     string
+	ChatKey    string
+	ChatSource string
+	ClientKey  string
 }
 
 // resolveInferenceKeysR378 — R378: единственная точка, где для инференс-запроса
@@ -291,6 +297,19 @@ func (p *Proxy) resolveInferenceKeysR378(r *http.Request, clientName, model stri
 	}
 	if p != nil {
 		out.SessionID = p.getSessionIDWithModel(r, clientName, model)
+		// R910: идентичность чата для владения. Хранится отдельно от sessionID
+		// и переживает его смену (R252-переиспользование / явный chat_id).
+		chat := p.attachChatIdentityR910(r, clientName, out.SessionID)
+		out.ChatID = chat.ID
+		out.ChatKey = chat.Key
+		out.ChatSource = chat.Source
+		out.ClientKey = chat.ClientKey
+		if chat.Key != "" {
+			setChatIdentityInContextR910(r.Context(), chat)
+			// Владелец, который продолжает работать с моделью, продлевает аренду
+			// до выбора/загрузки. Чужие чаты запись не трогают.
+			p.touchOwnerForChatModelR910(chat.Key, model)
+		}
 	}
 	return out
 }

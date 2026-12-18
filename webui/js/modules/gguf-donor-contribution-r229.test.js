@@ -72,6 +72,9 @@ const LOADED = {
 check('R229/R909: карточка вклада донора показывает узел, слои, тип памяти и оценку', function () {
     const html = M.donorContributionHtml(LOADED);
     assert.ok(/gguf-donor-card/.test(html), 'карточки нет: ' + html);
+    // R910: четыре колонки требуют отдельного класса; общий gguf-mp-table
+    // задаёт ширины только для трёх и обрезает «Память (оценка)».
+    assert.ok(/gguf-donor-table/.test(html), 'нет класса gguf-donor-table: ' + html);
     assert.ok(/Вклад доноров/.test(html), 'нет заголовка карточки');
     assert.ok(/192\.0\.2\.10:50052/.test(html), 'в карточке нет адреса узла');
     assert.ok(/Тип памяти/.test(html), 'нет колонки типа памяти: ' + html);

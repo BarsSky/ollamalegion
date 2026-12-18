@@ -143,6 +143,11 @@ COPY docs/architecture/request-lifecycle.md ./docs/architecture/
 COPY docs/architecture/request-lifecycle.ru.md ./docs/architecture/
 # R841: вторая схема — «Действия балансера» (вкладка рядом с жизненным циклом).
 COPY docs/architecture/balancer-behavior-map.ru.md ./docs/architecture/
+# R910: третья схема — «Параметры и владение» (источники параметров, владелец
+# чата, ёмкость). Вкладка ссылается на EN- и RU-версии документа, поэтому копируем
+# пару целиком.
+COPY docs/architecture/model-policy.md ./docs/architecture/
+COPY docs/architecture/model-policy.ru.md ./docs/architecture/
 
 # === R83 (2026-09-25): единый токен cache-busting на образ ===
 #

@@ -525,10 +525,28 @@ func (b *Backend) ResolveCapacity() (int, string) {
 			slots = b.RuntimeModelSlots
 		}
 		nodeClaim := b.effectiveNodeClaimR501()
-		v2, v2Source := ResolveEffectiveCapacityV2WithSourceR501(slots, b.RuntimeMaxConcurrentRequests,
+		// R910: если saved runtime помечен как значение узла, он НЕ является
+		// операторским лимитом. Единый резолвер получает 0, а решение принимает
+		// по заявке узла/статике. Это важно для старых state.json, где runtime
+		// содержал именно claim ноды.
+		operatorMax := b.RuntimeMaxConcurrentRequests
+		if b.RuntimeCapacityFromNode {
+			operatorMax = 0
+		}
+		v2, v2Source := ResolveEffectiveCapacityV2WithSourceR501(slots, operatorMax,
 			nodeClaim, b.MaxConcurrentReqs)
 		legacy, legacySource := b.resolveCapacityLegacy()
 		if mode == CapacityModeOnR501 {
+			// R117-совместимость: для llama.cpp без загруженной модели и без
+			// операторского лимита нельзя выдавать за статику/заявку узла число
+			// слотов, которого ещё нет (если статика вообще задаёт >1 слота;
+			// 0/-1 означают «не задано»/«без лимита» и сохраняются как есть).
+			if slots == 0 && CapacityFromModelSlotsEnabled() &&
+				b.Type == BackendTypeLlamaCpp &&
+				operatorMax == 0 && nodeClaim <= 0 &&
+				b.MaxConcurrentReqs > unknownModelSlotsCapacity {
+				return unknownModelSlotsCapacity, CapacitySourceModelSlotsUnknown
+			}
 			return v2, v2Source
 		}
 		if v2 != legacy {

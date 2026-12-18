@@ -88,6 +88,11 @@ func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
 	}`
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	// R910: чат и пользователь явными заголовками; holder нужен, потому что
+	// тест вызывает router.Route напрямую, минуя ServeHTTP.
+	req.Header.Set("X-User-Id", "diag-user")
+	req.Header.Set("X-Chat-Id", "diag-chat")
+	req = withChatScopeR910(req)
 	rec := httptest.NewRecorder()
 	if !router.Route(rec, req) {
 		t.Fatalf("router did not handle request: status=%d body=%s", rec.Code, rec.Body.String())
@@ -103,7 +108,11 @@ func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
 	}
 	load := loadBodies[0]
 	assertLoadIntR909(t, load, "batchSize", 512)
-	assertLoadIntR909(t, load, "parallel", 3)
+	// R910: запрос клиента не поднимает параллельные слоты — один клиент, один слот.
+	assertLoadIntR909(t, load, "parallel", 1)
+	if got, ok := load["enableBatchedParallel"].(bool); !ok || got {
+		t.Fatalf("enableBatchedParallel = %v, want explicit false for single-slot auto-load", load["enableBatchedParallel"])
+	}
 	assertLoadIntR909(t, load, "gpuLayers", 20)
 	assertLoadIntR909(t, load, "flashAttn", 1)
 	assertLoadIntR909(t, load, "contextPerSeq", 8192)
@@ -131,8 +140,8 @@ func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
 	if got := prov["contextPerSeq"].Source; got != LoadSourceRequest {
 		t.Fatalf("contextPerSeq provenance = %q, want request", got)
 	}
-	if got := prov["parallel"].Source; got != LoadSourceRequest {
-		t.Fatalf("parallel provenance = %q, want request", got)
+	if got := prov["parallel"].Source; got != LoadSourceAutoloadPolicy {
+		t.Fatalf("parallel provenance = %q, want %q (client auto-load policy)", got, LoadSourceAutoloadPolicy)
 	}
 	if got := prov["kvCacheType"].Source; got != LoadSourceRequest {
 		t.Fatalf("kvCacheType provenance = %q, want request", got)
@@ -142,6 +151,14 @@ func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
 	}
 	if prov["useMmap"].Value != true {
 		t.Fatalf("useMmap effective = %v, want request true", prov["useMmap"].Value)
+	}
+	// R910: чат, инициировавший загрузку, стал владельцем копии.
+	owner, ok := p.ModelOwnershipR910("llama_test", "qwen-r909")
+	if !ok {
+		t.Fatal("auto-loaded model has no owner")
+	}
+	if owner.ChatID != "diag-chat" || owner.ChatKey == "" {
+		t.Fatalf("owner chat identity = %+v, want diag-chat with non-empty key", owner)
 	}
 }
 

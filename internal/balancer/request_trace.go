@@ -194,6 +194,9 @@ func startRequestTraceR476(w http.ResponseWriter, r *http.Request, rid string) (
 		if !state.firstByteAt.IsZero() {
 			firstByteMs = state.firstByteAt.Sub(start).Milliseconds()
 		}
+		// R910: закрыть запись диагностики до выхода из запроса. Она попадёт в
+		// /api/v1/diag/summary и архив; текст запроса/ответа не сохраняется.
+		finishModelRequestDiagR910(r, status, backend, stage, stageFinal, time.Since(start))
 		logger.Get().Infow("request trace",
 			"request_id", rid, "method", r.Method, "path", r.URL.Path,
 			"status", status, "duration_ms", time.Since(start).Milliseconds(),

@@ -44,25 +44,26 @@ func TestR501_CapacityFromValueOneInterpretation(t *testing.T) {
 	}
 }
 
-// TestR501_NodeClaimReportedAsNode — C-7: когда заявка узла перебивает
-// операторский лимит (узел физически слабее), источник — «node», а не «operator».
-func TestR501_NodeClaimReportedAsNode(t *testing.T) {
+// TestR910_OperatorReportedAsOperatorAboveNodeClaim — R910 меняет старую
+// семантику C-7: операторский лимит стоит выше заявки узла, источник — operator.
+// Заявка узла остаётся фактом (NodeClaimedCapacity), но не отменяет решение
+// человека; фактические слоты модели по-прежнему ограничивают сверху.
+func TestR910_OperatorReportedAsOperatorAboveNodeClaim(t *testing.T) {
 	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "false")
 	b := &Backend{
 		ID:                           "b",
 		Type:                         BackendTypeLlamaCpp,
 		MaxConcurrentReqs:            4,
 		RuntimeMaxConcurrentRequests: 5, // оператор разрешил 5
-		NodeClaimedCapacity:          3, // но узел обслуживает 3
+		NodeClaimedCapacity:          3, // узел заявил 3
 	}
 
 	got, source := b.ResolveCapacity()
-	if got != 3 {
-		t.Fatalf("вместимость = %d, ожидалось 3 (заявка узла)", got)
+	if got != 5 {
+		t.Fatalf("вместимость = %d, ожидалось 5 (лимит оператора R910)", got)
 	}
-	if source != CapacitySourceNode {
-		t.Fatalf("источник = %q, ожидалось %q: значение пришло от узла, а отчёт "+
-			"приписывал его оператору (аудит C-7)", source, CapacitySourceNode)
+	if source != CapacitySourceOperator {
+		t.Fatalf("источник = %q, ожидалось %q", source, CapacitySourceOperator)
 	}
 }
 

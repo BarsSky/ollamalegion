@@ -27,6 +27,9 @@ type ResolvedLoadSpec struct {
 	Request ModelOpRequest
 	Origin  string
 	NumCtx  ResolvedNumCtx
+	// R910: чат, инициировавший загрузку. Нужен путям R659/R876b, которые
+	// начинают загрузку вне ensureModelLoadedOnBackend, чтобы владелец не терялся.
+	Owner *ChatIdentityR910
 }
 
 // ResolveRequestLoadSpec собирает request-origin спецификацию загрузки.
@@ -34,19 +37,27 @@ type ResolvedLoadSpec struct {
 // чтобы вызывающий код использовал одно значение для диагностики и загрузки.
 func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID string, resolved ResolvedNumCtx) *ResolvedLoadSpec {
 	fields := ExtractRequestLoadParams(body)
+	// R910: параллельность клиентского запроса не управляет загрузкой. Один
+	// клиент — один слот; ручное распределение слотов остаётся за оператором.
+	// Поэтому fields.Parallel намеренно не переносим (он виден в диагностике,
+	// но не в загрузке).
+	one := 1
+	batchedOff := false
+	perSeq, perSeqSource := p.clientAutoloadPerSeqWindowR910(model, body, resolved)
 	req := ModelOpRequest{
 		Operation: "load",
 		ModelName: model,
 		// Явные load-поля запроса. Указатели сохраняют false/0 как значения,
 		// а не как «не задано».
-		BatchSize:   fields.BatchSize,
-		GPULayers:   fields.GPULayers,
-		Parallel:    fields.Parallel,
-		KVCacheType: fields.KVCacheType,
-		FlashAttn:   fields.FlashAttn,
-		UseMmap:     fields.UseMmap,
-		Advanced:    fields.Advanced,
-		LoadOrigin:  LoadOriginRequest,
+		BatchSize:             fields.BatchSize,
+		GPULayers:             fields.GPULayers,
+		Parallel:              &one,
+		KVCacheType:           fields.KVCacheType,
+		FlashAttn:             fields.FlashAttn,
+		UseMmap:               fields.UseMmap,
+		Advanced:              fields.Advanced,
+		LoadOrigin:            LoadOriginRequest,
+		EnableBatchedParallel: &batchedOff,
 	}
 	sources := make(map[string]string)
 	if fields.BatchSize != nil {
@@ -55,9 +66,8 @@ func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID stri
 	if fields.GPULayers != nil {
 		sources["gpuLayers"] = LoadSourceRequest
 	}
-	if fields.Parallel != nil {
-		sources["parallel"] = LoadSourceRequest
-	}
+	sources["parallel"] = LoadSourceAutoloadPolicy
+	sources["enableBatchedParallel"] = LoadSourceAutoloadPolicy
 	if fields.KVCacheType != nil {
 		sources["kvCacheType"] = LoadSourceRequest
 	}
@@ -74,12 +84,10 @@ func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID stri
 			}
 		}
 	}
-	if resolved.Value > 0 {
-		perSeq := resolved.Value
-		req.ContextPerSeq = &perSeq
-		if src := loadSourceFromNumCtxR909(resolved.Source); src != "" {
-			sources["contextPerSeq"] = src
-		}
+	if perSeq > 0 {
+		per := perSeq
+		req.ContextPerSeq = &per
+		sources["contextPerSeq"] = perSeqSource
 	}
 	req.LoadSources = sources
 	return &ResolvedLoadSpec{
@@ -97,7 +105,20 @@ func (p *Proxy) requestLoadSpecForColdLoadR909(model string, parsed *parsedReque
 	if p == nil || parsed == nil {
 		return nil
 	}
-	return p.ResolveRequestLoadSpec(model, parsed.RawBody, "", ResolvedNumCtx{})
+	spec := p.ResolveRequestLoadSpec(model, parsed.RawBody, "", ResolvedNumCtx{})
+	if spec == nil {
+		return nil
+	}
+	// R659/R876b: окно приходит из плана очереди, а не из ResolveNumCtx.
+	// Убираем контекст из spec, чтобы он не перебил plan.Window в
+	// ensureModelLoadedOnBackend. Явные поля параллельности/профиля при этом
+	// остаются (они — часть политики загрузки).
+	spec.Request.ContextSize = nil
+	spec.Request.ContextPerSeq = nil
+	if spec.Request.LoadSources != nil {
+		delete(spec.Request.LoadSources, "contextPerSeq")
+	}
+	return spec
 }
 
 // applyRequestLoadFieldsToWarmupPayloadR909 переносит явные load-поля из
@@ -131,6 +152,9 @@ func applyRequestLoadFieldsToWarmupPayloadR909(body map[string]interface{}, req 
 	}
 	if req.EnableReasoning != nil {
 		body["enableReasoning"] = *req.EnableReasoning
+	}
+	if req.EnableBatchedParallel != nil {
+		body["enableBatchedParallel"] = *req.EnableBatchedParallel
 	}
 	if req.Advanced != nil && !req.Advanced.IsZero() {
 		body["advanced"] = req.Advanced
@@ -232,6 +256,12 @@ func (p *Proxy) resolveAutoLoadPlanParamsR909(modelName, backendID string, spec 
 				kvType = dp.KVCacheType
 			}
 		}
+	}
+	// R910: клиентская автозагрузка всегда один слот. R900-план обязан видеть
+	// то же число, что уедет в загрузку, иначе KV-оценка снова разойдётся с
+	// фактом. Ручная загрузка (spec == nil / manual) это правило не затрагивает.
+	if spec.Origin == LoadOriginRequest {
+		parallel = 1
 	}
 	return parallel, kvType
 }

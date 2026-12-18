@@ -54,6 +54,7 @@
 | **llama.cpp version** | [RU](architecture/llama-cpp-pin.ru.md) | [EN](architecture/llama-cpp-pin.md) | Pin v1.1.1, upstream check (RPC 12) and the update checklist. |
 | **Operator rules** | [RU](architecture/operator-rules.ru.md) | [EN](architecture/operator-rules.md) | OR-1...OR-12 registry with steward tests. |
 | **Balancer behaviour map** | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) | Entry, guards, choice, history, RPC. |
+| **Model parameters and ownership** | [RU](architecture/model-policy.ru.md) | [EN](architecture/model-policy.md) | Auto-load sources, per-slot window, chat owner, reasoning, capacity, diagnostics. |
 | **Prefix cache** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | KV reuse and hybrid memory. |
 | **Context window numbers** | [RU](architecture/context-numbers.ru.md) | - | Slot, total window, ceilings, growth. |
 | **Feature switches** | [RU](architecture/feature-switches.ru.md) | - | Flag registry, including R862-R864. |

@@ -1,0 +1,456 @@
+{
+  "version": "R910",
+  "title": "Параметры и владение: что применяет запрос и кому принадлежит модель",
+  "subtitle": "Карта R910: источники параметров клиентской автозагрузки, окно на слот, идентичность и владелец чата, reasoning без перезагрузки, ёмкость R71/R501, выбор копии и диагностика.",
+  "docs": {
+    "tech": "../docs/architecture/model-policy.md",
+    "human": "../docs/architecture/model-policy.ru.md"
+  },
+  "stages": [
+    { "id": "request", "title": "1. Запрос клиента", "hint": "какие поля и идентичность пришли" },
+    { "id": "identity", "title": "2. Идентичность чата", "hint": "кто владеет загрузкой" },
+    { "id": "policy", "title": "3. Политика загрузки", "hint": "окно на слот, parallel, batched" },
+    { "id": "manual", "title": "4. Ручная загрузка", "hint": "профиль и оператор" },
+    { "id": "ownership", "title": "5. Владение и reasoning", "hint": "claim, аренда, think" },
+    { "id": "capacity", "title": "6. Ёмкость и копии", "hint": "R71/R501, очередь, reclaim" },
+    { "id": "diag", "title": "7. Диагностика и границы", "hint": "факты и что ещё не сделано" }
+  ],
+  "nodes": [
+    {
+      "id": "req-load-fields",
+      "stage": "request",
+      "title": "Явные load-поля запроса",
+      "detail": [
+        "ExtractRequestLoadParams читает batch_size, gpu_layers, kv_cache_type, flash_attn, use_mmap и advanced из Ollama options.* и OpenAI/generic корня; num_ctx берётся через ExtractNumCtxFromBody.",
+        "ResolveRequestLoadSpec переносит явные поля в ModelOpRequest с LoadOrigin=request. Явные false и 0 сохраняются значениями.",
+        "parallel из тела виден в диагностике, но в загрузку не переносится: спецификация ставит Parallel=1."
+      ],
+      "outputs": ["ResolvedLoadSpec.Request", "LoadSources с источниками request/profile/default_profile/builtin"],
+      "code": [
+        "internal/balancer/request_load_params.go: ExtractRequestLoadParams",
+        "internal/balancer/load_spec.go: ResolveRequestLoadSpec"
+      ],
+      "test": "internal/balancer/request_load_params_r909_test.go:: TestR909ExtractRequestLoadParams_OllamaOptions",
+      "doc": "§2.1",
+      "errors": []
+    },
+    {
+      "id": "req-identity-diag",
+      "stage": "request",
+      "title": "Кандидаты идентичности в запросе",
+      "detail": [
+        "Пользователь: заголовки X-User-Id/X-OpenWebUI-User-Id/X-User-Email, затем user/user_id/metadata в теле.",
+        "Чат: заголовки X-Chat-Id/X-Conversation-Id, затем chat_id/conversation_id/session_id в теле или metadata.",
+        "Диагностика сохраняет кандидатов раздельно и не сохраняет текст сообщений и промпты."
+      ],
+      "outputs": ["identity: client_ip, client_name, x_client_id, user_id, chat_id, chat_key, client_key, session_key"],
+      "code": [
+        "internal/balancer/session_resolver.go: requestBodyIdentity",
+        "internal/balancer/model_request_diag.go: diagIdentityR910"
+      ],
+      "test": "internal/balancer/model_request_diag_r910_test.go:: TestR910_ModelRequestDiagnosticsCapturesClientFields",
+      "doc": "§2.2",
+      "errors": []
+    },
+    {
+      "id": "chat-key",
+      "stage": "identity",
+      "title": "Ключ чата: user+chat, начало разговора, sessionID",
+      "detail": [
+        "Порядок: явный chat_id из заголовка, затем из тела/metadata; иначе начало разговора; иначе разрешённый sessionID.",
+        "ChatKey — хеш chat|conv|session + ClientKey + значение. Он не включает модель, эндпоинт, X-Request-ID и X-Tab-ID.",
+        "ClientKey: user+client@ip, user, client@ip, fingerprint, ip. ChatID вычисленных вариантов: conv:<hash> или session:<hash>."
+      ],
+      "outputs": ["ChatID", "ChatKey", "ChatSource: header/body/conversation/session", "ClientKey"],
+      "code": [
+        "internal/balancer/chat_identity.go: chatIdentityR910",
+        "internal/balancer/chat_identity.go: stableClientKeyR910"
+      ],
+      "test": "internal/balancer/chat_identity_r910_test.go:: TestR910_ChatKeyStableAcrossSessionAndPerUser",
+      "doc": "§2.3",
+      "errors": []
+    },
+    {
+      "id": "chat-store",
+      "stage": "identity",
+      "title": "SessionManager хранит ChatKey за sessionID",
+      "detail": [
+        "attachChatIdentityR910 возвращает сохранённый для sessionID ключ чата, иначе вычисляет и сохраняет его.",
+        "resolveInferenceKeysR378 и bindSessionChatR910 кладут identity в контекст запроса и продлевают аренду владельца.",
+        "SessionManager хранит отдельную карту chat и переносит chatId/chatKey/chatSource в types.Session; ключ переиспользуется, пока R252 переиспользует sessionID."
+      ],
+      "outputs": ["chatId/chatKey/chatSource в сессии", "сохранённый ChatKey после сжатия истории"],
+      "code": [
+        "internal/balancer/chat_identity.go: attachChatIdentityR910",
+        "internal/balancer/session_manager.go: SetChatIdentity",
+        "internal/balancer/session_resolver.go: resolveInferenceKeysR378"
+      ],
+      "test": "internal/balancer/chat_identity_r910_test.go:: TestR910_ChatKeyFromConversationAndStoredMapping",
+      "doc": "§2.3",
+      "errors": []
+    },
+    {
+      "id": "policy-sources",
+      "stage": "policy",
+      "title": "Источники окна: request > pinned > default > builtin",
+      "detail": [
+        "clientAutoloadPerSeqWindowR910: явный num_ctx запроса, затем окно pinned-профиля, затем default-профиля, затем встроенное окно 32768.",
+        "Env и backend-default воркера в этом решении не участвуют. IgnoreDefaults=true у pinned гасит только default-профиль.",
+        "Pinned/default применяются к пустым полям через applyProfileLoadParams; явные поля запроса не перетираются."
+      ],
+      "outputs": ["contextPerSeq + source request/profile/default_profile/builtin"],
+      "code": [
+        "internal/balancer/client_autoload_policy.go: clientAutoloadPerSeqWindowR910",
+        "internal/balancer/model_management_llamacpp.go: executeLlamaCppLoadOnce"
+      ],
+      "test": "internal/balancer/client_autoload_policy_r910_test.go:: TestR910ClientAutoLoadDefaultAndBuiltinWindow",
+      "doc": "§3.1",
+      "errors": []
+    },
+    {
+      "id": "policy-window",
+      "stage": "policy",
+      "title": "Окно на слот: num_ctx, профиль и P=1",
+      "detail": [
+        "profilePerSlotWindowR910: сначала ContextPerSeq, затем ContextLength; при Parallel>1 суммарное окно делится на слоты профиля.",
+        "Клиентская автозагрузка всегда Parallel=1, поэтому num_ctx — окно одного слота, а суммарное окно равно ему же.",
+        "Размер окна без источника — 32768; скомпилированный reasoning-дефолт — false; R900-план для request-origin тоже видит parallel=1."
+      ],
+      "outputs": ["окно одного слота", "суммарное окно == окну слота", "parallel=1"],
+      "code": [
+        "internal/balancer/client_autoload_policy.go: profilePerSlotWindowR910",
+        "internal/balancer/client_autoload_policy.go: applyClientAutoloadBuiltinDefaultsR910",
+        "internal/balancer/load_spec.go: ResolveRequestLoadSpec"
+      ],
+      "test": "internal/balancer/client_autoload_policy_r910_test.go:: TestR910ClientAutoLoadWindowFromProfiles",
+      "doc": "§3.2",
+      "errors": []
+    },
+    {
+      "id": "policy-batched",
+      "stage": "policy",
+      "title": "Batched и parallel: явная политика",
+      "detail": [
+        "finalizeBalancerLoadDefaultsR910 явно передаёт parallel и enableBatchedParallel для каждой загрузки под управлением балансера.",
+        "Клиентская автозагрузка: P=1 и batched=false, источник autoload_policy; env воркера больше не решает за эту загрузку.",
+        "Ручная загрузка сохраняет профильные значения; без batched он выводится из parallel>1."
+      ],
+      "outputs": ["parallel и enableBatchedParallel в теле загрузки", "source autoload_policy/profile/builtin"],
+      "code": [
+        "internal/balancer/load_spec.go: ResolveRequestLoadSpec",
+        "internal/balancer/client_autoload_policy.go: normalizeClientAutoLoadR910",
+        "internal/balancer/client_autoload_policy.go: finalizeBalancerLoadDefaultsR910"
+      ],
+      "test": "internal/balancer/client_autoload_policy_r910_test.go:: TestR910ClientAutoLoadIgnoresProfileParallelForPlanAndLoadSpec",
+      "doc": "§3.3",
+      "errors": []
+    },
+    {
+      "id": "manual-load",
+      "stage": "manual",
+      "title": "Ручная загрузка: pinned-профиль перекрывает параметры",
+      "detail": [
+        "LoadOrigin ручной загрузки пуст или manual. Pinned-профиль перекрывает параметры через applyPinnedProfileLoadParamsR901; у автозагрузки он только заполняет пустые поля.",
+        "Если pinned-копия уже живёт на другом узле, профиль не применяется.",
+        "Ручная загрузка сохраняет профильные parallel и batched; явный false в профиле сохраняется; без parallel finalize ставит 1."
+      ],
+      "outputs": ["ручная загрузка с профильной параллельностью", "pinned override для manual и fallback для request"],
+      "code": [
+        "internal/balancer/model_management_ops.go: applyPinnedProfileLoadParamsR901",
+        "internal/balancer/model_management_llamacpp.go: executeLlamaCppLoadOnce",
+        "internal/balancer/client_autoload_policy.go: finalizeBalancerLoadDefaultsR910"
+      ],
+      "test": "internal/balancer/pinned_profile_r901_test.go:: TestR901_PinnedProfileOverridesClientLoadParams",
+      "doc": "§4.1",
+      "errors": []
+    },
+    {
+      "id": "owner-claim",
+      "stage": "ownership",
+      "title": "Владелец назначается при загрузке по запросу чата",
+      "detail": [
+        "claimModelOwnershipR910 вызывается перед новой загрузкой в ensureModelLoadedOnBackend, а в R659/R876b — через ResolvedLoadSpec.Owner из сохранённой identity чата.",
+        "Уже загруженная копия владельца не меняет; аренда продлевается, только если чат уже владеет копией.",
+        "Другой чат при новой загрузке становится владельцем и сбрасывает reasoning; тот же чат сохраняет Since и reasoning. Запись живёт в памяти процесса."
+      ],
+      "outputs": ["modelOwnershipR910 по backend|model", "ChatID/ChatKey/Since/LeaseUntil"],
+      "code": [
+        "internal/balancer/model_ownership.go: claimModelOwnershipR910",
+        "internal/balancer/llamacpp_backend_helpers.go: ensureModelLoadedOnBackend",
+        "internal/balancer/cold_load_placement.go: startColdLoadR659"
+      ],
+      "test": "internal/balancer/autoload_request_driven_r909_test.go:: TestR909AutoLoadUsesRequestFieldsOverPinnedProfile",
+      "doc": "§5.1",
+      "errors": []
+    },
+    {
+      "id": "owner-lease",
+      "stage": "ownership",
+      "title": "Аренда 30 минут продлевается владельцем",
+      "detail": [
+        "modelOwnershipLeaseR910 — дефолт 30 минут, не env. claim выставляет LeaseUntil.",
+        "touchOwnerForChatModelR910 и touchModelOwnershipIfOwnedR910 продлевают аренду при запросах владельца и подтверждении загруженной копии; явный reasoning владельца тоже продлевает.",
+        "Истёкшая аренда пока только наблюдаема: выгрузка, reclaim, вытеснение и выбор копии её не используют. ReleaseModelOwnershipR910 не вызывается ручной выгрузкой."
+      ],
+      "outputs": ["lastSeenAt", "leaseUntil = now + 30 минут"],
+      "code": [
+        "internal/balancer/model_ownership.go: modelOwnershipLeaseR910",
+        "internal/balancer/model_ownership.go: touchOwnerForChatModelR910",
+        "internal/balancer/session_resolver.go: resolveInferenceKeysR378"
+      ],
+      "doc": "§5.2",
+      "errors": []
+    },
+    {
+      "id": "owner-reasoning",
+      "stage": "ownership",
+      "title": "Явный reasoning владельца: think и OpenAI-алиасы",
+      "detail": [
+        "clientReasoningR910 читает think на обеих поверхностях; chat_template_kwargs.enable_thinking и reasoning_effort — только на OpenAI-поверхности /v1/chat/completions.",
+        "Приоритет: think, затем enable_thinking, затем reasoning_effort; на /api/chat учитывается только think.",
+        "Явный сигнал владельца сохраняется в ReasoningOverride и ReasoningSource; явный сигнал чужого чата состояние владельца не меняет."
+      ],
+      "outputs": ["ReasoningOverride", "ReasoningSource", "ReasoningUpdatedAt"],
+      "code": [
+        "internal/balancer/reasoning_request.go: clientReasoningR910",
+        "internal/balancer/reasoning_request.go: applyOwnerReasoningR910",
+        "internal/balancer/llamacpp_handlers_inference.go: handleOpenAIChatCompletions"
+      ],
+      "test": "internal/balancer/reasoning_request_r910_test.go:: TestR910_ParseReasoningMatchesWorker",
+      "doc": "§5.3",
+      "errors": []
+    },
+    {
+      "id": "owner-inject",
+      "stage": "ownership",
+      "title": "Owner-default думает без перезагрузки",
+      "detail": [
+        "Если у запроса нет явного reasoning, а у владельца есть ReasoningOverride, applyOwnerReasoningR910 подмешивает top-level think через injectTopLevelThinkR910.",
+        "Работает для любого чата на этой копии; явный выбор клиента всегда главнее. Перезагрузка не нужна.",
+        "Только /api/chat и /v1/chat/completions; /api/generate и /v1/completions не затрагиваются. Хуки стоят после ensure."
+      ],
+      "outputs": ["top-level think в теле запроса", "остальные поля и типы сохранены"],
+      "code": [
+        "internal/balancer/reasoning_request.go: applyOwnerReasoningR910",
+        "internal/balancer/reasoning_request.go: injectTopLevelThinkR910",
+        "internal/balancer/llamacpp_handlers_inference.go: handleChat"
+      ],
+      "test": "internal/balancer/reasoning_request_r910_test.go:: TestR910_OwnerReasoningPersistsAndInjects",
+      "doc": "§5.4",
+      "errors": []
+    },
+    {
+      "id": "capacity-operator",
+      "stage": "capacity",
+      "title": "R71/R501: операторский лимит важнее заявки узла",
+      "detail": [
+        "LB_CAPACITY_SINGLE_SOURCE с R910 по умолчанию on. Порядок: фактические слоты модели, операторский лимит, свежая заявка узла, статика.",
+        "Операторский лимит может быть выше заявки узла, но не выше фактических слотов модели. Источник operator отдаётся в maxConcurrentRequestsSource.",
+        "R910 убрал стартовую перезапись: reconcileNodeCapacity не подгоняет runtime к статике, LoadState сохраняет значение оператора. Регистрация и heartbeat не перетирают уже заданный лимит."
+      ],
+      "outputs": ["maxConcurrentRequests", "maxConcurrentRequestsSource=operator/node/static/model_slots"],
+      "code": [
+        "pkg/types/capacity.go: ResolveEffectiveCapacityV2WithSourceR501",
+        "pkg/types/backend.go: ResolveCapacity",
+        "internal/balancer/backend_registry.go: markCapacityFromNode",
+        "internal/balancer/state.go: reconcileNodeCapacity"
+      ],
+      "test": "internal/balancer/capacity_s3_r501_test.go:: TestR910_ReconcileDoesNotInferOwnership",
+      "doc": "§6.1",
+      "errors": []
+    },
+    {
+      "id": "capacity-unknown",
+      "stage": "capacity",
+      "title": "Нет слотов и лимита: 1 слот; старая заявка узла игнорируется",
+      "detail": [
+        "Для llama.cpp без загруженной модели, без операторского лимита и без свежей заявки узла при статике больше 1 ResolveCapacity отдаёт 1 слот с источником model_slots_unknown.",
+        "Заявка узла старше TTL не участвует: LB_CAPACITY_NODE_CLAIM_TTL_SEC, дефолт 15 минут; 0 отключает проверку, отрицательное значение некорректно и даёт дефолт.",
+        "Отсутствие отметки времени считается свежим, но LoadState проставляет её."
+      ],
+      "outputs": ["1 / model_slots_unknown", "TTL заявки узла"],
+      "code": [
+        "pkg/types/backend.go: unknownModelSlotsCapacity",
+        "pkg/types/capacity.go: CapacityNodeClaimTTLR501",
+        "pkg/types/capacity.go: NodeClaimFreshR501"
+      ],
+      "test": "pkg/types/capacity_node_claim_ttl_r501_test.go:: TestR501_StaleNodeClaimIgnored",
+      "doc": "§6.2",
+      "errors": []
+    },
+    {
+      "id": "copy-preference",
+      "stage": "capacity",
+      "title": "Подходящая свободная копия выбирается раньше занятой",
+      "detail": [
+        "Сначала копии, чьё окно на слот не меньше запрошенного. Внутри: меньшая загрузка LoadRatio, затем роль main, затем score, затем id.",
+        "Роль main больше не важнее свободной копии. Если никто не покрывает окно — берётся копия с самым большим окном на слот.",
+        "Владелец и аренда в выборе не участвуют. Некрытая выбранной копией потребность ищет размещение через R869."
+      ],
+      "outputs": ["backendID выбранной копии", "reason в логе выбора"],
+      "code": [
+        "internal/balancer/model_copy_window.go: selectModelCopyForWindow",
+        "internal/balancer/model_copy_window.go: collectModelCopyCandidates"
+      ],
+      "test": "internal/balancer/model_copy_window_r118_test.go:: TestR910_BothCovering_PreferFreeOverBusyMain",
+      "doc": "§6.3",
+      "errors": []
+    },
+    {
+      "id": "copy-queue",
+      "stage": "capacity",
+      "title": "Подходящая занятая копия: очередь вместо второй загрузки",
+      "detail": [
+        "startColdLoadR659 проверяет loadedCopyCoversWindowR910: при уже загруженной копии с подходящим окном вторая загрузка не запускается даже для занятой копии.",
+        "Заявка остаётся в очереди и обслуживается тем, что освободится раньше. R876b поднимает модель, только если её нет нигде.",
+        "Предохранители R659: breaker, дедупликация 120 секунд и запрет неподходящего окна."
+      ],
+      "outputs": ["заявка в очереди", "POST /load второй копии не отправлен"],
+      "code": [
+        "internal/balancer/cold_load_placement.go: startColdLoadR659",
+        "internal/balancer/model_copy_window.go: loadedCopyCoversWindowR910"
+      ],
+      "test": "internal/balancer/cold_load_placement_r659_test.go:: TestR910_SuitableBusyCopyQueuesInsteadOfSecondLoad",
+      "logs": ["R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот"],
+      "doc": "§6.4",
+      "errors": []
+    },
+    {
+      "id": "idle-reclaim",
+      "stage": "capacity",
+      "title": "Idle reclaim: незакреплённые копии без активных запросов",
+      "detail": [
+        "reclaimIdleModelsForLoadR901 срабатывает перед загрузкой, когда свободной VRAM меньше размера модели.",
+        "Кандидаты: loaded, не target, ActiveQueries известно и равно 0, не pinned, размер известен. Выгрузка по убыванию VRAM через /api/models/unload с пересчётом ёмкости.",
+        "Владелец и аренда не учитываются; pinned/active/unknown-копии не трогаются."
+      ],
+      "outputs": ["освобождённая VRAM", "маркер R901"],
+      "code": [
+        "internal/balancer/reclaim_idle.go: reclaimIdleModelsForLoadR901",
+        "internal/balancer/load_fit.go: reclaimableIdleModelsR901"
+      ],
+      "test": "internal/balancer/reclaim_idle_r901_test.go:: TestR901_ReclaimableIdleModels",
+      "logs": ["R901: idle-модель выгружена ради VRAM новой модели"],
+      "doc": "§6.5",
+      "errors": []
+    },
+    {
+      "id": "diag-requests",
+      "stage": "diag",
+      "title": "recent_model_requests: что прислал клиент",
+      "detail": [
+        "/api/v1/diag/summary отдаёт recent_model_requests — кольцо последних 32 записей на процесс.",
+        "В записи есть requested (поля с present), reasoning.effective/source, identity и итог маршрутизации: backend, status, stage, duration_ms.",
+        "Запись создаётся на входе и обновляется на финише тем же request_id; при выключенной трассировке остаётся входной снимок. Тексты сообщений не сохраняются."
+      ],
+      "outputs": ["recent_model_requests", "recent_model_requests[].requested", "recent_model_requests[].identity"],
+      "code": [
+        "internal/balancer/model_request_diag.go: ModelRequestDiagnosticsR910",
+        "internal/api/diag_summary.go: diagSummaryPayloadR476"
+      ],
+      "test": "internal/balancer/model_request_diag_r910_test.go:: TestR910_ModelRequestDiagnosticsCapturesClientFields",
+      "doc": "§7.1",
+      "errors": []
+    },
+    {
+      "id": "diag-ownership",
+      "stage": "diag",
+      "title": "model_ownership: кто владеет копией и до когда",
+      "detail": [
+        "/api/v1/diag/summary отдаёт model_ownership — стабильно отсортированный список записей backend|model.",
+        "Поля: backendId, model, chatId, chatKey, chatSource, clientKey, clientSource, since, lastSeenAt, leaseUntil, reasoningOverride, reasoningSource, reasoningUpdatedAt.",
+        "Записи живут в памяти, не переживают рестарт и не удаляются ручной выгрузкой; сверяйте с фактически загруженной моделью."
+      ],
+      "outputs": ["model_ownership", "leaseUntil", "reasoningOverride"],
+      "code": [
+        "internal/balancer/model_ownership.go: ModelOwnershipsR910",
+        "internal/balancer/model_ownership.go: modelOwnershipR910"
+      ],
+      "test": "internal/balancer/reasoning_request_r910_test.go:: TestR910_OwnerReasoningPersistsAndInjects",
+      "doc": "§7.2",
+      "errors": []
+    },
+    {
+      "id": "diag-sessions",
+      "stage": "diag",
+      "title": "sessions: chatId, chatKey, chatSource, hasActiveStream",
+      "detail": [
+        "GET /api/v1/sessions отдаёт прежние поля и новые chatId, chatKey, chatSource, hasActiveStream.",
+        "Снимки берутся под блокировкой: GetSessionSnapshotsR910 → GetAllSnapshots. Chat-поля появляются при создании сессии и при сохранении identity позже.",
+        "Это идентификаторы группировки, а не содержимое промпта."
+      ],
+      "outputs": ["sessions[].chatId", "sessions[].chatKey", "sessions[].chatSource", "sessions[].hasActiveStream"],
+      "code": [
+        "internal/api/handlers_sessions.go: sessionsHandler",
+        "internal/balancer/cluster_state.go: GetSessionSnapshotsR910",
+        "internal/balancer/session_manager.go: GetAllSnapshots"
+      ],
+      "test": "internal/balancer/chat_identity_r910_test.go:: TestR910_ChatKeyFromConversationAndStoredMapping",
+      "doc": "§7.3",
+      "errors": []
+    },
+    {
+      "id": "diag-provenance",
+      "stage": "diag",
+      "title": "Provenance загрузки: источник каждого параметра",
+      "detail": [
+        "RecordLoadProvenance сохраняет для backend+model карту параметр → {value, source}.",
+        "Источники: request, profile, default_profile, backend, а с R910 также autoload_policy и builtin.",
+        "Слои измеряются сравнением снимков до и после применения; LoadProvenanceJSON отдаёт карту API/UI."
+      ],
+      "outputs": ["parameters: {value, source}", "source request/profile/default_profile/backend/autoload_policy/builtin"],
+      "code": [
+        "internal/balancer/load_provenance.go: RecordLoadProvenance",
+        "internal/balancer/load_provenance.go: LoadProvenanceJSON",
+        "internal/balancer/load_provenance.go: newLoadProvenanceBuilder"
+      ],
+      "test": "internal/balancer/request_load_params_r909_test.go:: TestR909ProvenanceKeepsProfileSourceForResolverFallback",
+      "doc": "§7.4",
+      "errors": []
+    },
+    {
+      "id": "limits",
+      "stage": "diag",
+      "title": "Границы этапа: что пока не сделано",
+      "detail": [
+        "Аренда владельца только наблюдаема: нет вытеснения, reclaim или приоритета выбора по владельцу и сроку. Ручная выгрузка не вызывает ReleaseModelOwnershipR910.",
+        "Владелец меняет только reasoning. Shape/load-параметры не хранятся в записи владельца, не подмешиваются и не имеют API мутации.",
+        "Структурированного отказа по блокирующим параметрам (HTTP-отказ с именем параметра) нет. Записи владения не персистентны; claim до асинхронной загрузки может остаться после провала."
+      ],
+      "outputs": ["ограничения этапа"],
+      "code": [
+        "internal/balancer/model_ownership.go: modelOwnershipR910",
+        "internal/balancer/reasoning_request.go: applyOwnerReasoningR910"
+      ],
+      "doc": "§8",
+      "errors": []
+    }
+  ],
+  "edges": [
+    { "from": "req-load-fields", "to": "req-identity-diag", "label": "кто пришёл" },
+    { "from": "req-identity-diag", "to": "chat-key", "label": "chat_id" },
+    { "from": "chat-key", "to": "chat-store", "label": "sessionID" },
+    { "from": "chat-key", "to": "policy-sources", "label": "окно" },
+    { "from": "policy-sources", "to": "policy-window", "label": "" },
+    { "from": "policy-window", "to": "policy-batched", "label": "" },
+    { "from": "policy-batched", "to": "manual-load", "label": "LoadOrigin" },
+    { "from": "policy-window", "to": "owner-claim", "label": "новая загрузка" },
+    { "from": "chat-store", "to": "owner-claim", "label": "ChatKey" },
+    { "from": "owner-claim", "to": "owner-lease", "label": "leaseUntil" },
+    { "from": "owner-claim", "to": "owner-reasoning", "label": "явный think" },
+    { "from": "owner-reasoning", "to": "owner-inject", "label": "без явного сигнала" },
+    { "from": "policy-window", "to": "capacity-operator", "label": "ёмкость" },
+    { "from": "manual-load", "to": "capacity-operator", "label": "оператор" },
+    { "from": "capacity-operator", "to": "capacity-unknown", "label": "нет слотов" },
+    { "from": "capacity-operator", "to": "copy-preference", "label": "выбор копии" },
+    { "from": "copy-preference", "to": "copy-queue", "label": "занятая копия" },
+    { "from": "copy-queue", "to": "idle-reclaim", "label": "не хватает VRAM" },
+    { "from": "owner-claim", "to": "diag-ownership", "label": "факт" },
+    { "from": "chat-store", "to": "diag-sessions", "label": "chat-поля" },
+    { "from": "policy-batched", "to": "diag-provenance", "label": "source" },
+    { "from": "copy-queue", "to": "diag-requests", "label": "исход" },
+    { "from": "idle-reclaim", "to": "limits", "label": "границы" },
+    { "from": "owner-inject", "to": "limits", "label": "границы" },
+    { "from": "diag-requests", "to": "limits", "label": "границы" }
+  ]
+}

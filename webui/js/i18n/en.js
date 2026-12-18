@@ -500,6 +500,8 @@ window.I18N_EN = {
   // Help
   "help.scheme": "Request lifecycle: request, window, response",
   "help.scheme_desc": "Interactive map of every stage: where the context window is decided, why the answer finished, where the client gets the context size. Linked to the code.",
+  "help.model_policy": "Model parameters and chat ownership",
+  "help.model_policy_desc": "How a client request picks the parameter source, window and slots, which chat owns a loaded model, and where to see it in diagnostics.",
   "help.documentation": "Full Documentation",
   "help.documentation_desc": "Installation, configuration, and operation guide for OllamaLegion",
   "help.api_reference": "API Reference",
@@ -744,6 +746,7 @@ window.I18N_EN = {
   "monitor.autoPull.table.error": "Error",
 
   "monitor.panel.sessions": "👤 Sessions",
+  "monitor.sessions.toggle": "Show or hide this client's sessions",
   "monitor.panel.candidates": "🎯 Candidate Backends",
   "monitor.panel.feasibility": "📊 Load Feasibility",
   "monitor.panel.diskNetwork": "💾 Disk / 🌐 Network",

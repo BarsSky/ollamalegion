@@ -64,22 +64,25 @@ var (
 
 // CapacitySingleSourceModeR501 — режим из LB_CAPACITY_SINGLE_SOURCE.
 //
-// Дефолт — shadow: диагноз виден, решения прежние (§4.2 плана R495, тот же приём).
-// Неизвестное значение → shadow + ОДНО предупреждение (молча игнорировать
-// настройку нельзя — оператор должен знать, что его правка не применилась).
+// R910: дефолт — on. Операторский лимит должен быть выше заявки узла без
+// обязательного env-флага: иначе после каждого рестарта сохранённое значение
+// снова перебивается заявкой/статикой. shadow/off оставлены для диагностики и
+// аварийного отката (явный env-выбор, не требуется в нормальной работе).
+// Неизвестное значение → on + предупреждение: молча продолжать старую
+// семантику после R910 нельзя.
 func CapacitySingleSourceModeR501() CapacityModeR501 {
 	capacityModeOnceR501.Do(func() {
 		raw := strings.ToLower(strings.TrimSpace(os.Getenv(capacityModeEnvR501)))
 		switch raw {
 		case "off", "0", "false":
 			capacityModeR501 = CapacityModeOffR501
-		case "", "shadow":
+		case "shadow":
 			capacityModeR501 = CapacityModeShadowR501
-		case "on", "1", "true":
+		case "", "on", "1", "true":
 			capacityModeR501 = CapacityModeOnR501
 		default:
-			capacityModeR501 = CapacityModeShadowR501
-			logger.Get().Warnw("LB_CAPACITY_SINGLE_SOURCE: неизвестное значение — включён shadow",
+			capacityModeR501 = CapacityModeOnR501
+			logger.Get().Warnw("LB_CAPACITY_SINGLE_SOURCE: неизвестное значение — включён on (R910 default)",
 				"value", raw, "allowed", "off|shadow|on")
 		}
 	})
@@ -160,11 +163,12 @@ func ResolveEffectiveCapacityV2WithSourceR501(modelSlots, operatorMax, nodeClaim
 	if oper.Known {
 		if oper.Unlimited {
 			// «Без лимита»: если есть заявка узла — она и есть верхняя граница
-			// (физика важнее формулировки), иначе не ограничиваем.
+			// (физика важнее формулировки). Без неё сохраняем явный -1 в отчёте:
+			// ноль означает «не задано», а не «без лимита» (R910/R501 C-3).
 			if node.Known && !node.Unlimited {
 				return node.Value, CapacitySourceNode
 			}
-			return 0, CapacitySourceOperator
+			return -1, CapacitySourceOperator
 		}
 		return oper.Value, CapacitySourceOperator
 	}
@@ -173,6 +177,9 @@ func ResolveEffectiveCapacityV2WithSourceR501(modelSlots, operatorMax, nodeClaim
 	}
 	if static.Known && !static.Unlimited {
 		return static.Value, CapacitySourceStatic
+	}
+	if static.Unlimited {
+		return -1, CapacitySourceStatic
 	}
 	return 0, CapacitySourceStatic
 }

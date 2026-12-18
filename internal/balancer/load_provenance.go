@@ -38,6 +38,11 @@ const (
 	LoadSourceProfile        = "profile"
 	LoadSourceDefaultProfile = "default_profile"
 	LoadSourceBackend        = "backend"
+	// R910: политика клиентской автозагрузки (например, parallel=1) и
+	// скомпилированный безопасный дефолт балансера. Это НЕ env и не «backend»:
+	// оператор должен видеть, что значение выбрал код, а не контейнер.
+	LoadSourceAutoloadPolicy = "autoload_policy"
+	LoadSourceBuiltin        = "builtin"
 )
 
 // loadParamOrigin — значение параметра и откуда оно взято.
@@ -61,15 +66,16 @@ type loadProvenanceRecord struct {
 // что едут в теле загрузки и которые умеет ставить профиль.
 func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 	params := map[string]interface{}{
-		"contextLength":   nil,
-		"batchSize":       nil,
-		"gpuLayers":       nil,
-		"flashAttn":       nil,
-		"useMmap":         nil,
-		"kvCacheType":     nil,
-		"enableReasoning": nil,
-		"parallel":        nil,
-		"contextPerSeq":   nil,
+		"contextLength":         nil,
+		"batchSize":             nil,
+		"gpuLayers":             nil,
+		"flashAttn":             nil,
+		"useMmap":               nil,
+		"kvCacheType":           nil,
+		"enableReasoning":       nil,
+		"enableBatchedParallel": nil,
+		"parallel":              nil,
+		"contextPerSeq":         nil,
 		// R909: placementPolicy давно едет в теле загрузки и приходит из профиля,
 		// но в provenance не попадал. Добавляем, чтобы fallback профиля не
 		// выглядел как backend.
@@ -107,6 +113,9 @@ func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 	}
 	if req.EnableReasoning != nil {
 		params["enableReasoning"] = *req.EnableReasoning
+	}
+	if req.EnableBatchedParallel != nil {
+		params["enableBatchedParallel"] = *req.EnableBatchedParallel
 	}
 	if req.Parallel != nil {
 		params["parallel"] = *req.Parallel

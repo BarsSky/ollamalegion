@@ -67,17 +67,18 @@ func TestR501_OperatorBeatsNodeClaim(t *testing.T) {
 	}
 }
 
-// TestR501_ModeDefaultShadow — дефолт: диагноз считается, решения прежние.
-func TestR501_ModeDefaultShadow(t *testing.T) {
+// TestR501_ModeDefaultOn — R910: единый резолвер включён по умолчанию, чтобы
+// операторский лимит не зависел от env-флага. shadow/off — явный откат.
+func TestR501_ModeDefaultOn(t *testing.T) {
 	cases := []struct {
 		env  string
 		want CapacityModeR501
 	}{
-		{"", CapacityModeShadowR501},
+		{"", CapacityModeOnR501},
 		{"off", CapacityModeOffR501},
 		{"shadow", CapacityModeShadowR501},
 		{"on", CapacityModeOnR501},
-		{"banana", CapacityModeShadowR501},
+		{"banana", CapacityModeOnR501},
 	}
 	for _, c := range cases {
 		ResetCapacitySingleSourceModeR501R501()
@@ -95,42 +96,40 @@ func TestR501_ResolveCapacityModes(t *testing.T) {
 		return &Backend{
 			ID: "b1", Type: BackendTypeLlamaCpp,
 			MaxConcurrentReqs:            4,
-			RuntimeMaxConcurrentRequests: 1, // оператор поставил 1
-			NodeClaimedCapacity:          4, // узел заявил 4
-			RuntimeCapacityFromNode:      true,
+			RuntimeMaxConcurrentRequests: 2, // оператор разрешил 2
+			NodeClaimedCapacity:          1, // узел заявил 1
 		}
 	}
 
-	// off: прежнее поведение — заявка узла (4).
+	// off: прежнее поведение — заявка узла (1) перебивает оператора (2).
 	ResetCapacitySingleSourceModeR501R501()
 	t.Setenv(capacityModeEnvR501, "off")
-	if eff, _ := mk().ResolveCapacity(); eff != 4 {
-		t.Errorf("off: effective=%d, ожидалось 4 (прежнее поведение)", eff)
+	if eff, src := mk().ResolveCapacity(); eff != 1 || src != CapacitySourceNode {
+		t.Errorf("off: (%d,%q), ожидалось (1,node) — прежнее поведение", eff, src)
 	}
 
 	// shadow: решения прежние.
 	ResetCapacitySingleSourceModeR501R501()
 	t.Setenv(capacityModeEnvR501, "shadow")
-	if eff, _ := mk().ResolveCapacity(); eff != 4 {
-		t.Errorf("shadow: effective=%d, ожидалось 4 (решения не меняются)", eff)
+	if eff, src := mk().ResolveCapacity(); eff != 1 || src != CapacitySourceNode {
+		t.Errorf("shadow: (%d,%q), ожидалось (1,node) — решения не меняются", eff, src)
 	}
 
-	// on: оператор (1) выше заявки узла (4).
+	// on: оператор (2) выше заявки узла (1).
 	ResetCapacitySingleSourceModeR501R501()
 	t.Setenv(capacityModeEnvR501, "on")
 	b := mk()
 	eff, src := b.ResolveCapacity()
-	if eff != 1 {
-		t.Errorf("on: effective=%d, ожидалось 1 (оператор выше узла, аудит C-1)", eff)
+	if eff != 2 {
+		t.Errorf("on: effective=%d, ожидалось 2 (оператор выше узла, R910)", eff)
 	}
 	if src != CapacitySourceOperator {
 		t.Errorf("on: источник=%q, ожидалось %q", src, CapacitySourceOperator)
 	}
 
-	// §4.5 аудита: PUT /limits=1 при MaxConcurrentReqs=4 → ВСЕ пути видят 1.
-	if got := b.EffectiveMaxConcurrentRequests(); got != 1 {
-		t.Errorf("EffectiveMaxConcurrentRequests() = %d, ожидалось 1: "+
-			"именно этот геттер читают admission/слоты/выбор", got)
+	// §4.5: EffectiveMaxConcurrentRequests() — тот же ответ, что ResolveCapacity.
+	if got := b.EffectiveMaxConcurrentRequests(); got != 2 {
+		t.Errorf("EffectiveMaxConcurrentRequests() = %d, ожидалось 2", got)
 	}
 	ResetCapacitySingleSourceModeR501R501()
 }

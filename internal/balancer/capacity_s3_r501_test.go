@@ -191,10 +191,10 @@ func TestR501_ReconcileDoesNotClaimOperatorLimitAsNode(t *testing.T) {
 	}
 }
 
-// TestR501_ReconcileMarksRealNodeClaim — C-6, обратная сторона: настоящее
-// значение ноды (совпадает с сохранённой заявкой узла) признак получает, иначе
-// после перезапуска балансера узел снова жил бы с чужим лимитом.
-func TestR501_ReconcileMarksRealNodeClaim(t *testing.T) {
+// TestR910_ReconcileDoesNotInferOwnership — R910: совпадение с заявкой узла
+// больше не делает runtime-значение собственностью ноды. Операторский лимит и
+// заявка узла — разные сущности; вывод по равенству отключён.
+func TestR910_ReconcileDoesNotInferOwnership(t *testing.T) {
 	b := types.Backend{
 		ID:                           "node",
 		Type:                         types.BackendTypeLlamaCpp,
@@ -203,27 +203,30 @@ func TestR501_ReconcileMarksRealNodeClaim(t *testing.T) {
 		NodeClaimedCapacity:          2,
 	}
 	reconcileNodeCapacity(&b)
-	if !b.RuntimeCapacityFromNode {
-		t.Fatal("значение, совпадающее с заявкой узла, не помечено как значение ноды")
+	if b.RuntimeCapacityFromNode {
+		t.Fatal("reconcileNodeCapacity не имеет права выводить владельца по равенству (R910)")
+	}
+	if b.RuntimeMaxConcurrentRequests != 2 {
+		t.Fatalf("runtime-значение = %d, ожидалось 2 (не переписывается)", b.RuntimeMaxConcurrentRequests)
 	}
 }
 
-// TestR501_ReconcileHealsLegacyEcho — C-6: устаревшее «эхо» агента (выше
-// статики) по-прежнему лечится — иначе узел с n_parallel=1 жил бы с порогом 4.
-func TestR501_ReconcileHealsLegacyEcho(t *testing.T) {
+// TestR910_ReconcilePreservesLegacyEcho — R910: startup не угадывает «эхо» и не
+// уменьшает runtime-значение. Реальную загрузку ограничат слоты модели.
+func TestR910_ReconcilePreservesLegacyEcho(t *testing.T) {
 	b := types.Backend{
 		ID:                           "legacy",
 		Type:                         types.BackendTypeLlamaCpp,
 		MaxConcurrentReqs:            1,
-		RuntimeMaxConcurrentRequests: 4, // «эхо» старой сборки
+		RuntimeMaxConcurrentRequests: 4,
 	}
 	reconcileNodeCapacity(&b)
-	if b.RuntimeMaxConcurrentRequests != 1 {
-		t.Fatalf("runtime-значение = %d, ожидалось 1 (эхо приведено к статике)",
+	if b.RuntimeMaxConcurrentRequests != 4 {
+		t.Fatalf("runtime-значение = %d, ожидалось 4 (R910: runtime не переписывается)",
 			b.RuntimeMaxConcurrentRequests)
 	}
-	if !b.RuntimeCapacityFromNode {
-		t.Fatal("после лечения эха признак «значение от ноды» обязан быть выставлен")
+	if b.RuntimeCapacityFromNode {
+		t.Fatal("признак node ownership не должен выставляться по эвристике")
 	}
 }
 

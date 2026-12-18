@@ -25,6 +25,13 @@ type Session struct {
 	// сессиях/очереди/мониторе: жалоба «не работают инструменты» — про OpenAI-путь,
 	// «n_ctx превышен» — чаще про Ollama. Пусто = протокол не определён.
 	Protocol string `json:"protocol,omitempty"`
+
+	// R910: чат, которому принадлежит эта сессия. ChatID — человекочитаемый
+	// идентификатор (OpenWebUI chat_id, для Cline — разговор/сессия), ChatKey —
+	// устойчивый ключ владения, не зависящий от внутреннего номера сессии.
+	ChatID     string `json:"chatId,omitempty"`
+	ChatKey    string `json:"chatKey,omitempty"`
+	ChatSource string `json:"chatSource,omitempty"`
 }
 
 // QueuedRequest - запрос в очереди

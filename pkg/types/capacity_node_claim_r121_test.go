@@ -77,16 +77,19 @@ func TestR121_NodeClaim_OperatorThrottleLowers(t *testing.T) {
 	}
 }
 
-// TestR121_NodeClaim_OperatorCannotRaiseAboveNode — троттлинг оператора ВЫШЕ
-// заявки узла не открывает ложные слоты: узел физически обслуживает один запрос.
-func TestR121_NodeClaim_OperatorCannotRaiseAboveNode(t *testing.T) {
+// TestR910_NodeClaim_OperatorMayRaiseAboveClaim — R910: заявка узла не выше
+// решения оператора. Фактические слоты модели (когда они известны) всё равно
+// ограничивают сверху; без модели оператор вправе разрешить больше.
+func TestR910_NodeClaim_OperatorMayRaiseAboveClaim(t *testing.T) {
 	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "false")
 	b := nodeClaimBackend(1, 4, 4, 0, false)
 
-	got, _ := b.ResolveCapacity()
-	if got != 1 {
-		t.Errorf("ResolveCapacity() = %d, want 1: заявка узла — это ФАКТИЧЕСКАЯ способность, "+
-			"и лимит оператора её не поднимает", got)
+	got, src := b.ResolveCapacity()
+	if got != 4 {
+		t.Errorf("ResolveCapacity() = %d, want 4 (лимит оператора R910)", got)
+	}
+	if src != CapacitySourceOperator {
+		t.Errorf("source = %q, want %q", src, CapacitySourceOperator)
 	}
 }
 

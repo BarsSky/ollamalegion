@@ -1,0 +1,397 @@
+# Model parameters and chat ownership (R910)
+
+The map and rules of R910: what a client request applies when auto-loading a
+model, which chat owns a loaded copy, how the operator capacity limit relates to
+the node claim, and where all of this is visible in diagnostics.
+
+Interactive version: the **Model parameters and ownership** tab on the page
+`webui/scheme.html#scheme-model-policy`. The tab structure is the single source
+of cases and lives in `webui/docs/scheme-model-policy.json`; the link between the
+map, code and documents is held by
+`webui/tests/scheme-model-policy-r910.test.js`.
+
+Neighbouring documents: [request lifecycle](request-lifecycle.md) and
+[balancer behaviour map](balancer-behavior-map.md).
+
+This document describes only behaviour that is actually implemented. Anything
+not yet done in R910 is listed in §8 and is not presented as working behaviour.
+
+## 1. What R910 covers
+
+- Client auto-load: explicit request load fields, the per-slot window,
+  `parallel=1` and an explicit `enableBatchedParallel` decision.
+- Chat identity separate from the internal `sessionID`; the owner of a copy is a
+  chat, not a user and not a session.
+- Owner lease and owner-default reasoning without reloading the model.
+- The operator capacity limit as the `operator` source, and dropping the startup
+  rewrite of the runtime value (R71/R501 as amended by R910).
+- Selecting a suitable model copy, queueing instead of a second load, and idle
+  reclaim.
+- Diagnostics: `recent_model_requests`, `model_ownership` and session chat fields.
+
+## 2. Client request and identity
+
+### 2.1. Explicit request load fields
+
+**Map case: "Explicit request load fields" (`req-load-fields`).**
+
+`ResolveRequestLoadSpec` builds a `ModelOpRequest` with `LoadOrigin=request`.
+Values come from `ExtractRequestLoadParams` (Ollama `options.*` and the
+OpenAI/generic root): `batch_size`, `gpu_layers`, `kv_cache_type`, `flash_attn`,
+`use_mmap`, `advanced`; `num_ctx` is taken via `ExtractNumCtxFromBody`. Explicit
+`false` and `0` are preserved as values, not as "not set".
+
+`parallel` is read from the body and reaches diagnostics, but is not carried into
+the load: `ResolveRequestLoadSpec` forces `Parallel=1`. The sources of the initial
+fields go into `LoadSources` so that `finalize` does not label a profile fallback
+as `request`.
+
+### 2.2. User, chat and identity candidates
+
+**Map case: "Identity candidates in the request" (`req-identity-diag`).**
+
+The user is looked up in the `X-User-Id`, `X-OpenWebUI-User-Id`, `X-User-Email`
+headers and then in the body (`user`, `user_id`, `metadata.*`). The chat is looked
+up in the `X-Chat-Id`, `X-Conversation-Id` headers and then in the body/`metadata`
+(`chat_id`, `conversation_id`, `session_id`).
+
+The diagnostic record keeps the candidates separately: `client_ip`,
+`client_name`, `client_fingerprint`, `x_client_id`, `user_id`, `user_source`,
+`chat_id`, `chat_key`, `chat_source`, `client_key`, `session_key`,
+`session_source`. Message texts and prompts do not enter diagnostics.
+
+### 2.3. Chat key and session storage
+
+**Map case: "Chat key: user+chat, conversation start, sessionID" (`chat-key`).**
+
+Chat identity source order:
+
+- an explicit `chat_id` from a header, then from the body or `metadata`;
+- the start of the conversation (`conversationFingerprintFromRequest`) for Cline
+  and OpenWebUI without `chat_id`;
+- the resolved `sessionID` as the last resort.
+
+The chat key is a hash of `chat|conv|session` plus the client key plus the value.
+It does not include the model, the endpoint, `X-Request-ID` or `X-Tab-ID`. The
+client key is built in order: `user+client@ip`, `user`, `client@ip`,
+`fingerprint`, `ip`. The human-readable `ChatID` for derived variants has the form
+`conv:<hash>` or `session:<hash>`, while `Source` is `header`, `body`,
+`conversation` or `session`.
+
+**Map case: "SessionManager stores ChatKey for sessionID" (`chat-store`).**
+
+`attachChatIdentityR910` returns the chat key already stored for `sessionID`, or
+computes and stores it otherwise. `resolveInferenceKeysR378` and
+`bindSessionChatR910` put the identity into the request context and extend the
+lease if this chat already owns the model.
+
+`SessionManager` keeps a separate `chat` map and carries `chatId`, `chatKey`,
+`chatSource` into `types.Session`. The key is reused while R252 reuses
+`sessionID`; when the conversation changes and a new `sessionID` is created, the
+owner is not carried over. This is a stage limitation.
+
+## 3. Client auto-load policy
+
+### 3.1. Window source precedence
+
+**Map case: "Window sources: request > pinned > default > builtin" (`policy-sources`).**
+
+| Layer | What it gives | `source` in provenance |
+|---|---|---|
+| Explicit request `num_ctx` | per-slot window equals `num_ctx` | `request` |
+| Pinned profile | `ContextPerSeq` or `ContextLength / Parallel` | `profile` |
+| Default profile | the same, unless pinned asks for `IgnoreDefaults` | `default_profile` |
+| Built-in fallback | `32768` | `builtin` |
+
+`clientAutoloadPerSeqWindowR910` does not use the worker env or the backend
+default. `IgnoreDefaults=true` on the pinned profile only suppresses the default
+profile. The transitional case where the profile was already resolved in
+`ResolvedNumCtx` allows the `profile` source, but in production the window is read
+from the profiles above. Pinned/default values are applied to empty load fields
+through `applyProfileLoadParams`; explicit request fields are not overwritten.
+
+### 3.2. Per-slot window and parallel=1
+
+**Map case: "Per-slot window: num_ctx, profile and P=1" (`policy-window`).**
+
+`profilePerSlotWindowR910` computes the window of one slot: first `ContextPerSeq`,
+then `ContextLength`. If the profile specifies a total window and `Parallel>1`, it
+is divided by the profile slot count; with `Parallel<1` the divisor is 1.
+
+Client auto-load always uses `Parallel=1`. The client `num_ctx` is the window of
+its session, and on the backend that is the window of one slot; the total window
+equals that same value, and a profile total window does not inflate the load.
+`ResolveRequestLoadSpec` ignores the client
+`parallel`, and `normalizeClientAutoLoadR910` forcibly sets `Parallel=1` and
+`EnableBatchedParallel=false` after the profile layers.
+
+If there is no window in the request or in the pinned/default profile, the
+built-in window `32768` remains. The compiled reasoning default is `false`; other
+load fields without a profile remain up to the worker. The R900 plan
+(`resolveAutoLoadPlanParamsR909`) must also see `parallel=1` for request origin,
+otherwise the KV estimate diverges from the fact.
+
+### 3.3. Batched and parallel finalization
+
+**Map case: "Batched and parallel: explicit policy" (`policy-batched`).**
+
+For every balancer-managed load, `finalizeBalancerLoadDefaultsR910` explicitly
+passes `parallel` and `enableBatchedParallel`: worker env
+`CPPWORKER_N_PARALLEL` and `ENABLE_BATCHED_PARALLEL` no longer decide for that
+load. Client auto-load always yields `P=1` and batched `false` with the
+`autoload_policy` source. Manual load keeps profile values; if batched is not
+set, it is derived from the final `parallel > 1`.
+
+## 4. Manual load
+
+### 4.1. How it differs from auto-load
+
+**Map case: "Manual load: pinned profile overrides parameters" (`manual-load`).**
+
+A manual load (WebUI, admin API, profile apply, reload) arrives with `LoadOrigin`
+empty or `manual`. For it, the pinned profile overrides load parameters through
+`applyPinnedProfileLoadParamsR901`; for client auto-load the same profile is
+applied through `applyProfileLoadParams` as a fallback and only fills empty
+fields. If the pinned copy already lives on another node, the profile is not
+applied.
+
+Manual load keeps profile `parallel` and batched. If the operator did not set
+`parallel`, `finalizeBalancerLoadDefaultsR910` sets 1; if the profile set
+`parallel > 1` without an explicit batched value, `applyProfileLoadParams` enables
+batched, while an explicit `false` in the profile is preserved.
+
+## 5. Chat ownership and reasoning
+
+### 5.1. When and to whom ownership is assigned
+
+**Map case: "Ownership is assigned on a load initiated by a chat" (`owner-claim`).**
+
+The owner is a chat (`ChatKey`), not a whole user and not a `sessionID`.
+`claimModelOwnershipR910` is called before a new load in
+`ensureModelLoadedOnBackend`, and on the R659/R876b cold paths through
+`ResolvedLoadSpec.Owner`, taken from the stored chat identity.
+
+An already loaded copy does not change its owner: on readiness confirmation only
+the lease is extended if the chat already owns that copy. If another chat starts
+a new load of the same backend+model pair, it becomes the owner and the reasoning
+state is reset; the same chat on reload keeps `Since` and reasoning. The record
+lives in process memory, is not serialized into state.json and is not tied to
+manual loading. The record is created before the asynchronous load, so a failed
+load may leave an owner in diagnostics.
+
+### 5.2. Lease of 30 minutes
+
+**Map case: "The 30 minute lease is extended by the owner" (`owner-lease`).**
+
+`modelOwnershipLeaseR910` is a product default of 30 minutes, not env. `claim`
+sets `LeaseUntil`, and `touchOwnerForChatModelR910` and
+`touchModelOwnershipIfOwnedR910` extend the lease on owner requests and on
+confirmation of a loaded copy. Explicit reasoning by the owner also extends the
+lease.
+
+An expired lease is currently observable only: it does not trigger an unload,
+reclaim or eviction and is not part of copy selection. `ReleaseModelOwnershipR910`
+exists, but manual unload handlers do not call it.
+
+### 5.3. Explicit reasoning and OpenAI aliases
+
+**Map case: "Owner explicit reasoning: think and OpenAI aliases" (`owner-reasoning`).**
+
+`clientReasoningR910` parses the explicit signal the same way as worker R777/R778:
+
+| Field | Surface | Off | On |
+|---|---|---|---|
+| `think` | both | `false`, `""`, `none`, `off` | `true` and other strings |
+| `chat_template_kwargs.enable_thinking` | OpenAI only | `false`, `0`, `off`, `no`, `none` | `true`, `1`, `on`, `yes` |
+| `reasoning_effort` | OpenAI only | `none`, `minimal` | `low`, `medium`, `high` |
+
+Precedence is `think`, then `enable_thinking`, then `reasoning_effort`; on the
+native `/api/chat` surface only `think` is considered. `null` and an absent field
+mean "the client did not specify". The owner's explicit signal is stored in the
+ownership record together with its source; an explicit signal from another chat
+does not change the owner's state and does not replace the request body.
+
+### 5.4. Injection without reload
+
+**Map case: "Owner-default reasoning without a reload" (`owner-inject`).**
+
+If the request has no explicit reasoning and the owner has a stored
+`ReasoningOverride`, `applyOwnerReasoningR910` injects top-level `think` into the
+body through `injectTopLevelThinkR910`. This works for any chat reaching that
+copy, but an explicit client choice always wins. No model reload is required; only
+the request body changes.
+
+Injection is enabled only for `/api/chat` and `/v1/chat/completions`;
+`/api/generate` and `/v1/completions` are untouched. The body is rebuilt as a JSON
+object, other fields and types are preserved, key order is not guaranteed. The
+hooks sit after `ensureModelLoadedOnBackend`, so the owner is already fixed for
+the first request.
+
+## 6. Capacity, copies and reclaim
+
+### 6.1. R71/R501: operator limit
+
+**Map case: "R71/R501: the operator limit outranks the node claim" (`capacity-operator`).**
+
+Since R910, `LB_CAPACITY_SINGLE_SOURCE` defaults to `on`. The single resolver
+`ResolveEffectiveCapacityV2WithSourceR501` applies this order:
+
+- actual slots of the loaded model: the operator can only lower it and cannot rise
+  above the slots;
+- the operator limit (`RuntimeMaxConcurrentRequests`, source `operator`);
+- a fresh node claim (`NodeClaimedCapacity`, source `node`);
+- the static limit (`MaxConcurrentReqs`, source `static`).
+
+The operator limit may be higher than the node claim. The source is returned in
+`/api/v1/backends` as `maxConcurrentRequestsSource`. R910 removed the startup
+rewrite: `reconcileNodeCapacity` no longer clamps runtime to the static value, and
+`LoadState` preserves the operator value. Registration/heartbeat
+(`markCapacityFromNode`, `refreshRegisteredBackend`) do not overwrite an already
+set runtime limit and mark a value as node-owned only during initial filling.
+`UpdateBackendLimits` clears the node-owned flag. If an old state.json marks
+runtime as a node value, the resolver does not treat it as operator-owned. The
+`off` and `shadow` modes are kept for rollback and diagnostics.
+
+### 6.2. Unknown slots and node claim TTL
+
+**Map case: "No slots and no limit: 1 slot; an old node claim is ignored" (`capacity-unknown`).**
+
+If a llama.cpp backend has no loaded model, no operator limit and no fresh node
+claim, while the static value is greater than 1, `ResolveCapacity` returns 1 slot
+with the `model_slots_unknown` source. A node claim older than TTL does not
+participate: the TTL is set by `LB_CAPACITY_NODE_CLAIM_TTL_SEC`, default 15
+minutes; `0` disables the age check, while a negative value is invalid and falls
+back to the default. A missing timestamp is treated as fresh, but `LoadState`
+fills it in. Capacity sources in the report are
+`model_slots`, `model_slots_unknown`, `operator`, `node`, `static`.
+
+### 6.3. Copy selection: free before busy
+
+**Map case: "A suitable free copy is chosen before a busy one" (`copy-preference`).**
+
+Candidates are collected only among healthy, enabled, type-allowed backends with
+the model, not donors and not over limits. Copies whose per-slot window is at
+least the requested one are tried first. Within suitable copies the order is lower
+load (`LoadRatio`), then the main role, then score, then id. The main role is no
+longer more important than a free copy. If no copy covers the window, the copy
+with the largest per-slot window is chosen. If the chosen copy still does not
+cover the window, R869 looks for placement on another node. The owner and the
+lease do not participate in this selection.
+
+### 6.4. Suitable busy copy and the queue
+
+**Map case: "Suitable busy copy: queue instead of a second load" (`copy-queue`).**
+
+Before starting a second copy, `startColdLoadR659` checks
+`loadedCopyCoversWindowR910`. If the cluster already has a loaded copy with a
+suitable per-slot window, no new load is started even when that copy is busy; the
+request stays in the queue and is served by whichever frees up first. The log gets
+the marker "R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот".
+A second copy is started only when there is no copy suitable by window. R876b
+loads a missing model if it is absent everywhere. The previous R659 safeguards
+remain: a breaker after a failed load, 120 second deduplication and refusing to
+load an unsuitable window.
+
+### 6.5. Idle reclaim
+
+**Map case: "Idle reclaim: unpinned copies without active requests" (`idle-reclaim`).**
+
+`reclaimIdleModelsForLoadR901` runs before a new load when free VRAM is less than
+the model size. Only loaded unpinned models whose `ActiveQueries` is known and
+equals 0, whose size is known and whose name differs from the target are
+candidates. They are unloaded in descending order of freed VRAM through
+`/api/models/unload`; capacity is recalculated after each unload. Pinned, active
+and unknown-occupancy copies are untouched. Reclaim uses a planning snapshot with
+allowed last-known data and does not look at the owner or the lease.
+
+## 7. Diagnostics
+
+### 7.1. recent_model_requests
+
+**Map case: "recent_model_requests: what the client sent" (`diag-requests`).**
+
+`/api/v1/diag/summary` returns `recent_model_requests`, a per-process ring of the
+last 32 records. A record contains `requested` (fields `num_ctx`, `parallel`,
+`batch_size`, `gpu_layers`, `kv_cache_type`, `flash_attn`, `use_mmap`, `advanced`,
+plus raw `think`, `chat_template_kwargs`, `reasoning_effort`), `reasoning`
+(`effective`, `source`), `identity` and the routing result (`backend`, `status`,
+`stage`, `duration_ms`). Every field has `present`, so `false` and `0` differ from
+"not sent". The record is created at ingress and updated at finish with the same
+`request_id`; with tracing disabled the ingress snapshot remains. Message text is
+not stored.
+
+### 7.2. model_ownership
+
+**Map case: "model_ownership: who owns the copy and until when" (`diag-ownership`).**
+
+`/api/v1/diag/summary` returns `model_ownership`, a stably sorted list of
+`backend|model` records: `backendId`, `model`, `chatId`, `chatKey`, `chatSource`,
+`clientKey`, `clientSource`, `since`, `lastSeenAt`, `leaseUntil`,
+`reasoningOverride`, `reasoningSource`, `reasoningUpdatedAt`. Records live in
+memory, do not survive a restart and are not removed on manual unload; the
+consumer must compare them with the actually loaded model.
+
+### 7.3. sessions and chat fields
+
+**Map case: "sessions: chatId, chatKey, chatSource, hasActiveStream" (`diag-sessions`).**
+
+`GET /api/v1/sessions` returns the previous fields plus new `chatId`, `chatKey`,
+`chatSource`, `hasActiveStream` for each session. Snapshots are taken under lock
+(`GetSessionSnapshotsR910` -> `GetAllSnapshots`). Chat fields appear both when a
+session is created and when the chat identity is stored later. These are grouping
+identifiers, not prompt content.
+
+### 7.4. Load provenance
+
+**Map case: "Load provenance: the source of every parameter" (`diag-provenance`).**
+
+`RecordLoadProvenance` stores, for a backend+model pair, a map of
+"parameter -> {value, source}". Sources are `request`, `profile`,
+`default_profile`, `backend`, and since R910 also `autoload_policy` and `builtin`.
+`LoadProvenanceJSON` exposes it to the API/UI, in particular in the parameters of
+loaded models. Layers are measured by comparing snapshots before and after
+application, so a profile fallback is not labelled `request` and an unfilled field
+remains `backend`.
+
+## 8. Current-stage limitations
+
+**Map case: "Stage boundaries: what is not done yet" (`limits`).**
+
+- The owner lease is observable only: there is no eviction, reclaim or copy
+  selection priority based on the owner or lease expiry. Manual unload does not
+  call `ReleaseModelOwnershipR910`.
+- The owner can change reasoning only. Shape and load parameters (`num_ctx`,
+  `parallel`, `batch`, `gpu_layers`, KV, `flash_attn`, `use_mmap`, `advanced`) are
+  not stored in the ownership record, are not injected and have no mutation API;
+  an explicit request still sets them for a new load by the general rules.
+- There is no structured refusal for blocking parameters (for example, an HTTP
+  refusal naming the parameter and the owner); the existing window and memory-fit
+  checks apply.
+- Ownership records are not persistent and are not removed on manual unload; a
+  claim is created before an asynchronous load and may remain after its failure. A
+  manually or preloaded copy gets no owner until a chat reloads it.
+- When the conversation changes without `sessionID` reuse (R252), a new chat key
+  is produced and the previous owner is not carried over.
+- Owner-default is a boolean `think` only; the effort level is not stored. It does
+  not apply to `/api/generate` and `/v1/completions`; an explicit client signal
+  always wins.
+- `recent_model_requests[].reasoning.effective` is computed by OpenAI alias
+  precedence and on the native surface is a candidate rather than a guaranteed
+  applied value; owner injection is surface-aware.
+- The diagnostics ring keeps the last 32 records, while the ownership map is
+  unbounded; both structures live in process memory, with no persistence across
+  restarts and no prompt texts.
+
+## 9. Checks and links
+
+- Map: [scheme-model-policy.json](../../webui/docs/scheme-model-policy.json).
+- Ratchet: [scheme-model-policy-r910.test.js](../../webui/tests/scheme-model-policy-r910.test.js).
+- Key Go tests: `internal/balancer/client_autoload_policy_r910_test.go`,
+  `internal/balancer/chat_identity_r910_test.go`,
+  `internal/balancer/model_request_diag_r910_test.go`,
+  `internal/balancer/reasoning_request_r910_test.go`,
+  `internal/balancer/cold_load_placement_r659_test.go`,
+  `internal/balancer/model_copy_window_r118_test.go`.
+- Running the map: `node webui/tests/scheme-model-policy-r910.test.js`; nearby
+  `node webui/js/modules/scheme-canvas.test.js` and
+  `python scripts/verify-doc-pairs.py`.

@@ -601,13 +601,14 @@ func (s *Server) refreshRegisteredBackend(w http.ResponseWriter, req backendRequ
 	}
 	if req.MaxConcurrentReqs > 0 {
 		updated.MaxConcurrentReqs = req.MaxConcurrentReqs
-		// R70: сбрасываем runtime-override — иначе он (значение, которое агент
-		// получает обратно в ответе на heartbeat) продолжит перекрывать реальную
-		// вместимость ноды, и admission-очередь останется на старом пороге.
-		updated.RuntimeMaxConcurrentRequests = req.MaxConcurrentReqs
-		// R70: помечаем, что вместимость пришла от ноды — heartbeat агента её
-		// больше не перекрывает (см. handlers_agents.go).
-		updated.RuntimeCapacityFromNode = true
+		// R910: runtime-лимит — операторское значение и не перетирается
+		// регистрацией/перерегистрацией агента. Заявка узла фиксируется в
+		// MaxConcurrentReqs/NodeClaimedCapacity; effective разберёт R501.
+		// Если оператор ничего не задавал, разрешено стартовое заполнение.
+		if updated.RuntimeMaxConcurrentRequests <= 0 {
+			updated.RuntimeMaxConcurrentRequests = req.MaxConcurrentReqs
+			updated.RuntimeCapacityFromNode = true
+		}
 	}
 	if req.MaxModels > 0 {
 		updated.MaxModels = req.MaxModels

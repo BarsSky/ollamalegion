@@ -93,9 +93,10 @@ func TestR121_AdoptCapacityFromNode_OperatorThrottleNotOverwritten(t *testing.T)
 	if got.NodeClaimedCapacity != 1 {
 		t.Errorf("NodeClaimedCapacity = %d, want 1 (факт от узла обязан фиксироваться)", got.NodeClaimedCapacity)
 	}
-	// Узел физически обслуживает 1 → лимит оператора может только понизить.
-	if eff := got.EffectiveMaxConcurrentRequests(); eff != 1 {
-		t.Errorf("EffectiveMaxConcurrentRequests = %d, want 1 (узел заявил 1)", eff)
+	// R910: операторский лимит выше заявки узла; фактически загруженные слоты
+	// модели по-прежнему ограничат сверху, когда станут известны.
+	if eff := got.EffectiveMaxConcurrentRequests(); eff != 2 {
+		t.Errorf("EffectiveMaxConcurrentRequests = %d, want 2 (лимит оператора R910)", eff)
 	}
 }
 

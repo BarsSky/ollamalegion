@@ -1634,8 +1634,224 @@
     }).join('');
   }
 
+  // =====================================================================
+  // Сессии: группировка по клиенту (clientName + clientIP).
+  //
+  // ЗАЧЕМ. Раньше каждая сессия была отдельной строкой: один клиент с десятью
+  // чатами занимал десять строк и не было видно, что это один клиент. Теперь
+  // строки клиента собраны под раскрывающейся «плашкой» (parent row), а
+  // дочерние строки сохраняют прежние 7 колонок и прежнюю разметку ячеек.
+  // =====================================================================
+  var SESSION_GROUPS_STORAGE_KEY = 'ollamalegion_monitor_sessions_collapsed';
+  var collapsedSessionGroups = null;
+  var lastVisibleSessions = [];
+
+  function sessionLastActivityMs(s) {
+    if (!s || !s.lastRequestAt) return 0;
+    var t = new Date(s.lastRequestAt).getTime();
+    return isFinite(t) ? t : 0;
+  }
+
+  // sessionGroupKey — ключ группы: encodeURIComponent(clientName) +
+  // encodeURIComponent(clientIP). Если оба поля пусты, группа персональная для
+  // каждой сессии (id + позиция), иначе две безымянные сессии слиплись бы.
+  function sessionGroupKey(s, index) {
+    var name = (s && s.clientName != null) ? String(s.clientName) : '';
+    var ip = (s && s.clientIP != null) ? String(s.clientIP) : '';
+    if (!name && !ip) {
+      var anonId = (s && s.id != null) ? String(s.id) : '';
+      return 'anon|' + encodeURIComponent(anonId) + '|' + index;
+    }
+    return 'client|' + encodeURIComponent(name) + '|' + encodeURIComponent(ip);
+  }
+
+  // groupSessionsByClient — детерминированный порядок групп и стабильный
+  // порядок дочерних строк (как пришли в ss). Группы сортируются: самая свежая
+  // активность сверху, затем по имени клиента, IP и ключу.
+  function groupSessionsByClient(sessions) {
+    var list = Array.isArray(sessions) ? sessions : [];
+    var byKey = {};
+    var groups = [];
+    list.forEach(function(s, i) {
+      if (!s) return;
+      var key = sessionGroupKey(s, i);
+      var g = byKey[key];
+      if (!g) {
+        g = {
+          key: key,
+          clientName: s.clientName || '',
+          clientIP: s.clientIP || '',
+          sessions: [],
+          lastActivity: 0,
+          order: groups.length
+        };
+        byKey[key] = g;
+        groups.push(g);
+      }
+      g.sessions.push(s);
+      var t = sessionLastActivityMs(s);
+      if (t > g.lastActivity) g.lastActivity = t;
+      // На случай, если первая сессия группы пришла с пустым полем.
+      if (!g.clientName && s.clientName) g.clientName = s.clientName;
+      if (!g.clientIP && s.clientIP) g.clientIP = s.clientIP;
+    });
+    groups.sort(function(a, b) {
+      if (a.lastActivity !== b.lastActivity) return b.lastActivity - a.lastActivity;
+      var an = String(a.clientName || '').toLowerCase();
+      var bn = String(b.clientName || '').toLowerCase();
+      if (an !== bn) return an < bn ? -1 : 1;
+      var ai = String(a.clientIP || '');
+      var bi = String(b.clientIP || '');
+      if (ai !== bi) return ai < bi ? -1 : 1;
+      if (a.key !== b.key) return a.key < b.key ? -1 : 1;
+      return a.order - b.order;
+    });
+    groups.forEach(function(g) { delete g.order; });
+    return groups;
+  }
+
+  // Свёрнутые группы переживают перерисовку/опрос: ключи лежат в
+  // sessionStorage. Если хранилище недоступно (private mode/iframe), состояние
+  // продолжает работать в памяти страницы.
+  function loadCollapsedSessionGroups() {
+    if (collapsedSessionGroups) return collapsedSessionGroups;
+    var map = {};
+    try {
+      var storage = window.sessionStorage;
+      var raw = storage ? storage.getItem(SESSION_GROUPS_STORAGE_KEY) : null;
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach(function(k) {
+            if (typeof k === 'string' && k) map[k] = true;
+          });
+        }
+      }
+    } catch (e) { /* sessionStorage недоступен или повреждён */ }
+    collapsedSessionGroups = map;
+    return map;
+  }
+
+  function saveCollapsedSessionGroups() {
+    try {
+      var storage = window.sessionStorage;
+      if (!storage) return;
+      var keys = [];
+      Object.keys(collapsedSessionGroups || {}).forEach(function(k) {
+        if (collapsedSessionGroups[k]) keys.push(k);
+      });
+      storage.setItem(SESSION_GROUPS_STORAGE_KEY, JSON.stringify(keys));
+    } catch (e) { /* см. loadCollapsedSessionGroups */ }
+  }
+
+  // Дочерняя строка — прежние 7 ячеек и прежняя разметка. Подпись сессии:
+  // chatId (если API его отдаёт), иначе короткий id сессии.
+  function sessionChildRowHtml(s, groupKey) {
+    var lastMs = sessionLastActivityMs(s);
+    var idleMs = lastMs ? (Date.now() - lastMs) : NaN;
+    var idl = isFinite(idleMs) ? MA.fmtDur(idleMs) : '-';
+    var modelCell = MA.esc(s.model || '-');
+    if (MA.isCloudModel(s.model)) modelCell += ' ☁️';
+    // R229 (2026-10-22): бейдж протокола — OpenAI (/v1/...) или Ollama (/api/...).
+    // В мониторе сессии выглядели одинаково, и жалобы «не работают инструменты»
+    // (OpenAI-путь) и «n_ctx превышен» (Ollama-путь) было не различить по строке.
+    var proto = String(s.protocol || '').toLowerCase();
+    if (proto === 'openai') {
+      modelCell += ' <span class="badge badge-green" title="OpenAI API (/v1/...)">OpenAI</span>';
+    } else if (proto === 'ollama') {
+      modelCell += ' <span class="badge badge-yellow" title="Ollama API (/api/...)">Ollama</span>';
+    }
+    var ipCol = MA.ipColor(s.clientIP);
+    var ci = MA.getCI(s.clientName);
+    // Индикатор активного стриминга: зелёная точка для активного, серая для idle
+    var streamIndicator = '';
+    if (s.hasActiveStream) {
+      streamIndicator = ' <span title="Active streaming" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-left:4px;box-shadow:0 0 6px #22c55e"></span>';
+    } else if (s.requestCount > 0) {
+      streamIndicator = ' <span title="Idle (last: ' + MA.esc(idl) + ')" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#94a3b8;margin-left:4px"></span>';
+    }
+    var sid = s.chatId || s.id;
+    var sidLabel = (sid != null && sid !== '')
+      ? MA.esc(String(sid).slice(0, 16)) + '…'
+      : '-';
+    return '<tr class="session-child-row" data-session-group-child="' + MA.esc(groupKey) + '">' +
+      '<td>' + sidLabel + '</td>' +
+      '<td>' + MA.esc(s.backendId || '—') + streamIndicator + '</td>' +
+      '<td>' + modelCell + '</td>' +
+      '<td class="col-right">' + (s.requestCount || 0) + '</td>' +
+      '<td class="col-right">' + idl + '</td>' +
+      '<td><span style="color:' + ipCol + ';font-weight:600">' + MA.esc(s.clientIP || '-') + '</span></td>' +
+      '<td>' + ci + ' <span style="color:' + ipCol + '">' + MA.esc(s.clientName || '-') + '</span></td>' +
+    '</tr>';
+  }
+
+  function renderSessionGroupsTable(tb, visibleSessions) {
+    if (!visibleSessions.length) {
+      tb.innerHTML = '<tr><td colspan="7" style="color:var(--text-secondary);text-align:center;padding:16px">' + T('monitor.common.noData') + '</td></tr>';
+      return;
+    }
+    var collapsed = loadCollapsedSessionGroups();
+    var groups = groupSessionsByClient(visibleSessions);
+    var html = '';
+    groups.forEach(function(g) {
+      var expanded = !collapsed[g.key];
+      var nameText = g.clientName ? MA.esc(g.clientName) : '-';
+      var ipText = g.clientIP ? MA.esc(g.clientIP) : '-';
+      var ipCol = MA.ipColor(g.clientIP);
+      var icon = MA.getCI(g.clientName);
+      // Плашка клиента: одна строка на весь стол (colspan=7), внутри —
+      // настоящая кнопка с aria-expanded, чтобы работала клавиатура и скринридер.
+      html += '<tr class="session-group-row" data-session-group-row="' + MA.esc(g.key) + '">' +
+        '<td colspan="7">' +
+          '<button type="button" class="session-group-toggle" data-session-group="' + MA.esc(g.key) + '"' +
+            ' aria-expanded="' + (expanded ? 'true' : 'false') + '"' +
+            ' title="' + MA.esc(T('monitor.sessions.toggle')) + '">' +
+            '<span class="session-group-caret" aria-hidden="true">▸</span>' +
+            '<span class="session-group-icon" aria-hidden="true">' + icon + '</span>' +
+            '<span class="session-group-name" style="color:' + ipCol + '">' + nameText + '</span>' +
+            '<span class="session-group-ip" style="color:' + ipCol + '">' + ipText + '</span>' +
+            '<span class="session-group-count">' + MA.esc(T('monitor.table.sessionsCount')) + ': ' + g.sessions.length + '</span>' +
+          '</button>' +
+        '</td>' +
+      '</tr>';
+      if (expanded) {
+        g.sessions.forEach(function(s) { html += sessionChildRowHtml(s, g.key); });
+      }
+    });
+    tb.innerHTML = html;
+  }
+
+  // Делегированный клик по кнопкам плашек: слушатель вешается на tbody один
+  // раз, переживает перерисовку innerHTML при каждом опросе.
+  function ensureSessionGroupClickHandler(tb) {
+    if (!tb || typeof tb.addEventListener !== 'function') return;
+    if (tb.__sessionGroupClickBound) return;
+    tb.__sessionGroupClickBound = true;
+    tb.addEventListener('click', function(e) {
+      var node = e && e.target;
+      while (node && node !== tb) {
+        if (node.getAttribute && node.getAttribute('data-session-group') != null) {
+          toggleSessionGroup(node.getAttribute('data-session-group'));
+          return;
+        }
+        node = node.parentNode;
+      }
+    });
+  }
+
+  function toggleSessionGroup(key) {
+    if (!key) return;
+    var collapsed = loadCollapsedSessionGroups();
+    if (collapsed[key]) delete collapsed[key];
+    else collapsed[key] = true;
+    saveCollapsedSessionGroups();
+    var tb = document.querySelector('#sessionsTable tbody');
+    if (tb) renderSessionGroupsTable(tb, lastVisibleSessions);
+  }
+
   function renderSessions(ss) {
     var visibleSessions = ss.filter(function(s) {
+      if (!s) return false;
       if (MA.isTechnicalClient(s.clientName, s.userAgent)) return false;
       var idleMs = s.lastRequestAt ? (Date.now() - new Date(s.lastRequestAt).getTime()) : 999999;
       // Не скрываем сессии с активным streaming даже при idle > 5 минут
@@ -1646,31 +1862,10 @@
 
     document.getElementById('sessionCount').textContent = visibleSessions.length;
     var tb = document.querySelector('#sessionsTable tbody');
-    if (!visibleSessions.length) { tb.innerHTML = '<tr><td colspan="7" style="color:var(--text-secondary);text-align:center;padding:16px">' + T('monitor.common.noData') + '</td></tr>'; return; }
-    tb.innerHTML = visibleSessions.map(function(s) {
-      var idl = s.lastRequestAt ? MA.fmtDur(Date.now() - new Date(s.lastRequestAt).getTime()) : '-';
-      var modelCell = MA.esc(s.model || '-');
-      if (MA.isCloudModel(s.model)) modelCell += ' ☁️';
-      // R229 (2026-10-22): бейдж протокола — OpenAI (/v1/...) или Ollama (/api/...).
-      // В мониторе сессии выглядели одинаково, и жалобы «не работают инструменты»
-      // (OpenAI-путь) и «n_ctx превышен» (Ollama-путь) было не различить по строке.
-      var proto = String(s.protocol || '').toLowerCase();
-      if (proto === 'openai') {
-        modelCell += ' <span class="badge badge-green" title="OpenAI API (/v1/...)">OpenAI</span>';
-      } else if (proto === 'ollama') {
-        modelCell += ' <span class="badge badge-yellow" title="Ollama API (/api/...)">Ollama</span>';
-      }
-      var ipCol = MA.ipColor(s.clientIP);
-      var ci = MA.getCI(s.clientName);
-      // Индикатор активного стриминга: зелёная точка для активного, серая для idle
-      var streamIndicator = '';
-      if (s.hasActiveStream) {
-        streamIndicator = ' <span title="Active streaming" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-left:4px;box-shadow:0 0 6px #22c55e"></span>';
-      } else if (s.requestCount > 0) {
-        streamIndicator = ' <span title="Idle (last: ' + idl + ')" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#94a3b8;margin-left:4px"></span>';
-      }
-      return '<tr><td>' + MA.esc(s.id.slice(0, 16)) + '…</td><td>' + MA.esc(s.backendId || '—') + streamIndicator + '</td><td>' + modelCell + '</td><td class="col-right">' + (s.requestCount || 0) + '</td><td class="col-right">' + idl + '</td><td><span style="color:' + ipCol + ';font-weight:600">' + MA.esc(s.clientIP || '-') + '</span></td><td>' + ci + ' <span style="color:' + ipCol + '">' + MA.esc(s.clientName || '-') + '</span></td></tr>';
-    }).join('');
+    if (!tb) return;
+    ensureSessionGroupClickHandler(tb);
+    lastVisibleSessions = visibleSessions;
+    renderSessionGroupsTable(tb, visibleSessions);
   }
 
   /**
@@ -1887,4 +2082,12 @@
   window.renderBackendTypeSwitcher = renderBackendTypeSwitcher;
   // R92: текущий ПРИМЕНЯЕМЫЙ тип нужен плотности/топологии и тестам.
   window.getMonitorBackendType = effectiveMonitorType;
+  // Сессии: помощники группировки/раскрытия — для тестов и отладки.
+  window.MonitorSessions = {
+    groupSessions: groupSessionsByClient,
+    groupKeyOf: sessionGroupKey,
+    toggle: toggleSessionGroup,
+    isCollapsed: function(key) { return !!loadCollapsedSessionGroups()[key]; },
+    storageKey: SESSION_GROUPS_STORAGE_KEY
+  };
 })();

@@ -140,6 +140,26 @@ func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID
 			"model", req.ModelName, "backend", backendID)
 	}
 
+	// R910: для клиентской автозагрузки оставшиеся пустые поля получают
+	// скомпилированные дефолты балансера, а не env воркера. Профильные значения
+	// уже применены выше и не перезаписываются.
+	if req.LoadOrigin == LoadOriginRequest {
+		provenance.observe(LoadSourceBuiltin, func() {
+			applyClientAutoloadBuiltinDefaultsR910(&req)
+		})
+		// Политика одного слота — после builtin, чтобы ничто не могло вернуть
+		// профильную параллельность или batched=true.
+		provenance.observe(LoadSourceAutoloadPolicy, func() {
+			normalizeClientAutoLoadR910(&req)
+		})
+	}
+	// R910/R901: и для ручных загрузок явно фиксируем parallel/batched. Это
+	// убирает CPPWORKER_N_PARALLEL/ENABLE_BATCHED_PARALLEL из решения для
+	// балансер-управляемых загрузок; профильные значения уже заданы выше.
+	provenance.observe(LoadSourceBuiltin, func() {
+		finalizeBalancerLoadDefaultsR910(&req)
+	})
+
 	// R119 (пункт 4): сохраняем provenance для API/UI — оператор видит, какой слой
 	// дал каждое значение (request / profile / default_profile / backend).
 	if mm.proxy != nil {

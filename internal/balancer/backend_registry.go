@@ -34,22 +34,20 @@ func markCapacityFromNode(backend *types.Backend) {
 	if backend.MaxConcurrentReqs <= 0 {
 		return
 	}
-	backend.RuntimeCapacityFromNode = true
 	// R501 / аудит C-1: подтверждение заявки узла — с отметкой времени. Заявка
 	// «замерзает» до рестарта агента, поэтому резолвер считает её актуальной
 	// только TTL (LB_CAPACITY_NODE_CLAIM_TTL_SEC), а эту отметку обновляют все
 	// пути, которые заявку слышат (регистрация, heartbeat, загрузка state.json).
 	claimedAt := time.Now().UTC()
 	backend.NodeClaimedAt = &claimedAt
-	// R501 / аудит S3 (C-1/C-6): НЕ перетираем операторское значение.
-	//
-	// БЫЛО: здесь безусловно `RuntimeMaxConcurrentRequests = MaxConcurrentReqs`.
-	// Заявка узла считается ОДИН раз при старте агента, а этот путь выполняется
-	// при каждой перерегистрации — то есть операторский лимит (PUT /limits, WebUI)
-	// жил до ближайшей перерегистрации и потом молча возвращался к заявке узла.
-	// Теперь «эхо» пишется только когда оператор своего значения не задавал.
+	// R910: RuntimeMaxConcurrentRequests принадлежит оператору. Если значение
+	// уже есть, НЕ объявляем его значением узла: иначе legacy-путь снова
+	// начнёт отдавать заявке узла приоритет над лимитом из WebUI. Заполняем
+	// runtime из заявки только когда оператор ничего не задал — это стартовый
+	// fallback, а не владение.
 	if backend.RuntimeMaxConcurrentRequests <= 0 {
 		backend.RuntimeMaxConcurrentRequests = backend.MaxConcurrentReqs
+		backend.RuntimeCapacityFromNode = true
 	}
 }
 

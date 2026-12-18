@@ -17,7 +17,7 @@ import (
 func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		sessions := s.proxy.GetSessions()
+		sessions := s.proxy.GetSessionSnapshotsR910()
 
 		type SessionInfo struct {
 			ID            string    `json:"id"`
@@ -32,6 +32,12 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 			IdleSeconds   int       `json:"idleSeconds"`
 			// R229 (2026-10-22): openai (/v1/...) или ollama (/api/...); пусто = не определён.
 			Protocol string `json:"protocol,omitempty"`
+			// R910: чат, которому принадлежит сессия. Monitor показывает его в
+			// раскрываемом списке под плашкой клиента.
+			ChatID          string `json:"chatId,omitempty"`
+			ChatKey         string `json:"chatKey,omitempty"`
+			ChatSource      string `json:"chatSource,omitempty"`
+			HasActiveStream bool   `json:"hasActiveStream,omitempty"`
 		}
 
 		result := make([]SessionInfo, 0, len(sessions))
@@ -42,17 +48,21 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 				backendName = backend.Name
 			}
 			result = append(result, SessionInfo{
-				ID:            session.ID,
-				ClientName:    session.ClientName,
-				ClientIP:      session.ClientIP,
-				BackendID:     session.BackendID,
-				BackendName:   backendName,
-				Model:         session.Model,
-				CreatedAt:     session.CreatedAt,
-				LastRequestAt: session.LastRequestAt,
-				RequestCount:  session.RequestCount,
-				IdleSeconds:   int(time.Since(session.LastRequestAt).Seconds()),
-				Protocol:      session.Protocol,
+				ID:              session.ID,
+				ClientName:      session.ClientName,
+				ClientIP:        session.ClientIP,
+				BackendID:       session.BackendID,
+				BackendName:     backendName,
+				Model:           session.Model,
+				CreatedAt:       session.CreatedAt,
+				LastRequestAt:   session.LastRequestAt,
+				RequestCount:    session.RequestCount,
+				IdleSeconds:     int(time.Since(session.LastRequestAt).Seconds()),
+				Protocol:        session.Protocol,
+				ChatID:          session.ChatID,
+				ChatKey:         session.ChatKey,
+				ChatSource:      session.ChatSource,
+				HasActiveStream: session.HasActiveStream,
 			})
 		}
 		// R909: GetAll() отдаёт сессии в порядке map. Таблица WebUI — keyed-

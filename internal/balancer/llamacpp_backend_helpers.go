@@ -794,6 +794,10 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 			sessionKey = extraOpts[0].SessionKey
 		}
 	}
+	// R910: identity чата из request-scoped holder. Если эта загрузка
+	// инициирована чатом, он становится владельцем новой копии; уже готовая
+	// копия владельца не меняет, но аренда существующего владельца обновляется.
+	chatIdent, _ := chatIdentityFromContextR910(reqCtx)
 
 	ridLog(lr_recentCtx()).Debugw("ensureModelLoadedOnBackend: enter",
 		"backend", backendID, "model", modelName, "step", "enter")
@@ -858,6 +862,9 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 			"backend", backendID, "model", modelName, "step", "is_loaded=true")
 		// Round 26 v0.5.14: сбрасываем circuit breaker (модель загружена)
 		lr.loadBackoff.recordSuccess(backendID, modelName)
+		if chatIdent.Key != "" {
+			lr.proxy.touchModelOwnershipIfOwnedR910(backendID, modelName, chatIdent.Key)
+		}
 		return true, nil
 	}
 	// 2026-06-24: если preflight async reload уже идёт для этой модели —
@@ -876,6 +883,9 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 		} else if lr.isModelReadyOnBackend(backendID, modelName) {
 			ridLog(lr_recentCtx()).Infow("ensureModelLoadedOnBackend: reload done, model ready",
 				"backend", backendID, "model", modelName, "step", "ready_after_reload")
+			if chatIdent.Key != "" {
+				lr.proxy.touchModelOwnershipIfOwnedR910(backendID, modelName, chatIdent.Key)
+			}
 			return true, nil
 		}
 	}
@@ -923,6 +933,13 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 		ridLog(lr_recentCtx()).Errorw("ensureModelLoadedOnBackend: model manager not available",
 			"backend", backendID, "model", modelName)
 		return false, fmt.Errorf("model manager not available")
+	}
+	// R910: это точка, где мы действительно инициируем новую загрузку по
+	// запросу чата. Владелец фиксируется на копии заранее: успешная загрузка
+	// наследует его, а провальная запись не должна показываться как живая
+	// (вызывающие/диагностика проверяют наличие модели).
+	if chatIdent.Key != "" {
+		lr.proxy.claimModelOwnershipR910(backendID, modelName, chatIdent)
 	}
 	var ctxSize *int
 	var ctxPerSeq *int

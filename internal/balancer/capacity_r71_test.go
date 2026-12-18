@@ -53,9 +53,9 @@ func TestEffectiveMaxConcurrentRequests_R71(t *testing.T) {
 			want:    0,
 		},
 		{
-			name:    "нода без валидного n_parallel не ломает fallback",
+			name:    "нода без валидного n_parallel: -1 (без лимита) сохраняется",
 			backend: types.Backend{MaxConcurrentReqs: -1, RuntimeMaxConcurrentRequests: 3, RuntimeCapacityFromNode: true},
-			want:    3,
+			want:    -1,
 		},
 	}
 	for _, tc := range cases {
@@ -234,11 +234,11 @@ func TestLoadStateR71_RestoresNodeCapacityOwnership(t *testing.T) {
 	}
 }
 
-// R71: самоисцеление state.json, записанного до R71 (признака «от ноды» в
-// файле нет): у cppworker с n_parallel=1 стояло «эхо» агента 4 — вместимость
-// приводится к вместимости ноды, иначе после обновления балансера очередь
-// снова пускала бы 4 запроса на узел, обслуживающий 1.
-func TestLoadStateR71_SelfHealsLegacyState(t *testing.T) {
+// R910: state.json с runtime-значением выше статики НЕ «лечится» переписыванием.
+// Раньше R71 не мог отличить эхо агента от лимита оператора и молча уменьшал
+// 4 → 1; теперь runtime-значение сохраняется, а фактическая вместимость
+// ограничивается загруженными слотами (R501/R117).
+func TestLoadStateR71_PreservesRuntimeAboveStatic(t *testing.T) {
 	statePath := filepath.Join(t.TempDir(), "state.json")
 	stateWithBackend(t, statePath, types.Backend{
 		ID:                           "b1",
@@ -259,15 +259,16 @@ func TestLoadStateR71_SelfHealsLegacyState(t *testing.T) {
 	}})
 
 	got := p.GetBackend("b1")
-	if !got.RuntimeCapacityFromNode {
-		t.Error("RuntimeCapacityFromNode = false — самоисцеление вместимости не сработало")
+	if got.RuntimeCapacityFromNode {
+		t.Error("RuntimeCapacityFromNode = true — значение не помечалось как node-owned")
 	}
-	if got.RuntimeMaxConcurrentRequests != 1 {
-		t.Errorf("RuntimeMaxConcurrentRequests = %d, ожидалось 1 (реальный n_parallel вместо эха 4)",
+	if got.RuntimeMaxConcurrentRequests != 4 {
+		t.Errorf("RuntimeMaxConcurrentRequests = %d, ожидалось 4 (runtime не переписывается при старте)",
 			got.RuntimeMaxConcurrentRequests)
 	}
-	if eff := got.EffectiveMaxConcurrentRequests(); eff != 1 {
-		t.Errorf("EffectiveMaxConcurrentRequests = %d, ожидалось 1", eff)
+	if eff := got.EffectiveMaxConcurrentRequests(); eff != 4 {
+		t.Errorf("EffectiveMaxConcurrentRequests = %d, ожидалось 4 (операторский runtime выше статики)",
+			eff)
 	}
 }
 

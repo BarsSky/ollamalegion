@@ -2438,6 +2438,12 @@
 .gguf-mp-table th:nth-child(1), .gguf-mp-table td:nth-child(1) { width: 42%; }
 .gguf-mp-table th:nth-child(2), .gguf-mp-table td:nth-child(2) { width: 24%; }
 .gguf-mp-table th:nth-child(3), .gguf-mp-table td:nth-child(3) { width: 34%; }
+/* R910: таблица «Вклад доноров» - четыре колонки. Общие три ширины
+   (42/24/34) выталкивали последнюю «Память (оценка)» за 100% fixed-layout. */
+.gguf-donor-table th:nth-child(1), .gguf-donor-table td:nth-child(1) { width: 38%; }
+.gguf-donor-table th:nth-child(2), .gguf-donor-table td:nth-child(2) { width: 15%; }
+.gguf-donor-table th:nth-child(3), .gguf-donor-table td:nth-child(3) { width: 17%; }
+.gguf-donor-table th:nth-child(4), .gguf-donor-table td:nth-child(4) { width: 30%; }
 .gguf-mp-hint {
     display: block;
     font-size: var(--font-size-xs);

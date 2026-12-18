@@ -16,7 +16,9 @@ func TestR909QueueR659ColdLoadCarriesRequestFields(t *testing.T) {
 		r659Node{
 			id: "master", port: 1, slots: 1, active: 1,
 			totalMB: 23028, freeMB: 2471,
-			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 131072)},
+			// R910: окно мастера меньше нужного, иначе подходящая занятая
+			// копия означала бы очередь, а не запуск новой загрузки.
+			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 65536)},
 		},
 		r659Node{id: "a10", port: -1, slots: 1, active: 0, totalMB: 23028, freeMB: 20490},
 	)
@@ -49,8 +51,8 @@ func TestR909QueueR659ColdLoadCarriesRequestFields(t *testing.T) {
 	if got, _ := body["batchSize"].(float64); int(got) != 512 {
 		t.Fatalf("batchSize = %v, want request 512", body["batchSize"])
 	}
-	if got, _ := body["parallel"].(float64); int(got) != 3 {
-		t.Fatalf("parallel = %v, want request 3", body["parallel"])
+	if got, _ := body["parallel"].(float64); int(got) != 1 {
+		t.Fatalf("parallel = %v, want 1 (client auto-load policy)", body["parallel"])
 	}
 	if got, _ := body["kvCacheType"].(string); got != "f16" {
 		t.Fatalf("kvCacheType = %v, want request f16", body["kvCacheType"])

@@ -273,6 +273,14 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		return
 	}
 
+	// R910: owner-default reasoning и явный think владельца. Для уже загруженной
+	// копии это не перезагрузка; для первого запроса владелец уже зафиксирован
+	// в ensureModelLoaded... выше.
+	if nb := lr.proxy.applyOwnerReasoningR910(r, backendID, model, bodyBuf); !bytes.Equal(nb, bodyBuf) {
+		bodyBuf = nb
+		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
+	}
+
 	resolved := lr.proxy.ApplyCppCtxHeader(r, model, bodyBuf, backendID)
 	if resolved.Value > 0 {
 		logger.Get().Debugw("handleOpenAIChatCompletions: 3-tier resolver applied num_ctx override",
@@ -1008,6 +1016,14 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 		lr.proxy.nctxReload.SetLastKnownNCtx(backendID, loadedNCtx)
 		logger.Get().Debugw("handleChat: updated LastKnownNCtx",
 			"backend", backendID, "model", model, "loaded_n_ctx", loadedNCtx)
+	}
+
+	// R910: owner-default reasoning. Здесь после ensure, чтобы у первого
+	// запроса уже был зафиксирован владелец; явный think владельца обновляет
+	// состояние без перезагрузки, остальным подмешивается сохранённое значение.
+	if nb := lr.proxy.applyOwnerReasoningR910(r, backendID, model, bodyBuf); !bytes.Equal(nb, bodyBuf) {
+		bodyBuf = nb
+		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
 	}
 
 	resolved := lr.proxy.ApplyCppCtxHeader(r, model, bodyBuf, backendID)

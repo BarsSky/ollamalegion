@@ -185,13 +185,17 @@ func (p *Proxy) selectModelCopyForWindow(modelName string, requestedNCtx int, ex
 			// Никто не покрывает — решает размер окна.
 			return a.PerSeq > b.PerSeq
 		}
+		// R910: сначала свободная/менее загруженная копия — «подходящий
+		// свободный бэкенд» важнее роли. Роль main — только tie-break при
+		// равной загрузке, иначе занятый main заставлял ждать, пока рядом
+		// простаивает покрывающая копия.
+		if a.LoadRatio != b.LoadRatio {
+			return a.LoadRatio < b.LoadRatio
+		}
 		aMain := a.Role == types.BackendRoleMain
 		bMain := b.Role == types.BackendRoleMain
 		if aMain != bMain {
 			return aMain
-		}
-		if a.LoadRatio != b.LoadRatio {
-			return a.LoadRatio < b.LoadRatio
 		}
 		if a.Score != b.Score {
 			return a.Score > b.Score
@@ -204,6 +208,22 @@ func (p *Proxy) selectModelCopyForWindow(modelName string, requestedNCtx int, ex
 		reason += " (главный бэкенд)"
 	}
 	return best.ID, reason
+}
+
+// loadedCopyCoversWindowR910 — есть ли на кластере загруженная копия модели,
+// чьё окно на слот покрывает запрос. Нужна политике ёмкости: подходящая
+// занятая копия → очередь, а не вторая загрузка. Использует тот же коллектор
+// кандидатов, что и выбор бэкенда (health/лимиты/донор/тип учитываются).
+func (p *Proxy) loadedCopyCoversWindowR910(modelName string, requestedNCtx int) bool {
+	if p == nil || modelName == "" || requestedNCtx <= 0 {
+		return false
+	}
+	for _, c := range p.collectModelCopyCandidates(modelName, nil, nil) {
+		if c.PerSeq > 0 && c.PerSeq >= requestedNCtx {
+			return true
+		}
+	}
+	return false
 }
 
 // modelCopyCoversWindow — покрывает ли ЗАГРУЖЕННАЯ на бэкенде копия модели

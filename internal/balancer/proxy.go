@@ -275,6 +275,10 @@ type Proxy struct {
 	// чтобы оператор видел источник рядом со значением. Ключ — backendID|model.
 	loadProvenance map[string]loadProvenanceRecord
 
+	// R910: владение загруженной моделью — чат, который инициировал загрузку.
+	// Ключ backendID|model (как у loadProvenance). Под p.mu.
+	modelOwners map[string]modelOwnershipR910
+
 	// lbAutoLoadAsync — R60.33 (2026-09-10): если true, auto-load
 	// запускается в goroutine и balancer сразу возвращает 503+Retry-After
 	// (вместо sync wait 3 мин). default=true. env LB_AUTO_LOAD_ASYNC=0
@@ -555,6 +559,10 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// копируют X-Request-Id из запроса, и id совпадает на всём пути
 	// Cline → балансер → воркер.
 	r.Header.Set(requestIDHeader, rid)
+	// R910: держатель диагностической записи ставится ДО request trace: её
+	// finishTrace замыкает исходный r, а parsed body появится только ниже.
+	r = withChatScopeR910(r)
+	r = withModelRequestDiagHolderR910(r)
 	// R477 (2026-11-09): стадия хода. Без неё по логу нельзя было сказать, ГДЕ
 	// запрос умер (выбор бэкенда, очередь, preflight, апстрим, стрим).
 	tracker := newStageTrackerR477()
@@ -690,6 +698,10 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// Кладём разобранное тело в контекст: determineRequestBackendType и
 	// slot-handler'ы переиспользуют его без повторного парсинга body.
 	r = withParsedRequest(r, parsed)
+	// R910: ранняя identity чата (для generic-путей, которые не зовут
+	// resolveInferenceKeysR378) и факты запроса в кольцо диагностики.
+	p.captureChatIdentityR910(r)
+	r = p.captureModelRequestDiagR910(r, parsed, rid)
 	// R493 (этап 1): единое решение о запросе — и в контекст, явным ключом.
 	r = withRequestPlanR493(r, parsed.Plan)
 
@@ -843,6 +855,9 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(ctx)
 
 	sessionID = p.getSessionIDWithModel(r, clientName, model)
+	// R910: чат/владелец для generic-пути (включая R659). Раньше identity
+	// считалась только в llama/OpenAI-обработчиках, и сессии/Ollama теряли чат.
+	p.bindSessionChatR910(r, clientName, model, sessionID)
 	if p.routeRequest(w, r) {
 		return
 	}
@@ -1004,6 +1019,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if targetBackend != "" && p.config.Balancing.SessionStickiness && !isEmbeddingsRequest(path) {
 			sessionID = p.getSessionIDWithModel(r, clientName, model)
+			p.bindSessionChatR910(r, clientName, model, sessionID)
 			// R696: привязка создаётся ТОЛЬКО на узел, где модель есть.
 			//
 			// ЖИВОЙ ДЕФЕКТ (архив второго стенда, r681): selectBackendPreferWindow

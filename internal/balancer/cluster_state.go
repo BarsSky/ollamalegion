@@ -612,6 +612,16 @@ func (p *Proxy) GetSessions() []*types.Session {
 	return p.sessionMgr.GetAll()
 }
 
+// GetSessionSnapshotsR910 — копии сессий под блокировкой для API/UI.
+// В отличие от GetSessions не отдаёт общий указатель, поэтому новые поля
+// (chat, active-stream) безопасно читать во время параллельного Set.
+func (p *Proxy) GetSessionSnapshotsR910() []types.Session {
+	if p == nil || p.sessionMgr == nil {
+		return nil
+	}
+	return p.sessionMgr.GetAllSnapshots()
+}
+
 // DeleteSession - удаление сессии
 func (p *Proxy) DeleteSession(id string) bool {
 	return p.sessionMgr.Delete(id)

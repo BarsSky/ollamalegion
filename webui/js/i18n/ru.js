@@ -496,6 +496,8 @@ window.I18N_RU = {
   // Help
   "help.scheme": "Схема работы: запрос, окно, ответ",
   "help.scheme_desc": "Интерактивная схема всех стадий: где решается окно контекста, почему ответ завершён, откуда клиент берёт объём контекста. С привязкой к коду.",
+  "help.model_policy": "Параметры модели и владение чатом",
+  "help.model_policy_desc": "Как запрос клиента выбирает источник параметров, окно и слоты, какой чат владеет загруженной моделью и где это видно в диагностике.",
   "help.documentation": "Полная документация",
   "help.documentation_desc": "Руководство по установке, настройке и эксплуатации OllamaLegion",
   "help.api_reference": "API Справка",
@@ -935,6 +937,7 @@ window.I18N_RU = {
 
   "monitor.panel.modelOps": "🔧 Операции с моделями",
   "monitor.panel.sessions": "👤 Сессии",
+  "monitor.sessions.toggle": "Показать или скрыть сессии клиента",
   "monitor.panel.candidates": "🎯 Кандидаты бэкендов",
   "monitor.panel.feasibility": "📊 Загрузка и возможности",
   "monitor.panel.diskNetwork": "💾 Диск / 🌐 Сеть",

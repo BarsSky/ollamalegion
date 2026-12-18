@@ -35,8 +35,8 @@ func TestR501_MarkCapacityFromNodeKeepsOperatorLimit(t *testing.T) {
 			"перерегистрация перетёрла решение оператора (аудит C-1/C-6)",
 			b.RuntimeMaxConcurrentRequests)
 	}
-	if !b.RuntimeCapacityFromNode {
-		t.Error("признак «вместимость от ноды» не выставлен")
+	if b.RuntimeCapacityFromNode {
+		t.Error("runtime-значение оператора ошибочно объявлено значением ноды (R910)")
 	}
 
 	// Оператор своего значения не задавал → «эхо» пишется, как раньше.

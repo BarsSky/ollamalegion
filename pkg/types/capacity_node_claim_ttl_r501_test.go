@@ -40,13 +40,13 @@ func TestR501_StaleNodeClaimIgnored(t *testing.T) {
 		NodeClaimedAt:       &staleAt,
 	}
 	eff, src := stale.ResolveCapacity()
-	if eff != 4 {
-		t.Errorf("вместимость = %d, ожидалось 4: заявка узла старше TTL (2 часа) "+
-			"не должна участвовать в решении (аудит C-1)", eff)
+	if eff != 1 {
+		t.Errorf("вместимость = %d, ожидалось 1: просроченная заявка узла не участвует, "+
+			"а без загруженной модели действует R117 (unknown slots) (аудит C-1)", eff)
 	}
-	if src != CapacitySourceStatic {
-		t.Errorf("источник = %q, ожидалось %q: участвовала статика конфига",
-			src, CapacitySourceStatic)
+	if src != CapacitySourceModelSlotsUnknown {
+		t.Errorf("источник = %q, ожидалось %q: заявка узла проигнорирована, "+
+			"слотов модели ещё нет", src, CapacitySourceModelSlotsUnknown)
 	}
 
 	// Свежая заявка (минуту назад) — участвует, как раньше.

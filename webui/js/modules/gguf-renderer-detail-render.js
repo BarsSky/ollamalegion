@@ -708,7 +708,7 @@
             '<div style="font-size:var(--font-size-xs);font-weight:600;">' + Utils.escapeHtml(_('gguf.donor_title', 'Вклад доноров')) +
                 (modelName ? '<span style="font-weight:400;color:var(--text-secondary);"> — ' +
                     Utils.escapeHtml(modelName) + '</span>' : '') + '</div>' +
-            '<table class="gguf-mp-table" style="margin-top:4px;"><thead><tr>' +
+            '<table class="gguf-mp-table gguf-donor-table" style="margin-top:4px;"><thead><tr>' +
                 '<th>' + Utils.escapeHtml(_('gguf.donor_node', 'Узел')) + '</th>' +
                 '<th>' + Utils.escapeHtml(_('gguf.donor_layers', 'Слои')) + '</th>' +
                 '<th>' + Utils.escapeHtml(_('gguf.donor_mem_type', 'Тип памяти')) + '</th>' +

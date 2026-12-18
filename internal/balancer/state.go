@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -345,36 +344,21 @@ func cloneTimePtr(src *time.Time) *time.Time {
 	return &v
 }
 
-// reconcileNodeCapacity — R71: привести runtime-вместимость к реальной
-// вместимости узла, если она её превышает (см. вызов в LoadState).
+// reconcileNodeCapacity — R71 (историческая стартовая сверка вместимости).
 //
-// R501 / аудит C-6: признак «вместимость от ноды» больше НЕ ставится по одному
-// равенству runtimeMax == статике. Раньше это объявляло операторский лимит
-// (PUT /limits со значением, совпавшим со статикой) «значением ноды», после чего
-// заявка узла его перетирала — то есть решение человека молча отменялось
-// перерегистрацией агента. Теперь признак ставится только при доказательстве:
-//   - значение уже было помечено как «от ноды» в state.json (R71: признак
-//     переживает перезапуск балансера), либо
-//   - мы только что САМИ привели к статике устаревшее «эхо» агента (значение
-//     было выше статики — это не операторский лимит, а именно эхо), либо
-//   - значение совпадает с сохранённой заявкой узла NodeClaimedCapacity.
+// R910 (2026-12-18): функция больше НЕ приводит runtime-значение к
+// MaxConcurrentReqs. Оно принадлежит оператору (PUT /limits, WebUI), а заявка
+// узла — отдельный факт (NodeClaimedCapacity) и в R501-резолвере стоит НИЖЕ
+// оператора. Старое поведение молча превращало лимит 2 в 1 после рестарта
+// балансера и делало «сохранённое» значение невоспроизводимым.
+//
+// Функция оставлена как точка расширения/совместимости: загрузка state больше
+// не переписывает operator intent. Исторический признак
+// RuntimeCapacityFromNode не пересчитывается — его выставляют только пути,
+// которые действительно создают значение из заявки узла (см.
+// markCapacityFromNode).
 func reconcileNodeCapacity(backend *types.Backend) {
-	if backend == nil || backend.Type != types.BackendTypeLlamaCpp || backend.MaxConcurrentReqs <= 0 {
-		return
-	}
-	clampedLegacyEcho := false
-	if backend.RuntimeMaxConcurrentRequests > backend.MaxConcurrentReqs {
-		logger.Get().Infow(i18n.T("balancer.state.runtime_capacity_clamped_info"),
-			"backend", backend.ID,
-			"runtime_max_concurrent_requests", backend.RuntimeMaxConcurrentRequests,
-			"max_concurrent_requests", backend.MaxConcurrentReqs)
-		backend.RuntimeMaxConcurrentRequests = backend.MaxConcurrentReqs
-		clampedLegacyEcho = true
-	}
-	if clampedLegacyEcho || backend.RuntimeCapacityFromNode ||
-		(backend.NodeClaimedCapacity > 0 && backend.RuntimeMaxConcurrentRequests == backend.NodeClaimedCapacity) {
-		backend.RuntimeCapacityFromNode = true
-	}
+	_ = backend
 }
 
 // scheduleSave - debounced autosave через 5 секунд

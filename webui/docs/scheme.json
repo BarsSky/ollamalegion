@@ -80,7 +80,7 @@
         "Результат: backendID и слот."
       ],
       "outputs": ["200 (допущен)", "503 no_free_slots + Retry-After", "X-Queue-Wait-Ms"],
-      "code": ["internal/balancer/admission_queue.go", "internal/balancer/unified_queue_r73.go"],
+      "code": ["internal/balancer/admission_queue.go", "internal/balancer/unified_queue.go"],
       "doc": "§3, §10",
       "errors": ["no_free_slots", "queue_timeout"]
     },
@@ -94,7 +94,7 @@
         "Это отдельная очередь от допуска: там ждут свободный СЛОТ на уже выбранном бэкенде, здесь бэкенда ещё нет."
       ],
       "outputs": ["200 после появления бэкенда", "503 no_backend + Retry-After, X-Backend-Queue-Position/Wait-Ms"],
-      "code": ["internal/balancer/backend_wait_queue_r403.go: waitForLlamaCppBackendR403"],
+      "code": ["internal/balancer/backend_wait_queue.go: waitForLlamaCppBackendR403"],
       "doc": "§3, §10",
       "errors": ["no_backend"]
     },
@@ -147,7 +147,7 @@
         "Активный стрим → рост отложен, клиент ждёт или получает 503 с числами."
       ],
       "outputs": ["503 reload_pending + Retry-After", "повтор → 200"],
-      "code": ["internal/balancer/nctx_reload_handlers.go: preflightNCtxReloadIfNeeded", "internal/balancer/stream_growth_r385.go"],
+      "code": ["internal/balancer/nctx_reload_handlers.go: preflightNCtxReloadIfNeeded", "internal/balancer/stream_growth.go"],
       "doc": "§5, §6",
       "errors": ["reload_pending", "growth_blocked"]
     },
@@ -216,7 +216,7 @@
         "R404: повтор генерации не запускается, если клиенту уже ушёл хотя бы один кадр (thinking или content)."
       ],
       "outputs": ["length", "auto-continue балансера получает повод"],
-      "code": ["cmd/cppworker/tools_terminal_reason_r394.go: toolsBudgetExhaustedR394", "cmd/cppworker/handlers_openai.go: R402"],
+      "code": ["cmd/cppworker/tools_terminal_reason.go: toolsBudgetExhaustedR394", "cmd/cppworker/handlers_openai.go"],
       "doc": "§8, §0 I6",
       "errors": []
     },

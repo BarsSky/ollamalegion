@@ -319,6 +319,7 @@ var llamaCppLoadBodyKeys = []string{
 	"parallel",
 	"contextPerSeq",
 	"enableReasoning",
+	"enableBatchedParallel",
 	"overrideTensors",
 	"overrideTensorBufts",
 	"advanced",

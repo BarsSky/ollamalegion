@@ -64,7 +64,7 @@ func TestR476_SummaryPayloadWithoutProxy(t *testing.T) {
 	t.Setenv("LB_REQUEST_TRACE", "summary")
 	s := &Server{}
 	payload := s.diagSummaryPayloadR476()
-	for _, key := range []string{"generated_at", "version", "flags", "model_profiles"} {
+	for _, key := range []string{"generated_at", "version", "flags", "model_profiles", "recent_model_requests"} {
 		if _, ok := payload[key]; !ok {
 			t.Fatalf("в сводке нет %q: %v", key, payload)
 		}

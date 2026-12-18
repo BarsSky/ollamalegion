@@ -191,8 +191,9 @@ remaining pages where the complaint reproduces literally.
   Image-models active tab, HF search query and HF task filter, the settings
   section accordion, the collapsed diagnostics blocks, the Image-test form draft
   (`imageTest.formDraft`), the per-model profile wizard draft
-  (`cppWorker.profileWizardDraft.<model|__new__>`) and the image-profile editor
-  draft (`imageProfile.draft.<name>` / `.new.<name|__new__>`). Other tabs,
+  (`cppWorker.profileWizardDraft.<model|__new__>`), the image-profile editor
+  draft (`imageProfile.draft.<name>` / `.new.<name|__new__>`) and the image
+  backend form draft (`imageBackends.editorDraft.<id|__new__>`). Other tabs,
   filters and form drafts still need to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.

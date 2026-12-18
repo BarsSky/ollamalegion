@@ -186,6 +186,17 @@ check('UIState: черновик редактора image-профиля сох�
     assert.ok(imgp.indexOf('clearEditorDraft(editorDraftKey(false, name))') > 0, 'сохранение не очищает черновик');
 });
 
+check('UIState: черновик формы image-бэкенда сохраняется по ключу сущности', () => {
+    const page = read('webui/js/modules/image-backends-page.js');
+    assert.ok(page.indexOf("'imageBackends.editorDraft.'") > 0, 'нет префикса черновика image-бэкенда');
+    assert.ok(page.indexOf('backendEditorDraftKey(isNew, state.editingId)') > 0, 'ключ не привязан к id/new');
+    assert.ok(page.indexOf('restoreBackendDraft(activeEditorDraftKey)') > 0, 'черновик не восстанавливается при открытии');
+    assert.ok(page.indexOf('saveBackendDraft') > 0, 'ввод не сохраняется в черновик');
+    assert.ok(page.indexOf("body.addEventListener('input', saveBackendDraft)") > 0,
+        'bubbling-обработчик ввода не подключён к телу редактора');
+    assert.ok(page.indexOf('clearBackendDraft(activeEditorDraftKey)') > 0, 'закрытие не очищает черновик');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

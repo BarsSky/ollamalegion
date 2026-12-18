@@ -1,4 +1,4 @@
-﻿/**
+/**
  * image-backends-page.js - страница «Image-бэкенды» (R-Image: управление
  * бэкендами генерации изображений, тип backendType=image_cpp).
  *
@@ -813,6 +813,65 @@
         return null;
     }
 
+    // R909 follow-up: черновик формы image-бэкенда. Существующий — по id,
+    // новый — в пространстве __new__. Поля читаются по постоянным id, которые
+    // создаёт editorHtml(); форма живёт в переиспользуемом оверлее.
+    var EDITOR_DRAFT_PREFIX = 'imageBackends.editorDraft.';
+    var activeEditorDraftKey = '';
+    var EDITOR_DRAFT_FIELDS = ['ibId', 'ibName', 'ibHost', 'ibPort', 'ibGpu'];
+
+    function backendEditorDraftKey(isNew, id) {
+        return EDITOR_DRAFT_PREFIX + (isNew ? '__new__' : String(id || ''));
+    }
+
+    function backendDraftUI() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function collectBackendDraft() {
+        var draft = {};
+        EDITOR_DRAFT_FIELDS.forEach(function (id) {
+            var el = byId(id);
+            if (el && el.value !== undefined) draft[id] = String(el.value);
+        });
+        return draft;
+    }
+
+    function saveBackendDraft() {
+        if (!activeEditorDraftKey) return;
+        var ui = backendDraftUI();
+        if (!ui || typeof ui.setJSON !== 'function') return;
+        try { ui.setJSON(activeEditorDraftKey, collectBackendDraft()); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function restoreBackendDraft(key) {
+        var ui = backendDraftUI();
+        if (!ui || typeof ui.getJSON !== 'function') return false;
+        var draft = null;
+        try { draft = ui.getJSON(key, null); } catch (e) { return false; }
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false;
+        EDITOR_DRAFT_FIELDS.forEach(function (id) {
+            if (!Object.prototype.hasOwnProperty.call(draft, id)) return;
+            var el = byId(id);
+            if (!el) return;
+            var next = draft[id] === null || draft[id] === undefined ? '' : String(draft[id]);
+            if (el.tagName === 'SELECT' && el.options && el.options.length) {
+                var exists = Array.prototype.some.call(el.options, function (o) {
+                    return String(o.value) === next;
+                });
+                if (!exists) return;
+            }
+            el.value = next;
+        });
+        return true;
+    }
+
+    function clearBackendDraft(key) {
+        var ui = backendDraftUI();
+        if (!ui || typeof ui.remove !== 'function' || !key) return;
+        try { ui.remove(key); } catch (e) { /* ignore */ }
+    }
+
     // =====================================================================
     // Редактор (модалка создаётся лениво модулем, как в app.js:2935)
     // =====================================================================
@@ -873,6 +932,13 @@
         document.body.appendChild(host);
         var overlay = byId(OVERLAY_ID);
         if (overlay && overlay.addEventListener) overlay.addEventListener('click', onEditorClick);
+        // R909 follow-up: оверлей переиспользуется, поэтому ввод сохраняем
+        // одним bubbling-обработчиком на body, а не перепривязкой полей.
+        var body = byId(EDITOR_BODY_ID);
+        if (body && body.addEventListener) {
+            body.addEventListener('input', saveBackendDraft);
+            body.addEventListener('change', saveBackendDraft);
+        }
         return overlay;
     }
 
@@ -882,7 +948,9 @@
         if (!overlay || !body) return false;
         var isNew = !backend;
         state.editingId = isNew ? '' : trim(backend.id);
+        activeEditorDraftKey = backendEditorDraftKey(isNew, state.editingId);
         body.innerHTML = editorHtml(backend || {}, isNew);
+        restoreBackendDraft(activeEditorDraftKey);
         var title = byId('ibEditorTitle');
         if (title) title.textContent = isNew ? t('imageBackends.add') : t('imageBackends.edit');
         var errors = byId('ibErrors');
@@ -892,6 +960,12 @@
     }
 
     function closeEditor() {
+        // Закрытие — отмена/успешное сохранение/удаление: незавершённый ввод
+        // больше не должен всплывать при следующем открытии.
+        if (activeEditorDraftKey) {
+            clearBackendDraft(activeEditorDraftKey);
+            activeEditorDraftKey = '';
+        }
         var overlay = byId(OVERLAY_ID);
         if (overlay) overlay.style.display = 'none';
         state.editingId = '';
@@ -1166,6 +1240,10 @@
             openEditor: openEditor,
             closeEditor: closeEditor,
             readForm: readForm,
+            backendEditorDraftKey: backendEditorDraftKey,
+            collectBackendDraft: collectBackendDraft,
+            saveBackendDraft: saveBackendDraft,
+            restoreBackendDraft: restoreBackendDraft,
             onClick: onClick,
             editorHtml: editorHtml,
             ensureEditor: ensureEditor

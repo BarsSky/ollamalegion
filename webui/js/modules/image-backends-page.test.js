@@ -1,4 +1,4 @@
-﻿// image-backends-page.test.js - R-Image: интеграционный smoke страницы
+// image-backends-page.test.js - R-Image: интеграционный smoke страницы
 // «Image-бэкенды» (управление бэкендами генерации изображений, тип image_cpp)
 // с мок-DOM, мок-fetch и реальным паком переводов ru.js (без браузера).
 //
@@ -892,6 +892,41 @@ function lastRequest(filter) {
         }]);
         assert.strictEqual(row[0].ramUsedMb, 512);
         assert.strictEqual(row[0].ramTotalMb, 2048);
+    });
+
+    await check('R909: черновик формы image-бэкенда сохраняется, восстанавливается и чистится', function () {
+        const prev = global.UIState;
+        const saved = {};
+        global.UIState = {
+            getJSON: function (key, def) { return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : def; },
+            setJSON: function (key, value) { saved[key] = JSON.parse(JSON.stringify(value)); },
+            remove: function (key) { delete saved[key]; },
+        };
+        try {
+            assert.strictEqual(Page._actions.backendEditorDraftKey(true, 'ignored'), 'imageBackends.editorDraft.__new__');
+            assert.strictEqual(Page._actions.backendEditorDraftKey(false, 'edge'), 'imageBackends.editorDraft.edge');
+            Page._actions.ensureEditor();
+            Page._actions.openEditor(null);
+            const newKey = 'imageBackends.editorDraft.__new__';
+            getEl('ibId').value = 'new-edge';
+            getEl('ibName').value = 'New Edge';
+            getEl('ibHost').value = '10.0.0.5';
+            getEl('ibPort').value = '18095';
+            Page._actions.saveBackendDraft();
+            assert.ok(saved[newKey], 'черновик image-бэкенда не записан');
+            assert.strictEqual(saved[newKey].ibName, 'New Edge');
+            assert.strictEqual(saved[newKey].ibHost, '10.0.0.5');
+            getEl('ibName').value = '';
+            getEl('ibHost').value = '';
+            Page._actions.openEditor(null);
+            assert.strictEqual(getEl('ibName').value, 'New Edge', 'имя не восстановлено из черновика');
+            assert.strictEqual(getEl('ibHost').value, '10.0.0.5', 'host не восстановлен из черновика');
+            Page._actions.closeEditor();
+            assert.strictEqual(Object.prototype.hasOwnProperty.call(saved, newKey), false,
+                'черновик не очищен при закрытии/сохранении');
+        } finally {
+            global.UIState = prev;
+        }
     });
 
     console.log('\n' + (failures.length ? 'FAILED: ' + failures.length : 'OK: ' + passed + ' checks passed'));

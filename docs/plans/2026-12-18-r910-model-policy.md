@@ -52,8 +52,9 @@
   блоки параметров обновляются без подмены input-узлов; settings-загрузчики
   стартуют один раз на новый DOM), refresh-кнопка делегирована; добавлен
   UIState-черновик формы Image-теста, черновик мастера per-model профиля
-  (`cppWorker.profileWizardDraft.*`, включая advanced-поля) и черновик
-  редактора image-профиля (`imageProfile.draft.*`). Остались удаление special
+  (`cppWorker.profileWizardDraft.*`, включая advanced-поля), черновик
+  редактора image-профиля (`imageProfile.draft.*`) и черновик формы
+  image-бэкенда (`imageBackends.editorDraft.*`). Остались удаление special
   snapshot/restore-модулей и legacy-заслонов, остальные
   вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской

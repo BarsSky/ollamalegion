@@ -123,6 +123,9 @@ remaining pages where the complaint reproduces literally.
   + `gguf-backends-store.js`); `updateBackendsList()` feeds visible backends to
   the island, while the legacy `renderBackendsList()` stays as the fallback
   without ModernUI.
+- GGUF detail form drafts (per backend, fields changed by the operator) now
+  persist in `UIState` under `gguf.formDraft` and merge into the form-state
+  restore path after F5; successful saves clear the backend draft.
 - Remaining: GGUF detail/settings/forms keyed rendering and removal of the
   special snapshot/restore modules after moving to the common keyed renderer
   and UI-state store.

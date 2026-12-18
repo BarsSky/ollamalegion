@@ -118,6 +118,9 @@
   (`gguf-backends-list.jsx` + `gguf-backends-store.js`); `updateBackendsList()`
   передаёт видимые бэкенды в остров, legacy `renderBackendsList()` остаётся
   fallback'ом без ModernUI.
+- Черновики формы деталей GGUF (по backend, поля, изменённые оператором) теперь
+  сохраняются в `UIState` (`gguf.formDraft`) и подмешиваются в restore-путь
+  после F5; успешное сохранение очищает черновик backend.
 - Остаётся: keyed-рендер GGUF detail/settings/forms и удаление специальных
   snapshot/restore-модулей после перевода на общий keyed-рендер и UI-state
   store.

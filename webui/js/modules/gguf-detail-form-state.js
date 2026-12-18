@@ -216,6 +216,99 @@
         return SF.restoreInputs(root, values || Object.create(null), fieldKey, FIELD_SELECTOR);
     }
 
+    // ---- R909 stage 3: черновики полей GGUF, переживающие F5 ---------------
+    //
+    // Ключ — backendId (у разных узлов разные поля и модели), внутри — fieldId.
+    // В UIState пишем только реально изменённые поля (SafeForm.collect), а при
+    // пересборке подмешиваем черновик к pending, чтобы восстановить после F5.
+    // Успешное сохранение (noteSaved) очищает черновик текущего backend.
+    function readFormDraftsR909() {
+        try {
+            if (typeof window !== 'undefined' && window.UIState &&
+                typeof window.UIState.getJSON === 'function') {
+                var all = window.UIState.getJSON('gguf.formDraft', null);
+                if (all && typeof all === 'object' && !Array.isArray(all)) return all;
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return {};
+    }
+
+    function writeFormDraftsR909(all) {
+        try {
+            if (typeof window === 'undefined' || !window.UIState) return;
+            var keys = Object.keys(all || {});
+            if (!keys.length) {
+                if (typeof window.UIState.remove === 'function') window.UIState.remove('gguf.formDraft');
+                return;
+            }
+            if (typeof window.UIState.setJSON === 'function') {
+                window.UIState.setJSON('gguf.formDraft', all);
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function currentBackendIDR909() {
+        var st = ggufState();
+        return (st && st.selectedBackendId) ? String(st.selectedBackendId) : '';
+    }
+
+    function readCurrentBackendDraftR909() {
+        var id = currentBackendIDR909();
+        if (!id) return null;
+        var all = readFormDraftsR909();
+        var d = all[id];
+        return (d && typeof d === 'object' && !Array.isArray(d)) ? d : null;
+    }
+
+    function persistCurrentDraftR909(root, target) {
+        var backendID = currentBackendIDR909();
+        if (!backendID || !root || typeof root.querySelectorAll !== 'function') return;
+        var values = collect(root);
+        if (!values) values = Object.create(null);
+        // Поля, для которых SafeForm ещё не установил базу (редкий случай до
+        // первого restore/afterRender), всё равно считаем черновиком, если
+        // оператор их изменил.
+        if (target && target.id) {
+            var SF = safeForm();
+            var base = (SF && typeof SF.baseOf === 'function') ? SF.baseOf(target) : undefined;
+            if (base === undefined) {
+                values[target.id] = (target.type === 'checkbox' || target.type === 'radio')
+                    ? (target.checked === true)
+                    : String(target.value === undefined || target.value === null ? '' : target.value);
+            }
+        }
+        var all = readFormDraftsR909();
+        if (Object.keys(values).length) {
+            all[backendID] = values;
+        } else {
+            delete all[backendID];
+        }
+        writeFormDraftsR909(all);
+    }
+
+    function clearCurrentDraftR909() {
+        var backendID = currentBackendIDR909();
+        if (!backendID) return;
+        var all = readFormDraftsR909();
+        if (Object.prototype.hasOwnProperty.call(all, backendID)) {
+            delete all[backendID];
+            writeFormDraftsR909(all);
+        }
+    }
+
+    function onGgufFieldDraftEventR909(event) {
+        var target = event && event.target;
+        if (!target || !target.id) return;
+        var panel = (typeof document !== 'undefined') ? document.getElementById('ggufDetailPanel') : null;
+        if (!panel || typeof panel.contains !== 'function' || !panel.contains(target)) return;
+        persistCurrentDraftR909(panel, target);
+    }
+
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('input', onGgufFieldDraftEventR909, true);
+        document.addEventListener('change', onGgufFieldDraftEventR909, true);
+    }
+
     /** markBases — объявить текущие значения полей базовыми (после перерисовки). */
     function markBases(root) {
         var SF = safeForm();
@@ -510,6 +603,17 @@
         // Порядок как в R688: снимаем значения ДО рендера — рендер видит
         // актуальное состояние. Все снятия ниже — только ЧТЕНИЕ DOM.
         var pending = collect(root);
+        // R909 stage 3: к перенесённым значениям добавляем черновик этого
+        // backend из UIState (переживает F5). Уже снятые значения DOM имеют
+        // приоритет: оператор мог продолжить ввод после восстановления.
+        var persistedDraft = readCurrentBackendDraftR909();
+        if (persistedDraft) {
+            Object.keys(persistedDraft).forEach(function (key) {
+                if (!Object.prototype.hasOwnProperty.call(pending, key)) {
+                    pending[key] = persistedDraft[key];
+                }
+            });
+        }
         rememberOpen(root);
         var scroll = captureScroll(root);
         var caret = captureCaret(root);
@@ -556,6 +660,9 @@
         var FD = formDirty();
         var id = (typeof target === 'string') ? target : (pageIdOf(target) || PAGE_FALLBACK_ID);
         if (FD && typeof FD.noteSave === 'function') { FD.noteSave(id); }
+        // R909: сохранение подтверждает ввод — черновик этого backend из
+        // UIState больше не нужен (как и FormDirty-заслон страницы).
+        clearCurrentDraftR909();
         if (target && typeof target === 'object') {
             markBases(target);
             // R689: сохранение — новый базовый срез. Снимок «что мы писали в DOM»

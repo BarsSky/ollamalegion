@@ -104,6 +104,15 @@ check('UIState: черновик основной формы настроек с
         'в черновик должны попадать только поля saveSettings, без формы пользователей');
 });
 
+check('UIState: черновик полей GGUF хранится по backend и очищается сохранением', () => {
+    const g = read('webui/js/modules/gguf-detail-form-state.js');
+    assert.ok(g.indexOf('readCurrentBackendDraftR909') > 0, 'черновик не читается в rebuild');
+    assert.ok(g.indexOf('persistCurrentDraftR909') > 0, 'ввод полей не сохраняется');
+    assert.ok(g.indexOf("gguf.formDraft") > 0, 'нет ключа gguf.formDraft');
+    assert.ok(g.indexOf('clearCurrentDraftR909') > 0, 'черновик не очищается после сохранения');
+    assert.ok(g.indexOf('panel.contains(target)') > 0, 'обработчик должен ограничиваться панелью деталей');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

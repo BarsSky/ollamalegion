@@ -113,6 +113,14 @@ check('UIState: черновик полей GGUF хранится по backend �
     assert.ok(g.indexOf('panel.contains(target)') > 0, 'обработчик должен ограничиваться панелью деталей');
 });
 
+check('UIState: вкладка и фильтры «Справки и шаблонов» сохраняются', () => {
+    const ref = read('webui/js/modules/reference-page.js');
+    assert.ok(ref.indexOf("getJSON('reference.filters'") > 0, 'фильтры не восстанавливаются');
+    assert.ok(ref.indexOf("setJSON('reference.filters'") > 0, 'фильтры не сохраняются');
+    assert.ok(ref.indexOf("setString('reference.tab'") > 0, 'вкладка не сохраняется');
+    assert.ok(ref.indexOf('restoreReferenceUiR909()') > 0, 'нет вызова восстановления при mount');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

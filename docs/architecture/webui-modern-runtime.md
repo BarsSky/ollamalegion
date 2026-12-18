@@ -146,9 +146,10 @@ remaining pages where the complaint reproduces literally.
   `window.UIState` with the same `ollamalegion.ui.v1.` prefix; it persists the
   active logs tab, search/level filters, the active GGUF detail tab, the GGUF
   show-unhealthy filter, the expanded backend-merge advanced block, unapplied
-  hot-settings drafts, the sessions search and the main settings-form draft
-  (fields read by `saveSettings`, cleared on save/reset). Other tabs, filters
-  and form drafts still need to move to this layer.
+  hot-settings drafts, the sessions search, the main settings-form draft
+  (fields read by `saveSettings`, cleared on save/reset) and the Reference
+  tab/search/model filter. Other tabs, filters and form drafts still need to
+  move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

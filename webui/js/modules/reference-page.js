@@ -68,6 +68,47 @@
         throw new Error('reference-page.js: window.ReferencePageHelpers не загружен — проверьте порядок <script> в index.html');
     }
     var state = helpers.state;
+
+    // R909: вкладка и фильтры «Справки и шаблонов» — UI-состояние. Храним в
+    // общем UIState, чтобы F5 не сбрасывал выбранную вкладку, поиск и модель.
+    function saveReferenceTabR909() {
+        try {
+            if (window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString('reference.tab', state.tab === 'templates' ? 'templates' : 'recommendations');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function saveReferenceFiltersR909() {
+        try {
+            if (window.UIState && typeof window.UIState.setJSON === 'function') {
+                window.UIState.setJSON('reference.filters', {
+                    search: String(state.filter.search || ''),
+                    model: String(state.filter.model || '')
+                });
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function restoreReferenceUiR909() {
+        try {
+            if (!window.UIState) return;
+            if (typeof window.UIState.getString === 'function') {
+                var tab = window.UIState.getString('reference.tab', '');
+                if (tab === 'templates' || tab === 'recommendations') state.tab = tab;
+            }
+            if (typeof window.UIState.getJSON === 'function') {
+                var f = window.UIState.getJSON('reference.filters', null);
+                if (f && typeof f === 'object') {
+                    if (typeof f.search === 'string') state.filter.search = f.search;
+                    if (typeof f.model === 'string') state.filter.model = f.model;
+                }
+            }
+            var search = byId('referenceSearch');
+            if (search && state.filter.search) search.value = state.filter.search;
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
     var t = helpers.t;
     var esc = helpers.esc;
     var byId = helpers.byId;
@@ -744,6 +785,7 @@
         }
         return wrapper.toTemplate(id, { templateId: templateId, name: name }).then(function () {
             state.tab = 'templates';
+            saveReferenceTabR909();
             state.tpl.id = templateId;
             state.tpl.preview = null;
             state.tpl.error = null;
@@ -757,6 +799,7 @@
 
     function selectTab(tab) {
         state.tab = tab === 'templates' ? 'templates' : 'recommendations';
+        saveReferenceTabR909();
         renderTabs();
         renderRecommendationList();
         renderTemplateList();
@@ -1424,11 +1467,13 @@
         }
         if (target.id === 'referenceSearch') {
             state.filter.search = String(target.value || '');
+            saveReferenceFiltersR909();
             renderRecommendationList();
             return;
         }
         if (target.id === 'referenceModelFilter') {
             state.filter.model = String(target.value || '');
+            saveReferenceFiltersR909();
             renderRecommendationList();
             return;
         }
@@ -1473,6 +1518,7 @@
             host.addEventListener('input', onInput);
             host.addEventListener('change', onInput);
         }
+        restoreReferenceUiR909();
         renderAll();
         // Первичная загрузка: страница открыта, данных ещё нет. Дальше данные
         // обновляет только провайдер (кнопка/тик).

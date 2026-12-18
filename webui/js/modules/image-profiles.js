@@ -782,6 +782,81 @@
         renderServerArgs(formToProfile(form));
     }
 
+    // R909 follow-up: черновик редактора image-профиля по ключу сущности.
+    // Существующий профиль — imageProfile.draft.<name>, новый/дубликат —
+    // imageProfile.draft.new.<suggestedName|__new__>. Скалярные поля берём по
+    // data-imgp-field, файлы — через readFilesFromDoc (у них нет стабильных id).
+    var EDITOR_DRAFT_PREFIX = 'imageProfile.draft.';
+
+    function editorDraftKey(isNew, name) {
+        return isNew
+            ? (EDITOR_DRAFT_PREFIX + 'new.' + (String(name || '').trim() || '__new__'))
+            : (EDITOR_DRAFT_PREFIX + String(name || '').trim());
+    }
+
+    function editorDraftUI() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function collectEditorDraft(doc) {
+        var fields = {};
+        if (!doc || typeof doc.querySelectorAll !== 'function') {
+            return { fields: fields, files: [] };
+        }
+        var nodes = doc.querySelectorAll('[data-imgp-field]');
+        Array.prototype.forEach.call(nodes || [], function (node) {
+            var key = node && node.getAttribute ? node.getAttribute('data-imgp-field') : '';
+            if (!key) return;
+            if (node.type === 'checkbox' || node.type === 'radio') fields[key] = !!node.checked;
+            else fields[key] = node.value === undefined || node.value === null ? '' : String(node.value);
+        });
+        return { fields: fields, files: readFilesFromDoc(doc) };
+    }
+
+    function saveEditorDraft(doc, key) {
+        var ui = editorDraftUI();
+        if (!ui || typeof ui.setJSON !== 'function') return;
+        try { ui.setJSON(key, collectEditorDraft(doc)); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function restoreEditorDraft(doc, key) {
+        var ui = editorDraftUI();
+        if (!ui || typeof ui.getJSON !== 'function' || !doc) return false;
+        var draft = null;
+        try { draft = ui.getJSON(key, null); } catch (e) { return false; }
+        if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false;
+        if (draft.fields && typeof draft.fields === 'object' && !Array.isArray(draft.fields)) {
+            var nodes = doc.querySelectorAll('[data-imgp-field]');
+            Array.prototype.forEach.call(nodes || [], function (node) {
+                var field = node && node.getAttribute ? node.getAttribute('data-imgp-field') : '';
+                if (!field || !Object.prototype.hasOwnProperty.call(draft.fields, field)) return;
+                var value = draft.fields[field];
+                if (node.type === 'checkbox' || node.type === 'radio') {
+                    node.checked = !!value;
+                    return;
+                }
+                var next = value === null || value === undefined ? '' : String(value);
+                if (node.tagName === 'SELECT' && node.options && node.options.length) {
+                    var exists = Array.prototype.some.call(node.options, function (o) {
+                        return String(o.value) === next;
+                    });
+                    if (!exists) return;
+                }
+                node.value = next;
+            });
+        }
+        if (Array.isArray(draft.files)) {
+            fillFiles(draft.files);
+        }
+        return true;
+    }
+
+    function clearEditorDraft(key) {
+        var ui = editorDraftUI();
+        if (!ui || typeof ui.remove !== 'function') return;
+        try { ui.remove(key); } catch (e) { /* ignore */ }
+    }
+
     /**
      * Открыть редактор.
      * @param {object|null} profile профиль API (null = новый)
@@ -793,6 +868,7 @@
         var isNew = !!opts.isNew;
         var form = profileToForm(profile || {}, true);
         if (opts.name) form.name = opts.name;
+        var draftKey = editorDraftKey(isNew, form.name);
         var html = editorHtml(form, isNew);
         var host = document.getElementById('imageProfileEditor');
         if (!host) {
@@ -806,6 +882,9 @@
         host.innerHTML = html;
         var doc = document.getElementById('imgpEditorOverlay') || host;
 
+        // Черновик возвращаем до sync/preview: иначе preview покажет серверные
+        // значения, а взаимоисключающие поля не успеют синхронизироваться.
+        restoreEditorDraft(doc, draftKey);
         syncRuntimeExclusives(doc);
         refreshPreviewFromDom(doc);
 
@@ -832,26 +911,40 @@
         }
 
         var fillBtn = document.getElementById('imgpFillPreset');
-        if (fillBtn) fillBtn.addEventListener('click', function () { onFillFromCatalog(doc); });
+        if (fillBtn) fillBtn.addEventListener('click', function () {
+            onFillFromCatalog(doc);
+            saveEditorDraft(doc, draftKey);
+        });
         var addBtn = document.getElementById('imgpFileAdd');
         if (addBtn) addBtn.addEventListener('click', function () {
             var rows = readFilesFromDoc(doc);
             rows.push({ role: nextSuggestedRole(rows), repo: '', filename: '', revision: 'main' });
             fillFiles(rows);
             refreshPreviewFromDom(doc);
+            saveEditorDraft(doc, draftKey);
         });
 
         var cancelBtn = document.getElementById('imgpCancel');
-        if (cancelBtn) cancelBtn.addEventListener('click', closeEditor);
+        if (cancelBtn) cancelBtn.addEventListener('click', function () {
+            clearEditorDraft(draftKey);
+            closeEditor();
+        });
         var saveBtn = document.getElementById('imgpSave');
-        if (saveBtn) saveBtn.addEventListener('click', function () { onSave(doc, { apply: false }); });
+        if (saveBtn) saveBtn.addEventListener('click', function () {
+            onSave(doc, { apply: false, draftKey: draftKey });
+        });
         var saveApplyBtn = document.getElementById('imgpSaveApply');
-        if (saveApplyBtn) saveApplyBtn.addEventListener('click', function () { onSave(doc, { apply: true }); });
+        if (saveApplyBtn) saveApplyBtn.addEventListener('click', function () {
+            onSave(doc, { apply: true, draftKey: draftKey });
+        });
 
         var overlay = document.getElementById('imgpEditorOverlay');
         if (overlay && overlay.addEventListener) {
             overlay.addEventListener('click', function (e) {
-                if (e.target === overlay) closeEditor();
+                if (e.target === overlay) {
+                    clearEditorDraft(draftKey);
+                    closeEditor();
+                }
             });
         }
 
@@ -868,7 +961,16 @@
                 if (!rows.length) rows = [{ role: 'diffusion', repo: '', filename: '', revision: 'main' }];
                 fillFiles(rows);
                 refreshPreviewFromDom(doc);
+                saveEditorDraft(doc, draftKey);
             });
+        }
+
+        // R909 follow-up: сохраняем ввод формы в черновик (bubbling-события
+        // доходят и от полей, и от строк файлов). Слушатели — после штатных
+        // обработчиков, чтобы зафиксировать уже синхронизированные значения.
+        if (doc && doc.addEventListener) {
+            doc.addEventListener('input', function () { saveEditorDraft(doc, draftKey); });
+            doc.addEventListener('change', function () { saveEditorDraft(doc, draftKey); });
         }
 
         // Показываем serverArgs, если сервер их уже отдал (GET профиля).
@@ -973,6 +1075,10 @@
             toast(t('image.profiles.save_failed', 'Failed to save profile: {error}', { error: (e && e.message) || String(e) }), 'error');
             return { ok: false, error: (e && e.message) || String(e) };
         }
+        // R909 follow-up: сохранение подтверждает ввод — черновик больше не нужен.
+        clearEditorDraft(editorDraftKey(false, name));
+        clearEditorDraft(editorDraftKey(true, name));
+        if (opts.draftKey) clearEditorDraft(opts.draftKey);
         closeEditor();
         await loadProfiles();
         toast(t('image.profiles.saved', 'Profile saved: {name}', { name: name }), 'success');
@@ -1244,6 +1350,10 @@
             formStateFromDom: formStateFromDom,
             previewServerArgs: previewServerArgs,
             editorHtmlForTest: editorHtml,
+            editorDraftKey: editorDraftKey,
+            collectEditorDraft: collectEditorDraft,
+            saveEditorDraft: saveEditorDraft,
+            restoreEditorDraft: restoreEditorDraft,
             onClick: onClick,
             stopPolling: stopApplyPolling
         }

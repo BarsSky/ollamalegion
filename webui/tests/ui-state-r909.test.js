@@ -176,6 +176,16 @@ check('UIState: черновик мастера per-model профиля сох�
     assert.ok(cpp.indexOf('clearWizardDraft(draftKey)') > 0, 'отмена не очищает черновик');
 });
 
+check('UIState: черновик редактора image-профиля сохраняется по ключу сущности', () => {
+    const imgp = read('webui/js/modules/image-profiles.js');
+    assert.ok(imgp.indexOf("'imageProfile.draft.'") > 0, 'нет префикса черновика image-профиля');
+    assert.ok(imgp.indexOf('new.') > 0, 'нет отдельного пространства ключей для нового профиля');
+    assert.ok(imgp.indexOf('restoreEditorDraft(doc, draftKey)') > 0, 'черновик не восстанавливается при открытии');
+    assert.ok(imgp.indexOf('saveEditorDraft(doc, draftKey)') > 0, 'ввод не сохраняется в черновик');
+    assert.ok(imgp.indexOf('clearEditorDraft(draftKey)') > 0, 'отмена не очищает черновик');
+    assert.ok(imgp.indexOf('clearEditorDraft(editorDraftKey(false, name))') > 0, 'сохранение не очищает черновик');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

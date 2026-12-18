@@ -647,6 +647,38 @@ function makeFakeEditor(fields, checks, rows) {
         assert.ok(injection.indexOf('&lt;img src=x') !== -1, 'ожидалось HTML-экранирование');
     });
 
+    check('R909: черновик редактора image-профиля сохраняется по ключу сущности', function () {
+        const prev = global.UIState;
+        const saved = {};
+        global.UIState = {
+            getJSON: function (key, def) { return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : def; },
+            setJSON: function (key, value) { saved[key] = JSON.parse(JSON.stringify(value)); },
+            remove: function (key) { delete saved[key]; },
+        };
+        try {
+            const doc = makeFakeEditor(
+                { imgpName: 'flux-q4', imgpWidth: '1024', imgpSteps: '8' },
+                { imgpDisabled: false },
+                [{ role: 'diffusion', repo: 'r', filename: 'f.gguf', revision: 'main' }]
+            );
+            const key = IP._actions.editorDraftKey(false, 'flux-q4');
+            assert.strictEqual(key, 'imageProfile.draft.flux-q4');
+            assert.strictEqual(IP._actions.editorDraftKey(true, 'dup'), 'imageProfile.draft.new.dup');
+            assert.strictEqual(IP._actions.editorDraftKey(true, ''), 'imageProfile.draft.new.__new__');
+            IP._actions.saveEditorDraft(doc, key);
+            assert.ok(saved[key], 'черновик image-профиля не записан');
+            assert.strictEqual(saved[key].fields.imgpName, 'flux-q4');
+            assert.strictEqual(saved[key].fields.imgpWidth, '1024');
+            assert.strictEqual(saved[key].files.length, 1, 'файлы не попали в черновик');
+            doc.querySelector('[data-imgp-field="imgpWidth"]').value = '512';
+            assert.strictEqual(IP._actions.restoreEditorDraft(doc, key), true);
+            assert.strictEqual(doc.querySelector('[data-imgp-field="imgpWidth"]').value, '1024',
+                'ширина не восстановлена из черновика');
+        } finally {
+            global.UIState = prev;
+        }
+    });
+
     console.log('\n' + (failures.length ? 'FAILED: ' + failures.length : 'OK: ' + passed + ' checks passed'));
     if (failures.length) {
         failures.forEach(function (f) { console.error(' - ' + f); });

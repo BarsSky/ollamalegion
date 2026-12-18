@@ -144,9 +144,12 @@ remaining pages where the complaint reproduces literally.
 - AutoTune per-model overrides are keyed by model name via
   `autotune-per-model-list.jsx` + `autotune-store.js`; the operator's local
   select choice survives server refreshes without the legacy focus gate.
-  Remaining: other GGUF detail panes, per-model params forms and removal of the
-  special snapshot/restore modules after moving to the common keyed renderer
-  and UI-state store.
+- The backend-limits table (`#backendLimitsBody`) is keyed by backend id via
+  `backend-limits-rows.jsx` + `backend-limits-store.js`; local input edits
+  survive settings refreshes and no longer depend on `RefreshGuard` in modern
+  mode. Remaining: other GGUF detail panes, per-model params forms and removal
+  of the special snapshot/restore modules after moving to the common keyed
+  renderer and UI-state store.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.

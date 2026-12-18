@@ -171,6 +171,11 @@
   (`autotune-per-model-list.jsx` + `autotune-store.js`); локальный выбор
   оператора переживает серверные refresh без `RefreshGuard`, legacy-список с
   guard остаётся fallback'ом. Тест: `webui/tests/autotune-keyed-r909.test.js`.
+- R909 stage 3: таблица лимитов бэкендов переведена на keyed Preact-остров
+  (`webui/src/modern/pages/backend-limits-rows.jsx` +
+  `stores/backend-limits-store.js`). Локальные правки полей переживают refresh
+  настроек; legacy-ветка с `RefreshGuard` сохранена как fallback. Тест:
+  `webui/tests/backend-limits-keyed-r909.test.js`.
 - R909 stage 3: строки реестра «горячих» настроек переведены на keyed
   Preact-остров (`hot-settings-panel.jsx` + `settings-registry-store.js`).
   `SettingsRegistry` остаётся владельцем данных/действий и вызывает
@@ -229,10 +234,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.35 + cppworker r909.3, commit `158acc7a`/`b237839a`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.36 + cppworker r909.3, commit `158acc7a`/`5a1f839f`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.35`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.35`/`b237839a`.
+  `r909.36`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.36`/`5a1f839f`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -305,6 +310,11 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   (`model-A`, `model-B`). Выбор `model-A` изменён с `true` на `false`; повторный
   `setSnapshot` с серверным `true` сохранил узел и выбор `false`
   (`sameNode=true`, hint `(explicit: OFF)`), `pageErrors=[]`.
+- **Keyed backend limits:** Playwright на `webui:r909.36` открыл Settings:
+  `#backendLimitsBody[data-modern-backend-limits="1"]`, 5 бэкендов / 10 полей.
+  Поле `cppworker-cyborg-bundled-agent|maxConcurrent` изменено с `1` на `7`;
+  после `DataRefresh.refresh()` (settings provider) значение осталось `7`,
+  узел input тот же (`sameNode=true`), `pageErrors=[]`.
 - **Keyed GGUF backend list:** Playwright на `webui:r909.16` подтвердил
   `#ggufBackendList[data-modern-gguf-backends="1"]` с двумя карточками;
   после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же

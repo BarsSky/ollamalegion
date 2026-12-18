@@ -93,9 +93,9 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.35` from commit `b237839a`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.36` from commit `5a1f839f`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.35` / `b237839a`. The stack carries R906.3 +
+  `/identity.json` reports `r909.36` / `5a1f839f`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
@@ -103,8 +103,8 @@ Contract:
   with stale-response guard and content ETag/If-None-Match, legacy
   backends/models WS invalidation, keyed GGUF backend list, main settings-form
   drafts, GGUF detail form drafts, keyed GGUF settings sections/rows, keyed
-  per-model profile cards, keyed AutoTune overrides, keyed hot-settings
-  rows/fields, Reference editor drafts and filter state, backend-merge role and binding drafts, virtual-model and
+  per-model profile cards, keyed AutoTune overrides, keyed backend-limits rows,
+  keyed hot-settings rows/fields, Reference editor drafts and filter state, backend-merge role and binding drafts, virtual-model and
   training form drafts, visual thermal-host grouping and sessions WS
   invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
@@ -192,9 +192,11 @@ Contract:
   CppWorkerParams keeps data/actions and uses delegated clicks.
 - AutoTune per-model overrides are keyed by model name via a Preact island/store;
   the operator's select choice survives server refreshes without the legacy
-  focus gate (the legacy list and guard stay as fallback). Remaining: other GGUF
-  detail panes, per-model params forms and the rest of the persistent UI-state
-  store for tabs, filters and form drafts.
+  focus gate (the legacy list and guard stay as fallback).
+- Backend-limits rows are keyed by backend id via a Preact island/store; local
+  input edits survive settings refreshes and the modern path skips the legacy
+  focus gate. Remaining: other GGUF detail panes, per-model params forms and the
+  rest of the persistent UI-state store for tabs, filters and form drafts.
 - WS invalidation now covers `agents`/`queue`/`sessions` for backend events;
   browser smoke confirms a sessions refetch without polling. Server-side
   `snapshotRevision` is now returned by `GET /api/v1/cluster`; the WebUI drops

@@ -140,9 +140,12 @@
 - Override-список AutoTune по моделям теперь keyed по имени модели
   (`autotune-per-model-list.jsx` + `autotune-store.js`); локальный выбор
   оператора переживает серверные refresh без legacy focus-заслона.
-  Остаётся: остальные GGUF detail panes, формы параметров модели и удаление
-  специальных snapshot/restore-модулей после перевода на общий keyed-рендер и
-  UI-state store.
+- Таблица лимитов бэкендов (`#backendLimitsBody`) теперь keyed по id бэкенда
+  (`backend-limits-rows.jsx` + `backend-limits-store.js`); локальные правки
+  полей переживают refresh настроек и в modern-режиме больше не зависят от
+  `RefreshGuard`. Остаётся: остальные GGUF detail panes, формы параметров модели
+  и удаление специальных snapshot/restore-модулей после перевода на общий
+  keyed-рендер и UI-state store.
 - Модели уже используют keyed-карточки и сохраняют выбор/сортировку/поиск;
   агенты и сессии уже на Query; у логов и бэкендов HTML-рендер списка остался
   только как fallback без ModernUI.

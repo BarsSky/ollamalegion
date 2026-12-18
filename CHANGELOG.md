@@ -113,6 +113,11 @@
   (поиск + модель) сохраняются в `UIState` (`reference.tab`,
   `reference.filters`) и восстанавливаются после F5. Тест:
   `ui-state-r909.test.js`.
+- R909 follow-up: черновики открытых редакторов рекомендации и шаблона
+  сохраняются в `UIState` (`reference.editorDraft`,
+  `reference.tplEditorDraft`), включая параметры/источники и признак новой
+  записи; после F5 редактор открывается с восстановленными полями, закрытие и
+  успешное сохранение очищают черновик. Тест: `ui-state-r909.test.js`.
 - R909 follow-up: черновик выбранных, но ещё не применённых ролей в окне
   «Объединение бэкендов» сохраняется в `UIState`
   (`backendMerge.roleDraft`), очищается после успешного «Применить». Тест:
@@ -216,10 +221,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.32 + cppworker r909.3, commit `158acc7a`/`faf1e7da`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.33 + cppworker r909.3, commit `158acc7a`/`1dc5d802`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.32`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.32`/`faf1e7da`.
+  `r909.33`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.33`/`1dc5d802`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -243,6 +248,10 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   сохранил вкладку «Шаблоны», поиск `r909-ref` и выбранную модель
   `Qwen3-4B-Instruct-2507-Q4_K_M`; после reload вкладка и оба фильтра
   восстановлены, `pageErrors=[]`.
+- **Черновик редактора рекомендации:** Playwright на `webui:r909.33` открыл
+  новую запись, заполнил id `r909-ref-draft`, заголовок, обоснование и
+  `contextLength=4096`; после reload редактор остался открыт, все поля
+  восстановлены из `reference.editorDraft`, `pageErrors=[]`.
 - **Черновик ролей backend merge:** Playwright на `webui:r909.22` изменил
   `bmRoleSelect-cppworker-cyborg-bundled-agent` с `donor` на пустую роль;
   черновик записан в `backendMerge.roleDraft`. После reload селект снова пуст

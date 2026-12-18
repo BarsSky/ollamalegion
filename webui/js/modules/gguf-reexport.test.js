@@ -105,6 +105,7 @@ function jsonResponse(status, body) {
 // D11/R628: страница грузит два файла — сначала фабрику слоя задач, затем
 // главный модуль блока (webui/index.html). Тест делает то же самое.
 require('./gguf-reexport-jobs.js');
+require('./gguf-reexport-draft.js');
 require('./gguf-reexport.js');
 const R = global.window.GgufReexport;
 
@@ -303,6 +304,53 @@ check('форматирование размеров и статусов не в
     assert.strictEqual(R._statusLabel('succeeded'), 'reexport.status_succeeded');
     assert.strictEqual(R._statusLabel('canceled'), 'reexport.status_canceled');
     assert.strictEqual(R._formatDuration(65000), '1m 5s');
+});
+
+check('R909: черновик формы reexport сохраняется и восстанавливается', function () {
+    const prevUI = global.UIState;
+    const prevModel = R._state.selectedModel;
+    const prevOut = node('#rxOut').value;
+    const prevFuse = node('#rxFuse').checked;
+    const prevDir = node('#rxBundleDir').value;
+    const prevName = node('#rxBundleName').value;
+    const saved = {};
+    global.UIState = {
+        getJSON: function (key, def) { return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : def; },
+        setJSON: function (key, value) { saved[key] = JSON.parse(JSON.stringify(value)); },
+        remove: function (key) { delete saved[key]; }
+    };
+    try {
+        node('#rxOut').value = '/out/model.gguf';
+        node('#rxFuse').checked = false;
+        node('#rxBundleDir').value = '/bundles';
+        node('#rxBundleName').value = 'bundle-a';
+        R._state.selectedModel = 'model-a.gguf';
+        global.GgufReexportDraft.save(hostEl, R._state);
+        const key = 'gguf.reexportDraft';
+        assert.ok(saved[key], 'черновик reexport не записан');
+        assert.strictEqual(saved[key].out, '/out/model.gguf');
+        assert.strictEqual(saved[key].fuse, false);
+        assert.strictEqual(saved[key].bundleName, 'bundle-a');
+        assert.strictEqual(saved[key].model, 'model-a.gguf');
+        node('#rxOut').value = '';
+        node('#rxBundleDir').value = '';
+        node('#rxBundleName').value = '';
+        node('#rxFuse').checked = true;
+        R._state.selectedModel = '';
+        assert.strictEqual(global.GgufReexportDraft.restore(hostEl, R._state), true);
+        assert.strictEqual(node('#rxOut').value, '/out/model.gguf', 'путь вывода не восстановлен');
+        assert.strictEqual(node('#rxBundleDir').value, '/bundles', 'каталог bundle не восстановлен');
+        assert.strictEqual(node('#rxBundleName').value, 'bundle-a', 'имя bundle не восстановлено');
+        assert.strictEqual(node('#rxFuse').checked, false, 'fuse не восстановлен');
+        assert.strictEqual(R._state.selectedModel, 'model-a.gguf', 'выбранная модель не восстановлена');
+    } finally {
+        global.UIState = prevUI;
+        R._state.selectedModel = prevModel;
+        node('#rxOut').value = prevOut;
+        node('#rxFuse').checked = prevFuse;
+        node('#rxBundleDir').value = prevDir;
+        node('#rxBundleName').value = prevName;
+    }
 });
 
 (async () => {

@@ -31,6 +31,9 @@
   1695 строк, и полный Go-набор поймал новый giant-файл; отрисовка
   loading/loaded-карточек перенесена в фабрику `gguf-detail-models.js`.
   Сейчас 1485/1343 непустых строк соответственно; R628-страж снова зелёный.
+  Черновик формы re-export вынесен в `gguf-reexport-draft.js`, чтобы
+  `gguf-reexport.js` остался на 1497 непустых строках (подключён до основного
+  модуля).
 - Qwen/Cline: PEG-парсер переведён на text-mode без special-маркеров, batched-
   декодирование сохраняет special-токены; крэш-регрессия в C++. Образ
   `cppworker:gpu-r910.7`.
@@ -59,9 +62,11 @@
   (`cppWorker.profileWizardDraft.*`, включая advanced-поля), черновик
   редактора image-профиля (`imageProfile.draft.*`), черновик формы
   image-бэкенда (`imageBackends.editorDraft.*`), черновик политики
-  image-ресурсов (`imagePolicy.formDraft`) и черновик формы Media
-  (`media.formDraft`). Остались удаление special snapshot/restore-модулей и
-  legacy-заслонов, остальные вкладки/фильтры/черновики и финальные ворота.
+  image-ресурсов (`imagePolicy.formDraft`), черновик формы Media
+  (`media.formDraft`) и черновик формы GGUF re-export
+  (`gguf.reexportDraft`, слой `gguf-reexport-draft.js`). Остались удаление
+  special snapshot/restore-модулей и legacy-заслонов, остальные
+  вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload

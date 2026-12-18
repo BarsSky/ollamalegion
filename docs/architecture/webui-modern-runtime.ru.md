@@ -184,10 +184,10 @@
   (`cppWorker.profileWizardDraft.<model|__new__>`), черновик редактора
   image-профиля (`imageProfile.draft.<name>` / `.new.<name|__new__>`), черновик
   формы image-бэкенда (`imageBackends.editorDraft.<id|__new__>`), черновик
-  политики image-ресурсов (`imagePolicy.formDraft`) и черновик формы Media
-  (`media.formDraft`, включая backend/model/format) также хранятся в UIState.
-  Остальные вкладки, фильтры и черновики форм ещё предстоит перенести в этот
-  слой.
+  политики image-ресурсов (`imagePolicy.formDraft`), черновик формы Media
+  (`media.formDraft`, включая backend/model/format) и черновик формы GGUF
+  re-export (`gguf.reexportDraft`) также хранятся в UIState. Остальные вкладки,
+  фильтры и черновики форм ещё предстоит перенести в этот слой.
 - Живые метрики обновляют ячейки, не меняя порядок; сортировка по метрике —
   только по явному выбору оператора, с гистерезисом.
 - Удалить зависимость корректности от `RefreshGuard`, `FormDirty`, `SafeForm`.

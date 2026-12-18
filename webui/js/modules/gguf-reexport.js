@@ -468,6 +468,8 @@
         renderTargetNote(el);
         bind(el);
         state.error = '';
+        // R628/R909: черновик формы восстанавливается до отрисовки списка моделей.
+        if (window.GgufReexportDraft) window.GgufReexportDraft.restore(el, state);
         renderModels(el);
         renderInspect(el);
         renderNormalize(el);
@@ -607,6 +609,8 @@
         if (bundleCheck) bundleCheck.addEventListener('click', function () { runBundle(el, true); });
         var bundleBuild = el.querySelector('#rxBundleBuild');
         if (bundleBuild) bundleBuild.addEventListener('click', function () { runBundle(el, false); });
+        // R628/R909: ввод полей/выбор модели сохраняет отдельный draft-слой.
+        if (window.GgufReexportDraft) window.GgufReexportDraft.wire(el, state);
         // Кнопка отмены в таблице задач: рисует строки и слушает их слой задач,
         // здесь только спрашиваем, загружен ли он.
         if (jobs()) jobs().bind(el);

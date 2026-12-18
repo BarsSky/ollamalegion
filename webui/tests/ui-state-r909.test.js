@@ -216,6 +216,25 @@ check('UIState: черновик формы Media сохраняется и во
         'model/format не восстанавливаются после capabilities');
 });
 
+check('UIState: черновик формы GGUF re-export сохраняется и восстанавливается', () => {
+    const draft = read('webui/js/modules/gguf-reexport-draft.js');
+    assert.ok(draft.indexOf("'gguf.reexportDraft'") > 0, 'нет ключа черновика re-export');
+    assert.ok(draft.indexOf('function collect(') > 0, 'нет сборщика полей re-export');
+    assert.ok(draft.indexOf('function save(') > 0 && draft.indexOf('function restore(') > 0,
+        'черновик re-export не сохраняется/не восстанавливается');
+    assert.ok(draft.indexOf('function wire(') > 0, 'нет bubbling-wire для формы re-export');
+    const rx = read('webui/js/modules/gguf-reexport.js');
+    assert.ok(rx.indexOf('GgufReexportDraft.restore(el, state)') > 0,
+        'черновик не восстанавливается в renderBlock');
+    assert.ok(rx.indexOf('GgufReexportDraft.wire(el, state)') > 0,
+        'ввод re-export не подключён к draft-слою');
+    const index = read('webui/index.html');
+    const draftScript = index.indexOf('js/modules/gguf-reexport-draft.js');
+    const mainScript = index.indexOf('js/modules/gguf-reexport.js');
+    assert.ok(draftScript > 0 && mainScript > draftScript,
+        'gguf-reexport-draft.js обязан грузиться до gguf-reexport.js');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

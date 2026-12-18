@@ -51,7 +51,11 @@ npm run verify:webui-modern  # опциональный browser-smoke (нуже�
   логов хранятся в `createPersistentSet()` (sessionStorage, fallback в памяти)
   и переживают не только опрос, но и F5 в той же вкладке. Выбор моделей
   (`bulkModels._selected`) сохраняется в sessionStorage, сортировка и поиск —
-  в localStorage; это отдельный слой от Query/стор-снимков.
+  в localStorage; это отдельный слой от Query/стор-снимков. Вкладка, HF-поиск
+  и фильтр задачи Image-моделей, секции «Настроек» и свёрнутые блоки
+  диагностики legacy-страниц перенесены в общий `window.UIState`
+  (sessionStorage, префикс `ollamalegion.ui.v1.`) с миграцией старых
+  localStorage-ключей.
 - Legacy shell сообщает `ollama:page-change` / `ollama:app-ready`;
   `window.ModernUI.ownsPage(page)` не даёт старому рендереру перерисовать
   перенесённую страницу.

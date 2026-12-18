@@ -169,8 +169,10 @@ remaining pages where the complaint reproduces literally.
   master/donor draft, the virtual-model creation form draft, the training
   form/manifest/log-lines state, backend-limit drafts, the Reference
   recommendation/template editor drafts, the selected reference
-  template/model/backend/mode and AutoTune per-model override drafts. Other
-  tabs, filters and form drafts still need to move to this layer.
+  template/model/backend/mode and AutoTune per-model override drafts, the
+  Image-models active tab, HF search query and HF task filter, the settings
+  section accordion, and the collapsed diagnostics blocks. Other tabs, filters
+  and form drafts still need to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

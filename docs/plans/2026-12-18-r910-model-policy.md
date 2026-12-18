@@ -44,9 +44,10 @@
   reverse-proxy API работают. Live Playwright smoke через Edge — 12/12 шагов
   (в консоли остаются pre-login 401 `/api/v1/i18n` и 405
   `/api/v1/media/jobs?backend=mediaworker` — вне R910).
-- [ ] R909 UI: начато — вкладка Image-моделей и HF-поиск переведены в UIState
-  (`d1a70e0e`), HF-фильтр задачи — `caef02c9`. Остались keyed GGUF detail panes,
-  формы параметров модели, остальные вкладки/фильтры/черновики, special
+- [ ] R909 UI: вкладка Image-моделей и HF-поиск переведены в UIState
+  (`d1a70e0e`), HF-фильтр задачи — `caef02c9`; секции «Настроек» и свёрнутые
+  блоки диагностики — `d00376ef`. Остались keyed GGUF detail panes, формы
+  параметров модели, остальные вкладки/фильтры/черновики, special
   snapshot/restore-модули и legacy-заслоны.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,

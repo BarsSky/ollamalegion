@@ -1,3 +1,24 @@
+## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]
+
+**СДЕЛАНО.**
+- Активная вкладка Image-моделей (`imageModels.tab`), HF-поиск
+  (`imageModels.hfQuery`) и фильтр задачи (`imageModels.hfTask`) хранятся в
+  общем `window.UIState`; старый localStorage-ключ вкладки мигрируется и после
+  успешной записи удаляется (`d1a70e0e`, `caef02c9`).
+- Аккордеон секций «Настроек» (`settings.sections`) и свёрнутые блоки
+  диагностики (`diag.collapsed.*`) переведены на `window.UIState` с fallback и
+  миграцией legacy localStorage-ключей (`d00376ef`).
+- Документация WebUI-рантайма и план R910 фиксируют новые ключи и оставшуюся
+  часть UI-state/keyed-миграции.
+
+**ПРОВЕРЕНО.** `node webui/tests/ui-state-r909.test.js` — 13 проверок;
+`diagnostics-r476.test.js` — 16; `image-models-page.test.js` — 14;
+`image-models-hf.test.js` — 48; полный WebUI-набор — 212/212.
+
+**ОСТАЛОСЬ.** Keyed GGUF detail panes, формы параметров модели и снятие
+special snapshot/restore + legacy-заслонов; перенос остальных вкладок,
+фильтров и черновиков legacy-страниц.
+
 ## [Unreleased — R910 follow-up: model-level env defaults → balancer built-ins, 2026-12-18]
 
 **СДЕЛАНО.**

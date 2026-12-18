@@ -42,9 +42,17 @@ type modelOwnershipR910 struct {
 	ReasoningSource    string    `json:"reasoningSource,omitempty"`
 	ReasoningUpdatedAt time.Time `json:"reasoningUpdatedAt,omitempty"`
 	// R910: последнее применённое владельцем изменение shape-параметров
-	// (batch/kv/flash/mmap/advanced). Для диагностики «кто и что менял».
+	// (batch/kv/flash/mmap/advanced/gpu_layers). Для диагностики «кто и что менял».
 	ShapeChangedAt time.Time `json:"shapeChangedAt,omitempty"`
 	ShapeParams    []string  `json:"shapeParams,omitempty"`
+	// R910: последнее запрошенное владельцем значение gpu_layers. Нужно,
+	// чтобы один и тот же запрос не перезагружал модель бесконечно, если
+	// воркер снизил фактическое число слоёв из-за памяти (см. owner-shape).
+	ShapeGpuLayers *int `json:"shapeGpuLayers,omitempty"`
+	// ShapeGpuLayersEffective — фактическое число слоёв после последнего
+	// успешного reload. Нужно отличать «воркер снова снизил» от «модель
+	// перезагрузил кто-то другой и фактическое значение изменилось».
+	ShapeGpuLayersEffective *int `json:"shapeGpuLayersEffective,omitempty"`
 }
 
 func modelOwnershipKeyR910(backendID, modelName string) string {

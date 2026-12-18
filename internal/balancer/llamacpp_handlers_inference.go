@@ -283,7 +283,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
 	}
 	// R910: владелец может изменить shape-параметры загруженной копии
-	// (batch/kv/flash/mmap/advanced) через тот же запрос. Не-владелец поля
+	// (batch/kv/flash/mmap/advanced/gpu_layers) через тот же запрос. Не-владелец поля
 	// игнорирует; занятая модель даёт структурированный 409.
 	if lr.proxy.applyOwnerShapeParamsR910(w, r, backendID, model, inferenceKeys.SessionID, bodyBuf) {
 		return

@@ -1,6 +1,6 @@
 // owner_shape_params.go — R910 (2026-12-18): владелец чата может менять
 // shape/load-параметры загруженной копии (batch, KV, flash attention, mmap,
-// advanced) через обычный inference-запрос.
+// advanced, gpu_layers) через обычный inference-запрос.
 //
 // Правила:
 //   - меняет только владелец копии (ChatKey совпадает с записью ownership);
@@ -41,6 +41,7 @@ type ownerShapeCurrentR910 struct {
 	BatchedParallel bool
 	Parallel        int
 	ContextPerSeq   int
+	GPULayers       int
 	Advanced        *types.LlamaAdvanced
 	FromWorker      bool
 }
@@ -54,7 +55,7 @@ type ownerShapeChangeR910 struct {
 func (c ownerShapeChangeR910) empty() bool { return len(c.Fields) == 0 }
 
 // currentOwnerShapeR910 читает /api/v1/cppworker/config/runtime. Этот endpoint
-// уже отдаёт фактические batch/kv/flash/mmap/batched/parallel для копии, в
+// уже отдаёт фактические batch/kv/flash/mmap/batched/parallel/gpu_layers для копии, в
 // отличие от /api/models (там нет flash/mmap). advanced берём из метрик:
 // worker /api/models отдаёт его, поллер теперь сохраняет.
 func (p *Proxy) currentOwnerShapeR910(backendID, modelName string) (ownerShapeCurrentR910, error) {
@@ -86,6 +87,7 @@ func (p *Proxy) currentOwnerShapeR910(backendID, modelName string) (ownerShapeCu
 			BatchedParallel bool   `json:"batched_parallel"`
 			Parallel        int    `json:"parallel"`
 			ContextPerSeq   int    `json:"context_per_seq"`
+			GPULayers       int    `json:"gpu_layers"`
 		} `json:"loaded_models"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
@@ -106,6 +108,7 @@ func (p *Proxy) currentOwnerShapeR910(backendID, modelName string) (ownerShapeCu
 		out.BatchedParallel = m.BatchedParallel
 		out.Parallel = m.Parallel
 		out.ContextPerSeq = m.ContextPerSeq
+		out.GPULayers = m.GPULayers
 		out.FromWorker = true
 		found = true
 		break
@@ -158,6 +161,14 @@ func ownerShapeChangesR910(cur ownerShapeCurrentR910, fields RequestLoadParams) 
 	if fields.UseMmap != nil && *fields.UseMmap != cur.UseMmap {
 		out.Fields["useMmap"] = *fields.UseMmap
 		out.Names = append(out.Names, "useMmap")
+	}
+	// gpu_layers: только явное неотрицательное число. -1/-2 — «все слои»/
+	// «auto»: их фактическое значение в runtime config уже развёрнуто, поэтому
+	// сравнивать sentinel с числом нельзя (иначе вечный reload). Авто-выбор
+	// слоёв остаётся preflight/R900/оператору.
+	if fields.GPULayers != nil && *fields.GPULayers >= 0 && *fields.GPULayers != cur.GPULayers {
+		out.Fields["gpuLayers"] = *fields.GPULayers
+		out.Names = append(out.Names, "gpuLayers")
 	}
 	if fields.Advanced != nil {
 		merged := mergeAdvancedR910(cur.Advanced, fields.Advanced)
@@ -230,7 +241,7 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 	}
 	fields := ExtractRequestLoadParams(body)
 	if fields.BatchSize == nil && fields.KVCacheType == nil && fields.FlashAttn == nil &&
-		fields.UseMmap == nil && fields.Advanced == nil {
+		fields.UseMmap == nil && fields.GPULayers == nil && fields.Advanced == nil {
 		return false
 	}
 	chat, _ := chatIdentityFromContextR910(r.Context())
@@ -257,9 +268,40 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 		return false
 	}
 	changes := ownerShapeChangesR910(cur, fields)
+	gpuLayersEffectiveOther := false
+	// Воркер вправе снизить запрошенное число GPU-слоёв по памяти. Если этот
+	// же chat уже просил такое значение, а runtime config всё ещё показывает
+	// другое, не устраиваем reload-цикл: один и тот же запрос не должен
+	// бесконечно перезагружать модель. Другое значение — новое решение.
+	if fields.GPULayers != nil && owner.ShapeGpuLayers != nil &&
+		*owner.ShapeGpuLayers == *fields.GPULayers &&
+		owner.ShapeGpuLayersEffective != nil && *owner.ShapeGpuLayersEffective == cur.GPULayers {
+		if _, ok := changes.Fields["gpuLayers"]; ok {
+			delete(changes.Fields, "gpuLayers")
+			names := changes.Names[:0]
+			for _, n := range changes.Names {
+				if n != "gpuLayers" {
+					names = append(names, n)
+				}
+			}
+			changes.Names = names
+			gpuLayersEffectiveOther = true
+			if w != nil {
+				w.Header().Set("X-LB-Owner-Shape",
+					fmt.Sprintf("gpu_layers_requested_%d_effective_%d", *fields.GPULayers, cur.GPULayers))
+			}
+			logger.Get().Infow("R910: gpu_layers owner request already applied differently by worker — skipping repeated reload",
+				"backend", backendID, "model", modelName,
+				"requested_gpu_layers", *fields.GPULayers, "effective_gpu_layers", cur.GPULayers)
+		}
+	}
 	if changes.empty() {
 		setModelRequestDiagOwnerR910(r.Context(), owner)
-		setModelRequestDiagDecisionR910(r.Context(), "owner_shape_unchanged")
+		if gpuLayersEffectiveOther {
+			setModelRequestDiagDecisionR910(r.Context(), "owner_shape_gpu_layers_effective_other")
+		} else {
+			setModelRequestDiagDecisionR910(r.Context(), "owner_shape_unchanged")
+		}
 		return false
 	}
 	streams, active := p.ownerShapeBusyR910(backendID, modelName, owner.ChatKey, currentSessionID)
@@ -353,9 +395,27 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 		return true
 	}
 	// Успех: фиксируем факт в ownership и обновляем кэш модели, чтобы
-	// следующий запрос не вызвал ту же перезагрузку повторно.
-	p.noteOwnerShapeAppliedR910(backendID, modelName, owner.ChatKey, changes.Names)
+	// следующий запрос не вызвал ту же перезагрузку повторно. Для gpu_layers
+	// запоминаем именно запрошенное значение: воркер мог снизить фактическое,
+	// и сравнение с фактическим иначе дало бы вечный reload.
+	var gpuLayersToNote, gpuLayersEffectiveToNote *int
+	if _, ok := changes.Fields["gpuLayers"]; ok {
+		gpuLayersToNote = fields.GPULayers
+	}
 	p.updateOwnerShapeMetricsR910(backendID, modelName, respBody)
+	if gpuLayersToNote != nil {
+		// Фактическое значение — то, что воркер реально оставил (он мог снизить
+		// его по памяти). Runtime config авторитетнее кэша ответа reload.
+		if after, err := p.currentOwnerShapeR910(backendID, modelName); err == nil {
+			v := after.GPULayers
+			gpuLayersEffectiveToNote = &v
+		} else if loaded, ok := p.loadedLlamaCppModelR910(backendID, modelName); ok {
+			v := loaded.NumGPULayers
+			gpuLayersEffectiveToNote = &v
+		}
+	}
+	p.noteOwnerShapeAppliedR910(backendID, modelName, owner.ChatKey, changes.Names,
+		gpuLayersToNote, gpuLayersEffectiveToNote)
 	logger.Get().Infow("R910: owner shape parameters applied",
 		"backend", backendID, "model", modelName, "params", changes.Names)
 	setModelRequestDiagOwnerR910(r.Context(), owner)
@@ -436,7 +496,7 @@ func (p *Proxy) updateOwnerShapeMetricsR910(backendID, modelName string, body []
 	}
 }
 
-func (p *Proxy) noteOwnerShapeAppliedR910(backendID, modelName, chatKey string, names []string) {
+func (p *Proxy) noteOwnerShapeAppliedR910(backendID, modelName, chatKey string, names []string, gpuLayers *int, gpuLayersEffective *int) {
 	if p == nil || backendID == "" || modelName == "" {
 		return
 	}
@@ -450,6 +510,14 @@ func (p *Proxy) noteOwnerShapeAppliedR910(backendID, modelName, chatKey string, 
 	}
 	rec.ShapeChangedAt = now
 	rec.ShapeParams = append(rec.ShapeParams[:0], names...)
+	if gpuLayers != nil {
+		v := *gpuLayers
+		rec.ShapeGpuLayers = &v
+	}
+	if gpuLayersEffective != nil {
+		v := *gpuLayersEffective
+		rec.ShapeGpuLayersEffective = &v
+	}
 	rec.LastSeenAt = now
 	rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 	p.modelOwners[key] = rec

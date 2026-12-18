@@ -242,15 +242,16 @@
     {
       "id": "owner-shape",
       "stage": "ownership",
-      "title": "Владелец меняет batch/KV/flash/mmap/advanced",
+      "title": "Владелец меняет batch/KV/flash/mmap/advanced и gpu_layers",
       "detail": [
-        "applyOwnerShapeParamsR910 вызывается после preflight и применяет только отличия batch_size, kv_cache_type, flash_attn, use_mmap, advanced.",
-        "Текущие значения читаются из runtime config воркера (batch/KV/flash/mmap/batched/окно) и /api/models (advanced); равные поля не перезагружают модель.",
+        "applyOwnerShapeParamsR910 вызывается после preflight и применяет только отличия batch_size, kv_cache_type, flash_attn, use_mmap, gpu_layers, advanced.",
+        "Текущие значения читаются из runtime config воркера (batch/KV/flash/mmap/batched/окно/gpu_layers) и /api/models (advanced); равные поля не перезагружают модель.",
         "Изменение разрешено только владельцу и только при отсутствии чужих активных сессий/стримов; иначе возвращается структурированный 409 owner_shape_busy с blocking[] и preferred.",
-        "Reload идёт синхронно (wait=true), сохраняет enableBatchedParallel и не трогает parallel/num_ctx/gpu_layers; после успеха обновляются кэш модели и shapeChangedAt/shapeParams владельца.",
+        "Reload идёт синхронно (wait=true), сохраняет enableBatchedParallel и не трогает parallel/num_ctx; после успеха обновляются кэш модели и shapeChangedAt/shapeParams/shapeGpuLayers/shapeGpuLayersEffective владельца.",
+        "gpu_layers принимается только неотрицательным числом; воркер может снизить фактическое значение, повтор того же запроса при том же фактическом отличии тогда пропускается (X-LB-Owner-Shape) без reload-цикла.",
         "Если runtime config недоступен, изменение пропускается (лог + X-LB-Owner-Shape), inference-запрос продолжается."
       ],
-      "outputs": ["owner_shape_busy 409", "batchSize/kvCacheType/flashAttn/useMmap/advanced", "shapeChangedAt", "shapeParams"],
+      "outputs": ["owner_shape_busy 409", "batchSize/kvCacheType/flashAttn/useMmap/gpuLayers/advanced", "shapeChangedAt", "shapeParams", "shapeGpuLayers", "shapeGpuLayersEffective"],
       "code": [
         "internal/balancer/owner_shape_params.go: applyOwnerShapeParamsR910",
         "internal/balancer/owner_shape_params.go: ownerShapeChangesR910",
@@ -404,10 +405,10 @@
       "title": "model_ownership: кто владеет копией и до когда",
       "detail": [
         "/api/v1/diag/summary отдаёт model_ownership — стабильно отсортированный список записей backend|model.",
-        "Поля: backendId, model, chatId, chatKey, chatSource, clientKey, clientSource, since, lastSeenAt, leaseUntil, reasoningOverride, reasoningSource, reasoningUpdatedAt, shapeChangedAt, shapeParams.",
+        "Поля: backendId, model, chatId, chatKey, chatSource, clientKey, clientSource, since, lastSeenAt, leaseUntil, reasoningOverride, reasoningSource, reasoningUpdatedAt, shapeChangedAt, shapeParams, shapeGpuLayers, shapeGpuLayersEffective.",
         "Записи живут в памяти и не переживают рестарт; успешная выгрузка (ручная или idle-reclaim) снимает запись. Claim до асинхронной загрузки может остаться после её провала."
       ],
-      "outputs": ["model_ownership", "leaseUntil", "reasoningOverride", "shapeChangedAt", "shapeParams"],
+      "outputs": ["model_ownership", "leaseUntil", "reasoningOverride", "shapeChangedAt", "shapeParams", "shapeGpuLayers", "shapeGpuLayersEffective"],
       "code": [
         "internal/balancer/model_ownership.go: ModelOwnershipsR910",
         "internal/balancer/model_ownership.go: modelOwnershipR910"
@@ -460,7 +461,7 @@
       "stage": "diag",
       "title": "Границы этапа: что пока не сделано",
       "detail": [
-        "Владелец не меняет num_ctx/parallel/gpu_layers через owner-shape и не умеет уменьшать окно; рост окна — preflight/R385, параллель — оператор. Non-owner window preflight больше не reload-ит чужую копию: primary — новая копия или 503, legacy/reactive — конфликт.",
+        "Владелец не меняет num_ctx/parallel через owner-shape и не умеет уменьшать окно; рост окна — preflight/R385, параллель — оператор. gpu_layers — только явным неотрицательным числом (-1/-2 остаются preflight/R900). Non-owner window preflight больше не reload-ит чужую копию: primary — новая копия или 503, legacy/reactive — конфликт.",
         "Shape-изменение идёт через обычный inference-запрос, без отдельного API; для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
         "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию и общего API смены shape нет. Записи владения не персистентны."
       ],

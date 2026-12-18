@@ -231,14 +231,14 @@ JSON-объект, остальные поля и типы сохраняютс�
 
 ### 5.5. Shape-параметры владельца через reload
 
-**Случай карты: «Владелец меняет batch/KV/flash/mmap/advanced» (`owner-shape`).**
+**Случай карты: «Владелец меняет batch/KV/flash/mmap/advanced и gpu_layers» (`owner-shape`).**
 
 `applyOwnerShapeParamsR910` вызывается после preflight и применяет только
-различия по полям `batch_size`, `kv_cache_type`, `flash_attn`, `use_mmap` и
-`advanced`. Значения берутся из `ExtractRequestLoadParams` (Ollama `options.*`
-или OpenAI-корень). Текущее состояние читается из
-`GET /api/v1/cppworker/config/runtime` (batch/KV/flash/mmap/batched/окно), а
-`advanced` — из метрик `/api/models` (поллер сохраняет его с R910).
+различия по полям `batch_size`, `kv_cache_type`, `flash_attn`, `use_mmap`,
+`gpu_layers` и `advanced`. Значения берутся из `ExtractRequestLoadParams` (Ollama
+`options.*` или OpenAI-корень). Текущее состояние читается из
+`GET /api/v1/cppworker/config/runtime` (batch/KV/flash/mmap/batched/окно/
+gpu_layers), а `advanced` — из метрик `/api/models` (поллер сохраняет его с R910).
 
 - Менять может только чат, чей `ChatKey` совпадает с владельцем backend+model.
   Явные shape-поля не-владельца игнорируются, его запрос идёт как раньше.
@@ -248,11 +248,20 @@ JSON-объект, остальные поля и типы сохраняютс�
   (`active_streams`, `other_active_sessions`, preferred=0) и списком сессий.
 - Набор изменений минимален: равные поля не отправляются. В тело reload
   уходит `name`, `force=true`, изменённые поля и сохранённый
-  `enableBatchedParallel`; `parallel`, `num_ctx` и `gpu_layers` не уходят.
-  `advanced` склеивается с текущим (меняются только присланные поля).
+  `enableBatchedParallel`; `parallel` и `num_ctx` не уходят. `gpu_layers`
+  принимается только явным неотрицательным числом (`-1`/`-2` — «все слои»/
+  «auto» — не сравниваются с фактическим числом и не отправляются). `advanced`
+  склеивается с текущим (меняются только присланные поля).
+- Для `gpu_layers` воркер вправе снизить запрошенное значение по памяти. Тогда
+  владелец хранит последнее **запрошенное** число (`shapeGpuLayers`) и фактическое
+  после reload (`shapeGpuLayersEffective`), а повтор того же значения при
+  неизменном фактическом отличии пропускается с заголовком
+  `X-LB-Owner-Shape: gpu_layers_requested_<N>_effective_<M>`: это защищает от
+  reload-цикла. Другое запрошенное значение снова применяется.
 - Reload синхронный: `POST /api/models/reload?wait=true&waitTimeoutSec=300`.
   После успеха кэш модели обновляется из ответа (`updateOwnerShapeMetricsR910`),
-  а в записи владения фиксируются `shapeChangedAt` и `shapeParams`. Ошибка
+  а в записи владения фиксируются `shapeChangedAt`, `shapeParams` и (для GPU)
+  `shapeGpuLayers`/`shapeGpuLayersEffective`. Ошибка
   воркера возвращает структурированный отказ с `blocking[]` и `preferred`; 202
   означает «перезагрузка ещё идёт» (503 + Retry-After). Если текущие параметры
   прочитать нельзя (нет runtime config), изменение пропускается с логом и
@@ -397,7 +406,7 @@ owner-аренды: копия, чей `LeaseUntil` ещё в будущем, н
 список записей `backend|model`: `backendId`, `model`, `chatId`, `chatKey`,
 `chatSource`, `clientKey`, `clientSource`, `since`, `lastSeenAt`, `leaseUntil`,
 `reasoningOverride`, `reasoningSource`, `reasoningUpdatedAt`, `shapeChangedAt`,
-`shapeParams`. Успешная выгрузка (ручная или idle-reclaim) снимает запись; claim
+`shapeParams`, `shapeGpuLayers`, `shapeGpuLayersEffective`. Успешная выгрузка (ручная или idle-reclaim) снимает запись; claim
 до асинхронной загрузки может остаться после её провала. Записи живут в памяти и
 не переживают рестарт; потребитель обязан сверять их с фактически загруженной
 моделью.
@@ -433,9 +442,11 @@ identity чата сохраняется позже. Это идентифика
 
 **Случай карты: «Границы этапа: что пока не сделано» (`limits`).**
 
-- Владелец не меняет `num_ctx`, `parallel` и `gpu_layers` через owner-shape и не
-  умеет уменьшать окно: рост окна идёт штатным preflight/R385, параллельность —
-  оператор. Non-owner window preflight больше не перезагружает чужую копию:
+- Владелец не меняет `num_ctx` и `parallel` через owner-shape и не умеет
+  уменьшать окно: рост окна идёт штатным preflight/R385, параллельность —
+  оператор. `gpu_layers` меняется только явным неотрицательным числом; `-1`/`-2`
+  (все слои/auto) остаются за preflight/R900/оператором. Non-owner window
+  preflight больше не перезагружает чужую копию:
   primary-путь поднимает новую копию или возвращает структурированный 503,
   legacy/reactive возвращают структурированный конфликт. Автоматического
   подбора параметров под конкретную свободную копию по-прежнему нет.

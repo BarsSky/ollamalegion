@@ -233,14 +233,14 @@ the first request.
 
 ### 5.5. Owner shape parameters through reload
 
-**Map case: "The owner changes batch/KV/flash/mmap/advanced" (`owner-shape`).**
+**Map case: "The owner changes batch/KV/flash/mmap/advanced and gpu_layers" (`owner-shape`).**
 
 `applyOwnerShapeParamsR910` runs after preflight and applies only differences in
-`batch_size`, `kv_cache_type`, `flash_attn`, `use_mmap` and `advanced`. Values come
-from `ExtractRequestLoadParams` (Ollama `options.*` or the OpenAI root). Current
-state is read from `GET /api/v1/cppworker/config/runtime` (batch/KV/flash/mmap/
-batched/window), while `advanced` comes from `/api/models` metrics (the poller
-preserves it since R910).
+`batch_size`, `kv_cache_type`, `flash_attn`, `use_mmap`, `gpu_layers` and
+`advanced`. Values come from `ExtractRequestLoadParams` (Ollama `options.*` or the
+OpenAI root). Current state is read from `GET /api/v1/cppworker/config/runtime`
+(batch/KV/flash/mmap/batched/window/gpu_layers), while `advanced` comes from
+`/api/models` metrics (the poller preserves it since R910).
 
 - Only the chat whose `ChatKey` matches the backend+model owner may change fields.
   Explicit shape fields from a non-owner are ignored and its request runs as before.
@@ -250,12 +250,20 @@ preserves it since R910).
   (`active_streams`, `other_active_sessions`, preferred=0) and the session list.
 - The change set is minimal: equal fields are not sent. The reload body carries
   `name`, `force=true`, changed fields and the preserved `enableBatchedParallel`;
-  `parallel`, `num_ctx` and `gpu_layers` are not sent. `advanced` is merged with the
-  current value (only supplied fields change).
+  `parallel` and `num_ctx` are not sent. `gpu_layers` is accepted only as an
+  explicit non-negative number (`-1`/`-2` mean "all layers"/"auto" and are not
+  compared with the actual count or sent). `advanced` is merged with the current
+  value (only supplied fields change).
+- For `gpu_layers` the worker may reduce the requested value because of memory.
+  The owner record then keeps the last **requested** value (`shapeGpuLayers`) and
+  the actual value after reload (`shapeGpuLayersEffective`), and repeating that
+  same value while the actual stays at that effective difference is skipped with header
+  `X-LB-Owner-Shape: gpu_layers_requested_<N>_effective_<M>` to avoid a reload loop.
+  A different requested value is applied again.
 - Reload is synchronous: `POST /api/models/reload?wait=true&waitTimeoutSec=300`.
   On success the model cache is refreshed from the response
   (`updateOwnerShapeMetricsR910`) and the ownership record gets `shapeChangedAt` and
-  `shapeParams`. A worker error returns a structured refusal with `blocking[]` and
+  `shapeParams` and (for GPU) `shapeGpuLayers`/`shapeGpuLayersEffective`. A worker error returns a structured refusal with `blocking[]` and
   `preferred`; 202 means "reload is still running" (503 + Retry-After). If current
   parameters cannot be read (no runtime config), the change is skipped with a log
   entry and `X-LB-Owner-Shape: ignored_current_unavailable`, and the inference
@@ -398,7 +406,7 @@ Message text is not stored.
 `backend|model` records: `backendId`, `model`, `chatId`, `chatKey`, `chatSource`,
 `clientKey`, `clientSource`, `since`, `lastSeenAt`, `leaseUntil`,
 `reasoningOverride`, `reasoningSource`, `reasoningUpdatedAt`, `shapeChangedAt`,
-`shapeParams`. A successful unload (manual or idle reclaim) removes the record; a
+`shapeParams`, `shapeGpuLayers`, `shapeGpuLayersEffective`. A successful unload (manual or idle reclaim) removes the record; a
 claim made before an asynchronous load may remain after its failure. Records live
 in memory and do not survive a restart; the consumer must compare them with the
 actually loaded model.
@@ -434,9 +442,11 @@ remains `backend`.
 
 **Map case: "Stage boundaries: what is not done yet" (`limits`).**
 
-- The owner cannot change `num_ctx`, `parallel` or `gpu_layers` through owner-shape
-  and cannot shrink the window: window growth still goes through regular
-  preflight/R385, parallelism is operator-managed. Non-owner window preflight no
+- The owner cannot change `num_ctx` or `parallel` through owner-shape and cannot
+  shrink the window: window growth still goes through regular preflight/R385,
+  parallelism is operator-managed. `gpu_layers` changes only with an explicit
+  non-negative number; `-1`/`-2` (all layers/auto) stay with
+  preflight/R900/operator. Non-owner window preflight no
   longer reloads another chat's copy: the primary path starts a new copy or returns
   a structured 503, and the legacy/reactive paths return a structured conflict.
   Automatic parameter selection for a particular free-slot copy still does not

@@ -17,14 +17,18 @@ import (
 
 // ownerShapeServerR910 — минимальный cppworker с runtime config и reload.
 type ownerShapeServerR910 struct {
-	mu       sync.Mutex
-	batch    int
-	kv       string
-	flash    int
-	mmap     bool
-	batched  bool
-	parallel int
-	perSeq   int
+	mu        sync.Mutex
+	batch     int
+	kv        string
+	flash     int
+	mmap      bool
+	batched   bool
+	parallel  int
+	perSeq    int
+	gpuLayers int
+	// gpuCap — если >0, воркер «снижает» запрошенные gpu_layers до этого
+	// значения (как адаптивный loader по памяти). 0 = применить как есть.
+	gpuCap   int
 	advanced *types.LlamaAdvanced
 	reloads  int
 	lastBody map[string]interface{}
@@ -33,7 +37,8 @@ type ownerShapeServerR910 struct {
 func newOwnerShapeServerR910() *ownerShapeServerR910 {
 	return &ownerShapeServerR910{
 		batch: 512, kv: "q8_0", flash: -1, mmap: true, batched: true, parallel: 2, perSeq: 32768,
-		advanced: &types.LlamaAdvanced{NUbatch: ownerIntPtrR910(512)},
+		gpuLayers: 8,
+		advanced:  &types.LlamaAdvanced{NUbatch: ownerIntPtrR910(512)},
 	}
 }
 
@@ -50,7 +55,7 @@ func (s *ownerShapeServerR910) ServeHTTP(w http.ResponseWriter, r *http.Request)
 				"batch_size": s.batch, "kv_cache_type": s.kv,
 				"flash_attn_type": s.flash, "use_mmap": s.mmap,
 				"batched_parallel": s.batched, "parallel": s.parallel,
-				"context_per_seq": s.perSeq,
+				"context_per_seq": s.perSeq, "gpu_layers": s.gpuLayers,
 			}},
 		})
 	case "/api/models/reload":
@@ -72,6 +77,13 @@ func (s *ownerShapeServerR910) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		if v, ok := body["enableBatchedParallel"].(bool); ok {
 			s.batched = v
 		}
+		if v, ok := body["gpuLayers"].(float64); ok {
+			g := int(v)
+			if s.gpuCap > 0 && g > s.gpuCap {
+				g = s.gpuCap
+			}
+			s.gpuLayers = g
+		}
 		if v, ok := body["advanced"]; ok {
 			raw, _ := json.Marshal(v)
 			var adv types.LlamaAdvanced
@@ -88,7 +100,7 @@ func (s *ownerShapeServerR910) ServeHTTP(w http.ResponseWriter, r *http.Request)
 				"batchSize": s.batch, "kvCacheType": s.kv,
 				"flashAttnType": s.flash, "useMmap": s.mmap,
 				"parallel": s.parallel, "batchedParallel": s.batched,
-				"advanced": s.advanced, "gpuLayers": 10,
+				"advanced": s.advanced, "gpuLayers": s.gpuLayers,
 			},
 		}
 		s.mu.Unlock()
@@ -117,7 +129,8 @@ func newOwnerShapeProxyR910(t *testing.T, srv *httptest.Server) *Proxy {
 		LoadedModels: []types.LlamaCppModel{{
 			Name: "m", State: "loaded", BatchSize: 512, KvCacheType: "q8_0",
 			FlashAttnType: -1, UseMmap: true, ContextPerSeq: 32768, Parallel: 2,
-			Advanced: &types.LlamaAdvanced{NUbatch: ownerIntPtrR910(512)},
+			NumGPULayers: 8,
+			Advanced:     &types.LlamaAdvanced{NUbatch: ownerIntPtrR910(512)},
 		}},
 	}
 	return p
@@ -281,6 +294,76 @@ func TestR910_OwnerShapeNoOpWhenEqual(t *testing.T) {
 	state.mu.Unlock()
 	if reloads != 0 {
 		t.Fatalf("equal shape params reloaded: %d", reloads)
+	}
+}
+
+// TestR910_OwnerShapeGPULayersDoesNotLoopWhenWorkerReduces — владелец просит
+// 12 GPU-слоёв, воркер по памяти оставляет 10. Повтор того же запроса не
+// должен запускать reload снова и снова; новое значение всё ещё применяется.
+func TestR910_OwnerShapeGPULayersDoesNotLoopWhenWorkerReduces(t *testing.T) {
+	state := newOwnerShapeServerR910()
+	state.gpuLayers = 8
+	state.gpuCap = 10
+	srv := httptest.NewServer(state)
+	defer srv.Close()
+	p := newOwnerShapeProxyR910(t, srv)
+	const chatKey = "chat:owner-gpu"
+	p.claimModelOwnershipR910("b1", "m", ChatIdentityR910{ID: "chat-1", Key: chatKey, Source: "test"})
+
+	body := `{"model":"m","messages":[],"options":{"num_gpu":12}}`
+	r1 := ownerShapeRequestR910(t, chatKey, body, "s-owner")
+	w1 := httptest.NewRecorder()
+	if p.applyOwnerShapeParamsR910(w1, r1, "b1", "m", "s-owner", []byte(body)) {
+		t.Fatalf("gpu_layers change refused: %d %s", w1.Code, w1.Body.String())
+	}
+	state.mu.Lock()
+	reloads := state.reloads
+	actual := state.gpuLayers
+	last := state.lastBody
+	state.mu.Unlock()
+	if reloads != 1 || actual != 10 || last["gpuLayers"] != float64(12) {
+		t.Fatalf("first gpu_layers reload: reloads=%d actual=%d body=%v", reloads, actual, last)
+	}
+	rec, _ := p.ModelOwnershipR910("b1", "m")
+	if rec.ShapeGpuLayers == nil || *rec.ShapeGpuLayers != 12 {
+		t.Fatalf("requested gpu_layers not remembered: %+v", rec)
+	}
+	if rec.ShapeGpuLayersEffective == nil || *rec.ShapeGpuLayersEffective != 10 {
+		t.Fatalf("effective gpu_layers not remembered: %+v", rec)
+	}
+
+	// Воркер оставил 10, владелец снова просит 12 — reload запрещён.
+	r2 := ownerShapeRequestR910(t, chatKey, body, "s-owner")
+	w2 := httptest.NewRecorder()
+	if p.applyOwnerShapeParamsR910(w2, r2, "b1", "m", "s-owner", []byte(body)) {
+		t.Fatalf("repeated gpu_layers request refused: %d %s", w2.Code, w2.Body.String())
+	}
+	state.mu.Lock()
+	reloads = state.reloads
+	state.mu.Unlock()
+	if reloads != 1 {
+		t.Fatalf("repeated gpu_layers request caused reload loop: reloads=%d", reloads)
+	}
+	if got := w2.Header().Get("X-LB-Owner-Shape"); got != "gpu_layers_requested_12_effective_10" {
+		t.Fatalf("X-LB-Owner-Shape = %q", got)
+	}
+
+	// Модель перезагрузил кто-то другой (фактическое значение стало 6) —
+	// владелец снова может вернуть свои 12 слоёв: это не тот же дефект воркера.
+	state.mu.Lock()
+	state.gpuLayers = 6
+	state.mu.Unlock()
+	r3 := ownerShapeRequestR910(t, chatKey, body, "s-owner")
+	w3 := httptest.NewRecorder()
+	if p.applyOwnerShapeParamsR910(w3, r3, "b1", "m", "s-owner", []byte(body)) {
+		t.Fatalf("gpu_layers retry after external reload refused: %d %s", w3.Code, w3.Body.String())
+	}
+	state.mu.Lock()
+	reloads = state.reloads
+	actual = state.gpuLayers
+	state.mu.Unlock()
+	if reloads != 2 || actual != 10 {
+		t.Fatalf("retry after external reload did not reload: reloads=%d actual=%d", reloads, actual)
 	}
 }
 

@@ -235,6 +235,16 @@ check('UIState: черновик формы GGUF re-export сохраняетс�
         'gguf-reexport-draft.js обязан грузиться до gguf-reexport.js');
 });
 
+check('UIState: сортировка и фильтр Monitor сохраняются', () => {
+    const mb = read('webui/js/modules/monitor-backends.js');
+    assert.ok(mb.indexOf("'monitor.backendsSort'") > 0, 'нет ключа сортировки Monitor');
+    assert.ok(mb.indexOf("'monitor.backendsFilter'") > 0, 'нет ключа фильтра Monitor');
+    assert.ok(mb.indexOf('saveSortState()') > 0 && mb.indexOf('saveFilterState()') > 0,
+        'сортировка/фильтр Monitor не сохраняются');
+    const html = read('webui/monitor.html');
+    assert.ok(html.indexOf('js/modules/ui-state.js') > 0, 'monitor.html не подключает UIState');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

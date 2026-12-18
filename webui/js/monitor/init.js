@@ -416,6 +416,11 @@
   if (typeof window.renderBackendTypeSwitcher === 'function') {
     try { window.renderBackendTypeSwitcher(); } catch (e) { console.warn('[init] switcher:', e); }
   }
+  // R909: фильтр таблицы бэкендов (#backendFilter) ранее не был подключён вовсе;
+  // setupFilter восстанавливает значение из UIState и сохраняет ввод.
+  if (typeof MonitorBackends !== 'undefined' && typeof MonitorBackends.setupFilter === 'function') {
+    try { MonitorBackends.setupFilter('backendFilter'); } catch (e) { console.warn('[init] backend filter:', e); }
+  }
 
   MA.timerId = setInterval(window.fetchAllSafe, MA.refreshInterval);
   // A.2: отдельный sparkline-поллер (5s) — не нагружает основной 2s цикл UI.

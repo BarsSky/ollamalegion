@@ -63,9 +63,11 @@
   редактора image-профиля (`imageProfile.draft.*`), черновик формы
   image-бэкенда (`imageBackends.editorDraft.*`), черновик политики
   image-ресурсов (`imagePolicy.formDraft`), черновик формы Media
-  (`media.formDraft`) и черновик формы GGUF re-export
-  (`gguf.reexportDraft`, слой `gguf-reexport-draft.js`). Остались удаление
-  special snapshot/restore-модулей и legacy-заслонов, остальные
+  (`media.formDraft`), черновик формы GGUF re-export
+  (`gguf.reexportDraft`, слой `gguf-reexport-draft.js`), а также сортировка и
+  фильтр таблицы бэкендов Monitor (`monitor.backendsSort`,
+  `monitor.backendsFilter`; фильтр реально подключён в `init.js`). Остались
+  удаление special snapshot/restore-модулей и legacy-заслонов, остальные
   вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
@@ -83,7 +85,7 @@
   панели, включая `./tests` (R628-страж, R222-страж admin-кнопок).
 - `scripts/run-checks.ps1` — 6 Go-пакетов, 100 JS-наборов, CUDA-арки self-test,
   i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные.
-- `node scripts/run-webui-tests.js --quiet` — 214/214.
+- `node scripts/run-webui-tests.js --quiet` — 215/215.
 - `i18n-scan`: 469/471 (бюджет); `verify-doc-pairs` / `verify-docs-complete` —
   без новых проблем (известные baseline-долги отфильтрованы); assets,
   WebUI i18n keys, docs claims и IIFE-export guard — зелёные.

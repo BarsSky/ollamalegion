@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Monitor Backends Module
  * Backend table rendering with sorting and filtering
  * Used by: monitor.html
@@ -9,8 +9,47 @@ const MonitorBackends = (() => {
     'use strict';
 
     const MA = window.MonitorApp || {};
-    let currentSort = { column: 'id', asc: true };
-    let currentFilter = '';
+
+    // R909 follow-up: сортировка/фильтр таблицы бэкендов — UI-состояние.
+    // Ключи читаются/пишутся в общий sessionStorage UIState (Monitor — отдельная
+    // страница, но тот же origin и тот же префикс ollamalegion.ui.v1.).
+    function monitorUIState() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function readSortState() {
+        var ui = monitorUIState();
+        if (!ui || typeof ui.getJSON !== 'function') return null;
+        try {
+            var saved = ui.getJSON('monitor.backendsSort', null);
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+            if (typeof saved.column !== 'string' || typeof saved.asc !== 'boolean') return null;
+            return { column: saved.column, asc: saved.asc };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function saveSortState() {
+        var ui = monitorUIState();
+        if (!ui || typeof ui.setJSON !== 'function') return;
+        try { ui.setJSON('monitor.backendsSort', currentSort); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function readFilterState() {
+        var ui = monitorUIState();
+        if (!ui || typeof ui.getString !== 'function') return '';
+        try { return String(ui.getString('monitor.backendsFilter', '') || ''); } catch (e) { return ''; }
+    }
+
+    function saveFilterState() {
+        var ui = monitorUIState();
+        if (!ui || typeof ui.setString !== 'function') return;
+        try { ui.setString('monitor.backendsFilter', currentFilter); } catch (e) { /* ignore */ }
+    }
+
+    let currentSort = readSortState() || { column: 'id', asc: true };
+    let currentFilter = readFilterState();
 
     // ===== R185 (2026-10-20): «архитектура такого-то бэкенда не поддерживается» =====
     //
@@ -511,7 +550,9 @@ const MonitorBackends = (() => {
 
     // ===== Sorting =====
     function sort(backends, column, asc) {
+        var changed = currentSort.column !== column || currentSort.asc !== asc;
         currentSort = { column, asc };
+        if (changed) saveSortState();
         return [...backends].sort((a, b) => {
             let va, vb;
             switch (column) {
@@ -537,8 +578,11 @@ const MonitorBackends = (() => {
 
     // ===== Filtering =====
     function filter(backends, query) {
-        currentFilter = query.toLowerCase();
-        if (!currentFilter) return backends;
+        // Не мутируем currentFilter: это значение поля ввода и UIState. Для
+        // поиска достаточно локальной нормализованной копии, иначе введённый
+        // регистр терялся бы после первого же renderTable.
+        var q = String(query === null || query === undefined ? '' : query).toLowerCase();
+        if (!q) return backends;
         return backends.filter(b => {
             const id = (b.id || '').toLowerCase();
             const status = (b.status || '').toLowerCase();
@@ -548,7 +592,7 @@ const MonitorBackends = (() => {
                 ? b.image.models.map(function (im) { return im.name || ''; })
                 : [];
             const models = ((b.models && b.models.length ? b.models : imageNames) || []).join(' ').toLowerCase();
-            return id.includes(currentFilter) || status.includes(currentFilter) || models.includes(currentFilter);
+            return id.includes(q) || status.includes(q) || models.includes(q);
         });
     }
 
@@ -809,8 +853,12 @@ const MonitorBackends = (() => {
     function setupFilter(inputId) {
         const input = document.getElementById(inputId);
         if (!input) return;
+        // Восстановленный из UIState фильтр виден оператору сразу; до этого
+        // обработчик вообще не был подключён к #backendFilter.
+        input.value = currentFilter;
         input.addEventListener('input', (e) => {
             currentFilter = e.target.value;
+            saveFilterState();
             if (MA.lastData && MA.lastData.cluster && MA.lastData.cluster.backends) {
                 renderTable(MA.lastData.cluster.backends);
             }

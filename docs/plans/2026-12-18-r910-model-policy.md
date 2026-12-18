@@ -39,11 +39,13 @@
   `webui:r910.13` + `cppworker:gpu-r910.7`; Monitor/root открываются в Edge,
   shape-модалка содержит 6 полей, live-check `model-owners.json` на `r910.13`
   загружает и снимает владельца.
-- [ ] Локальный Docker Desktop после рестарта отдаёт direct-host порты
-  18079–18081/18092 как `connection closed` (WebUI `:18083` и reverse-proxy API
-  работают); устранить/подтвердить и повторить полный live-smoke (сейчас 7/11).
-- [ ] R909 UI: остальные GGUF detail panes, формы параметров модели, оставшиеся
-  вкладки/фильтры/черновики в UI-state, special snapshot/restore-модули,
+- [ ] Локальный Docker Desktop после рестарта: direct-host порты 18079–18081
+  работают, `:18092` (cppworker) пока отдаёт `empty reply`; WebUI `:18083` и
+  reverse-proxy API работают. Устранить/подтвердить и повторить полный
+  live-smoke.
+- [ ] R909 UI: начато — вкладка Image-моделей и HF-поиск переведены в UIState
+  (`d1a70e0e`). Остались keyed GGUF detail panes, формы параметров модели,
+  остальные вкладки/фильтры/черновики, special snapshot/restore-модули и
   legacy-заслоны.
 - [ ] Оставшиеся модель-зависимые env-дефолты auto-load: вынести во встроенные
   значения/профили с тестами; hardware/runtime env оставить и документировать

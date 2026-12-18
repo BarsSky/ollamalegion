@@ -283,13 +283,14 @@ function read(rel) {
         assert.ok(index.indexOf('initWsInvalidation()') > 0, 'WS invalidation init not called');
     });
 
-    check('GGUF detail shell is a persistent keyed island (About, Downloads, HF, Re-export, Models, Loaded)', function () {
+    check('GGUF detail shell is a persistent keyed island (About, Downloads, HF, Re-export, Models, Loaded, Settings)', function () {
         const renderer = read('webui/js/modules/gguf-renderer-detail-render.js');
         assert.ok(renderer.indexOf('renderAboutSections') > 0, 'About sections not split');
         assert.ok(renderer.indexOf('renderDownloadsSections') > 0, 'Downloads sections not split');
         assert.ok(renderer.indexOf('renderHuggingFaceModernData') > 0, 'HF modern payload missing');
         assert.ok(renderer.indexOf('renderModelsModernData') > 0, 'Models modern payload missing');
         assert.ok(renderer.indexOf('renderLoadedModernData') > 0, 'Loaded modern payload missing');
+        assert.ok(renderer.indexOf("pane: 'settings'") > 0, 'Settings modern payload missing');
         assert.ok(renderer.indexOf("pane: 'reexport'") > 0, 'Re-export modern payload missing');
         assert.ok(renderer.indexOf('M.renderDetailModernData = renderDetailModernData') > 0,
             'modern detail data dispatch is not exported');
@@ -301,6 +302,7 @@ function read(rel) {
         assert.ok(page.indexOf('syncLiveModelParams') > 0, 'live model-params sync missing');
         assert.ok(page.indexOf('gguf-local-card') > 0, 'keyed model card missing');
         assert.ok(page.indexOf('gguf-loaded-model-item') > 0, 'keyed loaded model card missing');
+        assert.ok(page.indexOf('afterModernSettingsMountR910') > 0, 'settings post-mount hook missing');
         assert.ok(page.indexOf('gguf.modelCardsOpen') > 0, 'model details open-state key missing');
         assert.ok(page.indexOf('id="ggufDetailContent"') > 0, 'stable detail content id missing');
         assert.ok(read('webui/src/modern/stores/gguf-detail-store.js').indexOf('createGgufDetailStore') > 0,
@@ -316,9 +318,13 @@ function read(rel) {
             'pane switch does not unmount the keyed detail shell');
         assert.ok(refresh.indexOf("st.detailPane === 'reexport'") > 0,
             'Re-export module mount is not wired into the modern shell');
+        assert.ok(refresh.indexOf('afterModernSettingsMountR910') > 0,
+            'settings post-mount loader missing');
         const detail = read('webui/js/modules/gguf-renderer-detail.js');
         assert.ok(detail.indexOf("closest('#ggufRefreshDetail')") > 0,
             'detail refresh button must use the delegated click handler');
+        assert.ok(detail.indexOf('window.ModernUI && window.ModernUI.ggufDetail') > 0,
+            'settings tab still starts legacy loaders beside the modern shell');
         const bundle = read('webui/js/modules/modern-ui.js');
         assert.ok(bundle.indexOf('ggufDetail') > 0 && bundle.indexOf('data-gguf-detail-key') > 0,
             'modern-ui bundle was not rebuilt with the detail shell');
@@ -326,6 +332,8 @@ function read(rel) {
             'modern-ui bundle lacks keyed Models cards/editor hosts');
         assert.ok(bundle.indexOf('gguf-loaded-model-item') > 0 && bundle.indexOf('data-mp-block') > 0,
             'modern-ui bundle lacks keyed Loaded cards or live params sync');
+        assert.ok(bundle.indexOf('afterModernSettingsMountR910') > 0,
+            'modern-ui bundle lacks settings post-mount hook');
     });
 
     check('index.html loads the bundled modern runtime', function () {

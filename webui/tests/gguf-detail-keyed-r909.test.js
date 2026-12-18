@@ -66,6 +66,13 @@ const loadedData = {
     emptyHtml: '',
     cards: [{ key: 'm|h', name: 'm', bodyHtml: 'BODY', summaryHtml: 'SUM', editorHtml: 'EDITOR' }],
 };
+const settingsData = {
+    pane: 'settings',
+    backendId: 'cppworker-gpu',
+    headerHtml: '<div class="gguf-detail-header">H</div>',
+    tabsHtml: '<div class="gguf-detail-tabs">T</div>',
+    settingsHtml: '<div class="gguf-settings-form">SETTINGS</div>',
+};
 
 M.state = { detailPane: 'about', detailLoading: false, detailError: null };
 M.renderDetailPanel = function () {
@@ -81,6 +88,7 @@ M.renderDetailModernData = function () {
     if (M.state.detailPane === 'downloads') return downloadsData;
     if (M.state.detailPane === 'models') return modelsData;
     if (M.state.detailPane === 'loaded') return loadedData;
+    if (M.state.detailPane === 'settings') return settingsData;
     return null;
 };
 
@@ -136,8 +144,16 @@ assert.ok(mounted && mounted.data.pane === 'loaded', 'Loaded data did not reach 
 assert.strictEqual(mounted.data.cards.length, 1, 'Loaded keyed cards missing');
 assert.strictEqual(calls.legacyPanel, 0, 'Loaded pane rebuilt by legacy renderer');
 
-// Switching to an unmigrated pane unmounts before the legacy renderer takes over.
+// Settings uses the keyed shell too; its post-mount loader is separate.
 M.state.detailPane = 'settings';
+M.refreshDetailPanel();
+assert.strictEqual(calls.mount, 6, 'Settings pane did not mount through the detail shell');
+assert.ok(mounted && mounted.data.pane === 'settings', 'Settings data did not reach the shell');
+assert.ok(mounted.data.settingsHtml.indexOf('gguf-settings-form') !== -1, 'Settings HTML missing');
+assert.strictEqual(calls.legacyPanel, 0, 'Settings pane rebuilt by legacy renderer');
+
+// Fallback (no modern payload, e.g. unknown pane/loading) unmounts before legacy.
+M.state.detailPane = 'legacy_test';
 M.refreshDetailPanel();
 assert.strictEqual(calls.unmount, 1, 'detail shell was not unmounted before legacy rebuild');
 assert.strictEqual(calls.legacyPanel, 1, 'legacy panel was not rendered after leaving keyed panes');
@@ -147,7 +163,7 @@ assert.ok(panel.innerHTML.indexOf('legacy-panel') !== -1, 'legacy markup missing
 // Coming back to About remounts the persistent shell.
 M.state.detailPane = 'about';
 M.refreshDetailPanel();
-assert.strictEqual(calls.mount, 6, 'About shell not remounted on return');
+assert.strictEqual(calls.mount, 7, 'About shell not remounted on return');
 assert.ok(mounted && mounted.data.pane === 'about', 'About shell missing after return');
 
 // Loading/error states are legacy states: the shell must step aside.
@@ -156,5 +172,23 @@ M.refreshDetailPanel();
 assert.strictEqual(calls.unmount, 2, 'detail shell not unmounted for loading state');
 assert.strictEqual(calls.legacyPanel, 2, 'loading state not rendered by legacy path');
 M.state.detailLoading = false;
+
+// Settings post-mount loader runs once per fresh #ggufBackendOptionsContainer.
+let settingsOptionsLoads = 0;
+let settingsProfileLoads = 0;
+M.loadAndRenderBackendOptions = function () { settingsOptionsLoads++; return Promise.resolve(); };
+M.mountProfilesInSettings = function () { settingsProfileLoads++; };
+M.state.detailPane = 'settings';
+const settingsHost = document.getElementById('ggufBackendOptionsContainer');
+M.afterModernSettingsMountR910();
+assert.strictEqual(settingsOptionsLoads, 1, 'settings backend-options loader not started');
+assert.strictEqual(settingsProfileLoads, 1, 'settings profiles loader not started');
+M.afterModernSettingsMountR910();
+assert.strictEqual(settingsOptionsLoads, 1, 'settings options loader duplicated on same DOM');
+assert.strictEqual(settingsProfileLoads, 1, 'settings profiles loader duplicated on same DOM');
+delete settingsHost.dataset.ggufSettingsHooked;
+M.afterModernSettingsMountR910();
+assert.strictEqual(settingsOptionsLoads, 2, 'settings options loader did not run for a fresh DOM');
+assert.strictEqual(settingsProfileLoads, 2, 'settings profiles loader did not run for a fresh DOM');
 
 console.log('gguf detail keyed shell: OK');

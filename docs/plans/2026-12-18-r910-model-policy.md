@@ -48,11 +48,11 @@
   (`d1a70e0e`), HF-фильтр задачи — `caef02c9`; секции «Настроек» и свёрнутые
   блоки диагностики — `d00376ef`. GGUF detail shell (`gguf-detail-shell.jsx` +
   `gguf-detail-store.js`) постоянно владеет панелью; перенесены About,
-  Downloads, HF, Re-export, Models и Loaded (keyed-карточки; live-блоки
-  параметров обновляются без подмены input-узлов), refresh-кнопка
-  делегирована; остались GGUF pane `settings` (legacy-контролы вокруг
-  keyed-формы), остальные вкладки/фильтры/черновики, special
-  snapshot/restore-модули и legacy-заслоны.
+  Downloads, HF, Re-export, Models, Loaded и Settings (keyed-карточки; live-
+  блоки параметров обновляются без подмены input-узлов; settings-загрузчики
+  стартуют один раз на новый DOM), refresh-кнопка делегирована; остались
+  удаление special snapshot/restore-модулей и legacy-заслонов, остальные
+  вкладки/фильтры/черновики и финальные ворота.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload

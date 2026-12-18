@@ -147,12 +147,14 @@ remaining pages where the complaint reproduces literally.
   are keyed `results/files` sections), `reexport` (keyed `#ggufReexportHost` for
   the optional re-export module), `models` (keyed disk-model cards with a stable
   model-params host; typed values survive auto-refresh and the open editors
-  persist in `gguf.modelCardsOpen`) and `loaded` (keyed loaded-model cards; the
-  read-only active-values blocks and hints refresh without replacing input
-  nodes). Auto-refresh updates only changed sections, chrome is re-rendered inside
-  the island, and switching to an unmigrated pane unmounts the shell before the
-  legacy renderer takes over. The backend refresh button uses delegated click
-  handling so it survives header rebuilds.
+  persist in `gguf.modelCardsOpen`), `loaded` (keyed loaded-model cards; the
+  read-only active-values blocks and hints refresh without replacing input nodes)
+  and `settings` (keyed pane skeleton; backend-options form and profiles initialize
+  once per fresh DOM through `afterModernSettingsMountR910`). Auto-refresh updates
+  only changed sections and chrome is re-rendered inside the island. On legacy
+  states (loading/error/unknown pane) the shell unmounts before the legacy
+  renderer takes over. The backend refresh button uses delegated click handling
+  so it survives header rebuilds.
 - Per-model profile cards are keyed by model name via
   `cpp-profiles-list.jsx` + `cpp-profiles-store.js`; CppWorkerParams keeps
   ownership of data/actions and uses a delegated click handler over the list.
@@ -162,10 +164,10 @@ remaining pages where the complaint reproduces literally.
 - The backend-limits table (`#backendLimitsBody`) is keyed by backend id via
   `backend-limits-rows.jsx` + `backend-limits-store.js`; local input edits
   survive settings refreshes and no longer depend on `RefreshGuard` in modern
-  mode. Remaining: the GGUF `settings` pane (legacy controls around the already
-  keyed form), removal of the special snapshot/restore modules after moving the
-  remaining forms to the common keyed renderer/UI-state store, and removal of
-  legacy guards outside ModernUI.
+  mode. All GGUF detail panes (`about/models/loaded/downloads/hf/settings/
+  reexport`) now belong to the keyed shell. Remaining: removal of the special
+  snapshot/restore modules and legacy guards still needed by the no-ModernUI
+  fallback and settings-loader bookkeeping.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.

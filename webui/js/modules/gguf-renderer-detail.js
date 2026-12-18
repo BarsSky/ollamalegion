@@ -110,8 +110,13 @@
                     // не выполнялся → Settings tab показывал "Loading..." вечно.
                     // Fix: используем M.* namespace (работает всегда — функции
                     // появляются в M.* до того как пользователь кликнет на таб).
-                    if (typeof M.loadAndRenderBackendOptions === 'function') M.loadAndRenderBackendOptions();
-                    if (typeof M.mountProfilesInSettings === 'function') M.mountProfilesInSettings();
+                    // R909 follow-up: keyed settings pane initializes its loaders
+                    // through the shell effect after the DOM is committed. Running
+                    // them here too would duplicate every request/tab click.
+                    if (!(window.ModernUI && window.ModernUI.ggufDetail)) {
+                        if (typeof M.loadAndRenderBackendOptions === 'function') M.loadAndRenderBackendOptions();
+                        if (typeof M.mountProfilesInSettings === 'function') M.mountProfilesInSettings();
+                    }
                 }
             }
             return;

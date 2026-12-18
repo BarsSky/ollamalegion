@@ -1148,6 +1148,17 @@
                 }) : [],
             };
         }
+        if (state.detailPane === 'settings') {
+            const backend = M.currentBackend();
+            if (!backend) return null;
+            return {
+                pane: 'settings',
+                backendId: state.selectedBackendId || '',
+                headerHtml: renderDetailHeader(backend),
+                tabsHtml: renderDetailTabs(),
+                settingsHtml: renderSettingsPane(),
+            };
+        }
         return null;
     }
 

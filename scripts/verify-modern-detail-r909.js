@@ -133,6 +133,17 @@ window.__loaded2 = {
     editorHtml: '<div class="gguf-mp-editor" data-model="gemma"><div class="gguf-mp-block" data-mp-block="active">ACTIVE-2</div><div class="gguf-mp-block" data-mp-block="form"><input id="loadedMpTest" data-field="contextLength" value="2048"></div></div>'
   }]
 };
+window.__settings = {
+  pane: 'settings',
+  backendId: 'b1',
+  headerHtml: '<div class="gguf-detail-header">S</div>',
+  tabsHtml: '<div class="gguf-detail-tabs">TS</div>',
+  settingsHtml: '<div class="gguf-settings-form"><div id="ggufBackendOptionsContainer">OPTIONS</div></div>'
+};
+window.__settingsHookCalls = 0;
+window.GgufModule = {
+  afterModernSettingsMountR910: function () { window.__settingsHookCalls++; }
+};
 window.__clicks = 0;
 window.__searchClicks = 0;
 const panel = document.getElementById('ggufDetailPanel');
@@ -332,6 +343,19 @@ window.__hasApi = !!(window.ModernUI && window.ModernUI.ggufDetail);
         assert.strictEqual(loadedAfter.active, 'ACTIVE-2', 'loaded active block did not refresh');
         assert.strictEqual(loadedAfter.name, 'LOADED-2', 'loaded card body did not update');
         assert.strictEqual(loadedAfter.open, true, 'open loaded params details closed on store update');
+
+        await page.evaluate(function () { window.__mount(window.__settings); });
+        await page.waitForTimeout(80);
+        const settings = await page.evaluate(function () {
+            return {
+                form: !!document.querySelector('.gguf-settings-form'),
+                host: !!document.getElementById('ggufBackendOptionsContainer'),
+                hooks: window.__settingsHookCalls,
+            };
+        });
+        assert.strictEqual(settings.form, true, 'settings pane was not rendered by the shell');
+        assert.strictEqual(settings.host, true, 'settings backend-options host missing');
+        assert.ok(settings.hooks >= 1, 'settings post-mount hook was not called');
 
         assert.strictEqual(await page.evaluate(function () { return window.__unmount(); }), true,
             'unmount returned false');

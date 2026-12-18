@@ -222,7 +222,17 @@ function KeyedBlock({ section, attribute }) {
 
 export default function GgufDetailShell({ store }) {
     const data = useStoreState(store);
+    useEffect(function () {
+        if (!data || data.pane !== 'settings') return;
+        try {
+            const M = typeof window !== 'undefined' ? window.GgufModule : null;
+            if (M && typeof M.afterModernSettingsMountR910 === 'function') {
+                M.afterModernSettingsMountR910();
+            }
+        } catch (e) { /* settings init is best-effort; legacy loaders stay usable */ }
+    }, [data]);
     if (!data) return null;
+    const settingsPane = data.pane === 'settings';
     const about = data.pane === 'about' && data.about ? data.about : null;
     const modelsPane = data.pane === 'models';
     const modelCards = modelsPane && Array.isArray(data.cards) ? data.cards : null;
@@ -264,7 +274,13 @@ export default function GgufDetailShell({ store }) {
                         </div>
                     </div>
                 ) : null}
-                {modelCards ? (
+                {settingsPane ? (
+                    <div
+                        key="settings"
+                        data-gguf-detail-key="settings"
+                        dangerouslySetInnerHTML={{ __html: data.settingsHtml || '' }}
+                    />
+                ) : modelCards ? (
                     <Fragment>
                         {emptyHtml ? (
                             <div

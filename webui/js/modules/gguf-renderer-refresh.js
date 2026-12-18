@@ -1178,6 +1178,40 @@ M.refreshActiveQueriesPolling = function() {
         }
     }
 
+    /**
+     * R909 follow-up: settings pane в keyed shell. В отличие от legacy-пути,
+     * здесь нет полной пересборки DOM, поэтому один раз на новый
+     * #ggufBackendOptionsContainer запускаем штатные загрузчики:
+     * backend-options (монтирует keyed-форму и привязывает её кнопки) и
+     * Per-Model Profiles/defaults/catalog (плюс bind кнопки «Добавить»).
+     * Новый контейнер опознаётся по отсутствию data-маркера; повторные
+     * авто-обновления при неизменном DOM ничего не запрашивают.
+     */
+    function afterModernSettingsMountR910() {
+        if (!M.state || M.state.detailPane !== 'settings') return;
+        if (typeof document === 'undefined') return;
+        var container = document.getElementById('ggufBackendOptionsContainer');
+        if (!container) return;
+        var already = false;
+        try {
+            already = !!(container.dataset && container.dataset.ggufSettingsHooked === '1');
+            if (container.dataset) container.dataset.ggufSettingsHooked = '1';
+        } catch (e) { /* без dataset просто не дедуплицируем */ }
+        if (already) return;
+        try {
+            if (typeof M.loadAndRenderBackendOptions === 'function') {
+                Promise.resolve(M.loadAndRenderBackendOptions()).catch(function (e) {
+                    console.warn('[gguf] settings backend-options load failed:', e);
+                });
+            }
+            if (typeof M.mountProfilesInSettings === 'function') {
+                M.mountProfilesInSettings();
+            }
+        } catch (e) {
+            console.warn('[gguf] settings modern init failed:', e);
+        }
+    }
+
     M.refreshDetailPanel = function(opts) {
         const panel = document.getElementById('ggufDetailPanel');
         if (!panel) return false;
@@ -1204,4 +1238,5 @@ M.refreshActiveQueriesPolling = function() {
     M.resolveDeviceLayers = resolveDeviceLayers;
     // R909 stage 3: используется после начальной отрисовки gguf-страницы.
     M.mountBackendOptionsModernR909 = mountBackendOptionsModernR909;
+    M.afterModernSettingsMountR910 = afterModernSettingsMountR910;
 })();

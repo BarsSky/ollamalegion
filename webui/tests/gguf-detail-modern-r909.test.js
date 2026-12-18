@@ -168,8 +168,17 @@ const legacyLoadedHtml = M.renderLoadedPane();
 assert.ok(legacyLoadedHtml.indexOf('gguf-loaded-model-item') !== -1, 'legacy loaded card missing');
 assert.ok(legacyLoadedHtml.indexOf('gguf-mp-editor') !== -1, 'legacy loaded card lost params editor');
 
-// Remaining unmigrated pane: settings keeps the legacy path/form guard.
+// Settings: the pane skeleton is a keyed HTML block; its form/profiles islands
+// are initialized by the shell effect through afterModernSettingsMountR910().
 M.state.detailPane = 'settings';
-assert.strictEqual(M.renderDetailModernData(), null, 'settings pane must keep the legacy path');
+M.state._settingsFormHtmlByBackend = {};
+const settingsPayload = M.renderDetailModernData();
+assert.ok(settingsPayload && settingsPayload.pane === 'settings', 'settings modern payload missing');
+assert.ok(settingsPayload.settingsHtml.indexOf('gguf-settings-form') !== -1,
+    'settings pane skeleton missing');
+assert.ok(settingsPayload.settingsHtml.indexOf('ggufBackendOptionsContainer') !== -1,
+    'settings backend-options host missing');
+assert.ok(settingsPayload.settingsHtml.indexOf('cppProfilesList') !== -1,
+    'settings profiles host missing');
 
 console.log('gguf detail modern payloads: OK');

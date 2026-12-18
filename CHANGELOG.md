@@ -205,10 +205,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.27 + cppworker r909.3, commit `158acc7a`/`3d5625da`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.29 + cppworker r909.3, commit `158acc7a`/`44eb1e5a`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.27`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.27`/`3d5625da`.
+  `r909.29`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.29`/`44eb1e5a`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -246,6 +246,12 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   через DOM для проверки UI-слоя. Заполнены имя, описание, модель, выбор
   бэкенда, пул и таймаут; после reload все шесть значений восстановлены,
   `virtualModels.formDraft` на месте, `pageErrors=[]`.
+- **Черновик формы обучения:** Playwright на `webui:r909.29` выбрал датасет
+  `classification`, движок `dpo`, resume `job-2d0a1e066917`, модель
+  `r909-training-draft`, steps 77, seq 768, lr 0.0002, manifest
+  `{"name":"r909-draft"}` и строки лога 500. После reload все значения
+  восстановлены (включая динамические select), `pageErrors=[]`. Init
+  перенесён на DOMContentLoaded, чтобы UIState уже был загружен.
 - **Keyed GGUF backend list:** Playwright на `webui:r909.16` подтвердил
   `#ggufBackendList[data-modern-gguf-backends="1"]` с двумя карточками;
   после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же

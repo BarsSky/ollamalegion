@@ -93,9 +93,9 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.27` from commit `3d5625da`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.29` from commit `44eb1e5a`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.27` / `3d5625da`. The stack carries R906.3 +
+  `/identity.json` reports `r909.29` / `44eb1e5a`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
@@ -103,8 +103,9 @@ Contract:
   with stale-response guard and content ETag/If-None-Match, legacy
   backends/models WS invalidation, keyed GGUF backend list, main settings-form
   drafts, GGUF detail form drafts, keyed hot-settings rows/fields, Reference
-  tab/filter state, backend-merge role and binding drafts, virtual-model form
-  draft, visual thermal-host grouping and sessions WS invalidation.
+  tab/filter state, backend-merge role and binding drafts, virtual-model and
+  training form drafts, visual thermal-host grouping and sessions WS
+  invalidation.
 - **Request-driven auto-load live:** OpenAI request with `num_ctx=2048`,
   `num_batch=512`, `num_gpu=-1`, `parallel=2`, `kv_cache_type=q8_0`,
   `flash_attn=1`, `use_mmap=true`, `advanced.n_ubatch=256` produced 200 and a

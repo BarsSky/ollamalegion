@@ -14,6 +14,7 @@
 npm install                  # devDependencies: preact, @tanstack/preact-query, esbuild
 npm run build:webui          # собрать webui/js/modules/modern-ui.js
 npm run verify:webui-modern  # опциональный browser-smoke (нужен Edge/Chromium)
+npm run verify:webui-about   # опциональный browser-check keyed About-панели
 ```
 
 `modern-ui.js` коммитится вместе с исходниками. После правок в `src/modern/*`
@@ -42,6 +43,10 @@ npm run verify:webui-modern  # опциональный browser-smoke (нуже�
   странице сессий. Preact владеет `#sessionsTableBody`, строки keyed по
   `session.id`; поиск остаётся legacy DOM-фильтром и повторно применяется
   после каждого commit компонента.
+- **GGUF About** — первый keyed detail pane: `gguf-about-pane.jsx` +
+  `gguf-about-store.js` постоянно владеют `#ggufDetailPanel`; header/tabs и
+  секции «О бэкенде» обновляются через store, DOM секций переживает
+  авто-обновление, а смена вкладки снимает остров до legacy-рендера.
 - **Системные логи** — Preact-остров внутри legacy-страницы: `renderLogs()`
   больше не пересобирает `#logsContainer`, а кладёт снимок в logs-store;
   строки keyed по содержимому, раскрытое сообщение и открытый блок «поля»
@@ -72,9 +77,10 @@ npm run verify:webui-modern  # опциональный browser-smoke (нуже�
 
 ## Что дальше (этапы)
 
-1. **GGUF / settings** — keyed-панели и формы. У GGUF-панелей и настроек
-   ещё остаются специальные snapshot/restore-модули, которые нужно убрать
-   после перевода на общий keyed-рендер и UI-state store.
+1. **GGUF / settings** — keyed-панели и формы. Панель About уже keyed; остались
+   models/loaded/downloads/hf/reexport, формы параметров модели и специальные
+   snapshot/restore-модули, которые нужно убрать после перевода на общий
+   keyed-рендер и UI-state store.
 2. **UI-state store (расширение)** — раскрытые логи/бэкенды, выбор моделей,
    сортировка и поиск уже переживают F5. Осталось перенести туда вкладки,
    фильтры других страниц и черновики форм (по ключу сущности), чтобы серверные

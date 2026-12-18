@@ -60,6 +60,11 @@ M.currentBackend = function () { return { id: 'cppworker-gpu', host: '192.0.2.10
 
 global.Utils = { escapeHtml: function (s) { return String(s === undefined || s === null ? '' : s); } };
 global.I18N = { t: M._ };
+// R909 follow-up: modern About data also builds the detail header through
+// GgufApi; the legacy About tests did not load GgufApi before.
+global.GgufApi = {
+    buildBackendWorkerUrl: function (backend) { return (backend && backend.url) || ''; }
+};
 
 // R656: таб Models вынесен в gguf-detail-models.js — грузим до detail-render.
 require('./gguf-detail-models.js');
@@ -189,6 +194,24 @@ check('renderAboutPane: блок «Хост (система)» с RAM прису
     assert.ok(html.indexOf('Хост (система)') !== -1, 'заголовок блока хоста обязателен');
     assert.ok(html.indexOf('Оперативная память') !== -1, 'RAM хоста должна быть в панели «Инфо»');
     assert.ok(html.indexOf('8.0 GB') !== -1, 'карточка GPU не должна поехать');
+});
+
+check('renderAboutModernData: keyed-секции складываются в прежнюю разметку About', function () {
+    M.currentBackend = function () { return { id: 'cppworker-gpu', host: '192.0.2.10', url: 'http://192.0.2.10:18092' }; };
+    const data = M.renderAboutModernData();
+    assert.ok(data, 'modern data не собралась');
+    assert.ok(data.headerHtml.indexOf('gguf-detail-header') !== -1, 'нет header-разметки');
+    assert.ok(data.tabsHtml.indexOf('gguf-detail-tabs') !== -1, 'нет tabs-разметки');
+    const keys = data.left.concat(data.right).map(function (s) { return s.key; });
+    ['gpu', 'host', 'worker', 'models'].forEach(function (k) {
+        assert.ok(keys.indexOf(k) !== -1, 'нет keyed-секции ' + k);
+    });
+    const leftHtml = data.left.map(function (s) { return s.html; }).join('');
+    const rightHtml = data.right.map(function (s) { return s.html; }).join('');
+    const combined = '<div class="gguf-about-grid"><div>' + leftHtml + '</div><div>' + rightHtml +
+        '</div></div>' + data.accessHtml;
+    assert.strictEqual(combined, M.renderAboutPane(),
+        'keyed-секции разошлись с legacy-разметкой About');
 });
 
 console.log('\nOK: ' + checks + ' checks passed');

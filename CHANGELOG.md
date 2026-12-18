@@ -1,3 +1,24 @@
+## [Unreleased — R909 follow-up: keyed GGUF About pane, 2026-12-18]
+
+**СДЕЛАНО.**
+- Панель «О бэкенде» GGUF стала keyed detail pane: `gguf-about-pane.jsx` +
+  `gguf-about-store.js` постоянно владеют `#ggufDetailPanel`; header/tabs и
+  секции `gpu/host/worker/models/donor/access` обновляются через store, DOM
+  секций переживает авто-обновление, а при переходе на другую вкладку остров
+  снимается до legacy-рендера.
+- `renderAboutPane` разложен на `renderAboutSections`; legacy-разметка
+  собирается из тех же секций, поэтому прежние тесты и вид панели сохранены.
+- Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
+  header внутри острова больше не теряет click-listener.
+- Тесты: `gguf-about-keyed-r909.test.js` (handoff legacy ↔ ModernUI, unmount
+  перед сменой вкладки, fallback при loading), `gguf-host-ram.test.js`
+  (keyed-секции совпадают с legacy-разметкой), `modern-runtime-r909.test.js`
+  (контракт острова и пересобранного бандла). Добавлен опциональный
+  browser-check `scripts/verify-modern-about-r909.js` / `npm run verify:webui-about`.
+
+**ОСТАЛОСЬ.** Остальные GGUF detail panes (models/loaded/downloads/hf/reexport),
+формы параметров модели и снятие special snapshot/restore + legacy-заслонов.
+
 ## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]
 
 **СДЕЛАНО.**

@@ -283,6 +283,31 @@ function read(rel) {
         assert.ok(index.indexOf('initWsInvalidation()') > 0, 'WS invalidation init not called');
     });
 
+    check('GGUF About is a keyed detail-pane island with a persistent shell', function () {
+        const renderer = read('webui/js/modules/gguf-renderer-detail-render.js');
+        assert.ok(renderer.indexOf('renderAboutSections') > 0, 'About sections not split');
+        assert.ok(renderer.indexOf('M.renderAboutModernData = renderAboutModernData') > 0,
+            'modern About data is not exported');
+        const page = read('webui/src/modern/pages/gguf-about-pane.jsx');
+        assert.ok(page.indexOf('data-gguf-about-key') > 0, 'About section keys missing');
+        assert.ok(page.indexOf('id="ggufDetailContent"') > 0, 'stable detail content id missing');
+        const index = read('webui/src/modern/index.jsx');
+        assert.ok(index.indexOf('ggufAbout: {') > 0, 'ggufAbout ModernUI API missing');
+        assert.ok(index.indexOf('mountGgufAbout') > 0 && index.indexOf('unmountGgufAbout') > 0,
+            'ggufAbout mount/unmount missing');
+        const refresh = read('webui/js/modules/gguf-renderer-refresh.js');
+        assert.ok(refresh.indexOf('renderModernAboutR910(panel)') > 0,
+            'refreshDetailPanel/Pane bypass the modern About shell');
+        assert.ok(refresh.indexOf('MU.unmount(panel)') > 0,
+            'tab switch does not unmount the keyed About shell');
+        const detail = read('webui/js/modules/gguf-renderer-detail.js');
+        assert.ok(detail.indexOf("closest('#ggufRefreshDetail')") > 0,
+            'detail refresh button must use the delegated click handler');
+        const bundle = read('webui/js/modules/modern-ui.js');
+        assert.ok(bundle.indexOf('ggufAbout') > 0 && bundle.indexOf('data-gguf-about-key') > 0,
+            'modern-ui bundle was not rebuilt with the About island');
+    });
+
     check('index.html loads the bundled modern runtime', function () {
         const html = read('webui/index.html');
         assert.ok(/js\/modules\/modern-ui\.js\?v=R909/.test(html), 'modern-ui.js script tag missing');

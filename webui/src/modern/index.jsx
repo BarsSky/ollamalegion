@@ -23,6 +23,7 @@ import ModelsGrid from './pages/models-grid.jsx';
 import GgufBackendsList from './pages/gguf-backends-list.jsx';
 import HotSettingsPanel from './pages/hot-settings-panel.jsx';
 import GgufSettingsForm from './pages/gguf-settings-form.jsx';
+import GgufAboutPane from './pages/gguf-about-pane.jsx';
 import CppProfilesList from './pages/cpp-profiles-list.jsx';
 import AutotunePerModelList from './pages/autotune-per-model-list.jsx';
 import BackendLimitsRows from './pages/backend-limits-rows.jsx';
@@ -32,6 +33,7 @@ import { createModelsStore } from './stores/models-store.js';
 import { createGgufBackendsStore } from './stores/gguf-backends-store.js';
 import { createSettingsRegistryStore } from './stores/settings-registry-store.js';
 import { createGgufSettingsFormStore } from './stores/gguf-settings-form-store.js';
+import { createGgufAboutStore } from './stores/gguf-about-store.js';
 import { createCppProfilesStore } from './stores/cpp-profiles-store.js';
 import { createAutotuneStore } from './stores/autotune-store.js';
 import { createBackendLimitsStore } from './stores/backend-limits-store.js';
@@ -80,6 +82,12 @@ const settingsRegistryStore = createSettingsRegistryStore();
 // GGUF: keyed-секции формы настроек backend. Контейнер создаётся динамически
 // вместе с detail-панелью, поэтому остров монтируется по требованию.
 const ggufSettingsFormStore = createGgufSettingsFormStore();
+
+// GGUF About: первый постоянно смонтированный keyed detail pane. Корень
+// #ggufDetailPanel один; legacy-слой отдаёт сюда chrome и секции, а при
+// переключении вкладки снимает остров перед собственной перерисовкой.
+const ggufAboutStore = createGgufAboutStore();
+let ggufAboutRoot = null;
 
 // Per-model профили в Settings/GGUF: контейнер пересоздаётся вместе с панелью.
 const cppProfilesStore = createCppProfilesStore();
@@ -160,6 +168,37 @@ function mountGgufSettingsForm(container) {
         root.innerHTML = '';
     }
     render(<GgufSettingsForm store={ggufSettingsFormStore} />, root);
+    return true;
+}
+
+function mountGgufAbout(container, data) {
+    const root = (container && container.nodeType === 1)
+        ? container : document.getElementById('ggufDetailPanel');
+    if (!root) return false;
+    if (ggufAboutRoot && ggufAboutRoot !== root) {
+        render(null, ggufAboutRoot);
+        ggufAboutRoot = null;
+    }
+    if (ggufAboutRoot !== root) {
+        ggufAboutRoot = root;
+        root.innerHTML = '';
+        ggufAboutStore.setState(data);
+        render(<GgufAboutPane store={ggufAboutStore} />, root);
+        return true;
+    }
+    ggufAboutStore.setState(data);
+    return true;
+}
+
+function unmountGgufAbout(container) {
+    if (!ggufAboutRoot) return false;
+    const root = (container && container.nodeType === 1)
+        ? container : document.getElementById('ggufDetailPanel');
+    if (root && root !== ggufAboutRoot) return false;
+    const mounted = ggufAboutRoot;
+    ggufAboutRoot = null;
+    render(null, mounted);
+    ggufAboutStore.setState(null);
     return true;
 }
 
@@ -300,6 +339,10 @@ window.ModernUI = {
         setForm: function (backendId, formHtml) { ggufSettingsFormStore.setForm(backendId, formHtml); },
         clear: function () { ggufSettingsFormStore.clear(); },
         getState: function () { return ggufSettingsFormStore.getState(); },
+    },
+    ggufAbout: {
+        mount: function (container, data) { return mountGgufAbout(container, data); },
+        unmount: function (container) { return unmountGgufAbout(container); },
     },
     cppProfiles: {
         mount: function (container) { return mountCppProfilesList(container); },

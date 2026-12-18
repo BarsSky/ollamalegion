@@ -43,6 +43,13 @@
             M.hydrateOnOpen(e.target);
         }
         const state = M.state;
+        // Keyed detail-shell (R909 follow-up): the header is rebuilt with the
+        // About pane, so the refresh button is delegated here instead of being
+        // bound directly once in bindEvents().
+        if (e.target && e.target.closest && e.target.closest('#ggufRefreshDetail')) {
+            if (typeof M.refreshDetail === 'function') M.refreshDetail();
+            return;
+        }
         // R91 (2026-10-08): «Повторить» на плашке ошибки загрузки деталей.
         // Обрабатываем ДО табов: кнопка живёт внутри #ggufDetailContent, который
         // целиком заменяется при перерисовке, поэтому обработчик делегированный.
@@ -468,13 +475,8 @@
             });
         }
 
-        // Refresh detail
-        var refreshDetailBtn = container.querySelector('#ggufRefreshDetail');
-        if (refreshDetailBtn) {
-            refreshDetailBtn.addEventListener('click', function () {
-                if (typeof M.refreshDetail === 'function') M.refreshDetail();
-            });
-        }
+        // Refresh detail is handled by the delegated click handler below:
+        // the header node is recreated together with the keyed About shell.
 
         // Detail panel: делегированный обработчик кликов — ОДИН раз за время жизни панели.
         var detailPanel = container.querySelector('#ggufDetailPanel');

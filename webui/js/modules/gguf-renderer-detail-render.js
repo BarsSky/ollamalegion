@@ -255,9 +255,13 @@
         }
     }
 
-    function renderAboutPane() {
+    // renderAboutSections — R909 follow-up: About разбит на независимые
+    // keyed-секции. Legacy renderAboutPane собирает их в прежнюю разметку;
+    // modern-остров получает те же секции по стабильному ключу и не теряет
+    // DOM при авто-обновлении.
+    function renderAboutSections() {
         const backend = M.currentBackend();
-        if (!backend) return '';
+        if (!backend) return null;
         const gpus = renderGpuInfoCards();
         const host = renderHostSystemCard();
         const worker = renderWorkerInfoCard();
@@ -268,37 +272,71 @@
         const accessHtml = (window.ClientAccess && typeof window.ClientAccess.render === 'function')
             ? window.ClientAccess.render(backend)
             : '';
-        return '<div class="gguf-about-grid">' +
-            '<div>' +
-                renderDonorCard(backend) +
-                '<div class="gguf-about-section">' +
-                    '<h4><i class="fas fa-microchip"></i> ' + _('gguf.gpu_info') + '</h4>' +
-                    gpus +
-                '</div>' +
-                // R91: хост-метрики (RAM/CPU/диск). Раньше на странице
-                // llama.cpp-бэкенда были только GPU и версия воркера, хотя
-                // /api/v1/backends/{id} отдаёт system.* и refreshDetail уже
-                // складывает его в state.backendRuntime — данные приезжали, но
-                // нигде не рисовались.
-                '<div class="gguf-about-section" style="margin-top:12px;">' +
-                    '<h4><i class="fas fa-memory"></i> ' + _('gguf.host_info') + '</h4>' +
-                    host +
-                '</div>' +
-            '</div>' +
-            '<div>' +
-                '<div class="gguf-about-section">' +
+        const left = [];
+        const donor = renderDonorCard(backend);
+        if (donor) left.push({ key: 'donor', html: donor });
+        left.push({
+            key: 'gpu',
+            html: '<div class="gguf-about-section">' +
+                '<h4><i class="fas fa-microchip"></i> ' + _('gguf.gpu_info') + '</h4>' +
+                gpus +
+            '</div>',
+        });
+        // R91: хост-метрики (RAM/CPU/диск). Раньше на странице
+        // llama.cpp-бэкенда были только GPU и версия воркера, хотя
+        // /api/v1/backends/{id} отдаёт system.* и refreshDetail уже
+        // складывает его в state.backendRuntime — данные приезжали, но
+        // нигде не рисовались.
+        left.push({
+            key: 'host',
+            html: '<div class="gguf-about-section" style="margin-top:12px;">' +
+                '<h4><i class="fas fa-memory"></i> ' + _('gguf.host_info') + '</h4>' +
+                host +
+            '</div>',
+        });
+        const right = [
+            {
+                key: 'worker',
+                html: '<div class="gguf-about-section">' +
                     '<h4><i class="fas fa-server"></i> ' + _('gguf.worker_info') + '</h4>' +
                     worker +
-                '</div>' +
-                '<div class="gguf-about-section" style="margin-top:12px;">' +
+                '</div>',
+            },
+            {
+                key: 'models',
+                html: '<div class="gguf-about-section" style="margin-top:12px;">' +
                     '<h4><i class="fas fa-cube"></i> ' + _('gguf.models_on_disk') + '</h4>' +
                     '<div class="gguf-stat-value">' +
                         (state.localModels ? state.localModels.length : 0) +
                         ' <span class="gguf-stat-value muted">' + _('gguf.about_models_on_disk') + '</span>' +
                     '</div>' +
-                '</div>' +
-            '</div>' +
-        '</div>' + accessHtml;
+                '</div>',
+            },
+        ];
+        return { left: left, right: right, accessHtml: accessHtml || '' };
+    }
+
+    function renderAboutPane() {
+        const sections = renderAboutSections();
+        if (!sections) return '';
+        return '<div class="gguf-about-grid">' +
+            '<div>' + sections.left.map(function (s) { return s.html; }).join('') + '</div>' +
+            '<div>' + sections.right.map(function (s) { return s.html; }).join('') + '</div>' +
+        '</div>' + sections.accessHtml;
+    }
+
+    // renderAboutModernData — данные keyed-острова About: chrome (header/tabs)
+    // остаётся прежним HTML, секции передаются отдельно и ключуются по key.
+    function renderAboutModernData() {
+        const sections = renderAboutSections();
+        if (!sections) return null;
+        return {
+            headerHtml: renderDetailHeader(M.currentBackend()),
+            tabsHtml: renderDetailTabs(),
+            left: sections.left,
+            right: sections.right,
+            accessHtml: sections.accessHtml,
+        };
     }
 
     // renderDonorCard — карточка роли донора в панели «Инфо» (R808).
@@ -1472,6 +1510,7 @@
     M.renderDetailTabs = renderDetailTabs;
     M.renderDetailPane = renderDetailPane;
     M.renderAboutPane = renderAboutPane;
+    M.renderAboutModernData = renderAboutModernData;
     // R91: хост-метрики (RAM/CPU/диск) — экспортируем для юнит-тестов:
     // webui/js/modules/gguf-host-ram.test.js проверяет, что RAM хоста реально
     // попадает в разметку панели «Инфо», а не только парсится.

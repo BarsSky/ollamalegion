@@ -1138,16 +1138,65 @@ M.refreshActiveQueriesPolling = function() {
         }
     }
 
+    /**
+     * R909 follow-up: About — первый keyed detail pane. Пока открыт About и
+     * нет загрузки/ошибки, панель целиком принадлежит ModernUI.ggufAbout;
+     * данные обновляются через store, а DOM секций не пересоздаётся. При
+     * переходе на другую вкладку остров снимается ДО legacy-перерисовки.
+     */
+    function renderModernAboutR910(panel) {
+        if (typeof window === 'undefined') return false;
+        var MU = window.ModernUI && window.ModernUI.ggufAbout;
+        if (!MU) return false;
+        var st = M.state || {};
+        var useAbout = st.detailPane === 'about' && !st.detailLoading && !st.detailError;
+        if (!useAbout) {
+            if (typeof MU.unmount === 'function') {
+                try { MU.unmount(panel); } catch (e) { /* legacy rebuild продолжит работу */ }
+            }
+            return false;
+        }
+        var data = null;
+        if (typeof M.renderAboutModernData === 'function') {
+            try {
+                data = M.renderAboutModernData();
+            } catch (e) {
+                console.warn('[gguf] about modern data failed:', e);
+            }
+        }
+        if (!data) {
+            if (typeof MU.unmount === 'function') {
+                try { MU.unmount(panel); } catch (e) { /* legacy rebuild продолжит работу */ }
+            }
+            return false;
+        }
+        if (typeof MU.mount !== 'function') return false;
+        try {
+            MU.mount(panel, data);
+            return true;
+        } catch (e) {
+            console.warn('[gguf] about modern mount failed:', e);
+            return false;
+        }
+    }
+
     M.refreshDetailPanel = function(opts) {
         const panel = document.getElementById('ggufDetailPanel');
         if (!panel) return false;
+        if (renderModernAboutR910(panel)) return true;
         if (typeof M.renderDetailPanel !== 'function') return false;
         return renderIntoDetail(panel, function () { return M.renderDetailPanel(); }, opts);
     };
 
     M.refreshDetailPane = function(opts) {
+        const panel = document.getElementById('ggufDetailPanel');
+        if (panel && renderModernAboutR910(panel)) return true;
         const pane = document.getElementById('ggufDetailContent');
-        if (!pane) return false;
+        if (!pane) {
+            // Остров снят при смене вкладки — нужна полная legacy-сборка.
+            if (panel) return M.refreshDetailPanel(opts);
+            return false;
+        }
         if (typeof M.renderDetailPane !== 'function') return false;
         return renderIntoDetail(pane, function () { return M.renderDetailPane(); }, opts);
     };

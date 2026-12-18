@@ -643,7 +643,17 @@
      */
     function afterRender(root) {
         if (!root) { return false; }
-        markBases(root);
+        // R909: после прямой дорисовки формы (например, backend options
+        // приходят асинхронно уже после rebuild панели) возвращаем черновик
+        // этого backend. restore выставляет серверные значения базой и кладёт
+        // поверх черновик; markBases здесь затёр бы признак «изменено
+        // оператором».
+        var draft = readCurrentBackendDraftR909();
+        if (draft) {
+            restore(root, draft);
+        } else {
+            markBases(root);
+        }
         applyOpen(root);
         return true;
     }

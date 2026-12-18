@@ -78,23 +78,27 @@
   а также выборы backend/model/asset «Анимации»
   (`unimate.selectedBackend`, `unimate.selectedModel`, `unimate.selectedAsset`).
   Остались удаление special snapshot/restore-модулей и legacy-заслонов,
-  остальные вкладки/фильтры/черновики и финальные ворота.
+  остальные вкладки/фильтры/черновики.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload
   получает те же значения. Hardware/runtime env оставлен, граница описана в §8.
   Pre-existing gap C-моста (`rope_freq_base/scale`, `rope_scaling_factor`,
   `rms_norm_eps` не прокидываются) зафиксирован отдельно и в этот шаг не входит.
-- [ ] Финальные полные ворота, сборка, схема/документация. Текущее состояние
-  проверено (см. §3), но ворота нужно повторить после закрытия оставшегося R909-
-  долга (snapshot/restore-модули и legacy-заслоны).
+- [x] Финальные полные ворота, сборка, схема/документация. На коде `f3c7f454`
+  (образы `r910.14`) прогнаны полный Go-набор, 217 WebUI-наборов,
+  `run-checks.ps1` (6 Go-пакетов, 103 JS-набора, CUDA self-test, 3 ворот),
+  static-ворота и live-smoke 12/12; результаты — в §3. При дальнейшей правке
+  R909-долга ворота требуется повторить.
 
 ## 3. Проверено
 
 - `go test -tags llama_stub ./...` — зелёный после R628 и переноса loaded-
   панели, включая `./tests` (R628-страж, R222-страж admin-кнопок).
-- `scripts/run-checks.ps1` — 6 Go-пакетов, 100 JS-наборов, CUDA-арки self-test,
-  i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные.
+- `scripts/run-checks.ps1` — 6 Go-пакетов, 103 JS-набора, CUDA-арки self-test,
+  i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные. Static-ворота:
+  IIFE-export (226 файлов), assets (172), WebUI i18n keys, docs claims,
+  ctx-contract — зелёные; i18n-scan 469/471 (бюджет).
 - `node scripts/run-webui-tests.js --quiet` — 217/217.
 - `i18n-scan`: 469/471 (бюджет); `verify-doc-pairs` / `verify-docs-complete` —
   без новых проблем (известные baseline-долги отфильтрованы); assets,

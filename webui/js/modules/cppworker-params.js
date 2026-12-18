@@ -694,21 +694,43 @@
         });
     }
 
+    // R909 stage 3: один делегированный обработчик на список профилей. Он
+    // переживает keyed-перерисовку карточек и не плодит дубли на кнопках.
+    function ensureProfileDelegation(container) {
+        if (!container || container._cppProfilesDelegated) return;
+        container._cppProfilesDelegated = true;
+        container.addEventListener('click', function (ev) {
+            var btn = (ev.target && ev.target.closest) ? ev.target.closest('[data-action]') : null;
+            if (!btn) return;
+            if (ev.preventDefault) ev.preventDefault();
+            onProfileAction({ currentTarget: btn });
+        });
+    }
+
+    function renderProfilesEmptyHtml() {
+        return '<div class="cpp-profiles-empty" data-i18n="settings.profiles.empty">' +
+            escapeHtml(I18N.t('settings.profiles.empty', 'Нет настроенных профилей. Создайте первый, чтобы переопределить n_ctx для конкретной модели.')) +
+            '</div>';
+    }
+
     function renderProfiles(models, container) {
         const keys = Object.keys(models).sort();
-        if (keys.length === 0) {
-            container.innerHTML = '<div class="cpp-profiles-empty" data-i18n="settings.profiles.empty">' +
-                escapeHtml(I18N.t('settings.profiles.empty', 'Нет настроенных профилей. Создайте первый, чтобы переопределить n_ctx для конкретной модели.')) +
-                '</div>';
+        ensureProfileDelegation(container);
+        // R909 stage 3: keyed-остров владеет карточками профилей; legacy
+        // innerHTML остаётся fallback'ом без ModernUI.
+        if (window.ModernUI && window.ModernUI.cppProfiles &&
+            typeof window.ModernUI.cppProfiles.setModels === 'function') {
+            if (typeof window.ModernUI.cppProfiles.mount === 'function') {
+                window.ModernUI.cppProfiles.mount(container);
+            }
+            window.ModernUI.cppProfiles.setModels(models || {});
             return;
         }
-        const html = keys.map(name => renderProfileItem(name, models[name])).join('');
-        container.innerHTML = html;
-
-        // Привязываем handlers
-        container.querySelectorAll('[data-action]').forEach(btn => {
-            btn.addEventListener('click', onProfileAction);
-        });
+        if (keys.length === 0) {
+            container.innerHTML = renderProfilesEmptyHtml();
+            return;
+        }
+        container.innerHTML = keys.map(name => renderProfileItem(name, models[name])).join('');
     }
 
     function renderProfileItem(name, profile) {
@@ -1767,6 +1789,9 @@
     // Экспорт для тестов и debugging
     window.CppWorkerParams = {
         loadAndRender,
+        // R909 stage 3: разметка карточки/пустого состояния для keyed-острова.
+        renderProfileItem,
+        renderProfilesEmptyHtml,
         // R691: содержимое блоков из кэша (без сети) и пометка «устарело».
         paintCachedBlocks,
         invalidateCachedBlocks,

@@ -23,12 +23,14 @@ import ModelsGrid from './pages/models-grid.jsx';
 import GgufBackendsList from './pages/gguf-backends-list.jsx';
 import HotSettingsPanel from './pages/hot-settings-panel.jsx';
 import GgufSettingsForm from './pages/gguf-settings-form.jsx';
+import CppProfilesList from './pages/cpp-profiles-list.jsx';
 import { createLogsStore } from './stores/logs-store.js';
 import { createBackendsStore } from './stores/backends-store.js';
 import { createModelsStore } from './stores/models-store.js';
 import { createGgufBackendsStore } from './stores/gguf-backends-store.js';
 import { createSettingsRegistryStore } from './stores/settings-registry-store.js';
 import { createGgufSettingsFormStore } from './stores/gguf-settings-form-store.js';
+import { createCppProfilesStore } from './stores/cpp-profiles-store.js';
 
 const PAGES = {
     queue: {
@@ -74,6 +76,9 @@ const settingsRegistryStore = createSettingsRegistryStore();
 // GGUF: keyed-секции формы настроек backend. Контейнер создаётся динамически
 // вместе с detail-панелью, поэтому остров монтируется по требованию.
 const ggufSettingsFormStore = createGgufSettingsFormStore();
+
+// Per-model профили в Settings/GGUF: контейнер пересоздаётся вместе с панелью.
+const cppProfilesStore = createCppProfilesStore();
 
 let booted = false;
 
@@ -148,6 +153,17 @@ function mountGgufSettingsForm(container) {
     return true;
 }
 
+function mountCppProfilesList(container) {
+    const root = (container && container.nodeType === 1)
+        ? container : document.getElementById('cppProfilesList');
+    if (!root) return false;
+    if (root.dataset.modernCppProfiles === '1') return true;
+    root.dataset.modernCppProfiles = '1';
+    root.innerHTML = '';
+    render(<CppProfilesList store={cppProfilesStore} />, root);
+    return true;
+}
+
 function boot() {
     if (booted) return;
     booted = true;
@@ -161,6 +177,8 @@ function boot() {
     // Если страница уже отрисована к моменту boot — поднимаем остров сейчас.
     const settingsForm = document.getElementById('ggufBackendOptionsContainer');
     if (settingsForm) mountGgufSettingsForm(settingsForm);
+    const profiles = document.getElementById('cppProfilesList');
+    if (profiles) mountCppProfilesList(profiles);
 }
 
 function initAutoBridge() {
@@ -248,6 +266,11 @@ window.ModernUI = {
         setForm: function (backendId, formHtml) { ggufSettingsFormStore.setForm(backendId, formHtml); },
         clear: function () { ggufSettingsFormStore.clear(); },
         getState: function () { return ggufSettingsFormStore.getState(); },
+    },
+    cppProfiles: {
+        mount: function (container) { return mountCppProfilesList(container); },
+        setModels: function (models) { cppProfilesStore.setModels(models); },
+        getModels: function () { return cppProfilesStore.getModels(); },
     },
 };
 

@@ -35,6 +35,9 @@
   удалён, `gguf-form-drafts.js` отдаётся 200, старый
   `gguf-detail-form-state.js` — 404; `ol-stack-webui` healthy, balancer остаётся
   `r910.14`. Live Playwright smoke — 12/12 (3 известных console.error).
+- Локальный выкат WebUI `r910.16` (commit `07b36593`): удалён guard-era
+  `gguf-refresh-status.js` и мёртвые `gguf.auto.*`; live smoke — 12/12;
+  `ol-stack-webui` healthy, balancer остаётся `r910.14`.
 - R909 follow-up: special snapshot/restore-модуль `gguf-detail-form-state.js`
   (R688/R689/R825) удалён. `gguf-form-drafts.js` держит только UIState-черновики
   полей (`gguf.formDraft`) и раскрытые секции; GGUF больше не зависит от

@@ -54,6 +54,9 @@
   (commit `cd6c9938`), `ol-stack-webui` healthy, balancer остаётся `r910.14`;
   новый `/js/modules/gguf-form-drafts.js` — 200, старый form-state — 404;
   live Playwright smoke 12/12.
+- [x] Выкат после удаления guard-era status: `webui:r910.16` (commit `07b36593`);
+  старый `/js/modules/gguf-refresh-status.js` — 404, `ol-stack-webui` healthy,
+  live smoke 12/12.
 - [x] Локальный Docker Desktop после рестарта: direct-host порты 18079–18081
   восстановлены, `:18092` восстановлен рестартом cppworker; WebUI `:18083` и
   reverse-proxy API работают. Live Playwright smoke через Edge — 12/12 шагов
@@ -95,9 +98,10 @@
   Pre-existing gap C-моста (`rope_freq_base/scale`, `rope_scaling_factor`,
   `rms_norm_eps` не прокидываются) зафиксирован отдельно и в этот шаг не входит.
 - [x] Финальные полные ворота, сборка, схема/документация после удаления
-  R688/R689 snapshot-модуля. На коде `cd6c9938` WebUI `r910.15`: полный
-  Go-набор, 215 WebUI-наборов, `run-checks.ps1` (6 Go-пакетов, 103 JS-набора,
-  CUDA self-test, 3 ворот), static-ворота и live-smoke 12/12 — зелёные.
+  R688/R689 snapshot-модуля и guard-era status. На коде `07b36593` WebUI
+  `r910.16`: полный Go-набор, 215 WebUI-наборов, `run-checks.ps1`
+  (6 Go-пакетов, 103 JS-набора, CUDA self-test, 3 ворот), static-ворота и
+  live-smoke 12/12 — зелёные.
 
 ## 3. Проверено
 
@@ -105,7 +109,7 @@
   панели, включая `./tests` (R628-страж, R222-страж admin-кнопок).
 - `scripts/run-checks.ps1` — 6 Go-пакетов, 103 JS-набора, CUDA-арки self-test,
   i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные. Static-ворота:
-  IIFE-export (226 файлов), assets (172), WebUI i18n keys, docs claims,
+  IIFE-export (225 файлов), assets (171), WebUI i18n keys, docs claims,
   ctx-contract — зелёные; i18n-scan 469/471 (бюджет).
 - `node scripts/run-webui-tests.js --quiet` — 215/215 (после замены R688/R689/R825
   на `gguf-form-drafts-r909.test.js`).
@@ -123,9 +127,12 @@
   содержит новые UIState-модули, shape-API на новом образе — 400/409.
 - После удаления snapshot-модуля: `webui:r910.15` (identity `cd6c9938`);
   `ol-stack-webui` healthy, `gguf-form-drafts.js` 200 / старый form-state 404;
-  live smoke 12/12. Полный Go-набор — зелёный; WebUI — 215/215;
-  `run-checks.ps1` — зелёный; static-ворота (IIFE 226, assets 172, i18n keys,
-  docs claims, ctx-contract) — зелёные; i18n-scan 469/471.
+  live smoke 12/12.
+- После удаления guard-era status: `webui:r910.16` (identity `07b36593`);
+  `gguf-refresh-status.js` 404, live smoke 12/12; полный Go-набор — зелёный;
+  WebUI — 215/215; `run-checks.ps1` — зелёный; static-ворота (IIFE 225,
+  assets 171, i18n keys, docs claims, ctx-contract) — зелёные;
+  i18n-scan 469/471; i18n-dead-keys 0 из 3035.
 - Образы `balancer:r910.13`, `webui:r910.13`, `cppworker:gpu-r910.7` собраны
   и выкачены в локальный стек; direct-host API-порты после Docker Desktop
   restart требуют отдельной проверки (reverse-proxy WebUI работает).

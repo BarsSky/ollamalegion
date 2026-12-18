@@ -349,6 +349,32 @@ const BACKENDS = [
         assert.strictEqual(imgs[0].b64, 'AAA');
         assert.strictEqual(imgs[1].url, 'http://x/i.png');
     });
+
+    check('R909: черновик формы image-теста сохраняется в UIState и восстанавливается', function () {
+        const saved = {};
+        const prev = global.UIState;
+        global.UIState = {
+            getJSON: function (key) { return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : null; },
+            setJSON: function (key, value) { saved[key] = JSON.parse(JSON.stringify(value)); }
+        };
+        getEl('imgTestPrompt').value = 'draft prompt';
+        getEl('imgTestNegative').value = 'low quality';
+        getEl('imgTestWidth').value = '1024';
+        getEl('imgTestSteps').value = '12';
+        getEl('imgTestBatch').value = '2';
+        Page._actions.saveFormDraft();
+        assert.ok(saved['imageTest.formDraft'], 'draft key missing');
+        assert.strictEqual(saved['imageTest.formDraft'].imgTestPrompt, 'draft prompt');
+        assert.strictEqual(saved['imageTest.formDraft'].imgTestWidth, '1024');
+        getEl('imgTestPrompt').value = '';
+        getEl('imgTestNegative').value = '';
+        getEl('imgTestWidth').value = '512';
+        assert.strictEqual(Page._actions.restoreFormDraft(), true, 'draft restore did not change fields');
+        assert.strictEqual(getEl('imgTestPrompt').value, 'draft prompt');
+        assert.strictEqual(getEl('imgTestNegative').value, 'low quality');
+        assert.strictEqual(getEl('imgTestWidth').value, '1024');
+        global.UIState = prev;
+    });
     console.log('');
     if (failures.length) {
         console.log('ИТОГ: есть провалы (' + failures.length + ')');

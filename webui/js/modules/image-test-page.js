@@ -46,6 +46,64 @@
     var LOAD_WAIT_MS = 180000;
     var HISTORY_MAX = 6;
 
+    // R909 follow-up: черновик формы теста живёт в UIState (sessionStorage),
+    // поэтому F5 не сбрасывает промпт/размеры/шаги/семплер. Серверные данные
+    // (модели/лимиты/история) сюда не входят.
+    var FORM_DRAFT_UI_KEY = 'imageTest.formDraft';
+    var FORM_DRAFT_FIELDS = [
+        'imgTestPrompt', 'imgTestNegative', 'imgTestWidth', 'imgTestHeight',
+        'imgTestSteps', 'imgTestCfg', 'imgTestSampler', 'imgTestScheduler',
+        'imgTestSeed', 'imgTestBatch', 'imgTestSurface'
+    ];
+
+    function formDraftUI() {
+        return (typeof window !== 'undefined' && window.UIState) || null;
+    }
+
+    function readFormDraft() {
+        var ui = formDraftUI();
+        if (!ui || typeof ui.getJSON !== 'function') return null;
+        try {
+            var value = ui.getJSON(FORM_DRAFT_UI_KEY, null);
+            return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function saveFormDraft() {
+        var ui = formDraftUI();
+        if (!ui || typeof ui.setJSON !== 'function') return;
+        var draft = {};
+        FORM_DRAFT_FIELDS.forEach(function (id) {
+            var el = byId(id);
+            if (el && el.value !== undefined) draft[id] = el.value;
+        });
+        try { ui.setJSON(FORM_DRAFT_UI_KEY, draft); } catch (e) { /* UI-state не критичен */ }
+    }
+
+    function restoreFormDraft() {
+        var draft = readFormDraft();
+        if (!draft) return false;
+        var changed = false;
+        FORM_DRAFT_FIELDS.forEach(function (id) {
+            var el = byId(id);
+            if (!el || !Object.prototype.hasOwnProperty.call(draft, id)) return;
+            var value = String(draft[id] === null || draft[id] === undefined ? '' : draft[id]);
+            if (el.tagName === 'SELECT' && el.options && el.options.length) {
+                var exists = Array.prototype.some.call(el.options, function (o) {
+                    return String(o.value) === value;
+                });
+                if (!exists) return;
+            }
+            if (String(el.value) !== value) {
+                el.value = value;
+                changed = true;
+            }
+        });
+        return changed;
+    }
+
     var mounted = false;
     var state = {
         backends: [],
@@ -541,6 +599,7 @@
                 { min: l.minSide, max: l.maxSide, step: l.step, minSteps: l.minSteps, maxSteps: l.maxSteps, maxBatch: l.maxBatch,
                   src: state.caps ? t('imageTest.caps_engine', 'возможности воркера') : t('imageTest.caps_static', 'значения по умолчанию') });
         }
+        restoreFormDraft();
     }
 
     function renderModelState() {
@@ -760,6 +819,7 @@
         var sch = byId('imgTestScheduler');
         if (sch && next.scheduler) sch.value = next.scheduler;
         renderRequestPreview();
+        saveFormDraft();
         toast(t('imageTest.defaults_applied', 'Подставлены настройки профиля модели'), 'info');
     }
 
@@ -1123,6 +1183,7 @@
         var s = byId('imgTestSampler'); if (s && p.sampler_name) s.value = p.sampler_name;
         var sch = byId('imgTestScheduler'); if (sch && p.scheduler) sch.value = p.scheduler;
         renderRequestPreview();
+        saveFormDraft();
         return true;
     }
 
@@ -1189,14 +1250,19 @@
         if (page && page.addEventListener) page.addEventListener('click', onClick);
         // Живой предпросмотр запроса: любое изменение формы сразу видно в JSON.
         if (page && page.addEventListener) {
-            page.addEventListener('input', function () { renderRequestPreview(); });
+            page.addEventListener('input', function () { renderRequestPreview(); saveFormDraft(); });
             page.addEventListener('change', function (ev) {
                 var el = ev && ev.target;
                 if (el && el.id === 'imgTestBackendSelect') { state.backendId = el.value; refresh(); return; }
                 if (el && el.id === 'imgTestModelSelect') { renderModelState(); return; }
                 renderRequestPreview();
+                saveFormDraft();
             });
         }
+        // Черновик возвращаем после навешивания делегатов, чтобы восстановление
+        // не зависело от порядка обработчиков; селекты sampler/scheduler —
+        // дополнительно после renderCaps(), когда их option-ы уже созданы.
+        restoreFormDraft();
     }
 
     function init() {
@@ -1266,7 +1332,9 @@
             clearHistory: clearHistory,
             restoreHistory: restoreHistory,
             currentRequest: currentRequest,
-            renderAll: renderAll
+            renderAll: renderAll,
+            saveFormDraft: saveFormDraft,
+            restoreFormDraft: restoreFormDraft
         },
         pure: {
             escapeHtml: escapeHtml,

@@ -157,6 +157,15 @@ check('UIState: секции «Настроек» и свёрнутые блок
     assert.ok(diag.indexOf('window.UIState.setString') > 0, 'свёрнутые блоки не пишутся в UIState');
 });
 
+check('UIState: черновик формы Image-теста сохраняется и восстанавливается', () => {
+    const test = read('webui/js/modules/image-test-page.js');
+    assert.ok(test.indexOf("'imageTest.formDraft'") > 0, 'черновик Image-теста не хранится в UIState');
+    assert.ok(test.indexOf('saveFormDraft()') > 0, 'ввод формы Image-теста не сохраняется');
+    assert.ok(test.indexOf('restoreFormDraft()') > 0, 'черновик Image-теста не восстанавливается');
+    assert.ok(test.indexOf('restoreFormDraft();') > 0, 'нет вызова восстановления при mount/renderCaps');
+    assert.ok(test.indexOf('saveFormDraft();') > 0, 'нет вызова сохранения после действий истории/профиля');
+});
+
 check('UIState: загружается до backend-merge и gguf-renderer-state', () => {
     const index = read('webui/index.html');
     const uiScript = index.indexOf('js/modules/ui-state.js');

@@ -3,15 +3,15 @@
 **СДЕЛАНО.**
 - Введён общий keyed detail shell `gguf-detail-shell.jsx` +
   `gguf-detail-store.js`: он постоянно владеет `#ggufDetailPanel`, получает
-  header/tabs из legacy-рендера и keyed-payload панели, а при переходе на
-  неперенесённую вкладку снимается до legacy-перерисовки.
+  header/tabs из legacy-рендера и keyed-payload панели, а в legacy-состояниях
+  (загрузка/ошибка/неизвестная панель) снимается до legacy-перерисовки.
 - Перенесены панели `about` (секции `donor/gpu/host/worker/models/access`),
   `downloads` (keyed-секции `active/history/orphans`), `hf` (search-инпут
   рисуется Preact-компонентом; результаты и файлы — keyed-секции
   `results/files`), `reexport` (keyed-хост `#ggufReexportHost` для
   опционального модуля), `models` (keyed-карточки диска; редактор параметров
   монтируется один раз в стабильный host, введённые значения переживают
-  авто-обновление, состояние раскрытых редакторов — в `gguf.modelCardsOpen`) и
+  авто-обновление, состояние раскрытых редакторов — в `gguf.modelCardsOpen`),
   `loaded` (keyed-карточки загруженных моделей; read-only блоки «Действующие
   значения»/подсказки обновляются без замены input-узлов) и `settings`
   (keyed-каркас; `afterModernSettingsMountR910` один раз на новый DOM запускает
@@ -23,7 +23,8 @@
 - Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
   header внутри острова больше не теряет click-listener.
 - Тесты: `gguf-detail-keyed-r909.test.js` (handoff legacy ↔ ModernUI для About,
-  Downloads, Models и неперенесённой вкладки), `gguf-detail-modern-r909.test.js`
+  Downloads, Models, Loaded, Settings и fallback-состояния),
+  `gguf-detail-modern-r909.test.js`
   (keyed-payload About/Downloads/HF/Re-export/Models/Loaded/Settings совпадает с
   legacy-разметкой), `gguf-host-ram.test.js`, `modern-runtime-r909.test.js`
   (контракт острова, settings-hook и пересобранного бандла). Добавлен
@@ -46,6 +47,10 @@ ModernUI и служебным загрузчикам настроек.
 - Аккордеон секций «Настроек» (`settings.sections`) и свёрнутые блоки
   диагностики (`diag.collapsed.*`) переведены на `window.UIState` с fallback и
   миграцией legacy localStorage-ключей (`d00376ef`).
+- Черновик формы Image-теста (`imageTest.formDraft`: промпт, negative, размеры,
+  шаги, cfg, sampler/scheduler, seed, batch, surface) сохраняется в UIState и
+  восстанавливается при F5/после renderCaps; изменения из «Из профиля» и
+  «В форму» также обновляют черновик.
 - Документация WebUI-рантайма и план R910 фиксируют новые ключи и оставшуюся
   часть UI-state/keyed-миграции.
 

@@ -62,7 +62,11 @@ const I18N_MAP = {
   'monitor.table.sessionsCount': 'Sessions',
   'monitor.sessions.toggle': "Show or hide this client's sessions",
   'monitor.sessions.owner': 'owner',
-  'monitor.sessions.ownerTitle': 'This chat owns the loaded model copy'
+  'monitor.sessions.ownerTitle': 'This chat owns the loaded model copy',
+  'monitor.sessions.ownerAssign': 'assign',
+  'monitor.sessions.ownerAssignTitle': 'Make this chat the owner of the loaded model copy',
+  'monitor.sessions.ownerRelease': 'release',
+  'monitor.sessions.ownerReleaseTitle': 'Release the owner of the loaded model copy'
 };
 
 // --- минимальный DOM --------------------------------------------------------
@@ -362,7 +366,42 @@ check('владелец копии: бейдж только у чата-влад
   assert.strictEqual(countMatches(html, /session-owner-badge/g), 1,
     'бейдж owner должен быть ровно у одного чата: ' + html);
   assert.ok(!/session-owner-badge/.test(guestRow), 'гостю на той же копии показан owner-бейдж');
-  return 'owner-бейдж только у владельца';
+  // R910: кнопки ручного управления владельцем.
+  assert.ok(/data-owner-action="release"/.test(ownerRow), 'у владельца нет кнопки release');
+  assert.ok(/data-owner-action="assign"/.test(guestRow), 'гостю нет кнопки assign');
+  assert.ok(!/data-owner-action="assign"/.test(ownerRow), 'владельцу показана кнопка assign');
+  assert.ok(ownerRow.indexOf('data-owner-backend="backend-1"') !== -1, 'в release нет backendId');
+  assert.ok(guestRow.indexOf('data-owner-model="model-1"') !== -1, 'в assign нет model');
+  assert.ok(guestRow.indexOf('data-owner-chat-key="chat:guest"') !== -1, 'в assign нет chatKey');
+  return 'owner-бейдж и кнопки assign/release только у своих чатов';
+});
+
+check('клик по owner-action вызывает ownerControlAction с параметрами строки', () => {
+  const { sandbox, tbody } = makeSandbox();
+  sandbox.updateUI(makeData([
+    session({ id: 'owner-session', clientName: 'alice', clientIP: '10.0.0.1',
+      chatId: 'chat-owner-1', chatKey: 'chat:owner', isModelOwner: true })
+  ]));
+  let called = null;
+  sandbox.ownerControlAction = function() { called = Array.prototype.slice.call(arguments); };
+  const clickHandlers = tbody.__handlers.click || [];
+  assert.ok(clickHandlers.length > 0, 'на tbody не повешен обработчик клика');
+  const attrs = {
+    'data-owner-action': 'release',
+    'data-owner-backend': 'backend-1',
+    'data-owner-model': 'model-1',
+    'data-owner-chat-key': 'chat:owner',
+    'data-owner-chat-id': 'chat-owner-1'
+  };
+  const fakeButton = {
+    parentNode: tbody,
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; }
+  };
+  clickHandlers[0]({ target: fakeButton });
+  assert.deepStrictEqual(called,
+    ['release', 'backend-1', 'model-1', 'chat:owner', 'chat-owner-1'],
+    'owner-control click передал неверные аргументы: ' + JSON.stringify(called));
+  return 'release/backend/model/chatKey/chatId';
 });
 
 // --- 4. Экранирование -------------------------------------------------------
@@ -498,7 +537,9 @@ check('i18n: ключ переключателя есть в en.js и ru.js и �
     'monitor.sessions.toggle добавлен в словари, но не используется в ui-renderer.js');
   assert.ok(renderer.indexOf("'monitor.table.sessionsCount'") !== -1,
     'счётчик дочерних сессий должен переиспользовать monitor.table.sessionsCount');
-  ['monitor.sessions.owner', 'monitor.sessions.ownerTitle'].forEach(function(key) {
+  ['monitor.sessions.owner', 'monitor.sessions.ownerTitle',
+    'monitor.sessions.ownerAssign', 'monitor.sessions.ownerAssignTitle',
+    'monitor.sessions.ownerRelease', 'monitor.sessions.ownerReleaseTitle'].forEach(function(key) {
     assert.ok(new RegExp('"' + key.replace(/\./g, '\\.') + '"\\s*:').test(en), 'нет ' + key + ' в en.js');
     assert.ok(new RegExp('"' + key.replace(/\./g, '\\.') + '"\\s*:').test(ru), 'нет ' + key + ' в ru.js');
     assert.ok(renderer.indexOf("'" + key + "'") !== -1, key + ' не используется в ui-renderer.js');

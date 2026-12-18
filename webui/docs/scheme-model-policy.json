@@ -284,6 +284,27 @@
       "errors": ["owner_window_new_copy_loading", "owner_window_other_copy_available", "owner_window_locked"]
     },
     {
+      "id": "owner-manual",
+      "stage": "ownership",
+      "title": "Monitor: назначение и освобождение владельца",
+      "detail": [
+        "POST /api/v1/model-ownership (action=assign|release) — админская ручка Monitor; защищена AuthMiddleware, модель передаётся в теле, чтобы не ломать имена со слэшами.",
+        "assign принимает только ChatKey активной сессии этой копии backend+model (GetSessionSnapshotsR910); иначе 409 chat_not_active. Повторное назначение того же чата сохраняет его reasoning/shape-историю, смена чата начинает запись заново.",
+        "release снимает владельца и идемпотентен (released true|false). WebUI Monitor показывает в строке чата кнопки «назначить»/«освободить»; строки облачных моделей и строки без ChatKey кнопок не получают."
+      ],
+      "outputs": ["владелец backend+model", "409 chat_not_active", "released true|false", "Monitor owner-action"],
+      "code": [
+        "internal/api/handlers_model_ownership.go: handleModelOwnership",
+        "internal/api/handlers_model_ownership.go: activeOwnershipChatR910",
+        "internal/balancer/model_ownership.go: AssignModelOwnershipR910",
+        "webui/js/monitor/ui-renderer.js: sessionChildRowHtml",
+        "webui/js/monitor/init.js: ownerControlAction"
+      ],
+      "test": "internal/api/handlers_model_ownership_test.go:: TestR910ModelOwnershipAPIAssignRelease",
+      "doc": "§5.7",
+      "errors": ["chat_not_active"]
+    },
+    {
       "id": "capacity-operator",
       "stage": "capacity",
       "title": "R71/R501: операторский лимит важнее заявки узла",
@@ -462,7 +483,7 @@
       "title": "Границы этапа: что пока не сделано",
       "detail": [
         "Владелец не меняет num_ctx/parallel через owner-shape и не умеет уменьшать окно; рост окна — preflight/R385, параллель — оператор. gpu_layers — только явным неотрицательным числом (-1/-2 остаются preflight/R900). Non-owner window preflight больше не reload-ит чужую копию: primary — новая копия или 503, legacy/reactive — конфликт.",
-        "Shape-изменение идёт через обычный inference-запрос, без отдельного API; для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
+        "Назначение и освобождение владельца доступны из Monitor (owner-manual); shape-изменение по-прежнему идёт через обычный inference-запрос, без отдельного API: для flash_attn/use_mmap/advanced воркер должен сообщать текущее состояние (иначе изменение пропускается с X-LB-Owner-Shape).",
         "Аренда участвует только в idle-reclaim, не в вытеснении/приоритете копии. blocking[] есть для owner-shape, окна preflight/context-growth и ожидания слота; автоматического подбора параметров под конкретную свободную копию и общего API смены shape нет. Записи владения не персистентны."
       ],
       "outputs": ["ограничения этапа"],
@@ -489,6 +510,8 @@
     { "from": "owner-reasoning", "to": "owner-inject", "label": "без явного сигнала" },
     { "from": "owner-claim", "to": "owner-shape", "label": "shape-поля" },
     { "from": "owner-claim", "to": "owner-window", "label": "чужое окно" },
+    { "from": "chat-store", "to": "owner-manual", "label": "активный ChatKey" },
+    { "from": "owner-manual", "to": "owner-lease", "label": "leaseUntil" },
     { "from": "owner-window", "to": "copy-queue", "label": "новая копия" },
     { "from": "owner-shape", "to": "limits", "label": "границы" },
     { "from": "policy-window", "to": "capacity-operator", "label": "ёмкость" },

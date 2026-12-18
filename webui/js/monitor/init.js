@@ -195,6 +195,41 @@
     });
   };
 
+  // R910: ручное назначение/освобождение владельца копии из строки сессии
+  // Monitor. Назначение принимает только активный чат этой копии; API
+  // отклоняет остальных (chat_not_active), поэтому после ошибки UI просто
+  // обновляет снимок.
+  window.ownerControlAction = function(action, backendId, model, chatKey, chatId) {
+    if (action !== 'assign' && action !== 'release') return;
+    if (!backendId || !model) return;
+    if (MA.demoMode) { alert(MA.T('monitor.rebalance.disabled')); return; }
+    if (action === 'assign' && !chatKey) return;
+    var chatLabel = chatId || chatKey || '?';
+    var q = action === 'assign'
+      ? MA.T('monitor.sessions.ownerAssignConfirm', { chat: chatLabel, model: model, backend: backendId })
+      : MA.T('monitor.sessions.ownerReleaseConfirm', { model: model, backend: backendId });
+    if (typeof window.confirm === 'function' && !window.confirm(q)) return;
+    if (!window.MonitorApiXhr || typeof window.MonitorApiXhr.post !== 'function') {
+      _showRebalanceBanner(MA.T('monitor.sessions.ownerActionFailed', { error: 'API client unavailable' }), false);
+      return;
+    }
+    var payload = { action: action, backendId: backendId, model: model };
+    if (action === 'assign') payload.chatKey = chatKey;
+    window.MonitorApiXhr.post('/api/v1/model-ownership', payload).then(function() {
+      var msg = action === 'assign'
+        ? MA.T('monitor.sessions.ownerAssigned', { chat: chatLabel, model: model, backend: backendId })
+        : MA.T('monitor.sessions.ownerReleased', { model: model, backend: backendId });
+      _showRebalanceBanner(msg, true);
+      if (typeof window.fetchAll === 'function') window.fetchAll();
+    }).catch(function(e) {
+      console.error('[monitor] owner action failed:', e);
+      _showRebalanceBanner(
+        MA.T('monitor.sessions.ownerActionFailed', { error: (e && e.message) ? e.message : 'Unknown' }),
+        false
+      );
+    });
+  };
+
   // Help modal
   window.toggleHelp = function() {
     var m = document.getElementById('helpModal');

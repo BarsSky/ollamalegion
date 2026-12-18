@@ -96,6 +96,42 @@ func (p *Proxy) claimModelOwnershipR910(backendID, modelName string, chat ChatId
 	p.modelOwnersMu.Unlock()
 }
 
+// AssignModelOwnershipR910 — R910: ручное назначение владельца оператором
+// через WebUI Monitor/API. В отличие от claim при загрузке, запись создаётся
+// или меняется без ожидания новой загрузки копии. Вызывающий код (API) обязан
+// убедиться, что чат активен именно на этой копии backend+model: иначе ключ
+// чата не совпадёт с будущими запросами и владение останется мёртвым.
+func (p *Proxy) AssignModelOwnershipR910(backendID, modelName string, chat ChatIdentityR910) bool {
+	if p == nil || backendID == "" || modelName == "" || chat.Key == "" {
+		return false
+	}
+	now := time.Now()
+	key := modelOwnershipKeyR910(backendID, modelName)
+	p.modelOwnersMu.Lock()
+	if p.modelOwners == nil {
+		p.modelOwners = make(map[string]modelOwnershipR910, 8)
+	}
+	if old, ok := p.modelOwners[key]; ok && old.ChatKey == chat.Key && !old.Since.IsZero() {
+		// Оператор повторно подтвердил того же владельца: это не смена
+		// владения, поэтому не сбрасываем его reasoning и shape-историю.
+		old.BackendID = backendID
+		old.Model = modelName
+		old.ChatID = chat.ID
+		old.ChatSource = chat.Source
+		old.ClientKey = chat.ClientKey
+		old.ClientSource = chat.ClientSource
+		old.LastSeenAt = now
+		old.LeaseUntil = now.Add(modelOwnershipLeaseR910)
+		p.modelOwners[key] = old
+		p.modelOwnersMu.Unlock()
+		return true
+	}
+	p.modelOwnersMu.Unlock()
+
+	p.claimModelOwnershipR910(backendID, modelName, chat)
+	return true
+}
+
 // touchOwnerForChatModelR910 — обновить аренду, если этот чат уже владеет
 // моделью. Вызывается на каждом запросе после разрешения ChatKey; backend не
 // обязателен (обновляются все копии этой модели, принадлежащие чату).

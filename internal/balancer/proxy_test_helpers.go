@@ -115,6 +115,21 @@ func (p *Proxy) StopSessionManager() {
 	}
 }
 
+// SetSessionForTest — создать активную сессию с chat-идентичностью для API-тестов
+// ручного управления владельцем. В боевом коде сессии создаются inference-путём.
+func (p *Proxy) SetSessionForTest(
+	id, backendID, modelName, clientName, clientIP, userAgent string,
+	chat ChatIdentityR910,
+) {
+	if p == nil || p.sessionMgr == nil || id == "" {
+		return
+	}
+	p.sessionMgr.SetWithProtocol(id, backendID, modelName, clientName, clientIP, userAgent, "")
+	if chat.Key != "" {
+		p.sessionMgr.SetChatIdentity(id, chat)
+	}
+}
+
 // AcquireSlotForTest — захват слота на бэкенде для тестов (увеличивает ActiveReqs)
 func (p *Proxy) AcquireSlotForTest(backendID string) {
 	p.mu.RLock()

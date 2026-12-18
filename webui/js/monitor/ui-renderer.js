@@ -1783,8 +1783,29 @@
         MA.esc(T('monitor.sessions.ownerTitle')) + '">' +
         MA.esc(T('monitor.sessions.owner')) + '</span>';
     }
+    // R910: ручное управление владельцем из Monitor. Назначать/освобождать
+    // можно только чат локальной копии с известным backend+model+ChatKey;
+    // облачные модели и строки без chatKey кнопок не получают.
+    var ownerActions = '';
+    if (s.chatKey && s.backendId && s.model && !MA.isCloudModel(s.model)) {
+      var ownerAttrs = ' data-owner-backend="' + MA.esc(s.backendId) + '"' +
+        ' data-owner-model="' + MA.esc(s.model) + '"' +
+        ' data-owner-chat-key="' + MA.esc(s.chatKey) + '"' +
+        ' data-owner-chat-id="' + MA.esc(!s.chatId && s.id ? s.id : (s.chatId || '')) + '"';
+      if (s.isModelOwner) {
+        ownerActions = ' <button type="button" class="owner-action owner-action-release"' +
+          ' data-owner-action="release"' + ownerAttrs +
+          ' title="' + MA.esc(T('monitor.sessions.ownerReleaseTitle')) + '">' +
+          MA.esc(T('monitor.sessions.ownerRelease')) + '</button>';
+      } else {
+        ownerActions = ' <button type="button" class="owner-action owner-action-assign"' +
+          ' data-owner-action="assign"' + ownerAttrs +
+          ' title="' + MA.esc(T('monitor.sessions.ownerAssignTitle')) + '">' +
+          MA.esc(T('monitor.sessions.ownerAssign')) + '</button>';
+      }
+    }
     return '<tr class="session-child-row" data-session-group-child="' + MA.esc(groupKey) + '">' +
-      '<td>' + sidLabel + ownerBadge + '</td>' +
+      '<td>' + sidLabel + ownerBadge + ownerActions + '</td>' +
       '<td>' + MA.esc(s.backendId || '—') + streamIndicator + '</td>' +
       '<td>' + modelCell + '</td>' +
       '<td class="col-right">' + (s.requestCount || 0) + '</td>' +
@@ -1839,6 +1860,18 @@
     tb.addEventListener('click', function(e) {
       var node = e && e.target;
       while (node && node !== tb) {
+        if (node.getAttribute && node.getAttribute('data-owner-action') != null) {
+          if (typeof window.ownerControlAction === 'function') {
+            window.ownerControlAction(
+              node.getAttribute('data-owner-action') || '',
+              node.getAttribute('data-owner-backend') || '',
+              node.getAttribute('data-owner-model') || '',
+              node.getAttribute('data-owner-chat-key') || '',
+              node.getAttribute('data-owner-chat-id') || ''
+            );
+          }
+          return;
+        }
         if (node.getAttribute && node.getAttribute('data-session-group') != null) {
           toggleSessionGroup(node.getAttribute('data-session-group'));
           return;

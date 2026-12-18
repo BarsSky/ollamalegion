@@ -140,6 +140,10 @@ func (s *Server) setupRoutes() {
 	// Позволяет управлять моделями через балансировщик (порт 18081) без прямого
 	// обращения к cppworker (порт 18092). Полезно для UI и пользовательских скриптов.
 	s.mux.Handle("/api/v1/cluster/models/loaded", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.clusterLoadedModelsHandler), s.rateLimiter), s.authenticator))
+	// R910: ручное назначение/освобождение владельца копии модели из Monitor.
+	// Модель передаётся в теле, а не в пути: имена вида hf:org/repo/file.gguf
+	// содержат слэши и в path-маршруте разбирались бы неверно.
+	s.mux.Handle("/api/v1/model-ownership", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleModelOwnership), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/cluster/models/loading", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.clusterLoadingModelsHandler), s.rateLimiter), s.authenticator))
 	// Cluster-level proxy для cppworker debug endpoint /api/v1/cppworker/debug/last-prompt.
 	// Используется для диагностики случаев "Cline получил 413 prompt_exceeds_context"

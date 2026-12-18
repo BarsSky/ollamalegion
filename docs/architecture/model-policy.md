@@ -290,6 +290,30 @@ reactive `handleNCtxReload` after an upstream error also refuses (409; NDJSON fo
 streaming). The owner of the copy still passes regular preflight/reload; explicit
 window shrinking through an owner request is not done.
 
+### 5.7. Monitor: assigning and releasing the owner
+
+**Map case: "Monitor: assigning and releasing the owner" (`owner-manual`).**
+
+In the WebUI Monitor session row, an active chat gets an "assign" button when it
+does not own the copy and a "release" button when it does. Buttons exist only for a
+local copy with known `backendId`, `model` and `ChatKey`; cloud-model rows and chats
+without `ChatKey` do not get them.
+
+The actions call `POST /api/v1/model-ownership` with a body of
+`{"action":"assign|release","backendId":...,"model":...,"chatKey":...}` (for
+`assign`). The route is protected by `AuthMiddleware`; the model is passed in the
+body so names containing slashes do not break path parsing. `assign` accepts only
+the `ChatKey` of an active session of this `backend+model` copy
+(`GetSessionSnapshotsR910`); otherwise it returns 409 `chat_not_active`. Assigning
+the same chat again preserves its `ReasoningOverride` and shape history; switching
+to another chat starts a new ownership record (without the previous chat's
+reasoning/shape). `release` removes the record and is idempotent: 200 with
+`released:true|false`.
+
+Manual operations do not replace reasoning/shape control through the owner's
+requests and do not make ownership persistent: the record still lives in process
+memory and disappears on restart.
+
 ## 6. Capacity, copies and reclaim
 
 ### 6.1. R71/R501: operator limit
@@ -420,7 +444,8 @@ actually loaded model.
 `modelOwnerChatId`, `modelOwnerChatKey`, `modelOwnerChatSource`,
 `modelOwnerLeaseUntil` and `isModelOwner` for the owner of this session's
 backend+model copy. WebUI Monitor shows an "owner" badge only on the chat whose
-`ChatKey` matches the owner; other chats on the same copy do not get it. Snapshots
+`ChatKey` matches the owner; other chats on the same copy do not get it. The same
+row also offers manual assign/release buttons (see §5.7). Snapshots
 are taken under lock (`GetSessionSnapshotsR910` -> `GetAllSnapshots`) and then
 augmented with ownership fields. Chat fields appear both when a session is created
 and when the chat identity is stored later. These are grouping identifiers, not
@@ -454,10 +479,10 @@ remains `backend`.
 - The shape change has no dedicated API endpoint and works through a regular
   inference request; for `flash_attn`/`use_mmap`/`advanced` the worker must report
   the current state (runtime config and `/api/models`).
-- WebUI Monitor displays the copy owner as a badge, but there are no separate
-  "assign/release owner" or shape-parameter edit buttons in the UI yet: management
-  goes through the owner's requests (and lease/unload through the regular
-  mechanisms).
+- WebUI Monitor displays the copy owner as a badge and provides
+  "assign/release owner" buttons (see §5.7); there are still no shape-parameter
+  edit buttons in the UI — shape changes go through the owner's requests (lease and
+  unload use the regular mechanisms).
 - The lease participates only in idle reclaim, not in eviction or copy-selection
   priority; ownership records are non-persistent, do not survive restart and may
   remain after a failed asynchronous load.

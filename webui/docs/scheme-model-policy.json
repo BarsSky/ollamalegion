@@ -422,16 +422,17 @@
       "title": "sessions: chatId, chatKey, chatSource, hasActiveStream",
       "detail": [
         "GET /api/v1/sessions отдаёт прежние поля и новые chatId, chatKey, chatSource, hasActiveStream.",
-        "Снимки берутся под блокировкой: GetSessionSnapshotsR910 → GetAllSnapshots. Chat-поля появляются при создании сессии и при сохранении identity позже.",
+        "R910 добавляет modelOwnerChatId/modelOwnerChatKey/modelOwnerChatSource/modelOwnerLeaseUntil/isModelOwner — владелец копии backend+model этой сессии. WebUI Monitor показывает бейдж «владелец» только у чата, чей ChatKey совпал с владельцем.",
+        "Снимки берутся под блокировкой: GetSessionSnapshotsR910 → GetAllSnapshots, затем обогащаются ownership-полями. Chat-поля появляются при создании сессии и при сохранении identity позже.",
         "Это идентификаторы группировки, а не содержимое промпта."
       ],
-      "outputs": ["sessions[].chatId", "sessions[].chatKey", "sessions[].chatSource", "sessions[].hasActiveStream"],
+      "outputs": ["sessions[].chatId", "sessions[].chatKey", "sessions[].chatSource", "sessions[].hasActiveStream", "sessions[].modelOwnerChatId", "sessions[].isModelOwner"],
       "code": [
         "internal/api/handlers_sessions.go: sessionsHandler",
         "internal/balancer/cluster_state.go: GetSessionSnapshotsR910",
         "internal/balancer/session_manager.go: GetAllSnapshots"
       ],
-      "test": "internal/balancer/chat_identity_r910_test.go:: TestR910_ChatKeyFromConversationAndStoredMapping",
+      "test": "internal/balancer/session_owner_r910_test.go:: TestR910_SessionSnapshotsExposeModelOwner",
       "doc": "§7.3",
       "errors": []
     },

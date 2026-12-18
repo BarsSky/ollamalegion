@@ -619,7 +619,29 @@ func (p *Proxy) GetSessionSnapshotsR910() []types.Session {
 	if p == nil || p.sessionMgr == nil {
 		return nil
 	}
-	return p.sessionMgr.GetAllSnapshots()
+	sessions := p.sessionMgr.GetAllSnapshots()
+	// R910: отдать UI, какой чат владеет копией backend+model этой сессии.
+	// Сами снимки берутся под замком SessionManager и уже после этого
+	// обогащаются ownership-полями (отдельный modelOwnersMu).
+	for i := range sessions {
+		s := &sessions[i]
+		if s.BackendID == "" || s.Model == "" {
+			continue
+		}
+		owner, ok := p.ModelOwnershipR910(s.BackendID, s.Model)
+		if !ok {
+			continue
+		}
+		s.ModelOwnerChatID = owner.ChatID
+		s.ModelOwnerChatKey = owner.ChatKey
+		s.ModelOwnerChatSource = owner.ChatSource
+		if !owner.LeaseUntil.IsZero() {
+			lease := owner.LeaseUntil
+			s.ModelOwnerLeaseUntil = &lease
+		}
+		s.IsModelOwner = owner.ChatKey != "" && owner.ChatKey == s.ChatKey
+	}
+	return sessions
 }
 
 // DeleteSession - удаление сессии

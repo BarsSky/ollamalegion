@@ -60,7 +60,9 @@ function check(name, fn) {
 const I18N_MAP = {
   'monitor.common.noData': 'No data',
   'monitor.table.sessionsCount': 'Sessions',
-  'monitor.sessions.toggle': "Show or hide this client's sessions"
+  'monitor.sessions.toggle': "Show or hide this client's sessions",
+  'monitor.sessions.owner': 'owner',
+  'monitor.sessions.ownerTitle': 'This chat owns the loaded model copy'
 };
 
 // --- минимальный DOM --------------------------------------------------------
@@ -338,6 +340,31 @@ check('подпись дочерней строки: chatId приоритетн
   return 'chatId… и session-abcdef12…';
 });
 
+check('владелец копии: бейдж только у чата-владельца, гостю на той же копии не показывается', () => {
+  const { sandbox, tbody } = makeSandbox();
+  const sessions = [
+    session({ id: 'owner-session', clientName: 'alice', clientIP: '10.0.0.1',
+      chatId: 'chat-owner-1', chatKey: 'chat:owner', isModelOwner: true,
+      modelOwnerChatId: 'chat-owner-1', modelOwnerChatKey: 'chat:owner' }),
+    session({ id: 'guest-session', clientName: 'alice', clientIP: '10.0.0.1',
+      chatId: 'chat-guest-1', chatKey: 'chat:guest', isModelOwner: false,
+      modelOwnerChatId: 'chat-owner-1', modelOwnerChatKey: 'chat:owner' })
+  ];
+  sandbox.updateUI(makeData(sessions));
+  const html = tbody.innerHTML;
+  const rows = rowChunks(html).filter((r) => /^<tr class="session-child-row"/.test(r));
+  const ownerRow = rows.find((r) => r.indexOf('chat-owner-1') !== -1);
+  const guestRow = rows.find((r) => r.indexOf('chat-guest-1') !== -1);
+  assert.ok(ownerRow, 'строка чата-владельца не найдена');
+  assert.ok(guestRow, 'строка гостевого чата не найдена');
+  assert.ok(/session-owner-badge/.test(ownerRow), 'у владельца нет бейджа');
+  assert.ok(ownerRow.indexOf('chat-owner-1') !== -1, 'в строке нет chatId владельца');
+  assert.strictEqual(countMatches(html, /session-owner-badge/g), 1,
+    'бейдж owner должен быть ровно у одного чата: ' + html);
+  assert.ok(!/session-owner-badge/.test(guestRow), 'гостю на той же копии показан owner-бейдж');
+  return 'owner-бейдж только у владельца';
+});
+
 // --- 4. Экранирование -------------------------------------------------------
 check('clientName/clientIP экранируются через MA.esc (XSS закрыт)', () => {
   const { sandbox, tbody } = makeSandbox();
@@ -471,7 +498,12 @@ check('i18n: ключ переключателя есть в en.js и ru.js и �
     'monitor.sessions.toggle добавлен в словари, но не используется в ui-renderer.js');
   assert.ok(renderer.indexOf("'monitor.table.sessionsCount'") !== -1,
     'счётчик дочерних сессий должен переиспользовать monitor.table.sessionsCount');
-  return 'en/ru parity, ключ используется';
+  ['monitor.sessions.owner', 'monitor.sessions.ownerTitle'].forEach(function(key) {
+    assert.ok(new RegExp('"' + key.replace(/\./g, '\\.') + '"\\s*:').test(en), 'нет ' + key + ' в en.js');
+    assert.ok(new RegExp('"' + key.replace(/\./g, '\\.') + '"\\s*:').test(ru), 'нет ' + key + ' в ru.js');
+    assert.ok(renderer.indexOf("'" + key + "'") !== -1, key + ' не используется в ui-renderer.js');
+  });
+  return 'en/ru parity, ключи используются';
 });
 
 console.log('');

@@ -1,7 +1,7 @@
 {
   "version": "R841",
   "title": "Действия балансера: что ожидается в каком случае",
-  "subtitle": "По этой карте локализуется дефект: находим случай, сверяем ожидание с фактом (лог/поле), идём в код и тест. Жизненный цикл запроса — на соседней вкладке.",
+  "subtitle": "По этой карте локализуется дефект: находим случай, сверяем ожидание с фактом (лог/поле), идём в код и тест. Жизненный цикл запроса — на соседней вкладке. Детали параметров моделей, владения чатами и ёмкости (R910) — на вкладке «Параметры и владение».",
   "docs": {
     "tech": "../docs/architecture/balancer-behavior-map.ru.md",
     "human": "../docs/architecture/balancer-behavior-map.ru.md"
@@ -28,7 +28,7 @@
       "outputs": ["message.content дельтами", "message.thinking (политика R470)", "tool_calls + done_reason"],
       "code": ["cmd/cppworker/handlers_chat.go: handleChat", "internal/balancer/llamacpp_transport.go: proxyRequestLlamaCpp"],
       "logs": ["/api/chat stream response summary"],
-      "doc": "§2",
+      "doc": "§1",
       "errors": []
     },
     {
@@ -42,7 +42,7 @@
       "outputs": ["SSE: delta.content", "finish_reason", "usage"],
       "code": ["internal/balancer/llamacpp_translate_req.go", "cmd/cppworker/handlers_openai_chat.go: handleV1ChatCompletions"],
       "logs": ["handleOpenAIChatCompletions"],
-      "doc": "§2",
+      "doc": "§1",
       "errors": []
     },
     {
@@ -57,7 +57,7 @@
       "code": ["internal/balancer/request_repeat_guard.go", "internal/balancer/context_guard.go"],
       "test": "internal/balancer/disk_load_failure_r758_test.go:: TestR758_RepeatTrackerCountsSameBody",
       "logs": ["R758: клиент ПОВТОРЯЕТ тот же запрос"],
-      "doc": "§3",
+      "doc": "§2",
       "errors": ["409 при явном цикле повторов"]
     },
     {
@@ -72,7 +72,7 @@
       "code": ["internal/balancer/context_guard.go: ctxReasonAssistantModified"],
       "test": "internal/balancer/context_guard_r765_test.go:: TestR765_SameTurnReplayIsNotDivergence",
       "logs": ["assistant_modified"],
-      "doc": "§3",
+      "doc": "§2",
       "errors": ["409 assistant_modified"]
     },
     {
@@ -86,7 +86,7 @@
       "outputs": ["503 + Retry-After"],
       "code": ["internal/balancer/llamacpp_backend_helpers.go: shouldSkip"],
       "logs": ["circuit breaker open"],
-      "doc": "§4",
+      "doc": "§2",
       "errors": ["503 circuit breaker open"]
     },
     {
@@ -101,7 +101,7 @@
       "code": ["internal/balancer/donor_exclusive.go: cannotHostModelR304", "internal/balancer/backend_selector.go"],
       "test": "internal/balancer/donor_self_declared_r824_test.go:: TestR828_SelfDeclaredDonorIsNotExecutor",
       "logs": ["selectBackend"],
-      "doc": "§5",
+      "doc": "§3",
       "errors": ["409 donor_cannot_host_models", "503 нет живого бэкенда"]
     },
     {
@@ -115,7 +115,7 @@
       "outputs": ["X-Cpp-Ctx", "запись ResolveNumCtx в логе"],
       "code": ["internal/balancer/num_ctx_resolver.go: ResolveNumCtx"],
       "logs": ["ResolveNumCtx"],
-      "doc": "§5",
+      "doc": "§3",
       "errors": ["413 с числами, если окно физически не влезает"]
     },
     {
@@ -131,7 +131,7 @@
       "code": ["cmd/cppworker/lazyload.go: chooseLazyLoadWindow", "cmd/cppworker/lazyload_layers.go: lazyLoadAutoLayersR834"],
       "test": "cmd/cppworker/lazyload_layers_r834_test.go:: TestR834_AutoLayersForFitStages",
       "logs": ["lazy-load: adaptive SelectStrategy applied"],
-      "doc": "§6",
+      "doc": "§4",
       "errors": ["413 insufficient_resources, если не влезает даже в RAM"]
     },
     {
@@ -146,7 +146,7 @@
       "code": ["internal/balancer/nctx_reload_execute.go: executeAsyncReload", "internal/balancer/nctx_reload_layers.go: reloadGPULayersR835"],
       "test": "internal/balancer/nctx_reload_layers_r835_test.go:: TestR835_FitStagesSendAuto",
       "logs": ["preflightNCtxReload(async): starting reload"],
-      "doc": "§6",
+      "doc": "§4",
       "errors": ["reload отклонён, если цель не больше текущего окна"]
     },
     {
@@ -161,7 +161,7 @@
       "code": ["cmd/cppworker/nctx_cap.go: applyNCtxCapR833"],
       "test": "cmd/cppworker/nctx_cap_r833_test.go:: TestR833_ContextSizeCapped",
       "logs": ["R833: окно загрузки ограничено CPPWORKER_MAX_N_CTX"],
-      "doc": "§6",
+      "doc": "§4",
       "errors": []
     },
     {
@@ -175,7 +175,7 @@
       "outputs": ["/api/models: gpu_layers_actual, offload_degraded, offload_note", "предупреждение балансера"],
       "code": ["cmd/cppworker/handlers_model_list.go: handleListModels"],
       "logs": ["partial GPU offload: model does not fit VRAM"],
-      "doc": "§6",
+      "doc": "§4",
       "errors": []
     },
     {
@@ -190,7 +190,7 @@
       "code": ["cmd/cppworker/handlers_chat_stream_generation.go: releaseHoldIfOverdue"],
       "test": "cmd/cppworker/chat_stream_hold_seal_r827_test.go",
       "logs": ["content_sealed"],
-      "doc": "§7",
+      "doc": "§5",
       "errors": ["обрыв: stream broken (клиент ушёл)"]
     },
     {
@@ -206,7 +206,7 @@
       "code": ["cmd/cppworker/template_tools.go: tryRenderToolsPromptR434", "cmd/cppworker/tool_history.go: buildTemplateToolHistoryR831"],
       "test": "cmd/cppworker/tool_history_standalone_r831_test.go:: TestR831_StandaloneTemplateGetsNativeToolResults",
       "logs": ["R434: prompt rendered with tools in template"],
-      "doc": "§7",
+      "doc": "§5",
       "errors": ["шаблон не нарисовал tools → текстовая преамбула"]
     },
     {
@@ -221,7 +221,7 @@
       "code": ["cmd/cppworker/turn_guard.go: turnGuardHintForR832"],
       "test": "cmd/cppworker/turn_guard_r832_test.go:: TestR832_ContinuationAfterCallelessTurnGetsHint",
       "logs": ["turn guard hint injected (R832)"],
-      "doc": "§7",
+      "doc": "§5",
       "errors": []
     },
     {
@@ -235,7 +235,7 @@
       "outputs": ["текст-объяснение вместо N-го вызова"],
       "code": ["cmd/cppworker/tool_loop_guard.go: applyToolLoopGuardR776"],
       "logs": ["R776: инструмент вызывается повторно с теми же аргументами"],
-      "doc": "§7",
+      "doc": "§5",
       "errors": []
     },
     {
@@ -250,7 +250,7 @@
       "code": ["cmd/cppworker/history_hygiene.go: historyHygieneR830"],
       "test": "cmd/cppworker/history_hygiene_r830_test.go:: TestR830_PureMarkupFragmentDropped",
       "logs": ["R830: хвосты разметки вызова убраны из истории ассистента"],
-      "doc": "§8",
+      "doc": "§6",
       "errors": []
     },
     {
@@ -266,7 +266,7 @@
       "code": ["cmd/cppworker/history_compact.go: historyCompactR838"],
       "test": "cmd/cppworker/history_compact_r838_test.go:: TestR864_ClosedTurnsCompactedResultsKept",
       "logs": ["R838: тела закрытых вызовов сжаты до стабильного дайджеста"],
-      "doc": "§8",
+      "doc": "§6",
       "errors": []
     },
     {
@@ -281,7 +281,7 @@
       "code": ["c/bridge/bridge.c: bridge_prefix_reuse_status", "cmd/cppworker/chat_template_override.go: chatTemplateOverrideR840"],
       "test": "cmd/cppworker/chat_template_override_r840_test.go:: TestR840_FileReadAndReload",
       "logs": ["partial rollback unsupported", "R840: используется ПОДМЕННЫЙ chat-шаблон"],
-      "doc": "§8",
+      "doc": "§6",
       "errors": []
     },
     {
@@ -295,7 +295,7 @@
       "outputs": ["cancel upstream reason=client_cancel"],
       "code": ["internal/balancer/cancel_upstream.go"],
       "logs": ["cancel upstream: генерация отменена на воркере"],
-      "doc": "§9",
+      "doc": "§5",
       "errors": ["stream ended by client (client_cancel)"]
     },
     {
@@ -310,7 +310,7 @@
       "outputs": ["/api/models", "/api/v1/backends", "request trace"],
       "code": ["cmd/cppworker/handlers_model_list.go: handleListModels", "internal/api/handlers_backends_list.go"],
       "logs": ["request trace"],
-      "doc": "§9",
+      "doc": "§7",
       "errors": []
     }
   ],

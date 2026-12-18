@@ -938,6 +938,8 @@ window.I18N_RU = {
   "monitor.panel.modelOps": "🔧 Операции с моделями",
   "monitor.panel.sessions": "👤 Сессии",
   "monitor.sessions.toggle": "Показать или скрыть сессии клиента",
+  "monitor.sessions.owner": "владелец",
+  "monitor.sessions.ownerTitle": "Этот чат владеет загруженной копией модели",
   "monitor.panel.candidates": "🎯 Кандидаты бэкендов",
   "monitor.panel.feasibility": "📊 Загрузка и возможности",
   "monitor.panel.diskNetwork": "💾 Диск / 🌐 Сеть",

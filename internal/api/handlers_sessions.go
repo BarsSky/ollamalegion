@@ -38,6 +38,13 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 			ChatKey         string `json:"chatKey,omitempty"`
 			ChatSource      string `json:"chatSource,omitempty"`
 			HasActiveStream bool   `json:"hasActiveStream,omitempty"`
+			// R910: владелец копии backend+model для этой сессии (Monitor
+			// показывает бейдж владельца); поля пусты, если владельца нет.
+			ModelOwnerChatID     string     `json:"modelOwnerChatId,omitempty"`
+			ModelOwnerChatKey    string     `json:"modelOwnerChatKey,omitempty"`
+			ModelOwnerChatSource string     `json:"modelOwnerChatSource,omitempty"`
+			ModelOwnerLeaseUntil *time.Time `json:"modelOwnerLeaseUntil,omitempty"`
+			IsModelOwner         bool       `json:"isModelOwner,omitempty"`
 		}
 
 		result := make([]SessionInfo, 0, len(sessions))
@@ -48,21 +55,26 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 				backendName = backend.Name
 			}
 			result = append(result, SessionInfo{
-				ID:              session.ID,
-				ClientName:      session.ClientName,
-				ClientIP:        session.ClientIP,
-				BackendID:       session.BackendID,
-				BackendName:     backendName,
-				Model:           session.Model,
-				CreatedAt:       session.CreatedAt,
-				LastRequestAt:   session.LastRequestAt,
-				RequestCount:    session.RequestCount,
-				IdleSeconds:     int(time.Since(session.LastRequestAt).Seconds()),
-				Protocol:        session.Protocol,
-				ChatID:          session.ChatID,
-				ChatKey:         session.ChatKey,
-				ChatSource:      session.ChatSource,
-				HasActiveStream: session.HasActiveStream,
+				ID:                   session.ID,
+				ClientName:           session.ClientName,
+				ClientIP:             session.ClientIP,
+				BackendID:            session.BackendID,
+				BackendName:          backendName,
+				Model:                session.Model,
+				CreatedAt:            session.CreatedAt,
+				LastRequestAt:        session.LastRequestAt,
+				RequestCount:         session.RequestCount,
+				IdleSeconds:          int(time.Since(session.LastRequestAt).Seconds()),
+				Protocol:             session.Protocol,
+				ChatID:               session.ChatID,
+				ChatKey:              session.ChatKey,
+				ChatSource:           session.ChatSource,
+				HasActiveStream:      session.HasActiveStream,
+				ModelOwnerChatID:     session.ModelOwnerChatID,
+				ModelOwnerChatKey:    session.ModelOwnerChatKey,
+				ModelOwnerChatSource: session.ModelOwnerChatSource,
+				ModelOwnerLeaseUntil: session.ModelOwnerLeaseUntil,
+				IsModelOwner:         session.IsModelOwner,
 			})
 		}
 		// R909: GetAll() отдаёт сессии в порядке map. Таблица WebUI — keyed-

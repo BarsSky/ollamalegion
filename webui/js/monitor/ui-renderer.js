@@ -1774,8 +1774,17 @@
     var sidLabel = (sid != null && sid !== '')
       ? MA.esc(String(sid).slice(0, 16)) + '…'
       : '-';
+    // R910: владелец загруженной копии модели. Бейдж только на строке чата,
+    // чей ChatKey совпал с ownership; остальные чаты на той же копии его не
+    // получают. Это помогает оператору понять, кто управляет параметрами.
+    var ownerBadge = '';
+    if (s.isModelOwner) {
+      ownerBadge = ' <span class="badge badge-green session-owner-badge" title="' +
+        MA.esc(T('monitor.sessions.ownerTitle')) + '">' +
+        MA.esc(T('monitor.sessions.owner')) + '</span>';
+    }
     return '<tr class="session-child-row" data-session-group-child="' + MA.esc(groupKey) + '">' +
-      '<td>' + sidLabel + '</td>' +
+      '<td>' + sidLabel + ownerBadge + '</td>' +
       '<td>' + MA.esc(s.backendId || '—') + streamIndicator + '</td>' +
       '<td>' + modelCell + '</td>' +
       '<td class="col-right">' + (s.requestCount || 0) + '</td>' +

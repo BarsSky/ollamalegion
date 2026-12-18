@@ -32,6 +32,16 @@ type Session struct {
 	ChatID     string `json:"chatId,omitempty"`
 	ChatKey    string `json:"chatKey,omitempty"`
 	ChatSource string `json:"chatSource,omitempty"`
+
+	// R910: владелец загруженной копии backend+model, к которой относится
+	// сессия. Нужен WebUI Monitor, чтобы отличать чат-владельца от остальных
+	// чатов на той же копии. LeaseUntil — указатель, иначе omitempty не скрыл
+	// бы нулевое время.
+	ModelOwnerChatID     string     `json:"modelOwnerChatId,omitempty"`
+	ModelOwnerChatKey    string     `json:"modelOwnerChatKey,omitempty"`
+	ModelOwnerChatSource string     `json:"modelOwnerChatSource,omitempty"`
+	ModelOwnerLeaseUntil *time.Time `json:"modelOwnerLeaseUntil,omitempty"`
+	IsModelOwner         bool       `json:"isModelOwner,omitempty"`
 }
 
 // QueuedRequest - запрос в очереди

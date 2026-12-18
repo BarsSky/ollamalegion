@@ -747,6 +747,8 @@ window.I18N_EN = {
 
   "monitor.panel.sessions": "👤 Sessions",
   "monitor.sessions.toggle": "Show or hide this client's sessions",
+  "monitor.sessions.owner": "owner",
+  "monitor.sessions.ownerTitle": "This chat owns the loaded model copy",
   "monitor.panel.candidates": "🎯 Candidate Backends",
   "monitor.panel.feasibility": "📊 Load Feasibility",
   "monitor.panel.diskNetwork": "💾 Disk / 🌐 Network",

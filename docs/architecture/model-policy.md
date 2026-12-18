@@ -408,10 +408,15 @@ actually loaded model.
 **Map case: "sessions: chatId, chatKey, chatSource, hasActiveStream" (`diag-sessions`).**
 
 `GET /api/v1/sessions` returns the previous fields plus new `chatId`, `chatKey`,
-`chatSource`, `hasActiveStream` for each session. Snapshots are taken under lock
-(`GetSessionSnapshotsR910` -> `GetAllSnapshots`). Chat fields appear both when a
-session is created and when the chat identity is stored later. These are grouping
-identifiers, not prompt content.
+`chatSource`, `hasActiveStream` for each session. R910 adds
+`modelOwnerChatId`, `modelOwnerChatKey`, `modelOwnerChatSource`,
+`modelOwnerLeaseUntil` and `isModelOwner` for the owner of this session's
+backend+model copy. WebUI Monitor shows an "owner" badge only on the chat whose
+`ChatKey` matches the owner; other chats on the same copy do not get it. Snapshots
+are taken under lock (`GetSessionSnapshotsR910` -> `GetAllSnapshots`) and then
+augmented with ownership fields. Chat fields appear both when a session is created
+and when the chat identity is stored later. These are grouping identifiers, not
+prompt content.
 
 ### 7.4. Load provenance
 
@@ -439,6 +444,10 @@ remains `backend`.
 - The shape change has no dedicated API endpoint and works through a regular
   inference request; for `flash_attn`/`use_mmap`/`advanced` the worker must report
   the current state (runtime config and `/api/models`).
+- WebUI Monitor displays the copy owner as a badge, but there are no separate
+  "assign/release owner" or shape-parameter edit buttons in the UI yet: management
+  goes through the owner's requests (and lease/unload through the regular
+  mechanisms).
 - The lease participates only in idle reclaim, not in eviction or copy-selection
   priority; ownership records are non-persistent, do not survive restart and may
   remain after a failed asynchronous load.
@@ -466,6 +475,7 @@ remains `backend`.
 - Key Go tests: `internal/balancer/client_autoload_policy_r910_test.go`,
   `internal/balancer/chat_identity_r910_test.go`,
   `internal/balancer/autoload_ownership_r910_test.go`,
+  `internal/balancer/session_owner_r910_test.go`,
   `internal/balancer/model_request_diag_r910_test.go`,
   `internal/balancer/model_request_diag_enrich_r910_test.go`,
   `internal/balancer/reasoning_request_r910_test.go`,

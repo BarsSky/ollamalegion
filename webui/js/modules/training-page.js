@@ -1241,7 +1241,10 @@
         }
     };
 
-    if (document.readyState === 'loading') {
+    // R909: init читает UIState (черновики формы), а ui-state.js подключён
+    // ПОСЛЕ этого файла. Deferred-скрипты выполняются до DOMContentLoaded,
+    // поэтому при readyState='interactive' ждём событие, а не стартуем сразу.
+    if (document.readyState === 'loading' || document.readyState === 'interactive') {
         document.addEventListener('DOMContentLoaded', init);
     } else {
         init();

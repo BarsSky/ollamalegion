@@ -167,9 +167,10 @@ remaining pages where the complaint reproduces literally.
   (fields read by `saveSettings`, cleared on save/reset) and the Reference
   tab/search/model filter, the backend-merge role draft and the binding
   master/donor draft, the virtual-model creation form draft, the training
-  form/manifest/log-lines state, backend-limit drafts and the Reference
-  recommendation/template editor drafts. Other tabs, filters and form drafts
-  still need to move to this layer.
+  form/manifest/log-lines state, backend-limit drafts, the Reference
+  recommendation/template editor drafts and the selected reference
+  template/model/backend/mode. Other tabs, filters and form drafts still need
+  to move to this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
 - Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.

@@ -93,9 +93,9 @@ Contract:
 ## 4. Live stand and donor verification
 
 - **Deployed 2026-12-17:** images `balancer:r909.10` from commit `158acc7a`,
-  `webui:r909.37` from commit `247eb409`, and `cppworker:gpu-r909.3` from commit
+  `webui:r909.38` from commit `8a0db6d7`, and `cppworker:gpu-r909.3` from commit
   `7b013f8f` (crash-evidence fix); all three containers healthy, WebUI
-  `/identity.json` reports `r909.37` / `247eb409`. The stack carries R906.3 +
+  `/identity.json` reports `r909.38` / `8a0db6d7`. The stack carries R906.3 +
   R909 + the request-driven/R908/RPC follow-ups plus crash evidence, the
   empty-output error propagation fix, legacy backends expansion persistence,
   the legacy UI-state store for logs, GGUF tabs, the backend-merge advanced
@@ -171,9 +171,9 @@ Contract:
   (per backend, cleared on save), the sessions search, the Reference
   tab/search/model filter, the backend-merge role draft (cleared on apply) and
   the binding master/donor draft, the virtual-model creation form draft, the
-  training form/manifest/log-lines draft, backend-limit drafts and the
-  Reference editor drafts now survive F5 and auto-refresh; save/reset clear the
-  settings draft.
+  training form/manifest/log-lines draft, backend-limit drafts, the Reference
+  editor drafts and the selected reference template/model/backend/mode now
+  survive F5 and auto-refresh; save/reset clear the settings draft.
   `ui-state.js` is loaded before its load-time consumers (`backend-merge.js`,
   `gguf-renderer-state.js`, `settings-registry.js`); the script-order test in
   `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, other

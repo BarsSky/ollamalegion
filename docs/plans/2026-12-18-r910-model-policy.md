@@ -33,11 +33,15 @@
 
 ## 2. Локальный closeout (текущая цель)
 
-- [x] R628: разложить четыре файла и вернуть зелёный Go-набор.
-- [x] R910: добавить раздел в `CHANGELOG.md` и этот план.
-- [ ] Локальный стек: выкатить `balancer:r910.12`/`webui:r910.12` +
-  `cppworker:gpu-r910.7`, выполнить browser-smoke и живые проверки shape/
-  ownership/persistence/Monitor.
+- [x] R628: разложить четыре файла и вернуть зелёный Go-набор (`7df3061a`).
+- [x] R910: добавить раздел в `CHANGELOG.md` и этот план (`b02a28ef`).
+- [x] Собрать и выкатить локальный стек `balancer:r910.13` /
+  `webui:r910.13` + `cppworker:gpu-r910.7`; Monitor/root открываются в Edge,
+  shape-модалка содержит 6 полей, live-check `model-owners.json` на `r910.13`
+  загружает и снимает владельца.
+- [ ] Локальный Docker Desktop после рестарта отдаёт direct-host порты
+  18079–18081/18092 как `connection closed` (WebUI `:18083` и reverse-proxy API
+  работают); устранить/подтвердить и повторить полный live-smoke (сейчас 7/11).
 - [ ] R909 UI: остальные GGUF detail panes, формы параметров модели, оставшиеся
   вкладки/фильтры/черновики в UI-state, special snapshot/restore-модули,
   legacy-заслоны.
@@ -55,8 +59,11 @@
   без новых проблем (известные baseline-долги отфильтрованы); assets,
   WebUI i18n keys и docs claims — зелёные.
 - Живые R910-проверки: shape-API (400/409), `model-owners.json` (загрузка и
-  release в контейнере); образы `balancer:r910.12`, `webui:r910.12`,
-  `cppworker:gpu-r910.7` собраны.
+  release в контейнере `r910.13`); Edge browser-check Monitor/root без
+  pageErrors, shape-модалка содержит 6 полей; `verify:webui-modern` зелёный.
+- Образы `balancer:r910.13`, `webui:r910.13`, `cppworker:gpu-r910.7` собраны
+  и выкачены в локальный стек; direct-host API-порты после Docker Desktop
+  restart требуют отдельной проверки (reverse-proxy WebUI работает).
 
 ## 4. Вне объёма
 

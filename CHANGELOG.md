@@ -40,8 +40,10 @@
   `i18n-scan`, `check_webui_assets`, `check_webui_i18n_keys`,
   `check_docs_claims` — зелёные (с известными baseline-долгами).
 - Живые проверки R910: shape-API (400/409 refusal), `model-owners.json`
-  загрузка/release в контейнере; R910-образы `balancer:r910.12`,
-  `webui:r910.12`, Qwen-fix `cppworker:gpu-r910.7`.
+  загрузка/release в контейнере `r910.13`; Edge browser-check Monitor/root без
+  pageErrors, shape-модалка содержит 6 полей; `verify:webui-modern` зелёный.
+  R910-образы `balancer:r910.13`, `webui:r910.13`, Qwen-fix
+  `cppworker:gpu-r910.7` собраны и выкачены в локальный стек.
 
 **ОГРАНИЧЕНИЯ.** См. §8 `docs/architecture/model-policy.ru.md`: advanced-поля
 и часть load-настроек остаются worker/env, нет автоматического подбора

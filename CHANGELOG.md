@@ -1,3 +1,37 @@
+## [Unreleased — R909 follow-up: лимит maxModels переживает heartbeat, 2026-12-18]
+
+**ПРОБЛЕМА (живое воспроизведение на локальном стенде).** Оператор выставляет
+`maxModels` в «Настройки → Лимиты бэкендов», PUT `/api/v1/backends/{id}/limits`
+возвращает успех, список `/api/v1/backends` сразу показывает новое значение, но
+через ~3 с значение откатывается к дефолту агента (1/4).
+
+**ПРИЧИНА.** Оба обработчика heartbeat (`/api/v1/agents/heartbeat` и
+`/api/v1/backends/{id}/agent/heartbeat`) безусловно перезаписывали
+`RuntimeMaxModels` полем `maxModels` из heartbeat. Это значение — локальный
+конфиг/эхо агента (`AGENT_MAX_MODELS`), а не операторский лимит. Дополнительно
+backend-scoped heartbeat всегда возвращал агенту `config.maxModels=-1`, поэтому
+агент не узнавал выставленное оператором значение и продолжал присылать старый
+дефолт — петля отката. Аналогичная проблема для `maxConcurrentRequests` уже была
+исправлена в R71, для `maxModels` — нет.
+
+**ИСПРАВЛЕНО.**
+- heartbeat заполняет `RuntimeMaxModels` только если лимит пуст
+  (`RuntimeMaxModels == 0 && MaxModels == 0`); уже заданный оператором или
+  статический лимит не перезаписывается;
+- backend-scoped heartbeat возвращает агенту эффективный `config.maxModels`
+  (`RuntimeMaxModels`, иначе `MaxModels`, иначе `-1`), поэтому локальное значение
+  агента сходится с балансером;
+- WebUI не менялся: он отправляет PUT и отображает эффективный `maxModels` из
+  списка бэкендов; сброс происходил на стороне балансера.
+- Регрессии: `internal/api/agent_heartbeat_max_models_test.go` — оба endpoint'а,
+  приоритет оператора, первичное заполнение пустого лимита, сохранение
+  статического `maxModels`.
+
+**ПРОВЕРЕНО.** Живой тест до исправления: PUT `maxModels=7` → через 0.5 с
+`maxModels/runtimeMaxModels=7`; через 3.5 с heartbeat вернул `1` (agent
+contact обновился в тот же момент). `go test -tags llama_stub ./internal/api
+-run 'TestAgentHeartbeatMaxModels|TestHeartbeatR71'` — зелёный.
+
 ## [Unreleased — R909 follow-up: Qwen4/Cline streaming и атрибуция доноров, 2026-12-18]
 
 **ПРОБЛЕМА (диагностика 97cc78c81ac4, Qwen4-35B-A3B-UD-Q4_K_M через Cline).**

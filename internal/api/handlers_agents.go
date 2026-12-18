@@ -694,7 +694,12 @@ func (s *Server) agentHeartbeatHandler(w http.ResponseWriter, r *http.Request) {
 		//   - оператор: PUT /limits или правка бэкенда в WebUI.
 		// Ниже (config) мы по-прежнему отдаём агенту эффективную вместимость,
 		// чтобы его локальное значение сходилось к реальному n_parallel.
-		if hbPayload.MaxModels > 0 && updated.RuntimeMaxModels != hbPayload.MaxModels {
+		// R909: maxModels из heartbeat — локальное значение/эхо агента, а не
+		// операторский лимит. Оно может заполнить ПУСТОЙ лимит при первом
+		// контакте, но не имеет права перетирать уже заданный (PUT /limits).
+		// Живой дефект: оператор ставил 7, через ~3 с heartbeat возвращал 1
+		// (AGENT_MAX_MODELS), и UI снова показывал дефолт.
+		if updated.RuntimeMaxModels == 0 && updated.MaxModels == 0 && hbPayload.MaxModels > 0 {
 			updated.RuntimeMaxModels = hbPayload.MaxModels
 			needUpdate = true
 		}
@@ -1213,7 +1218,7 @@ func (s *Server) agentBackendHeartbeatHandler(w http.ResponseWriter, r *http.Req
 	// R71 (2026-09-24): см. комментарий в первом heartbeat-обработчике —
 	// heartbeat не пишет вместимость (это было «эхо» собственного ответа
 	// балансера и держало порог очереди на устаревшем 4 при n_parallel=1).
-	if hbPayload.MaxModels > 0 && updated.RuntimeMaxModels != hbPayload.MaxModels {
+	if updated.RuntimeMaxModels == 0 && updated.MaxModels == 0 && hbPayload.MaxModels > 0 {
 		updated.RuntimeMaxModels = hbPayload.MaxModels
 		needUpdate = true
 	}
@@ -1250,12 +1255,23 @@ func (s *Server) agentBackendHeartbeatHandler(w http.ResponseWriter, r *http.Req
 		capacity = effective
 	}
 
+	// R909: отдаём агенту эффективный maxModels, чтобы его локальное значение
+	// не оставалось на дефолте (раньше здесь всегда было -1). Это не источник
+	// лимита: операторский RuntimeMaxModels уже сохранён и heartbeat его не
+	// перетирает.
+	maxModels := -1
+	if updated.RuntimeMaxModels != 0 {
+		maxModels = updated.RuntimeMaxModels
+	} else if updated.MaxModels != 0 {
+		maxModels = updated.MaxModels
+	}
+
 	// Возвращаем runtime-лимиты от балансера
 	s.writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success": true,
 		"config": map[string]interface{}{
 			"maxConcurrentRequests": capacity,
-			"maxModels":             -1,
+			"maxModels":             maxModels,
 		},
 	})
 }

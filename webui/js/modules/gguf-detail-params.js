@@ -274,7 +274,7 @@
         // Источник берём из provenance (если балансер его посчитал).
         var advancedViewHtml = '';
         if (isLoaded && ADVANCED_VIEW_SPECS.length) {
-            advancedViewHtml = '<div class="gguf-mp-block" data-advanced-requested="1">' +
+            advancedViewHtml = '<div class="gguf-mp-block" data-mp-block="advanced" data-advanced-requested="1">' +
                 '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_advanced_view', 'Расширенные параметры (запрошено)')) +
                     '<span class="gguf-mp-sub">' + Utils.escapeHtml(_('gguf.mp_advanced_view_hint',
                         'Значение из профиля/запроса и его источник. llama.cpp не отдаёт обратно фактически применённые n_ubatch/load_mode/rope_*: это «запрошено», а не «действует».')) + '</span></div>' +
@@ -302,7 +302,7 @@
             : _('gguf.mp_active_hint_disk', 'Модель не загружена — действующих значений нет. Ниже задайте параметры для следующей загрузки.');
 
         return '<div class="gguf-mp-editor" data-model="' + Utils.escapeHtml(safeName) + '" data-source="' + (isLoaded ? 'loaded' : 'disk') + '">' +
-            '<div class="gguf-mp-block">' +
+            '<div class="gguf-mp-block" data-mp-block="active">' +
                 '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_table_active', 'Действующие значения')) +
                     '<span class="gguf-mp-sub">' + Utils.escapeHtml(activeHint) + '</span></div>' +
                 '<table class="gguf-mp-table"><thead><tr>' +
@@ -312,7 +312,7 @@
                 '</tr></thead><tbody>' + rowsHtml(mainSpecs, true) + '</tbody></table>' +
             '</div>' +
             advancedViewHtml +
-            '<div class="gguf-mp-block">' +
+            '<div class="gguf-mp-block" data-mp-block="form">' +
                 '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_table_set', 'Задать для загрузки / перезагрузки')) +
                     '<span class="gguf-mp-sub">' + Utils.escapeHtml(_('gguf.mp_set_hint',
                         'Пустое поле = наследуется (профиль модели → настройки по умолчанию → окружение контейнера). Применение перезагрузит модель.')) + '</span></div>' +
@@ -325,7 +325,7 @@
                     Utils.escapeHtml(_('gguf.mp_advanced', 'Дополнительно: per-tensor override для MoE-моделей')) + '</td></tr>' +
                 rowsHtml(advSpecs, false) + '</tbody></table>' +
             '</div>' +
-            '<div class="gguf-mp-actions">' +
+            '<div class="gguf-mp-actions" data-mp-block="actions">' +
                 '<button class="btn btn-primary btn-sm gguf-mp-apply" data-admin-only data-model-params-apply="' + Utils.escapeHtml(safeName) + '">' +
                     '<i class="fas fa-rotate"></i> ' + Utils.escapeHtml(_('gguf.mp_apply', 'Применить и перезагрузить')) +
                 '</button>' +

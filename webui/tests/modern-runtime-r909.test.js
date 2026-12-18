@@ -283,12 +283,13 @@ function read(rel) {
         assert.ok(index.indexOf('initWsInvalidation()') > 0, 'WS invalidation init not called');
     });
 
-    check('GGUF detail shell is a persistent keyed island (About, Downloads, HF, Re-export, Models)', function () {
+    check('GGUF detail shell is a persistent keyed island (About, Downloads, HF, Re-export, Models, Loaded)', function () {
         const renderer = read('webui/js/modules/gguf-renderer-detail-render.js');
         assert.ok(renderer.indexOf('renderAboutSections') > 0, 'About sections not split');
         assert.ok(renderer.indexOf('renderDownloadsSections') > 0, 'Downloads sections not split');
         assert.ok(renderer.indexOf('renderHuggingFaceModernData') > 0, 'HF modern payload missing');
         assert.ok(renderer.indexOf('renderModelsModernData') > 0, 'Models modern payload missing');
+        assert.ok(renderer.indexOf('renderLoadedModernData') > 0, 'Loaded modern payload missing');
         assert.ok(renderer.indexOf("pane: 'reexport'") > 0, 'Re-export modern payload missing');
         assert.ok(renderer.indexOf('M.renderDetailModernData = renderDetailModernData') > 0,
             'modern detail data dispatch is not exported');
@@ -297,7 +298,9 @@ function read(rel) {
         assert.ok(page.indexOf('data-gguf-about-key') > 0, 'About section keys missing');
         assert.ok(page.indexOf('id="ggufHfDetailSearch"') > 0, 'HF keyed search input missing');
         assert.ok(page.indexOf('gguf-mp-host') > 0, 'model params host missing');
+        assert.ok(page.indexOf('syncLiveModelParams') > 0, 'live model-params sync missing');
         assert.ok(page.indexOf('gguf-local-card') > 0, 'keyed model card missing');
+        assert.ok(page.indexOf('gguf-loaded-model-item') > 0, 'keyed loaded model card missing');
         assert.ok(page.indexOf('gguf.modelCardsOpen') > 0, 'model details open-state key missing');
         assert.ok(page.indexOf('id="ggufDetailContent"') > 0, 'stable detail content id missing');
         assert.ok(read('webui/src/modern/stores/gguf-detail-store.js').indexOf('createGgufDetailStore') > 0,
@@ -321,6 +324,8 @@ function read(rel) {
             'modern-ui bundle was not rebuilt with the detail shell');
         assert.ok(bundle.indexOf('gguf-mp-host') > 0 && bundle.indexOf('gguf-local-card') > 0,
             'modern-ui bundle lacks keyed Models cards/editor hosts');
+        assert.ok(bundle.indexOf('gguf-loaded-model-item') > 0 && bundle.indexOf('data-mp-block') > 0,
+            'modern-ui bundle lacks keyed Loaded cards or live params sync');
     });
 
     check('index.html loads the bundled modern runtime', function () {

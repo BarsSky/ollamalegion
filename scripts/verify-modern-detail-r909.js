@@ -101,6 +101,38 @@ window.__models2 = {
     editorHtml: '<div class="gguf-mp-editor" data-model="m.gguf"><input id="mpTest" data-field="contextLength" value="2048"></div>'
   }]
 };
+window.__loaded1 = {
+  pane: 'loaded',
+  backendId: 'b1',
+  headerHtml: '<div class="gguf-detail-header">L</div>',
+  tabsHtml: '<div class="gguf-detail-tabs">TL</div>',
+  unloadingHtml: '',
+  loadingHtml: '',
+  emptyHtml: '',
+  cards: [{
+    key: 'gemma|h',
+    name: 'gemma',
+    bodyHtml: '<div class="gguf-loaded-model-name">LOADED-1</div>',
+    summaryHtml: 'Params',
+    editorHtml: '<div class="gguf-mp-editor" data-model="gemma"><div class="gguf-mp-block" data-mp-block="active">ACTIVE-1</div><div class="gguf-mp-block" data-mp-block="form"><input id="loadedMpTest" data-field="contextLength" value="1024"></div></div>'
+  }]
+};
+window.__loaded2 = {
+  pane: 'loaded',
+  backendId: 'b1',
+  headerHtml: '<div class="gguf-detail-header">L2</div>',
+  tabsHtml: '<div class="gguf-detail-tabs">TL2</div>',
+  unloadingHtml: '',
+  loadingHtml: '',
+  emptyHtml: '',
+  cards: [{
+    key: 'gemma|h',
+    name: 'gemma',
+    bodyHtml: '<div class="gguf-loaded-model-name">LOADED-2</div>',
+    summaryHtml: 'Params',
+    editorHtml: '<div class="gguf-mp-editor" data-model="gemma"><div class="gguf-mp-block" data-mp-block="active">ACTIVE-2</div><div class="gguf-mp-block" data-mp-block="form"><input id="loadedMpTest" data-field="contextLength" value="2048"></div></div>'
+  }]
+};
 window.__clicks = 0;
 window.__searchClicks = 0;
 const panel = document.getElementById('ggufDetailPanel');
@@ -259,6 +291,47 @@ window.__hasApi = !!(window.ModernUI && window.ModernUI.ggufDetail);
         assert.strictEqual(modelAfter.value, '7777', 'operator input was lost on store update');
         assert.strictEqual(modelAfter.open, true, 'open model params details closed on store update');
         assert.strictEqual(modelAfter.name, 'MODEL-2', 'model card info did not update');
+
+        await page.evaluate(function () { window.__mount(window.__loaded1); });
+        await page.waitForTimeout(50);
+        await page.locator('details.gguf-mp-acc .gguf-mp-summary').click();
+        await page.waitForTimeout(50);
+        const loadedStart = await page.evaluate(function () {
+            window.__loadedCard = document.querySelector('.gguf-loaded-model-item');
+            window.__loadedInput = document.getElementById('loadedMpTest');
+            return {
+                cardName: (document.querySelector('.gguf-loaded-model-name') || {}).textContent || '',
+                input: !!window.__loadedInput,
+                active: (document.querySelector('[data-mp-block="active"]') || {}).textContent || '',
+                open: !!document.querySelector('details.gguf-mp-acc[open]'),
+            };
+        });
+        assert.strictEqual(loadedStart.cardName, 'LOADED-1', 'loaded card not rendered');
+        assert.strictEqual(loadedStart.input, true, 'loaded params input not injected');
+        assert.strictEqual(loadedStart.active, 'ACTIVE-1', 'loaded active block missing');
+        assert.strictEqual(loadedStart.open, true, 'loaded params details did not open');
+        await page.fill('#loadedMpTest', '7777');
+
+        await page.evaluate(function () { window.__mount(window.__loaded2); });
+        await page.waitForTimeout(80);
+        const loadedAfter = await page.evaluate(function () {
+            const card = document.querySelector('.gguf-loaded-model-item');
+            const input = document.getElementById('loadedMpTest');
+            return {
+                sameCard: card === window.__loadedCard,
+                sameInput: input === window.__loadedInput,
+                value: input ? input.value : '',
+                active: (document.querySelector('[data-mp-block="active"]') || {}).textContent || '',
+                name: (document.querySelector('.gguf-loaded-model-name') || {}).textContent || '',
+                open: !!document.querySelector('details.gguf-mp-acc[open]'),
+            };
+        });
+        assert.strictEqual(loadedAfter.sameCard, true, 'loaded card DOM node was replaced on store update');
+        assert.strictEqual(loadedAfter.sameInput, true, 'loaded params input was replaced on store update');
+        assert.strictEqual(loadedAfter.value, '7777', 'operator input in loaded editor was lost');
+        assert.strictEqual(loadedAfter.active, 'ACTIVE-2', 'loaded active block did not refresh');
+        assert.strictEqual(loadedAfter.name, 'LOADED-2', 'loaded card body did not update');
+        assert.strictEqual(loadedAfter.open, true, 'open loaded params details closed on store update');
 
         assert.strictEqual(await page.evaluate(function () { return window.__unmount(); }), true,
             'unmount returned false');

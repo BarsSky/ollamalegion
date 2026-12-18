@@ -142,8 +142,34 @@ assert.ok(emptyModels.emptyHtml.indexOf('gguf-empty-state') !== -1, 'empty state
 assert.ok(emptyModels.noteHtml.indexOf('gguf-inventory-note') !== -1, 'inventory note missing');
 M.state.diskInventory = null;
 
-// Loaded pane is still unmigrated: keep its form guard and legacy path.
+// Loaded: keyed cards with a stable params host; empty state is explicit.
 M.state.detailPane = 'loaded';
-assert.strictEqual(M.renderDetailModernData(), null, 'loaded pane must not get a modern payload');
+M.state.loadedModels = [];
+M.state.loadingModels = {};
+M.state.unloadingModels = {};
+M.state.activeQueries = {};
+M.state.runtimeModels = {};
+const emptyLoaded = M.renderDetailModernData();
+assert.ok(emptyLoaded && emptyLoaded.pane === 'loaded', 'empty loaded payload missing');
+assert.strictEqual(emptyLoaded.cards.length, 0);
+assert.ok(emptyLoaded.emptyHtml.indexOf('gguf-empty-state') !== -1, 'loaded empty state missing');
+M.state.loadedModels = [{
+    model: 'gemma-loaded', name: 'gemma-loaded', path: '/models/gemma-loaded.gguf',
+    ctxSize: 8192, handle: 'gemma-loaded',
+}];
+const loadedPayload = M.renderDetailModernData();
+assert.ok(loadedPayload && loadedPayload.pane === 'loaded', 'loaded modern payload missing');
+assert.strictEqual(loadedPayload.cards.length, 1);
+const loadedCard = loadedPayload.cards[0];
+assert.ok(loadedCard.bodyHtml.indexOf('gemma-loaded') !== -1, 'loaded card body missing model');
+assert.ok(loadedCard.bodyHtml.indexOf('gguf-unload-btn') !== -1, 'loaded card unload button missing');
+assert.ok(loadedCard.editorHtml.indexOf('gguf-mp-editor') !== -1, 'loaded params editor missing');
+const legacyLoadedHtml = M.renderLoadedPane();
+assert.ok(legacyLoadedHtml.indexOf('gguf-loaded-model-item') !== -1, 'legacy loaded card missing');
+assert.ok(legacyLoadedHtml.indexOf('gguf-mp-editor') !== -1, 'legacy loaded card lost params editor');
+
+// Remaining unmigrated pane: settings keeps the legacy path/form guard.
+M.state.detailPane = 'settings';
+assert.strictEqual(M.renderDetailModernData(), null, 'settings pane must keep the legacy path');
 
 console.log('gguf detail modern payloads: OK');

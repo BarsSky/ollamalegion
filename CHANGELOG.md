@@ -1,4 +1,4 @@
-## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About, Downloads, HF, Re-export, Models), 2026-12-18]
+## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About, Downloads, HF, Re-export, Models, Loaded), 2026-12-18]
 
 **СДЕЛАНО.**
 - Введён общий keyed detail shell `gguf-detail-shell.jsx` +
@@ -9,25 +9,27 @@
   `downloads` (keyed-секции `active/history/orphans`), `hf` (search-инпут
   рисуется Preact-компонентом; результаты и файлы — keyed-секции
   `results/files`), `reexport` (keyed-хост `#ggufReexportHost` для
-  опционального модуля) и `models` (keyed-карточки диска; редактор параметров
+  опционального модуля), `models` (keyed-карточки диска; редактор параметров
   монтируется один раз в стабильный host, введённые значения переживают
-  авто-обновление, состояние раскрытых редакторов — в `gguf.modelCardsOpen`).
-  Авто-обновление меняет только изменившиеся секции; legacy-рендеры собираются
-  из тех же секций, а модуль ре-экспорта получает точку входа после
+  авто-обновление, состояние раскрытых редакторов — в `gguf.modelCardsOpen`) и
+  `loaded` (keyed-карточки загруженных моделей; read-only блоки «Действующие
+  значения»/подсказки обновляются без замены input-узлов). Авто-обновление
+  меняет только изменившиеся секции; legacy-рендеры собираются из тех же
+  секций, а модуль ре-экспорта получает точку входа после
   монтирования/обновления.
 - Кнопка «Обновить бэкенд» переведена на делегированный обработчик: пересборка
   header внутри острова больше не теряет click-listener.
 - Тесты: `gguf-detail-keyed-r909.test.js` (handoff legacy ↔ ModernUI для About,
   Downloads, Models и неперенесённой вкладки), `gguf-detail-modern-r909.test.js`
-  (keyed-payload About/Downloads/HF/Re-export/Models совпадает с
+  (keyed-payload About/Downloads/HF/Re-export/Models/Loaded совпадает с
   legacy-разметкой), `gguf-host-ram.test.js`, `modern-runtime-r909.test.js`
   (контракт острова и пересобранного бандла). Добавлен опциональный
   browser-check `scripts/verify-modern-detail-r909.js` / `npm run verify:webui-detail`;
-  он проверяет и сохранение введённого значения в редакторе параметров.
+  он проверяет сохранение ввода в редакторе параметров диска и загруженной
+  модели, а также обновление live-блока «Действующие значения».
 
-**ОСТАЛОСЬ.** GGUF detail pane `loaded`, редактор параметров загруженной модели
-(живая таблица «Действующие значения») и снятие special snapshot/restore +
-legacy-заслонов.
+**ОСТАЛОСЬ.** GGUF pane `settings` (legacy-контролы вокруг keyed-формы),
+снятие special snapshot/restore-модулей и legacy-заслонов вне ModernUI.
 
 ## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]
 

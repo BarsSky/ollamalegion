@@ -180,7 +180,7 @@ global.CppWorkerParams = { applyProfileWithProgress: function (name) { applyWith
     // R909 follow-up: card markup moved into renderLocalModelCardParts; the
     // legacy renderModelsPane now assembles the same parts.
     const diskPane = src.slice(src.indexOf('function renderLocalModelCardParts'), src.indexOf('function renderModelsPane'));
-    const loadedPane = src.slice(src.indexOf('function renderLoadedPane'), src.indexOf('function renderDownloadsPane'));
+    const loadedPane = src.slice(src.indexOf('function renderLoadedModelCardParts'), src.indexOf('function renderLoadedModernData'));
     check('редактор есть в списке моделей на диске (пункт 6)',
         diskPane.indexOf('renderModelParamsEditor') !== -1 && diskPane.indexOf('data-model-acc') !== -1);
     check('редактор есть в карточке загруженной модели (пункт 5)',

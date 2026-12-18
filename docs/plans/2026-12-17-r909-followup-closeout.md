@@ -167,8 +167,9 @@ Contract:
   settings-form draft (fields read by `saveSettings`), GGUF detail form drafts
   (per backend, cleared on save), the sessions search, the Reference
   tab/search/model filter, the backend-merge role draft (cleared on apply) and
-  the binding master/donor draft and the virtual-model creation form draft now
-  survive F5 and auto-refresh; save/reset clear the settings draft.
+  the binding master/donor draft, the virtual-model creation form draft and the
+  training form/manifest/log-lines draft now survive F5 and auto-refresh;
+  save/reset clear the settings draft.
   `ui-state.js` is loaded before its load-time consumers (`backend-merge.js`,
   `gguf-renderer-state.js`, `settings-registry.js`); the script-order test in
   `ui-state-r909.test.js` guards this. Remaining: other tabs/filters, other

@@ -45,7 +45,80 @@
     var trainBackends = [];
     var selectedTrainBackendId = '';
 
+    // R909: черновик формы обучения и manifest движка переживают F5.
+    var trainingFormDraftR909 = null;
+
     function byId(id) { return document.getElementById(id); }
+
+    function readTrainingFormDraftR909() {
+        try {
+            if (window.UIState && typeof window.UIState.getJSON === 'function') {
+                var d = window.UIState.getJSON('training.formDraft', null);
+                if (d && typeof d === 'object' && !Array.isArray(d)) return d;
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+        return null;
+    }
+
+    function saveTrainingFormDraftR909() {
+        try {
+            if (!window.UIState || typeof window.UIState.setJSON !== 'function') return;
+            var ids = ['trainingModel', 'trainingDataset', 'trainingEngine', 'trainingSteps', 'trainingSeq', 'trainingLr', 'trainingResume'];
+            var d = {};
+            var any = false;
+            ids.forEach(function (id) {
+                var el = byId(id);
+                if (!el) return;
+                var v = String(el.value === undefined || el.value === null ? '' : el.value);
+                d[id] = v;
+                if (v !== '') any = true;
+            });
+            if (!any) {
+                if (typeof window.UIState.remove === 'function') window.UIState.remove('training.formDraft');
+                trainingFormDraftR909 = null;
+                return;
+            }
+            window.UIState.setJSON('training.formDraft', d);
+            trainingFormDraftR909 = d;
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function saveTrainingManifestDraftR909() {
+        try {
+            var el = byId('trainingEngineManifest');
+            if (!el || !window.UIState) return;
+            var v = String(el.value || '');
+            if (v) {
+                if (typeof window.UIState.setString === 'function') window.UIState.setString('training.manifestDraft', v);
+            } else if (typeof window.UIState.remove === 'function') {
+                window.UIState.remove('training.manifestDraft');
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
+
+    function restoreTrainingUiR909() {
+        trainingFormDraftR909 = readTrainingFormDraftR909();
+        if (trainingFormDraftR909) {
+            ['trainingModel', 'trainingSteps', 'trainingSeq', 'trainingLr'].forEach(function (id) {
+                var el = byId(id);
+                if (el && typeof trainingFormDraftR909[id] === 'string') el.value = trainingFormDraftR909[id];
+            });
+        }
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function') {
+                var manifest = window.UIState.getString('training.manifestDraft', '');
+                var box = byId('trainingEngineManifest');
+                if (manifest && box) box.value = manifest;
+                var lines = window.UIState.getString('training.logLines', '');
+                var logSel = byId('trainingLogLines');
+                if (lines && logSel) {
+                    var ok = false;
+                    Array.prototype.forEach.call(logSel.options || [], function (o) { if (o.value === lines) ok = true; });
+                    if (ok) logSel.value = lines;
+                }
+            }
+        } catch (e) { /* UI-состояние не критично */ }
+    }
     function nav() { return document.querySelector(NAV); }
     function page() { return byId(PAGE); }
     function onPage() { return (window.location.hash || '').replace(/^#\/?/, '') === 'training'; }
@@ -329,6 +402,8 @@
                 return '<option value="' + escapeHTML(d) + '">' + escapeHTML(d) + '</option>';
             }).join('');
             if (prev && datasets.indexOf(prev) >= 0) sel.value = prev;
+            var draftDataset = trainingFormDraftR909 && trainingFormDraftR909.trainingDataset;
+            if (draftDataset && datasets.indexOf(draftDataset) >= 0) sel.value = draftDataset;
             var hint = byId('trainingDatasetHint');
             if (hint) hint.textContent = datasets.length ? '' : 'Датасетов нет: положите *.jsonl в каталог и обновите страницу.';
         }
@@ -345,6 +420,8 @@
             });
             resume.innerHTML = opts.join('');
             if (prevResume && list.some(function (r) { return r.id === prevResume; })) resume.value = prevResume;
+            var draftResume = trainingFormDraftR909 && trainingFormDraftR909.trainingResume;
+            if (draftResume && list.some(function (r) { return r.id === draftResume; })) resume.value = draftResume;
         }
 
         var steps = byId('trainingSteps');
@@ -866,6 +943,10 @@
                 options.filter(function (o) { return !o.disabled; })[0];
             if (def) sel.value = def.id;
         }
+        var draftEngine = trainingFormDraftR909 && trainingFormDraftR909.trainingEngine;
+        if (draftEngine && options.some(function (o) { return o.id === draftEngine && !o.disabled; })) {
+            sel.value = draftEngine;
+        }
         renderEngineHint(data);
     }
 
@@ -1068,10 +1149,29 @@
             });
     }
     function init() {
+        restoreTrainingUiR909();
         var form = byId('trainingForm');
-        if (form) form.addEventListener('submit', submitJob);
+        if (form) {
+            form.addEventListener('submit', submitJob);
+            form.addEventListener('input', saveTrainingFormDraftR909);
+            form.addEventListener('change', saveTrainingFormDraftR909);
+        }
+        var manifestBox = byId('trainingEngineManifest');
+        if (manifestBox) {
+            manifestBox.addEventListener('input', saveTrainingManifestDraftR909);
+            manifestBox.addEventListener('change', saveTrainingManifestDraftR909);
+        }
         var logLines = byId('trainingLogLines');
-        if (logLines) logLines.addEventListener('change', function () { refreshChartAndLog(); });
+        if (logLines) {
+            logLines.addEventListener('change', function () {
+                try {
+                    if (window.UIState && typeof window.UIState.setString === 'function') {
+                        window.UIState.setString('training.logLines', String(logLines.value || ''));
+                    }
+                } catch (e) { /* UI-состояние не критично */ }
+                refreshChartAndLog();
+            });
+        }
         // R845: «Проверить» у карточки движка — делегирование: строки витрины
         // перерисовываются опросом capabilities, и обработчик на кнопке исчезал
         // бы вместе с ней.

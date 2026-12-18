@@ -126,6 +126,11 @@
   (`virtualModels.formDraft`), восстанавливается при открытии страницы и
   очищается после успешного создания. Тест:
   `virtual-models-page-r595.test.js`.
+- R909 follow-up: черновик формы обучения (модель, датасет, движок, шаги,
+  seq, lr, resume) сохраняется в `UIState` (`training.formDraft`); динамические
+  select применяют его после загрузки опций. Manifest движка и выбор строк
+  лога хранятся в `training.manifestDraft` и `training.logLines`. Тест:
+  `training-form-draft-r909.test.js`.
 - R909 stage 3: черновики полей панели деталей GGUF сохраняются в `UIState`
   (`gguf.formDraft`) по `selectedBackendId`; изменённые поля переносятся через
   существующий restore-путь после F5. Успешное сохранение (`noteSaved`)

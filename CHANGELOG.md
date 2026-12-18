@@ -163,6 +163,10 @@
   (`cpp-profiles-list.jsx` + `cpp-profiles-store.js`); CppWorkerParams отдаёт
   разметку карточки и обрабатывает действия делегированным кликом, legacy
   innerHTML остаётся fallback'ом. Тест: `webui/tests/cpp-profiles-keyed-r909.test.js`.
+- R909 stage 3: per-model список AutoTune переведён на keyed Preact-остров
+  (`autotune-per-model-list.jsx` + `autotune-store.js`); локальный выбор
+  оператора переживает серверные refresh без `RefreshGuard`, legacy-список с
+  guard остаётся fallback'ом. Тест: `webui/tests/autotune-keyed-r909.test.js`.
 - R909 stage 3: строки реестра «горячих» настроек переведены на keyed
   Preact-остров (`hot-settings-panel.jsx` + `settings-registry-store.js`).
   `SettingsRegistry` остаётся владельцем данных/действий и вызывает
@@ -221,10 +225,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.33 + cppworker r909.3, commit `158acc7a`/`1dc5d802`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.34 + cppworker r909.3, commit `158acc7a`/`0e9e912d`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.33`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.33`/`1dc5d802`.
+  `r909.34`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.34`/`0e9e912d`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -288,6 +292,12 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   GGUF: `#cppProfilesList[data-modern-cpp-profiles="1"]`, 20 keyed-карточек
   профилей; повторный `setModels()` с тем же списком сохранил узел первой
   карточки (`same=true`), `pageErrors=[]`.
+- **Keyed AutoTune overrides:** Playwright на `webui:r909.34` открыл Settings:
+  `#autotune-per-model-list[data-modern-autotune="1"]`; загруженных моделей на
+  стенде не было, поэтому снимок подан через `ModernUI.autotune.setSnapshot`
+  (`model-A`, `model-B`). Выбор `model-A` изменён с `true` на `false`; повторный
+  `setSnapshot` с серверным `true` сохранил узел и выбор `false`
+  (`sameNode=true`, hint `(explicit: OFF)`), `pageErrors=[]`.
 - **Keyed GGUF backend list:** Playwright на `webui:r909.16` подтвердил
   `#ggufBackendList[data-modern-gguf-backends="1"]` с двумя карточками;
   после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же

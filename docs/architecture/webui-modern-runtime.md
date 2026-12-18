@@ -141,6 +141,9 @@ remaining pages where the complaint reproduces literally.
 - Per-model profile cards are keyed by model name via
   `cpp-profiles-list.jsx` + `cpp-profiles-store.js`; CppWorkerParams keeps
   ownership of data/actions and uses a delegated click handler over the list.
+- AutoTune per-model overrides are keyed by model name via
+  `autotune-per-model-list.jsx` + `autotune-store.js`; the operator's local
+  select choice survives server refreshes without the legacy focus gate.
   Remaining: other GGUF detail panes, per-model params forms and removal of the
   special snapshot/restore modules after moving to the common keyed renderer
   and UI-state store.

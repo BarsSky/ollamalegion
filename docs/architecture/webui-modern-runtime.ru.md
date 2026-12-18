@@ -137,6 +137,9 @@
 - Карточки per-model профилей теперь keyed по имени модели
   (`cpp-profiles-list.jsx` + `cpp-profiles-store.js`); CppWorkerParams остаётся
   владельцем данных/действий и использует делегированный клик по списку.
+- Override-список AutoTune по моделям теперь keyed по имени модели
+  (`autotune-per-model-list.jsx` + `autotune-store.js`); локальный выбор
+  оператора переживает серверные refresh без legacy focus-заслона.
   Остаётся: остальные GGUF detail panes, формы параметров модели и удаление
   специальных snapshot/restore-модулей после перевода на общий keyed-рендер и
   UI-state store.

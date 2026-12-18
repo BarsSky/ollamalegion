@@ -185,10 +185,10 @@ WebUI-набор — 201/201, browser-smoke, asset-проверка и `git diff
 guard в `syncLoadedInstances` не даёт устаревшему снимку воскресить инстанс
 после unload; стресс-прогон 500x и `unload_race_r909_test.go` зелёные.
 
-**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.21 + cppworker r909.3, commit `158acc7a`/`72fa1df4`/`7b013f8f`, 2026-12-18).**
+**ЖИВАЯ ПРОВЕРКА (balancer r909.10 + webui r909.22 + cppworker r909.3, commit `158acc7a`/`91533a4f`/`7b013f8f`, 2026-12-18).**
 - Собраны и раскатаны `balancer:r909.1` → `r909.10`, `webui:r909.1` →
-  `r909.21`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
-  `/identity.json` отдаёт `r909.21`/`72fa1df4`.
+  `r909.22`, `cppworker:gpu-r909.1` → `gpu-r909.3`; контейнеры здоровы, WebUI
+  `/identity.json` отдаёт `r909.22`/`91533a4f`.
 - **Snapshot revision/ETag:** два последовательных `GET /api/v1/cluster`
   вернули `snapshotRevision=1` и `2`; WebUI не применяет снимок с меньшей
   ревизией. Повторный запрос из браузера при неизменном состоянии ушёл с
@@ -212,6 +212,10 @@ guard в `syncLoadedInstances` не даёт устаревшему снимку
   сохранил вкладку «Шаблоны», поиск `r909-ref` и выбранную модель
   `Qwen3-4B-Instruct-2507-Q4_K_M`; после reload вкладка и оба фильтра
   восстановлены, `pageErrors=[]`.
+- **Черновик ролей backend merge:** Playwright на `webui:r909.22` изменил
+  `bmRoleSelect-cppworker-cyborg-bundled-agent` с `donor` на пустую роль;
+  черновик записан в `backendMerge.roleDraft`. После reload селект снова пуст
+  (черновик восстановлен), `pageErrors=[]`.
 - **Keyed GGUF backend list:** Playwright на `webui:r909.16` подтвердил
   `#ggufBackendList[data-modern-gguf-backends="1"]` с двумя карточками;
   после `GgufModule.updateBackendsList()` DOM-узел первой карточки тот же

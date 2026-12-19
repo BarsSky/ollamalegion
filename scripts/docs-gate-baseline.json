@@ -9,7 +9,6 @@
       "no English version: docs/architecture/debts.ru.md",
       "no English version: docs/architecture/feature-switches.ru.md",
       "no English version: docs/architecture/refactoring-plan.ru.md",
-      "no English version: docs/features/media-engines.ru.md",
       "no English version: docs/operations/trainer.ru.md"
     ],
     "verify-docs-complete": [
@@ -18,7 +17,6 @@
       "missing English twin: docs/architecture/debts.ru.md",
       "missing English twin: docs/architecture/feature-switches.ru.md",
       "missing English twin: docs/architecture/refactoring-plan.ru.md",
-      "missing English twin: docs/features/media-engines.ru.md",
       "missing English twin: docs/operations/trainer.ru.md"
     ]
   },

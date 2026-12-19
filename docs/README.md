@@ -166,7 +166,7 @@
 | `features/image-components.md` | [RU](features/image-components.ru.md) | [EN](features/image-components.md) |
 | `features/inkling2-loop.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/inkling2-loop.ru.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
-| `features/media-engines.ru.md` | [RU](features/media-engines.ru.md) | - |
+| `features/media-engines.md` | [RU](features/media-engines.ru.md) | [EN](features/media-engines.md) |
 | `features/unimate.ru.md` | [RU](features/unimate.ru.md) | - |
 | `features/media-generation.md` | [RU](features/media-generation.ru.md) | [EN](features/media-generation.md) |
 | `features/rpc-benchmark-qwen38.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |

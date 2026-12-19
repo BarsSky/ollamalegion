@@ -142,7 +142,7 @@
 | Document | Russian | English |
 |---|---|---|
 | `api/webui-login-offline.md` | - | [EN](api/webui-login-offline.md) |
-| `architecture/availability-first-r493.ru.md` | [RU](architecture/availability-first-r493.ru.md) | - |
+| `architecture/availability-first-r493.md` | [RU](architecture/availability-first-r493.ru.md) | [EN](architecture/availability-first-r493.md) |
 | `architecture/backend-type-isolation.md` | [RU](architecture/backend-type-isolation.ru.md) | [EN](architecture/backend-type-isolation.md) |
 | `architecture/backend-type-isolation.ru.md` | [RU](architecture/backend-type-isolation.ru.md) | [EN](architecture/backend-type-isolation.md) |
 | `architecture/balancer-behavior-map.md` | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) |

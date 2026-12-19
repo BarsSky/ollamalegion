@@ -27,7 +27,7 @@
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
 | llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
-| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 12/9) | [README.md](README.md), [README.ru.md](README.ru.md) |
+| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 11/8) | [README.md](README.md), [README.ru.md](README.ru.md) |
 | Второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI | Нет — вне плана | R910 §4 |
 | Owner `num_ctx`/`parallel`, автоподбор под свободную копию, ручной выбор слоёв, переработка обдува, lease-приоритет/авто-владелец | Нет — продуктовые решения | R910 §4 |
 
@@ -231,7 +231,8 @@
   (R551/R498/R523/R549, актуальный default Retry-After), добавлены EN-переводы
   `features/media-generation.md`, `features/trainer-engines.md` и
   `architecture/agent-loop-diagnostics.md` и
-  `operations/model-tuning-reference.md`. Baseline уменьшен с 32/19 до 12/9
+  `operations/model-tuning-reference.md` и
+  `architecture/availability-first-r493.md`. Baseline уменьшен с 32/19 до 11/8
   (doc-pairs/docs-complete) и пересчитан через `--update-baseline`.
 - **leastconn (частично):** действующий режим теперь виден в
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`

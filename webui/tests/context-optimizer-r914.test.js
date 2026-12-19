@@ -169,7 +169,7 @@ global.fetch = function (url, opts) {
     }
     if (method === 'POST' && p === '/api/v1/context-optimizer/preview') {
         return Promise.resolve(mkRes(200, {
-            previewOnly: true, stage: 'C2', path: '/v1/chat/completions',
+            previewOnly: true, stage: 'C3', path: '/v1/chat/completions',
             configuredMode: 'off', computedWithMode: 'on', clientAllowed: true,
             wouldApply: false, window: 4096,
             plan: { beforeTokens: 100, afterTokens: 50, messagesRemoved: 1, toolOutputsTrimmed: 0 },
@@ -233,7 +233,7 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
         assert.ok(/value="cline"/.test(html), 'allowlist из GET потерян');
         assert.ok(html.indexOf('contextopt-help') !== -1, 'нет блока справки');
         assert.ok(html.indexOf('contextopt-c3-notice') !== -1, 'нет пометки этапа C3');
-        assert.strictEqual(html.indexOf('contextopt-c1-notice'), -1, 'устаревшая пометка C1 осталась');
+        assert.ok(html.indexOf('contextopt-c1-notice') === -1, 'устаревшая пометка C1 осталась');
         assert.ok(html.indexOf('self-compaction') !== -1, 'счётчик self-compaction не показан');
         assert.ok(html.indexOf('последний skip') !== -1, 'последняя причина skip не показана');
         assert.ok(html.indexOf('abcdef0123456789') !== -1, 'список сессий не показан');

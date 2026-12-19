@@ -281,7 +281,7 @@
 
     function statusHtml(snap) {
         var persisted = snap && snap.persisted;
-        var stage = (snap && snap.stage) || 'C2';
+        var stage = (snap && snap.stage) || 'C3';
         var storageText = persisted
             ? t('contextopt.status.persisted', 'Хранение: файл')
             : t('contextopt.status.memory', 'Хранение: только в памяти');

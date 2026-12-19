@@ -170,7 +170,7 @@
 | `features/inkling2-loop.ru.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/media-engines.ru.md` | [RU](features/media-engines.ru.md) | - |
 | `features/unimate.ru.md` | [RU](features/unimate.ru.md) | - |
-| `features/media-generation.ru.md` | [RU](features/media-generation.ru.md) | - |
+| `features/media-generation.md` | [RU](features/media-generation.ru.md) | [EN](features/media-generation.md) |
 | `features/rpc-benchmark-qwen38.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |
 | `features/rpc-benchmark-qwen38.ru.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |
 | `features/trainer-engines.ru.md` | [RU](features/trainer-engines.ru.md) | - |

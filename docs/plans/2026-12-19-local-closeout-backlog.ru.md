@@ -165,8 +165,8 @@
   «каналы обдува не найдены…» и блокирует кнопку «Обдув»; это ожидаемо для
   Windows/WSL-хоста. Физическая проверка PWM/IPMI остаётся отдельной
   Linux-hardware задачей.
-- **Развёрнутые образы:** `webui:r911.2` (commit `316c43e1`), `balancer:r911.3`
-  (commit `7d071cf9`), `unimateworker:r911.2`, `unimate-engine:r911.1`. В локальном `deployments/.env`
+- **Развёрнутые образы:** `webui:r911.2` (commit `316c43e1`), `balancer:r911.4`
+  (commit `d1a67628`), `unimateworker:r911.2`, `unimate-engine:r911.1`. В локальном `deployments/.env`
   закреплены раздельные теги UniMate и рабочее переключение на реальный движок;
   `docker compose config` подтверждает образы `unimateworker:r911.2` и
   `unimate-engine:r911.1`.
@@ -228,7 +228,7 @@
   Resource-scoring в `leastconn` выбирает по доле занятых слотов
   (`TestR911_LeastConnResourceScoring`), при равной доле — по score/LastUsed/id;
   порядок кандидатов нормализован по effective capacity и детерминирован по id
-  (`TestR911_LeastConnNormalizedOccupancy`). Живой `balancer:r911.3`:
+  (`TestR911_LeastConnNormalizedOccupancy`). Живой `balancer:r911.4`:
   `GET /api/v1/cluster/config` → `selectionOrder=unified`,
   `/api/v1/diag/summary` → `selection_order=unified`. Открыты только живой
   замер распределения и решение о включении; `unified` остаётся дефолтом.

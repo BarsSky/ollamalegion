@@ -6,7 +6,7 @@
 
 - **Активный локальный план:** [R911+ локальный closeout остатков](2026-12-19-local-closeout-backlog.ru.md).
 - R909/R910 закрыты локально; развёрнутые образы: `webui:r911.2`,
-  `balancer:r911.3`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
+  `balancer:r911.4`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
 - Локальные ворота зелёные: полный Go, WebUI 212/212, `run-checks.ps1`,
   live smoke, settings live-check, doc/i18n/asset/ctx-проверки.
 - В R911 локально закрыты: target/диагностика обдува и честный UI «каналов нет»;

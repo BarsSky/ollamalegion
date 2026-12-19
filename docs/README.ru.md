@@ -69,7 +69,7 @@
 | **Compose-стек** | [RU](operations/deployment-stack.ru.md) | [EN](operations/deployment-stack.md) | Профили, токены, реестр, диагностика. |
 | **Запуск с нуля** | [RU](operations/up-from-scratch.ru.md) | [EN](operations/up-from-scratch.md) | Чистая машина, идентичность, порядок запуска. |
 | **Гид по compose-файлам** | [RU](operations/docker-compose-guide.ru.md) | [EN](operations/docker-compose-guide.md) | Канонический файл и исторические примеры. |
-| **Сборка на чистом хосте** | [RU](operations/clean-host-build.ru.md) | - | Identity, все образы, проверки. |
+| **Сборка на чистом хосте** | [RU](operations/clean-host-build.ru.md) | [EN](operations/clean-host-build.md) | Identity, все образы, проверки. |
 | **Troubleshooting** | [RU](operations/troubleshooting.ru.md) | [EN](operations/troubleshooting.md) | Симптомы, причины, исправления. |
 | **Мало места на диске** | [RU](operations/docker-disk-full.ru.md) | - | Загрузки, vhdx, чистка docker. |
 | **Тюнинг модели** | [RU](operations/model-tuning-reference.ru.md) | - | Окно, KV, слои, бюджет reasoning. |
@@ -185,7 +185,7 @@
 | `operations/model-8gb.ru.md` | [RU](operations/model-8gb.ru.md) | - |
 | `operations/model-share.md` | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) |
 | `operations/model-share.ru.md` | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) |
-| `operations/ollama-agent.ru.md` | [RU](operations/ollama-agent.ru.md) | - |
+| `operations/ollama-agent.md` | [RU](operations/ollama-agent.ru.md) | [EN](operations/ollama-agent.md) |
 | `operations/reasoning-bursts-r772.ru.md` | [RU](operations/reasoning-bursts-r772.ru.md) | - |
 | `operations/runbook-tools.md` | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) |
 | `operations/runbook-tools.ru.md` | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) |

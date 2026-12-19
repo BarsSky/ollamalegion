@@ -19,6 +19,8 @@
 - WebUI Stage 5: подтверждены WS-инвалидация Query, refresh legacy
   backends/models, поток логов и `snapshotRevision`/`ETag` снимка; polling
   остаётся fallback.
+- Документация: добавлены английские пары `operations/clean-host-build.md` и
+  `operations/ollama-agent.md`; baseline doc-ворот уменьшен с 32/19 до 30/17.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

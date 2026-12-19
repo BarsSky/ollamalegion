@@ -435,13 +435,23 @@ func insertMarkerIfNeeded(msgs []trimMessage, marker bool) []trimMessage {
 		return msgs
 	}
 	for i := range msgs {
-		if msgs[i].role == "system" && strings.HasPrefix(strings.TrimSpace(msgs[i].content), "[context compacted by balancer") {
+		if strings.Contains(msgs[i].content, CompactedMarker) {
 			return msgs
 		}
 	}
-	idx := 0
-	for idx < len(msgs) && msgs[idx].role == "system" {
-		idx++
+	// КРИТИЧНО: cppworker падает на запросе с ДВУМЯ system-сообщениями
+	// (подтверждено живым тестом R914: два system → EOF/рестарт воркера).
+	// Поэтому маркер не добавляется отдельным system-сообщением, если system
+	// уже есть: он дописывается в конец первого system-сообщения. Только при
+	// полном отсутствии system создаётся одно system-сообщение с маркером.
+	for i := range msgs {
+		if msgs[i].role != "system" {
+			continue
+		}
+		if updated, ok := appendMarkerToMessage(msgs[i].raw, CompactedMarker); ok {
+			msgs[i] = updated
+		}
+		return msgs
 	}
 	markerRaw, _ := json.Marshal(map[string]string{
 		"role":    "system",
@@ -449,10 +459,65 @@ func insertMarkerIfNeeded(msgs []trimMessage, marker bool) []trimMessage {
 	})
 	markerMsg := parseTrimMessage(markerRaw)
 	out := make([]trimMessage, 0, len(msgs)+1)
-	out = append(out, msgs[:idx]...)
 	out = append(out, markerMsg)
-	out = append(out, msgs[idx:]...)
+	out = append(out, msgs...)
 	return out
+}
+
+// appendMarkerToMessage дописывает маркер в content сообщения, сохраняя
+// остальные поля. Строковый content — основной случай; массив частей
+// поддерживается добавлением текстовой части. Неизвестный тип не ломаем.
+func appendMarkerToMessage(raw json.RawMessage, marker string) (trimMessage, bool) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return parseTrimMessage(raw), false
+	}
+	contentRaw, hasContent := fields["content"]
+	if !hasContent || len(contentRaw) == 0 || strings.TrimSpace(string(contentRaw)) == "null" {
+		newContent, err := json.Marshal(marker)
+		if err != nil {
+			return parseTrimMessage(raw), false
+		}
+		fields["content"] = newContent
+		newRaw, err := json.Marshal(fields)
+		if err != nil {
+			return parseTrimMessage(raw), false
+		}
+		return parseTrimMessage(newRaw), true
+	}
+	if s, ok := rawContentString(contentRaw); ok {
+		newContent, err := json.Marshal(s + "\n\n" + marker)
+		if err != nil {
+			return parseTrimMessage(raw), false
+		}
+		fields["content"] = newContent
+		newRaw, err := json.Marshal(fields)
+		if err != nil {
+			return parseTrimMessage(raw), false
+		}
+		return parseTrimMessage(newRaw), true
+	}
+	var parts []json.RawMessage
+	if err := json.Unmarshal(contentRaw, &parts); err == nil {
+		textRaw, _ := json.Marshal(map[string]string{
+			"type": "text",
+			"text": "\n\n" + marker,
+		})
+		parts = append(parts, textRaw)
+		newContent, err := json.Marshal(parts)
+		if err != nil {
+			return parseTrimMessage(raw), false
+		}
+		fields["content"] = newContent
+		newRaw, err := json.Marshal(fields)
+		if err != nil {
+			return parseTrimMessage(raw), false
+		}
+		return parseTrimMessage(newRaw), true
+	}
+	// Неизвестный content: НЕ создаём второй system — это опаснее отсутствия
+	// маркера. Сообщения всё равно будут сокращены.
+	return parseTrimMessage(raw), false
 }
 
 func marshalChatBody(top map[string]json.RawMessage, msgs []trimMessage) ([]byte, error) {

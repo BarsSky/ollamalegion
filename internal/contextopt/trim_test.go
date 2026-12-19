@@ -130,6 +130,53 @@ func TestPlanTrimDropsOldTurnsAndAddsMarker(t *testing.T) {
 	}
 }
 
+func TestPlanTrimMarkerDoesNotCreateSecondSystemMessage(t *testing.T) {
+	// Живой дефект R914: cppworker падал (EOF, рестарт) на запросе с ДВУМЯ
+	// system-сообщениями. Маркер обязан дописываться в существующий system, а не
+	// создавать второй.
+	c := testOnConfig()
+	body := testBody(t, []map[string]interface{}{
+		message("system", "original system prompt"),
+		message("user", strings.Repeat("old user ", 300)),
+		message("assistant", strings.Repeat("old assistant ", 300)),
+		message("user", "second user"),
+		message("assistant", "second answer"),
+		message("user", "latest user"),
+	})
+	c.MaxPromptTokens = tokencount.EstimateBytes(body) - 1
+	got, err := PlanTrim(c, 0, "/v1/chat/completions", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Plan.Changed || !got.Plan.MarkerAdded {
+		t.Fatalf("expected compaction: %+v", got.Plan)
+	}
+	_, msgs, err := parseChatBody(got.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	systemCount := 0
+	systemWithMarker := false
+	for _, m := range msgs {
+		if m.role != "system" {
+			continue
+		}
+		systemCount++
+		if strings.Contains(m.content, CompactedMarker) {
+			systemWithMarker = true
+		}
+	}
+	if systemCount != 1 {
+		t.Fatalf("optimizer created %d system messages; cppworker crashes on 2", systemCount)
+	}
+	if !systemWithMarker {
+		t.Fatalf("marker was not merged into the existing system message:\n%s", got.Body)
+	}
+	if !strings.Contains(string(got.Body), "original system prompt") {
+		t.Fatalf("original system prompt lost:\n%s", got.Body)
+	}
+}
+
 func TestPlanTrimKeepsToolCallAndResultTogether(t *testing.T) {
 	c := testOnConfig()
 	c.ToolTrimChars = 0 // проверяем удаление группы целиком, не подменяя его tool-тримом

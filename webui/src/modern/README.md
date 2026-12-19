@@ -91,9 +91,10 @@ npm run verify:webui-detail  # опциональный browser-check keyed Abou
 2. **UI-state store (расширение)** — раскрытые логи/бэкенды, выбор моделей,
    сортировка и поиск уже переживают F5. Вкладки/фильтры/черновики форм и
    `settings.formDraft` перенесены в UIState.
-3. **Query invalidation** — backend-WS события уже инвалидируют `agents`/`queue`;
-   остальные ресурсы пока polling. Дальше: события сессий/очереди, один запрос на
-   ресурс и версия/ETag снимка.
+3. **Query invalidation** — закрыто: backend-WS события инвалидируют
+   `agents`/`queue`/`sessions`, legacy backends/models получают WS-refresh, логи
+   идут потоком; `/api/v1/cluster` несёт `snapshotRevision` и `ETag`, polling —
+   fallback.
 4. **Legacy-заслоны** `RefreshGuard`/`FormDirty`/`SafeForm` удалены; страничных
    focus/dirty-заслонов в `app-data.js` больше нет.
 

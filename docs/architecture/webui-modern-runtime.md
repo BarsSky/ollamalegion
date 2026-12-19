@@ -222,8 +222,9 @@ remaining pages where the complaint reproduces literally.
 - WebSocket/SSE events invalidate Query keys, polling is the fallback.
   Backend events (`backend_add`, `status_change`, `limits_change`,
   `reconfigure_request`, AutoTune reload) invalidate `agents`/`queue`/`sessions`
-  with a debounce. Legacy stores (backends/logs/models) still use polling until
-  they move to Query or get their own invalidation path.
+  with a debounce. Legacy backends/models pages refresh on WebSocket
+  (`scheduleLegacyPageRefresh`), logs stream over `/ws/logs`; polling remains the
+  fallback when WebSocket is unavailable.
 - Backend `/api/v1/cluster` returns a monotonic `snapshotRevision` assigned
   together with the snapshot read; the WebUI drops older responses before
   enrichment and again before applying, including stale errors. The response

@@ -25,7 +25,7 @@
 | Vision mmproj B3/B4 | Да при наличии весов/времени | [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
 | Полный `leastconn` | Да | [selection-order-plan](2026-11-17-selection-order-plan.md) |
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
-| WebUI Stage 5 Query invalidation | Да | [modern-runtime](../architecture/webui-modern-runtime.md) |
+| WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
 | llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
 | Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline-долг открыт) | [README.md](README.md), [README.ru.md](README.ru.md) |
 | Второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI | Нет — вне плана | R910 §4 |
@@ -208,6 +208,12 @@
   `README.ru.md` дополнен разделом «Текущее состояние» и строкой архива.
   Baseline-долг документации (`verify-doc-pairs` 32, `verify-docs-complete` 19)
   пока не сокращался.
+- **WebUI Stage 5:** проверен локальный объём: backend-WS инвалидирует
+  `agents`/`queue`/`sessions` с дебаунсом; legacy backends/models получают
+  WS-refresh, логи идут потоком; `/api/v1/cluster` отдаёт `snapshotRevision` и
+  `ETag`. Тесты `modern-runtime-r909`, `legacy-invalidation-r909`,
+  `cluster-snapshot-revision-r909` зелёные. Документация рантайма и
+  `webui/src/modern/README.md` обновлены; polling остаётся fallback.
 - **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
   WebUI — 212/212; live smoke r911.2 — 12/12 (в логе smoke 4 console-ошибки
   401/405 на авторизационных пробах; JS-исключений нет); settings live-check — 10/10;

@@ -16,6 +16,9 @@
   `data-job-id`/`data-asset-id`), без полной перерисовки списка на каждом poll.
 - UniMate compose: в основном стеке можно задать раздельные теги
   `UNIMATE_WORKER_TAG`/`UNIMATE_ENGINE_TAG`; общий `UNIMATE_TAG` — fallback.
+- WebUI Stage 5: подтверждены WS-инвалидация Query, refresh legacy
+  backends/models, поток логов и `snapshotRevision`/`ETag` снимка; polling
+  остаётся fallback.
 - Добавлены консолидированный план
   `docs/plans/2026-12-19-local-closeout-backlog.ru.md`, проверка/выполнимость
   обдува в thermal-плане и фактический отчёт в `docs/features/unimate*.md`.

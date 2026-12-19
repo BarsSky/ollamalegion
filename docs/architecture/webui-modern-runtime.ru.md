@@ -211,8 +211,9 @@
 - WebSocket/SSE-события инвалидируют ключи Query, polling — fallback.
   Backend-события (`backend_add`, `status_change`, `limits_change`,
   `reconfigure_request`, AutoTune reload) инвалидируют
-  `agents`/`queue`/`sessions` с дебаунсом. Legacy-хранилища
-  (backends/logs/models) пока опрашиваются по таймеру.
+  `agents`/`queue`/`sessions` с дебаунсом. Legacy-страницы backends/models
+  получают refresh по WebSocket (`scheduleLegacyPageRefresh`), логи идут
+  потоком `/ws/logs`; polling остаётся fallback при недоступном WebSocket.
 - Backend `/api/v1/cluster` возвращает монотонный `snapshotRevision`,
   выдаваемый вместе с чтением снимка; WebUI отбрасывает более старые ответы
   до и после обогащения, включая устаревшие ошибки. Ответ также несёт content

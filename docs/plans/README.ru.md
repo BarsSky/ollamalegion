@@ -14,7 +14,7 @@
   артефакты); keyed-обновление заданий и ригов UniMate.
 - Остаётся локально: физический `apply/restore` обдува на Linux-хосте с
   hwmon/IPMI; R247; R248 vision B3/B4; полный `leastconn`; оптимизатор контекста;
-  WebUI Stage 5; llama.cpp CI-матрица; baseline-долг документации
+  llama.cpp CI-матрица; baseline-долг документации
   (32 doc-pair и 19 docs-complete записей пока фильтруются как известный долг).
 - Вне текущей цели: второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI, R908
   `on`-калибровка, owner `num_ctx`/`parallel`, автоподбор под свободную копию,

@@ -129,7 +129,7 @@ separate branch/PR with the regression from item 4, not "while we are at it".
 For now b10731 is pinned: release v0.7.235 was built and verified on it, and the
 llama.cpp update is not required by any of the R448–R473 fixes.
 
-## 6. Current state and upstream check (R904, 2026-12-16)
+## 6. Current state and upstream check (R904, 2026-12-20)
 
 **Pinned:** `c/llama.cpp` → `1579b02545` = tag **v1.1.1** (2026-12-04), RPC
 **11.0.0**. Confirmed by the upstream peeled tag
@@ -146,36 +146,31 @@ and the identity/labels of the running `cppworker:gpu-r902` image.
 - The stand's `GET /api/v1/backends` reports `llamaBuild.latestStable = v1.1.1`
   and `relation = up_to_date`.
 
-**Upstream master on 2026-12-16:** `3f4c934b95` (2026-12-16), **385 commits**
-ahead of v1.1.1; the latest **stable** GitHub release is still **v1.1.1**, with no
-v1.1.2/v1.2 tag. Notable in master:
+**Upstream release v1.2.0 (2026-12-16):** tag `7b923e60af99239b876f33c192b736623ab573cf`,
+**391 commits** ahead of v1.1.1; RPC protocol **11 → 12**. Notable changes:
 
-- `RPC_PROTO_MAJOR_VERSION` **11 → 12**;
-- RPC: erase cached graphs when a buffer is freed (#34669), single-op
-  `SUPPORTS_OP` (#34414), large transport refactor;
-- CUDA/CPU: BF16 kernels/fusions (SSM_CONV/GATED_DELTA_NET, MMVQ/MMVF, RMS_NORM,
-  RoPE), MoE tiles/MMQ, AVX-VNNI Q4_K repack, tiled flash-attn with
-  quantized/asymmetric KV;
-- speculative/MoE: draft/target compute buffers sharing, expert cache; new model
-  support (Qwen4-Exp Hadamard, DSpark/Spark2.5, Clef-2, Qwen3.5 fixes, etc.).
+- RPC: `SUPPORTS_OP`, transport refactor, RDMA CM;
+- CUDA/CPU: BF16 kernels/fusions, MoE tiles, AVX-VNNI Q4_K repack, tiled
+  flash-attn with quantized/asymmetric KV;
+- speculative/MoE: shared draft/target compute buffers, expert cache; new model
+  support (Clef-2, DSpark/Spark2.5, Cohere Transcribe 2.0 and others).
 
-**Candidate check (temporary context, pin unchanged):**
+**Preparation (2026-12-20, pin unchanged):**
 
-- Project patches: `0003-rpc-session-loss.patch` applies; `0001-rpc-tcp-keepalive.patch`
-  **does not** — `transport.cpp` was refactored, the patch had to be rebased.
-- New upstream dependency: `libmtmd.a` now requires **libvendor-wuffs.a**
-  (stb → Wuffs). The CPU image built only after adding `-lvendor-wuffs` to
-  `CGO_LDFLAGS`; GPU `go-builder` also needs `COPY build/vendor/wuffs`, and the
-  C-bridge tests need wuffs linkage.
-- With those two adjustments the CPU image `cppworker:candidate-cpu` built;
-  `/info` reported `llama_build=3f4c934b95`, `rpc_proto=12.0.0`; on CPU the
-  `food-0.5b-v2-f16` model loaded and produced valid `/api/chat` output.
-- CUDA build/benchmark of the candidate and a live GPU run were not performed:
-  the pin was not changed, and the second stand's GPU was left alone.
+- The rebased keepalive patch is in `docker/cppworker/patches-v1.2.0`; the session-loss
+  patch applies. The patched CPU build and C-bridge ctest passed **11/11**; the
+  production C-bridge CMake build also passed.
+- The CI matrix covers `current`, `v1.0.0` and `v1.2.0`; v1.2.0 uses
+  `docker/cppworker/patches-v1.2.0`. Local YAML parsing passed; no remote CI run
+  was triggered.
+- v1.2.0 `libmtmd.a` requires **libvendor-wuffs.a**. Bridge CMake and test CMake
+  link it optionally; the Docker/CGO layers still need `-lvendor-wuffs` and the
+  library copied. This is intentionally not changed while the pin stays v1.1.1.
+- GPU image, identity, baseline metrics, live RPC/donor layout and second-stand
+  checks are still pending.
 
-**Recommendation:** stay on v1.1.1. Moving to master now requires a major RPC
-update (12.0.0; mixed nodes are rejected by R115/R486), rebasing the local patch,
-and wuffs linkage in every build/test stage; master is not a release yet. Take the
-next stable tag as a separate task: update the submodule, port the keepalive patch,
-add wuffs to the build/tests, then update all nodes together and rerun the
-RPC/chat/KV regression.
+**Recommendation:** stay on v1.1.1 for now. The v1.2.0 update still requires a major
+RPC update (12.0.0; mixed nodes are rejected by R115/R486), Wuffs linkage in every
+build/test stage, and coordinated node updates. Use the next maintenance window:
+update the submodule, switch patches, add Wuffs to Docker/CGO, then update all
+nodes together and rerun the RPC/chat/KV regression.

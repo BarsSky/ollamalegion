@@ -38,7 +38,7 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   its legacy branch and the specials-specific check is skipped there. No
   remote GitHub Actions run was triggered; second-stand deployment is out of
   scope.
-- **Documentation:** the baseline is closed as of 2026-12-20 — `verify-doc-pairs` 0, `verify-docs-complete` 0, `check_docs_claims` 0 (107 pairs, 1413 relative links). Added English pairs for `context-numbers`, `feature-switches`, `debts`, and `operations/trainer`; synced `troubleshooting.md` with RU; split `request-lifecycle` into technical and human-readable (diagram) pairs. `scripts/docs-gate-baseline.json` is now empty.
+- **Documentation:** the baseline is closed as of 2026-12-20 — `verify-doc-pairs` 0, `verify-docs-complete` 0, `check_docs_claims` 0 (107 pairs, 1412 relative links). Added English pairs for `context-numbers`, `feature-switches`, `debts`, and `operations/trainer`; synced `troubleshooting.md` with RU; split `request-lifecycle` into technical and human-readable (diagram) pairs. `scripts/docs-gate-baseline.json` is now empty.
 - Still open locally: physical fan `apply/restore` on a Linux host with hwmon/IPMI (hostId and physical acceptance are outside the Windows stand). R247 is complete within its plan's scope.
 - Operational validation outside the local scope: `leastconn` live distribution
   measurement on two or three nodes and the enable decision; the implementation
@@ -47,11 +47,11 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   acceptance, R908 on-calibration, owner `num_ctx`/`parallel`, automatic
   selection for a free copy, manual donor layer selection, functional fan
   rework, lease priority/auto-owner.
-- **llama.cpp v1.2.0:** the update is planned but not started; the pin remains
-  v1.1.1 with RPC `11.0.0`. Prerequisites and order are in the
-  [preparation plan](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md): rebase RPC patch
-  `0001`, full build/ctest, add v1.2.0 to the CI matrix, and coordinate an RPC
-  donor update (protocol 12).
+- **llama.cpp v1.2.0:** preparation started 2026-12-20, but the pin remains
+  v1.1.1 with RPC `11.0.0`. `0001` is rebased in `patches-v1.2.0`, v1.2.0 is in
+  the CI matrix, and the local patched CPU build/ctest passed 11/11. Still open:
+  production CGO/Docker support for `vendor-wuffs`, baseline metrics, live RPC
+  layout/donor checks and the coordinated update window (protocol 12).
 - **Plan stack audit (2026-12-20):** 53 root plans before the audit; 33 completed/
   obsolete plans moved to `archive/`; 1 new plan added; 21 root plans remain with
   open items or future stages. Code/docs links were updated; no unindexed root
@@ -67,7 +67,8 @@ catalog: [README.ru.md](README.ru.md).
 
 - **In progress:** the 2D studio (format validated, prototype not started) and
   the UniMate model API/viewer (external API first).
-- **Next major step:** llama.cpp v1.2.0 preparation (no pin change yet).
+- **Next major step:** llama.cpp v1.2.0 preparation — patch/CI/CPU-check part
+  done; no pin change yet.
 - **Waiting for decisions/conditions or an external stand:** placement P2,
   memory-fit, image-generation leftovers, image catalog autoload, two-machine
   distribution, `leastconn` live validation, readability follow-up, §8.5

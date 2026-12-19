@@ -2,11 +2,12 @@
 #
 # Builds llama.cpp CPU-only with our cppworker patches applied, then compiles
 # c/bridge and runs its ctest suite. Called by ci.yml for the current submodule
-# pin and by llama-cpp-matrix.yml for the current pin plus an older ref.
+# pin and by llama-cpp-matrix.yml for the supported refs.
 #
 # The ref is selected by `llama_ref`:
 #   current  — use the c/llama.cpp commit pinned by the superproject submodule;
 #   <tag|sha> — check out that llama.cpp ref in a fresh submodule checkout.
+# The patch set is selected by `patches_dir` (default: docker/cppworker/patches).
 #
 # This is intentionally the only copy of the steps: both entry points must test
 # exactly the same patched source and C-bridge suite.
@@ -17,16 +18,21 @@ name: C-bridge regression test
   workflow_call:
     inputs:
       llama_ref:
-        description: "llama.cpp ref to build: 'current' or a tag/commit (e.g. v1.0.0)"
+        description: "llama.cpp ref to build: 'current' or a tag/commit (e.g. v1.0.0, v1.2.0)"
         required: false
         type: string
         default: current
+      patches_dir:
+        description: "Directory with cppworker patches to apply after checkout"
+        required: false
+        type: string
+        default: docker/cppworker/patches
 
 jobs:
   c-bridge:
     name: C-bridge regression test (llama.cpp ${{ inputs.llama_ref }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -87,13 +93,19 @@ jobs:
       # видна в CI за минуты, и «поддержка двух версий» (текущей и 1.0.0)
       # проверяется там же: меняешь пин — CI обязан собрать патчи под него.
       - name: Apply our llama.cpp patches
+        env:
+          PATCHES_DIR: ${{ inputs.patches_dir }}
         run: |
           set -e
           cd c/llama.cpp
+          if [ ! -d "../../$PATCHES_DIR" ]; then
+            echo "patch directory not found: $PATCHES_DIR" >&2
+            exit 1
+          fi
           git init -q 2>/dev/null || true
           git add -A 2>/dev/null || true
           git -c user.name=ci -c user.email=ci@ci commit -qm "llama.cpp" 2>/dev/null || true
-          for p in ../../docker/cppworker/patches/*.patch; do
+          for p in "../../$PATCHES_DIR"/*.patch; do
             echo "--- applying $p"
             git apply "$p"
           done

@@ -1,3 +1,20 @@
+## [Unreleased — R921: подготовка llama.cpp v1.2.0 без смены пина, 2026-12-20]
+
+**СДЕЛАНО.**
+- RPC keepalive-патч перебазирован для v1.2.0 в
+  `docker/cppworker/patches-v1.2.0/`; session-loss-патч применяется без
+  изменений. Патчи проверены на исходниках v1.2.0.
+- CPU-сборка v1.2.0 с патчами прошла (`libllama`, `libllama-common`, `libmtmd`,
+  `vendor-hash`, `vendor-wuffs`), C-bridge ctest — **11/11**; production
+  C-bridge CMake также собрался.
+- Reusable CI workflow принимает `patches_dir`; матрица проверяет `current`,
+  `v1.0.0` и `v1.2.0`, для v1.2.0 применяется `patches-v1.2.0`. Удалённый
+  GitHub Actions-прогон не запускался.
+- v1.2.0 `libmtmd` требует Wuffs: тестовая и production CMake-сборки моста
+  опционально линкуют `vendor-wuffs`; Docker/CGO-слой и образы не менялись,
+  пин остаётся `v1.1.1`.
+- Второй стенд, RPC-донор, GPU-сборка и baseline-метрики не затрагивались.
+
 ## [Unreleased — R920: docs-baseline 0/0 и закрытие R911, 2026-12-20]
 
 **СДЕЛАНО.**

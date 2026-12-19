@@ -47,6 +47,8 @@ find_library(MTMD_LIB mtmd PATHS "${LLAMA_BUILD_DIR}/tools/mtmd" NO_DEFAULT_PATH
 # поэтому линковать надо оба архива — иначе undefined reference на
 # hash_sha256_hex при финальной Go-линковке.
 find_library(VENDOR_HASH_LIB vendor-hash PATHS "${LLAMA_BUILD_DIR}/vendor/hash" NO_DEFAULT_PATH)
+# v1.2.0: libmtmd uses Wuffs for image decoding. Optional for older refs.
+find_library(VENDOR_WUFFS_LIB vendor-wuffs PATHS "${LLAMA_BUILD_DIR}/vendor/wuffs" NO_DEFAULT_PATH)
 
 # Если библиотеки не найдены, пробуем без NO_DEFAULT_PATH
 if(NOT LLAMA_LIB)
@@ -70,6 +72,9 @@ endif()
 if(NOT VENDOR_HASH_LIB)
     find_library(VENDOR_HASH_LIB vendor-hash PATHS "${LLAMA_BUILD_DIR}/vendor/hash")
 endif()
+if(NOT VENDOR_WUFFS_LIB)
+    find_library(VENDOR_WUFFS_LIB vendor-wuffs PATHS "${LLAMA_BUILD_DIR}/vendor/wuffs")
+endif()
 
 message(STATUS "LLAMA_LIB: ${LLAMA_LIB}")
 message(STATUS "GGML_LIB: ${GGML_LIB}")
@@ -78,6 +83,7 @@ message(STATUS "GGML_BASE_LIB: ${GGML_BASE_LIB}")
 message(STATUS "COMMON_LIB (Round 14a): ${COMMON_LIB}")
 message(STATUS "MTMD_LIB (R248/B2): ${MTMD_LIB}")
 message(STATUS "VENDOR_HASH_LIB (R248/B3): ${VENDOR_HASH_LIB}")
+message(STATUS "VENDOR_WUFFS_LIB (v1.2.0): ${VENDOR_WUFFS_LIB}")
 if(NOT MTMD_LIB)
     message(FATAL_ERROR "libmtmd.a not found — R248/B2 требует mtmd; соберите llama.cpp с tools/mtmd")
 endif()
@@ -163,6 +169,9 @@ set(LINK_LIBS "")
 # на llama/ggml и vendor-hash. Для статических библиотек порядок важен.
 if(VENDOR_HASH_LIB)
     list(APPEND LINK_LIBS ${VENDOR_HASH_LIB})
+endif()
+if(VENDOR_WUFFS_LIB)
+    list(APPEND LINK_LIBS ${VENDOR_WUFFS_LIB})
 endif()
 if(MTMD_LIB)
     list(APPEND LINK_LIBS ${MTMD_LIB})

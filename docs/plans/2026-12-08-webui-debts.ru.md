@@ -86,7 +86,11 @@
 `loadingProgressPct` больше не теряется парсером и показывается в карточке
 загрузки. Остальные четыре модуля без выделенных тестов (logs-stream,
 monitor-charts, autotune_history, autotune) остаются отдельным follow-up.
-Закрыты **#22** (удалён неиспользуемый `SOURCE_LABEL`)
+Закрыт **#24**: таблица псевдонимов `GgufModelFields` в
+`gguf-renderer-helpers.js`; `paramFact` и `buildLoadedFlags` читают имена
+фактов через `aliasFields(...)`, Go-сериализаторы ссылаются на эту таблицу.
+Тест R937 проверяет `gpu_layers_actual` и `flash_attn_type`. Закрыты **#22**
+(удалён неиспользуемый `SOURCE_LABEL`)
 и **#23** (удалён ранний дубль `activeSource` до объявления `isLoaded`).
 
 ---

@@ -634,6 +634,12 @@
         m = m || {};
         rt = rt || {};
         var keys = spec.factKeys || [];
+        // R937: имена фактов — из единой таблицы псевдонимов (helpers).
+        if (typeof window !== 'undefined' && window.GgufModelFields && spec && spec.field) {
+            var aliasName = spec.field === 'numGpuLayers' ? 'gpuLayers' : spec.field;
+            var aliasKeys = window.GgufModelFields.aliases && window.GgufModelFields.aliases[aliasName];
+            if (aliasKeys && aliasKeys.length) keys = aliasKeys;
+        }
         for (var i = 0; i < keys.length; i++) {
             var k = keys[i];
             var mv = valueAtPath(m, k);

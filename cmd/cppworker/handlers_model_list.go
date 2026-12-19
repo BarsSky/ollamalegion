@@ -217,6 +217,10 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 				effectiveSize = uint64(fi.Size())
 			}
 		}
+		// R937: псевдонимы фактов (gpu_layers_actual/gpu_layers, flash_attn_type/
+		// flash_attn и т.д.) сведены в webui/js/modules/gguf-renderer-helpers.js
+		// (GgufModelFields); при добавлении имени обновите таблицу, а не
+		// разбрасывайте новый список по UI.
 		entry := map[string]interface{}{
 			"name":         m.Name,
 			"path":         m.Path,

@@ -894,6 +894,14 @@
             }
             return null;
         };
+        // R937: единый источник имён фактов (helpers); fallback — одно имя.
+        const aliasFields = function (logical) {
+            if (typeof window !== 'undefined' && window.GgufModelFields &&
+                typeof window.GgufModelFields.fields === 'function') {
+                return window.GgufModelFields.fields(logical);
+            }
+            return [logical];
+        };
         // intentOf — ЧТО ПРОСИЛ ОПЕРАТОР (источники параметров R119):
         // m.parameters — параметры этой загрузки, rt.parameters — runtime-документ,
         // state.modelProfiles — профиль модели (R162: единственный доступный
@@ -929,10 +937,10 @@
         //
         // Теперь: значение = ФАКТ инстанса; если runtime-документ расходится,
         // это НАЗЫВАЕТСЯ в чипе и подсказке, а не подменяет факт.
-        const factCtx = factOf(m, ['context_size', 'contextSize', 'ctxSize', 'contextLength']);
-        const rtCtx = factOf(rt, ['context_size']);
+        const factCtx = factOf(m, aliasFields('contextLength'));
+        const rtCtx = factOf(rt, aliasFields('contextLength'));
         const ctx = pick(factCtx, rtCtx);
-        const perSeq = pick(factOf(m, ['context_per_seq', 'contextPerSeq']), factOf(rt, ['context_per_seq']));
+        const perSeq = pick(factOf(m, aliasFields('contextPerSeq')), factOf(rt, aliasFields('contextPerSeq')));
         const ctxOverrideDiffers = factCtx !== null && rtCtx !== null && Number(rtCtx) !== Number(factCtx);
         if (ctx !== null) {
             // R155 (2026-10-16): окно могло быть ПОДНЯТО по запросу клиента.
@@ -976,8 +984,8 @@
         }
 
         const parallel = pick(m.parallel, m.maxSlots, rt.parallel);
-        const maxSlots = pick(factOf(m, ['max_slots', 'maxSlots']), factOf(rt, ['max_slots', 'maxSlots']));
-        const batched = pick(factOf(m, ['batched_parallel', 'batchedParallel']), factOf(rt, ['batched_parallel']));
+        const maxSlots = pick(factOf(m, aliasFields('maxSlots')), factOf(rt, aliasFields('maxSlots')));
+        const batched = pick(factOf(m, aliasFields('batchedParallel')), factOf(rt, aliasFields('batchedParallel')));
         const profileEntry = profileEntryFor(m.name || m.model || '', m.path);
         const profileParallel = (profileEntry && Number(profileEntry.parallel) > 0)
             ? Number(profileEntry.parallel) : null;
@@ -1064,7 +1072,7 @@
         // Теперь: (1) балансер присылает факт kv_cache_type (R213), (2) если
         // факта всё же нет — показываем значение ПРОФИЛЯ с явной пометкой
         // «профиль», (3) если и профиля нет — честный прочерк, а не f16.
-        const kvFact = pick(factOf(m, ['kv_cache_type', 'kvCacheType']), factOf(rt, ['kv_cache_type']));
+        const kvFact = pick(factOf(m, aliasFields('kvCacheType')), factOf(rt, aliasFields('kvCacheType')));
         // R692: профиль по ОДНОМУ правилу (см. profileEntryFor) — до правки здесь
         // был второй самодельный список ключей, и он не находил профиль у модели,
         // названной именем файла.
@@ -1107,7 +1115,7 @@
         // (живой стенд 2026-10-17). Такое предупреждение — ложь, которая отправляет
         // оператора искать несуществующую проблему.
         const gpuFromDevices = (function () {
-            const arr = factOf(m, ['device_layers_exact', 'deviceLayersExact']);
+            const arr = factOf(m, aliasFields('deviceLayersExact'));
             if (!arr || !arr.length) return null;
             let sum = 0;
             for (let i = 0; i < arr.length; i++) {
@@ -1118,8 +1126,8 @@
             }
             return sum > 0 ? sum : null;
         })();
-        const gpu = pick(gpuFromDevices, factOf(m, ['gpu_layers', 'numGpuLayers']), factOf(rt, ['gpu_layers']));
-        const layers = pick(factOf(m, ['n_layers', 'nLayers']), factOf(rt, ['n_layers']));
+        const gpu = pick(gpuFromDevices, factOf(m, aliasFields('gpuLayers')), factOf(rt, aliasFields('gpuLayers')));
+        const layers = pick(factOf(m, aliasFields('nLayers')), factOf(rt, aliasFields('nLayers')));
         if (gpu !== null) {
             const gpuNum = Number(gpu);
             const layersNum = layers !== null ? Number(layers) : 0;
@@ -1151,7 +1159,7 @@
             });
         }
 
-        const fa = pick(factOf(m, ['flash_attn_type', 'flashAttnType']), factOf(rt, ['flash_attn_type']));
+        const fa = pick(factOf(m, aliasFields('flashAttn')), factOf(rt, aliasFields('flashAttn')));
         if (fa !== null) {
             const faNum = Number(fa);
             flags.push({
@@ -1162,7 +1170,7 @@
             });
         }
 
-        const mmap = pick(factOf(m, ['use_mmap', 'useMmap']), factOf(rt, ['use_mmap']));
+        const mmap = pick(factOf(m, aliasFields('useMmap')), factOf(rt, aliasFields('useMmap')));
         if (mmap !== null) {
             flags.push({
                 label: 'mmap',
@@ -1178,7 +1186,7 @@
         // main_gpu были только НАМЕРЕНИЕМ в форме настроек бэкенда, а
         // tensor_split не показывался нигде; разбор «RPC-узел не поехал»
         // приходилось делать по docker logs.
-        const splitMode = pick(factOf(m, ['split_mode', 'splitMode']), factOf(rt, ['split_mode']));
+        const splitMode = pick(factOf(m, aliasFields('splitMode')), factOf(rt, aliasFields('splitMode')));
         if (splitMode !== null) {
             const sm = Number(splitMode);
             const smLabel = sm === -1 ? 'default (LAYER)'
@@ -1190,7 +1198,7 @@
                 tone: 'normal'
             });
         }
-        const mainGpu = pick(factOf(m, ['main_gpu', 'mainGpu']), factOf(rt, ['main_gpu']));
+        const mainGpu = pick(factOf(m, aliasFields('mainGpu')), factOf(rt, aliasFields('mainGpu')));
         if (mainGpu !== null) {
             flags.push({
                 label: 'main_gpu',
@@ -1199,7 +1207,7 @@
                 tone: 'normal'
             });
         }
-        const mlock = pick(factOf(m, ['use_mlock', 'useMlock']), factOf(rt, ['use_mlock']));
+        const mlock = pick(factOf(m, aliasFields('useMlock')), factOf(rt, aliasFields('useMlock')));
         if (mlock !== null) {
             flags.push({
                 label: 'mlock',
@@ -1208,7 +1216,7 @@
                 tone: 'normal'
             });
         }
-        const tensorSplit = pick(factOf(m, ['tensor_split', 'tensorSplit']), factOf(rt, ['tensor_split']));
+        const tensorSplit = pick(factOf(m, aliasFields('tensorSplit')), factOf(rt, aliasFields('tensorSplit')));
         if (tensorSplit !== null) {
             const tsValue = Array.isArray(tensorSplit) ? tensorSplit.join(', ') : String(tensorSplit);
             flags.push({
@@ -1251,10 +1259,10 @@
         // default_num_predict/output_budget_ceiling в runtime, балансер декодирует
         // ответ в свою структуру и пересобирает его для WebUI — без этих полей
         // они терялись (ровно класс R134).
-        const npDefault = pick(factOf(rt, ['default_num_predict', 'defaultNumPredict']),
-            factOf(m, ['default_num_predict', 'defaultNumPredict']));
-        const npCeiling = pick(factOf(rt, ['output_budget_ceiling', 'outputBudgetCeiling']),
-            factOf(m, ['output_budget_ceiling', 'outputBudgetCeiling']));
+        const npDefault = pick(factOf(rt, aliasFields('defaultNumPredict')),
+            factOf(m, aliasFields('defaultNumPredict')));
+        const npCeiling = pick(factOf(rt, aliasFields('outputBudgetCeiling')),
+            factOf(m, aliasFields('outputBudgetCeiling')));
         if (npDefault !== null || npCeiling !== null) {
             const npValue = (npDefault !== null ? String(npDefault) : '?') +
                 (npCeiling !== null ? ' (потолок ' + String(npCeiling) + ')' : '');
@@ -1286,11 +1294,11 @@
         // жил только в API и логах: оператор видел «gpu_layers=42/43» на одной карте,
         // не понимал, почему вторая машина простаивает, и узнавал о деградации по
         // скорости. Причина приходит с сервера, поэтому и подпись берём оттуда.
-        const degraded = factOf(m, ['layout_degraded', 'layoutDegraded']) === true
-            || factOf(rt, ['layout_degraded', 'layoutDegraded']) === true;
+        const degraded = factOf(m, aliasFields('layoutDegraded')) === true
+            || factOf(rt, aliasFields('layoutDegraded')) === true;
         if (degraded) {
-            const why = pick(factOf(m, ['layout_degraded_reason', 'layoutDegradedReason']),
-                factOf(rt, ['layout_degraded_reason', 'layoutDegradedReason']));
+            const why = pick(factOf(m, aliasFields('layoutDegradedReason')),
+                factOf(rt, aliasFields('layoutDegradedReason')));
             flags.push({
                 label: _('gguf.layout_degraded', 'раскладка'),
                 value: _('gguf.layout_degraded_value', 'НЕ применена'),

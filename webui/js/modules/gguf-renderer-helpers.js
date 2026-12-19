@@ -107,6 +107,54 @@
         return s;
     };
 
+    // =========================================================================
+    // R937: единая таблица псевдонимов полей факта.
+    //
+    // Одно и то же значение приходит под разными именами из /api/models,
+    // /api/v1/cppworker/config/runtime и /api/models/files:
+    //   gpu_layers_actual / gpu_layers / gpuLayers / numGpuLayers
+    //   flash_attn_type / flash_attn / flashAttnType / flashAttn
+    //   device_layers_exact / deviceLayersExact / device_layers / deviceLayers
+    // Раньше каждый модуль держал свой список в factOf([...]) и легко забывал
+    // одно из имён — карточка показывала null без ошибки. Теперь порядок имён
+    // задан здесь; потребитель пишет fieldsFor('gpuLayers') и получает весь
+    // список. Порядок = приоритет (первое непустое значение).
+    // =========================================================================
+    var Fields = (M.GgufModelFields = window.GgufModelFields = {});
+    Fields.aliases = {
+        contextLength: ['context_size', 'contextSize', 'contextLength', 'ctxSize'],
+        contextPerSeq: ['context_per_seq', 'contextPerSeq'],
+        gpuLayers: ['gpu_layers_actual', 'gpu_layers', 'gpuLayers', 'numGpuLayers'],
+        batchSize: ['batch_size', 'batchSize'],
+        parallel: ['parallel', 'max_slots', 'maxSlots'],
+        maxSlots: ['max_slots', 'maxSlots'],
+        kvCacheType: ['kv_cache_type', 'kvCacheType'],
+        flashAttn: ['flash_attn_type', 'flash_attn', 'flashAttnType', 'flashAttn'],
+        useMmap: ['use_mmap', 'useMmap'],
+        numa: ['numa'],
+        enableReasoning: ['reasoning_enabled', 'reasoningEnabled', 'reasoning', 'enableReasoning'],
+        splitMode: ['split_mode', 'splitMode'],
+        mainGpu: ['main_gpu', 'mainGpu'],
+        useMlock: ['use_mlock', 'useMlock'],
+        tensorSplit: ['tensor_split', 'tensorSplit'],
+        deviceLayersExact: ['device_layers_exact', 'deviceLayersExact'],
+        deviceLayers: ['device_layers', 'deviceLayers'],
+        nLayers: ['n_layers', 'nLayers'],
+        sizeBytes: ['size_bytes', 'size', 'sizeBytes'],
+        batchedParallel: ['batched_parallel', 'batchedParallel'],
+        layoutDegraded: ['layout_degraded', 'layoutDegraded'],
+        layoutDegradedReason: ['layout_degraded_reason', 'layoutDegradedReason'],
+        defaultNumPredict: ['default_num_predict', 'defaultNumPredict'],
+        outputBudgetCeiling: ['output_budget_ceiling', 'outputBudgetCeiling']
+    };
+    Fields.fields = function(logical) {
+        var list = Fields.aliases[logical];
+        return list ? list.slice() : [logical];
+    };
+    Fields.has = function(logical) {
+        return Object.prototype.hasOwnProperty.call(Fields.aliases, logical);
+    };
+
     /** fold — ключ в нижнем регистре: только для проверки «то же имя, другой регистр». */
     ModelKey.fold = function(name) {
         var k = ModelKey.key(name);

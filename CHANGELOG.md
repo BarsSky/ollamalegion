@@ -1,3 +1,14 @@
+## [Unreleased — R937: единая таблица псевдонимов полей факта, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `gguf-renderer-helpers.js` добавлены `GgufModelFields.aliases/fields`:
+  единый порядок имён для `gpu_layers_actual/gpu_layers`, `flash_attn_type/flash_attn`,
+  `context_size/contextSize`, `device_layers_exact/deviceLayersExact` и др.
+- `paramFact` и `buildLoadedFlags` читают факты через эту таблицу; добавление
+  нового имени больше не требует копии в каждом модуле.
+- Go-комментарий `handlers_model_list.go` ссылается на таблицу; тест R937
+  проверяет `gpu_layers_actual` и `flash_attn_type`.
+
 ## [Unreleased — R936: тесты прогресса загрузки и показ percent, 2026-12-20]
 
 **СДЕЛАНО.**

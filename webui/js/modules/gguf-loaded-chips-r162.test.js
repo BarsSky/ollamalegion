@@ -421,6 +421,19 @@ check('R936: loadingProgressPct доезжает до карточки загр�
     assert.ok(pane.indexOf('42%') !== -1, 'процент загрузки не отрисован: ' + pane);
 });
 
+// ── 14. R937: единая таблица псевдонимов фактов ────────────────────────────
+check('R937: paramFact читает gpu_layers_actual и flash_attn_type через таблицу', function () {
+    const M = loadModule();
+    const fields = global.window.GgufModelFields;
+    assert.ok(fields && Array.isArray(fields.fields('gpuLayers')), 'нет GgufModelFields');
+    assert.ok(fields.fields('gpuLayers').indexOf('gpu_layers_actual') !== -1);
+    const gpuSpec = M.MODEL_PARAM_SPECS.find(function (s) { return s.field === 'numGpuLayers'; });
+    const faSpec = M.MODEL_PARAM_SPECS.find(function (s) { return s.field === 'flashAttn'; });
+    assert.ok(gpuSpec && faSpec);
+    assert.strictEqual(M.paramFact(gpuSpec, { gpu_layers_actual: 20 }, {}), 20);
+    assert.strictEqual(M.paramFact(faSpec, { flash_attn_type: 1 }, {}), 1);
+});
+
 let failed = 0;
 console.log('');
 results.forEach(function (r) {

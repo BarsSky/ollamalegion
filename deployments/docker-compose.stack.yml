@@ -1837,14 +1837,14 @@ services:
   # одновременно два воркера/движка на одну карту и один и тот же backend ID.
   # ═══════════════════════════════════════════════════════════════════════════
   unimateworker:
-    image: ${IMAGE_REGISTRY:-}ollama-legion/unimateworker:${UNIMATE_TAG:-dev}
+    image: ${IMAGE_REGISTRY:-}ollama-legion/unimateworker:${UNIMATE_WORKER_TAG:-${UNIMATE_TAG:-dev}}
     build:
       context: ..
       dockerfile: docker/unimateworker/Dockerfile
       args:
         SERVICE: unimateworker
-        VERSION: ${UNIMATE_TAG:-dev}
-        IMAGE_TAG: ${UNIMATE_TAG:-dev}
+        VERSION: ${UNIMATE_WORKER_TAG:-${UNIMATE_TAG:-dev}}
+        IMAGE_TAG: ${UNIMATE_WORKER_TAG:-${UNIMATE_TAG:-dev}}
         GIT_COMMIT: ${GIT_COMMIT:-dev}
         GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
@@ -1893,14 +1893,14 @@ services:
       - "ollama-legion.role=unimateworker"
 
   unimate-engine:
-    image: ${IMAGE_REGISTRY:-}ollama-legion/unimate-engine:${UNIMATE_TAG:-dev}
+    image: ${IMAGE_REGISTRY:-}ollama-legion/unimate-engine:${UNIMATE_ENGINE_TAG:-${UNIMATE_TAG:-dev}}
     build:
       context: ..
       dockerfile: docker/unimate-engine/Dockerfile
       args:
         SERVICE: unimate-engine
-        VERSION: ${UNIMATE_TAG:-dev}
-        IMAGE_TAG: ${UNIMATE_TAG:-dev}
+        VERSION: ${UNIMATE_ENGINE_TAG:-${UNIMATE_TAG:-dev}}
+        IMAGE_TAG: ${UNIMATE_ENGINE_TAG:-${UNIMATE_TAG:-dev}}
         GIT_COMMIT: ${GIT_COMMIT:-dev}
         GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
         GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}

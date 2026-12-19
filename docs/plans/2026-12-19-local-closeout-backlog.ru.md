@@ -86,13 +86,16 @@
 
 ### 4.1 Состояние
 
-- В локальном Docker сейчас нет образов/контейнеров `unimateworker` и
-  `unimate-engine`; `UNIMATE_*` в `deployments/.env` не заданы (compose
-  использует defaults).
-- GPU RTX 3070 8 ГБ доступна; диск для тяжёлого образа ограничен, нужна
-  проверка свободного места и кэша.
+- Собраны и подняты `unimateworker:r911.2` и `unimate-engine:r911.1`;
+  локальный `deployments/.env` содержит раздельные
+  `UNIMATE_WORKER_TAG`/`UNIMATE_ENGINE_TAG`, `UNIMATE_ENGINE_ENABLED=true`,
+  `UNIMATE_MOCK_ENABLED=false` и локальный `UNIMATE_ENGINE_TOKEN`.
+- GPU RTX 3070 8 ГБ доступна; engine 10.5 ГБ, веса 1.10 ГБ; проверка реального
+  GPU-прогона выполнена.
 - В `deployments/docker-compose.stack.yml` есть профили `unimate` и
   `unimate-engine`; worker умеет mock-режим, engine требует веса CC BY-NC 4.0.
+  Основной compose теперь поддерживает раздельные теги воркера и движка
+  (общий `UNIMATE_TAG` — fallback).
 
 ### 4.2 План запуска и проверки
 
@@ -163,7 +166,10 @@
   Windows/WSL-хоста. Физическая проверка PWM/IPMI остаётся отдельной
   Linux-hardware задачей.
 - **Развёрнутые образы:** `webui:r911.2` (commit `316c43e1`), `balancer:r911.1`,
-  `unimateworker:r911.2`, `unimate-engine:r911.1`.
+  `unimateworker:r911.2`, `unimate-engine:r911.1`. В локальном `deployments/.env`
+  закреплены раздельные теги UniMate и рабочее переключение на реальный движок;
+  `docker compose config` подтверждает образы `unimateworker:r911.2` и
+  `unimate-engine:r911.1`.
 - **UniMate mock:** сначала собран/поднят `unimateworker:r911.1` (затем
   пересобран `r911.2` с исправлением preprocess); он
   зарегистрировался в балансере. Через `/api/v1/unimate/*` проверены

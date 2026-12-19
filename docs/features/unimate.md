@@ -359,7 +359,9 @@ Page authorization is the common WebUI session/`Api.getAuthHeaders`; on
     one `UNIMATE_BACKEND_ID`.
 - `deployments/.env.example` - the `UniMate (R903)` block (UNIMATE_TAG, tokens,
   engine switches, ports, limits); `deployments/.env.unimate.example` -
-  an example for the separate project.
+  an example for the separate project. In the main compose the images can use
+  separate tags: `UNIMATE_WORKER_TAG` and `UNIMATE_ENGINE_TAG`; the common
+  `UNIMATE_TAG` remains the fallback for both.
 - `scripts/setup_unimate_engine.ps1|sh` - downloading selected checkpoints into the
   weights volume in the hfpull layout (`hf-manifest.json`) via `install_weights.py` in
   the engine image.

@@ -14,6 +14,8 @@
   отмена GPU-задания тоже проверена (DELETE 200, `cancelled`, артефактов нет).
 - Страница UniMate: задания и риги обновляются keyed (`syncKeyedCards`,
   `data-job-id`/`data-asset-id`), без полной перерисовки списка на каждом poll.
+- UniMate compose: в основном стеке можно задать раздельные теги
+  `UNIMATE_WORKER_TAG`/`UNIMATE_ENGINE_TAG`; общий `UNIMATE_TAG` — fallback.
 - Добавлены консолидированный план
   `docs/plans/2026-12-19-local-closeout-backlog.ru.md`, проверка/выполнимость
   обдува в thermal-плане и фактический отчёт в `docs/features/unimate*.md`.

@@ -356,7 +356,9 @@ PNG-превью и FBX-заглушку; она нужна для провер�
     одним `UNIMATE_BACKEND_ID`.
 - `deployments/.env.example` - блок `UniMate (R903)` (UNIMATE_TAG, токены,
   переключатели движка, порты, лимиты); `deployments/.env.unimate.example` -
-  пример для отдельного проекта.
+  пример для отдельного проекта. В основном compose образы можно развести:
+  `UNIMATE_WORKER_TAG` и `UNIMATE_ENGINE_TAG`, общий `UNIMATE_TAG` остаётся
+  fallback для обоих.
 - `scripts/setup_unimate_engine.ps1|sh` - скачивание выбранных чекпойнтов в том
   весов в раскладку hfpull (`hf-manifest.json`) через `install_weights.py` в
   образе движка.

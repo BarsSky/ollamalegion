@@ -60,7 +60,7 @@
 | **Переключатели (флаги)** | [RU](architecture/feature-switches.ru.md) | - | Реестр флагов, включая R862-R864. |
 | **Каталог планов** | [RU](plans/README.ru.md) | - | Все планы и отчёты сессий с датами. |
 | **Долги проекта** | [RU](architecture/debts.ru.md) | - | Осознанно не сделанное, с file:line. |
-| **Агентский цикл** | [RU](architecture/agent-loop-diagnostics.ru.md) | - | Диагностика повторяющихся симптомов. |
+| **Агентский цикл** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Диагностика повторяющихся симптомов. |
 
 ## Эксплуатация
 

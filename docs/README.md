@@ -59,7 +59,7 @@
 | **Context window numbers** | [RU](architecture/context-numbers.ru.md) | - | Slot, total window, ceilings, growth. |
 | **Feature switches** | [RU](architecture/feature-switches.ru.md) | - | Flag registry, including R862-R864. |
 | **Project debts** | [RU](architecture/debts.ru.md) | - | Deliberately undone, with file:line. |
-| **Agent loop** | [RU](architecture/agent-loop-diagnostics.ru.md) | - | Diagnosing repeating symptoms. |
+| **Agent loop** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Diagnosing repeating symptoms. |
 
 ## Operations
 

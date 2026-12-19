@@ -927,11 +927,13 @@
         }
 
         const parallel = pick(m.parallel, m.maxSlots, rt.parallel);
+        const maxSlots = pick(factOf(m, ['max_slots', 'maxSlots']), factOf(rt, ['max_slots', 'maxSlots']));
+        const batched = pick(factOf(m, ['batched_parallel', 'batchedParallel']), factOf(rt, ['batched_parallel']));
         const profileEntry = profileEntryFor(m.name || m.model || '', m.path);
         const profileParallel = (profileEntry && Number(profileEntry.parallel) > 0)
             ? Number(profileEntry.parallel) : null;
         if (parallel !== null) {
-            let parallelValue = String(parallel) + (m.maxSlots ? ' (max ' + m.maxSlots + ')' : '');
+            let parallelValue = String(parallel) + (maxSlots !== null ? ' (max ' + maxSlots + ')' : '');
             let parallelTone = 'normal';
             let parallelTitle = 'Слоты загруженной модели (llama.cpp n_parallel). ' +
                 'Это физический предел воркера: он задаётся в профиле модели (parallel) ' +
@@ -950,6 +952,26 @@
                 value: parallelValue,
                 title: parallelTitle,
                 tone: parallelTone
+            });
+        }
+        // R927: «слотов по конфигу / обслуживается одновременно». max_slots
+        // меньше parallel — это не ошибка загрузки: так выглядит выключенный
+        // batched-планировщик (R119). Оператор должен видеть оба числа рядом.
+        if (parallel !== null && maxSlots !== null) {
+            const configured = Number(parallel);
+            const serving = Number(maxSlots);
+            let slotsTitle = 'Слотов по конфигу / обслуживается одновременно: ' +
+                configured + ' / ' + serving + '.';
+            if (batched === false || serving < configured) {
+                slotsTitle += ' max_slots меньше parallel: batched-планировщик выключен ' +
+                    'или не подтвердил параллельный декод; запросы к модели могут ' +
+                    'сериализоваться, даже если слоты заведены.';
+            }
+            flags.push({
+                label: 'slots',
+                value: configured + '/' + serving,
+                title: slotsTitle,
+                tone: (batched === false || serving < configured) ? 'warn' : 'normal'
             });
         }
         // R906.3: отдельный чип допуска балансера. Он НЕ равен parallel: это
@@ -1117,7 +1139,6 @@
             });
         }
 
-        const batched = pick(factOf(m, ['batched_parallel', 'batchedParallel']), factOf(rt, ['batched_parallel']));
         if (batched !== null) {
             flags.push({
                 label: 'batched',
@@ -1300,6 +1321,22 @@
                 '</button>' +
               '</span>'
             : '';
+        // R927: окно на клиента меньше 1024 токенов — почти всегда ошибка
+        // «contextLength и есть окно на клиента». Раньше предупреждение жило
+        // только в настройках по умолчанию; в карточке его не было.
+        const perSeqVal = (m && m.context_per_seq !== undefined && m.context_per_seq !== null && m.context_per_seq !== '')
+            ? m.context_per_seq
+            : ((m && m.contextPerSeq !== undefined && m.contextPerSeq !== null && m.contextPerSeq !== '')
+                ? m.contextPerSeq
+                : ((rt && rt.context_per_seq !== undefined && rt.context_per_seq !== null && rt.context_per_seq !== '')
+                    ? rt.context_per_seq : null));
+        const perSeqNum = Number(perSeqVal);
+        const lowPerSlotHtml = (perSeqVal !== null && isFinite(perSeqNum) && perSeqNum > 0 && perSeqNum < 1024)
+            ? '<div class="gguf-low-per-slot" style="margin-top:4px;font-size:var(--font-size-xs);color:var(--warning,#d29922);">' +
+                Utils.escapeHtml(_('settings.load_defaults.low_per_slot',
+                    'Внимание: на каждого клиента приходится меньше 1024 токенов — это окно делится между слотами (n_ctx / параллельные слоты). Чтобы дать 16K каждому при 2 слотах, задайте суммарное окно 32768 или укажите «окно на клиента».')) +
+              '</div>'
+            : '';
         // R83/v67 (2026-10-02): строка состояния со ВСЕМИ флагами модели.
         const flags = buildLoadedFlags(m, rt);
         const flagsHtml = flags.length > 0
@@ -1327,6 +1364,7 @@
                 '<span style="margin-left:12px;">VRAM: ' + vram + '</span>' +
             '</div>' +
             flagsHtml +
+            lowPerSlotHtml +
             sourcesHtml +
             rtHtml +
             // Выгружается: кнопка «Выгрузить» заменяется на состояние с

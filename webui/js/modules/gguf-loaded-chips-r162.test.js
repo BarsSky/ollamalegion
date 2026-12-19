@@ -289,6 +289,43 @@ check('R906.3: admission показывает effective/слоты и объяс
         'подсказка должна различать немедленный лимит и reload слотов: ' + t);
 });
 
+// ── 9. R927: слоты max_slots и низкое окно на клиента ──────────────────────
+check('R927: max_slots < parallel показывает slots и предупреждает о низком окне', function () {
+    const pane = paneFor(freshState({
+        loadedModels: [{
+            name: 'gemma-4-E4B-it-Q4_K_M',
+            parallel: 2,
+            maxSlots: 1,
+            context_per_seq: 512,
+            batched_parallel: false,
+        }],
+    }));
+    assert.strictEqual(chipText(pane, 'slots'), '2/1',
+        'slots должен показать «по конфигу / обслуживается»');
+    const t = chipTitle(pane, 'slots');
+    assert.ok(t && t.indexOf('max_slots') >= 0 && t.indexOf('batched') >= 0,
+        'подсказка slots обязана назвать max_slots и batched-планировщик: ' + t);
+    assert.ok(pane.indexOf('gguf-low-per-slot') >= 0,
+        'нет предупреждения о низком окне на одного клиента');
+    assert.ok(pane.indexOf('меньше 1024') >= 0,
+        'предупреждение не объясняет порог 1024 токенов');
+});
+
+check('R927: при max_slots == parallel предупреждения нет', function () {
+    const pane = paneFor(freshState({
+        loadedModels: [{
+            name: 'gemma-4-E4B-it-Q4_K_M',
+            parallel: 2,
+            maxSlots: 2,
+            context_per_seq: 4096,
+            batched_parallel: true,
+        }],
+    }));
+    assert.strictEqual(chipText(pane, 'slots'), '2/2');
+    assert.strictEqual(pane.indexOf('gguf-low-per-slot'), -1,
+        'при нормальном окне на слот предупреждение не нужно');
+});
+
 let failed = 0;
 console.log('');
 results.forEach(function (r) {

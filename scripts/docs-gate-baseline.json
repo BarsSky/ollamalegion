@@ -2,8 +2,6 @@
   "known": {
     "verify-doc-pairs": [
       "docs/architecture/backend-type-isolation.ru.md: numbers missing in EN: 18079, 18080, 459, 479, 480",
-      "docs/architecture/balancing-guide.ru.md: numbers missing in EN: 118, 551, 95, 98",
-      "docs/architecture/balancing-guide.ru.md: numbers only in EN (missing in RU): 17, 400, 493",
       "docs/architecture/request-lifecycle.ru.md: English file looks Russian",
       "docs/architecture/request-lifecycle.ru.md: numbers missing in EN: 0.01, 0.5, 003, 113, 1200, 14133, 15, 151743",
       "docs/architecture/request-lifecycle.ru.md: numbers only in EN (missing in RU): 1793704404258, 188, 202, 250, 255, 267, 271, 288",

@@ -78,21 +78,24 @@ Client                    Balancer                    Backend
 
 The `selectBackend()` method in `internal/balancer/backend_selector.go` implements 4-stage logic on top of `expandCandidates()` (plus a pre-step for Model Replication).
 
-**Один алгоритм, и выбора «алгоритма» больше нет (R493, 2026-11-17).** В коде
-ровно один селектор — описанный ниже. Поле `balancing.algorithm` и переменная
-`LB_ALGORITHM` **удалены** (решение владельца): API отвечает 400
-`algorithm_removed` на PUT с этим полем, из GET-ответов, WebUI,
-экспорта/импорта и диагностики оно убрано, в API остаётся только
-`effectiveAlgorithm: "unified-multistage"` — факт, а не намерение. Причина
-удаления: настройка принималась и не переключала выбор, а WebUI предлагал пять
-вариантов, три из которых сервер отвергал с 400. История — `debts.ru.md` 12n.
+**One algorithm, and no "algorithm" choice any more (R493, 2026-11-17).** There is
+exactly one selector in the code — the one described below. The `balancing.algorithm`
+field and the `LB_ALGORITHM` variable are **removed** (owner's decision): the API
+responds 400 `algorithm_removed` to a PUT with this field, it is removed from GET
+responses, WebUI, export/import and diagnostics, and only
+`effectiveAlgorithm: "unified-multistage"` remains in the API — a fact, not an
+intention. Reason for removal: the setting was accepted but did not change selection,
+while the WebUI offered five variants, three of which the server rejected with 400.
+History — `debts.ru.md` 12n.
 
-Порядок обхода кандидатов вынесен в шов `internal/balancer/selection_order.go` и
-управляется `LB_SELECTION_ORDER`: `unified` (по умолчанию — прежний fit по
-VRAM) или `leastconn` (сначала узел с меньшим числом активных запросов, при
-равенстве — порядок fit). Порядок применяется ТОЛЬКО к уже допущенным
-кандидатам и не отменяет ни одного фильтра. План полноценного режима —
-`docs/plans/2026-11-17-selection-order-plan.md`.
+The candidate traversal order is extracted into the seam
+`internal/balancer/selection_order.go` and controlled by `LB_SELECTION_ORDER`:
+`unified` (default — the previous VRAM fit) or `leastconn` (lower share of occupied
+slots first; ties by id). The order applies ONLY to already-admitted candidates and
+does not cancel any filter. Full-mode plan —
+`docs/plans/2026-11-17-selection-order-plan.md`; the active mode is exposed as
+`selectionOrder` in `GET /api/v1/cluster/config` and `selection_order` in
+`/api/v1/diag/summary`.
 Stages 2–4 are optional and depend on configuration (`SyncModelLoad.Enabled`, `Prewarm`, etc.).
 
 #### 2.1.1 `expandCandidates(modelName)` — grouping backends by priority
@@ -239,7 +242,15 @@ A backend is considered healthy if:
 - CPU usage < `cpuMaxUsage` (default 80%)
 - RAM usage < `ramMaxUsage` (default 85%)
 - Disk free > `minFreeDisk` (default 10240 MB)
-- **VRAM usage does not exceed the headroom reserve (default 85%)**
+- **VRAM above `vramMaxUsage` (default 85 %) is a warning in the log, NOT a block**
+  (R118: instantaneous utilization does not exclude a healthy backend from candidates;
+  whether a NEW model fits is decided by the load path — preflight/memfit, not request
+  admission).
+  **R551 (T-12 audit):** before this fix the text here said the opposite — "VRAM usage
+  does not exceed the headroom reserve (default 85 %)" as a healthy criterion, although
+  in code it is only a warning. CPU/RAM/GPU thresholds come from config (`resources.*`,
+  env `LB_CPU_MAX_USAGE` / `LB_MEMORY_MAX_USAGE` / `LB_GPU_MAX_USAGE`), and the fallback
+  in code now matches those defaults (was 95/98 against 80/85 in config).
 
 
 ---

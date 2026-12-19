@@ -80,6 +80,24 @@
 Метод `selectBackend()` в `internal/balancer/backend_selector.go` реализует 4-этапную логику поверх `expandCandidates()` (плюс pre-step для Model Replication).  
 Этапы 2–4 опционны и зависят от конфигурации (`SyncModelLoad.Enabled`, `Prewarm`, etc.).
 
+**Один алгоритм, и выбора «алгоритма» больше нет (R493, 2026-11-17).** В коде
+ровно один селектор — описанный ниже. Поле `balancing.algorithm` и переменная
+`LB_ALGORITHM` **удалены** (решение владельца): API отвечает 400
+`algorithm_removed` на PUT с этим полем, из GET-ответов, WebUI,
+экспорта/импорта и диагностики оно убрано, в API остаётся только
+`effectiveAlgorithm: "unified-multistage"` — факт, а не намерение. Причина
+удаления: настройка принималась и не переключала выбор, а WebUI предлагал пять
+вариантов, три из которых сервер отвергал с 400. История — `debts.ru.md` 12n.
+
+Порядок обхода кандидатов вынесен в шов `internal/balancer/selection_order.go` и
+управляется `LB_SELECTION_ORDER`: `unified` (по умолчанию — прежний fit по
+VRAM) или `leastconn` (сначала узел с меньшей долей занятых слотов, при
+равенстве — id). Порядок применяется ТОЛЬКО к уже допущенным кандидатам и не
+отменяет ни одного фильтра. План полноценного режима —
+`docs/plans/2026-11-17-selection-order-plan.md`; действующий режим виден как
+`selectionOrder` в `GET /api/v1/cluster/config` и `selection_order` в
+`/api/v1/diag/summary`.
+
 #### 2.1.1 `expandCandidates(modelName)` — группировка бэкендов по приоритетам
 
 Функция `expandCandidates()` анализирует все healthy бэкенды и группирует их по 4 приоритетам:

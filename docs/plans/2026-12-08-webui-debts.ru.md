@@ -117,7 +117,10 @@ i18n-волна (renderers.js, auth.js, training-* и др.) остаётся о
 (`params.ollama.*.desc`), подсказки входа (`auth.hint.*`), счётчик/тост
 перезагрузки настроек бэкенда (`gguf.fields_count_unit`,
 `gguf.reload_started_toast`) и единицы датасетов (`training.units.*`).
-Остаются прочие строки `training-page.js` и других модулей.
+В R943 переведён весь видимый текст `training-datasets.js` (пустой каталог,
+список/превью, установка примеров, поиск HF, файлы, скачивание) через
+`training.datasets.*`. Остаются прочие строки `training-page.js` и других
+модулей.
 
 ---
 

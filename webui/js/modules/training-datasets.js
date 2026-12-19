@@ -18,14 +18,20 @@
     'use strict';
 
     var PAGE = 'training-page';
-    function tr(key, fallback) {
+    function tr(key, fallback, vars) {
         try {
             if (window.I18N && window.I18N.t) {
-                var v = window.I18N.t(key);
+                var v = window.I18N.t(key, vars);
                 if (v && v !== key) return v;
             }
         } catch (e) { /* без i18n — fallback */ }
-        return fallback;
+        var text = String(fallback === undefined || fallback === null ? key : fallback);
+        if (vars && typeof vars === 'object') {
+            text = text.replace(/\{(\w+)\}/g, function (m, name) {
+                return vars[name] !== undefined ? String(vars[name]) : m;
+            });
+        }
+        return text;
     }
     var state = {
         data: null,
@@ -110,12 +116,12 @@
 
         var items = (payload && payload.datasets) || [];
         if (!payload || payload.exists === false) {
-            body.innerHTML = '<div class="form-hint">' + escapeHTML((payload && payload.note) || 'каталог датасетов недоступен') + '</div>';
+            body.innerHTML = '<div class="form-hint">' + escapeHTML((payload && payload.note) || tr('training.datasets.unavailable', 'каталог датасетов недоступен')) + '</div>';
             return;
         }
         if (!items.length) {
-            body.innerHTML = '<div class="form-hint">Пока пусто: положите <code>.jsonl</code> в папку ' +
-                'или нажмите «Установить примеры» — появятся образцы под пять разных целей.</div>';
+            body.innerHTML = '<div class="form-hint">' + tr('training.datasets.empty',
+                'Пока пусто: положите <code>.jsonl</code> в папку или нажмите «Установить примеры» — появятся образцы под пять разных целей.') + '</div>';
             return;
         }
         var html = items.map(function (d) {
@@ -126,8 +132,8 @@
             return '<div class="' + cls + '" data-dataset="' + escapeHTML(d.name) + '">' +
                 '<div class="training-dataset-name">' + escapeHTML(d.name) +
                 '<small>' + escapeHTML(d.file || '') + '</small></div>' +
-                '<div class="training-dataset-cell">' + (d.valid || 0) + ' прим.' +
-                (d.badLines ? ' <span class="is-bad">(' + d.badLines + ' битых)</span>' : '') + '</div>' +
+                '<div class="training-dataset-cell">' + escapeHTML(tr('training.datasets.rows', '{count} прим.', { count: d.valid || 0 })) +
+                (d.badLines ? ' <span class="is-bad">' + escapeHTML(tr('training.datasets.bad', '({count} битых)', { count: d.badLines })) + '</span>' : '') + '</div>' +
                 '<div class="training-dataset-cell">' + escapeHTML(d.format || '—') + '</div>' +
                 '<div class="training-dataset-cell">' + humanBytes(d.bytes) + '</div>' +
                 '</div>';
@@ -151,16 +157,22 @@
             return false;
         });
         if (!item) { box.style.display = 'none'; box.innerHTML = ''; return; }
-        var parts = ['<h4>' + escapeHTML(item.name) + ' — ' + (item.valid || 0) + ' примеров, формат ' +
-            escapeHTML(item.format || 'неизвестен') + '</h4>'];
+        var parts = ['<h4>' + escapeHTML(tr('training.datasets.preview_title',
+            '{name} — {count} примеров, формат {format}', {
+                name: item.name,
+                count: item.valid || 0,
+                format: item.format || tr('training.datasets.format_unknown', 'неизвестен')
+            })) + '</h4>'];
         (item.preview || []).forEach(function (p, i) {
-            parts.push('<pre>' + escapeHTML('#' + (i + 1) + ' (строка ' + p.line + '):\n' + p.text) + '</pre>');
+            parts.push('<pre>' + escapeHTML(tr('training.datasets.preview_line',
+                '#{n} (строка {line}):\n{text}', { n: i + 1, line: p.line, text: p.text })) + '</pre>');
         });
         (item.issues || []).forEach(function (iss) {
             parts.push('<div class="training-issue">⚠ ' + escapeHTML(iss.message) + '</div>');
         });
         (item.badSample || []).forEach(function (s) {
-            parts.push('<div class="training-issue">битая строка: ' + escapeHTML(s) + '</div>');
+            parts.push('<div class="training-issue">' + escapeHTML(tr('training.datasets.bad_row',
+                'битая строка: {text}', { text: s })) + '</div>');
         });
         box.innerHTML = parts.join('');
         box.style.display = '';
@@ -173,7 +185,7 @@
             setMsg('');
             return data;
         }).catch(function (err) {
-            setMsg('Список датасетов не получен: ' + err.message, 'error');
+            setMsg(tr('training.datasets.fetch_failed', 'Список датасетов не получен: {error}', { error: err.message }), 'error');
             throw err;
         });
     }
@@ -182,17 +194,20 @@
     function installExamples() {
         if (state.busy) return;
         state.busy = true;
-        setMsg('Устанавливаю примеры…');
+        setMsg(tr('training.datasets.installing', 'Устанавливаю примеры…'));
         fetchJSON(trainURL('/api/v1/train/datasets?install=1')).then(function (data) {
             var installed = (data && data.installed) || [];
             renderList(data);
             if (installed.length) {
-                setMsg('Установлено: ' + installed.join(', ') + '. Откройте датасет в списке — увидите первые примеры.', 'ok');
+                setMsg(tr('training.datasets.installed',
+                    'Установлено: {names}. Откройте датасет в списке — увидите первые примеры.',
+                    { names: installed.join(', ') }), 'ok');
             } else {
-                setMsg('Примеры уже были в папке (существующие файлы не перезаписываются).');
+                setMsg(tr('training.datasets.install_existing',
+                    'Примеры уже были в папке (существующие файлы не перезаписываются).'));
             }
         }).catch(function (err) {
-            setMsg('Не удалось установить примеры: ' + err.message, 'error');
+            setMsg(tr('training.datasets.install_failed', 'Не удалось установить примеры: {error}', { error: err.message }), 'error');
         }).then(function () { state.busy = false; });
     }
 
@@ -202,18 +217,21 @@
         if (!box) return;
         var items = (payload && payload.datasets) || [];
         if (!items.length) {
-            box.innerHTML = '<div class="form-hint">Ничего не нашлось. Попробуйте другой запрос: язык, задача или домен.</div>';
+            box.innerHTML = '<div class="form-hint">' +
+                tr('training.datasets.hf_not_found', 'Ничего не нашлось. Попробуйте другой запрос: язык, задача или домен.') +
+                '</div>';
             return;
         }
         box.innerHTML = items.map(function (d, i) {
             return '<div class="training-hf-row" data-repo="' + escapeHTML(d.repo) + '" data-idx="' + i + '">' +
                 '<div><strong>' + escapeHTML(d.repo) + '</strong><br><small>' +
-                'скачиваний: ' + (d.downloads || 0) + ' · лайков: ' + (d.likes || 0) +
-                (d.updated ? ' · обновлён ' + escapeHTML(d.updated) : '') +
+                escapeHTML(tr('training.datasets.hf_downloads', 'скачиваний: {count}', { count: d.downloads || 0 })) +
+                ' · ' + escapeHTML(tr('training.datasets.hf_likes', 'лайков: {count}', { count: d.likes || 0 })) +
+                (d.updated ? ' · ' + escapeHTML(tr('training.datasets.hf_updated', 'обновлён {date}', { date: d.updated })) : '') +
                 (d.tasks && d.tasks.length ? ' · ' + escapeHTML(d.tasks.join(', ')) : '') +
                 '</small></div>' +
                 '<div><button type="button" class="btn btn-sm btn-secondary" data-act="files">' +
-                '<i class="fas fa-folder-open"></i> Файлы</button></div>' +
+                '<i class="fas fa-folder-open"></i> ' + escapeHTML(tr('training.datasets.files', 'Файлы')) + '</button></div>' +
                 '</div>';
         }).join('');
         Array.prototype.forEach.call(box.querySelectorAll('[data-act="files"]'), function (btn) {
@@ -227,13 +245,13 @@
     function searchHf() {
         var q = (byId('trainingHfQuery') || {}).value || '';
         var status = byId('trainingHfStatus');
-        if (!q.trim()) { if (status) status.textContent = 'Укажите запрос: тема, язык или задача.'; return; }
-        if (status) status.textContent = 'Ищу…';
+        if (!q.trim()) { if (status) status.textContent = tr('training.datasets.query_required', 'Укажите запрос: тема, язык или задача.'); return; }
+        if (status) status.textContent = tr('training.datasets.searching', 'Ищу…');
         fetchJSON(trainURL('/api/v1/train/datasets/search?q=' + encodeURIComponent(q))).then(function (data) {
-            if (status) status.textContent = 'Найдено: ' + ((data.datasets || []).length);
+            if (status) status.textContent = tr('training.datasets.found', 'Найдено: {count}', { count: (data.datasets || []).length });
             renderHfResults(data);
         }).catch(function (err) {
-            if (status) status.textContent = 'Поиск недоступен: ' + err.message;
+            if (status) status.textContent = tr('training.datasets.search_failed', 'Поиск недоступен: {error}', { error: err.message });
         });
     }
 
@@ -241,22 +259,24 @@
         var old = row.querySelector('.training-hf-files');
         if (old) { old.remove(); return; }
         var status = byId('trainingHfStatus');
-        if (status) status.textContent = 'Смотрю файлы ' + repo + '…';
+        if (status) status.textContent = tr('training.datasets.viewing_files', 'Смотрю файлы {repo}…', { repo: repo });
         fetchJSON(trainURL('/api/v1/train/datasets/files?repo=' + encodeURIComponent(repo))).then(function (data) {
             var files = (data && data.files) || [];
             var box = document.createElement('div');
             box.className = 'training-hf-files';
             if (!files.length) {
-                box.innerHTML = '<div class="form-hint">Файлов не видно (или репозиторий закрыт).</div>';
+                box.innerHTML = '<div class="form-hint">' +
+                    tr('training.datasets.files_empty', 'Файлов не видно (или репозиторий закрыт).') +
+                    '</div>';
             } else {
                 box.innerHTML = files.map(function (f) {
                     var blocked = !f.loadable;
                     return '<div class="training-hf-file' + (blocked ? ' is-blocked' : '') + '">' +
                         '<code>' + escapeHTML(f.path) + '</code>' +
                         (blocked
-                            ? '<small>' + escapeHTML(f.note || 'не поддерживается') + '</small>'
+                            ? '<small>' + escapeHTML(f.note || tr('training.datasets.not_supported', 'не поддерживается')) + '</small>'
                             : '<button type="button" class="btn btn-sm btn-primary" data-act="pull">' +
-                              '<i class="fas fa-download"></i> Скачать</button>') +
+                              '<i class="fas fa-download"></i> ' + escapeHTML(tr('training.datasets.download', 'Скачать')) + '</button>') +
                         '</div>';
                 }).join('');
                 Array.prototype.forEach.call(box.querySelectorAll('[data-act="pull"]'), function (btn, i) {
@@ -267,9 +287,9 @@
                 });
             }
             row.appendChild(box);
-            if (status) status.textContent = 'Файлов: ' + files.length;
+            if (status) status.textContent = tr('training.datasets.files_count', 'Файлов: {count}', { count: files.length });
         }).catch(function (err) {
-            if (status) status.textContent = 'Файлы не получены: ' + err.message;
+            if (status) status.textContent = tr('training.datasets.files_failed', 'Файлы не получены: {error}', { error: err.message });
         });
     }
 
@@ -277,21 +297,23 @@
         if (state.busy) return;
         state.busy = true;
         var status = byId('trainingHfStatus');
-        if (btn) { btn.disabled = true; btn.textContent = 'Скачиваю…'; }
+        if (btn) { btn.disabled = true; btn.textContent = tr('training.datasets.downloading', 'Скачиваю…'); }
         fetchJSON(trainURL('/api/v1/train/datasets/pull'), {
             method: 'POST',
             headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
             body: JSON.stringify({ repo: repo, file: file })
         }).then(function (data) {
             if (status) {
-                status.textContent = 'Скачано: ' + (data.dataset || file) + ' (' + humanBytes(data.bytes) + ') — уже в списке датасетов.';
+                status.textContent = tr('training.datasets.downloaded',
+                    'Скачано: {name} ({size}) — уже в списке датасетов.',
+                    { name: data.dataset || file, size: humanBytes(data.bytes) });
             }
             return refresh();
         }).catch(function (err) {
-            if (status) status.textContent = 'Скачать не удалось: ' + err.message;
+            if (status) status.textContent = tr('training.datasets.download_failed', 'Скачать не удалось: {error}', { error: err.message });
         }).then(function () {
             state.busy = false;
-            if (btn) { btn.disabled = false; btn.textContent = 'Скачать'; }
+            if (btn) { btn.disabled = false; btn.textContent = tr('training.datasets.download', 'Скачать'); }
         });
     }
 

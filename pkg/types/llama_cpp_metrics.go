@@ -162,7 +162,7 @@ type LlamaCppMetrics struct {
 	AvailableModels []LlamaCppModel `json:"availableModels,omitempty"`
 	// R342 (2026-10-30): omitempty у ПОКАЗЫВАЕМЫХ полей.
 	//
-	// Живой дефект (аудит docs/plans/2026-10-30-abort-and-metrics-audit.md):
+	// Живой дефект (аудит docs/plans/archive/2026-10-30-abort-and-metrics-audit.md):
 	// блок llamaCpp отдаётся в /api/v1/cluster для каждого бэкенда, и нули этих
 	// полей в JSON всегда присутствовали. WebUI проверяет `!== undefined` — то есть
 	// ноль считался НАСТОЯЩИМ значением и перекрывал правильные данные из ollama.*:

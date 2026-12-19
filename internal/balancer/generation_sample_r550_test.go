@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// R550 (T-10 аудита docs/plans/2026-11-19-consistency-audit.md §1.4).
+// R550 (T-10 аудита docs/plans/archive/2026-11-19-consistency-audit.md §1.4).
 //
 // ЖИВОЙ ДЕФЕКТ: `ModelLatencyTracker.RecordSample` вызывался только из тестов,
 // поэтому «измеренная скорость декода» на карточке группы не могла появиться

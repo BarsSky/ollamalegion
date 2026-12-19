@@ -2,7 +2,7 @@ package api
 
 // handlers_backends_vram_r346_test.go — R346 (2026-10-30).
 //
-// ОСНОВАНИЕ. docs/plans/2026-10-30-metrics-visibility-decisions.md: поле
+// ОСНОВАНИЕ. docs/plans/archive/2026-10-30-metrics-visibility-decisions.md: поле
 // `llamaCpp.gpuInfo` объявлено мёртвым, а фолбэк «нет NVML у агента → берём VRAM
 // из поллера» в handlers_backends.go читал ИМЕННО его.
 //

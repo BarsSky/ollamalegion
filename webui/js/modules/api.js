@@ -801,9 +801,9 @@ const Api = (function () {
         // ===== Справка/рекомендации и шаблоны параметров (R493, 2026-11-17) =====
         //
         // Сервер: `internal/reference` (хранилище `model-reference.json`) +
-        // `internal/api/handlers_reference*.go`. Контракт — docs/plans/
+        // `internal/api/handlers_reference*.go`. Контракт — docs/plans/archive/
         // 2026-11-17-reference-templates-design.md §3, фактическая реализация —
-        // docs/plans/2026-11-17-reference-api-implementation.md §2.3.
+        // docs/plans/archive/2026-11-17-reference-api-implementation.md §2.3.
         //
         // ПОЧЕМУ ОДНА ОБЁРТКА НА ДВЕ СУЩНОСТИ. Маршруты рекомендаций и шаблонов
         // отличаются только сегментом пути (recommendations|templates), а

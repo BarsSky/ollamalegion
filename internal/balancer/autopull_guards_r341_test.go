@@ -1,6 +1,6 @@
 // autopull_guards_r341_test.go — R341 (2026-10-30), этап 4.
 //
-// По аудиту авто-pull (docs/plans/2026-10-30-autopull-audit.md):
+// По аудиту авто-pull (docs/plans/archive/2026-10-30-autopull-audit.md):
 //   F1 — ответ «model not found» при выключенном auto-pull помечал ЗДОРОВЫЙ узел
 //        unhealthy (плюс recovery-check — пустая функция), и клиент получал 503
 //        «all backends failed» вместо честного 404;

@@ -7,12 +7,12 @@
 Комментарии в коде и этот отчёт — по-русски.
 
 **Что читать вместе с отчётом:**
-* контракт хранения и API — `docs/plans/2026-11-17-reference-templates-design.md`
+* контракт хранения и API — `docs/plans/archive/2026-11-17-reference-templates-design.md`
   (§2 схемы полей, §3 ручки и коды ошибок, §4 UI, §6 решения человека, §7 «что НЕ надо делать»);
-* что фактически реализовано на сервере — `docs/plans/2026-11-17-reference-api-implementation.md`
+* что фактически реализовано на сервере — `docs/plans/archive/2026-11-17-reference-api-implementation.md`
   (§2.3 «зарегистрированные ручки» — источник правды по путям и кодам);
 * живая диагностика WebUI (почему одна кнопка обновления) —
-  `docs/plans/2026-11-17-webui-refresh-diagnosis.md` §2–§6.
+  `docs/plans/archive/2026-11-17-webui-refresh-diagnosis.md` §2–§6.
 
 ---
 

@@ -120,7 +120,7 @@ func (p *Proxy) handleClientCancel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// R343 (2026-10-30, аудит docs/plans/2026-10-30-abort-and-metrics-audit.md):
+	// R343 (2026-10-30, аудит docs/plans/archive/2026-10-30-abort-and-metrics-audit.md):
 	// СТАТУС СЧИТАЕТСЯ ПО ФАКТУ ОТМЕНЫ, А НЕ ПО HTTP-КОДУ.
 	//
 	// Живой дефект: успехом считался любой 2xx, а воркер на пустом трекере

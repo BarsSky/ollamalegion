@@ -1,7 +1,7 @@
 //go:build llama_stub
 
 // diag_d3_r715_test.go — R715 (2026-11-24): дефект D3 плана
-// docs/plans/2026-11-24-remaining-defects.md.
+// docs/plans/archive/2026-11-24-remaining-defects.md.
 //
 // ТРИ ЧАСТИ ОДНОГО ДЕФЕКТА, каждая проверяется здесь:
 //  1. архив стенда для image-бэкенда содержит файлы ВОРКЕРА (логи, модели,

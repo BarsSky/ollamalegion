@@ -135,7 +135,7 @@ All 4 sub-sessions can be done sequentially or in parallel.
 
 - [`docs/archive/issues/2026-06-29-big-model-20gb-fix.ru.md`](../archive/issues/2026-06-29-big-model-20gb-fix.ru.md) — source of Known Issues / TODO
 - [`docs/archive/fixes/2026-07-06-bug13-nkvh-from-cbridge.md`](../archive/fixes/2026-07-06-bug13-nkvh-from-cbridge.md) — side findings #1+#2 already fixed
-- [`docs/plans/2026-q3-production-ready-plan.md`](../plans/2026-q3-production-ready-plan.md) — next stage (P.1 + P.2)
+- [`docs/plans/archive/2026-q3-production-ready-plan.md`](../plans/archive/2026-q3-production-ready-plan.md) — next stage (P.1 + P.2)
 - [`.clinerules`](../../.clinerules) — code style (Russian comments)
 
 ---

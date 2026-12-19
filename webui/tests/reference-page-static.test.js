@@ -6,7 +6,7 @@
 //   1. ОДНА КНОПКА ОБНОВЛЕНИЯ НА ПРИЛОЖЕНИЕ. Кнопка — #refreshBtn в шапке, а
 //      страница обязана зарегистрировать провайдера 'reference' в реестре
 //      data-refresh.js. Своя кнопка «Обновить» здесь = возврат дефекта Д1
-//      (docs/plans/2026-11-17-webui-refresh-diagnosis.md).
+//      (docs/plans/archive/2026-11-17-webui-refresh-diagnosis.md).
 //   2. МУТАЦИИ — ТОЛЬКО ADMIN. `data-admin-only` на всех кнопках, которые шлют
 //      PUT/DELETE/POST. Сервер всё равно проверяет права (AuthMiddleware), это
 //      только UX; но без атрибута viewer видит кнопки, которые ему запрещены.

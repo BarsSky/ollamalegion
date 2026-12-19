@@ -1098,7 +1098,7 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		// формулой, а memfit попадал в игру лишь как fallback без globalEnv.
 		// Из-за этого отказ по «не влезает даже в CPU-only» зависел от того,
 		// инициализировано ли окружение, и на живом стенде не срабатывал
-		// вовсе (см. docs/plans/2026-09-26-step1b-fit-refusal-proposal.md).
+		// вовсе (см. docs/plans/archive/2026-09-26-step1b-fit-refusal-proposal.md).
 		if verdict, ok := memfitPlanForModel(m, opts.KVCacheType); ok {
 			// Явный gpuLayers в запросе = «я знаю, что делаю»: не отказываем и
 			// не подменяем стадию, оператор сам просил раскладку (§9.4: явное

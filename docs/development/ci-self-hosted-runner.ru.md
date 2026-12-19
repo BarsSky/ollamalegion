@@ -336,5 +336,5 @@ New-NetFirewallRule -DisplayName "GitHub Actions Runner" -Direction Outbound -Re
 ## Связанные документы
 
 - [`docs/plans/archive/2026-q3-roadmap.md`](../plans/archive/2026-q3-roadmap.md) — §7.1a, §7.1, §7.2.
-- [`docs/plans/2026-q3-production-ready-plan.md`](../plans/2026-q3-production-ready-plan.md) — P.4 CI/CD.
+- [`docs/plans/archive/2026-q3-production-ready-plan.md`](../plans/archive/2026-q3-production-ready-plan.md) — P.4 CI/CD.
 - [GitHub Actions: Self-hosted runners](https://docs.github.com/en/actions/hosting-your-own-runners) — официальная документация.

@@ -48,7 +48,7 @@ int main(void) {
     check_ull(kv_budget_row_bytes(4, 213, KV_BUDGET_TYPE_F16), 1704,
               "f16: row_bytes(4 kv-heads, dim 213) = 4*213*2 = 1704 (было 27264 = *32)");
 
-    // Живой лог 27B f16 (docs/plans/2026-09-25-qwen38-load-context-dup-and-infra.md:718):
+    // Живой лог 27B f16 (docs/plans/archive/2026-09-25-qwen38-load-context-dup-and-infra.md:718):
     //   «head_dim=213, kv_per_token=218112 bytes» при 64 слоях.
     kv_budget_shape qwen27b_f16 = {4, 213, 64};
     check_ll(kv_budget_per_token(&qwen27b_f16, KV_BUDGET_TYPE_F16, KV_BUDGET_TYPE_F16), 218112,

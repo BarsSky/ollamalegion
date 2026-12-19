@@ -176,7 +176,7 @@ type LoadModelOpts struct {
 	KVHeadDim int
 
 	// Round 17 (2026-07-31): per-model override для reasoning parser routing.
-	// Решает баг 2026-07-31 (см. docs/plans/bug-2026-07-31-reasoning-not-routed.md):
+	// Решает баг 2026-07-31 (см. docs/plans/archive/bug-2026-07-31-reasoning-not-routed.md):
 	// SOFT prompt injection работает для ЛЮБОЙ модели при cfg.EnableReasoning=true,
 	// но парсер SplitReasoningContent срабатывал ТОЛЬКО для моделей из
 	// IsReasoningModel() whitelist (qwen3.5, qwen3.6, deepseek-r1, ...).

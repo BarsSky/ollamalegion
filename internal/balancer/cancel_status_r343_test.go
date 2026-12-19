@@ -1,6 +1,6 @@
 // cancel_status_r343_test.go — R343 (2026-10-30), этап 4.
 //
-// ЖИВОЙ ДЕФЕКТ (аудит docs/plans/2026-10-30-abort-and-metrics-audit.md, A1):
+// ЖИВОЙ ДЕФЕКТ (аудит docs/plans/archive/2026-10-30-abort-and-metrics-audit.md, A1):
 // верхний `status` ответа /api/cancel считался по HTTP-коду («любой 2xx — успех»),
 // а воркер на пустом трекере отвечает 200 + `cancelled:0`. В результате клиент
 // видел "cancelled" и тогда, когда генерация продолжалась. Плюс имя модели

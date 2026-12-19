@@ -25,7 +25,7 @@
 //     снова окажется там, где таймаут её обходит.
 //
 // ЧЕГО ТЕСТ НЕ ДЕЛАЕТ: не проверяет Lock/Unlock на уровне рантайма (это
-// сделано живым замером в docs/plans/2026-10-31-load-claim-sync-timeout.md) и
+// сделано живым замером в docs/plans/archive/2026-10-31-load-claim-sync-timeout.md) и
 // не трогает async-путь: там runAsyncLoad снимает заявку сам.
 package main
 

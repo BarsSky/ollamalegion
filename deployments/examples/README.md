@@ -5,7 +5,7 @@
 `docker-compose.stack.yml` на них не опираются.
 
 Файлы перенесены сюда из `deployments/` в декабре 2026 (R864, план
-`docs/plans/2026-12-08-repo-cleanup.ru.md`); перенос сделан вместе с правкой
+`docs/plans/archive/2026-12-08-repo-cleanup.ru.md`); перенос сделан вместе с правкой
 всех ссылок в `docs/`, `CHANGELOG.md`, `deployments/README.md` и в самих
 `deployments/*.yml`-комментариях.
 

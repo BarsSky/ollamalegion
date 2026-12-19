@@ -1,5 +1,5 @@
 // generate_cancel.go — R248, часть A плана
-// (docs/plans/2026-10-27-mmproj-vision-and-tools-cancel-r248.md).
+// (docs/plans/archive/2026-10-27-mmproj-vision-and-tools-cancel-r248.md).
 //
 // ЖИВОЙ ДЕФЕКТ (найден на R247). Клиент отвалился во время буферизированной
 // генерации tools-пути: балансер отменяет свой запрос (r.Context()), но cppworker

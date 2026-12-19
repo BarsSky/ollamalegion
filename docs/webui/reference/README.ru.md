@@ -28,4 +28,4 @@
 ## Связанные документы
 
 - [model-tuning-reference.ru.md](../../operations/model-tuning-reference.ru.md) — полный справочник.
-- [reference-api-implementation.md](../../plans/2026-11-17-reference-api-implementation.md) — как устроен API страницы.
+- [reference-api-implementation.md](../../plans/archive/2026-11-17-reference-api-implementation.md) — как устроен API страницы.

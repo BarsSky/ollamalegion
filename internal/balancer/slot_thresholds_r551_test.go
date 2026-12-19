@@ -6,7 +6,7 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
-// R551 (T-12 аудита docs/plans/2026-11-19-consistency-audit.md §1.4).
+// R551 (T-12 аудита docs/plans/archive/2026-11-19-consistency-audit.md §1.4).
 //
 // ЖИВОЙ ДЕФЕКТ. Одна величина — два значения. `config.Load` заполняет
 // `Resources.CPU.MaxUsagePercent` = 80 и `Resources.Memory.MaxUsagePercent` = 85

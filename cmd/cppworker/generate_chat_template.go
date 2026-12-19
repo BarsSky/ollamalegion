@@ -1,7 +1,7 @@
 // generate_chat_template.go — R368 (2026-10-31): /api/generate применяет
 // чат-шаблон модели, как это делает настоящая Ollama.
 //
-// ДЕФЕКТ (замер стенда, docs/plans/2026-10-31-generate-raw-prompt-degeneracy.md).
+// ДЕФЕКТ (замер стенда, docs/plans/archive/2026-10-31-generate-raw-prompt-degeneracy.md).
 // `/api/generate` у нас отправлял в llama.cpp «сырой» prompt: ни шаблона модели,
 // ни служебных токенов начала реплики. Instruction-tuned модель на таком входе
 // иногда завершает ответ вырожденно — живой случай: `response:"***"`,

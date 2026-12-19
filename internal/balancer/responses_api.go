@@ -1,5 +1,5 @@
 // responses_api.go — R247, этап C плана
-// (docs/plans/2026-10-26-clients-agents-contract-r247.md).
+// (docs/plans/archive/2026-10-26-clients-agents-contract-r247.md).
 //
 // ЗАЧЕМ. Новые OpenAI-клиенты (Codex-style, часть SDK-обёрток) ходят только в
 // `POST /v1/responses` и не умеют chat/completions. До R247 такой запрос получал

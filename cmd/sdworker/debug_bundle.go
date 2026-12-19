@@ -1,6 +1,6 @@
 // debug_bundle.go — R715 (2026-11-24): диагностический архив image-воркера.
 //
-// ЗАЧЕМ. Дефект D3 плана docs/plans/2026-11-24-remaining-defects.md: в архиве
+// ЗАЧЕМ. Дефект D3 плана docs/plans/archive/2026-11-24-remaining-defects.md: в архиве
 // стенда (GET /api/v1/diag/bundle) для image_cpp лежал ТОЛЬКО note.txt
 // «бэкенд не cppworker: архив недоступен». Вопрос «почему не грузится
 // image-модель» по такому архиву не разбирался вообще: ни логов воркера, ни

@@ -338,7 +338,7 @@ python scripts/check_docs_claims.py                        → расхожде�
 `deployments/release-manifest.json` и файлы `webui/**` — **это не моя работа**:
 `deployments/*` было изменено до начала правки, `webui/**` появилось в дереве от
 параллельного агента (задача про обновление WebUI). Не тронуто: `webui/`,
-`cmd/cppworker/`, `docs/plans/2026-11-17-reference-templates-design.md` (чужая
+`cmd/cppworker/`, `docs/plans/archive/2026-11-17-reference-templates-design.md` (чужая
 незакоммиченная работа). Коммит и пуш не делались.
 
 Тексты документации, которые обновлены в синхроне:

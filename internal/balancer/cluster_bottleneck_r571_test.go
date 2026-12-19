@@ -7,7 +7,7 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
-// R571 (R495 S4-хвост, docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md §6).
+// R571 (R495 S4-хвост, docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md §6).
 //
 // ЧТО БЫЛО. Подсказка «что делать» публиковалась только в `/api/metrics`
 // (`gpu_bottleneck`), а карточка бэкенда читает снапшот кластера — то есть оператор

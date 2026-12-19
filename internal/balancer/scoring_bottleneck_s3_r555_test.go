@@ -6,7 +6,7 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
-// R555 (R495 S3, docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md §5.1).
+// R555 (R495 S3, docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md §5.1).
 //
 // ЖИВОЙ ДЕФЕКТ, который закрывает S3. score считал занятость GPU по одному
 // счётчику SM: `gpuFree = 100 - utilization.gpu`. На декоде каждый токен читает

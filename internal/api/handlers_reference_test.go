@@ -12,7 +12,7 @@
 //	(7) apply mode=profile-only не требует backendId и НЕ запускает reload;
 //	(8) preview отдаёт diff и violations и НИЧЕГО не пишет на диск.
 //
-// Контракт: docs/plans/2026-11-17-reference-templates-design.md §3.
+// Контракт: docs/plans/archive/2026-11-17-reference-templates-design.md §3.
 package api
 
 import (

@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// R546 (T-7 аудита docs/plans/2026-11-19-consistency-audit.md §1.4).
+// R546 (T-7 аудита docs/plans/archive/2026-11-19-consistency-audit.md §1.4).
 //
 // В аудите записано: «порог зомби 120 с удаляет сессию с живым стримом
 // (LastRequestAt не обновляется в стриме)». Проверка кода показала, что это

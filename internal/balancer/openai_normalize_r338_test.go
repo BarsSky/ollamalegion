@@ -1,7 +1,7 @@
 // openai_normalize_r338_test.go — R338 (2026-10-30): покрытие «непокрытого»
 // пункта аудита маршрутов — normalizeOpenAIBody.
 //
-// Аудит (docs/plans/2026-10-30-route-map.md, §12 п.5) отметил: «normalizeOpenAIBody —
+// Аудит (docs/plans/archive/2026-10-30-route-map.md, §12 п.5) отметил: «normalizeOpenAIBody —
 // что именно нормализует, не проверялось». Здесь это зафиксировано тестами, чтобы
 // поведение не менялось молча.
 //

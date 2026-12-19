@@ -1,5 +1,5 @@
 // anthropic_api.go — R247, этап B плана
-// (docs/plans/2026-10-26-clients-agents-contract-r247.md).
+// (docs/plans/archive/2026-10-26-clients-agents-contract-r247.md).
 //
 // ЗАЧЕМ. Anthropic-native клиенты (Claude Code, `anthropic` SDK, часть IDE-плагинов)
 // ходят в `POST /v1/messages` и НЕ умеют переключаться на OpenAI-режим. До R247

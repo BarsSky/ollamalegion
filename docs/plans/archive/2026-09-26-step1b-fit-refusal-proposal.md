@@ -6,7 +6,7 @@
 ## Итог (2026-09-26, v19)
 
 Владелец выбрал **B+D**. Реализация и проверка — `CHANGELOG.md` 0.5.47,
-`docs/plans/2026-09-26-estimator-unification-protocol.md` (шаг 1б). Коротко:
+`docs/plans/archive/2026-09-26-estimator-unification-protocol.md` (шаг 1б). Коротко:
 
 * **B** — 413 `insufficient_resources` только на `StageDoesNotFit` и только без
   явного `gpuLayers`; числа и причина берутся из того же вердикта, что и лог;

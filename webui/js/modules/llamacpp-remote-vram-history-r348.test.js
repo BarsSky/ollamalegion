@@ -2,7 +2,7 @@
 //
 // Запуск: node webui/js/modules/llamacpp-remote-vram-history-r348.test.js
 //
-// ОСНОВАНИЕ. docs/plans/2026-10-31-two-node-donor-check.md: на двухузловом стенде
+// ОСНОВАНИЕ. docs/plans/archive/2026-10-31-two-node-donor-check.md: на двухузловом стенде
 // донор доступен и раскладка работает (23 слоя локально + 19 по RPC), но снимок
 // узлов живёт 30 с, после чего cppworker честно отдаёт vram_remote_* = 0 (R132:
 // протухшее не выдаём за текущую ёмкость). В панели это выглядело как «узлов в

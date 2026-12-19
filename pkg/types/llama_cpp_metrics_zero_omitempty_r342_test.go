@@ -1,6 +1,6 @@
 // llama_cpp_metrics_zero_omitempty_r342_test.go — R342 (2026-10-30).
 //
-// ЖИВОЙ ДЕФЕКТ (аудит docs/plans/2026-10-30-abort-and-metrics-audit.md). Блок
+// ЖИВОЙ ДЕФЕКТ (аудит docs/plans/archive/2026-10-30-abort-and-metrics-audit.md). Блок
 // `llamaCpp` отдаётся в `/api/v1/cluster` для КАЖДОГО бэкенда. У показываемых
 // полей (`activeRequests`, `requestsPerSecond`, `avgResponseTime`, `freeSlots`,
 // `availableSlots`) не было `omitempty`, поэтому ноль всегда присутствовал в

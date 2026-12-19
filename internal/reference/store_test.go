@@ -5,7 +5,7 @@
 // override через LB_MODEL_REFERENCE_PATH, запись атомарна (в каталоге не
 // остаётся .tmp), каталог создаётся с 0755, файл — 0644.
 //
-// Контракт: docs/plans/2026-11-17-reference-templates-design.md §2.1, §2.5.
+// Контракт: docs/plans/archive/2026-11-17-reference-templates-design.md §2.1, §2.5.
 package reference
 
 import (

@@ -650,7 +650,7 @@ func (s *Server) setupRoutes() {
 
 	// Справка-рекомендации и шаблоны параметров загрузки (страница WebUI
 	// «Справка/рекомендации + шаблоны»). Контракт:
-	// docs/plans/2026-11-17-reference-templates-design.md §3.
+	// docs/plans/archive/2026-11-17-reference-templates-design.md §3.
 	//
 	//   GET/PUT/DELETE /api/v1/reference/recommendations[/{id}]
 	//   POST           /api/v1/reference/recommendations/{id}/to-template

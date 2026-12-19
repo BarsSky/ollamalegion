@@ -411,7 +411,7 @@ type SummaryBundle struct {
 `enableReasoning=false`, рабочие промпты 80–90k, повторяющийся prefill был
 главной стоимостью хода. Основание:
 [model-tuning-reference](../../operations/model-tuning-reference.ru.md) §3.1/§3.7
-и [разбор второго стенда](../2026-11-16-second-stand-qwen38-speed.md).
+и [разбор второго стенда](2026-11-16-second-stand-qwen38-speed.md).
 Сам второй стенд для реализации не трогаем: используем только сводку и замеры,
 разработка и проверки — на текущем стенде.
 

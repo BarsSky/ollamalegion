@@ -1443,7 +1443,7 @@ func (p *Proxy) updateLlamaCppRunningModelInMetrics(backendID, model string, per
 // resolveLlamaCppModelPath — Audit 2026-08-17 P0.1 fix.
 // Lookup model path через cppworker's /api/models/files endpoint.
 //
-// Проблема (P0.1 в round-20-ollama-api-coverage-audit.md):
+// Проблема (P0.1 в docs/plans/archive/round-20-ollama-api-coverage-audit.md):
 //
 //	warmupLlamaCppModel отправлял POST /load с {name: "qwen3-4b"} без path.
 //	cppworker делал resolveModelPath() = disk scan models/<name>.gguf.

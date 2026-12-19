@@ -6,7 +6,7 @@
 > реальный `preprocess` и GPU-прогон на RTX 3070 (8 ГБ) проверены на примере
 > `Eagle.glb` из UniMate; межстендовая приёмка остаётся отдельной.
 >
-> **Связанные документы:** [план ТЗ](../plans/2026-12-16-unimate-animation-service.ru.md),
+> **Связанные документы:** [план ТЗ](../plans/archive/2026-12-16-unimate-animation-service.ru.md),
 > [media-engines.ru.md](media-engines.ru.md) (протокол `http_json`),
 > [backend-type-isolation.ru.md](../architecture/backend-type-isolation.ru.md),
 > [trainer-engines.ru.md](trainer-engines.ru.md) (очередь воркера).

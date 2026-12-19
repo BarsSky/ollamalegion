@@ -4,7 +4,7 @@
 > **Scope:** survey llama.cpp TP API + assess integration into existing
 > `internal/rptensor/` stub infrastructure. **NO code changes in this
 > spike** — pure research + planning. Implementation is post-1.0
-> per `docs/plans/2026-q3-production-ready-plan.md` §P.3.
+> per `docs/plans/archive/2026-q3-production-ready-plan.md` §P.3.
 
 ## TL;DR
 
@@ -290,4 +290,4 @@ Otherwise: defer to research track.
 * `c/bridge/bridge.h` — current C bridge API surface.
 * `docs/archive/rounds/phase-8-p1-rpc-coordinator.md` — P.1 sibling (already done).
 * `docs/architecture/virtual-router.md` — P.2 sibling (already done).
-* `docs/plans/2026-q3-production-ready-plan.md` §P.3 — original plan section.
+* `docs/plans/archive/2026-q3-production-ready-plan.md` §P.3 — original plan section.

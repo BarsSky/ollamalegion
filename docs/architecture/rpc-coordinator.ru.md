@@ -643,7 +643,7 @@ API: `GET/POST /api/v1/backends/bindings` (`internal/api/backend_bindings.go`):
   параметры, проверка, грабли.
 - `deployments/docker-compose.rpc-node.yml` — сайдкар `rpc-server` на доноре.
 - `docs/archive/rounds/phase-8-p1-rpc-coordinator.md` — implementation plan.
-- `docs/plans/2026-q3-production-ready-plan.md` — overall production-ready plan.
+- `docs/plans/archive/2026-q3-production-ready-plan.md` — overall production-ready plan.
 - `CHANGELOG.md` — version history.
 - `internal/balancer/rpc_coordinator_dispatcher.go` — implementation.
 - `internal/rpccoordinator/coordinator.go` — coordinator.

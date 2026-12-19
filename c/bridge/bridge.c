@@ -2105,7 +2105,7 @@ int bridge_collect_devices(const ModelConfig * config, BridgeDeviceInfo * out, i
 // всё равно уходил в llama.cpp, и веса + KV-cache аллоцировались в
 // переподписке. Наблюдённый исход: `malloc(): unaligned tcache chunk
 // detected` → glibc abort() → SIGABRT → рестарт контейнера
-// (OOMKilled=false, см. plans/2026-09-25-handoff-r83-next-session.md §1).
+// (OOMKilled=false, см. docs/plans/archive/2026-09-25-handoff-r83-next-session.md §1).
 //
 // ПРИНЦИП (страховка, а не замена планировщика):
 //   * раскладку слоёв планирует Go-сторона (internal/memfit);

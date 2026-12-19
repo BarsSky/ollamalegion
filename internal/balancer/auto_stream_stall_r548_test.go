@@ -16,7 +16,7 @@ import (
 	"ollama-loadbalancer/internal/settings"
 )
 
-// R548 (T-4 аудита docs/plans/2026-11-19-consistency-audit.md §1.4).
+// R548 (T-4 аудита docs/plans/archive/2026-11-19-consistency-audit.md §1.4).
 //
 // ЖИВОЙ ДЕФЕКТ. На пути «клиент просит non-stream, воркер отдаёт SSE, балансер
 // копит ответ» стоял предел длительности 300 с ПО УМОЛЧАНИЮ, и при его

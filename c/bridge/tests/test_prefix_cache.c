@@ -2,7 +2,7 @@
 //
 // Без libllama и без GPU: проверяется только сравнение префиксов и
 // выключатель. Само переиспользование KV требует llama_memory_seq_rm и
-// проверяется живьём (см. docs/plans/2026-11-16-second-stand-qwen38-speed.md,
+// проверяется живьём (см. docs/plans/archive/2026-11-16-second-stand-qwen38-speed.md,
 // раздел «что проверить»).
 #include "../prefix_cache.h"
 

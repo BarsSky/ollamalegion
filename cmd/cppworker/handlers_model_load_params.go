@@ -192,7 +192,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		EnableBatchedParallel: req.EnableBatchedParallel,
 		// Round 17 (2026-07-31): per-model override для reasoning parser routing.
 		// nil = inherit global cfg.DefaultEnableReasoning. non-nil = explicit choice.
-		// Решает bug docs/plans/bug-2026-07-31-reasoning-not-routed.md.
+		// Решает bug docs/plans/archive/bug-2026-07-31-reasoning-not-routed.md.
 		EnableReasoning: req.EnableReasoning,
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),

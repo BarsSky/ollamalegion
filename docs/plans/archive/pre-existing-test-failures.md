@@ -459,5 +459,5 @@ non-streaming OpenAI chat completion, а тест ожидает `application/js
 
 Все фиксы задокументированы в `CHANGELOG.md` (см. секции Sessions 2/5/13/18).
 Для предотвращения регрессий в roadmap Q3 запланировано:
-- CI/CD scaffolding (P.4 в [production-ready plan](../2026-q3-production-ready-plan.md), оценка 1 день)
+- CI/CD scaffolding (P.4 в [production-ready plan](2026-q3-production-ready-plan.md), оценка 1 день)
 - Coverage >75% для `rpccoordinator`, `rptensor`, `balancer` (Q3 metric, раздел 11 roadmap)

@@ -261,7 +261,7 @@ The default bundled config (OperatingMode="" / "standard") does not trigger it.
 ## See also
 
 - `docs/archive/rounds/phase-8-p1-rpc-coordinator.md` - P.1 sibling.
-- `docs/plans/2026-q3-production-ready-plan.md` - overall plan §P.2.
+- `docs/plans/archive/2026-q3-production-ready-plan.md` - overall plan §P.2.
 - `CHANGELOG.md` - version history (Phase 8 P.2 section).
 - `internal/balancer/virtual_router.go` - implementation.
 - `internal/virtualmodel/selector.go` - selection strategies.

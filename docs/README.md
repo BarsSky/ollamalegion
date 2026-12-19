@@ -135,7 +135,7 @@
 | Document | Russian | English | What it covers |
 |---|---|---|---|
 | **WebUI debts** | [RU](plans/2026-12-08-webui-debts.ru.md) | - | 24 items, including exact load parameters. |
-| **Repository cleanup** | [RU](plans/2026-12-08-repo-cleanup.ru.md) | - | Cleanup phases before release. |
+| **Repository cleanup** | [RU](plans/archive/2026-12-08-repo-cleanup.ru.md) | - | Cleanup phases before release. |
 | **llama.cpp bridge plan** | [RU](plans/2026-12-07-full-llama-control-and-rpc-cache.ru.md) | - | R1-R6: control, cache, layout. |
 | **Project debts** | [RU](architecture/debts.ru.md) | - | Prioritized registry. |
 ## Full catalog

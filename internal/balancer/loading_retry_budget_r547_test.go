@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// R547 (T-9 аудита docs/plans/2026-11-19-consistency-audit.md §1.4).
+// R547 (T-9 аудита docs/plans/archive/2026-11-19-consistency-audit.md §1.4).
 //
 // ЖИВОЙ ДЕФЕКТ. Бюджет ожидания lazy-загрузки был КОНСТАНТОЙ:
 // `loadingRetryMaxAttempts = 60` × `loadingRetryInterval = 500ms` = 30 секунд, а

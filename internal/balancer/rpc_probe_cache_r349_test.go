@@ -1,6 +1,6 @@
 // rpc_probe_cache_r349_test.go — R349 (2026-10-31).
 //
-// ЖИВОЙ ФАКТ (двухузловой стенд, docs/plans/2026-10-31-two-node-donor-check.md §7).
+// ЖИВОЙ ФАКТ (двухузловой стенд, docs/plans/archive/2026-10-31-two-node-donor-check.md §7).
 // Пока раскладка включена, rpc-server донора видит пары «Accepted client connection /
 // Client connection closed» — замерено 10-11 подключений в минуту при ПОЛНОСТЬЮ
 // простаивающем стенде (модели не загружены). Один проход guard'а (раз в 15 с)

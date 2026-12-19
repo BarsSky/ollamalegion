@@ -189,7 +189,7 @@ docker restart ol-bundled-cppworker-gpu
 
 ## 6. Готовые стартовые промпты для новой сессии
 
-- «Прочитай `docs/plans/2026-09-25-handoff-r83-next-session.md` и выполни §3.1 (выпуск `r83-submodule-v3`) с проверкой `check-image-tags.ps1`».
+- «Прочитай `docs/plans/archive/2026-09-25-handoff-r83-next-session.md` и выполни §3.1 (выпуск `r83-submodule-v3`) с проверкой `check-image-tags.ps1`».
 - «Возьми §3.2: в `c/bridge/bridge.c` при `estimated_max == 0` клампи `gpu_layers` вместо предупреждения, пересобери cppworker и проверь на живом стенде».
 - «Возьми §3.4: сведи KV-тип между гейтом и раскладкой слоёв — найди, кто заполняет `LoadModelOpts.KVCacheType`».
 - «Возьми §3.6: удали продово-мёртвые оценки вместе с их тестами, прогони полный набор».
@@ -199,7 +199,7 @@ docker restart ol-bundled-cppworker-gpu
 ## 7. Ключевые файлы документации
 
 - `docs/plans/2026-09-25-memory-fit-subsystem.md` — подсистема памяти: принципы, инварианты, миграция, §8 шаг 3, §9 шаг 3.1.
-- `docs/plans/2026-09-25-qwen38-load-context-dup-and-infra.md` — исходный план R83, §11 живая проверка на GPU, §11.6 учёт RAM.
+- `docs/plans/archive/2026-09-25-qwen38-load-context-dup-and-infra.md` — исходный план R83, §11 живая проверка на GPU, §11.6 учёт RAM.
 - `CHANGELOG.md` — `0.5.42` и ниже: KV-слои, учёт RAM, шаги 3 / 3.1, инцидент SIGABRT, ожидание по прогрессу, тест надёжности; `0.5.43` — итог этой сессии.
 
 ---
@@ -296,7 +296,7 @@ docker restart ol-bundled-cppworker-gpu
 
 ## 8б. Третья часть сессии: §9.4 шаг 1б (вариант B+D), тег `r83-submodule-v19`
 
-**Решение владельца — B+D** (из `docs/plans/2026-09-26-step1b-fit-refusal-proposal.md`):
+**Решение владельца — B+D** (из `docs/plans/archive/2026-09-26-step1b-fit-refusal-proposal.md`):
 отказ 413 только на `does_not_fit` и только без явного `gpuLayers`; `cpu_only`
 грузится, а оператор получает заголовки, поле в `/api/models` и warning-событие.
 Подробности — `CHANGELOG.md` 0.5.47.
@@ -452,7 +452,7 @@ Docker «доступная RAM» показывала память всей VM.
 `backwardCompat…` удалены — решение принимает memfit (шаги 1 и 2);
 `memfitPlanForModel` отдаёт полный вердикт, и на нём же построено решение
 «отказ или деградация» (шаг 1б, вариант B+D — см.
-`docs/plans/2026-09-26-step1b-fit-refusal-proposal.md`); KV-кэш в legacy-пути считается
+`docs/plans/archive/2026-09-26-step1b-fit-refusal-proposal.md`); KV-кэш в legacy-пути считается
 из реальных `kv_layers`/`kv_head_dim`, а константа «байт на элемент» стала одна
 на стек (`memfit.KVBytesPerElement`, шаг 2).
 
@@ -470,7 +470,7 @@ Docker «доступная RAM» показывала память всей VM.
   24 GB и на мелкой модели обе оценки совпадают (64/64 и 36/36). Причина: веса
   ×0.7 уменьшают вес, но KV «256 Б/токен» (≈3.9 GB против реальных 1.1 GB)
   перекрывает это с запасом — отсюда исторический симптом «gpu_layers=0».
-- `docs/plans/2026-09-26-estimator-unification-protocol.md` — пошаговый протокол
+- `docs/plans/archive/2026-09-26-estimator-unification-protocol.md` — пошаговый протокол
   замены с проверками на каждом шаге, приёмочными критериями и откатом.
 - `scripts/verify-r83-section9.ps1` — живая сверка инвариантов §9 (в т.ч.
   `-Strict` для сверки шагов рефактора).
@@ -570,7 +570,7 @@ Remove-Item "$env:TEMP\*" -Recurse -Force    # 3.8 GB
   413 только на `StageDoesNotFit` (и только без явного `gpuLayers`), `cpu_only`
   грузится с warning-событием и заголовками `X-CppWorker-Degraded[-Stage]`,
   escape-hatch `force:true`/`?force=true`. Детали — `CHANGELOG.md` 0.5.47 и
-  `docs/plans/2026-09-26-step1b-fit-refusal-proposal.md` («Итог»).
+  `docs/plans/archive/2026-09-26-step1b-fit-refusal-proposal.md` («Итог»).
 - **§9.4 шаг 2 — ЗАКРЫТО (v20).** `EstimateGPUMemoryForModel` оказался мёртвым
   кодом (ноль продовых вызовов) и удалён. Настоящий дефект был рядом:
   legacy-фоллбэк считал KV по `block_count` и `n_embd/n_heads` вместо реальных

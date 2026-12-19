@@ -35,7 +35,7 @@ Ampere есть настоящие int8-ядра (MMQ). То есть FP8 на �
 ### 1.2 Геометрия модели и KV (та же модель, Q4_K_M — измерено)
 
 Из лога моста на живом стенде
-(`docs/plans/2026-09-25-qwen38-load-context-dup-and-infra.md:717-724`):
+(`docs/plans/archive/2026-09-25-qwen38-load-context-dup-and-infra.md:717-724`):
 
 - `n_layers=64`, `n_embd=5120`, `n_heads=24`, **`n_kv_heads=4`**;
 - **измеренный** KV: 8565 MiB на 131072 токена = **68.5 КиБ/токен**;

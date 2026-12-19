@@ -1,6 +1,6 @@
 // llama_cpp_metrics_loading_error_r345_test.go — R345 (2026-10-30).
 //
-// ЖИВОЙ ДЕФЕКТ (аудит docs/plans/2026-10-30-abort-and-metrics-audit.md, M1).
+// ЖИВОЙ ДЕФЕКТ (аудит docs/plans/archive/2026-10-30-abort-and-metrics-audit.md, M1).
 // Балансер сериализовал причину провала загрузки модели как `loadingError`, а
 // WebUI читает `error` (`gguf-load-progress.js:103,107,136,295`). Поэтому причина
 // НИКОГДА не показывалась: пользователь видел заглушку «error» и не мог понять,

@@ -290,5 +290,5 @@ node webui/tests/context-optimizer-r914.test.js
 
 - [План и решения владельца](../plans/archive/2026-11-27-context-optimizer.ru.md)
 - [Справка по настройке моделей](model-tuning-reference.ru.md)
-- [Разбор второго стенда](../plans/2026-11-16-second-stand-qwen38-speed.md)
-- [R910: модель, владение и ёмкость](../plans/2026-12-18-r910-model-policy.md)
+- [Разбор второго стенда](../plans/archive/2026-11-16-second-stand-qwen38-speed.md)
+- [R910: модель, владение и ёмкость](../plans/archive/2026-12-18-r910-model-policy.md)

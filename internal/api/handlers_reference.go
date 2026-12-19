@@ -1,6 +1,6 @@
 // handlers_reference.go — HTTP-ручки «Справка/рекомендации + шаблоны».
 //
-// Контракт: docs/plans/2026-11-17-reference-templates-design.md §3
+// Контракт: docs/plans/archive/2026-11-17-reference-templates-design.md §3
 // («Контракт API»). Префикс /api/v1/reference/...; регистрация — рядом с
 // профилями моделей (routes.go), права — ровно те же, что у профилей:
 // AuthMiddleware(RateLimitMiddleware(...)). Отдельного механизма прав нет:

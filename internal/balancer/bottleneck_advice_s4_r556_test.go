@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// R556 (R495 S4, docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md §5.3).
+// R556 (R495 S4, docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md §5.3).
 //
 // ЗАЧЕМ ПОДСКАЗКИ. Вердикт «memory» оператор читает как «карта занята, надо
 // разгрузить» — и уменьшает нагрузку, хотя при memory-bound главный рычаг

@@ -1,6 +1,6 @@
 // rpc_node_addr_reported_dead_r350_test.go — R350 (2026-10-31).
 //
-// ЖИВОЙ ДЕФЕКТ (двухузловой стенд, docs/plans/2026-10-31-two-node-donor-check.md).
+// ЖИВОЙ ДЕФЕКТ (двухузловой стенд, docs/plans/archive/2026-10-31-two-node-donor-check.md).
 // Донор переехал: запись бэкенда исправлена (`host: 100.64.0.7`), но сам воркер
 // донора продолжал сообщать `rpc_server.addr = 192.168.13.34:50052` (у него внешний
 // адрес задан CPPWORKER_RPC_EXTERNAL_ADDR и не обновлялся).

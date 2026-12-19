@@ -261,7 +261,7 @@ Round-robin НЕ делает автоматический failover на сле�
 ## См. также
 
 - `docs/archive/rounds/phase-8-p1-rpc-coordinator.md` — родственный документ P.1.
-- `docs/plans/2026-q3-production-ready-plan.md` — общий план §P.2.
+- `docs/plans/archive/2026-q3-production-ready-plan.md` — общий план §P.2.
 - `CHANGELOG.md` — история версий (раздел Phase 8 P.2).
 - `internal/balancer/virtual_router.go` — реализация.
 - `internal/virtualmodel/selector.go` — стратегии выбора.

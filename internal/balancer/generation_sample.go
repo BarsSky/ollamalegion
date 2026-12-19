@@ -1,7 +1,7 @@
 package balancer
 
 // generation_sample.go — R550 (T-10 аудита
-// docs/plans/2026-11-19-consistency-audit.md §1.4): замер скорости генерации из
+// docs/plans/archive/2026-11-19-consistency-audit.md §1.4): замер скорости генерации из
 // ЖИВОГО запроса.
 //
 // ЖИВОЙ ДЕФЕКТ. `ModelLatencyTracker.RecordSample` вызывался ТОЛЬКО из тестов.

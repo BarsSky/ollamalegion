@@ -1,5 +1,5 @@
 // tool_schema_validate.go — R247, этап A плана
-// (docs/plans/2026-10-26-clients-agents-contract-r247.md).
+// (docs/plans/archive/2026-10-26-clients-agents-contract-r247.md).
 //
 // ЗАЧЕМ. Клиенты structured-output (OpenAI SDK `strict:true`, LangChain,
 // Pydantic-AI, Continue) считают ответ невалидным, если аргументы вызова не

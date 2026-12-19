@@ -253,7 +253,7 @@ Contract:
 - **Thermal-hosts module functional rework** is future development, outside
   this goal. The module currently has no reliable host identity, host-level
   collector or control target; see
-  [2026-12-17-thermal-hosts-rework.md](2026-12-17-thermal-hosts-rework.md).
+  [2026-12-17-thermal-hosts-rework.md](../2026-12-17-thermal-hosts-rework.md).
 - **Qwen4 live validation** stays on the second stand (offline from this host);
   run the Qwen4/Cline/OpenWebUI acceptance there when it is back.
 

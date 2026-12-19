@@ -7,6 +7,9 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 ## Current status (2026-12-19)
 
 - **Active local plan:** [R911+ local closeout backlog](2026-12-19-local-closeout-backlog.ru.md).
+- **2D studio — format validation (2026-12-19, done):** OpenBone 0.4.21 was verified: a `.obonb` with 8 frames, a `sequence` and an embedded WAV is valid; the `footstep` event and sound fire at 0.5 s (frame 4 at 8 fps); the web player and WebM (onset 0.500 s) confirm sync; sprite sheets and exports work. Limits: CLI 0.4.21 does not read `.obonb`, export defaults to 30 fps, alpha needs `--transparent`, engine packs carry no sound/events. No code or WebUI changes; results are in §11 of the [2D studio plan](2026-12-19-2d-character-studio.ru.md). **Currently in progress in the 2D stream:** the studio prototype has not started.
+- **Parallel model:** [2D character studio: sprites, characters, sound and a format for 2D games](2026-12-19-2d-character-studio.ru.md) — a separate stream: a new WebUI page, image/sprite/frame generation, sound and a single-file character format (OpenBone); `imageworker` is not extended. Status: format validated, recommended for adoption; implementation not started; no overlap with the UniMate engine/API except the WebUI shell/menu.
+- **UniMate model API, docs and viewer:** [plan](2026-12-19-unimate-model-api-and-viewer.ru.md) — publish the external agent API first, then integrate via variant B (the balancer declares and executes the tool); page docs/examples/viewer are a separate front.
 - R909/R910 were closed locally; deployed images: `webui:r917.2`,
   `balancer:r917.2`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
 - The local test gates are green: full Go before C3, then the context-optimizer
@@ -46,19 +49,46 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   acceptance, R908 on-calibration, owner `num_ctx`/`parallel`, automatic
   selection for a free copy, manual donor layer selection, functional fan
   rework, lease priority/auto-owner.
+- **llama.cpp v1.2.0:** the update is planned but not started; the pin remains
+  v1.1.1 with RPC `11.0.0`. Prerequisites and order are in the
+  [preparation plan](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md): rebase RPC patch
+  `0001`, full build/ctest, add v1.2.0 to the CI matrix, and coordinate an RPC
+  donor update (protocol 12).
+- **Plan stack audit (2026-12-19):** 53 root plans before the audit; 32 completed/
+  obsolete plans moved to `archive/`; 1 new plan added; 22 root plans remain with
+  open items or future stages. Code/docs links were updated; no unindexed root
+  plans remain.
+
+## Plan queue (snapshot 2026-12-19)
+
+The repository root keeps only plans with open items or future stages; completed
+and obsolete plans are archived. Other sessions may update their plan files in
+parallel, so re-read the current file before working on one. The complete 22-item
+queue, the suggested overall order and the lifecycle rules are in the Russian
+catalog: [README.ru.md](README.ru.md).
+
+- **In progress:** R911+ local closeout, the 2D studio (format validated,
+  prototype not started), and the UniMate model API/viewer (external API first).
+- **Next major step:** llama.cpp v1.2.0 preparation (no pin change yet).
+- **Waiting for decisions/conditions or an external stand:** placement P2,
+  memory-fit, image-generation leftovers, image catalog autoload, two-machine
+  distribution, `leastconn` live validation, readability follow-up, §8.5
+  WebUI/compute-buffer and F8 handler path, A10/WIN R0/R5, WebUI debt,
+  turn-control, R900 memory/task, and R906 next stage, plus thermal hosts.
+- **Long-term backlog:** finetune/media backends, trainer engines, B8 tensor
+  parallelism.
 
 ## Current release plans
 
 | Date | Plan |
 |---|---|
-| 2026-12-19 | [2D image animation in imageworker and WebUI menu structure (proposal)](2026-12-19-image-animation-and-menu.ru.md) |
+| 2026-12-19 | [2D character studio: sprites, characters, sound and a format for 2D games (proposal)](2026-12-19-2d-character-studio.ru.md) |
+| 2026-12-19 | [UniMate model API, page help and animation viewer](2026-12-19-unimate-model-api-and-viewer.ru.md) |
 | 2026-12-19 | [R911+ local closeout backlog, fan verification and UniMate](2026-12-19-local-closeout-backlog.ru.md) |
-| 2026-12-18 | [R910: model parameters, chat ownership and capacity](2026-12-18-r910-model-policy.md) |
-| 2026-12-16 | [UniMate animation service specification](2026-12-16-unimate-animation-service.ru.md) |
+| 2026-12-19 | [llama.cpp v1.2.0 preparation (future plan)](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md) |
+| 2026-12-17 | [Thermal hosts rework](2026-12-17-thermal-hosts-rework.md) |
 | 2026-12-16 | [R906: VRAM-first tiered allocation](2026-12-16-vram-first-tiered-allocation.ru.md) |
-| 2026-12-16 | [R907: memory scenarios](2026-12-16-memory-scenarios-r907.ru.md) |
 | 2026-12-08 | [WebUI technical debt snapshot](2026-12-08-webui-debts.ru.md) |
-| 2026-12-08 | [Repository cleanup before 0.7.621](2026-12-08-repo-cleanup.ru.md) |
 | 2026-12-07 | [R861: llama.cpp control, RPC and A10 cache](2026-12-07-full-llama-control-and-rpc-cache.ru.md) |
 | 2026-12-04 | [Trainer engines and media/HuggingFace sources](2026-12-04-trainer-engines-and-media-hf.ru.md) |
 

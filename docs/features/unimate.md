@@ -7,7 +7,7 @@
 > RTX 3070 (8 GB) were verified with UniMate's `Eagle.glb` example; cross-stand
 > acceptance remains separate.
 >
-> **Related documents:** [technical specification plan](../plans/2026-12-16-unimate-animation-service.ru.md),
+> **Related documents:** [technical specification plan](../plans/archive/2026-12-16-unimate-animation-service.ru.md),
 > [media-engines.ru.md](media-engines.ru.md) (`http_json` protocol),
 > [backend-type-isolation.md](../architecture/backend-type-isolation.md),
 > [trainer-engines.ru.md](trainer-engines.ru.md) (worker queue).

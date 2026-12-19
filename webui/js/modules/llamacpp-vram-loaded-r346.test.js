@@ -2,7 +2,7 @@
 //
 // Запуск: node webui/js/modules/llamacpp-vram-loaded-r346.test.js
 //
-// ОСНОВАНИЕ. docs/plans/2026-10-30-metrics-visibility-decisions.md, часть «что
+// ОСНОВАНИЕ. docs/plans/archive/2026-10-30-metrics-visibility-decisions.md, часть «что
 // осталось сделать»: поля, которые балансер ПИШЕТ, а UI не показывал
 // (availableVramMb/totalVramMb, loadedAt, loadingSizeBytes), плюс мёртвые пути
 // чтения (b.llamaCppMetrics), из-за которых фолбэки выглядели работающими.

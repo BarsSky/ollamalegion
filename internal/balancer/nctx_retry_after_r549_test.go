@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// R549 (T-6 аудита docs/plans/2026-11-19-consistency-audit.md §1.4).
+// R549 (T-6 аудита docs/plans/archive/2026-11-19-consistency-audit.md §1.4).
 //
 // ЖИВОЙ ДЕФЕКТ. Потолок `Retry-After` при async reload был 120 с, а тот же
 // балансер считал время перезагрузки по своей же формуле:

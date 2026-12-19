@@ -1,7 +1,7 @@
 //go:build llama_stub
 
 // consistency_s1_r498_test.go — R498 (2026-11-19), шаг S1 аудита
-// docs/plans/2026-11-19-consistency-audit.md.
+// docs/plans/archive/2026-11-19-consistency-audit.md.
 //
 // ЗДЕСЬ ЗАКРЫТЫ ЧЕТЫРЕ «ЛОЖНЫХ ЧИСЛА» ИЗ §4 аудита, и каждое проверяется так,
 // чтобы мутация краснила:

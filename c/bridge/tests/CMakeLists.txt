@@ -290,7 +290,7 @@ target_compile_features(abort_syntax_test PRIVATE c_std_99)
 #
 # Без libllama: проверяет только чистую логику (общий префикс токенов и
 # env-выключатель). Само переиспользование KV требует llama_memory_seq_rm и
-# проверяется живьём (см. docs/plans/2026-11-16-second-stand-qwen38-speed.md).
+# проверяется живьём (см. docs/plans/archive/2026-11-16-second-stand-qwen38-speed.md).
 # ============================================================
 add_executable(test_prefix_cache
     test_prefix_cache.c

@@ -89,7 +89,7 @@ but VRAM=8191 MB + RAM=8192 MB insufficient. Best GPU layers=18 (CPU layers=46, 
   `source=memfit|legacy`.
 
 **РЕШЕНО И СДЕЛАНО (v19, 2026-09-26): вариант B+D** — владелец выбрал его из
-предложения `docs/plans/2026-09-26-step1b-fit-refusal-proposal.md`. Итог:
+предложения `docs/plans/archive/2026-09-26-step1b-fit-refusal-proposal.md`. Итог:
 
 * **B** — отказ (HTTP 413 `insufficient_resources`, `code=6`) только на
   `StageDoesNotFit` и только когда в запросе нет явного `gpuLayers`. Числа в

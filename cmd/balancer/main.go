@@ -314,7 +314,7 @@ func main() {
 	// Чтение — до первого HTTP-запроса; если файла нет, выполняется ОДНОКРАТНЫЙ
 	// сид записями из docs/operations/model-tuning-reference.ru.md (существующий
 	// файл сид не перезаписывает).
-	// Контракт: docs/plans/2026-11-17-reference-templates-design.md §2.
+	// Контракт: docs/plans/archive/2026-11-17-reference-templates-design.md §2.
 	referencePath := reference.ResolvePath(conf.LoadBalancer.StatePath)
 	referenceStore := reference.NewStore(referencePath)
 	referenceStore.Load()

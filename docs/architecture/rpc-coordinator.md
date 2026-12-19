@@ -689,7 +689,7 @@ reload is a success").
   parameters, verification, pitfalls.
 - `deployments/docker-compose.rpc-node.yml` — the `rpc-server` sidecar on the donor.
 - `docs/archive/rounds/phase-8-p1-rpc-coordinator.md` — implementation plan / log.
-- `docs/plans/2026-q3-production-ready-plan.md` — overall production-ready plan (§2 — the
+- `docs/plans/archive/2026-q3-production-ready-plan.md` — overall production-ready plan (§2 — the
   original P.1 plan).
 - `CHANGELOG.md` — version history.
 - `internal/balancer/rpc_coordinator_dispatcher.go` — implementation.

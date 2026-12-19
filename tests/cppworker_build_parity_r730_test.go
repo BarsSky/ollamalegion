@@ -1,7 +1,7 @@
 //go:build llama_stub
 
 // cppworker_build_parity_r730_test.go — D6 (реестр
-// docs/plans/2026-11-24-remaining-defects.md), 2026-11-24.
+// docs/plans/archive/2026-11-24-remaining-defects.md), 2026-11-24.
 //
 // ЗАЧЕМ СТРАЖ. D6 звучал как «gemma-4-E4B не грузится в CPU-образе: SIGSEGV при
 // flash attention». Замеры (R730) показали, что падение принадлежит СБОРКЕ, а не

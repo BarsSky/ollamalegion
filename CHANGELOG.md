@@ -1,3 +1,25 @@
+## [Unreleased — R919: план-стек, архив планов и подготовка llama.cpp v1.2.0, 2026-12-19]
+
+**СДЕЛАНО.**
+- Стек планов: в корне `docs/plans/` было 53 плана; 32 завершённых/устаревших
+  перенесены в `docs/plans/archive/`, ссылки в коде, документации и таблице
+  каталога обновлены. В корне осталось 22 плана с открытыми пунктами или
+  будущими этапами; неиндексированных корневых планов нет. Архив пополнили
+  R247/R248, R495, R895, R907, R909/R910, исторические аудиты,
+  bug-2026-07-31, round-20 и устаревший 2D-вариант.
+- Добавлен будущий план `docs/plans/2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md`:
+  RPC 11 → 12, требования к патчам/сборке/CI/донору и второму стенду, критерии
+  приёмки и откат. Пин, образы и функциональный код не менялись; подготовка
+  ограничена анализом (bridge-заголовки с v1.2.0 компилируются, `0001` требует
+  rebase, `0003` применяется).
+- `docs/plans/README*.md`: очередь активных/ожидающих планов, общий порядок и
+  правила гигиены; планы других сессий (2D-студия, UniMate API) сохранены и
+  включены в очередь.
+- Проверки: `verify-docs-complete`, `verify-doc-pairs`, `check_docs_claims` —
+  зелёные; ссылки документации проверены (1542 локальных ссылки, пропусков нет).
+  Go-тесты не запускались: изменения в исходниках — только пути в комментариях
+  и документации, поведение не менялось.
+
 ## [Unreleased — R918: llama.cpp CI-матрица current/v1.0.0 и совместимость моста, 2026-12-19]
 
 **СДЕЛАНО.**
@@ -1434,7 +1456,7 @@ node webui/tests/backend-potential-r908.test.js
 - `TestR907_MemoryScenario_BudgetUnknownNotInvented` — legacy-воркер без
   capacity-плана не ломает обслуживание уже загруженной модели.
 - Описание и команда запуска:
-  `docs/plans/2026-12-16-memory-scenarios-r907.ru.md`.
+  `docs/plans/archive/2026-12-16-memory-scenarios-r907.ru.md`.
 
 **ЗАПУСК.**
 
@@ -7023,7 +7045,7 @@ ERROR bundle export: write header failed bundle=qwen-image-2.1
 **Итог CI.** `test` (ubuntu, build+test+vet+smoke) — **success** (внутренние пакеты 439 с, `tests/` 333 с). В `CI`: **все джобы зелёные** — C-bridge (после паритета исходников и include-каталогов), WebUI JS tests, i18n balance, lint, static checks, Windows-интеграция (после устранения гонки) и ubuntu-fallback. Итог: оба workflow (`test` и `CI`) на коммите `7708420e` — success, первый зелёный прогон с `40cfc8a5` (2026-11-22). Локальные прогоны после правок: `go build -tags llama_stub ./...` — 0; `go test -tags llama_stub -race ./internal/balancer/` — ok; `go test -tags llama_stub ./tests/` — ok; `node --test webui/tests/*.test.js` — 71/71; `run-webui-tests.js` — 166/166.
 ## [0.7.483 - R732/R733: Фаза 3 ре-экспорта (образ full, живой convert) и Фаза 4 (`image_bundle`), отложенный реестр, 2026-11-25]
 
-Реестры: `docs/plans/2026-11-24-remaining-defects.md` (все D1–D12 закрыты), `docs/plans/archive/2026-11-24-gguf-reexport-module.md` (фазы 0–5), отложенное — `docs/plans/archive/2026-11-24-deferred-register.md`. Образы волны: `gguf-reexport r261120-r733` (+`-full`), `imageworker/webui/balancer/cppworker r261120-r733`.
+Реестры: `docs/plans/archive/2026-11-24-remaining-defects.md` (все D1–D12 закрыты), `docs/plans/archive/2026-11-24-gguf-reexport-module.md` (фазы 0–5), отложенное — `docs/plans/archive/2026-11-24-deferred-register.md`. Образы волны: `gguf-reexport r261120-r733` (+`-full`), `imageworker/webui/balancer/cppworker r261120-r733`.
 
 **Фаза 3: образ `full` и живой `convert` (R732).** Собран `gguf-reexport:r261120-r731-full` — **1.66 ГБ** против 198 МБ light, `capabilities` → `torch_state=present`, `torch 2.11.0+cpu`, `python 3.12.16`, `hf_to_gguf.available=true`. Живой прогон на синтетическом HF-чекпойнте tiny-llama (config+safetensors+SPM: 12 тензоров, 57 536 параметров): `POST /api/reexport/jobs {target: hf_to_gguf, outtype: f16}` → `succeeded` за **6 с** (`stage=done 100 %`), результат **119 712 Б** (12 тензоров, `total_size = 115.5K`); воркер после `POST /api/models/refresh` увидел файл и загрузил: `state=loaded` за **82 мс** (`effective n_ctx=256`). Оговорка записана в доке: запрос генерации на этом файле уронил воркер в `bridge_count_tokens` (`std::out_of_range: _Map_base::at`) — это артефакт синтетического 128-кускового BPE, а не пути конвертации; проверять на реальном чекпойнте.
 
@@ -7038,7 +7060,7 @@ ERROR bundle export: write header failed bundle=qwen-image-2.1
 **Отложено (в отдельном реестре с условиями):** D13.1–D13.3 (второй узел RPC 10.0.2 — стенд отключён и доступа нет; диск/лимиты — нужен доступ к узлу), D12.4 (флейк R81 под наблюдением), реальный большой HF-чекпойнт для `convert`.
 ## [0.7.482 - R729–R731: HEAD снова собирается, ре-экспорт закрыт (UI-сценарий + долги сервиса), CPU-gemma-4 проверен, D4.2 на живом, 2026-11-25]
 
-Реестр дефектов и статусы: `docs/plans/2026-11-24-remaining-defects.md`. Образы волны: `balancer/cppworker/imageworker/webui/gguf-reexport r261120-r731`.
+Реестр дефектов и статусы: `docs/plans/archive/2026-11-24-remaining-defects.md`. Образы волны: `balancer/cppworker/imageworker/webui/gguf-reexport r261120-r731`.
 
 **Сначала о красном HEAD (R729).** Коммиты R724/R725 оставили в рабочей копии `pkg/logger/broker.go`, но закоммитили `aggregate.go` и тесты, которые используют `LogEntry.FirstTime/LastTime` и `NewAggregatingLogBroker`, а `cmd/balancer/main.go` эти вызовы уже делал. На чистом HEAD (`git worktree`) `go build ./cmd/balancer/` падал: `e.FirstTime undefined`, `e.LastTime undefined`. Живой образ при этом был зелёным — собран из рабочей копии. В R729 закоммичено недостающее: агрегирующий брокер (счётчики `publishedTotal/collapsedTotal`, индекс повторов с амортизированной обрезкой), секция `services` в `/api/v1/diag/summary` и `repeated/first/last` в текстовом экспорте логов (формат JSON не сломан), плюс §архива image-воркера в `docs/features/image-generation.ru.md`. Проверка: на старом HEAD build/vet exit 1, после — `go build -tags llama_stub ./...` 0, `go test ./pkg/logger/ ./internal/api/` ok.
 
@@ -7066,7 +7088,7 @@ ERROR bundle export: write header failed bundle=qwen-image-2.1
 
 ## [0.7.480 - R717–R726: профиль воркера, токенизация без слота, диагностика image, R303 назван, Inkling-2 грузится, 2026-11-25]
 
-Реестр дефектов и статусы: `docs/plans/2026-11-24-remaining-defects.md`.
+Реестр дефектов и статусы: `docs/plans/archive/2026-11-24-remaining-defects.md`.
 
 **D1 — профиль модели на воркере (R722).** Резолвер сравнивал нормализованные ключи по префиксу в обе стороны и при нескольких совпадениях брал **самый длинный** ключ. На стенде рядом живут пары `Qwen3.8-27B` (32768) / `Qwen3.8-27B-UD-Q4_K_M` (131072), поэтому `M.gguf` резолвился в соседский профиль: воркер брал 32768 там, где балансер растил окно по 131072. Теперь точное совпадение приоритетнее префикса (`cmd/cppworker/profile_key.go`); тесты «полное имя файла находит профиль без расширения», «модель без профиля не получает чужой».
 
@@ -7081,7 +7103,7 @@ ERROR bundle export: write header failed bundle=qwen-image-2.1
 ## [0.7.479 - волна R684–R716: KV по плану, компоненты image, модуль ре-экспорта GGUF, зелёный CI, 2026-11-24]
 
 Сводная запись: каждый шаг имеет отдельный коммит с измерениями; здесь — то, что важно знать до чтения истории.
-Реестр остатка и статусы: `docs/plans/2026-11-24-remaining-defects.md`; план ре-экспорта: `docs/plans/archive/2026-11-24-gguf-reexport-module.md`.
+Реестр остатка и статусы: `docs/plans/archive/2026-11-24-remaining-defects.md`; план ре-экспорта: `docs/plans/archive/2026-11-24-gguf-reexport-module.md`.
 
 **Память и окно (измерено).**
 - R705: ширина голов K/V берётся из модели (`attention.key_length`), а не как `n_embd/n_heads`: Qwen3-4B 80→**128**, gemma-4 320→**512**, Inkling 96→**128**; источник публикуется (`gguf`/`computed`).
@@ -9903,7 +9925,7 @@ f16, который в конфиге выглядит как «тип не за
 | `c/bridge/kv_budget.h`, `kv_budget.c` | чистая арифметика (без llama.h): тип = пара «байт в блоке / элементов в блоке» (f16 2/1, q8_0 34/32, q4_0 18/32 — те же дроби, что в Go `kvCacheBytesPerElem`), **K и V считаются раздельно**, вырожденные входы → 0 («посчитать нельзя») |
 | `c/bridge/kv_budget_ggml.h` | единственное место, знающее `GGML_TYPE_*`; неизвестный тип → f16 (консервативно, как в Go) |
 | `c/bridge/bridge.c` | вызов `kv_budget_per_token`/`kv_budget_max_n_ctx` вместо локальной формулы; в лог добавлены `kv_type_k=`/`kv_type_v=` (без них расхождение было не видно) |
-| `c/bridge/tests/test_kv_budget.c` | 18 проверок; три ожидаемых числа взяты **из логов**, а не из формулы: `218 112` (27B f16, `docs/plans/2026-09-25-qwen38-load-context-dup-and-infra.md:718`), `147 456` (4B f16, измерено llama.cpp выше), `18 432` (q4_0, живой лог R83 в CHANGELOG) |
+| `c/bridge/tests/test_kv_budget.c` | 18 проверок; три ожидаемых числа взяты **из логов**, а не из формулы: `218 112` (27B f16, `docs/plans/archive/2026-09-25-qwen38-load-context-dup-and-infra.md:718`), `147 456` (4B f16, измерено llama.cpp выше), `18 432` (q4_0, живой лог R83 в CHANGELOG) |
 | `c/bridge/tests/CMakeLists.txt`, `c/bridge/CMakeLists.txt`, `.github/workflows/ci.yml` | тест зарегистрирован в `ctest` и в `bridge-tests`, CI гоняет его вместе с остальными |
 
 **Мутации (red→green, прогнаны локально `gcc -std=c99 -Wall -Wextra -Werror`):**
@@ -10368,7 +10390,7 @@ SPA-пути. Следствие: на OpenAI-поверхности (`/v1/*`) �
 та же проверка на handler-пути (R572).
 ## [0.7.374 - R571: R495 S4-хвост — вердикт и подсказка доезжают до карточки бэкенда, 2026-11-19]
 
-Закрывает вторую половину S4 (`docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md` §6).
+Закрывает вторую половину S4 (`docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md` §6).
 
 **Что было.** Подсказка «что делать» публиковалась только в `/api/metrics`
 (`gpu_bottleneck`), а карточка бэкенда читает **снапшот кластера** — то есть в интерфейсе
@@ -10752,7 +10774,7 @@ i18n `settings.section.io` удалён из `ru.js` и `en.js` (словари 
 `node scripts/run-webui-tests.js` — **119 наборов, все зелёные**.
 ## [0.7.359 - R556: R495 S4 — подсказка «что делать» рядом с вердиктом, 2026-11-19]
 
-Четвёртый шаг плана `docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md` (§5.3).
+Четвёртый шаг плана `docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md` (§5.3).
 
 **Зачем подсказка.** Вердикт «memory» оператор читает как «карта занята — надо
 разгрузить». При memory-bound главный рычаг **противоположен**: при декоде веса
@@ -10786,7 +10808,7 @@ i18n `settings.section.io` удалён из `ru.js` и `en.js` (словари 
 строка диагноза в карточке бэкенда WebUI; плюс S2b (EMA prefill/decode).
 ## [0.7.358 - R555: R495 S3 — memory-bound карта больше не выглядит свободной в score, 2026-11-19]
 
-Третий шаг плана `docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md` (§5.1)
+Третий шаг плана `docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md` (§5.1)
 и последний функциональный пункт списка долгов.
 
 **Что было.** score судил о занятости GPU по одному счётчику:
@@ -10923,7 +10945,7 @@ P1 (загруженные) → P2 (ожидание прогревающего�
 ## [0.7.354 - R551: T-12 — «одна величина, два значения» для порогов CPU/RAM + доки про игнорируемые таймауты, 2026-11-19]
 
 Закрывает T-12 — последний пункт блока таймаутов
-`docs/plans/2026-11-19-consistency-audit.md` (§1.4). Проверка уточнила три из
+`docs/plans/archive/2026-11-19-consistency-audit.md` (§1.4). Проверка уточнила три из
 четырёх претензий аудита.
 
 **Реальный дефект (код).** Пороги CPU/RAM имели ДВА значения:
@@ -10968,7 +10990,7 @@ headroom-резерв (default 85 %)» в guide **неверна**: в коде 
 
 ## [0.7.353 - R550: T-10 — замер скорости генерации пишется из живого стрима, а не только из тестов, 2026-11-19]
 
-Продолжение `docs/plans/2026-11-19-consistency-audit.md` (§1.4).
+Продолжение `docs/plans/archive/2026-11-19-consistency-audit.md` (§1.4).
 
 **Что было.** `ModelLatencyTracker.RecordSample` вызывался **только из тестов**
 (проверено пересчётом: 3 вызова, все `_test.go`). Следствия:
@@ -11001,7 +11023,7 @@ headroom-резерв (default 85 %)» в guide **неверна**: в коде 
 
 ## [0.7.352 - R549: T-6 — Retry-After при async-reload считается по оценке и не срезается 120 с, 2026-11-19]
 
-Продолжение `docs/plans/2026-11-19-consistency-audit.md` (§1.4).
+Продолжение `docs/plans/archive/2026-11-19-consistency-audit.md` (§1.4).
 
 **Что было.** Потолок `Retry-After` при async-reload был **120 с**, а тот же
 балансер считал время перезагрузки своей же формулой:
@@ -11035,7 +11057,7 @@ headroom-резерв (default 85 %)» в guide **неверна**: в коде 
 
 ## [0.7.351 - R548: T-4 — предел длительности буферизации non-stream ответа выключен по умолчанию; от зависания защищает сторож тишины, 2026-11-19]
 
-Продолжение `docs/plans/2026-11-19-consistency-audit.md` (§1.4). Аудит назвал «два
+Продолжение `docs/plans/archive/2026-11-19-consistency-audit.md` (§1.4). Аудит назвал «два
 капа по 300 с», но дефектом оказался **один**: проверка показала, что второй
 (`LB_STREAM_STALL_ABORT_SEC`) рубит молчание, а не работу.
 
@@ -11080,7 +11102,7 @@ upstream отдаёт один кадр и замолкает, запрос за
 
 ## [0.7.350 - R547: T-9 — бюджет ожидания lazy-загрузки считается по размеру модели, а не 30 с константой, 2026-11-19]
 
-Продолжение закрытия долгов `docs/plans/2026-11-19-consistency-audit.md` (§1.4).
+Продолжение закрытия долгов `docs/plans/archive/2026-11-19-consistency-audit.md` (§1.4).
 
 **Что было.** Ожидание lazy-загрузки (`waitForBackendModelLoaded`, путь `/v1/*`,
 когда бэкенд уже ответил 503 «model is loading») было **константой**:
@@ -11117,7 +11139,7 @@ upstream отдаёт один кадр и замолкает, запрос за
 
 ## [0.7.349 - R546: T-7 — живой стрим не может умереть по порогу «зомби» (heartbeat ограничен половиной порога), 2026-11-19]
 
-Продолжение закрытия долгов `docs/plans/2026-11-19-consistency-audit.md` (§1.4).
+Продолжение закрытия долгов `docs/plans/archive/2026-11-19-consistency-audit.md` (§1.4).
 
 **Что проверено (и оказалось устаревшим).** Аудит записал: «порог зомби 120 с
 удаляет сессию с живым стримом, `LastRequestAt` не обновляется в стриме».
@@ -12604,7 +12626,7 @@ slots))`; потолок (суммарный) сравнивается с сум
 
 ## [0.7.307 - R502 / аудит S4 (часть 1): уборка контроллеров, одно сравнение имён, один бюджет ответа, честная выгрузка, 2026-11-19]
 
-Закрывает **X-1, X-2, X-3, N-9** плана `docs/plans/2026-11-19-consistency-audit.md`.
+Закрывает **X-1, X-2, X-3, N-9** плана `docs/plans/archive/2026-11-19-consistency-audit.md`.
 Остальные пункты S4 (окно: N-1/N-2/N-6/N-7/N-8/N-13/N-14) — впереди, отдельными шагами:
 там меняются числа, которые оператор видит на стенде.
 
@@ -12662,7 +12684,7 @@ legacy-списки, которые после R78 ВСЕГДА пусты, то
 
 ## [0.7.306 - R501 / аудит S3: одна вместимость под флагом, 2026-11-19]
 
-Закрывает **S3** плана `docs/plans/2026-11-19-consistency-audit.md`: C-1…C-7. Вместимость
+Закрывает **S3** плана `docs/plans/archive/2026-11-19-consistency-audit.md`: C-1…C-7. Вместимость
 бэкенда приходила из четырёх полей (`MaxConcurrentReqs` — статика конфига,
 `RuntimeMaxConcurrentRequests` — лимит оператора, `RuntimeModelSlots` — факт модели,
 `NodeClaimedCapacity` — заявка узла) и читалась в 20+ местах напрямую, каждое по-своему.
@@ -12734,7 +12756,7 @@ self-heal состояния, подсказка «что записать в к
 
 **Заодно:** в `.env.example` строка `#LB_TOOL_GUARD=off#LB_SELECTION_ORDER=unified`
 склеивала две переменные (R496) — разделены, у `LB_SELECTION_ORDER` появилось описание; в
-`docs/plans/2026-11-19-consistency-audit.md` убран NUL-байт (файл читался как двоичный) и
+`docs/plans/archive/2026-11-19-consistency-audit.md` убран NUL-байт (файл читался как двоичный) и
 обновлён статус S1–S3.
 
 **Не сделано (осознанно):** режим `on` по умолчанию не включается (§5 аудита: сначала
@@ -12775,7 +12797,7 @@ GET `/api/v1/cluster/config`, из экспорта и импорта конфи
 удалены), S-7 (`applied` только после применения) + страж переменных.
 ## [0.7.304 - R499 / аудит S2 (часть 1): потребитель или удаление, 2026-11-19]
 
-Шаг **S2** плана `docs/plans/2026-11-19-consistency-audit.md`: настройка либо
+Шаг **S2** плана `docs/plans/archive/2026-11-19-consistency-audit.md`: настройка либо
 влияет на поведение, либо её нет. Здесь закрыты S-1, S-2, S-3, S-4, S-7 и добавлен
 страж переменных. Удаление `LB_QUEUE_WORKERS`/`LB_QUEUE_TIMEOUT` (S-5) — следующим
 коммитом: там меняется формат ответа `/queue/stats` и ~20 литералов в тестах, и
@@ -12835,7 +12857,7 @@ RAM из конфига; температура как потребитель и
 пересборки образа балансера.
 ## [0.7.303 - R498 / аудит S1: ложные числа без влияния на маршрутизацию, 2026-11-19]
 
-Шаг **S1** плана `docs/plans/2026-11-19-consistency-audit.md` — ровно те пункты,
+Шаг **S1** плана `docs/plans/archive/2026-11-19-consistency-audit.md` — ровно те пункты,
 где число врало, но решения о маршрутизации не менялись. Каждый закрыт точечно,
 с тестом и мутацией.
 
@@ -12970,7 +12992,7 @@ key_length 256). Таблица удалена; байты на элемент �
 на месте и теперь доступны из сайдбара.
 ## [0.7.300 - R495 S2: классификатор «во что уперлась карта» в режиме shadow, 2026-11-18]
 
-Шаг S2 плана `docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md`. Поведение
+Шаг S2 плана `docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md`. Поведение
 по-прежнему НЕ меняется: вердикт считается, попадает в лог и `/api/metrics`, но
 выбор бэкенда работает как раньше (влияние — S3, за флагом `on`).
 
@@ -13064,7 +13086,7 @@ K=2 → 1 — красный.
 отчёте он так и назван.
 ## [0.7.298 - R495 S1: «почему карта медленная» довезено до балансера, 2026-11-18]
 
-Шаг S1 плана `docs/plans/2026-11-18-gpu-bottleneck-classifier-r495.md` — только
+Шаг S1 плана `docs/plans/archive/2026-11-18-gpu-bottleneck-classifier-r495.md` — только
 данные, без единого решения. Поведение не меняется: классификатора ещё нет.
 
 **Что было не так (дефект наблюдаемости, а не «пожелание»).**
@@ -13527,7 +13549,7 @@ balancer/api/cppworker — зелёные; WebUI 108/108 наборов, `i18n_d
 
 ### Авто-обновление и кнопки
 
-Живые дефекты (замеры — `docs/plans/2026-11-17-webui-refresh-diagnosis.md`):
+Живые дефекты (замеры — `docs/plans/archive/2026-11-17-webui-refresh-diagnosis.md`):
 7 кнопок обновления (на странице GGUF три видимы одновременно), у страниц
 `dashboard`/`backends`/`diagnostics` провайдеров не было вовсе, тик
 авто-обновления не вызывал провайдеров и не перерисовывал страницу: активная
@@ -13619,9 +13641,9 @@ WebUI делается отдельно и использует эти ручк�
 - Env: `LB_MODEL_REFERENCE_PATH` добавлен в `deployments/.env.example` и в
   compose (бэкенд балансера). Это же чинит страж `TestR274_EnvPassthrough`:
   переменная читалась кодом, но не была объявлена оператору.
-- Доки: `docs/plans/2026-11-17-reference-templates-design.md` (§6 — решения
+- Доки: `docs/plans/archive/2026-11-17-reference-templates-design.md` (§6 — решения
   владельца, §9 — что реализовано, §9.2 — отступления),
-  `docs/plans/2026-11-17-reference-api-implementation.md`.
+  `docs/plans/archive/2026-11-17-reference-api-implementation.md`.
 - В `deployments/` вместе с этим зафиксированы артефакты локальной сборки
   `r261117-0747` (`BALANCER_TAG`, `release-manifest.json`), которые до сих пор
   висели незакоммиченными.
@@ -13823,7 +13845,7 @@ generic-путь последним; на каждом шаге — поведе
 ## [0.7.281 - R493: кэш префилла в мосте (ход агента 213 → 30–40 с), рабочий reasoningBudget, справка по моделям, 2026-11-16]
 
 Реализованы оба «кодовых» пункта из разбора второго стенда
-(`docs/plans/2026-11-16-second-stand-qwen38-speed.md`), плюс справка по моделям.
+(`docs/plans/archive/2026-11-16-second-stand-qwen38-speed.md`), плюс справка по моделям.
 
 - **Кэш префилла в мосте.** Новые `c/bridge/prefix_cache.{c,h}` (чистая логика:
   общий префикс токенов + env-выключатель) и интеграция в `bridge.c`:
@@ -13858,7 +13880,7 @@ generic-путь последним; на каждом шаге — поведе
 
 Разбор архива `ollamalegion-diag-…-20261116-145334.zip` (кольцевой лог балансера
 11:59–14:53Z, 94 сводки стрима, профили, `/api/info` обоих воркеров). Документ:
-`docs/plans/2026-11-16-second-stand-qwen38-speed.md`.
+`docs/plans/archive/2026-11-16-second-stand-qwen38-speed.md`.
 
 - **Измерено:** 94 хода Cline на `Qwen3.8-27B-UD-Q4_K_M` (2×A10): медиана **213 с**,
   p90 **524 с**, максимум **930 с**; медиана 260 сгенерированных токенов; 87 %
@@ -15677,7 +15699,7 @@ reasoning-моделей (см. `docs/architecture/request-lifecycle.ru.md`, р�
 - Ограничения (явные): http(s)-ссылки на картинки не скачиваются; картинки обслуживаются синхронно (один чанк в stream); 8 картинок / 8 МиБ на запрос.
 ## [0.7.231 - R247: план полной совместимости клиентов/агентов + контур ожиданий клиентов, 2026-10-26]
 
-**План зафиксирован:** `docs/plans/2026-10-26-clients-agents-contract-r247.md`
+**План зафиксирован:** `docs/plans/archive/2026-10-26-clients-agents-contract-r247.md`
 (строка в `docs/plans/README.md`). Закрывает классы клиентов, которые на R246
 явно НЕ работали: Anthropic `/v1/messages` (Claude Code, anthropic SDK), OpenAI
 `/v1/responses` (Codex-style), `strict:true` как гарантия схемы, один
@@ -29087,7 +29109,7 @@ Q4_0 (1.5 GB) на RTX 3070. Картинка 512×512, полученная **�
 
 ### 📋 D6: контракт `done`-чанка зафиксирован под реального клиента
 
-План A10 (`docs/plans/2026-09-25-qwen38-load-context-dup-and-infra.md`, блок 3) требовал
+План A10 (`docs/plans/archive/2026-09-25-qwen38-load-context-dup-and-infra.md`, блок 3) требовал
 «зафиксировать контракт под версию OpenWebUI из деплоя». Проверка показала, что
 такой версии нет и быть не может: **OpenWebUI в деплой не входит** — в compose
 только наш дашборд `ollama-legion/webui`, а chat-клиент оператор запускает снаружи
@@ -29744,7 +29766,7 @@ per-model профиль. Загрузка же идёт по `opts.KVCacheType`
 Верификация R83 на **реальном GPU** (RTX 3070 8 GB + тот же
 `Qwen3.8-27B-UD-Q4_K_M.gguf`, 16 464 440 224 байт), образ
 `ollama-legion/cppworker:r83-gpu-local`, отдельный standalone-контейнер рядом с
-рабочим стеком. Разбор и числа — `docs/plans/2026-09-25-qwen38-load-context-dup-and-infra.md`, §11.
+рабочим стеком. Разбор и числа — `docs/plans/archive/2026-09-25-qwen38-load-context-dup-and-infra.md`, §11.
 
 ### 🐛 Ollama-тег ломал таймаут-эвристику: 120 s вместо 1800 s
 
@@ -30024,7 +30046,7 @@ POST /api/models/load-with-params  {"name":"qwen3.8:latest","contextSize":131072
 (15.3 ГБ, 64 слоя): при **n_ctx=32768** модель отвечает без ошибок, при **65536** и
 **128000** — нет; клиент **OpenWebUI** показывал ответ **дважды**, Cline получал
 `Did not receive done or success response in stream`. Разбор дал восемь
-независимых дефектов — закрыты все. План: `docs/plans/2026-09-25-qwen38-load-context-dup-and-infra.md`.
+независимых дефектов — закрыты все. План: `docs/plans/archive/2026-09-25-qwen38-load-context-dup-and-infra.md`.
 
 ### 🐛 /monitor был пустым: `updateText is not defined`
 
@@ -33669,7 +33691,7 @@ HF resume+cleanup, и ships `bundled-full` — single-compose стек для pr
 
 ### 🟡 Round 17: Reasoning routing for unknown models (commits `775f011` + `b971104` + `02bc98f`)
 
-**Bug** (см. `docs/plans/bug-2026-07-31-reasoning-not-routed.md`): при `CPPWORKER_ENABLE_REASONING=true`
+**Bug** (см. `docs/plans/archive/bug-2026-07-31-reasoning-not-routed.md`): при `CPPWORKER_ENABLE_REASONING=true`
 + soft prompt injection в `handlers_chat.go`, парсер `SplitReasoningContent` срабатывал
 ТОЛЬКО для моделей из `IsReasoningModel()` whitelist (qwen3.5, qwen3.6, deepseek-r1, ...).
 Для `qwen3-instruct` (нет в whitelist) reasoning text попадал в `content` вместо
@@ -34948,7 +34970,7 @@ retry отсутствовал.
 
 **Цель**: production-ready `virtual_router` mode для high-availability
 балансировки одной модели по нескольким backends. План см.
-`docs/plans/2026-q3-production-ready-plan.md` §P.2.
+`docs/plans/archive/2026-q3-production-ready-plan.md` §P.2.
 
 ### Сделано (Step 1-5 в одном коммите `a320f3a`)
 
@@ -35193,7 +35215,7 @@ CUDA/NCCL expertise + multi-GPU test rig.
 ## [Unreleased — 2026-07-11] — Phase 8: rpc_coordinator production mode (P.1)
 
 **Цель**: production-ready rpc_coordinator mode для распределённого
-inference через несколько worker'ов. План см. `docs/plans/2026-q3-production-ready-plan.md`
+inference через несколько worker'ов. План см. `docs/plans/archive/2026-q3-production-ready-plan.md`
 §P.1.
 
 **Сделано в 3 сессиях:**
@@ -35475,7 +35497,7 @@ push/PR ──┬──► [self-hosted Windows] ──┐
 - `only-new-issues: true` означает, что pre-existing lint warnings не валят CI,
   но новый код должен проходить чисто. Это стандартная практика для устаревших проектов.
 
-**Refs:** docs/plans/archive/2026-q3-roadmap.md §7.1, docs/plans/2026-q3-production-ready-plan.md §5 (P.4)
+**Refs:** docs/plans/archive/2026-q3-roadmap.md §7.1, docs/plans/archive/2026-q3-production-ready-plan.md §5 (P.4)
 **Files:** 2 new + 1 modified, +275 LOC, 0 Go-tests
 **Branch:** feature/7.1-github-actions (от feature/7.1a-self-hosted-runner)
 
@@ -35510,7 +35532,7 @@ Windows-специфичные тесты (`internal/agent/nvml_unix.go` build t
 - `docs/plans/archive/2026-q3-roadmap.md` — добавлена строка `7.1a | Self-hosted CI runner` (0.5–1 день)
   в секцию `## 7. CI/CD и тестирование`. Обновлён `## 7.1` — ссылка на self-hosted runner
   с fallback на GitHub-hosted.
-- `docs/plans/2026-q3-production-ready-plan.md` — добавлен раздел «Предусловие — 7.1a Self-hosted
+- `docs/plans/archive/2026-q3-production-ready-plan.md` — добавлен раздел «Предусловие — 7.1a Self-hosted
   runner» в `## 5. P.4 — CI/CD scaffolding` (P.4 теперь зависит от 7.1a).
 - `README.md` — добавлен CI badge `[![CI](https://img.shields.io/badge/CI-self--hosted--windows--blue.svg)](docs/development/ci-self-hosted-runner.ru.md)`
   + статус-строка с командами проверки/установки runner'а.
@@ -35529,7 +35551,7 @@ Windows-специфичные тесты (`internal/agent/nvml_unix.go` build t
 5. ✅ `scripts/check-runner.ps1` — 6 секций диагностики, exit codes 0/1/2.
 6. ✅ `docs/development/ci-self-hosted-runner.ru.md` — 180 LOC, 5 troubleshooting секций, TODO список.
 7. ✅ `docs/plans/archive/2026-q3-roadmap.md` §7.1a — задача задокументирована с оценкой.
-8. ✅ `docs/plans/2026-q3-production-ready-plan.md` §5 — P.4 ссылается на 7.1a как блокирующую.
+8. ✅ `docs/plans/archive/2026-q3-production-ready-plan.md` §5 — P.4 ссылается на 7.1a как блокирующую.
 9. ✅ `README.md` — CI badge + quick-start команды для setup/check.
 10. ✅ Текущая машина готова: Go 1.25.4, Docker 29.5.3, persistent cache работает.
 

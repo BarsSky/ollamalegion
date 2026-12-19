@@ -165,7 +165,7 @@
 | `architecture/virtual-router.ru.md` | [RU](architecture/virtual-router.ru.md) | [EN](architecture/virtual-router.md) |
 | `architecture/window-align-r494.md` | [RU](architecture/window-align-r494.ru.md) | [EN](architecture/window-align-r494.md) |
 | `architecture/window-align-r494.ru.md` | [RU](architecture/window-align-r494.ru.md) | [EN](architecture/window-align-r494.md) |
-| `features/image-components.ru.md` | [RU](features/image-components.ru.md) | - |
+| `features/image-components.md` | [RU](features/image-components.ru.md) | [EN](features/image-components.md) |
 | `features/inkling2-loop.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/inkling2-loop.ru.md` | [RU](features/inkling2-loop.ru.md) | [EN](features/inkling2-loop.md) |
 | `features/media-engines.ru.md` | [RU](features/media-engines.ru.md) | - |

@@ -1,3 +1,17 @@
+## [Unreleased — R947: GLB-плеер UniMate, 2026-12-20]
+
+**СДЕЛАНО.**
+- `unimate-page.js`: у завершённых заданий с GLB появилась кнопка «Просмотр»;
+  статичный PNG подписан как «Статичное превью задания».
+- `unimate-viewer.js`: модальный GLB-плеер с выбором репликации и клипа,
+  play/pause, seek, скоростью и OrbitControls; GLB грузится через
+  `/api/v1/unimate/artifacts/...` с сессионными заголовками.
+- Локальный Three.js 0.160.0-бандл (`GLTFLoader` + `OrbitControls`) в
+  `webui/js/vendor/unimate-viewer.bundle.js`, лицензия и описание сборки рядом.
+- i18n-ключи `unimate.viewer.*`, тест проводки/загрузки без WebGL; i18n-lint
+  больше не сканирует сторонние `webui/js/vendor`.
+- Обновлены UniMate-план, справочник и feature-дока; WebUI 216/216.
+
 ## [Unreleased — R946: i18n страницы обучения завершена, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -3656,6 +3656,47 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
         } catch (e) { /* keep 'dev' fallback */ }
     })();
     </script>
+    <!-- R947 (2026-12-20): GLB-плеер UniMate. Three.js собран локально в
+         js/vendor/unimate-viewer.bundle.js (без CDN); плеер грузится до
+         unimate-page.js, его кнопка «Просмотр» вызывает window.UnimateViewer. -->
+    <div class="modal" id="unimateViewerModal" aria-hidden="true">
+        <div class="modal-content unimate-viewer-content">
+            <div class="modal-header">
+                <h3 id="unimateViewerTitle" data-i18n="unimate.viewer.title">Просмотр анимации</h3>
+                <button type="button" class="modal-close" id="unimateViewerClose" data-i18n-title="unimate.viewer.close" title="Закрыть">&times;</button>
+            </div>
+            <div class="modal-body unimate-viewer-body">
+                <div class="unimate-viewer-toolbar">
+                    <label class="unimate-viewer-field" id="unimateViewerReplicaField">
+                        <span data-i18n="unimate.viewer.replica">Репликация</span>
+                        <select id="unimateViewerReplica" class="form-control form-control-sm"></select>
+                    </label>
+                    <label class="unimate-viewer-field" id="unimateViewerClipField">
+                        <span data-i18n="unimate.viewer.clip">Клип</span>
+                        <select id="unimateViewerClip" class="form-control form-control-sm"></select>
+                    </label>
+                    <button type="button" id="unimateViewerPlay" class="btn btn-secondary btn-sm" data-i18n="unimate.viewer.play">Играть</button>
+                    <label class="unimate-viewer-field">
+                        <span data-i18n="unimate.viewer.speed">Скорость</span>
+                        <select id="unimateViewerSpeed" class="form-control form-control-sm">
+                            <option value="0.5">0.5x</option>
+                            <option value="1" selected>1x</option>
+                            <option value="1.5">1.5x</option>
+                            <option value="2">2x</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="unimate-viewer-canvas-wrap">
+                    <canvas id="unimateViewerCanvas"></canvas>
+                </div>
+                <div class="unimate-viewer-seek-row">
+                    <input type="range" id="unimateViewerSeek" min="0" max="1000" value="0" aria-label="Позиция" data-i18n-title="unimate.viewer.seek" title="Позиция">
+                    <span id="unimateViewerTime">0:00.0 / 0:00.0</span>
+                </div>
+                <div id="unimateViewerStatus" class="unimate-viewer-status" role="status"></div>
+            </div>
+        </div>
+    </div>
     <script defer src="js/modules/utils.js?v=R425"></script>
     <!-- R908: общий рендер оценки потенциала. Грузится до renderers*.js и
          app.js: бейдж рисуют дашборд, страница «Бэкенды» и Monitor. -->
@@ -3702,7 +3743,10 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/modules/training-page.js?v=R822"></script>
     <script defer src="js/modules/training-datasets.js?v=R822"></script>
     <!-- R903 (2026-12-16): страница «Анимация» (unimateworker + UniMate). -->
-    <script defer src="js/modules/unimate-page.js?v=R903"></script>
+    <!-- R947: локальный Three.js-бандл и GLB-плеер грузятся ДО unimate-page.js. -->
+    <script defer src="js/vendor/unimate-viewer.bundle.js?v=R947"></script>
+    <script defer src="js/modules/unimate-viewer.js?v=R947"></script>
+    <script defer src="js/modules/unimate-page.js?v=R947"></script>
     <script defer src="js/modules/image-models-page.js?v=R425"></script>
     <!-- R755 (2026-11-25): бейджи форматов файлов (GGUF/safetensors × роль ×
          семейство, MLX-предупреждение). Правила приходят с воркера

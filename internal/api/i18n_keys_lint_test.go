@@ -72,7 +72,9 @@ func collectUsedI18nKeys(t *testing.T, webuiDir string) map[string][]string {
 			return err
 		}
 		if d.IsDir() {
-			if d.Name() == "i18n" {
+			// i18n — сами словари; vendor — сторонние бандлы (Three.js), их
+			// строковые константы (WebGL-расширения и т.п.) не являются ключами WebUI.
+			if d.Name() == "i18n" || d.Name() == "vendor" {
 				return fs.SkipDir
 			}
 			return nil

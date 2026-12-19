@@ -341,8 +341,10 @@ Capabilities:
 - jobs: auto-refresh every 2.5 s while there are active jobs; the common "Refresh"
   button in the header via the `DataRefresh('unimate')` provider (the page has
   no button of its own - the R493 invariant); status/stage/progress/duration, error,
-  "Download GLB/FBX/PNG preview" links, embedded PNG preview, cancellation of active
-  jobs.
+  "Download GLB/FBX/PNG preview" links, embedded static PNG preview, cancellation of
+  active jobs; completed jobs with a GLB get a "Preview" button with the local
+  Three.js player (replica/clip selection, play/pause, seek, speed, OrbitControls;
+  the GLB is fetched through `/api/v1/unimate/artifacts/...`).
 
 Page authorization is the common WebUI session/`Api.getAuthHeaders`; on
 `/api/v1/unimate/*` `AuthMiddleware` and the rate limit apply, as for media/train.

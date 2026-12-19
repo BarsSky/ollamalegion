@@ -670,6 +670,28 @@
         return String((a && a.name) || f);
     }
 
+    function jobGlbArtifacts(job) {
+        return ((job && job.artifacts) || []).filter(function (a) {
+            if (!a || !a.name) return false;
+            var f = String(a.format || '').toLowerCase();
+            return f === 'glb' || (!f && /\.glb$/i.test(String(a.name)));
+        });
+    }
+
+    function openJobViewer(jobId) {
+        var job = null;
+        for (var i = 0; i < state.jobs.length; i++) {
+            if (String((state.jobs[i] && state.jobs[i].id) || '') === String(jobId)) { job = state.jobs[i]; break; }
+        }
+        var glbs = jobGlbArtifacts(job);
+        if (!glbs.length) return;
+        if (!window.UnimateViewer || typeof window.UnimateViewer.openJob !== 'function') {
+            setMessage('unimateJobMessage', t('unimate.viewer.unavailable', '3D-просмотр недоступен: библиотека не загружена'), 'error');
+            return;
+        }
+        window.UnimateViewer.openJob(String(jobId), glbs, t('unimate.viewer.title', 'Просмотр анимации'));
+    }
+
     function jobCardHtml(j) {
         var status = String(j.status || '');
         var statusText = t('unimate.job.status.' + status, JOB_STATUS_FALLBACK[status] || status || '?');
@@ -686,13 +708,18 @@
         var png = null;
         (j.artifacts || []).forEach(function (a) { if (!png && a && a.format === 'png') png = a; });
         var preview = png ? '<img class="unimate-artifact-preview" loading="lazy" src="' +
-            escapeHTML(artifactUrl(j.id, png.name)) + '" alt="' + escapeHTML(t('unimate.artifact.previewAlt', 'Превью анимации')) + '">' : '';
+            escapeHTML(artifactUrl(j.id, png.name)) + '" alt="' + escapeHTML(t('unimate.artifact.previewAlt', 'Статичное превью задания')) + '">' : '';
         var err = j.error
             ? '<div class="unimate-error">' + escapeHTML((j.error.code ? j.error.code + ': ' : '') + (j.error.message || '')) + '</div>'
             : '';
         var cancel = isActiveStatus(status)
             ? '<button type="button" class="btn btn-secondary btn-sm" data-unimate-action="cancel-job" data-job-id="' +
               escapeHTML(j.id) + '">' + escapeHTML(t('unimate.job.cancel', 'Отменить')) + '</button>'
+            : '';
+        var glbs = jobGlbArtifacts(j);
+        var view = (glbs.length && status === 'done')
+            ? '<button type="button" class="btn btn-secondary btn-sm" data-unimate-action="view-job" data-job-id="' +
+              escapeHTML(j.id) + '">' + escapeHTML(t('unimate.viewer.open', 'Просмотр')) + '</button>'
             : '';
         var promptText = String(j.prompt || '');
         if (promptText.length > 160) promptText = promptText.slice(0, 157) + '...';
@@ -714,7 +741,7 @@
             err +
             (arts || preview ? '<div class="unimate-job-artifacts"><span class="unimate-small-muted">' +
                 escapeHTML(t('unimate.job.artifacts', 'Артефакты')) + ':</span>' + preview + arts + '</div>' : '') +
-            (cancel ? '<div class="unimate-job-actions">' + cancel + '</div>' : '');
+            ((cancel || view) ? '<div class="unimate-job-actions">' + cancel + view + '</div>' : '');
     }
 
     function renderJobs(jobs) {
@@ -1136,6 +1163,7 @@
                 if (action === 'preprocess') preprocessAsset(act.getAttribute('data-asset-id') || '');
                 else if (action === 'delete') deleteAsset(act.getAttribute('data-asset-id') || '');
                 else if (action === 'cancel-job') cancelJob(act.getAttribute('data-job-id') || '');
+                else if (action === 'view-job') openJobViewer(act.getAttribute('data-job-id') || '');
                 return;
             }
             var engBtn = tgt.closest('[data-unimate-engine-op]');
@@ -1186,6 +1214,8 @@
         assetOptions: assetOptions,
         promptPresets: promptPresets,
         jobArtifactName: jobArtifactName,
+        jobGlbArtifacts: jobGlbArtifacts,
+        openJobViewer: openJobViewer,
         artifactUrl: artifactUrl,
         statusClass: statusClass,
         isActiveStatus: isActiveStatus,

@@ -1912,6 +1912,14 @@ services:
     restart: unless-stopped
     profiles: ["unimate-engine"]
     runtime: nvidia
+    # R912: the bridge (root) writes rig_preprocess work files into the
+    # worker-owned temporary output dir. With the default root:root uid/gid and
+    # umask 022, the worker (uid 10001) could not remove failed preprocess
+    # remains and could not delete the failed asset. Keep ruid 0 (the engine
+    # needs /weights and runtime access) but run with the worker's gid and
+    # umask 002 so engine-created files/dirs are worker-removable.
+    user: "0:10001"
+    entrypoint: ["/bin/sh", "-c", "umask 002; exec python3 /opt/bridge/server.py --host 0.0.0.0 --port 18101 --repo-dir /opt/unimate"]
     ports:
       - "127.0.0.1:${UNIMATE_ENGINE_PORT_HOST:-18101}:18101"
     environment:

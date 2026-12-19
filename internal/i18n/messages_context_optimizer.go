@@ -1,0 +1,15 @@
+package i18n
+
+// R914: API оптимизатора контекста (C0).
+func init() {
+	Register(map[string]map[Lang]string{
+		"api.context_optimizer.admin_required": {
+			RU: "изменение настроек оптимизатора контекста требует прав администратора",
+			EN: "changing context optimizer settings requires administrator rights",
+		},
+		"api.context_optimizer.invalid_json": {
+			RU: "не удалось разобрать настройки оптимизатора: %v",
+			EN: "failed to parse context optimizer settings: %v",
+		},
+	})
+}

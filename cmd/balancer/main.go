@@ -18,6 +18,7 @@ import (
 	"ollama-loadbalancer/internal/api"
 	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/internal/config"
+	"ollama-loadbalancer/internal/contextopt"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/internal/reference"
 	"ollama-loadbalancer/internal/rpccoordinator"
@@ -239,6 +240,16 @@ func main() {
 		settingsPath = filepath.Join(filepath.Dir(conf.LoadBalancer.StatePath), settings.FileName)
 	}
 	settings.Init(settingsPath)
+
+	// R914 C0: оптимизатор контекста — отдельный конфиг рядом со state.json.
+	// Отсутствующий файл = mode=off; битый файл не фатален (стартуем на
+	// дефолтах). Пока C0 только хранит/валидирует настройки и показывает
+	// статус; изменение тела запроса появится в C1.
+	contextoptPath := ""
+	if conf.LoadBalancer.StatePath != "" {
+		contextoptPath = filepath.Join(filepath.Dir(conf.LoadBalancer.StatePath), contextopt.FileName)
+	}
+	contextopt.Init(contextoptPath)
 
 	// Создание прокси
 	proxy := balancer.NewProxy(conf)

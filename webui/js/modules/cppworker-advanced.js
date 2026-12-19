@@ -24,45 +24,63 @@
 (function () {
     'use strict';
 
+    // R941: единый перевод строк advanced-схемы. Ключи строятся от f.key
+    // (advanced.<key>.label/help/placeholder), поэтому схема остаётся
+    // единственным источником, а английский UI получает те же поля.
+    function tr(key, fallback, vars) {
+        var out = null;
+        if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
+            try { out = window.I18N.t(key, vars); } catch (e) { out = null; }
+        }
+        if (out && out !== key) return out;
+        var text = (fallback === undefined || fallback === null) ? key : String(fallback);
+        if (vars && typeof vars === 'object') {
+            text = text.replace(/\{(\w+)\}/g, function (m, name) {
+                return vars[name] !== undefined ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
+
     // Трёхсостояние: '' = не задано (наследовать дефолт llama.cpp),
     // 'on' = true, 'off' = false. Так же устроены flashAttn/numa/useMmap.
     const BOOL3 = [
-        { value: '', label: '— не задано (дефолт llama.cpp) —' },
-        { value: 'on', label: 'включено' },
-        { value: 'off', label: 'выключено' }
+        { value: '', labelKey: 'advanced.opt.not_set_default', label: '— не задано (дефолт llama.cpp) —' },
+        { value: 'on', labelKey: 'advanced.opt.on', label: 'включено' },
+        { value: 'off', labelKey: 'advanced.opt.off', label: 'выключено' }
     ];
 
     const LOAD_MODES = [
-        { value: '', label: '— не задано —' },
-        { value: 'auto', label: 'auto (как собран llama.cpp)' },
-        { value: 'none', label: 'none — читать целиком в RAM' },
-        { value: 'mmap', label: 'mmap' },
-        { value: 'mlock', label: 'mlock' },
-        { value: 'mmap_mlock', label: 'mmap + mlock' },
-        { value: 'direct_io', label: 'direct_io' }
+        { value: '', labelKey: 'advanced.opt.not_set', label: '— не задано —' },
+        { value: 'auto', labelKey: 'advanced.load.auto', label: 'auto (как собран llama.cpp)' },
+        { value: 'none', labelKey: 'advanced.load.none', label: 'none — читать целиком в RAM' },
+        { value: 'mmap', labelKey: 'advanced.opt.mmap', label: 'mmap' },
+        { value: 'mlock', labelKey: 'advanced.opt.mlock', label: 'mlock' },
+        { value: 'mmap_mlock', labelKey: 'advanced.opt.mmap_mlock', label: 'mmap + mlock' },
+        { value: 'direct_io', labelKey: 'advanced.opt.direct_io', label: 'direct_io' }
     ];
 
     const CTX_TYPES = [
-        { value: '', label: '— не задано —' },
-        { value: 'default', label: 'default' },
-        { value: 'mtp', label: 'mtp' }
+        { value: '', labelKey: 'advanced.opt.not_set', label: '— не задано —' },
+        { value: 'default', labelKey: 'advanced.opt.default', label: 'default' },
+        { value: 'mtp', labelKey: 'advanced.opt.mtp', label: 'mtp' }
     ];
 
     const POOLING_TYPES = [
-        { value: '', label: '— не задано —' },
-        { value: 'none', label: 'none' },
-        { value: 'mean', label: 'mean' },
-        { value: 'cls', label: 'cls' },
-        { value: 'last', label: 'last' },
-        { value: 'rank', label: 'rank' }
+        { value: '', labelKey: 'advanced.opt.not_set', label: '— не задано —' },
+        { value: 'none', labelKey: 'advanced.opt.none', label: 'none' },
+        { value: 'mean', labelKey: 'advanced.opt.mean', label: 'mean' },
+        { value: 'cls', labelKey: 'advanced.opt.cls', label: 'cls' },
+        { value: 'last', labelKey: 'advanced.opt.last', label: 'last' },
+        { value: 'rank', labelKey: 'advanced.opt.rank', label: 'rank' }
     ];
 
     const ROPE_SCALING = [
-        { value: '', label: '— не задано —' },
-        { value: 'none', label: 'none' },
-        { value: 'linear', label: 'linear' },
-        { value: 'yarn', label: 'yarn' },
-        { value: 'longrope', label: 'longrope' }
+        { value: '', labelKey: 'advanced.opt.not_set', label: '— не задано —' },
+        { value: 'none', labelKey: 'advanced.opt.none', label: 'none' },
+        { value: 'linear', labelKey: 'advanced.opt.linear', label: 'linear' },
+        { value: 'yarn', labelKey: 'advanced.opt.yarn', label: 'yarn' },
+        { value: 'longrope', labelKey: 'advanced.opt.longrope', label: 'longrope' }
     ];
 
     // Схема. Порядок = порядок в форме.
@@ -199,24 +217,25 @@
             control = '<select id="' + inputId(f.key) + '">' +
                 f.options.map(o => '<option value="' + esc(o.value) + '"' +
                     ((cur !== undefined && cur !== null && String(cur) === o.value) ? ' selected' : '') +
-                    '>' + esc(o.label) + '</option>').join('') +
+                    '>' + esc(tr(o.labelKey, o.label)) + '</option>').join('') +
                 '</select>';
         } else if (f.type === 'bool3') {
             const stateVal = (cur === undefined || cur === null) ? '' : (cur ? 'on' : 'off');
             control = '<select id="' + inputId(f.key) + '">' +
                 BOOL3.map(o => '<option value="' + o.value + '"' +
-                    (stateVal === o.value ? ' selected' : '') + '>' + esc(o.label) + '</option>').join('') +
+                    (stateVal === o.value ? ' selected' : '') + '>' + esc(tr(o.labelKey, o.label)) + '</option>').join('') +
                 '</select>';
         } else {
             const minAttr = (f.min !== undefined) ? ' min="' + f.min + '"' : '';
             const stepAttr = (f.type === 'float') ? ' step="any"' : ' step="1"';
+            const ph = f.placeholder ? tr('advanced.' + f.key + '.placeholder', f.placeholder) : '';
             control = '<input type="number" id="' + inputId(f.key) + '" value="' + esc(num(cur)) + '"' +
-                minAttr + stepAttr + ' placeholder="' + esc(f.placeholder || '') + '">';
+                minAttr + stepAttr + ' placeholder="' + esc(ph) + '">';
         }
         return '<div class="wizard-field">' +
-            '<label>' + esc(f.label) + '</label>' +
+            '<label>' + esc(tr('advanced.' + f.key + '.label', f.label)) + '</label>' +
             control +
-            '<div class="ctx-help">' + esc(f.help) + '</div>' +
+            '<div class="ctx-help">' + esc(tr('advanced.' + f.key + '.help', f.help)) + '</div>' +
             '</div>';
     }
 
@@ -224,15 +243,16 @@
         if (!container) { return; }
         const vals = (values && typeof values === 'object') ? values : {};
         const groups = [
-            { title: 'Расширенные параметры llama.cpp', fields: FIELDS.filter(f => !f.group) },
-            { title: 'RoPE / YaRN (только при rope_scaling_type = yarn/linear)', fields: FIELDS.filter(f => f.group === 'yarn') }
+            { titleKey: 'advanced.group.main', title: 'Расширенные параметры llama.cpp', fields: FIELDS.filter(f => !f.group) },
+            { titleKey: 'advanced.group.rope', title: 'RoPE / YaRN (только при rope_scaling_type = yarn/linear)', fields: FIELDS.filter(f => f.group === 'yarn') }
         ];
         let html = '<div class="wizard-field">' +
-            '<div class="ctx-help">Настройки применяются при следующей загрузке модели и по кнопке «Применить (reload)». ' +
-            'Пустое поле = не задано: действует дефолт llama.cpp. Оставьте все поля пустыми, чтобы вернуть дефолты.</div>' +
+            '<div class="ctx-help">' + esc(tr('advanced.render.intro',
+                'Настройки применяются при следующей загрузке модели и по кнопке «Применить (reload)». ' +
+                'Пустое поле = не задано: действует дефолт llama.cpp. Оставьте все поля пустыми, чтобы вернуть дефолты.')) + '</div>' +
             '</div>';
         groups.forEach(g => {
-            html += '<div class="wizard-field"><label>' + esc(g.title) + '</label></div>' +
+            html += '<div class="wizard-field"><label>' + esc(tr(g.titleKey, g.title)) + '</label></div>' +
                 g.fields.map(f => renderField(f, vals)).join('');
         });
         container.innerHTML = html;
@@ -264,32 +284,34 @@
             return { ok: true };
         }
         if (typeof values !== 'object' || Array.isArray(values)) {
-            return { ok: false, error: 'advanced должен быть объектом' };
+            return { ok: false, error: tr('advanced.error.object', 'advanced должен быть объектом') };
         }
         for (const f of FIELDS) {
             if (!Object.prototype.hasOwnProperty.call(values, f.key)) { continue; }
             const v = values[f.key];
             if (f.type === 'bool3') {
                 if (typeof v !== 'boolean') {
-                    return { ok: false, error: f.key + ': ожидалось true/false' };
+                    return { ok: false, error: tr('advanced.error.bool', '{field}: ожидалось true/false', { field: f.key }) };
                 }
                 continue;
             }
             if (f.type === 'enum') {
                 const allowed = ENUM_VALUES[f.key] || [];
                 if (allowed.indexOf(String(v)) === -1) {
-                    return { ok: false, error: f.key + ': допустимые значения ' + allowed.join('/') };
+                    return { ok: false, error: tr('advanced.error.enum', '{field}: допустимые значения {allowed}', {
+                        field: f.key, allowed: allowed.join('/')
+                    }) };
                 }
                 continue;
             }
             if (typeof v !== 'number' || !isFinite(v)) {
-                return { ok: false, error: f.key + ': ожидалось число' };
+                return { ok: false, error: tr('advanced.error.number', '{field}: ожидалось число', { field: f.key }) };
             }
             if (f.type === 'int' && Math.floor(v) !== v) {
-                return { ok: false, error: f.key + ': ожидалось целое число' };
+                return { ok: false, error: tr('advanced.error.integer', '{field}: ожидалось целое число', { field: f.key }) };
             }
             if (f.min !== undefined && v < f.min) {
-                return { ok: false, error: f.key + ': минимум ' + f.min };
+                return { ok: false, error: tr('advanced.error.min', '{field}: минимум {min}', { field: f.key, min: f.min }) };
             }
         }
         return { ok: true };

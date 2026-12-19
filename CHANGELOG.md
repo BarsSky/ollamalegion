@@ -1,3 +1,17 @@
+## [Unreleased — R941: i18n для advanced-схемы и DEFAULTS_FIELDS, 2026-12-20]
+
+**СДЕЛАНО.**
+- `cppworker-advanced.js` использует единый `tr(...)` и ключи:
+  - `advanced.<field>.label/.help/.placeholder`;
+  - `advanced.opt.*` / `advanced.load.*` для enum/bool3;
+  - `advanced.group.*`, `advanced.render.intro`, `advanced.error.*`.
+- RU/EN получили все ключи схемы; русские fallback сохранены для тестов и
+  ранней загрузки.
+- `DEFAULTS_FIELDS` переведены на `settings.load_defaults.field_*` (RU/EN).
+- Тест R861 проверяет, что `render` и `validate` действительно берут переводы
+  через `window.I18N`; i18n lint зелёный. Остальная i18n-волна — отдельный
+  follow-up.
+
 ## [Unreleased — R940: advanced-параметры профиля видны и снимаются в карточке, 2026-12-20]
 
 **СДЕЛАНО.**

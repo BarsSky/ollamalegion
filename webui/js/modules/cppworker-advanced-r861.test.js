@@ -35,9 +35,9 @@ async function check(name, fn) {
 }
 
 // --- загрузка модуля в минимальном «браузерном» окружении ---
-function loadModule(relPath) {
+function loadModule(relPath, extraWindow) {
     const src = fs.readFileSync(path.join(__dirname, relPath), 'utf8');
-    const sandboxWindow = {};
+    const sandboxWindow = extraWindow || {};
     // Модуль — IIFE, которому нужен только window.
     const fn = new Function('window', src + '\nreturn window;');
     return fn(sandboxWindow);
@@ -90,6 +90,25 @@ function serverAdvancedKeys() {
                 assert.ok(Array.isArray(f.options) && f.options.length > 1, f.key + ': нет options');
             }
         });
+    });
+
+    await check('R941: render и validate используют i18n-ключи схемы', () => {
+        const winI18n = loadModule('cppworker-advanced.js', {
+            I18N: { t: function (key) { return 'T(' + key + ')'; } },
+        });
+        const container = { innerHTML: '' };
+        winI18n.CppWorkerAdvanced.render(container, {});
+        assert.ok(container.innerHTML.indexOf('T(advanced.group.main)') !== -1,
+            'группа не переведена');
+        assert.ok(container.innerHTML.indexOf('T(advanced.n_ubatch.label)') !== -1,
+            'label поля не переведён');
+        assert.ok(container.innerHTML.indexOf('T(advanced.n_ubatch.help)') !== -1,
+            'help поля не переведён');
+        assert.ok(container.innerHTML.indexOf('T(advanced.opt.not_set)') !== -1,
+            'опция enum/bool3 не переведена');
+        const bad = winI18n.CppWorkerAdvanced.validate({ n_ubatch: 0 });
+        assert.ok(/T\(advanced\.error\.min\)/.test(bad.error),
+            'ошибка валидации не переведена: ' + bad.error);
     });
 
     await check('validate: корректный набор проходит', () => {

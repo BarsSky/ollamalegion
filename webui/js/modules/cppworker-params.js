@@ -389,19 +389,19 @@
     }
 
     const DEFAULTS_FIELDS = [
-        ['contextLength', 'n_ctx (окно контекста, СУММАРНОЕ)'],
-        ['contextPerSlot', 'n_ctx на клиента (llama.cpp: n_ctx / слоты)'],
-        ['batchSize', 'batch size'],
-        ['numGpuLayers', 'слоёв на GPU (-1 = все, -2 = AUTO)'],
-        ['kvCacheType', 'KV-cache (f16/q8_0/q4_0)'],
-        ['parallel', 'параллельных слотов'],
-        ['flashAttn', 'flash attention (-1 = auto)'],
-        ['useMmap', 'mmap'],
-        ['enableReasoning', 'reasoning по умолчанию'],
+        ['contextLength', 'settings.load_defaults.field_context_length', 'n_ctx (окно контекста, СУММАРНОЕ)'],
+        ['contextPerSlot', 'settings.load_defaults.field_context_per_slot', 'n_ctx на клиента (llama.cpp: n_ctx / слоты)'],
+        ['batchSize', 'settings.load_defaults.field_batch_size', 'batch size'],
+        ['numGpuLayers', 'settings.load_defaults.field_gpu_layers', 'слоёв на GPU (-1 = все, -2 = AUTO)'],
+        ['kvCacheType', 'settings.load_defaults.field_kv_cache', 'KV-cache (f16/q8_0/q4_0)'],
+        ['parallel', 'settings.load_defaults.field_parallel', 'параллельных слотов'],
+        ['flashAttn', 'settings.load_defaults.field_flash_attn', 'flash attention (-1 = auto)'],
+        ['useMmap', 'settings.load_defaults.field_mmap', 'mmap'],
+        ['enableReasoning', 'settings.load_defaults.field_reasoning', 'reasoning по умолчанию'],
         // R465 (2026-11-06): бюджет вывода. Раньше оператор не видел его в UI:
         // значение живёт в ENV воркера, а не в Config, поэтому поле показывало 0.
-        ['numPredictReasoning', 'num_predict по умолчанию (reasoning-модели)'],
-        ['numPredictCeiling', 'потолок num_predict (предохранитель)']
+        ['numPredictReasoning', 'settings.load_defaults.field_num_predict_reasoning', 'num_predict по умолчанию (reasoning-модели)'],
+        ['numPredictCeiling', 'settings.load_defaults.field_num_predict_ceiling', 'потолок num_predict (предохранитель)']
     ];
 
     // lowPerSlotWarning — R83 (2026-09-30): окно на клиента < 1024 — почти всегда
@@ -433,9 +433,9 @@
             src = Object.assign({}, src, { enableReasoning: 'defaultProfile' });
         }
 
-        const rows = DEFAULTS_FIELDS.map(([key, label]) => {
+        const rows = DEFAULTS_FIELDS.map(([key, labelKey, label]) => {
             return '<tr>' +
-                '<td>' + escapeHtml(label) + '</td>' +
+                '<td>' + escapeHtml(I18N.t(labelKey, label)) + '</td>' +
                 '<td class="cpp-defaults-value">' + escapeHtml(fmtValue(key, eff[key])) + '</td>' +
                 '<td>' + sourceBadge(src[key]) + '</td>' +
                 '</tr>';

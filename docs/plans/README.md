@@ -7,13 +7,18 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 ## Current status (2026-12-19)
 
 - **Active local plan:** [R911+ local closeout backlog](2026-12-19-local-closeout-backlog.ru.md).
-- R909/R910 were closed locally; deployed images: `webui:r911.2`,
+- R909/R910 were closed locally; deployed images: `webui:r912.1`,
   `balancer:r911.4`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
-- The local test gates are green: full Go, WebUI 212/212, `run-checks.ps1`,
+- The local test gates are green: full Go, WebUI 213/213, `run-checks.ps1`,
   live smoke, settings live-check, docs/i18n/asset/ctx checks.
 - Locally closed in R911: thermal target/diagnostics and honest no-channels UI;
   UniMate worker+engine with mock and real GPU runs (preprocess, generation,
   cancellation, artifacts); keyed UniMate jobs/assets.
+- R912 closed the UniMate page item after the screenshot: nginx preview routing
+  fixed, real UniMate rigs loaded and previewed, failed-preprocess temp cleanup
+  fixed, and keyed card focus preserved. The page now serves `preview.png` for
+  rigs and job artifacts; the synthetic `humanoid.glb` remains a mock-only
+  fixture and is not supported by the real engine.
 - Still open locally: physical fan `apply/restore` on a Linux host with
   hwmon/IPMI; context optimizer; llama.cpp CI matrix; R248 vision
   streaming/gate enablement (B4 and non-streaming passthrough are done);

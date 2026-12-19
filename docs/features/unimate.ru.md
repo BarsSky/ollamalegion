@@ -328,6 +328,12 @@ PNG-превью и FBX-заглушку; она нужна для провер�
 Авторизация страницы - общая сессия WebUI/`Api.getAuthHeaders`; на
 `/api/v1/unimate/*` действуют `AuthMiddleware` и rate limit, как у media/train.
 
+**Маршрутизация превью (R912, WebUI r912.1).** Статический regex nginx
+перехватывал `/api/v1/unimate/.../preview.png` и возвращал 404. Локация
+`location ^~ /api/v1/unimate/` проксирует всю admin-поверхность раньше
+статических типов и покрывает превью ригов и PNG-артефакты. Проверка -
+`webui/tests/unimate-nginx-preview.test.js`.
+
 ## 7. Docker и веса
 
 - `docker/unimateworker/Dockerfile` - Go-бинарник без cgo, каталог в образе,

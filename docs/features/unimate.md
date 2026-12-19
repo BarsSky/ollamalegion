@@ -331,6 +331,12 @@ Capabilities:
 Page authorization is the common WebUI session/`Api.getAuthHeaders`; on
 `/api/v1/unimate/*` `AuthMiddleware` and the rate limit apply, as for media/train.
 
+**Preview routing (R912, WebUI r912.1).** The nginx static-asset regex
+intercepted `/api/v1/unimate/.../preview.png` and returned 404. The
+`location ^~ /api/v1/unimate/` block proxies the whole admin surface before
+static types and covers rig previews and PNG artifacts. Test -
+`webui/tests/unimate-nginx-preview.test.js`.
+
 ## 7. Docker and weights
 
 - `docker/unimateworker/Dockerfile` - Go binary without cgo, catalog in the image,

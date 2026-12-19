@@ -1,3 +1,31 @@
+## [Unreleased — R912: превью UniMate, поддерживаемые риги и очистка, 2026-12-19]
+
+**СДЕЛАНО.**
+- WebUI r912.1: исправлено превью UniMate. Статический regex nginx
+  перехватывал `/api/v1/unimate/.../preview.png` и возвращал 404; добавлена
+  локация `location ^~ /api/v1/unimate/` раньше статических типов. Тест
+  `webui/tests/unimate-nginx-preview.test.js`.
+- Keyed-обновление карточек UniMate сохраняет фокус внутри изменённой карточки
+  (кнопка отмены/ссылка скачивания); добавлены `focusSelectorInCard` /
+  `restoreCardFocus`, unit-тест и Playwright-smoke.
+- Движок UniMate запускается `user: "0:10001"` и `umask 002`, чтобы worker
+  (uid 10001) мог удалять временные файлы после неудачной разметки; guard-тест
+  `TestR912UnimateEngineRunsWithWorkerGIDForCleanup`. Проверено на реальном
+  сбое `humanoid-verify-22b4`: temp удалён автоматически, `DELETE` — HTTP 200.
+- Приёмка на реальных ригах: `Eagle` (51 сустав), `unitree_go2` (18), `shark`
+  (16) размечены и имеют `preview.png`. `job-e05ec73e781b` — `done` за 64.563 с
+  (GLB 1 424 732 Б, PNG 258 715 Б); отмена `job-bbd5582080b5` — `cancelled` за
+  4.025 с; после смены gid/umask `job-c6c68862ce52` — `done` за 69.643 с
+  (GLB 8 830 792 Б, PNG 205 970 Б).
+- Синтетический `tools/unimate-fixtures/humanoid.glb` реальным UniMate не
+  поддерживается (`2 joints outside [4, 180]`) и остаётся mock-фикстурой;
+  неимпортные humanoid-активы забэкаплены в `artifacts/unimate-test/` и убраны
+  из локального стенда. В браузере — 3 карточки с превью, PNG задания, 0
+  ошибок карточек; keyed-обновление сохраняет узлы (3/3 ригов, 2/2 заданий),
+  preview-запросы не растут (3 → 3).
+- Проверки: WebUI 213/213, `go test -tags llama_stub ./...` — зелёный;
+  `unimate-nginx-preview.test.js` — 6/6; живой Playwright-smoke фокуса и превью.
+
 ## [Unreleased — R911: target обдува, UniMate GPU-прогон и keyed-списки, 2026-12-19]
 
 **СДЕЛАНО.**

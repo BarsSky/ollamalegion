@@ -45,6 +45,7 @@ function loadModule(relPath, extraWindow) {
 
 const win = loadModule('cppworker-advanced.js');
 const ADV = win.CppWorkerAdvanced;
+const ADV_FIXTURE = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'tests', 'cppworker-advanced-fixture-r861.json'), 'utf8'));
 
 // --- серверный тип: JSON-теги из pkg/types/llama_advanced.go ---
 function serverAdvancedKeys() {
@@ -90,6 +91,25 @@ function serverAdvancedKeys() {
                 assert.ok(Array.isArray(f.options) && f.options.length > 1, f.key + ': нет options');
             }
         });
+    });
+
+    await check('R861: JSON-фикстура проходит validate и roundtrip render→read', () => {
+        const v = ADV.validate(ADV_FIXTURE);
+        assert.strictEqual(v.ok, true, v.error);
+        const container = { innerHTML: '' };
+        ADV.render(container, ADV_FIXTURE);
+        assert.ok(container.innerHTML.indexOf('wizAdv_n-ubatch') !== -1,
+            'render не создал поле n_ubatch');
+        const byId = {};
+        ADV.FIELDS.forEach(function (f) {
+            const id = 'wizAdv_' + f.key.replace(/_/g, '-');
+            let value = ADV_FIXTURE[f.key];
+            if (f.type === 'bool3') value = value ? 'on' : 'off';
+            byId[id] = { value: String(value) };
+        });
+        const got = ADV.read({ querySelector: function (sel) { return byId[String(sel).replace(/^#/, '')] || null; } });
+        assert.deepStrictEqual(got, ADV_FIXTURE,
+            'read() разошёлся с JSON-фикстурой: ' + JSON.stringify(got));
     });
 
     await check('R941: render и validate используют i18n-ключи схемы', () => {

@@ -1,0 +1,21 @@
+{
+  "n_ubatch": 256,
+  "n_threads_batch": 8,
+  "load_mode": "mmap_mlock",
+  "offload_kqv": false,
+  "op_offload": true,
+  "kv_unified": true,
+  "swa_full": false,
+  "no_perf": true,
+  "n_rs_seq": 4,
+  "ctx_type": "default",
+  "pooling_type": "mean",
+  "rope_scaling_type": "yarn",
+  "rope_freq_base": 10000,
+  "rope_freq_scale": 0.5,
+  "yarn_ext_factor": 1,
+  "yarn_attn_factor": 1,
+  "yarn_beta_fast": 32,
+  "yarn_beta_slow": 1,
+  "yarn_orig_ctx": 4096
+}

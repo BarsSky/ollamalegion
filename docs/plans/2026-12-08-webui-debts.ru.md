@@ -120,7 +120,10 @@ i18n-волна (renderers.js, auth.js, training-* и др.) остаётся о
 В R943 переведён весь видимый текст `training-datasets.js` (пустой каталог,
 список/превью, установка примеров, поиск HF, файлы, скачивание) через
 `training.datasets.*`. Остаются прочие строки `training-page.js` и других
-модулей.
+модулей. Начат **#19**: `cppworker-advanced-r861.test.js` теперь исполняет
+`render`/`read`/`validate` на общей JSON-фикстуре
+(`webui/tests/cppworker-advanced-fixture-r861.json`) и проверяет roundtrip
+render→read; остальные статические тесты пока остаются.
 
 ---
 

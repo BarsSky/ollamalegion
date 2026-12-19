@@ -1,3 +1,13 @@
+## [Unreleased — R944: JSON-фикстура и roundtrip advanced-схемы, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлена общая фикстура `webui/tests/cppworker-advanced-fixture-r861.json`
+  со всеми 19 advanced-параметрами.
+- `cppworker-advanced-r861.test.js` теперь проверяет `validate`, `render` и
+  `read()` на этой фикстуре (roundtrip render→read), а не только отдельные
+  примеры.
+- Пункт #19 начат частично; остальные статические тесты остаются долгом.
+
 ## [Unreleased — R943: i18n для панели датасетов обучения, 2026-12-20]
 
 **СДЕЛАНО.**

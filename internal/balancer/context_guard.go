@@ -665,6 +665,11 @@ func (p *Proxy) guardContextBeforeForwardR765(w http.ResponseWriter, r *http.Req
 	if contextGuardPolicy() == ContextGuardOff {
 		return true
 	}
+	// R914: если контекст-оптимизатор уже сократил исходящее тело, сверка и
+	// журнал всё равно идут по ИСХОДНОЙ истории клиента. Иначе сессия с
+	// conv-hash/session key могла бы сменить ключ, а последний ход — выглядеть
+	// изменённым (ложный 409/потеря state_unknown).
+	body = contextOptOriginalBodyR914(r, body)
 	sessionKey := RequestSessionKey(r, body)
 	accept := strings.TrimSpace(r.Header.Get(contextGuardAcceptHeader))
 	v := checkContextGuardR765(sessionKey, model, r.URL.Path, body, accept)
@@ -697,6 +702,7 @@ func (p *Proxy) noteContextResponseR765(r *http.Request, model string, body []by
 	if contextGuardPolicy() == ContextGuardOff || len(respBody) == 0 {
 		return
 	}
+	body = contextOptOriginalBodyR914(r, body)
 	content, calls := parseAssistantFromResponseR765(respBody)
 	recordContextTurnR765(RequestSessionKey(r, body), model, r.URL.Path, body, content, calls, true)
 }
@@ -745,9 +751,10 @@ func (st *llamaCppStreamState) noteContextResponseFromStreamR765() {
 	if st.accumulatedPlainContent == "" && st.nativeToolCallsJSON == "" {
 		return
 	}
-	sessionKey := RequestSessionKey(st.r, st.bodyBuf)
+	guardBody := contextOptOriginalBodyR914(st.r, st.bodyBuf)
+	sessionKey := RequestSessionKey(st.r, guardBody)
 	model := modelFromCtxOrEmpty(st)
-	recordContextTurnR765(sessionKey, model, st.originalPath, st.bodyBuf,
+	recordContextTurnR765(sessionKey, model, st.originalPath, guardBody,
 		st.accumulatedPlainContent, st.nativeToolCallsJSON, true)
 }
 
@@ -764,6 +771,7 @@ func (p *Proxy) noteContextAccumulatedR765(r *http.Request, model string, body [
 	if contextGuardPolicy() == ContextGuardOff || r == nil {
 		return
 	}
+	body = contextOptOriginalBodyR914(r, body)
 	callsJSON := ""
 	if len(toolCalls) > 0 {
 		if raw, err := json.Marshal(toolCalls); err == nil {

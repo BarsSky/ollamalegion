@@ -49,7 +49,7 @@ func TestR914_ContextOptimizerGETDefaultsOff(t *testing.T) {
 	if snap.Config.Mode != contextopt.ModeOff || snap.Active {
 		t.Fatalf("default must be off: %+v", snap)
 	}
-	if snap.Stage != "C0" {
+	if snap.Stage != "C1" {
 		t.Fatalf("stage = %q", snap.Stage)
 	}
 	if len(snap.Defaults.ClientsAllow) != 0 {

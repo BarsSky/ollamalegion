@@ -38,6 +38,7 @@ type Snapshot struct {
 	Warnings  []string     `json:"warnings"`
 	Audit     []AuditEntry `json:"audit"`
 	Persisted bool         `json:"persisted"`
+	Runtime   RuntimeStats `json:"runtime"`
 }
 
 // Store — потокобезопасная конфигурация с атомарным персистом и аудитом.
@@ -132,10 +133,11 @@ func (s *Store) Snapshot() Snapshot {
 			Config:    def,
 			Defaults:  def,
 			Mode:      def.Mode,
-			Stage:     "C0",
+			Stage:     "C1",
 			Warnings:  def.Warnings(),
 			Audit:     []AuditEntry{},
 			Persisted: false,
+			Runtime:   RuntimeSnapshot(),
 		}
 	}
 	s.mu.RLock()
@@ -148,10 +150,11 @@ func (s *Store) Snapshot() Snapshot {
 		Defaults:  s.defaults.Clone(),
 		Mode:      cfg.Mode,
 		Active:    cfg.Mode != ModeOff,
-		Stage:     "C0",
+		Stage:     "C1",
 		Warnings:  cfg.Warnings(),
 		Audit:     audit,
 		Persisted: strings.TrimSpace(path) != "",
+		Runtime:   RuntimeSnapshot(),
 	}
 }
 

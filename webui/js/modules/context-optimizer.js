@@ -241,6 +241,7 @@
             p('contextopt.help.intro', 'Оптимизатор уменьшает длинную историю до отправки в модель, не заменяя рост окна: страж по-прежнему сверяет исходную историю клиента.') +
             p('contextopt.help.disable', 'Полное отключение: выберите режим off и сохраните. Тогда запросы не меняются и оптимизатор не вызывается. Кнопка «Сбросить» возвращает все значения по умолчанию, в том числе off.') +
             p('contextopt.help.modes', 'shadow считает план и метрики, не меняя запрос; auto работает только для клиентов из allowlist; on — для всех, кроме denylist. Начинайте с shadow и проверяйте диагностику.') +
+            p('contextopt.help.activation', 'Проактивно (по бюджету) оптимизатор работает, если задан maxPromptTokens или triggerPct меньше 100. Если заданы maxPromptTokens=0 и triggerPct=100, он вмешивается только когда рост окна невозможен или заблокирован — рост окна остаётся первым; для 8-ГБ профиля это безопасное включение по умолчанию.') +
             '<p><strong>' + esc(t('contextopt.help.examples_title', 'Примеры профилей (ориентир, не догма)')) + '</strong></p>' +
             '<ul style="margin:6px 0 0 18px">' +
             '<li>' + esc(t('contextopt.help.example.8gb', '8 ГБ / 8–32k: policy=trim, summary=off, executor=same_backend; maxPromptTokens=0, triggerPct=100, targetPct=80: сжимать только у переполнения.')) + '</li>' +
@@ -254,7 +255,7 @@
 
     function statusHtml(snap) {
         var persisted = snap && snap.persisted;
-        var stage = (snap && snap.stage) || 'C0';
+        var stage = (snap && snap.stage) || 'C1';
         var storageText = persisted
             ? t('contextopt.status.persisted', 'Хранение: файл')
             : t('contextopt.status.memory', 'Хранение: только в памяти');
@@ -265,13 +266,35 @@
             '</div>';
     }
 
+    function runtimeHtml(snap) {
+        var rt = snap && snap.runtime;
+        if (!rt || (!rt.calls && !rt.changed)) return '';
+        function badge(labelKey, fallback, value) {
+            return '<span class="badge badge-secondary">' + esc(t(labelKey, fallback)) + ': ' +
+                esc(value === undefined || value === null ? 0 : value) + '</span>';
+        }
+        return '<div class="contextopt-runtime" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px">' +
+            '<span style="font-weight:600">' + esc(t('contextopt.runtime.title', 'Статистика')) + ':</span>' +
+            badge('contextopt.runtime.calls', 'вызовов', rt.calls) +
+            badge('contextopt.runtime.applied', 'применено', rt.applied) +
+            badge('contextopt.runtime.shadow', 'shadow', rt.shadow) +
+            badge('contextopt.runtime.saved', 'сэкономлено токенов', rt.tokensSaved) +
+            badge('contextopt.runtime.messages', 'удалено сообщений', rt.messagesRemoved) +
+            badge('contextopt.runtime.tool_trims', 'обрезано tool-выводов', rt.toolOutputsTrimmed) +
+            '</div>';
+    }
+
     function formHtml(snap, admin, message, messageKind) {
         var cfg = (snap && snap.config) || {};
         var disabled = !admin;
-        var notice = (snap && snap.stage === 'C0')
-            ? '<div class="contextopt-c0-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
-              esc(t('contextopt.c0_notice', 'C0: здесь сохраняются и показываются настройки; изменение тела запросов появится в следующем этапе (C1).')) + '</div>'
-            : '';
+        var notice = '';
+        if (snap && snap.stage === 'C0') {
+            notice = '<div class="contextopt-c0-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
+                esc(t('contextopt.c0_notice', 'C0: здесь сохраняются и показываются настройки; изменение тела запросов появится в следующем этапе (C1).')) + '</div>';
+        } else if (snap && snap.stage === 'C1') {
+            notice = '<div class="contextopt-c1-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
+                esc(t('contextopt.c1_notice', 'C1: детерминированная обрезка и shadow-план подключены. Сводка/hybrid и выделенный исполнитель (C2) ещё не реализованы.')) + '</div>';
+        }
         var viewerNote = !admin
             ? '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:4px 0 10px">' +
               esc(t('contextopt.viewer_note', 'Только просмотр: изменять параметры может администратор.')) + '</p>'
@@ -281,7 +304,7 @@
               'style="margin:8px 0;color:' + (messageKind === 'error' ? 'var(--danger,#f85149)' : 'var(--success,#3fb950)') + '">' + esc(message) + '</div>'
             : '<div id="contextoptMessage" class="contextopt-message"></div>';
 
-        return statusHtml(snap) + notice + viewerNote + messageHtml +
+        return statusHtml(snap) + notice + runtimeHtml(snap) + viewerNote + messageHtml +
             '<div id="contextOptimizerForm" style="margin-top:8px">' +
             fieldsHtml(cfg, disabled) +
             '<div class="contextopt-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center">' +

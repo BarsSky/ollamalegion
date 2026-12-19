@@ -126,6 +126,14 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	if !lr.proxy.guardContextBeforeForwardR765(w, r, backendID, model, bodyBuf) {
 		return
 	}
+	// R914 C1: guard проверил исходную историю; сокращаем только исходящее тело.
+	// Исходное тело сохраняем в контексте: response-guard должен помнить ход по
+	// исходной истории, а не по сжатой.
+	originalBody := bodyBuf
+	if nb, ok := lr.proxy.applyContextOptimizerR914(r, backendID, model, bodyBuf); ok {
+		bodyBuf = nb
+		r = withContextOptOriginalBodyR914(r, originalBody)
+	}
 	// R479 (2026-11-09): под модель нет cppworker-бэкенда — пробуем Ollama
 	// нативно (его OpenAI-совместимый API). Без этого на кластере без cppworker
 	// клиент получал 503 «no llama.cpp backend available», хотя модель доступна.
@@ -170,7 +178,9 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	var inferenceKeys inferenceKeysR378
 	{
 		clientName := lr.proxy.getClientName(r)
-		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, bodyBuf)
+		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
+		// сократить bodyBuf, но идентичность разговора меняться не должна.
+		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
@@ -548,7 +558,9 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 	var inferenceKeys inferenceKeysR378
 	{
 		clientName := lr.proxy.getClientName(r)
-		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, bodyBuf)
+		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
+		// сократить bodyBuf, но идентичность разговора меняться не должна.
+		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
@@ -972,12 +984,24 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 	var inferenceKeys inferenceKeysR378
 	{
 		clientName := lr.proxy.getClientName(r)
-		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, bodyBuf)
+		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
+		// сократить bodyBuf, но идентичность разговора меняться не должна.
+		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
 		}
 		w.Header().Set("X-Backend-ID", backendID)
+	}
+
+	// R914 C1: оптимизатор после привязки сессии (она должна считаться по
+	// исходному запросу клиента) и до preflight. Guard в транспорте получит
+	// исходное тело из контекста запроса, чтобы не сверять уже сжатый контекст.
+	originalBody := bodyBuf
+	if nb, ok := lr.proxy.applyContextOptimizerR914(r, backendID, model, bodyBuf); ok {
+		bodyBuf = nb
+		r = withContextOptOriginalBodyR914(r, originalBody)
+		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
 	}
 
 	// Preflight n_ctx check.
@@ -1180,7 +1204,9 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 	var inferenceKeys inferenceKeysR378
 	{
 		clientName := lr.proxy.getClientName(r)
-		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, bodyBuf)
+		// R914: ключ сессии считается по исходному телу — оптимизатор мог уже
+		// сократить bodyBuf, но идентичность разговора меняться не должна.
+		inferenceKeys = lr.proxy.resolveInferenceKeysR378(r, clientName, model, contextOptOriginalBodyR914(r, bodyBuf))
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)

@@ -1,4 +1,4 @@
-// context-optimizer-r914.test.js — R914 C0: блок «Оптимизатор контекста».
+// context-optimizer-r914.test.js — R914 C0/C1: блок «Оптимизатор контекста».
 //
 // Запуск: node webui/tests/context-optimizer-r914.test.js
 //
@@ -122,12 +122,18 @@ let snapshot = {
         maxCompactionsPerTurn: 0,
     },
     defaults: { mode: 'off' },
-    mode: 'off', active: false, stage: 'C0',
+    mode: 'off', active: false, stage: 'C1',
     warnings: ['mode=auto, но clientsAllow пуст: это предупреждение'],
     audit: [{
         time: '2026-12-19T12:00:00Z', actor: 'skyadmin', action: 'update',
         changes: [{ field: 'mode', old: '"off"', new: '"shadow"' }],
     }],
+    runtime: {
+        calls: 7, changed: 2, applied: 2, shadow: 0,
+        tokensBefore: 42000, tokensAfter: 31000,
+        plannedTokensSaved: 11000, tokensSaved: 11000,
+        messagesRemoved: 4, toolOutputsTrimmed: 1,
+    },
     persisted: true,
 };
 
@@ -191,9 +197,13 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
         assert.ok(html.indexOf('data-co-field="clientsAllow"') !== -1, 'нет поля clientsAllow');
         assert.ok(/value="cline"/.test(html), 'allowlist из GET потерян');
         assert.ok(html.indexOf('contextopt-help') !== -1, 'нет блока справки');
-        assert.ok(html.indexOf('contextopt-c0-notice') !== -1, 'нет пометки этапа C0');
+        assert.ok(html.indexOf('contextopt-c1-notice') !== -1, 'нет пометки этапа C1');
+        assert.strictEqual(html.indexOf('contextopt-c0-notice'), -1, 'устаревшая пометка C0 осталась');
         assert.ok(html.indexOf('Предупреждения') !== -1, 'предупреждения не показаны');
         assert.ok(html.indexOf('Аудит изменений') !== -1, 'аудит не показан');
+        assert.ok(html.indexOf('Статистика') !== -1, 'статистика runtime не показана');
+        assert.ok(html.indexOf('сэкономлено токенов') !== -1 || html.indexOf('tokens saved') !== -1,
+            'счётчик сэкономленных токенов не показан');
         assert.ok(calls.some(function (c) { return c.method === 'GET' && c.path === '/api/v1/context-optimizer'; }),
             'GET /api/v1/context-optimizer не вызван');
     });

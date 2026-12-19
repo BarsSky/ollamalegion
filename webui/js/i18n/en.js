@@ -1080,6 +1080,7 @@ window.I18N_EN = {
   "thermal.open": "Fans",
   "thermal.no_hosts": "No hosts found (no backends registered)",
   "thermal.no_agent": "the worker on this host does not expose fan control (no cppworker)",
+  "thermal.no_channels": "no fan channels found (hwmon/IPMI access required)",
   "thermal.agent_error": "error: ",
   "thermal.channels": "channels: ",
   "thermal.controllable": "controllable: ",

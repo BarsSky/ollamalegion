@@ -95,6 +95,48 @@ func TestR774p_ActionProxiesToAgentAndPassesToken(t *testing.T) {
 	}
 }
 
+// TestR774p_WorkerTargetUsesBackendHost — thermal идёт на фактический хост
+// cppworker, а не на короткую подпись группы (imageworker:18092 — ложная цель).
+func TestR774p_WorkerTargetUsesBackendHost(t *testing.T) {
+	oldCall, oldGroups := thermalWorkerCall, thermalHostGroupsR774p
+	defer func() { thermalWorkerCall, thermalHostGroupsR774p = oldCall, oldGroups }()
+	thermalHostGroupsR774p = func(s *Server) []thermalHostGroup {
+		return []thermalHostGroup{{
+			Host: "gpu:GPU-aaaa", HostLabel: "imageworker",
+			CppWorkerID: "cppworker-gpu-bundled-agent", CppWorkerHost: "cppworker-gpu",
+			CppWorkerPort: 18092, HasAgent: true, AgentPort: 18032,
+		}}
+	}
+	var gotHost string
+	var gotPort int
+	thermalWorkerCall = func(ctx context.Context, backendID, host string, port int, token, method, path string, body []byte) (int, []byte, error) {
+		gotHost, gotPort = host, port
+		return http.StatusOK, []byte(`{"channels":[]}`), nil
+	}
+	s := &Server{}
+	rec := httptest.NewRecorder()
+	s.handleThermalHostsR774p(rec, httptest.NewRequest(http.MethodGet, "/api/v1/thermal/hosts", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %d (%s)", rec.Code, rec.Body.String())
+	}
+	if gotHost != "cppworker-gpu" || gotPort != 18092 {
+		t.Fatalf("thermal ушёл на %s:%d, ожидалось cppworker-gpu:18092", gotHost, gotPort)
+	}
+	var out map[string]interface{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	first := out["hosts"].([]interface{})[0].(map[string]interface{})
+	if first["cppWorkerHost"] != "cppworker-gpu" {
+		t.Fatalf("в диагностике нет cppWorkerHost: %v", first)
+	}
+
+	gotHost = ""
+	rec = httptest.NewRecorder()
+	s.handleThermalHostActionR774p(rec, httptest.NewRequest(http.MethodPost, "/api/v1/thermal/hosts/gpu:GPU-aaaa/apply", strings.NewReader(`{"duty":55}`)))
+	if rec.Code != http.StatusOK || gotHost != "cppworker-gpu" {
+		t.Fatalf("apply ушёл на %q / HTTP %d (%s)", gotHost, rec.Code, rec.Body.String())
+	}
+}
+
 // TestR774p_UnknownHostAndNoAgent — понятные отказы вместо «тишины».
 func TestR774p_UnknownHostAndNoAgent(t *testing.T) {
 	oldGroups := thermalHostGroupsR774p

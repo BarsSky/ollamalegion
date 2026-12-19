@@ -1,9 +1,10 @@
-# Future plan: thermal-hosts module rework (OUTSIDE the current goal)
+# Future plan: thermal-hosts module rework (verification)
 
-Status: **future development backlog**. Not part of the active goal
-`goal-49292509-bffe-4fc1-a29a-34f1680a764c`; the only current-goal item is the
-visual grouping fix in the WebUI (see `2026-12-17-r909-followup-closeout.md`,
-section 8).
+Status: **future development backlog; local verification/check plan added
+2026-12-19**. Not part of the old goal
+`goal-49292509-bffe-4fc1-a29a-34f1680a764c`; physical fan apply/restore remains
+Linux-hardware acceptance. The new consolidated plan is
+[2026-12-19-local-closeout-backlog.ru.md](2026-12-19-local-closeout-backlog.ru.md).
 
 ## Why the module is on the back burner
 
@@ -58,9 +59,36 @@ The «Обдув по хостам» card currently has no operational use:
    - Browser smoke: one host card, correct target, no false merging.
    - Migration/rollback notes for existing deployments.
 
+## Проверка на локальном стенде (2026-12-19)
+
+Факты, снятые с текущего стенда (Windows + Docker Desktop/WSL2, RTX 3070):
+
+- `GET /api/v1/thermal/hosts` вернул GPU-группу с подписью `imageworker`;
+  запрос статуса пошёл на `http://imageworker:18092/api/v1/cppworker/thermal/status`
+  и получил `connection refused`. Это ложная цель: фактический cppworker-хост
+  группы — `cppworker-gpu`, а не короткая подпись `imageworker`.
+- В ответе видны отдельные карточки `imageworker`, `mediaworker`, `trainer`;
+  физическая идентичность Docker-хоста не сведена.
+- В контейнере `ol-stack-cppworker-gpu` `/sys/class/hwmon` пуст, `/dev/ipmi*`
+  отсутствует; `LB_THERMAL_AGENT_TOKEN` не задан (`controlLocked=true`).
+- На Windows-хосте `nvidia-smi` показывает `fan.speed`, но hwmon/IPMI внутри
+  контейнера к вентиляторам доступа не даёт.
+
+Вывод по выполнимости:
+
+- **Можно:** исправить выбор цели (worker host + port), ввести `hostId`,
+  показывать точную диагностику и честный «каналов нет»; это проверяется
+  локально.
+- **Можно на Linux с железом:** hwmon (`/sys/class/hwmon` rw) или
+  IPMI/BMC (`/dev/ipmi0` + `ipmitool`), с проверкой apply/restore и возвратом
+  автоматики.
+- **Нельзя на этом стенде:** физически менять обороты; текущий `fanctl` также
+  не управляет вентилятором NVIDIA через NVML.
+
 ## Not in the current goal
 
-The current goal only includes the visual correction: local service-name
+The old current goal only included the visual correction: local service-name
 groups are merged into one «Локальный хост» card so the operator does not see
 one card per worker. No thermal control, collector or identity-contract rework
-is part of that change.
+is part of that change. Physical fan control remains a Linux-hardware
+acceptance item.

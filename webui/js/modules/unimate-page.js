@@ -525,6 +525,83 @@
         if (beforeAsset !== state.selectedAsset) saveUnimateSelections();
     }
 
+    // syncKeyedCards — keyed по data-атрибуту обновление списка карточек.
+    // Узлы неизменённых сущностей не пересоздаются; меняется только HTML
+    // изменившейся карточки, порядок поддерживается insertBefore.
+    function syncKeyedCards(container, items, keyOf, htmlOf, className, dataAttr) {
+        var old = {};
+        var i;
+        for (i = container.children.length - 1; i >= 0; i--) {
+            var ch = container.children[i];
+            var k = (ch && typeof ch.getAttribute === 'function') ? (ch.getAttribute(dataAttr) || '') : '';
+            if (k) old[k] = ch;
+            else if (ch && ch.parentNode === container) container.removeChild(ch);
+        }
+        for (i = 0; i < items.length; i++) {
+            var item = items[i] || {};
+            var key = String(keyOf(item) || '');
+            if (!key) key = 'idx:' + i;
+            var node = old[key];
+            if (!node) {
+                node = document.createElement('div');
+                node.className = className;
+                if (typeof node.setAttribute === 'function') node.setAttribute(dataAttr, key);
+            }
+            var html = htmlOf(item);
+            var active = (typeof document !== 'undefined') ? document.activeElement : null;
+            var focusedInside = !!(active && active !== node && typeof node.contains === 'function' && node.contains(active));
+            if (!focusedInside && node.__unimateKeyedHtml !== html) {
+                node.innerHTML = html;
+                node.__unimateKeyedHtml = html;
+            }
+            if (container.children[i] !== node) container.insertBefore(node, container.children[i] || null);
+            delete old[key];
+        }
+        Object.keys(old).forEach(function (k) {
+            var n = old[k];
+            if (n && n.parentNode === container) container.removeChild(n);
+        });
+    }
+
+    function assetCardHtml(a) {
+        var status = String(a.status || '');
+        var label = t('unimate.asset.status.' + status, ASSET_STATUS_FALLBACK[status] || status || '?');
+        var preview = '';
+        if (a.files && a.files.preview) {
+            preview = '<img class="unimate-asset-preview" src="' + escapeHTML(assetFileUrl(a.id, a.files.preview)) +
+                '" alt="' + escapeHTML(t('unimate.asset.previewAlt', 'Превью рига')) + '">';
+        } else {
+            preview = '<div class="unimate-asset-preview-placeholder">' + escapeHTML(t('unimate.asset.noPreview', 'Превью появится после разметки')) + '</div>';
+        }
+        var meta = '<div class="unimate-asset-meta">' +
+            '<span class="' + statusClass(status) + '">' + escapeHTML(label) + '</span>' +
+            '<span>' + escapeHTML(String(a.format || '')) + '</span>' +
+            '<span>' + escapeHTML(t('unimate.asset.joints', 'суставов: {n}', { n: Number(a.joints || 0) })) + '</span>' +
+            (a.facePair ? '<span>' + escapeHTML(t('unimate.asset.facePair', 'facing: {pair}', { pair: a.facePair })) + '</span>' : '') +
+            (a.bytes ? '<span>' + escapeHTML(formatBytes(a.bytes)) + '</span>' : '') +
+            '</div>';
+        var warn = Number(a.joints || 0) > 70
+            ? '<div class="unimate-warning">' + escapeHTML(t('unimate.asset.jointWarning', 'UniMate обучен на <=70 суставах; упростите риг')) + '</div>'
+            : '';
+        var err = a.error
+            ? '<div class="unimate-error">' + escapeHTML((a.error.code ? a.error.code + ': ' : '') + (a.error.message || '')) + '</div>'
+            : '';
+        var busy = !!state.busyAssets[a.id] || status === 'preprocessing';
+        var preLabel = busy
+            ? t('unimate.asset.preprocessing', 'Разметка...')
+            : t('unimate.asset.preprocess', 'Разметить');
+        var actions = '<div class="unimate-asset-actions">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-unimate-action="preprocess" data-asset-id="' +
+            escapeHTML(a.id) + '"' + (busy ? ' disabled' : '') + '>' + escapeHTML(preLabel) + '</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" data-unimate-action="delete" data-asset-id="' +
+            escapeHTML(a.id) + '"' + (status === 'preprocessing' ? ' disabled' : '') + '>' +
+            escapeHTML(t('unimate.asset.delete', 'Удалить')) + '</button></div>';
+        return preview +
+            '<div class="unimate-asset-head"><strong>' + escapeHTML(a.name || a.id) +
+            '</strong><span class="unimate-mono">' + escapeHTML(a.id) + '</span></div>' +
+            meta + warn + err + actions;
+    }
+
     function renderAssets(assets) {
         var box = byId('unimateAssets');
         if (!box) return;
@@ -532,44 +609,22 @@
             box.innerHTML = '<div class="unimate-empty">' + escapeHTML(t('unimate.asset.empty', 'Ригов пока нет. Загрузите GLB, glTF или FBX.')) + '</div>';
             return;
         }
-        box.innerHTML = '<div class="unimate-asset-list">' + assets.map(function (a) {
-            var status = String(a.status || '');
-            var label = t('unimate.asset.status.' + status, ASSET_STATUS_FALLBACK[status] || status || '?');
-            var preview = '';
-            if (a.files && a.files.preview) {
-                preview = '<img class="unimate-asset-preview" src="' + escapeHTML(assetFileUrl(a.id, a.files.preview)) +
-                    '" alt="' + escapeHTML(t('unimate.asset.previewAlt', 'Превью рига')) + '">';
-            } else {
-                preview = '<div class="unimate-asset-preview-placeholder">' + escapeHTML(t('unimate.asset.noPreview', 'Превью появится после разметки')) + '</div>';
-            }
-            var meta = '<div class="unimate-asset-meta">' +
-                '<span class="' + statusClass(status) + '">' + escapeHTML(label) + '</span>' +
-                '<span>' + escapeHTML(String(a.format || '')) + '</span>' +
-                '<span>' + escapeHTML(t('unimate.asset.joints', 'суставов: {n}', { n: Number(a.joints || 0) })) + '</span>' +
-                (a.facePair ? '<span>' + escapeHTML(t('unimate.asset.facePair', 'facing: {pair}', { pair: a.facePair })) + '</span>' : '') +
-                (a.bytes ? '<span>' + escapeHTML(formatBytes(a.bytes)) + '</span>' : '') +
-                '</div>';
-            var warn = Number(a.joints || 0) > 70
-                ? '<div class="unimate-warning">' + escapeHTML(t('unimate.asset.jointWarning', 'UniMate обучен на <=70 суставах; упростите риг')) + '</div>'
-                : '';
-            var err = a.error
-                ? '<div class="unimate-error">' + escapeHTML((a.error.code ? a.error.code + ': ' : '') + (a.error.message || '')) + '</div>'
-                : '';
-            var busy = !!state.busyAssets[a.id] || status === 'preprocessing';
-            var preLabel = busy
-                ? t('unimate.asset.preprocessing', 'Разметка...')
-                : t('unimate.asset.preprocess', 'Разметить');
-            var actions = '<div class="unimate-asset-actions">' +
-                '<button type="button" class="btn btn-primary btn-sm" data-unimate-action="preprocess" data-asset-id="' +
-                escapeHTML(a.id) + '"' + (busy ? ' disabled' : '') + '>' + escapeHTML(preLabel) + '</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-unimate-action="delete" data-asset-id="' +
-                escapeHTML(a.id) + '"' + (status === 'preprocessing' ? ' disabled' : '') + '>' +
-                escapeHTML(t('unimate.asset.delete', 'Удалить')) + '</button></div>';
-            return '<div class="unimate-asset-card">' + preview +
-                '<div class="unimate-asset-head"><strong>' + escapeHTML(a.name || a.id) +
-                '</strong><span class="unimate-mono">' + escapeHTML(a.id) + '</span></div>' +
-                meta + warn + err + actions + '</div>';
-        }).join('') + '</div>';
+        var list = null;
+        for (var i = 0; i < box.children.length; i++) {
+            var cls = String((box.children[i] && box.children[i].className) || '');
+            if ((' ' + cls + ' ').indexOf(' unimate-asset-list ') !== -1) { list = box.children[i]; break; }
+        }
+        if (!list) {
+            box.innerHTML = '';
+            list = document.createElement('div');
+            list.className = 'unimate-asset-list';
+            box.appendChild(list);
+        }
+        for (i = box.children.length - 1; i >= 0; i--) {
+            if (box.children[i] !== list) box.removeChild(box.children[i]);
+        }
+        syncKeyedCards(list, assets, function (a) { return String((a && a.id) || ''); }, assetCardHtml,
+            'unimate-asset-card', 'data-asset-id');
     }
 
     function artifactLabel(a) {
@@ -580,6 +635,53 @@
         return String((a && a.name) || f);
     }
 
+    function jobCardHtml(j) {
+        var status = String(j.status || '');
+        var statusText = t('unimate.job.status.' + status, JOB_STATUS_FALLBACK[status] || status || '?');
+        var progress = Math.max(0, Math.min(100, Number(j.progress || 0)));
+        var stage = String(j.stage || '');
+        var stageText = stage ? t('unimate.stage.' + stage, stage) : '';
+        var arts = (j.artifacts || []).map(function (a) {
+            var name = String((a && a.name) || '');
+            if (!name) return '';
+            return '<a class="unimate-artifact-link" href="' + escapeHTML(artifactUrl(j.id, name)) +
+                '" download>' + escapeHTML(artifactLabel(a)) + ' <span class="unimate-small-muted">(' +
+                escapeHTML(formatBytes(a && a.bytes)) + ')</span></a>';
+        }).join('');
+        var png = null;
+        (j.artifacts || []).forEach(function (a) { if (!png && a && a.format === 'png') png = a; });
+        var preview = png ? '<img class="unimate-artifact-preview" loading="lazy" src="' +
+            escapeHTML(artifactUrl(j.id, png.name)) + '" alt="' + escapeHTML(t('unimate.artifact.previewAlt', 'Превью анимации')) + '">' : '';
+        var err = j.error
+            ? '<div class="unimate-error">' + escapeHTML((j.error.code ? j.error.code + ': ' : '') + (j.error.message || '')) + '</div>'
+            : '';
+        var cancel = isActiveStatus(status)
+            ? '<button type="button" class="btn btn-secondary btn-sm" data-unimate-action="cancel-job" data-job-id="' +
+              escapeHTML(j.id) + '">' + escapeHTML(t('unimate.job.cancel', 'Отменить')) + '</button>'
+            : '';
+        var promptText = String(j.prompt || '');
+        if (promptText.length > 160) promptText = promptText.slice(0, 157) + '...';
+        var modelText = [j.engine, j.model].filter(Boolean).join(' / ');
+        var duration = j.durationMs != null ? formatDurationMs(j.durationMs) : '';
+        return '<div class="unimate-job-head"><strong class="unimate-mono">' + escapeHTML(String(j.id || '').slice(-12)) +
+            '</strong><span class="' + statusClass(status) + '">' + escapeHTML(statusText) + '</span>' +
+            (stageText ? '<span class="unimate-small-muted">' + escapeHTML(stageText) + '</span>' : '') +
+            (duration ? '<span class="unimate-small-muted">' + escapeHTML(duration) + '</span>' : '') + '</div>' +
+            '<div class="unimate-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
+            progress + '"><div class="unimate-progress-bar" style="width:' + progress + '%"></div></div>' +
+            '<div class="unimate-job-meta">' +
+            '<span>' + escapeHTML(t('unimate.job.asset', 'риг: {name}', { name: j.assetName || j.assetId || '-' })) + '</span>' +
+            '<span>' + escapeHTML(t('unimate.job.model', 'модель: {name}', { name: modelText || '-' })) + '</span>' +
+            '<span>' + escapeHTML(t('unimate.job.progress', 'завершено: {n}%', { n: progress })) + '</span>' +
+            '</div>' +
+            '<div class="unimate-job-prompt"><span class="unimate-job-prompt-label">' +
+            escapeHTML(t('unimate.job.prompt', 'Промпт:')) + '</span>' + escapeHTML(promptText) + '</div>' +
+            err +
+            (arts || preview ? '<div class="unimate-job-artifacts"><span class="unimate-small-muted">' +
+                escapeHTML(t('unimate.job.artifacts', 'Артефакты')) + ':</span>' + preview + arts + '</div>' : '') +
+            (cancel ? '<div class="unimate-job-actions">' + cancel + '</div>' : '');
+    }
+
     function renderJobs(jobs) {
         var box = byId('unimateJobs');
         if (!box) return;
@@ -588,54 +690,8 @@
                 '<div class="form-hint">' + escapeHTML(t('unimate.jobs.emptyHint', 'Загрузите и разметьте риг, затем запустите генерацию.')) + '</div></div>';
             return;
         }
-        box.innerHTML = jobs.map(function (j) {
-            var status = String(j.status || '');
-            var statusText = t('unimate.job.status.' + status, JOB_STATUS_FALLBACK[status] || status || '?');
-            var progress = Math.max(0, Math.min(100, Number(j.progress || 0)));
-            var stage = String(j.stage || '');
-            var stageText = stage ? t('unimate.stage.' + stage, stage) : '';
-            var arts = (j.artifacts || []).map(function (a) {
-                var name = String((a && a.name) || '');
-                if (!name) return '';
-                return '<a class="unimate-artifact-link" href="' + escapeHTML(artifactUrl(j.id, name)) +
-                    '" download>' + escapeHTML(artifactLabel(a)) + ' <span class="unimate-small-muted">(' +
-                    escapeHTML(formatBytes(a && a.bytes)) + ')</span></a>';
-            }).join('');
-            var png = null;
-            (j.artifacts || []).forEach(function (a) { if (!png && a && a.format === 'png') png = a; });
-            var preview = png ? '<img class="unimate-artifact-preview" loading="lazy" src="' +
-                escapeHTML(artifactUrl(j.id, png.name)) + '" alt="' + escapeHTML(t('unimate.artifact.previewAlt', 'Превью анимации')) + '">' : '';
-            var err = j.error
-                ? '<div class="unimate-error">' + escapeHTML((j.error.code ? j.error.code + ': ' : '') + (j.error.message || '')) + '</div>'
-                : '';
-            var cancel = isActiveStatus(status)
-                ? '<button type="button" class="btn btn-secondary btn-sm" data-unimate-action="cancel-job" data-job-id="' +
-                  escapeHTML(j.id) + '">' + escapeHTML(t('unimate.job.cancel', 'Отменить')) + '</button>'
-                : '';
-            var promptText = String(j.prompt || '');
-            if (promptText.length > 160) promptText = promptText.slice(0, 157) + '...';
-            var modelText = [j.engine, j.model].filter(Boolean).join(' / ');
-            var duration = j.durationMs != null ? formatDurationMs(j.durationMs) : '';
-            return '<div class="unimate-job">' +
-                '<div class="unimate-job-head"><strong class="unimate-mono">' + escapeHTML(String(j.id || '').slice(-12)) +
-                '</strong><span class="' + statusClass(status) + '">' + escapeHTML(statusText) + '</span>' +
-                (stageText ? '<span class="unimate-small-muted">' + escapeHTML(stageText) + '</span>' : '') +
-                (duration ? '<span class="unimate-small-muted">' + escapeHTML(duration) + '</span>' : '') + '</div>' +
-                '<div class="unimate-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
-                progress + '"><div class="unimate-progress-bar" style="width:' + progress + '%"></div></div>' +
-                '<div class="unimate-job-meta">' +
-                '<span>' + escapeHTML(t('unimate.job.asset', 'риг: {name}', { name: j.assetName || j.assetId || '-' })) + '</span>' +
-                '<span>' + escapeHTML(t('unimate.job.model', 'модель: {name}', { name: modelText || '-' })) + '</span>' +
-                '<span>' + escapeHTML(t('unimate.job.progress', 'завершено: {n}%', { n: progress })) + '</span>' +
-                '</div>' +
-                '<div class="unimate-job-prompt"><span class="unimate-job-prompt-label">' +
-                escapeHTML(t('unimate.job.prompt', 'Промпт:')) + '</span>' + escapeHTML(promptText) + '</div>' +
-                err +
-                (arts || preview ? '<div class="unimate-job-artifacts"><span class="unimate-small-muted">' +
-                    escapeHTML(t('unimate.job.artifacts', 'Артефакты')) + ':</span>' + preview + arts + '</div>' : '') +
-                (cancel ? '<div class="unimate-job-actions">' + cancel + '</div>' : '') +
-                '</div>';
-        }).join('');
+        syncKeyedCards(box, jobs, function (j) { return String((j && j.id) || ''); }, jobCardHtml,
+            'unimate-job', 'data-job-id');
     }
 
     // ------------------------------------------------------------------

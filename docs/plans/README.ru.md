@@ -20,6 +20,7 @@
 | - | Session F — WebUI: UI/UX quick wins (Q3 W3-4 post-final) | - | [EN](archive/2026-q3-session-f-quick-wins.md) |
 | - | OllamaLegion — Roadmap Q3 2026 (после B8) | - | [EN](archive/2026-q3-roadmap.md) |
 | - | Production-Ready план (Sessions G+): rpc_coordinator + virtual_router + real ggml + CI/CD | - | [EN](2026-q3-production-ready-plan.md) |
+| 2026-12-19 | R911+: локальный closeout остатков, проверка обдува и UniMate | [RU](2026-12-19-local-closeout-backlog.ru.md) | - |
 | 2026-12-18 | R910: параметры моделей, владение чатами и ёмкость — поставка и локальный closeout | [RU](2026-12-18-r910-model-policy.md) | - |
 | 2026-12-16 | ТЗ: сервис анимации UniMate — unimateworker + unimate-engine + страница «Анимация» в WebUI | [RU](2026-12-16-unimate-animation-service.ru.md) | - |
 | 2026-12-16 | R906: VRAM-first приоритет памяти, локальная RAM перед донорской, фиксация GPU-слоёв и контракт компенсирования | [RU](2026-12-16-vram-first-tiered-allocation.ru.md) | - |

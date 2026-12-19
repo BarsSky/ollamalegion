@@ -89,10 +89,27 @@ type thermalHostGroup struct {
 	Host          string          `json:"host"`
 	HostLabel     string          `json:"hostLabel"`
 	CppWorkerID   string          `json:"cppWorkerId,omitempty"`
+	CppWorkerHost string          `json:"cppWorkerHost,omitempty"`
 	CppWorkerPort int             `json:"cppWorkerPort,omitempty"`
 	Backends      []types.Backend `json:"backends"`
 	AgentPort     int             `json:"agentPort"`
 	HasAgent      bool            `json:"hasAgent"`
+}
+
+// thermalWorkerTargetHost — адрес cppworker для thermal-вызова.
+//
+// HostLabel — только подпись группы (самый короткий адрес воркера, например
+// imageworker на общей GPU-машине). Ходить по ней к cppworker нельзя: это может
+// быть соседний сервис без cppworker-порта. Фактический адрес исполнителя —
+// Host выбранного llama_cpp-бэкенда (CppWorkerHost).
+func thermalWorkerTargetHost(g thermalHostGroup) string {
+	if h := strings.TrimSpace(g.CppWorkerHost); h != "" {
+		return h
+	}
+	if h := strings.TrimSpace(g.HostLabel); h != "" {
+		return h
+	}
+	return strings.TrimSpace(g.Host)
 }
 
 // groupThermalHostsR774p — чистая группировка бэкендов по адресу хоста.
@@ -117,6 +134,7 @@ func groupThermalHostsR774p(backends []types.Backend) []thermalHostGroup {
 		// GPU-хосте и уже принимает админ-токен). Берём первый llama_cpp.
 		if g.CppWorkerPort == 0 && strings.EqualFold(string(b.Type), "llama_cpp") && b.CppWorkerPort > 0 {
 			g.CppWorkerID = b.ID
+			g.CppWorkerHost = strings.TrimSpace(b.Host)
 			g.CppWorkerPort = b.CppWorkerPort
 		}
 	}
@@ -220,6 +238,7 @@ func groupThermalHostsPhysicalR775(backends []types.Backend, metrics []types.Bac
 		// GPU-хосте и уже принимает админ-токен). Берём первый llama_cpp.
 		if g.CppWorkerPort == 0 && strings.EqualFold(string(b.Type), "llama_cpp") && b.CppWorkerPort > 0 {
 			g.CppWorkerID = b.ID
+			g.CppWorkerHost = strings.TrimSpace(b.Host)
 			g.CppWorkerPort = b.CppWorkerPort
 		}
 		if labels[root] == "" || len(strings.TrimSpace(b.Host)) < len(labels[root]) {
@@ -265,12 +284,14 @@ func (s *Server) handleThermalHostsR774p(w http.ResponseWriter, r *http.Request)
 			"hasAgent":      g.HasAgent,
 			"agentPort":     g.AgentPort,
 			"cppWorkerPort": g.CppWorkerPort,
+			"cppWorkerId":   g.CppWorkerID,
+			"cppWorkerHost": g.CppWorkerHost,
 		}
 		// R775b: статус берём у cppworker (основной путь), агент — резерв.
 		switch {
 		case g.CppWorkerPort > 0:
 			ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
-			code, body, err := thermalWorkerCall(ctx, g.CppWorkerID, g.HostLabel, g.CppWorkerPort, s.cppWorkerAPIToken(g.CppWorkerID), http.MethodGet, "/api/v1/cppworker/thermal/status", nil)
+			code, body, err := thermalWorkerCall(ctx, g.CppWorkerID, thermalWorkerTargetHost(g), g.CppWorkerPort, s.cppWorkerAPIToken(g.CppWorkerID), http.MethodGet, "/api/v1/cppworker/thermal/status", nil)
 			cancel()
 			switch {
 			case err != nil:
@@ -364,13 +385,26 @@ func (s *Server) handleThermalHostActionR774p(w http.ResponseWriter, r *http.Req
 	var code int
 	var out []byte
 	var err error
-	if group.CppWorkerPort > 0 {
-		code, out, err = thermalWorkerCall(ctx, group.CppWorkerID, group.HostLabel, group.CppWorkerPort, s.cppWorkerAPIToken(group.CppWorkerID), method, path, body)
+	targetHost := group.Host
+	targetPort := group.AgentPort
+	usingWorker := group.CppWorkerPort > 0
+	if usingWorker {
+		targetHost = thermalWorkerTargetHost(*group)
+		targetPort = group.CppWorkerPort
+		code, out, err = thermalWorkerCall(ctx, group.CppWorkerID, targetHost, targetPort, s.cppWorkerAPIToken(group.CppWorkerID), method, path, body)
 	} else {
-		code, out, err = thermalAgentCall(ctx, group.Host, group.AgentPort, method, path, body)
+		code, out, err = thermalAgentCall(ctx, targetHost, targetPort, method, path, body)
 	}
 	if err != nil {
-		s.writeJSON(w, http.StatusBadGateway, map[string]string{"error": "agent unreachable: " + err.Error(), "host": host})
+		targetKind := "agent"
+		if usingWorker {
+			targetKind = "cppworker"
+		}
+		s.writeJSON(w, http.StatusBadGateway, map[string]string{
+			"error": targetKind + " unreachable: " + err.Error(),
+			"host":  host,
+			"target": targetHost + ":" + strconv.Itoa(targetPort),
+		})
 		return
 	}
 	if code == 0 {

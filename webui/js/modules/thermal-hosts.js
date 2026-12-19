@@ -140,6 +140,7 @@
                 hasAgent: !!h.hasAgent,
                 agentPort: h.agentPort || 0,
                 agentError: String(h.agentError || ''),
+                hint: String(th.hint || ''),
                 locked: !!th.controlLocked,
                 controllable: th.controllable || 0,
                 maxTemp: temps.length ? Math.max.apply(null, temps) : 0,
@@ -304,12 +305,16 @@
                 (r.maxTemp >= 85 ? 'background:rgba(217,83,79,.18);color:var(--danger,#d9534f);border:1px solid rgba(217,83,79,.5);'
                                  : 'background:rgba(92,184,92,.14);color:var(--success,#5cb85c);border:1px solid rgba(92,184,92,.4);') +
                 '">' + r.maxTemp + ' °C</span>' : '';
-            var status = !r.hasAgent
+            var hasExecutor = r.hasAgent || r.cppWorkerPort > 0;
+            var status = !hasExecutor
                 ? t('thermal.no_agent', 'воркер на хосте не отдаёт обдув (нет cppworker)')
                 : (r.agentError
                     ? t('thermal.agent_error', 'ошибка: ') + r.agentError
-                    : t('thermal.channels', 'каналов: ') + r.channels.length + ' · ' + t('thermal.controllable', 'управляемых: ') + r.controllable +
-                      (r.locked ? ' · ' + t('thermal.locked', 'управление заперто токеном') : ''));
+                    : (!r.channels.length
+                        ? t('thermal.no_channels', 'каналы обдува не найдены (нужен доступ к hwmon/IPMI)')
+                        : t('thermal.channels', 'каналов: ') + r.channels.length + ' · ' + t('thermal.controllable', 'управляемых: ') + r.controllable +
+                          (r.locked ? ' · ' + t('thermal.locked', 'управление заперто токеном') : '')));
+            var canOpen = hasExecutor && !r.agentError && !r.locked && r.channels.length > 0;
             return '<div class="card" data-host="' + escape(r.host) + '"' +
                 (r.localGroup ? ' data-thermal-local="1"' : '') +
                 ' style="margin-bottom:10px;">' +
@@ -317,7 +322,7 @@
                 '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
                 '<h3 style="margin:0;font-size:var(--font-size-md);"><i class="fas fa-server section-icon-i"></i> ' + escape(r.hostLabel || r.host) + '</h3>' +
                 tempBadge + '</div>' +
-                '<button type="button" class="btn btn-secondary" data-thermal-open="' + escape(r.host) + '"' + (r.hasAgent ? '' : ' disabled') + '>' +
+                '<button type="button" class="btn btn-secondary" data-thermal-open="' + escape(r.host) + '"' + (canOpen ? '' : ' disabled') + '>' +
                 escape(t('thermal.open', 'Обдув')) + '</button></div>' +
                 '<div class="card-body" style="padding-top:8px;">' +
                 '<div style="margin-bottom:6px;display:flex;flex-wrap:wrap;gap:4px;">' + chips + '</div>' +

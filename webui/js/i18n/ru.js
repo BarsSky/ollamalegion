@@ -1241,6 +1241,7 @@ window.I18N_RU = {
   "thermal.open": "Обдув",
   "thermal.no_hosts": "Хосты не найдены (бэкенды не зарегистрированы)",
   "thermal.no_agent": "воркер на хосте не отдаёт обдув (нет cppworker)",
+  "thermal.no_channels": "каналы обдува не найдены (нужен доступ к hwmon/IPMI)",
   "thermal.agent_error": "ошибка: ",
   "thermal.channels": "каналов: ",
   "thermal.controllable": "управляемых: ",

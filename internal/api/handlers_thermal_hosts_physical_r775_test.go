@@ -14,7 +14,7 @@ import (
 // (одна карта) обязаны попасть в ОДНУ карточку, хотя Host у них разный.
 func TestR775_SharedGPUMeansSameHost(t *testing.T) {
 	backends := []types.Backend{
-		{ID: "cppworker-gpu-bundled-agent", Host: "cppworker-gpu-bundled-agent", HasAgent: true, AgentPort: 18032},
+		{ID: "cppworker-gpu-bundled-agent", Host: "cppworker-gpu", Type: "llama_cpp", CppWorkerPort: 18092, HasAgent: true, AgentPort: 18032},
 		{ID: "imageworker", Host: "imageworker", AgentPort: 18033},
 	}
 	metrics := []types.BackendMetrics{
@@ -33,6 +33,9 @@ func TestR775_SharedGPUMeansSameHost(t *testing.T) {
 	}
 	if groups[0].HostLabel != "imageworker" {
 		t.Fatalf("подпись — самый короткий адрес группы, получено %q", groups[0].HostLabel)
+	}
+	if groups[0].CppWorkerHost != "cppworker-gpu" {
+		t.Fatalf("цель cppworker — фактический Host бэкенда, получено %q", groups[0].CppWorkerHost)
 	}
 }
 

@@ -68,13 +68,18 @@ global.GgufApi = {
 // Минимальный DOM: только то, что нужно collectModelParams.
 function makeDom(fields) {
     const bySelector = {};
+    const previewSlot = { innerHTML: '' };
     const root = {
         querySelectorAll: function (sel) {
             if (sel === '.gguf-mp-field') return fields;
             return [];
         },
         getAttribute: function () { return null; },
-        querySelector: function () { return null; },
+        querySelector: function (sel) {
+            if (sel === '.gguf-mp-preview-slot') return previewSlot;
+            return null;
+        },
+        _previewSlot: previewSlot,
         classList: { add: function () {}, remove: function () {} },
         innerHTML: '',
     };
@@ -146,6 +151,25 @@ check('пустое поле НЕ попало (сохраняется насл�
     collected && !('numGpuLayers' in collected) && !('kvCacheType' in collected));
 check('явный выбор уходит, «наследуется» — нет',
     collected && collected.flashAttn === true && !('enableReasoning' in collected));
+
+// R932: перед применением показывается сводка с резолвнутыми значениями и
+// подтверждением; в сводку попадают значения load-defaults для пустых полей.
+global.GgufModule.state.loadDefaults = {
+    effective: { contextLength: 4096, numGpuLayers: 20, parallel: 2 },
+    source: { contextLength: 'cppworker-env', numGpuLayers: 'defaultProfile', parallel: 'defaultProfile' },
+};
+global.GgufModule.state.activeQueries = { 'gemma-4-E4B-it-Q4_K_M': 1 };
+const previewRoot = makeDom([
+    { type: 'number', value: '16384', getAttribute: function (k) { return k === 'data-field' ? 'contextLength' : (k === 'data-type' ? 'int' : null); } },
+    { type: 'number', value: '', getAttribute: function (k) { return k === 'data-field' ? 'numGpuLayers' : (k === 'data-type' ? 'int' : null); } },
+]);
+const previewed = M.previewModelParams('gemma-4-E4B-it-Q4_K_M');
+const previewHtml = previewRoot._previewSlot.innerHTML;
+check('R932: previewModelParams показывает сводку, а не сразу применяет',
+    previewed === true && previewHtml.indexOf('data-gguf-mp-preview') !== -1 &&
+    previewHtml.indexOf('data-model-params-confirm="gemma-4-E4B-it-Q4_K_M"') !== -1);
+check('R932: в сводку попали и значение формы, и унаследованное значение',
+    previewHtml.indexOf('16384') !== -1 && previewHtml.indexOf('20') !== -1);
 
 // ── 3. Применение идёт документированным путём ──────────────────────────────
 let applyWithProgressCalled = null;

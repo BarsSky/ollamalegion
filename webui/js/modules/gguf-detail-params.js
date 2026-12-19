@@ -360,6 +360,7 @@
                     Utils.escapeHtml(_('gguf.mp_advanced', 'Дополнительно: per-tensor override для MoE-моделей')) + '</td></tr>' +
                 rowsHtml(advSpecs, false) + '</tbody></table>' +
             '</div>' +
+            '<div class="gguf-mp-preview-slot" data-mp-block="preview"></div>' +
             '<div class="gguf-mp-actions" data-mp-block="actions">' +
                 '<button class="btn btn-primary btn-sm gguf-mp-apply" data-admin-only data-model-params-apply="' + Utils.escapeHtml(safeName) + '">' +
                     '<i class="fas fa-rotate"></i> ' + Utils.escapeHtml(_('gguf.mp_apply', 'Применить и перезагрузить')) +
@@ -805,6 +806,96 @@
         return out;
     }
 
+    // R932: сводка «что именно уйдёт в llama.cpp» перед применением.
+    // Берём ТЕКУЩИЕ значения формы, а пустые поля резолвим через загруженные
+    // load-defaults: иначе оператор снова гадает, какое значение унаследуется.
+    function activeQueryCountR932() {
+        var aq = (state && state.activeQueries) || {};
+        return Object.keys(aq).reduce(function (sum, k) {
+            return sum + (Number(aq[k]) || 0);
+        }, 0);
+    }
+
+    function applyPreviewSourceLabelR932(src) {
+        if (src === 'defaultProfile') return _('settings.load_defaults.source_default', 'настройки по умолчанию');
+        if (src === 'cppworker-env') return _('settings.load_defaults.source_env', 'env контейнера');
+        return _('gguf.mp_src_unknown', '—');
+    }
+
+    function applyPreviewDataR932(body) {
+        var defaults = (state && state.loadDefaults) || {};
+        var effective = defaults.effective || {};
+        var sources = defaults.source || {};
+        var rows = [];
+        var envOverrides = 0;
+        MODEL_PARAM_SPECS.forEach(function (spec) {
+            var hasBody = Object.prototype.hasOwnProperty.call(body, spec.field) &&
+                body[spec.field] !== undefined && body[spec.field] !== null && body[spec.field] !== '';
+            var value = null;
+            var sourceLabel = '';
+            if (hasBody) {
+                value = body[spec.field];
+                sourceLabel = PARAM_SOURCE_LABELS.profile || _('gguf.mp_src_profile', 'профиль');
+                if (spec.defaultKey && sources[spec.defaultKey] === 'cppworker-env') envOverrides++;
+            } else if (spec.defaultKey && effective[spec.defaultKey] !== undefined &&
+                effective[spec.defaultKey] !== null && effective[spec.defaultKey] !== '') {
+                value = effective[spec.defaultKey];
+                sourceLabel = applyPreviewSourceLabelR932(sources[spec.defaultKey] || '');
+            } else {
+                return;
+            }
+            rows.push({
+                label: _(spec.label, spec.field),
+                value: formatParamValue(spec, value) || String(value),
+                source: sourceLabel
+            });
+        });
+        return { rows: rows, envOverrides: envOverrides };
+    }
+
+    function applyPreviewHtmlR932(modelName, body) {
+        var data = applyPreviewDataR932(body || {});
+        var active = activeQueryCountR932();
+        var hints = _('gguf.mp_apply_preview_hint', { active: String(active) });
+        if (data.envOverrides > 0) {
+            hints += ' ' + _('gguf.mp_apply_preview_env', { count: String(data.envOverrides) });
+        }
+        var rowsHtml = data.rows.length ? data.rows.map(function (r) {
+            return '<tr><td>' + Utils.escapeHtml(r.label) + '</td><td>' +
+                Utils.escapeHtml(r.value) + '</td><td>' + Utils.escapeHtml(r.source) + '</td></tr>';
+        }).join('') : '<tr><td colspan="3">' +
+            Utils.escapeHtml(_('gguf.mp_apply_preview_empty', 'Значений для применения нет')) + '</td></tr>';
+        return '<div class="gguf-mp-apply-preview" data-gguf-mp-preview="' + Utils.escapeHtml(modelName) + '">' +
+            '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_apply_preview_title', 'Перед применением')) + '</div>' +
+            '<table class="gguf-mp-table"><thead><tr>' +
+                '<th>' + Utils.escapeHtml(_('gguf.mp_col_param', 'Параметр')) + '</th>' +
+                '<th>' + Utils.escapeHtml(_('gguf.mp_col_set', 'Задать')) + '</th>' +
+                '<th>' + Utils.escapeHtml(_('gguf.mp_col_source', 'Источник')) + '</th>' +
+            '</tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
+            '<div class="gguf-mp-hint">' + Utils.escapeHtml(hints) + '</div>' +
+            '<div class="form-actions">' +
+                '<button class="btn btn-primary btn-sm" data-model-params-confirm="' +
+                    Utils.escapeHtml(modelName) + '">' +
+                    Utils.escapeHtml(_('gguf.mp_apply_confirm', 'Подтвердить и перезагрузить')) + '</button> ' +
+                '<button class="btn btn-secondary btn-sm" data-model-params-preview-cancel="' +
+                    Utils.escapeHtml(modelName) + '">' +
+                    Utils.escapeHtml(_('gguf.mp_apply_cancel', 'Отмена')) + '</button>' +
+            '</div>' +
+        '</div>';
+    }
+
+    function previewModelParams(modelName) {
+        var root = document.querySelector('.gguf-mp-editor[data-model="' +
+            String(modelName).replace(/"/g, '\\"') + '"]');
+        if (!root) return false;
+        var body = collectModelParams(modelName);
+        if (body === null) return false;
+        var slot = root.querySelector('.gguf-mp-preview-slot');
+        if (!slot) return false;
+        slot.innerHTML = applyPreviewHtmlR932(modelName, body);
+        return true;
+    }
+
     // applyModelParams — сохранить профиль модели и перезагрузить её (R126).
     //
     // Порядок ровно как у существующего пути применения профилей:
@@ -824,6 +915,13 @@
             showToast(_('gguf.mp_no_editor', 'Форма параметров модели не найдена'), 'error');
             return false;
         }
+        // R932: применение началось — убираем сводку, чтобы повторный клик по
+        // подтверждению не выглядел как «ещё не применили».
+        var editorRoot = document.querySelector('.gguf-mp-editor[data-model="' +
+            String(modelName).replace(/"/g, '\\"') + '"]');
+        var previewSlot = editorRoot && editorRoot.querySelector
+            ? editorRoot.querySelector('.gguf-mp-preview-slot') : null;
+        if (previewSlot) previewSlot.innerHTML = '';
         try {
             // ПРОФИЛИ МОДЕЛЕЙ ЖИВУТ НА БАЛАНСЕРЕ, а не в воркере: живая проверка
             // показала 404 на прокси-путь через бэкенд (cppworker такой ручки не
@@ -908,6 +1006,7 @@
             hydrateOnOpen: hydrateOnOpen,
             fillModelParamEditor: fillModelParamEditor,
             collectModelParams: collectModelParams,
+            previewModelParams: previewModelParams,
             applyModelParams: applyModelParams,
             // R691: восстановление из кэша и фоновое обновление редакторов.
             paintModelEditor: paintModelEditor,

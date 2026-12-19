@@ -731,6 +731,7 @@
     var hydrateOnOpen = ggufDetailParams.hydrateOnOpen;
     var fillModelParamEditor = ggufDetailParams.fillModelParamEditor;
     var collectModelParams = ggufDetailParams.collectModelParams;
+    var previewModelParams = ggufDetailParams.previewModelParams;
     var applyModelParams = ggufDetailParams.applyModelParams;
 
     // collapseSections — превратить плоскую форму в КОМПАКТНЫЕ раскрываемые секции
@@ -1579,6 +1580,7 @@
         return {
             loadAndRenderBackendOptions: loadAndRenderBackendOptions,
             applyModelParams: applyModelParams,
+            previewModelParams: previewModelParams,
             measureLinkSpeed: measureLinkSpeed,
             saveBackendOptions: saveBackendOptions,
             promoteBackendOptionsToDefaults: promoteBackendOptionsToDefaults,

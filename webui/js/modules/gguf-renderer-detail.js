@@ -158,9 +158,29 @@
         var paramsApply = e.target.closest('[data-model-params-apply]');
         if (paramsApply) {
             var paramsModel = paramsApply.getAttribute('data-model-params-apply');
-            if (paramsModel && typeof M.applyModelParams === 'function') {
+            // R932: сначала показываем сводку «что уйдёт в llama.cpp», а
+            // запись/перезагрузку делаем только по явному подтверждению.
+            if (paramsModel && typeof M.previewModelParams === 'function') {
+                M.previewModelParams(paramsModel);
+            } else if (paramsModel && typeof M.applyModelParams === 'function') {
                 M.applyModelParams(paramsModel);
             }
+            e.preventDefault();
+            return;
+        }
+        var paramsConfirm = e.target.closest('[data-model-params-confirm]');
+        if (paramsConfirm) {
+            var confirmModel = paramsConfirm.getAttribute('data-model-params-confirm');
+            if (confirmModel && typeof M.applyModelParams === 'function') {
+                M.applyModelParams(confirmModel);
+            }
+            e.preventDefault();
+            return;
+        }
+        var previewCancel = e.target.closest('[data-model-params-preview-cancel]');
+        if (previewCancel) {
+            var previewSlot = previewCancel.closest('.gguf-mp-preview-slot');
+            if (previewSlot) previewSlot.innerHTML = '';
             e.preventDefault();
             return;
         }
@@ -431,7 +451,14 @@
     // (нужно для случаев, когда «Найти» кликают ПОСЛЕ набора текста).
     M.onDetailPanelInput = function(e) {
         var input = e.target;
-        if (!input || input.id !== 'ggufHfDetailSearch') return;
+        if (!input) return;
+        // R932: правка поля профиля делает старую сводку недействительной.
+        if (input.classList && input.classList.contains('gguf-mp-field')) {
+            var mpEditor = input.closest ? input.closest('.gguf-mp-editor') : null;
+            var mpSlot = (mpEditor && mpEditor.querySelector) ? mpEditor.querySelector('.gguf-mp-preview-slot') : null;
+            if (mpSlot) mpSlot.innerHTML = '';
+        }
+        if (input.id !== 'ggufHfDetailSearch') return;
         var state = M.state;
         if (!state) return;
         // Только синхронизация value → state. Никаких API-вызовов.

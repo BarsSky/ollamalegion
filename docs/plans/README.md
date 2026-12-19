@@ -38,7 +38,7 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   its legacy branch and the specials-specific check is skipped there. No
   remote GitHub Actions run was triggered; second-stand deployment is out of
   scope.
-- **Documentation:** the baseline is closed as of 2026-12-20 — `verify-doc-pairs` 0, `verify-docs-complete` 0, `check_docs_claims` 0 (107 pairs, 1412 relative links). Added English pairs for `context-numbers`, `feature-switches`, `debts`, and `operations/trainer`; synced `troubleshooting.md` with RU; split `request-lifecycle` into technical and human-readable (diagram) pairs. `scripts/docs-gate-baseline.json` is now empty.
+- **Documentation:** the baseline is closed as of 2026-12-20 — `verify-doc-pairs` 0, `verify-docs-complete` 0, `check_docs_claims` 0 (107 pairs, 1414 relative links). Added English pairs for `context-numbers`, `feature-switches`, `debts`, and `operations/trainer`; synced `troubleshooting.md` with RU; split `request-lifecycle` into technical and human-readable (diagram) pairs. `scripts/docs-gate-baseline.json` is now empty.
 - Still open locally: physical fan `apply/restore` on a Linux host with hwmon/IPMI (hostId and physical acceptance are outside the Windows stand). R247 is complete within its plan's scope.
 - Operational validation outside the local scope: `leastconn` live distribution
   measurement on two or three nodes and the enable decision; the implementation
@@ -73,7 +73,7 @@ catalog: [README.ru.md](README.ru.md).
   memory-fit, image-generation leftovers, image catalog autoload, two-machine
   distribution, `leastconn` live validation, readability follow-up, §8.5
   WebUI/compute-buffer and F8 handler path, A10/WIN R0/R5, WebUI debt
-  (partially: #4/#5/#7/#8/#9/#10/#11/#13 closed),
+  (partially: #4/#5/#7/#8/#9/#10/#11/#13/#14 closed),
   turn-control, R900 memory/task, and R906 next stage, plus thermal hosts.
 - **Long-term backlog:** finetune/media backends, trainer engines, B8 tensor
   parallelism.

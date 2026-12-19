@@ -3,7 +3,7 @@ package main
 
 import (
 	"context"
-		"net/http"
+	"net/http"
 	"strings"
 	"time"
 
@@ -159,6 +159,11 @@ func handleHFDownloads(w http.ResponseWriter, r *http.Request) {
 	// cppworker). Без этого раздела UI показывает "Загрузки пусты", а на диске
 	// висит 14GB partial — пользователь не знает куда нажать чтобы почистить.
 	orphans := backend.HFDownloader().ListOrphanDownloads()
+	// R930: bundle-загрузки кладут .download в <modelsDir>/<bundle>/ — без
+	// этого списка UI показывал «Загрузки пусты», хотя на диске висел
+	// многогигабайтный хвост. Filename у таких записей относительный
+	// («bundle/file.download»), cleanup его понимает ниже.
+	orphans = append(orphans, backend.HFDownloader().ListOrphanBundleFiles()...)
 	if active == nil {
 		active = []cppbackend.HFDownloadProgress{}
 	}

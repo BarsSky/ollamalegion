@@ -724,11 +724,34 @@ func (d *HuggingFaceDownloader) ListDownloadHistory() []HFDownloadProgress {
 // Возвращает DeleteDownloadResult с информацией о том, что было удалено и
 // сколько байт освобождено — для UI toast "Disk freed: 5.2 GB".
 func (d *HuggingFaceDownloader) DeleteDownload(modelID, filename string) (*DeleteDownloadResult, error) {
-	filename = filepath.Base(filename)
+	rawName := strings.TrimSpace(filename)
 	result := &DeleteDownloadResult{
 		ModelID:  modelID,
-		Filename: filename,
+		Filename: rawName,
 	}
+	// R930: bundle-сироты имеют относительное имя «bundle/file.download».
+	// Удаляем только .download внутри modelsDir/<bundle>/, без path traversal.
+	if strings.Contains(rawName, "/") {
+		target, ok := d.resolveOrphanBundlePath(rawName)
+		if !ok {
+			return result, fmt.Errorf("invalid filename %q", filename)
+		}
+		fi, err := os.Stat(target)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return result, fmt.Errorf("no file found for %s/%s", modelID, rawName)
+			}
+			return result, err
+		}
+		if err := os.Remove(target); err != nil {
+			return result, err
+		}
+		result.TempDeleted = true
+		result.BytesFreed += fi.Size()
+		return result, nil
+	}
+	filename = filepath.Base(rawName)
+	result.Filename = filename
 
 	// 1. Удаляем .download файл (если есть)
 	tmpPath := filepath.Join(d.downloadsDir, filename+".download")

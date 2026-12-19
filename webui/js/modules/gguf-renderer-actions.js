@@ -956,6 +956,8 @@
                 state.orphanDownloads = (state.orphanDownloads || []).filter(function (d) {
                     return d.filename !== filename;
                 });
+                // R930: обновить счётчик в шапке, если удалили orphan-файл.
+                if (typeof M.updateOrphanSummaryR930 === 'function') M.updateOrphanSummaryR930();
                 if (typeof M.refreshDetailPane === 'function') M.refreshDetailPane();
             })
             .catch(function (err) {
@@ -990,6 +992,7 @@
             if (i >= orphans.length) {
                 M.showToast(M._('gguf.disk_freed', { size: formatBytesShort(totalFreed) }) ||
                             ('Freed ' + formatBytesShort(totalFreed)), 'success');
+                if (typeof M.updateOrphanSummaryR930 === 'function') M.updateOrphanSummaryR930();
                 if (typeof M.refreshDetailPane === 'function') M.refreshDetailPane();
                 return;
             }

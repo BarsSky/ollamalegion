@@ -1796,6 +1796,8 @@ window.I18N_EN = {
   "gguf.disk_freed": "Disk freed: {size}",
   "gguf.residual_downloads": "Residual files (orphans)",
   "gguf.orphans_hint": "Partial .download files left from interrupted downloads. They take disk space but are not associated with any active download.",
+  "gguf.orphan_summary": "unfinished downloads: {count} ({size})",
+  "gguf.orphan_summary_title": "Unfinished downloads exist; open the Downloads tab",
   "gguf.cleanup_all_orphans": "Clear all residual files",
   "gguf.confirm_cleanup_all_orphans": "Delete {count} residual files ({size})? This will free disk space but cannot be undone.",
   "gguf.no_orphans_to_cleanup": "No residual files",

@@ -1725,6 +1725,8 @@ window.I18N_RU = {
   "gguf.disk_freed": "Освобождено: {size}",
   "gguf.residual_downloads": "Остаточные файлы (orphans)",
   "gguf.orphans_hint": "Частичные .download файлы от прерванных загрузок. Занимают место на диске, но не привязаны ни к одной активной загрузке.",
+  "gguf.orphan_summary": "незавершённых загрузок: {count} ({size})",
+  "gguf.orphan_summary_title": "Есть незавершённые загрузки; открыть вкладку «Загрузки»",
   "gguf.cleanup_all_orphans": "Очистить все остаточные файлы",
   "gguf.confirm_cleanup_all_orphans": "Удалить {count} остаточных файлов ({size})? Место на диске освободится, действие необратимо.",
   "gguf.no_orphans_to_cleanup": "Остаточных файлов нет",

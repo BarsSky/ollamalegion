@@ -136,6 +136,34 @@
             '</div>';
     }
 
+    // R930: счётчик незавершённых загрузок в шапке выбранного бэкенда.
+    // Orphans теперь включают и bundle-хвосты; до этой правки о них знала
+    // только вкладка «Загрузки», куда оператор ещё должен был дойти.
+    function orphanSummaryHtmlR930() {
+        const orphans = (state && Array.isArray(state.orphanDownloads)) ? state.orphanDownloads : [];
+        if (!orphans.length) return '';
+        const bytes = orphans.reduce(function (sum, o) {
+            return sum + (Number(o && o.size) || 0);
+        }, 0);
+        const first = orphans[0] && orphans[0].filename ? String(orphans[0].filename) : '';
+        const title = _('gguf.orphan_summary_title', 'Есть незавершённые загрузки; открыть вкладку «Загрузки»') +
+            (first ? ': ' + first : '');
+        return '<button type="button" class="btn btn-sm btn-warning gguf-orphan-summary" id="ggufOrphanSummary" title="' +
+            Utils.escapeHtml(title) + '">' +
+            '<i class="fas fa-triangle-exclamation"></i> ' +
+            Utils.escapeHtml(_('gguf.orphan_summary', {
+                count: String(orphans.length),
+                size: formatBytesShort(bytes)
+            })) +
+            '</button>';
+    }
+
+    function updateOrphanSummaryR930() {
+        if (typeof document === 'undefined' || !document.getElementById) return;
+        const slot = document.getElementById('ggufOrphanSummarySlot');
+        if (slot) slot.innerHTML = orphanSummaryHtmlR930();
+    }
+
     function renderDetailHeader(backend) {
         const statusClass = backend.status === 'healthy' ? 'connected' :
             (backend.status === 'offline' ? 'disconnected' : 'warn');
@@ -155,6 +183,7 @@
                         '<button class="gguf-link-button" id="ggufCopyUrl" title="' + _('gguf.copy_url') + '"><i class="fas fa-copy"></i></button>' +
                     '</div>' +
                     renderDuplicateHostWarning(backend) +
+                    '<div id="ggufOrphanSummarySlot">' + orphanSummaryHtmlR930() + '</div>' +
                 '</div>' +
                 '<div class="gguf-detail-actions">' +
                     '<button class="btn btn-sm btn-secondary" id="ggufRefreshDetail"><i class="fas fa-sync"></i> ' + _('gguf.refresh_backend') + '</button>' +
@@ -1453,6 +1482,8 @@
     M.renderDetailPanel = renderDetailPanel;
     M.renderEmptyDetail = renderEmptyDetail;
     M.renderDetailHeader = renderDetailHeader;
+    M.orphanSummaryHtmlR930 = orphanSummaryHtmlR930;
+    M.updateOrphanSummaryR930 = updateOrphanSummaryR930;
     M.renderDetailTabs = renderDetailTabs;
     M.renderDetailPane = renderDetailPane;
     M.renderAboutPane = renderAboutPane;

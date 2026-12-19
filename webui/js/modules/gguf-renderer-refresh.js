@@ -681,6 +681,9 @@
                 // (n_ctx/gpu_layers/batch/flash_attn/n_layers) — без этого
                 // вкладка «Загруженные» показывает только defaults из метрик.
                 fetchRuntimeModelsAsync(backend.id, state);
+                // R930: счётчик незавершённых загрузок в шапке (включая
+                // bundle-сироты) обновляется на каждом проходе деталей.
+                if (typeof M.refreshOrphanDownloads === 'function') M.refreshOrphanDownloads();
                 // R59.8: refresh BOTH the panel (header + tabs + content)
                 // and the pane (just the active tab's content). The
                 // header shows status pills that depend on workerInfo,
@@ -1011,13 +1014,21 @@ M.refreshActiveQueriesPolling = function() {
                 // resp = { active: [], history: [], orphans: [] }
                 var arr = (resp && Array.isArray(resp.orphans)) ? resp.orphans : [];
                 state.orphanDownloads = arr;
-                if (typeof M.refreshDetailPane === 'function') M.refreshDetailPane({ auto: true });
+                // R930: шапка показывает счётчик всегда, а тяжёлую перерисовку
+                // панели делаем только на вкладке «Загрузки».
+                if (typeof M.updateOrphanSummaryR930 === 'function') M.updateOrphanSummaryR930();
+                if (state.detailPane === 'downloads' && typeof M.refreshDetailPane === 'function') {
+                    M.refreshDetailPane({ auto: true });
+                }
             })
             .catch(function () {
                 // Тихо игнорируем — это cosmetic, не критично
                 if (state.orphanDownloads && state.orphanDownloads.length) {
                     state.orphanDownloads = [];
-                    if (typeof M.refreshDetailPane === 'function') M.refreshDetailPane({ auto: true });
+                    if (typeof M.updateOrphanSummaryR930 === 'function') M.updateOrphanSummaryR930();
+                    if (state.detailPane === 'downloads' && typeof M.refreshDetailPane === 'function') {
+                        M.refreshDetailPane({ auto: true });
+                    }
                 }
             });
     };

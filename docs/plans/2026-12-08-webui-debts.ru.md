@@ -54,7 +54,11 @@
 Закрыт **#8**: применения связки пишутся в append-only
 `backend-bindings-journal.jsonl` (dryRun/rejected — нет), появился
 `GET /api/v1/backends/bindings/history` и свёрнутый список истории в карточке
-связок.
+связок. Закрыт **#14**: `/api/hf/downloads` отдаёт и bundle-сироты
+(`ListOrphanBundleFiles`), cleanup безопасно удаляет относительный
+`bundle/file.download`; в шапке выбранного GGUF-бэкенда появился счётчик
+«незавершённых загрузок: N (размер)» с переходом на вкладку «Загрузки» и
+первым файлом в подсказке.
 
 ---
 

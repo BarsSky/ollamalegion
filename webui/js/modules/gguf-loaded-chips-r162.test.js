@@ -326,6 +326,34 @@ check('R927: при max_slots == parallel предупреждения нет', 
         'при нормальном окне на слот предупреждение не нужно');
 });
 
+// ── 10. R930: счётчик незавершённых загрузок в шапке ───────────────────────
+check('R930: в шапке выбранного бэкенда есть счётчик orphan-загрузок', function () {
+    const M = loadModule();
+    resetState({
+        orphanDownloads: [
+            { filename: 'z-image/ae.safetensors.download', size: 2048 },
+            { filename: 'cut.gguf', size: 1024 },
+        ],
+    });
+    global.GgufApi = global.GgufApi || {
+        buildBackendWorkerUrl: function () { return 'http://worker.test:18092'; },
+    };
+    const html = M.renderDetailHeader({ id: 'bk-1', host: 'worker.test', status: 'healthy' });
+    assert.ok(html.indexOf('id="ggufOrphanSummarySlot"') >= 0, 'нет слота счётчика в шапке');
+    assert.ok(html.indexOf('id="ggufOrphanSummary"') >= 0, 'нет кнопки-счётчика незавершённых загрузок');
+});
+
+check('R930: без orphan-файлов счётчик в шапке не рисуется', function () {
+    const M = loadModule();
+    resetState({ orphanDownloads: [] });
+    global.GgufApi = global.GgufApi || {
+        buildBackendWorkerUrl: function () { return 'http://worker.test:18092'; },
+    };
+    const html = M.renderDetailHeader({ id: 'bk-1', host: 'worker.test', status: 'healthy' });
+    assert.strictEqual(html.indexOf('id="ggufOrphanSummary"'), -1,
+        'при отсутствии orphan-файлов кнопка не нужна');
+});
+
 let failed = 0;
 console.log('');
 results.forEach(function (r) {

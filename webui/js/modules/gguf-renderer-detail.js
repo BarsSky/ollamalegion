@@ -70,6 +70,21 @@
             }
             return;
         }
+        // R930: счётчик незавершённых загрузок в шапке → вкладка «Загрузки».
+        if (e.target.closest('#ggufOrphanSummary')) {
+            state.detailPane = 'downloads';
+            if (window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString('gguf.detailPane', 'downloads');
+            }
+            if (typeof M.refreshDetailPanel === 'function') {
+                M.refreshDetailPanel();
+            } else if (typeof M.refreshDetailPane === 'function') {
+                M.refreshDetailPane();
+            }
+            if (typeof M.refreshActiveDownloads === 'function') M.refreshActiveDownloads();
+            if (typeof M.refreshOrphanDownloads === 'function') M.refreshOrphanDownloads();
+            return;
+        }
         // Detail tabs
         var tab = e.target.closest('.gguf-detail-tab');
         if (tab) {

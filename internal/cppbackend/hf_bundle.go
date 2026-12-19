@@ -695,6 +695,33 @@ func validateBundleID(bundleID string) error {
 	return nil
 }
 
+// resolveOrphanBundlePath — безопасно превратить относительное имя
+// «bundle/file.download» в путь внутри modelsDir. Используется cleanup-ом:
+// ListOrphanBundleFiles отдаёт именно относительный путь, тогда как старый
+// DeleteDownload знал только basename из downloadsDir.
+func (d *HuggingFaceDownloader) resolveOrphanBundlePath(rel string) (string, bool) {
+	rel = strings.TrimSpace(rel)
+	if rel == "" || strings.Contains(rel, "\\") || strings.Contains(rel, "..") {
+		return "", false
+	}
+	rel = filepath.ToSlash(rel)
+	parts := strings.Split(rel, "/")
+	if len(parts) != 2 {
+		return "", false
+	}
+	bundleID, name := parts[0], parts[1]
+	if bundleID == "" || bundleID == "." || bundleID == ".." ||
+		name == "" || name == "." || name == ".." || !strings.HasSuffix(name, ".download") {
+		return "", false
+	}
+	base := filepath.Clean(d.modelsDir) + string(os.PathSeparator)
+	target := filepath.Clean(filepath.Join(d.modelsDir, bundleID, name))
+	if !strings.HasPrefix(target, base) {
+		return "", false
+	}
+	return target, true
+}
+
 // ListOrphanBundleFiles — «осиротевшие» .download-файлы внутри каталогов bundle.
 //
 // Зачем отдельно от ListOrphanDownloads: одиночные загрузки кладут темп в

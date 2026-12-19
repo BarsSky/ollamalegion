@@ -1,3 +1,16 @@
+## [Unreleased — R930: видимость и очистка bundle-сирот загрузок, 2026-12-20]
+
+**СДЕЛАНО.**
+- `/api/hf/downloads` отдаёт не только одиночные orphan-файлы, но и
+  `ListOrphanBundleFiles` (относительные `bundle/file.download`).
+- `DeleteDownload` безопасно удаляет относительный bundle-orphan только внутри
+  `modelsDir/<bundle>/`; path traversal и абсолютные пути отклоняются.
+- В шапке выбранного GGUF-бэкенда появился счётчик незавершённых загрузок
+  (количество + размер) с переходом на вкладку «Загрузки»; первый файл показан
+  в подсказке. Счётчик обновляется при refresh, удалении и очистке.
+- Тесты: `cppbackend` (list/cleanup/traversal), `cmd/cppworker` (ответ
+  `/api/hf/downloads`), `gguf-loaded-chips` R930.
+
 ## [Unreleased — R929: машиночитаемый контракт UniMate для внешних агентов, 2026-12-20]
 
 **СДЕЛАНО.**

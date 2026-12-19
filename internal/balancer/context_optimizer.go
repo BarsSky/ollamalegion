@@ -150,7 +150,8 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 			}
 		} else if state != contextopt.SummaryFailed && !store.SessionSummaryPending(sessionKey, hash) {
 			if p.startContextOptSummary(store, sessionKey, hash, cfg, backendID, model,
-				res.DroppedMessages, res.Plan.MessagesRemoved, res.Plan.ToolOutputsTrimmed) {
+				res.DroppedMessages, res.Plan.MessagesRemoved, res.Plan.ToolOutputsTrimmed,
+				contextOptRequestDoneR915(r)) {
 				logger.Get().Debugw("contextopt: summary scheduled",
 					"path", r.URL.Path, "session", contextopt.SessionPublicID(sessionKey),
 					"messages", res.Plan.MessagesRemoved)
@@ -171,6 +172,21 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 		"marker_added", res.Plan.MarkerAdded, "budget", res.Plan.BudgetTokens,
 		"summary_policy", cfg.Policy, "summary_mode", cfg.Summary)
 	return res.Body, true
+}
+
+// contextOptRequestDoneR915 возвращает контекст только для настоящего
+// HTTP-запроса сервера. Ждём его завершения перед фоновой сводкой: тогда
+// сводка не конкурирует с текущим ответом за слот same_backend. В прямых
+// unit-тестах (httptest.NewRequest без LocalAddrContextKey) возвращаем nil —
+// планировщик не должен зависеть от отмены тестового контекста.
+func contextOptRequestDoneR915(r *http.Request) context.Context {
+	if r == nil {
+		return nil
+	}
+	if r.Context().Value(http.LocalAddrContextKey) == nil {
+		return nil
+	}
+	return r.Context()
 }
 
 // resolveTextWindowForContextOptR914 выбирает окно для бюджета. Все источники,

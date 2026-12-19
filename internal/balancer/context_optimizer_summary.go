@@ -397,7 +397,8 @@ func (p *Proxy) contextOptSummarize(cfg contextopt.Config, target contextOptSumm
 // startContextOptSummary запускает фоновую сводку и резервирует состояние
 // pending в памяти сессии. Возвращает true, если задача реально поставлена.
 func (p *Proxy) startContextOptSummary(store *contextopt.Store, sessionKey, hash string, cfg contextopt.Config,
-	requestBackendID, requestModel string, dropped []json.RawMessage, messagesRemoved, toolOutputsTrimmed int) bool {
+	requestBackendID, requestModel string, dropped []json.RawMessage, messagesRemoved, toolOutputsTrimmed int,
+	requestDone context.Context) bool {
 	if store == nil || sessionKey == "" || hash == "" || len(dropped) == 0 {
 		return false
 	}
@@ -429,6 +430,12 @@ func (p *Proxy) startContextOptSummary(store *contextopt.Store, sessionKey, hash
 				logger.Get().Debugw("contextopt: summary panic recovered", "session", contextopt.SessionPublicID(sessionKey))
 			}
 		}()
+		// Ждём завершения текущего HTTP-запроса: при same_backend фоновая
+		// сводка не должна отбирать слот у ответа клиенту. requestDone==nil —
+		// прямой unit-вызов; стартуем сразу.
+		if requestDone != nil {
+			<-requestDone.Done()
+		}
 		start := time.Now()
 		text, inTok, outTok, code := p.contextOptSummarize(cfg, target, dropped, messagesRemoved, toolOutputsTrimmed)
 		if code != "" {

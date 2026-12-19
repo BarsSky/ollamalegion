@@ -3,6 +3,7 @@
 package balancer
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -93,7 +94,10 @@ func TestC2_AsyncSummaryIsCachedAndInjectedOnNextTurn(t *testing.T) {
 		c2SummaryResponse(w, "FAKE-SUMMARY")
 	})
 
+	requestCtx, cancelRequest := context.WithCancel(context.Background())
+	defer cancelRequest()
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	req = req.WithContext(context.WithValue(requestCtx, http.LocalAddrContextKey, "local-test"))
 	req.Header.Set("X-Session-Id", "c2-summary-session")
 	start := time.Now()
 	first, applied := p.applyContextOptimizerR914(req, "b1", "m", body)
@@ -109,12 +113,21 @@ func TestC2_AsyncSummaryIsCachedAndInjectedOnNextTurn(t *testing.T) {
 	if !strings.Contains(string(first), contextopt.CompactedMarker) {
 		t.Fatal("marker missing on the trim-only response")
 	}
+	// Настоящий серверный запрос (LocalAddrContextKey) — сводка обязана ждать
+	// завершения ответа, чтобы не конкурировать за слот same_backend.
+	time.Sleep(150 * time.Millisecond)
+	select {
+	case <-summaryReq:
+		t.Fatal("summary started before the client request context completed")
+	default:
+	}
+	cancelRequest()
 
 	var direct []byte
 	select {
 	case direct = <-summaryReq:
 	case <-time.After(3 * time.Second):
-		t.Fatal("background summary call did not start")
+		t.Fatal("background summary call did not start after request completion")
 	}
 	var summaryDoc struct {
 		Model    string `json:"model"`
@@ -262,7 +275,7 @@ func TestC2_DedicatedFallbackRecordsEventAndUsesSameBackend(t *testing.T) {
 		json.RawMessage(`{"role":"user","content":"dropped old content"}`),
 		json.RawMessage(`{"role":"assistant","content":"dropped answer"}`),
 	}
-	if !p.startContextOptSummary(store, "fallback-session", "fallback-hash", cfg, "b1", "m", dropped, 2, 0) {
+	if !p.startContextOptSummary(store, "fallback-session", "fallback-hash", cfg, "b1", "m", dropped, 2, 0, nil) {
 		t.Fatal("fallback summary did not start")
 	}
 	ready := c2WaitSummaryReady(t, store, 3*time.Second)

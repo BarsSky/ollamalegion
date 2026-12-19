@@ -92,6 +92,13 @@ monitor-charts, autotune_history, autotune) остаются отдельным 
 Тест R937 проверяет `gpu_layers_actual` и `flash_attn_type`. Закрыты **#22**
 (удалён неиспользуемый `SOURCE_LABEL`)
 и **#23** (удалён ранний дубль `activeSource` до объявления `isLoaded`).
+**#1** и **#2** закрыты по проверенному состоянию: 19 advanced-параметров уже
+выводятся в карточке (`ADVANCED_VIEW_SPECS`, nested `paramFact`), provenance
+`trackedLoadParams` содержит `advanced.*`, UI подписывает их «запрошено»;
+read-back из llama.cpp не реализован и не обещается — Go/API-комментарии и
+API-документация переписаны на «запрошенные», поле остаётся `advanced`
+(отдельный `AdvancedEffective` — возможный следующий шаг, не долг этой
+таблицы).
 
 ---
 

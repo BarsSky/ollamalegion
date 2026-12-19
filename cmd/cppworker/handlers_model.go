@@ -936,9 +936,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		// R248/B3: reload НЕ должен выключать vision. Источник — явный
 		// req.MmprojPath, иначе уже загруженный проектор текущей модели.
 		MmprojPath: mmprojPathOrCurrent(req.MmprojPath, current.MmprojPath),
-		// R861 (2026-12-07): nil в запросе = наследовать фактически применённые
-		// расширенные параметры (иначе reload «на другое окно» сбрасывал бы
-		// n_ubatch/load_mode/kv_unified на дефолты llama.cpp).
+		// R861/R895: nil в запросе = наследовать запрошенные при последней
+		// загрузке расширенные параметры (иначе reload «на другое окно» сбрасывал
+		// бы n_ubatch/load_mode/kv_unified на дефолты llama.cpp).
 		Advanced: advancedOrCurrent(req.Advanced, current),
 	}
 	// Round 7: forward MoE override-tensors (parallel arrays) from request

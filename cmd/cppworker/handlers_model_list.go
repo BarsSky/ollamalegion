@@ -283,13 +283,11 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			// parallel=2 — оба 200).
 			"parallel":   m.Parallel,
 			"batch_size": m.BatchSize,
-			// R862 (2026-12-07): ФАКТИЧЕСКИ применённые расширенные параметры
-			// llama.cpp (n_ubatch, load_mode, kv_unified, rope/yarn…).
-			//
-			// Зачем в ответе. Оператор настраивает их в карточке модели и должен
-			// видеть, что настройка доехала, а не только «сохранена в профиле»:
-			// раньше проверить это было можно лишь по косвенным числам (peak VRAM,
-			// наличие CPU_Mapped). Пустой объект/отсутствие = дефолты llama.cpp.
+			// R862/R895: ЗАПРОШЕННЫЕ расширенные параметры llama.cpp
+			// (n_ubatch, load_mode, kv_unified, rope/yarn…), не read-back из
+			// llama.cpp. Пустой объект/отсутствие = дефолты llama.cpp.
+			// WebUI подписывает их «запрошено»; фактически применённые значения
+			// появились бы только с отдельным AdvancedEffective.
 			"advanced": m.Advanced,
 			// R83 (2026-09-30): окно, которое реально получит ОДИН клиент.
 			//

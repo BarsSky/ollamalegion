@@ -337,6 +337,11 @@ value rather than "unset". Older workers may omit the new fields; clients must
 distinguish absence from zero. The GGUF loaded-model card renders them as
 `split_mode`, `main_gpu`, `mlock`, and `tensor_split` chips.
 
+**Advanced parameters (`advanced`).** `/api/models` returns `advanced` as the
+**requested** load plan, not as a read-back from llama.cpp. The WebUI labels
+these rows as "requested"; until an `AdvancedEffective` read-back exists,
+clients must not treat this object as proof that the engine applied every value.
+
 #### `/api/info`: build identity (R448/R486/R862)
 
 `/api/info` (alias `/info`) is a token-free snapshot of the node. Since R862 the

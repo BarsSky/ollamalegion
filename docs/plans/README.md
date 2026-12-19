@@ -13,7 +13,7 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 - R909/R910 were closed locally; deployed images: `webui:r917.2`,
   `balancer:r917.2`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
 - The local test gates are green: full Go before C3, then the context-optimizer
-  package, all of the API and the targeted balancer tests; WebUI 214/214,
+  package, all of the API and the targeted balancer tests; WebUI 215/215,
   `run-checks.ps1`, live smoke, settings live-check, docs/i18n/asset/ctx checks.
 - Locally closed in R911: thermal target/diagnostics and honest no-channels UI;
   UniMate worker+engine with mock and real GPU runs (preprocess, generation,
@@ -73,7 +73,7 @@ catalog: [README.ru.md](README.ru.md).
   memory-fit, image-generation leftovers, image catalog autoload, two-machine
   distribution, `leastconn` live validation, readability follow-up, §8.5
   WebUI/compute-buffer and F8 handler path, A10/WIN R0/R5, WebUI debt
-  (partially: #3/#4/#5/#7/#8/#9/#10/#11/#12/#13/#14/#15/#17/#20/#21/#22/#23/#24 closed),
+  (partially: #1/#2/#3/#4/#5/#7/#8/#9/#10/#11/#12/#13/#14/#15/#17/#20/#21/#22/#23/#24 closed),
   turn-control, R900 memory/task, and R906 next stage, plus thermal hosts.
 - **Long-term backlog:** finetune/media backends, trainer engines, B8 tensor
   parallelism.

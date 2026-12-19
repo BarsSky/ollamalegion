@@ -751,7 +751,7 @@ func currentReasoningPtr(info *cppbackend.ModelInfo) *bool {
 //   - req != nil и непустой  → применить запрошенное;
 //   - req != nil и пустой {} → ЯВНО снять (вернуть дефолты) — так «Применить
 //     профиль» убирает настройки, которых в профиле больше нет;
-//   - req == nil             → наследовать фактически применённые (info.Advanced).
+//   - req == nil             → наследовать запрошенные при последней загрузке (info.Advanced).
 func advancedOrCurrent(req *types.LlamaAdvanced, info *cppbackend.ModelInfo) *types.LlamaAdvanced {
 	if req != nil {
 		if req.IsZero() {

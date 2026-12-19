@@ -110,17 +110,17 @@ type ModelInfo struct {
 	// Parallel=0 = дефолт cppworker (=1), KVCacheType=0 = F16.
 	Parallel    int    `json:"parallel"`    // n_parallel в llama.cpp
 	KVCacheType string `json:"kvCacheType"` // "f16"/"q8_0"/"q4_0"
-	// R861 (2026-12-07): ФАКТИЧЕСКИ применённые расширенные параметры llama.cpp
+	// R861 (2026-12-07): запрошенные расширенные параметры llama.cpp
 	// (n_ubatch, load_mode, offload_kqv, kv_unified, rope/yarn…). nil = не заданы.
 	//
 	// Зачем в ModelInfo:
 	//   1. reload без явного поля наследует их (иначе preflight-reload молча
 	//      сбрасывал бы операторские настройки на дефолты llama.cpp);
-	//   2. /api/models отдаёт их наружу — оператор видит «что реально применено»,
-	//      а не только «что просили при последней загрузке».
-	// Advanced — ЗАПРОШЕННЫЕ расширенные параметры, не факт llama.cpp.
+	//   2. /api/models отдаёт их наружу как ЗАПРОШЕННЫЙ план загрузки.
+	//
 	// R895/P0 #2: read-back из llama.cpp для этих полей не реализован; WebUI
 	// подписывает их «запрошено», чтобы не выдавать желаемое за применённое.
+	// Не называть это поле фактически применённым до появления AdvancedEffective.
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 	// R862 (2026-12-07): узлы раскладки, с которыми ЭТА модель загружена.
 	//

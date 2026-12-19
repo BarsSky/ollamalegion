@@ -195,7 +195,8 @@
   polling/DOM, не перенос на Preact: активная карточка при смене прогресса всё
   ещё обновляет свой innerHTML.
 - **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
-  WebUI — 212/212; live smoke r911.2 — 12/12; settings live-check — 10/10;
+  WebUI — 212/212; live smoke r911.2 — 12/12 (в логе smoke 4 console-ошибки
+  401/405 на авторизационных пробах; JS-исключений нет); settings live-check — 10/10;
   реальные артефакты UniMate через балансер — HTTP 200; статические doc/i18n/
   asset/ctx-ворота — зелёные. Полный `scripts/run-checks.ps1` — зелёный
   (0 провалов). Live-check настроек не меняет конфиг: `gpuMaxTemp=85`,

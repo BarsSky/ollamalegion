@@ -648,12 +648,14 @@
         if (!svg) return;
         var W = 600, H = 160, pad = 6;
         if (!events.length) {
-            svg.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" fill="rgba(255,255,255,.45)" font-size="12" text-anchor="middle">нет данных прогресса</text>';
+            svg.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" fill="rgba(255,255,255,.45)" font-size="12" text-anchor="middle">' +
+                escapeHTML(tr('training.page.no_progress', 'нет данных прогресса')) + '</text>';
             return;
         }
         var losses = events.map(function (e) { return Number(e.loss); }).filter(function (v) { return isFinite(v); });
         if (!losses.length) {
-            svg.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" fill="rgba(255,255,255,.45)" font-size="12" text-anchor="middle">loss не сообщался воркером</text>';
+            svg.innerHTML = '<text x="' + (W / 2) + '" y="' + (H / 2) + '" fill="rgba(255,255,255,.45)" font-size="12" text-anchor="middle">' +
+                escapeHTML(tr('training.page.no_loss', 'loss не сообщался воркером')) + '</text>';
             return;
         }
         var maxL = Math.max.apply(null, losses);
@@ -673,21 +675,30 @@
     function chartMeta(events, job) {
         var box = byId('trainingChartMeta');
         if (!box) return;
-        if (!job) { box.textContent = 'Выберите задание в списке.'; return; }
+        if (!job) { box.textContent = tr('training.page.select_job', 'Выберите задание в списке.'); return; }
         var last = events.length ? events[events.length - 1] : null;
-        var bits = ['задание ' + job.id, 'состояние ' + job.state, 'стадия ' + (job.stage || '—')];
+        var bits = [
+            tr('training.page.meta_job', 'задание {id}', { id: job.id }),
+            tr('training.page.meta_state', 'состояние {state}', { state: job.state }),
+            tr('training.page.meta_stage', 'стадия {stage}', { stage: job.stage || '—' })
+        ];
         if (last) {
-            bits.push('шаг ' + last.step + '/' + (last.total || (job.params && job.params.steps) || '?'));
+            bits.push(tr('training.page.meta_step', 'шаг {step}/{total}', {
+                step: last.step,
+                total: last.total || (job.params && job.params.steps) || '?'
+            }));
             if (isFinite(Number(last.loss))) bits.push('loss ' + Number(last.loss).toFixed(4));
             if (isFinite(Number(last.tok_s))) bits.push('tok/s ' + Number(last.tok_s).toFixed(1));
-            if (last.at) bits.push('последний в ' + String(last.at).replace('T', ' ').slice(0, 19));
+            if (last.at) bits.push(tr('training.page.meta_last', 'последний в {at}',
+                { at: String(last.at).replace('T', ' ').slice(0, 19) }));
         }
         if (job.state === 'running' && job.startedAt && job.progress > 0 && job.progress < 100) {
             var started = Date.parse(job.startedAt);
             if (!isNaN(started)) {
                 var elapsed = (Date.now() - started) / 1000;
                 var total = elapsed / (job.progress / 100);
-                bits.push('осталось ~' + Math.round(Math.max(0, total - elapsed) / 60) + ' мин');
+                bits.push(tr('training.page.meta_remaining', 'осталось ~{min} мин',
+                    { min: Math.round(Math.max(0, total - elapsed) / 60) }));
             }
         }
         box.textContent = bits.join(' · ');
@@ -716,19 +727,25 @@
             drawChart([]);
             chartMeta([], job);
             var box = byId('trainingChartMeta');
-            if (box && err.code === 'slice_missing') box.textContent = 'Файл прогресса ещё не создан (задание в очереди?).';
+            if (box && err.code === 'slice_missing') box.textContent = tr('training.page.progress_missing',
+                'Файл прогресса ещё не создан (задание в очереди?).');
         });
         var lines = (byId('trainingLogLines') || {}).value || '200';
         fetchJSON(trainURL('/api/v1/train/jobs/' + id + '/log?tail=' + encodeURIComponent(lines))).then(function (data) {
             var pre = byId('trainingLog');
             if (pre) pre.textContent = (data && data.text) || '';
             var meta = byId('trainingLogMeta');
-            if (meta) meta.textContent = (data && data.truncated ? 'показан хвост файла' : 'весь файл') + ' · строк ' + ((data && data.lines) || 0);
+            if (meta) meta.textContent = (data && data.truncated
+                ? tr('training.page.log_tail', 'показан хвост файла')
+                : tr('training.page.log_full', 'весь файл')) +
+                tr('training.page.log_lines', ' · строк {count}', { count: (data && data.lines) || 0 });
         }).catch(function (err) {
             var pre = byId('trainingLog');
             if (pre) pre.textContent = '';
             var meta = byId('trainingLogMeta');
-            if (meta) meta.textContent = err.code === 'slice_missing' ? 'лог ещё не создан' : ('лог недоступен: ' + err.message);
+            if (meta) meta.textContent = err.code === 'slice_missing'
+                ? tr('training.page.log_missing', 'лог ещё не создан')
+                : tr('training.page.log_unavailable', 'лог недоступен: {error}', { error: err.message });
         });
     }
 
@@ -739,7 +756,9 @@
         var running = jobs.filter(function (j) { return j.state === 'running'; });
         var maxActive = (c && c.limits && c.limits.maxActive) || 1;
         if (running.length && running.length >= maxActive) {
-            out.push('Уже идёт прогон (' + running[0].id + '): новое задание встанет в очередь и начнётся после него.');
+            out.push(tr('training.page.queue_warning',
+                'Уже идёт прогон ({id}): новое задание встанет в очередь и начнётся после него.',
+                { id: running[0].id }));
         }
         return out;
     }
@@ -774,7 +793,7 @@
             // хотя он есть. При одном тренажёре поведение прежнее (R802):
             // нет 200 на capabilities — нет пункта меню.
             setVisible(trainBackendOptions(trainBackends).length > 1);
-            if (onPage()) showError('Тренажёр недоступен: ' + err.message);
+            if (onPage()) showError(tr('training.page.unavailable', 'Тренажёр недоступен: {error}', { error: err.message }));
             throw err;
         });
     }
@@ -786,16 +805,16 @@
             renderWarnings(caps, clientWarnings(caps || {}));
             return data;
         }).catch(function (err) {
-            if (onPage()) showError('Не удалось получить задания: ' + err.message);
+            if (onPage()) showError(tr('training.page.jobs_failed', 'Не удалось получить задания: {error}', { error: err.message }));
             throw err;
         });
     }
 
     function cancelJob(id) {
-        if (!id || !window.confirm('Отменить задание ' + id + '?')) return;
+        if (!id || !window.confirm(tr('training.page.cancel_confirm', 'Отменить задание {id}?', { id: id }))) return;
         fetchJSON(trainURL('/api/v1/train/jobs/' + encodeURIComponent(id)), { method: 'DELETE' })
             .then(function () { return refreshJobs(); })
-            .catch(function (err) { showError('Отмена не удалась: ' + err.message); });
+            .catch(function (err) { showError(tr('training.page.cancel_failed', 'Отмена не удалась: {error}', { error: err.message })); });
     }
 
     function stopJobsTimer() {
@@ -842,7 +861,7 @@
         var seq = Number((byId('trainingSeq') || {}).value || 0);
         var lr = Number((byId('trainingLr') || {}).value || 0);
         var resumeFrom = (byId('trainingResume') || {}).value || '';
-        if (!model || !dataset) { showError('Нужны имя модели и датасет'); return; }
+        if (!model || !dataset) { showError(tr('training.page.missing_model_dataset', 'Нужны имя модели и датасет')); return; }
 
         var body = { model: model, dataset: dataset, method: 'sft', steps: steps, seq: seq, lr: lr, batch: 1 };
         // R847: движок выбирается на задание. Пусто = активный движок воркера
@@ -856,7 +875,7 @@
         var btn = byId('trainingSubmit');
         var status = byId('trainingFormStatus');
         if (btn) btn.disabled = true;
-        if (status) status.textContent = 'Ставлю задание…';
+        if (status) status.textContent = tr('training.page.posting', 'Ставлю задание…');
         showError('');
 
         fetchJSON(trainURL('/api/v1/train/jobs'), {
@@ -864,12 +883,13 @@
             headers: Object.assign({ 'Content-Type': 'application/json' }, headers()),
             body: JSON.stringify(body)
         }).then(function (job) {
-            if (status) status.textContent = 'Задание ' + (job && job.id ? job.id : '') + ' поставлено.';
+            if (status) status.textContent = tr('training.page.posted', 'Задание {id} поставлено.',
+                { id: job && job.id ? job.id : '' });
             selectedJobId = (job && job.id) || selectedJobId;
             return refreshJobs();
         }).catch(function (err) {
             if (status) status.textContent = '';
-            showError('Задание не поставлено: ' + err.message);
+            showError(tr('training.page.post_failed', 'Задание не поставлено: {error}', { error: err.message }));
         }).then(function () {
             busy = false;
             if (btn) btn.disabled = false;
@@ -913,15 +933,17 @@
         return (list || []).map(function (e) {
             var requires = e.requires || {};
             var parts = [];
-            if (requires.vramMb) parts.push('VRAM ~' + requires.vramMb + ' МБ');
+            var mb = tr('training.units.mib', 'МБ');
+            if (requires.vramMb) parts.push(tr('training.page.vram_req', 'VRAM ~{mb} {unit}', { mb: requires.vramMb, unit: mb }));
             if (requires.gpu) parts.push('GPU');
             if ((requires.pythonPackages || []).length) parts.push('python: ' + requires.pythonPackages.join(', '));
-            if (requires.script) parts.push('скрипт ' + requires.script);
+            if (requires.script) parts.push(tr('training.page.script_req', 'скрипт {script}', { script: requires.script }));
             var formats = ((e.dataset || {}) && (e.dataset || {}).formats) || [];
             var status = e.status || 'planned';
             var custom = !!e.custom;
-            var label = status === 'ready' ? 'готов'
-                : (status === 'planned' ? 'не реализован' : 'нет скрипта в образе');
+            var label = status === 'ready' ? tr('training.page.engine_ready', 'готов')
+                : (status === 'planned' ? tr('training.page.engine_planned', 'не реализован')
+                    : tr('training.page.engine_missing_script', 'нет скрипта в образе'));
             return {
                 id: e.id,
                 title: e.title || e.id,
@@ -956,8 +978,10 @@
         return (list || []).map(function (e) {
             var status = e.status || 'planned';
             var label = (e.title || e.id) +
-                (status === 'ready' ? '' : ' — ' + (status === 'planned' ? 'не реализован' : 'нет скрипта'));
-            if (e.active) label += ' (активен)';
+                (status === 'ready' ? '' : ' — ' + (status === 'planned'
+                    ? tr('training.page.engine_planned', 'не реализован')
+                    : tr('training.page.engine_missing_script_short', 'нет скрипта')));
+            if (e.active) label += tr('training.page.engine_active', ' (активен)');
             return {
                 id: e.id,
                 label: label,
@@ -967,7 +991,8 @@
                 requiresText: (function () {
                     var r = e.requires || {};
                     var parts = [];
-                    if (r.vramMb) parts.push('VRAM ~' + r.vramMb + ' МБ');
+                    if (r.vramMb) parts.push(tr('training.page.vram_req', 'VRAM ~{mb} {unit}',
+                        { mb: r.vramMb, unit: tr('training.units.mib', 'МБ') }));
                     if (r.gpu) parts.push('GPU');
                     if ((r.pythonPackages || []).length) parts.push('python: ' + r.pythonPackages.join(', '));
                     return parts.join(' · ');
@@ -1009,7 +1034,8 @@
         if (!hint || !sel) return;
         var picked = engineOptions(data && data.engines).filter(function (o) { return o.id === sel.value; })[0];
         if (!picked) { hint.textContent = ''; return; }
-        hint.textContent = picked.teaches + (picked.requiresText ? ' · требует: ' + picked.requiresText : '');
+        hint.textContent = picked.teaches + (picked.requiresText
+            ? tr('training.page.engine_requires', ' · требует: {value}', { value: picked.requiresText }) : '');
     }
     /**
      * engineDetail — «карточка движка» для раскрывающегося блока (R848): какие
@@ -1020,15 +1046,15 @@
         var params = (e.params || []).map(function (p) {
             var bits = [p.title || p.name];
             if (p.type) bits.push(p.type);
-            if (p.default !== undefined && p.default !== null) bits.push('по умолчанию ' + p.default);
+            if (p.default !== undefined && p.default !== null) bits.push(tr('training.page.param_default', 'по умолчанию {value}', { value: p.default }));
             if (p.min !== undefined && p.min !== null) bits.push('min ' + p.min);
             if (p.max !== undefined && p.max !== null) bits.push('max ' + p.max);
-            if ((p.options || []).length) bits.push('варианты: ' + p.options.join('|'));
+            if ((p.options || []).length) bits.push(tr('training.page.param_options', 'варианты: {options}', { options: p.options.join('|') }));
             return bits.join(' · ');
         });
         var formats = ((e.dataset || {}) && (e.dataset || {}).formats) || [];
         return {
-            formatsText: formats.length ? formats.join(', ') : 'данные не нужны',
+            formatsText: formats.length ? formats.join(', ') : tr('training.page.data_not_needed', 'данные не нужны'),
             example: ((e.dataset || {}) && (e.dataset || {}).example) || '',
             params: params,
             artifactsText: (e.artifacts || []).length ? (e.artifacts || []).join(', ') : '—',
@@ -1057,15 +1083,22 @@
     function dryRunText(res) {
         if (!res) return '';
         var lines = [];
-        lines.push('Проверка ' + res.engine + ': ' + (res.ok ? 'можно запускать' : 'не поедет'));
-        (res.problems || []).forEach(function (p) { lines.push('причина: ' + p); });
-        (res.warnings || []).forEach(function (w) { lines.push('внимание: ' + w); });
+        lines.push(tr('training.page.dryrun_header', 'Проверка {engine}: {result}', {
+            engine: res.engine,
+            result: res.ok ? tr('training.page.dryrun_run', 'можно запускать')
+                : tr('training.page.dryrun_no', 'не поедет')
+        }));
+        (res.problems || []).forEach(function (p) { lines.push(tr('training.page.dryrun_reason', 'причина: {value}', { value: p })); });
+        (res.warnings || []).forEach(function (w) { lines.push(tr('training.page.dryrun_warning', 'внимание: {value}', { value: w })); });
         if (res.plan && (res.plan.argv || []).length) {
             lines.push('argv: ' + res.plan.argv.join(' '));
         }
         if (res.dataset) {
-            lines.push('датасет: ' + (res.dataset.file || '—') + ' · ' + (res.dataset.format || '?') +
-                ' · строк ' + (res.dataset.valid || 0));
+            lines.push(tr('training.page.dryrun_dataset', 'датасет: {file} · {format} · строк {count}', {
+                file: res.dataset.file || '—',
+                format: res.dataset.format || '?',
+                count: res.dataset.valid || 0
+            }));
         }
         return lines.join('\n');
     }
@@ -1076,47 +1109,54 @@
         if (!box) return;
         var rows = engineRows(data && data.engines);
         if (!rows.length) {
-            box.textContent = 'Воркер не отдал список движков';
+            box.textContent = tr('training.page.engines_empty', 'Воркер не отдал список движков');
             return;
         }
         var badge = byId('trainingEnginesBadge');
         if (badge) {
             var ready = rows.filter(function (r) { return r.status === 'ready'; }).length;
-            badge.textContent = ready + ' из ' + rows.length + ' готово';
+            badge.textContent = tr('training.page.engines_ready_badge', '{ready} из {total} готово',
+                { ready: ready, total: rows.length });
             badge.className = 'badge ' + (ready === rows.length ? 'badge-success'
                 : (ready > 0 ? 'badge-warning' : 'badge-error'));
         }
         renderEngineSelect(data);
         box.innerHTML = rows.map(function (r) {
             var flags = '';
-            if (r.custom) flags += ' <span class="badge badge-info">свой</span>';
-            if (r.active) flags += ' <span class="badge badge-success">активен</span>';
+            if (r.custom) flags += ' <span class="badge badge-info">' + escapeHTML(tr('training.page.engine_custom_badge', 'свой')) + '</span>';
+            if (r.active) flags += ' <span class="badge badge-success">' + escapeHTML(tr('training.page.engine_active_badge', 'активен')) + '</span>';
             if (r.methods.length) flags += ' <span class="badge">' + escapeHTML(r.methods.join('/')) + '</span>';
             var actions = r.canValidate
-                ? ' <button type="button" class="btn btn-sm btn-secondary" data-training-engine="' + escapeHTML(r.id) + '">Проверить</button>'
+                ? ' <button type="button" class="btn btn-sm btn-secondary" data-training-engine="' + escapeHTML(r.id) + '">' + escapeHTML(tr('training.page.check_button', 'Проверить')) + '</button>'
                 : '';
             if (r.custom) {
                 actions += ' <button type="button" class="btn btn-sm btn-secondary" data-training-engine-delete="' +
-                    escapeHTML(r.id) + '">Удалить</button>';
+                    escapeHTML(r.id) + '">' + escapeHTML(tr('training.page.delete_button', 'Удалить')) + '</button>';
             }
-            var formats = r.formats.length ? '<div class="form-hint">данные: ' + escapeHTML(r.formats.join(', ')) + '</div>' : '';
+            var formats = r.formats.length ? '<div class="form-hint">' +
+                escapeHTML(tr('training.page.engine_data', 'данные: {formats}', { formats: r.formats.join(', ') })) + '</div>' : '';
             var note = r.note ? '<div class="form-hint">' + escapeHTML(r.note) + '</div>' : '';
             // R848: подробности движка — в раскрывающемся блоке, чтобы карточка
             // оставалась карточкой, а не простынёй текста.
             var detail = r.detail;
-            var details = '<details style="margin-top:4px"><summary class="form-hint">Параметры, данные и артефакты</summary>' +
-                '<div class="form-hint">данные: ' + escapeHTML(detail.formatsText) + '</div>' +
-                (detail.example ? '<div class="form-hint">пример: <code>' + escapeHTML(detail.example) + '</code></div>' : '') +
-                (detail.params.length ? '<div class="form-hint">параметры: ' + escapeHTML(detail.params.join('; ')) + '</div>' : '') +
-                '<div class="form-hint">оставит: ' + escapeHTML(detail.artifactsText) + '</div>' +
-                (detail.commandText ? '<div class="form-hint">команда: <code>' + escapeHTML(detail.commandText) + '</code></div>' : '') +
-                (detail.docs ? '<div class="form-hint">документация: ' + escapeHTML(detail.docs) + '</div>' : '') +
+            var details = '<details style="margin-top:4px"><summary class="form-hint">' +
+                escapeHTML(tr('training.page.details_summary', 'Параметры, данные и артефакты')) + '</summary>' +
+                '<div class="form-hint">' + escapeHTML(tr('training.page.engine_data', 'данные: {formats}', { formats: detail.formatsText })) + '</div>' +
+                (detail.example ? '<div class="form-hint">' + escapeHTML(tr('training.page.example', 'пример: {value}', { value: detail.example })) + '</div>' : '') +
+                (detail.params.length ? '<div class="form-hint">' +
+                    escapeHTML(tr('training.page.parameters', 'параметры: {value}', { value: detail.params.join('; ') })) + '</div>' : '') +
+                '<div class="form-hint">' + escapeHTML(tr('training.page.artifacts', 'оставит: {value}', { value: detail.artifactsText })) + '</div>' +
+                (detail.commandText ? '<div class="form-hint">' +
+                    escapeHTML(tr('training.page.command', 'команда: {value}', { value: detail.commandText })) + '</div>' : '') +
+                (detail.docs ? '<div class="form-hint">' +
+                    escapeHTML(tr('training.page.docs', 'документация: {value}', { value: detail.docs })) + '</div>' : '') +
                 '</details>';
             return '<div class="training-engine-row" style="padding:8px 0;border-bottom:1px solid var(--border-color,#eee)">' +
                 '<div><strong>' + escapeHTML(r.title) + '</strong> ' +
                 '<span class="badge ' + r.badge + '">' + escapeHTML(r.statusLabel) + '</span>' + flags + actions + '</div>' +
                 '<div class="form-hint">' + escapeHTML(r.teaches) + '</div>' +
-                (r.requiresText ? '<div class="form-hint">требует: ' + escapeHTML(r.requiresText) + '</div>' : '') +
+                (r.requiresText ? '<div class="form-hint">' +
+                    escapeHTML(tr('training.page.requires', 'требует: {value}', { value: r.requiresText })) + '</div>' : '') +
                 formats + note + details + '</div>';
         }).join('');
     }
@@ -1129,7 +1169,7 @@
      */
     function dryRunEngine(id) {
         var out = byId('trainingEngineDryRun');
-        if (out) out.textContent = 'Проверяю ' + id + '…';
+        if (out) out.textContent = tr('training.page.dryrun_checking', 'Проверяю {id}…', { id: id });
         var body = { engine: id };
         var dataset = byId('trainingDataset');
         var steps = byId('trainingSteps');
@@ -1149,7 +1189,7 @@
             if (out) out.textContent = dryRunText(res);
             return res;
         }).catch(function (e) {
-            if (out) out.textContent = 'Проверка не удалась: ' + e.message;
+            if (out) out.textContent = tr('training.page.dryrun_failed', 'Проверка не удалась: {error}', { error: e.message });
             return null;
         });
     }
@@ -1164,7 +1204,7 @@
         if (!box) return Promise.resolve(null);
         var text = String(box.value || '').trim();
         if (!text) {
-            if (out) out.textContent = 'Манифест пуст: вставьте JSON engine.json';
+            if (out) out.textContent = tr('training.page.manifest_empty', 'Манифест пуст: вставьте JSON engine.json');
             return Promise.resolve(null);
         }
         return fetchJSON(trainURL('/api/v1/train/engines/custom'), {
@@ -1173,13 +1213,17 @@
             body: text,
         }).then(function (res) {
             if (out) {
-                out.textContent = 'Свой движок сохранён: ' + res.id +
-                    (res.manifestHash ? ' (манифест ' + String(res.manifestHash).slice(0, 12) + '…)' : '') +
-                    '. Прогон пойдёт им, когда он станет активным (TRAINER_ENGINE).';
+                out.textContent = tr('training.page.custom_saved',
+                    'Свой движок сохранён: {id}{hash}. Прогон пойдёт им, когда он станет активным (TRAINER_ENGINE).', {
+                        id: res.id,
+                        hash: res.manifestHash
+                            ? tr('training.page.manifest_hash', ' (манифест {hash}…)', { hash: String(res.manifestHash).slice(0, 12) })
+                            : ''
+                    });
             }
             return refreshCaps().then(function () { return res; });
         }).catch(function (e) {
-            if (out) out.textContent = 'Манифест не принят: ' + e.message;
+            if (out) out.textContent = tr('training.page.manifest_rejected', 'Манифест не принят: {error}', { error: e.message });
             return null;
         });
     }
@@ -1187,16 +1231,17 @@
     /** deleteCustomEngine — удалить свой движок (только свои: встроенные не удаляются). */
     function deleteCustomEngine(id) {
         var out = byId('trainingEngineDryRun');
-        if (!window.confirm('Удалить свой движок ' + id + '? Манифест и каталог будут удалены.')) {
+        if (!window.confirm(tr('training.page.delete_confirm',
+            'Удалить свой движок {id}? Манифест и каталог будут удалены.', { id: id }))) {
             return Promise.resolve(null);
         }
         return fetchJSON(trainURL('/api/v1/train/engines/custom/' + encodeURIComponent(id)), { method: 'DELETE' })
             .then(function (res) {
-                if (out) out.textContent = 'Свой движок удалён: ' + id;
+                if (out) out.textContent = tr('training.page.custom_deleted', 'Свой движок удалён: {id}', { id: id });
                 return refreshCaps().then(function () { return res; });
             })
             .catch(function (e) {
-                if (out) out.textContent = 'Не удалось удалить: ' + e.message;
+                if (out) out.textContent = tr('training.page.delete_failed', 'Не удалось удалить: {error}', { error: e.message });
                 return null;
             });
     }

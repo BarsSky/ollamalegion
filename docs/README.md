@@ -171,7 +171,7 @@
 | `features/media-generation.md` | [RU](features/media-generation.ru.md) | [EN](features/media-generation.md) |
 | `features/rpc-benchmark-qwen38.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |
 | `features/rpc-benchmark-qwen38.ru.md` | [RU](features/rpc-benchmark-qwen38.ru.md) | [EN](features/rpc-benchmark-qwen38.md) |
-| `features/trainer-engines.ru.md` | [RU](features/trainer-engines.ru.md) | - |
+| `features/trainer-engines.md` | [RU](features/trainer-engines.ru.md) | [EN](features/trainer-engines.md) |
 | `features/webui-demo.md` | [RU](features/webui-demo.ru.md) | [EN](features/webui-demo.md) |
 | `features/webui-demo.ru.md` | [RU](features/webui-demo.ru.md) | [EN](features/webui-demo.md) |
 | `operations/agent-deployment.md` | [RU](operations/agent-deployment.ru.md) | [EN](operations/agent-deployment.md) |

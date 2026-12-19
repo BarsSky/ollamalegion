@@ -13,7 +13,6 @@
       "no English version: docs/architecture/refactoring-plan.ru.md",
       "no English version: docs/architecture/stats-and-context-check.ru.md",
       "no English version: docs/features/media-engines.ru.md",
-      "no English version: docs/features/trainer-engines.ru.md",
       "no English version: docs/operations/model-tuning-reference.ru.md",
       "no English version: docs/operations/trainer.ru.md"
     ],
@@ -27,7 +26,6 @@
       "missing English twin: docs/architecture/refactoring-plan.ru.md",
       "missing English twin: docs/architecture/stats-and-context-check.ru.md",
       "missing English twin: docs/features/media-engines.ru.md",
-      "missing English twin: docs/features/trainer-engines.ru.md",
       "missing English twin: docs/operations/model-tuning-reference.ru.md",
       "missing English twin: docs/operations/trainer.ru.md"
     ]

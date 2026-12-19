@@ -27,8 +27,9 @@
   (идентичность/ручная сборка), balancing-guide (R118/R551, R493-блок),
   backend-type-isolation (таблица поверхностей R459/R479/R480),
   image-generation (живой CUDA-прогон, R715/R751/R755), configuration
-  (R551/R498/R523/R549, актуальный default Retry-After) и добавлен EN-перевод
-  `features/media-generation.md`; baseline doc-ворот уменьшен с 32/19 до 15/12.
+  (R551/R498/R523/R549, актуальный default Retry-After), добавлены EN-переводы
+  `features/media-generation.md` и `features/trainer-engines.md`; baseline
+  doc-ворот уменьшен с 32/19 до 14/11.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

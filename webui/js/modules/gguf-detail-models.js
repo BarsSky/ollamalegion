@@ -212,6 +212,30 @@
             Utils.escapeHtml(kvPlanLineText(f)) + '</span>';
     }
 
+    // splitSetInfo — R860/R924: split-набор воркер присылает одной карточкой.
+    // SplitComplete=false сериализуется с omitempty, поэтому «нет поля» — это
+    // неполный набор, а не «неизвестно» и не «полный».
+    function splitSetInfo(m) {
+        const parts = Number(m && m.splitParts) || 0;
+        if (parts <= 1) return null;
+        const present = Math.max(0, Number(m && m.splitPartsPresent) || 0);
+        const paths = (m && Array.isArray(m.splitPartPaths)) ? m.splitPartPaths : [];
+        return { parts: parts, present: present, complete: !!(m && m.splitComplete === true), paths: paths };
+    }
+
+    function renderSplitSetLine(m) {
+        const info = splitSetInfo(m);
+        if (!info) return '';
+        const text = info.complete
+            ? _('gguf.split_set_complete', { present: String(info.present), parts: String(info.parts) })
+            : _('gguf.split_set_incomplete', { present: String(info.present), parts: String(info.parts) });
+        const title = info.paths.length
+            ? _('gguf.split_set_paths', { paths: info.paths.join(', ') })
+            : text;
+        return '<span class="badge ' + (info.complete ? 'badge-success' : 'badge-danger') + '" title="' +
+            Utils.escapeHtml(title) + '">' + Utils.escapeHtml(text) + '</span>';
+    }
+
     function renderModelsEmptyHtml(inv) {
         // R93: пустой список обязан объяснять причину. «Каталог недоступен»
         // (удалённый bind-mount, отвалившийся том) — это не «моделей нет».
@@ -261,6 +285,8 @@
             }
             return false;
         });
+        const splitInfo = splitSetInfo(m);
+        const splitBlocked = !!(splitInfo && !splitInfo.complete);
         const infoHtml = '<div class="gguf-local-name">' + Utils.escapeHtml(name) + '</div>' +
             '<div class="gguf-local-meta">' +
                 '<span>' + _('gguf.model_size') + ': ' + size + '</span>' +
@@ -272,6 +298,7 @@
                 // карточке «Модели на диске». Оператор видит потолок
                 // окна, архитектуру, reasoning и KV-слои ДО загрузки.
                 renderModelCapsLine(m) +
+                renderSplitSetLine(m) +
                 (isLoaded ? '<span class="badge badge-success">' + _('gguf.tab_loaded') + '</span>' : '') +
             '</div>';
         const actionsHtml = (isLoaded
@@ -296,9 +323,22 @@
                         '<i class="fas fa-shield-halved"></i>' +
                         Utils.escapeHtml(_('models.donor_load_blocked', 'Донор не поднимает свои копии моделей: его VRAM отдана мастеру через rpc-server.')) +
                       '</span>'
-                    : '<button class="btn btn-sm btn-primary gguf-load-btn" data-admin-only data-idx="' + idx + '">' +
-                        '<i class="fas fa-play"></i> ' + _('gguf.load_model') +
-                      '</button>')) +
+                    : (splitBlocked
+                        ? '<span class="gguf-split-note" style="display:inline-flex;align-items:center;gap:6px;font-size:var(--font-size-xs);color:var(--danger, #d9534f);max-width:320px;">' +
+                            '<i class="fas fa-triangle-exclamation"></i>' +
+                            Utils.escapeHtml(_('gguf.split_load_blocked', {
+                                present: String(splitInfo.present), parts: String(splitInfo.parts)
+                            })) +
+                          '</span>' +
+                          '<button class="btn btn-sm btn-primary gguf-load-btn" data-admin-only data-idx="' + idx + '" disabled title="' +
+                            Utils.escapeHtml(_('gguf.split_load_blocked', {
+                                present: String(splitInfo.present), parts: String(splitInfo.parts)
+                            })) + '">' +
+                            '<i class="fas fa-play"></i> ' + _('gguf.load_model') +
+                          '</button>'
+                        : '<button class="btn btn-sm btn-primary gguf-load-btn" data-admin-only data-idx="' + idx + '">' +
+                            '<i class="fas fa-play"></i> ' + _('gguf.load_model') +
+                          '</button>'))) +
             '<button class="btn btn-sm btn-secondary gguf-delete-btn" data-admin-only data-idx="' + idx + '" title="' + _('gguf.delete_model') + '">' +
                 '<i class="fas fa-trash"></i>' +
             '</button>' +

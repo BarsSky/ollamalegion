@@ -196,9 +196,59 @@ global.Api = {
         assert.ok(M.repairCount > 0, 'панель не перерисована после rescan');
     });
 
+    // --- 5. R924: split-набор в карточке инвентаря --------------------------
+    // Воркер отдаёт splitParts/splitPartsPresent/splitComplete; splitComplete
+    // с false не попадает в JSON из-за omitempty — отсутствие поля обязано
+    // читаться как неполный набор, а не как «полный».
+    function renderDiskCard(m) {
+        const saved = M.state.localModels;
+        M.state.localModels = [m];
+        try {
+            return M.renderModelsPane();
+        } finally {
+            M.state.localModels = saved;
+        }
+    }
+    check('полный split-набор помечен в карточке, загрузка разрешена', function () {
+        const html = renderDiskCard({
+            name: 'split-complete-00001-of-00002.gguf',
+            size: 30000000000,
+            splitParts: 2,
+            splitPartsPresent: 2,
+            splitComplete: true,
+            splitPartPaths: ['/models/a.gguf', '/models/b.gguf'],
+        });
+        assert.ok(html.indexOf('gguf.split_set_complete') !== -1,
+            'нет чипа полного split-набора');
+        assert.ok(!/gguf-load-btn[^>]*\bdisabled\b/.test(html),
+            'полный split-набор не должен блокировать загрузку');
+    });
+    check('неполный split-набор помечен и кнопка загрузки выключена', function () {
+        const html = renderDiskCard({
+            name: 'split-incomplete-00001-of-00002.gguf',
+            size: 30000000000,
+            splitParts: 2,
+            splitPartsPresent: 1,
+            splitPartPaths: ['/models/a.gguf'],
+        });
+        assert.ok(html.indexOf('gguf.split_set_incomplete') !== -1,
+            'нет чипа неполного split-набора');
+        assert.ok(html.indexOf('gguf.split_load_blocked') !== -1,
+            'нет причины блокировки загрузки');
+        assert.ok(/gguf-load-btn[^>]*\bdisabled\b/.test(html),
+            'кнопка загрузки неполного набора должна быть выключена');
+    });
+    check('обычная модель не получает split-чипов и блокировки', function () {
+        const html = renderDiskCard({ name: 'plain.gguf', size: 10 });
+        assert.ok(html.indexOf('gguf.split_set_') === -1,
+            'у обычной модели не должно быть split-чипов');
+        assert.ok(!/gguf-load-btn[^>]*\bdisabled\b/.test(html),
+            'обычная модель должна загружаться как раньше');
+    });
+
     console.log('');
-    if (checks !== 7) {
-        console.log('ИТОГ: ожидалось 7 проверок, выполнено ' + checks);
+    if (checks !== 10) {
+        console.log('ИТОГ: ожидалось 10 проверок, выполнено ' + checks);
         process.exit(1);
     }
     console.log('ИТОГ: все проверки пройдены (' + checks + ')');

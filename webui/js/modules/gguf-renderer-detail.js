@@ -123,6 +123,9 @@
         }
         var loadBtn = e.target.closest('.gguf-load-btn');
         if (loadBtn) {
+            // R924: неполный split-набор рисуется выключенной кнопкой; не
+            // пропускаем такой клик даже при программном вызове события.
+            if (loadBtn.disabled) return;
             var idx = parseInt(loadBtn.getAttribute('data-idx'));
             if (!isNaN(idx) && state.localModels[idx]) {
                 if (typeof M.loadOnSelectedBackend === 'function') M.loadOnSelectedBackend(state.localModels[idx]);

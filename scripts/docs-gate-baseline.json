@@ -4,7 +4,6 @@
       "docs/architecture/request-lifecycle.ru.md: English file looks Russian",
       "docs/architecture/request-lifecycle.ru.md: numbers missing in EN: 0.01, 0.5, 003, 113, 1200, 14133, 15, 151743",
       "docs/architecture/request-lifecycle.ru.md: numbers only in EN (missing in RU): 1793704404258, 188, 202, 250, 255, 267, 271, 288",
-      "docs/features/image-generation.ru.md: numbers missing in EN: 04, 19, 2.72, 21.8, 236.4, 248.6, 261204, 3.65",
       "docs/getting-started/configuration.ru.md: numbers only in EN (missing in RU): 186, 480, 498, 523, 549, 551, 83",
       "docs/operations/troubleshooting.ru.md: numbers missing in EN: 0.1, 03, 04, 05, 1.5, 107, 115, 126",
       "no English version: docs/architecture/agent-loop-diagnostics.ru.md",

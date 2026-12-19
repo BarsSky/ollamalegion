@@ -250,6 +250,25 @@ scheduler configs never show up. On bundle start the extension is validated agai
   DiT families (FLUX/SD3/Qwen-Image/Z-Image) need a set of `diffusion` (usually a
   GGUF from `leejet/*`) + `ae.safetensors` + text encoders.
 
+**Format badges (R755, 2026-11-25).** To avoid finding this out after downloading
+gigabytes, the worker returns a "format × role × family" matrix:
+
+```bash
+curl -sS -H "X-API-Token: $LB_API_TOKEN" \
+  'http://localhost:28081/api/v1/image/backends/imageworker/formats?family=qwen_image'
+```
+
+The response (`rules[]` — `{format, role, verdict}` with codes
+`reads|needs_gguf|warn|unsupported|unknown`, `nameWarnings[]` — warnings by name):
+GGUF is read in any role; VAE/text encoder/taesd/LoRA in `.safetensors` are always
+read; safetensors-`diffusion` for SD1.5/SDXL (all-in-one) — read, for **Qwen-Image —
+GGUF is required**, for other DiT — "the header decides" (`warn`); a name containing
+`MLX` gives `unsupported` (MLX U32 quantization) even before download. The WebUI draws
+these badges in the HuggingFace file list and in the group's files panel, and the line
+"Formats: …" under the repository passport. The badge answers "is this format worth
+downloading"; the final verdict for a concrete file is given by the header pre-check
+("Check").
+
 Caveat: `.sft` passes the file filter (a legacy of the shared HF helper), but
 sd.cpp support for `.sft` specifically has not been verified — treat it as
 at-your-own-risk and prefer `.gguf`/`.safetensors`.
@@ -331,7 +350,22 @@ curl -s -H "X-API-Token: $LB_TOKEN" http://localhost:18081/api/v1/image/capabili
 curl -s -X POST http://localhost:18079/v1/images/generations \
   -H 'Content-Type: application/json' \
   -d '{"model":"dall-e-2","prompt":"a cat","size":"512x512","n":1}' | head -c 200
+
+# image-worker diagnostic archive (R715): logs, models and their state,
+# version/identity, config, HF download state. A short alias
+# /api/debug/bundle also exists.
+curl -s http://<worker>:18093/api/v1/sdworker/debug/bundle -o imageworker-diag.zip
 ```
+
+**Stand archive for an image backend (R715).** `GET /api/v1/diag/bundle` on the
+balancer now also fetches the archive from an image worker
+(`/api/v1/sdworker/debug/bundle`) and puts it into `backends/<id>.bundle.zip`;
+`/api/info` is replaced by `/api/image/info` for the `image_cpp` type. If the worker
+is unreachable, `backends/<id>.error.txt` records the CAUSE: `reason=timeout` (did not
+respond in 5 s), `reason=http_status` with a code (404 = worker image older than
+R715), or `reason=connection` — with a hint. For types without an archive by contract
+(for example `ollama`), `backends/<id>.note.txt` remains with the named contract.
+Versions of all services (including webui) are in `summary.json` → `services`.
 
 If `/v1/images/generations` answers `503 image_backend_unavailable`, no healthy `image_cpp` backend is registered. A `503 insufficient_vram` means the model does not fit the currently free VRAM — see the `hint` field in the response.
 
@@ -488,14 +522,30 @@ source, and the variant is selected by the build TARGET:
 ```bash
 # deployments/.env
 IMAGE_WORKER_BUILD_TARGET=imageworker-cuda
-IMAGE_WORKER_RUNTIME_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-runtime-ubuntu22.04
+IMAGE_WORKER_RUNTIME_BASE=nvidia/cuda:12.2.0-runtime-ubuntu22.04
+IMAGE_WORKER_CUDA_DEVEL_BASE=dockerhub.timeweb.cloud/nvidia/cuda:12.2.0-devel-ubuntu22.04
 IMAGE_WORKER_CUDA_ARCH=86          # compute capability: 86 = RTX 30xx
-IMAGE_WORKER_TAG=cuda12            # local build; a release (release-all.ps1) writes the release tag here
+IMAGE_WORKER_TAG=cuda-r261204-r853 # local build; a release (release-all.ps1) writes the release tag here
 
 cd deployments
 docker compose -f docker-compose.stack.yml --profile full --profile worker build imageworker
 docker compose -f docker-compose.stack.yml --profile full --profile worker up -d
 ```
+
+**Verified live (R854, 2026-12-04, RTX 3070 8 GiB, Windows + Docker Desktop/WSL2):**
+
+- building target `imageworker-cuda` — **~19 minutes** on 8 cores (394 CMake targets: ggml
+  CUDA + stable-diffusion + sd-server), image **2.72 GB** versus 631 MB for Vulkan;
+- `sd-server --list-devices` inside the CUDA image: `CUDA0 NVIDIA GeForce RTX 3070`,
+  compute capability 8.6, VRAM 8191 MiB — the engine indeed sees the card;
+- sd15-q4, 512×512 / 6 steps: **CPU 236.4 s** versus **CUDA 3.65 s** (warm run;
+  cold 21.8 s including model load) — ~65× speedup;
+- qwen-image-2.1 (diffusion 6.76 GiB + llm encoder 8.71 GiB + VAE 0.63 GiB)
+  does not fit entirely on 8 GiB, but with `SDWORKER_EXTRA_ARGS=--offload-to-cpu
+  --backend te=cpu` it generates: 512×512 / 4 steps — **248.6 s** cold run,
+  **44.8 s** warm; a 512×512 PNG was obtained (valid signature). This is a working
+  recipe for "a model larger than the card", not a speed promise: without offload
+  the response would be OOM.
 
 On a release, `scripts/release-all.ps1` changes `IMAGE_WORKER_TAG` (service
 `imageworker`): it builds the image through the compose target and writes the
@@ -585,6 +635,20 @@ Why it works this way:
   JS, the rules would drift from the worker and bundles would be assembled wrongly.
 - **Auto-selection is conservative.** `diffusion`, `vae`, `clip_l`, `clip_g` are
   selected by default; `t5xxl`/`llm` (3-9 GB) must be picked by hand.
+- **Files of a group are managed on "Models on disk" (R751).** The "Files" button
+  expands the composition: for each file the role, expected/actual size and state
+  `present`/`missing`/`partial` (plus files of the directory **outside the profile** —
+  that is how a manually placed file or a leftover of a previous quantization looks).
+  Actions: `POST /api/v1/image/backends/{id}/proxy/api/image/models/{name}/files`
+  `{role, repo, filename, revision?, replace?}` — download a missing or partial file
+  (`.download` continues instead of starting from scratch) and re-download/replace a
+  role file (`replace:true`, including a new diffusion quantization);
+  `DELETE .../files?filename=…` — delete the file **together with the `profile.json`
+  record**, after which the registry and verdict are recalculated and honestly say
+  "role missing". The compatibility verdict now checks file presence on disk, not
+  only profile records: a manually deleted file is no longer considered "found".
+  Progress and cancellation — existing `/api/hf/progress` and `/api/hf/cancel` by the
+  `trackingId` from the `202` response.
 - **Bundle deletion** goes through `POST /api/image/models/delete`: only inside
   `ModelsDir`, a loaded bundle returns `409` with an `unload` hint (the engine keeps
   the weights open), and the worker registry is reloaded after the delete.

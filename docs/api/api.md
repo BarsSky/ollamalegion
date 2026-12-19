@@ -3140,6 +3140,13 @@ docker run -d -p 8080:8080 -e SWAGGER_JSON=/api/swagger.json \
 
 ---
 
+## UniMate external contract
+
+UniMate exposes a machine-readable contract at `GET /api/v1/unimate/contract`
+(admin auth, same as other `/api/v1/*` endpoints). It documents the client,
+native and admin surfaces, auth rules, JSON-Schema tools, limits and curl
+examples. See [UniMate feature documentation](../features/unimate.md) for details.
+
 ## Next steps
 
 - [Troubleshooting](../operations/troubleshooting.md) — Troubleshooting

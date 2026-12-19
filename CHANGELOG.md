@@ -1,3 +1,19 @@
+## [Unreleased — R929: машиночитаемый контракт UniMate для внешних агентов, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлен `GET /api/v1/unimate/contract` (admin auth, как у остальных
+  `/api/v1/*`): поверхности/порты, auth-правила, JSON-Schema инструментов
+  `list_animation_rigs`/`generate_animation`/`get_animation_job`, лимиты
+  (`prompt <= 300`, repetitions `1–4`, cfgScale `1–10`, форматы `glb`/`glb+fbx`),
+  endpoints, коды ошибок, curl-примеры полного цикла и блок artifacts с явным
+  указанием, что публичные подписанные ссылки не реализованы.
+- Контракт не содержит секретов: токены передаются только через
+  `X-API-Token`/переменные окружения в примерах.
+- Тесты: `handlers_unimate_contract_test.go` (обязательные разделы, JSON-Schema,
+  маршрут и 405 на POST).
+- Обновлены `docs/features/unimate.*`, `docs/api/api.*`, план UniMate и каталог.
+- Внешний live smoke и этап 2 (инструмент в балансере) не выполнялись.
+
 ## [Unreleased — R928: история применений связки мастер↔доноры, 2026-12-20]
 
 **СДЕЛАНО.**

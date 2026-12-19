@@ -570,6 +570,7 @@ func (s *Server) setupRoutes() {
 	//
 	// Все маршруты — под AuthMiddleware + RateLimitMiddleware, как media/train.
 	s.mux.Handle("/api/v1/unimate/backends", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateBackends), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/unimate/contract", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateContract), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/unimate/capabilities", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/unimate/engines", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/unimate/engines/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleUnimateProxy), s.rateLimiter), s.authenticator))

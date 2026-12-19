@@ -3142,6 +3142,13 @@ docker run -d -p 8080:8080 -e SWAGGER_JSON=/api/swagger.json \
 
 ---
 
+## Внешний контракт UniMate
+
+UniMate публикует машиночитаемый контракт по `GET /api/v1/unimate/contract`
+(админ-аутентификация, как у остальных `/api/v1/*`). Он описывает клиентскую,
+нативную и админ-поверхности, правила auth, JSON-Schema инструментов, лимиты и
+curl-примеры. Подробности — в [документации UniMate](../features/unimate.ru.md).
+
 ## Следующие шаги
 
 - [Troubleshooting](../operations/troubleshooting.ru.md) — Решение проблем

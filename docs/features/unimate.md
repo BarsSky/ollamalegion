@@ -79,6 +79,22 @@ metrics (imageResources/pool) and holds the card lock; if VRAM is insufficient -
 `503` with numbers, if the card is busy - `409 unimate_gpu_busy`. The gate does
 not apply to rig upload, annotation, status, cancellation, and artifacts.
 
+### 3.1 Machine-readable contract (`GET /api/v1/unimate/contract`)
+
+For external agents, the balancer publishes a self-contained contract on the
+admin surface (same auth as other `/api/v1/*` endpoints). It returns the three
+surfaces (`/v1/unimate`, `/api/unimate`, `/api/v1/unimate`) with actual base
+URLs and ports, auth rules (`X-API-Token` on client calls when auth is enabled;
+admin token/session on `/api/v1/*`; the worker token is injected by the
+balancer), JSON-Schema tools `list_animation_rigs`, `generate_animation`, and
+`get_animation_job`, limits (prompt up to 300 chars, repetitions 1–4, seed
+default 0, cfgScale 1–10 with default 3, formats `glb` and `glb+fbx`, one rig),
+error codes, and curl examples for the full cycle.
+
+Artifacts remain authenticated: external agents use
+`/v1/unimate/artifacts/{job}/{name}` with the same client token. Signed public
+artifact URLs are not implemented; this is an open decision.
+
 ## 4. Worker contract (`/api/unimate/*`)
 
 All endpoints except `/health` require `X-API-Token` (an empty token means dev mode).

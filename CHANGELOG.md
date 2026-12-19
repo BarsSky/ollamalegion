@@ -21,9 +21,10 @@
   остаётся fallback.
 - Документация: добавлены английские пары `operations/clean-host-build.md`,
   `operations/ollama-agent.md`, `operations/webui-auth.md`,
-  `operations/model-8gb.md` и `features/image-components.md`; выровнены числа в
-  EN release notes 0.7.235/0.7.236, rpc-coordinator и up-from-scratch (раздел
-  R788); baseline doc-ворот уменьшен с 32/19 до 23/14.
+  `operations/model-8gb.md`, `features/image-components.md` и
+  `operations/gguf-reexport.md`; выровнены числа в EN release notes
+  0.7.235/0.7.236, rpc-coordinator и up-from-scratch (раздел R788); baseline
+  doc-ворот уменьшен с 32/19 до 22/13.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

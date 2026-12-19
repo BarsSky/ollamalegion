@@ -18,7 +18,7 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   hwmon/IPMI; full `leastconn` (live measurement/enable decision);
   context optimizer; llama.cpp CI matrix; R248 vision streaming/gate enablement
   (B4 and non-streaming passthrough are done); documentation baseline debt
-  (23 doc-pair and 14 docs-complete entries remain filtered as known debt).
+  (22 doc-pair and 13 docs-complete entries remain filtered as known debt).
   R247 is complete within its plan's scope.
 - Out of scope for the current goal: the second stand, real Qwen4/Cline/OpenWebUI
   acceptance, R908 on-calibration, owner `num_ctx`/`parallel`, automatic

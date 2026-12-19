@@ -79,7 +79,7 @@
 | **Ожидание reload (R771)** | [RU](operations/nctx-reload-wait-serve-r771.ru.md) | - | 503, ожидание, пропуск reload. |
 | **Перенос image-bundle** | [RU](operations/image-bundle-transfer-r759.ru.md) | - | Передача bundle между узлами. |
 | **Перенос моделей (R868)** | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) | Одиночный/split GGUF и bundle между узлами. |
-| **Ре-экспорт GGUF** | [RU](operations/gguf-reexport.ru.md) | - | Перепаковка и метаданные. |
+| **Ре-экспорт GGUF** | [RU](operations/gguf-reexport.ru.md) | [EN](operations/gguf-reexport.md) | Перепаковка и метаданные. |
 | **Тренер** | [RU](operations/trainer.ru.md) | - | SFT/DPO, данные, чекпоинты. |
 | **Обновление донора** | [RU](operations/donor-update.ru.md) | [EN](operations/donor-update.md) | Обновление и откат образа узла. |
 | **VRAM узлов раскладки** | [RU](operations/rpc-donor-vram-lifecycle.ru.md) | [EN](operations/rpc-donor-vram-lifecycle.md) | Когда освобождается VRAM. |

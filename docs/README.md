@@ -78,7 +78,7 @@
 | **Reload wait (R771)** | [RU](operations/nctx-reload-wait-serve-r771.ru.md) | - | 503, waiting, skipped reload. |
 | **Image-bundle transfer** | [RU](operations/image-bundle-transfer-r759.ru.md) | - | Moving bundles between nodes. |
 | **Model share (R868)** | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) | Single/split GGUF and bundles between nodes. |
-| **GGUF re-export** | [RU](operations/gguf-reexport.ru.md) | - | Repacking and metadata. |
+| **GGUF re-export** | [RU](operations/gguf-reexport.ru.md) | [EN](operations/gguf-reexport.md) | Repacking and metadata. |
 | **Trainer** | [RU](operations/trainer.ru.md) | - | SFT/DPO, data, checkpoints. |
 | **Donor update** | [RU](operations/donor-update.ru.md) | [EN](operations/donor-update.md) | Updating and rolling back a node image. |
 | **Layout node VRAM** | [RU](operations/rpc-donor-vram-lifecycle.ru.md) | [EN](operations/rpc-donor-vram-lifecycle.md) | When VRAM is released. |

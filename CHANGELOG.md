@@ -10,7 +10,8 @@
   (CUDA 12.4 runtime, веса `unimate_uniml3d_f60_v3`, mock выключен). Исправлен
   реальный `preprocess`: движок получает чистый временный output-dir, результаты
   переносятся в каталог актива; реальный `Eagle.glb` размечен (51 сустав),
-  GPU-задание завершено за 155 с, GLB/PNG скачаны через балансер.
+  GPU-задание завершено за 155 с, GLB/PNG скачаны через балансер; реальная
+  отмена GPU-задания тоже проверена (DELETE 200, `cancelled`, артефактов нет).
 - Страница UniMate: задания и риги обновляются keyed (`syncKeyedCards`,
   `data-job-id`/`data-asset-id`), без полной перерисовки списка на каждом poll.
 - Добавлены консолидированный план
@@ -20,8 +21,7 @@
   r911.2 12/12, live UniMate/страницы без pageerror.
 
 **ОСТАЁТСЯ.** Физический `apply/restore` обдува на Linux-хосте с hwmon/IPMI
-(на Windows/WSL-стенде каналов нет); реальная отмена GPU-задания UniMate;
-остальные пункты общего плана.
+(на Windows/WSL-стенде каналов нет); остальные пункты общего плана.
 
 ## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About, Downloads, HF, Re-export, Models, Loaded, Settings), 2026-12-18]
 

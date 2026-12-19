@@ -515,8 +515,9 @@ downloaded through the balancer with HTTP 200 and the WebUI shows the job and ri
 without page errors. The first real `preprocess` exposed an incompatibility:
 `rig_preprocess` does not write into a directory containing `upload.glb`; the
 worker now passes a clean temporary output dir and moves the results into the
-asset directory (`316c43e1`). Real cancellation of a GPU job was not separately
-tested (mock cancellation is covered by E2E). For second-stand acceptance, upload
+asset directory (`316c43e1`). Real cancellation of a GPU job was tested: a
+2-repetition job was cancelled via `DELETE` (HTTP 200, `cancelled` in 7.1 s,
+no artifacts). For second-stand acceptance, upload
 a full rig and 2+ prompts; on 8 GB, if VRAM is short, reduce the reserve/unload
 neighbors rather than disable the check.
 

@@ -27,7 +27,7 @@
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | [modern-runtime](../architecture/webui-modern-runtime.md) |
 | llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
-| Актуализация roadmap и baseline-долгов документации | Да | [README.md](README.md), [README.ru.md](README.ru.md) |
+| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline-долг открыт) | [README.md](README.md), [README.ru.md](README.ru.md) |
 | Второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI | Нет — вне плана | R910 §4 |
 | Owner `num_ctx`/`parallel`, автоподбор под свободную копию, ручной выбор слоёв, переработка обдува, lease-приоритет/авто-владелец | Нет — продуктовые решения | R910 §4 |
 
@@ -101,7 +101,7 @@
       Собраны `unimateworker:r911.2` и `unimate-engine:r911.1`; engine 10.5 GB.
 - [x] Поднять worker в mock-режиме, проверить саморегистрацию в балансере,
       `/v1/unimate/*`, `/api/unimate/*`, WebUI.
-- [ ] Установить веса (`scripts/setup_unimate_engine.ps1`), включить engine
+- [x] Установить веса (`scripts/setup_unimate_engine.ps1`), включить engine
       (`UNIMATE_ENGINE_ENABLED=true`, `UNIMATE_MOCK_ENABLED=false`), проверить
       `/health`, загрузку рига, `preprocess`, `generate`, отмену и артефакты.
       Веса `unimate_uniml3d_f60_v3` (1.10 GB) в `ol-unimate-weights`; engine
@@ -109,14 +109,14 @@
       не проходит (UniMate: `2 joints outside [4, 180]`), это ограничение
       mock-фикстуры, а не API; реальный пример `assets/examples/eagle/Eagle.glb`
       размечен (51 сустав). Для реального движка нужен полноценный риг.
-      Осталось проверить реальные `generate`/отмену/артефакты.
+      Реальные `generate`, отмена (`job-c31580398ac7`, DELETE 200, `cancelled`
+      за 7.1 с) и артефакты проверены.
 - [x] Проверить реальный GPU-прогон на RTX 3070 8 ГБ; при нехватке памяти
       зафиксировать точную причину (гейт/VRAM/веса), не выдавая mock за GPU.
       Задание `job-82eb2fcfe2e7` на `eagle-f58a` завершено (`done`, 155.0 с,
       stage `animating`), получены GLB 1.42 МБ и PNG; артефакты скачаны через
       балансер (HTTP 200). Первый запуск включал загрузку `flan-t5-base`.
-      Реальная отмена GPU-задания отдельно не проверялась (mock-отмена есть в
-      E2E).
+      Отдельно проверена реальная отмена GPU-задания.
 - [x] Зафиксировать результат в `docs/features/unimate.ru.md` и планах.
 
 ### 4.3 Ограничения
@@ -186,7 +186,9 @@
   (первый запуск скачал `flan-t5-base`), артефакты
   `upload-an-eagle-flies-forward.glb` (1 424 732 Б) и `.png` (258 715 Б)
   скачаны через балансер с HTTP 200; WebUI показывает задание без pageerror.
-  Реальная отмена GPU-задания не проверялась.
+  Реальная отмена GPU-задания проверена: `job-c31580398ac7` (2 репликации),
+  `DELETE /api/v1/unimate/jobs/{id}` — HTTP 200, статус `cancelled` за 7.1 с,
+  артефактов нет.
 - **Страница UniMate:** списки заданий/ригов переведены на keyed-обновление
   (`syncKeyedCards`, `data-job-id`/`data-asset-id`); полный WebUI — 212/212,
   отдельный тест `unimate-page-keyed-r911.test.js` зелёный. На живом
@@ -194,6 +196,12 @@
   `data-job-id=job-82eb2fcfe2e7`, страница без pageerror. Это оптимизация
   polling/DOM, не перенос на Preact: активная карточка при смене прогресса всё
   ещё обновляет свой innerHTML.
+- **Roadmap:** устаревший `docs/plans/README.md` (live-roadmap на R82) перенесён
+  в `archive/2026-09-25-roadmap-r82.md`; вместо него — актуальный English entry
+  point с текущим статусом и ссылками на активный план и полный каталог.
+  `README.ru.md` дополнен разделом «Текущее состояние» и строкой архива.
+  Baseline-долг документации (`verify-doc-pairs` 32, `verify-docs-complete` 19)
+  пока не сокращался.
 - **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
   WebUI — 212/212; live smoke r911.2 — 12/12 (в логе smoke 4 console-ошибки
   401/405 на авторизационных пробах; JS-исключений нет); settings live-check — 10/10;

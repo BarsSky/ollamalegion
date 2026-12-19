@@ -1315,6 +1315,15 @@
         const elapsedLabel = elapsedSec < 60
             ? elapsedSec + 's'
             : Math.floor(elapsedSec / 60) + 'm ' + (elapsedSec % 60) + 's';
+        // R936: реальный процент чтения весов от llama.cpp (0..100, -1 =
+        // неизвестно). Раньше парсер gguf-load-progress выбрасывал поле, и
+        // оператор видел только растущее время.
+        const pctNum = Number(lm.loadingProgressPct);
+        const pctLabel = (!isError && lm.loadingProgressPct !== undefined && lm.loadingProgressPct !== null &&
+            isFinite(pctNum) && pctNum >= 0)
+            ? '<span class="gguf-loading-pct" style="margin-left:12px;font-weight:600;">' +
+                Utils.escapeHtml(Math.round(pctNum) + '%') + '</span>'
+            : '';
         let stateIcon, stateColor, stateText;
         if (isError) {
             stateIcon = 'fa-times-circle';
@@ -1333,6 +1342,7 @@
             '<div class="gguf-loaded-model-info">' +
                 '<span style="color:' + stateColor + ';">' + stateText + '</span>' +
                 (isError ? '' : '<span style="margin-left:12px;">' + (_('gguf.elapsed') || 'Elapsed') + ': ' + elapsedLabel + '</span>') +
+                pctLabel +
             '</div>' +
             (lm.error ? '<div class="gguf-loaded-model-info" style="color:var(--danger,#d9534f);font-size:var(--font-size-xs);">' +
                 '<i class="fas fa-exclamation-triangle"></i> ' + Utils.escapeHtml(lm.error) +

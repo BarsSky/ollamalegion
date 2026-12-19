@@ -405,6 +405,22 @@ check('R493/R933: golden /api/models исполняется UI-парсерам�
         'значение advanced.n_ubatch не попало в редактор параметров');
 });
 
+// ── 13. R936: процент чтения весов виден в карточке загрузки ───────────────
+check('R936: loadingProgressPct доезжает до карточки загрузки', function () {
+    const pane = paneFor({
+        loadedModels: [],
+        loadingModels: {
+            'bk-1': [{
+                name: 'loading-r936',
+                state: 'loading',
+                elapsedMs: 1000,
+                loadingProgressPct: 42,
+            }],
+        },
+    });
+    assert.ok(pane.indexOf('42%') !== -1, 'процент загрузки не отрисован: ' + pane);
+});
+
 let failed = 0;
 console.log('');
 results.forEach(function (r) {

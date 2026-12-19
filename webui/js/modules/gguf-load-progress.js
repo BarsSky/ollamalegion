@@ -104,6 +104,12 @@
                 loadingStartedAt: m.loadingStartedAt || m.startedAt || null,
                 loadingSizeBytes: m.loadingSizeBytes || m.sizeBytes || 0,
                 elapsedMs: m.elapsedMs || 0,
+                // R936: сервер уже отдаёт loadingProgressPct (0..100, -1 =
+                // неизвестно), но старый парсер его выбрасывал — процент не
+                // доезжал до карточки загрузки.
+                loadingProgressPct: (m.loadingProgressPct !== undefined && m.loadingProgressPct !== null)
+                    ? m.loadingProgressPct
+                    : ((m.progressPct !== undefined && m.progressPct !== null) ? m.progressPct : 0),
                 error: m.error || ''
             };
         });
@@ -133,6 +139,9 @@
                 loadingStartedAt: m.loadingStartedAt || o.loadingStartedAt || null,
                 loadingSizeBytes: m.loadingSizeBytes || o.loadingSizeBytes || 0,
                 elapsedMs: m.elapsedMs || 0,
+                loadingProgressPct: (m.loadingProgressPct !== undefined && m.loadingProgressPct !== null)
+                    ? m.loadingProgressPct
+                    : (o.loadingProgressPct !== undefined ? o.loadingProgressPct : 0),
                 error: m.error || ''
             };
         });
@@ -497,6 +506,7 @@
         registerBackendsRefreshFn: registerBackendsRefreshFn,
         // Экспортируем для тестов
         _formatElapsed: _formatElapsed,
-        _buildProgressUrl: _buildProgressUrl
+        _buildProgressUrl: _buildProgressUrl,
+        _parseProgressResponse: _parseProgressResponse
     };
 })();

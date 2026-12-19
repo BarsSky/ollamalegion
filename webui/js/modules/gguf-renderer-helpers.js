@@ -1,4 +1,4 @@
-﻿/**
+/**
  * gguf-renderer-helpers.js — Pure helper functions for gguf-renderer.
  *
  * R57.5a (2026-09-03): extracted from webui/js/modules/gguf-renderer.js.
@@ -92,6 +92,19 @@
         // — это имя модели, а не расширение.
         if (s.length > 5 && s.slice(-5).toLowerCase() === '.gguf') s = s.slice(0, -5);
         return s.trim();
+    };
+
+    /**
+     * path — нормализованный путь для сопоставления инвентаря и загруженных
+     * моделей (R935). Путь — авторитетный ключ; имя — только fallback.
+     * Слэши приводятся к '/', повторные слэши и хвостовой слэш убираются.
+     */
+    ModelKey.path = function(path) {
+        var s = (path === null || path === undefined) ? '' : String(path).trim();
+        if (!s) return '';
+        s = s.replace(/\\/g, '/').replace(/\/+/g, '/');
+        if (s.length > 1 && s.slice(-1) === '/') s = s.slice(0, -1);
+        return s;
     };
 
     /** fold — ключ в нижнем регистре: только для проверки «то же имя, другой регистр». */

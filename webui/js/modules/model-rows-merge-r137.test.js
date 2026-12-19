@@ -45,6 +45,7 @@ global.document = {
     addEventListener: function () {}
 };
 
+require(path.join(__dirname, 'gguf-renderer-helpers.js'));
 require(path.join(__dirname, 'gguf-renderer-refresh.js'));
 // R656: таб Models вынесен в gguf-detail-models.js — грузим до detail-render.
 require(path.join(__dirname, 'gguf-detail-models.js'));
@@ -127,6 +128,50 @@ check('R156: чужой путь не приклеивается к строке
     assert.strictEqual(rows.length, 2, 'разные файлы — две строки');
     assert.strictEqual(rows.find(r => r.name === 'M').state, 'available');
     assert.strictEqual(rows.find(r => r.name === 'other').state, 'loaded');
+});
+
+check('R935: нормализованный путь важнее совпадения имени', function () {
+    const disk = [
+        { name: 'M.gguf', path: '/m/M.gguf', state: 'available' },
+        { name: 'alias.gguf', path: '/m/real.gguf', state: 'available' },
+    ];
+    const rows = M.mergeModelRows(disk, [{ name: 'M', path: '/m/real.gguf' }]);
+    const alias = rows.find(r => r.name === 'alias.gguf');
+    const sameName = rows.find(r => r.name === 'M.gguf');
+    assert.strictEqual(alias.state, 'loaded', 'совпадение должно быть по пути, а не по имени');
+    assert.strictEqual(alias.loadedAs, 'M');
+    assert.strictEqual(sameName.state, 'available', 'чужой файл с тем же именем не должен считаться загруженным');
+});
+
+check('R935: путь с обратными слэшами нормализуется', function () {
+    const rows = M.mergeModelRows(
+        [{ name: 'A.gguf', path: 'C:\\models\\A.gguf', state: 'available' }],
+        [{ name: 'A', path: 'C:/models/A.gguf' }]
+    );
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(rows[0].state, 'loaded');
+});
+
+check('R935: загруженный инстанс без файла помечается missingOnDisk', function () {
+    const rows = M.mergeModelRows([], [{ name: 'ghost', path: '/m/ghost.gguf' }]);
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(rows[0].missingOnDisk, true);
+});
+
+check('R935: missingOnDisk выносится в отдельную секцию перед дисковыми моделями', function () {
+    M.state.selectedBackendId = 'bk-1';
+    M.state.registeredBackends = [];
+    M.state.diskInventory = { 'bk-1': { count: 1, dirError: '', error: '' } };
+    M.state.loadedModels = [{ name: 'ghost', path: '/m/ghost.gguf', handle: 'ghost' }];
+    M.state.localModels = [
+        { name: 'ghost', path: '/m/ghost.gguf', state: 'loaded', loadedHandle: 'ghost', missingOnDisk: true },
+        { name: 'real.gguf', path: '/m/real.gguf', state: 'available', size: 1, quantization: 'Q4' },
+    ];
+    const html = M.renderModelsPane();
+    assert.ok(html.indexOf('data-missing-on-disk="1"') !== -1, 'нет секции «Загружены, но нет на диске»');
+    const titlePos = html.indexOf('Загружены, но нет на диске');
+    const diskPos = html.indexOf('real.gguf');
+    assert.ok(titlePos >= 0 && diskPos > titlePos, 'секция missing не перед дисковыми карточками');
 });
 
 console.log('\nmodel-rows-merge-r137: ' + checks + ' проверок пройдено');

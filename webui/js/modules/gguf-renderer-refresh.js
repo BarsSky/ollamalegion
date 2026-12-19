@@ -439,14 +439,20 @@
             const s = String(nm || '');
             return (typeof stripFn === 'function') ? stripFn(s) : s.replace(/\.gguf$/i, '');
         };
+        const pathNorm = function (p) {
+            if (typeof window !== 'undefined' && window.GgufModelKey && typeof window.GgufModelKey.path === 'function') {
+                return window.GgufModelKey.path(p);
+            }
+            return String(p || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/$/, '');
+        };
         const rows = (diskRows || []).map(function (m) { return Object.assign({}, m); });
         const byNorm = {};
         const byPath = {};
         rows.forEach(function (m) {
             byNorm[norm(m.name)] = m;
-            // R156 (2026-10-16): дисковая строка помнит ПУТЬ файла — по нему найдём
-            // инстанс, поднятый под ДРУГИМ именем (алиасом).
-            if (m && m.path) byPath[String(m.path)] = m;
+            // R156: дисковая строка помнит ПУТЬ файла. R935: путь — главный ключ,
+            // а имя — fallback второго уровня: файл может быть поднят под алиасом.
+            if (m && m.path) byPath[pathNorm(m.path)] = m;
         });
         const seen = {};
         (loadedModels || []).forEach(function (lm) {
@@ -456,22 +462,19 @@
             if (seen[key]) return;
             seen[key] = true;
             const handle = lm.handle || lm.model || lm.name || nm;
-            // R156: сначала по имени, затем ПО ПУТИ ФАЙЛА.
-            //
-            // ЖИВОЙ ДЕФЕКТ: модель поднимали под коротким именем-алиасом (`gemma-4`),
-            // а файл тот же `gemma-4-E4B-it-Q4_K_M.gguf`. По имени инстанс не находил
-            // свою дисковую строку, карточка канонической модели показывала «не
-            // загружена» (и вообще не показывала факты загрузки: чипов 0), а оператор
-            // считал, что модель не поднялась. Теперь строка находится по пути, и
-            // видно, под каким именем инстанс реально загружен.
-            const diskRow = byNorm[key] || (lm && lm.path ? byPath[String(lm.path)] : null);
+            // R935: сначала ПО НОРМАЛИЗОВАННОМУ ПУТИ, затем по имени.
+            const lmPath = lm && lm.path ? pathNorm(lm.path) : '';
+            const diskRow = (lmPath && byPath[lmPath]) || byNorm[key];
             if (diskRow) {
                 diskRow.state = 'loaded';
                 diskRow.loadedHandle = handle;
                 if (norm(diskRow.name) !== key) diskRow.loadedAs = nm; // загружена как алиас
                 return;
             }
-            const extra = { name: nm, state: 'loaded', loadedHandle: handle };
+            // Загруженный инстанс, файла которого нет в инвентаре. Пометка
+            // нужна, чтобы UI вынес его в отдельную секцию «Загружены, но нет
+            // на диске»; без неё строка неотличима от обычной дисковой.
+            const extra = { name: nm, state: 'loaded', loadedHandle: handle, missingOnDisk: true };
             if (lm && lm.path) extra.path = lm.path;
             rows.push(extra);
             byNorm[key] = extra;

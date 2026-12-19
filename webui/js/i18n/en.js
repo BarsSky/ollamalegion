@@ -1779,6 +1779,9 @@ window.I18N_EN = {
   "gguf.tab_about": "About",
   "gguf.models_on_disk": "Models on disk",
   "gguf.no_models_on_disk_hint": "Download a model from HuggingFace or place .gguf files in the worker's models directory.",
+  "gguf.missing_on_disk_title": "Loaded but missing on disk",
+  "gguf.missing_on_disk_hint": "The file is not in the model directory, but the instance is loaded and can still work. Unloading removes it from this list.",
+  "gguf.missing_on_disk_badge": "not on disk",
   // R825 (2026-12-02): absolute check time. The relative age changed on EVERY
   // tick and forced a panel rebuild together with the parameter forms even when
   // the data was unchanged.

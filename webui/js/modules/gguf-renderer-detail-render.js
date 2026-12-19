@@ -578,7 +578,7 @@
     // ФАЙЛА (`Qwen3.8-27B-UD-Q4_K_M.gguf`), а реестр воркера знает инстанс без
     // расширения — выгрузка отвечала 404 «model not currently loaded». Тот же
     // класс, что и профиль модели (R136).
-    function loadedHandleFor(diskName) {
+    function loadedHandleFor(diskName, diskPath) {
         // stripGGUF приходит из соседнего модуля (gguf-renderer-helpers.js);
         // если его нет (тест/ранняя загрузка) — снимаем расширение сами.
         const norm = function (v) {
@@ -586,11 +586,27 @@
                 ? stripGGUF(String(v || ''))
                 : String(v || '').replace(/\.gguf$/i, '');
         };
-        const want = norm(diskName);
-        const hit = (state.loadedModels || []).find(function (lm) {
-            const nm = lm && (lm.model || lm.name || lm.handle);
-            return nm && norm(nm) === want;
-        });
+        const pathNorm = function (v) {
+            if (typeof window !== 'undefined' && window.GgufModelKey &&
+                typeof window.GgufModelKey.path === 'function') {
+                return window.GgufModelKey.path(v);
+            }
+            return String(v || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/$/, '');
+        };
+        const wantPath = pathNorm(diskPath);
+        let hit = null;
+        if (wantPath) {
+            hit = (state.loadedModels || []).find(function (lm) {
+                return lm && lm.path && pathNorm(lm.path) === wantPath;
+            });
+        }
+        if (!hit) {
+            const want = norm(diskName);
+            hit = (state.loadedModels || []).find(function (lm) {
+                const nm = lm && (lm.model || lm.name || lm.handle);
+                return nm && norm(nm) === want;
+            });
+        }
         return (hit && (hit.handle || hit.model || hit.name)) || diskName;
     }
 

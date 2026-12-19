@@ -45,6 +45,41 @@
         var stripGGUF = ctx.stripGGUF;
         var formatFileSize = ctx.formatFileSize;
 
+        // R935: путь — авторитетный ключ связи «файл на диске ↔ загруженный
+        // инстанс»; имя и basename — fallback второго уровня.
+        function modelPathR935(p) {
+            if (typeof window !== 'undefined' && window.GgufModelKey &&
+                typeof window.GgufModelKey.path === 'function') {
+                return window.GgufModelKey.path(p);
+            }
+            return String(p || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/$/, '');
+        }
+
+        function loadedInstanceForR935(m, name) {
+            var list = state.loadedModels || [];
+            var p = modelPathR935(m && m.path);
+            if (p) {
+                var byPath = list.find(function (lm) {
+                    return lm && lm.path && modelPathR935(lm.path) === p;
+                });
+                if (byPath) return byPath;
+            }
+            var nameNoExt = stripGGUF(name);
+            var rowBase = String(name || '').split(/[\\/]/).pop();
+            return list.find(function (lm) {
+                if (!lm) return false;
+                var lmName = lm.model || lm.name || lm.handle || '';
+                if (lmName && lmName === name) return true;
+                if (lmName && stripGGUF(lmName) === nameNoExt) return true;
+                if (lm.path) {
+                    var lmBase = String(lm.path).split(/[\\/]/).pop();
+                    if (lmBase === name || stripGGUF(lmBase) === nameNoExt) return true;
+                    if (lmBase === rowBase || stripGGUF(lmBase) === stripGGUF(rowBase)) return true;
+                }
+                return false;
+            }) || null;
+        }
+
     // ----- R708: раскладка KV в карточке модели ------------------------------
     //
     // ЗАЧЕМ. Воркер публикует раскладку KV (R707 в /api/models, R708 в
@@ -266,25 +301,9 @@
         // "Load" button for already-loaded model. Or reverse: stale loadedModels
         // after switch backends → "Unload" button for unloaded model.
         //
-        // Robust check: compare normalized names (strip .gguf) AND check if
-        // lm.path basename matches m.name (when lm.path is available).
-        const nameNoExt = stripGGUF(name);
-        const isLoaded = state.loadedModels.some(function (lm) {
-            const lmName = lm.model || lm.name || '';
-            // 1) Exact match (handles case where both have .gguf or both don't).
-            if (lmName && lmName === name) return true;
-            // 2) Normalized match (strip .gguf from both sides).
-            if (lmName && stripGGUF(lmName) === nameNoExt) return true;
-            // 3) Path basename match (m.name is a basename from /api/models/files;
-            //    lm.path is full path from /api/models — compare basenames).
-            if (lm.path) {
-                const lmPathBase = lm.path.split(/[\\/]/).pop();
-                if (lmPathBase === name || stripGGUF(lmPathBase) === nameNoExt) {
-                    return true;
-                }
-            }
-            return false;
-        });
+        // R935: сопоставление по нормализованному пути, имя — fallback.
+        const loadedRow = loadedInstanceForR935(m, name);
+        const isLoaded = !!loadedRow;
         const splitInfo = splitSetInfo(m);
         const splitBlocked = !!(splitInfo && !splitInfo.complete);
         const infoHtml = '<div class="gguf-local-name">' + Utils.escapeHtml(name) + '</div>' +
@@ -300,7 +319,15 @@
                 renderModelCapsLine(m) +
                 renderSplitSetLine(m) +
                 (isLoaded ? '<span class="badge badge-success">' + _('gguf.tab_loaded') + '</span>' : '') +
+                (m && m.missingOnDisk
+                    ? '<span class="badge badge-warning" title="' +
+                        Utils.escapeHtml(_('gguf.missing_on_disk_title', 'Загружены, но нет на диске')) + '">' +
+                        Utils.escapeHtml(_('gguf.missing_on_disk_badge', 'нет на диске')) + '</span>'
+                    : '') +
             '</div>';
+        const unloadHandle = (m && m.loadedHandle) ||
+            (loadedRow && (loadedRow.handle || loadedRow.model || loadedRow.name)) ||
+            loadedHandleFor(name, m && m.path);
         const actionsHtml = (isLoaded
                 ? (isUnloadingHandle(name)
                     // Идёт выгрузка: вместо кнопки — состояние с таймером,
@@ -311,7 +338,7 @@
                         Utils.escapeHtml(_('gguf.unloading', 'Выгружается…')) + ' ' +
                         formatElapsedShort(unloadingElapsedMs(unloadingItemFor(name))) +
                       '</span>'
-                    : '<button class="btn btn-sm btn-danger gguf-unload-btn" data-admin-only data-handle="' + Utils.escapeHtml(loadedHandleFor(name)) + '">' +
+                    : '<button class="btn btn-sm btn-danger gguf-unload-btn" data-admin-only data-handle="' + Utils.escapeHtml(unloadHandle) + '">' +
                         '<i class="fas fa-stop"></i> ' + _('gguf.unload_model') +
                       '</button>')
                 : (donorBlocked
@@ -378,8 +405,30 @@
         const models = state.localModels || [];
         const inv = (state.diskInventory && state.selectedBackendId)
             ? state.diskInventory[state.selectedBackendId] : null;
-        const noteHtml = renderInventoryNote(inv);
-        const emptyHtml = models.length === 0 ? renderModelsEmptyHtml(inv) : '';
+        // R935: при недоступном/непроверенном инвентаре нельзя утверждать, что
+        // файла нет на диске — показываем прежний общий список.
+        const invTrusted = !!(inv && !inv.error && !inv.dirError);
+        const missingEntries = [];
+        const diskEntries = [];
+        models.forEach(function (m, idx) {
+            if (invTrusted && m && m.missingOnDisk) missingEntries.push({ m: m, idx: idx });
+            else diskEntries.push({ m: m, idx: idx });
+        });
+        const orderedEntries = missingEntries.concat(diskEntries);
+        const missingNoteHtml = missingEntries.length
+            ? '<div class="gguf-missing-on-disk-block" data-missing-on-disk="1">' +
+                '<div class="gguf-missing-on-disk-title">' +
+                    Utils.escapeHtml(_('gguf.missing_on_disk_title', 'Загружены, но нет на диске')) +
+                '</div>' +
+                '<div class="gguf-missing-on-disk-hint">' +
+                    Utils.escapeHtml(_('gguf.missing_on_disk_hint',
+                        'Файл не найден в каталоге моделей, но инстанс загружен и может работать. Выгрузка уберёт его из списка.')) +
+                '</div>' +
+              '</div>'
+            : '';
+        const noteHtml = missingNoteHtml + renderInventoryNote(inv);
+        const emptyHtml = (diskEntries.length === 0 && missingEntries.length === 0)
+            ? renderModelsEmptyHtml(inv) : '';
         // R304: донор не поднимает свои копии — состояние берём ОДИН раз на
         // отрисовку списка (не внутри map и без нового запроса: см.
         // M.donorMarkFor, источник — уже загруженный список бэкендов).
@@ -389,8 +438,8 @@
         return {
             noteHtml: noteHtml,
             emptyHtml: emptyHtml,
-            cards: models.map(function (m, idx) {
-                return renderLocalModelCardParts(m, idx, donorBlocked);
+            cards: orderedEntries.map(function (e) {
+                return renderLocalModelCardParts(e.m, e.idx, donorBlocked);
             }),
         };
     }

@@ -20,7 +20,7 @@ func TestStoreDefaultsOffInMemory(t *testing.T) {
 	if snap.Persisted {
 		t.Fatal("in-memory store must not report persistence")
 	}
-	if snap.Stage != "C1" {
+	if snap.Stage != "C2" {
 		t.Fatalf("stage = %q", snap.Stage)
 	}
 }

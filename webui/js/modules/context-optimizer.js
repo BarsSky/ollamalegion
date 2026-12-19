@@ -77,6 +77,8 @@
         unavailable: false,
         error: '',
         snapshot: null,
+        sessions: [],
+        sessionsError: '',
         dirty: false,
         busy: false,
         message: '',
@@ -138,6 +140,19 @@
     function modeText(value) {
         var hit = MODE_OPTIONS.filter(function (o) { return o.value === value; })[0];
         return hit ? t(hit.key, hit.fallback) : String(value || '');
+    }
+
+    function summaryStateText(value) {
+        switch (value) {
+        case 'pending':
+            return t('contextopt.session.state.pending', 'готовится');
+        case 'ready':
+            return t('contextopt.session.state.ready', 'готова');
+        case 'failed':
+            return t('contextopt.session.state.failed', 'ошибка');
+        default:
+            return t('contextopt.session.state.none', 'нет');
+        }
     }
 
     function formatTime(value) {
@@ -249,13 +264,15 @@
             '<li>' + esc(t('contextopt.help.example.big', '80+ ГБ / 1M: бюджет 0, triggerPct=60–80, targetPct=40–60, dedicated-исполнитель и async-сводка; проверяйте качество и стоимость prefill.')) + '</li>' +
             '</ul>' +
             p('contextopt.help.management', 'Настройки применяются без рестарта и сохраняются в context-optimizer.json рядом с state.json; изменения делает только администратор, в аудит пишутся поля и значения без текста переписки. Состояние сессий живёт только в памяти и ограничено TTL/LRU.') +
+            p('contextopt.help.summary', 'Сводка работает только при policy=hybrid и summary=async: dropped-сообщения уходят в фоновый вызов модели, а готовый текст применяется со следующего запроса (пока его нет — действует детерминированный trim). keepRelevancePct задаёт бюджет сводки и глубину trim. Текст сводки не пишется в лог, API и на диск.') +
+            p('contextopt.help.sessions', 'Сессии живут только в памяти процесса; TTL и LRU удаляют их автоматически. Список ниже показывает метаданные, но не текст сводки; администратор может закрыть одну сессию или все. maxCompactionsPerTurn ограничивает число сжатий для одного хода (по последнему user-сообщению).') +
             p('contextopt.help.limits', 'Сводка — потеря сжатия: она не обратима. Сначала проверяйте trim/shadow. 100% keepRelevance запрещено, больше 90 — почти без сжатия. При off никакие параметры не действуют.') +
             '</div></details>';
     }
 
     function statusHtml(snap) {
         var persisted = snap && snap.persisted;
-        var stage = (snap && snap.stage) || 'C1';
+        var stage = (snap && snap.stage) || 'C2';
         var storageText = persisted
             ? t('contextopt.status.persisted', 'Хранение: файл')
             : t('contextopt.status.memory', 'Хранение: только в памяти');
@@ -268,10 +285,22 @@
 
     function runtimeHtml(snap) {
         var rt = snap && snap.runtime;
-        if (!rt || (!rt.calls && !rt.changed)) return '';
+        if (!rt || (!rt.calls && !rt.changed && !rt.summaryCalls && !rt.summaryApplied &&
+            !rt.summaryFallbacks && !rt.compactionLimitHits)) return '';
         function badge(labelKey, fallback, value) {
             return '<span class="badge badge-secondary">' + esc(t(labelKey, fallback)) + ': ' +
                 esc(value === undefined || value === null ? 0 : value) + '</span>';
+        }
+        var extra = '';
+        if (rt.summaryCalls || rt.summaryApplied || rt.summaryFailed || rt.summaryFallbacks) {
+            extra += badge('contextopt.runtime.summary_calls', 'сводок запущено', rt.summaryCalls) +
+                badge('contextopt.runtime.summary_ok', 'сводок готово', rt.summarySucceeded) +
+                badge('contextopt.runtime.summary_failed', 'сводок с ошибкой', rt.summaryFailed) +
+                badge('contextopt.runtime.summary_applied', 'сводок применено', rt.summaryApplied) +
+                badge('contextopt.runtime.summary_fallbacks', 'fallback dedicated', rt.summaryFallbacks);
+        }
+        if (rt.compactionLimitHits) {
+            extra += badge('contextopt.runtime.limit_hits', 'лимит сжатий', rt.compactionLimitHits);
         }
         return '<div class="contextopt-runtime" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px">' +
             '<span style="font-weight:600">' + esc(t('contextopt.runtime.title', 'Статистика')) + ':</span>' +
@@ -281,7 +310,82 @@
             badge('contextopt.runtime.saved', 'сэкономлено токенов', rt.tokensSaved) +
             badge('contextopt.runtime.messages', 'удалено сообщений', rt.messagesRemoved) +
             badge('contextopt.runtime.tool_trims', 'обрезано tool-выводов', rt.toolOutputsTrimmed) +
+            extra +
             '</div>';
+    }
+
+    function sourceText(value) {
+        switch (value) {
+        case 'headers':
+            return t('contextopt.session.source.headers', 'заголовки');
+        case 'body':
+            return t('contextopt.session.source.body', 'тело');
+        case 'conv-hash':
+            return t('contextopt.session.source.conv-hash', 'отпечаток');
+        case 'request-id':
+            return t('contextopt.session.source.request-id', 'request id');
+        default:
+            return t('contextopt.session.source.none', '—');
+        }
+    }
+
+    function sessionsHtml(admin) {
+        var list = state.sessions || [];
+        var title = t('contextopt.sessions.title', 'Сессии в памяти') + ' (' + list.length + ')';
+        var hint = t('contextopt.sessions.hint',
+            'Текст сводки не показывается: он хранится только в памяти и удаляется по TTL/LRU.');
+        var clearBtn = admin
+            ? '<button type="button" class="btn btn-secondary" data-co-action="clear-sessions">' +
+              esc(t('contextopt.sessions.clear', 'Очистить все сессии')) + '</button>'
+            : '';
+        var head = '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:16px">' +
+            '<div><h5 class="settings-subheader" style="margin:0">' + esc(title) + '</h5>' +
+            '<span style="color:var(--text-muted);font-size:var(--font-size-xs)">' + esc(hint) + '</span></div>' +
+            clearBtn + '</div>';
+        if (state.sessionsError) {
+            head += '<p style="color:var(--danger,#f85149);font-size:var(--font-size-sm)">' +
+                esc(t('contextopt.sessions.error', 'Не удалось получить список сессий: {error}', { error: state.sessionsError })) +
+                '</p>';
+        }
+        if (!list.length) {
+            return '<div class="contextopt-sessions">' + head +
+                '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:6px 0">' +
+                esc(t('contextopt.sessions.empty', 'Активных сессий нет.')) + '</p></div>';
+        }
+        var rows = list.slice(0, 20).map(function (s) {
+            var action = admin
+                ? '<td><button type="button" class="btn btn-secondary" data-co-session-delete="' +
+                  esc(s.id) + '">' + esc(t('contextopt.sessions.close', 'Закрыть')) + '</button></td>'
+                : '';
+            return '<tr>' +
+                '<td><code>' + esc(s.id || '') + '</code></td>' +
+                '<td>' + esc(sourceText(s.source)) + '</td>' +
+                '<td>' + esc(s.model || '') + '</td>' +
+                '<td>' + esc(s.client || '') + '</td>' +
+                '<td>' + esc(s.compactions || 0) + '</td>' +
+                '<td>' + esc(summaryStateText(s.summaryState)) +
+                    (s.summaryError ? ' <span style="color:var(--text-muted)">(' + esc(s.summaryError) + ')</span>' : '') +
+                '</td>' +
+                '<td>' + esc(formatTime(s.updatedAt)) + '</td>' + action +
+                '</tr>';
+        }).join('');
+        var actionHeader = admin ? '<th></th>' : '';
+        var tail = list.length > 20
+            ? '<p style="color:var(--text-muted);font-size:var(--font-size-xs)">' +
+              esc(t('contextopt.sessions.more', 'Показаны первые 20 из {count}.', { count: list.length })) + '</p>'
+            : '';
+        return '<div class="contextopt-sessions">' + head +
+            '<div style="overflow:auto;margin-top:6px"><table style="width:100%;font-size:var(--font-size-xs);border-collapse:collapse">' +
+            '<thead><tr>' +
+            '<th>' + esc(t('contextopt.sessions.col.id', 'ID')) + '</th>' +
+            '<th>' + esc(t('contextopt.sessions.col.source', 'Источник')) + '</th>' +
+            '<th>' + esc(t('contextopt.sessions.col.model', 'Модель')) + '</th>' +
+            '<th>' + esc(t('contextopt.sessions.col.client', 'Клиент')) + '</th>' +
+            '<th>' + esc(t('contextopt.sessions.col.compactions', 'Сжатий')) + '</th>' +
+            '<th>' + esc(t('contextopt.sessions.col.summary', 'Сводка')) + '</th>' +
+            '<th>' + esc(t('contextopt.sessions.col.updated', 'Обновлена')) + '</th>' +
+            actionHeader +
+            '</tr></thead><tbody>' + rows + '</tbody></table></div>' + tail + '</div>';
     }
 
     function formHtml(snap, admin, message, messageKind) {
@@ -294,6 +398,9 @@
         } else if (snap && snap.stage === 'C1') {
             notice = '<div class="contextopt-c1-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
                 esc(t('contextopt.c1_notice', 'C1: детерминированная обрезка и shadow-план подключены. Сводка/hybrid и выделенный исполнитель (C2) ещё не реализованы.')) + '</div>';
+        } else if (snap && snap.stage === 'C2') {
+            notice = '<div class="contextopt-c2-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
+                esc(t('contextopt.c2_notice', 'C2: работают trim/hybrid, async-сводка, dedicated-исполнитель с fallback на same_backend, keepRelevance, TTL/LRU сессий и лимит сжатий. Сводка выполняется только в фоне и не задерживает ответ; её текст в списке сессий не показывается.')) + '</div>';
         }
         var viewerNote = !admin
             ? '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:4px 0 10px">' +
@@ -315,6 +422,7 @@
             '<button type="button" class="btn btn-secondary" data-co-action="reload"> ' +
             esc(t('contextopt.reload', 'Обновить')) + '</button>' +
             '</div></div>' +
+            sessionsHtml(admin) +
             warningsHtml(snap) +
             (snap ? '<div style="margin-top:10px">' + auditHtml(snap) + '</div>' : '') +
             helpHtml();
@@ -397,6 +505,21 @@
         });
     }
 
+    function refreshSessions() {
+        var client = api();
+        if (!client || typeof client.sessions !== 'function') {
+            state.sessions = [];
+            state.sessionsError = '';
+            return Promise.resolve();
+        }
+        return client.sessions().then(function (resp) {
+            state.sessions = (resp && Array.isArray(resp.sessions)) ? resp.sessions : [];
+            state.sessionsError = '';
+        }).catch(function (err) {
+            state.sessionsError = errorText(err);
+        });
+    }
+
     function load(force) {
         var root = rootEl();
         if (!root) return Promise.resolve(false);
@@ -418,9 +541,11 @@
             state.dirty = false;
             state.message = '';
             state.messageKind = '';
-            state.busy = false;
-            render();
-            return true;
+            return refreshSessions().then(function () {
+                state.busy = false;
+                render();
+                return true;
+            });
         }).catch(function (err) {
             state.busy = false;
             state.error = errorText(err);
@@ -451,8 +576,10 @@
             state.error = '';
             state.message = t('contextopt.saved', 'Настройки сохранены');
             state.messageKind = 'ok';
-            render();
-            return true;
+            return refreshSessions().then(function () {
+                render();
+                return true;
+            });
         }).catch(function (err) {
             state.busy = false;
             state.error = errorText(err);
@@ -484,13 +611,70 @@
             state.error = '';
             state.message = t('contextopt.reset_done', 'Сброшено к значениям по умолчанию; режим off');
             state.messageKind = 'ok';
-            render();
-            return true;
+            return refreshSessions().then(function () {
+                render();
+                return true;
+            });
         }).catch(function (err) {
             state.busy = false;
             state.error = errorText(err);
             syncBusy();
             setMessage(t('contextopt.reset_failed', 'Не удалось сбросить: {error}', { error: state.error }), 'error');
+            return false;
+        });
+    }
+
+    function clearSessions() {
+        if (state.busy) return Promise.resolve(false);
+        var client = api();
+        if (!client || typeof client.clearSessions !== 'function') {
+            setMessage(t('contextopt.unavailable.title', 'Оптимизатор недоступен'), 'error');
+            return Promise.resolve(false);
+        }
+        var question = t('contextopt.sessions.clear_confirm',
+            'Закрыть все сессии оптимизатора в памяти? Текст переписки/сводок при этом удаляется.');
+        if (typeof window.confirm === 'function' && !window.confirm(question)) {
+            return Promise.resolve(false);
+        }
+        state.busy = true;
+        syncBusy();
+        return client.clearSessions().then(function () {
+            state.busy = false;
+            state.message = t('contextopt.sessions.cleared', 'Сессии оптимизатора закрыты');
+            state.messageKind = 'ok';
+            return refreshSessions().then(function () { render(); return true; });
+        }).catch(function (err) {
+            state.busy = false;
+            state.error = errorText(err);
+            syncBusy();
+            setMessage(t('contextopt.sessions.clear_failed', 'Не удалось очистить сессии: {error}', { error: state.error }), 'error');
+            return false;
+        });
+    }
+
+    function deleteSession(id) {
+        if (state.busy || !id) return Promise.resolve(false);
+        var client = api();
+        if (!client || typeof client.deleteSession !== 'function') {
+            setMessage(t('contextopt.unavailable.title', 'Оптимизатор недоступен'), 'error');
+            return Promise.resolve(false);
+        }
+        var question = t('contextopt.sessions.close_confirm', 'Закрыть сессию {id}?', { id: id });
+        if (typeof window.confirm === 'function' && !window.confirm(question)) {
+            return Promise.resolve(false);
+        }
+        state.busy = true;
+        syncBusy();
+        return client.deleteSession(id).then(function () {
+            state.busy = false;
+            state.message = t('contextopt.sessions.closed', 'Сессия закрыта');
+            state.messageKind = 'ok';
+            return refreshSessions().then(function () { render(); return true; });
+        }).catch(function (err) {
+            state.busy = false;
+            state.error = errorText(err);
+            syncBusy();
+            setMessage(t('contextopt.sessions.close_failed', 'Не удалось закрыть сессию: {error}', { error: state.error }), 'error');
             return false;
         });
     }
@@ -501,10 +685,15 @@
         root.addEventListener('click', function (ev) {
             var target = ev.target;
             while (target && target !== root) {
+                if (target.getAttribute && target.getAttribute('data-co-session-delete')) {
+                    deleteSession(target.getAttribute('data-co-session-delete'));
+                    return;
+                }
                 if (target.getAttribute && target.getAttribute('data-co-action')) {
                     var action = target.getAttribute('data-co-action');
                     if (action === 'save') save();
                     else if (action === 'reset') reset();
+                    else if (action === 'clear-sessions') clearSessions();
                     else if (action === 'reload') {
                         if (!state.dirty || (typeof window.confirm === 'function' &&
                             window.confirm(t('contextopt.discard_confirm', 'Отменить несохранённые изменения и перечитать настройки?')))) {

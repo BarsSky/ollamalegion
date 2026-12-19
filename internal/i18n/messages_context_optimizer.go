@@ -11,5 +11,9 @@ func init() {
 			RU: "не удалось разобрать настройки оптимизатора: %v",
 			EN: "failed to parse context optimizer settings: %v",
 		},
+		"api.context_optimizer.session_not_found": {
+			RU: "сессия оптимизатора не найдена (истекла по TTL или уже закрыта)",
+			EN: "context optimizer session not found (expired by TTL or already closed)",
+		},
 	})
 }

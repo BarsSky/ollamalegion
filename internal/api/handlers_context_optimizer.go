@@ -94,6 +94,72 @@ func (s *Server) contextOptimizerHandler(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// contextOptimizerSessionsHandler — C2: список сессий (метаданные без текста
+// переписки/сводки) и закрытие всех сессий. GET доступен viewer, DELETE —
+// только администратору.
+func (s *Server) contextOptimizerSessionsHandler(w http.ResponseWriter, r *http.Request) {
+	store := contextOptimizerStoreOrError(w)
+	if store == nil {
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		sessions := store.Sessions()
+		s.writeJSON(w, http.StatusOK, map[string]interface{}{
+			"sessions": sessions,
+			"count":    len(sessions),
+		})
+	case http.MethodDelete:
+		if !requestIsAdmin(r, s.authSessions) {
+			s.writeJSON(w, http.StatusForbidden, map[string]interface{}{
+				"error": i18n.T("api.context_optimizer.admin_required"),
+			})
+			return
+		}
+		n := store.DeleteAllSessions()
+		s.writeJSON(w, http.StatusOK, map[string]interface{}{
+			"status":  "deleted",
+			"deleted": n,
+		})
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
+}
+
+// contextOptimizerSessionHandler — закрытие одной сессии по публичному
+// ID-хешу. Ключ клиента через API не раскрывается и не принимается.
+func (s *Server) contextOptimizerSessionHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	if !requestIsAdmin(r, s.authSessions) {
+		s.writeJSON(w, http.StatusForbidden, map[string]interface{}{
+			"error": i18n.T("api.context_optimizer.admin_required"),
+		})
+		return
+	}
+	store := contextOptimizerStoreOrError(w)
+	if store == nil {
+		return
+	}
+	id := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/api/v1/context-optimizer/sessions/"))
+	if id == "" || strings.Contains(id, "/") {
+		http.Error(w, `{"error":"invalid session id"}`, http.StatusBadRequest)
+		return
+	}
+	if !store.DeleteSession(id) {
+		s.writeJSON(w, http.StatusNotFound, map[string]interface{}{
+			"error": i18n.T("api.context_optimizer.session_not_found"),
+		})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status": "deleted",
+		"id":     id,
+	})
+}
+
 func (s *Server) contextOptimizerResetHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)

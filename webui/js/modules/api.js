@@ -681,6 +681,21 @@ const Api = (function () {
                     body: '{}'
                 });
                 return response.json();
+            },
+            async sessions() {
+                return getJson('/api/v1/context-optimizer/sessions');
+            },
+            async deleteSession(id) {
+                const response = await request(`${API_BASE}/api/v1/context-optimizer/sessions/${encodeURIComponent(id)}`, {
+                    method: 'DELETE'
+                });
+                return response.json();
+            },
+            async clearSessions() {
+                const response = await request(`${API_BASE}/api/v1/context-optimizer/sessions`, {
+                    method: 'DELETE'
+                });
+                return response.json();
             }
         },
 

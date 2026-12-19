@@ -79,6 +79,8 @@ func (s *Server) setupRoutes() {
 	// аудит. Запись только администратору (проверяется в хендлере).
 	s.mux.Handle("/api/v1/context-optimizer", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.contextOptimizerHandler), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/context-optimizer/reset", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.contextOptimizerResetHandler), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/context-optimizer/sessions", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.contextOptimizerSessionsHandler), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/context-optimizer/sessions/", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.contextOptimizerSessionHandler), s.rateLimiter), s.authenticator))
 
 	// R494 (2026-11-12): предложение выровнять окна копий одной модели.
 	//

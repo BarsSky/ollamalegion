@@ -122,7 +122,7 @@ let snapshot = {
         maxCompactionsPerTurn: 0,
     },
     defaults: { mode: 'off' },
-    mode: 'off', active: false, stage: 'C1',
+    mode: 'off', active: false, stage: 'C2', sessions: 1,
     warnings: ['mode=auto, но clientsAllow пуст: это предупреждение'],
     audit: [{
         time: '2026-12-19T12:00:00Z', actor: 'skyadmin', action: 'update',
@@ -133,9 +133,18 @@ let snapshot = {
         tokensBefore: 42000, tokensAfter: 31000,
         plannedTokensSaved: 11000, tokensSaved: 11000,
         messagesRemoved: 4, toolOutputsTrimmed: 1,
+        summaryCalls: 2, summarySucceeded: 2, summaryFailed: 0,
+        summaryApplied: 1, summaryFallbacks: 1, compactionLimitHits: 1,
     },
     persisted: true,
 };
+
+let sessionRows = [{
+    id: 'abcdef0123456789', source: 'headers', model: 'qwen',
+    client: 'Cline', compactions: 2, tokensBefore: 4200, tokensAfter: 3100,
+    summaryState: 'ready', summaryMessages: 3, summaryTokens: 64,
+    updatedAt: '2026-12-19T12:00:00Z',
+}];
 
 global.fetch = function (url, opts) {
     const method = ((opts && opts.method) || 'GET').toUpperCase();
@@ -144,6 +153,18 @@ global.fetch = function (url, opts) {
     calls.push({ method, path: p, body });
     if (method === 'GET' && p === '/api/v1/context-optimizer') {
         return Promise.resolve(mkRes(200, snapshot));
+    }
+    if (method === 'GET' && p === '/api/v1/context-optimizer/sessions') {
+        return Promise.resolve(mkRes(200, { sessions: sessionRows, count: sessionRows.length }));
+    }
+    if (method === 'DELETE' && p === '/api/v1/context-optimizer/sessions') {
+        const n = sessionRows.length;
+        sessionRows = [];
+        return Promise.resolve(mkRes(200, { status: 'deleted', deleted: n }));
+    }
+    if (method === 'DELETE' && p.indexOf('/api/v1/context-optimizer/sessions/') === 0) {
+        sessionRows = [];
+        return Promise.resolve(mkRes(200, { status: 'deleted' }));
     }
     if (method === 'PUT' && p === '/api/v1/context-optimizer') {
         snapshot = {
@@ -197,8 +218,11 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
         assert.ok(html.indexOf('data-co-field="clientsAllow"') !== -1, 'нет поля clientsAllow');
         assert.ok(/value="cline"/.test(html), 'allowlist из GET потерян');
         assert.ok(html.indexOf('contextopt-help') !== -1, 'нет блока справки');
-        assert.ok(html.indexOf('contextopt-c1-notice') !== -1, 'нет пометки этапа C1');
-        assert.strictEqual(html.indexOf('contextopt-c0-notice'), -1, 'устаревшая пометка C0 осталась');
+        assert.ok(html.indexOf('contextopt-c2-notice') !== -1, 'нет пометки этапа C2');
+        assert.strictEqual(html.indexOf('contextopt-c1-notice'), -1, 'устаревшая пометка C1 осталась');
+        assert.ok(html.indexOf('abcdef0123456789') !== -1, 'список сессий не показан');
+        assert.ok(html.indexOf('contextopt.sessions.title') === -1, 'заголовок сессий не переведён');
+        assert.ok(html.indexOf('сводок применено') !== -1, 'статистика сводок не показана');
         assert.ok(html.indexOf('Предупреждения') !== -1, 'предупреждения не показаны');
         assert.ok(html.indexOf('Аудит изменений') !== -1, 'аудит не показан');
         assert.ok(html.indexOf('Статистика') !== -1, 'статистика runtime не показана');
@@ -233,6 +257,10 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
         assert.ok(html.indexOf('data-admin-only') !== -1, 'кнопки записи не помечены data-admin-only');
         assert.ok(html.indexOf('Только просмотр') !== -1, 'нет пометки read-only');
         assert.ok(html.indexOf('contextopt-help') !== -1, 'справка пропала у viewer');
+        assert.strictEqual(html.indexOf('data-co-action="clear-sessions"'), -1,
+            'viewer видит кнопку закрытия всех сессий');
+        assert.strictEqual(html.indexOf('data-co-session-delete'), -1,
+            'viewer видит кнопку закрытия сессии');
         global.Auth = { isAdmin() { return true; } };
     });
 

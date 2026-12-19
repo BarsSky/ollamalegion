@@ -38,6 +38,7 @@ type Snapshot struct {
 	Warnings  []string     `json:"warnings"`
 	Audit     []AuditEntry `json:"audit"`
 	Persisted bool         `json:"persisted"`
+	Sessions  int          `json:"sessions"`
 	Runtime   RuntimeStats `json:"runtime"`
 }
 
@@ -51,6 +52,10 @@ type Store struct {
 	defaults Config
 	audit    []AuditEntry
 	now      func() time.Time
+
+	// sessions — только память процесса, без записи на диск. TTL/LRU
+	// применяются при каждом обращении; см. sessions.go.
+	sessions map[string]*sessionEntry
 
 	// saveHook для тестов (атомарная запись) не нужен; path="" уже отключает
 	// персист.
@@ -106,6 +111,7 @@ func newStore(path string) *Store {
 		cfg:      def.Clone(),
 		defaults: def.Clone(),
 		now:      time.Now,
+		sessions: make(map[string]*sessionEntry),
 	}
 	s.load()
 	if err := s.validateAndNormalize(); err != nil {
@@ -133,10 +139,11 @@ func (s *Store) Snapshot() Snapshot {
 			Config:    def,
 			Defaults:  def,
 			Mode:      def.Mode,
-			Stage:     "C1",
+			Stage:     "C2",
 			Warnings:  def.Warnings(),
 			Audit:     []AuditEntry{},
 			Persisted: false,
+			Sessions:  0,
 			Runtime:   RuntimeSnapshot(),
 		}
 	}
@@ -150,10 +157,11 @@ func (s *Store) Snapshot() Snapshot {
 		Defaults:  s.defaults.Clone(),
 		Mode:      cfg.Mode,
 		Active:    cfg.Mode != ModeOff,
-		Stage:     "C1",
+		Stage:     "C2",
 		Warnings:  cfg.Warnings(),
 		Audit:     audit,
 		Persisted: strings.TrimSpace(path) != "",
+		Sessions:  s.SessionCount(),
 		Runtime:   RuntimeSnapshot(),
 	}
 }

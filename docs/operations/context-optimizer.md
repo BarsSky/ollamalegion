@@ -1,12 +1,11 @@
 # Context optimizer (R914): setup and management
 
-**Status:** C1 — deterministic trimming (trim) and shadow plans are wired into
-`/api/chat` and `/v1/chat/completions`; budgets, trigger/target, tool trimming,
-allow/deny, audit and runtime statistics are active. The WebUI form and help
-were delivered in C0. Summary/hybrid, the dedicated executor,
-`keepRelevancePct`, `ttlSec`, `maxSessions` and `maxCompactionsPerTurn` are
-reserved for C2 and are not active yet — this is shown in the WebUI block and
-below.
+**Status:** C2 — deterministic `trim`, `hybrid` with async summaries, a dedicated
+executor with fallback to `same_backend`, `keepRelevancePct`, TTL/LRU sessions and
+`maxCompactionsPerTurn` are implemented. The WebUI shows settings, the session
+list, runtime statistics and help; summary text is not written to the API, logs
+or disk. The summary runs in the background and is applied from the next request;
+until it is ready, deterministic trimming is used.
 
 **Why.** Agent sessions grow to tens of thousands of tokens. On the second stand,
 `Qwen3.8-27B` with a 131072 window and Cline with a 96k client window was sending
@@ -36,10 +35,14 @@ a warning is logged and defaults are used.
 API (for automation and diagnostics; writes are admin-only):
 
 - `GET /api/v1/context-optimizer` — config, defaults, stage, warnings, the
-  latest audit entries and runtime statistics (`calls`, `applied`,
-  `tokensSaved`, etc., with no chat text);
+  latest audit entries, session count and runtime statistics (`calls`, `applied`,
+  `tokensSaved`, summary/fallback counters, etc., with no chat text);
 - `PUT /api/v1/context-optimizer` — save the **complete** config;
-- `POST /api/v1/context-optimizer/reset` — restore defaults (including `mode=off`).
+- `POST /api/v1/context-optimizer/reset` — restore defaults (including `mode=off`);
+- `GET /api/v1/context-optimizer/sessions` — metadata for in-memory sessions
+  (id hash, source, model, client, compaction count, summary state; no text);
+- `DELETE /api/v1/context-optimizer/sessions/{id}` and
+  `DELETE /api/v1/context-optimizer/sessions` — close one/all sessions (admin).
 
 ## Modes
 
@@ -60,28 +63,57 @@ config; after a restart without the file, defaults return.
 | JSON field | Default | Meaning |
 |---|---|---|
 | `mode` | `off` | Mode from the table above. |
-| `policy` | `trim` | `trim` — deterministic trimming without model calls (C1); `hybrid` — trim plus summaries (C2, not implemented). |
-| `summary` | `off` | `off` or `async`: summaries only between turns (C2, not implemented). |
-| `executor` | `same_backend` | Who compacts: the request's backend/model, or a dedicated one with `backend`/`model` (C2, not implemented). |
-| `backend` | empty | C2: required for `dedicated`; a backend labeled `optimizer`. |
-| `model` | empty | C2: required for `dedicated`. |
-| `window` | `0` | Window for the budget/executor in tokens; 0 → automatic: minimum of request, loaded window and config. |
+| `policy` | `trim` | `trim` — deterministic trimming without model calls; `hybrid` — trim plus background summary (when `summary=async`). |
+| `summary` | `off` | `off` or `async`: with `policy=hybrid`, dropped messages go to a background model call; `policy=trim` does not use summaries. |
+| `executor` | `same_backend` | Who compacts: the request's backend/model, or a dedicated one with `backend`/`model`. An unavailable dedicated backend falls back to `same_backend`. |
+| `backend` | empty | Required for `dedicated`: backend id with the `optimizer` label in `Labels`. |
+| `model` | empty | Required for `dedicated`; the model must be loaded on that backend, otherwise fallback. |
+| `window` | `0` | Window for the budget/executor in tokens; 0 → automatic: from request/loaded window/config. |
 | `maxPromptTokens` | `0` | Hard prompt budget; 0 → automatic (window minus reserve). Example for the second stand: 96000 for Cline's client window. |
 | `triggerPct` | `100` | Percentage of the budget at which compaction starts; 100 → only at overflow. |
 | `targetPct` | `80` | Target percentage of the budget after compaction; must be below `triggerPct`. |
 | `reserveTokens` | `1024` | Room reserved for the answer. |
-| `keepRelevancePct` | `80` | C2 (summary): how much content to keep; 40–99, 100 is forbidden, above 90 warns. C1 trim uses `targetPct`. |
+| `keepRelevancePct` | `80` | 40–99; 100 is forbidden, above 90 warns. In `trim` it caps the target (60 trims deeper than 80); in `hybrid` it sets the summary budget (80% of source tokens), hard-fitted into the window. |
 | `toolTrimChars` | `1200` | Cap for long tool output (head + tail); 0 → leave untouched. |
-| `ttlSec` | `1800` | C2: lifetime of session state in memory (C1 has no session store). |
-| `maxSessions` | `512` | C2: LRU limit for sessions in memory. |
+| `ttlSec` | `1800` | Lifetime of a session in memory; checked on access; after expiry context is rebuilt from the client's current history. |
+| `maxSessions` | `512` | LRU limit for sessions in memory. |
 | `clientsAllow` | `[]` | Client allowlist (comma-separated in WebUI); `auto` requires a non-empty list. |
 | `clientsDeny` | `[]` | Client denylist; takes precedence over allowlist. |
-| `maxCompactionsPerTurn` | `0` | C2: limit on compactions per turn; 0 → no separate limit. |
+| `maxCompactionsPerTurn` | `0` | Limit on applied compactions per turn (by the last user-message fingerprint); 0 → no separate limit. |
 
 Validation rejects 100% `keepRelevancePct`, `targetPct >= triggerPct`, unsupported
 modes/policies, empty `backend`/`model` for `dedicated`, and negative budgets.
 Non-blocking warnings are shown for `keepRelevancePct > 90`, empty allowlist with
-`auto`, `summary` on `same_backend`, and similar combinations.
+`auto`, `summary` on `same_backend`, and for the non-working combinations
+`summary=async` with `policy=trim` and `policy=hybrid` with `summary=off`.
+
+## Summary and sessions (C2)
+
+- **When a summary runs.** Only with `mode=on|auto`, `policy=hybrid`,
+  `summary=async` and a changed trim plan. Messages dropped from the prefix go to
+  a background call of the selected model; the client response does not wait for
+  that call. Until the summary is ready, the marker and deterministic trim apply.
+- **Application.** A ready summary is tied to the hash of the dropped prefix and
+  is appended to the system message on the next request with the same prefix. No
+  second system message is created (cppworker crashes on two). A changed dropped
+  prefix invalidates the old summary and starts a new one.
+- **Budget.** `keepRelevancePct` sets the upper bound of summary tokens (percentage
+  of the dropped chunk). The summary input is truncated if needed so that
+  `prompt + max_tokens + reserve` fits the executor window; the client keeps the
+  full history.
+- **Executor.** `same_backend` uses the request's backend/model. `dedicated`
+  requires a healthy backend with the `optimizer` label and a loaded `model`;
+  otherwise it falls back to `same_backend` and emits runtime
+  `summaryFallbacks`/`lastSummaryFallback`. The internal call goes directly to
+  cppworker, bypassing self-proxy, guard and the retry tracker; it never recurses
+  into the optimizer.
+- **Sessions.** Created on compaction, in memory only, bounded by TTL/LRU; after
+  a restart no context remains. The public id is a short key hash. The WebUI/API
+  list shows metadata and summary state (`none/pending/ready/failed`), never the
+  summary text. An administrator can close one session or all.
+- **`maxCompactionsPerTurn`.** Limits the number of applied compactions for one
+  turn (fingerprint of the last user message). A new turn resets the counter;
+  0 means no separate limit.
 
 ## Reference profiles
 
@@ -91,12 +123,13 @@ These are starting points, not gospel; verify on measurements.
   `maxPromptTokens=0`, `triggerPct=100`, `targetPct=80` — compact only when
   window growth is impossible/blocked. For proactive budget trimming, set
   `maxPromptTokens` below the window (for example 7168 with an 8192 window) or
-  `triggerPct` below 100. Do not enable synchronous summarization on this class.
+  `triggerPct` below 100. Enable async summarization on this class only
+  deliberately: with `same_backend` it competes with the primary request.
 - **Second stand (2×A10 24 GB, server window 131072, Cline 96k):**
   `window=131072`, `maxPromptTokens=96000`, `triggerPct=85`, `targetPct=70`.
   `summary=off` or `async`; for `async`, use `executor=dedicated` with a backend
-  and model for the summary (an idle 8-GB node can be used). Start with
-  `shadow`. These values follow the [second stand summary](model-tuning-reference.md).
+  labeled `optimizer` and a loaded summary model (an idle 8-GB node can be used).
+  Start with `shadow`. These values follow the [second stand summary](model-tuning-reference.md).
 - **High-end stand (80+ GB / 1M):** budget 0, `triggerPct=60–80`,
   `targetPct=40–60`, a dedicated executor and `summary=async`; verify quality and
   prefill cost. Summarization remains lossy regardless of hardware.
@@ -111,9 +144,14 @@ These are starting points, not gospel; verify on measurements.
 4. Check the API:
    ```bash
    curl -s -H 'X-API-Token: <token>' http://<host>:18081/api/v1/context-optimizer | jq
+   curl -s -H 'X-API-Token: <token>' http://<host>:18081/api/v1/context-optimizer/sessions | jq
    ```
+   The session list contains no chat/summary text — only the id hash, source,
+   model, client, counters and summary state.
 5. To disable completely, select `off` and save. Do not rely on deleting the file
    alone: the running process keeps the config in memory.
+6. In the WebUI block you can close one session or all; this does not change
+   configuration and does not touch the client's history.
 
 Automated checks:
 ```text
@@ -123,15 +161,20 @@ node webui/tests/context-optimizer-r914.test.js
 
 ## Limitations
 
-- Only deterministic trim works in C1. Summary/hybrid, the dedicated executor,
-  `keepRelevancePct`, `ttlSec`, `maxSessions` and `maxCompactionsPerTurn` are
-  reserved for C2 and are not active yet; the WebUI block says so.
-- There is no synchronous summarization; `summary` allows `off|async`, but the
-  async summary is not implemented yet.
-- There is no session marker-store with TTL/LRU yet: trim is computed
-  deterministically from the current body on every request. Therefore `ttlSec`
-  and `maxSessions` do not affect behavior yet, and nothing needs to be restored
-  after a restart.
+- There is no synchronous summarization: `summary` allows only `off|async`. A
+  summary is applied from the next request with the same dropped prefix; until
+  then deterministic trim is used.
+- Summarization is lossy and irreversible. The summary input is truncated when
+  needed to fit the executor window; the client keeps the full history.
+- `dedicated` requires the `optimizer` label and a loaded model. If unavailable,
+  `same_backend` is used and `summaryFallbacks` grows; this is visible in runtime,
+  but there is no separate WebUI warning.
+- Sessions and TTL/LRU live only in process memory; TTL is checked on access (no
+  background timer), and a restart clears everything. Summaries are never written
+  to disk or included in logs/API.
+- The dry-run preview and `/api/v1/diag/summary` section from the full plan are
+  not implemented in this delivery; use shadow, runtime statistics, the session
+  list and `/api/v1/context-optimizer` for observation.
 - Proactive trimming requires an explicit `maxPromptTokens` or `triggerPct < 100`;
   with `maxPromptTokens=0`/`triggerPct=100` the optimizer acts only when window
   growth is impossible/blocked (R493 window decision).

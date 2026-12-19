@@ -255,6 +255,12 @@ func (c Config) Warnings() []string {
 	if c.Summary != SummaryOff && c.Executor == ExecutorSameBackend && c.Mode != ModeOff {
 		out = append(out, "summary включён на same_backend: на слабом GPU сводка может занять десятки секунд; для второго стенда предпочтите dedicated")
 	}
+	if c.Summary == SummaryAsync && c.Policy == PolicyTrim {
+		out = append(out, "policy=trim: сводка async не используется (нужен policy=hybrid)")
+	}
+	if c.Policy == PolicyHybrid && c.Summary == SummaryOff {
+		out = append(out, "policy=hybrid, но summary=off: сводка не генерируется, работает только trim")
+	}
 	if c.Mode == ModeShadow {
 		out = append(out, "mode=shadow: тело запроса не меняется, считаются только планы/метрики")
 	}

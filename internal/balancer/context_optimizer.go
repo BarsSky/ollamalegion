@@ -24,6 +24,7 @@ import (
 
 	"ollama-loadbalancer/internal/contextopt"
 	"ollama-loadbalancer/pkg/logger"
+	"ollama-loadbalancer/pkg/tokencount"
 )
 
 // contextOptOriginalBodyR914Key — исходное (до оптимизатора) тело запроса.
@@ -96,12 +97,12 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 		}
 		return body, false
 	}
-	applied := cfg.Mode != contextopt.ModeShadow && res.Plan.Changed
-	contextopt.RecordTrimPlan(cfg.Mode, res.Plan, applied)
 	if !res.Plan.Changed {
+		contextopt.RecordTrimPlan(cfg.Mode, res.Plan, false)
 		return body, false
 	}
 	if cfg.Mode == contextopt.ModeShadow {
+		contextopt.RecordTrimPlan(cfg.Mode, res.Plan, false)
 		logger.Get().Debugw("contextopt: shadow plan",
 			"path", r.URL.Path, "client", client, "mode", cfg.Mode,
 			"tokens_before", res.Plan.BeforeTokens, "tokens_after", res.Plan.AfterTokens,
@@ -110,12 +111,65 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 			"budget", res.Plan.BudgetTokens)
 		return body, false
 	}
+
+	// C2: сессии и сводка. В shadow-режиме состояние не создаём: shadow не
+	// должен оставлять следов, влияющих на следующий запрос.
+	sessionKey, sessionSource := RequestSessionKeyWithSource(r, body)
+	var turnID string
+	if sessionKey != "" {
+		turnID = contextopt.TurnID(body)
+		if cfg.MaxCompactionsPerTurn > 0 &&
+			!store.SessionCanCompact(sessionKey, turnID, cfg.MaxCompactionsPerTurn) {
+			contextopt.RecordCompactionLimitHit()
+			logger.Get().Debugw("contextopt: compaction limit hit",
+				"path", r.URL.Path, "client", client,
+				"limit", cfg.MaxCompactionsPerTurn, "session", contextopt.SessionPublicID(sessionKey))
+			return body, false
+		}
+		store.SessionTouch(sessionKey, sessionSource, model, client)
+	}
+
+	// Готовая сводка применяется только если она влезает в бюджет; иначе
+	// остаётся детерминированный trim (безопасная деградация).
+	if sessionKey != "" && cfg.Policy == contextopt.PolicyHybrid && cfg.Summary == contextopt.SummaryAsync &&
+		len(res.DroppedMessages) > 0 {
+		hash := contextopt.HashMessages(res.DroppedMessages)
+		if text, state, ok := store.SessionSummary(sessionKey, hash); ok {
+			if merged, mergedOK := contextopt.InjectSystemText(res.Body, text); mergedOK {
+				afterTokens := tokencount.EstimateBytes(merged)
+				if afterTokens <= res.Plan.BudgetTokens {
+					res.Body = merged
+					res.Plan.AfterTokens = afterTokens
+					res.Plan.Exceeded = afterTokens > res.Plan.BudgetTokens
+					contextopt.RecordSummaryApplied()
+					contextopt.RecordSummaryCacheHit()
+					logger.Get().Debugw("contextopt: summary applied",
+						"path", r.URL.Path, "session", contextopt.SessionPublicID(sessionKey),
+						"tokens_after", afterTokens)
+				}
+			}
+		} else if state != contextopt.SummaryFailed && !store.SessionSummaryPending(sessionKey, hash) {
+			if p.startContextOptSummary(store, sessionKey, hash, cfg, backendID, model,
+				res.DroppedMessages, res.Plan.MessagesRemoved, res.Plan.ToolOutputsTrimmed) {
+				logger.Get().Debugw("contextopt: summary scheduled",
+					"path", r.URL.Path, "session", contextopt.SessionPublicID(sessionKey),
+					"messages", res.Plan.MessagesRemoved)
+			}
+		}
+	}
+
+	if sessionKey != "" {
+		store.SessionNoteCompaction(sessionKey, turnID, res.Plan.BeforeTokens, res.Plan.AfterTokens)
+	}
+
+	contextopt.RecordTrimPlan(cfg.Mode, res.Plan, true)
 	logger.Get().Debugw("contextopt: context trimmed",
 		"path", r.URL.Path, "client", client, "mode", cfg.Mode,
 		"tokens_before", res.Plan.BeforeTokens, "tokens_after", res.Plan.AfterTokens,
 		"messages_removed", res.Plan.MessagesRemoved,
 		"tool_outputs_trimmed", res.Plan.ToolOutputsTrimmed,
-		"marker_added", res.Plan.MarkerAdded, "budget", res.Plan.BudgetTokens)
+		"marker_added", res.Plan.MarkerAdded, "budget", res.Plan.BudgetTokens,
+		"summary_policy", cfg.Policy, "summary_mode", cfg.Summary)
 	return res.Body, true
 }
 

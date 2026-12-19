@@ -184,11 +184,19 @@ func extractChatIDFromBody(r *http.Request) string {
 //
 // Значение не аутентифицирует запрос — это только ключ группировки/справедливости.
 func RequestSessionKey(r *http.Request, body []byte) string {
+	key, _ := RequestSessionKeyWithSource(r, body)
+	return key
+}
+
+// RequestSessionKeyWithSource — тот же ключ плюс источник для C2-сессий:
+// headers | body | conv-hash | request-id | "". Списки заголовков идентичности
+// остаются здесь, чтобы не разъезжались с RequestSessionKey.
+func RequestSessionKeyWithSource(r *http.Request, body []byte) (key, source string) {
 	if name, v := firstIdentityHeaderR378(r, identityUserHeadersR378); v != "" {
-		return name + ":" + v
+		return name + ":" + v, "headers"
 	}
 	if name, v := firstIdentityHeaderR378(r, identitySessionHeadersR378); v != "" {
-		return name + ":" + v
+		return name + ":" + v, "headers"
 	}
 	if len(body) > 0 {
 		var parsed struct {
@@ -205,17 +213,17 @@ func RequestSessionKey(r *http.Request, body []byte) string {
 		if err := json.Unmarshal(body, &parsed); err == nil {
 			for _, v := range []string{parsed.User, parsed.UserID, parsed.Metadata.UserID} {
 				if v = strings.TrimSpace(v); v != "" {
-					return "user:" + v
+					return "user:" + v, "body"
 				}
 			}
 			for _, v := range []string{parsed.SessionID, parsed.Metadata.SessionID} {
 				if v = strings.TrimSpace(v); v != "" {
-					return "session:" + v
+					return "session:" + v, "body"
 				}
 			}
 			for _, v := range []string{parsed.ChatID, parsed.Metadata.ChatID} {
 				if v = strings.TrimSpace(v); v != "" {
-					return "chat:" + v
+					return "chat:" + v, "body"
 				}
 			}
 		}
@@ -228,7 +236,7 @@ func RequestSessionKey(r *http.Request, body []byte) string {
 	// каждый ход получал бы НОВЫЙ ключ, то есть кошелёк справедливости не работал
 	// бы вовсе (живой случай: одна задача, десять ходов, десять «сессий»).
 	if conv := conversationFingerprint(body); conv != "" {
-		return "conv:" + conv
+		return "conv:" + conv, "conv-hash"
 	}
 	// R118 (2026-10-14): X-Request-Id — идентификатор ЗАПРОСА, а не сессии, и
 	// поэтому берётся ПОСЛЕДНИМ рубежом (после пользователя, сессии, chat_id и
@@ -244,9 +252,9 @@ func RequestSessionKey(r *http.Request, body []byte) string {
 	// fallback (proxy.go: sessionKey = sessionID, иначе RequestSessionKey) и в
 	// llama.cpp admission-пути.
 	if _, v := firstIdentityHeaderR378(r, identityRequestIDHeadersR378); v != "" {
-		return "request:" + v
+		return "request:" + v, "request-id"
 	}
-	return ""
+	return "", ""
 }
 
 // mergeUniqueR378 — объединяет списки заголовков без повторов, сохраняя

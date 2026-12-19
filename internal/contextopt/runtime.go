@@ -22,6 +22,21 @@ type RuntimeStats struct {
 	LastPlan           *TrimPlan        `json:"lastPlan,omitempty"`
 	LastAt             time.Time        `json:"lastAt,omitempty"`
 	ByMode             map[string]int64 `json:"byMode,omitempty"`
+
+	// C2: фоновая сводка и деградация dedicated-исполнителя. Текста сводки
+	// здесь нет — только счётчики, коды ошибок и длительности.
+	SummaryCalls        int64  `json:"summaryCalls"`
+	SummarySucceeded    int64  `json:"summarySucceeded"`
+	SummaryFailed       int64  `json:"summaryFailed"`
+	SummaryApplied      int64  `json:"summaryApplied"`
+	SummaryCacheHits    int64  `json:"summaryCacheHits"`
+	SummaryFallbacks    int64  `json:"summaryFallbacks"`
+	SummaryInputTokens  int64  `json:"summaryInputTokens"`
+	SummaryOutputTokens int64  `json:"summaryOutputTokens"`
+	SummaryDurationMs   int64  `json:"summaryDurationMs"`
+	LastSummaryError    string `json:"lastSummaryError,omitempty"`
+	LastSummaryFallback string `json:"lastSummaryFallback,omitempty"`
+	CompactionLimitHits int64  `json:"compactionLimitHits"`
 }
 
 var (
@@ -75,6 +90,57 @@ func RuntimeSnapshot() RuntimeStats {
 		}
 	}
 	return out
+}
+
+// RecordSummaryCall учитывает попытку фоновой сводки. errorCode — короткий
+// код (без текста переписки/ответа модели).
+func RecordSummaryCall(succeeded bool, inputTokens, outputTokens int, duration time.Duration, errorCode string) {
+	runtimeMu.Lock()
+	defer runtimeMu.Unlock()
+	runtimeStats.SummaryCalls++
+	if succeeded {
+		runtimeStats.SummarySucceeded++
+	} else {
+		runtimeStats.SummaryFailed++
+		if errorCode != "" {
+			runtimeStats.LastSummaryError = errorCode
+		}
+	}
+	runtimeStats.SummaryInputTokens += int64(inputTokens)
+	runtimeStats.SummaryOutputTokens += int64(outputTokens)
+	runtimeStats.SummaryDurationMs += duration.Milliseconds()
+}
+
+// RecordSummaryApplied учитывает применение готовой сводки к запросу клиента.
+func RecordSummaryApplied() {
+	runtimeMu.Lock()
+	runtimeStats.SummaryApplied++
+	runtimeMu.Unlock()
+}
+
+// RecordSummaryFallback учитывает деградацию dedicated → same_backend.
+// reason — код причины (без текста).
+func RecordSummaryFallback(reason string) {
+	runtimeMu.Lock()
+	runtimeStats.SummaryFallbacks++
+	if reason != "" {
+		runtimeStats.LastSummaryFallback = reason
+	}
+	runtimeMu.Unlock()
+}
+
+// RecordSummaryCacheHit — готовая сводка найдена в памяти и будет использована.
+func RecordSummaryCacheHit() {
+	runtimeMu.Lock()
+	runtimeStats.SummaryCacheHits++
+	runtimeMu.Unlock()
+}
+
+// RecordCompactionLimitHit — maxCompactionsPerTurn остановил очередное сжатие.
+func RecordCompactionLimitHit() {
+	runtimeMu.Lock()
+	runtimeStats.CompactionLimitHits++
+	runtimeMu.Unlock()
 }
 
 // ResetRuntimeStats — тесты/ручной сброс диагностики (не трогает конфиг).

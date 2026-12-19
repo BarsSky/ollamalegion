@@ -57,9 +57,14 @@ type TrimPlan struct {
 }
 
 // TrimResult — новое тело (или исходное) + числа плана.
+//
+// DroppedMessages — исходные сообщения, выброшенные из префикса. Это ТОЛЬКО
+// память запроса: в TrimPlan/API/логи они не попадают. Нужны для фоновой
+// сводки C2; если план не менялся или менялись только tool-выводы, пусто.
 type TrimResult struct {
-	Body []byte
-	Plan TrimPlan
+	Body            []byte
+	Plan            TrimPlan
+	DroppedMessages []json.RawMessage
 }
 
 type trimMessage struct {
@@ -147,7 +152,15 @@ func PlanTrim(cfg Config, window int, path string, body []byte) (TrimResult, err
 	}
 	plan.BudgetTokens = budget
 	plan.TriggerTokens = budget * cfg.TriggerPct / 100
-	plan.TargetTokens = budget * cfg.TargetPct / 100
+	// keepRelevancePct — это «сколько содержания оставить». Для trim он
+	// ограничивает цель сверху: при 60% режем глубже, чем targetPct=80. Если
+	// keepRelevancePct мягче targetPct, действует targetPct (порог/цель — явный
+	// бюджет пользователя).
+	targetPct := cfg.TargetPct
+	if cfg.KeepRelevancePct > 0 && cfg.KeepRelevancePct < targetPct {
+		targetPct = cfg.KeepRelevancePct
+	}
+	plan.TargetTokens = budget * targetPct / 100
 	if plan.TriggerTokens < 1 {
 		plan.TriggerTokens = 1
 	}
@@ -226,6 +239,12 @@ func PlanTrim(cfg Config, window int, path string, body []byte) (TrimResult, err
 	plan.MessagesAfter = len(msgs) - len(dropped)
 	if len(dropped) > 0 {
 		plan.MarkerAdded = true
+		res.DroppedMessages = make([]json.RawMessage, 0, len(dropped))
+		for i := range msgs {
+			if dropped[i] {
+				res.DroppedMessages = append(res.DroppedMessages, append(json.RawMessage(nil), msgs[i].raw...))
+			}
+		}
 	}
 	if !changed {
 		res.Plan = plan
@@ -464,17 +483,22 @@ func insertMarkerIfNeeded(msgs []trimMessage, marker bool) []trimMessage {
 	return out
 }
 
-// appendMarkerToMessage дописывает маркер в content сообщения, сохраняя
+// appendMarkerToMessage дописывает маркер в content сообщения.
+func appendMarkerToMessage(raw json.RawMessage, marker string) (trimMessage, bool) {
+	return appendTextToMessage(raw, marker)
+}
+
+// appendTextToMessage дописывает текст в content сообщения, сохраняя
 // остальные поля. Строковый content — основной случай; массив частей
 // поддерживается добавлением текстовой части. Неизвестный тип не ломаем.
-func appendMarkerToMessage(raw json.RawMessage, marker string) (trimMessage, bool) {
+func appendTextToMessage(raw json.RawMessage, text string) (trimMessage, bool) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		return parseTrimMessage(raw), false
 	}
 	contentRaw, hasContent := fields["content"]
 	if !hasContent || len(contentRaw) == 0 || strings.TrimSpace(string(contentRaw)) == "null" {
-		newContent, err := json.Marshal(marker)
+		newContent, err := json.Marshal(text)
 		if err != nil {
 			return parseTrimMessage(raw), false
 		}
@@ -486,7 +510,7 @@ func appendMarkerToMessage(raw json.RawMessage, marker string) (trimMessage, boo
 		return parseTrimMessage(newRaw), true
 	}
 	if s, ok := rawContentString(contentRaw); ok {
-		newContent, err := json.Marshal(s + "\n\n" + marker)
+		newContent, err := json.Marshal(s + "\n\n" + text)
 		if err != nil {
 			return parseTrimMessage(raw), false
 		}
@@ -501,7 +525,7 @@ func appendMarkerToMessage(raw json.RawMessage, marker string) (trimMessage, boo
 	if err := json.Unmarshal(contentRaw, &parts); err == nil {
 		textRaw, _ := json.Marshal(map[string]string{
 			"type": "text",
-			"text": "\n\n" + marker,
+			"text": "\n\n" + text,
 		})
 		parts = append(parts, textRaw)
 		newContent, err := json.Marshal(parts)

@@ -241,6 +241,33 @@ func (p *Proxy) selectBackend(model string, bt types.BackendType, skipSyncLoad .
 		if group.Priority != 1 {
 			break
 		}
+		// R911: leastconn — единый порядок и здесь: первый loaded-кандидат с
+		// запасом слота (тот же порог loadThresholdR479), а не «максимальный
+		// score». В unified ветка ниже не меняется.
+		if selectionOrderModeR493() == selectionOrderLeastConnR493 {
+			for _, backendID := range p.orderCandidatesForSelectionR493(group.BackendIDs, model) {
+				state := p.backends[backendID]
+				if state == nil {
+					continue
+				}
+				state.mu.Lock()
+				active := state.ActiveReqs
+				maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+				state.mu.Unlock()
+				loadRatio := 0.0
+				if maxReqs > 0 {
+					loadRatio = float64(active) / float64(maxReqs)
+				}
+				if loadRatio >= p.loadThresholdR479() {
+					continue
+				}
+				if p.queueMgr != nil {
+					p.queueMgr.addDispatchAffinity()
+				}
+				return backendID
+			}
+			continue
+		}
 		var bestBackendID string
 		var bestScore float64 = -1
 		for _, backendID := range group.BackendIDs {

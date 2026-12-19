@@ -222,10 +222,13 @@
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`
   (`selection_order`); тест `TestR911_SelectionOrderVisibleInConfigAndDiag`.
   P3 sync-load использует тот же шов `orderCandidatesForSelectionR493`, что и
-  свободный выбор; в `unified` это прежний VRAM-fit. Живой `balancer:r911.2`:
-  `GET /api/v1/cluster/config` → `selectionOrder=unified`,
-  `/api/v1/diag/summary` → `selection_order=unified`. Полный режим (P1,
-  resource-scoring, нормированная занятость) остаётся открытым.
+  свободный выбор; в `unified` это прежний VRAM-fit. P1 (загруженные) в режиме
+  `leastconn` выбирает первого кандидата с запасом слота по тому же порядку
+  (тест `TestR911_LeastConnLoadedSelection`), в `unified` — прежний score.
+  Живой `balancer:r911.2`: `GET /api/v1/cluster/config` →
+  `selectionOrder=unified`, `/api/v1/diag/summary` →
+  `selection_order=unified`. Полный режим (resource-scoring, нормированная
+  занятость) остаётся открытым.
 - **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
   WebUI — 212/212; live smoke r911.2 — 12/12 (в логе smoke 4 console-ошибки
   401/405 на авторизационных пробах; JS-исключений нет); settings live-check — 10/10;

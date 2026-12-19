@@ -71,7 +71,7 @@
 | **Clean host build** | [RU](operations/clean-host-build.ru.md) | [EN](operations/clean-host-build.md) | Identity, all images, checks. |
 | **Troubleshooting** | [RU](operations/troubleshooting.ru.md) | [EN](operations/troubleshooting.md) | Symptoms, causes, fixes. |
 | **Disk is full** | [RU](operations/docker-disk-full.ru.md) | - | Downloads, vhdx, docker cleanup. |
-| **Model tuning** | [RU](operations/model-tuning-reference.ru.md) | - | Window, KV, layers, reasoning budget. |
+| **Model tuning** | [RU](operations/model-tuning-reference.ru.md) | [EN](operations/model-tuning-reference.md) | Window, KV, layers, reasoning budget. |
 | **History and repetitions** | [RU](operations/history-and-repetition.ru.md) | [EN](operations/history-and-repetition.md) | Prompt assembly, R838, reasoning, R864. |
 | **Answers twice (R758)** | [RU](operations/repeated-answers-r758.ru.md) | [EN](operations/repeated-answers-r758.md) | Why the client repeats a turn. |
 | **A10 acceptance (R864)** | [RU](operations/a10-acceptance-r864.ru.md) | [EN](operations/a10-acceptance-r864.md) | Run and bundle checks. |

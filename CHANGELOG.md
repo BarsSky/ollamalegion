@@ -28,9 +28,10 @@
   backend-type-isolation (таблица поверхностей R459/R479/R480),
   image-generation (живой CUDA-прогон, R715/R751/R755), configuration
   (R551/R498/R523/R549, актуальный default Retry-After), добавлены EN-переводы
-  `features/media-generation.md`, `features/trainer-engines.md` и
-  `architecture/agent-loop-diagnostics.md`; baseline doc-ворот уменьшен с 32/19 до
-  13/10.
+  `features/media-generation.md`, `features/trainer-engines.md`,
+  `architecture/agent-loop-diagnostics.md` и
+  `operations/model-tuning-reference.md`; baseline doc-ворот уменьшен с 32/19 до
+  12/9.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

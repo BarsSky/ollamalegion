@@ -32,8 +32,8 @@
   `architecture/agent-loop-diagnostics.md`,
   `operations/model-tuning-reference.md` и
   `architecture/availability-first-r493.md` и
-  `architecture/stats-and-context-check.md` и
-  `features/media-engines.md`; baseline doc-ворот уменьшен с 32/19 до 9/6.
+  `architecture/stats-and-context-check.md`, `features/media-engines.md` и
+  `architecture/refactoring-plan.md`; baseline doc-ворот уменьшен с 32/19 до 8/5.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

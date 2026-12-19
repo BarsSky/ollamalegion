@@ -154,7 +154,7 @@
 | `architecture/model-families.md` | - | [EN](architecture/model-families.md) |
 | `architecture/r459-window-policy-options.md` | [RU](architecture/r459-window-policy-options.ru.md) | [EN](architecture/r459-window-policy-options.md) |
 | `architecture/r459-window-policy-options.ru.md` | [RU](architecture/r459-window-policy-options.ru.md) | [EN](architecture/r459-window-policy-options.md) |
-| `architecture/refactoring-plan.ru.md` | [RU](architecture/refactoring-plan.ru.md) | - |
+| `architecture/refactoring-plan.md` | [RU](architecture/refactoring-plan.ru.md) | [EN](architecture/refactoring-plan.md) |
 | `architecture/request-plan-r493.md` | - | [EN](architecture/request-plan-r493.md) |
 | `architecture/rpc-link-bandwidth.md` | [RU](architecture/rpc-link-bandwidth.ru.md) | [EN](architecture/rpc-link-bandwidth.md) |
 | `architecture/rpc-link-bandwidth.ru.md` | [RU](architecture/rpc-link-bandwidth.ru.md) | [EN](architecture/rpc-link-bandwidth.md) |

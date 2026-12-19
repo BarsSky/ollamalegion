@@ -20,8 +20,8 @@
   backends/models, поток логов и `snapshotRevision`/`ETag` снимка; polling
   остаётся fallback.
 - Документация: добавлены английские пары `operations/clean-host-build.md`,
-  `operations/ollama-agent.md` и `operations/webui-auth.md`; baseline doc-ворот
-  уменьшен с 32/19 до 29/16.
+  `operations/ollama-agent.md`, `operations/webui-auth.md` и
+  `operations/model-8gb.md`; baseline doc-ворот уменьшен с 32/19 до 28/15.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

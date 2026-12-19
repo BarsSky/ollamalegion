@@ -27,7 +27,6 @@
       "no English version: docs/features/media-generation.ru.md",
       "no English version: docs/features/trainer-engines.ru.md",
       "no English version: docs/operations/gguf-reexport.ru.md",
-      "no English version: docs/operations/model-8gb.ru.md",
       "no English version: docs/operations/model-tuning-reference.ru.md",
       "no English version: docs/operations/trainer.ru.md"
     ],
@@ -45,7 +44,6 @@
       "missing English twin: docs/features/media-generation.ru.md",
       "missing English twin: docs/features/trainer-engines.ru.md",
       "missing English twin: docs/operations/gguf-reexport.ru.md",
-      "missing English twin: docs/operations/model-8gb.ru.md",
       "missing English twin: docs/operations/model-tuning-reference.ru.md",
       "missing English twin: docs/operations/trainer.ru.md"
     ]

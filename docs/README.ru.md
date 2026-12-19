@@ -182,7 +182,7 @@
 | `operations/deployment-remote-balancer.ru.md` | [RU](operations/deployment-remote-balancer.ru.md) | [EN](operations/deployment-remote-balancer.md) |
 | `operations/deployment-troubleshooting.md` | [RU](operations/deployment-troubleshooting.ru.md) | [EN](operations/deployment-troubleshooting.md) |
 | `operations/deployment-troubleshooting.ru.md` | [RU](operations/deployment-troubleshooting.ru.md) | [EN](operations/deployment-troubleshooting.md) |
-| `operations/model-8gb.ru.md` | [RU](operations/model-8gb.ru.md) | - |
+| `operations/model-8gb.md` | [RU](operations/model-8gb.ru.md) | [EN](operations/model-8gb.md) |
 | `operations/model-share.md` | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) |
 | `operations/model-share.ru.md` | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) |
 | `operations/ollama-agent.md` | [RU](operations/ollama-agent.ru.md) | [EN](operations/ollama-agent.md) |

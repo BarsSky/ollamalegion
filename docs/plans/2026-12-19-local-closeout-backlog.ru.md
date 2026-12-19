@@ -27,7 +27,7 @@
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
 | llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
-| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 29/16) | [README.md](README.md), [README.ru.md](README.ru.md) |
+| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 28/15) | [README.md](README.md), [README.ru.md](README.ru.md) |
 | Второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI | Нет — вне плана | R910 §4 |
 | Owner `num_ctx`/`parallel`, автоподбор под свободную копию, ручной выбор слоёв, переработка обдува, lease-приоритет/авто-владелец | Нет — продуктовые решения | R910 §4 |
 
@@ -219,10 +219,10 @@
   картинками и включение гейта по умолчанию. Общий план исправлен, чтобы не
   числить уже закрытые этапы как остаток.
 - **Документация:** добавлены английские пары `operations/clean-host-build.md`,
-  `operations/ollama-agent.md` и `operations/webui-auth.md` (структурный и
-  числовой паритет проверен); индексы `docs/README*.md` обновлены. Baseline
-  уменьшен с 32/19 до 29/16 (doc-pairs/docs-complete) и пересчитан через
-  `--update-baseline`.
+  `operations/ollama-agent.md`, `operations/webui-auth.md` и
+  `operations/model-8gb.md` (структурный и числовой паритет проверен); индексы
+  `docs/README*.md` обновлены. Baseline уменьшен с 32/19 до 28/15
+  (doc-pairs/docs-complete) и пересчитан через `--update-baseline`.
 - **leastconn (частично):** действующий режим теперь виден в
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`
   (`selection_order`); тест `TestR911_SelectionOrderVisibleInConfigAndDiag`.

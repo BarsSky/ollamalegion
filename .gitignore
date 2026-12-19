@@ -24,6 +24,11 @@ build-*/
 coverage/
 out/
 
+# Local build outputs, logs, screenshots and large model/checkpoint dumps.
+# DSH workspace-change snapshots copy every untracked non-ignored file, so
+# leaving multi-GB artifacts visible caused tens of GiB of snapshots in %TEMP%.
+/artifacts/
+
 # ============================================================
 # IDE / OS / misc
 # ============================================================

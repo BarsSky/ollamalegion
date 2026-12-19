@@ -54,7 +54,10 @@ type loadProfileSeedR364 struct {
 	// FlashAttn — сырое значение профиля (nil = профиль молчит). Именно *bool, а
 	// не int: перевод в -1/0/1 делает общее правило profileFlashAttnToLoad
 	// (R366), чтобы legacy-путь и остальные три считали одинаково.
-	FlashAttn   *bool
+	FlashAttn *bool
+	// Numa — R924: профиль уже принимал numa, но legacy-путь не пробрасывал
+	// его в LoadModelOpts. Три состояния, как у FlashAttn.
+	Numa        *bool
 	KVCacheType string
 	// PlacementPolicy — R906.1: auto/require_full_vram/allow_partial_offload.
 	PlacementPolicy string
@@ -71,6 +74,7 @@ type loadDefaultsR364 struct {
 	ContextSize   int
 	BatchSize     int
 	FlashAttnType int
+	Numa          bool
 }
 
 // loadParamsR364 — итог разрешения по полям, в которых участвует профиль.
@@ -79,6 +83,7 @@ type loadParamsR364 struct {
 	ContextSize   int
 	BatchSize     int
 	FlashAttnType int
+	Numa          bool
 	Parallel      int
 	KVCacheType   string
 	// PlacementPolicy — R906.1. PlacementPolicyInvalid/Raw — для честного 400
@@ -141,6 +146,7 @@ func readProfileForLoadModeR364(modelName, modelPath string, pinnedOnly bool) *p
 			BatchSize:       prof.BatchSize,
 			GPULayers:       prof.NumGPULayers,
 			FlashAttn:       prof.FlashAttn,
+			Numa:            prof.NUMA,
 			KVCacheType:     prof.KVCacheType,
 			PlacementPolicy: prof.PlacementPolicy,
 			Parallel:        prof.Parallel,
@@ -160,6 +166,18 @@ func resolveLoadIntR364(explicit *int, profileVal, def int) int {
 	return def
 }
 
+// resolveLoadBoolR364 — приоритет «явное значение клиента > профиль > дефолт»
+// для булевых полей с тремя состояниями (nil = не задано).
+func resolveLoadBoolR364(explicit, profileVal *bool, def bool) bool {
+	if explicit != nil {
+		return *explicit
+	}
+	if profileVal != nil {
+		return *profileVal
+	}
+	return def
+}
+
 // resolveLoadParamsR364 — собирает параметры загрузки по контракту приоритета.
 func resolveLoadParamsR364(req loadModelRequest, seed loadProfileSeedR364, defs loadDefaultsR364) loadParamsR364 {
 	out := loadParamsR364{
@@ -170,6 +188,8 @@ func resolveLoadParamsR364(req loadModelRequest, seed loadProfileSeedR364, defs 
 		// у поля три содержательных значения (-1 auto / 0 off / 1 on), и «0 =
 		// не задано» здесь не работает.
 		FlashAttnType: profileFlashAttnToLoad(req.FlashAttnType, seed.FlashAttn, defs.FlashAttnType),
+		// R924: запрос > профиль > конфиг/env, как у остальных параметров.
+		Numa: resolveLoadBoolR364(req.NUMA, seed.Numa, defs.Numa),
 	}
 
 	// Parallel: 0 и отрицательные значения по-прежнему означают «наследовать»

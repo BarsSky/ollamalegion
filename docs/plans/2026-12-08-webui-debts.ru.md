@@ -41,7 +41,10 @@
 Также закрыт **#13**: в карточке инвентаря показаны чипы полноты split-набора
 (`splitParts`/`splitPartsPresent`/`splitComplete`), а при неполном наборе
 кнопка «Загрузить» выключена с причиной; обработчик клика также проверяет
-`disabled`.
+`disabled`. Закрыт **#4**: `numa` из профиля модели теперь проходит через
+`ModelOpRequest`/`llamaCppLoadBodyKeys`/`trackedLoadParams` в тело загрузки
+балансера, через legacy seed и pinned-профильные ветки cppworker, а карточка
+получила строку `numa` с фактом/наследованием.
 
 ---
 

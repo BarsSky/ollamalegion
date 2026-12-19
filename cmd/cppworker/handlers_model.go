@@ -192,6 +192,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		ContextSize:   defCtxSize,
 		BatchSize:     defBatchSize,
 		FlashAttnType: defFlashAttn,
+		Numa:          defNUMA,
 	}
 	seed := loadProfileSeedR364{}
 	if profile != nil {
@@ -214,7 +215,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		ContextSize:   params.ContextSize,
 		BatchSize:     params.BatchSize,
 		FlashAttnType: params.FlashAttnType,
-		NUMA:          defaultBoolPtr(req.NUMA, defNUMA),
+		NUMA:          params.Numa,
 		UseMmap:       defaultBoolPtr(req.UseMmap, defUseMmap),
 		TensorSplit:   defTensorSplit,
 		SplitMode:     defSplitMode,
@@ -1036,6 +1037,14 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 				logger.Get().Infow("handleReloadModel: flashAttnType from model profile (R366)",
 					"name", req.Name, "flashAttnType", fa, "was", opts.FlashAttnType)
 				opts.FlashAttnType = fa
+			}
+			// R924: NUMA из pinned-профиля — только если запрос его не задал;
+			// reload без параметров наследует текущее значение, но профиль
+			// обязан победить унаследованное, как и flashAttn.
+			if req.NUMA == nil && prof.NUMA != nil && opts.NUMA != *prof.NUMA {
+				opts.NUMA = *prof.NUMA
+				logger.Get().Infow("handleReloadModel: NUMA from model profile (R924)",
+					"name", req.Name, "numa", opts.NUMA)
 			}
 			logger.Get().Infow("handleReloadModel: applied profile (pull-based sync from balancer)",
 				"name", req.Name,

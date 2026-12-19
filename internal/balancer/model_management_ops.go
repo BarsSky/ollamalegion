@@ -321,6 +321,10 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 		um := *prof.UseMmap
 		req.UseMmap = &um
 	}
+	if req.NUMA == nil && prof.NUMA != nil {
+		numa := *prof.NUMA
+		req.NUMA = &numa
+	}
 	if req.KVCacheType == nil && prof.KVCacheType != "" {
 		kv := prof.KVCacheType
 		req.KVCacheType = &kv
@@ -457,6 +461,9 @@ func applyPinnedProfileLoadParamsR901(req *ModelOpRequest, prof types.LlamaCppMo
 	}
 	if pinned.UseMmap != nil {
 		req.UseMmap = pinned.UseMmap
+	}
+	if pinned.NUMA != nil {
+		req.NUMA = pinned.NUMA
 	}
 	if pinned.KVCacheType != nil {
 		req.KVCacheType = pinned.KVCacheType

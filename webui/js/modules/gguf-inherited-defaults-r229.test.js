@@ -81,7 +81,8 @@ const EFFECTIVE = {
     kvCacheType: 'q8_0',
     numGpuLayers: 30,
     parallel: 2,
-    useMmap: true
+    useMmap: true,
+    numa: false
 };
 
 const specOf = function (field) {
@@ -93,7 +94,7 @@ function check(name, fn) { fn(); checks++; console.log('  ✓ ' + name); }
 
 check('R229: у каждого параметра есть ключ значений по умолчанию', function () {
     ['contextLength', 'contextPerSeq', 'numGpuLayers', 'batchSize', 'parallel',
-        'kvCacheType', 'flashAttn', 'useMmap', 'enableReasoning'].forEach(function (f) {
+        'kvCacheType', 'flashAttn', 'useMmap', 'numa', 'enableReasoning'].forEach(function (f) {
         const spec = specOf(f);
         assert.ok(spec && spec.defaultKey, 'у ' + f + ' нет defaultKey — «наследуется» останется без значения');
         assert.ok(Object.prototype.hasOwnProperty.call(EFFECTIVE, spec.defaultKey),
@@ -110,6 +111,7 @@ check('R229: inheritedValueOf преобразует effective в значени
     assert.strictEqual(M.inheritedValueOf(specOf('flashAttn'), EFFECTIVE), true,
         'flashAttn=1 из effective — это «включено»');
     assert.strictEqual(M.inheritedValueOf(specOf('useMmap'), EFFECTIVE), true);
+    assert.strictEqual(M.inheritedValueOf(specOf('numa'), EFFECTIVE), false);
     assert.strictEqual(M.inheritedValueOf(specOf('enableReasoning'), EFFECTIVE), false);
     // -1 в контракте загрузки значит «выключено», не «нет данных».
     assert.strictEqual(M.inheritedValueOf(specOf('flashAttn'), { flashAttn: -1 }), false);

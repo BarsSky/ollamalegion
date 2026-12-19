@@ -13,7 +13,7 @@
 //      загруженных, в едином стиле».
 //
 // Проверяется:
-//   A. реестр параметров совпадает с контрактом бэкенда (11 параметров загрузки);
+//   A. реестр параметров совпадает с контрактом бэкенда (12 параметров загрузки);
 //   B. в карточке ДВЕ таблицы: «действующие значения» и «задать для загрузки»;
 //   C. факт берётся из полей ВОРКЕРА (reasoningEnabled), а не из выдуманного
 //      m.enableReasoning — иначе галочка «размышления» не совпадала с моделью;
@@ -154,14 +154,14 @@ const LOADED_MODEL = {
     }
 };
 
-check('A: реестр содержит все 11 параметров контракта загрузки', function () {
+check('A: реестр содержит все 12 параметров контракта загрузки', function () {
     const fields = M.MODEL_PARAM_SPECS.map(function (s) { return s.field; });
     ['contextLength', 'contextPerSeq', 'numGpuLayers', 'batchSize', 'parallel', 'kvCacheType',
-     'flashAttn', 'useMmap', 'enableReasoning', 'overrideTensors', 'overrideTensorBufts']
+     'flashAttn', 'useMmap', 'numa', 'enableReasoning', 'overrideTensors', 'overrideTensorBufts']
         .forEach(function (f) {
             assert.ok(fields.indexOf(f) !== -1, 'в реестре нет параметра ' + f);
         });
-    assert.strictEqual(fields.length, 11, 'в реестре лишние/недостающие параметры: ' + fields.join(','));
+    assert.strictEqual(fields.length, 12, 'в реестре лишние/недостающие параметры: ' + fields.join(','));
 });
 
 check('B: карточка содержит таблицы — действующие, advanced-запрошено, «задать»', function () {

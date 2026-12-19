@@ -1,3 +1,17 @@
+## [Unreleased — R925: NUMA из профиля модели доезжает до загрузки, 2026-12-20]
+
+**СДЕЛАНО.**
+- `numa` добавлен в `ModelOpRequest`, `llamaCppLoadBodyKeys` и
+  `trackedLoadParams`; `applyProfileLoadParams` и pinned-профиль передают его
+  в тело загрузки, явный запрос сохраняет приоритет.
+- cppworker: legacy-путь (`load_profile_seed.go`) разрешает
+  `запрос > профиль > env`; pinned-ветки load-with-params/reload и lazy-load
+  применяют `numa` из профиля.
+- WebUI: строка `numa` в `MODEL_PARAM_SPECS` (факт/наследование), значения из
+  `load-defaults` показывают источник `defaultProfile` или `cppworker-env`.
+- Тесты: balancer/legacy/API/WebUI для NUMA зелёные; полный набор проверяется
+  отдельно.
+
 ## [Unreleased — R924: split-набор в карточке инвентаря GGUF, 2026-12-20]
 
 **СДЕЛАНО.**

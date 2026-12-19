@@ -314,6 +314,7 @@ var llamaCppLoadBodyKeys = []string{
 	"kvCacheType",
 	"placementPolicy",
 	"useMmap",
+	"numa",
 	"flashAttn",
 	"batchSize",
 	"parallel",
@@ -358,6 +359,9 @@ func buildLlamaCppLoadBody(req ModelOpRequest, overrideTensors, overrideTensorBu
 	}
 	if req.UseMmap != nil {
 		body["useMmap"] = *req.UseMmap
+	}
+	if req.NUMA != nil {
+		body["numa"] = *req.NUMA
 	}
 	if req.FlashAttn != nil {
 		body["flashAttn"] = *req.FlashAttn

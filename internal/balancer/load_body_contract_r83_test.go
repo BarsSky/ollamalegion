@@ -33,6 +33,7 @@ func fullLoadRequest() ModelOpRequest {
 	kv := "q4_0"
 	placementPolicy := types.PlacementPolicyRequireFullVRAM
 	useMmap := true
+	numa := true
 	flashAttn := 1
 	batchSize := 512
 	parallel := 1
@@ -47,6 +48,7 @@ func fullLoadRequest() ModelOpRequest {
 		KVCacheType:           &kv,
 		PlacementPolicy:       &placementPolicy,
 		UseMmap:               &useMmap,
+		NUMA:                  &numa,
 		FlashAttn:             &flashAttn,
 		BatchSize:             &batchSize,
 		Parallel:              &parallel,

@@ -277,6 +277,14 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 					"name", modelName, "flashAttnType", fa, "was", opts.FlashAttnType)
 				opts.FlashAttnType = fa
 			}
+			// R924: NUMA из pinned-профиля — только если запрос не задал его
+			// явно; иначе WebUI/балансер сохраняли галочку, а загрузка шла
+			// с env-дефолтом.
+			if req.NUMA == nil && prof.NUMA != nil && opts.NUMA != *prof.NUMA {
+				opts.NUMA = *prof.NUMA
+				logger.Get().Infow("handleLoadWithParams: NUMA from model profile (R924)",
+					"name", modelName, "numa", opts.NUMA)
+			}
 			logger.Get().Infow("handleLoadWithParams: applied profile (pull-based sync from balancer)",
 				"name", modelName,
 				"profileCtxSize", prof.ContextLength,

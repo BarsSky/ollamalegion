@@ -104,9 +104,12 @@ type ModelOpRequest struct {
 	KVCacheType *string `json:"kvCacheType,omitempty"` // f16 | q8_0 | q4_0
 	// R906.1: политика размещения модели. nil — взять из профиля/дефолта auto.
 	PlacementPolicy *string `json:"placementPolicy,omitempty"`
-	UseMmap         *bool   `json:"useMmap,omitempty"`   // default true
-	FlashAttn       *int    `json:"flashAttn,omitempty"` // -1=auto, 0=off, 1=on
-	BatchSize       *int    `json:"batchSize,omitempty"`
+	UseMmap         *bool   `json:"useMmap,omitempty"` // default true
+	// R924: NUMA-проверка аллокаций llama.cpp. Профиль модели уже принимал
+	// numa, но балансер терял его по пути к воркеру.
+	NUMA      *bool `json:"numa,omitempty"`
+	FlashAttn *int  `json:"flashAttn,omitempty"` // -1=auto, 0=off, 1=on
+	BatchSize *int  `json:"batchSize,omitempty"`
 
 	// R83 (2026-09-29): ПАРАЛЛЕЛЬНОСТЬ и РАЗМЫШЛЕНИЯ.
 	//

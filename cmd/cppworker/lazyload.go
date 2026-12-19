@@ -941,6 +941,13 @@ func applySyncedProfileToLazyLoadOpts(modelName string, opts *cppbackend.LoadMod
 			"model", modelName, "flashAttnType", fa, "was", opts.FlashAttnType)
 		opts.FlashAttnType = fa
 	}
+	// R924: NUMA из профиля на lazy-пути. Здесь opts.NUMA уже собран из
+	// env/дефолта; явного NUMA в lazy-запросе нет, поэтому профиль главнее.
+	if prof.NUMA != nil && opts.NUMA != *prof.NUMA {
+		opts.NUMA = *prof.NUMA
+		logger.Get().Infow("lazyload: NUMA from model profile (R924)",
+			"model", modelName, "numa", opts.NUMA)
+	}
 	if parallel != opts.Parallel {
 		logger.Get().Infow(i18n.T("cppworker.lazyload.parallel_from_profile"),
 			"model", modelName, "parallel", parallel, "was", opts.Parallel)

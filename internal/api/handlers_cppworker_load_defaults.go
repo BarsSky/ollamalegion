@@ -114,12 +114,14 @@ func (s *Server) getLoadDefaults(w http.ResponseWriter, _ *http.Request) {
 	profileKV := ""
 	profileFlash := -1
 	profileMmap := true
+	var profileNuma *bool
 	if hasProfile {
 		profileCtx = prof.ContextLength
 		profileBatch = prof.BatchSize
 		profileLayers = prof.NumGPULayers
 		profileParallel = prof.Parallel
 		profileKV = prof.KVCacheType
+		profileNuma = prof.NUMA
 		if prof.FlashAttn != nil {
 			if *prof.FlashAttn {
 				profileFlash = 1
@@ -190,6 +192,18 @@ func (s *Server) getLoadDefaults(w http.ResponseWriter, _ *http.Request) {
 		source["useMmap"] = "cppworker-env"
 	} else {
 		source["useMmap"] = "none"
+	}
+
+	// R924: NUMA профиля/дефолта — та же шкала, что у useMmap. Без этого
+	// строка «наследуется» в MODEL_PARAM_SPECS не знала бы фактическое значение.
+	if hasProfile && profileNuma != nil {
+		effective["numa"] = *profileNuma
+		source["numa"] = "defaultProfile"
+	} else if v, ok := cw.boolValue("defaultNuma"); ok {
+		effective["numa"] = v
+		source["numa"] = "cppworker-env"
+	} else {
+		source["numa"] = "none"
 	}
 
 	// R106b (2026-10-12): reasoning — из ТОГО ЖЕ слоя, из которого его берёт
@@ -585,6 +599,7 @@ func fillFromCppWorker(effective map[string]interface{}, source map[string]strin
 	setStr("kvCacheType", "defaultKvCacheType")
 	setInt("flashAttn", "defaultFlashAttnType")
 	setBool("useMmap", "defaultUseMmap")
+	setBool("numa", "defaultNuma")
 	setBool("enableReasoning", "defaultEnableReasoning")
 }
 

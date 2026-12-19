@@ -36,6 +36,33 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
+// TestR924_LoadDefaults_NUMAFromProfile — R924: NUMA из default-профиля
+// должен возвращаться в load-defaults с источником defaultProfile, иначе
+// строка «наследуется» в карточке модели снова потеряет значение.
+func TestR924_LoadDefaults_NUMAFromProfile(t *testing.T) {
+	s, cfg := newLoadDefaultsServer(t)
+
+	if w, _ := doLoadDefaults(t, s, http.MethodPut, `{"contextLength":16384,"numa":true}`); w.Code != http.StatusOK {
+		t.Fatalf("PUT: %d %s", w.Code, w.Body.String())
+	}
+	if cfg.DefaultModelProfile == nil || cfg.DefaultModelProfile.NUMA == nil || !*cfg.DefaultModelProfile.NUMA {
+		t.Fatalf("numa не записан в defaultModelProfile: %+v", cfg.DefaultModelProfile)
+	}
+
+	w, resp := doLoadDefaults(t, s, http.MethodGet, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET: %d", w.Code)
+	}
+	effective, _ := resp["effective"].(map[string]interface{})
+	source, _ := resp["source"].(map[string]interface{})
+	if v, ok := effective["numa"].(bool); !ok || !v {
+		t.Errorf("effective.numa = %v, want true", effective["numa"])
+	}
+	if got, _ := source["numa"].(string); got != "defaultProfile" {
+		t.Errorf("source.numa = %q, want defaultProfile", got)
+	}
+}
+
 // TestR106b_LoadDefaults_ReasoningFromProfileReportedAsDefaultProfile — главный
 // регресс: сохранённое в профиле значение видно в effective с источником.
 func TestR106b_LoadDefaults_ReasoningFromProfileReportedAsDefaultProfile(t *testing.T) {

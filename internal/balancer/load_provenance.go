@@ -71,6 +71,7 @@ func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 		"gpuLayers":             nil,
 		"flashAttn":             nil,
 		"useMmap":               nil,
+		"numa":                  nil,
 		"kvCacheType":           nil,
 		"enableReasoning":       nil,
 		"enableBatchedParallel": nil,
@@ -107,6 +108,9 @@ func trackedLoadParams(req ModelOpRequest) map[string]interface{} {
 	}
 	if req.UseMmap != nil {
 		params["useMmap"] = *req.UseMmap
+	}
+	if req.NUMA != nil {
+		params["numa"] = *req.NUMA
 	}
 	if req.KVCacheType != nil {
 		params["kvCacheType"] = *req.KVCacheType

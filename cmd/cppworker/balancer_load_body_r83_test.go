@@ -37,6 +37,7 @@ var balancerLoadBodyKeys = []string{
 	"kvCacheType",
 	"placementPolicy",
 	"useMmap",
+	"numa",
 	"flashAttn",
 	"batchSize",
 	"parallel",
@@ -58,6 +59,7 @@ func balancerLoadBodyJSON(t *testing.T) []byte {
 		"kvCacheType":         "q4_0",
 		"placementPolicy":     "require_full_vram",
 		"useMmap":             true,
+		"numa":                true,
 		"flashAttn":           1,
 		"batchSize":           512,
 		"parallel":            1,
@@ -117,6 +119,9 @@ func TestBalancerLoadBody_AcceptedByLegacyAndParamsEndpoints(t *testing.T) {
 	if legacy.PlacementPolicy == nil || *legacy.PlacementPolicy != "require_full_vram" {
 		t.Fatalf("legacy: placementPolicy = %v, want require_full_vram", legacy.PlacementPolicy)
 	}
+	if legacy.NUMA == nil || !*legacy.NUMA {
+		t.Fatalf("legacy: numa = %v, want true", legacy.NUMA)
+	}
 
 	var params loadWithParamsRequest
 	if err := decodeStrict(t, raw, &params); err != nil {
@@ -127,6 +132,9 @@ func TestBalancerLoadBody_AcceptedByLegacyAndParamsEndpoints(t *testing.T) {
 	}
 	if params.PlacementPolicy == nil || *params.PlacementPolicy != "require_full_vram" {
 		t.Fatalf("load-with-params: placementPolicy = %v, want require_full_vram", params.PlacementPolicy)
+	}
+	if params.NUMA == nil || !*params.NUMA {
+		t.Fatalf("load-with-params: numa = %v, want true", params.NUMA)
 	}
 }
 

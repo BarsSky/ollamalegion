@@ -570,6 +570,11 @@
         { field: 'useMmap', loadKey: 'useMmap', type: 'bool',
           label: 'gguf.use_mmap', hint: 'gguf.mp_mmap_hint', defaultKey: 'useMmap',
           factKeys: ['use_mmap', 'useMmap'] },
+        // R924: NUMA уже принимался профилем, но балансер/воркер его теряли,
+        // а карточка модели не показывала значение вовсе.
+        { field: 'numa', loadKey: 'numa', type: 'bool',
+          label: 'gguf.numa', hint: 'gguf.numa_desc', defaultKey: 'numa',
+          factKeys: ['numa'] },
         { field: 'enableReasoning', loadKey: 'enableReasoning', type: 'bool',
           label: 'gguf.reasoning', hint: 'gguf.mp_reasoning_hint', defaultKey: 'enableReasoning',
           factKeys: ['reasoning_enabled', 'reasoningEnabled', 'reasoning', 'enableReasoning'] },

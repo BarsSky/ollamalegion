@@ -34,9 +34,9 @@ func contextOptimizerStoreOrError(w http.ResponseWriter) *contextopt.Store {
 	return store
 }
 
-// contextOptimizerActor — кто меняет настройки. Сам токен в журнал не пишем:
+// requestActorLabel — кто выполняет действие. Сам токен в журнал не пишем:
 // только имя пользователя сессии или «api-token» для break-glass.
-func contextOptimizerActor(r *http.Request) string {
+func requestActorLabel(r *http.Request) string {
 	if r == nil {
 		return "unknown"
 	}
@@ -50,6 +50,11 @@ func contextOptimizerActor(r *http.Request) string {
 		return "api-token"
 	}
 	return "unknown"
+}
+
+// contextOptimizerActor — прежнее имя для журнала оптимизатора контекста.
+func contextOptimizerActor(r *http.Request) string {
+	return requestActorLabel(r)
 }
 
 func (s *Server) contextOptimizerHandler(w http.ResponseWriter, r *http.Request) {

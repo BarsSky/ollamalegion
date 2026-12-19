@@ -424,6 +424,7 @@ func (s *Server) applyBindingsR862(w http.ResponseWriter, r *http.Request) {
 		resp["persistWarning"] = err.Error()
 	}
 	applied := make([]map[string]any, 0, len(plans))
+	historyMasters := make([]bindingHistoryMasterR928, 0, len(plans))
 	for i := range plans {
 		plan := &plans[i]
 		// Роли: мастер → main, доноры → donor. Занятый узел откладываем по
@@ -451,6 +452,13 @@ func (s *Server) applyBindingsR862(w http.ResponseWriter, r *http.Request) {
 			out["reason"] = reason
 		}
 		applied = append(applied, out)
+		historyMasters = append(historyMasters, bindingHistoryMasterR928{
+			MasterID: plan.MasterID,
+			DonorIDs: append([]string(nil), plan.DonorIDs...),
+			Servers:  append([]string(nil), plan.Servers...),
+			Degraded: degraded,
+			Reason:   reason,
+		})
 	}
 	if len(deferred) > 0 {
 		s.startRoleApplyLoopR770()
@@ -467,6 +475,12 @@ func (s *Server) applyBindingsR862(w http.ResponseWriter, r *http.Request) {
 		if err := s.persistBackendRoles(); err != nil {
 			resp["persistWarning"] = err.Error()
 		}
+	}
+	// R928: история применений — только после реального apply; dryRun и
+	// rejected сюда не доходят. Ошибка журнала не отменяет уже применённую
+	// связку, но возвращается оператору отдельным предупреждением.
+	if err := s.appendBindingsHistoryR928(r, normalized, historyMasters, deferred); err != nil {
+		resp["journalWarning"] = err.Error()
 	}
 	resp["status"] = "applied"
 	resp["applied"] = applied

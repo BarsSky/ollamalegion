@@ -20,6 +20,10 @@ var messagesBackendBindingsR862 = map[string]map[Lang]string{
 		RU: "bindings: не удалось сохранить backend-bindings.json",
 		EN: "bindings: failed to save backend-bindings.json",
 	},
+	"api.backend_bindings.journal_save_failed": {
+		RU: "bindings: не удалось записать историю применений",
+		EN: "bindings: failed to write the apply history",
+	},
 	"api.backend_bindings.self_donor_hint": {
 		RU: "узел не может быть донором сам себе — выберите другого донора",
 		EN: "a node cannot be its own donor — choose another donor",

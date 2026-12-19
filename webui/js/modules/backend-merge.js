@@ -215,7 +215,9 @@
         bindHint: '',
         bindError: '',
         bindBusy: false,
-        bindStatusAt: ''
+        bindStatusAt: '',
+        // R928: последние применения связки (GET .../bindings/history).
+        bindHistory: []
     };
 
     // --- i18n и сеть ------------------------------------------------------
@@ -564,12 +566,25 @@
     //
     // Ошибку НЕ пробрасываем: карточка связок обязана открываться и на сборке без этой
     // ручки (тот же приём, что у раскладки в R249) — просто покажет пустое состояние.
+    // loadBindHistoryR928 — последние применения связки. Ошибка истории не
+    // должна ломать саму карточку связок: это дополнительный контекст.
+    function loadBindHistoryR928() {
+        return getJSON('/api/v1/backends/bindings/history?limit=20').then(function (resp) {
+            state.bindHistory = (resp && Array.isArray(resp.entries)) ? resp.entries : [];
+            return state.bindHistory;
+        }).catch(function () {
+            return state.bindHistory || [];
+        });
+    }
+
     function loadBindingsR862(keepBindDraft) {
         return getJSON('/api/v1/backends/bindings').then(function (resp) {
             state.bindings = (resp && resp.bindings) || {};
             state.bindStatusAt = formatAt862(resp && resp.generatedAt);
             if (!keepBindDraft) { syncBindMasterR862(); }
-            return resp || null;
+            return loadBindHistoryR928().then(function () {
+                return resp || null;
+            });
         }).catch(function () {
             state.bindings = state.bindings || {};
             return null;
@@ -1406,6 +1421,7 @@
         bindBody: bindBody,
         bindingOwnerOf: bindingOwnerOf,
         loadBindingsR862: loadBindingsR862,
+        loadBindHistoryR928: loadBindHistoryR928,
         refreshBindStatusR862: refreshBindStatusR862,
         registerProvider: registerProvider,
         checkBindingsR862: checkBindingsR862,

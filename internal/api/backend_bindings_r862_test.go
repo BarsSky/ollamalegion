@@ -257,6 +257,78 @@ func TestR862_GETReturnsNodesAndBindings(t *testing.T) {
 	}
 }
 
+// TestR928_BindingsHistoryRecordsApplyOnly — R928: dryRun не пишет журнал,
+// реальное применение добавляет одну запись с автором и результатом.
+func TestR928_BindingsHistoryRecordsApplyOnly(t *testing.T) {
+	s, masterID, donorID := r862Server(t)
+	store := runtimeoverrides.New(t.TempDir())
+	s.SetOverridesStore(store, nil)
+
+	historyEntries := func() []interface{} {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.handleBackendBindingsHistoryR928(rec, httptest.NewRequest(http.MethodGet, "/api/v1/backends/bindings/history?limit=20", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("history GET: HTTP %d (%s)", rec.Code, rec.Body.String())
+		}
+		var out map[string]interface{}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("history не JSON: %v", err)
+		}
+		entries, _ := out["entries"].([]interface{})
+		return entries
+	}
+	post := func(dryRun bool) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]interface{}{
+			"bindings": map[string][]string{masterID: {donorID}},
+			"dryRun":   dryRun,
+		})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/backends/bindings", bytes.NewReader(body))
+		req.Header.Set("X-Authenticated-Token", "session:alice")
+		rec := httptest.NewRecorder()
+		s.handleBackendBindingsR862(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST dryRun=%v: HTTP %d (%s)", dryRun, rec.Code, rec.Body.String())
+		}
+	}
+
+	if got := historyEntries(); len(got) != 0 {
+		t.Fatalf("журнал должен быть пуст до применения: %v", got)
+	}
+	post(true)
+	if got := historyEntries(); len(got) != 0 {
+		t.Fatalf("dryRun не должен писать журнал: %v", got)
+	}
+	post(false)
+	entries := historyEntries()
+	if len(entries) != 1 {
+		t.Fatalf("после применения ожидалась одна запись, got %d (%v)", len(entries), entries)
+	}
+	entry, _ := entries[0].(map[string]interface{})
+	if entry["actor"] != "alice" {
+		t.Errorf("actor = %v, want alice", entry["actor"])
+	}
+	if entry["at"] == "" || entry["at"] == nil {
+		t.Errorf("в записи нет времени: %v", entry)
+	}
+	if entry["status"] != "applied" {
+		t.Errorf("status = %v, want applied", entry["status"])
+	}
+	masters, _ := entry["masters"].([]interface{})
+	if len(masters) != 1 {
+		t.Fatalf("masters = %v, want one", entry["masters"])
+	}
+	m, _ := masters[0].(map[string]interface{})
+	if m["masterId"] != masterID {
+		t.Errorf("masterId = %v, want %s", m["masterId"], masterID)
+	}
+	donors, _ := m["donorIds"].([]interface{})
+	if len(donors) != 1 || donors[0] != donorID {
+		t.Errorf("donorIds = %v, want [%s]", m["donorIds"], donorID)
+	}
+}
+
 // TestR862_GETNodeRPCStatusIsDated — статус RPC-узла не должен выглядеть
 // «свежим» вечно: панель показывает, когда балансер последний раз опрашивал
 // метрики этого бэкенда.

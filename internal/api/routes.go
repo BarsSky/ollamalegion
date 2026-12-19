@@ -54,6 +54,7 @@ func (s *Server) setupRoutes() {
 	// Отдельный путь, а не расширение /roles: у связки другой предмет (состав
 	// раскладки), другая валидация и другой ответ (plans/roleChanges/warnings).
 	s.mux.Handle("/api/v1/backends/bindings", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleBackendBindingsR862), s.rateLimiter), s.authenticator))
+	s.mux.Handle("/api/v1/backends/bindings/history", AuthMiddleware(RateLimitMiddleware(http.HandlerFunc(s.handleBackendBindingsHistoryR928), s.rateLimiter), s.authenticator))
 	s.mux.Handle("/api/v1/backends/", AuthMiddleware(RateLimitMiddleware(s.backendHandler, s.rateLimiter), s.authenticator))
 
 	// Backend types info (публичный, без аутентификации)

@@ -648,6 +648,44 @@
             '<ul class="bm-bind-result-list">' + body + '</ul></div>';
     }
 
+    // bindHistoryHtml — R928: свёрнутая история применений связки. Показывает
+    // последние записи (новые сверху): время, кто применил, мастер → доноры и
+    // признаки деградации/отложенных ролей.
+    function bindHistoryHtml(st) {
+        var entries = (st && Array.isArray(st.bindHistory)) ? st.bindHistory : [];
+        if (!entries.length) { return ''; }
+        var rows = entries.slice().reverse().map(function (entry) {
+            if (!entry || typeof entry !== 'object') { return ''; }
+            var masters = Array.isArray(entry.masters) ? entry.masters : [];
+            if (!masters.length && entry.bindings && typeof entry.bindings === 'object') {
+                masters = Object.keys(entry.bindings).map(function (id) {
+                    return { masterId: id, donorIds: entry.bindings[id] };
+                });
+            }
+            var summary = masters.map(function (m) {
+                var donors = (m && Array.isArray(m.donorIds) ? m.donorIds : []).map(function (id) {
+                    return nodeLabel(st, id);
+                }).join(', ');
+                var line = nodeLabel(st, m && m.masterId) + ' → ' + (donors || '—');
+                if (m && m.degraded) { line += ' [' + T('merge.bindings.history.degraded') + ']'; }
+                return line;
+            }).join('; ');
+            var actor = entry.actor ? T('merge.bindings.history.actor', { actor: String(entry.actor) }) : '';
+            var at = formatAt862(entry.at);
+            var deferred = (entry.deferred && entry.deferred.length)
+                ? T('merge.bindings.history.deferred', { count: String(entry.deferred.length) })
+                : '';
+            return '<div class="bm-bind-history-item">' +
+                '<div class="bm-hint">' + escapeHtml(at) + (actor ? ' · ' + escapeHtml(actor) : '') + '</div>' +
+                '<div>' + escapeHtml(summary || '—') + '</div>' +
+                (deferred ? '<div class="bm-hint">' + escapeHtml(deferred) + '</div>' : '') +
+            '</div>';
+        }).join('');
+        return '<details class="bm-bind-history" id="bmBindHistory">' +
+            '<summary>' + escapeHtml(T('merge.bindings.history.title', { count: String(entries.length) })) + '</summary>' +
+            rows + '</details>';
+    }
+
     // bindingsCardHtml — ГЛАВНАЯ карточка: явный выбор мастера и его доноров.
     function bindingsCardHtml(st) {
         var backends = st.backends || [];
@@ -748,7 +786,8 @@
             (st.bindBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.bindings.check')) + '</button>' +
             '<button type="button" class="btn btn-primary" id="bmBindApply"' +
             (canApply ? '' : ' disabled') + '>' + escapeHtml(T('merge.bindings.apply')) + '</button>' +
-            '</div>' + hint + error + stale + bindConfirmHtml(st) + bindResultHtml(st) + '</div>';
+            '</div>' + hint + error + stale + bindConfirmHtml(st) + bindResultHtml(st) +
+            bindHistoryHtml(st) + '</div>';
     }
 
     function panelHtml(st) {
@@ -862,6 +901,7 @@
             backendByID: backendByID,
             backendsHtml: backendsHtml,
             bindConfirmHtml: bindConfirmHtml,
+            bindHistoryHtml: bindHistoryHtml,
             bindMasters: bindMasters,
             bindResultHtml: bindResultHtml,
             bindingOwnerOf: bindingOwnerOf,

@@ -184,6 +184,7 @@ function installState(opts) {
     st.bindHint = '';
     st.bindBusy = false;
     st.bindStatusAt = '';
+    st.bindHistory = [];
     st.roleDraft = {};
     st.rolePending = [];
     st.selected = {};
@@ -223,6 +224,10 @@ function baseRoutes(backends) {
                 layout: {},
                 generatedAt: '2026-12-07T10:11:12Z',
             },
+        },
+        'GET /api/v1/backends/bindings/history?limit=20': {
+            status: 200,
+            body: { entries: [], available: true, limit: 20 },
         },
     };
 }
@@ -621,6 +626,37 @@ check('донор, привязанный к другому мастеру, ви
         assert.strictEqual(BM.state.bindPlan, planBefore, 'провайдер не должен сбрасывать план');
         assert.strictEqual(BM.state.bindPlanDirty, true, 'грязный черновик должен сохраниться');
         assert.deepStrictEqual(BM.state.bindSel, selBefore, 'выбор доноров не должен меняться');
+    });
+
+    await checkAsync('R928: история применений загружается и рисуется свёрнутым списком', async function () {
+        const backends = threeNodes();
+        installState({ backends: backends, bindings: { 'node-a': ['node-b'] }, master: 'node-a', sel: { 'node-b': true } });
+        routes = baseRoutes(backends);
+        routes['GET /api/v1/backends/bindings/history?limit=20'] = {
+            status: 200,
+            body: {
+                entries: [{
+                    at: '2026-12-07T10:11:12Z',
+                    actor: 'alice',
+                    status: 'applied',
+                    masters: [{ masterId: 'node-a', donorIds: ['node-b'], degraded: true }],
+                    deferred: [{ backendId: 'node-b', role: 'donor' }],
+                }],
+                available: true,
+                limit: 20,
+            },
+        };
+        await BM.loadBindHistoryR928();
+        assert.strictEqual(BM.state.bindHistory.length, 1, 'история не попала в состояние');
+        const html = BM.panelHtml(BM.state);
+        assert.ok(html.indexOf('id="bmBindHistory"') >= 0, 'нет свёрнутой истории применений');
+        assert.ok(html.indexOf('alice') >= 0, 'в истории не показан автор');
+        assert.ok(html.indexOf('Alpha') >= 0 && html.indexOf('Beta') >= 0,
+            'в истории не показаны мастер и доноры');
+        assert.ok(html.indexOf(RU['merge.bindings.history.degraded']) >= 0,
+            'в истории не показана деградация');
+        assert.ok(html.indexOf(RU['merge.bindings.history.deferred'].replace('{count}', '1')) >= 0,
+            'в истории не показаны отложенные роли');
     });
 
     check('статус RPC-узла показывает время последней проверки', function () {

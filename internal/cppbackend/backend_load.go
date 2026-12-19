@@ -921,6 +921,11 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	requestedParallel := resolveNParallel(opts.Parallel, b.cfg.DefaultNParallel)
 	inst.info.Parallel = requestedParallel
 	inst.info.KVCacheType = opts.KVCacheType
+	// R933: сохраняем итоговые параметры раскладки/блокировки — после
+	// авто-расчёта tensor split и правок main_gpu выше.
+	inst.info.SplitMode = cfg.SplitMode
+	inst.info.MainGPU = cfg.MainGPU
+	inst.info.UseMlock = cfg.UseMlock
 	// R861 (2026-12-07): фактически запрошенные расширенные параметры llama.cpp.
 	// Храним копию: caller может переиспользовать свой объект, а ModelInfo читают
 	// снимки /api/models и reload-путь (наследование при перезагрузке).

@@ -210,6 +210,11 @@ type runtimeModelR118 struct {
 	FlashAttnType     int       `json:"flash_attn_type,omitempty"`
 	NUMA              bool      `json:"numa,omitempty"`
 	UseMmap           bool      `json:"use_mmap,omitempty"`
+	// R933: раскладка/блокировка из runtime-документа. Указатели сохраняют
+	// разницу между отсутствием поля и настоящим main_gpu=0.
+	SplitMode *int  `json:"split_mode,omitempty"`
+	MainGPU   *int  `json:"main_gpu,omitempty"`
+	UseMlock  *bool `json:"use_mlock,omitempty"`
 	// R134 (2026-10-16): ФАКТИЧЕСКИЕ параметры загрузки, которые cppworker уже
 	// отдаёт (handlers_config.go, ключи ниже), но балансер их ТЕРЯЛ: он декодирует
 	// ответ воркера в эту структуру и пересобирает свой ответ для WebUI, поэтому

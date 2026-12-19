@@ -354,6 +354,27 @@ check('R930: без orphan-файлов счётчик в шапке не рис
         'при отсутствии orphan-файлов кнопка не нужна');
 });
 
+// ── 11. R933: раскладка/блокировка как факт загрузки ───────────────────────
+check('R933: split_mode, main_gpu, mlock и tensor_split видны в карточке', function () {
+    const pane = paneFor({
+        loadedModels: [{
+            name: 'qwen-r933',
+            split_mode: 1,
+            main_gpu: 0,
+            use_mlock: true,
+        }],
+        runtimeModels: {
+            'qwen-r933': {
+                tensor_split: [0.6, 0.4],
+            },
+        },
+    });
+    assert.strictEqual(chipText(pane, 'split_mode'), 'LAYER');
+    assert.strictEqual(chipText(pane, 'main_gpu'), '0');
+    assert.strictEqual(chipText(pane, 'mlock'), 'on');
+    assert.strictEqual(chipText(pane, 'tensor_split'), '0.6, 0.4');
+});
+
 let failed = 0;
 console.log('');
 results.forEach(function (r) {

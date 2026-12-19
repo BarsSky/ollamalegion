@@ -329,6 +329,14 @@ WebUI page or admin scripts, not by public clients.
 
 See `cmd/cppworker/router.go` for the registration of all routes.
 
+**Layout facts in loaded-model responses (R933).** `/api/models` and
+`/api/v1/cppworker/config/runtime` include `split_mode`, `main_gpu`, and
+`use_mlock`; runtime responses already include `tensor_split`. These are the
+final values after automatic tensor-split planning, so `main_gpu: 0` is a real
+value rather than "unset". Older workers may omit the new fields; clients must
+distinguish absence from zero. The GGUF loaded-model card renders them as
+`split_mode`, `main_gpu`, `mlock`, and `tensor_split` chips.
+
 #### `/api/info`: build identity (R448/R486/R862)
 
 `/api/info` (alias `/info`) is a token-free snapshot of the node. Since R862 the

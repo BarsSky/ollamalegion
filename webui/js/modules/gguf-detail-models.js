@@ -1125,6 +1125,51 @@
 
         // reasoning_enabled — то самое поле, которое показывает, «применилась ли
         // галочка размышлений» из профиля/WebUI (см. /api/models на cppworker).
+        // R933: раскладка/блокировка как факт загрузки. Раньше split_mode и
+        // main_gpu были только НАМЕРЕНИЕМ в форме настроек бэкенда, а
+        // tensor_split не показывался нигде; разбор «RPC-узел не поехал»
+        // приходилось делать по docker logs.
+        const splitMode = pick(factOf(m, ['split_mode', 'splitMode']), factOf(rt, ['split_mode']));
+        if (splitMode !== null) {
+            const sm = Number(splitMode);
+            const smLabel = sm === -1 ? 'default (LAYER)'
+                : (sm === 0 ? 'NONE' : (sm === 1 ? 'LAYER' : (sm === 2 ? 'ROW' : (sm === 3 ? 'TENSOR' : String(splitMode)))));
+            flags.push({
+                label: 'split_mode',
+                value: smLabel,
+                title: 'llama.cpp split_mode: -1=default (LAYER), 0=NONE, 1=LAYER, 2=ROW, 3=TENSOR',
+                tone: 'normal'
+            });
+        }
+        const mainGpu = pick(factOf(m, ['main_gpu', 'mainGpu']), factOf(rt, ['main_gpu']));
+        if (mainGpu !== null) {
+            flags.push({
+                label: 'main_gpu',
+                value: String(mainGpu),
+                title: 'Главное устройство раскладки (main_gpu)',
+                tone: 'normal'
+            });
+        }
+        const mlock = pick(factOf(m, ['use_mlock', 'useMlock']), factOf(rt, ['use_mlock']));
+        if (mlock !== null) {
+            flags.push({
+                label: 'mlock',
+                value: mlock ? 'on' : 'off',
+                title: 'use_mlock: блокировка страниц весов в RAM',
+                tone: 'normal'
+            });
+        }
+        const tensorSplit = pick(factOf(m, ['tensor_split', 'tensorSplit']), factOf(rt, ['tensor_split']));
+        if (tensorSplit !== null) {
+            const tsValue = Array.isArray(tensorSplit) ? tensorSplit.join(', ') : String(tensorSplit);
+            flags.push({
+                label: 'tensor_split',
+                value: tsValue,
+                title: 'Доли tensor_split по устройствам раскладки',
+                tone: 'normal'
+            });
+        }
+
         const reasoning = pick(m.reasoningEnabled, rt.reasoning_enabled,
             (m.capabilities ? m.capabilities.reasoning : null));
         if (reasoning !== null && reasoning !== undefined) {

@@ -73,6 +73,12 @@ type ModelInfo struct {
 	GPUCount          int       `json:"gpuCount,omitempty"`
 	GPULayers         int       `json:"gpuLayers"`
 	TensorSplit       []float32 `json:"tensorSplit,omitempty"`
+	// R933: фактические/итоговые параметры раскладки, которые раньше жили
+	// только в конфиге и в форме настроек. Без них «почему RPC-узел не
+	// поехал» приходилось выяснять по docker logs, а не по карточке модели.
+	SplitMode int  `json:"splitMode"`
+	MainGPU   int  `json:"mainGpu"`
+	UseMlock  bool `json:"useMlock"`
 	// R248/B3: vision-возможность — ЯВНЫЙ факт, а не догадка по имени.
 	// Vision=true только если после загрузки модели удалось загрузить mmproj
 	// и mtmd подтвердил vision (см. Bridge LoadMMProj). По этому полю

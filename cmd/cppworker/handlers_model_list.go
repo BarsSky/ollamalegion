@@ -229,10 +229,16 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			// загруженной», хотя в логе было «offloaded 20/66 layers to GPU» и
 			// ~10 ГБ в CPU_Mapped. Оператор не видел причину медленности.
 			"gpu_layers_actual": m.GPULayers,
-			"offload_degraded":  m.OffloadDegraded,
-			"offload_note":      m.OffloadNote,
-			"n_embd":            m.NEmbd,
-			"n_vocab":           m.NVocab,
+			// R933: фактическая раскладка/блокировка модели. Раньше это
+			// оставалось только в форме настроек бэкенда, и разбор «узел не
+			// поехал, потому что split_mode=NONE» шёл по docker logs.
+			"split_mode":       m.SplitMode,
+			"main_gpu":         m.MainGPU,
+			"use_mlock":        m.UseMlock,
+			"offload_degraded": m.OffloadDegraded,
+			"offload_note":     m.OffloadNote,
+			"n_embd":           m.NEmbd,
+			"n_vocab":          m.NVocab,
 			// R660 (2026-11-20): ГЕОМЕТРИЯ KV — в ответ, а не только в расчёт.
 			//
 			// ЖИВОЙ ФАКТ (проверка R659 на локальном стенде): воркер считает

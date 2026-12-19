@@ -275,6 +275,11 @@ type LlamaCppModel struct {
 	KvCacheType   string `json:"kvCacheType,omitempty"`
 	FlashAttnType int    `json:"flashAttnType,omitempty"` // -1=auto, 0=off, 1=on
 	UseMmap       bool   `json:"useMmap,omitempty"`
+	// R933: фактические раскладка/блокировка. Указатели — чтобы «старый
+	// воркер не прислал» отличалось от настоящего 0/false.
+	SplitMode *int  `json:"splitMode,omitempty"`
+	MainGPU   *int  `json:"mainGpu,omitempty"`
+	UseMlock  *bool `json:"useMlock,omitempty"`
 	// R910: фактически запрошенные advanced-параметры загруженной копии
 	// (из advanced в /api/models). Без них владелец не мог сравнить текущее
 	// состояние с явным запросом и неясно было, нужна ли перезагрузка.

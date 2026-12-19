@@ -97,13 +97,17 @@ func handleCppWorkerRuntimeConfig(w http.ResponseWriter, r *http.Request) {
 			"offload_degraded": m.OffloadDegraded,
 			"offload_note":     m.OffloadNote,
 			"tensor_split":     m.TensorSplit,
-			"batch_size":       m.BatchSize,
-			"flash_attn_type":  m.FlashAttnType,
-			"numa":             m.NUMA,
-			"use_mmap":         m.UseMmap,
-			"active_queries":   m.ActiveQueries,
-			"total_queries":    m.TotalQueries,
-			"last_used_at":     m.LastUsedAt,
+			// R933: раскладка/блокировка — тот же факт, что в /api/models.
+			"split_mode":      m.SplitMode,
+			"main_gpu":        m.MainGPU,
+			"use_mlock":       m.UseMlock,
+			"batch_size":      m.BatchSize,
+			"flash_attn_type": m.FlashAttnType,
+			"numa":            m.NUMA,
+			"use_mmap":        m.UseMmap,
+			"active_queries":  m.ActiveQueries,
+			"total_queries":   m.TotalQueries,
+			"last_used_at":    m.LastUsedAt,
 			// R83/v67 (2026-10-02): флаги, с которыми модель РЕАЛЬНО работает.
 			//
 			// Жалоба оператора: «не выводится информация о всех флагах в строке

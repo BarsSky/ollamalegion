@@ -429,6 +429,11 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			KvCacheType   string `json:"kv_cache_type,kvCacheType,omitempty"`
 			FlashAttnType int    `json:"flash_attn_type,flashAttnType,omitempty"`
 			UseMmap       bool   `json:"use_mmap,useMmap,omitempty"`
+			// R933: итоговая раскладка/блокировка из /api/models. Указатели
+			// отличают отсутствие поля у старого воркера от 0/false.
+			SplitMode *int  `json:"split_mode,splitMode,omitempty"`
+			MainGPU   *int  `json:"main_gpu,mainGpu,omitempty"`
+			UseMlock  *bool `json:"use_mlock,useMlock,omitempty"`
 			// R910: текущие advanced-параметры для owner-сравнения.
 			Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 			// R45 (2026-08-19): per-model feasible + GGUF max context for 3-tier
@@ -611,6 +616,9 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			KvCacheType:   m.KvCacheType,
 			FlashAttnType: m.FlashAttnType,
 			UseMmap:       m.UseMmap,
+			SplitMode:     m.SplitMode,
+			MainGPU:       m.MainGPU,
+			UseMlock:      m.UseMlock,
 			Advanced:      m.Advanced,
 			// R45 (2026-08-19): wire per-model feasible + GGUF max into the
 			// LoadedModels entry so preflight_helper.collectPreflightState can

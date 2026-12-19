@@ -696,6 +696,13 @@ const Api = (function () {
                     method: 'DELETE'
                 });
                 return response.json();
+            },
+            async preview(payload) {
+                const response = await request(`${API_BASE}/api/v1/context-optimizer/preview`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload || {})
+                });
+                return response.json();
             }
         },
 

@@ -408,6 +408,29 @@ func (s *Store) SessionCount() int {
 	return len(s.sessions)
 }
 
+// SessionPreviewByID — admin-only чтение состояния и готового текста сводки
+// для dry-run preview. Ключ сессии и текст не попадают в обычные API-ответы:
+// этот метод вызывается только handler'ом предпросмотра (admin).
+func (s *Store) SessionPreviewByID(id string) (SessionInfo, string, bool) {
+	if s == nil || strings.TrimSpace(id) == "" {
+		return SessionInfo{}, "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneSessionsLocked(s.nowLocked())
+	for _, entry := range s.sessions {
+		if entry.info.ID != id {
+			continue
+		}
+		text := ""
+		if entry.info.SummaryState == SummaryReady {
+			text = entry.summaryText
+		}
+		return entry.info.SessionInfo, text, true
+	}
+	return SessionInfo{}, "", false
+}
+
 // DeleteSession закрывает одну сессию по её публичному ID-хешу.
 func (s *Store) DeleteSession(id string) bool {
 	if s == nil || strings.TrimSpace(id) == "" {

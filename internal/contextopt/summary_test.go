@@ -163,4 +163,8 @@ func TestTurnIDAndMessageHashAreStable(t *testing.T) {
 	if ha == "" || ha != hb || ha == hc {
 		t.Fatalf("HashMessages unstable: %q %q %q", ha, hb, hc)
 	}
+	pretty := HashMessages([]json.RawMessage{json.RawMessage("{\n  \"role\": \"user\",\n  \"content\": \"a\"\n}")})
+	if pretty != ha {
+		t.Fatalf("HashMessages must ignore JSON whitespace: %q vs %q", pretty, ha)
+	}
 }

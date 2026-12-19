@@ -15,5 +15,9 @@ func init() {
 			RU: "сессия оптимизатора не найдена (истекла по TTL или уже закрыта)",
 			EN: "context optimizer session not found (expired by TTL or already closed)",
 		},
+		"api.context_optimizer.preview_body_required": {
+			RU: "для предпросмотра нужно передать тело chat-запроса в поле body",
+			EN: "the preview requires a chat request body in the body field",
+		},
 	})
 }

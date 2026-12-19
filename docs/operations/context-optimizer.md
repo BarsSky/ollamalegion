@@ -2,10 +2,11 @@
 
 **Status:** C2 — deterministic `trim`, `hybrid` with async summaries, a dedicated
 executor with fallback to `same_backend`, `keepRelevancePct`, TTL/LRU sessions and
-`maxCompactionsPerTurn` are implemented. The WebUI shows settings, the session
-list, runtime statistics and help; summary text is not written to the API, logs
-or disk. The summary runs in the background and is applied from the next request;
-until it is ready, deterministic trimming is used.
+`maxCompactionsPerTurn` are implemented; an admin-only dry-run preview is added.
+The WebUI shows settings, the session list, runtime statistics and help; summary
+text is not written to the API, logs or disk. The summary runs in the background
+and is applied from the next request; until it is ready, deterministic trimming
+is used.
 
 **Why.** Agent sessions grow to tens of thousands of tokens. On the second stand,
 `Qwen3.8-27B` with a 131072 window and Cline with a 96k client window was sending
@@ -42,7 +43,10 @@ API (for automation and diagnostics; writes are admin-only):
 - `GET /api/v1/context-optimizer/sessions` — metadata for in-memory sessions
   (id hash, source, model, client, compaction count, summary state; no text);
 - `DELETE /api/v1/context-optimizer/sessions/{id}` and
-  `DELETE /api/v1/context-optimizer/sessions` — close one/all sessions (admin).
+  `DELETE /api/v1/context-optimizer/sessions` — close one/all sessions (admin);
+- `POST /api/v1/context-optimizer/preview` — admin dry-run: trim plan,
+  `resultBody`, dropped messages, cached summary state/text; it saves nothing,
+  changes no sessions, and calls no model.
 
 ## Modes
 
@@ -124,6 +128,36 @@ Non-blocking warnings are shown for `keepRelevancePct > 90`, empty allowlist wit
   and the text is never logged. A retry for the same dropped prefix is allowed
   only on a new turn; the same turn does not start a paid retry loop.
 
+## Preview (dry-run)
+
+The WebUI “Preview” button and `POST /api/v1/context-optimizer/preview` are
+available only to an administrator. Request:
+
+```json
+{
+  "path": "/v1/chat/completions",
+  "client": "Cline",
+  "window": 4096,
+  "sessionId": "optional public id hash",
+  "body": { "model": "...", "messages": ["..."] },
+  "config": "optional complete config; otherwise the current one"
+}
+```
+
+`body` may be an object or a JSON string. `config` from the WebUI form allows
+checking unsaved values. The plan is always computed with mode forced to `on`
+(otherwise `mode=off` would make the preview empty), but the response honestly
+reports `configuredMode`, `clientAllowed` and `wouldApply`. Message and summary
+text are returned only in this admin response; the “In-memory sessions” block
+still hides them. The preview never generates or starts a summary: it shows only
+an already cached summary of the selected session whose prefix hash matches the
+dropped prefix. `wouldFit` and `summaryBody` show whether it would fit the budget
+and what the body would look like.
+
+Preview changes no config, sessions, audit or runtime counters. Without
+`sessionId`, `summary.state` is `none` / `not_needed` / `disabled`, and
+`wouldSchedule` shows whether a summary would be requested on a live request.
+
 ## Reference profiles
 
 These are starting points, not gospel; verify on measurements.
@@ -181,7 +215,8 @@ node webui/tests/context-optimizer-r914.test.js
 - Sessions and TTL/LRU live only in process memory; TTL is checked on access (no
   background timer), and a restart clears everything. Summaries are never written
   to disk or included in logs/API.
-- The dry-run preview from the full plan is not implemented in this delivery; the
+- The preview does not generate a new summary and calls no model: it shows only
+  the plan and an already cached summary of the selected session. The
   `context_optimizer` section in `/api/v1/diag/summary` is present (without chat
   or summary text). Use shadow, runtime statistics, the session list and
   `/api/v1/context-optimizer` for observation.

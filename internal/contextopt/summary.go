@@ -9,6 +9,7 @@ package contextopt
 // system создаётся только если его не было вовсе.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -44,6 +45,12 @@ func SummaryBudgetTokens(sourceTokens, keepRelevancePct int) int {
 func HashMessages(msgs []json.RawMessage) string {
 	h := sha256.New()
 	for _, m := range msgs {
+		// JSON-пробелы и форматирование не должны инвалидировать сводку:
+		// хешируем компактную форму сообщения (порядок ключей сохраняем).
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, m); err == nil {
+			m = compact.Bytes()
+		}
 		_, _ = fmt.Fprintf(h, "%d:", len(m))
 		_, _ = h.Write(m)
 	}

@@ -166,6 +166,19 @@ global.fetch = function (url, opts) {
         sessionRows = [];
         return Promise.resolve(mkRes(200, { status: 'deleted' }));
     }
+    if (method === 'POST' && p === '/api/v1/context-optimizer/preview') {
+        return Promise.resolve(mkRes(200, {
+            previewOnly: true, stage: 'C2', path: '/v1/chat/completions',
+            configuredMode: 'off', computedWithMode: 'on', clientAllowed: true,
+            wouldApply: false, window: 4096,
+            plan: { beforeTokens: 100, afterTokens: 50, messagesRemoved: 1, toolOutputsTrimmed: 0 },
+            droppedMessages: [{ role: 'user', content: 'old' }],
+            resultBody: { model: 'm', messages: [{ role: 'user', content: 'recent' }] },
+            summary: { enabled: true, state: 'none', messages: 1, wouldSchedule: true,
+                wouldFit: false, wouldApply: false, header: '[сжато балансером]' },
+            warnings: ['mode=off: preview only'],
+        }));
+    }
     if (method === 'PUT' && p === '/api/v1/context-optimizer') {
         snapshot = {
             ...snapshot,
@@ -221,6 +234,8 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
         assert.ok(html.indexOf('contextopt-c2-notice') !== -1, 'нет пометки этапа C2');
         assert.strictEqual(html.indexOf('contextopt-c1-notice'), -1, 'устаревшая пометка C1 осталась');
         assert.ok(html.indexOf('abcdef0123456789') !== -1, 'список сессий не показан');
+        assert.ok(html.indexOf('data-co-action="preview"') !== -1, 'нет кнопки dry-run предпросмотра');
+        assert.ok(html.indexOf('id="coPreviewBody"') !== -1, 'нет textarea предпросмотра');
         assert.ok(html.indexOf('contextopt.sessions.title') === -1, 'заголовок сессий не переведён');
         assert.ok(html.indexOf('сводок применено') !== -1, 'статистика сводок не показана');
         assert.ok(html.indexOf('Предупреждения') !== -1, 'предупреждения не показаны');
@@ -230,6 +245,19 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
             'счётчик сэкономленных токенов не показан');
         assert.ok(calls.some(function (c) { return c.method === 'GET' && c.path === '/api/v1/context-optimizer'; }),
             'GET /api/v1/context-optimizer не вызван');
+    });
+
+    await check('API preview отправляет POST и возвращает dry-run результат', async function () {
+        assert.strictEqual(typeof global.Api.contextOptimizer.preview, 'function',
+            'Api.contextOptimizer.preview отсутствует');
+        const before = calls.length;
+        const resp = await global.Api.contextOptimizer.preview({
+            body: { model: 'm', messages: [{ role: 'user', content: 'x' }] }, window: 4096,
+        });
+        assert.strictEqual(resp.previewOnly, true);
+        assert.ok(calls.slice(before).some(function (c) {
+            return c.method === 'POST' && c.path === '/api/v1/context-optimizer/preview' && c.body.window === 4096;
+        }), 'POST /api/v1/context-optimizer/preview не отправлен');
     });
 
     await check('сохранение отправляет полный конфиг и перерисовывает форму из ответа', async function () {
@@ -261,6 +289,8 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
             'viewer видит кнопку закрытия всех сессий');
         assert.strictEqual(html.indexOf('data-co-session-delete'), -1,
             'viewer видит кнопку закрытия сессии');
+        assert.strictEqual(html.indexOf('data-co-action="preview"'), -1,
+            'viewer видит dry-run предпросмотр');
         global.Auth = { isAdmin() { return true; } };
     });
 

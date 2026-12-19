@@ -79,6 +79,13 @@
         snapshot: null,
         sessions: [],
         sessionsError: '',
+        previewBody: '',
+        previewSessionId: '',
+        previewWindow: '',
+        previewClient: '',
+        previewResult: null,
+        previewError: '',
+        previewMessage: '',
         dirty: false,
         busy: false,
         message: '',
@@ -265,6 +272,7 @@
             '</ul>' +
             p('contextopt.help.management', 'Настройки применяются без рестарта и сохраняются в context-optimizer.json рядом с state.json; изменения делает только администратор, в аудит пишутся поля и значения без текста переписки. Состояние сессий живёт только в памяти и ограничено TTL/LRU.') +
             p('contextopt.help.summary', 'Сводка работает только при policy=hybrid и summary=async: dropped-сообщения уходят в фоновый вызов модели, а готовый текст применяется со следующего запроса (пока его нет — действует детерминированный trim). keepRelevancePct задаёт бюджет сводки и глубину trim. Текст сводки не пишется в лог, API и на диск.') +
+            p('contextopt.help.preview', 'Dry-run «Предпросмотр» доступен только администратору: вставьте JSON chat-запроса, при желании выберите сессию для кешированной сводки и нажмите кнопку. Он использует текущие значения формы, ничего не сохраняет, не меняет live-сессии и не вызывает модель; wouldApply показывает, применилось бы это в текущем режиме.') +
             p('contextopt.help.sessions', 'Сессии живут только в памяти процесса; TTL и LRU удаляют их автоматически. Список ниже показывает метаданные, но не текст сводки; администратор может закрыть одну сессию или все. maxCompactionsPerTurn ограничивает число сжатий для одного хода (по последнему user-сообщению).') +
             p('contextopt.help.limits', 'Сводка — потеря сжатия: она не обратима. Сначала проверяйте trim/shadow. 100% keepRelevance запрещено, больше 90 — почти без сжатия. При off никакие параметры не действуют.') +
             '</div></details>';
@@ -329,6 +337,28 @@
         }
     }
 
+    function previewStateText(value) {
+        switch (value) {
+        case 'disabled':
+            return t('contextopt.preview.state.disabled', 'не используется');
+        case 'not_needed':
+            return t('contextopt.preview.state.not_needed', 'не требуется');
+        case 'ready':
+            return t('contextopt.session.state.ready', 'готова');
+        case 'pending':
+            return t('contextopt.session.state.pending', 'готовится');
+        case 'failed':
+            return t('contextopt.session.state.failed', 'ошибка');
+        default:
+            return t('contextopt.session.state.none', 'нет');
+        }
+    }
+
+    function prettyJson(value) {
+        if (value === null || value === undefined) return '';
+        try { return JSON.stringify(value, null, 2); } catch (e) { return String(value); }
+    }
+
     function sessionsHtml(admin) {
         var list = state.sessions || [];
         var title = t('contextopt.sessions.title', 'Сессии в памяти') + ' (' + list.length + ')';
@@ -388,6 +418,88 @@
             '</tr></thead><tbody>' + rows + '</tbody></table></div>' + tail + '</div>';
     }
 
+    function previewResultHtml() {
+        var r = state.previewResult;
+        if (!r) return '';
+        var summary = r.summary || {};
+        var parts = [];
+        parts.push('<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0">' +
+            '<span class="badge badge-secondary">' + esc(t('contextopt.preview.configured_mode', 'Режим конфига')) + ': ' + esc(r.configuredMode || '') + '</span>' +
+            '<span class="badge badge-secondary">' + esc(t('contextopt.preview.would_apply', 'Применилось бы сейчас')) + ': ' + esc(r.wouldApply ? t('contextopt.preview.yes', 'да') : t('contextopt.preview.no', 'нет')) + '</span>' +
+            '<span class="badge badge-secondary">' + esc(t('contextopt.preview.tokens_before', 'Токенов до')) + ': ' + esc((r.plan && r.plan.beforeTokens) || 0) + '</span>' +
+            '<span class="badge badge-secondary">' + esc(t('contextopt.preview.tokens_after', 'После trim')) + ': ' + esc((r.plan && r.plan.afterTokens) || 0) + '</span>' +
+            '<span class="badge badge-secondary">' + esc(t('contextopt.preview.messages_removed', 'Удалено сообщений')) + ': ' + esc((r.plan && r.plan.messagesRemoved) || 0) + '</span>' +
+            '</div>');
+        if (Array.isArray(r.warnings) && r.warnings.length) {
+            parts.push('<div class="contextopt-warnings" style="margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.45)">' +
+                '<strong>' + esc(t('contextopt.preview.warnings', 'Предупреждения')) + '</strong><ul style="margin:4px 0 0 18px">' +
+                r.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>');
+        }
+        parts.push('<div style="margin:8px 0"><strong>' + esc(t('contextopt.preview.summary', 'Сводка')) + ':</strong> ' +
+            esc(previewStateText(summary.state)) +
+            (summary.wouldSchedule ? ' · ' + esc(t('contextopt.preview.summary_schedule', 'будет запрошена в фоне')) : '') +
+            (summary.wouldFit ? ' · ' + esc(t('contextopt.preview.summary_fit', 'помещается в бюджет')) : '') +
+            '</div>');
+        if (summary.hash) {
+            parts.push('<div style="font-size:var(--font-size-xs);color:var(--text-muted)">' +
+                esc(t('contextopt.preview.summary_hash', 'хеш префикса')) + ': <code>' + esc(summary.hash) + '</code></div>');
+        }
+        if (summary.header) {
+            parts.push('<pre style="white-space:pre-wrap;max-height:120px;overflow:auto;font-size:var(--font-size-xs)">' + esc(summary.header) + '</pre>');
+        }
+        if (summary.text) {
+            parts.push('<div><strong>' + esc(t('contextopt.preview.summary_text', 'Текст кешированной сводки')) + ':</strong></div>' +
+                '<pre style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:var(--font-size-xs)">' + esc(summary.text) + '</pre>');
+        }
+        if (Array.isArray(r.droppedMessages) && r.droppedMessages.length) {
+            parts.push('<details style="margin-top:8px"><summary>' + esc(t('contextopt.preview.dropped_messages', 'Выброшенные сообщения')) + ' (' + r.droppedMessages.length + ')</summary>' +
+                '<pre style="white-space:pre-wrap;max-height:300px;overflow:auto;font-size:var(--font-size-xs)">' + esc(prettyJson(r.droppedMessages)) + '</pre></details>');
+        }
+        if (r.resultBody) {
+            parts.push('<details style="margin-top:6px"><summary>' + esc(t('contextopt.preview.result_body', 'Тело после trim')) + '</summary>' +
+                '<pre style="white-space:pre-wrap;max-height:300px;overflow:auto;font-size:var(--font-size-xs)">' + esc(prettyJson(r.resultBody)) + '</pre></details>');
+        }
+        if (r.summaryBody) {
+            parts.push('<details style="margin-top:6px"><summary>' + esc(t('contextopt.preview.summary_body', 'Тело после применения сводки')) + '</summary>' +
+                '<pre style="white-space:pre-wrap;max-height:300px;overflow:auto;font-size:var(--font-size-xs)">' + esc(prettyJson(r.summaryBody)) + '</pre></details>');
+        }
+        return '<div class="contextopt-preview-result" style="margin-top:10px">' + parts.join('') + '</div>';
+    }
+
+    function previewHtml(admin) {
+        if (!admin) return '';
+        var sessions = state.sessions || [];
+        var sessionOptions = '<option value="">' + esc(t('contextopt.preview.no_session', '— без привязки —')) + '</option>' +
+            sessions.map(function (s) {
+                return '<option value="' + esc(s.id) + '"' +
+                    (state.previewSessionId === s.id ? ' selected' : '') + '>' +
+                    esc(s.id + ' · ' + (s.model || '') + ' · ' + summaryStateText(s.summaryState)) + '</option>';
+            }).join('');
+        var message = state.previewMessage
+            ? '<div style="color:var(--text-muted);font-size:var(--font-size-sm);margin:4px 0">' + esc(state.previewMessage) + '</div>' : '';
+        var error = state.previewError
+            ? '<div role="alert" style="color:var(--danger,#f85149);font-size:var(--font-size-sm);margin:4px 0">' +
+              esc(t('contextopt.preview.failed', 'Предпросмотр не удался: {error}', { error: state.previewError })) + '</div>' : '';
+        return '<div class="contextopt-preview" style="margin-top:16px;border-top:1px solid var(--border-color,#333);padding-top:10px">' +
+            '<h5 class="settings-subheader" style="margin-top:0">' + esc(t('contextopt.preview.title', 'Предпросмотр (dry-run)')) + '</h5>' +
+            '<p style="color:var(--text-muted);font-size:var(--font-size-xs)">' +
+            esc(t('contextopt.preview.hint', 'Ничего не сохраняет и не меняет live-сессии. Использует текущие значения формы; план считается даже при mode=off, а wouldApply показывает, применилось бы это сейчас.')) + '</p>' +
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">' +
+            '<label class="form-group"><span class="form-label">' + esc(t('contextopt.preview.session', 'Сессия (для кеша сводки)')) + '</span>' +
+            '<select id="coPreviewSession" class="form-control">' + sessionOptions + '</select></label>' +
+            '<label class="form-group"><span class="form-label">' + esc(t('contextopt.preview.window', 'Окно, токенов (0 = из конфига/тела)')) + '</span>' +
+            '<input type="number" step="1" id="coPreviewWindow" class="form-control" value="' + esc(state.previewWindow || '') + '"></label>' +
+            '<label class="form-group"><span class="form-label">' + esc(t('contextopt.preview.client', 'Клиент (для auto/deny)')) + '</span>' +
+            '<input type="text" id="coPreviewClient" class="form-control" value="' + esc(state.previewClient || '') + '" autocomplete="off"></label>' +
+            '</div>' +
+            '<label class="form-group"><span class="form-label">' + esc(t('contextopt.preview.body', 'Тело запроса (JSON)')) + '</span>' +
+            '<textarea id="coPreviewBody" class="form-control" rows="5" spellcheck="false" placeholder="' +
+            esc(t('contextopt.preview.body_placeholder', '{"model":"...","messages":[...]}')) + '">' + esc(state.previewBody || '') + '</textarea></label>' +
+            '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+            '<button type="button" class="btn btn-secondary" data-co-action="preview">' + esc(t('contextopt.preview.run', 'Предпросмотр')) + '</button>' +
+            '</div>' + message + error + previewResultHtml() + '</div>';
+    }
+
     function formHtml(snap, admin, message, messageKind) {
         var cfg = (snap && snap.config) || {};
         var disabled = !admin;
@@ -400,7 +512,7 @@
                 esc(t('contextopt.c1_notice', 'C1: детерминированная обрезка и shadow-план подключены. Сводка/hybrid и выделенный исполнитель (C2) ещё не реализованы.')) + '</div>';
         } else if (snap && snap.stage === 'C2') {
             notice = '<div class="contextopt-c2-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
-                esc(t('contextopt.c2_notice', 'C2: работают trim/hybrid, async-сводка, dedicated-исполнитель с fallback на same_backend, keepRelevance, TTL/LRU сессий и лимит сжатий. Сводка выполняется только в фоне и не задерживает ответ; её текст в списке сессий не показывается.')) + '</div>';
+                esc(t('contextopt.c2_notice', 'C2: работают trim/hybrid, async-сводка, dedicated-исполнитель с fallback на same_backend, keepRelevance, TTL/LRU сессий и лимит сжатий. Сводка выполняется только в фоне и не задерживает ответ; для администратора доступен dry-run предпросмотр.')) + '</div>';
         }
         var viewerNote = !admin
             ? '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:4px 0 10px">' +
@@ -422,6 +534,7 @@
             '<button type="button" class="btn btn-secondary" data-co-action="reload"> ' +
             esc(t('contextopt.reload', 'Обновить')) + '</button>' +
             '</div></div>' +
+            previewHtml(admin) +
             sessionsHtml(admin) +
             warningsHtml(snap) +
             (snap ? '<div style="margin-top:10px">' + auditHtml(snap) + '</div>' : '') +
@@ -515,6 +628,9 @@
         return client.sessions().then(function (resp) {
             state.sessions = (resp && Array.isArray(resp.sessions)) ? resp.sessions : [];
             state.sessionsError = '';
+            if (state.previewSessionId && !state.sessions.some(function (s) { return s.id === state.previewSessionId; })) {
+                state.previewSessionId = '';
+            }
         }).catch(function (err) {
             state.sessionsError = errorText(err);
         });
@@ -541,6 +657,9 @@
             state.dirty = false;
             state.message = '';
             state.messageKind = '';
+            state.previewResult = null;
+            state.previewError = '';
+            state.previewMessage = '';
             return refreshSessions().then(function () {
                 state.busy = false;
                 render();
@@ -576,6 +695,9 @@
             state.error = '';
             state.message = t('contextopt.saved', 'Настройки сохранены');
             state.messageKind = 'ok';
+            state.previewResult = null;
+            state.previewError = '';
+            state.previewMessage = '';
             return refreshSessions().then(function () {
                 render();
                 return true;
@@ -611,6 +733,9 @@
             state.error = '';
             state.message = t('contextopt.reset_done', 'Сброшено к значениям по умолчанию; режим off');
             state.messageKind = 'ok';
+            state.previewResult = null;
+            state.previewError = '';
+            state.previewMessage = '';
             return refreshSessions().then(function () {
                 render();
                 return true;
@@ -620,6 +745,66 @@
             state.error = errorText(err);
             syncBusy();
             setMessage(t('contextopt.reset_failed', 'Не удалось сбросить: {error}', { error: state.error }), 'error');
+            return false;
+        });
+    }
+
+    function preview() {
+        if (state.busy) return Promise.resolve(false);
+        var client = api();
+        if (!client || typeof client.preview !== 'function') {
+            setMessage(t('contextopt.unavailable.title', 'Оптимизатор недоступен'), 'error');
+            return Promise.resolve(false);
+        }
+        var root = rootEl();
+        var bodyEl = root ? root.querySelector('#coPreviewBody') : null;
+        var sessionEl = root ? root.querySelector('#coPreviewSession') : null;
+        var windowEl = root ? root.querySelector('#coPreviewWindow') : null;
+        var clientEl = root ? root.querySelector('#coPreviewClient') : null;
+        if (bodyEl) state.previewBody = bodyEl.value || '';
+        if (sessionEl) state.previewSessionId = sessionEl.value || '';
+        if (windowEl) state.previewWindow = windowEl.value || '';
+        if (clientEl) state.previewClient = clientEl.value || '';
+        var raw = String(state.previewBody || '').trim();
+        state.previewResult = null;
+        state.previewError = '';
+        if (!raw) {
+            state.previewError = t('contextopt.preview.empty_body', 'Вставьте JSON тела запроса');
+            render();
+            return Promise.resolve(false);
+        }
+        var parsed;
+        try {
+            parsed = JSON.parse(raw);
+        } catch (e) {
+            state.previewError = t('contextopt.preview.bad_json', 'Тело запроса — не JSON: {error}', { error: e.message });
+            render();
+            return Promise.resolve(false);
+        }
+        var win = parseInt(state.previewWindow, 10);
+        if (!isFinite(win) || win < 0) win = 0;
+        var payload = {
+            body: parsed,
+            window: win,
+            client: String(state.previewClient || '').trim(),
+            sessionId: String(state.previewSessionId || '').trim(),
+            config: collectConfig()
+        };
+        state.busy = true;
+        state.previewMessage = t('contextopt.preview.running', 'Считаю…');
+        syncBusy();
+        return client.preview(payload).then(function (resp) {
+            state.busy = false;
+            state.previewResult = resp;
+            state.previewMessage = '';
+            state.previewError = '';
+            render();
+            return true;
+        }).catch(function (err) {
+            state.busy = false;
+            state.previewMessage = '';
+            state.previewError = errorText(err);
+            render();
             return false;
         });
     }
@@ -694,6 +879,7 @@
                     if (action === 'save') save();
                     else if (action === 'reset') reset();
                     else if (action === 'clear-sessions') clearSessions();
+                    else if (action === 'preview') preview();
                     else if (action === 'reload') {
                         if (!state.dirty || (typeof window.confirm === 'function' &&
                             window.confirm(t('contextopt.discard_confirm', 'Отменить несохранённые изменения и перечитать настройки?')))) {
@@ -723,6 +909,7 @@
             render: render,
             save: save,
             reset: reset,
+            preview: preview,
             collectConfig: collectConfig,
             _state: state
         };

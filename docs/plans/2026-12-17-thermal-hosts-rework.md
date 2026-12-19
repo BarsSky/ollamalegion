@@ -74,6 +74,14 @@ The «Обдув по хостам» card currently has no operational use:
 - На Windows-хосте `nvidia-smi` показывает `fan.speed`, но hwmon/IPMI внутри
   контейнера к вентиляторам доступа не даёт.
 
+Что уже исправлено 2026-12-19: target cppworker-вызова берётся из фактического
+`llama_cpp`-бэкенда (`cppWorkerHost`), а не из подписи группы. После выката
+`balancer:r911.1` локальный `GET /api/v1/thermal/hosts` показывает
+`cppWorkerHost=cppworker-gpu`, `agentError` пуст, `channels=0` и hint про
+hwmon/IPMI; UI блокирует «Обдув». Проверочный скрипт без записи:
+`scripts/verify_thermal_control.ps1`. Остаётся физический hostId/маршрутизация
+на Linux-хосте с железом.
+
 Вывод по выполнимости:
 
 - **Можно:** исправить выбор цели (worker host + port), ввести `hostId`,

@@ -96,16 +96,28 @@
 
 ### 4.2 План запуска и проверки
 
-- [ ] Собрать `unimateworker` и `unimate-engine` (с корректной identity;
+- [x] Собрать `unimateworker` и `unimate-engine` (с корректной identity;
       base-образы по возможности из локального кэша).
-- [ ] Поднять worker в mock-режиме, проверить саморегистрацию в балансере,
+      Собраны `unimateworker:r911.2` и `unimate-engine:r911.1`; engine 10.5 GB.
+- [x] Поднять worker в mock-режиме, проверить саморегистрацию в балансере,
       `/v1/unimate/*`, `/api/unimate/*`, WebUI.
 - [ ] Установить веса (`scripts/setup_unimate_engine.ps1`), включить engine
       (`UNIMATE_ENGINE_ENABLED=true`, `UNIMATE_MOCK_ENABLED=false`), проверить
       `/health`, загрузку рига, `preprocess`, `generate`, отмену и артефакты.
-- [ ] Проверить реальный GPU-прогон на RTX 3070 8 ГБ; при нехватке памяти
+      Веса `unimate_uniml3d_f60_v3` (1.10 GB) в `ol-unimate-weights`; engine
+      `ready`, mock выключен. Реальный preprocess синтетического `humanoid.glb`
+      не проходит (UniMate: `2 joints outside [4, 180]`), это ограничение
+      mock-фикстуры, а не API; реальный пример `assets/examples/eagle/Eagle.glb`
+      размечен (51 сустав). Для реального движка нужен полноценный риг.
+      Осталось проверить реальные `generate`/отмену/артефакты.
+- [x] Проверить реальный GPU-прогон на RTX 3070 8 ГБ; при нехватке памяти
       зафиксировать точную причину (гейт/VRAM/веса), не выдавая mock за GPU.
-- [ ] Зафиксировать результат в `docs/features/unimate.ru.md` и планах.
+      Задание `job-82eb2fcfe2e7` на `eagle-f58a` завершено (`done`, 155.0 с,
+      stage `animating`), получены GLB 1.42 МБ и PNG; артефакты скачаны через
+      балансер (HTTP 200). Первый запуск включал загрузку `flan-t5-base`.
+      Реальная отмена GPU-задания отдельно не проверялась (mock-отмена есть в
+      E2E).
+- [x] Зафиксировать результат в `docs/features/unimate.ru.md` и планах.
 
 ### 4.3 Ограничения
 
@@ -122,12 +134,17 @@
 
 План:
 
-- [ ] Перевести список заданий на keyed-обновление (DOM-узлы по ID задания,
+- [x] Перевести список заданий на keyed-обновление (DOM-узлы по ID задания,
       менять только изменённые карточки/прогресс; не пересоздавать весь список).
-- [ ] То же для списка ригов/ассетов: обновлять по ID, сохранять выбранный
-      asset и позицию списка.
-- [ ] Убрать лишние полные `innerHTML`-перерисовки при polling; оставить
-      polling только пока есть активные задания/видимая страница.
+      Сделано: `syncKeyedCards` + `data-job-id`; тест
+      `tests/unimate-page-keyed-r911.test.js`.
+- [x] То же для списка ригов/ассетов: обновлять по ID, сохранять выбранный
+      asset и позицию списка. Сделано: `data-asset-id`, контейнер
+      `.unimate-asset-list` переиспользуется.
+- [x] Убрать лишние полные `innerHTML`-перерисовки при polling; оставить
+      polling только пока есть активные задания/видимая страница. Полной
+      перерисовки списка больше нет; polling уже был ограничен активными
+      заданиями и видимой страницей.
 - [ ] Проверить, что при обновлении прогресса не теряются кнопки отмены/скачивания
       и фокус; покрыть тестом/живым smoke.
 - [ ] Замерить: число DOM-мутаций/полных перерисовок на один poll и отсутствие
@@ -151,15 +168,28 @@
   (asset `humanoid-7232`), выполнен preprocess (20 суставов), создано задание
   `job-b8abf9f8335d` (mock, статус `done`), получены GLB/PNG артефакты; скачивание
   артефакта через балансер — HTTP 200, 5268 байт.
-- **UniMate engine:** runtime base `nvidia/cuda:12.4.1-runtime-ubuntu22.04`
-  загружен локально, идёт сборка `unimate-engine:r911.1` (torch/bpy);
-  веса `unimate_uniml3d_f60_v3` (1.10 GB) установлены в `ol-unimate-weights`.
-  Статус GPU-прогона фиксируется после сборки/запуска.
+- **UniMate engine:** `unimate-engine:r911.1` собран (10.5 GB), поднят и
+  healthy; веса `unimate_uniml3d_f60_v3` (1.10 GB) установлены в
+  `ol-unimate-weights`, `unimate-uniml3d` в статусе `ready`, mock выключен.
+  Реальный `preprocess` синтетического `humanoid.glb` не проходит на настоящем
+  UniMate (`stage 4 produced no cond`, `2 joints outside [4, 180]`) — фикстура
+  годна только для mock; реальный `Eagle.glb` из примеров UniMate размечен
+  (asset `eagle-f58a`, 51 сустав).
+  Попутно исправлен контракт воркера: `rig_preprocess` получает чистый временный
+  output-dir, результаты переносятся в каталог актива. Без этого реальный
+  движок отвечал `holds upload.glb ... choose another --output_dir`
+  (`316c43e1`, тест `TestAssetPreprocess_UsesCleanOutputDirAndCopiesBack`).
+  GPU-задание `job-82eb2fcfe2e7` (`eagle-f58a`) завершено за 155.0 с
+  (первый запуск скачал `flan-t5-base`), артефакты
+  `upload-an-eagle-flies-forward.glb` (1 424 732 Б) и `.png` (258 715 Б)
+  скачаны через балансер с HTTP 200; WebUI показывает задание без pageerror.
+  Реальная отмена GPU-задания не проверялась.
 - **Страница UniMate:** списки заданий/ригов переведены на keyed-обновление
   (`syncKeyedCards`, `data-job-id`/`data-asset-id`); полный WebUI — 212/212,
   отдельный тест `unimate-page-keyed-r911.test.js` зелёный. На живом
   `webui:r911.1` карточка задания имеет `data-job-id=job-b8abf9f8335d`,
-  страница без pageerror.
+  страница без pageerror. Это оптимизация polling/DOM, не перенос на Preact:
+  активная карточка при смене прогресса всё ещё обновляет свой innerHTML.
 
 ## 5. Порядок выполнения
 

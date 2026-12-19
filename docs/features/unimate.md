@@ -1,9 +1,11 @@
 # UniMate: 3D animation service (`unimateworker` + `unimate-engine` + WebUI)
 
-> **Version:** 1.0 (2026-12-16, R903) · **Status:** contract, worker, engine bridge,
+> **Version:** 1.1 (2026-12-19, R911) · **Status:** contract, worker, engine bridge,
 > mock, WebUI, and compose are ready; without a GPU, verified on the built-in
-> synthetic mode and the Python mock. A real GPU run of UniMate on RTX 3070
-> (8 GB) is deferred to stand acceptance.
+> synthetic mode and the Python mock. On 2026-12-19 `unimateworker` and
+> `unimate-engine` were started locally, and real `preprocess` plus a GPU run on
+> RTX 3070 (8 GB) were verified with UniMate's `Eagle.glb` example; cross-stand
+> acceptance remains separate.
 >
 > **Related documents:** [technical specification plan](../plans/2026-12-16-unimate-animation-service.ru.md),
 > [media-engines.ru.md](media-engines.ru.md) (`http_json` protocol),
@@ -501,12 +503,22 @@ End-to-end scenario without a GPU: `scripts/unimate-mock-e2e-smoke.ps1` (worker 
 Python mock through the balancer, self-registration, rig upload/annotation,
 `glb+fbx`, 2 repetitions, Range artifact, cancellation, errors 400/409/503, gate).
 
-Real GPU (acceptance on RTX 3070 8 GB): deploy `unimate-engine`, install
-`unimate_uniml3d_f60_v3`, enable the engine, upload the test rig (20 bones) and
-get 2+ prompts; download GLB/FBX/preview, run `validate_glb` (the worker does this
-on every done). Expected `joints=20`, `facePair` from
-`summary.json`; on 8 GB the gate may reject at `vramMb=6000` + reserve 1024 -
-then reduce the reserve/unload neighboring models rather than disable the check.
+Real GPU (verified locally 2026-12-19 on RTX 3070 8 GB):
+`unimate-engine:r911.1` is up with the CUDA 12.4 runtime, `unimateworker:r911.2`
+with the engine enabled and the mock disabled. The synthetic `humanoid.glb`
+(20 bones) is **not suitable** for real `rig_preprocess` (UniMate drops the clips:
+`2 joints outside [4, 180]`); it is a mock fixture. UniMate's example
+`assets/examples/eagle/Eagle.glb` was preprocessed (51 joints, asset `eagle-f58a`),
+and an `unimate_uniml3d_f60_v3` job finished in 155 s (including the first
+`flan-t5-base` download), producing a 1.42 MB GLB and a PNG; both artifacts were
+downloaded through the balancer with HTTP 200 and the WebUI shows the job and rig
+without page errors. The first real `preprocess` exposed an incompatibility:
+`rig_preprocess` does not write into a directory containing `upload.glb`; the
+worker now passes a clean temporary output dir and moves the results into the
+asset directory (`316c43e1`). Real cancellation of a GPU job was not separately
+tested (mock cancellation is covered by E2E). For second-stand acceptance, upload
+a full rig and 2+ prompts; on 8 GB, if VRAM is short, reduce the reserve/unload
+neighbors rather than disable the check.
 
 ## 11. Open questions
 

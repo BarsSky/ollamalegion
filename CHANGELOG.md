@@ -1,3 +1,28 @@
+## [Unreleased — R911: target обдува, UniMate GPU-прогон и keyed-списки, 2026-12-19]
+
+**СДЕЛАНО.**
+- Обдув: `thermalWorkerHost` берёт фактический `Host` cppworker-бэкенда, а не
+  подпись группы (`imageworker`); локальный API больше не ходит на
+  `imageworker:18092`. В ответ добавлены `cppWorkerHost`, точный target ошибки;
+  UI показывает «каналы обдува не найдены» и блокирует «Обдув», если каналов
+  нет; `scripts/verify_thermal_control.ps1` безопасно проверяет API/контейнер.
+- UniMate: собраны и подняты `unimateworker:r911.2` и `unimate-engine:r911.1`
+  (CUDA 12.4 runtime, веса `unimate_uniml3d_f60_v3`, mock выключен). Исправлен
+  реальный `preprocess`: движок получает чистый временный output-dir, результаты
+  переносятся в каталог актива; реальный `Eagle.glb` размечен (51 сустав),
+  GPU-задание завершено за 155 с, GLB/PNG скачаны через балансер.
+- Страница UniMate: задания и риги обновляются keyed (`syncKeyedCards`,
+  `data-job-id`/`data-asset-id`), без полной перерисовки списка на каждом poll.
+- Добавлены консолидированный план
+  `docs/plans/2026-12-19-local-closeout-backlog.ru.md`, проверка/выполнимость
+  обдува в thermal-плане и фактический отчёт в `docs/features/unimate*.md`.
+- Проверки: полный WebUI 212/212, `go test -tags llama_stub ./...`, live smoke
+  r911.2 12/12, live UniMate/страницы без pageerror.
+
+**ОСТАЁТСЯ.** Физический `apply/restore` обдува на Linux-хосте с hwmon/IPMI
+(на Windows/WSL-стенде каналов нет); реальная отмена GPU-задания UniMate;
+остальные пункты общего плана.
+
 ## [Unreleased — R909 follow-up: persistent keyed GGUF detail shell (About, Downloads, HF, Re-export, Models, Loaded, Settings), 2026-12-18]
 
 **СДЕЛАНО.**

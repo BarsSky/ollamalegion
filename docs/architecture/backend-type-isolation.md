@@ -43,6 +43,32 @@
 
 ---
 
+## Actual surfaces today (R480, 2026-11-10)
+
+One table instead of the historical descriptions below. The "dispatcher" is the path
+where a request first reaches a router (`routeRequest` → `LlamaCppRouter`/`OllamaRouter`),
+not the generic `ServeHTTP` flow. Both surfaces eventually proxy to a backend of one of
+two types (`llama_cpp` = cppworker, `ollama` = Ollama node).
+
+| Surface | Port | What serves it | Backend type | Where the code is |
+|---|---|---|---|---|
+| `POST /api/chat`, `/api/generate` | 18080 (universal) | generic flow: sessions, R459 gate, unified queue, translation to llama.cpp | any; for `llama_cpp` — SSE→NDJSON transport | `proxy.go`, `proxy_request.go`, `llamacpp_transport.go` |
+| `POST /api/embed`, `/api/embeddings` | 18080 | generic flow (without sessions) | `llama_cpp` and `ollama` | `proxy_request.go` |
+| `GET /api/tags`, `/api/ps`, `/api/version` | 18080 | `LlamaCppRouter`/`OllamaRouter` (read-only) + aggregate | both; models of both pools | `llamacpp_handlers_readonly.go`, `ollama_router_tags.go` |
+| `/api/show`, `/api/copy`, `/api/delete`, `/api/pull`, `/api/push`, `/api/create` | 18080 | read-only/mgmt: direct proxying without inference transport | both; the model is looked up in metrics and `llamaMetrics` | `proxyReadOnlyRequest`, `ollama_router_admin*.go` |
+| `-paths` `POST /v1/chat/completions`, `/v1/completions`, `/v1/embeddings`, `GET /v1/models` | 18079 (OpenAI) and 18080 | dispatcher: cppworker — if present; otherwise **native passthrough to Ollama** (R479) | `llama_cpp`, otherwise `ollama` | `llamacpp_handlers_inference.go`, `internal/balancer/openai_native_passthrough.go` |
+| `/v1/messages`, `/v1/responses` | 18079 | previous handler path (passthrough to Ollama is forbidden: different format) | only `llama_cpp` | `llamacpp_handlers_inference.go` |
+| `/v1/images/*`, `/sdapi/v1/*` | 18079 | image backends (`image_cpp`) | `image_cpp` | `image_router_r_image.go` |
+| `/ollama/api/*`, `/ollama/v1/*`, `/openai/v1/*` | 18080 | surface aliases: stripped at the start of `ServeHTTP` (R479), the response carries `X-LB-Surface-Alias: 1` | same as the target surface | `internal/balancer/surface_alias.go` |
+| `/api/v1/*` (admin) | 18081 | balancer admin API (`apiReverseProxy`), not backends | — | `router.go:serveAPIv1Request` |
+| `/health`, `/metrics` | 18080 | the balancer itself | — | `proxy.go` |
+| `/api/cancel` | 18080 | service cancel of generation (not inference) | both | `internal/balancer/cancel_client.go` |
+
+A rule worth keeping in mind: **the surface decides who is responsible for the response
+format**, while the backend type decides only the transport to the worker. Client
+differences between an "Ollama client" and an "OpenAI client" are headers and
+body/response shape, not a choice of model pool.
+
 ## 1. Why type isolation
 
 OllamaLegion supports two **different** types of backends:

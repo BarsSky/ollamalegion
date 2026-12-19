@@ -24,8 +24,9 @@
   `operations/model-8gb.md`, `features/image-components.md` и
   `operations/gguf-reexport.md`; выровнены числа/разделы в EN release notes
   0.7.235/0.7.236, rpc-coordinator, up-from-scratch (R788), deployment-stack
-  (идентичность/ручная сборка) и balancing-guide (R118/R551, R493-блок);
-  baseline doc-ворот уменьшен с 32/19 до 19/13.
+  (идентичность/ручная сборка), balancing-guide (R118/R551, R493-блок) и
+  backend-type-isolation (таблица поверхностей R459/R479/R480); baseline
+  doc-ворот уменьшен с 32/19 до 18/13.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

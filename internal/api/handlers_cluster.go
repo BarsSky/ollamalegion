@@ -357,6 +357,9 @@ func (s *Server) clusterConfigHandler(w http.ResponseWriter, r *http.Request) {
 		response := map[string]interface{}{
 
 			"effectiveAlgorithm": effectiveSelectionAlgorithmR493, // R493 (12n): что реально работает
+			// R911: действующий режим порядка кандидатов (unified|leastconn).
+			// Это факт процесса из LB_SELECTION_ORDER, а не поле конфига.
+			"selectionOrder":     balancer.SelectionOrderModeR493(),
 			"modelAffinity":      s.config.Balancing.ModelAffinity,
 			"sessionStickiness":  s.config.Balancing.SessionStickiness,
 			"queueMaxSize":       s.config.Balancing.QueueMaxSize,
@@ -536,6 +539,7 @@ func (s *Server) clusterConfigHandler(w http.ResponseWriter, r *http.Request) {
 				"error":              "algorithm_removed",
 				"message":            "поле algorithm удалено: выбор бэкенда один (unified-multistage) и не переключается. Уберите поле из конфига/скрипта; см. docs/architecture/balancing-guide.md §2.1",
 				"effectiveAlgorithm": effectiveSelectionAlgorithmR493,
+				"selectionOrder":     balancer.SelectionOrderModeR493(),
 			})
 			// Одно предупреждение на значение: отказ уже объяснён в ответе, но в
 			// логе остаётся след, что именно пытался прислать клиент.
@@ -854,7 +858,8 @@ func (s *Server) clusterConfigHandler(w http.ResponseWriter, r *http.Request) {
 			"updated": updatedFields,
 			"config": map[string]interface{}{
 
-				"effectiveAlgorithm":  effectiveSelectionAlgorithmR493, // R493 (12n): что реально работает
+				"effectiveAlgorithm":  effectiveSelectionAlgorithmR493,   // R493 (12n): что реально работает
+				"selectionOrder":      balancer.SelectionOrderModeR493(), // R911: unified|leastconn
 				"modelAffinity":       s.config.Balancing.ModelAffinity,
 				"sessionStickiness":   s.config.Balancing.SessionStickiness,
 				"useEnhancedScoring":  s.config.Balancing.UseEnhancedScoring,
@@ -965,7 +970,8 @@ func (s *Server) configResetHandler(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"config": map[string]interface{}{
 
-			"effectiveAlgorithm": effectiveSelectionAlgorithmR493, // R493 (12n): что реально работает
+			"effectiveAlgorithm": effectiveSelectionAlgorithmR493,   // R493 (12n): что реально работает
+			"selectionOrder":     balancer.SelectionOrderModeR493(), // R911: unified|leastconn
 			"modelAffinity":      s.config.Balancing.ModelAffinity,
 			"sessionStickiness":  s.config.Balancing.SessionStickiness,
 			"useEnhancedScoring": s.config.Balancing.UseEnhancedScoring,

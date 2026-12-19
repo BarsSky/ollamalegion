@@ -371,7 +371,9 @@ func (p *Proxy) selectBackend(model string, bt types.BackendType, skipSyncLoad .
 			// R248: порядок по пригодности VRAM. Живой дефект: Qwen3.8-27B
 			// (≈15 ГБ) уходил на узел с 8 ГБ, хотя рядом был свободный 20 ГБ —
 			// P3 брал первый попавшийся кандидат со свободным слотом.
-			for _, backendID := range p.orderCandidatesByVramFit(group.BackendIDs, model) {
+			// R911: тот же шов порядка, что у свободного выбора; в unified это
+			// прежний VRAM-fit, в leastconn — сначала менее занятые кандидаты.
+			for _, backendID := range p.orderCandidatesForSelectionR493(group.BackendIDs, model) {
 				if !p.canAcceptRequest(backendID) {
 					continue
 				}

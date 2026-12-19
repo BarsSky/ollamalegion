@@ -105,6 +105,9 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 		"version":      version.Get().Fields(),
 		"version_text": version.Get().String(),
 		"flags":        diagFlagsSnapshotR476(),
+		// R911: действующий порядок кандидатов (unified|leastconn) виден в
+		// сводке и архиве диагностики, а не только в логе селектора.
+		"selection_order": balancer.SelectionOrderModeR493(),
 	}
 	if s.config != nil {
 		// nctxReload — конфигурация окна, всё целиком: так видно preflight,

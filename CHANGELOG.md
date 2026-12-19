@@ -19,6 +19,8 @@
 - WebUI Stage 5: подтверждены WS-инвалидация Query, refresh legacy
   backends/models, поток логов и `snapshotRevision`/`ETag` снимка; polling
   остаётся fallback.
+- leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
+  использует общий шов порядка; полный режим пока открыт.
 - Добавлены консолидированный план
   `docs/plans/2026-12-19-local-closeout-backlog.ru.md`, проверка/выполнимость
   обдува в thermal-плане и фактический отчёт в `docs/features/unimate*.md`.

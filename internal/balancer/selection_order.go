@@ -64,6 +64,13 @@ func selectionOrderModeR493() string {
 	}
 }
 
+// SelectionOrderModeR493 — действующий порядок выбора для API/диагностики.
+// Читает окружение на каждом вызове (как и сам селектор); не является
+// настройкой конфига и не меняет поведение.
+func SelectionOrderModeR493() string {
+	return selectionOrderModeR493()
+}
+
 // selectionOrderWarnOnceR493 — одно предупреждение на значение за процесс.
 func selectionOrderWarnOnceR493(value string) {
 	selectionOrderWarnMuR493.Lock()

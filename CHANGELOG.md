@@ -17,7 +17,7 @@
   проактивный режим. Сводка/hybrid, dedicated-исполнитель, `keepRelevancePct`,
   `ttlSec`, `maxSessions`, `maxCompactionsPerTurn` зарезервированы под C2 и
   явно помечены в WebUI.
-- Живой прогон на локальном стенде `balancer:r914.2` / `webui:r914.1`:
+- Живой прогон на локальном стенде `balancer:r914.3` / `webui:r914.1`:
   WebUI-блок открывается (18 полей, справка, статистика), активный trim
   сработал в `/v1/chat/completions`: 2144 → 242 токена, удалено 2 сообщения,
   HTTP 200, ответ `OK`; затем режим сброшен в `off`, модель выгружена.
@@ -25,6 +25,9 @@
   с двумя system-сообщениями, поэтому маркер больше не добавляется отдельным
   system, а дописывается в существующий system; регрессия
   `TestPlanTrimMarkerDoesNotCreateSecondSystemMessage`.
+- Архитектурные стражи: production-файл подключения назван по теме
+  (`context_optimizer.go`), решение о стриме берётся из `requestPlanR493`
+  (`streamDecisionR493`), а не повторным разбором тела; тесты R493/R506 зелёные.
 - Тесты: Go-пакет contextopt, целевые balancer/API-тесты C1 и guard; WebUI
   214/214; i18n dead-keys 0; docs-ворота без новых пропусков.
 

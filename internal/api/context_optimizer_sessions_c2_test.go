@@ -12,6 +12,33 @@ import (
 	"ollama-loadbalancer/internal/contextopt"
 )
 
+func TestC2_DiagContextOptimizerSectionHasNoText(t *testing.T) {
+	setupContextOptimizerAPI(t)
+	store := contextopt.Default()
+	cfg := contextopt.Defaults()
+	cfg.Mode = contextopt.ModeOn
+	cfg.Policy = contextopt.PolicyHybrid
+	cfg.Summary = contextopt.SummaryAsync
+	if _, err := store.Update(cfg, "test"); err != nil {
+		t.Fatal(err)
+	}
+	store.SessionTouch("user:diag-secret", "headers", "m", "Cline")
+	store.SessionMarkSummaryPending("user:diag-secret", "h", contextopt.SummaryMeta{})
+	store.SessionSetSummary("user:diag-secret", "h", "SECRET-DIAG-SUMMARY", contextopt.SummaryMeta{})
+	raw, err := json.Marshal(contextOptimizerDiagSummaryR915())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "SECRET-DIAG-SUMMARY") || strings.Contains(string(raw), "diag-secret") {
+		t.Fatalf("diagnostics leaked optimizer text: %s", raw)
+	}
+	var section map[string]interface{}
+	_ = json.Unmarshal(raw, &section)
+	if section["stage"] != "C2" || section["sessions"] != float64(1) {
+		t.Fatalf("diag section = %s", raw)
+	}
+}
+
 func TestC2_ContextOptimizerSessionsAPI(t *testing.T) {
 	s := setupContextOptimizerAPI(t)
 	store := contextopt.Default()

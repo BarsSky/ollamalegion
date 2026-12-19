@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/internal/balancer"
+	"ollama-loadbalancer/internal/contextopt"
 	"ollama-loadbalancer/pkg/version"
 )
 
@@ -149,6 +150,10 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 	// ответ». Клиенту уходит обычный done-кадр, поэтому частота и причины видны
 	// только здесь (и в архиве).
 	out["truncations"] = balancer.TruncationFieldsR790()
+	// C2: секция оптимизатора контекста без текста переписки/сводок. Числа,
+	// режимы, счётчики; текст сводки виден только администратору в будущем
+	// dry-run preview и сюда не попадает.
+	out["context_optimizer"] = contextOptimizerDiagSummaryR915()
 	// R792: повторы ходов — та самая «петля». Счётчики того же трекера, по
 	// которому R758 пишет «клиент ПОВТОРЯЕТ тот же запрос»: видно, повторялся ли
 	// ход, сколько лишних генераций это дало и какие именно, не вычитывая
@@ -180,6 +185,30 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 	// загрузилась не так» разбирались по числам, а не догадками.
 	out["backend_flags"] = s.diagBackendFlagsR786()
 	return out
+}
+
+// contextOptimizerDiagSummaryR915 — безопасная секция диагностики без текста.
+func contextOptimizerDiagSummaryR915() map[string]interface{} {
+	store := contextopt.Default()
+	if store == nil {
+		return map[string]interface{}{"mode": "off", "stage": "unavailable"}
+	}
+	snap := store.Snapshot()
+	return map[string]interface{}{
+		"mode":               snap.Mode,
+		"active":             snap.Active,
+		"stage":              snap.Stage,
+		"policy":             snap.Config.Policy,
+		"summary":            snap.Config.Summary,
+		"executor":           snap.Config.Executor,
+		"backend":            snap.Config.Backend,
+		"model":              snap.Config.Model,
+		"window":             snap.Config.Window,
+		"keep_relevance_pct": snap.Config.KeepRelevancePct,
+		"sessions":           snap.Sessions,
+		"warnings":           snap.Warnings,
+		"runtime":            snap.Runtime,
+	}
 }
 
 // diagModelProfilesR476 — профили моделей с действующим окном по каждой.

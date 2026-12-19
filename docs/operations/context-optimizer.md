@@ -92,7 +92,9 @@ Non-blocking warnings are shown for `keepRelevancePct > 90`, empty allowlist wit
 - **When a summary runs.** Only with `mode=on|auto`, `policy=hybrid`,
   `summary=async` and a changed trim plan. Messages dropped from the prefix go to
   a background call of the selected model; the client response does not wait for
-  that call. Until the summary is ready, the marker and deterministic trim apply.
+  that call. For a real HTTP request the call starts after that request's context
+  is done, so with `same_backend` it does not take the slot from the current
+  response. Until the summary is ready, the marker and deterministic trim apply.
 - **Application.** A ready summary is tied to the hash of the dropped prefix and
   is appended to the system message on the next request with the same prefix. No
   second system message is created (cppworker crashes on two). A changed dropped
@@ -114,6 +116,13 @@ Non-blocking warnings are shown for `keepRelevancePct > 90`, empty allowlist wit
 - **`maxCompactionsPerTurn`.** Limits the number of applied compactions for one
   turn (fingerprint of the last user message). A new turn resets the counter;
   0 means no separate limit.
+- **Summary language.** The instruction to the executor is sent in English:
+  local `Qwen3-4B-Instruct-2507` returned an empty `content` for the Russian
+  instruction. The model is asked to keep the language of the excerpt; the
+  summary header is always Russian. This does not change the WebUI/help language.
+- **Failures.** The summary error code is stored in the session (`summaryError`)
+  and the text is never logged. A retry for the same dropped prefix is allowed
+  only on a new turn; the same turn does not start a paid retry loop.
 
 ## Reference profiles
 
@@ -172,9 +181,10 @@ node webui/tests/context-optimizer-r914.test.js
 - Sessions and TTL/LRU live only in process memory; TTL is checked on access (no
   background timer), and a restart clears everything. Summaries are never written
   to disk or included in logs/API.
-- The dry-run preview and `/api/v1/diag/summary` section from the full plan are
-  not implemented in this delivery; use shadow, runtime statistics, the session
-  list and `/api/v1/context-optimizer` for observation.
+- The dry-run preview from the full plan is not implemented in this delivery; the
+  `context_optimizer` section in `/api/v1/diag/summary` is present (without chat
+  or summary text). Use shadow, runtime statistics, the session list and
+  `/api/v1/context-optimizer` for observation.
 - Proactive trimming requires an explicit `maxPromptTokens` or `triggerPct < 100`;
   with `maxPromptTokens=0`/`triggerPct=100` the optimizer acts only when window
   growth is impossible/blocked (R493 window decision).

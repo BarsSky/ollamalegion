@@ -126,10 +126,9 @@
 - Реестр «горячих» настроек теперь рисует keyed-строки и keyed-поля
   `input`/`select` Preact-островом (`hot-settings-panel.jsx` +
   `settings-registry-store.js`); SettingsRegistry остаётся владельцем
-  данных/действий и зовёт `ModernUI.settingsRegistry.refresh()`. При
-  смонтированном острове заслон ввода `RefreshGuard` не нужен — фокус и
-  значение переживают refresh; старый `swapPanel` + guard остаётся fallback'ом
-  без ModernUI.
+  данных/действий и зовёт `ModernUI.settingsRegistry.refresh()`. Fallback без
+  ModernUI рисует строки напрямую и восстанавливает UIState-черновики
+  (`settings.drafts`); focus/dirty-заслона больше нет.
 - Форма настроек GGUF-бэкенда теперь рисует верхнеуровневые `<details>`-секции
   с key по `data-acc`, а внутри секций — keyed-строки `.gguf-acc-body`
   (`gguf-settings-form.jsx` + `gguf-settings-form-store.js`). Спиннер/статус
@@ -165,12 +164,13 @@
   (`backend-limits-rows.jsx` + `backend-limits-store.js`); локальные правки
   полей переживают refresh настроек и в modern-режиме больше не зависят от
   `RefreshGuard`. Все GGUF detail panes (`about/models/loaded/downloads/hf/
-  settings/reexport`) теперь принадлежат keyed shell; legacy focus-заслон
-  `refreshPage` для keyed-страницы `gguf` снят (для остальных страниц сохранён).
-  Special snapshot/restore-модуль GGUF удалён (`gguf-form-drafts.js` держит
-  только черновики/раскрытые секции). Общие `SafeForm`/`RefreshGuard`/`FormDirty`
-  ещё нужны legacy-формам других страниц (основные «Настройки» и legacy-таблицы);
-  их снятие — вне этого GGUF-follow-up.
+  settings/reexport`) теперь принадлежат keyed shell; special snapshot/restore-
+  модуль GGUF (`gguf-form-drafts.js` держит только черновики/раскрытые секции)
+  и guard-era `gguf-refresh-status.js` удалены. Общие legacy-заслоны
+  `SafeForm`/`FormDirty`/`RefreshGuard` удалены из WebUI: поля основной формы
+  «Настроек» владеют значением через `settings-form-drafts.js` +
+  `settings.formDraft`, legacy-таблицы перешли на прямой/keyed-рендер, а
+  страничных focus/dirty-заслонов в `app-data.js` больше нет.
 - Модели уже используют keyed-карточки и сохраняют выбор/сортировку/поиск;
   агенты и сессии уже на Query; у логов и бэкендов HTML-рендер списка остался
   только как fallback без ModernUI.
@@ -198,11 +198,13 @@
   `tests.historyProblems`, `tests.historySession`), а также выборы backend/
   model/asset страницы «Анимация» (`unimate.selectedBackend`,
   `unimate.selectedModel`, `unimate.selectedAsset`) также хранятся в UIState.
-  Остальные вкладки, фильтры и черновики форм ещё предстоит перенести в этот
-  слой.
+  Основная форма «Настроек» использует стабильные поля и `settings.formDraft`;
+  известные вкладки, фильтры и черновики форм теперь в этом слое.
 - Живые метрики обновляют ячейки, не меняя порядок; сортировка по метрике —
   только по явному выбору оператора, с гистерезисом.
-- Удалить зависимость корректности от `RefreshGuard`, `FormDirty`, `SafeForm`.
+- Зависимость корректности от `RefreshGuard`, `FormDirty`, `SafeForm` снята:
+  модули удалены, поля основной формы «Настроек» и `settings-ui` используют
+  `settings-form-drafts.js` + стабильные id, keyed-острова владеют строками.
 
 ### Этап 5 — query-инвалидация и серверные версии
 

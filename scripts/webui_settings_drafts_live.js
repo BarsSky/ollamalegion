@@ -58,13 +58,13 @@ async function main() {
         const state = await page.evaluate(() => ({
             drafts: !!(window.SettingsFormDraftsR909 && typeof window.SettingsFormDraftsR909.writeValue === 'function'),
             guard: !!window.RefreshGuard,
-            field: !!document.getElementById('ctxSize')
+            field: !!document.getElementById('gpuMaxTemp')
         }));
         check('SettingsFormDraftsR909 доступен', state.drafts);
         check('legacy RefreshGuard отсутствует', state.guard === false);
-        check('поле ctxSize присутствует', state.field);
+        check('поле gpuMaxTemp присутствует', state.field);
 
-        const field = page.locator('#ctxSize');
+        const field = page.locator('#gpuMaxTemp');
         if (!(await field.isVisible().catch(() => false))) {
             await page.evaluate(() => {
                 document.querySelectorAll('#settings-page .settings-section-body').forEach((b) => {
@@ -91,9 +91,9 @@ async function main() {
         }));
         check('ввод в поле пережил два периода автообновления', after === marker,
             'значение=' + JSON.stringify(after) + ', ожидалось=' + JSON.stringify(marker));
-        check('фокус в поле сохранён', afterState.activeId === 'ctxSize', 'activeElement#' + afterState.activeId);
+        check('фокус в поле сохранён', afterState.activeId === 'gpuMaxTemp', 'activeElement#' + afterState.activeId);
         check('значение записано в UIState-черновик',
-            !!(afterState.draft && String(afterState.draft.ctxSize) === marker));
+            !!(afterState.draft && String(afterState.draft.gpuMaxTemp) === marker));
 
         await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
         await page.waitForTimeout(6000);

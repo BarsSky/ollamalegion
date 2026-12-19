@@ -38,6 +38,22 @@
 - Локальный выкат WebUI `r910.16` (commit `07b36593`): удалён guard-era
   `gguf-refresh-status.js` и мёртвые `gguf.auto.*`; live smoke — 12/12;
   `ol-stack-webui` healthy, balancer остаётся `r910.14`.
+- Локальный выкат WebUI `r910.17` (commit `3a4de431`): legacy-модули удалены,
+  `settings-form-drafts.js` отдаётся 200, `safe-form.js`/`form-dirty.js`/
+  `refresh-guard.js` — 404; `ol-stack-webui` healthy, balancer остаётся
+  `r910.14`. Live Playwright smoke — 12/12; новый settings live-check — 10/10
+  (ввод и фокус переживают два периода автообновления, черновик в UIState,
+  после blur значение не затёрто, pageerror нет).
+- R909 item 4 закрыт: удалены `safe-form.js`, `form-dirty.js`, `refresh-guard.js`
+  и их подключение в `index.html`. Поля основной формы «Настроек» владеют
+  значением через `settings-form-drafts.js` (`settings.formDraft`): серверная
+  запись пропускает поле в фокусе/с черновиком, остальные обновляются сразу.
+  `app-settings`, `settings-ui`, `app.js`, `config-io`, `app-models`,
+  `settings-registry`, `autotune_settings` больше не используют legacy-заслоны;
+  `app-data` не имеет страничных focus/dirty-заслонов, fallback-таблицы рисуются
+  напрямую/keyed. Для глобального тумблера AutoTune добавлен UIState-черновик
+  `autotune.globalDraft`. Устаревшие guard-тесты заменены
+  `settings-form-drafts-r909.test.js`; полный WebUI — 211/211.
 - R909 follow-up: special snapshot/restore-модуль `gguf-detail-form-state.js`
   (R688/R689/R825) удалён. `gguf-form-drafts.js` держит только UIState-черновики
   полей (`gguf.formDraft`) и раскрытые секции; GGUF больше не зависит от
@@ -66,9 +82,11 @@
   параметров диска/загруженной модели, обновление live-блока «Действующие
   значения» и вызов settings-hook.
 
-**ОСТАЛОСЬ.** Все GGUF detail panes в keyed shell, special snapshot-модуль
-удалён. Общие legacy-заслоны `SafeForm`/`RefreshGuard`/`FormDirty` ещё
-используются основными «Настройками» и legacy-таблицами других страниц.
+**ЗАКРЫТО.** Все GGUF detail panes в keyed shell, special snapshot/restore- и
+guard-era status-модули удалены. Общие legacy-заслоны
+`SafeForm`/`RefreshGuard`/`FormDirty` удалены из WebUI; основная форма
+«Настроек» использует стабильные поля + UIState-черновик, legacy-таблицы —
+прямой/keyed рендер без страничных заслонов.
 
 ## [Unreleased — R909 follow-up: UIState для Image-моделей и панелей, 2026-12-18]
 

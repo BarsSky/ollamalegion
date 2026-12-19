@@ -57,12 +57,16 @@
 - [x] Выкат после удаления guard-era status: `webui:r910.16` (commit `07b36593`);
   старый `/js/modules/gguf-refresh-status.js` — 404, `ol-stack-webui` healthy,
   live smoke 12/12.
+- [x] Финальный выкат после удаления legacy guard-модулей: `webui:r910.17`
+  (commit `3a4de431`), `ol-stack-webui` healthy, balancer `r910.14`;
+  `settings-form-drafts.js` — 200, `safe-form.js`/`form-dirty.js`/
+  `refresh-guard.js` — 404; live smoke 12/12, settings live-check 10/10.
 - [x] Локальный Docker Desktop после рестарта: direct-host порты 18079–18081
   восстановлены, `:18092` восстановлен рестартом cppworker; WebUI `:18083` и
   reverse-proxy API работают. Live Playwright smoke через Edge — 12/12 шагов
   (в консоли остаются pre-login 401 `/api/v1/i18n` и 405
   `/api/v1/media/jobs?backend=mediaworker` — вне R910).
-- [ ] R909 UI: вкладка Image-моделей и HF-поиск переведены в UIState
+- [x] R909 UI: вкладка Image-моделей и HF-поиск переведены в UIState
   (`d1a70e0e`), HF-фильтр задачи — `caef02c9`; секции «Настроек» и свёрнутые
   блоки диагностики — `d00376ef`. GGUF detail shell (`gguf-detail-shell.jsx` +
   `gguf-detail-store.js`) постоянно владеет панелью; перенесены About,
@@ -79,18 +83,20 @@
   таблицы бэкендов Monitor (`monitor.backendsSort`, `monitor.backendsFilter`;
   фильтр реально подключён в `init.js`), черновик «Поделиться моделью»
   (`modelShare.formDraft.*`) и снят focus-заслон `RefreshGuard` для keyed-
-  страницы `gguf` в `refreshPage` (settings/остальные страницы сохраняют
-  заслон), выбранный бэкенд и фильтры истории «Тестов»
+  страницы `gguf` в `refreshPage` (на тот момент; затем общие guard-модули
+  удалены полностью), выбранный бэкенд и фильтры истории «Тестов»
   (`tests.selectedBackend`, `tests.historyProblems`, `tests.historySession`),
   а также выборы backend/model/asset «Анимации»
   (`unimate.selectedBackend`, `unimate.selectedModel`, `unimate.selectedAsset`).
-  Special snapshot/restore-модуль GGUF (R688/R689) удалён, вместе с ним
-  guard-era `gguf-refresh-status.js`, строка `#ggufAutoStatus` и мёртвые ключи
-  `gguf.auto.*`; GGUF больше не зависит от `SafeForm`/`FormDirty`/`RefreshGuard`,
-  остался только `gguf-form-drafts.js` с черновиком и раскрытыми секциями.
-  Общие legacy-заслоны ещё используются основными «Настройками» и
-  legacy-таблицами других страниц; остаются также новые
-  вкладки/фильтры/черновики, если найдутся.
+  Special snapshot/restore-модуль GGUF (R688/R689), guard-era
+  `gguf-refresh-status.js`, строка `#ggufAutoStatus` и мёртвые ключи
+  `gguf.auto.*` удалены. Удалены и общие `safe-form.js`, `form-dirty.js`,
+  `refresh-guard.js` вместе с подключением в `index.html`: поля основной формы
+  «Настроек» владеют значением через `settings-form-drafts.js` +
+  `settings.formDraft`, legacy-таблицы перешли на прямой/keyed-рендер, а
+  страничных focus/dirty-заслонов в `app-data.js` больше нет. Для глобального
+  тумблера AutoTune добавлен `autotune.globalDraft`. Устаревшие guard-тесты
+  заменены `settings-form-drafts-r909.test.js`; полный WebUI — 211/211.
 - [x] Оставшиеся эффективные модель-зависимые env-дефолты клиентской
   автозагрузки вынесены во встроенные значения: `placementPolicy=auto`,
   `offload_kqv=true`, `rope_scaling_type=none`, YaRN `1/1/32/1`; warmup-payload
@@ -98,10 +104,10 @@
   Pre-existing gap C-моста (`rope_freq_base/scale`, `rope_scaling_factor`,
   `rms_norm_eps` не прокидываются) зафиксирован отдельно и в этот шаг не входит.
 - [x] Финальные полные ворота, сборка, схема/документация после удаления
-  R688/R689 snapshot-модуля и guard-era status. На коде `07b36593` WebUI
-  `r910.16`: полный Go-набор, 215 WebUI-наборов, `run-checks.ps1`
-  (6 Go-пакетов, 103 JS-набора, CUDA self-test, 3 ворот), static-ворота и
-  live-smoke 12/12 — зелёные.
+  legacy guard-модулей. На коде `3a4de431` WebUI `r910.17`: полный Go-набор,
+  211 WebUI-наборов, `run-checks.ps1` (6 Go-пакетов, 103 JS-набора, CUDA
+  self-test, 3 ворот), static-ворота, live-smoke 12/12 и settings live-check
+  10/10 — зелёные.
 
 ## 3. Проверено
 
@@ -111,8 +117,8 @@
   i18n-scan / verify-doc-pairs / verify-docs-complete — зелёные. Static-ворота:
   IIFE-export (225 файлов), assets (171), WebUI i18n keys, docs claims,
   ctx-contract — зелёные; i18n-scan 469/471 (бюджет).
-- `node scripts/run-webui-tests.js --quiet` — 215/215 (после замены R688/R689/R825
-  на `gguf-form-drafts-r909.test.js`).
+- `node scripts/run-webui-tests.js --quiet` — 211/211 (guard-тесты заменены
+  `settings-form-drafts-r909.test.js`).
 - `i18n-scan`: 469/471 (бюджет); `verify-doc-pairs` / `verify-docs-complete` —
   без новых проблем (известные baseline-долги отфильтрованы); assets,
   WebUI i18n keys, docs claims и IIFE-export guard — зелёные.
@@ -129,10 +135,13 @@
   `ol-stack-webui` healthy, `gguf-form-drafts.js` 200 / старый form-state 404;
   live smoke 12/12.
 - После удаления guard-era status: `webui:r910.16` (identity `07b36593`);
-  `gguf-refresh-status.js` 404, live smoke 12/12; полный Go-набор — зелёный;
-  WebUI — 215/215; `run-checks.ps1` — зелёный; static-ворота (IIFE 225,
-  assets 171, i18n keys, docs claims, ctx-contract) — зелёные;
-  i18n-scan 469/471; i18n-dead-keys 0 из 3035.
+  `gguf-refresh-status.js` 404, live smoke 12/12.
+- После удаления legacy guard-модулей: `webui:r910.17` (identity `3a4de431`);
+  `settings-form-drafts.js` 200, `safe-form.js`/`form-dirty.js`/
+  `refresh-guard.js` 404; live smoke 12/12; settings live-check 10/10.
+  Полный Go-набор — зелёный; WebUI — 211/211; `run-checks.ps1` — зелёный;
+  static-ворота (IIFE 223, assets 169, i18n keys, docs claims, ctx-contract) —
+  зелёные; i18n-scan 469/471; i18n-dead-keys 0 из 3035.
 - Образы `balancer:r910.13`, `webui:r910.13`, `cppworker:gpu-r910.7` собраны
   и выкачены в локальный стек; direct-host API-порты после Docker Desktop
   restart требуют отдельной проверки (reverse-proxy WebUI работает).
@@ -146,18 +155,14 @@
   предзагруженной копии, функциональная переработка «Обдува по хостам».
 - Прежний отложенный долг не считается выполненным, если он не закрыт выше.
 
-## 5. Остаток R909 item 4 (не закрыт)
+## 5. R909 item 4 — закрыт
 
 - GGUF special snapshot/restore-модуль (`gguf-detail-form-state.js`) и guard-era
   `gguf-refresh-status.js` удалены; GGUF больше не зависит от общих заслонов.
-- Остаются общие `safe-form.js`, `form-dirty.js`, `refresh-guard.js`, которые
-  ещё используются:
-  - основной формой «Настроек» (`app-settings.js`, `settings-ui.js`) — она
-    пока не переведена на keyed-поля;
-  - legacy-таблицами/формами (`app-models.js`, `app.js`, `config-io.js`,
-    `settings-registry.js`, `autotune_settings.js`) — как fallback без ModernUI
-    и для переноса значений;
-  - страничными заслонами `app-data.js` для не-keyed страниц.
-- Чтобы снять эти заслоны, нужна отдельная миграция основной формы «Настроек»
-  и legacy-таблиц на keyed-острова; в текущем R909-follow-up она не выполнена.
-- Поэтому локальный выкат/ворота закрыты, а пункт item 4 остаётся открытым.
+- Общие `safe-form.js`, `form-dirty.js`, `refresh-guard.js` удалены. Поля
+  основной формы «Настроек» владеют значением через `settings-form-drafts.js`
+  (`settings.formDraft`); страничные заслоны в `app-data.js` и `app.js`
+  удалены; fallback-таблицы `app-models`/`settings-registry`/`autotune`
+  переведены на прямой/keyed рендер. `config-io` пишет поля напрямую.
+- Устаревшие guard-тесты заменены `settings-form-drafts-r909.test.js`;
+  `autotune.globalDraft` покрывает глобальный тумблер, не входящий в saveSettings.

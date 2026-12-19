@@ -84,19 +84,18 @@ npm run verify:webui-detail  # опциональный browser-check keyed Abou
 
 ## Что дальше (этапы)
 
-1. **GGUF / settings** — keyed-панели и формы. Все GGUF detail panes, включая
-   `settings`, уже в keyed shell; осталось удалить special snapshot/restore-
-   модули и legacy-заслоны, которые ещё нужны fallback'у без ModernUI и
-   служебным загрузчикам настроек.
+1. **GGUF / settings** — закрыто: все GGUF detail panes, включая `settings`,
+   в keyed shell; special snapshot/restore-модуль и guard-era status удалены,
+   GGUF не зависит от legacy-заслонов. Основная форма «Настроек» использует
+   стабильные поля + `settings-form-drafts.js`.
 2. **UI-state store (расширение)** — раскрытые логи/бэкенды, выбор моделей,
-   сортировка и поиск уже переживают F5. Осталось перенести туда вкладки,
-   фильтры других страниц и черновики форм (по ключу сущности), чтобы серверные
-   обновления не перетирали dirty-поле.
+   сортировка и поиск уже переживают F5. Вкладки/фильтры/черновики форм и
+   `settings.formDraft` перенесены в UIState.
 3. **Query invalidation** — backend-WS события уже инвалидируют `agents`/`queue`;
    остальные ресурсы пока polling. Дальше: события сессий/очереди, один запрос на
    ресурс и версия/ETag снимка.
-4. **Удалить legacy-заслоны** (`RefreshGuard`, `FormDirty`, `SafeForm` и т. п.)
-   по мере переноса страниц, оставив их только на неперенесённых.
+4. **Legacy-заслоны** `RefreshGuard`/`FormDirty`/`SafeForm` удалены; страничных
+   focus/dirty-заслонов в `app-data.js` больше нет.
 
 ## Правила для новых страниц
 

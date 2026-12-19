@@ -131,9 +131,9 @@ remaining pages where the complaint reproduces literally.
 - The hot-settings registry now renders keyed Preact rows and keyed input/select
   controls (`hot-settings-panel.jsx` + `settings-registry-store.js`);
   SettingsRegistry keeps the data/actions and calls
-  `ModernUI.settingsRegistry.refresh()`. With the island mounted the
-  `RefreshGuard` focus gate is skipped (focused fields survive refresh); the old
-  `swapPanel` + guard path stays as the no-ModernUI fallback.
+  `ModernUI.settingsRegistry.refresh()`. The no-ModernUI fallback renders rows
+  directly and restores UIState drafts (`settings.drafts`); no focus/dirty guard
+  remains.
 - The GGUF backend settings form now renders top-level `<details>` sections
   keyed by `data-acc` and, inside each section, keyed `.gguf-acc-body` rows
   (`gguf-settings-form.jsx` + `gguf-settings-form-store.js`). The loading
@@ -167,12 +167,13 @@ remaining pages where the complaint reproduces literally.
   `backend-limits-rows.jsx` + `backend-limits-store.js`; local input edits
   survive settings refreshes and no longer depend on `RefreshGuard` in modern
   mode. All GGUF detail panes (`about/models/loaded/downloads/hf/settings/
-  reexport`) now belong to the keyed shell; the legacy `RefreshGuard` focus gate
-  for `refreshPage` is removed for the keyed `gguf` page (other pages keep it).
-  The special GGUF snapshot/restore module is removed (`gguf-form-drafts.js` only
-  keeps drafts/open sections). Generic `SafeForm`/`RefreshGuard`/`FormDirty`
-  remain for legacy forms on other pages (main Settings and legacy tables);
-  removing them is outside this GGUF follow-up.
+  reexport`) now belong to the keyed shell, and the special GGUF
+  snapshot/restore module (`gguf-form-drafts.js` only keeps drafts/open sections)
+  together with guard-era `gguf-refresh-status.js` is removed. The legacy guards
+  `SafeForm`/`FormDirty`/`RefreshGuard` are deleted from the WebUI: main Settings
+  fields own their values through `settings-form-drafts.js` + `settings.formDraft`,
+  legacy tables fall back to direct/keyed rendering, and no page-wide focus/dirty
+  refresh gate remains in `app-data.js`.
 - Models already use keyed cards and preserve selection/sorting/search; agents
   and sessions are already on Query; logs and backends keep HTML list rendering
   only as a fallback without ModernUI.
@@ -207,11 +208,14 @@ remaining pages where the complaint reproduces literally.
   selected backend/history filters (`tests.selectedBackend`,
   `tests.historyProblems`, `tests.historySession`) and the Animation page
   backend/model/asset choices (`unimate.selectedBackend`,
-  `unimate.selectedModel`, `unimate.selectedAsset`). Other tabs, filters and form
-  drafts still need to move to this layer.
+  `unimate.selectedModel`, `unimate.selectedAsset`). The main Settings form
+  uses stable field ownership and `settings.formDraft`; known tabs, filters and
+  form drafts are now in this layer.
 - Live metrics update cells without changing order; sorting by metric only on
   explicit operator choice, with hysteresis.
-- Remove the dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm`.
+- Dependency of correctness on `RefreshGuard`, `FormDirty`, `SafeForm` removed:
+  the modules are deleted and the main Settings fields/settings UI use
+  `settings-form-drafts.js` + stable DOM ids; keyed islands own their rows.
 
 ### Stage 5 — query invalidation and server versions
 

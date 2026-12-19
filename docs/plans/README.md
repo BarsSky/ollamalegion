@@ -15,11 +15,13 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   UniMate worker+engine with mock and real GPU runs (preprocess, generation,
   cancellation, artifacts); keyed UniMate jobs/assets.
 - Still open locally: physical fan `apply/restore` on a Linux host with
-  hwmon/IPMI; full `leastconn` (live measurement/enable decision);
-  context optimizer; llama.cpp CI matrix; R248 vision streaming/gate enablement
-  (B4 and non-streaming passthrough are done); documentation baseline debt
-  (8 doc-pair and 5 docs-complete entries remain filtered as known debt).
-  R247 is complete within its plan's scope.
+  hwmon/IPMI; context optimizer; llama.cpp CI matrix; R248 vision
+  streaming/gate enablement (B4 and non-streaming passthrough are done);
+  documentation baseline debt (8 doc-pair and 5 docs-complete entries remain
+  filtered as known debt). R247 is complete within its plan's scope.
+- Operational validation outside the local scope: `leastconn` live distribution
+  measurement on two or three nodes and the enable decision; the implementation
+  is complete and `unified` remains the default.
 - Out of scope for the current goal: the second stand, real Qwen4/Cline/OpenWebUI
   acceptance, R908 on-calibration, owner `num_ctx`/`parallel`, automatic
   selection for a free copy, manual donor layer selection, functional fan

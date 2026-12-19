@@ -145,5 +145,7 @@ UI. Совместимость со старыми конфигами не ну�
   resource-scoring выбирает по доле занятых слотов; порядок нормализован по
   effective capacity и детерминирован по id. Тесты:
   `TestR911_LeastConnLoadedSelection`, `TestR911_LeastConnResourceScoring`,
-  `TestR911_LeastConnNormalizedOccupancy`. Открыты живой замер распределения и
-  решение о включении; `unified` — дефолт.
+  `TestR911_LeastConnNormalizedOccupancy`. Локальная реализация закрыта:
+  живой замер распределения на двух-трёх узлах и решение о включении требуют
+  multi-node стенда и в локальный объём без второго стенда не входят;
+  `unified` — дефолт.

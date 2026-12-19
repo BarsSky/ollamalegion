@@ -23,7 +23,7 @@
 | Оптимизация страницы UniMate | Да | §4.4 |
 | Совместимость клиентов/агентов R247 | — | ✅ выполнен в объёме плана (R247-план); открытые хвосты E3 golden-фикстуры/телеметрия strict — вне текущего объёма |
 | Vision mmproj B3/B4 | Частично | B4 и не-стриминговый passthrough сделаны; открыт stream с картинками и включение `CPPWORKER_VISION_MMPROJ` по умолчанию — [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
-| Полный `leastconn` | Да | 🟡 основные точки выбора покрыты (P1/P3/P4/free, нормализованная доля слотов, id-тай-брейк); открыты живой замер и решение о включении — [selection-order-plan](2026-11-17-selection-order-plan.md) |
+| Полный `leastconn` (локальная реализация) | Реализация и тесты — да; multi-node замер — нет | ✅ локально закрыто: P1/P3/P4/free, нормализованная доля слотов, id-тай-брейк; живой замер на двух-трёх узлах и решение о включении — операционная проверка вне локального объёма (без второго стенда), `unified` — дефолт — [selection-order-plan](2026-11-17-selection-order-plan.md) |
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
 | llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
@@ -236,7 +236,7 @@
   `architecture/stats-and-context-check.md`, `features/media-engines.md` и
   `architecture/refactoring-plan.md`. Baseline уменьшен с 32/19 до 8/5
   (doc-pairs/docs-complete) и пересчитан через `--update-baseline`.
-- **leastconn (частично):** действующий режим теперь виден в
+- **leastconn (локальная реализация закрыта):** действующий режим теперь виден в
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`
   (`selection_order`); тест `TestR911_SelectionOrderVisibleInConfigAndDiag`.
   P3 sync-load использует тот же шов `orderCandidatesForSelectionR493`, что и
@@ -248,8 +248,9 @@
   порядок кандидатов нормализован по effective capacity и детерминирован по id
   (`TestR911_LeastConnNormalizedOccupancy`). Живой `balancer:r911.4`:
   `GET /api/v1/cluster/config` → `selectionOrder=unified`,
-  `/api/v1/diag/summary` → `selection_order=unified`. Открыты только живой
-  замер распределения и решение о включении; `unified` остаётся дефолтом.
+  `/api/v1/diag/summary` → `selection_order=unified`. Локальная реализация
+  закрыта; живой замер распределения на двух-трёх узлах и включение остаются
+  операционной проверкой вне локального объёма; `unified` остаётся дефолтом.
 - **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
   WebUI — 212/212; live smoke r911.2 — 12/12 (в логе smoke 4 console-ошибки
   401/405 на авторизационных пробах; JS-исключений нет); settings live-check — 10/10;

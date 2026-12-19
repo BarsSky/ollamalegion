@@ -1972,6 +1972,8 @@ window.I18N_EN = {
   "gguf.backend_options_loaded": "Backend options loaded",
   "gguf.backend_options_saved": "Backend options saved",
   "gguf.backend_options_save_error": "Failed to save backend options",
+  "gguf.backend_options_reload_hint": "Changing load parameters will reload {models} loaded models (active requests: {active}).",
+  "gguf.backend_options_reload_confirm": "Changing load parameters will reload {models} loaded models (active requests: {active}). Continue?",
   "gguf.config_load_failed": "Failed to load backend options",
   "gguf.config_check_cppworker": "Check: docker ps (is cppworker running?), CppWorker endpoint reachable via balancer proxy.",
   "gguf.flash_attn_type": "Flash Attention Type",

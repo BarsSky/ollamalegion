@@ -1905,6 +1905,8 @@ window.I18N_RU = {
   "gguf.backend_options_loaded": "Параметры бэкенда загружены",
   "gguf.backend_options_saved": "Параметры бэкенда сохранены",
   "gguf.backend_options_save_error": "Не удалось сохранить параметры бэкенда",
+  "gguf.backend_options_reload_hint": "Изменение параметров загрузки перезагрузит {models} загруженных моделей (активных запросов: {active}).",
+  "gguf.backend_options_reload_confirm": "Изменение параметров загрузки перезагрузит {models} загруженных моделей (активных запросов: {active}). Продолжить?",
   "gguf.config_load_failed": "Не удалось загрузить параметры бэкенда",
   "gguf.config_check_cppworker": "Проверьте: docker ps (cppworker запущен?), CppWorker endpoint доступен через balancer proxy.",
   "gguf.flash_attn_type": "Тип Flash Attention",

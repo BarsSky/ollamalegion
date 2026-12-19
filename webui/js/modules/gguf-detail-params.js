@@ -214,7 +214,6 @@
     function renderModelParamsEditor(modelName, values, opts) {
         values = values || {};
         opts = opts || {};
-        var activeSource = isLoaded;
         var safeName = String(modelName == null ? '' : modelName);
         var idBase = 'ggufMp_' + safeName.replace(/[^A-Za-z0-9_.-]/g, '_');
         var isLoaded = opts.source === 'loaded';

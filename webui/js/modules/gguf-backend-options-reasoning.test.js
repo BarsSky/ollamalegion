@@ -87,7 +87,7 @@ function getEl(id) {
     return elements[id];
 }
 
-const calls = { saveConfig: [], saveDefaults: [] };
+const calls = { saveConfig: [], saveDefaults: [], confirm: [] };
 
 const sandbox = {
     console: console,
@@ -115,6 +115,7 @@ sandbox.Utils = {
     setGpuLayers: function () {},
 };
 sandbox.I18N = { t: function (k, d) { return d || k; } };
+sandbox.confirm = function (msg) { calls.confirm.push(msg); return true; };
 sandbox.GgufApi = {
     requestViaBackend: function (backendId, url, opts) {
         if (url === '/api/v1/cppworker/config/update') {
@@ -147,6 +148,8 @@ const ggufState = {
     _settingsFormHtmlByBackend: {},
     loadingModels: {},
     localModels: [],
+    loadedModels: [{ name: 'gemma-4' }],
+    activeQueries: { 'gemma-4': 2 },
     runtimeModels: {},
     // Настоящий state (gguf-renderer-state.js) всегда содержит loadOptions —
     // loadAndRenderBackendOptions синхронизирует его с конфигом бэкенда.
@@ -229,6 +232,8 @@ const M = sandbox.window.GgufModule;
             JSON.stringify(body));
         assert.strictEqual(body.defaultReasoningBudget, 2048,
             'бюджет размышлений не ушёл в поле загрузки: ' + JSON.stringify(body));
+        assert.strictEqual(calls.confirm.length, 1,
+            'перед PUT со сменой load-affecting полей не было подтверждения');
     });
 
     // Кнопка «сделать приоритетом» пишет значения формы в приоритетный слой.

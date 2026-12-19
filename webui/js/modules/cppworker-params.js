@@ -355,12 +355,6 @@
         }
     }
 
-    const SOURCE_LABEL = {
-        defaultProfile: 'настройки по умолчанию',
-        'cppworker-env': 'env cppworker',
-        none: 'не задано'
-    };
-
     function sourceBadge(src) {
         const map = {
             defaultProfile: ['is-default', I18N.t('settings.load_defaults.source_default', 'настройки по умолчанию')],

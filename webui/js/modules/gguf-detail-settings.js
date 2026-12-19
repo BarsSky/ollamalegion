@@ -268,6 +268,10 @@
             if (elapsedTimer) clearInterval(elapsedTimer);
             clearTimeout(hardTimeout);
             const cfg = (data && data.config) || {};
+            // R931: снимок текущего конфига нужен saveBackendOptions, чтобы
+            // предупредить о reload только когда реально меняются load-affecting поля.
+            state._backendConfigCache = state._backendConfigCache || {};
+            state._backendConfigCache[backend.id] = cfg;
             // R125 (2026-10-16, пункт 3): какие узлы раскладки РЕАЛЬНО отвечают.
             // Отдельный запрос (проверка узлов — сетевой ввод-вывод с таймаутом) и
             // best-effort: без него секция честно скажет «не проверялось», а не
@@ -1196,6 +1200,15 @@
                 (balancerUrl ? ('<div><b>balancer:</b> ' + Utils.escapeHtml(balancerUrl) + '</div>') : '') +
                 (uptime ? ('<div><b>uptime:</b> ' + Utils.escapeHtml(uptime) + '</div>') : '') +
             '</div>' +
+            (function () {
+                const models = (state.loadedModels || []).length;
+                if (!models) return '';
+                const active = activeQueryCountR931();
+                return '<div class="gguf-backend-reload-hint" style="margin-top:8px;color:var(--warning,#d29922);font-size:var(--font-size-xs);">' +
+                    Utils.escapeHtml(_('gguf.backend_options_reload_hint', {
+                        models: String(models), active: String(active)
+                    })) + '</div>';
+            })() +
             '<div class="form-actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">' +
                 '<button class="btn btn-primary" id="ggufBackendOptionsSave">' +
                     '<i class="fas fa-save"></i> ' + Utils.escapeHtml(_('gguf.save_backend_options')) +
@@ -1216,6 +1229,38 @@
             '</div>';
         // R124: плоская форма → компактные раскрываемые секции (см. collapseSections).
         return collapseSections(formHtml);
+    }
+
+    // R931: те же load-affecting поля, что cppworker проверяет в
+    // hasReloadedDefaults (handlers_config.go). Предупреждаем до PUT, а не
+    // показываем toast уже после обрыва активных генераций.
+    const BACKEND_LOAD_AFFECTING_KEYS_R931 = [
+        'defaultCtxSize', 'defaultBatchSize', 'defaultGpuLayers',
+        'defaultFlashAttnType', 'defaultNuma', 'defaultUseMmap',
+        'defaultUseMlock', 'defaultNThreads', 'defaultNParallel',
+        'defaultRmsNormEps', 'autoGpuDistribution', 'tensorSplitStrategy',
+        'defaultMainGpu', 'defaultNoMemoryMap', 'defaultTensorSplit',
+        'defaultSplitMode', 'defaultKvCacheType', 'defaultNoKvOffload',
+        'defaultRopeFreqBase', 'defaultRopeFreqScale',
+        'defaultRopeScalingType', 'defaultRopeScalingFactor',
+        'defaultYarnExtFactor', 'defaultYarnAttnFactor',
+        'defaultYarnBetaFast', 'defaultYarnBetaSlow'
+    ];
+
+    function activeQueryCountR931() {
+        const aq = (state && state.activeQueries) || {};
+        return Object.keys(aq).reduce(function (sum, k) {
+            return sum + (Number(aq[k]) || 0);
+        }, 0);
+    }
+
+    function backendOptionsReloadImpactR931(payload, current) {
+        payload = payload || {};
+        current = current || {};
+        return BACKEND_LOAD_AFFECTING_KEYS_R931.filter(function (key) {
+            if (!Object.prototype.hasOwnProperty.call(payload, key)) return false;
+            return JSON.stringify(payload[key]) !== JSON.stringify(current[key]);
+        });
     }
 
     async function saveBackendOptions() {
@@ -1310,6 +1355,19 @@
         const rpcServerPortEl = document.getElementById('ggufOptRpcServerPort');
         if (rpcServerPortEl) {
             payload.rpcServerPort = parseIntOr(rpcServerPortEl.value, 0);
+        }
+        // R931: предупреждение до PUT, если меняются load-affecting поля и на
+        // узле есть загруженные модели. Снимок конфига сохранён при загрузке формы.
+        const currentCfg = ((state._backendConfigCache || {})[backend.id]) || {};
+        const changedReload = backendOptionsReloadImpactR931(payload, currentCfg);
+        const loadedCount = (state.loadedModels || []).length;
+        if (loadedCount > 0 && changedReload.length > 0 &&
+            typeof window !== 'undefined' && typeof window.confirm === 'function') {
+            const activeCount = activeQueryCountR931();
+            const confirmText = _('gguf.backend_options_reload_confirm', {
+                models: String(loadedCount), active: String(activeCount)
+            });
+            if (!window.confirm(confirmText)) return;
         }
         // === Round 32 #3 (2026-08-10): полное обновление state.loadOptions ===
         // Раньше (до фикса) обновлялся только autoGpuDistribution — остальные поля

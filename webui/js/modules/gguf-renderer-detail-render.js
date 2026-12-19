@@ -1411,6 +1411,7 @@
     var markLoadOptionsCustom = ggufDetailSettings.markLoadOptionsCustom;
     var renderRpcServerState = ggufDetailSettings.renderRpcServerState;
     var paramFact = ggufDetailSettings.paramFact;
+    var diffParam = ggufDetailSettings.diffParam;
     var paramOrigin = ggufDetailSettings.paramOrigin;
     var loadedParamsFor = ggufDetailSettings.loadedParamsFor;
     var formatParamValue = ggufDetailSettings.formatParamValue;
@@ -1511,6 +1512,7 @@
     M.MODEL_PARAM_SPECS = MODEL_PARAM_SPECS;
     M.donorContributionHtml = donorContributionHtml;
     M.paramFact = paramFact;
+    M.diffParam = diffParam;
     M.paramOrigin = paramOrigin;
     M.paramInput = paramInput;
     M.inheritedValueOf = inheritedValueOf;

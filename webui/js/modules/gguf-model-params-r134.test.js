@@ -264,6 +264,52 @@ check('F: значения профиля раскладываются по фо
     assert.ok(String(cells.parallel.innerHTML).indexOf('не задано') !== -1, 'пустой профиль должен быть «не задано»');
 });
 
+check('H: diffParam нормализует -1/-2, flashAttn и contextLength', function () {
+    const specOf = function (field) {
+        return M.MODEL_PARAM_SPECS.filter(function (s) { return s.field === field; })[0];
+    };
+    assert.strictEqual(M.diffParam(specOf('numGpuLayers'), -1, 36), false,
+        '-1 (все слои) не должен считаться расхождением с фактическим числом');
+    assert.strictEqual(M.diffParam(specOf('numGpuLayers'), -2, 36), false,
+        '-2 (авто) не должен считаться расхождением');
+    assert.strictEqual(M.diffParam(specOf('numGpuLayers'), 20, 36), true,
+        'конкретное число слоёв обязано сравниваться с фактом');
+    assert.strictEqual(M.diffParam(specOf('numGpuLayers'), 36, 36), false);
+    assert.strictEqual(M.diffParam(specOf('flashAttn'), true, 1), false);
+    assert.strictEqual(M.diffParam(specOf('flashAttn'), false, true), true);
+    assert.strictEqual(M.diffParam(specOf('flashAttn'), true, -1), false,
+        'flashAttn=-1 (авто) не сравниваем как выключено');
+    assert.strictEqual(M.diffParam(specOf('numa'), true, false), true);
+    assert.strictEqual(M.diffParam(specOf('contextLength'), 65536, 65536), false);
+    assert.strictEqual(M.diffParam(specOf('contextLength'), 32768, 65536), true);
+    assert.strictEqual(
+        M.diffParam(specOf('contextLength'), 65536, 32768, { parallel: 2, contextPerSeq: 32768 }),
+        false,
+        'суммарное окно должно приниматься как context_per_seq × parallel');
+});
+
+check('I: карточка показывает бейдж ≠ и сводку расхождений', function () {
+    const model = {
+        name: 'mismatch.gguf',
+        context_size: 65536,
+        gpu_layers: 20,
+        parallel: 2,
+        context_per_seq: 32768,
+        parameters: {
+            contextLength: { value: 32768, source: 'profile' },
+            gpuLayers: { value: -1, source: 'profile' }
+        }
+    };
+    const html = M.renderModelParamsEditor('mismatch.gguf', {}, { source: 'loaded', model: model, runtime: {} });
+    assert.ok(html.indexOf('gguf-mp-diff-summary') !== -1,
+        'нет сводной строки о расхождениях');
+    assert.ok(html.indexOf('gguf-mp-diff') !== -1, 'нет бейджа расхождения');
+    assert.ok(html.indexOf('≠') !== -1, 'бейдж ≠ не отрисован');
+    // gpuLayers=-1 при фактическом числе слоёв не должен добавлять второй бейдж.
+    assert.strictEqual((html.match(/gguf-mp-diff"/g) || []).length, 1,
+        'должно быть ровно одно расхождение (contextLength), а не два');
+});
+
 check('G: все подписи идут через словарь — сырых ключей i18n в карточке нет', function () {
     const html = M.renderModelParamsEditor('gemma-4-E4B-it-Q4_K_M', {}, { source: 'loaded', model: LOADED_MODEL, runtime: {} });
     const leftovers = (html.match(/gguf\.[a-z_]+/g) || []).filter(function (k) {

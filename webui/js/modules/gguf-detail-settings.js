@@ -640,6 +640,62 @@
         return null;
     }
 
+    // normalizeDiffBool — bool/int из profile, provenance и воркера к одному
+    // виду. Для flashAttn -1 (auto) остаётся отдельным значением.
+    function normalizeDiffBool(v) {
+        if (v === true || v === 1 || v === '1' || v === 'true') return 1;
+        if (v === false || v === 0 || v === '0' || v === 'false') return 0;
+        if (v === -1 || v === '-1') return -1;
+        return null;
+    }
+
+    // diffParam — R926: чистый вердикт «запрошено ≠ факт».
+    //
+    // Правила нормализации:
+    //   * numGpuLayers -1 (все слои) и -2 (авто) — намерение, а не число,
+    //     поэтому с фактическим числом слоёв не сравниваются;
+    //   * flashAttn: true/false ↔ 1/0, -1 = авто (сравнение не выдумываем);
+    //   * contextLength — суммарное окно; при parallel>1 дополнительно
+    //     принимается факт context_per_seq × parallel (если суммарного факта
+    //     в ответе нет);
+    //   * остальные bool/enum/int сравниваются после приведения типа.
+    function diffParam(spec, requested, fact, opts) {
+        if (!spec || requested === null || requested === undefined ||
+            fact === null || fact === undefined || requested === '' || fact === '') {
+            return false;
+        }
+        if (spec.type === 'list') return false;
+        var field = spec.field;
+        if (field === 'numGpuLayers') {
+            var r = Number(requested), f = Number(fact);
+            if (!isFinite(r) || !isFinite(f)) return false;
+            if (r === -1 || r === -2 || f === -1 || f === -2) return false;
+            return r !== f;
+        }
+        if (field === 'flashAttn') {
+            var rf = normalizeDiffBool(requested), ff = normalizeDiffBool(fact);
+            if (rf === null || ff === null || rf === -1 || ff === -1) return false;
+            return rf !== ff;
+        }
+        if (spec.type === 'bool') {
+            var rb = normalizeDiffBool(requested), fb = normalizeDiffBool(fact);
+            if (rb === null || fb === null || rb === -1 || fb === -1) return false;
+            return rb !== fb;
+        }
+        if (spec.type === 'int') {
+            var ri = Number(requested), fi = Number(fact);
+            if (!isFinite(ri) || !isFinite(fi)) return String(requested) !== String(fact);
+            if (field === 'contextLength' && opts && Number(opts.parallel) > 1) {
+                var perSeq = Number(opts.contextPerSeq);
+                if (isFinite(perSeq) && perSeq > 0 && Math.round(perSeq * Number(opts.parallel)) === ri) {
+                    return false;
+                }
+            }
+            return ri !== fi;
+        }
+        return String(requested).trim().toLowerCase() !== String(fact).trim().toLowerCase();
+    }
+
     // paramOrigin — значение и ИСТОЧНИК из происхождения параметров (R119/R134).
     // R658 (2026-11-20): редактор параметров модели вынесен в gguf-detail-params.js
     // (фабрика), чтобы этот модуль тоже держался ниже 1500 строк (§5).
@@ -652,6 +708,7 @@
         MODEL_PARAM_SPECS: MODEL_PARAM_SPECS,
         ADVANCED_VIEW_SPECS: ADVANCED_VIEW_SPECS,
         paramFact: paramFact,
+        diffParam: diffParam,
         collapseSections: collapseSections
     });
     var paramOrigin = ggufDetailParams.paramOrigin;
@@ -1472,6 +1529,7 @@
             markLoadOptionsCustom: markLoadOptionsCustom,
             renderRpcServerState: renderRpcServerState,
             paramFact: paramFact,
+            diffParam: diffParam,
             paramOrigin: paramOrigin,
             loadedParamsFor: loadedParamsFor,
             formatParamValue: formatParamValue,

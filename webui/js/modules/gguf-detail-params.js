@@ -23,6 +23,7 @@
         var MODEL_PARAM_SPECS = ctx.MODEL_PARAM_SPECS;
         var ADVANCED_VIEW_SPECS = ctx.ADVANCED_VIEW_SPECS || [];
         var paramFact = ctx.paramFact;
+        var diffParam = ctx.diffParam || function () { return false; };
         var collapseSections = ctx.collapseSections;
         var showToast = function () {
             var t = ctx.showToast
@@ -223,6 +224,24 @@
         // из GET /api/v1/cppworker/load-defaults (обёртка defaults.effective).
         var defaultsEffective = (opts.defaults && opts.defaults.effective) || null;
 
+        // R926: сверка «запрошено ≠ факт» — только для загруженной модели.
+        var diffOpts = null;
+        if (isLoaded) {
+            var parallelFact = paramFact({ factKeys: ['parallel', 'max_slots', 'maxSlots'] }, model, runtime);
+            var perSeqFact = paramFact({ factKeys: ['context_per_seq', 'contextPerSeq'] }, model, runtime);
+            diffOpts = { parallel: Number(parallelFact) || 0, contextPerSeq: perSeqFact };
+        }
+        var diffCount = 0;
+        if (isLoaded) {
+            MODEL_PARAM_SPECS.filter(function (s) { return !s.advanced; }).forEach(function (spec) {
+                var origin = paramOrigin(spec, model, runtime);
+                var requested = origin && origin.value !== undefined && origin.value !== null ? origin.value : null;
+                if (diffParam(spec, requested, paramFact(spec, model, runtime), diffOpts)) {
+                    diffCount++;
+                }
+            });
+        }
+
         var activeSource = isLoaded;
         var rowsHtml = function (specs, active) {
             return specs.map(function (spec) {
@@ -234,6 +253,18 @@
                     var fact = paramFact(spec, model, runtime);
                     var origin = paramOrigin(spec, model, runtime);
                     var shown = formatParamValue(spec, fact !== null ? fact : (origin ? origin.value : null));
+                    var requested = origin && origin.value !== undefined && origin.value !== null ? origin.value : null;
+                    var diffBadge = '';
+                    if (diffParam(spec, requested, fact, diffOpts)) {
+                        var reqShown = formatParamValue(spec, requested);
+                        var factShown = formatParamValue(spec, fact);
+                        diffBadge = ' <span class="badge badge-warning gguf-mp-diff" title="' +
+                            Utils.escapeHtml(_('gguf.mp_diff_title', {
+                                requested: reqShown === null ? '—' : String(reqShown),
+                                fact: factShown === null ? '—' : String(factShown)
+                            })) + '">' +
+                            Utils.escapeHtml(_('gguf.mp_diff_badge', '≠')) + '</span>';
+                    }
                     // Подписи источников — те же, что в блоке происхождения R119
                     // (PARAM_SOURCE_LABELS): один словарь на страницу, без второй копии.
                     var src = (origin && PARAM_SOURCE_LABELS[origin.source]) || _('gguf.mp_src_unknown', '—');
@@ -241,7 +272,7 @@
                         '<td>' + label + hint + '</td>' +
                         '<td class="gguf-mp-val">' + (shown === null
                             ? '<span class="gguf-mp-none">' + Utils.escapeHtml(_('gguf.mp_unknown', '—')) + '</span>'
-                            : Utils.escapeHtml(shown)) + '</td>' +
+                            : Utils.escapeHtml(shown)) + diffBadge + '</td>' +
                         '<td class="gguf-mp-src">' + Utils.escapeHtml(src) + '</td>' +
                     '</tr>';
                 }
@@ -300,6 +331,10 @@
         var activeHint = isLoaded
             ? _('gguf.mp_active_hint_loaded', 'Что реально действует у загруженной модели и кто это поставил.')
             : _('gguf.mp_active_hint_disk', 'Модель не загружена — действующих значений нет. Ниже задайте параметры для следующей загрузки.');
+        var diffSummary = (isLoaded && diffCount > 0)
+            ? '<div class="gguf-mp-diff-summary">' +
+                Utils.escapeHtml(_('gguf.mp_diff_summary', { count: String(diffCount) })) + '</div>'
+            : '';
 
         return '<div class="gguf-mp-editor" data-model="' + Utils.escapeHtml(safeName) + '" data-source="' + (isLoaded ? 'loaded' : 'disk') + '">' +
             '<div class="gguf-mp-block" data-mp-block="active">' +
@@ -310,6 +345,7 @@
                     '<th>' + Utils.escapeHtml(_('gguf.mp_col_value', 'Значение')) + '</th>' +
                     '<th>' + Utils.escapeHtml(_('gguf.mp_col_source', 'Источник')) + '</th>' +
                 '</tr></thead><tbody>' + rowsHtml(mainSpecs, true) + '</tbody></table>' +
+                diffSummary +
             '</div>' +
             advancedViewHtml +
             '<div class="gguf-mp-block" data-mp-block="form">' +

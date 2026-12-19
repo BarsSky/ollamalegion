@@ -44,7 +44,10 @@
 `disabled`. Закрыт **#4**: `numa` из профиля модели теперь проходит через
 `ModelOpRequest`/`llamaCppLoadBodyKeys`/`trackedLoadParams` в тело загрузки
 балансера, через legacy seed и pinned-профильные ветки cppworker, а карточка
-получила строку `numa` с фактом/наследованием.
+получила строку `numa` с фактом/наследованием. Закрыт **#5**: добавлены
+чистая `diffParam(spec, requested, fact)` с нормализацией `-1/-2` для слоёв,
+`flashAttn -1/0/1`, `contextLength` с `context_per_seq × parallel`, бейдж «≠» и
+сводка «расходится N параметров» в таблице действующих значений.
 
 ---
 

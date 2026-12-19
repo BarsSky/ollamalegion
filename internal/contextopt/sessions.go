@@ -76,6 +76,18 @@ type sessionInfoInternal struct {
 	SessionInfo
 	lastTurnID          string
 	compactionsThisTurn int
+
+	// C3: наблюдение за исходной историей клиента между запросами одной
+	// сессии. Хранится только число сообщений, не текст.
+	historySeen    bool
+	lastHistoryLen int
+}
+
+// clientCompactionState — C3: отметка о клиенте, который сам сжимает историю.
+// Поля не сериализуются и не содержат переписку.
+type clientCompactionState struct {
+	at     time.Time
+	reason string
 }
 
 func newSessionID(key string) string {
@@ -202,6 +214,112 @@ func (s *Store) SessionTouch(key, source, model, client string) (SessionInfo, bo
 		entry.info.Client = client
 	}
 	return entry.info.SessionInfo, true
+}
+
+// SessionObserveHistory — C3: отметить число сообщений исходной истории
+// клиента. Возвращает shrunk=true, если история между запросами сократилась
+// при том же ключе сессии (признак самостоятельного сжатия клиентом).
+// Хранится только число; текст не записывается.
+func (s *Store) SessionObserveHistory(key string, messages int) (shrunk, first bool) {
+	if s == nil || strings.TrimSpace(key) == "" || messages <= 0 {
+		return false, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.nowLocked()
+	s.pruneSessionsLocked(now)
+	entry := s.sessionEntryLocked(key, now)
+	if !entry.info.historySeen {
+		entry.info.historySeen = true
+		entry.info.lastHistoryLen = messages
+		return false, true
+	}
+	shrunk = messages < entry.info.lastHistoryLen
+	entry.info.lastHistoryLen = messages
+	return shrunk, false
+}
+
+// NoteClientSelfCompaction — C3: запомнить, что клиент сам сжимает историю.
+// В auto-режиме это отключает оптимизатор для клиента до истечения TTL.
+func (s *Store) NoteClientSelfCompaction(client, reason string) {
+	if s == nil {
+		return
+	}
+	client = strings.ToLower(strings.TrimSpace(client))
+	if client == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.selfCompactionClients == nil {
+		s.selfCompactionClients = make(map[string]clientCompactionState)
+	}
+	s.selfCompactionClients[client] = clientCompactionState{
+		at:     s.nowLocked(),
+		reason: reason,
+	}
+}
+
+// ClientSelfCompaction — C3: активна ли отметка self-compaction для клиента.
+func (s *Store) ClientSelfCompaction(client string) (string, bool) {
+	if s == nil {
+		return "", false
+	}
+	client = strings.ToLower(strings.TrimSpace(client))
+	if client == "" {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.nowLocked()
+	s.pruneSelfCompactionClientsLocked(now)
+	entry, ok := s.selfCompactionClients[client]
+	if !ok {
+		return "", false
+	}
+	return entry.reason, true
+}
+
+func (s *Store) pruneSelfCompactionClientsLocked(now time.Time) {
+	if s == nil || len(s.selfCompactionClients) == 0 {
+		return
+	}
+	ttl := s.cfg.TTLSec
+	if ttl <= 0 {
+		ttl = 1800
+	}
+	cutoff := now.Add(-time.Duration(ttl) * time.Second)
+	for client, entry := range s.selfCompactionClients {
+		if entry.at.Before(cutoff) {
+			delete(s.selfCompactionClients, client)
+		}
+	}
+}
+
+// selfCompactionWarnings — C3: предупреждения для администратора. Текста
+// переписки здесь нет; только имена клиентов и причина.
+func (s *Store) selfCompactionWarnings() []string {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneSelfCompactionClientsLocked(s.nowLocked())
+	if len(s.selfCompactionClients) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(s.selfCompactionClients))
+	for client := range s.selfCompactionClients {
+		names = append(names, client)
+	}
+	sort.Strings(names)
+	out := make([]string, 0, len(names))
+	for _, client := range names {
+		reason := s.selfCompactionClients[client].reason
+		out = append(out, "self-compaction обнаружен у клиента "+client+
+			" ("+reason+"): auto для него отключён до истечения TTL")
+	}
+	return out
 }
 
 // SessionCanCompact — не превышен ли лимит сжатий для текущего хода сессии.

@@ -1,4 +1,4 @@
-//go:build llama_stub
+﻿//go:build llama_stub
 
 package api
 
@@ -34,7 +34,7 @@ func TestC2_DiagContextOptimizerSectionHasNoText(t *testing.T) {
 	}
 	var section map[string]interface{}
 	_ = json.Unmarshal(raw, &section)
-	if section["stage"] != "C2" || section["sessions"] != float64(1) {
+	if section["stage"] != "C3" || section["sessions"] != float64(1) {
 		t.Fatalf("diag section = %s", raw)
 	}
 }
@@ -117,3 +117,4 @@ func TestC2_ContextOptimizerSessionsAPI(t *testing.T) {
 		t.Fatalf("delete all left sessions: %d", store.SessionCount())
 	}
 }
+

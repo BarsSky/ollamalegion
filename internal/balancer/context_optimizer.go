@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"ollama-loadbalancer/internal/contextopt"
 	"ollama-loadbalancer/pkg/logger"
@@ -69,6 +70,53 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 		return body, false
 	}
 
+	// C3: если клиент сам сжимает историю, не спорим с ним. Header и marker
+	// проверяются до расчёта окна/плана; история сравнивается по числу
+	// сообщений в памяти сессии. Состояние сессий и клиентов не создаётся в
+	// shadow, чтобы shadow оставался наблюдательным.
+	if cfg.Mode == contextopt.ModeAuto {
+		if reason, suppressed := store.ClientSelfCompaction(client); suppressed {
+			logger.Get().Debugw("contextopt: client self-compaction already detected; auto disabled",
+				"path", r.URL.Path, "client", client, "reason", reason)
+			return body, false
+		}
+	}
+	history, historyErr := contextopt.InspectHistory(body)
+	selfCompactionReason := ""
+	if contextOptClientCompactionHeader(r) {
+		selfCompactionReason = "header"
+	} else if historyErr == nil && history.ClientCompactionReason != "" {
+		selfCompactionReason = history.ClientCompactionReason
+	}
+	if selfCompactionReason != "" {
+		contextopt.RecordSelfCompactionDetected(selfCompactionReason)
+		if cfg.Mode != contextopt.ModeShadow {
+			store.NoteClientSelfCompaction(client, selfCompactionReason)
+		}
+		logger.Get().Debugw("contextopt: client compacts history; skip",
+			"path", r.URL.Path, "client", client, "reason", selfCompactionReason)
+		return body, false
+	}
+
+	// C3: сессии ведутся раньше плана, чтобы замечать сокращение истории
+	// между ходами. В shadow это отключено (никаких следов).
+	var sessionKey, sessionSource string
+	if cfg.Mode != contextopt.ModeShadow && historyErr == nil {
+		sessionKey, sessionSource = RequestSessionKeyWithSource(r, body)
+		if sessionKey != "" {
+			store.SessionTouch(sessionKey, sessionSource, model, client)
+			shrunk, _ := store.SessionObserveHistory(sessionKey, history.Messages)
+			if shrunk {
+				contextopt.RecordSelfCompactionDetected("history_shrunk")
+				store.NoteClientSelfCompaction(client, "history_shrunk")
+				logger.Get().Debugw("contextopt: client history shrank; skip",
+					"path", r.URL.Path, "client", client,
+					"session", contextopt.SessionPublicID(sessionKey))
+				return body, false
+			}
+		}
+	}
+
 	// Проактивный режим — явный выбор администратора: жёсткий бюджет или
 	// порог ниже 100%. Иначе сохраняем правило «сначала рост окна».
 	proactive := cfg.MaxPromptTokens > 0 || cfg.TriggerPct < 100
@@ -112,9 +160,8 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 		return body, false
 	}
 
-	// C2: сессии и сводка. В shadow-режиме состояние не создаём: shadow не
-	// должен оставлять следов, влияющих на следующий запрос.
-	sessionKey, sessionSource := RequestSessionKeyWithSource(r, body)
+	// C2: сессии и сводка. Ключ сессии и SessionTouch уже сделаны выше (C3),
+	// но только в не-shadow режиме; здесь остаётся лимит сжатий на ход.
 	var turnID string
 	if sessionKey != "" {
 		turnID = contextopt.TurnID(body)
@@ -126,7 +173,6 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 				"limit", cfg.MaxCompactionsPerTurn, "session", contextopt.SessionPublicID(sessionKey))
 			return body, false
 		}
-		store.SessionTouch(sessionKey, sessionSource, model, client)
 	}
 
 	// Готовая сводка применяется только если она влезает в бюджет; иначе
@@ -174,6 +220,21 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 		"marker_added", res.Plan.MarkerAdded, "budget", res.Plan.BudgetTokens,
 		"summary_policy", cfg.Policy, "summary_mode", cfg.Summary)
 	return res.Body, true
+}
+
+// contextOptClientCompactionHeader — C3: клиент явно сообщил, что сжал
+// историю сам. Заголовок не является текстом переписки и не логируется.
+func contextOptClientCompactionHeader(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	v := strings.ToLower(strings.TrimSpace(r.Header.Get("X-Client-Compaction")))
+	switch v {
+	case "", "0", "false", "no", "off":
+		return false
+	default:
+		return true
+	}
 }
 
 // contextOptRequestDoneR915 возвращает контекст только для настоящего

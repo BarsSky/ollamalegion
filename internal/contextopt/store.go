@@ -1,4 +1,4 @@
-package contextopt
+﻿package contextopt
 
 import (
 	"encoding/json"
@@ -56,6 +56,10 @@ type Store struct {
 	// sessions — только память процесса, без записи на диск. TTL/LRU
 	// применяются при каждом обращении; см. sessions.go.
 	sessions map[string]*sessionEntry
+
+	// C3: клиенты, которые сами сжимают историю. В auto для них оптимизатор
+	// молчит; запись живёт в памяти и истекает по TTLSec.
+	selfCompactionClients map[string]clientCompactionState
 
 	// saveHook для тестов (атомарная запись) не нужен; path="" уже отключает
 	// персист.
@@ -139,7 +143,7 @@ func (s *Store) Snapshot() Snapshot {
 			Config:    def,
 			Defaults:  def,
 			Mode:      def.Mode,
-			Stage:     "C2",
+			Stage:     "C3",
 			Warnings:  def.Warnings(),
 			Audit:     []AuditEntry{},
 			Persisted: false,
@@ -152,18 +156,20 @@ func (s *Store) Snapshot() Snapshot {
 	audit := append([]AuditEntry(nil), s.audit...)
 	path := s.path
 	s.mu.RUnlock()
-	return Snapshot{
+	snap := Snapshot{
 		Config:    cfg,
 		Defaults:  s.defaults.Clone(),
 		Mode:      cfg.Mode,
 		Active:    cfg.Mode != ModeOff,
-		Stage:     "C2",
+		Stage:     "C3",
 		Warnings:  cfg.Warnings(),
 		Audit:     audit,
 		Persisted: strings.TrimSpace(path) != "",
 		Sessions:  s.SessionCount(),
 		Runtime:   RuntimeSnapshot(),
 	}
+	snap.Warnings = append(snap.Warnings, s.selfCompactionWarnings()...)
+	return snap
 }
 
 // Update применяет полную конфигурацию, валидирует её, сохраняет и пишет
@@ -221,6 +227,7 @@ func (s *Store) Reset(actor string) (Snapshot, error) {
 		Action:  "reset",
 		Changes: ChangesTo(old, s.defaults),
 	})
+	s.selfCompactionClients = nil
 	s.mu.Unlock()
 	logger.Get().Infow("contextopt: config reset", "actor", auditActor(actor))
 	return s.Snapshot(), nil
@@ -288,3 +295,4 @@ func (s *Store) persistLocked() error {
 	}
 	return os.Rename(tmp, s.path)
 }
+

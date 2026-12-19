@@ -1,12 +1,13 @@
 # Context optimizer (R914): setup and management
 
-**Status:** C2 — deterministic `trim`, `hybrid` with async summaries, a dedicated
-executor with fallback to `same_backend`, `keepRelevancePct`, TTL/LRU sessions and
-`maxCompactionsPerTurn` are implemented; an admin-only dry-run preview is added.
-The WebUI shows settings, the session list, runtime statistics and help; summary
-text is not written to the API, logs or disk. The summary runs in the background
-and is applied from the next request; until it is ready, deterministic trimming
-is used.
+**Status:** C3 — deterministic `trim` with relevance-scored victim selection,
+`hybrid` with async summaries, a dedicated executor with fallback to
+`same_backend`, `keepRelevancePct`, TTL/LRU sessions, `maxCompactionsPerTurn` and
+self-compaction detection are implemented; an admin-only dry-run preview is
+added. The WebUI shows settings, the session list, runtime statistics and help;
+summary text is not written to the API, logs or disk. The summary runs in the
+background and is applied from the next request; until it is ready,
+deterministic trimming is used.
 
 **Why.** Agent sessions grow to tens of thousands of tokens. On the second stand,
 `Qwen3.8-27B` with a 131072 window and Cline with a 96k client window was sending
@@ -113,10 +114,12 @@ Non-blocking warnings are shown for `keepRelevancePct > 90`, empty allowlist wit
   `summaryFallbacks`/`lastSummaryFallback`. The internal call goes directly to
   cppworker, bypassing self-proxy, guard and the retry tracker; it never recurses
   into the optimizer.
-- **Sessions.** Created on compaction, in memory only, bounded by TTL/LRU; after
-  a restart no context remains. The public id is a short key hash. The WebUI/API
-  list shows metadata and summary state (`none/pending/ready/failed`), never the
-  summary text. An administrator can close one session or all.
+- **Sessions.** In `auto`/`on` a session is created/updated on every request —
+  C3 needs this to compare message counts between turns; `shadow` creates no
+  sessions. They live in memory only, bounded by TTL/LRU; after a restart no
+  context remains. The public id is a short key hash. The WebUI/API list shows
+  metadata and summary state (`none/pending/ready/failed`), never the summary
+  text. An administrator can close one session or all.
 - **`maxCompactionsPerTurn`.** Limits the number of applied compactions for one
   turn (fingerprint of the last user message). A new turn resets the counter;
   0 means no separate limit.
@@ -157,6 +160,37 @@ and what the body would look like.
 Preview changes no config, sessions, audit or runtime counters. Without
 `sessionId`, `summary.state` is `none` / `not_needed` / `disabled`, and
 `wouldSchedule` shows whether a summary would be requested on a live request.
+
+## Relevance and self-compaction (C3)
+
+- **Victim selection.** Before dropping, indivisible units are sorted by score:
+  freshness + overlap with the latest question (words and character 4-grams,
+  stopwords ignored) + role − size. Units with the lowest score are dropped
+  first. System, the new question, the last two user turns and whole tool groups
+  are protected; ties drop the older unit, so the plan is deterministic and
+  idempotent. No message text enters the plan or logs.
+- **Client-side compaction.** The optimizer yields when any signal fires:
+  `X-Client-Compaction` header (any value except `0/false/no/off`); a
+  system/assistant message whose trimmed start begins with `summary`,
+  `compressed`, `compression`, `compacted` or `сводка`; or a smaller message
+  count between requests in the same session key. The balancer's own marker
+  `[context compacted by balancer ...]` and summary header
+  `[сжато балансером ...]` are not treated as client compaction.
+- **Reaction.** Runtime `selfCompactionDetected` grows and `lastSkipReason`
+  becomes `header|marker|history_shrunk`. In `auto` the client is remembered
+  until `TTL` expires; later requests from that client are not processed, and
+  `GET /api/v1/context-optimizer` shows a warning with the client name. In `on`
+  the current request is skipped and the global mark is also visible in
+  warnings. In `shadow` the header/marker is recorded, but no session/client
+  mark is created. `history_shrunk` compares the original client history's
+  message count, not the body after trim.
+- **Preview.** If the body contains a client marker, the response carries
+  `skipReason`/a warning and `wouldApply=false`: the live optimizer would yield.
+- **C4 hardening.** Tests cover the concurrent `maxSessions` bound, TTL cleanup,
+  sessions and self-compaction marks not surviving a restart, the sticky session
+  key across backends and separation of distinct session ids. There is still no
+  persistence: with several balancers each process keeps independent sessions and
+  summaries.
 
 ## Reference profiles
 
@@ -215,6 +249,11 @@ node webui/tests/context-optimizer-r914.test.js
 - Sessions and TTL/LRU live only in process memory; TTL is checked on access (no
   background timer), and a restart clears everything. Summaries are never written
   to disk or included in logs/API.
+- History-shrink self-compaction is tracked only in `auto`/`on`: `shadow` must
+  not create state. Marker detection is a start-of-message heuristic; a client
+  without a stable session key may not be recognized. The `auto` disable mark
+  lasts until TTL (or config reset/restart); there is no separate "clear block"
+  button yet, and the warning with the client name is visible in settings.
 - The preview does not generate a new summary and calls no model: it shows only
   the plan and an already cached summary of the selected session. The
   `context_optimizer` section in `/api/v1/diag/summary` is present (without chat

@@ -273,6 +273,7 @@
             p('contextopt.help.management', 'Настройки применяются без рестарта и сохраняются в context-optimizer.json рядом с state.json; изменения делает только администратор, в аудит пишутся поля и значения без текста переписки. Состояние сессий живёт только в памяти и ограничено TTL/LRU.') +
             p('contextopt.help.summary', 'Сводка работает только при policy=hybrid и summary=async: dropped-сообщения уходят в фоновый вызов модели, а готовый текст применяется со следующего запроса (пока его нет — действует детерминированный trim). keepRelevancePct задаёт бюджет сводки и глубину trim. Текст сводки не пишется в лог, API и на диск.') +
             p('contextopt.help.preview', 'Dry-run «Предпросмотр» доступен только администратору: вставьте JSON chat-запроса, при желании выберите сессию для кешированной сводки и нажмите кнопку. Он использует текущие значения формы, ничего не сохраняет, не меняет live-сессии и не вызывает модель; wouldApply показывает, применилось бы это в текущем режиме.') +
+            p('contextopt.help.c3', 'C3: при выборе жертв trim учитываются свежесть, пересечение с последним вопросом (слова и 4-граммы), роль и размер; system, последние два хода и tool-группы защищены. Если клиент сам сжимает историю (заголовок X-Client-Compaction, маркер в начале сообщения или сокращение истории в той же сессии), оптимизатор уступает, а auto для этого клиента отключается до истечения TTL.') +
             p('contextopt.help.sessions', 'Сессии живут только в памяти процесса; TTL и LRU удаляют их автоматически. Список ниже показывает метаданные, но не текст сводки; администратор может закрыть одну сессию или все. maxCompactionsPerTurn ограничивает число сжатий для одного хода (по последнему user-сообщению).') +
             p('contextopt.help.limits', 'Сводка — потеря сжатия: она не обратима. Сначала проверяйте trim/shadow. 100% keepRelevance запрещено, больше 90 — почти без сжатия. При off никакие параметры не действуют.') +
             '</div></details>';
@@ -294,7 +295,7 @@
     function runtimeHtml(snap) {
         var rt = snap && snap.runtime;
         if (!rt || (!rt.calls && !rt.changed && !rt.summaryCalls && !rt.summaryApplied &&
-            !rt.summaryFallbacks && !rt.compactionLimitHits)) return '';
+            !rt.summaryFallbacks && !rt.compactionLimitHits && !rt.selfCompactionDetected)) return '';
         function badge(labelKey, fallback, value) {
             return '<span class="badge badge-secondary">' + esc(t(labelKey, fallback)) + ': ' +
                 esc(value === undefined || value === null ? 0 : value) + '</span>';
@@ -309,6 +310,13 @@
         }
         if (rt.compactionLimitHits) {
             extra += badge('contextopt.runtime.limit_hits', 'лимит сжатий', rt.compactionLimitHits);
+        }
+        if (rt.selfCompactionDetected) {
+            extra += badge('contextopt.runtime.self_compaction', 'self-compaction', rt.selfCompactionDetected);
+        }
+        if (rt.lastSkipReason) {
+            extra += '<span class="badge badge-secondary">' +
+                esc(t('contextopt.runtime.last_skip', 'последний skip')) + ': ' + esc(rt.lastSkipReason) + '</span>';
         }
         return '<div class="contextopt-runtime" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px">' +
             '<span style="font-weight:600">' + esc(t('contextopt.runtime.title', 'Статистика')) + ':</span>' +
@@ -513,6 +521,9 @@
         } else if (snap && snap.stage === 'C2') {
             notice = '<div class="contextopt-c2-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
                 esc(t('contextopt.c2_notice', 'C2: работают trim/hybrid, async-сводка, dedicated-исполнитель с fallback на same_backend, keepRelevance, TTL/LRU сессий и лимит сжатий. Сводка выполняется только в фоне и не задерживает ответ; для администратора доступен dry-run предпросмотр.')) + '</div>';
+        } else if (snap && snap.stage === 'C3') {
+            notice = '<div class="contextopt-c3-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
+                esc(t('contextopt.c3_notice', 'C3: trim выбирает жертвы по релевантности (слова/4-граммы), свежести, роли и размеру; при self-compaction клиента (заголовок, маркер или сокращение истории) оптимизатор уступает и выключает auto для клиента до TTL. Работают C2-сводка, dedicated/fallback, TTL/LRU, лимит сжатий и dry-run предпросмотр.')) + '</div>';
         }
         var viewerNote = !admin
             ? '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:4px 0 10px">' +

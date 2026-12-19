@@ -54,6 +54,7 @@ type TrimPlan struct {
 	MarkerAdded        bool   `json:"markerAdded"`
 	Changed            bool   `json:"changed"`
 	Exceeded           bool   `json:"exceeded"`
+	SkipReason         string `json:"skipReason,omitempty"`
 }
 
 // TrimResult — новое тело (или исходное) + числа плана.
@@ -180,6 +181,11 @@ func PlanTrim(cfg Config, window int, path string, body []byte) (TrimResult, err
 		return res, err
 	}
 	plan.MessagesBefore = len(msgs)
+	if reason := historyHasClientCompactionMarker(msgs); reason != "" {
+		plan.SkipReason = reason
+		res.Plan = plan
+		return res, nil
+	}
 
 	// 1. Длинные tool-выводы — голова + хвост.
 	changed := false
@@ -218,6 +224,7 @@ func PlanTrim(cfg Config, window int, path string, body []byte) (TrimResult, err
 		tailStart := protectedTailStart(msgs)
 		tailStart = includeOverlappingGroup(msgs, tailStart)
 		units := removableUnits(msgs, tailStart)
+		units = orderRemovableUnits(msgs, units, tailStart)
 		for _, unit := range units {
 			if currentTokens <= plan.TargetTokens {
 				break

@@ -37,6 +37,11 @@ type RuntimeStats struct {
 	LastSummaryError    string `json:"lastSummaryError,omitempty"`
 	LastSummaryFallback string `json:"lastSummaryFallback,omitempty"`
 	CompactionLimitHits int64  `json:"compactionLimitHits"`
+
+	// C3: клиент сам сжал историю (заголовок/маркер/сокращение) — модуль
+	// уступает ему и не применяет свой план.
+	SelfCompactionDetected int64  `json:"selfCompactionDetected"`
+	LastSkipReason         string `json:"lastSkipReason,omitempty"`
 }
 
 var (
@@ -140,6 +145,17 @@ func RecordSummaryCacheHit() {
 func RecordCompactionLimitHit() {
 	runtimeMu.Lock()
 	runtimeStats.CompactionLimitHits++
+	runtimeMu.Unlock()
+}
+
+// RecordSelfCompactionDetected — клиент сам сжимает историю, оптимизатор
+// уступает. reason — короткий код (header|marker|history_shrunk), без текста.
+func RecordSelfCompactionDetected(reason string) {
+	runtimeMu.Lock()
+	runtimeStats.SelfCompactionDetected++
+	if reason != "" {
+		runtimeStats.LastSkipReason = reason
+	}
 	runtimeMu.Unlock()
 }
 

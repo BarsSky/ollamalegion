@@ -1,4 +1,4 @@
-package contextopt
+﻿package contextopt
 
 // preview.go — админский dry-run план: что оставить/выбросить/сжать и что
 // произойдёт со сводкой. Ничего не пишется и не меняется: PlanTrim — чистая
@@ -58,6 +58,7 @@ type PreviewResult struct {
 	WouldApply         bool              `json:"wouldApply"`
 	Warnings           []string          `json:"warnings,omitempty"`
 	Plan               TrimPlan          `json:"plan"`
+	SkipReason         string            `json:"skipReason,omitempty"`
 	ResultBody         json.RawMessage   `json:"resultBody,omitempty"`
 	SummaryBody        json.RawMessage   `json:"summaryBody,omitempty"`
 	AfterSummaryTokens int               `json:"afterSummaryTokens,omitempty"`
@@ -97,7 +98,7 @@ func BuildPreview(store *Store, in PreviewInput) (PreviewResult, error) {
 
 	out := PreviewResult{
 		PreviewOnly:      true,
-		Stage:            "C2",
+		Stage:            "C3",
 		Path:             in.Path,
 		Client:           client,
 		Window:           in.Window,
@@ -106,6 +107,7 @@ func BuildPreview(store *Store, in PreviewInput) (PreviewResult, error) {
 		ClientAllowed:    allowed,
 		WouldApply:       wouldApplyPlan,
 		Plan:             res.Plan,
+		SkipReason:       res.Plan.SkipReason,
 		ResultBody:       append(json.RawMessage(nil), res.Body...),
 		DroppedMessages:  res.DroppedMessages,
 		Summary: PreviewSummary{
@@ -133,6 +135,9 @@ func BuildPreview(store *Store, in PreviewInput) (PreviewResult, error) {
 	}
 	if res.Plan.Exceeded {
 		out.Warnings = append(out.Warnings, "после сжатия бюджет всё ещё превышен")
+	}
+	if res.Plan.SkipReason != "" {
+		out.Warnings = append(out.Warnings, "клиент сам сжимает историю ("+res.Plan.SkipReason+"): live-оптимизатор уступит")
 	}
 
 	// Читаем кеш только если явно указан sessionId; ключ сессии наружу не идёт.
@@ -195,3 +200,4 @@ type previewError string
 func (e previewError) Error() string { return string(e) }
 
 const errWindowNegative previewError = "window must be >= 0"
+

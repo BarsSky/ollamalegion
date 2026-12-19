@@ -1,4 +1,4 @@
-//go:build llama_stub
+﻿//go:build llama_stub
 
 package api
 
@@ -49,7 +49,7 @@ func TestR914_ContextOptimizerGETDefaultsOff(t *testing.T) {
 	if snap.Config.Mode != contextopt.ModeOff || snap.Active {
 		t.Fatalf("default must be off: %+v", snap)
 	}
-	if snap.Stage != "C2" {
+	if snap.Stage != "C3" {
 		t.Fatalf("stage = %q", snap.Stage)
 	}
 	if len(snap.Defaults.ClientsAllow) != 0 {
@@ -208,3 +208,4 @@ func TestR914_ContextOptimizerInvalidAndReset(t *testing.T) {
 		t.Fatalf("reset did not turn off: %+v", snapshot.Config.Config)
 	}
 }
+

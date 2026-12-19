@@ -122,7 +122,7 @@ let snapshot = {
         maxCompactionsPerTurn: 0,
     },
     defaults: { mode: 'off' },
-    mode: 'off', active: false, stage: 'C2', sessions: 1,
+    mode: 'off', active: false, stage: 'C3', sessions: 1,
     warnings: ['mode=auto, но clientsAllow пуст: это предупреждение'],
     audit: [{
         time: '2026-12-19T12:00:00Z', actor: 'skyadmin', action: 'update',
@@ -135,6 +135,7 @@ let snapshot = {
         messagesRemoved: 4, toolOutputsTrimmed: 1,
         summaryCalls: 2, summarySucceeded: 2, summaryFailed: 0,
         summaryApplied: 1, summaryFallbacks: 1, compactionLimitHits: 1,
+        selfCompactionDetected: 2, lastSkipReason: 'header',
     },
     persisted: true,
 };
@@ -231,8 +232,10 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'ut
         assert.ok(html.indexOf('data-co-field="clientsAllow"') !== -1, 'нет поля clientsAllow');
         assert.ok(/value="cline"/.test(html), 'allowlist из GET потерян');
         assert.ok(html.indexOf('contextopt-help') !== -1, 'нет блока справки');
-        assert.ok(html.indexOf('contextopt-c2-notice') !== -1, 'нет пометки этапа C2');
+        assert.ok(html.indexOf('contextopt-c3-notice') !== -1, 'нет пометки этапа C3');
         assert.strictEqual(html.indexOf('contextopt-c1-notice'), -1, 'устаревшая пометка C1 осталась');
+        assert.ok(html.indexOf('self-compaction') !== -1, 'счётчик self-compaction не показан');
+        assert.ok(html.indexOf('последний skip') !== -1, 'последняя причина skip не показана');
         assert.ok(html.indexOf('abcdef0123456789') !== -1, 'список сессий не показан');
         assert.ok(html.indexOf('data-co-action="preview"') !== -1, 'нет кнопки dry-run предпросмотра');
         assert.ok(html.indexOf('id="coPreviewBody"') !== -1, 'нет textarea предпросмотра');

@@ -1,4 +1,4 @@
-package contextopt
+﻿package contextopt
 
 import (
 	"os"
@@ -20,7 +20,7 @@ func TestStoreDefaultsOffInMemory(t *testing.T) {
 	if snap.Persisted {
 		t.Fatal("in-memory store must not report persistence")
 	}
-	if snap.Stage != "C2" {
+	if snap.Stage != "C3" {
 		t.Fatalf("stage = %q", snap.Stage)
 	}
 }
@@ -156,3 +156,4 @@ func TestStoreInvalidFileFallsBackToOff(t *testing.T) {
 		t.Fatalf("fallback defaults invalid: %v", err)
 	}
 }
+

@@ -22,14 +22,20 @@
 
   // R238d: строки auth-плашки/чипа — через общий каталог i18n (раньше были
   // жёстко русскими и при EN-интерфейсе оставались на русском).
-  function tr(key, fallback) {
+  function tr(key, fallback, vars) {
     try {
       if (window.I18N && window.I18N.t) {
-        var v = window.I18N.t(key);
+        var v = window.I18N.t(key, vars);
         if (v && v !== key) { return v; }
       }
     } catch (e) { /* нет i18n — fallback */ }
-    return fallback;
+    var text = String(fallback === undefined || fallback === null ? key : fallback);
+    if (vars && typeof vars === 'object') {
+      text = text.replace(/\{(\w+)\}/g, function (m, name) {
+        return vars[name] !== undefined ? String(vars[name]) : m;
+      });
+    }
+    return text;
   }
 
   // --- R222: аварийный вход по API-токену --------------------------------
@@ -193,7 +199,9 @@
   // unauthenticatedResponse — то же, что вернул бы сервер без сессии, но без
   // запроса: модули получают привычный 401 и не рисуют «пустые» панели.
   function unauthenticatedResponse() {
-    var body = '{"error":"требуется вход (R223: запрос не отправлен без сессии)"}';
+    var body = JSON.stringify({
+      error: tr('auth.error.login_required', 'требуется вход (R223: запрос не отправлен без сессии)')
+    });
     if (typeof Response === 'function') {
       return new Response(body, { status: 401, headers: { 'Content-Type': 'application/json' } });
     }
@@ -403,32 +411,32 @@
       '<form id="authForm" style="width:340px;background:var(--bg-panel,#111827);border:1px solid var(--border,#334155);',
       'border-radius:12px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,0.45);color:var(--text,#e5e7eb);font-size:var(--font-size-base)">',
       '  <div style="font-size:var(--font-size-md);font-weight:600;margin-bottom:4px">',
-      '    <i class="fas fa-lock" aria-hidden="true"></i> Вход в OllamaLegion</div>',
+      '    <i class="fas fa-lock" aria-hidden="true"></i> ' + tr('auth.overlay.title', 'Вход в OllamaLegion') + '</div>',
       '  <div id="authHint" style="font-size:var(--font-size-xs);color:var(--text-secondary,#94a3b8);margin-bottom:14px">',
-      '    Требуются учётные данные администратора.</div>',
-      '  <label style="display:block;font-size:var(--font-size-xs);margin-bottom:4px">Пользователь</label>',
+      '    ' + tr('auth.overlay.hint', 'Требуются учётные данные администратора.') + '</div>',
+      '  <label style="display:block;font-size:var(--font-size-xs);margin-bottom:4px">' + tr('auth.overlay.user', 'Пользователь') + '</label>',
       '  <input id="authName" name="name" autocomplete="username" required',
       '    style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--border,#334155);',
       '    background:transparent;color:inherit;margin-bottom:10px">',
-      '  <label style="display:block;font-size:var(--font-size-xs);margin-bottom:4px">Пароль</label>',
+      '  <label style="display:block;font-size:var(--font-size-xs);margin-bottom:4px">' + tr('auth.overlay.password', 'Пароль') + '</label>',
       '  <input id="authPassword" name="password" type="password" autocomplete="current-password" required',
       '    style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--border,#334155);',
       '    background:transparent;color:inherit;margin-bottom:14px">',
       '  <div id="authError" style="display:none;font-size:var(--font-size-xs);color:#f87171;margin-bottom:10px"></div>',
       '  <button type="submit" id="authSubmit"',
       '    style="width:100%;padding:9px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-weight:600;cursor:pointer">',
-      '    Войти</button>',
+      '    ' + tr('auth.overlay.submit', 'Войти') + '</button>',
       '  <div style="font-size:var(--font-size-xs);color:var(--text-secondary,#94a3b8);margin-top:12px">',
-      '    Потеряли пароль? Задайте LB_ADMIN_USER/LB_ADMIN_PASSWORD и перезапустите балансер.</div>',
+      '    ' + tr('auth.overlay.forgot', 'Потеряли пароль? Задайте LB_ADMIN_USER/LB_ADMIN_PASSWORD и перезапустите балансер.') + '</div>',
       '  <div style="border-top:1px solid var(--border,#334155);margin-top:12px;padding-top:10px">',
       '    <label style="display:block;font-size:var(--font-size-xs);margin-bottom:4px" for="authToken">',
-      '      Аварийный вход по API-токену</label>',
-      '    <input id="authToken" name="token" type="password" autocomplete="off" placeholder="X-API-Token (необязательно)"',
+      '      ' + tr('auth.overlay.token_label', 'Аварийный вход по API-токену') + '</label>',
+      '    <input id="authToken" name="token" type="password" autocomplete="off" placeholder="' + tr('auth.overlay.token_placeholder', 'X-API-Token (необязательно)') + '"',
       '      style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--border,#334155);',
       '      background:transparent;color:inherit;margin-bottom:8px">',
       '    <button type="button" id="authTokenSubmit"',
       '      style="width:100%;padding:7px;border-radius:8px;border:1px solid var(--border,#334155);',
-      '      background:transparent;color:inherit;cursor:pointer;font-size:var(--font-size-xs)">Войти с токеном</button>',
+      '      background:transparent;color:inherit;cursor:pointer;font-size:var(--font-size-xs)">' + tr('auth.overlay.token_submit', 'Войти с токеном') + '</button>',
       '  </div>',
       // R665 (2026-11-21): оверлей входа БОЛЬШЕ НЕ ЛОВУШКА.
       //
@@ -442,7 +450,7 @@
       '  <button type="button" id="authGuestContinue"',
       '    style="width:100%;margin-top:12px;padding:7px;border-radius:8px;border:0;background:transparent;',
       '    color:var(--text-secondary,#94a3b8);cursor:pointer;font-size:var(--font-size-xs);text-decoration:underline">',
-      '    Продолжить без входа (только чтение)</button>',
+      '    ' + tr('auth.overlay.guest_continue', 'Продолжить без входа (только чтение)') + '</button>',
       '</form>'
     ].join('');
     document.body.appendChild(el);
@@ -464,8 +472,8 @@
     var input = document.getElementById('authToken');
     var token = String((input && input.value) || '').trim();
     var btn = document.getElementById('authTokenSubmit');
-    if (!token) { showError('Введите API-токен или войдите по паролю.'); return; }
-    if (btn) { btn.disabled = true; btn.textContent = 'Проверка…'; }
+    if (!token) { showError(tr('auth.error.token_required', 'Введите API-токен или войдите по паролю.')); return; }
+    if (btn) { btn.disabled = true; btn.textContent = tr('auth.error.checking', 'Проверка…'); }
     showError('');
     fetch(url('/api/v1/auth/users'), {
       method: 'GET',
@@ -473,7 +481,8 @@
       headers: { 'X-API-Token': token }
     }).then(function (res) {
       if (res.status !== 200) {
-        throw new Error(res.status === 401 ? 'токен не принят балансером' : ('HTTP ' + res.status));
+        throw new Error(res.status === 401 ? tr('auth.error.token_rejected', 'токен не принят балансером')
+          : ('HTTP ' + res.status));
       }
       writeStoredToken(token);
       publishToken(token);
@@ -484,9 +493,10 @@
     }).catch(function (err) {
       writeStoredToken('');
       publishToken('');
-      showError('Токен не подошёл: ' + (err && err.message ? err.message : err));
+      showError(tr('auth.error.token_failed', 'Токен не подошёл: {error}',
+        { error: err && err.message ? err.message : err }));
     }).finally(function () {
-      if (btn) { btn.disabled = false; btn.textContent = 'Войти с токеном'; }
+      if (btn) { btn.disabled = false; btn.textContent = tr('auth.overlay.token_submit', 'Войти с токеном'); }
     });
   }
 
@@ -502,7 +512,7 @@
     var name = (document.getElementById('authName') || {}).value || '';
     var password = (document.getElementById('authPassword') || {}).value || '';
     var btn = document.getElementById('authSubmit');
-    if (btn) { btn.disabled = true; btn.textContent = 'Вход…'; }
+    if (btn) { btn.disabled = true; btn.textContent = tr('auth.error.signing_in', 'Вход…'); }
     showError('');
     fetchJSON('/api/v1/auth/login', {
       method: 'POST',
@@ -521,11 +531,11 @@
         return;
       }
       var msg = (r.body && (r.body.error || r.body.message)) || ('HTTP ' + r.status);
-      showError('Не удалось войти: ' + msg);
+      showError(tr('auth.error.login_failed', 'Не удалось войти: {error}', { error: msg }));
     }).catch(function (err) {
-      showError('Ошибка сети: ' + (err && err.message ? err.message : err));
+      showError(tr('auth.error.network', 'Ошибка сети: {error}', { error: err && err.message ? err.message : err }));
     }).finally(function () {
-      if (btn) { btn.disabled = false; btn.textContent = 'Войти'; }
+      if (btn) { btn.disabled = false; btn.textContent = tr('auth.overlay.submit', 'Войти'); }
     });
   }
 

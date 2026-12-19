@@ -338,6 +338,24 @@ func (s *Store) SessionSetSummary(key, hash, text string, meta SummaryMeta) bool
 	return true
 }
 
+// SessionSummaryRetryAllowed разрешает повторить упавшую сводку только на
+// новом ходе. Один и тот же ход с тем же выброшенным префиксом не запускает
+// повторный платный вызов; новый ход даёт шанс восстановиться после транзиентной
+// ошибки без рестарта/сброса сессии.
+func (s *Store) SessionSummaryRetryAllowed(key, hash, turnID string) bool {
+	if s == nil || key == "" || hash == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneSessionsLocked(s.nowLocked())
+	entry := s.sessions[key]
+	if entry == nil || entry.info.SummaryState != SummaryFailed || entry.info.SummaryHash != hash {
+		return false
+	}
+	return entry.info.lastTurnID != turnID
+}
+
 // SessionFailSummary фиксирует ошибку кодом (без текста переписки).
 func (s *Store) SessionFailSummary(key, hash, reason string) {
 	if s == nil || key == "" {

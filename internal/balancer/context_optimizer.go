@@ -148,7 +148,9 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 						"tokens_after", afterTokens)
 				}
 			}
-		} else if state != contextopt.SummaryFailed && !store.SessionSummaryPending(sessionKey, hash) {
+		} else if (state != contextopt.SummaryFailed ||
+			store.SessionSummaryRetryAllowed(sessionKey, hash, turnID)) &&
+			!store.SessionSummaryPending(sessionKey, hash) {
 			if p.startContextOptSummary(store, sessionKey, hash, cfg, backendID, model,
 				res.DroppedMessages, res.Plan.MessagesRemoved, res.Plan.ToolOutputsTrimmed,
 				contextOptRequestDoneR915(r)) {

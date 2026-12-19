@@ -142,6 +142,22 @@ func TestSessionsDoNotSurviveRestart(t *testing.T) {
 	}
 }
 
+func TestSessionSummaryRetryOnlyOnNewTurn(t *testing.T) {
+	s := Init("")
+	s.SessionTouch("k", "headers", "m", "Cline")
+	if !s.SessionMarkSummaryPending("k", "h", SummaryMeta{}) {
+		t.Fatal("pending failed")
+	}
+	s.SessionNoteCompaction("k", "turn-1", 100, 80)
+	s.SessionFailSummary("k", "h", "summary_http_500")
+	if !s.SessionSummaryRetryAllowed("k", "h", "turn-2") {
+		t.Fatal("new turn must be allowed to retry a failed summary")
+	}
+	if s.SessionSummaryRetryAllowed("k", "h", "turn-1") {
+		t.Fatal("same turn must not retry a failed summary")
+	}
+}
+
 func TestSessionCompactionsPerTurn(t *testing.T) {
 	s := Init("")
 	s.SessionTouch("conv:abc", "conv-hash", "model", "curl")

@@ -835,9 +835,8 @@
         };
     }
 
-    // R909 follow-up: единая точка для keyed detail shell. Пока перенесены
-    // About и Downloads; остальные панели возвращают null и остаются на
-    // legacy-пути (вместе с form-state/RefreshGuard).
+    // R909 follow-up: единая точка для keyed detail shell; legacy-путь
+    // остаётся fallback-ом без ModernUI.
     function renderDetailModernData() {
         if (!state.selectedBackendId) return null;
         if (state.detailPane === 'about') {

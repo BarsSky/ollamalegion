@@ -146,43 +146,23 @@
         });
     }
 
-    // limitRowKey — ключ строки таблицы лимитов для переноса ввода (R676).
-    function limitRowKey(el) {
-        if (!el || typeof el.getAttribute !== 'function') return '';
-        return (el.getAttribute('data-backend-id') || '') + '|' + (el.getAttribute('data-limit-type') || '');
-    }
-
     /**
-     * replaceRowsPreserving — пересобрать таблицу, не уничтожив ввод оператора.
+     * replaceRowsPreserving — legacy-fallback таблицы лимитов без ModernUI.
      *
-     * ЗАЧЕМ (R676). `tbody.innerHTML = …` уничтожает узлы вместе с набранными
-     * числами. Защита R513 спасала только случай «курсор ещё в таблице»; обычный
-     * сценарий — набрал число, кликнул мимо, пришёл тик — терялся. Порядок
-     * безопасной пересборки: снять значения, которые оператор уже изменил
-     * (SafeForm.collectInputs), нарисовать таблицу и вернуть их обратно
-     * (SafeForm.restoreInputs). Данные (статусы, порты) при этом обновляются
-     * всегда: рендер больше не глушится целиком.
-     *
-     * Без SafeForm (модуль не подключён) — прежнее поведение, чтобы страница
-     * настроек не осталась без таблицы вовсе.
+     * R909 follow-up: страничных заслонов больше нет. Keyed-остров
+     * `ModernUI.backendLimits` владеет строками и сохраняет правки; если его нет
+     * (усечённая сборка/тест), таблица просто перерисовывается.
      */
     function replaceRowsPreserving(tbody, rowsHtml) {
-        var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-        if (!SF || typeof SF.collectInputs !== 'function' || typeof SF.restoreInputs !== 'function') {
-            tbody.innerHTML = rowsHtml;
-            return false;
-        }
-        var pending = SF.collectInputs(tbody, limitRowKey, '.backend-limit-input');
         tbody.innerHTML = rowsHtml;
-        SF.restoreInputs(tbody, pending, limitRowKey, '.backend-limit-input');
-        return true;
+        return false;
     }
 
     function loadBackendLimits() {
         var tbody = document.getElementById('backendLimitsBody');
         if (!tbody) return;
         // R909 stage 3: keyed-остров владеет строками и сохраняет правки
-        // оператора; RefreshGuard остаётся только legacy-fallback'у ниже.
+        // оператора; без ModernUI работает прямой fallback ниже.
         if (window.ModernUI && window.ModernUI.backendLimits &&
             typeof window.ModernUI.backendLimits.setBackends === 'function') {
             if (typeof window.ModernUI.backendLimits.mount === 'function') {
@@ -191,14 +171,7 @@
             window.ModernUI.backendLimits.setBackends(data.backends || []);
             return;
         }
-        // R513: лимиты — это `<input type="number">` в таблице; пересборка
-        // innerHTML уносит набранное значение вместе со строкой. Пока оператор
-        // правит число в этой таблице, её не перерисовываем (R676: после ухода из
-        // поля значение донесёт перенос через SafeForm — см. replaceRowsPreserving).
-        if (window.RefreshGuard && typeof window.RefreshGuard.isEditingIn === 'function' &&
-            window.RefreshGuard.isEditingIn(tbody)) {
-            return;
-        }
+        // R909 follow-up: fallback без ModernUI перерисовывает таблицу напрямую.
         var backends = data.backends || [];
         if (backends.length === 0) {
             tbody.innerHTML = '<tr><td colspan="7" class="loading-cell">' + (window.I18N ? I18N.t('common.loading') : 'Loading...') + '</td></tr>';

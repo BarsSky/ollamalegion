@@ -27,13 +27,14 @@ check('остров и стор AutoTune существуют, строки keye
         'стор не публикует setSnapshot/subscribe');
 });
 
-check('AutoTuneSettings предпочитает ModernUI, legacy fallback и guard сохранены', () => {
+check('AutoTuneSettings предпочитает ModernUI, legacy guard удалён, fallback сохранён', () => {
     const src = read('webui/js/modules/autotune_settings.js');
     assert.ok(src.indexOf('window.ModernUI.autotune') >= 0, 'нет интеграции с ModernUI');
     assert.ok(src.indexOf('window.ModernUI.autotune.setSnapshot(availableModels, currentConfig)') >= 0,
         'снимок не передаётся в остров');
-    assert.ok(src.indexOf('RefreshGuard.isEditingIn(list)') >= 0, 'legacy guard потерян');
+    assert.strictEqual(src.indexOf('RefreshGuard.isEditingIn(list)'), -1, 'legacy guard всё ещё вызывается');
     assert.ok(src.indexOf('swapPerModelList(list, fragment)') >= 0, 'legacy fallback потерян');
+    assert.ok(src.indexOf('autotune.globalDraft') >= 0, 'нет UIState-черновика глобального тумблера');
 });
 
 check('ModernUI экспортирует autotune и монтирует список', () => {

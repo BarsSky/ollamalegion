@@ -1297,11 +1297,8 @@
             if (resp && resp.reload_started && resp.reload_started.length > 0) {
                 showToast('Reloading ' + resp.reload_started.length + ' model(s) with new defaults...', 'info');
             }
-            // R688: сохранение прошло — защита формы снимается ШТАТНО. Без этого
-            // страница осталась бы «грязной» до истечения TTL: авто-обновление
-            // продолжало бы откладывать пересборку панели, хотя сохранять больше
-            // нечего. noteSaved снимает отметку FormDirty и объявляет текущие
-            // значения базовыми.
+            // R909 follow-up: сохранение прошло — черновик текущего backend
+            // очищается, и авто-обновление снова может обновлять форму.
             var G = formState();
             if (G && typeof G.noteSaved === 'function') {
                 G.noteSaved(document.getElementById('ggufDetailContent') ||

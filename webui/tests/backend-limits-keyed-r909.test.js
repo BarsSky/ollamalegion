@@ -27,12 +27,12 @@ check('остров и стор лимитов существуют, строк�
         'стор не публикует setBackends/subscribe');
 });
 
-check('AppModels предпочитает ModernUI, legacy guard и fallback сохранены', () => {
+check('AppModels предпочитает ModernUI, legacy guard удалён, fallback сохранён', () => {
     const src = read('webui/js/modules/app-models.js');
     assert.ok(src.indexOf('window.ModernUI.backendLimits') >= 0, 'нет интеграции с ModernUI');
     assert.ok(src.indexOf('window.ModernUI.backendLimits.setBackends(data.backends || [])') >= 0,
         'бэкенды не передаются в остров');
-    assert.ok(src.indexOf('RefreshGuard.isEditingIn(tbody)') >= 0, 'legacy guard потерян');
+    assert.strictEqual(src.indexOf('RefreshGuard.isEditingIn(tbody)'), -1, 'legacy guard всё ещё вызывается');
     assert.ok(src.indexOf('replaceRowsPreserving(tbody, rowsHtml)') >= 0, 'legacy fallback потерян');
 });
 

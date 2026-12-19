@@ -16,30 +16,22 @@
     const STORAGE_KEY_SECTIONS = 'ollamalegion_settings_sections';
     const SECTIONS_UI_KEY = 'settings.sections';
 
-    // ---- Запись в поля (R676) ----
-    //
-    // ЖИВАЯ ЖАЛОБА. «Постоянное обновление стирает то, что я ввёл в формы».
-    // Здесь записи `radio.checked = true` / `el.value = …` шли напрямую, мимо
-    // защит R512/R662 (они глушили перерисовку, но не запись). Теперь запись идёт
-    // через SafeForm (js/modules/safe-form.js): поле, которое оператор менял,
-    // или поле на странице со свежей несохранённой правкой не трогается.
-    //
-    // opts.force — для синхронизации ВЫБОРА (радио-группа режима/движка), которая
-    // следует за действием оператора: клик по карточке уже переключил радио, и
-    // повторная синхронизация обязана совпасть с ним, иначе подсветка карточки и
-    // выбранное значение разъедутся. Значения серверного конфига пишутся БЕЗ force.
+    // ---- Запись в поля (R909 follow-up) ----
+    // Стабильные поля формы владеют значением через SettingsFormDraftsR909:
+    // поле в фокусе или с черновиком оператора не перетирается, остальные
+    // обновляются сразу. opts.force — явная синхронизация выбора оператора.
     function writeValue(el, value, opts) {
         if (!el) { return false; }
-        var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-        if (SF && typeof SF.setValue === 'function') { return SF.setValue(el, value, opts); }
+        var D = (typeof window !== 'undefined') ? window.SettingsFormDraftsR909 : null;
+        if (D && typeof D.writeValue === 'function') { return D.writeValue(el, value, opts); }
         el.value = value;
         return true;
     }
 
     function writeChecked(el, value, opts) {
         if (!el) { return false; }
-        var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-        if (SF && typeof SF.setChecked === 'function') { return SF.setChecked(el, value, opts); }
+        var D = (typeof window !== 'undefined') ? window.SettingsFormDraftsR909 : null;
+        if (D && typeof D.writeChecked === 'function') { return D.writeChecked(el, value, opts); }
         el.checked = !!value;
         return true;
     }

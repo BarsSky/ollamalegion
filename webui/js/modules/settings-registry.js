@@ -504,44 +504,24 @@
     }
 
     /**
-     * swapPanel — подменить разметку панели, сохранив значения полей (R676).
+     * swapPanel — legacy-fallback без ModernUI (R909 follow-up).
      *
-     * ЗАЧЕМ. `el.innerHTML = renderPanel()` уничтожал узлы вместе с набранными
-     * числами. Черновики (`state.drafts`) спасали только те строки, по которым
-     * успело прийти input-событие; правка, сделанная до привязки обработчиков,
-     * терялась, а заслон R513 («пока ввод внутри панели — не рисуем») означал
-     * «данные встали», пока оператор сидит на странице настроек. Теперь порядок
-     * безопасный: снять значения, которые оператор уже изменил
-     * (SafeForm.collectInputs, ключ — data-hot-input), нарисовать панель заново и
-     * вернуть эти значения в новые поля (SafeForm.restoreInputs).
+     * Keyed-остров владеет строками и полями; черновики оператора хранятся в
+     * `settings.drafts` и сами подставляются в `renderPanel()`. Fallback просто
+     * заменяет разметку, без SafeForm/RefreshGuard.
      */
     function swapPanel(root, html) {
-        var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-        if (!SF || typeof SF.collectInputs !== 'function' || typeof SF.restoreInputs !== 'function') {
-            root.innerHTML = html;
-            return false;
-        }
-        var pending = SF.collectInputs(root, 'data-hot-input');
         root.innerHTML = html;
-        SF.restoreInputs(root, pending, 'data-hot-input');
-        return true;
+        return false;
     }
 
     // render — единственная точка отрисовки: страница не рисует реестр сама.
     function render() {
         var el = state.root || containerEl();
         if (!el) { return false; }
-        // R513 (2026-11-19): в панели есть поля ввода (числа/строки настроек), и
-        // `innerHTML = ...` ниже уничтожал набранное вместе с фокусом — оператор
-        // видел «форма пропала» после тика авто-обновления. Пока ввод идёт
-        // ВНУТРИ панели, перерисовку пропускаем; данные (`state.settings`) при
-        // этом уже обновлены load()-ом, и следующий рендер (после ухода из поля)
-        // покажет свежие effective-значения.
-        // R676 (2026-11-21): после ухода из поля набранное тоже не теряется —
-        // значения переносит swapPanel ниже.
         // R909 stage 3: keyed Preact-остров владеет строками и полями реестра.
-        // Пока он смонтирован, заслон ввода не нужен: поля keyed и переживают
-        // refresh. Без ModernUI остаётся прежний RefreshGuard + swapPanel-fallback.
+        // Без ModernUI остаётся прямой HTML-fallback (черновики `settings.drafts`
+        // подставляются в renderPanel()).
         var MU = (typeof window !== 'undefined' && window.ModernUI && window.ModernUI.settingsRegistry) || null;
         if (MU) {
             state.root = el;
@@ -551,11 +531,6 @@
                 reapplyAccordionHeights();
                 return true;
             }
-        }
-        if (typeof window !== 'undefined' && window.RefreshGuard &&
-            typeof window.RefreshGuard.isEditingIn === 'function' &&
-            window.RefreshGuard.isEditingIn(el)) {
-            return false;
         }
         state.root = el;
         swapPanel(el, renderPanel());

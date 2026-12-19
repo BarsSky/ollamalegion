@@ -348,20 +348,8 @@ const ui = (function () {
         if (targetNav) targetNav.classList.add('active');
 
         currentPage = page;
-        // R666 (2026-11-21): переход по разделам — это осознанный уход со старой
-        // страницы, поэтому защита от перерисовки снимается. Без сброса флаг
-        // «несохранённая правка» пережил бы переход, и первый же рендер страницы
-        // был бы пропущен (пустой раздел на 2 минуты TTL).
-        //
-        // R676 (2026-11-21): снимается защита ТОЛЬКО с покидаемой страницы.
-        // Здесь стоял `clearAll()`, то есть переход на «Бэкенды» стирал свежую
-        // правку на «Настройках» (и на любой другой странице тоже) — защита
-        // снималась с ЧУЖИХ страниц, и вернувшись оператор видел серверные
-        // значения вместо набранных. Возврат на ту же страницу (deep-link,
-        // повторный клик) защиту не снимает вовсе.
-        if (window.FormDirty && typeof window.FormDirty.clear === 'function' && prevPage !== page) {
-            window.FormDirty.clear(prevPage);
-        }
+        // R909 follow-up: страничного FormDirty-заслона больше нет; переход между
+        // разделами не сбрасывает UIState-черновики форм.
         // R513 (2026-11-19): страница попадает в адрес, иначе F5 возвращает не
         // туда (см. syncPageURL и обработчики popstate/hashchange в init).
         syncPageURL(page);
@@ -718,22 +706,18 @@ const ui = (function () {
                 if (preset[k] === undefined) return;
                 var el = document.getElementById(map[k]);
                 if (!el) return;
-                // R676 (2026-11-21): запись в поле — через SafeForm.
-                //
-                // Пресет — ЯВНОЕ действие оператора (он нажал кнопку), поэтому
-                // запись принудительная: иначе защита отклоняла бы её, и кнопка
-                // молча «не срабатывала бы». После записи страница помечается
-                // «есть несохранённая правка», иначе тик авто-обновления вернул бы
-                // серверные значения раньше, чем оператор нажмёт «Сохранить», —
-                // пресет выглядел бы применённым и тут же пропадал.
+                // R909 follow-up: пресет — явное действие оператора; пишем поле и
+                // фиксируем его в UIState-черновике, чтобы автообновление не
+                // вернуло серверное значение до сохранения.
+                var D = (typeof window !== 'undefined') ? window.SettingsFormDraftsR909 : null;
                 if (el.type === 'checkbox') {
-                    SafeForm.setChecked(el, !!preset[k], { force: true });
+                    if (D && typeof D.writeChecked === 'function') D.writeChecked(el, !!preset[k], { force: true });
+                    else el.checked = !!preset[k];
                 } else {
-                    SafeForm.setValue(el, preset[k], { force: true });
+                    if (D && typeof D.writeValue === 'function') D.writeValue(el, preset[k], { force: true });
+                    else el.value = preset[k];
                 }
-                if (window.FormDirty && typeof window.FormDirty.noteEdit === 'function') {
-                    window.FormDirty.noteEdit(el);
-                }
+                if (D && typeof D.noteEdit === 'function') D.noteEdit(el);
             });
             // Visual feedback: подсветить активную кнопку
             document.querySelectorAll('#ggufPresetSpeed, #ggufPresetMemory, #ggufPresetContext, #ggufPresetCpu')
@@ -849,10 +833,8 @@ const ui = (function () {
             // Session B: восстанавливаем последний query из localStorage.
             try {
                 var saved = localStorage.getItem('ollamalegion_models_search');
-                // R676: запись в поле — через SafeForm (force: это инициализация
-                // страницы, а не обновление; база запоминается, чтобы следующая
-                // программная запись не считала строку «правкой оператора»).
-                if (saved) SafeForm.setValue(modelsSearch, saved, { force: true });
+                // R909 follow-up: восстановление поиска — инициализация страницы.
+                if (saved) modelsSearch.value = saved;
             } catch (e) { /* ignore */ }
             modelsSearch.addEventListener('input', Utils.debounce(function(e) {
                 filterModels(e.target.value);
@@ -974,10 +956,8 @@ const ui = (function () {
                     cppPortDetectBtn.disabled = false;
                     cppPortDetectBtn.innerHTML = originalText;
                     if (detected) {
-                        // R676: ответ на явный клик по «Определить» — запись
-                        // принудительная (иначе защита поля отклонила бы её и
-                        // кнопка выглядела бы сломанной), база запоминается.
-                        if (portEl) SafeForm.setValue(portEl, detected, { force: true });
+                        // R909 follow-up: ответ на явный клик по «Определить».
+                        if (portEl) portEl.value = detected;
                         showToast('Обнаружен порт CppWorker: ' + detected, 'success');
                     } else {
                         showToast('CppWorker не найден на портах 18092/18091/18093/18090. Укажите вручную.', 'error');

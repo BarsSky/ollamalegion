@@ -93,15 +93,21 @@ check('UIState: поиск сессий сохраняется и пережив
 });
 
 check('UIState: черновик основной формы настроек сохраняется и сбрасывается', () => {
+    const drafts = read('webui/js/modules/settings-form-drafts.js');
     const settings = read('webui/js/modules/app-settings.js');
-    assert.ok(settings.indexOf("getJSON('settings.formDraft'") > 0, 'черновик не читается');
-    assert.ok(settings.indexOf("setJSON('settings.formDraft'") > 0, 'ввод не сохраняется');
+    assert.ok(drafts.indexOf("settings.formDraft") > 0, 'нет ключа settings.formDraft');
+    assert.ok(drafts.indexOf('setJSON(DRAFT_KEY') > 0, 'ввод не сохраняется');
+    assert.ok(drafts.indexOf("'gpuMaxTemp'") > 0 && drafts.indexOf("'userNewName'") === -1,
+        'в черновик должны попадать только поля saveSettings, без формы пользователей');
     assert.ok(settings.indexOf('restoreSettingsFormDraftOnceR909()') > 0,
         'черновик не восстанавливается после загрузки конфигурации');
     assert.ok(settings.indexOf('clearSettingsFormDraftR909()') > 0,
         'черновик не очищается после сохранения/сброса');
-    assert.ok(settings.indexOf("'gpuMaxTemp'") > 0 && settings.indexOf("'userNewName'") === -1,
-        'в черновик должны попадать только поля saveSettings, без формы пользователей');
+    const index = read('webui/index.html');
+    assert.ok(index.indexOf('settings-form-drafts.js') > 0, 'index не подключает settings-form-drafts.js');
+    assert.strictEqual(index.indexOf('safe-form.js'), -1, 'legacy safe-form.js всё ещё подключён');
+    assert.strictEqual(index.indexOf('form-dirty.js'), -1, 'legacy form-dirty.js всё ещё подключён');
+    assert.strictEqual(index.indexOf('refresh-guard.js'), -1, 'legacy refresh-guard.js всё ещё подключён');
 });
 
 check('UIState: черновик полей GGUF хранится по backend и очищается сохранением', () => {

@@ -31,36 +31,22 @@
 
         let autoSaveTimer = null;
 
-        // ---- ЗАПИСЬ В ПОЛЯ (R676) ----
-        //
-        // ЖИВАЯ ЖАЛОБА. «Постоянное обновление стирает то, что я ввёл в формы».
-        // Здесь были десятки прямых `el.value = …` / `el.checked = …`, которые
-        // заливали серверные значения независимо от защит R512/R662: защиты
-        // глушили ПЕРЕРИСОВКУ страницы, а запись шла мимо них. Замер на стенде:
-        // набрал 9999 → клик мимо → один проход applyServerConfig → 2048 при
-        // FormDirty.isDirtyPage('settings') === true.
-        //
-        // Теперь единственная точка записи — SafeForm (js/modules/safe-form.js):
-        // он пропускает запись только если поле не в фокусе, его значение не
-        // менял оператор и на странице нет свежей несохранённой правки. Поле с
-        // введённым значением не трогается, но рендер продолжается — остальные
-        // поля, бейджи и таблицы обновляются как обычно.
-        //
-        // Fallback на прямую запись оставлен осознанно и только на случай, когда
-        // модуль вообще не подключён (тогда поведение прежнее, а не «ничего не
-        // применяется»); за подключение отвечает webui/tests/page-contract-r676.test.js.
-        function writeValue(el, value) {
+        // ---- ЗАПИСЬ В ПОЛЯ (R909 follow-up) ----
+        // Стабильные поля формы сами владеют значением и UIState-черновиком
+        // (`SettingsFormDraftsR909`). Серверная запись не трогает поле в фокусе
+        // или с черновиком оператора; остальные поля обновляются сразу.
+        function writeValue(el, value, opts) {
             if (!el) { return false; }
-            var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-            if (SF && typeof SF.setValue === 'function') { return SF.setValue(el, value); }
+            var D = (typeof window !== 'undefined') ? window.SettingsFormDraftsR909 : null;
+            if (D && typeof D.writeValue === 'function') { return D.writeValue(el, value, opts); }
             el.value = value;
             return true;
         }
 
-        function writeChecked(el, value) {
+        function writeChecked(el, value, opts) {
             if (!el) { return false; }
-            var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-            if (SF && typeof SF.setChecked === 'function') { return SF.setChecked(el, value); }
+            var D = (typeof window !== 'undefined') ? window.SettingsFormDraftsR909 : null;
+            if (D && typeof D.writeChecked === 'function') { return D.writeChecked(el, value, opts); }
             el.checked = !!value;
             return true;
         }
@@ -85,101 +71,23 @@
     // нельзя применять поверх уже показанных данных.
     var lastClusterSnapshotRevisionR909 = 0;
 
-    // R909 stage 3/4: черновики основной формы настроек. Сохраняем только поля,
-    // которые реально читает saveSettings (не пароли, не таблицу лимитов
-    // бэкендов и не редакторы других страниц). При F5 значения возвращаются
-    // поверх серверных как «правка оператора», поэтому SafeForm/FormDirty не
-    // дают автообновлению их перетереть; успешное сохранение/сброс очищает.
-    var SETTINGS_DRAFT_IDS = [
-        'useEnhancedScoring', 'modelAffinity', 'sessionStickiness', 'predictionFiltering',
-        'gpuMaxUsage', 'vramMaxUsage', 'cpuMaxUsage', 'ramMaxUsage', 'minFreeDisk', 'gpuMaxTemp',
-        'modelReplicationMinInstances', 'modelReplicationMaxInstances', 'modelReplicationIdleUnload',
-        'rpcCoordinatorURL', 'rpcCoordinatorWorkerPort', 'rpcCoordinatorProtocol',
-        'virtualModelsCoordMode', 'distInferenceGrpcPort',
-        'gpuLayers', 'ctxSize', 'batchSize', 'flashAttnType', 'nThreads',
-        'flashAttn', 'numa', 'useMmap', 'useMlock', 'gpuStrategy', 'tensorSplit',
-        'splitMode', 'mainGpu', 'rpcBackend', 'autoGpuDistribution', 'noMemoryMap',
-        'kvCacheType', 'noKvOffload', 'ropeFreqBase', 'ropeFreqScale', 'ropeScalingType',
-        'ropeScalingFactor', 'yarnExtFactor', 'yarnAttnFactor', 'yarnBetaFast', 'yarnBetaSlow',
-        'rmsNormEps', 'idleUnloadMinutes', 'enableMetrics', 'metricsRetention',
-        'enableReasoning', 'reasoningBudget'
-    ];
+    // R909 follow-up: черновики основной формы живут в
+    // `settings-form-drafts.js` (UIState `settings.formDraft`). Здесь остались
+    // только точки жизненного цикла: восстановить один раз после загрузки и
+    // очистить после сохранения/сброса.
     var settingsDraftRestoredR909 = false;
-    var settingsDraftEventsBoundR909 = false;
-
-    function settingsDraftValueR909(el) {
-        if (!el) return '';
-        if (el.type === 'checkbox' || el.type === 'radio') return el.checked === true;
-        return String(el.value === undefined || el.value === null ? '' : el.value);
-    }
-
-    function readSettingsFormDraftR909() {
-        try {
-            if (window.UIState && typeof window.UIState.getJSON === 'function') {
-                var d = window.UIState.getJSON('settings.formDraft', null);
-                if (d && typeof d === 'object' && !Array.isArray(d)) return d;
-            }
-        } catch (e) { /* UI-состояние не критично */ }
-        return null;
-    }
 
     function clearSettingsFormDraftR909() {
-        try {
-            if (window.UIState && typeof window.UIState.remove === 'function') {
-                window.UIState.remove('settings.formDraft');
-            }
-        } catch (e) { /* UI-состояние не критично */ }
-    }
-
-    function onSettingsDraftEventR909(event) {
-        var el = event && event.target;
-        if (!el || !el.id || SETTINGS_DRAFT_IDS.indexOf(el.id) === -1) return;
-        var draft = readSettingsFormDraftR909() || {};
-        draft[el.id] = settingsDraftValueR909(el);
-        try {
-            if (window.UIState && typeof window.UIState.setJSON === 'function') {
-                window.UIState.setJSON('settings.formDraft', draft);
-            }
-        } catch (e) { /* UI-состояние не критично */ }
-    }
-
-    function bindSettingsDraftEventsR909() {
-        if (settingsDraftEventsBoundR909 || typeof document === 'undefined') return;
-        settingsDraftEventsBoundR909 = true;
-        document.addEventListener('input', onSettingsDraftEventR909, true);
-        document.addEventListener('change', onSettingsDraftEventR909, true);
+        var D = (typeof window !== 'undefined') ? window.SettingsFormDraftsR909 : null;
+        if (D && typeof D.clearDraft === 'function') D.clearDraft();
     }
 
     function restoreSettingsFormDraftOnceR909() {
         if (settingsDraftRestoredR909) return;
         settingsDraftRestoredR909 = true;
-        bindSettingsDraftEventsR909();
-        var draft = readSettingsFormDraftR909();
-        if (!draft) return;
-        Object.keys(draft).forEach(function (id) {
-            if (SETTINGS_DRAFT_IDS.indexOf(id) === -1) return;
-            var el = document.getElementById(id);
-            if (!el) return;
-            var serverValue = settingsDraftValueR909(el);
-            var draftValue = draft[id];
-            if (String(serverValue) === String(draftValue)) return;
-            // База остаётся серверной: SafeForm будет считать поле изменённым
-            // оператором и не даст автообновлению перетереть черновик.
-            if (window.SafeForm && typeof window.SafeForm.markBase === 'function') {
-                window.SafeForm.markBase(el, serverValue);
-            }
-            if (el.type === 'checkbox' || el.type === 'radio') {
-                el.checked = draftValue === true;
-            } else {
-                el.value = String(draftValue);
-            }
-            if (window.FormDirty && typeof window.FormDirty.noteEdit === 'function') {
-                window.FormDirty.noteEdit(el);
-            }
-        });
+        var D = (typeof window !== 'undefined') ? window.SettingsFormDraftsR909 : null;
+        if (D && typeof D.restoreDraft === 'function') D.restoreDraft();
     }
-
-    bindSettingsDraftEventsR909();
 
     function i18nT(key, vars, fallback) {
         var out = fallback || key;
@@ -767,38 +675,10 @@
         // ЗАЩИТА: не перезаписываем UI если wizard активен
         if (document.getElementById('firstRunCard')) return;
 
-        // R513 (2026-11-19): НЕ ПЕРЕТИРАТЬ ФОРМУ, КОГДА В НЕЙ РАБОТАЮТ.
-        //
-        // Живая жалоба оператора: «обновление держит новую информацию, но не даёт
-        // нормально взаимодействовать с формами — постоянно их скрывая».
-        // R512 закрыл только таймер и только фокус (тик не запускался, пока
-        // курсор в поле), но оставались три обходных пути: кнопка «Обновить» в
-        // шапке, клик по индикатору свежести (DataRefresh → App.refreshCurrentPage)
-        // и сам refreshPage('settings'), который на каждом тике заново заливал
-        // ~40 полей из ответа сервера. Здесь — последний рубеж: пока оператор
-        // вводит хоть что-то в формы страницы «Настройки», серверные значения в
-        // НИХ не заливаются вовсе. Через один тик после ухода из поля (5 с) форма
-        // догоняет сервер; ручной «Обновить» не блокируется — он просто не
-        // трогает то, что оператор набирает.
-        //
-        // Почему страница целиком, а не «поле в поле»: заливка идёт десятками
-        // пар «getElementById → value=» по всей функции, и пропуск только
-        // активного элемента не спасает от соседнего эффекта — `syncModeFromServer`
-        // ниже прячет целые группы полей варианта (settings-ui.js:186-221),
-        // из-за чего форма и выглядит «исчезнувшей».
-        if (window.RefreshGuard && typeof window.RefreshGuard.editingInId === 'function' &&
-            window.RefreshGuard.editingInId('settings-page')) {
-            return;
-        }
-        // R676 (2026-11-21): ЗАСЛОН ВЫШЕ ОСТАЛСЯ, НО ОН БОЛЬШЕ НЕ ЕДИНСТВЕННЫЙ.
-        //
-        // Он нужен ровно для того, о чём написано в его комментарии: остановить
-        // побочные эффекты заливки ЦЕЛИКОМ, пока оператор печатает (скрытие групп
-        // полей режима, пересчёт аккордеонов). Значения полей теперь защищает
-        // SafeForm ПО КАЖДОМУ ПОЛЮ (writeValue/writeChecked ниже): если поле
-        // менял оператор или на странице есть свежая несохранённая правка —
-        // значение не заливается, а остальное обновляется. Именно этого не
-        // хватало: после ухода из поля (фокус ушёл) тик перезаливал форму.
+        // R909 follow-up: страничного focus-заслона больше нет. Каждое поле
+        // защищено своим владельцем (SettingsFormDraftsR909): запись в поле в
+        // фокусе или с черновиком оператора пропускается, остальные поля и
+        // данные страницы обновляются в том же проходе.
 
         writeChecked(document.getElementById('modelAffinity'), serverConfig.modelAffinity !== false);
         writeChecked(document.getElementById('sessionStickiness'), serverConfig.sessionStickiness !== false);
@@ -898,7 +778,7 @@
         // llama.cpp / GGUF Settings
         var llamaCpp = serverConfig.llamaCpp || {};
         // Хелпер для безопасной установки value (поддерживает "0" как валидное значение).
-        // R676: обе записи идут через writeValue/writeChecked (SafeForm) — см. шапку.
+        // Обе записи идут через writeValue/writeChecked (SettingsFormDraftsR909).
         var setVal = function (id, val, fallback) {
             var el = document.getElementById(id);
             if (!el) return;
@@ -1035,9 +915,8 @@
 
     function applyLocalConfig(config) {
         if (!config) return;
-        // R676: заливка локального конфига — та же опасная запись, что и
-        // серверная (это fallback, когда сервер недоступен). Идёт через SafeForm:
-        // набранное оператором не затирается, остальное применяется.
+        // Локальный конфиг — fallback, когда сервер недоступен; запись идёт через
+        // writeValue/writeChecked: набранное оператором не затирается.
         writeChecked(document.getElementById('modelAffinity'), config.modelAffinity !== false);
         writeChecked(document.getElementById('sessionStickiness'), config.sessionStickiness !== false);
         writeChecked(document.getElementById('predictionFiltering'), config.predictionFiltering !== false);

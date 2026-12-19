@@ -229,9 +229,8 @@
 
     // R909 stage 5: legacy-страницы backends/models получают обновление по
     // WebSocket-событию, не дожидаясь 5-секундного таймера. Логи уже идут
-    // потоком addLog/addProxyLog и сюда не относятся. refreshPage сам уважает
-    // фокус/FormDirty-защиту и ModernUI.ownsPage; keyed-острова сохраняют
-    // открытые строки/поиск.
+    // потоком addLog/addProxyLog и сюда не относятся. refreshPage уважает
+    // ModernUI.ownsPage; keyed-острова сохраняют открытые строки/поиск.
     function scheduleLegacyPageRefresh(page) {
         if (page !== 'backends' && page !== 'models') return;
         const ctx = App.context;

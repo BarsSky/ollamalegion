@@ -386,9 +386,6 @@ global.GgufModule = {
 // грузится ДО потребителей: без него hydration редактора не находит профиль по
 // имени файла, и блок «параметры модели» показывает «не задано».
 require(path.join(SRC, 'js', 'modules', 'gguf-renderer-helpers.js'));
-require(path.join(SRC, 'js', 'modules', 'refresh-guard.js'));
-require(path.join(SRC, 'js', 'modules', 'form-dirty.js'));
-const SafeForm = require(path.join(SRC, 'js', 'modules', 'safe-form.js'));
 const cacheFile = path.join(SRC, 'js', 'modules', 'gguf-async-cache.js');
 const cacheModuleExists = fs.existsSync(cacheFile);
 const Cache = cacheModuleExists ? require(cacheFile) : null;

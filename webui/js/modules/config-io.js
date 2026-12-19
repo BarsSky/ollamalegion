@@ -5,26 +5,18 @@
 (function () {
     'use strict';
 
-    // ---- Запись в поля (R676) ----
-    //
-    // Импорт конфига — ЯВНОЕ действие оператора: он выбрал файл и подтвердил
-    // «Применить», поэтому значения записываются принудительно ({force:true}) —
-    // иначе защита полей отклонила бы импорт на странице с несохранённой правкой,
-    // и кнопка «Применить» молча ничего бы не сделала. База при этом всё равно
-    // запоминается (это делает SafeForm), поэтому следующее авто-обновление не
-    // сочтёт импортированные значения «правкой оператора».
+    // ---- Запись в поля (R909 follow-up) ----
+    // Импорт конфига — явное действие оператора: после подтверждения значения
+    // пишутся прямо в стабильные поля, затем autoSaveSettings отправляет их на
+    // сервер. Страничного legacy-заслона больше нет.
     function writeValue(el, value) {
         if (!el) { return false; }
-        var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-        if (SF && typeof SF.setValue === 'function') { return SF.setValue(el, value, { force: true }); }
         el.value = value;
         return true;
     }
 
     function writeChecked(el, value) {
         if (!el) { return false; }
-        var SF = (typeof window !== 'undefined') ? window.SafeForm : null;
-        if (SF && typeof SF.setChecked === 'function') { return SF.setChecked(el, value, { force: true }); }
         el.checked = !!value;
         return true;
     }

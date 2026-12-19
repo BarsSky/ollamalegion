@@ -8,6 +8,34 @@
 
     const CONFIG_ENDPOINT = '/api/v1/admin/autotune/config';
     const AUTOTUNE_LIST_ENDPOINT = '/api/v1/admin/autotune';
+    const GLOBAL_DRAFT_KEY = 'autotune.globalDraft';
+
+    function readGlobalDraft() {
+        try {
+            if (window.UIState && typeof window.UIState.getString === 'function') {
+                var v = window.UIState.getString(GLOBAL_DRAFT_KEY, '');
+                if (v === '1') return true;
+                if (v === '0') return false;
+            }
+        } catch (e) { /* UIState не критичен */ }
+        return null;
+    }
+
+    function writeGlobalDraft(on) {
+        try {
+            if (window.UIState && typeof window.UIState.setString === 'function') {
+                window.UIState.setString(GLOBAL_DRAFT_KEY, on ? '1' : '0');
+            }
+        } catch (e) { /* UIState не критичен */ }
+    }
+
+    function clearGlobalDraft() {
+        try {
+            if (window.UIState && typeof window.UIState.remove === 'function') {
+                window.UIState.remove(GLOBAL_DRAFT_KEY);
+            }
+        } catch (e) { /* UIState не критичен */ }
+    }
 
     let currentConfig = { globalEnabled: true, perModel: {} };
     let availableModels = []; // model names from /api/v1/admin/autotune
@@ -81,6 +109,7 @@
             }
             const data = await r.json();
             showStatus('AutoTune config saved (in-memory; persisted to data/state.json)', 'success');
+            clearGlobalDraft();
             if (window.ModernUI && window.ModernUI.autotune &&
                 typeof window.ModernUI.autotune.resetDrafts === 'function') {
                 window.ModernUI.autotune.resetDrafts();
@@ -98,25 +127,9 @@
         el.className = 'autotune-save-status ' + (type || '');
     }
 
-    // === R680 (2026-11-21): ПЕРЕСБОРКА СПИСКА МОДЕЛЕЙ НЕ ТЕРЯЕТ ВЫБОР ОПЕРАТОРА ===
-    //
-    // ЖИВОЙ ДЕФЕКТ. Строка на модель — это `<select>`; список пересобирался одной
-    // строкой `list.innerHTML = html`, то есть каждый раз создавались НОВЫЕ
-    // селекторы. Заслон R513 (RefreshGuard выше) спасал только тот случай, когда
-    // фокус СЕЙЧАС внутри списка: оператор выбрал значение, увёл фокус (или ушёл
-    // тик авто-обновления / нажал «Сохранить» → render()), и пересборка возвращала
-    // селектор к СЕРВЕРНОМУ значению. Следствие: «Сохранить» отправлял не то, что
-    // оператор выбрал, — выбор терялся молча, без единой ошибки в консоли.
-    //
-    // КАК ПРАВИЛЬНО (тот же порядок, что у settings-registry.js:swapPanel, R676):
-    // снять значения, которые оператор уже изменил (SafeForm.collectInputs,
-    // ключ — data-model) → нарисовать новые узлы в DocumentFragment → одним
-    // движением заменить содержимое списка → вернуть значения оператора
-    // (SafeForm.restoreInputs; он же объявляет базой серверное значение у КАЖДОГО
-    // узла, иначе следующая пересборка снова не увидела бы правку).
-    //
-    // Правила SafeForm не ослабляются: запись идёт только через его API
-    // (collectInputs/restoreInputs), прямых `el.value = …` в этом файле нет.
+    // R680 обновлён в R909 follow-up: per-model выбор хранит keyed-остров
+    // (`autotune.draft`), legacy fallback без ModernUI просто перерисовывает
+    // список. Глобальный тумблер хранит черновик `autotune.globalDraft`.
     const PER_MODEL_KEY_ATTR = 'data-model';
 
     /** overrideLabel — подпись рядом с селектором («наследует глобальное»/«явный выбор»). */
@@ -155,8 +168,7 @@
 
         const select = document.createElement('select');
         select.className = 'autotune-per-model-override';
-        // Ключ, по которому SafeForm переносит выбор при пересборке, и по
-        // которому saveConfig() находит модель (cb.dataset.model).
+        // Ключ, по которому saveConfig() находит модель (cb.dataset.model).
         select.setAttribute(PER_MODEL_KEY_ATTR, name);
         // Значения те же, что читает saveConfig(): 'null' — наследовать
         // глобальный тумблер, 'true'/'false' — явный выбор.
@@ -182,32 +194,20 @@
     }
 
     /**
-     * swapPerModelList — подменить содержимое списка, сохранив выбор оператора (R680).
-     *
-     * @param {Element} list контейнер #autotune-per-model-list
-     * @param {DocumentFragment} fragment новые узлы (ещё не в документе)
-     * @returns {boolean} true — выбор оператора перенесён (SafeForm был доступен)
+     * swapPerModelList — legacy-fallback без ModernUI (R909 follow-up).
+     * Keyed-остров держит строки и UIState-черновик `autotune.draft`; fallback
+     * просто заменяет содержимое, без SafeForm/RefreshGuard.
      */
     function swapPerModelList(list, fragment) {
-        const SF = window.SafeForm;
-        if (!SF || typeof SF.collectInputs !== 'function' || typeof SF.restoreInputs !== 'function') {
-            // SafeForm не загружен (урезанная страница/тест) — рисуем как раньше,
-            // переносить выбор нечем. В боевой странице модуль подключён раньше
-            // (index.html: safe-form.js идёт до autotune_settings.js).
-            replaceChildren(list, fragment);
-            return false;
-        }
-        const pending = SF.collectInputs(list, PER_MODEL_KEY_ATTR);
         replaceChildren(list, fragment);
-        SF.restoreInputs(list, pending, PER_MODEL_KEY_ATTR);
-        return true;
+        return false;
     }
 
     function renderPerModelList() {
         const list = document.getElementById('autotune-per-model-list');
         if (!list) return;
         // R909 stage 3: keyed Preact-остров владеет строками и сохраняет выбор
-        // оператора; RefreshGuard нужен только legacy-fallback'у ниже.
+        // оператора; без ModernUI остаётся прямой fallback ниже.
         if (window.ModernUI && window.ModernUI.autotune &&
             typeof window.ModernUI.autotune.setSnapshot === 'function') {
             if (typeof window.ModernUI.autotune.mount === 'function') {
@@ -216,17 +216,8 @@
             window.ModernUI.autotune.setSnapshot(availableModels, currentConfig);
             return;
         }
-        // R513 (2026-11-19): список — это `<select>` на каждую модель; его
-        // пересборка закрывает выпадающий список и сбрасывает выбор, если
-        // оператор как раз выбирает значение. Пока фокус внутри списка —
-        // не перерисовываем (данные перечитает следующий тик после ухода).
-        if (window.RefreshGuard && typeof window.RefreshGuard.isEditingIn === 'function' &&
-            window.RefreshGuard.isEditingIn(list)) {
-            return;
-        }
-        // R680: новые узлы рисуются в DocumentFragment — список не остаётся
-        // пустым между удалением старых узлов и вставкой новых, а выбор
-        // оператора переносится следом (swapPerModelList).
+        // R909 follow-up: без ModernUI список просто перерисовывается; выбор
+        // оператора сохраняет keyed-остров через `autotune.draft`.
         const fragment = document.createDocumentFragment();
         if (availableModels.length === 0) {
             const hint = document.createElement('div');
@@ -245,16 +236,11 @@
         const cfg = await fetchConfig();
         if (cfg) {
             const cb = document.getElementById('autotune-global-enabled');
-            // R676: тумблер «AutoTune включён» — такое же поле формы на странице
-            // «Настройки», как и остальные. Перерисовка (в том числе после
-            // WebSocket-тика) не должна возвращать серверное значение поверх
-            // выбора оператора: запись идёт через SafeForm.
+            // R909 follow-up: тумблер «AutoTune включён» владеет UIState-черновиком
+            // `autotune.globalDraft`; серверное значение не затирает выбор до save.
             if (cb) {
-                if (window.SafeForm && typeof window.SafeForm.setChecked === 'function') {
-                    window.SafeForm.setChecked(cb, cfg.globalEnabled === true);
-                } else {
-                    cb.checked = cfg.globalEnabled;
-                }
+                var draft = readGlobalDraft();
+                cb.checked = draft === null ? cfg.globalEnabled === true : draft;
             }
         }
         availableModels = await fetchAvailableModels();
@@ -271,6 +257,13 @@
         if (saveBtn && !saveBtn.dataset.bound) {
             saveBtn.dataset.bound = '1';
             saveBtn.addEventListener('click', saveConfig);
+        }
+        const globalCb = document.getElementById('autotune-global-enabled');
+        if (globalCb && !globalCb.dataset.globalDraftBound) {
+            globalCb.dataset.globalDraftBound = '1';
+            globalCb.addEventListener('change', function () {
+                writeGlobalDraft(globalCb.checked === true);
+            });
         }
         // Провайдер страницы настроек регистрируется ВНЕ setupHandlers (ниже, при
         // загрузке модуля): setupHandlers зовётся из init, а init — на каждый

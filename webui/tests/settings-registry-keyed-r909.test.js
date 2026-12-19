@@ -33,10 +33,11 @@ check('SettingsRegistry отдаёт разметку и вызывает Modern
     assert.ok(src.indexOf('MU.refresh()') >= 0);
 });
 
-check('legacy swapPanel-fallback сохранён', () => {
+check('legacy swapPanel-fallback сохранён без SafeForm', () => {
     const src = read('webui/js/modules/settings-registry.js');
     assert.ok(src.indexOf('swapPanel(el, renderPanel())') >= 0);
-    assert.ok(src.indexOf('SF.collectInputs') >= 0);
+    assert.strictEqual(src.indexOf('SF.collectInputs'), -1, 'SafeForm всё ещё используется fallback-ом');
+    assert.strictEqual(src.indexOf('RefreshGuard.isEditingIn(el)'), -1, 'RefreshGuard всё ещё используется');
 });
 
 check('ModernUI экспортирует settingsRegistry и монтирует панель', () => {

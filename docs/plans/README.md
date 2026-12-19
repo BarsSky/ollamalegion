@@ -4,9 +4,9 @@ Plans are historical records: they are not part of the bilingual documentation
 gate and remain in their original language. This English page is the entry point;
 the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 
-## Current status (2026-12-19)
+## Current status (2026-12-20)
 
-- **Active local plan:** [R911+ local closeout backlog](2026-12-19-local-closeout-backlog.ru.md).
+- **Local closeout:** [R911+ local closeout backlog](archive/2026-12-19-local-closeout-backlog.ru.md) — ✅ locally closed 2026-12-20; physical PWM/IPMI remains a separate Linux acceptance.
 - **2D studio — format validation (2026-12-19, done):** OpenBone 0.4.21 was verified: a `.obonb` with 8 frames, a `sequence` and an embedded WAV is valid; the `footstep` event and sound fire at 0.5 s (frame 4 at 8 fps); the web player and WebM (onset 0.500 s) confirm sync; sprite sheets and exports work. Limits: CLI 0.4.21 does not read `.obonb`, export defaults to 30 fps, alpha needs `--transparent`, engine packs carry no sound/events. No code or WebUI changes; results are in §11 of the [2D studio plan](2026-12-19-2d-character-studio.ru.md). **Currently in progress in the 2D stream:** the studio prototype has not started.
 - **Parallel model:** [2D character studio: sprites, characters, sound and a format for 2D games](2026-12-19-2d-character-studio.ru.md) — a separate stream: a new WebUI page, image/sprite/frame generation, sound and a single-file character format (OpenBone); `imageworker` is not extended. Status: format validated, recommended for adoption; implementation not started; no overlap with the UniMate engine/API except the WebUI shell/menu.
 - **UniMate model API, docs and viewer:** [plan](2026-12-19-unimate-model-api-and-viewer.ru.md) — publish the external agent API first, then integrate via variant B (the balancer declares and executes the tool); page docs/examples/viewer are a separate front.
@@ -38,10 +38,8 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   its legacy branch and the specials-specific check is skipped there. No
   remote GitHub Actions run was triggered; second-stand deployment is out of
   scope.
-- Still open locally: physical fan `apply/restore` on a Linux host with
-  hwmon/IPMI (hostId and physical acceptance are outside the Windows stand);
-  documentation baseline debt (8 doc-pair and 5 docs-complete entries remain
-  filtered as known debt). R247 is complete within its plan's scope.
+- **Documentation:** the baseline is closed as of 2026-12-20 — `verify-doc-pairs` 0, `verify-docs-complete` 0, `check_docs_claims` 0 (107 pairs, 1413 relative links). Added English pairs for `context-numbers`, `feature-switches`, `debts`, and `operations/trainer`; synced `troubleshooting.md` with RU; split `request-lifecycle` into technical and human-readable (diagram) pairs. `scripts/docs-gate-baseline.json` is now empty.
+- Still open locally: physical fan `apply/restore` on a Linux host with hwmon/IPMI (hostId and physical acceptance are outside the Windows stand). R247 is complete within its plan's scope.
 - Operational validation outside the local scope: `leastconn` live distribution
   measurement on two or three nodes and the enable decision; the implementation
   is complete and `unified` remains the default.
@@ -54,21 +52,21 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   [preparation plan](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md): rebase RPC patch
   `0001`, full build/ctest, add v1.2.0 to the CI matrix, and coordinate an RPC
   donor update (protocol 12).
-- **Plan stack audit (2026-12-19):** 53 root plans before the audit; 32 completed/
-  obsolete plans moved to `archive/`; 1 new plan added; 22 root plans remain with
+- **Plan stack audit (2026-12-20):** 53 root plans before the audit; 33 completed/
+  obsolete plans moved to `archive/`; 1 new plan added; 21 root plans remain with
   open items or future stages. Code/docs links were updated; no unindexed root
   plans remain.
 
-## Plan queue (snapshot 2026-12-19)
+## Plan queue (snapshot 2026-12-20)
 
 The repository root keeps only plans with open items or future stages; completed
 and obsolete plans are archived. Other sessions may update their plan files in
-parallel, so re-read the current file before working on one. The complete 22-item
+parallel, so re-read the current file before working on one. The complete 21-item
 queue, the suggested overall order and the lifecycle rules are in the Russian
 catalog: [README.ru.md](README.ru.md).
 
-- **In progress:** R911+ local closeout, the 2D studio (format validated,
-  prototype not started), and the UniMate model API/viewer (external API first).
+- **In progress:** the 2D studio (format validated, prototype not started) and
+  the UniMate model API/viewer (external API first).
 - **Next major step:** llama.cpp v1.2.0 preparation (no pin change yet).
 - **Waiting for decisions/conditions or an external stand:** placement P2,
   memory-fit, image-generation leftovers, image catalog autoload, two-machine
@@ -84,7 +82,6 @@ catalog: [README.ru.md](README.ru.md).
 |---|---|
 | 2026-12-19 | [2D character studio: sprites, characters, sound and a format for 2D games (proposal)](2026-12-19-2d-character-studio.ru.md) |
 | 2026-12-19 | [UniMate model API, page help and animation viewer](2026-12-19-unimate-model-api-and-viewer.ru.md) |
-| 2026-12-19 | [R911+ local closeout backlog, fan verification and UniMate](2026-12-19-local-closeout-backlog.ru.md) |
 | 2026-12-19 | [llama.cpp v1.2.0 preparation (future plan)](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md) |
 | 2026-12-17 | [Thermal hosts rework](2026-12-17-thermal-hosts-rework.md) |
 | 2026-12-16 | [R906: VRAM-first tiered allocation](2026-12-16-vram-first-tiered-allocation.ru.md) |
@@ -98,4 +95,4 @@ catalog: [README.ru.md](README.ru.md).
   [README.ru.md](README.ru.md).
 - The former "live roadmap" frozen at R82 (2026-09-25):
   [archive/2026-09-25-roadmap-r82.md](archive/2026-09-25-roadmap-r82.md).
-  It is kept as history; the current status is above and in the R911 plan.
+  It is kept as history; the current status is above; the R911 closeout plan is in the archive.

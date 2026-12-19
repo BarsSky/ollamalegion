@@ -19,7 +19,7 @@ OllamaLegion собирает одну или несколько машин с �
 Архитектура коротко: клиент -> балансер (`:18080` Ollama, `:18079` OpenAI) -> выбор бэкенда,
 preflight окна и очередь -> `cppworker` (llama.cpp, `:18092`) или `imageworker` (sd.cpp,
 `:18093`); часть слоёв может уйти на донорный узел по llama.cpp RPC. Подробнее —
-[жизненный цикл запроса](docs/architecture/request-lifecycle.ru.md) и
+[жизненный цикл запроса](docs/architecture/request-lifecycle-guide.ru.md) и
 [балансировка и сессии](docs/architecture/balancing-guide.ru.md).
 
 ## Текущий выпуск
@@ -178,7 +178,7 @@ cppworker, imageworker, mediaworker, trainer, gguf-reexport), а агент ме
 
 | Модуль | Сервис | Страница WebUI | Что делает | Документация |
 | --- | --- | --- | --- | --- |
-| Балансер | `loadbalancer` | все | маршрутизация, очередь допуска, окно контекста, раскладка, API-совместимость (Ollama/OpenAI/A1111), вход WebUI | [request-lifecycle.ru.md](docs/architecture/request-lifecycle.ru.md), [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) |
+| Балансер | `loadbalancer` | все | маршрутизация, очередь допуска, окно контекста, раскладка, API-совместимость (Ollama/OpenAI/A1111), вход WebUI | [request-lifecycle-guide.ru.md](docs/architecture/request-lifecycle-guide.ru.md), [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) |
 | Текст (cppworker) | `cppworker-gpu` | Модели / GGUF | llama.cpp на GPU: окно, KV-кэш, слои, раскладка по узлам, reasoning | [cppworker-model-params.ru.md](docs/features/cppworker-model-params.ru.md), [layer-sharding.ru.md](docs/architecture/layer-sharding.ru.md) |
 | Агент метрик | `agent` (и встроенный агент) | Monitor | GPU/CPU/RAM-метрики узла для балансера: внешний агент или встроенный в воркер | [agent-deployment.ru.md](docs/operations/agent-deployment.ru.md), [cppworker-metrics-collection.ru.md](docs/api/cppworker-metrics-collection.ru.md) |
 | Картинки | `imageworker` | Image-модели | stable-diffusion.cpp: генерация и редактирование, bundle'ы моделей | [image-generation.ru.md](docs/features/image-generation.ru.md) |
@@ -284,7 +284,7 @@ docker compose -f deployments/docker-compose.stack.yml --profile all down -v   #
 | [deployment-troubleshooting.ru.md](docs/operations/deployment-troubleshooting.ru.md) | живые аварии и ловушки окружения |
 | [troubleshooting.ru.md](docs/operations/troubleshooting.ru.md) | общий разбор отказов по симптомам |
 | [deployments/README.md](deployments/README.md) | что лежит в `deployments/`, какой файл канонический |
-| [request-lifecycle.ru.md](docs/architecture/request-lifecycle.ru.md) | жизненный цикл запроса и его стадии |
+| [request-lifecycle-guide.ru.md](docs/architecture/request-lifecycle-guide.ru.md) | жизненный цикл запроса и его стадии |
 | [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) | выбор бэкенда и привязка сессий |
 | [context-numbers.ru.md](docs/architecture/context-numbers.ru.md) | окно контекста: откуда берутся числа |
 | [availability-first-r493.ru.md](docs/architecture/availability-first-r493.ru.md) | почему запрос ждёт при свободных узлах |

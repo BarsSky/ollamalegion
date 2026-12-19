@@ -1,22 +1,7 @@
 {
   "known": {
-    "verify-doc-pairs": [
-      "docs/architecture/request-lifecycle.ru.md: English file looks Russian",
-      "docs/architecture/request-lifecycle.ru.md: numbers missing in EN: 0.01, 0.5, 003, 113, 1200, 14133, 15, 151743",
-      "docs/architecture/request-lifecycle.ru.md: numbers only in EN (missing in RU): 1793704404258, 188, 202, 250, 255, 267, 271, 288",
-      "docs/operations/troubleshooting.ru.md: numbers missing in EN: 0.1, 03, 04, 05, 1.5, 107, 115, 126",
-      "no English version: docs/architecture/context-numbers.ru.md",
-      "no English version: docs/architecture/debts.ru.md",
-      "no English version: docs/architecture/feature-switches.ru.md",
-      "no English version: docs/operations/trainer.ru.md"
-    ],
-    "verify-docs-complete": [
-      "English twin looks Russian: docs/architecture/request-lifecycle.md",
-      "missing English twin: docs/architecture/context-numbers.ru.md",
-      "missing English twin: docs/architecture/debts.ru.md",
-      "missing English twin: docs/architecture/feature-switches.ru.md",
-      "missing English twin: docs/operations/trainer.ru.md"
-    ]
+    "verify-doc-pairs": [],
+    "verify-docs-complete": []
   },
   "note": "R865: known documentation debt (historical RU-only documents and generated index rows). Only shrink: new problems must be fixed, not added. Rewrite with --update-baseline after removing fixed entries."
 }

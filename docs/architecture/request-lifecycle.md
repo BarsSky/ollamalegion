@@ -1,448 +1,449 @@
-# Жизненный цикл запроса: нормативная схема (R417)
+# Request lifecycle: the normative scheme (R417)
 
-**Статус:** действующая схема. Любая правка пути запроса/ответа обязана обновить этот
-файл в том же коммите (см. §14).
+**Status:** current normative scheme. Any change to the request/response path must update this
+file in the same commit (see §14).
 
-**Зачем этот документ.** Серия правок «по месту» (R394–R401) лечила симптомы, но не
-фиксировала контракт: где считается окно контекста, кто и когда его меняет, какие
-поля и в каком порядке уходят клиенту, где именно принимается решение о завершении.
-Из-за этого один и тот же класс дефекта всплывал на другом маршруте (native
-`/api/chat` починен в R394, а OpenAI-стрим продолжал врать про `finish_reason`).
-Здесь зафиксированы **все** маршруты, их ответы и точки решений, с привязкой к коду.
+**Why this document.** A series of ad hoc fixes (R394–R401) treated symptoms but did
+not establish the contract: where the context window is computed, who changes it and when,
+which fields go to the client and in what order, and exactly where the finish decision is made.
+As a result, the same class of defect kept surfacing on another route (native
+`/api/chat` was fixed in R394, while the OpenAI stream kept lying about `finish_reason`).
+This document records **all** routes, their responses and decision points, tied to code.
 
-**Как читать.** §0 — инварианты (нарушение = дефект). §1 — единицы измерений
-(главный источник путаницы). §4–§9 — конвейер по стадиям. §10 — реестр ошибок.
-§11 — таблица «симптом → где смотреть». §12 — карта кода.
+**How to read.** §0 — invariants (a violation is a defect). §1 — units of measurement
+(the main source of confusion). §4–§9 — the pipeline by stage. §10 — the refusal registry.
+§11 — the "symptom → where to look" table. §12 — the code map.
 
-**Второй документ:** `request-lifecycle.ru.md` — то же для человека, с Mermaid/UML
-диаграммами. Интерактивная версия — WebUI → Настройки → Справка → «Схема работы».
+**Second document:** `request-lifecycle-guide.md` — the same content in human-readable form, with
+Mermaid/UML diagrams. Interactive version — WebUI → Settings → Help →
+"Request lifecycle: request, window, response".
 
 ---
 
-## 0. Инварианты
+## 0. Invariants
 
-| # | Инвариант | Где закреплён |
+| # | Invariant | Where enforced |
 |---|---|---|
-| I1 | **Ровно один терминатор** на ответ: native `done:true`-чанк, OpenAI `choices[0].finish_reason` + `[DONE]`, не-stream — финальный JSON. Дублирование терминатора запрещено. | `cmd/cppworker/handlers_chat.go` (`writeChatStreamResponse`), `handlers_openai.go` (`writeOpenAIChatStream`), `internal/balancer/llamacpp_transport.go` (`stripNativeDoneContent`) |
-| I2 | **Окно клиента — на последовательность (слот).** Суммарное окно модели = окно слота × число слотов (`parallel`). Клиентский `num_ctx` сравнивается с окном слота. | `internal/balancer/preflight_nctx.go` (`perClientToTotal`), `internal/cppbackend` (`resolveNParallel`, `ContextPerSlot`) |
-| I3 | **Потолок клиента** = `min(GGUF_max, max(contextLengthMax, contextLength), env_потолок)`. Если `contextLengthMax` не задан (0) — профиль не ограничивает (R68); заявленное окно не режется устаревшим максимумом (R400). | `internal/balancer/preflight_helper.go` (`resolvePhysicalMaxContext`, `profileCapCtx`), `nctx_reload_handlers.go` (`resolveModelMaxContext`) |
-| I4 | **Политика окна:** холодный запрос грузит модель под окно запроса; простаивающая копия растёт до окна запроса, если физика позволяет; занятая копия — не растёт (клиент получает 503 с числами); **вниз окно никогда не растёт** ради меньшего запроса. | `internal/balancer/preflight_nctx.go` (ветки (3)–(5)), `nctx_reload.go` (`RunPreflight`), `internal/balancer/stream_growth.go` |
-| I5 | **usage честный:** `eval_count`/`completion_tokens` включают все сгенерированные токены, включая размышления; `prompt_eval_count`/`prompt_tokens` — весь промпт запроса. | `cmd/cppworker/handlers_chat.go`, `handlers_openai.go` (`buildUsage`, `emitOpenAIUsageChunkSafe`) — исправлено в R402 |
-| I6 | **Причина завершения честная:** упор в бюджет вывода или незакрытый блок размышлений даёт `length`/`finish_reason=length`, а не `stop`. Считается токенизатором по сырому выводу, **не** числом callback'ов. | `handlers_chat.go` (`toolsBudgetExhaustedR394`), `handlers_openai.go` (R402), `handlers_generate.go` (R402) |
-| I7 | **Отказ всегда с числами и кодом:** `requested/loaded/ceiling/limited_by` + машиночитаемый `error`. Без «попробуйте позже» без причины. | `nctx_reload.go` (`makeRejectPlan`), `preflight_nctx.go` (`makeWindowTooBigReject`), `internal/balancer/nctx_ceiling_source.go` |
-| I8 | **Флаг `primary` не действует** (R401): ни рост, ни подмена `num_ctx`, ни AutoTune по нему не решаются. | `internal/balancer/primary_model_policy.go` (`isPrimaryModel` → false) |
+| I1 | **Exactly one terminator** per response: native `done:true` chunk, OpenAI `choices[0].finish_reason` + `[DONE]`, non-stream — final JSON. Duplicating the terminator is forbidden. | `cmd/cppworker/handlers_chat.go` (`writeChatStreamResponse`), `handlers_openai.go` (`writeOpenAIChatStream`), `internal/balancer/llamacpp_transport.go` (`stripNativeDoneContent`) |
+| I2 | **The client window is per sequence (slot).** The model's total window = slot window × number of slots (`parallel`). The client's `num_ctx` is compared with the slot window. | `internal/balancer/preflight_nctx.go` (`perClientToTotal`), `internal/cppbackend` (`resolveNParallel`, `ContextPerSlot`) |
+| I3 | **Client ceiling** = `min(GGUF_max, max(contextLengthMax, contextLength), env_ceiling)`. If `contextLengthMax` is not set (0), the profile does not constrain it (R68); the declared window is not capped by an outdated maximum (R400). | `internal/balancer/preflight_helper.go` (`resolvePhysicalMaxContext`, `profileCapCtx`), `nctx_reload_handlers.go` (`resolveModelMaxContext`) |
+| I4 | **Window policy:** a cold request loads the model for the request window; an idle copy grows to the request window if the hardware allows; a busy copy does not grow (the client receives 503 with numbers); **the window never grows downward** for a smaller request. | `internal/balancer/preflight_nctx.go` (branches (3)–(5)), `nctx_reload.go` (`RunPreflight`), `internal/balancer/stream_growth.go` |
+| I5 | **Usage is honest:** `eval_count`/`completion_tokens` include all generated tokens, including reasoning; `prompt_eval_count`/`prompt_tokens` cover the entire request prompt. | `cmd/cppworker/handlers_chat.go`, `handlers_openai.go` (`buildUsage`, `emitOpenAIUsageChunkSafe`) — fixed in R402 |
+| I6 | **The finish reason is honest:** hitting the output budget or leaving a reasoning block unclosed yields `length`/`finish_reason=length`, not `stop`. It is counted by the tokenizer on the raw output, **not** by the number of callbacks. | `handlers_chat.go` (`toolsBudgetExhaustedR394`), `handlers_openai.go` (R402), `handlers_generate.go` (R402) |
+| I7 | **Every refusal carries numbers and a code:** `requested/loaded/ceiling/limited_by` + a machine-readable `error`. No "try again later" without a reason. | `nctx_reload.go` (`makeRejectPlan`), `preflight_nctx.go` (`makeWindowTooBigReject`), `internal/balancer/nctx_ceiling_source.go` |
+| I8 | **The `primary` flag has no effect** (R401): growth, `num_ctx` substitution, and AutoTune decisions do not depend on it. | `internal/balancer/primary_model_policy.go` (`isPrimaryModel` → false) |
 
 ---
 
-## 1. Единицы: окно «на слот» и суммарное
+## 1. Units: per-slot and total window
 
-Главный источник ошибок в отчётах клиентов — смешение двух чисел.
+The main source of mistakes in client reports is conflating the two numbers.
 
-| Величина | Смысл | Кто задаёт | Где используется |
+| Quantity | Meaning | Set by | Used in |
 |---|---|---|---|
-| `num_ctx` / `options.num_ctx` (клиент) | окно **одной** последовательности | клиент | `ResolveNumCtx`, preflight |
-| `contextLength` профиля | заявленное окно модели (для загрузки) | оператор | `applyProfileLoadParams`, `declaredWindowTotal` |
-| `contextPerSeq` | окно слота при загрузке | загрузка | `model_management.go`, cppworker `loadWithParams` |
-| `contextSize` (суммарное) | `contextPerSeq × slots` | cppworker | `/api/models`, `/api/show` (поле `context_size_total`) |
-| `parallel` / `num_parallel` | число слотов | профиль / `CPPWORKER_N_PARALLEL` (по умолчанию **1**, R403) | загрузка, preflight |
-| GGUF training context | максимум модели (суммарно) | GGUF-заголовок | потолок |
-| `LB_NCTX_RELOAD_MAX_N_CTX` | защитный потолок АВТО-роста | env | `effectiveAutoReloadCeiling` |
+| `num_ctx` / `options.num_ctx` (client) | window of **one** sequence | client | `ResolveNumCtx`, preflight |
+| profile `contextLength` | declared model window (for loading) | operator | `applyProfileLoadParams`, `declaredWindowTotal` |
+| `contextPerSeq` | slot window at load time | load | `model_management.go`, cppworker `loadWithParams` |
+| `contextSize` (total) | `contextPerSeq × slots` | cppworker | `/api/models`, `/api/show` (field `context_size_total`) |
+| `parallel` / `num_parallel` | number of slots | profile / `CPPWORKER_N_PARALLEL` (default **1**, R403) | loading, preflight |
+| GGUF training context | model maximum (total) | GGUF header | ceiling |
+| `LB_NCTX_RELOAD_MAX_N_CTX` | safety ceiling for AUTO-growth | env | `effectiveAutoReloadCeiling` |
 
-Практическое следствие: при `parallel=2` и training-context 131072 **один** клиент
-может получить максимум 65536 на слот; чтобы одна сессия (Cline) получила все
-131072, модель должна быть загружена с `parallel=1`. Это не дефект балансера, а
-следствие политики слотов; §10 объясняет, что видит клиент.
+Practical consequence: with `parallel=2` and training context 131072, **one** client
+can get at most 65536 per slot; for one session (Cline) to get all
+131072, the model must be loaded with `parallel=1`. This is not a balancer defect but a
+consequence of slot policy; §10 explains what the client sees.
 
 ---
 
-## 2. Входные точки (клиентские маршруты)
+## 2. Entry points (client routes)
 
-| Маршрут | Протокол ответа | Первый байт/финал | Терминатор |
+| Route | Response protocol | First byte/final | Terminator |
 |---|---|---|---|
-| `POST /api/chat` | Ollama NDJSON | стрим `message.content`/`message.thinking` | `done:true` + `done_reason` |
+| `POST /api/chat` | Ollama NDJSON | stream `message.content`/`message.thinking` | `done:true` + `done_reason` |
 | `POST /api/generate` | Ollama NDJSON | `response` | `done:true` + `done_reason`, `context[]` |
 | `POST /v1/chat/completions` | OpenAI SSE / JSON | `data: {...delta...}` | `finish_reason` → `data: [DONE]` |
 | `POST /v1/completions` | OpenAI SSE / JSON | `text` | `finish_reason` → `[DONE]` |
-| `POST /v1/messages` | Anthropic SSE/JSON | `content_block_delta` | `message_stop` (трансляция в Anthropic) |
-| `POST /api/embeddings`, `/v1/embeddings` | JSON | — | один JSON |
-| `POST /api/show`, `/api/tags`, `/api/ps` | JSON | — | один JSON |
+| `POST /v1/messages` | Anthropic SSE/JSON | `content_block_delta` | `message_stop` (translation to Anthropic) |
+| `POST /api/embeddings`, `/v1/embeddings` | JSON | — | one JSON |
+| `POST /api/show`, `/api/tags`, `/api/ps` | JSON | — | one JSON |
 | `/api/image/*` | JSON/SSE | — | imageworker |
 
-Балансер проксирует маршрут по пути; native-пути сохраняют формат клиента
+The balancer proxies a route by path; native paths preserve the client format
 (`internal/api/api_v1_forward*.go`, `internal/balancer/llamacpp_transport.go`).
-Анthropic-маршрут переводится в OpenAI внутри (`internal/balancer/anthropic_api.go`) и обратно.
+The Anthropic route is translated into OpenAI internally (`internal/balancer/anthropic_api.go`) and back.
 
 ---
 
-## 3. Стадия A — вход и допуск (балансер)
+## 3. Stage A — ingress and admission (balancer)
 
-1. **Разбор запроса** `extractRequestMeta` (`internal/balancer/preflight_helper.go`):
-   модель, `num_ctx`/`contextPerSeq`, `num_predict`/`max_tokens`, tools, картинки,
-   оценка промпта. Результат — `RequestMeta`.
-2. **Выбор бэкенда** (`internal/balancer/admission_queue.go`, `internal/balancer/unified_queue.go`,
-   `a`-селекторы): модель/тип/метки/роль донора, свободные слоты, очередь допуска.
-3. **Занятость**: если слотов нет — запрос ждёт в **очереди допуска**
-   (`LB_ADMISSION_WAIT_SEC`, default 300 c; FIFO по сессиям), либо получает 503
-   с `X-Queue-*`.
-4. **Нет ни одного подходящего бэкенда** (все offline/disabled/доноры) — запрос
-   ждёт в **отдельной очереди ожидания бэкенда** (`LB_BACKEND_WAIT_SEC`,
-   default 120 c; FIFO по модели, R403). Это не то же самое, что очередь слота:
-   там бэкенд уже выбран, здесь его ещё нет. После таймаута — 503 `no_backend`
-   с `Retry-After`, `X-Backend-Queue-Position`, `X-Backend-Queue-Wait-Ms`.
-   Тумблер «не использовать бэкенд» (R250) действует и на llama.cpp-пути
-   (R403.1/R403.2): выключенный узел не выбирается ни обработчиками роутера, ни
-   выбором «копии под окно», ни live-пробой R303, и запрос встаёт в эту очередь.
-   В смешанном режиме (`mode=standard`) тот же смысл выполняет единая
-   admission-очередь (`internal/balancer/unified_queue.go`): она ждёт «любой бэкенд + слот» с
-   бюджетом `max(LB_ADMISSION_WAIT_SEC, LB_AUTO_LOAD_WAIT_SEC)`; отдельная
-   очередь R403 применяется на llama.cpp-router пути (engine-locked) и в его
-   обработчиках.
-5. **preflight** (§5) — до проксирования: может отказать (413/503), перезагрузить
-   модель (202/асинхронно) или пропустить как есть.
+1. **Request parsing** `extractRequestMeta` (`internal/balancer/preflight_helper.go`):
+   model, `num_ctx`/`contextPerSeq`, `num_predict`/`max_tokens`, tools, images,
+   prompt estimate. The result is `RequestMeta`.
+2. **Backend selection** (`internal/balancer/admission_queue.go`, `internal/balancer/unified_queue.go`,
+   `a`-selectors): model/type/labels/donor role, free slots, admission queue.
+3. **Occupancy**: if no slots are free, the request waits in the **admission queue**
+   (`LB_ADMISSION_WAIT_SEC`, default 300 s; FIFO by session), or receives 503
+   with `X-Queue-*`.
+4. **No suitable backend at all** (all offline/disabled/donors) — the request
+   waits in the **separate backend wait queue** (`LB_BACKEND_WAIT_SEC`,
+   default 120 s; FIFO by model, R403). This is not the same as the slot queue:
+   there the backend is already selected, whereas here it does not exist yet. After the
+   timeout — 503 `no_backend`
+   with `Retry-After`, `X-Backend-Queue-Position`, `X-Backend-Queue-Wait-Ms`.
+   The "do not use backend" toggle (R250) also applies to llama.cpp paths
+   (R403.1/R403.2): a disabled node is not selected by router handlers, by
+   "copy for the window" selection, or by the R303 live probe, and the request joins this queue.
+   In mixed mode (`mode=standard`), the unified
+   admission queue (`internal/balancer/unified_queue.go`) serves the same purpose:
+   it waits for "any backend + slot" with a budget of
+   `max(LB_ADMISSION_WAIT_SEC, LB_AUTO_LOAD_WAIT_SEC)`; the separate
+   R403 queue applies on the llama.cpp-router path (engine-locked) and in its
+   handlers.
+5. **preflight** (§5) — before proxying: it may refuse (413/503), reload the
+   model (202/asynchronously), or pass it through unchanged.
 
-**Границы:** балансер не считает токены модели; он принимает решение по окну и
-памяти, но фактическую генерацию и честные счётчики даёт cppworker.
+**Boundaries:** the balancer does not count model tokens; it makes the decision on window and
+memory, but actual generation and honest counters come from cppworker.
 
 ---
 
-## 4. Стадия B — где модель и в каком состоянии
+## 4. Stage B — where the model is and in what state
 
-- `backendStatus`/`models` — поллер `/api/models` (30 c) + push-факты загрузки.
-- Для каждой копии известны: `contextSize` (суммарное), `contextPerSeq`, `parallel`,
+- `backendStatus`/`models` — the `/api/models` poller (30 s) + pushed load facts.
+- For each copy, the following are known: `contextSize` (total), `contextPerSeq`, `parallel`,
   `kvCacheType`, `reasoning`, `feasibleMaxContext`, `ggufMaxContext`, `loadedAt`.
-- «Свободная копия» = `activeQueries == 0` и нет активных стримов по модели
+- An "idle copy" = `activeQueries == 0` and no active streams for the model
   (`growthBlockersR288`, `beginClientStreamR271`).
-- Источники окна: `loadedWindowNCtx` (метрики + координатор), `nctxReload.LastKnownNCtx`
-  (живёт на бэкенд, для per-model решений не используется — R398.1).
+- Window sources: `loadedWindowNCtx` (metrics + coordinator), `nctxReload.LastKnownNCtx`
+  (lives on the backend, not used for per-model decisions — R398.1).
 
 ---
 
-## 5. Стадия C — решение об окне (сердце схемы)
+## 5. Stage C — window decision (the heart of the scheme)
 
-Порядок проверок в `preflightNCtxReloadIfNeeded`
-(`internal/balancer/nctx_reload_handlers.go`) и `RunPreflight`
+The order of checks in `preflightNCtxReloadIfNeeded`
+(`internal/balancer/nctx_reload_handlers.go`) and `RunPreflight`
 (`internal/balancer/nctx_reload.go`):
 
 ```
-(0) модель отсутствует на бэкенде            → 404 + available_models (R119)
-(1) primary                                   → ОТКЛЮЧЁН (R401)
-(2) клиент не сообщил окно:
-      окно выведено из промпта (R253/R294)    → кандидат на рост
-      иначе                                   → NoOp
-(3) модель не загружена                       → NoOp: cppworker грузит по окну запроса
-(4) окно слота >= запроса                     → NoOp (вниз не перезагружаем)
-(5) нужен рост:
+(0) model absent on the backend               → 404 + available_models (R119)
+(1) primary                                   → DISABLED (R401)
+(2) client did not report a window:
+      window inferred from the prompt (R253/R294)   → growth candidate
+      otherwise                                     → NoOp
+(3) model not loaded                          → NoOp: cppworker loads for the request window
+(4) slot window >= request                    → NoOp (no downward reload)
+(5) growth required:
       target_total = per_seq × slots
-      target_total > physical_ceiling         → 413 (числа + причина)
+      target_total > physical_ceiling         → 413 (numbers + reason)
       target_total > effective_ceiling        → 413 (env/profile, limited_by)
-      иначе                                   → async reload (202/503), клиент ждёт/повторяет
+      otherwise                               → async reload (202/503), client waits/retries
 ```
 
-**Формулы потолков** (единая точка — `preflight_helper.go`):
+**Ceiling formulas** (single source — `preflight_helper.go`):
 
 ```
-profile_cap       = contextLengthMax, но не ниже contextLength (R400); 0 = профиль не ограничивает
-env_cap           = LB_NCTX_RELOAD_MAX_N_CTX (0 = без ограничения)
+profile_cap       = contextLengthMax, but not below contextLength (R400); 0 = profile does not constrain
+env_cap           = LB_NCTX_RELOAD_MAX_N_CTX (0 = no limit)
 physical_ceiling  = min( GGUF_max, max(profile_cap, env_cap) )
-effective_ceiling = max(env_cap, declared_window)          // для авто-роста (R255/R267)
+effective_ceiling = max(env_cap, declared_window)          // for auto-growth (R255/R267)
 client_cap        = min( physical_ceiling, effective_ceiling )
 ```
 
-**Решения по росту окна:**
+**Window growth decisions:**
 
-| Ситуация | Действие | Что видит клиент |
+| Situation | Action | What the client sees |
 |---|---|---|
-| модель не загружена | загрузка под окно запроса (auto-load) | ожидание/202, затем 200 |
-| загружена, окно слота < запроса, копия свободна, физика позволяет | async reload до окна запроса | 503 + Retry-After с числами; повтор → 200 |
-| загружена, окно слота < запроса, есть активный стрим | рост отложен | обслуживание в текущем окне или 503 с числами |
-| загружена, окно слота >= запроса | без перезагрузки | 200 |
-| физика не позволяет | отказ 413 (`n_ctx_infeasible` / `prompt_exceeds_context`) | числа: requested/loaded/ceiling/limited_by |
-| слотов нет | очередь/503 | `X-Queue-*`/Retry-After |
+| model not loaded | load for the request window (auto-load) | wait/202, then 200 |
+| loaded, slot window < request, copy is idle, hardware allows | async reload to the request window | 503 + Retry-After with numbers; retry → 200 |
+| loaded, slot window < request, there is an active stream | growth deferred | served within the current window or 503 with numbers |
+| loaded, slot window >= request | no reload | 200 |
+| hardware does not allow | 413 refusal (`n_ctx_infeasible` / `prompt_exceeds_context`) | numbers: requested/loaded/ceiling/limited_by |
+| no slots | queue/503 | `X-Queue-*`/Retry-After |
 
-Коды отказа — §10. Сообщение обязано содержать числа и код (I7), а не общий совет.
+Refusal codes — §10. The message must contain numbers and a code (I7), not a generic suggestion.
 
 ---
 
-## 6. Стадия D — загрузка/перезагрузка
+## 6. Stage D — load/reload
 
-- **Холодная загрузка**: `ensureModelLoadedOnBackend` → `loadWithParams`
-  (`internal/balancer/model_management.go`): профиль заполняет только недостающие поля
-  (R397), окно запроса имеет приоритет.
-- **Перезагрузка по окну**: `nctxReload` координатор; `reloadDedup` не даёт запустить
-  вторую; тело reload собирается из хинтов профиля (`reloadHintsFor`): kvCacheType,
-  parallel, reasoning, gpuLayers, useMmap, override-тензоры.
-- **Асинхронность**: `LB_NCTX_RELOAD_ASYNC` → 202/503 + `progressUrl`; клиент либо
-  ждёт внутри балансера (`LB_AUTO_LOAD_WAIT_SEC`), либо повторяет.
-- **Гейты**: memfit (`internal/cppbackend/memfit_adapter.go`, `internal/memfit`),
-  R297 `WindowFeasibility` (до разрушительного unload), R383 layout heal, R380/R382.
-- **Отказ не имеет права оставить стенд без модели** (R297): проверка до unload.
-- **AutoTune reload (R412).** Unload в `ApplyAutoTunePlan` обязан нести токен ЭТОГО
-  бэкенда. До R412 в `ModelManager.executeLlamaCppUnload` третьим аргументом уходило
-  имя модели вместо `backendID`: `workerAdminToken()` не находил бэкенд, заголовок
-  `X-API-Token` не ставился, воркер отвечал `401 invalid or missing API token`, и
-  `kv_cache q4_0 → f16` не применялся, повторяясь на каждом запросе. «Занято» (409)
-  и «сломано» (401) различаются: первое откладывается с backoff
-  (`internal/balancer/autotune_defer.go`), второе — ошибка конфигурации.
-- **AutoTune не перезагружает модель без причины (R416/R416b/R416c/R416d).**
-  Анализ строит «оптимальный» KV-cache по свободной VRAM, поэтому после каждой
-  перезагрузки получалось обратное состояние: `q8_0 → q4_0 → q8_0 …`, unload+load
-  на каждом запросе. Теперь: (R416) явный `kvCacheType` профиля не оспаривается,
-  а тип KV меняется не чаще раза в 30 мин на пару backend+model; (R416b)
-  `layers=-1` не цель reload, если модель уже полностью на GPU; (R416c)
-  рекомендация по окну не строится при неизвестном фактическом `n_ctx` (0 в
-  метриках); (R416d) план, в котором после гардов остался только «сохранённый»
-  `ContextSize` (== текущему окну), не применяется. Код:
+- **Cold load**: `ensureModelLoadedOnBackend` → `loadWithParams`
+  (`internal/balancer/model_management.go`): the profile fills only the missing fields
+  (R397); the request window takes priority.
+- **Window reload**: the `nctxReload` coordinator; `reloadDedup` prevents a second one
+  from starting; the reload body is assembled from profile hints (`reloadHintsFor`): kvCacheType,
+  parallel, reasoning, gpuLayers, useMmap, override tensors.
+- **Asynchrony**: `LB_NCTX_RELOAD_ASYNC` → 202/503 + `progressUrl`; the client either
+  waits inside the balancer (`LB_AUTO_LOAD_WAIT_SEC`), or retries.
+- **Gates**: memfit (`internal/cppbackend/memfit_adapter.go`, `internal/memfit`),
+  R297 `WindowFeasibility` (before a destructive unload), R383 layout heal, R380/R382.
+- **A refusal must not leave the stand without a model** (R297): the check runs before unload.
+- **AutoTune reload (R412).** The unload in `ApplyAutoTunePlan` must carry THIS
+  backend's token. Before R412, in `ModelManager.executeLlamaCppUnload` the third argument was the
+  model name instead of `backendID`: `workerAdminToken()` could not find the backend, the
+  `X-API-Token` header was not set, the worker replied `401 invalid or missing API token`, and
+  `kv_cache q4_0 → f16` was not applied, repeating on every request. "Busy" (409)
+  and "broken" (401) are distinct: the former is deferred with backoff
+  (`internal/balancer/autotune_defer.go`), the latter is a configuration error.
+- **AutoTune does not reload the model without a reason (R416/R416b/R416c/R416d).**
+  The analysis builds the "optimal" KV cache from free VRAM, so after every
+  reload the opposite state resulted: `q8_0 → q4_0 → q8_0 …`, unload+load
+  on every request. Now: (R416) an explicit profile `kvCacheType` is not contested,
+  and the KV type changes no more than once per 30 min per backend+model pair; (R416b)
+  `layers=-1` is not a reason to reload if the model is already entirely on the GPU; (R416c)
+  a window recommendation is not built when the actual `n_ctx` is unknown (0 in
+  the metrics); (R416d) a plan in which only the "saved" `ContextSize` (== the current window)
+  remains after the guards is not applied. Code:
   `internal/balancer/autotune_kv_guard.go`.
-- **KV-cache автоматически не меняется (R419).** По умолчанию
-  `LB_AUTOTUNE_KV_MODE=recommend`: AutoTune только рекомендует тип KV (панель,
-  `POST /api/v1/admin/autotune/{id}/apply` — вручную), а автоматический reload
-  ради KV не выполняется. `auto` возвращает прежнее поведение (с профилем и
-  гистерезисом R416). Причина: смена KV — выбор качества, а «свободная VRAM»
-  меняется после каждой перезагрузки и делает рекомендацию самопротиворечивой.
-  Код: `internal/balancer/autotune_kv_mode.go`.
+- **The KV cache is not changed automatically (R419).** By default
+  `LB_AUTOTUNE_KV_MODE=recommend`: AutoTune only recommends the KV type (panel,
+  `POST /api/v1/admin/autotune/{id}/apply` — manually), and no automatic reload
+  is performed for KV. `auto` restores the previous behaviour (with the profile and
+  the R416 hysteresis). Reason: changing KV is a quality choice, while "free VRAM"
+  changes after every reload and makes the recommendation self-contradictory.
+  Code: `internal/balancer/autotune_kv_mode.go`.
 
 ---
 
-## 7. Стадия E — генерация и состав ответа (cppworker)
+## 7. Stage E — generation and response composition (cppworker)
 
 1. `handleChat`/`handleV1ChatCompletions` → `bridge.GenerateStream*`.
-2. Стрим-парсер `FinalizeForStream`/`rsParser` делит вывод на `thinking` и `content`,
-   отслеживает незакрытый блок размышлений (`Unclosed`) и длину (`ReasoningChars`).
-3. Инструменты: буферизация, `parseToolCallsFromOutput`, удержание маркеров
-   (`toolsStreamHoldback`), терминальный чанк `tool_calls`.
-3a. **Структурный разбор ответа (R867, 2026-12-09).** Границы
-   `reasoning_content` / `content` / `tool_calls` на tools-пути задаёт
-   **chat-шаблон модели**, а не наш текстовый парсер. Мост создаёт
-   `common_chat_session` (auto-parser llama.cpp), воркер кормит его фрагментами текста и
-   получает готовые каналы: `content` уходит клиенту **сразу** (удержания и
-   `contentSealed` на этом пути не включаются), `reasoning_content` — в
-   `message.thinking` (только при `think:true`, R470), `tool_calls` — структурой
-   в терминальном чанке. Удержание/запечатывание (R414/R482/R827) осталось
-   **фолбэком**: нет шаблона, шаблон не описывает вызовы
-   (`supports_tool_calls=false`), не описывает блок размышлений при включённых
-   размышлениях, либо generation prompt сессии не совпал с хвостом реального
-   промпта. Причина фолбэка видна в сводке хода (`chat_parse=false` +
-   `chat_parse_fallback`), успешный разбор — `chat_parse=true` и байты каналов.
-   Инвариант метрики: `streamed_content_bytes + final_content_len` = весь видимый
-   текст; на структурном пути `content_sealed` всегда `false`. Живой архив A10
-   (2026-12-09, Qwen3.8-27B): 33 хода с `final_content_len=0`, 8 из них отдали
-   клиенту ~2 байта при 1.1–1.6 КБ накопленного текста. Код:
+2. The stream parser `FinalizeForStream`/`rsParser` splits the output into `thinking` and `content`,
+   tracks an unclosed reasoning block (`Unclosed`) and its length (`ReasoningChars`).
+3. Tools: buffering, `parseToolCallsFromOutput`, marker holdback
+   (`toolsStreamHoldback`), terminal `tool_calls` chunk.
+3a. **Structured response parsing (R867, 2026-12-09).** The boundaries of
+   `reasoning_content` / `content` / `tool_calls` on the tools path are set by
+   **the model's chat template**, not by our text parser. The bridge creates
+   `common_chat_session` (llama.cpp auto-parser), the worker feeds it text fragments and
+   receives ready-made channels: `content` goes to the client **immediately** (holdback and
+   `contentSealed` are not enabled on this path), `reasoning_content` goes to
+   `message.thinking` (only with `think:true`, R470), `tool_calls` goes as a structure
+   in the terminal chunk. Holdback/sealing (R414/R482/R827) remains a
+   **fallback**: no template, the template does not describe calls
+   (`supports_tool_calls=false`), does not describe a reasoning block with reasoning
+   enabled, or the session's generation prompt did not match the tail of the actual
+   prompt. The fallback reason is visible in the turn summary (`chat_parse=false` +
+   `chat_parse_fallback`); a successful parse shows `chat_parse=true` and channel bytes.
+   Metric invariant: `streamed_content_bytes + final_content_len` = all visible
+   text; on the structured path `content_sealed` is always `false`. Live archive A10
+   (2026-12-09, Qwen3.8-27B): 33 turns with `final_content_len=0`, 8 of them delivered
+   ~2 bytes to the client while 1.1–1.6 KB of text had accumulated. Code:
    `c/bridge/csrc/chat_parse.cpp`, `cmd/cppworker/handlers_chat_parse.go`;
-   тест: `c/bridge/tests/test_chat_parse_r867.cpp` (CI job `test-c-bridge`).
-   Если модель не закрыла блок вызова (`</function>` без `</tool_call>`),
-   разметка не попадает в поток content: хвост удерживается небольшим окном,
-   отдача прекращается на маркере, а вызов восстанавливается текстовым
-   парсером (аргументы в блоке полные). Не восстановился - клиент получает
-   пояснение, а не тело вызова.
-4. **Размышления на tools-пути (R404).** `thinking` — не вызов инструмента,
-   поэтому уходит клиенту **дельтами сразу** (`message.thinking`, `done:false`),
-   не дожидаясь закрытия блока. Удержание остаётся только для `content`: там
-   действительно может начаться разметка tool call. До R404 старт блока
-   размышлений включал удержание всего вывода: при исчерпании бюджета ВНУТРИ
-   блока клиент минутами не получал ни байта, затем получал пустой финальный
-   чанк и повтор R188 с тем же бюджетом. Повтор теперь не запускается, если
-   клиенту уже ушёл хотя бы один кадр (thinking или content).
-5. **Бюджет съеден размышлениями (R406).** Если `n_predict` клиента исчерпан, а
-   видимого текста нет (только thinking), делается **один** повтор с
-   `enable_thinking=false` в chat template (тот же запрос и бюджет). Иначе
-   `done_reason=length` на пустом ответе Cline трактует как «output token limit»
-   и запускает overflow-recovery: compacting → compacted → потеря части
-   переписки и «text part … not found». `eval_count` после повтора — сумма
-   обеих попыток (клиент видел thinking первой и ответ второй).
-6. **Политика `n_predict` — ОДНА на оба протокола (R411).** Порядок:
-   явный `num_predict`/`max_tokens` клиента → `ResolveNPredict` (reasoning-модель
-   без явного значения получает 8192 или `CPPWORKER_DEFAULT_N_PREDICT_REASONING`)
-   → дефолт моста 4096. Верхняя граница `max_output_tokens` может только
-   уменьшить результат. До R411 native `/api/chat` оставлял 4096 даже для
-   reasoning-моделей, а `/v1/chat/completions` давал 8192: gemma-4 обрывалась на
-   4096-м токене посреди ответа, Cline получал `done_reason=length` и запускал
-   overflow-recovery при `inputTokens≈1700` — то есть компактил почти пустую
-   историю (живая сессия 1793704404258_l9pcu). R415 добавил `qwen3.8` в
-   `ReasoningArchPrefixes`: без этого 9B/27B Qwen3.8 на `/api/chat` снова получали
-   4096 и обрывались посреди ответа.
-7. **Служебные маркеры не уходят в `content` (R414).** На tools-пути поток
-   режется как сырой буфер (`buf[emittedLen:cut]`) и не проходит через
-   `ReasoningStreamState`, поэтому закрывающий маркер канала gemma-4
-   (`<channel|>`) утекал в видимый ответ. Теперь перед выдачей дельты хвост,
-   который может быть началом маркера, удерживается
-   (`toolsStreamMarkerPrefixHoldbackR414`), а первый полный маркер
-   пропускается (`toolsStreamMarkerScanR414`).
-8. **Слот воркера (R413).** `SlotManager.Acquire` блокируется на слоте; отмена
-   клиента в момент освобождения слота не имеет права терять слот: waiter,
-   получивший резервирование, но уже отменённый, обязан вернуть слот в оборот.
-   Нарушение этого правила клинит воркер навсегда (`active_queries=1`, GPU
-   простаивает, новых `stream response summary` нет), а не «просто задерживает»
-   запрос.
-9. **Вызов инструмента — это ответ хода (R417).** Если `tool_calls` распознаны,
-   в `content` НЕ подставляется пояснение «модель сгенерировала только
-   размышления»: клиент сохраняет `content` как сообщение ассистента и получает
-   предупреждение рядом с валидным вызовом (живой случай: Qwen3.8-9B + `read_files`
-   на native `/api/chat`, stream:false). Для случая без tool_calls поведение
-   прежнее (R314/R394.1).
-10. Пустой видимый ответ при непустых размышлениях → пояснение клиенту
-    (`emptyAnswerNoticeForNativeR314`) или `error`-терминатор.
+   test: `c/bridge/tests/test_chat_parse_r867.cpp` (CI job `test-c-bridge`).
+   If the model did not close the call block (`</function>` without `</tool_call>`),
+   markup does not enter the content stream: the tail is held back within a small window,
+   emission stops at the marker, and the call is reconstructed by the text
+   parser (the arguments in the block are complete). If it cannot be reconstructed, the client gets
+   an explanation, not the call body.
+4. **Reasoning on the tools path (R404).** `thinking` is not a tool call,
+   so it goes to the client **immediately as deltas** (`message.thinking`, `done:false`),
+   without waiting for the block to close. Holdback remains only for `content`: that is where
+   tool-call markup can actually begin. Before R404, the start of a reasoning block
+   enabled holdback of the entire output: when the budget was exhausted INSIDE the block,
+   the client received not a single byte for minutes, then received an empty final chunk and
+   an R188 retry with the same budget. The retry is now not started if
+   the client has already received at least one frame (thinking or content).
+5. **Budget consumed by reasoning (R406).** If the client's `n_predict` is exhausted and
+   there is no visible text (only thinking), **one** retry is made with
+   `enable_thinking=false` in the chat template (the same request and budget). Otherwise,
+   `done_reason=length` on an empty response makes Cline treat it as an "output token limit"
+   and start overflow recovery: compacting → compacted → losing part of the
+   conversation and "text part … not found". `eval_count` after the retry is the sum
+   of both attempts (the client saw the first attempt's thinking and the second attempt's answer).
+6. **The `n_predict` policy is ONE for both protocols (R411).** Order:
+   the client's explicit `num_predict`/`max_tokens` → `ResolveNPredict` (a reasoning model
+   without an explicit value gets 8192 or `CPPWORKER_DEFAULT_N_PREDICT_REASONING`)
+   → the bridge default of 4096. The upper bound `max_output_tokens` can only
+   reduce the result. Before R411, native `/api/chat` left 4096 even for
+   reasoning models, while `/v1/chat/completions` gave 8192: gemma-4 cut off at
+   token 4096 in mid-response, Cline received `done_reason=length` and started
+   overflow recovery with `inputTokens≈1700` — that is, it compacted an almost empty
+   history (live session 1793704404258_l9pcu). R415 added `qwen3.8` to
+   `ReasoningArchPrefixes`: without that, 9B/27B Qwen3.8 on `/api/chat` again received
+   4096 and cut off mid-response.
+7. **Service markers do not go into `content` (R414).** On the tools path, the stream
+   is sliced as a raw buffer (`buf[emittedLen:cut]`) and does not pass through
+   `ReasoningStreamState`, so gemma-4's closing channel marker
+   (`<channel|>`) leaked into the visible response. Now, before emitting a delta,
+   any tail that could be the start of a marker is held back
+   (`toolsStreamMarkerPrefixHoldbackR414`), and the first complete marker
+   is skipped (`toolsStreamMarkerScanR414`).
+8. **Worker slot (R413).** `SlotManager.Acquire` blocks on the slot; a client
+   cancellation at the moment the slot is released must not lose the slot: a waiter that
+   received the reservation but has already been canceled must return the slot to the pool.
+   Violating this rule locks up the worker forever (`active_queries=1`, the GPU is idle,
+   no new `stream response summary` entries appear), rather than merely "delaying" the request.
+9. **A tool call is the turn's answer (R417).** If `tool_calls` are recognized,
+   the explanation "the model generated only reasoning" is NOT inserted into `content`:
+   the client stores `content` as the assistant message and receives a warning next to
+   a valid call (live case: Qwen3.8-9B + `read_files` on native `/api/chat`,
+   stream:false). For the case with no tool_calls, the behaviour is unchanged
+   (R314/R394.1).
+10. An empty visible answer with non-empty reasoning → an explanation to the client
+    (`emptyAnswerNoticeForNativeR314`) or an `error` terminator.
 
 ---
 
-## 8. Стадия F — матрица причин завершения
+## 8. Stage F — finish-reason matrix
 
-| Путь | Поле | `stop` | `length` | `tool_calls` | `error` |
+| Path | Field | `stop` | `length` | `tool_calls` | `error` |
 |---|---|---|---|---|---|
-| native `/api/chat` non-stream | `done_reason` | модель закончила | бюджет/незакрытый think | — | пустой вывод |
-| native `/api/chat` stream | `done_reason` | модель закончила | бюджет (`toolsBudgetExhaustedR394`) или `Unclosed` | — | пустой вывод |
-| OpenAI `/v1/chat/completions` stream | `finish_reason` | модель закончила | бюджет (R402: токены, не callback'и) или `Unclosed` | вызовы инструментов | пустой вывод/обрыв |
-| OpenAI non-stream | `finish_reason` | закончила | бюджет | tool_calls | error |
-| `/api/generate` stream | `done_reason` | закончила | бюджет/Unclosed (R402) | — | пустой вывод |
+| native `/api/chat` non-stream | `done_reason` | model finished | budget/unclosed think | — | empty output |
+| native `/api/chat` stream | `done_reason` | model finished | budget (`toolsBudgetExhaustedR394`) or `Unclosed` | — | empty output |
+| OpenAI `/v1/chat/completions` stream | `finish_reason` | model finished | budget (R402: tokens, not callbacks) or `Unclosed` | tool calls | empty output/cut-off |
+| OpenAI non-stream | `finish_reason` | finished | budget | tool_calls | error |
+| `/api/generate` stream | `done_reason` | finished | budget/Unclosed (R402) | — | empty output |
 
-Правило: «кап бюджета» считается **токенизатором по сырому выводу**
-(`countTokensSafe(modelName, fullOutput)`), потому что callback'ов меньше, чем
-токенов (живой факт R394: `num_predict=16` → `eval_count=17`, callback'ов 14).
+Rule: the "budget cap" is counted **by the tokenizer on the raw output**
+(`countTokensSafe(modelName, fullOutput)`), because there are fewer callbacks than
+tokens (live fact R394: `num_predict=16` → `eval_count=17`, 14 callbacks).
 
 ---
 
-## 9. Стадия G — выход и usage
+## 9. Stage G — output and usage
 
-### 9.1 usage-поля
+### 9.1 Usage fields
 
-| Поле | Значение | Источник |
+| Field | Meaning | Source |
 |---|---|---|
-| `prompt_eval_count` / `prompt_tokens` | токены всего промпта | `countTokensSafe(model, prompt)` |
-| `eval_count` / `completion_tokens` | все сгенерированные токены, **включая reasoning** | `countTokensSafe(model, fullOutput)` (R402 — native stream и generate) |
+| `prompt_eval_count` / `prompt_tokens` | tokens of the entire prompt | `countTokensSafe(model, prompt)` |
+| `eval_count` / `completion_tokens` | all generated tokens, **including reasoning** | `countTokensSafe(model, fullOutput)` (R402 — native stream and generate) |
 | `total_tokens` | prompt + completion | `handlers_openai.go` |
-| `eval_duration`, `prompt_eval_duration` | время генерации / TTFT | замер в хендлере |
+| `eval_duration`, `prompt_eval_duration` | generation time / TTFT | measured in the handler |
 
-Клиенты (Cline/OpenWebUI) считают «заполненность контекста» из этих полей; поэтому
-занижение `eval_count` (без reasoning) приводило к переполнению реального окна и
-к ошибке «увеличьте контекст вручную».
+Clients (Cline/OpenWebUI) compute "context fill" from these fields; therefore
+understating `eval_count` (without reasoning) led to overflowing the real window and
+to the error "increase the context manually".
 
 ### 9.2 `/api/show`
 
-| Поле | Смысл | R402 |
+| Field | Meaning | R402 |
 |---|---|---|
-| `context_size` | окно, доступное **одному клиенту** (на слот) | исправлено: `total/parallel`; раньше отдавалось суммарное |
-| `context_size_total` | суммарное окно загруженной модели | добавлено |
-| `parallel` | число слотов | добавлено |
-| `model_info.<arch>.context_length` | training context из GGUF | без изменений (физический максимум модели) |
-| `model_info.context_size` | то же, что `context_size` | для совместимости |
-| `parameters` | Modelfile-параметры: `num_ctx <окно>` | R403: раньше здесь лежал размер модели («3.3B»), и клиенты, читающие `num_ctx` из `parameters`, не получали окно вовсе. `details.parameter_size` остаётся размером |
+| `context_size` | window available to **one client** (per slot) | fixed: `total/parallel`; it used to return the total |
+| `context_size_total` | total window of the loaded model | added |
+| `parallel` | number of slots | added |
+| `model_info.<arch>.context_length` | training context from GGUF | unchanged (the model's physical maximum) |
+| `model_info.context_size` | same as `context_size` | for compatibility |
+| `parameters` | Modelfile parameters: `num_ctx <window>` | R403: previously the model size ("3.3B") sat here, and clients reading `num_ctx` from `parameters` did not get a window at all. `details.parameter_size` remains the size |
 
-### 9.3 Трансформации
+### 9.3 Transformations
 
 - OpenAI→Ollama: `translateUsageChunkToOllama`, `stripNativeDoneContent`
-  (`internal/balancer/llamacpp_transport.go`): один терминатор, usage из OpenAI-чанка.
+  (`internal/balancer/llamacpp_transport.go`): one terminator, usage from the OpenAI chunk.
 - Ollama→OpenAI: `llamacpp_translate_resp.go`; Anthropic — `internal/balancer/anthropic_api.go`.
-- Egress-фильтр `filterAssistantEgressForClient` режет служебные токены, не теряя текст.
+- The egress filter `filterAssistantEgressForClient` strips service tokens without losing text.
 
 ---
 
-## 10. Реестр отказов
+## 10. Refusal registry
 
-| Код / HTTP | Когда | Тело (обязательные поля) | Где строится |
+| Code / HTTP | When | Body (required fields) | Where built |
 |---|---|---|---|
-| 404 `model_missing` | модели нет на бэкенде | `available_models` | `nctx_reload_handlers.go` |
-| 413 `n_ctx_infeasible` | окно выше физики/потолка | `requested_n_ctx`, `current_n_ctx`, `max_vram_n_ctx`, `safe_max_n_ctx`, `suggestion`, `limited_by` | `makeRejectPlan` (`nctx_reload.go`) |
-| 413 `prompt_exceeds_context` | промпт + вывод > текущего окна, расти некуда | те же + объяснение «историю/инструменты/системный промпт» | там же |
-| 413 `auto_reload_ceiling_reason` | окно выше `effective_ceiling` | `auto_reload_max_n_ctx`, `limited_by` | `preflight_nctx.go` |
-| 503 `reload_pending` | идёт рост окна | `estimated_prompt_tokens`, `loaded_window_tokens`, `required_tokens`, Retry-After | `nctx_reload_handlers.go` |
-| 503 `no_free_slots` / очередь | нет слотов | `X-Queue-Wait-Ms`, Retry-After | `admission_queue.go` |
-| 503 `no_backend` | нет ни одного подходящего бэкенда (offline/disabled/донор), ожидание истекло | `waited_ms`, `position`, `X-Backend-Queue-*`, Retry-After | `internal/balancer/backend_wait_queue.go` |
-| 400/413 `params_mismatch` | клиент просит параметры, несовместимые с загруженной копией (tools/reasoning/vision) | `differences` | `makeParamMismatchReject` |
+| 404 `model_missing` | model is absent from the backend | `available_models` | `nctx_reload_handlers.go` |
+| 413 `n_ctx_infeasible` | window above the physical limit/ceiling | `requested_n_ctx`, `current_n_ctx`, `max_vram_n_ctx`, `safe_max_n_ctx`, `suggestion`, `limited_by` | `makeRejectPlan` (`nctx_reload.go`) |
+| 413 `prompt_exceeds_context` | prompt + output > current window, nowhere to grow | the same + an explanation naming "history/tools/system prompt" | same place |
+| 413 `auto_reload_ceiling_reason` | window above `effective_ceiling` | `auto_reload_max_n_ctx`, `limited_by` | `preflight_nctx.go` |
+| 503 `reload_pending` | window growth is in progress | `estimated_prompt_tokens`, `loaded_window_tokens`, `required_tokens`, Retry-After | `nctx_reload_handlers.go` |
+| 503 `no_free_slots` / queue | no slots | `X-Queue-Wait-Ms`, Retry-After | `admission_queue.go` |
+| 503 `no_backend` | no suitable backend at all (offline/disabled/donor), and the wait has expired | `waited_ms`, `position`, `X-Backend-Queue-*`, Retry-After | `internal/balancer/backend_wait_queue.go` |
+| 400/413 `params_mismatch` | client requests parameters incompatible with the loaded copy (tools/reasoning/vision) | `differences` | `makeParamMismatchReject` |
 
-**Правило R402:** сообщение об отказе роста обязано объяснять **единицы**: окно на
-слот, `parallel`, суммарное окно и training context. Общий совет «сохраните профиль и
-перезагрузите вручную» запрещён, если балансер мог вырасти сам (I4/I7).
+**R402 rule:** a growth refusal message must explain **the units**: the per-slot
+window, `parallel`, the total window, and the training context. A generic "save the profile and
+reload manually" suggestion is forbidden if the balancer could have grown by itself (I4/I7).
 
 ---
 
-## 11. Диагностика: симптом → доказательство
+## 11. Diagnostics: symptom → evidence
 
-| Симптом клиента | Что смотреть в логе балансера | Файлы |
+| Client symptom | What to look for in the balancer log | Files |
 |---|---|---|
-| «ответ обрезан, но завершён» | `finish_reason`, `done_reason`, `budget_exhausted`, `generated_tokens`, `tokens_sent` | `handlers_openai.go`, `handlers_chat.go`, `handlers_generate.go` |
-| «клиент не получает маркеров Think, потом обрыв» | `tools_reasoning_split` → появились ли `message.thinking`-дельты; `retry skipped — stream already started (R404)`; `thinking_len` в summary | `handlers_chat.go` (`writeChatStreamResponseWithTools`), `cmd/cppworker/tools_stream_reasoning.go` |
-| «не тот объём контекста» | `prompt_eval_count`/`eval_count`, `/api/show.context_size`, `parallel` | `handlers_chat.go`, `handlers_model.go` |
-| «не даёт поднять окно» | `physical_ceiling`, `limited_by`, `auto_reload_max_n_ctx`, `context_per_seq`, `slots` | `preflight_nctx.go`, `nctx_reload.go` |
-| «окно не растёт» | `growth_blockers`, `active_streams`, `reload_pending`, `WindowFeasibility` | `internal/balancer/growth_guard.go`, `internal/balancer/growth_stream_guard.go` |
-| «модель не загрузилась» | `memfit` verdict, `feasible`, `stage`, `reason` | `internal/memfit`, `memfit_gate.go` |
-| «primary мешает» | `primary is deprecated and ignored (R401)` | `primary_model_policy.go` |
-| «воркер завис: active_queries=1, GPU простаивает» | `inference: all slots busy, request will wait` (R413) → есть ли `inference: slot acquired after waiting`; отсутствие `stream response summary` при завершённых HTTP-запросах | `internal/cppbackend/slot_manager.go` (`Acquire`, `releaseInternal`), `backend.go` (`GenerateStreamWithAbort`) |
-| «AutoTune reload: 401 invalid or missing API token» | `autotune reload failed … unload failed: cppworker error (HTTP 401)`; в `unload` нет `X-API-Token` | `internal/balancer/autotune.go` (`executeLlamaCppUnload`), `internal/balancer/worker_admin_token.go` |
-| «в ответе виден `<channel\|>` / `</think>`» | `streamed_content_bytes`, сырой хвост дельты; на tools-пути искать `toolsStreamMarkerScanR414` | `cmd/cppworker/tools_stream_markers.go`, `handlers_chat.go` |
-| «Cline компактит при малом usage» / «ответ обрезан на 4096» | `budget_exhausted`, `n_predict` в summary; сравнить с `max_output_tokens` запроса | `handlers_generate.go` (`buildGenerationParams`), `reasoning_content.go` (`ResolveNPredict`) |
-| «модель перезагружается после каждого ответа» | `autotune: triggering async reload … kv_cache q8_0 → q4_0` (и обратно); `loaded_at` меняется | `internal/balancer/autotune_kv_guard.go`, `autotune.go` (`triggerAutoTuneReload`, план-билдер) |
-| «content = пояснение, но tool_calls валидны» | `terminalContentR417`/`nonStreamContentR417`; content-пояснение рядом с вызовом | `cmd/cppworker/tools_terminal_reason.go`, `handlers_chat.go` |
-| «инструмент не вызван, а в ответе — его тело / сырой JSON» | `tool_calls=0` при `raw_len` ≫ `streamed_content_bytes`; `flushed held tail before done` + `call_start`; `markup_unparsed` / `markup_stripped` (R427/R430) | `cmd/cppworker/visible_tail.go`, `cmd/cppworker/escaped_call_markup.go`, `cmd/cppworker/declared_tool_filter.go`, `handlers_chat.go` |
-| «какой именно сырой вывод не распознан» | `GET /api/v1/cppworker/debug/unparsed` (R427): `reason`, `raw_len`, `raw_file`; файл `$CPPWORKER_UNPARSED_CAPTURE_FILE` | `cmd/cppworker/unparsed_capture.go` |
-| «`streamed_content_bytes` не сходится с тем, что получил клиент» | R429: поле = реально отданные дельтами байты; рядом `emitted_len` — позиция разбора в буфере (по ней видно, где остановлены дельты) | `handlers_chat.go` (сводка `/api/chat stream response summary`) |
+| "response truncated but marked complete" | `finish_reason`, `done_reason`, `budget_exhausted`, `generated_tokens`, `tokens_sent` | `handlers_openai.go`, `handlers_chat.go`, `handlers_generate.go` |
+| "client receives no Think markers, then the stream breaks" | `tools_reasoning_split` → did `message.thinking` deltas appear; `retry skipped — stream already started (R404)`; `thinking_len` in the summary | `handlers_chat.go` (`writeChatStreamResponseWithTools`), `cmd/cppworker/tools_stream_reasoning.go` |
+| "wrong context size" | `prompt_eval_count`/`eval_count`, `/api/show.context_size`, `parallel` | `handlers_chat.go`, `handlers_model.go` |
+| "won't let me raise the window" | `physical_ceiling`, `limited_by`, `auto_reload_max_n_ctx`, `context_per_seq`, `slots` | `preflight_nctx.go`, `nctx_reload.go` |
+| "window does not grow" | `growth_blockers`, `active_streams`, `reload_pending`, `WindowFeasibility` | `internal/balancer/growth_guard.go`, `internal/balancer/growth_stream_guard.go` |
+| "model did not load" | `memfit` verdict, `feasible`, `stage`, `reason` | `internal/memfit`, `memfit_gate.go` |
+| "primary gets in the way" | `primary is deprecated and ignored (R401)` | `primary_model_policy.go` |
+| "worker hangs: active_queries=1, GPU idle" | `inference: all slots busy, request will wait` (R413) → did `inference: slot acquired after waiting` appear; no `stream response summary` while HTTP requests have completed | `internal/cppbackend/slot_manager.go` (`Acquire`, `releaseInternal`), `backend.go` (`GenerateStreamWithAbort`) |
+| "AutoTune reload: 401 invalid or missing API token" | `autotune reload failed … unload failed: cppworker error (HTTP 401)`; `unload` has no `X-API-Token` | `internal/balancer/autotune.go` (`executeLlamaCppUnload`), `internal/balancer/worker_admin_token.go` |
+| "`<channel\|>` / `</think>` is visible in the response" | `streamed_content_bytes`, raw delta tail; on the tools path look for `toolsStreamMarkerScanR414` | `cmd/cppworker/tools_stream_markers.go`, `handlers_chat.go` |
+| "Cline compacts at low usage" / "response cut off at 4096" | `budget_exhausted`, `n_predict` in the summary; compare with the request's `max_output_tokens` | `handlers_generate.go` (`buildGenerationParams`), `reasoning_content.go` (`ResolveNPredict`) |
+| "model reloads after every response" | `autotune: triggering async reload … kv_cache q8_0 → q4_0` (and back); `loaded_at` changes | `internal/balancer/autotune_kv_guard.go`, `autotune.go` (`triggerAutoTuneReload`, plan builder) |
+| "content = an explanation, but tool_calls are valid" | `terminalContentR417`/`nonStreamContentR417`; content explanation next to the call | `cmd/cppworker/tools_terminal_reason.go`, `handlers_chat.go` |
+| "tool not called, yet its body / raw JSON appears in the response" | `tool_calls=0` with `raw_len` ≫ `streamed_content_bytes`; `flushed held tail before done` + `call_start`; `markup_unparsed` / `markup_stripped` (R427/R430) | `cmd/cppworker/visible_tail.go`, `cmd/cppworker/escaped_call_markup.go`, `cmd/cppworker/declared_tool_filter.go`, `handlers_chat.go` |
+| "which raw output exactly was not recognized" | `GET /api/v1/cppworker/debug/unparsed` (R427): `reason`, `raw_len`, `raw_file`; the file `$CPPWORKER_UNPARSED_CAPTURE_FILE` | `cmd/cppworker/unparsed_capture.go` |
+| "`streamed_content_bytes` does not match what the client received" | R429: the field = bytes actually emitted as deltas; alongside it, `emitted_len` = the parsing position in the buffer (it shows where the deltas were stopped) | `handlers_chat.go` (summary `/api/chat stream response summary`) |
 
 ---
 
-## 12. Карта кода
+## 12. Code map
 
-| Блок | Файл (пакет) | Ключевые функции |
+| Block | File (package) | Key functions |
 |---|---|---|
-| Разбор запроса | `internal/balancer/preflight_helper.go` | `extractRequestMeta`, `collectPreflightState`, `profileCapCtx`, `resolvePhysicalMaxContext` |
-| Решение об окне | `internal/balancer/preflight_nctx.go` | `RunPreflight`, `perClientToTotal`, `makeWindowTooBigReject` |
-| Перезагрузка окна | `internal/balancer/nctx_reload.go`, `nctx_reload_handlers.go`, `nctx_reload_adaptive.go` | `RunPreflight`, `preflightNCtxReloadIfNeeded`, `makeRejectPlan` |
-| Потолки | `internal/balancer/nctx_ceiling_source.go`, `internal/balancer/nctx_ceiling_cluster.go`, `internal/balancer/nctx_declared.go` | `effectiveAutoReloadCeiling`, `ReloadCeiling` |
-| Рост на стриме | `internal/balancer/stream_growth.go`, `internal/balancer/growth_stream_guard.go` | `streamGrowthCheckR385`, `growthVerdictR301` |
-| Загрузка/профиль | `model_management.go` | `applyProfileLoadParams`, `resolveDeclaredWindow` |
-| Память | `internal/memfit/*`, `internal/cppbackend/memfit_adapter.go`, `memfit_gate.go` | `Evaluate`, `Ceilings`, `Policy` |
-| Генерация (native) | `cmd/cppworker/handlers_chat.go` | `handleChat`, `writeChatStreamResponse*` |
-| Генерация (OpenAI) | `cmd/cppworker/handlers_openai.go` | `handleV1ChatCompletions`, `writeOpenAIChatStream`, `emitOpenAIUsageChunkSafe` |
-| Генерация (`/api/generate`) | `cmd/cppworker/handlers_generate.go` | `handleGenerate`, стрим-ветка |
-| Терминальные причины | `cmd/cppworker/tools_terminal_reason.go` | `toolsBudgetExhaustedR394`, `toolsTerminalReasonR394` |
-| Слоты воркера | `internal/cppbackend/slot_manager.go`, `backend.go` | `Acquire`, `releaseInternal`, `GenerateStreamWithAbort` |
-| Маркеры в потоке | `cmd/cppworker/tools_stream_markers.go` | `toolsStreamMarkerScanR414`, `toolsStreamMarkerPrefixHoldbackR414` |
-| Политика n_predict | `cmd/cppworker/reasoning_content.go` | `ResolveNPredict`, `DefaultNPredictReasoning`, `ReasoningArchPrefixes` |
-| AutoTune: нижняя граница окна | `internal/balancer/autotune.go` | `autoTuneMinContextR425`, `PlanApplyAutoTuneWithMinContext` |
-| Профили моделей (замок) | `internal/balancer/model_profiles_guard.go`, `internal/api/model_profiles.go` | `profilesSnapshotR423`, `ReplaceModelProfiles`, `UpdateModelProfile`, `SwapConfigContentR423` |
-| AutoTune: гарды KV/слоёв/окна | `internal/balancer/autotune_kv_guard.go`, `autotune.go` | `guardAutoTuneKVPlanR416`, `autoTunePlanHasRealChangeR416d`, `PlanApplyAutoTuneWithMinContext` |
-| Терминальный content с tool_calls | `cmd/cppworker/tools_terminal_reason.go` | `terminalContentR417`, `nonStreamContentR417` |
-| Метаданные модели | `cmd/cppworker/handlers_model.go` | `handleOllamaShow`, `writeOllamaShowLoadedResponse` |
-| Транспорт/трансляции | `internal/balancer/llamacpp_transport.go`, `llamacpp_translate_resp.go`, `internal/balancer/anthropic_api.go` | `stripNativeDoneContent`, `translateUsageChunkToOllama` |
-| Очередь/допуск | `internal/balancer/admission_queue.go`, `internal/balancer/unified_queue.go` | admission, `X-Queue-*` |
-| Ожидание бэкенда | `internal/balancer/backend_wait_queue.go` | `waitBackendR403`, `waitForLlamaCppBackendR403` |
-| Статистика токенов | `internal/balancer/stats*.go`, `llamacpp_transport.go` | `recordTokenUsage` |
+| Request parsing | `internal/balancer/preflight_helper.go` | `extractRequestMeta`, `collectPreflightState`, `profileCapCtx`, `resolvePhysicalMaxContext` |
+| Window decision | `internal/balancer/preflight_nctx.go` | `RunPreflight`, `perClientToTotal`, `makeWindowTooBigReject` |
+| Window reload | `internal/balancer/nctx_reload.go`, `nctx_reload_handlers.go`, `nctx_reload_adaptive.go` | `RunPreflight`, `preflightNCtxReloadIfNeeded`, `makeRejectPlan` |
+| Ceilings | `internal/balancer/nctx_ceiling_source.go`, `internal/balancer/nctx_ceiling_cluster.go`, `internal/balancer/nctx_declared.go` | `effectiveAutoReloadCeiling`, `ReloadCeiling` |
+| Stream growth | `internal/balancer/stream_growth.go`, `internal/balancer/growth_stream_guard.go` | `streamGrowthCheckR385`, `growthVerdictR301` |
+| Load/profile | `model_management.go` | `applyProfileLoadParams`, `resolveDeclaredWindow` |
+| Memory | `internal/memfit/*`, `internal/cppbackend/memfit_adapter.go`, `memfit_gate.go` | `Evaluate`, `Ceilings`, `Policy` |
+| Generation (native) | `cmd/cppworker/handlers_chat.go` | `handleChat`, `writeChatStreamResponse*` |
+| Generation (OpenAI) | `cmd/cppworker/handlers_openai.go` | `handleV1ChatCompletions`, `writeOpenAIChatStream`, `emitOpenAIUsageChunkSafe` |
+| Generation (`/api/generate`) | `cmd/cppworker/handlers_generate.go` | `handleGenerate`, stream branch |
+| Terminal reasons | `cmd/cppworker/tools_terminal_reason.go` | `toolsBudgetExhaustedR394`, `toolsTerminalReasonR394` |
+| Worker slots | `internal/cppbackend/slot_manager.go`, `backend.go` | `Acquire`, `releaseInternal`, `GenerateStreamWithAbort` |
+| Stream markers | `cmd/cppworker/tools_stream_markers.go` | `toolsStreamMarkerScanR414`, `toolsStreamMarkerPrefixHoldbackR414` |
+| n_predict policy | `cmd/cppworker/reasoning_content.go` | `ResolveNPredict`, `DefaultNPredictReasoning`, `ReasoningArchPrefixes` |
+| AutoTune: lower window bound | `internal/balancer/autotune.go` | `autoTuneMinContextR425`, `PlanApplyAutoTuneWithMinContext` |
+| Model profiles (lock) | `internal/balancer/model_profiles_guard.go`, `internal/api/model_profiles.go` | `profilesSnapshotR423`, `ReplaceModelProfiles`, `UpdateModelProfile`, `SwapConfigContentR423` |
+| AutoTune: KV/layer/window guards | `internal/balancer/autotune_kv_guard.go`, `autotune.go` | `guardAutoTuneKVPlanR416`, `autoTunePlanHasRealChangeR416d`, `PlanApplyAutoTuneWithMinContext` |
+| Terminal content with tool_calls | `cmd/cppworker/tools_terminal_reason.go` | `terminalContentR417`, `nonStreamContentR417` |
+| Model metadata | `cmd/cppworker/handlers_model.go` | `handleOllamaShow`, `writeOllamaShowLoadedResponse` |
+| Transport/translation | `internal/balancer/llamacpp_transport.go`, `llamacpp_translate_resp.go`, `internal/balancer/anthropic_api.go` | `stripNativeDoneContent`, `translateUsageChunkToOllama` |
+| Queue/admission | `internal/balancer/admission_queue.go`, `internal/balancer/unified_queue.go` | admission, `X-Queue-*` |
+| Backend wait | `internal/balancer/backend_wait_queue.go` | `waitBackendR403`, `waitForLlamaCppBackendR403` |
+| Token statistics | `internal/balancer/stats*.go`, `llamacpp_transport.go` | `recordTokenUsage` |
 
 ---
 
-## 13. Открытые решения (требуют явного выбора оператора)
+## 13. Open decisions (require an explicit operator choice)
 
-1. **Семантика суммарного окна.** Сейчас: клиентский `num_ctx` — на слот, суммарное =
-   слот × `parallel` (как у Ollama при загрузке), но `/api/show` и часть расчётов
-   отдают суммарное как «окно клиента». Варианты:
-   (a) оставить и доносить до клиента «на слот» (сделано в R402 для `/api/show`);
-   (b) перейти к «`num_ctx` = на слот, суммарное не ограничивается training-context»
-       (как Ollama) — потребует пересчёта memfit и проверки VRAM.
-2. **`parallel` по умолчанию = 1** (R403). Больше оператор ставит сам в панели
-   (профиль модели `parallel`) или в `CPPWORKER_N_PARALLEL`; слоты делят окно.
-3. **Семантика окна по протоколам.** Решено: переключение семантики (per-seq как
-   в Ollama vs total как сейчас) не должно быть глобальным — оно изолируется по
-   протоколу (ollama-путь / openai-путь), чтобы правка одного не меняла решения
-   другого, а новые маршруты выбирали семантику явно. Механизм: отдельный
-   резолвер семантики по `request path`; **реализация — следующий шаг**, до неё
-   оба пути работают на текущей (total) семантике.
-4. **Авто-снижение `parallel`** под запрос одного клиента (если других сессий нет) —
-   не реализовано; обсуждается.
-5. **Очередь «нет свободного бэкенда»** — реализована в R403
+1. **Total-window semantics.** Currently: the client `num_ctx` is per slot, total =
+   slot × `parallel` (as in Ollama at load time), but `/api/show` and some calculations
+   return the total as the "client window". Options:
+   (a) keep it and communicate "per slot" to the client (done in R402 for `/api/show`);
+   (b) move to "`num_ctx` = per slot, the total is not limited by training context"
+       (like Ollama) — this would require recalculating memfit and checking VRAM.
+2. **`parallel` defaults to 1** (R403). A higher value is set by the operator in the panel
+   (model profile `parallel`) or in `CPPWORKER_N_PARALLEL`; the slots share the window.
+3. **Window semantics per protocol.** Decided: switching the semantics (per-seq as
+   in Ollama vs. total as now) must not be global — it is isolated by
+   protocol (ollama path / openai path), so a change to one does not alter the other's
+   decisions, and new routes choose the semantics explicitly. Mechanism: a separate
+   semantics resolver per `request path`; **implementation is the next step**; until then,
+   both paths run on the current (total) semantics.
+4. **Automatic lowering of `parallel`** for one client's request (if there are no other
+   sessions) — not implemented; under discussion.
+5. **The "no free backend" queue** — implemented in R403
    (`internal/balancer/backend_wait_queue.go`, `LB_BACKEND_WAIT_SEC`).
-6. **Потолок `n_predict` для reasoning-моделей.** R411 даёт 8192
-   (`CPPWORKER_DEFAULT_N_PREDICT_REASONING`). На слабой карте 8192 токена — это
-   десятки минут на один ход; альтернатива — 4096 и регулярные обрывы
-   `done_reason=length` с overflow-recovery у Cline. Оператор выбирает значением
-   env (или профилем), серверное значение лишь не должно молча занижать
-   объявленный клиентом бюджет.
+6. **The `n_predict` ceiling for reasoning models.** R411 gives 8192
+   (`CPPWORKER_DEFAULT_N_PREDICT_REASONING`). On a weak GPU, 8192 tokens means
+   tens of minutes for one turn; the alternative is 4096 and regular cut-offs
+   with `done_reason=length` and overflow recovery in Cline. The operator chooses
+   with the env value (or the profile); the server-side value must not silently
+   understate the budget declared by the client.
 
 ---
 
-## 14. Чек-лист изменения пути запроса/ответа
+## 14. Checklist for changing the request/response path
 
-1. Найди стадию (§4–§9) и функцию в §12; не меняй формулу в двух местах.
-2. Обнови инвариант/таблицу в этом файле и диаграмму в `.ru.md`.
-3. Обнови `webui/docs/scheme.json` (узел/ребро/поля), если меняется контракт.
-4. Тесты: native + OpenAI + generate (минимум три пути), плюс регресс на единицы
-   (per-slot vs total).
-5. Живая проверка: `/api/show`, стрим с малым бюджетом, запрос на рост окна.
-6. Только после этого — деплой и отчёт.
-
+1. Find the stage (§4–§9) and the function in §12; do not change the formula in two places.
+2. Update the invariant/table in this file and the diagram in `request-lifecycle-guide.md`.
+3. Update `webui/docs/scheme.json` (node/edge/fields) if the contract changes.
+4. Tests: native + OpenAI + generate (at least three paths), plus a regression test for the units
+   (per-slot vs. total).
+5. Live check: `/api/show`, a stream with a small budget, a window-growth request.
+6. Only after that — deploy and report.

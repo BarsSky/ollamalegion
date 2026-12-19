@@ -45,6 +45,7 @@
 | Документ | Русский | English | О чём |
 |---|---|---|---|
 | **Жизненный цикл запроса** | [RU](architecture/request-lifecycle.ru.md) | [EN](architecture/request-lifecycle.md) | Окно, причины завершения, usage, реестр отказов. |
+| **Схема жизненного цикла (с диаграммами)** | [RU](architecture/request-lifecycle-guide.ru.md) | [EN](architecture/request-lifecycle-guide.md) | Пошаговая человекочитаемая схема запроса. |
 | **Балансировка и сессии** | [RU](architecture/balancing-guide.ru.md) | [EN](architecture/balancing-guide.md) | Скоринг, выбор бэкенда, привязка сессий. |
 | **Оценка потенциала бэкенда** | [RU](architecture/backend-potential.ru.md) | [EN](architecture/backend-potential.md) | Уровень S/A/B/C/D по железу, формула v2, границы, план калибровки. |
 | **RPC-координатор** | [RU](architecture/rpc-coordinator.ru.md) | [EN](architecture/rpc-coordinator.md) | Роли, состояние, лимиты RPC-вывода. |
@@ -56,10 +57,10 @@
 | **Карта поведения балансера** | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) | Вход, предохранители, выбор, история, RPC. |
 | **Параметры модели и владение** | [RU](architecture/model-policy.ru.md) | [EN](architecture/model-policy.md) | Источники автозагрузки, окно на слот, владелец-чат, reasoning, ёмкость, диагностика. |
 | **Кэш префикса** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | Переиспользование KV и гибридная память. |
-| **Окно контекста: числа** | [RU](architecture/context-numbers.ru.md) | - | Слот, суммарное окно, потолки, рост. |
-| **Переключатели (флаги)** | [RU](architecture/feature-switches.ru.md) | - | Реестр флагов, включая R862-R864. |
+| **Окно контекста: числа** | [RU](architecture/context-numbers.ru.md) | [EN](architecture/context-numbers.md) | Слот, суммарное окно, потолки, рост. |
+| **Переключатели (флаги)** | [RU](architecture/feature-switches.ru.md) | [EN](architecture/feature-switches.md) | Реестр флагов, включая R862-R864. |
 | **Каталог планов** | [RU](plans/README.ru.md) | - | Все планы и отчёты сессий с датами. |
-| **Долги проекта** | [RU](architecture/debts.ru.md) | - | Осознанно не сделанное, с file:line. |
+| **Долги проекта** | [RU](architecture/debts.ru.md) | [EN](architecture/debts.md) | Осознанно не сделанное, с file:line. |
 | **Агентский цикл** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Диагностика повторяющихся симптомов. |
 
 ## Эксплуатация
@@ -81,7 +82,7 @@
 | **Перенос image-bundle** | [RU](operations/image-bundle-transfer-r759.ru.md) | - | Передача bundle между узлами. |
 | **Перенос моделей (R868)** | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) | Одиночный/split GGUF и bundle между узлами. |
 | **Ре-экспорт GGUF** | [RU](operations/gguf-reexport.ru.md) | [EN](operations/gguf-reexport.md) | Перепаковка и метаданные. |
-| **Тренер** | [RU](operations/trainer.ru.md) | - | SFT/DPO, данные, чекпоинты. |
+| **Тренер** | [RU](operations/trainer.ru.md) | [EN](operations/trainer.md) | SFT/DPO, данные, чекпоинты. |
 | **Обновление донора** | [RU](operations/donor-update.ru.md) | [EN](operations/donor-update.md) | Обновление и откат образа узла. |
 | **VRAM узлов раскладки** | [RU](operations/rpc-donor-vram-lifecycle.ru.md) | [EN](operations/rpc-donor-vram-lifecycle.md) | Когда освобождается VRAM. |
 | **Температура GPU (R757)** | [RU](operations/gpu-temperature-r757.ru.md) | - | Порог и троттлинг. |

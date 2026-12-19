@@ -22,7 +22,7 @@ What the balancer takes on:
 Architecture in brief: client -> balancer (`:18080` Ollama, `:18079` OpenAI) -> backend selection,
 window preflight, and queue -> `cppworker` (llama.cpp, `:18092`) or `imageworker` (sd.cpp,
 `:18093`); some of the layers can go to a donor node over llama.cpp RPC. For details see the
-[request lifecycle](docs/architecture/request-lifecycle.ru.md) and
+[request lifecycle](docs/architecture/request-lifecycle-guide.md) and
 [balancing and sessions](docs/architecture/balancing-guide.ru.md).
 
 ## Current release
@@ -188,7 +188,7 @@ engine image and CC BY-NC 4.0 weights) is available through explicit stack profi
 
 | Module | Service | WebUI page | What it does | Documentation |
 | --- | --- | --- | --- | --- |
-| Balancer | `loadbalancer` | all | routing, admission queue, context window, layout, API compatibility (Ollama/OpenAI/A1111), WebUI auth | [request-lifecycle.ru.md](docs/architecture/request-lifecycle.ru.md), [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) |
+| Balancer | `loadbalancer` | all | routing, admission queue, context window, layout, API compatibility (Ollama/OpenAI/A1111), WebUI auth | [request-lifecycle-guide.md](docs/architecture/request-lifecycle-guide.md), [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) |
 | Text (cppworker) | `cppworker-gpu` | Models / GGUF | llama.cpp on GPU: window, KV cache, layers, multi-node layout, reasoning | [cppworker-model-params.ru.md](docs/features/cppworker-model-params.ru.md), [layer-sharding.ru.md](docs/architecture/layer-sharding.ru.md) |
 | Metrics agent | `agent` (and the embedded one) | Monitor | GPU/CPU/RAM metrics of the node for the balancer: external agent or embedded in the worker | [agent-deployment.ru.md](docs/operations/agent-deployment.ru.md), [cppworker-metrics-collection.ru.md](docs/api/cppworker-metrics-collection.ru.md) |
 | Images | `imageworker` | Image models | stable-diffusion.cpp generation and editing, model bundles | [image-generation.ru.md](docs/features/image-generation.ru.md) |
@@ -295,7 +295,7 @@ The table of contents for all documentation is [docs/README.ru.md](docs/README.r
 | [deployment-troubleshooting.ru.md](docs/operations/deployment-troubleshooting.ru.md) | live outages and environment traps |
 | [troubleshooting.ru.md](docs/operations/troubleshooting.ru.md) | general failure triage by symptom |
 | [deployments/README.md](deployments/README.md) | what lives in `deployments/`, which file is canonical |
-| [request-lifecycle.ru.md](docs/architecture/request-lifecycle.ru.md) | the request lifecycle and its stages |
+| [request-lifecycle-guide.md](docs/architecture/request-lifecycle-guide.md) | the request lifecycle and its stages |
 | [balancing-guide.ru.md](docs/architecture/balancing-guide.ru.md) | backend selection and session pinning |
 | [context-numbers.ru.md](docs/architecture/context-numbers.ru.md) | the context window: where the numbers come from |
 | [availability-first-r493.ru.md](docs/architecture/availability-first-r493.ru.md) | why a request waits while nodes are free |

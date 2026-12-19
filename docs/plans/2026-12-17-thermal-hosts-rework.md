@@ -4,7 +4,7 @@ Status: **future development backlog; local verification/check plan added
 2026-12-19**. Not part of the old goal
 `goal-49292509-bffe-4fc1-a29a-34f1680a764c`; physical fan apply/restore remains
 Linux-hardware acceptance. The new consolidated plan is
-[2026-12-19-local-closeout-backlog.ru.md](2026-12-19-local-closeout-backlog.ru.md).
+[2026-12-19-local-closeout-backlog.ru.md](archive/2026-12-19-local-closeout-backlog.ru.md).
 
 ## Why the module is on the back burner
 

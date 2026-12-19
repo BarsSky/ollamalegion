@@ -1,3 +1,24 @@
+## [Unreleased — R920: docs-baseline 0/0 и закрытие R911, 2026-12-20]
+
+**СДЕЛАНО.**
+- Docs-baseline закрыт: `verify-doc-pairs` — 0 проблем, `verify-docs-complete`
+  — 0 проблем (107 пар, 1413 относительных ссылок), `check_docs_claims` — 0
+  расхождений; `scripts/docs-gate-baseline.json` обнулён.
+- Добавлены английские пары `architecture/context-numbers`,
+  `architecture/feature-switches`, `architecture/debts` и
+  `operations/trainer`; `operations/troubleshooting.md` синхронизирован с RU
+  (2.5–2.17, 2a/2b, 3.5 и Docker Desktop).
+- `request-lifecycle` разделён на две смысловые пары: техническая
+  `request-lifecycle.md/.ru.md` и человекочитаемая
+  `request-lifecycle-guide.md/.ru.md` с Mermaid-диаграммами. Обновлены
+  `webui/docs/scheme.json`, `webui/scheme.html`, `docker/webui/Dockerfile`,
+  индексы и ссылки; WebUI scheme-тесты зелёные.
+- R911+ local closeout закрыт локально и перенесён в
+  `docs/plans/archive/`; физический PWM/IPMI остаётся отдельной
+  Linux-hardware приёмкой. Каталог/очередь планов обновлены (21 корневой план).
+- Функциональный код, пин llama.cpp и локальные образы не менялись; второй
+  стенд не затрагивался.
+
 ## [Unreleased — R919: план-стек, архив планов и подготовка llama.cpp v1.2.0, 2026-12-19]
 
 **СДЕЛАНО.**
@@ -277,7 +298,7 @@
   resource-scoring и порядок используют нормированную долю слотов, равенство
   разрешается по id; `unified` остаётся дефолтом.
 - Добавлены консолидированный план
-  `docs/plans/2026-12-19-local-closeout-backlog.ru.md`, проверка/выполнимость
+  `docs/plans/archive/2026-12-19-local-closeout-backlog.ru.md`, проверка/выполнимость
   обдува в thermal-плане и фактический отчёт в `docs/features/unimate*.md`.
 - Проверки: полный WebUI 212/212, `go test -tags llama_stub ./...`, live smoke
   r911.2 12/12, live UniMate/страницы без pageerror.

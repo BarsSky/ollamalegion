@@ -1,7 +1,7 @@
 # R911+: локальный closeout остатков, обдув и UniMate
 
-> **Дата:** 2026-12-19 · **Статус:** активный локальный план (без проверки на втором стенде).
-> **Связь:** продолжение [R910-плана](archive/2026-12-18-r910-model-policy.md) после закрытия
+> **Дата:** 2026-12-19 · **Статус:** ✅ локально закрыт 2026-12-20; физический PWM/IPMI — отдельная Linux-hardware приёмка, второй стенд не проверялся.
+> **Связь:** продолжение [R910-плана](2026-12-18-r910-model-policy.md) после закрытия
 > R909/R910 item 4. Второй стенд и реальная приёмка Qwen4/Cline/OpenWebUI в этот
 > план не входят.
 
@@ -18,16 +18,16 @@
 
 | Пункт | Локально закрываем? | Состояние / источник |
 |---|---|---|
-| Проверка/диагностика управления вентиляторами | Частично: API/UI/таргет/хосты — да; физические обороты на Windows/WSL — нет | [thermal-hosts-rework](2026-12-17-thermal-hosts-rework.md) + §3 |
-| UniMate: поднять worker+engine, проверить mock и/или GPU | Да, если хватает диска/сети/весов | ✅ закрыто локально 2026-12-19: supported-риги, превью, GPU, отмена, артефакты; [ТЗ UniMate](archive/2026-12-16-unimate-animation-service.ru.md) + §4 |
+| Проверка/диагностика управления вентиляторами | Локально — да; физические обороты на Windows/WSL — нет (Linux-hardware acceptance) | ✅ локально закрыто 2026-12-20: target/hostId/диагностика/UI; физический PWM/IPMI — отдельная Linux-приёмка — [thermal-hosts-rework](../2026-12-17-thermal-hosts-rework.md) + §3 |
+| UniMate: поднять worker+engine, проверить mock и/или GPU | Да, если хватает диска/сети/весов | ✅ закрыто локально 2026-12-19: supported-риги, превью, GPU, отмена, артефакты; [ТЗ UniMate](2026-12-16-unimate-animation-service.ru.md) + §4 |
 | Оптимизация страницы UniMate | Да | ✅ закрыто локально 2026-12-19: keyed jobs/assets, фокус при poll, без роста запросов; §4.4 + §4.6 |
 | Совместимость клиентов/агентов R247 | — | ✅ выполнен в объёме плана (R247-план); открытые хвосты E3 golden-фикстуры/телеметрия strict — вне текущего объёма |
-| Vision mmproj B3/B4 | Да | ✅ закрыто 2026-12-19: stream с картинками на OpenAI SSE и Ollama NDJSON, `capabilities.vision` по факту mmproj, gate default-on выровнен в коде/compose/шаблоне; [R248](archive/2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
-| Полный `leastconn` (локальная реализация) | Реализация и тесты — да; multi-node замер — нет | ✅ локально закрыто: P1/P3/P4/free, нормализованная доля слотов, id-тай-брейк; живой замер на двух-трёх узлах и решение о включении — операционная проверка вне локального объёма (без второго стенда), `unified` — дефолт — [selection-order-plan](2026-11-17-selection-order-plan.md) |
-| Оптимизатор контекста | Да | C2/C3 + admin dry-run предпросмотр + C4-укрепление закрыты локально 2026-12-19: конфиг/WebUI/off/справка, trim/hybrid с relevance-scored victim selection, async-сводка, dedicated/fallback, self-compaction детект и auto-disable до TTL, TTL/LRU, лимит сжатий, runtime/сессии, preview без побочных эффектов, тесты нагрузки/рестарта/sticky; живой прогон r917.2/r917.2; live-проверка качества C3 на Qwen3-4B — 10/10 — [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
-| WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
-| llama.cpp CI-матрица старый/новый `LLAMA_REF` | ✅ закрыто локально 2026-12-19: reusable `test-c-bridge`, matrix `current`/`v1.0.0`, CMake feature probe; CPU-сборка и ctest 11/11 на обоих ref; выкат на второй стенд — вне объёма | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
-| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 8/5) | [README.md](README.md), [README.ru.md](README.ru.md) |
+| Vision mmproj B3/B4 | Да | ✅ закрыто 2026-12-19: stream с картинками на OpenAI SSE и Ollama NDJSON, `capabilities.vision` по факту mmproj, gate default-on выровнен в коде/compose/шаблоне; [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
+| Полный `leastconn` (локальная реализация) | Реализация и тесты — да; multi-node замер — нет | ✅ локально закрыто: P1/P3/P4/free, нормализованная доля слотов, id-тай-брейк; живой замер на двух-трёх узлах и решение о включении — операционная проверка вне локального объёма (без второго стенда), `unified` — дефолт — [selection-order-plan](../2026-11-17-selection-order-plan.md) |
+| Оптимизатор контекста | Да | C2/C3 + admin dry-run предпросмотр + C4-укрепление закрыты локально 2026-12-19: конфиг/WebUI/off/справка, trim/hybrid с relevance-scored victim selection, async-сводка, dedicated/fallback, self-compaction детект и auto-disable до TTL, TTL/LRU, лимит сжатий, runtime/сессии, preview без побочных эффектов, тесты нагрузки/рестарта/sticky; живой прогон r917.2/r917.2; live-проверка качества C3 на Qwen3-4B — 10/10 — [context-optimizer](2026-11-27-context-optimizer.ru.md) |
+| WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../../architecture/webui-modern-runtime.md) |
+| llama.cpp CI-матрица старый/новый `LLAMA_REF` | ✅ закрыто локально 2026-12-19: reusable `test-c-bridge`, matrix `current`/`v1.0.0`, CMake feature probe; CPU-сборка и ctest 11/11 на обоих ref; выкат на второй стенд — вне объёма | [llama.cpp v1](2026-11-14-llama-cpp-v1-upgrade.md) |
+| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 8/5 → 0/0) | [README.md](../README.md), [README.ru.md](../README.ru.md) |
 | Второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI | Нет — вне плана | R910 §4 |
 | Owner `num_ctx`/`parallel`, автоподбор под свободную копию, ручной выбор слоёв, переработка обдува, lease-приоритет/авто-владелец | Нет — продуктовые решения | R910 §4 |
 
@@ -248,7 +248,8 @@
   `architecture/availability-first-r493.md` и
   `architecture/stats-and-context-check.md`, `features/media-engines.md` и
   `architecture/refactoring-plan.md`. Baseline уменьшен с 32/19 до 8/5
-  (doc-pairs/docs-complete) и пересчитан через `--update-baseline`.
+  (doc-pairs/docs-complete) и пересчитан через `--update-baseline`; финальное
+  закрытие до 0/0 — в §4.7.
 - **leastconn (локальная реализация закрыта):** действующий режим теперь виден в
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`
   (`selection_order`); тест `TestR911_SelectionOrderVisibleInConfigAndDiag`.
@@ -305,6 +306,23 @@
   `webui:r912.1`, `balancer:r911.4`, `unimateworker:r911.2`,
   `unimate-engine:r911.1`.
 
+## 4.7. Закрытие docs-baseline (2026-12-20)
+
+- Добавлены английские пары для `architecture/context-numbers`,
+  `architecture/feature-switches`, `architecture/debts` и `operations/trainer`;
+  `operations/troubleshooting.md` синхронизирован с RU (разделы 2.5–2.17,
+  2a/2b, 3.5 и Docker Desktop).
+- `request-lifecycle` разделён на две смысловые пары: техническая
+  `request-lifecycle.md/.ru.md` и человекочитаемая
+  `request-lifecycle-guide.md/.ru.md` с Mermaid-диаграммами. Обновлены
+  `webui/docs/scheme.json`, `webui/scheme.html`, `docker/webui/Dockerfile`,
+  индексы и ссылки; WebUI scheme-тесты зелёные.
+- `scripts/docs-gate-baseline.json` обнулён: `verify-doc-pairs` — 0 проблем,
+  `verify-docs-complete` — 0 проблем (107 пар, 1413 относительных ссылок),
+  `check_docs_claims` — 0 расхождений. Docs-baseline: 32/19 → 8/5 → 0/0.
+- R911 закрыт локально 2026-12-20. Физический PWM/IPMI остаётся отдельной
+  Linux-hardware приёмкой; второй стенд не затрагивался.
+
 ## 5. Порядок выполнения
 
 1. Зафиксировать план и обновить thermal-план/каталог.
@@ -312,9 +330,8 @@
    физический PWM/IPMI оставить как Linux-hardware acceptance.
 3. Поднять и проверить UniMate worker+engine; зафиксировать mock/GPU факты.
 4. Оптимизировать страницу UniMate (keyed jobs/assets, минимум перерисовок).
-5. Остаток локальных пунктов: leastconn, context optimizer и llama.cpp
-   CI-матрица закрыты; остаточный baseline-долг документации (8 doc-pair / 5
-   docs-complete) — следующий локальный пункт. Документация/roadmap и WebUI
+5. Все локальные пункты закрыты: leastconn, context optimizer, llama.cpp
+   CI-матрица и baseline документации (0/0, §4.7). Документация/roadmap и WebUI
    Stage 5 закрыты, R247 закрыт в объёме плана, R248 закрыт (stream с
    картинками и default-on сверены 2026-12-19). Физический обдув остаётся
    Linux-hardware приёмкой; второй стенд — вне объёма.
@@ -334,13 +351,13 @@
 ## 7. Связанные планы и параллельная работа (2026-12-19)
 
 - **Параллельная модель:** [2D-студия: спрайты, персонажи, звук и формат для
-  2D-игр](2026-12-19-2d-character-studio.ru.md) — отдельный поток: новая
+  2D-игр](../2026-12-19-2d-character-studio.ru.md) — отдельный поток: новая
   страница WebUI, генерация картинок/спрайтов/кадров, звук и единый формат
   персонажа (предложение OpenBone); `imageworker` не расширяется. На момент
   записи это предложение, не реализовано; UniMate-поток не меняет его файлы,
   а общие точки `index.html`/i18n/меню согласуются. 2D-студия не меняет
   `unimateworker`, `unimate-engine` и UniMate API.
-- **UniMate: API для моделей, справка и просмотр:** [план](2026-12-19-unimate-model-api-and-viewer.ru.md).
+- **UniMate: API для моделей, справка и просмотр:** [план](../2026-12-19-unimate-model-api-and-viewer.ru.md).
   Порядок: сначала публикация API/контракта для внешних агентов; затем
   интеграция по варианту B — инструмент объявляется и исполняется балансером,
   что встроит его в балансер для локальных моделей. Страница, справка, готовые

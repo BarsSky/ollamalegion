@@ -192,7 +192,666 @@ LB_NCTX_RELOAD_MAX_N_CTX=131072
 LB_NCTX_RELOAD_VRAM_SAFETY_FACTOR=0.85
 ```
 
+### 2.5 "The client asks for 131072, but the model loads with 32768" (R397)
+
+**Symptom.** On an idle backend, a request with `options.num_ctx=131072` raises
+the model with a window of 32768, while the request itself receives `413 n_ctx_infeasible`:
+`requested num_ctx=131072 exceeds operator limit auto_reload_max_n_ctx=32768`.
+
+**Decision chain (visible in the balancer logs, one line per link):**
+
+```
+ResolveNumCtx / maxNumCtxForModel: profile is a load hint, clamping to physical ceiling
+  profile_hint_n_ctx=32768  physical_ceiling=131072
+ensureModelLoadedOnBackend: auto-loading model
+  requestedNumCtx=131072  contextPerSeq=...      ← the window the load will use
+preflightNCtxReload: num_ctx decision
+  body_num_ctx=131072  profile_num_ctx=32768  chosen_source=body
+```
+
+Where the window can be "eaten" (all four places are checked in turn):
+
+1. **The auto-growth ceiling.** `LB_NCTX_RELOAD_MAX_N_CTX` (env) prevents a
+   client request from raising the window by itself. The ceiling is raised by the
+   window declared by the operator: `contextLength` in the model profile. R397 added a
+   second source — `contextLengthMax` with `contextLengthAuto: true` (until then the
+   "auto" mode was dead: the maximum was not used anywhere, and a request for 131072 always
+   ran into env).
+2. **The profile key.** R397.1: the profile `Qwen3.8-27B` is now also found for the model
+   `Qwen3.8-27B-UD-Q4_K_M` (previously `GetModelProfile` required an exact key, and
+   the profile ceiling simply did not see it — loading found the profile, but the ceiling did not).
+3. **Substituting the profile window into the load.** R397: the profile fills the window ONLY
+   if the request did not set a single field. Previously `contextLength` from the profile
+   was substituted even with an explicit `contextPerSeq`, and then rule R255 chose the
+   total (32768) and discarded per-seq — the model loaded smaller than requested.
+4. **`primary: true` in the profile** — "the model settings are fixed by the operator,
+   the client request does not change them". R401 (2026-11-05) disabled this mode: the flag
+   no longer forbids window growth and does not substitute the client's `num_ctx` (it was our
+   invention from R83 and contradicted the balancing policy, see §2.7). The value in
+   the old profile remains, but has no effect and is removed when the profile is saved
+   from the WebUI.
+
+**What to check:**
+
+```bash
+# 1. Does your model have a profile of its own (the key may be shorter than the file name)
+curl -s -H 'X-API-Token: <token>' http://localhost:18081/api/v1/cppworker/model-profiles | jq '.models["Qwen3.8-27B"]'
+
+# 2. Which window will go into the load and what bounds the ceiling
+curl -s 'http://<host>:18092/api/models/effective?model=<model>&ctx=131072&kvCacheType=q4_0' \
+  -H 'Authorization: Bearer <token>' | jq '.effective, .memory'
+```
+
+In the log after the fix, the load looks like this: `contextPerSeq=131072`,
+`physical_ceiling=131072`, and the worker writes `n_ctx=262144, n_ctx_seq=131072`
+(with `parallel=2`, the total window = the client window × slots).
+
+### 2.6 "Apply and reload" does not apply / affects another backend (R398)
+
+**Symptoms.** The "Apply and reload" button reports success, but the model did
+not reload; or other nodes appear in the response and the dialog
+(`cppworker-donor`, `fake-donor`, `10-126`, `ASTR-19`, `WIN-19`) with
+`dial tcp ... connection refused`; the window settings from the model card are not
+applied.
+
+**Causes and what was done.**
+
+1. `GetAllBackends()` builds a slice from a map, and the order differs between calls.
+   The reload loop of apply checked the filter against `GetAllBackends()[i]`, and
+   loaded `GetAllBackends()[i]` from a SECOND call — the index could point to another
+   node: the selected backend was not reloaded, and a different one was reloaded. R398: one
+   snapshot of the composition for the whole apply, iteration by value.
+2. Known-offline nodes are no longer poked: in the dialog they are marked `skipped`
+   ("backend is offline"), not with a red cross.
+3. Deleting a backend now reaches `config.json`. Previously `RemoveBackend`
+   cleaned only the runtime and `state.json`, so after a restart the deleted node
+   came back and apply/loads poked it again.
+4. With `primary: true`, the "fixed window" is taken from the metrics of the SPECIFIC
+   model (otherwise from its profile). Previously it was read as
+   `LastKnownNCtx(backendID)` — a per-backend value, so after reloading
+   another model the primary model was "fixed" at its 32768, and the client's
+   `num_ctx` was silently substituted downward. The flag itself is disabled in R401 (§2.7).
+
+**How to check where the apply went:**
+
+```bash
+curl -s -X POST -H 'X-API-Token: <token>' -H 'Content-Type: application/json' -d '{}' \
+  'http://localhost:18081/api/v1/cppworker/model-profiles/<model>/apply?backend=<selected-backend-id>' | jq .backends
+# exactly the selected backendId with status=reloaded is expected; other nodes must not appear
+```
+
+`primary: true` is the operator's policy: the client's `num_ctx` does not change the model's
+window. If the client must be able to raise the window, clear the flag in the model
+card.
+**Fast full settings sweep:** `scripts/audit-webui-settings.ps1` (R399).
+It runs the SAME HTTP calls that the WebUI makes: all hot settings
+(save → read → restore), all model profile fields (on a real profile
+and on a temporary one with all fields), load-defaults, backend labels/role, cluster
+config, the "Load" and "Apply and reload" buttons (with `-Apply`).
+Destructive operations (config import, terminating sessions, image apply) are skipped
+deliberately and printed as SKIP.
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/audit-webui-settings.ps1 `
+  -Token <CPPWORKER_API_TOKEN> -Model gemma-4-E4B-it-Q4_K_M -Apply
+# RESULT: PASS=96 FAIL=0 SKIP=11
+```
+
+### 2.7 "Raised the window in the card, but the balancer stops at 131072" (R400/R401)
+
+**Symptom.** The model profile has the window (`contextLength`) raised, for example to
+262144, while the client still receives `413` with the text "the model supports
+131072"; the logs show `physical_ceiling=131072` or
+`resolveModelMaxContext ... clamped to context_length_max=131072`.
+
+**Cause.** The profile card has two different fields:
+
+| Field | What it sets |
+| --- | --- |
+| `contextLength` (window) | the window the model should work with |
+| `contextLengthMax` (maximum context) | the upper bound of AUTO-growth |
+
+The ceiling was taken ONLY from `contextLengthMax`, so the "maximum" left from
+previous settings (131072) trimmed the just-declared window 262144 — and this
+looked like a "hardcoded 131072 cap". R400: ceiling = `max(contextLengthMax,
+contextLength)`; the declared window can no longer be trimmed by the maximum; the
+maximum itself continues to raise the auto-growth ceiling. When saving, the WebUI raises
+the maximum to the window and shows this in a hint under the field.
+
+**What to check:**
+
+```bash
+# The ceiling the client request will see (profile + env + GGUF)
+curl -s -H 'X-API-Token: <token>' http://localhost:18079/api/v1/cppworker/model-profiles | jq '.effectiveContext["<model>"]'
+# If limitedBy=env and envCeiling is less than the declared window: R400 raises
+# the ceiling to the window; check that contextLength in the profile is really the right one.
+```
+
+**R401: the `primary` flag is disabled.** It appeared in R83 (commit `1999663a`) at
+the operator's request: the client sent its own `num_ctx`, and the balancer silently
+reloaded the model for a larger window, while the required answer was "the settings
+are fixed by the administrator". The flag forbade window growth, substituted the client's
+`num_ctx` with the fixed one, and disabled AutoTune. On a stand with multiple
+backends this gets in the way: the policy is now different — a cold
+request loads the model with its own parameters, an idle copy's window is grown if
+it fits in VRAM/RAM, and a copy with a larger window is not reloaded down for
+a smaller request. The flag remains in the JSON for compatibility, but affects no
+single decision and is removed when the profile is saved from the WebUI.
+
+**Full scheme of processes and answers:** WebUI → Settings → Help → "Request lifecycle: request, window, response"
+(`/scheme.html`, available in every image offline, with code references);
+the technical document is `docs/architecture/request-lifecycle.md`, the version with
+diagrams is `docs/architecture/request-lifecycle-guide.md`.
+
+### 2.8 "The client does not receive Think markers, then the turn breaks on a long session" (R404)
+
+**Symptoms.** Cline/OpenWebUI, when requesting with `tools[]`, receives nothing for
+minutes: neither answer deltas nor `thinking` (although the Cline UI usually has
+a Think marker); then the turn breaks. In the worker log:
+
+```
+writeChatStreamResponseWithTools: reasoning отделён ...
+  reasoning_len=16647  content_len=12
+R188 повтор ограничен ... n_predict=4096
+/api/chat stream response summary ... thinking_len=16647 final_content_len=10
+  generated_tokens=4096 budget_exhausted=true done_reason=length elapsed_ms=362261
+AbortWatcher: per-infer abort set ... context canceled
+```
+
+**Cause (R404).** On the tools path, the start of the reasoning block enabled holding
+all output until the block CLOSED. If the `num_predict` budget ran out inside
+the reasoning (a typical outcome at 4096 tokens), the block never closed:
+the client did not receive a single byte, then received an empty final chunk and a **repeat
+R188** with the same budget (another dose of silence). Some clients fail while
+parsing such a final frame ("text part … not found"), because thinking arrived
+only in the done frame, without deltas.
+
+**What was done.** `thinking` is now streamed as deltas immediately
+(`message.thinking`, `done:false`) — it cannot be a tool call;
+holding remains only for `content` (where tool call markup is possible).
+No generation repeat is started if at least one frame has already gone to the client.
+If there is no visible answer, the final chunk carries an explanation
+(`done_reason=length`), not empty content.
+
+**R406: the budget was eaten by reasoning.** If the client's `n_predict` is exhausted and there is
+no visible text (only `thinking`), the worker makes **one repeat with
+reasoning disabled** (`enable_thinking=false`, the same request and budget),
+so that the model still answers. Without this, `done_reason=length` on an empty answer
+is interpreted by Cline as "output token limit" and triggers `overflow-recovery`:
+`compacting` → `compacted` → part of the conversation disappears, the client crashes with
+"text part … not found". In the worker log:
+
+```
+reasoning exhausted the output budget — retrying with thinking disabled (R406)
+no-thinking retry produced output (R406) ... visible_len=...
+```
+
+If after the update Cline still shows `overflow-recovery-compacting` —
+increase `max_tokens` (Cline → Advanced) or check that the new worker
+is actually deployed: the R406 line in the log must appear on reasoning-only
+exhaustion.
+
+**What to check:**
+
+```bash
+# the stream must contain message.thinking frames BEFORE the final done
+curl -sN -H "Authorization: Bearer <token>" -H 'Content-Type: application/json' \
+  -d '{"model":"<model>","stream":true,"messages":[{"role":"user","content":"hi"}],
+       "tools":[{"type":"function","function":{"name":"noop","parameters":{"type":"object"}}}]}' \
+  http://localhost:18080/api/chat | head -20
+# in the worker log when the budget is exhausted inside reasoning:
+#   retry skipped — stream already started (R404)
+```
+
+If the client still writes "text part … not found", that is already its own parser's
+issue: attach the client version and the exact frame on which it
+fails (the stream above shows that thinking goes in separate frames).
+
+### 2.9 "Part of the text disappeared after context compaction" (R405 — diagnostics)
+
+**First, separate two different things.**
+
+1. **Compaction is done by the client, not the balancer.** We have NO server-side compaction
+   of history: cppworker does not drop messages from the prompt and does not do context
+   shift — on overflow it returns a refusal (413) instead of silently cutting the beginning.
+   When Cline sees an error that looks like a window overflow, it shows "context
+   window exceeded — compacting and retrying", **replaces old turns with a brief
+   retelling** and repeats the request. The old text then disappears from the conversation
+   by the client's design, not because we lost it.
+2. **Loss inside the current answer** is already our stream. It is checked by the worker
+   log: `streamed_content_bytes` (sent as deltas) versus
+   `final_content_len` (text only in the final frame). If
+   `streamed_content_bytes=0` and `final_content_len>0`, the answer arrived ONLY in the
+   done frame: a client that assembles the answer from deltas may not show it.
+   This is a separate class (holding from the start of the answer: JSON/service token/reasoning
+   block), and it must be fixed pointwise based on such a log.
+
+**Why compaction could start "suddenly".** Before R402/R403 the client saw
+`/api/show.context_size` as the TOTAL window (twice what is available per slot) and
+`eval_count` without reasoning: it underestimated how full the window was, sent too
+long a history, got a real overflow/413 — and started compaction
+(losing old turns). After the image update:
+- `/api/show.context_size` = window per slot; `context_size_total` and `parallel` exist;
+- `eval_count` includes reasoning;
+- `parallel=1` by default (slots no longer split the window in half).
+
+Therefore, after updating the worker and reloading the model, compaction must
+come later and only at the real limit.
+
+**What to send if text keeps disappearing:**
+
+```bash
+# 1. The worker summary line at the moment of loss (streamed_content_bytes vs final_content_len)
+docker logs --since 10m <cppworker> 2>&1 | grep 'stream response summary' | tail -5
+
+# 2. Balancer lines about auto-continuation (if the answer was length and the balancer
+#    was gluing a continuation; a gluing error also causes a "missing" piece)
+docker logs --since 10m <balancer> 2>&1 | grep -iE 'auto.continue|continuation' | tail -20
+
+# 3. If the answer arrived ONLY in the done frame (nothing in deltas), the balancer writes:
+#    "done-chunk is the only carrier of the answer (no deltas) — R405 diagnostic"
+docker logs --since 10m <balancer> 2>&1 | grep 'only carrier of the answer' | tail -5
+
+# 4. What window the client considers its own: Cline → Advanced → Context Window
+#    and /api/show.context_size (they must match, otherwise the client compacts for no reason)
+```
+
+If step 2 shows that a continuation was glued and a piece of text was lost —
+this is a gluing defect (`auto_continue.go`), and it is treated separately by specific
+lines. Without this data, changing the stream/gluing at random is not allowed: it is easy to get
+duplicated text instead of loss.
+
+### 2.10 How to trace Cline requests (CLI and VS Code) and run the acceptance
+
+**Why.** When Cline shows COMPLETE / a break / compaction, you need to see what
+exactly the client sent and what it received, rather than guessing from the balancer logs.
+
+**Trace proxy** (no dependencies, changes nothing in the response):
+
+```bash
+node scripts/cline-trace-proxy.js --port 18090 --target http://127.0.0.1:18080 --out C:\temp\cline-trace.ndjson
+```
+
+In Cline, set the base URL to `http://127.0.0.1:18090` (both the OpenAI and Ollama paths
+are forwarded as is). `cline-trace.ndjson` will contain request bodies
+(`request_body`) and response bodies (`response_body` / `response_stream` + the raw stream in
+`cline-trace.streams/<id>.ndjson`). In VS Code this field is at the provider
+(OpenAI-compatible / Ollama) in the Cline settings.
+
+**Cline CLI** (verified on 3.0.74):
+
+```bash
+cline auth openai -b http://127.0.0.1:18090/v1 -k local-test-key -m <model> \
+  --config %TEMP%\cline-e2e-config --data-dir %TEMP%\cline-e2e-data
+cline -P openai-compatible -m <model> --config %TEMP%\cline-e2e-config \
+  --data-dir %TEMP%\cline-e2e-data -c <workdir> --json --auto-approve true \
+  --compaction agentic -t 900 "Create hello.txt with 'hi', read it back and report."
+```
+
+`--compaction off` disables client-side context compaction (useful to separate
+model/balancer behavior from compaction). In VS Code the same mode is in the Cline
+settings.
+
+**Full acceptance (what the operator asked for):** the session must exhaust the context,
+go through compaction, create a file, edit a file and produce a final answer.
+At minimum, the following must be recorded:
+
+1. in the trace — `request_body` growing to the window threshold and request(s) after compaction;
+2. in the worker log — `stream response summary`: `done_reason`, `budget_tokens`,
+   `budget_exhausted`, `streamed_content_bytes`, `final_content_len`;
+3. in the responses to the client — no `done_reason=stop` on a truncated answer
+   (R394/R409), no empty answer with `length` (R406);
+4. the file is created/modified and the final answer contains the result.
+
+Note: the Cline message "The model generated only reasoning …
+(finish_reason=tool_calls)" is **its own** warning for
+reasoning + empty content, even when tool_calls are valid. The calls are executed
+in that case; this is not a break.
+
+**Cline in VS Code: Plan mode does not write files.** In Cline's storage
+(`%USERPROFILE%\.cline\data\sessions\<id>\<id>.json`) the `prompt` field contains
+`<user_input mode="plan">`. In this mode Cline does not execute `write_file`
+(files do not appear in the project), although the model generates them. For the
+"create a file / edit a file" acceptance, switch Cline to Act/Code mode —
+this is a client setting, not a balancer one.
+
+**Losing a turn on `write_file`.** If the model produced `tool_calls` with
+`write_file`, and this pair is absent from `messages.json` entirely (the next message is
+another tool), look at context compaction in `.compaction.json`: Cline could
+have performed overflow-recovery (`reason: overflow_recovery_compaction`) and dropped
+part of the turn. The cause is in the worker log — `done_reason=length` with
+`budget_exhausted=true`; since R411 the reasoning model budget was raised to 8192 and
+the server default no longer understates the client-declared `max_output_tokens`.
+
+### 2.11 "The worker is stuck: active_queries=1, the GPU is idle, no answers" (R413)
+
+**Symptoms.** In the worker's `/api/models`, `active_queries=1` and
+`active_query_age_sec` is growing; GPU utilization is a few percent; in
+`docker logs <cppworker>` there are no new `stream response summary` lines; the balancer holds
+a slot (`activeRequests=1`), new requests wait in the admission queue with
+`wait_max_sec=900` and eventually receive 503.
+
+**Cause (R413).** A client waiting in the queue for the only slot was cancelled
+at the moment the slot was freed: `releaseInternal` reserved the slot for the
+waiter, but that waiter had already gone into the `ctx.Done()` branch, and nobody freed the slot.
+Before R413, waiting went through `Acquire(context.Background())`, so cancellation did not
+even remove the wait itself.
+
+**What to look at.**
+
+```bash
+curl -s http://127.0.0.1:18092/api/models | jq '.models[0] | {active_queries, active_query_age_sec}'
+docker logs --since 30m <cppworker> 2>&1 | grep -E "all slots busy|slot acquired|stream response summary"
+```
+
+On R413+, while waiting, `inference: all slots busy, request will wait` appears,
+and after granting — `inference: slot acquired after waiting`.
+
+**What to do.** On a build before R413, restart cppworker (the model
+will load again). On R413+ the state is not reproduced; if you see it
+again — take the worker goroutines (`kill -QUIT` the cppworker process) and attach
+the stack: this is a new defect.
+
+### 2.12 AutoTune reload: `unload failed: cppworker error (HTTP 401)` (R412)
+
+**Symptoms.** The balancer log repeats:
+
+```
+autotune: triggering async reload … reason: kv_cache q4_0 → f16
+autotune reload failed … unload failed: cppworker error (HTTP 401): {"error":"invalid or missing API token"}
+```
+
+The token in `.env` is the same for the balancer and the worker.
+
+**Cause (R412).** `ApplyAutoTunePlan` passed the model name instead of the backend ID to
+`ModelManager.executeLlamaCppUnload(host, port, backendID, req)`. `workerAdminToken()` did not find the backend, the
+`X-API-Token` header was not set — the worker honestly answered 401. The load (`load`) received the same
+ID correctly, so "unload 401, load did not even start".
+
+**Check.** The log must not contain 401; after a successful apply, in the model
+card `kv_cache_type` changes to the recommended one (for example `f16`).
+
+**If 401 is still there.** Check that the backend has a token at all:
+`curl -b cookies http://127.0.0.1:18080/api/v1/backends | jq '.backends[] | {id, hasAgent}'`
+and `docker exec <balancer> printenv | grep LB_API_TOKEN`; compare with
+`docker exec <cppworker> printenv | grep -E "API_TOKEN|CPPWORKER_API_TOKEN"`.
+
+### 2.13 `<channel|>` / `</think>` is visible in the response (R414)
+
+**Symptom.** The answer text ends with a template service marker:
+
+```
+…and finally run the check command.<channel|>
+```
+
+Cline saves it in the history, and the next turn gets corrupted context.
+
+**Cause (R414).** On the tools path (`/api/chat` + `tools[]`), content is cut
+as a raw buffer and does not pass through `ReasoningStreamState`; the closing gemma-4
+channel marker did not get into the tool-marker holdback window and went out as text.
+
+**Check.** In `streamed_content_bytes`/the raw stream there is no `<channel|>`,
+`</think>`, `<|turn>`; reasoning markers remain in `thinking`
+(the `message.thinking` field), not in `content`.
+
+**R418 (2026-11-03): template tokens in the middle of the text.** A separate case —
+not a reasoning marker but a turn token (`<|user|>`, `<|im_start|>`, `<|im_end|>`,
+`<|assistant|>`…). A live Qwen3.8-9B answer: `"ок\n<|user|>\nОтветь одним словом:
+нет. Кон"` — `trailingToolTokens` cleaned only the TAIL, and the token in the middle went out
+to the client. Now: it is cut from the finished text (`cleanFinalContent`), from
+streaming deltas (`stripServiceTokensKeepSpaces`), and a partially assembled token at the tail
+is held by the same holdback as R414.
+
+### 2.17 Qwen3.8: the model thinks even with `think=false`, and `num_predict` is eaten by reasoning
+
+**Symptom.** A request with `"think": false` and `num_predict: 140` returns
+`content: ""` + `thinking` of 140 tokens and the explanation "only reasoning".
+With `num_predict: 600` — 600 tokens, of which about 150 are visible, the answer is truncated.
+
+**Cause.** This GGUF build has **no chat_template** (`/api/show` →
+`"template": ""`): the worker builds the prompt the legacy way, and `enable_thinking=false`
+is applied only through the native template. The model (Qwen3.8 distill) keeps
+reasoning, and the client budget goes into thinking.
+
+**What to do.**
+
+- Do not set a small `num_predict` on the client (Cline): with the reasoning-policy
+  budget of 8192 (R411/R415), thinking + the answer fit.
+- For short answers, install the model's native chat_template (from
+  `tokenizer_config.json` in HF); then `enable_thinking=false` will start working;
+  until then `think=false` only means "do not show reasoning", not "do not think".
+- `done_reason=length` is honest in this case: the budget is exhausted; the R406 repeat
+  (without reasoning) works on the tools path; for requests without `tools` it does not exist.
+
+### 2.14 Cline cuts the answer at 4096 tokens and "compacts" an almost empty history (R411)
+
+**Symptom.** In a Cline session: `usageBefore.inputTokens ≈ 1700`,
+`reason: overflow_recovery_compaction`, part of the conversation disappeared; in the worker log
+`n_predict=4096, budget_exhausted=true, done_reason=length`.
+
+**Cause (R411).** Native `/api/chat` left `n_predict` at the bridge default
+4096 even for reasoning models; `/v1` for the same models already gave 8192.
+Gemma-4 with thinking (~2 KB) hit 4096 in the middle of the answer, and Cline treats
+`done_reason=length` as "output token limit" and starts overflow-recovery.
+
+**Check.** In the summary, `n_predict=8192` now (if the client did not set
+`num_predict`/`max_tokens`); with an explicit `num_predict` — exactly it; with
+`max_output_tokens < 8192` — the client's bound.
+
+**Configuration.** `CPPWORKER_DEFAULT_N_PREDICT_REASONING` (default 8192).
+Lowering it brings the cuts back; raising it increases turn time on a weak card.
+
+### 2.15 AutoTune reloads the model after every answer (R416)
+
+**Symptoms.** A cycle in the balancer log:
+
+```
+autotune: triggering async reload … kv_cache q8_0 → q4_0 (quality fix)
+autotune: triggering async reload … kv_cache q4_0 → q8_0 (quality fix)
+```
+
+Each reload is unload + load (~80 s). The client sees "the model is slow"; in
+the worker's `/api/models`, `state=loading` almost constantly, the request counter grows,
+and `loaded_at` changes after every answer.
+
+**Cause.** The analysis builds the "optimal" KV-cache from the FREE VRAM at the moment
+of measurement: after q8_0 there is less free → "optimal is q4_0"; after q4_0 there is more →
+"optimal is q8_0". Both states are non-optimal relative to each other. The same
+loop existed for layers (`-1`/`-2` with already full offload), for an unknown `n_ctx`
+(0 in the metrics) and for the "saved" context (ContextSize = the current one, but
+`NeedsReload` considers it a change).
+
+**What was done (R416, R416b, R416c, R416d).**
+
+- an explicit `kvCacheType` in the model profile is not challenged by AutoTune;
+- the KV type changes no more than once per 30 minutes per (backend, model) pair;
+- `layers=-1` is not a reload target if the model is already fully on GPU;
+- a window recommendation is not built if the actual window is not yet known (0);
+- after the guards, a plan with no real change (only the saved context) is not
+  applied.
+
+**Check.** In the log after requests there are only `autotune: … suppressed (R416)` /
+`layers=-1 skipped … (R416b)`; `triggering async reload` lines are absent;
+the model's `loaded_at` does not change between answers.
+
+**R419: AutoTune no longer changes the KV-cache itself.** Changing the KV type is a quality
+choice, not a consequence of "how much VRAM is free now", so by default
+(`LB_AUTOTUNE_KV_MODE=recommend`) AutoTune only shows a recommendation in the
+panel, and it can be applied manually (the "apply plan" button /
+`POST /api/v1/admin/autotune/{id}/apply`). To restore the previous behavior:
+`LB_AUTOTUNE_KV_MODE=auto` (then the profile and the R416 hysteresis apply).
+Any other value = `recommend`.
+
+### 2.16 A model on 8 GB VRAM: what fits, the VRAM reserve and switching models
+
+Short practice (details in `docs/operations/model-8gb.md`):
+
+1. **Arithmetic.** Full offload is possible if
+   `weights + KV + compute ≤ memoryFree − CPPWORKER_VRAM_OVERHEAD_MB`.
+   The default reserve is 2048 MB: on an 8 GB card that leaves ~5.0 GB, so
+   9B-Q4 (5.38 GB) loads partially (29/32 layers) and generates ~1.5 tok/s.
+   A reserve of 512 MB gives ~6.5 GB — 9B-Q4 loads with all layers and gives ~8-15 tok/s.
+2. **Where to change it.** `CPPWORKER_VRAM_OVERHEAD_MB` in `deployments/.env`
+   (passed by compose into the worker container). A smaller reserve means a larger window and
+   more layers on the GPU, but less protection against OOM at very large `n_ctx`.
+3. **How to switch the model.** The `.gguf` file is placed in
+   `D:\ollama-legion-models` (bind `/app/models`); the model profile with
+   `contextLength`/`kvCacheType`/`numGpuLayers` is set via
+   `PUT /api/v1/cppworker/model-profiles/{name}` (or the card in the WebUI);
+   the old model is unloaded with `POST /api/…/models/unload`.
+4. **Check after loading.** `/api/models`: `gpu_layers_actual` must be
+   `>= n_layers` (full offload), `state=loaded`, `context_size` — the desired
+   window; in the worker log — `model loaded … gpuLayers=N`.
+
 ---
+
+## 2a. `llama_build_env_ignored=true` in `/api/info`: the llama.cpp version comes only from the image (R862)
+
+**What this means.** Since R862 the llama.cpp version (commit, date and RPC protocol version)
+is set **only when the image is built**: the build arguments `LLAMA_BUILD` /
+`LLAMA_BUILD_DATE` / `RPC_PROTO` are baked into the image as
+`ENV CPPWORKER_LLAMA_BUILD_BAKED` and into the binary via ldflags
+(`-X pkg/version.LlamaCommit`). The worker reads its identity FROM THE IMAGE
+(`pkg/version`), not from the runtime env, so `CPPWORKER_LLAMA_BUILD` and
+`CPPWORKER_LLAMA_BUILD_DATE` are **ignored** at startup. If they are still
+set (compose/`.env`), the log will contain a WARN
+`CPPWORKER_LLAMA_BUILD/_DATE заданы, но ИГНОРИРУЮТСЯ`, and `/api/info` will return
+`llama_build`/`llama_build_date` (what is baked into the image), `llama_build_source`
+(the source is the baked identity, not the runtime env), `llama_build_env`
+(only if the variable is set), `llama_build_env_ignored=true` and
+`llama_build_mismatch=false`: the version cannot be overridden at startup, and
+the env ↔ image mismatch does not affect compatibility.
+RPC compatibility is still checked by the separate gate R115/R486 against the baked
+"commit + `RPC_PROTO`" pair (`internal/cppbackend/rpc_version_gate.go`).
+
+**Live trace (before R862).** In the second stand's archive (2026-11-16) there was
+`llama_build=b1b770d90` versus `llama_build_env=0eadefebd` and
+`llama_build_mismatch=true` — exactly the case R862 removed: `.env`
+overrode the version, and the panel showed a mismatch. Now such a line must not be
+kept in `.env`: `scripts/check-image-tags.ps1` fails if
+`deployments/.env` contains `CPPWORKER_LLAMA_BUILD` or `CPPWORKER_LLAMA_BUILD_DATE`
+(the version is set only when the image is built). `deployments/.env.example` and
+`deployments/docker-compose.stack.yml` do not have these variables, and they are not
+passed into the container.
+
+**How to fix it (operator side):**
+
+```bash
+# 1) what is really baked into the image and what is set in env
+curl -s :18092/api/info | jq '{llama_build, llama_build_date, llama_build_source, llama_build_env, llama_build_env_ignored, llama_build_mismatch}'
+
+# 2) remove CPPWORKER_LLAMA_BUILD/_DATE from deployments/.env and recreate the service:
+docker compose --profile full --profile worker up -d cppworker-gpu
+
+# 3) only rebuilding the image on the required c/llama.cpp pin changes the version:
+scripts/build-containers.ps1   # passes build args LLAMA_BUILD / LLAMA_BUILD_DATE / RPC_PROTO
+```
+
+**Why it is not fixed in the repository.** The stand values (`CUDA_BASE` and others)
+live in `deployments/.env` (not versioned); the repository only contains the baked fact
+(`docker/cppworker/Dockerfile.gpu`, `ENV CPPWORKER_LLAMA_BUILD_BAKED`). Legacy path:
+an old image without a baked identity still falls back to the env value, but marks it as
+legacy — such an image must be rebuilt.
+
+## 2b. Logical repetitions in model answers (R864)
+
+**Symptom.** The agent repeats the same reads/commands, the model "answers the same
+thing", a long session goes in fits and starts. Before R864 this was explained by three different
+defects in the mechanics, not by model settings.
+
+**Diagnostic chain (in order, do not skip).**
+
+1. **The client repeats the request, not a model "loop".** Look in the balancer log:
+
+   ```bash
+   docker logs loadbalancer 2>&1 | grep 'R758'
+   # R758: первый байт пришёл поздно — клиент может отвалиться по таймауту и повторить ход
+   #   first_byte_ms=68492 stage=upstream backend=... model=...
+   # R758: клиент ПОВТОРАЕТ тот же запрос (второй и следующий ответ модели — это
+   #   новая генерация по тому же телу) ... repeat_count=2 elapsed_sec=... last_status=503
+   ```
+
+   If there is R758, it is treated by waiting (queue, window, layers), not by "looping":
+   see [repeated-answers-r758.md](repeated-answers-r758.md). The repeat counts
+   without grep are in `GET /api/v1/diag/summary` → section `repeats`.
+
+2. **The repeat detector and "weak turns".** The same `R758` tracker counts repetitions
+   of turns (`repeat_count`), and `R776` counts repetitions of TOOL CALLS:
+
+   ```
+   R776: инструмент вызывается повторно с теми же аргументами — цикл остановлен
+     signature=... repeat_count=3
+   ```
+
+   `R776` is the only case where the balancer/worker intervenes in the answer:
+   the third identical call is not returned to the client; instead, a regular
+   `done=true` with an explanation arrives.
+
+3. **`reasoning_sent=false` — the model does not see its own plan.** In the worker log:
+
+   ```
+   writeChatStreamResponseWithTools: reasoning отделён от ответа
+     reasoning_len=9400 content_len=... reasoning_echo=false reasoning_sent=false
+   ```
+
+   In the live A10 archive this was the case in **47 of 47** turns: 9.4K characters of reasoning (up to
+   34.8K) reached neither the client nor the history. After R864 the input side
+   is fixed: if the client returned `thinking`/`reasoning`/`reasoning_content` in
+   the history, the think-block is restored in the prompt before `content`. The echo TO THE CLIENT
+   remains opt-in (R470: Cline puts `thinking` into the answer text).
+
+4. **`R838` — history compaction.** Look for:
+
+   ```
+   R838: тела закрытых вызовов сжаты до стабильного дайджеста
+     messages_changed=... bytes_removed=... boundary=last_user_turn tool_results=kept_verbatim
+   ```
+
+   After R864 the line MUST contain `boundary=last_user_turn` and
+   `tool_results=kept_verbatim`: compaction does not enter the active chain, and
+   tool results are not cut out. Argument bodies are replaced with a stable
+   digest `[тело аргумента было передано инструменту: N символов, sha256=…]` —
+   without the former "get it again", which provoked repeated reads. If
+   `bytes_removed` grows on every turn with an unchanged history — look at
+   `CPPWORKER_HISTORY_COMPACT` and `CPPWORKER_PREFIX_STATE` (§3 in
+   [history-and-repetition.md](history-and-repetition.md)).
+
+5. **`503` from a window reload.** Live A10 archive: the worker reported
+   `loaded_n_ctx=131072` with `required=131072`, the reload was skipped, but
+   the coordinator did not learn the actual window (`known_n_ctx=0`), the R771 wait
+   could not prove coverage — and the client received `503 + Retry-After` for a turn that
+   was already being served. After R864, skipping the reload is **success**:
+
+   ```
+   nctx_reload: окно уже покрывает цель — перезагрузка не нужна, запрос будет обслужен (R864)
+   ```
+
+   That is, `503` on an already covered window is a defect, not the norm; details —
+   [nctx-reload-wait-serve-r771.md](nctx-reload-wait-serve-r771.md).
+
+6. **`409 assistant_modified`.** The line `R765: контекст расходится — запрос
+   отклонён (409)` with the reason in the body. On an agent turn the client appended its own
+   assistant answer (tool-call echo), and the former strict 409 forced it to
+   rebuild the history and repeat the turn. After R864, for turns with tools this is
+   a `warn`:
+
+   ```
+   R864: assistant-сообщение изменено на агентском ходу — обслуживаем без 409
+     (тело истории проверяется отдельно)   AcceptedBy=agent_tools_r864
+   ```
+
+   A strict `409` remains for prose — there the divergence really means
+   substitution of the context.
+
+7. **The whole stand snapshot.** `GET /api/v1/diag/bundle` — a zip with
+   `summary.json` (it has the `repeats` section), `balancer-logs.txt`, `flags.txt` and
+   worker archives (`backends/<id>.bundle.zip`). That is enough to
+   analyze the case without copying logs manually.
+
+**What is NOT implemented.** Canonical session history on the server (option A) and
+keepalive in the stream while reasoning is held; full transfer of reasoning to the client
+remains opt-in. Details — [history-and-repetition.md](history-and-repetition.md)
+§7.
 
 ## 3. ReloadLoopLimitError (HTTP 413)
 
@@ -230,6 +889,44 @@ curl -X POST http://localhost:18081/api/v1/cppworker/reset-reload-counter
 1. Eliminate the root cause (e.g. lower `num_ctx` in the request, add VRAM, unload other models).
 2. Check `max_vram_n_ctx` in the logs.
 3. Restart only after the cause is resolved.
+
+### 3.5 422 `n_ctx_infeasible` when RAM is less than the model weights (mmap)
+
+**Symptom.** A 27B model (16.4 GB) on a machine with 20 GB RAM, `n_ctx=131072`, `kvCacheType=q4_0`,
+and `useMmap` enabled in the WebUI — the load is refused:
+
+```
+422 n_ctx_infeasible: requested n_ctx=131072 exceeds the physically feasible max 82824
+(max_vram_n_ctx=0, max_ram_n_ctx=82824, gguf_max_context=262144)
+```
+
+**Rule (R396, 2026-11-04).** The memory check considers RESIDENT in RAM:
+
+- the KV cache and buffers — always (they cannot be evicted);
+- model weights — only without mmap.
+
+With `use_mmap`, the model file is page cache: pages are not dirtied and
+can be evicted under pressure, so their permanent presence in RAM cannot be required.
+KV and buffers, as well as the system reserve (`RAM − 4 GiB`), remain mandatory.
+
+**The price is honest.** If RAM does not hold the working set of weight pages, part of the weights will be
+re-read from disk on every token — the answer becomes slower. This is the operator's conscious
+choice: they make it by enabling mmap.
+
+**How to check that the mode is accounted for** (the endpoint is informational and loads nothing):
+
+```bash
+curl -s 'http://<host>:18092/api/models/effective?model=Qwen3.8-27B-UD-Q4_K_M&ctx=131072&kvCacheType=q4_0' \
+  -H 'Authorization: Bearer <token>' | jq '.effective, .memory | .stage?, .feasible?, .max_ram_n_ctx?, .memory_breakdown.mmap_weights?'
+```
+
+In the response, `effective.use_mmap` is the applied mode (`request` / `profile` / `default`
+/ `loaded`), and in `memory.memory_breakdown` there is `mmap_weights: true` and the
+`memory breakdown` line has the explanation `weights via mmap (file-backed, RAM counts KV only)`.
+
+If `useMmap` in the model profile/settings is really enabled, and the refusal remains —
+it means the KV cache and buffers already do not fit in RAM: reduce `n_ctx`, enable
+`kvCacheType=q4_0` (saves KV about 2.6 times versus f16) or add RAM.
 
 ---
 
@@ -336,7 +1033,7 @@ immediately.
 | Summary field | Value | Meaning |
 |---|---|---|
 | `chat_parse` | `true` | the turn was parsed structurally: content/reasoning/tool_calls come from the template parser |
-| `chat_parse` | `false` + `chat_parse_fallback` | the pre-R867 text path ran; the reason is in the field |
+| `chat_parse` | `false` + `chat_parse_fallback` | the previous text path ran; the reason is in the field |
 | `chat_parse_content_bytes` | >0 | bytes of content that passed through the parser (regardless of delivery) |
 | `streamed_content_bytes` + `final_content_len` | = visible text | invariant: nothing lost, nothing duplicated |
 | `content_sealed` | `false` | the structured path never seals content |
@@ -358,7 +1055,7 @@ impossible, the client receives the `chat_parse_markup_unrecovered` explanation
 and the call body never reaches the answer.
 
 **Kill switch.** `CPPWORKER_CHAT_PARSE=0` (values `0/off/false/no/legacy`)
-returns the pre-R867 text path in full — no image rebuild needed. Use it when
+returns the previous text path in full — no image rebuild needed. Use it when
 the llama.cpp auto-parser mis-parses a specific template.
 
 **Regression test (no GPU, no weights).** The Qwen3.8 template is loaded from
@@ -860,6 +1557,7 @@ docker desktop start
 Verify the move actually happened:
 
 ```powershell
+# the file on D: must be locked, and the old copy free
 docker info --format '{{.DockerRootDir}}'
 docker images --format '{{.Repository}}:{{.Tag}}' | Measure-Object   # images survived
 ```
@@ -962,3 +1660,45 @@ not just the `.vhdx`: the engine looks the file up by the relative path
    ```
 
 4. **Report issues:** [GitHub Issues](https://github.com/BarsSky/ollamalegion/issues)
+
+## Docker Desktop does not start: the data disk is full (2026-10-31)
+
+A live case on this stand, which happened twice in one day (the second time during a cppworker
+build, `failed to receive status: rpc error ... EOF`, then
+`Docker Desktop is unable to start`).
+
+**Symptoms.** `docker ps` answers `request returned 500 Internal Server Error` or
+`Error response from daemon: Docker Desktop is unable to start`; containers are stopped;
+`wsl -l -v` shows the distributions as `Stopped`; in
+`%LOCALAPPDATA%\Docker\log\host\com.docker.backend.exe.log` an endless
+`still waiting for the engine to respond to _ping ... HTTP 503` repeats. Restarting Docker
+Desktop does NOT always help; `wsl --update` may fail with `HTTP_E_STATUS_FORBIDDEN`
+(no network/proxy).
+
+**Cause (check FIRST).** The Docker data disk is full: on this stand it is moved
+to `D:` through a junction `%LOCALAPPDATA%\Docker\wsl\disk` → `D:\Docker\disk`, and the disk itself
+is occupied by the data image `docker_data.vhdx` (we had 107 GB with 400 GB used on `D:`).
+With zero free space, the WSL distribution can neither grow nor start, and the engine
+does not come up — while the message "Docker Desktop is unable to start" does not name
+the cause.
+
+```
+Get-PSDrive C,D | Select-Object Name,@{n='freeGB';e={[math]::Round($_.Free/1GB,1)}}
+Get-ChildItem D:\Docker\disk | Select-Object Name,@{n='GB';e={[math]::Round($_.Length/1GB,1)}}
+```
+
+**What to do.**
+
+1. Free space on the disk that holds the `.vhdx` (move large files to another
+   volume — reversible), then start Docker Desktop again. A restart WITHOUT free space
+   will not help: the engine has nowhere to write.
+2. Once the engine comes up — free space INSIDE it:
+   `docker system df`, `docker builder prune -f`, `docker image prune -a -f`
+   (on our stand, each cppworker build under CUDA adds several GB).
+3. After freeing space, run the cppworker build with `--build-arg CUDA_ARCH=86`
+   (for an RTX 3070): the full set of architectures takes hours to build and eats tens of GB.
+
+**A side effect worth knowing.** If the image build failed and
+`deployments/.env` is already switched to the new tag, `docker compose up` will not find the image and
+the worker will stay down. Rule: a successful `docker build` first, only then edit
+the tag in `.env`. In this incident the tag was returned to the last built image (`bfd4b753`).

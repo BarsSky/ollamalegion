@@ -12,7 +12,7 @@
 >    фронт работ; он не заменяет API и не блокирует вариант B.
 >
 > **Связь:** [ТЗ UniMate](archive/2026-12-16-unimate-animation-service.ru.md),
-> [R911+ closeout](2026-12-19-local-closeout-backlog.ru.md),
+> [R911+ closeout](archive/2026-12-19-local-closeout-backlog.ru.md),
 > [документация UniMate](../features/unimate.ru.md),
 > [image-generation §14](../features/image-generation.ru.md) (образец
 > model-facing инструмента `generate_image`),

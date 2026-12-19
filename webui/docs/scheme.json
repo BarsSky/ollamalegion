@@ -4,7 +4,7 @@
   "subtitle": "Каждый блок — шаг конвейера. Нажмите на блок, чтобы увидеть, что происходит, что уходит клиенту и где это в коде. Детали параметров моделей, владения чатами и ёмкости (R910) — на вкладке «Параметры и владение».",
   "docs": {
     "tech": "../docs/architecture/request-lifecycle.md",
-    "human": "../docs/architecture/request-lifecycle.ru.md"
+    "human": "../docs/architecture/request-lifecycle-guide.ru.md"
   },
   "stages": [
     { "id": "client",   "title": "1. Клиент",              "hint": "какой маршрут выбрал клиент" },

@@ -17,7 +17,7 @@
 - **Developer:** [architecture](#architecture), [operator rules](architecture/operator-rules.md),
   [style and lints](development/style-compliance.md).
 - **Release engineer:** [release v0.7.623](releases/v0.7.623-release-notes.md),
-  [compose guide](operations/docker-compose-guide.md), [debts](architecture/debts.ru.md).
+  [compose guide](operations/docker-compose-guide.md), [debts](architecture/debts.md).
 
 ## Contents
 
@@ -45,6 +45,7 @@
 | Document | Russian | English | What it covers |
 |---|---|---|---|
 | **Request lifecycle** | [RU](architecture/request-lifecycle.ru.md) | [EN](architecture/request-lifecycle.md) | Window, finish reasons, usage, refusal registry. |
+| **Request lifecycle guide (with diagrams)** | [RU](architecture/request-lifecycle-guide.ru.md) | [EN](architecture/request-lifecycle-guide.md) | Human-readable step-by-step request scheme. |
 | **Balancing and sessions** | [RU](architecture/balancing-guide.ru.md) | [EN](architecture/balancing-guide.md) | Scoring, backend choice, session binding. |
 | **Backend potential** | [RU](architecture/backend-potential.ru.md) | [EN](architecture/backend-potential.md) | S/A/B/C/D hardware level, v2 formula, limits, calibration plan. |
 | **RPC coordinator** | [RU](architecture/rpc-coordinator.ru.md) | [EN](architecture/rpc-coordinator.md) | Roles, state, RPC output limits. |
@@ -56,9 +57,9 @@
 | **Balancer behaviour map** | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) | Entry, guards, choice, history, RPC. |
 | **Model parameters and ownership** | [RU](architecture/model-policy.ru.md) | [EN](architecture/model-policy.md) | Auto-load sources, per-slot window, chat owner, reasoning, capacity, diagnostics. |
 | **Prefix cache** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | KV reuse and hybrid memory. |
-| **Context window numbers** | [RU](architecture/context-numbers.ru.md) | - | Slot, total window, ceilings, growth. |
-| **Feature switches** | [RU](architecture/feature-switches.ru.md) | - | Flag registry, including R862-R864. |
-| **Project debts** | [RU](architecture/debts.ru.md) | - | Deliberately undone, with file:line. |
+| **Context window numbers** | [RU](architecture/context-numbers.ru.md) | [EN](architecture/context-numbers.md) | Slot, total window, ceilings, growth. |
+| **Feature switches** | [RU](architecture/feature-switches.ru.md) | [EN](architecture/feature-switches.md) | Flag registry, including R862-R864. |
+| **Project debts** | [RU](architecture/debts.ru.md) | [EN](architecture/debts.md) | Deliberately undone, with file:line. |
 | **Agent loop** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Diagnosing repeating symptoms. |
 
 ## Operations
@@ -80,7 +81,7 @@
 | **Image-bundle transfer** | [RU](operations/image-bundle-transfer-r759.ru.md) | - | Moving bundles between nodes. |
 | **Model share (R868)** | [RU](operations/model-share.ru.md) | [EN](operations/model-share.md) | Single/split GGUF and bundles between nodes. |
 | **GGUF re-export** | [RU](operations/gguf-reexport.ru.md) | [EN](operations/gguf-reexport.md) | Repacking and metadata. |
-| **Trainer** | [RU](operations/trainer.ru.md) | - | SFT/DPO, data, checkpoints. |
+| **Trainer** | [RU](operations/trainer.ru.md) | [EN](operations/trainer.md) | SFT/DPO, data, checkpoints. |
 | **Donor update** | [RU](operations/donor-update.ru.md) | [EN](operations/donor-update.md) | Updating and rolling back a node image. |
 | **Layout node VRAM** | [RU](operations/rpc-donor-vram-lifecycle.ru.md) | [EN](operations/rpc-donor-vram-lifecycle.md) | When VRAM is released. |
 | **GPU temperature (R757)** | [RU](operations/gpu-temperature-r757.ru.md) | - | Threshold and throttling. |

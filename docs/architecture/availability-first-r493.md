@@ -25,7 +25,7 @@ Plus a separate mechanism §2.1.2 `dispatchWithModelLoad()`: "initiates loading 
 model on a free backend with the most free VRAM" — that is, **by design** the
 balancer itself raises the model on a free machine instead of putting the client in the queue.
 
-`docs/architecture/request-lifecycle.ru.md` §2 fixes the order of steps:
+`docs/architecture/request-lifecycle-guide.md` §2 fixes the order of steps:
 `choice backend + admission` → `preflight` → `if model is not loaded → load`.
 The key thought: **admission (queue) is "no capacity", not "no decision"**.
 If capacity exists on another machine (a free slot + the model fits + the file exists),

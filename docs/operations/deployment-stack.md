@@ -848,9 +848,14 @@ banner:
 ║Version:       r83-submodule-v23 (commit 5731414, 2026-09-28)║
 ```
 
-The value comes from `APP_VERSION` (compose substitutes the image tag) plus
-`GIT_COMMIT`/`BUILD_DATE`, baked in at build time. From there it is immediately
-visible whether the fix was applied:
+The value comes from the BAKED identity (R486): `-ldflags` → `pkg/version` and
+`/app/identity.json` in the image. The environment no longer describes the version:
+`APP_VERSION` / `VERSION` / `GIT_COMMIT` / `BUILD_DATE` are read only as the last
+source and only outside the image (`go run`), while `deployments/.env` no longer
+stores the `<SERVICE>_GIT_COMMIT` / `<SERVICE>_BUILD_DATE` pairs — they were removed
+from the compose files and have no effect.
+
+From there it is immediately visible whether the fix was applied:
 
 ```bash
 docker logs ol-stack-balancer 2>&1 | head -10 | grep Version
@@ -860,7 +865,71 @@ docker logs ol-stack-cppworker-gpu 2>&1 | grep -m1 'Worker starting'
 ```
 
 If the version in the log is not the one you built, the container holds an old
-image, and looking for a defect in the code is pointless.
+image, and looking for a defect in the code is pointless. The same can be checked
+without starting a container:
+
+```bash
+# what is baked into the image (OCI labels + ru.ollamalegion.*)
+docker image inspect ollama-legion/balancer:<tag> --format '{{json .Config.Labels}}'
+# what is baked into the identity file
+docker run --rm --entrypoint sh ollama-legion/balancer:<tag> -c 'cat /app/identity.json'
+```
+
+**Manual build: the script computes identity, not `.env`.** `docker compose build`
+takes build arguments ONLY from the process environment (`env_file` does not apply
+to build args, and `.git` does not enter the build context because of `.dockerignore`).
+The only calculator is `scripts/build-identity.ps1`; the values must be exported
+before building:
+
+```powershell
+. scripts/build-identity.ps1
+$tag = 'r261110-1925'
+$id = Get-BuildIdentity -Service balancer -Version $tag -ImageTag $tag
+$env:GIT_COMMIT      = $id.GitCommit
+$env:GIT_COMMIT_FULL = $id.GitCommitFull
+$env:GIT_COMMIT_DATE = $id.GitCommitDate
+$env:BUILD_DATE      = $id.BuildDate
+$env:BUILD_AUTHOR    = $id.Author
+
+docker compose -f deployments/docker-compose.stack.yml --env-file deployments/.env build loadbalancer
+```
+
+For cppworker (`-Service cppworker -ImageTag "gpu-$tag"`), three llama.cpp values
+are added to the export, otherwise the guard will not let the build through:
+
+```powershell
+$env:LLAMA_BUILD      = $id.LlamaBuild
+$env:LLAMA_BUILD_DATE = $id.LlamaBuildDate
+$env:RPC_PROTO        = $id.RpcProto
+docker compose -f deployments/docker-compose.stack.yml --env-file deployments/.env build cppworker-gpu
+```
+
+Compose takes `VERSION`/`IMAGE_TAG` for each service from the tags in
+`deployments/.env` (`BALANCER_TAG`, `CPPWORKER_GPU_TAG`, …), not from `$id`.
+If the export was forgotten, the build does not "pass with unknown" — it fails on
+the Dockerfile guard:
+
+```
+FATAL: GIT_COMMIT not supplied (build arg) — identity must be baked, see scripts/build-identity.ps1
+```
+
+This is protection against a "silently foreign stamp" (R486), not an inconvenience.
+The supported path is the scripts that compute everything themselves:
+`scripts/build-containers.ps1` and `scripts/release-all.ps1` (both call the
+calculator; `.env` no longer contains `<SERVICE>_GIT_COMMIT`/`<SERVICE>_BUILD_DATE`
+and they have no effect).
+
+Check the identity wiring WITHOUT building images or touching the stand:
+
+```powershell
+# prints the actual `docker build --build-arg ...` for every service;
+# does not build anything and does not change tags in .env or release-manifest.json
+scripts/release-all.ps1 -Tag r261110-dryrun -Services balancer,cppworker -DryRun
+```
+
+For a local build of specific components the same way (the guard passes,
+identity.json is baked): `scripts/build-containers.ps1 -Tag <tag> -Balancer`
+(or `-WebUI`, `-Agent`, `-CppWorker`).
 
 ---
 

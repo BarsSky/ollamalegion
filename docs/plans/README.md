@@ -8,7 +8,7 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 
 - **Active local plan:** [R911+ local closeout backlog](2026-12-19-local-closeout-backlog.ru.md).
 - R909/R910 were closed locally; deployed images: `webui:r911.2`,
-  `balancer:r911.2`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
+  `balancer:r911.3`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
 - The local test gates are green: full Go, WebUI 212/212, `run-checks.ps1`,
   live smoke, settings live-check, docs/i18n/asset/ctx checks.
 - Locally closed in R911: thermal target/diagnostics and honest no-channels UI;

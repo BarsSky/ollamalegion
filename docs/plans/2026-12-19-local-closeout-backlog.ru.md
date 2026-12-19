@@ -162,7 +162,10 @@
   «каналы обдува не найдены…» и блокирует кнопку «Обдув»; это ожидаемо для
   Windows/WSL-хоста. Физическая проверка PWM/IPMI остаётся отдельной
   Linux-hardware задачей.
-- **UniMate mock:** собран/поднят `unimateworker:r911.1`; он
+- **Развёрнутые образы:** `webui:r911.2` (commit `316c43e1`), `balancer:r911.1`,
+  `unimateworker:r911.2`, `unimate-engine:r911.1`.
+- **UniMate mock:** сначала собран/поднят `unimateworker:r911.1` (затем
+  пересобран `r911.2` с исправлением preprocess); он
   зарегистрировался в балансере. Через `/api/v1/unimate/*` проверены
   capabilities/engines/assets/jobs, загружен `tools/unimate-fixtures/humanoid.glb`
   (asset `humanoid-7232`), выполнен preprocess (20 суставов), создано задание
@@ -187,9 +190,16 @@
 - **Страница UniMate:** списки заданий/ригов переведены на keyed-обновление
   (`syncKeyedCards`, `data-job-id`/`data-asset-id`); полный WebUI — 212/212,
   отдельный тест `unimate-page-keyed-r911.test.js` зелёный. На живом
-  `webui:r911.1` карточка задания имеет `data-job-id=job-b8abf9f8335d`,
-  страница без pageerror. Это оптимизация polling/DOM, не перенос на Preact:
-  активная карточка при смене прогресса всё ещё обновляет свой innerHTML.
+  `webui:r911.2` карточка реального задания имеет
+  `data-job-id=job-82eb2fcfe2e7`, страница без pageerror. Это оптимизация
+  polling/DOM, не перенос на Preact: активная карточка при смене прогресса всё
+  ещё обновляет свой innerHTML.
+- **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
+  WebUI — 212/212; live smoke r911.2 — 12/12; settings live-check — 10/10;
+  реальные артефакты UniMate через балансер — HTTP 200; статические doc/i18n/
+  asset/ctx-ворота — зелёные. Полный `scripts/run-checks.ps1` — зелёный
+  (0 провалов). Live-check настроек не меняет конфиг: `gpuMaxTemp=85`,
+  `contextLength=2048`.
 
 ## 5. Порядок выполнения
 

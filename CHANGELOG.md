@@ -1,3 +1,33 @@
+## [Unreleased — R914: оптимизатор контекста C0/C1, 2026-12-19]
+
+**СДЕЛАНО.**
+- C0: отдельный JSON-конфиг `context-optimizer.json` рядом со `state.json`,
+  `GET/PUT /api/v1/context-optimizer` и `/reset`, admin-only запись, аудит,
+  полный `mode=off` по умолчанию. WebUI-блок «Оптимизатор контекста»: режимы
+  `off/shadow/auto/on`, бюджеты, пороги, tool-обрезка, allow/deny, runtime-
+  статистика и встроенная справка; постоянная пара
+  `docs/operations/context-optimizer{,.ru}.md`.
+- C1: детерминированный trim без вызовов модели — защита system и последних
+  двух пользовательских ходов, неделимость tool-call/tool-result, голова+хвост
+  длинных tool-выводов, стабильный маркер, идемпотентный план. Подключён к
+  `/api/chat` и `/v1/chat/completions`. Guard сверяет ИСХОДНУЮ историю клиента
+  (она сохраняется в контексте запроса), ключ сессии считается по ней же.
+  При `maxPromptTokens=0`/`triggerPct=100` рост окна остаётся первым (fallback
+  только при `defer`/`refuse` решения R493); явный бюджет/порог <100% —
+  проактивный режим. Сводка/hybrid, dedicated-исполнитель, `keepRelevancePct`,
+  `ttlSec`, `maxSessions`, `maxCompactionsPerTurn` зарезервированы под C2 и
+  явно помечены в WebUI.
+- Живой прогон на локальном стенде `balancer:r914.2` / `webui:r914.1`:
+  WebUI-блок открывается (18 полей, справка, статистика), активный trim
+  сработал в `/v1/chat/completions`: 2144 → 242 токена, удалено 2 сообщения,
+  HTTP 200, ответ `OK`; затем режим сброшен в `off`, модель выгружена.
+- Найден и исправлен живой дефект: `cppworker` падает (EOF/рестарт) на запросе
+  с двумя system-сообщениями, поэтому маркер больше не добавляется отдельным
+  system, а дописывается в существующий system; регрессия
+  `TestPlanTrimMarkerDoesNotCreateSecondSystemMessage`.
+- Тесты: Go-пакет contextopt, целевые balancer/API-тесты C1 и guard; WebUI
+  214/214; i18n dead-keys 0; docs-ворота без новых пропусков.
+
 ## [Unreleased — R913: сверка R248 vision и default-on, 2026-12-19]
 
 **СДЕЛАНО.**

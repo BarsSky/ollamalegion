@@ -191,6 +191,13 @@ Preview changes no config, sessions, audit or runtime counters. Without
   key across backends and separation of distinct session ids. There is still no
   persistence: with several balancers each process keeps independent sessions and
   summaries.
+- **Quality check (2026-12-19).** On local
+  `Qwen3-4B-Instruct-2507-Q4_K_M`, 10 synthetic “question about an old topic”
+  scenarios ran with `mode=on`, `policy=trim`, `summary=off`, a 600-token budget.
+  The old fact survived and irrelevant filler was dropped; exact answers were
+  10/10, with 136–152 prompt tokens after trim. Runtime: `calls=10`,
+  `applied=10`, `tokensSaved=59690`. Config was restored to `mode=off`, sessions
+  cleared, and the model unloaded.
 
 ## Reference profiles
 

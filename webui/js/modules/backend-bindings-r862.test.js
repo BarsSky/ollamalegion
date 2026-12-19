@@ -239,6 +239,8 @@ check('panelHtml: карточки статусов, связок и свёрн�
     assert.ok(html.indexOf('id="bmBindMaster"') >= 0, 'нет выбора мастера');
     assert.ok(html.indexOf('data-bind-donor="node-b"') >= 0, 'нет галочки донора node-b');
     assert.ok(html.indexOf('id="bmBindCheck"') >= 0, 'нет кнопки проверки статуса и плана');
+    assert.ok(html.indexOf('id="bmBindStatusRefresh"') >= 0, 'нет кнопки обновления статусов связки');
+    assert.ok(html.indexOf('id="bmNodesStatusRefresh"') >= 0, 'нет кнопки обновления статусов узлов');
     assert.ok(html.indexOf('id="bmBindApply"') >= 0, 'нет кнопки применения связки');
     // Расширенный ручной редактор обязан остаться рабочим: его id ловят обработчики
     // (и старый набор тестов), поэтому он свёрнут, но не выпилен.
@@ -571,6 +573,43 @@ check('донор, привязанный к другому мастеру, ви
             'галочки доноров должны набраться из сохранённой связки');
         assert.strictEqual(BM.state.bindStatusAt, '2026-12-07 10:11:12 UTC',
             'время снимка статуса показывается в читаемом виде');
+    });
+
+    await checkAsync('обновление статусов не сбрасывает план, подтверждение и выбор доноров', async function () {
+        const backends = threeNodes();
+        installState({ backends: backends, bindings: { 'node-a': ['node-b'] }, master: 'node-a', sel: { 'node-b': true } });
+        BM.state.bindPlan = { status: 'dry_run', plans: [], rejected: [] };
+        BM.state.bindPlanDirty = true;
+        BM.state.bindConfirm = true;
+        const planBefore = BM.state.bindPlan;
+        const selBefore = Object.assign({}, BM.state.bindSel);
+        routes = baseRoutes(backends);
+        const start = calls.length;
+        const out = await BM.handleClick({ target: { id: 'bmBindStatusRefresh' } });
+        assert.strictEqual(out, true, 'обновление статусов должно завершиться успешно');
+        assert.strictEqual(BM.state.bindPlan, planBefore, 'план не должен сбрасываться при GET-обновлении');
+        assert.strictEqual(BM.state.bindPlanDirty, true, 'флаг устаревшего плана не должен сбрасываться');
+        assert.strictEqual(BM.state.bindConfirm, true, 'подтверждение не должно закрываться');
+        assert.deepStrictEqual(BM.state.bindSel, selBefore, 'выбор доноров не должен меняться');
+        assert.ok(calls.slice(start).every(function (c) { return c.method === 'GET'; }),
+            'обновление статусов не должно выполнять POST-запросы');
+        assert.strictEqual(BM.state.bindStatusAt, '2026-12-07 10:11:12 UTC',
+            'время снимка должно обновиться из GET /bindings');
+    });
+
+    check('статус RPC-узла показывает время последней проверки', function () {
+        const st = {
+            backends: [backend('node-a', {
+                role: 'main',
+                rpcNode: rpcNode({ checkedAt: '2026-12-07T10:11:12Z' }),
+            })],
+            bindings: {}, bindMasterId: 'node-a', bindSel: {}, bindStatusAt: '2026-12-07 10:11:12 UTC',
+            roleDraft: {}, rolePending: [], selected: {}, masterId: '', model: '', strategy: 'layer',
+        };
+        const html = BM.panelHtml(st);
+        assert.ok(html.indexOf('id="bmNodesStatusAt"') >= 0, 'в карточке узлов нет строки снимка статусов');
+        const checked = RU['merge.nodes.rpcCheckedAt'].replace('{at}', '2026-12-07 10:11:12 UTC');
+        assert.ok(html.indexOf(checked) >= 0, 'рядом с RPC-чипами нет отметки времени проверки');
     });
 
     // --- 8. словари -------------------------------------------------------

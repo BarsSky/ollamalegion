@@ -359,6 +359,9 @@
         out.push(node.reachable
             ? chipHtml(T('merge.nodes.rpcReachable'), 'ok')
             : chipHtml(T('merge.nodes.rpcUnreachable'), 'warn'));
+        var checked = node.checkedAt
+            ? ' ' + chipHtml(T('merge.nodes.rpcCheckedAt', { at: formatAt862(node.checkedAt) }), 'muted')
+            : '';
         var serves = b && b.donorServes;
         if (serves && serves.known === true) {
             if (serves.totalLayers > 0) {
@@ -368,7 +371,7 @@
                 out.push(chipHtml(T('merge.nodes.donorServesZero'), 'muted'));
             }
         }
-        return out.join(' ');
+        return out.join(' ') + checked;
     }
 
     // nodesCardHtml — R770/R862: «Состояние узлов» + роль на бэкенд.
@@ -428,6 +431,10 @@
         var hint = st.roleApplyHint
             ? '<div class="bm-hint bm-action-hint" id="bmRolesResult">' + escapeHtml(st.roleApplyHint) + '</div>'
             : '';
+        var nodesStatusAt = st.bindStatusAt
+            ? '<div class="bm-hint" id="bmNodesStatusAt">' +
+              escapeHtml(T('merge.bindings.statusAt', { at: String(st.bindStatusAt) })) + '</div>'
+            : '';
         return '<div class="bm-roles" id="bmNodesCard">' +
             '<strong>' + escapeHtml(T('merge.roles.title')) + '</strong>' +
             '<div class="bm-hint">' + escapeHtml(T('merge.nodes.hint')) + '</div>' +
@@ -435,6 +442,7 @@
             // Подзаголовок стола: карточка отвечает на два вопроса — «что с узлом»
             // и «какая у него роль». Первый и называет этот подзаголовок.
             '<div class="bm-subhead">' + escapeHtml(T('merge.nodes.title')) + '</div>' +
+            nodesStatusAt +
             // R862.1: обёртка со скроллом. Таблица выросла до 7 колонок (статус,
             // RPC-узел, сборка + роль), и на узком экране `table-layout: fixed`
             // от gguf-mp-table ужимал ячейки так, что селект роли выезжал за
@@ -450,6 +458,8 @@
             '<th>' + escapeHtml(T('merge.col.role')) + '</th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
             '<div class="bm-actions form-actions">' +
+            '<button type="button" class="btn btn-secondary" id="bmNodesStatusRefresh"' +
+            (st.bindBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.bindings.refreshStatus')) + '</button>' +
             '<button type="button" class="btn btn-primary" id="bmRolesApply"' +
             (st.roleApplyBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.apply')) + '</button>' +
             '</div>' + hint + '</div>';
@@ -732,6 +742,8 @@
             '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
             statusAt +
             '<div class="bm-actions form-actions">' +
+            '<button type="button" class="btn btn-secondary" id="bmBindStatusRefresh"' +
+            (st.bindBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.bindings.refreshStatus')) + '</button>' +
             '<button type="button" class="btn btn-secondary" id="bmBindCheck"' +
             (st.bindBusy ? ' disabled' : '') + '>' + escapeHtml(T('merge.bindings.check')) + '</button>' +
             '<button type="button" class="btn btn-primary" id="bmBindApply"' +

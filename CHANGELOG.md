@@ -1,3 +1,19 @@
+## [Unreleased — R922: статусы RPC-узлов и обновление без сброса плана, 2026-12-20]
+
+**СДЕЛАНО.**
+- `RPCNodeReport` и `bindingNodeR862.RPCNode` получили `checkedAt` — время
+  последнего успешного опроса метрик бэкенда; статусы RPC-узла больше не
+  выглядят «свежими» без отметки времени.
+- WebUI: в карточках узлов и связок добавлены кнопки обновления статусов
+  (`bmNodesStatusRefresh`, `bmBindStatusRefresh`), а RPC-чипы показывают
+  `checkedAt`. Кнопка проверки плана (`bmBindCheck`) по-прежнему запускает
+  dryRun; обновление статусов — только GET и не сбрасывает `bindPlan`,
+  подтверждение и выбор доноров.
+- Тесты: `backend-bindings-r862` — 14/14, `backend-merge-dom` — 40/40;
+  `go test -tags llama_stub ./internal/api -run TestR862` и выбранные
+  `internal/balancer` — зелёные.
+- Функциональных изменений в llama.cpp, образах и на втором стенде нет.
+
 ## [Unreleased — R921: подготовка llama.cpp v1.2.0 без смены пина, 2026-12-20]
 
 **СДЕЛАНО.**

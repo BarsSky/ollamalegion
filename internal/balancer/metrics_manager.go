@@ -44,6 +44,21 @@ func (mm *MetricsManager) MarkLlamaCppPolled(backendID string, at time.Time) {
 	mm.mu.Unlock()
 }
 
+// LlamaCppPolledAt — время последнего успешного опроса метрик бэкенда.
+// ok=false — бэкенд ещё ни разу не опрашивался (или менеджер пуст).
+func (mm *MetricsManager) LlamaCppPolledAt(backendID string) (time.Time, bool) {
+	if mm == nil || backendID == "" {
+		return time.Time{}, false
+	}
+	mm.mu.RLock()
+	at, ok := mm.llamaMetricsAt[backendID]
+	mm.mu.RUnlock()
+	if !ok || at.IsZero() {
+		return time.Time{}, false
+	}
+	return at, true
+}
+
 // LlamaCppPollAge — R480: давность последнего успешного опроса.
 // ok=false — бэкенд ещё ни разу не опрашивался (или менеджер пуст).
 func (mm *MetricsManager) LlamaCppPollAge(backendID string, now time.Time) (time.Duration, bool) {

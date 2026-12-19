@@ -92,12 +92,13 @@ type bindingNodeR862 struct {
 	Disabled bool   `json:"disabled,omitempty"`
 	// RPCNode — собственный узел раскладки: запущен ли процесс, слушает ли порт.
 	RPCNode struct {
-		Known     bool `json:"known"`
-		Enabled   bool `json:"enabled"`
-		Running   bool `json:"running"`
-		Listening bool `json:"listening"`
-		Reachable bool `json:"reachable"`
-		Port      int  `json:"port,omitempty"`
+		Known     bool   `json:"known"`
+		Enabled   bool   `json:"enabled"`
+		Running   bool   `json:"running"`
+		Listening bool   `json:"listening"`
+		Reachable bool   `json:"reachable"`
+		Port      int    `json:"port,omitempty"`
+		CheckedAt string `json:"checkedAt,omitempty"`
 	} `json:"rpcNode"`
 	// Сборка узла: расхождение делает раскладку нерабочей (R114/R115).
 	LlamaBuild    string `json:"llamaBuild,omitempty"`
@@ -208,6 +209,7 @@ func (s *Server) bindingNodeR862(b *types.Backend) bindingNodeR862 {
 		n.RPCNode.Listening = rep.Listening
 		n.RPCNode.Reachable = rep.Reachable
 		n.RPCNode.Port = rep.Port
+		n.RPCNode.CheckedAt = rep.CheckedAt
 		n.ActiveStreams = s.activeStreamsR770(b.ID)
 	}
 	n.LlamaBuild = strings.TrimSpace(b.BuildInfo)

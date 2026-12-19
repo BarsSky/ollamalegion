@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"ollama-loadbalancer/internal/runtimeoverrides"
 	"ollama-loadbalancer/pkg/types"
@@ -254,4 +255,39 @@ func TestR862_GETReturnsNodesAndBindings(t *testing.T) {
 	if out["bindings"] == nil {
 		t.Fatal("поле bindings отсутствует (панель не отличит «нет связок» от ошибки)")
 	}
+}
+
+// TestR862_GETNodeRPCStatusIsDated — статус RPC-узла не должен выглядеть
+// «свежим» вечно: панель показывает, когда балансер последний раз опрашивал
+// метрики этого бэкенда.
+func TestR862_GETNodeRPCStatusIsDated(t *testing.T) {
+	s, masterID, _ := r862Server(t)
+	polledAt := time.Date(2026, 12, 7, 10, 11, 12, 0, time.UTC)
+	mm := s.proxy.GetMetricsManager()
+	if mm == nil {
+		t.Fatal("у сервера нет MetricsManager")
+	}
+	mm.MarkLlamaCppPolled(masterID, polledAt)
+	rec := httptest.NewRecorder()
+	s.handleBackendBindingsR862(rec, httptest.NewRequest(http.MethodGet, "/api/v1/backends/bindings", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %d (%s)", rec.Code, rec.Body.String())
+	}
+	var out map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("ответ не JSON: %v", err)
+	}
+	nodes, _ := out["nodes"].([]interface{})
+	for _, raw := range nodes {
+		n, _ := raw.(map[string]interface{})
+		if n["id"] != masterID {
+			continue
+		}
+		rpc, _ := n["rpcNode"].(map[string]interface{})
+		if got, _ := rpc["checkedAt"].(string); got != polledAt.Format(time.RFC3339) {
+			t.Fatalf("rpcNode.checkedAt = %q, ожидалось %q", got, polledAt.Format(time.RFC3339))
+		}
+		return
+	}
+	t.Fatalf("в ответе нет узла %q", masterID)
 }

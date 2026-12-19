@@ -367,6 +367,10 @@ type RPCNodeReport struct {
 	Port int    `json:"port,omitempty"`
 	// Reachable — последняя TCP-проверка с балансера (только для wanted).
 	Reachable bool `json:"reachable"`
+	// CheckedAt — время последнего успешного опроса метрик бэкенда (RFC3339).
+	// Статус RPC-узла получен из этого же снимка; без отметки «доступен» на
+	// экране выглядит как свежий факт даже после долгого простоя опроса.
+	CheckedAt string `json:"checkedAt,omitempty"`
 	// Reason — почему узел не в том состоянии, которого требует роль.
 	Reason string `json:"reason,omitempty"`
 }
@@ -386,6 +390,9 @@ func (p *Proxy) RPCNodeReport(backendID string) RPCNodeReport {
 	rep.Addr = p.rpcNodeAddr(b)
 	rep.Port = p.rpcNodePort()
 	if p.metricsMgr != nil {
+		if at, ok := p.metricsMgr.LlamaCppPolledAt(backendID); ok {
+			rep.CheckedAt = at.UTC().Format(time.RFC3339)
+		}
 		p.metricsMgr.mu.RLock()
 		if lm := p.metricsMgr.llamaMetrics[backendID]; lm != nil && lm.RPCNode != nil {
 			rep.Known = true

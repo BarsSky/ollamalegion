@@ -564,11 +564,11 @@
     //
     // Ошибку НЕ пробрасываем: карточка связок обязана открываться и на сборке без этой
     // ручки (тот же приём, что у раскладки в R249) — просто покажет пустое состояние.
-    function loadBindingsR862() {
+    function loadBindingsR862(keepBindDraft) {
         return getJSON('/api/v1/backends/bindings').then(function (resp) {
             state.bindings = (resp && resp.bindings) || {};
             state.bindStatusAt = formatAt862(resp && resp.generatedAt);
-            syncBindMasterR862();
+            if (!keepBindDraft) { syncBindMasterR862(); }
             return resp || null;
         }).catch(function () {
             state.bindings = state.bindings || {};
@@ -609,6 +609,22 @@
             // Отказ уже нарисован в панели, поэтому пробрасывать его нельзя: иначе
             // получилось бы необработанное отклонение промиса.
             st.bindError = T('merge.bindings.checkFailed') + ': ' + ((err && err.message) || String(err));
+            render();
+            return null;
+        });
+    }
+
+    // refreshBindStatusR862 — обновить статусы узлов, НЕ сбрасывая текущий
+    // план/подтверждение/выбор доноров. В отличие от checkBindingsR862 (dryRun)
+    // здесь только GET-перечитывание /backends, /placement и /bindings.
+    function refreshBindStatusR862() {
+        var st = state;
+        st.bindError = '';
+        return loadBackends(true).then(function () {
+            render();
+            return true;
+        }).catch(function (err) {
+            st.bindError = T('merge.bindings.statusRefreshFailed') + ': ' + ((err && err.message) || String(err));
             render();
             return null;
         });
@@ -826,7 +842,7 @@
         return Promise.all(jobs).then(refreshModelOptionsUI);
     }
 
-    function loadBackends() {
+    function loadBackends(keepBindDraft) {
         // R249 (2026-10-28): тянем и текущую раскладку. Без неё таблица не знала,
         // какие узлы уже заняты ДРУГОЙ группой, и оператор мог добавить того же
         // донора второму мастеру — сервер это отвергал, но уже на «Применить».
@@ -842,7 +858,7 @@
         // R862: тот же приём для связок мастер↔донор. Из этого ответа берём и статус
         // КАЖДОГО узла (rpcNode/llamaBuild/boundTo) — без него таблицы не могут
         // ответить на вопрос «поедет ли раскладка на этом доноре».
-        var bindingsPromise = loadBindingsR862();
+        var bindingsPromise = loadBindingsR862(keepBindDraft);
         return Promise.all([getJSON('/api/v1/backends'), placementPromise, bindingsPromise]).then(function (results) {
             var resp = results[0];
             var bindState = results[2];
@@ -883,8 +899,9 @@
                 };
             });
             // Выбор мастера и набор доноров выправляем ПОСЛЕ узлов: иначе связка
-            // ссылалась бы на роли из предыдущей загрузки.
-            syncBindMasterR862();
+            // ссылалась бы на роли из предыдущей загрузки. При обновлении только
+            // статусов (keepBindDraft) текущий план и черновик не пересобираем.
+            if (!keepBindDraft) { syncBindMasterR862(); }
             // Инвентарь узла: GET /api/v1/backends/{id}/models отдаёт модели,
             // которые лежат на диске (включая незагруженные). Именно они нужны
             // для объединения; cluster state знает только загруженное сейчас.
@@ -1298,6 +1315,7 @@
         //   bmBindApply     — только раскрывает блок подтверждения;
         //   bmBindConfirmOk — единственная кнопка, которая пишет (dryRun:false).
         // Так один случайный клик не может переложить раскладку кластера.
+        if (t.id === 'bmBindStatusRefresh' || t.id === 'bmNodesStatusRefresh') { return refreshBindStatusR862(); }
         if (t.id === 'bmBindCheck') { return checkBindingsR862(); }
         if (t.id === 'bmBindApply') { return openBindConfirmR862(); }
         if (t.id === 'bmBindConfirmOk') { return applyBindingsR862(); }
@@ -1375,6 +1393,7 @@
         bindBody: bindBody,
         bindingOwnerOf: bindingOwnerOf,
         loadBindingsR862: loadBindingsR862,
+        refreshBindStatusR862: refreshBindStatusR862,
         checkBindingsR862: checkBindingsR862,
         applyBindingsR862: applyBindingsR862,
         openBindConfirmR862: openBindConfirmR862,

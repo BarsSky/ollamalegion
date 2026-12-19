@@ -74,7 +74,7 @@
 - [Readability refactor](2026-11-19-readability-refactor.md) — критерий «функции >300» вынесен в отдельный план.
 - [WebUI и балансер: замечания оператора](2026-11-19-webui-and-balancer-fixes.md) — открыты §8.5 (резерв compute-buffer в потолке `n_ctx`) и handler-путь F8; живая приёмка F11 на A10 — отдельно.
 - [Полноценное управление llama.cpp, RPC и кэш на A10](2026-12-07-full-llama-control-and-rpc-cache.ru.md) — R0/R5 требуют офлайн-приёмки на A10/WIN.
-- [Технический долг WebUI](2026-12-08-webui-debts.ru.md) — срез долга, ждёт приоритизации.
+- [Технический долг WebUI](2026-12-08-webui-debts.ru.md) — срез долга; частично закрыт 2026-12-20: #9 (обновление статусов без сброса плана) и #10 (`checkedAt` RPC-узла и снимок в карточке узлов); остальные пункты ждут приоритизации.
 - [Turn-control: убрать конфликт reset с Cline compaction](2026-12-13-turn-control-redesign.ru.md) — планирование + безопасная мера; открытые пункты, включая экспорт истории.
 - [R900: RAM/VRAM и split-GGUF в планировании загрузки](2026-12-14-memory-artifact-planning-r900.ru.md) — первый этап сделан; P0 multi-node Qwen4, P1 полный KV/ошибки/RAM.
 - [R900: task contract вместо заплаток](2026-12-14-task-contract-r900.ru.md) — живой Cline-прогон после 413/compaction и оставшиеся пункты §5.

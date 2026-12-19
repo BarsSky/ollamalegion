@@ -312,9 +312,11 @@
    физический PWM/IPMI оставить как Linux-hardware acceptance.
 3. Поднять и проверить UniMate worker+engine; зафиксировать mock/GPU факты.
 4. Оптимизировать страницу UniMate (keyed jobs/assets, минимум перерисовок).
-5. Остаток локальных пунктов: leastconn → context optimizer → llama.cpp CI;
-   документация/roadmap и WebUI Stage 5 закрыты, R247 закрыт в объёме плана,
-   R248 закрыт (stream с картинками и default-on сверены 2026-12-19).
+5. Остаток локальных пунктов: leastconn и context optimizer закрыты; следующий
+   по порядку — llama.cpp CI-матрица; документация/roadmap и WebUI Stage 5
+   закрыты, R247 закрыт в объёме плана, R248 закрыт (stream с картинками и
+   default-on сверены 2026-12-19). После матрицы — остаточный baseline-долг
+   документации; физический обдув остаётся Linux-hardware приёмкой.
 6. После каждого этапа — тесты, ворота, пересборка затронутого образа и
    live-check; второй стенд не трогать.
 

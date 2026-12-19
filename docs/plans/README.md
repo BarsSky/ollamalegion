@@ -7,10 +7,11 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 ## Current status (2026-12-19)
 
 - **Active local plan:** [R911+ local closeout backlog](2026-12-19-local-closeout-backlog.ru.md).
-- R909/R910 were closed locally; deployed images: `webui:r912.1`,
-  `balancer:r911.4`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
-- The local test gates are green: full Go, WebUI 213/213, `run-checks.ps1`,
-  live smoke, settings live-check, docs/i18n/asset/ctx checks.
+- R909/R910 were closed locally; deployed images: `webui:r917.2`,
+  `balancer:r917.2`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
+- The local test gates are green: full Go before C3, then the context-optimizer
+  package, all of the API and the targeted balancer tests; WebUI 214/214,
+  `run-checks.ps1`, live smoke, settings live-check, docs/i18n/asset/ctx checks.
 - Locally closed in R911: thermal target/diagnostics and honest no-channels UI;
   UniMate worker+engine with mock and real GPU runs (preprocess, generation,
   cancellation, artifacts); keyed UniMate jobs/assets.
@@ -23,10 +24,15 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   SSE and Ollama NDJSON, `capabilities.vision` follows the loaded mmproj, and
   the default-on gate matches the compose fallback, bundled env template, and
   feature-switch documentation.
-- Still open locally: physical fan `apply/restore` on a Linux host with
-  hwmon/IPMI; context optimizer; llama.cpp CI matrix; documentation baseline
-  debt (8 doc-pair and 5 docs-complete entries remain filtered as known debt).
-  R247 is complete within its plan's scope.
+- The context optimizer C0–C4 was closed locally on 2026-12-19: relevance-guided
+  victim selection, async summary, self-compaction detection, dry-run preview,
+  hardening and a live C3 quality check of **10/10** on local Qwen3-4B;
+  `balancer:r917.2` / `webui:r917.2`.
+- Still open locally: the llama.cpp CI matrix for the current pin and
+  `v1.0.0` (`LLAMA_REF`); physical fan `apply/restore` on a Linux host with
+  hwmon/IPMI (hostId and physical acceptance are outside the Windows stand);
+  documentation baseline debt (8 doc-pair and 5 docs-complete entries remain
+  filtered as known debt). R247 is complete within its plan's scope.
 - Operational validation outside the local scope: `leastconn` live distribution
   measurement on two or three nodes and the enable decision; the implementation
   is complete and `unified` remains the default.

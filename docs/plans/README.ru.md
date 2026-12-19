@@ -5,9 +5,10 @@
 ## Текущее состояние (2026-12-19)
 
 - **Активный локальный план:** [R911+ локальный closeout остатков](2026-12-19-local-closeout-backlog.ru.md).
-- R909/R910 закрыты локально; развёрнутые образы: `webui:r912.1`,
-  `balancer:r911.4`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
-- Локальные ворота зелёные: полный Go, WebUI 213/213, `run-checks.ps1`,
+- R909/R910 закрыты локально; развёрнутые образы: `webui:r917.2`,
+  `balancer:r917.2`, `unimateworker:r911.2`, `unimate-engine:r911.1`.
+- Локальные ворота зелёные: полный Go (до C3; после C3 — контекстный пакет,
+  весь API и целевые balancer-тесты), WebUI 214/214, `run-checks.ps1`,
   live smoke, settings live-check, doc/i18n/asset/ctx-проверки.
 - В R911 локально закрыты: target/диагностика обдува и честный UI «каналов нет»;
   UniMate worker+engine (mock и реальный GPU: preprocess, генерация, отмена,
@@ -21,10 +22,15 @@
   Ollama NDJSON, `capabilities.vision` следует за реально загруженным mmproj,
   default-on гейт выровнен с compose fallback, bundled env-шаблоном и
   документацией переключателей.
-- Остаётся локально: физический `apply/restore` обдува на Linux-хосте с
-  hwmon/IPMI; оптимизатор контекста; llama.cpp CI-матрица; baseline-долг
-  документации (8 doc-pair и 5 docs-complete записей пока фильтруются как
-  известный долг). R247 закрыт в объёме своего плана.
+- Оптимизатор контекста C0–C4 закрыт локально 2026-12-19: relevance-выбор жертв,
+  async-сводка, self-compaction детект, dry-run предпросмотр, укрепление и
+  live-проверка C3 **10/10** на локальной Qwen3-4B; `balancer:r917.2` /
+  `webui:r917.2`.
+- Остаётся локально: llama.cpp CI-матрица старый/новый `LLAMA_REF`;
+  физический `apply/restore` обдува на Linux-хосте с hwmon/IPMI (hostId и
+  физическая приёмка вне Windows-стенда); baseline-долг документации
+  (8 doc-pair и 5 docs-complete записей пока фильтруются как известный долг).
+  R247 закрыт в объёме своего плана.
 - Операционная проверка вне локального объёма: живой замер `leastconn` на
   двух-трёх узлах и решение о включении; реализация завершена, `unified`
   остаётся дефолтом.

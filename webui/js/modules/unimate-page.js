@@ -548,9 +548,7 @@
                 if (typeof node.setAttribute === 'function') node.setAttribute(dataAttr, key);
             }
             var html = htmlOf(item);
-            var active = (typeof document !== 'undefined') ? document.activeElement : null;
-            var focusedInside = !!(active && active !== node && typeof node.contains === 'function' && node.contains(active));
-            if (!focusedInside && node.__unimateKeyedHtml !== html) {
+            if (node.__unimateKeyedHtml !== html) {
                 node.innerHTML = html;
                 node.__unimateKeyedHtml = html;
             }

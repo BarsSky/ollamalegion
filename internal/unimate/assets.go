@@ -473,6 +473,51 @@ func (s *AssetStore) AssetFile(id, name string) (string, bool) {
 	return full, true
 }
 
+// copyPreprocessOutputs переносит результаты движка из чистого output-dir в
+// каталог актива, не трогая загруженный upload.* и карточку asset.json.
+func copyPreprocessOutputs(srcDir, dstDir string) error {
+	entries, err := os.ReadDir(srcDir)
+	if err != nil {
+		return err
+	}
+	for _, ent := range entries {
+		name := ent.Name()
+		if ent.IsDir() || strings.HasPrefix(name, "upload.") || name == "asset.json" {
+			continue
+		}
+		src := filepath.Join(srcDir, name)
+		dst := filepath.Join(dstDir, name)
+		in, err := os.Open(src)
+		if err != nil {
+			return err
+		}
+		tmp := dst + ".tmp"
+		out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			_ = in.Close()
+			return err
+		}
+		_, cpErr := io.Copy(out, in)
+		closeErr := out.Close()
+		_ = in.Close()
+		if cpErr != nil {
+			_ = os.Remove(tmp)
+			return cpErr
+		}
+		if closeErr != nil {
+			_ = os.Remove(tmp)
+			return closeErr
+		}
+		// os.Rename поверх существующего файла на Windows не заменяет его.
+		_ = os.Remove(dst)
+		if err := os.Rename(tmp, dst); err != nil {
+			_ = os.Remove(tmp)
+			return err
+		}
+	}
+	return nil
+}
+
 // Preprocess запускает/повторяет разметку рига выбранным движком. Возвращает
 // карточку (в т.ч. со статусом failed) и ошибку; вызывающий показывает карточку
 // клиенту. Во время разметки актив помечается preprocessing.
@@ -519,9 +564,20 @@ func (s *AssetStore) Preprocess(ctx context.Context, id string, engine Engine, o
 		}
 	}
 
+	// R911: rig_preprocess отказывается писать в каталог, где уже лежит не его
+	// вывод (upload.glb). Движок получает чистый временный output-dir, а готовые
+	// файлы переносятся в каталог актива — контракт «файлы в AssetDir» сохраняется
+	// и для mock, и для реального UniMate.
+	outDir, err := os.MkdirTemp(dir, ".preprocess-")
+	if err != nil {
+		s.finishPreprocess(id, AssetFailed, &AssetError{Code: "preprocess_failed", Message: "output-dir: " + err.Error()}, nil, "", 0, "")
+		return s.failPreprocessResult(id)
+	}
+	defer os.RemoveAll(outDir)
+
 	req := PreprocessRequest{
 		JobID:      opts.JobID,
-		AssetDir:   dir,
+		AssetDir:   outDir,
 		AssetName:  snapshot.RigName,
 		InputPath:  uploadPath,
 		Annotation: opts.Annotation,
@@ -529,7 +585,7 @@ func (s *AssetStore) Preprocess(ctx context.Context, id string, engine Engine, o
 		FaceL:      strings.TrimSpace(opts.FaceL),
 		NoReview:   opts.NoReview,
 	}
-	err := engine.Preprocess(ctx, req)
+	err = engine.Preprocess(ctx, req)
 	if ctx.Err() != nil {
 		// Отмена/остановка: актив снова можно размечать, а не «failed».
 		s.finishPreprocess(id, AssetUploaded, nil, nil, "", 0, "")
@@ -542,6 +598,10 @@ func (s *AssetStore) Preprocess(ctx context.Context, id string, engine Engine, o
 			code = "preprocess_failed"
 		}
 		s.finishPreprocess(id, AssetFailed, &AssetError{Code: code, Message: err.Error()}, nil, "", 0, "")
+		return s.failPreprocessResult(id)
+	}
+	if err := copyPreprocessOutputs(outDir, dir); err != nil {
+		s.finishPreprocess(id, AssetFailed, &AssetError{Code: "preprocess_failed", Message: "перенос результатов: " + err.Error()}, nil, "", 0, "")
 		return s.failPreprocessResult(id)
 	}
 

@@ -37,6 +37,21 @@ cppworker группы хоста; агент остаётся только ре
 переопределяется `LB_FAN_PROFILES_PATH`; корень sysfs — `LB_FAN_SYSFS_ROOT`
 (по умолчанию `/sys/class/hwmon`).
 
+## Проверка на локальном стенде (2026-12-19)
+
+R911: target теплового вызова теперь берётся из фактического `llama_cpp`
+бэкенда (`cppWorkerHost`), а не из короткой подписи группы (`imageworker`).
+До исправления локальный `GET /api/v1/thermal/hosts` ходил на
+`imageworker:18092` и получал `connection refused`; теперь вызов идёт на
+`cppworker-gpu:18092` и честно возвращает «каналов не найдено».
+
+На текущем хосте (Windows + Docker Desktop/WSL2, RTX 3070) у
+`ol-stack-cppworker-gpu` пуст `/sys/class/hwmon` и нет `/dev/ipmi*`, поэтому
+физические обороты не выставляются; UI показывает причину и блокирует действие.
+Физическая проверка `apply`/`restore` возможна только на Linux-хосте с
+доступным hwmon-каналом (rw) или BMC/IPMI. Подробный план и ограничения —
+[2026-12-17-thermal-hosts-rework.md](../../plans/2026-12-17-thermal-hosts-rework.md).
+
 ## Как это устроено (и почему так)
 
 1. **Обнаружение** только читает: `/sys/class/hwmon/*` (имя чипа, температура,

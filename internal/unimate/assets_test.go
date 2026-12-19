@@ -3,6 +3,7 @@ package unimate
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -90,6 +91,63 @@ func TestAssetUpload_GLBAndPreprocessMock(t *testing.T) {
 	}
 	if got.Files["preview"] != "preview.png" || got.Files["summary"] != "summary.json" {
 		t.Fatalf("ссылки на файлы не восстановлены: %v", got.Files)
+	}
+}
+
+// strictOutputEngine моделирует реальный rig_preprocess: он отказывается
+// писать в непустой каталог (там не должно быть upload.glb).
+type strictOutputEngine struct {
+	Engine
+	seen string
+}
+
+func (e *strictOutputEngine) Preprocess(ctx context.Context, req PreprocessRequest) error {
+	entries, err := os.ReadDir(req.AssetDir)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 0 {
+		return fmt.Errorf("output-dir не пуст: %d файлов", len(entries))
+	}
+	if _, err := os.Stat(req.InputPath); err != nil {
+		return fmt.Errorf("input path недоступен: %w", err)
+	}
+	e.seen = req.AssetDir
+	return e.Engine.Preprocess(ctx, req)
+}
+
+func TestAssetPreprocess_UsesCleanOutputDirAndCopiesBack(t *testing.T) {
+	store := newTestAssetStore(t, AssetOptions{MaxBytes: 1 << 20, MaxAssets: 4})
+	card, err := store.Upload("humanoid.glb", bytes.NewReader(humanoidBytes(t)))
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	reg, err := LoadRegistry("", Options{ArtifactsDir: t.TempDir(), MockSteps: 1, MockDelay: time.Millisecond})
+	if err != nil {
+		t.Fatalf("LoadRegistry: %v", err)
+	}
+	eng := &strictOutputEngine{Engine: reg.Engines()[0]}
+	done, err := store.Preprocess(context.Background(), card.ID, eng, PreprocessOptions{NoReview: true})
+	if err != nil || done.Status != AssetPreprocessed {
+		t.Fatalf("Preprocess: status=%q err=%v (%+v)", done.Status, err, done.Error)
+	}
+	dir := store.Dir(card.ID)
+	if eng.seen == "" || eng.seen == dir || !strings.HasPrefix(eng.seen, dir+string(filepath.Separator)) {
+		t.Fatalf("движок получил не отдельный output-dir: %q (asset dir %q)", eng.seen, dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	for _, ent := range entries {
+		if strings.HasPrefix(ent.Name(), ".preprocess-") {
+			t.Fatalf("временный output-dir остался: %s", ent.Name())
+		}
+	}
+	for _, f := range []string{"upload.glb", "cond.npy", "humanoid.glb", "preview.png", "summary.json"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Errorf("нет %s после разметки: %v", f, err)
+		}
 	}
 }
 

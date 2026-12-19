@@ -133,6 +133,34 @@
 - [ ] Замерить: число DOM-мутаций/полных перерисовок на один poll и отсутствие
       роста числа запросов.
 
+## 4.5. Ход выполнения 2026-12-19
+
+- **Обдув:** безопасная проверка добавлена как
+  `scripts/verify_thermal_control.ps1` (только чтение; `-RequireChannels` — для
+  Linux-хоста с реальным железом). Target исправлен (`cppWorkerHost`), Go-тесты
+  `TestR775_SharedGPUMeansSameHost` и `TestR774p_WorkerTargetUsesBackendHost`
+  зелёные. На новом `balancer:r911.1` локальный `GET /api/v1/thermal/hosts`
+  больше не ходит на `imageworker:18092`: `cppWorkerHost=cppworker-gpu`,
+  `agentError` пуст, `channels=0`, `hint` про hwmon/IPMI. UI «Бэкенды» показывает
+  «каналы обдува не найдены…» и блокирует кнопку «Обдув»; это ожидаемо для
+  Windows/WSL-хоста. Физическая проверка PWM/IPMI остаётся отдельной
+  Linux-hardware задачей.
+- **UniMate mock:** собран/поднят `unimateworker:r911.1`; он
+  зарегистрировался в балансере. Через `/api/v1/unimate/*` проверены
+  capabilities/engines/assets/jobs, загружен `tools/unimate-fixtures/humanoid.glb`
+  (asset `humanoid-7232`), выполнен preprocess (20 суставов), создано задание
+  `job-b8abf9f8335d` (mock, статус `done`), получены GLB/PNG артефакты; скачивание
+  артефакта через балансер — HTTP 200, 5268 байт.
+- **UniMate engine:** runtime base `nvidia/cuda:12.4.1-runtime-ubuntu22.04`
+  загружен локально, идёт сборка `unimate-engine:r911.1` (torch/bpy);
+  веса `unimate_uniml3d_f60_v3` (1.10 GB) установлены в `ol-unimate-weights`.
+  Статус GPU-прогона фиксируется после сборки/запуска.
+- **Страница UniMate:** списки заданий/ригов переведены на keyed-обновление
+  (`syncKeyedCards`, `data-job-id`/`data-asset-id`); полный WebUI — 212/212,
+  отдельный тест `unimate-page-keyed-r911.test.js` зелёный. На живом
+  `webui:r911.1` карточка задания имеет `data-job-id=job-b8abf9f8335d`,
+  страница без pageerror.
+
 ## 5. Порядок выполнения
 
 1. Зафиксировать план и обновить thermal-план/каталог.

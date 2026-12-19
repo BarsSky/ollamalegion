@@ -27,6 +27,22 @@
     'use strict';
 
     var PAGE = 'training-page';
+    // R945: видимые строки страницы — через i18n с русским fallback.
+    function tr(key, fallback, vars) {
+        try {
+            if (window.I18N && window.I18N.t) {
+                var v = window.I18N.t(key, vars);
+                if (v && v !== key) return v;
+            }
+        } catch (e) { /* без i18n — fallback */ }
+        var text = String(fallback === undefined || fallback === null ? key : fallback);
+        if (vars && typeof vars === 'object') {
+            text = text.replace(/\{(\w+)\}/g, function (m, name) {
+                return vars[name] !== undefined ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
     var NAV = '.nav-item[data-page="training"]';
     var CAPS_EVERY_MS = 15000;
     var JOBS_EVERY_MS = 3000;
@@ -218,8 +234,9 @@
             sel.innerHTML = '';
             if (hint) {
                 hint.textContent = source === 'env'
-                    ? 'Тренажёр не зарегистрирован как бэкенд: используется адрес ' + (envUrl || 'TRAINER_URL') + '.'
-                    : 'Тренажёр не зарегистрирован как бэкенд.';
+                    ? tr('training.page.backend_env', 'Тренажёр не зарегистрирован как бэкенд: используется адрес {url}.',
+                        { url: envUrl || 'TRAINER_URL' })
+                    : tr('training.page.backend_unregistered', 'Тренажёр не зарегистрирован как бэкенд.');
             }
             return;
         }
@@ -233,8 +250,9 @@
         }
         if (hint) {
             var picked = opts.filter(function (o) { return o.id === selectedTrainBackendId; })[0];
-            hint.textContent = 'Запросы обучения идут на этот тренажёр' +
-                (picked && picked.host ? ' (' + picked.host + ')' : '') + '.';
+            hint.textContent = tr('training.page.backend_selected',
+                'Запросы обучения идут на этот тренажёр{host}.',
+                { host: picked && picked.host ? ' (' + picked.host + ')' : '' });
         }
     }
 
@@ -324,38 +342,59 @@
         if (!box || !c) return;
         var id = c.identity || {};
         var parts = [];
-        parts.push('Тренажёр: <strong>' + escapeHTML(id.service || 'trainer') + '</strong> ' +
-            escapeHTML(id.version || '—') +
-            ' (образ ' + escapeHTML(id.imageTag || '—') + ', коммит ' + escapeHTML(id.commit || '—') + ')');
-        if (c.host) parts.push('хост: <span style="font-family:monospace">' + escapeHTML(c.host) + '</span>');
-        if (c._trainerURL) parts.push('адрес: <span style="font-family:monospace">' + escapeHTML(c._trainerURL) + '</span>');
-        parts.push('прогоны: <span style="font-family:monospace">' + escapeHTML(c.runsDir || '—') + '</span>');
+        parts.push(tr('training.page.where_trainer',
+            'Тренажёр: <strong>{name}</strong> {version} (образ {image}, коммит {commit})', {
+                name: escapeHTML(id.service || 'trainer'),
+                version: escapeHTML(id.version || '—'),
+                image: escapeHTML(id.imageTag || '—'),
+                commit: escapeHTML(id.commit || '—')
+            }));
+        if (c.host) parts.push(tr('training.page.where_host', 'хост: {host}',
+            { host: '<span style="font-family:monospace">' + escapeHTML(c.host) + '</span>' }));
+        if (c._trainerURL) parts.push(tr('training.page.where_address', 'адрес: {url}',
+            { url: '<span style="font-family:monospace">' + escapeHTML(c._trainerURL) + '</span>' }));
+        parts.push(tr('training.page.where_runs', 'прогоны: {dir}',
+            { dir: '<span style="font-family:monospace">' + escapeHTML(c.runsDir || '—') + '</span>' }));
 
         var gpuLine = '';
         var occupied = [];
         (backends || []).forEach(function (b) {
             if (b.gpu && b.gpu.memoryTotal) {
-                gpuLine = 'GPU: занято ' + Math.round(b.gpu.memoryUsed) + ' МБ из ' + b.gpu.memoryTotal +
-                    ' МБ (использование ' + (b.gpu.usagePercent || 0) + ' %)';
+                var mbUnit = tr('training.units.mib', 'МБ');
+                gpuLine = tr('training.page.gpu_usage',
+                    'GPU: занято {used} {unit} из {total} {unit} (использование {pct} %)', {
+                        used: Math.round(b.gpu.memoryUsed),
+                        total: b.gpu.memoryTotal,
+                        pct: b.gpu.usagePercent || 0,
+                        unit: mbUnit
+                    });
             }
             (b.loadedModels || []).forEach(function (m) {
                 var name = typeof m === 'string' ? m : (m.name || '');
-                var vram = m && m.vramUsage ? ' (' + m.vramUsage + ' МБ)' : '';
+                var vram = m && m.vramUsage ? ' (' + m.vramUsage + ' ' + tr('training.units.mib', 'МБ') + ')' : '';
                 if (name) occupied.push(name + vram);
             });
         });
         if (gpuLine) parts.push(gpuLine);
-        parts.push('На карте: ' + (occupied.length ? '<strong>' + escapeHTML(occupied.join(', ')) + '</strong>' : 'никто (карта свободна)'));
+        parts.push(tr('training.page.on_gpu', 'На карте: {names}', {
+            names: occupied.length ? '<strong>' + escapeHTML(occupied.join(', ')) + '</strong>'
+                : escapeHTML(tr('training.page.on_gpu_free', 'никто (карта свободна)'))
+        }));
 
         box.innerHTML = parts.join('<br>');
         var hg = c.vramGate || {};
         var vram = byId('trainingVram');
         if (vram) {
-            vram.innerHTML = 'VRAM-гейт: ' + (hg.enabled ? 'включён' : 'выключен') +
-                ' · свободно ' + escapeHTML(hg.freeMb == null ? '—' : hg.freeMb + ' МБ') +
-                ' · требуется ' + escapeHTML(hg.requiredMb == null ? '—' : hg.requiredMb + ' МБ') +
-                ' · запас ' + escapeHTML(hg.headroomMb == null ? '—' : hg.headroomMb + ' МБ') +
-                (hg.strict ? ' · строгий' : '');
+            var mb = tr('training.units.mib', 'МБ');
+            vram.innerHTML = tr('training.page.vram_gate',
+                'VRAM-гейт: {state} · свободно {free} · требуется {required} · запас {headroom}{strict}', {
+                    state: hg.enabled ? tr('training.page.gate_on', 'включён')
+                        : tr('training.page.gate_off', 'выключен'),
+                    free: escapeHTML(hg.freeMb == null ? '—' : hg.freeMb + ' ' + mb),
+                    required: escapeHTML(hg.requiredMb == null ? '—' : hg.requiredMb + ' ' + mb),
+                    headroom: escapeHTML(hg.headroomMb == null ? '—' : hg.headroomMb + ' ' + mb),
+                    strict: hg.strict ? tr('training.page.gate_strict', ' · строгий') : ''
+                });
         }
     }
 
@@ -461,21 +500,29 @@
         }
         var c = capsData || {};
         var id = c.identity || {};
-        chip('сервис', id.service ? (id.service + ' ' + (id.version || '') + ' ' + (id.imageTag || '')).trim() : '');
+        chip(tr('training.page.chip_service', 'сервис'),
+            id.service ? (id.service + ' ' + (id.version || '') + ' ' + (id.imageTag || '')).trim() : '');
         var eng = (c.engines || []).map(function (e) { return e.name; }).join(',');
-        chip('движок', eng, eng && eng !== 'mock' ? 'ok' : 'warn');
+        chip(tr('training.page.chip_engine', 'движок'), eng, eng && eng !== 'mock' ? 'ok' : 'warn');
         var vg = c.vramGate || {};
         if (vg.enabled) {
-            var free = vg.freeMb ? vg.freeMb + ' МБ свободно' : 'замер...';
+            var free = vg.freeMb
+                ? tr('training.page.free_mb', '{value} МБ свободно', { value: vg.freeMb })
+                : tr('training.page.measuring', 'замер...');
             chip('VRAM', free, vg.allowed === false ? 'warn' : 'ok');
         }
         var ds = (c.datasets || []).length;
-        chip('датасеты', ds ? (ds + ' шт.') : 'нет', ds ? 'ok' : 'warn');
+        chip(tr('training.page.chip_datasets', 'датасеты'),
+            ds ? tr('training.page.dataset_count', '{count} шт.', { count: ds })
+                : tr('training.page.none_value', 'нет'),
+            ds ? 'ok' : 'warn');
         if (hw) {
             var acc = hw.accelerator || 'cpu';
             var label = acc === 'cuda' ? 'CUDA' : (acc === 'rocm' ? 'ROCm' : 'CPU');
-            chip('ускоритель', label, acc === 'cpu' ? 'warn' : 'ok');
-            if (hw.ram && hw.ram.totalMb) chip('RAM', Math.round(hw.ram.totalMb / 1024) + ' ГиБ');
+            chip(tr('training.page.chip_accelerator', 'ускоритель'), label, acc === 'cpu' ? 'warn' : 'ok');
+            if (hw.ram && hw.ram.totalMb) {
+                chip('RAM', Math.round(hw.ram.totalMb / 1024) + ' ' + tr('training.units.gib', 'ГиБ'));
+            }
         }
         if (c.baseModel) chip('база', c.baseModel);
         box.innerHTML = chips.join('');
@@ -508,11 +555,11 @@
     function paramsLine(p) {
         if (!p) return '';
         var bits = [];
-        if (p.dataset) bits.push('датасет ' + p.dataset);
-        if (p.steps) bits.push('шагов ' + p.steps);
+        if (p.dataset) bits.push(tr('training.page.params_dataset', 'датасет {name}', { name: p.dataset }));
+        if (p.steps) bits.push(tr('training.page.params_steps', 'шагов {count}', { count: p.steps }));
         if (p.seq) bits.push('seq ' + p.seq);
         if (p.lr) bits.push('lr ' + p.lr);
-        if (p.resumeFrom) bits.push('продолжение с ' + p.resumeFrom);
+        if (p.resumeFrom) bits.push(tr('training.page.params_resume', 'продолжение с {id}', { id: p.resumeFrom }));
         return bits.join(' · ');
     }
 
@@ -528,14 +575,19 @@
         var box = byId('trainingJobs');
         if (!box) return;
         if (stats) {
-            var st = 'Всего: ' + (stats.total || 0) + ' · завершено ' + (stats.completed || 0) +
-                ' · с ошибкой ' + (stats.failed || 0) + ' · отменено ' + (stats.canceled || 0) +
-                ' · в работе ' + ((stats.queued || 0) + (stats.running || 0));
+            var st = tr('training.page.stats',
+                'Всего: {total} · завершено {completed} · с ошибкой {failed} · отменено {canceled} · в работе {running}', {
+                    total: stats.total || 0,
+                    completed: stats.completed || 0,
+                    failed: stats.failed || 0,
+                    canceled: stats.canceled || 0,
+                    running: (stats.queued || 0) + (stats.running || 0)
+                });
             var statsBox = byId('trainingStats');
             if (statsBox) statsBox.textContent = st;
         }
         if (!list || !list.length) {
-            box.textContent = 'Заданий пока нет.';
+            box.textContent = tr('training.page.no_jobs', 'Заданий пока нет.');
             return;
         }
         if (!selectedJobId) {
@@ -544,20 +596,20 @@
         }
         box.innerHTML = list.map(function (j) {
             var canCancel = j.state === 'queued' || j.state === 'running';
-            var cancel = canCancel ? ' <button type="button" class="btn btn-small" data-cancel="' + escapeHTML(j.id) + '">Отменить</button>' : '';
+            var cancel = canCancel ? ' <button type="button" class="btn btn-small" data-cancel="' + escapeHTML(j.id) + '">' + escapeHTML(tr('training.page.cancel', 'Отменить')) + '</button>' : '';
             var when = j.startedAt || j.createdAt || '';
             var highlight = j.id === selectedJobId ? ';background:rgba(255,255,255,.05);border-radius:6px' : '';
             return '<div class="training-job" data-job="' + escapeHTML(j.id) + '" style="border-top:1px solid rgba(255,255,255,.08);padding:0.5rem 0;cursor:pointer' + highlight + '">' +
                 '<div><strong>' + escapeHTML(j.model || '') + '</strong> ' +
                 '<span class="badge ' + statusBadgeClass(j.state) + '">' + escapeHTML(j.state || '') + '</span> ' +
                 '<span class="form-hint">' + escapeHTML(j.id || '') +
-                (jobEngineLabel(j) ? ' · движок: ' + escapeHTML(jobEngineLabel(j)) : '') +
-                (j.stage ? ' · стадия: ' + escapeHTML(j.stage) : '') + '</span>' + cancel + '</div>' +
+                (jobEngineLabel(j) ? ' · ' + escapeHTML(tr('training.page.job_engine', 'движок: {engine}', { engine: jobEngineLabel(j) })) : '') +
+                (j.stage ? ' · ' + escapeHTML(tr('training.page.job_stage', 'стадия: {stage}', { stage: j.stage })) : '') + '</span>' + cancel + '</div>' +
                 progressBar(j.progress) +
                 '<div class="form-hint">' + (j.progress || 0) + '% · ' + escapeHTML(paramsLine(j.params)) +
                 (when ? ' · ' + escapeHTML(String(when).replace('T', ' ').slice(0, 19)) : '') +
                 (j.error ? ' · <span style="color:#ffa198">' + escapeHTML(j.error) + '</span>' : '') +
-                (jobHasEngineManifest(j) ? ' · <span class="badge badge-info">манифест движка</span>' : '') +
+                (jobHasEngineManifest(j) ? ' · <span class="badge badge-info">' + escapeHTML(tr('training.page.engine_manifest', 'манифест движка')) + '</span>' : '') +
                 artifactsHTML(j) + '</div></div>';
         }).join('');
 

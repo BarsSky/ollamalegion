@@ -29,8 +29,7 @@
       "no English version: docs/operations/gguf-reexport.ru.md",
       "no English version: docs/operations/model-8gb.ru.md",
       "no English version: docs/operations/model-tuning-reference.ru.md",
-      "no English version: docs/operations/trainer.ru.md",
-      "no English version: docs/operations/webui-auth.ru.md"
+      "no English version: docs/operations/trainer.ru.md"
     ],
     "verify-docs-complete": [
       "English twin looks Russian: docs/architecture/request-lifecycle.md",
@@ -48,8 +47,7 @@
       "missing English twin: docs/operations/gguf-reexport.ru.md",
       "missing English twin: docs/operations/model-8gb.ru.md",
       "missing English twin: docs/operations/model-tuning-reference.ru.md",
-      "missing English twin: docs/operations/trainer.ru.md",
-      "missing English twin: docs/operations/webui-auth.ru.md"
+      "missing English twin: docs/operations/trainer.ru.md"
     ]
   },
   "note": "R865: known documentation debt (historical RU-only documents and generated index rows). Only shrink: new problems must be fixed, not added. Rewrite with --update-baseline after removing fixed entries."

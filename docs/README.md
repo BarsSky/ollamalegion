@@ -187,7 +187,7 @@
 | `operations/reasoning-bursts-r772.ru.md` | [RU](operations/reasoning-bursts-r772.ru.md) | - |
 | `operations/runbook-tools.md` | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) |
 | `operations/runbook-tools.ru.md` | [RU](operations/runbook-tools.ru.md) | [EN](operations/runbook-tools.md) |
-| `operations/webui-auth.ru.md` | [RU](operations/webui-auth.ru.md) | - |
+| `operations/webui-auth.md` | [RU](operations/webui-auth.ru.md) | [EN](operations/webui-auth.md) |
 | `releases/v0.7.216-release-notes.md` | [RU](releases/v0.7.216-release-notes.ru.md) | [EN](releases/v0.7.216-release-notes.md) |
 | `releases/v0.7.216-release-notes.ru.md` | [RU](releases/v0.7.216-release-notes.ru.md) | [EN](releases/v0.7.216-release-notes.md) |
 | `releases/v0.7.217-release-notes.md` | [RU](releases/v0.7.217-release-notes.ru.md) | [EN](releases/v0.7.217-release-notes.md) |

@@ -2097,6 +2097,7 @@ window.I18N_EN = {
   "gguf.mp_not_in_profile": "— not set —",
   "gguf.mp_src_unknown": "—",
   "gguf.mp_src_profile": "profile",
+  "gguf.mp_src_backend_default": "Effective cppworker default: {value}",
   "gguf.mp_set_hint": "An empty field means inherit (model profile, then defaults, then container environment). Applying reloads the model.",
   "gguf.mp_active_hint_loaded": "What is really in effect for the loaded model and who set it.",
   "gguf.mp_active_hint_disk": "The model is not loaded, so there are no effective values. Set the parameters for the next load below.",

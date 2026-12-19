@@ -118,5 +118,38 @@ check('карточка загруженной модели содержит б�
     pane.indexOf('contextLength=12288') >= 0,
     pane.slice(0, 600));
 
+// R939: источник backend раскрывает эффективный дефолт из load-defaults.
+const backendDefaults = { effective: { parallel: 4, numGpuLayers: 20 } };
+const resolvedSources = M.buildParamSources({
+    gpuLayers: { value: null, source: 'backend' },
+    parallel: { value: null, source: 'backend' },
+    contextLength: { value: 12288, source: 'request' },
+}, backendDefaults);
+check('R939: backend-источник получает конкретное значение дефолта',
+    resolvedSources.some(function (i) { return i.key === 'gpuLayers' && i.value === '20'; }) &&
+    resolvedSources.some(function (i) { return i.key === 'parallel' && i.value === '4'; }),
+    JSON.stringify(resolvedSources));
+check('R939: явно заданное значение не перекрывается дефолтом',
+    resolvedSources.some(function (i) { return i.key === 'contextLength' && i.value === '12288'; }));
+
+M.state.loadDefaults = backendDefaults;
+M.state.loadedModels = [{
+    name: 'backend-default-model',
+    parameters: {
+        gpuLayers: { value: null, source: 'backend' },
+        parallel: { value: null, source: 'backend' },
+    },
+}];
+const paneResolved = M.renderLoadedPane();
+check('R939: карточка показывает раскрытый backend-дефолт',
+    paneResolved.indexOf('gpuLayers=20') >= 0 && paneResolved.indexOf('parallel=4') >= 0,
+    paneResolved.slice(0, 600));
+const activeHtml = M.renderModelParamsEditor('backend-default-model', {}, {
+    source: 'loaded',
+    model: { parameters: { parallel: { value: null, source: 'backend' } }, parallel: 4 },
+    runtime: {},
+});
+check('R939: колонка источника в таблице показывает дефолт', activeHtml.indexOf('cppworker (4)') >= 0, activeHtml);
+
 console.log('\n' + (failures === 0 ? 'RESULT: PASS' : 'RESULT: FAIL (' + failures + ')'));
 process.exit(failures === 0 ? 0 : 1);

@@ -221,7 +221,8 @@
         var runtime = opts.runtime || {};
         // R229: значения по умолчанию («что унаследует пустое поле») — карта effective
         // из GET /api/v1/cppworker/load-defaults (обёртка defaults.effective).
-        var defaultsEffective = (opts.defaults && opts.defaults.effective) || null;
+        var defaultsEffective = (opts.defaults && opts.defaults.effective) ||
+            ((state && state.loadDefaults && state.loadDefaults.effective) || null);
 
         // R926: сверка «запрошено ≠ факт» — только для загруженной модели.
         var diffOpts = null;
@@ -267,12 +268,28 @@
                     // Подписи источников — те же, что в блоке происхождения R119
                     // (PARAM_SOURCE_LABELS): один словарь на страницу, без второй копии.
                     var src = (origin && PARAM_SOURCE_LABELS[origin.source]) || _('gguf.mp_src_unknown', '—');
+                    var srcTitle = '';
+                    // R939: origin.source=backend раньше ничего не раскрывал.
+                    // Показываем конкретный эффективный дефолт (load-defaults),
+                    // если он уже загружен; при отсутствии — честный «cppworker».
+                    if (origin && origin.source === 'backend' && defaultsEffective) {
+                        var defKey = spec.defaultKey || spec.field;
+                        var defVal = defaultsEffective[defKey];
+                        if (defVal !== undefined && defVal !== null && defVal !== '') {
+                            var defShown = formatParamValue(spec, defVal);
+                            if (defShown !== null && defShown !== undefined) {
+                                src += ' (' + String(defShown) + ')';
+                                srcTitle = _('gguf.mp_src_backend_default', { value: String(defShown) });
+                            }
+                        }
+                    }
                     return '<tr>' +
                         '<td>' + label + hint + '</td>' +
                         '<td class="gguf-mp-val">' + (shown === null
                             ? '<span class="gguf-mp-none">' + Utils.escapeHtml(_('gguf.mp_unknown', '—')) + '</span>'
                             : Utils.escapeHtml(shown)) + diffBadge + '</td>' +
-                        '<td class="gguf-mp-src">' + Utils.escapeHtml(src) + '</td>' +
+                        '<td class="gguf-mp-src"' + (srcTitle ? ' title="' + Utils.escapeHtml(srcTitle) + '"' : '') + '>' +
+                            Utils.escapeHtml(src) + '</td>' +
                     '</tr>';
                 }
                 // ФАКТ РЯДОМ С ФОРМОЙ. Форма редактирует ПРОФИЛЬ, и до R136 оператор

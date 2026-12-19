@@ -73,7 +73,7 @@ catalog: [README.ru.md](README.ru.md).
   memory-fit, image-generation leftovers, image catalog autoload, two-machine
   distribution, `leastconn` live validation, readability follow-up, §8.5
   WebUI/compute-buffer and F8 handler path, A10/WIN R0/R5, WebUI debt
-  (partially: #1/#2/#3/#4/#5/#7/#8/#9/#10/#11/#12/#13/#14/#15/#17/#20/#21/#22/#23/#24 closed),
+  (partially: #1/#2/#3/#4/#5/#6/#7/#8/#9/#10/#11/#12/#13/#14/#15/#17/#20/#21/#22/#23/#24 closed),
   turn-control, R900 memory/task, and R906 next stage, plus thermal hosts.
 - **Long-term backlog:** finetune/media backends, trainer engines, B8 tensor
   parallelism.

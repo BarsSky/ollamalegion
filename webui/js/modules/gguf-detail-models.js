@@ -788,8 +788,14 @@
         backend: 'Никто не задавал — cppworker использует свой env/config-дефолт'
     };
 
-    function buildParamSources(parameters) {
+    function buildParamSources(parameters, defaults) {
         if (!parameters || typeof parameters !== 'object') return [];
+        const effective = (defaults && defaults.effective) || {};
+        const defaultKeyFor = function (key) {
+            if (key === 'gpuLayers') return 'numGpuLayers';
+            if (key === 'contextPerSeq') return 'contextPerSlot';
+            return key;
+        };
         const order = ['contextLength', 'contextPerSeq', 'parallel', 'batchSize',
                        'gpuLayers', 'flashAttn', 'useMmap', 'kvCacheType', 'enableReasoning'];
         const keys = Object.keys(parameters).sort(function (a, b) {
@@ -802,24 +808,36 @@
             if (!entry || typeof entry !== 'object') return;
             const source = String(entry.source || '');
             let value = entry.value;
+            let resolvedDefault = '';
+            if ((value === undefined || value === null || value === '') && source === 'backend') {
+                const dv = effective[defaultKeyFor(key)];
+                if (dv !== undefined && dv !== null && dv !== '') {
+                    value = dv;
+                    resolvedDefault = String(dv);
+                }
+            }
             if (value === undefined || value === null || value === '') {
                 // nil = «никто не задал»: показываем прочерк, а не пустоту, иначе
                 // строка выглядит как потерянное значение.
                 value = '—';
+            }
+            let title = PARAM_SOURCE_HINTS[source] || '';
+            if (resolvedDefault) {
+                title += '; эффективный дефолт: ' + resolvedDefault;
             }
             out.push({
                 key: key,
                 value: String(value),
                 source: source,
                 sourceLabel: PARAM_SOURCE_LABELS[source] || source || '?',
-                title: PARAM_SOURCE_HINTS[source] || ''
+                title: title
             });
         });
         return out;
     }
 
-    function renderParamSources(parameters) {
-        const items = buildParamSources(parameters);
+    function renderParamSources(parameters, defaults) {
+        const items = buildParamSources(parameters, defaults);
         if (items.length === 0) return '';
         const parts = items.map(function (it) {
             return '<span title="' + Utils.escapeHtml(it.key + ': ' + it.title) + '" ' +
@@ -1469,7 +1487,7 @@
         });
         // R119 (пункт 4): рядом со значениями показываем ИСТОЧНИК каждого
         // параметра загрузки — иначе «настройки применились?» остаётся догадкой.
-        const sourcesHtml = renderParamSources(m.parameters || (rt && rt.parameters));
+        const sourcesHtml = renderParamSources(m.parameters || (rt && rt.parameters), state.loadDefaults);
         const bodyHtml = '<div class="gguf-loaded-model-name">' + Utils.escapeHtml(name) + busyBadge + '</div>' +
             '<div class="gguf-loaded-model-info">' +
                 '<span>' + _('gguf.ctx_size') + ': ' + ctx + '</span>' +

@@ -30,6 +30,8 @@ docs/*
 !docs/architecture
 !docs/architecture/request-lifecycle.md
 !docs/architecture/request-lifecycle.ru.md
+!docs/architecture/request-lifecycle-guide.md
+!docs/architecture/request-lifecycle-guide.ru.md
 
 # Конфигурация IDE и редакторов
 .vscode/

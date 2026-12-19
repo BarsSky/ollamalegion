@@ -21,8 +21,8 @@
 | Проверка/диагностика управления вентиляторами | Частично: API/UI/таргет/хосты — да; физические обороты на Windows/WSL — нет | [thermal-hosts-rework](2026-12-17-thermal-hosts-rework.md) + §3 |
 | UniMate: поднять worker+engine, проверить mock и/или GPU | Да, если хватает диска/сети/весов | [ТЗ UniMate](2026-12-16-unimate-animation-service.ru.md) + §4 |
 | Оптимизация страницы UniMate | Да | §4.4 |
-| Совместимость клиентов/агентов R247 | Да | [R247](2026-10-26-clients-agents-contract-r247.md) |
-| Vision mmproj B3/B4 | Да при наличии весов/времени | [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
+| Совместимость клиентов/агентов R247 | — | ✅ выполнен в объёме плана (R247-план); открытые хвосты E3 golden-фикстуры/телеметрия strict — вне текущего объёма |
+| Vision mmproj B3/B4 | Частично | B4 и не-стриминговый passthrough сделаны; открыт stream с картинками и включение `CPPWORKER_VISION_MMPROJ` по умолчанию — [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
 | Полный `leastconn` | Да | 🟡 частично: observability `selectionOrder`/`selection_order` и P3-sync seam; полный режим открыт — [selection-order-plan](2026-11-17-selection-order-plan.md) |
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
@@ -214,6 +214,10 @@
   `ETag`. Тесты `modern-runtime-r909`, `legacy-invalidation-r909`,
   `cluster-snapshot-revision-r909` зелёные. Документация рантайма и
   `webui/src/modern/README.md` обновлены; polling остаётся fallback.
+- **Сверка R247/R248:** R247 помечен выполненным в объёме своего плана;
+  R248 B4 и не-стриминговый vision-passthrough сделаны, открыт только stream с
+  картинками и включение гейта по умолчанию. Общий план исправлен, чтобы не
+  числить уже закрытые этапы как остаток.
 - **leastconn (частично):** действующий режим теперь виден в
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`
   (`selection_order`); тест `TestR911_SelectionOrderVisibleInConfigAndDiag`.
@@ -237,9 +241,9 @@
    физический PWM/IPMI оставить как Linux-hardware acceptance.
 3. Поднять и проверить UniMate worker+engine; зафиксировать mock/GPU факты.
 4. Оптимизировать страницу UniMate (keyed jobs/assets, минимум перерисовок).
-5. Перейти к остальным локальным пунктам общего плана в порядке:
-   документация/roadmap → WebUI Stage 5 → leastconn → R247/R248 →
-   context optimizer → llama.cpp CI.
+5. Остаток локальных пунктов: leastconn → context optimizer → llama.cpp CI;
+   документация/roadmap и WebUI Stage 5 закрыты, R247 закрыт в объёме плана,
+   у R248 остаётся stream с картинками и включение гейта.
 6. После каждого этапа — тесты, ворота, пересборка затронутого образа и
    live-check; второй стенд не трогать.
 

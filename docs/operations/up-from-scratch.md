@@ -29,6 +29,40 @@ The script checks git, `deployments/.env` and docker, computes the build identit
 `docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d`.
 Compose builds only the missing images, so a second run rebuilds nothing.
 
+## Clean build without prebuilt images (R788)
+
+`docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d` on a machine without
+images builds them itself. Compose substitutes identity build args with the value `dev`,
+so a clean repository copy **does not fail** on the R486 guard (`FATAL: GIT_COMMIT not supplied`)
+— but the image honestly reports `commit=dev`.
+
+To bake in the real commit (it is visible in "Diagnostics → Versions" and in `/api/v1/diag/summary`):
+
+```bash
+# Linux / macOS — into the current shell, then build
+eval "$(./scripts/build-identity.sh)"
+docker compose -f deployments/docker-compose.stack.yml --profile full --profile worker up -d
+
+# ...or write once into deployments/.env: compose reads it itself
+./scripts/build-identity.sh --write
+```
+
+```powershell
+# Windows — the same values through PowerShell
+pwsh -File scripts/build-identity.ps1 -Service cppworker -BuildArgs   # --build-arg lines
+pwsh -File scripts/up-stack.ps1                                        # build/fill in images
+```
+
+What is baked in: `GIT_COMMIT` (short SHA), `GIT_COMMIT_FULL`, `GIT_COMMIT_DATE`,
+`BUILD_DATE` (UTC build time), `BUILD_AUTHOR`. These are Dockerfile build args, not runtime
+variables: they cannot be "delivered" after the build, and an image without them is
+considered defective (R486) — which is why the guard stops the build instead of silently
+leaving `unknown`.
+
+Without git (an unpacked archive) the values stay `dev`: the build is possible, but marked
+as local rather than a release. Releases are made with `scripts/release-all.ps1` — it
+computes identity itself.
+
 ## Health check
 
 ```bash

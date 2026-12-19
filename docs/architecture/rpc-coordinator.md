@@ -323,6 +323,17 @@ If none of the layout nodes answers, an enabled RPC is honestly logged as non-wo
 at startup and on every model load, with the reason (`rpc_node_unreachable`): the
 operator must see why the second machine is idle.
 
+The RPC protocol version is now compared, not only the commit (R486). The node
+admission gate R115 (`internal/cppbackend/rpc_version_gate.go`) compares the pair
+"commit + `RPC_PROTO_*`": both sides report the version baked into the image from
+`ggml-rpc.h` (the master has its own process, the node gets
+`GET /api/v1/cppworker/config` → `config.rpcProto`). A mismatch produces the reason
+`rpc_proto_mismatch:<node>!=<master>`, so the node does not enter the layout. If
+either side does not report a version, this is NOT a verdict: the node is admitted —
+the lesson of R115 is that capacity must not be silently taken away. Layout nodes are
+visible in `/api/v1/backends` via the `workerRpcProto` field (next to `workerCommit`,
+`workerVersion`, `workerBuildDate`, and `workerReleaseMismatch`).
+
 ### What has to be done in the C bridge (`c/bridge`) — DONE (2026-10-11)
 
 1. **Structure.** ✅ `ModelConfig` in `bridge.h` got `rpc_endpoints` /

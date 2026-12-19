@@ -661,6 +661,29 @@ const Api = (function () {
             }
         },
 
+        // R914 C0: оптимизатор контекста — отдельный конфиг (не реестр горячих
+        // настроек: там только целые числа). GET отдаёт снимок с config/defaults/
+        // warnings/audit; PUT принимает ПОЛНЫЙ config, reset возвращает дефолты.
+        contextOptimizer: {
+            async get() {
+                return getJson('/api/v1/context-optimizer');
+            },
+            async save(config) {
+                const response = await request(`${API_BASE}/api/v1/context-optimizer`, {
+                    method: 'PUT',
+                    body: JSON.stringify(config)
+                });
+                return response.json();
+            },
+            async reset() {
+                const response = await request(`${API_BASE}/api/v1/context-optimizer/reset`, {
+                    method: 'POST',
+                    body: '{}'
+                });
+                return response.json();
+            }
+        },
+
         // GGUF backends info
         async fetchGgufBackends() {
             return getJson('/api/v1/gguf/backends');

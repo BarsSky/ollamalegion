@@ -73,6 +73,7 @@
 | **Troubleshooting** | [RU](operations/troubleshooting.ru.md) | [EN](operations/troubleshooting.md) | Симптомы, причины, исправления. |
 | **Мало места на диске** | [RU](operations/docker-disk-full.ru.md) | - | Загрузки, vhdx, чистка docker. |
 | **Тюнинг модели** | [RU](operations/model-tuning-reference.ru.md) | [EN](operations/model-tuning-reference.md) | Окно, KV, слои, бюджет reasoning. |
+| **Оптимизатор контекста** | [RU](operations/context-optimizer.ru.md) | [EN](operations/context-optimizer.md) | Выключатель, бюджеты, WebUI, аудит, справка. |
 | **История и повторы** | [RU](operations/history-and-repetition.ru.md) | [EN](operations/history-and-repetition.md) | Сборка промпта, R838, reasoning, R864. |
 | **Ответы дважды (R758)** | [RU](operations/repeated-answers-r758.ru.md) | [EN](operations/repeated-answers-r758.md) | Почему клиент повторяет ход. |
 | **Приёмка A10 (R864)** | [RU](operations/a10-acceptance-r864.ru.md) | [EN](operations/a10-acceptance-r864.md) | Прогон и проверка архива. |

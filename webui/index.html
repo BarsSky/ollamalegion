@@ -2427,6 +2427,25 @@
                              </div>
                          </div>
 
+                         <!-- ==================== Section: Context optimizer (R914) ==================== -->
+                         <!-- Содержимое рисует modules/context-optimizer.js: форма,
+                              выключатель mode=off, диагностика и справка. Настройки
+                              применяются без рестарта; это отдельный JSON-конфиг
+                              context-optimizer.json, не реестр числовых hot settings. -->
+                         <div class="settings-section" id="section-context-optimizer">
+                             <div class="settings-section-header" data-section="context-optimizer">
+                                 <span class="section-toggle">▼</span>
+                                 <i class="fas fa-compress-arrows-alt"></i>
+                                 <span data-i18n="settings.section.context_optimizer">Оптимизатор контекста</span>
+                             </div>
+                             <div class="settings-section-body open">
+                                 <div id="contextOptimizerPanel" class="context-optimizer-panel">
+                                     <p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:0"
+                                        data-i18n="contextopt.loading">Загрузка настроек оптимизатора…</p>
+                                 </div>
+                             </div>
+                         </div>
+
                          <!-- ==================== Граница двух механизмов (R317) ==================== -->
                          <!-- ЗАЧЕМ. До этой правки на одной странице жили ДВА разных механизма, и
                               оператор не понимал разницы: реестр выше применяется сразу, а всё, что
@@ -3816,6 +3835,11 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
          R317 (этап 5): тот же модуль — владелец значений для панели ролей на
          «Мониторе» и приёмник якорей «перекрыто горячей настройкой» из разметки. -->
     <script defer src="js/modules/settings-registry.js?v=R425"></script>
+    <!-- R914 C0: блок «Оптимизатор контекста» — форма настроек, полный
+         выключатель mode=off, диагностика/аудит и встроенная справка. Грузится
+         после api.js и settings-registry.js; app-data.js зовёт load() при входе
+         на «Настройки». -->
+    <script defer src="js/modules/context-optimizer.js?v=R914"></script>
     <script defer src="js/modules/config-io.js?v=R425"></script>
     
     <!-- R596 (2026-11-19): мастер первого запуска заменён карточкой. Мастер (739 строк,

@@ -298,6 +298,11 @@
                 if (window.SettingsRegistry && typeof window.SettingsRegistry.load === 'function') {
                     window.SettingsRegistry.load();
                 }
+                // R914 C0: оптимизатор контекста — отдельный JSON-конфиг; модуль
+                // сам грузит GET /api/v1/context-optimizer и рисует форму/справку.
+                if (window.ContextOptimizer && typeof window.ContextOptimizer.load === 'function') {
+                    window.ContextOptimizer.load();
+                }
                 setTimeout(function() { loadBackendLimits(); }, 100);
                 // R66b (2026-09-22): пересчитать высоты секций аккордеона ПОСЛЕ
                 // того как страница стала видимой. restoreAccordionState()

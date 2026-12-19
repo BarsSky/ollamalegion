@@ -1,0 +1,518 @@
+// context-optimizer.js — R914 (2026-12-19): блок «Оптимизатор контекста».
+//
+// ЗАЧЕМ. C0-бэкенд отдаёт отдельный JSON-конфиг (не числовой реестр горячих
+// настроек): режимы off/shadow/auto/on, политика trim/hybrid, сводка, исполнитель,
+// бюджеты, пороги, allow/deny. Здесь — административная форма, полный
+// выключатель, диагностика/аудит и встроенная справка.
+//
+// КОНТРАКТ. Все запросы идут через Api.contextOptimizer (api.js), GET/PUT
+// /api/v1/context-optimizer и POST /reset. Запись на сервере доступна только
+// администратору; viewer видит значения, но поля disabled. После успешного
+// сохранения форма перерисовывается из ответа сервера, черновик не теряется
+// при ошибке валидации (сообщение показывается без перерисовки).
+(function () {
+    'use strict';
+
+    var PANEL_ID = 'contextOptimizerPanel';
+
+    // Описание полей — единственный источник и для разметки, и для сбора
+    // payload. Порядок групп задаёт порядок на форме.
+    var MODE_OPTIONS = [
+        { value: 'off', key: 'contextopt.mode.off', fallback: 'off — выключен' },
+        { value: 'shadow', key: 'contextopt.mode.shadow', fallback: 'shadow — только план/метрики' },
+        { value: 'auto', key: 'contextopt.mode.auto', fallback: 'auto — только allowlist' },
+        { value: 'on', key: 'contextopt.mode.on', fallback: 'on — включён' }
+    ];
+    var POLICY_OPTIONS = [
+        { value: 'trim', key: 'contextopt.policy.trim', fallback: 'trim — детерминированная обрезка' },
+        { value: 'hybrid', key: 'contextopt.policy.hybrid', fallback: 'hybrid — trim + сводка' }
+    ];
+    var SUMMARY_OPTIONS = [
+        { value: 'off', key: 'contextopt.summary.off', fallback: 'off — без сводки' },
+        { value: 'async', key: 'contextopt.summary.async', fallback: 'async — сводка между ходами' }
+    ];
+    var EXECUTOR_OPTIONS = [
+        { value: 'same_backend', key: 'contextopt.executor.same_backend', fallback: 'same_backend — тот же бэкенд/модель' },
+        { value: 'dedicated', key: 'contextopt.executor.dedicated', fallback: 'dedicated — выбранные ниже бэкенд/модель' }
+    ];
+
+    var FIELD_DEFS = {
+        mode: { labelKey: 'contextopt.field.mode', fallback: 'Режим', hintKey: 'contextopt.hint.mode', kind: 'select', options: MODE_OPTIONS },
+        policy: { labelKey: 'contextopt.field.policy', fallback: 'Политика', hintKey: 'contextopt.hint.policy', kind: 'select', options: POLICY_OPTIONS },
+        summary: { labelKey: 'contextopt.field.summary', fallback: 'Сводка', hintKey: 'contextopt.hint.summary', kind: 'select', options: SUMMARY_OPTIONS },
+        executor: { labelKey: 'contextopt.field.executor', fallback: 'Исполнитель', hintKey: 'contextopt.hint.executor', kind: 'select', options: EXECUTOR_OPTIONS },
+        backend: { labelKey: 'contextopt.field.backend', fallback: 'Бэкенд исполнителя', hintKey: 'contextopt.hint.backend', kind: 'text' },
+        model: { labelKey: 'contextopt.field.model', fallback: 'Модель исполнителя', hintKey: 'contextopt.hint.model', kind: 'text' },
+        window: { labelKey: 'contextopt.field.window', fallback: 'Окно исполнителя, токенов', hintKey: 'contextopt.hint.window', kind: 'int' },
+        maxPromptTokens: { labelKey: 'contextopt.field.maxPromptTokens', fallback: 'Бюджет промпта, токенов', hintKey: 'contextopt.hint.maxPromptTokens', kind: 'int' },
+        triggerPct: { labelKey: 'contextopt.field.triggerPct', fallback: 'Порог срабатывания, %', hintKey: 'contextopt.hint.triggerPct', kind: 'int' },
+        targetPct: { labelKey: 'contextopt.field.targetPct', fallback: 'Цель после сжатия, %', hintKey: 'contextopt.hint.targetPct', kind: 'int' },
+        reserveTokens: { labelKey: 'contextopt.field.reserveTokens', fallback: 'Резерв под ответ, токенов', hintKey: 'contextopt.hint.reserveTokens', kind: 'int' },
+        keepRelevancePct: { labelKey: 'contextopt.field.keepRelevancePct', fallback: 'Сохранить содержание, %', hintKey: 'contextopt.hint.keepRelevancePct', kind: 'int' },
+        toolTrimChars: { labelKey: 'contextopt.field.toolTrimChars', fallback: 'Предел tool-вывода, символов', hintKey: 'contextopt.hint.toolTrimChars', kind: 'int' },
+        ttlSec: { labelKey: 'contextopt.field.ttlSec', fallback: 'TTL состояния, сек', hintKey: 'contextopt.hint.ttlSec', kind: 'int' },
+        maxSessions: { labelKey: 'contextopt.field.maxSessions', fallback: 'Максимум сессий', hintKey: 'contextopt.hint.maxSessions', kind: 'int' },
+        maxCompactionsPerTurn: { labelKey: 'contextopt.field.maxCompactionsPerTurn', fallback: 'Сжатий за ход (0 = без лимита)', hintKey: 'contextopt.hint.maxCompactionsPerTurn', kind: 'int' },
+        clientsAllow: { labelKey: 'contextopt.field.clientsAllow', fallback: 'Allowlist клиентов', hintKey: 'contextopt.hint.clientsAllow', kind: 'csv' },
+        clientsDeny: { labelKey: 'contextopt.field.clientsDeny', fallback: 'Denylist клиентов', hintKey: 'contextopt.hint.clientsDeny', kind: 'csv' }
+    };
+
+    var GROUPS = [
+        {
+            titleKey: 'contextopt.group.executor', titleFallback: 'Режим и исполнитель',
+            fields: ['mode', 'policy', 'summary', 'executor', 'backend', 'model', 'window']
+        },
+        {
+            titleKey: 'contextopt.group.budget', titleFallback: 'Бюджеты и пороги',
+            fields: ['maxPromptTokens', 'triggerPct', 'targetPct', 'reserveTokens', 'keepRelevancePct']
+        },
+        {
+            titleKey: 'contextopt.group.state', titleFallback: 'Память, tool-выводы и клиенты',
+            fields: ['toolTrimChars', 'ttlSec', 'maxSessions', 'maxCompactionsPerTurn', 'clientsAllow', 'clientsDeny']
+        }
+    ];
+
+    var state = {
+        loaded: false,
+        unavailable: false,
+        error: '',
+        snapshot: null,
+        dirty: false,
+        busy: false,
+        message: '',
+        messageKind: ''
+    };
+
+    function t(key, fallback, vars) {
+        if (window.I18N && typeof window.I18N.t === 'function') {
+            return window.I18N.t(key, vars);
+        }
+        var s = (fallback === undefined || fallback === null) ? key : String(fallback);
+        if (vars) {
+            Object.keys(vars).forEach(function (k) {
+                s = s.split('{' + k + '}').join(String(vars[k]));
+            });
+        }
+        return s;
+    }
+
+    function esc(s) {
+        if (s === null || s === undefined) return '';
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function rootEl() {
+        return (typeof document !== 'undefined' && document.getElementById)
+            ? document.getElementById(PANEL_ID) : null;
+    }
+
+    function api() {
+        return (window.Api && window.Api.contextOptimizer) || null;
+    }
+
+    function isAdmin() {
+        try {
+            if (window.Auth && typeof window.Auth.isAdmin === 'function') {
+                return !!window.Auth.isAdmin();
+            }
+        } catch (e) { /* auth сломан — деградируем к «можно попробовать» */ }
+        return true;
+    }
+
+    function errorText(err) {
+        if (err && err.body) {
+            if (typeof err.body === 'string') return err.body;
+            if (err.body.error) return String(err.body.error);
+        }
+        if (err && err.message) return String(err.message);
+        return String(err || 'unknown error');
+    }
+
+    function labelsFor(options) {
+        var out = {};
+        options.forEach(function (o) { out[o.value] = t(o.key, o.fallback); });
+        return out;
+    }
+
+    function modeText(value) {
+        var hit = MODE_OPTIONS.filter(function (o) { return o.value === value; })[0];
+        return hit ? t(hit.key, hit.fallback) : String(value || '');
+    }
+
+    function formatTime(value) {
+        try {
+            var d = new Date(value);
+            if (!isNaN(d.getTime())) return d.toLocaleString();
+        } catch (e) { /* ignore */ }
+        return String(value || '');
+    }
+
+    function fieldHtml(name, value, disabled) {
+        var def = FIELD_DEFS[name];
+        if (!def) return '';
+        var id = 'co-' + name;
+        var label = t(def.labelKey, def.fallback);
+        var hint = def.hintKey ? t(def.hintKey, '') : '';
+        var control = '';
+        var common = ' id="' + id + '" class="form-control" data-co-field="' + name + '"' +
+            (disabled ? ' disabled' : '');
+        if (def.kind === 'select') {
+            var current = String(value === null || value === undefined ? '' : value);
+            control = '<select' + common + '>' + def.options.map(function (o) {
+                var labelText = t(o.key, o.fallback);
+                return '<option value="' + esc(o.value) + '"' +
+                    (o.value === current ? ' selected' : '') + '>' + esc(labelText) + '</option>';
+            }).join('') + '</select>';
+        } else if (def.kind === 'csv') {
+            var csv = Array.isArray(value) ? value.join(', ') : String(value || '');
+            control = '<input type="text"' + common + ' value="' + esc(csv) + '" autocomplete="off" ' +
+                'placeholder="cline, openwebui">';
+        } else if (def.kind === 'int') {
+            control = '<input type="number" step="1"' + common + ' value="' + esc(value) + '">';
+        } else {
+            control = '<input type="text"' + common + ' value="' + esc(value || '') + '" autocomplete="off">';
+        }
+        return '<label class="form-group" for="' + id + '">' +
+            '<span class="form-label">' + esc(label) + '</span>' +
+            control +
+            (hint ? '<span class="form-hint" style="color:var(--text-muted);font-size:var(--font-size-xs)">' +
+                esc(hint) + '</span>' : '') +
+            '</label>';
+    }
+
+    function fieldsHtml(cfg, disabled) {
+        return GROUPS.map(function (group) {
+            return '<h5 class="settings-subheader" style="margin-top:14px">' +
+                esc(t(group.titleKey, group.titleFallback)) + '</h5>' +
+                '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">' +
+                group.fields.map(function (name) {
+                    return fieldHtml(name, cfg ? cfg[name] : undefined, disabled);
+                }).join('') +
+                '</div>';
+        }).join('');
+    }
+
+    function warningsHtml(snap) {
+        var warnings = (snap && snap.warnings) || [];
+        if (!warnings.length) return '';
+        return '<div class="contextopt-warnings" role="status" ' +
+            'style="margin:12px 0;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.45)">' +
+            '<strong>' + esc(t('contextopt.warnings.title', 'Предупреждения')) + '</strong>' +
+            '<ul style="margin:6px 0 0 18px">' + warnings.map(function (w) {
+                return '<li>' + esc(w) + '</li>';
+            }).join('') + '</ul></div>';
+    }
+
+    function auditHtml(snap) {
+        var audit = (snap && snap.audit) || [];
+        if (!audit.length) {
+            return '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:6px 0">' +
+                esc(t('contextopt.audit.empty', 'Изменений ещё не было.')) + '</p>';
+        }
+        var actionLabels = {
+            update: t('contextopt.audit.update', 'изменение'),
+            reset: t('contextopt.audit.reset', 'сброс')
+        };
+        var items = audit.slice().reverse().slice(0, 12).map(function (entry) {
+            var changes = (entry.changes || []).map(function (ch) {
+                var def = FIELD_DEFS[ch.field];
+                var fieldLabel = def ? t(def.labelKey, def.fallback) : ch.field;
+                return fieldLabel + ': ' + (ch.old || '∅') + ' → ' + (ch.new || '∅');
+            }).join('; ');
+            return '<li style="margin:4px 0">' + esc(formatTime(entry.time)) + ' · ' +
+                esc(entry.actor || 'unknown') + ' · ' +
+                esc(actionLabels[entry.action] || entry.action) +
+                (changes ? ': ' + esc(changes) : '') + '</li>';
+        }).join('');
+        return '<details style="margin-top:8px"><summary>' +
+            esc(t('contextopt.audit.title', 'Аудит изменений')) + ' (' + audit.length + ')</summary>' +
+            '<ul style="margin:6px 0 0 18px;font-size:var(--font-size-xs)">' + items + '</ul></details>';
+    }
+
+    function helpHtml() {
+        function p(key, fallback) {
+            return '<p>' + esc(t(key, fallback)) + '</p>';
+        }
+        return '<details class="contextopt-help" style="margin-top:14px;border-top:1px solid var(--border-color, #333);padding-top:10px">' +
+            '<summary style="cursor:pointer;font-weight:600">' +
+            esc(t('contextopt.help.title', 'Справка по настройке и управлению')) + '</summary>' +
+            '<div style="margin-top:8px;font-size:var(--font-size-sm);line-height:1.55">' +
+            p('contextopt.help.intro', 'Оптимизатор уменьшает длинную историю до отправки в модель, не заменяя рост окна: страж по-прежнему сверяет исходную историю клиента.') +
+            p('contextopt.help.disable', 'Полное отключение: выберите режим off и сохраните. Тогда запросы не меняются и оптимизатор не вызывается. Кнопка «Сбросить» возвращает все значения по умолчанию, в том числе off.') +
+            p('contextopt.help.modes', 'shadow считает план и метрики, не меняя запрос; auto работает только для клиентов из allowlist; on — для всех, кроме denylist. Начинайте с shadow и проверяйте диагностику.') +
+            '<p><strong>' + esc(t('contextopt.help.examples_title', 'Примеры профилей (ориентир, не догма)')) + '</strong></p>' +
+            '<ul style="margin:6px 0 0 18px">' +
+            '<li>' + esc(t('contextopt.help.example.8gb', '8 ГБ / 8–32k: policy=trim, summary=off, executor=same_backend; maxPromptTokens=0, triggerPct=100, targetPct=80: сжимать только у переполнения.')) + '</li>' +
+            '<li>' + esc(t('contextopt.help.example.second', 'Второй стенд, 2×A10, окно 131072 / клиент Cline 96k: window=131072, maxPromptTokens=96000, triggerPct=85, targetPct=70, summary=off или async, executor=same_backend или dedicated. Значения — стартовая точка, проверяйте на замерах.')) + '</li>' +
+            '<li>' + esc(t('contextopt.help.example.big', '80+ ГБ / 1M: бюджет 0, triggerPct=60–80, targetPct=40–60, dedicated-исполнитель и async-сводка; проверяйте качество и стоимость prefill.')) + '</li>' +
+            '</ul>' +
+            p('contextopt.help.management', 'Настройки применяются без рестарта и сохраняются в context-optimizer.json рядом с state.json; изменения делает только администратор, в аудит пишутся поля и значения без текста переписки. Состояние сессий живёт только в памяти и ограничено TTL/LRU.') +
+            p('contextopt.help.limits', 'Сводка — потеря сжатия: она не обратима. Сначала проверяйте trim/shadow. 100% keepRelevance запрещено, больше 90 — почти без сжатия. При off никакие параметры не действуют.') +
+            '</div></details>';
+    }
+
+    function statusHtml(snap) {
+        var persisted = snap && snap.persisted;
+        var stage = (snap && snap.stage) || 'C0';
+        var storageText = persisted
+            ? t('contextopt.status.persisted', 'Хранение: файл')
+            : t('contextopt.status.memory', 'Хранение: только в памяти');
+        return '<div class="contextopt-status" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 12px">' +
+            '<span class="badge badge-info">' + esc(t('contextopt.status.mode', 'Режим')) + ': ' + esc(modeText(snap && snap.mode)) + '</span>' +
+            '<span class="badge badge-secondary">' + esc(t('contextopt.status.stage', 'Этап')) + ': ' + esc(stage) + '</span>' +
+            '<span class="badge badge-secondary">' + esc(storageText) + '</span>' +
+            '</div>';
+    }
+
+    function formHtml(snap, admin, message, messageKind) {
+        var cfg = (snap && snap.config) || {};
+        var disabled = !admin;
+        var notice = (snap && snap.stage === 'C0')
+            ? '<div class="contextopt-c0-notice" style="margin:8px 0 12px;padding:10px 12px;border-radius:8px;background:rgba(59,130,246,0.10);border:1px solid rgba(59,130,246,0.35)">' +
+              esc(t('contextopt.c0_notice', 'C0: здесь сохраняются и показываются настройки; изменение тела запросов появится в следующем этапе (C1).')) + '</div>'
+            : '';
+        var viewerNote = !admin
+            ? '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:4px 0 10px">' +
+              esc(t('contextopt.viewer_note', 'Только просмотр: изменять параметры может администратор.')) + '</p>'
+            : '';
+        var messageHtml = message
+            ? '<div id="contextoptMessage" class="contextopt-message ' + (messageKind || '') + '" ' +
+              'style="margin:8px 0;color:' + (messageKind === 'error' ? 'var(--danger,#f85149)' : 'var(--success,#3fb950)') + '">' + esc(message) + '</div>'
+            : '<div id="contextoptMessage" class="contextopt-message"></div>';
+
+        return statusHtml(snap) + notice + viewerNote + messageHtml +
+            '<div id="contextOptimizerForm" style="margin-top:8px">' +
+            fieldsHtml(cfg, disabled) +
+            '<div class="contextopt-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center">' +
+            '<button type="button" class="btn btn-primary" data-co-action="save" data-admin-only> ' +
+            esc(t('contextopt.save', 'Сохранить')) + '</button>' +
+            '<button type="button" class="btn btn-secondary" data-co-action="reset" data-admin-only> ' +
+            esc(t('contextopt.reset', 'Сбросить к значениям по умолчанию')) + '</button>' +
+            '<button type="button" class="btn btn-secondary" data-co-action="reload"> ' +
+            esc(t('contextopt.reload', 'Обновить')) + '</button>' +
+            '</div></div>' +
+            warningsHtml(snap) +
+            (snap ? '<div style="margin-top:10px">' + auditHtml(snap) + '</div>' : '') +
+            helpHtml();
+    }
+
+    function unavailableHtml() {
+        return '<div class="contextopt-unavailable" role="status" style="padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.10);border:1px solid rgba(245,158,11,0.45)">' +
+            '<strong>' + esc(t('contextopt.unavailable.title', 'Оптимизатор недоступен')) + '</strong>' +
+            '<p style="margin:4px 0 0;color:var(--text-muted);font-size:var(--font-size-sm)">' +
+            esc(t('contextopt.unavailable.desc', 'Балансер не отдаёт GET /api/v1/context-optimizer. Обновите образ балансера; до этого настройки оптимизатора недоступны.')) +
+            '</p></div>';
+    }
+
+    function render() {
+        var root = rootEl();
+        if (!root) return false;
+        ensureBound(root);
+        if (state.unavailable) {
+            root.innerHTML = unavailableHtml();
+        } else if (state.error && !state.snapshot) {
+            root.innerHTML = '<div class="contextopt-error" role="alert" style="color:var(--danger,#f85149)">' +
+                esc(t('contextopt.load_failed', 'Не удалось загрузить настройки: {error}', { error: state.error })) +
+                '</div>';
+        } else if (state.snapshot) {
+            var admin = isAdmin();
+            root.innerHTML = formHtml(state.snapshot, admin, state.message, state.messageKind);
+        } else {
+            root.innerHTML = '<p style="color:var(--text-muted);font-size:var(--font-size-sm);margin:0">' +
+                esc(t('contextopt.loading', 'Загрузка настроек оптимизатора…')) + '</p>';
+        }
+        try {
+            if (window.SettingsUI && typeof window.SettingsUI.reapplyAccordionHeights === 'function') {
+                window.SettingsUI.reapplyAccordionHeights();
+            }
+        } catch (e) { /* высоты — не повод не показать форму */ }
+        return true;
+    }
+
+    function setMessage(text, kind) {
+        state.message = text || '';
+        state.messageKind = kind || '';
+        var el = (typeof document !== 'undefined' && document.getElementById)
+            ? document.getElementById('contextoptMessage') : null;
+        if (el) {
+            el.textContent = state.message;
+            el.style.color = state.messageKind === 'error'
+                ? 'var(--danger,#f85149)' : 'var(--success,#3fb950)';
+        }
+    }
+
+    function readValue(def, el) {
+        if (!el) return def.kind === 'csv' ? [] : (def.kind === 'int' ? 0 : '');
+        if (def.kind === 'csv') {
+            return String(el.value || '').split(',').map(function (s) { return s.trim(); })
+                .filter(function (s) { return s !== ''; });
+        }
+        if (def.kind === 'int') {
+            var n = parseInt(el.value, 10);
+            return isFinite(n) ? n : 0;
+        }
+        return String(el.value || '').trim();
+    }
+
+    function collectConfig() {
+        var cfg = {};
+        var root = rootEl();
+        if (!root) return cfg;
+        Object.keys(FIELD_DEFS).forEach(function (name) {
+            var el = root.querySelector('[data-co-field="' + name + '"]');
+            cfg[name] = readValue(FIELD_DEFS[name], el);
+        });
+        return cfg;
+    }
+
+    function syncBusy() {
+        var root = rootEl();
+        if (!root) return;
+        Array.prototype.forEach.call(root.querySelectorAll('[data-co-action]'), function (btn) {
+            btn.disabled = !!state.busy;
+        });
+    }
+
+    function load(force) {
+        var root = rootEl();
+        if (!root) return Promise.resolve(false);
+        var client = api();
+        if (!client || typeof client.get !== 'function') {
+            state.unavailable = true;
+            render();
+            return Promise.resolve(false);
+        }
+        if (state.busy) return Promise.resolve(false);
+        if (state.dirty && !force) return Promise.resolve(false);
+        state.busy = true;
+        state.unavailable = false;
+        if (!state.snapshot) render();
+        return client.get().then(function (snap) {
+            state.snapshot = snap;
+            state.loaded = true;
+            state.error = '';
+            state.dirty = false;
+            state.message = '';
+            state.messageKind = '';
+            state.busy = false;
+            render();
+            return true;
+        }).catch(function (err) {
+            state.busy = false;
+            state.error = errorText(err);
+            if (state.snapshot) {
+                setMessage(t('contextopt.load_failed', 'Не удалось загрузить настройки: {error}', { error: state.error }), 'error');
+            } else {
+                render();
+            }
+            return false;
+        });
+    }
+
+    function save() {
+        if (state.busy) return Promise.resolve(false);
+        var client = api();
+        if (!client || typeof client.save !== 'function') {
+            setMessage(t('contextopt.unavailable.title', 'Оптимизатор недоступен'), 'error');
+            return Promise.resolve(false);
+        }
+        var cfg = collectConfig();
+        state.busy = true;
+        syncBusy();
+        return client.save(cfg).then(function (resp) {
+            state.busy = false;
+            var snap = resp && resp.config ? resp.config : resp;
+            state.snapshot = snap;
+            state.dirty = false;
+            state.error = '';
+            state.message = t('contextopt.saved', 'Настройки сохранены');
+            state.messageKind = 'ok';
+            render();
+            return true;
+        }).catch(function (err) {
+            state.busy = false;
+            state.error = errorText(err);
+            syncBusy();
+            setMessage(t('contextopt.save_failed', 'Не сохранено: {error}', { error: state.error }), 'error');
+            return false;
+        });
+    }
+
+    function reset() {
+        if (state.busy) return Promise.resolve(false);
+        var client = api();
+        if (!client || typeof client.reset !== 'function') {
+            setMessage(t('contextopt.unavailable.title', 'Оптимизатор недоступен'), 'error');
+            return Promise.resolve(false);
+        }
+        var question = t('contextopt.reset_confirm',
+            'Сбросить все параметры оптимизатора к значениям по умолчанию? Это также выключит его (mode=off).');
+        if (typeof window.confirm === 'function' && !window.confirm(question)) {
+            return Promise.resolve(false);
+        }
+        state.busy = true;
+        syncBusy();
+        return client.reset().then(function (resp) {
+            state.busy = false;
+            var snap = resp && resp.config ? resp.config : resp;
+            state.snapshot = snap;
+            state.dirty = false;
+            state.error = '';
+            state.message = t('contextopt.reset_done', 'Сброшено к значениям по умолчанию; режим off');
+            state.messageKind = 'ok';
+            render();
+            return true;
+        }).catch(function (err) {
+            state.busy = false;
+            state.error = errorText(err);
+            syncBusy();
+            setMessage(t('contextopt.reset_failed', 'Не удалось сбросить: {error}', { error: state.error }), 'error');
+            return false;
+        });
+    }
+
+    function ensureBound(root) {
+        if (!root || root.__contextOptimizerBound) return;
+        root.__contextOptimizerBound = true;
+        root.addEventListener('click', function (ev) {
+            var target = ev.target;
+            while (target && target !== root) {
+                if (target.getAttribute && target.getAttribute('data-co-action')) {
+                    var action = target.getAttribute('data-co-action');
+                    if (action === 'save') save();
+                    else if (action === 'reset') reset();
+                    else if (action === 'reload') {
+                        if (!state.dirty || (typeof window.confirm === 'function' &&
+                            window.confirm(t('contextopt.discard_confirm', 'Отменить несохранённые изменения и перечитать настройки?')))) {
+                            load(true);
+                        }
+                    }
+                    return;
+                }
+                target = target.parentNode;
+            }
+        });
+        root.addEventListener('input', function (ev) {
+            if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-co-field')) {
+                state.dirty = true;
+            }
+        });
+        root.addEventListener('change', function (ev) {
+            if (ev.target && ev.target.getAttribute && ev.target.getAttribute('data-co-field')) {
+                state.dirty = true;
+            }
+        });
+    }
+
+    if (typeof window !== 'undefined') {
+        window.ContextOptimizer = {
+            load: load,
+            render: render,
+            save: save,
+            reset: reset,
+            collectConfig: collectConfig,
+            _state: state
+        };
+    }
+})();

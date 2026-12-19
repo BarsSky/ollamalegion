@@ -27,7 +27,7 @@
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
 | llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
-| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 17/13) | [README.md](README.md), [README.ru.md](README.ru.md) |
+| Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 16/13) | [README.md](README.md), [README.ru.md](README.ru.md) |
 | Второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI | Нет — вне плана | R910 §4 |
 | Owner `num_ctx`/`parallel`, автоподбор под свободную копию, ручной выбор слоёв, переработка обдува, lease-приоритет/авто-владелец | Нет — продуктовые решения | R910 §4 |
 
@@ -226,9 +226,10 @@
   release notes 0.7.235/0.7.236, rpc-coordinator, up-from-scratch (добавлен
   раздел R788), deployment-stack (идентичность R486 и ручная сборка),
   balancing-guide (R118/R551, R493-блок, `selectionOrder`),
-  backend-type-isolation (таблица фактических поверхностей R459/R479/R480) и
-  image-generation (живой CUDA-прогон, R715/R751/R755). Baseline уменьшен с 32/19
-  до 17/13 (doc-pairs/docs-complete) и пересчитан через `--update-baseline`.
+  backend-type-isolation (таблица фактических поверхностей R459/R479/R480),
+  image-generation (живой CUDA-прогон, R715/R751/R755) и configuration
+  (R551/R498/R523/R549, актуальный default Retry-After). Baseline уменьшен с 32/19
+  до 16/13 (doc-pairs/docs-complete) и пересчитан через `--update-baseline`.
 - **leastconn (частично):** действующий режим теперь виден в
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`
   (`selection_order`); тест `TestR911_SelectionOrderVisibleInConfigAndDiag`.

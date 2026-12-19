@@ -67,12 +67,12 @@ Example configuration file [`config.example.json`](../../config/config.example.j
     "queueTimeout": 300,
     "queueMaxSize": 100
   },
-  // R551 (T-12 аудита): requestTimeout / firstByteTimeout / streamingIdleTimeout
-  // НЕ задают таймауты — доктрина R83 делает таймаут осознанным opt-in.
-  // Работают: LB_STREAMING_NEVER_TIMEOUT, LB_STREAMING_TIMEOUT_SEC,
+  // R551 (T-12 audit): requestTimeout / firstByteTimeout / streamingIdleTimeout
+  // do NOT set timeouts — R83 doctrine makes a timeout an explicit opt-in.
+  // These work: LB_STREAMING_NEVER_TIMEOUT, LB_STREAMING_TIMEOUT_SEC,
   // LB_STREAMING_IDLE_TIMEOUT_SEC, LB_FIRST_BYTE_TIMEOUT_SEC, LB_REQUEST_TIMEOUT_SEC
-  // и per-model профиль (при LB_ALLOW_PROFILE_TIMEOUTS=1). Граница первого байта
-  // по умолчанию — ОЦЕНКА по размеру модели (R498/R523), а не число из конфига.
+  // and per-model profile (with LB_ALLOW_PROFILE_TIMEOUTS=1). The first-byte boundary
+  // by default is an ESTIMATE from model size (R498/R523), not the number from config.
   "resources": {
     "gpu": {
       "maxUsagePercent": 90,
@@ -866,7 +866,7 @@ Preflight check of `n_ctx` BEFORE a synchronous model load. Without
 |---|---|---|
 | `LB_NCTX_PREFLIGHT_ENABLED` | `true` | Master switch |
 | `LB_NCTX_PREFLIGHT_ASYNC_RELOAD` | `true` | Async instead of blocking reload |
-| `LB_NCTX_PREFLIGHT_ASYNC_RETRY_AFTER_SEC` | `5` (итог = `max(база, оценка reload)`, потолок 480) | `Retry-After` header in 503. R549: потолок `LB_NCTX_RELOAD_PREFLIGHT_ASYNC_RETRY_AFTER_MAX_SEC` = 480 с (измеренный верх живых reload'ов); до R549 было 120 при оценке 186 с — клиент запускал второй reload |
+| `LB_NCTX_PREFLIGHT_ASYNC_RETRY_AFTER_SEC` | `5` (result = `max(base, reload estimate)`, cap 480) | `Retry-After` header in 503. R549: cap `LB_NCTX_RELOAD_PREFLIGHT_ASYNC_RETRY_AFTER_MAX_SEC` = 480 s (the measured upper bound of live reloads); before R549 it was 120 at an estimate of 186 s — the client started a second reload |
 | `LB_NCTX_PREFLIGHT_MAX_WAIT_SEC` | `900` (15 min) | Max polling time for loading. **22GB Qwen3.6 on a 3070** requires `1800` (30 min) — see Round 35c |
 | `LB_NCTX_PREFLIGHT_WAIT_MULTIPLIER` | `2` | cppworker estimate multiplier |
 | `LB_NCTX_PREFLIGHT_WAIT_BUFFER_SEC` | `60` | Additional buffer |

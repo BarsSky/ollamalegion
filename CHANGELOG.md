@@ -25,9 +25,10 @@
   `operations/gguf-reexport.md`; выровнены числа/разделы в EN release notes
   0.7.235/0.7.236, rpc-coordinator, up-from-scratch (R788), deployment-stack
   (идентичность/ручная сборка), balancing-guide (R118/R551, R493-блок),
-  backend-type-isolation (таблица поверхностей R459/R479/R480) и
-  image-generation (живой CUDA-прогон, R715/R751/R755); baseline doc-ворот
-  уменьшен с 32/19 до 17/13.
+  backend-type-isolation (таблица поверхностей R459/R479/R480),
+  image-generation (живой CUDA-прогон, R715/R751/R755) и configuration
+  (R551/R498/R523/R549, актуальный default Retry-After); baseline doc-ворот
+  уменьшен с 32/19 до 16/13.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
   использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
   resource-scoring и порядок используют нормированную долю слотов, равенство

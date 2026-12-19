@@ -67,6 +67,12 @@
     "queueTimeout": 300,
     "queueMaxSize": 100
   },
+  // R551 (T-12 аудита): requestTimeout / firstByteTimeout / streamingIdleTimeout
+  // НЕ задают таймауты — доктрина R83 делает таймаут осознанным opt-in.
+  // Работают: LB_STREAMING_NEVER_TIMEOUT, LB_STREAMING_TIMEOUT_SEC,
+  // LB_STREAMING_IDLE_TIMEOUT_SEC, LB_FIRST_BYTE_TIMEOUT_SEC, LB_REQUEST_TIMEOUT_SEC
+  // и per-model профиль (при LB_ALLOW_PROFILE_TIMEOUTS=1). Граница первого байта
+  // по умолчанию — ОЦЕНКА по размеру модели (R498/R523), а не число из конфига.
   "resources": {
     "gpu": {
       "maxUsagePercent": 90,
@@ -860,7 +866,7 @@ Preflight check `n_ctx` ПЕРЕД синхронной загрузкой мо�
 |---|---|---|
 | `LB_NCTX_PREFLIGHT_ENABLED` | `true` | Master switch |
 | `LB_NCTX_PREFLIGHT_ASYNC_RELOAD` | `true` | Async вместо blocking reload |
-| `LB_NCTX_PREFLIGHT_ASYNC_RETRY_AFTER_SEC` | `30` | `Retry-After` header в 503 |
+| `LB_NCTX_PREFLIGHT_ASYNC_RETRY_AFTER_SEC` | `5` (итог = `max(база, оценка reload)`, потолок 480) | `Retry-After` header в 503. R549: потолок `LB_NCTX_RELOAD_PREFLIGHT_ASYNC_RETRY_AFTER_MAX_SEC` = 480 с (измеренный верх живых reload'ов); до R549 было 120 при оценке 186 с — клиент запускал второй reload |
 | `LB_NCTX_PREFLIGHT_MAX_WAIT_SEC` | `900` (15 min) | Max polling time для загрузки. **22GB Qwen3.6 на 3070** требует `1800` (30 min) — см. Round 35c |
 | `LB_NCTX_PREFLIGHT_WAIT_MULTIPLIER` | `2` | Множитель оценки cppworker |
 | `LB_NCTX_PREFLIGHT_WAIT_BUFFER_SEC` | `60` | Дополнительный buffer |

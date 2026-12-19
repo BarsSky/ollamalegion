@@ -1112,6 +1112,7 @@ func (p *Proxy) selectByResources(allowedTypes []types.BackendType) string {
 	var bestScore float64 = -1
 	var bestLoadRatio float64 = 2.0
 	var bestLastUsed time.Time
+	leastconn := selectionOrderModeR493() == selectionOrderLeastConnR493
 
 	for id, state := range p.backends {
 		// R92 (S2): воркер логического бэкенда держит только часть слоёв
@@ -1165,9 +1166,30 @@ func (p *Proxy) selectByResources(allowedTypes []types.BackendType) string {
 			loadRatio = float64(active) / float64(maxReqs)
 		}
 
-		if score > bestScore ||
-			(score == bestScore && loadRatio < bestLoadRatio) ||
-			(score == bestScore && loadRatio == bestLoadRatio && lastUsed.Before(bestLastUsed)) {
+		better := false
+		if leastconn {
+			// R911: leastconn в resource-scoring — сначала доля занятых слотов,
+			// затем score, LastUsed и id как детерминированный тай-брейк.
+			if bestBackend == "" {
+				better = true
+			} else {
+				switch {
+				case loadRatio != bestLoadRatio:
+					better = loadRatio < bestLoadRatio
+				case score != bestScore:
+					better = score > bestScore
+				case !lastUsed.Equal(bestLastUsed):
+					better = lastUsed.Before(bestLastUsed)
+				default:
+					better = id < bestBackend
+				}
+			}
+		} else {
+			better = score > bestScore ||
+				(score == bestScore && loadRatio < bestLoadRatio) ||
+				(score == bestScore && loadRatio == bestLoadRatio && lastUsed.Before(bestLastUsed))
+		}
+		if better {
 			bestScore = score
 			bestBackend = id
 			bestLoadRatio = loadRatio

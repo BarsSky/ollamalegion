@@ -23,8 +23,8 @@ package balancer
 // ФЛАГ: `LB_SELECTION_ORDER`
 //
 //	unified  (по умолчанию) — порядок задаёт fit по VRAM (текущее поведение);
-//	leastconn               — первым идёт узел с меньшим числом активных запросов,
-//	                          при равенстве сохраняется порядок fit по VRAM.
+//	leastconn               — первым идёт узел с меньшей долей занятых слотов
+//	                          (active / effective capacity), при равенстве — id.
 //
 // Неизвестное значение = `unified` + одно предупреждение в лог (не молча: иначе
 // оператор будет искать, «почему не работает»).
@@ -107,20 +107,23 @@ func (p *Proxy) orderCandidatesForSelectionR493(candidates []string, model strin
 	if len(base) < 2 {
 		return base
 	}
+	// R911: нормированная занятость — active / EffectiveMaxConcurrentRequests,
+	// иначе узел с 1/1 и узел с 1/4 выглядели одинаково. При равенстве id даёт
+	// детерминированный выбор (вход кандидатов может прийти из map).
 	type rank struct {
 		id      string
-		active  int
+		load    float64
 		origIdx int
 	}
 	ranks := make([]rank, 0, len(base))
 	for i, id := range base {
-		ranks = append(ranks, rank{id: id, active: p.activeRequestsR493(id), origIdx: i})
+		ranks = append(ranks, rank{id: id, load: p.selectionLoadFractionR493(id), origIdx: i})
 	}
 	sort.SliceStable(ranks, func(i, j int) bool {
-		if ranks[i].active != ranks[j].active {
-			return ranks[i].active < ranks[j].active
+		if ranks[i].load != ranks[j].load {
+			return ranks[i].load < ranks[j].load
 		}
-		return ranks[i].origIdx < ranks[j].origIdx
+		return ranks[i].id < ranks[j].id
 	})
 	out := make([]string, 0, len(ranks))
 	for _, r := range ranks {
@@ -138,9 +141,11 @@ func (p *Proxy) orderCandidatesForSelectionR493(candidates []string, model strin
 	return out
 }
 
-// activeRequestsR493 — сколько запросов узел обслуживает прямо сейчас.
-// nil-safe: неизвестный бэкенд считается свободным (он и так не попадёт в обход).
-func (p *Proxy) activeRequestsR493(backendID string) int {
+// selectionLoadFractionR493 — доля занятых слотов узла для leastconn.
+// nil-safe: неизвестный бэкенд считается свободным (он и так не попадёт в
+// обход). При неизвестной/нулевой вместимости — сырое число активных, чтобы не
+// выдумывать нормировку там, где ёмкость не объявлена.
+func (p *Proxy) selectionLoadFractionR493(backendID string) float64 {
 	if p == nil {
 		return 0
 	}
@@ -151,6 +156,14 @@ func (p *Proxy) activeRequestsR493(backendID string) int {
 		return 0
 	}
 	state.mu.Lock()
-	defer state.mu.Unlock()
-	return state.ActiveReqs
+	active := state.ActiveReqs
+	maxReqs := 0
+	if state.Backend != nil {
+		maxReqs = state.Backend.EffectiveMaxConcurrentRequests()
+	}
+	state.mu.Unlock()
+	if maxReqs > 0 {
+		return float64(active) / float64(maxReqs)
+	}
+	return float64(active)
 }

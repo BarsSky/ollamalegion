@@ -23,7 +23,7 @@
 | Оптимизация страницы UniMate | Да | §4.4 |
 | Совместимость клиентов/агентов R247 | — | ✅ выполнен в объёме плана (R247-план); открытые хвосты E3 golden-фикстуры/телеметрия strict — вне текущего объёма |
 | Vision mmproj B3/B4 | Частично | B4 и не-стриминговый passthrough сделаны; открыт stream с картинками и включение `CPPWORKER_VISION_MMPROJ` по умолчанию — [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
-| Полный `leastconn` | Да | 🟡 частично: observability `selectionOrder`/`selection_order` и P3-sync seam; полный режим открыт — [selection-order-plan](2026-11-17-selection-order-plan.md) |
+| Полный `leastconn` | Да | 🟡 основные точки выбора покрыты (P1/P3/P4/free, нормализованная доля слотов, id-тай-брейк); открыты живой замер и решение о включении — [selection-order-plan](2026-11-17-selection-order-plan.md) |
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
 | llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
@@ -225,10 +225,13 @@
   свободный выбор; в `unified` это прежний VRAM-fit. P1 (загруженные) в режиме
   `leastconn` выбирает первого кандидата с запасом слота по тому же порядку
   (тест `TestR911_LeastConnLoadedSelection`), в `unified` — прежний score.
-  Живой `balancer:r911.3`: `GET /api/v1/cluster/config` →
-  `selectionOrder=unified`, `/api/v1/diag/summary` →
-  `selection_order=unified`. Полный режим (resource-scoring, нормированная
-  занятость) остаётся открытым.
+  Resource-scoring в `leastconn` выбирает по доле занятых слотов
+  (`TestR911_LeastConnResourceScoring`), при равной доле — по score/LastUsed/id;
+  порядок кандидатов нормализован по effective capacity и детерминирован по id
+  (`TestR911_LeastConnNormalizedOccupancy`). Живой `balancer:r911.3`:
+  `GET /api/v1/cluster/config` → `selectionOrder=unified`,
+  `/api/v1/diag/summary` → `selection_order=unified`. Открыты только живой
+  замер распределения и решение о включении; `unified` остаётся дефолтом.
 - **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
   WebUI — 212/212; live smoke r911.2 — 12/12 (в логе smoke 4 console-ошибки
   401/405 на авторизационных пробах; JS-исключений нет); settings live-check — 10/10;

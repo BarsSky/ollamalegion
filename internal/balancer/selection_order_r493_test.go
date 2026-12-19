@@ -27,7 +27,7 @@ func orderProxyR493(t *testing.T, active map[string]int) *Proxy {
 		metricsMgr: NewMetricsManager(),
 	}
 	for id, a := range active {
-		p.backends[id] = &BackendState{Backend: &types.Backend{ID: id, Status: types.StatusHealthy}}
+		p.backends[id] = &BackendState{Backend: &types.Backend{ID: id, MaxConcurrentReqs: 10, Status: types.StatusHealthy}}
 		p.backends[id].ActiveReqs = a
 	}
 	return p
@@ -54,13 +54,31 @@ func TestR493_SelectionOrderLeastConn(t *testing.T) {
 	}
 }
 
-func TestR493_SelectionOrderLeastConnTieKeepsBaseOrder(t *testing.T) {
+func TestR493_SelectionOrderLeastConnTieBreaksByID(t *testing.T) {
 	t.Setenv("LB_SELECTION_ORDER", "leastconn")
 	p := orderProxyR493(t, map[string]int{"x": 2, "y": 2, "z": 1})
 	got := p.orderCandidatesForSelectionR493([]string{"x", "y", "z"}, "unknown-model")
-	want := []string{"z", "x", "y"} // z (1) вперёд; при равных 2 сохраняется x,y
+	want := []string{"z", "x", "y"} // z (1) вперёд; при равных 2 — детерминированно x,y
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("порядок при равенстве = %v, ожидалось %v (исходный порядок обязан сохраняться)", got, want)
+		t.Fatalf("порядок при равенстве = %v, ожидалось %v", got, want)
+	}
+	// Вход из map не гарантирует порядок: id обязан дать тот же результат.
+	got = p.orderCandidatesForSelectionR493([]string{"y", "x", "z"}, "unknown-model")
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("порядок при обратном входе = %v, ожидалось %v", got, want)
+	}
+}
+
+func TestR911_LeastConnNormalizedOccupancy(t *testing.T) {
+	t.Setenv("LB_SELECTION_ORDER", "leastconn")
+	p := orderProxyR493(t, map[string]int{"b1": 3, "b2": 1, "b3": 7})
+	p.backends["b1"].Backend.MaxConcurrentReqs = 10  // 0.30
+	p.backends["b2"].Backend.MaxConcurrentReqs = 2   // 0.50
+	p.backends["b3"].Backend.MaxConcurrentReqs = 100 // 0.07
+	got := p.orderCandidatesForSelectionR493([]string{"b1", "b2", "b3"}, "unknown-model")
+	want := []string{"b3", "b1", "b2"} // по доле занятых слотов, не по сырому active
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("нормированный порядок = %v, ожидалось %v", got, want)
 	}
 }
 

@@ -20,8 +20,9 @@
   backends/models, поток логов и `snapshotRevision`/`ETag` снимка; polling
   остаётся fallback.
 - leastconn: `selectionOrder`/`selection_order` в API и диагностике; P3 sync-load
-  использует общий шов порядка; P1 (загруженные) в `leastconn` выбирает первого
-  допустимого кандидата по этому порядку; полный режим пока открыт.
+  использует общий шов; P1 в `leastconn` выбирает первого допустимого кандидата;
+  resource-scoring и порядок используют нормированную долю слотов, равенство
+  разрешается по id; `unified` остаётся дефолтом.
 - Добавлены консолидированный план
   `docs/plans/2026-12-19-local-closeout-backlog.ru.md`, проверка/выполнимость
   обдува в thermal-плане и фактический отчёт в `docs/features/unimate*.md`.

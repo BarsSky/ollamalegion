@@ -160,7 +160,7 @@
 | `architecture/request-plan-r493.md` | - | [EN](architecture/request-plan-r493.md) |
 | `architecture/rpc-link-bandwidth.md` | [RU](architecture/rpc-link-bandwidth.ru.md) | [EN](architecture/rpc-link-bandwidth.md) |
 | `architecture/rpc-link-bandwidth.ru.md` | [RU](architecture/rpc-link-bandwidth.ru.md) | [EN](architecture/rpc-link-bandwidth.md) |
-| `architecture/stats-and-context-check.ru.md` | [RU](architecture/stats-and-context-check.ru.md) | - |
+| `architecture/stats-and-context-check.md` | [RU](architecture/stats-and-context-check.ru.md) | [EN](architecture/stats-and-context-check.md) |
 | `architecture/virtual-router.md` | [RU](architecture/virtual-router.ru.md) | [EN](architecture/virtual-router.md) |
 | `architecture/virtual-router.ru.md` | [RU](architecture/virtual-router.ru.md) | [EN](architecture/virtual-router.md) |
 | `architecture/window-align-r494.md` | [RU](architecture/window-align-r494.ru.md) | [EN](architecture/window-align-r494.md) |

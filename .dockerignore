@@ -63,6 +63,8 @@ CMakeFiles/
 cmake_install.cmake
 Makefile
 *.cmake
+# Source file, not a generated CMake artifact: needed by the bridge-builder stage.
+!c/bridge/llama_features.cmake
 *.o
 *.a
 *.so

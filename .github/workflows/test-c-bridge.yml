@@ -1,0 +1,162 @@
+# Reusable C-bridge regression test.
+#
+# Builds llama.cpp CPU-only with our cppworker patches applied, then compiles
+# c/bridge and runs its ctest suite. Called by ci.yml for the current submodule
+# pin and by llama-cpp-matrix.yml for the current pin plus an older ref.
+#
+# The ref is selected by `llama_ref`:
+#   current  — use the c/llama.cpp commit pinned by the superproject submodule;
+#   <tag|sha> — check out that llama.cpp ref in a fresh submodule checkout.
+#
+# This is intentionally the only copy of the steps: both entry points must test
+# exactly the same patched source and C-bridge suite.
+---
+name: C-bridge regression test
+
+"on":
+  workflow_call:
+    inputs:
+      llama_ref:
+        description: "llama.cpp ref to build: 'current' or a tag/commit (e.g. v1.0.0)"
+        required: false
+        type: string
+        default: current
+
+jobs:
+  c-bridge:
+    name: C-bridge regression test (llama.cpp ${{ inputs.llama_ref }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # R66c (2026-09-22): здесь `recursive` ОБЯЗАТЕЛЕН. Раньше стояло
+          # false с комментарием «gitlink без .gitmodules» — комментарий
+          # устарел ещё в f645b52, когда c/llama.cpp стал настоящим
+          # сабмодулем (160000 1d2869c6e, .gitmodules в репозитории).
+          # Без сабмодуля job падал на шаге сборки llama.cpp:
+          #   CMake Error: The source directory ".../c/llama.cpp" does not exist
+          # (прогон 35656811334, job test-c-bridge).
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Select llama.cpp ref
+        env:
+          LLAMA_REF: ${{ inputs.llama_ref }}
+        run: |
+          set -euo pipefail
+          cd c/llama.cpp
+          if [ "$LLAMA_REF" = "current" ]; then
+            echo "Using the superproject's submodule pin"
+          else
+            # Tags are not necessarily fetched by the submodule checkout; fetch
+            # them explicitly, then fall back to fetching the requested ref
+            # directly (a commit/tag in newer checkouts may need that).
+            git fetch --tags --force origin
+            if ! git rev-parse --verify --quiet "${LLAMA_REF}^{commit}" >/dev/null; then
+              git fetch --force origin "$LLAMA_REF"
+            fi
+            git checkout --force "$LLAMA_REF"
+          fi
+          commit=$(git rev-parse HEAD)
+          echo "LLAMA_REF=$LLAMA_REF commit=$commit" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "--- selected llama.cpp ref ---"
+          git log -1 --format='%H %cs %s'
+
+      # R493-CI: то же правило, что в job выше — apt только если инструментов нет.
+      - name: Install build deps (only if missing)
+        run: |
+          missing=""
+          for t in gcc g++ make cmake git; do
+            command -v "$t" >/dev/null 2>&1 || missing="$missing $t"
+          done
+          if [ -z "$missing" ]; then
+            echo "все инструменты уже есть: gcc g++ make cmake git"
+            exit 0
+          fi
+          echo "не хватает:$missing — ставим пакеты"
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y build-essential cmake git
+
+      # R493 (обновление llama.cpp 1.0.0, 2026-11-15): применить НАШИ патчи до
+      # сборки. До этого job собирал llama.cpp БЕЗ них, и поломка патчей
+      # (нераскладываемый хунк после обновления пина) всплывала только на релизной
+      # сборке образа — то есть в самом дорогом месте. Теперь несовместимость
+      # видна в CI за минуты, и «поддержка двух версий» (текущей и 1.0.0)
+      # проверяется там же: меняешь пин — CI обязан собрать патчи под него.
+      - name: Apply our llama.cpp patches
+        run: |
+          set -e
+          cd c/llama.cpp
+          git init -q 2>/dev/null || true
+          git add -A 2>/dev/null || true
+          git -c user.name=ci -c user.email=ci@ci commit -qm "llama.cpp" 2>/dev/null || true
+          for p in ../../docker/cppworker/patches/*.patch; do
+            echo "--- applying $p"
+            git apply "$p"
+          done
+
+      - name: Build llama.cpp CPU-only (libllama-common.a)
+        run: |
+          set -e
+          cd c/llama.cpp
+          mkdir -p build
+          cd build
+          # CPU-only build, no CUDA, no METAL, no OpenCL. -j$(nproc) для скорости.
+          cmake .. \
+            -DGGML_CUDA=OFF \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLLAMA_BUILD_COMMON=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=OFF \
+            -DLLAMA_BUILD_MTMD=ON \
+            -DBUILD_SHARED_LIBS=OFF
+          # R66c (2026-09-22): собираем и `llama` (ядро), а не только
+          # llama-common — линковка теста требует llama_batch_init/
+          # llama_batch_free/llama_get_memory/... из libllama.a.
+          # R248/B2 (2026-10-27): + mtmd — тесты компилируют csrc/vision_mtmd.cpp
+          # вместе с bridge.c и линкуются с libmtmd.a.
+          make -j$(nproc) llama-common llama mtmd vendor-hash
+          echo "--- libraries ---"
+          ls -la common/libllama-common.a src/libllama.a tools/mtmd/libmtmd.a vendor/hash/libvendor-hash.a
+          find ggml -name 'libggml*.a' | sort
+
+      - name: Build c/bridge regression test
+        run: |
+          set -e
+          mkdir -p c/bridge/tests/build
+          cd c/bridge/tests/build
+          # R66c: путь был `../../../c/llama.cpp/...`, а из c/bridge/tests/build
+          # это резолвится в c/c/llama.cpp (не существует): realpath падал с
+          # "No such file or directory", COMMON_LIB приходил пустым, и
+          # конфигурация CMake валилась следом. Правильный путь —
+          # ../../../llama.cpp/... (= <repo>/c/llama.cpp/...).
+          COMMON_LIB_PATH=$(find ../../../llama.cpp/build/common -name 'libllama-common.a' | head -1)
+          LLAMA_LIB_PATH=$(find ../../../llama.cpp/build/src -name 'libllama.a' | head -1)
+          MTMD_LIB_PATH=$(find ../../../llama.cpp/build/tools/mtmd -name 'libmtmd.a' | head -1)
+          VENDOR_HASH_LIB_PATH=$(find ../../../llama.cpp/build/vendor/hash -name 'libvendor-hash.a' | head -1)
+          GGML_LIBS_PATHS=$(find ../../../llama.cpp/build/ggml -name 'libggml*.a' | sort | tr '\n' ';' | sed 's/;$//')
+          echo "COMMON_LIB=$COMMON_LIB_PATH"
+          echo "LLAMA_LIB=$LLAMA_LIB_PATH"
+          echo "GGML_LIBS=$GGML_LIBS_PATHS"
+          cmake -DCOMMON_LIB="$(realpath "$COMMON_LIB_PATH")" \
+                -DLLAMA_LIB="$(realpath "$LLAMA_LIB_PATH")" \
+                -DMTMD_LIB="$(realpath "$MTMD_LIB_PATH")" \
+                -DVENDOR_HASH_LIB="$(realpath "$VENDOR_HASH_LIB_PATH")" \
+                -DGGML_LIBS="$(echo "$GGML_LIBS_PATHS" | tr ';' '\n' | xargs -r realpath | tr '\n' ';' | sed 's/;$//')" ..
+          make -j"$(nproc)"
+
+      - name: Run c/bridge regression tests (ctest)
+        run: |
+          set -e
+          cd c/bridge/tests/build
+          # R66d (2026-09-22): раньше шаг собирал и запускал ТОЛЬКО
+          # test_batch_n_tokens, а test_batched_batch, test_abort_api,
+          # test_embeddings_mode и abort_syntax_test не собирались вообще —
+          # регрессии в batched-батче и в abort API проходили мимо CI.
+          # Цели зарегистрированы через add_test() в c/bridge/tests/CMakeLists.txt.
+          ctest --output-on-failure
+          echo "--- ALL C-BRIDGE TESTS PASSED (ctest): chat_parse, window_fit, kv_budget, head_dim, reasoning_budget, prefix_cache, batch_n_tokens, batched_batch, abort_api, embeddings_mode, abort_syntax ---"

@@ -28,8 +28,14 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   victim selection, async summary, self-compaction detection, dry-run preview,
   hardening and a live C3 quality check of **10/10** on local Qwen3-4B;
   `balancer:r917.2` / `webui:r917.2`.
-- Still open locally: the llama.cpp CI matrix for the current pin and
-  `v1.0.0` (`LLAMA_REF`); physical fan `apply/restore` on a Linux host with
+- The llama.cpp CI matrix was closed locally on 2026-12-19: reusable
+  `test-c-bridge` plus `llama-cpp-matrix` for `current`/`v1.0.0`, with a CMake
+  feature probe; CPU build and ctest 11/11 on both refs. v1.0.0 lacks
+  `common_chat_templates_set_specials`/`common_peg_tokens`, so the bridge takes
+  its legacy branch and the specials-specific check is skipped there. No
+  remote GitHub Actions run was triggered; second-stand deployment is out of
+  scope.
+- Still open locally: physical fan `apply/restore` on a Linux host with
   hwmon/IPMI (hostId and physical acceptance are outside the Windows stand);
   documentation baseline debt (8 doc-pair and 5 docs-complete entries remain
   filtered as known debt). R247 is complete within its plan's scope.
@@ -45,6 +51,7 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 
 | Date | Plan |
 |---|---|
+| 2026-12-19 | [2D image animation in imageworker and WebUI menu structure (proposal)](2026-12-19-image-animation-and-menu.ru.md) |
 | 2026-12-19 | [R911+ local closeout backlog, fan verification and UniMate](2026-12-19-local-closeout-backlog.ru.md) |
 | 2026-12-18 | [R910: model parameters, chat ownership and capacity](2026-12-18-r910-model-policy.md) |
 | 2026-12-16 | [UniMate animation service specification](2026-12-16-unimate-animation-service.ru.md) |

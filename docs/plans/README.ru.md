@@ -26,11 +26,16 @@
   async-сводка, self-compaction детект, dry-run предпросмотр, укрепление и
   live-проверка C3 **10/10** на локальной Qwen3-4B; `balancer:r917.2` /
   `webui:r917.2`.
-- Остаётся локально: llama.cpp CI-матрица старый/новый `LLAMA_REF`;
-  физический `apply/restore` обдува на Linux-хосте с hwmon/IPMI (hostId и
-  физическая приёмка вне Windows-стенда); baseline-долг документации
-  (8 doc-pair и 5 docs-complete записей пока фильтруются как известный долг).
-  R247 закрыт в объёме своего плана.
+- llama.cpp CI-матрица закрыта локально 2026-12-19: reusable
+  `test-c-bridge` + `llama-cpp-matrix` для `current`/`v1.0.0`, CMake feature
+  probe; CPU-сборка и ctest 11/11 на обоих ref. На v1.0.0 нет
+  `common_chat_templates_set_specials`/`common_peg_tokens`; мост использует
+  legacy-ветку, specials-специфичная проверка пропускается. Удалённый
+  GitHub Actions прогон не запускался; выкат на второй стенд вне объёма.
+- Остаётся локально: физический `apply/restore` обдува на Linux-хосте с
+  hwmon/IPMI (hostId и физическая приёмка вне Windows-стенда); baseline-долг
+  документации (8 doc-pair и 5 docs-complete записей пока фильтруются как
+  известный долг). R247 закрыт в объёме своего плана.
 - Операционная проверка вне локального объёма: живой замер `leastconn` на
   двух-трёх узлах и решение о включении; реализация завершена, `unified`
   остаётся дефолтом.
@@ -57,6 +62,7 @@
 | - | Session F — WebUI: UI/UX quick wins (Q3 W3-4 post-final) | - | [EN](archive/2026-q3-session-f-quick-wins.md) |
 | - | OllamaLegion — Roadmap Q3 2026 (после B8) | - | [EN](archive/2026-q3-roadmap.md) |
 | - | Production-Ready план (Sessions G+): rpc_coordinator + virtual_router + real ggml + CI/CD | - | [EN](2026-q3-production-ready-plan.md) |
+| 2026-12-19 | 2D-анимация из изображения в imageworker и структура меню WebUI (предложение) | [RU](2026-12-19-image-animation-and-menu.ru.md) | - |
 | 2026-12-19 | R911+: локальный closeout остатков, проверка обдува и UniMate | [RU](2026-12-19-local-closeout-backlog.ru.md) | - |
 | 2026-12-18 | R910: параметры моделей, владение чатами и ёмкость — поставка и локальный closeout | [RU](2026-12-18-r910-model-policy.md) | - |
 | 2026-12-16 | ТЗ: сервис анимации UniMate — unimateworker + unimate-engine + страница «Анимация» в WebUI | [RU](2026-12-16-unimate-animation-service.ru.md) | - |

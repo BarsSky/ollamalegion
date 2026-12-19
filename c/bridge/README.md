@@ -159,6 +159,24 @@ if (*early_slot != NULL) {
 bridge_free_model(model);
 ```
 
+## llama.cpp version compatibility
+
+The bridge is compiled against the current `c/llama.cpp` submodule pin (v1.1.x)
+and the older `v1.0.0` ref. `llama_features.cmake` probes the bundled
+`common/chat.h` and defines `BRIDGE_LLAMA_HAS_CHAT_SPECIALS=1` when
+`common_chat_templates_set_specials` / `common_peg_tokens` are available.
+
+- On the current pin, `chat_parse.cpp` clears the parse-only template specials so
+  text chunks are parsed by literal markers.
+- On v1.0.0 those APIs do not exist; the bridge keeps the legacy parser path and
+  `test_chat_parse_r867` skips only the specials-specific text-feed check.
+
+CI coverage: `ci.yml` builds the current submodule pin via the reusable
+`test-c-bridge.yml`; `llama-cpp-matrix.yml` runs the same reusable job for
+`current` and `v1.0.0` when the pin, bridge sources or cppworker patches change
+(and on manual dispatch). Both pins must compile all bridge sources and pass
+the full ctest suite.
+
 ## Tests
 
 ```bash

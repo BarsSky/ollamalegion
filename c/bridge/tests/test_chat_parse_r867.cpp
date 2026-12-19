@@ -379,6 +379,7 @@ struct fake_special_r867 {
     llama_token id;
 };
 
+#if defined(BRIDGE_LLAMA_HAS_CHAT_SPECIALS)
 static common_peg_tokens fake_specials_r867() {
     common_peg_tokens out;
     const fake_special_r867 defs[] = {
@@ -474,6 +475,8 @@ static void test_token_aware_parser_rejects_text_feed(const std::string & templa
     }
 }
 
+#endif // BRIDGE_LLAMA_HAS_CHAT_SPECIALS
+
 int main(int argc, char ** argv) {
     const std::string template_path = (argc > 1) ? argv[1] : TEST_CHAT_TEMPLATE_R867;
     std::printf("R867 chat parse test: template=%s\n", template_path.c_str());
@@ -492,7 +495,11 @@ int main(int argc, char ** argv) {
     test_long_reasoning(tmpls);
     test_truncated_turn(tmpls);
     test_capabilities_decide_fallback();
+#if defined(BRIDGE_LLAMA_HAS_CHAT_SPECIALS)
     test_token_aware_parser_rejects_text_feed(template_path);
+#else
+    std::printf("R867 chat parse test: llama.cpp has no chat-specials API; skipping the specials-specific text-feed check\n");
+#endif
 
     if (g_failures != 0) {
         std::printf("R867 chat parse test: FAILED (%d of %d checks)\n", g_failures, g_checks);

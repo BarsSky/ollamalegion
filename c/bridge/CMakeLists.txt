@@ -17,6 +17,13 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# llama.cpp exposes some chat-parser APIs only after v1.0.0; probe the headers.
+include(${CMAKE_CURRENT_SOURCE_DIR}/llama_features.cmake)
+if(BRIDGE_LLAMA_HAS_CHAT_SPECIALS)
+    add_compile_definitions(BRIDGE_LLAMA_HAS_CHAT_SPECIALS=1)
+endif()
+
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # Пути к llama.cpp

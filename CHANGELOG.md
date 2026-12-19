@@ -1,3 +1,28 @@
+## [Unreleased — R918: llama.cpp CI-матрица current/v1.0.0 и совместимость моста, 2026-12-19]
+
+**СДЕЛАНО.**
+- CI: шаги C-bridge вынесены в reusable workflow
+  `.github/workflows/test-c-bridge.yml`; полный `ci.yml` зовёт его для текущего
+  пина сабмодуля. Новый `.github/workflows/llama-cpp-matrix.yml` запускает
+  `current` + `v1.0.0` при изменении `c/llama.cpp`, `c/bridge`, патчей или
+  workflow (и вручную), не удваивая сборку на каждом несвязанном push.
+- Совместимость моста: CMake-probe `c/bridge/llama_features.cmake` определяет
+  `BRIDGE_LLAMA_HAS_CHAT_SPECIALS`; вызов
+  `common_chat_templates_set_specials`/`common_peg_tokens` в `chat_parse.cpp`
+  компилируется только при наличии API. На v1.0.0 остаётся legacy-ветка,
+  specials-специфичная проверка `test_chat_parse_r867` пропускается; на текущем
+  пине она выполняется. `llama_features.cmake` добавлен в production COPY
+  (gpu/cpu/r66 Dockerfile), в CMake моста/тестов и явно возвращён в контекст
+  `.dockerignore` (иначе правило `*.cmake` его исключало).
+- Локальная проверка: CPU-сборка llama.cpp с патчами и ctest **11/11 на обоих
+  ref** — current (`1579b02545274244eb159d204218d8dfab37baf0`, v1.1.1) и
+  `v1.0.0` (`b1b770d9`); Go-тесты `c/bridge` и `cmd/cppworker` зелёные;
+  actionlint новых workflow — без замечаний (старый custom runner label
+  `ollamalegion-ci` в `ci.yml` actionlint не знает, это не новое замечание).
+- Удалённый GitHub Actions-прогон не запускался; образы не пересобирались
+  (локально остаются `balancer/webui:r917.2`, `cppworker:gpu-r910.7`); второй
+  стенд не затрагивался.
+
 ## [Unreleased — R917: C3 релевантность/self-compaction и C4 укрепление, 2026-12-19]
 
 **СДЕЛАНО.**

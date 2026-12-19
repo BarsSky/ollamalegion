@@ -26,7 +26,7 @@
 | Полный `leastconn` (локальная реализация) | Реализация и тесты — да; multi-node замер — нет | ✅ локально закрыто: P1/P3/P4/free, нормализованная доля слотов, id-тай-брейк; живой замер на двух-трёх узлах и решение о включении — операционная проверка вне локального объёма (без второго стенда), `unified` — дефолт — [selection-order-plan](2026-11-17-selection-order-plan.md) |
 | Оптимизатор контекста | Да | C2/C3 + admin dry-run предпросмотр + C4-укрепление закрыты локально 2026-12-19: конфиг/WebUI/off/справка, trim/hybrid с relevance-scored victim selection, async-сводка, dedicated/fallback, self-compaction детект и auto-disable до TTL, TTL/LRU, лимит сжатий, runtime/сессии, preview без побочных эффектов, тесты нагрузки/рестарта/sticky; живой прогон r917.2/r917.2; live-проверка качества C3 на Qwen3-4B — 10/10 — [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
-| llama.cpp CI-матрица старый/новый `LLAMA_REF` | Да (сборка и тесты); выкат на второй стенд — нет | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
+| llama.cpp CI-матрица старый/новый `LLAMA_REF` | ✅ закрыто локально 2026-12-19: reusable `test-c-bridge`, matrix `current`/`v1.0.0`, CMake feature probe; CPU-сборка и ctest 11/11 на обоих ref; выкат на второй стенд — вне объёма | [llama.cpp v1](archive/2026-11-14-llama-cpp-v1-upgrade.md) |
 | Актуализация roadmap и baseline-долгов документации | Да (roadmap — сделано; baseline 32/19 → 8/5) | [README.md](README.md), [README.ru.md](README.ru.md) |
 | Второй стенд, реальная приёмка Qwen4/Cline/OpenWebUI | Нет — вне плана | R910 §4 |
 | Owner `num_ctx`/`parallel`, автоподбор под свободную копию, ручной выбор слоёв, переработка обдува, lease-приоритет/авто-владелец | Нет — продуктовые решения | R910 §4 |
@@ -312,11 +312,12 @@
    физический PWM/IPMI оставить как Linux-hardware acceptance.
 3. Поднять и проверить UniMate worker+engine; зафиксировать mock/GPU факты.
 4. Оптимизировать страницу UniMate (keyed jobs/assets, минимум перерисовок).
-5. Остаток локальных пунктов: leastconn и context optimizer закрыты; следующий
-   по порядку — llama.cpp CI-матрица; документация/roadmap и WebUI Stage 5
-   закрыты, R247 закрыт в объёме плана, R248 закрыт (stream с картинками и
-   default-on сверены 2026-12-19). После матрицы — остаточный baseline-долг
-   документации; физический обдув остаётся Linux-hardware приёмкой.
+5. Остаток локальных пунктов: leastconn, context optimizer и llama.cpp
+   CI-матрица закрыты; остаточный baseline-долг документации (8 doc-pair / 5
+   docs-complete) — следующий локальный пункт. Документация/roadmap и WebUI
+   Stage 5 закрыты, R247 закрыт в объёме плана, R248 закрыт (stream с
+   картинками и default-on сверены 2026-12-19). Физический обдув остаётся
+   Linux-hardware приёмкой; второй стенд — вне объёма.
 6. После каждого этапа — тесты, ворота, пересборка затронутого образа и
    live-check; второй стенд не трогать.
 

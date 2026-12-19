@@ -22,6 +22,12 @@ project(bridge_tests C CXX)
 
 enable_testing()
 
+# Same compile-time probe as production bridge: v1.0.0 has no chat-specials API.
+include(${CMAKE_CURRENT_SOURCE_DIR}/../llama_features.cmake)
+if(BRIDGE_LLAMA_HAS_CHAT_SPECIALS)
+    add_compile_definitions(BRIDGE_LLAMA_HAS_CHAT_SPECIALS=1)
+endif()
+
 # R66c (2026-09-22): заголовки llama.cpp для таргетов, компилирующих ../bridge.c.
 # bridge_internal.h делает `#include "llama.h"`, а конфигурация запускается из
 # c/bridge/tests/build — относительный путь сам не разрешается, и сборка падала:

@@ -1,0 +1,45 @@
+# llama.cpp pin compatibility matrix.
+#
+# Regression coverage for the C-bridge against both the current superproject
+# submodule pin and the previous supported ref (LLAMA_REF=v1.0.0). The regular
+# ci.yml job keeps building only the current pin on every push; this matrix is
+# triggered when the pin, bridge sources or cppworker patches change (or
+# manually), so both builds do not run on every unrelated push.
+---
+name: llama.cpp pin matrix
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [centurion, main, integration/**, feature/**]
+    paths:
+      - c/llama.cpp
+      - c/llama.cpp/**
+      - c/bridge/**
+      - docker/cppworker/patches/**
+      - .github/workflows/test-c-bridge.yml
+      - .github/workflows/llama-cpp-matrix.yml
+  pull_request:
+    branches: [centurion, main, integration/**]
+    paths:
+      - c/llama.cpp
+      - c/llama.cpp/**
+      - c/bridge/**
+      - docker/cppworker/patches/**
+      - .github/workflows/test-c-bridge.yml
+      - .github/workflows/llama-cpp-matrix.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bridge:
+    name: C-bridge pin matrix
+    strategy:
+      fail-fast: false
+      matrix:
+        llama_ref: [current, v1.0.0]
+    uses: ./.github/workflows/test-c-bridge.yml
+    with:
+      llama_ref: ${{ matrix.llama_ref }}

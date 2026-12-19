@@ -294,7 +294,13 @@ void* bridge_chat_parse_session_create(
         // получал пустой разбор -> R909-восстановление и цикл вызовов. Очищаем
         // реестр special для ЭТОГО parse-only шаблона: p.token(...) откатывается
         // к literal и находит те же маркеры в тексте. Рендер промпта не затронут.
+#if defined(BRIDGE_LLAMA_HAS_CHAT_SPECIALS)
         common_chat_templates_set_specials(tmpls.get(), common_peg_tokens{});
+#else
+        // llama.cpp v1.0.0 has no common_chat_templates_set_specials /
+        // common_peg_tokens yet. The old pin keeps its legacy token-aware
+        // parser; this workaround is only available on the newer pin.
+#endif
 
         auto h = std::make_unique<BridgeChatParseSession>();
         h->tmpls = std::move(tmpls);

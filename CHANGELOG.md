@@ -1,3 +1,14 @@
+## [Unreleased — R942: i18n для Ollama-описаний, auth-подсказок и единиц, 2026-12-20]
+
+**СДЕЛАНО.**
+- Описания Ollama runtime-флагов в бэкенд-карточке идут через
+  `params.ollama.<key>.desc` (RU/EN), русский текст остаётся fallback.
+- `auth.hint.*` для экрана входа; `gguf.fields_count_unit` /
+  `gguf.reload_started_toast` для сохранения настроек бэкенда;
+  `training.units.*` для размеров датасетов.
+- Остальные строки training-page и других модулей — отдельный follow-up
+  (пункт #18 остаётся частично открытым).
+
 ## [Unreleased — R941: i18n для advanced-схемы и DEFAULTS_FIELDS, 2026-12-20]
 
 **СДЕЛАНО.**

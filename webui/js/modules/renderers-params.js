@@ -30,6 +30,12 @@
         var formatMB = ctx.formatMB;
         var percent = ctx.percent;
         var _t = ctx._t;
+        // R942: описания Ollama-параметров — через ключи params.ollama.*.desc;
+        // старый русский текст остаётся fallback (и для тестов без i18n).
+        var tOr = function (key, fallback) {
+            var v = _t(key);
+            return (v && v !== key) ? v : fallback;
+        };
         // Таблица подписей параметров llama.cpp остаётся в renderers.js (её читают и
         // другие рендереры) — передаём по ссылке.
         var OLLAMA_PARAMS = ctx.OLLAMA_PARAMS;
@@ -299,7 +305,7 @@
                 if (flags[key] !== undefined && flags[key] !== 0 && flags[key] !== '') {
                     const param = OLLAMA_PARAMS[key];
                     const value = key === 'numGpuLayers' && flags[key] === -1 ? 'auto' : String(flags[key]);
-                    flagsHtml += `<div class="be-param-item" title="${escapeHtml(param.desc)}">
+                    flagsHtml += `<div class="be-param-item" title="${escapeHtml(tOr('params.ollama.' + key + '.desc', param.desc))}">
                         <span class="be-param-label">${escapeHtml(param.label)}</span>
                         <span class="be-param-value">${escapeHtml(value)}</span>
                     </div>`;
@@ -310,7 +316,7 @@
             extraFlags.forEach(key => {
                 if (flags[key] !== undefined && flags[key] !== '' && String(flags[key]) !== '0') {
                     const param = OLLAMA_PARAMS[key];
-                    flagsHtml += `<div class="be-param-item" title="${escapeHtml(param.desc)}">
+                    flagsHtml += `<div class="be-param-item" title="${escapeHtml(tOr('params.ollama.' + key + '.desc', param.desc))}">
                         <span class="be-param-label">${escapeHtml(param.label)}</span>
                         <span class="be-param-value">${escapeHtml(String(flags[key]))}</span>
                     </div>`;
@@ -326,7 +332,7 @@
                 if (flags[key] !== undefined) {
                     const val = flags[key] ? '✅ ' + _t('common.yes') : '❌ ' + _t('common.no');
                     const cls = flags[key] ? 'be-param-on' : 'be-param-off';
-                    flagsHtml += `<div class="be-param-item ${cls}" title="${escapeHtml(desc)}">
+                    flagsHtml += `<div class="be-param-item ${cls}" title="${escapeHtml(tOr('params.ollama.' + key + '.desc', desc))}">
                         <span class="be-param-label">${escapeHtml(label)}</span>
                         <span class="be-param-value">${val}</span>
                     </div>`;

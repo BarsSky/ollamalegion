@@ -113,6 +113,11 @@ env на момент загрузки; за точным снимком по-п
 группы, intro, ошибки validate), `DEFAULTS_FIELDS` в `cppworker-params.js`
 получил ключи `settings.load_defaults.field_*`; RU/EN добавлены. Остальная
 i18n-волна (renderers.js, auth.js, training-* и др.) остаётся открытой.
+Дополнительно в R942 переведены: описания Ollama-параметров
+(`params.ollama.*.desc`), подсказки входа (`auth.hint.*`), счётчик/тост
+перезагрузки настроек бэкенда (`gguf.fields_count_unit`,
+`gguf.reload_started_toast`) и единицы датасетов (`training.units.*`).
+Остаются прочие строки `training-page.js` и других модулей.
 
 ---
 

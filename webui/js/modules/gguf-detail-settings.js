@@ -1407,7 +1407,7 @@
             // Показываем пользователю, что применилось и сколько ошибок валидации.
             let msg = _('gguf.backend_options_saved');
             if (resp && resp.applied) {
-                msg += ' (' + resp.applied.length + ' полей)';
+                msg += ' (' + resp.applied.length + ' ' + _('gguf.fields_count_unit', 'полей') + ')';
             }
             if (resp && resp.validation_errors && resp.validation_errors.length > 0) {
                 showToast('⚠️ ' + resp.validation_errors.length + ' validation errors: ' +
@@ -1423,7 +1423,7 @@
             // Re-fetch config чтобы пользователь сразу видел, что изменения применились.
             // cppworker возвращает applied[] и reload_started[] — показываем их в toast.
             if (resp && resp.reload_started && resp.reload_started.length > 0) {
-                showToast('Reloading ' + resp.reload_started.length + ' model(s) with new defaults...', 'info');
+                showToast(_('gguf.reload_started_toast', { count: String(resp.reload_started.length) }), 'info');
             }
             // R909 follow-up: сохранение прошло — черновик текущего backend
             // очищается, и авто-обновление снова может обновлять форму.

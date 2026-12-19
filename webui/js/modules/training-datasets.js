@@ -18,6 +18,15 @@
     'use strict';
 
     var PAGE = 'training-page';
+    function tr(key, fallback) {
+        try {
+            if (window.I18N && window.I18N.t) {
+                var v = window.I18N.t(key);
+                if (v && v !== key) return v;
+            }
+        } catch (e) { /* без i18n — fallback */ }
+        return fallback;
+    }
     var state = {
         data: null,
         activeDataset: '',
@@ -78,10 +87,10 @@
 
     function humanBytes(n) {
         var b = Number(n) || 0;
-        if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(1) + ' ГиБ';
-        if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(0) + ' МБ';
-        if (b >= 1024) return (b / 1024).toFixed(0) + ' КБ';
-        return b + ' Б';
+        if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(1) + ' ' + tr('training.units.gib', 'ГиБ');
+        if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(0) + ' ' + tr('training.units.mib', 'МБ');
+        if (b >= 1024) return (b / 1024).toFixed(0) + ' ' + tr('training.units.kib', 'КБ');
+        return b + ' ' + tr('training.units.bytes', 'Б');
     }
 
     function setMsg(text, kind) {

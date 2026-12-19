@@ -35,10 +35,14 @@ const (
 	contextOptSummaryWindowDefault = 4096
 )
 
-const contextOptSummarySystemPrompt = "Ты — модуль сжатия контекста. Сделай краткий " +
-	"пересказ приведённого фрагмента переписки. Сохрани факты, решения, имена, " +
-	"идентификаторы, договорённости и незавершённые вопросы; не выдумывай. " +
-	"Пиши на языке фрагмента. Верни только текст сводки, без вступления."
+// Английская инструкция: живой локальный Qwen3-4B-Instruct-2507 на русской
+// инструкции возвращал пустой content (completion_tokens=0), хотя на английской
+// той же модели — нормальную сводку. Язык фрагмента сохраняется просьбой
+// «use the language of the excerpt»; это не влияет на язык UI/справки.
+const contextOptSummarySystemPrompt = "You compress conversation context. Summarize this " +
+	"conversation excerpt briefly and factually. Preserve facts, decisions, names, " +
+	"identifiers, agreements and open questions; do not invent details. Use the " +
+	"language of the excerpt. Return only the summary text, with no preamble."
 
 // contextOptSummaryTarget — выбранный исполнитель сводки.
 type contextOptSummaryTarget struct {

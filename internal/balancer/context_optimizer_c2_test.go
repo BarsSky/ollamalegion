@@ -221,6 +221,18 @@ func TestC2_DedicatedSelectionAndFallbackReasons(t *testing.T) {
 	}
 }
 
+func TestC2_SummaryPromptUsesEnglishInstruction(t *testing.T) {
+	// Живой локальный Qwen3-4B-Instruct-2507 на русской системной инструкции
+	// возвращал пустой content; английская инструкция даёт непустую сводку.
+	// Это регрессия, пойманная на живом прогоне r915.1.
+	if !strings.Contains(contextOptSummarySystemPrompt, "You compress conversation context") {
+		t.Fatalf("summary system prompt no longer starts with the English instruction: %q", contextOptSummarySystemPrompt)
+	}
+	if strings.Contains(contextOptSummarySystemPrompt, "Ты — модуль") {
+		t.Fatal("Russian summary instruction returned empty content on local Qwen3-4B")
+	}
+}
+
 func TestC2_DedicatedFallbackRecordsEventAndUsesSameBackend(t *testing.T) {
 	contextopt.ResetRuntimeStats()
 	cfg := contextopt.Defaults()

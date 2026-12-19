@@ -525,9 +525,44 @@
         if (beforeAsset !== state.selectedAsset) saveUnimateSelections();
     }
 
+    // cssAttrValue — экранирование значения для CSS-селектора в кавычках.
+    function cssAttrValue(value) {
+        return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\n\r\f]/g, ' ');
+    }
+
+    // focusSelectorInCard — селектор сфокусированного элемента внутри карточки.
+    // При keyed-обновлении меняется innerHTML только изменившейся карточки;
+    // без восстановления фокуса его кнопка отмены/ссылка скачивания терялась бы
+    // на каждом poll прогресса.
+    function focusSelectorInCard(node) {
+        var active = null;
+        try { active = (typeof document !== 'undefined') ? document.activeElement : null; } catch (e) { active = null; }
+        if (!active || active === node || !node || typeof node.contains !== 'function' || !node.contains(active)) return '';
+        var action = (typeof active.getAttribute === 'function') ? active.getAttribute('data-unimate-action') : null;
+        if (action) return '[data-unimate-action="' + cssAttrValue(action) + '"]';
+        if (String(active.tagName || '').toUpperCase() === 'A') {
+            var href = (typeof active.getAttribute === 'function') ? active.getAttribute('href') : null;
+            if (href) return 'a[href="' + cssAttrValue(href) + '"]';
+        }
+        if (active.id) return '[id="' + cssAttrValue(active.id) + '"]';
+        return '';
+    }
+
+    function restoreCardFocus(node, selector) {
+        if (!selector || !node || typeof node.querySelector !== 'function') return;
+        var target = null;
+        try { target = node.querySelector(selector); } catch (e) { target = null; }
+        if (!target || typeof target.focus !== 'function') return;
+        try { target.focus({ preventScroll: true }); } catch (e) {
+            try { target.focus(); } catch (e2) { /* старый браузер без options */ }
+        }
+    }
+
     // syncKeyedCards — keyed по data-атрибуту обновление списка карточек.
     // Узлы неизменённых сущностей не пересоздаются; меняется только HTML
-    // изменившейся карточки, порядок поддерживается insertBefore.
+    // изменившейся карточки, порядок поддерживается insertBefore. Фокус
+    // внутри изменённой карточки восстанавливается на тот же тип контрола
+    // (кнопка отмены, ссылка скачивания).
     function syncKeyedCards(container, items, keyOf, htmlOf, className, dataAttr) {
         var old = {};
         var i;
@@ -549,8 +584,10 @@
             }
             var html = htmlOf(item);
             if (node.__unimateKeyedHtml !== html) {
+                var focusSelector = focusSelectorInCard(node);
                 node.innerHTML = html;
                 node.__unimateKeyedHtml = html;
+                restoreCardFocus(node, focusSelector);
             }
             if (container.children[i] !== node) container.insertBefore(node, container.children[i] || null);
             delete old[key];

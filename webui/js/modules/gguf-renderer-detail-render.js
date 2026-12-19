@@ -1449,6 +1449,7 @@
     var loadAndRenderBackendOptions = ggufDetailSettings.loadAndRenderBackendOptions;
     var applyModelParams = ggufDetailSettings.applyModelParams;
     var previewModelParams = ggufDetailSettings.previewModelParams;
+    var clearAdvancedProfileField = ggufDetailSettings.clearAdvancedProfileField;
     var measureLinkSpeed = ggufDetailSettings.measureLinkSpeed;
     var saveBackendOptions = ggufDetailSettings.saveBackendOptions;
     var promoteBackendOptionsToDefaults = ggufDetailSettings.promoteBackendOptionsToDefaults;
@@ -1554,6 +1555,7 @@
     M.collectModelParams = collectModelParams;
     M.applyModelParams = applyModelParams;
     M.previewModelParams = previewModelParams;
+    M.clearAdvancedProfileField = clearAdvancedProfileField;
     M.loadedParamsFor = loadedParamsFor;
     // R134 (2026-10-16): единый реестр параметров и две таблицы (действующие /
     // задать) — экспортируем для тестов; hydrateOnOpen зовётся при раскрытии

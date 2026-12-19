@@ -378,6 +378,7 @@
                 rowsHtml(advSpecs, false) + '</tbody></table>' +
             '</div>' +
             '<div class="gguf-mp-preview-slot" data-mp-block="preview"></div>' +
+            '<div class="gguf-mp-adv-profile-slot" data-mp-block="adv-profile"></div>' +
             '<div class="gguf-mp-actions" data-mp-block="actions">' +
                 '<button class="btn btn-primary btn-sm gguf-mp-apply" data-admin-only data-model-params-apply="' + Utils.escapeHtml(safeName) + '">' +
                     '<i class="fas fa-rotate"></i> ' + Utils.escapeHtml(_('gguf.mp_apply', 'Применить и перезагрузить')) +
@@ -722,6 +723,106 @@
         });
     }
 
+    // R940: advanced-параметры профиля видны в карточке отдельной свёрнутой
+    // секцией. Схема не дублируется: подписи/подсказки берутся из
+    // CppWorkerAdvanced.FIELDS; «Снять» сохраняет профиль без одного поля
+    // (остальные поля профиля не трогаются). Применение к загруженной модели
+    // остаётся отдельным действием — тем же «Применить и перезагрузить».
+    function renderAdvancedProfileSectionR940(editorEl, profile) {
+        if (!editorEl || !editorEl.querySelector) return;
+        var slot = editorEl.querySelector('.gguf-mp-adv-profile-slot');
+        if (!slot) return;
+        var adv = profile && profile.advanced;
+        if (!adv || typeof adv !== 'object' || Array.isArray(adv)) {
+            slot.innerHTML = '';
+            return;
+        }
+        var schema = (typeof window !== 'undefined' && window.CppWorkerAdvanced &&
+            Array.isArray(window.CppWorkerAdvanced.FIELDS)) ? window.CppWorkerAdvanced.FIELDS : [];
+        var labels = {};
+        var helps = {};
+        schema.forEach(function (f) {
+            if (f && f.key) {
+                labels[f.key] = f.label || f.key;
+                helps[f.key] = f.help || '';
+            }
+        });
+        var keys = [];
+        schema.forEach(function (f) {
+            if (f && Object.prototype.hasOwnProperty.call(adv, f.key) && adv[f.key] !== null &&
+                adv[f.key] !== undefined && adv[f.key] !== '') keys.push(f.key);
+        });
+        Object.keys(adv).forEach(function (k) {
+            if (schema.every(function (f) { return f.key !== k; }) && adv[k] !== null &&
+                adv[k] !== undefined && adv[k] !== '') keys.push(k);
+        });
+        if (!keys.length) {
+            slot.innerHTML = '';
+            return;
+        }
+        var modelName = editorEl.getAttribute ? (editorEl.getAttribute('data-model') || '') : '';
+        var rows = keys.map(function (k) {
+            var v = adv[k];
+            var shown = Array.isArray(v) ? v.join(', ') : (typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v));
+            return '<div class="gguf-mp-adv-profile-row" data-adv-profile-row="' + Utils.escapeHtml(k) + '">' +
+                '<span class="gguf-mp-adv-profile-name" title="' + Utils.escapeHtml(helps[k] || '') + '">' +
+                    Utils.escapeHtml(labels[k] || k) + '</span>' +
+                '<span class="gguf-mp-adv-profile-value">' + Utils.escapeHtml(shown) + '</span>' +
+                '<button type="button" class="btn btn-xs btn-secondary gguf-mp-adv-clear" data-admin-only ' +
+                    'data-adv-profile-clear="' + Utils.escapeHtml(modelName) + '" ' +
+                    'data-adv-profile-field="' + Utils.escapeHtml(k) + '">' +
+                    Utils.escapeHtml(_('gguf.mp_adv_clear', 'Снять')) + '</button>' +
+            '</div>';
+        }).join('');
+        slot.innerHTML = '<details class="gguf-mp-adv-profile">' +
+            '<summary class="gguf-mp-summary">' + Utils.escapeHtml(_('gguf.mp_adv_profile_title', 'Расширенные (из профиля)')) +
+                ' · ' + keys.length + '</summary>' +
+            '<div class="gguf-mp-adv-profile-list">' + rows + '</div>' +
+        '</details>';
+    }
+
+    async function clearAdvancedProfileFieldR940(modelName, field) {
+        var api = (typeof window !== 'undefined') && (window.Api || window.BalancerApi);
+        if (!api || !api.cppworkerModelProfiles || typeof api.cppworkerModelProfiles.upsert !== 'function') {
+            showToast(_('gguf.mp_api_missing', 'Модуль профилей моделей не загружен'), 'error');
+            return false;
+        }
+        var cached = (M.state && M.state.modelProfiles) || {};
+        var entry = profileOf(cached, modelName) || cached[modelName] || null;
+        if ((!entry || !entry.advanced) && typeof api.cppworkerModelProfiles.get === 'function') {
+            try {
+                var got = await api.cppworkerModelProfiles.get(modelName);
+                entry = (got && got.profile) || entry;
+            } catch (e) { /* оставляем как было */ }
+        }
+        if (!entry || !entry.advanced || typeof entry.advanced !== 'object') {
+            showToast(_('gguf.mp_adv_clear_missing', 'Параметр не найден в профиле'), 'info');
+            return false;
+        }
+        if (!Object.prototype.hasOwnProperty.call(entry.advanced, field)) {
+            showToast(_('gguf.mp_adv_clear_missing', 'Параметр не найден в профиле'), 'info');
+            return false;
+        }
+        var adv = Object.assign({}, entry.advanced);
+        delete adv[field];
+        try {
+            await api.cppworkerModelProfiles.upsert(modelName, { advanced: adv });
+        } catch (e) {
+            showToast(_('gguf.mp_adv_clear_failed', 'Не удалось снять расширенный параметр') +
+                ': ' + (e && e.message ? e.message : e), 'error');
+            return false;
+        }
+        // Обновляем локальный профиль, чтобы «Снять» сразу отразилось в форме;
+        // на загруженную модель изменение профиля попадёт после reload.
+        var cachedEntry = profileOf(cached, modelName) || cached[modelName] || entry;
+        if (Object.keys(adv).length > 0) cachedEntry.advanced = adv;
+        else delete cachedEntry.advanced;
+        showToast(_('gguf.mp_adv_cleared',
+            'Расширенный параметр снят из профиля. Для загруженной модели перезагрузите её.'), 'success');
+        if (typeof M.refreshModelParamEditors === 'function') M.refreshModelParamEditors();
+        return true;
+    }
+
     // hydrateOnOpen — подтянуть профиль при раскрытии карточки параметров.
     //
     // Значения профиля могли измениться (их правит и эта же форма), поэтому при
@@ -775,6 +876,7 @@
                 input.value = '';
             }
         });
+        renderAdvancedProfileSectionR940(editorEl, profile);
     }
 
     // collectModelParams — собрать значения ИЗ формы редактора (R126).
@@ -1024,6 +1126,7 @@
             fillModelParamEditor: fillModelParamEditor,
             collectModelParams: collectModelParams,
             previewModelParams: previewModelParams,
+            clearAdvancedProfileField: clearAdvancedProfileFieldR940,
             applyModelParams: applyModelParams,
             // R691: восстановление из кэша и фоновое обновление редакторов.
             paintModelEditor: paintModelEditor,

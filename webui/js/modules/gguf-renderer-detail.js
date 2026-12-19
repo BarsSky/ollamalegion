@@ -177,6 +177,17 @@
             e.preventDefault();
             return;
         }
+        // R940: «Снять» advanced-параметр из профиля модели.
+        var advClear = e.target.closest('[data-adv-profile-clear]');
+        if (advClear) {
+            var advModel = advClear.getAttribute('data-adv-profile-clear');
+            var advField = advClear.getAttribute('data-adv-profile-field');
+            if (advModel && advField && typeof M.clearAdvancedProfileField === 'function') {
+                M.clearAdvancedProfileField(advModel, advField);
+            }
+            e.preventDefault();
+            return;
+        }
         var previewCancel = e.target.closest('[data-model-params-preview-cancel]');
         if (previewCancel) {
             var previewSlot = previewCancel.closest('.gguf-mp-preview-slot');

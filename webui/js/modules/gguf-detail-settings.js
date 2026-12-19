@@ -738,6 +738,7 @@
     var fillModelParamEditor = ggufDetailParams.fillModelParamEditor;
     var collectModelParams = ggufDetailParams.collectModelParams;
     var previewModelParams = ggufDetailParams.previewModelParams;
+    var clearAdvancedProfileField = ggufDetailParams.clearAdvancedProfileField;
     var applyModelParams = ggufDetailParams.applyModelParams;
 
     // collapseSections — превратить плоскую форму в КОМПАКТНЫЕ раскрываемые секции
@@ -1587,6 +1588,7 @@
             loadAndRenderBackendOptions: loadAndRenderBackendOptions,
             applyModelParams: applyModelParams,
             previewModelParams: previewModelParams,
+            clearAdvancedProfileField: clearAdvancedProfileField,
             measureLinkSpeed: measureLinkSpeed,
             saveBackendOptions: saveBackendOptions,
             promoteBackendOptionsToDefaults: promoteBackendOptionsToDefaults,

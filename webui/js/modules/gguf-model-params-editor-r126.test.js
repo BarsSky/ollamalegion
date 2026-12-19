@@ -69,6 +69,7 @@ global.GgufApi = {
 function makeDom(fields) {
     const bySelector = {};
     const previewSlot = { innerHTML: '' };
+    const advSlot = { innerHTML: '' };
     const root = {
         querySelectorAll: function (sel) {
             if (sel === '.gguf-mp-field') return fields;
@@ -77,9 +78,11 @@ function makeDom(fields) {
         getAttribute: function () { return null; },
         querySelector: function (sel) {
             if (sel === '.gguf-mp-preview-slot') return previewSlot;
+            if (sel === '.gguf-mp-adv-profile-slot') return advSlot;
             return null;
         },
         _previewSlot: previewSlot,
+        _advSlot: advSlot,
         classList: { add: function () {}, remove: function () {} },
         innerHTML: '',
     };
@@ -171,6 +174,22 @@ check('R932: previewModelParams показывает сводку, а не ср�
 check('R932: в сводку попали и значение формы, и унаследованное значение',
     previewHtml.indexOf('16384') !== -1 && previewHtml.indexOf('20') !== -1);
 
+// R940: advanced-параметры профиля видны отдельной секцией с кнопкой «Снять».
+const advRoot = {
+    querySelectorAll: function () { return []; },
+    querySelector: function (sel) {
+        return sel === '.gguf-mp-adv-profile-slot' ? advRoot._advSlot : null;
+    },
+    getAttribute: function (k) { return k === 'data-model' ? 'gemma-4-E4B-it-Q4_K_M' : null; },
+    _advSlot: { innerHTML: '' },
+};
+M.fillModelParamEditor(advRoot, { advanced: { n_ubatch: 256, load_mode: 'mmap' } });
+const advHtml = advRoot._advSlot.innerHTML;
+check('R940: advanced профиля виден и имеет кнопку «Снять»',
+    advHtml.indexOf('data-adv-profile-clear="gemma-4-E4B-it-Q4_K_M"') !== -1 &&
+    advHtml.indexOf('data-adv-profile-field="n_ubatch"') !== -1 &&
+    advHtml.indexOf('256') !== -1 && advHtml.indexOf('Снять') !== -1);
+
 // ── 3. Применение идёт документированным путём ──────────────────────────────
 let applyWithProgressCalled = null;
 const upserts = [];
@@ -224,6 +243,27 @@ global.CppWorkerParams = { applyProfileWithProgress: function (name) { applyWith
     const empty = M.loadedParamsFor({}, {});
     check('без данных поля пустые (ничего не выдумывается)',
         Object.keys(empty).every(function (k) { return empty[k] === null || empty[k] === undefined; }));
+
+    // ── 6. R940: снятие одного advanced-параметра из профиля ────────────────
+    global.GgufModule.state.modelProfiles = {
+        'gemma-4-E4B-it-Q4_K_M': { advanced: { n_ubatch: 256, load_mode: 'mmap' } },
+    };
+    upserts.length = 0;
+    global.Api = {
+        cppworkerModelProfiles: {
+            upsert: function (name, body) { upserts.push({ name: name, body: body }); return Promise.resolve({ model: name }); },
+            get: function () { return Promise.resolve({ profile: {} }); },
+        },
+    };
+    const cleared = await M.clearAdvancedProfileField('gemma-4-E4B-it-Q4_K_M', 'n_ubatch');
+    check('R940: «Снять» сохраняет advanced без одного поля, не трогая остальные',
+        cleared === true && upserts.length === 1 &&
+        upserts[0].body.advanced.load_mode === 'mmap' &&
+        !('n_ubatch' in upserts[0].body.advanced),
+        JSON.stringify(upserts));
+    check('R940: локальный профиль тоже обновлён',
+        global.GgufModule.state.modelProfiles['gemma-4-E4B-it-Q4_K_M'].advanced &&
+        !('n_ubatch' in global.GgufModule.state.modelProfiles['gemma-4-E4B-it-Q4_K_M'].advanced));
 
     console.log('\nRESULT: ' + (failures === 0 ? 'PASS' : 'FAIL (' + failures + ')'));
     process.exit(failures === 0 ? 0 : 1);

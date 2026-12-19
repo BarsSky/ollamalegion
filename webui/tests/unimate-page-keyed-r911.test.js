@@ -139,6 +139,24 @@ assert.strictEqual(list.children[1], rb, 'узел rig-b потерян');
 assert.ok(ra.innerHTML.indexOf('preprocessing') >= 0, 'статус rig-a не обновлён');
 assert.strictEqual(rb.writes, rbWrites, 'неизменённая карточка rig-b перерисована');
 
+// R912: фокус на кнопке отмены не теряется при keyed-обновлении прогресса.
+const focusJob = job('job-focus', 'running', 10);
+U.renderJobs([focusJob]);
+const focusCard = jobsBox.children[0];
+const oldCancel = new FakeNode('button');
+oldCancel.setAttribute('data-unimate-action', 'cancel-job');
+const newCancel = new FakeNode('button');
+newCancel.setAttribute('data-unimate-action', 'cancel-job');
+newCancel.focus = function () { document.activeElement = this; };
+focusCard.contains = function (n) { return n === oldCancel; };
+focusCard.querySelector = function (sel) {
+    return sel === '[data-unimate-action="cancel-job"]' ? newCancel : null;
+};
+document.activeElement = oldCancel;
+U.renderJobs([Object.assign({}, focusJob, { progress: 20 })]);
+assert.strictEqual(document.activeElement, newCancel, 'фокус на кнопке отмены потерян при обновлении прогресса');
+document.activeElement = null;
+
 // Пустой список очищает контейнер.
 U.renderJobs([]);
 assert.strictEqual(jobsBox.children.length, 0);

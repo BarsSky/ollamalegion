@@ -723,6 +723,19 @@
 
     // --- действия ---------------------------------------------------------
 
+    // registerProvider — единая кнопка «Обновить» и авто-опрос должны обновлять
+    // панель бэкендов, не пересобирая текущий план и выбор доноров. Провайдер
+    // безопасен и при «грязном» черновике: refreshBindStatusR862 сохраняет
+    // bindPlan/bindPlanDirty/bindSel и только перечитывает статусы.
+    var providerRegistered = false;
+    function registerProvider() {
+        if (providerRegistered) { return false; }
+        if (!globalThis.DataRefresh || typeof globalThis.DataRefresh.register !== 'function') { return false; }
+        globalThis.DataRefresh.register('backends', function () { return refreshBindStatusR862(); });
+        providerRegistered = true;
+        return true;
+    }
+
     function render(rootId) {
         if (!globalThis.document || !globalThis.document.getElementById) { return false; }
         var root = globalThis.document.getElementById(rootId || MOUNT_ID);
@@ -1394,6 +1407,7 @@
         bindingOwnerOf: bindingOwnerOf,
         loadBindingsR862: loadBindingsR862,
         refreshBindStatusR862: refreshBindStatusR862,
+        registerProvider: registerProvider,
         checkBindingsR862: checkBindingsR862,
         applyBindingsR862: applyBindingsR862,
         openBindConfirmR862: openBindConfirmR862,
@@ -1461,6 +1475,10 @@
     if (globalThis.window && globalThis.window.addEventListener) {
         globalThis.window.addEventListener('i18n:changed', onLanguageChanged);
     }
+
+    // Регистрируем провайдера до старта общего авто-опроса: data-refresh.js
+    // загружается раньше этого модуля (index.html).
+    registerProvider();
 
     function autoMount() {
         if (!globalThis.document || !globalThis.document.getElementById) { return; }

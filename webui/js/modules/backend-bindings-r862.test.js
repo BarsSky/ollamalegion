@@ -117,9 +117,18 @@ function mockFetch(url, opts) {
 }
 global.fetch = mockFetch;
 
-// Модуль подписывается на i18n:changed; слушатель перехватываем ДО require.
+// Модуль подписывается на i18n:changed и регистрирует провайдера backends
+// в DataRefresh; перехватываем и слушатель, и регистрацию ДО require.
 const winListeners = {};
+const refreshProviders = {};
 global.addEventListener = function (name, fn) { winListeners[name] = fn; };
+global.DataRefresh = {
+    register: function (page, fn) {
+        if (!refreshProviders[page]) { refreshProviders[page] = []; }
+        refreshProviders[page].push(fn);
+        return true;
+    },
+};
 
 require('./backend-merge.js');
 const BM = global.BackendMerge;
@@ -595,6 +604,23 @@ check('донор, привязанный к другому мастеру, ви
             'обновление статусов не должно выполнять POST-запросы');
         assert.strictEqual(BM.state.bindStatusAt, '2026-12-07 10:11:12 UTC',
             'время снимка должно обновиться из GET /bindings');
+    });
+
+    await checkAsync('DataRefresh: провайдер backends обновляет статусы, сохраняя грязный план', async function () {
+        const backends = threeNodes();
+        installState({ backends: backends, bindings: { 'node-a': ['node-b'] }, master: 'node-a', sel: { 'node-b': true } });
+        BM.state.bindPlan = { status: 'dry_run', plans: [], rejected: [] };
+        BM.state.bindPlanDirty = true;
+        const planBefore = BM.state.bindPlan;
+        const selBefore = Object.assign({}, BM.state.bindSel);
+        routes = baseRoutes(backends);
+        const provider = (refreshProviders.backends || [])[0];
+        assert.strictEqual(typeof provider, 'function', 'BackendMerge обязан зарегистрировать провайдер backends');
+        const out = await provider();
+        assert.strictEqual(out, true, 'провайдер должен успешно обновиться');
+        assert.strictEqual(BM.state.bindPlan, planBefore, 'провайдер не должен сбрасывать план');
+        assert.strictEqual(BM.state.bindPlanDirty, true, 'грязный черновик должен сохраниться');
+        assert.deepStrictEqual(BM.state.bindSel, selBefore, 'выбор доноров не должен меняться');
     });
 
     check('статус RPC-узла показывает время последней проверки', function () {

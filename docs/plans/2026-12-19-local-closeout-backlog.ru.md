@@ -165,8 +165,8 @@
   «каналы обдува не найдены…» и блокирует кнопку «Обдув»; это ожидаемо для
   Windows/WSL-хоста. Физическая проверка PWM/IPMI остаётся отдельной
   Linux-hardware задачей.
-- **Развёрнутые образы:** `webui:r911.2` (commit `316c43e1`), `balancer:r911.1`,
-  `unimateworker:r911.2`, `unimate-engine:r911.1`. В локальном `deployments/.env`
+- **Развёрнутые образы:** `webui:r911.2` (commit `316c43e1`), `balancer:r911.2`
+  (commit `e53be278`), `unimateworker:r911.2`, `unimate-engine:r911.1`. В локальном `deployments/.env`
   закреплены раздельные теги UniMate и рабочее переключение на реальный движок;
   `docker compose config` подтверждает образы `unimateworker:r911.2` и
   `unimate-engine:r911.1`.
@@ -218,7 +218,9 @@
   `GET /api/v1/cluster/config` (`selectionOrder`) и `/api/v1/diag/summary`
   (`selection_order`); тест `TestR911_SelectionOrderVisibleInConfigAndDiag`.
   P3 sync-load использует тот же шов `orderCandidatesForSelectionR493`, что и
-  свободный выбор; в `unified` это прежний VRAM-fit. Полный режим (P1,
+  свободный выбор; в `unified` это прежний VRAM-fit. Живой `balancer:r911.2`:
+  `GET /api/v1/cluster/config` → `selectionOrder=unified`,
+  `/api/v1/diag/summary` → `selection_order=unified`. Полный режим (P1,
   resource-scoring, нормированная занятость) остаётся открытым.
 - **Проверки 2026-12-19:** полный Go (`go test -tags llama_stub ./...`) — зелёный;
   WebUI — 212/212; live smoke r911.2 — 12/12 (в логе smoke 4 console-ошибки

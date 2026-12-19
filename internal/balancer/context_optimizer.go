@@ -1,6 +1,6 @@
 package balancer
 
-// context_optimizer_r914.go — R914 C1: подключение контекст-оптимизатора к
+// context_optimizer.go — R914 C1: подключение контекст-оптимизатора к
 // инференс-пути.
 //
 // ГДЕ ВЫЗЫВАЕТСЯ. В обработчиках /api/chat и /v1/chat/completions до preflight.
@@ -75,7 +75,7 @@ func (p *Proxy) applyContextOptimizerR914(r *http.Request, backendID, model stri
 	hasDecision := false
 	if !proactive {
 		d, ok := p.windowDecisionForR493(backendID, model, body, r.URL.Path,
-			isStreamingFromBody(r.URL.Path, body))
+			streamDecisionR493(r, r.URL.Path, body))
 		if !ok {
 			return body, false
 		}

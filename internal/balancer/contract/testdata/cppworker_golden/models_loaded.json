@@ -14,6 +14,13 @@
   "models": [
     {
       "active_queries": 0,
+      "advanced": {
+        "kv_unified": false,
+        "load_mode": "mmap",
+        "n_threads_batch": 8,
+        "n_ubatch": 512,
+        "offload_kqv": true
+      },
       "architecture": "qwen3",
       "batch_size": 512,
       "batched_parallel": false,
@@ -42,6 +49,7 @@
       "layout_degraded": false,
       "layout_degraded_reason": "",
       "loaded_at": "2026-11-13T04:00:55.108935111Z",
+      "main_gpu": 0,
       "max_exact_fit_n_ctx": 44721,
       "max_slots": 1,
       "max_vram_n_ctx": 44721,
@@ -60,7 +68,9 @@
       "size": 2497281120,
       "size_bytes": 2497281120,
       "size_vram": 2937683040,
+      "split_mode": 1,
       "state": "loaded",
+      "use_mlock": true,
       "vram_known": true
     }
   ],

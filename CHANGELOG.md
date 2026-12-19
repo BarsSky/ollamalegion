@@ -1,3 +1,13 @@
+## [Unreleased — R934: golden `/api/models` проверяется и Go-, и WebUI-тестом, 2026-12-20]
+
+**СДЕЛАНО.**
+- Golden `models_loaded.json` дополнен `advanced`, `split_mode`, `main_gpu`,
+  `use_mlock`; Go-контракт проверяет разбор этих полей.
+- WebUI-тест читает тот же файл и исполняет `paramFact`, `buildLoadedFlags` и
+  `renderModelParamsEditor`; отсутствие `splitParts` в `/api/models` отмечено
+  как свойство контракта (это инвентарь файлов, не список загруженных моделей).
+- Обновлены план #21, каталог и golden README.
+
 ## [Unreleased — R933: факты раскладки и блокировки модели в API и карточке, 2026-12-20]
 
 **СДЕЛАНО.**

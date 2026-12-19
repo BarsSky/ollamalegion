@@ -70,7 +70,12 @@
 отдаются в `/api/models` и `/api/v1/cppworker/config/runtime`, доходят через
 поллер и runtime-структуру балансера до WebUI; в карточке загруженной модели
 появились чипы `split_mode`, `main_gpu`, `mlock` и `tensor_split` (последний —
-из runtime-документа). Закрыты **#22** (удалён неиспользуемый `SOURCE_LABEL`)
+из runtime-документа). Закрыт **#21**: golden `models_loaded.json` дополнен
+`advanced`, `split_mode`, `main_gpu`, `use_mlock`; Go-контракт проверяет их
+разбор, а WebUI-тест исполняет на том же файле `paramFact`,
+`buildLoadedFlags` и `renderModelParamsEditor`. `splitParts` остаётся в
+инвентаре файлов, а не в `/api/models`, и в этот golden не входит. Закрыты
+**#22** (удалён неиспользуемый `SOURCE_LABEL`)
 и **#23** (удалён ранний дубль `activeSource` до объявления `isLoaded`).
 
 ---

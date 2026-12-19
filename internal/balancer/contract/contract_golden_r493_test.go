@@ -24,6 +24,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 // ============================================================
@@ -79,6 +81,10 @@ type cppworkerModelGolden struct {
 	LayoutDegraded       bool                   `json:"layout_degraded"`
 	LayoutDegradedReason string                 `json:"layout_degraded_reason"`
 	VramKnown            bool                   `json:"vram_known"`
+	Advanced             *types.LlamaAdvanced   `json:"advanced"`
+	SplitMode            int                    `json:"split_mode"`
+	MainGPU              int                    `json:"main_gpu"`
+	UseMlock             bool                   `json:"use_mlock"`
 	// ПОЛЕЙ НИЖЕ В РЕАЛЬНОМ /api/models НЕТ (проверено golden-снимком):
 	//   n_kv_heads        — добирается из /api/show (arch_enrich_r230), иначе
 	//                       AutoTune считал бы KV-cache без числа голов;
@@ -205,6 +211,15 @@ func TestGolden_ModelsLoaded(t *testing.T) {
 	}
 	if m.Architecture != "qwen3" || m.Quantization != "Q4_K_M" {
 		t.Fatalf("архитектура/квант: %q/%q", m.Architecture, m.Quantization)
+	}
+	if m.Advanced == nil || m.Advanced.NUbatch == nil || *m.Advanced.NUbatch != 512 ||
+		m.Advanced.LoadMode == nil || *m.Advanced.LoadMode != "mmap" ||
+		m.Advanced.OffloadKQV == nil || !*m.Advanced.OffloadKQV {
+		t.Fatalf("advanced не разобран: %+v", m.Advanced)
+	}
+	if m.SplitMode != 1 || m.MainGPU != 0 || !m.UseMlock {
+		t.Fatalf("layout facts: split_mode=%d main_gpu=%d use_mlock=%v (R933)",
+			m.SplitMode, m.MainGPU, m.UseMlock)
 	}
 	if m.SizeBytes <= 0 || m.SizeVRAM <= 0 {
 		t.Fatalf("размер/VRAM модели: %d/%d — R248 считает fit по ним", m.SizeBytes, m.SizeVRAM)

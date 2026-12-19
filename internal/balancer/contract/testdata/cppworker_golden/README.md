@@ -29,6 +29,12 @@ email оператора, а тест это поле не проверяет (�
 `internal/balancer/contract/cppworker_contract.go` и проверяется
 `DisallowUnknownFields` (то же, что делает cppworker).
 
+R933 (2026-12-20) дополнил `models_loaded.json` полями `advanced`,
+`split_mode`, `main_gpu`, `use_mlock` по текущему контракту `/api/models`
+(репрезентативные значения, без пересъёмки с живого воркера). `splitParts`
+относится к инвентарю файлов, а не к `/api/models`, поэтому в этот golden не
+входит.
+
 ## Что проверяет тест
 
 `contract_golden_r493_test.go`:

@@ -17,6 +17,8 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 
 global.window = global;
 global.Utils = {
@@ -373,6 +375,34 @@ check('R933: split_mode, main_gpu, mlock и tensor_split видны в карт�
     assert.strictEqual(chipText(pane, 'main_gpu'), '0');
     assert.strictEqual(chipText(pane, 'mlock'), 'on');
     assert.strictEqual(chipText(pane, 'tensor_split'), '0.6, 0.4');
+});
+
+// ── 12. R493/R933: один golden-файл проверяет Go- и WebUI-стороны ─────────
+const GOLDEN_MODELS = JSON.parse(fs.readFileSync(path.join(
+    __dirname, '..', '..', '..',
+    'internal', 'balancer', 'contract', 'testdata', 'cppworker_golden', 'models_loaded.json'
+), 'utf8'));
+
+check('R493/R933: golden /api/models исполняется UI-парсерами', function () {
+    const M = loadModule();
+    const model = GOLDEN_MODELS.models[0];
+    resetState({ loadedModels: [model] });
+
+    const facts = M.paramFact({ factKeys: ['advanced.n_ubatch'] }, model, {});
+    assert.strictEqual(facts, 512, 'вложенный advanced.n_ubatch не прочитан из golden');
+
+    const flags = M.buildLoadedFlags(model, {});
+    const byLabel = {};
+    flags.forEach(function (f) { byLabel[f.label] = f.value; });
+    assert.strictEqual(byLabel.split_mode, 'LAYER');
+    assert.strictEqual(byLabel.main_gpu, '0');
+    assert.strictEqual(byLabel.mlock, 'on');
+
+    const editor = M.renderModelParamsEditor(model.name, M.loadedParamsFor(model, {}), {
+        source: 'loaded', model: model, runtime: {},
+    });
+    assert.ok(editor.indexOf('512') !== -1,
+        'значение advanced.n_ubatch не попало в редактор параметров');
 });
 
 let failed = 0;

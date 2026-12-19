@@ -711,13 +711,10 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 			logger.Get().Warnw("mmproj load failed: images stay unsupported (415)",
 				"name", name, "mmproj", opts.MmprojPath, "error", verr.Error())
 		} else {
-			// ВАЖНО: проектор загружен ≠ картинки уже обслуживаются. Пока
-			// приём image_url/images и вставка медиа-маркеров в промпт не
-			// подключены (R248/B3 часть 2), публиковать capabilities.vision
-			// нельзя: балансер начал бы пропускать картинки, а cppworker
-			// ответил бы текстом — молчаливый неверный ответ вместо 415.
-			// Флаг CPPWORKER_VISION_MMPROJ=1 включает capability заранее
-			// (стенд/приёмка), по умолчанию vision остаётся false.
+			// R248/B3: приём картинок и буферизованный stream подключены на
+			// обеих поверхностях (/api/chat и /v1/chat/completions). Поэтому
+			// публикуем capability по факту загрузки проектора; операторский
+			// стоп — CPPWORKER_VISION_MMPROJ=0/false/no/off.
 			infoVision = handle.MMProjLoaded() && visionInferenceEnabled()
 			infoVisionError = ""
 			logger.Get().Infow("mmproj loaded",

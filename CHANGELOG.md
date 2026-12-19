@@ -1,3 +1,23 @@
+## [Unreleased — R913: сверка R248 vision и default-on, 2026-12-19]
+
+**СДЕЛАНО.**
+- R248 сверен на локальном `cppworker:gpu-r910.7` (без второго узла):
+  SmolVLM-256M + mmproj → `/v1/models` `capabilities.vision=true`;
+  не-стриминговый `content[]` + data-URL вернул `OK`; OpenAI SSE и Ollama
+  NDJSON с картинкой приняты без `400 vision_stream_not_supported`.
+  Целевые `TestR248_*` в `internal/cppbackend`, `internal/balancer` и
+  `cmd/cppworker` зелёные.
+- Закрыт расхождение default-on: `CPPWORKER_VISION_MMPROJ` в
+  `deployments/docker-compose.stack.yml` теперь `${CPPWORKER_VISION_MMPROJ:-1}`,
+  в `.env.bundled-with-agent.example` добавлен явный `=1`; комментарий в
+  `internal/cppbackend/backend_load.go` и
+  `docs/architecture/feature-switches.ru.md` приведены к фактическому
+  поведению «включено, если mmproj загружен; 0/false/no/off — стоп». Ранее
+  шаблон и compose default фактически выключали vision, хотя код и релизные
+  заметки v0.7.232 уже считали его включённым.
+- Планы R248 и R911+ переведены в закрытое состояние по vision; R248 убран из
+  списка открытых пунктов каталога планов.
+
 ## [Unreleased — R912: превью UniMate, поддерживаемые риги и очистка, 2026-12-19]
 
 **СДЕЛАНО.**

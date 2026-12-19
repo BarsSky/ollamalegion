@@ -22,7 +22,7 @@
 | UniMate: поднять worker+engine, проверить mock и/или GPU | Да, если хватает диска/сети/весов | ✅ закрыто локально 2026-12-19: supported-риги, превью, GPU, отмена, артефакты; [ТЗ UniMate](2026-12-16-unimate-animation-service.ru.md) + §4 |
 | Оптимизация страницы UniMate | Да | ✅ закрыто локально 2026-12-19: keyed jobs/assets, фокус при poll, без роста запросов; §4.4 + §4.6 |
 | Совместимость клиентов/агентов R247 | — | ✅ выполнен в объёме плана (R247-план); открытые хвосты E3 golden-фикстуры/телеметрия strict — вне текущего объёма |
-| Vision mmproj B3/B4 | Частично | B4 и не-стриминговый passthrough сделаны; открыт stream с картинками и включение `CPPWORKER_VISION_MMPROJ` по умолчанию — [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
+| Vision mmproj B3/B4 | Да | ✅ закрыто 2026-12-19: stream с картинками на OpenAI SSE и Ollama NDJSON, `capabilities.vision` по факту mmproj, gate default-on выровнен в коде/compose/шаблоне; [R248](2026-10-27-mmproj-vision-and-tools-cancel-r248.md) |
 | Полный `leastconn` (локальная реализация) | Реализация и тесты — да; multi-node замер — нет | ✅ локально закрыто: P1/P3/P4/free, нормализованная доля слотов, id-тай-брейк; живой замер на двух-трёх узлах и решение о включении — операционная проверка вне локального объёма (без второго стенда), `unified` — дефолт — [selection-order-plan](2026-11-17-selection-order-plan.md) |
 | Оптимизатор контекста | Да | [context-optimizer](archive/2026-11-27-context-optimizer.ru.md) |
 | WebUI Stage 5 Query invalidation | Да | ✅ локально закрыт 2026-12-19: [modern-runtime](../architecture/webui-modern-runtime.md) |
@@ -218,10 +218,19 @@
   `ETag`. Тесты `modern-runtime-r909`, `legacy-invalidation-r909`,
   `cluster-snapshot-revision-r909` зелёные. Документация рантайма и
   `webui/src/modern/README.md` обновлены; polling остаётся fallback.
-- **Сверка R247/R248:** R247 помечен выполненным в объёме своего плана;
-  R248 B4 и не-стриминговый vision-passthrough сделаны, открыт только stream с
-  картинками и включение гейта по умолчанию. Общий план исправлен, чтобы не
-  числить уже закрытые этапы как остаток.
+- **Сверка R247/R248 (обновлено 2026-12-19):** R247 помечен выполненным в объёме
+  своего плана. R248 закрыт: B4 и не-стриминговый passthrough были сделаны
+  ранее, теперь подтверждены stream с картинками на обеих поверхностях и
+  включение vision по умолчанию. Живая проверка на `cppworker:gpu-r910.7`:
+  SmolVLM-256M + mmproj → `/v1/models` `capabilities.vision=true`; не-стрим
+  `content[]` + data-URL → `OK`; OpenAI SSE и Ollama NDJSON с картинкой приняты
+  без `400`; после проверки модель выгружена. Целевые `TestR248_*` в
+  `internal/cppbackend`, `internal/balancer`, `cmd/cppworker` зелёные. В
+  `deployments/docker-compose.stack.yml` default `CPPWORKER_VISION_MMPROJ`
+  исправлен `0 → 1`, в `.env.bundled-with-agent.example` добавлен явный `=1`,
+  `docs/architecture/feature-switches.ru.md` переведён на «вкл (kill switch
+  0/false/off)». Общий план исправлен, чтобы не числить уже закрытые этапы как
+  остаток.
 - **Документация:** добавлены английские пары `operations/clean-host-build.md`,
   `operations/ollama-agent.md`, `operations/webui-auth.md`,
   `operations/model-8gb.md`, `features/image-components.md` и
@@ -305,7 +314,7 @@
 4. Оптимизировать страницу UniMate (keyed jobs/assets, минимум перерисовок).
 5. Остаток локальных пунктов: leastconn → context optimizer → llama.cpp CI;
    документация/roadmap и WebUI Stage 5 закрыты, R247 закрыт в объёме плана,
-   у R248 остаётся stream с картинками и включение гейта.
+   R248 закрыт (stream с картинками и default-on сверены 2026-12-19).
 6. После каждого этапа — тесты, ворота, пересборка затронутого образа и
    live-check; второй стенд не трогать.
 

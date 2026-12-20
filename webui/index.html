@@ -2105,7 +2105,9 @@
                             </div>
                             <div class="form-group">
                                 <label for="studio2dGenModel" data-i18n="studio2d.gen.model">Модель (необязательно)</label>
-                                <input id="studio2dGenModel" type="text" class="form-control" data-i18n-placeholder="studio2d.gen.model_placeholder" placeholder="auto">
+                                <input id="studio2dGenModel" type="text" list="studio2dGenModelList" class="form-control" data-i18n-placeholder="studio2d.gen.model_placeholder" placeholder="auto">
+                                <datalist id="studio2dGenModelList"></datalist>
+                                <button id="studio2dGenModelsBtn" type="button" class="btn btn-secondary btn-sm studio2d-models-btn" data-i18n="studio2d.gen.models_refresh">Обновить модели</button>
                             </div>
                             <div class="studio2d-gen-actions">
                                 <button id="studio2dGenerateBtn" type="button" class="btn btn-primary" data-i18n="studio2d.gen.generate">Сгенерировать</button>

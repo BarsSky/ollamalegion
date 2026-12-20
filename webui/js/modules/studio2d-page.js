@@ -764,6 +764,54 @@
             { prompt: entry.prompt || '—' }, false);
     }
 
+    function imageModelNames(data) {
+        var pure = window.ImagePage && window.ImagePage.pure;
+        if (pure && typeof pure.normalizeModels === 'function') {
+            return pure.normalizeModels(data).map(function (m) { return m.name; })
+                .filter(function (name) { return !!name; });
+        }
+        var arr = Array.isArray(data) ? data : (data && Array.isArray(data.models) ? data.models : []);
+        return arr.map(function (m) { return String((m && (m.name || m.id)) || ''); })
+            .filter(function (name) { return !!name; });
+    }
+
+    function loadGenModelOptions() {
+        var host = byId('studio2dGenModelList');
+        if (!host) return;
+        var pure = window.ImagePage && window.ImagePage.pure;
+        var headers = authHeaders();
+        fetch(apiBase() + '/api/v1/image/backends', {
+            credentials: 'same-origin', headers: headers
+        }).then(function (resp) {
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.json();
+        }).then(function (data) {
+            var backends = (pure && typeof pure.normalizeBackends === 'function')
+                ? pure.normalizeBackends(data, true) : [];
+            var chosen = null;
+            backends.forEach(function (b) {
+                if (!chosen && b && b.status === 'healthy') chosen = b;
+            });
+            if (!chosen) chosen = backends[0];
+            if (!chosen || !chosen.id) return null;
+            return fetch(apiBase() + '/api/v1/image/backends/' + encodeURIComponent(chosen.id) +
+                '/proxy/api/image/models', { credentials: 'same-origin', headers: headers })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                });
+        }).then(function (modelsData) {
+            if (!modelsData) return;
+            var names = imageModelNames(modelsData);
+            while (host.firstChild) host.removeChild(host.firstChild);
+            names.forEach(function (name) {
+                var option = document.createElement('option');
+                option.value = name;
+                host.appendChild(option);
+            });
+        }).catch(function () { /* список моделей необязателен для прототипа */ });
+    }
+
     function useGeneratedImageAsSheet(src) {
         if (!src) return;
         var params = normalizeSheetParams(readSheetForm());
@@ -1025,6 +1073,7 @@
         var generateBtn = byId('studio2dGenerateBtn');
         var genResults = byId('studio2dGenResults');
         var genHistory = byId('studio2dGenHistory');
+        var genModelsBtn = byId('studio2dGenModelsBtn');
         var player = byId('studio2dPlayer');
         if (!player) return;
 
@@ -1055,6 +1104,8 @@
             });
         }
         if (generateBtn) generateBtn.addEventListener('click', generateImage);
+        if (genModelsBtn) genModelsBtn.addEventListener('click', loadGenModelOptions);
+        loadGenModelOptions();
         if (genResults) {
             genResults.addEventListener('click', function (ev) {
                 var target = ev && ev.target;

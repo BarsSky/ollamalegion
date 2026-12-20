@@ -99,7 +99,10 @@ check('page: OpenBone parseDocument и безопасный вывод чере�
     assert.ok(page.indexOf('Blob') >= 0 && page.indexOf('createObjectURL') >= 0, 'файл не превращается в Blob URL');
     assert.ok(page.indexOf('textContent') >= 0, 'значения документа не выводятся через textContent');
     assert.ok(page.indexOf('innerHTML') < 0, 'модуль не должен вставлять имена из документа через innerHTML');
-    assert.ok(page.indexOf('/api/') < 0, 'прототип не должен ходить в API');
+    // R985: список image-моделей читается через штатный API; документ и файлы
+    // по-прежнему не отправляются на сервер.
+    assert.ok(page.indexOf('/api/v1/image/backends') >= 0, 'нет чтения списка image-бэкендов');
+    assert.ok(page.indexOf('/v1/images/generations') >= 0, 'T2I-форма не использует штатный API');
 });
 
 check('i18n: ключи nav/header/студии есть в ru.js и en.js', function () {

@@ -4217,6 +4217,7 @@ window.I18N_RU = {
   "studio2d.gen.count": "Количество",
   "studio2d.gen.model": "Модель (необязательно)",
   "studio2d.gen.model_placeholder": "auto",
+  "studio2d.gen.models_refresh": "Обновить модели",
   "studio2d.gen.generate": "Сгенерировать",
   "studio2d.gen.running": "Генерация…",
   "studio2d.gen.done": "Готово: изображений {n}.",

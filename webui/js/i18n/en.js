@@ -4158,6 +4158,7 @@ window.I18N_EN = {
   "studio2d.gen.count": "Count",
   "studio2d.gen.model": "Model (optional)",
   "studio2d.gen.model_placeholder": "auto",
+  "studio2d.gen.models_refresh": "Refresh models",
   "studio2d.gen.generate": "Generate",
   "studio2d.gen.running": "Generating…",
   "studio2d.gen.done": "Done: {n} image(s).",

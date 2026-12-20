@@ -130,14 +130,12 @@ func openAIToolCallsFromOllama(calls []ollamaToolCall) []openAIToolCall {
 	}
 	out := make([]openAIToolCall, 0, len(calls))
 	for _, c := range calls {
-		args := normalizeToolArgumentsRaw(c.Function.Arguments)
-		args = repairCommandToolArgsR1051(c.Function.Name, args)
 		out = append(out, openAIToolCall{
 			ID:   c.ID,
 			Type: c.Type,
 			Function: openAIFunctionCall{
 				Name:      c.Function.Name,
-				Arguments: string(args),
+				Arguments: string(normalizeToolArgumentsRaw(c.Function.Arguments)),
 			},
 		})
 	}
@@ -151,14 +149,12 @@ func ollamaToolCallsFromOpenAI(calls []openAIToolCall) []ollamaToolCall {
 	}
 	out := make([]ollamaToolCall, 0, len(calls))
 	for _, c := range calls {
-		args := normalizeToolArgumentsRaw(json.RawMessage(c.Function.Arguments))
-		args = repairCommandToolArgsR1051(c.Function.Name, args)
 		out = append(out, ollamaToolCall{
 			ID:   c.ID,
 			Type: c.Type,
 			Function: ollamaToolCallFunction{
 				Name:      c.Function.Name,
-				Arguments: args,
+				Arguments: normalizeToolArgumentsRaw(json.RawMessage(c.Function.Arguments)),
 			},
 		})
 	}

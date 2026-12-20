@@ -1,3 +1,17 @@
+## [Unreleased — R1055: R1051 удалён из core (склейка commands[] больше не выполняется), 2026-12-21]
+
+**ЧТО СДЕЛАНО.**
+- Удалены `cmd/cppworker/tool_command_args_r1051.go` и его тесты; вызовы
+  `repairCommandToolArgsR1051` убраны из обеих конвертаций tool-call
+  аргументов (`openAIToolCallsFromOllama`, `ollamaToolCallsFromOpenAI`).
+- Из strict-политики убрана Cline-специфичная подсказка про массив `commands[]`
+  и отдельный `cd`.
+- Worker больше не меняет семантику tool-аргументов; `commands[]` передаётся
+  клиенту как есть. Если Cline-совместимость снова потребуется, это будет
+  отдельный Cline-адаптер с явным capability-сигналом, а не core.
+
+**ТЕСТЫ.** Полный `go test -tags llama_stub ./cmd/cppworker` — OK.
+
 ## [Unreleased — R1054: Cline-адаптер явно передаёт task/compaction metadata, 2026-12-21]
 
 **ЧТО СДЕЛАНО.**
@@ -15,8 +29,8 @@
 - R900-контракт для Cline снова работает, но только через явный адаптер, а не
   через текстовую реконструкцию core.
 
-**ТЕСТЫ.** `go test -tags llama_stub ./internal/agentadapter ./internal/balancer`
-(целевые R1053/R1054) — OK; полный balancer — после раскатки.
+**ТЕСТЫ.** `go test -tags llama_stub ./internal/agentadapter ./internal/balancer
+-count=1` — OK (включая полный balancer).
 
 ## [Unreleased — R1053: R900 больше не угадывает task/compaction из текста, 2026-12-21]
 

@@ -195,7 +195,7 @@ compaction-строки) допустимы только в **Cline-адапте
 | Механизм | Классификация | Статус / следующий шаг |
 |---|---|---|
 | R900 task contract | нарушал I-6/I-7: текстовая реконструкция задачи | **исправлено в core (R1053)** и Cline-адаптере (R1054): core принимает только явные `taskContextR1053` metadata; без них no-op, Cline-специфика — в `internal/agentadapter` |
-| R1051 merge `commands[]` | нарушает I-4: semantic rewrite аргументов | **quarantine**: убрать из core-пути или перенести в Cline adapter; не считать решением |
+| R1051 merge `commands[]` | нарушал I-4: semantic rewrite аргументов | **удалено из core (R1055)**: worker больше не склеивает команды; если Cline-адаптеру это понадобится — только явный adapter, не core |
 | R1050/R898 loop guard | safety net, нарушает I-8 только если использован как root fix | оставить как защиту, не закрывать им причину |
 | R1049 strict assistant | capability-aware policy; допустима как opt-in | проверить, что не подменяет task state; держать выключенной/выборной |
 | R1047/R1048 | ремонт **вывода модели** (Qwen XML/JSON) на слое парсера | допустимо, если тесты generic по формату, не по одному клиенту |

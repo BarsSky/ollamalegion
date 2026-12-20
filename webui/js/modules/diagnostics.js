@@ -259,6 +259,7 @@ const Diagnostics = (function () {
             (lp.parallel === undefined ? 0 : lp.parallel));
         add('kv_exact_mb', lp.kv_exact_mb);
         add('kv_margin_mb', lp.kv_margin_mb);
+        add('ram_reserve_mb', lp.ram_reserve_mb);
         add('gpu_weights_mb', lp.gpu_weights_mb);
         add('cpu_weights_mb', lp.cpu_weights_mb);
         add('reclaim_vram_mb', lp.reclaim_vram_mb);

@@ -136,6 +136,24 @@ func TestR900_PlanMultiNodeRequiresReadyRPC(t *testing.T) {
 	}
 }
 
+func TestR988_RamReserveRejectsBorderlinePartial(t *testing.T) {
+	// R988: CPU-веса + KV + compute/process reserve. При 2 GB RAM (бюджет 1.6 GB)
+	// старая формула 1.0 GB весов + 0.5 GB KV разрешала partial; с резервом 2 GB
+	// загрузка в RAM уже не помещается.
+	const size = 1000 * 1024 * 1024
+	plan, ok := planLoadR900WithKV(size, 10, 0, 2000, 8192, 0)
+	if !ok || plan.Mode != loadPlanReject {
+		t.Fatalf("mode=%s ok=%v, want reject с RAM-резервом", plan.Mode, ok)
+	}
+	if plan.RAMReserveMB != loadPlanRamReserveMB {
+		t.Fatalf("RAMReserveMB=%d, want %d", plan.RAMReserveMB, loadPlanRamReserveMB)
+	}
+	enough, ok := planLoadR900WithKV(size, 10, 0, 5000, 8192, 0)
+	if !ok || enough.Mode != loadPlanPartialCPU {
+		t.Fatalf("mode=%s ok=%v, want partial_cpu при 5 GB RAM", enough.Mode, ok)
+	}
+}
+
 func TestR900_PlanFullGPUWhenFits(t *testing.T) {
 	plan, ok := planLoadR900(10*gib, 40, 30000, 60000, 8192)
 	if !ok || plan.Mode != loadPlanFullGPU {

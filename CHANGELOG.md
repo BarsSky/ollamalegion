@@ -1,3 +1,13 @@
+## [Unreleased — R988: RAM-резерв compute/process в плане, 2026-12-20]
+
+**СДЕЛАНО.**
+- Частичный план загрузки R900 теперь считает
+  `CPU-веса + KV + 2048 MB` резерва compute/process; резерв виден в
+  `LoadPlanDiagnosticsR982` (`ram_reserve_mb`), логе `R900: load plan` и
+  диагностике WebUI.
+- Добавлен тест `TestR988_RamReserveRejectsBorderlinePartial` (граница
+  reject/partial); targeted-тесты balancer зелёные.
+
 ## [Unreleased — R987: исполняющие тесты секций диагностики, 2026-12-20]
 
 **СДЕЛАНО.**

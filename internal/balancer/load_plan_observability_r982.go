@@ -27,6 +27,7 @@ type LoadPlanDiagnosticsR982 struct {
 	Parallel          int    `json:"parallel"`
 	KVExactMB         int64  `json:"kv_exact_mb"`
 	KVMarginMB        int64  `json:"kv_margin_mb"`
+	RAMReserveMB      int64  `json:"ram_reserve_mb"`
 	GPUWeightsMB      int64  `json:"gpu_weights_mb"`
 	CPUWeightsMB      int64  `json:"cpu_weights_mb"`
 	ReclaimVRAMMB     int64  `json:"reclaim_vram_mb"`

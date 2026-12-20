@@ -22,6 +22,9 @@ const (
 	// free на partial (31/32) и превращал 72k prefill в много минут CPU.
 	loadPlanVramSafety = 0.95
 	loadPlanRamSafety  = 0.80
+	// R988: compute/process reserve сверх весов и KV, когда часть модели
+	// уезжает в RAM. Прежний план учитывал только CPU-веса + KV-margin.
+	loadPlanRamReserveMB = 2048
 )
 
 type loadPlanR900 struct {
@@ -31,6 +34,7 @@ type loadPlanR900 struct {
 	GPUWeightsMB int64
 	CPUWeightsMB int64
 	KVMarginMB   int64
+	RAMReserveMB int64
 	FreeVRAMMB   int64
 	FreeRAMMB    int64
 	GPULayers    int
@@ -181,12 +185,13 @@ func planLoadWithMarginR900(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB 
 		return loadPlanR900{}, false
 	}
 	plan := loadPlanR900{
-		WeightsMB:  weightsMB,
-		KVMarginMB: kvMargin,
-		FreeVRAMMB: freeVRAMMB,
-		FreeRAMMB:  freeRAMMB,
-		NLayers:    nLayers,
-		NumCtx:     requestedCtx,
+		WeightsMB:    weightsMB,
+		KVMarginMB:   kvMargin,
+		RAMReserveMB: loadPlanRamReserveMB,
+		FreeVRAMMB:   freeVRAMMB,
+		FreeRAMMB:    freeRAMMB,
+		NLayers:      nLayers,
+		NumCtx:       requestedCtx,
 	}
 	if freeRAMMB <= 0 {
 		// Нет достоверной RAM — не выбираем partial вслепую. Прежний путь
@@ -222,7 +227,7 @@ func planLoadWithMarginR900(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB 
 		gpuLayers = 0
 	}
 	gpuWeights := int64(float64(gpuLayers) * perLayerMB)
-	ramNeed := (weightsMB - gpuWeights) + kvMargin
+	ramNeed := (weightsMB - gpuWeights) + kvMargin + loadPlanRamReserveMB
 	ramBudget := int64(float64(freeRAMMB) * loadPlanRamSafety)
 	if ramNeed > ramBudget {
 		plan.Mode = loadPlanReject

@@ -1,3 +1,11 @@
+## [Unreleased — R999: i18n OLLAMA_PARAMS, 2026-12-20]
+
+**СДЕЛАНО.**
+- `OLLAMA_PARAMS` в `renderers.js` использует `_t()` для `label` и `desc`
+  всех 12 runtime-флагов; добавлены недостающие label-ключи RU/EN.
+- Добавлен тест `renderers-ollama-params-i18n-r999.test.js` (2 проверки);
+  renderers-тесты зелёные. Общий WebUI-набор — 247/247.
+
 ## [Unreleased — R998: i18n подписей карточки модели, 2026-12-20]
 
 **СДЕЛАНО.**

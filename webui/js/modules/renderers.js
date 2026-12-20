@@ -213,18 +213,18 @@ const Renderers = (function () {
 
     // Ollama parameter reference with descriptions (technical - kept as-is)
     const OLLAMA_PARAMS = {
-        numGpuLayers:     { label: 'GPU Layers (-ngl)', desc: 'Кол-во слоёв модели на GPU. -1 = все слои, 0 = только CPU. Определяет, какая часть модели загружается в VRAM.' },
-        contextLength:    { label: 'Context Length (-c)', desc: 'Размер контекстного окна в токенах. По умолчанию 2048. Больше = длиннее история диалога, но больше VRAM/RAM.' },
-        numParallel:      { label: 'Parallel Reqs (-np)', desc: 'Максимум одновременных запросов к одной модели. По умолчанию 1. Увеличивает throughput, но требует больше VRAM.' },
-        numThreads:       { label: 'Threads (-t)', desc: 'Количество потоков CPU для вычислений. По умолчанию = кол-во ядер. Влияет на скорость инференса на CPU.' },
-        batchSize:        { label: 'Batch Size (-b)', desc: 'Размер батча токенов для обработки. По умолчанию 512. Больше = быстрее, но больше потребление памяти.' },
-        gpuSplitMode:     { label: 'GPU Split Mode', desc: 'Режим разделения модели по GPU: none (без разделения), layer (по слоям), row (по строкам тензоров).' },
-        mainGpu:          { label: 'Main GPU', desc: 'Индекс основного GPU (0-based) для multi-GPU конфигураций. На него загружается большая часть модели.' },
-        lowVram:          { label: 'Low VRAM Mode', desc: 'Режим экономии VRAM. Не загружает все веса модели в GPU-память сразу, подгружает по мере необходимости. Медленнее, но меньше VRAM.' },
-        f16kv:            { label: 'FP16 KV Cache', desc: 'Использование 16-битной точности для KV-кэша. Экономит ~50% памяти кэша. True = FP16 включён (по умолчанию).' },
-        kvCacheQuant:     { label: 'KV Cache Quant', desc: 'Тип квантования KV-кэша: f16 (без квантования), q8_0 (8-бит), q4_0 (4-бит). Сильнее квантование = меньше памяти, но возможна потеря качества.' },
-        flashAttention:   { label: 'Flash Attention', desc: 'Алгоритм эффективного внимания. Снижает использование VRAM и ускоряет инференс. Требует поддержки GPU (Ampere+).' },
-        source:           { label: 'Источник флагов', desc: 'Откуда взяты настройки: process-args (аргументы командной строки), env (переменные окружения), default (встроенные значения).' }
+        numGpuLayers:     { label: _t('params.ollama.numGpuLayers.label'), desc: _t('params.ollama.numGpuLayers.desc') },
+        contextLength:    { label: _t('params.ollama.contextLength.label'), desc: _t('params.ollama.contextLength.desc') },
+        numParallel:      { label: _t('params.ollama.numParallel.label'), desc: _t('params.ollama.numParallel.desc') },
+        numThreads:       { label: _t('params.ollama.numThreads.label'), desc: _t('params.ollama.numThreads.desc') },
+        batchSize:        { label: _t('params.ollama.batchSize.label'), desc: _t('params.ollama.batchSize.desc') },
+        gpuSplitMode:     { label: _t('params.ollama.gpuSplitMode.label'), desc: _t('params.ollama.gpuSplitMode.desc') },
+        mainGpu:          { label: _t('params.ollama.mainGpu.label'), desc: _t('params.ollama.mainGpu.desc') },
+        lowVram:          { label: _t('params.ollama.lowVram.label'), desc: _t('params.ollama.lowVram.desc') },
+        f16kv:            { label: _t('params.ollama.f16kv.label'), desc: _t('params.ollama.f16kv.desc') },
+        kvCacheQuant:     { label: _t('params.ollama.kvCacheQuant.label'), desc: _t('params.ollama.kvCacheQuant.desc') },
+        flashAttention:   { label: _t('params.ollama.flashAttention.label'), desc: _t('params.ollama.flashAttention.desc') },
+        source:           { label: _t('params.ollama.source.label'), desc: _t('params.ollama.source.desc') }
     };
 
     // R643: рендер параметров загрузки — в renderers-params.js (фабрика).

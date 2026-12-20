@@ -1405,6 +1405,19 @@ window.I18N_EN = {
 
   // renderOllamaParams - section titles
   "renderers.section_runtime_flags": "⚙️ Ollama Runtime Flags",
+  // Ollama runtime flag labels (R999)
+  "params.ollama.numGpuLayers.label": "GPU Layers (-ngl)",
+  "params.ollama.contextLength.label": "Context Length (-c)",
+  "params.ollama.numParallel.label": "Parallel Reqs (-np)",
+  "params.ollama.numThreads.label": "Threads (-t)",
+  "params.ollama.batchSize.label": "Batch Size (-b)",
+  "params.ollama.gpuSplitMode.label": "GPU Split Mode",
+  "params.ollama.mainGpu.label": "Main GPU",
+  "params.ollama.lowVram.label": "Low VRAM Mode",
+  "params.ollama.f16kv.label": "FP16 KV Cache",
+  "params.ollama.kvCacheQuant.label": "KV Cache Quant",
+  "params.ollama.flashAttention.label": "Flash Attention",
+  "params.ollama.source.label": "Flags source",
   // Ollama runtime flag descriptions (R942)
   "params.ollama.numGpuLayers.desc": "Number of model layers on GPU. -1 = all layers, 0 = CPU only. Determines how much of the model is loaded into VRAM.",
   "params.ollama.contextLength.desc": "Context window size in tokens. Default 2048. Larger = longer dialogue history, but more VRAM/RAM.",

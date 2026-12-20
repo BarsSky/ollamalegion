@@ -1566,6 +1566,19 @@ window.I18N_RU = {
 
   // renderOllamaParams - section titles
   "renderers.section_runtime_flags": "⚙️ Runtime-флаги Ollama",
+  // Ollama runtime flag labels (R999)
+  "params.ollama.numGpuLayers.label": "Слои GPU (-ngl)",
+  "params.ollama.contextLength.label": "Контекст (-c)",
+  "params.ollama.numParallel.label": "Параллельные запросы (-np)",
+  "params.ollama.numThreads.label": "Потоки (-t)",
+  "params.ollama.batchSize.label": "Батч (-b)",
+  "params.ollama.gpuSplitMode.label": "Режим разделения GPU",
+  "params.ollama.mainGpu.label": "Основной GPU",
+  "params.ollama.lowVram.label": "Режим Low VRAM",
+  "params.ollama.f16kv.label": "FP16 KV Cache",
+  "params.ollama.kvCacheQuant.label": "Квантование KV",
+  "params.ollama.flashAttention.label": "Flash Attention",
+  "params.ollama.source.label": "Источник флагов",
   // Ollama runtime flag descriptions (R942)
   "params.ollama.numGpuLayers.desc": "Кол-во слоёв модели на GPU. -1 = все слои, 0 = только CPU. Определяет, какая часть модели загружается в VRAM.",
   "params.ollama.contextLength.desc": "Размер контекстного окна в токенах. По умолчанию 2048. Больше = длиннее история диалога, но больше VRAM/RAM.",

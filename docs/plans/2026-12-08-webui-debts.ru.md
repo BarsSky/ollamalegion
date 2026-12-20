@@ -179,7 +179,8 @@ by_model/events и отдельное копирование блоков). В R
 (`demo.autotune.*`, `demo.placement.*`), включая объяснения и историю.
 В R998 переведены подписи/подсказки карточки модели в `renderers.js`
 (`renderers.backend_status/no_info_yet/...`, feasible/GGUF max, client name,
-copy-id, runtime/family/format/params/quant). Остаются OLLAMA_PARAMS-подписи,
+copy-id, runtime/family/format/params/quant). В R999 OLLAMA_PARAMS (label и
+desc всех 12 runtime-флагов) переведены через `params.ollama.*`; остаются
 gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---

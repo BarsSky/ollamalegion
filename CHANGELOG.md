@@ -1,3 +1,19 @@
+## [Unreleased — R954: инъекция и исполнение UniMate-инструментов в чате, 2026-12-20]
+
+**СДЕЛАНО.**
+- UniMate-инструменты объявляются в `/v1/chat/completions`, `/api/chat` и
+  generic-пути `LB_ONE_INFERENCE` (`injectUnimateToolsOpenAI/Ollama`,
+  заголовок `X-Unimate-Tool`).
+- Общий цикл image+UniMate исполняет `list_animation_rigs` /
+  `generate_animation` / `get_animation_job`; на втором ходе все серверные
+  tools[] удаляются, клиентские инструменты сохраняются.
+- Клиентский инструмент с тем же именем отменяет инъекцию; `tool_choice=none`
+  уважается; добавлены тесты OpenAI-инъекции, Ollama-инъекции, OpenAI-цикла и
+  Ollama-dispatch, отсутствия утечки токена.
+- `LB_UNIMATE_TOOL_INJECT` (auto по умолчанию) описан в compose/.env/
+  feature-switches; docs/features/unimate и план обновлены.
+- Код варианта B готов; живой внешний live smoke остаётся следующим шагом.
+
 ## [Unreleased — R953: ядро UniMate-инструментов и общий VRAM-гейт, 2026-12-20]
 
 **СДЕЛАНО.**

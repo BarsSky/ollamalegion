@@ -138,39 +138,63 @@ func isOllamaChatSurfaceR493(path string) bool {
 //     (объявленный инструмент остаётся, заголовок X-Image-Tool честен);
 //   - (false, nil) — инструмент не объявлялся: тело не менялось.
 func (p *Proxy) genericImageToolLoopR493(w http.ResponseWriter, r *http.Request, backendID, model string, body []byte) (bool, []byte) {
-	injected, added, tgt, skip := p.chooseGenericImageToolR493(r.Context(), r.URL.Path, model, body)
+	surface := r.URL.Path
+	clientTools := countClientTools(body)
+	injected, added, tgt, skip := p.chooseGenericImageToolR493(r.Context(), surface, model, body)
 	if tgt == nil || len(added) == 0 {
 		if skip != "" && skip != oneInferenceSkipDisabledR493 {
-			logImageToolDecision(r.URL.Path, model, countClientTools(body), false, nil,
-				imageToolSkipReason(skip))
+			logImageToolDecision(surface, model, clientTools, false, nil, imageToolSkipReason(skip))
 		}
+	}
+	// R953: на generic-пути /api/chat объявляем и UniMate-инструменты.
+	var unimateTarget *unimateToolTarget
+	var unimateNames []string
+	if p != nil && oneInferenceEnabledR493() && isOllamaChatSurfaceR493(surface) {
+		if uinjected, utgt, unames, ureason, uerr := p.injectUnimateToolsOllama(r.Context(), injected, clientTools); uerr != nil {
+			logger.Get().Warnw("unimate tool inject failed", "error", uerr)
+		} else if utgt != nil {
+			injected = uinjected
+			unimateTarget = utgt
+			unimateNames = unames
+			logUnimateToolDecision(surface, model, clientTools, true, unames, "")
+		} else {
+			logUnimateToolDecision(surface, model, clientTools, false, nil, ureason)
+		}
+	}
+	if (tgt == nil || len(added) == 0) && unimateTarget == nil {
 		return false, nil
 	}
 	if p.llamaCppRouter == nil {
 		// Роутера нет (лёгкая сборка/тест): объявленный инструмент без исполнителя
 		// отвечал бы клиенту вызовом, который никто не выполнит, а заголовок
 		// X-Image-Tool врал бы. Откатываемся на исходное тело ДО объявления.
-		logger.Get().Warnw("R493-12q: image tool объявлен, но исполнителя нет — откат на исходное тело",
-			"path", r.URL.Path, "model", model)
+		logger.Get().Warnw("R493-12q: tool объявлен, но исполнителя нет — откат на исходное тело",
+			"path", surface, "model", model)
 		return false, nil
 	}
 	// Наблюдаемость: клиент и лог видят, что инструменты объявлены (то же, что на
 	// handler-пути). Ставится ПОСЛЕ проверки исполнителя: заголовок не должен
 	// обещать инструмент, которого в этом запросе не будет.
-	if w != nil {
+	if w != nil && tgt != nil && len(added) > 0 {
 		w.Header().Set("X-Image-Tool", strings.Join(added, ","))
 	}
-	logImageToolDecision(r.URL.Path, model, countClientTools(body), true, added, "")
+	if w != nil && unimateTarget != nil {
+		w.Header().Set("X-Unimate-Tool", strings.Join(unimateNames, ","))
+	}
+	if tgt != nil && len(added) > 0 {
+		logImageToolDecision(surface, model, clientTools, true, added, "")
+	}
 	if p.llamaCppRouter.runImageToolLoopOllama(w, r, imageToolLoopArgsOllama{
-		bodyBuf:    injected,
-		model:      model,
-		backendID:  backendID,
-		backendURL: p.backendHTTPAddrByID(backendID),
-		target:     tgt,
+		bodyBuf:       injected,
+		model:         model,
+		backendID:     backendID,
+		backendURL:    p.backendHTTPAddrByID(backendID),
+		target:        tgt,
+		unimateTarget: unimateTarget,
 	}) {
 		return true, nil
 	}
 	logger.Get().Warnw("R493-12q: цикл инструмента не справился с первым шагом — обычный путь",
-		"path", r.URL.Path, "model", model)
+		"path", surface, "model", model)
 	return false, injected
 }

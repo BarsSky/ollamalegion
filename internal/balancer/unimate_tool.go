@@ -23,6 +23,7 @@ import (
 
 	"ollama-loadbalancer/internal/unimate"
 	"ollama-loadbalancer/internal/unimatetool"
+	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -61,6 +62,66 @@ func unimateToolShouldInject(cfg unimateToolConfig, clientTools int) bool {
 		return true
 	}
 	return clientTools > 0
+}
+
+// injectUnimateToolsOpenAI — подготовить тело /v1/chat/completions с
+// UniMate-инструментами. Возвращает (тело, цель, имена, причина, ошибка);
+// при отказе тело остаётся исходным.
+func (p *Proxy) injectUnimateToolsOpenAI(ctx context.Context, body []byte, clientTools int) ([]byte, *unimateToolTarget, []string, string, error) {
+	tgt, reason := p.unimateToolDecision(ctx)
+	if tgt == nil {
+		return body, nil, nil, reason, nil
+	}
+	cfg := unimateToolSettings()
+	if !unimateToolShouldInject(cfg, clientTools) {
+		if cfg.InjectOff {
+			return body, nil, nil, "inject_mode_off", nil
+		}
+		return body, nil, nil, "auto_mode_client_sent_no_tools", nil
+	}
+	tools := unimateToolOpenAITools()
+	out, ok, err := injectImageTool(body, tools)
+	if err != nil {
+		return body, nil, nil, "inject_failed", err
+	}
+	if !ok {
+		return body, nil, nil, "client_owns_tool", nil
+	}
+	return out, tgt, imageToolNames(tools), "", nil
+}
+
+// injectUnimateToolsOllama — то же для /api/chat (инструменты клиента
+// сохраняются; при совпадении имени или tool_choice="none" не добавляем).
+func (p *Proxy) injectUnimateToolsOllama(ctx context.Context, body []byte, clientTools int) ([]byte, *unimateToolTarget, []string, string, error) {
+	tgt, reason := p.unimateToolDecision(ctx)
+	if tgt == nil {
+		return body, nil, nil, reason, nil
+	}
+	cfg := unimateToolSettings()
+	if !unimateToolShouldInject(cfg, clientTools) {
+		if cfg.InjectOff {
+			return body, nil, nil, "inject_mode_off", nil
+		}
+		return body, nil, nil, "auto_mode_client_sent_no_tools", nil
+	}
+	tools := unimateToolOpenAITools()
+	out, ok, added := injectImageToolsOllama(body, tools)
+	if !ok || len(added) == 0 {
+		return body, nil, nil, "client_owns_tool_or_choice_none", nil
+	}
+	return out, tgt, added, "", nil
+}
+
+func logUnimateToolDecision(path, model string, clientTools int, injected bool, names []string, reason string) {
+	if injected {
+		logger.Get().Infow("unimate tool injected", "path", path, "model", model,
+			"client_tools", clientTools, "tools", strings.Join(names, ","))
+		return
+	}
+	if reason != "" {
+		logger.Get().Debugw("unimate tool skipped", "path", path, "model", model,
+			"client_tools", clientTools, "reason", reason)
+	}
 }
 
 type unimateToolRig struct {

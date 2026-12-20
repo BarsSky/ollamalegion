@@ -53,6 +53,9 @@ type imageToolLoopArgs struct {
 	targetURL string
 	client    *http.Client
 	target    *imageToolTarget
+	// unimateTarget — необязательный второй исполнитель: UniMate-инструменты
+	// обслуживаются тем же циклом, что и image-пара.
+	unimateTarget *unimateToolTarget
 }
 
 // runImageToolLoop обрабатывает запрос с объявленным инструментом.
@@ -205,6 +208,17 @@ func ensureImageMarkdown(raw []byte, results []map[string]interface{}) []byte {
 // Ошибка становится содержимым tool-сообщения (модель обязана объяснить её
 // пользователю, а не молча упасть).
 func (lr *LlamaCppRouter) executeOneImageToolCall(r *http.Request, a imageToolLoopArgs, call imageToolCall) map[string]interface{} {
+	if isUnimateToolName(call.Name) {
+		res := lr.proxy.executeUnimateToolCall(r.Context(), a.unimateTarget, call)
+		if res == nil {
+			res = map[string]interface{}{"status": "error", "error": "unimate tool returned no result"}
+		}
+		res["tool_call_id"] = call.ID
+		return res
+	}
+	if a.target == nil {
+		return map[string]interface{}{"status": "error", "error": "image tool target unavailable"}
+	}
 	args, err := parseImageToolArgsFor(call.Arguments, call.isListCall())
 	if err != nil {
 		logger.Get().Warnw(i18n.T("balancer.image_tool_loop.bad_args"),
@@ -368,13 +382,13 @@ func buildFollowUpBody(body []byte, assistant map[string]interface{}, calls []im
 	}
 	doc["messages"] = messages
 
-	// Наши инструменты убираем (оба: generate_image и list_image_models),
-	// инструменты клиента оставляем. Иначе turn 2 снова получил бы каталог и мог
-	// бы вызывать его бесконечно.
+	// Наши инструменты убираем (image-пара и UniMate-тройка), инструменты
+	// клиента оставляем. Иначе turn 2 снова получил бы каталог/риги и мог бы
+	// вызывать их бесконечно.
 	if tools, ok := doc["tools"].([]interface{}); ok {
 		kept := make([]interface{}, 0, len(tools))
 		for _, t := range tools {
-			if isImageToolName(openAIToolName(t)) {
+			if isManagedToolName(openAIToolName(t)) {
 				continue
 			}
 			kept = append(kept, t)
@@ -428,7 +442,7 @@ func (lr *LlamaCppRouter) writeImageToolFallback(w http.ResponseWriter, model st
 			if sb.Len() > 0 {
 				sb.WriteString("\n\n")
 			}
-			sb.WriteString("Не удалось сгенерировать изображение: " + e)
+			sb.WriteString("Ошибка вызова инструмента: " + e)
 		}
 	}
 	content := sb.String()

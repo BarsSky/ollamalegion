@@ -95,6 +95,23 @@ Artifacts remain authenticated: external agents use
 `/v1/unimate/artifacts/{job}/{name}` with the same client token. Signed public
 artifact URLs are not implemented; this is an open decision.
 
+### 3.2 Model-facing balancer tools (variant B, R953–R954)
+
+The balancer declares and executes `list_animation_rigs`, `generate_animation`
+and `get_animation_job` in chat, on both `/v1/chat/completions` and `/api/chat`
+(including the generic path when `LB_ONE_INFERENCE` is enabled). Tools are added
+only when a healthy unimate backend has a ready engine/model and at least one
+preprocessed rig. `LB_UNIMATE_TOOL_INJECT=auto` (default) injects only for
+clients that sent `tools[]`; `always` injects for everyone; `off` disables the
+feature. If the client already declared a tool with the same name, the balancer
+backs off.
+
+`generate_animation` returns a `jobId` immediately (asynchronous job);
+`get_animation_job` reads status/progress/artifacts. The worker token stays in
+the balancer's request header and never reaches the tool result. Server tools
+are removed on the model's second turn so it cannot loop on the rig catalog.
+A live smoke against a real worker remains a separate next step.
+
 ## 4. Worker contract (`/api/unimate/*`)
 
 All endpoints except `/health` require `X-API-Token` (an empty token means dev mode).

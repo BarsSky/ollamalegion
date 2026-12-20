@@ -89,6 +89,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	// инструменты» требовал чтения исходников.
 	clientTools := countClientTools(bodyBuf)
 	var imageTool *imageToolTarget
+	var unimateTool *unimateToolTarget
 	if tgt, skip := lr.proxy.imageToolDecision(r.Context()); tgt != nil {
 		tools := imageToolOpenAITools(tgt)
 		// R141: в режиме auto объявляем только тем, кто прислал свои tools[].
@@ -111,6 +112,18 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		}
 	} else {
 		logImageToolDecision(r.URL.Path, model, clientTools, false, nil, imageToolSkipReason(skip))
+	}
+
+	// R953: UniMate-инструменты (вариант B) объявляются независимо от image-пары.
+	if injected, tgt, names, reason, injErr := lr.proxy.injectUnimateToolsOpenAI(r.Context(), bodyBuf, clientTools); injErr != nil {
+		logger.Get().Warnw("unimate tool inject failed", "error", injErr)
+	} else if tgt != nil {
+		bodyBuf = injected
+		unimateTool = tgt
+		w.Header().Set("X-Unimate-Tool", strings.Join(names, ","))
+		logUnimateToolDecision(r.URL.Path, model, clientTools, true, names, "")
+	} else {
+		logUnimateToolDecision(r.URL.Path, model, clientTools, false, nil, reason)
 	}
 
 	// R81: сначала группа репликации (строгий обход копий), затем — как раньше.
@@ -337,13 +350,14 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	// «вызов → генерация → финальный ответ» (image_tool_loop.go). Он возвращает
 	// true, если ответ клиенту уже записан; false — если не смог даже начать, и
 	// тогда работает обычный путь ниже.
-	if imageTool != nil {
+	if imageTool != nil || unimateTool != nil {
 		if lr.runImageToolLoop(w, r, imageToolLoopArgs{
-			bodyBuf:   bodyBuf,
-			model:     model,
-			backendID: backendID,
-			targetURL: targetURL,
-			target:    imageTool,
+			bodyBuf:       bodyBuf,
+			model:         model,
+			backendID:     backendID,
+			targetURL:     targetURL,
+			target:        imageTool,
+			unimateTarget: unimateTool,
 		}) {
 			return
 		}
@@ -938,6 +952,7 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 	// свои), а tool_choice="none" уважается — см. injectImageToolsOllama.
 	clientTools := countClientTools(bodyBuf)
 	var imageToolOllama *imageToolTarget
+	var unimateToolOllama *unimateToolTarget
 	if tgt, skip := lr.proxy.imageToolDecision(r.Context()); tgt != nil {
 		// R141: в режиме auto объявляем только тем, кто прислал свои tools[].
 		if !imageToolShouldInject(lr.proxy.imageToolSettings(), clientTools) {
@@ -954,6 +969,18 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		logImageToolDecision(r.URL.Path, model, clientTools, false, nil, imageToolSkipReason(skip))
+	}
+
+	// R953: UniMate-инструменты (вариант B) объявляются независимо от image-пары.
+	if injected, tgt, names, reason, injErr := lr.proxy.injectUnimateToolsOllama(r.Context(), bodyBuf, clientTools); injErr != nil {
+		logger.Get().Warnw("unimate tool inject failed", "error", injErr)
+	} else if tgt != nil {
+		bodyBuf = injected
+		unimateToolOllama = tgt
+		w.Header().Set("X-Unimate-Tool", strings.Join(names, ","))
+		logUnimateToolDecision(r.URL.Path, model, clientTools, true, names, "")
+	} else {
+		logUnimateToolDecision(r.URL.Path, model, clientTools, false, nil, reason)
 	}
 
 	// R81: сначала группа репликации (строгий обход копий), затем — как раньше.
@@ -1096,13 +1123,14 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 	// финальный ответ». Он сам решает, нужен ли второй turn, и возвращает false
 	// только если ПЕРВЫЙ шаг не удался (клиенту ещё ничего не отправлено) —
 	// тогда запрос идёт обычным путём.
-	if imageToolOllama != nil {
+	if imageToolOllama != nil || unimateToolOllama != nil {
 		if lr.runImageToolLoopOllama(w, r, imageToolLoopArgsOllama{
-			bodyBuf:    bodyBuf,
-			model:      model,
-			backendID:  backendID,
-			backendURL: lr.proxy.backendHTTPAddrByID(backendID),
-			target:     imageToolOllama,
+			bodyBuf:       bodyBuf,
+			model:         model,
+			backendID:     backendID,
+			backendURL:    lr.proxy.backendHTTPAddrByID(backendID),
+			target:        imageToolOllama,
+			unimateTarget: unimateToolOllama,
 		}) {
 			return
 		}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/internal/imagetool"
+	"ollama-loadbalancer/internal/unimatetool"
 	"ollama-loadbalancer/pkg/redact"
 	"ollama-loadbalancer/pkg/strutil"
 	"strconv"
@@ -24,8 +25,13 @@ type imageToolCall struct {
 	Arguments string
 }
 
-// isListCall — вызов каталога (list_image_models), а не генерации.
-func (c imageToolCall) isListCall() bool { return c.Name == imagetool.ListName }
+// isListCall — «дешёвый» вызов без генерации: каталог image-моделей,
+// список ригов UniMate или чтение задания. Он не расходует бюджет генераций.
+func (c imageToolCall) isListCall() bool {
+	return c.Name == imagetool.ListName ||
+		c.Name == unimatetool.NameList ||
+		c.Name == unimatetool.NameJob
+}
 
 // extractImageToolCalls — вызовы наших инструментов в ответе модели (R85:
 // generate_image И list_image_models).
@@ -46,7 +52,7 @@ func extractImageToolCalls(message map[string]interface{}) []imageToolCall {
 				continue
 			}
 			name, _ := fn["name"].(string)
-			if !isImageToolName(name) {
+			if !isManagedToolName(name) {
 				continue
 			}
 			args := stringifyToolArguments(fn["arguments"])
@@ -68,7 +74,7 @@ func extractImageToolCalls(message map[string]interface{}) []imageToolCall {
 						continue
 					}
 					name, _ := fn["name"].(string)
-					if !isImageToolName(name) {
+					if !isManagedToolName(name) {
 						continue
 					}
 					id, _ := entry["id"].(string)
@@ -84,9 +90,26 @@ func extractImageToolCalls(message map[string]interface{}) []imageToolCall {
 	return calls
 }
 
-// isImageToolName — имя принадлежит нашей паре инструментов.
+// isImageToolName — имя принадлежит image-инструментам. Для инъекции важно
+// отличать их от UniMate: клиентский UniMate-инструмент не должен блокировать
+// объявление generate_image.
 func isImageToolName(name string) bool {
 	return name == imagetool.Name || name == imagetool.ListName
+}
+
+// isUnimateToolName — имя одного из трёх UniMate-инструментов.
+func isUnimateToolName(name string) bool {
+	return name == unimatetool.NameList || name == unimatetool.NameGenerate || name == unimatetool.NameJob
+}
+
+// isManagedToolName — любой серверный инструмент, который исполняет балансер:
+// image-пара и три UniMate-инструмента. Используется разбором вызовов и
+// удалением наших tools[] перед финальным ходом модели.
+func isManagedToolName(name string) bool {
+	if isImageToolName(name) {
+		return true
+	}
+	return name == unimatetool.NameList || name == unimatetool.NameGenerate || name == unimatetool.NameJob
 }
 
 // imageToolArgs — аргументы вызова в терминах движка.

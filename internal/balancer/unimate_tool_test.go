@@ -190,6 +190,153 @@ func TestUnimateToolDecision_NoBackend(t *testing.T) {
 	}
 }
 
+func TestUnimateToolInjection(t *testing.T) {
+	token := "worker-secret-token"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/unimate/capabilities":
+			_, _ = io.WriteString(w, `{"limits":{"maxPromptChars":300,"maxRepetitions":4},"engines":[{"status":"ready","models":[{"id":"m1","install":{"ready":true}}]}]}`)
+		case "/api/unimate/assets":
+			_, _ = io.WriteString(w, `{"assets":[{"id":"rig-1","name":"Eagle","status":"preprocessed","joints":51}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	t.Setenv("LB_UNIMATE_TOOL_INJECT", "auto")
+	p := unimateToolTestProxy(t, server.URL, token, 102)
+
+	base := []byte(`{"model":"m","messages":[{"role":"user","content":"animate"}],"tools":[{"type":"function","function":{"name":"web_search"}}]}`)
+	out, tgt, names, reason, err := p.injectUnimateToolsOpenAI(context.Background(), base, 1)
+	if err != nil || tgt == nil || reason != "" {
+		t.Fatalf("inject OpenAI: tgt=%v reason=%q err=%v", tgt, reason, err)
+	}
+	if len(names) != 3 {
+		t.Fatalf("names=%v", names)
+	}
+	var openaiDoc map[string]interface{}
+	if err := json.Unmarshal(out, &openaiDoc); err != nil {
+		t.Fatal(err)
+	}
+	tools, _ := openaiDoc["tools"].([]interface{})
+	if len(tools) != 4 {
+		t.Fatalf("tools=%d, want 4 (client + 3 unimate): %s", len(tools), out)
+	}
+	if strings.Contains(string(out), token) {
+		t.Fatal("токен воркера попал в тело чата")
+	}
+	if out, tgt, _, _, _ := p.injectUnimateToolsOpenAI(context.Background(),
+		[]byte(`{"model":"m","messages":[],"tools":[],"tool_choice":"none"}`), 1); tgt != nil || string(out) != `{"model":"m","messages":[],"tools":[],"tool_choice":"none"}` {
+		t.Fatalf("tool_choice=none должен оставлять тело прежним: tgt=%v body=%s", tgt, out)
+	}
+	if _, tgt, _, _, _ := p.injectUnimateToolsOpenAI(context.Background(),
+		[]byte(`{"model":"m","messages":[],"tools":[{"type":"function","function":{"name":"generate_animation"}}]}`), 1); tgt != nil {
+		t.Fatal("клиентский generate_animation должен отменять UniMate-инъекцию")
+	}
+
+	ollamaBase := []byte(`{"model":"m","messages":[],"tools":[{"type":"function","function":{"name":"web_search"}}]}`)
+	oout, otgt, onames, oreason, oerr := p.injectUnimateToolsOllama(context.Background(), ollamaBase, 1)
+	if oerr != nil || otgt == nil || oreason != "" || len(onames) != 3 {
+		t.Fatalf("inject Ollama: tgt=%v names=%v reason=%q err=%v", otgt, onames, oreason, oerr)
+	}
+	var ollamaDoc map[string]interface{}
+	if err := json.Unmarshal(oout, &ollamaDoc); err != nil {
+		t.Fatal(err)
+	}
+	otools, _ := ollamaDoc["tools"].([]interface{})
+	if len(otools) != 4 {
+		t.Fatalf("Ollama tools=%d, want 4: %s", len(otools), oout)
+	}
+	if _, tgt, _, _, _ := p.injectUnimateToolsOllama(context.Background(),
+		[]byte(`{"model":"m","messages":[],"tools":[{"type":"function","function":{"name":"list_animation_rigs"}}]}`), 1); tgt != nil {
+		t.Fatal("клиентский list_animation_rigs должен отменять UniMate-инъекцию")
+	}
+	router := NewLlamaCppRouter(p)
+	req := httptest.NewRequest(http.MethodPost, "/api/chat", nil)
+	res := router.executeOneImageToolCallOllama(req, imageToolLoopArgsOllama{unimateTarget: otgt},
+		imageToolCall{Name: unimatetool.NameList, Arguments: ""})
+	if res["status"] != "ok" || res["total"] != 1 {
+		t.Fatalf("Ollama-dispatch list: %v", res)
+	}
+	t.Setenv("LB_UNIMATE_TOOL_INJECT", "off")
+	if _, tgt, _, _, _ := p.injectUnimateToolsOpenAI(context.Background(), base, 1); tgt != nil {
+		t.Fatal("off не должен объявлять UniMate-инструменты")
+	}
+}
+
+func TestRunImageToolLoop_UnimateCallAndFollowUp(t *testing.T) {
+	t.Setenv("LB_UNIMATE_TOOL_INJECT", "auto")
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/unimate/capabilities":
+			_, _ = io.WriteString(w, `{"limits":{"maxPromptChars":300,"maxRepetitions":4},"engines":[{"status":"ready","models":[{"id":"m1","install":{"ready":true}}]}]}`)
+		case r.URL.Path == "/api/unimate/assets":
+			_, _ = io.WriteString(w, `{"assets":[{"id":"rig-1","name":"Eagle","status":"preprocessed"}]}`)
+		case r.URL.Path == "/api/unimate/jobs":
+			_, _ = io.WriteString(w, `{"id":"job-9","status":"queued"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer worker.Close()
+	p := unimateToolTestProxy(t, worker.URL, "unimate-token", 103)
+	target, reason := p.unimateToolDecision(context.Background())
+	if target == nil || reason != "" {
+		t.Fatalf("target=%v reason=%q", target, reason)
+	}
+
+	var calls int
+	var bodies []map[string]interface{}
+	modelSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var doc map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&doc)
+		calls++
+		bodies = append(bodies, doc)
+		w.Header().Set("Content-Type", "application/json")
+		if calls == 1 {
+			_, _ = io.WriteString(w, `{"id":"c1","model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"","tool_calls":[{"id":"call_u1","type":"function","function":{"name":"generate_animation","arguments":"{\"assetId\":\"rig-1\",\"prompt\":\"An object walks forward.\"}"}}]},"finish_reason":"tool_calls"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"c2","model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"Job submitted."},"finish_reason":"stop"}]}`)
+	}))
+	defer modelSrv.Close()
+
+	router := NewLlamaCppRouter(p)
+	rawTools, _ := json.Marshal(unimateToolOpenAITools())
+	body := []byte(`{"model":"m","messages":[{"role":"user","content":"animate an eagle"}],"tools":` + string(rawTools) + `,"stream":false}`)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(string(body)))
+	req.Host = "balancer.test:18079"
+	handled := router.runImageToolLoop(rec, req, imageToolLoopArgs{
+		bodyBuf: body, model: "m", backendID: "llm-1", targetURL: modelSrv.URL,
+		target: nil, unimateTarget: target,
+	})
+	if !handled {
+		t.Fatal("цикл не обработал unimate-вызов")
+	}
+	if rec.Code != http.StatusOK || calls != 2 {
+		t.Fatalf("status=%d calls=%d body=%s", rec.Code, calls, rec.Body.String())
+	}
+	secondTools, _ := bodies[1]["tools"].([]interface{})
+	if len(secondTools) != 0 {
+		t.Fatalf("на втором ходе UniMate-инструменты должны быть убраны: %v", secondTools)
+	}
+	msgs, _ := bodies[1]["messages"].([]interface{})
+	if len(msgs) != 3 {
+		t.Fatalf("messages=%d: %+v", len(msgs), msgs)
+	}
+	toolMsg, _ := msgs[2].(map[string]interface{})
+	content, _ := toolMsg["content"].(string)
+	if !strings.Contains(content, "job-9") || !strings.Contains(content, `"status":"ok"`) {
+		t.Fatalf("tool result=%s", content)
+	}
+	if strings.Contains(content, "unimate-token") {
+		t.Fatal("токен воркера попал в tool-результат")
+	}
+}
+
 func TestUnimateToolShouldInject(t *testing.T) {
 	if !unimateToolShouldInject(unimateToolConfig{InjectAuto: true}, 1) {
 		t.Fatal("auto с tools[] должен объявлять инструменты")

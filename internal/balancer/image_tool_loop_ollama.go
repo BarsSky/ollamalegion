@@ -54,6 +54,8 @@ type imageToolLoopArgsOllama struct {
 	backendURL string
 	client     *http.Client
 	target     *imageToolTarget
+	// unimateTarget — необязательный второй исполнитель UniMate-инструментов.
+	unimateTarget *unimateToolTarget
 }
 
 // injectImageToolOllama — объявить наши инструменты в теле /api/chat и вернуть
@@ -171,6 +173,17 @@ func (lr *LlamaCppRouter) runImageToolLoopOllama(w http.ResponseWriter, r *http.
 
 // executeOneImageToolCallOllama — исполнение одного вызова (генерация или каталог).
 func (lr *LlamaCppRouter) executeOneImageToolCallOllama(r *http.Request, a imageToolLoopArgsOllama, call imageToolCall) map[string]interface{} {
+	if isUnimateToolName(call.Name) {
+		res := lr.proxy.executeUnimateToolCall(r.Context(), a.unimateTarget, call)
+		if res == nil {
+			res = map[string]interface{}{"status": "error", "error": "unimate tool returned no result"}
+		}
+		res["tool_call_id"] = call.ID
+		return res
+	}
+	if a.target == nil {
+		return map[string]interface{}{"status": "error", "error": "image tool target unavailable"}
+	}
 	args, err := parseImageToolArgsFor(call.Arguments, call.isListCall())
 	if err != nil {
 		logger.Get().Warnw(i18n.T("balancer.image_tool_loop_ollama.bad_args"),
@@ -386,7 +399,7 @@ func buildOllamaFollowUpBody(body []byte, assistant map[string]interface{}, call
 	if tools, ok := doc["tools"].([]interface{}); ok {
 		kept := make([]interface{}, 0, len(tools))
 		for _, t := range tools {
-			if isImageToolName(openAIToolName(t)) {
+			if isManagedToolName(openAIToolName(t)) {
 				continue
 			}
 			kept = append(kept, t)
@@ -545,7 +558,7 @@ func (lr *LlamaCppRouter) writeOllamaToolFallback(w http.ResponseWriter, a image
 			if sb.Len() > 0 {
 				sb.WriteString("\n\n")
 			}
-			sb.WriteString("Не удалось сгенерировать изображение: " + e)
+			sb.WriteString("Ошибка вызова инструмента: " + e)
 		}
 	}
 	payload := map[string]interface{}{

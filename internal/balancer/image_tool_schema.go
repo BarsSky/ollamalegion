@@ -185,11 +185,11 @@ func injectImageToolsOllama(body []byte, tools []map[string]interface{}) ([]byte
 	}
 
 	existing, _ := doc["tools"].([]interface{})
-	for _, t := range existing {
-		if isImageToolName(openAIToolName(t)) {
-			// Клиент объявил инструмент с нашим именем — исполняет он, не мы.
-			return body, false, nil
-		}
+	if clientOwnsImageTool(existing, tools) {
+		// Клиент объявил инструмент с тем же именем из НАШЕГО набора —
+		// исполняет он, не мы. Проверяем именно переданные tools, чтобы
+		// image-инъекция и UniMate-инъекция не блокировали друг друга.
+		return body, false, nil
 	}
 
 	added := make([]string, 0, len(tools))

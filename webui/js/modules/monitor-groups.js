@@ -348,7 +348,7 @@
             // План нужен только ради чисел трафика: у /placement их нет.
             request('POST', '/api/v1/placement/plan', { lang: state.lang }).catch(function () { return null; })
         ]).then(function (out) {
-            state.groups = (out[0] && out[0].groups) || [];
+            state.groups = groupsFromPayload(out[0]);
             state.trafficByModel = indexTraffic(out[1]);
             state.loading = false;
             render();
@@ -359,6 +359,25 @@
             render();
             throw err;
         });
+    }
+
+    // groupsFromPayload — R1027: к настроенным группам добавляем производные
+    // RPC-группы main+donor (derivedGroups) для наблюдения на мониторе. Они
+    // read-only и с тем же id не дублируются; на старом балансере поле
+    // отсутствует — поведение не меняется.
+    function groupsFromPayload(pl) {
+        var configured = (pl && Array.isArray(pl.groups)) ? pl.groups.slice() : [];
+        var derived = (pl && Array.isArray(pl.derivedGroups)) ? pl.derivedGroups : [];
+        if (!derived.length) return configured;
+        var seen = {};
+        configured.forEach(function (g) { if (g && g.id) seen[g.id] = true; });
+        derived.forEach(function (g) {
+            if (g && g.id && !seen[g.id]) {
+                seen[g.id] = true;
+                configured.push(g);
+            }
+        });
+        return configured;
     }
 
     function mount(rootId) {
@@ -375,7 +394,7 @@
     // объекта. Трафик (он есть только в /plan) подтягивается ОДИН раз — на первом
     // показе раздела «Монитор» (R687), а не при загрузке страницы.
     function renderFromPlacement(pl) {
-        state.groups = (pl && pl.groups) || [];
+        state.groups = groupsFromPayload(pl);
         state.errorKey = '';
         return render();
     }

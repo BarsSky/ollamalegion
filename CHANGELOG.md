@@ -1,3 +1,11 @@
+## [Unreleased — R1027: derivedGroups в мониторе WebUI, 2026-12-20]
+
+**СДЕЛАНО.**
+- Карточка логических бэкендов на мониторе WebUI объединяет `groups` и
+  `derivedGroups` из `/api/v1/placement` (без дублей по id); на старом
+  балансере поле отсутствует — поведение прежнее.
+- Добавлена проверка в `monitor-groups-dom.test.js`.
+
 ## [Unreleased — R1026: release-интеграция studio2dworker, 2026-12-20]
 
 **СДЕЛАНО.**

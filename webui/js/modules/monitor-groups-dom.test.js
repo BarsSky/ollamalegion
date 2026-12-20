@@ -206,6 +206,20 @@ const placementPayload = {
             'пустая карточка должна объяснять, что делать');
     });
 
+    check('R1027: производные RPC-группы (derivedGroups) попадают в карточку', function () {
+        MG.reset();
+        const derived = Object.assign({}, placementPayload.groups[0], {
+            id: 'rpc-r92-master', model: '*', strategy: 'layer'
+        });
+        MG.renderFromPlacement({
+            groups: [placementPayload.groups[0]],
+            derivedGroups: [derived]
+        });
+        assert.strictEqual(MG.state.groups.length, 2, 'настроенная + производная группа');
+        assert.ok(panel.innerHTML.indexOf('rpc-r92-master') >= 0,
+            'производная группа должна быть видна на мониторе');
+    });
+
     await checkAsync('refresh(): GET состояния + POST плана', async function () {
         routes = {
             'GET /api/v1/placement': { status: 200, body: placementPayload },

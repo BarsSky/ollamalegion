@@ -667,7 +667,7 @@
             let predClass, predText;
 
             if (secondsToCrit > 0) {
-                predText = `${Math.round(secondsToCrit)}с`;
+                predText = Math.round(secondsToCrit) + _t('renderers.seconds');
                 const isWarning = secondsToCrit < PRED_THRESHOLD;
                 if (prev) {
                     if (prev.class === 'warning' && secondsToCrit < PRED_THRESHOLD + PRED_HYSTERESIS) {

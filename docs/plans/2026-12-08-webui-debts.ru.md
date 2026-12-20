@@ -184,8 +184,10 @@ desc всех 12 runtime-флагов) переведены через `params.o
 переведены строки GGUF-списка бэкендов (VRAM/донор) и инвентаря
 (`gguf.backend_vram_*`, `gguf.donor_*`, `gguf.inventory_found/removed/added`).
 В R1002 переведены карточка донора в GGUF-деталях и подпись split-режима
-(`gguf.split_layer_label`, `gguf.donor_free_for_master/used_of_total/holds_models/layout_title`);
-остаются gguf-detail/renderer-модули и строки других модулей WebUI.
+(`gguf.split_layer_label`, `gguf.donor_free_for_master/used_of_total/holds_models/layout_title`).
+В R1005 единица времени прогноза в `renderers-cluster.js` переведена через
+`renderers.seconds`; остаются gguf-detail/renderer-модули и строки других
+модулей WebUI.
 
 ---
 

@@ -1,3 +1,11 @@
+## [Unreleased — R1005: i18n единицы прогноза кластера, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `renderers-cluster.js` время до критического состояния использует
+  `_t('renderers.seconds')` вместо сырой «с».
+- Добавлен тест `renderers-cluster-i18n-r1005.test.js` (2 проверки). Полный
+  `go test -tags llama_stub ./internal/api` также зелёный (97 с).
+
 ## [Unreleased — R1004: тест снимка audio2, 2026-12-20]
 
 **СДЕЛАНО.**

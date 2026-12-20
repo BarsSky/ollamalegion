@@ -112,6 +112,8 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// (см. openai_reasoning_override.go). Балансер приводит сюда всех агентских
 	// клиентов, поэтому это основной путь, а не редкий.
 	promptOpts := openAIChatPromptOptionsR778(&req)
+	// R1049: строгий помощник (заголовок от балансера), только при tools[].
+	promptOpts.StrictAssistant = len(promptOpts.Tools) > 0 && strictAssistantRequestedR1049(r)
 	if override, source := openAIReasoningOverrideR778(&req); override != nil {
 		logger.Get().Debugw("openai reasoning override (R778)",
 			"model", actualModel, "enabled", *override, "source", source)

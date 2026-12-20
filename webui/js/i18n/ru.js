@@ -1,4 +1,4 @@
-// OllamaLegion i18n - Russian translations
+﻿// OllamaLegion i18n - Russian translations
 window.I18N_RU = {
   // Advanced llama.cpp parameters (R941)
   "advanced.opt.not_set_default": "— не задано (дефолт llama.cpp) —",
@@ -4096,6 +4096,26 @@ window.I18N_RU = {
   "potential.level.b": "B - средний",
   "potential.level.c": "C - базовый",
   "potential.level.d": "D - минимальный",
+
+  // R1049: строгий режим помощника (assistant-policy.js)
+  "assistant.title": "Строгий режим помощника",
+  "assistant.hint": "Помогает слабым стендам с агентскими инструментами: предпочитает файловые инструменты вместо длинных shell-команд. Доступные инструменты определяются по каждому запросу.",
+  "assistant.recommended": "рекомендуется",
+  "assistant.optional": "не обязательно",
+  "assistant.insufficient": "нет данных",
+  "assistant.mode_off": "выключен",
+  "assistant.mode_strict": "строгий включён",
+  "assistant.enable": "Включить строгий режим",
+  "assistant.disable": "Выключить",
+  "assistant.updated": "обновлено: {at}",
+  "assistant.empty": "Нет бэкендов с данными помощника.",
+  "assistant.tool_requests": "tool-запросов: {count}",
+  "assistant.large_tool_calls": "крупных вызовов: {count}",
+  "assistant.reason_low_potential": "узел уровня C/D по оценке потенциала",
+  "assistant.reason_tool_workload": "есть агентские tool-запросы",
+  "assistant.reason_large_tool_calls": "крупные аргументы tool-вызовов",
+  "assistant.reason_potential_unknown": "оценка потенциала недостаточно полна",
+  "assistant.reason_no_tool_traffic": "tool-нагрузки пока нет",
 
   // R914: оптимизатор контекста (context-optimizer.js)
   "settings.section.context_optimizer": "Оптимизатор контекста",

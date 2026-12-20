@@ -260,6 +260,10 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			if metrics.Potential != nil {
 				backendData["potential"] = metrics.Potential
 			}
+			// R1049: строгий помощник — политика, рекомендация и tool-нагрузка.
+			if metrics.Assistant != nil {
+				backendData["assistant"] = metrics.Assistant
+			}
 			// Phase 2 (2026-07-06): fallback для llama_cpp бэкендов. Без NVML в
 			// agent metrics.GPU пуст (MemoryTotal=0, MemoryUsed=0).
 			//

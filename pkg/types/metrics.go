@@ -56,6 +56,9 @@ type BackendMetrics struct {
 	// (например, сырой push агента), — WebUI обязан переживать отсутствие.
 	Potential *BackendPotential `json:"potential,omitempty"`
 
+	// R1049: strict-assistant policy, recommendation and tool telemetry.
+	Assistant *AssistantInfo `json:"assistant,omitempty"`
+
 	// GPU метрики
 	GPU GPUMetrics `json:"gpu"`
 

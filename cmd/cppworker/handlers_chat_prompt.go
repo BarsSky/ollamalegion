@@ -364,6 +364,17 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 			"file_body_answer", fileBodyAnswerHintR457(msgs) != "")
 	}
 
+	// R1049: строгий режим помощника. Текст политики собирается под фактический
+	// opts.Tools и не называет инструмент, которого нет у клиента.
+	if updatedSystem, policy := injectStrictAssistantPolicyR1049(system, opts.Tools, opts.StrictAssistant); policy != "" {
+		system = updatedSystem
+		msgs = upsertSystemMessage(msgs, system)
+		if logger.Get() != nil {
+			logger.Get().Infow("R1049: политика строгого помощника добавлена в system",
+				"model", modelName, "policy_len", len(policy), "tools", len(opts.Tools))
+		}
+	}
+
 	// R832 (2026-12-03): ХОД-«ПУСТОЕ ПРОДОЛЖЕНИЕ» — УПРЕЖДАЮЩАЯ ПОДСКАЗКА.
 	//
 	// ЖИВОЙ ДЕФЕКТ (Cline → Qwen3.8-9B, без размышлений): после успешного

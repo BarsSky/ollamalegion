@@ -1,3 +1,44 @@
+## [Unreleased — R1049: строгий режим помощника на бэкенд (capability-aware), 2026-12-20]
+
+**ЧТО СДЕЛАНО.**
+- `pkg/types/assistant.go`, `pkg/types/backend.go`, `pkg/types/metrics.go`: поля
+  `assistantPolicy`, `assistantPolicyAt`, `assistantPolicyBy`, а также
+  `BackendMetrics.assistant` с политикой, рекомендацией и tool-телеметрией.
+- `internal/runtimeoverrides/backend_assistant_policy.go`: sidecar
+  `runtime-overrides/assistant-policy.json` (переживает heartbeat и
+  перерегистрацию агента), по образцу ролей/disabled.
+- `internal/api/handlers_backend_assistant.go`: `GET/PUT/POST
+  /api/v1/backends/{id}/assistant-policy`; фоновый reapply каждые 15 с, как у
+  ролей; `POST` с `{mode:"off"|"strict"}`.
+- `internal/balancer/assistant_policy.go`, `parse_request_body.go`,
+  `llamacpp_transport*.go`: учёт tool-запросов/крупных аргументов (окно 24 ч) и
+  рекомендация на основе R908-потенциала + фактической tool-нагрузки. Слабый
+  узел C/D (или score < 40) + есть tool-запросы → `recommended=true`;
+  рекомендация только показывается, режим оператор включает сам.
+- `cmd/cppworker/assistant_policy.go`: capability-aware компилятор политики.
+  Инструкция строится под фактический `tools[]`: Cline `editor`, `apply_patch`,
+  `write_file`, `bash`/`run_commands` и т.д.; при наличии файлового инструмента
+  shell запрещён для записи содержимого, при только shell — осторожный
+  shell-режим, при отсутствии инструментов изменения файлов — no-op. Имя
+  несуществующего инструмента никогда не упоминается.
+- `cmd/cppworker/handlers_chat*.go`, `chat_request_options.go`: заголовок
+  `X-OllamaLegion-Assistant-Policy: strict` (его ставит только балансер по
+  политике бэкенда) добавляет политику в system до рендера tools[]; внешний
+  заголовок снимается в `Proxy.serveHTTP`.
+- WebUI: карточка «Строгий режим помощника» на странице «Бэкенды» с
+  рекомендацией, причинами, телеметрией и ручным тумблером
+  (`webui/js/modules/assistant-policy.js`, `webui/css/assistant-policy.css`);
+  i18n ru/en.
+
+**ГРАНИЦЫ.** R1049 не включает режим автоматически, не считает похожие, но
+разные попытки модели повтором и не блокирует вызовы — он только даёт
+capability-aware инструкцию и видимую рекомендацию. R776/R898 остаются
+точными предохранителями.
+
+**ТЕСТЫ.** Новые проверки R1049 в `internal/balancer`,
+`internal/runtimeoverrides`, `cmd/cppworker`, WebUI; полные Go-тесты
+`internal/api`/`internal/balancer` — см. лог раскатки.
+
 ## [Unreleased — R1048: streaming tool-call — полный raw-fallback при обрезанном PEG-аргументе, 2026-12-20]
 
 **ПРИЧИНА.** Живой Cline-запрос 21:11 MSK: модель Qwen3.8-9B выдала

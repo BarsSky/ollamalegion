@@ -383,6 +383,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		// known=false — это «нечего оценивать», а не «ноль».
 		potential := backendpotential.Evaluate(metrics)
 		metrics.Potential = &potential
+		// R1049: политика/рекомендация строгого помощника (железо + tool-нагрузка).
+		metrics.Assistant = p.assistantInfoForR1049(&backendConfig, &potential)
 
 		state.Backends = append(state.Backends, metrics)
 	}

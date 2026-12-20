@@ -1,0 +1,38 @@
+/* R1049: per-backend strict assistant policy card. */
+.ap-row {
+  border: 1px solid var(--border-color, #2d3748);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0 0 8px;
+}
+.ap-row:last-child { margin-bottom: 0; }
+.ap-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.ap-level,
+.ap-mode {
+  font-size: var(--font-size-xs, 12px);
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color, #2d3748);
+}
+.ap-level-rec { color: var(--warning-color, #f6ad55); border-color: currentColor; }
+.ap-level-ok { color: var(--success-color, #68d391); }
+.ap-mode-on { color: var(--success-color, #68d391); border-color: currentColor; }
+.ap-meta,
+.ap-reasons {
+  margin-top: 5px;
+  color: var(--text-muted, #a0aec0);
+  font-size: var(--font-size-xs, 12px);
+}
+.ap-meta { display: flex; flex-wrap: wrap; gap: 12px; }
+.ap-actions { margin-top: 8px; }
+.ap-error {
+  color: var(--error-color, #fc8181);
+  padding: 6px 0;
+  font-size: var(--font-size-xs, 12px);
+}
+.ap-empty { color: var(--text-muted, #a0aec0); font-size: var(--font-size-xs, 12px); }

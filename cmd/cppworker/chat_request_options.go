@@ -45,6 +45,10 @@ type chatPromptOptions struct {
 	// R889: трасса этого хода. nil у внутренних вызовов (buildChatPromptNoThinking
 	// и тесты), поэтому все записи в неё обязаны быть nil-safe.
 	Trace *TurnTraceR889
+
+	// R1049: строгий режим помощника включён для этого бэкенда (заголовок от
+	// балансера). Политика компилируется под фактический opts.Tools.
+	StrictAssistant bool
 }
 
 // upsertSystemMessage — R66b: записывает итоговый system-промпт (с JSON/

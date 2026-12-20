@@ -1,4 +1,4 @@
-// OllamaLegion i18n - English translations
+﻿// OllamaLegion i18n - English translations
 window.I18N_EN = {
   // Advanced llama.cpp parameters (R941)
   "advanced.opt.not_set_default": "— not set (llama.cpp default) —",
@@ -4037,6 +4037,26 @@ window.I18N_EN = {
   "potential.level.b": "B - medium",
   "potential.level.c": "C - basic",
   "potential.level.d": "D - minimal",
+
+  // R1049: strict assistant mode (assistant-policy.js)
+  "assistant.title": "Strict assistant mode",
+  "assistant.hint": "Helps weak stands with agent tools: prefers file tools over long shell commands. Available tools are detected per request.",
+  "assistant.recommended": "recommended",
+  "assistant.optional": "optional",
+  "assistant.insufficient": "no data",
+  "assistant.mode_off": "off",
+  "assistant.mode_strict": "strict on",
+  "assistant.enable": "Enable strict mode",
+  "assistant.disable": "Disable",
+  "assistant.updated": "updated: {at}",
+  "assistant.empty": "No backends with assistant data.",
+  "assistant.tool_requests": "tool requests: {count}",
+  "assistant.large_tool_calls": "large calls: {count}",
+  "assistant.reason_low_potential": "node level C/D by potential score",
+  "assistant.reason_tool_workload": "agent tool requests observed",
+  "assistant.reason_large_tool_calls": "large tool-call arguments",
+  "assistant.reason_potential_unknown": "potential estimate is incomplete",
+  "assistant.reason_no_tool_traffic": "no tool traffic yet",
 
   // R914: context optimizer (context-optimizer.js)
   "settings.section.context_optimizer": "Context optimizer",

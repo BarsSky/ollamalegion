@@ -174,6 +174,12 @@ func (p *Proxy) proxyRequest(w http.ResponseWriter, r *http.Request, backendID s
 	}
 
 	p.recordRequest(backendID)
+	// R1049: tool-нагрузка + пер-бэкендное право на строгий режим.
+	// Для llama.cpp это делает транспорт (router-путь не всегда проходит здесь);
+	// для остальных типов — generic-путь.
+	if !p.isLlamaCppBackend(state.Backend) {
+		p.prepareAssistantPolicyR1049(r, backendID, nil)
+	}
 	startTime := time.Now()
 
 	// R487: с этого места заявка выполняется на конкретном бэкенде — фиксируем

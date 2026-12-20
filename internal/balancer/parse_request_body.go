@@ -37,6 +37,10 @@ type parsedRequest struct {
 	// окном — живой случай: num_ctx=8192 ушёл на копию с 4096 на слот, +33 с и
 	// reload). Тело уже разобрано здесь, поэтому дополнительного чтения нет.
 	NumCtx int
+	// R1049: tool workload facts for the strict-assistant recommendation.
+	HasTools        bool
+	ToolCalls       int
+	MaxToolArgBytes int
 }
 
 // parseRequestBody — читает и разбирает тело запроса ровно один раз.
@@ -95,6 +99,8 @@ func (p *Proxy) parseRequestBody(r *http.Request) *parsedRequest {
 	// R118.5: окно клиента (options.num_ctx у Ollama, num_ctx/context_length у
 	// OpenAI-совместимых тел) — тем же извлекателем, что и в preflight.
 	result.NumCtx = ExtractNumCtxFromBody(body)
+	// R1049: факты tool-нагрузки для рекомендации строгого помощника.
+	result.HasTools, result.ToolCalls, result.MaxToolArgBytes = assistantFactsFromRequestR1049(req)
 
 	// R493 (этап 1): единое решение о запросе — в одной точке, где тело уже
 	// разобрано. Пока НИ ОДИН потребитель не переключён на план (поведение не

@@ -547,6 +547,12 @@ func (s *Server) backendHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Подпуть /assistant-policy — R1049: строгий режим помощника (off|strict).
+	if len(parts) > 1 && parts[1] == "assistant-policy" {
+		s.backendAssistantPolicy(w, r, backendID)
+		return
+	}
+
 	// Подпуть /role — R118 (2026-10-14): явное управление ролью бэкенда в
 	// раскладке слоёв: кто главный (мастер), кто донор (узел), кто самодостаточный.
 	// Требование оператора: настраивать это из WebUI, а не правкой .env, и узел

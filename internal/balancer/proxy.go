@@ -450,6 +450,10 @@ type Proxy struct {
 	recentClients   map[string]*types.RecentClient
 	recentClientsMu sync.RWMutex
 
+	// R1049: rolling tool-workload counters for strict-assistant recommendation.
+	assistantTelemetryMu sync.Mutex
+	assistantTelemetry   map[string]*assistantTelemetryRecR1049
+
 	// Кеширование доверенных прокси-сетей (парсятся один раз при инициализации)
 	trustedNets []*net.IPNet
 
@@ -524,6 +528,9 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// такой заголовок, не должен ни отключать рост окна, ни притворяться
 	// внутренним запросом — вырезаем до любой обработки.
 	stripExternalDialogMarker(r)
+	// R1049: право включать строгий режим даёт только настройка бэкенда;
+	// внешний заголовок не должен обходить её.
+	r.Header.Del("X-OllamaLegion-Assistant-Policy")
 	// R479 (2026-11-09): алиасы поверхностей (/ollama/api/*, /openai/v1/*)
 	// снимаем ДО определения типа и диспетчеризации. Раньше префикс /ollama
 	// понимал только LlamaCppRouter, и на кластере без cppworker эти пути

@@ -101,6 +101,12 @@ type Backend struct {
 	// из WebUI): такие записи НЕ защищаются, поведение остаётся прежним.
 	NodeAddr string `json:"nodeAddr,omitempty"`
 
+	// R1049: операторская политика «строгий режим помощника» (off|strict).
+	// Применяется только к запросам с инструментами и не меняет обычный чат.
+	AssistantPolicy   string     `json:"assistantPolicy,omitempty"`
+	AssistantPolicyAt *time.Time `json:"assistantPolicyAt,omitempty"`
+	AssistantPolicyBy string     `json:"assistantPolicyBy,omitempty"`
+
 	// Тип бэкенда (ollama / llama_cpp)
 	Type BackendType `json:"type"`
 

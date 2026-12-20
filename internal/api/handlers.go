@@ -76,6 +76,10 @@ type Server struct {
 	// что у ролей выше).
 	backendDisabledMu sync.Mutex
 	backendDisabled   map[string]runtimeoverrides.BackendDisabledRecord
+	// R1049: строгий режим помощника на бэкенд (runtime-overrides/assistant-policy.json).
+	backendAssistantPolicyMu  sync.Mutex
+	backendAssistantPolicyMap map[string]runtimeoverrides.BackendAssistantPolicyRecord
+	backendAssistantLoopOnce  sync.Once
 	// baseLlamaCpp — snapshot LlamaCppConfig из config.json ПРИ СТАРТЕ (до
 	// применения override). Используется для "Reset to bundled defaults":
 	// после DELETE override мы восстанавливаем s.config.LlamaCpp из этого
@@ -157,6 +161,13 @@ type BackendRolesStore interface {
 	SaveBackendRoles(map[string]string) error
 }
 
+// BackendAssistantPolicyStore — R1049: операторская политика строгого
+// помощника на бэкенд. Необязательная часть хранилища, как и роли.
+type BackendAssistantPolicyStore interface {
+	LoadBackendAssistantPoliciesR1049() (map[string]runtimeoverrides.BackendAssistantPolicyRecord, bool, error)
+	SaveBackendAssistantPoliciesR1049(map[string]runtimeoverrides.BackendAssistantPolicyRecord) error
+}
+
 // BackendBindingsStore — R862 (2026-12-07): НЕОБЯЗАТЕЛЬНАЯ часть хранилища —
 // персист ЯВНОЙ связки «мастер → доноры» (оператор выбрал, какой донор какому
 // мастеру принадлежит, вместо вывода из ролей).
@@ -185,6 +196,8 @@ func (s *Server) SetOverridesStore(store OverridesStore, baseSnapshot *types.Lla
 	// R250: то же для решения «не использовать бэкенд» — флаг принадлежит
 	// оператору и обязан пережить и рестарт, и перерегистрацию агента.
 	s.restoreBackendDisabled()
+	// R1049: строгий режим помощника — тоже операторское решение.
+	s.restoreBackendAssistantPoliciesR1049()
 }
 
 // GetConfig — возвращает текущую конфигурацию (для тестов и отладки)

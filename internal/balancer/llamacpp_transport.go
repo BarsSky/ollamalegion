@@ -39,6 +39,8 @@ func (p *Proxy) proxyRequestLlamaCpp(w http.ResponseWriter, r *http.Request, bac
 	// Делаем ДО preflight/413: оригинальный запрос должен быть записан даже
 	// если этот ход будет отклонён по окну.
 	bodyBuf, _ = applyTaskContractR900(r, bodyBuf)
+	// R1049: tool-нагрузка + политика строгого помощника для router-пути.
+	p.prepareAssistantPolicyR1049(r, backendID, bodyBuf)
 	// R858: окно клиента — отдельно от загруженного и максимального. Заголовок
 	// ставится до первой записи тела, чтобы клиент видел, в каком окне ЕГО
 	// запрос будет обслуживаться (для стримингового пути preflight helper может

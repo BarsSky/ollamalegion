@@ -905,6 +905,33 @@ func (p *Proxy) SetBackendRole(backendID, role string) bool {
 	return true
 }
 
+// SetBackendAssistantPolicyR1049 — пер-бэкендная политика строгого помощника.
+// Как и роль, пишется под state.mu и сохраняется через scheduleSave.
+func (p *Proxy) SetBackendAssistantPolicyR1049(backendID, policy string, at time.Time, by string) bool {
+	if p == nil || backendID == "" {
+		return false
+	}
+	p.mu.Lock()
+	state, ok := p.backends[backendID]
+	if !ok || state == nil || state.Backend == nil {
+		p.mu.Unlock()
+		return false
+	}
+	state.mu.Lock()
+	state.Backend.AssistantPolicy = policy
+	if at.IsZero() {
+		state.Backend.AssistantPolicyAt = nil
+	} else {
+		t := at.UTC()
+		state.Backend.AssistantPolicyAt = &t
+	}
+	state.Backend.AssistantPolicyBy = by
+	state.mu.Unlock()
+	p.mu.Unlock()
+	p.scheduleSave()
+	return true
+}
+
 // SetBackendBuildInfo — R867-fix: запись сборки llama.cpp под state.mu.
 //
 // ЗАЧЕМ. Тесты выставляли BuildInfo через живой указатель GetBackend без замка

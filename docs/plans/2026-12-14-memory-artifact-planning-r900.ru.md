@@ -181,8 +181,14 @@ reason=gguf_incompatible
   reason. R994: `findLeastLoadedOnDisk` (холодный старт 3c) использует ту же
   проверку `ramFallbackAllowsFromMetricsR994` без сетевых проб. R995: общая
   формула применена и в R787, а placementFit/холодный старт читают RAM через
-  `backendRamFreeCachedR995` (агент → cached probe, без сети под p.mu);
-  остальные пути (coldLoadWindowFit/worker) ещё не сведены.
+  `backendRamFreeCachedR995` (агент → cached probe, без сети под p.mu).
+- R1011 (2026-12-20): аудит оставшихся путей. `planLoadR900` — auto-load;
+  `placementFitForModel`, `findLeastLoadedOnDisk`, `canLoadModelNowR493`,
+  `orderCandidatesByVramFit`, `coldLoadWindowFitR659`, `backend_rejections`,
+  `capacity_snapshot` используют R787/общую проверку; worker
+  `adaptive_loader`/`auto_offload` — отдельный бинарник на `memfit` (общие
+  KV-таблицы). В пределах балансера сведение закрыто; остаются живая
+  multi-node Qwen4 и выбор транспорта для P2.
 
 `planColdLoadR659` по-прежнему требует warm-copy; для первой загрузки теперь
 работает load_plan_r900, но два планировщика должны быть сведены в один.

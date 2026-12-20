@@ -1,3 +1,15 @@
+## [Unreleased — R1011: аудит сведения планировщиков R900, 2026-12-20]
+
+**СДЕЛАНО.**
+- Зафиксирован результат аудита путей памяти/планирования: в балансере
+  `planLoadR900` (auto-load), `placementFit`, `findLeastLoadedOnDisk`,
+  `canLoadModelNowR493`, `orderCandidatesByVramFit`, `coldLoadWindowFitR659`,
+  `backend_rejections` и `capacity_snapshot` сведены через R787/общую
+  проверку; worker `adaptive_loader`/`auto_offload` — отдельный бинарник на
+  `memfit`.
+- В плане R900 закрыт пункт сведения в пределах балансера; остаются живая
+  multi-node Qwen4-проверка и выбор транспорта P2.
+
 ## [Unreleased — R1010: актуализация статусов UniMate, 2026-12-20]
 
 **СДЕЛАНО.**

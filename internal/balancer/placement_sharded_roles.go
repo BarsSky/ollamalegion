@@ -26,11 +26,26 @@ func (p *Proxy) derivedBackendGroupsFromRolesR1013() *backendgroup.Registry {
 	if idx == nil || idx.masterID == "" || len(idx.donors) == 0 {
 		return nil
 	}
+	// R1014: без реального RPC-транспорта раскладка не «исполнима». Требуем
+	// RPCEnabled у мастера и отбрасываем доноров, про которых уже известно, что
+	// их rpc-server не running/listening (неизвестный старый образ не режем).
+	if p.metricsMgr == nil {
+		return nil
+	}
+	masterMetrics, masterOK := p.metricsMgr.SnapshotBackendMetrics(idx.masterID)
+	if !masterOK || masterMetrics == nil || !masterMetrics.LlamaCpp.RPCEnabled {
+		return nil
+	}
 	donors := make([]string, 0, len(idx.donors))
 	for donor, master := range idx.donors {
-		if master == idx.masterID {
-			donors = append(donors, donor)
+		if master != idx.masterID {
+			continue
 		}
+		running, listening, _, known := p.cppworkerRPCNode(donor)
+		if known && (!running || !listening) {
+			continue
+		}
+		donors = append(donors, donor)
 	}
 	if len(donors) == 0 {
 		return nil

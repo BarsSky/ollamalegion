@@ -7,7 +7,9 @@ RAM-fallback в сортировке); R973–R975 закрыли коды ош�
 R988 — RAM-резерв compute/process в частичном плане, R993 — RAM-fallback в
 placementFit. Решение 2026-12-20: транспорт P2 — llama.cpp RPC (вариант A);
 R1013 — sharded-fit и маршрутизация на мастера используют RPC-роли
-main+donor как fallback без ручной таблицы `backendGroups[]`; стенд A10+A10
+main+donor как fallback без ручной таблицы `backendGroups[]`; R1014 —
+готовность транспорта (RPCEnabled мастера и running/listening донора) входит
+в это решение; стенд A10+A10
 для живой multi-node проверки Qwen4 пока недоступен. Остальное — по списку ниже.
 
 ## 1. Живые факты A10/Qwen4

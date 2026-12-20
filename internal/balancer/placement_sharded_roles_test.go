@@ -10,11 +10,29 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
-func TestR1013_ShardedWorksFromRpcRoles(t *testing.T) {
+func TestR1013_RpcRolesRequireReadyTransport(t *testing.T) {
 	p := shardedProxyR92(t, nil, 6144, 6144, true)
 	p.backends[r92MasterID].Backend.Role = types.BackendRoleMain
 	p.backends[r92WorkerID].Backend.Role = types.BackendRoleDonor
 	p.rebuildDonorIndexR304()
+
+	// Роли есть, но RPC ещё не отчитался — sharded не должен быть исполним.
+	if d := p.ResolvePlacement("m-sharded", 8, ""); !d.Degraded {
+		t.Fatalf("без RPC readiness ожидалась деградация, получено %+v", d)
+	}
+
+	p.UpdateMetrics(r92MasterID, &types.BackendMetrics{
+		GPU: types.GPUMetrics{MemoryTotal: 8192, MemoryFree: 6144},
+		LlamaCpp: types.LlamaCppMetrics{
+			RPCEnabled: true, RPCServersActive: []string{"192.0.2.11:50052"},
+		},
+	})
+	p.UpdateMetrics(r92WorkerID, &types.BackendMetrics{
+		GPU: types.GPUMetrics{MemoryTotal: 8192, MemoryFree: 6144},
+		LlamaCpp: types.LlamaCppMetrics{
+			RPCNode: &types.RPCNodeStatus{Enabled: true, Running: true, Listening: true, Port: 50052},
+		},
+	})
 
 	d := p.ResolvePlacement("m-sharded", 8, "")
 	if d.Strategy != types.PlacementSharded || d.Degraded {

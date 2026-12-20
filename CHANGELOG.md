@@ -1,3 +1,11 @@
+## [Unreleased — R1014: readiness RPC в sharded по ролям, 2026-12-20]
+
+**СДЕЛАНО.**
+- `derivedBackendGroupsFromRolesR1013` теперь требует `RPCEnabled` у мастера и
+  отбрасывает доноров, про которых известно, что их rpc-server не
+  running/listening. Без готового транспорта sharded-решение деградирует.
+- Тест `TestR1013_RpcRolesRequireReadyTransport` проверяет оба состояния.
+
 ## [Unreleased — R1013: sharded по RPC-ролям (первый срез P2), 2026-12-20]
 
 **СДЕЛАНО.**

@@ -799,18 +799,18 @@ const Renderers = (function () {
             var hasPath = !!(model.ggufPath || model.path);
             var ggufPath = hasPath ? (model.ggufPath || model.path)
                 : (model.backendStatus && model.backendStatus !== 'healthy'
-                    ? '— (бэкенд ' + model.backendStatus + ')'
-                    : '— (сведения ещё не получены)');
+                    ? '— (' + _t('renderers.backend_status', { status: model.backendStatus }) + ')'
+                    : _t('renderers.no_info_yet'));
             var rawQuant = model.quantization || model.ggufQuant || '';
             if (!rawQuant && typeof parseQuantizationFromName === 'function') {
                 rawQuant = parseQuantizationFromName(model.name) || parseQuantizationFromName(ggufPath) || '';
             }
-            var ggufQuant = rawQuant || (hasPath ? '—' : '— (данные не получены)');
+            var ggufQuant = rawQuant || (hasPath ? '—' : _t('renderers.no_data_received'));
             var ctx = model.contextLength ? 'C:' + formatNumber(model.contextLength) : '';
             var gpu = model.numGpuLayers === -1 ? 'GPU:all' :
                       (model.numGpuLayers ? 'GPU:' + model.numGpuLayers : '');
             var runtime = [ctx, gpu].filter(Boolean).join(' ');
-            if (!runtime) runtime = '— (не загружена)';
+            if (!runtime) runtime = _t('renderers.not_loaded');
 
             // R83 (2026-09-25): показываем границу VRAM рядом с фактическим n_ctx.
             //
@@ -825,20 +825,20 @@ const Renderers = (function () {
             var feasDetails = '';
             if (feas > 0 || ggufMax > 0) {
                 if (feas > 0) {
-                    feasDetails += modelDetail('Feasible n_ctx', formatNumber(feas),
-                        'Максимум n_ctx, который влезает в VRAM целиком (режим exact_fit)');
+                    feasDetails += modelDetail(_t('renderers.feasible_n_ctx'), formatNumber(feas),
+                        _t('renderers.feasible_n_ctx_hint'));
                 }
                 if (ggufMax > 0) {
-                    feasDetails += modelDetail('GGUF max n_ctx', formatNumber(ggufMax),
-                        'Обучающий контекст модели — жёсткий верх, а не рекомендация');
+                    feasDetails += modelDetail(_t('renderers.gguf_max_n_ctx'), formatNumber(ggufMax),
+                        _t('renderers.gguf_max_n_ctx_hint'));
                 }
                 if (feas > 0 && model.contextLength > feas) {
                     feasDetails += '<div class="model-detail">' +
-                        '<div class="model-detail-label">Режим</div>' +
+                        '<div class="model-detail-label">' + escapeHtml(_t('renderers.mode')) + '</div>' +
                         '<div class="model-detail-value" style="color:var(--warning,#f0ad4e)">' +
-                        'partial offload: n_ctx ' + escapeHtml(formatNumber(model.contextLength)) +
-                        ' выше границы VRAM ' + escapeHtml(formatNumber(feas)) +
-                        ' — часть слоёв в RAM, ответ медленнее' +
+                        escapeHtml(_t('renderers.partial_offload_warning', {
+                            ctx: formatNumber(model.contextLength), feas: formatNumber(feas)
+                        })) +
                         '</div></div>';
                 }
             }
@@ -852,11 +852,11 @@ const Renderers = (function () {
             const clientId = String(model.name || '').replace(/\.gguf$/i, '');
             const clientIdHtml = clientId
                 ? '<div class="model-detail">' +
-                      '<div class="model-detail-label">' + escapeHtml('Имя для клиента') + '</div>' +
+                      '<div class="model-detail-label">' + escapeHtml(_t('renderers.client_name')) + '</div>' +
                       '<div class="model-detail-value">' +
                           '<code style="font-size:var(--font-size-xs)">' + escapeHtml(clientId) + '</code> ' +
                           '<button type="button" data-copy-model-id="' + escapeHtml(clientId) + '" ' +
-                              'title="Скопировать ID модели для настройки клиента (Cline/OpenWebUI)" ' +
+                              'title="' + escapeHtml(_t('renderers.copy_client_id')) + '" ' +
                               'style="background:transparent;border:1px solid var(--border-color);' +
                               'border-radius:3px;cursor:pointer;font-size:var(--font-size-xs);padding:0 5px;' +
                               'color:var(--text-primary)">⧉</button>' +
@@ -864,9 +864,9 @@ const Renderers = (function () {
                   '</div>'
                 : '';
 
-            return modelDetail('GGUF Path', ggufPath) +
-                modelDetail('Quantization', ggufQuant) +
-                (runtime ? modelDetail('Runtime', runtime) : '') +
+            return modelDetail(_t('renderers.model_path'), ggufPath) +
+                modelDetail(_t('renderers.quantization'), ggufQuant) +
+                (runtime ? modelDetail(_t('renderers.runtime'), runtime) : '') +
                 clientIdHtml +
                 feasDetails;
         }
@@ -884,10 +884,10 @@ const Renderers = (function () {
                 (model.isCurrentImageModel ? modelDetail(_t('image.current_model'), _t('image.active_badge')) : '');
         }
         // Ollama-специфичные поля
-        return modelDetail('Family', model.family || '-') +
-            modelDetail('Format', model.format || '-') +
-            modelDetail('Params', model.parameterSize || '-') +
-            modelDetail('Quant', model.quantization || '-');
+        return modelDetail(_t('renderers.family'), model.family || '-') +
+            modelDetail(_t('renderers.format'), model.format || '-') +
+            modelDetail(_t('renderers.params'), model.parameterSize || '-') +
+            modelDetail(_t('renderers.quant'), model.quantization || '-');
     }
 
     function modelDetail(label, value, title) {

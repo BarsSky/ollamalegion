@@ -1,3 +1,13 @@
+## [Unreleased — R998: i18n подписей карточки модели, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `renderers.js` через `_t()` переведены статусы/пустые значения, feasible/
+  GGUF max n_ctx с подсказками, режим partial offload, имя для клиента и
+  копирование ID, а также Runtime/Family/Format/Params/Quant.
+- Добавлены RU/EN-пары и тест `renderers-i18n-r998.test.js` (2 проверки);
+  `renderers-models-dedup.test.js` остаётся зелёным. Общий WebUI-набор —
+  246/246.
+
 ## [Unreleased — R997: история последних планов загрузки, 2026-12-20]
 
 **СДЕЛАНО.**

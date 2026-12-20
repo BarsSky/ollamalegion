@@ -15,8 +15,10 @@ R898 не срабатывал: периоды 2..3 ограничены read-on
 - Новые тесты R898 на точный 4-шаговый цикл и на то, что двух циклов
   недостаточно. На захваченной живой истории Cline детектор даёт
   `exact_cycle/period=4/cycles=3/pairs=61`.
-- Код и тесты готовы; раскатать на стенд — после остановки активного
-  Cline-цикла, чтобы не оборвать его.
+- Раскатано на стенд: `ollama-legion/cppworker:gpu-muse15-cd2112-r1050`
+  (коммит `e83858d8`). Живой smoke на захваченной истории Cline: guard вернул
+  текстовый ответ без `tool_calls`, лог `mode=on action=stop reason=exact_cycle
+  period=4 cycles=3 pairs=61 tool_names=run_commands,read_files`.
 
 **ТЕСТЫ.** `go test -tags llama_stub ./cmd/cppworker -run TestR898` — OK;
 полный `cmd/cppworker` — OK.

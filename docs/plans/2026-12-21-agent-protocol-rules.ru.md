@@ -76,20 +76,29 @@
   R1051 удалён из `cmd/cppworker`; семантическая склейка больше не выполняется
   в core. Если реальному Cline она понадобится, реализовать её только в
   Cline-адаптере с явным capability-сигналом.
-- [ ] R1050/R898: оставить как safety net, проверить отсутствие семантических
-  правок tool-аргументов; не использовать как закрытие root cause.
-- [ ] R1049: проверить, что strict policy schema/capability-aware и не
-  подменяет task state; оставить опциональной.
-- [ ] R1047/R1048 и парсеры вывода модели: проверить generic-тесты формата,
-  не завязанные на одного клиента.
+- [x] R1050/R898: оставить как safety net, проверить отсутствие семантических
+  правок tool-аргументов; не использовать как закрытие root cause. Проверено:
+  guard анализирует пары вызов/результат и возвращает текст; аргументы не
+  переписывает. См. `turn_loop_guard.go`, `turn_loop_guard_r898_test.go`.
+- [x] R1049: проверить, что strict policy schema/capability-aware и не
+  подменяет task state; оставить опциональной. Проверено: политика строится
+  по фактическому `tools[]` (`assistant_policy.go`), task state не меняет;
+  остаётся opt-in политикой бэкенда.
+- [x] R1047/R1048 и парсеры вывода модели: проверить generic-тесты формата,
+  не завязанные на одного клиента. Проверено: тесты работают с аргументами
+  tool-call/JSON/XML и raw-выводом модели, а не с Cline-именами; это слой
+  парсера вывода модели, не семантика агента.
 
 ### Этап 3. Реализация канонического слоя и адаптеров
 
-- [ ] Ввести явный канонический envelope (protocol, messages, tools,
+- [x] Ввести явный канонический envelope (protocol, messages, tools,
   metadata) и адаптеры поверхностей OpenAI Chat/Responses, Ollama native,
   Anthropic Messages (в объёме реально поддерживаемых поверхностей).
-- [ ] Для каждого адаптера зафиксировать, какие поля он преобразует
+  Сделано в R1056: `internal/agentprotocol`; Cline-адаптер использует его.
+- [x] Для каждого адаптера зафиксировать, какие поля он преобразует
   (только протокольные) и какие agent-specific события передаёт явно.
+  Проверено conformance-тестами четырёх поверхностей (tools/schema,
+  tool_calls/tool_call_id, arguments/results без смысловой подмены).
 - [ ] Убрать из core функции, зависящие от имён инструментов конкретного
   агента; оставить capability/schema-слой.
 - [x] Cline-адаптер: явно определять compaction и передавать
@@ -99,16 +108,23 @@
 
 ### Этап 4. Conformance и проверка
 
-- [ ] Добавить фикстуры минимум для двух протоколов/агентов:
+- [x] Добавить фикстуры минимум для двух протоколов/агентов:
   OpenAI-compatible Chat, Ollama native; дополнительно Anthropic/MCP при
-  наличии поверхности.
-- [ ] Round-trip тест: tools definitions / tool_call_id / arguments / results
-  без смысловых изменений.
-- [ ] Отрицательные тесты:
-  - Cline compaction-summary запрос не меняет task state;
-  - `Context summary`/`<SYSTEM_NOTICE>` не становятся clarifications;
-  - несуществующий tool не подменяется похожим;
-  - семантический rewrite аргументов не происходит.
+  наличии поверхности. Сделано: `internal/agentprotocol/envelope_test.go`
+  покрывает OpenAI Chat, Responses, Ollama native, Anthropic Messages.
+- [x] Round-trip тест: tools definitions / tool_call_id / arguments / results
+  без смысловых изменений. Проверено теми же conformance-тестами и
+  `TestR1053`/`TestClineAdapter`.
+- [x] Отрицательные тесты:
+  - Cline compaction-summary запрос не меняет task state — covered
+    `TestClineAdapterSummaryRequestDoesNotReplaceTask` и `TestR1053_*`;
+  - `Context summary`/`<SYSTEM_NOTICE>` не становятся clarifications —
+    covered `TestClineAdapterSyntheticContextSummaryNotClarification` и
+    `TestClineAdapterTaskStartAndCompaction`;
+  - несуществующий tool не подменяется похожим — covered
+    `TestR1055_UnknownToolNameIsPreserved`;
+  - семантический rewrite аргументов не происходит — covered
+    `TestR1055_CommandArrayIsNotRewrittenByCore`.
 - [ ] Capture-проверка реального prompt: нет чужого task contract, старых
   summary/команд, подменённых tool definitions.
 - [ ] Живой smoke на **не-Cline** агенте/клиенте (минимум один), помимо

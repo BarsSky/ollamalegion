@@ -8,11 +8,12 @@ package agentadapter
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"ollama-loadbalancer/internal/agentprotocol"
 )
 
 const clineStateTTL = 2 * time.Hour
@@ -28,17 +29,6 @@ var clineState = struct {
 	m  map[string]*clineTaskState
 }{m: make(map[string]*clineTaskState)}
 
-type clineMessage struct {
-	Role    string          `json:"role"`
-	Content json.RawMessage `json:"content"`
-}
-
-type clineRequest struct {
-	Model    string            `json:"model"`
-	Tools    []json.RawMessage `json:"tools"`
-	Messages []clineMessage    `json:"messages"`
-}
-
 // AnnotateRequest applies registered client adapters. Cline is currently the
 // only adapter; the export is generic so core does not name Cline directly.
 func AnnotateRequest(r *http.Request, body []byte) *http.Request {
@@ -51,43 +41,22 @@ func AnnotateRequest(r *http.Request, body []byte) *http.Request {
 	return r
 }
 
-func clineMessageText(raw json.RawMessage) string {
-	if len(raw) == 0 {
-		return ""
+func clineProtocolForPath(r *http.Request) agentprotocol.Protocol {
+	if r != nil && strings.HasPrefix(strings.ToLower(r.URL.Path), "/v1/") {
+		return agentprotocol.ProtocolOpenAIChat
 	}
-	var s string
-	if json.Unmarshal(raw, &s) == nil {
-		return strings.TrimSpace(s)
-	}
-	var parts []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &parts) == nil {
-		var b strings.Builder
-		for _, p := range parts {
-			if p.Type != "text" || strings.TrimSpace(p.Text) == "" {
-				continue
-			}
-			if b.Len() > 0 {
-				b.WriteString("\n")
-			}
-			b.WriteString(strings.TrimSpace(p.Text))
-		}
-		return strings.TrimSpace(b.String())
-	}
-	return ""
+	return agentprotocol.ProtocolOllamaNative
 }
 
 func clineTaskContext(r *http.Request, body []byte) (TaskContext, bool) {
-	var req clineRequest
-	if json.Unmarshal(body, &req) != nil || len(req.Messages) == 0 {
+	req, err := agentprotocol.ParseRequestBody(clineProtocolForPath(r), body)
+	if err != nil || len(req.Messages) == 0 {
 		return TaskContext{}, false
 	}
 	var systemParts []string
 	for _, m := range req.Messages {
 		if strings.EqualFold(strings.TrimSpace(m.Role), "system") {
-			systemParts = append(systemParts, clineMessageText(m.Content))
+			systemParts = append(systemParts, m.Content)
 		}
 	}
 	systemText := strings.Join(systemParts, "\n")
@@ -104,7 +73,7 @@ func clineTaskContext(r *http.Request, body []byte) (TaskContext, bool) {
 		if !strings.EqualFold(strings.TrimSpace(m.Role), "user") {
 			continue
 		}
-		text := clineMessageText(m.Content)
+		text := m.Content
 		if text == "" {
 			continue
 		}

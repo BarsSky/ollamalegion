@@ -1,3 +1,24 @@
+## [Unreleased — R1056: канонический envelope и conformance-адаптеры поверхностей, 2026-12-21]
+
+**ЧТО СДЕЛАНО.**
+- `internal/agentprotocol/envelope.go`: явный канонический envelope
+  (`Request`, `Message`, `Tool`, `ToolCall`, `Protocol`, `Metadata`) и
+  адаптеры разбора поверхностей:
+  - OpenAI Chat (`messages`/`tools`/`tool_calls`);
+  - OpenAI Responses (`instructions`/`input`/`function_call`/`function_call_output`);
+  - Ollama native (`messages`/`tools`);
+  - Anthropic Messages (`system`/content blocks `tool_use`/`tool_result`,
+    `tools[].input_schema`).
+- Адаптеры сохраняют имена/описания/JSON Schema tools, `tool_call_id`,
+  аргументы и порядок сообщений; меняется только форма поверхности.
+- Cline adapter теперь разбирает входящий запрос через канонический
+  `agentprotocol` (протокол выбирается по `/v1/` vs `/api/`).
+- Conformance-тесты: OpenAI Chat, Ollama native, OpenAI Responses, Anthropic
+  Messages; round-trip tools/tool calls/results.
+
+**ТЕСТЫ.** `go test -tags llama_stub ./internal/agentprotocol ./internal/agentadapter`
+— OK.
+
 ## [Unreleased — R1055: R1051 удалён из core (склейка commands[] больше не выполняется), 2026-12-21]
 
 **ЧТО СДЕЛАНО.**
@@ -11,6 +32,9 @@
   отдельный Cline-адаптер с явным capability-сигналом, а не core.
 
 **ТЕСТЫ.** Полный `go test -tags llama_stub ./cmd/cppworker` — OK.
+
+**РАСКАТКА.** `cppworker:gpu-muse15-cd2112-r1055` (коммит `2525df9a`)
+раскатан 2026-12-21, контейнер healthy.
 
 ## [Unreleased — R1054: Cline-адаптер явно передаёт task/compaction metadata, 2026-12-21]
 
@@ -31,6 +55,9 @@
 
 **ТЕСТЫ.** `go test -tags llama_stub ./internal/agentadapter ./internal/balancer
 -count=1` — OK (включая полный balancer).
+
+**РАСКАТКА.** `balancer:r1054` (коммит `27175ceb`) раскатан 2026-12-21,
+контейнер healthy.
 
 ## [Unreleased — R1053: R900 больше не угадывает task/compaction из текста, 2026-12-21]
 

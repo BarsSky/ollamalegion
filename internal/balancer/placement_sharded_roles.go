@@ -32,8 +32,11 @@ func (p *Proxy) derivedBackendGroupsFromRolesR1013() *backendgroup.Registry {
 	if p.metricsMgr == nil {
 		return nil
 	}
-	masterMetrics, masterOK := p.metricsMgr.SnapshotBackendMetrics(idx.masterID)
-	if !masterOK || masterMetrics == nil || !masterMetrics.LlamaCpp.RPCEnabled {
+	// R1014/R1044: RPCEnabled приходит из llama.cpp-метрик поллера
+	// (`llamaMetrics`), а не из агентских `metrics`; читаем тот же снимок,
+	// что и остальные RPC-потребители.
+	masterMetrics, masterOK := p.metricsMgr.SnapshotLlamaCppMetrics(idx.masterID)
+	if !masterOK || masterMetrics == nil || !masterMetrics.RPCEnabled {
 		return nil
 	}
 	donors := make([]string, 0, len(idx.donors))
@@ -42,7 +45,7 @@ func (p *Proxy) derivedBackendGroupsFromRolesR1013() *backendgroup.Registry {
 			continue
 		}
 		running, listening, _, known := p.cppworkerRPCNode(donor)
-		if known && (!running || !listening) {
+		if known && (!running || (!listening && p.donorServingLayersR885(donor) == 0)) {
 			continue
 		}
 		donors = append(donors, donor)

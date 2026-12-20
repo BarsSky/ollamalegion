@@ -86,6 +86,16 @@ func (p *Proxy) shardedFitR92(model string) shardedFitR92 {
 		return fit
 	}
 
+	// Живой P2-факт: после успешной загрузки sharded модель уже занимает
+	// VRAM группы, поэтому наивный fit по free-VRAM объявлял её «не
+	// влезает» и отклонял последующие запросы 503. Если мастер группы уже
+	// держит эту модель (loaded), раскладка исполнима сейчас.
+	if state.MasterBackendID != "" && p.backendHasModelByID(state.MasterBackendID, model) {
+		fit.OK = true
+		fit.Reason = "модель уже загружена на мастере группы " + state.ID
+		return fit
+	}
+
 	if fit.SizeKnown && fit.VRAMKnown && fit.AvailableBytes < fit.NeedBytes {
 		fit.Reason = fmt.Sprintf(
 			"нужно ≈%s (веса %s + запас %.0f%%), а по узлам группы %s доступно %s",

@@ -13,7 +13,12 @@ RPC-группы main+donor видны в GET `/api/v1/placement` полем `de
 воркером (`isGroupWorkerR92`), даже если он не описан в `backendGroups[]`.
 R1030 — добавлен ручной smoke `scripts/p2-rpc-role-smoke.ps1`: на живом
 двух узлах проверяет `derivedGroups`, роли master/worker и решение sharded.
-Живая проверка на двух узлах ещё впереди; P4 (нагрузочные KPI) открыт.
+R1044 (2026-12-20) — живая проверка на текущем стенде с подключённым
+`192.168.13.34`: sharded-загрузка `Ternary-Bonsai-2.5-27B-Q2_0` прошла по
+RPC (CUDA0 35 + RPC0 30 слоёв), `/api/chat` вернул `OK`; по пути исправлены
+чтение RPCEnabled из llamaMetrics, готовность занятого донора и fit уже
+загруженной sharded-модели.
+Живая проверка на двух узлах выполнена (R1044); P4 (нагрузочные KPI) открыт.
 **Автор:** сессия R66d
 **Связанные документы:** `docs/plans/b8-tensor-parallelism-plan.md` (TP: этапы B8.1-B8.9),
 `docs/plans/archive/rpc-model-distribution-plan.md` (варианты B и C), `docs/plans/README.md`,

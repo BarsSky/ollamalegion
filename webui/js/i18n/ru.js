@@ -976,6 +976,18 @@ window.I18N_RU = {
   "monitor.rpc.state.off": "выкл оператором",
   "monitor.arch.title": "архитектура бэкенда не поддерживается",
   "monitor.arch.hint": "Загрузка моделей ОТКЛОНЕНА, повторять бесполезно: пересоберите образ с CUDA_ARCH, включающим архитектуру карты (например 75;86;120), и перезапустите воркер.",
+  // R966: остаточные строки monitor-backends.js (баннер CUDA, тосты ролей/RPC).
+  "monitor.arch.detail_fallback": "архитектура образа и карты не совпадают",
+  "monitor.arch.built": " образ собран под sm {built}.",
+  "monitor.role.none_short": "не задана",
+  "monitor.role.applied": "Роль «{role}» применена: {id}",
+  "monitor.role.save_failed": "Не удалось сохранить роль: {error}",
+  "monitor.rpc.on": "RPC включено",
+  "monitor.rpc.off": "RPC выключено",
+  "monitor.rpc.role_auto": "RPC снова по ролям",
+  "monitor.rpc.applied": "{text}: {id}{warning}",
+  "monitor.rpc.failed": "RPC не применилось: {id}{warning}",
+  "monitor.rpc.save_failed": "Не удалось сохранить RPC: {error}",
 
   // R118.4 (2026-10-14): панель «Раскладка слоёв (RPC)» — связывание бэкендов
   // из веб-панели (кто главный, кто донор), состояние и причина деградации.

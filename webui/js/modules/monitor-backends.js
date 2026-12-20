@@ -113,6 +113,22 @@ const MonitorBackends = (() => {
         return fallback;
     }
 
+    // monitorT — перевод с подстановкой и русским фолбэком для тостов/баннеров.
+    function monitorT(key, fallback, vars) {
+        const i18n = (typeof window !== 'undefined') ? window.I18N : null;
+        if (i18n && typeof i18n.t === 'function') {
+            const s = i18n.t(key, vars);
+            if (s && s !== key) return s;
+        }
+        let text = String(fallback === undefined || fallback === null ? key : fallback);
+        if (vars && typeof vars === 'object') {
+            text = text.replace(/\{(\w+)\}/g, function (m, name) {
+                return vars[name] !== undefined ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
+
     // archBannerHtml — чистая функция (тест: monitor-arch-r185.test.js).
     function archBannerHtml(rows) {
         const esc = (MA && typeof MA.esc === 'function') ? MA.esc : function (s) { return String(s == null ? '' : s); };
@@ -123,8 +139,11 @@ const MonitorBackends = (() => {
             'Загрузка моделей ОТКЛОНЕНА — повторять бесполезно: пересоберите образ с CUDA_ARCH, ' +
             'включающим архитектуру карты (например 75;86;120), и перезапустите воркер.');
         return list.map(function (r) {
-            const detail = r.warning ? r.warning : 'архитектура образа и карты не совпадают';
-            const built = r.built ? (' образ собран под sm ' + r.built + '.') : '';
+            const detail = r.warning ? r.warning
+                : monitorT('monitor.arch.detail_fallback', 'архитектура образа и карты не совпадают');
+            const built = r.built
+                ? monitorT('monitor.arch.built', ' образ собран под sm ' + r.built + '.', { built: r.built })
+                : '';
             const text = title + ': ' + esc(r.backend) + '. ' + esc(detail) + '.' + built + ' ' + hint;
             return '<div class="arch-warning" data-backend="' + esc(r.backend) + '" role="alert" ' +
                 'title="' + esc(detail) + '" style="display:flex;gap:8px;align-items:flex-start;' +
@@ -265,12 +284,15 @@ const MonitorBackends = (() => {
                 }
                 api.setBackendRole(id, role).then(function (ok) {
                     if (window.Utils && Utils.showToast) {
-                        Utils.showToast('Роль «' + (role || 'не задана') + '» применена: ' + id, ok ? 'success' : 'error');
+                        Utils.showToast(monitorT('monitor.role.applied',
+                            'Роль «' + (role || monitorT('monitor.role.none_short', 'не задана')) + '» применена: ' + id,
+                            { role: role || monitorT('monitor.role.none_short', 'не задана'), id: id }), ok ? 'success' : 'error');
                     }
                 }).catch(function (err) {
                     if (window.Utils && Utils.showToast) {
-                        Utils.showToast('Не удалось сохранить роль: ' +
-                            (err && err.message ? err.message : err), 'error');
+                        Utils.showToast(monitorT('monitor.role.save_failed',
+                            'Не удалось сохранить роль: ' + (err && err.message ? err.message : err),
+                            { error: err && err.message ? err.message : err }), 'error');
                     }
                 });
             });
@@ -299,9 +321,14 @@ const MonitorBackends = (() => {
             api.setBackendRPCLayout(id, mode).then(function (res) {
                 const ok = !!(res && res.ok !== false);
                 const warning = res && res.body && res.body.warning ? (': ' + res.body.warning) : '';
-                toast(ok ? (okText + ': ' + id + warning) : ('RPC не применилось: ' + id + warning), ok ? 'success' : 'error');
+                toast(ok
+                    ? monitorT('monitor.rpc.applied', okText + ': ' + id + warning, { text: okText, id: id, warning: warning })
+                    : monitorT('monitor.rpc.failed', 'RPC не применилось: ' + id + warning, { id: id, warning: warning }),
+                    ok ? 'success' : 'error');
             }).catch(function (err) {
-                toast('Не удалось сохранить RPC: ' + (err && err.message ? err.message : err), 'error');
+                toast(monitorT('monitor.rpc.save_failed',
+                    'Не удалось сохранить RPC: ' + (err && err.message ? err.message : err),
+                    { error: err && err.message ? err.message : err }), 'error');
             });
         };
         tbody.querySelectorAll('.backend-rpc-apply').forEach(function (btn) {
@@ -318,12 +345,14 @@ const MonitorBackends = (() => {
                     box = tbody.querySelector('.backend-rpc-enabled[data-backend="' + id + '"]');
                 }
                 send(id, box && box.checked ? 'on' : 'off',
-                    box && box.checked ? 'RPC включено' : 'RPC выключено');
+                    box && box.checked ? monitorT('monitor.rpc.on', 'RPC включено')
+                        : monitorT('monitor.rpc.off', 'RPC выключено'));
             });
         });
         tbody.querySelectorAll('.backend-rpc-auto').forEach(function (btn) {
             btn.addEventListener('click', function () {
-                send(btn.getAttribute('data-backend'), 'auto', 'RPC снова по ролям');
+                send(btn.getAttribute('data-backend'), 'auto',
+                    monitorT('monitor.rpc.role_auto', 'RPC снова по ролям'));
             });
         });
     }

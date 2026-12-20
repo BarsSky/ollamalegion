@@ -787,6 +787,18 @@ window.I18N_EN = {
   "monitor.rpc.state.off": "off by operator",
   "monitor.arch.title": "backend architecture is not supported",
   "monitor.arch.hint": "Model loading is REFUSED and retrying will not help: rebuild the image with CUDA_ARCH that includes the card architecture (for example 75;86;120) and restart the worker.",
+  // R966: remaining monitor-backends.js strings (CUDA banner, role/RPC toasts).
+  "monitor.arch.detail_fallback": "the image and card architectures do not match",
+  "monitor.arch.built": " image built for sm {built}.",
+  "monitor.role.none_short": "not set",
+  "monitor.role.applied": "Role \"{role}\" applied: {id}",
+  "monitor.role.save_failed": "Could not save the role: {error}",
+  "monitor.rpc.on": "RPC on",
+  "monitor.rpc.off": "RPC off",
+  "monitor.rpc.role_auto": "RPC back to roles",
+  "monitor.rpc.applied": "{text}: {id}{warning}",
+  "monitor.rpc.failed": "RPC was not applied: {id}{warning}",
+  "monitor.rpc.save_failed": "Could not save RPC: {error}",
 
   // R118.4 (2026-10-14): "Layer sharding (RPC)" panel — link backends from the
   // web panel (who is master, who is a donor), state and degradation reason.

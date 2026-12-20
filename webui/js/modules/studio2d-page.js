@@ -685,13 +685,70 @@
         var host = byId('studio2dGenResults');
         if (!host) return;
         while (host.firstChild) host.removeChild(host.firstChild);
-        images.forEach(function (src) {
+        images.forEach(function (src, index) {
+            var item = document.createElement('div');
+            item.className = 'studio2d-gen-item';
             var img = document.createElement('img');
             img.src = src;
             img.alt = tr('studio2d.gen.image_alt', 'Сгенерированное изображение');
             img.loading = 'lazy';
-            host.appendChild(img);
+            item.appendChild(img);
+            var useBtn = document.createElement('button');
+            useBtn.type = 'button';
+            useBtn.className = 'btn btn-secondary btn-sm';
+            useBtn.setAttribute('data-studio2d-use-gen', String(index));
+            useBtn.textContent = tr('studio2d.gen.use_as_sheet', 'Использовать как лист');
+            item.appendChild(useBtn);
+            host.appendChild(item);
         });
+    }
+
+    function useGeneratedImageAsSheet(src) {
+        if (!src) return;
+        var params = normalizeSheetParams(readSheetForm());
+        if (params.error) {
+            setSheetParamsError(params.error);
+            return;
+        }
+        var img = new Image();
+        img.onload = function () {
+            var width = img.naturalWidth || img.width;
+            var height = img.naturalHeight || img.height;
+            var project = {
+                format: 'studio2d-project', version: 1,
+                sheet: {
+                    fileName: 'generated.png', dataUrl: src, width: width, height: height,
+                    cols: params.cols, rows: params.rows, fps: params.fps, name: params.name
+                },
+                audio: null,
+                generation: readGenerationForm()
+            };
+            if (state.audioSource) {
+                var eventSpec = normalizeAudioEvent(readAudioEventForm(), params.cols * params.rows);
+                if (eventSpec.error) {
+                    if (eventSpec.error === 'event_name') {
+                        setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
+                    } else {
+                        setMessage('studio2d.sheet.error.event_frame',
+                            'Кадр события должен быть в пределах 0..{max}.',
+                            { max: params.cols * params.rows - 1 }, true);
+                    }
+                    return;
+                }
+                project.audio = {
+                    fileName: state.audioSource.fileName || '', dataUrl: state.audioSource.dataUrl,
+                    duration: state.audioSource.duration,
+                    eventName: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+                };
+            }
+            if (applyProject(project)) {
+                setMessage('studio2d.gen.use_as_sheet_done', 'Изображение использовано как лист.', null, false);
+            }
+        };
+        img.onerror = function () {
+            setMessage('studio2d.gen.use_as_sheet_error', 'Не удалось использовать изображение как лист.', null, true);
+        };
+        img.src = src;
     }
 
     function readGenerationForm() {
@@ -903,6 +960,7 @@
         var saveProjectBtn = byId('studio2dSaveProjectBtn');
         var projectInput = byId('studio2dProjectInput');
         var generateBtn = byId('studio2dGenerateBtn');
+        var genResults = byId('studio2dGenResults');
         var player = byId('studio2dPlayer');
         if (!player) return;
 
@@ -933,6 +991,17 @@
             });
         }
         if (generateBtn) generateBtn.addEventListener('click', generateImage);
+        if (genResults) {
+            genResults.addEventListener('click', function (ev) {
+                var target = ev && ev.target;
+                var button = target && target.closest ? target.closest('[data-studio2d-use-gen]') : null;
+                if (!button) return;
+                var index = parseInt(button.getAttribute('data-studio2d-use-gen'), 10);
+                if (Number.isInteger(index) && state.genResults[index]) {
+                    useGeneratedImageAsSheet(state.genResults[index]);
+                }
+            });
+        }
         if (playBtn) {
             playBtn.addEventListener('click', function () {
                 try { if (typeof player.play === 'function') player.play(); } catch (e) { setMessage('studio2d.error.play', 'Не удалось запустить анимацию: {error}', { error: e && e.message ? e.message : String(e) }, true); }
@@ -981,6 +1050,7 @@
         buildSheetDocument: buildSheetDocument,
         buildSheet: buildSheet,
         generateImage: generateImage,
+        useGeneratedImageAsSheet: useGeneratedImageAsSheet,
         downloadGenerated: downloadGenerated,
         openBytes: openBytes,
         loadDemo: loadDemo

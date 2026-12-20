@@ -31,6 +31,16 @@
     background: #20242b;
 }
 
+.studio2d-gen-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.studio2d-gen-item button {
+    width: 100%;
+}
+
 .studio2d-sheet-form {
     align-items: flex-end;
     margin-bottom: 12px;

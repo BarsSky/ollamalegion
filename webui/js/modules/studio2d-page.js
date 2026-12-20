@@ -714,8 +714,25 @@
             useBtn.setAttribute('data-studio2d-use-gen', String(index));
             useBtn.textContent = tr('studio2d.gen.use_as_sheet', 'Использовать как лист');
             item.appendChild(useBtn);
+            var downloadBtn = document.createElement('button');
+            downloadBtn.type = 'button';
+            downloadBtn.className = 'btn btn-secondary btn-sm';
+            downloadBtn.setAttribute('data-studio2d-download-gen', String(index));
+            downloadBtn.textContent = tr('studio2d.gen.download', 'Скачать PNG');
+            item.appendChild(downloadBtn);
             host.appendChild(item);
         });
+    }
+
+    function downloadGeneratedImage(src, index) {
+        if (!src) return;
+        var link = document.createElement('a');
+        link.href = src;
+        link.download = 'studio2d-generated-' + (Number(index) + 1) + '.png';
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
     }
 
     function useGeneratedImageAsSheet(src) {
@@ -1010,11 +1027,20 @@
         if (genResults) {
             genResults.addEventListener('click', function (ev) {
                 var target = ev && ev.target;
-                var button = target && target.closest ? target.closest('[data-studio2d-use-gen]') : null;
-                if (!button) return;
-                var index = parseInt(button.getAttribute('data-studio2d-use-gen'), 10);
-                if (Number.isInteger(index) && state.genResults[index]) {
-                    useGeneratedImageAsSheet(state.genResults[index]);
+                var useButton = target && target.closest ? target.closest('[data-studio2d-use-gen]') : null;
+                if (useButton) {
+                    var useIndex = parseInt(useButton.getAttribute('data-studio2d-use-gen'), 10);
+                    if (Number.isInteger(useIndex) && state.genResults[useIndex]) {
+                        useGeneratedImageAsSheet(state.genResults[useIndex]);
+                    }
+                    return;
+                }
+                var downloadButton = target && target.closest ? target.closest('[data-studio2d-download-gen]') : null;
+                if (downloadButton) {
+                    var downloadIndex = parseInt(downloadButton.getAttribute('data-studio2d-download-gen'), 10);
+                    if (Number.isInteger(downloadIndex) && state.genResults[downloadIndex]) {
+                        downloadGeneratedImage(state.genResults[downloadIndex], downloadIndex);
+                    }
                 }
             });
         }
@@ -1067,6 +1093,7 @@
         buildSheet: buildSheet,
         generateImage: generateImage,
         useGeneratedImageAsSheet: useGeneratedImageAsSheet,
+        downloadGeneratedImage: downloadGeneratedImage,
         downloadGenerated: downloadGenerated,
         openBytes: openBytes,
         loadDemo: loadDemo

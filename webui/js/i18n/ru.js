@@ -4217,6 +4217,7 @@ window.I18N_RU = {
   "studio2d.gen.error.prompt": "Введите промпт.",
   "studio2d.gen.image_alt": "Сгенерированное изображение",
   "studio2d.gen.use_as_sheet": "Использовать как лист",
+  "studio2d.gen.download": "Скачать PNG",
   "studio2d.gen.use_as_sheet_done": "Изображение использовано как лист.",
   "studio2d.gen.use_as_sheet_error": "Не удалось использовать изображение как лист.",
   "studio2d.side.generate": "Минимальная генерация базового изображения через штатный /v1/images/generations (промпт, размер, шаги, CFG, seed, количество, модель).",

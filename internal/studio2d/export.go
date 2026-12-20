@@ -262,6 +262,17 @@ func BuildExportPack(project []byte, projectID, engine, outDir string) (string, 
 			exportFile{name: base + ".tscn", data: []byte(godotScene(manifest, base, framesPath))},
 		)
 	}
+	if engine == "unity" {
+		base := safeExportName(p.Sheet.Name)
+		unityJSON, err := unitySheetJSON(manifest)
+		if err != nil {
+			return "", 0, err
+		}
+		files = append(files,
+			exportFile{name: base + ".unity.json", data: unityJSON},
+			exportFile{name: "Editor/OpenBoneSpriteSheetImporter.cs", data: unityImporterCS},
+		)
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", 0, err
 	}

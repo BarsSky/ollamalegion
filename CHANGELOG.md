@@ -1,3 +1,13 @@
+## [Unreleased — R1020: Unity-пак экспорта 2D, 2026-12-20]
+
+**СДЕЛАНО.**
+- Для `engine=unity` zip-пак содержит `<name>.unity.json` (JsonUtility-
+  совместимые листы/кадры/клип, Y снизу, пивоты) и
+  `Editor/OpenBoneSpriteSheetImporter.cs` (OpenBone MIT-импортер).
+- Добавлена проверка Unity-пака в `export_test.go`; универсальный manifest и
+  Godot-пак не затронуты.
+- Flutter-пак и полный путь `@openbone/cli` — следующий шаг.
+
 ## [Unreleased — R1019: нативный Godot-пак экспорта 2D, 2026-12-20]
 
 **СДЕЛАНО.**

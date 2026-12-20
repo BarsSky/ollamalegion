@@ -90,6 +90,61 @@ func TestBuildExportPack(t *testing.T) {
 	}
 }
 
+func TestBuildExportPackUnity(t *testing.T) {
+	path, _, err := BuildExportPack(testExportProject(), "p1", "unity", t.TempDir())
+	if err != nil {
+		t.Fatalf("BuildExportPack unity: %v", err)
+	}
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatalf("open zip: %v", err)
+	}
+	defer zr.Close()
+	var sheet unitySheet
+	foundJSON, foundImporter := false, false
+	for _, f := range zr.File {
+		switch f.Name {
+		case "walk.unity.json":
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatalf("open unity json: %v", err)
+			}
+			if err := json.NewDecoder(rc).Decode(&sheet); err != nil {
+				rc.Close()
+				t.Fatalf("decode unity json: %v", err)
+			}
+			rc.Close()
+			foundJSON = true
+		case "Editor/OpenBoneSpriteSheetImporter.cs":
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatalf("open importer: %v", err)
+			}
+			data, err := io.ReadAll(rc)
+			rc.Close()
+			if err != nil {
+				t.Fatalf("read importer: %v", err)
+			}
+			if !strings.Contains(string(data), "OpenBoneSpriteSheetImporter") {
+				t.Fatalf("импортер без класса")
+			}
+			foundImporter = true
+		}
+	}
+	if !foundJSON || !foundImporter {
+		t.Fatalf("unity json=%v importer=%v", foundJSON, foundImporter)
+	}
+	if len(sheet.Frames) != 2 || len(sheet.Clips) != 1 || sheet.Clips[0].Name != "walk" {
+		t.Fatalf("unity sheet=%+v", sheet)
+	}
+	if sheet.Frames[0].Y != 0 || sheet.Frames[1].X != 64 {
+		t.Fatalf("unity frames=%+v", sheet.Frames)
+	}
+	if sheet.Sheets[0].Image != "sheet.png" || sheet.Generator != "OpenBone" {
+		t.Fatalf("unity sheet meta=%+v", sheet.Sheets)
+	}
+}
+
 func TestExportFactoryValidation(t *testing.T) {
 	s := newTestStore(t, Options{})
 	f := NewExportFactory(s, t.TempDir())

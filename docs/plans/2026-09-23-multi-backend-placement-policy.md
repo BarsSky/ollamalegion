@@ -11,6 +11,8 @@ RPC-группы main+donor видны в GET `/api/v1/placement` полем `de
 карточка групп на мониторе WebUI показывает `derivedGroups` вместе с
 настроенными группами. R1028 — донор производной RPC-группы считается её
 воркером (`isGroupWorkerR92`), даже если он не описан в `backendGroups[]`.
+R1030 — добавлен ручной smoke `scripts/p2-rpc-role-smoke.ps1`: на живом
+двух узлах проверяет `derivedGroups`, роли master/worker и решение sharded.
 Живая проверка на двух узлах ещё впереди; P4 (нагрузочные KPI) открыт.
 **Автор:** сессия R66d
 **Связанные документы:** `docs/plans/b8-tensor-parallelism-plan.md` (TP: этапы B8.1-B8.9),

@@ -2007,6 +2007,19 @@
                                     <label for="studio2dSheetName" data-i18n="studio2d.sheet.name">Имя клипа</label>
                                     <input id="studio2dSheetName" type="text" class="form-control" maxlength="64" data-i18n-placeholder="studio2d.sheet.name_placeholder" placeholder="sprite">
                                 </div>
+                                <div class="form-group">
+                                    <label for="studio2dSheetAnimName" data-i18n="studio2d.sheet.anim_name">Имя анимации</label>
+                                    <input id="studio2dSheetAnimName" type="text" class="form-control" maxlength="64" value="play" data-i18n-placeholder="studio2d.sheet.anim_name_placeholder" placeholder="play">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dSheetMode" data-i18n="studio2d.sheet.mode">Режим</label>
+                                    <select id="studio2dSheetMode" class="form-control">
+                                        <option value="loop" data-i18n="studio2d.sheet.mode_loop">Цикл</option>
+                                        <option value="once" data-i18n="studio2d.sheet.mode_once">Один раз</option>
+                                        <option value="pingPong" data-i18n="studio2d.sheet.mode_pingpong">Пинг-понг</option>
+                                        <option value="holdLast" data-i18n="studio2d.sheet.mode_hold">Держать последний</option>
+                                    </select>
+                                </div>
                             </div>
                             <div class="form-row studio2d-sheet-form">
                                 <div class="form-group">

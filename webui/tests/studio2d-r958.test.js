@@ -133,9 +133,9 @@ assert.ok(S && typeof S.buildSheetDocument === 'function', 'Studio2DPage не э
 
 check('normalizeSheetParams: границы и значения по умолчанию', function () {
     assert.deepStrictEqual(S.normalizeSheetParams({ cols: '8', rows: '1', fps: '8', name: 'walk' }),
-        { cols: 8, rows: 1, fps: 8, name: 'walk' });
+        { cols: 8, rows: 1, fps: 8, name: 'walk', animation: 'play', mode: 'loop' });
     assert.deepStrictEqual(S.normalizeSheetParams({ cols: 1, rows: 1, fps: 1, name: '' }),
-        { cols: 1, rows: 1, fps: 1, name: 'sprite' });
+        { cols: 1, rows: 1, fps: 1, name: 'sprite', animation: 'play', mode: 'loop' });
     assert.strictEqual(S.normalizeSheetParams({ cols: 0, rows: 1, fps: 8 }).error, 'cols');
     assert.strictEqual(S.normalizeSheetParams({ cols: 1, rows: 65, fps: 8 }).error, 'rows');
     assert.strictEqual(S.normalizeSheetParams({ cols: 64, rows: 5, fps: 8 }).error, 'frames');

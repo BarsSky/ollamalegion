@@ -189,6 +189,8 @@
         return text || 'sprite';
     }
 
+    var ANIMATION_MODES = { loop: true, once: true, pingPong: true, holdLast: true };
+
     function normalizeSheetParams(raw) {
         raw = raw || {};
         var cols = Number(raw.cols);
@@ -198,7 +200,13 @@
         if (!Number.isInteger(rows) || rows < 1 || rows > 64) return { error: 'rows' };
         if (cols * rows > 256) return { error: 'frames' };
         if (!Number.isFinite(fps) || fps < 1 || fps > 60) return { error: 'fps' };
-        return { cols: cols, rows: rows, fps: fps, name: safeBaseName(raw.name || 'sprite') };
+        var mode = (raw.mode === undefined || raw.mode === null || raw.mode === '')
+            ? 'loop' : String(raw.mode);
+        if (!ANIMATION_MODES[mode]) return { error: 'mode' };
+        return {
+            cols: cols, rows: rows, fps: fps, name: safeBaseName(raw.name || 'sprite'),
+            animation: safeBaseName(raw.animation || 'play'), mode: mode
+        };
     }
 
     // Чистый слой: собрать OpenBone-документ из PNG-листа и сетки.
@@ -241,10 +249,10 @@
             frames: frames.map(function (frame) { return { image: imageId, rect: frame.rect }; }),
             x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1,
             width: frameW, height: frameH, color: '#ffffff',
-            fps: params.fps, mode: 'loop', offset: 0
+            fps: params.fps, mode: params.mode || 'loop', offset: 0
         };
         doc.animations = [{
-            id: core.newId('anim'), name: 'play', duration: frames.length / params.fps,
+            id: core.newId('anim'), name: params.animation || 'play', duration: frames.length / params.fps,
             timelines: [], events: []
         }];
         if (audio && audio.dataUrl) {
@@ -352,7 +360,8 @@
             cols: tr('studio2d.sheet.cols', 'Колонки'),
             rows: tr('studio2d.sheet.rows', 'Строки'),
             frames: tr('studio2d.sheet.frames', 'Кадров'),
-            fps: tr('studio2d.sheet.fps', 'FPS')
+            fps: tr('studio2d.sheet.fps', 'FPS'),
+            mode: tr('studio2d.sheet.mode', 'Режим')
         };
         setMessage('studio2d.sheet.error.' + code, 'Некорректное значение: {field}.',
             { field: labels[code] || code }, true);
@@ -363,7 +372,9 @@
             cols: byId('studio2dSheetCols') ? byId('studio2dSheetCols').value : '',
             rows: byId('studio2dSheetRows') ? byId('studio2dSheetRows').value : '',
             fps: byId('studio2dSheetFps') ? byId('studio2dSheetFps').value : '',
-            name: byId('studio2dSheetName') ? byId('studio2dSheetName').value : ''
+            name: byId('studio2dSheetName') ? byId('studio2dSheetName').value : '',
+            animation: byId('studio2dSheetAnimName') ? byId('studio2dSheetAnimName').value : '',
+            mode: byId('studio2dSheetMode') ? byId('studio2dSheetMode').value : 'loop'
         };
     }
 
@@ -512,7 +523,8 @@
                 fileName: state.sheetSource.fileName || '',
                 dataUrl: state.sheetSource.dataUrl,
                 width: state.sheetSource.width, height: state.sheetSource.height,
-                cols: params.cols, rows: params.rows, fps: params.fps, name: params.name
+                cols: params.cols, rows: params.rows, fps: params.fps, name: params.name,
+                animation: params.animation, mode: params.mode
             },
             audio: null,
             generation: readGenerationForm()
@@ -566,7 +578,8 @@
         var sheet = project.sheet;
         var params = normalizeSheetParams({
             cols: sheet.cols, rows: sheet.rows, fps: sheet.fps,
-            name: sheet.name || project.name || 'sprite'
+            name: sheet.name || project.name || 'sprite',
+            animation: sheet.animation, mode: sheet.mode
         });
         if (params.error) {
             setSheetParamsError(params.error);
@@ -611,6 +624,8 @@
         setInputValue('studio2dSheetRows', params.rows);
         setInputValue('studio2dSheetFps', params.fps);
         setInputValue('studio2dSheetName', params.name);
+        setInputValue('studio2dSheetAnimName', params.animation);
+        setInputValue('studio2dSheetMode', params.mode);
         if (eventSpec) {
             setInputValue('studio2dSheetEventName', eventSpec.name);
             setInputValue('studio2dSheetEventFrame', eventSpec.frame);
@@ -718,7 +733,8 @@
                 format: 'studio2d-project', version: 1,
                 sheet: {
                     fileName: 'generated.png', dataUrl: src, width: width, height: height,
-                    cols: params.cols, rows: params.rows, fps: params.fps, name: params.name
+                    cols: params.cols, rows: params.rows, fps: params.fps, name: params.name,
+                    animation: params.animation, mode: params.mode
                 },
                 audio: null,
                 generation: readGenerationForm()

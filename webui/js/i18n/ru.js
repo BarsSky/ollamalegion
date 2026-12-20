@@ -4224,4 +4224,16 @@ window.I18N_RU = {
   "studio2d.project.error.read": "Не удалось прочитать проект: {error}",
   "studio2d.project.error.build": "Не удалось собрать документ из проекта: {error}",
   "studio2d.project.error.duration": "В проекте неизвестна длительность звука.",
+  // R968: история AutoTune (autotune_history.js).
+  "autotune.history.type.triggered": "Перезагрузка запущена",
+  "autotune.history.type.succeeded": "Перезагрузка выполнена",
+  "autotune.history.type.failed": "Перезагрузка не удалась",
+  "autotune.history.type.circuit": "Предохранитель открыт",
+  "autotune.history.loading": "Загрузка истории…",
+  "autotune.history.failed": "Не удалось загрузить: {error}",
+  "autotune.history.empty": "Событий AutoTune пока нет. Они появятся, когда AutoTune запустит перезагрузку.",
+  "autotune.history.stats": "событий: {count} ({size}/{max} в буфере, {dropped} удалено)",
+  "autotune.history.refresh": "Обновить",
+  "autotune.history.view": "История",
+  "autotune.history.title": "История AutoTune",
 };

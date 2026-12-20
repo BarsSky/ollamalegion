@@ -25,11 +25,25 @@
      * Type → user-friendly label + icon.
      */
     const TYPE_META = {
-        'autotune_reload_triggered': { label: 'Reload triggered', icon: '🔄' },
-        'autotune_reload_succeeded': { label: 'Reload succeeded', icon: '✅' },
-        'autotune_reload_failed':    { label: 'Reload failed',    icon: '⚠️' },
-        'autotune_circuit_open':     { label: 'Circuit open',     icon: '🛑' }
+        'autotune_reload_triggered': { labelKey: 'autotune.history.type.triggered', label: 'Reload triggered', icon: '🔄' },
+        'autotune_reload_succeeded': { labelKey: 'autotune.history.type.succeeded', label: 'Reload succeeded', icon: '✅' },
+        'autotune_reload_failed':    { labelKey: 'autotune.history.type.failed',    label: 'Reload failed',    icon: '⚠️' },
+        'autotune_circuit_open':     { labelKey: 'autotune.history.type.circuit',   label: 'Circuit open',     icon: '🛑' }
     };
+
+    function t(key, fallback, vars) {
+        let text = fallback === undefined || fallback === null ? key : fallback;
+        if (window.I18N && typeof window.I18N.t === 'function') {
+            const v = window.I18N.t(key);
+            if (v && v !== key) text = v;
+        }
+        if (vars && typeof vars === 'object') {
+            text = String(text).replace(/\{(\w+)\}/g, function (m, name) {
+                return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
 
     /**
      * Fetch history from API.
@@ -101,6 +115,7 @@
      */
     function renderEntry(entry) {
         const meta = TYPE_META[entry.type] || { label: entry.type, icon: '•' };
+        const label = meta.labelKey ? t(meta.labelKey, meta.label) : meta.label;
         const cssClass = SEVERITY_CSS[entry.severity] || SEVERITY_CSS.info;
         const params = [];
         if (entry.data) {
@@ -116,7 +131,7 @@
                 <div class="autotune-history-time" title="${escapeHtml(entry.timestamp)}">${escapeHtml(formatTime(entry.timestamp))}</div>
                 <div class="autotune-history-icon">${meta.icon}</div>
                 <div class="autotune-history-body">
-                    <div class="autotune-history-title">${escapeHtml(meta.label)} <span class="autotune-history-model">${escapeHtml(entry.model || '')}</span></div>
+                    <div class="autotune-history-title">${escapeHtml(label)} <span class="autotune-history-model">${escapeHtml(entry.model || '')}</span></div>
                     <div class="autotune-history-message">${escapeHtml(entry.message || '')}</div>
                     ${paramsLine}
                 </div>
@@ -133,13 +148,13 @@
         const container = document.getElementById(containerId);
         if (!container) return;
         // Loading state
-        container.innerHTML = '<div class="autotune-history-loading">Loading history…</div>';
+        container.innerHTML = '<div class="autotune-history-loading">' + escapeHtml(t('autotune.history.loading', 'Loading history…')) + '</div>';
 
         let data;
         try {
             data = await fetchHistory(backendId, 100);
         } catch (e) {
-            container.innerHTML = '<div class="autotune-history-error">Failed to load: ' + escapeHtml(String(e)) + '</div>';
+            container.innerHTML = '<div class="autotune-history-error">' + escapeHtml(t('autotune.history.failed', 'Failed to load: {error}', { error: String(e) })) + '</div>';
             return;
         }
 
@@ -147,16 +162,20 @@
         const stats = data.stats || {};
 
         if (entries.length === 0) {
-            container.innerHTML = '<div class="autotune-history-empty">No AutoTune events yet. Events appear here when AutoTune triggers a reload.</div>';
+            container.innerHTML = '<div class="autotune-history-empty">' + escapeHtml(t('autotune.history.empty', 'No AutoTune events yet. Events appear here when AutoTune triggers a reload.')) + '</div>';
             return;
         }
 
+        const statsText = t('autotune.history.stats',
+            entries.length + ' event' + (entries.length === 1 ? '' : 's') +
+            ' (' + stats.size + '/' + stats.maxSize + ' in ring buffer, ' + stats.droppedCount + ' dropped)',
+            { count: entries.length, size: stats.size, max: stats.maxSize, dropped: stats.droppedCount });
         const header = `
             <div class="autotune-history-header">
                 <div class="autotune-history-stats">
-                    ${entries.length} event${entries.length === 1 ? '' : 's'} (${stats.size}/${stats.maxSize} in ring buffer, ${stats.droppedCount} dropped)
+                    ${escapeHtml(statsText)}
                 </div>
-                <button class="autotune-history-refresh" data-backend="${escapeHtml(backendId)}" data-container="${escapeHtml(containerId)}">↻ Refresh</button>
+                <button class="autotune-history-refresh" data-backend="${escapeHtml(backendId)}" data-container="${escapeHtml(containerId)}">↻ ${escapeHtml(t('autotune.history.refresh', 'Refresh'))}</button>
             </div>
         `;
 
@@ -178,7 +197,7 @@
      */
     function renderHistoryButton(backendId, containerId) {
         const targetContainer = containerId || 'autotune-history-' + backendId;
-        return `<button class="autotune-history-btn" data-backend="${escapeHtml(backendId)}" data-container="${escapeHtml(targetContainer)}">📜 View History</button>`;
+        return `<button class="autotune-history-btn" data-backend="${escapeHtml(backendId)}" data-container="${escapeHtml(targetContainer)}">📜 ${escapeHtml(t('autotune.history.view', 'View History'))}</button>`;
     }
 
     /**
@@ -210,7 +229,7 @@
         modal.innerHTML = `
             <div class="autotune-history-modal">
                 <div class="autotune-history-modal-header">
-                    <h3>AutoTune History${backendId ? ' — ' + escapeHtml(backendId) : ''}</h3>
+                    <h3>${escapeHtml(t('autotune.history.title', 'AutoTune History'))}${backendId ? ' — ' + escapeHtml(backendId) : ''}</h3>
                     <button class="autotune-history-modal-close">×</button>
                 </div>
                 <div class="autotune-history-modal-body">
@@ -236,6 +255,7 @@
     window.AutoTuneHistory = {
         renderHistoryPanel: renderHistoryPanel,
         renderHistoryButton: renderHistoryButton,
+        renderEntry: renderEntry,
         initHistoryButtons: initHistoryButtons,
         fetchHistory: fetchHistory
     };

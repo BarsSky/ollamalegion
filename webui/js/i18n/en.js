@@ -4165,4 +4165,16 @@ window.I18N_EN = {
   "studio2d.project.error.read": "Could not read the project: {error}",
   "studio2d.project.error.build": "Could not build the document from the project: {error}",
   "studio2d.project.error.duration": "The project has an unknown sound duration.",
+  // R968: AutoTune history (autotune_history.js).
+  "autotune.history.type.triggered": "Reload triggered",
+  "autotune.history.type.succeeded": "Reload succeeded",
+  "autotune.history.type.failed": "Reload failed",
+  "autotune.history.type.circuit": "Circuit open",
+  "autotune.history.loading": "Loading history…",
+  "autotune.history.failed": "Failed to load: {error}",
+  "autotune.history.empty": "No AutoTune events yet. Events appear here when AutoTune triggers a reload.",
+  "autotune.history.stats": "{count} event(s) ({size}/{max} in ring buffer, {dropped} dropped)",
+  "autotune.history.refresh": "Refresh",
+  "autotune.history.view": "View History",
+  "autotune.history.title": "AutoTune History",
 };

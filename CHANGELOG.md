@@ -1,3 +1,26 @@
+## [Unreleased — R1057: удалён alias-подмен инструментов R428 и generic-подсказки, 2026-12-21]
+
+**ПРИЧИНА.** R428 молча переименовывал необъявленный `write_file` в
+объявленный `editor` и переписывал аргументы (`text` → `new_text`), нарушая
+passthrough канонического контракта (P-2/I-1/I-4). Это Cline-совместимость в
+core, а не протокольное преобразование.
+
+**СДЕЛАНО.**
+- `declared_tool_filter.go`: удалены `writerToolAliases`,
+  `mapAliasToDeclaredWriter`, `pickDeclaredWriterTool` и переписывание
+  аргументов. Вызов с именем не из `tools[]` теперь только отбрасывается с
+  явным WARN; вызовы объявленных инструментов проходят без изменений.
+- `undeclared_call_notice.go`: диагностика больше не считает alias
+  «известным» вызовом.
+- `client_error_hints.go` и `client_tool_guidance.go`: текст подсказок больше
+  не называет конкретные инструменты (`editor`/`read_files`/`write_to_file`),
+  используется «объявленный файловый/read tool»; списки имён остаются
+  capability-классификаторами и шаблонами клиентских ошибок.
+- Тест R428 обновлён: `write_file` при объявленном `editor` отбрасывается,
+  а не подменяется.
+
+**ТЕСТЫ.** Полный `go test -tags llama_stub ./cmd/cppworker -count=1` — OK.
+
 ## [Unreleased — R1056: канонический envelope и conformance-адаптеры поверхностей, 2026-12-21]
 
 **ЧТО СДЕЛАНО.**

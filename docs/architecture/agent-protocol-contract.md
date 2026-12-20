@@ -182,6 +182,7 @@ strings) belong only in the **Cline adapter**, never in core.
 |---|---|---|
 | R900 task contract | violated I-6/I-7: text-based task reconstruction | **fixed in core (R1053) and the Cline adapter (R1054)**: core accepts only explicit `taskContextR1053` metadata; without it — no-op; Cline specifics live in `internal/agentadapter` |
 | R1051 merge `commands[]` | violated I-4: semantic argument rewriting | **removed from core (R1055)**: worker no longer merges commands; if a Cline adapter needs it, explicit adapter only, not core |
+| R428 alias `write_file → editor` | violated I-1/I-4: silent tool renaming and argument rewriting | **removed from core (R1057)**: unknown calls are only dropped with an explicit reason; hints are generic |
 | R1050/R898 loop guard | safety net; violates I-8 only if used as root fix | keep as protection, do not close the cause with it |
 | R1049 strict assistant | capability-aware policy; acceptable as opt-in | verify it does not replace task state; keep optional |
 | R1047/R1048 | repair of **model output** (Qwen XML/JSON) at the parser layer | acceptable if tests are format-generic, not one-client-specific |

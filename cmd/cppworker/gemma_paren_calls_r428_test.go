@@ -13,7 +13,7 @@
 //     сохраняются байт-в-байт;
 //  3. обычный текст (без маркера) не превращается в вызов;
 //  4. имя вызова, которого нет в tools[], не уезжает клиенту как tool_call
-//     (R428: alias write_file → editor, иначе вызов отбрасывается).
+//     (R1057: без alias-подмены; unknown вызов отбрасывается).
 
 package main
 
@@ -94,26 +94,13 @@ func TestR428_PlainFunctionLikeTextIsNotCall(t *testing.T) {
 	}
 }
 
-// TestR428_UndeclaredToolIsNotPassedThrough — 9B зовёт write_file, у Cline его
-// нет: такой вызов не должен уезжать клиенту как есть. Ожидаем alias → editor.
+// TestR428_UndeclaredToolIsNotPassedThrough — R1057: write_file не объявлен
+// (объявлен editor), поэтому вызов отбрасывается, а не переименовывается.
 func TestR428_UndeclaredToolIsNotPassedThrough(t *testing.T) {
 	raw := `[{"name":"write_file","arguments":{"path":"C:\\Ollama\\x\\a.txt","text":"HI"}}]`
 	calls := parseFixture(t, raw)
-	if len(calls) != 1 {
-		t.Fatalf("ожидался 1 вызов (alias write_file → editor), получено %d: %+v", len(calls), calls)
-	}
-	if calls[0].Function.Name != "editor" {
-		t.Fatalf("имя = %q, ожидалось editor (alias)", calls[0].Function.Name)
-	}
-	var args map[string]interface{}
-	if err := json.Unmarshal([]byte(calls[0].Function.Arguments), &args); err != nil {
-		t.Fatalf("аргументы не JSON: %v", err)
-	}
-	if args["new_text"] != "HI" {
-		t.Errorf("text не переименован в new_text: %+v", args)
-	}
-	if args["path"] == nil {
-		t.Errorf("path потерян: %+v", args)
+	if len(calls) != 0 {
+		t.Fatalf("необъявленный write_file должен быть отброшен, получено %d: %+v", len(calls), calls)
 	}
 }
 

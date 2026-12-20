@@ -83,10 +83,10 @@ func clientErrorHintsR445(msgs []chatMessage) string {
 	var sb strings.Builder
 	sb.WriteString("IMPORTANT — the tool results above contain rejections from the client:\n")
 	if existsErr {
-		sb.WriteString("- A file you tried to create already exists. To change an existing file you MUST call read_files on it first, then call editor with `old_text` set to the exact fragment from that file that `new_text` replaces. `old_text: \"\"` or a missing `old_text` will be rejected, and repeating the same call wastes the turn.\n")
+		sb.WriteString("- A file you tried to create already exists. To change an existing file you MUST call your declared read tool on it first, then call your declared file-edit tool with `old_text` set to the exact fragment from that file that `new_text` replaces. `old_text: \"\"` or a missing `old_text` will be rejected, and repeating the same call wastes the turn.\n")
 	}
 	if tooLargeErr {
-		sb.WriteString("- Your `new_text` exceeded the client limit (~6000 characters). Split the work: create the file with the first small chunk, then extend it with further editor calls (old_text from the previous chunk, or `insert_line`). Never send one huge file in a single call.\n")
+		sb.WriteString("- Your `new_text` exceeded the client limit (~6000 characters). Split the work: create the file with the first small chunk, then extend it with further file-edit calls (old_text from the previous chunk, or `insert_line`). Never send one huge file in a single call.\n")
 	}
 	sb.WriteString("- Read the tool result text before your next call; do not repeat a call that was rejected.\n")
 	return sb.String()

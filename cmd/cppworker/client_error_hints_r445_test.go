@@ -22,7 +22,7 @@ func TestR445_OldTextHint(t *testing.T) {
 	if hint == "" {
 		t.Fatal("подсказка не сформирована")
 	}
-	for _, want := range []string{"already exists", "read_files", "old_text", "do not repeat"} {
+	for _, want := range []string{"already exists", "declared read tool", "old_text", "do not repeat"} {
 		if !strings.Contains(strings.ToLower(hint), strings.ToLower(want)) {
 			t.Errorf("в подсказке нет %q:\n%s", want, hint)
 		}
@@ -51,7 +51,7 @@ func TestR445_BothHints(t *testing.T) {
 	if strings.Count(hint, "IMPORTANT") != 1 {
 		t.Fatalf("блок подсказки должен быть один: %q", hint)
 	}
-	if !strings.Contains(hint, "read_files") || !strings.Contains(hint, "6000") {
+	if !strings.Contains(hint, "declared read tool") || !strings.Contains(hint, "6000") {
 		t.Fatalf("нет обеих инструкций: %q", hint)
 	}
 }

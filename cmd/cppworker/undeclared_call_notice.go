@@ -37,10 +37,8 @@ import (
 // undeclaredCallNamesR468 — имена РАСПОЗНАННЫХ вызовов, которые не объявлены в
 // запросе (ровно те, что отбросит filterUndeclaredToolCalls).
 //
-// Логика повторяет фильтр НАМЕРЕННО: если фильтр умеет переводить синоним на
-// объявленный инструмент записи (mapAliasToDeclaredWriter), такой вызов не
-// отброшен — и в список попасть не должен. Иначе текст снова разойдётся с
-// поведением.
+// R1057: фильтр больше не переименовывает синонимы инструментов; список
+// отброшенных имён — это все распознанные вызовы с именем не из tools[].
 func undeclaredCallNamesR468(outputForParse string, tools []openAITool) []string {
 	if outputForParse == "" || len(tools) == 0 {
 		// Без tools[] фильтровать нечего — всё объявлено по определению.
@@ -64,9 +62,6 @@ func undeclaredCallNamesR468(outputForParse string, tools []openAITool) []string
 			continue
 		}
 		if _, ok := declared[name]; ok {
-			continue
-		}
-		if _, ok := mapAliasToDeclaredWriter(call, declared); ok {
 			continue
 		}
 		key := strings.ToLower(name)

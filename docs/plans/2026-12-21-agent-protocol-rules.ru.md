@@ -99,12 +99,15 @@
   (только протокольные) и какие agent-specific события передаёт явно.
   Проверено conformance-тестами четырёх поверхностей (tools/schema,
   tool_calls/tool_call_id, arguments/results без смысловой подмены).
-- [ ] Убрать из core функции, зависящие от имён инструментов конкретного
-  агента; оставить capability/schema-слой.
-  Частично: R1055 убрал semantic rewrite `commands[]`; оставшиеся упоминания
-  `editor`/`write_to_file`/`run_commands` в `client_tool_guidance.go`,
-  `client_error_hints.go` и подсказках требуют отдельного аудита и переноса
-  capability-части в schema/adapter. Не закрывать пункт до этого аудита.
+- [x] Убрать из core функции, зависящие от имён инструментов конкретного
+  агента; оставить capability/schema-слой. Сделано в R1055 и R1057:
+  - R1055 убрал semantic rewrite `commands[]`;
+  - R1057 убрал alias-подмену `write_file → editor` и переписывание аргументов
+    (`declared_tool_filter.go`): неизвестный вызов теперь только отбрасывается;
+  - подсказки `client_tool_guidance`/`client_error_hints` больше не называют
+    конкретные инструменты в тексте; оставшиеся списки имён — capability
+    классификаторы (command/file-tool) и шаблоны ошибок клиента, не выбор
+    агента/протокола.
 - [x] Cline-адаптер: явно определять compaction и передавать
   `taskContextR1053`; без адаптера R900-контракт для Cline не инжектится
   (сознательно, чтобы не было ложной реконструкции task). Сделано в R1054:

@@ -735,6 +735,35 @@
         document.body.removeChild(link);
     }
 
+    function renderGenHistory() {
+        var host = byId('studio2dGenHistory');
+        if (!host) return;
+        while (host.firstChild) host.removeChild(host.firstChild);
+        state.genHistory.forEach(function (entry, index) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'studio2d-history-item';
+            btn.setAttribute('data-studio2d-history', String(index));
+            var prompt = String(entry.prompt || '').replace(/\s+/g, ' ').trim();
+            if (prompt.length > 60) prompt = prompt.slice(0, 57) + '…';
+            var time = '';
+            try { time = new Date(entry.at || Date.now()).toLocaleTimeString(); } catch (e) { time = ''; }
+            btn.textContent = (prompt || '—') + ' · ' + (entry.size || '') +
+                (time ? ' · ' + time : '');
+            btn.title = entry.prompt || '';
+            host.appendChild(btn);
+        });
+    }
+
+    function showGenHistory(index) {
+        var entry = state.genHistory[index];
+        if (!entry || !Array.isArray(entry.images) || !entry.images.length) return;
+        state.genResults = entry.images.slice();
+        renderGeneratedImages(state.genResults);
+        setGenMessage('studio2d.gen.history_shown', 'Показана генерация: {prompt}',
+            { prompt: entry.prompt || '—' }, false);
+    }
+
     function useGeneratedImageAsSheet(src) {
         if (!src) return;
         var params = normalizeSheetParams(readSheetForm());
@@ -847,6 +876,7 @@
             });
             if (state.genHistory.length > 6) state.genHistory.length = 6;
             renderGeneratedImages(images);
+            renderGenHistory();
             setGenMessage('studio2d.gen.done', 'Готово: изображений {n}.', { n: images.length }, false);
         }).catch(function (e) {
             setGenMessage('studio2d.gen.error', 'Ошибка генерации: {error}',
@@ -994,6 +1024,7 @@
         var projectInput = byId('studio2dProjectInput');
         var generateBtn = byId('studio2dGenerateBtn');
         var genResults = byId('studio2dGenResults');
+        var genHistory = byId('studio2dGenHistory');
         var player = byId('studio2dPlayer');
         if (!player) return;
 
@@ -1042,6 +1073,15 @@
                         downloadGeneratedImage(state.genResults[downloadIndex], downloadIndex);
                     }
                 }
+            });
+        }
+        if (genHistory) {
+            genHistory.addEventListener('click', function (ev) {
+                var target = ev && ev.target;
+                var button = target && target.closest ? target.closest('[data-studio2d-history]') : null;
+                if (!button) return;
+                var historyIndex = parseInt(button.getAttribute('data-studio2d-history'), 10);
+                if (Number.isInteger(historyIndex)) showGenHistory(historyIndex);
             });
         }
         if (playBtn) {

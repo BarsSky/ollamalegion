@@ -41,6 +41,34 @@
     width: 100%;
 }
 
+.studio2d-gen-history-head {
+    margin-top: 10px;
+    font-size: var(--font-size-sm, 0.875rem);
+    color: var(--text-secondary, #9aa3b2);
+}
+
+.studio2d-gen-history {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+}
+
+.studio2d-history-item {
+    text-align: left;
+    border: 1px solid var(--border-color, #3a4050);
+    background: transparent;
+    color: var(--text-primary, #e6e9ef);
+    border-radius: 4px;
+    padding: 4px 8px;
+    cursor: pointer;
+    font-size: var(--font-size-xs, 0.75rem);
+}
+
+.studio2d-history-item:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
 .studio2d-sheet-form {
     align-items: flex-end;
     margin-bottom: 12px;

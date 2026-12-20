@@ -4164,6 +4164,8 @@ window.I18N_EN = {
   "studio2d.gen.image_alt": "Generated image",
   "studio2d.gen.use_as_sheet": "Use as sheet",
   "studio2d.gen.download": "Download PNG",
+  "studio2d.gen.history": "Generation history",
+  "studio2d.gen.history_shown": "Showing generation: {prompt}",
   "studio2d.gen.use_as_sheet_done": "The image is now the sheet.",
   "studio2d.gen.use_as_sheet_error": "Could not use the image as a sheet.",
   "studio2d.side.generate": "Minimal base-image generation through the standard /v1/images/generations (prompt, size, steps, CFG, seed, count, model).",

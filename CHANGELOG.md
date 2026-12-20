@@ -1,3 +1,11 @@
+## [Unreleased — R1009: повторный UniMate mock-stack smoke, 2026-12-20]
+
+**ПРОВЕРЕНО.**
+- После R900–R1008 заново поднят mock-stack (balancer + unimateworker +
+  mock-engine): `unimate-mock-e2e-smoke.py` — **PASS=44 FAIL=0**, включая
+  вариант B на OpenAI- и Ollama-поверхностях. Живой внешний smoke с реальной
+  моделью/GPU по-прежнему ждёт доступного стенда.
+
 ## [Unreleased — R1008: BOM-гигиена Go-исходников, 2026-12-20]
 
 **СДЕЛАНО.**

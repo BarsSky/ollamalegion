@@ -55,9 +55,9 @@ check('page: сборка принимает необязательный зву
     assert.ok(page.indexOf('readAudioFile') >= 0, 'нет чтения аудио');
     assert.ok(page.indexOf('normalizeAudioEvent') >= 0, 'нет валидации события');
     assert.ok(page.indexOf('doc.audio =') >= 0, 'документ не получает audio');
-    assert.ok(page.indexOf('doc.events = [') >= 0, 'документ не получает events');
+    assert.ok(page.indexOf('doc.events.push') >= 0, 'документ не получает events');
     assert.ok(page.indexOf('doc.animations[0].events') >= 0, 'анимация не получает событие');
-    assert.ok(page.indexOf('time: eventFrame / params.fps') >= 0, 'время события не привязано к кадру/fps');
+    assert.ok(page.indexOf('time: f / params.fps') >= 0, 'время события не привязано к кадру/fps');
 });
 
 check('i18n: ключи звука/события есть в ru.js и en.js', function () {

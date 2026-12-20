@@ -256,10 +256,6 @@
             timelines: [], events: []
         }];
         if (audio && audio.dataUrl) {
-            var eventFrame = Number(audio.frame);
-            if (!Number.isInteger(eventFrame) || eventFrame < 0 || eventFrame >= frames.length) {
-                throw new Error('event frame is outside the clip');
-            }
             var eventName = String(audio.name || '').trim();
             if (!eventName) throw new Error('event name is required');
             var duration = Number(audio.duration);
@@ -267,9 +263,20 @@
             var volume = Number(audio.volume);
             if (!Number.isFinite(volume)) volume = 0.8;
             volume = Math.min(1, Math.max(0, volume));
+            var rawFrames = (Array.isArray(audio.frames) && audio.frames.length)
+                ? audio.frames : [audio.frame];
+            var eventFrames = [];
+            rawFrames.forEach(function (raw) {
+                var f = Number(raw);
+                if (!Number.isInteger(f) || f < 0 || f >= frames.length) {
+                    throw new Error('event frame is outside the clip');
+                }
+                if (eventFrames.indexOf(f) === -1) eventFrames.push(f);
+            });
+            if (!eventFrames.length) throw new Error('event frame is outside the clip');
+            eventFrames.sort(function (a, b) { return a - b; });
             var assetId = core.newId('aud');
             var soundId = core.newId('snd');
-            var eventId = core.newId('evt');
             doc.audio = {
                 master: 1, muted: false,
                 assets: [{ id: assetId, name: eventName, src: audio.dataUrl, duration: duration }],
@@ -283,11 +290,14 @@
                     { id: 'bus_ui', name: 'ui', volume: 1, muted: false }
                 ]
             };
-            doc.events = [{
-                id: eventId, name: eventName, int: 0, float: 0,
-                string: 'frame:' + eventFrame, audio: soundId, volume: volume
-            }];
-            doc.animations[0].events = [{ time: eventFrame / params.fps, event: eventId }];
+            eventFrames.forEach(function (f) {
+                var eventId = core.newId('evt');
+                doc.events.push({
+                    id: eventId, name: eventName, int: 0, float: 0,
+                    string: 'frame:' + f, audio: soundId, volume: volume
+                });
+                doc.animations[0].events.push({ time: f / params.fps, event: eventId });
+            });
         }
         return {
             doc: doc, bytes: core.serializeBinary(doc), json: core.serialize(doc),
@@ -327,6 +337,19 @@
         if (!Number.isFinite(volume)) volume = 0.8;
         volume = Math.min(1, Math.max(0, volume));
         return { name: name, frame: frame, volume: volume };
+    }
+
+    function normalizeExtraEventFrames(raw, maxFrames) {
+        var text = String(raw === undefined || raw === null ? '' : raw).trim();
+        if (!text) return { frames: [] };
+        var parts = text.split(/[\s,;]+/).filter(Boolean);
+        var frames = [];
+        for (var i = 0; i < parts.length; i++) {
+            var n = parseInt(parts[i], 10);
+            if (!Number.isInteger(n) || n < 0 || n >= maxFrames) return { error: 'event_frame' };
+            if (frames.indexOf(n) === -1) frames.push(n);
+        }
+        return { frames: frames };
     }
 
     function readAudioFile(file, callback) {
@@ -382,6 +405,7 @@
         return {
             name: byId('studio2dSheetEventName') ? byId('studio2dSheetEventName').value : '',
             frame: byId('studio2dSheetEventFrame') ? byId('studio2dSheetEventFrame').value : '',
+            extraFrames: byId('studio2dSheetEventFrames') ? byId('studio2dSheetEventFrames').value : '',
             volume: byId('studio2dSheetEventVolume') ? byId('studio2dSheetEventVolume').value : ''
         };
     }
@@ -405,9 +429,11 @@
         var audioInput = byId('studio2dSheetAudioInput');
         var audioFile = audioInput && audioInput.files && audioInput.files[0];
         var eventSpec = null;
+        var eventFrames = null;
         if (audioFile) {
             var maxFrame = params.cols * params.rows - 1;
-            eventSpec = normalizeAudioEvent(readAudioEventForm(), params.cols * params.rows);
+            var eventForm = readAudioEventForm();
+            eventSpec = normalizeAudioEvent(eventForm, params.cols * params.rows);
             if (eventSpec.error === 'event_name') {
                 setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
                 return;
@@ -417,6 +443,13 @@
                     { max: maxFrame }, true);
                 return;
             }
+            var extra = normalizeExtraEventFrames(eventForm.extraFrames, params.cols * params.rows);
+            if (extra.error) {
+                setMessage('studio2d.sheet.error.event_frame', 'Кадр события должен быть в пределах 0..{max}.',
+                    { max: maxFrame }, true);
+                return;
+            }
+            eventFrames = [eventSpec.frame].concat(extra.frames);
         }
         setMessage('studio2d.sheet.building', 'Сборка {name}…', { name: params.name }, false);
         readImageFile(file, function (err, image) {
@@ -434,7 +467,8 @@
                 if (audioFile && eventSpec) {
                     audio = {
                         dataUrl: audioInfo.dataUrl, duration: audioInfo.duration,
-                        name: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+                        name: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume,
+                        frames: eventFrames || [eventSpec.frame]
                     };
                 }
                 var built;
@@ -530,13 +564,17 @@
             generation: readGenerationForm()
         };
         if (state.audioSource) {
-            var eventSpec = normalizeAudioEvent(readAudioEventForm(), params.cols * params.rows);
+            var eventForm = readAudioEventForm();
+            var eventSpec = normalizeAudioEvent(eventForm, params.cols * params.rows);
             if (eventSpec.error) return { error: eventSpec.error };
+            var extra = normalizeExtraEventFrames(eventForm.extraFrames, params.cols * params.rows);
+            if (extra.error) return { error: extra.error };
             snapshot.audio = {
                 fileName: state.audioSource.fileName || '',
                 dataUrl: state.audioSource.dataUrl,
                 duration: state.audioSource.duration,
-                eventName: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+                eventName: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume,
+                frames: [eventSpec.frame].concat(extra.frames)
             };
         }
         return { project: snapshot };
@@ -588,6 +626,7 @@
         var image = { dataUrl: sheet.dataUrl, width: Number(sheet.width), height: Number(sheet.height) };
         var eventSpec = null;
         var audioInfo = null;
+        var audioFrames = null;
         if (project.audio && project.audio.dataUrl) {
             eventSpec = normalizeAudioEvent({
                 name: project.audio.eventName, frame: project.audio.frame, volume: project.audio.volume
@@ -606,6 +645,7 @@
                 setMessage('studio2d.project.error.duration', 'В проекте неизвестна длительность звука.', null, true);
                 return false;
             }
+            audioFrames = [eventSpec.frame].concat(Array.isArray(project.audio.frames) ? project.audio.frames : []);
             audioInfo = { dataUrl: project.audio.dataUrl, duration: duration };
         }
         var built;
@@ -613,7 +653,8 @@
             built = buildSheetDocument(window.OpenBoneCore, image, sheet.dataUrl, params,
                 audioInfo ? {
                     dataUrl: audioInfo.dataUrl, duration: audioInfo.duration,
-                    name: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+                    name: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume,
+                    frames: audioFrames
                 } : null);
         } catch (e) {
             setMessage('studio2d.project.error.build', 'Не удалось собрать документ из проекта: {error}',
@@ -630,6 +671,12 @@
             setInputValue('studio2dSheetEventName', eventSpec.name);
             setInputValue('studio2dSheetEventFrame', eventSpec.frame);
             setInputValue('studio2dSheetEventVolume', eventSpec.volume);
+            var extras = [];
+            (audioFrames || []).forEach(function (raw) {
+                var f = Number(raw);
+                if (Number.isInteger(f) && f !== eventSpec.frame && extras.indexOf(f) === -1) extras.push(f);
+            });
+            setInputValue('studio2dSheetEventFrames', extras.join(', '));
         }
         var gen = project.generation || {};
         setInputValue('studio2dGenPrompt', gen.prompt);
@@ -834,7 +881,8 @@
                 generation: readGenerationForm()
             };
             if (state.audioSource) {
-                var eventSpec = normalizeAudioEvent(readAudioEventForm(), params.cols * params.rows);
+                var eventForm = readAudioEventForm();
+                var eventSpec = normalizeAudioEvent(eventForm, params.cols * params.rows);
                 if (eventSpec.error) {
                     if (eventSpec.error === 'event_name') {
                         setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
@@ -845,10 +893,18 @@
                     }
                     return;
                 }
+                var extra = normalizeExtraEventFrames(eventForm.extraFrames, params.cols * params.rows);
+                if (extra.error) {
+                    setMessage('studio2d.sheet.error.event_frame',
+                        'Кадр события должен быть в пределах 0..{max}.',
+                        { max: params.cols * params.rows - 1 }, true);
+                    return;
+                }
                 project.audio = {
                     fileName: state.audioSource.fileName || '', dataUrl: state.audioSource.dataUrl,
                     duration: state.audioSource.duration,
-                    eventName: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+                    eventName: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume,
+                    frames: [eventSpec.frame].concat(extra.frames)
                 };
             }
             if (applyProject(project)) {
@@ -1176,6 +1232,7 @@
         formatEventDetail: formatEventDetail,
         normalizeSheetParams: normalizeSheetParams,
         normalizeAudioEvent: normalizeAudioEvent,
+        normalizeExtraEventFrames: normalizeExtraEventFrames,
         buildImageRequest: buildImageRequest,
         buildProjectSnapshot: buildProjectSnapshot,
         parseProject: parseProject,

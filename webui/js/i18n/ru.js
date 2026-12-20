@@ -4213,6 +4213,8 @@ window.I18N_RU = {
   "studio2d.sheet.event_name": "Имя события",
   "studio2d.sheet.event_name_placeholder": "footstep",
   "studio2d.sheet.event_frame": "Кадр события",
+  "studio2d.sheet.event_frames": "Доп. кадры",
+  "studio2d.sheet.event_frames_placeholder": "4, 12",
   "studio2d.sheet.event_volume": "Громкость",
   "studio2d.sheet.audio_hint": "Если звук не выбран, событие не добавляется; если выбран, оно привязывается к указанному кадру (time = frame / fps).",
   "studio2d.sheet.error.event_name": "Имя события не задано.",

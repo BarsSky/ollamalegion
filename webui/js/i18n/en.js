@@ -4154,6 +4154,8 @@ window.I18N_EN = {
   "studio2d.sheet.event_name": "Event name",
   "studio2d.sheet.event_name_placeholder": "footstep",
   "studio2d.sheet.event_frame": "Event frame",
+  "studio2d.sheet.event_frames": "Extra frames",
+  "studio2d.sheet.event_frames_placeholder": "4, 12",
   "studio2d.sheet.event_volume": "Volume",
   "studio2d.sheet.audio_hint": "Without a sound, no event is added; with a sound, the event is bound to the selected frame (time = frame / fps).",
   "studio2d.sheet.error.event_name": "Event name is not set.",

@@ -168,8 +168,10 @@ manual-плашка, счётчик рекомендаций и кнопка и�
 переведены через `monitor.charts.*`; добавлен тест
 `monitor-charts-i18n-r979.test.js`. В R984 переведены сообщения API-слоя
 (`api.js`: таймаут чтения и неизвестный вид reference) через `api.timeout`/
-`api.reference_unknown_kind`; добавлен тест `api-i18n-r984.test.js`. Остаются
-строки других модулей WebUI.
+`api.reference_unknown_kind`; добавлен тест `api-i18n-r984.test.js`. В R986
+статическая проверка секции «Последний план загрузки» дополнена исполняющим
+тестом `diagnostics-load-plan-render-r986.test.js` (реальный `_renderWith` и
+`_sectionText('load_plan')`). Остаются строки других модулей WebUI.
 
 ---
 

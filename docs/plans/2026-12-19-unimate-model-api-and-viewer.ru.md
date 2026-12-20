@@ -4,8 +4,9 @@
 > опубликован (R929); GLB-viewer добавлен (R947); расширенная справка — R948;
 > вариант B в работе (R952: общий пакет схем; R953: гейт доступности, разбор
 > аргументов и исполнение list/generate/get; R954: инъекция и исполнение в
-> чат-циклах OpenAI/Ollama/generic); live smoke контракта на mock-стеке пройден
-> (R955), живой smoke варианта B/реального GPU остаётся.
+> чат-циклах OpenAI/Ollama/generic); live smoke контракта (R955) и варианта B
+> на mock-стеке (R956: обе поверхности, fake text) пройдены; живой smoke с
+> реальной моделью/GPU остаётся отдельным условием.
 >
 > **Решения владельца (2026-12-19):**
 > 1. Сначала публикуем API/контракт для **внешних агентов** — после публикации
@@ -147,6 +148,16 @@ UniMate-вызовов. Клиентский инструмент с тем же
 инструмента, `generate_animation.required=[assetId,prompt]`, формат и лимиты) —
 33 PASS. Это live smoke контракта на mock-стеке; живой smoke варианта B с
 текстовой моделью и реальным GPU остаётся отдельным шагом.
+
+**Live smoke варианта B (R956).** `scripts/unimate-mock-e2e-smoke.py` поднимает
+текущие balancer+unimateworker+mock-engine и минимальный fake text worker
+(loaded model, /health, /api/models, OpenAI и Ollama chat). При
+`LB_UNIMATE_TOOL_INJECT=auto` и `LB_ONE_INFERENCE=1` проверены обе поверхности:
+инъекция трёх инструментов, удаление серверных tools[] на втором ходе,
+исполнение `list_animation_rigs` и `generate_animation` реальным unimateworker,
+отсутствие токена воркера в запросах к модели. Сквозной прогон: 44 PASS /
+0 FAIL. Это live smoke на mock-стеке; реальная модель/GPU — отдельный
+приёмочный шаг.
 
 Что должно быть в реализации:
 

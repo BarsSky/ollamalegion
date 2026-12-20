@@ -28,10 +28,12 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PASS = 0
@@ -104,6 +106,161 @@ def wait_job(base, job_id, headers, want=("done", "failed", "cancelled"), timeou
     return last or {}
 
 
+class FakeTextWorker:
+    """Минимальный cppworker для live smoke варианта B: /health, /api/models
+    и scripted-ответы /v1/chat/completions + /api/chat с вызовом UniMate-инструментов."""
+
+    def __init__(self, port):
+        self.port = port
+        self.asset_id = ""
+        self.requests = []
+        self.lock = threading.Lock()
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, fmt, *args):
+                return
+
+            def _read_json(self):
+                raw = self._read_body()
+                try:
+                    return json.loads(raw.decode("utf-8")) if raw else {}
+                except Exception:
+                    return {}
+
+            def _read_body(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                return self.rfile.read(n) if n > 0 else b""
+
+            def _send_json(self, status, payload):
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def _send_ndjson(self, lines):
+                raw = ("".join(json.dumps(x) + "\n" for x in lines)).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                if self.path == "/health":
+                    self._send_json(200, {"status": "ok"})
+                elif self.path.startswith("/api/models/load/progress"):
+                    self._send_json(200, {"active": False})
+                elif self.path.split("?", 1)[0] == "/api/models/files":
+                    self._send_json(200, {"files": []})
+                elif self.path.split("?", 1)[0] == "/api/models":
+                    self._send_json(200, outer.models())
+                else:
+                    self._send_json(404, {"error": "not found"})
+
+            def do_POST(self):
+                doc = self._read_json()
+                with outer.lock:
+                    outer.requests.append((self.path, doc))
+                if self.path == "/v1/chat/completions":
+                    if outer.has_tool_result(doc):
+                        self._send_json(200, outer.openai_final())
+                    else:
+                        self._send_json(200, outer.openai_tool_calls())
+                    return
+                if self.path == "/api/chat":
+                    self._send_ndjson(outer.ollama_lines(doc))
+                    return
+                self._send_json(404, {"error": "not found"})
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        try:
+            self.server.shutdown()
+        except Exception:
+            pass
+        try:
+            self.server.server_close()
+        except Exception:
+            pass
+
+    def models(self):
+        return {
+            "available_ram_mb": 16384, "total_ram_mb": 16384,
+            "available_vram_mb": 8192, "total_vram_mb": 8192,
+            "vram_known": True, "can_load_own_models": True, "gpu_count": 1,
+            "max_vram_n_ctx": 8192, "model_max_context": 8192, "gguf_max_context": 8192,
+            "models": [{
+                "name": "fake-text", "state": "loaded", "context_size": 8192,
+                "context_per_seq": 8192, "parallel": 1, "max_slots": 1, "n_layers": 1,
+                "size_bytes": 1024, "size_vram": 1024, "vram_usage": 1,
+                "vram_known": True, "architecture": "fake", "quantization": "F16",
+                "loaded_at": "2026-12-20T00:00:00Z",
+            }],
+        }
+
+    @staticmethod
+    def has_tool_result(doc):
+        for m in (doc.get("messages") or []):
+            if isinstance(m, dict) and m.get("role") == "tool":
+                return True
+        return False
+
+    def _args(self):
+        return {"assetId": self.asset_id or "missing", "prompt": "An object walks forward.", "format": "glb"}
+
+    def openai_tool_calls(self):
+        return {
+            "id": "chatcmpl-fake-1", "object": "chat.completion", "model": "fake-text",
+            "choices": [{
+                "index": 0, "finish_reason": "tool_calls",
+                "message": {"role": "assistant", "content": "", "tool_calls": [
+                    {"id": "call_list", "type": "function",
+                     "function": {"name": "list_animation_rigs", "arguments": "{}"}},
+                    {"id": "call_gen", "type": "function",
+                     "function": {"name": "generate_animation", "arguments": json.dumps(self._args())}},
+                ]},
+            }],
+        }
+
+    def openai_final(self):
+        return {
+            "id": "chatcmpl-fake-2", "object": "chat.completion", "model": "fake-text",
+            "choices": [{
+                "index": 0, "finish_reason": "stop",
+                "message": {"role": "assistant", "content": "Animation job submitted."},
+            }],
+        }
+
+    def ollama_lines(self, doc):
+        if self.has_tool_result(doc):
+            return [{
+                "model": "fake-text", "created_at": "2026-12-20T00:00:02Z",
+                "message": {"role": "assistant", "content": "Animation job submitted."},
+                "done": True, "done_reason": "stop",
+            }]
+        return [
+            {
+                "model": "fake-text", "created_at": "2026-12-20T00:00:00Z",
+                "message": {"role": "assistant", "content": "", "tool_calls": [
+                    {"function": {"name": "list_animation_rigs", "arguments": {}}},
+                ]},
+                "done": False,
+            },
+            {"model": "fake-text", "message": {"role": "assistant", "content": ""},
+             "done": True, "done_reason": "stop"},
+        ]
+
+
 def multipart(filename, data):
     boundary = "----unimate" + uuid.uuid4().hex
     body = (("--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"%s\"\r\n"
@@ -127,6 +284,7 @@ def main():
     lb_openai = free_port(lb_api + 1)
     worker_port = free_port(lb_openai + 1)
     engine_port = free_port(worker_port + 1)
+    text_port = free_port(engine_port + 1)
     api = "http://127.0.0.1:%d" % lb_api
     proxy = "http://127.0.0.1:%d" % lb_proxy
     worker = "http://127.0.0.1:%d" % worker_port
@@ -155,6 +313,8 @@ def main():
     }), encoding="utf-8")
 
     procs = []
+    text_worker = FakeTextWorker(text_port)
+    text_worker.start()
 
     def start(exe, argv, env=None, name=None):
         out = open(work / ((name or "proc") + ".log"), "wb")
@@ -195,6 +355,7 @@ def main():
             "LB_OPENAI_PORT": str(lb_openai), "LB_STATE_PATH": str(state),
             "LB_DATA_DIR": str(data_dir), "AUTH_ENABLED": "false",
             "LB_ALLOW_ENV_FALLBACK": "true", "UNIMATE_API_TOKEN": token,
+            "LB_UNIMATE_TOOL_INJECT": "auto", "LB_ONE_INFERENCE": "1",
         }
         start(balancer_exe, ["-config", work / "no-config.json"], env=bal_env, name="balancer")
         up = False
@@ -206,6 +367,12 @@ def main():
         check("E2 balancer API up", up, "api=%s" % api)
         if not up:
             raise RuntimeError("балансер не поднялся")
+
+        st, raw, _ = http("POST", api + "/api/v1/backends",
+                          body={"id": "text-e2e", "name": "fake text worker",
+                                "host": "127.0.0.1", "cppWorkerPort": text_port,
+                                "backendType": "llama_cpp"})
+        check("E2b register fake text backend", st in (200, 201, 409), "http=%s" % st)
 
         worker_env = {
             "UNIMATE_TEST_ENGINE_TOKEN": engine_token,
@@ -344,6 +511,7 @@ def main():
         st, raw, _ = http("GET", proxy + "/v1/unimate/capabilities", headers={"X-API-Token": token})
         check("E17 public /v1/unimate/capabilities", st == 200 and (jbody(raw) or {}).get("surface") == "/api/unimate",
               "http=%s" % st)
+        public_job_at = time.time()
         st, raw, _ = http("POST", proxy + "/v1/unimate/jobs",
                           body={"assetId": asset_id, "prompt": "An object runs forward.", "format": "glb"},
                           headers={"X-API-Token": token})
@@ -417,6 +585,98 @@ def main():
               fjob.get("status") == "failed" and (fjob.get("error") or {}).get("code") == "cuda_oom",
               "status=%s error=%s" % (fjob.get("status"), fjob.get("error")))
 
+        # variant B live smoke: fake text worker sees injected UniMate tools and
+        # the balancer executes the model's tool calls through the real worker.
+        text_worker.asset_id = asset_id
+        text_healthy = False
+        text_loaded = False
+        end = time.time() + 45
+        while time.time() < end:
+            st, raw, _ = http("GET", api + "/api/v1/backends?includeUnhealthy=true")
+            bj = jbody(raw) or {}
+            tb = next((b for b in (bj.get("backends") or []) if b.get("id") == "text-e2e"), None)
+            text_healthy = bool(tb and tb.get("status") == "healthy")
+            st, raw, _ = http("GET", api + "/api/v1/cluster/models/loaded")
+            lj = jbody(raw) or {}
+            text_loaded = any(m.get("name") == "fake-text" for m in (lj.get("models") or []))
+            if text_healthy and text_loaded:
+                break
+            time.sleep(0.5)
+        check("B0 fake text backend healthy + fake-text loaded", text_healthy and text_loaded,
+              "healthy=%s loaded=%s" % (text_healthy, text_loaded))
+        # Публичный job в E18 брал VRAM-лок (tryAcquireUnimateGPU держит минимум
+        # 60 с); ждём его истечения, иначе generate_animation честно получит
+        # unimate_gpu_busy.
+        wait_left = 62 - (time.time() - public_job_at)
+        if wait_left > 0:
+            time.sleep(wait_left)
+        unimate_tool_names = {"list_animation_rigs", "generate_animation", "get_animation_job"}
+        chat_tools = [{"type": "function", "function": {"name": "client_noop", "parameters": {"type": "object"}}}]
+
+        st, raw, _ = http("POST", proxy + "/v1/chat/completions", body={
+            "model": "fake-text",
+            "messages": [{"role": "user", "content": "Animate the eagle."}],
+            "tools": chat_tools, "stream": False,
+        }, timeout=30)
+        out = jbody(raw) or {}
+        choices = out.get("choices") or []
+        content = ((choices[0].get("message") or {}).get("content") if choices else "") or ""
+        check("B1 OpenAI surface receives final answer", st == 200 and "Animation job submitted." in content,
+              "http=%s body=%s" % (st, raw[-300:]))
+        with text_worker.lock:
+            openai_reqs = [doc for path, doc in text_worker.requests if path == "/v1/chat/completions"]
+        first_tools = set()
+        second_tools = set()
+        if len(openai_reqs) >= 2:
+            first_tools = {t.get("function", {}).get("name") for t in (openai_reqs[0].get("tools") or []) if isinstance(t, dict)}
+            second_tools = {t.get("function", {}).get("name") for t in (openai_reqs[1].get("tools") or []) if isinstance(t, dict)}
+        check("B2 OpenAI injection adds UniMate tools (auto)", unimate_tool_names <= first_tools and "client_noop" in first_tools,
+              "first=%s" % sorted(first_tools))
+        check("B3 OpenAI follow-up drops server tools, keeps client tools",
+              bool(second_tools) and not (unimate_tool_names & second_tools) and "client_noop" in second_tools,
+              "second=%s" % sorted(second_tools))
+        tool_text = ""
+        if len(openai_reqs) >= 2:
+            for m in (openai_reqs[1].get("messages") or []):
+                if isinstance(m, dict) and m.get("role") == "tool":
+                    tool_text += str(m.get("content") or "")
+        check("B4 OpenAI tool results contain rig + jobId", "humanoid" in tool_text and "job-" in tool_text,
+              "tool_result=%s" % tool_text[:300])
+        check("B5 no UniMate worker token in chat requests",
+              all(token not in json.dumps(doc) for _, doc in text_worker.requests), "token leaked")
+
+        with text_worker.lock:
+            before_ollama = len([1 for path, _ in text_worker.requests if path == "/api/chat"])
+        st, raw, _ = http("POST", proxy + "/api/chat", body={
+            "model": "fake-text",
+            "messages": [{"role": "user", "content": "Animate the eagle."}],
+            "tools": chat_tools, "stream": False,
+        }, timeout=30)
+        out = jbody(raw) or {}
+        content = ((out.get("message") or {}).get("content") if out else "") or ""
+        check("B6 Ollama surface receives final answer", st == 200 and "Animation job submitted." in content,
+              "http=%s body=%s" % (st, raw[-300:]))
+        with text_worker.lock:
+            ollama_reqs = [doc for path, doc in text_worker.requests if path == "/api/chat"]
+        ollama_reqs = ollama_reqs[before_ollama:]
+        if len(ollama_reqs) >= 2:
+            ofirst = {t.get("function", {}).get("name") for t in (ollama_reqs[0].get("tools") or []) if isinstance(t, dict)}
+            osecond = {t.get("function", {}).get("name") for t in (ollama_reqs[1].get("tools") or []) if isinstance(t, dict)}
+        else:
+            ofirst, osecond = set(), set()
+        check("B7 Ollama injection adds UniMate tools (auto)", unimate_tool_names <= ofirst and "client_noop" in ofirst,
+              "first=%s" % sorted(ofirst))
+        check("B8 Ollama follow-up drops server tools, keeps client tools",
+              "client_noop" in osecond and not (unimate_tool_names & osecond),
+              "second=%s" % sorted(osecond))
+        otool_text = ""
+        if len(ollama_reqs) >= 2:
+            for m in (ollama_reqs[1].get("messages") or []):
+                if isinstance(m, dict) and m.get("role") == "tool":
+                    otool_text += str(m.get("content") or "")
+        check("B9 Ollama tool results contain listed rig", "humanoid" in otool_text,
+              "tool_result=%s" % otool_text[:300])
+
     finally:
         for name, proc in reversed(procs):
             try:
@@ -432,6 +692,7 @@ def main():
                     proc.kill()
                 except Exception:  # noqa: BLE001
                     pass
+        text_worker.stop()
         for f in logs:
             try:
                 f.close()

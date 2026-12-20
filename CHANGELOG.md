@@ -1,3 +1,16 @@
+## [Unreleased — R956: live smoke варианта B на mock-стеке, 2026-12-20]
+
+**СДЕЛАНО.**
+- `scripts/unimate-mock-e2e-smoke.py` поднимает fake text worker
+  (`/health`, `/api/models`, OpenAI/Ollama chat) и регистрирует его как
+  `llama_cpp`-бэкенд.
+- С `LB_UNIMATE_TOOL_INJECT=auto` и `LB_ONE_INFERENCE=1` проверены обе
+  поверхности: инъекция трёх UniMate-инструментов, удаление серверных tools[]
+  на втором ходе, исполнение `list_animation_rigs` и `generate_animation`
+  воркером, отсутствие токена воркера в запросах к модели.
+- Сквозной прогон: **44 PASS / 0 FAIL**. Реальная модель/GPU — отдельный
+  приёмочный шаг.
+
 ## [Unreleased — R955: live smoke контракта UniMate, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -1116,6 +1116,18 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 						// Lease нужен для атомарной проверки при загрузке. Для
 						// плана из метрик/локального fallback lease нет.
 						planIDR902 = snap.PlanID
+						recordLoadPlanR982(LoadPlanDiagnosticsR982{
+							Backend: backendID, Model: modelName, Mode: plan.Mode,
+							PlanID: snap.PlanID, GPULayers: plan.GPULayers, NLayers: plan.NLayers,
+							WeightsMB: plan.WeightsMB, SizeBytes: size,
+							SplitParts: splitParts, SplitPartsPresent: splitPresent, SplitComplete: splitComplete,
+							Context: ctxForPlan, Parallel: parallel, KVExactMB: kvMB, KVMarginMB: plan.KVMarginMB,
+							GPUWeightsMB: plan.GPUWeightsMB, CPUWeightsMB: plan.CPUWeightsMB,
+							ReclaimVRAMMB: reclaimMB, FreeVRAMMB: plan.FreeVRAMMB, FreeRAMMB: plan.FreeRAMMB,
+							LocalRAMMB: cap.localRAMForPlanR906(), RemoteRAMMB: cap.RAMRemoteFreeMB,
+							RPCReady: rpcReady, Donors: len(cap.RPCServersActive),
+							CapacitySource: snap.Source, CapacityFresh: snap.Fresh, Reason: plan.Reason,
+						})
 						ridLog(lr_recentCtx()).Infow("R900: load plan",
 							"backend", backendID, "model", modelName,
 							"mode", plan.Mode, "gpu_layers", plan.GPULayers,

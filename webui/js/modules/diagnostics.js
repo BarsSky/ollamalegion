@@ -231,6 +231,49 @@ const Diagnostics = (function () {
         return '<table class="diag-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
     }
 
+    // renderLastLoadPlan — R982: последний план загрузки R900 (шарды, VRAM/RAM,
+    // KV, доноры). Раньше эти числа были только в ротированном логе.
+    function renderLastLoadPlan(summary) {
+        var lp = summary && summary.last_load_plan;
+        if (!lp || typeof lp !== 'object' || !lp.mode) {
+            return '<div class="diag-empty">' + esc(t('diag.load_plan_none', 'План загрузки ещё не строился')) + '</div>';
+        }
+        var rows = [];
+        function add(label, value) {
+            if (value === undefined || value === null || value === '') return;
+            rows.push([label, val(value)]);
+        }
+        add('at', lp.at);
+        add('backend', lp.backend);
+        add('model', lp.model);
+        add('plan_id', lp.plan_id);
+        add('mode', lp.mode);
+        add('gpu_layers / n_layers', (lp.gpu_layers === undefined ? 0 : lp.gpu_layers) + ' / ' +
+            (lp.n_layers === undefined ? 0 : lp.n_layers));
+        add('weights_mb', lp.weights_mb);
+        add('size_bytes', lp.size_bytes);
+        add('split_parts / present', (lp.split_parts === undefined ? 0 : lp.split_parts) + ' / ' +
+            (lp.split_parts_present === undefined ? 0 : lp.split_parts_present) +
+            (lp.split_complete ? ' (complete)' : ' (incomplete)'));
+        add('ctx / parallel', (lp.ctx === undefined ? 0 : lp.ctx) + ' / ' +
+            (lp.parallel === undefined ? 0 : lp.parallel));
+        add('kv_exact_mb', lp.kv_exact_mb);
+        add('kv_margin_mb', lp.kv_margin_mb);
+        add('gpu_weights_mb', lp.gpu_weights_mb);
+        add('cpu_weights_mb', lp.cpu_weights_mb);
+        add('reclaim_vram_mb', lp.reclaim_vram_mb);
+        add('free_vram_mb', lp.free_vram_mb);
+        add('free_ram_mb', lp.free_ram_mb);
+        add('local_ram_mb', lp.local_ram_mb);
+        add('remote_ram_mb', lp.remote_ram_mb);
+        add('rpc_ready / donors', (lp.rpc_ready ? 'true' : 'false') + ' / ' +
+            (lp.donors === undefined ? 0 : lp.donors));
+        add('capacity_source', lp.capacity_source);
+        add('capacity_fresh', lp.capacity_fresh ? 'true' : 'false');
+        add('reason', lp.reason);
+        return table(rows);
+    }
+
     // renderBackendFlags — R786: флаги БЭКЕНДОВ (аналог «флагов стенда», но по
     // каждому воркеру). Данные приходят из /api/v1/diag/summary → backend_flags:
     // воркер отдаёт свой энвайронмент целиком (секреты вырезаны), действующий
@@ -461,6 +504,10 @@ const Diagnostics = (function () {
                 cluster: summary.cluster, queue_stats: summary.queue_stats
             }, null, 2);
         }
+        if (name === 'load_plan') {
+            return t('diag.section_load_plan', 'Последний план загрузки') + '\n' +
+                JSON.stringify(summary.last_load_plan || {}, null, 2);
+        }
         if (name === 'backend_flags') {
             return t('diag.section_backend_flags', 'Флаги бэкендов') + '\n' +
                 JSON.stringify(summary.backend_flags || {}, null, 2);
@@ -494,6 +541,8 @@ const Diagnostics = (function () {
         // R786/R790: без этих двух строк карточки «Флаги бэкендов» и «Обрезанные
         // ответы» остаются ПУСТЫМИ: рендереры объявлены, а render() их не зовёт.
         // Живой дефект этой же правки: функция была, а страница показывала ничего.
+        var lastLoadPlan = document.getElementById('diagLastLoadPlan');
+        if (lastLoadPlan) lastLoadPlan.innerHTML = renderLastLoadPlan(lastSummary);
         var backendFlags = document.getElementById('diagBackendFlags');
         if (backendFlags) backendFlags.innerHTML = renderBackendFlags(lastSummary);
         var truncations = document.getElementById('diagTruncations');

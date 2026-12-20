@@ -1630,6 +1630,18 @@
                     <div class="diag-body" id="diagBackends"></div>
                 </div>
 
+                <!-- R982: последний план загрузки R900 с шардами/VRAM/RAM/KV/донорами;
+                     те же числа, что в логе R900: load plan, но без чтения логов. -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3><span data-i18n="diag.section_load_plan">Последний план загрузки</span></h3>
+                        <div class="card-actions">
+                            <button class="btn btn-secondary diag-copy" data-diag-copy="load_plan" data-i18n="diag.copy_section">Копировать блок</button>
+                        </div>
+                    </div>
+                    <div class="diag-body" id="diagLastLoadPlan"></div>
+                </div>
+
                 <div class="card">
                     <div class="card-header">
                         <h3><span data-i18n="diag.section_backend_flags">Флаги бэкендов</span></h3>

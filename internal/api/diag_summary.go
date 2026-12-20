@@ -109,6 +109,9 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 		// R911: действующий порядок кандидатов (unified|leastconn) виден в
 		// сводке и архиве диагностики, а не только в логе селектора.
 		"selection_order": balancer.SelectionOrderModeR493(),
+		// R982: последний план загрузки (R900) с шардами/VRAM/RAM/донорами —
+		// та же картина, что в логе, но без чтения ротированного лога.
+		"last_load_plan": balancer.LastLoadPlanDiagnosticsR982(),
 	}
 	if s.config != nil {
 		// nctxReload — конфигурация окна, всё целиком: так видно preflight,

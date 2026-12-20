@@ -996,6 +996,11 @@ window.I18N_RU = {
   "monitor.rpc.applied": "{text}: {id}{warning}",
   "monitor.rpc.failed": "RPC не применилось: {id}{warning}",
   "monitor.rpc.save_failed": "Не удалось сохранить RPC: {error}",
+  // R979: подписи графиков монитора (monitor-charts.js).
+  "monitor.charts.rps": "RPS",
+  "monitor.charts.latency": "Задержка (мс)",
+  "monitor.charts.gpu": "GPU %",
+  "monitor.charts.vram": "VRAM %",
 
   // R118.4 (2026-10-14): панель «Раскладка слоёв (RPC)» — связывание бэкендов
   // из веб-панели (кто главный, кто донор), состояние и причина деградации.

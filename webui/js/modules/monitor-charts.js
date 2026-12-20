@@ -8,13 +8,21 @@
 const MonitorCharts = (() => {
     'use strict';
 
+    function t(key, fallback) {
+        if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
+            const v = window.I18N.t(key);
+            if (v && v !== key) return v;
+        }
+        return fallback;
+    }
+
     // ===== Chart Data Buffers =====
     const MAX_POINTS = 120; // 2 minutes at 1s interval
     const chartData = {
-        rps: { labels: [], values: [], color: '#3b82f6', label: 'RPS' },
-        latency: { labels: [], values: [], color: '#a855f7', label: 'Latency (ms)' },
-        gpu: { labels: [], values: [], color: '#22c55e', label: 'GPU %' },
-        vram: { labels: [], values: [], color: '#f59e0b', label: 'VRAM %' }
+        rps: { labels: [], values: [], color: '#3b82f6', label: 'RPS', labelKey: 'monitor.charts.rps' },
+        latency: { labels: [], values: [], color: '#a855f7', label: 'Latency (ms)', labelKey: 'monitor.charts.latency' },
+        gpu: { labels: [], values: [], color: '#22c55e', label: 'GPU %', labelKey: 'monitor.charts.gpu' },
+        vram: { labels: [], values: [], color: '#f59e0b', label: 'VRAM %', labelKey: 'monitor.charts.vram' }
     };
 
     // ===== Canvas Setup =====
@@ -192,7 +200,7 @@ const MonitorCharts = (() => {
         ctx.fillStyle = isLight ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.6)';
         ctx.font = 'bold 11px system-ui, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(data.label, x + padding.left, y + 14);
+        ctx.fillText(t(data.labelKey, data.label), x + padding.left, y + 14);
 
         // Current value
         const current = data.values[data.values.length - 1] || 0;

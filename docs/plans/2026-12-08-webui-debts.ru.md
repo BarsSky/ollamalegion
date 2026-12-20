@@ -164,7 +164,9 @@ manual-плашка, счётчик рекомендаций и кнопка и�
 строки настроек AutoTune (`autotune_settings.js`: ошибки/успех сохранения,
 подписи inherit/explicit/ON/OFF и пустой список моделей) через
 `autotune.settings.*`; добавлен тест `autotune-settings-i18n-r977.test.js`.
-Остаются строки других модулей WebUI.
+В R979 подписи графиков монитора (`monitor-charts.js`: RPS/задержка/GPU/VRAM)
+переведены через `monitor.charts.*`; добавлен тест
+`monitor-charts-i18n-r979.test.js`. Остаются строки других модулей WebUI.
 
 ---
 

@@ -807,6 +807,11 @@ window.I18N_EN = {
   "monitor.rpc.applied": "{text}: {id}{warning}",
   "monitor.rpc.failed": "RPC was not applied: {id}{warning}",
   "monitor.rpc.save_failed": "Could not save RPC: {error}",
+  // R979: monitor chart labels (monitor-charts.js).
+  "monitor.charts.rps": "RPS",
+  "monitor.charts.latency": "Latency (ms)",
+  "monitor.charts.gpu": "GPU %",
+  "monitor.charts.vram": "VRAM %",
 
   // R118.4 (2026-10-14): "Layer sharding (RPC)" panel — link backends from the
   // web panel (who is master, who is a donor), state and degradation reason.

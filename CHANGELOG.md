@@ -1,3 +1,14 @@
+## [Unreleased — R960: i18n model-facing ошибок UniMate-инструментов, 2026-12-20]
+
+**СДЕЛАНО.**
+- 19 русских literals в `internal/balancer/unimate_tool.go` (аргументы,
+  лимиты, неизвестный инструмент, отсутствие jobId) переведены на
+  `i18n.T`; ключи вынесены в отдельный
+  `internal/i18n/messages_balancer_unimate_tool.go` с RU/EN-парами.
+- `TestCatalogVerbParity`/`TestAllKeysHaveTranslations` и тесты UniMate
+  проходят; `scripts/i18n-scan.py` снова в бюджете: 469 непереведённых мест
+  при бюджете 471.
+
 ## [Unreleased — R959: минимальная T2I-форма в 2D-студии, 2026-12-20]
 
 **СДЕЛАНО.**

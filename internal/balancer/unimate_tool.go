@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/internal/unimate"
 	"ollama-loadbalancer/internal/unimatetool"
 	"ollama-loadbalancer/pkg/logger"
@@ -357,19 +359,19 @@ func parseUnimateToolArgs(toolName, raw string) (unimateToolArgs, error) {
 			args.Format = "glb"
 		}
 		if args.AssetID == "" {
-			return args, fmt.Errorf("assetId обязателен")
+			return args, errors.New(i18n.T("balancer.unimate_tool.arg_asset_id_required"))
 		}
 		if args.Prompt == "" {
-			return args, fmt.Errorf("prompt обязателен")
+			return args, errors.New(i18n.T("balancer.unimate_tool.arg_prompt_required"))
 		}
 		if args.Format != "glb" && args.Format != "glb+fbx" {
-			return args, fmt.Errorf("format должен быть glb или glb+fbx")
+			return args, errors.New(i18n.T("balancer.unimate_tool.arg_format_invalid"))
 		}
 		if n, ok, err := unimateToolIntValue(doc, "numRepetitions"); err != nil {
 			return args, err
 		} else if ok {
 			if n < 1 || n > unimate.DefaultMaxRepetitions {
-				return args, fmt.Errorf("numRepetitions должен быть от 1 до %d", unimate.DefaultMaxRepetitions)
+				return args, fmt.Errorf(i18n.T("balancer.unimate_tool.arg_repetitions_range"), unimate.DefaultMaxRepetitions)
 			}
 			args.NumRepetitions = n
 			args.HasRepetitions = true
@@ -383,7 +385,7 @@ func parseUnimateToolArgs(toolName, raw string) (unimateToolArgs, error) {
 			return args, err
 		} else if ok {
 			if cfg < 1 || cfg > 10 {
-				return args, fmt.Errorf("cfgScale должен быть от 1 до 10")
+				return args, errors.New(i18n.T("balancer.unimate_tool.arg_cfg_range"))
 			}
 			args.CfgScale = cfg
 			args.HasCfgScaleFlag = true
@@ -391,10 +393,10 @@ func parseUnimateToolArgs(toolName, raw string) (unimateToolArgs, error) {
 	case unimatetool.NameJob:
 		args.JobID = stringField(doc, "jobId")
 		if args.JobID == "" {
-			return args, fmt.Errorf("jobId обязателен")
+			return args, errors.New(i18n.T("balancer.unimate_tool.arg_job_id_required"))
 		}
 	default:
-		return args, fmt.Errorf("неизвестный инструмент %q", toolName)
+		return args, fmt.Errorf(i18n.T("balancer.unimate_tool.unknown_tool"), toolName)
 	}
 	return args, nil
 }
@@ -407,17 +409,17 @@ func unimateToolIntValue(doc map[string]interface{}, key string) (int, bool, err
 	switch t := v.(type) {
 	case float64:
 		if t != float64(int(t)) {
-			return 0, true, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.int_required"), key)
 		}
 		return int(t), true, nil
 	case string:
 		n, err := strconv.Atoi(strings.TrimSpace(t))
 		if err != nil {
-			return 0, true, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.int_required"), key)
 		}
 		return n, true, nil
 	default:
-		return 0, true, fmt.Errorf("%s должен быть целым числом", key)
+		return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.int_required"), key)
 	}
 }
 
@@ -429,17 +431,17 @@ func unimateToolInt64Value(doc map[string]interface{}, key string) (int64, bool,
 	switch t := v.(type) {
 	case float64:
 		if t != float64(int64(t)) {
-			return 0, true, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.int_required"), key)
 		}
 		return int64(t), true, nil
 	case string:
 		n, err := strconv.ParseInt(strings.TrimSpace(t), 10, 64)
 		if err != nil {
-			return 0, true, fmt.Errorf("%s должен быть целым числом", key)
+			return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.int_required"), key)
 		}
 		return n, true, nil
 	default:
-		return 0, true, fmt.Errorf("%s должен быть целым числом", key)
+		return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.int_required"), key)
 	}
 }
 
@@ -454,11 +456,11 @@ func unimateToolFloatValue(doc map[string]interface{}, key string) (float64, boo
 	case string:
 		f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
 		if err != nil {
-			return 0, true, fmt.Errorf("%s должен быть числом", key)
+			return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.number_required"), key)
 		}
 		return f, true, nil
 	default:
-		return 0, true, fmt.Errorf("%s должен быть числом", key)
+		return 0, true, fmt.Errorf(i18n.T("balancer.unimate_tool.number_required"), key)
 	}
 }
 
@@ -480,7 +482,7 @@ func (p *Proxy) executeUnimateToolCall(ctx context.Context, target *unimateToolT
 	case unimatetool.NameGenerate:
 		return p.unimateToolGenerate(ctx, target, args)
 	default:
-		return map[string]interface{}{"status": "error", "error": "неизвестный unimate-инструмент: " + call.Name}
+		return map[string]interface{}{"status": "error", "error": i18n.T("balancer.unimate_tool.execute_unknown_tool", call.Name)}
 	}
 }
 
@@ -564,13 +566,13 @@ func (p *Proxy) unimateToolGenerate(ctx context.Context, target *unimateToolTarg
 	if utf8.RuneCountInString(args.Prompt) > target.MaxPromptChars {
 		return map[string]interface{}{
 			"status": "error",
-			"error":  fmt.Sprintf("prompt длиннее %d символов", target.MaxPromptChars),
+			"error":  i18n.T("balancer.unimate_tool.prompt_too_long", target.MaxPromptChars),
 		}
 	}
 	if args.HasRepetitions && args.NumRepetitions > target.MaxRepetitions {
 		return map[string]interface{}{
 			"status": "error",
-			"error":  fmt.Sprintf("numRepetitions больше допустимого (%d)", target.MaxRepetitions),
+			"error":  i18n.T("balancer.unimate_tool.repetitions_too_many", target.MaxRepetitions),
 		}
 	}
 	if p.unimateRouter == nil {
@@ -621,7 +623,7 @@ func (p *Proxy) unimateToolGenerate(ctx context.Context, target *unimateToolTarg
 	}
 	jobID := stringField(doc, "id")
 	if jobID == "" {
-		return map[string]interface{}{"status": "error", "error": "unimateworker не вернул jobId"}
+		return map[string]interface{}{"status": "error", "error": i18n.T("balancer.unimate_tool.missing_job_id")}
 	}
 	jobStatus := stringField(doc, "status")
 	out := map[string]interface{}{

@@ -1,3 +1,11 @@
+## [Unreleased — R1041: исполняющий тест истории экспорта 2D, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлен тест `studio2d-server-jobs-r1041.test.js`: проверяет
+  `renderServerJobs` (id/state/progress/engine и пустое состояние) и
+  `loadServerJobs` (`GET /api/v1/studio2d/jobs`).
+- WebUI-набор — 260/260.
+
 ## [Unreleased — R1040: English texture layout/channel test, 2026-12-20]
 
 **СДЕЛАНО.**

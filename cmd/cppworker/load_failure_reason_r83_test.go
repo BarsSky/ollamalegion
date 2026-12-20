@@ -52,6 +52,21 @@ func TestR83_ClassifyLoadFailureReason(t *testing.T) {
 			want: LoadFailureInsufficientRAM,
 		},
 		{
+			name: "неполный split-набор",
+			err:  errors.New("llama_model_load: error loading model: split GGUF missing parts 2/3"),
+			want: LoadFailureIncompleteSplit,
+		},
+		{
+			name: "RPC-донор не готов",
+			err:  errors.New("llama_model_load: error loading model: RPC server not ready: connection refused"),
+			want: LoadFailureRPCNotReady,
+		},
+		{
+			name: "модель занята",
+			err:  errors.New("model is busy with active queries"),
+			want: LoadFailureBusy,
+		},
+		{
 			name: "нехватка памяти по типу",
 			err: &InsufficientResourcesError{
 				Model: "Qwen3.8-27B", RequestedNCtx: 65536, MaxViableNCtx: 32768,
@@ -117,6 +132,9 @@ func TestR83_LoadFailureSeverity(t *testing.T) {
 		LoadFailureInsufficientResources: "error",
 		LoadFailureInsufficientVRAM:      "error",
 		LoadFailureInsufficientRAM:       "error",
+		LoadFailureIncompleteSplit:       "error",
+		LoadFailureRPCNotReady:           "warning",
+		LoadFailureBusy:                  "warning",
 		LoadFailureModelNotFound:         "error",
 		LoadFailureTimeout:               "warning",
 		LoadFailureBackendNotReady:       "warning",

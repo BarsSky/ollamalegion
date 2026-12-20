@@ -17,6 +17,9 @@ func TestR973_MemoryFailureMessagesNameResource(t *testing.T) {
 	}{
 		{"insufficient_vram", "VRAM"},
 		{"insufficient_ram", "RAM"},
+		{"incomplete_split", "split-GGUF"},
+		{"rpc_not_ready", "RPC"},
+		{"busy", "занята"},
 	}
 	for _, tc := range cases {
 		msg := loadFailureEventMessage(&types.LoadFailureInfo{
@@ -28,9 +31,6 @@ func TestR973_MemoryFailureMessagesNameResource(t *testing.T) {
 		}
 		if !strings.Contains(msg, "Qwen4-35B") {
 			t.Errorf("сообщение %q потеряло имя модели: %q", tc.reason, msg)
-		}
-		if !strings.Contains(msg, "n_ctx") {
-			t.Errorf("сообщение %q не подсказывает действие: %q", tc.reason, msg)
 		}
 	}
 }

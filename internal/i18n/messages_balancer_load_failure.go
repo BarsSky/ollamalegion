@@ -14,6 +14,18 @@ var messagesBalancerLoadFailureR973 = map[string]map[Lang]string{
 		RU: "Не хватило RAM для %s: уменьшите n_ctx, число CPU-слоёв или освободите память узла.",
 		EN: "Not enough RAM for %s: reduce n_ctx, the number of CPU layers, or free memory on the node.",
 	},
+	"balancer.load_failure.incomplete_split": {
+		RU: "Модель %s — неполный набор split-GGUF: загрузите все части и повторите.",
+		EN: "Model %s is an incomplete split GGUF set: upload all parts and retry.",
+	},
+	"balancer.load_failure.rpc_not_ready": {
+		RU: "RPC-донор не готов для модели %s: проверьте rpc-server и доступность узла.",
+		EN: "The RPC donor is not ready for model %s: check the rpc-server and node reachability.",
+	},
+	"balancer.load_failure.busy": {
+		RU: "Модель %s занята: дождитесь завершения активных запросов или повторите позже.",
+		EN: "Model %s is busy: wait for active requests to finish or retry later.",
+	},
 }
 
 func init() { Register(messagesBalancerLoadFailureR973) }

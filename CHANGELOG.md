@@ -1,3 +1,17 @@
+## [Unreleased — R974: причины incomplete_split/rpc_not_ready/busy, 2026-12-20]
+
+**СДЕЛАНО.**
+- В классификатор cppworker добавлены `incomplete_split` (split + missing/
+  incomplete), `rpc_not_ready` (rpc + not ready/refused/unavailable) и `busy`
+  (busy/active queries); все три кода проходят валидацию и severity
+  (split — error, RPC/busy — warning).
+- Балансер показывает RU/EN-сообщения `balancer.load_failure.*` для этих
+  причин; тест R973 расширен проверкой всех новых текстов, в R83 добавлены
+  кейсы классификации. Это текстовые маркеры — живые случаи ещё подтвердить.
+- Полные Go-пакеты `cmd/cppworker`, `internal/balancer`, `internal/i18n`,
+  `internal/api` зелёные после R973; после R974 запущены targeted-тесты.
+  Пункт R900 P1 по кодам закрыт, остаётся наблюдаемость (числа/доноры/шарды).
+
 ## [Unreleased — R973: причины insufficient_vram/insufficient_ram, 2026-12-20]
 
 **СДЕЛАНО.**

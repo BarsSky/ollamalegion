@@ -197,7 +197,10 @@ KVPlan, когда модель уже где-то загружена, и catalo
     `insufficient_ram` (явные RAM-маркеры) в классификаторе `cppworker`;
     общие OOM без ресурсного маркера остаются `insufficient_resources`.
     Балансер показывает разные тексты для VRAM и RAM (`balancer.load_failure.*`).
-    Остаются `incomplete_split`, `rpc_not_ready`, `busy`.
+  - R974 (2026-12-20): добавлены `incomplete_split` (split + missing/incomplete),
+    `rpc_not_ready` (rpc + not ready/refused/unavailable) и `busy` (busy/active
+    queries); для каждого есть RU/EN-сообщение балансера. Классификация по
+    текстовым маркерам; реальные живые случаи ещё нужно подтвердить.
 - в лог/UI: shards, total bytes, vram/ram, kv, reserve, mode, gpuLayers, donors
   (пока не сделано).
 

@@ -253,6 +253,12 @@ func loadFailureEventMessage(lf *types.LoadFailureInfo) string {
 		return i18n.T("balancer.load_failure.insufficient_vram", model)
 	case "insufficient_ram":
 		return i18n.T("balancer.load_failure.insufficient_ram", model)
+	case "incomplete_split":
+		return i18n.T("balancer.load_failure.incomplete_split", model)
+	case "rpc_not_ready":
+		return i18n.T("balancer.load_failure.rpc_not_ready", model)
+	case "busy":
+		return i18n.T("balancer.load_failure.busy", model)
 	// R758 (2026-11-25): НЕХВАТКА МЕСТА НА ДИСКЕ — отдельная формулировка.
 	//
 	// Живой разбор первого стенда: загрузка не стартовала при 2.6 ГБ свободного

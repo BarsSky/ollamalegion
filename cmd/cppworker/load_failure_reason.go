@@ -37,6 +37,12 @@ const (
 	LoadFailureInsufficientVRAM = "insufficient_vram"
 	// LoadFailureInsufficientRAM — не хватило системной памяти (RAM-маркеры).
 	LoadFailureInsufficientRAM = "insufficient_ram"
+	// LoadFailureIncompleteSplit — не хватает частей split-GGUF (R974).
+	LoadFailureIncompleteSplit = "incomplete_split"
+	// LoadFailureRPCNotReady — RPC-донор не готов/недоступен при загрузке.
+	LoadFailureRPCNotReady = "rpc_not_ready"
+	// LoadFailureBusy — загрузка/модель занята (R974).
+	LoadFailureBusy = "busy"
 	// LoadFailureGGUFIncompatible — файл есть, но llama.cpp его не принял.
 	LoadFailureGGUFIncompatible = "gguf_incompatible"
 	// LoadFailureModelUnsupported — llama.cpp не знает АРХИТЕКТУРУ модели
@@ -146,6 +152,15 @@ func classifyLoadFailureReason(err error, errText string) LoadFailureReason {
 	}
 
 	switch {
+	// R974: отдельные причины для неполного split-набора, неготового RPC и
+	// занятости. Они проверяются до общих model_not_found/insufficient: те же
+	// тексты иначе уходят в «файла нет» или «не хватило памяти».
+	case isIncompleteSplitText(text):
+		return LoadFailureIncompleteSplit
+	case isRPCNotReadyText(text):
+		return LoadFailureRPCNotReady
+	case isBusyText(text):
+		return LoadFailureBusy
 	// Границы конфига: явные сообщения наших проверок.
 	case strings.Contains(text, "exceeds ram-fallback-max-n-ctx"),
 		strings.Contains(text, "exceeds the physically feasible maximum"),
@@ -231,6 +246,37 @@ func isInsufficientRAMText(text string) bool {
 	return false
 }
 
+// isIncompleteSplitText — неполный набор split-GGUF.
+func isIncompleteSplitText(text string) bool {
+	if strings.Contains(text, "incomplete split") || strings.Contains(text, "split parts missing") {
+		return true
+	}
+	return strings.Contains(text, "split") &&
+		(strings.Contains(text, "missing") || strings.Contains(text, "not complete") ||
+			strings.Contains(text, "incomplete"))
+}
+
+// isRPCNotReadyText — RPC-узел не готов к загрузке.
+func isRPCNotReadyText(text string) bool {
+	if !strings.Contains(text, "rpc") {
+		return false
+	}
+	for _, m := range []string{
+		"not ready", "not enabled", "not listening", "not started",
+		"connection refused", "failed to connect", "unavailable", "no rpc servers",
+	} {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// isBusyText — модель/слот занят, повтор может помочь позже.
+func isBusyText(text string) bool {
+	return strings.Contains(text, "busy") || strings.Contains(text, "active queries")
+}
+
 // isInsufficientDiskText — «это отказ из-за нехватки МЕСТА НА ДИСКЕ?».
 //
 // Маркеры — системные тексты ENOSPC и то, что печатают загрузчики при записи
@@ -296,7 +342,8 @@ func isLoadFailureReason(reason string) bool {
 		LoadFailureBackendNotReady, LoadFailureTimeout,
 		LoadFailureAliasBroken, LoadFailureUnknown,
 		LoadFailureModelUnsupported, LoadFailureModelSchemaUnsupported,
-		LoadFailureInsufficientDisk:
+		LoadFailureInsufficientDisk, LoadFailureIncompleteSplit,
+		LoadFailureRPCNotReady, LoadFailureBusy:
 		return true
 	}
 	return false
@@ -309,7 +356,8 @@ func isLoadFailureReason(reason string) bool {
 func loadFailureSeverity(reason LoadFailureReason) string {
 	switch reason {
 	case LoadFailureConfigOutOfBounds, LoadFailureInsufficientResources,
-		LoadFailureInsufficientVRAM, LoadFailureInsufficientRAM:
+		LoadFailureInsufficientVRAM, LoadFailureInsufficientRAM,
+		LoadFailureIncompleteSplit:
 		return "error"
 	// R758: место на диске — не «память». Оператор действует иначе (освободить
 	// место / удалить старые GGUF), поэтому error, а не warning.
@@ -323,7 +371,8 @@ func loadFailureSeverity(reason LoadFailureReason) string {
 	case LoadFailureModelNotFound, LoadFailureGGUFIncompatible, LoadFailureAliasBroken,
 		LoadFailureModelUnsupported, LoadFailureModelSchemaUnsupported:
 		return "error"
-	case LoadFailureTimeout, LoadFailureBackendNotReady:
+	case LoadFailureTimeout, LoadFailureBackendNotReady,
+		LoadFailureRPCNotReady, LoadFailureBusy:
 		return "warning"
 	}
 	return "warning"

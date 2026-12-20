@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/internal/unimate"
+	"ollama-loadbalancer/internal/unimatetool"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -165,58 +166,17 @@ func buildUnimateContractHostSurfaces(host string, proxyPort, apiPort int) unima
 }
 
 func unimateContractToolSchemas() []unimateContractTool {
-	return []unimateContractTool{
-		{
-			Name:        "list_animation_rigs",
-			Description: "List uploaded animation rigs. Use only assets with status=preprocessed as assetId for generate_animation. Does not touch the GPU.",
-			Endpoint:    "/v1/unimate/assets",
-			InputSchema: map[string]any{
-				"type":                 "object",
-				"properties":           map[string]any{},
-				"additionalProperties": false,
-			},
-		},
-		{
-			Name:        "generate_animation",
-			Description: "Create an asynchronous animation job for one preprocessed rig. Returns a jobId immediately; poll get_animation_job for status, progress and artifact names.",
-			Endpoint:    "/v1/unimate/jobs",
-			InputSchema: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"assetId": map[string]any{"type": "string", "description": "Preprocessed rig id from list_animation_rigs."},
-					"prompt": map[string]any{
-						"type": "string", "minLength": 1, "maxLength": 300,
-						"description": "Text prompt describing the desired motion.",
-					},
-					"model": map[string]any{"type": "string", "description": "Optional model id from capabilities."},
-					"format": map[string]any{
-						"type": "string", "enum": []string{"glb", "glb+fbx"},
-						"description": "glb returns GLB and PNG preview; glb+fbx adds FBX.",
-					},
-					"numRepetitions": map[string]any{
-						"type": "integer", "minimum": 1, "maximum": unimate.DefaultMaxRepetitions, "default": 1,
-					},
-					"seed":     map[string]any{"type": "integer", "default": 0},
-					"cfgScale": map[string]any{"type": "number", "minimum": 1, "maximum": 10, "default": 3.0},
-				},
-				"required":             []string{"assetId", "prompt"},
-				"additionalProperties": false,
-			},
-		},
-		{
-			Name:        "get_animation_job",
-			Description: "Read a queued, running, done, failed or cancelled animation job. Artifacts are listed with name, format and bytes.",
-			Endpoint:    "/v1/unimate/jobs/{jobId}",
-			InputSchema: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"jobId": map[string]any{"type": "string"},
-				},
-				"required":             []string{"jobId"},
-				"additionalProperties": false,
-			},
-		},
+	source := unimatetool.Tools()
+	out := make([]unimateContractTool, 0, len(source))
+	for _, t := range source {
+		out = append(out, unimateContractTool{
+			Name:        t.Name,
+			Description: t.Description,
+			Endpoint:    t.Endpoint,
+			InputSchema: t.InputSchema,
+		})
 	}
+	return out
 }
 
 func unimateContractEndpoints() []unimateContractEndpoint {

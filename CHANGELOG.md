@@ -1,3 +1,13 @@
+## [Unreleased — R952: общий пакет схем UniMate-инструментов, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлен `internal/unimatetool` с именами, endpoints, JSON-Schema и OpenAI
+  tools[] для `list_animation_rigs`, `generate_animation`, `get_animation_job`;
+  лимиты берутся из `internal/unimate`.
+- `GET /api/v1/unimate/contract` собирает схемы из этого пакета — одна точка
+  правды для контракта и будущего варианта B.
+- Тесты: форма инструментов, bounds, OpenAI wire-shape, контракт API.
+
 ## [Unreleased — R951: i18n малых модулей client-access/notifications/users-admin, 2026-12-20]
 
 **СДЕЛАНО.**

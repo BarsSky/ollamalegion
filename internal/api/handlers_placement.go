@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 
+	"ollama-loadbalancer/internal/backendgroup"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -68,6 +69,9 @@ func (s *Server) placementHandler(w http.ResponseWriter, r *http.Request) {
 	// без этого невозможно показать, ПОЧЕМУ раскладка не собирается.
 	resp["backendGroupWarnings"] = warningsOrEmpty(s.proxy.BackendGroupWarnings())
 	resp["groups"] = s.proxy.BackendGroupStatuses()
+	// R1024: производные RPC-группы main+donor (R1013/R1014) — только
+	// состояние для чтения; конфиг по-прежнему в backendGroups[].
+	resp["derivedGroups"] = backendGroupStatesOrEmpty(s.proxy.DerivedBackendGroupStatusesR1013())
 
 	// R102 (S6): СЫРАЯ политика (те же поля, что принимает PUT).
 	//
@@ -123,6 +127,13 @@ func warningsOrEmpty(w []string) []string {
 		return []string{}
 	}
 	return w
+}
+
+func backendGroupStatesOrEmpty(states []backendgroup.GroupState) []backendgroup.GroupState {
+	if states == nil {
+		return []backendgroup.GroupState{}
+	}
+	return states
 }
 
 func placementStrategyNames() []string {

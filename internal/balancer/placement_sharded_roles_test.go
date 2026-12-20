@@ -44,4 +44,8 @@ func TestR1013_RpcRolesRequireReadyTransport(t *testing.T) {
 	if master := p.shardedMasterForRequestR92("m-sharded", types.BackendTypeOllama); master != r92MasterID {
 		t.Fatalf("sharded master=%q, want %q", master, r92MasterID)
 	}
+	derived := p.DerivedBackendGroupStatusesR1013()
+	if len(derived) != 1 || derived[0].ID != "rpc-"+r92MasterID {
+		t.Fatalf("derived groups=%+v, want one rpc-%s group", derived, r92MasterID)
+	}
 }

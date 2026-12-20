@@ -104,4 +104,7 @@ func TestPlacementEndpoint_RawConfigEmptyIsArray_R102(t *testing.T) {
 	if _, ok := resp["placement"].(map[string]interface{}); !ok {
 		t.Errorf("placement = %T, ожидался объект", resp["placement"])
 	}
+	if _, ok := resp["derivedGroups"].([]interface{}); !ok {
+		t.Errorf("derivedGroups = %T (%v), ожидался пустой массив", resp["derivedGroups"], resp["derivedGroups"])
+	}
 }

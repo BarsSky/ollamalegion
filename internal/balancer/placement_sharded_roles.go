@@ -84,3 +84,15 @@ func (p *Proxy) shardedBackendGroupsR1013(model string) *backendgroup.Registry {
 	}
 	return bg
 }
+
+// DerivedBackendGroupStatusesR1013 — состояния групп, выведенных из ролей
+// main+donor (R1013/R1014), для /api/v1/placement. Это не конфиг и не
+// заменяет `groups`: производная группа не редактируется через PUT, но
+// оператору видно, что именно sharded собирается исполнять в P2.
+func (p *Proxy) DerivedBackendGroupStatusesR1013() []backendgroup.GroupState {
+	derived := p.derivedBackendGroupsFromRolesR1013()
+	if derived == nil {
+		return nil
+	}
+	return derived.States()
+}

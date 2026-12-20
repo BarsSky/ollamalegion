@@ -478,7 +478,9 @@ const ui = (function () {
             // scripts/check_webui_i18n_keys.py).
             health: 'Cluster Health',
             // R903: fallback заголовка страницы «Анимация» (ключ header.unimate).
-            unimate: 'Animation'
+            unimate: 'Animation',
+            // R957: fallback заголовка страницы «2D-студия» (ключ header.studio2d).
+            studio2d: '2D Studio'
         };
         return titles[page] || 'Dashboard';
     }

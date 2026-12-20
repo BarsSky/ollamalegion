@@ -1,0 +1,149 @@
+/* studio2d.css - R957: прототип страницы «2D-студия». */
+
+.studio2d-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.studio2d-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.studio2d-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, #3a4050);
+    color: var(--text-secondary, #9aa4b5);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.studio2d-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.studio2d-file-label {
+    margin: 0;
+    cursor: pointer;
+}
+
+.studio2d-message {
+    margin: 0 0 12px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color, #3a4050);
+    background: var(--bg-secondary, #232833);
+    color: var(--text-primary, #e6ebf2);
+    font-size: 13px;
+}
+
+.studio2d-message-error {
+    border-color: #b84a4a;
+    color: #ffb4b4;
+}
+
+.studio2d-stage {
+    min-height: 220px;
+    padding: 8px;
+    border: 1px solid var(--border-color, #3a4050);
+    border-radius: 8px;
+    background: #20242b;
+}
+
+.studio2d-player {
+    display: block;
+    width: 100%;
+    height: 360px;
+    border: 0;
+    background: #20242b;
+}
+
+.studio2d-summary-wrap {
+    margin-top: 12px;
+}
+
+.studio2d-summary-wrap > summary {
+    cursor: pointer;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.studio2d-summary {
+    display: grid;
+    grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
+    gap: 4px 12px;
+    margin: 0;
+    font-size: 13px;
+}
+
+.studio2d-summary dt {
+    color: var(--text-secondary, #9aa4b5);
+}
+
+.studio2d-summary dd {
+    margin: 0;
+    color: var(--text-primary, #e6ebf2);
+    overflow-wrap: anywhere;
+}
+
+.studio2d-summary-empty {
+    color: var(--text-secondary, #9aa4b5);
+    font-size: 13px;
+}
+
+.studio2d-events-block {
+    margin-top: 12px;
+}
+
+.studio2d-events-head {
+    margin-bottom: 6px;
+    color: var(--text-secondary, #9aa4b5);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.studio2d-events {
+    min-height: 60px;
+    max-height: 180px;
+    margin: 0;
+    padding: 8px 10px;
+    overflow: auto;
+    border: 1px solid var(--border-color, #3a4050);
+    border-radius: 6px;
+    background: var(--bg-secondary, #232833);
+    color: var(--text-primary, #e6ebf2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+}
+
+.studio2d-side-list {
+    margin: 0 0 12px;
+    padding-left: 18px;
+}
+
+.studio2d-side-list li {
+    margin-bottom: 6px;
+}
+
+@media (max-width: 900px) {
+    .studio2d-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .studio2d-player {
+        height: 280px;
+    }
+}

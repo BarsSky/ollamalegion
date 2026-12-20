@@ -62,6 +62,7 @@
     <link rel="stylesheet" href="css/pages.css?v=R708">
     <link rel="stylesheet" href="css/training.css?v=R822">
     <link rel="stylesheet" href="css/unimate.css?v=R903">
+    <link rel="stylesheet" href="css/studio2d.css?v=R957">
     <link rel="stylesheet" href="css/layout.css?v=R425">
     <link rel="stylesheet" href="css/responsive.css?v=R425">
     <!-- R232: стили демо-режима (активны только при body.demo-mode) -->
@@ -138,6 +139,12 @@
                      появляются, только когда балансер видит бэкенд типа unimate. -->
                 <a href="#unimate" class="nav-item" data-page="unimate">
                     <span class="nav-icon-wrap"><i class="fas fa-film fa-fw"></i></span> <span data-i18n="nav.unimate">Анимация</span>
+                </a>
+                <!-- R957 (2026-12-20): прототип 2D-студии. Пока видим всегда:
+                     гейта по сервису studio2dworker ещё нет; в плеере открываются
+                     готовые .obonb/.obone, генерация подключается отдельным этапом. -->
+                <a href="#studio2d" class="nav-item" data-page="studio2d">
+                    <span class="nav-icon-wrap"><i class="fas fa-shapes fa-fw"></i></span> <span data-i18n="nav.studio2d">2D-студия</span>
                 </a>
                 <!-- R595 (2026-11-19): страница стала обычной SPA-страницей. Было
                      href="virtual-models.html" target="_blank": отдельный файл со
@@ -1965,6 +1972,58 @@
                     </div>
                 </div>
             </div>
+            <!-- R957 (2026-12-20): прототип 2D-студии. Пока только импорт
+                 готового OpenBone-документа и локальный предпросмотр; все данные
+                 файла остаются в браузере. Сервис studio2dworker и генерация —
+                 следующий этап. -->
+            <div class="page" id="studio2d-page">
+                <div class="studio2d-layout">
+                    <div class="card studio2d-preview-card">
+                        <div class="card-header studio2d-card-header">
+                            <h3><i class="fas fa-shapes section-icon-i"></i>
+                                <span data-i18n="studio2d.title">2D-студия</span></h3>
+                            <span class="studio2d-badge" data-i18n="studio2d.prototype">прототип</span>
+                        </div>
+                        <div class="card-body">
+                            <p class="form-hint" data-i18n="studio2d.hint">Первый срез: откройте готовый OpenBone-документ и проверьте кадры, звук, события и state machine в локальном плеере. Генерация, нарезка кадров и экспорт появятся следующими этапами.</p>
+                            <div class="studio2d-toolbar">
+                                <label for="studio2dFileInput" class="btn btn-secondary studio2d-file-label" data-i18n="studio2d.import">Открыть .obonb/.obone</label>
+                                <input id="studio2dFileInput" type="file" accept=".obonb,.obone" hidden>
+                                <button id="studio2dDemoBtn" type="button" class="btn btn-secondary" data-i18n="studio2d.demo">Пример</button>
+                                <button id="studio2dPlayBtn" type="button" class="btn btn-primary" disabled data-i18n="studio2d.play">Играть</button>
+                                <button id="studio2dPauseBtn" type="button" class="btn btn-secondary" disabled data-i18n="studio2d.pause">Пауза</button>
+                            </div>
+                            <div id="studio2dMessage" class="studio2d-message" role="alert" hidden></div>
+                            <div class="studio2d-stage">
+                                <openbone-player id="studio2dPlayer" class="studio2d-player" autoplay="false" background="#20242b" fit="contain"></openbone-player>
+                            </div>
+                            <details class="studio2d-summary-wrap" open>
+                                <summary data-i18n="studio2d.summary.title">Сводка документа</summary>
+                                <dl id="studio2dSummary" class="studio2d-summary"></dl>
+                            </details>
+                            <div class="studio2d-events-block">
+                                <div class="studio2d-events-head" data-i18n="studio2d.events.title">События анимации</div>
+                                <pre id="studio2dEvents" class="studio2d-events" data-i18n="studio2d.events.empty">Запустите анимацию, чтобы увидеть события.</pre>
+                            </div>
+                        </div>
+                    </div>
+                    <aside class="card studio2d-side">
+                        <div class="card-header">
+                            <h3><i class="fas fa-circle-info section-icon-i"></i>
+                                <span data-i18n="studio2d.side.title">Что уже работает</span></h3>
+                        </div>
+                        <div class="card-body">
+                            <ul class="studio2d-side-list">
+                                <li data-i18n="studio2d.side.import">Импорт .obonb/.obone целиком в браузере: файл не уходит на сервер.</li>
+                                <li data-i18n="studio2d.side.preview">Предпросмотр через OpenBone-плеер 0.4.21: кадры, звук, анимации и state machine.</li>
+                                <li data-i18n="studio2d.side.summary">Сводка документа и журнал событий анимации.</li>
+                                <li data-i18n="studio2d.side.scripts">Скрипты из OpenBone-документов не исполняются: вендоренный плеер собран без QuickJS.</li>
+                            </ul>
+                            <p class="form-hint" data-i18n="studio2d.side.next">Дальше: сервис studio2dworker, генерация через image-бэкенды, кадры и звук, экспорт. Imageworker не расширяется.</p>
+                        </div>
+                    </aside>
+                </div>
+            </div>
             <!-- R802 (2026-11-29): страница «Обучение» (тренажёр).
                  Тексты без data-i18n — как у медиа-страницы: i18n-строжат требует
                  пары ключей ru+en, а список полей/статусов собирает
@@ -3752,6 +3811,11 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/vendor/unimate-viewer.bundle.js?v=R947"></script>
     <script defer src="js/modules/unimate-viewer.js?v=R947"></script>
     <script defer src="js/modules/unimate-page.js?v=R947"></script>
+    <!-- R957: OpenBone-плеер и прототип 2D-студии. Плеер грузится ДО
+         studio2d-page.js: страница использует window.OpenBone.parseDocument
+         и <openbone-player>. -->
+    <script defer src="js/vendor/openbone-player.js?v=R957"></script>
+    <script defer src="js/modules/studio2d-page.js?v=R957"></script>
     <script defer src="js/modules/image-models-page.js?v=R425"></script>
     <!-- R755 (2026-11-25): бейджи форматов файлов (GGUF/safetensors × роль ×
          семейство, MLX-предупреждение). Правила приходят с воркера

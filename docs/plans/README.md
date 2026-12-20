@@ -47,11 +47,17 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   acceptance, R908 on-calibration, owner `num_ctx`/`parallel`, automatic
   selection for a free copy, manual donor layer selection, functional fan
   rework, lease priority/auto-owner.
-- **llama.cpp v1.2.0:** preparation started 2026-12-20, but the pin remains
-  v1.1.1 with RPC `11.0.0`. `0001` is rebased in `patches-v1.2.0`, v1.2.0 is in
-  the CI matrix, and the local patched CPU build/ctest passed 11/11. Still open:
-  production CGO/Docker support for `vendor-wuffs`, baseline metrics, live RPC
-  layout/donor checks and the coordinated update window (protocol 12).
+- **llama.cpp (target: Muse Glimmer 1.5):** preparation started 2026-12-20, but
+  the pin remains v1.1.1 with RPC `11.0.0`. `0001` is rebased in
+  `patches-v1.2.0`, v1.2.0 is in the CI matrix, and the local patched CPU
+  build/ctest passed 11/11. **v1.2.0 does not contain Muse Glimmer 1.5 support:**
+  for 1.5, update directly to a commit with PR #35153 (minimum `b4db4ebf88`;
+  preferably at least `d01252fb5e` with PR #35195; as of 2026-12-20: master
+  `cd2112da81ab533ee19315bb1dc94c128f368a44`), without an intermediate v1.2.0
+  step. Still open: patch rebase
+  and validation on the new ref, production CGO/Docker support for
+  `vendor-wuffs`, baseline metrics, live RPC layout/donor checks and the
+  coordinated update window (protocol 12).
 - **Plan stack audit (2026-12-20):** 53 root plans before the audit; 33 completed/
   obsolete plans moved to `archive/`; 1 new plan added; 21 root plans remain with
   open items or future stages. Code/docs links were updated; no unindexed root
@@ -67,13 +73,14 @@ catalog: [README.ru.md](README.ru.md).
 
 - **In progress:** the 2D studio (R957–R962 preview, PNG-sheet builder with event sound, minimal T2I and client project; `studio2dworker`, server storage and export next) and
   UniMate variant B (implementation and mock-stack live smoke done; real model/GPU smoke next).
-- **Next major step:** llama.cpp v1.2.0 preparation — patch/CI/CPU-check part
-  done; no pin change yet.
+- **Next major step:** llama.cpp preparation for Muse Glimmer 1.5 — patch/CI/CPU checks
+  for v1.2.0 done; the target is a commit with 1.5 support for the actual update;
+  no pin change yet.
 - **Waiting for decisions/conditions or an external stand:** placement P2,
   memory-fit, image-generation leftovers, image catalog autoload, two-machine
   distribution, `leastconn` live validation, readability follow-up, §8.5
   WebUI/compute-buffer and F8 handler path, A10/WIN R0/R5, WebUI debt
-  (partially: #1/#2/#3/#4/#5/#6/#7/#8/#9/#10/#11/#12/#13/#14/#15/#16/#17/#18/#20/#21/#22/#23/#24 closed; #18 advanced/defaults/Ollama/auth/datasets/training-page i18n wave, #19 advanced-schema fixture test and #20 minimum done),
+  (partially: #1/#2/#3/#4/#5/#6/#7/#8/#9/#10/#11/#12/#13/#14/#15/#16/#17/#18/#20/#21/#22/#23/#24 closed; #18 advanced/defaults/Ollama/auth/datasets/training-page/media-page i18n wave, #19 advanced-schema fixture test and #20 minimum done),
   turn-control, R900 memory/task, and R906 next stage, plus thermal hosts.
 - **Long-term backlog:** finetune/media backends, trainer engines, B8 tensor
   parallelism.
@@ -84,7 +91,7 @@ catalog: [README.ru.md](README.ru.md).
 |---|---|
 | 2026-12-19 | [2D character studio: sprites, characters, sound and a format for 2D games (proposal)](2026-12-19-2d-character-studio.ru.md) |
 | 2026-12-19 | [UniMate model API, page help and animation viewer](2026-12-19-unimate-model-api-and-viewer.ru.md) |
-| 2026-12-19 | [llama.cpp v1.2.0 preparation (future plan)](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md) |
+| 2026-12-19 | [llama.cpp: update to a Muse Glimmer 1.5 support commit (future plan)](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md) |
 | 2026-12-17 | [Thermal hosts rework](2026-12-17-thermal-hosts-rework.md) |
 | 2026-12-16 | [R906: VRAM-first tiered allocation](2026-12-16-vram-first-tiered-allocation.ru.md) |
 | 2026-12-08 | [WebUI technical debt snapshot](2026-12-08-webui-debts.ru.md) |

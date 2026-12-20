@@ -186,11 +186,14 @@
             if (caps && caps.engines) {
                 var models = 0;
                 caps.engines.forEach(function (e) { models += (e.models || []).length; });
-                summary = ' · движков: ' + caps.engines.length + ' · моделей: ' + models;
+                summary = t('media.backend_summary',
+                    ' · движков: ' + caps.engines.length + ' · моделей: ' + models,
+                    { engines: caps.engines.length, models: models });
             } else {
-                summary = ' · capabilities недоступны';
+                summary = t('media.backend_caps_unavailable', ' · capabilities недоступны');
             }
-            var mark = selectedBackendId === b.id ? ' · <strong>выбран</strong>' : '';
+            var mark = selectedBackendId === b.id
+                ? t('media.backend_selected', ' · <strong>выбран</strong>') : '';
             return '<div class="media-backend-row">' +
                 '<strong>' + escapeHTML(b.id) + '</strong> ' +
                 '<span style="font-family:monospace">' + escapeHTML(b.host) + ':' + b.mediaPort + '</span> ' +
@@ -761,17 +764,17 @@
         var n = Number(bytes) || 0;
         if (n <= 0) return '—';
         var mb = n / (1024 * 1024);
-        if (mb < 1024) return (mb < 10 ? mb.toFixed(1) : String(Math.floor(mb))) + ' МБ';
-        return (mb / 1024).toFixed(1) + ' ГБ';
+        if (mb < 1024) return (mb < 10 ? mb.toFixed(1) : String(Math.floor(mb))) + t('media.units.mb', ' МБ');
+        return (mb / 1024).toFixed(1) + t('media.units.gb', ' ГБ');
     }
 
     // hfState — состояние установки словами и классом бейджа.
     function hfState(install) {
         install = install || {};
-        if (install.ready) return { label: 'готово', badge: 'badge-success' };
-        if ((install.partials || []).length) return { label: 'качается', badge: 'badge-warning' };
-        if ((install.missing || []).length) return { label: 'не хватает файлов', badge: 'badge-error' };
-        return { label: 'нет весов', badge: 'badge-error' };
+        if (install.ready) return { label: t('media.hf.state_ready', 'готово'), badge: 'badge-success' };
+        if ((install.partials || []).length) return { label: t('media.hf.state_pulling', 'качается'), badge: 'badge-warning' };
+        if ((install.missing || []).length) return { label: t('media.hf.state_missing', 'не хватает файлов'), badge: 'badge-error' };
+        return { label: t('media.hf.state_none', 'нет весов'), badge: 'badge-error' };
     }
 
     // hfPercent — процент загрузки (0..100).
@@ -816,7 +819,9 @@
                 reason: install.reason || '',
                 dir: install.dir || '',
                 sizeText: install.totalBytes
-                    ? formatBytes(install.installedBytes) + ' из ' + formatBytes(install.totalBytes)
+                    ? t('media.hf.size_of',
+                        formatBytes(install.installedBytes) + ' из ' + formatBytes(install.totalBytes),
+                        { installed: formatBytes(install.installedBytes), total: formatBytes(install.totalBytes) })
                     : '',
                 missingCount: (install.missing || []).length,
                 partials: (install.partials || []).slice(0, 3),
@@ -864,30 +869,30 @@
         if (!box) return;
         var rows = hfModelRows(data);
         if (!rows.length) {
-            box.textContent = 'Каталог движков пуст';
+            box.textContent = t('media.hf.empty', 'Каталог движков пуст');
             return;
         }
         box.innerHTML = rows.map(function (r) {
             var src = r.hasSource
                 ? '<span style="font-family:monospace">' + escapeHTML(r.repo) + '@' + escapeHTML(r.revision) + '</span>'
-                : '<span class="form-hint">источник не заявлен (веса в образе движка)</span>';
+                : '<span class="form-hint">' + escapeHTML(t('media.hf.no_source', 'источник не заявлен (веса в образе движка)')) + '</span>';
             var flags = '';
-            if (!r.enabled) flags += ' <span class="badge">движок выключен</span>';
+            if (!r.enabled) flags += ' <span class="badge">' + escapeHTML(t('media.hf.engine_disabled', 'движок выключен')) + '</span>';
             if (r.pulling) flags += ' <span class="badge badge-warning">' + r.pullPercent + '%</span>';
             var detail = '';
             if (!r.ready && r.reason) detail = '<div class="form-hint">' + escapeHTML(r.reason) + '</div>';
             var actions = '';
             if (r.canPull) {
                 actions += ' <button type="button" class="btn btn-secondary btn-sm" data-hf-action="pull" ' +
-                    'data-hf-ref="' + escapeHTML(r.ref) + '">Скачать</button>';
+                    'data-hf-ref="' + escapeHTML(r.ref) + '">' + escapeHTML(t('media.hf.pull', 'Скачать')) + '</button>';
             }
             if (r.pulling) {
                 actions += ' <button type="button" class="btn btn-secondary btn-sm" data-hf-action="cancel" ' +
-                    'data-hf-id="' + escapeHTML(r.pulling) + '">Отменить</button>';
+                    'data-hf-id="' + escapeHTML(r.pulling) + '">' + escapeHTML(t('media.hf.cancel', 'Отменить')) + '</button>';
             }
             if (r.canRemove && !r.pulling) {
                 actions += ' <button type="button" class="btn btn-secondary btn-sm" data-hf-action="remove" ' +
-                    'data-hf-ref="' + escapeHTML(r.ref) + '">Удалить</button>';
+                    'data-hf-ref="' + escapeHTML(r.ref) + '">' + escapeHTML(t('media.hf.remove', 'Удалить')) + '</button>';
             }
             return '<div class="media-hf-row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0">' +
                 '<strong style="font-family:monospace">' + escapeHTML(r.ref) + '</strong>' +
@@ -961,7 +966,9 @@
             var rows = hfModelRows(data);
             var ready = rows.filter(function (r) { return r.ready; }).length;
             var withSource = rows.filter(function (r) { return r.hasSource; }).length;
-            badge.textContent = withSource ? (ready + ' из ' + withSource + ' готово') : 'источников нет';
+            badge.textContent = withSource
+                ? t('media.hf.badge_ready', ready + ' из ' + withSource + ' готово', { ready: ready, total: withSource })
+                : t('media.hf.no_sources', 'источников нет');
             badge.className = 'badge ' + (withSource && ready === withSource ? 'badge-success'
                 : (ready > 0 ? 'badge-warning' : 'badge-info'));
         }
@@ -992,13 +999,17 @@
         var body = {};
         if (action === 'pull' || action === 'remove') body.ref = ref;
         if (action === 'cancel') body.id = id;
-        if (action === 'remove' && !window.confirm('Удалить веса ' + ref + ' с диска воркера?')) {
+        if (action === 'remove' && !window.confirm(t('media.hf.confirm_remove',
+            'Удалить веса ' + ref + ' с диска воркера?', { ref: ref }))) {
             return Promise.resolve(null);
         }
         return postHf(action === 'pull' ? 'pull' : (action === 'cancel' ? 'cancel' : 'cleanup'), body)
             .then(function (out) {
-                hfShowMessage(action === 'pull' ? 'Загрузка запущена: ' + ref + '. Прогресс — ниже.'
-                    : (action === 'cancel' ? 'Отмена запрошена' : 'Веса удалены: ' + ref), false);
+                hfShowMessage(action === 'pull'
+                    ? t('media.hf.pull_started', 'Загрузка запущена: ' + ref + '. Прогресс — ниже.', { ref: ref })
+                    : (action === 'cancel'
+                        ? t('media.hf.cancel_requested', 'Отмена запрошена')
+                        : t('media.hf.removed', 'Веса удалены: ' + ref, { ref: ref })), false);
                 return refreshHf().then(function () { return out; });
             })
             .catch(function (e) {

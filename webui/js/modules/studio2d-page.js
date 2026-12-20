@@ -5,7 +5,8 @@
  * сводку документа (холст, fps, изображения, звуки, анимации, state machines,
  * события) и журнал событий анимации. Дополнительно собирает простой
  * .obonb/.obone из PNG-спрайт-листа по сетке (клиентский прототип,
- * @openbone/core 0.4.21 lite) с предпросмотром и скачиванием, а также
+ * @openbone/core 0.4.21 lite) с предпросмотром, скачиванием и необязательным
+ * звуком события на кадре (time = frame / fps), а также
  * минимальная T2I-генерация через штатный /v1/images/generations. Звук и
  * серверный studio2dworker пока не подключены; imageworker не расширяется.
  *
@@ -192,7 +193,8 @@
     }
 
     // Чистый слой: собрать OpenBone-документ из PNG-листа и сетки.
-    function buildSheetDocument(core, image, dataUrl, params) {
+    // audio (необязательно): {dataUrl, duration, name, frame, volume}.
+    function buildSheetDocument(core, image, dataUrl, params, audio) {
         if (!core || typeof core.createDocument !== 'function' || typeof core.serializeBinary !== 'function' ||
             typeof core.newId !== 'function' || typeof core.gridSheetFrames !== 'function') {
             throw new Error('OpenBone core is not loaded');
@@ -236,6 +238,40 @@
             id: core.newId('anim'), name: 'play', duration: frames.length / params.fps,
             timelines: [], events: []
         }];
+        if (audio && audio.dataUrl) {
+            var eventFrame = Number(audio.frame);
+            if (!Number.isInteger(eventFrame) || eventFrame < 0 || eventFrame >= frames.length) {
+                throw new Error('event frame is outside the clip');
+            }
+            var eventName = String(audio.name || '').trim();
+            if (!eventName) throw new Error('event name is required');
+            var duration = Number(audio.duration);
+            if (!Number.isFinite(duration) || duration <= 0) throw new Error('audio duration is unknown');
+            var volume = Number(audio.volume);
+            if (!Number.isFinite(volume)) volume = 0.8;
+            volume = Math.min(1, Math.max(0, volume));
+            var assetId = core.newId('aud');
+            var soundId = core.newId('snd');
+            var eventId = core.newId('evt');
+            doc.audio = {
+                master: 1, muted: false,
+                assets: [{ id: assetId, name: eventName, src: audio.dataUrl, duration: duration }],
+                sounds: [{
+                    id: soundId, name: eventName, asset: assetId, bus: 'bus_sfx',
+                    volume: 1, rate: 1, loop: false, fadeIn: 0, fadeOut: 0
+                }],
+                buses: [
+                    { id: 'bus_sfx', name: 'sfx', volume: 1, muted: false },
+                    { id: 'bus_music', name: 'music', volume: 1, muted: false },
+                    { id: 'bus_ui', name: 'ui', volume: 1, muted: false }
+                ]
+            };
+            doc.events = [{
+                id: eventId, name: eventName, int: 0, float: 0,
+                string: 'frame:' + eventFrame, audio: soundId, volume: volume
+            }];
+            doc.animations[0].events = [{ time: eventFrame / params.fps, event: eventId }];
+        }
         return {
             doc: doc, bytes: core.serializeBinary(doc), json: core.serialize(doc),
             frames: frames.length
@@ -256,6 +292,37 @@
             };
             img.onerror = function () { callback(new Error('image decode failed')); };
             img.src = dataUrl;
+        };
+        reader.onerror = function () {
+            callback(new Error(reader.error && reader.error.message ? reader.error.message : 'read failed'));
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function normalizeAudioEvent(raw, maxFrames) {
+        raw = raw || {};
+        var name = String(raw.name === undefined || raw.name === null ? '' : raw.name).trim();
+        if (!name) return { error: 'event_name' };
+        var frame = parseInt(raw.frame, 10);
+        if (!Number.isInteger(frame) || frame < 0 || frame >= maxFrames) return { error: 'event_frame' };
+        var volumeRaw = String(raw.volume === undefined || raw.volume === null ? '' : raw.volume).trim();
+        var volume = volumeRaw === '' ? 0.8 : Number(volumeRaw);
+        if (!Number.isFinite(volume)) volume = 0.8;
+        volume = Math.min(1, Math.max(0, volume));
+        return { name: name, frame: frame, volume: volume };
+    }
+
+    function readAudioFile(file, callback) {
+        var reader = new FileReader();
+        reader.onload = function () {
+            var dataUrl = String(reader.result || '');
+            var audio = new Audio();
+            audio.preload = 'metadata';
+            audio.onloadedmetadata = function () {
+                callback(null, { dataUrl: dataUrl, duration: Number(audio.duration) || 0 });
+            };
+            audio.onerror = function () { callback(new Error('audio decode failed')); };
+            audio.src = dataUrl;
         };
         reader.onerror = function () {
             callback(new Error(reader.error && reader.error.message ? reader.error.message : 'read failed'));
@@ -299,6 +366,26 @@
             setMessage('studio2d.sheet.error.core', 'OpenBone core не загрузился.', null, true);
             return;
         }
+        var audioInput = byId('studio2dSheetAudioInput');
+        var audioFile = audioInput && audioInput.files && audioInput.files[0];
+        var eventSpec = null;
+        if (audioFile) {
+            var maxFrame = params.cols * params.rows - 1;
+            eventSpec = normalizeAudioEvent({
+                name: byId('studio2dSheetEventName') ? byId('studio2dSheetEventName').value : '',
+                frame: byId('studio2dSheetEventFrame') ? byId('studio2dSheetEventFrame').value : '',
+                volume: byId('studio2dSheetEventVolume') ? byId('studio2dSheetEventVolume').value : ''
+            }, params.cols * params.rows);
+            if (eventSpec.error === 'event_name') {
+                setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
+                return;
+            }
+            if (eventSpec.error === 'event_frame') {
+                setMessage('studio2d.sheet.error.event_frame', 'Кадр события должен быть в пределах 0..{max}.',
+                    { max: maxFrame }, true);
+                return;
+            }
+        }
         setMessage('studio2d.sheet.building', 'Сборка {name}…', { name: params.name }, false);
         readImageFile(file, function (err, image) {
             if (err) {
@@ -306,19 +393,40 @@
                     { error: err.message || String(err) }, true);
                 return;
             }
-            var built;
-            try {
-                built = buildSheetDocument(window.OpenBoneCore, image, image.dataUrl, params);
-            } catch (e) {
-                setMessage('studio2d.sheet.error.build', 'Не удалось собрать .obonb: {error}',
-                    { error: e && e.message ? e.message : String(e) }, true);
+            var finish = function (audioInfo) {
+                var audio = null;
+                if (audioFile && eventSpec) {
+                    audio = {
+                        dataUrl: audioInfo.dataUrl, duration: audioInfo.duration,
+                        name: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+                    };
+                }
+                var built;
+                try {
+                    built = buildSheetDocument(window.OpenBoneCore, image, image.dataUrl, params, audio);
+                } catch (e) {
+                    setMessage('studio2d.sheet.error.build', 'Не удалось собрать .obonb: {error}',
+                        { error: e && e.message ? e.message : String(e) }, true);
+                    return;
+                }
+                var generated = { bytes: built.bytes, json: built.json, name: params.name, frames: built.frames };
+                if (openBytes(built.bytes, params.name + '.obonb', generated)) {
+                    setMessage('studio2d.sheet.built', 'Собрано: кадров {frames}. Можно скачать .obonb/.obone.',
+                        { frames: built.frames }, false);
+                }
+            };
+            if (!audioFile) {
+                finish(null);
                 return;
             }
-            var generated = { bytes: built.bytes, json: built.json, name: params.name, frames: built.frames };
-            if (openBytes(built.bytes, params.name + '.obonb', generated)) {
-                setMessage('studio2d.sheet.built', 'Собрано: кадров {frames}. Можно скачать .obonb/.obone.',
-                    { frames: built.frames }, false);
-            }
+            readAudioFile(audioFile, function (audioErr, audioInfo) {
+                if (audioErr) {
+                    setMessage('studio2d.sheet.error.audio', 'Не удалось прочитать звук: {error}',
+                        { error: audioErr.message || String(audioErr) }, true);
+                    return;
+                }
+                finish(audioInfo);
+            });
         });
     }
 
@@ -634,6 +742,7 @@
         summaryFromDoc: summaryFromDoc,
         formatEventDetail: formatEventDetail,
         normalizeSheetParams: normalizeSheetParams,
+        normalizeAudioEvent: normalizeAudioEvent,
         buildImageRequest: buildImageRequest,
         buildSheetDocument: buildSheetDocument,
         buildSheet: buildSheet,

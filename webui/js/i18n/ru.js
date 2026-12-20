@@ -1970,6 +1970,9 @@ window.I18N_RU = {
 
   // Переключение типа движка в настройках
   "wizard.backend_type_confirm_change": "Вы уверены, что хотите сменить тип движка на «{0}»?",
+  "wizard.backend_type_target_auto": "Авто (llama.cpp + Ollama)",
+  "wizard.backend_type_target_llama": "llama.cpp",
+  "wizard.backend_type_target_ollama": "Ollama API",
   "wizard.backend_type_mode_reset": "Текущий режим будет сброшен на «Standard».",
   "wizard.backend_type_switched_llama": "Переключено на llama.cpp",
   "wizard.backend_type_switched_ollama": "Переключено на Ollama API",

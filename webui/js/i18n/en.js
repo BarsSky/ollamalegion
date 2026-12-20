@@ -2041,6 +2041,9 @@ window.I18N_EN = {
 
   // Wizard backend type switch
   "wizard.backend_type_confirm_change": "Are you sure you want to switch the engine type to \"{0}\"?",
+  "wizard.backend_type_target_auto": "Auto (llama.cpp + Ollama)",
+  "wizard.backend_type_target_llama": "llama.cpp",
+  "wizard.backend_type_target_ollama": "Ollama API",
   "wizard.backend_type_mode_reset": "The current mode will be reset to \"Standard\".",
   "wizard.backend_type_switched_llama": "Switched to llama.cpp",
   "wizard.backend_type_switched_ollama": "Switched to Ollama API",

@@ -1,3 +1,10 @@
+## [Unreleased — R1037: i18n подписей типа движка, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `settings-ui.js` подписи целевого типа движка в подтверждении смены
+  переведены на `wizard.backend_type_target_auto/llama/ollama`; добавлен тест
+  `settings-backend-type-i18n-r1037.test.js` (2 проверки).
+
 ## [Unreleased — R1036: i18n предела окна GGUF, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -411,7 +411,11 @@
 
                 var modeNeedsReset = availableModes.indexOf(currentMode) < 0;
 
-                var targetLabel = newType === 'auto' ? 'Авто (llama.cpp + Ollama)' : (newType === 'llama_cpp' ? 'llama.cpp' : 'Ollama API');
+                var targetLabel = newType === 'auto'
+                    ? (window.I18N && I18N.t ? I18N.t('wizard.backend_type_target_auto') : 'Авто (llama.cpp + Ollama)')
+                    : (newType === 'llama_cpp'
+                        ? (window.I18N && I18N.t ? I18N.t('wizard.backend_type_target_llama') : 'llama.cpp')
+                        : (window.I18N && I18N.t ? I18N.t('wizard.backend_type_target_ollama') : 'Ollama API'));
                 var msg = window.I18N
                     ? I18N.t('wizard.backend_type_confirm_change')
                     : '\u0412\u044B \u0443\u0432\u0435\u0440\u0435\u043D\u044B, \u0447\u0442\u043E \u0445\u043E\u0442\u0438\u0442\u0435 \u0441\u043C\u0435\u043D\u0438\u0442\u044C \u0442\u0438\u043F \u0434\u0432\u0438\u0436\u043A\u0430 \u043D\u0430 \u00AB' + targetLabel + '\u00BB?';

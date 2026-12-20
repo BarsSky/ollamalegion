@@ -7,7 +7,7 @@
 # The ref is selected by `llama_ref`:
 #   current  — use the c/llama.cpp commit pinned by the superproject submodule;
 #   <tag|sha> — check out that llama.cpp ref in a fresh submodule checkout.
-# The patch set is selected by `patches_dir` (default: docker/cppworker/patches).
+# The patch set is selected by `patches_dir` (default: docker/cppworker/patches-v1.5).
 #
 # This is intentionally the only copy of the steps: both entry points must test
 # exactly the same patched source and C-bridge suite.
@@ -26,7 +26,7 @@ name: C-bridge regression test
         description: "Directory with cppworker patches to apply after checkout"
         required: false
         type: string
-        default: docker/cppworker/patches
+        default: docker/cppworker/patches-v1.5
 
 jobs:
   c-bridge:

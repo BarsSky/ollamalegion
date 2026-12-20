@@ -672,13 +672,15 @@ jobs:
   # ---------------------------------------------------------------------------
   # The reusable workflow test-c-bridge.yml owns the build and ctest steps.
   # Regular full CI keeps building the current submodule pin here; the
-  # llama-cpp-matrix.yml workflow calls the same reusable workflow for both
-  # current and v1.0.0 when the pin, bridge or cppworker patches change.
+  # llama-cpp-matrix.yml workflow calls the same reusable workflow for current,
+  # v1.0.0, v1.2.0 and the Muse Glimmer 1.5 ref when the pin, bridge or
+  # cppworker patches change.
   test-c-bridge:
     name: C-bridge regression test (libllama-common.a CPU-only)
     uses: ./.github/workflows/test-c-bridge.yml
     with:
       llama_ref: current
+      patches_dir: docker/cppworker/patches-v1.5
 
   # ---------------------------------------------------------------------------
   # Job 3: golangci-lint (только ubuntu, чтобы не дублировать)

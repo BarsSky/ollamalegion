@@ -1,0 +1,90 @@
+diff --git a/ggml/src/ggml-rpc/ggml-rpc.cpp b/ggml/src/ggml-rpc/ggml-rpc.cpp
+index e4a84cb..6e80e80 100644
+--- a/ggml/src/ggml-rpc/ggml-rpc.cpp
++++ b/ggml/src/ggml-rpc/ggml-rpc.cpp
+@@ -27,8 +27,6 @@
+ 
+ namespace fs = std::filesystem;
+ 
+-// macro for nicer error messages on server crash
+-#define RPC_STATUS_ASSERT(x) if (!(x)) GGML_ABORT("Remote RPC server crashed or returned malformed response")
+ 
+ // all RPC structures must be packed
+ #pragma pack(push, 1)
+@@ -532,6 +530,11 @@ public:
+     bool start(const std::string & endpoint);
+     void work();
+ 
++    // R493 (обновление llama.cpp 1.0.0): сессия RPC может умереть, и это НЕ повод
++    // убивать процесс воркера (старый RPC_STATUS_ASSERT делал именно это).
++    // failed() — факт о сессии, а не флаг в вызывающем.
++    bool failed() const;
++
+     bool get_send_tensor_hash() const { return flags & RPC_DISPATCHER_FLAGS_SEND_TENSOR_HASH; }
+ 
+     ~rpc_dispatcher();
+@@ -561,6 +564,9 @@ private:
+     rpc_msg_queue queue;
+     socket_ptr    sock;
+ 
++    void fail(const std::string & what);
++    std::atomic_bool failed_flag = false;
++
+     rpc_dispatcher_flags flags = {};
+ 
+     std::atomic_uint busy_spin_users = 0;
+@@ -691,12 +697,20 @@ void rpc_dispatcher::work() {
+                      rpc_log_format_size(msg_ptr->input_size).c_str(), rpc_log_format_size(msg_ptr->output_size).c_str());
+             const bool trace = rpc_log_debug_level() >= 3;
+             const auto t0 = std::chrono::steady_clock::now();
+-            if (msg_ptr->output) {
+-                bool status = send_rpc_cmd(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size, msg_ptr->output, msg_ptr->output_size);
+-                RPC_STATUS_ASSERT(status);
+-            } else {
+-                bool status = send_rpc_cmd_payload(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size, msg_ptr->payload, msg_ptr->payload_size);
+-                RPC_STATUS_ASSERT(status);
++            bool ok = !failed_flag.load();
++            if (ok) {
++                if (msg_ptr->output) {
++                    ok = send_rpc_cmd(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size, msg_ptr->output, msg_ptr->output_size);
++                } else {
++                    ok = send_rpc_cmd_payload(sock, msg_ptr->cmd, msg_ptr->input.get(), msg_ptr->input_size, msg_ptr->payload, msg_ptr->payload_size);
++                }
++                if (!ok) {
++                    fail("command " + std::to_string((int) msg_ptr->cmd) + " failed");
++                }
++            }
++            // Ответа не будет: нулим буфер, чтобы вызывающий не прочитал мусор.
++            if (!ok && msg_ptr->output) {
++                memset(msg_ptr->output, 0, msg_ptr->output_size);
+             }
+             if (trace) {
+                 const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - t0;
+@@ -710,6 +724,16 @@ void rpc_dispatcher::work() {
+     }
+ }
+ 
++bool rpc_dispatcher::failed() const {
++    return failed_flag.load();
++}
++
++void rpc_dispatcher::fail(const std::string & what) {
++    if (!failed_flag.exchange(true)) {
++        LOG_ERROR("%s: RPC session lost, remote endpoint is gone: %s\n", __func__, what.c_str());
++    }
++}
++
+ rpc_dispatcher::~rpc_dispatcher() {
+     running = false;
+     queue.interrupt();
+@@ -1298,6 +1322,10 @@ void rpc_dispatcher::graph_compute(uint32_t device, const ggml_cgraph * cgraph)
+ 
+ static enum ggml_status ggml_backend_rpc_graph_compute(ggml_backend_t backend, ggml_cgraph * cgraph) {
+     ggml_backend_rpc_context * rpc_ctx = (ggml_backend_rpc_context *)backend->context;
++    if (rpc_ctx->dispatcher->failed()) {
++        // R493: сессия потеряна — отказ вместо ожидания ответа от мёртвого узла.
++        return GGML_STATUS_FAILED;
++    }
+     rpc_ctx->dispatcher->graph_compute(rpc_ctx->device, cgraph);
+     return GGML_STATUS_SUCCESS;
+ }

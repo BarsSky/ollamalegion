@@ -20,7 +20,7 @@ import (
 	"testing"
 )
 
-const r214PatchPath = "../../docker/cppworker/patches/0001-rpc-tcp-keepalive.patch"
+const r214PatchPath = "../../docker/cppworker/patches-v1.5/0001-rpc-tcp-keepalive.patch"
 
 // r214Dockerfiles — все сборки cppworker, которые компилируют llama.cpp.
 //
@@ -72,7 +72,7 @@ func TestR214_DockerfilesApplyKeepalivePatch(t *testing.T) {
 		// (0001 keepalive + 0002 graceful + 0003 session loss). R221: список
 		// файлов заменён на glob, иначе каждый новый патч надо дописывать в
 		// четыре Dockerfile и легко забыть один.
-		if !strings.Contains(text, "COPY docker/cppworker/patches /tmp/patches") {
+		if !hasPatchCopyR226(text) {
 			t.Errorf("%s не копирует каталог патчей в образ — llama.cpp соберётся без keepalive", path)
 		}
 		if !strings.Contains(text, "for p in /tmp/patches/*.patch") {

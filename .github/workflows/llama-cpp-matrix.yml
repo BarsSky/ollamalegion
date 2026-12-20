@@ -1,7 +1,8 @@
 # llama.cpp pin compatibility matrix.
 #
 # Regression coverage for the C-bridge against the current superproject
-# submodule pin and supported refs (currently v1.0.0 and v1.2.0). The regular
+# submodule pin and supported refs (currently v1.0.0, v1.2.0 and the Muse
+# Glimmer 1.5 ref cd2112da). The regular
 # ci.yml job keeps building only the current pin on every push; this matrix is
 # triggered when the pin, bridge sources or cppworker patches change (or
 # manually), so these builds do not run on every unrelated push.
@@ -18,6 +19,7 @@ name: llama.cpp pin matrix
       - c/bridge/**
       - docker/cppworker/patches/**
       - docker/cppworker/patches-v1.2.0/**
+      - docker/cppworker/patches-v1.5/**
       - .github/workflows/test-c-bridge.yml
       - .github/workflows/llama-cpp-matrix.yml
   pull_request:
@@ -28,6 +30,7 @@ name: llama.cpp pin matrix
       - c/bridge/**
       - docker/cppworker/patches/**
       - docker/cppworker/patches-v1.2.0/**
+      - docker/cppworker/patches-v1.5/**
       - .github/workflows/test-c-bridge.yml
       - .github/workflows/llama-cpp-matrix.yml
 
@@ -43,11 +46,13 @@ jobs:
       matrix:
         include:
           - llama_ref: current
-            patches_dir: docker/cppworker/patches
+            patches_dir: docker/cppworker/patches-v1.5
           - llama_ref: v1.0.0
             patches_dir: docker/cppworker/patches
           - llama_ref: v1.2.0
             patches_dir: docker/cppworker/patches-v1.2.0
+          - llama_ref: cd2112da81ab533ee19315bb1dc94c128f368a44
+            patches_dir: docker/cppworker/patches-v1.5
     uses: ./.github/workflows/test-c-bridge.yml
     with:
       llama_ref: ${{ matrix.llama_ref }}

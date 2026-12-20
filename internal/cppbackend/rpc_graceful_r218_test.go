@@ -76,7 +76,7 @@ func TestR218_DockerfilesApplyBothRpcPatches(t *testing.T) {
 			t.Fatalf("не читается %s: %v", path, err)
 		}
 		text := string(raw)
-		if !strings.Contains(text, "COPY docker/cppworker/patches /tmp/patches") {
+		if !hasPatchCopyR226(text) {
 			t.Errorf("%s не копирует каталог патчей", path)
 		}
 		if !strings.Contains(text, "for p in /tmp/patches/*.patch") {

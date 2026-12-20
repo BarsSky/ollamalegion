@@ -99,7 +99,7 @@ RUN git init && git add -A && git -c user.name=docker -c user.email=docker@build
 # полумёртвый сокет: VRAM занята весами, а новый клиент не обслуживается (узел
 # отдаёт одно соединение за раз). Теперь мёртвая сессия видна за ~1.5-2 минуты,
 # веса освобождаются, узел готов к следующей загрузке.
-COPY docker/cppworker/patches /tmp/patches
+COPY docker/cppworker/patches-v1.5 /tmp/patches
 # R218: патчи применяются по порядку и падают громко, если хоть один не встал.
 #  0001 — TCP keepalive сокета раскладки (R214);
 #  0003 — потеря RPC-сессии не убивает процесс: failed_flag/failed() вместо
@@ -256,6 +256,8 @@ COPY --from=llama-builder /build/llama.cpp/build/tools/mtmd /build/llama.cpp/bui
 # R248/B3: libmtmd ссылается на vendor-hash (sha256 id bitmap'ов) — без этого
 # архива финальная линковка падает на hash_sha256_hex.
 COPY --from=llama-builder /build/llama.cpp/build/vendor/hash /build/llama.cpp/build/vendor/hash
+# R1045 (llama.cpp 1.5): libmtmd uses Wuffs for image decoding.
+COPY --from=llama-builder /build/llama.cpp/build/vendor/wuffs /build/llama.cpp/build/vendor/wuffs
 
 RUN mkdir -p build && cd build && \
     cmake .. \
@@ -318,6 +320,7 @@ COPY --from=llama-builder /build/llama.cpp/build/common /build/c/llama.cpp/build
 COPY --from=llama-builder /build/llama.cpp/build/tools/mtmd /build/c/llama.cpp/build/tools/mtmd
 # R248/B3: vendor-hash нужен libmtmd (sha256 id bitmap'ов).
 COPY --from=llama-builder /build/llama.cpp/build/vendor/hash /build/c/llama.cpp/build/vendor/hash
+COPY --from=llama-builder /build/llama.cpp/build/vendor/wuffs /build/c/llama.cpp/build/vendor/wuffs
 COPY --from=llama-builder /build/llama.cpp/include /build/c/llama.cpp/include
 COPY --from=llama-builder /build/llama.cpp/ggml/include /build/c/llama.cpp/ggml/include
 COPY --from=llama-builder /build/llama.cpp/ggml/src/ggml-cpu /build/c/llama.cpp/ggml/src/ggml-cpu
@@ -325,7 +328,7 @@ COPY --from=bridge-builder /build/bridge/build /build/c/bridge/build
 
 ENV CGO_ENABLED=1
 ENV CGO_CFLAGS="-DGGML_USE_CUDA -I/build/c/llama.cpp/include -I/build/c/llama.cpp/ggml/include -I/build/c/llama.cpp/ggml/src/ggml-cpu -I/build/c/bridge -I/usr/local/cuda/include -I/usr/local/cuda/targets/x86_64-linux/include -fopenmp"
-ENV CGO_LDFLAGS="-L/build/c/llama.cpp/build/src -L/build/c/llama.cpp/build/ggml/src -L/build/c/llama.cpp/build/ggml/src/ggml-rpc -L/build/c/llama.cpp/build/ggml/src/ggml-cuda -L/build/c/llama.cpp/build/common -L/build/c/llama.cpp/build/tools/mtmd -L/build/c/llama.cpp/build/vendor/hash -L/build/c/bridge/build -L/usr/local/cuda/lib64 -L/usr/local/cuda/lib64/stubs -Wl,--start-group -lvendor-hash -lmtmd -lllama -lggml -lggml-cpu -lggml-base -lggml-cuda -lggml-rpc -lllama-common -lllama-common-base -lollamalegion_bridge -Wl,--end-group -lcublas -lcublasLt -lcudart -lcuda -lstdc++ -lm -lpthread -fopenmp"
+ENV CGO_LDFLAGS="-L/build/c/llama.cpp/build/src -L/build/c/llama.cpp/build/ggml/src -L/build/c/llama.cpp/build/ggml/src/ggml-rpc -L/build/c/llama.cpp/build/ggml/src/ggml-cuda -L/build/c/llama.cpp/build/common -L/build/c/llama.cpp/build/tools/mtmd -L/build/c/llama.cpp/build/vendor/hash -L/build/c/llama.cpp/build/vendor/wuffs -L/build/c/bridge/build -L/usr/local/cuda/lib64 -L/usr/local/cuda/lib64/stubs -Wl,--start-group -lvendor-hash -lvendor-wuffs -lmtmd -lllama -lggml -lggml-cpu -lggml-base -lggml-cuda -lggml-rpc -lllama-common -lllama-common-base -lollamalegion_bridge -Wl,--end-group -lcublas -lcublasLt -lcudart -lcuda -lstdc++ -lm -lpthread -fopenmp"
 # -lggml-rpc обязателен при GGML_RPC=ON: реестр бэкендов в libggml.a ссылается
 # на ggml_backend_rpc_reg, и без этой библиотеки линковка падает на
 # "undefined reference to `ggml_backend_rpc_reg'".

@@ -44,7 +44,7 @@ RUN find . -path ./.git -prune -o -type f \
 RUN git init && git add -A && git -c user.name=docker -c user.email=docker@build commit -m "llama.cpp"
 
 # R214: TCP keepalive на сокете раскладки (см. Dockerfile.gpu и patches/0001-rpc-tcp-keepalive.patch).
-COPY docker/cppworker/patches /tmp/patches
+COPY docker/cppworker/patches-v1.5 /tmp/patches
 # R218: патчи применяются по порядку и падают громко, если хоть один не встал.
 #  0001 — TCP keepalive сокета раскладки (R214);
 #  0002 — недоступный RPC-узел больше не GGML_ABORT'ит процесс (R218).
@@ -147,7 +147,7 @@ COPY --from=bridge-builder /build/bridge/build /build/c/bridge/build
 
 ENV CGO_ENABLED=1
 ENV CGO_CFLAGS="-DGGML_USE_CPU -I/build/c/llama.cpp/include -I/build/c/llama.cpp/ggml/include -I/build/c/llama.cpp/ggml/src/ggml-cpu -I/build/c/bridge -fopenmp"
-ENV CGO_LDFLAGS="-L/build/c/llama.cpp/build/src -L/build/c/llama.cpp/build/ggml/src -L/build/c/llama.cpp/build/ggml/src/ggml-cpu -L/build/c/llama.cpp/build/common -L/build/c/llama.cpp/build/tools/mtmd -L/build/c/llama.cpp/build/vendor/hash -L/build/c/bridge/build -Wl,--start-group -lvendor-hash -lmtmd -lllama -lggml -lggml-cpu -lggml-base -lllama-common -lllama-common-base -lollamalegion_bridge -Wl,--end-group -lstdc++ -lm -lpthread -fopenmp"
+ENV CGO_LDFLAGS="-L/build/c/llama.cpp/build/src -L/build/c/llama.cpp/build/ggml/src -L/build/c/llama.cpp/build/ggml/src/ggml-cpu -L/build/c/llama.cpp/build/common -L/build/c/llama.cpp/build/tools/mtmd -L/build/c/llama.cpp/build/vendor/hash -L/build/c/llama.cpp/build/vendor/wuffs -L/build/c/bridge/build -Wl,--start-group -lvendor-hash -lvendor-wuffs -lmtmd -lllama -lggml -lggml-cpu -lggml-base -lllama-common -lllama-common-base -lollamalegion_bridge -Wl,--end-group -lstdc++ -lm -lpthread -fopenmp"
 
 # Собираем Go-бинарник с CGo (реальный bridge.c, без тега llama_stub)
 #

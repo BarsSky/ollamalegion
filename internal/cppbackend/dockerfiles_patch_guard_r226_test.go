@@ -20,6 +20,19 @@ import (
 	"testing"
 )
 
+// hasPatchCopyR226 — Dockerfile копирует нумерованный каталог патчей
+// (patches, patches-v1.2.0, patches-v1.5, ...) в /tmp/patches.
+func hasPatchCopyR226(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "COPY docker/cppworker/patches") &&
+			strings.HasSuffix(line, "/tmp/patches") {
+			return true
+		}
+	}
+	return false
+}
+
 func TestR226_EveryLlamaDockerfileAppliesPatches(t *testing.T) {
 	dir := "../../docker/cppworker"
 	entries, err := os.ReadDir(dir)
@@ -40,7 +53,7 @@ func TestR226_EveryLlamaDockerfileAppliesPatches(t *testing.T) {
 			continue // stub/CPU-сборки без сабмодуля — не наш случай
 		}
 		checked++
-		if !strings.Contains(text, "COPY docker/cppworker/patches /tmp/patches") {
+		if !hasPatchCopyR226(text) {
 			t.Errorf("%s: не копирует каталог патчей — собранный образ потеряет R214/R218/R221", e.Name())
 		}
 		if !strings.Contains(text, "for p in /tmp/patches/*.patch") {
@@ -59,26 +72,41 @@ func TestR226_EveryLlamaDockerfileAppliesPatches(t *testing.T) {
 // Каталог патчей обязан быть нумерованным: порядок применения задаётся именами,
 // и «случайное» имя вроде fix.patch может примениться раньше/позже нужного.
 func TestR226_PatchNamesAreOrdered(t *testing.T) {
-	dir := "../../docker/cppworker/patches"
-	entries, err := os.ReadDir(dir)
+	root := "../../docker/cppworker"
+	dirs, err := os.ReadDir(root)
 	if err != nil {
-		t.Fatalf("не читается %s: %v", dir, err)
+		t.Fatalf("не читается %s: %v", root, err)
 	}
-	seen := map[string]bool{}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".patch") {
+	checked := 0
+	for _, d := range dirs {
+		if !d.IsDir() || !strings.HasPrefix(d.Name(), "patches") {
 			continue
 		}
-		if len(e.Name()) < 4 || e.Name()[0] < '0' || e.Name()[0] > '9' {
-			t.Errorf("%s: имя патча должно начинаться с номера (0001-, 0002-, ...)", e.Name())
+		dir := filepath.Join(root, d.Name())
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("не читается %s: %v", dir, err)
 		}
-		prefix := e.Name()[:4]
-		if seen[prefix] {
-			t.Errorf("префикс %s повторяется — порядок применения неоднозначен", prefix)
+		seen := map[string]bool{}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".patch") {
+				continue
+			}
+			if len(e.Name()) < 4 || e.Name()[0] < '0' || e.Name()[0] > '9' {
+				t.Errorf("%s/%s: имя патча должно начинаться с номера (0001-, 0002-, ...)", d.Name(), e.Name())
+			}
+			prefix := e.Name()[:4]
+			if seen[prefix] {
+				t.Errorf("%s: префикс %s повторяется — порядок применения неоднозначен", d.Name(), prefix)
+			}
+			seen[prefix] = true
 		}
-		seen[prefix] = true
+		if len(seen) == 0 {
+			t.Fatalf("в каталоге %s нет ни одного .patch", d.Name())
+		}
+		checked++
 	}
-	if len(seen) == 0 {
-		t.Fatal("в каталоге патчей нет ни одного .patch")
+	if checked == 0 {
+		t.Fatal("не найдено ни одного каталога патчей")
 	}
 }

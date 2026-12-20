@@ -1,0 +1,29 @@
+package balancer
+
+// placement_sharded_roles_test.go — R1013 (2026-12-20): P2 на llama.cpp RPC:
+// sharded-fit и маршрутизация работают по ролям main+donor без ручной
+// таблицы balancing.backendGroups[].
+
+import (
+	"testing"
+
+	"ollama-loadbalancer/pkg/types"
+)
+
+func TestR1013_ShardedWorksFromRpcRoles(t *testing.T) {
+	p := shardedProxyR92(t, nil, 6144, 6144, true)
+	p.backends[r92MasterID].Backend.Role = types.BackendRoleMain
+	p.backends[r92WorkerID].Backend.Role = types.BackendRoleDonor
+	p.rebuildDonorIndexR304()
+
+	d := p.ResolvePlacement("m-sharded", 8, "")
+	if d.Strategy != types.PlacementSharded || d.Degraded {
+		t.Fatalf("decision=%+v, want executable sharded from RPC roles", d)
+	}
+	if d.GroupID != "rpc-"+r92MasterID || d.GroupMembers != 2 {
+		t.Fatalf("group=%q members=%d, want rpc-%s/2", d.GroupID, d.GroupMembers, r92MasterID)
+	}
+	if master := p.shardedMasterForRequestR92("m-sharded", types.BackendTypeOllama); master != r92MasterID {
+		t.Fatalf("sharded master=%q, want %q", master, r92MasterID)
+	}
+}

@@ -55,7 +55,7 @@ type shardedFitR92 struct {
 // shardedFitR92 — проверка исполнимости раскладки для модели.
 func (p *Proxy) shardedFitR92(model string) shardedFitR92 {
 	var fit shardedFitR92
-	bg := p.backendGroupsR92()
+	bg := p.shardedBackendGroupsR1013(model)
 	if bg == nil || !bg.Configured() {
 		fit.Reason = "логические бэкенды не настроены: раскладка выполняется группой узлов, " +
 			"а balancing.backendGroups[] пуст — нечего раскладывать"

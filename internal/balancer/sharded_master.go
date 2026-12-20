@@ -24,8 +24,11 @@ import (
 // shardedMasterForRequestR92 — backend id мастера группы, если запрос должен
 // обслуживаться раскладкой; иначе "".
 func (p *Proxy) shardedMasterForRequestR92(model string, bt types.BackendType) string {
-	bg := p.backendGroupsR92()
-	if bg == nil || model == "" || !bg.Configured() {
+	if model == "" {
+		return ""
+	}
+	bg := p.shardedBackendGroupsR1013(model)
+	if bg == nil || !bg.Configured() {
 		return ""
 	}
 	sizeGB := float64(p.getModelSizeBytes(model)) / (1024 * 1024 * 1024)

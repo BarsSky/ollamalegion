@@ -1,3 +1,10 @@
+## [Unreleased — R1010: актуализация статусов UniMate, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `docs/plans/README.ru.md` и `docs/plans/README.md` отмечен повторный
+  mock-stack smoke R1009 (44/44) у плана UniMate; внешний GPU-smoke остаётся
+  ожидающим.
+
 ## [Unreleased — R1009: повторный UniMate mock-stack smoke, 2026-12-20]
 
 **ПРОВЕРЕНО.**

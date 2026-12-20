@@ -2094,6 +2094,29 @@
                                 <label for="studio2dProjectInput" class="btn btn-secondary studio2d-file-label" data-i18n="studio2d.project.open">Открыть проект</label>
                                 <input id="studio2dProjectInput" type="file" accept=".json,application/json" hidden>
                             </div>
+                            <div class="form-row studio2d-server-row">
+                                <div class="form-group" style="flex:1">
+                                    <label for="studio2dServerProject" data-i18n="studio2d.server.project">Серверный проект</label>
+                                    <select id="studio2dServerProject" class="form-control">
+                                        <option value="" data-i18n="studio2d.server.select">— выберите —</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="align-self:end">
+                                    <button id="studio2dServerListBtn" type="button" class="btn btn-sm btn-secondary" data-i18n="studio2d.server.refresh">Обновить список</button>
+                                    <button id="studio2dServerLoadBtn" type="button" class="btn btn-sm btn-secondary" data-i18n="studio2d.server.load">Загрузить с сервера</button>
+                                </div>
+                            </div>
+                            <div class="studio2d-sheet-actions">
+                                <button id="studio2dServerSaveBtn" type="button" class="btn btn-sm btn-secondary" data-i18n="studio2d.server.save">Сохранить на сервер</button>
+                                <label for="studio2dExportEngine" data-i18n="studio2d.server.export_engine">Экспорт</label>
+                                <select id="studio2dExportEngine" class="form-control" style="max-width:180px">
+                                    <option value="generic">generic</option>
+                                    <option value="godot">godot</option>
+                                    <option value="unity">unity</option>
+                                    <option value="flutter">flutter</option>
+                                </select>
+                                <button id="studio2dServerExportBtn" type="button" class="btn btn-sm btn-primary" data-i18n="studio2d.server.export">Экспорт на сервере</button>
+                            </div>
                         </div>
                     </div>
                     <div class="card studio2d-gen-card">

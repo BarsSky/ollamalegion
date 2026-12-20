@@ -8,8 +8,9 @@
  * @openbone/core 0.4.21 lite) с предпросмотром, скачиванием и необязательным
  * звуком события на кадре (time = frame / fps) и клиентским JSON-проектом
  * (лист, звук, параметры и форма генерации), а также
- * минимальная T2I-генерация через штатный /v1/images/generations. Звук и
- * серверный studio2dworker пока не подключены; imageworker не расширяется.
+ * минимальная T2I-генерация через штатный /v1/images/generations. R1018:
+ * серверные проекты и экспортные задания studio2dworker через same-origin
+ * /api/v1/studio2d/ (если модуль подключён); imageworker не расширяется.
  *
  * ГДЕ ЖИВУТ ДАННЫЕ. Выбранные файлы читаются в браузере (FileReader) и
  * показываются через Blob URL; наружу ничего не отправляется. Демо — локальный
@@ -30,7 +31,8 @@
         sheetSource: null,
         sheetFrames: null,
         audioSource: null,
-        audioSource2: null
+        audioSource2: null,
+        serverProjectId: null
     };
     var IMAGE_LIMITS = {
         minSide: 64, maxSide: 4096, step: 64,
@@ -757,6 +759,215 @@
         setMessage('studio2d.project.saved', 'Проект сохранён: {name}', { name: fileName }, false);
     }
 
+    function serverApiUrl(path) {
+        return apiBase() + '/api/v1/studio2d' + path;
+    }
+
+    function serverErrorText(err) {
+        return err && err.message ? err.message : String(err || '');
+    }
+
+    function reportProjectSnapshotError(snapshot) {
+        if (snapshot.error === 'no_sheet') {
+            setMessage('studio2d.project.error.no_sheet',
+                'Сначала соберите .obonb из PNG-листа — проекту нужен лист.', null, true);
+            return;
+        }
+        if (snapshot.error === 'event_name') {
+            setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
+            return;
+        }
+        if (snapshot.error === 'event_frame') {
+            var maxFrame = Number(byId('studio2dSheetCols') && byId('studio2dSheetCols').value || 0) *
+                Number(byId('studio2dSheetRows') && byId('studio2dSheetRows').value || 0) - 1;
+            setMessage('studio2d.sheet.error.event_frame', 'Кадр события должен быть в пределах 0..{max}.',
+                { max: maxFrame }, true);
+            return;
+        }
+        if (snapshot.error) setSheetParamsError(snapshot.error);
+    }
+
+    function serverFetch(path, options) {
+        options = options || {};
+        var headers = authHeaders(options.headers || {});
+        if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+        return fetch(serverApiUrl(path), {
+            method: options.method || 'GET',
+            credentials: 'same-origin',
+            headers: headers,
+            body: options.body
+        }).then(function (resp) {
+            if (resp.status === 424 || resp.status === 502 || resp.status === 504) {
+                var unavailable = new Error(tr('studio2d.server.unavailable',
+                    'Сервер 2D-студии недоступен (модуль studio2dworker не запущен).'));
+                unavailable.serverUnavailable = true;
+                throw unavailable;
+            }
+            if (!resp.ok) {
+                return resp.text().then(function (text) {
+                    var msg = 'HTTP ' + resp.status;
+                    try {
+                        var parsed = JSON.parse(text);
+                        if (parsed && parsed.error && parsed.error.message) msg = parsed.error.message;
+                    } catch (e) { /* тело не JSON */ }
+                    throw new Error(msg);
+                });
+            }
+            if (resp.status === 204) return null;
+            return resp.json();
+        });
+    }
+
+    function saveProjectToServer(silent) {
+        var snapshot = buildProjectSnapshot();
+        if (snapshot.error) {
+            if (!silent) reportProjectSnapshotError(snapshot);
+            return Promise.resolve(null);
+        }
+        var id = state.serverProjectId;
+        var method = id ? 'PUT' : 'POST';
+        var path = id ? '/projects/' + encodeURIComponent(id) : '/projects';
+        return serverFetch(path, {
+            method: method, body: JSON.stringify(snapshot.project)
+        }).then(function (data) {
+            var meta = data && data.project ? data.project : null;
+            if (!meta || !meta.id) throw new Error('server returned no project id');
+            state.serverProjectId = meta.id;
+            if (!silent) {
+                setMessage('studio2d.server.saved', 'Проект сохранён на сервере: {id}',
+                    { id: meta.id }, false);
+            }
+            return meta;
+        }).catch(function (err) {
+            if (!silent) {
+                setMessage('studio2d.server.error', 'Серверная операция не удалась: {error}',
+                    { error: serverErrorText(err) }, true);
+            }
+            return null;
+        });
+    }
+
+    function refreshServerProjects() {
+        var select = byId('studio2dServerProject');
+        return serverFetch('/projects').then(function (data) {
+            var list = data && Array.isArray(data.projects) ? data.projects : [];
+            if (select) {
+                while (select.firstChild) select.removeChild(select.firstChild);
+                var placeholder = document.createElement('option');
+                placeholder.value = '';
+                placeholder.textContent = tr('studio2d.server.select', '— выберите —');
+                select.appendChild(placeholder);
+                list.forEach(function (item) {
+                    var option = document.createElement('option');
+                    option.value = item.id;
+                    option.textContent = (item.name || 'untitled') + ' · ' + item.id;
+                    if (item.id === state.serverProjectId) option.selected = true;
+                    select.appendChild(option);
+                });
+            }
+            setMessage('studio2d.server.list_loaded', 'Серверных проектов: {count}',
+                { count: list.length }, false);
+            return list;
+        }).catch(function (err) {
+            setMessage('studio2d.server.error', 'Серверная операция не удалась: {error}',
+                { error: serverErrorText(err) }, true);
+            return null;
+        });
+    }
+
+    function loadServerProject() {
+        var select = byId('studio2dServerProject');
+        var id = select ? String(select.value || '') : '';
+        if (!id) {
+            setMessage('studio2d.server.error', 'Серверная операция не удалась: {error}',
+                { error: tr('studio2d.server.select', '— выберите —') }, true);
+            return Promise.resolve(false);
+        }
+        return serverFetch('/projects/' + encodeURIComponent(id)).then(function (data) {
+            var project = data && data.data ? data.data : null;
+            if (!project) throw new Error(tr('studio2d.server.bad_project', 'Серверный проект не удалось разобрать.'));
+            var parsed = parseProject(JSON.stringify(project));
+            if (parsed.error) throw new Error(tr('studio2d.server.bad_project', 'Серверный проект не удалось разобрать.'));
+            if (!applyProject(parsed.project)) return false;
+            state.serverProjectId = id;
+            var name = parsed.project.sheet && parsed.project.sheet.name ? parsed.project.sheet.name : id;
+            setMessage('studio2d.server.loaded', 'Проект загружен с сервера: {name}', { name: name }, false);
+            return true;
+        }).catch(function (err) {
+            setMessage('studio2d.server.error', 'Серверная операция не удалась: {error}',
+                { error: serverErrorText(err) }, true);
+            return false;
+        });
+    }
+
+    function pollExportJob(jobId) {
+        var attempts = 0;
+        return new Promise(function (resolve, reject) {
+            function tick() {
+                serverFetch('/jobs/' + encodeURIComponent(jobId)).then(function (job) {
+                    if (!job) { reject(new Error('job not found')); return; }
+                    if (job.state === 'completed' || job.state === 'failed' || job.state === 'canceled') {
+                        resolve(job);
+                        return;
+                    }
+                    attempts++;
+                    if (attempts >= 120) {
+                        reject(new Error(tr('studio2d.server.export_timeout', 'Экспорт не завершился вовремя')));
+                        return;
+                    }
+                    setTimeout(tick, 500);
+                }).catch(reject);
+            }
+            tick();
+        });
+    }
+
+    function exportProjectOnServer() {
+        var engineEl = byId('studio2dExportEngine');
+        var engine = engineEl ? String(engineEl.value || 'generic') : 'generic';
+        setMessage('studio2d.server.exporting', 'Сохранение проекта и запуск экспорта…', null, false);
+        return saveProjectToServer(true).then(function (meta) {
+            if (!meta) {
+                setMessage('studio2d.server.error', 'Серверная операция не удалась: {error}',
+                    { error: tr('studio2d.project.error.no_sheet',
+                        'Сначала соберите .obonb из PNG-листа — проекту нужен лист.') }, true);
+                return;
+            }
+            return serverFetch('/jobs', {
+                method: 'POST',
+                body: JSON.stringify({ projectId: meta.id, format: 'spritesheet', engine: engine })
+            }).then(function (job) {
+                if (!job || !job.id) throw new Error('server returned no job id');
+                setMessage('studio2d.server.export_queued', 'Экспорт запущен: {id}', { id: job.id }, false);
+                return pollExportJob(job.id);
+            }).then(function (job) {
+                if (!job || job.state !== 'completed') {
+                    throw new Error(job && job.error ? job.error : 'export failed');
+                }
+                var artifacts = Array.isArray(job.artifacts) ? job.artifacts : [];
+                var artifact = null;
+                artifacts.forEach(function (a) {
+                    if (!artifact && a && a.name === 'studio2d-export.zip') artifact = a;
+                });
+                if (!artifact && artifacts.length) artifact = artifacts[0];
+                if (!artifact || !artifact.name) throw new Error('artifact not found');
+                var url = serverApiUrl('/artifacts/' + encodeURIComponent(job.id) + '/' +
+                    encodeURIComponent(artifact.name));
+                return fetch(url, { credentials: 'same-origin', headers: authHeaders() }).then(function (resp) {
+                    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                    return resp.blob();
+                }).then(function (blob) {
+                    var name = safeBaseName(meta.name || 'studio2d') + '-' + engine + '.zip';
+                    downloadBlob(blob, name);
+                    setMessage('studio2d.server.export_done', 'Экспорт готов: {name}', { name: name }, false);
+                });
+            });
+        }).catch(function (err) {
+            setMessage('studio2d.server.error', 'Серверная операция не удалась: {error}',
+                { error: serverErrorText(err) }, true);
+        });
+    }
+
     function applyProject(project) {
         if (!window.OpenBoneCore || typeof window.OpenBoneCore.createDocument !== 'function') {
             setMessage('studio2d.sheet.error.core', 'OpenBone core не загрузился.', null, true);
@@ -1359,6 +1570,10 @@
         var genResults = byId('studio2dGenResults');
         var genHistory = byId('studio2dGenHistory');
         var genModelsBtn = byId('studio2dGenModelsBtn');
+        var serverRefreshBtn = byId('studio2dServerListBtn');
+        var serverLoadBtn = byId('studio2dServerLoadBtn');
+        var serverSaveBtn = byId('studio2dServerSaveBtn');
+        var serverExportBtn = byId('studio2dServerExportBtn');
         var player = byId('studio2dPlayer');
         if (!player) return;
 
@@ -1409,6 +1624,10 @@
         if (downloadBinBtn) downloadBinBtn.addEventListener('click', function () { downloadGenerated('obonb'); });
         if (downloadJsonBtn) downloadJsonBtn.addEventListener('click', function () { downloadGenerated('obone'); });
         if (saveProjectBtn) saveProjectBtn.addEventListener('click', saveProject);
+        if (serverRefreshBtn) serverRefreshBtn.addEventListener('click', function () { refreshServerProjects(); });
+        if (serverLoadBtn) serverLoadBtn.addEventListener('click', function () { loadServerProject(); });
+        if (serverSaveBtn) serverSaveBtn.addEventListener('click', function () { saveProjectToServer(false); });
+        if (serverExportBtn) serverExportBtn.addEventListener('click', function () { exportProjectOnServer(); });
         if (projectInput) {
             projectInput.addEventListener('change', function () {
                 var file = projectInput.files && projectInput.files[0];
@@ -1500,6 +1719,10 @@
         downloadGeneratedImage: downloadGeneratedImage,
         downloadGenerated: downloadGenerated,
         openBytes: openBytes,
-        loadDemo: loadDemo
+        loadDemo: loadDemo,
+        saveProjectToServer: saveProjectToServer,
+        refreshServerProjects: refreshServerProjects,
+        loadServerProject: loadServerProject,
+        exportProjectOnServer: exportProjectOnServer
     };
 })();

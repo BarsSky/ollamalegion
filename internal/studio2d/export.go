@@ -254,6 +254,14 @@ func BuildExportPack(project []byte, projectID, engine, outDir string) (string, 
 		exportFile{name: "manifest.json", data: manifestJSON},
 		exportFile{name: "project.studio2d.json", data: project},
 	)
+	if engine == "godot" {
+		base := safeExportName(p.Sheet.Name)
+		framesPath := "res://openbone/" + base + "/" + base + ".tres"
+		files = append(files,
+			exportFile{name: base + ".tres", data: []byte(godotSpriteFrames(manifest, base))},
+			exportFile{name: base + ".tscn", data: []byte(godotScene(manifest, base, framesPath))},
+		)
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", 0, err
 	}
@@ -276,6 +284,82 @@ func BuildExportPack(project []byte, projectID, engine, outDir string) (string, 
 		return "", 0, err
 	}
 	return packPath, int64(buf.Len()), nil
+}
+
+func safeExportName(s string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(s) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), "_")
+	if out == "" {
+		return "animation"
+	}
+	return out
+}
+
+func gdString(s string) string {
+	return `"` + strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`) + `"`
+}
+
+func gdNum(n int) string {
+	return strconv.Itoa(n) + ".0"
+}
+
+// godotSpriteFrames собирает Godot 4 SpriteFrames (.tres) по тем же правилам,
+// что OpenBone export: один AtlasTexture на кадр, одна анимация с fps/loop.
+// Это нативный engine-пак для Godot; остальные движки пока получают
+// универсальный manifest из zip.
+func godotSpriteFrames(manifest exportManifest, base string) string {
+	var out strings.Builder
+	frameCount := len(manifest.Frames)
+	texturePath := "res://openbone/" + base + "/sheet.png"
+	fmt.Fprintf(&out, "[gd_resource type=\"SpriteFrames\" load_steps=%d format=3]\n\n", frameCount+2)
+	fmt.Fprintf(&out, "[ext_resource type=\"Texture2D\" path=%s id=\"1_sheet\"]\n\n", gdString(texturePath))
+	for i, f := range manifest.Frames {
+		fmt.Fprintf(&out, "[sub_resource type=\"AtlasTexture\" id=\"AtlasTexture_%d\"]\n", i)
+		fmt.Fprintf(&out, "atlas = ExtResource(\"1_sheet\")\n")
+		fmt.Fprintf(&out, "region = Rect2(%d, %d, %d, %d)\n\n", f.X, f.Y, f.Width, f.Height)
+	}
+	animation := manifest.Animation
+	if animation == "" {
+		animation = "play"
+	}
+	loop := manifest.Mode == "loop" || manifest.Mode == "pingPong" || manifest.Mode == ""
+	var frames []string
+	for i := range manifest.Frames {
+		frames = append(frames, fmt.Sprintf("{\n\"duration\": 1.0,\n\"texture\": SubResource(\"AtlasTexture_%d\")\n}", i))
+	}
+	fmt.Fprintf(&out, "[resource]\nanimations = [{\n\"frames\": [%s],\n\"loop\": %t,\n\"name\": &%s,\n\"speed\": %s\n}]\n",
+		strings.Join(frames, ", "), loop, gdString(animation), gdNum(manifest.FPS))
+	return out.String()
+}
+
+func godotScene(manifest exportManifest, base, framesPath string) string {
+	animation := manifest.Animation
+	if animation == "" {
+		animation = "play"
+	}
+	originX, originY := 0, 0
+	if len(manifest.Frames) > 0 {
+		originX = manifest.Frames[0].Width / 2
+		originY = manifest.Frames[0].Height / 2
+	}
+	return fmt.Sprintf("[gd_scene load_steps=2 format=3]\n\n"+
+		"[ext_resource type=\"SpriteFrames\" path=%s id=\"1_frames\"]\n\n"+
+		"[node name=%s type=\"AnimatedSprite2D\"]\n"+
+		"sprite_frames = ExtResource(\"1_frames\")\n"+
+		"animation = &%s\n"+
+		"autoplay = %s\n"+
+		"centered = false\n"+
+		"offset = Vector2(%s, %s)\n\n",
+		gdString(framesPath), gdString(base), gdString(animation), gdString(animation),
+		gdNum(-originX), gdNum(-originY))
 }
 
 func exportFrames(p exportProject) []exportFrame {

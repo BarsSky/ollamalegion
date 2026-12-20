@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -34,24 +35,41 @@ func TestBuildExportPack(t *testing.T) {
 	}
 	defer zr.Close()
 	names := map[string]bool{}
+	contents := map[string]string{}
 	var manifest exportManifest
 	for _, f := range zr.File {
 		names[f.Name] = true
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open %s: %v", f.Name, err)
+		}
+		data, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatalf("read %s: %v", f.Name, err)
+		}
 		if f.Name == "manifest.json" {
-			rc, err := f.Open()
-			if err != nil {
-				t.Fatalf("open manifest: %v", err)
-			}
-			if err := json.NewDecoder(rc).Decode(&manifest); err != nil {
+			if err := json.Unmarshal(data, &manifest); err != nil {
 				t.Fatalf("decode manifest: %v", err)
 			}
-			rc.Close()
+		}
+		if f.Name == "walk.tres" || f.Name == "walk.tscn" {
+			contents[f.Name] = string(data)
 		}
 	}
-	for _, want := range []string{"sheet.png", "manifest.json", "audio/sound1.wav", "audio/sound2.wav", "project.studio2d.json"} {
+	for _, want := range []string{"sheet.png", "manifest.json", "audio/sound1.wav", "audio/sound2.wav", "project.studio2d.json", "walk.tres", "walk.tscn"} {
 		if !names[want] {
 			t.Errorf("в пакете нет %s", want)
 		}
+	}
+	if !strings.Contains(contents["walk.tres"], `[gd_resource type="SpriteFrames"`) ||
+		!strings.Contains(contents["walk.tres"], "region = Rect2(64, 0, 64, 64)") ||
+		!strings.Contains(contents["walk.tres"], `"name": &"walk"`) {
+		t.Fatalf("godot .tres некорректен: %s", contents["walk.tres"])
+	}
+	if !strings.Contains(contents["walk.tscn"], `type="AnimatedSprite2D"`) ||
+		!strings.Contains(contents["walk.tscn"], `animation = &"walk"`) {
+		t.Fatalf("godot .tscn некорректен: %s", contents["walk.tscn"])
 	}
 	if manifest.Engine != "godot" || manifest.Animation != "walk" || manifest.FPS != 8 {
 		t.Fatalf("manifest=%+v", manifest)

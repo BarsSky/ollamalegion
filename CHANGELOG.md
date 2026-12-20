@@ -1,3 +1,14 @@
+## [Unreleased — R1019: нативный Godot-пак экспорта 2D, 2026-12-20]
+
+**СДЕЛАНО.**
+- Для `engine=godot` zip-пак теперь содержит `<name>.tres` (Godot 4
+  `SpriteFrames`: `AtlasTexture` на кадр, fps/loop) и `<name>.tscn`
+  (`AnimatedSprite2D`), рядом с `sheet.<ext>`, `manifest.json`, звуками и
+  исходным проектом.
+- Универсальный manifest и остальные движки не сломаны; добавлена проверка
+  содержимого `.tres`/`.tscn` в `export_test.go`.
+- Unity/Flutter-паки и полный путь `@openbone/cli` остаются следующими.
+
 ## [Unreleased — R1018: WebUI серверных проектов и экспорта 2D, 2026-12-20]
 
 **СДЕЛАНО.**

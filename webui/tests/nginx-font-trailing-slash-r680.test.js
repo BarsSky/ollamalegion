@@ -318,8 +318,10 @@ check('R680/3: правка не добавила в шаблон новых ${V
     // запросы к модулю (X-API-Token). Это токен СТЕКОВОГО контейнера, а не
     // значение из отданной страницы: R222 (токен не вшивается в config.js)
     // остаётся в силе.
+    // R1017: добавлены STUDIO2D_HOST/STUDIO2D_PORT (прокси опционального
+    // studio2dworker); как и reexport, они имеют дефолты в entrypoint.
     const expected = ['NGINX_PORT', 'API_HOST', 'API_PORT', 'LB_PORT', 'CPPWORKER_HOST', 'CPPWORKER_PORT',
-        'REEXPORT_HOST', 'REEXPORT_PORT', 'API_TOKEN'];
+        'REEXPORT_HOST', 'REEXPORT_PORT', 'STUDIO2D_HOST', 'STUDIO2D_PORT', 'API_TOKEN'];
     const found = (stripComments(confSrc).match(/\$\{[A-Z0-9_]+\}/g) || [])
         .map(function (m) { return m.slice(2, -1); })
         .filter(function (v, i, arr) { return arr.indexOf(v) === i; })

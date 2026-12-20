@@ -1,3 +1,15 @@
+## [Unreleased — R1017: деплой-обвязка studio2dworker, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлен `docker/studio2dworker/Dockerfile` (Go-бинарник с идентичностью
+  R486, non-root, `/app/data`, healthcheck).
+- Compose-сервис `studio2dworker` под профилем `studio2d`, loopback-порт,
+  named volume `ol-studio2d-data`, токен из `CPPWORKER_API_TOKEN`/`STUDIO2D_API_TOKEN`.
+- Nginx: `/api/v1/studio2d/` через переменный upstream, внутренний
+  `X-API-Token` и 424-подсказка; entrypoint подставляет `STUDIO2D_HOST/PORT`.
+- Добавлен статический тест `studio2d-nginx-proxy-r1017.test.js` (3 проверки);
+  R709-тест остаётся зелёным.
+
 ## [Unreleased — R1016: очередь экспорта 2D и спрайт-пак, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -46,6 +46,9 @@ fi
 # панель. Значение совпадает с именем сервиса в docker-compose.stack.yml.
 : "${REEXPORT_HOST:=gguf-reexport}"
 : "${REEXPORT_PORT:=18095}"
+# R1017: опциональный studio2dworker (профиль compose studio2d).
+: "${STUDIO2D_HOST:=studio2dworker}"
+: "${STUDIO2D_PORT:=18110}"
 # === API_TOKEN fallback chain (Round 32 #7, 2026-08-10) ===
 # Исторически compose files используют `API_TOKEN`, но некоторые операторы
 # (и я сам при ручном docker run) задают `WEBUI_API_TOKEN` — оба варианта
@@ -139,7 +142,7 @@ export NGINX_PORT API_HOST API_PORT LB_PORT CPPWORKER_HOST CPPWORKER_PORT
 # R743: API_TOKEN подставляется ТОЖЕ — им nginx закрывает изменяющие запросы к
 # модулю ре-экспорта (location /api/reexport/). Токен попадает в nginx.conf
 # внутри контейнера, а не в отданную браузеру страницу (R222 сохраняется).
-export REEXPORT_HOST REEXPORT_PORT API_TOKEN
+export REEXPORT_HOST REEXPORT_PORT API_TOKEN STUDIO2D_HOST STUDIO2D_PORT
 
 # Экранирование значений для sed (значение может содержать & | \).
 escape_sed_repl() {
@@ -155,6 +158,8 @@ sed \
     -e "s|\${CPPWORKER_PORT}|$(escape_sed_repl "$CPPWORKER_PORT")|g" \
     -e "s|\${REEXPORT_HOST}|$(escape_sed_repl "$REEXPORT_HOST")|g" \
     -e "s|\${REEXPORT_PORT}|$(escape_sed_repl "$REEXPORT_PORT")|g" \
+    -e "s|\${STUDIO2D_HOST}|$(escape_sed_repl "$STUDIO2D_HOST")|g" \
+    -e "s|\${STUDIO2D_PORT}|$(escape_sed_repl "$STUDIO2D_PORT")|g" \
     -e "s|\${API_TOKEN}|$(escape_sed_repl "$API_TOKEN")|g" \
     < "$NGINX_TEMPLATE" > "$NGINX_CONF"
 

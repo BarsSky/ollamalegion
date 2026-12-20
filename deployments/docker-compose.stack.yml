@@ -1953,6 +1953,48 @@ services:
       - "ollama-legion.role=unimate-engine"
 
   # ═══════════════════════════════════════════════════════════════════════════
+  # studio2dworker — серверные проекты и экспорт 2D-студии (ОПЦИОНАЛЬНЫЙ модуль)
+  # Profiles: studio2d. WebUI проксирует /api/v1/studio2d/ через nginx.
+  # ═══════════════════════════════════════════════════════════════════════════
+  studio2dworker:
+    image: ${IMAGE_REGISTRY:-}ollama-legion/studio2dworker:${STUDIO2D_WORKER_TAG:-dev}
+    build:
+      context: ..
+      dockerfile: docker/studio2dworker/Dockerfile
+      args:
+        SERVICE: studio2dworker
+        VERSION: ${STUDIO2D_WORKER_TAG:-dev}
+        IMAGE_TAG: ${STUDIO2D_WORKER_TAG:-dev}
+        GIT_COMMIT: ${GIT_COMMIT:-dev}
+        GIT_COMMIT_FULL: ${GIT_COMMIT_FULL:-dev}
+        GIT_COMMIT_DATE: ${GIT_COMMIT_DATE:-}
+        BUILD_DATE: ${BUILD_DATE:-dev-build}
+        BUILD_AUTHOR: ${BUILD_AUTHOR:-}
+    container_name: ol-stack-studio2dworker
+    restart: unless-stopped
+    profiles: ["studio2d"]
+    ports:
+      - "127.0.0.1:${STUDIO2D_PORT_HOST:-18110}:18110"
+    environment:
+      - STUDIO2D_PORT=18110
+      - STUDIO2D_DATA_DIR=/app/data
+      - STUDIO2D_API_TOKEN=${STUDIO2D_API_TOKEN:-${CPPWORKER_API_TOKEN:-}}
+      - STUDIO2D_MAX_PROJECT_MB=${STUDIO2D_MAX_PROJECT_MB:-64}
+      - STUDIO2D_MAX_PROJECTS=${STUDIO2D_MAX_PROJECTS:-500}
+      - STUDIO2D_MAX_JOBS=${STUDIO2D_MAX_JOBS:-4}
+    volumes:
+      - studio2d_data:/app/data
+    networks: [ol-net]
+    healthcheck:
+      test: ["CMD", "/app/studio2dworker", "-healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "ollama-legion.role=studio2dworker"
+
+  # ═══════════════════════════════════════════════════════════════════════════
   # gguf-reexport — ре-экспорт GGUF (ОПЦИОНАЛЬНЫЙ модуль)
   # Profiles: reexport — и НИ ОДНОГО другого.
   # ═══════════════════════════════════════════════════════════════════════════
@@ -2385,3 +2427,6 @@ volumes:
     name: ol-unimate-weights
   unimate_hf_cache:
     name: ol-unimate-hf-cache
+  # R1015–R1017: проекты/артефакты 2D-студии (studio2dworker, профиль studio2d).
+  studio2d_data:
+    name: ol-studio2d-data

@@ -1,3 +1,15 @@
+## [Unreleased — R975: наблюдаемость плана загрузки, 2026-12-20]
+
+**СДЕЛАНО.**
+- В лог `R900: load plan` добавлены `size_bytes`, `split_parts`,
+  `split_parts_present`, `split_complete`, `rpc_ready` и `donors`; каталог
+  получил `splitInfoForModel`.
+- Сообщение `R900 load plan` при reject теперь содержит mode, gpu_layers,
+  kv_margin, rpc_ready и donors (плюс прежние weights/gpu/cpu/vram/ram).
+- Тест каталога R900 расширен проверкой `splitInfoForModel`;
+  Go-пакеты `internal/balancer`/`internal/i18n`/`cmd/cppworker` зелёные.
+  UI-представление этих чисел остаётся отдельной задачей.
+
 ## [Unreleased — R974: причины incomplete_split/rpc_not_ready/busy, 2026-12-20]
 
 **СДЕЛАНО.**

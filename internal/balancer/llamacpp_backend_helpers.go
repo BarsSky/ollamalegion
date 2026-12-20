@@ -1095,6 +1095,10 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"free_ram_mb", cap.totalRAMForPlanR906(), "local_ram_mb", cap.localRAMForPlanR906(),
 							"remote_ram_mb", cap.RAMRemoteFreeMB, "rpc_ready", rpcReady)
 					}
+					splitParts, splitPresent, splitComplete := 0, 0, true
+					if lr.proxy.modelCatalog != nil {
+						splitParts, splitPresent, splitComplete = lr.proxy.modelCatalog.splitInfoForModel(modelName)
+					}
 					if planned {
 						// Lease нужен для атомарной проверки при загрузке. Для
 						// плана из метрик/локального fallback lease нет.
@@ -1103,20 +1107,26 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							"backend", backendID, "model", modelName,
 							"mode", plan.Mode, "gpu_layers", plan.GPULayers,
 							"n_layers", plan.NLayers, "weights_mb", plan.WeightsMB,
+							"size_bytes", size,
+							"split_parts", splitParts, "split_parts_present", splitPresent,
+							"split_complete", splitComplete,
 							"ctx", ctxForPlan, "parallel", parallel,
 							"kv_exact_mb", kvMB, "kv_margin_mb", plan.KVMarginMB,
 							"gpu_weights_mb", plan.GPUWeightsMB, "cpu_weights_mb", plan.CPUWeightsMB,
 							"reclaim_vram_mb", reclaimMB,
 							"free_vram_mb", plan.FreeVRAMMB, "free_ram_mb", plan.FreeRAMMB,
 							"local_ram_mb", cap.localRAMForPlanR906(), "remote_ram_mb", cap.RAMRemoteFreeMB,
+							"rpc_ready", rpcReady, "donors", len(cap.RPCServersActive),
 							"capacity_source", snap.Source,
 							"capacity_fresh", snap.Fresh,
 							"plan_id", snap.PlanID,
 							"reason", plan.Reason)
 						if plan.Mode == loadPlanReject {
-							return false, fmt.Errorf("R900 load plan: %s: weights=%dMB gpu=%dMB cpu=%dMB vram_free=%dMB ram_free=%dMB",
-								plan.Reason, plan.WeightsMB, plan.GPUWeightsMB, plan.CPUWeightsMB,
-								plan.FreeVRAMMB, plan.FreeRAMMB)
+							return false, fmt.Errorf("R900 load plan: %s: mode=%s gpu_layers=%d weights=%dMB gpu=%dMB cpu=%dMB vram_free=%dMB ram_free=%dMB kv_margin=%dMB rpc_ready=%v donors=%d",
+								plan.Reason, plan.Mode, plan.GPULayers,
+								plan.WeightsMB, plan.GPUWeightsMB, plan.CPUWeightsMB,
+								plan.FreeVRAMMB, plan.FreeRAMMB, plan.KVMarginMB,
+								rpcReady, len(cap.RPCServersActive))
 						}
 						// R900: окно начальной загрузки должно быть передано и для
 						// full_gpu. Иначе воркер возьмёт свой defaultCtxSize (на

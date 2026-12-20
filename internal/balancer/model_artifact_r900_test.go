@@ -33,6 +33,9 @@ func TestR900_SplitGGUFSizeUsesAllShards(t *testing.T) {
 	if !mc.splitCompleteForModel("Qwen4-35B-A3B-UD-Q4_K_M") {
 		t.Fatal("полный split ошибочно считается неполным")
 	}
+	if parts, present, complete := mc.splitInfoForModel("Qwen4-35B-A3B-UD-Q4_K_M"); parts != 2 || present != 2 || !complete {
+		t.Fatalf("splitInfo=(%d,%d,%v), want (2,2,true)", parts, present, complete)
+	}
 }
 
 func TestR900_IncompleteSplitIsNotLoadable(t *testing.T) {
@@ -49,6 +52,9 @@ func TestR900_IncompleteSplitIsNotLoadable(t *testing.T) {
 	}
 	if mc.splitCompleteForModel("broken") {
 		t.Fatal("неполный split нельзя считать полным")
+	}
+	if parts, present, complete := mc.splitInfoForModel("broken"); parts != 2 || present != 1 || complete {
+		t.Fatalf("splitInfo=(%d,%d,%v), want (2,1,false)", parts, present, complete)
 	}
 }
 

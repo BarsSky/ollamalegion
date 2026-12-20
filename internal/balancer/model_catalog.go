@@ -455,6 +455,28 @@ func (mc *modelCatalog) layersForModel(model string) (int, bool) {
 	return 0, false
 }
 
+// splitInfoForModel — части split-GGUF для наблюдаемости R900 (R975).
+// parts=0 означает, что модель не split или метаданных нет.
+func (mc *modelCatalog) splitInfoForModel(model string) (parts, present int, complete bool) {
+	if mc == nil {
+		return 0, 0, true
+	}
+	mc.mu.RLock()
+	defer mc.mu.RUnlock()
+	key := normalizeCatalogModelName(model)
+	for _, entry := range mc.byID {
+		if entry == nil {
+			continue
+		}
+		m, ok := entry.meta[key]
+		if !ok || m.SplitParts <= 1 {
+			continue
+		}
+		return m.SplitParts, m.SplitPartsPresent, m.SplitComplete
+	}
+	return 0, 0, true
+}
+
 func (mc *modelCatalog) splitCompleteForModel(model string) bool {
 	if mc == nil {
 		return false

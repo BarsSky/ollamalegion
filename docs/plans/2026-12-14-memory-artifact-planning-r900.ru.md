@@ -201,8 +201,12 @@ KVPlan, когда модель уже где-то загружена, и catalo
     `rpc_not_ready` (rpc + not ready/refused/unavailable) и `busy` (busy/active
     queries); для каждого есть RU/EN-сообщение балансера. Классификация по
     текстовым маркерам; реальные живые случаи ещё нужно подтвердить.
-- в лог/UI: shards, total bytes, vram/ram, kv, reserve, mode, gpuLayers, donors
-  (пока не сделано).
+- в лог/UI: shards, total bytes, vram/ram, kv, reserve, mode, gpuLayers, donors;
+  - R975 (2026-12-20): в лог `R900: load plan` добавлены `size_bytes`,
+    `split_parts`/`split_parts_present`/`split_complete`, `rpc_ready`, `donors`;
+    сообщение reject теперь содержит mode, gpu_layers, kv_margin, rpc_ready и
+    donors. Каталог отдаёт `splitInfoForModel`. UI-представление этих чисел
+    (отдельная панель/диагностика) ещё не сделано.
 
 ### P1 — RAM всегда
 

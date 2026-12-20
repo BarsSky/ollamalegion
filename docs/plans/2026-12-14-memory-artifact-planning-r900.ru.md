@@ -178,8 +178,9 @@ reason=gguf_incompatible
 - R993 (2026-12-20): `placementFitForModel` теперь учитывает RAM-fallback
   (mmap + shortfall + 2 GB) по метрикам агента и помечает такие бэкенды
   `RAMFallbackBackends`; `resolveAutoStrategy` пишет `RAM-fallback: N` в
-  reason. Формула R787/R900 общая; остальные пути (findLeastLoadedOnDisk,
-  coldLoadWindowFit, worker) ещё не сведены.
+  reason. R994: `findLeastLoadedOnDisk` (холодный старт 3c) использует ту же
+  проверку `ramFallbackAllowsFromMetricsR994` без сетевых проб; остальные пути
+  (coldLoadWindowFit, worker) ещё не сведены.
 
 `planColdLoadR659` по-прежнему требует warm-copy; для первой загрузки теперь
 работает load_plan_r900, но два планировщика должны быть сведены в один.

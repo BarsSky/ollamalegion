@@ -121,8 +121,7 @@ func (p *Proxy) placementFitForModel(model string) placementFit {
 			if mmap, _ := p.modelMmapPossibleR787(id, model); mmap {
 				needMB := float64(fit.NeedBytes) / (1024 * 1024)
 				freeMB := float64(freeBytes) / (1024 * 1024)
-				shortfall := needMB - freeMB
-				if shortfall > 0 && float64(metrics.System.MemoryFree) >= shortfall+ramFallbackMarginMBR787 {
+				if allowed, _ := ramFallbackAllowsFromMetricsR994(needMB, freeMB, metrics.System.MemoryFree, mmap); allowed {
 					fit.RAMFallbackBackends = append(fit.RAMFallbackBackends, id)
 					fit.FitBackends = append(fit.FitBackends, id)
 				}

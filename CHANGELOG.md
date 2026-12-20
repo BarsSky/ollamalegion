@@ -1,3 +1,14 @@
+## [Unreleased — R994: RAM-fallback холодного старта 3c, 2026-12-20]
+
+**СДЕЛАНО.**
+- `ramFallbackAllowsFromMetricsR994` вынесена как общая проверка (mmap +
+  отсутствующая VRAM + запас 2 GB); её используют `placementFitForModel` и
+  `findLeastLoadedOnDisk` для холодного старта.
+- Холодный старт теперь не пропускает узел с файлом модели, если RAM покрывает
+  shortfall с запасом; при отсутствии RAM-метрики поведение прежнее.
+- Добавлены тесты `TestR994_RamFallbackFromMetrics` и
+  `TestR994_ColdStartUsesRamFallback`; targeted-тесты balancer зелёные.
+
 ## [Unreleased — R993: RAM-fallback в placementFit, 2026-12-20]
 
 **СДЕЛАНО.**

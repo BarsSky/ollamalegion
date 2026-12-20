@@ -998,12 +998,29 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 		// прочитанным `active`/`maxReqs` ниже, а VRAM — только под metricsMgr.mu.
 		if coldStart && needMB > 0 {
 			if freeMB, known := p.backendVramFreeMB(id); known && float64(freeMB) < needMB {
-				if logger.Get() != nil {
-					logger.Get().Debugw("R554: холодный старт — узел пропущен по VRAM",
-						"backend", id, "model", modelName,
-						"need_mb", int(needMB), "free_mb", freeMB)
+				ramAllowed := false
+				if p.metricsMgr != nil {
+					if metrics, ok := p.metricsMgr.SnapshotBackendMetrics(id); ok && metrics != nil {
+						if mmap, _ := p.modelMmapPossibleR787(id, modelName); mmap {
+							ramAllowed, _ = ramFallbackAllowsFromMetricsR994(
+								needMB, float64(freeMB), metrics.System.MemoryFree, mmap)
+						}
+					}
 				}
-				continue
+				if ramAllowed {
+					if logger.Get() != nil {
+						logger.Get().Debugw("R994: холодный старт — RAM-fallback вместо VRAM",
+							"backend", id, "model", modelName,
+							"need_mb", int(needMB), "free_mb", freeMB)
+					}
+				} else {
+					if logger.Get() != nil {
+						logger.Get().Debugw("R554: холодный старт — узел пропущен по VRAM",
+							"backend", id, "model", modelName,
+							"need_mb", int(needMB), "free_mb", freeMB)
+					}
+					continue
+				}
 			}
 		}
 		state.mu.Lock()

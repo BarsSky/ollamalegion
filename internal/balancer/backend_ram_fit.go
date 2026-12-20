@@ -208,6 +208,23 @@ func (p *Proxy) modelMmapPossibleR787(backendID, model string) (possible bool, s
 	return true, "worker_default"
 }
 
+// ramFallbackAllowsFromMetricsR994 — общая проверка RAM-fallback по уже
+// известным need/free/ram и признаку mmap, без сетевых проб. Нужна, чтобы
+// placementFit и холодный старт 3c считали RAM-запас одинаково (R900, P0).
+func ramFallbackAllowsFromMetricsR994(needMB, freeMB float64, ramFreeMB uint64, mmap bool) (bool, int) {
+	if !mmap {
+		return false, 0
+	}
+	shortfall := needMB - freeMB
+	if shortfall <= 0 || ramFreeMB == 0 {
+		return false, int(shortfall)
+	}
+	if float64(ramFreeMB) < shortfall+ramFallbackMarginMBR787 {
+		return false, int(shortfall)
+	}
+	return true, int(shortfall)
+}
+
 // ramFallbackAllowsLoadR787 — можно ли поднять модель, даже если веса не
 // влезают в свободную VRAM.
 //

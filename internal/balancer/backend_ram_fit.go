@@ -50,6 +50,24 @@ var workerMemoryProbeCacheR900 = struct {
 	m  map[string]workerMemoryProbeR900
 }{m: make(map[string]workerMemoryProbeR900)}
 
+// workerMemoryProbeStaleTTL — сколько ещё можно опираться на последний
+// удачный ответ RAM, если свежий probe не удался. R900 P1: один источник RAM
+// (agent → worker → последний known+Ttl), а не «неизвестно» при одном сбое.
+const workerMemoryProbeStaleTTL = 60 * time.Second
+
+func workerMemoryStaleR900(backendID string, now time.Time) (workerMemoryProbeR900, bool) {
+	workerMemoryProbeCacheR900.mu.Lock()
+	v, ok := workerMemoryProbeCacheR900.m[backendID]
+	workerMemoryProbeCacheR900.mu.Unlock()
+	if !ok || !v.ok || v.at.IsZero() {
+		return workerMemoryProbeR900{}, false
+	}
+	if now.Sub(v.at) > workerMemoryProbeStaleTTL {
+		return workerMemoryProbeR900{}, false
+	}
+	return v, true
+}
+
 func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, bool) {
 	now := time.Now()
 	workerMemoryProbeCacheR900.mu.Lock()
@@ -58,13 +76,14 @@ func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, b
 		return v, v.ok
 	}
 	workerMemoryProbeCacheR900.mu.Unlock()
+	stale, staleOK := workerMemoryStaleR900(backendID, now)
 
 	// R902: RAM-fallback — часть решения о загрузке. Сначала свежий planning-
 	// снимок; /api/models читаем только для старого воркера без capacity/plan.
 	plan, planErr := p.capacityPlanForBackendR902(backendID, "", false)
 	if planErr == nil {
 		if !plan.Fresh {
-			return workerMemoryProbeR900{}, false
+			return stale, staleOK
 		}
 		v := workerMemoryProbeR900{
 			at: now, ramFree: int(plan.AvailableRAMMB), ramTotal: int(plan.TotalRAMMB),
@@ -77,18 +96,18 @@ func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, b
 		return v, v.ok
 	}
 	if !isCapacityPlanUnsupportedR902(planErr) {
-		return workerMemoryProbeR900{}, false
+		return stale, staleOK
 	}
 
 	base, token, ok := p.backendEndpointSnapshot(backendID)
 	if !ok {
-		return workerMemoryProbeR900{}, false
+		return stale, staleOK
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/models", nil)
 	if err != nil {
-		return workerMemoryProbeR900{}, false
+		return stale, staleOK
 	}
 	if token != "" {
 		req.Header.Set("X-API-Token", token)
@@ -96,11 +115,11 @@ func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, b
 	}
 	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
 	if err != nil {
-		return workerMemoryProbeR900{}, false
+		return stale, staleOK
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return workerMemoryProbeR900{}, false
+		return stale, staleOK
 	}
 	var doc struct {
 		AvailableRamMB int `json:"available_ram_mb"`
@@ -109,7 +128,7 @@ func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, b
 		MaxNCtx        int `json:"max_n_ctx"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return workerMemoryProbeR900{}, false
+		return stale, staleOK
 	}
 	v := workerMemoryProbeR900{
 		at: now, ramFree: doc.AvailableRamMB, ramTotal: doc.TotalRamMB,

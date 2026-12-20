@@ -38,13 +38,14 @@ const placementVRAMSafetyFactor = 1.25
 // Порядок полей — под fieldalignment (map, slice, затем числа/bool).
 type placementFit struct {
 	// FreeByBackend — свободный VRAM бэкенда в БАЙТАХ (метрики дают МБ).
-	FreeByBackend   map[string]uint64
-	FitBackends     []string
-	NeedBytes       int64
-	SizeBytes       int64
-	TotalBackends   int
-	UnknownBackends int
-	SizeKnown       bool
+	FreeByBackend       map[string]uint64
+	FitBackends         []string
+	RAMFallbackBackends []string
+	NeedBytes           int64
+	SizeBytes           int64
+	TotalBackends       int
+	UnknownBackends     int
+	SizeKnown           bool
 }
 
 // placementFitForModel — где может жить модель по свободному VRAM.
@@ -111,6 +112,21 @@ func (p *Proxy) placementFitForModel(model string) placementFit {
 		fit.FreeByBackend[id] = uint64(freeBytes)
 		if !fit.SizeKnown || freeBytes >= fit.NeedBytes {
 			fit.FitBackends = append(fit.FitBackends, id)
+			continue
+		}
+		// R993: при нехватке VRAM учитываем RAM-fallback по тем же правилам,
+		// что R787/R900 (mmap + shortfall + запас). Раньше placementFit смотрел
+		// только VRAM и объявлял auto-стратегию деградированной при живом RAM.
+		if fit.SizeKnown && metrics.System.MemoryFree > 0 {
+			if mmap, _ := p.modelMmapPossibleR787(id, model); mmap {
+				needMB := float64(fit.NeedBytes) / (1024 * 1024)
+				freeMB := float64(freeBytes) / (1024 * 1024)
+				shortfall := needMB - freeMB
+				if shortfall > 0 && float64(metrics.System.MemoryFree) >= shortfall+ramFallbackMarginMBR787 {
+					fit.RAMFallbackBackends = append(fit.RAMFallbackBackends, id)
+					fit.FitBackends = append(fit.FitBackends, id)
+				}
+			}
 		}
 	}
 	return fit
@@ -224,6 +240,9 @@ func (p *Proxy) resolveAutoStrategy(d PlacementDecision, rule types.PlacementMod
 			if fit.UnknownBackends > 0 {
 				reason += fmt.Sprintf("; без метрик VRAM: %d", fit.UnknownBackends)
 			}
+			if len(fit.RAMFallbackBackends) > 0 {
+				reason += fmt.Sprintf("; RAM-fallback: %d", len(fit.RAMFallbackBackends))
+			}
 			if !fit.SizeKnown {
 				reason += "; размер модели неизвестен — VRAM-fit не проверен"
 			}
@@ -305,6 +324,17 @@ func (p *Proxy) filterHomogeneousFit(fit placementFit) placementFit {
 	}
 	fit.FitBackends = groups[bestKey]
 	sort.Strings(fit.FitBackends)
+	keep := make(map[string]bool, len(fit.FitBackends))
+	for _, id := range fit.FitBackends {
+		keep[id] = true
+	}
+	ram := make([]string, 0, len(fit.RAMFallbackBackends))
+	for _, id := range fit.RAMFallbackBackends {
+		if keep[id] {
+			ram = append(ram, id)
+		}
+	}
+	fit.RAMFallbackBackends = ram
 	return fit
 }
 

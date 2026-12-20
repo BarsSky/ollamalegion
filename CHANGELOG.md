@@ -1,3 +1,14 @@
+## [Unreleased — R993: RAM-fallback в placementFit, 2026-12-20]
+
+**СДЕЛАНО.**
+- `placementFitForModel` при нехватке VRAM проверяет RAM-fallback по
+  агентской RAM, mmap и формуле R787 (`shortfall + 2 GB`); такие бэкенды
+  попадают в `FitBackends` и отдельный `RAMFallbackBackends`.
+- `resolveAutoStrategy` отражает `RAM-fallback: N` в reason; при
+  `requireHomogeneous` список RAM-fallback фильтруется вместе с fit.
+- Добавлен тест `TestR993_PlacementFitUsesRamFallback`; targeted-тесты
+  balancer зелёные. Это шаг P0 к единому planner, остальные пути ещё впереди.
+
 ## [Unreleased — R992: импорт JSON-листа кадров, 2026-12-20]
 
 **СДЕЛАНО.**

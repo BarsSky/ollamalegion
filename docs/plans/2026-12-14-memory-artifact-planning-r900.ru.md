@@ -4,8 +4,8 @@
 RAM-fallback в сортировке); R973–R975 закрыли коды ошибок и лог/ошибки, R981 —
 точный KV из загруженной копии при отсутствии каталога, R982 — последний план
 загрузки в диагностике WebUI, R983 — TTL-фолбэк последней известной RAM,
-R988 — RAM-резерв compute/process в частичном плане. Остальное — по списку
-ниже.
+R988 — RAM-резерв compute/process в частичном плане, R993 — RAM-fallback в
+placementFit. Остальное — по списку ниже.
 
 ## 1. Живые факты A10/Qwen4
 
@@ -174,6 +174,12 @@ reason=gguf_incompatible
 `coldLoadWindowFit`, worker `adaptive_loader`/`auto_offload`.
 Их нужно перевести на тот же результат (или явно оставить как справочные, без
 права менять план).
+
+- R993 (2026-12-20): `placementFitForModel` теперь учитывает RAM-fallback
+  (mmap + shortfall + 2 GB) по метрикам агента и помечает такие бэкенды
+  `RAMFallbackBackends`; `resolveAutoStrategy` пишет `RAM-fallback: N` в
+  reason. Формула R787/R900 общая; остальные пути (findLeastLoadedOnDisk,
+  coldLoadWindowFit, worker) ещё не сведены.
 
 `planColdLoadR659` по-прежнему требует warm-copy; для первой загрузки теперь
 работает load_plan_r900, но два планировщика должны быть сведены в один.

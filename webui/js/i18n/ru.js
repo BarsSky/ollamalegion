@@ -4269,4 +4269,7 @@ window.I18N_RU = {
   "autotune.settings.off": "выкл",
   "autotune.settings.inherit_option": "наследовать",
   "autotune.settings.no_models": "Загруженных моделей пока нет. Запустите модель или дождитесь опроса метрик.",
+  // R984: ошибки API-слоя (api.js).
+  "api.timeout": "Таймаут чтения ({sec} с): {method} {url} не ответил. Проверьте балансер: GET /health и логи контейнера ol-stack-balancer",
+  "api.reference_unknown_kind": "Api.reference: неизвестный вид записей \"{kind}\" (ожидались recommendations|templates)",
 };

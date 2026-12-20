@@ -1,3 +1,12 @@
+## [Unreleased — R984: ошибки API-слоя в i18n, 2026-12-20]
+
+**СДЕЛАНО.**
+- Таймаут чтения и ошибка неизвестного вида reference в `api.js` переведены
+  через `api.timeout`/`api.reference_unknown_kind` с RU/EN-парами; fallback
+  сохраняет прежний русский текст (тест `api-timeout.test.js` зелёный).
+- Добавлен тест `api-i18n-r984.test.js` (2 проверки); `reference-page-static`
+  остаётся зелёным. Общий WebUI-набор — 237/237.
+
 ## [Unreleased — R983: TTL-фолбэк последней известной RAM, 2026-12-20]
 
 **СДЕЛАНО.**

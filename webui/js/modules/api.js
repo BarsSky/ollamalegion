@@ -31,6 +31,20 @@ const Api = (function () {
     }
     const API_BASE = resolveApiBase();
 
+    function apiT(key, fallback, vars) {
+        let text = fallback === undefined || fallback === null ? key : fallback;
+        if (window.I18N && typeof window.I18N.t === 'function') {
+            const v = window.I18N.t(key);
+            if (v && v !== key) text = v;
+        }
+        if (vars && typeof vars === 'object') {
+            text = String(text).replace(/\{(\w+)\}/g, function (m, name) {
+                return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
+
     /**
      * API_READ_TIMEOUT_MS — жёсткий таймаут на ЧТЕНИЕ (GET/HEAD).
      *
@@ -130,10 +144,10 @@ const Api = (function () {
             // («балансер не ответил за 20 с»), а не показывать «The user aborted
             // a request» — по такому тексту оператор не поймёт, что делать.
             if (err && (err.name === 'AbortError') && timer) {
-                const timeoutErr = new Error(
-                    `Таймаут чтения (${Math.round(timeoutMs / 1000)} с): ${method} ${url} не ответил. ` +
-                    'Проверьте балансер: GET /health и логи контейнера ol-stack-balancer'
-                );
+                const timeoutErr = new Error(apiT('api.timeout',
+                    'Таймаут чтения ({sec} с): {method} {url} не ответил. ' +
+                    'Проверьте балансер: GET /health и логи контейнера ol-stack-balancer',
+                    { sec: Math.round(timeoutMs / 1000), method: method, url: url }));
                 timeoutErr.code = 'timeout';
                 timeoutErr.timeoutMs = timeoutMs;
                 timeoutErr.url = url;
@@ -212,7 +226,9 @@ const Api = (function () {
         } else if (raw === 'templates' || raw === 'template') {
             segment = 'templates';
         } else {
-            throw new Error('Api.reference: неизвестный вид записей "' + kind + '" (ожидались recommendations|templates)');
+            throw new Error(apiT('api.reference_unknown_kind',
+                'Api.reference: неизвестный вид записей "{kind}" (ожидались recommendations|templates)',
+                { kind: kind }));
         }
         let path = '/api/v1/reference/' + segment;
         if (id !== undefined && id !== null && String(id) !== '') {

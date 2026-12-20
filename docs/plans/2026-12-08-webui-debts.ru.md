@@ -166,7 +166,10 @@ manual-плашка, счётчик рекомендаций и кнопка и�
 `autotune.settings.*`; добавлен тест `autotune-settings-i18n-r977.test.js`.
 В R979 подписи графиков монитора (`monitor-charts.js`: RPS/задержка/GPU/VRAM)
 переведены через `monitor.charts.*`; добавлен тест
-`monitor-charts-i18n-r979.test.js`. Остаются строки других модулей WebUI.
+`monitor-charts-i18n-r979.test.js`. В R984 переведены сообщения API-слоя
+(`api.js`: таймаут чтения и неизвестный вид reference) через `api.timeout`/
+`api.reference_unknown_kind`; добавлен тест `api-i18n-r984.test.js`. Остаются
+строки других модулей WebUI.
 
 ---
 

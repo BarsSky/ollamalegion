@@ -4210,4 +4210,7 @@ window.I18N_EN = {
   "autotune.settings.off": "OFF",
   "autotune.settings.inherit_option": "inherit",
   "autotune.settings.no_models": "No models loaded yet. Start a model or wait for metrics poller to refresh.",
+  // R984: API-layer errors (api.js).
+  "api.timeout": "Read timeout ({sec} s): {method} {url} did not respond. Check the balancer: GET /health and ol-stack-balancer container logs",
+  "api.reference_unknown_kind": "Api.reference: unknown record kind \"{kind}\" (expected recommendations|templates)",
 };

@@ -67,6 +67,34 @@ func TestR898_AlternatingNonReadCycleDoesNotTrip(t *testing.T) {
 	}
 }
 
+func TestR898_ExactPeriod4NonReadCycleTrips(t *testing.T) {
+	// Живой Cline 2026-12-20: run_commands → run_commands → read_files →
+	// run_commands с одинаковыми результатами, точный цикл периода 4.
+	a := loopPairMsgsR898("run_commands", `{"commands":["cd D:\\app","python -c x"]}`, `[{"success":true,"result":""}]`)
+	b := loopPairMsgsR898("run_commands", `{"commands":["cd D:\\app","python w.py"]}`, `[{"success":true,"result":""}]`)
+	c := loopPairMsgsR898("read_files", `{"files":[{"path":"app.py"}]}`, `[{"error":"ENOENT","success":false}]`)
+	d := loopPairMsgsR898("run_commands", `{"commands":["cd D:\\app","python -c print"]}`, `[{"success":true,"result":""}]`)
+	msgs := loopHistoryR898(a, b, c, d, a, b, c, d, a, b, c, d)
+	got := detectLoopR898(msgs)
+	if !got.Trip || got.Reason != "exact_cycle" || got.Period != 4 || got.Cycles != 3 {
+		t.Fatalf("trip=%v reason=%s period=%d cycles=%d, want exact_cycle/4/3",
+			got.Trip, got.Reason, got.Period, got.Cycles)
+	}
+	if got.ReadOnly {
+		t.Fatalf("4-шаговый цикл с run_commands не read-only: %+v", got)
+	}
+}
+
+func TestR898_ExactPeriod4NeedsThreeCycles(t *testing.T) {
+	a := loopPairMsgsR898("run_commands", `{"commands":["a"]}`, `[{"success":true,"result":""}]`)
+	b := loopPairMsgsR898("run_commands", `{"commands":["b"]}`, `[{"success":true,"result":""}]`)
+	c := loopPairMsgsR898("read_files", `{"files":["c"]}`, `[{"error":"ENOENT"}]`)
+	d := loopPairMsgsR898("run_commands", `{"commands":["d"]}`, `[{"success":true,"result":""}]`)
+	if got := detectLoopR898(loopHistoryR898(a, b, c, d, a, b, c, d)); got.Trip {
+		t.Fatalf("два цикла периода 4 без read-only не должны ловиться: %+v", got)
+	}
+}
+
 func TestR898_DistinctReadsDoNotTrip(t *testing.T) {
 	a := loopPairMsgsR898("read_files", `{"files":["a"]}`, `[{"result":"A"}]`)
 	b := loopPairMsgsR898("read_files", `{"files":["b"]}`, `[{"result":"B"}]`)

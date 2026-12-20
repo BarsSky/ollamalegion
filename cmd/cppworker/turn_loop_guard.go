@@ -42,9 +42,10 @@ const (
 	loopGuardShadowR898 = "shadow"
 	loopGuardOnR898     = "on"
 
-	loopGuardPeriodMaxR898      = 3
-	loopGuardCycleMinR898       = 2
-	loopGuardReadOnlyStreakR898 = 12
+	loopGuardPeriodMaxR898         = 4
+	loopGuardCycleMinR898          = 2
+	loopGuardNonReadCycleMinCycles = 3
+	loopGuardReadOnlyStreakR898    = 12
 )
 
 // loopGuardModeR898 — операторский выключатель. Пустое значение = on:
@@ -206,10 +207,17 @@ func detectLoopR898(msgs []chatMessage) loopDecisionR898 {
 		return d
 	}
 
-	// 2) Хвостовой цикл периода 2..3. Сравниваем последние p*k пар, требуя
-	// как минимум 2 полных цикла и одинаковые результаты во всех циклах.
+	// 2) Хвостовой цикл периода 2..4. Сравниваем последние p*k пар, требуя
+	// одинаковые результаты во всех циклах. Для периода 2..3 оставляем старое
+	// ограничение read-only (иначе легко принять нормальное чередование
+	// инструментов за loop). Живой Cline 2026-12-20 показал точный 4-шаговый
+	// цикл run_commands/run_commands/read_files/run_commands с одинаковыми
+	// результатами; для p=4 допускаем и не-read-only, но требуем 3 полных цикла.
 	for p := 2; p <= loopGuardPeriodMaxR898; p++ {
 		k := loopGuardCycleMinR898
+		if p >= 4 {
+			k = loopGuardNonReadCycleMinCycles
+		}
 		need := p * k
 		if len(pairs) < need {
 			continue
@@ -225,8 +233,6 @@ func detectLoopR898(msgs []chatMessage) loopDecisionR898 {
 		if !ok {
 			continue
 		}
-		// Дополнительно: цикл должен быть read-only. Для p=2/3 иначе слишком
-		// легко принять нормальное чередование инструментов за loop.
 		readOnly := true
 		for i := start; i < len(pairs); i++ {
 			if !pairs[i].ReadOnly {
@@ -234,15 +240,19 @@ func detectLoopR898(msgs []chatMessage) loopDecisionR898 {
 				break
 			}
 		}
-		if !readOnly {
+		if p <= 3 && !readOnly {
 			continue
 		}
 		d.Trip = true
-		d.Reason = "read_only_cycle"
+		if readOnly {
+			d.Reason = "read_only_cycle"
+		} else {
+			d.Reason = "exact_cycle"
+		}
 		d.Period = p
 		d.Cycles = k
 		d.Repeats = need / p
-		d.ReadOnly = true
+		d.ReadOnly = readOnly
 		d.ToolNames = pairToolNamesR898(pairs[start:])
 		return d
 	}

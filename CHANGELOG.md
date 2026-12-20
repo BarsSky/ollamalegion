@@ -1,3 +1,13 @@
+## [Unreleased — R1026: release-интеграция studio2dworker, 2026-12-20]
+
+**СДЕЛАНО.**
+- `studio2dworker` добавлен как опциональный сервис в `release-all.ps1`
+  (сборка `docker/studio2dworker/Dockerfile`, профиль `studio2d`),
+  `clean-host-build.ps1` и `check-image-tags.ps1`.
+- В `deployments/.env.example` добавлен блок переменных 2D-модуля (тег, токен,
+  порт, лимиты проектов/заданий).
+- Синтаксис изменённых PowerShell-скриптов проверен парсером.
+
 ## [Unreleased — R1025: удаление серверного проекта 2D в WebUI, 2026-12-20]
 
 **СДЕЛАНО.**

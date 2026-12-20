@@ -37,10 +37,10 @@
 
 .PARAMETER Services
   Подмножество компонентов: balancer, cppworker, agent, webui, imageworker и
-  опциональные модули mediaworker, trainer, gguf-reexport (по умолчанию — первые
-  пять). Опциональные модули выпускаются явно и раскатываются своим профилем
-  compose (media / train / reexport) — профиль подмешивается к -ComposeProfile
-  автоматически.
+  опциональные модули mediaworker, trainer, gguf-reexport, studio2dworker (по
+  умолчанию — первые пять). Опциональные модули выпускаются явно и
+  раскатываются своим профилем compose (media / train / reexport / studio2d) —
+  профиль подмешивается к -ComposeProfile автоматически.
 
 .PARAMETER CudaArch
   CUDA_ARCH для cppworker (по умолчанию 86 = A10/RTX 30xx). Для H100/A100 менять.
@@ -258,6 +258,10 @@ $spec = @{
     # не входит в обычный выпуск стенда и раскатывается профилем train.
     #   pwsh -File scripts/release-all.ps1 -Tag <тег> -Services trainer
     'trainer' = @{ Var = "TRAINER_TAG"; Repo = "ollama-legion/trainer"; ImageTag = $Tag; Alias = "latest"; Optional = $true }
+    # R1017 (2026-12-20): studio2dworker — опциональный модуль (профиль `studio2d`).
+    # Go-сервис проектов/экспорта 2D-студии; выпускается явно:
+    #   pwsh -File scripts/release-all.ps1 -Tag <тег> -Services studio2dworker
+    'studio2dworker' = @{ Var = "STUDIO2D_WORKER_TAG"; Repo = "ollama-legion/studio2dworker"; ImageTag = $Tag; Alias = "latest"; Optional = $true }
 }
 foreach ($svc in $Services) {
     if (-not $spec.ContainsKey($svc)) {
@@ -406,6 +410,10 @@ foreach ($svc in $Services) {
                 # у образа нет вариантов движка/CUDA, поэтому @idArgs достаточно —
                 # SERVICE/VERSION/IMAGE_TAG внутри него (Get-BuildArgLinesR486).
                 & $dockerBin build @idArgs -t $imageRef -f docker/mediaworker/Dockerfile .
+            }
+            "studio2dworker" {
+                # R1017: тот же прямой Go-билд, что у mediaworker: без CUDA/Python.
+                & $dockerBin build @idArgs -t $imageRef -f docker/studio2dworker/Dockerfile .
             }
             "imageworker" {
                 # Образ imageworker собирается ЦЕЛЬЮ compose: вариант движка
@@ -578,7 +586,7 @@ Set-ImageTagVar -VariableName $r.variable -Value ($r.imageTag -replace '^gpu-', 
 # тег, но `--profile full up -d` не поднял бы контейнер (у тренера профиль
 # train), и «выпуск прошёл» означало бы «контейнер не пересоздан».
 $deployProfiles = @($ComposeProfile -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-$profileByService = @{ 'mediaworker' = 'media'; 'trainer' = 'train'; 'gguf-reexport' = 'reexport' }
+$profileByService = @{ 'mediaworker' = 'media'; 'trainer' = 'train'; 'gguf-reexport' = 'reexport'; 'studio2dworker' = 'studio2d' }
 foreach ($svc in $Services) {
     $moduleProfile = $profileByService[$svc]
     if ($moduleProfile -and ($deployProfiles -notcontains $moduleProfile)) {

@@ -125,6 +125,8 @@ $optionalProfileVars = @{
     'GGUF_REEXPORT_TAG' = 'reexport'
     # R903: UniMate — опциональные профили unimate/unimate-engine.
     'UNIMATE_TAG'       = 'unimate'
+    # R1017: 2D-студия — опциональный профиль studio2d.
+    'STUDIO2D_WORKER_TAG' = 'studio2d'
 }
 
 foreach ($m in $imageLines) {

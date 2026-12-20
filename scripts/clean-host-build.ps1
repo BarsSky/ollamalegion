@@ -99,6 +99,7 @@ if (-not $SkipBuild) {
     Build-Service 'loadbalancer' 'balancer'
     Build-Service 'webui' 'webui'
     Build-Service 'mediaworker' 'mediaworker'
+    Build-Service 'studio2dworker' 'studio2dworker'
     Build-Service 'gguf-reexport' 'gguf-reexport'
     Build-Service 'imageworker' 'imageworker'
     Build-Service 'cppworker-gpu' 'cppworker'

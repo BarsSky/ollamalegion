@@ -7,6 +7,21 @@
     align-items: start;
 }
 
+.studio2d-sheet-card {
+    grid-column: 1 / -1;
+}
+
+.studio2d-sheet-form {
+    align-items: flex-end;
+    margin-bottom: 12px;
+}
+
+.studio2d-sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .studio2d-card-header {
     display: flex;
     align-items: center;

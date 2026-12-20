@@ -3,12 +3,14 @@
  *
  * ЧТО ДЕЛАЕТ. Открывает .obonb/.obone в локальном OpenBone-плеере, показывает
  * сводку документа (холст, fps, изображения, звуки, анимации, state machines,
- * события) и журнал событий анимации. Это первый срез 2D-студии: генерация,
- * кадры, звук и экспорт подключаются следующими этапами; imageworker не
- * расширяется, сервис studio2dworker пока не требуется.
+ * события) и журнал событий анимации. Дополнительно собирает простой
+ * .obonb/.obone из PNG-спрайт-листа по сетке (клиентский прототип,
+ * @openbone/core 0.4.21 lite) с предпросмотром и скачиванием. Генерация через
+ * imageworker, звук и серверный studio2dworker пока не подключены; imageworker
+ * не расширяется.
  *
- * ГДЕ ЖИВУТ ДАННЫЕ. Выбранный файл читается в браузере (FileReader) и
- * показывается через Blob URL; наружу ничего не отправляется. Демо — локальный
+ * ГДЕ ЖИВУТ ДАННЫЕ. Выбранные файлы читаются в браузере (FileReader) и
+ * показываются через Blob URL; наружу ничего не отправляется. Демо — локальный
  * webui/js/examples/studio2d/demo.obonb.
  */
 (function () {
@@ -19,7 +21,8 @@
         fileName: '',
         objectUrl: '',
         events: [],
-        loaded: false
+        loaded: false,
+        generated: null
     };
 
     function tr(key, fallback, vars) {
@@ -87,6 +90,182 @@
         if (pause) pause.disabled = !enabled;
     }
 
+    function setDownloadEnabled(enabled) {
+        var bin = byId('studio2dDownloadBinBtn');
+        var json = byId('studio2dDownloadJsonBtn');
+        if (bin) bin.disabled = !enabled;
+        if (json) json.disabled = !enabled;
+    }
+
+    function safeBaseName(name) {
+        var text = String(name === undefined || name === null ? '' : name).trim();
+        if (!text) text = 'sprite';
+        text = text.replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, ' ').trim();
+        return text || 'sprite';
+    }
+
+    function normalizeSheetParams(raw) {
+        raw = raw || {};
+        var cols = Number(raw.cols);
+        var rows = Number(raw.rows);
+        var fps = Number(raw.fps);
+        if (!Number.isInteger(cols) || cols < 1 || cols > 64) return { error: 'cols' };
+        if (!Number.isInteger(rows) || rows < 1 || rows > 64) return { error: 'rows' };
+        if (cols * rows > 256) return { error: 'frames' };
+        if (!Number.isFinite(fps) || fps < 1 || fps > 60) return { error: 'fps' };
+        return { cols: cols, rows: rows, fps: fps, name: safeBaseName(raw.name || 'sprite') };
+    }
+
+    // Чистый слой: собрать OpenBone-документ из PNG-листа и сетки.
+    function buildSheetDocument(core, image, dataUrl, params) {
+        if (!core || typeof core.createDocument !== 'function' || typeof core.serializeBinary !== 'function' ||
+            typeof core.newId !== 'function' || typeof core.gridSheetFrames !== 'function') {
+            throw new Error('OpenBone core is not loaded');
+        }
+        if (!image || !(image.width > 0) || !(image.height > 0)) throw new Error('image has no size');
+        if (image.width % params.cols !== 0 || image.height % params.rows !== 0) {
+            throw new Error('sprite sheet size is not divisible by the grid');
+        }
+        var frames = core.gridSheetFrames({
+            imageWidth: image.width, imageHeight: image.height,
+            cols: params.cols, rows: params.rows
+        });
+        if (!frames.length) throw new Error('no frames');
+        var frameW = frames[0].rect.width;
+        var frameH = frames[0].rect.height;
+        var imageId = core.newId('img');
+        var slotId = core.newId('slot');
+        var attachmentName = 'sheet_seq';
+        var doc = core.createDocument(params.name, {
+            width: frameW, height: frameH, originX: frameW / 2, originY: frameH / 2,
+            fps: params.fps,
+            images: [{
+                id: imageId, name: safeBaseName(params.name || 'sheet'), src: dataUrl,
+                width: image.width, height: image.height
+            }]
+        });
+        var rootId = doc.skeleton.bones[0].id;
+        doc.skeleton.slots = [{
+            id: slotId, name: 'body', bone: rootId, color: '#ffffff',
+            attachment: attachmentName, blend: 'normal'
+        }];
+        doc.skeleton.skins[0].attachments[slotId] = {};
+        doc.skeleton.skins[0].attachments[slotId][attachmentName] = {
+            type: 'sequence', name: attachmentName,
+            frames: frames.map(function (frame) { return { image: imageId, rect: frame.rect }; }),
+            x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1,
+            width: frameW, height: frameH, color: '#ffffff',
+            fps: params.fps, mode: 'loop', offset: 0
+        };
+        doc.animations = [{
+            id: core.newId('anim'), name: 'play', duration: frames.length / params.fps,
+            timelines: [], events: []
+        }];
+        return {
+            doc: doc, bytes: core.serializeBinary(doc), json: core.serialize(doc),
+            frames: frames.length
+        };
+    }
+
+    function readImageFile(file, callback) {
+        var reader = new FileReader();
+        reader.onload = function () {
+            var dataUrl = String(reader.result || '');
+            var img = new Image();
+            img.onload = function () {
+                callback(null, {
+                    dataUrl: dataUrl,
+                    width: img.naturalWidth || img.width,
+                    height: img.naturalHeight || img.height
+                });
+            };
+            img.onerror = function () { callback(new Error('image decode failed')); };
+            img.src = dataUrl;
+        };
+        reader.onerror = function () {
+            callback(new Error(reader.error && reader.error.message ? reader.error.message : 'read failed'));
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function setSheetFileName(file) {
+        var node = byId('studio2dSheetFileName');
+        if (!node) return;
+        node.textContent = file && file.name
+            ? file.name
+            : tr('studio2d.sheet.file_none', 'Файл не выбран');
+    }
+
+    function buildSheet() {
+        var input = byId('studio2dSheetFileInput');
+        var file = input && input.files && input.files[0];
+        if (!file) {
+            setMessage('studio2d.sheet.error.file', 'Выберите PNG-спрайт-лист.', null, true);
+            return;
+        }
+        var params = normalizeSheetParams({
+            cols: byId('studio2dSheetCols') ? byId('studio2dSheetCols').value : '',
+            rows: byId('studio2dSheetRows') ? byId('studio2dSheetRows').value : '',
+            fps: byId('studio2dSheetFps') ? byId('studio2dSheetFps').value : '',
+            name: byId('studio2dSheetName') ? byId('studio2dSheetName').value : ''
+        });
+        if (params.error) {
+            var labels = {
+                cols: tr('studio2d.sheet.cols', 'Колонки'),
+                rows: tr('studio2d.sheet.rows', 'Строки'),
+                frames: tr('studio2d.sheet.frames', 'Кадров'),
+                fps: tr('studio2d.sheet.fps', 'FPS')
+            };
+            setMessage('studio2d.sheet.error.' + params.error, 'Некорректное значение: {field}.',
+                { field: labels[params.error] || params.error }, true);
+            return;
+        }
+        if (!window.OpenBoneCore || typeof window.OpenBoneCore.createDocument !== 'function') {
+            setMessage('studio2d.sheet.error.core', 'OpenBone core не загрузился.', null, true);
+            return;
+        }
+        setMessage('studio2d.sheet.building', 'Сборка {name}…', { name: params.name }, false);
+        readImageFile(file, function (err, image) {
+            if (err) {
+                setMessage('studio2d.sheet.error.image', 'Не удалось прочитать изображение: {error}',
+                    { error: err.message || String(err) }, true);
+                return;
+            }
+            var built;
+            try {
+                built = buildSheetDocument(window.OpenBoneCore, image, image.dataUrl, params);
+            } catch (e) {
+                setMessage('studio2d.sheet.error.build', 'Не удалось собрать .obonb: {error}',
+                    { error: e && e.message ? e.message : String(e) }, true);
+                return;
+            }
+            var generated = { bytes: built.bytes, json: built.json, name: params.name, frames: built.frames };
+            if (openBytes(built.bytes, params.name + '.obonb', generated)) {
+                setMessage('studio2d.sheet.built', 'Собрано: кадров {frames}. Можно скачать .obonb/.obone.',
+                    { frames: built.frames }, false);
+            }
+        });
+    }
+
+    function downloadGenerated(kind) {
+        var generated = state.generated;
+        if (!generated) return;
+        var isJson = kind === 'obone';
+        var blob = isJson
+            ? new Blob([generated.json], { type: 'application/json' })
+            : new Blob([generated.bytes], { type: 'application/octet-stream' });
+        var url = URL.createObjectURL(blob);
+        var anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = generated.name + (isJson ? '.obone' : '.obonb');
+        if (document.body && document.body.appendChild) document.body.appendChild(anchor);
+        anchor.click();
+        if (document.body && document.body.removeChild) document.body.removeChild(anchor);
+        window.setTimeout(function () {
+            try { URL.revokeObjectURL(url); } catch (e) { /* download URL не критичен */ }
+        }, 1000);
+    }
+
     function setMessage(key, fallback, vars, isError) {
         var node = byId('studio2dMessage');
         if (!node) return;
@@ -138,7 +317,7 @@
         node.textContent = state.events.join('\n');
     }
 
-    function openBytes(bytes, displayName) {
+    function openBytes(bytes, displayName, generated) {
         if (!window.OpenBone || typeof window.OpenBone.parseDocument !== 'function') {
             setMessage('studio2d.error.player', 'OpenBone-плеер не загрузился.', null, true);
             return false;
@@ -164,7 +343,9 @@
         state.fileName = String(displayName || (doc && doc.name) || '');
         state.events = [];
         state.loaded = false;
+        state.generated = generated || null;
         setPlayEnabled(false);
+        setDownloadEnabled(!!state.generated);
         renderSummary(doc);
         renderEvents();
         var firstAnimation = doc && Array.isArray(doc.animations) && doc.animations[0];
@@ -217,11 +398,16 @@
         var demoBtn = byId('studio2dDemoBtn');
         var playBtn = byId('studio2dPlayBtn');
         var pauseBtn = byId('studio2dPauseBtn');
+        var sheetInput = byId('studio2dSheetFileInput');
+        var buildBtn = byId('studio2dBuildBtn');
+        var downloadBinBtn = byId('studio2dDownloadBinBtn');
+        var downloadJsonBtn = byId('studio2dDownloadJsonBtn');
         var player = byId('studio2dPlayer');
         if (!player) return;
 
         renderSummary(null);
         renderEvents();
+        setDownloadEnabled(false);
 
         if (fileInput) {
             fileInput.addEventListener('change', function () {
@@ -230,6 +416,14 @@
             });
         }
         if (demoBtn) demoBtn.addEventListener('click', loadDemo);
+        if (sheetInput) {
+            sheetInput.addEventListener('change', function () {
+                setSheetFileName(sheetInput.files && sheetInput.files[0]);
+            });
+        }
+        if (buildBtn) buildBtn.addEventListener('click', buildSheet);
+        if (downloadBinBtn) downloadBinBtn.addEventListener('click', function () { downloadGenerated('obonb'); });
+        if (downloadJsonBtn) downloadJsonBtn.addEventListener('click', function () { downloadGenerated('obone'); });
         if (playBtn) {
             playBtn.addEventListener('click', function () {
                 try { if (typeof player.play === 'function') player.play(); } catch (e) { setMessage('studio2d.error.play', 'Не удалось запустить анимацию: {error}', { error: e && e.message ? e.message : String(e) }, true); }
@@ -269,6 +463,10 @@
         _state: state,
         summaryFromDoc: summaryFromDoc,
         formatEventDetail: formatEventDetail,
+        normalizeSheetParams: normalizeSheetParams,
+        buildSheetDocument: buildSheetDocument,
+        buildSheet: buildSheet,
+        downloadGenerated: downloadGenerated,
         openBytes: openBytes,
         loadDemo: loadDemo
     };

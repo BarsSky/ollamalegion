@@ -1978,6 +1978,43 @@
                  следующий этап. -->
             <div class="page" id="studio2d-page">
                 <div class="studio2d-layout">
+                    <div class="card studio2d-sheet-card">
+                        <div class="card-header">
+                            <h3><i class="fas fa-table-cells-large section-icon-i"></i>
+                                <span data-i18n="studio2d.sheet.title">Сборка из спрайт-листа</span></h3>
+                        </div>
+                        <div class="card-body">
+                            <p class="form-hint" data-i18n="studio2d.sheet.hint">PNG-лист режется по сетке и собирается в OpenBone-документ прямо в браузере (клиентский прототип). Файл не отправляется на сервер; сервис studio2dworker и генерация через image-бэкенды — следующие этапы.</p>
+                            <div class="form-row studio2d-sheet-form">
+                                <div class="form-group">
+                                    <label for="studio2dSheetFileInput" data-i18n="studio2d.sheet.file">PNG-спрайт-лист</label>
+                                    <input id="studio2dSheetFileInput" type="file" accept="image/png" class="form-control">
+                                    <div id="studio2dSheetFileName" class="form-hint" data-i18n="studio2d.sheet.file_none">Файл не выбран</div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dSheetCols" data-i18n="studio2d.sheet.cols">Колонки</label>
+                                    <input id="studio2dSheetCols" type="number" min="1" max="64" step="1" value="8" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dSheetRows" data-i18n="studio2d.sheet.rows">Строки</label>
+                                    <input id="studio2dSheetRows" type="number" min="1" max="64" step="1" value="1" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dSheetFps" data-i18n="studio2d.sheet.fps">FPS</label>
+                                    <input id="studio2dSheetFps" type="number" min="1" max="60" step="1" value="8" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dSheetName" data-i18n="studio2d.sheet.name">Имя клипа</label>
+                                    <input id="studio2dSheetName" type="text" class="form-control" maxlength="64" data-i18n-placeholder="studio2d.sheet.name_placeholder" placeholder="sprite">
+                                </div>
+                            </div>
+                            <div class="studio2d-sheet-actions">
+                                <button id="studio2dBuildBtn" type="button" class="btn btn-primary" data-i18n="studio2d.sheet.build">Собрать .obonb</button>
+                                <button id="studio2dDownloadBinBtn" type="button" class="btn btn-secondary" disabled data-i18n="studio2d.sheet.download_bin">Скачать .obonb</button>
+                                <button id="studio2dDownloadJsonBtn" type="button" class="btn btn-secondary" disabled data-i18n="studio2d.sheet.download_json">Скачать .obone</button>
+                            </div>
+                        </div>
+                    </div>
                     <div class="card studio2d-preview-card">
                         <div class="card-header studio2d-card-header">
                             <h3><i class="fas fa-shapes section-icon-i"></i>
@@ -2017,6 +2054,7 @@
                                 <li data-i18n="studio2d.side.import">Импорт .obonb/.obone целиком в браузере: файл не уходит на сервер.</li>
                                 <li data-i18n="studio2d.side.preview">Предпросмотр через OpenBone-плеер 0.4.21: кадры, звук, анимации и state machine.</li>
                                 <li data-i18n="studio2d.side.summary">Сводка документа и журнал событий анимации.</li>
+                                <li data-i18n="studio2d.side.build">Клиентская сборка .obonb/.obone из PNG-сетки с выбором колонок, строк и fps, предпросмотром и скачиванием.</li>
                                 <li data-i18n="studio2d.side.scripts">Скрипты из OpenBone-документов не исполняются: вендоренный плеер собран без QuickJS.</li>
                             </ul>
                             <p class="form-hint" data-i18n="studio2d.side.next">Дальше: сервис studio2dworker, генерация через image-бэкенды, кадры и звук, экспорт. Imageworker не расширяется.</p>
@@ -3815,7 +3853,9 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
          studio2d-page.js: страница использует window.OpenBone.parseDocument
          и <openbone-player>. -->
     <script defer src="js/vendor/openbone-player.js?v=R957"></script>
-    <script defer src="js/modules/studio2d-page.js?v=R957"></script>
+    <!-- R958: ядро OpenBone (lite, без редактора) для сборки .obonb из PNG-листа. -->
+    <script defer src="js/vendor/openbone-core.js?v=R958"></script>
+    <script defer src="js/modules/studio2d-page.js?v=R958"></script>
     <script defer src="js/modules/image-models-page.js?v=R425"></script>
     <!-- R755 (2026-11-25): бейджи форматов файлов (GGUF/safetensors × роль ×
          семейство, MLX-предупреждение). Правила приходят с воркера

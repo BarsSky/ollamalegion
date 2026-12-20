@@ -1,3 +1,22 @@
+## [Unreleased — R958: сборка .obonb/.obone из PNG-спрайт-листа, 2026-12-20]
+
+**СДЕЛАНО.**
+- На странице `#studio2d` появилась форма клиентской сборки из PNG-спрайт-листа:
+  колонки, строки, fps, имя клипа; результат сразу открывается в OpenBone-плеере
+  и доступен для скачивания в `.obonb` и `.obone`.
+- Вендорен `@openbone/core` 0.4.21 (lite, MIT, ~7 КБ) — `createDocument`,
+  `newId`, `serialize`, `serializeBinary`, `parseDocument`, `gridSheetFrames`;
+  сетка должна делить размер листа нацело, лимиты 64×64/256 кадров, имя
+  санитизируется.
+- `studio2d` добавлен в `known` в `app.js` — `?page=studio2d` и F5 больше не
+  возвращают на дашборд.
+- Тест `webui/tests/studio2d-r958.test.js` (9 проверок) собирает реальный
+  `.obonb` через вендоренный core; общий WebUI-набор — 218/218, i18n-линт
+  зелёный. Браузерный smoke Edge: демо и сборка 8 кадров из 512×64 PNG,
+  `.obonb` начинается с `OBNB`, summary показывает `play`.
+- `imageworker`, `studio2dworker` и API не менялись; данные файлов остаются в
+  браузере.
+
 ## [Unreleased — R957: прототип страницы 2D-студии (OpenBone preview), 2026-12-20]
 
 **СДЕЛАНО.**

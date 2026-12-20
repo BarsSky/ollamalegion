@@ -409,7 +409,8 @@ const ui = (function () {
     function pageFromURL() {
         // R903: unimate добавлен, иначе прямая ссылка #unimate/?page=unimate
         // (и F5 на странице «Анимация») молча возвращала бы на дашборд.
-        var known = ['dashboard', 'monitor', 'health', 'backends', 'models', 'sessions', 'queue', 'gguf', 'image', 'media', 'training', 'unimate', 'virtual-models', 'agents', 'logs', 'diagnostics', 'reference', 'settings'];
+        // R957: studio2d — SPA-страница 2D-студии; прямой ?page=studio2d / F5.
+        var known = ['dashboard', 'monitor', 'health', 'backends', 'models', 'sessions', 'queue', 'gguf', 'image', 'media', 'training', 'unimate', 'studio2d', 'virtual-models', 'agents', 'logs', 'diagnostics', 'reference', 'settings'];
         var candidate = '';
         try {
             // ?page= приоритетнее хэша: так адрес, записанный switchPage

@@ -45,6 +45,10 @@ check('index.html: nav и страница 2D-студии', function () {
     assert.ok(html.indexOf('data-i18n="nav.studio2d"') >= 0, 'пункт меню не переводится');
     assert.ok(html.indexOf('id="studio2d-page"') >= 0, 'нет страницы #studio2d-page');
     assert.ok(html.indexOf('data-i18n="studio2d.title"') >= 0, 'нет заголовка страницы');
+    const app = read('webui/js/app.js');
+    assert.ok(/known\s*=\s*\[[^\]]*'studio2d'/.test(app), 'studio2d не добавлен в known (F5/прямая ссылка)');
+    assert.ok(app.indexOf('studio2d: \'2D Studio\'') >= 0 || app.indexOf("studio2d: '2D Studio'") >= 0,
+        'нет fallback-заголовка Studio2D');
 });
 
 check('index.html: плеер, файл, демо и кнопки 2D-студии', function () {

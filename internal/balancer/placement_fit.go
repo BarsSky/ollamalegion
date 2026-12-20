@@ -117,13 +117,15 @@ func (p *Proxy) placementFitForModel(model string) placementFit {
 		// R993: при нехватке VRAM учитываем RAM-fallback по тем же правилам,
 		// что R787/R900 (mmap + shortfall + запас). Раньше placementFit смотрел
 		// только VRAM и объявлял auto-стратегию деградированной при живом RAM.
-		if fit.SizeKnown && metrics.System.MemoryFree > 0 {
-			if mmap, _ := p.modelMmapPossibleR787(id, model); mmap {
-				needMB := float64(fit.NeedBytes) / (1024 * 1024)
-				freeMB := float64(freeBytes) / (1024 * 1024)
-				if allowed, _ := ramFallbackAllowsFromMetricsR994(needMB, freeMB, metrics.System.MemoryFree, mmap); allowed {
-					fit.RAMFallbackBackends = append(fit.RAMFallbackBackends, id)
-					fit.FitBackends = append(fit.FitBackends, id)
+		if fit.SizeKnown {
+			if ramFree, ramKnown := p.backendRamFreeCachedR995(id); ramKnown {
+				if mmap, _ := p.modelMmapPossibleR787(id, model); mmap {
+					needMB := float64(fit.NeedBytes) / (1024 * 1024)
+					freeMB := float64(freeBytes) / (1024 * 1024)
+					if allowed, _ := ramFallbackAllowsFromMetricsR994(needMB, freeMB, uint64(ramFree), mmap); allowed {
+						fit.RAMFallbackBackends = append(fit.RAMFallbackBackends, id)
+						fit.FitBackends = append(fit.FitBackends, id)
+					}
 				}
 			}
 		}

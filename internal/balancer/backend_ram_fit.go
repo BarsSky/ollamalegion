@@ -171,6 +171,27 @@ func (p *Proxy) backendRamFreeMBR787(backendID string) (int, bool) {
 	return 0, false
 }
 
+// backendRamFreeCachedR995 — RAM для fit-решений без сетевой пробы:
+// свежая агентская метрика, иначе cached probe R900 (до 60 с). Нужна, чтобы
+// placementFit и холодный старт не ходили в сеть под p.mu и одинаково видели
+// последний известный RAM.
+func (p *Proxy) backendRamFreeCachedR995(backendID string) (int, bool) {
+	if p == nil || backendID == "" {
+		return 0, false
+	}
+	if p.metricsMgr != nil {
+		if metrics, ok := p.metricsMgr.SnapshotBackendMetrics(backendID); ok && metrics != nil {
+			if free := int(metrics.System.MemoryFree); free > 0 {
+				return free, true
+			}
+		}
+	}
+	if probe, ok := workerMemoryStaleR900(backendID, time.Now()); ok && probe.ramFree > 0 {
+		return probe.ramFree, true
+	}
+	return 0, false
+}
+
 // modelMmapPossibleR787 — будет ли модель читаться через mmap при загрузке.
 //
 // Приоритет источников (первый, который знает ответ):
@@ -245,8 +266,8 @@ func (p *Proxy) ramFallbackAllowsLoadR787(backendID, model string, needMB, freeM
 	if !known {
 		return false, int(shortfall), 0, false, true, source
 	}
-	required := int(shortfall) + ramFallbackMarginMBR787
-	if ramFree < required {
+	allowed, _ := ramFallbackAllowsFromMetricsR994(needMB, freeMB, uint64(ramFree), true)
+	if !allowed {
 		return false, int(shortfall), ramFree, true, true, source
 	}
 	return true, int(shortfall), ramFree, true, true, source

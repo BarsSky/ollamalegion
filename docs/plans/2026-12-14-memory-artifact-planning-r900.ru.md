@@ -179,8 +179,10 @@ reason=gguf_incompatible
   (mmap + shortfall + 2 GB) по метрикам агента и помечает такие бэкенды
   `RAMFallbackBackends`; `resolveAutoStrategy` пишет `RAM-fallback: N` в
   reason. R994: `findLeastLoadedOnDisk` (холодный старт 3c) использует ту же
-  проверку `ramFallbackAllowsFromMetricsR994` без сетевых проб; остальные пути
-  (coldLoadWindowFit, worker) ещё не сведены.
+  проверку `ramFallbackAllowsFromMetricsR994` без сетевых проб. R995: общая
+  формула применена и в R787, а placementFit/холодный старт читают RAM через
+  `backendRamFreeCachedR995` (агент → cached probe, без сети под p.mu);
+  остальные пути (coldLoadWindowFit/worker) ещё не сведены.
 
 `planColdLoadR659` по-прежнему требует warm-copy; для первой загрузки теперь
 работает load_plan_r900, но два планировщика должны быть сведены в один.
@@ -234,6 +236,9 @@ KVPlan, когда модель уже где-то загружена, и catalo
   - R983 (2026-12-20): последний успешный worker-probe (`available_ram_mb`)
     используется до 60 с, если свежий probe/агентская метрика недоступны;
     просроченный или неуспешный снимок не считается known RAM.
+  - R995 (2026-12-20): placementFit и холодный старт 3c берут RAM через
+    `backendRamFreeCachedR995` (агент → cached probe без сетевой пробы), а
+    R787 использует ту же общую формулу.
 - использовать RAM не только как «shortfall + 2 GB», а в полном fit:
   weights_ram + kv_ram + compute + process reserve;
   - R988 (2026-12-20): частичный план R900 считает

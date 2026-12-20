@@ -1,3 +1,13 @@
+## [Unreleased — R995: cached worker-probe RAM в fit-путях, 2026-12-20]
+
+**СДЕЛАНО.**
+- `backendRamFreeCachedR995` отдаёт свежую агентскую RAM, иначе последний
+  cached worker-probe (до 60 с); placementFit и холодный старт используют её
+  без сетевой пробы под p.mu.
+- R787 переведён на ту же формулу `ramFallbackAllowsFromMetricsR994`.
+- Добавлен тест `TestR995_ColdStartUsesCachedWorkerRam`; targeted-тесты
+  balancer зелёные.
+
 ## [Unreleased — R994: RAM-fallback холодного старта 3c, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -999,12 +999,10 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 		if coldStart && needMB > 0 {
 			if freeMB, known := p.backendVramFreeMB(id); known && float64(freeMB) < needMB {
 				ramAllowed := false
-				if p.metricsMgr != nil {
-					if metrics, ok := p.metricsMgr.SnapshotBackendMetrics(id); ok && metrics != nil {
-						if mmap, _ := p.modelMmapPossibleR787(id, modelName); mmap {
-							ramAllowed, _ = ramFallbackAllowsFromMetricsR994(
-								needMB, float64(freeMB), metrics.System.MemoryFree, mmap)
-						}
+				if ramFree, ramKnown := p.backendRamFreeCachedR995(id); ramKnown {
+					if mmap, _ := p.modelMmapPossibleR787(id, modelName); mmap {
+						ramAllowed, _ = ramFallbackAllowsFromMetricsR994(
+							needMB, float64(freeMB), uint64(ramFree), mmap)
 					}
 				}
 				if ramAllowed {

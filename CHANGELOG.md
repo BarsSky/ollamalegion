@@ -1,3 +1,17 @@
+## [Unreleased — R1016: очередь экспорта 2D и спрайт-пак, 2026-12-20]
+
+**СДЕЛАНО.**
+- `studio2dworker` получил экспортные задания через `genapi`/`genjob`:
+  `POST /api/v1/studio2d/jobs` (`projectId`, `format=spritesheet`,
+  `engine=generic|godot|unity|flutter`), `GET /api/v1/studio2d/jobs/{id}`,
+  артефакты и история `jobs.json`.
+- Экспорт собирает zip: `sheet.<ext>`, `manifest.json` (кадры, события, звуки),
+  `audio/*` и исходный `project.studio2d.json`; лимиты/ошибки валидируются.
+- Добавлены тесты `export_test.go` и live smoke: health, создание проекта,
+  задание экспорта завершилось `completed` с артефактом.
+- Нативные engine-паки через `@openbone/cli` и WebUI-интеграция — следующие
+  срезы.
+
 ## [Unreleased — R1015: server-side проекты 2D-студии, 2026-12-20]
 
 **СДЕЛАНО.**

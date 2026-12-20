@@ -14,8 +14,11 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
+	"ollama-loadbalancer/internal/genapi"
+	"ollama-loadbalancer/internal/genjob"
 	"ollama-loadbalancer/internal/studio2d"
 	"ollama-loadbalancer/internal/workersrv"
 	"ollama-loadbalancer/pkg/version"
@@ -26,6 +29,7 @@ func main() {
 	dataDir := flag.String("data-dir", workersrv.EnvStr("STUDIO2D_DATA_DIR", "./data/studio2d"), "Каталог проектов и артефактов")
 	maxProjectMB := flag.Int("max-project-mb", workersrv.EnvInt("STUDIO2D_MAX_PROJECT_MB", 64), "Лимит одного проекта, МиБ")
 	maxProjects := flag.Int("max-projects", workersrv.EnvInt("STUDIO2D_MAX_PROJECTS", studio2d.DefaultMaxProjects), "Максимум проектов")
+	maxActive := flag.Int("max-active", workersrv.EnvInt("STUDIO2D_MAX_JOBS", 4), "Максимум активных экспортных заданий")
 	healthCheck := flag.Bool("healthcheck", false, "One-shot проверка /health и выход")
 	verbose := flag.Bool("verbose", false, "Подробный лог")
 	flag.Parse()
@@ -50,14 +54,44 @@ func main() {
 		os.Exit(1)
 	}
 
+	jobStore := genjob.NewStore(*maxActive)
+	if err := jobStore.AttachPersistence(filepath.Join(*dataDir, "jobs.json")); err != nil {
+		fmt.Fprintf(os.Stderr, "WARN: история заданий studio2d не загружена: %v\n", err)
+	}
+	projectsHandler := studio2d.NewHandler(store, token)
+	jobHandler := genapi.NewHandler(genapi.Config{
+		Prefix: "/api/v1/studio2d",
+		Kind:   "studio2d-export",
+		Token:  token,
+		Store:  jobStore,
+		Capabilities: func() map[string]any {
+			return map[string]any{
+				"surface":         "/api/v1/studio2d",
+				"kind":            "studio2d",
+				"projects":        true,
+				"exports":         []string{"spritesheet"},
+				"engines":         []string{"generic", "godot", "unity", "flutter"},
+				"maxProjectBytes": store.MaxProjectBytes(),
+				"maxProjects":     store.MaxProjects(),
+				"maxActive":       *maxActive,
+			}
+		},
+		Factory:         studio2d.NewExportFactory(store, studio2d.ExportArtifactsDir(*dataDir)),
+		QueueFullStatus: http.StatusConflict,
+	})
+	mux := http.NewServeMux()
+	mux.Handle("/api/v1/studio2d/projects", projectsHandler)
+	mux.Handle("/api/v1/studio2d/projects/", projectsHandler)
+	mux.Handle("/", jobHandler)
+
 	srv := &http.Server{
 		Addr:              fmt.Sprintf(":%d", *port),
-		Handler:           studio2d.NewHandler(store, token),
+		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	if *verbose {
-		fmt.Printf("studio2dworker: port=%d data=%s max_project_mb=%d max_projects=%d\n",
-			*port, store.Dir(), *maxProjectMB, *maxProjects)
+		fmt.Printf("studio2dworker: port=%d data=%s max_project_mb=%d max_projects=%d max_active=%d\n",
+			*port, store.Dir(), *maxProjectMB, *maxProjects, *maxActive)
 	}
 	workersrv.Serve(srv, *verbose)
 }

@@ -1,3 +1,14 @@
+## [Unreleased — R1001: i18n GGUF-списка и инвентаря, 2026-12-20]
+
+**СДЕЛАНО.**
+- `gguf-renderer-list.js`: title/строка VRAM, бейдж донора и busy/free-подписи
+  идут через `M._` (`gguf.backend_vram_*`, `backends.donor_badge*`,
+  `gguf.donor_busy/free`).
+- `gguf-renderer-refresh.js`: сообщения инвентаря используют существующие
+  `gguf.inventory_dir_error/check_failed` и новые `gguf.inventory_found/removed/added`.
+- Добавлен тест `gguf-renderer-list-i18n-r1001.test.js` (2 проверки);
+  `gguf-unload-state.test.js` остаётся зелёным. Общий WebUI-набор — 248/248.
+
 ## [Unreleased — R1000: FPS из JSON-листа в 2D-студии, 2026-12-20]
 
 **СДЕЛАНО.**

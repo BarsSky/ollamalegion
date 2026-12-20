@@ -180,8 +180,10 @@ by_model/events и отдельное копирование блоков). В R
 В R998 переведены подписи/подсказки карточки модели в `renderers.js`
 (`renderers.backend_status/no_info_yet/...`, feasible/GGUF max, client name,
 copy-id, runtime/family/format/params/quant). В R999 OLLAMA_PARAMS (label и
-desc всех 12 runtime-флагов) переведены через `params.ollama.*`; остаются
-gguf-detail/renderer-модули и строки других модулей WebUI.
+desc всех 12 runtime-флагов) переведены через `params.ollama.*`. В R1001
+переведены строки GGUF-списка бэкендов (VRAM/донор) и инвентаря
+(`gguf.backend_vram_*`, `gguf.donor_*`, `gguf.inventory_found/removed/added`);
+остаются gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---
 

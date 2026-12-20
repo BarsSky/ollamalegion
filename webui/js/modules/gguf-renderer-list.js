@@ -36,7 +36,7 @@
                 '<div style="margin-top:auto;padding-top:8px;border-top:1px solid var(--border);">' +
                     '<label style="display:flex;align-items:center;gap:6px;padding:6px 4px;font-size:var(--font-size-xs);cursor:pointer;margin-bottom:8px;">' +
                         '<input type="checkbox" id="ggufShowUnhealthy" ' + (state.showUnhealthy ? 'checked' : '') + '>' +
-                        '<span>' + (M._('gguf.show_unhealthy') || 'Показать недоступные') + '</span>' +
+                        '<span>' + M._('gguf.show_unhealthy', 'Показать недоступные') + '</span>' +
                     '</label>' +
                     '<button class="btn btn-sm btn-secondary" id="ggufOpenConnectModal" style="width:100%;justify-content:center;">' +
                         '<i class="fas fa-plug"></i> ' + M._('gguf.alternate_url_btn') +
@@ -61,8 +61,10 @@
             : (pct >= 80 ? 'var(--warning,#e0a030)' : 'var(--text-secondary,#9aa4b2)');
         return '<div class="gguf-backend-item-meta" style="margin-top:2px">' +
             '<span style="color:' + color + ';font-family:monospace;font-size:var(--font-size-xs)" ' +
-            'title="Занято / всего VRAM узла; свободно — сколько достанется мастеру по RPC">' +
-            'VRAM ' + used + '/' + total + ' МБ · свободно ' + free + '</span></div>';
+            'title="' + Utils.escapeHtml(M._('gguf.backend_vram_title',
+                'Занято / всего VRAM узла; свободно — сколько достанется мастеру по RPC')) + '">' +
+            Utils.escapeHtml(M._('gguf.backend_vram_line',
+                { used: used, total: total, free: free })) + '</span></div>';
     }
 
     // backendDonorLine — роль донора и признак «занят своими моделями» (R808).
@@ -74,15 +76,19 @@
         if (typeof Utils === 'undefined' || typeof Utils.donorMark !== 'function') return '';
         const dm = Utils.donorMark(b, all);
         if (!dm) return '';
-        const label = dm.master ? ('⛓ донор (мастер: ' + dm.master + ')') : '⛓ донор (мастер не назначен)';
+        const label = dm.master
+            ? '⛓ ' + M._('backends.donor_badge', { master: dm.master })
+            : '⛓ ' + M._('backends.donor_badge_no_master');
         let html = '<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;align-items:center">' +
             '<span class="badge badge-info" style="font-size:var(--font-size-xs);padding:2px 6px">' +
             Utils.escapeHtml(label) + '</span>';
         if (dm.ownCopies && dm.ownCopies.length > 0) {
             html += '<span class="badge badge-warning" title="' + Utils.escapeHtml(dm.ownCopies.join(', ')) + '" ' +
-                'style="font-size:var(--font-size-xs);padding:2px 6px">занят своими моделями: ' + dm.ownCopies.length + '</span>';
+                'style="font-size:var(--font-size-xs);padding:2px 6px">' +
+                Utils.escapeHtml(M._('gguf.donor_busy', { count: dm.ownCopies.length })) + '</span>';
         } else {
-            html += '<span class="form-hint" style="font-size:var(--font-size-xs)">своих моделей нет — VRAM для мастера</span>';
+            html += '<span class="form-hint" style="font-size:var(--font-size-xs)">' +
+                Utils.escapeHtml(M._('gguf.donor_free')) + '</span>';
         }
         return html + '</div>';
     }

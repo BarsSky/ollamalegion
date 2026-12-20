@@ -209,10 +209,12 @@
                 if (typeof M.showToast === 'function') {
                     const inv = state.diskInventory[backendId];
                     const msg = inv.dirError
-                        ? 'Каталог моделей недоступен: ' + inv.dirError
-                        : 'На диске найдено файлов: ' + inv.count +
-                          (inv.removed.length ? ', удалено: ' + inv.removed.join(', ') : '') +
-                          (inv.added.length ? ', добавлено: ' + inv.added.join(', ') : '');
+                        ? M._('gguf.inventory_dir_error', { error: inv.dirError })
+                        : M._('gguf.inventory_found', { count: inv.count }) +
+                          (inv.removed.length ? ', ' + M._('gguf.inventory_removed',
+                              { removed: inv.removed.join(', ') }) : '') +
+                          (inv.added.length ? ', ' + M._('gguf.inventory_added',
+                              { added: inv.added.join(', ') }) : '');
                     M.showToast(msg);
                 }
                 return body;
@@ -220,7 +222,8 @@
             .catch(function (err) {
                 console.warn('[gguf-renderer] rescanBackendModels failed for', backendId, err);
                 if (typeof M.showToast === 'function') {
-                    M.showToast('Проверка каталога не удалась: ' + ((err && err.message) || err));
+                    M.showToast(M._('gguf.inventory_check_failed',
+                        { error: (err && err.message) || err }));
                 }
                 return null;
             });

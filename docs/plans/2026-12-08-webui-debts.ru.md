@@ -160,8 +160,11 @@ manual-плашка, счётчик рекомендаций и кнопка и�
 средние latency/GPU/VRAM по бэкендам и обработка null/пустых метрик. В R976
 статусы AutoTune-бейджей (`AutoTune: ON/OFF (manual)`, `manual`, счётчик `rec`)
 переведены через `autotune.status.*`/`autotune.rec_count`; добавлен тест
-`autotune-status-i18n-r976.test.js` (3 проверки). Остаются строки других
-модулей WebUI.
+`autotune-status-i18n-r976.test.js` (3 проверки). В R977 переведены видимые
+строки настроек AutoTune (`autotune_settings.js`: ошибки/успех сохранения,
+подписи inherit/explicit/ON/OFF и пустой список моделей) через
+`autotune.settings.*`; добавлен тест `autotune-settings-i18n-r977.test.js`.
+Остаются строки других модулей WebUI.
 
 ---
 

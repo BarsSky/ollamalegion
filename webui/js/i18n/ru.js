@@ -4249,4 +4249,14 @@ window.I18N_RU = {
   "autotune.status.off_manual": "AutoTune: выключен (вручную)",
   "autotune.rec_count": "{count} рек.",
   "autotune.manual": "вручную",
+  // R977: настройки AutoTune (autotune_settings.js).
+  "autotune.settings.load_failed": "Не удалось загрузить конфигурацию AutoTune: {error}",
+  "autotune.settings.saved": "Конфигурация AutoTune сохранена (в памяти; записывается в data/state.json)",
+  "autotune.settings.save_failed": "Не удалось сохранить: {error}",
+  "autotune.settings.inherit": "(наследует глобальное: {state})",
+  "autotune.settings.explicit": "(явный выбор: {state})",
+  "autotune.settings.on": "вкл",
+  "autotune.settings.off": "выкл",
+  "autotune.settings.inherit_option": "наследовать",
+  "autotune.settings.no_models": "Загруженных моделей пока нет. Запустите модель или дождитесь опроса метрик.",
 };

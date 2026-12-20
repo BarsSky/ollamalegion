@@ -4190,4 +4190,14 @@ window.I18N_EN = {
   "autotune.status.off_manual": "AutoTune: OFF (manual)",
   "autotune.rec_count": "{count} rec",
   "autotune.manual": "manual",
+  // R977: AutoTune settings (autotune_settings.js).
+  "autotune.settings.load_failed": "Failed to load AutoTune config: {error}",
+  "autotune.settings.saved": "AutoTune config saved (in-memory; persisted to data/state.json)",
+  "autotune.settings.save_failed": "Save failed: {error}",
+  "autotune.settings.inherit": "(inherit global: {state})",
+  "autotune.settings.explicit": "(explicit: {state})",
+  "autotune.settings.on": "ON",
+  "autotune.settings.off": "OFF",
+  "autotune.settings.inherit_option": "inherit",
+  "autotune.settings.no_models": "No models loaded yet. Start a model or wait for metrics poller to refresh.",
 };

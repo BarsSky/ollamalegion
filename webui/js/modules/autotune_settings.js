@@ -10,6 +10,20 @@
     const AUTOTUNE_LIST_ENDPOINT = '/api/v1/admin/autotune';
     const GLOBAL_DRAFT_KEY = 'autotune.globalDraft';
 
+    function t(key, fallback, vars) {
+        let text = fallback === undefined || fallback === null ? key : fallback;
+        if (window.I18N && typeof window.I18N.t === 'function') {
+            const v = window.I18N.t(key);
+            if (v && v !== key) text = v;
+        }
+        if (vars && typeof vars === 'object') {
+            text = String(text).replace(/\{(\w+)\}/g, function (m, name) {
+                return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
+
     function readGlobalDraft() {
         try {
             if (window.UIState && typeof window.UIState.getString === 'function') {
@@ -57,7 +71,7 @@
             return currentConfig;
         } catch (e) {
             console.error('autotune-settings: fetchConfig failed', e);
-            showStatus('Failed to load AutoTune config: ' + e.message, 'error');
+            showStatus(t('autotune.settings.load_failed', 'Failed to load AutoTune config: {error}', { error: e.message }), 'error');
             return null;
         }
     }
@@ -108,7 +122,7 @@
                 throw new Error(`HTTP ${r.status}: ${errBody}`);
             }
             const data = await r.json();
-            showStatus('AutoTune config saved (in-memory; persisted to data/state.json)', 'success');
+            showStatus(t('autotune.settings.saved', 'AutoTune config saved (in-memory; persisted to data/state.json)'), 'success');
             clearGlobalDraft();
             if (window.ModernUI && window.ModernUI.autotune &&
                 typeof window.ModernUI.autotune.resetDrafts === 'function') {
@@ -116,7 +130,7 @@
             }
             await render();
         } catch (e) {
-            showStatus('Save failed: ' + e.message, 'error');
+            showStatus(t('autotune.settings.save_failed', 'Save failed: {error}', { error: e.message }), 'error');
         }
     }
 
@@ -135,9 +149,11 @@
     /** overrideLabel — подпись рядом с селектором («наследует глобальное»/«явный выбор»). */
     function overrideLabel(current) {
         if (current === undefined) {
-            return '(inherit global: ' + (currentConfig.globalEnabled ? 'ON' : 'OFF') + ')';
+            return t('autotune.settings.inherit', '(inherit global: {state})',
+                { state: currentConfig.globalEnabled ? t('autotune.settings.on', 'ON') : t('autotune.settings.off', 'OFF') });
         }
-        return '(explicit: ' + (current ? 'ON' : 'OFF') + ')';
+        return t('autotune.settings.explicit', '(explicit: {state})',
+            { state: current ? t('autotune.settings.on', 'ON') : t('autotune.settings.off', 'OFF') });
     }
 
     /**
@@ -175,7 +191,9 @@
         [['null', 'inherit'], ['true', 'ON'], ['false', 'OFF']].forEach(function (opt) {
             const option = document.createElement('option');
             option.value = opt[0];
-            option.textContent = opt[1];
+            option.textContent = opt[0] === 'null'
+                ? t('autotune.settings.inherit_option', 'inherit')
+                : t(opt[0] === 'true' ? 'autotune.settings.on' : 'autotune.settings.off', opt[1]);
             select.appendChild(option);
         });
         // Нарисованное состояние — СЕРВЕРНОЕ; выбор оператора вернёт
@@ -222,7 +240,8 @@
         if (availableModels.length === 0) {
             const hint = document.createElement('div');
             hint.className = 'hint';
-            hint.textContent = 'No models loaded yet. Start a model or wait for metrics poller to refresh.';
+            hint.textContent = t('autotune.settings.no_models',
+                'No models loaded yet. Start a model or wait for metrics poller to refresh.');
             fragment.appendChild(hint);
         } else {
             availableModels.forEach(function (name) {

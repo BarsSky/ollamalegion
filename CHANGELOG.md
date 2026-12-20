@@ -16,12 +16,13 @@
 - Conformance-тесты: OpenAI Chat, Ollama native, OpenAI Responses, Anthropic
   Messages; round-trip tools/tool calls/results.
 
-**ТЕСТЫ.** `go test -tags llama_stub ./internal/agentprotocol ./internal/agentadapter
-./internal/balancer ./cmd/cppworker` — OK. Live capture Cline-task+compaction:
-prompt содержит правильный `Original request: Write app.py...`, без
-`Summarize this session`; tools на месте. Non-Cline smoke:
-`scripts/smoke_openai_tool_agent.py` — `tool=echo id=call_echo args={"value":"ok"}`,
-финальный ответ получен.
+**ТЕСТЫ.** `go test -tags llama_stub ./internal/agentprotocol ./internal/agentadapter`
+— OK; `go test -tags llama_stub ./internal/balancer -run TestR1053` — OK;
+полный `go test -tags llama_stub ./cmd/cppworker` — OK; полный balancer после
+R1054 — OK. Live capture Cline-task+compaction: prompt содержит правильный
+`Original request: Write app.py...`, без `Summarize this session`; tools на
+месте. Non-Cline smoke: `scripts/smoke_openai_tool_agent.py` —
+`tool=echo id=call_echo args={"value":"ok"}`, финальный ответ получен.
 
 **РАСКАТКА.** `balancer:r1056` (коммит `d59b52b9`) раскатан 2026-12-21,
 контейнер healthy.

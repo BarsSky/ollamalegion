@@ -260,6 +260,11 @@ const MonitorCharts = (() => {
         }
     }
 
+    // getData — снимок буферов для тестов/диагностики.
+    function getData(series) {
+        return series ? chartData[series] : chartData;
+    }
+
     // ===== Public API =====
     return {
         init,
@@ -268,6 +273,7 @@ const MonitorCharts = (() => {
         updateFromMetrics,
         draw,
         startAnimation,
-        stopAnimation
+        stopAnimation,
+        getData
     };
 })();

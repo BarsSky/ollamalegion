@@ -85,8 +85,8 @@
 (0% → 42% → 100%, ошибка, отмена, форматирование времени); заодно
 `loadingProgressPct` больше не теряется парсером и показывается в карточке
 загрузки. Закрыты прямые тесты `autotune_history.js` (R968), `logs-stream.js`
-(R970) и `autotune.js` (R971); модуль `monitor-charts.js` остаётся отдельным
-follow-up.
+(R970), `autotune.js` (R971) и `monitor-charts.js` (R972): все пять ранее
+непокрытых модулей теперь имеют выделенные проверки.
 Закрыт **#24**: таблица псевдонимов `GgufModelFields` в
 `gguf-renderer-helpers.js`; `paramFact` и `buildLoadedFlags` читают имена
 фактов через `aliasFields(...)`, Go-сериализаторы ссылаются на эту таблицу.
@@ -155,8 +155,10 @@ backoff 1 с и повторный connect, stop/resume, пропуск reconnec
 сессии; заодно `logsStream.status().connected` теперь всегда boolean, а не
 `null`. В R971 добавлен прямой тест `autotune-r971.test.js` (4 проверки):
 AutoTune-карточка backend и бейдж модели, severity, экранирование,
-manual-плашка, счётчик рекомендаций и кнопка истории. Остаются строки других
-модулей WebUI.
+manual-плашка, счётчик рекомендаций и кнопка истории. В R972 добавлен прямой
+тест `monitor-charts-r972.test.js` (3 проверки): кольцевой буфер 120 точек,
+средние latency/GPU/VRAM по бэкендам и обработка null/пустых метрик. Остаются
+строки других модулей WebUI.
 
 ---
 

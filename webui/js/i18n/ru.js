@@ -362,6 +362,7 @@ window.I18N_RU = {
   "diag.section_backends": "Бэкенды",
   "diag.section_load_plan": "Последний план загрузки",
   "diag.load_plan_none": "План загрузки ещё не строился",
+  "diag.load_plan_history": "История планов загрузки",
   "diag.flags_set": "Заданы",
   "diag.flags_unset": "Не заданы (действует значение по умолчанию из кода)",
   "diag.flags_note": "unset — это не пустая переменная, а её отсутствие: значение придёт из дефолта кода.",

@@ -42,15 +42,22 @@ type LoadPlanDiagnosticsR982 struct {
 	Reason            string `json:"reason,omitempty"`
 }
 
+const loadPlanHistoryMaxR997 = 10
+
 var lastLoadPlanR982 = struct {
 	sync.RWMutex
-	value *LoadPlanDiagnosticsR982
+	value   *LoadPlanDiagnosticsR982
+	history []LoadPlanDiagnosticsR982
 }{}
 
 func recordLoadPlanR982(d LoadPlanDiagnosticsR982) {
 	d.At = time.Now().UTC().Format(time.RFC3339)
 	lastLoadPlanR982.Lock()
 	lastLoadPlanR982.value = &d
+	lastLoadPlanR982.history = append(lastLoadPlanR982.history, d)
+	if len(lastLoadPlanR982.history) > loadPlanHistoryMaxR997 {
+		lastLoadPlanR982.history = lastLoadPlanR982.history[len(lastLoadPlanR982.history)-loadPlanHistoryMaxR997:]
+	}
 	lastLoadPlanR982.Unlock()
 }
 
@@ -66,9 +73,23 @@ func LastLoadPlanDiagnosticsR982() *LoadPlanDiagnosticsR982 {
 	return &v
 }
 
+// LoadPlanHistoryR997 — последние планы (новые первыми, не более 10).
+// R997: диагностика показывает не только последний план, но и короткую
+// историю предыдущих загрузок; это помогает сравнить исходы.
+func LoadPlanHistoryR997() []LoadPlanDiagnosticsR982 {
+	lastLoadPlanR982.RLock()
+	defer lastLoadPlanR982.RUnlock()
+	out := make([]LoadPlanDiagnosticsR982, 0, len(lastLoadPlanR982.history))
+	for i := len(lastLoadPlanR982.history) - 1; i >= 0; i-- {
+		out = append(out, lastLoadPlanR982.history[i])
+	}
+	return out
+}
+
 // resetLastLoadPlanR982 — только для тестов.
 func resetLastLoadPlanR982() {
 	lastLoadPlanR982.Lock()
 	lastLoadPlanR982.value = nil
+	lastLoadPlanR982.history = nil
 	lastLoadPlanR982.Unlock()
 }

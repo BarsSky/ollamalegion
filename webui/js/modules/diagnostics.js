@@ -272,7 +272,29 @@ const Diagnostics = (function () {
         add('capacity_source', lp.capacity_source);
         add('capacity_fresh', lp.capacity_fresh ? 'true' : 'false');
         add('reason', lp.reason);
-        return table(rows);
+        var html = table(rows);
+        var history = summary && summary.load_plan_history;
+        if (Array.isArray(history) && history.length > 1) {
+            html += '<h5>' + esc(t('diag.load_plan_history', 'История планов загрузки')) + '</h5>';
+            html += '<table class="diag-table"><thead><tr><th>at</th><th>backend</th><th>model</th>' +
+                '<th>mode</th><th>gpu/n</th><th>kv_margin_mb</th><th>ram_reserve_mb</th><th>reason</th>' +
+                '</tr></thead><tbody>';
+            for (var hi = 0; hi < history.length; hi++) {
+                var h = history[hi] || {};
+                html += '<tr>' +
+                    '<td>' + esc(val(h.at)) + '</td>' +
+                    '<td>' + esc(val(h.backend)) + '</td>' +
+                    '<td>' + esc(val(h.model)) + '</td>' +
+                    '<td>' + esc(val(h.mode)) + '</td>' +
+                    '<td>' + esc(val(h.gpu_layers)) + ' / ' + esc(val(h.n_layers)) + '</td>' +
+                    '<td>' + esc(val(h.kv_margin_mb)) + '</td>' +
+                    '<td>' + esc(val(h.ram_reserve_mb)) + '</td>' +
+                    '<td>' + esc(val(h.reason)) + '</td>' +
+                    '</tr>';
+            }
+            html += '</tbody></table>';
+        }
+        return html;
     }
 
     // renderBackendFlags — R786: флаги БЭКЕНДОВ (аналог «флагов стенда», но по
@@ -507,7 +529,10 @@ const Diagnostics = (function () {
         }
         if (name === 'load_plan') {
             return t('diag.section_load_plan', 'Последний план загрузки') + '\n' +
-                JSON.stringify(summary.last_load_plan || {}, null, 2);
+                JSON.stringify({
+                    last_load_plan: summary.last_load_plan || {},
+                    load_plan_history: summary.load_plan_history || []
+                }, null, 2);
         }
         if (name === 'backend_flags') {
             return t('diag.section_backend_flags', 'Флаги бэкендов') + '\n' +

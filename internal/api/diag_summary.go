@@ -111,7 +111,8 @@ func (s *Server) diagSummaryPayloadR476() map[string]interface{} {
 		"selection_order": balancer.SelectionOrderModeR493(),
 		// R982: последний план загрузки (R900) с шардами/VRAM/RAM/донорами —
 		// та же картина, что в логе, но без чтения ротированного лога.
-		"last_load_plan": balancer.LastLoadPlanDiagnosticsR982(),
+		"last_load_plan":    balancer.LastLoadPlanDiagnosticsR982(),
+		"load_plan_history": balancer.LoadPlanHistoryR997(),
 	}
 	if s.config != nil {
 		// nctxReload — конфигурация окна, всё целиком: так видно preflight,

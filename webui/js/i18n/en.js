@@ -362,6 +362,7 @@ window.I18N_EN = {
   "diag.section_backends": "Backends",
   "diag.section_load_plan": "Latest load plan",
   "diag.load_plan_none": "No load plan has been built yet",
+  "diag.load_plan_history": "Load-plan history",
   "diag.flags_set": "Set",
   "diag.flags_unset": "Not set (the code default applies)",
   "diag.flags_note": "unset means the variable is absent, not empty: the value comes from the code default.",

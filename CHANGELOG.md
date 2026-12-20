@@ -1,3 +1,15 @@
+## [Unreleased — R997: история последних планов загрузки, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `load_plan_observability_r982.go` добавлена история последних 10 планов
+  (новые первыми); `load_plan_history` отдаётся в `/api/v1/diag/summary`.
+- В диагностике WebUI история показывается отдельной таблицей под последним
+  планом; `sectionText('load_plan')` копирует JSON с обеими частями.
+- Добавлены тесты `TestR997_LoadPlanHistoryNewestFirstAndLimited`,
+  `TestR997_DiagSummaryHasLoadPlanHistory` и
+  `diagnostics-load-plan-history-r997.test.js` (3 проверки). Общий
+  WebUI-набор — 245/245.
+
 ## [Unreleased — R996: cached probe первым источником R787, 2026-12-20]
 
 **СДЕЛАНО.**

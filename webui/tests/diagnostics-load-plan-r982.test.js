@@ -50,7 +50,7 @@ check('diagnostics.js: рендер и копирование плана', funct
 });
 
 check('api: сводка отдаёт last_load_plan', function () {
-    assert.ok(apiDiag.indexOf('"last_load_plan": balancer.LastLoadPlanDiagnosticsR982()') >= 0,
+    assert.ok(/"last_load_plan"\s*:\s*balancer\.LastLoadPlanDiagnosticsR982\(\)/.test(apiDiag),
         'diagSummaryPayload не кладёт last_load_plan');
 });
 

@@ -206,7 +206,7 @@
         if (surface === 'a1111') {
             return {
                 id: 'a1111',
-                label: 'A1111 /sdapi/v1/txt2img',
+                label: t('imageTest.surface_a1111', 'A1111 /sdapi/v1/txt2img'),
                 url: base + '/sdapi/v1/txt2img',
                 externalUrl: 'http://' + externalHost + ':' + openaiPort + '/sdapi/v1/txt2img',
                 bodyStyle: 'a1111'
@@ -215,7 +215,7 @@
         if (surface === 'native') {
             return {
                 id: 'native',
-                label: 'Нативный /api/image/generate',
+                label: t('imageTest.surface_native', 'Нативный /api/image/generate'),
                 url: base + '/api/image/generate',
                 externalUrl: 'http://' + externalHost + ':' + proxyPort + '/api/image/generate',
                 bodyStyle: 'native'
@@ -223,7 +223,7 @@
         }
         return {
             id: 'openai',
-            label: 'OpenAI /v1/images/generations',
+            label: t('imageTest.surface_openai', 'OpenAI /v1/images/generations'),
             url: base + '/v1/images/generations',
             externalUrl: 'http://' + externalHost + ':' + openaiPort + '/v1/images/generations',
             bodyStyle: 'openai'
@@ -274,7 +274,7 @@
         var body = JSON.stringify(payload, null, 2);
         return 'curl -sS -X POST ' + surfaceInfoObj.externalUrl + ' \\\n' +
             "  -H 'Content-Type: application/json' \\\n" +
-            "  -H 'Authorization: Bearer " + (key || '<ключ>') + "' \\\n" +
+            "  -H 'Authorization: Bearer " + (key || t('imageTest.curl_key', '<ключ>')) + "' \\\n" +
             "  -d '" + body.replace(/\n/g, '\n     ') + "'";
     }
 
@@ -352,10 +352,12 @@
             }
             var et = String(b.error_type || (b.error && b.error.code) || '');
             if (et === 'upstream_timeout') {
-                return 'Ответ не пришёл в отведённое время. Работа при этом могла продолжиться: проверьте прогресс/логи воркера и балансера, прежде чем повторять генерацию.';
+                return t('imageTest.error.upstream_timeout',
+                    'Ответ не пришёл в отведённое время. Работа при этом могла продолжиться: проверьте прогресс/логи воркера и балансера, прежде чем повторять генерацию.');
             }
             if (et === 'upstream_unavailable') {
-                return 'Балансер недоступен: проверьте контейнер (docker ps / docker logs ol-stack-balancer) и повторите запрос.';
+                return t('imageTest.error.upstream_unavailable',
+                    'Балансер недоступен: проверьте контейнер (docker ps / docker logs ol-stack-balancer) и повторите запрос.');
             }
         }
         var s = String(text || '');
@@ -366,19 +368,24 @@
             // DiT-модель (FLUX/SD3/Qwen-Image/Z-Image/Chroma), подключённая как
             // all-in-one (--model), движком не узнаётся: нужен --diffusion-model,
             // который воркер передаёт сам, если семейство профиля — DiT-семейство.
-            return 'Движок не узнал версию модели по именам тензоров. Обычно это значит, что семейство профиля не совпадает с файлом: DiT-модель (FLUX/SD3/Qwen-Image/Z-Image/Chroma) подключена как all-in-one. Выберите правильное семейство в профиле модели (на табе HuggingFace оно подставляется кнопкой «Проверить» у файла).';
+            return t('imageTest.error.family_mismatch',
+                'Движок не узнал версию модели по именам тензоров. Обычно это значит, что семейство профиля не совпадает с файлом: DiT-модель (FLUX/SD3/Qwen-Image/Z-Image/Chroma) подключена как all-in-one. Выберите правильное семейство в профиле модели (на табе HuggingFace оно подставляется кнопкой «Проверить» у файла).');
         }
         if (/is not supported|unsupported (model|architecture)/i.test(s)) {
-            return 'Архитектура модели не поддерживается этой версией sd.cpp. Проверьте, что файл собран под sd.cpp, либо обновите движок в образе воркера.';
+            return t('imageTest.error.unsupported_arch',
+                'Архитектура модели не поддерживается этой версией sd.cpp. Проверьте, что файл собран под sd.cpp, либо обновите движок в образе воркера.');
         }
         if (/no image model is loaded/i.test(s)) {
-            return 'Модель не загружена: нажмите «Загрузить модель» (VRAM-гейт не пропускает генерацию без загруженной модели).';
+            return t('imageTest.error.model_not_loaded',
+                'Модель не загружена: нажмите «Загрузить модель» (VRAM-гейт не пропускает генерацию без загруженной модели).');
         }
         if (/out of memory|failed to allocate|oom/i.test(s)) {
-            return 'Не хватило VRAM: уменьшите размер/шаги/batch, включите тайлинг VAE или offload в профиле модели.';
+            return t('imageTest.error.vram',
+                'Не хватило VRAM: уменьшите размер/шаги/batch, включите тайлинг VAE или offload в профиле модели.');
         }
         if (/still busy|address already in use/i.test(s)) {
-            return 'Порт движка ещё занят прошлым процессом: подождите (CUDA отпускает сокет не сразу) и повторите загрузку.';
+            return t('imageTest.error.port_busy',
+                'Порт движка ещё занят прошлым процессом: подождите (CUDA отпускает сокет не сразу) и повторите загрузку.');
         }
         return '';
     }
@@ -650,8 +657,11 @@
         var info = surfaceInfo(req.surface, apiBase(), host, 18079, 18080);
         pre.textContent =
             '# ' + info.label + '\n' +
-            'POST ' + info.externalUrl + '  (через балансер: ' + info.url + ')\n' +
-            'Authorization: Bearer ' + (clientKey() ? '<ключ из UI>' : '<ключ не задан>') + '\n\n' +
+            'POST ' + info.externalUrl + t('imageTest.preview_through_balancer',
+                '  (через балансер: ' + info.url + ')', { url: info.url }) + '\n' +
+            'Authorization: Bearer ' + (clientKey()
+                ? t('imageTest.curl_key_from_ui', '<ключ из UI>')
+                : t('imageTest.curl_key_missing', '<ключ не задан>')) + '\n\n' +
             JSON.stringify(req.body, null, 2);
     }
 
@@ -829,8 +839,10 @@
 
     function fmtMs(ms) {
         var s = Math.max(0, Math.round(Number(ms || 0) / 1000));
-        if (s < 60) return s + ' с';
-        return Math.floor(s / 60) + ' мин ' + ((s % 60) < 10 ? '0' : '') + (s % 60) + ' с';
+        if (s < 60) return t('imageTest.fmt_sec', s + ' с', { s: s });
+        var min = Math.floor(s / 60);
+        var sec = ((s % 60) < 10 ? '0' : '') + (s % 60);
+        return t('imageTest.fmt_min_sec', min + ' мин ' + sec + ' с', { min: min, sec: sec });
     }
 
     // estimateMsFor — оценка длительности по прошлым прогонам с теми же шагами и
@@ -1023,7 +1035,8 @@
                     timeoutMs: TIMEOUT_CONTROL_MS
                 });
                 var jobId = (sub && (sub.id || sub.job_id)) || '';
-                if (!jobId) throw new Error('в ответе нет id джобы: ' + JSON.stringify(sub));
+                if (!jobId) throw new Error(t('imageTest.job_no_id',
+                    'в ответе нет id джобы: ' + JSON.stringify(sub), { response: JSON.stringify(sub) }));
                 state.progress.jobId = jobId;
                 state.progress.phase = String((sub && sub.state) || 'queued');
                 if (sub && sub.queue_position !== undefined) state.progress.queuePosition = Number(sub.queue_position) || 0;

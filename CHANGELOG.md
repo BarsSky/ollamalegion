@@ -1,3 +1,11 @@
+## [Unreleased — R1006: i18n force-выгрузки GGUF, 2026-12-20]
+
+**СДЕЛАНО.**
+- `gguf-renderer-actions.js` больше не держит сырой русский fallback
+  подтверждения force-выгрузки; используется `gguf.confirm_unload_force`.
+- Добавлен тест `gguf-renderer-actions-i18n-r1006.test.js` (2 проверки);
+  `gguf-unload-state.test.js` остаётся зелёным. Общий WebUI-набор — 253/253.
+
 ## [Unreleased — R1005: i18n единицы прогноза кластера, 2026-12-20]
 
 **СДЕЛАНО.**

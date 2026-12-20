@@ -186,8 +186,9 @@ desc всех 12 runtime-флагов) переведены через `params.o
 В R1002 переведены карточка донора в GGUF-деталях и подпись split-режима
 (`gguf.split_layer_label`, `gguf.donor_free_for_master/used_of_total/holds_models/layout_title`).
 В R1005 единица времени прогноза в `renderers-cluster.js` переведена через
-`renderers.seconds`; остаются gguf-detail/renderer-модули и строки других
-модулей WebUI.
+`renderers.seconds`; R1006 убрал сырой fallback подтверждения force-выгрузки
+(`gguf-renderer-actions.js`, ключ `gguf.confirm_unload_force`). Остаются
+gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---
 

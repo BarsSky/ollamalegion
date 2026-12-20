@@ -637,8 +637,7 @@
                     // карточка «Выгружается…» висела бы на живой модели.
                     M.clearUnloading(backend.id, handle);
                     if (result.retryWithForce || result.busy || result.status === 409) {
-                        var msg = M._('gguf.confirm_unload_force') ||
-                            'Модель занята активными запросами. Прервать их и выгрузить?';
+                        var msg = M._('gguf.confirm_unload_force');
                         if (typeof confirm !== 'function' || !confirm(msg)) return;
                         return M.unloadOnSelectedBackend(handle, true);
                     }

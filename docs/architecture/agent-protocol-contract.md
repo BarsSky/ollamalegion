@@ -180,7 +180,7 @@ strings) belong only in the **Cline adapter**, never in core.
 
 | Mechanism | Classification | Status / next step |
 |---|---|---|
-| R900 task contract | violates I-6/I-7: text-based task reconstruction | **known defect**; move to explicit metadata/adapter; no Cline text filters in core |
+| R900 task contract | violated I-6/I-7: text-based task reconstruction | **fixed in core (R1053)**: only explicit `taskContextR1053` metadata remains; without it — no-op. The Cline adapter that fills it is not implemented yet — that is the adapters stage |
 | R1051 merge `commands[]` | violates I-4: semantic argument rewriting | **quarantine**: remove from core path or move to Cline adapter; not a root fix |
 | R1050/R898 loop guard | safety net; violates I-8 only if used as root fix | keep as protection, do not close the cause with it |
 | R1049 strict assistant | capability-aware policy; acceptable as opt-in | verify it does not replace task state; keep optional |

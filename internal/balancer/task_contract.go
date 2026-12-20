@@ -1,25 +1,18 @@
-// task_contract.go — R900 (2026-12-14): сохранить контракт задачи, когда
-// Cline/basic compaction заменил историю журналом действий.
+// task_contract.go — R900/R1053: preserve an explicitly supplied task contract
+// during client-side compaction.
 //
-// ЖИВОЙ ДЕФЕКТ. Cline 4.1.28 при 413 (prompt 33 101 + output не влезает в
-// клиентские 32 768) уходит в basic compaction и присылает:
+// R1053 CORRECTION. R900 originally reconstructed the task by scanning Cline
+// compaction/summary strings and the first user message. A live Cline run
+// showed that a compaction-summary request (tools=0, system+user) was treated
+// as a new task, replacing the authoritative goal with
+// "Summarize this session for continuation...". Core must not infer task or
+// compaction events from message text.
 //
-//	[TASK RESUMPTION] ... Earlier context was compacted.
-//	Summary of your actions after the request above:
-//	Files read: ...
-//
-// Оригинального запроса и уточнений пользователя в payload уже нет. Любой
-// loop-guard видит только следствие, а модель теряет цель.
-//
-// ЧТО ДЕЛАЕМ. Держим НЕБОЛЬШОЙ task ledger по (client IP + User-Agent + model):
-// оригинальный запрос и последние реальные уточнения. При basic compaction
-// добавляем в system-сообщение TASK CONTRACT. Это не меняет plan/действия, но
-// возвращает модели исходную цель и уточнения.
-//
-// ГРАНИЦЫ. Память, TTL 2 часа, без записи на диск и без текста в лог. Cline не
-// передаёт session id, поэтому ключ — fingerprint клиента; для нескольких
-// одновременных задач одного клиента это эвристика. Явный /newtask сбрасывает
-// контракт. Модуль выключается LB_TASK_CONTRACT=off/shadow/on.
+// Now only adapter-provided task metadata is accepted (task_context_r1053.go):
+// the adapter that understands a concrete protocol decides what is a new task
+// and what is a compaction event. Without that metadata this feature is a
+// no-op. The model-facing contract is only injected when an explicit
+// compaction event arrives.
 package balancer
 
 import (
@@ -40,7 +33,6 @@ const (
 	taskContractMaxGoalR900    = 4000
 	taskContractMaxClarifyR900 = 6000
 	taskContractMaxClarifyN    = 8
-	taskContractMinGoalR900    = 8
 )
 
 type taskContractEntryR900 struct {
@@ -68,8 +60,8 @@ func taskContractModeR900() string {
 	}
 }
 
-// taskContractEnvelopeR900 хранит raw messages, чтобы не потерять tool_calls,
-// tool_call_id, images и прочие поля при пересборке JSON.
+// taskContractEnvelopeR900 stores raw messages, so tool_calls, tool_call_id,
+// images and other fields survive the JSON rebuild.
 type taskContractEnvelopeR900 struct {
 	Model    string            `json:"model"`
 	Messages []json.RawMessage `json:"messages"`
@@ -138,31 +130,6 @@ func taskMessageWithTextR900(raw json.RawMessage, text string) json.RawMessage {
 	return out
 }
 
-func isBasicCompactionTextR900(s string) bool {
-	low := strings.ToLower(s)
-	return strings.Contains(low, "earlier context was compacted") ||
-		strings.Contains(low, "summary of your actions after the request above")
-}
-
-func isResumptionTextR900(s string) bool {
-	t := strings.TrimSpace(s)
-	return strings.HasPrefix(t, "[TASK RESUMPTION]") ||
-		strings.HasPrefix(t, "<hook_context") ||
-		strings.EqualFold(t, "продолжи") ||
-		strings.EqualFold(t, "continue")
-}
-
-func isRealUserR900(s string) bool {
-	t := strings.TrimSpace(s)
-	if len(t) < taskContractMinGoalR900 || isResumptionTextR900(t) || isBasicCompactionTextR900(t) {
-		return false
-	}
-	if strings.HasPrefix(t, "<SYSTEM_NOTICE>") || strings.Contains(t, "</SYSTEM_NOTICE>") {
-		return false
-	}
-	return true
-}
-
 func taskClientKeyR900(r *http.Request, model string) string {
 	if r == nil {
 		return ""
@@ -193,30 +160,25 @@ func trimTaskTextR900(s string, max int) string {
 	return s[:max] + "…"
 }
 
-// observeTaskContractR900 — обновляет ledger, не меняя body.
-func observeTaskContractR900(r *http.Request, env *taskContractEnvelopeR900) *taskContractEntryR900 {
+// observeTaskContextR1053 stores only explicit adapter metadata. Message text
+// is never scanned for task goals, clarifications or compaction markers.
+func observeTaskContextR1053(r *http.Request, env *taskContractEnvelopeR900, ctx taskContextR1053) *taskContractEntryR900 {
 	if env == nil {
 		return nil
 	}
-	key := taskClientKeyR900(r, env.Model)
+	taskID := strings.TrimSpace(ctx.TaskID)
+	key := ""
+	if taskID != "" {
+		key = "task:" + taskID
+	} else {
+		key = taskClientKeyR900(r, env.Model)
+	}
 	if key == "" {
 		return nil
 	}
 	now := time.Now().UTC()
-	var realUsers []string
-	hasNewTask := false
-	for _, raw := range env.Messages {
-		if !strings.EqualFold(taskMessageRoleR900(raw), "user") {
-			continue
-		}
-		text := taskMessageTextR900(raw)
-		if strings.Contains(strings.ToLower(text), "/newtask") || strings.Contains(strings.ToLower(text), "<new_task>") {
-			hasNewTask = true
-		}
-		if isRealUserR900(text) {
-			realUsers = append(realUsers, text)
-		}
-	}
+	goal := trimTaskTextR900(ctx.Goal, taskContractMaxGoalR900)
+
 	taskContractStoreR900.mu.Lock()
 	defer taskContractStoreR900.mu.Unlock()
 	for k, e := range taskContractStoreR900.m {
@@ -225,41 +187,57 @@ func observeTaskContractR900(r *http.Request, env *taskContractEnvelopeR900) *ta
 		}
 	}
 	e := taskContractStoreR900.m[key]
-	// Новый task Cline приходит как system + один реальный user (без истории).
-	// Уточнение приходит внутри уже накопленной истории, поэтому не путается.
-	newTaskShape := len(realUsers) > 0 && len(env.Messages) <= 2
-	if e == nil || hasNewTask || newTaskShape {
-		e = &taskContractEntryR900{Key: key, Created: now}
+	if e == nil {
+		if goal == "" {
+			// No explicit goal and no existing entry: nothing to store.
+			return nil
+		}
+		e = &taskContractEntryR900{Key: key, Created: now, Goal: goal}
 		taskContractStoreR900.m[key] = e
+	} else if ctx.NewTask {
+		e.Goal = goal
+		e.Clarifications = nil
+		if goal == "" {
+			delete(taskContractStoreR900.m, key)
+			return nil
+		}
+	} else if goal != "" && e.Goal == "" {
+		e.Goal = goal
 	}
 	e.LastSeen = now
-	if e.Goal == "" && len(realUsers) > 0 {
-		e.Goal = trimTaskTextR900(realUsers[0], taskContractMaxGoalR900)
-		realUsers = realUsers[1:]
-	}
-	for _, u := range realUsers {
-		last := trimTaskTextR900(u, taskContractMaxClarifyR900)
-		if last == "" || last == e.Goal {
+
+	for _, c := range ctx.Clarifications {
+		c = trimTaskTextR900(c, taskContractMaxClarifyR900)
+		if c == "" || c == e.Goal {
 			continue
 		}
-		if len(e.Clarifications) > 0 && e.Clarifications[len(e.Clarifications)-1] == last {
+		if len(e.Clarifications) > 0 && e.Clarifications[len(e.Clarifications)-1] == c {
 			continue
 		}
-		e.Clarifications = append(e.Clarifications, last)
+		e.Clarifications = append(e.Clarifications, c)
 		if len(e.Clarifications) > taskContractMaxClarifyN {
 			e.Clarifications = e.Clarifications[len(e.Clarifications)-taskContractMaxClarifyN:]
 		}
 	}
+	if e.Goal == "" {
+		return nil
+	}
 	return e
 }
 
-// applyTaskContractR900 — возвращает (возможно изменённый) body. При basic
-// compaction и наличии ledger добавляет контракт в system-сообщение.
+// applyTaskContractR900 injects the stored contract only when the adapter
+// explicitly marks this request as a compaction event. Without explicit
+// adapter metadata the request body is returned unchanged.
 func applyTaskContractR900(r *http.Request, body []byte) ([]byte, bool) {
 	mode := taskContractModeR900()
 	if mode == "off" || len(body) == 0 {
 		return body, false
 	}
+	ctx, hasMetadata := taskContextFromRequestR1053(r)
+	if !hasMetadata {
+		return body, false
+	}
+
 	// Keep the whole request object as raw fields: marshaling a narrow struct
 	// would silently drop tools/options/stream/tool_calls and break the request.
 	var top map[string]json.RawMessage
@@ -271,20 +249,12 @@ func applyTaskContractR900(r *http.Request, body []byte) ([]byte, bool) {
 		return body, false
 	}
 	_ = json.Unmarshal(top["model"], &env.Model)
-	e := observeTaskContractR900(r, &env)
-	if e == nil || e.Goal == "" {
+
+	e := observeTaskContextR1053(r, &env, ctx)
+	if e == nil || e.Goal == "" || !ctx.Compaction {
 		return body, false
 	}
-	hasCompaction := false
-	for _, raw := range env.Messages {
-		if strings.EqualFold(taskMessageRoleR900(raw), "user") && isBasicCompactionTextR900(taskMessageTextR900(raw)) {
-			hasCompaction = true
-			break
-		}
-	}
-	if !hasCompaction {
-		return body, false
-	}
+
 	contract := "<TASK CONTRACT — authoritative>\n" +
 		"Original request: " + e.Goal + "\n"
 	if len(e.Clarifications) > 0 {
@@ -297,11 +267,12 @@ func applyTaskContractR900(r *http.Request, body []byte) ([]byte, bool) {
 		"If the summary only lists files/commands, continue from this contract and state the next concrete step.\n" +
 		"</TASK CONTRACT>"
 	if mode == "shadow" {
-		logger.Get().Infow("R900: task contract would be injected",
-			"client", taskClientKeyR900(r, env.Model), "goal_chars", len(e.Goal),
+		logger.Get().Infow("R1053: task contract would be injected (explicit adapter metadata)",
+			"task_key", e.Key, "goal_chars", len(e.Goal),
 			"clarifications", len(e.Clarifications))
 		return body, false
 	}
+
 	added := false
 	for i := range env.Messages {
 		if !strings.EqualFold(taskMessageRoleR900(env.Messages[i]), "system") {
@@ -326,8 +297,8 @@ func applyTaskContractR900(r *http.Request, body []byte) ([]byte, bool) {
 	if err != nil {
 		return body, false
 	}
-	logger.Get().Infow("R900: task contract injected",
-		"client", taskClientKeyR900(r, env.Model), "goal_chars", len(e.Goal),
+	logger.Get().Infow("R1053: task contract injected from explicit adapter metadata",
+		"task_key", e.Key, "goal_chars", len(e.Goal),
 		"clarifications", len(e.Clarifications), "body_bytes_before", len(body), "body_bytes_after", len(out))
 	return out, true
 }

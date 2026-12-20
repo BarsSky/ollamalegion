@@ -1,3 +1,29 @@
+## [Unreleased — R1053: R900 больше не угадывает task/compaction из текста, 2026-12-21]
+
+**ПРИЧИНА.** Живой Cline-запрос суммаризации (`tools=0`, system+user) был
+принят R900 за новую задачу; в system ушёл противоречивый `<TASK CONTRACT>`
+с `Original request: Summarize this session...`. Первый тест R1053
+`TestR1053_TextCompactionDoesNotInjectTaskContract` падал на старом коде
+(`changed=true`, в system добавлялся contract) и стал зелёным после правки.
+
+**СДЕЛАНО.**
+- `internal/balancer/task_contract.go`: убраны текстовое определение
+  compaction/resumption/new-task, извлечение goal/clarifications из сообщений.
+  Контракт инжектится только при явном compaction-событии.
+- `internal/balancer/task_context_r1053.go`: явный adapter→core тип
+  `taskContextR1053` (`TaskID`, `Goal`, `Clarifications`, `Compaction`,
+  `NewTask`) и `withTaskContextR1053`; без метаданных R900 — no-op.
+- `task_contract_r900_test.go` заменён на `task_contract_r1053_test.go`:
+  summary/compaction-текст не создаёт ledger и не инжектит; явные metadata
+  инжектят корректный contract; `NewTask` заменяет goal; tool_calls и tools
+  сохраняются; shadow не меняет body.
+- Cline-адаптер, который будет заполнять `taskContextR1053`, пока не
+  реализован — R900-контракт для Cline сознательно не инжектится без него.
+
+**ТЕСТЫ.** `go test -tags llama_stub ./internal/balancer -run TestR1053` — OK;
+полный `internal/balancer` — OK. Docs gates: `verify-doc-pairs` 0,
+`verify-docs-complete` 0 (1444 ссылки), `check_docs_claims` 0.
+
 ## [Unreleased — R1052: AGENTS.md, канонический Agent Tool Contract и аудит agent-заплаток, 2026-12-21]
 
 **ЗАЧЕМ.** Живой разбор Cline 2026-12-20 показал, что симптомы (неправильный

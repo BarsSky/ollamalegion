@@ -152,7 +152,7 @@ Loop guard, повторы, обрезка истории, strict policy и по
 
 | Что сделали раньше | Почему это заплатка | Правильный слой |
 |---|---|---|
-| R900: task contract из текста Cline compaction | Cline-запрос суммаризации был принят за новую задачу; в system ушёл противоречивый `<TASK CONTRACT>` | явные task/session metadata или Cline-адаптер; в core — не угадывать |
+| R900: task contract из текста Cline compaction | Cline-запрос суммаризации был принят за новую задачу; в system ушёл противоречивый `<TASK CONTRACT>`. Исправлено в core R1053 (только явные metadata), Cline-адаптер ещё не реализован | не возвращать text inference; явные task/session metadata или адаптер |
 | R1051: склейка `commands[]` с `cd` | Опирается на семантику конкретного `run_commands` Cline; молча меняет аргументы | адаптер/исполнитель Cline, но не core; по возможности не менять вообще |
 | R1050/R898: guard цикла | Останавливает следствие уже возникшего цикла, не объясняет, почему модель зациклилась | оставить как safety net, но не закрывать им root cause |
 | R1049: strict assistant policy | Полезна как опциональная policy, но не лечит испорченный контекст и не заменяет протокол | capability-aware policy в adapter/worker, явно включаемая |

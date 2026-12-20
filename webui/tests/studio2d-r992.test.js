@@ -43,6 +43,7 @@ check('index.html: JSON-лист и тексты', function () {
     assert.ok(page.indexOf('readSheetJsonFile') >= 0, 'нет чтения JSON-листа');
     assert.ok(page.indexOf('parseSheetJson') >= 0, 'страница не использует парсер core');
     assert.ok(page.indexOf('framesOverride') >= 0, 'buildSheetDocument не получает framesOverride');
+    assert.ok(page.indexOf('json_loaded_fps') >= 0, 'нет подсказки FPS из JSON-листа');
 });
 
 check('i18n: ключи JSON-листа есть в ru.js и en.js', function () {
@@ -50,7 +51,8 @@ check('i18n: ключи JSON-листа есть в ru.js и en.js', function ()
     const enKeys = keysOf(en);
     for (const key of [
         'studio2d.sheet.json_file', 'studio2d.sheet.json_hint',
-        'studio2d.sheet.json_loaded', 'studio2d.sheet.error.json'
+        'studio2d.sheet.json_loaded', 'studio2d.sheet.json_loaded_fps',
+        'studio2d.sheet.error.json'
     ]) {
         assert.ok(ruKeys.has(key), 'нет ru перевода: ' + key);
         assert.ok(enKeys.has(key), 'нет en перевода: ' + key);

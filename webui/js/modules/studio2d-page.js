@@ -1227,8 +1227,15 @@
                         return;
                     }
                     state.sheetFrames = parsed.frames;
-                    setMessage('studio2d.sheet.json_loaded', 'JSON-лист: кадров {n}.',
-                        { n: parsed.frames.length }, false);
+                    var fps = Number(parsed.fps);
+                    if (Number.isFinite(fps) && fps >= 1 && fps <= 60) {
+                        setInputValue('studio2dSheetFps', fps);
+                        setMessage('studio2d.sheet.json_loaded_fps', 'JSON-лист: кадров {n}, FPS {fps}.',
+                            { n: parsed.frames.length, fps: fps }, false);
+                    } else {
+                        setMessage('studio2d.sheet.json_loaded', 'JSON-лист: кадров {n}.',
+                            { n: parsed.frames.length }, false);
+                    }
                 });
             });
         }

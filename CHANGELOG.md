@@ -1,3 +1,13 @@
+## [Unreleased — R1000: FPS из JSON-листа в 2D-студии, 2026-12-20]
+
+**СДЕЛАНО.**
+- При импорте JSON-листа Aseprite, если `parseSheetJson` вернул FPS по
+  длительностям кадров, поле FPS заполняется им, а сообщение показывает
+  число кадров и FPS; иначе остаётся прежнее сообщение.
+- Добавлен ключ `studio2d.sheet.json_loaded_fps` RU/EN и проверка в
+  `studio2d-r992.test.js`; studio2d-тесты и smoke зелёные. Полный прогон
+  `internal/balancer` также зелёный (327 с).
+
 ## [Unreleased — R999: i18n OLLAMA_PARAMS, 2026-12-20]
 
 **СДЕЛАНО.**

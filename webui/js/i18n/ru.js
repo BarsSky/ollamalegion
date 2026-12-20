@@ -4215,6 +4215,7 @@ window.I18N_RU = {
   "studio2d.sheet.json_file": "JSON-лист (необязательно)",
   "studio2d.sheet.json_hint": "TexturePacker/Aseprite: если выбран, сетка не используется.",
   "studio2d.sheet.json_loaded": "JSON-лист: кадров {n}.",
+  "studio2d.sheet.json_loaded_fps": "JSON-лист: кадров {n}, FPS {fps}.",
   "studio2d.sheet.error.json": "Не удалось разобрать JSON-лист: {error}",
   "studio2d.sheet.file_none": "Файл не выбран",
   "studio2d.sheet.cols": "Колонки",

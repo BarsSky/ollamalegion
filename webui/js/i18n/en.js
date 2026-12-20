@@ -4156,6 +4156,7 @@ window.I18N_EN = {
   "studio2d.sheet.json_file": "JSON sheet (optional)",
   "studio2d.sheet.json_hint": "TexturePacker/Aseprite: when selected, the grid is not used.",
   "studio2d.sheet.json_loaded": "JSON sheet: {n} frames.",
+  "studio2d.sheet.json_loaded_fps": "JSON sheet: {n} frames, FPS {fps}.",
   "studio2d.sheet.error.json": "Could not parse the JSON sheet: {error}",
   "studio2d.sheet.file_none": "No file selected",
   "studio2d.sheet.cols": "Columns",

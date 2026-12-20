@@ -1,3 +1,12 @@
+## [Unreleased — R1028: воркер производной RPC-группы, 2026-12-20]
+
+**СДЕЛАНО.**
+- `isGroupWorkerR92` теперь узнаёт доноров производной RPC-группы
+  main+donor (R1013/R1014), даже без записи в `backendGroups[]`; мастер
+  воркером не считается.
+- Добавлена проверка в `TestR1013_RpcRolesRequireReadyTransport`; смежные
+  donor/group-тесты зелёные.
+
 ## [Unreleased — R1027: derivedGroups в мониторе WebUI, 2026-12-20]
 
 **СДЕЛАНО.**

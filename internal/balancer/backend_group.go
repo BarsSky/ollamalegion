@@ -142,11 +142,21 @@ func (p *Proxy) RawBackendGroupsR102() []types.BackendGroupConfig {
 // построения неизменяем, поэтому проверка безопасна и в горячем пути, и под
 // уже взятым p.mu.RLock (см. expandCandidates) — вложенных локов нет.
 func (p *Proxy) isGroupWorkerR92(backendID string) bool {
-	bg := p.backendGroupsR92()
-	if bg == nil {
+	if bg := p.backendGroupsR92(); bg != nil && bg.IsWorker(backendID) {
+		return true
+	}
+	// R1028: воркер производной RPC-группы (main+donor, R1013/R1014) тоже не
+	// держит своей копии. Проверяем только доноров из индекса ролей: для
+	// остальных производной группы по построению нет.
+	idx := p.donorIndex()
+	if idx == nil || len(idx.donors) == 0 {
 		return false
 	}
-	return bg.IsWorker(backendID)
+	if _, isDonor := idx.donors[backendID]; !isDonor {
+		return false
+	}
+	derived := p.derivedBackendGroupsFromRolesR1013()
+	return derived != nil && derived.IsWorker(backendID)
 }
 
 // groupModelInfoR104 — измеренная скорость декода модели группы.

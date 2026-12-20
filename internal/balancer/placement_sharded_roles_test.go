@@ -48,4 +48,10 @@ func TestR1013_RpcRolesRequireReadyTransport(t *testing.T) {
 	if len(derived) != 1 || derived[0].ID != "rpc-"+r92MasterID {
 		t.Fatalf("derived groups=%+v, want one rpc-%s group", derived, r92MasterID)
 	}
+	if !p.isGroupWorkerR92(r92WorkerID) {
+		t.Fatal("донор производной RPC-группы должен считаться её воркером")
+	}
+	if p.isGroupWorkerR92(r92MasterID) {
+		t.Fatal("мастер производной RPC-группы не должен считаться воркером")
+	}
 }

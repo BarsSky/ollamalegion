@@ -2403,6 +2403,12 @@ window.I18N_EN = {
   "gguf.num_predict.default_unknown": "unknown",
   "gguf.num_predict.ceiling_clause": "; above {ceiling} the worker will not raise it (CPPWORKER_MAX_N_PREDICT)",
   "gguf.quant.title": "Weight quantization",
+  "gguf.window_limit.by_env": "Limited by env (LB_NCTX_RELOAD_MAX_N_CTX={ceiling})",
+  "gguf.window_limit.by_profile": "Limited by the model profile",
+  "gguf.window_limit.text": "Context limit: {limit}. {title}",
+  "gguf.window_limit.env_text": "Context limit: {ceiling} (env LB_NCTX_RELOAD_MAX_N_CTX). {reason}",
+  "gguf.window_limit.env_reason": "The model has no profile — the auto-growth ceiling applies.",
+  "gguf.window_limit.no_limit": "No context limit: no profile and LB_NCTX_RELOAD_MAX_N_CTX is empty — the load will check the limit (VRAM/GGUF).",
   "gguf.layout_degraded_value": "NOT applied",
   "gguf.layout_degraded_hint": "Layout nodes were passed to the load, but none became a model device: layers stayed on local devices. Check node availability and re-apply the profile.",
   // R125 (2026-10-16, item 3): which layout nodes actually answer.

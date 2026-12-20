@@ -195,6 +195,7 @@ R1033 перевёл чипы загруженной модели (`gguf.ctx.*`,
 `gguf.slots.*`, `gguf.admission.*`, `gguf.kv.*`). R1034 перевёл примечания к
 плану слоёв и остальные чипы загруженной модели (`gguf.note.*`,
 `gguf.gpu_layers.*`, `gguf.num_predict.*`, `flash_attn/mmap/split_mode/...`).
+R1036 перевёл строки предела окна `windowLimitNote` (`gguf.window_limit.*`).
 Остаются gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---

@@ -1,3 +1,10 @@
+## [Unreleased — R1036: i18n предела окна GGUF, 2026-12-20]
+
+**СДЕЛАНО.**
+- `windowLimitNote` в `gguf-detail-params.js` переведён на ключи
+  `gguf.window_limit.*` (env/профиль, потолок авто-роста, отсутствие предела)
+  с fallback-совместимым `tx()`; R319 и весь WebUI-набор зелёные.
+
 ## [Unreleased — R1035: история экспорта 2D в WebUI, 2026-12-20]
 
 **СДЕЛАНО.**

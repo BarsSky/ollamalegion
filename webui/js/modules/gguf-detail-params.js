@@ -18,6 +18,22 @@
         var M = ctx.M;
         var state = ctx.state;
         var _ = ctx._;
+        // R1036: fallback-preserving перевод для строк окна; тестовые
+        // I18N-заглушки с сигнатурой (key, fallback) не ломаются.
+        function tx(key, fallback, vars) {
+            var out = '';
+            if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
+                out = window.I18N.t(key, vars);
+                if (typeof out === 'string' && out && out !== key) return out;
+            }
+            var text = String(fallback === undefined || fallback === null ? key : fallback);
+            if (vars && typeof vars === 'object') {
+                text = text.replace(/\{(\w+)\}/g, function (m, name) {
+                    return vars[name] !== undefined ? String(vars[name]) : m;
+                });
+            }
+            return text;
+        }
         var Utils = ctx.Utils;
         var PARAM_SOURCE_LABELS = ctx.PARAM_SOURCE_LABELS;
         var MODEL_PARAM_SPECS = ctx.MODEL_PARAM_SPECS;
@@ -606,24 +622,31 @@
             var reason = entry.limitReason ? String(entry.limitReason) : '';
             var byEnv = entry.limitedBy === 'env';
             var title = byEnv
-                ? 'Ограничивает env (LB_NCTX_RELOAD_MAX_N_CTX=' + (envCeil > 0 ? envCeil : '?') + ')'
-                : 'Ограничивает профиль модели';
-            var text = 'Предел окна: ' + String(entry.effectiveContextLength) + '. ' + title;
+                ? tx('gguf.window_limit.by_env', 'Ограничивает env (LB_NCTX_RELOAD_MAX_N_CTX={ceiling})',
+                    { ceiling: envCeil > 0 ? envCeil : '?' })
+                : tx('gguf.window_limit.by_profile', 'Ограничивает профиль модели');
+            var text = tx('gguf.window_limit.text', 'Предел окна: {limit}. {title}',
+                { limit: entry.effectiveContextLength, title: title });
             if (reason) text += '. ' + reason;
             return { tone: byEnv ? 'warn' : 'normal', text: text };
         }
         if (envCeil > 0) {
             return {
                 tone: 'normal',
-                text: 'Предел окна: ' + envCeil + ' (env LB_NCTX_RELOAD_MAX_N_CTX). ' +
-                    ((ceiling && ceiling.reason) || 'Профиля у модели нет — действует потолок авто-роста.')
+                text: tx('gguf.window_limit.env_text',
+                    'Предел окна: {ceiling} (env LB_NCTX_RELOAD_MAX_N_CTX). {reason}', {
+                        ceiling: envCeil,
+                        reason: (ceiling && ceiling.reason) ||
+                            tx('gguf.window_limit.env_reason', 'Профиля у модели нет — действует потолок авто-роста.')
+                    })
             };
         }
         return {
             tone: 'normal',
             text: (ceiling && ceiling.reason) ||
-                'Предел окна не задан: профиля нет и LB_NCTX_RELOAD_MAX_N_CTX пуст — ' +
-                'предел проверит загрузка (VRAM/GGUF).'
+                tx('gguf.window_limit.no_limit',
+                    'Предел окна не задан: профиля нет и LB_NCTX_RELOAD_MAX_N_CTX пуст — ' +
+                    'предел проверит загрузка (VRAM/GGUF).')
         };
     }
 

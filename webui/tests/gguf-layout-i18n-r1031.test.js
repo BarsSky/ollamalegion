@@ -11,6 +11,8 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const read = function (p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); };
 const page = read('webui/js/modules/gguf-detail-models.js');
+const params = read('webui/js/modules/gguf-detail-params.js');
+const all = page + '\n' + params;
 const ru = read('webui/js/i18n/ru.js');
 const en = read('webui/js/i18n/en.js');
 
@@ -39,7 +41,10 @@ const keys = [
     'gguf.reasoning.on_title', 'gguf.reasoning.off_title', 'gguf.batched.title',
     'gguf.num_predict.ceiling_suffix', 'gguf.num_predict.title',
     'gguf.num_predict.default_known', 'gguf.num_predict.default_unknown',
-    'gguf.num_predict.ceiling_clause', 'gguf.quant.title'
+    'gguf.num_predict.ceiling_clause', 'gguf.quant.title',
+    'gguf.window_limit.by_env', 'gguf.window_limit.by_profile',
+    'gguf.window_limit.text', 'gguf.window_limit.env_text',
+    'gguf.window_limit.env_reason', 'gguf.window_limit.no_limit'
 ];
 
 let passed = 0;
@@ -51,7 +56,7 @@ function check(name, fn) {
 check('layout strings use i18n keys and tile fallback', function () {
     assert.ok(page.indexOf('function tx(key, fallback, vars)') >= 0, 'нет helper tx()');
     for (const key of keys) {
-        assert.ok(page.indexOf("'" + key + "'") >= 0, 'модуль не использует ' + key);
+        assert.ok(all.indexOf("'" + key + "'") >= 0, 'модуль не использует ' + key);
     }
 });
 

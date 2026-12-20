@@ -2336,6 +2336,12 @@ window.I18N_RU = {
   "gguf.num_predict.default_unknown": "неизвестен",
   "gguf.num_predict.ceiling_clause": "; выше {ceiling} воркер не поднимает (CPPWORKER_MAX_N_PREDICT)",
   "gguf.quant.title": "Квантование весов",
+  "gguf.window_limit.by_env": "Ограничивает env (LB_NCTX_RELOAD_MAX_N_CTX={ceiling})",
+  "gguf.window_limit.by_profile": "Ограничивает профиль модели",
+  "gguf.window_limit.text": "Предел окна: {limit}. {title}",
+  "gguf.window_limit.env_text": "Предел окна: {ceiling} (env LB_NCTX_RELOAD_MAX_N_CTX). {reason}",
+  "gguf.window_limit.env_reason": "Профиля у модели нет — действует потолок авто-роста.",
+  "gguf.window_limit.no_limit": "Предел окна не задан: профиля нет и LB_NCTX_RELOAD_MAX_N_CTX пуст — предел проверит загрузка (VRAM/GGUF).",
   "gguf.layout_degraded_value": "НЕ применена",
   "gguf.layout_degraded_hint": "Узлы раскладки переданы в загрузку, но ни один не стал устройством модели: слои остались на локальных устройствах. Проверьте доступность узла и повторите применение профиля.",
   // R125 (2026-10-16, пункт 3): какие узлы раскладки реально отвечают.

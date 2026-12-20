@@ -2015,6 +2015,58 @@
                             </div>
                         </div>
                     </div>
+                    <div class="card studio2d-gen-card">
+                        <div class="card-header">
+                            <h3><i class="fas fa-wand-magic-sparkles section-icon-i"></i>
+                                <span data-i18n="studio2d.gen.title">Генерация изображения</span></h3>
+                        </div>
+                        <div class="card-body">
+                            <p class="form-hint" data-i18n="studio2d.gen.hint">Минимальная T2I-форма через штатный клиентский путь /v1/images/generations: запрос проходит VRAM-гейт и метрики imageworker. Модель и бэкенд выбирает балансер; поле модели необязательно.</p>
+                            <div class="form-group">
+                                <label for="studio2dGenPrompt" data-i18n="studio2d.gen.prompt">Промпт</label>
+                                <textarea id="studio2dGenPrompt" class="form-control" rows="2" data-i18n-placeholder="studio2d.gen.prompt_placeholder" placeholder="sprite of a character, transparent background, side view"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label for="studio2dGenNegative" data-i18n="studio2d.gen.negative">Негативный промпт</label>
+                                <textarea id="studio2dGenNegative" class="form-control" rows="2" data-i18n-placeholder="studio2d.gen.negative_placeholder" placeholder="blurry, extra limbs"></textarea>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="studio2dGenWidth" data-i18n="studio2d.gen.width">Ширина</label>
+                                    <input id="studio2dGenWidth" type="number" min="64" max="4096" step="64" value="512" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dGenHeight" data-i18n="studio2d.gen.height">Высота</label>
+                                    <input id="studio2dGenHeight" type="number" min="64" max="4096" step="64" value="512" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dGenSteps" data-i18n="studio2d.gen.steps">Шаги</label>
+                                    <input id="studio2dGenSteps" type="number" min="1" max="100" step="1" value="20" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dGenCfg" data-i18n="studio2d.gen.cfg">CFG scale</label>
+                                    <input id="studio2dGenCfg" type="number" min="0" max="30" step="0.5" value="7" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dGenSeed" data-i18n="studio2d.gen.seed">Seed</label>
+                                    <input id="studio2dGenSeed" type="number" step="1" value="-1" class="form-control">
+                                </div>
+                                <div class="form-group">
+                                    <label for="studio2dGenCount" data-i18n="studio2d.gen.count">Количество</label>
+                                    <input id="studio2dGenCount" type="number" min="1" max="8" step="1" value="1" class="form-control">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label for="studio2dGenModel" data-i18n="studio2d.gen.model">Модель (необязательно)</label>
+                                <input id="studio2dGenModel" type="text" class="form-control" data-i18n-placeholder="studio2d.gen.model_placeholder" placeholder="auto">
+                            </div>
+                            <div class="studio2d-gen-actions">
+                                <button id="studio2dGenerateBtn" type="button" class="btn btn-primary" data-i18n="studio2d.gen.generate">Сгенерировать</button>
+                            </div>
+                            <div id="studio2dGenMessage" class="studio2d-message" role="alert" hidden></div>
+                            <div id="studio2dGenResults" class="studio2d-gen-results"></div>
+                        </div>
+                    </div>
                     <div class="card studio2d-preview-card">
                         <div class="card-header studio2d-card-header">
                             <h3><i class="fas fa-shapes section-icon-i"></i>
@@ -2055,6 +2107,7 @@
                                 <li data-i18n="studio2d.side.preview">Предпросмотр через OpenBone-плеер 0.4.21: кадры, звук, анимации и state machine.</li>
                                 <li data-i18n="studio2d.side.summary">Сводка документа и журнал событий анимации.</li>
                                 <li data-i18n="studio2d.side.build">Клиентская сборка .obonb/.obone из PNG-сетки с выбором колонок, строк и fps, предпросмотром и скачиванием.</li>
+                                <li data-i18n="studio2d.side.generate">Минимальная генерация базового изображения через штатный /v1/images/generations (промпт, размер, шаги, CFG, seed, количество, модель).</li>
                                 <li data-i18n="studio2d.side.scripts">Скрипты из OpenBone-документов не исполняются: вендоренный плеер собран без QuickJS.</li>
                             </ul>
                             <p class="form-hint" data-i18n="studio2d.side.next">Дальше: сервис studio2dworker, генерация через image-бэкенды, кадры и звук, экспорт. Imageworker не расширяется.</p>

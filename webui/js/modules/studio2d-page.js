@@ -5,9 +5,9 @@
  * сводку документа (холст, fps, изображения, звуки, анимации, state machines,
  * события) и журнал событий анимации. Дополнительно собирает простой
  * .obonb/.obone из PNG-спрайт-листа по сетке (клиентский прототип,
- * @openbone/core 0.4.21 lite) с предпросмотром и скачиванием. Генерация через
- * imageworker, звук и серверный studio2dworker пока не подключены; imageworker
- * не расширяется.
+ * @openbone/core 0.4.21 lite) с предпросмотром и скачиванием, а также
+ * минимальная T2I-генерация через штатный /v1/images/generations. Звук и
+ * серверный studio2dworker пока не подключены; imageworker не расширяется.
  *
  * ГДЕ ЖИВУТ ДАННЫЕ. Выбранные файлы читаются в браузере (FileReader) и
  * показываются через Blob URL; наружу ничего не отправляется. Демо — локальный
@@ -22,7 +22,13 @@
         objectUrl: '',
         events: [],
         loaded: false,
-        generated: null
+        generated: null,
+        genResults: [],
+        genHistory: []
+    };
+    var IMAGE_LIMITS = {
+        minSide: 64, maxSide: 4096, step: 64,
+        minSteps: 1, maxSteps: 100, minCfg: 0, maxCfg: 30, minN: 1, maxN: 8
     };
 
     function tr(key, fallback, vars) {
@@ -42,6 +48,75 @@
     }
 
     function byId(id) { return document.getElementById(id); }
+
+    function apiBase() {
+        var cfg = window.WEBUI_CONFIG || {};
+        var base = cfg.API_BASE_URL || cfg.API_BASE ||
+            (window.location && window.location.origin) || '';
+        return String(base).replace(/\/+$/, '');
+    }
+
+    function authHeaders(extra) {
+        var headers = (window.Api && typeof window.Api.getAuthHeaders === 'function')
+            ? window.Api.getAuthHeaders()
+            : { 'Content-Type': 'application/json' };
+        if (extra) {
+            Object.keys(extra).forEach(function (k) { headers[k] = extra[k]; });
+        }
+        if (!headers['X-API-Token']) {
+            var token = (window.WEBUI_CONFIG && window.WEBUI_CONFIG.API_TOKEN) || '';
+            if (!token) {
+                try { token = localStorage.getItem('apiToken') || ''; } catch (e) { token = ''; }
+            }
+            if (token) headers['X-API-Token'] = token;
+        }
+        return headers;
+    }
+
+    function clampInt(value, min, max, fallback) {
+        var n = parseInt(value, 10);
+        if (isNaN(n)) return fallback;
+        if (n < min) return min;
+        if (n > max) return max;
+        return n;
+    }
+
+    function snapImageSide(value, limits) {
+        var lim = limits || IMAGE_LIMITS;
+        var n = parseInt(value, 10);
+        if (isNaN(n)) n = 512;
+        n = Math.round(n / lim.step) * lim.step;
+        if (n < lim.minSide) n = lim.minSide;
+        if (n > lim.maxSide) n = lim.maxSide;
+        return n;
+    }
+
+    // Чистый слой: форма генерации T2I → тело /v1/images/generations.
+    function buildImageRequest(raw) {
+        raw = raw || {};
+        var prompt = String(raw.prompt === undefined || raw.prompt === null ? '' : raw.prompt).trim();
+        if (!prompt) return { error: 'prompt' };
+        var lim = IMAGE_LIMITS;
+        var width = snapImageSide(raw.width, lim);
+        var height = snapImageSide(raw.height, lim);
+        var steps = clampInt(raw.steps, lim.minSteps, lim.maxSteps, 20);
+        var cfg = Number(raw.cfg);
+        if (!Number.isFinite(cfg)) cfg = 7;
+        cfg = Math.min(lim.maxCfg, Math.max(lim.minCfg, cfg));
+        var seedRaw = String(raw.seed === undefined || raw.seed === null ? '' : raw.seed).trim();
+        var seed = seedRaw === '' ? -1 : parseInt(seedRaw, 10);
+        if (!Number.isInteger(seed)) seed = -1;
+        var n = clampInt(raw.n, lim.minN, lim.maxN, 1);
+        var body = {
+            prompt: prompt, size: width + 'x' + height, n: n,
+            steps: steps, cfg_scale: cfg, seed: seed
+        };
+        var negative = String(raw.negative === undefined || raw.negative === null ? '' : raw.negative).trim();
+        if (negative) body.negative_prompt = negative;
+        var model = String(raw.model === undefined || raw.model === null ? '' : raw.model).trim();
+        if (model) body.model = model;
+        return { body: body, prompt: prompt, width: width, height: height, steps: steps, cfg: cfg, seed: seed, n: n, model: model };
+    }
 
     // Чистый слой для тестов: сводка по документу OpenBone (после parseDocument).
     function summaryFromDoc(doc) {
@@ -266,6 +341,99 @@
         }, 1000);
     }
 
+    function setGenMessage(key, fallback, vars, isError) {
+        var node = byId('studio2dGenMessage');
+        if (!node) return;
+        node.textContent = tr(key, fallback, vars);
+        node.hidden = !node.textContent;
+        if (isError) node.classList.add('studio2d-message-error');
+        else node.classList.remove('studio2d-message-error');
+    }
+
+    function setGenBusy(busy) {
+        var btn = byId('studio2dGenerateBtn');
+        if (btn) btn.disabled = !!busy;
+    }
+
+    function renderGeneratedImages(images) {
+        var host = byId('studio2dGenResults');
+        if (!host) return;
+        while (host.firstChild) host.removeChild(host.firstChild);
+        images.forEach(function (src) {
+            var img = document.createElement('img');
+            img.src = src;
+            img.alt = tr('studio2d.gen.image_alt', 'Сгенерированное изображение');
+            img.loading = 'lazy';
+            host.appendChild(img);
+        });
+    }
+
+    function generateImage() {
+        var request = buildImageRequest({
+            prompt: byId('studio2dGenPrompt') ? byId('studio2dGenPrompt').value : '',
+            negative: byId('studio2dGenNegative') ? byId('studio2dGenNegative').value : '',
+            width: byId('studio2dGenWidth') ? byId('studio2dGenWidth').value : '',
+            height: byId('studio2dGenHeight') ? byId('studio2dGenHeight').value : '',
+            steps: byId('studio2dGenSteps') ? byId('studio2dGenSteps').value : '',
+            cfg: byId('studio2dGenCfg') ? byId('studio2dGenCfg').value : '',
+            seed: byId('studio2dGenSeed') ? byId('studio2dGenSeed').value : '',
+            n: byId('studio2dGenCount') ? byId('studio2dGenCount').value : '',
+            model: byId('studio2dGenModel') ? byId('studio2dGenModel').value : ''
+        });
+        if (request.error === 'prompt') {
+            setGenMessage('studio2d.gen.error.prompt', 'Введите промпт.', null, true);
+            return;
+        }
+        setGenBusy(true);
+        setGenMessage('studio2d.gen.running', 'Генерация…', null, false);
+        fetch(apiBase() + '/v1/images/generations', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(request.body)
+        }).then(function (resp) {
+            return resp.text().then(function (text) {
+                var parsed = null;
+                if (text) {
+                    try { parsed = JSON.parse(text); } catch (e) { parsed = null; }
+                }
+                if (!resp.ok) {
+                    var message = (parsed && parsed.message) || ('HTTP ' + resp.status);
+                    if (parsed && parsed.error) {
+                        message = (typeof parsed.error === 'string')
+                            ? parsed.error
+                            : (parsed.error.message || parsed.error.code || message);
+                    }
+                    var err = new Error(String(message));
+                    err.status = resp.status;
+                    throw err;
+                }
+                return parsed || {};
+            });
+        }).then(function (data) {
+            var images = [];
+            (data.data || []).forEach(function (item) {
+                if (item && typeof item.b64_json === 'string' && item.b64_json) {
+                    images.push('data:image/png;base64,' + item.b64_json);
+                } else if (item && typeof item.url === 'string' && item.url) {
+                    images.push(item.url);
+                }
+            });
+            if (!images.length) throw new Error('no images in response');
+            state.genResults = images;
+            state.genHistory.unshift({
+                at: Date.now(), prompt: request.prompt,
+                size: request.width + 'x' + request.height, images: images
+            });
+            if (state.genHistory.length > 6) state.genHistory.length = 6;
+            renderGeneratedImages(images);
+            setGenMessage('studio2d.gen.done', 'Готово: изображений {n}.', { n: images.length }, false);
+        }).catch(function (e) {
+            setGenMessage('studio2d.gen.error', 'Ошибка генерации: {error}',
+                { error: e && e.message ? e.message : String(e) }, true);
+        }).then(function () { setGenBusy(false); });
+    }
+
     function setMessage(key, fallback, vars, isError) {
         var node = byId('studio2dMessage');
         if (!node) return;
@@ -402,6 +570,7 @@
         var buildBtn = byId('studio2dBuildBtn');
         var downloadBinBtn = byId('studio2dDownloadBinBtn');
         var downloadJsonBtn = byId('studio2dDownloadJsonBtn');
+        var generateBtn = byId('studio2dGenerateBtn');
         var player = byId('studio2dPlayer');
         if (!player) return;
 
@@ -424,6 +593,7 @@
         if (buildBtn) buildBtn.addEventListener('click', buildSheet);
         if (downloadBinBtn) downloadBinBtn.addEventListener('click', function () { downloadGenerated('obonb'); });
         if (downloadJsonBtn) downloadJsonBtn.addEventListener('click', function () { downloadGenerated('obone'); });
+        if (generateBtn) generateBtn.addEventListener('click', generateImage);
         if (playBtn) {
             playBtn.addEventListener('click', function () {
                 try { if (typeof player.play === 'function') player.play(); } catch (e) { setMessage('studio2d.error.play', 'Не удалось запустить анимацию: {error}', { error: e && e.message ? e.message : String(e) }, true); }
@@ -464,8 +634,10 @@
         summaryFromDoc: summaryFromDoc,
         formatEventDetail: formatEventDetail,
         normalizeSheetParams: normalizeSheetParams,
+        buildImageRequest: buildImageRequest,
         buildSheetDocument: buildSheetDocument,
         buildSheet: buildSheet,
+        generateImage: generateImage,
         downloadGenerated: downloadGenerated,
         openBytes: openBytes,
         loadDemo: loadDemo

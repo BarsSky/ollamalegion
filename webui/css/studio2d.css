@@ -7,8 +7,28 @@
     align-items: start;
 }
 
-.studio2d-sheet-card {
+.studio2d-sheet-card,
+.studio2d-gen-card {
     grid-column: 1 / -1;
+}
+
+.studio2d-gen-actions {
+    margin-top: 8px;
+}
+
+.studio2d-gen-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.studio2d-gen-results img {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--border-color, #3a4050);
+    border-radius: 6px;
+    background: #20242b;
 }
 
 .studio2d-sheet-form {

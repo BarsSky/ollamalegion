@@ -61,6 +61,8 @@
 | **Feature switches** | [RU](architecture/feature-switches.ru.md) | [EN](architecture/feature-switches.md) | Flag registry, including R862-R864. |
 | **Project debts** | [RU](architecture/debts.ru.md) | [EN](architecture/debts.md) | Deliberately undone, with file:line. |
 | **Agent loop** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Diagnosing repeating symptoms. |
+| **Agent Tool Contract** | [RU](architecture/agent-protocol-contract.ru.md) | [EN](architecture/agent-protocol-contract.md) | Canonical tools/context contract, adapters, no agent-specific patches. |
+| **Agent rules (AGENTS.md)** | [RU](../AGENTS.md) | - | Mandatory rules for all sessions and agents. |
 
 ## Operations
 

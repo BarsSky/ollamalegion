@@ -62,6 +62,8 @@
 | **Каталог планов** | [RU](plans/README.ru.md) | - | Все планы и отчёты сессий с датами. |
 | **Долги проекта** | [RU](architecture/debts.ru.md) | [EN](architecture/debts.md) | Осознанно не сделанное, с file:line. |
 | **Агентский цикл** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Диагностика повторяющихся симптомов. |
+| **Agent Tool Contract** | [RU](architecture/agent-protocol-contract.ru.md) | [EN](architecture/agent-protocol-contract.md) | Канонический контракт tools/context, адаптеры и запрет agent-заплаток. |
+| **Правила агентов (AGENTS.md)** | [RU](../AGENTS.md) | - | Обязательные правила для всех сессий и агентов. |
 
 ## Эксплуатация
 

@@ -4225,6 +4225,8 @@ window.I18N_EN = {
   "studio2d.gen.seed": "Seed",
   "studio2d.gen.count": "Count",
   "studio2d.gen.model": "Model (optional)",
+  "studio2d.gen.backend": "Image backend",
+  "studio2d.gen.backend_auto": "Auto (balancer)",
   "studio2d.gen.model_placeholder": "auto",
   "studio2d.gen.models_refresh": "Refresh models",
   "studio2d.gen.generate": "Generate",

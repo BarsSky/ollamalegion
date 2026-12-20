@@ -4284,6 +4284,8 @@ window.I18N_RU = {
   "studio2d.gen.seed": "Seed",
   "studio2d.gen.count": "Количество",
   "studio2d.gen.model": "Модель (необязательно)",
+  "studio2d.gen.backend": "Image-бэкенд",
+  "studio2d.gen.backend_auto": "Авто (балансер)",
   "studio2d.gen.model_placeholder": "auto",
   "studio2d.gen.models_refresh": "Обновить модели",
   "studio2d.gen.generate": "Сгенерировать",

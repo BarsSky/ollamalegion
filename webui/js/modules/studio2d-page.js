@@ -32,7 +32,9 @@
         sheetFrames: null,
         audioSource: null,
         audioSource2: null,
-        serverProjectId: null
+        serverProjectId: null,
+        genBackends: [],
+        genBackendId: ''
     };
     var IMAGE_LIMITS = {
         minSide: 64, maxSide: 4096, step: 64,
@@ -1121,6 +1123,8 @@
         setInputValue('studio2dGenSeed', gen.seed);
         setInputValue('studio2dGenCount', gen.n);
         setInputValue('studio2dGenModel', gen.model);
+        setInputValue('studio2dGenBackend', gen.backend);
+        state.genBackendId = gen.backend || '';
         var sheetInput = byId('studio2dSheetFileInput');
         if (sheetInput) sheetInput.value = '';
         var sheetJsonInput = byId('studio2dSheetJsonInput');
@@ -1266,23 +1270,55 @@
 
     function loadGenModelOptions() {
         var host = byId('studio2dGenModelList');
-        if (!host) return;
+        var select = byId('studio2dGenBackend');
         var pure = window.ImagePage && window.ImagePage.pure;
         var headers = authHeaders();
-        fetch(apiBase() + '/api/v1/image/backends', {
+        return fetch(apiBase() + '/api/v1/image/backends', {
             credentials: 'same-origin', headers: headers
         }).then(function (resp) {
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             return resp.json();
         }).then(function (data) {
             var backends = (pure && typeof pure.normalizeBackends === 'function')
-                ? pure.normalizeBackends(data, true) : [];
+                ? pure.normalizeBackends(data, true)
+                : (Array.isArray(data) ? data : (data && Array.isArray(data.backends) ? data.backends : []));
+            state.genBackends = backends;
+            var preferred = state.genBackendId || (select ? String(select.value || '') : '');
+            if (select) {
+                while (select.firstChild) select.removeChild(select.firstChild);
+                var auto = document.createElement('option');
+                auto.value = '';
+                auto.textContent = tr('studio2d.gen.backend_auto', 'Авто (балансер)');
+                select.appendChild(auto);
+                backends.forEach(function (b) {
+                    if (!b || !b.id) return;
+                    var option = document.createElement('option');
+                    option.value = b.id;
+                    option.textContent = (b.name || b.id) +
+                        (b.status && b.status !== 'healthy' ? ' (' + b.status + ')' : '');
+                    select.appendChild(option);
+                });
+                var hasPreferred = preferred && backends.some(function (b) {
+                    return b && b.id === preferred;
+                });
+                select.value = hasPreferred ? preferred : '';
+            }
             var chosen = null;
-            backends.forEach(function (b) {
-                if (!chosen && b && b.status === 'healthy') chosen = b;
-            });
+            if (preferred) {
+                backends.forEach(function (b) {
+                    if (!chosen && b && b.id === preferred) chosen = b;
+                });
+            }
+            if (!chosen) {
+                backends.forEach(function (b) {
+                    if (!chosen && b && b.status === 'healthy') chosen = b;
+                });
+            }
             if (!chosen) chosen = backends[0];
-            if (!chosen || !chosen.id) return null;
+            if (!chosen || !chosen.id) {
+                if (host) while (host.firstChild) host.removeChild(host.firstChild);
+                return null;
+            }
             return fetch(apiBase() + '/api/v1/image/backends/' + encodeURIComponent(chosen.id) +
                 '/proxy/api/image/models', { credentials: 'same-origin', headers: headers })
                 .then(function (r) {
@@ -1290,7 +1326,7 @@
                     return r.json();
                 });
         }).then(function (modelsData) {
-            if (!modelsData) return;
+            if (!modelsData || !host) return;
             var names = imageModelNames(modelsData);
             while (host.firstChild) host.removeChild(host.firstChild);
             names.forEach(function (name) {
@@ -1299,6 +1335,18 @@
                 host.appendChild(option);
             });
         }).catch(function () { /* список моделей необязателен для прототипа */ });
+    }
+
+    // generationEndpoint — R1029: явно выбранный image-бэкенд пинуем через
+    // прокси балансера; «Авто» оставляет штатный клиентский путь.
+    function generationEndpoint() {
+        var select = byId('studio2dGenBackend');
+        var id = select ? String(select.value || '') : (state.genBackendId || '');
+        if (id) {
+            return apiBase() + '/api/v1/image/backends/' + encodeURIComponent(id) +
+                '/proxy/v1/images/generations';
+        }
+        return apiBase() + '/v1/images/generations';
     }
 
     function useGeneratedImageAsSheet(src) {
@@ -1397,7 +1445,8 @@
             cfg: byId('studio2dGenCfg') ? byId('studio2dGenCfg').value : '',
             seed: byId('studio2dGenSeed') ? byId('studio2dGenSeed').value : '',
             n: byId('studio2dGenCount') ? byId('studio2dGenCount').value : '',
-            model: byId('studio2dGenModel') ? byId('studio2dGenModel').value : ''
+            model: byId('studio2dGenModel') ? byId('studio2dGenModel').value : '',
+            backend: byId('studio2dGenBackend') ? byId('studio2dGenBackend').value : (state.genBackendId || '')
         };
     }
 
@@ -1409,7 +1458,7 @@
         }
         setGenBusy(true);
         setGenMessage('studio2d.gen.running', 'Генерация…', null, false);
-        fetch(apiBase() + '/v1/images/generations', {
+        fetch(generationEndpoint(), {
             method: 'POST',
             credentials: 'same-origin',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
@@ -1601,6 +1650,7 @@
         var genResults = byId('studio2dGenResults');
         var genHistory = byId('studio2dGenHistory');
         var genModelsBtn = byId('studio2dGenModelsBtn');
+        var genBackend = byId('studio2dGenBackend');
         var serverRefreshBtn = byId('studio2dServerListBtn');
         var serverLoadBtn = byId('studio2dServerLoadBtn');
         var serverSaveBtn = byId('studio2dServerSaveBtn');
@@ -1669,6 +1719,12 @@
         }
         if (generateBtn) generateBtn.addEventListener('click', generateImage);
         if (genModelsBtn) genModelsBtn.addEventListener('click', loadGenModelOptions);
+        if (genBackend) {
+            genBackend.addEventListener('change', function () {
+                state.genBackendId = String(genBackend.value || '');
+                loadGenModelOptions();
+            });
+        }
         loadGenModelOptions();
         if (genResults) {
             genResults.addEventListener('click', function (ev) {
@@ -1757,6 +1813,8 @@
         refreshServerProjects: refreshServerProjects,
         loadServerProject: loadServerProject,
         deleteServerProject: deleteServerProject,
-        exportProjectOnServer: exportProjectOnServer
+        exportProjectOnServer: exportProjectOnServer,
+        loadGenModelOptions: loadGenModelOptions,
+        generationEndpoint: generationEndpoint
     };
 })();

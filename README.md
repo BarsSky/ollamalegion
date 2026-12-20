@@ -33,7 +33,7 @@ window preflight, and queue -> `cppworker` (llama.cpp, `:18092`) or `imageworker
 | `cppworker` | image `ollama-legion/cppworker:gpu-r261210-r868`, `sha256:7807349b5347…` |
 | `balancer` | image `ollama-legion/balancer:r261210-r868`, `sha256:e688e4edf898…` |
 | `webui` | image `ollama-legion/webui:r261210-r868`, `sha256:239354e13331…` |
-| llama.cpp in the images | b12969 (`74e7f44650`, 2026-12-03), `rpc_proto=11.0.0` |
+| llama.cpp in the images | `cd2112da81` (Muse Glimmer 1.5 target, 2026-12-19), `rpc_proto=12.0.0` |
 
 What changed in R868:
 

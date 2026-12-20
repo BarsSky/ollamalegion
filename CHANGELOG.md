@@ -1,3 +1,29 @@
+## [Unreleased — R1045: llama.cpp переведён на цель Muse Glimmer 1.5, 2026-12-20]
+
+**СДЕЛАНО.**
+- `c/llama.cpp` закреплён на `cd2112da81ab533ee19315bb1dc94c128f368a44`
+  (содержит PR #35153 и PR #35195; **RPC 12.0.0**). Это цель с поддержкой
+  Muse Glimmer 1.5: v1.2.0 её не содержит, поэтому промежуточный шаг на
+  v1.2.0 не делался.
+- Патчи `0001-rpc-tcp-keepalive` и `0003-rpc-session-loss` применяются к
+  выбранному ref без изменений; добавлен набор `docker/cppworker/patches-v1.5`.
+  Production `Dockerfile.gpu`/`Dockerfile.cpu` копируют его, а CGO-этапы
+  получили `vendor-wuffs` (copy + `-lvendor-wuffs`).
+- CI: `current` и новый ref в `llama-cpp-matrix.yml` используют
+  `patches-v1.5`; main `ci.yml` также передаёт этот каталог. YAML-парсинг
+  локально зелёный.
+- CPU-сборка выбранного ref с патчами и Wuffs: `libllama`, `libllama-common`,
+  `libmtmd`, `vendor-hash`, `vendor-wuffs` собраны; c-bridge ctest **11/11**.
+  Go-проверки `./c/bridge ./cmd/cppworker ./internal/cppbackend` — OK.
+- Собраны образы `ollama-legion/cppworker:gpu-muse15-cd2112` (CUDA 75;86;120)
+  и `ollama-legion/cppworker:muse15-cd2112`; локальный мастер обновлён:
+  `/api/info` показывает `llama_build=cd2112da81`, `rpc_proto=12.0.0`.
+- На мастере проверены загрузка Qwen3-4B, `/api/chat`, стриминг и
+  OpenAI-совместимый `/v1/chat/completions`.
+- Донор `192.168.13.34` в этот момент был недоступен (Docker API хоста не
+  отвечал), поэтому его обновление и живая двухузловая RPC-проверка
+  отложены до запуска донора; второй стенд 2×A10 не трогался.
+
 ## [Unreleased — R1044: живая двухузловая P2-проверка и исправления RPC, 2026-12-20]
 
 **СДЕЛАНО.**

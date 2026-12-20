@@ -30,7 +30,7 @@ preflight окна и очередь -> `cppworker` (llama.cpp, `:18092`) или
 | `cppworker` | образ `ollama-legion/cppworker:gpu-r261210-r868`, `sha256:7807349b5347…` |
 | `balancer` | образ `ollama-legion/balancer:r261210-r868`, `sha256:e688e4edf898…` |
 | `webui` | образ `ollama-legion/webui:r261210-r868`, `sha256:239354e13331…` |
-| llama.cpp в образах | b12969 (`74e7f44650`, 2026-12-03), `rpc_proto=11.0.0` |
+| llama.cpp в образах | `cd2112da81` (цель Muse Glimmer 1.5, 2026-12-19), `rpc_proto=12.0.0` |
 
 Что изменилось в R868:
 

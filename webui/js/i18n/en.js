@@ -4089,4 +4089,16 @@ window.I18N_EN = {
   "studio2d.gen.error.prompt": "Enter a prompt.",
   "studio2d.gen.image_alt": "Generated image",
   "studio2d.side.generate": "Minimal base-image generation through the standard /v1/images/generations (prompt, size, steps, CFG, seed, count, model).",
+  "studio2d.side.project": "Studio project: JSON with the sheet, sound, parameters and generation form (download and load in the browser).",
+  // R962: client-side 2D studio project (JSON with sheet and sound data URLs).
+  "studio2d.project.save": "Save project",
+  "studio2d.project.open": "Open project",
+  "studio2d.project.saved": "Project saved: {name}",
+  "studio2d.project.loaded": "Project loaded: {name}",
+  "studio2d.project.error.no_sheet": "Build a .obonb from a PNG sheet first — the project needs a sheet.",
+  "studio2d.project.error.json": "The project file is not JSON.",
+  "studio2d.project.error.format": "Invalid project format.",
+  "studio2d.project.error.read": "Could not read the project: {error}",
+  "studio2d.project.error.build": "Could not build the document from the project: {error}",
+  "studio2d.project.error.duration": "The project has an unknown sound duration.",
 };

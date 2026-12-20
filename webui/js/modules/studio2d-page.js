@@ -6,7 +6,8 @@
  * события) и журнал событий анимации. Дополнительно собирает простой
  * .obonb/.obone из PNG-спрайт-листа по сетке (клиентский прототип,
  * @openbone/core 0.4.21 lite) с предпросмотром, скачиванием и необязательным
- * звуком события на кадре (time = frame / fps), а также
+ * звуком события на кадре (time = frame / fps) и клиентским JSON-проектом
+ * (лист, звук, параметры и форма генерации), а также
  * минимальная T2I-генерация через штатный /v1/images/generations. Звук и
  * серверный studio2dworker пока не подключены; imageworker не расширяется.
  *
@@ -25,7 +26,9 @@
         loaded: false,
         generated: null,
         genResults: [],
-        genHistory: []
+        genHistory: [],
+        sheetSource: null,
+        audioSource: null
     };
     var IMAGE_LIMITS = {
         minSide: 64, maxSide: 4096, step: 64,
@@ -49,6 +52,12 @@
     }
 
     function byId(id) { return document.getElementById(id); }
+
+    function setInputValue(id, value) {
+        var el = byId(id);
+        if (!el) return;
+        el.value = value === undefined || value === null ? '' : String(value);
+    }
 
     function apiBase() {
         var cfg = window.WEBUI_CONFIG || {};
@@ -338,6 +347,34 @@
             : tr('studio2d.sheet.file_none', 'Файл не выбран');
     }
 
+    function setSheetParamsError(code) {
+        var labels = {
+            cols: tr('studio2d.sheet.cols', 'Колонки'),
+            rows: tr('studio2d.sheet.rows', 'Строки'),
+            frames: tr('studio2d.sheet.frames', 'Кадров'),
+            fps: tr('studio2d.sheet.fps', 'FPS')
+        };
+        setMessage('studio2d.sheet.error.' + code, 'Некорректное значение: {field}.',
+            { field: labels[code] || code }, true);
+    }
+
+    function readSheetForm() {
+        return {
+            cols: byId('studio2dSheetCols') ? byId('studio2dSheetCols').value : '',
+            rows: byId('studio2dSheetRows') ? byId('studio2dSheetRows').value : '',
+            fps: byId('studio2dSheetFps') ? byId('studio2dSheetFps').value : '',
+            name: byId('studio2dSheetName') ? byId('studio2dSheetName').value : ''
+        };
+    }
+
+    function readAudioEventForm() {
+        return {
+            name: byId('studio2dSheetEventName') ? byId('studio2dSheetEventName').value : '',
+            frame: byId('studio2dSheetEventFrame') ? byId('studio2dSheetEventFrame').value : '',
+            volume: byId('studio2dSheetEventVolume') ? byId('studio2dSheetEventVolume').value : ''
+        };
+    }
+
     function buildSheet() {
         var input = byId('studio2dSheetFileInput');
         var file = input && input.files && input.files[0];
@@ -345,21 +382,9 @@
             setMessage('studio2d.sheet.error.file', 'Выберите PNG-спрайт-лист.', null, true);
             return;
         }
-        var params = normalizeSheetParams({
-            cols: byId('studio2dSheetCols') ? byId('studio2dSheetCols').value : '',
-            rows: byId('studio2dSheetRows') ? byId('studio2dSheetRows').value : '',
-            fps: byId('studio2dSheetFps') ? byId('studio2dSheetFps').value : '',
-            name: byId('studio2dSheetName') ? byId('studio2dSheetName').value : ''
-        });
+        var params = normalizeSheetParams(readSheetForm());
         if (params.error) {
-            var labels = {
-                cols: tr('studio2d.sheet.cols', 'Колонки'),
-                rows: tr('studio2d.sheet.rows', 'Строки'),
-                frames: tr('studio2d.sheet.frames', 'Кадров'),
-                fps: tr('studio2d.sheet.fps', 'FPS')
-            };
-            setMessage('studio2d.sheet.error.' + params.error, 'Некорректное значение: {field}.',
-                { field: labels[params.error] || params.error }, true);
+            setSheetParamsError(params.error);
             return;
         }
         if (!window.OpenBoneCore || typeof window.OpenBoneCore.createDocument !== 'function') {
@@ -371,11 +396,7 @@
         var eventSpec = null;
         if (audioFile) {
             var maxFrame = params.cols * params.rows - 1;
-            eventSpec = normalizeAudioEvent({
-                name: byId('studio2dSheetEventName') ? byId('studio2dSheetEventName').value : '',
-                frame: byId('studio2dSheetEventFrame') ? byId('studio2dSheetEventFrame').value : '',
-                volume: byId('studio2dSheetEventVolume') ? byId('studio2dSheetEventVolume').value : ''
-            }, params.cols * params.rows);
+            eventSpec = normalizeAudioEvent(readAudioEventForm(), params.cols * params.rows);
             if (eventSpec.error === 'event_name') {
                 setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
                 return;
@@ -393,6 +414,10 @@
                     { error: err.message || String(err) }, true);
                 return;
             }
+            state.sheetSource = {
+                fileName: file.name || '', dataUrl: image.dataUrl,
+                width: image.width, height: image.height
+            };
             var finish = function (audioInfo) {
                 var audio = null;
                 if (audioFile && eventSpec) {
@@ -416,18 +441,37 @@
                 }
             };
             if (!audioFile) {
+                state.audioSource = null;
                 finish(null);
                 return;
             }
+            state.audioSource = null;
             readAudioFile(audioFile, function (audioErr, audioInfo) {
                 if (audioErr) {
                     setMessage('studio2d.sheet.error.audio', 'Не удалось прочитать звук: {error}',
                         { error: audioErr.message || String(audioErr) }, true);
                     return;
                 }
+                state.audioSource = {
+                    fileName: audioFile.name || '', dataUrl: audioInfo.dataUrl,
+                    duration: audioInfo.duration
+                };
                 finish(audioInfo);
             });
         });
+    }
+
+    function downloadBlob(blob, filename) {
+        var url = URL.createObjectURL(blob);
+        var anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = filename;
+        if (document.body && document.body.appendChild) document.body.appendChild(anchor);
+        anchor.click();
+        if (document.body && document.body.removeChild) document.body.removeChild(anchor);
+        window.setTimeout(function () {
+            try { URL.revokeObjectURL(url); } catch (e) { /* download URL не критичен */ }
+        }, 1000);
     }
 
     function downloadGenerated(kind) {
@@ -437,16 +481,190 @@
         var blob = isJson
             ? new Blob([generated.json], { type: 'application/json' })
             : new Blob([generated.bytes], { type: 'application/octet-stream' });
-        var url = URL.createObjectURL(blob);
-        var anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = generated.name + (isJson ? '.obone' : '.obonb');
-        if (document.body && document.body.appendChild) document.body.appendChild(anchor);
-        anchor.click();
-        if (document.body && document.body.removeChild) document.body.removeChild(anchor);
-        window.setTimeout(function () {
-            try { URL.revokeObjectURL(url); } catch (e) { /* download URL не критичен */ }
-        }, 1000);
+        downloadBlob(blob, generated.name + (isJson ? '.obone' : '.obonb'));
+    }
+
+    function parseProject(text) {
+        var data;
+        try { data = JSON.parse(String(text || '')); } catch (e) { return { error: 'json' }; }
+        if (!data || typeof data !== 'object' || data.format !== 'studio2d-project' || Number(data.version) !== 1) {
+            return { error: 'format' };
+        }
+        if (!data.sheet || typeof data.sheet.dataUrl !== 'string' || !data.sheet.dataUrl) {
+            return { error: 'format' };
+        }
+        if (!(Number(data.sheet.width) > 0) || !(Number(data.sheet.height) > 0)) {
+            return { error: 'format' };
+        }
+        if (data.audio && (typeof data.audio.dataUrl !== 'string' || !data.audio.dataUrl)) {
+            return { error: 'format' };
+        }
+        return { project: data };
+    }
+
+    function buildProjectSnapshot() {
+        if (!state.sheetSource) return { error: 'no_sheet' };
+        var params = normalizeSheetParams(readSheetForm());
+        if (params.error) return { error: params.error };
+        var snapshot = {
+            format: 'studio2d-project', version: 1, savedAt: new Date().toISOString(),
+            sheet: {
+                fileName: state.sheetSource.fileName || '',
+                dataUrl: state.sheetSource.dataUrl,
+                width: state.sheetSource.width, height: state.sheetSource.height,
+                cols: params.cols, rows: params.rows, fps: params.fps, name: params.name
+            },
+            audio: null,
+            generation: readGenerationForm()
+        };
+        if (state.audioSource) {
+            var eventSpec = normalizeAudioEvent(readAudioEventForm(), params.cols * params.rows);
+            if (eventSpec.error) return { error: eventSpec.error };
+            snapshot.audio = {
+                fileName: state.audioSource.fileName || '',
+                dataUrl: state.audioSource.dataUrl,
+                duration: state.audioSource.duration,
+                eventName: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+            };
+        }
+        return { project: snapshot };
+    }
+
+    function saveProject() {
+        var snapshot = buildProjectSnapshot();
+        if (snapshot.error === 'no_sheet') {
+            setMessage('studio2d.project.error.no_sheet',
+                'Сначала соберите .obonb из PNG-листа — проекту нужен лист.', null, true);
+            return;
+        }
+        if (snapshot.error === 'event_name') {
+            setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
+            return;
+        }
+        if (snapshot.error === 'event_frame') {
+            var maxFrame = Number(byId('studio2dSheetCols') && byId('studio2dSheetCols').value || 0) *
+                Number(byId('studio2dSheetRows') && byId('studio2dSheetRows').value || 0) - 1;
+            setMessage('studio2d.sheet.error.event_frame', 'Кадр события должен быть в пределах 0..{max}.',
+                { max: maxFrame }, true);
+            return;
+        }
+        if (snapshot.error) {
+            setSheetParamsError(snapshot.error);
+            return;
+        }
+        var project = snapshot.project;
+        var fileName = safeBaseName(project.sheet.name) + '.studio2d.json';
+        downloadBlob(new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' }), fileName);
+        setMessage('studio2d.project.saved', 'Проект сохранён: {name}', { name: fileName }, false);
+    }
+
+    function applyProject(project) {
+        if (!window.OpenBoneCore || typeof window.OpenBoneCore.createDocument !== 'function') {
+            setMessage('studio2d.sheet.error.core', 'OpenBone core не загрузился.', null, true);
+            return false;
+        }
+        var sheet = project.sheet;
+        var params = normalizeSheetParams({
+            cols: sheet.cols, rows: sheet.rows, fps: sheet.fps,
+            name: sheet.name || project.name || 'sprite'
+        });
+        if (params.error) {
+            setSheetParamsError(params.error);
+            return false;
+        }
+        var image = { dataUrl: sheet.dataUrl, width: Number(sheet.width), height: Number(sheet.height) };
+        var eventSpec = null;
+        var audioInfo = null;
+        if (project.audio && project.audio.dataUrl) {
+            eventSpec = normalizeAudioEvent({
+                name: project.audio.eventName, frame: project.audio.frame, volume: project.audio.volume
+            }, params.cols * params.rows);
+            if (eventSpec.error === 'event_name') {
+                setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
+                return false;
+            }
+            if (eventSpec.error === 'event_frame') {
+                setMessage('studio2d.sheet.error.event_frame', 'Кадр события должен быть в пределах 0..{max}.',
+                    { max: params.cols * params.rows - 1 }, true);
+                return false;
+            }
+            var duration = Number(project.audio.duration);
+            if (!Number.isFinite(duration) || duration <= 0) {
+                setMessage('studio2d.project.error.duration', 'В проекте неизвестна длительность звука.', null, true);
+                return false;
+            }
+            audioInfo = { dataUrl: project.audio.dataUrl, duration: duration };
+        }
+        var built;
+        try {
+            built = buildSheetDocument(window.OpenBoneCore, image, sheet.dataUrl, params,
+                audioInfo ? {
+                    dataUrl: audioInfo.dataUrl, duration: audioInfo.duration,
+                    name: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume
+                } : null);
+        } catch (e) {
+            setMessage('studio2d.project.error.build', 'Не удалось собрать документ из проекта: {error}',
+                { error: e && e.message ? e.message : String(e) }, true);
+            return false;
+        }
+        setInputValue('studio2dSheetCols', params.cols);
+        setInputValue('studio2dSheetRows', params.rows);
+        setInputValue('studio2dSheetFps', params.fps);
+        setInputValue('studio2dSheetName', params.name);
+        if (eventSpec) {
+            setInputValue('studio2dSheetEventName', eventSpec.name);
+            setInputValue('studio2dSheetEventFrame', eventSpec.frame);
+            setInputValue('studio2dSheetEventVolume', eventSpec.volume);
+        }
+        var gen = project.generation || {};
+        setInputValue('studio2dGenPrompt', gen.prompt);
+        setInputValue('studio2dGenNegative', gen.negative);
+        setInputValue('studio2dGenWidth', gen.width);
+        setInputValue('studio2dGenHeight', gen.height);
+        setInputValue('studio2dGenSteps', gen.steps);
+        setInputValue('studio2dGenCfg', gen.cfg);
+        setInputValue('studio2dGenSeed', gen.seed);
+        setInputValue('studio2dGenCount', gen.n);
+        setInputValue('studio2dGenModel', gen.model);
+        var sheetInput = byId('studio2dSheetFileInput');
+        if (sheetInput) sheetInput.value = '';
+        var audioInput = byId('studio2dSheetAudioInput');
+        if (audioInput) audioInput.value = '';
+        state.sheetSource = {
+            fileName: sheet.fileName || '', dataUrl: sheet.dataUrl,
+            width: image.width, height: image.height
+        };
+        state.audioSource = project.audio && project.audio.dataUrl ? {
+            fileName: project.audio.fileName || '', dataUrl: project.audio.dataUrl,
+            duration: audioInfo.duration
+        } : null;
+        setSheetFileName({ name: sheet.fileName || '' });
+        var generated = { bytes: built.bytes, json: built.json, name: params.name, frames: built.frames };
+        if (!openBytes(built.bytes, params.name + '.obonb', generated)) return false;
+        setMessage('studio2d.project.loaded', 'Проект загружен: {name}', { name: params.name }, false);
+        return true;
+    }
+
+    function readProjectFile(file) {
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+            var parsed = parseProject(reader.result);
+            if (parsed.error === 'json') {
+                setMessage('studio2d.project.error.json', 'Файл проекта не JSON.', null, true);
+                return;
+            }
+            if (parsed.error) {
+                setMessage('studio2d.project.error.format', 'Неверный формат проекта.', null, true);
+                return;
+            }
+            applyProject(parsed.project);
+        };
+        reader.onerror = function () {
+            setMessage('studio2d.project.error.read', 'Не удалось прочитать проект: {error}',
+                { error: reader.error && reader.error.message ? reader.error.message : 'read failed' }, true);
+        };
+        reader.readAsText(file);
     }
 
     function setGenMessage(key, fallback, vars, isError) {
@@ -476,8 +694,8 @@
         });
     }
 
-    function generateImage() {
-        var request = buildImageRequest({
+    function readGenerationForm() {
+        return {
             prompt: byId('studio2dGenPrompt') ? byId('studio2dGenPrompt').value : '',
             negative: byId('studio2dGenNegative') ? byId('studio2dGenNegative').value : '',
             width: byId('studio2dGenWidth') ? byId('studio2dGenWidth').value : '',
@@ -487,7 +705,11 @@
             seed: byId('studio2dGenSeed') ? byId('studio2dGenSeed').value : '',
             n: byId('studio2dGenCount') ? byId('studio2dGenCount').value : '',
             model: byId('studio2dGenModel') ? byId('studio2dGenModel').value : ''
-        });
+        };
+    }
+
+    function generateImage() {
+        var request = buildImageRequest(readGenerationForm());
         if (request.error === 'prompt') {
             setGenMessage('studio2d.gen.error.prompt', 'Введите промпт.', null, true);
             return;
@@ -678,6 +900,8 @@
         var buildBtn = byId('studio2dBuildBtn');
         var downloadBinBtn = byId('studio2dDownloadBinBtn');
         var downloadJsonBtn = byId('studio2dDownloadJsonBtn');
+        var saveProjectBtn = byId('studio2dSaveProjectBtn');
+        var projectInput = byId('studio2dProjectInput');
         var generateBtn = byId('studio2dGenerateBtn');
         var player = byId('studio2dPlayer');
         if (!player) return;
@@ -701,6 +925,13 @@
         if (buildBtn) buildBtn.addEventListener('click', buildSheet);
         if (downloadBinBtn) downloadBinBtn.addEventListener('click', function () { downloadGenerated('obonb'); });
         if (downloadJsonBtn) downloadJsonBtn.addEventListener('click', function () { downloadGenerated('obone'); });
+        if (saveProjectBtn) saveProjectBtn.addEventListener('click', saveProject);
+        if (projectInput) {
+            projectInput.addEventListener('change', function () {
+                var file = projectInput.files && projectInput.files[0];
+                if (file) readProjectFile(file);
+            });
+        }
         if (generateBtn) generateBtn.addEventListener('click', generateImage);
         if (playBtn) {
             playBtn.addEventListener('click', function () {
@@ -744,6 +975,9 @@
         normalizeSheetParams: normalizeSheetParams,
         normalizeAudioEvent: normalizeAudioEvent,
         buildImageRequest: buildImageRequest,
+        buildProjectSnapshot: buildProjectSnapshot,
+        parseProject: parseProject,
+        applyProject: applyProject,
         buildSheetDocument: buildSheetDocument,
         buildSheet: buildSheet,
         generateImage: generateImage,

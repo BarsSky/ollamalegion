@@ -4148,4 +4148,16 @@ window.I18N_RU = {
   "studio2d.gen.error.prompt": "Введите промпт.",
   "studio2d.gen.image_alt": "Сгенерированное изображение",
   "studio2d.side.generate": "Минимальная генерация базового изображения через штатный /v1/images/generations (промпт, размер, шаги, CFG, seed, количество, модель).",
+  "studio2d.side.project": "Проект студии: JSON с листом, звуком, параметрами и формой генерации (скачивание и загрузка в браузере).",
+  // R962: клиентский проект 2D-студии (JSON с data URL листа и звука).
+  "studio2d.project.save": "Сохранить проект",
+  "studio2d.project.open": "Открыть проект",
+  "studio2d.project.saved": "Проект сохранён: {name}",
+  "studio2d.project.loaded": "Проект загружен: {name}",
+  "studio2d.project.error.no_sheet": "Сначала соберите .obonb из PNG-листа — проекту нужен лист.",
+  "studio2d.project.error.json": "Файл проекта не JSON.",
+  "studio2d.project.error.format": "Неверный формат проекта.",
+  "studio2d.project.error.read": "Не удалось прочитать проект: {error}",
+  "studio2d.project.error.build": "Не удалось собрать документ из проекта: {error}",
+  "studio2d.project.error.duration": "В проекте неизвестна длительность звука.",
 };

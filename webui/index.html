@@ -2031,6 +2031,9 @@
                                 <button id="studio2dBuildBtn" type="button" class="btn btn-primary" data-i18n="studio2d.sheet.build">Собрать .obonb</button>
                                 <button id="studio2dDownloadBinBtn" type="button" class="btn btn-secondary" disabled data-i18n="studio2d.sheet.download_bin">Скачать .obonb</button>
                                 <button id="studio2dDownloadJsonBtn" type="button" class="btn btn-secondary" disabled data-i18n="studio2d.sheet.download_json">Скачать .obone</button>
+                                <button id="studio2dSaveProjectBtn" type="button" class="btn btn-secondary" data-i18n="studio2d.project.save">Сохранить проект</button>
+                                <label for="studio2dProjectInput" class="btn btn-secondary studio2d-file-label" data-i18n="studio2d.project.open">Открыть проект</label>
+                                <input id="studio2dProjectInput" type="file" accept=".json,application/json" hidden>
                             </div>
                         </div>
                     </div>
@@ -2127,6 +2130,7 @@
                                 <li data-i18n="studio2d.side.summary">Сводка документа и журнал событий анимации.</li>
                                 <li data-i18n="studio2d.side.build">Клиентская сборка .obonb/.obone из PNG-сетки с выбором колонок, строк и fps, предпросмотром и скачиванием.</li>
                                 <li data-i18n="studio2d.side.generate">Минимальная генерация базового изображения через штатный /v1/images/generations (промпт, размер, шаги, CFG, seed, количество, модель).</li>
+                                <li data-i18n="studio2d.side.project">Проект студии: JSON с листом, звуком, параметрами и формой генерации (скачивание и загрузка в браузере).</li>
                                 <li data-i18n="studio2d.side.scripts">Скрипты из OpenBone-документов не исполняются: вендоренный плеер собран без QuickJS.</li>
                             </ul>
                             <p class="form-hint" data-i18n="studio2d.side.next">Дальше: сервис studio2dworker, генерация через image-бэкенды, кадры и звук, экспорт. Imageworker не расширяется.</p>

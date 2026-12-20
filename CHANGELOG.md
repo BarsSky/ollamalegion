@@ -1,3 +1,11 @@
+## [Unreleased — R1023: i18n-бюджет studio2dworker, 2026-12-20]
+
+**СДЕЛАНО.**
+- Русские строки ошибок/флагов в новом Go-коде `internal/studio2d` и
+  `cmd/studio2dworker` переведены на английский, чтобы не раздувать
+  i18n-бюджет backend-логов: `python scripts/i18n-scan.py` снова **470/471**.
+- Тесты `internal/studio2d` остаются зелёными.
+
 ## [Unreleased — R1022: generic-пак экспорта 2D, 2026-12-20]
 
 **СДЕЛАНО.**

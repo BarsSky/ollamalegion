@@ -112,14 +112,14 @@ func NewExportFactory(store *Store, artifactsDir string) genapi.Factory {
 	return func(body map[string]any) (genapi.Spec, error) {
 		projectID := stringParam(body["projectId"])
 		if projectID == "" {
-			return genapi.Spec{}, fmt.Errorf("projectId обязателен")
+			return genapi.Spec{}, fmt.Errorf("projectId is required")
 		}
 		format := stringParam(body["format"])
 		if format == "" {
 			format = "spritesheet"
 		}
 		if format != "spritesheet" {
-			return genapi.Spec{}, fmt.Errorf("неизвестный format %q (доступно: spritesheet)", format)
+			return genapi.Spec{}, fmt.Errorf("unknown format %q (available: spritesheet)", format)
 		}
 		engine := stringParam(body["engine"])
 		if engine == "" {
@@ -127,10 +127,10 @@ func NewExportFactory(store *Store, artifactsDir string) genapi.Factory {
 		}
 		engine = strings.ToLower(engine)
 		if !exportEngines[engine] {
-			return genapi.Spec{}, fmt.Errorf("неизвестный engine %q (доступно: generic, godot, unity, flutter)", engine)
+			return genapi.Spec{}, fmt.Errorf("unknown engine %q (available: generic, godot, unity, flutter)", engine)
 		}
 		if _, err := store.Get(projectID); err != nil {
-			return genapi.Spec{}, fmt.Errorf("проект %q не найден", projectID)
+			return genapi.Spec{}, fmt.Errorf("project %q not found", projectID)
 		}
 		return genapi.Spec{
 			Kind: "studio2d-export",
@@ -143,13 +143,13 @@ func NewExportFactory(store *Store, artifactsDir string) genapi.Factory {
 					if err != nil {
 						return nil, err
 					}
-					p.Set(20, "сборка спрайт-пака")
+					p.Set(20, "building sprite pack")
 					dir := filepath.Join(artifactsDir, p.ID())
 					packPath, packSize, err := BuildExportPack(rec.Project, rec.ID, engine, dir)
 					if err != nil {
 						return nil, err
 					}
-					p.Set(90, "пакет готов")
+					p.Set(90, "pack ready")
 					return []genjob.Artifact{{
 						Name: "studio2d-export.zip", Format: "zip", Size: packSize, Path: packPath,
 					}}, nil
@@ -181,32 +181,32 @@ func BuildExportPack(project []byte, projectID, engine, outDir string) (string, 
 		engine = "generic"
 	}
 	if !exportEngines[engine] {
-		return "", 0, fmt.Errorf("неизвестный engine %q", engine)
+		return "", 0, fmt.Errorf("unknown engine %q", engine)
 	}
 	var p exportProject
 	if err := json.Unmarshal(project, &p); err != nil {
-		return "", 0, fmt.Errorf("некорректный проект: %w", err)
+		return "", 0, fmt.Errorf("invalid project: %w", err)
 	}
 	if p.Format != ProjectFormat || p.Version != ProjectVersion {
-		return "", 0, fmt.Errorf("некорректный формат проекта")
+		return "", 0, fmt.Errorf("invalid project format")
 	}
 	if strings.TrimSpace(p.Sheet.DataURL) == "" || p.Sheet.Width <= 0 || p.Sheet.Height <= 0 {
-		return "", 0, fmt.Errorf("в проекте нет листа")
+		return "", 0, fmt.Errorf("project has no sheet")
 	}
 	sheetBytes, sheetExt, err := decodeDataURL(p.Sheet.DataURL)
 	if err != nil {
-		return "", 0, fmt.Errorf("лист: %w", err)
+		return "", 0, fmt.Errorf("sheet: %w", err)
 	}
 	frames := exportFrames(p)
 	if len(frames) == 0 {
-		return "", 0, fmt.Errorf("в проекте нет кадров")
+		return "", 0, fmt.Errorf("project has no frames")
 	}
 	manifest := exportManifest{
 		Format: "studio2d-export", Version: 1, Engine: engine, ProjectID: projectID,
 		Animation: p.Sheet.Animation, FPS: p.Sheet.FPS, Mode: p.Sheet.Mode,
 		Sheet:  exportSheetMeta{Width: p.Sheet.Width, Height: p.Sheet.Height, Format: sheetExt},
 		Frames: frames,
-		Notes:  "Универсальный спрайт-пак studio2d; .obone/.obonb остаётся мастер-файлом.",
+		Notes:  "Universal studio2d sprite pack; .obone/.obonb remains the master file.",
 	}
 	type exportFile struct {
 		name string
@@ -441,16 +441,16 @@ func exportFrames(p exportProject) []exportFrame {
 func decodeDataURL(s string) ([]byte, string, error) {
 	s = strings.TrimSpace(s)
 	if !strings.HasPrefix(s, "data:") {
-		return nil, "", fmt.Errorf("ожидался data URL")
+		return nil, "", fmt.Errorf("expected data URL")
 	}
 	comma := strings.IndexByte(s, ',')
 	if comma < 0 {
-		return nil, "", fmt.Errorf("data URL без запятой")
+		return nil, "", fmt.Errorf("data URL has no comma")
 	}
 	header := s[len("data:"):comma]
 	payload := s[comma+1:]
 	if !strings.Contains(header, ";base64") {
-		return nil, "", fmt.Errorf("поддерживается только base64 data URL")
+		return nil, "", fmt.Errorf("only base64 data URL is supported")
 	}
 	data, err := base64.StdEncoding.DecodeString(payload)
 	if err != nil {

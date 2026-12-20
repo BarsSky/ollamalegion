@@ -26,12 +26,12 @@ import (
 
 func main() {
 	port := flag.Int("port", workersrv.EnvInt("STUDIO2D_PORT", 18110), "HTTP API port (default 18110)")
-	dataDir := flag.String("data-dir", workersrv.EnvStr("STUDIO2D_DATA_DIR", "./data/studio2d"), "Каталог проектов и артефактов")
-	maxProjectMB := flag.Int("max-project-mb", workersrv.EnvInt("STUDIO2D_MAX_PROJECT_MB", 64), "Лимит одного проекта, МиБ")
-	maxProjects := flag.Int("max-projects", workersrv.EnvInt("STUDIO2D_MAX_PROJECTS", studio2d.DefaultMaxProjects), "Максимум проектов")
-	maxActive := flag.Int("max-active", workersrv.EnvInt("STUDIO2D_MAX_JOBS", 4), "Максимум активных экспортных заданий")
-	healthCheck := flag.Bool("healthcheck", false, "One-shot проверка /health и выход")
-	verbose := flag.Bool("verbose", false, "Подробный лог")
+	dataDir := flag.String("data-dir", workersrv.EnvStr("STUDIO2D_DATA_DIR", "./data/studio2d"), "Data directory for projects and artifacts")
+	maxProjectMB := flag.Int("max-project-mb", workersrv.EnvInt("STUDIO2D_MAX_PROJECT_MB", 64), "Maximum project size, MiB")
+	maxProjects := flag.Int("max-projects", workersrv.EnvInt("STUDIO2D_MAX_PROJECTS", studio2d.DefaultMaxProjects), "Maximum number of projects")
+	maxActive := flag.Int("max-active", workersrv.EnvInt("STUDIO2D_MAX_JOBS", 4), "Maximum active export jobs")
+	healthCheck := flag.Bool("healthcheck", false, "One-shot /health check and exit")
+	verbose := flag.Bool("verbose", false, "Verbose logging")
 	flag.Parse()
 
 	if *healthCheck {
@@ -42,7 +42,7 @@ func main() {
 
 	token := workersrv.EnvStr("STUDIO2D_API_TOKEN", "")
 	if token == "" {
-		fmt.Fprintln(os.Stderr, "WARN: STUDIO2D_API_TOKEN пуст — API без авторизации (только loopback/dev)")
+		fmt.Fprintln(os.Stderr, "WARN: STUDIO2D_API_TOKEN is empty — API without auth (loopback/dev only)")
 	}
 
 	store, err := studio2d.NewStore(*dataDir, studio2d.Options{
@@ -50,13 +50,13 @@ func main() {
 		MaxProjects:     *maxProjects,
 	})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "FATAL: хранилище studio2d не открыто: %v\n", err)
+		fmt.Fprintf(os.Stderr, "FATAL: studio2d store not opened: %v\n", err)
 		os.Exit(1)
 	}
 
 	jobStore := genjob.NewStore(*maxActive)
 	if err := jobStore.AttachPersistence(filepath.Join(*dataDir, "jobs.json")); err != nil {
-		fmt.Fprintf(os.Stderr, "WARN: история заданий studio2d не загружена: %v\n", err)
+		fmt.Fprintf(os.Stderr, "WARN: studio2d job history not loaded: %v\n", err)
 	}
 	projectsHandler := studio2d.NewHandler(store, token)
 	jobHandler := genapi.NewHandler(genapi.Config{

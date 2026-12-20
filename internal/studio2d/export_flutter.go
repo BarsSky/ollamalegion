@@ -133,7 +133,7 @@ func atlasMeta(manifest exportManifest, animation string, frameCount int) tpMeta
 
 func texturePackerHash(manifest exportManifest) ([]byte, error) {
 	if len(manifest.Frames) == 0 {
-		return nil, fmt.Errorf("нет кадров для TexturePacker JSON")
+		return nil, fmt.Errorf("no frames for TexturePacker JSON")
 	}
 	framesMap, names := atlasFrameData(manifest)
 	animation := atlasAnimation(manifest)
@@ -149,7 +149,7 @@ func texturePackerHash(manifest exportManifest) ([]byte, error) {
 // этот формат читают Phaser, Pixi и другие загрузчики.
 func texturePackerArray(manifest exportManifest) ([]byte, error) {
 	if len(manifest.Frames) == 0 {
-		return nil, fmt.Errorf("нет кадров для TexturePacker JSON")
+		return nil, fmt.Errorf("no frames for TexturePacker JSON")
 	}
 	framesMap, names := atlasFrameData(manifest)
 	animation := atlasAnimation(manifest)

@@ -82,6 +82,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/studio2d/projects", projectsHandler)
 	mux.Handle("/api/v1/studio2d/projects/", projectsHandler)
+	mux.Handle("/api/v1/studio2d/health", projectsHandler)
 	mux.Handle("/", jobHandler)
 
 	srv := &http.Server{

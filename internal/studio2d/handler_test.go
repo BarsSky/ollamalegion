@@ -44,6 +44,13 @@ func TestHandlerProjectsAndAuth(t *testing.T) {
 	}
 	resp.Body.Close()
 
+	// R1046: WebUI проверяет доступность модуля через same-origin nginx-прокси.
+	resp = doStudio2D(t, http.MethodGet, srv.URL+"/api/v1/studio2d/health", "", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/api/v1/studio2d/health=%d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
 	resp = doStudio2D(t, http.MethodGet, srv.URL+"/api/v1/studio2d/projects", "", nil)
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("unauthorized=%d", resp.StatusCode)

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * TASTE SKILL / layout.css
  *   - DESIGN_VARIANCE = 5: structured dashboard, sidebar+main
  *   - Single-line nav cap 80px desktop (per taste 4.7)
@@ -131,6 +131,58 @@
     overflow-y: auto;
     overflow-x: hidden;
 }
+
+/* R1046: семантические группы сайдбара (§9 плана 2D-студии). Заголовки групп
+   не являются .nav-item, чтобы их не задевали page-фильтры и активные ссылки. */
+.nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.nav-group[hidden] { display: none; }
+.nav-group + .nav-group {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+}
+.nav-group-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    width: 100%;
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    transition: var(--transition-base);
+}
+.nav-group-toggle:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+.nav-group-title { flex: 1; min-width: 0; }
+.nav-group-chevron {
+    font-size: var(--font-size-xs);
+    opacity: 0.7;
+    transition: transform var(--transition-fast);
+}
+.nav-group-items {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.nav-group.collapsed .nav-group-items { display: none; }
+.nav-group.collapsed .nav-group-chevron { transform: rotate(-90deg); }
 
 .nav-item {
     display: flex;

@@ -779,6 +779,7 @@
         if (page) page.style.display = visible ? '' : 'none';
 
         if (!visible) leavePageIfActive(nav);
+        if (window.NavGroups && typeof window.NavGroups.sync === 'function') window.NavGroups.sync();
         return visible;
     }
 

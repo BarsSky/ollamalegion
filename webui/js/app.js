@@ -410,7 +410,7 @@ const ui = (function () {
         // R903: unimate добавлен, иначе прямая ссылка #unimate/?page=unimate
         // (и F5 на странице «Анимация») молча возвращала бы на дашборд.
         // R957: studio2d — SPA-страница 2D-студии; прямой ?page=studio2d / F5.
-        var known = ['dashboard', 'monitor', 'health', 'backends', 'models', 'sessions', 'queue', 'gguf', 'image', 'media', 'training', 'unimate', 'studio2d', 'virtual-models', 'agents', 'logs', 'diagnostics', 'reference', 'settings'];
+        var known = ['dashboard', 'monitor', 'health', 'backends', 'models', 'sessions', 'queue', 'gguf', 'image', 'media', 'training', 'reexport', 'unimate', 'studio2d', 'virtual-models', 'agents', 'logs', 'diagnostics', 'reference', 'settings'];
         var candidate = '';
         try {
             // ?page= приоритетнее хэша: так адрес, записанный switchPage
@@ -481,7 +481,9 @@ const ui = (function () {
             // R903: fallback заголовка страницы «Анимация» (ключ header.unimate).
             unimate: 'Animation',
             // R957: fallback заголовка страницы «2D-студия» (ключ header.studio2d).
-            studio2d: '2D Studio'
+            studio2d: '2D Studio',
+            // R1046: страница-обёртка «Ре-экспорт GGUF» (ключ header.reexport).
+            reexport: 'GGUF re-export'
         };
         return titles[page] || 'Dashboard';
     }

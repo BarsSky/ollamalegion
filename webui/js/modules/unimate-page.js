@@ -319,6 +319,7 @@
         var p = page();
         if (p) p.style.display = visible ? '' : 'none';
         state.visible = !!visible;
+        if (window.NavGroups && typeof window.NavGroups.sync === 'function') window.NavGroups.sync();
     }
 
     function leaveToDashboard() {

@@ -610,6 +610,7 @@
             if (!agentsNav) return;
             agentsNav.style.display = '';
             agentsNav.title = '';
+            if (window.NavGroups && typeof window.NavGroups.sync === 'function') window.NavGroups.sync();
         },
 
         /**
@@ -636,6 +637,7 @@
             // стояло `window.ui.currentPage === 'gguf'` — свойства не существует,
             // условие было ложным ВСЕГДА, и оператор оставался на скрытой странице.
             if (!show) leaveHiddenPage('gguf');
+            if (window.NavGroups && typeof window.NavGroups.sync === 'function') window.NavGroups.sync();
         },
 
         /**
@@ -650,6 +652,7 @@
             nav.style.display = show ? '' : 'none';
             // R680: тот же контракт страницы, что и в toggleGgufTab выше.
             if (!show) leaveHiddenPage('image');
+            if (window.NavGroups && typeof window.NavGroups.sync === 'function') window.NavGroups.sync();
         },
 
         /**

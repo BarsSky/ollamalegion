@@ -89,6 +89,57 @@
         return headers;
     }
 
+    // R1046: страница и пункт меню существуют только при живом studio2dworker.
+    // Health-проба идёт через same-origin nginx-прокси; 424/502/504 и сетевые
+    // ошибки считаются отсутствием модуля. Начальное состояние — скрыто.
+    function studioNav() {
+        return (typeof document !== 'undefined' && document.querySelector)
+            ? document.querySelector('.nav-item[data-page="studio2d"]')
+            : null;
+    }
+
+    function setStudioVisible(visible) {
+        var n = studioNav();
+        if (n) n.style.display = visible ? '' : 'none';
+        var p = byId('studio2d-page');
+        if (p) p.style.display = visible ? '' : 'none';
+        if (window.NavGroups && typeof window.NavGroups.sync === 'function') {
+            window.NavGroups.sync();
+        }
+    }
+
+    function studioPageActive() {
+        var p = byId('studio2d-page');
+        if (p && p.classList && p.classList.contains('active')) return true;
+        return !!(window.location && window.location.hash === '#studio2d');
+    }
+
+    function leaveStudioPage() {
+        if (!studioPageActive()) return;
+        if (window.App && window.App.ui && typeof window.App.ui.switchPage === 'function') {
+            window.App.ui.switchPage('dashboard');
+        } else if (window.location) {
+            window.location.hash = '#dashboard';
+        }
+    }
+
+    function gate() {
+        return fetch(apiBase() + '/api/v1/studio2d/health', {
+            credentials: 'same-origin',
+            headers: authHeaders(),
+            cache: 'no-store'
+        }).then(function (resp) {
+            var up = !!resp && resp.ok;
+            setStudioVisible(up);
+            if (!up) leaveStudioPage();
+            return up;
+        }).catch(function () {
+            setStudioVisible(false);
+            leaveStudioPage();
+            return false;
+        });
+    }
+
     function clampInt(value, min, max, fallback) {
         var n = parseInt(value, 10);
         if (isNaN(n)) return fallback;
@@ -1823,6 +1874,13 @@
             var message = detail && detail.message ? detail.message : 'OpenBone player error';
             setMessage('studio2d.error.player_runtime', 'Ошибка OpenBone-плеера: {error}', { error: message }, true);
         });
+
+        gate();
+        if (window.setInterval) window.setInterval(gate, 15000);
+        if (window.addEventListener) {
+            window.addEventListener('hashchange', gate);
+            window.addEventListener('popstate', gate);
+        }
     }
 
     if (document.readyState === 'loading') {
@@ -1858,6 +1916,8 @@
         renderServerJobs: renderServerJobs,
         exportProjectOnServer: exportProjectOnServer,
         loadGenModelOptions: loadGenModelOptions,
-        generationEndpoint: generationEndpoint
+        generationEndpoint: generationEndpoint,
+        gate: gate,
+        setStudioVisible: setStudioVisible
     };
 })();

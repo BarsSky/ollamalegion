@@ -89,110 +89,133 @@
                 <span class="engine-icon"><i class="fas fa-plug fa-fw" aria-hidden="true"></i></span>
                 <span class="engine-label" id="backendEngineLabel" data-i18n="dashboard.engine_auto">Автоопределение...</span>
             </div>
+            <!-- R1046: меню сгруппировано по смыслу (§9 плана 2D-студии).
+                 Заголовки групп — не .nav-item; видимостью групп и запоминанием
+                 свёрнутости управляет js/modules/nav-groups.js. -->
             <nav class="nav">
-                <a href="#dashboard" class="nav-item active" data-page="dashboard">
-                    <span class="nav-icon-wrap"><i class="fas fa-gauge-high fa-fw"></i></span> <span data-i18n="nav.dashboard">Дашборд</span>
-                </a>
-                <a href="#monitor" class="nav-item" data-page="monitor">
-                    <span class="nav-icon-wrap"><i class="fas fa-chart-line fa-fw"></i></span> <span data-i18n="nav.monitor">Монитор</span>
-                </a>
-                <a href="#backends" class="nav-item" data-page="backends">
-                    <span class="nav-icon-wrap"><i class="fas fa-server fa-fw"></i></span> <span data-i18n="nav.backends">Бэкенды</span>
-                </a>
-                <a href="#models" class="nav-item" data-page="models">
-                    <span class="nav-icon-wrap"><i class="fas fa-brain fa-fw"></i></span> <span data-i18n="nav.models">Модели</span>
-                </a>
-                <a href="#sessions" class="nav-item" data-page="sessions">
-                    <span class="nav-icon-wrap"><i class="fas fa-list-check fa-fw"></i></span> <span data-i18n="nav.sessions">Сессии</span>
-                </a>
-                <a href="#queue" class="nav-item" data-page="queue">
-                    <span class="nav-icon-wrap"><i class="fas fa-layer-group fa-fw"></i></span> <span data-i18n="nav.queue">Очередь</span>
-                </a>
-                <a href="#gguf" class="nav-item" data-page="gguf">
-                    <span class="nav-icon-wrap"><i class="fas fa-cube fa-fw"></i></span> <span data-i18n="nav.gguf">GGUF</span>
-                </a>
-                <!-- R-Image Phase 5 (2026-10-02): страница генерации изображений.
-                     Вкладка НЕ скрывается фильтром текстового движка (ollama/llama.cpp):
-                     image_cpp - ортогональный класс бэкендов, он сосуществует с текстовым
-                     (см. internal/config/backend_type_validation.go). -->
-                <a href="#image" class="nav-item" data-page="image">
-                    <span class="nav-icon-wrap"><i class="fas fa-image fa-fw"></i></span> <span data-i18n="nav.image_models">Image-модели</span>
-                </a>
-                <!-- R-Media (2026-11-25): медиа-генерация (музыка/3D).
-                     Тексты страницы намеренно без data-i18n в первом срезе:
-                     i18n-строжат требует пары ключей ru+en в двух файлах, а
-                     module media-page.js скрывает вкладку, пока нет media_gen. -->
-                <a href="#media" class="nav-item" data-page="media">
-                    <span class="nav-icon-wrap"><i class="fas fa-music fa-fw"></i></span> <span data-i18n="nav.media">Медиа</span>
-                </a>
-                <!-- R802 (2026-11-29): обучение (тренажёр). Раньше прогон можно было
-                     запустить только скриптом из PowerShell: у воркера давно есть
-                     capabilities/jobs с прогрессом, но в WebUI формы не было.
-                     Видимость переключает training-page.js: пункт меню и страница
-                     появляются, только когда балансер видит тренажёр
-                     (/api/v1/train/capabilities отвечает 200). -->
-                <a href="#training" class="nav-item" data-page="training">
-                    <span class="nav-icon-wrap"><i class="fas fa-graduation-cap fa-fw"></i></span> <span data-i18n="nav.training">Обучение</span>
-                </a>
-                <!-- R903 (2026-12-16): генерация 3D-анимаций (unimateworker + UniMate).
-                     Видимость переключает unimate-page.js: пункт меню и страница
-                     появляются, только когда балансер видит бэкенд типа unimate. -->
-                <a href="#unimate" class="nav-item" data-page="unimate">
-                    <span class="nav-icon-wrap"><i class="fas fa-film fa-fw"></i></span> <span data-i18n="nav.unimate">Анимация</span>
-                </a>
-                <!-- R957 (2026-12-20): прототип 2D-студии. Пока видим всегда:
-                     гейта по сервису studio2dworker ещё нет; в плеере открываются
-                     готовые .obonb/.obone, генерация подключается отдельным этапом. -->
-                <a href="#studio2d" class="nav-item" data-page="studio2d">
-                    <span class="nav-icon-wrap"><i class="fas fa-shapes fa-fw"></i></span> <span data-i18n="nav.studio2d">2D-студия</span>
-                </a>
-                <!-- R595 (2026-11-19): страница стала обычной SPA-страницей. Было
-                     href="virtual-models.html" target="_blank": отдельный файл со
-                     своей авторизацией (без CSRF) и своими текстами без i18n. -->
-                <a href="#virtual-models" class="nav-item" data-page="virtual-models">
-                    <span class="nav-icon-wrap"><i class="fas fa-share-nodes fa-fw"></i></span> <span data-i18n="nav.virtual_models">Виртуальные модели</span>
-                </a>
-                <a href="#agents" class="nav-item" data-page="agents">
-                    <span class="nav-icon-wrap"><i class="fas fa-robot fa-fw"></i></span> <span data-i18n="nav.agents">Агенты</span>
-                </a>
-                <a href="#logs" class="nav-item" data-page="logs">
-                    <span class="nav-icon-wrap"><i class="fas fa-file-lines fa-fw"></i></span> <span data-i18n="nav.logs">Логи</span>
-                </a>
-                <!-- R513 (2026-11-19): здесь БЫЛ второй пункт «Диагностика» —
-                     ровно такой же, как ярлык в подвале сайдбара (ниже,
-                     `.sidebar-diag-link`, добавлен R481). Оператор видел в меню
-                     ДВА одинаковых пункта. Оставляем ярлык в подвале: он вне
-                     прокручиваемого списка, поэтому виден всегда — именно это и
-                     было причиной появления R481 (на невысоком экране пункт
-                     списка уезжал за границу `nav`). -->
-                <!-- R690 (2026-11-22): «Состояние» — ТА ЖЕ ИНТЕГРАЦИЯ, ЧТО У
-                     «МОНИТОРА». Было href="health.html" target="_blank"
-                     rel="noopener": клик открывал НОВУЮ ВКЛАДКУ, панель не
-                     переключалась, а страница жила своей темой и своим языком
-                     (жалоба заказчика дословно: «сейчас она открывается в новом
-                     окне, а лучше бы как монитор интегрирована»).
-                     Теперь это обычный SPA-переход (#health), а сам файл
-                     health.html остался: панель ходит в него через iframe, прямой
-                     URL /health.html и панель балансера (/health) работают как
-                     раньше (решение владельца из internal/api/panel_static_routes_r134_test.go). -->
-                <a href="#health" class="nav-item" data-page="health">
-                    <span class="nav-icon-wrap"><i class="fas fa-heartbeat fa-fw"></i></span> <span data-i18n="nav.health">Состояние</span>
-                </a>
-                <a href="#tests" class="nav-item" data-page="tests">
-                    <span class="nav-icon-wrap"><i class="fas fa-flask fa-fw"></i></span> <span data-i18n="nav.tests">Тесты</span>
-                </a>
-                <!-- R493 (2026-11-17): страница «Справка и шаблоны» — записи-справка
-                     с обоснованием и шаблоны параметров, применяемые на конкретный
-                     бэкенд. Своей кнопки «Обновить» НЕ имеет: единственная кнопка
-                     обновления приложения — #refreshBtn в шапке, а источники этой
-                     страницы зарегистрированы провайдером 'reference'
-                     (js/modules/reference-page.js). -->
-                <a href="#reference" class="nav-item" data-page="reference">
-                    <span class="nav-icon-wrap"><i class="fas fa-book-open fa-fw"></i></span> <span data-i18n="nav.reference">Справка и шаблоны</span>
-                </a>
-                <a href="#settings" class="nav-item" data-page="settings">
-                    <span class="nav-icon-wrap"><i class="fas fa-gear fa-fw"></i></span> <span data-i18n="nav.settings">Настройки</span>
-                </a>
+                <div class="nav-group" data-nav-group="overview">
+                    <button type="button" class="nav-group-toggle" data-nav-group-toggle="overview" aria-expanded="true" aria-controls="navGroupOverviewItems">
+                        <span class="nav-group-title" data-i18n="nav.group_overview">Обзор</span>
+                        <i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-group-items" id="navGroupOverviewItems">
+                        <a href="#dashboard" class="nav-item active" data-page="dashboard">
+                            <span class="nav-icon-wrap"><i class="fas fa-gauge-high fa-fw"></i></span> <span data-i18n="nav.dashboard">Дашборд</span>
+                        </a>
+                        <a href="#monitor" class="nav-item" data-page="monitor">
+                            <span class="nav-icon-wrap"><i class="fas fa-chart-line fa-fw"></i></span> <span data-i18n="nav.monitor">Монитор</span>
+                        </a>
+                        <a href="#sessions" class="nav-item" data-page="sessions">
+                            <span class="nav-icon-wrap"><i class="fas fa-list-check fa-fw"></i></span> <span data-i18n="nav.sessions">Сессии</span>
+                        </a>
+                        <a href="#queue" class="nav-item" data-page="queue">
+                            <span class="nav-icon-wrap"><i class="fas fa-layer-group fa-fw"></i></span> <span data-i18n="nav.queue">Очередь</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="nav-group" data-nav-group="media">
+                    <button type="button" class="nav-group-toggle" data-nav-group-toggle="media" aria-expanded="true" aria-controls="navGroupMediaItems">
+                        <span class="nav-group-title" data-i18n="nav.group_media">Медиа</span>
+                        <i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-group-items" id="navGroupMediaItems">
+                        <!-- R1046: 2D-студия видна только при живом studio2dworker;
+                             стартовое скрытие убирает мигание пункта до health-пробы. -->
+                        <a href="#studio2d" class="nav-item" data-page="studio2d" style="display:none">
+                            <span class="nav-icon-wrap"><i class="fas fa-shapes fa-fw"></i></span> <span data-i18n="nav.studio2d">2D-студия</span>
+                        </a>
+                        <!-- R-Image Phase 5 (2026-10-02): страница генерации изображений.
+                             Вкладка НЕ скрывается фильтром текстового движка (ollama/llama.cpp):
+                             image_cpp - ортогональный класс бэкендов, он сосуществует с текстовым. -->
+                        <a href="#image" class="nav-item" data-page="image">
+                            <span class="nav-icon-wrap"><i class="fas fa-image fa-fw"></i></span> <span data-i18n="nav.image_models">Изображения</span>
+                        </a>
+                        <!-- R903 (2026-12-16): генерация 3D-анимаций (unimateworker + UniMate).
+                             Видимость переключает unimate-page.js. -->
+                        <a href="#unimate" class="nav-item" data-page="unimate">
+                            <span class="nav-icon-wrap"><i class="fas fa-film fa-fw"></i></span> <span data-i18n="nav.unimate">Анимация 3D</span>
+                        </a>
+                        <!-- R-Media (2026-11-25): музыка и 3D; видимость переключает media-page.js. -->
+                        <a href="#media" class="nav-item" data-page="media">
+                            <span class="nav-icon-wrap"><i class="fas fa-music fa-fw"></i></span> <span data-i18n="nav.media">Музыка и 3D</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="nav-group" data-nav-group="models">
+                    <button type="button" class="nav-group-toggle" data-nav-group-toggle="models" aria-expanded="true" aria-controls="navGroupModelsItems">
+                        <span class="nav-group-title" data-i18n="nav.group_models">Модели</span>
+                        <i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-group-items" id="navGroupModelsItems">
+                        <a href="#models" class="nav-item" data-page="models">
+                            <span class="nav-icon-wrap"><i class="fas fa-brain fa-fw"></i></span> <span data-i18n="nav.models">Модели</span>
+                        </a>
+                        <a href="#gguf" class="nav-item" data-page="gguf">
+                            <span class="nav-icon-wrap"><i class="fas fa-cube fa-fw"></i></span> <span data-i18n="nav.gguf">GGUF</span>
+                        </a>
+                        <a href="#virtual-models" class="nav-item" data-page="virtual-models">
+                            <span class="nav-icon-wrap"><i class="fas fa-share-nodes fa-fw"></i></span> <span data-i18n="nav.virtual_models">Виртуальные модели</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="nav-group" data-nav-group="workers">
+                    <button type="button" class="nav-group-toggle" data-nav-group-toggle="workers" aria-expanded="true" aria-controls="navGroupWorkersItems">
+                        <span class="nav-group-title" data-i18n="nav.group_workers">Воркеры</span>
+                        <i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-group-items" id="navGroupWorkersItems">
+                        <a href="#backends" class="nav-item" data-page="backends">
+                            <span class="nav-icon-wrap"><i class="fas fa-server fa-fw"></i></span> <span data-i18n="nav.backends">Бэкенды</span>
+                        </a>
+                        <a href="#agents" class="nav-item" data-page="agents">
+                            <span class="nav-icon-wrap"><i class="fas fa-robot fa-fw"></i></span> <span data-i18n="nav.agents">Агенты</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="nav-group" data-nav-group="training">
+                    <button type="button" class="nav-group-toggle" data-nav-group-toggle="training" aria-expanded="true" aria-controls="navGroupTrainingItems">
+                        <span class="nav-group-title" data-i18n="nav.group_training">Обучение и экспорт</span>
+                        <i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-group-items" id="navGroupTrainingItems">
+                        <a href="#training" class="nav-item" data-page="training">
+                            <span class="nav-icon-wrap"><i class="fas fa-graduation-cap fa-fw"></i></span> <span data-i18n="nav.training">Обучение</span>
+                        </a>
+                        <!-- R1046: страница-обёртка над опциональным модулем
+                             gguf-reexport; скрыта, пока сервис не отвечает. -->
+                        <a href="#reexport" class="nav-item" data-page="reexport" style="display:none">
+                            <span class="nav-icon-wrap"><i class="fas fa-recycle fa-fw"></i></span> <span data-i18n="nav.reexport">Ре-экспорт GGUF</span>
+                        </a>
+                    </div>
+                </div>
+
+                <div class="nav-group" data-nav-group="system">
+                    <button type="button" class="nav-group-toggle" data-nav-group-toggle="system" aria-expanded="true" aria-controls="navGroupSystemItems">
+                        <span class="nav-group-title" data-i18n="nav.group_system">Система</span>
+                        <i class="fas fa-chevron-down nav-group-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="nav-group-items" id="navGroupSystemItems">
+                        <a href="#logs" class="nav-item" data-page="logs">
+                            <span class="nav-icon-wrap"><i class="fas fa-file-lines fa-fw"></i></span> <span data-i18n="nav.logs">Логи</span>
+                        </a>
+                        <a href="#health" class="nav-item" data-page="health">
+                            <span class="nav-icon-wrap"><i class="fas fa-heartbeat fa-fw"></i></span> <span data-i18n="nav.health">Состояние</span>
+                        </a>
+                        <a href="#tests" class="nav-item" data-page="tests">
+                            <span class="nav-icon-wrap"><i class="fas fa-flask fa-fw"></i></span> <span data-i18n="nav.tests">Тесты</span>
+                        </a>
+                        <a href="#reference" class="nav-item" data-page="reference">
+                            <span class="nav-icon-wrap"><i class="fas fa-book-open fa-fw"></i></span> <span data-i18n="nav.reference">Справка и шаблоны</span>
+                        </a>
+                        <a href="#settings" class="nav-item" data-page="settings">
+                            <span class="nav-icon-wrap"><i class="fas fa-gear fa-fw"></i></span> <span data-i18n="nav.settings">Настройки</span>
+                        </a>
+                    </div>
+                </div>
             </nav>
             <div class="sidebar-footer">
                 <!-- R481: ярлык «Диагностика» в подвале — он виден всегда, без
@@ -1988,7 +2011,8 @@
                  готового OpenBone-документа и локальный предпросмотр; все данные
                  файла остаются в браузере. Сервис studio2dworker и генерация —
                  следующий этап. -->
-            <div class="page" id="studio2d-page">
+            <!-- R1046: скрыта до health-пробы; показывает только живой studio2dworker. -->
+            <div class="page" id="studio2d-page" style="display:none">
                 <div class="studio2d-layout">
                     <div class="card studio2d-sheet-card">
                         <div class="card-header">
@@ -2230,6 +2254,12 @@
                         </div>
                     </aside>
                 </div>
+            </div>
+            <!-- R1046: отдельная страница-обёртка над существующим блоком
+                 «Ре-экспорт GGUF». Вкладка внутри GGUF остаётся; видимость
+                 страницы и пункта меню определяет доступность сервиса. -->
+            <div class="page" id="reexport-page" style="display:none">
+                <div id="ggufReexportPageHost"></div>
             </div>
             <!-- R802 (2026-11-29): страница «Обучение» (тренажёр).
                  Тексты без data-i18n — как у медиа-страницы: i18n-строжат требует
@@ -3972,6 +4002,7 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <!-- R908: общий рендер оценки потенциала. Грузится до renderers*.js и
          app.js: бейдж рисуют дашборд, страница «Бэкенды» и Monitor. -->
     <script defer src="js/modules/backend-potential.js?v=R908"></script>
+    <script defer src="js/modules/nav-groups.js?v=R1046"></script>
     <script defer src="js/modules/nav-burger.js?v=R425"></script>
     <!-- 2026-10-03: «Подключение клиентов» рядом с бэкендом (ключ + эндпоинты).
          Загружается ДО renderers.js: его renderOllamaParams/renderImageParams
@@ -4148,6 +4179,7 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <script defer src="js/modules/gguf-reexport-jobs.js?v=R709"></script>
     <script defer src="js/modules/gguf-reexport-draft.js?v=R909"></script>
     <script defer src="js/modules/gguf-reexport.js?v=R709"></script>
+    <script defer src="js/modules/reexport-page.js?v=R1046"></script>
     <script defer src="js/modules/gguf-renderer.js?v=R425"></script>
     <script defer src="js/modules/settings-ui.js?v=R425"></script>
     <!-- R305 (этап 3 рефакторинга настроек): реестр «горячих» настроек балансера

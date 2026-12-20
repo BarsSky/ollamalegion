@@ -76,6 +76,9 @@
     // другой источник (каталог), другой результат (каталог) и другой валидатор
     // (imageworker), поэтому и шаг в блоке свой.
     var BUNDLE_TARGET = 'image_bundle';
+    // R1046: страница-обёртка «Ре-экспорт GGUF» монтирует тот же блок в свой
+    // контейнер; GGUF-вкладка продолжает использовать #ggufReexportHost.
+    var activeHost = null;
 
     var state = {
         probed: false,
@@ -217,21 +220,26 @@
 
     /** host — место блока. Его создаёт рендерер GGUF (всегда, пустым). */
     function host() {
+        if (activeHost) return activeHost;
         if (typeof document === 'undefined' || !document.getElementById) return null;
         return document.getElementById('ggufReexportHost');
     }
 
     /** mount — точка входа: проба + (при успехе) отрисовка блока. */
-    function mount() {
-        var el = host();
+    function mount(target) {
+        var el = target;
+        if (!el && typeof document !== 'undefined' && document.getElementById) {
+            el = document.getElementById('ggufReexportHost');
+        }
         if (!el) return Promise.resolve(false);
+        activeHost = el;
         // R746: панель пересобирается часто — не перерисовываем уже смонтированный
         // блок, иначе теряются справка, выбранная модель и введённый путь.
-        // Проверка через document.getElementById + contains: в тестовых DOM-заглушках
+        // Проверка внутри переданного хоста: в тестовых DOM-заглушках
         // querySelector отдаёт узел на ЛЮБОЙ селектор, и наивная проверка «карточка
         // есть» ложно срабатывала (сценарий-тест это и поймал).
-        var card = (typeof document !== 'undefined' && document.getElementById)
-            ? document.getElementById('ggufReexportCard') : null;
+        var card = (el && typeof el.querySelector === 'function')
+            ? el.querySelector('#ggufReexportCard') : null;
         if (card && typeof el.contains === 'function' && el.contains(card)) {
             updateConverterLine(el);
             return Promise.resolve(true);

@@ -320,6 +320,7 @@
         if (n) n.style.display = visible ? '' : 'none';
         var p = page();
         if (p) p.style.display = visible ? '' : 'none';
+        if (window.NavGroups && typeof window.NavGroups.sync === 'function') window.NavGroups.sync();
         if (!visible) {
             stopJobsTimer();
             stopChartTimer();

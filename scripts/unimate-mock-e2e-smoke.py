@@ -259,6 +259,27 @@ def main():
         check("E9 models endpoint has mock-walk", st == 200 and any(m.get("id") == "mock-walk" for m in models.get("models", [])),
               "http=%s" % st)
 
+        # external-agent contract (stage 1): live document from the balancer
+        st, raw, _ = http("GET", api + "/api/v1/unimate/contract")
+        contract = jbody(raw) or {}
+        surfaces = contract.get("surfaces") or {}
+        tools = {t.get("name"): t for t in (contract.get("tools") or [])}
+        check("E9b GET /api/v1/unimate/contract -> 200 with surfaces/tools",
+              st == 200 and contract.get("version") == "1.0"
+              and surfaces.get("client", {}).get("path") == "/v1/unimate"
+              and surfaces.get("admin", {}).get("path") == "/api/v1/unimate"
+              and set(tools) == {"list_animation_rigs", "generate_animation", "get_animation_job"},
+              "http=%s tools=%s" % (st, sorted(tools)))
+        gen_schema = (tools.get("generate_animation") or {}).get("inputSchema") or {}
+        job_schema = (tools.get("get_animation_job") or {}).get("inputSchema") or {}
+        check("E9c contract tool schemas match the published API",
+              gen_schema.get("required") == ["assetId", "prompt"]
+              and (gen_schema.get("properties") or {}).get("prompt", {}).get("maxLength") == 300
+              and (gen_schema.get("properties") or {}).get("format", {}).get("enum") == ["glb", "glb+fbx"]
+              and job_schema.get("required") == ["jobId"]
+              and (contract.get("limits") or {}).get("maxRepetitions") == 4,
+              "generate=%s" % (gen_schema.get("required"),))
+
         # upload + preprocess
         rig = (ROOT / "tools/unimate-fixtures/humanoid.glb").read_bytes()
         body, ctype = multipart("humanoid.glb", rig)

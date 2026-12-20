@@ -1,3 +1,14 @@
+## [Unreleased — R955: live smoke контракта UniMate, 2026-12-20]
+
+**СДЕЛАНО.**
+- `scripts/unimate-mock-e2e-smoke.py` теперь проверяет и
+  `GET /api/v1/unimate/contract`: version 1.0, поверхности, ровно три
+  инструмента, `required=[assetId,prompt]`, формат и лимиты.
+- Сквозной прогон на текущих balancer+unimateworker+mock-engine (временные
+  порты): 33 PASS / 0 FAIL.
+- Живой smoke варианта B с текстовой моделью/реальным GPU остаётся отдельным
+  шагом.
+
 ## [Unreleased — R954: инъекция и исполнение UniMate-инструментов в чате, 2026-12-20]
 
 **СДЕЛАНО.**

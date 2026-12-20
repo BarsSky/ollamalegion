@@ -2061,6 +2061,31 @@
                                 </div>
                             </div>
                             <p class="form-hint" data-i18n="studio2d.sheet.audio_hint">Если звук не выбран, событие не добавляется; если выбран, оно привязывается к указанному кадру (time = frame / fps).</p>
+                            <details class="studio2d-audio2">
+                                <summary data-i18n="studio2d.sheet.audio2">Второй звук (необязательно)</summary>
+                                <div class="form-row studio2d-sheet-form">
+                                    <div class="form-group">
+                                        <label for="studio2dSheetAudioInput2" data-i18n="studio2d.sheet.audio">Звук события (необязательно)</label>
+                                        <input id="studio2dSheetAudioInput2" type="file" accept=".wav,.mp3,.ogg,audio/wav,audio/mpeg,audio/ogg" class="form-control">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio2dSheetEventName2" data-i18n="studio2d.sheet.event_name">Имя события</label>
+                                        <input id="studio2dSheetEventName2" type="text" value="impact" maxlength="64" class="form-control" placeholder="impact">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio2dSheetEventFrame2" data-i18n="studio2d.sheet.event_frame">Кадр события</label>
+                                        <input id="studio2dSheetEventFrame2" type="number" min="0" step="1" value="0" class="form-control">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio2dSheetEventFrames2" data-i18n="studio2d.sheet.event_frames">Доп. кадры</label>
+                                        <input id="studio2dSheetEventFrames2" type="text" class="form-control" placeholder="4, 12">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio2dSheetEventVolume2" data-i18n="studio2d.sheet.event_volume">Громкость</label>
+                                        <input id="studio2dSheetEventVolume2" type="number" min="0" max="1" step="0.1" value="0.8" class="form-control">
+                                    </div>
+                                </div>
+                            </details>
                             <div class="studio2d-sheet-actions">
                                 <button id="studio2dBuildBtn" type="button" class="btn btn-primary" data-i18n="studio2d.sheet.build">Собрать .obonb</button>
                                 <button id="studio2dDownloadBinBtn" type="button" class="btn btn-secondary" disabled data-i18n="studio2d.sheet.download_bin">Скачать .obonb</button>

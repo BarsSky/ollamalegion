@@ -4199,6 +4199,7 @@ window.I18N_EN = {
   "studio2d.sheet.error.image": "Could not read the image: {error}",
   "studio2d.sheet.error.build": "Could not build .obonb: {error}",
   "studio2d.sheet.audio": "Event sound (optional)",
+  "studio2d.sheet.audio2": "Second sound (optional)",
   "studio2d.sheet.event_name": "Event name",
   "studio2d.sheet.event_name_placeholder": "footstep",
   "studio2d.sheet.event_frame": "Event frame",

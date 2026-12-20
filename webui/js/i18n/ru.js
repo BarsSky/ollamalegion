@@ -4258,6 +4258,7 @@ window.I18N_RU = {
   "studio2d.sheet.error.image": "Не удалось прочитать изображение: {error}",
   "studio2d.sheet.error.build": "Не удалось собрать .obonb: {error}",
   "studio2d.sheet.audio": "Звук события (необязательно)",
+  "studio2d.sheet.audio2": "Второй звук (необязательно)",
   "studio2d.sheet.event_name": "Имя события",
   "studio2d.sheet.event_name_placeholder": "footstep",
   "studio2d.sheet.event_frame": "Кадр события",

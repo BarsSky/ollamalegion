@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"ollama-loadbalancer/internal/agentadapter"
 	"ollama-loadbalancer/pkg/logger"
 )
 
@@ -233,6 +234,9 @@ func applyTaskContractR900(r *http.Request, body []byte) ([]byte, bool) {
 	if mode == "off" || len(body) == 0 {
 		return body, false
 	}
+	// Adapters translate client-specific task/compaction events into explicit
+	// metadata. Core itself never interprets message wording.
+	r = agentadapter.AnnotateRequest(r, body)
 	ctx, hasMetadata := taskContextFromRequestR1053(r)
 	if !hasMetadata {
 		return body, false

@@ -1,3 +1,23 @@
+## [Unreleased — R1054: Cline-адаптер явно передаёт task/compaction metadata, 2026-12-21]
+
+**ЧТО СДЕЛАНО.**
+- `internal/agentadapter/context.go`: канонический adapter→core тип
+  `TaskContext` и context-хелперы.
+- `internal/agentadapter/cline_adapter.go`: Cline-специфика (распознавание
+  Cline system, compaction, summary-запросов и `Context summary`) изолирована
+  в адаптере; адаптер сам ведёт task state и передаёт только явные
+  `Goal/Clarifications/Compaction/NewTask`.
+- `task_contract.go` вызывает общий `agentadapter.AnnotateRequest`; core
+  по-прежнему не читает Cline-строки.
+- Тесты адаптера: task start, compaction, summary-запрос не меняет задачу,
+  synthetic `Context summary` не становится уточнением, new task заменяет goal,
+  нон-Cline не получает контекст; интеграционный тест с R1053 contract.
+- R900-контракт для Cline снова работает, но только через явный адаптер, а не
+  через текстовую реконструкцию core.
+
+**ТЕСТЫ.** `go test -tags llama_stub ./internal/agentadapter ./internal/balancer`
+(целевые R1053/R1054) — OK; полный balancer — после раскатки.
+
 ## [Unreleased — R1053: R900 больше не угадывает task/compaction из текста, 2026-12-21]
 
 **ПРИЧИНА.** Живой Cline-запрос суммаризации (`tools=0`, system+user) был

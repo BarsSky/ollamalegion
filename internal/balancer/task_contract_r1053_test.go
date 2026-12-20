@@ -123,6 +123,31 @@ func TestR1053_ExplicitNewTaskReplacesGoal(t *testing.T) {
 	}
 }
 
+func TestR1053_ClineAdapterFeedsExplicitTaskContract(t *testing.T) {
+	taskContractTestResetR900()
+	defer taskContractTestResetR900()
+	t.Setenv("LB_TASK_CONTRACT", "on")
+	r := httptest.NewRequest("POST", "/api/chat", nil)
+	r.RemoteAddr = "192.0.2.26:5555"
+	r.Header.Set("User-Agent", "cline-adapter-test")
+	tools := `"tools":[{"type":"function","function":{"name":"editor"}}]`
+	start := []byte(`{"model":"m","messages":[{"role":"system","content":"You are Cline, an AI coding agent."},{"role":"user","content":"Write app.py"}],` + tools + `}`)
+	if _, changed := applyTaskContractR900(r, start); changed {
+		t.Fatal("normal Cline task start must not inject contract yet")
+	}
+	comp := httptest.NewRequest("POST", "/api/chat", nil)
+	comp.RemoteAddr = "192.0.2.26:5555"
+	comp.Header.Set("User-Agent", "cline-adapter-test")
+	compacted := []byte(`{"model":"m","messages":[{"role":"system","content":"You are Cline, an AI coding agent."},{"role":"user","content":"продолжи<SYSTEM_NOTICE>Earlier context was compacted.</SYSTEM_NOTICE>"}],` + tools + `}`)
+	out, changed := applyTaskContractR900(comp, compacted)
+	if !changed || !strings.Contains(string(out), "Write app.py") {
+		t.Fatalf("Cline adapter should supply explicit task metadata; changed=%v out=%s", changed, out)
+	}
+	if strings.Contains(string(out), "Summarize this session") {
+		t.Fatalf("compaction summary leaked into contract: %s", out)
+	}
+}
+
 func TestR1053_NoMetadataNoLedger(t *testing.T) {
 	taskContractTestResetR900()
 	defer taskContractTestResetR900()

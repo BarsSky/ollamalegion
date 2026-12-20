@@ -171,7 +171,10 @@ manual-плашка, счётчик рекомендаций и кнопка и�
 `api.reference_unknown_kind`; добавлен тест `api-i18n-r984.test.js`. В R986
 статическая проверка секции «Последний план загрузки» дополнена исполняющим
 тестом `diagnostics-load-plan-render-r986.test.js` (реальный `_renderWith` и
-`_sectionText('load_plan')`). Остаются строки других модулей WebUI.
+`_sectionText('load_plan')`). В R987 исполняющим тестом покрыты секции «Флаги
+бэкендов» и «Обрезанные ответы» (рендер env/effective/models/error, total/
+by_model/events и отдельное копирование блоков). Остаются строки других
+модулей WebUI.
 
 ---
 

@@ -189,8 +189,9 @@ desc всех 12 runtime-флагов) переведены через `params.o
 `renderers.seconds`; R1006 убрал сырой fallback подтверждения force-выгрузки
 (`gguf-renderer-actions.js`, ключ `gguf.confirm_unload_force`). R1031 перевёл
 строки раскладки/канала в `gguf-detail-models.js` через `gguf.layout.*` с
-fallback-совместимым `tx()` и тестом `gguf-layout-i18n-r1031.test.js`. Остаются
-gguf-detail/renderer-модули и строки других модулей WebUI.
+fallback-совместимым `tx()` и тестом `gguf-layout-i18n-r1031.test.js`. R1032
+перевёл источники параметров загрузки (`gguf.source.*`/`gguf.source_hint.*`).
+Остаются gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---
 

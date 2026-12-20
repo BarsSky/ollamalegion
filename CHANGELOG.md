@@ -1,3 +1,11 @@
+## [Unreleased — R1032: i18n источников параметров GGUF, 2026-12-20]
+
+**СДЕЛАНО.**
+- Подписи/подсказки источников параметров (`PARAM_SOURCE_LABELS/HINTS`) в
+  `gguf-detail-models.js` переведены на `gguf.source.*`/`gguf.source_hint.*`;
+  суффикс эффективного дефолта — `gguf.source.effective_default`.
+- Добавлены RU/EN-ключи и расширен тест `gguf-layout-i18n-r1031.test.js`.
+
 ## [Unreleased — R1031: i18n строк раскладки GGUF, 2026-12-20]
 
 **СДЕЛАНО.**

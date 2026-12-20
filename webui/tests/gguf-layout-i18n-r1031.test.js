@@ -21,7 +21,10 @@ const keys = [
     'gguf.layout.degraded_title', 'gguf.layout.measured_at',
     'gguf.layout.channel', 'gguf.layout.link_value', 'gguf.layout.link_title',
     'gguf.layout.auto_node', 'gguf.layout.auto_link_value',
-    'gguf.layout.auto_link_title'
+    'gguf.layout.auto_link_title', 'gguf.source.request', 'gguf.source.profile',
+    'gguf.source.default_profile', 'gguf.source.backend', 'gguf.source_hint.request',
+    'gguf.source_hint.profile', 'gguf.source_hint.default_profile',
+    'gguf.source_hint.backend', 'gguf.source.effective_default'
 ];
 
 let passed = 0;

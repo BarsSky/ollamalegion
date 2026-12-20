@@ -807,18 +807,18 @@
     // Функция чистая (без DOM) — её проверяет node-тест
     // gguf-param-sources-r119.test.js.
     var PARAM_SOURCE_LABELS = {
-        request: 'запрос',
-        profile: 'профиль',
-        default_profile: 'по умолчанию',
-        backend: 'cppworker'
+        request: tx('gguf.source.request', 'запрос'),
+        profile: tx('gguf.source.profile', 'профиль'),
+        default_profile: tx('gguf.source.default_profile', 'по умолчанию'),
+        backend: tx('gguf.source.backend', 'cppworker')
     };
 
     // PARAM_SOURCE_HINTS — что означает источник (title для оператора).
     var PARAM_SOURCE_HINTS = {
-        request: 'Значение пришло в самом запросе на загрузку (клиент/WebUI-форма)',
-        profile: 'Значение взято из профиля этой модели',
-        default_profile: 'Значение взято из «настроек по умолчанию для новых моделей»',
-        backend: 'Никто не задавал — cppworker использует свой env/config-дефолт'
+        request: tx('gguf.source_hint.request', 'Значение пришло в самом запросе на загрузку (клиент/WebUI-форма)'),
+        profile: tx('gguf.source_hint.profile', 'Значение взято из профиля этой модели'),
+        default_profile: tx('gguf.source_hint.default_profile', 'Значение взято из «настроек по умолчанию для новых моделей»'),
+        backend: tx('gguf.source_hint.backend', 'Никто не задавал — cppworker использует свой env/config-дефолт')
     };
 
     function buildParamSources(parameters, defaults) {
@@ -856,7 +856,8 @@
             }
             let title = PARAM_SOURCE_HINTS[source] || '';
             if (resolvedDefault) {
-                title += '; эффективный дефолт: ' + resolvedDefault;
+                title += tx('gguf.source.effective_default', '; эффективный дефолт: {value}',
+                    { value: resolvedDefault });
             }
             out.push({
                 key: key,

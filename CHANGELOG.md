@@ -1,3 +1,13 @@
+## [Unreleased — R1033: i18n чипов загруженной модели GGUF, 2026-12-20]
+
+**СДЕЛАНО.**
+- Строки чипов `ctx`/`parallel`/`slots`/`admission`/`kv` в
+  `gguf-detail-models.js` переведены на ключи `gguf.ctx.*`, `gguf.parallel.*`,
+  `gguf.slots.*`, `gguf.admission.*`, `gguf.kv.*`.
+- `tx()` теперь игнорирует объектную «заглушку» старого `I18N.t(k, f)` и
+  корректно возвращает fallback; добавлены RU/EN-переводы и обновлён тест
+  R213 под новый ключ.
+
 ## [Unreleased — R1032: i18n источников параметров GGUF, 2026-12-20]
 
 **СДЕЛАНО.**

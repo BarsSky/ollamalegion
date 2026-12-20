@@ -48,7 +48,7 @@ check('карточка берёт факт инстанса и показыва
     'чип kv не читает факт инстанса через GgufModelFields');
   assert.ok(/kvCacheType: \['kv_cache_type', 'kvCacheType'\]/.test(helpersJs),
     'в таблице псевдонимов потерян kv_cache_type/kvCacheType');
-  assert.ok(/kvValue = kvProfile \+ ' \(профиль\)';/.test(renderJs),
+  assert.ok(/kvValue = tx\('gguf\.kv\.profile_value'/.test(renderJs),
     'при отсутствии факта значение профиля должно показываться С ПОМЕТКОЙ «профиль», а не как факт');
   assert.ok(/tone: kvTone/.test(renderJs), 'чип kv потерял тон (warn при неизвестном значении)');
 });

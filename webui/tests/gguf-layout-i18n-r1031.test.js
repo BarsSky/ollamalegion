@@ -24,7 +24,13 @@ const keys = [
     'gguf.layout.auto_link_title', 'gguf.source.request', 'gguf.source.profile',
     'gguf.source.default_profile', 'gguf.source.backend', 'gguf.source_hint.request',
     'gguf.source_hint.profile', 'gguf.source_hint.default_profile',
-    'gguf.source_hint.backend', 'gguf.source.effective_default'
+    'gguf.source_hint.backend', 'gguf.source.effective_default',
+    'gguf.ctx.grew_title', 'gguf.ctx.runtime_mismatch_title', 'gguf.ctx.title',
+    'gguf.ctx.per_slot_suffix', 'gguf.parallel.title', 'gguf.parallel.value_profile',
+    'gguf.parallel.profile_title', 'gguf.slots.title', 'gguf.slots.warn_suffix',
+    'gguf.admission.title_limited', 'gguf.admission.title',
+    'gguf.admission.title_suffix', 'gguf.kv.unknown_title', 'gguf.kv.fact_title',
+    'gguf.kv.profile_value', 'gguf.kv.profile_title'
 ];
 
 let passed = 0;

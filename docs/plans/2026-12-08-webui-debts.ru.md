@@ -191,7 +191,9 @@ desc всех 12 runtime-флагов) переведены через `params.o
 строки раскладки/канала в `gguf-detail-models.js` через `gguf.layout.*` с
 fallback-совместимым `tx()` и тестом `gguf-layout-i18n-r1031.test.js`. R1032
 перевёл источники параметров загрузки (`gguf.source.*`/`gguf.source_hint.*`).
-Остаются gguf-detail/renderer-модули и строки других модулей WebUI.
+R1033 перевёл чипы загруженной модели (`gguf.ctx.*`, `gguf.parallel.*`,
+`gguf.slots.*`, `gguf.admission.*`, `gguf.kv.*`). Остаются
+gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---
 

@@ -24,7 +24,9 @@
             var out = '';
             if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
                 out = window.I18N.t(key, vars);
-                if (out && out !== key) return out;
+                // Старые/тестовые i18n-заглушки трактуют второй аргумент как
+                // fallback и могут вернуть объект vars — его переводом не считаем.
+                if (typeof out === 'string' && out && out !== key) return out;
             }
             var text = String(fallback === undefined || fallback === null ? key : fallback);
             if (vars && typeof vars === 'object') {
@@ -1009,20 +1011,25 @@
             let title;
             let tone = 'normal';
             if (grew) {
-                title = 'Окно БОЛЬШЕ заданного оператором: ' + actual +
-                    ' вместо ' + intended +
-                    '. Так бывает, когда балансер поднимает окно под требовательный запрос клиента,' +
-                    ' либо модель поднимали с другими параметрами. Профиль не менялся;' +
-                    ' вернуть своё значение можно повторным применением параметров.';
+                title = tx('gguf.ctx.grew_title',
+                    'Окно БОЛЬШЕ заданного оператором: {actual} вместо {intended}. ' +
+                    'Так бывает, когда балансер поднимает окно под требовательный запрос клиента, ' +
+                    'либо модель поднимали с другими параметрами. Профиль не менялся; вернуть ' +
+                    'своё значение можно повторным применением параметров.',
+                    { actual: actual, intended: intended });
                 tone = 'warn';
             } else if (ctxOverrideDiffers) {
-                title = 'Фактическое окно инстанса: ' + factCtx +
-                    '. В runtime-документе записано ' + rtCtx + ' — расхождение: документ не ' +
-                    'описывает текущий инстанс (после перезагрузки с другими параметрами он ' +
-                    'обновляется отдельно). Показываем ФАКТ.';
+                title = tx('gguf.ctx.runtime_mismatch_title',
+                    'Фактическое окно инстанса: {fact}. В runtime-документе записано {rt} — ' +
+                    'расхождение: документ не описывает текущий инстанс (после перезагрузки с ' +
+                    'другими параметрами он обновляется отдельно). Показываем ФАКТ.',
+                    { fact: factCtx, rt: rtCtx });
                 tone = 'warn';
             } else {
-                title = 'Суммарное окно контекста' + (perSeq !== null ? '; на один слот (клиента): ' + perSeq : '');
+                title = tx('gguf.ctx.title', 'Суммарное окно контекста') +
+                    (perSeq !== null
+                        ? tx('gguf.ctx.per_slot_suffix', '; на один слот (клиента): {per}', { per: perSeq })
+                        : '');
             }
             flags.push({
                 label: 'ctx',
@@ -1044,17 +1051,20 @@
         if (parallel !== null) {
             let parallelValue = String(parallel) + (maxSlots !== null ? ' (max ' + maxSlots + ')' : '');
             let parallelTone = 'normal';
-            let parallelTitle = 'Слоты загруженной модели (llama.cpp n_parallel). ' +
-                'Это физический предел воркера: он задаётся в профиле модели (parallel) ' +
-                'и меняется только перезагрузкой («Применить (reload)»). ' +
-                'Лимит балансера ниже этого числа показывается отдельным чипом admission.';
+            let parallelTitle = tx('gguf.parallel.title',
+                'Слоты загруженной модели (llama.cpp n_parallel). Это физический предел воркера: ' +
+                'он задаётся в профиле модели (parallel) и меняется только перезагрузкой ' +
+                '(«Применить (reload)»). Лимит балансера ниже этого числа показывается отдельным ' +
+                'чипом admission.');
             if (profileParallel !== null && Number(parallel) !== profileParallel) {
                 parallelTone = 'warn';
-                parallelValue += ' (профиль ' + profileParallel + ' → нужен reload)';
-                parallelTitle = 'Профиль модели задаёт parallel=' + profileParallel +
-                    ', а загруженная модель работает с parallel=' + parallel + '. ' +
-                    'Сохранение профиля не меняет уже загруженную модель: нажмите ' +
-                    '«Применить (reload)» (или перезагрузите модель).';
+                parallelValue += tx('gguf.parallel.value_profile',
+                    ' (профиль {profile} → нужен reload)', { profile: profileParallel });
+                parallelTitle = tx('gguf.parallel.profile_title',
+                    'Профиль модели задаёт parallel={profile}, а загруженная модель работает с ' +
+                    'parallel={parallel}. Сохранение профиля не меняет уже загруженную модель: ' +
+                    'нажмите «Применить (reload)» (или перезагрузите модель).',
+                    { profile: profileParallel, parallel: parallel });
             }
             flags.push({
                 label: 'parallel',
@@ -1069,12 +1079,14 @@
         if (parallel !== null && maxSlots !== null) {
             const configured = Number(parallel);
             const serving = Number(maxSlots);
-            let slotsTitle = 'Слотов по конфигу / обслуживается одновременно: ' +
-                configured + ' / ' + serving + '.';
+            let slotsTitle = tx('gguf.slots.title',
+                'Слотов по конфигу / обслуживается одновременно: {configured} / {serving}.',
+                { configured: configured, serving: serving });
             if (batched === false || serving < configured) {
-                slotsTitle += ' max_slots меньше parallel: batched-планировщик выключен ' +
-                    'или не подтвердил параллельный декод; запросы к модели могут ' +
-                    'сериализоваться, даже если слоты заведены.';
+                slotsTitle += tx('gguf.slots.warn_suffix',
+                    ' max_slots меньше parallel: batched-планировщик выключен или не подтвердил ' +
+                    'параллельный декод; запросы к модели могут сериализоваться, даже если слоты ' +
+                    'заведены.');
             }
             flags.push({
                 label: 'slots',
@@ -1103,12 +1115,17 @@
                     value: slots > 0 ? admitted + '/' + slots : String(admitted),
                     tone: limited ? 'warn' : 'normal',
                     title: (limited
-                        ? 'Балансер пропускает ' + admitted + ' запрос(ов), хотя модель держит ' + slots +
-                          ' слота: потенциал раскрыт не полностью. '
-                        : 'Балансер пропускает ' + admitted + ' запрос(ов)') +
-                        '; модель держит ' + (slots || '?') + ' слотов. ' +
-                        'Лимит допуска применяется сразу, без перезагрузки модели; ' +
-                        'слоты модели задаются профилем (parallel) и требуют «Применить (reload)».'
+                        ? tx('gguf.admission.title_limited',
+                            'Балансер пропускает {admitted} запрос(ов), хотя модель держит {slots} ' +
+                            'слота: потенциал раскрыт не полностью. ',
+                            { admitted: admitted, slots: slots })
+                        : tx('gguf.admission.title', 'Балансер пропускает {admitted} запрос(ов)',
+                            { admitted: admitted })) +
+                        tx('gguf.admission.title_suffix',
+                            '; модель держит {slots} слотов. Лимит допуска применяется сразу, без ' +
+                            'перезагрузки модели; слоты модели задаются профилем (parallel) и ' +
+                            'требуют «Применить (reload)».',
+                            { slots: slots || '?' })
                 });
             }
         }
@@ -1136,19 +1153,22 @@
         })();
         let kvValue = '—';
         let kvTone = 'warn';
-        let kvTitle = 'Воркер не сообщил тип KV-cache этого инстанса, и в профиле он не задан: ' +
-            'действует умолчание llama.cpp (f16). Задайте тип в блоке «можно задать» ниже — ' +
-            'он применится при следующей загрузке/перезагрузке.';
+        let kvTitle = tx('gguf.kv.unknown_title',
+            'Воркер не сообщил тип KV-cache этого инстанса, и в профиле он не задан: действует ' +
+            'умолчание llama.cpp (f16). Задайте тип в блоке «можно задать» ниже — он применится ' +
+            'при следующей загрузке/перезагрузке.');
         if (kvFact !== null) {
             kvValue = String(kvFact);
             kvTone = 'normal';
-            kvTitle = 'Тип KV-cache загруженного инстанса (факт из воркера)';
+            kvTitle = tx('gguf.kv.fact_title', 'Тип KV-cache загруженного инстанса (факт из воркера)');
         } else if (kvProfile) {
-            kvValue = kvProfile + ' (профиль)';
+            kvValue = tx('gguf.kv.profile_value', '{profile} (профиль)', { profile: kvProfile });
             kvTone = 'warn';
-            kvTitle = 'Воркер не сообщил тип KV-cache инстанса. Показано значение ПРОФИЛЯ ' +
-                kvProfile + ': оно применится при следующей загрузке/перезагрузке модели. ' +
-                'Если инстанс поднимался до появления профиля, фактически может быть f16.';
+            kvTitle = tx('gguf.kv.profile_title',
+                'Воркер не сообщил тип KV-cache инстанса. Показано значение ПРОФИЛЯ {profile}: ' +
+                'оно применится при следующей загрузке/перезагрузке модели. Если инстанс ' +
+                'поднимался до появления профиля, фактически может быть f16.',
+                { profile: kvProfile });
         }
         flags.push({
             label: 'kv',

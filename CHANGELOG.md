@@ -1,3 +1,11 @@
+## [Unreleased — R1038: проверка core Go после P2/2D, 2026-12-20]
+
+**ПРОВЕРЕНО.**
+- `go test -tags llama_stub ./internal/balancer ./internal/api ./internal/studio2d`:
+  все три пакета зелёные (balancer ~369 с, api ~97 с, studio2d ~1 с).
+- WebUI-набор — 258/258, docs-ворота — 0/0/0, i18n-scan — 470/471.
+- В README планов поправлена пунктуация в строке прогресса 2D-студии.
+
 ## [Unreleased — R1037: i18n подписей типа движка, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -1,3 +1,15 @@
+## [Unreleased — R1015: server-side проекты 2D-студии, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлены пакет `internal/studio2d` и сервис `cmd/studio2dworker`:
+  валидация/хранение `.studio2d.json` (`projects/<id>.json` + мета-карточки
+  `meta/<id>.json`), список без чтения тяжёлых data URL.
+- Админ-API `/api/v1/studio2d/projects` (list/create/get/update/delete),
+  `/api/v1/studio2d/capabilities`, `/health`; токен `STUDIO2D_API_TOKEN`,
+  лимиты размера и числа проектов. Клиентской поверхности `/v1/*` нет.
+- Добавлены тесты `internal/studio2d`; сервис собирается и готов к
+  следующему срезу — очереди/экспорту движков.
+
 ## [Unreleased — R1014: readiness RPC в sharded по ролям, 2026-12-20]
 
 **СДЕЛАНО.**

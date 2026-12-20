@@ -1,3 +1,14 @@
+## [Unreleased — R992: импорт JSON-листа кадров, 2026-12-20]
+
+**СДЕЛАНО.**
+- В вендоренный `openbone-core.js` добавлен `parseSheetJson` (TexturePacker/
+  Aseprite); форма получила необязательный JSON-файл, который задаёт кадры без
+  сетки cols/rows. `buildSheetDocument` принимает `framesOverride`, проверяет
+  границы rect и сохраняет `trim`; проект хранит `sheet.frames`.
+- Добавлен тест `studio2d-r992.test.js` (4 проверки; реальный разбор и сборка
+  через core); все studio2d-тесты и браузерный smoke Edge зелёные. Общий
+  WebUI-набор — 244/244.
+
 ## [Unreleased — R991: несколько кадров события на одном звуке, 2026-12-20]
 
 **СДЕЛАНО.**

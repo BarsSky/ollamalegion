@@ -5,7 +5,7 @@
 - File: `openbone-core.js` — classic script (IIFE); defines `window.OpenBoneCore`
   with exactly the helpers used by the 2D-studio prototype:
   `createDocument`, `newId`, `serialize`, `serializeBinary`, `parseDocument`,
-  `gridSheetFrames`.
+  `gridSheetFrames`, `parseSheetJson`.
 - The `lite` entry excludes the editor op registry and `DocumentStore` (which
   pull in zod); esbuild tree-shakes the rest down to the small bundle used by
   the page.
@@ -17,7 +17,7 @@ Rebuild from a checkout with `@openbone/core@0.4.21` installed:
 // entry.mjs
 export { createDocument, newId, serialize } from "@openbone/core/lite";
 export { serializeBinary, parseDocument } from "@openbone/core/lite";
-export { gridSheetFrames } from "@openbone/core/lite";
+export { gridSheetFrames, parseSheetJson } from "@openbone/core/lite";
 
 import { build } from "esbuild";
 await build({

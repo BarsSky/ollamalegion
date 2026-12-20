@@ -28,6 +28,7 @@
         genResults: [],
         genHistory: [],
         sheetSource: null,
+        sheetFrames: null,
         audioSource: null
     };
     var IMAGE_LIMITS = {
@@ -210,20 +211,41 @@
     }
 
     // Чистый слой: собрать OpenBone-документ из PNG-листа и сетки.
-    // audio (необязательно): {dataUrl, duration, name, frame, volume}.
-    function buildSheetDocument(core, image, dataUrl, params, audio) {
+    // audio (необязательно): {dataUrl, duration, name, frame, volume, frames}.
+    // framesOverride — кадры из JSON-листа (TexturePacker/Aseprite); если задан,
+    // сетка cols/rows не используется.
+    function buildSheetDocument(core, image, dataUrl, params, audio, framesOverride) {
         if (!core || typeof core.createDocument !== 'function' || typeof core.serializeBinary !== 'function' ||
             typeof core.newId !== 'function' || typeof core.gridSheetFrames !== 'function') {
             throw new Error('OpenBone core is not loaded');
         }
         if (!image || !(image.width > 0) || !(image.height > 0)) throw new Error('image has no size');
-        if (image.width % params.cols !== 0 || image.height % params.rows !== 0) {
-            throw new Error('sprite sheet size is not divisible by the grid');
+        var frames;
+        if (Array.isArray(framesOverride) && framesOverride.length) {
+            frames = framesOverride.map(function (frame) {
+                if (!frame || !frame.rect) throw new Error('invalid sheet frame');
+                var rect = {
+                    x: Number(frame.rect.x), y: Number(frame.rect.y),
+                    width: Number(frame.rect.width), height: Number(frame.rect.height)
+                };
+                if (!(rect.width > 0) || !(rect.height > 0) ||
+                    rect.x < 0 || rect.y < 0 ||
+                    rect.x + rect.width > image.width || rect.y + rect.height > image.height) {
+                    throw new Error('sheet frame is outside the image');
+                }
+                var out = { name: String(frame.name || ''), rect: rect };
+                if (frame.trim) out.trim = frame.trim;
+                return out;
+            });
+        } else {
+            if (image.width % params.cols !== 0 || image.height % params.rows !== 0) {
+                throw new Error('sprite sheet size is not divisible by the grid');
+            }
+            frames = core.gridSheetFrames({
+                imageWidth: image.width, imageHeight: image.height,
+                cols: params.cols, rows: params.rows
+            });
         }
-        var frames = core.gridSheetFrames({
-            imageWidth: image.width, imageHeight: image.height,
-            cols: params.cols, rows: params.rows
-        });
         if (!frames.length) throw new Error('no frames');
         var frameW = frames[0].rect.width;
         var frameH = frames[0].rect.height;
@@ -246,7 +268,11 @@
         doc.skeleton.skins[0].attachments[slotId] = {};
         doc.skeleton.skins[0].attachments[slotId][attachmentName] = {
             type: 'sequence', name: attachmentName,
-            frames: frames.map(function (frame) { return { image: imageId, rect: frame.rect }; }),
+            frames: frames.map(function (frame) {
+                var item = { image: imageId, rect: frame.rect };
+                if (frame.trim) item.trim = frame.trim;
+                return item;
+            }),
             x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1,
             width: frameW, height: frameH, color: '#ffffff',
             fps: params.fps, mode: params.mode || 'loop', offset: 0
@@ -352,6 +378,28 @@
         return { frames: frames };
     }
 
+    function readSheetJsonFile(file, callback) {
+        var reader = new FileReader();
+        reader.onload = function () {
+            try {
+                if (!window.OpenBoneCore || typeof window.OpenBoneCore.parseSheetJson !== 'function') {
+                    throw new Error('OpenBone core JSON parser is not loaded');
+                }
+                var parsed = window.OpenBoneCore.parseSheetJson(String(reader.result || ''));
+                if (!parsed || !Array.isArray(parsed.frames) || !parsed.frames.length) {
+                    throw new Error('no frames');
+                }
+                callback(null, parsed);
+            } catch (e) {
+                callback(e);
+            }
+        };
+        reader.onerror = function () {
+            callback(new Error(reader.error && reader.error.message ? reader.error.message : 'read failed'));
+        };
+        reader.readAsText(file);
+    }
+
     function readAudioFile(file, callback) {
         var reader = new FileReader();
         reader.onload = function () {
@@ -428,12 +476,21 @@
         }
         var audioInput = byId('studio2dSheetAudioInput');
         var audioFile = audioInput && audioInput.files && audioInput.files[0];
+        var jsonInput = byId('studio2dSheetJsonInput');
+        var jsonFile = jsonInput && jsonInput.files && jsonInput.files[0];
+        if (jsonFile && !Array.isArray(state.sheetFrames)) {
+            setMessage('studio2d.sheet.error.json', 'Не удалось разобрать JSON-лист: {error}',
+                { error: 'JSON sheet is not parsed' }, true);
+            return;
+        }
+        var framesOverride = Array.isArray(state.sheetFrames) ? state.sheetFrames : null;
+        var frameCount = framesOverride ? framesOverride.length : params.cols * params.rows;
         var eventSpec = null;
         var eventFrames = null;
         if (audioFile) {
-            var maxFrame = params.cols * params.rows - 1;
+            var maxFrame = frameCount - 1;
             var eventForm = readAudioEventForm();
-            eventSpec = normalizeAudioEvent(eventForm, params.cols * params.rows);
+            eventSpec = normalizeAudioEvent(eventForm, frameCount);
             if (eventSpec.error === 'event_name') {
                 setMessage('studio2d.sheet.error.event_name', 'Имя события не задано.', null, true);
                 return;
@@ -443,7 +500,7 @@
                     { max: maxFrame }, true);
                 return;
             }
-            var extra = normalizeExtraEventFrames(eventForm.extraFrames, params.cols * params.rows);
+            var extra = normalizeExtraEventFrames(eventForm.extraFrames, frameCount);
             if (extra.error) {
                 setMessage('studio2d.sheet.error.event_frame', 'Кадр события должен быть в пределах 0..{max}.',
                     { max: maxFrame }, true);
@@ -473,7 +530,7 @@
                 }
                 var built;
                 try {
-                    built = buildSheetDocument(window.OpenBoneCore, image, image.dataUrl, params, audio);
+                    built = buildSheetDocument(window.OpenBoneCore, image, image.dataUrl, params, audio, framesOverride);
                 } catch (e) {
                     setMessage('studio2d.sheet.error.build', 'Не удалось собрать .obonb: {error}',
                         { error: e && e.message ? e.message : String(e) }, true);
@@ -558,7 +615,8 @@
                 dataUrl: state.sheetSource.dataUrl,
                 width: state.sheetSource.width, height: state.sheetSource.height,
                 cols: params.cols, rows: params.rows, fps: params.fps, name: params.name,
-                animation: params.animation, mode: params.mode
+                animation: params.animation, mode: params.mode,
+                frames: Array.isArray(state.sheetFrames) ? state.sheetFrames : null
             },
             audio: null,
             generation: readGenerationForm()
@@ -624,6 +682,7 @@
             return false;
         }
         var image = { dataUrl: sheet.dataUrl, width: Number(sheet.width), height: Number(sheet.height) };
+        var framesOverride = Array.isArray(sheet.frames) && sheet.frames.length ? sheet.frames : null;
         var eventSpec = null;
         var audioInfo = null;
         var audioFrames = null;
@@ -655,7 +714,7 @@
                     dataUrl: audioInfo.dataUrl, duration: audioInfo.duration,
                     name: eventSpec.name, frame: eventSpec.frame, volume: eventSpec.volume,
                     frames: audioFrames
-                } : null);
+                } : null, framesOverride);
         } catch (e) {
             setMessage('studio2d.project.error.build', 'Не удалось собрать документ из проекта: {error}',
                 { error: e && e.message ? e.message : String(e) }, true);
@@ -690,12 +749,15 @@
         setInputValue('studio2dGenModel', gen.model);
         var sheetInput = byId('studio2dSheetFileInput');
         if (sheetInput) sheetInput.value = '';
+        var sheetJsonInput = byId('studio2dSheetJsonInput');
+        if (sheetJsonInput) sheetJsonInput.value = '';
         var audioInput = byId('studio2dSheetAudioInput');
         if (audioInput) audioInput.value = '';
         state.sheetSource = {
             fileName: sheet.fileName || '', dataUrl: sheet.dataUrl,
             width: image.width, height: image.height
         };
+        state.sheetFrames = framesOverride;
         state.audioSource = project.audio && project.audio.dataUrl ? {
             fileName: project.audio.fileName || '', dataUrl: project.audio.dataUrl,
             duration: audioInfo.duration
@@ -1121,6 +1183,7 @@
         var playBtn = byId('studio2dPlayBtn');
         var pauseBtn = byId('studio2dPauseBtn');
         var sheetInput = byId('studio2dSheetFileInput');
+        var sheetJsonInput = byId('studio2dSheetJsonInput');
         var buildBtn = byId('studio2dBuildBtn');
         var downloadBinBtn = byId('studio2dDownloadBinBtn');
         var downloadJsonBtn = byId('studio2dDownloadJsonBtn');
@@ -1147,6 +1210,26 @@
         if (sheetInput) {
             sheetInput.addEventListener('change', function () {
                 setSheetFileName(sheetInput.files && sheetInput.files[0]);
+            });
+        }
+        if (sheetJsonInput) {
+            sheetJsonInput.addEventListener('change', function () {
+                var file = sheetJsonInput.files && sheetJsonInput.files[0];
+                if (!file) {
+                    state.sheetFrames = null;
+                    return;
+                }
+                readSheetJsonFile(file, function (err, parsed) {
+                    if (err) {
+                        state.sheetFrames = null;
+                        setMessage('studio2d.sheet.error.json', 'Не удалось разобрать JSON-лист: {error}',
+                            { error: err.message || String(err) }, true);
+                        return;
+                    }
+                    state.sheetFrames = parsed.frames;
+                    setMessage('studio2d.sheet.json_loaded', 'JSON-лист: кадров {n}.',
+                        { n: parsed.frames.length }, false);
+                });
             });
         }
         if (buildBtn) buildBtn.addEventListener('click', buildSheet);

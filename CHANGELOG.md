@@ -1,3 +1,12 @@
+## [Unreleased — R990: демо-сообщения AutoTune/placement в i18n, 2026-12-20]
+
+**СДЕЛАНО.**
+- Демо-сообщения AutoTune и placement в `demo-mode.js` переведены через
+  `demo.autotune.*`/`demo.placement.*`: summary, reasoning, рекомендации KV/
+  layers, история AutoTune и причины sharded/single; fallback сохранён.
+- Добавлен тест `demo-mode-autotune-i18n-r990.test.js` (2 проверки);
+  `demo-mode.test.js` остаётся зелёным. Общий WebUI-набор — 242/242.
+
 ## [Unreleased — R989: демо-подписи в i18n, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -175,7 +175,9 @@ manual-плашка, счётчик рекомендаций и кнопка и�
 бэкендов» и «Обрезанные ответы» (рендер env/effective/models/error, total/
 by_model/events и отдельное копирование блоков). В R989 переведены подписи
 демо-бэкендов и read-only сообщение (`demo-mode.js`) через `demo.backend.*`/
-`demo.readonly`. Остаются строки других модулей WebUI.
+`demo.readonly`. В R990 переведены демо-сообщения AutoTune/placement
+(`demo.autotune.*`, `demo.placement.*`), включая объяснения и историю.
+Остаются строки других модулей WebUI.
 
 ---
 

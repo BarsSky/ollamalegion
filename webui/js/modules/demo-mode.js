@@ -287,7 +287,7 @@
     donor.loadedModels = [];
     donor.rpcEnabled = false;
     donor.rpcServersActive = [];
-    donor.autoTune = { autoTuneEnabled: true, overallSeverity: 'ok', overallSummary: 'no models loaded', models: [] };
+    donor.autoTune = { autoTuneEnabled: true, overallSeverity: 'ok', overallSummary: tr('demo.autotune.summary_none', null, 'no models loaded'), models: [] };
     donor.activeRequests = activeDonor;
     donor.freeSlots = donorOn ? Math.max(0, 1 - activeDonor) : 0;
     donor.requestsPerSecond = donorRps;
@@ -478,27 +478,33 @@
   function autoTuneAt(t) {
     if (t >= TUNE_OK_AT) {
       return {
-        autoTuneEnabled: true, overallSeverity: 'ok', overallSummary: '1 models, all optimal',
+        autoTuneEnabled: true, overallSeverity: 'ok',
+        overallSummary: tr('demo.autotune.summary_optimal', null, '1 models, all optimal'),
         models: [{ modelName: MODEL, isSubOptimal: false, autoTuneEnabled: true, recommendations: [] }]
       };
     }
     if (t >= TUNE_REC_AT) {
       return {
-        autoTuneEnabled: true, overallSeverity: 'warning', overallSummary: '1 models, 1 sub-optimal',
+        autoTuneEnabled: true, overallSeverity: 'warning',
+        overallSummary: tr('demo.autotune.summary_suboptimal', null, '1 models, 1 sub-optimal'),
         models: [{
           modelName: MODEL, isSubOptimal: true, autoTuneEnabled: true,
-          analysisReasoning: 'Найдено 2 проблемы для ' + MODEL,
+          analysisReasoning: tr('demo.autotune.reasoning', { model: MODEL }, 'Найдено 2 проблемы для ' + MODEL),
           recommendations: [
             {
               severity: 'warning', category: 'kv_cache',
-              message: "KV cache 'q4_0' — sub-optimal, рекомендуется 'f16'",
-              suggestion: 'Перезагрузить с kvCacheType=f16: f16 KV (1.2GB) для n_ctx=16384 влезает в бюджет 8.0GB (free+usage модели, model=3.9GB, резерв=0.4GB) → f16 (лучшее качество)',
+              message: tr('demo.autotune.kv_message', null,
+                "KV cache 'q4_0' — sub-optimal, рекомендуется 'f16'"),
+              suggestion: tr('demo.autotune.kv_suggestion', null,
+                'Перезагрузить с kvCacheType=f16: f16 KV (1.2GB) для n_ctx=16384 влезает в бюджет 8.0GB (free+usage модели, model=3.9GB, резерв=0.4GB) → f16 (лучшее качество)'),
               currentKvCache: 'q4_0', recommendedKvCache: 'f16'
             },
             {
               severity: 'info', category: 'layers',
-              message: 'num_gpu_layers=48 — sub-optimal, рекомендуется -1',
-              suggestion: 'model=3.9GB + KV_f16(1.2GB) + резерв(0.4GB) влезают в бюджет 8.0GB — рекомендуем -1 (all layers)',
+              message: tr('demo.autotune.layers_message', null,
+                'num_gpu_layers=48 — sub-optimal, рекомендуется -1'),
+              suggestion: tr('demo.autotune.layers_suggestion', null,
+                'model=3.9GB + KV_f16(1.2GB) + резерв(0.4GB) влезают в бюджет 8.0GB — рекомендуем -1 (all layers)'),
               currentNumGpuLayers: 48, recommendedNumGpuLayers: -1
             }
           ],
@@ -507,7 +513,8 @@
       };
     }
     return {
-      autoTuneEnabled: true, overallSeverity: 'ok', overallSummary: '1 models, all optimal',
+      autoTuneEnabled: true, overallSeverity: 'ok',
+      overallSummary: tr('demo.autotune.summary_optimal', null, '1 models, all optimal'),
       models: [{ modelName: MODEL, isSubOptimal: false, autoTuneEnabled: true, recommendations: [] }]
     };
   }
@@ -573,7 +580,7 @@
     if (p === '/api/v1/queue/history') { return { status: 200, body: { history: st.history, demo: true } }; }
     if (p === '/api/v1/sessions') { return { status: 200, body: { sessions: st.sessions, demo: true } }; }
     if (p === '/api/v1/placement') {
-      return { status: 200, body: { enabled: true, models: [{ model: MODEL, strategy: st.donorOn ? 'sharded' : 'single', reason: st.donorOn ? '48/66 слоёв на GPU (26 локально + 22 на доноре)' : '20/66 слоёв на GPU, остальные в RAM', degraded: false }], demo: true } };
+      return { status: 200, body: { enabled: true, models: [{ model: MODEL, strategy: st.donorOn ? 'sharded' : 'single', reason: st.donorOn ? tr('demo.placement.reason_sharded', null, '48/66 слоёв на GPU (26 локально + 22 на доноре)') : tr('demo.placement.reason_single', null, '20/66 слоёв на GPU, остальные в RAM'), degraded: false }], demo: true } };
     }
     if (p === '/api/v1/candidates') {
       return { status: 200, body: [{
@@ -589,9 +596,9 @@
     if (p === '/api/v1/admin/autotune') { return { status: 200, body: { backends: { 'cppworker-gpu-bundled-agent': st.autoTune }, demo: true } }; }
     if (p === '/api/v1/admin/autotune/history') {
       var hist = [];
-      if (st.t >= TUNE_REC_AT) { hist.push({ timestamp: iso(TUNE_REC_AT), type: 'recommendation', backendId: 'cppworker-gpu-bundled-agent', model: MODEL, message: 'KV q4_0 → f16 + все слои (бюджет 8.0 GB)' }); }
-      if (st.t >= TUNE_RELOAD_AT) { hist.push({ timestamp: iso(TUNE_RELOAD_AT), type: 'reload_triggered', backendId: 'cppworker-gpu-bundled-agent', model: MODEL, message: 'AutoTune reload' }); }
-      if (st.t >= TUNE_DONE_AT) { hist.push({ timestamp: iso(TUNE_DONE_AT), type: 'reload_succeeded', backendId: 'cppworker-gpu-bundled-agent', model: MODEL, message: 'конфигурация применена и подтверждена' }); }
+      if (st.t >= TUNE_REC_AT) { hist.push({ timestamp: iso(TUNE_REC_AT), type: 'recommendation', backendId: 'cppworker-gpu-bundled-agent', model: MODEL, message: tr('demo.autotune.history_recommendation', null, 'KV q4_0 → f16 + все слои (бюджет 8.0 GB)') }); }
+      if (st.t >= TUNE_RELOAD_AT) { hist.push({ timestamp: iso(TUNE_RELOAD_AT), type: 'reload_triggered', backendId: 'cppworker-gpu-bundled-agent', model: MODEL, message: tr('demo.autotune.history_reload', null, 'AutoTune reload') }); }
+      if (st.t >= TUNE_DONE_AT) { hist.push({ timestamp: iso(TUNE_DONE_AT), type: 'reload_succeeded', backendId: 'cppworker-gpu-bundled-agent', model: MODEL, message: tr('demo.autotune.history_applied', null, 'конфигурация применена и подтверждена') }); }
       return { status: 200, body: { events: hist, demo: true } };
     }
     if (p === '/api/v1/autopull') { return { status: 200, body: { enabled: false, demo: true } }; }

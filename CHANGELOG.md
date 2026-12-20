@@ -1,3 +1,15 @@
+## [Unreleased — R970: прямой тест logs-stream, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлен исполняющий тест `logs-stream-r970.test.js` (5 проверок) на ранее
+  непокрытый модуль live-tail логов: URL `?token=`, snapshot/live/ping,
+  backoff 1 с и повторный connect, stop/resume, пропуск reconnect при истёкшей
+  сессии.
+- Заодно `logsStream.status().connected` стал строго boolean (`false` вместо
+  `null` без сокета); общий WebUI-набор — 228/228.
+- Пункт #19 продвинут: из пяти непокрытых модулей теперь прямо покрыты
+  `gguf-load-progress.js`, `autotune_history.js` и `logs-stream.js`.
+
 ## [Unreleased — R969: имя анимации и режим проигрывания, 2026-12-20]
 
 **СДЕЛАНО.**

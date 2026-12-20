@@ -84,8 +84,9 @@
 `gguf-load-progress-r936` на разбор ответа `/api/models/load/progress`
 (0% → 42% → 100%, ошибка, отмена, форматирование времени); заодно
 `loadingProgressPct` больше не теряется парсером и показывается в карточке
-загрузки. Остальные четыре модуля без выделенных тестов (logs-stream,
-monitor-charts, autotune_history, autotune) остаются отдельным follow-up.
+загрузки. Закрыты прямые тесты `autotune_history.js` (R968) и `logs-stream.js`
+(R970); модули `monitor-charts.js` и `autotune.js` остаются отдельным
+follow-up.
 Закрыт **#24**: таблица псевдонимов `GgufModelFields` в
 `gguf-renderer-helpers.js`; `paramFact` и `buildLoadedFlags` читают имена
 фактов через `aliasFields(...)`, Go-сериализаторы ссылаются на эту таблицу.
@@ -148,8 +149,11 @@ curl), `notifications.js` (подписи диагностики n_ctx) и `user
 строки истории AutoTune (`autotune_history.js`: типы событий, загрузка/ошибка/
 пусто, статистика, обновление, кнопка и заголовок) и добавлен первый
 исполняющий тест на ранее непокрытый модуль (`renderHistoryButton`/`renderEntry`
-+ EN-подписи): `autotune-history-r968.test.js`. Остаются строки других модулей
-WebUI.
++ EN-подписи): `autotune-history-r968.test.js`. В R970 добавлен прямой тест
+`logs-stream-r970.test.js` (5 проверок): URL с токеном, snapshot/live/ping,
+backoff 1 с и повторный connect, stop/resume, пропуск reconnect при истёкшей
+сессии; заодно `logsStream.status().connected` теперь всегда boolean, а не
+`null`. Остаются строки других модулей WebUI.
 
 ---
 

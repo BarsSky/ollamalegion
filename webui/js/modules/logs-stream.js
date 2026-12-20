@@ -230,7 +230,7 @@
          */
         status() {
             return {
-                connected: this.ws && this.ws.readyState === WebSocket.OPEN,
+                connected: !!(this.ws && this.ws.readyState === WebSocket.OPEN),
                 reconnectAttempts: this.reconnectAttempts,
                 startedAt: this.startedAt,
                 lastError: this.lastError ? String(this.lastError) : null,

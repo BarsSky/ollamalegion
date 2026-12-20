@@ -145,6 +145,62 @@ func TestBuildExportPackUnity(t *testing.T) {
 	}
 }
 
+func TestBuildExportPackFlutter(t *testing.T) {
+	path, _, err := BuildExportPack(testExportProject(), "p1", "flutter", t.TempDir())
+	if err != nil {
+		t.Fatalf("BuildExportPack flutter: %v", err)
+	}
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatalf("open zip: %v", err)
+	}
+	defer zr.Close()
+	var atlas tpAtlas
+	foundAtlas, foundSheet, foundFlame := false, false, false
+	for _, f := range zr.File {
+		switch f.Name {
+		case "walk.json":
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatalf("open atlas: %v", err)
+			}
+			if err := json.NewDecoder(rc).Decode(&atlas); err != nil {
+				rc.Close()
+				t.Fatalf("decode atlas: %v", err)
+			}
+			rc.Close()
+			foundAtlas = true
+		case "lib/openbone_sprite_sheet.dart", "lib/openbone_flame.dart":
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatalf("open %s: %v", f.Name, err)
+			}
+			data, err := io.ReadAll(rc)
+			rc.Close()
+			if err != nil {
+				t.Fatalf("read %s: %v", f.Name, err)
+			}
+			if f.Name == "lib/openbone_sprite_sheet.dart" {
+				foundSheet = strings.Contains(string(data), "class OpenBoneSpriteSheet")
+			} else {
+				foundFlame = strings.Contains(string(data), "class OpenBoneSpriteComponent")
+			}
+		}
+	}
+	if !foundAtlas || !foundSheet || !foundFlame {
+		t.Fatalf("atlas=%v sheet=%v flame=%v", foundAtlas, foundSheet, foundFlame)
+	}
+	if _, ok := atlas.Frames["frame0"]; !ok || len(atlas.Frames) != 2 {
+		t.Fatalf("atlas frames=%+v", atlas.Frames)
+	}
+	if len(atlas.Animations["walk"]) != 2 || atlas.Meta.Image != "sheet.png" {
+		t.Fatalf("atlas=%+v", atlas)
+	}
+	if len(atlas.Meta.OpenBone.Clips) != 1 || !atlas.Meta.OpenBone.Clips[0].Loop {
+		t.Fatalf("clips=%+v", atlas.Meta.OpenBone.Clips)
+	}
+}
+
 func TestExportFactoryValidation(t *testing.T) {
 	s := newTestStore(t, Options{})
 	f := NewExportFactory(s, t.TempDir())

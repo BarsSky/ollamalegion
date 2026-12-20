@@ -1,3 +1,13 @@
+## [Unreleased — R1021: Flutter-пак экспорта 2D, 2026-12-20]
+
+**СДЕЛАНО.**
+- Для `engine=flutter` zip содержит TexturePacker Hash JSON `<name>.json`
+  (кадры, анимация, `meta.openbone` с fps/loop/origin) и OpenBone MIT-шаблоны
+  `lib/openbone_sprite_sheet.dart` и `lib/openbone_flame.dart`.
+- Добавлена проверка Flutter-пака в `export_test.go`; остальные движки не
+  затронуты.
+- Полный путь `@openbone/cli` остаётся отдельным следующим шагом.
+
 ## [Unreleased — R1020: Unity-пак экспорта 2D, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -273,6 +273,18 @@ func BuildExportPack(project []byte, projectID, engine, outDir string) (string, 
 			exportFile{name: "Editor/OpenBoneSpriteSheetImporter.cs", data: unityImporterCS},
 		)
 	}
+	if engine == "flutter" {
+		base := safeExportName(p.Sheet.Name)
+		atlasJSON, err := texturePackerHash(manifest)
+		if err != nil {
+			return "", 0, err
+		}
+		files = append(files,
+			exportFile{name: base + ".json", data: atlasJSON},
+			exportFile{name: "lib/openbone_sprite_sheet.dart", data: flutterSheetDart},
+			exportFile{name: "lib/openbone_flame.dart", data: flutterFlameDart},
+		)
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", 0, err
 	}

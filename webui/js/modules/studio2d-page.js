@@ -877,6 +877,44 @@
         });
     }
 
+    function renderServerJobs(jobs) {
+        var host = byId('studio2dServerJobs');
+        if (!host) return;
+        while (host.firstChild) host.removeChild(host.firstChild);
+        if (!jobs || !jobs.length) {
+            var empty = document.createElement('div');
+            empty.className = 'studio2d-server-job-empty';
+            empty.textContent = tr('studio2d.server.jobs_none', 'Заданий экспорта пока нет.');
+            host.appendChild(empty);
+            return;
+        }
+        jobs.slice(0, 10).forEach(function (job) {
+            if (!job) return;
+            var row = document.createElement('div');
+            row.className = 'studio2d-server-job';
+            row.textContent = tr('studio2d.server.job_line',
+                '{id} · {state} · {progress}% · {engine}', {
+                    id: job.id || '—',
+                    state: job.state || '—',
+                    progress: Number.isFinite(Number(job.progress)) ? Number(job.progress) : 0,
+                    engine: (job.params && job.params.engine) || '—'
+                });
+            host.appendChild(row);
+        });
+    }
+
+    function loadServerJobs() {
+        return serverFetch('/jobs').then(function (data) {
+            var jobs = data && Array.isArray(data.jobs) ? data.jobs : [];
+            renderServerJobs(jobs);
+            return jobs;
+        }).catch(function (err) {
+            setMessage('studio2d.server.error', 'Серверная операция не удалась: {error}',
+                { error: serverErrorText(err) }, true);
+            return null;
+        });
+    }
+
     function loadServerProject() {
         var select = byId('studio2dServerProject');
         var id = select ? String(select.value || '') : '';
@@ -993,6 +1031,7 @@
                     var name = safeBaseName(meta.name || 'studio2d') + '-' + engine + '.zip';
                     downloadBlob(blob, name);
                     setMessage('studio2d.server.export_done', 'Экспорт готов: {name}', { name: name }, false);
+                    loadServerJobs();
                 });
             });
         }).catch(function (err) {
@@ -1655,6 +1694,7 @@
         var serverLoadBtn = byId('studio2dServerLoadBtn');
         var serverSaveBtn = byId('studio2dServerSaveBtn');
         var serverDeleteBtn = byId('studio2dServerDeleteBtn');
+        var serverJobsBtn = byId('studio2dServerJobsBtn');
         var serverExportBtn = byId('studio2dServerExportBtn');
         var player = byId('studio2dPlayer');
         if (!player) return;
@@ -1710,6 +1750,7 @@
         if (serverLoadBtn) serverLoadBtn.addEventListener('click', function () { loadServerProject(); });
         if (serverSaveBtn) serverSaveBtn.addEventListener('click', function () { saveProjectToServer(false); });
         if (serverDeleteBtn) serverDeleteBtn.addEventListener('click', function () { deleteServerProject(); });
+        if (serverJobsBtn) serverJobsBtn.addEventListener('click', function () { loadServerJobs(); });
         if (serverExportBtn) serverExportBtn.addEventListener('click', function () { exportProjectOnServer(); });
         if (projectInput) {
             projectInput.addEventListener('change', function () {
@@ -1813,6 +1854,8 @@
         refreshServerProjects: refreshServerProjects,
         loadServerProject: loadServerProject,
         deleteServerProject: deleteServerProject,
+        loadServerJobs: loadServerJobs,
+        renderServerJobs: renderServerJobs,
         exportProjectOnServer: exportProjectOnServer,
         loadGenModelOptions: loadGenModelOptions,
         generationEndpoint: generationEndpoint

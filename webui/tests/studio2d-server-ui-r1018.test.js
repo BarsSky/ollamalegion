@@ -39,6 +39,7 @@ const KEYS = [
     'studio2d.server.project', 'studio2d.server.select', 'studio2d.server.refresh',
     'studio2d.server.load', 'studio2d.server.save', 'studio2d.server.export_engine',
     'studio2d.server.delete', 'studio2d.server.delete_confirm', 'studio2d.server.deleted',
+    'studio2d.server.jobs', 'studio2d.server.jobs_none', 'studio2d.server.job_line',
     'studio2d.server.export', 'studio2d.server.saved', 'studio2d.server.loaded',
     'studio2d.server.list_loaded', 'studio2d.server.exporting',
     'studio2d.server.export_queued', 'studio2d.server.export_done',
@@ -48,7 +49,8 @@ const KEYS = [
 
 check('index.html: серверные проекты и экспорт присутствуют', function () {
     for (const id of ['studio2dServerProject', 'studio2dServerListBtn', 'studio2dServerLoadBtn',
-        'studio2dServerSaveBtn', 'studio2dServerDeleteBtn', 'studio2dExportEngine', 'studio2dServerExportBtn']) {
+        'studio2dServerSaveBtn', 'studio2dServerDeleteBtn', 'studio2dExportEngine',
+        'studio2dServerExportBtn', 'studio2dServerJobsBtn', 'studio2dServerJobs']) {
         assert.ok(html.indexOf('id="' + id + '"') >= 0, 'нет элемента ' + id);
     }
     assert.ok(page.indexOf('/api/v1/studio2d') >= 0, 'страница не знает серверный API');

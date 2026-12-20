@@ -192,8 +192,10 @@ desc всех 12 runtime-флагов) переведены через `params.o
 fallback-совместимым `tx()` и тестом `gguf-layout-i18n-r1031.test.js`. R1032
 перевёл источники параметров загрузки (`gguf.source.*`/`gguf.source_hint.*`).
 R1033 перевёл чипы загруженной модели (`gguf.ctx.*`, `gguf.parallel.*`,
-`gguf.slots.*`, `gguf.admission.*`, `gguf.kv.*`). Остаются
-gguf-detail/renderer-модули и строки других модулей WebUI.
+`gguf.slots.*`, `gguf.admission.*`, `gguf.kv.*`). R1034 перевёл примечания к
+плану слоёв и остальные чипы загруженной модели (`gguf.note.*`,
+`gguf.gpu_layers.*`, `gguf.num_predict.*`, `flash_attn/mmap/split_mode/...`).
+Остаются gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---
 

@@ -30,7 +30,16 @@ const keys = [
     'gguf.parallel.profile_title', 'gguf.slots.title', 'gguf.slots.warn_suffix',
     'gguf.admission.title_limited', 'gguf.admission.title',
     'gguf.admission.title_suffix', 'gguf.kv.unknown_title', 'gguf.kv.fact_title',
-    'gguf.kv.profile_value', 'gguf.kv.profile_title'
+    'gguf.kv.profile_value', 'gguf.kv.profile_title',
+    'gguf.note.exact_layers', 'gguf.note.estimated_layers',
+    'gguf.gpu_layers.ram_suffix', 'gguf.gpu_layers.cpu_title',
+    'gguf.gpu_layers.partial_title', 'gguf.gpu_layers.title',
+    'gguf.flash_attn.title', 'gguf.mmap.title', 'gguf.split_mode.title',
+    'gguf.main_gpu.title', 'gguf.mlock.title', 'gguf.tensor_split.title',
+    'gguf.reasoning.on_title', 'gguf.reasoning.off_title', 'gguf.batched.title',
+    'gguf.num_predict.ceiling_suffix', 'gguf.num_predict.title',
+    'gguf.num_predict.default_known', 'gguf.num_predict.default_unknown',
+    'gguf.num_predict.ceiling_clause', 'gguf.quant.title'
 ];
 
 let passed = 0;

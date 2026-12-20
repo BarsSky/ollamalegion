@@ -1,3 +1,12 @@
+## [Unreleased — R1034: i18n остальных флагов GGUF, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `gguf-detail-models.js` переведены примечания к точному/расчётному плану
+  слоёв и подсказки чипов `gpu_layers`, `flash_attn`, `mmap`, `split_mode`,
+  `main_gpu`, `mlock`, `tensor_split`, `reasoning`, `batched`, `num_predict`,
+  `quant` (`gguf.note.*`, `gguf.gpu_layers.*`, `gguf.num_predict.*` и др.).
+- Добавлены RU/EN-ключи и расширен i18n-тест; поведение и fallback прежние.
+
 ## [Unreleased — R1033: i18n чипов загруженной модели GGUF, 2026-12-20]
 
 **СДЕЛАНО.**

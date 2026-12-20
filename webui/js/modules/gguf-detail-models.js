@@ -530,8 +530,9 @@
             gpu_layers: 0,
             cpu_layers: 0,
             estimated: false,
-            note: 'точный список из лога llama.cpp (load_tensors: layer N assigned to device X); ' +
-                'нумерация слоёв как в логе — 0…n_layer, последний номер это выходной слой',
+            note: tx('gguf.note.exact_layers',
+                'точный список из лога llama.cpp (load_tensors: layer N assigned to device X); ' +
+                'нумерация слоёв как в логе — 0…n_layer, последний номер это выходной слой'),
             devices: []
         };
         ranges.forEach(function (r) {
@@ -584,8 +585,9 @@
             gpu_layers: gpuLayers,
             cpu_layers: gpuLayers > 0 ? (nLayers - gpuLayers + 1) : nLayers,
             estimated: true,
-            note: 'расчёт по n_layers/gpu_layers/tensor_split; точный список — в логе cppworker ' +
-                '(load_tensors: layer N assigned to device X)',
+            note: tx('gguf.note.estimated_layers',
+                'расчёт по n_layers/gpu_layers/tensor_split; точный список — в логе cppworker ' +
+                '(load_tensors: layer N assigned to device X)'),
             devices: []
         };
         if (gpuLayers === 0) return plan;
@@ -1217,16 +1219,18 @@
             flags.push({
                 label: 'gpu_layers',
                 value: layersNum > 0
-                    ? gpuNum + '/' + layersNum + (partial ? ' (в RAM ' + inRam + ')' : '')
+                    ? gpuNum + '/' + layersNum +
+                      (partial ? tx('gguf.gpu_layers.ram_suffix', ' (в RAM {n})', { n: inRam }) : '')
                     : String(gpuNum),
                 title: gpuNum === 0
-                    ? 'Модель целиком на CPU — генерация будет очень медленной'
+                    ? tx('gguf.gpu_layers.cpu_title', 'Модель целиком на CPU — генерация будет очень медленной')
                     : (partial
-                        ? 'Частичная выгрузка: на GPU ' + gpuNum + ' слоёв из ' + layersNum +
-                          ', остальные ' + inRam + ' — в RAM. Так memfit подгоняет модель под ' +
-                          'свободную память: numGpuLayers задаёт НАМЕРЕНИЕ, а фактическое число ' +
-                          'слоёв зависит от памяти.'
-                        : 'Сколько слоёв модели на GPU (из общего числа слоёв)'),
+                        ? tx('gguf.gpu_layers.partial_title',
+                            'Частичная выгрузка: на GPU {gpu} слоёв из {layers}, остальные {ram} — ' +
+                            'в RAM. Так memfit подгоняет модель под свободную память: numGpuLayers ' +
+                            'задаёт НАМЕРЕНИЕ, а фактическое число слоёв зависит от памяти.',
+                            { gpu: gpuNum, layers: layersNum, ram: inRam })
+                        : tx('gguf.gpu_layers.title', 'Сколько слоёв модели на GPU (из общего числа слоёв)')),
                 tone: tone
             });
         }
@@ -1237,7 +1241,7 @@
             flags.push({
                 label: 'flash_attn',
                 value: faNum === 1 ? 'on' : (faNum === 0 ? 'off' : 'auto'),
-                title: 'Flash attention: auto = решает llama.cpp по архитектуре GPU',
+                title: tx('gguf.flash_attn.title', 'Flash attention: auto = решает llama.cpp по архитектуре GPU'),
                 tone: 'normal'
             });
         }
@@ -1247,7 +1251,7 @@
             flags.push({
                 label: 'mmap',
                 value: mmap ? 'on' : 'off',
-                title: 'use_mmap: отображение весов файла в память',
+                title: tx('gguf.mmap.title', 'use_mmap: отображение весов файла в память'),
                 tone: 'normal'
             });
         }
@@ -1266,7 +1270,7 @@
             flags.push({
                 label: 'split_mode',
                 value: smLabel,
-                title: 'llama.cpp split_mode: -1=default (LAYER), 0=NONE, 1=LAYER, 2=ROW, 3=TENSOR',
+                title: tx('gguf.split_mode.title', 'llama.cpp split_mode: -1=default (LAYER), 0=NONE, 1=LAYER, 2=ROW, 3=TENSOR'),
                 tone: 'normal'
             });
         }
@@ -1275,7 +1279,7 @@
             flags.push({
                 label: 'main_gpu',
                 value: String(mainGpu),
-                title: 'Главное устройство раскладки (main_gpu)',
+                title: tx('gguf.main_gpu.title', 'Главное устройство раскладки (main_gpu)'),
                 tone: 'normal'
             });
         }
@@ -1284,7 +1288,7 @@
             flags.push({
                 label: 'mlock',
                 value: mlock ? 'on' : 'off',
-                title: 'use_mlock: блокировка страниц весов в RAM',
+                title: tx('gguf.mlock.title', 'use_mlock: блокировка страниц весов в RAM'),
                 tone: 'normal'
             });
         }
@@ -1294,7 +1298,7 @@
             flags.push({
                 label: 'tensor_split',
                 value: tsValue,
-                title: 'Доли tensor_split по устройствам раскладки',
+                title: tx('gguf.tensor_split.title', 'Доли tensor_split по устройствам раскладки'),
                 tone: 'normal'
             });
         }
@@ -1307,8 +1311,10 @@
                 label: 'reasoning',
                 value: on ? 'on' : 'off',
                 title: on
-                    ? 'Размышления включены: промпт получает thinking-инструкцию, рассуждение отделяется от ответа'
-                    : 'Размышления выключены (галочка «Enable reasoning» в настройках модели снята)',
+                    ? tx('gguf.reasoning.on_title',
+                        'Размышления включены: промпт получает thinking-инструкцию, рассуждение отделяется от ответа')
+                    : tx('gguf.reasoning.off_title',
+                        'Размышления выключены (галочка «Enable reasoning» в настройках модели снята)'),
                 tone: on ? 'ok' : 'off'
             });
         }
@@ -1317,7 +1323,7 @@
             flags.push({
                 label: 'batched',
                 value: batched ? 'on' : 'off',
-                title: 'Один llama_decode на несколько сессий (true parallel inference)',
+                title: tx('gguf.batched.title', 'Один llama_decode на несколько сессий (true parallel inference)'),
                 tone: batched ? 'ok' : 'off'
             });
         }
@@ -1337,23 +1343,34 @@
             factOf(m, aliasFields('outputBudgetCeiling')));
         if (npDefault !== null || npCeiling !== null) {
             const npValue = (npDefault !== null ? String(npDefault) : '?') +
-                (npCeiling !== null ? ' (потолок ' + String(npCeiling) + ')' : '');
+                (npCeiling !== null
+                    ? tx('gguf.num_predict.ceiling_suffix', ' (потолок {ceiling})', { ceiling: npCeiling })
+                    : '');
             flags.push({
                 label: 'num_predict',
                 value: npValue,
-                title: 'Бюджет ответа без клиентского num_predict/max_tokens: ' +
-                    (npDefault !== null ? String(npDefault) + ' токенов' : 'неизвестен') +
-                    (npCeiling !== null
-                        ? '; выше ' + String(npCeiling) + ' воркер не поднимает (CPPWORKER_MAX_N_PREDICT)'
-                        : '') +
-                    '. Клиентский num_predict важнее и не понижается; явный max_output_tokens может поднять бюджет до потолка.',
+                title: tx('gguf.num_predict.title',
+                    'Бюджет ответа без клиентского num_predict/max_tokens: {default}{ceiling}. ' +
+                    'Клиентский num_predict важнее и не понижается; явный max_output_tokens может ' +
+                    'поднять бюджет до потолка.',
+                    {
+                        default: npDefault !== null
+                            ? tx('gguf.num_predict.default_known', '{value} токенов', { value: npDefault })
+                            : tx('gguf.num_predict.default_unknown', 'неизвестен'),
+                        ceiling: npCeiling !== null
+                            ? tx('gguf.num_predict.ceiling_clause',
+                                '; выше {ceiling} воркер не поднимает (CPPWORKER_MAX_N_PREDICT)',
+                                { ceiling: npCeiling })
+                            : ''
+                    }),
                 tone: 'normal'
             });
         }
 
         const quant = pick(m.quantization);
         if (quant !== null) {
-            flags.push({label: 'quant', value: String(quant), title: 'Квантование весов', tone: 'normal'});
+            flags.push({label: 'quant', value: String(quant),
+                title: tx('gguf.quant.title', 'Квантование весов'), tone: 'normal'});
         }
 
         // R118: пометки раскладки слоёв (узел-донор, слои по устройствам, канал).

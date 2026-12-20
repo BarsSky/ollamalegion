@@ -706,6 +706,8 @@ window.I18N_EN = {
 
   // Help
   "help.scheme": "Request lifecycle: request, window, response",
+  "scheme.close": "Close",
+  "scheme.node_errors": "{count} error(s)",
   "help.scheme_desc": "Interactive map of every stage: where the context window is decided, why the answer finished, where the client gets the context size. Linked to the code.",
   "help.model_policy": "Model parameters and chat ownership",
   "help.model_policy_desc": "How a client request picks the parameter source, window and slots, which chat owns a loaded model, and where to see it in diagnostics.",

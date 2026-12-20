@@ -198,8 +198,9 @@ R1033 перевёл чипы загруженной модели (`gguf.ctx.*`,
 R1036 перевёл строки предела окна `windowLimitNote` (`gguf.window_limit.*`).
 R1037 перевёл подписи целевого типа движка в `settings-ui.js`
 (`wizard.backend_type_target_*`). R1040 добавил исполняющую English-проверку
-чипов раскладки/канала. Остаются gguf-detail/renderer-модули и строки других
-модулей WebUI.
+чипов раскладки/канала. R1043 перевёл подписи закрытия/счётчика отказов
+`scheme-canvas.js` (`scheme.close`, `scheme.node_errors`). Остаются
+gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---
 

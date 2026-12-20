@@ -26,6 +26,22 @@
     var PAD_X = 30;
     var PAD_TOP = 110;
 
+    // R1043: подписи закрытия/счётчика отказов — с fallback под старые I18N.
+    function t(key, fallback, vars) {
+        var out = '';
+        if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
+            out = window.I18N.t(key, vars);
+            if (typeof out === 'string' && out && out !== key) return out;
+        }
+        var text = String(fallback === undefined || fallback === null ? key : fallback);
+        if (vars && typeof vars === 'object') {
+            text = text.replace(/\{(\w+)\}/g, function (m, name) {
+                return vars[name] !== undefined ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
+
     var state = {
         data: null,
         nodeEls: {},
@@ -219,7 +235,8 @@
             card.appendChild(el('span', 'scheme-node-stage', stage ? stage.title.replace(/^\d+\.\s*/, '') : n.stage));
             card.appendChild(el('span', 'scheme-node-title', n.title));
             if ((n.errors || []).length) {
-                card.appendChild(el('span', 'scheme-node-badge', n.errors.length + ' отказ(а)'));
+                card.appendChild(el('span', 'scheme-node-badge',
+                    t('scheme.node_errors', '{count} отказ(а)', { count: n.errors.length })));
             }
             card.addEventListener('click', function (ev) {
                 ev.stopPropagation();
@@ -250,7 +267,7 @@
         head.appendChild(el('div', 'scheme-insp-stage', (state.data.stages[stageIndex(n.stage)] || {}).title || n.stage));
         var close = el('button', 'scheme-insp-close', '×');
         close.type = 'button';
-        close.title = 'Закрыть';
+        close.title = t('scheme.close', 'Закрыть');
         close.addEventListener('click', function () {
             box.classList.remove('is-open');
             state.selected = null;

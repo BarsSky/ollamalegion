@@ -1,6 +1,6 @@
 package balancer
 
-// load_plan_observability_r982_test.go — R982 (2026-12-20): последний план
+// load_plan_observability_test.go — R982 (2026-12-20): последний план
 // загрузки для диагностики WebUI.
 
 import "testing"

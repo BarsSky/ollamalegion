@@ -1,3 +1,13 @@
+## [Unreleased — R1007: структура load-plan observability, 2026-12-20]
+
+**СДЕЛАНО.**
+- Боевой файл `load_plan_observability_r982.go` переименован в
+  `load_plan_observability.go` (и тест — в `load_plan_observability_test.go`),
+  чтобы пройти `TestR506_NoRoundNamedProdFiles`. Функции/API не менялись.
+- Полный `go test -tags llama_stub ./...` дополнительно выявил не связанные с
+  этим изменением BOM в файлах contextopt/context-optimizer и превышение
+  ratchet по крупным файлам; они оставлены как есть (чужие/внешние изменения).
+
 ## [Unreleased — R1006: i18n force-выгрузки GGUF, 2026-12-20]
 
 **СДЕЛАНО.**
@@ -83,7 +93,7 @@
 ## [Unreleased — R997: история последних планов загрузки, 2026-12-20]
 
 **СДЕЛАНО.**
-- В `load_plan_observability_r982.go` добавлена история последних 10 планов
+- В `load_plan_observability.go` добавлена история последних 10 планов
   (новые первыми); `load_plan_history` отдаётся в `/api/v1/diag/summary`.
 - В диагностике WebUI история показывается отдельной таблицей под последним
   планом; `sectionText('load_plan')` копирует JSON с обеими частями.

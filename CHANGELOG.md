@@ -1,3 +1,13 @@
+## [Unreleased — R1008: BOM-гигиена Go-исходников, 2026-12-20]
+
+**СДЕЛАНО.**
+- Удалены UTF-8 BOM из `internal/api/context_optimizer_r914_test.go`,
+  `context_optimizer_sessions_c2_test.go`, `internal/contextopt/preview.go`,
+  `store.go`, `store_test.go`. Содержимое файлов не менялось.
+- `TestR245_NoUTF8BOMInGoSources`, `./internal/contextopt` и полный
+  `./internal/api` проходят. Остаётся не связанный с этим ratchet по крупным
+  файлам (9 против базы 3).
+
 ## [Unreleased — R1007: структура load-plan observability, 2026-12-20]
 
 **СДЕЛАНО.**

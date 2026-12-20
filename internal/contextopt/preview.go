@@ -1,4 +1,4 @@
-﻿package contextopt
+package contextopt
 
 // preview.go — админский dry-run план: что оставить/выбросить/сжать и что
 // произойдёт со сводкой. Ничего не пишется и не меняется: PlanTrim — чистая

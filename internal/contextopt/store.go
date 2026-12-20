@@ -1,4 +1,4 @@
-﻿package contextopt
+package contextopt
 
 import (
 	"encoding/json"

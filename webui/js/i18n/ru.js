@@ -623,6 +623,10 @@ window.I18N_RU = {
   "notifications.mark_read": "Отметить все прочитанными",
   "notifications.clear_all": "Очистить",
   "notifications.empty": "Нет уведомлений",
+  "notifications.diag.requested_n_ctx": "n_ctx запрошен",
+  "notifications.diag.max_vram_n_ctx": "целиком в VRAM",
+  "notifications.diag.hard_max_n_ctx": "с частичным оффлоадом",
+  "notifications.diag.available_models": "доступны",
   "notifications.severity.info": "Информация",
   "notifications.severity.warning": "Предупреждение",
   "notifications.severity.error": "Ошибка",
@@ -1368,6 +1372,7 @@ window.I18N_RU = {
   "clientAccess.ep_ollama_chat_lb": "Ollama-совместимая поверхность",
   "clientAccess.key_note_optional": "На /v1/images/* и /sdapi/v1/* ключ не проверяется: клиент требует непустое значение — вставьте показанный ключ (или любое другое).",
   "clientAccess.key_note_text": "Текстовым клиентам ключ можно указать любым, если в конфиге балансера не включена проверка клиентского ключа; админские /api/v1/* требуют именно этот ключ.",
+  "clientAccess.curl_key_placeholder": "<ключ>",
 
   // imageTest — страница-инструмент «Image-тест» (2026-10-03): проверить
   // настройки модели и получить результат. Единственное место WebUI, где

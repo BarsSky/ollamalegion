@@ -1,4 +1,4 @@
-﻿/**
+/**
  * client-access.js — «Подключение клиентов» рядом с бэкендом (2026-10-03).
  *
  * ЗАЧЕМ. Клиенты (SillyTavern, Open WebUI, LibreChat, n8n, OpenAI SDK) обычно
@@ -173,7 +173,7 @@
     /** curl-пример под тип бэкенда (копируется целиком). */
     function curlExample(backend, opts) {
         var ep = endpoints(backend, opts);
-        var key = clientKey() || '<ключ>';
+        var key = clientKey() || t('clientAccess.curl_key_placeholder', '<ключ>');
         if (ep.kind === 'image_cpp') {
             return 'curl -sS -X POST ' + baseOf(ep, '/v1/images/generations') + ' \\\n' +
                 '  -H \'Content-Type: application/json\' \\\n' +

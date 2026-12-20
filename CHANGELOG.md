@@ -1,3 +1,12 @@
+## [Unreleased — R951: i18n малых модулей client-access/notifications/users-admin, 2026-12-20]
+
+**СДЕЛАНО.**
+- `client-access.js`: placeholder ключа в curl-примере — через
+  `clientAccess.curl_key_placeholder`.
+- `notifications.js`: подписи диагностики n_ctx — через `notifications.diag.*`.
+- `users-admin.js`: сетевые ошибки — через существующий `settings.users.network`.
+- Добавлены RU/EN ключи; #18 продвинут.
+
 ## [Unreleased — R950: i18n остаточных сообщений настроек GGUF, 2026-12-20]
 
 **СДЕЛАНО.**

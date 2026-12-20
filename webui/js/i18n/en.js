@@ -634,6 +634,10 @@ window.I18N_EN = {
   "notifications.mark_read": "Mark all read",
   "notifications.clear_all": "Clear",
   "notifications.empty": "No notifications",
+  "notifications.diag.requested_n_ctx": "requested n_ctx",
+  "notifications.diag.max_vram_n_ctx": "fully in VRAM",
+  "notifications.diag.hard_max_n_ctx": "with partial offload",
+  "notifications.diag.available_models": "available",
   "notifications.severity.info": "Info",
   "notifications.severity.warning": "Warning",
   "notifications.severity.error": "Error",
@@ -1210,6 +1214,7 @@ window.I18N_EN = {
   "clientAccess.ep_ollama_chat_lb": "Ollama-compatible surface",
   "clientAccess.key_note_optional": "The key is not checked on /v1/images/* and /sdapi/v1/*: clients demand a non-empty value, so paste the key shown here (or any other).",
   "clientAccess.key_note_text": "Text clients may use any key unless client-key checking is enabled in the balancer config; the admin /api/v1/* paths require exactly this key.",
+  "clientAccess.curl_key_placeholder": "<key>",
 
   // imageTest — the "Image test" tool page (2026-10-03): try model settings and
   // see the result. The only WebUI page that displays a generated image.

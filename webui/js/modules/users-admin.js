@@ -118,7 +118,7 @@
           if (r.status !== 200) { hint(t('settings.users.delete_failed', 'Не удалось удалить: {error}', { error: errorText(r) }), true); return; }
           hint(t('settings.users.deleted', 'Пользователь {name} удалён.', { name: u.name }), false);
           renderUsers((r.body && r.body.users) || []);
-        }).catch(function (e) { hint('Сеть: ' + (e && e.message ? e.message : e), true); });
+        }).catch(function (e) { hint(t('settings.users.network', 'Сеть: {error}', { error: e && e.message ? e.message : e }), true); });
       });
 
       actions.appendChild(passBtn);
@@ -211,7 +211,7 @@
       sessionsHint('', false);
       renderSessions((r.body && r.body.sessions) || []);
     }).catch(function (e) {
-      sessionsHint('Сеть: ' + (e && e.message ? e.message : e), true);
+      sessionsHint(t('settings.users.network', 'Сеть: {error}', { error: e && e.message ? e.message : e }), true);
     });
   }
 
@@ -236,7 +236,7 @@
       hint('', false);
       renderUsers((r.body && r.body.users) || []);
     }).catch(function (e) {
-      hint('Сеть: ' + (e && e.message ? e.message : e), true);
+      hint(t('settings.users.network', 'Сеть: {error}', { error: e && e.message ? e.message : e }), true);
     });
   }
 
@@ -252,7 +252,7 @@
       if (passField) { passField.value = ''; }
       hint(t('settings.users.saved', 'Сохранено: {name} ({role}).', { name: name, role: roleLabel(role) }), false);
       renderUsers((r.body && r.body.users) || []);
-    }).catch(function (e) { hint('Сеть: ' + (e && e.message ? e.message : e), true); });
+    }).catch(function (e) { hint(t('settings.users.network', 'Сеть: {error}', { error: e && e.message ? e.message : e }), true); });
   }
 
   function init() {

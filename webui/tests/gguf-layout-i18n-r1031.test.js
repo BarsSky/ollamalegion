@@ -1,0 +1,54 @@
+// gguf-layout-i18n-r1031.test.js - R1031 (2026-12-20): raw layout strings of
+// gguf-detail-models.js moved to i18n keys with fallback-preserving tx().
+//
+// Run: node webui/tests/gguf-layout-i18n-r1031.test.js
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = function (p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); };
+const page = read('webui/js/modules/gguf-detail-models.js');
+const ru = read('webui/js/i18n/ru.js');
+const en = read('webui/js/i18n/en.js');
+
+const keys = [
+    'gguf.layout.enabled', 'gguf.layout.disabled', 'gguf.layout.layers_summary',
+    'gguf.layout.label', 'gguf.layout.value_donor', 'gguf.layout.value_local',
+    'gguf.layout.degraded_value', 'gguf.layout.degraded_reason',
+    'gguf.layout.degraded_title', 'gguf.layout.measured_at',
+    'gguf.layout.channel', 'gguf.layout.link_value', 'gguf.layout.link_title',
+    'gguf.layout.auto_node', 'gguf.layout.auto_link_value',
+    'gguf.layout.auto_link_title'
+];
+
+let passed = 0;
+function check(name, fn) {
+    try { fn(); passed++; console.log('  ✓ ' + name); }
+    catch (e) { console.error('  ✗ ' + name + ' — ' + (e && e.message)); throw e; }
+}
+
+check('layout strings use i18n keys and tile fallback', function () {
+    assert.ok(page.indexOf('function tx(key, fallback, vars)') >= 0, 'нет helper tx()');
+    for (const key of keys) {
+        assert.ok(page.indexOf("'" + key + "'") >= 0, 'модуль не использует ' + key);
+    }
+});
+
+check('every layout key exists in ru.js and en.js', function () {
+    for (const key of keys) {
+        assert.ok(ru.indexOf('"' + key + '":') >= 0, 'нет ru ключа ' + key);
+        assert.ok(en.indexOf('"' + key + '":') >= 0, 'нет en ключа ' + key);
+    }
+});
+
+check('English layout strings are not left Russian', function () {
+    for (const key of ['gguf.layout.enabled', 'gguf.layout.disabled', 'gguf.layout.channel']) {
+        const m = en.match(new RegExp('"' + key.replace(/\./g, '\\.') + '"\\s*:\\s*"([^"]*)"'));
+        assert.ok(m && !/[А-Яа-яЁё]/.test(m[1]), key + ' содержит русский текст: ' + (m && m[1]));
+    }
+});
+
+console.log('\nPASS=' + passed);

@@ -187,7 +187,9 @@ desc всех 12 runtime-флагов) переведены через `params.o
 (`gguf.split_layer_label`, `gguf.donor_free_for_master/used_of_total/holds_models/layout_title`).
 В R1005 единица времени прогноза в `renderers-cluster.js` переведена через
 `renderers.seconds`; R1006 убрал сырой fallback подтверждения force-выгрузки
-(`gguf-renderer-actions.js`, ключ `gguf.confirm_unload_force`). Остаются
+(`gguf-renderer-actions.js`, ключ `gguf.confirm_unload_force`). R1031 перевёл
+строки раскладки/канала в `gguf-detail-models.js` через `gguf.layout.*` с
+fallback-совместимым `tx()` и тестом `gguf-layout-i18n-r1031.test.js`. Остаются
 gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---

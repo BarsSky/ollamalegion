@@ -17,6 +17,23 @@
     window.GgufDetailModels = function (ctx) {
         var M = ctx.M;
         var _ = ctx._;
+        // R1031: helper с fallback для строк, которые раньше были только
+        // русскими литералами: тесты с I18N-заглушкой получают прежний текст,
+        // а реальный английский интерфейс — перевод по ключу.
+        function tx(key, fallback, vars) {
+            var out = '';
+            if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
+                out = window.I18N.t(key, vars);
+                if (out && out !== key) return out;
+            }
+            var text = String(fallback === undefined || fallback === null ? key : fallback);
+            if (vars && typeof vars === 'object') {
+                text = text.replace(/\{(\w+)\}/g, function (m, name) {
+                    return vars[name] !== undefined ? String(vars[name]) : m;
+                });
+            }
+            return text;
+        }
         var state = ctx.state;
         var Utils = ctx.Utils;
         var loadedHandleFor = ctx.loadedHandleFor;
@@ -667,18 +684,23 @@
 
         const titleBits = [];
         titleBits.push(active
-            ? 'Раскладка слоёв включена: GPU модели делится между локальной картой и узлом(ами) раскладки.'
-            : 'Раскладка выключена — все слои считает локальная карта/CPU.');
+            ? tx('gguf.layout.enabled', 'Раскладка слоёв включена: GPU модели делится между локальной картой и узлом(ами) раскладки.')
+            : tx('gguf.layout.disabled', 'Раскладка выключена — все слои считает локальная карта/CPU.'));
         if (plan && plan.note) titleBits.push(plan.note);
         if (plan && plan.total_layers) {
-            titleBits.push('Слоёв в модели: ' + plan.total_layers + ', на GPU: ' + (plan.gpu_layers || 0) +
-                ', на CPU: ' + (plan.cpu_layers || 0) + '.');
+            titleBits.push(tx('gguf.layout.layers_summary',
+                'Слоёв в модели: {total}, на GPU: {gpu}, на CPU: {cpu}.',
+                { total: plan.total_layers, gpu: plan.gpu_layers || 0, cpu: plan.cpu_layers || 0 }));
         }
 
         if (active || parts.length) {
             out.push({
-                label: 'раскладка',
-                value: (nodeText ? 'донор ' + nodeText + ' · ' : 'только локально · ') + parts.join(' · '),
+                label: tx('gguf.layout.label', 'раскладка'),
+                value: nodeText
+                    ? tx('gguf.layout.value_donor', 'донор {node} · {parts}',
+                        { node: nodeText, parts: parts.join(' · ') })
+                    : tx('gguf.layout.value_local', 'только локально · {parts}',
+                        { parts: parts.join(' · ') }),
                 title: titleBits.join(' '),
                 tone: active ? 'ok' : 'off'
             });
@@ -690,11 +712,14 @@
         // почему модель поднялась локально.
         if (layout && layout.degraded) {
             out.push({
-                label: 'раскладка',
-                value: 'внимание: ' + (layout.degrade_reason || 'узлы раскладки недоступны'),
-                title: 'Балансер проверяет доступность узлов раскладки и работает только на живых. ' +
-                    (layout.degrade_reason || '') +
-                    ' Локальная загрузка вместо отказа: узел вернётся — раскладка включится сама.',
+                label: tx('gguf.layout.label', 'раскладка'),
+                value: tx('gguf.layout.degraded_value', 'внимание: {reason}', {
+                    reason: layout.degrade_reason || tx('gguf.layout.degraded_reason', 'узлы раскладки недоступны')
+                }),
+                title: tx('gguf.layout.degraded_title',
+                    'Балансер проверяет доступность узлов раскладки и работает только на живых. {reason} ' +
+                    'Локальная загрузка вместо отказа: узел вернётся — раскладка включится сама.',
+                    { reason: layout.degrade_reason || '' }),
                 tone: 'warn'
             });
         }
@@ -714,30 +739,38 @@
         const linkParts = [];
         if (layout && layout.link_mbps) {
             const mbps = (layout.link_mbps / 8).toFixed(1);
-            const when = layout.link_measured_at ? ', замер ' + layout.link_measured_at : '';
+            const when = layout.link_measured_at
+                ? tx('gguf.layout.measured_at', ', замер {at}', { at: layout.link_measured_at }) : '';
             const src = layout.link_source ? ' (' + layout.link_source + when + ')' : '';
             linkParts.push({
-                label: 'канал',
-                value: layout.link_mbps + ' Мбит/с (' + mbps + ' МБ/с)',
-                title: 'Пропускная способность канала до узла раскладки (замер оператора, хост↔хост): ' +
-                    layout.link_mbps + ' Мбит/с = ' + mbps + ' МБ/с' + src +
-                    '. Для раскладки это потолок: веса и префилл идут на узел, токены — обратно.',
+                label: tx('gguf.layout.channel', 'канал'),
+                value: tx('gguf.layout.link_value', '{mbps} Мбит/с ({mb} МБ/с)',
+                    { mbps: layout.link_mbps, mb: mbps }),
+                title: tx('gguf.layout.link_title',
+                    'Пропускная способность канала до узла раскладки (замер оператора, хост↔хост): ' +
+                    '{mbps} Мбит/с = {mb} МБ/с{src}. Для раскладки это потолок: веса и префилл ' +
+                    'идут на узел, токены — обратно.',
+                    { mbps: layout.link_mbps, mb: mbps, src: src }),
                 tone: 'normal'
             });
         }
         if (layout && layout.link_auto_mbps) {
             const mbpsAuto = (layout.link_auto_mbps / 8).toFixed(1);
-            const node = layout.link_auto_node ? ' до ' + layout.link_auto_node : '';
-            const whenAuto = layout.link_auto_at ? ', замер ' + layout.link_auto_at : '';
+            const node = layout.link_auto_node
+                ? tx('gguf.layout.auto_node', ' до {node}', { node: layout.link_auto_node }) : '';
+            const whenAuto = layout.link_auto_at
+                ? tx('gguf.layout.measured_at', ', замер {at}', { at: layout.link_auto_at }) : '';
             linkParts.push({
-                label: 'канал',
-                value: layout.link_auto_mbps + ' Мбит/с (авто)',
-                title: 'Автозамер балансера' + node + ': ' + layout.link_auto_mbps +
-                    ' Мбит/с = ' + mbpsAuto + ' МБ/с' + whenAuto +
-                    '. Балансер сам качает известный объём с cppworker\'а узла, поэтому ' +
-                    'число идёт через контейнерную сеть Docker (NAT) и обычно НИЖЕ замера ' +
-                    'оператора хост↔хост. Слои раскладки передаёт cppworker (тоже контейнер), ' +
-                    'так что для бюджета раскладки ориентируйтесь на это число.',
+                label: tx('gguf.layout.channel', 'канал'),
+                value: tx('gguf.layout.auto_link_value', '{mbps} Мбит/с (авто)',
+                    { mbps: layout.link_auto_mbps }),
+                title: tx('gguf.layout.auto_link_title',
+                    'Автозамер балансера{node}: {mbps} Мбит/с = {mb} МБ/с{when}. ' +
+                    'Балансер сам качает известный объём с cppworker\'а узла, поэтому число ' +
+                    'идёт через контейнерную сеть Docker (NAT) и обычно НИЖЕ замера оператора ' +
+                    'хост↔хост. Слои раскладки передаёт cppworker (тоже контейнер), так что ' +
+                    'для бюджета раскладки ориентируйтесь на это число.',
+                    { node: node, mbps: layout.link_auto_mbps, mb: mbpsAuto, when: whenAuto }),
                 tone: 'normal'
             });
         }

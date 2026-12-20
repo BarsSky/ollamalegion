@@ -201,6 +201,44 @@ func TestBuildExportPackFlutter(t *testing.T) {
 	}
 }
 
+func TestBuildExportPackGeneric(t *testing.T) {
+	path, _, err := BuildExportPack(testExportProject(), "p1", "generic", t.TempDir())
+	if err != nil {
+		t.Fatalf("BuildExportPack generic: %v", err)
+	}
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatalf("open zip: %v", err)
+	}
+	defer zr.Close()
+	var arrayAtlas tpArrayAtlas
+	foundHash, foundArray := false, false
+	for _, f := range zr.File {
+		switch f.Name {
+		case "walk.json":
+			foundHash = true
+		case "walk.array.json":
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatalf("open array atlas: %v", err)
+			}
+			if err := json.NewDecoder(rc).Decode(&arrayAtlas); err != nil {
+				rc.Close()
+				t.Fatalf("decode array atlas: %v", err)
+			}
+			rc.Close()
+			foundArray = true
+		}
+	}
+	if !foundHash || !foundArray {
+		t.Fatalf("hash=%v array=%v", foundHash, foundArray)
+	}
+	if len(arrayAtlas.Frames) != 2 || arrayAtlas.Frames[1].Filename != "frame1" ||
+		arrayAtlas.Frames[1].Frame.X != 64 || len(arrayAtlas.Animations["walk"]) != 2 {
+		t.Fatalf("array atlas=%+v", arrayAtlas)
+	}
+}
+
 func TestExportFactoryValidation(t *testing.T) {
 	s := newTestStore(t, Options{})
 	f := NewExportFactory(s, t.TempDir())

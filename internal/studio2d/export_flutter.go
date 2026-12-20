@@ -68,19 +68,18 @@ type tpAtlas struct {
 	Meta       tpMeta              `json:"meta"`
 }
 
-func texturePackerHash(manifest exportManifest) ([]byte, error) {
-	if len(manifest.Frames) == 0 {
-		return nil, fmt.Errorf("нет кадров для TexturePacker JSON")
-	}
-	animation := manifest.Animation
-	if animation == "" {
-		animation = "play"
-	}
-	originX, originY := 0.0, 0.0
-	if len(manifest.Frames) > 0 {
-		originX = float64(manifest.Frames[0].Width) / 2
-		originY = float64(manifest.Frames[0].Height) / 2
-	}
+type tpArrayFrame struct {
+	Filename string `json:"filename"`
+	tpFrame
+}
+
+type tpArrayAtlas struct {
+	Frames     []tpArrayFrame      `json:"frames"`
+	Animations map[string][]string `json:"animations"`
+	Meta       tpMeta              `json:"meta"`
+}
+
+func atlasFrameData(manifest exportManifest) (map[string]tpFrame, []string) {
 	framesMap := make(map[string]tpFrame, len(manifest.Frames))
 	names := make([]string, 0, len(manifest.Frames))
 	seen := make(map[string]bool, len(manifest.Frames))
@@ -101,20 +100,67 @@ func texturePackerHash(manifest exportManifest) ([]byte, error) {
 			Pivot:            tpPivot{X: 0.5, Y: 0.5},
 		}
 	}
+	return framesMap, names
+}
+
+func atlasAnimation(manifest exportManifest) string {
+	if manifest.Animation == "" {
+		return "play"
+	}
+	return manifest.Animation
+}
+
+func atlasMeta(manifest exportManifest, animation string, frameCount int) tpMeta {
+	originX, originY := 0.0, 0.0
+	sourceW, sourceH := 0, 0
+	if len(manifest.Frames) > 0 {
+		originX = float64(manifest.Frames[0].Width) / 2
+		originY = float64(manifest.Frames[0].Height) / 2
+		sourceW, sourceH = manifest.Frames[0].Width, manifest.Frames[0].Height
+	}
 	loop := manifest.Mode == "loop" || manifest.Mode == "pingPong" || manifest.Mode == ""
+	return tpMeta{
+		App: "OpenBone", URL: "https://github.com/UXCentury/open-bone",
+		Version: "1.0", Image: "sheet." + manifest.Sheet.Format, Format: "RGBA8888",
+		Size: tpSize{W: manifest.Sheet.Width, H: manifest.Sheet.Height}, Scale: "1",
+		OpenBone: tpOpenBoneMeta{
+			Clips:      []tpClipMeta{{Name: animation, FPS: manifest.FPS, Loop: loop, Frames: frameCount}},
+			Origin:     tpPivot{X: originX, Y: originY},
+			SourceSize: tpSize{W: sourceW, H: sourceH},
+		},
+	}
+}
+
+func texturePackerHash(manifest exportManifest) ([]byte, error) {
+	if len(manifest.Frames) == 0 {
+		return nil, fmt.Errorf("нет кадров для TexturePacker JSON")
+	}
+	framesMap, names := atlasFrameData(manifest)
+	animation := atlasAnimation(manifest)
 	atlas := tpAtlas{
 		Frames:     framesMap,
 		Animations: map[string][]string{animation: names},
-		Meta: tpMeta{
-			App: "OpenBone", URL: "https://github.com/UXCentury/open-bone",
-			Version: "1.0", Image: "sheet." + manifest.Sheet.Format, Format: "RGBA8888",
-			Size: tpSize{W: manifest.Sheet.Width, H: manifest.Sheet.Height}, Scale: "1",
-			OpenBone: tpOpenBoneMeta{
-				Clips:      []tpClipMeta{{Name: animation, FPS: manifest.FPS, Loop: loop, Frames: len(names)}},
-				Origin:     tpPivot{X: originX, Y: originY},
-				SourceSize: tpSize{W: manifest.Frames[0].Width, H: manifest.Frames[0].Height},
-			},
-		},
+		Meta:       atlasMeta(manifest, animation, len(names)),
+	}
+	return json.MarshalIndent(atlas, "", "  ")
+}
+
+// texturePackerArray — тот же атлас, но кадры списком с filename (JSON Array):
+// этот формат читают Phaser, Pixi и другие загрузчики.
+func texturePackerArray(manifest exportManifest) ([]byte, error) {
+	if len(manifest.Frames) == 0 {
+		return nil, fmt.Errorf("нет кадров для TexturePacker JSON")
+	}
+	framesMap, names := atlasFrameData(manifest)
+	animation := atlasAnimation(manifest)
+	frames := make([]tpArrayFrame, 0, len(names))
+	for _, name := range names {
+		frames = append(frames, tpArrayFrame{Filename: name, tpFrame: framesMap[name]})
+	}
+	atlas := tpArrayAtlas{
+		Frames:     frames,
+		Animations: map[string][]string{animation: names},
+		Meta:       atlasMeta(manifest, animation, len(names)),
 	}
 	return json.MarshalIndent(atlas, "", "  ")
 }

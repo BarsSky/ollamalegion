@@ -285,6 +285,21 @@ func BuildExportPack(project []byte, projectID, engine, outDir string) (string, 
 			exportFile{name: "lib/openbone_flame.dart", data: flutterFlameDart},
 		)
 	}
+	if engine == "generic" {
+		base := safeExportName(p.Sheet.Name)
+		atlasJSON, err := texturePackerHash(manifest)
+		if err != nil {
+			return "", 0, err
+		}
+		arrayJSON, err := texturePackerArray(manifest)
+		if err != nil {
+			return "", 0, err
+		}
+		files = append(files,
+			exportFile{name: base + ".json", data: atlasJSON},
+			exportFile{name: base + ".array.json", data: arrayJSON},
+		)
+	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return "", 0, err
 	}

@@ -1,3 +1,12 @@
+## [Unreleased — R1022: generic-пак экспорта 2D, 2026-12-20]
+
+**СДЕЛАНО.**
+- Для `engine=generic` zip содержит TexturePacker Hash `<name>.json` и
+  Array `<name>.array.json` (кадры, анимация, `meta.openbone`); manifest и
+  движковые паки не затронуты.
+- Добавлена проверка generic-пака в `export_test.go`.
+- Полный путь `@openbone/cli` остаётся отдельным следующим шагом.
+
 ## [Unreleased — R1021: Flutter-пак экспорта 2D, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -1,3 +1,39 @@
+## [Unreleased — R1051: repair Cline run_commands arrays with separate cd, 2026-12-20]
+
+**НАЙДЕННАЯ ПРИЧИНА.** Живой Cline-цикл 20.12 был не в балансере и не в
+мосте. Cline `run_commands` принимает массив `commands[]` и исполняет его
+элементы через `Promise.all` с **фиксированным cwd = корень workspace**
+(`@cline/core`: `o2` → `Promise.all(l.map(...))`). Модель отправляла
+`["cd D:\\docker_view_reg\\hub-server", "python -c ..."]`; `cd` выполнялся
+параллельно и не менял cwd для python. Python-команды реально отрабатывали в
+корне workspace `D:\\docker_view_reg`, где создавались пустые `app.py`/
+`write_gen.py`, а `read_files` затем читал
+`D:\\docker_view_reg\\hub-server\\app.py` и получал `ENOENT`. `run_commands`
+отдавал `success:true`, поэтому модель повторяла тот же цикл.
+Проверено по ФС: в `D:\\docker_view_reg` лежат пустые `app.py` и
+`write_gen.py` (0 байт), а в `hub-server` их нет; в истории запроса — именно
+массив из двух элементов `cd` + `python`.
+
+**СДЕЛАНО.**
+- `cmd/cppworker/tool_command_args_r1051.go`: если у командного инструмента
+  в `commands[]` есть отдельный элемент `cd`/`chdir`/`Set-Location`/
+  `Push-Location`, массив склеивается в одну команду через `;` с сохранением
+  порядка; независимые массивы без cwd-элемента не трогаются.
+- Применено в обеих конвертациях исходящих tool-call аргументов
+  (`openAIToolCallsFromOllama`, `ollamaToolCallsFromOpenAI`) — покрыты
+  streaming/non-stream `/api/chat` и OpenAI-путь.
+- `assistant_policy.go`: strict-политика теперь прямо предупреждает, что
+  элементы массива команд могут выполняться независимо от корня workspace,
+  и нельзя выносить `cd` отдельным элементом.
+- Тесты R1051: склейка `cd`+python, `Set-Location`/POSIX `cd`, независимые
+  команды не меняются, editor не меняется.
+
+**ГРАНИЦЫ.** Это исправление формы tool-аргументов, а не переписывание
+истории Cline; R898/R1050 остаётся предохранителем для уже зацикленных
+историй.
+
+**ТЕСТЫ.** `go test -tags llama_stub ./cmd/cppworker` — OK.
+
 ## [Unreleased — R1050: full-history loop guard ловит точный 4-шаговый цикл, 2026-12-20]
 
 **ПРИЧИНА.** Живой Cline после раскатки R1049: модель не использовала `editor`,

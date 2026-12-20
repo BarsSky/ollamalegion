@@ -12,7 +12,7 @@ import (
 
 // openAITool — определение инструмента (OpenAI-формат, совместимый с Ollama).
 type openAITool struct {
-	Type     string         `json:"type"`               // всегда "function"
+	Type     string         `json:"type"` // всегда "function"
 	Function openAIFunction `json:"function"`
 }
 
@@ -54,11 +54,11 @@ type openAIFunctionCall struct {
 //
 // До R66b cppworker и в ответе, и в запросе использовал OpenAI-форму
 // (arguments-строка). Из-за этого:
-//   * клиент Cline CLI (провайдер "ollama") получал объект там, где ждал
+//   - клиент Cline CLI (провайдер "ollama") получал объект там, где ждал
 //     строку... точнее наоборот: он ждёт ОБЪЕКТ, а получал строку, повторно
 //     её сериализовал и tool call «терял» аргументы → Cline сообщал
 //     "Model returned empty response" и не вызывал инструменты;
-//   * на втором шаге (assistant.tool_calls + tool-результат) cppworker падал
+//   - на втором шаге (assistant.tool_calls + tool-результат) cppworker падал
 //     с 400 `cannot unmarshal object into Go struct field ... Arguments of
 //     type string`, потому что клиент присылал arguments объектом.
 //
@@ -130,12 +130,14 @@ func openAIToolCallsFromOllama(calls []ollamaToolCall) []openAIToolCall {
 	}
 	out := make([]openAIToolCall, 0, len(calls))
 	for _, c := range calls {
+		args := normalizeToolArgumentsRaw(c.Function.Arguments)
+		args = repairCommandToolArgsR1051(c.Function.Name, args)
 		out = append(out, openAIToolCall{
 			ID:   c.ID,
 			Type: c.Type,
 			Function: openAIFunctionCall{
 				Name:      c.Function.Name,
-				Arguments: string(normalizeToolArgumentsRaw(c.Function.Arguments)),
+				Arguments: string(args),
 			},
 		})
 	}
@@ -149,12 +151,14 @@ func ollamaToolCallsFromOpenAI(calls []openAIToolCall) []ollamaToolCall {
 	}
 	out := make([]ollamaToolCall, 0, len(calls))
 	for _, c := range calls {
+		args := normalizeToolArgumentsRaw(json.RawMessage(c.Function.Arguments))
+		args = repairCommandToolArgsR1051(c.Function.Name, args)
 		out = append(out, ollamaToolCall{
 			ID:   c.ID,
 			Type: c.Type,
 			Function: ollamaToolCallFunction{
 				Name:      c.Function.Name,
-				Arguments: normalizeToolArgumentsRaw(json.RawMessage(c.Function.Arguments)),
+				Arguments: args,
 			},
 		})
 	}

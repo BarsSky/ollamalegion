@@ -141,15 +141,23 @@ func (ur *UnimateRouter) unimateVramEstimate(backendID string) (int, string) {
 	return mb, source
 }
 
-// unimateGate — true, если запрос можно обслуживать. Отказ уже записан в w.
-func (ur *UnimateRouter) unimateGate(w http.ResponseWriter, r *http.Request, backendID string) bool {
-	// Без токена запрос всё равно получит 401 от воркера — гейт не должен
-	// маскировать ошибку авторизации отказом по VRAM.
-	if r.Header.Get("X-API-Token") == "" && r.Header.Get("Authorization") == "" {
-		return true
-	}
+// unimateGateResult — решение гейта без побочной записи в HTTP-ответ.
+//
+// Нужен и обычному HTTP-маршруту (unimateGate), и model-facing инструменту
+// generate_animation (вариант B): инструмент не имеет ResponseWriter клиента,
+// но обязан пройти тот же VRAM-гейт и тот же лок карты.
+type unimateGateResult struct {
+	Allowed    bool
+	Status     int
+	RetryAfter string
+	Body       map[string]interface{}
+}
+
+// unimateGateCheck — арифметика гейта и захват лока. Без проверки auth-заголовков:
+// это решение о ресурсах, а не о доступе.
+func (ur *UnimateRouter) unimateGateCheck(backendID string) unimateGateResult {
 	if ur.proxy == nil || ur.proxy.config == nil {
-		return true
+		return unimateGateResult{Allowed: true}
 	}
 	settings := ur.proxy.config.Balancing.Unimate
 	required, src := ur.unimateVramEstimate(backendID)
@@ -175,39 +183,59 @@ func (ur *UnimateRouter) unimateGate(w http.ResponseWriter, r *http.Request, bac
 			backend = ur.proxy.GetBackend(backendID)
 		}
 		if tryAcquireUnimateGPU(unimateGPUKey(backend), ttl) {
-			return true
+			return unimateGateResult{Allowed: true}
 		}
-		w.Header().Set("Retry-After", "30")
-		writeJSON(w, http.StatusConflict, map[string]interface{}{
-			"error": map[string]interface{}{
-				"code":    "unimate_gpu_busy",
-				"message": "карта занята другой генерацией анимации",
-				"hint":    "повторите позже (Retry-After) или дождитесь завершения текущего задания",
+		return unimateGateResult{
+			Allowed: false, Status: http.StatusConflict, RetryAfter: "30",
+			Body: map[string]interface{}{
+				"error": map[string]interface{}{
+					"code":    "unimate_gpu_busy",
+					"message": "карта занята другой генерацией анимации",
+					"hint":    "повторите позже (Retry-After) или дождитесь завершения текущего задания",
+				},
 			},
-		})
-		return false
+		}
 	}
 	logger.Get().Warnw("unimate request rejected by VRAM gate",
 		"backend", backendID, "code", verdict.ReasonCode,
 		"required_mb", verdict.RequiredMB, "free_mb", verdict.FreeMB,
 		"headroom_mb", verdict.HeadroomMB, "free_source", freeSrc)
-	w.Header().Set("Retry-After", "30")
 	message := verdict.Message
 	hint := verdict.Hint
 	if verdict.ReasonCode == types.MediaGateInsufficientVRAM {
 		message = "анимационной модели не хватит VRAM на этой карте"
 		hint = "выгрузите текстовую/медиа-модель, освободите карту или выключите гейт: balancing.unimate.gateDisabled=true"
 	}
-	writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
-		"error": map[string]interface{}{
-			"code":        string(verdict.ReasonCode),
-			"message":     message,
-			"hint":        hint,
-			"required_mb": verdict.RequiredMB,
-			"free_mb":     verdict.FreeMB,
-			"headroom_mb": verdict.HeadroomMB,
-			"free_source": freeSrc,
+	return unimateGateResult{
+		Allowed: false, Status: http.StatusServiceUnavailable, RetryAfter: "30",
+		Body: map[string]interface{}{
+			"error": map[string]interface{}{
+				"code":        string(verdict.ReasonCode),
+				"message":     message,
+				"hint":        hint,
+				"required_mb": verdict.RequiredMB,
+				"free_mb":     verdict.FreeMB,
+				"headroom_mb": verdict.HeadroomMB,
+				"free_source": freeSrc,
+			},
 		},
-	})
+	}
+}
+
+// unimateGate — true, если запрос можно обслуживать. Отказ уже записан в w.
+func (ur *UnimateRouter) unimateGate(w http.ResponseWriter, r *http.Request, backendID string) bool {
+	// Без токена запрос всё равно получит 401 от воркера — гейт не должен
+	// маскировать ошибку авторизации отказом по VRAM.
+	if r.Header.Get("X-API-Token") == "" && r.Header.Get("Authorization") == "" {
+		return true
+	}
+	res := ur.unimateGateCheck(backendID)
+	if res.Allowed {
+		return true
+	}
+	if res.RetryAfter != "" {
+		w.Header().Set("Retry-After", res.RetryAfter)
+	}
+	writeJSON(w, res.Status, res.Body)
 	return false
 }

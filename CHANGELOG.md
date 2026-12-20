@@ -1,3 +1,18 @@
+## [Unreleased — R953: ядро UniMate-инструментов и общий VRAM-гейт, 2026-12-20]
+
+**СДЕЛАНО.**
+- `internal/balancer/unimate_tool.go`: `unimateToolDecision` (здоровый бэкенд,
+  ready-движок/модель, размеченный риг), режим `LB_UNIMATE_TOOL_INJECT`
+  (по умолчанию auto), разбор аргументов, исполнение `list_animation_rigs`,
+  `generate_animation`, `get_animation_job` через `/api/unimate/*`; токен
+  воркера остаётся только в заголовке запроса; async-ответ содержит jobId.
+- `unimate_gate.go`: VRAM-арифметика и лок карты вынесены в
+  `unimateGateCheck`, чтобы инструмент `generate_animation` проходил тот же
+  гейт, что и HTTP-маршрут `/v1/unimate/jobs`.
+- Тесты: гейт доступности, args, исполнение всех трёх инструментов на
+  httptest-воркере, отсутствие токена в результатах, режимы инъекции.
+- Подключение к чат-циклам OpenAI/Ollama — следующий шаг.
+
 ## [Unreleased — R952: общий пакет схем UniMate-инструментов, 2026-12-20]
 
 **СДЕЛАНО.**

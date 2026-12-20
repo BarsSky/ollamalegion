@@ -1,4 +1,4 @@
-﻿// demo-mode.js — R232 (2026-10-24): ДЕМО-РЕЖИМ WebUI.
+// demo-mode.js — R232 (2026-10-24): ДЕМО-РЕЖИМ WebUI.
 //
 // ЗАЧЕМ. Оператору нужно показать панель «как она работает» человеку без доступа
 // к стенду: подключение клиентов, распределение запросов балансером, очередь,
@@ -258,7 +258,7 @@
       };
     }
 
-    var master = backendBase('cppworker-gpu-bundled-agent', 'cppworker GPU (мастер)', '127.0.0.1', 'llama_cpp', 'healthy', 'main');
+    var master = backendBase('cppworker-gpu-bundled-agent', tr('demo.backend.master', null, 'cppworker GPU (мастер)'), '127.0.0.1', 'llama_cpp', 'healthy', 'main');
     master.gpu = { usagePercent: gpuUsageMaster, memoryTotal: 8191, memoryUsed: vramUsedMaster, memoryFree: vramFreeMaster, temperature: 64, powerUsage: 180, powerLimit: 350, gpuClock: 1800, memClock: 7000 };
     master.vram = { usagePercent: round((vramUsedMaster / 8191) * 100), totalGB: 8, usedGB: Number((vramUsedMaster / 1024).toFixed(2)) };
     master.system = { cpuUsagePercent: donorOn ? 34 : 62, memoryUsagePercent: donorOn ? 52 : 74, diskTotal: 500472979456, diskUsed: 209089773568, diskFree: 291383205888, networkRX: 1842176 + processing.length * 1048576, networkTX: 1024512 + processing.length * 524288 };
@@ -279,7 +279,7 @@
     master.requestsPerSecond = masterRps;
     master.ollama.requestsPerSecond = masterRps;
 
-    var donor = backendBase('rpc-donor', 'donor (узел RPC)', 'donor.local', 'llama_cpp', donorOn ? 'healthy' : 'offline', 'donor');
+    var donor = backendBase('rpc-donor', tr('demo.backend.donor', null, 'donor (узел RPC)'), 'donor.local', 'llama_cpp', donorOn ? 'healthy' : 'offline', 'donor');
     donor.gpu = { usagePercent: gpuUsageDonor, memoryTotal: 8123, memoryUsed: donorOn ? 6200 : 1090, memoryFree: donorOn ? 1923 : 7033, temperature: 58, powerUsage: donorOn ? 95 : 18, powerLimit: 140, gpuClock: 2100, memClock: 7000 };
     donor.vram = { usagePercent: donorOn ? 76 : 13, totalGB: 8, usedGB: donorOn ? 6.05 : 1.06 };
     donor.system = { cpuUsagePercent: donorOn ? 22 : 6, memoryUsagePercent: donorOn ? 38 : 12, diskTotal: 1000965890048, diskUsed: 322122547200, diskFree: 678843342848, networkRX: donorOn ? 8947 * 1048576 / 8 : 0, networkTX: donorOn ? 8947 * 1048576 / 8 : 0 };
@@ -544,7 +544,7 @@
 
   function responseBody(path, method, st) {
     if (method !== 'GET' && method !== 'HEAD') {
-      return { status: 403, body: { error: 'demo mode: read-only (изменения запрещены)', demo: true } };
+      return { status: 403, body: { error: tr('demo.readonly', null, 'demo mode: read-only (изменения запрещены)'), demo: true } };
     }
     var p = path;
     if (p === '/api/v1/auth/me') {

@@ -173,8 +173,9 @@ manual-плашка, счётчик рекомендаций и кнопка и�
 тестом `diagnostics-load-plan-render-r986.test.js` (реальный `_renderWith` и
 `_sectionText('load_plan')`). В R987 исполняющим тестом покрыты секции «Флаги
 бэкендов» и «Обрезанные ответы» (рендер env/effective/models/error, total/
-by_model/events и отдельное копирование блоков). Остаются строки других
-модулей WebUI.
+by_model/events и отдельное копирование блоков). В R989 переведены подписи
+демо-бэкендов и read-only сообщение (`demo-mode.js`) через `demo.backend.*`/
+`demo.readonly`. Остаются строки других модулей WebUI.
 
 ---
 

@@ -3279,6 +3279,10 @@ window.I18N_EN = {
   "demo.tune.optimal": "optimal",
   "demo.tune.recommendation": "recommendation",
   "demo.tune.analysis": "analysis",
+  // R989: demo data (demo-mode.js).
+  "demo.backend.master": "cppworker GPU (master)",
+  "demo.backend.donor": "donor (RPC node)",
+  "demo.readonly": "demo mode: read-only (changes are forbidden)",
   "monitor.capacity.avg": "avg",
   "monitor.capacity.max": "max",
   "monitor.canvas.liveShort": "active: {active} · RPS: {rps}",

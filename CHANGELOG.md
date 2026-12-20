@@ -1,3 +1,12 @@
+## [Unreleased — R989: демо-подписи в i18n, 2026-12-20]
+
+**СДЕЛАНО.**
+- Подписи демо-бэкендов и read-only сообщение в `demo-mode.js` переведены
+  через `demo.backend.master`/`demo.backend.donor`/`demo.readonly` с RU/EN-
+  парами; fallback сохранён.
+- Добавлен тест `demo-mode-i18n-r989.test.js` (2 проверки);
+  `demo-mode.test.js` остаётся зелёным. Общий WebUI-набор — 241/241.
+
 ## [Unreleased — R988: RAM-резерв compute/process в плане, 2026-12-20]
 
 **СДЕЛАНО.**

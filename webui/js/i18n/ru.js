@@ -3336,6 +3336,10 @@ window.I18N_RU = {
   "demo.tune.optimal": "оптимально",
   "demo.tune.recommendation": "рекомендация",
   "demo.tune.analysis": "анализ",
+  // R989: демо-данные (demo-mode.js).
+  "demo.backend.master": "cppworker GPU (мастер)",
+  "demo.backend.donor": "donor (узел RPC)",
+  "demo.readonly": "demo mode: read-only (изменения запрещены)",
   "monitor.capacity.avg": "сред.",
   "monitor.capacity.max": "макс.",
   "monitor.canvas.liveShort": "активных: {active} · RPS: {rps}",

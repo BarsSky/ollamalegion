@@ -19,7 +19,12 @@ core, а не протокольное преобразование.
 - Тест R428 обновлён: `write_file` при объявленном `editor` отбрасывается,
   а не подменяется.
 
-**ТЕСТЫ.** Полный `go test -tags llama_stub ./cmd/cppworker -count=1` — OK.
+**ТЕСТЫ.** Полный `go test -tags llama_stub ./cmd/cppworker -count=1` — OK;
+non-Cline OpenAI smoke после раскатки — `tool=echo id=call_echo`, финальный
+ответ получен. Docs gates: pairs/complete/claims — 0.
+
+**РАСКАТКА.** `cppworker:gpu-muse15-cd2112-r1057` (коммит `699ad97c`)
+раскатан 2026-12-21, контейнер healthy.
 
 ## [Unreleased — R1056: канонический envelope и conformance-адаптеры поверхностей, 2026-12-21]
 

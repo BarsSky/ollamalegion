@@ -34,6 +34,9 @@
 
 **ТЕСТЫ.** `go test -tags llama_stub ./cmd/cppworker` — OK.
 
+**РАСКАТКА.** Образ `ollama-legion/cppworker:gpu-muse15-cd2112-r1051`
+(коммит `5d2776d5`) раскатан на стенд 2026-12-20.
+
 ## [Unreleased — R1050: full-history loop guard ловит точный 4-шаговый цикл, 2026-12-20]
 
 **ПРИЧИНА.** Живой Cline после раскатки R1049: модель не использовала `editor`,

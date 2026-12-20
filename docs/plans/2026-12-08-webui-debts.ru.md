@@ -182,7 +182,9 @@ by_model/events и отдельное копирование блоков). В R
 copy-id, runtime/family/format/params/quant). В R999 OLLAMA_PARAMS (label и
 desc всех 12 runtime-флагов) переведены через `params.ollama.*`. В R1001
 переведены строки GGUF-списка бэкендов (VRAM/донор) и инвентаря
-(`gguf.backend_vram_*`, `gguf.donor_*`, `gguf.inventory_found/removed/added`);
+(`gguf.backend_vram_*`, `gguf.donor_*`, `gguf.inventory_found/removed/added`).
+В R1002 переведены карточка донора в GGUF-деталях и подпись split-режима
+(`gguf.split_layer_label`, `gguf.donor_free_for_master/used_of_total/holds_models/layout_title`);
 остаются gguf-detail/renderer-модули и строки других модулей WebUI.
 
 ---

@@ -49,7 +49,7 @@
     ];
     const GGUF_VERIFIED_SPLIT_MODES = [
         { value: -1, label: '-1 — default' },
-        { value: 1, label: '1 — LAYER (раскладка слоёв)' }
+        { value: 1, label: '1 — LAYER (layer split)' }
     ];
     const _ = M._;
     const stripGGUF = M.stripGGUF;
@@ -387,17 +387,20 @@
             const used = Math.round(g.memoryUsed || 0);
             const total = Math.round(g.memoryTotal || 0);
             mem = '<div class="gguf-stat-value" style="margin-top:6px">' +
-                Math.max(0, total - used) + ' МБ <span class="gguf-stat-value muted">свободно для мастера</span>' +
-                '<span class="gguf-stat-value muted"> (занято ' + used + ' из ' + total + ')</span></div>';
+                Utils.escapeHtml(_('gguf.donor_free_for_master',
+                    { free: Math.max(0, total - used) })) + ' ' +
+                '<span class="gguf-stat-value muted">' +
+                Utils.escapeHtml(_('gguf.donor_used_of_total', { used: used, total: total })) +
+                '</span></div>';
         }
         let warn = '';
         if (dm.ownCopies && dm.ownCopies.length > 0) {
             warn = '<div class="gguf-stat-value" style="margin-top:6px;color:var(--warning,#e0a030)">' +
-                'донор держит свои модели: ' + Utils.escapeHtml(dm.ownCopies.join(', ')) +
-                ' — освободите их или снимите роль</div>';
+                Utils.escapeHtml(_('gguf.donor_holds_models',
+                    { models: dm.ownCopies.join(', ') })) + '</div>';
         }
         return '<div class="gguf-about-section" style="margin-bottom:12px;border:1px solid var(--border,#30363d);border-radius:6px;padding:8px">' +
-            '<h4><i class="fas fa-link"></i> раскладка: донор</h4>' +
+            '<h4><i class="fas fa-link"></i> ' + Utils.escapeHtml(_('gguf.donor_layout_title', 'раскладка: донор')) + '</h4>' +
             '<div class="gguf-stat-value">' + Utils.escapeHtml(label) + '</div>' + mem + warn + '</div>';
     }
     function renderGpuInfoCards() {

@@ -1033,9 +1033,11 @@
                     // остались только default и LAYER.
                     '<select id="ggufOptSplitMode" class="form-control">' +
                         GGUF_VERIFIED_SPLIT_MODES.map(function (o) {
+                            const label = o.value === 1
+                                ? _('gguf.split_layer_label', o.label) : o.label;
                             return '<option value="' + o.value + '"' +
                                 (String(splitMode) === String(o.value) ? ' selected' : '') + '>' +
-                                Utils.escapeHtml(o.label) + '</option>';
+                                Utils.escapeHtml(label) + '</option>';
                         }).join('') +
                     '</select>' +
                     '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.split_mode_desc') || '-1 = default, 1 = LAYER (раскладка слоёв)') + '</small>' +

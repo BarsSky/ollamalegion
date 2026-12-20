@@ -239,6 +239,9 @@ KVPlan, когда модель уже где-то загружена, и catalo
   - R995 (2026-12-20): placementFit и холодный старт 3c берут RAM через
     `backendRamFreeCachedR995` (агент → cached probe без сетевой пробы), а
     R787 использует ту же общую формулу.
+  - R996 (2026-12-20): `backendRamFreeMBR787` сначала проверяет cached probe,
+    и только затем идёт в сеть; порядок источников RAM одинаков для всех
+    fit-путей.
 - использовать RAM не только как «shortfall + 2 GB», а в полном fit:
   weights_ram + kv_ram + compute + process reserve;
   - R988 (2026-12-20): частичный план R900 считает

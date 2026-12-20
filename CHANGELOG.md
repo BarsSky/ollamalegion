@@ -1,3 +1,11 @@
+## [Unreleased — R996: cached probe первым источником R787, 2026-12-20]
+
+**СДЕЛАНО.**
+- `backendRamFreeMBR787` сначала вызывает `backendRamFreeCachedR995`
+  (агент → cached probe), и только при отсутствии кэша идёт в сетевую пробу.
+- Добавлен тест `TestR996_BackendRamFreeUsesCachedProbe`; targeted-тесты
+  balancer зелёные.
+
 ## [Unreleased — R995: cached worker-probe RAM в fit-путях, 2026-12-20]
 
 **СДЕЛАНО.**

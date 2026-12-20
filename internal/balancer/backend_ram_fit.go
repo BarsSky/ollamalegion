@@ -151,16 +151,13 @@ const ramFallbackMarginMBR787 = 2048
 // Источник — System.MemoryFree (МБ). Ноль/нет метрики = «неизвестно»: 0 не
 // означает «памяти нет», иначе все узлы без агента разом стали бы непригодными.
 func (p *Proxy) backendRamFreeMBR787(backendID string) (int, bool) {
-	if p == nil || p.metricsMgr == nil || backendID == "" {
+	if p == nil || backendID == "" {
 		return 0, false
 	}
-	p.metricsMgr.mu.RLock()
-	defer p.metricsMgr.mu.RUnlock()
-	m := p.metricsMgr.metrics[backendID]
-	if m != nil {
-		if free := int(m.System.MemoryFree); free > 0 {
-			return free, true
-		}
+	// R996: сначала свежая агентская RAM / cached probe R900, и только потом
+	// сетевая проба /api/capacity|/api/models — один порядок источников.
+	if free, ok := p.backendRamFreeCachedR995(backendID); ok {
+		return free, true
 	}
 	// R900: агентская метрика могла ещё не прийти. Воркер /api/models отдаёт
 	// available_ram_mb; это тот же узел, а не выдумка. Без fallback свободная

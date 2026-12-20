@@ -24,6 +24,9 @@
 полный `internal/balancer` — OK. Docs gates: `verify-doc-pairs` 0,
 `verify-docs-complete` 0 (1444 ссылки), `check_docs_claims` 0.
 
+**РАСКАТКА.** `balancer:r1053` (коммит `b84e4bdf`) раскатан 2026-12-21,
+контейнер `ol-stack-balancer` healthy.
+
 ## [Unreleased — R1052: AGENTS.md, канонический Agent Tool Contract и аудит agent-заплаток, 2026-12-21]
 
 **ЗАЧЕМ.** Живой разбор Cline 2026-12-20 показал, что симптомы (неправильный

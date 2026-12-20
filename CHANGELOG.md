@@ -1,3 +1,15 @@
+## [Unreleased — R981: точный KV из загруженной копии, 2026-12-20]
+
+**СДЕЛАНО.**
+- R900 P1: если каталог ещё не отдал KVPlan, а модель уже загружена где-то,
+  план берёт `coldLoadGeometryR659` и строит `KVPlan` через
+  `kvPlanFromLoadedProfileR900`; для первой загрузки без каталога остаётся
+  процентный fallback.
+- Добавлен тест `TestR981_LoadedGeometryProvidesKVPlan` (план/плоский
+  fallback/nil); targeted-тесты balancer/i18n зелёные. Полный прогон balancer
+  дал одну нестабильную `TestConcurrency_Scenario_Selector_SpreadsLoad`
+  (изолированный повтор — PASS), к R981 отношения не имеет.
+
 ## [Unreleased — R980: клиентская история T2I-генераций, 2026-12-20]
 
 **СДЕЛАНО.**

@@ -25,6 +25,33 @@ func TestR900_PlanQwen4OnOneA10IsPartialCPU(t *testing.T) {
 	}
 }
 
+func TestR981_LoadedGeometryProvidesKVPlan(t *testing.T) {
+	prof := &ModelProfileInfo{
+		NLayers: 32, NKvHeads: 4, HeadDimK: 128, HeadDimV: 128,
+		KVPlanSource: "plan", KVGlobalLayers: 8, KVSWALayers: 24,
+		KVSWAWindow: 512, HeadDimSWA: 128, HeadDimSWAV: 128, NKvHeadsSWA: 4,
+	}
+	kp, ok := kvPlanFromLoadedProfileR900(prof)
+	if !ok {
+		t.Fatal("KVPlan из загруженной геометрии не построен")
+	}
+	if kp.GlobalLayers != 8 || kp.SWALayers != 24 || kp.Slots != 32 || !kp.Exact {
+		t.Fatalf("KVPlan=(global=%d,swa=%d,slots=%d,exact=%v), want (8,24,32,true)",
+			kp.GlobalLayers, kp.SWALayers, kp.Slots, kp.Exact)
+	}
+
+	flat, ok := kvPlanFromLoadedProfileR900(&ModelProfileInfo{
+		NLayers: 32, NKvHeads: 4, HeadDimK: 128,
+	})
+	if !ok || flat.GlobalLayers != 32 || flat.Exact {
+		t.Fatalf("плоский fallback=(global=%d,exact=%v,ok=%v), want (32,false,true)",
+			flat.GlobalLayers, flat.Exact, ok)
+	}
+	if _, ok := kvPlanFromLoadedProfileR900(nil); ok {
+		t.Fatal("nil-профиль не должен давать KVPlan")
+	}
+}
+
 func TestR900_KVPlanSlotsIsNotParallel(t *testing.T) {
 	plan := cppbackend.KVPlan{
 		GlobalLayers: 8, GlobalHeadDim: 256, GlobalKVHeads: 4,

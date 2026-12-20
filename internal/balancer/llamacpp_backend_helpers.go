@@ -1019,6 +1019,19 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 						kvMB = kvMBForPlanR900(kp, kvType, ctxForPlan, parallel)
 					}
 				}
+				// R981: каталог ещё не отдал KVPlan, но модель уже загружена
+				// где-то — берём геометрию загруженной копии (R659), а не
+				// оставляем только процентный запас 15%+512MB.
+				if kvMB == 0 {
+					if geo, _, geoOK := lr.proxy.coldLoadGeometryR659(modelName); geoOK {
+						if kp, ok := kvPlanFromLoadedProfileR900(geo); ok {
+							if ctxForPlan <= 0 {
+								ctxForPlan = 8192
+							}
+							kvMB = kvMBForPlanR900(kp, kvType, ctxForPlan, parallel)
+						}
+					}
+				}
 				rpcReady := cap.RPCEnabled && cap.VRAMLayoutFreeMB > 0 && len(cap.RPCServersActive) > 0
 				if snap.PlanBacked {
 					// R902: свежий снимок уже знает, есть ли реальные RPC-

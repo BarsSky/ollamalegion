@@ -74,6 +74,37 @@ func planLoadR900WithLayout(sizeBytes int64, nLayers int, localVRAMMB, layoutVRA
 	return planLoadR900(sizeBytes, nLayers, localVRAMMB, freeRAMMB, requestedCtx)
 }
 
+// kvPlanFromLoadedProfileR900 — построить KVPlan из геометрии уже загруженной
+// копии (R659), когда каталог ещё не отдал KVPlan. R900 P1: для первой
+// загрузки источник — каталог, для повторной/другого узла — загруженная копия.
+func kvPlanFromLoadedProfileR900(prof *ModelProfileInfo) (cppbackend.KVPlan, bool) {
+	if prof == nil || prof.HeadDimK <= 0 || prof.NKvHeads <= 0 {
+		return cppbackend.KVPlan{}, false
+	}
+	source := prof.KVPlanSource
+	plan := cppbackend.KVPlan{
+		GlobalLayers:   prof.KVGlobalLayers,
+		GlobalHeadDim:  prof.HeadDimK,
+		GlobalHeadDimV: prof.HeadDimV,
+		GlobalKVHeads:  prof.NKvHeads,
+		SWALayers:      prof.KVSWALayers,
+		SWAHeadDim:     prof.HeadDimSWA,
+		SWAHeadDimV:    prof.HeadDimSWAV,
+		SWAKVHeads:     prof.NKvHeadsSWA,
+		SWAWindow:      prof.KVSWAWindow,
+		Exact:          source == "plan",
+		Source:         source,
+		Slots:          prof.NLayers,
+	}
+	if plan.GlobalLayers == 0 && plan.SWALayers == 0 {
+		plan.GlobalLayers = prof.NLayers
+	}
+	if plan.GlobalLayers <= 0 {
+		return cppbackend.KVPlan{}, false
+	}
+	return plan, true
+}
+
 // kvMBForPlanR900 — KV-кэш одного/нескольких параллельных слотов.
 //
 // ВАЖНО (регресс R900): cppbackend.KVPlan.Slots — не parallel. Это число

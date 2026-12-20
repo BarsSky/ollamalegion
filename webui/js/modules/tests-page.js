@@ -66,12 +66,18 @@ const TestsPage = (function () {
         historyWanted: false
     };
 
-    function t(key, fallback) {
+    function t(key, fallback, vars) {
+        var text = fallback || key;
         if (typeof window !== 'undefined' && window.I18N && typeof window.I18N.t === 'function') {
             var v = window.I18N.t(key);
-            if (v && v !== key) return v;
+            if (v && v !== key) text = v;
         }
-        return fallback || key;
+        if (vars && typeof vars === 'object') {
+            text = String(text).replace(/\{(\w+)\}/g, function (m, name) {
+                return vars[name] !== undefined ? String(vars[name]) : m;
+            });
+        }
+        return text;
     }
 
     function esc(value) {
@@ -182,7 +188,9 @@ const TestsPage = (function () {
                 label: t('tests.card_model', 'Модель'),
                 value: model ? (model.name || '—') : '—',
                 sub: model
-                    ? ((model.numGpuLayers || 0) + '/' + (model.nLayers || 0) + ' слоёв, ctx ' + (model.contextLength || 0))
+                    ? t('tests.card_model_meta',
+                        (model.numGpuLayers || 0) + '/' + (model.nLayers || 0) + ' слоёв, ctx ' + (model.contextLength || 0),
+                        { layers: model.numGpuLayers || 0, total: model.nLayers || 0, ctx: model.contextLength || 0 })
                     : t('tests.no_model', 'не загружена')
             }
         ];
@@ -257,7 +265,7 @@ const TestsPage = (function () {
     function ms(v) {
         var n = Number(v);
         if (!isFinite(n) || n <= 0) return '—';
-        return (n / 1e6).toFixed(1) + ' мс';
+        return t('tests.ms_value', (n / 1e6).toFixed(1) + ' мс', { value: (n / 1e6).toFixed(1) });
     }
 
     async function runGeneration() {
@@ -287,9 +295,14 @@ const TestsPage = (function () {
                 ? (f.eval_count / (f.eval_duration / 1e9)) : 0;
             renderRun(
                 '<strong>' + esc(t('tests.generation_done', 'Генерация')) + '</strong>: ' +
-                esc(r.wallMs + ' мс wall, ' + r.chunks + ' чанков') +
-                '<br>prompt: ' + esc((f.prompt_eval_count || 0) + ' токенов, ' + ms(f.prompt_eval_duration)) +
-                '<br>eval: ' + esc((f.eval_count || 0) + ' токенов, ' + ms(f.eval_duration)) +
+                esc(t('tests.generation_stats', r.wallMs + ' мс wall, ' + r.chunks + ' чанков',
+                    { wallMs: r.wallMs, chunks: r.chunks })) +
+                '<br>prompt: ' + esc(t('tests.tokens_ms',
+                    (f.prompt_eval_count || 0) + ' токенов, ' + ms(f.prompt_eval_duration),
+                    { count: f.prompt_eval_count || 0, duration: ms(f.prompt_eval_duration) })) +
+                '<br>eval: ' + esc(t('tests.tokens_ms',
+                    (f.eval_count || 0) + ' токенов, ' + ms(f.eval_duration),
+                    { count: f.eval_count || 0, duration: ms(f.eval_duration) })) +
                 '<br>t/s: ' + esc(tps > 0 ? tps.toFixed(2) : '—') +
                 '<br>done: ' + esc(f.done_reason || '—')
             );
@@ -440,9 +453,9 @@ const TestsPage = (function () {
         if (!isFinite(ms) || ms < 0) return '—';
         var s = Math.round(ms / 1000);
         var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-        if (h > 0) return h + ' ч ' + m + ' мин';
-        if (m > 0) return m + ' мин ' + r + ' с';
-        return r + ' с';
+        if (h > 0) return t('tests.fmt_hours', h + ' ч ' + m + ' мин', { h: h, m: m });
+        if (m > 0) return t('tests.fmt_minutes', m + ' мин ' + r + ' с', { m: m, r: r });
+        return t('tests.fmt_seconds', r + ' с', { r: r });
     }
 
     function activeSession(list) {
@@ -675,7 +688,8 @@ const TestsPage = (function () {
         state: state,
         // для node-тестов (без DOM)
         effectiveFromBackends: effectiveFromBackends,
-        mbpsText: mbpsText
+        mbpsText: mbpsText,
+        fmtDuration: fmtDuration
     };
 })();
 

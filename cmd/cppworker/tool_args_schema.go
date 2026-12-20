@@ -573,7 +573,7 @@ func coerceArgumentsValue(raw string, schema toolSchemaInfo, haveSchema bool) (s
 		// превращало {...} в строку и давало Cline «new_text: undefined» или
 		// выполняло JSON как PowerShell-команду. Непонятный вызов отбрасываем —
 		// агент повторит генерацию, но не выполнит мусор.
-		if haveSchema && looksLikeJSONContainerR1047(raw) {
+		if haveSchema && (looksLikeJSONContainerR1047(raw) || strings.HasPrefix(strings.TrimSpace(raw), `"`)) {
 			return "", false
 		}
 		// Не JSON вообще (например Windows-путь с обратными слэшами).
@@ -678,7 +678,7 @@ func coerceArgumentsValue(raw string, schema toolSchemaInfo, haveSchema bool) (s
 			// R1047: JSON-строка/объект с невосстановимой серединой не должна
 			// превращаться в скалярный параметр: это дает клиенту не команду,
 			// а литерал JSON.
-			if haveSchema && looksLikeJSONContainerR1047(trimmed) {
+			if haveSchema && (looksLikeJSONContainerR1047(trimmed) || strings.HasPrefix(trimmed, `"`)) {
 				return "", false
 			}
 		}

@@ -75,36 +75,21 @@ func TestR1047_NestedCommandsObjectStringBecomesArray(t *testing.T) {
 	}
 }
 
-func TestR1047_TruncatedNestedCommandsRecovered(t *testing.T) {
-	// Точно форма из живого запроса: JSON-строка с объектом, у которого не
-	// хватает закрывающей кавычки команды, `]` и `}`.
+func TestR1048_TruncatedNestedCommandsNotAutoCompleted(t *testing.T) {
+	// R1048: незакрытый JSON — признак обрезания, а не приглашение дописать
+	// хвост. Иначе `["cd D:` превращается в успешную `["cd D:"]`.
 	inner := `{"commands":["cd D:\\docker_view_reg\\hub-server; Write-Output hi`
 	outer, _ := json.Marshal(inner)
-	got, ok := coerceOneR1047(t, "run_commands", string(outer), runCommandsSchemaR1047())
-	if !ok {
-		t.Fatal("truncated nested call dropped; completion expected")
-	}
-	commands, ok := got["commands"].([]interface{})
-	if !ok || len(commands) != 1 {
-		t.Fatalf("commands=%T %v, want array", got["commands"], got["commands"])
-	}
-	if commands[0] != `cd D:\docker_view_reg\hub-server; Write-Output hi` {
-		t.Fatalf("commands[0]=%v", commands[0])
+	if got, ok := coerceOneR1047(t, "run_commands", string(outer), runCommandsSchemaR1047()); ok {
+		t.Fatalf("truncated nested call was auto-completed: %v", got)
 	}
 }
 
-func TestR1047_TruncatedEditorObjectRecovered(t *testing.T) {
+func TestR1048_TruncatedEditorObjectNotAutoCompleted(t *testing.T) {
 	inner := `{"path":"D:\\hub\\app.py","new_text":"print(\"hi\")\n"`
 	outer, _ := json.Marshal(inner)
-	got, ok := coerceOneR1047(t, "editor", string(outer), editorSchemaR1047())
-	if !ok {
-		t.Fatal("truncated editor call dropped; completion expected")
-	}
-	if got["path"] != `D:\hub\app.py` {
-		t.Fatalf("path=%v", got["path"])
-	}
-	if got["new_text"] != "print(\"hi\")\n" {
-		t.Fatalf("new_text=%v", got["new_text"])
+	if got, ok := coerceOneR1047(t, "editor", string(outer), editorSchemaR1047()); ok {
+		t.Fatalf("truncated editor call was auto-completed: %v", got)
 	}
 }
 

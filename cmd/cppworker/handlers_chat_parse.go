@@ -328,7 +328,32 @@ func (x *toolsStreamRun) finishParseR867() (bridge.ChatParseChunk, bool) {
 // буфере не остаётся неотданной прозы. Позиция разбора ставится в конец
 // буфера - иначе финальные ветки (R248/R429) доберут хвост и продублируют
 // текст, который клиент уже получил.
+// parseAttemptR867 — публичная для вызывающих обёртка: структурный/legacy
+// результат плюс R1048-проверка, не отдал ли streaming-парсер обрезанный
+// tool-call, который полный raw-вывод восстанавливает целиком.
 func (x *toolsStreamRun) parseAttemptR867(
+	fullOutput string, thinkOverride *bool, tools []openAITool,
+) (reasoningOut, outputForParse string, toolCalls []openAIToolCall, hasReasoning, fromReasoning bool) {
+	reasoningOut, outputForParse, toolCalls, hasReasoning, fromReasoning =
+		x.parseAttemptR867Base(fullOutput, thinkOverride, tools)
+	if x.parseActive {
+		if recovered, used := preferCompleteRawToolCallsR1048(fullOutput, toolCalls, tools); used {
+			toolCalls = recovered
+			logRawToolFallbackR1048(x.modelName, toolCalls)
+			recordWorkerEventR483(x.r, "/api/chat", "chat_parse_raw_fallback",
+				fmt.Sprintf("tool_calls=%d", len(toolCalls)))
+			if x.trace != nil {
+				x.trace.Stage("parse", "raw_fallback", "ok", "tool_calls", len(toolCalls))
+			}
+		}
+	}
+	return
+}
+
+// parseAttemptR867Base — собственно структурный разбор (R867) или legacy
+// splitToolsOutputR482. Отделён от R1048-обёртки, чтобы существующие вызовы и
+// тесты не зависели от fallback-проверки.
+func (x *toolsStreamRun) parseAttemptR867Base(
 	fullOutput string, thinkOverride *bool, tools []openAITool,
 ) (reasoningOut, outputForParse string, toolCalls []openAIToolCall, hasReasoning, fromReasoning bool) {
 	if x.parseActive {

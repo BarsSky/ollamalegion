@@ -1,3 +1,35 @@
+## [Unreleased — R1048: streaming tool-call — полный raw-fallback при обрезанном PEG-аргументе, 2026-12-20]
+
+**ПРИЧИНА.** Живой Cline-запрос 21:11 MSK: модель Qwen3.8-9B выдала
+**полный** Qwen XML-вызов `run_commands` с командой
+`cd D:\docker_view_reg\hub-server; Remove-Item ...` (Windows-путь с
+одинарными `\` внутри JSON-массива, то есть с невалидными JSON-escapes
+`\d`/`\h`). Schema-aware PEG-парсер llama.cpp обрывал значение на первом
+невалидном escape и отдавал только префикс `["cd D:`. R1047 дописывал
+`"]}` и превращал его в валидный `["cd D:"]`; Cline выполнял укороченную
+команду с `success:true`, модель повторяла полный вызов, R776 останавливал
+третий. В логе `raw_len=196`, `args_len=22`; тот же запрос с `stream=false`
+возвращает полную команду через legacy-парсер.
+
+**СДЕЛАНО.**
+- `stream_tool_fallback_r1048.go`: после структурного разбора сверяет его
+  tool-calls с legacy-разбором полного raw-вывода. Если структурный аргумент —
+  строгий JSON-префикс legacy-аргумента (строки/массивы/объекты), заменяет
+  его полным; id клиента сохраняется. Пустой структурный результат при
+  наличии Qwen `<parameter=` также восстанавливается из raw.
+- `handlers_chat_parse.go`: `parseAttemptR867` обёрнут в R1048-проверку;
+  fallback пишет событие `chat_parse_raw_fallback` и строку в лог.
+- `tool_args_repair_r1047.go`: убран auto-complete усечённого JSON
+  (`completeTruncatedJSON…`); неполный tool-call больше нельзя превратить в
+  укороченную команду. Остались только валидный JSON, R439-repair escape и
+  разворачивание stringified-объектов.
+- `tool_args_repair_r1047_test.go`, `stream_tool_fallback_r1048_test.go`:
+  5 новых проверок, включая живой raw Qwen XML с `\d` и интеграцию
+  `parseAttemptR867`.
+
+**ТЕСТЫ.** `go test -tags llama_stub ./cmd/cppworker -run 'TestR1048|TestR1047'`
+— OK; полный `cmd/cppworker` — OK.
+
 ## [Unreleased — R1047: вложенный/усечённый JSON в аргументах инструментов, 2026-12-20]
 
 **ПРИЧИНА.** Cline + Qwen3.8-9B, живой запрос 17:24–17:26 UTC: модель отдала

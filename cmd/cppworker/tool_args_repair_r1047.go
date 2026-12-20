@@ -1,5 +1,6 @@
-// tool_args_repair_r1047.go — R1047 (2026-12-20): восстановление
-// stringified/truncated JSON в аргументах инструментов.
+// tool_args_repair_r1047.go — R1047/R1048 (2026-12-20): восстановление
+// stringified JSON в аргументах инструментов; незакрытые tool-аргументы НЕ
+// дописываются (R1048: их восстанавливает fallback по полному raw-выводу).
 //
 // ЖИВОЙ ФАКТ (Cline + Qwen3.8-9B, 2026-12-20 17:24–17:26 UTC):
 // модель отдала аргументы вызова как JSON-строку с вложенным объектом,
@@ -12,24 +13,14 @@
 //	{"commands":"{\"commands\":[\"...\"]}"}  // Cline выполняет JSON как команду
 //	{"path":"{\"path\":\"...\",\"new_text\":\"...\"}"}  // Cline: new_text undefined
 //
-// После этого модель повторяла усечённую вложенную строку, а R776/R887
-// останавливали уже третий вызов. Здесь чинится первопричина на границе
-// аргументов: строка, которая является JSON-объектом/массивом (пусть даже
-// не закрытым в конце), разбирается и разворачивается, а не превращается в
-// скалярный параметр. Никаких имён моделей и никаких команд: только форма
+// После этого модель повторяла вызов, а R776/R887 останавливали уже третий.
+// Здесь чинится форма stringified-аргументов: валидная JSON-строка объекта
+// разворачивается, но оборванный JSON не «дочинивается» (это маскировало бы
+// обрезание парсером; R1048 восстанавливает полный raw-вывод отдельно). Никаких имён моделей и никаких команд: только форма
 // JSON, объявленная схемой инструмента клиента.
 package main
 
-import (
-	"encoding/json"
-	"strings"
-)
-
-// maxJSONCompletionR1047 ограничивает спекулятивное восстановление
-// усечённого JSON: дописываем только закрывающие символы (" ] }), а не
-// выдуманное содержимое. Это защищает от выполнения обрезанной середины
-// команды; если JSON нельзя закрыть только хвостом, исправление не делаем.
-const maxJSONCompletionR1047 = 12
+import "strings"
 
 // looksLikeJSONContainerR1047 — строка начинается с JSON-объекта/массива
 // (возможно, с пробелами). Не использует json.Valid: как раз битый хвост и
@@ -39,122 +30,9 @@ func looksLikeJSONContainerR1047(s string) bool {
 	return strings.HasPrefix(s, "{") || strings.HasPrefix(s, "[")
 }
 
-// completeTruncatedJSONR1047 — дописать отсутствующие закрывающие кавычки и
-// скобки JSON-контейнера, если они являются только хвостом.
-//
-// Сканер учитывает строки и escape-последовательности, поэтому `}` внутри
-// строки (например, Python-кода new_text) не считается закрытием объекта.
-func completeTruncatedJSONR1047(raw string) (string, bool) {
-	s := strings.TrimSpace(raw)
-	if !looksLikeJSONContainerR1047(s) {
-		return "", false
-	}
-	// R439 уже умеет чинить Windows-пути/недопустимые escape; применяем до
-	// сканирования, чтобы обратный слэш не съел следующую кавычку.
-	if repaired, changed := repairInvalidJSONEscapesR439(s); changed {
-		s = repaired
-	}
-	var stack []byte
-	inString := false
-	escaped := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if inString {
-			if escaped {
-				escaped = false
-				continue
-			}
-			switch c {
-			case '\\':
-				escaped = true
-			case '"':
-				inString = false
-			}
-			continue
-		}
-		switch c {
-		case '"':
-			inString = true
-		case '{':
-			stack = append(stack, '}')
-		case '[':
-			stack = append(stack, ']')
-		case '}', ']':
-			if len(stack) == 0 || stack[len(stack)-1] != c {
-				return "", false
-			}
-			stack = stack[:len(stack)-1]
-		}
-	}
-	var b strings.Builder
-	b.Grow(len(s) + 4 + len(stack))
-	b.WriteString(s)
-	if inString {
-		b.WriteByte('"')
-	}
-	for i := len(stack) - 1; i >= 0; i-- {
-		b.WriteByte(stack[i])
-	}
-	if b.Len()-len(s) > maxJSONCompletionR1047 {
-		return "", false
-	}
-	out := b.String()
-	if !json.Valid([]byte(out)) {
-		return "", false
-	}
-	return out, true
-}
-
-// completeTruncatedJSONStringR1047 — закрыть JSON-строку, если она оборвалась
-// на конце. Возвращает декодированную строку; содержимое не меняется.
-func completeTruncatedJSONStringR1047(raw string) (string, bool) {
-	s := strings.TrimSpace(raw)
-	if !strings.HasPrefix(s, `"`) {
-		return "", false
-	}
-	if repaired, changed := repairInvalidJSONEscapesR439(s); changed {
-		s = repaired
-	}
-	inString, escaped := false, false
-	closed := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if i == 0 {
-			inString = true
-			continue
-		}
-		if !inString {
-			// После закрывающей кавычки допустимы только пробелы.
-			if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
-				return "", false
-			}
-			continue
-		}
-		if escaped {
-			escaped = false
-			continue
-		}
-		switch c {
-		case '\\':
-			escaped = true
-		case '"':
-			inString = false
-			closed = true
-		}
-	}
-	if inString {
-		s += `"`
-	} else if !closed {
-		return "", false
-	}
-	var out string
-	if err := json.Unmarshal([]byte(s), &out); err != nil {
-		return "", false
-	}
-	return out, true
-}
-
-// decodeLooseJSONR1047 — разобрать JSON или восстановить усечённый JSON-хвост.
+// decodeLooseJSONR1047 — разобрать JSON; допускается только repair
+// невалидных escape-последовательностей (R439). Усечённый хвост НЕ
+// дописывается — R1048 восстанавливает полный raw-вывод выше по стеку.
 // depth ограничивает разворачивание двойного кодирования строк.
 func decodeLooseJSONR1047(raw string, depth int) (interface{}, bool) {
 	if depth > 4 {
@@ -184,32 +62,16 @@ func decodeLooseJSONR1047(raw string, depth int) (interface{}, bool) {
 			}
 		}
 	}
-	if looksLikeJSONContainerR1047(s) {
-		if repaired, ok := completeTruncatedJSONR1047(s); ok {
-			if v, ok := decodeJSONValue(repaired); ok {
-				return v, true
-			}
-		}
-	}
-	if strings.HasPrefix(s, `"`) {
-		if inner, ok := completeTruncatedJSONStringR1047(s); ok {
-			if innerLooksJSON(inner) {
-				if v, ok := decodeLooseJSONR1047(inner, depth+1); ok {
-					return v, true
-				}
-			}
-			return inner, true
-		}
-	}
+	// R1048: незакрытый JSON не «дописываем»: частичный tool-call не должен
+	// превращаться в валидную, но укороченную команду (именно так R1047
+	// превращал `["cd D:` в `["cd D:"]`). Полный raw-вывод восстанавливает
+	// streaming-tool-fallback R1048; здесь только валидный JSON (с repair
+	// escape-последовательностей).
 	return nil, false
 }
 
-func innerLooksJSON(s string) bool {
-	s = strings.TrimSpace(s)
-	return looksLikeJSONContainerR1047(s) || strings.HasPrefix(s, `"`)
-}
-
-// stringifiedObjectR1047 — JSON-объект из строки (валидной или усечённой).
+// stringifiedObjectR1047 — JSON-объект из строки (валидный JSON; усечённый
+// не восстанавливается).
 func stringifiedObjectR1047(s string) (map[string]interface{}, bool) {
 	v, ok := decodeLooseJSONR1047(s, 1)
 	if !ok {

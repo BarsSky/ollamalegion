@@ -1,3 +1,14 @@
+## [Unreleased — R1039: live smoke studio2d по всем движкам, 2026-12-20]
+
+**СДЕЛАНО.**
+- Добавлен `scripts/studio2d-smoke.ps1`: поднимает `studio2dworker`, создаёт
+  проект, ставит экспорт `generic/godot/unity/flutter`, ждёт `completed` и
+  скачивает непустые zip-артефакты.
+- Smoke прогнан на живом процессе: все четыре движка **OK** (generic 1747 B,
+  godot 1515 B, unity 3206 B, flutter 4514 B).
+- `scripts/p2-rpc-role-smoke.ps1` приведён к PowerShell 5.1 (`Join-String`
+  заменён на `-join`), чтобы скрипты запускались штатным `powershell`.
+
 ## [Unreleased — R1038: проверка core Go после P2/2D, 2026-12-20]
 
 **ПРОВЕРЕНО.**

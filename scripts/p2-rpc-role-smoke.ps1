@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 5.1
 <#
 .SYNOPSIS
   P2 llama.cpp RPC: проверка, что роли main+donor дают исполнимый sharded
@@ -59,7 +59,7 @@ if ($derived.Count -eq 0) {
 }
 $group = $derived | Where-Object { $_.id -like 'rpc-*' } | Select-Object -First 1
 if (-not $group) {
-    Fail "в derivedGroups нет группы rpc-*: $($derived | ForEach-Object { $_.id } | Join-String -Separator ', ')"
+    Fail "в derivedGroups нет группы rpc-*: $((($derived | ForEach-Object { $_.id }) -join ', '))"
 }
 $members = @($group.members)
 $master = @($members | Where-Object { $_.role -eq 'master' })

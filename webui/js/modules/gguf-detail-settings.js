@@ -244,7 +244,8 @@
                         '<strong>' + Utils.escapeHtml(_('gguf.config_load_failed', 'Не удалось загрузить параметры бэкенда')) + '</strong>' +
                     '</div>' +
                     '<div style="font-family:monospace;font-size:var(--font-size-xs);background:rgba(0,0,0,0.2);padding:8px;border-radius:4px;margin-bottom:8px;word-break:break-all;">' +
-                        'R60.5 hard timeout 15s — fetch завис, проверьте balancer proxy' +
+                        Utils.escapeHtml(_('gguf.config_load_timeout_hint',
+                            'R60.5 hard timeout 15s — fetch завис, проверьте balancer proxy')) +
                     '</div>' +
                     '<div style="display:flex;gap:6px;">' +
                         '<button class="btn btn-secondary btn-sm" id="ggufBackendOptionsReload">' +
@@ -304,16 +305,18 @@
                     '<div class="gguf-empty-state" style="color:var(--danger);padding:12px;">' +
                         '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
                             '<i class="fas fa-exclamation-triangle"></i>' +
-                            '<strong>Ошибка рендера формы (R60.5)</strong>' +
+                            '<strong>' + Utils.escapeHtml(_('gguf.render_error_title', 'Ошибка рендера формы (R60.5)')) + '</strong>' +
                         '</div>' +
                         '<div style="font-family:monospace;font-size:var(--font-size-xs);background:rgba(0,0,0,0.2);padding:8px;border-radius:4px;margin-bottom:8px;word-break:break-all;">' +
                             Utils.escapeHtml(renderMsg) +
                         '</div>' +
                         '<div style="font-size:var(--font-size-xs);color:var(--text-muted);margin-bottom:8px;">' +
-                            'Config получен: ' + Object.keys(cfg).length + ' полей. См. console.error для stack trace.' +
+                            Utils.escapeHtml(_('gguf.config_received_count',
+                                'Config получен: {count} полей. См. console.error для stack trace.',
+                                { count: Object.keys(cfg).length })) +
                         '</div>' +
                         '<button class="btn btn-secondary btn-sm" id="ggufBackendOptionsReload">' +
-                            '<i class="fas fa-sync"></i> Retry' +
+                            '<i class="fas fa-sync"></i> ' + Utils.escapeHtml(_('gguf.reload_backend_options', 'Перезагрузить')) +
                         '</button>' +
                     '</div>';
                 if (modernForm) {

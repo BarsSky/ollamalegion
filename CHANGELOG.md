@@ -1,3 +1,12 @@
+## [Unreleased — R950: i18n остаточных сообщений настроек GGUF, 2026-12-20]
+
+**СДЕЛАНО.**
+- В `gguf-detail-settings.js` переведены таймаут загрузки config, ошибка рендера
+  формы, число полученных полей и кнопка повтора (была английская «Retry»).
+- Добавлены RU/EN ключи `gguf.config_load_timeout_hint`,
+  `gguf.render_error_title`, `gguf.config_received_count`.
+- Пункт #18 продвинут; остальные сырые строки WebUI остаются.
+
 ## [Unreleased — R949: i18n экрана входа auth.js, 2026-12-20]
 
 **СДЕЛАНО.**

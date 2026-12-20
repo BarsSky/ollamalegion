@@ -198,6 +198,59 @@ func latestCommandFailureR887(msgs []chatMessage) latestCommandFailureInfoR887 {
 	return out
 }
 
+// powershellAndOperatorR887 — PowerShell 5.1 упал на bash-операторе && / ||.
+// Это ParseException, а не ошибка пути: без отдельной подсказки модель
+// повторяла `cd ... && dir` три раза подряд.
+func powershellAndOperatorR887(args, result string) bool {
+	lowArgs := strings.ToLower(args)
+	lowRes := strings.ToLower(result)
+	if !strings.Contains(lowArgs, "&&") && !strings.Contains(lowArgs, "||") {
+		return false
+	}
+	for _, marker := range []string{
+		"parseexception", "parentcontainserrorrecordexception", "parsererror",
+		"is not a valid statement separator", "token '&&'", "token '||'",
+	} {
+		if strings.Contains(lowRes, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// powershellParseErrorR887 — любой ParseException/ParserError PowerShell.
+func powershellParseErrorR887(result string) bool {
+	low := strings.ToLower(result)
+	for _, marker := range []string{
+		"parseexception", "parentcontainserrorrecordexception", "parsererror",
+		"is not a valid statement separator", "the string is missing the terminator",
+	} {
+		if strings.Contains(low, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// commandArgsNestedJSONR887 — модель положила объект аргументов строкой во
+// внутрь поля (`{"commands":"{...}"}` / `{"path":"{...}"}`). Такой вызов
+// Cline выполняет как JSON-текст; сначала надо передать нормальную форму.
+func commandArgsNestedJSONR887(args string) bool {
+	low := strings.ToLower(args)
+	for _, marker := range []string{
+		`"commands":"{`, `"commands": "{`,
+		`"path":"{`, `"path": "{`,
+		`"files":"{`, `"files": "{`,
+		`"commands":"[`, `"commands": "[`,
+	} {
+		if strings.Contains(low, marker) {
+			return true
+		}
+	}
+	return strings.HasPrefix(strings.TrimSpace(args), `"`) &&
+		strings.Contains(low, `commands`)
+}
+
 // powershellEchoNoArgR887 — та самая ошибка Cline: `echo;` в PowerShell — это
 // Write-Output без InputObject. Возвращает true и текст-пояснение для модели.
 func powershellEchoNoArgR887(args, result string) bool {
@@ -220,6 +273,13 @@ func powershellEchoNoArgR887(args, result string) bool {
 // Не содержит текста клиента: только факт ошибки, тип синтаксиса и запрет
 // повторять. Логи — без аргументов команды.
 func loopGuidanceR887(msgs []chatMessage, hadTrip bool) string {
+	return loopGuidanceWithRepeatR887(msgs, hadTrip, 0)
+}
+
+// loopGuidanceWithRepeatR887 — то же, но с числом повторов ДО R887-схлопывания:
+// repairLoopHistoryR887 оставляет только последнюю неудачную пару, и без этого
+// параметра модель не видела, что тот же вызов уже был 2 раза.
+func loopGuidanceWithRepeatR887(msgs []chatMessage, hadTrip bool, repeatBefore int) string {
 	if len(msgs) == 0 {
 		return ""
 	}
@@ -232,6 +292,9 @@ func loopGuidanceR887(msgs []chatMessage, hadTrip bool) string {
 		return ""
 	}
 	cf := latestCommandFailureR887(msgs)
+	if cf.found && repeatBefore > cf.repeat {
+		cf.repeat = repeatBefore
+	}
 	if !cf.failed && !resumption && !hadTrip {
 		return ""
 	}
@@ -245,7 +308,19 @@ func loopGuidanceR887(msgs []chatMessage, hadTrip bool) string {
 	}
 	if cf.found && cf.failed {
 		b.WriteString("Последний командный вызов завершился ОШИБКОЙ. ")
-		if powershellEchoNoArgR887(cf.args, cf.resultText) {
+		if commandArgsNestedJSONR887(cf.args) {
+			b.WriteString("Аргументы вызова были переданы строкой с вложенным JSON — так нельзя. ")
+			b.WriteString("Передавай `commands` обычным JSON-массивом строк, `path`/`new_text` — полями объекта; ")
+			b.WriteString("не оборачивай весь объект аргументов в строку. НЕ повторяй тот же вызов.\n")
+		} else if powershellAndOperatorR887(cf.args, cf.resultText) {
+			b.WriteString("Среда — Windows PowerShell 5.1: операторы `&&` и `||` не поддерживаются, ")
+			b.WriteString("это ParseException. НЕ повторяй команду дословно. Замени `&&` на `;`, ")
+			b.WriteString("выполни шаги отдельными командами или через `if ($LASTEXITCODE -eq 0) { ... }`.\n")
+		} else if powershellParseErrorR887(cf.resultText) {
+			b.WriteString("PowerShell не разобрал синтаксис (ParseException/ParserError). ")
+			b.WriteString("НЕ повторяй ту же команду: проверь кавычки, скобки, `&&`/`||`, here-string и путь; ")
+			b.WriteString("исправь синтаксис и вызови изменённую команду.\n")
+		} else if powershellEchoNoArgR887(cf.args, cf.resultText) {
 			b.WriteString("Среда — Windows PowerShell: `echo` без аргумента — это Write-Output без InputObject, ")
 			b.WriteString("поэтому строка падает. НЕ повторяй её дословно. Замени `echo;` на `Write-Output '';` ")
 			b.WriteString("либо оберни всю cmd-строку в `cmd /c \"...\"` (для `&`, `%VAR%`, `-o NUL`), ")

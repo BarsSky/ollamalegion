@@ -203,9 +203,24 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	// На гибридной памяти каждый ход префиллит всю историю, а тела файлов
 	// (в живом дампе 71827 символов у одного editor) уже лежат на диске клиента.
 	msgs = historyCompactR838(msgs, modelName)
+	// R1047: старые вызовы с вложенным JSON и ошибкой валидации — плохой пример
+	// для модели (она их копирует). Убираем такие пары только из промпта.
+	if msgsAfter, dropped := dropMalformedToolHistoryR1047(msgs); dropped > 0 {
+		msgs = msgsAfter
+		if logger.Get() != nil {
+			logger.Get().Infow("R1047: из промпта убраны пары с вложенным JSON-аргументом",
+				"model", modelName, "dropped_messages", dropped)
+		}
+	}
 	// R887: после предохранителя цикла в истории остаются его синтетические
 	// ответы и стена одинаковых неудачных команд. Модель копирует первый и
 	// повторяет вторую. Чистим это ТОЛЬКО в промпте и ставим инструкцию в конец.
+	// R1047: число повторов нужно запомнить ДО схлопывания — иначе guidance
+	// теряет факт «тот же вызов уже встречался N раз».
+	loopRepeatBeforeR887 := 0
+	if cf := latestCommandFailureR887(msgs); cf.found {
+		loopRepeatBeforeR887 = cf.repeat
+	}
 	msgs, loopTripSeenR887 := repairLoopHistoryR887(msgs, modelName)
 	afterRepairStatsR889 := analyzeHistoryR889(msgs)
 	if opts.Trace != nil {
@@ -222,7 +237,7 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 			"last_call_failed", afterRepairStatsR889.LastCallFailed,
 		)
 	}
-	if guidance := loopGuidanceR887(msgs, loopTripSeenR887); guidance != "" {
+	if guidance := loopGuidanceWithRepeatR887(msgs, loopTripSeenR887, loopRepeatBeforeR887); guidance != "" {
 		msgs = applyLoopGuidanceR887(msgs, guidance)
 		if opts.Trace != nil {
 			opts.Trace.Stage("history", "guidance_added", "ok",

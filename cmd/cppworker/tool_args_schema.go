@@ -566,21 +566,16 @@ func coerceToolCallsToSchema(calls []openAIToolCall, tools []openAITool) []openA
 
 // coerceArgumentsValue — одна попытка приведения значения к объекту.
 func coerceArgumentsValue(raw string, schema toolSchemaInfo, haveSchema bool) (string, bool) {
-	value, ok := decodeJSONValue(raw)
+	value, ok := decodeLooseJSONR1047(raw, 0)
 	if !ok {
-		// R439 (2026-11-05): сначала пробуем починить НЕВАЛИДНЫЕ escape-
-		// последовательности. Живой случай (Cline + gemma-4): Windows-путь,
-		// записанный одинарными обратными слэшами (`d:\cline-e2e-web\...`), делает
-		// всю строку аргументов невалидным JSON — и прежний fallback заворачивал
-		// ВЕСЬ блок в первый скалярный параметр (`path`), из-за чего клиент видел
-		// «new_text: undefined» и останавливал задачу.
-		if repaired, changed := repairInvalidJSONEscapesR439(raw); changed {
-			if v, okRepaired := decodeJSONValue(repaired); okRepaired {
-				value, ok = v, true
-			}
+		// R1047: JSON-подобный, но невосстановимый блок нельзя заворачивать в
+		// первый скалярный параметр (`path`/`commands`). Раньше именно это
+		// превращало {...} в строку и давало Cline «new_text: undefined» или
+		// выполняло JSON как PowerShell-команду. Непонятный вызов отбрасываем —
+		// агент повторит генерацию, но не выполнит мусор.
+		if haveSchema && looksLikeJSONContainerR1047(raw) {
+			return "", false
 		}
-	}
-	if !ok {
 		// Не JSON вообще (например Windows-путь с обратными слэшами).
 		if !haveSchema {
 			quoted, err := marshalNoHTMLEscape(raw)
@@ -602,12 +597,26 @@ func coerceArgumentsValue(raw string, schema toolSchemaInfo, haveSchema bool) (s
 			if unwrapped, ok := unwrapArgsWrapper(v, schema); ok {
 				v = unwrapped
 			}
+			// R1047: модель нередко кладёт весь объект аргументов в один
+			// ключ строкой: {"path":"{\"path\":…,\"new_text\":…}"}. Сначала
+			// разворачиваем такой объект, затем приводим поля.
+			if unwrapped, ok := unwrapStringifiedObjectValueR1047(v, schema); ok {
+				v = unwrapped
+			}
 			// R114d (2026-10-13): значения ВНУТРИ объекта тоже приводим к
 			// объявленным типам. Живой случай: модель отдала
 			// {"commands":"dir"} при схеме `commands: array` — объект валиден, а
 			// тип поля нет, и валидатор клиента отверг вызов.
 			for key, val := range v {
 				if typ := schema.paramType(key); typ != "" {
+					// R1047: значение-строка с вложенным JSON-объектом/массивом
+					// (`{"commands":…}` или `[...]`) должна стать значением поля,
+					// а не попасть в массив строкой.
+					if typ == "array" {
+						if unwrapped, ok := unwrapStringifiedFieldValueR1047(val, key, schema); ok {
+							val = unwrapped
+						}
+					}
 					v[key] = coerceValueToDeclaredType(val, typ)
 					if typ == "array" {
 						switch schema.paramItemsType(key) {
@@ -658,17 +667,19 @@ func coerceArgumentsValue(raw string, schema toolSchemaInfo, haveSchema bool) (s
 		// скалярный параметр (`new_text`), из-за чего клиент писал «expected string,
 		// received undefined → at new_text». Поэтому перед проверкой валидности
 		// пробуем ПОЧИНИТЬ escape-последовательности.
-		if trimmed != "" && (strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[")) {
-			candidate := trimmed
-			if !json.Valid([]byte(candidate)) {
-				if repaired, changed := repairInvalidJSONEscapesR439(candidate); changed && json.Valid([]byte(repaired)) {
-					candidate = repaired
+		if trimmed != "" && (looksLikeJSONContainerR1047(trimmed) || strings.HasPrefix(trimmed, `"`)) {
+			if inner, ok := decodeLooseJSONR1047(trimmed, 1); ok {
+				if b, err := marshalNoHTMLEscape(inner); err == nil {
+					if out, ok := coerceArgumentsValue(string(b), schema, haveSchema); ok {
+						return out, true
+					}
 				}
 			}
-			if json.Valid([]byte(candidate)) {
-				if inner, ok := coerceArgumentsValue(candidate, schema, haveSchema); ok {
-					return inner, true
-				}
+			// R1047: JSON-строка/объект с невосстановимой серединой не должна
+			// превращаться в скалярный параметр: это дает клиенту не команду,
+			// а литерал JSON.
+			if haveSchema && looksLikeJSONContainerR1047(trimmed) {
+				return "", false
 			}
 		}
 		if !haveSchema {

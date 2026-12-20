@@ -48,6 +48,12 @@ func commandFailedR455(content string) bool {
 		"commandnotfoundexception",
 		"no such file or directory",
 		"pathnotfoundexception",
+		// R1047: Windows PowerShell ParseException/ParserError иногда приходит
+		// без строки «exited with code N» (Cline показывает только хвост
+		// категории ошибки). Без этих маркеров подсказка не появлялась вовсе.
+		"parseexception",
+		"parentcontainserrorrecordexception",
+		"parsererror",
 	} {
 		if strings.Contains(low, marker) {
 			return true

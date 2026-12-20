@@ -101,6 +101,10 @@
   tool_calls/tool_call_id, arguments/results без смысловой подмены).
 - [ ] Убрать из core функции, зависящие от имён инструментов конкретного
   агента; оставить capability/schema-слой.
+  Частично: R1055 убрал semantic rewrite `commands[]`; оставшиеся упоминания
+  `editor`/`write_to_file`/`run_commands` в `client_tool_guidance.go`,
+  `client_error_hints.go` и подсказках требуют отдельного аудита и переноса
+  capability-части в schema/adapter. Не закрывать пункт до этого аудита.
 - [x] Cline-адаптер: явно определять compaction и передавать
   `taskContextR1053`; без адаптера R900-контракт для Cline не инжектится
   (сознательно, чтобы не было ложной реконструкции task). Сделано в R1054:
@@ -125,10 +129,15 @@
     `TestR1055_UnknownToolNameIsPreserved`;
   - семантический rewrite аргументов не происходит — covered
     `TestR1055_CommandArrayIsNotRewrittenByCore`.
-- [ ] Capture-проверка реального prompt: нет чужого task contract, старых
-  summary/команд, подменённых tool definitions.
-- [ ] Живой smoke на **не-Cline** агенте/клиенте (минимум один), помимо
-  Cline; без него Cline-специфика считается непроверенной.
+- [x] Capture-проверка реального prompt: нет чужого task contract, старых
+  summary/команд, подменённых tool definitions. Проверено 2026-12-21 на
+  Cline-подобной паре task start + explicit compaction через balancer/worker:
+  prompt-last содержит `Original request: Write app.py in ...`, не содержит
+  `Original request: Summarize this session`, tool definition `editor` на месте.
+- [x] Живой smoke на **не-Cline** агенте/клиенте (минимум один): стандартный
+  OpenAI-compatible tool-loop (`scripts/smoke_openai_tool_agent.py`) вернул
+  `tool=echo id=call_echo args={"value":"ok"}` и финальный ответ после
+  tool_result; Cline-специфика не участвовала.
 
 ## 4. Как понять, что план закрывает проблему (а не маскирует)
 

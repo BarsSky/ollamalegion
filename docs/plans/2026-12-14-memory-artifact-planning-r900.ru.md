@@ -193,7 +193,13 @@ KVPlan, когда модель уже где-то загружена, и catalo
 
 - `insufficient_vram`, `insufficient_ram`, `incomplete_split`,
   `rpc_not_ready`, `busy` вместо `gguf_incompatible`;
-- в лог/UI: shards, total bytes, vram/ram, kv, reserve, mode, gpuLayers, donors.
+  - R973 (2026-12-20): сделаны `insufficient_vram` (CUDA/VRAM-маркеры) и
+    `insufficient_ram` (явные RAM-маркеры) в классификаторе `cppworker`;
+    общие OOM без ресурсного маркера остаются `insufficient_resources`.
+    Балансер показывает разные тексты для VRAM и RAM (`balancer.load_failure.*`).
+    Остаются `incomplete_split`, `rpc_not_ready`, `busy`.
+- в лог/UI: shards, total bytes, vram/ram, kv, reserve, mode, gpuLayers, donors
+  (пока не сделано).
 
 ### P1 — RAM всегда
 

@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -248,6 +249,10 @@ func loadFailureEventMessage(lf *types.LoadFailureInfo) string {
 	case "insufficient_resources":
 		return "Не хватило памяти для " + model +
 			": уменьшите n_ctx или используйте меньшую модель."
+	case "insufficient_vram":
+		return i18n.T("balancer.load_failure.insufficient_vram", model)
+	case "insufficient_ram":
+		return i18n.T("balancer.load_failure.insufficient_ram", model)
 	// R758 (2026-11-25): НЕХВАТКА МЕСТА НА ДИСКЕ — отдельная формулировка.
 	//
 	// Живой разбор первого стенда: загрузка не стартовала при 2.6 ГБ свободного

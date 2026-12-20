@@ -16,8 +16,9 @@ type LoadFailureInfo struct {
 	// Model — имя модели, под которым её запросили (может содержать Ollama-тег).
 	Model string `json:"model"`
 	// Reason — машиночитаемый код: model_not_found, config_out_of_bounds,
-	// insufficient_resources, gguf_incompatible, backend_not_ready,
-	// load_timeout, alias_broken, unknown (см. cppworker/load_failure_reason.go).
+	// insufficient_resources/insufficient_vram/insufficient_ram (R973),
+	// gguf_incompatible, backend_not_ready, load_timeout, alias_broken, unknown
+	// (см. cppworker/load_failure_reason.go).
 	Reason string `json:"reason"`
 	// Error — сырой текст (llama.cpp/наши проверки). Для «подробностей» в UI.
 	Error string `json:"error,omitempty"`

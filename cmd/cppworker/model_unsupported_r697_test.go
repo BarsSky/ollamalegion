@@ -86,7 +86,7 @@ func TestR697_ClassifyUnknownArchAsModelUnsupported(t *testing.T) {
 		{
 			name:     "нехватка памяти не превращается в архитектуру",
 			err:      errors.New("CUDA error: out of memory"),
-			wantCode: "insufficient_resources",
+			wantCode: "insufficient_vram",
 		},
 	}
 

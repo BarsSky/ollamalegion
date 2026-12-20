@@ -30,8 +30,13 @@ const (
 	LoadFailureModelNotFound = "model_not_found"
 	// LoadFailureConfigOutOfBounds — запрошенный n_ctx вне физических границ.
 	LoadFailureConfigOutOfBounds = "config_out_of_bounds"
-	// LoadFailureInsufficientResources — не хватило VRAM/RAM даже с выгрузкой.
+	// LoadFailureInsufficientResources — не хватило памяти, ресурс не определён
+	// (старые/общие тексты). Новые коды ниже уточняют VRAM и RAM (R973).
 	LoadFailureInsufficientResources = "insufficient_resources"
+	// LoadFailureInsufficientVRAM — не хватило видеопамяти (CUDA/VRAM-маркеры).
+	LoadFailureInsufficientVRAM = "insufficient_vram"
+	// LoadFailureInsufficientRAM — не хватило системной памяти (RAM-маркеры).
+	LoadFailureInsufficientRAM = "insufficient_ram"
 	// LoadFailureGGUFIncompatible — файл есть, но llama.cpp его не принял.
 	LoadFailureGGUFIncompatible = "gguf_incompatible"
 	// LoadFailureModelUnsupported — llama.cpp не знает АРХИТЕКТУРУ модели
@@ -148,10 +153,17 @@ func classifyLoadFailureReason(err error, errText string) LoadFailureReason {
 		strings.Contains(text, "n_ctx_infeasible"):
 		return LoadFailureConfigOutOfBounds
 
-	case strings.Contains(text, "insufficient"), strings.Contains(text, "out of memory"),
-		strings.Contains(text, "cannot allocate"), strings.Contains(text, "oom"),
-		strings.Contains(text, "failed to allocate"), strings.Contains(text, "unable to allocate"),
-		strings.Contains(text, "failed to allocate cuda"), strings.Contains(text, "cuda error"):
+	case isInsufficientResourcesText(text):
+		// R973: различаем VRAM и RAM по маркерам, а не отправляем всё в общий
+		// insufficient_resources. «CUDA error: out of memory» и «unable to
+		// allocate CUDA0 buffer» должны говорить оператору про VRAM, а не
+		// заставлять проверять файл/формат.
+		if isInsufficientVRAMText(text) {
+			return LoadFailureInsufficientVRAM
+		}
+		if isInsufficientRAMText(text) {
+			return LoadFailureInsufficientRAM
+		}
 		return LoadFailureInsufficientResources
 
 	case strings.Contains(text, "alias source"):
@@ -175,6 +187,48 @@ func classifyLoadFailureReason(err error, errText string) LoadFailureReason {
 		return LoadFailureGGUFIncompatible
 	}
 	return LoadFailureUnknown
+}
+
+// isInsufficientResourcesText — общие маркеры нехватки памяти (VRAM/RAM).
+func isInsufficientResourcesText(text string) bool {
+	for _, m := range []string{
+		"insufficient", "out of memory", "cannot allocate", "oom",
+		"failed to allocate", "unable to allocate", "failed to allocate cuda",
+		"cuda error",
+	} {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// isInsufficientVRAMText — нехватка именно видеопамяти по тексту ошибки.
+func isInsufficientVRAMText(text string) bool {
+	for _, m := range []string{
+		"cuda", "vram", "gpu", "cublas", "ggml_cuda", "rocm",
+	} {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// isInsufficientRAMText — нехватка системной памяти по явным маркерам.
+// Общие «out of memory» без RAM-маркера остаются insufficient_resources:
+// по такому тексту нельзя честно выбрать между VRAM и RAM.
+func isInsufficientRAMText(text string) bool {
+	for _, m := range []string{
+		"insufficient ram", "not enough ram", "out of ram", "ram is full",
+		"host memory", "system memory", "cpu memory", "cannot allocate memory",
+		"failed to allocate memory", "unable to allocate memory", "memory allocation failed",
+	} {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // isInsufficientDiskText — «это отказ из-за нехватки МЕСТА НА ДИСКЕ?».
@@ -237,7 +291,8 @@ func logDiskLoadFailureR758(model, reason, errText string) {
 func isLoadFailureReason(reason string) bool {
 	switch reason {
 	case LoadFailureModelNotFound, LoadFailureConfigOutOfBounds,
-		LoadFailureInsufficientResources, LoadFailureGGUFIncompatible,
+		LoadFailureInsufficientResources, LoadFailureInsufficientVRAM,
+		LoadFailureInsufficientRAM, LoadFailureGGUFIncompatible,
 		LoadFailureBackendNotReady, LoadFailureTimeout,
 		LoadFailureAliasBroken, LoadFailureUnknown,
 		LoadFailureModelUnsupported, LoadFailureModelSchemaUnsupported,
@@ -253,7 +308,8 @@ func isLoadFailureReason(reason string) bool {
 // model_not_found — про конкретную модель, timeout — транзиентная.
 func loadFailureSeverity(reason LoadFailureReason) string {
 	switch reason {
-	case LoadFailureConfigOutOfBounds, LoadFailureInsufficientResources:
+	case LoadFailureConfigOutOfBounds, LoadFailureInsufficientResources,
+		LoadFailureInsufficientVRAM, LoadFailureInsufficientRAM:
 		return "error"
 	// R758: место на диске — не «память». Оператор действует иначе (освободить
 	// место / удалить старые GGUF), поэтому error, а не warning.

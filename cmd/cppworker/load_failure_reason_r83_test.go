@@ -42,9 +42,14 @@ func TestR83_ClassifyLoadFailureReason(t *testing.T) {
 			want: LoadFailureConfigOutOfBounds,
 		},
 		{
-			name: "нехватка памяти по тексту",
+			name: "нехватка VRAM по тексту",
 			err:  errors.New("CUDA error: out of memory"),
-			want: LoadFailureInsufficientResources,
+			want: LoadFailureInsufficientVRAM,
+		},
+		{
+			name: "нехватка RAM по явному маркеру",
+			err:  errors.New("insufficient RAM for model"),
+			want: LoadFailureInsufficientRAM,
 		},
 		{
 			name: "нехватка памяти по типу",
@@ -110,6 +115,8 @@ func TestR83_LoadFailureSeverity(t *testing.T) {
 	for reason, want := range map[string]string{
 		LoadFailureConfigOutOfBounds:     "error",
 		LoadFailureInsufficientResources: "error",
+		LoadFailureInsufficientVRAM:      "error",
+		LoadFailureInsufficientRAM:       "error",
 		LoadFailureModelNotFound:         "error",
 		LoadFailureTimeout:               "warning",
 		LoadFailureBackendNotReady:       "warning",

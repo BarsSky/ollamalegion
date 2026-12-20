@@ -1,3 +1,20 @@
+## [Unreleased — R973: причины insufficient_vram/insufficient_ram, 2026-12-20]
+
+**СДЕЛАНО.**
+- Классификатор провала загрузки cppworker теперь различает:
+  - `insufficient_vram` по CUDA/VRAM/GPU-маркерам (`CUDA error: out of memory`,
+    `unable to allocate CUDA0 buffer`);
+  - `insufficient_ram` по явным RAM-маркерам (`insufficient RAM`, `host memory`,
+    `system memory` и т.п.);
+  - общий `insufficient_resources` остаётся для OOM без ресурсного маркера и
+    типизированной ошибки.
+- Новые коды прошли `isLoadFailureReason` и severity `error`; балансер
+  показывает отдельные RU/EN-тексты (`balancer.load_failure.*`) с именем модели
+  и действием. Добавлены тесты R973 и обновлены ожидания R83/R697/R704.
+- Полные Go-пакеты `cmd/cppworker`, `internal/balancer`, `internal/i18n`,
+  `internal/api` — зелёные. Пункт R900 P1 продвинут частично (остаются
+  `incomplete_split`, `rpc_not_ready`, `busy` и числа в логе/UI).
+
 ## [Unreleased — R972: прямой тест monitor-charts, 2026-12-20]
 
 **СДЕЛАНО.**

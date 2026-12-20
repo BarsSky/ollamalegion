@@ -103,18 +103,18 @@ func TestR704_ClassifySchemaUnsupported(t *testing.T) {
 			want: "gguf_incompatible",
 		},
 		{
-			name: "нехватка памяти — insufficient_resources",
+			name: "нехватка VRAM — insufficient_vram",
 			err:  errors.New("CUDA error: out of memory"),
-			want: "insufficient_resources",
+			want: "insufficient_vram",
 		},
 		{
 			// Живой Qwen4/A10: llama.cpp печатает unable to allocate CUDA0 buffer,
 			// а не «out of memory». Раньше строка уходила в gguf_incompatible.
-			name: "unable to allocate CUDA0 buffer — insufficient_resources",
+			name: "unable to allocate CUDA0 buffer — insufficient_vram",
 			err: errors.New("failed to load model from /app/models/Qwen4-00001-of-00002.gguf\n\n" +
 				"[llama.cpp] llama_model_load: error loading model: unable to allocate CUDA0 buffer\n" +
 				"[llama.cpp] llama_model_load_from_file_impl: failed to load model"),
-			want: "insufficient_resources",
+			want: "insufficient_vram",
 		},
 		{
 			name: "строки про тензоры без «not found» — не схема",

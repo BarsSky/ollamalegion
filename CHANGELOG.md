@@ -1,3 +1,13 @@
+## [Unreleased — R976: статусы AutoTune-бейджей в i18n, 2026-12-20]
+
+**СДЕЛАНО.**
+- Статусы AutoTune-бейджей (`AutoTune: ON`, `AutoTune: OFF (manual)`,
+  `manual`, счётчик `rec`) вынесены в `autotune.status.*`/`autotune.rec_count`
+  с RU/EN-парами; `autotune.js` получил `t()` с `{vars}`.
+- Добавлен тест `autotune-status-i18n-r976.test.js` (3 проверки, EN-рендер ON/
+  OFF/rec/manual); существующий `autotune-r971.test.js` остаётся зелёным.
+  Общий WebUI-набор — 231/231.
+
 ## [Unreleased — R975: наблюдаемость плана загрузки, 2026-12-20]
 
 **СДЕЛАНО.**

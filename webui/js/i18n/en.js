@@ -4185,4 +4185,9 @@ window.I18N_EN = {
   "autotune.history.refresh": "Refresh",
   "autotune.history.view": "View History",
   "autotune.history.title": "AutoTune History",
+  // R976: AutoTune badge statuses (autotune.js).
+  "autotune.status.on": "AutoTune: ON",
+  "autotune.status.off_manual": "AutoTune: OFF (manual)",
+  "autotune.rec_count": "{count} rec",
+  "autotune.manual": "manual",
 };

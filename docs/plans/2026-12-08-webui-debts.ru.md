@@ -157,8 +157,11 @@ backoff 1 с и повторный connect, stop/resume, пропуск reconnec
 AutoTune-карточка backend и бейдж модели, severity, экранирование,
 manual-плашка, счётчик рекомендаций и кнопка истории. В R972 добавлен прямой
 тест `monitor-charts-r972.test.js` (3 проверки): кольцевой буфер 120 точек,
-средние latency/GPU/VRAM по бэкендам и обработка null/пустых метрик. Остаются
-строки других модулей WebUI.
+средние latency/GPU/VRAM по бэкендам и обработка null/пустых метрик. В R976
+статусы AutoTune-бейджей (`AutoTune: ON/OFF (manual)`, `manual`, счётчик `rec`)
+переведены через `autotune.status.*`/`autotune.rec_count`; добавлен тест
+`autotune-status-i18n-r976.test.js` (3 проверки). Остаются строки других
+модулей WebUI.
 
 ---
 

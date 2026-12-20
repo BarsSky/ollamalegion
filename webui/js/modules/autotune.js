@@ -46,6 +46,20 @@
         'critical': '⛔'
     };
 
+    function t(key, fallback, vars) {
+        let text = fallback === undefined || fallback === null ? key : fallback;
+        if (window.I18N && typeof window.I18N.t === 'function') {
+            const v = window.I18N.t(key);
+            if (v && v !== key) text = v;
+        }
+        if (vars && typeof vars === 'object') {
+            text = String(text).replace(/\{(\w+)\}/g, function (m, name) {
+                return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : m;
+            });
+        }
+        return text;
+    }
+
     /**
      * Render AutoTuneBadge for a single backend.
      * Returns HTML string. Returns '' if backend has no autoTune field (older balancer).
@@ -79,10 +93,11 @@
                         </div>
                     `;
                 }).join('');
+                const modelRecCount = recs ? (m.recommendations || []).length : 0;
                 modelsHtml += `
                     <div class="autotune-model">
                         <strong>${escapeHtml(m.modelName || '?')}</strong>
-                        <span class="autotune-rec-count">${recs ? (m.recommendations || []).length : 0} rec</span>
+                        <span class="autotune-rec-count">${escapeHtml(t('autotune.rec_count', modelRecCount + ' rec', { count: modelRecCount }))}</span>
                         <div class="autotune-recs">${recs}</div>
                     </div>
                 `;
@@ -91,8 +106,8 @@
         }
 
         const statusLabel = enabled
-            ? '<span class="autotune-enabled">AutoTune: ON</span>'
-            : '<span class="autotune-disabled">AutoTune: OFF (manual)</span>';
+            ? '<span class="autotune-enabled">' + escapeHtml(t('autotune.status.on', 'AutoTune: ON')) + '</span>'
+            : '<span class="autotune-disabled">' + escapeHtml(t('autotune.status.off_manual', 'AutoTune: OFF (manual)')) + '</span>';
 
         const historyBtn = window.AutoTuneHistory
             ? window.AutoTuneHistory.renderHistoryButton(backend.id || backend.ID || '')
@@ -138,7 +153,7 @@
                 <span class="autotune-badge-icon">${icon}</span>
                 <span class="autotune-badge-text">AutoTune</span>
                 <span class="autotune-badge-count">${recCount}</span>
-                ${autoTuneEnabled ? '' : '<span class="autotune-badge-manual">manual</span>'}
+                ${autoTuneEnabled ? '' : '<span class="autotune-badge-manual">' + escapeHtml(t('autotune.manual', 'manual')) + '</span>'}
             </span>
         `;
     }

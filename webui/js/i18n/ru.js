@@ -4244,4 +4244,9 @@ window.I18N_RU = {
   "autotune.history.refresh": "Обновить",
   "autotune.history.view": "История",
   "autotune.history.title": "История AutoTune",
+  // R976: статусы AutoTune-бейджей (autotune.js).
+  "autotune.status.on": "AutoTune: включён",
+  "autotune.status.off_manual": "AutoTune: выключен (вручную)",
+  "autotune.rec_count": "{count} рек.",
+  "autotune.manual": "вручную",
 };

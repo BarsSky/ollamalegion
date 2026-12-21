@@ -22,7 +22,11 @@ SDK выдаёт `text part … not found`.
 
 **ТЕСТЫ.** `TestR1060_FinalDoneContentAfterDeltasBecomesDelta` (до фикса —
 undefined, после — PASS), `TestR1060_DoneContentWithoutDeltasStaysInDone`;
-полный `go test -tags llama_stub ./cmd/cppworker -count=1` — OK.
+полный `go test -tags llama_stub ./cmd/cppworker -count=1` — OK. Docs gates
+(pairs/complete/claims) — 0.
+
+**РАСКАТКА.** `cppworker:gpu-muse15-cd2112-r1060` (коммит `57f02415`)
+раскатан 2026-12-21, контейнер healthy.
 
 ## [Unreleased — R1057: удалён alias-подмен инструментов R428 и generic-подсказки, 2026-12-21]
 

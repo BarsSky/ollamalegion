@@ -2,6 +2,7 @@ package balancer
 
 import (
 	"testing"
+	"time"
 
 	"ollama-loadbalancer/pkg/types"
 )
@@ -30,5 +31,31 @@ func TestR1071_TwoModelsOneSlotEachDoNotSerialize(t *testing.T) {
 	p.releaseSlotForModel("bk", "A")
 	if !p.tryAcquireSlotForModel("bk", "A") {
 		t.Fatal("A: slot was not returned after release")
+	}
+}
+
+// TestR1071_QueueWaitersAreKeyedByModel: a waiter for B must not be behind a
+// waiter for A on the same backend, while queue stats still report the backend.
+func TestR1071_QueueWaitersAreKeyedByModel(t *testing.T) {
+	aq := newAdmissionQueue(time.Second)
+	wa := aq.enqueueFor("bk", "A", "sA")
+	wb := aq.enqueueFor("bk", "B", "sB")
+	keyA := admissionQueueKeyR1071("bk", "A")
+	keyB := admissionQueueKeyR1071("bk", "B")
+	if !aq.canProceed(keyB, wb) {
+		t.Fatal("B waiter is blocked by A waiter on the same backend")
+	}
+	if aq.canProceed(keyA, wb) {
+		t.Fatal("B waiter must not be eligible in A's queue")
+	}
+	if !aq.canProceed(keyA, wa) {
+		t.Fatal("A waiter must be eligible in A's queue")
+	}
+	stats := aq.stats(time.Second)
+	if got := stats.ByBackend["bk"]; got != 2 {
+		t.Fatalf("ByBackend[bk]=%d, want 2 (both model queues)", got)
+	}
+	if len(stats.WaitingDetail) != 2 {
+		t.Fatalf("WaitingDetail=%d, want 2", len(stats.WaitingDetail))
 	}
 }

@@ -141,6 +141,11 @@ type admissionWaiter struct {
 	enqueued time.Time
 	session  string
 	seq      uint64
+	// R1071: backend/model — исходные координаты ожидающего. Ключ очереди
+	// может быть составным (backend+model), но UI/статистика и unload должны
+	// видеть настоящий backend.
+	backendID string
+	model     string
 }
 
 // Источники ключа сессии, который показывает очередь (R118, 2026-10-14).
@@ -177,6 +182,7 @@ type admissionWaiterInfo struct {
 	Session       string `json:"session"`
 	SessionSource string `json:"session_source,omitempty"`
 	Backend       string `json:"backend"`
+	Model         string `json:"model,omitempty"`
 	WaitedMs      int64  `json:"waited_ms"`
 	Position      int    `json:"position"`
 	SessionKnown  bool   `json:"session_known"`
@@ -295,14 +301,35 @@ func (aq *admissionQueue) waitChannel() <-chan struct{} {
 	return aq.notify
 }
 
-// enqueue — поставить ожидающего в очередь бэкенда.
+// admissionQueueKeyR1071 — ключ ожидания. Для конкретной модели один backend
+// получает отдельную очередь, чтобы запрос к B не стоял за запросом к A.
+// Для legacy-вызовов без модели и для any-очереди ключ остаётся прежним.
+func admissionQueueKeyR1071(backendID, model string) string {
+	if model == "" {
+		return backendID
+	}
+	return backendID + "\x1f" + model
+}
+
+// enqueue — поставить ожидающего в очередь бэкенда (legacy, без модели).
 func (aq *admissionQueue) enqueue(backendID, session string) *admissionWaiter {
+	return aq.enqueueFor(backendID, "", session)
+}
+
+func (aq *admissionQueue) enqueueFor(backendID, model, session string) *admissionWaiter {
+	key := admissionQueueKeyR1071(backendID, model)
 	aq.mu.Lock()
 	defer aq.mu.Unlock()
 	aq.pruneLocked()
 	aq.seq++
-	w := &admissionWaiter{session: session, enqueued: time.Now(), seq: aq.seq}
-	aq.waiters[backendID] = append(aq.waiters[backendID], w)
+	w := &admissionWaiter{
+		session:   session,
+		enqueued:  time.Now(),
+		seq:       aq.seq,
+		backendID: backendID,
+		model:     model,
+	}
+	aq.waiters[key] = append(aq.waiters[key], w)
 	return w
 }
 
@@ -371,9 +398,13 @@ func (aq *admissionQueue) waitingByBackend() map[string]int {
 		return nil
 	}
 	out := make(map[string]int, len(aq.waiters))
-	for backendID, list := range aq.waiters {
+	for key, list := range aq.waiters {
+		backendID := key
+		if len(list) > 0 && list[0].backendID != "" {
+			backendID = list[0].backendID
+		}
 		if n := len(list); n > 0 {
-			out[backendID] = n
+			out[backendID] += n
 		}
 	}
 	return out
@@ -498,15 +529,19 @@ func (aq *admissionQueue) stats(wait time.Duration) queueAdmissionStats {
 	// как в очереди (по seq), поэтому UI показывает реальные позиции. Бэкенды
 	// обходим в порядке ключей, чтобы выдача была стабильной между запросами.
 	backendIDs := make([]string, 0, len(aq.waiters))
-	for backendID := range aq.waiters {
-		backendIDs = append(backendIDs, backendID)
+	for key := range aq.waiters {
+		backendIDs = append(backendIDs, key)
 	}
 	sort.Strings(backendIDs)
 	now := time.Now()
-	for _, backendID := range backendIDs {
-		list := aq.waiters[backendID]
+	for _, key := range backendIDs {
+		list := aq.waiters[key]
 		out.Waiting += len(list)
-		out.ByBackend[backendID] = len(list)
+		seenBackend := key
+		if len(list) > 0 && list[0].backendID != "" {
+			seenBackend = list[0].backendID
+		}
+		out.ByBackend[seenBackend] += len(list)
 		for i, w := range list {
 			if w.session != "" {
 				out.Sessions = append(out.Sessions, w.session)
@@ -519,11 +554,16 @@ func (aq *admissionQueue) stats(wait time.Duration) queueAdmissionStats {
 			if !known {
 				out.Unidentified++
 			}
+			backendID := w.backendID
+			if backendID == "" {
+				backendID = key
+			}
 			out.WaitingDetail = append(out.WaitingDetail, admissionWaiterInfo{
 				Protocol:      aq.protocolOfSession(w.session),
 				Session:       w.session,
 				SessionSource: source,
 				Backend:       backendID,
+				Model:         w.model,
 				WaitedMs:      now.Sub(w.enqueued).Milliseconds(),
 				Position:      i + 1,
 				SessionKnown:  known,
@@ -659,8 +699,9 @@ func (p *Proxy) acquireInferenceSlotForModel(
 	}
 
 	aq := p.admission
-	w := aq.enqueue(backendID, session)
-	position := aq.position(backendID, w)
+	queueKey := admissionQueueKeyR1071(backendID, model)
+	w := aq.enqueueFor(backendID, model, session)
+	position := aq.position(queueKey, w)
 	// R487: пока заявка стоит в очереди, она должна быть АДРЕСНО снимаема.
 	// Клиентский Stop приходит отдельным POST /api/cancel: он не снимает
 	// http-сессию ожидающего запроса, поэтому до этой правки заявка висела до
@@ -681,13 +722,13 @@ func (p *Proxy) acquireInferenceSlotForModel(
 	logger.Get().Infow("admission: request queued, waiting for free slot",
 		"backend", backendID, "session", session, "position", position,
 		"wait_max_sec", int(wait.Seconds()))
-	defer aq.remove(backendID, w)
+	defer aq.remove(queueKey, w)
 
 	for {
 		// Канал берём ДО попытки захвата: иначе пробуждение между попыткой и
 		// select потерялось бы и запрос ждал лишний poll-интервал.
 		notify := aq.waitChannel()
-		if aq.canProceed(backendID, w) && p.tryAcquireSlotForModel(backendID, model) {
+		if aq.canProceed(queueKey, w) && p.tryAcquireSlotForModel(backendID, model) {
 			waited := time.Since(w.enqueued)
 			aq.recordServed(waited)
 			logger.Get().Infow("admission: slot acquired after waiting",

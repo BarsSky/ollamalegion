@@ -207,15 +207,15 @@ func (p *Proxy) getSessionIDWithModel(r *http.Request, clientName, model string)
 	endpointType := p.getOllamaEndpointType(r.URL.Path)
 
 	if clientID := r.Header.Get("X-Client-ID"); clientID != "" {
-		// Приоритет 1: X-Client-ID + IP + модель + endpoint type + tab/request ID
+		// Приоритет 1: X-Client-ID + IP + модель + endpoint type + tab ID.
+		// R1091: X-Request-ID сюда НЕ входит. Балансер выдаёт новый
+		// X-Request-ID на каждый HTTP-запрос; включение его в sessionID
+		// разрывало X-Session-ID для R776 на каждом ходу, и guard не видел
+		// повторов. X-Tab-ID различает вкладки/параллельные чаты и остаётся.
 		tabID := r.Header.Get("X-Tab-ID")
-		requestID := r.Header.Get("X-Request-ID")
 		composite := clientID + "::" + realIP + "::" + model + "::" + endpointType
 		if tabID != "" {
 			composite += "::tab:" + tabID
-		}
-		if requestID != "" {
-			composite += "::req:" + requestID
 		}
 		h := sha256.Sum256([]byte(composite))
 		return "cid:" + hex.EncodeToString(h[:16]) + "::" + model

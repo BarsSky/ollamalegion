@@ -291,17 +291,23 @@ func reloadDeferMaxWaitR271() time.Duration {
 //   - стримов нет — true сразу (без ожидания);
 //   - стримы есть — ждём до max; дождались — true, не дождались — false.
 //
-// Модель учитываем и по бэкенду: reload/unload в cppworker выгружает модель
-// целиком, а слоты делят одну карту, поэтому стрим ПО ДРУГОЙ модели на том же
-// бэкенде — тоже повод не выгружать (на этом и оборвался первый клиент).
+// R1072: reload/unload конкретной модели не выгружает соседнюю модель; ждём
+// только стримы целевой модели. Если имя модели неизвестно (legacy), остаёмся
+// консервативными и смотрим весь backend.
 func (p *Proxy) waitStreamsIdleR271(ctx context.Context, backendID, model string, max time.Duration) bool {
 	if p == nil || backendID == "" {
 		return true
 	}
-	if n := p.activeStreamsOnBackend(backendID); n == 0 {
+	activeNow := func() int {
+		if model != "" {
+			return p.activeStreamsOnModel(backendID, model)
+		}
+		return p.activeStreamsOnBackend(backendID)
+	}
+	if n := activeNow(); n == 0 {
 		return true
 	} else {
-		logger.Get().Infow("R271: destructive op deferred — active streams on backend",
+		logger.Get().Infow("R271: destructive op deferred — active streams",
 			"backend", backendID, "model", model, "active_streams", n,
 			"max_wait_sec", max.Seconds())
 	}
@@ -320,13 +326,13 @@ func (p *Proxy) waitStreamsIdleR271(ctx context.Context, backendID, model string
 		case <-ctx.Done():
 			return false
 		case <-ticker.C:
-			if p.activeStreamsOnBackend(backendID) == 0 {
+			if activeNow() == 0 {
 				return true
 			}
 			if time.Now().After(deadline) {
 				logger.Get().Warnw("R271: destructive op skipped — streams still active after wait",
 					"backend", backendID, "model", model,
-					"active_streams", p.activeStreamsOnBackend(backendID),
+					"active_streams", activeNow(),
 					"waited_sec", max.Seconds())
 				return false
 			}

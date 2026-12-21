@@ -60,12 +60,13 @@ func TestR292_GuardDefersWhileStreamActive(t *testing.T) {
 		t.Error("ошибка отложения должна матчиться по sentinel")
 	}
 
-	// Стрим на ДРУГОЙ модели того же бэкенда — тоже повод отложить: cppworker
-	// выгружает модель целиком, а слоты делят одну карту.
+	// R1072: операция над m1 не выгружает m2. Стрим m2 не должен блокировать
+	// unload m1, когда собственных стримов m1 уже нет.
+	release()
 	releaseM2 := beginClientStreamR271(p, "b1", "m2")
 	defer releaseM2()
-	if derr := p.guardModelOpR292("b1", "m1", "unload"); derr == nil {
-		t.Fatal("стрим на другой модели того же бэкенда тоже должен откладывать операцию")
+	if derr := p.guardModelOpR292("b1", "m1", "unload"); derr != nil {
+		t.Fatalf("стрим на m2 не должен откладывать unload m1: %v", derr)
 	}
 }
 

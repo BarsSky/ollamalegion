@@ -2,9 +2,10 @@
 
 - `NCtxReloadCoordinator` получил `perModel`: `SetLastKnownNCtxForModel`, `LastKnownNCtxForModel`, `RecordCycleAttemptForModel`, `IsCycleDetectedForModel`, `ResetCycleCounterForModel`. Два окна на одном бэкенде больше не смешиваются.
 - Production-вызовы `LastKnownNCtx`/сеттеров и reload-циклов переведены на model-scoped API: preflight, `DoReload`, `handleNCtxReloadActual`, `waitReloadThenServeR771`, `rememberReloadActualNCtxR771`, `refreshLoadedWindowHeaderR858`, `nonStreamPreflight`, `collectPreflightState`, unload, owner-shape. Legacy getter/setter сохранены; при наличии model-entry legacy не читается.
-- `growthBlockersR288` оценивает активные стримы целевой модели, а не максимум backend/model; тест `TestR1072_GrowthGuardUsesTargetModel`. Глобальный `waitStreamsIdleR271` для reload/unload оставлен консервативным, пока не доказано, что операция не может вытеснить соседнюю модель.
+- `growthBlockersR288` оценивает активные стримы целевой модели, а не максимум backend/model; тест `TestR1072_GrowthGuardUsesTargetModel`.
+- `waitStreamsIdleR271`/`guardModelOpR292` ждут стримы только целевой модели; стрим m2 больше не блокирует unload/reload m1. Тест R292 обновлён.
 - Тест `TestR1072_LastKnownNCtxIsPerModel`; обновлены R6047b/R68/R771/window-units проверки.
-- Открыто: ожидание/reload_pending и guard'ы разрушительных операций, которые могут вытеснить другую модель.
+- Открыто: worker-сторона `reload_pending`/`/api/info` по моделям и destructive-guard'ы для операций, которые реально могут вытеснить соседнюю модель.
 
 ## [Unreleased — PM/R1071: per-model admission (этап 1), 2026-12-21]
 

@@ -74,8 +74,11 @@ guard'ы роста окна.
   оставлен для совместимости с fallback только при отсутствии model-entry.
   Артефакт `TestR1072_LastKnownNCtxIsPerModel`. `growthBlockersR288` проверяет
   активные стримы целевой модели (`TestR1072_GrowthGuardUsesTargetModel`), а не
-  максимум backend/model. Открыто: ожидание/reload_pending и guard'ы
-  разрушительных операций, которые могут вытеснить другую модель.
+  максимум backend/model. `waitStreamsIdleR271` и `guardModelOpR292` ждут только
+  стримы целевой модели (`TestR292_GuardDefersWhileStreamActive` обновлён:
+  стрим m2 не блокирует unload m1). Открыто: worker-сторона
+  `reload_pending`/`/api/info` по моделям и остаточные destructive-guard'ы,
+  где операция реально может вытеснить соседнюю модель.
 - [~] **Этап 3:** unit `TestR1071...` и live на двух моделях с временным
   backend-wide лимитом 2: 9B (GPU) и 4B (CPU) оба прошли без очереди; лимит
   возвращён в 1. Открыто: keyed queue, `/v1`+`/api/chat` integration,

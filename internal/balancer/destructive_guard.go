@@ -107,7 +107,13 @@ func (p *Proxy) guardModelOpR292(backendID, model, op string) *destructiveDeferr
 		return nil
 	}
 	wait := destructiveOpWaitBudgetR292()
-	before := p.activeStreamsOnBackend(backendID)
+	activeNow := func() int {
+		if model != "" {
+			return p.activeStreamsOnModel(backendID, model)
+		}
+		return p.activeStreamsOnBackend(backendID)
+	}
+	before := activeNow()
 	if before == 0 {
 		return nil
 	}
@@ -117,7 +123,7 @@ func (p *Proxy) guardModelOpR292(backendID, model, op string) *destructiveDeferr
 			"streams_before", before, "waited_sec", wait.Seconds())
 		return nil
 	}
-	active := p.activeStreamsOnBackend(backendID)
+	active := activeNow()
 	retry := int(wait.Seconds())
 	if retry < 5 {
 		retry = 5

@@ -43,6 +43,9 @@ var stallPathRegistryR298 = map[string]stallPathStatus{
 	// транспортов. Записи proxy_request.go и proxy_request_hijack.go убраны: они
 	// больше не читают стрим (тела переехали), и реестр не должен врать.
 	"stream_openai_sse.go": {covered: true},
+	// T1b/R1070: streaming first turn of the native server-tool loop forwards
+	// client-facing NDJSON; it creates/starts/stops/touches the same shared watch.
+	"image_tool_loop_ollama_stream_r1070.go": {covered: true},
 	// R630: транспорт разложен на пять файлов; сторож тишины создаётся в слое
 	// чтения апстрима (startUpstreamReaders), а не в самом транспортном файле.
 	"llamacpp_stream_upstream.go": {covered: true},

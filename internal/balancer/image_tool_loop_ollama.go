@@ -13,9 +13,9 @@
 //   - ответ: NDJSON (`{"model":...,"message":{...},"done":false}`), НЕ SSE;
 //   - tool-результат: `{"role":"tool","content":"<JSON-строка>"}` (в Ollama-формате
 //     у tool-сообщения нет tool_call_id — связь идёт по порядку и по имени);
-//   - клиенту: нестриминг — один JSON-объект; стрим — синтезированные NDJSON-чанки
-//     (как и на OpenAI-пути: turn 1 обязан быть нестриминговым, чтобы увидеть
-//     вызов целиком).
+//   - клиенту: нестриминг — один JSON-объект; для streaming-клиентов T1b/R1070
+//     сохраняет потоковый первый ход: контент-кадры идут сразу, а финальный
+//     tool_calls-кадр удерживается для решения, исполняет ли его балансер.
 //
 // ГРАНИЦЫ. Модель и бэкенд выбирает штатный handleChat (preflight n_ctx,
 // авто-загрузка текстовой модели, admission-очередь). Цикл включается ПОСЛЕ этого
@@ -23,7 +23,6 @@
 package balancer
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +34,6 @@ import (
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
-	"ollama-loadbalancer/pkg/types"
 )
 
 // ollamaChatPath — путь Ollama-чата на cppworker.
@@ -81,7 +79,16 @@ func (lr *LlamaCppRouter) runImageToolLoopOllama(w http.ResponseWriter, r *http.
 	clientStream := streamDecisionR493(r, r.URL.Path, a.bodyBuf)
 	cfg := lr.proxy.imageToolSettings()
 
-	// --- turn 1: нестриминговый, чтобы увидеть вызов целиком ---
+	// T1b: for streaming clients keep the worker turn streaming. Only the final
+	// frame is held to decide whether a server-owned tool was called. This is
+	// what restores R776/V1 and true content streaming on /api/chat.
+	if clientStream {
+		if lr.runOllamaStreamingFirstTurnR1070(w, r, a) {
+			return true
+		}
+	}
+
+	// --- non-streaming clients: keep one buffered first turn ---
 	body1, err := forceNonStream(a.bodyBuf)
 	if err != nil {
 		logger.Get().Warnw(i18n.T("balancer.image_tool_loop_ollama.prepare_failed"), "error", err)
@@ -244,31 +251,10 @@ func (lr *LlamaCppRouter) executeOneImageToolCallOllama(r *http.Request, a image
 
 // postOllamaChat — один вызов модели на /api/chat (NDJSON-ответ читаем целиком).
 func (lr *LlamaCppRouter) postOllamaChat(r *http.Request, a imageToolLoopArgsOllama, body []byte) ([]byte, int, error) {
-	if a.backendURL == "" {
-		return nil, 0, fmt.Errorf(i18n.T("balancer.image_tool_loop_ollama.empty_backend_url"))
-	}
-	// Адрес приходит СО СХЕМОЙ (Proxy.backendHTTPAddrByID → "http://host:port"):
-	// добавлять "http://" здесь нельзя — получается "http://http//host:port".
-	endpoint := strings.TrimRight(a.backendURL, "/") + ollamaChatPath
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, bytes.NewReader(body))
+	req, err := lr.newOllamaChatUpstreamRequestR1070(r, a, body, "application/json")
 	if err != nil {
 		return nil, 0, err
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	// Токен бэкенда: тот же приоритет, что у остальных server-server вызовов
-	// (запись бэкенда → env-фолбэк). Без него cppworker с включённой авторизацией
-	// ответил бы 401, и цикл молча ушёл бы на штатный путь.
-	if token := lr.proxy.cppWorkerAPITokenFor(a.backendURL); token != "" {
-		req.Header.Set(types.HeaderXAPIToken, token)
-	}
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		req.Header.Set("X-Forwarded-For", xff)
-	} else {
-		req.Header.Set("X-Forwarded-For", lr.proxy.getClientRealIP(r))
-	}
-	req.Header.Set("X-Real-IP", lr.proxy.getClientRealIP(r))
-
 	client := a.client
 	if client == nil {
 		client = lr.proxy.streamingClient
@@ -464,9 +450,19 @@ func (lr *LlamaCppRouter) writeOllamaChatResponse(w http.ResponseWriter, a image
 // done:true — этого достаточно любому Ollama-клиенту (текст приходит одним
 // куском), а терять `done` нельзя: Open WebUI ждёт завершения потока.
 func synthesizeOllamaChatNDJSON(w http.ResponseWriter, raw []byte, model string, status int) {
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(status)
+	synthesizeOllamaChatNDJSONWithHeaders(w, raw, model, status, true)
+}
+
+func synthesizeOllamaChatNDJSONContinuation(w http.ResponseWriter, raw []byte, model string, status int) {
+	synthesizeOllamaChatNDJSONWithHeaders(w, raw, model, status, false)
+}
+
+func synthesizeOllamaChatNDJSONWithHeaders(w http.ResponseWriter, raw []byte, model string, status int, sendHeaders bool) {
+	if sendHeaders {
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.WriteHeader(status)
+	}
 
 	var doc map[string]interface{}
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -537,6 +533,11 @@ func ensureTrailingNewline(raw []byte) []byte {
 // writeOllamaToolFallback — что отдать клиенту, если финальный ответ модели не
 // получился: картинка УЖЕ сгенерирована, терять её нельзя.
 func (lr *LlamaCppRouter) writeOllamaToolFallback(w http.ResponseWriter, a imageToolLoopArgsOllama, assistant map[string]interface{}, results []map[string]interface{}, clientStream bool) {
+	raw := ollamaToolFallbackRawR1070(a, assistant, results)
+	lr.writeOllamaChatResponse(w, a, raw, http.StatusOK, clientStream)
+}
+
+func ollamaToolFallbackRawR1070(a imageToolLoopArgsOllama, assistant map[string]interface{}, results []map[string]interface{}) []byte {
 	var sb strings.Builder
 	if assistant != nil {
 		if content, _ := assistant["content"].(string); content != "" {
@@ -572,7 +573,11 @@ func (lr *LlamaCppRouter) writeOllamaToolFallback(w http.ResponseWriter, a image
 	if err != nil {
 		raw = []byte(`{"message":{"role":"assistant","content":""},"done":true}`)
 	}
-	lr.writeOllamaChatResponse(w, a, raw, http.StatusOK, clientStream)
+	return raw
+}
+
+func (lr *LlamaCppRouter) writeOllamaChatContinuationR1070(w http.ResponseWriter, a imageToolLoopArgsOllama, raw []byte, status int) {
+	synthesizeOllamaChatNDJSONContinuation(w, raw, a.model, status)
 }
 
 // stripEmptyToolCallArtifact — убрать «пустой вызов» из NDJSON-ответа модели.

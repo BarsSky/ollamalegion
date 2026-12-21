@@ -1,3 +1,8 @@
+## [Unreleased — M1/4B: R776 same/polling после T1b, 2026-12-21]
+
+- Qwen3-4B-Instruct-2507-Q4_K_M, `LB_ONE_INFERENCE=1`, `balancer:r1078`: same args/same result — 3 доставки, 4-й blocked; changing result — 4/4 доставлены. Первичный flag1-прогон был confounded non-stream loop (T1b) и заменён.
+- Qwen4-35B на текущем стенде отсутствует; второй стенд не трогали. `tools_thinking` env отдельно не прогнан.
+
 ## [Unreleased — PM/R1072: окно и reload-циклы по модели (этап 2a), 2026-12-21]
 
 - `NCtxReloadCoordinator` получил `perModel`: `SetLastKnownNCtxForModel`, `LastKnownNCtxForModel`, `RecordCycleAttemptForModel`, `IsCycleDetectedForModel`, `ResetCycleCounterForModel`. Два окна на одном бэкенде больше не смешиваются.

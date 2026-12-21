@@ -10,7 +10,8 @@ call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Q
 (core/keyed queue/selectors/WebUI) и live на 9B+4B; Stage 2 закрыт: окно,
 reload-циклы, reload_pending-consumer, growth guard и destructive guards по
 целевой модели; Stage 3 integration `/api/chat`+`/v1` live и WebUI закрыты.
-PM Stages 0–3 закрыты. Открыты хвосты D-L1-5/Qwen4/V1/4B/D1.
+PM Stages 0–3 закрыты. 4B R776 same/polling после T1b закрыт. Открыты хвосты
+D-L1-5/Qwen4/V1/D1; `tools_thinking` отдельно не прогнан.
 
 ## Общий план продолжения (2026-12-21)
 
@@ -245,9 +246,10 @@ balancer и должен интегрироваться последовател
 - [x] 9B same args/same result: 3 доставки, 4-й блок (R776, flag0); 9B same
   args/changing result: 4/4 доставлены (output-aware polling). [L1 evidence]
 - [ ] Qwen4-35B: на текущем стенде модели нет; второй стенд не трогаем.
-- [ ] 4B R776 same/polling: первичный прогон был при `LB_ONE_INFERENCE=1` и
-  ушёл в non-stream `runImageToolLoopOllama` (T1b), поэтому для R776 он не
-  показателен; повторить после T1b/на direct worker, если нужно.
+- [x] 4B R776 same/polling после T1b (`LB_ONE_INFERENCE=1`, balancer r1078):
+  same args/same result — 3 доставки, 4-й blocked; changing result — 4/4
+  доставлены (output-aware polling). Первичный flag1-прогон был confounded
+  non-stream loop и заменён этим.
 - [ ] `tools_thinking=on/off`: клиентский `think` проверен; отдельный env-режим
   и видимость reasoning на 4B/9B требуют отдельного контролируемого прогона.
 

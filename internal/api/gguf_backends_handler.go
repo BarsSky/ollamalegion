@@ -26,11 +26,12 @@ type ggufBgInfo struct {
 	// R906.3: явно показываем в карточке загруженной модели, сколько слотов
 	// держит воркер и сколько запросов реально пропускает балансер. MaxReqs —
 	// прежнее имя эффективной вместимости, оставлено для совместимости.
-	RuntimeModelSlots              int    `json:"runtimeModelSlots,omitempty"`
-	EffectiveMaxConcurrentRequests int    `json:"effectiveMaxConcurrentRequests,omitempty"`
-	RuntimeMaxConcurrentRequests   int    `json:"runtimeMaxConcurrentRequests,omitempty"`
-	MaxConcurrentRequestsSource    string `json:"maxConcurrentRequestsSource,omitempty"`
-	HasAgent                       bool   `json:"hasAgent"`
+	RuntimeModelSlots              int            `json:"runtimeModelSlots,omitempty"`
+	RuntimeModelSlotsByModel       map[string]int `json:"runtimeModelSlotsByModel,omitempty"`
+	EffectiveMaxConcurrentRequests int            `json:"effectiveMaxConcurrentRequests,omitempty"`
+	RuntimeMaxConcurrentRequests   int            `json:"runtimeMaxConcurrentRequests,omitempty"`
+	MaxConcurrentRequestsSource    string         `json:"maxConcurrentRequestsSource,omitempty"`
+	HasAgent                       bool           `json:"hasAgent"`
 }
 
 type ggufBgModelInfo struct {
@@ -257,6 +258,7 @@ func buildGgufBgInfo(bm types.BackendMetrics, bt types.BackendType) ggufBgInfo {
 		ActiveReqs:                     bm.Ollama.ActiveRequests,
 		MaxReqs:                        bm.MaxConcurrentRequests,
 		RuntimeModelSlots:              bm.RuntimeModelSlots,
+		RuntimeModelSlotsByModel:       cloneModelSlotsForAPIR1071(bm.RuntimeModelSlotsByModel),
 		EffectiveMaxConcurrentRequests: bm.EffectiveMaxConcurrentRequests,
 		RuntimeMaxConcurrentRequests:   bm.RuntimeMaxConcurrentRequests,
 		MaxConcurrentRequestsSource:    bm.MaxConcurrentRequestsSource,

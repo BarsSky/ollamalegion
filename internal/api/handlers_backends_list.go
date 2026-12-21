@@ -127,6 +127,7 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			// было нельзя. Источник считает types.ResolveCapacity.
 			"maxConcurrentRequestsSource": capacitySource,
 			"runtimeModelSlots":           backend.RuntimeModelSlots,
+			"runtimeModelSlotsByModel":    cloneModelSlotsForAPIR1071(backend.RuntimeModelSlotsByModel),
 			// R118: роль бэкенда в раскладке слоёв (standalone|main|donor) —
 			// её выставляет оператор из WebUI (PUT .../role).
 			"role": backend.Role,
@@ -743,4 +744,17 @@ type backendRequest struct {
 	// (authMiddleware). В bundled-режиме устраняет необходимость ручной
 	// настройки CppWorkerApiToken в конфиге.
 	CppWorkerApiToken string `json:"cppWorkerApiToken,omitempty"`
+}
+
+func cloneModelSlotsForAPIR1071(src map[string]int) map[string]int {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]int, len(src))
+	for model, n := range src {
+		if model != "" && n > 0 {
+			out[model] = n
+		}
+	}
+	return out
 }

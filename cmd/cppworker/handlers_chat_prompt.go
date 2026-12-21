@@ -319,8 +319,7 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	// Текст ошибки модель видит и так (role:"tool"), но слабые модели его не
 	// применяют: без подсказки цикл повторяется до остановки задачей.
 	if hint := clientErrorHintsR445(msgs); hint != "" {
-		system = strings.TrimSpace(system + "\n\n" + hint)
-		msgs = upsertSystemMessage(msgs, system)
+		msgs, system = appendSystemPolicyR1065(msgs, system, hint)
 		logger.Get().Infow("client error hints injected (R445)",
 			"model", modelName, "hint_len", len(hint))
 	}
@@ -332,8 +331,7 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	//   - предыдущий ответ выдал содержимое файла текстом вместо вызова (R457).
 	// Инструкция добавляется в system, данные клиента не трогаем.
 	if hint := clientToolGuidanceHintWithPolicyR1061(msgs, opts.ClientGuidance); hint != "" {
-		system = strings.TrimSpace(system + "\n\n" + hint)
-		msgs = upsertSystemMessage(msgs, system)
+		msgs, system = appendSystemPolicyR1065(msgs, system, hint)
 		failureIdx, failureTool := latestToolResultR859(msgs)
 		failureStreak := 0
 		if failureIdx >= 0 {
@@ -350,9 +348,8 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 
 	// R1049: строгий режим помощника. Текст политики собирается под фактический
 	// opts.Tools и не называет инструмент, которого нет у клиента.
-	if updatedSystem, policy := injectStrictAssistantPolicyR1049(system, opts.Tools, opts.StrictAssistant); policy != "" {
-		system = updatedSystem
-		msgs = upsertSystemMessage(msgs, system)
+	if _, policy := injectStrictAssistantPolicyR1049(system, opts.Tools, opts.StrictAssistant); policy != "" {
+		msgs, system = appendSystemPolicyR1065(msgs, system, policy)
 		if logger.Get() != nil {
 			logger.Get().Infow("R1049: политика строгого помощника добавлена в system",
 				"model", modelName, "policy_len", len(policy), "tools", len(opts.Tools))

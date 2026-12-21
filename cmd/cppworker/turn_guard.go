@@ -103,8 +103,8 @@ func injectTurnGuardHintR832(msgs []chatMessage, system, modelName string, hasTo
 	if hint == "" {
 		return msgs, system
 	}
-	next := strings.TrimSpace(system + "\n\n" + hint)
+	msgs, next := appendSystemPolicyR1065(msgs, system, hint)
 	logger.Get().Infow("turn guard hint injected (R832)",
 		"model", modelName, "hint_len", len(hint), "has_tools", hasTools)
-	return upsertSystemMessage(msgs, next), next
+	return msgs, next
 }

@@ -64,6 +64,7 @@
 | **Агентский цикл** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Диагностика повторяющихся симптомов. |
 | **Agent Tool Contract** | [RU](architecture/agent-protocol-contract.ru.md) | [EN](architecture/agent-protocol-contract.md) | Канонический контракт tools/context, адаптеры и запрет agent-заплаток. |
 | **Контракт безопасности цикла** | [RU](architecture/loop-safety-contract.ru.md) | [EN](architecture/loop-safety-contract.md) | Термины, порядок и инварианты R776/R887/R890/R891/R898. |
+| **Канал model-facing инструкций** | [RU](architecture/prompt-instruction-channel.ru.md) | [EN](architecture/prompt-instruction-channel.md) | System-политика, запрет service text в user/tool, инвентаризация R445/R455/R832/R887/R891/R1049. |
 | **Правила агентов (AGENTS.md)** | [RU](../AGENTS.md) | - | Обязательные правила для всех сессий и агентов. |
 
 ## Эксплуатация

@@ -1,9 +1,10 @@
 # Архитектурные блоки loop safety и model-facing контуров
 
 **Статус:** в работе. L1 закрыт по D-L1-1..D-L1-4 и live; D-L1-5 (read-only
-классификация R898) остаётся открытым. Следующий блок — P1. Цель — пройти
-блоки L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сначала контракт и
-фикстуры, затем изменение поведения.
+классификация R898) остаётся открытым. P1: контракт, helper и тесты готовы;
+Qwen4 live открыт. Следующий блок — T1. Цель — пройти блоки
+L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сначала контракт и фикстуры,
+затем изменение поведения.
 
 ## L1 — Loop Safety Contract
 
@@ -43,11 +44,17 @@
 
 ## P1 — Prompt Instruction Channel
 
-- [ ] Инвентаризация всех model-facing service-текстов: R887, R891, R455/R457.
+- [x] Инвентаризация model-facing источников: новый контракт
+  [prompt-instruction-channel.ru.md](../architecture/prompt-instruction-channel.ru.md)
+  / [EN](../architecture/prompt-instruction-channel.md).
 - [x] `[BRIDGE RESET R891]`: удалён из user-сообщений, политика reset — в
   system (R1064; тесты R891).
-- [ ] Проверка на Qwen4/Qwen3.8: в user/tool нет service text; системная
-  политика явная и документированная.
+- [x] Единый helper `appendSystemPolicyR1065`: R445, R455/R456/R457, R1049,
+  R832, schema-repair и R891 добавляют политику только в system; тесты
+  `TestR1065_*`.
+- [ ] Проверка на Qwen4/Qwen3.8: Qwen3.8 prompt-last проверен (нет
+  `[BRIDGE GUIDANCE]` и `[BRIDGE RESET]` в user/tool); Qwen4 на втором стенде
+  не проверялся (стенд не трогаем).
 
 ## T1 — Tool Surface Single Path
 

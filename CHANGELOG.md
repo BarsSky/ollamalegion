@@ -1,3 +1,10 @@
+## [Unreleased — P1: единый канал model-facing инструкций, 2026-12-21]
+
+- Добавлен контракт [prompt-instruction-channel.ru.md](docs/architecture/prompt-instruction-channel.ru.md) / [EN](docs/architecture/prompt-instruction-channel.md): инвентаризация R445/R455/R456/R457/R832/R887/R891/R1049/R1053 и правило «bridge-политика только в system».
+- Добавлен `appendSystemPolicyR1065`: R445, R455/R456/R457, R1049, R832, schema-repair и R891 добавляют политику только в system, сохраняя user/tool без изменений и не дублируя policy.
+- Тесты `TestR1065_*`; R891 policy — system, marker отсутствует; R887 новых сообщений не добавляет. Qwen3.8 `prompt-last` проверен ранее; Qwen4 на втором стенде не проверялся.
+- Поведение клиентских сообщений/инструментов не менялось; R891 остаётся off.
+
 ## [Unreleased — L1: контракт безопасности агентского цикла, 2026-12-21]
 
 **L1: контракт + решения D-L1-1..D-L1-4 приняты и реализованы.**

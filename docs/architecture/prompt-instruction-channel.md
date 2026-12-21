@@ -1,0 +1,73 @@
+# Model-facing prompt instruction channel
+
+**Status:** P1/R1065, 2026-12-21. Channel contract and movement of dynamic
+bridge policies into system; client messages and tool results are unchanged.
+
+**Related:** [AGENTS.md](../../AGENTS.md), [Agent Tool Contract](agent-protocol-contract.md),
+[Loop Safety Contract](loop-safety-contract.md),
+[agent loop diagnostics](agent-loop-diagnostics.md).
+
+## 1. Rule
+
+Model-facing content has three different sources:
+
+1. **Client messages** (`user`, `assistant`, `tool`, client `tool_calls` and
+   results) — passthrough. The bridge does not substitute them and does not
+   add service instructions to them.
+2. **System policy** — the only channel for operator/bridge instructions:
+   output format, tools, loop/turn policy, schema repair, reset explanation.
+   Such text is appended only to the existing system message (or creates a
+   system message) via `appendSystemPolicyR1065`.
+3. **Model output** — parsed and, when needed, repaired on its own layer; the
+   repair instruction is also system, not user/tool.
+
+Service markers and fake user/tool messages are forbidden:
+`[BRIDGE GUIDANCE …]`, `[BRIDGE RESET R891]`, "bridge service instruction" in
+history, and any new markers of that class. Qwen4-like models recognise such
+text as an injection and refuse to follow it.
+
+## 2. Inventory (2026-12-21)
+
+| Source | Purpose | Channel | Status |
+|---|---|---|---|
+| R887 (`repairLoopHistoryR887`) | removes synthetic R776 guard and collapses repeated failed pairs | prompt-only, adds no messages | guidance removed in R1063 |
+| R891 (`withResetPolicyR891`) | clean_reset/continuation explanation | system | `[BRIDGE RESET R891]` removed in R1064; R891 off |
+| R445 (`clientErrorHintsR445`) | client errors (e.g. old_text conflict) | system via helper | P1/R1065 |
+| R455/R456/R457 (`clientToolGuidanceHint…`) | last command failed / repeated call / file body as text | system via helper | P1/R1065 |
+| R1049 (`injectStrictAssistantPolicyR1049`) | strict policy based on actual tools | system via helper | P1/R1065 |
+| R832 (`injectTurnGuardHintR832`) | empty continuation without a tool call | system via helper | P1/R1065 |
+| `appendToolRepairInstruction` | schema violations for a retry generation | system via helper | P1/R1065 |
+| R1053 (`applyTaskContractR900`) | task contract after explicit compaction metadata | system (balancer) | explicit adapter metadata; not text heuristics |
+| `injectJSONInstruction`, thinking/tools preamble | answer format and tool contract | system | format/protocol, not hidden policy |
+
+`[TASK RESUMPTION]` and `Continue` in history are Cline client messages; the
+bridge does not create them and leaves them as history. R887 may recognise
+them for cleanup but neither rewrites nor adds them.
+
+## 3. Invariants
+
+- **P1-1:** bridge policy never appears in user/tool messages.
+- **P1-2:** system policy is appended via `appendSystemPolicyR1065`; it keeps
+  the existing system message and does not duplicate text already present.
+- **P1-3:** client messages, tool definitions, arguments, and results pass
+  through without semantic substitution.
+- **P1-4:** service text does not expose internal change numbers in
+  model-facing form (R832); numbers stay in code/logs/CHANGELOG.
+- **P1-5:** task state/compaction uses explicit adapter metadata only (P-3).
+- **P1-6:** the actual prompt is checked by a capture test/`prompt-last`;
+  Qwen4 compatibility is a separate live check, not a substitute for tests.
+
+## 4. Checks
+
+- `TestR1063_PromptHasNoBridgeGuidanceInjection` — R887 adds no
+  `[BRIDGE GUIDANCE]`.
+- `TestR891_FirstRequestResetsAndDropsHistory`, `TestR891_ContinuationKeepsOnlySuffix`
+  — reset explanation is system-only; no marker in messages.
+- `TestR1065_SystemPolicyChannelOnly`, `TestR1065_SystemPolicyCreatesSystemBeforeUser`,
+  `TestR1065_TurnGuardHintStaysInSystem`, `TestR1065_ToolRepairInstructionStaysInSystem`
+  — helper preserves user/tool and does not duplicate policy.
+- Live on the current stand (Qwen3.8): after R887 the actual `prompt-last.txt`
+  has no `[BRIDGE GUIDANCE`; `[BRIDGE RESET R891]` is absent from user/tool.
+
+**Open:** Qwen4 on the second stand has not been checked (the stand is not
+touched without a separate decision); R891 remains off.

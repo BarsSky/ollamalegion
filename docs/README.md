@@ -63,6 +63,7 @@
 | **Agent loop** | [RU](architecture/agent-loop-diagnostics.ru.md) | [EN](architecture/agent-loop-diagnostics.md) | Diagnosing repeating symptoms. |
 | **Agent Tool Contract** | [RU](architecture/agent-protocol-contract.ru.md) | [EN](architecture/agent-protocol-contract.md) | Canonical tools/context contract, adapters, no agent-specific patches. |
 | **Loop safety contract** | [RU](architecture/loop-safety-contract.ru.md) | [EN](architecture/loop-safety-contract.md) | Terms, layer order, and invariants for R776/R887/R890/R891/R898. |
+| **Model-facing prompt channel** | [RU](architecture/prompt-instruction-channel.ru.md) | [EN](architecture/prompt-instruction-channel.md) | System policy, no service text in user/tool, inventory R445/R455/R832/R887/R891/R1049. |
 | **Agent rules (AGENTS.md)** | [RU](../AGENTS.md) | - | Mandatory rules for all sessions and agents. |
 
 ## Operations

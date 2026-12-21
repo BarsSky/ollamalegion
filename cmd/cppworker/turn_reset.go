@@ -223,16 +223,8 @@ func withResetPolicyR891(msgs []chatMessage) []chatMessage {
 	if len(msgs) == 0 {
 		return msgs
 	}
-	system := strings.TrimSpace(extractSystemFromMessages(msgs))
-	if strings.Contains(system, resetPolicyR891) {
-		return msgs
-	}
-	if system == "" {
-		system = resetPolicyR891
-	} else {
-		system += "\n\n" + resetPolicyR891
-	}
-	return upsertSystemMessage(msgs, system)
+	out, _ := appendSystemPolicyR1065(msgs, extractSystemFromMessages(msgs), resetPolicyR891)
+	return out
 }
 
 // turnResetOutcomeR891 — что сделали и что писать в трассу.

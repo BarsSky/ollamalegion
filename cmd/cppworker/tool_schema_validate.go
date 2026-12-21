@@ -313,15 +313,8 @@ func appendToolRepairInstruction(msgs []chatMessage, violations []string) []chat
 	b.WriteString("Call the tool again and return arguments that satisfy the schema exactly (required fields, types, enum, no extra fields). Do not explain.")
 	instruction := b.String()
 
-	out := make([]chatMessage, len(msgs))
-	copy(out, msgs)
-	for i := range out {
-		if out[i].Role == "system" {
-			out[i].Content = out[i].Content + "\n\n" + instruction
-			return out
-		}
-	}
-	return append([]chatMessage{{Role: "system", Content: instruction}}, out...)
+	out, _ := appendSystemPolicyR1065(msgs, extractSystemFromMessages(msgs), instruction)
+	return out
 }
 
 // strictArgsRetryEnabled — выключатель повтора для невалидных strict-аргументов.

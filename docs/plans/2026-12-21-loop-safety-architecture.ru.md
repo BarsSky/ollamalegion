@@ -81,10 +81,12 @@ guard'ы роста окна.
   `reload_pending.model` с целевой моделью (`reloadPendingForModelR1072`,
   тест `TestR1072_ReloadPendingOnlyBlocksSameModel`), поэтому reload B не
   блокирует запрос к уже загруженной A.
-- [~] **Этап 3:** unit-тесты Stage 0–2 и live на двух моделях с временным
-  backend-wide лимитом 2: 9B (GPU) и 4B (CPU) оба прошли без очереди; лимит
-  возвращён в 1. Открыто: `/v1/chat/completions` + `/api/chat` integration на
-  двух моделях, WebUI slots view, финальный CHANGELOG.
+- [~] **Этап 3:** unit-тесты Stage 0–2; live на двух моделях с временным
+  backend-wide лимитом 2: `/api/chat` 9B (0.47 c) и `/v1/chat/completions` 4B
+  (8.65 c) прошли одновременно без admission-очереди; первый прогон `/v1` 4B
+  дал пустой ответ модели (не admission), повтор с простым промптом — 353 B,
+  `ok=true`. Лимит возвращён в 1. Открыто: WebUI slots view, финальный
+  CHANGELOG.
 - [ ] Не считать `max` слотов суммой без per-model счётчика и не поднимать
   `parallel` как обход; не убирать R271/R292.
 

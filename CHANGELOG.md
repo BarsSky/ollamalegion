@@ -5,8 +5,9 @@
 - `growthBlockersR288` оценивает активные стримы целевой модели, а не максимум backend/model; тест `TestR1072_GrowthGuardUsesTargetModel`.
 - `waitStreamsIdleR271`/`guardModelOpR292` ждут стримы только целевой модели; стрим m2 больше не блокирует unload/reload m1. Тест R292 обновлён.
 - Sync preflight сверяет `reload_pending.model` с целевой моделью: reload B не блокирует запрос к A, если окно A достаточно; worker сохраняет single-flight загрузки. Тест `TestR1072_ReloadPendingOnlyBlocksSameModel`.
+- Live Stage 3: `/api/chat` 9B и `/v1/chat/completions` 4B одновременно на одном бэкенде с временным лимитом 2 — оба 200, без admission-очереди; лимит возвращён в 1.
 - Тест `TestR1072_LastKnownNCtxIsPerModel`; обновлены R6047b/R68/R771/window-units проверки.
-- Открыто: Stage 3 integration `/v1`+`/api/chat` и WebUI slots view.
+- Открыто: WebUI slots view, финальный docs/CHANGELOG.
 
 ## [Unreleased — PM/R1071: per-model admission (этап 1), 2026-12-21]
 

@@ -7,6 +7,7 @@
 - R898: consecutive-ветка удалена, остались периодические циклы и read-only streak; `TestR898_ConsecutivePairsAreNotFullHistoryLoop`.
 - R891: `[BRIDGE RESET R891]` удалён из user-сообщений; политика reset в system; R891 остаётся off, R890 shadow.
 - D-L1-5 (read-only классификация R898 по именам) остаётся открытым; P1 не блокирует.
+- **РАСКАТКА/LIVE:** `balancer:r1064` (commit `eef94a3c`) и `cppworker:gpu-muse15-cd2112-r1064` (commit `50948dc6`) на текущем стенде, healthy. Live на Qwen3.8: две разные беседы с разными `X-Session-ID` изолированы (в первой 4-й одинаковый вызов заблокирован, первая второй — tool_calls); 4 одинаковых вызова с меняющимися результатами все доставлены (polling); `LB_ONE_INFERENCE=0`. `[BRIDGE RESET R891]` отсутствует в user/tool, R891 off.
 
 ## [Unreleased — R1063: R776 — лимит доставок, блок на N+1; удаление Bridge guidance, 2026-12-21]
 

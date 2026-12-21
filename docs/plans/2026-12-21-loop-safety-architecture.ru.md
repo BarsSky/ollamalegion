@@ -6,7 +6,8 @@ D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) от�
 готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
 V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
 call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Qwen4 на
-стенде нет. Следующий приоритет — PM (per-model admission), затем остатки
+стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). Следующий
+приоритет — PM Stage 0/1 (per-model admission), затем остатки
 D-L1-5/Qwen4/V1/4B/D1.
 
 ## Общий план продолжения (2026-12-21)
@@ -51,9 +52,10 @@ guard'ы роста окна.
 
 - [ ] **Этап 0:** failing-фикстура «A и B, max_slots=1, два одновременных
   запроса»; при реальном падении — отдельный стек/OOM/SIGABRT/crash-evidence.
-- [ ] **Решение D-PM-1:** `RuntimeMaxConcurrentRequests` — отдельный
-  backend-wide троттлинг (рекомендуется `0=auto`, не мешает per-model допуску)
-  или per-model лимит. Зафиксировать в API/WebUI/тестах.
+- [x] **Решение D-PM-1 (принято пользователем 2026-12-21):**
+  `RuntimeMaxConcurrentRequests` остаётся отдельным backend-wide верхним
+  троттлингом; `0=auto`. Capacity модели берётся из слотов модели и не
+  заменяется лимитом оператора. Зафиксировать в API/WebUI/тестах.
 - [ ] **Этап 1:** хранить слоты каждой модели; `tryAcquireSlot`/lease/очередь/
   селекторы/`leastconn` — по `(backend, model)` (общий потолок — отдельно).
 - [ ] **Этап 2:** `LastKnownNCtx`, reload-циклы, ожидание и `reload_pending` —

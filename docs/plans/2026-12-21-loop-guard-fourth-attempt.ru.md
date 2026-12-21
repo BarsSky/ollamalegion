@@ -1,6 +1,6 @@
 # R1063 — R776: лимит доставок и блок на N+1; удаление Bridge guidance
 
-**Статус:** код и тесты готовы; ждёт раскатки/live-проверки.
+**Статус:** выполнено, раскатано и проверено live.
 
 ## 1. Две причины, обе подтверждены
 
@@ -35,8 +35,17 @@ synthetic R776 guard-текста и схлопывание повторных �
   cleanup guard-текста/неудачных пар сохранён; regression test проверяет
   отсутствие marker в prompt.
 - [x] Документация: feature-switch R776, contract audit R887/R1063.
-- [ ] Раскатать cppworker на текущий стенд и проверить live.
-- [ ] Финальные Go/docs gates и коммит.
+- [x] Раскатать cppworker на текущий стенд и проверить live:
+  `cppworker:gpu-muse15-cd2112-r1063` (commit `a3d54f71`) healthy, модель
+  Qwen3.8-9B. Live с одним инструментом `run_commands` (limit=3): первые три
+  одинаковых вызова вернули `done_reason=tool_calls`; четвёртый остановлен,
+  `R776 ... repeat_count=3`, клиент получил текст «вызов... 3 раза подряд;
+  следующая попытка остановлена». В фактическом `prompt-last.txt` после
+  истории с R887: `[BRIDGE GUIDANCE` — 0 вхождений, synthetic R776 guard
+  удалён. `LB_ONE_INFERENCE` остался исходным `0`.
+- [x] Финальные Go/docs gates и коммит: полный
+  `go test -tags llama_stub ./cmd/cppworker -count=1` — OK; docs
+  pairs/complete/claims — 0/0/0.
 
 ## 3. Проверка
 

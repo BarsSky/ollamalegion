@@ -16,8 +16,14 @@
   неудачные пары); R455/R457 остаются явной system-политикой.
 - Regression test проверяет отсутствие Bridge guidance в собранном prompt.
 
-**ПРОВЕРКИ.** Целевые `go test -tags llama_stub ./cmd/cppworker -run 'TestR776|TestR1061ToolLoopShadow|TestR883|TestR887|TestR1047'` — OK.
-Live-проверка и раскатка cppworker — см. план.
+**ПРОВЕРКИ.** Целевые `go test -tags llama_stub ./cmd/cppworker -run 'TestR776|TestR1061ToolLoopShadow|TestR883|TestR887|TestR1047'` — OK;
+полный `go test -tags llama_stub ./cmd/cppworker -count=1` — OK; docs
+pairs/complete/claims — 0/0/0. Live на Qwen3.8-9B: три одинаковых
+`run_commands` доставлены, четвёртый заблокирован (`repeat_count=3`), в
+`prompt-last.txt` после R887 нет `[BRIDGE GUIDANCE` и synthetic guard-текста.
+
+**РАСКАТКА.** `cppworker:gpu-muse15-cd2112-r1063` (commit `a3d54f71`)
+раскатан на текущий стенд и healthy; `LB_ONE_INFERENCE` оставлен `0`.
 
 ## [Unreleased — R1062: model-facing tool set — исключение для балансерных инструментов, 2026-12-21]
 

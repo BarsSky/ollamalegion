@@ -1,3 +1,9 @@
+## [Unreleased — V1 live invalid/R1090: явный tool_schema_invalid в stream, 2026-12-21]
+
+- Live на Qwen3.8-9B, const-mismatch tool schema: `/api/chat`/`/v1` nonstream — 422 `tool_schema_invalid`; `/api/chat` stream — NDJSON error-кадр; `/v1` stream — SSE `finish_reason:error` с `tool_schema_invalid` и violations.
+- Найден и исправлен баг: buffered image/UniMate loop превращал 422 в `finish_reason:error` «empty completion». `synthesizeChatSSEErrorR1090` сохраняет error/type/code/violations, статус 200 SSE + `[DONE]`, без tool_calls. Тест `TestR1090_OpenAIStreamErrorPreservesToolSchema`.
+- `balancer:r1079`; D-L1-5/D1 worker-образ ждёт успешной сборки из-за TLS timeout registry.
+
 ## [Unreleased — D1: удалён исторический CPPWORKER_STRICT_ARGS_RETRY, 2026-12-21]
 
 - Env-выключатель `CPPWORKER_STRICT_ARGS_RETRY` удалён (не использовался на стенде; решение пользователя «если не используется — убрать»). Repair-попытка при невалидных аргументах — часть V1-контракта: при `emittedLen==0 && !anyStreamed` она выполняется один раз, иначе явная ошибка 422/NDJSON/SSE.

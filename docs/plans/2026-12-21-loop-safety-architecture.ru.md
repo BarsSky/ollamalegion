@@ -5,16 +5,20 @@ D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) пр�
 explicit metadata + name-fallback. P1:
 контракт/helper/тесты/Qwen3.8 live готовы; Qwen4 live открыт. T1 builder/тесты
 готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
-V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
-call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Qwen4 на
+V1 и D1 закрыты в коде/тестах; live invalid V1 проверен (422 + NDJSON/SSE).
+D-L1-5/D1 worker-образ ещё не раскатан: сборка R1080 упёрлась в registry TLS
+timeout; текущий worker r1067. M1: 9B/4B forced tool probes и 9B R776
+same/polling выполнены; Qwen4 на
 стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). PM Stage 1
 (core/keyed queue/selectors/WebUI) и live на 9B+4B; Stage 2 закрыт: окно,
 reload-циклы, reload_pending-consumer, growth guard и destructive guards по
 целевой модели; Stage 3 integration `/api/chat`+`/v1` live и WebUI закрыты.
 PM Stages 0–3 закрыты. 4B R776 same/polling после T1b закрыт. D-L1-5 закрыт
 (explicit metadata + name-fallback). D1 retry-свитч удалён (использовался только
-как исторический env-выключатель). Открыты хвосты Qwen4/V1; `tools_thinking`
-отдельно не прогнан.
+как исторический env-выключатель). V1 live invalid проверен (nonstream 422,
+stream error-кадры); `/v1` stream fix R1090. Открыты хвосты Qwen4;
+`tools_thinking` отдельно не прогнан; cppworker-образ с D-L1-5/D1 ждёт
+успешной сборки (registry timeout).
 
 ## Общий план продолжения (2026-12-21)
 
@@ -103,8 +107,12 @@ guard'ы роста окна.
   `TestD_L1_5_CustomReadToolCycleNeedsMetadata`.
 - [ ] **R891/R890:** остаются off/shadow; любое включение reset — отдельный
   live A/B и policy-контракт.
-- [ ] **V1 live invalid:** проверить на следующем реальном невалидном выводе;
-  unit-контракт 422/NDJSON/SSE уже покрыт.
+- [x] **V1 live invalid:** принудительный const-mismatch на 9B:
+  `/api/chat` и `/v1` nonstream — 422 `tool_schema_invalid` + violations;
+  `/api/chat` stream — NDJSON error frame без `tool_calls`; `/v1` stream —
+  SSE `finish_reason:error` с `tool_schema_invalid`/violations, без пустого
+  completion. Обнаруженный баг буферизованного OpenAI-loop исправлен R1090
+  (`synthesizeChatSSEErrorR1090`).
 - [x] **4B R776:** повторён после T1b (flag=1, r1078): same 3/4, changing 4/4.
 - [ ] **M1:** Qwen4-35B на втором стенде — только по отдельному решению;
   `tools_thinking=on/off` — отдельный контролируемый прогон.
@@ -221,9 +229,9 @@ balancer и должен интегрироваться последовател
   переведены на all-tools семантику.
 - [x] `cppworker:gpu-muse15-cd2112-r1067` (commit `8c44135c`) раскатан,
   healthy; полный `go test -tags llama_stub ./cmd/cppworker` — OK.
-- [ ] Live-проверка принудительно невалидного вывода модели — non-deterministic;
-  проверять на следующем реальном invalid call (контракт и ошибки покрыты
-  unit-тестами).
+- [x] Live-проверка принудительно невалидного вывода: const-mismatch, 9B;
+  422 nonstream, NDJSON/SSE stream; R1090 сохраняет `tool_schema_invalid` в
+  buffered OpenAI SSE.
 
 ## D1 — Documentation/API Sync
 

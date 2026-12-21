@@ -53,9 +53,11 @@ func TestExecuteLlamaCppUnload_InvalidatesState(t *testing.T) {
 		metricsMgr: NewMetricsManager(),
 		nctxReload: coord,
 	}
-	// Pretend model was loaded with n_ctx=4096 (typical pre-unload state)
-	coord.SetLastKnownNCtx("test-backend", 4096)
-	if got := coord.LastKnownNCtx("test-backend"); got != 4096 {
+	// Pretend model was loaded with n_ctx=4096 (typical pre-unload state).
+	// R1072: production writers/readers are per-model; legacy backend-wide
+	// LastKnownNCtx is not the state invalidated by unload.
+	coord.SetLastKnownNCtxForModel("test-backend", "test-model", 4096)
+	if got := coord.LastKnownNCtxForModel("test-backend", "test-model"); got != 4096 {
 		t.Fatalf("setup: lastKnownNCtx=%d, want 4096", got)
 	}
 
@@ -76,7 +78,7 @@ func TestExecuteLlamaCppUnload_InvalidatesState(t *testing.T) {
 
 	// R60.32 fix: state should be invalidated (CurrentNCtx=0)
 	// so R60.31 stickiness knows model is NOT loaded.
-	got := coord.LastKnownNCtx("test-backend")
+	got := coord.LastKnownNCtxForModel("test-backend", "test-model")
 	if got != 0 {
 		t.Errorf("after unload: lastKnownNCtx=%d, want 0 (R60.32 invalidation fix)", got)
 	}

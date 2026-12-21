@@ -525,7 +525,7 @@ func TestRunPreflight_Reload_Success(t *testing.T) {
 	// планом: mock возвращает context_size=65536 при запросе 50000. R857
 	// запрещает подменять факт планом — иначе урезанное воркером окно
 	// (CPPWORKER_MAX_N_CTX) записывалось бы как запрошенное.
-	if got := coord.LastKnownNCtx("b1"); got != 65536 {
+	if got := coord.LastKnownNCtxForModel("b1", "gemma-4"); got != 65536 {
 		t.Errorf("expected lastKnownNCtx=65536 (факт из ответа), got %d", got)
 	}
 }

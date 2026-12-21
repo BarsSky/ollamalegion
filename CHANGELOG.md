@@ -7,6 +7,11 @@
 - WebUI (GGUF → Models): строка рекомендаций на карточках, блок «Рекомендации сэмплинга» с сохранением через PUT без reload и обновлением строки; версии скриптов в `index.html` подняты до R1092.
 - Тесты: API round-trip/список/0/null/валидация; балансер (helper + HTTP-интеграция с fake backend); worker (explicit detection, build params, R249); WebUI-тест.
 - Docs: [model-sampling-recommendations.ru.md](docs/architecture/model-sampling-recommendations.ru.md) + EN, план `docs/plans/2026-12-21-model-sampling-recommendations.ru.md`.
+- Раскатано: `balancer:r1092` (commit `2fb1f76f`), `webui:r1092` и `cppworker:gpu-muse15-cd2112-r1092` (commit `8dd96f0a`). Qwen-профиль получил `recommendedSampling {temperature:0.6, topP:0.95, topK:20}` через PUT; `StartedAt` воркера до/после не изменился (перезагрузки нет).
+- Live native `/api/chat` (Cline-like): балансер применил `temperature,top_p,top_k`, воркер записал `sampling resolved temperature=0.6 top_p=0.95 top_k=20 explicit_sampling=true r249_greedy_fallback=false`; модель вернула другой вызов `run_commands` (не точный повтор). Явный top-level `temperature:0`: `sampling resolved temperature=0 top_p=0.95 top_k=20 explicit_sampling=true`, R249 не сработал. Прямой вызов воркера без рекомендации: `R249: tool follow-up greedy fallback...`, `r249_greedy_fallback=true`. OpenAI `/v1/chat/completions`: `temperature=0.6 top_p=0.95 top_k=20 explicit_sampling=true`.
+- Live WebUI: статический `gguf-detail-params.js`/`models.js` содержит R1092-разметку и `data-model-sampling-save`; скрипты отдаются с обновлённым кэш-ключом.
+- Дополнительно найдена и исправлена ошибка первого live-прогона: в mixed-mode `/api/chat` идёт generic-путём (`proxyRequest`), а не через `LlamaCppRouter.handleChat`; инъекция добавлена и туда, тест `TestR1092_GenericMixedPathAppliesRecommendation`.
+- Полные тесты: WebUI 265/265 зелёные; Go `internal/balancer` (350s), `internal/api` (96s), `cmd/cppworker` (12s), `internal/runtimeoverrides` (0.35s), `pkg/types` — зелёные. Попутно исправлены два устаревших per-model NCtx теста (`7ae5e64e`), после чего полный balancer-прогон проходит.
 
 ## [Unreleased — R1091: стабильный X-Session-ID для R776, 2026-12-21]
 

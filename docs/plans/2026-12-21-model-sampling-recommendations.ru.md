@@ -1,6 +1,6 @@
 # R1092 — рекомендации сэмплинга модели
 
-Статус: в работе (2026-12-21). Связанный контракт:
+Статус: выполнено (2026-12-21), раскатано на стенд. Связанный контракт:
 [model-sampling-recommendations.ru.md](../architecture/model-sampling-recommendations.ru.md).
 
 ## Зачем
@@ -47,11 +47,17 @@
 - [x] WebUI: строка рекомендаций в карточке, поля и кнопка сохранения без
   перезагрузки, обновление строки после сохранения/гидратации.
 - [x] Go-тесты API/балансера/worker; WebUI-тест рекомендаций.
-- [ ] Полный Go/WebUI прогон и docs gates.
-- [ ] Сборка/раскатка и live-проверка: профиль Qwen 0.6/0.95/20, Cline-like
-  запрос, `sampling resolved`, отсутствие R249, явный override, отсутствие
-  reload при смене только рекомендаций.
-- [ ] CHANGELOG/docs финальный статус.
+- [x] WebUI полный прогон: 265/265 зелёные; docs gates — 0/0/0. Go:
+  новые API/балансер/worker-тесты и полный `internal/balancer` (350s),
+  `internal/api`, `cmd/cppworker`, `internal/runtimeoverrides`, `pkg/types` —
+  зелёные. Два устаревших per-model NCtx теста исправлены (`7ae5e64e`).
+- [x] Сборка/раскатка: `balancer:r1092` (commit `2fb1f76f`), `webui:r1092`,
+  `cppworker:gpu-muse15-cd2112-r1092` (commit `8dd96f0a`). Live-проверка:
+  профиль Qwen 0.6/0.95/20, native Cline-like — `sampling resolved 0.6/0.95/20`,
+  R249 false; явный top-level 0 — temp 0, R249 false; прямой вызов воркера —
+  R249 true; OpenAI — 0.6/0.95/20; `StartedAt` воркера при PUT рекомендаций не
+  изменился.
+- [x] CHANGELOG/docs финальный статус.
 
 ## Ограничения
 

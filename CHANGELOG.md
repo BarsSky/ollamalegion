@@ -6,8 +6,8 @@
 - `waitStreamsIdleR271`/`guardModelOpR292` ждут стримы только целевой модели; стрим m2 больше не блокирует unload/reload m1. Тест R292 обновлён.
 - Sync preflight сверяет `reload_pending.model` с целевой моделью: reload B не блокирует запрос к A, если окно A достаточно; worker сохраняет single-flight загрузки. Тест `TestR1072_ReloadPendingOnlyBlocksSameModel`.
 - Live Stage 3: `/api/chat` 9B и `/v1/chat/completions` 4B одновременно на одном бэкенде с временным лимитом 2 — оба 200, без admission-очереди; лимит возвращён в 1.
-- Тест `TestR1072_LastKnownNCtxIsPerModel`; обновлены R6047b/R68/R771/window-units проверки.
-- Открыто: WebUI slots view, финальный docs/CHANGELOG.
+- WebUI «Лимиты бэкендов» показывает `runtimeModelSlotsByModel` в ячейке слотов и tooltip; legacy `app-settings` сохраняет поле; `modern-ui.js` пересобран; `backend-limits-keyed-r909` проходит.
+- Тест `TestR1072_LastKnownNCtxIsPerModel`; обновлены R6047b/R68/R771/window-units проверки. PM Stages 0–3 закрыты; открыты хвосты D-L1-5/Qwen4/V1/4B/D1.
 
 ## [Unreleased — PM/R1071: per-model admission (этап 1), 2026-12-21]
 

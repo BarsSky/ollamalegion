@@ -365,6 +365,9 @@
         if (b.runtimeModelSlots !== undefined && b.runtimeModelSlots !== null) {
             merged.runtimeModelSlots = b.runtimeModelSlots;
         }
+        if (b.runtimeModelSlotsByModel !== undefined && b.runtimeModelSlotsByModel !== null) {
+            merged.runtimeModelSlotsByModel = b.runtimeModelSlotsByModel;
+        }
         if (b.effectiveMaxConcurrentRequests !== undefined && b.effectiveMaxConcurrentRequests !== null) {
             merged.effectiveMaxConcurrentRequests = b.effectiveMaxConcurrentRequests;
         }

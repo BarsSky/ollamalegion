@@ -140,9 +140,15 @@ export default function BackendLimitsRows({ store }) {
                     ? b.effectiveMaxConcurrentRequests
                     : (b.maxConcurrentRequests || 0);
                 const slots = b.runtimeModelSlots || 0;
+                const perModel = (b.runtimeModelSlotsByModel && typeof b.runtimeModelSlotsByModel === 'object')
+                    ? Object.keys(b.runtimeModelSlotsByModel).map(function (name) {
+                        return name + '=' + b.runtimeModelSlotsByModel[name];
+                    }).join(', ')
+                    : '';
                 const source = sourceLabel(b.maxConcurrentRequestsSource || '');
                 const title = 'Модель держит ' + (slots || '?') + ' слотов; балансер пропускает ' + effective +
                     (source ? ' (' + source + ')' : '') + '.' +
+                    (perModel ? ' Слоты по моделям: ' + perModel + '.' : '') +
                     (slots > 0 && effective < slots
                         ? ' Потенциал раскрыт не полностью: увеличьте лимит балансера или проверьте, что слоты модели учитываются.'
                         : '');
@@ -160,7 +166,14 @@ export default function BackendLimitsRows({ store }) {
                                 </div>
                             ) : null}
                         </td>
-                        <td>{slots || '—'}</td>
+                        <td title={perModel ? 'Слоты по моделям: ' + perModel : undefined}>
+                            {slots || '—'}
+                            {perModel ? (
+                                <div style={{ color: 'var(--text-muted)', fontSize: 'var(--font-size-xs)' }}>
+                                    {perModel}
+                                </div>
+                            ) : null}
+                        </td>
                         <td>
                             <input
                                 type="number"

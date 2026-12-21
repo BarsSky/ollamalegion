@@ -7,10 +7,10 @@ D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) от�
 V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
 call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Qwen4 на
 стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). PM Stage 1
-(core/keyed queue/selectors) и live на 9B+4B; Stage 2 закрыт: окно,
+(core/keyed queue/selectors/WebUI) и live на 9B+4B; Stage 2 закрыт: окно,
 reload-циклы, reload_pending-consumer, growth guard и destructive guards по
-целевой модели. Открыты Stage 3 integration/WebUI и хвосты
-D-L1-5/Qwen4/V1/4B/D1.
+целевой модели; Stage 3 integration `/api/chat`+`/v1` live и WebUI закрыты.
+PM Stages 0–3 закрыты. Открыты хвосты D-L1-5/Qwen4/V1/4B/D1.
 
 ## Общий план продолжения (2026-12-21)
 
@@ -59,14 +59,14 @@ guard'ы роста окна.
   `RuntimeMaxConcurrentRequests` остаётся отдельным backend-wide верхним
   троттлингом; `0=auto`. Capacity модели берётся из слотов модели и не
   заменяется лимитом оператора.
-- [~] **Этап 1 (ядро, keyed queue и селекторы готовы; WebUI открыт):**
-  слоты каждой модели (`RuntimeModelSlotsByModel`), сумма в
+- [x] **Этап 1:** слоты каждой модели (`RuntimeModelSlotsByModel`), сумма в
   `RuntimeModelSlots`, per-model `ActiveReqsByModel`,
   `tryAcquireSlotForModel`/lease/`releaseSlotForModel`, проброс модели через
   admission/native/OpenAI/multi-queue, ключ очереди `(backend, model)` и
   per-model загрузка/`leastconn` в селекторах выполнены;
   `runtimeModelSlotsByModel` отдаётся в API; ожидающие B не стоят за A.
-  Открыто: WebUI-представление слотов по моделям.
+  WebUI «Лимиты бэкендов» показывает слоты по моделям в ячейке и tooltip;
+  `modern-ui.js` пересобран.
 - [x] **Этап 2:** `LastKnownNCtx` и счётчик reload-циклов переведены на
   `(backend, model)` (`Set/LastKnownNCtxForModel`,
   `RecordCycleAttemptForModel`, `IsCycleDetectedForModel`,
@@ -81,12 +81,12 @@ guard'ы роста окна.
   `reload_pending.model` с целевой моделью (`reloadPendingForModelR1072`,
   тест `TestR1072_ReloadPendingOnlyBlocksSameModel`), поэтому reload B не
   блокирует запрос к уже загруженной A.
-- [~] **Этап 3:** unit-тесты Stage 0–2; live на двух моделях с временным
+- [x] **Этап 3:** unit-тесты Stage 0–2; live на двух моделях с временным
   backend-wide лимитом 2: `/api/chat` 9B (0.47 c) и `/v1/chat/completions` 4B
   (8.65 c) прошли одновременно без admission-очереди; первый прогон `/v1` 4B
   дал пустой ответ модели (не admission), повтор с простым промптом — 353 B,
-  `ok=true`. Лимит возвращён в 1. Открыто: WebUI slots view, финальный
-  CHANGELOG.
+  `ok=true`. Лимит возвращён в 1. WebUI slots view и CHANGELOG обновлены;
+  PM Stages 0–3 закрыты.
 - [ ] Не считать `max` слотов суммой без per-model счётчика и не поднимать
   `parallel` как обход; не убирать R271/R292.
 

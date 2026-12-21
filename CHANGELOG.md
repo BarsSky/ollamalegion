@@ -2,13 +2,13 @@
 
 - Добавлен `injectServerToolsR1066`: единая композиция image + UniMate для `/v1/chat/completions`, handler `/api/chat` и generic `/api/chat`; поверхностные инжекторы сохраняют формат `tools[]`. `chooseGenericImageToolR493` стал image-only view того же builder.
 - Тест `TestR1066BuilderUniMateSixPlusThreeOnBothSurfaces`; полный `go test -tags llama_stub ./internal/balancer` — OK.
-- Решение: на текущем стенде `LB_ONE_INFERENCE=1`, дефолт реестра `0` (rollback). Live-проверка 6+3 после раскатки `balancer:r1066` — см. план.
+- Решение: на текущем стенде `LB_ONE_INFERENCE=1`, дефолт реестра `0` (rollback). Live: `balancer:r1066` (commit `88033ead`) + `cppworker:gpu-muse15-cd2112-r1065` (commit `6891701d`); на `/api/chat` и `/v1/chat/completions` фактический prompt содержит ровно 9 уникальных имён (6 клиентских + 3 UniMate), `X-Unimate-Tool` — 3 имени.
 
 ## [Unreleased — P1: единый канал model-facing инструкций, 2026-12-21]
 
 - Добавлен контракт [prompt-instruction-channel.ru.md](docs/architecture/prompt-instruction-channel.ru.md) / [EN](docs/architecture/prompt-instruction-channel.md): инвентаризация R445/R455/R456/R457/R832/R887/R891/R1049/R1053 и правило «bridge-политика только в system».
 - Добавлен `appendSystemPolicyR1065`: R445, R455/R456/R457, R1049, R832, schema-repair и R891 добавляют политику только в system, сохраняя user/tool без изменений и не дублируя policy.
-- Тесты `TestR1065_*`; R891 policy — system, marker отсутствует; R887 новых сообщений не добавляет. Qwen3.8 `prompt-last` проверен ранее; Qwen4 на втором стенде не проверялся.
+- Тесты `TestR1065_*`; R891 policy — system, marker отсутствует; R887 новых сообщений не добавляет. Live `cppworker:...-r1065` (commit `6891701d`): R455-политика после упавшей команды в фактическом prompt находится в system, `[BRIDGE GUIDANCE]`/`[BRIDGE RESET]` — 0, user/tool сохранены. Qwen4 на втором стенде не проверялся.
 - Поведение клиентских сообщений/инструментов не менялось; R891 остаётся off.
 
 ## [Unreleased — L1: контракт безопасности агентского цикла, 2026-12-21]

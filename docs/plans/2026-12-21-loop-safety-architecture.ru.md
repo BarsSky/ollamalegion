@@ -1,10 +1,11 @@
 # Архитектурные блоки loop safety и model-facing контуров
 
 **Статус:** в работе. L1 закрыт по D-L1-1..D-L1-4 и live; D-L1-5 (read-only
-классификация R898) остаётся открытым. P1: контракт, helper и тесты готовы;
-Qwen4 live открыт. Следующий блок — T1. Цель — пройти блоки
-L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сначала контракт и фикстуры,
-затем изменение поведения.
+классификация R898) остаётся открытым. P1: контракт, helper, тесты и Qwen3.8
+live готовы; Qwen4 live открыт. T1: builder, тесты и live 6+3 на обеих
+поверхностях готовы; `LB_ONE_INFERENCE` на стенде =1, default 0. Следующий
+блок — V1. Цель — пройти блоки L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток:
+сначала контракт и фикстуры, затем изменение поведения.
 
 ## L1 — Loop Safety Contract
 
@@ -52,9 +53,11 @@ L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сна
 - [x] Единый helper `appendSystemPolicyR1065`: R445, R455/R456/R457, R1049,
   R832, schema-repair и R891 добавляют политику только в system; тесты
   `TestR1065_*`.
-- [ ] Проверка на Qwen4/Qwen3.8: Qwen3.8 prompt-last проверен (нет
-  `[BRIDGE GUIDANCE]` и `[BRIDGE RESET]` в user/tool); Qwen4 на втором стенде
-  не проверялся (стенд не трогаем).
+- [x] Qwen3.8 live: после раскатки `cppworker:...-r1065` в prompt-last с
+  упавшей командой R455-политика находится в system; `[BRIDGE GUIDANCE]` и
+  `[BRIDGE RESET]` — 0; клиентский user/tool сохранён.
+- [ ] Qwen4 на втором стенде не проверялся (стенд не трогаем без отдельного
+  решения).
 
 ## T1 — Tool Surface Single Path
 
@@ -66,8 +69,11 @@ L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сна
   расхождение 6/7/9 больше не может появиться из двух композиций.
 - [x] Решение пользователя: на текущем стенде `LB_ONE_INFERENCE=1`, дефолт
   реестра остаётся `0` как явный операторский rollback.
-- [ ] Live-проверка фактического prompt после раскатки `balancer:r1066`:
-  6 клиентских + 3 UniMate = 9; headers `X-Unimate-Tool`; `/v1` тоже 9.
+- [x] Live-проверка после раскатки `balancer:r1066` (commit `88033ead`) и
+  `cppworker:gpu-muse15-cd2112-r1065` (commit `6891701d`): `LB_ONE_INFERENCE=1`
+  через compose; `/api/chat` и `/v1/chat/completions` с 6 клиентскими tools
+  показали в фактическом `prompt-last.txt` ровно 9 уникальных имён (6 + 3
+  UniMate), headers `X-Unimate-Tool` — 3 имени; дефолт реестра оставлен `0`.
 
 ## V1 — JSON Schema Validation Contract
 

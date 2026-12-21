@@ -49,6 +49,64 @@ func samplingRecHandlerProxyR1092(t *testing.T, upstreamPort int) *Proxy {
 	return p
 }
 
+func TestR1092_GenericMixedPathAppliesRecommendation(t *testing.T) {
+	var mu sync.Mutex
+	var received []byte
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/models" || r.URL.Path == "/v1/models" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"count":1,"models":[{"name":"m","path":"/app/models/m.gguf","state":"loaded","context_length":65536,"max_slots":1}]}`))
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/api/chat" {
+			mu.Lock()
+			received = body
+			mu.Unlock()
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"model":"m","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}`))
+	}))
+	defer upstream.Close()
+
+	// t2Proxy uses a standard mixed-mode proxy; /api/chat goes through the
+	// generic flow (not LlamaCppRouter.handleChat) when allowed text types > 1.
+	p := t2Proxy(t, upstream, true)
+	p.SetModelProfile("m", types.LlamaCppModelProfile{
+		ContextLength: 8192,
+		RecommendedSampling: &types.ModelSamplingRecommendation{
+			Temperature: samplingRecFloatR1092(0.6),
+			TopP:        samplingRecFloatR1092(0.95),
+			TopK:        samplingRecIntR1092(20),
+		},
+	})
+	body := `{"model":"m","stream":false,"messages":[{"role":"user","content":"hi"}],"options":{"temperature":0,"top_p":0,"top_k":0}}`
+	req := httptest.NewRequest(http.MethodPost, "/api/chat", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	p.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("generic path status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	mu.Lock()
+	got := append([]byte(nil), received...)
+	mu.Unlock()
+	if len(got) == 0 {
+		t.Fatal("generic path sent no body to backend")
+	}
+	obj := decodeSamplingBodyR1092(t, got)
+	if numFieldR1092(t, obj, "temperature") != 0.6 {
+		t.Fatalf("generic path temperature=%v, want 0.6; body=%s", numFieldR1092(t, obj, "temperature"), string(got))
+	}
+	var opts map[string]float64
+	if err := json.Unmarshal(obj["options"], &opts); err != nil {
+		t.Fatalf("generic path options: %v", err)
+	}
+	if opts["top_p"] != 0.95 || opts["top_k"] != 20 {
+		t.Fatalf("generic path options=%v", opts)
+	}
+}
+
 func TestR1092_HandlersSendRecommendationToBackend(t *testing.T) {
 	cases := []struct {
 		name  string

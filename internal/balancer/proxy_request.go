@@ -365,6 +365,16 @@ func (p *Proxy) proxyRequest(w http.ResponseWriter, r *http.Request, backendID s
 		// that is too late for the request headers.
 		p.stampWorkerSessionHeaderR1064(r, modelFromCtxOrBodyR493(r, bodyBuf))
 
+		// R1092: mixed mode routes /api/chat and /api/generate through this
+		// generic flow (bt == ""), not through LlamaCppRouter.handleChat. Fill
+		// missing sampling from the model profile here too; explicit client
+		// fields stay untouched. This must happen before the generic image/
+		// UniMate loop and before the backend request is built.
+		if nb, changed := p.applyRecommendedSamplingR1092(modelFromCtxOrBodyR493(r, bodyBuf), r.URL.Path, bodyBuf); changed {
+			bodyBuf = nb
+			r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
+		}
+
 		// R493-12q (этап 5 «два мозга», флаг LB_ONE_INFERENCE): на generic-пути
 		// инструмент генерации изображений объявляется и исполняется ТЕМ ЖЕ кодом,
 		// что и на handler-пути (/ollama/api/chat): injectImageToolOllama +

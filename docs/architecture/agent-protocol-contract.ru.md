@@ -221,9 +221,9 @@ compaction-строки) допустимы только в **Cline-адапте
   `injectServerToolsR1066` для обоих handler-путей и generic `/api/chat`;
   поверхностные инжекторы отвечают только за формат `tools[]`. `LB_ONE_INFERENCE`
   остаётся горячим операторским переключателем: дефолт реестра — `0`; на
-  текущем стенде он возвращён в `0` до T1b, потому что при `1` generic
-  `/api/chat` с UniMate-целью уходит в нестриминговый
-  `runImageToolLoopOllama` и теряет R776/session headers.
+  текущем стенде включён `1` после T1b: streaming first turn сохраняет R776,
+  session/policy headers и streaming, а server-tool loop исполняется после
+  streamed `tool_calls`.
 
 Тесты обязаны проверять точную арифметику (например, 6 клиентских + 3
 UniMate = 9 model-facing инструментов), фактический prompt и уникальность

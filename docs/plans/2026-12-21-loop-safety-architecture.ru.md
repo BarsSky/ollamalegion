@@ -3,11 +3,11 @@
 **Статус:** предложенный порядок пройден с оговорками. L1 закрыт по
 D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) открыт. P1:
 контракт/helper/тесты/Qwen3.8 live готовы; Qwen4 live открыт. T1 builder/тесты
-готовы, но операционно `LB_ONE_INFERENCE=0` до T1b (потоковый server-tool
-loop); T1b открыт. V1 и D1 закрыты и раскатаны; live invalid V1 — на
-следующем реальном invalid call. M1: 9B/4B forced tool probes и 9B R776
-same/polling выполнены; Qwen4 на стенде нет. Остатки: T1b, D-L1-5, Qwen4 live,
-V1 invalid live, 4B R776 после T1b.
+готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
+V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
+call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Qwen4 на
+стенде нет. Следующий приоритет — PM (per-model admission), затем остатки
+D-L1-5/Qwen4/V1/4B/D1.
 
 ## Общий план продолжения (2026-12-21)
 
@@ -19,21 +19,26 @@ V1 invalid live, 4B R776 после T1b.
 (открыт, код/тесты/стенд не менялись). Файл принадлежит параллельной сессии;
 здесь он не переписывается, а сводится в общую очередь.
 
-### Приоритет 0 — T1b: streaming server-tool loop
+### Приоритет 0 — T1b: streaming server-tool loop (закрыт)
 
-Почему первым: это единственный **операционный rollback** текущего стенда.
-`LB_ONE_INFERENCE=0`; `/api/chat` видит 6 клиентских tools, `/v1` — 9. При
-`1` generic `/api/chat` с UniMate-целью уходит в
-`runImageToolLoopOllama` (non-stream `postOllamaChat` без session/policy
-headers), теряя streaming и R776. Direct worker блокирует 4-й вызов, через
-balancer с flag=1 — нет.
+Было: `LB_ONE_INFERENCE=0`; `/api/chat` видел 6 клиентских tools, `/v1` — 9.
+При `1` generic `/api/chat` с UniMate-целью уходил в `runImageToolLoopOllama`
+(non-stream `postOllamaChat` без session/policy headers), теряя streaming и
+R776. Direct worker блокировал 4-й вызов, через balancer с flag=1 — нет.
 
-- [ ] Не форсировать nonstream, если модель не вызвала server tool; исполнять
-  server-tool loop после streamed `tool_calls`.
-- [ ] Пробрасывать `X-Session-ID`, `X-OllamaLegion-Runtime-Policy`,
-  `X-Request-ID` во все loop-запросы.
-- [ ] Сохранить streaming, V1 validation и R776; live 6+3 + R776 + streaming.
-- [ ] После этого вернуть `LB_ONE_INFERENCE=1`; до этого flag 0.
+- [x] Streaming first turn (`runOllamaStreamingFirstTurnR1070`): контент-кадры
+  идут клиенту сразу, финальный tool_calls-кадр удерживается; server-tool
+  исполняется после streamed `tool_calls`, follow-up добавляется как
+  continuation.
+- [x] `postOllamaChat`/`postOllamaChatStream` пробрасывают `X-Session-ID`,
+  `X-OllamaLegion-Runtime-Policy`, `X-Request-ID` (общий
+  `copyLoopWorkerHeadersR1070`).
+- [x] R298 watch подключён к streaming-пути; registry обновлён.
+- [x] Live `balancer:r1070` + `cppworker:...-r1067`, flag=1: R776 блокирует
+  4-й одинаковый вызов; `list_animation_rigs` исполнен UniMate-циклом и
+  возвращён в финальном тексте; фактический prompt — 9 имён; streaming-ответ
+  (3 кадра) без утечки server tool call.
+- [x] `LB_ONE_INFERENCE=1` возвращён после T1b.
 
 ### Приоритет 1 — PM: per-model admission на одном бэкенде
 
@@ -76,15 +81,14 @@ guard'ы роста окна.
 
 ### Рекомендуемый порядок и развилки
 
-1. T1b — вернуть flag 1 и streaming/R776 (небольшой, но обязательный).
+1. T1b — закрыт: flag 1, streaming/R776 и managed tool loop проверены.
 2. PM Stage 0 + D-PM-1 — до любой правки admission; затем PM Stages 1–3.
 3. Остаточные loop/schema/4B/Qwen4 проверки.
 4. D1-хвост по имени retry-свитча.
 
-PM можно начинать параллельно с T1b только на уровне фикстуры и решения
-D-PM-1; код обоих блоков затрагивает balancer и должен интегрироваться
-последовательно. Второй стенд, `parallel`-обходы и новые guard'ы в план не
-входят.
+PM можно начинать с уровня фикстуры и решения D-PM-1; код затрагивает
+balancer и должен интегрироваться последовательно. Второй стенд,
+`parallel`-обходы и новые guard'ы в план не входят.
 
 ## L1 — Loop Safety Contract
 
@@ -153,24 +157,19 @@ D-PM-1; код обоих блоков затрагивает balancer и дол
   через compose; `/api/chat` и `/v1/chat/completions` с 6 клиентскими tools
   показали в фактическом `prompt-last.txt` ровно 9 уникальных имён (6 + 3
   UniMate), headers `X-Unimate-Tool` — 3 имени; дефолт реестра оставлен `0`.
-- [x] **Регрессия T1b / операционный откат:** при `LB_ONE_INFERENCE=1` generic
-  `/api/chat` с UniMate-целью уходит в `runImageToolLoopOllama`, который делает
-  нестриминговый `postOllamaChat` без `X-Session-ID`/policy headers. R776 в этом
-  пути не работает, streaming теряется (direct worker — 4-й вызов блокируется,
-  через balancer с flag=1 — нет). По решению пользователя `LB_ONE_INFERENCE`
-  возвращён в `0`; live с flag=0: R776 снова блокирует 4-й вызов. T1b —
-  отдельный блок ниже.
+- [x] **T1b:** регрессия при `LB_ONE_INFERENCE=1` (non-stream loop без
+  session/policy headers) исправлена потоковым first turn; live R776, streaming
+  и managed tool loop проверены; флаг снова `1`.
 
-## T1b — Server-tool loop в streaming-пути (открыт)
+## T1b — Server-tool loop в streaming-пути (закрыт)
 
-- [ ] Не форсировать nonstream для запросов `/api/chat`, если модель не вызвала
-  image/UniMate tool; исполнить server-tool loop после streamed tool_calls.
-- [ ] Пробрасывать `X-Session-ID`, `X-OllamaLegion-Runtime-Policy`,
+- [x] Не форсировать nonstream, если модель не вызвала server tool; исполнять
+  server-tool loop после streamed tool_calls.
+- [x] Пробрасывать `X-Session-ID`, `X-OllamaLegion-Runtime-Policy`,
   `X-Request-ID` в `postOllamaChat`/loop-запросы.
-- [ ] Сохранить streaming, V1 schema validation и R776 на пути с внедрёнными
-  server tools; live 6+3 + R776 + streaming.
-- [ ] Только после T1b снова включать `LB_ONE_INFERENCE=1`. До этого флаг 0,
-  default реестра 0.
+- [x] Сохранить streaming, V1 schema validation и R776 на пути с внедрёнными
+  server tools; live 6+3 + R776 + managed `list_animation_rigs` проверены.
+- [x] `LB_ONE_INFERENCE=1` возвращён; default реестра остаётся 0.
 
 ## V1 — JSON Schema Validation Contract
 

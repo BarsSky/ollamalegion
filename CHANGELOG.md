@@ -1,3 +1,11 @@
+## [Unreleased — T1b/R1070: потоковый server-tool loop, 2026-12-21]
+
+- `runOllamaStreamingFirstTurnR1070`: для streaming `/api/chat` первый ход остаётся потоковым; контент-кадры идут клиенту сразу, финальный `tool_calls`-кадр удерживается; server-owned image/UniMate call исполняется после streamed `tool_calls`, follow-up добавляется continuation.
+- `postOllamaChat`/`postOllamaChatStream`: общий `newOllamaChatUpstreamRequestR1070` пробрасывает `X-Session-ID`, `X-OllamaLegion-Runtime-Policy`, `X-Request-ID`; R776 и policy снова работают в loop-пути.
+- R298: новый streaming-путь подключён к общему `newStreamStallWatch`; registry обновлён.
+- Тесты `TestR1070StreamingFirstTurnForwardsFrames`, `TestR1070LoopForwardsSessionAndPolicyHeaders`, R298 steward. Live на `balancer:r1070` + `cppworker:...-r1067`, `LB_ONE_INFERENCE=1`: R776 блокирует 4-й одинаковый вызов; `list_animation_rigs` исполнен UniMate-циклом и возвращён в финальном ответе; prompt — 9 tools; streaming 3 кадра без утечки server call.
+- `LB_ONE_INFERENCE` возвращён в `1`; default реестра остаётся `0`.
+
 ## [Unreleased — M1: контролируемые прогоны 9B/4B и reasoning, 2026-12-21]
 
 - Qwen3.8-9B и Qwen3-4B-Instruct-2507-Q4_K_M, temperature=0, forced `run_commands`: при `think:false` и `think:true` получен `done_reason=tool_calls`, 1 tool_call с точной командой, content=0, видимый thinking=0.

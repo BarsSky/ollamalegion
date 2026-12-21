@@ -1,3 +1,24 @@
+## [Unreleased — R1062: model-facing tool set — исключение для балансерных инструментов, 2026-12-21]
+
+**ЧТО СДЕЛАНО.**
+- Зафиксировано явное исключение из passthrough: балансер может объявлять
+  собственные model-facing инструменты (image и UniMate), если это явно
+  включено и соответствующий подключённый воркер готов. Это не подмена
+  клиентских tools.
+- Инвариант: `model-facing tools = client tools ∪ eligible balancer-owned
+  tools`; клиентские определения сохраняются, серверные добавляются один раз;
+  при совпадении имени инъекция не выполняется; вызовы исполняет балансер.
+  Отклонение (6+3 ≠ 9) — дефект.
+- Обновлены `AGENTS.md`, RU/EN-пара `agent-protocol-contract` (I-12, §6.4),
+  `feature-switches` (`LB_ONE_INFERENCE` теперь описывает и image, и UniMate).
+- Добавлен regression test на 6 клиентских + 3 UniMate = 9 уникальных имён.
+- Live на текущем хосте, Qwen3.8-9B: `/v1/chat/completions` — worker видит 9;
+  `/api/chat` при `LB_ONE_INFERENCE=1` — фактический prompt содержит ровно 9
+  имён, модель перечислила все 9. При исходном `LB_ONE_INFERENCE=0`
+  generic `/api/chat` по-прежнему видит 6 — это историческое поведение, не
+  ошибка; для Cline `/api/chat` нужен `LB_ONE_INFERENCE=1`. После проверки
+  временный hot-override снят, исходное значение 0 восстановлено.
+
 ## [Unreleased — R1061: per-backend runtime policy из WebUI, 2026-12-21]
 
 **ЧТО СДЕЛАНО.**

@@ -64,8 +64,10 @@ OllamaLegion canonical layer     ← agent-agnostic
 cppworker / llama.cpp / Ollama   ← model and its template
 ```
 
-The client/tool executor performs tool calls and returns results. Core does not
-execute tool semantics and must not assume them.
+The client/tool executor performs client tool calls and returns results. For
+explicitly declared **balancer-owned** model tools, the balancer is the
+executor (§6.4); otherwise core does not execute client tool semantics and
+must not assume them.
 
 | Component | Owns | Must not know |
 |---|---|---|
@@ -108,6 +110,7 @@ send it, it is absent.
 | I-9 | Every prompt-context mutation has a name, observability, and an explicit condition/switch. |
 | I-10 | A tool/context-path change is tested on at least two protocols/agents. |
 | I-11 | A streaming adapter does not emit content after the text part is closed: any tail/notice goes as a normal content delta before the final `done` frame, not in its `message.content`. |
+| I-12 | Explicitly enabled balancer-owned model tools may be added to the model-facing set. The result is exactly the union of the client's tools and the eligible balancer-owned tools: client names/descriptions/schemas are preserved, each server tool is added once, and none is dropped or duplicated. A client-owned tool with the same name suppresses that injection set. |
 
 ### 4.3. Errors
 
@@ -163,8 +166,9 @@ the fix is explicit metadata/adapter or no injection.
 
 ### 6.2. Forbidden
 
-- naming tools absent from `tools[]`;
-- renaming/substituting a tool;
+- naming tools absent from the client's `tools[]`, except the explicitly
+  declared balancer-owned tools in §6.4;
+- renaming/substituting a client tool;
 - merging, splitting, or rewriting arguments semantically;
 - silently modifying `commands[]`, `cd`, paths, `patch`, `content`, etc.;
 - treating `editor`/`run_commands` as platform-wide names;
@@ -174,6 +178,35 @@ the fix is explicit metadata/adapter or no injection.
 
 Cline-specific details (`editor`/`apply_patch`, `run_commands`, compaction
 strings) belong only in the **Cline adapter**, never in core.
+
+### 6.4. Balancer-owned tools (explicit exception)
+
+Some tools are owned and executed by the balancer, not by the client. Current
+examples are the image tools (`generate_image`, `list_image_models`) and the
+UniMate tools (`list_animation_rigs`, `generate_animation`,
+`get_animation_job`). They are a planned model-facing feature, controlled by
+an explicit switch and a readiness gate: the corresponding worker must be
+connected, healthy, and ready to execute the call. When that gate is false,
+the request keeps only the client tools.
+
+The exception is exact, not approximate:
+
+- client `tools[]` are preserved; the model sees `client tools ∪ eligible
+  balancer-owned tools`, no duplicates, no drops, no extra names;
+- if a client already declares a tool with one of the balancer's names, the
+  balancer's injection set is not added (the client executes it);
+- calls to balancer-owned tools are executed by the balancer and are not
+  forwarded to the client as an unexecuted tool call;
+- `X-Image-Tool` / `X-Unimate-Tool` and the injected names are the
+  observability evidence;
+- on the generic `/api/chat` path this exception requires
+  `LB_ONE_INFERENCE=1`; `/v1/chat/completions` has its own surface gate.
+  With `LB_ONE_INFERENCE=0`, the historical generic path does not inject
+  balancer-owned tools and that is not a mismatch.
+
+Tests must cover the exact arithmetic (for example, 6 client tools + 3
+UniMate tools = 9 model-facing tools), inspect the actual prompt, and check
+that all 9 names are unique and present. A result of 8 or 10 is a defect.
 
 ---
 
@@ -185,6 +218,7 @@ strings) belong only in the **Cline adapter**, never in core.
 | R1051 merge `commands[]` | violated I-4: semantic argument rewriting | **removed from core (R1055)**: worker no longer merges commands; if a Cline adapter needs it, explicit adapter only, not core |
 | R428 alias `write_file → editor` | violated I-1/I-4: silent tool renaming and argument rewriting | **removed from core (R1057)**: unknown calls are only dropped with an explicit reason; hints are generic |
 | R1060 final `done` with content tail | violated I-11: text-delta after text-end reached the client; Cline showed `text part … not found` | **fixed (R1060)**: the tail/notice is emitted as a content delta before an empty `done` frame |
+| R84/R85 image and R953/R954 UniMate model tools | explicit balancer-owned model-tool exception; not a client-tool substitution | allowed only with switch + ready executor; union is exact (I-12); see §6.4 |
 | R1050/R898 loop guard | safety net; violates I-8 only if used as root fix | keep as protection, do not close the cause with it |
 | R1049 strict assistant | capability-aware policy; acceptable as opt-in | verify it does not replace task state; keep optional |
 | R1047/R1048 | repair of **model output** (Qwen XML/JSON) at the parser layer | acceptable if tests are format-generic, not one-client-specific |
@@ -211,7 +245,10 @@ Any tool/context-path change requires:
 5. negative tests: a summary request does not mutate task state; another
    agent's markers do not create a “new task”; an unknown tool is not replaced
    with a similar one;
-6. documentation: RU/EN pair, links, CHANGELOG, plan checklist.
+6. server-owned tool tests: exact union of client and eligible balancer-owned
+   tools (no drops/duplicates), including the actual rendered prompt when the
+   worker template is involved;
+7. documentation: RU/EN pair, links, CHANGELOG, plan checklist.
 
 ---
 
@@ -220,7 +257,9 @@ Any tool/context-path change requires:
 Logs/traces must answer:
 
 - which adapter and protocol surface handled the request;
-- which tool names/schemas arrived and left (without leaking secrets/content);
+- which tool names/schemas arrived and left (without leaking secrets/content),
+  including client-tool count, injected balancer-owned names and the total
+  model-facing count (I-12);
 - whether task metadata/compaction was explicit;
 - which fields were transformed as protocol shape;
 - which guard fired and why.

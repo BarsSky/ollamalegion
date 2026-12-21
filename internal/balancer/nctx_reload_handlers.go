@@ -410,12 +410,12 @@ func (p *Proxy) handleNCtxReloadActual(
 
 	// Запоминаем reload как попытку. Если retry снова упадёт с n_ctx —
 	// следующий вызов handleNCtxReloadActual снова попадёт сюда и увеличит счётчик.
-	p.nctxReload.RecordCycleAttempt(backendID)
+	p.nctxReload.RecordCycleAttemptForModel(backendID, modelName)
 
 	// Детекция цикла: 5+ последовательных reload+retry неудач.
 	// Лимит 5 (а не 3) даёт запас для tool calling через OpenWebUI,
 	// где каждая итерация поиска может генерировать n_ctx overflow.
-	if p.nctxReload.IsCycleDetected(backendID, 5) {
+	if p.nctxReload.IsCycleDetectedForModel(backendID, modelName, 5) {
 		logger.Get().Errorw("nctx_reload: cycle detected after reload, switching to reject",
 			"backend", backendID, "model", modelName,
 			"n_ctx", plan.NewNCtx, "attempts", 5)
@@ -524,7 +524,7 @@ func (p *Proxy) handleNCtxReloadActualAsync(
 	// (наблюдалось на живом стенде: модель на 65536, а план — 16384 → качели
 	// reload'ов и 503 у клиента). Координатор знает фактический n_ctx
 	// (LastKnownNCtx) — если он уже покрывает цель, загрузка бессмысленна.
-	if known := p.lastKnownNCtxFor(backendID); known > 0 && known >= plan.NewNCtx {
+	if known := p.lastKnownNCtxForModel(backendID, modelName); known > 0 && known >= plan.NewNCtx {
 		logger.Get().Warnw("nctx_reload: skipping pointless reload — known n_ctx already covers target (R69)",
 			"backend", backendID, "model", modelName,
 			"known_n_ctx", known,

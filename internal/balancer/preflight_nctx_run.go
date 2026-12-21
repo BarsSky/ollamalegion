@@ -216,10 +216,10 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 					// «loaded 65536» при реальных 32768 → ложный preflight-NoOp
 					// и 413 уже на первом запросе. План записывается только
 					// если DoReload не оставил факта (старый/мок-клиент).
-					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
+					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, gateModelName, decision.TargetNCtx)
 					logger.Get().Infow("preflight: async reload succeeded",
 						"backend_id", backendID, "actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx)
-					c.ResetCycleCounter(backendID)
+					c.ResetCycleCounterForModel(backendID, gateModelName)
 				})
 				if !startedNew {
 					// R60.6: reload уже в процессе для этой модели — возвращаем
@@ -245,10 +245,10 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 						return
 					}
 					// R857: факт из DoReload, не план (см. комментарий выше).
-					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
+					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, gateModelName, decision.TargetNCtx)
 					logger.Get().Infow("preflight: async reload succeeded",
 						"backend_id", backendID, "actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx)
-					c.ResetCycleCounter(backendID)
+					c.ResetCycleCounterForModel(backendID, gateModelName)
 				}()
 			}
 
@@ -274,8 +274,8 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 					// перезаписывает факт (воркер мог урезать по
 					// CPPWORKER_MAX_N_CTX). Иначе wait-serve отдаёт запрос с
 					// «known 65536» при реальных 32768 → 413 от воркера.
-					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
-					c.ResetCycleCounter(backendID)
+					actual := c.seedLastKnownNCtxIfUnsetR857(backendID, gateModelName, decision.TargetNCtx)
+					c.ResetCycleCounterForModel(backendID, gateModelName)
 					logger.Get().Infow("preflight: async reload finished while client waited, serving request",
 						"backend_id", backendID, "model", modelName,
 						"actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx,
@@ -359,11 +359,11 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 			}, nil
 		}
 		// R857: DoReload уже записал фактическое окно; план не подменяет факт.
-		actual := c.seedLastKnownNCtxIfUnsetR857(backendID, decision.TargetNCtx)
+		actual := c.seedLastKnownNCtxIfUnsetR857(backendID, gateModelName, decision.TargetNCtx)
 		logger.Get().Infow("preflight: reload succeeded",
 			"backend_id", backendID, "actual_n_ctx", actual, "planned_n_ctx", decision.TargetNCtx)
 		// Reset cycle counter (если был)
-		c.ResetCycleCounter(backendID)
+		c.ResetCycleCounterForModel(backendID, gateModelName)
 		return &PreflightResult{Decision: PreflightReload, TargetNCtx: decision.TargetNCtx}, nil
 	}
 	return &PreflightResult{Decision: PreflightNoOp}, nil
@@ -376,11 +376,11 @@ func (c *NCtxReloadCoordinator) RunPreflight(
 // R857: воркер может применить окно меньше запрошенного (CPPWORKER_MAX_N_CTX),
 // и plan.TargetNCtx != фактическое. План, записанный поверх факта, даёт ложный
 // preflight-NoOp на следующем запросе и 413 от воркера.
-func (c *NCtxReloadCoordinator) seedLastKnownNCtxIfUnsetR857(backendID string, planned int) int {
-	if actual := c.LastKnownNCtx(backendID); actual > 0 {
+func (c *NCtxReloadCoordinator) seedLastKnownNCtxIfUnsetR857(backendID, modelName string, planned int) int {
+	if actual := c.LastKnownNCtxForModel(backendID, modelName); actual > 0 {
 		return actual
 	}
-	c.SetLastKnownNCtx(backendID, planned)
+	c.SetLastKnownNCtxForModel(backendID, modelName, planned)
 	return planned
 }
 

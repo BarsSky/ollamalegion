@@ -192,7 +192,7 @@ func (c *NCtxReloadCoordinator) DoReload(
 		// LastKnownNCtx трактуется читателями как окно НА СЛОТ (R505), а
 		// hints.WindowNCtx — суммарное окно модели: пересчитываем.
 		perSeq := perSeqFromTotal(hints.WindowNCtx, normalizedSlotsR504(hints.Parallel))
-		c.SetLastKnownNCtx(backendID, perSeq)
+		c.SetLastKnownNCtxForModel(backendID, modelName, perSeq)
 		logger.Get().Infow("nctx_reload: окно уже покрывает цель — перезагрузка не нужна, запрос будет обслужен (R864)",
 			"backend", backendID,
 			"model", modelName,
@@ -410,7 +410,7 @@ func (c *NCtxReloadCoordinator) DoReload(
 	// суммарное: при parallel=2 preflight видел вдвое большее окно, чем есть у
 	// слота, и «промпт влезает» оказывалось ложью.
 	perSeq := perSeqFromTotal(actual, normalizedSlotsR504(hints.Parallel))
-	c.SetLastKnownNCtx(backendID, perSeq)
+	c.SetLastKnownNCtxForModel(backendID, modelName, perSeq)
 	// R869: тот же ФАКТ — в кэш метрик (context_per_seq). Без этого preflight
 	// следующего запроса сравнивал окно клиента со СТАРЫМ окном слота и решал,
 	// что нужна ещё одна перезагрузка, хотя окно уже выросло (живой дефект

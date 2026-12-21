@@ -618,7 +618,7 @@ func (mm *ModelManager) executeLlamaCppUnload(host string, port int, backendID s
 		// the model is no longer loaded.
 		if mm.proxy != nil {
 			if coord := mm.proxy.GetNCtxReloadCoordinator(); coord != nil {
-				coord.SetLastKnownNCtx(backendID, 0)
+				coord.SetLastKnownNCtxForModel(backendID, req.ModelName, 0)
 			}
 			if mmgr := mm.proxy.GetMetricsManager(); mmgr != nil {
 				mmgr.UpdateLlamaCppModelUnloaded(backendID, req.ModelName)

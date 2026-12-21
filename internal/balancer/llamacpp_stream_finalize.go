@@ -57,7 +57,7 @@ func (st *llamaCppStreamState) finalizeStream() error {
 	}
 
 	if st.p.nctxReload != nil {
-		st.p.nctxReload.ResetCycleCounter(st.backendID)
+		st.p.nctxReload.ResetCycleCounterForModel(st.backendID, *st.modelFromCtx)
 	}
 
 	if st.lastData == "" && st.originalPath != "/v1/chat/completions" && !st.terminalAlreadySent {

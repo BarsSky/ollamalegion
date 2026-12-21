@@ -20,6 +20,14 @@ func (p *Proxy) lastKnownNCtxFor(backendID string) int {
 	return p.nctxReload.LastKnownNCtx(backendID)
 }
 
+// lastKnownNCtxForModel — R1072: окно конкретной модели для решений reload.
+func (p *Proxy) lastKnownNCtxForModel(backendID, modelName string) int {
+	if p == nil || p.nctxReload == nil || backendID == "" {
+		return 0
+	}
+	return p.nctxReload.LastKnownNCtxForModel(backendID, modelName)
+}
+
 // cacheLoadedContextLength — R68 (2026-09-23): записать n_ctx загруженной модели
 // в кэш метрик СРАЗУ после reload'а.
 //

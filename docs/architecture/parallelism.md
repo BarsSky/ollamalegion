@@ -71,8 +71,11 @@ This means saving the profile has not yet been applied to the running instance. 
 * `maxConcurrentRequests` — the same effective value (legacy name);
 * `maxConcurrentRequestsSource` — `model_slots` | `model_slots_unknown` | `operator` | `node` | `static`.
 
-`GET /api/v1/gguf/backends` also includes these fields on the backend card, so
-the GGUF page can show `admission` without a second request. Per-model admission
+`LastKnownNCtx` and reload-cycle counters are also stored per
+`(backend, model)` (R1072), so one loaded model's window cannot leak into
+preflight/reload decisions for a sibling. `GET /api/v1/gguf/backends` also
+includes these fields on the backend card, so the GGUF page can show `admission`
+without a second request. Per-model admission
 is verified with two loaded models at `parallel=1`: each request passes while
 that model's own slot is free and the backend-wide ceiling is not exhausted.
 

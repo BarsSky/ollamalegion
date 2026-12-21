@@ -304,8 +304,69 @@ func (c *NCtxReloadCoordinator) LastKnownNCtx(backendID string) int {
 	return s.lastKnownNCtx
 }
 
+func modelReloadKeyR1072(backendID, modelName string) string {
+	return backendID + "\x00" + modelName
+}
+
+func (c *NCtxReloadCoordinator) modelState(backendID, modelName string) *backendReloadState {
+	if modelName == "" {
+		return c.state(backendID)
+	}
+	key := modelReloadKeyR1072(backendID, modelName)
+	c.mu.RLock()
+	s, ok := c.perModel[key]
+	c.mu.RUnlock()
+	if ok {
+		return s
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, ok = c.perModel[key]
+	if !ok {
+		s = &backendReloadState{}
+		c.perModel[key] = s
+	}
+	return s
+}
+
+// SetLastKnownNCtxForModel — R1072: окно конкретной модели. Пустая модель
+// сохраняет прежнее backend-wide поведение для legacy-вызовов.
+func (c *NCtxReloadCoordinator) SetLastKnownNCtxForModel(backendID, modelName string, nCtx int) {
+	s := c.modelState(backendID, modelName)
+	s.inflightMu.Lock()
+	s.lastKnownNCtx = nCtx
+	s.inflightMu.Unlock()
+}
+
+// LastKnownNCtxForModel — R1072: окно только запрошенной модели. Для пустой
+// модели — прежний backend-wide Getter. Ноль означает «неизвестно», а не
+// окно соседней модели.
+func (c *NCtxReloadCoordinator) LastKnownNCtxForModel(backendID, modelName string) int {
+	if modelName == "" {
+		return c.LastKnownNCtx(backendID)
+	}
+	key := modelReloadKeyR1072(backendID, modelName)
+	c.mu.RLock()
+	s, ok := c.perModel[key]
+	c.mu.RUnlock()
+	if !ok {
+		// Legacy migration: production writers use the per-model setter, but an
+		// older/test caller may only have populated the backend-wide value. Once
+		// this model has its own entry (including an explicit reset to 0), the
+		// legacy value is never consulted.
+		return c.LastKnownNCtx(backendID)
+	}
+	s.inflightMu.Lock()
+	defer s.inflightMu.Unlock()
+	return s.lastKnownNCtx
+}
+
 func (c *NCtxReloadCoordinator) RecordCycleAttempt(backendID string) {
-	s := c.state(backendID)
+	c.RecordCycleAttemptForModel(backendID, "")
+}
+
+func (c *NCtxReloadCoordinator) RecordCycleAttemptForModel(backendID, modelName string) {
+	s := c.modelState(backendID, modelName)
 	s.inflightMu.Lock()
 	defer s.inflightMu.Unlock()
 	s.consecutiveCycleFailures++
@@ -313,7 +374,11 @@ func (c *NCtxReloadCoordinator) RecordCycleAttempt(backendID string) {
 }
 
 func (c *NCtxReloadCoordinator) IsCycleDetected(backendID string, maxAttempts int) bool {
-	s := c.state(backendID)
+	return c.IsCycleDetectedForModel(backendID, "", maxAttempts)
+}
+
+func (c *NCtxReloadCoordinator) IsCycleDetectedForModel(backendID, modelName string, maxAttempts int) bool {
+	s := c.modelState(backendID, modelName)
 	s.inflightMu.Lock()
 	defer s.inflightMu.Unlock()
 
@@ -326,7 +391,11 @@ func (c *NCtxReloadCoordinator) IsCycleDetected(backendID string, maxAttempts in
 }
 
 func (c *NCtxReloadCoordinator) ResetCycleCounter(backendID string) {
-	s := c.state(backendID)
+	c.ResetCycleCounterForModel(backendID, "")
+}
+
+func (c *NCtxReloadCoordinator) ResetCycleCounterForModel(backendID, modelName string) {
+	s := c.modelState(backendID, modelName)
 	s.inflightMu.Lock()
 	defer s.inflightMu.Unlock()
 	s.consecutiveCycleFailures = 0

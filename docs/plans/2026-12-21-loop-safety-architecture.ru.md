@@ -65,9 +65,14 @@ guard'ы роста окна.
   per-model загрузка/`leastconn` в селекторах выполнены;
   `runtimeModelSlotsByModel` отдаётся в API; ожидающие B не стоят за A.
   Открыто: WebUI-представление слотов по моделям.
-- [ ] **Этап 2:** `LastKnownNCtx`, reload-циклы, ожидание и `reload_pending` —
-  по `(backend, model)`; guard'ы разрушительных операций проверяют целевую
-  модель; загрузка/reload остаются single-flight на воркер.
+- [~] **Этап 2 (частично):** `LastKnownNCtx` и счётчик reload-циклов
+  переведены на `(backend, model)` (`Set/LastKnownNCtxForModel`,
+  `RecordCycleAttemptForModel`, `IsCycleDetectedForModel`,
+  `ResetCycleCounterForModel`); production-чтения/записи в preflight, reload
+  wait, handlers, owner shape и unload обновлены; legacy backend-wide getter
+  оставлен для совместимости с fallback только при отсутствии model-entry.
+  Артефакт `TestR1072_LastKnownNCtxIsPerModel`. Открыто: ожидание/reload_pending
+  и guard'ы активных стримов/разрушительных операций по целевой модели.
 - [~] **Этап 3:** unit `TestR1071...` и live на двух моделях с временным
   backend-wide лимитом 2: 9B (GPU) и 4B (CPU) оба прошли без очереди; лимит
   возвращён в 1. Открыто: keyed queue, `/v1`+`/api/chat` integration,

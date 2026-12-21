@@ -355,13 +355,13 @@ func (lr *LlamaCppRouter) collectPreflightState(backendID, model string) *NCtxBa
 	if lr == nil || lr.proxy == nil {
 		return nil
 	}
-	currentNCtx := lr.proxy.nctxReload.LastKnownNCtx(backendID)
+	currentNCtx := lr.proxy.nctxReload.LastKnownNCtxForModel(backendID, model)
 	if currentNCtx <= 0 {
 		// Fallback: LastKnownNCtx не установлен (первичный запрос).
 		// Пытаемся получить n_ctx из metrics poller.
 		currentNCtx = lr.proxy.getLoadedNCtxFromMetrics(backendID, model)
 		if currentNCtx > 0 {
-			lr.proxy.nctxReload.SetLastKnownNCtx(backendID, currentNCtx)
+			lr.proxy.nctxReload.SetLastKnownNCtxForModel(backendID, model, currentNCtx)
 			logger.Get().Debugw("collectPreflightState: fallback to metrics",
 				"backend", backendID, "model", model,
 				"current_n_ctx", currentNCtx, "source", "metrics")

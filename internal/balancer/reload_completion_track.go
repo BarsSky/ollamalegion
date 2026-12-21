@@ -166,7 +166,7 @@ func (p *Proxy) awaitAsyncReloadCompletionR869(backendID, modelName string, requ
 			}
 			p.cacheLoadedWindowActualR327(backendID, modelName, win.perSeq)
 			if p.nctxReload != nil {
-				p.nctxReload.SetLastKnownNCtx(backendID, win.perSeq)
+				p.nctxReload.SetLastKnownNCtxForModel(backendID, modelName, win.perSeq)
 			}
 			// Модель загружена — значит она ЕСТЬ: запись «модели нет» устарела
 			// (тот же смысл, что в успешной ветке executeAsyncReload).

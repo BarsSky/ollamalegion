@@ -40,7 +40,7 @@ func (p *Proxy) refreshLoadedWindowHeaderR858(w http.ResponseWriter, backendID, 
 	}
 	loaded := p.loadedPerSeqNCtx(backendID, modelName)
 	if p.nctxReload != nil {
-		if last := p.nctxReload.LastKnownNCtx(backendID); last > loaded {
+		if last := p.nctxReload.LastKnownNCtxForModel(backendID, modelName); last > loaded {
 			loaded = last
 		}
 	}

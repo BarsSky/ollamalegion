@@ -264,7 +264,7 @@ func TestPreflightAsyncReload_R68_WaitsAndServes(t *testing.T) {
 	if got := atomic.LoadInt32(&reloadCalls); got != 1 {
 		t.Errorf("reload вызван %d раз, ожидался 1 (дедупликация + одно ожидание)", got)
 	}
-	if nctx := coord.LastKnownNCtx("r68-backend"); nctx != 65536 {
+	if nctx := coord.LastKnownNCtxForModel("r68-backend", meta.ModelName); nctx != 65536 {
 		t.Errorf("LastKnownNCtx = %d, ожидалось 65536 (обновляется после ожидания)", nctx)
 	}
 	t.Logf("✅ R68: первый же запрос дождался reload (%v) и обслуживается", elapsed)

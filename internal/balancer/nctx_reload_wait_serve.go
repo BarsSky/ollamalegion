@@ -145,7 +145,7 @@ func (p *Proxy) waitReloadThenServeR771(ctx context.Context, backendID, modelNam
 		return false
 	}
 	covers := func() bool {
-		known := p.lastKnownNCtxFor(backendID)
+		known := p.lastKnownNCtxForModel(backendID, modelName)
 		return known > 0 && known >= minPerSeq
 	}
 	if !p.nctxReload.IsReloadPending(backendID, modelName) {
@@ -179,14 +179,14 @@ func (p *Proxy) waitReloadThenServeR771(ctx context.Context, backendID, modelNam
 					logger.Get().Warnw("nctx_reload: reload finished, but the reload never reached the required window — answering as before (R771)",
 						"backend", backendID, "model", modelName,
 						"required_per_seq", minPerSeq,
-						"known_n_ctx", p.lastKnownNCtxFor(backendID),
+						"known_n_ctx", p.lastKnownNCtxForModel(backendID, modelName),
 						"waited_ms", waited)
 					return false
 				}
 				logger.Get().Infow("nctx_reload: reload finished while the client waited — serving the same request (R771)",
 					"backend", backendID, "model", modelName,
 					"waited_ms", waited,
-					"known_n_ctx", p.lastKnownNCtxFor(backendID))
+					"known_n_ctx", p.lastKnownNCtxForModel(backendID, modelName))
 				return true
 			}
 			if time.Now().After(deadline) {
@@ -258,7 +258,7 @@ func (p *Proxy) rememberReloadActualNCtxR771(backendID, modelName string, reques
 		// Координатор читает LastKnownNCtx при решении «перезагрузка вообще
 		// нужна» (R69) — без обновления он считал бы окно меньшим и планировал
 		// перезагрузку, которую воркер отвергнет как already_loaded.
-		p.nctxReload.SetLastKnownNCtx(backendID, actualTotal)
+		p.nctxReload.SetLastKnownNCtxForModel(backendID, modelName, actualTotal)
 	}
 	logger.Get().Infow("nctx_reload: worker loaded a bigger window than requested — cache updated to the fact (R771)",
 		"backend", backendID, "model", modelName,
@@ -306,4 +306,3 @@ func (p *Proxy) replayAfterNCtxReloadR771(
 	}
 	_ = p.proxyRequestLlamaCppNonStream(w, req, backendID, body)
 }
-

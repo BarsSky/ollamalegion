@@ -486,7 +486,7 @@ func (p *Proxy) loadedWindowNCtx(backendID, modelName string) int {
 	}
 	fromCoordinator := 0
 	if p.nctxReload != nil {
-		fromCoordinator = p.nctxReload.LastKnownNCtx(backendID)
+		fromCoordinator = p.nctxReload.LastKnownNCtxForModel(backendID, modelName)
 	}
 	if fromCoordinator > fromMetrics {
 		return fromCoordinator
@@ -775,7 +775,7 @@ func (p *Proxy) resolveLoadedWindowNCtx(backendID, modelName string, allowRefres
 	// грузящуюся модель за готовую.
 	withCoordinator := func(n int, st loadedWindowState) (int, loadedWindowState) {
 		if st == loadedWindowLoaded && p.nctxReload != nil {
-			if lk := p.nctxReload.LastKnownNCtx(backendID); lk > n {
+			if lk := p.nctxReload.LastKnownNCtxForModel(backendID, modelName); lk > n {
 				return lk, loadedWindowLoaded
 			}
 		}
@@ -789,7 +789,7 @@ func (p *Proxy) resolveLoadedWindowNCtx(backendID, modelName string, allowRefres
 	// Кэш молчит о модели, но координатор может знать окно: если модель только что
 	// перезагружена балансером, /api/models обновится ещё не скоро.
 	if p.nctxReload != nil {
-		if lk := p.nctxReload.LastKnownNCtx(backendID); lk > 0 {
+		if lk := p.nctxReload.LastKnownNCtxForModel(backendID, modelName); lk > 0 {
 			return lk, loadedWindowLoaded
 		}
 	}

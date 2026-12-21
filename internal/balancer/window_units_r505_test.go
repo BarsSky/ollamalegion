@@ -123,9 +123,9 @@ func TestR505_DoReloadWritesPerSlotCache(t *testing.T) {
 	// R634: координатор перезагрузки разложен на семь файлов — читаем весь слой
 	// (см. nctx_coordinator_sources_r634_test.go), иначе сторож краснел бы на переносе.
 	text := readNCtxCoordinatorSourcesR634(t)
-	idx := strings.Index(text, "c.SetLastKnownNCtx(backendID,")
+	idx := strings.Index(text, "c.SetLastKnownNCtxForModel(backendID, modelName,")
 	if idx < 0 {
-		t.Fatal("не найден вызов SetLastKnownNCtx в nctx_reload.go")
+		t.Fatal("не найден вызов SetLastKnownNCtxForModel в координаторе")
 	}
 	end := strings.IndexByte(text[idx:], ')')
 	if end < 0 {

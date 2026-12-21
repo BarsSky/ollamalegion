@@ -261,7 +261,7 @@ func (p *Proxy) nonStreamPreflight(w http.ResponseWriter, r *http.Request, backe
 		// поднятых 4096).
 		loaded := p.loadedPerSeqNCtx(backendID, modelFromCtx)
 		if p.nctxReload != nil {
-			if last := p.nctxReload.LastKnownNCtx(backendID); last > loaded {
+			if last := p.nctxReload.LastKnownNCtxForModel(backendID, modelFromCtx); last > loaded {
 				loaded = last
 			}
 		}
@@ -864,7 +864,7 @@ func (p *Proxy) answerNonStreamUpstreamError(w http.ResponseWriter, r *http.Requ
 	// Сбрасываем счётчик cycle detection, чтобы stale failures не накапливались.
 	if resp.StatusCode == http.StatusOK && len(respBody) > 0 {
 		if p.nctxReload != nil {
-			p.nctxReload.ResetCycleCounter(backendID)
+			p.nctxReload.ResetCycleCounterForModel(backendID, modelFromCtx)
 		}
 	}
 

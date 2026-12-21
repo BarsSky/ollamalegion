@@ -1039,7 +1039,7 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	// Update LastKnownNCtx after model load.
 	if loadedNCtx := lr.proxy.getLoadedNCtxFromMetrics(backendID, model); loadedNCtx > 0 {
-		lr.proxy.nctxReload.SetLastKnownNCtx(backendID, loadedNCtx)
+		lr.proxy.nctxReload.SetLastKnownNCtxForModel(backendID, model, loadedNCtx)
 		logger.Get().Debugw("handleChat: updated LastKnownNCtx",
 			"backend", backendID, "model", model, "loaded_n_ctx", loadedNCtx)
 	}
@@ -1248,7 +1248,7 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 
 	// Update LastKnownNCtx after model load.
 	if loadedNCtx := lr.proxy.getLoadedNCtxFromMetrics(backendID, model); loadedNCtx > 0 {
-		lr.proxy.nctxReload.SetLastKnownNCtx(backendID, loadedNCtx)
+		lr.proxy.nctxReload.SetLastKnownNCtxForModel(backendID, model, loadedNCtx)
 		logger.Get().Debugw("handleGenerate: updated LastKnownNCtx",
 			"backend", backendID, "model", model, "loaded_n_ctx", loadedNCtx)
 	}

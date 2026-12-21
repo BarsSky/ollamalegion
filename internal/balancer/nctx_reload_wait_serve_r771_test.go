@@ -254,13 +254,13 @@ func TestR771_RememberActualNCtx(t *testing.T) {
 	p, coord := newR771TestProxy(t)
 	coord.SetLastKnownNCtx("bk-5", 4096)
 	p.rememberReloadActualNCtxR771("bk-5", "m", 4096, 8192)
-	if got := coord.LastKnownNCtx("bk-5"); got != 8192 {
+	if got := coord.LastKnownNCtxForModel("bk-5", "m"); got != 8192 {
 		t.Fatalf("LastKnownNCtx = %d, ожидалось 8192 (воркер поднял больше, чем просили)", got)
 	}
 	// Меньшее/равное значение НЕ понижает кэш: источник такого числа —
 	// ответ старого воркера, и понижение вызвало бы лавину перезагрузок.
 	p.rememberReloadActualNCtxR771("bk-5", "m", 8192, 4096)
-	if got := coord.LastKnownNCtx("bk-5"); got != 8192 {
+	if got := coord.LastKnownNCtxForModel("bk-5", "m"); got != 8192 {
 		t.Fatalf("LastKnownNCtx понизился до %d — кэш не должен уменьшаться от ответа reload", got)
 	}
 }

@@ -369,7 +369,11 @@ type ReloadPlan struct {
 // ? llamacpp_transport.go.
 type NCtxReloadCoordinator struct {
 	// Поля с указателями — первыми (govet fieldalignment: GC scan prefix).
-	perBackend  map[string]*backendReloadState
+	perBackend map[string]*backendReloadState
+	// R1072: окно и счётчик циклов — по (backend, model). perBackend остаётся
+	// legacy-состоянием для старых вызовов без модели; production-пути с
+	// известной моделью пишут/читают perModel и не смешивают соседние модели.
+	perModel    map[string]*backendReloadState
 	reloadDedup *reloadDedupRegistry
 	// R69 (2026-09-23): сколько n_ctx просил КЛИЕНТ (max за окно
 	// desiredNCtxTTL). Нужно, чтобы AutoTune (R54.4 over-allocation fix) не
@@ -434,6 +438,7 @@ func NewNCtxReloadCoordinator(cfg NCtxReloadConfig) *NCtxReloadCoordinator {
 	return &NCtxReloadCoordinator{
 		config:      cfg,
 		perBackend:  make(map[string]*backendReloadState),
+		perModel:    make(map[string]*backendReloadState),
 		reloadDedup: newReloadDedupRegistry(),
 		desired:     make(map[string]desiredNCtxEntry),
 	}

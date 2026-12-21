@@ -525,7 +525,7 @@ func (p *Proxy) updateOwnerShapeMetricsR910(backendID, modelName string, body []
 	}
 	if m.ContextPerSeq > 0 {
 		if c := p.nctxReload; c != nil {
-			c.SetLastKnownNCtx(backendID, m.ContextPerSeq)
+			c.SetLastKnownNCtxForModel(backendID, modelName, m.ContextPerSeq)
 		}
 	}
 }

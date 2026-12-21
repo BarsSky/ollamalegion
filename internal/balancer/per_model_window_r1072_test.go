@@ -37,6 +37,18 @@ func TestR1072_LastKnownNCtxIsPerModel(t *testing.T) {
 	}
 }
 
+func TestR1072_ReloadPendingOnlyBlocksSameModel(t *testing.T) {
+	if !reloadPendingForModelR1072("A", "A") {
+		t.Fatal("pending A must block A")
+	}
+	if reloadPendingForModelR1072("B", "A") {
+		t.Fatal("pending B must not block A")
+	}
+	if reloadPendingForModelR1072("", "A") {
+		t.Fatal("empty pending must not block")
+	}
+}
+
 // TestR1072_GrowthGuardUsesTargetModel — a live stream of B must not block
 // growth of A; A's own stream still blocks it.
 func TestR1072_GrowthGuardUsesTargetModel(t *testing.T) {

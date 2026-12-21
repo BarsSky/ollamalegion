@@ -7,9 +7,10 @@ D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) от�
 V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
 call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Qwen4 на
 стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). PM Stage 1
-(core/keyed queue/selectors) и live на 9B+4B; Stage 2 частично: окно,
-reload-циклы и growth guard по модели; открыты per-model reload_pending/wait и
-destructive guards, WebUI и Stage 3, затем D-L1-5/Qwen4/V1/4B/D1.
+(core/keyed queue/selectors) и live на 9B+4B; Stage 2 закрыт: окно,
+reload-циклы, reload_pending-consumer, growth guard и destructive guards по
+целевой модели. Открыты Stage 3 integration/WebUI и хвосты
+D-L1-5/Qwen4/V1/4B/D1.
 
 ## Общий план продолжения (2026-12-21)
 
@@ -66,23 +67,24 @@ guard'ы роста окна.
   per-model загрузка/`leastconn` в селекторах выполнены;
   `runtimeModelSlotsByModel` отдаётся в API; ожидающие B не стоят за A.
   Открыто: WebUI-представление слотов по моделям.
-- [~] **Этап 2 (частично):** `LastKnownNCtx` и счётчик reload-циклов
-  переведены на `(backend, model)` (`Set/LastKnownNCtxForModel`,
+- [x] **Этап 2:** `LastKnownNCtx` и счётчик reload-циклов переведены на
+  `(backend, model)` (`Set/LastKnownNCtxForModel`,
   `RecordCycleAttemptForModel`, `IsCycleDetectedForModel`,
   `ResetCycleCounterForModel`); production-чтения/записи в preflight, reload
   wait, handlers, owner shape и unload обновлены; legacy backend-wide getter
-  оставлен для совместимости с fallback только при отсутствии model-entry.
-  Артефакт `TestR1072_LastKnownNCtxIsPerModel`. `growthBlockersR288` проверяет
-  активные стримы целевой модели (`TestR1072_GrowthGuardUsesTargetModel`), а не
-  максимум backend/model. `waitStreamsIdleR271` и `guardModelOpR292` ждут только
-  стримы целевой модели (`TestR292_GuardDefersWhileStreamActive` обновлён:
-  стрим m2 не блокирует unload m1). Открыто: worker-сторона
-  `reload_pending`/`/api/info` по моделям и остаточные destructive-guard'ы,
-  где операция реально может вытеснить соседнюю модель.
-- [~] **Этап 3:** unit `TestR1071...` и live на двух моделях с временным
+  оставлен для совместимости только при отсутствии model-entry. Артефакт
+  `TestR1072_LastKnownNCtxIsPerModel`. `growthBlockersR288` проверяет активные
+  стримы целевой модели (`TestR1072_GrowthGuardUsesTargetModel`);
+  `waitStreamsIdleR271` и `guardModelOpR292` ждут только стримы целевой модели
+  (R292 обновлён: стрим m2 не блокирует unload m1). Worker сохраняет
+  single-flight загрузки и одно поле `reload_pending`; sync preflight сверяет
+  `reload_pending.model` с целевой моделью (`reloadPendingForModelR1072`,
+  тест `TestR1072_ReloadPendingOnlyBlocksSameModel`), поэтому reload B не
+  блокирует запрос к уже загруженной A.
+- [~] **Этап 3:** unit-тесты Stage 0–2 и live на двух моделях с временным
   backend-wide лимитом 2: 9B (GPU) и 4B (CPU) оба прошли без очереди; лимит
-  возвращён в 1. Открыто: keyed queue, `/v1`+`/api/chat` integration,
-  полный docs/CHANGELOG после этапа 2.
+  возвращён в 1. Открыто: `/v1/chat/completions` + `/api/chat` integration на
+  двух моделях, WebUI slots view, финальный CHANGELOG.
 - [ ] Не считать `max` слотов суммой без per-model счётчика и не поднимать
   `parallel` как обход; не убирать R271/R292.
 

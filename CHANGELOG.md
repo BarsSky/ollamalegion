@@ -4,8 +4,9 @@
 - Production-вызовы `LastKnownNCtx`/сеттеров и reload-циклов переведены на model-scoped API: preflight, `DoReload`, `handleNCtxReloadActual`, `waitReloadThenServeR771`, `rememberReloadActualNCtxR771`, `refreshLoadedWindowHeaderR858`, `nonStreamPreflight`, `collectPreflightState`, unload, owner-shape. Legacy getter/setter сохранены; при наличии model-entry legacy не читается.
 - `growthBlockersR288` оценивает активные стримы целевой модели, а не максимум backend/model; тест `TestR1072_GrowthGuardUsesTargetModel`.
 - `waitStreamsIdleR271`/`guardModelOpR292` ждут стримы только целевой модели; стрим m2 больше не блокирует unload/reload m1. Тест R292 обновлён.
+- Sync preflight сверяет `reload_pending.model` с целевой моделью: reload B не блокирует запрос к A, если окно A достаточно; worker сохраняет single-flight загрузки. Тест `TestR1072_ReloadPendingOnlyBlocksSameModel`.
 - Тест `TestR1072_LastKnownNCtxIsPerModel`; обновлены R6047b/R68/R771/window-units проверки.
-- Открыто: worker-сторона `reload_pending`/`/api/info` по моделям и destructive-guard'ы для операций, которые реально могут вытеснить соседнюю модель.
+- Открыто: Stage 3 integration `/v1`+`/api/chat` и WebUI slots view.
 
 ## [Unreleased — PM/R1071: per-model admission (этап 1), 2026-12-21]
 

@@ -72,7 +72,10 @@ func (p *Proxy) preflightNCtxReloadIfNeededSync(
 
 		// Проверяем reload_pending через heartbeat /api/info.
 		pendingReload := p.queryBackendReloadPending(backendID)
-		if pendingReload == "" {
+		// R1072: worker reload single-flight, but reload_pending may name a
+		// sibling model. Such a reload must not block a request for M whose
+		// window is already sufficient.
+		if !reloadPendingForModelR1072(pendingReload, modelName) {
 			// Reload завершён (или не начинался). Проверяем loaded_n_ctx.
 			p.metricsMgr.mu.RLock()
 			lm, hasLm := p.metricsMgr.llamaMetrics[backendID]
@@ -104,6 +107,16 @@ func (p *Proxy) preflightNCtxReloadIfNeededSync(
 				http.StatusServiceUnavailable, 15
 		}
 	}
+}
+
+// reloadPendingForModelR1072 — относится ли worker reload_pending к целевой
+// модели. Пустое значение — reload нет. Неизвестное/чужое имя не блокирует
+// запрос к уже загруженной целевой модели.
+func reloadPendingForModelR1072(pending, modelName string) bool {
+	if pending == "" || modelName == "" {
+		return false
+	}
+	return pending == modelName || containsFold(pending, modelName) || containsFold(modelName, pending)
 }
 
 // queryBackendReloadPending возвращает имя модели, для которой сейчас идёт reload

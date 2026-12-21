@@ -1,3 +1,9 @@
+## [Unreleased — T1: единый builder состава server-tools, 2026-12-21]
+
+- Добавлен `injectServerToolsR1066`: единая композиция image + UniMate для `/v1/chat/completions`, handler `/api/chat` и generic `/api/chat`; поверхностные инжекторы сохраняют формат `tools[]`. `chooseGenericImageToolR493` стал image-only view того же builder.
+- Тест `TestR1066BuilderUniMateSixPlusThreeOnBothSurfaces`; полный `go test -tags llama_stub ./internal/balancer` — OK.
+- Решение: на текущем стенде `LB_ONE_INFERENCE=1`, дефолт реестра `0` (rollback). Live-проверка 6+3 после раскатки `balancer:r1066` — см. план.
+
 ## [Unreleased — P1: единый канал model-facing инструкций, 2026-12-21]
 
 - Добавлен контракт [prompt-instruction-channel.ru.md](docs/architecture/prompt-instruction-channel.ru.md) / [EN](docs/architecture/prompt-instruction-channel.md): инвентаризация R445/R455/R456/R457/R832/R887/R891/R1049/R1053 и правило «bridge-политика только в system».

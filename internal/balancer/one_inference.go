@@ -74,25 +74,19 @@ func (p *Proxy) chooseGenericImageToolR493(ctx context.Context, surface, model s
 	if !isOllamaChatSurfaceR493(surface) {
 		return body, nil, nil, oneInferenceSkipSurfaceR493
 	}
-	tgt, skip := p.imageToolDecision(ctx)
-	if tgt == nil {
-		return body, nil, nil, skip
+	// T1/R1066: image-only view of the shared composition builder.
+	res := p.injectServerToolsR1066(ctx, surface, model, body, true, false)
+	if res.ImageTarget == nil || len(res.ImageNames) == 0 {
+		reason := res.ImageSkipCode
+		if reason == imageToolSkipClientOwns {
+			reason = oneInferenceSkipClientOwnsR493
+		}
+		if reason == "" {
+			reason = oneInferenceSkipNoTargetR493
+		}
+		return body, nil, nil, reason
 	}
-	clientTools := countClientTools(body)
-	if !imageToolShouldInject(p.imageToolSettings(), clientTools) {
-		// ПРИЧИНУ БЕРЁМ ТУ ЖЕ, ЧТО HANDLER-ПУТЬ (imageToolNoInjectReason): иначе
-		// лог врёт. Живой факт с локального стенда: при LB_IMAGE_TOOL_INJECT=off и
-		// клиентских tools[]=[1] в логе стояло «клиент не прислал tools[]», хотя
-		// он их прислал — оператор пошёл бы чинить клиента, а не выключатель.
-		return body, nil, nil, imageToolNoInjectReason(p.imageToolSettings())
-	}
-	injected, added := injectImageToolOllama(body, tgt)
-	if len(added) == 0 {
-		// Инжектор не добавил ничего: чаще всего клиент объявил свой инструмент с
-		// тем же именем — молча подменять его нельзя.
-		return body, nil, nil, oneInferenceSkipClientOwnsR493
-	}
-	return injected, added, tgt, ""
+	return res.Body, res.ImageNames, res.ImageTarget, ""
 }
 
 // modelFromCtxOrBodyR493 — модель запроса: сначала из контекста (её кладёт
@@ -139,29 +133,13 @@ func isOllamaChatSurfaceR493(path string) bool {
 //   - (false, nil) — инструмент не объявлялся: тело не менялось.
 func (p *Proxy) genericImageToolLoopR493(w http.ResponseWriter, r *http.Request, backendID, model string, body []byte) (bool, []byte) {
 	surface := r.URL.Path
-	clientTools := countClientTools(body)
-	injected, added, tgt, skip := p.chooseGenericImageToolR493(r.Context(), surface, model, body)
-	if tgt == nil || len(added) == 0 {
-		if skip != "" && skip != oneInferenceSkipDisabledR493 {
-			logImageToolDecision(surface, model, clientTools, false, nil, imageToolSkipReason(skip))
-		}
+	if p == nil || !oneInferenceEnabledR493() || !isOllamaChatSurfaceR493(surface) {
+		return false, nil
 	}
-	// R953: на generic-пути /api/chat объявляем и UniMate-инструменты.
-	var unimateTarget *unimateToolTarget
-	var unimateNames []string
-	if p != nil && oneInferenceEnabledR493() && isOllamaChatSurfaceR493(surface) {
-		if uinjected, utgt, unames, ureason, uerr := p.injectUnimateToolsOllama(r.Context(), injected, clientTools); uerr != nil {
-			logger.Get().Warnw("unimate tool inject failed", "error", uerr)
-		} else if utgt != nil {
-			injected = uinjected
-			unimateTarget = utgt
-			unimateNames = unames
-			logUnimateToolDecision(surface, model, clientTools, true, unames, "")
-		} else {
-			logUnimateToolDecision(surface, model, clientTools, false, nil, ureason)
-		}
-	}
-	if (tgt == nil || len(added) == 0) && unimateTarget == nil {
+	// T1/R1066: same composition builder as the handler paths.
+	toolRes := p.injectServerToolsR1066(r.Context(), surface, model, body, true, true)
+	logServerToolsR1066(surface, model, toolRes, false)
+	if toolRes.ImageTarget == nil && toolRes.UnimateTarget == nil {
 		return false, nil
 	}
 	if p.llamaCppRouter == nil {
@@ -175,26 +153,23 @@ func (p *Proxy) genericImageToolLoopR493(w http.ResponseWriter, r *http.Request,
 	// Наблюдаемость: клиент и лог видят, что инструменты объявлены (то же, что на
 	// handler-пути). Ставится ПОСЛЕ проверки исполнителя: заголовок не должен
 	// обещать инструмент, которого в этом запросе не будет.
-	if w != nil && tgt != nil && len(added) > 0 {
-		w.Header().Set("X-Image-Tool", strings.Join(added, ","))
+	if w != nil && toolRes.ImageTarget != nil && len(toolRes.ImageNames) > 0 {
+		w.Header().Set("X-Image-Tool", strings.Join(toolRes.ImageNames, ","))
 	}
-	if w != nil && unimateTarget != nil {
-		w.Header().Set("X-Unimate-Tool", strings.Join(unimateNames, ","))
-	}
-	if tgt != nil && len(added) > 0 {
-		logImageToolDecision(surface, model, clientTools, true, added, "")
+	if w != nil && toolRes.UnimateTarget != nil {
+		w.Header().Set("X-Unimate-Tool", strings.Join(toolRes.UnimateNames, ","))
 	}
 	if p.llamaCppRouter.runImageToolLoopOllama(w, r, imageToolLoopArgsOllama{
-		bodyBuf:       injected,
+		bodyBuf:       toolRes.Body,
 		model:         model,
 		backendID:     backendID,
 		backendURL:    p.backendHTTPAddrByID(backendID),
-		target:        tgt,
-		unimateTarget: unimateTarget,
+		target:        toolRes.ImageTarget,
+		unimateTarget: toolRes.UnimateTarget,
 	}) {
 		return true, nil
 	}
 	logger.Get().Warnw("R493-12q: цикл инструмента не справился с первым шагом — обычный путь",
 		"path", surface, "model", model)
-	return false, injected
+	return false, toolRes.Body
 }

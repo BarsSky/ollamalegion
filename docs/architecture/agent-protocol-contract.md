@@ -202,7 +202,12 @@ The exception is exact, not approximate:
 - on the generic `/api/chat` path this exception requires
   `LB_ONE_INFERENCE=1`; `/v1/chat/completions` has its own surface gate.
   With `LB_ONE_INFERENCE=0`, the historical generic path does not inject
-  balancer-owned tools and that is not a mismatch.
+  balancer-owned tools and that is not a mismatch;
+- T1/R1066: the `client ∪ server` set is composed by one builder,
+  `injectServerToolsR1066`, for both handler paths and generic `/api/chat`;
+  surface injectors own only the `tools[]` wire format. `LB_ONE_INFERENCE`
+  remains a hot operator switch: enabled on the current stand, registry default
+  `0` (rollback).
 
 Tests must cover the exact arithmetic (for example, 6 client tools + 3
 UniMate tools = 9 model-facing tools), inspect the actual prompt, and check

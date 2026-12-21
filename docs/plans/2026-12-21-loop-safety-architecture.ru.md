@@ -58,9 +58,16 @@ L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сна
 
 ## T1 — Tool Surface Single Path
 
-- [ ] Один tool-set builder для `/v1/chat/completions` и `/api/chat`.
-- [ ] Решение по `LB_ONE_INFERENCE`: transitional flag или единый путь.
-- [ ] Тест фактического prompt: 6 клиентских + 3 UniMate = 9.
+- [x] Один общий builder состава server-tools:
+  `internal/balancer/server_tools_r1066.go`; поверхностные инжекторы image и
+  UniMate сохранены. Handler `/v1/chat/completions`, handler `/api/chat` и
+  generic `/api/chat` используют один `injectServerToolsR1066`.
+- [x] `chooseGenericImageToolR493` стал image-only view того же builder;
+  расхождение 6/7/9 больше не может появиться из двух композиций.
+- [x] Решение пользователя: на текущем стенде `LB_ONE_INFERENCE=1`, дефолт
+  реестра остаётся `0` как явный операторский rollback.
+- [ ] Live-проверка фактического prompt после раскатки `balancer:r1066`:
+  6 клиентских + 3 UniMate = 9; headers `X-Unimate-Tool`; `/v1` тоже 9.
 
 ## V1 — JSON Schema Validation Contract
 

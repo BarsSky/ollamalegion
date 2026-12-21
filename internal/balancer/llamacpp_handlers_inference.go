@@ -87,43 +87,17 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	// R86: решение логируется одной INFO-строкой (путь, что прислал клиент, что
 	// решил балансер и почему) — без неё вопрос «почему модель не видит
 	// инструменты» требовал чтения исходников.
-	clientTools := countClientTools(bodyBuf)
-	var imageTool *imageToolTarget
-	var unimateTool *unimateToolTarget
-	if tgt, skip := lr.proxy.imageToolDecision(r.Context()); tgt != nil {
-		tools := imageToolOpenAITools(tgt)
-		// R141: в режиме auto объявляем только тем, кто прислал свои tools[].
-		if !imageToolShouldInject(lr.proxy.imageToolSettings(), clientTools) {
-			logImageToolDecision(r.URL.Path, model, clientTools, false, nil,
-				imageToolSkipReason(imageToolNoInjectReason(lr.proxy.imageToolSettings())))
-		} else if injected, ok, injErr := injectImageTool(bodyBuf, tools); injErr != nil {
-			logger.Get().Warnw(i18n.T("balancer.llamacpp_handlers_inference.image_tool_inject_failed_warn"),
-				"error", injErr)
-		} else if ok {
-			bodyBuf = injected
-			imageTool = tgt
-			// Наблюдаемость: клиент/лог видит, что инструменты были объявлены.
-			// При автозагрузке их два — список имён честнее одного заголовка.
-			w.Header().Set("X-Image-Tool", imageToolNamesHeader(tools))
-			logImageToolDecision(r.URL.Path, model, clientTools, true, imageToolNames(tools), "")
-		} else {
-			logImageToolDecision(r.URL.Path, model, clientTools, false, nil,
-				imageToolSkipReason(imageToolSkipClientOwns))
-		}
-	} else {
-		logImageToolDecision(r.URL.Path, model, clientTools, false, nil, imageToolSkipReason(skip))
+	// T1/R1066: one server-tool composition builder for both surfaces.
+	toolRes := lr.proxy.injectServerToolsR1066(r.Context(), r.URL.Path, model, bodyBuf, true, true)
+	logServerToolsR1066(r.URL.Path, model, toolRes, true)
+	bodyBuf = toolRes.Body
+	imageTool := toolRes.ImageTarget
+	unimateTool := toolRes.UnimateTarget
+	if imageTool != nil && len(toolRes.ImageNames) > 0 {
+		w.Header().Set("X-Image-Tool", strings.Join(toolRes.ImageNames, ","))
 	}
-
-	// R953: UniMate-инструменты (вариант B) объявляются независимо от image-пары.
-	if injected, tgt, names, reason, injErr := lr.proxy.injectUnimateToolsOpenAI(r.Context(), bodyBuf, clientTools); injErr != nil {
-		logger.Get().Warnw("unimate tool inject failed", "error", injErr)
-	} else if tgt != nil {
-		bodyBuf = injected
-		unimateTool = tgt
-		w.Header().Set("X-Unimate-Tool", strings.Join(names, ","))
-		logUnimateToolDecision(r.URL.Path, model, clientTools, true, names, "")
-	} else {
-		logUnimateToolDecision(r.URL.Path, model, clientTools, false, nil, reason)
+	if unimateTool != nil {
+		w.Header().Set("X-Unimate-Tool", strings.Join(toolRes.UnimateNames, ","))
 	}
 
 	// R81: сначала группа репликации (строгий обход копий), затем — как раньше.
@@ -954,37 +928,17 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 	//
 	// Инструменты КЛИЕНТА сохраняются (в Open WebUI у пользователя обычно есть
 	// свои), а tool_choice="none" уважается — см. injectImageToolsOllama.
-	clientTools := countClientTools(bodyBuf)
-	var imageToolOllama *imageToolTarget
-	var unimateToolOllama *unimateToolTarget
-	if tgt, skip := lr.proxy.imageToolDecision(r.Context()); tgt != nil {
-		// R141: в режиме auto объявляем только тем, кто прислал свои tools[].
-		if !imageToolShouldInject(lr.proxy.imageToolSettings(), clientTools) {
-			logImageToolDecision(r.URL.Path, model, clientTools, false, nil,
-				imageToolSkipReason(imageToolNoInjectReason(lr.proxy.imageToolSettings())))
-		} else if injected, added := injectImageToolOllama(bodyBuf, tgt); len(added) > 0 {
-			bodyBuf = injected
-			imageToolOllama = tgt
-			w.Header().Set("X-Image-Tool", strings.Join(added, ","))
-			logImageToolDecision(r.URL.Path, model, clientTools, true, added, "")
-		} else {
-			logImageToolDecision(r.URL.Path, model, clientTools, false, nil,
-				imageToolSkipReason(imageToolSkipClientOwns))
-		}
-	} else {
-		logImageToolDecision(r.URL.Path, model, clientTools, false, nil, imageToolSkipReason(skip))
+	// T1/R1066: one server-tool composition builder for both surfaces.
+	toolResOllama := lr.proxy.injectServerToolsR1066(r.Context(), r.URL.Path, model, bodyBuf, true, true)
+	logServerToolsR1066(r.URL.Path, model, toolResOllama, true)
+	bodyBuf = toolResOllama.Body
+	imageToolOllama := toolResOllama.ImageTarget
+	unimateToolOllama := toolResOllama.UnimateTarget
+	if imageToolOllama != nil && len(toolResOllama.ImageNames) > 0 {
+		w.Header().Set("X-Image-Tool", strings.Join(toolResOllama.ImageNames, ","))
 	}
-
-	// R953: UniMate-инструменты (вариант B) объявляются независимо от image-пары.
-	if injected, tgt, names, reason, injErr := lr.proxy.injectUnimateToolsOllama(r.Context(), bodyBuf, clientTools); injErr != nil {
-		logger.Get().Warnw("unimate tool inject failed", "error", injErr)
-	} else if tgt != nil {
-		bodyBuf = injected
-		unimateToolOllama = tgt
-		w.Header().Set("X-Unimate-Tool", strings.Join(names, ","))
-		logUnimateToolDecision(r.URL.Path, model, clientTools, true, names, "")
-	} else {
-		logUnimateToolDecision(r.URL.Path, model, clientTools, false, nil, reason)
+	if unimateToolOllama != nil {
+		w.Header().Set("X-Unimate-Tool", strings.Join(toolResOllama.UnimateNames, ","))
 	}
 
 	// R81: сначала группа репликации (строгий обход копий), затем — как раньше.

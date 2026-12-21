@@ -124,41 +124,6 @@ func TestR1047_GemmaWrappedArrayStillWorks(t *testing.T) {
 	}
 }
 
-func TestR1047_R887GuidanceNamesNestedJSONArguments(t *testing.T) {
-	msgs := []chatMessage{
-		{Role: "user", Content: "task"},
-		{Role: "assistant", ToolCalls: []ollamaToolCall{
-			toolCallR887("run_commands", `{"commands":"{\"commands\":[\"cd D:\"]}"}`),
-		}},
-		{Role: "tool", ToolName: "run_commands", Content: `+ FullyQualifiedErrorId : ParseException`},
-	}
-	g := loopGuidanceR887(msgs, false)
-	for _, want := range []string{"вложенным JSON", "JSON-массивом", "НЕ повторяй"} {
-		if !strings.Contains(g, want) {
-			t.Fatalf("guidance has no %q:\n%s", want, g)
-		}
-	}
-}
-
-func TestR1047_R887PreservesRepeatCountBeforeCollapse(t *testing.T) {
-	msgs := []chatMessage{
-		{Role: "user", Content: "task"},
-		{Role: "assistant", ToolCalls: []ollamaToolCall{toolCallR887("run_commands", `{"commands":["dir && dir"]}`)}},
-		{Role: "tool", ToolName: "run_commands", Content: "[Command exited with code 1]\n+ FullyQualifiedErrorId : ParseException"},
-		{Role: "assistant", ToolCalls: []ollamaToolCall{toolCallR887("run_commands", `{"commands":["dir && dir"]}`)}},
-		{Role: "tool", ToolName: "run_commands", Content: "[Command exited with code 1]\n+ FullyQualifiedErrorId : ParseException"},
-	}
-	repaired, trip := repairLoopHistoryR887(msgs, "m")
-	plain := loopGuidanceR887(repaired, trip)
-	full := loopGuidanceWithRepeatR887(repaired, trip, 2)
-	if !strings.Contains(full, "уже встречался 2 раз") {
-		t.Fatalf("repeat count lost:\n%s", full)
-	}
-	if strings.Contains(plain, "уже встречался 2 раз") {
-		t.Fatalf("control without repeat count changed: %s", plain)
-	}
-}
-
 func TestR1047_HistoryDropsFailedNestedArgumentPairs(t *testing.T) {
 	msgs := []chatMessage{
 		{Role: "user", Content: "task"},

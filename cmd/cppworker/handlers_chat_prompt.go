@@ -214,13 +214,9 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	}
 	// R887: после предохранителя цикла в истории остаются его синтетические
 	// ответы и стена одинаковых неудачных команд. Модель копирует первый и
-	// повторяет вторую. Чистим это ТОЛЬКО в промпте и ставим инструкцию в конец.
-	// R1047: число повторов нужно запомнить ДО схлопывания — иначе guidance
-	// теряет факт «тот же вызов уже встречался N раз».
-	loopRepeatBeforeR887 := 0
-	if cf := latestCommandFailureR887(msgs); cf.found {
-		loopRepeatBeforeR887 = cf.repeat
-	}
+	// повторяет вторую. Чистим это ТОЛЬКО в промпте. R1063: никакого
+	// [BRIDGE GUIDANCE] в user/tool-сообщения не добавляем — Qwen4 распознаёт
+	// такой служебный текст как инъекцию и отказывается его выполнять.
 	msgs, loopTripSeenR887 := repairLoopHistoryR887(msgs, modelName)
 	afterRepairStatsR889 := analyzeHistoryR889(msgs)
 	if opts.Trace != nil {
@@ -236,18 +232,6 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 			"last_tool_name", afterRepairStatsR889.LastToolName,
 			"last_call_failed", afterRepairStatsR889.LastCallFailed,
 		)
-	}
-	if guidance := loopGuidanceWithRepeatR887(msgs, loopTripSeenR887, loopRepeatBeforeR887); guidance != "" {
-		msgs = applyLoopGuidanceR887(msgs, guidance)
-		if opts.Trace != nil {
-			opts.Trace.Stage("history", "guidance_added", "ok",
-				"guidance_len", len(guidance),
-				"messages", len(msgs),
-			)
-		}
-		logger.Get().Infow("R887: инструкция по циклу добавлена в конец промпта",
-			"model", modelName, "guidance_len", len(guidance),
-			"messages", len(msgs), "loop_trip_seen", loopTripSeenR887)
 	}
 	if opts.Trace != nil {
 		// Именно столько сообщений уйдёт в chat template из истории. Раньше

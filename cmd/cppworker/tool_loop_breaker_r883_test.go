@@ -92,8 +92,9 @@ func TestR883_LoopBreakerIsPlainTextTurn(t *testing.T) {
 	srv, cleanup := setupCppWorkerTestServer(t)
 	defer cleanup()
 
-	// Первые два одинаковых вызова предохранитель пропускает — это ещё не цикл.
-	for i := 0; i < 2; i++ {
+	// Первые три одинаковых вызова предохранитель пропускает — это разрешённые
+	// доставки. Четвёртый — блок.
+	for i := 0; i < 3; i++ {
 		chunks := postChatWithToolsR883(t, srv.URL, "rid-r883-ok")
 		_, final := joinContentDeltas(t, chunks)
 		if got, _ := final["done_reason"].(string); got != "tool_calls" {
@@ -105,7 +106,7 @@ func TestR883_LoopBreakerIsPlainTextTurn(t *testing.T) {
 		}
 	}
 
-	// Третий — предел: ход обязан стать обычным текстом целиком.
+	// Четвёртый — блок: ход обязан стать обычным текстом целиком.
 	chunks := postChatWithToolsR883(t, srv.URL, "rid-r883-trip")
 	streamed, final := joinContentDeltas(t, chunks)
 
@@ -160,7 +161,7 @@ func TestR883_ExplanationReachesClientWhenContentStreamingDisabled(t *testing.T)
 	defer cleanup()
 
 	var chunks []map[string]interface{}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 4; i++ {
 		chunks = postChatWithToolsR883(t, srv.URL, "rid-r883-nostream")
 	}
 	streamed, final := joinContentDeltas(t, chunks)
@@ -198,9 +199,9 @@ func TestR883_LoopBreakerSummary(t *testing.T) {
 	restore := logger.CaptureToBuffer(buf)
 	defer restore()
 
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 4; i++ {
 		rid := "rid-r883-diag"
-		if i < 2 {
+		if i < 3 {
 			rid = "rid-r883-warm"
 		}
 		_ = postChatWithToolsR883(t, srv.URL, rid)

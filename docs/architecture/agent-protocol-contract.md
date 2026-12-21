@@ -222,7 +222,7 @@ that all 9 names are unique and present. A result of 8 or 10 is a defect.
 | R1050/R898 loop guard | safety net; violates I-8 only if used as root fix | keep as protection, do not close the cause with it |
 | R1049 strict assistant | capability-aware policy; acceptable as opt-in | verify it does not replace task state; keep optional |
 | R1047/R1048 | repair of **model output** (Qwen XML/JSON) at the parser layer | acceptable if tests are format-generic, not one-client-specific |
-| R887/R455/R457 etc. | history-driven hints | audit for agent-specific names/strings in core; keep as explicit safety/policy |
+| R887/R455/R457 etc. | history-driven hints | R887 now only cleans guard text and failed pairs; [BRIDGE GUIDANCE] in user/tool messages was removed (R1063), because Qwen4 rejects such service text as injection. R455/R457 remain explicit system policy |
 
 Full migration: [tracking plan](../plans/2026-12-21-agent-protocol-rules.ru.md).
 

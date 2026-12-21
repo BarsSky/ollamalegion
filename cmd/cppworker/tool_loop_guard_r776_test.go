@@ -24,21 +24,21 @@ func TestR776_LoopGuardTripsOnIdenticalCalls(t *testing.T) {
 	t.Setenv("CPPWORKER_TOOL_LOOP_LIMIT", "3")
 	call := loopCall(t, "read_files", `{"path":"/a.txt"}`)
 
-	// Первые два вызова проходят.
-	if kept, sig, _ := applyToolLoopGuardR776("m1", []ollamaToolCall{call}); len(kept) != 1 || sig != "" {
-		t.Fatalf("первый вызов обязан пройти: kept=%d sig=%q", len(kept), sig)
+	// Лимит — сколько одинаковых вызовов РАЗРЕШЕНО доставить клиенту.
+	// Первые три проходят; четвёртый — блок.
+	for i := 0; i < 3; i++ {
+		if kept, sig, _ := applyToolLoopGuardR776("m1", []ollamaToolCall{call}); len(kept) != 1 || sig != "" {
+			t.Fatalf("вызов %d обязан пройти: kept=%d sig=%q", i+1, len(kept), sig)
+		}
 	}
-	if kept, sig, _ := applyToolLoopGuardR776("m1", []ollamaToolCall{call}); len(kept) != 1 || sig != "" {
-		t.Fatalf("второй вызов обязан пройти: kept=%d sig=%q", len(kept), sig)
-	}
-	// Третий — предел: воркер останавливает цикл и отдаёт текст.
 	kept, sig, count := applyToolLoopGuardR776("m1", []ollamaToolCall{call})
 	if len(kept) != 0 || sig == "" || count != 3 {
-		t.Fatalf("третий одинаковый вызов обязан сработать: kept=%d sig=%q count=%d", len(kept), sig, count)
+		t.Fatalf("четвёртый одинаковый вызов обязан быть остановлен: kept=%d sig=%q count=%d", len(kept), sig, count)
 	}
 	msg := toolLoopTripMessageR776(sig, count)
-	if msg == "" || !strings.Contains(msg, "read_files") || !strings.Contains(msg, "3") {
-		t.Fatalf("текст остановки обязан называть инструмент и число: %q", msg)
+	if msg == "" || !strings.Contains(msg, "read_files") || !strings.Contains(msg, "3") ||
+		!strings.Contains(msg, "следующая попытка остановлена") {
+		t.Fatalf("текст остановки обязан называть инструмент, число доставленных вызовов и остановленную попытку: %q", msg)
 	}
 }
 
@@ -61,8 +61,14 @@ func TestR776_LoopGuardSerializesJSONKeyOrder(t *testing.T) {
 	t.Setenv("CPPWORKER_TOOL_LOOP_LIMIT", "2")
 	first := loopCall(t, "run_commands", `{"cmd":"ls","dir":"/tmp"}`)
 	second := loopCall(t, "run_commands", `{"dir":"/tmp","cmd":"ls"}`) // тот же смысл
-	applyToolLoopGuardR776("m3", []ollamaToolCall{first})
-	if kept, sig, _ := applyToolLoopGuardR776("m3", []ollamaToolCall{second}); len(kept) != 0 || sig == "" {
+	// При лимите 2 оба первых вызова доставляются, третий — блокируется.
+	if kept, sig, _ := applyToolLoopGuardR776("m3", []ollamaToolCall{first}); len(kept) != 1 || sig != "" {
+		t.Fatalf("первый вызов обязан пройти: kept=%d sig=%q", len(kept), sig)
+	}
+	if kept, sig, _ := applyToolLoopGuardR776("m3", []ollamaToolCall{second}); len(kept) != 1 || sig != "" {
+		t.Fatalf("второй вызов (другой порядок ключей) обязан пройти: kept=%d sig=%q", len(kept), sig)
+	}
+	if kept, sig, _ := applyToolLoopGuardR776("m3", []ollamaToolCall{first}); len(kept) != 0 || sig == "" {
 		t.Fatalf("порядок ключей не должен обходить предохранитель: kept=%d sig=%q", len(kept), sig)
 	}
 }
@@ -113,8 +119,12 @@ func TestR776_LoopGuardMultipleCallsInOneTurn(t *testing.T) {
 	if kept, sig, _ := applyToolLoopGuardR776("m6", []ollamaToolCall{a, b}); len(kept) != 2 || sig != "" {
 		t.Fatalf("разные вызовы одного хода должны уйти: kept=%d sig=%q", len(kept), sig)
 	}
-	// Повтор подряд того же b — предел 2.
+	// b уже встречался один раз в этом ходе; при лимите 2 он ещё проходит,
+	// третий b — блокируется.
+	if kept, sig, _ := applyToolLoopGuardR776("m6", []ollamaToolCall{b}); len(kept) != 1 || sig != "" {
+		t.Fatalf("второй b обязан пройти: kept=%d sig=%q", len(kept), sig)
+	}
 	if kept, sig, _ := applyToolLoopGuardR776("m6", []ollamaToolCall{b}); len(kept) != 0 || sig == "" {
-		t.Fatalf("повтор после разных вызовов должен срабатывать по счётчику: kept=%d sig=%q", len(kept), sig)
+		t.Fatalf("третий b должен срабатывать по счётчику: kept=%d sig=%q", len(kept), sig)
 	}
 }

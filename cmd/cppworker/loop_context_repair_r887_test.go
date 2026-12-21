@@ -76,78 +76,25 @@ func TestR887_RepairRemovesTripTextAndCollapsesFailedPairs(t *testing.T) {
 	}
 }
 
-func TestR887_EndGuidanceNamesPowerShellEcho(t *testing.T) {
+func TestR1063_PromptHasNoBridgeGuidanceInjection(t *testing.T) {
 	msgs, hadTrip := repairLoopHistoryR887(loopHistoryR887(), "m")
-	g := loopGuidanceR887(msgs, hadTrip)
-	if g == "" {
-		t.Fatal("guidance пуст: модель снова получит только system-подсказку в начале")
+	if !hadTrip {
+		t.Fatal("hadTrip=false: R887 cleanup did not recognize the R776 trip")
 	}
-	for _, want := range []string{"Windows PowerShell", "echo", "Write-Output", "cmd /c", "не повторяй"} {
-		if !strings.Contains(strings.ToLower(g), strings.ToLower(want)) {
-			t.Errorf("guidance не содержит %q:\n%s", want, g)
+	for _, m := range msgs {
+		if strings.Contains(m.Content, "[BRIDGE GUIDANCE") || strings.Contains(m.Content, "Служебная инструкция моста") {
+			t.Fatalf("R887 must not inject bridge service text into messages: %q", m.Content)
 		}
 	}
-	if strings.Contains(g, "curl two") || strings.Contains(g, "example/fastapi") {
-		t.Error("guidance содержит текст команды клиента — так нельзя")
-	}
-	out := applyLoopGuidanceR887(msgs, g)
-	last := out[len(out)-1]
-	if last.Role != "user" || !strings.Contains(last.Content, guidanceMarkerR887) {
-		t.Fatalf("инструкция не оказалась последним user-сообщением: %+v", last)
-	}
-	if !strings.Contains(last.Content, "Windows PowerShell") {
-		t.Fatal("последнее сообщение не содержит инструкцию")
-	}
-}
-
-func TestR887_ResumptionAfterTripGetsGuidance(t *testing.T) {
-	msgs := []chatMessage{
-		{Role: "user", Content: "task"},
-		{Role: "tool", ToolName: "run_commands", Content: errorResultR887()},
-		{Role: "assistant", Content: "Инструмент «run_commands» вызван с теми же аргументами 3 раза подряд. Результат не изменится."},
-		{Role: "user", Content: "[TASK RESUMPTION] Please continue where you left off."},
-	}
-	repaired, hadTrip := repairLoopHistoryR887(msgs, "m")
-	if !hadTrip {
-		t.Fatal("hadTrip=false")
-	}
-	g := loopGuidanceR887(repaired, hadTrip)
-	if !strings.Contains(g, "остановлен") || !strings.Contains(g, "Не повторяй") {
-		t.Fatalf("для resumption нет запрета повтора:\n%s", g)
-	}
-	out := applyLoopGuidanceR887(repaired, g)
-	if out[len(out)-1].Role != "user" || !strings.Contains(out[len(out)-1].Content, guidanceMarkerR887) {
-		t.Fatalf("guidance не в конце: %+v", out[len(out)-1])
-	}
-}
-
-func TestR887_SuccessfulCommandNoGuidance(t *testing.T) {
-	msgs := []chatMessage{
-		{Role: "user", Content: "task"},
-		{Role: "assistant", ToolCalls: []ollamaToolCall{toolCallR887("run_commands", `{"command":"Write-Output ok"}`)}},
-		{Role: "tool", ToolCallID: "call_run_commands", ToolName: "run_commands", Content: `[{"query":"Write-Output ok","result":"ok","success":true}]`},
-	}
-	if g := loopGuidanceR887(msgs, false); g != "" {
-		t.Fatalf("guidance на успешную команду: %s", g)
-	}
-}
-
-func TestR887_PromptBuilderSeesGuidanceAtEnd(t *testing.T) {
 	prompt, err := buildChatPromptWithOptions(loopHistoryR887(), "test-model", chatPromptOptions{})
 	if err != nil {
 		t.Skipf("chat template недоступен в этой сборке: %v", err)
 	}
+	if strings.Contains(prompt, "[BRIDGE GUIDANCE") {
+		t.Fatal("собранный промпт содержит удалённую bridge guidance-инъекцию")
+	}
 	if strings.Contains(prompt, "Инструмент «run_commands» вызван с теми же аргументами") {
 		t.Error("синтетический ответ R776 всё ещё в промпте")
-	}
-	if !strings.Contains(prompt, guidanceMarkerR887) {
-		t.Fatal("guidance R887 не попала в собранный промпт")
-	}
-	if !strings.Contains(prompt, "Windows PowerShell") {
-		t.Fatal("в промпте нет конкретной инструкции про PowerShell")
-	}
-	if idx := strings.Index(prompt, guidanceMarkerR887); idx < len(prompt)/2 {
-		t.Errorf("guidance стоит в начале промпта (idx=%d из %d), а должна быть в конце", idx, len(prompt))
 	}
 }
 

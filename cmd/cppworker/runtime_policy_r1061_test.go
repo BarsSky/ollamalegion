@@ -87,8 +87,12 @@ func TestR1061ToolLoopShadowDoesNotBlockCalls(t *testing.T) {
 	if trip1 != "" {
 		t.Fatalf("unexpected trip on first call: %s", trip1)
 	}
-	kept, trip2, _, shadow := applyToolLoopGuardWithPolicyR1061(model, []ollamaToolCall{call}, types.ToolLoopGuardModeShadow, 2)
-	if trip2 == "" || !shadow || len(kept) != 1 {
-		t.Fatalf("shadow result: kept=%d trip=%q shadow=%v", len(kept), trip2, shadow)
+	_, trip2, _, _ := applyToolLoopGuardWithPolicyR1061(model, []ollamaToolCall{call}, types.ToolLoopGuardModeShadow, 2)
+	if trip2 != "" {
+		t.Fatalf("unexpected trip on second delivered call: %s", trip2)
+	}
+	kept, trip3, _, shadow := applyToolLoopGuardWithPolicyR1061(model, []ollamaToolCall{call}, types.ToolLoopGuardModeShadow, 2)
+	if trip3 == "" || !shadow || len(kept) != 1 {
+		t.Fatalf("shadow result: kept=%d trip=%q shadow=%v", len(kept), trip3, shadow)
 	}
 }

@@ -3,7 +3,8 @@
 **Статус:** предложенный порядок пройден с оговорками. L1 закрыт по
 D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) принят:
 explicit metadata + name-fallback. P1:
-контракт/helper/тесты/Qwen3.8 live готовы; Qwen4 live открыт. T1 builder/тесты
+контракт/helper/тесты/Qwen3.8 live готовы; Qwen4 проверяет пользователь
+(второй стенд отсюда недоступен). T1 builder/тесты
 готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
 V1 и D1 закрыты в коде/тестах; live invalid V1 проверен (422 + NDJSON/SSE).
 D-L1-5/D1 worker-образ ещё не раскатан: direct Docker Hub pull CUDA base
@@ -17,8 +18,9 @@ reload-циклы, reload_pending-consumer, growth guard и destructive guards �
 PM Stages 0–3 закрыты. 4B R776 same/polling после T1b закрыт. D-L1-5 закрыт
 (explicit metadata + name-fallback). D1 retry-свитч удалён (использовался только
 как исторический env-выключатель). V1 live invalid проверен (nonstream 422,
-stream error-кадры); `/v1` stream fix R1090. Открыты хвосты Qwen4;
-`tools_thinking` отдельно не прогнан; cppworker-образ с D-L1-5/D1 ждёт
+stream error-кадры); `/v1` stream fix R1090. Qwen4-проверку пользователь берёт
+на себя (второй стенд отсюда недоступен). `tools_thinking` отдельно не
+прогнан; cppworker-образ с D-L1-5/D1 ждёт
 успешной сборки (registry timeout).
 
 ## Общий план продолжения (2026-12-21)
@@ -115,8 +117,10 @@ guard'ы роста окна.
   completion. Обнаруженный баг буферизованного OpenAI-loop исправлен R1090
   (`synthesizeChatSSEErrorR1090`).
 - [x] **4B R776:** повторён после T1b (flag=1, r1078): same 3/4, changing 4/4.
-- [ ] **M1:** Qwen4-35B на втором стенде — только по отдельному решению;
-  `tools_thinking=on/off` — отдельный контролируемый прогон.
+- [x] **M1 Qwen4-35B:** пользователь разрешил проверку на втором стенде и
+  проводит её сам: стенд с рабочей машины недоступен. Наша сторона — код/тесты
+  Qwen3.8/4B; Qwen4 live остаётся за пользователем.
+- [ ] **M1 `tools_thinking=on/off`:** отдельный контролируемый env-прогон.
 - [x] **D1:** исторический env-выключатель `CPPWORKER_STRICT_ARGS_RETRY`
   удалён (пользователь: «если не используется — убрать»); repair-попытка —
   часть V1-контракта.
@@ -181,8 +185,8 @@ balancer и должен интегрироваться последовател
 - [x] Qwen3.8 live: после раскатки `cppworker:...-r1065` в prompt-last с
   упавшей командой R455-политика находится в system; `[BRIDGE GUIDANCE]` и
   `[BRIDGE RESET]` — 0; клиентский user/tool сохранён.
-- [ ] Qwen4 на втором стенде не проверялся (стенд не трогаем без отдельного
-  решения).
+- [x] Qwen4 на втором стенде: пользователь разрешил проверку и проводит её
+  сам (стенд отсюда недоступен); наша сторона не запускала второй стенд.
 
 ## T1 — Tool Surface Single Path
 
@@ -261,7 +265,8 @@ balancer и должен интегрироваться последовател
   загружается дольше 9B; после загрузки think=false/true — короткие вызовы.
 - [x] 9B same args/same result: 3 доставки, 4-й блок (R776, flag0); 9B same
   args/changing result: 4/4 доставлены (output-aware polling). [L1 evidence]
-- [ ] Qwen4-35B: на текущем стенде модели нет; второй стенд не трогаем.
+- [x] Qwen4-35B: на текущем стенде модели нет; пользователь разрешил проверку
+  на втором стенде и проводит её сам (стенд отсюда недоступен).
 - [x] 4B R776 same/polling после T1b (`LB_ONE_INFERENCE=1`, balancer r1078):
   same args/same result — 3 доставки, 4-й blocked; changing result — 4/4
   доставлены (output-aware polling). Первичный flag1-прогон был confounded

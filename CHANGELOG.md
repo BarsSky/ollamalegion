@@ -1,3 +1,7 @@
+## [Unreleased — Qwen4 handoff, 2026-12-21]
+
+- Qwen4-35B на текущем стенде отсутствует; пользователь разрешил проверку на втором стенде и проводит её сам, так как с рабочей машины второй стенд недоступен. Наша сторона не запускала второй стенд; Qwen3.8/4B проверки закрыты.
+
 ## [Unreleased — V1 live invalid/R1090: явный tool_schema_invalid в stream, 2026-12-21]
 
 - Live на Qwen3.8-9B, const-mismatch tool schema: `/api/chat`/`/v1` nonstream — 422 `tool_schema_invalid`; `/api/chat` stream — NDJSON error-кадр; `/v1` stream — SSE `finish_reason:error` с `tool_schema_invalid` и violations.

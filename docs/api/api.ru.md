@@ -779,6 +779,8 @@ API использует токен-аутентификацию на основ
 | `GET /api/v1/cluster` | — | ✅ Да | |
 | `GET /api/v1/backends` | — | ✅ Да | |
 | `POST /api/v1/backends` | — | ✅ Да | |
+| `/api/v1/backends/{id}/assistant-policy` | GET/PUT/POST | ✅ Да | Legacy strict policy: режим `off|strict`; сохраняет `toolLoopGuard`/`clientGuidance` |
+| `/api/v1/backends/{id}/runtime-policy` | GET/PUT/POST/DELETE | ✅ Да | Единая policy: `assistantPolicy`, `toolLoopGuard`, `clientGuidance`; sidecar `assistant-policy.json` |
 | `GET /api/v1/metrics` | — | ✅ Да | |
 | `GET /api/v1/models` | — | ✅ Да | |
 | `GET /api/v1/sessions` | — | ✅ Да | |
@@ -1175,6 +1177,34 @@ R883: у каждого бэкенда также есть `rpcRemoteLastKnown`
   }
 }
 ```
+
+#### GET/PUT/POST/DELETE /api/v1/backends/{backend_id}/runtime-policy
+
+Единая per-backend policy (R1061): `assistantPolicy` (`off|strict`),
+`toolLoopGuard` (`mode: on|shadow|off`, `limit: 1..50`) и `clientGuidance`
+(`on|off`). Балансер сохраняет policy в sidecar `assistant-policy.json` и
+передаёт её воркеру заголовком `X-OllamaLegion-Runtime-Policy`.
+
+**Ответ GET:**
+
+```json
+{
+  "backend": "gpu-1",
+  "runtimePolicy": {"policy": {"version": 1, "assistantPolicy": "strict",
+    "toolLoopGuard": {"mode": "shadow", "limit": 3}, "clientGuidance": "on"}},
+  "assistant": {"policy": "strict"}
+}
+```
+
+**Тело PUT/POST:** `{"assistantPolicy":"off|strict","toolLoopGuard":{"mode":"on|shadow|off","limit":3},"clientGuidance":"on|off"}`;
+неизвестные значения — HTTP 400. DELETE сбрасывает policy в `off`/пусто. Ответ
+успеха содержит `persisted` и `warning` (если sidecar недоступен).
+
+#### GET/PUT/POST /api/v1/backends/{backend_id}/assistant-policy
+
+Legacy-ручка R1049: GET возвращает `assistant`; PUT/POST принимает
+`{"mode":"off|strict"}` и сохраняет остальные поля runtime policy
+(`toolLoopGuard`, `clientGuidance`). Предпочтительна `/runtime-policy`.
 
 #### GET /api/v1/backends/{backend_id}/models
 

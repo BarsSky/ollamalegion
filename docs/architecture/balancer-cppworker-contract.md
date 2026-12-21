@@ -852,6 +852,19 @@ cppworker's `user_id` (from `X-User-Id` header or auth token claim) MUST be used
 
 The balancer MUST NOT mix user_ids when forwarding requests to a shared backend.
 
+### 10.4 Runtime policy and session scope (additive, R1061/R1064)
+
+- `X-OllamaLegion-Runtime-Policy` — optional internal balancer → cppworker
+  header: base64url JSON of `types.RuntimePolicy` (version 1;
+  `assistantPolicy`, `toolLoopGuard`, `clientGuidance`). The balancer strips
+  the client header and sets the backend's effective policy; the worker applies
+  it to the request. Unknown version/invalid JSON must not break the request:
+  the policy is ignored/logged according to the current implementation.
+- `X-Session-ID` — explicit session key passed by the balancer to the worker
+  for loop-guard state (R776/R1064). It is not authentication; a direct worker
+  call without it keeps the model-only fallback.
+- `X-Request-ID` — end-to-end correlation-id (R376/R873).
+
 ---
 
 ## 11. State propagation (cross-component)

@@ -626,7 +626,7 @@ func builtinListR278() []Setting {
 			Default:     0,
 			Group:       "surface",
 			HotReload:   true,
-			Description: "Один путь инференса: 0 — /api/chat (generic) не объявляет image-инструмент, 1 — объявляет и исполняет его тем же циклом, что /v1 и /ollama/api/chat (паритет R86).",
+			Description: "Один путь инференса: 0 — generic /api/chat не объявляет балансерные image/UniMate-инструменты, 1 — объявляет и исполняет их тем же циклом, что /v1 и /ollama/api/chat (паритет R86/R953; T1/R1066).",
 			Validate:    bool01R388,
 		},
 		// R494 (2026-11-12, стенд A10 ×2): потолок ВЫРАВНИВАНИЯ окна копий.

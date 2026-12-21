@@ -96,10 +96,17 @@ live готовы; Qwen4 live открыт. T1: builder, тесты и live 6+3 
 
 ## D1 — Documentation/API Sync
 
-- [ ] API-документация: `/assistant-policy`, `/runtime-policy`.
-- [ ] policy-заголовки в balancer↔cppworker contract.
-- [ ] `LB_ONE_INFERENCE` в `internal/settings/builtin.go`, `LB_IMAGE_TOOL_INJECT`,
-  `CPPWORKER_TURN_POLICY=on` docs/code.
+- [x] API-документация: `/assistant-policy`, `/runtime-policy` добавлены в
+  матрицу и разделы `docs/api/api.{ru,en}.md`.
+- [x] policy/session headers в balancer↔cppworker contract §10.4
+  (`X-OllamaLegion-Runtime-Policy`, `X-Session-ID`, `X-Request-ID`).
+- [x] `LB_ONE_INFERENCE` в `internal/settings/builtin.go` описывает image+UniMate
+  и общий builder; feature-switches фиксирует дефолт 0 и текущий стенд 1.
+- [x] `CPPWORKER_TURN_POLICY` docs приведены к коду (`on` тоже shadow, действие
+  только через R891); `LB_IMAGE_TOOL_INJECT`/retry-свитч отражены в
+  feature-switches.
+- [ ] Проверить docs gates и закоммитить; при необходимости отдельно решить
+  имя `CPPWORKER_STRICT_ARGS_RETRY` (историческое).
 
 ## M1 — Model / Reasoning Characterization
 

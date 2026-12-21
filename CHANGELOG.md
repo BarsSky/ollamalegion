@@ -1,3 +1,10 @@
+## [Unreleased — D1: синхронизация API/docs/settings, 2026-12-21]
+
+- `docs/api/api.{ru,en}.md`: добавлены `/api/v1/backends/{id}/assistant-policy` и `/runtime-policy` (GET/PUT/POST/DELETE, поля, sidecar, ошибки).
+- `docs/architecture/balancer-cppworker-contract.{ru,en}.md`: §10.4 — `X-OllamaLegion-Runtime-Policy`, `X-Session-ID`, `X-Request-ID`.
+- `internal/settings/builtin.go`: описание `LB_ONE_INFERENCE` исправлено на image+UniMate + общий builder T1/R1066.
+- `feature-switches`: `CPPWORKER_TURN_POLICY` docs = коду (`on` тоже shadow, действие только через R891); добавлен `CPPWORKER_STRICT_ARGS_RETRY` (V1); `LB_ONE_INFERENCE` — дефолт 0/стенд 1.
+
 ## [Unreleased — V1: JSON Schema validation всех tools, 2026-12-21]
 
 - `toolCallViolationsR1067` проверяет все объявленные tools с разбираемой схемой, а не только `strict:true`; `strict` остаётся client hint.

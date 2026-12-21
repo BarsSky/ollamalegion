@@ -776,6 +776,8 @@ In `config.json`:
 | `GET /api/v1/cluster` | — | ✅ Yes | |
 | `GET /api/v1/backends` | — | ✅ Yes | |
 | `POST /api/v1/backends` | — | ✅ Yes | |
+| `/api/v1/backends/{id}/assistant-policy` | GET/PUT/POST | ✅ Yes | Legacy strict policy: `off|strict`; preserves `toolLoopGuard`/`clientGuidance` |
+| `/api/v1/backends/{id}/runtime-policy` | GET/PUT/POST/DELETE | ✅ Yes | Unified policy: `assistantPolicy`, `toolLoopGuard`, `clientGuidance`; sidecar `assistant-policy.json` |
 | `GET /api/v1/metrics` | — | ✅ Yes | |
 | `GET /api/v1/models` | — | ✅ Yes | |
 | `GET /api/v1/sessions` | — | ✅ Yes | |
@@ -1172,6 +1174,34 @@ Get the Ollama launch configuration for a backend (runtime flags, env vars).
   }
 }
 ```
+
+#### GET/PUT/POST/DELETE /api/v1/backends/{backend_id}/runtime-policy
+
+Unified per-backend policy (R1061): `assistantPolicy` (`off|strict`),
+`toolLoopGuard` (`mode: on|shadow|off`, `limit: 1..50`), and `clientGuidance`
+(`on|off`). The balancer persists it to the `assistant-policy.json` sidecar and
+passes it to the worker in `X-OllamaLegion-Runtime-Policy`.
+
+**GET response:**
+
+```json
+{
+  "backend": "gpu-1",
+  "runtimePolicy": {"policy": {"version": 1, "assistantPolicy": "strict",
+    "toolLoopGuard": {"mode": "shadow", "limit": 3}, "clientGuidance": "on"}},
+  "assistant": {"policy": "strict"}
+}
+```
+
+**PUT/POST body:** `{"assistantPolicy":"off|strict","toolLoopGuard":{"mode":"on|shadow|off","limit":3},"clientGuidance":"on|off"}`;
+unknown values return HTTP 400. DELETE resets to `off`/empty. A successful
+response includes `persisted` and `warning` (if the sidecar is unavailable).
+
+#### GET/PUT/POST /api/v1/backends/{backend_id}/assistant-policy
+
+Legacy R1049 endpoint: GET returns `assistant`; PUT/POST accepts
+`{"mode":"off|strict"}` and preserves the other runtime-policy fields
+(`toolLoopGuard`, `clientGuidance`). Prefer `/runtime-policy`.
 
 #### GET /api/v1/backends/{backend_id}/models
 

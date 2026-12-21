@@ -18,9 +18,16 @@
   действуют env-умолчания. R887/R898 не входят в этап 1.
 - R776 `shadow` только логирует/трассирует срабатывание, вызовы не блокирует.
 
-**ТЕСТЫ.** Новые тесты типов, balancer, API, worker и WebUI; полный прогон
-пакетов и docs gates — см. отметки в
-`docs/plans/2026-12-21-backend-runtime-policy.ru.md`.
+**ТЕСТЫ.** Полный `go test -tags llama_stub ./pkg/types ./internal/runtimeoverrides ./internal/balancer ./internal/api ./cmd/cppworker -count=1`
+— OK (первый прогон поймал уже известный флейк R869; повторный полный прогон
+чистый, целевой `TestR869_...` отдельно проходит); `node scripts/run-webui-tests.js --quiet`
+— OK; docs pairs/complete/claims — 0. Live: `runtimePolicy` появился в
+`/api/v1/backends` после фикса списка; shadow-проверка R776 прошла в workers
+логе; policy восстановлена в `strict`.
+
+**РАСКАТКА.** `balancer:r1061` (коммит `a7a1391e`), `webui:r1061` и
+`cppworker:gpu-muse15-cd2112-r1061` (коммит `f683afe5`) раскатаны 2026-12-21,
+контейнеры healthy.
 
 ## [Unreleased — R1060: финальный done-кадр не несёт content после text-дельт, 2026-12-21]
 

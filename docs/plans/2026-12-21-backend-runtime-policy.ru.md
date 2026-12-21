@@ -1,8 +1,8 @@
 # R1061 — per-backend runtime policy из WebUI
 
-**Статус:** код и тесты готовы, ждёт раскатки/live-проверки. Цель — управлять
-не только `assistantPolicy` (R1049), но и явными настройками бэкенда, которые
-сейчас живут только в env воркера: предохранители/подсказки не должны требовать
+**Статус:** этап 1 выполнен и раскатан. Цель — управлять не только
+`assistantPolicy` (R1049), но и явными настройками бэкенда, которые сейчас
+живут только в env воркера: предохранители/подсказки не должны требовать
 пересоздания контейнера.
 
 ## 1. Что входит в этап 1
@@ -47,8 +47,13 @@
   `go test -tags llama_stub ./pkg/types ./internal/runtimeoverrides
   ./internal/balancer ./internal/api ./cmd/cppworker -count=1` — OK;
   `node scripts/run-webui-tests.js --quiet` — OK; docs pairs/complete/claims — 0.
-- [ ] Раскатка balancer/webui/worker и live-проверка из WebUI/API.
-- [ ] CHANGELOG/README обновлены, коммит этапа.
+- [x] Раскатка balancer/webui/worker и live-проверка из WebUI/API.
+  Раскатаны `balancer:r1061`, `webui:r1061`,
+  `cppworker:gpu-muse15-cd2112-r1061` — healthy. Live: POST runtime-policy
+  установил `shadow/limit=1 + clientGuidance=off`; worker залогировал
+  `R1061: R776 tool-loop guard would trip (shadow)` и не заблокировал вызов;
+  policy восстановлена в `strict`; `/api/v1/backends` отдаёт `runtimePolicy`.
+- [x] CHANGELOG/README обновлены, коммит этапа.
 
 ## 4. Проверка
 

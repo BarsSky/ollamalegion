@@ -1,4 +1,4 @@
-﻿// OllamaLegion i18n - English translations
+// OllamaLegion i18n - English translations
 window.I18N_EN = {
   // Advanced llama.cpp parameters (R941)
   "advanced.opt.not_set_default": "— not set (llama.cpp default) —",
@@ -4050,6 +4050,13 @@ window.I18N_EN = {
   "assistant.disable": "Disable",
   "assistant.updated": "updated: {at}",
   "assistant.empty": "No backends with assistant data.",
+  "assistant.runtime_policy": "Runtime policies",
+  "assistant.loop_guard": "R776 loop guard",
+  "assistant.loop_limit": "limit",
+  "assistant.client_guidance": "R456 guidance",
+  "assistant.default_option": "default (env)",
+  "assistant.save_policy": "Save policy",
+  "assistant.reset_runtime_policy": "Reset R776/guidance",
   "assistant.tool_requests": "tool requests: {count}",
   "assistant.large_tool_calls": "large calls: {count}",
   "assistant.reason_low_potential": "node level C/D by potential score",

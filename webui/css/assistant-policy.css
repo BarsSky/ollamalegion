@@ -35,4 +35,36 @@
   padding: 6px 0;
   font-size: var(--font-size-xs, 12px);
 }
+.ap-runtime {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border-color, #2d3748);
+}
+.ap-runtime-title {
+  font-size: var(--font-size-xs, 12px);
+  color: var(--text-muted, #a0aec0);
+  margin-bottom: 6px;
+}
+.ap-runtime-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.ap-runtime-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--font-size-xs, 12px);
+}
+.ap-runtime-grid select,
+.ap-runtime-grid input {
+  min-width: 110px;
+  padding: 4px 6px;
+}
+.ap-runtime .ap-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .ap-empty { color: var(--text-muted, #a0aec0); font-size: var(--font-size-xs, 12px); }

@@ -385,6 +385,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		metrics.Potential = &potential
 		// R1049: политика/рекомендация строгого помощника (железо + tool-нагрузка).
 		metrics.Assistant = p.assistantInfoForR1049(&backendConfig, &potential)
+		// R1061: unified per-backend runtime policy for the WebUI.
+		metrics.RuntimePolicy = runtimePolicyInfoForBackendR1061(&backendConfig)
 
 		state.Backends = append(state.Backends, metrics)
 	}

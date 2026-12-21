@@ -22,7 +22,15 @@ func strictAssistantRequestedR1049(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	return strings.EqualFold(strings.TrimSpace(r.Header.Get(types.AssistantPolicyHeader)), types.AssistantPolicyStrict)
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get(types.AssistantPolicyHeader)), types.AssistantPolicyStrict) {
+		return true
+	}
+	// R1061: the unified header also carries the assistant bit; the legacy
+	// header remains accepted for rolling upgrades.
+	if p := runtimePolicyFromRequestR1061(r); p != nil {
+		return strings.EqualFold(strings.TrimSpace(p.AssistantPolicy), types.AssistantPolicyStrict)
+	}
+	return false
 }
 
 func toolSchemaPropsR1049(t openAITool) map[string]interface{} {

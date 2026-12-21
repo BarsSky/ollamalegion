@@ -211,6 +211,8 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// R1049: строгий помощник включается только для tool-bearing запроса и
 	// только если балансер выставил заголовок по политике этого бэкенда.
 	promptOpts.StrictAssistant = toolsEnabled && strictAssistantRequestedR1049(r)
+	// R1061: per-backend client guidance override; empty falls back to env.
+	promptOpts.ClientGuidance = runtimeClientGuidanceForRequestR1061(r)
 	if thinkOn, thinkExplicit := thinkEnabledFromRaw(req.Think); thinkExplicit {
 		promptOpts.ReasoningOverride = &thinkOn
 	}

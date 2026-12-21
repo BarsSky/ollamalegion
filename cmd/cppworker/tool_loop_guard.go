@@ -185,6 +185,24 @@ func applyToolLoopGuardR776(model string, calls []ollamaToolCall) ([]ollamaToolC
 	return toolLoopR776.observe(model, calls, toolLoopLimitR776())
 }
 
+// applyToolLoopGuardWithPolicyR1061 — R776 with an explicit per-request mode.
+// In shadow mode the calls are returned unchanged (the guard only records the
+// would-be trip) — this is an operator safety policy, not a new root fix.
+func applyToolLoopGuardWithPolicyR1061(model string, calls []ollamaToolCall, mode string, limit int) (kept []ollamaToolCall, trip string, count int, shadow bool) {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode == "" {
+		mode = "on"
+	}
+	if mode == "off" || limit <= 0 {
+		return calls, "", 0, false
+	}
+	kept, trip, count = toolLoopR776.observe(model, calls, limit)
+	if trip != "" && mode == "shadow" {
+		return calls, trip, count, true
+	}
+	return kept, trip, count, false
+}
+
 // resetToolLoopR776 — сброс истории модели (тесты и смена модели).
 func resetToolLoopR776(model string) {
 	toolLoopR776.mu.Lock()

@@ -325,6 +325,20 @@ UI автоматически — отдельного кода панели н�
 `os.Getenv` при старте/на каждом запросе и меняются только через env и
 пересоздание контейнера. Панель их не показывает — и это честнее, чем кнопка,
 которая «не применяется».
+
+### R1061: per-backend runtime policy (управляется из WebUI)
+
+Помимо реестра Hot settings, карточка помощника на странице **Backends**
+управляет per-backend `RuntimePolicy`: `assistantPolicy` (R1049),
+`toolLoopGuard` (`mode: on|shadow|off`, `limit` для R776) и `clientGuidance`
+(R455–R457). Политика хранится в `runtime-overrides/assistant-policy.json`
+(формат расширен обратносовместимо), API —
+`/api/v1/backends/{id}/runtime-policy`. Балансер передаёт её воркеру
+заголовком `X-OllamaLegion-Runtime-Policy`; env-переменные остаются fallback.
+Изменение применяется со следующего запроса без перезапуска контейнера.
+`toolLoopGuard.mode=shadow` только пишет WARN/трассу, `off` отключает
+предохранитель. R887/R898 в этап 1 не входят, R1049 сохраняет совместимость
+через старый `/assistant-policy`.
 ## Е. Переменные контейнера WebUI (не балансера)
 
 WebUI — статика + nginx-прокси; учётные данные он не читает. Ему нужны только

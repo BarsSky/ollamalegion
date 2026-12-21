@@ -935,10 +935,11 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	loopTripMessage := ""
 	loopTripSignature := ""
 	loopTripCount := 0
-	loopLimit := toolLoopLimitR776()
+	// R1061: per-request policy (from balancer) with env defaults as fallback.
+	loopMode, loopLimit := runtimeToolLoopPolicyForRequestR1061(r)
 	if run.trace != nil {
 		run.trace.Stage("loop_guard", "input", "ok",
-			"tool_calls", len(toolCalls), "limit", loopLimit)
+			"tool_calls", len(toolCalls), "limit", loopLimit, "mode", loopMode)
 	}
 	// R891: output-aware предохранение. Если те же аргументы повторяются, но
 	// наблюдения РАЗНЫЕ (легитимный polling), R776 не должен их останавливать.
@@ -967,35 +968,46 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		// Ниже guard-ветка не выполняется.
 	}
 	if len(toolCalls) > 0 && allowLoopTrip {
-		if kept, trip, count := applyToolLoopGuardR776(modelName, ollamaToolCallsFromOpenAI(toolCalls)); trip != "" {
+		if kept, trip, count, shadow := applyToolLoopGuardWithPolicyR1061(
+			modelName, ollamaToolCallsFromOpenAI(toolCalls), loopMode, loopLimit); trip != "" {
 			if run.trace != nil {
 				run.trace.Stage("loop_guard", "trip", "trip",
-					"signature", trip, "repeat_count", count, "limit", toolLoopLimitR776(),
+					"signature", trip, "repeat_count", count, "limit", loopLimit,
+					"mode", loopMode, "shadow", shadow,
 					"kept_calls", len(kept), "tool_calls_before", len(toolCalls),
 					"emitted_len", emittedLen, "streamed_content_bytes", streamedBytes,
 				)
 			}
-			loopTripMessage = toolLoopTripMessageR776(trip, count)
-			loopTripSignature, loopTripCount = trip, count
-			run.toolLoopTripped = true
-			run.toolLoopSignature = trip
-			run.toolLoopRepeatCount = count
-			run.toolLoopMessage = loopTripMessage
-			logger.Get().Warnw("R776: инструмент вызывается повторно с теми же аргументами — цикл остановлен",
-				"model", modelName, "path", "/api/chat", "request_id", getRequestID(r),
-				"signature", trip, "repeat_count", count,
-				"kept_calls", len(kept), "switch", "CPPWORKER_TOOL_LOOP_LIMIT",
-				// R883: поток к этому моменту уже мог отдать прозу — она остаётся
-				// ТЕКСТОМ, а пояснение добавляется в тот же канал дельтой.
-				"emitted_len", emittedLen, "streamed_content_bytes", streamedBytes,
-				"explanation_len", len(loopTripMessage))
-			recordWorkerEventR483(r, "/api/chat", "tool_loop_breaker",
-				fmt.Sprintf("signature=%s repeat_count=%d emitted_len=%d streamed_content_bytes=%d",
-					trip, count, emittedLen, streamedBytes))
-			toolCalls = nil
+			if shadow {
+				// R1061: shadow is observability only; do not block the call.
+				logger.Get().Warnw("R1061: R776 tool-loop guard would trip (shadow)",
+					"model", modelName, "path", "/api/chat", "request_id", getRequestID(r),
+					"signature", trip, "repeat_count", count, "limit", loopLimit)
+				recordWorkerEventR483(r, "/api/chat", "tool_loop_breaker_shadow",
+					fmt.Sprintf("signature=%s repeat_count=%d", trip, count))
+			} else {
+				loopTripMessage = toolLoopTripMessageR776(trip, count)
+				loopTripSignature, loopTripCount = trip, count
+				run.toolLoopTripped = true
+				run.toolLoopSignature = trip
+				run.toolLoopRepeatCount = count
+				run.toolLoopMessage = loopTripMessage
+				logger.Get().Warnw("R776: инструмент вызывается повторно с теми же аргументами — цикл остановлен",
+					"model", modelName, "path", "/api/chat", "request_id", getRequestID(r),
+					"signature", trip, "repeat_count", count,
+					"kept_calls", len(kept), "switch", "X-OllamaLegion-Runtime-Policy",
+					// R883: поток к этому моменту уже мог отдать прозу — она остаётся
+					// ТЕКСТОМ, а пояснение добавляется в тот же канал дельтой.
+					"emitted_len", emittedLen, "streamed_content_bytes", streamedBytes,
+					"explanation_len", len(loopTripMessage))
+				recordWorkerEventR483(r, "/api/chat", "tool_loop_breaker",
+					fmt.Sprintf("signature=%s repeat_count=%d emitted_len=%d streamed_content_bytes=%d",
+						trip, count, emittedLen, streamedBytes))
+				toolCalls = nil
+			}
 		} else if run.trace != nil {
 			run.trace.Stage("loop_guard", "checked", "pass",
-				"tool_calls", len(toolCalls), "limit", toolLoopLimitR776())
+				"tool_calls", len(toolCalls), "limit", loopLimit, "mode", loopMode)
 		}
 	}
 

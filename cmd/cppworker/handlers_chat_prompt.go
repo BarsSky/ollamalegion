@@ -347,7 +347,7 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 	//   - один и тот же вызов повторён с теми же аргументами (R456);
 	//   - предыдущий ответ выдал содержимое файла текстом вместо вызова (R457).
 	// Инструкция добавляется в system, данные клиента не трогаем.
-	if hint := clientToolGuidanceHint(msgs); hint != "" {
+	if hint := clientToolGuidanceHintWithPolicyR1061(msgs, opts.ClientGuidance); hint != "" {
 		system = strings.TrimSpace(system + "\n\n" + hint)
 		msgs = upsertSystemMessage(msgs, system)
 		failureIdx, failureTool := latestToolResultR859(msgs)

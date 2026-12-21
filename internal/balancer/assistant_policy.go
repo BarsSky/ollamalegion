@@ -99,13 +99,28 @@ func (p *Proxy) prepareAssistantPolicyR1049(r *http.Request, backendID string, b
 	if r == nil {
 		return
 	}
-	if parsed.HasTools || parsed.ToolCalls > 0 {
-		if b, ok := p.GetBackendSnapshot(backendID); ok && strings.EqualFold(strings.TrimSpace(b.AssistantPolicy), types.AssistantPolicyStrict) {
-			r.Header.Set(types.AssistantPolicyHeader, types.AssistantPolicyStrict)
-			return
+	// Always clear both headers: only the balancer may set per-backend policy.
+	r.Header.Del(types.AssistantPolicyHeader)
+	r.Header.Del(types.RuntimePolicyHeader)
+	if !parsed.HasTools && parsed.ToolCalls == 0 {
+		return
+	}
+	b, ok := p.GetBackendSnapshot(backendID)
+	if !ok || b == nil {
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(b.AssistantPolicy), types.AssistantPolicyStrict) {
+		r.Header.Set(types.AssistantPolicyHeader, types.AssistantPolicyStrict)
+	}
+	rp := runtimePolicyForBackendR1061(b)
+	// Send the new envelope only if there is at least one explicit runtime
+	// policy field; assistant-only legacy deployments keep working through the
+	// old header above.
+	if !runtimePolicyEmptyR1061(rp) && (rp.ToolLoopGuard != nil || strings.TrimSpace(rp.ClientGuidance) != "") {
+		if encoded := types.EncodeRuntimePolicyHeader(rp); encoded != "" {
+			r.Header.Set(types.RuntimePolicyHeader, encoded)
 		}
 	}
-	r.Header.Del(types.AssistantPolicyHeader)
 }
 
 func newAssistantTelemetryRecR1049(now time.Time) *assistantTelemetryRecR1049 {

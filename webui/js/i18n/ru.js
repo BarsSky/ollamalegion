@@ -1,4 +1,4 @@
-﻿// OllamaLegion i18n - Russian translations
+// OllamaLegion i18n - Russian translations
 window.I18N_RU = {
   // Advanced llama.cpp parameters (R941)
   "advanced.opt.not_set_default": "— не задано (дефолт llama.cpp) —",
@@ -4109,6 +4109,13 @@ window.I18N_RU = {
   "assistant.disable": "Выключить",
   "assistant.updated": "обновлено: {at}",
   "assistant.empty": "Нет бэкендов с данными помощника.",
+  "assistant.runtime_policy": "Политики выполнения",
+  "assistant.loop_guard": "R776 loop guard",
+  "assistant.loop_limit": "лимит",
+  "assistant.client_guidance": "R456-подсказки",
+  "assistant.default_option": "по умолчанию (env)",
+  "assistant.save_policy": "Сохранить policy",
+  "assistant.reset_runtime_policy": "Сбросить R776/подсказки",
   "assistant.tool_requests": "tool-запросов: {count}",
   "assistant.large_tool_calls": "крупных вызовов: {count}",
   "assistant.reason_low_potential": "узел уровня C/D по оценке потенциала",

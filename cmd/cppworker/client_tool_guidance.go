@@ -22,6 +22,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 const (
@@ -225,6 +227,18 @@ func clientToolGuidanceEnabledR859() bool {
 	}
 }
 
+// clientToolGuidanceEnabledForPolicyR1061 — explicit per-request override.
+func clientToolGuidanceEnabledForPolicyR1061(policyMode string) bool {
+	switch types.NormalizeClientGuidanceMode(policyMode) {
+	case types.ClientGuidanceModeOn:
+		return true
+	case types.ClientGuidanceModeOff:
+		return false
+	default:
+		return clientToolGuidanceEnabledR859()
+	}
+}
+
 // toolCallSignatureR456 — сигнатура вызова для сравнения повторов: имя + аргументы.
 func toolCallSignatureR456(tc ollamaToolCall) string {
 	args := strings.TrimSpace(string(tc.Function.Arguments))
@@ -355,12 +369,16 @@ func fileBodyAnswerHintR457(msgs []chatMessage) string {
 	return ""
 }
 
-// clientToolGuidanceHint — слить все найденные инструкции в один блок.
-//
-// Один блок на запрос: истории свойственно накапливать прошлые проблемы, и
-// повторять инструкции на каждую было бы шумом в промпте.
+// clientToolGuidanceHint — wrapper for tests/internal callers using the env
+// default. Prompt assembly uses clientToolGuidanceHintWithPolicyR1061.
 func clientToolGuidanceHint(msgs []chatMessage) string {
-	if len(msgs) == 0 || !clientToolGuidanceEnabledR859() {
+	return clientToolGuidanceHintWithPolicyR1061(msgs, "")
+}
+
+// clientToolGuidanceHintWithPolicyR1061 — R1061 per-backend override. An
+// explicit on/off wins; empty falls back to CPPWORKER_CLIENT_TOOL_GUIDANCE.
+func clientToolGuidanceHintWithPolicyR1061(msgs []chatMessage, policyMode string) string {
+	if len(msgs) == 0 || !clientToolGuidanceEnabledForPolicyR1061(policyMode) {
 		return ""
 	}
 	parts := make([]string, 0, 3)

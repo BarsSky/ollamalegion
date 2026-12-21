@@ -926,6 +926,24 @@ func (p *Proxy) SetBackendAssistantPolicyR1049(backendID, policy string, at time
 		state.Backend.AssistantPolicyAt = &t
 	}
 	state.Backend.AssistantPolicyBy = by
+	// R1061: keep the unified runtime policy in sync with the legacy field.
+	// Replace the pointer instead of mutating it: GetBackendSnapshot copies
+	// the Backend struct shallowly, so an in-place mutation would race with
+	// API/UI readers of the snapshot.
+	var rp types.RuntimePolicy
+	if state.Backend.RuntimePolicy != nil {
+		rp = runtimePolicyCloneR1061(*state.Backend.RuntimePolicy)
+	}
+	rp.Version = types.RuntimePolicyVersion
+	rp.AssistantPolicy = policy
+	state.Backend.RuntimePolicy = &rp
+	if at.IsZero() {
+		state.Backend.RuntimePolicyAt = nil
+	} else {
+		t := at.UTC()
+		state.Backend.RuntimePolicyAt = &t
+	}
+	state.Backend.RuntimePolicyBy = by
 	state.mu.Unlock()
 	p.mu.Unlock()
 	p.scheduleSave()

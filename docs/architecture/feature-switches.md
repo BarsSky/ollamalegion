@@ -325,6 +325,20 @@ The other switches from sections A–D are not in the registry: they are read by
 `os.Getenv` at startup/on every request and change only via env and recreating the
 container. The panel does not show them — and that is more honest than a button
 that "does not apply".
+
+### R1061: per-backend runtime policy (managed from the WebUI)
+
+Besides the Hot settings registry, the assistant card on the **Backends** page
+manages a per-backend `RuntimePolicy`: `assistantPolicy` (R1049),
+`toolLoopGuard` (`mode: on|shadow|off`, `limit` for R776) and `clientGuidance`
+(R455–R457). The policy is stored in `runtime-overrides/assistant-policy.json`
+(the format is backward-compatible), API —
+`/api/v1/backends/{id}/runtime-policy`. The balancer passes it to the worker in
+the `X-OllamaLegion-Runtime-Policy` header; env variables remain the fallback.
+Changes apply on the next request without restarting the container.
+`toolLoopGuard.mode=shadow` only logs WARN/trace, `off` disables the guard.
+R887/R898 are not part of stage 1; R1049 keeps compatibility through the legacy
+`/assistant-policy` endpoint.
 ## F. WebUI container variables (not the balancer's)
 
 The WebUI is static files + an nginx proxy; it does not read credentials. It needs

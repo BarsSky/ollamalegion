@@ -30,6 +30,10 @@
     return t(REASON_KEYS[code] || code, null, code);
   }
 
+  function option(value, label, current) {
+    return '<option value="' + esc(value) + '"' + (String(current) === String(value) ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }
+
   function render(data) {
     var host = document.getElementById('assistantPolicyHost');
     if (!host) return;
@@ -43,6 +47,12 @@
       var tele = a.telemetry || {};
       var policy = String(a.policy || 'off');
       var strict = policy === 'strict';
+      var rpInfo = b.runtimePolicy || {};
+      var rp = rpInfo.policy || {};
+      var tl = rp.toolLoopGuard || null;
+      var tlMode = (tl && tl.mode) ? tl.mode : 'default';
+      var tlLimit = (tl && tl.limit != null) ? tl.limit : '';
+      var cgMode = rp.clientGuidance || 'default';
       var reasons = (rec.reasons || []).map(reasonText).join(' · ');
       var recommend = rec.recommended === true;
       var level = rec.level || 'insufficient';
@@ -54,7 +64,7 @@
       if (tele.toolRequests) toolLine.push(t('assistant.tool_requests', { count: tele.toolRequests }, 'tool-запросов: ' + tele.toolRequests));
       if (tele.largeToolCalls) toolLine.push(t('assistant.large_tool_calls', { count: tele.largeToolCalls }, 'крупных вызовов: ' + tele.largeToolCalls));
       rows.push(
-        '<div class="ap-row" data-backend-id="' + esc(b.id) + '">' +
+        '<div class="ap-row" data-backend-id="' + esc(b.id) + '" data-assistant-policy="' + esc(policy) + '">' +
           '<div class="ap-row-head">' +
             '<strong>' + esc(b.name || b.id) + '</strong>' +
             ' <span class="ap-level ' + (recommend ? 'ap-level-rec' : 'ap-level-ok') + '">' + esc(levelLabel) + '</span>' +
@@ -71,6 +81,34 @@
               esc(strict ? t('assistant.disable', null, 'Выключить') : t('assistant.enable', null, 'Включить строгий режим')) +
             '</button>' +
           '</div>' +
+          '<div class="ap-runtime">' +
+            '<div class="ap-runtime-title">' + esc(t('assistant.runtime_policy', null, 'Политики выполнения')) + '</div>' +
+            '<div class="ap-runtime-grid">' +
+              '<label>' + esc(t('assistant.loop_guard', null, 'R776 loop guard')) +
+                ' <select data-rp-mode>' +
+                  option('default', t('assistant.default_option', null, 'по умолчанию (env)'), tlMode) +
+                  option('on', 'on', tlMode) +
+                  option('shadow', 'shadow', tlMode) +
+                  option('off', 'off', tlMode) +
+                '</select></label>' +
+              '<label>' + esc(t('assistant.loop_limit', null, 'лимит')) +
+                ' <input type="number" min="1" max="50" data-rp-limit value="' + esc(tlLimit) + '" placeholder="default"></label>' +
+              '<label>' + esc(t('assistant.client_guidance', null, 'R456-подсказки')) +
+                ' <select data-rp-guidance>' +
+                  option('default', t('assistant.default_option', null, 'по умолчанию (env)'), cgMode) +
+                  option('on', 'on', cgMode) +
+                  option('off', 'off', cgMode) +
+                '</select></label>' +
+            '</div>' +
+            '<div class="ap-actions">' +
+              '<button class="btn btn-secondary" data-rp-save="' + esc(b.id) + '" data-admin-only>' +
+                esc(t('assistant.save_policy', null, 'Сохранить policy')) +
+              '</button>' +
+              '<button class="btn btn-secondary" data-rp-reset="' + esc(b.id) + '" data-admin-only>' +
+                esc(t('assistant.reset_runtime_policy', null, 'Сбросить R776/подсказки')) +
+              '</button>' +
+            '</div>' +
+          '</div>' +
         '</div>'
       );
     }
@@ -83,6 +121,69 @@
     for (var j = 0; j < buttons.length; j++) {
       buttons[j].addEventListener('click', onToggle);
     }
+    var saveButtons = host.querySelectorAll('[data-rp-save]');
+    for (var k = 0; k < saveButtons.length; k++) {
+      saveButtons[k].addEventListener('click', onRuntimeSave);
+    }
+    var resetButtons = host.querySelectorAll('[data-rp-reset]');
+    for (var m = 0; m < resetButtons.length; m++) {
+      resetButtons[m].addEventListener('click', onRuntimeReset);
+    }
+  }
+
+  function showPolicyError(err) {
+    var host = document.getElementById('assistantPolicyHost');
+    if (host) host.insertAdjacentHTML('afterbegin', '<div class="ap-error">' + esc(String(err && err.message ? err.message : err)) + '</div>');
+  }
+
+  function runtimePolicyRequest(id, payload, btn) {
+    if (!id || !window.Api || typeof window.Api.post !== 'function') return;
+    btn.disabled = true;
+    window.Api.post('/api/v1/backends/' + encodeURIComponent(id) + '/runtime-policy', payload)
+      .then(function () { return refresh(); })
+      .catch(function (err) { btn.disabled = false; showPolicyError(err); });
+  }
+
+  function onRuntimeSave(ev) {
+    var btn = ev.currentTarget;
+    var id = btn.getAttribute('data-rp-save');
+    var row = btn.closest('.ap-row');
+    if (!row) return;
+    var modeEl = row.querySelector('[data-rp-mode]');
+    var limitEl = row.querySelector('[data-rp-limit]');
+    var guidanceEl = row.querySelector('[data-rp-guidance]');
+    var mode = modeEl ? modeEl.value : 'default';
+    var limitRaw = limitEl ? String(limitEl.value || '').trim() : '';
+    var guidance = guidanceEl ? guidanceEl.value : 'default';
+    var payload = { toolLoopGuard: null, clientGuidance: '' };
+    if (mode !== 'default' || limitRaw !== '') {
+      if (mode === 'default') {
+        showPolicyError(new Error('Выберите режим R776, если задан лимит'));
+        return;
+      }
+      var guard = { mode: mode };
+      if (limitRaw !== '') {
+        var n = Number(limitRaw);
+        if (!isFinite(n) || Math.floor(n) !== n || n < 1 || n > 50) {
+          showPolicyError(new Error('Лимит R776 должен быть целым числом 1..50'));
+          return;
+        }
+        guard.limit = n;
+      }
+      payload.toolLoopGuard = guard;
+    }
+    if (guidance !== 'default') payload.clientGuidance = guidance;
+    runtimePolicyRequest(id, payload, btn);
+  }
+
+  function onRuntimeReset(ev) {
+    var btn = ev.currentTarget;
+    var id = btn.getAttribute('data-rp-reset');
+    var row = btn.closest('.ap-row');
+    if (!row) return;
+    var assistant = row.getAttribute('data-assistant-policy') || 'off';
+    // Clear only R776/clientGuidance; preserve the strict assistant bit.
+    runtimePolicyRequest(id, { assistantPolicy: assistant }, btn);
   }
 
   function onToggle(ev) {

@@ -49,6 +49,10 @@ type chatPromptOptions struct {
 	// R1049: строгий режим помощника включён для этого бэкенда (заголовок от
 	// балансера). Политика компилируется под фактический opts.Tools.
 	StrictAssistant bool
+
+	// R1061: per-backend client tool guidance override (on|off), empty means
+	// use CPPWORKER_CLIENT_TOOL_GUIDANCE env default.
+	ClientGuidance string
 }
 
 // upsertSystemMessage — R66b: записывает итоговый system-промпт (с JSON/

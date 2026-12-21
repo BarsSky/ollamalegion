@@ -114,6 +114,8 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	promptOpts := openAIChatPromptOptionsR778(&req)
 	// R1049: строгий помощник (заголовок от балансера), только при tools[].
 	promptOpts.StrictAssistant = len(promptOpts.Tools) > 0 && strictAssistantRequestedR1049(r)
+	// R1061: per-backend client guidance override; empty falls back to env.
+	promptOpts.ClientGuidance = runtimeClientGuidanceForRequestR1061(r)
 	if override, source := openAIReasoningOverrideR778(&req); override != nil {
 		logger.Get().Debugw("openai reasoning override (R778)",
 			"model", actualModel, "enabled", *override, "source", source)

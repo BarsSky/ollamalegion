@@ -8,15 +8,21 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 const BackendAssistantPolicyFileNameR1049 = "assistant-policy.json"
 
 // BackendAssistantPolicyRecord — операторское решение для одного бэкенда.
+// R1061 extends the legacy assistant record with R776/client-guidance fields;
+// old files without them remain valid.
 type BackendAssistantPolicyRecord struct {
-	Mode      string `json:"mode"` // off | strict
-	UpdatedAt string `json:"updatedAt,omitempty"`
-	UpdatedBy string `json:"updatedBy,omitempty"`
+	Mode           string                     `json:"mode,omitempty"` // off | strict
+	ToolLoopGuard  *types.ToolLoopGuardPolicy `json:"toolLoopGuard,omitempty"`
+	ClientGuidance string                     `json:"clientGuidance,omitempty"` // on | off
+	UpdatedAt      string                     `json:"updatedAt,omitempty"`
+	UpdatedBy      string                     `json:"updatedBy,omitempty"`
 }
 
 func (s *Store) backendAssistantPolicyPathR1049() string {

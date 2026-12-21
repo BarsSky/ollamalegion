@@ -531,6 +531,8 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// R1049: право включать строгий режим даёт только настройка бэкенда;
 	// внешний заголовок не должен обходить её.
 	r.Header.Del("X-OllamaLegion-Assistant-Policy")
+	// R1061: внешний клиент не должен подделывать per-backend runtime policy.
+	r.Header.Del(types.RuntimePolicyHeader)
 	// R479 (2026-11-09): алиасы поверхностей (/ollama/api/*, /openai/v1/*)
 	// снимаем ДО определения типа и диспетчеризации. Раньше префикс /ollama
 	// понимал только LlamaCppRouter, и на кластере без cppworker эти пути

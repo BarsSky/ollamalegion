@@ -552,6 +552,11 @@ func (s *Server) backendHandler(w http.ResponseWriter, r *http.Request) {
 		s.backendAssistantPolicy(w, r, backendID)
 		return
 	}
+	// R1061: unified per-backend runtime policy.
+	if len(parts) > 1 && parts[1] == "runtime-policy" {
+		s.backendRuntimePolicy(w, r, backendID)
+		return
+	}
 
 	// Подпуть /role — R118 (2026-10-14): явное управление ролью бэкенда в
 	// раскладке слоёв: кто главный (мастер), кто донор (узел), кто самодостаточный.

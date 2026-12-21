@@ -1,3 +1,27 @@
+## [Unreleased — R1061: per-backend runtime policy из WebUI, 2026-12-21]
+
+**ЧТО СДЕЛАНО.**
+- `pkg/types/runtime_policy.go`: единый `RuntimePolicy` (assistantPolicy,
+  toolLoopGuard mode/limit, clientGuidance) + base64url-заголовок
+  `X-OllamaLegion-Runtime-Policy` и валидация перечислений.
+- `Backend`/`BackendMetrics` получили `runtimePolicy` и метаданные; старый
+  `assistantPolicy` остаётся совместимым зеркалом.
+- `runtime-overrides/assistant-policy.json`: формат расширен
+  обратносовместимо; старые записи `{mode}` читаются без миграции.
+- API `GET/PUT/POST/DELETE /api/v1/backends/{id}/runtime-policy`;
+  `/assistant-policy` работает как раньше и не теряет новые поля.
+- WebUI: карточка помощника дополнена R776 mode/limit, clientGuidance,
+  save/reset; ошибки показываются в карточке.
+- Балансер передаёт policy воркеру заголовком; клиентский заголовок
+  вырезается в `serveHTTP`. Worker применяет override к запросу:
+  R776 mode (on/shadow/off) + limit, R455–R457 clientGuidance; без override
+  действуют env-умолчания. R887/R898 не входят в этап 1.
+- R776 `shadow` только логирует/трассирует срабатывание, вызовы не блокирует.
+
+**ТЕСТЫ.** Новые тесты типов, balancer, API, worker и WebUI; полный прогон
+пакетов и docs gates — см. отметки в
+`docs/plans/2026-12-21-backend-runtime-policy.ru.md`.
+
 ## [Unreleased — R1060: финальный done-кадр не несёт content после text-дельт, 2026-12-21]
 
 **ПРИЧИНА.** Реальный Cline-прогон `1797826236443_f8biz`: ответ получен, затем

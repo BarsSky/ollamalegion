@@ -107,6 +107,13 @@ type Backend struct {
 	AssistantPolicyAt *time.Time `json:"assistantPolicyAt,omitempty"`
 	AssistantPolicyBy string     `json:"assistantPolicyBy,omitempty"`
 
+	// R1061: unified per-backend runtime policy (assistant + R776 tool-loop
+	// guard + client prompt guidance). Stored beside the backend and persisted
+	// by the API sidecar; AssistantPolicy above remains the compatibility mirror.
+	RuntimePolicy   *RuntimePolicy `json:"runtimePolicy,omitempty"`
+	RuntimePolicyAt *time.Time     `json:"runtimePolicyAt,omitempty"`
+	RuntimePolicyBy string         `json:"runtimePolicyBy,omitempty"`
+
 	// Тип бэкенда (ollama / llama_cpp)
 	Type BackendType `json:"type"`
 

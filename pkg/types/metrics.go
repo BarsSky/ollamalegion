@@ -59,6 +59,9 @@ type BackendMetrics struct {
 	// R1049: strict-assistant policy, recommendation and tool telemetry.
 	Assistant *AssistantInfo `json:"assistant,omitempty"`
 
+	// R1061: explicit runtime policy (assistant + R776 loop guard + client guidance).
+	RuntimePolicy *RuntimePolicyInfo `json:"runtimePolicy,omitempty"`
+
 	// GPU метрики
 	GPU GPUMetrics `json:"gpu"`
 

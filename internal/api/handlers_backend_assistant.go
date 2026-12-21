@@ -10,6 +10,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -76,17 +77,24 @@ func (s *Server) reapplyBackendAssistantPoliciesOnceR1049() int {
 		if !ok {
 			continue
 		}
-		mode := normalizedAssistantModeR1049(rec.Mode)
-		currentAt := ""
-		if b.AssistantPolicyAt != nil {
-			currentAt = b.AssistantPolicyAt.UTC().Format(time.RFC3339)
+		at, _ := time.Parse(time.RFC3339, rec.UpdatedAt)
+		policy := types.RuntimePolicy{
+			Version:         types.RuntimePolicyVersion,
+			AssistantPolicy: normalizedAssistantModeR1049(rec.Mode),
+			ToolLoopGuard:   rec.ToolLoopGuard,
+			ClientGuidance:  rec.ClientGuidance,
 		}
-		if normalizedAssistantModeR1049(b.AssistantPolicy) == mode &&
+		current := s.proxy.RuntimePolicySnapshotR1061(b.ID)
+		currentAt := ""
+		if current != nil {
+			currentAt = current.UpdatedAt
+		}
+		if current != nil &&
+			reflect.DeepEqual(current.Policy, policy) &&
 			(rec.UpdatedAt == "" || currentAt == rec.UpdatedAt) {
 			continue
 		}
-		at, _ := time.Parse(time.RFC3339, rec.UpdatedAt)
-		if s.proxy.SetBackendAssistantPolicyR1049(b.ID, mode, at, rec.UpdatedBy) {
+		if s.proxy.SetBackendRuntimePolicyR1061(b.ID, policy, at, rec.UpdatedBy) {
 			restored++
 		}
 	}
@@ -156,8 +164,17 @@ func (s *Server) backendAssistantPolicy(w http.ResponseWriter, r *http.Request, 
 			http.Error(w, `{"error":"failed to set policy"}`, http.StatusInternalServerError)
 			return
 		}
+		// Preserve R1061 guard/clientGuidance fields when the legacy assistant
+		// endpoint changes only the strict-mode bit.
+		s.backendAssistantPolicyMu.Lock()
+		prev := s.backendAssistantPolicyMap[backendID]
+		s.backendAssistantPolicyMu.Unlock()
 		rec := runtimeoverrides.BackendAssistantPolicyRecord{
-			Mode: mode, UpdatedAt: now.Format(time.RFC3339), UpdatedBy: "admin",
+			Mode:           mode,
+			ToolLoopGuard:  prev.ToolLoopGuard,
+			ClientGuidance: prev.ClientGuidance,
+			UpdatedAt:      now.Format(time.RFC3339),
+			UpdatedBy:      "admin",
 		}
 		s.backendAssistantPolicyMu.Lock()
 		if s.backendAssistantPolicyMap == nil {

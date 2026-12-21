@@ -41,7 +41,7 @@ func (p *Proxy) tryAcquireAnyBackendSlotDetailedGatedR480(
 	// «самый свободный» бэкенд и только потом обнаружила, что окно не то.
 	if id := p.selectBackend(model, bt, false); id != "" {
 		if gate(id) {
-			if p.tryAcquireSlot(id) {
+			if p.tryAcquireSlotForModel(id, model) {
 				return id, false
 			}
 			attempted[id] = true
@@ -61,7 +61,7 @@ func (p *Proxy) tryAcquireAnyBackendSlotDetailedGatedR480(
 			attempted[id] = true
 			continue
 		}
-		if p.tryAcquireSlot(id) {
+		if p.tryAcquireSlotForModel(id, model) {
 			return id, false
 		}
 		attempted[id] = true
@@ -194,7 +194,7 @@ func (p *Proxy) waitForInferenceBackendR480(
 	// Быстрый путь: слот свободен на подходящем (по R459) бэкенде.
 	id, noCandidate := p.tryAcquireAnyBackendSlotDetailedGatedR480(model, bt, gate)
 	if id != "" {
-		lease := p.newAdmissionLease(id, session, 0, 0)
+		lease := p.newAdmissionLease(id, model, session, 0, 0)
 		return id, lease.Release, 0, 0, nil
 	}
 	// R659: слот не взят ни на одной прогретой копии — до постановки в очередь
@@ -251,7 +251,7 @@ func (p *Proxy) waitForInferenceBackendR480(
 			if id := p.tryAcquireAnyBackendSlotGatedR480(model, bt, gate); id != "" {
 				waited = time.Since(enqueued)
 				aq.recordServed(waited)
-				lease := p.newAdmissionLease(id, session, waited, position)
+				lease := p.newAdmissionLease(id, model, session, waited, position)
 				if p.queueMgr != nil {
 					p.queueMgr.RecordUnified(model, id, enqueued)
 				}

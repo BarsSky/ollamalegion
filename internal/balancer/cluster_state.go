@@ -114,6 +114,7 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			// maxConcurrentRequests — уже статический, а вместимость = слотам).
 			EffectiveMaxConcurrentRequests: maxConcurrent,
 			RuntimeModelSlots:              backendConfig.RuntimeModelSlots,
+			RuntimeModelSlotsByModel:       cloneModelSlotsR1071(backendConfig.RuntimeModelSlotsByModel),
 			RequestTimeout:                 backendConfig.RequestTimeout,
 			RuntimeRequestTimeout:          runtimeTimeout,
 			EffectiveTimeout:               effectiveTimeout,
@@ -157,6 +158,7 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			// баннер «потенциал параллельности не раскрыт» не мог появиться).
 			savedEffectiveMaxConcurrent := metrics.EffectiveMaxConcurrentRequests
 			savedRuntimeModelSlots := metrics.RuntimeModelSlots
+			savedRuntimeModelSlotsByModel := metrics.RuntimeModelSlotsByModel
 			savedRuntimeMaxConcurrent := metrics.RuntimeMaxConcurrentRequests
 			savedCapacitySource := metrics.MaxConcurrentRequestsSource
 			savedCppWorkerPort := backendConfig.CppWorkerPort
@@ -171,6 +173,7 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			metrics.MaxConcurrentRequests = savedMaxConcurrent
 			metrics.EffectiveMaxConcurrentRequests = savedEffectiveMaxConcurrent
 			metrics.RuntimeModelSlots = savedRuntimeModelSlots
+			metrics.RuntimeModelSlotsByModel = savedRuntimeModelSlotsByModel
 			metrics.RuntimeMaxConcurrentRequests = savedRuntimeMaxConcurrent
 			metrics.MaxConcurrentRequestsSource = savedCapacitySource
 			metrics.CppWorkerPort = savedCppWorkerPort

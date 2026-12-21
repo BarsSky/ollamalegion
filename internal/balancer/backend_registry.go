@@ -1004,11 +1004,73 @@ func (p *Proxy) SetBackendModelSlots(backendID string, slots int) {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
-	if state.Backend.RuntimeModelSlots == slots {
+	if state.Backend.RuntimeModelSlots == slots && len(state.Backend.RuntimeModelSlotsByModel) == 0 {
 		return
 	}
 	state.Backend.RuntimeModelSlots = slots
+	// R1071: scalar setter is an explicit backend-wide fact; drop any stale
+	// per-model map so it cannot keep an old model's capacity alive.
+	state.Backend.RuntimeModelSlotsByModel = nil
 	p.scheduleSave()
+}
+
+// SetBackendModelSlotsByModel — R1071: сохранить слоты каждой загруженной
+// модели. RuntimeModelSlots остаётся суммой для совместимого UI/API и общего
+// admission-потолка; конкретная модель проверяется по своей записи.
+func (p *Proxy) SetBackendModelSlotsByModel(backendID string, slots map[string]int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	state, ok := p.backends[backendID]
+	if !ok {
+		return
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+
+	clean := make(map[string]int, len(slots))
+	sum := 0
+	for model, n := range slots {
+		if model == "" || n <= 0 {
+			continue
+		}
+		clean[model] = n
+		sum += n
+	}
+	if sum == 0 {
+		clean = nil
+	}
+	if state.Backend.RuntimeModelSlots == sum && slotsEqualR1071(state.Backend.RuntimeModelSlotsByModel, clean) {
+		return
+	}
+	state.Backend.RuntimeModelSlots = sum
+	state.Backend.RuntimeModelSlotsByModel = clean
+	p.scheduleSave()
+}
+
+func cloneModelSlotsR1071(src map[string]int) map[string]int {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]int, len(src))
+	for model, n := range src {
+		if model != "" && n > 0 {
+			out[model] = n
+		}
+	}
+	return out
+}
+
+func slotsEqualR1071(a, b map[string]int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for model, n := range a {
+		if b[model] != n {
+			return false
+		}
+	}
+	return true
 }
 
 // AttachAgentToBackend — привязка агента к уже существующему бэкенду.

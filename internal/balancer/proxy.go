@@ -1137,7 +1137,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if acquiredBackend != "" {
-			p.releaseSlot(acquiredBackend)
+			p.releaseSlotForModel(acquiredBackend, model)
 			acquiredBackend = ""
 		}
 	}
@@ -1153,7 +1153,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Атомарный захват слота с retry при неудаче
 	if targetBackend != "" && !readOnlyOrMgmt {
-		if p.tryAcquireSlot(targetBackend) {
+		if p.tryAcquireSlotForModel(targetBackend, model) {
 			acquiredBackend = targetBackend
 		}
 	}
@@ -1179,7 +1179,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			if altBackend == "" {
 				break
 			}
-			if p.tryAcquireSlot(altBackend) {
+			if p.tryAcquireSlotForModel(altBackend, model) {
 				acquiredBackend = altBackend
 				targetBackend = altBackend
 				if sessionID != "" && p.config.Balancing.SessionStickiness && !isEmbeddingsRequest(path) {
@@ -1440,7 +1440,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			if altBackend == "" {
 				break
 			}
-			if !p.tryAcquireSlot(altBackend) {
+			if !p.tryAcquireSlotForModel(altBackend, model) {
 				attemptedBackends[altBackend] = true
 				continue
 			}
@@ -1490,7 +1490,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 					"backend", acquiredBackend, "model", model, "error", err)
 				return
 			}
-			if p.tryAcquireSlot(newBackendID) {
+			if p.tryAcquireSlotForModel(newBackendID, model) {
 				acquiredBackend = newBackendID
 				err = p.proxyRequest(w, r, newBackendID)
 				if err == nil {
@@ -1573,7 +1573,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		if altBackend == "" {
 			break
 		}
-		if !p.tryAcquireSlot(altBackend) {
+		if !p.tryAcquireSlotForModel(altBackend, model) {
 			attemptedBackends[altBackend] = true
 			continue
 		}

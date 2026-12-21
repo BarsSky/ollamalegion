@@ -66,7 +66,7 @@ func (p *Proxy) tryAcquireAnyBackendSlotDetailed(model string, bt types.BackendT
 	}
 	attempted := make(map[string]bool, 4)
 	if id := p.selectBackend(model, bt, false); id != "" {
-		if p.tryAcquireSlot(id) {
+		if p.tryAcquireSlotForModel(id, model) {
 			return id, false
 		}
 		attempted[id] = true
@@ -80,7 +80,7 @@ func (p *Proxy) tryAcquireAnyBackendSlotDetailed(model string, bt types.BackendT
 		if id == "" {
 			return "", noCandidate
 		}
-		if p.tryAcquireSlot(id) {
+		if p.tryAcquireSlotForModel(id, model) {
 			return id, false
 		}
 		attempted[id] = true
@@ -119,7 +119,7 @@ func (p *Proxy) waitForInferenceBackend(
 	// Быстрый путь: слот свободен — очередь не нужна.
 	id, noCandidate := p.tryAcquireAnyBackendSlotDetailed(model, bt)
 	if id != "" {
-		lease := p.newAdmissionLease(id, session, 0, 0)
+		lease := p.newAdmissionLease(id, model, session, 0, 0)
 		return id, lease.Release, 0, 0, nil
 	}
 
@@ -184,7 +184,7 @@ func (p *Proxy) waitForInferenceBackend(
 			if id := p.tryAcquireAnyBackendSlot(model, bt); id != "" {
 				waited = time.Since(enqueued)
 				aq.recordServed(waited)
-				lease := p.newAdmissionLease(id, session, waited, position)
+				lease := p.newAdmissionLease(id, model, session, waited, position)
 				if p.queueMgr != nil {
 					p.queueMgr.RecordUnified(model, id, enqueued)
 				}

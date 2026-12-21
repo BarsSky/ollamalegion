@@ -115,11 +115,11 @@ func (p *Proxy) proxyOpenAINativeToOllama(w http.ResponseWriter, r *http.Request
 	}
 	for _, st := range candidates {
 		backendID := st.Backend.ID
-		if !p.tryAcquireSlot(backendID) {
+		if !p.tryAcquireSlotForModel(backendID, model) {
 			continue
 		}
 		served := p.forwardOpenAIToOllamaR479(w, r, st, bodyBuf)
-		p.releaseSlot(backendID)
+		p.releaseSlotForModel(backendID, model)
 		if served {
 			return true
 		}

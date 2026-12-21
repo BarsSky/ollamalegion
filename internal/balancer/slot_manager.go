@@ -11,12 +11,17 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
-// tryAcquireSlot — атомарная проверка и захват слота на бэкенде.
-// Возвращает true если слот успешно захвачен (ActiveReqs < MaxConcurrentReqs).
-// Если все слоты заняты, проверяет наличие зомби-сессий на бэкенде
-// и принудительно освобождает один слот (preemption).
-// Вызывающий код обязан вызвать releaseSlot после завершения запроса.
+// tryAcquireSlot — R1071 compatibility wrapper for callers without a model
+// (management/tests). Production inference paths use tryAcquireSlotForModel.
 func (p *Proxy) tryAcquireSlot(backendID string) bool {
+	return p.tryAcquireSlotForModel(backendID, "")
+}
+
+// tryAcquireSlotForModel — атомарная проверка и захват слота модели на
+// бэкенде. R1071: capacity проверяется и по модели (если воркер сообщил её
+// слоты), и по общему потолку бэкенда; ActiveReqsByModel ведётся отдельно.
+// Вызывающий обязан вызвать releaseSlotForModel с тем же backend/model.
+func (p *Proxy) tryAcquireSlotForModel(backendID, model string) bool {
 	p.mu.RLock()
 	state, ok := p.backends[backendID]
 	p.mu.RUnlock()
@@ -29,6 +34,15 @@ func (p *Proxy) tryAcquireSlot(backendID string) bool {
 
 	if state.Backend.Status != types.StatusHealthy {
 		return false
+	}
+
+	if model != "" {
+		if capacity, ok := state.Backend.ModelSlotCapacity(model); ok &&
+			state.ActiveReqsByModel[model] >= capacity {
+			if !p.preemptZombieSlotLocked(state, backendID, model) {
+				return false
+			}
+		}
 	}
 
 	maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
@@ -51,37 +65,63 @@ func (p *Proxy) tryAcquireSlot(backendID string) bool {
 		// 60 с живой запрос помечался зомби, его сессия удалялась, а ActiveReqs
 		// уменьшался — слот «освобождался» дважды: живой запрос продолжал занимать
 		// движок, а admission пускал на узел лишний запрос.
-		zombies := p.sessionMgr.DetectZombieSessions(p.getZombieSessionThreshold())
-		for _, zombie := range zombies {
-			if zombie.BackendID == backendID {
-				logger.Get().Warnw("preempting zombie session slot for new request",
-					"backend", backendID,
-					"zombie_session_id", zombie.ID,
-					"zombie_last_request", zombie.LastRequestAt,
-				)
-				// Удаляем зомби-сессию и её слот будет переиспользован
-				p.sessionMgr.ForceRemove(zombie.ID)
-				// Уменьшаем ActiveReqs чтобы освободить место
-				if state.ActiveReqs > 0 {
-					state.ActiveReqs--
-				}
-				// Захватываем слот для нового запроса
-				state.ActiveReqs++
-				state.LastUsed = time.Now()
-				return true
-			}
+		if !p.preemptZombieSlotLocked(state, backendID, "") {
+			// Нет зомби для preemption — действительно нет свободных слотов.
+			return false
 		}
-		// Нет зомби для preemption — действительно нет свободных слотов
-		return false
 	}
 
 	state.ActiveReqs++
+	if model != "" {
+		if state.ActiveReqsByModel == nil {
+			state.ActiveReqsByModel = make(map[string]int)
+		}
+		state.ActiveReqsByModel[model]++
+	}
 	state.LastUsed = time.Now()
 	return true
 }
 
-// releaseSlot — освобождение слота на бэкенде.
+// preemptZombieSlotLocked освобождает слот зомби-сессии под state.mu.
+// model == "" — подходит любой зомби бэкенда; иначе только зомби этой модели.
+func (p *Proxy) preemptZombieSlotLocked(state *BackendState, backendID, model string) bool {
+	if p.sessionMgr == nil {
+		return false
+	}
+	zombies := p.sessionMgr.DetectZombieSessions(p.getZombieSessionThreshold())
+	for _, zombie := range zombies {
+		if zombie.BackendID != backendID {
+			continue
+		}
+		if model != "" && zombie.Model != model {
+			continue
+		}
+		logger.Get().Warnw("preempting zombie session slot for new request",
+			"backend", backendID,
+			"model", model,
+			"zombie_session_id", zombie.ID,
+			"zombie_model", zombie.Model,
+			"zombie_last_request", zombie.LastRequestAt,
+		)
+		p.sessionMgr.ForceRemove(zombie.ID)
+		if state.ActiveReqs > 0 {
+			state.ActiveReqs--
+		}
+		if zombie.Model != "" && state.ActiveReqsByModel[zombie.Model] > 0 {
+			state.ActiveReqsByModel[zombie.Model]--
+		}
+		return true
+	}
+	return false
+}
+
+// releaseSlot — R1071 compatibility wrapper for model-less callers.
 func (p *Proxy) releaseSlot(backendID string) {
+	p.releaseSlotForModel(backendID, "")
+}
+
+// releaseSlotForModel — освобождение слота конкретной модели.
+func (p *Proxy) releaseSlotForModel(backendID, model string) {
 	p.mu.RLock()
 	state, ok := p.backends[backendID]
 	p.mu.RUnlock()
@@ -92,6 +132,12 @@ func (p *Proxy) releaseSlot(backendID string) {
 	state.mu.Lock()
 	if state.ActiveReqs > 0 {
 		state.ActiveReqs--
+	}
+	if model != "" && state.ActiveReqsByModel[model] > 0 {
+		state.ActiveReqsByModel[model]--
+		if state.ActiveReqsByModel[model] == 0 {
+			delete(state.ActiveReqsByModel, model)
+		}
 	}
 	state.mu.Unlock()
 
@@ -359,7 +405,7 @@ func (p *Proxy) hardResourceBlockByIDR696(backendID string) (code, detail string
 	}
 	if percent, threshold, critical := ramCriticalR696(metrics, limits.Memory.MaxUsagePercent); critical {
 		return rejectRAMCriticalR460, fmt.Sprintf(
-			"RAM занята %.0f%% > порога %.0f%%", percent, threshold),
+				"RAM занята %.0f%% > порога %.0f%%", percent, threshold),
 			&gateNumbersR700{Percent: percent, Threshold: threshold}
 	}
 	return "", "", nil

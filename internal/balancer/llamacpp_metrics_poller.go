@@ -828,7 +828,7 @@ func (p *llamaCppMetricsPoller) adoptCapacityFromLoadedModels(backendID string, 
 		return
 	}
 
-	slots := 0
+	slotsByModel := make(map[string]int)
 	for _, m := range models {
 		if m.State != "loaded" {
 			continue
@@ -837,9 +837,14 @@ func (p *llamaCppMetricsPoller) adoptCapacityFromLoadedModels(backendID string, 
 		if n <= 0 {
 			n = m.Parallel
 		}
-		if n > slots {
-			slots = n
+		if n <= 0 || m.Name == "" {
+			continue
 		}
+		slotsByModel[m.Name] = n
+	}
+	slots := 0
+	for _, n := range slotsByModel {
+		slots += n
 	}
 	if slots <= 0 {
 		// Слотов нет: либо старая сборка cppworker (не отдаёт max_slots/parallel),
@@ -852,9 +857,9 @@ func (p *llamaCppMetricsPoller) adoptCapacityFromLoadedModels(backendID string, 
 		// слотов сейчас» обязано следовать за ней; вместо истории резолвер отдаёт
 		// консервативную 1 (types.ResolveCapacity).
 		state := p.proxy.GetBackend(backendID)
-		if state != nil && state.RuntimeModelSlots != 0 {
+		if state != nil && (state.RuntimeModelSlots != 0 || len(state.RuntimeModelSlotsByModel) != 0) {
 			old := state.RuntimeModelSlots
-			p.proxy.SetBackendModelSlots(backendID, 0)
+			p.proxy.SetBackendModelSlotsByModel(backendID, nil)
 			if logger.Get() != nil {
 				logger.Get().Infow(i18n.T("balancer.llamacpp_metrics_poller.slots_missing_capacity_reset_info"),
 					"backend", backendID, "old_model_slots", old,
@@ -875,14 +880,15 @@ func (p *llamaCppMetricsPoller) adoptCapacityFromLoadedModels(backendID string, 
 	if state == nil {
 		return
 	}
-	if state.RuntimeModelSlots == slots {
+	if state.RuntimeModelSlots == slots && slotsEqualR1071(state.RuntimeModelSlotsByModel, slotsByModel) {
 		return
 	}
 
 	old := state.RuntimeModelSlots
-	p.proxy.SetBackendModelSlots(backendID, slots)
+	p.proxy.SetBackendModelSlotsByModel(backendID, slotsByModel)
 	logger.Get().Infow(i18n.T("balancer.llamacpp_metrics_poller.capacity_adopted_info"),
 		"backend", backendID, "old_model_slots", old, "new_model_slots", slots,
+		"models", len(slotsByModel),
 		"note", i18n.T("balancer.llamacpp_metrics_poller.capacity_from_slots_note"))
 }
 

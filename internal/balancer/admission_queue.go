@@ -563,6 +563,7 @@ func (aq *admissionQueue) recordTimeout() {
 type admissionLease struct {
 	release   func()
 	BackendID string
+	Model     string
 	Session   string
 	Waited    time.Duration
 	Position  int
@@ -614,11 +615,15 @@ func (p *Proxy) setAdmissionWait(wait time.Duration) {
 // клиента ДО того, как заголовки будут отправлены.
 // Возвращает (nil, errAdmissionDisabled), если слот занят.
 func (p *Proxy) acquireInferenceSlotNow(backendID, session string) (*admissionLease, error) {
+	return p.acquireInferenceSlotNowForModel(backendID, "", session)
+}
+
+func (p *Proxy) acquireInferenceSlotNowForModel(backendID, model, session string) (*admissionLease, error) {
 	if p == nil || backendID == "" {
 		return nil, errAdmissionDisabled
 	}
-	if p.tryAcquireSlot(backendID) {
-		return p.newAdmissionLease(backendID, session, 0, 0), nil
+	if p.tryAcquireSlotForModel(backendID, model) {
+		return p.newAdmissionLease(backendID, model, session, 0, 0), nil
 	}
 	return nil, errAdmissionDisabled
 }
@@ -634,14 +639,20 @@ func (p *Proxy) acquireInferenceSlotNow(backendID, session string) (*admissionLe
 func (p *Proxy) acquireInferenceSlot(
 	ctx context.Context, backendID, session, identity string,
 ) (*admissionLease, int, error) {
+	return p.acquireInferenceSlotForModel(ctx, backendID, "", session, identity)
+}
+
+func (p *Proxy) acquireInferenceSlotForModel(
+	ctx context.Context, backendID, model, session, identity string,
+) (*admissionLease, int, error) {
 	if p == nil || backendID == "" {
 		return nil, 0, errAdmissionDisabled
 	}
 	// R117: бюджет ожидания — max(admission, auto-load), см. admissionWaitBudget.
 	wait := p.admissionWaitBudget()
 
-	if p.tryAcquireSlot(backendID) {
-		return p.newAdmissionLease(backendID, session, 0, 0), 0, nil
+	if p.tryAcquireSlotForModel(backendID, model) {
+		return p.newAdmissionLease(backendID, model, session, 0, 0), 0, nil
 	}
 	if wait <= 0 || p.admission == nil {
 		return nil, 0, errAdmissionDisabled
@@ -676,13 +687,13 @@ func (p *Proxy) acquireInferenceSlot(
 		// Канал берём ДО попытки захвата: иначе пробуждение между попыткой и
 		// select потерялось бы и запрос ждал лишний poll-интервал.
 		notify := aq.waitChannel()
-		if aq.canProceed(backendID, w) && p.tryAcquireSlot(backendID) {
+		if aq.canProceed(backendID, w) && p.tryAcquireSlotForModel(backendID, model) {
 			waited := time.Since(w.enqueued)
 			aq.recordServed(waited)
 			logger.Get().Infow("admission: slot acquired after waiting",
-				"backend", backendID, "session", session,
+				"backend", backendID, "model", model, "session", session,
 				"waited_ms", waited.Milliseconds(), "position", position)
-			return p.newAdmissionLease(backendID, session, waited, position), position, nil
+			return p.newAdmissionLease(backendID, model, session, waited, position), position, nil
 		}
 
 		remaining := time.Until(deadline)
@@ -718,13 +729,14 @@ func (p *Proxy) acquireInferenceSlot(
 
 // newAdmissionLease — lease вокруг tryAcquireSlot/releaseSlot с учётом
 // per-session inflight (нужен для справедливости очереди).
-func (p *Proxy) newAdmissionLease(backendID, session string, waited time.Duration, position int) *admissionLease {
+func (p *Proxy) newAdmissionLease(backendID, model, session string, waited time.Duration, position int) *admissionLease {
 	aq := p.admission
 	aq.markInflight(session, 1)
 	aq.markServed(session)
 	var once sync.Once
 	return &admissionLease{
 		BackendID: backendID,
+		Model:     model,
 		Session:   session,
 		Waited:    waited,
 		Position:  position,
@@ -733,7 +745,7 @@ func (p *Proxy) newAdmissionLease(backendID, session string, waited time.Duratio
 				// inflight уменьшаем ДО broadcast (внутри releaseSlot), иначе
 				// ожидающие той же сессии увидят её «занятой» ещё один круг.
 				aq.markInflight(session, -1)
-				p.releaseSlot(backendID)
+				p.releaseSlotForModel(backendID, model)
 			})
 		},
 	}
@@ -829,7 +841,7 @@ func (lr *LlamaCppRouter) acquireInferenceAdmission(
 	lr.proxy.noteAdmissionProtocol(session, RequestProtocol(r.URL.Path))
 
 	// Быстрый путь: слот свободен — очередь не нужна.
-	if lease, err := lr.proxy.acquireInferenceSlotNow(backendID, session); err == nil {
+	if lease, err := lr.proxy.acquireInferenceSlotNowForModel(backendID, model, session); err == nil {
 		return lease.Release, true
 	}
 
@@ -846,7 +858,7 @@ func (lr *LlamaCppRouter) acquireInferenceAdmission(
 	// того, как запрос получит или не получит слот, и снимаем её при выходе.
 	pendingRow := lr.proxy.noteAdmissionPendingR329(model, backendID)
 	defer lr.proxy.clearAdmissionPendingR329(pendingRow)
-	lease, position, err := lr.proxy.acquireInferenceSlot(r.Context(), backendID, session, cancelIdentityR487(r.Header, ""))
+	lease, position, err := lr.proxy.acquireInferenceSlotForModel(r.Context(), backendID, model, session, cancelIdentityR487(r.Header, ""))
 	switch {
 	case err == nil:
 		if lease.Waited > 0 {

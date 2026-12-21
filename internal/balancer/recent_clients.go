@@ -151,7 +151,7 @@ func (p *Proxy) cleanupZombieSessions() {
 
 		// Освобождаем бэкенд
 		if zombie.BackendID != "" {
-			p.releaseSlot(zombie.BackendID)
+			p.releaseSlotForModel(zombie.BackendID, zombie.Model)
 		}
 
 		// Удаляем сессию

@@ -97,10 +97,9 @@ func TestR83_Poller_OperatorCannotExceedSlots(t *testing.T) {
 	}
 }
 
-// TestR83_Poller_TakesMaxAcrossModels — при нескольких загруженных моделях
-// вместимость = максимум слотов.
-func TestR83_Poller_TakesMaxAcrossModels(t *testing.T) {
-	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "true")
+// TestR83_Poller_TakesSumAcrossModels — R1071: общий потолок бэкенда —
+// сумма слотов загруженных моделей, а каждая модель хранит свой факт.
+func TestR83_Poller_TakesSumAcrossModels(t *testing.T) {
 	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "true")
 	p := capacityHarness(t, 1, 0)
 	poller := &llamaCppMetricsPoller{proxy: p}
@@ -110,8 +109,15 @@ func TestR83_Poller_TakesMaxAcrossModels(t *testing.T) {
 		{Name: "big", State: "loaded", MaxSlots: 4},
 	})
 
-	if got := p.backends["bk"].Backend.EffectiveMaxConcurrentRequests(); got != 4 {
-		t.Errorf("EffectiveMaxConcurrentRequests() = %d, want 4 (максимум по моделям)", got)
+	b := p.backends["bk"].Backend
+	if got := b.EffectiveMaxConcurrentRequests(); got != 5 {
+		t.Errorf("EffectiveMaxConcurrentRequests() = %d, want 5 (сумма слотов моделей)", got)
+	}
+	if got := b.RuntimeModelSlotsByModel["small"]; got != 1 {
+		t.Errorf("small slots = %d, want 1", got)
+	}
+	if got := b.RuntimeModelSlotsByModel["big"]; got != 4 {
+		t.Errorf("big slots = %d, want 4", got)
 	}
 }
 

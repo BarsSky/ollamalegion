@@ -121,12 +121,13 @@ type BackendMetrics struct {
 	// RuntimeModelSlots — фактическое число параллельных сессий, с которым
 	// загружена модель (cppworker max_slots, см. Backend.RuntimeModelSlots).
 	// 0 = неизвестно (старая сборка cppworker).
-	RuntimeModelSlots  int      `json:"runtimeModelSlots,omitempty"`
-	Models             []string `json:"models"`             // Names of running models
-	VRAMUsagePercent   float64  `json:"vramUsagePercent"`   // GPU memory usage %
-	VRAMTotalGB        float64  `json:"vramTotalGB"`        // Total VRAM in GB
-	VRAMUsedGB         float64  `json:"vramUsedGB"`         // Used VRAM in GB
-	MemoryUsagePercent float64  `json:"memoryUsagePercent"` // RAM usage %
+	RuntimeModelSlots        int            `json:"runtimeModelSlots,omitempty"`
+	RuntimeModelSlotsByModel map[string]int `json:"runtimeModelSlotsByModel,omitempty"`
+	Models                   []string       `json:"models"`             // Names of running models
+	VRAMUsagePercent         float64        `json:"vramUsagePercent"`   // GPU memory usage %
+	VRAMTotalGB              float64        `json:"vramTotalGB"`        // Total VRAM in GB
+	VRAMUsedGB               float64        `json:"vramUsedGB"`         // Used VRAM in GB
+	MemoryUsagePercent       float64        `json:"memoryUsagePercent"` // RAM usage %
 	// Таймауты запросов (заполняются в GetClusterState)
 	RequestTimeout        int      `json:"requestTimeout"`        // Per-backend статический таймаут
 	RuntimeRequestTimeout int      `json:"runtimeRequestTimeout"` // Runtime-значение (адаптивное)

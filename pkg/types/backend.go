@@ -157,6 +157,11 @@ type Backend struct {
 	// 0 = неизвестно (старая сборка cppworker) → прежнее поведение.
 	RuntimeModelSlots int `json:"runtimeModelSlots,omitempty"`
 
+	// RuntimeModelSlotsByModel — R1071: фактические слоты КАЖДОЙ загруженной
+	// модели. RuntimeModelSlots остаётся суммой для совместимости UI/API;
+	// допуск конкретного запроса проверяется по его модели.
+	RuntimeModelSlotsByModel map[string]int `json:"runtimeModelSlotsByModel,omitempty"`
+
 	// NodeClaimedCapacity — R121 (2026-10-15): сколько параллельных запросов
 	// заявил САМ УЗЕЛ при регистрации (cppworker через агент: `maxConcurrentRequests`
 	// в payload регистрации, см. internal/agent/collector_register.go).
@@ -723,6 +728,22 @@ func (b *Backend) resolveCapacityLegacy() (int, string) {
 func (b *Backend) EffectiveMaxConcurrentRequests() int {
 	eff, _ := b.ResolveCapacity()
 	return eff
+}
+
+// ModelSlotCapacity — R1071: фактическая capacity конкретной загруженной
+// модели. Второе значение false означает «для этой модели факт неизвестен»;
+// вызывающий тогда опирается только на общий предел бэкенда. Операторский
+// RuntimeMaxConcurrentRequests сюда не подмешивается: по D-PM-1 это отдельный
+// backend-wide верхний троттлинг, а не capacity модели.
+func (b *Backend) ModelSlotCapacity(model string) (int, bool) {
+	if b == nil || model == "" || !CapacityFromModelSlotsEnabled() {
+		return 0, false
+	}
+	n := b.RuntimeModelSlotsByModel[model]
+	if n <= 0 {
+		return 0, false
+	}
+	return n, true
 }
 
 // CapacityFromModelSlotsEnabled — включён ли учёт фактических слотов модели.

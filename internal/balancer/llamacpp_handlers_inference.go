@@ -67,6 +67,11 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	} else if normalized := normalizeOpenAIBody(bodyBuf); len(normalized) > 0 {
 		bodyBuf = normalized
 	}
+	// R1092: per-model sampling recommendations fill only missing fields.
+	if nb, changed := lr.proxy.applyRecommendedSamplingR1092(model, r.URL.Path, bodyBuf); changed {
+		bodyBuf = nb
+		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
+	}
 
 	// R186 (2026-10-20): схемы инструментов — в контекст запроса, чтобы привести
 	// аргументы вызовов к объявленным типам на ЛЮБОМ пути отдачи SSE.
@@ -504,6 +509,11 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 		return
 	}
 	model, _ := req["model"].(string)
+	// R1092: per-model sampling recommendations for legacy completions too.
+	if nb, changed := lr.proxy.applyRecommendedSamplingR1092(model, r.URL.Path, bodyBuf); changed {
+		bodyBuf = nb
+		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
+	}
 
 	// R81: сначала группа репликации (строгий обход копий), затем — как раньше.
 	backendID := lr.selectForInferenceR403(model, ExtractNumCtxFromBody(bodyBuf))
@@ -915,6 +925,11 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 	if normalized := normalizeOpenAIBody(bodyBuf); len(normalized) > 0 {
 		bodyBuf = normalized
 	}
+	// R1092: fill missing/zero native sampling parameters from the model profile.
+	if nb, changed := lr.proxy.applyRecommendedSamplingR1092(model, r.URL.Path, bodyBuf); changed {
+		bodyBuf = nb
+		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
+	}
 
 	// R86 (2026-10-06): инструмент генерации изображений на OLLAMA-поверхности.
 	//
@@ -1157,6 +1172,11 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 
 	if normalized := normalizeOpenAIBody(bodyBuf); len(normalized) > 0 {
 		bodyBuf = normalized
+	}
+	// R1092: per-model sampling recommendations for /api/generate.
+	if nb, changed := lr.proxy.applyRecommendedSamplingR1092(model, r.URL.Path, bodyBuf); changed {
+		bodyBuf = nb
+		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
 	}
 
 	// R81: сначала группа репликации (строгий обход копий), затем — как раньше.

@@ -56,6 +56,7 @@
 | **Правила оператора** | [RU](architecture/operator-rules.ru.md) | [EN](architecture/operator-rules.md) | Реестр OR-1...OR-12 с тестами-сторожами. |
 | **Карта поведения балансера** | [RU](architecture/balancer-behavior-map.ru.md) | [EN](architecture/balancer-behavior-map.md) | Вход, предохранители, выбор, история, RPC. |
 | **Параметры модели и владение** | [RU](architecture/model-policy.ru.md) | [EN](architecture/model-policy.md) | Источники автозагрузки, окно на слот, владелец-чат, reasoning, ёмкость, диагностика. |
+| **Рекомендации сэмплинга модели** | [RU](architecture/model-sampling-recommendations.ru.md) | [EN](architecture/model-sampling-recommendations.md) | R1092: per-model рекомендации сэмплинга, приоритет, R249 fallback, reload-политика. |
 | **Кэш префикса** | [RU](architecture/prefix-cache.ru.md) | [EN](architecture/prefix-cache.md) | Переиспользование KV и гибридная память. |
 | **Окно контекста: числа** | [RU](architecture/context-numbers.ru.md) | [EN](architecture/context-numbers.md) | Слот, суммарное окно, потолки, рост. |
 | **Переключатели (флаги)** | [RU](architecture/feature-switches.ru.md) | [EN](architecture/feature-switches.md) | Реестр флагов, включая R862-R864. |

@@ -45,9 +45,17 @@ func (p *Proxy) profilesSnapshotR423() map[string]types.LlamaCppModelProfile {
 	}
 	out := make(map[string]types.LlamaCppModelProfile, len(p.config.LlamaCppModelProfiles))
 	for name, profile := range p.config.LlamaCppModelProfiles {
-		out[name] = profile
+		out[name] = cloneModelProfileR1092(profile)
 	}
 	return out
+}
+
+// cloneModelProfileR1092 copies pointer fields that are exposed through the
+// profile API. RecommendedSampling is a pointer to a struct, so a shallow map
+// copy would share it with the config; readers must not be able to mutate it.
+func cloneModelProfileR1092(profile types.LlamaCppModelProfile) types.LlamaCppModelProfile {
+	profile.RecommendedSampling = profile.RecommendedSampling.Clone()
+	return profile
 }
 
 // ModelProfilesSnapshot — публичный снимок для API (список профилей, AutoTune
@@ -68,7 +76,7 @@ func (p *Proxy) ReplaceModelProfiles(profiles map[string]types.LlamaCppModelProf
 	if len(profiles) > 0 {
 		copyMap = make(map[string]types.LlamaCppModelProfile, len(profiles))
 		for name, profile := range profiles {
-			copyMap[name] = profile
+			copyMap[name] = cloneModelProfileR1092(profile)
 		}
 	}
 	p.profilesMu.Lock()

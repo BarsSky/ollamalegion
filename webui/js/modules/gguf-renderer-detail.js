@@ -177,6 +177,16 @@
             e.preventDefault();
             return;
         }
+        // R1092: save only sampling recommendations; no reload/apply.
+        var samplingSave = e.target.closest('[data-model-sampling-save]');
+        if (samplingSave) {
+            var samplingModel = samplingSave.getAttribute('data-model-sampling-save');
+            if (samplingModel && typeof M.saveSamplingRecommendationsR1092 === 'function') {
+                M.saveSamplingRecommendationsR1092(samplingModel);
+            }
+            e.preventDefault();
+            return;
+        }
         // R940: «Снять» advanced-параметр из профиля модели.
         var advClear = e.target.closest('[data-adv-profile-clear]');
         if (advClear) {

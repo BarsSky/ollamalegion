@@ -8,10 +8,12 @@
 // исполняет повторный вызов, получает его опять и уходит в таймауты — снаружи
 // «бесконечные запросы, а модель продолжает работать».
 //
-// ПОЛИТИКА. Если в истории есть результат инструмента для последнего вызова
-// ассистента, ход обязан быть детерминированным: greedy (temperature=0, top_p=1).
-// Это не отнимает у клиента управление: если он ЯВНО прислал temperature, его
-// значение сохраняется.
+// ПОЛИТИКА (R1092). Если в истории есть результат инструмента для последнего
+// вызова ассистента и НЕ задан эффективный сэмплинг, ход остаётся
+// детерминированным fallback'ом R249: greedy (temperature=0, top_p=1, top_k=1).
+// Если клиент явно прислал sampling (включая явный 0), либо балансер подставил
+// рекомендацию модели, R249 не вмешивается. Явный R249-лог обязателен: по нему
+// видно, что сэмплинг не дошёл/не задан и предохранитель сработал.
 package main
 
 import (
@@ -59,25 +61,45 @@ func hasToolResultForLastCall(msgs []chatMessage) bool {
 	return sawToolAfterLastCall
 }
 
-// applyToolFollowupDeterminism — включает greedy для хода с результатом
-// инструмента, если клиент не задал температуру явно. Возвращает true, если
-// политика применена (для лога/тестов).
-func applyToolFollowupDeterminism(msgs []chatMessage, params *bridge.GenerationParams, clientSetTemperature bool) bool {
+// applyToolFollowupDeterminism — R249 fallback для хода с результатом
+// инструмента. Возвращает true, если greedy применён (для лога/тестов).
+//
+// R1092: fallback включается только когда НЕТ эффективного сэмплинга. Явный
+// sampling клиента (включая 0) или рекомендация модели из профиля (её
+// инъектирует балансер) имеют приоритет. R249 раньше перетирал даже явный
+// temperature; с Qwen3.8 greedy сам является известным источником repetition-loop,
+// поэтому оставлять его поверх эффективного сэмплинга нельзя. Условия «есть
+// результат инструмента» и отсутствие sampling сохраняют прежнюю защиту от
+// пустого content при finish=stop.
+func applyToolFollowupDeterminism(msgs []chatMessage, params *bridge.GenerationParams, explicitSampling bool) bool {
 	if params == nil {
 		return false
 	}
 	if !hasToolResultForLastCall(msgs) {
 		return false
 	}
-	// R249 (2026-10-28): явная температура клиента на этом ходе НЕ спасает от
-	// дефекта — измерено на Qwen3.8 (10 прогонов, temp=0.7): 1 прогон вернул
-	// пустой content при finish=stop (всё ушло в reasoning) — клиент такой ответ
-	// считает неудачным и повторяет запрос, то есть цикл возвращается. Поэтому
-	// детерминизм на ходе с результатом инструмента приоритетнее «творчества»:
-	// greedy применяется всегда, а факт фиксируется в логе вызывающим кодом.
-	_ = clientSetTemperature
+	if explicitSampling {
+		return false
+	}
 	params.Temperature = 0
 	params.TopP = 1
 	params.TopK = 1
 	return true
+}
+
+// nativeChatHasExplicitSamplingR1092 — есть ли на /api/chat эффективный
+// клиентский/рекомендованный sampling. options.*=0 трактуется как «не задано»
+// (Cline шлёт нули); top-level temperature — указатель, поэтому явный 0
+// считается заданным.
+func nativeChatHasExplicitSamplingR1092(req chatRequest) bool {
+	return req.Temperature != nil ||
+		req.Options.Temperature != 0 ||
+		req.Options.TopP != 0 ||
+		req.Options.TopK != 0
+}
+
+// openAIChatHasExplicitSamplingR1092 — то же для OpenAI-поверхности: все поля
+// указатели, поэтому присутствие (включая 0) означает явное решение клиента.
+func openAIChatHasExplicitSamplingR1092(req openAIChatCompletionRequest) bool {
+	return req.Temperature != nil || req.TopP != nil || req.TopK != nil
 }

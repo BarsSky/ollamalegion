@@ -304,6 +304,33 @@
         '</div>';
     }
 
+    // R1092: compact sampling-recommendation line for model cards. The values
+    // are operator/model-card defaults from profile.recommendedSampling; they do
+    // not trigger a reload and are shown even when empty ("не заданы").
+    function samplingRecommendationsLineR1092(name, path) {
+        var profile = profileEntryFor(name, path);
+        var rec = profile && profile.recommendedSampling;
+        var parts = [];
+        if (rec && rec.temperature !== undefined && rec.temperature !== null) {
+            parts.push('temperature=' + String(rec.temperature));
+        }
+        if (rec && rec.topP !== undefined && rec.topP !== null) {
+            parts.push('top_p=' + String(rec.topP));
+        }
+        if (rec && rec.topK !== undefined && rec.topK !== null) {
+            parts.push('top_k=' + String(rec.topK));
+        }
+        var text = parts.length
+            ? tx('gguf.sampling_recs_values', 'рекомендации сэмплинга: ') + parts.join(' · ')
+            : tx('gguf.sampling_recs_none', 'рекомендации сэмплинга: не заданы');
+        var title = tx('gguf.sampling_recs_title',
+            'Применяются к запросам, где клиент не задал параметр явно. Сохранение рекомендаций не перезагружает модель.');
+        return '<span class="gguf-sampling-recs" data-sampling-recs-for="' +
+            Utils.escapeHtml(String(name || '')) + '" data-sampling-recs-path="' +
+            Utils.escapeHtml(String(path || '')) + '" title="' + Utils.escapeHtml(title) + '">' +
+            Utils.escapeHtml(text) + '</span>';
+    }
+
     // renderLocalModelCardParts — R909 follow-up: карточка диска разложена на
     // части. Legacy renderModelsPane собирает из них прежнюю разметку, а
     // modern detail shell получает info/actions/summary/editor отдельно и держит
@@ -336,6 +363,7 @@
                 // карточке «Модели на диске». Оператор видит потолок
                 // окна, архитектуру, reasoning и KV-слои ДО загрузки.
                 renderModelCapsLine(m) +
+                samplingRecommendationsLineR1092(name, m && m.path) +
                 renderSplitSetLine(m) +
                 (isLoaded ? '<span class="badge badge-success">' + _('gguf.tab_loaded') + '</span>' : '') +
                 (m && m.missingOnDisk
@@ -1567,6 +1595,7 @@
             flagsHtml +
             lowPerSlotHtml +
             sourcesHtml +
+            '<div class="gguf-loaded-sampling-recs">' + samplingRecommendationsLineR1092(name, m && m.path) + '</div>' +
             rtHtml +
             // Выгружается: кнопка «Выгрузить» заменяется на состояние с
             // таймером. Так оператор видит, что команда принята и работа
@@ -1660,6 +1689,7 @@
             renderLoadedPane: renderLoadedPane,
             renderLoadedModernData: renderLoadedModernData,
             renderLocalModelCardParts: renderLocalModelCardParts,
+            samplingRecommendationsLineR1092: samplingRecommendationsLineR1092,
             exactLayerPlanJS: exactLayerPlanJS,
             deriveLayerPlanJS: deriveLayerPlanJS,
             firstLayerFrom: firstLayerFrom,

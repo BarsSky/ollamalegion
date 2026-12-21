@@ -270,10 +270,11 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// инструмента включаем её и здесь: это не «лечение цикла», а корректность
 	// сэмплинга (R248).
 	toolFollowupGreedyR891 := false
+	explicitSamplingR1092 := nativeChatHasExplicitSamplingR1092(req)
 	if toolsEnabled && hasToolResultForLastCall(msgs) {
-		toolFollowupGreedyR891 = applyToolFollowupDeterminism(msgs, &params, req.Temperature != nil)
+		toolFollowupGreedyR891 = applyToolFollowupDeterminism(msgs, &params, explicitSamplingR1092)
 		if toolFollowupGreedyR891 {
-			logger.Get().Infow("tool follow-up: greedy for determinism (native /api/chat)",
+			logger.Get().Infow("R249: tool follow-up greedy fallback (no effective sampling, native /api/chat)",
 				"model", req.Model, "request_id", requestID,
 				"temperature", params.Temperature, "top_p", params.TopP, "top_k", params.TopK)
 		}
@@ -298,6 +299,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		"top_level_temperature_set", req.Temperature != nil,
 		"temperature_source", tempSourceR891,
 		"tool_result_for_last_call", hasToolResultForLastCall(msgs),
+		"explicit_sampling", explicitSamplingR1092,
 		"tool_followup_greedy", toolFollowupGreedyR891,
 		"tool_followup_policy", func() string {
 			if toolFollowupGreedyR891 {
@@ -306,6 +308,11 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 			return "native:not_applied"
 		}(),
 	)
+	logger.Get().Infow("sampling resolved",
+		"model", req.Model, "surface", "/api/chat", "request_id", requestID,
+		"temperature", params.Temperature, "top_p", params.TopP, "top_k", params.TopK,
+		"explicit_sampling", explicitSamplingR1092,
+		"r249_greedy_fallback", toolFollowupGreedyR891)
 	// Round 6 #6: прокидываем HasTools=true чтобы увеличить резерв токенов
 	// под tools-prompt в n_ctx clamp (для Ollama-пути), как и в Round 4 для
 	// OpenAI handlers. Без этого tools-запросы получают 1024 токен резерва →

@@ -740,6 +740,8 @@
     var hydrateOnOpen = ggufDetailParams.hydrateOnOpen;
     var fillModelParamEditor = ggufDetailParams.fillModelParamEditor;
     var collectModelParams = ggufDetailParams.collectModelParams;
+    var collectSamplingRecommendationsR1092 = ggufDetailParams.collectSamplingRecommendationsR1092;
+    var saveSamplingRecommendationsR1092 = ggufDetailParams.saveSamplingRecommendationsR1092;
     var previewModelParams = ggufDetailParams.previewModelParams;
     var clearAdvancedProfileField = ggufDetailParams.clearAdvancedProfileField;
     var applyModelParams = ggufDetailParams.applyModelParams;
@@ -1619,6 +1621,8 @@
             hydrateOnOpen: hydrateOnOpen,
             fillModelParamEditor: fillModelParamEditor,
             collectModelParams: collectModelParams,
+            collectSamplingRecommendationsR1092: collectSamplingRecommendationsR1092,
+            saveSamplingRecommendationsR1092: saveSamplingRecommendationsR1092,
             collapseSections: collapseSections,
             renderRpcPeers: renderRpcPeers,
             renderBackendOptionsForm: renderBackendOptionsForm,

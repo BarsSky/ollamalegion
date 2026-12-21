@@ -652,6 +652,7 @@
     });
     var renderModelsPane = ggufDetailModels.renderModelsPane;
     var renderModelsModernData = ggufDetailModels.renderModelsModernData;
+    var samplingRecommendationsLineR1092 = ggufDetailModels.samplingRecommendationsLineR1092;
     var exactLayerPlanJS = ggufDetailModels.exactLayerPlanJS;
     var deriveLayerPlanJS = ggufDetailModels.deriveLayerPlanJS;
     var firstLayerFrom = ggufDetailModels.firstLayerFrom;
@@ -1478,6 +1479,8 @@
     var hydrateOnOpen = ggufDetailSettings.hydrateOnOpen;
     var fillModelParamEditor = ggufDetailSettings.fillModelParamEditor;
     var collectModelParams = ggufDetailSettings.collectModelParams;
+    var collectSamplingRecommendationsR1092 = ggufDetailSettings.collectSamplingRecommendationsR1092;
+    var saveSamplingRecommendationsR1092 = ggufDetailSettings.saveSamplingRecommendationsR1092;
     var collapseSections = ggufDetailSettings.collapseSections;
     var renderRpcPeers = ggufDetailSettings.renderRpcPeers;
     var renderBackendOptionsForm = ggufDetailSettings.renderBackendOptionsForm;
@@ -1555,7 +1558,10 @@
     M.renderModelParamsEditor = renderModelParamsEditor;
     M.renderModelsModernData = renderModelsModernData;
     M.renderLoadedModernData = renderLoadedModernData;
+    M.samplingRecommendationsLineR1092 = samplingRecommendationsLineR1092;
     M.collectModelParams = collectModelParams;
+    M.collectSamplingRecommendationsR1092 = collectSamplingRecommendationsR1092;
+    M.saveSamplingRecommendationsR1092 = saveSamplingRecommendationsR1092;
     M.applyModelParams = applyModelParams;
     M.previewModelParams = previewModelParams;
     M.clearAdvancedProfileField = clearAdvancedProfileField;

@@ -306,6 +306,17 @@ type LlamaCppModelProfile struct {
 	UseMmap       *bool  `json:"useMmap,omitempty"`   // nil = не менять
 	Notes         string `json:"notes,omitempty"`     // человеческое описание (для WebUI/API)
 
+	// RecommendedSampling (R1092): operator/model-card sampling defaults.
+	//
+	// Request-time values only: they do NOT require reloading the model. The
+	// balancer fills missing/zero request sampling fields from this object; an
+	// explicit client value (including explicit 0) wins. A nil object or a nil
+	// field means "no recommendation". Values intentionally use pointers so an
+	// explicit recommendation of 0 (greedy / no top_p filter / top_k disabled)
+	// is distinguishable from "not set". The object is replaced as a whole by
+	// API PUT; explicit JSON null clears it.
+	RecommendedSampling *ModelSamplingRecommendation `json:"recommendedSampling,omitempty"`
+
 	// Round 37 (2026-08-18): auto-adapt n_ctx profile schema.
 	//
 	// ПРЕДОТВРАЩАЕТ 2026-08-18 production bug:

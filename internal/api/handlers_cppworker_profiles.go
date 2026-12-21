@@ -1218,6 +1218,10 @@ type profilePresence struct {
 	// per-slot окно (`"contextPerSeq": 0` = «считать от contextLength») было
 	// нельзя — поле оставалось в профиле навсегда.
 	ContextPerSeq *int `json:"contextPerSeq"`
+	// RecommendedSampling — R1092: объект рекомендаций сэмплинга. RawMessage
+	// позволяет отличить отсутствие поля (сохранить как было) от явного null
+	// (сбросить рекомендации). Внутри объекта указатели различают 0 и «не задано».
+	RecommendedSampling json.RawMessage `json:"recommendedSampling"`
 }
 
 // mergeProfileUpdate — R67a: полный мерж обновления профиля.
@@ -1285,6 +1289,26 @@ func mergeProfileUpdate(existing, values types.LlamaCppModelProfile, presence pr
 	}
 	if presence.ContextPerSeq != nil {
 		out.ContextPerSeq = *presence.ContextPerSeq
+	}
+	// R1092: sampling recommendations are an optional object. Absent = keep;
+	// JSON null = clear; an object replaces the recommendation as a whole (each
+	// inner pointer distinguishes explicit 0 from "not set").
+	if raw := bytes.TrimSpace(presence.RecommendedSampling); len(raw) > 0 {
+		if bytes.Equal(raw, []byte("null")) {
+			out.RecommendedSampling = nil
+		} else {
+			var rec types.ModelSamplingRecommendation
+			if err := json.Unmarshal(raw, &rec); err != nil {
+				// The outer DisallowUnknownFields decode already validated the
+				// shape; keep the existing value on an unexpected parse failure.
+				logger.Get().Warnw("model profile: recommendedSampling parse failed",
+					"error", err)
+			} else if rec.Empty() {
+				out.RecommendedSampling = nil
+			} else {
+				out.RecommendedSampling = &rec
+			}
+		}
 	}
 	// R174 (2026-10-18, найдено сценариями настроек): УСТАРЕВШЕЕ ОКНО НА СЛОТ
 	// СБРАСЫВАЕТСЯ, когда оператор задал суммарное окно и/или число слотов.
@@ -1495,6 +1519,9 @@ func validateModelProfile(p types.LlamaCppModelProfile) error {
 		if buft != "CPU" && !strings.HasPrefix(buft, "CUDA") {
 			return fmt.Errorf("overrideTensorBufts[%d]=%q is invalid (must be 'CPU' or 'CUDA<n>')", i, buft)
 		}
+	}
+	if err := p.RecommendedSampling.Validate(); err != nil {
+		return err
 	}
 	return nil
 }

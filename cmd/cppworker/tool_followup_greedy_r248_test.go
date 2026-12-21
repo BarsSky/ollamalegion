@@ -25,18 +25,18 @@ func TestR248_ToolFollowupForcesGreedy(t *testing.T) {
 	}
 }
 
-// R248: явная температура клиента — его решение, не вмешиваемся.
-func TestR248_ToolFollowupRespectsExplicitTemperature(t *testing.T) {
+// R1092: явный sampling клиента/рекомендация модели — его решение, R249 не вмешивается.
+func TestR248_ToolFollowupRespectsExplicitSampling(t *testing.T) {
 	msgs := []chatMessage{
 		{Role: "assistant", ToolCalls: []ollamaToolCall{{ID: "c1", Function: ollamaToolCallFunction{Name: "read"}}}},
 		{Role: "tool", ToolCallID: "c1", Content: "ok"},
 	}
-	params := bridge.GenerationParams{Temperature: 0.3, TopP: 0.8}
-	if !applyToolFollowupDeterminism(msgs, &params, true) {
-		t.Fatal("на ходе с результатом инструмента политика применяется даже при явной температуре")
+	params := bridge.GenerationParams{Temperature: 0.6, TopP: 0.95, TopK: 20}
+	if applyToolFollowupDeterminism(msgs, &params, true) {
+		t.Fatal("R249 не должен перетирать явный sampling или рекомендацию модели")
 	}
-	if params.Temperature != 0 {
-		t.Fatalf("ожидался greedy и при явной температуре клиента, получено %v", params.Temperature)
+	if params.Temperature != 0.6 || params.TopP != 0.95 || params.TopK != 20 {
+		t.Fatalf("sampling изменён: temp=%v top_p=%v top_k=%v", params.Temperature, params.TopP, params.TopK)
 	}
 }
 

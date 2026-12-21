@@ -1,3 +1,13 @@
+## [Unreleased — R1092: рекомендации сэмплинга модели, 2026-12-21]
+
+- A/B-прогон `model_sampling_ab_r1092` (по 8 прогонов, чистое состояние Cline): greedy + пустой результат — 8/8 точный повторный `run_commands`; рекомендованный sampling `0.6/0.95/20` — 2/8 точный исходный вызов, 6/8 другие сигнатуры; sampling + явный текст «каталог пуст» — 0/8 исходный вызов; greedy + явный текст — 8/8 одинаковый альтернативный вызов. Пустых `finish=stop` не было. Прогон не изменил production-политику.
+- Профиль модели: `recommendedSampling` (`temperature`, `topP`, `topK`; указатели, явный 0), API merge/`null`/валидация, deep-clone снимков.
+- Балансер: инъекция рекомендаций в `/api/chat`, `/api/generate`, `/v1/chat/completions`, `/v1/completions`; явный sampling клиента (включая OpenAI-нули и native top-level `temperature:0`) всегда сильнее; `messages`/`tools` не меняются.
+- Worker: R249 теперь fallback только без эффективного sampling; срабатывание пишется явной строкой `R249: tool follow-up greedy fallback...`; добавлен info-лог `sampling resolved`; явный sampling/рекомендация не перетираются.
+- WebUI (GGUF → Models): строка рекомендаций на карточках, блок «Рекомендации сэмплинга» с сохранением через PUT без reload и обновлением строки; версии скриптов в `index.html` подняты до R1092.
+- Тесты: API round-trip/список/0/null/валидация; балансер (helper + HTTP-интеграция с fake backend); worker (explicit detection, build params, R249); WebUI-тест.
+- Docs: [model-sampling-recommendations.ru.md](docs/architecture/model-sampling-recommendations.ru.md) + EN, план `docs/plans/2026-12-21-model-sampling-recommendations.ru.md`.
+
 ## [Unreleased — R1091: стабильный X-Session-ID для R776, 2026-12-21]
 
 - Живой отчёт Cline: `run_commands` с одинаковыми аргументами доходил до 5 повторов, срабатывал клиентский loop guard, а R776 не останавливал. Причина: при `X-Client-ID` `getSessionIDWithModel` включал per-request `X-Request-ID` в X-Session-ID, поэтому каждый HTTP-запрос получал новый scope R776.

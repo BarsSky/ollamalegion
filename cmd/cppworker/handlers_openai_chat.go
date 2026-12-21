@@ -223,9 +223,12 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// R248: ход с результатом инструмента — детерминированный (greedy). Живой
 	// дефект: при дефолтной температуре модель периодически повторяет тот же
 	// tool_call вместо ответа по результату, и клиент (DSH/Cline) уходит в цикл.
-	if applyToolFollowupDeterminism(chatMsgs, &params, req.Temperature != nil) {
-		logger.Get().Infow("tool follow-up: greedy for determinism",
-			"model", actualModel, "surface", "/v1/chat/completions")
+	explicitSamplingR1092 := openAIChatHasExplicitSamplingR1092(req)
+	r249GreedyR1092 := applyToolFollowupDeterminism(chatMsgs, &params, explicitSamplingR1092)
+	if r249GreedyR1092 {
+		logger.Get().Infow("R249: tool follow-up greedy fallback (no effective sampling, /v1/chat/completions)",
+			"model", actualModel, "surface", "/v1/chat/completions",
+			"temperature", params.Temperature, "top_p", params.TopP, "top_k", params.TopK)
 	}
 	// R69 (2026-09-23): max_output_tokens (Cline) читается.
 	//
@@ -311,6 +314,11 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	if req.NumPredict != nil && *req.NumPredict > 0 && req.MaxTokens <= 0 {
 		params.NPredict = ResolveNPredict(*req.NumPredict, actualModel)
 	}
+	logger.Get().Infow("sampling resolved",
+		"model", actualModel, "surface", "/v1/chat/completions",
+		"temperature", params.Temperature, "top_p", params.TopP, "top_k", params.TopK,
+		"explicit_sampling", explicitSamplingR1092,
+		"r249_greedy_fallback", r249GreedyR1092)
 
 	// Bug fix (Round 4): прокидываем HasTools=true чтобы увеличить резерв
 	// токенов под tools-prompt в n_ctx clamp. Без этого tools-запросы

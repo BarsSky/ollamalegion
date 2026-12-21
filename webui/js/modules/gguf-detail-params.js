@@ -212,6 +212,146 @@
             '" placeholder="' + Utils.escapeHtml(inheritedLabel(spec, effective)) + '">';
     }
 
+    // R1092: recommended request-time sampling, separate from launch parameters.
+    // Values are stored in profile.recommendedSampling; this block saves via PUT
+    // only and never calls the reload/apply path.
+    var SAMPLING_REC_FIELDS_R1092 = [
+        { field: 'temperature', label: 'temperature', step: '0.01' },
+        { field: 'topP', label: 'top_p', step: '0.01' },
+        { field: 'topK', label: 'top_k', step: '1' }
+    ];
+
+    function samplingInputHtmlR1092(safeName, spec) {
+        return '<input type="number" step="' + spec.step + '" class="form-control form-control-sm gguf-mp-sampling-field" ' +
+            'data-sampling-field="' + spec.field + '" id="' + Utils.escapeHtml(safeName + '_rec_' + spec.field) + '" ' +
+            'placeholder="' + Utils.escapeHtml(_('gguf.mp_not_in_profile', '— не задано —')) + '">';
+    }
+
+    function samplingRecommendationBlockHtmlR1092(safeName) {
+        var rows = SAMPLING_REC_FIELDS_R1092.map(function (spec) {
+            return '<tr><td><code>' + Utils.escapeHtml(spec.label) + '</code></td>' +
+                '<td class="gguf-mp-input">' + samplingInputHtmlR1092(safeName, spec) + '</td></tr>';
+        }).join('');
+        return '<div class="gguf-mp-block" data-mp-block="sampling-recs" data-sampling-recs="1">' +
+            '<div class="gguf-mp-title">' +
+                Utils.escapeHtml(tx('gguf.mp_sampling_recs', 'Рекомендации сэмплинга')) +
+                '<span class="gguf-mp-sub">' +
+                    Utils.escapeHtml(tx('gguf.mp_sampling_recs_hint',
+                        'Применяются к запросам, где клиент не задал параметр явно. Модель не перезагружается; пусто = рекомендации нет, 0 = явный ноль.')) +
+                '</span>' +
+            '</div>' +
+            '<table class="gguf-mp-table gguf-mp-sampling-table"><thead><tr>' +
+                '<th>' + Utils.escapeHtml(_('gguf.mp_col_param', 'Параметр')) + '</th>' +
+                '<th>' + Utils.escapeHtml(_('gguf.mp_col_set', 'Задать')) + '</th>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table>' +
+            '<button class="btn btn-secondary btn-sm gguf-mp-sampling-save" data-admin-only data-model-sampling-save="' +
+                Utils.escapeHtml(safeName) + '">' +
+                '<i class="fas fa-save"></i> ' + Utils.escapeHtml(tx('gguf.mp_sampling_save', 'Сохранить рекомендации (без перезагрузки)')) +
+            '</button>' +
+            '<small class="form-text">' +
+                Utils.escapeHtml(tx('gguf.mp_sampling_no_reload', 'Сохранение рекомендаций не перезагружает модель и не прерывает активные запросы.')) +
+            '</small>' +
+            '</div>';
+    }
+
+    function collectSamplingRecommendationsR1092(modelName) {
+        var root = document.querySelector('.gguf-mp-editor[data-model="' +
+            String(modelName).replace(/"/g, '\\"') + '"]');
+        if (!root) return null;
+        var inputs = root.querySelectorAll('.gguf-mp-sampling-field');
+        var rec = null;
+        for (var i = 0; i < inputs.length; i++) {
+            var el = inputs[i];
+            var field = el.getAttribute('data-sampling-field');
+            if (!field) continue;
+            var raw = String(el.value || '').trim();
+            if (raw === '') continue;
+            var num = Number(raw);
+            if (!isFinite(num)) {
+                return { error: tx('gguf.mp_sampling_invalid', 'Некорректное значение рекомендации:') + ' ' + field };
+            }
+            if (!rec) rec = {};
+            rec[field] = num;
+        }
+        return { value: rec };
+    }
+
+    function refreshSamplingRecommendationLinesR1092() {
+        try {
+            if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function' ||
+                !M || typeof M.samplingRecommendationsLineR1092 !== 'function') return;
+            var lines = document.querySelectorAll('[data-sampling-recs-for]');
+            for (var i = 0; i < lines.length; i++) {
+                var node = lines[i];
+                var name = node.getAttribute('data-sampling-recs-for');
+                if (!name) continue;
+                var path = node.getAttribute('data-sampling-recs-path') || null;
+                var html = M.samplingRecommendationsLineR1092(name, path);
+                if (html && typeof node.outerHTML === 'string') node.outerHTML = html;
+            }
+        } catch (e) { /* card refresh is best-effort */ }
+    }
+
+    async function saveSamplingRecommendationsR1092(modelName) {
+        var collected = collectSamplingRecommendationsR1092(modelName);
+        if (collected === null) {
+            showToast(_('gguf.mp_no_editor', 'Форма параметров модели не найдена'), 'error');
+            return false;
+        }
+        if (collected.error) {
+            showToast(collected.error, 'error');
+            return false;
+        }
+        if (!(window.Api && window.Api.cppworkerModelProfiles &&
+              typeof window.Api.cppworkerModelProfiles.upsert === 'function')) {
+            showToast(tx('gguf.mp_api_missing', 'Модуль профилей моделей не загружен — сохранить параметры нельзя'), 'error');
+            return false;
+        }
+        try {
+            var res = await window.Api.cppworkerModelProfiles.upsert(modelName, {
+                recommendedSampling: collected.value
+            });
+            if (res && res.profile) {
+                if (state) state.modelProfiles = Object.assign({}, state.modelProfiles || {});
+                var key = modelName;
+                if (window.GgufModelKey && typeof window.GgufModelKey.key === 'function') {
+                    key = window.GgufModelKey.key(modelName) || modelName;
+                }
+                if (state) {
+                    state.modelProfiles[key] = res.profile;
+                    if (key !== modelName) delete state.modelProfiles[modelName];
+                }
+                if (M.state) {
+                    M.state.modelProfiles = state ? state.modelProfiles : M.state.modelProfiles;
+                }
+            }
+        } catch (e) {
+            showToast(tx('gguf.mp_save_failed', 'Не удалось сохранить профиль') + ': ' +
+                (e && e.message ? e.message : e), 'error');
+            return false;
+        }
+        // Update card recommendation lines in place so the operator sees the
+        // saved values without a reload/refresh. If the renderer helper is not
+        // loaded (unit-test harness), this is a harmless no-op.
+        refreshSamplingRecommendationLinesR1092();
+        showToast(tx('gguf.mp_sampling_saved',
+            'Рекомендации сэмплинга сохранены; перезагрузка модели не требуется.'), 'success');
+        return true;
+    }
+
+    function fillSamplingRecommendationsR1092(editorEl, profile) {
+        if (!editorEl || typeof editorEl.querySelector !== 'function') return;
+        var rec = (profile && profile.recommendedSampling) || null;
+        var inputs = editorEl.querySelectorAll('.gguf-mp-sampling-field');
+        for (var i = 0; i < inputs.length; i++) {
+            var el = inputs[i];
+            var field = el.getAttribute('data-sampling-field');
+            if (!field) continue;
+            var v = rec ? rec[field] : null;
+            el.value = (v === undefined || v === null) ? '' : String(v);
+        }
+    }
+
     // renderModelParamsEditor — ДВЕ таблицы параметров модели (R134).
     //
     // ЖИВАЯ ЖАЛОБА ОПЕРАТОРА: «параметры разбросаны по области — неудобно, и если
@@ -393,6 +533,7 @@
                     Utils.escapeHtml(_('gguf.mp_advanced', 'Дополнительно: per-tensor override для MoE-моделей')) + '</td></tr>' +
                 rowsHtml(advSpecs, false) + '</tbody></table>' +
             '</div>' +
+            samplingRecommendationBlockHtmlR1092(safeName) +
             '<div class="gguf-mp-preview-slot" data-mp-block="preview"></div>' +
             '<div class="gguf-mp-adv-profile-slot" data-mp-block="adv-profile"></div>' +
             '<div class="gguf-mp-actions" data-mp-block="actions">' +
@@ -459,6 +600,9 @@
                 M.state.modelEffectiveWindow = (res && res.effectiveContext) || {};
                 M.state.nctxCeiling = (res && res.nctxCeiling) || null;
             }
+            // R1092: профили пришли после первой отрисовки карточек — обновить
+            // строки рекомендаций на уже нарисованных карточках.
+            refreshSamplingRecommendationLinesR1092();
             // R691: ответ устарел (кэш инвалидировали / начался новый запрос) —
             // не пишем его ни в кэш, ни в DOM: свежий ответ уже в пути.
             if (C && ticket && !C.commit(ticket, res)) return;
@@ -899,6 +1043,7 @@
                 input.value = '';
             }
         });
+        fillSamplingRecommendationsR1092(editorEl, profile);
         renderAdvancedProfileSectionR940(editorEl, profile);
     }
 
@@ -1148,6 +1293,8 @@
             hydrateOnOpen: hydrateOnOpen,
             fillModelParamEditor: fillModelParamEditor,
             collectModelParams: collectModelParams,
+            collectSamplingRecommendationsR1092: collectSamplingRecommendationsR1092,
+            saveSamplingRecommendationsR1092: saveSamplingRecommendationsR1092,
             previewModelParams: previewModelParams,
             clearAdvancedProfileField: clearAdvancedProfileFieldR940,
             applyModelParams: applyModelParams,

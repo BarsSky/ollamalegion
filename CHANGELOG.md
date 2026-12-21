@@ -1,3 +1,11 @@
+## [Unreleased — Worker R1080: D-L1-5/D1 live, 2026-12-21]
+
+- Собран и раскатан `cppworker:gpu-muse15-cd2112-r1080` (commit `1ae876e9`, `CUDA_ARCH=86`, direct `nvidia/cuda` base). Текущий worker r1080 healthy; 9B/4B модели перезагружены через balancer.
+- Live D-L1-5: synthetic history `custom_list` с `annotations.readOnlyHint:true` — R898 остановил read-only cycle (`reason=read_only_cycle`, `mode=on`); без metadata unit-тесты подтверждают name-fallback.
+- D1: `CPPWORKER_STRICT_ARGS_RETRY` удалён; V1 repair-путь остался unconditional. Полный cppworker suite и docs gates зелёные.
+- Post-R1080 live: 9B R776 снова 3/4 (4-й blocked); `/v1` const-mismatch — 422 `tool_schema_invalid`; 9B/4B перезагружены и healthy.
+- Qwen4-проверка делегирована пользователю: второй стенд с рабочей машины недоступен.
+
 ## [Unreleased — Qwen4 handoff, 2026-12-21]
 
 - Qwen4-35B на текущем стенде отсутствует; пользователь разрешил проверку на втором стенде и проводит её сам, так как с рабочей машины второй стенд недоступен. Наша сторона не запускала второй стенд; Qwen3.8/4B проверки закрыты.

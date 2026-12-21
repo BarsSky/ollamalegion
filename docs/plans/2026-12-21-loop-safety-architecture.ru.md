@@ -1,27 +1,15 @@
 # Архитектурные блоки loop safety и model-facing контуров
 
-**Статус:** предложенный порядок пройден с оговорками. L1 закрыт по
-D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) принят:
-explicit metadata + name-fallback. P1:
-контракт/helper/тесты/Qwen3.8 live готовы; Qwen4 проверяет пользователь
-(второй стенд отсюда недоступен). T1 builder/тесты
-готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
-V1 и D1 закрыты в коде/тестах; live invalid V1 проверен (422 + NDJSON/SSE).
-D-L1-5/D1 worker-образ ещё не раскатан: direct Docker Hub pull CUDA base
-сработал, но полная CUDA-сборка R1080 прервана на 30% (долгая); текущий worker
-r1067. M1: 9B/4B forced tool probes и 9B R776
-same/polling выполнены; Qwen4 на
-стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). PM Stage 1
-(core/keyed queue/selectors/WebUI) и live на 9B+4B; Stage 2 закрыт: окно,
-reload-циклы, reload_pending-consumer, growth guard и destructive guards по
-целевой модели; Stage 3 integration `/api/chat`+`/v1` live и WebUI закрыты.
-PM Stages 0–3 закрыты. 4B R776 same/polling после T1b закрыт. D-L1-5 закрыт
-(explicit metadata + name-fallback). D1 retry-свитч удалён (использовался только
-как исторический env-выключатель). V1 live invalid проверен (nonstream 422,
-stream error-кадры); `/v1` stream fix R1090. Qwen4-проверку пользователь берёт
-на себя (второй стенд отсюда недоступен). `tools_thinking` отдельно не
-прогнан; cppworker-образ с D-L1-5/D1 ждёт
-успешной сборки (registry timeout).
+**Статус:** цель по блокам выполнена. L1 закрыт по D-L1-1..D-L1-5 и live
+(explicit metadata + name-fallback). P1: контракт/helper/тесты/Qwen3.8 live
+готовы; Qwen4-проверку пользователь проводит сам (второй стенд отсюда
+недоступен). T1 builder/тесты готовы; T1b потоковый server-tool loop закрыт и
+live; `LB_ONE_INFERENCE=1`. V1 live invalid проверен (422 + NDJSON/SSE; фикс
+R1090). PM Stages 0–3 закрыты, live на 9B+4B и WebUI. 4B R776 same/polling
+закрыт. D1: исторический retry-env удалён. D-L1-5/D1/worker R1080 раскатан и
+live (R898 synthetic read-only cycle с metadata остановлен). M1: 9B/4B forced
+tool probes, 9B/4B R776, 9B+4B per-model admission; Qwen4 — за пользователем.
+Единственный необязательный хвост — отдельный `tools_thinking=on/off` прогон.
 
 ## Общий план продолжения (2026-12-21)
 

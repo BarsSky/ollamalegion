@@ -107,6 +107,7 @@ send it, it is absent.
 | I-8 | Guards (loop guard, repeats, history trimming) are safety nets, not root-cause fixes, and do not alter tool semantic payloads. |
 | I-9 | Every prompt-context mutation has a name, observability, and an explicit condition/switch. |
 | I-10 | A tool/context-path change is tested on at least two protocols/agents. |
+| I-11 | A streaming adapter does not emit content after the text part is closed: any tail/notice goes as a normal content delta before the final `done` frame, not in its `message.content`. |
 
 ### 4.3. Errors
 
@@ -183,6 +184,7 @@ strings) belong only in the **Cline adapter**, never in core.
 | R900 task contract | violated I-6/I-7: text-based task reconstruction | **fixed in core (R1053) and the Cline adapter (R1054)**: core accepts only explicit `taskContextR1053` metadata; without it — no-op; Cline specifics live in `internal/agentadapter` |
 | R1051 merge `commands[]` | violated I-4: semantic argument rewriting | **removed from core (R1055)**: worker no longer merges commands; if a Cline adapter needs it, explicit adapter only, not core |
 | R428 alias `write_file → editor` | violated I-1/I-4: silent tool renaming and argument rewriting | **removed from core (R1057)**: unknown calls are only dropped with an explicit reason; hints are generic |
+| R1060 final `done` with content tail | violated I-11: text-delta after text-end reached the client; Cline showed `text part … not found` | **fixed (R1060)**: the tail/notice is emitted as a content delta before an empty `done` frame |
 | R1050/R898 loop guard | safety net; violates I-8 only if used as root fix | keep as protection, do not close the cause with it |
 | R1049 strict assistant | capability-aware policy; acceptable as opt-in | verify it does not replace task state; keep optional |
 | R1047/R1048 | repair of **model output** (Qwen XML/JSON) at the parser layer | acceptable if tests are format-generic, not one-client-specific |

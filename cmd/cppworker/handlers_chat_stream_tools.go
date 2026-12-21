@@ -1366,6 +1366,14 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			len(toolCalls), params.NPredict, budgetTokens)
 	}
 
+	// R1060: если content уже отдавался дельтами, хвост/пояснение нельзя
+	// оставлять в content финального done-кадра. Ollama-провайдер Cline сначала
+	// закрывает text part на done, а затем обрабатывает message.content и падает
+	// с «text part <id> not found». Отдаём хвост обычной дельтой до финала.
+	if len(toolCalls) == 0 && run.streamedBytes != nil {
+		finalDoneContentAsDeltaR1060(finalChunk, *run.streamedBytes, emitContentDelta)
+	}
+
 	// R113 (2026-10-13): ЯВНОЕ ОТСЛЕЖИВАНИЕ ОТВЕТА — сводка хода одной строкой и
 	// финальный кадр вынесены в logToolsStreamSummary (R527): у вызывающей
 	// функции осталась только проводка, а поля сводки по-прежнему печатаются

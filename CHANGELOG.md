@@ -1,3 +1,29 @@
+## [Unreleased — R1060: финальный done-кадр не несёт content после text-дельт, 2026-12-21]
+
+**ПРИЧИНА.** Реальный Cline-прогон `1797826236443_f8biz`: ответ получен, затем
+Cline упал с `text part z6DdoiyWWACOIoTM not found`. В логе воркера:
+`streamed_content_bytes=5235`, `final_content_len=1719`,
+`chat_parse_content_hidden_bytes=1687`, `tool_calls=0`, `done_reason=stop` —
+неотданный хвост был положен в `message.content` финального `done:true`-кадра.
+Ollama-провайдер Cline сначала закрывает text part на `done`, затем обрабатывает
+`message.content`; non-empty хвост превращается в text-delta после text-end, и
+SDK выдаёт `text part … not found`.
+
+**СДЕЛАНО.**
+- Новый helper `finalDoneContentAsDeltaR1060`
+  (`cmd/cppworker/chat_done_content_r1060.go`) переносит остаток content
+  финального кадра в обычную `done:false` content-дельту, если текст уже
+  отдавался дельтами; финальный кадр получает пустой content.
+- Если дельт ещё не было, поведение не меняется: answer остаётся единственным
+  носителем в done.
+- Вызов добавлен в конец `writeChatStreamResponseWithTools` перед
+  `logToolsStreamSummary`.
+- Инвариант I-11 зафиксирован в Agent Tool Contract (RU/EN).
+
+**ТЕСТЫ.** `TestR1060_FinalDoneContentAfterDeltasBecomesDelta` (до фикса —
+undefined, после — PASS), `TestR1060_DoneContentWithoutDeltasStaysInDone`;
+полный `go test -tags llama_stub ./cmd/cppworker -count=1` — OK.
+
 ## [Unreleased — R1057: удалён alias-подмен инструментов R428 и generic-подсказки, 2026-12-21]
 
 **ПРИЧИНА.** R428 молча переименовывал необъявленный `write_file` в

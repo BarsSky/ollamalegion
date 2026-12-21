@@ -1,9 +1,16 @@
+## [Unreleased — M1: контролируемые прогоны 9B/4B и reasoning, 2026-12-21]
+
+- Qwen3.8-9B и Qwen3-4B-Instruct-2507-Q4_K_M, temperature=0, forced `run_commands`: при `think:false` и `think:true` получен `done_reason=tool_calls`, 1 tool_call с точной командой, content=0, видимый thinking=0.
+- 9B: same args/same result — 3 доставки, 4-й блок; same args/changing result — 4/4 доставлены (L1, flag0).
+- 4B same/polling прогон был confounded T1b (flag1 → non-stream loop), для R776 не показателен; Qwen4 на текущем стенде отсутствует, второй стенд не трогали. `tools_thinking` env отдельно не прогнан.
+
 ## [Unreleased — D1: синхронизация API/docs/settings, 2026-12-21]
 
 - `docs/api/api.{ru,en}.md`: добавлены `/api/v1/backends/{id}/assistant-policy` и `/runtime-policy` (GET/PUT/POST/DELETE, поля, sidecar, ошибки).
 - `docs/architecture/balancer-cppworker-contract.{ru,en}.md`: §10.4 — `X-OllamaLegion-Runtime-Policy`, `X-Session-ID`, `X-Request-ID`.
 - `internal/settings/builtin.go`: описание `LB_ONE_INFERENCE` исправлено на image+UniMate + общий builder T1/R1066.
-- `feature-switches`: `CPPWORKER_TURN_POLICY` docs = коду (`on` тоже shadow, действие только через R891); добавлен `CPPWORKER_STRICT_ARGS_RETRY` (V1); `LB_ONE_INFERENCE` — дефолт 0/стенд 1.
+- `feature-switches`: `CPPWORKER_TURN_POLICY` docs = коду (`on` тоже shadow, действие только через R891); добавлен `CPPWORKER_STRICT_ARGS_RETRY` (V1); `LB_ONE_INFERENCE` — дефолт 0, на стенде 0 до T1b.
+- Docs gates — 0/0/0; `balancer:r1068` (commit `a2fcedfb`) раскатан.
 
 ## [Unreleased — V1: JSON Schema validation всех tools, 2026-12-21]
 
@@ -11,13 +18,14 @@
 - Поддерживаемое подмножество: type-массивы (`["string","null"]`), required, properties, items, enum, const, additionalProperties:false, anyOf, oneOf (ровно одна ветка). Неподдерживаемые keywords не угадываются.
 - После repair-попытки невалидный tool call не отдаётся: явная ошибка 422 (native/OpenAI nonstream), NDJSON error-кадр (`/api/chat` tools-stream) или SSE error-кадр (`/v1` stream), без `tool_calls`.
 - Проверка подключена в `/api/chat` stream/nonstream и `/v1/chat/completions` stream/nonstream; final-проверка ловит recovered/fallback calls.
-- Тесты `TestV1_NonStrictToolValidated`, `TestV1067_TypeArrayAndOneOf`, `TestV1067_ExplicitErrorWritersDoNotEmitToolCalls`; старые R247-тесты переведены на all-tools семантику. Live invalid-output недетерминирован; новый worker-образ ещё не раскатан.
+- Тесты `TestV1_NonStrictToolValidated`, `TestV1067_TypeArrayAndOneOf`, `TestV1067_ExplicitErrorWritersDoNotEmitToolCalls`; старые R247-тесты переведены на all-tools семантику. `cppworker:...-r1067` (commit `8c44135c`) раскатан; полный cppworker suite — OK. Live invalid-output недетерминирован; проверка — на следующем реальном invalid call.
 
 ## [Unreleased — T1: единый builder состава server-tools, 2026-12-21]
 
 - Добавлен `injectServerToolsR1066`: единая композиция image + UniMate для `/v1/chat/completions`, handler `/api/chat` и generic `/api/chat`; поверхностные инжекторы сохраняют формат `tools[]`. `chooseGenericImageToolR493` стал image-only view того же builder.
 - Тест `TestR1066BuilderUniMateSixPlusThreeOnBothSurfaces`; полный `go test -tags llama_stub ./internal/balancer` — OK.
-- Решение: на текущем стенде `LB_ONE_INFERENCE=1`, дефолт реестра `0` (rollback). Live: `balancer:r1066` (commit `88033ead`) + `cppworker:gpu-muse15-cd2112-r1065` (commit `6891701d`); на `/api/chat` и `/v1/chat/completions` фактический prompt содержит ровно 9 уникальных имён (6 клиентских + 3 UniMate), `X-Unimate-Tool` — 3 имени.
+- Live при временно включённом `LB_ONE_INFERENCE=1`: `balancer:r1066` (commit `88033ead`) + `cppworker:...-r1065`; на `/api/chat` и `/v1/chat/completions` фактический prompt содержит ровно 9 уникальных имён (6 клиентских + 3 UniMate), `X-Unimate-Tool` — 3 имени.
+- **T1b/регрессия:** при flag=1 generic `/api/chat` с UniMate-целью уходит в `runImageToolLoopOllama` (non-stream `postOllamaChat` без session/policy headers), теряя streaming и R776. По решению пользователя `LB_ONE_INFERENCE` возвращён в `0` на текущем стенде; live с flag=0 R776 снова блокирует 4-й вызов. Потоковый server-tool loop — отдельный открытый T1b.
 
 ## [Unreleased — P1: единый канал model-facing инструкций, 2026-12-21]
 

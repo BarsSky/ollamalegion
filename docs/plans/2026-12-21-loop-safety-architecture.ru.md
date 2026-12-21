@@ -2,10 +2,11 @@
 
 **Статус:** в работе. L1 закрыт по D-L1-1..D-L1-4 и live; D-L1-5 (read-only
 классификация R898) остаётся открытым. P1: контракт, helper, тесты и Qwen3.8
-live готовы; Qwen4 live открыт. T1: builder, тесты и live 6+3 на обеих
-поверхностях готовы; `LB_ONE_INFERENCE` на стенде =1, default 0. Следующий
-блок — V1. Цель — пройти блоки L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток:
-сначала контракт и фикстуры, затем изменение поведения.
+live готовы; Qwen4 live открыт. T1 builder/тесты/6+3 live готовы, но
+`LB_ONE_INFERENCE` возвращён в `0` до T1b. V1 и D1 закрыты и раскатаны.
+Следующий блок — M1 (плюс открытый T1b). Цель — пройти блоки
+L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сначала контракт и фикстуры,
+затем изменение поведения.
 
 ## L1 — Loop Safety Contract
 
@@ -67,13 +68,31 @@ live готовы; Qwen4 live открыт. T1: builder, тесты и live 6+3 
   generic `/api/chat` используют один `injectServerToolsR1066`.
 - [x] `chooseGenericImageToolR493` стал image-only view того же builder;
   расхождение 6/7/9 больше не может появиться из двух композиций.
-- [x] Решение пользователя: на текущем стенде `LB_ONE_INFERENCE=1`, дефолт
-  реестра остаётся `0` как явный операторский rollback.
+- [x] Решение пользователя (первичное): на текущем стенде `LB_ONE_INFERENCE=1`;
+  дефолт реестра остаётся `0` как явный операторский rollback.
 - [x] Live-проверка после раскатки `balancer:r1066` (commit `88033ead`) и
   `cppworker:gpu-muse15-cd2112-r1065` (commit `6891701d`): `LB_ONE_INFERENCE=1`
   через compose; `/api/chat` и `/v1/chat/completions` с 6 клиентскими tools
   показали в фактическом `prompt-last.txt` ровно 9 уникальных имён (6 + 3
   UniMate), headers `X-Unimate-Tool` — 3 имени; дефолт реестра оставлен `0`.
+- [x] **Регрессия T1b / операционный откат:** при `LB_ONE_INFERENCE=1` generic
+  `/api/chat` с UniMate-целью уходит в `runImageToolLoopOllama`, который делает
+  нестриминговый `postOllamaChat` без `X-Session-ID`/policy headers. R776 в этом
+  пути не работает, streaming теряется (direct worker — 4-й вызов блокируется,
+  через balancer с flag=1 — нет). По решению пользователя `LB_ONE_INFERENCE`
+  возвращён в `0`; live с flag=0: R776 снова блокирует 4-й вызов. T1b —
+  отдельный блок ниже.
+
+## T1b — Server-tool loop в streaming-пути (открыт)
+
+- [ ] Не форсировать nonstream для запросов `/api/chat`, если модель не вызвала
+  image/UniMate tool; исполнить server-tool loop после streamed tool_calls.
+- [ ] Пробрасывать `X-Session-ID`, `X-OllamaLegion-Runtime-Policy`,
+  `X-Request-ID` в `postOllamaChat`/loop-запросы.
+- [ ] Сохранить streaming, V1 schema validation и R776 на пути с внедрёнными
+  server tools; live 6+3 + R776 + streaming.
+- [ ] Только после T1b снова включать `LB_ONE_INFERENCE=1`. До этого флаг 0,
+  default реестра 0.
 
 ## V1 — JSON Schema Validation Contract
 
@@ -90,9 +109,11 @@ live готовы; Qwen4 live открыт. T1: builder, тесты и live 6+3 
 - [x] Тесты `TestV1_NonStrictToolValidated`, `TestV1067_TypeArrayAndOneOf`,
   `TestV1067_ExplicitErrorWritersDoNotEmitToolCalls`; старые R247-тесты
   переведены на all-tools семантику.
-- [ ] Live-проверка принудительно невалидного вывода модели —non-deterministic;
-  проверять на следующем реальном invalid call. Новый worker-образ для V1
-  ещё не раскатан.
+- [x] `cppworker:gpu-muse15-cd2112-r1067` (commit `8c44135c`) раскатан,
+  healthy; полный `go test -tags llama_stub ./cmd/cppworker` — OK.
+- [ ] Live-проверка принудительно невалидного вывода модели — non-deterministic;
+  проверять на следующем реальном invalid call (контракт и ошибки покрыты
+  unit-тестами).
 
 ## D1 — Documentation/API Sync
 
@@ -105,14 +126,27 @@ live готовы; Qwen4 live открыт. T1: builder, тесты и live 6+3 
 - [x] `CPPWORKER_TURN_POLICY` docs приведены к коду (`on` тоже shadow, действие
   только через R891); `LB_IMAGE_TOOL_INJECT`/retry-свитч отражены в
   feature-switches.
-- [ ] Проверить docs gates и закоммитить; при необходимости отдельно решить
-  имя `CPPWORKER_STRICT_ARGS_RETRY` (историческое).
+- [x] Docs gates — 0/0/0; коммит `a2fcedfb`; `balancer:r1068` (commit
+  `a2fcedfb`) раскатан на текущем стенде.
+- [ ] При необходимости отдельно решить имя `CPPWORKER_STRICT_ARGS_RETRY`
+  (историческое).
 
 ## M1 — Model / Reasoning Characterization
 
-- [ ] Qwen3.8-9B, Qwen3.4B, Qwen4-35B: одинаковый сценарий, temperature=0.
-- [ ] `think`/reasoning on/off, `tools_thinking=on/off`, visible vs generated.
-- [ ] Same args + changing output (polling) vs same output; фиксация результатов.
+- [x] Qwen3.8-9B forced tool call, temperature=0, `think:false`/`true`: в обоих
+  случаях `done_reason=tool_calls`, tool_calls=1, content=0, видимый thinking=0;
+  вызов `run_commands` с точной командой.
+- [x] Qwen3-4B-Instruct-2507-Q4_K_M: те же forced tool calls, `think:false`/`true`:
+  `done_reason=tool_calls`, tool_calls=1, content=0, видимый thinking=0. 4B
+  загружается дольше 9B; после загрузки think=false/true — короткие вызовы.
+- [x] 9B same args/same result: 3 доставки, 4-й блок (R776, flag0); 9B same
+  args/changing result: 4/4 доставлены (output-aware polling). [L1 evidence]
+- [ ] Qwen4-35B: на текущем стенде модели нет; второй стенд не трогаем.
+- [ ] 4B R776 same/polling: первичный прогон был при `LB_ONE_INFERENCE=1` и
+  ушёл в non-stream `runImageToolLoopOllama` (T1b), поэтому для R776 он не
+  показателен; повторить после T1b/на direct worker, если нужно.
+- [ ] `tools_thinking=on/off`: клиентский `think` проверен; отдельный env-режим
+  и видимость reasoning на 4B/9B требуют отдельного контролируемого прогона.
 
 ## Ссылки
 

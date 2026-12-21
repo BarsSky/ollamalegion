@@ -315,7 +315,7 @@ Registered (as of 2026-11-02): 18 settings from R278 + 5 behavioural ones from R
 | `LB_NCTX_GROW_FOR_STREAM` | yes | 1 (on) |
 | `LB_WINDOW_UNIFIED` | yes | 0 (legacy behaviour; 1 — unified decision, 2 — "shadow") |
 | `LB_UNIFIED_ADMISSION` | yes | 0 (two wait mechanisms; 1 — the handlers path in the unified admission queue) |
-| `LB_ONE_INFERENCE` | yes | 0 (legacy: generic `/api/chat` without balancer-owned model-facing tools) / 1 (R86/R953 parity: image and UniMate tools are declared and executed on generic `/api/chat` too; T1/R1066 — shared composition builder). Registry default 0; enabled as 1 on the current stand as an explicit operator rollback |
+| `LB_ONE_INFERENCE` | yes | 0 (legacy: generic `/api/chat` without balancer-owned model-facing tools) / 1 (R86/R953 parity: image and UniMate tools are declared and executed on generic `/api/chat` too; T1/R1066 — shared composition builder). Registry default 0; returned to 0 on the current stand until T1b (streaming server-tool loop) |
 | `LB_STREAM_PIPE` | yes | 0 (legacy: every loop writes directly; 1 — one stream sink: frame rule, counter, flush) |
 | `LB_OPENAI_AUTO_STREAM` | yes | 0 (off) |
 | `LB_AUTO_CONTINUE_ON_TRUNCATION` | yes | 0 (off) |

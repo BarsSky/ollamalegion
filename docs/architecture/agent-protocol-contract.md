@@ -206,8 +206,10 @@ The exception is exact, not approximate:
 - T1/R1066: the `client ∪ server` set is composed by one builder,
   `injectServerToolsR1066`, for both handler paths and generic `/api/chat`;
   surface injectors own only the `tools[]` wire format. `LB_ONE_INFERENCE`
-  remains a hot operator switch: enabled on the current stand, registry default
-  `0` (rollback).
+  remains a hot operator switch: registry default `0`; on the current stand it
+  was returned to `0` until T1b, because with `1` generic `/api/chat` with a
+  UniMate target enters non-streaming `runImageToolLoopOllama` and loses
+  R776/session headers.
 
 Tests must cover the exact arithmetic (for example, 6 client tools + 3
 UniMate tools = 9 model-facing tools), inspect the actual prompt, and check

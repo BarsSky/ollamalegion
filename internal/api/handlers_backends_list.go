@@ -264,6 +264,10 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			if metrics.Assistant != nil {
 				backendData["assistant"] = metrics.Assistant
 			}
+			// R1061: unified per-backend runtime policy for the WebUI.
+			if metrics.RuntimePolicy != nil {
+				backendData["runtimePolicy"] = metrics.RuntimePolicy
+			}
 			// Phase 2 (2026-07-06): fallback для llama_cpp бэкендов. Без NVML в
 			// agent metrics.GPU пуст (MemoryTotal=0, MemoryUsed=0).
 			//

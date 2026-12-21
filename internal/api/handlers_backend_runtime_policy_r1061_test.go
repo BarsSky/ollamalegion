@@ -57,6 +57,23 @@ func TestR1061RuntimePolicyAPIRejectsInvalidLimit(t *testing.T) {
 	}
 }
 
+func TestR1061BackendsListIncludesRuntimePolicy(t *testing.T) {
+	s, id := runtimePolicyAPIServerR1061(t)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/backends/"+id+"/runtime-policy",
+		strings.NewReader(`{"assistantPolicy":"off","toolLoopGuard":{"mode":"on","limit":4},"clientGuidance":"on"}`))
+	rec := httptest.NewRecorder()
+	s.backendRuntimePolicy(rec, req, id)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("policy status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/backends", nil)
+	rec = httptest.NewRecorder()
+	s.listBackends(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"runtimePolicy"`) {
+		t.Fatalf("backends list missing runtimePolicy: status=%d", rec.Code)
+	}
+}
+
 func TestR1061LegacyAssistantEndpointPreservesGuardFields(t *testing.T) {
 	s, id := runtimePolicyAPIServerR1061(t)
 	body := `{"assistantPolicy":"strict","toolLoopGuard":{"mode":"on","limit":4},"clientGuidance":"off"}`

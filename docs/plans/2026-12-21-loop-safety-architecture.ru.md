@@ -6,9 +6,10 @@ D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) от�
 готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
 V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
 call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Qwen4 на
-стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). PM Stage 0/1 core
-выполнен и live на 9B+4B; открыты keyed queue/selectors и reload/window Stage 2,
-затем D-L1-5/Qwen4/V1/4B/D1.
+стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). PM Stage 1
+(core/keyed queue/selectors) и live на 9B+4B; Stage 2 частично: окно,
+reload-циклы и growth guard по модели; открыты per-model reload_pending/wait и
+destructive guards, WebUI и Stage 3, затем D-L1-5/Qwen4/V1/4B/D1.
 
 ## Общий план продолжения (2026-12-21)
 

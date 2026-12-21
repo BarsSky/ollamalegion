@@ -71,8 +71,10 @@ guard'ы роста окна.
   `ResetCycleCounterForModel`); production-чтения/записи в preflight, reload
   wait, handlers, owner shape и unload обновлены; legacy backend-wide getter
   оставлен для совместимости с fallback только при отсутствии model-entry.
-  Артефакт `TestR1072_LastKnownNCtxIsPerModel`. Открыто: ожидание/reload_pending
-  и guard'ы активных стримов/разрушительных операций по целевой модели.
+  Артефакт `TestR1072_LastKnownNCtxIsPerModel`. `growthBlockersR288` проверяет
+  активные стримы целевой модели (`TestR1072_GrowthGuardUsesTargetModel`), а не
+  максимум backend/model. Открыто: ожидание/reload_pending и guard'ы
+  разрушительных операций, которые могут вытеснить другую модель.
 - [~] **Этап 3:** unit `TestR1071...` и live на двух моделях с временным
   backend-wide лимитом 2: 9B (GPU) и 4B (CPU) оба прошли без очереди; лимит
   возвращён в 1. Открыто: keyed queue, `/v1`+`/api/chat` integration,

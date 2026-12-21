@@ -44,9 +44,13 @@ func growthBlockersR288(p *Proxy, backendID, model string) (active int, reloadPe
 	if p == nil || backendID == "" {
 		return 0, false
 	}
-	active = p.activeStreamsOnBackend(backendID)
-	if onModel := p.activeStreamsOnModel(backendID, model); onModel > active {
-		active = onModel
+	// R1072: growth of model M is blocked by M's own active streams, not by a
+	// sibling model N on the same backend. With no model name (legacy callers)
+	// keep the conservative backend-wide count.
+	if model != "" {
+		active = p.activeStreamsOnModel(backendID, model)
+	} else {
+		active = p.activeStreamsOnBackend(backendID)
 	}
 	if p.nctxReload != nil {
 		reloadPending = p.nctxReload.IsReloadPending(backendID, model)

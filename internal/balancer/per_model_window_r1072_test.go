@@ -36,3 +36,21 @@ func TestR1072_LastKnownNCtxIsPerModel(t *testing.T) {
 		t.Fatal("A cycle counter was not reset")
 	}
 }
+
+// TestR1072_GrowthGuardUsesTargetModel — a live stream of B must not block
+// growth of A; A's own stream still blocks it.
+func TestR1072_GrowthGuardUsesTargetModel(t *testing.T) {
+	p := newGrowthGuardProxyR299()
+	releaseB := beginClientStreamR271(p, "bk-1", "B")
+	active, pending := growthBlockersR288(p, "bk-1", "A")
+	if active != 0 || pending {
+		t.Fatalf("A growth blocked by B: active=%d pending=%v", active, pending)
+	}
+	releaseA := beginClientStreamR271(p, "bk-1", "A")
+	active, _ = growthBlockersR288(p, "bk-1", "A")
+	if active != 1 {
+		t.Fatalf("A growth active streams=%d, want 1", active)
+	}
+	releaseA()
+	releaseB()
+}

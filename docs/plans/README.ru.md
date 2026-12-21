@@ -124,6 +124,7 @@
 | 2026-12-21 | R1061: per-backend runtime policy из WebUI (assistantPolicy, R776, clientGuidance) | [RU](2026-12-21-backend-runtime-policy.ru.md) | - |
 | 2026-12-21 | R1062: model-facing tool set — явное исключение для балансерных инструментов | [RU](2026-12-21-tool-set-exception.ru.md) | - |
 | 2026-12-21 | R1063: R776 — лимит доставок и блок на N+1; удаление Bridge guidance | [RU](2026-12-21-loop-guard-fourth-attempt.ru.md) | - |
+| 2026-12-21 | Loop safety architecture: L1/P1/T1/V1/D1/M1 | [RU](2026-12-21-loop-safety-architecture.ru.md) | - |
 | 2026-12-19 | 2D-студия: спрайты, персонажи, звук и формат для 2D-игр (предложение) | [RU](2026-12-19-2d-character-studio.ru.md) | - |
 | 2026-12-19 | UniMate: API для моделей, справка и просмотр анимации | [RU](2026-12-19-unimate-model-api-and-viewer.ru.md) | - |
 | 2026-12-19 | R911+: локальный closeout остатков, проверка обдува и UniMate | [RU](archive/2026-12-19-local-closeout-backlog.ru.md) | - |

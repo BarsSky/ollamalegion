@@ -97,7 +97,10 @@ A stable identical tail counts as a loop again.
 The balancer forwards `X-Session-ID` to the worker; R776 keys state by
 `(model, X-Session-ID)`. Direct worker calls without the header keep the
 model-only fallback. A task key remains available through the same explicit
-metadata.
+metadata. R1091: `X-Session-ID` must stay stable across HTTP requests of one
+dialogue; per-request `X-Request-ID` is not part of it (otherwise R776 never
+sees the repeat and the client trips its own loop guard). Artifact:
+`TestR1091_RequestIDDoesNotSplitLoopSession`.
 
 **D-L1-3 — accepted: R898 is only cycles/read-only.**
 The consecutive branch was removed from R898; R776 owns consecutive delivery.

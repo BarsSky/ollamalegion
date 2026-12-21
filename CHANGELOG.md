@@ -1,3 +1,10 @@
+## [Unreleased — R1091: стабильный X-Session-ID для R776, 2026-12-21]
+
+- Живой отчёт Cline: `run_commands` с одинаковыми аргументами доходил до 5 повторов, срабатывал клиентский loop guard, а R776 не останавливал. Причина: при `X-Client-ID` `getSessionIDWithModel` включал per-request `X-Request-ID` в X-Session-ID, поэтому каждый HTTP-запрос получал новый scope R776.
+- R1091: `X-Request-ID` исключён из X-Session-ID (X-Tab-ID остаётся); тест `TestR1091_RequestIDDoesNotSplitLoopSession` падал до фикса и проходит после.
+- Live на `balancer:r1080` + `cppworker:r1080`: реплей Cline body (stream) с `X-Client-ID` и уникальными `X-Request-ID`: 3 calls delivered, 4th blocked R776 (same signature `run_commands:7de205254a27`), client loop guard не достигается. `X-Request-ID` остаётся сквозным correlation-id.
+- `balancer:r1080` раскатан (commit `2526f1c1`).
+
 ## [Unreleased — Worker R1080: D-L1-5/D1 live, 2026-12-21]
 
 - Собран и раскатан `cppworker:gpu-muse15-cd2112-r1080` (commit `1ae876e9`, `CUDA_ARCH=86`, direct `nvidia/cuda` base). Текущий worker r1080 healthy; 9B/4B модели перезагружены через balancer.

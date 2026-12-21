@@ -104,6 +104,10 @@ R776 сравнивает последние два наблюдения сиг�
 Балансер передаёт `X-Session-ID` воркеру; R776 ключует состояние по
 `(model, X-Session-ID)`. Прямой вызов воркера без заголовка сохраняет
 model-only fallback. Task key остаётся доступным через ту же явную metadata.
+R1091: `X-Session-ID` обязан быть стабильным между HTTP-запросами одного
+диалога; per-request `X-Request-ID` в него не входит (иначе R776 не видит
+повтор и клиент ловит собственный loop guard). Артефакт:
+`TestR1091_RequestIDDoesNotSplitLoopSession`.
 
 **D-L1-3 — принято: R898 только циклы/read-only.**
 Consecutive-ветка R898 удалена; R776 владеет consecutive delivery. R898

@@ -143,6 +143,10 @@ balancer и должен интегрироваться последовател
   `TestR1064_R776PollingResetsCounterAndStableTailCountsAgain`,
   `TestR1064_LoopSessionKeyFromHeader`.
 - [x] R898: consecutive-ветка удалена; `TestR898_ConsecutivePairsAreNotFullHistoryLoop`.
+- [x] R1091: `X-Request-ID` исключён из `X-Session-ID` для X-Client-ID;
+  session стабилен между запросами, R776 блокирует 4-й одинаковый вызов.
+  Артефакт `TestR1091_RequestIDDoesNotSplitLoopSession`; live-реплей Cline
+  body: 3 calls delivered, 4th blocked.
 - [x] R891: `[BRIDGE RESET R891]` удалён; политика reset в system; тесты R891
   обновлены.
 - [x] D-L1-5: explicit read-only metadata на tool/function + name-fallback;

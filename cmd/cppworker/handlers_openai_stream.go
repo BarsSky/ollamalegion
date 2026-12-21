@@ -654,6 +654,14 @@ func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, pr
 	// OpenWebUI после done:true видел пустой content и завершал сессию.
 	fullOutput := outputBuf.String()
 	toolCalls := parseToolCallsForRequest(fullOutput, tools)
+	if len(toolCalls) > 0 {
+		if violations := toolCallViolationsR1067(toolCalls, tools); len(violations) > 0 {
+			logger.Get().Warnw("tool args invalid — explicit error (stream /v1)",
+				"model", modelName, "violations", truncateForLog(strings.Join(violations, "; "), 300))
+			writeOpenAIToolSchemaErrorChunkR1067(sw, modelName, chatID, created, violations)
+			return
+		}
+	}
 
 	// R83/v67 (2026-10-02): финальный сброс reasoning-парсера.
 	//

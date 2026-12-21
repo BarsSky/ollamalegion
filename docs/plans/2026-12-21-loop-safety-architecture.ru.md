@@ -77,9 +77,22 @@ live готовы; Qwen4 live открыт. T1: builder, тесты и live 6+3 
 
 ## V1 — JSON Schema Validation Contract
 
-- [ ] Решение: валидировать все tools или только `strict:true`.
-- [ ] Явное поведение при ошибке: ошибка/repair/отказ без тихой починки.
-- [ ] Тесты required/type на обоих протоколах.
+- [x] Решение пользователя: валидировать **все** tools с разбираемой схемой
+  (поддерживаемое подмножество); `strict:true` — только client hint.
+- [x] Решение: после repair-попытки — **явная ошибка клиенту**, невалидный
+  tool call не отдаётся.
+- [x] Контракт [schema-validation-contract.ru.md](../architecture/schema-validation-contract.ru.md)
+  / [EN](../architecture/schema-validation-contract.md): supported subset,
+  type-массивы, anyOf/oneOf, форма ошибок 422/NDJSON/SSE.
+- [x] `toolCallViolationsR1067` для всех tools; проверка в `/api/chat`
+  stream/nonstream и `/v1/chat/completions` stream/nonstream; ошибки через
+  `tool_schema_error_r1067.go`.
+- [x] Тесты `TestV1_NonStrictToolValidated`, `TestV1067_TypeArrayAndOneOf`,
+  `TestV1067_ExplicitErrorWritersDoNotEmitToolCalls`; старые R247-тесты
+  переведены на all-tools семантику.
+- [ ] Live-проверка принудительно невалидного вывода модели —non-deterministic;
+  проверять на следующем реальном invalid call. Новый worker-образ для V1
+  ещё не раскатан.
 
 ## D1 — Documentation/API Sync
 

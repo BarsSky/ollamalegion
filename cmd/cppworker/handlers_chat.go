@@ -506,6 +506,12 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if toolsEnabled {
 		// R113: схема инструментов запроса — для приведения arguments к объекту.
 		if calls := parseToolCallsForRequest(output, req.Tools); len(calls) > 0 {
+			if violations := toolCallViolationsR1067(calls, req.Tools); len(violations) > 0 {
+				logger.Get().Warnw("tool args invalid — explicit error (nonstream /api/chat)",
+					"model", actualModel, "violations", truncateForLog(strings.Join(violations, "; "), 300))
+				writeNativeToolSchemaErrorR1067(w, req.Model, violations)
+				return
+			}
 			// R440: дамп исходящих аргументов (CPPWORKER_DEBUG_TOOL_ARGS=1).
 			logOutgoingToolCalls(actualModel, "/api/chat(nonstream)", calls, output)
 			resp.Message.ToolCalls = ollamaToolCallsFromOpenAI(calls)

@@ -17,10 +17,13 @@ import (
 	"strings"
 )
 
-// jsonSchemaNode — минимальная, но достаточная для tool-схем часть JSON Schema.
+// jsonSchemaNode — поддерживаемое подмножество JSON Schema для tool-схем.
+// V1/R1067 validates every declared tool, not only strict:true. Unsupported
+// keywords are deliberately not guessed; see docs/architecture/schema-validation-contract.
 type jsonSchemaNode struct {
 	HasType              bool
 	Type                 string
+	Types                []string
 	Enum                 []interface{}
 	HasConst             bool
 	Const                interface{}
@@ -55,13 +58,22 @@ func parseJSONSchemaNode(raw json.RawMessage) *jsonSchemaNode {
 	// type может быть строкой ИЛИ массивом строк (["string","null"]).
 	if len(doc.Type) > 0 {
 		var single string
-		if err := json.Unmarshal(doc.Type, &single); err == nil {
-			node.HasType, node.Type = true, strings.ToLower(single)
+		if err := json.Unmarshal(doc.Type, &single); err == nil && strings.TrimSpace(single) != "" {
+			node.HasType = true
+			node.Types = []string{strings.ToLower(strings.TrimSpace(single))}
 		} else {
 			var list []string
 			if err := json.Unmarshal(doc.Type, &list); err == nil && len(list) > 0 {
-				node.HasType, node.Type = true, strings.ToLower(list[0])
+				for _, t := range list {
+					if t = strings.ToLower(strings.TrimSpace(t)); t != "" {
+						node.Types = append(node.Types, t)
+					}
+				}
+				node.HasType = len(node.Types) > 0
 			}
+		}
+		if len(node.Types) > 0 {
+			node.Type = node.Types[0]
 		}
 	}
 	if len(doc.Const) > 0 && string(doc.Const) != "null" {
@@ -96,27 +108,14 @@ func parseJSONSchemaNode(raw json.RawMessage) *jsonSchemaNode {
 	return node
 }
 
-// strictToolSchemas — схемы только тех инструментов, что объявлены strict:true.
-//
-// strict может стоять в двух местах, встречаются оба:
-//   - tools[].function.strict (OpenAI SDK/Pydantic-AI);
-//   - strict:true внутри самой схемы параметров (LangChain).
-func strictToolSchemas(tools []openAITool) map[string]*jsonSchemaNode {
+// toolSchemasR1067 — все объявленные инструменты с разбираемой схемой.
+// strict — только клиентский hint/режим structured output; серверная
+// валидация V1 применяется к каждому инструменту, у которого есть схема.
+func toolSchemasR1067(tools []openAITool) map[string]*jsonSchemaNode {
 	out := make(map[string]*jsonSchemaNode)
 	for _, tool := range tools {
 		name := strings.TrimSpace(tool.Function.Name)
 		if name == "" {
-			continue
-		}
-		strict := tool.Function.Strict
-		if !strict && len(tool.Function.Parameters) > 0 {
-			var probe struct {
-				Strict bool `json:"strict"`
-			}
-			_ = json.Unmarshal(tool.Function.Parameters, &probe)
-			strict = probe.Strict
-		}
-		if !strict {
 			continue
 		}
 		if node := parseJSONSchemaNode(tool.Function.Parameters); node != nil {
@@ -132,20 +131,31 @@ func validateNode(node *jsonSchemaNode, value interface{}, path string, violatio
 	if node == nil {
 		return
 	}
-	// anyOf/oneOf: значение обязано пройти хотя бы одну ветку.
-	if len(node.AnyOf) > 0 || len(node.OneOf) > 0 {
-		branches := node.AnyOf
-		if len(branches) == 0 {
-			branches = node.OneOf
-		}
-		for _, branch := range branches {
+	// anyOf: значение обязано пройти хотя бы одну ветку.
+	if len(node.AnyOf) > 0 {
+		for _, branch := range node.AnyOf {
 			var inner []string
 			validateNode(branch, value, path, &inner)
 			if len(inner) == 0 {
 				return
 			}
 		}
-		*violations = append(*violations, path+": не соответствует ни одной ветке anyOf/oneOf")
+		*violations = append(*violations, path+": не соответствует ни одной ветке anyOf")
+		return
+	}
+	// oneOf: значение обязано пройти ровно одну ветку.
+	if len(node.OneOf) > 0 {
+		valid := 0
+		for _, branch := range node.OneOf {
+			var inner []string
+			validateNode(branch, value, path, &inner)
+			if len(inner) == 0 {
+				valid++
+			}
+		}
+		if valid != 1 {
+			*violations = append(*violations, path+": значение должно соответствовать ровно одной ветке oneOf")
+		}
 		return
 	}
 	if len(node.Enum) > 0 {
@@ -165,39 +175,55 @@ func validateNode(node *jsonSchemaNode, value interface{}, path string, violatio
 		*violations = append(*violations, path+": значение не равно const")
 		return
 	}
-	if node.HasType && !valueMatchesType(node.Type, value) {
-		*violations = append(*violations, path+": expected "+node.Type+", got "+jsonTypeName(value))
+	if node.HasType && !valueMatchesSchemaTypes(node.Types, value) {
+		*violations = append(*violations, path+": expected "+schemaTypeLabel(node)+", got "+jsonTypeName(value))
 		return
 	}
-	switch node.Type {
-	case "object":
-		obj, ok := value.(map[string]interface{})
-		if !ok {
-			return
-		}
-		for _, req := range node.Required {
-			if _, present := obj[req]; !present {
-				*violations = append(*violations, path+"."+req+": required field missing")
+	if obj, ok := value.(map[string]interface{}); ok {
+		if node.Properties != nil || len(node.Required) > 0 || node.AdditionalProperties != nil {
+			for _, req := range node.Required {
+				if _, present := obj[req]; !present {
+					*violations = append(*violations, path+"."+req+": required field missing")
+				}
+			}
+			for key, val := range obj {
+				if sub, declared := node.Properties[key]; declared {
+					validateNode(sub, val, path+"."+key, violations)
+					continue
+				}
+				if node.AdditionalProperties != nil && !*node.AdditionalProperties {
+					*violations = append(*violations, path+"."+key+": additional property not allowed")
+				}
 			}
 		}
-		for key, val := range obj {
-			if sub, declared := node.Properties[key]; declared {
-				validateNode(sub, val, path+"."+key, violations)
-				continue
-			}
-			if node.AdditionalProperties != nil && !*node.AdditionalProperties {
-				*violations = append(*violations, path+"."+key+": additional property not allowed")
-			}
-		}
-	case "array":
-		arr, ok := value.([]interface{})
-		if !ok || node.Items == nil {
-			return
-		}
+	}
+	if arr, ok := value.([]interface{}); ok && node.Items != nil {
 		for i, el := range arr {
 			validateNode(node.Items, el, path+"["+schemaIntToStr(i)+"]", violations)
 		}
 	}
+}
+
+func schemaTypeLabel(node *jsonSchemaNode) string {
+	if node == nil {
+		return ""
+	}
+	if len(node.Types) > 0 {
+		return strings.Join(node.Types, "|")
+	}
+	return node.Type
+}
+
+func valueMatchesSchemaTypes(types []string, value interface{}) bool {
+	if len(types) == 0 {
+		return true
+	}
+	for _, declared := range types {
+		if valueMatchesType(declared, value) {
+			return true
+		}
+	}
+	return false
 }
 
 func valueMatchesType(declared string, value interface{}) bool {
@@ -265,18 +291,19 @@ func schemaIntToStr(n int) string {
 	return string(digits)
 }
 
-// strictToolCallViolations — нарушения схемы по всем ВЫЗВАННЫМ strict-инструментам.
-// Пусто = можно отдавать клиенту как есть.
-func strictToolCallViolations(calls []openAIToolCall, tools []openAITool) []string {
-	schemas := strictToolSchemas(tools)
+// toolCallViolationsR1067 — нарушения схемы по всем ВЫЗВАННЫМ инструментам
+// (не только strict:true). V1 contract: a known tool's arguments must satisfy
+// the supported JSON Schema subset before the call may be delivered.
+func toolCallViolationsR1067(calls []openAIToolCall, tools []openAITool) []string {
+	schemas := toolSchemasR1067(tools)
 	if len(schemas) == 0 || len(calls) == 0 {
 		return nil
 	}
 	var violations []string
 	for _, call := range calls {
 		name := strings.ToLower(strings.TrimSpace(call.Function.Name))
-		node, strict := schemas[name]
-		if !strict {
+		node, known := schemas[name]
+		if !known {
 			continue
 		}
 		var args interface{}

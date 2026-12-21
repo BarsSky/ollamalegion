@@ -237,6 +237,7 @@ UniMate = 9 model-facing инструментов), фактический promp
 | R1051 merge `commands[]` | нарушал I-4: semantic rewrite аргументов | **удалено из core (R1055)**: worker больше не склеивает команды; если Cline-адаптеру это понадобится — только явный adapter, не core |
 | R428 alias `write_file → editor` | нарушал I-1/I-4: молчаливая подмена имени инструмента и аргументов | **удалено из core (R1057)**: неизвестный вызов только отбрасывается с явной причиной; подсказки generic |
 | R1060 финальный `done` с хвостом content | нарушал I-11: после text-end клиенту уходил text-delta; Cline показывал `text part … not found` | **исправлено (R1060)**: хвост/пояснение отдаётся content-дельтой до пустого `done`-кадра |
+| V1/R1067 JSON Schema validation | I-5: невалидные аргументы нельзя выдавать за валидный вызов | **исправлено**: проверяются все tools с разбираемой схемой; после repair-попытки — явная ошибка 422/NDJSON/SSE без `tool_calls`; см. [schema-validation-contract.ru.md](schema-validation-contract.ru.md) |
 | R84/R85 image и R953/R954 UniMate model tools | явное исключение: балансерные model-facing инструменты, не подмена клиентских | допустимо только с выключателем и готовым исполнителем; объединение точное (I-12); см. §6.4 |
 | R1050/R898 loop guard | safety net, нарушает I-8 только если использован как root fix | оставить как защиту, не закрывать им причину |
 | R1049 strict assistant | capability-aware policy; допустима как opt-in | проверить, что не подменяет task state; держать выключенной/выборной |

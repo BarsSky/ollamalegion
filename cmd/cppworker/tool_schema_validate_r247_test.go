@@ -32,7 +32,7 @@ func callR247(name, args string) openAIToolCall {
 // TestR247_StrictSchemaDetection — strict читается из function.strict и из схемы.
 func TestR247_StrictSchemaDetection(t *testing.T) {
 	fromField := strictTool(t, "a", `{"type":"object","properties":{}}`)
-	if len(strictToolSchemas([]openAITool{fromField})) != 1 {
+	if len(toolSchemasR1067([]openAITool{fromField})) != 1 {
 		t.Error("strict из function.strict не распознан")
 	}
 	fromSchema := openAITool{
@@ -42,12 +42,12 @@ func TestR247_StrictSchemaDetection(t *testing.T) {
 			Parameters: json.RawMessage(`{"type":"object","strict":true,"properties":{}}`),
 		},
 	}
-	if len(strictToolSchemas([]openAITool{fromSchema})) != 1 {
+	if len(toolSchemasR1067([]openAITool{fromSchema})) != 1 {
 		t.Error("strict из схемы параметров не распознан")
 	}
 	plain := openAITool{Type: "function", Function: openAIFunction{Name: "c", Parameters: json.RawMessage(`{"type":"object"}`)}}
-	if len(strictToolSchemas([]openAITool{plain})) != 0 {
-		t.Error("не-strict инструмент попал в strict-набор")
+	if len(toolSchemasR1067([]openAITool{plain})) != 1 {
+		t.Error("V1 обязан включить не-strict инструмент с разбираемой схемой")
 	}
 }
 
@@ -85,7 +85,7 @@ func TestR247_StrictViolations(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := strictToolCallViolations([]openAIToolCall{callR247("set_mode", tc.args)}, []openAITool{tool})
+			got := toolCallViolationsR1067([]openAIToolCall{callR247("set_mode", tc.args)}, []openAITool{tool})
 			if len(tc.want) == 0 {
 				if len(got) != 0 {
 					t.Fatalf("ожидалась валидность, получены нарушения: %v", got)
@@ -102,24 +102,26 @@ func TestR247_StrictViolations(t *testing.T) {
 	}
 }
 
-// TestR247_NonStrictToolNotValidated — для не-strict инструментов нарушений нет.
-func TestR247_NonStrictToolNotValidated(t *testing.T) {
+// TestV1_NonStrictToolValidated — V1/R1067 validates all declared tools;
+// strict:true is a client hint, not a server-validation switch.
+func TestV1_NonStrictToolValidated(t *testing.T) {
 	tool := openAITool{
 		Type:     "function",
 		Function: openAIFunction{Name: "plain", Parameters: json.RawMessage(`{"type":"object","required":["x"],"properties":{"x":{"type":"string"}}}`)},
 	}
-	if got := strictToolCallViolations([]openAIToolCall{callR247("plain", `{}`)}, []openAITool{tool}); len(got) != 0 {
-		t.Fatalf("не-strict инструмент проверяется: %v", got)
+	got := toolCallViolationsR1067([]openAIToolCall{callR247("plain", `{}`)}, []openAITool{tool})
+	if len(got) == 0 || !strings.Contains(strings.Join(got, " | "), "required field missing") {
+		t.Fatalf("не-strict инструмент не проверен: %v", got)
 	}
 }
 
 // TestR247_AnyOfAccepted — ветка anyOf принимается, если проходит хоть одна.
 func TestR247_AnyOfAccepted(t *testing.T) {
 	tool := strictTool(t, "flex", `{"type":"object","properties":{"v":{"anyOf":[{"type":"string"},{"type":"integer"}]}},"required":["v"]}`)
-	if got := strictToolCallViolations([]openAIToolCall{callR247("flex", `{"v":5}`)}, []openAITool{tool}); len(got) != 0 {
+	if got := toolCallViolationsR1067([]openAIToolCall{callR247("flex", `{"v":5}`)}, []openAITool{tool}); len(got) != 0 {
 		t.Fatalf("валидное по anyOf значение отвергнуто: %v", got)
 	}
-	if got := strictToolCallViolations([]openAIToolCall{callR247("flex", `{"v":true}`)}, []openAITool{tool}); len(got) == 0 {
+	if got := toolCallViolationsR1067([]openAIToolCall{callR247("flex", `{"v":true}`)}, []openAITool{tool}); len(got) == 0 {
 		t.Fatal("невалидное по anyOf значение принято")
 	}
 }

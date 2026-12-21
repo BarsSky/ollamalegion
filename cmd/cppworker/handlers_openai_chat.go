@@ -461,36 +461,48 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 			// Повтор — с NUDGE: перечень нарушений уходит в системное сообщение,
 			// иначе модель с высокой вероятностью повторит ту же форму аргументов.
 			// Выключатель: CPPWORKER_STRICT_ARGS_RETRY=0.
-			if len(calls) > 0 && strictArgsRetryEnabled() {
-				if violations := strictToolCallViolations(calls, req.Tools); len(violations) > 0 {
-					logger.Get().Warnw("strict tool args invalid (/v1), retrying generation once",
+			if len(calls) > 0 {
+				violations := toolCallViolationsR1067(calls, req.Tools)
+				if len(violations) > 0 {
+					logger.Get().Warnw("tool args invalid (/v1), retrying generation once",
 						"model", actualModel, "tool", calls[0].Function.Name,
 						"violations", truncateForLog(strings.Join(violations, "; "), 300))
-					retryPrompt := prompt
-					if nudged, nerr := buildChatPromptWithOptions(appendToolRepairInstruction(chatMsgs, violations), actualModel, promptOpts); nerr == nil && nudged != "" {
-						retryPrompt = nudged
-					}
-					if retried, retryErr := generateBufferedWithCancel(r.Context(), actualModel, retryPrompt, params, hasTools); retryErr == nil {
-						retryCalls := parseToolCallsForRequest(retried.Output, req.Tools)
-						if len(retryCalls) > 0 {
-							if still := strictToolCallViolations(retryCalls, req.Tools); len(still) == 0 {
-								result = retried
-								calls = retryCalls
-								reasoningOut, visibleOut, hasReasoning = SplitReasoningContentFromPrompt(prompt, result.Output)
-								if !hasReasoning {
-									visibleOut = result.Output
-								}
-								logger.Get().Infow("strict tool args valid after retry",
-									"model", actualModel, "tool", calls[0].Function.Name)
-							} else {
-								logger.Get().Warnw("strict tool args still invalid after retry (/v1)",
-									"model", actualModel,
-									"violations", truncateForLog(strings.Join(still, "; "), 300))
-							}
+					if strictArgsRetryEnabled() {
+						retryPrompt := prompt
+						if nudged, nerr := buildChatPromptWithOptions(appendToolRepairInstruction(chatMsgs, violations), actualModel, promptOpts); nerr == nil && nudged != "" {
+							retryPrompt = nudged
 						}
-					} else {
-						logger.Get().Warnw("strict args retry failed (/v1)",
-							"model", actualModel, "error", retryErr)
+						if retried, retryErr := generateBufferedWithCancel(r.Context(), actualModel, retryPrompt, params, hasTools); retryErr == nil {
+							retryCalls := parseToolCallsForRequest(retried.Output, req.Tools)
+							if len(retryCalls) > 0 {
+								if still := toolCallViolationsR1067(retryCalls, req.Tools); len(still) == 0 {
+									result = retried
+									calls = retryCalls
+									violations = nil
+									reasoningOut, visibleOut, hasReasoning = SplitReasoningContentFromPrompt(prompt, result.Output)
+									if !hasReasoning {
+										visibleOut = result.Output
+									}
+									logger.Get().Infow("tool args valid after retry (/v1)",
+										"model", actualModel, "tool", calls[0].Function.Name)
+								} else {
+									violations = still
+									logger.Get().Warnw("tool args still invalid after retry (/v1)",
+										"model", actualModel,
+										"violations", truncateForLog(strings.Join(still, "; "), 300))
+								}
+							}
+						} else {
+							logger.Get().Warnw("tool args retry failed (/v1)",
+								"model", actualModel, "error", retryErr)
+						}
+					}
+					if len(violations) > 0 {
+						logger.Get().Warnw("tool args still invalid — explicit error (/v1)",
+							"model", actualModel,
+							"violations", truncateForLog(strings.Join(violations, "; "), 300))
+						writeOpenAIToolSchemaErrorSSER1067(w, r, actualModel, chatID(), time.Now().Unix(), violations)
+						return
 					}
 				}
 			}
@@ -564,6 +576,12 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	var toolCalls []openAIToolCall
 	if len(req.Tools) > 0 {
 		toolCalls = parseToolCallsForRequest(result.Output, req.Tools)
+		if violations := toolCallViolationsR1067(toolCalls, req.Tools); len(violations) > 0 {
+			logger.Get().Warnw("tool args invalid — explicit error (nonstream /v1)",
+				"model", actualModel, "violations", truncateForLog(strings.Join(violations, "; "), 300))
+			writeOpenAIToolSchemaErrorJSONR1067(w, violations)
+			return
+		}
 		hasToolCalls = len(toolCalls) > 0
 	}
 

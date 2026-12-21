@@ -467,34 +467,45 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// Здесь: проверить по схеме и, если клиенту ещё ничего не отправлено, один
 	// раз повторить генерацию (тот же промпт — сэмплирование стохастично).
 	// Выключатель: CPPWORKER_STRICT_ARGS_RETRY=0.
-	if len(toolCalls) > 0 && emittedLen == 0 && !anyStreamed && strictArgsRetryEnabled() {
-		if violations := strictToolCallViolations(toolCalls, tools); len(violations) > 0 {
-			logger.Get().Warnw("strict tool args invalid, retrying generation once",
+	if len(toolCalls) > 0 {
+		violations := toolCallViolationsR1067(toolCalls, tools)
+		if len(violations) > 0 {
+			logger.Get().Warnw("tool args invalid, retrying generation once",
 				"model", modelName, "tool", toolCalls[0].Function.Name,
 				"violations", truncateForLog(strings.Join(violations, "; "), 300))
-			outputBuf.Reset()
-			toolsHold = false
-			thinkingParser = NewReasoningStreamState()
-			thinkingParser.SetImpliedOpen(PromptOpensReasoning(prompt))
-			thinkingStreamed = false
-			atomic.StoreInt64(&firstTokenAt, 0)
-			// R867: чистый разбор новой попытки (см. R188-повтор выше).
-			run.requestParseR867(prompt, enableThinking)
-			if retryErr := generateStreamWithRamFallback(ctx, modelName, prompt, params, callback, false); retryErr == nil {
-				fullOutput = outputBuf.String()
-				duration = time.Since(start)
-				reasoningOut, outputForParse, toolCalls, _, toolCallsFromReasoning =
-					run.parseAttemptR867(fullOutput, thinkOverride, tools)
-				if stillInvalid := strictToolCallViolations(toolCalls, tools); len(stillInvalid) > 0 {
-					logger.Get().Warnw("strict tool args still invalid after retry",
-						"model", modelName, "violations", truncateForLog(strings.Join(stillInvalid, "; "), 300))
-				} else if len(toolCalls) > 0 {
-					logger.Get().Infow("strict tool args valid after retry",
-						"model", modelName, "tool", toolCalls[0].Function.Name)
+			if strictArgsRetryEnabled() && emittedLen == 0 && !anyStreamed {
+				outputBuf.Reset()
+				toolsHold = false
+				thinkingParser = NewReasoningStreamState()
+				thinkingParser.SetImpliedOpen(PromptOpensReasoning(prompt))
+				thinkingStreamed = false
+				atomic.StoreInt64(&firstTokenAt, 0)
+				// R867: чистый разбор новой попытки (см. R188-повтор выше).
+				run.requestParseR867(prompt, enableThinking)
+				if retryErr := generateStreamWithRamFallback(ctx, modelName, prompt, params, callback, false); retryErr == nil {
+					fullOutput = outputBuf.String()
+					duration = time.Since(start)
+					reasoningOut, outputForParse, toolCalls, _, toolCallsFromReasoning =
+						run.parseAttemptR867(fullOutput, thinkOverride, tools)
+					if len(toolCalls) > 0 {
+						violations = toolCallViolationsR1067(toolCalls, tools)
+					} else {
+						violations = nil
+					}
+				} else {
+					logger.Get().Warnw(i18n.T("cppworker.handlers_chat.tools_retry_failed"),
+						"model", modelName, "error", retryErr)
 				}
-			} else {
-				logger.Get().Warnw(i18n.T("cppworker.handlers_chat.tools_retry_failed"),
-					"model", modelName, "error", retryErr)
+			}
+			if len(violations) > 0 {
+				logger.Get().Warnw("tool args still invalid — explicit error, call not delivered",
+					"model", modelName, "violations", truncateForLog(strings.Join(violations, "; "), 300))
+				writeNativeToolSchemaStreamErrorR1067(w, sw, modelName, createdAt, violations)
+				return
+			}
+			if len(toolCalls) > 0 {
+				logger.Get().Infow("tool args valid after schema check/retry",
+					"model", modelName, "tool", toolCalls[0].Function.Name)
 			}
 		}
 	}
@@ -1098,6 +1109,14 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	}
 
 	if len(toolCalls) > 0 {
+		// V1/R1067: recovered/fallback calls can appear after the early parse
+		// check; validate the final set before any tool_calls frame is emitted.
+		if violations := toolCallViolationsR1067(toolCalls, tools); len(violations) > 0 {
+			logger.Get().Warnw("final tool args invalid — explicit error, call not delivered",
+				"model", modelName, "violations", truncateForLog(strings.Join(violations, "; "), 300))
+			writeNativeToolSchemaStreamErrorR1067(w, sw, modelName, createdAt, violations)
+			return
+		}
 		// R891: не отдаём Cline повторяющийся call_<tool> из прошлых ходов —
 		// иначе tool result не отличить от старого (Qwen Code: duplicate
 		// provider tool-call ids; args-aware replay guard).

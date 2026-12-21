@@ -1,3 +1,11 @@
+## [Unreleased — V1: JSON Schema validation всех tools, 2026-12-21]
+
+- `toolCallViolationsR1067` проверяет все объявленные tools с разбираемой схемой, а не только `strict:true`; `strict` остаётся client hint.
+- Поддерживаемое подмножество: type-массивы (`["string","null"]`), required, properties, items, enum, const, additionalProperties:false, anyOf, oneOf (ровно одна ветка). Неподдерживаемые keywords не угадываются.
+- После repair-попытки невалидный tool call не отдаётся: явная ошибка 422 (native/OpenAI nonstream), NDJSON error-кадр (`/api/chat` tools-stream) или SSE error-кадр (`/v1` stream), без `tool_calls`.
+- Проверка подключена в `/api/chat` stream/nonstream и `/v1/chat/completions` stream/nonstream; final-проверка ловит recovered/fallback calls.
+- Тесты `TestV1_NonStrictToolValidated`, `TestV1067_TypeArrayAndOneOf`, `TestV1067_ExplicitErrorWritersDoNotEmitToolCalls`; старые R247-тесты переведены на all-tools семантику. Live invalid-output недетерминирован; новый worker-образ ещё не раскатан.
+
 ## [Unreleased — T1: единый builder состава server-tools, 2026-12-21]
 
 - Добавлен `injectServerToolsR1066`: единая композиция image + UniMate для `/v1/chat/completions`, handler `/api/chat` и generic `/api/chat`; поверхностные инжекторы сохраняют формат `tools[]`. `chooseGenericImageToolR493` стал image-only view того же builder.

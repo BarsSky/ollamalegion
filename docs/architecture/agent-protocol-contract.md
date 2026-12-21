@@ -223,6 +223,7 @@ that all 9 names are unique and present. A result of 8 or 10 is a defect.
 | R1051 merge `commands[]` | violated I-4: semantic argument rewriting | **removed from core (R1055)**: worker no longer merges commands; if a Cline adapter needs it, explicit adapter only, not core |
 | R428 alias `write_file → editor` | violated I-1/I-4: silent tool renaming and argument rewriting | **removed from core (R1057)**: unknown calls are only dropped with an explicit reason; hints are generic |
 | R1060 final `done` with content tail | violated I-11: text-delta after text-end reached the client; Cline showed `text part … not found` | **fixed (R1060)**: the tail/notice is emitted as a content delta before an empty `done` frame |
+| V1/R1067 JSON Schema validation | I-5: invalid arguments must not be presented as a valid call | **fixed**: every tool with a parseable schema is validated; after a repair attempt an explicit 422/NDJSON/SSE error is returned with no `tool_calls`; see [schema-validation-contract.md](schema-validation-contract.md) |
 | R84/R85 image and R953/R954 UniMate model tools | explicit balancer-owned model-tool exception; not a client-tool substitution | allowed only with switch + ready executor; union is exact (I-12); see §6.4 |
 | R1050/R898 loop guard | safety net; violates I-8 only if used as root fix | keep as protection, do not close the cause with it |
 | R1049 strict assistant | capability-aware policy; acceptable as opt-in | verify it does not replace task state; keep optional |

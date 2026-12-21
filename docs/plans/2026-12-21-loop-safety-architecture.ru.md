@@ -9,6 +9,83 @@ loop); T1b открыт. V1 и D1 закрыты и раскатаны; live inv
 same/polling выполнены; Qwen4 на стенде нет. Остатки: T1b, D-L1-5, Qwen4 live,
 V1 invalid live, 4B R776 после T1b.
 
+## Общий план продолжения (2026-12-21)
+
+Этот раздел объединяет остатки текущего плана с новым замечанием:
+**две модели на одном cppworker под управлением балансера должны иметь
+раздельный допуск, очередь и state, а не один backend-слот**. Отдельный
+детальный план нового блока:
+[2026-12-21-per-model-slot-admission.ru.md](2026-12-21-per-model-slot-admission.ru.md)
+(открыт, код/тесты/стенд не менялись). Файл принадлежит параллельной сессии;
+здесь он не переписывается, а сводится в общую очередь.
+
+### Приоритет 0 — T1b: streaming server-tool loop
+
+Почему первым: это единственный **операционный rollback** текущего стенда.
+`LB_ONE_INFERENCE=0`; `/api/chat` видит 6 клиентских tools, `/v1` — 9. При
+`1` generic `/api/chat` с UniMate-целью уходит в
+`runImageToolLoopOllama` (non-stream `postOllamaChat` без session/policy
+headers), теряя streaming и R776. Direct worker блокирует 4-й вызов, через
+balancer с flag=1 — нет.
+
+- [ ] Не форсировать nonstream, если модель не вызвала server tool; исполнять
+  server-tool loop после streamed `tool_calls`.
+- [ ] Пробрасывать `X-Session-ID`, `X-OllamaLegion-Runtime-Policy`,
+  `X-Request-ID` во все loop-запросы.
+- [ ] Сохранить streaming, V1 validation и R776; live 6+3 + R776 + streaming.
+- [ ] После этого вернуть `LB_ONE_INFERENCE=1`; до этого flag 0.
+
+### Приоритет 1 — PM: per-model admission на одном бэкенде
+
+Почему следующим: это **корневой дефект маршрутизации/допуска**, доказанный
+кодом, независимо от T1b. Воркер считает слоты на модель, а балансер — один
+`ActiveReqs`/очередь на бэкенд; поллер берёт `max` слотов вместо состава
+моделей. Две модели A и B с `parallel=1` сериализуются, хотя обе свободны.
+Дополнительно смешаны `LastKnownNCtx`, reload-циклы, `reload_pending` и
+guard'ы роста окна.
+
+- [ ] **Этап 0:** failing-фикстура «A и B, max_slots=1, два одновременных
+  запроса»; при реальном падении — отдельный стек/OOM/SIGABRT/crash-evidence.
+- [ ] **Решение D-PM-1:** `RuntimeMaxConcurrentRequests` — отдельный
+  backend-wide троттлинг (рекомендуется `0=auto`, не мешает per-model допуску)
+  или per-model лимит. Зафиксировать в API/WebUI/тестах.
+- [ ] **Этап 1:** хранить слоты каждой модели; `tryAcquireSlot`/lease/очередь/
+  селекторы/`leastconn` — по `(backend, model)` (общий потолок — отдельно).
+- [ ] **Этап 2:** `LastKnownNCtx`, reload-циклы, ожидание и `reload_pending` —
+  по `(backend, model)`; guard'ы разрушительных операций проверяют целевую
+  модель; загрузка/reload остаются single-flight на воркер.
+- [ ] **Этап 3:** unit/integration/live на двух моделях, docs
+  `parallelism`, CHANGELOG; второй стенд не трогать.
+- [ ] Не считать `max` слотов суммой, не поднимать `parallel` как обход и не
+  убирать R271/R292.
+
+### Приоритет 2 — остаточные проверки loop/schema
+
+- [ ] **D-L1-5:** read-only классификация R898 по capability/metadata вместо
+  имён.
+- [ ] **R891/R890:** остаются off/shadow; любое включение reset — отдельный
+  live A/B и policy-контракт.
+- [ ] **V1 live invalid:** проверить на следующем реальном невалидном выводе;
+  unit-контракт 422/NDJSON/SSE уже покрыт.
+- [ ] **4B R776:** повторить после T1b или на direct worker (первый прогон
+  был confounded flag=1/nonstream).
+- [ ] **M1:** Qwen4-35B на втором стенде — только по отдельному решению;
+  `tools_thinking=on/off` — отдельный контролируемый прогон.
+- [ ] **D1:** решить, нужно ли переименование/alias исторического
+  `CPPWORKER_STRICT_ARGS_RETRY`.
+
+### Рекомендуемый порядок и развилки
+
+1. T1b — вернуть flag 1 и streaming/R776 (небольшой, но обязательный).
+2. PM Stage 0 + D-PM-1 — до любой правки admission; затем PM Stages 1–3.
+3. Остаточные loop/schema/4B/Qwen4 проверки.
+4. D1-хвост по имени retry-свитча.
+
+PM можно начинать параллельно с T1b только на уровне фикстуры и решения
+D-PM-1; код обоих блоков затрагивает balancer и должен интегрироваться
+последовательно. Второй стенд, `parallel`-обходы и новые guard'ы в план не
+входят.
+
 ## L1 — Loop Safety Contract
 
 - [x] Новый нормативный контракт:

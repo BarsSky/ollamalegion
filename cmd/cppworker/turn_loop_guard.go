@@ -116,11 +116,61 @@ func isReadOnlyToolR898(name string) bool {
 	return false
 }
 
+// explicitReadOnlyHintR1090 — явная read-only capability из tool definition.
+// Поддерживаем MCP-подобный annotations.readOnlyHint и прямое readOnlyHint,
+// на уровне tool или function. Явный false — тоже metadata: он запрещает
+// name-fallback и делает инструмент не-read-only.
+func explicitReadOnlyHintR1090(t openAITool) (bool, bool) {
+	if t.ReadOnlyHint != nil {
+		return *t.ReadOnlyHint, true
+	}
+	if v, ok := t.Annotations["readOnlyHint"].(bool); ok {
+		return v, true
+	}
+	if t.Function.ReadOnlyHint != nil {
+		return *t.Function.ReadOnlyHint, true
+	}
+	if v, ok := t.Function.Annotations["readOnlyHint"].(bool); ok {
+		return v, true
+	}
+	return false, false
+}
+
+// readOnlyHintsR1090 — карта имя→явный readOnlyHint из tools[] текущего
+// запроса. Отсутствие имени означает «metadata не задана»; для него R898
+// сохраняет name-fallback. Наличие false — явный запрет read-only.
+func readOnlyHintsR1090(tools []openAITool) map[string]bool {
+	out := make(map[string]bool)
+	for _, t := range tools {
+		name := strings.TrimSpace(t.Function.Name)
+		if name == "" {
+			continue
+		}
+		if hint, ok := explicitReadOnlyHintR1090(t); ok {
+			out[name] = hint
+		}
+	}
+	return out
+}
+
+// isReadOnlyToolR1090 — metadata-first read-only классификатор с name-fallback
+// для клиентов, которые не присылают capability (D-L1-5, решение пользователя).
+func isReadOnlyToolR1090(name string, hints map[string]bool) bool {
+	if v, ok := hints[strings.TrimSpace(name)]; ok {
+		return v
+	}
+	return isReadOnlyToolR898(name)
+}
+
 // observedPairsR898 — пары в порядке появления. Логика соответствует
 // analyzeHistoryR889: assistant.tool_calls → следующий tool-результат.
 // Один assistant с несколькими вызовами даёт несколько пар; результат
 // используется один и тот же (как его видит модель), это не мешает циклу.
-func observedPairsR898(msgs []chatMessage) []loopPairR898 {
+func observedPairsR898(msgs []chatMessage, readOnlyHints ...map[string]bool) []loopPairR898 {
+	var hints map[string]bool
+	if len(readOnlyHints) > 0 {
+		hints = readOnlyHints[0]
+	}
 	out := make([]loopPairR898, 0, len(msgs)/2)
 	for i := 0; i < len(msgs); i++ {
 		m := msgs[i]
@@ -149,7 +199,7 @@ func observedPairsR898(msgs []chatMessage) []loopPairR898 {
 				ObsSig:   callSig + "|" + hex.EncodeToString(resSum[:8]),
 				CallSig:  callSig,
 				Name:     strings.TrimSpace(tc.Function.Name),
-				ReadOnly: isReadOnlyToolR898(tc.Function.Name),
+				ReadOnly: isReadOnlyToolR1090(tc.Function.Name, hints),
 			})
 			j++
 		}
@@ -162,8 +212,8 @@ func observedPairsR898(msgs []chatMessage) []loopPairR898 {
 //   - цикл периода 2..3 — только 2 полных цикла;
 //   - read-only цикл взят отдельно, чтобы не ловить нормальное чередование
 //     editor/read_files/commands как «цикл» без изменения результатов.
-func detectLoopR898(msgs []chatMessage) loopDecisionR898 {
-	pairs := observedPairsR898(msgs)
+func detectLoopR898(msgs []chatMessage, readOnlyHints ...map[string]bool) loopDecisionR898 {
+	pairs := observedPairsR898(msgs, readOnlyHints...)
 	d := loopDecisionR898{Pairs: len(pairs)}
 	if len(pairs) == 0 {
 		return d

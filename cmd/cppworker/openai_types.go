@@ -14,12 +14,22 @@ import (
 type openAITool struct {
 	Type     string         `json:"type"` // всегда "function"
 	Function openAIFunction `json:"function"`
+	// R1090 / D-L1-5: необязательная явная capability-метаданная read-only.
+	// OpenAI Chat не имеет стандартного поля; принимаем MCP-подобные
+	// annotations.readOnlyHint и прямое readOnlyHint. Это не подмена схемы:
+	// tool definition остаётся как пришла, поле используется только R898.
+	Annotations  map[string]interface{} `json:"annotations,omitempty"`
+	ReadOnlyHint *bool                  `json:"readOnlyHint,omitempty"`
 }
 
 type openAIFunction struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	Parameters  json.RawMessage `json:"parameters,omitempty"` // JSON Schema object
+	// R1090: те же явные read-only hints, если клиент положил их внутрь
+	// function вместо top-level tool.
+	Annotations  map[string]interface{} `json:"annotations,omitempty"`
+	ReadOnlyHint *bool                  `json:"readOnlyHint,omitempty"`
 	// Strict — R247 (2026-10-26): клиент требует ОБЯЗАТЕЛЬНОГО соответствия
 	// параметров объявленной схеме (OpenAI structured outputs, LangChain,
 	// Pydantic-AI). Поле принималось и раньше, но не использовалось; теперь по

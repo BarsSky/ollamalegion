@@ -73,7 +73,7 @@ not a substitute for the protocol.
 | LS-8 | Observability: request_id, mode, signature, delivered/blocked count, action, and reason; client/tool text is not logged by default. |
 | LS-9 | A guard is a safety net, not a root fix. Behaviour changes require a failing fixture, layer check, and live/conformance verification. |
 | LS-10 | At least two protocols/surfaces are checked when a shared tool/context path changes; for loop guards this means OpenAI/Ollama and a non-Cline client. |
-| LS-11 | Tool names are not platform capability markers. R898 read-only classification must be capability-aware or explicit metadata, not a name list (open D-L1-5). |
+| LS-11 | Tool names are not platform capability markers. R898 read-only: explicit metadata first (`readOnlyHint` / `annotations.readOnlyHint`, tool or function); name fallback only when metadata is absent (D-L1-5 accepted). |
 | LS-12 | TTL/eviction and state reset are documented; TTL must not hide another layer. |
 
 ## 5. Current state (2026-12-21)
@@ -81,7 +81,7 @@ not a substitute for the protocol.
 | Guard | Current behaviour | Known gap |
 |---|---|---|
 | R776 | N deliveries, N+1 blocked (R1063); R1064: output-aware via the last two observations, state `(model, X-Session-ID)`, per-model fallback; TTL 30 min | not reset by R887/R890/R891; currently wired only on the native `/api/chat` tools path (OpenAI-surface coverage is T1) |
-| R898 | default on; only periodic cycles (2..4) and read-only streak 12; consecutive branch removed (R1064); `shadow`/`off` available | cycle thresholds are constants; read-only classification is name-based (D-L1-5) |
+| R898 | default on; only periodic cycles (2..4) and read-only streak 12; consecutive branch removed (R1064); `shadow`/`off` available; read-only uses explicit metadata with name fallback when absent | cycle thresholds are constants; metadata is an optional OpenAI Chat extension |
 | R890 | default shadow; `on` in code is also shadow; clean_reset candidate for repeated pairs/guard text | no action without R891; the large reset plan (drop 103–108 messages in the real case) is not proven safe |
 | R891 | default off; clean reset/continuation/terminal; compaction skip; R1064: explanation is system policy, `[BRIDGE RESET R891]` removed | enable only after live A/B; the reset plan is not proven safe |
 | R887 | prompt-only: removes synthetic guard, collapses repeated failed pairs; no guidance injection | successful repeated pairs are not collapsed; R887 does not change client history |
@@ -109,11 +109,13 @@ R890 remains shadow; R891 is not enabled before a separate live check.
 `[BRIDGE RESET R891]` was removed from user messages; the reset explanation is
 added to system policy. Clean reset still does not trigger on compaction.
 
-**D-L1-5 — open: R898 read-only classification.**
-The read-only streak is currently name-based. It needs capability-aware
-metadata classification or an explicit statement that this is a heuristic; do
-not add names without a test. This does not block L1/P1 but must be decided
-before extending R898.
+**D-L1-5 — accepted (2026-12-21): explicit metadata + name fallback.**
+R898 accepts optional `annotations.readOnlyHint` / `readOnlyHint` on the tool
+or function; explicit `true/false` wins and overrides the name fallback. Without
+metadata, the existing read-only name list remains the capability classifier
+for Cline and other clients that do not send metadata. New names require a test.
+Artifacts: `TestD_L1_5_ExplicitReadOnlyHint`,
+`TestD_L1_5_CustomReadToolCycleNeedsMetadata`.
 
 ## 7. Conformance
 
@@ -129,6 +131,9 @@ before extending R898.
   `TestR890_SameArgsChangingOutputIsPollingNotReset`, and `TestR898_*`;
   `TestR898_ConsecutivePairsAreNotFullHistoryLoop` confirms that R898 no
   longer duplicates the consecutive branch.
+- D-L1-5: `TestD_L1_5_ExplicitReadOnlyHint`,
+  `TestD_L1_5_CustomReadToolCycleNeedsMetadata` — metadata-first, explicit
+  false overrides name fallback, name list kept when metadata is absent.
 - R891: `TestR891_FirstRequestResetsAndDropsHistory`,
   `TestR891_ContinuationKeepsOnlySuffix` — reset policy in system, marker
   absent from messages.

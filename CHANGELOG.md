@@ -1,3 +1,10 @@
+## [Unreleased — D-L1-5: explicit read-only metadata для R898, 2026-12-21]
+
+- `openAITool`/`openAIFunction` принимают необязательные `annotations.readOnlyHint` и `readOnlyHint`; `readOnlyHintsR1090` строит карту явных capability.
+- R898 (`detectLoopR898`, `observedPairsR898`) использует metadata-first; явный `false` перекрывает name-fallback; без metadata сохранён прежний read-only список имён (решение пользователя).
+- `/api/chat` handler передаёт hints из `req.Tools` в R898. Тесты `TestD_L1_5_ExplicitReadOnlyHint`, `TestD_L1_5_CustomReadToolCycleNeedsMetadata`; R898 контракт и plan обновлены.
+- OpenAI Chat не имеет стандартного read-only поля; metadata — необязательное расширение, не меняет `tools[]` semantics.
+
 ## [Unreleased — M1/4B: R776 same/polling после T1b, 2026-12-21]
 
 - Qwen3-4B-Instruct-2507-Q4_K_M, `LB_ONE_INFERENCE=1`, `balancer:r1078`: same args/same result — 3 доставки, 4-й blocked; changing result — 4/4 доставлены. Первичный flag1-прогон был confounded non-stream loop (T1b) и заменён.

@@ -1,7 +1,8 @@
 # Архитектурные блоки loop safety и model-facing контуров
 
 **Статус:** предложенный порядок пройден с оговорками. L1 закрыт по
-D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) открыт. P1:
+D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) принят:
+explicit metadata + name-fallback. P1:
 контракт/helper/тесты/Qwen3.8 live готовы; Qwen4 live открыт. T1 builder/тесты
 готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
 V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
@@ -10,8 +11,9 @@ call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Q
 (core/keyed queue/selectors/WebUI) и live на 9B+4B; Stage 2 закрыт: окно,
 reload-циклы, reload_pending-consumer, growth guard и destructive guards по
 целевой модели; Stage 3 integration `/api/chat`+`/v1` live и WebUI закрыты.
-PM Stages 0–3 закрыты. 4B R776 same/polling после T1b закрыт. Открыты хвосты
-D-L1-5/Qwen4/V1/D1; `tools_thinking` отдельно не прогнан.
+PM Stages 0–3 закрыты. 4B R776 same/polling после T1b закрыт. D-L1-5 закрыт
+(explicit metadata + name-fallback). Открыты хвосты Qwen4/V1/D1;
+`tools_thinking` отдельно не прогнан.
 
 ## Общий план продолжения (2026-12-21)
 
@@ -93,14 +95,16 @@ guard'ы роста окна.
 
 ### Приоритет 2 — остаточные проверки loop/schema
 
-- [ ] **D-L1-5:** read-only классификация R898 по capability/metadata вместо
-  имён.
+- [x] **D-L1-5:** read-only классификация R898: явные
+  `annotations.readOnlyHint`/`readOnlyHint` (tool/function) авторитетны,
+  name-fallback сохранён для клиентов без metadata; тесты
+  `TestD_L1_5_ExplicitReadOnlyHint`,
+  `TestD_L1_5_CustomReadToolCycleNeedsMetadata`.
 - [ ] **R891/R890:** остаются off/shadow; любое включение reset — отдельный
   live A/B и policy-контракт.
 - [ ] **V1 live invalid:** проверить на следующем реальном невалидном выводе;
   unit-контракт 422/NDJSON/SSE уже покрыт.
-- [ ] **4B R776:** повторить после T1b или на direct worker (первый прогон
-  был confounded flag=1/nonstream).
+- [x] **4B R776:** повторён после T1b (flag=1, r1078): same 3/4, changing 4/4.
 - [ ] **M1:** Qwen4-35B на втором стенде — только по отдельному решению;
   `tools_thinking=on/off` — отдельный контролируемый прогон.
 - [ ] **D1:** решить, нужно ли переименование/alias исторического
@@ -138,8 +142,8 @@ balancer и должен интегрироваться последовател
 - [x] R898: consecutive-ветка удалена; `TestR898_ConsecutivePairsAreNotFullHistoryLoop`.
 - [x] R891: `[BRIDGE RESET R891]` удалён; политика reset в system; тесты R891
   обновлены.
-- [ ] D-L1-5 (read-only классификация R898) — открыто; не блокирует P1, решить
-  до расширения R898.
+- [x] D-L1-5: explicit read-only metadata на tool/function + name-fallback;
+  явный `false` перекрывает fallback; тесты D-L1-5 добавлены.
 - [x] Собрать/раскатать `balancer:r1064` (commit `eef94a3c`) и
   `cppworker:gpu-muse15-cd2112-r1064` (commit `50948dc6`), live-проверить
   session isolation R776 и polling:

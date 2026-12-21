@@ -117,7 +117,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// вызова модели. Так он видит A/B-цикл, который R776 после reset уже не
 	// видит. Это не terminal: история не переписывается.
 	if guardMode := loopGuardModeR898(); guardMode != loopGuardOffR898 {
-		guardDecision := detectLoopR898(req.Messages)
+		guardDecision := detectLoopR898(req.Messages, readOnlyHintsR1090(req.Tools))
 		action := "none"
 		if guardDecision.Trip {
 			action = "shadow"

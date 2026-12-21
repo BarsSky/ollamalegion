@@ -80,7 +80,7 @@ R776, R887, R890, R891 и R898 исторически добавлялись к�
 | LS-8 | Наблюдаемость: request_id, mode, signature, delivered/blocked count, действие и причина; пользовательский/инструментальный текст в логи по умолчанию не пишется. |
 | LS-9 | Guard — safety net, а не root fix. Изменение поведения требует failing fixture, проверки слоя и live/Conformance-проверки. |
 | LS-10 | Проверка как минимум двух протоколов/поверхностей, если меняется общий tool/context-путь; для loop guard — OpenAI/Ollama и не-Cline клиент. |
-| LS-11 | Имена инструментов не являются признаком платформы. Классификация read-only для R898 должна быть capability-aware или явной metadata, а не списком имён (открытый вопрос D-L1-5). |
+| LS-11 | Имена инструментов не являются признаком платформы. Read-only для R898: сначала явная metadata (`readOnlyHint` / `annotations.readOnlyHint`, tool или function); name-fallback — только если metadata отсутствует (D-L1-5 принято). |
 | LS-12 | TTL/eviction и сброс состояния документированы; TTL не должен маскировать другой слой. |
 
 ## 5. Текущее состояние (2026-12-21)
@@ -88,7 +88,7 @@ R776, R887, R890, R891 и R898 исторически добавлялись к�
 | Guard | Сейчас | Известный зазор |
 |---|---|---|
 | R776 | N доставленных, N+1 блокируется (R1063); R1064: output-aware по последним двум наблюдениям, state `(model, X-Session-ID)`, fallback per-model; TTL 30 минут | не сбрасывается R887/R890/R891; пока подключён только к native `/api/chat` tools-пути (покрытие OpenAI-поверхности — T1) |
-| R898 | default on; только периодические циклы (2..4) и read-only streak 12; consecutive-ветка удалена (R1064); `shadow`/`off` доступны | цикловые пороги — константы; read-only классификация по именам (D-L1-5) |
+| R898 | default on; только периодические циклы (2..4) и read-only streak 12; consecutive-ветка удалена (R1064); `shadow`/`off` доступны; read-only — explicit metadata, name-fallback при её отсутствии | цикловые пороги — константы; metadata — необязательное расширение OpenAI Chat |
 | R890 | default shadow; `on` в коде тоже shadow; clean_reset candidate при повторе пары/guard-тексте | действие без R891 не применяется; большой reset-plan (в реальном кейсе drop 103–108 сообщений) не проверен как безопасный |
 | R891 | default off; clean reset/continuation/terminal; compaction skip; R1064: пояснение в system-политике, `[BRIDGE RESET R891]` удалён | включать только после live A/B; reset-plan не проверен как безопасный |
 | R887 | prompt-only: удаляет synthetic guard, схлопывает повторные failed-пары; guide-инъекции нет | успешные повторные пары не схлопываются; R887 не меняет историю клиента |
@@ -115,11 +115,13 @@ Consecutive-ветка R898 удалена; R776 владеет consecutive deli
 `[BRIDGE RESET R891]` удалён из user-сообщений; пояснение reset добавляется
 в system-политику. Clean reset по-прежнему не срабатывает на compaction.
 
-**D-L1-5 — открыто: read-only классификация R898.**
-Сейчас read-only streak использует имена инструментов. Нужна
-capability-aware/metadata классификация или явное признание, что это
-эвристика; не добавлять новые имена без теста. Это не блокирует L1/P1, но
-должно быть решено до расширения R898.
+**D-L1-5 — принято (2026-12-21): explicit metadata + name fallback.**
+R898 принимает необязательные `annotations.readOnlyHint` / `readOnlyHint` на
+tool или function; явный `true/false` авторитетен и перекрывает name-fallback.
+Без metadata сохраняется прежний список read-only имён как capability-классификатор
+для Cline и других клиентов, которые metadata не присылают. Новые имена
+добавляются только с тестом. Артефакты: `TestD_L1_5_ExplicitReadOnlyHint`,
+`TestD_L1_5_CustomReadToolCycleNeedsMetadata`.
 
 ## 7. Conformance
 
@@ -135,6 +137,9 @@ capability-aware/metadata классификация или явное приз�
   `TestR890_SameArgsChangingOutputIsPollingNotReset`,
   `TestR898_*`; `TestR898_ConsecutivePairsAreNotFullHistoryLoop` подтверждает,
   что consecutive-ветка R898 удалена.
+- D-L1-5: `TestD_L1_5_ExplicitReadOnlyHint`,
+  `TestD_L1_5_CustomReadToolCycleNeedsMetadata` — metadata-first, explicit
+  false перекрывает name-fallback, без metadata список имён сохранён.
 - R891: `TestR891_FirstRequestResetsAndDropsHistory`,
   `TestR891_ContinuationKeepsOnlySuffix` — политика reset в system, marker в
   сообщениях отсутствует.

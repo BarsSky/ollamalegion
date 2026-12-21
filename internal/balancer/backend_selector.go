@@ -251,8 +251,7 @@ func (p *Proxy) selectBackend(model string, bt types.BackendType, skipSyncLoad .
 					continue
 				}
 				state.mu.Lock()
-				active := state.ActiveReqs
-				maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+				active, maxReqs := state.usageForModelR1071(model)
 				state.mu.Unlock()
 				loadRatio := 0.0
 				if maxReqs > 0 {
@@ -286,8 +285,7 @@ func (p *Proxy) selectBackend(model string, bt types.BackendType, skipSyncLoad .
 			// отсекает), а недогруженный узел со свободным слотом остаётся.
 			state := p.backends[backendID]
 			state.mu.Lock()
-			active := state.ActiveReqs
-			maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+			active, maxReqs := state.usageForModelR1071(model)
 			state.mu.Unlock()
 			loadRatio := 0.0
 			if maxReqs > 0 {
@@ -578,8 +576,7 @@ func (p *Proxy) findBackendWithModelExcludingLocked(modelName string, exclude ma
 		}
 
 		state.mu.Lock()
-		active := state.ActiveReqs
-		maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+		active, maxReqs := state.usageForModelR1071(modelName)
 		state.mu.Unlock()
 
 		// Согласно документации: model affinity только при loadRatio < threshold
@@ -734,8 +731,7 @@ func (p *Proxy) findLeastLoadedBackendWithModel(modelName string, allowedTypes [
 			continue
 		}
 		state.mu.Lock()
-		active := state.ActiveReqs
-		maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+		active, maxReqs := state.usageForModelR1071(modelName)
 		state.mu.Unlock()
 		if maxReqs <= 0 {
 			continue
@@ -805,8 +801,7 @@ func (p *Proxy) findLessLoadedBackendWithModelWhere(
 		}
 
 		state.mu.Lock()
-		active := state.ActiveReqs
-		maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+		active, maxReqs := state.usageForModelR1071(modelName)
 		state.mu.Unlock()
 
 		if maxReqs <= 0 {
@@ -987,8 +982,7 @@ func (p *Proxy) findBackendWithModel(modelName string, allowedTypes []types.Back
 		}
 
 		state.mu.Lock()
-		active := state.ActiveReqs
-		maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+		active, maxReqs := state.usageForModelR1071(modelName)
 		state.mu.Unlock()
 
 		// Согласно документации: model affinity только при loadRatio < threshold

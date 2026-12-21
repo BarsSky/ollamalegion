@@ -48,6 +48,21 @@ type BackendState struct {
 	mu sync.Mutex
 }
 
+// usageForModelR1071 — активные и максимальные слоты для выбора бэкенда.
+// R1071: если модель известна воркеру, селектор оценивает её собственный слот,
+// а не суммарную занятость соседних моделей. Вызывающий держит state.mu.
+func (s *BackendState) usageForModelR1071(model string) (active, capacity int) {
+	active = s.ActiveReqs
+	capacity = s.Backend.EffectiveMaxConcurrentRequests()
+	if model == "" {
+		return active, capacity
+	}
+	if cap, ok := s.Backend.ModelSlotCapacity(model); ok {
+		return s.ActiveReqsByModel[model], cap
+	}
+	return active, capacity
+}
+
 // resolveBackendEngine — определяет эффективный движок конкретного бэкенда (ollama_api / llama_cpp).
 func (p *Proxy) resolveBackendEngine(backend *types.Backend) types.BackendEngine {
 	return types.ResolveEngine(backend.Engine, backend.Type)

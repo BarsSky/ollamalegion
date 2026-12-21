@@ -57,13 +57,14 @@ guard'ы роста окна.
   `RuntimeMaxConcurrentRequests` остаётся отдельным backend-wide верхним
   троттлингом; `0=auto`. Capacity модели берётся из слотов модели и не
   заменяется лимитом оператора.
-- [~] **Этап 1 (ядро и keyed queue готовы; UI/селекторы открыты):** слоты
-  каждой модели (`RuntimeModelSlotsByModel`), сумма в `RuntimeModelSlots`,
-  per-model `ActiveReqsByModel`, `tryAcquireSlotForModel`/lease/
-  `releaseSlotForModel`, проброс модели через admission/native/OpenAI/
-  multi-queue и ключ очереди `(backend, model)` выполнены;
+- [~] **Этап 1 (ядро, keyed queue и селекторы готовы; WebUI открыт):**
+  слоты каждой модели (`RuntimeModelSlotsByModel`), сумма в
+  `RuntimeModelSlots`, per-model `ActiveReqsByModel`,
+  `tryAcquireSlotForModel`/lease/`releaseSlotForModel`, проброс модели через
+  admission/native/OpenAI/multi-queue, ключ очереди `(backend, model)` и
+  per-model загрузка/`leastconn` в селекторах выполнены;
   `runtimeModelSlotsByModel` отдаётся в API; ожидающие B не стоят за A.
-  Открыто: селекторы/`leastconn` по `(backend, model)`, WebUI-представление.
+  Открыто: WebUI-представление слотов по моделям.
 - [ ] **Этап 2:** `LastKnownNCtx`, reload-циклы, ожидание и `reload_pending` —
   по `(backend, model)`; guard'ы разрушительных операций проверяют целевую
   модель; загрузка/reload остаются single-flight на воркер.

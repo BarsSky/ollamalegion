@@ -5,8 +5,9 @@
 - D-PM-1: `RuntimeMaxConcurrentRequests` — отдельный backend-wide верхний троттлинг, `0=auto`.
 - API `/api/v1/backends` и `/api/v1/gguf/backends` отдают `runtimeModelSlotsByModel`; cluster snapshot сохраняет карту.
 - Очередь ожидания теперь keyed по `(backend, model)`; `WaitingDetail` содержит модель, `ByBackend`/`waitingByBackend` агрегируют настоящий backend. Ждущий B не стоит за A.
-- Тесты: `TestR1071_TwoModelsOneSlotEachDoNotSerialize`, `TestR1071_QueueWaitersAreKeyedByModel`, обновлён `TestR83_Poller_TakesSumAcrossModels`. Live: 9B на GPU и 4B на CPU, временный backend-wide лимит 2 — оба запроса прошли; текущий лимит возвращён в 1.
-- Открыто: selectors/`leastconn` по модели и WebUI, Stage 2 reload/window/`LastKnownNCtx`, полный integration `/v1`+`/api/chat`.
+- Селекторы (`selectBackend`, `leastconn`, `findBackendWithModel*`, `findLeastLoaded...`, `findLessLoaded...`) оценивают `ActiveReqsByModel`/`ModelSlotCapacity` запрошенной модели; при неизвестной модели остаётся общий backend-потолок.
+- Тесты: `TestR1071_TwoModelsOneSlotEachDoNotSerialize`, `TestR1071_QueueWaitersAreKeyedByModel`, обновлён `TestR83_Poller_TakesSumAcrossModels`, selector/leastconn targeted suites. Live: 9B на GPU и 4B на CPU, временный backend-wide лимит 2 — оба запроса прошли; текущий лимит возвращён в 1.
+- Открыто: WebUI slots view, Stage 2 reload/window/`LastKnownNCtx`, полный integration `/v1`+`/api/chat`.
 
 ## [Unreleased — T1b/R1070: потоковый server-tool loop, 2026-12-21]
 

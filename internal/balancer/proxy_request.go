@@ -360,6 +360,11 @@ func (p *Proxy) proxyRequest(w http.ResponseWriter, r *http.Request, backendID s
 			}
 		}
 
+		// R1064: forward the balancer-issued session key to the worker before any
+		// upstream request. The response-handling block below sets it as well, but
+		// that is too late for the request headers.
+		p.stampWorkerSessionHeaderR1064(r, modelFromCtxOrBodyR493(r, bodyBuf))
+
 		// R493-12q (этап 5 «два мозга», флаг LB_ONE_INFERENCE): на generic-пути
 		// инструмент генерации изображений объявляется и исполняется ТЕМ ЖЕ кодом,
 		// что и на handler-пути (/ollama/api/chat): injectImageToolOllama +

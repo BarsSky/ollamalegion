@@ -460,14 +460,13 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 			//
 			// Повтор — с NUDGE: перечень нарушений уходит в системное сообщение,
 			// иначе модель с высокой вероятностью повторит ту же форму аргументов.
-			// Выключатель: CPPWORKER_STRICT_ARGS_RETRY=0.
 			if len(calls) > 0 {
 				violations := toolCallViolationsR1067(calls, req.Tools)
 				if len(violations) > 0 {
 					logger.Get().Warnw("tool args invalid (/v1), retrying generation once",
 						"model", actualModel, "tool", calls[0].Function.Name,
 						"violations", truncateForLog(strings.Join(violations, "; "), 300))
-					if strictArgsRetryEnabled() {
+					{
 						retryPrompt := prompt
 						if nudged, nerr := buildChatPromptWithOptions(appendToolRepairInstruction(chatMsgs, violations), actualModel, promptOpts); nerr == nil && nudged != "" {
 							retryPrompt = nudged

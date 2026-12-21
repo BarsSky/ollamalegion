@@ -41,12 +41,10 @@ documented limitation, not a claim of full JSON Schema.
    are allowed; semantic substitution is not).
 3. `toolCallViolationsR1067` validates all known tools.
 4. On violations:
-   - when `emittedLen==0 && !anyStreamed` and
-     `CPPWORKER_STRICT_ARGS_RETRY` is enabled (historical name; shared retry
-     switch) — one repair attempt with the system instruction from
-     `appendToolRepairInstruction`;
+   - when `emittedLen==0 && !anyStreamed` — one repair attempt with the system
+     instruction from `appendToolRepairInstruction`;
    - validation is then repeated;
-   - if violations remain (or retry is unavailable) — an **explicit error** is
+   - if violations remain (or repair is impossible) — an **explicit error** is
      returned and `tool_calls` are not delivered.
 5. Valid calls proceed normally.
 
@@ -79,8 +77,9 @@ validation gate.
 
 ## 6. Open
 
-- `CPPWORKER_STRICT_ARGS_RETRY` keeps its historical name; D1 or a separate
-  change decides whether the retry switch needs renaming or an alias.
+- The historical env switch `CPPWORKER_STRICT_ARGS_RETRY` was removed (D1,
+  2026-12-21): the repair attempt is part of the V1 contract and has no separate
+  env switch.
 - A forced-invalid model output is not deterministic; the contract and error
   paths are covered by unit tests, while live verification is performed on the
   next real invalid call.

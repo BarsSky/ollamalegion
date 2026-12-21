@@ -13,7 +13,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
 	"strings"
 )
 
@@ -344,11 +343,7 @@ func appendToolRepairInstruction(msgs []chatMessage, violations []string) []chat
 	return out
 }
 
-// strictArgsRetryEnabled — выключатель повтора для невалидных strict-аргументов.
-func strictArgsRetryEnabled() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_STRICT_ARGS_RETRY"))) {
-	case "0", "false", "no", "off":
-		return false
-	}
-	return true
-}
+// R1090: repair-retry больше не имеет отдельного env-выключателя. Он является
+// частью V1-контракта: невалидный вызов не отдаётся клиенту; одна repair-попытка
+// выполняется, когда клиенту ещё ничего не отправлено, иначе возвращается явная
+// ошибка. Историческое имя CPPWORKER_STRICT_ARGS_RETRY удалено.

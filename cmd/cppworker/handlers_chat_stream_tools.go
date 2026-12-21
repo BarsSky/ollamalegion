@@ -466,14 +466,13 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	//
 	// Здесь: проверить по схеме и, если клиенту ещё ничего не отправлено, один
 	// раз повторить генерацию (тот же промпт — сэмплирование стохастично).
-	// Выключатель: CPPWORKER_STRICT_ARGS_RETRY=0.
 	if len(toolCalls) > 0 {
 		violations := toolCallViolationsR1067(toolCalls, tools)
 		if len(violations) > 0 {
 			logger.Get().Warnw("tool args invalid, retrying generation once",
 				"model", modelName, "tool", toolCalls[0].Function.Name,
 				"violations", truncateForLog(strings.Join(violations, "; "), 300))
-			if strictArgsRetryEnabled() && emittedLen == 0 && !anyStreamed {
+			if emittedLen == 0 && !anyStreamed {
 				outputBuf.Reset()
 				toolsHold = false
 				thinkingParser = NewReasoningStreamState()

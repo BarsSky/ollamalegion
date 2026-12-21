@@ -1,3 +1,8 @@
+## [Unreleased — D1: удалён исторический CPPWORKER_STRICT_ARGS_RETRY, 2026-12-21]
+
+- Env-выключатель `CPPWORKER_STRICT_ARGS_RETRY` удалён (не использовался на стенде; решение пользователя «если не используется — убрать»). Repair-попытка при невалидных аргументах — часть V1-контракта: при `emittedLen==0 && !anyStreamed` она выполняется один раз, иначе явная ошибка 422/NDJSON/SSE.
+- Удалены `strictArgsRetryEnabled`, env-ветки в stream/OpenAI handler, env-тест и строки `feature-switches`/schema-contract; repair-пути остались unconditional.
+
 ## [Unreleased — D-L1-5: explicit read-only metadata для R898, 2026-12-21]
 
 - `openAITool`/`openAIFunction` принимают необязательные `annotations.readOnlyHint` и `readOnlyHint`; `readOnlyHintsR1090` строит карту явных capability.

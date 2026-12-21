@@ -12,8 +12,9 @@ call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Q
 reload-циклы, reload_pending-consumer, growth guard и destructive guards по
 целевой модели; Stage 3 integration `/api/chat`+`/v1` live и WebUI закрыты.
 PM Stages 0–3 закрыты. 4B R776 same/polling после T1b закрыт. D-L1-5 закрыт
-(explicit metadata + name-fallback). Открыты хвосты Qwen4/V1/D1;
-`tools_thinking` отдельно не прогнан.
+(explicit metadata + name-fallback). D1 retry-свитч удалён (использовался только
+как исторический env-выключатель). Открыты хвосты Qwen4/V1; `tools_thinking`
+отдельно не прогнан.
 
 ## Общий план продолжения (2026-12-21)
 
@@ -107,15 +108,16 @@ guard'ы роста окна.
 - [x] **4B R776:** повторён после T1b (flag=1, r1078): same 3/4, changing 4/4.
 - [ ] **M1:** Qwen4-35B на втором стенде — только по отдельному решению;
   `tools_thinking=on/off` — отдельный контролируемый прогон.
-- [ ] **D1:** решить, нужно ли переименование/alias исторического
-  `CPPWORKER_STRICT_ARGS_RETRY`.
+- [x] **D1:** исторический env-выключатель `CPPWORKER_STRICT_ARGS_RETRY`
+  удалён (пользователь: «если не используется — убрать»); repair-попытка —
+  часть V1-контракта.
 
 ### Рекомендуемый порядок и развилки
 
 1. T1b — закрыт: flag 1, streaming/R776 и managed tool loop проверены.
 2. PM Stage 0 + D-PM-1 — до любой правки admission; затем PM Stages 1–3.
 3. Остаточные loop/schema/4B/Qwen4 проверки.
-4. D1-хвост по имени retry-свитча.
+4. D1-хвост закрыт: удалён исторический retry-env.
 
 PM можно начинать с уровня фикстуры и решения D-PM-1; код затрагивает
 balancer и должен интегрироваться последовательно. Второй стенд,
@@ -236,8 +238,9 @@ balancer и должен интегрироваться последовател
   feature-switches.
 - [x] Docs gates — 0/0/0; коммит `a2fcedfb`; `balancer:r1068` (commit
   `a2fcedfb`) раскатан на текущем стенде.
-- [ ] При необходимости отдельно решить имя `CPPWORKER_STRICT_ARGS_RETRY`
-  (историческое).
+- [x] Исторический `CPPWORKER_STRICT_ARGS_RETRY` удалён: не использовался на
+  стенде и был только env-выключателем repair-попытки; V1-контракт больше не
+  имеет этого переключателя. `feature-switches` и schema-contract обновлены.
 
 ## M1 — Model / Reasoning Characterization
 

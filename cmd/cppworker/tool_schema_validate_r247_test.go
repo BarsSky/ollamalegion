@@ -126,18 +126,6 @@ func TestR247_AnyOfAccepted(t *testing.T) {
 	}
 }
 
-// TestR247_RetrySwitchDefaultOn — выключатель повтора по умолчанию включён.
-func TestR247_RetrySwitchDefaultOn(t *testing.T) {
-	t.Setenv("CPPWORKER_STRICT_ARGS_RETRY", "")
-	if !strictArgsRetryEnabled() {
-		t.Error("по умолчанию повтор должен быть включён")
-	}
-	t.Setenv("CPPWORKER_STRICT_ARGS_RETRY", "off")
-	if strictArgsRetryEnabled() {
-		t.Error("CPPWORKER_STRICT_ARGS_RETRY=off не выключает повтор")
-	}
-}
-
 // TestR247_AppendToolRepairInstruction — nudge-повтор видит, что именно не приняли.
 func TestR247_AppendToolRepairInstruction(t *testing.T) {
 	msgs := []chatMessage{{Role: "system", Content: "base"}, {Role: "user", Content: "task"}}

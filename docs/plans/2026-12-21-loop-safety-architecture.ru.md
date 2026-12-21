@@ -1,12 +1,13 @@
 # Архитектурные блоки loop safety и model-facing контуров
 
-**Статус:** в работе. L1 закрыт по D-L1-1..D-L1-4 и live; D-L1-5 (read-only
-классификация R898) остаётся открытым. P1: контракт, helper, тесты и Qwen3.8
-live готовы; Qwen4 live открыт. T1 builder/тесты/6+3 live готовы, но
-`LB_ONE_INFERENCE` возвращён в `0` до T1b. V1 и D1 закрыты и раскатаны.
-Следующий блок — M1 (плюс открытый T1b). Цель — пройти блоки
-L1 → P1 → T1 → V1 → D1 → M1 без новых заплаток: сначала контракт и фикстуры,
-затем изменение поведения.
+**Статус:** предложенный порядок пройден с оговорками. L1 закрыт по
+D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) открыт. P1:
+контракт/helper/тесты/Qwen3.8 live готовы; Qwen4 live открыт. T1 builder/тесты
+готовы, но операционно `LB_ONE_INFERENCE=0` до T1b (потоковый server-tool
+loop); T1b открыт. V1 и D1 закрыты и раскатаны; live invalid V1 — на
+следующем реальном invalid call. M1: 9B/4B forced tool probes и 9B R776
+same/polling выполнены; Qwen4 на стенде нет. Остатки: T1b, D-L1-5, Qwen4 live,
+V1 invalid live, 4B R776 после T1b.
 
 ## L1 — Loop Safety Contract
 

@@ -12,16 +12,29 @@
   `TestL1_SecondStandResidualPattern` (2 доставленные пары + synthetic guard;
   R898 не срабатывает, R890 видит clean_reset candidate, R887 удаляет guard,
   сохраняя успешные пары).
-- [ ] Решения D-L1-1 (output-aware R776), D-L1-2 (область состояния),
-  D-L1-3 (пересечение R776/R898), D-L1-4 (R891/service text),
-  D-L1-5 (read-only классификация).
-- [ ] После решений: minimal code changes + tests, без нового guard.
+- [x] Решения D-L1-1 (R776 учитывает последние два результата), D-L1-2
+  (`(model, X-Session-ID)` + fallback), D-L1-3 (R898 только циклы/read-only),
+  D-L1-4 (R891 off, policy в system, marker удалён) — приняты пользователем
+  2026-12-21.
+- [x] R776: polling по последним двум наблюдениям, session-scoped state;
+  `X-Session-ID` передаётся балансером в воркер; тесты
+  `TestR1064_R776SessionScope`,
+  `TestR1064_R776PollingResetsCounterAndStableTailCountsAgain`,
+  `TestR1064_LoopSessionKeyFromHeader`.
+- [x] R898: consecutive-ветка удалена; `TestR898_ConsecutivePairsAreNotFullHistoryLoop`.
+- [x] R891: `[BRIDGE RESET R891]` удалён; политика reset в system; тесты R891
+  обновлены.
+- [ ] D-L1-5 (read-only классификация R898) — открыто; не блокирует P1, решить
+  до расширения R898.
+- [ ] Собрать/раскатать `balancer:r1064` и `cppworker:gpu-muse15-cd2112-r1064`,
+  live-проверить session isolation R776 (два X-Session-ID) и отсутствие
+  `[BRIDGE RESET R891]`; затем финальный коммит L1.
 
 ## P1 — Prompt Instruction Channel
 
 - [ ] Инвентаризация всех model-facing service-текстов: R887, R891, R455/R457.
-- [ ] `[BRIDGE RESET R891]`: решение — system-канал, отдельная политика или
-  отказ от инъекции.
+- [x] `[BRIDGE RESET R891]`: удалён из user-сообщений, политика reset — в
+  system (R1064; тесты R891).
 - [ ] Проверка на Qwen4/Qwen3.8: в user/tool нет service text; системная
   политика явная и документированная.
 

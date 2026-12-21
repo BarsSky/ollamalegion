@@ -7,10 +7,11 @@
 // В результате задача тихо перечитывала файлы, а не двигалась.
 //
 // ПРАВИЛО. Анализируем исходные req.Messages:
-//   - одинаковый вызов + одинаковый результат подряд >= 3 раз;
-//   - повторяющийся цикл периода 2..3, минимум 2 полных цикла;
+//   - повторяющийся цикл периода 2..4 (минимум 2 полных цикла для read-only,
+//     3 полных цикла для не-read-only периода 4);
 //   - если весь цикл состоит только из read-only инструментов, это отдельный
-//     явный признак «читаем одно и то же без правок».
+//     явный признак «читаем одно и то же без правок»;
+//   - consecutive identical calls are owned by R776, not R898 (R1064).
 //
 // Меняющийся результат (polling) циклом не считается: в подписи пары есть
 // sha256 результата. Аргументы в трассу и в текст не попадают.
@@ -187,27 +188,11 @@ func detectLoopR898(msgs []chatMessage) loopDecisionR898 {
 		return d
 	}
 
-	// 1) Точный повтор последней пары подряд.
-	last := pairs[len(pairs)-1].ObsSig
-	repeat := 1
-	for i := len(pairs) - 2; i >= 0 && pairs[i].ObsSig == last; i-- {
-		repeat++
-	}
-	if repeat >= toolLoopLimitDefaultR776 {
-		d.Trip = true
-		d.Reason = "consecutive_pair_repeat"
-		d.Period = 1
-		d.Cycles = repeat
-		d.Repeats = repeat
-		d.ReadOnly = true
-		for i := len(pairs) - repeat; i < len(pairs); i++ {
-			d.ReadOnly = d.ReadOnly && pairs[i].ReadOnly
-		}
-		d.ToolNames = pairToolNamesR898(pairs[len(pairs)-repeat:])
-		return d
-	}
+	// R1064: consecutive identical calls are owned by R776 (delivery guard).
+	// R898 is now only the full-history cycle/read-only guard; it no longer
+	// duplicates R776's delivery threshold.
 
-	// 2) Хвостовой цикл периода 2..4. Сравниваем последние p*k пар, требуя
+	// Хвостовой цикл периода 2..4. Сравниваем последние p*k пар, требуя
 	// одинаковые результаты во всех циклах. Для периода 2..3 оставляем старое
 	// ограничение read-only (иначе легко принять нормальное чередование
 	// инструментов за loop). Живой Cline 2026-12-20 показал точный 4-шаговый

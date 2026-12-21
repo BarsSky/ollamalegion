@@ -45,8 +45,13 @@ func TestR891_FirstRequestResetsAndDropsHistory(t *testing.T) {
 	if len(out) >= len(msgs) {
 		t.Fatalf("reset не уменьшил историю: %d → %d", len(msgs), len(out))
 	}
-	if !strings.Contains(out[len(out)-1].Content, "BRIDGE RESET R891") {
-		t.Fatalf("нет пометки reset: %+v", out[len(out)-1])
+	if !strings.Contains(extractSystemFromMessages(out), resetPolicyR891) {
+		t.Fatalf("нет system-политики reset: %+v", out)
+	}
+	for _, m := range out {
+		if strings.Contains(m.Content, "BRIDGE RESET R891") {
+			t.Fatalf("service marker остался в сообщении: %+v", m)
+		}
 	}
 	for _, m := range out {
 		if isLoopTripTextR887(m.Content) {
@@ -75,13 +80,18 @@ func TestR891_ContinuationKeepsOnlySuffix(t *testing.T) {
 	if !info.PrefixMatched || info.SuffixMessages != 2 {
 		t.Fatalf("prefix=%v suffix=%d, want true/2", info.PrefixMatched, info.SuffixMessages)
 	}
-	// В продолжении не должно быть старой стены повторов: только system, user,
-	// suffix (2) и пометка.
+	// В продолжении не должно быть старой стены повторов: только system (с
+	// политикой reset), user и suffix (2).
 	if len(cont) > 6 {
 		t.Fatalf("continuation слишком большая: %d", len(cont))
 	}
-	if !strings.Contains(cont[len(cont)-1].Content, "BRIDGE RESET R891") {
-		t.Fatal("нет пометки в continuation")
+	if !strings.Contains(extractSystemFromMessages(cont), resetPolicyR891) {
+		t.Fatal("нет system-политики в continuation")
+	}
+	for _, m := range cont {
+		if strings.Contains(m.Content, "BRIDGE RESET R891") {
+			t.Fatalf("service marker остался в continuation: %+v", m)
+		}
 	}
 }
 

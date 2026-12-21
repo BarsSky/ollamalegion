@@ -66,10 +66,10 @@ not a substitute for the protocol.
 | LS-1 | A guard does not rewrite client tool definitions, arguments, or tool results semantically. It may suppress a call, return its own text, or perform only explicitly listed prompt hygiene. |
 | LS-2 | For R776, `limit=N` means N **delivered** calls; N+1 is blocked. The text/log names the delivered count and separately states that the next attempt was stopped. |
 | LS-3 | Action is taken only under explicit policy: R890 `shadow` does not act; R891 is off by default; compaction is never a reset. |
-| LS-4 | Identical arguments with changing results are polling, not a loop (for history-based checks). This is still an open decision D-L1-1 for R776. |
-| LS-5 | Thresholds and actions have one source of truth; one guard must not hardcode a threshold while another makes it configurable. Current deviation: R898 uses default 3 instead of the effective R776 limit (D-L1-3). |
-| LS-6 | Guard state has an explicit scope: `(surface, model, session/task)`. Current deviation: R776 is keyed only by model (D-L1-2). |
-| LS-7 | No bridge service text is placed in user/tool messages; R887 guidance was removed in R1063. The remaining `[BRIDGE RESET R891]` is an open P1/D-L1-4 question. |
+| LS-4 | Identical arguments with changing results are polling, not a loop. R898/R890 are output-aware; R1064 R776 checks polling from the last two observations of a signature and resets its delivery counter. |
+| LS-5 | Thresholds and actions have one source of truth within their layer: R776 owns consecutive delivery, R898 owns cycles/read-only; the consecutive branch was removed from R898 (R1064). |
+| LS-6 | Guard state has explicit scope: `(model, session/task)`. R1064 R776 is keyed by `(model, X-Session-ID)`; a direct worker call without the header keeps the model-only fallback. |
+| LS-7 | No bridge service text is placed in user/tool messages; R887 guidance was removed in R1063, and `[BRIDGE RESET R891]` was moved to system policy in R1064. |
 | LS-8 | Observability: request_id, mode, signature, delivered/blocked count, action, and reason; client/tool text is not logged by default. |
 | LS-9 | A guard is a safety net, not a root fix. Behaviour changes require a failing fixture, layer check, and live/conformance verification. |
 | LS-10 | At least two protocols/surfaces are checked when a shared tool/context path changes; for loop guards this means OpenAI/Ollama and a non-Cline client. |
@@ -80,55 +80,58 @@ not a substitute for the protocol.
 
 | Guard | Current behaviour | Known gap |
 |---|---|---|
-| R776 | N deliveries, N+1 blocked (R1063); per-model state; TTL 30 min; blocks by arguments | ignores the result; state is not session-scoped; not reset by R887/R890/R891 |
-| R898 | default on; consecutive pair >=3, exact cycles 2..4, read-only streak 12; `shadow`/`off` available | consecutive threshold hardcoded to 3; after the R776 fix it may act on the next request before/instead of R776; read-only is name-based |
+| R776 | N deliveries, N+1 blocked (R1063); R1064: output-aware via the last two observations, state `(model, X-Session-ID)`, per-model fallback; TTL 30 min | not reset by R887/R890/R891; currently wired only on the native `/api/chat` tools path (OpenAI-surface coverage is T1) |
+| R898 | default on; only periodic cycles (2..4) and read-only streak 12; consecutive branch removed (R1064); `shadow`/`off` available | cycle thresholds are constants; read-only classification is name-based (D-L1-5) |
 | R890 | default shadow; `on` in code is also shadow; clean_reset candidate for repeated pairs/guard text | no action without R891; the large reset plan (drop 103–108 messages in the real case) is not proven safe |
-| R891 | default off; clean reset/continuation/terminal; compaction skip | `[BRIDGE RESET R891]` is service text in a user message; enable only after contract and live A/B |
+| R891 | default off; clean reset/continuation/terminal; compaction skip; R1064: explanation is system policy, `[BRIDGE RESET R891]` removed | enable only after live A/B; the reset plan is not proven safe |
 | R887 | prompt-only: removes synthetic guard, collapses repeated failed pairs; no guidance injection | successful repeated pairs are not collapsed; R887 does not change client history |
 
-## 6. Open decisions
+## 6. Decisions and open tail
 
-**D-L1-1. Should R776 consider the result?**
-Currently R776 blocks the fourth identical call by name+arguments even when
-results change. R898/R890 already treat that as polling. Option A (recommended
-for discussion): R776 does not block when history already contains different
-results for that signature; delivery guard and history guard then agree.
-Option B: R776 remains a fast argument-only delivery guard, and polling is
-handled only through R898/R890. Do not change R776 behaviour before a decision.
+**D-L1-1 — accepted: R776 considers the result.**
+R776 compares the last two observations of a signature; differing results mean
+polling: the call is delivered and the signature's delivery counter is reset.
+A stable identical tail counts as a loop again.
 
-**D-L1-2. State scope.**
-Keying R776 by model (current) mixes different sessions and clients. Is an
-explicit session/task key passed by the adapter/balancer to the worker needed?
-That is an architectural transport change; recommendation is
-`(model, session/task)` with explicit fallback and observability. No text-based
-heuristics until decided.
+**D-L1-2 — accepted: `(model, session key)`.**
+The balancer forwards `X-Session-ID` to the worker; R776 keys state by
+`(model, X-Session-ID)`. Direct worker calls without the header keep the
+model-only fallback. A task key remains available through the same explicit
+metadata.
 
-**D-L1-3. R776 and R898 overlap.**
-After R1063 R776 allows three deliveries, while R898 still requires three
-identical observation pairs. On the next request R898 may act before R776.
-Option A: R898 stops duplicating the consecutive case and handles only
-periodic/read-only cycles. Option B: both use one configurable threshold with
-explicit action precedence. A decision and a same-result test are needed.
+**D-L1-3 — accepted: R898 is only cycles/read-only.**
+The consecutive branch was removed from R898; R776 owns consecutive delivery.
+R898 handles periodic cycles and the read-only streak with separate cycle
+constants.
 
-**D-L1-4. R891 reset and its service text.**
-Keep R891 off until a separate contract and live check; decide whether reset is
-needed at all and which channel should carry the explanation (system, not
-user/tool). `[BRIDGE RESET R891]` must not remain a disguised user message.
+**D-L1-4 — accepted: R891 stays off, marker in system.**
+R890 remains shadow; R891 is not enabled before a separate live check.
+`[BRIDGE RESET R891]` was removed from user messages; the reset explanation is
+added to system policy. Clean reset still does not trigger on compaction.
 
-**D-L1-5. R898 read-only classification.**
-Currently tool names are used. It needs capability-aware/metadata
-classification or an explicit statement that this is only a name-based
-read-only-streak heuristic. Do not add more names without a test.
+**D-L1-5 — open: R898 read-only classification.**
+The read-only streak is currently name-based. It needs capability-aware
+metadata classification or an explicit statement that this is a heuristic; do
+not add names without a test. This does not block L1/P1 but must be decided
+before extending R898.
 
 ## 7. Conformance
 
 - R776: `TestR776_LoopGuardTripsOnIdenticalCalls`, R883 integration — N
   deliveries and block N+1.
+- R1064 R776: `TestR1064_R776SessionScope`,
+  `TestR1064_R776PollingResetsCounterAndStableTailCountsAgain`,
+  `TestR1064_LoopSessionKeyFromHeader` — session isolation, output-aware
+  polling/reset, explicit header.
 - R887: `TestR1063_PromptHasNoBridgeGuidanceInjection` — guard removed, no
   service-text injection.
 - R890/R898: `TestR890_RepeatedSuccessfulCallsAreResetCandidate`,
-  `TestR890_SameArgsChangingOutputIsPollingNotReset`, and `TestR898_*` —
-  distinguish loop from polling.
+  `TestR890_SameArgsChangingOutputIsPollingNotReset`, and `TestR898_*`;
+  `TestR898_ConsecutivePairsAreNotFullHistoryLoop` confirms that R898 no
+  longer duplicates the consecutive branch.
+- R891: `TestR891_FirstRequestResetsAndDropsHistory`,
+  `TestR891_ContinuationKeepsOnlySuffix` — reset policy in system, marker
+  absent from messages.
 - L1 fixture: `TestL1_SecondStandResidualPattern` — reproduces the residual
   second-stand pattern (2 delivered pairs + synthetic guard): R898 does not
   trip, R890 sees a clean_reset candidate, R887 removes the guard but keeps

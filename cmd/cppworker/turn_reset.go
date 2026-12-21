@@ -163,27 +163,28 @@ func prefixMatchesR891(msgs []chatMessage, baseline int, hash string) bool {
 }
 
 // buildResetMessagesR891 — чистый старт: system + задача + последняя реальная
-// инструкция + последняя пара вызова/результата + короткая пометка моста.
+// инструкция + последняя пара вызова/результата. Пометка reset является
+// system-политикой, а не подделкой user-сообщения (R1064).
 func buildResetMessagesR891(msgs []chatMessage) ([]chatMessage, int, int) {
 	keepIdx, _, _, _, _, _, _ := resetPlanR890(msgs)
 	if len(keepIdx) == 0 {
 		return nil, 0, 0
 	}
-	out := make([]chatMessage, 0, len(keepIdx)+1)
+	out := make([]chatMessage, 0, len(keepIdx))
 	for _, idx := range keepIdx {
 		out = append(out, msgs[idx])
 	}
-	out = append(out, chatMessage{Role: "user", Content: resetNoteR891})
+	out = withResetPolicyR891(out)
 	return out, len(keepIdx), len(msgs) - len(keepIdx)
 }
 
 // buildContinuationMessagesR891 — system + задача + только suffix после
-// baseline (новые ходы, появившиеся после reset) + пометка.
+// baseline (новые ходы, появившиеся после reset). Пометка reset — в system.
 func buildContinuationMessagesR891(msgs []chatMessage, baseline int) ([]chatMessage, int) {
 	keepIdx, _, _, _, _, _, _ := resetPlanR890(msgs)
 	// Для продолжения берём только system/задачу, не старую последнюю пару:
 	// suffix уже содержит новые результаты.
-	out := make([]chatMessage, 0, len(keepIdx)+len(msgs)-baseline+1)
+	out := make([]chatMessage, 0, len(keepIdx)+len(msgs)-baseline)
 	seen := make(map[int]bool)
 	for _, idx := range keepIdx {
 		// Оставляем только system и user; пару/старые tool не дублируем.
@@ -207,13 +208,32 @@ func buildContinuationMessagesR891(msgs []chatMessage, baseline int) ([]chatMess
 		}
 		out = append(out, msgs[i])
 	}
-	out = append(out, chatMessage{Role: "user", Content: resetNoteR891})
+	out = withResetPolicyR891(out)
 	return out, len(out)
 }
 
-const resetNoteR891 = "[BRIDGE RESET R891] Предыдущие повторные попытки и их результаты " +
-	"опущены. Продолжай задачу с этого состояния. Не повторяй уже выполненный " +
-	"вызов; если результата достаточно — переходи к следующему шагу."
+const resetPolicyR891 = "Предыдущие повторные попытки и их результаты опущены " +
+	"после сброса состояния. Продолжай задачу с этого состояния. Не повторяй уже " +
+	"выполненный вызов; если результата достаточно — переходи к следующему шагу."
+
+// withResetPolicyR891 кладёт политику reset в system-канал. Маркер
+// [BRIDGE RESET R891] удалён: Qwen4-подобные модели считают service text в
+// user/tool инъекцией; system — явный канал операторской политики.
+func withResetPolicyR891(msgs []chatMessage) []chatMessage {
+	if len(msgs) == 0 {
+		return msgs
+	}
+	system := strings.TrimSpace(extractSystemFromMessages(msgs))
+	if strings.Contains(system, resetPolicyR891) {
+		return msgs
+	}
+	if system == "" {
+		system = resetPolicyR891
+	} else {
+		system += "\n\n" + resetPolicyR891
+	}
+	return upsertSystemMessage(msgs, system)
+}
 
 // turnResetOutcomeR891 — что сделали и что писать в трассу.
 type turnResetOutcomeR891 struct {

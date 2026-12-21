@@ -9,12 +9,17 @@
 // reload-loop limit, context guard R765) считают «слабые ходы» и повторы ЗАПРОСОВ,
 // но не одинаковые ВЫЗОВЫ ИНСТРУМЕНТОВ.
 //
-// ПРАВИЛО. Запоминаем подпись последних вызовов (модель + имя инструмента +
-// sha256 аргументов). Если одна и та же подпись встретилась LIMIT раз подряд
-// (по умолчанию 3), эти LIMIT вызовов отдаются клиенту; СЛЕДУЮЩИЙ такой вызов
-// не отдаётся: вместо него воркер возвращает обычный текст с объяснением, что
-// дальнейшие повторы остановлены. Это останавливает цикл там, где он реально
-// виден, и не зависит от клиентской логики повторов.
+// ПРАВИЛО. Запоминаем подпись последних вызовов (модель + явный session key +
+// имя инструмента + sha256 аргументов). Если одна и та же подпись встретилась
+// LIMIT раз подряд (по умолчанию 3), эти LIMIT вызовов отдаются клиенту;
+// СЛЕДУЮЩИЙ такой вызов не отдаётся: вместо него воркер возвращает обычный
+// текст с объяснением, что дальнейшие повторы остановлены.
+//
+// R1064: state keyed by (model, X-Session-ID) with model-only fallback for
+// direct worker calls. If the last two history observations for the same call
+// signature have different results, it is polling, not a loop: deliver the call
+// and reset the delivery counter for that signature. R898/R890 remain the
+// history/cycle layer; R776 is the generation-time delivery guard.
 //
 // НАСТРОЙКА. CPPWORKER_TOOL_LOOP_LIMIT: 3 (default), 0 — выключить, иное — предел.
 // Мусор и отрицательное значение дают 3 (опечатка не должна ослаблять защиту).
@@ -94,11 +99,11 @@ func toolCallSignatureR776(name string, args json.RawMessage) string {
 	return name + ":" + hex.EncodeToString(sum[:6])
 }
 
-// toolLoopGuardR776 — счётчик одинаковых вызовов подряд по модели.
+// toolLoopGuardR776 — счётчик одинаковых вызовов подряд по model+session.
 type toolLoopGuardR776 struct {
-	mu      sync.Mutex
-	byModel map[string]*toolLoopStateR776
-	now     func() time.Time
+	mu    sync.Mutex
+	byKey map[string]*toolLoopStateR776
+	now   func() time.Time
 }
 
 type toolLoopStateR776 struct {
@@ -108,46 +113,85 @@ type toolLoopStateR776 struct {
 }
 
 var toolLoopR776 = &toolLoopGuardR776{
-	byModel: map[string]*toolLoopStateR776{},
-	now:     time.Now,
+	byKey: map[string]*toolLoopStateR776{},
+	now:   time.Now,
+}
+
+// toolLoopStateKeyR776 — явная область состояния. Session key is the
+// balancer-issued X-Session-ID; direct worker callers without it keep the
+// historical model-only fallback.
+func toolLoopStateKeyR776(model, sessionKey string) string {
+	model = strings.TrimSpace(model)
+	sessionKey = strings.TrimSpace(sessionKey)
+	if sessionKey == "" {
+		return model
+	}
+	return model + "\x00" + sessionKey
+}
+
+// loopLastTwoObservationsDifferR1064 — compare the last two delivered
+// observations for one call signature. Only the tail matters: results that
+// differ earlier but stabilize later must not disable the guard forever.
+func loopLastTwoObservationsDifferR1064(msgs []chatMessage, signature string) bool {
+	var last, prev string
+	count := 0
+	for _, p := range observedPairsR898(msgs) {
+		if p.CallSig != signature {
+			continue
+		}
+		prev, last = last, p.ObsSig
+		count++
+	}
+	return count >= 2 && prev != last
 }
 
 // observe — учесть вызовы хода и решить, что отдавать клиенту.
 //
 // Возвращает оставленные вызовы (их может быть 0, если все повторные), подпись,
-// при которой сработал предохранитель ("" — не сработал), и число повторов подряд.
-func (g *toolLoopGuardR776) observe(model string, calls []ollamaToolCall, limit int) ([]ollamaToolCall, string, int) {
+// при которой сработал предохранитель ("" — не сработал), и число доставленных
+// повторов подряд.
+func (g *toolLoopGuardR776) observe(model, sessionKey string, calls []ollamaToolCall, limit int, history []chatMessage) ([]ollamaToolCall, string, int) {
 	if g == nil || limit <= 0 || len(calls) == 0 {
 		return calls, "", 0
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
+	key := toolLoopStateKeyR776(model, sessionKey)
 	// Чистим протухшие записи.
-	for m, st := range g.byModel {
+	for k, st := range g.byKey {
 		if now.Sub(st.updatedAt) > toolLoopTTLR776 {
-			delete(g.byModel, m)
+			delete(g.byKey, k)
 		}
 	}
-	if len(g.byModel) > toolLoopMaxModelsR776 {
+	if len(g.byKey) > toolLoopMaxModelsR776 {
 		// Простейшая эвикция: самая старая запись.
 		var oldest string
 		var oldestAt time.Time
-		for m, st := range g.byModel {
+		for k, st := range g.byKey {
 			if oldest == "" || st.updatedAt.Before(oldestAt) {
-				oldest, oldestAt = m, st.updatedAt
+				oldest, oldestAt = k, st.updatedAt
 			}
 		}
-		delete(g.byModel, oldest)
+		delete(g.byKey, oldest)
 	}
-	st, ok := g.byModel[model]
+	st, ok := g.byKey[key]
 	if !ok {
 		st = &toolLoopStateR776{}
-		g.byModel[model] = st
+		g.byKey[key] = st
 	}
 	kept := make([]ollamaToolCall, 0, len(calls))
 	for _, call := range calls {
 		sig := toolCallSignatureR776(call.Function.Name, call.Function.Arguments)
+		if loopLastTwoObservationsDifferR1064(history, sig) {
+			// Polling: одинаковые аргументы, но последние два наблюдения
+			// различаются. Настоящий цикл начнётся только после стабилизации
+			// результата; счётчик доставок для этой сигнатуры начинается заново.
+			st.signature, st.count = sig, 0
+			st.updatedAt = now
+			kept = append(kept, call)
+			continue
+		}
 		if sig == st.signature {
 			st.count++
 		} else {
@@ -183,13 +227,19 @@ func toolLoopTripMessageR776(signature string, count int) string {
 // текстовым ответом: toolLoopTripMessageR776 — content-дельтой, финальный кадр
 // пустой, без tool_calls (R883).
 func applyToolLoopGuardR776(model string, calls []ollamaToolCall) ([]ollamaToolCall, string, int) {
-	return toolLoopR776.observe(model, calls, toolLoopLimitR776())
+	return toolLoopR776.observe(model, "", calls, toolLoopLimitR776(), nil)
 }
 
 // applyToolLoopGuardWithPolicyR1061 — R776 with an explicit per-request mode.
 // In shadow mode the calls are returned unchanged (the guard only records the
 // would-be trip) — this is an operator safety policy, not a new root fix.
 func applyToolLoopGuardWithPolicyR1061(model string, calls []ollamaToolCall, mode string, limit int) (kept []ollamaToolCall, trip string, count int, shadow bool) {
+	return applyToolLoopGuardWithPolicyForRequestR1064(model, "", calls, mode, limit, nil)
+}
+
+// applyToolLoopGuardWithPolicyForRequestR1064 — R776 with the explicit
+// session scope and the prior history used for output-aware polling.
+func applyToolLoopGuardWithPolicyForRequestR1064(model, sessionKey string, calls []ollamaToolCall, mode string, limit int, history []chatMessage) (kept []ollamaToolCall, trip string, count int, shadow bool) {
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
 		mode = "on"
@@ -197,16 +247,21 @@ func applyToolLoopGuardWithPolicyR1061(model string, calls []ollamaToolCall, mod
 	if mode == "off" || limit <= 0 {
 		return calls, "", 0, false
 	}
-	kept, trip, count = toolLoopR776.observe(model, calls, limit)
+	kept, trip, count = toolLoopR776.observe(model, sessionKey, calls, limit, history)
 	if trip != "" && mode == "shadow" {
 		return calls, trip, count, true
 	}
 	return kept, trip, count, false
 }
 
-// resetToolLoopR776 — сброс истории модели (тесты и смена модели).
+// resetToolLoopR776 — сброс истории модели (тесты и смена модели). Удаляет и
+// все session-scoped записи этой модели.
 func resetToolLoopR776(model string) {
 	toolLoopR776.mu.Lock()
 	defer toolLoopR776.mu.Unlock()
-	delete(toolLoopR776.byModel, model)
+	for key := range toolLoopR776.byKey {
+		if key == model || strings.HasPrefix(key, model+"\x00") {
+			delete(toolLoopR776.byKey, key)
+		}
+	}
 }

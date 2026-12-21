@@ -941,35 +941,12 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		run.trace.Stage("loop_guard", "input", "ok",
 			"tool_calls", len(toolCalls), "limit", loopLimit, "mode", loopMode)
 	}
-	// R891: output-aware предохранение. Если те же аргументы повторяются, но
-	// наблюдения РАЗНЫЕ (легитимный polling), R776 не должен их останавливать.
-	// Это ровно тот случай, на который Cline/OpenHands сделали детектор
-	// output-aware: одинаковый аргумент при меняющемся выводе — не цикл.
-	allowLoopTrip := true
-	if turnResetModeR891() == turnResetOnR891 && len(toolCalls) > 0 {
-		histStats := analyzeHistoryR889(msgs)
-		// Если среди повторных аргументов уже были РАЗНЫЕ наблюдения
-		// (MaxObservedRepeat < MaxRepeat) и текущий вызов довёл бы счётчик до
-		// предела — это polling, а не цикл. При одинаковых наблюдениях guard
-		// работает как раньше.
-		if outputAwarePollingR891(histStats, loopLimit) {
-			allowLoopTrip = false
-			if run.trace != nil {
-				run.trace.Stage("loop_guard", "polling_skip", "ok",
-					"tool_calls", len(toolCalls), "limit", loopLimit,
-					"call_repeat", histStats.MaxRepeat,
-					"observed_repeat", histStats.MaxObservedRepeat,
-				)
-			}
-		}
-	}
-	if len(toolCalls) > 0 && !allowLoopTrip {
-		// Оставляем вызовы как есть: это не цикл, а меняющееся наблюдение.
-		// Ниже guard-ветка не выполняется.
-	}
-	if len(toolCalls) > 0 && allowLoopTrip {
-		if kept, trip, count, shadow := applyToolLoopGuardWithPolicyR1061(
-			modelName, ollamaToolCallsFromOpenAI(toolCalls), loopMode, loopLimit); trip != "" {
+	// R1064: R776 itself is output-aware (last two observations) and no longer
+	// depends on R891 being enabled. The old R891-gated polling shortcut was a
+	// cross-layer patch; it must not bypass the delivery guard.
+	if len(toolCalls) > 0 {
+		if kept, trip, count, shadow := applyToolLoopGuardWithPolicyForRequestR1064(
+			modelName, loopSessionKeyForRequestR1064(r), ollamaToolCallsFromOpenAI(toolCalls), loopMode, loopLimit, msgs); trip != "" {
 			if run.trace != nil {
 				run.trace.Stage("loop_guard", "trip", "trip",
 					"signature", trip, "repeat_count", count, "limit", loopLimit,

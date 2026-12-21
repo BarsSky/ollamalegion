@@ -187,3 +187,12 @@
 - [Agent Tool Contract (EN)](../architecture/agent-protocol-contract.md)
 - [Диагностика агентского цикла](../architecture/agent-loop-diagnostics.ru.md)
 - [Каталог планов](README.ru.md)
+
+## 7. Продолжение (2026-12-21): loop safety architecture
+
+Текущие задачи и открытые хвосты вынесены в отдельный трекинг
+[2026-12-21-loop-safety-architecture.ru.md](2026-12-21-loop-safety-architecture.ru.md)
+и контракт [loop-safety-contract.ru.md](../architecture/loop-safety-contract.ru.md).
+Закрыто в L1/R1064: R776 session-scoped и output-aware; R898 больше не
+дублирует consecutive; R891 marker перенесён в system-политику. Открыто:
+D-L1-5 (read-only классификация R898), затем блоки P1/T1/V1/D1/M1.

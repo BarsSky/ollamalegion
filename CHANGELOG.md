@@ -1,9 +1,12 @@
 ## [Unreleased — L1: контракт безопасности агентского цикла, 2026-12-21]
 
-**ТОЛЬКО ДОКУМЕНТАЦИЯ/ТЕСТЫ, ПОВЕДЕНИЕ НЕ МЕНЯЛОСЬ.**
-- Добавлен нормативный [loop-safety-contract.ru.md](docs/architecture/loop-safety-contract.ru.md) / [EN](docs/architecture/loop-safety-contract.md): термины, порядок слоёв R898→R890/R891→R887→R776, инварианты LS-1..LS-12, текущая матрица и открытые решения D-L1-1..D-L1-5.
-- Добавлена L1 conformance-фикстура `TestL1_SecondStandResidualPattern`: 2 доставленные пары + synthetic R776 guard → R898 не срабатывает, R890 clean_reset candidate, R887 удаляет guard и сохраняет успешные пары.
-- Открытые решения D-L1-1 (output-aware R776), D-L1-2 (область состояния), D-L1-3 (пересечение R776/R898), D-L1-4 (R891/service text), D-L1-5 (read-only классификация) зафиксированы в плане; до их решения код не меняется.
+**L1: контракт + решения D-L1-1..D-L1-4 приняты и реализованы.**
+- Добавлен нормативный [loop-safety-contract.ru.md](docs/architecture/loop-safety-contract.ru.md) / [EN](docs/architecture/loop-safety-contract.md): термины, порядок слоёв R898→R890/R891→R887→R776, инварианты LS-1..LS-12, текущая матрица.
+- L1 conformance-фикстура `TestL1_SecondStandResidualPattern`: 2 доставленные пары + synthetic R776 guard → R898 не срабатывает, R890 clean_reset candidate, R887 удаляет guard и сохраняет успешные пары.
+- R776: output-aware (последние два наблюдения); polling не блокируется и сбрасывает delivery-счётчик; state по `(model, X-Session-ID)`; балансер передаёт `X-Session-ID` воркеру; fallback per-model для прямого вызова.
+- R898: consecutive-ветка удалена, остались периодические циклы и read-only streak; `TestR898_ConsecutivePairsAreNotFullHistoryLoop`.
+- R891: `[BRIDGE RESET R891]` удалён из user-сообщений; политика reset в system; R891 остаётся off, R890 shadow.
+- D-L1-5 (read-only классификация R898 по именам) остаётся открытым; P1 не блокирует.
 
 ## [Unreleased — R1063: R776 — лимит доставок, блок на N+1; удаление Bridge guidance, 2026-12-21]
 

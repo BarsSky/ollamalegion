@@ -197,6 +197,8 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
+			// R1064: explicit session scope for worker-side loop guards.
+			r.Header.Set("X-Session-ID", inferenceKeys.SessionID)
 		}
 		w.Header().Set("X-Backend-ID", backendID)
 	}
@@ -578,6 +580,8 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
+			// R1064: explicit session scope for worker-side loop guards.
+			r.Header.Set("X-Session-ID", inferenceKeys.SessionID)
 		}
 		w.Header().Set("X-Backend-ID", backendID)
 	}
@@ -1017,6 +1021,8 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
+			// R1064: explicit session scope for worker-side loop guards.
+			r.Header.Set("X-Session-ID", inferenceKeys.SessionID)
 		}
 		w.Header().Set("X-Backend-ID", backendID)
 	}
@@ -1238,6 +1244,8 @@ func (lr *LlamaCppRouter) handleGenerate(w http.ResponseWriter, r *http.Request)
 		if inferenceKeys.SessionID != "" {
 			lr.proxy.sessionMgr.SetWithProtocol(inferenceKeys.SessionID, backendID, model, clientName, lr.proxy.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", inferenceKeys.SessionID)
+			// R1064: explicit session scope for worker-side loop guards.
+			r.Header.Set("X-Session-ID", inferenceKeys.SessionID)
 		}
 		w.Header().Set("X-Backend-ID", backendID)
 	}

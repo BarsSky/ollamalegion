@@ -652,6 +652,8 @@ retrySucceeded:
 		if sessionID != "" {
 			p.sessionMgr.SetWithProtocol(sessionID, backendID, modelFromCtx, clientNameForSession, p.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
 			w.Header().Set("X-Session-ID", sessionID)
+			// R1064: explicit session scope for worker-side loop guards.
+			r.Header.Set("X-Session-ID", sessionID)
 		}
 		w.Header().Set("X-Backend-ID", backendID)
 	}

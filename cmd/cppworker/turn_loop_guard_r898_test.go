@@ -25,15 +25,15 @@ func loopHistoryR898(parts ...[]chatMessage) []chatMessage {
 	return out
 }
 
-func TestR898_ConsecutiveReadRepeatTrips(t *testing.T) {
+func TestR898_ConsecutivePairsAreNotFullHistoryLoop(t *testing.T) {
 	p := loopPairMsgsR898("read_files", `{"files":["a.py"]}`, `[{"result":"same"}]`)
 	msgs := loopHistoryR898(p, p, p)
 	d := detectLoopR898(msgs)
-	if !d.Trip || d.Reason != "consecutive_pair_repeat" || d.Period != 1 {
-		t.Fatalf("trip=%v reason=%s period=%d, want consecutive", d.Trip, d.Reason, d.Period)
+	if d.Trip {
+		t.Fatalf("R898 must not duplicate R776 consecutive delivery guard: %+v", d)
 	}
-	if !d.ReadOnly || !strings.Contains(d.ToolNames, "read_files") {
-		t.Fatalf("read_only=%v tools=%s", d.ReadOnly, d.ToolNames)
+	if d.Period != 0 || d.Cycles != 0 {
+		t.Fatalf("consecutive pairs must not be reported as a full-history cycle: %+v", d)
 	}
 }
 

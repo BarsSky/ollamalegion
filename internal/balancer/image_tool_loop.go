@@ -412,6 +412,13 @@ func (lr *LlamaCppRouter) writeBufferedChatResponse(w http.ResponseWriter, r *ht
 		_, _ = w.Write(raw)
 		return
 	}
+	// Error responses must survive the buffered loop as an explicit SSE error.
+	// Otherwise synthesizeChatSSE sees no choices and reports a misleading
+	// "empty completion", hiding tool_schema_invalid/413/422 from the client.
+	if status >= 400 {
+		synthesizeChatSSEErrorR1090(w, raw, model, status)
+		return
+	}
 	synthesizeChatSSEWithSchemas(w, raw, model, status, lr.proxy.toolSchemasForRequest(r))
 }
 
@@ -464,6 +471,72 @@ func (lr *LlamaCppRouter) writeImageToolFallback(w http.ResponseWriter, model st
 		raw = []byte(`{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"stop"}]}`)
 	}
 	lr.writeBufferedChatResponse(w, nil, model, http.StatusOK, raw, clientStream)
+}
+
+// synthesizeChatSSEErrorR1090 — явный SSE-ошибка-кадр из буферизованного
+// HTTP-ответа ошибочного статуса (в частности V1 tool_schema_invalid 422).
+func synthesizeChatSSEErrorR1090(w http.ResponseWriter, raw []byte, model string, status int) {
+	var doc map[string]interface{}
+	_ = json.Unmarshal(raw, &doc)
+	message := ""
+	errType := "invalid_request_error"
+	code := ""
+	var violations interface{}
+	if e, ok := doc["error"].(map[string]interface{}); ok {
+		message, _ = e["message"].(string)
+		if t, _ := e["type"].(string); t != "" {
+			errType = t
+		}
+		code, _ = e["code"].(string)
+	} else if s, ok := doc["error"].(string); ok {
+		message = s
+	}
+	if message == "" {
+		message = fmt.Sprintf("upstream returned HTTP %d", status)
+	}
+	if code == "" {
+		code, _ = doc["code"].(string)
+	}
+	if v, ok := doc["violations"]; ok {
+		violations = v
+	}
+	if m, _ := doc["model"].(string); m != "" {
+		model = m
+	}
+	id, _ := doc["id"].(string)
+	if id == "" {
+		id = fmt.Sprintf("chatcmpl-%d", time.Now().UnixNano())
+	}
+	created := time.Now().Unix()
+	payload := map[string]interface{}{
+		"id":      id,
+		"object":  "chat.completion.chunk",
+		"created": created,
+		"model":   model,
+		"choices": []interface{}{
+			map[string]interface{}{
+				"index":         0,
+				"delta":         map[string]interface{}{},
+				"finish_reason": "error",
+			},
+		},
+		"error": map[string]interface{}{
+			"message": message,
+			"type":    errType,
+			"code":    code,
+		},
+	}
+	if violations != nil {
+		payload["violations"] = violations
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.WriteHeader(http.StatusOK)
+	out, _ := json.Marshal(payload)
+	_, _ = fmt.Fprintf(w, "data: %s\n\n", out)
+	_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+	Flush(w)
 }
 
 // synthesizeChatSSE — превратить буферизованный OpenAI-ответ в SSE-поток.

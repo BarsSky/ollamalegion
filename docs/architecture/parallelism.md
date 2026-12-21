@@ -6,22 +6,28 @@
 > [`../api/env-vars.md`](../api/env-vars.md),
 > [`../features/cppworker-model-params.md`](../features/cppworker-model-params.md)
 
-## 1. Two boundaries, one effective admission
+## 1. Admission boundaries: model and backend-wide ceiling
 
-Parallelism has **two distinct layers**, and they must not be confused:
+Parallelism has **three distinct layers**, and they must not be confused:
 
 | Layer | What it is | Where it is set | When it applies |
 |---|---|---|---|
 | **Model slots** (`parallel`) | the worker's physical limit: how many sessions the loaded model really holds (`max_slots`) | model profile (`parallel`), otherwise cppworker `defaultNParallel` | after loading/reloading the model |
-| **Balancer limit** (`maxConcurrentRequests`) | optional admission throttle: how many requests the balancer lets through to a backend | Settings → Backend Limits / `PUT /api/v1/backends/{id}/limits` | **immediately**, without reloading the model |
+| **Backend-wide ceiling** | optional operator throttle; does not replace model capacity | Settings → Backend Limits / `PUT /api/v1/backends/{id}/limits` | **immediately**, without reloading the model |
+| **Loaded-model facts** | `RuntimeModelSlotsByModel` from cppworker; `RuntimeModelSlots` = sum of model slots for UI/compatibility | polling `/api/models` | after loading/reloading/unloading a model |
 
-Effective admission:
+Admission for model `M` on backend `B`:
 
 ```
-admission = min(loaded model slots, balancer limit)
+active(B, M) < slots(B, M)
+and (if a ceiling is set) active(B) < min(sum slots(B, *), RuntimeMaxConcurrentRequests)
 ```
 
-A balancer limit of `0` means automatic: follow the model slots. The limit cannot raise admission above the slots; otherwise the balancer would send more requests than the worker can physically serve.
+A request for model B does not wait because model A is busy: each model has its
+own active counter and lease. `RuntimeMaxConcurrentRequests` is a separate
+backend-wide upper throttle (D-PM-1); `0` means auto, i.e. only the sum of model
+slots. If the operator sets a limit below that sum, it caps the total flow but
+does not replace an individual model's capacity.
 
 ## 2. Why GGUF Models showed a different number
 
@@ -58,13 +64,17 @@ This means saving the profile has not yet been applied to the running instance. 
 
 `GET /api/v1/backends` and `GET /api/v1/backends/{id}` expose:
 
-* `runtimeModelSlots` — slots of the loaded model;
-* `runtimeMaxConcurrentRequests` — operator balancer limit (0 = auto);
+* `runtimeModelSlots` — sum of loaded-model slots (compatibility field);
+* `runtimeModelSlotsByModel` — slots of each loaded model;
+* `runtimeMaxConcurrentRequests` — operator backend-wide limit (0 = auto);
 * `effectiveMaxConcurrentRequests` — effective admission;
 * `maxConcurrentRequests` — the same effective value (legacy name);
 * `maxConcurrentRequestsSource` — `model_slots` | `model_slots_unknown` | `operator` | `node` | `static`.
 
-`GET /api/v1/gguf/backends` also includes these fields on the backend card, so the GGUF page can show `admission` without a second request.
+`GET /api/v1/gguf/backends` also includes these fields on the backend card, so
+the GGUF page can show `admission` without a second request. Per-model admission
+is verified with two loaded models at `parallel=1`: each request passes while
+that model's own slot is free and the backend-wide ceiling is not exhausted.
 
 Example:
 

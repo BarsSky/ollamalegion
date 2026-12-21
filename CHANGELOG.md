@@ -1,3 +1,12 @@
+## [Unreleased — PM/R1071: per-model admission (этап 1), 2026-12-21]
+
+- `Backend.RuntimeModelSlotsByModel`: поллер сохраняет слоты каждой загруженной модели; `RuntimeModelSlots` — их сумма. `ModelSlotCapacity(model)` не смешивает операторский лимит с capacity модели.
+- `BackendState.ActiveReqsByModel`, `tryAcquireSlotForModel`/`releaseSlotForModel`; модель проходит через `acquireInferenceSlotNowForModel`, `acquireInferenceSlotForModel`, lease, unified queue, native/OpenAI passthrough и основной proxy. Второй запрос к A при A capacity=1 блокируется; B с собственным слотом не ждёт A.
+- D-PM-1: `RuntimeMaxConcurrentRequests` — отдельный backend-wide верхний троттлинг, `0=auto`.
+- API `/api/v1/backends` и `/api/v1/gguf/backends` отдают `runtimeModelSlotsByModel`; cluster snapshot сохраняет карту.
+- Тесты: `TestR1071_TwoModelsOneSlotEachDoNotSerialize`, обновлён `TestR83_Poller_TakesSumAcrossModels`. Live: 9B на GPU и 4B на CPU, временный backend-wide лимит 2 — оба запроса прошли; текущий лимит возвращён в 1.
+- Открыто: queue key/selectors/`leastconn` по модели, Stage 2 reload/window/`LastKnownNCtx`, полный integration `/v1`+`/api/chat`.
+
 ## [Unreleased — T1b/R1070: потоковый server-tool loop, 2026-12-21]
 
 - `runOllamaStreamingFirstTurnR1070`: для streaming `/api/chat` первый ход остаётся потоковым; контент-кадры идут клиенту сразу, финальный `tool_calls`-кадр удерживается; server-owned image/UniMate call исполняется после streamed `tool_calls`, follow-up добавляется continuation.

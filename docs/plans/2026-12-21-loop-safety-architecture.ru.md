@@ -6,9 +6,9 @@ D-L1-1..D-L1-4 и live; D-L1-5 (read-only классификация R898) от�
 готовы; T1b потоковый server-tool loop закрыт и live; `LB_ONE_INFERENCE=1`.
 V1 и D1 закрыты и раскатаны; live invalid V1 — на следующем реальном invalid
 call. M1: 9B/4B forced tool probes и 9B R776 same/polling выполнены; Qwen4 на
-стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). Следующий
-приоритет — PM Stage 0/1 (per-model admission), затем остатки
-D-L1-5/Qwen4/V1/4B/D1.
+стенде нет. D-PM-1 принято (backend-wide throttle 0=auto). PM Stage 0/1 core
+выполнен и live на 9B+4B; открыты keyed queue/selectors и reload/window Stage 2,
+затем D-L1-5/Qwen4/V1/4B/D1.
 
 ## Общий план продолжения (2026-12-21)
 
@@ -50,21 +50,28 @@ R776. Direct worker блокировал 4-й вызов, через balancer с
 Дополнительно смешаны `LastKnownNCtx`, reload-циклы, `reload_pending` и
 guard'ы роста окна.
 
-- [ ] **Этап 0:** failing-фикстура «A и B, max_slots=1, два одновременных
-  запроса»; при реальном падении — отдельный стек/OOM/SIGABRT/crash-evidence.
+- [x] **Этап 0:** артефакт `TestR1071_TwoModelsOneSlotEachDoNotSerialize`:
+  один бэкенд, A и B с `max_slots=1`; после правки оба получают слот, второй
+  A — нет. Реального падения процесса не было; crash-evidence не требуется.
 - [x] **Решение D-PM-1 (принято пользователем 2026-12-21):**
   `RuntimeMaxConcurrentRequests` остаётся отдельным backend-wide верхним
   троттлингом; `0=auto`. Capacity модели берётся из слотов модели и не
-  заменяется лимитом оператора. Зафиксировать в API/WebUI/тестах.
-- [ ] **Этап 1:** хранить слоты каждой модели; `tryAcquireSlot`/lease/очередь/
-  селекторы/`leastconn` — по `(backend, model)` (общий потолок — отдельно).
+  заменяется лимитом оператора.
+- [~] **Этап 1 (ядро готово, UI/хвосты открыты):** слоты каждой модели
+  (`RuntimeModelSlotsByModel`), сумма в `RuntimeModelSlots`, per-model
+  `ActiveReqsByModel`, `tryAcquireSlotForModel`/lease/`releaseSlotForModel`
+  и проброс модели через admission/native/OpenAI/multi-queue выполнены;
+  `runtimeModelSlotsByModel` отдаётся в API. Открыто: ключ ожидания и
+  селекторы/`leastconn` по `(backend, model)`, WebUI-представление.
 - [ ] **Этап 2:** `LastKnownNCtx`, reload-циклы, ожидание и `reload_pending` —
   по `(backend, model)`; guard'ы разрушительных операций проверяют целевую
   модель; загрузка/reload остаются single-flight на воркер.
-- [ ] **Этап 3:** unit/integration/live на двух моделях, docs
-  `parallelism`, CHANGELOG; второй стенд не трогать.
-- [ ] Не считать `max` слотов суммой, не поднимать `parallel` как обход и не
-  убирать R271/R292.
+- [~] **Этап 3:** unit `TestR1071...` и live на двух моделях с временным
+  backend-wide лимитом 2: 9B (GPU) и 4B (CPU) оба прошли без очереди; лимит
+  возвращён в 1. Открыто: keyed queue, `/v1`+`/api/chat` integration,
+  полный docs/CHANGELOG после этапа 2.
+- [ ] Не считать `max` слотов суммой без per-model счётчика и не поднимать
+  `parallel` как обход; не убирать R271/R292.
 
 ### Приоритет 2 — остаточные проверки loop/schema
 

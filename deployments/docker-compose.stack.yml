@@ -345,7 +345,7 @@ services:
       # путей. 0 — историческое поведение (правила окна в двух местах), 1 — единое
       # решение decideWindowR493, 2 — «тень»: единое считается и расхождения
       # пишутся в лог, поведение остаётся историческим (режим для стенда).
-      - LB_CAPACITY_SINGLE_SOURCE=${LB_CAPACITY_SINGLE_SOURCE:-shadow}
+      - LB_CAPACITY_SINGLE_SOURCE=${LB_CAPACITY_SINGLE_SOURCE:-on}
       # R501 (2026-11-19, аудит C-1): возраст заявки узла. Заявка считается один
       # раз при старте агента; старше TTL — в решении не участвует (0 — не
       # проверять возраст). Влияет только при LB_CAPACITY_SINGLE_SOURCE=on.
@@ -477,7 +477,13 @@ services:
       # R476: псевдоним размера буфера логов (LB_LOG_BUFFER_ENTRIES главнее).
       # Пустое значение = не задано: пусть работает основная переменная.
       - LB_DIAG_RING=${LB_DIAG_RING:-}
-      - LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC=${LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC:-180}
+      # R498: пустое значение => оценка по размеру модели (2 ГБ→300с, 22 ГБ→1800с).
+      # Явный LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC=180 в compose ломал длинный
+      # multi-host RPC-prefill: нормальные 185с ожидания превращались в ошибку.
+      - LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC=${LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC:-}
+      # Только INFO/WARN «долгая предзагрузка»; запрос не отменяется и backend
+      # не помечается unhealthy. 0 = выключить предупреждение.
+      - LB_FIRST_BYTE_WARN_SEC=${LB_FIRST_BYTE_WARN_SEC:-120}
       - LB_ALLOW_PROFILE_TIMEOUTS=${LB_ALLOW_PROFILE_TIMEOUTS:-0}
       - LB_ALLOW_REQUEST_TIMEOUTS=${LB_ALLOW_REQUEST_TIMEOUTS:-0}
       - LB_ALLOW_LOAD_WAIT_CAP_SEC=${LB_ALLOW_LOAD_WAIT_CAP_SEC:-0}

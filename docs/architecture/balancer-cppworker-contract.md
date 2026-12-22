@@ -740,7 +740,7 @@ The balancer's defaults for timeouts:
 |---------|---------|------------------|---------|
 | `LB_REQUEST_TIMEOUT_SEC` | 120 | env | total request timeout |
 | `LB_STREAMING_IDLE_TIMEOUT_SEC` | 120 | env | between-chunk timeout (separate from total) |
-| `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` | 30 | env | wait for the first byte from cppworker (`LB_STREAMING_FIRST_BYTE_TIMEOUT_SEC` does not exist) |
+| `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` | empty → R498 estimate | env | hard first-byte wait for cppworker; empty/unset = size estimate, explicit number = bound (0 = no bound) |
 | `LB_NCTX_RELOAD_TIMEOUT_SEC` | 300 | env | time to wait for reload |
 | `LB_NCTX_PREFLIGHT_MAX_WAIT_SEC` | 900 | env | max wait for async load |
 | `LB_NCTX_PREFLIGHT_WAIT_MULTIPLIER` | 2 | env | multiplier for cppworker estimate |

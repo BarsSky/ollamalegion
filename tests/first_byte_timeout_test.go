@@ -216,7 +216,13 @@ func TestOpenAIChat_HeaderTimeout_StillWorks(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "timeout") && !strings.Contains(rec.Body.String(), "awaiting") {
 			t.Logf("got non-200 status %d: %s", rec.Code, rec.Body.String())
 		}
-		t.Log("PASS ✅ header timeout enforced")
+		// R1093: a request time budget is not a dead backend. A long multi-host
+		// RPC prefill may legitimately exceed the warning/hard threshold; the
+		// health probe owns backend status. This must stay healthy.
+		if b := proxy.GetBackend("cpp-gpu"); b != nil && b.Status == types.StatusUnhealthy {
+			t.Fatalf("request timeout marked backend unhealthy: %+v", b)
+		}
+		t.Log("PASS ✅ header timeout enforced without marking backend unhealthy")
 	case <-time.After(10 * time.Second):
 		t.Fatal("request did not fail within 10s despite 2s header timeout")
 	}

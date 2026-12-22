@@ -102,6 +102,10 @@ type BackendMetrics struct {
 	// MaxConcurrentRequests (эффективная вместимость) это НАМЕРЕНИЕ оператора,
 	// его нельзя показывать в поле ввода вместо эффективного числа.
 	RuntimeMaxConcurrentRequests int `json:"runtimeMaxConcurrentRequests,omitempty"`
+	// RuntimeCapacityOperatorSet — значение задано оператором, включая 0=auto.
+	RuntimeCapacityOperatorSet bool `json:"runtimeCapacityOperatorSet,omitempty"`
+	// NodeClaimedCapacity — диагностическая заявка узла (fallback, не operator cap).
+	NodeClaimedCapacity int `json:"nodeClaimedCapacity,omitempty"`
 	// MaxConcurrentRequestsSource — откуда взялась эффективная вместимость
 	// (model_slots/operator/node/static/model_slots_unknown). Нужен WebUI, чтобы
 	// отличить «модель держит 2 слота, но лимит 1» от «модель вообще 1 слот».

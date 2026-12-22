@@ -1551,6 +1551,24 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// Request-scoped timeout (first byte / prefill) is not a dead backend.
+	// R498/R1049-style long prefill over RPC can legitimately exceed the
+	// warning threshold; health-check owns backend health. Do not retry:
+	// another attempt would duplicate the generation already running.
+	if isRequestTimeBudgetErr(err) {
+		logger.Get().Warnw("backend request time budget exceeded; backend remains healthy, no retry",
+			"backend", acquiredBackend, "model", model, "error", err)
+		releaseAcquired()
+		if !clientAlreadyCommitted(w) {
+			writeJSON(w, http.StatusGatewayTimeout, map[string]interface{}{
+				"error":   fmt.Sprintf("backend %q did not produce a response within the request time budget", acquiredBackend),
+				"model":   model,
+				"code":    "backend_request_timeout",
+				"backend": acquiredBackend,
+			})
+		}
+		return
+	}
 	p.UpdateBackendStatus(acquiredBackend, types.StatusUnhealthy)
 	p.scheduleRecoveryCheck(acquiredBackend)
 

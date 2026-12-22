@@ -481,6 +481,7 @@
                                 <button class="type-filter-btn" data-type="llama_cpp">llama.cpp</button>
                                 <button class="type-filter-btn" data-type="image_cpp">🎨 image.cpp</button>
                             </div>
+                            <button class="btn btn-secondary" id="openBackendCapacityBtn" data-i18n="settings.section.backend_limits">Пропускная способность</button>
                             <button class="btn btn-secondary" id="exportBackends" data-admin-only data-i18n="backends.export">Экспорт</button>
                             <button class="btn btn-primary" id="addBackendBtn2" data-admin-only data-i18n="backends.add">Добавить</button>
                         </div>
@@ -2984,11 +2985,11 @@
                             <div class="settings-section-header" data-section="backend-limits">
                                 <span class="section-toggle">▼</span>
                                 <i class="fas fa-sliders-h"></i>
-                                <span data-i18n="settings.section.backend_limits">Лимиты бэкендов</span>
+                                <span data-i18n="settings.section.backend_limits">Пропускная способность</span>
                             </div>
                             <div class="settings-section-body open">
                                 <p style="color:var(--text-muted);margin-bottom:12px;font-size:var(--font-size-sm);" data-i18n="settings.backend_limits_desc">
-                                    Слоты модели (parallel) — физический предел воркера; меняются в профиле модели и применяются только после «Применить (reload)». Лимит балансера — необязательный троттлинг: применяется сразу, без перезагрузки модели, и не может превысить слоты модели. 0 = автоматически по слотам модели.
+                                    Единое место управления допуском балансера. Слоты загруженных моделей (parallel каждой модели) — физический предел воркера; меняются в профиле модели после «Применить (reload)». Лимит балансера — необязательный верхний предел оператора: применяется сразу, сохраняется в runtime-overrides и переживает рестарт/обновление образа. 0 = авто по сумме слотов моделей; заявка узла служит только fallback и не подменяет авто.
                                 </p>
                                 <div class="table-responsive">
                                     <table class="data-table" id="backendLimitsTable">
@@ -3009,7 +3010,7 @@
                                     </table>
                                 </div>
                                 <div class="form-actions" style="margin-top:12px;">
-                                    <button class="btn btn-primary" id="saveBackendLimitsBtn" data-admin-only data-i18n="settings.save_backend_limits">Сохранить лимиты бэкендов</button>
+                                    <button class="btn btn-primary" id="saveBackendLimitsBtn" data-admin-only data-i18n="settings.save_backend_limits">Сохранить пропускную способность</button>
                                 </div>
                             </div>
                         </div>
@@ -3915,8 +3916,8 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <div class="toast-container" id="toastContainer"></div>
 
     <!-- i18n Language Packs -->
-    <script defer src="js/i18n/ru.js?v=R1092"></script>
-    <script defer src="js/i18n/en.js?v=R1092"></script>
+    <script defer src="js/i18n/ru.js?v=R1093"></script>
+    <script defer src="js/i18n/en.js?v=R1093"></script>
     <script defer src="js/i18n/index.js?v=R425"></script>
     <!-- Runtime config injected by entrypoint for Docker / local nginx -->
     <script defer>window.WEBUI_CONFIG = window.WEBUI_CONFIG || {};</script>
@@ -4021,7 +4022,7 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
          Загружается ДО renderers.js: его renderOllamaParams/renderImageParams
          вызывают window.ClientAccess.render(backend). -->
     <script defer src="js/modules/client-access.js?v=R425"></script>
-    <script defer src="js/modules/api.js?v=R425"></script>
+    <script defer src="js/modules/api.js?v=R1093"></script>
     <script defer src="js/modules/assistant-policy.js?v=R1049"></script>
     <!-- R234: язык логов и ошибок (GET/PUT /api/v1/i18n). Нужен admin-доступ. -->
     <script defer src="js/modules/i18n-logs.js?v=R425"></script>
@@ -4149,7 +4150,7 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <!-- R57.5c (2026-09-03): left panel renderers (renderBackendsPanel / renderBackendsList). -->
     <script defer src="js/modules/gguf-renderer-list.js?v=R425"></script>
     <!-- R57.5d-1 (2026-09-03): action handlers (load/unload/cancel/download/HF search). -->
-    <script defer src="js/modules/gguf-renderer-actions.js?v=R425"></script>
+    <script defer src="js/modules/gguf-renderer-actions.js?v=R1093"></script>
     <!-- R57.5d-2 (2026-09-03): data refresh + active queries polling + downloads polling. -->
     <!-- R691 (2026-11-23): кэш содержимого асинхронных блоков правой панели
          (профили моделей, «что получат новые модели», каталог, параметры модели).
@@ -4254,10 +4255,10 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
     <!-- R653: журналы, прокси-логи, выгрузки и уведомления — фабрика; до app.js. -->
     <script defer src="js/modules/app-logs.js?v=R653"></script>
     <!-- R654: модели, агенты, лимиты и карточка деталей модели — фабрика; до app.js. -->
-    <script defer src="js/modules/app-models.js?v=R654"></script>
+    <script defer src="js/modules/app-models.js?v=R1093"></script>
     <!-- R655: обновление страниц/данных, опрос, фильтры и тосты — фабрика; до app.js. -->
     <script defer src="js/modules/app-data.js?v=R655"></script>
-    <script defer src="js/app.js?v=R425"></script>
+    <script defer src="js/app.js?v=R1093"></script>
     <!-- R909: новый WebUI-рантайм (Preact + TanStack Query). Собран
          scripts/build-webui-modern.js; образ WebUI остаётся offline и копирует
          готовый webui/js/modules/modern-ui.js. -->

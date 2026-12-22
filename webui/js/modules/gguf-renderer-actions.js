@@ -158,6 +158,36 @@
      *
      * @param {string} [backendId] — id бэкенда (ключ для _loadOptionsCustom)
      */
+    // R1093: sampling is a per-model recommendation, not a backend setting.
+    // Warn at load time when the profile has no recommendation: requests
+    // without an explicit client sampling will otherwise use fallback/R249.
+    // The check is advisory; it never blocks the load.
+    M.warnIfNoSamplingR1093 = function(modelName) {
+        var api = (typeof window !== 'undefined') ? window.Api : null;
+        var profiles = api && api.cppworkerModelProfiles;
+        if (!profiles || typeof profiles.get !== 'function' || !modelName) return;
+        var warn = function() {
+            var msg = (typeof M._ === 'function')
+                ? M._('gguf.sampling_recommendation_missing',
+                    'Sampling recommendations are not set for this model. Requests without explicit sampling will use fallback (R249 greedy fallback is possible). Set recommendedSampling in the model profile.')
+                : 'Sampling recommendations are not set for this model';
+            if (typeof M.showToast === 'function') M.showToast(msg, 'warning');
+        };
+        profiles.get(modelName).then(function(res) {
+            var profile = (res && (res.profile || res)) || {};
+            var rec = profile.recommendedSampling;
+            var has = !!(rec && (
+                (rec.temperature !== undefined && rec.temperature !== null) ||
+                (rec.topP !== undefined && rec.topP !== null) ||
+                (rec.topK !== undefined && rec.topK !== null)
+            ));
+            if (!has) warn();
+        }).catch(function(err) {
+            // No profile for the model means no recommendation either.
+            if (/404|not found/i.test(String(err && (err.message || err)))) warn();
+        });
+    };
+
     M.buildLoadOptions = function(backendId) {
         const st = M.state || {};
         const lo = st.loadOptions || {};
@@ -219,6 +249,10 @@
         // карточка) оставляем прежнее имя с расширением.
         var apiModelName = (typeof M.stripGGUF === 'function') ? M.stripGGUF(modelName) : modelName;
         if (!apiModelName) apiModelName = modelName;
+
+        if (typeof M.warnIfNoSamplingR1093 === 'function') {
+            M.warnIfNoSamplingR1093(apiModelName);
+        }
 
         var api = window.GgufApi || window.Api;
         var opts = (typeof M.buildLoadOptions === 'function') ? M.buildLoadOptions(handle) : {};

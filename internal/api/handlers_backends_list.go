@@ -119,7 +119,11 @@ func (s *Server) listBackends(w http.ResponseWriter, r *http.Request) {
 			"effectiveMaxConcurrentRequests": maxConcurrent,
 			"maxModels":                      maxModels,
 			"runtimeMaxModels":               backend.RuntimeMaxModels,
-			"runtimeMaxConcurrentRequests":   backend.RuntimeMaxConcurrentRequests,
+			// Operator intent only: a node-owned runtime echo must not appear as
+			// an editable limit (the node claim is exposed separately below).
+			"runtimeMaxConcurrentRequests": backend.OperatorCapacityLimit(),
+			"runtimeCapacityOperatorSet":   backend.RuntimeCapacityOperatorSet,
+			"nodeClaimedCapacity":          backend.NodeClaimedCapacity,
 			// R117 (2026-10-14): ПОЧЕМУ вместимость такая. До этого отчёт давал
 			// только число, и «2» одинаково выглядело как «у модели два слота», как
 			// «нода заявила n_parallel=2» и как «модели нет вовсе». Живой случай:
@@ -614,7 +618,7 @@ func (s *Server) refreshRegisteredBackend(w http.ResponseWriter, req backendRequ
 		// регистрацией/перерегистрацией агента. Заявка узла фиксируется в
 		// MaxConcurrentReqs/NodeClaimedCapacity; effective разберёт R501.
 		// Если оператор ничего не задавал, разрешено стартовое заполнение.
-		if updated.RuntimeMaxConcurrentRequests <= 0 {
+		if updated.RuntimeMaxConcurrentRequests <= 0 && !updated.RuntimeCapacityOperatorSet {
 			updated.RuntimeMaxConcurrentRequests = req.MaxConcurrentReqs
 			updated.RuntimeCapacityFromNode = true
 		}

@@ -80,6 +80,12 @@ type Server struct {
 	backendAssistantPolicyMu  sync.Mutex
 	backendAssistantPolicyMap map[string]runtimeoverrides.BackendAssistantPolicyRecord
 	backendAssistantLoopOnce  sync.Once
+	// Persisted operator capacity limits (runtime-overrides/capacity-limits.json).
+	// Reapplied periodically because agent registration/heartbeat rebuilds the
+	// backend record; an image update must not turn an explicit 2 into 1.
+	backendCapacityLimitMu       sync.Mutex
+	backendCapacityLimitMap      map[string]runtimeoverrides.BackendCapacityLimitRecord
+	backendCapacityLimitLoopOnce sync.Once
 	// baseLlamaCpp — snapshot LlamaCppConfig из config.json ПРИ СТАРТЕ (до
 	// применения override). Используется для "Reset to bundled defaults":
 	// после DELETE override мы восстанавливаем s.config.LlamaCpp из этого
@@ -168,6 +174,14 @@ type BackendAssistantPolicyStore interface {
 	SaveBackendAssistantPoliciesR1049(map[string]runtimeoverrides.BackendAssistantPolicyRecord) error
 }
 
+// BackendCapacityLimitStore — persisted operator capacity limit per backend.
+// Optional, like roles/disabled/assistant policy: test stores that predate it
+// remain valid, and the handler falls back to in-memory state with a warning.
+type BackendCapacityLimitStore interface {
+	LoadBackendCapacityLimits() (map[string]runtimeoverrides.BackendCapacityLimitRecord, bool, error)
+	SaveBackendCapacityLimits(map[string]runtimeoverrides.BackendCapacityLimitRecord) error
+}
+
 // BackendBindingsStore — R862 (2026-12-07): НЕОБЯЗАТЕЛЬНАЯ часть хранилища —
 // персист ЯВНОЙ связки «мастер → доноры» (оператор выбрал, какой донор какому
 // мастеру принадлежит, вместо вывода из ролей).
@@ -198,6 +212,8 @@ func (s *Server) SetOverridesStore(store OverridesStore, baseSnapshot *types.Lla
 	s.restoreBackendDisabled()
 	// R1049: строгий режим помощника — тоже операторское решение.
 	s.restoreBackendAssistantPoliciesR1049()
+	// Operator capacity limits: survive image updates and agent re-registration.
+	s.restoreBackendCapacityLimits()
 }
 
 // GetConfig — возвращает текущую конфигурацию (для тестов и отладки)

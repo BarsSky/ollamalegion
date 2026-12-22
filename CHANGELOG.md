@@ -1,3 +1,16 @@
+## [Unreleased — R1093: сохранение пропускной способности, auto и health, 2026-12-22]
+
+- Причина инцидента с двумя моделями: `runtimeModelSlots=2`, но `runtimeMaxConcurrentRequests=1` был node-owned значением; legacy-резолвер подписывал его как `operator` и сжимал два слота в один. Две модели по `parallel=1` должны давать 2 слота.
+- Операторский лимит теперь хранится в `runtime-overrides/capacity-limits.json`, восстанавливается после старта и переприменяется после перерегистрации/heartbeat. Обновление образа больше не сбрасывает лимит в 1.
+- `RuntimeCapacityOperatorSet`: явный `0=auto` не затирается heartbeat узла; node claim остаётся fallback только при неизвестных слотах. Legacy-ветка для `slots>0` больше не использует node-owned runtime как operator-cap.
+- Редактируемое поле `runtimeMaxConcurrentRequests` в API/UI теперь отдаёт node-owned runtime как `0` (auto); сама заявка видна отдельно в `nodeClaimedCapacity`. Это не даёт оператору случайно сохранить `n_parallel=1` и сжать две модели до одного слота.
+- `LB_CAPACITY_SINGLE_SOURCE` в compose по умолчанию `on` (было `shadow`); `shadow/off` оставлены аварийным диагностическим выбором.
+- WebUI: раздел «Лимиты бэкендов» переименован в «Пропускная способность», добавлена кнопка прямого входа со страницы «Бэкенды»; сохранение сообщает, если лимит не удалось персистить. При загрузке модели показывается warning, если у профиля нет `recommendedSampling`.
+- Длительный multi-host RPC-prefill больше не обрывается compose-дефолтом 180 с: пустое значение `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` использует оценку R498 по размеру модели; `LB_FIRST_BYTE_WARN_SEC` (120 с) только предупреждает. Request timeout возвращает 504, не переводит backend в `unhealthy` и не делает failover/дубль.
+- `AdoptCapacityFromNode` пишет INFO только при изменении claim/ownership (не на каждый heartbeat) и вне `p.mu/state.mu`.
+- `/api/v1/diag/bundle` опрашивает бэкенды параллельно с коротким per-backend timeout и пишет ZIP в детерминированном порядке.
+- Тесты: `pkg/types` capacity modes, API persistence/restart/auto heartbeat, balancer heartbeat-log и timeout classification, first-byte timeout не unhealthy, WebUI sampling warning; docs/CHANGELOG.
+
 ## [Unreleased — R1092: рекомендации сэмплинга модели, 2026-12-21]
 
 - A/B-прогон `model_sampling_ab_r1092` (по 8 прогонов, чистое состояние Cline): greedy + пустой результат — 8/8 точный повторный `run_commands`; рекомендованный sampling `0.6/0.95/20` — 2/8 точный исходный вызов, 6/8 другие сигнатуры; sampling + явный текст «каталог пуст» — 0/8 исходный вызов; greedy + явный текст — 8/8 одинаковый альтернативный вызов. Пустых `finish=stop` не было. Прогон не изменил production-политику.
@@ -5433,11 +5446,15 @@ VRAM заранее: если мастеру не хватит памяти, о�
   агентом, роль слетела в standalone — и tick выключил раскладку. Причина:
   pplyBindingsR862 не вызывал persistBackendRoles, поэтому reapply-цикл не
   знал, что возвращать. Исправлено + регресс в живом прогоне (роль main/donor и
-  pcLayout.servers=[192.168.13.34:50052] держатся после тика).
-- **Узел legion2 обновлён** 261129-r817 → 261207-r861
+  
+pcLayout.servers=[192.168.13.34:50052] держатся после тика).
+- **Узел legion2 обновлён** 
+261129-r817 → 
+261207-r861
   (scripts/upgrade-donor-node.ps1 -TransferImage, образ 4.01 ГБ, save→scp→load).
   /api/info узла: llama_build=74e7f44650, llama_build_date=2026-12-03,
-  llama_build_source=ldflags, pc_proto=11.0.0, llama_build_mismatch=false.
+  llama_build_source=ldflags, 
+pc_proto=11.0.0, llama_build_mismatch=false.
   Скрипт обновления теперь вычищает и CPPWORKER_LLAMA_BUILD*_BAKED из env узла:
   на legion2 в нём висели _BAKED=unknown от прежней сборки, и --env-file
   перекрыл бы ими значения нового образа.
@@ -5445,8 +5462,10 @@ VRAM заранее: если мастеру не хватит памяти, о�
 Живой прогон раскладки (локальный мастер + legion2 как донор): dryRun показал
 servers=192.168.13.34:50052 без отказов; применение — status=applied,
 роли main/donor, donorFor=cppworker-gpu-bundled-agent,
-pcNode(reachable=true); мастер держит
-pcLayout.enabled=true, servers=[192.168.13.34:50052], degraded=false.
+
+pcNode(reachable=true); мастер держит
+
+pcLayout.enabled=true, servers=[192.168.13.34:50052], degraded=false.
 ## [0.7.618 - R862: расширенное управление llama.cpp из WebUI, 2026-12-07]
 
 **ПРОБЛЕМА.** Мост к llama.cpp покрывал только curated-набор: окно, батч,

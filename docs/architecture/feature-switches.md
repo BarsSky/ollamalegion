@@ -27,7 +27,7 @@ If you think "the feature does not work", check this list first.
 | `LB_ALLOW_PROFILE_TIMEOUTS` | **off** | timeouts from the model profile are ignored |
 | `LB_ALLOW_NCTX_RELOAD_TIMEOUT` | **off** | the window reload timeout is not applied |
 | `LB_ALLOW_LOAD_WAIT_CAP_SEC` | **off** | the upper limit on the load wait is not applied |
-| `LB_CAPACITY_SINGLE_SOURCE` | `shadow` (R501) | the single capacity resolver (the operator takes precedence over the node claim) is computed and writes discrepancies to the log, but the legacy resolver makes the decisions. `on` — it makes the decisions; `off` — previous behaviour |
+| `LB_CAPACITY_SINGLE_SOURCE` | `on` (R1093; compose) | the single capacity resolver. `on` makes the decisions; `shadow` only logs discrepancies while the legacy resolver decides; `off` is emergency legacy behaviour. A normal stand needs no env override |
 | `LB_CAPACITY_NODE_CLAIM_TTL_SEC` | 900 s (effective with `on`) | the age of the node claim is not checked: `nodeClaimedCapacity`, computed once at agent startup, participates in the decision until the agent restarts. With a value `>0`, a claim older than the TTL is excluded from the decision (`0` — do not check) |
 | `LB_POTENTIAL_PLACEMENT` | `off` (R908.2) | no potential-based node recommendation is computed. `shadow` — computes the recommendation among already-allowed candidates and logs the difference from the actual choice, but does NOT change the choice. `soft` — applies the recommendation as a tie-breaker among equal cold-load candidates. `on` (R909) — applies the potential recommendation among all allowed candidates, including changing the choice when the primary score differs |
 
@@ -79,7 +79,8 @@ If you think "the feature does not work", check this list first.
 
 | Switch | Default | Meaning |
 | --- | --- | --- |
-| `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` | 180 | how long to wait for the first byte of a stream if the profile/env did not specify otherwise |
+| `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` | empty → R498 size estimate (2 GB→300 s, 22 GB→1800 s, unknown→900 s) | hard first-byte bound for streaming. An explicit number (including `0` = no bound) overrides the estimate; the compose default no longer forces 180 s |
+| `LB_FIRST_BYTE_WARN_SEC` | 120 | warning only: `first byte still not received`; the request continues and backend status is unchanged. `0` disables the warning |
 | `LB_STREAMING_IDLE_TIMEOUT_SEC` | resolver (120 s) | the pause between frames after which the stream is considered stalled |
 | `LB_REQUEST_TIMEOUT_SEC` | 0 = no limit | the overall timeout of a non-streaming request |
 | `LB_MAX_REQUEST_BODY_MB` | see code | request body limit |

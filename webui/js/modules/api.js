@@ -451,7 +451,9 @@ const Api = (function () {
                 method: 'PUT',
                 body: JSON.stringify({ maxConcurrentRequests, maxModels })
             });
-            return response.ok;
+            let body = null;
+            try { body = await response.json(); } catch (e) { body = null; }
+            return { ok: response.ok, status: response.status, body: body };
         },
 
         // Generic POST helper returning JSON.

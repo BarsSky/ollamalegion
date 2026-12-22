@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"ollama-loadbalancer/internal/i18n"
+	"ollama-loadbalancer/internal/runtimeoverrides"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 	"ollama-loadbalancer/pkg/version"
@@ -71,7 +72,18 @@ func (s *Server) updateBackendLimits(w http.ResponseWriter, r *http.Request, bac
 		return
 	}
 
-	backend := s.proxy.GetBackend(backendID)
+	now := time.Now().UTC()
+	persisted, warning := s.saveBackendCapacityLimit(backendID, runtimeoverrides.BackendCapacityLimitRecord{
+		MaxConcurrentRequests: req.MaxConcurrentRequests,
+		MaxModels:             req.MaxModels,
+		UpdatedAt:             now.Format(time.RFC3339),
+		UpdatedBy:             "admin",
+	})
+
+	backend, _ := s.proxy.GetBackendSnapshot(backendID)
+	if backend == nil {
+		backend = &types.Backend{}
+	}
 	s.writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success":   true,
 		"backendId": backendID,
@@ -81,9 +93,12 @@ func (s *Server) updateBackendLimits(w http.ResponseWriter, r *http.Request, bac
 		},
 		"runtime": map[string]interface{}{
 			"runtimeMaxModels":             backend.RuntimeMaxModels,
-			"runtimeMaxConcurrentRequests": backend.RuntimeMaxConcurrentRequests,
+			"runtimeMaxConcurrentRequests": backend.OperatorCapacityLimit(),
+			"runtimeCapacityOperatorSet":   backend.RuntimeCapacityOperatorSet,
 		},
-		"message": "Backend limits updated successfully",
+		"persisted": persisted,
+		"warning":   warning,
+		"message":   "Backend limits updated successfully",
 	})
 }
 

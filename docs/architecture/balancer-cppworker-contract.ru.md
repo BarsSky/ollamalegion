@@ -741,7 +741,7 @@ maxWait = min(max(2 × estimatedMs + 60s, cap), clamp)
 |---------|---------|------------------|---------|
 | `LB_REQUEST_TIMEOUT_SEC` | 120 | env | общий таймаут запроса |
 | `LB_STREAMING_IDLE_TIMEOUT_SEC` | 120 | env | таймаут между чанками (отдельно от общего) |
-| `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` | 30 | env | ожидание первого байта от cppworker (переменная `LB_STREAMING_FIRST_BYTE_TIMEOUT_SEC` не существует) |
+| `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` | пусто → оценка R498 | env | жёсткое ожидание первого байта от cppworker; пусто/не задано = оценка по размеру модели, явное число — граница (0 = без границы) |
 | `LB_NCTX_RELOAD_TIMEOUT_SEC` | 300 | env | время ожидания перезагрузки |
 | `LB_NCTX_PREFLIGHT_MAX_WAIT_SEC` | 900 | env | максимальное ожидание асинхронной загрузки |
 | `LB_NCTX_PREFLIGHT_WAIT_MULTIPLIER` | 2 | env | множитель для оценки cppworker |

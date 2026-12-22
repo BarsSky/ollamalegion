@@ -112,6 +112,7 @@ func (p *Proxy) LoadState() error {
 			p.config.Backends[i].RuntimeMaxModels = saved.RuntimeMaxModels
 			p.config.Backends[i].RuntimeMaxConcurrentRequests = saved.RuntimeMaxConcurrentRequests
 			p.config.Backends[i].RuntimeCapacityFromNode = saved.RuntimeCapacityFromNode
+			p.config.Backends[i].RuntimeCapacityOperatorSet = saved.RuntimeCapacityOperatorSet
 			// R121 (2026-10-15): заявка УЗЛА о вместимости переживает перезапуск.
 			//
 			// Без этой строки живой дефект: агент заявил 1, но значение жило в

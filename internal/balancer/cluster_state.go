@@ -104,7 +104,9 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			System:                       types.SystemMetrics{},
 			Ollama:                       types.OllamaMetrics{RunningModels: []types.RunningModel{}},
 			MaxConcurrentRequests:        maxConcurrent,
-			RuntimeMaxConcurrentRequests: backendConfig.RuntimeMaxConcurrentRequests,
+			RuntimeMaxConcurrentRequests: backendConfig.OperatorCapacityLimit(),
+			RuntimeCapacityOperatorSet:   backendConfig.RuntimeCapacityOperatorSet,
+			NodeClaimedCapacity:          backendConfig.NodeClaimedCapacity,
 			MaxConcurrentRequestsSource:  capacitySource,
 			// R83-fix (2026-10-09): вместимость, которую балансер РЕАЛЬНО
 			// применяет (см. Backend.EffectiveMaxConcurrentRequests), и фактические
@@ -160,6 +162,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			savedRuntimeModelSlots := metrics.RuntimeModelSlots
 			savedRuntimeModelSlotsByModel := metrics.RuntimeModelSlotsByModel
 			savedRuntimeMaxConcurrent := metrics.RuntimeMaxConcurrentRequests
+			savedRuntimeCapacityOperatorSet := metrics.RuntimeCapacityOperatorSet
+			savedNodeClaimedCapacity := metrics.NodeClaimedCapacity
 			savedCapacitySource := metrics.MaxConcurrentRequestsSource
 			savedCppWorkerPort := backendConfig.CppWorkerPort
 			savedLlamaCpp := metrics.LlamaCpp
@@ -175,6 +179,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			metrics.RuntimeModelSlots = savedRuntimeModelSlots
 			metrics.RuntimeModelSlotsByModel = savedRuntimeModelSlotsByModel
 			metrics.RuntimeMaxConcurrentRequests = savedRuntimeMaxConcurrent
+			metrics.RuntimeCapacityOperatorSet = savedRuntimeCapacityOperatorSet
+			metrics.NodeClaimedCapacity = savedNodeClaimedCapacity
 			metrics.MaxConcurrentRequestsSource = savedCapacitySource
 			metrics.CppWorkerPort = savedCppWorkerPort
 			metrics.Status = status

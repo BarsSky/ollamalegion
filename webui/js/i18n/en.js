@@ -780,7 +780,7 @@ window.I18N_EN = {
   // R829 (2026-12-03): the NVML mask is non-empty, but the reason is benign.
   // `gpu_idle` means the card is idle and clocks are low by design (P8).
   "monitor.gpu.throttleIdle": "the card is idle, clocks are low by design",
-  "monitor.alert.parallelismUnused": "Backend {backend}: the model holds {slots} parallel slots while the balancer admits {effective} — the parallelism potential is not fully used. To use all slots, set maxConcurrentRequests={slots} in Settings → Backend Limits (applies immediately, no model reload). To reduce the model slots instead, edit parallel in the model profile and click “Apply (reload)”. The balancer changes nothing on its own.",
+  "monitor.alert.parallelismUnused": "Backend {backend}: the model holds {slots} parallel slots while the balancer admits {effective} — the parallelism potential is not fully used. To use all slots, set Balancer limit = {slots} or 0 (auto) in Settings → Capacity (applies immediately, no model reload). To reduce the model slots instead, edit parallel in the model profile and click “Apply (reload)”. The balancer changes nothing on its own.",
   "monitor.alert.rebalance": "Force Rebalance",
   // R696 (2026-11-23): the alert dock is out of flow (does not take height away
   // from the monitor area). toggle — counter button label, merged — how many
@@ -1737,7 +1737,7 @@ window.I18N_EN = {
   "settings.users.active_sessions": "Active sessions",
   "settings.section.danger": "Danger Zone",
   "settings.section.help": "Help",
-  "settings.section.backend_limits": "Backend Limits",
+  "settings.section.backend_limits": "Capacity",
 
   // ===== R305 (stage 3): balancer hot-settings registry =====
   // These settings apply WITHOUT a restart and live outside config.json
@@ -1792,7 +1792,7 @@ window.I18N_EN = {
   "settings.hot.reset_viewer": "Reset is available to administrators only: the server rejects the request (403) for the read-only role",
 
   // Backend Limits Settings
-  "settings.backend_limits_desc": "Model slots (parallel) are the worker's physical limit; edit them in the model profile and apply with “Apply (reload)”. The balancer limit is an optional throttle: it applies immediately, without reloading the model, and cannot exceed the model slots. 0 = follow the model slots automatically.",
+  "settings.backend_limits_desc": "The single place to control balancer admission. Model slots (each model's parallel) are the worker's physical limit; edit them in the model profile and apply with “Apply (reload)”. The balancer limit is an optional operator upper bound: it applies immediately, persists in runtime-overrides and survives restarts/image updates. 0 = auto by the sum of model slots; a node claim is only a fallback and never replaces auto.",
   "settings.backend_limits_model_slots": "Model slots",
   "settings.backend_limits_limit": "Balancer limit",
   "settings.backend_limits_effective": "Admitted",
@@ -1802,7 +1802,9 @@ window.I18N_EN = {
   "settings.capacity_source.operator": "operator limit",
   "settings.capacity_source.node": "node claim",
   "settings.capacity_source.static": "config",
-  "settings.save_backend_limits": "Save Backend Limits",
+  "settings.save_backend_limits": "Save Capacity",
+  "gguf.sampling_recommendation_missing": "Sampling recommendations are not set for this model. Requests without explicit sampling will use fallback (R249 greedy fallback is possible). Set recommendedSampling in the model profile.",
+  "settings.backend_limits_persist_warning": "Capacity limit applied but not persisted: ",
 
   // Agent Settings
   // R544 (F10/W6): the four agent inputs were inert (values never saved, never

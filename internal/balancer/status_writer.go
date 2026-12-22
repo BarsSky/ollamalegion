@@ -131,6 +131,37 @@ func (r *statusRecorder) Flush() {
 // следующий запрос получал 503, потому что здесь безусловно выполнялось
 // `UpdateBackendStatus(StatusUnhealthy)`. Отмена клиента — не отказ бэкенда:
 // модель и слот в порядке, помечать узел нездоровым нельзя.
+// isRequestTimeBudgetErr — ошибка конкретного запроса (first-byte/stream
+// deadline), а не отказ всего бэкенда. Долгий prefill через несколько RPC-нод
+// — нормальный режим; такой таймаут нельзя превращать в backend unhealthy и
+// повторять запрос как failover (иначе получается дубль генерации).
+func isRequestTimeBudgetErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return true
+	}
+	low := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"timeout awaiting response headers",
+		"context deadline exceeded",
+		"i/o timeout",
+		"first byte timeout",
+		"first_byte_timeout",
+		"request timeout",
+	} {
+		if strings.Contains(low, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 func isClientDisconnectErr(err error) bool {
 	if err == nil {
 		return false

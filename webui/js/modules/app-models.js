@@ -250,8 +250,20 @@
             // 0 — осознанное «авто по слотам модели», а не «10 по умолчанию».
             return Api.updateBackendLimitsFull(backendId, l.maxConcurrent, l.maxModels || 0);
         });
-        Promise.all(promises).then(function() {
-            showToast(window.I18N ? I18N.t('settings.saved') : 'Backend limits saved', 'success');
+        Promise.all(promises).then(function(results) {
+            var warnings = [];
+            (results || []).forEach(function(r) {
+                if (r && r.ok === false) {
+                    warnings.push((r.body && r.body.error) || ('HTTP ' + (r.status || '?')));
+                } else if (r && r.body && r.body.persisted === false) {
+                    warnings.push(r.body.warning || 'not persisted');
+                }
+            });
+            if (warnings.length) {
+                showToast((window.I18N ? I18N.t('settings.backend_limits_persist_warning') : 'Capacity limit applied, but persistence failed: ') + warnings.join('; '), 'warning');
+            } else {
+                showToast(window.I18N ? I18N.t('settings.saved') : 'Backend limits saved', 'success');
+            }
             if (window.ModernUI && window.ModernUI.backendLimits &&
                 typeof window.ModernUI.backendLimits.resetDrafts === 'function') {
                 window.ModernUI.backendLimits.resetDrafts();

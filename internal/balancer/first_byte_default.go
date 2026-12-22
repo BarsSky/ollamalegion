@@ -45,6 +45,22 @@ func defaultFirstByteDisabled() bool {
 	return defaultFirstByteTimeout() == 0
 }
 
+// firstByteWarnAfter — порог только для предупреждения «долгая
+// предзагрузка». В отличие от hard-границы выше он НИЧЕГО не отменяет и не
+// меняет статус backend: multi-host RPC-prefill 35B может идти минуты.
+// LB_FIRST_BYTE_WARN_SEC=0 отключает предупреждение.
+func firstByteWarnAfter() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("LB_FIRST_BYTE_WARN_SEC"))
+	if raw == "" {
+		return 120 * time.Second
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return 120 * time.Second
+	}
+	return time.Duration(n) * time.Second
+}
+
 // defaultFirstByteTimeoutForModelR498 — граница на первый байт для конкретной
 // модели: явная настройка → оценка по размеру весов → безопасный дефолт.
 //

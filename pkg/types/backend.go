@@ -144,6 +144,11 @@ type Backend struct {
 	// Сбрасывается оператором: PUT /limits или правка бэкенда из WebUI.
 	RuntimeCapacityFromNode bool `json:"runtimeCapacityFromNode,omitempty"`
 
+	// RuntimeCapacityOperatorSet — явное операторское решение по лимиту
+	// допуска. Отличает «0 = auto по слотам моделей» от «оператор ещё не
+	// задавал лимит»: heartbeat узла не должен превращать auto в n_parallel=1.
+	RuntimeCapacityOperatorSet bool `json:"runtimeCapacityOperatorSet,omitempty"`
+
 	// RuntimeModelSlots — R83 (2026-09-29): сколько параллельных сессий РЕАЛЬНО
 	// заведено у загруженной модели (cppworker отдаёт `max_slots` в /api/models).
 	//
@@ -491,6 +496,27 @@ const (
 	CapacitySourceStatic = "static"
 )
 
+// OperatorCapacityLimit returns the operator's admission intent for display
+// and editing. A node-owned runtime value is an echo of n_parallel, not an
+// operator limit: show 0 (auto) so a two-model/two-slot backend is not edited
+// down to one by a stale UI value. Legacy explicit operator limits (runtime>0
+// without node ownership) remain visible.
+func (b *Backend) OperatorCapacityLimit() int {
+	if b == nil {
+		return 0
+	}
+	if b.RuntimeCapacityOperatorSet {
+		return b.RuntimeMaxConcurrentRequests
+	}
+	if b.RuntimeCapacityFromNode {
+		return 0
+	}
+	if b.RuntimeMaxConcurrentRequests > 0 {
+		return b.RuntimeMaxConcurrentRequests
+	}
+	return 0
+}
+
 // unknownModelSlotsCapacity — R117 (2026-10-14): сколько параллельных запросов
 // балансер пропускает, когда фактическое число слотов НЕИЗВЕСТНО (модель не
 // загружена, ещё грузится или только что выгружена).
@@ -548,7 +574,7 @@ func (b *Backend) ResolveCapacity() (int, string) {
 		// по заявке узла/статике. Это важно для старых state.json, где runtime
 		// содержал именно claim ноды.
 		operatorMax := b.RuntimeMaxConcurrentRequests
-		if b.RuntimeCapacityFromNode {
+		if b.RuntimeCapacityFromNode && !b.RuntimeCapacityOperatorSet {
 			operatorMax = 0
 		}
 		v2, v2Source := ResolveEffectiveCapacityV2WithSourceR501(slots, operatorMax,
@@ -674,16 +700,24 @@ func (b *Backend) resolveCapacityLegacy() (int, string) {
 		}
 		return claim, CapacitySourceNode
 	}
-	eff := ResolveEffectiveCapacity(slots, b.RuntimeMaxConcurrentRequests,
+	// A runtime value that came from the node is an echo of its n_parallel,
+	// not an operator cap. When model slots are known, it must not cap the
+	// sum of per-model slots; otherwise two 1-slot models collapse to one
+	// admission slot even though the worker has two independent instances.
+	operatorCap := b.RuntimeMaxConcurrentRequests
+	if b.RuntimeCapacityFromNode && !b.RuntimeCapacityOperatorSet {
+		operatorCap = 0
+	}
+	eff := ResolveEffectiveCapacity(slots, operatorCap,
 		b.RuntimeCapacityFromNode, b.MaxConcurrentReqs)
 
 	switch {
-	case slots > 0 && b.RuntimeMaxConcurrentRequests > 0 && b.RuntimeMaxConcurrentRequests <= slots:
+	case slots > 0 && operatorCap > 0 && operatorCap <= slots:
 		return eff, CapacitySourceOperator
 	case slots > 0:
 		return eff, CapacitySourceModelSlots
 	case b.Type == BackendTypeLlamaCpp && CapacityFromModelSlotsEnabled() &&
-		b.RuntimeMaxConcurrentRequests <= 0 && eff > unknownModelSlotsCapacity:
+		operatorCap <= 0 && eff > unknownModelSlotsCapacity:
 		// Слотов нет, а разрешённый параллелизм больше одного: урезаем до одного
 		// (см. unknownModelSlotsCapacity). Операторский лимит (runtimeMax > 0) —
 		// исключение: это осознанное решение человека (PUT /limits, WebUI), и оно
@@ -692,7 +726,7 @@ func (b *Backend) resolveCapacityLegacy() (int, string) {
 		return unknownModelSlotsCapacity, CapacitySourceModelSlotsUnknown
 	case b.RuntimeCapacityFromNode && b.MaxConcurrentReqs > 0:
 		return eff, CapacitySourceNode
-	case b.RuntimeMaxConcurrentRequests > 0:
+	case operatorCap > 0:
 		return eff, CapacitySourceOperator
 	default:
 		return eff, CapacitySourceStatic

@@ -41,6 +41,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"ollama-loadbalancer/internal/balancer"
@@ -51,8 +52,9 @@ import (
 
 const (
 	// diagBundlePerBackendTimeoutR476 — сколько ждать один воркер. Загрузка
-	// модели не мешает: эндпоинты диагностики не ждут её.
-	diagBundlePerBackendTimeoutR476 = 20 * time.Second
+	// модели не мешает: эндпоинты диагностики не ждут её. 5 секунд, а не 20:
+	// иначе один зависший узел растягивает весь архив за пределы WebUI-таймаута.
+	diagBundlePerBackendTimeoutR476 = 5 * time.Second
 	// diagBundleEntryMaxR476 — предел на вложенный архив/файл.
 	diagBundleEntryMaxR476 = 16 << 20
 	// diagBundleWorkerTimeoutR715 — сколько ждать диагностический АРХИВ воркера.
@@ -127,9 +129,24 @@ func (s *Server) handleDiagBundle(w http.ResponseWriter, r *http.Request) {
 	s.diagBundleAddJSONR476(zw, "logs-meta.json", logsSnap.Meta)
 
 	// 4) По каждому бэкенду — диагностика воркера, если это cppworker.
+	// Собираем данные параллельно, но записываем в ZIP в детерминированном
+	// порядке: раньше последовательные 20s+5s на бэкенд превращали архив в
+	// многоминутное зависание при одном недоступном узле.
 	backends := s.diagBundleBackendsR476()
-	for _, b := range backends {
-		s.diagBundleAddBackendR476(zw, b, sinceRaw)
+	results := make([][]diagBundleEntryR1093, len(backends))
+	var wg sync.WaitGroup
+	for i := range backends {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			results[idx] = s.diagBundleCollectBackendR476(backends[idx], sinceRaw)
+		}(i)
+	}
+	wg.Wait()
+	for _, entries := range results {
+		for _, entry := range entries {
+			s.diagBundleAddTextR476(zw, entry.name, string(entry.data))
+		}
 	}
 
 	s.diagBundleAddTextR476(zw, "README.txt", diagBundleReadmeR476)
@@ -155,7 +172,26 @@ func (s *Server) diagBundleBackendsR476() []types.Backend {
 // ни логов воркера, ни списка моделей, ни версии. Теперь у image-воркера свой
 // эндпоинт (cmd/sdworker/debug_bundle.go), а при недоступности пишется ПРИЧИНА
 // (код HTTP/таймаут/сеть) вместо общего «недоступен».
+// diagBundleEntryR1093 — материализованный файл backend-части архива.
+// Нужен, чтобы сетевые запросы к воркерам шли параллельно, а zip.Writer
+// (не потокобезопасный) писал результаты последовательно.
+type diagBundleEntryR1093 struct {
+	name string
+	data []byte
+}
+
+// diagBundleAddBackendR476 — совместимая последовательная обёртка.
 func (s *Server) diagBundleAddBackendR476(zw *zip.Writer, b types.Backend, sinceRaw string) {
+	for _, entry := range s.diagBundleCollectBackendR476(b, sinceRaw) {
+		s.diagBundleAddTextR476(zw, entry.name, string(entry.data))
+	}
+}
+
+func (s *Server) diagBundleCollectBackendR476(b types.Backend, sinceRaw string) []diagBundleEntryR1093 {
+	var out []diagBundleEntryR1093
+	addText := func(name, text string) {
+		out = append(out, diagBundleEntryR1093{name: name, data: []byte(text)})
+	}
 	base := ""
 	if s.proxy != nil {
 		base = s.proxy.BackendHTTPBaseURLR476(b)
@@ -165,23 +201,21 @@ func (s *Server) diagBundleAddBackendR476(zw *zip.Writer, b types.Backend, since
 	}
 
 	// /api/info есть у cppworker и у ollama, у image-воркера он называется
-	// /api/image/info (см. cmd/sdworker/router.go) — путь выбирается по типу,
-	// а прежний адрес остаётся запасным. Ошибку пишем файлом: «не ответил» —
-	// это тоже факт для разбора.
+	// /api/image/info — путь выбирается по типу, а прежний адрес остаётся
+	// запасным. Ошибку пишем файлом: «не ответил» — это тоже факт для разбора.
 	// R786: флаги бэкенда — отдельным файлом рядом с архивом воркера. Пишем ДО
 	// тяжёлого архива: даже если архив не успеет (таймаут), флаги уже в ZIP.
 	if b.Type == types.BackendTypeLlamaCpp {
-		s.diagBundleAddTextR476(zw, fmt.Sprintf("backends/%s.flags.json", b.ID),
-			string(s.diagBackendFlagsFileR786(b)))
+		addText(fmt.Sprintf("backends/%s.flags.json", b.ID), string(s.diagBackendFlagsFileR786(b)))
 	}
 
 	infoBody, infoErr := diagBundleFetchInfoR715(base, b, func(url string) ([]byte, error) {
 		return diagBundleHTTPGetR476(url, b.CppWorkerApiToken)
 	})
 	if infoErr == nil {
-		s.diagBundleAddTextR476(zw, fmt.Sprintf("backends/%s.info.json", b.ID), string(infoBody))
+		addText(fmt.Sprintf("backends/%s.info.json", b.ID), string(infoBody))
 	} else {
-		s.diagBundleAddTextR476(zw, fmt.Sprintf("backends/%s.info.error.txt", b.ID), infoErr.Error()+"\n")
+		addText(fmt.Sprintf("backends/%s.info.error.txt", b.ID), infoErr.Error()+"\n")
 	}
 
 	workerPath, contract := diagBundleWorkerPathR715(b.Type)
@@ -189,11 +223,11 @@ func (s *Server) diagBundleAddBackendR476(zw *zip.Writer, b types.Backend, since
 		// Архива нет по контракту типа (например ollama): это не ошибка сбора,
 		// поэтому note.txt остаётся — но с названной причиной и подсказкой, что
 		// именно можно забрать вместо него.
-		s.diagBundleAddTextR476(zw, fmt.Sprintf("backends/%s.note.txt", b.ID),
+		addText(fmt.Sprintf("backends/%s.note.txt", b.ID),
 			"диагностического архива нет по контракту типа "+string(b.Type)+"\n"+
 				"contract="+contract+"\n"+
 				"note=/api/info рядом: backends/"+b.ID+".info.json\n")
-		return
+		return out
 	}
 
 	bundleURL := base + workerPath
@@ -205,21 +239,15 @@ func (s *Server) diagBundleAddBackendR476(zw *zip.Writer, b types.Backend, since
 		// R715: файл ошибки начинается с прежнего текста ошибки (совместимость),
 		// затем — разобранная причина и подсказка. «Бандл недоступен» без причины
 		// и есть тот дефект, ради которого сделан шаг.
-		s.diagBundleAddTextR476(zw, fmt.Sprintf("backends/%s.error.txt", b.ID),
+		addText(fmt.Sprintf("backends/%s.error.txt", b.ID),
 			diagBundleWorkerErrorTextR715(err, bundleURL, string(b.Type), workerPath))
-		return
+		return out
 	}
 	if len(body) > diagBundleEntryMaxR476 {
 		body = body[:diagBundleEntryMaxR476]
 	}
-	entry, createErr := zw.Create(fmt.Sprintf("backends/%s.bundle.zip", b.ID))
-	if createErr != nil {
-		logger.Get().Warnw("diag/bundle: вложенный архив не создан", "backend", b.ID, "error", createErr)
-		return
-	}
-	if _, writeErr := entry.Write(body); writeErr != nil {
-		logger.Get().Warnw("diag/bundle: вложенный архив не записан", "backend", b.ID, "error", writeErr)
-	}
+	out = append(out, diagBundleEntryR1093{name: fmt.Sprintf("backends/%s.bundle.zip", b.ID), data: body})
+	return out
 }
 
 // diagBundleFetchInfoR715 — /api/info бэкенда с учётом типа.

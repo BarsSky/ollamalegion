@@ -217,7 +217,26 @@ func (c *upstreamCall) sendRequest() error {
 	if c.upstreamSentTime.IsZero() {
 		c.upstreamSentTime = time.Now()
 	}
+	// Advisory "long prefill" warning. This timer never cancels and never
+	// marks the backend unhealthy; it only makes a multi-minute RPC prefill
+	// visible while the request continues. The hard bound remains the
+	// operator/model FirstByteTimeout (and must be classified as request-
+	// scoped, not backend failure).
+	var slowPrefillTimer *time.Timer
+	if c.isStreaming {
+		if warnAfter := firstByteWarnAfter(); warnAfter > 0 {
+			slowPrefillTimer = time.AfterFunc(warnAfter, func() {
+				logger.Get().Warnw("first byte still not received; request continues (warning only)",
+					"backend", c.backendID,
+					"model", c.modelFromCtx,
+					"waiting_sec", int(warnAfter/time.Second))
+			})
+		}
+	}
 	resp, err := c.clientForReq.Do(c.req)
+	if slowPrefillTimer != nil {
+		slowPrefillTimer.Stop()
+	}
 	// Round 8 (2026-07-10): connection-level error retry with exponential backoff
 	// (только для non-streaming — для streaming headers ещё не записаны,
 	// поэтому retry безопасен ДО первой записи в ResponseWriter).

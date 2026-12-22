@@ -45,7 +45,7 @@ func markCapacityFromNode(backend *types.Backend) {
 	// начнёт отдавать заявке узла приоритет над лимитом из WebUI. Заполняем
 	// runtime из заявки только когда оператор ничего не задал — это стартовый
 	// fallback, а не владение.
-	if backend.RuntimeMaxConcurrentRequests <= 0 {
+	if backend.RuntimeMaxConcurrentRequests <= 0 && !backend.RuntimeCapacityOperatorSet {
 		backend.RuntimeMaxConcurrentRequests = backend.MaxConcurrentReqs
 		backend.RuntimeCapacityFromNode = true
 	}
@@ -662,6 +662,10 @@ func (p *Proxy) UpdateBackendLimits(backendID string, maxModels, maxConcurrentRe
 	// от ноды», иначе EffectiveMaxConcurrentRequests() продолжил бы брать
 	// MaxConcurrentReqs (n_parallel) и лимит оператора не действовал бы.
 	state.Backend.RuntimeCapacityFromNode = false
+	// Auto (0) is itself an operator decision. Without this flag the next
+	// heartbeat would treat 0 as "no limit set" and write n_parallel=1 back,
+	// collapsing two one-slot models to a single admission slot.
+	state.Backend.RuntimeCapacityOperatorSet = true
 	state.mu.Unlock()
 
 	p.PublishEvent(types.Event{
@@ -775,15 +779,13 @@ func (p *Proxy) AdoptCapacityFromNode(backendID string, reported int) {
 	}
 
 	p.mu.Lock()
-	defer p.mu.Unlock()
-
 	state, ok := p.backends[backendID]
 	if !ok {
+		p.mu.Unlock()
 		return
 	}
 
 	state.mu.Lock()
-	defer state.mu.Unlock()
 
 	// Операторский троттлинг — граница, которую узел не имеет права поднять.
 	// R121 (2026-10-15): владелец значения различается по RuntimeCapacityFromNode:
@@ -791,7 +793,9 @@ func (p *Proxy) AdoptCapacityFromNode(backendID string, reported int) {
 	// его обновить (иначе после рестарта балансера запись застревала на статике
 	// конфига). Троттлинг оператора (runtime значение без владельца-ноды) не
 	// перезаписывается — резолвер применит его сам как понижение.
-	operatorThrottle := state.Backend.RuntimeMaxConcurrentRequests > 0 && !state.Backend.RuntimeCapacityFromNode
+	// Auto=0 is also operator-managed: heartbeat must not turn it into 1.
+	operatorThrottle := state.Backend.RuntimeCapacityOperatorSet ||
+		(state.Backend.RuntimeMaxConcurrentRequests > 0 && !state.Backend.RuntimeCapacityFromNode)
 
 	// Заявка узла — ФАКТ о его способности, поэтому она фиксируется всегда, в
 	// собственном поле (NodeClaimedCapacity). Оно переживает перезапуск балансера
@@ -802,21 +806,38 @@ func (p *Proxy) AdoptCapacityFromNode(backendID string, reported int) {
 	// подтверждения, а не от последнего изменения.
 	claimedAt := time.Now().UTC()
 	state.Backend.NodeClaimedAt = &claimedAt
-	if state.Backend.NodeClaimedCapacity == reported && !operatorThrottle &&
-		state.Backend.RuntimeCapacityFromNode {
-		// Идемпотентно: heartbeat приходит раз в несколько секунд, а каждая
-		// запись тянет autosave state.json. Отметка времени уже обновлена в
-		// памяти, в файл она уедет с ближайшим autosave по другому поводу.
+	old := state.Backend.NodeClaimedCapacity
+	if old == reported {
+		// heartbeat раз в несколько секунд: подтверждение того же claim не
+		// меняет решение и не должно писать INFO на каждый heartbeat. При
+		// operatorThrottle=true раньше именно это забивало кольцевой буфер.
+		if !operatorThrottle && !state.Backend.RuntimeCapacityFromNode {
+			// Repair старых записей, где ownership потерялся, но claim уже тот же.
+			state.Backend.MaxConcurrentReqs = reported
+			state.Backend.RuntimeCapacityFromNode = true
+			state.Backend.RuntimeMaxConcurrentRequests = reported
+			state.mu.Unlock()
+			p.mu.Unlock()
+			logger.Get().Infow(i18n.T("balancer.backend_registry.adopt_capacity_info"),
+				"backendId", backendID,
+				"oldNodeClaim", old,
+				"newNodeClaim", reported,
+				"operatorThrottle", operatorThrottle)
+			p.scheduleSave()
+			return
+		}
+		state.mu.Unlock()
+		p.mu.Unlock()
 		return
 	}
-
-	old := state.Backend.NodeClaimedCapacity
 	state.Backend.NodeClaimedCapacity = reported
 	if !operatorThrottle {
 		state.Backend.MaxConcurrentReqs = reported
 		state.Backend.RuntimeCapacityFromNode = true
 		state.Backend.RuntimeMaxConcurrentRequests = reported
 	}
+	state.mu.Unlock()
+	p.mu.Unlock()
 
 	logger.Get().Infow(i18n.T("balancer.backend_registry.adopt_capacity_info"),
 		"backendId", backendID,

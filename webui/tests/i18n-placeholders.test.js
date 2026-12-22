@@ -83,7 +83,9 @@ const live = I18N.t('monitor.alert.parallelismUnused', { backend: 'cppworker-gpu
 check('баннер: сырых плейсхолдеров не осталось',
   live.indexOf('{') === -1 && live.indexOf('}') === -1, JSON.stringify(live));
 check('баннер: оба числа и совет по настройке на месте',
-  live.indexOf('2') !== -1 && live.indexOf('1') !== -1 && live.indexOf('maxConcurrentRequests=2') !== -1,
+  live.indexOf('2') !== -1 && live.indexOf('1') !== -1 &&
+  (live.indexOf('Capacity') !== -1 || live.indexOf('Пропускная способность') !== -1) &&
+  (live.indexOf('Balancer limit') !== -1 || live.indexOf('Лимит балансера') !== -1),
   JSON.stringify(live));
 
 console.log('');

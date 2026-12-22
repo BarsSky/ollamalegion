@@ -935,6 +935,31 @@ const ui = (function () {
             });
         }
 
+        // Direct entry to the canonical capacity control from the Backends page.
+        var openBackendCapacityBtn = document.getElementById('openBackendCapacityBtn');
+        if (openBackendCapacityBtn) {
+            openBackendCapacityBtn.addEventListener('click', function() {
+                switchPage('settings');
+                var section = document.getElementById('section-backend-limits');
+                if (!section) return;
+                var body = section.querySelector('.settings-section-body');
+                var header = section.querySelector('.settings-section-header');
+                var toggle = header && header.querySelector('.section-toggle');
+                if (body && !body.classList.contains('open')) {
+                    body.classList.add('open');
+                    body.style.maxHeight = body.scrollHeight > 0 ? (body.scrollHeight + 'px') : 'none';
+                    body.style.opacity = '1';
+                    if (toggle) toggle.textContent = '▼';
+                }
+                if (window.SettingsUI && typeof window.SettingsUI.reapplyAccordionHeights === 'function') {
+                    window.SettingsUI.reapplyAccordionHeights();
+                }
+                if (typeof section.scrollIntoView === 'function') {
+                    section.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                }
+            });
+        }
+
         // Backend Limits button
         var saveBackendLimitsBtn = document.getElementById('saveBackendLimitsBtn');
         if (saveBackendLimitsBtn) {

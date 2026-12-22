@@ -1,7 +1,7 @@
 # Concurrency: model slots, balancer limit and effective admission
 
 > **Version:** 1.0 (2026-12-17)
-> **Applies to:** cppworker, balancer, WebUI (`GGUF Models`, Settings → Backend Limits)
+> **Applies to:** cppworker, balancer, WebUI (`GGUF Models`, Settings → Capacity)
 > **Related:** [`layout-plan.md`](layout-plan.md),
 > [`../api/env-vars.md`](../api/env-vars.md),
 > [`../features/cppworker-model-params.md`](../features/cppworker-model-params.md)
@@ -13,7 +13,7 @@ Parallelism has **three distinct layers**, and they must not be confused:
 | Layer | What it is | Where it is set | When it applies |
 |---|---|---|---|
 | **Model slots** (`parallel`) | the worker's physical limit: how many sessions the loaded model really holds (`max_slots`) | model profile (`parallel`), otherwise cppworker `defaultNParallel` | after loading/reloading the model |
-| **Backend-wide ceiling** | optional operator throttle; does not replace model capacity | Settings → Backend Limits / `PUT /api/v1/backends/{id}/limits` | **immediately**, without reloading the model |
+| **Backend-wide ceiling** | optional operator throttle; does not replace model capacity | Settings → Capacity / `PUT /api/v1/backends/{id}/limits` | **immediately**, without reloading the model |
 | **Loaded-model facts** | `RuntimeModelSlotsByModel` from cppworker; `RuntimeModelSlots` = sum of model slots for UI/compatibility | polling `/api/models` | after loading/reloading/unloading a model |
 
 Admission for model `M` on backend `B`:
@@ -51,8 +51,8 @@ This means saving the profile has not yet been applied to the running instance. 
 | Goal | Where to change | Model reload required |
 |---|---|---|
 | Increase real model parallelism | model profile → “Parallel sequences” (`parallel`) → “Apply (reload)” | **yes** |
-| Cap balancer admission below the slots | Settings → Backend Limits → “Balancer limit” | **no**, applies immediately |
-| Return to automatic admission by slots | set the limit to `0` in Settings → Backend Limits | **no** |
+| Cap balancer admission below the slots | Settings → Capacity → “Balancer limit” | **no**, applies immediately |
+| Return to automatic admission by slots | set the limit to `0` in Settings → Capacity | **no** |
 | Change the default for models without a profile | Backend options → `defaultNParallel` (or cppworker defaults) | yes, for a new load/reload |
 | Globally disable model-slot accounting | `LB_CAPACITY_FROM_MODEL_SLOTS=false` | balancer restart; **not required** in normal use |
 
@@ -69,7 +69,10 @@ This means saving the profile has not yet been applied to the running instance. 
 * `runtimeMaxConcurrentRequests` — operator backend-wide limit (0 = auto);
 * `effectiveMaxConcurrentRequests` — effective admission;
 * `maxConcurrentRequests` — the same effective value (legacy name);
-* `maxConcurrentRequestsSource` — `model_slots` | `model_slots_unknown` | `operator` | `node` | `static`.
+* `maxConcurrentRequestsSource` — `model_slots` | `model_slots_unknown` | `operator` | `node` | `static`;
+* `runtimeCapacityOperatorSet` — whether the value was explicitly set by the operator (including `0 = auto`);
+* `nodeClaimedCapacity` — diagnostic node claim; it does not override known model slots.
+* A node-owned runtime is reported as `runtimeMaxConcurrentRequests=0` (auto) in the editable API/UI surface: the limit field must not show `n_parallel=1` as an operator decision; the raw claim stays in `nodeClaimedCapacity`.
 
 `LastKnownNCtx` and reload-cycle counters are also stored per
 `(backend, model)` (R1072), so one loaded model's window cannot leak into
@@ -91,7 +94,8 @@ curl -s -H "X-API-Token: $TOKEN" http://127.0.0.1:18081/api/v1/backends |
 
 ## 5. WebUI changes
 
-* Settings → Backend Limits:
+* The “Capacity” button on the Backends page opens the same settings section; this is the single canonical admission control.
+* Settings → Capacity:
   * “Model slots” — fact from the worker;
   * “Balancer limit” — editable operator intent (`0 = auto`);
   * “Admitted” — effective value and its source;
@@ -106,7 +110,7 @@ curl -s -H "X-API-Token: $TOKEN" http://127.0.0.1:18081/api/v1/backends |
 
 1. Set `parallel` in the model profile.
 2. Click “Apply (reload)”; confirm the `parallel` chip no longer says “нужен reload”.
-3. In Backend Limits set `0` (auto) or the desired limit; no reload is needed.
+3. In Capacity set `0` (auto) or the desired limit; no reload is needed.
 4. Check `admission=.../...` in the model card or the `/api/v1/backends` fields.
 5. If `admission` is below slots, check whether the balancer limit is set below the slots.
 
@@ -161,3 +165,32 @@ stays; the C bridge no longer uses the hand-built deprecated `llama_batch`
 builder — `bridge_batched_decode` now uses the official `llama_batch_ext` +
 `llama_process`. The old `build_batched_batch` is kept only for C tests/external
 callers.
+
+
+## 8. R1093: persisted limit, auto, and long prefill
+
+* **Persistence.** The operator limit lives in
+  `runtime-overrides/capacity-limits.json` (writable volume) and is reapplied
+  after startup/re-registration/heartbeat. Resetting to 1 after an image update
+  was loss of the operator decision, not a physical model limit.
+* **Auto.** `0 = auto` is an explicit operator decision; a node heartbeat with
+  `n_parallel=1` must not turn it into 1. The node claim remains a fallback only
+  when model slots are unknown. In the archive, two one-slot models had
+  `RuntimeMaxConcurrentRequests=1` as a node-owned value, but the legacy
+  resolver labelled it `operator` and collapsed two slots to one.
+* **Source.** When model slots are known, node-owned runtime is not a total
+  cap; the API source must be `model_slots`, not `operator`.
+* **Single resolver.** Compose defaults `LB_CAPACITY_SINGLE_SOURCE=on`;
+  shadow/off remain emergency diagnostic choices only. The legacy branch for
+  `slots > 0` also ignores node-owned runtime as an operator cap.
+* **Long prefill and health.** An empty
+  `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` in compose uses the R498 size estimate
+  (22 GB → 1800 s), not a hard 180 s. An explicit value is an intentional hard
+  bound. `LB_FIRST_BYTE_WARN_SEC` (default 120) only logs a warning and cancels
+  nothing. A first-byte/request timeout returns 504, does not mark the backend
+  unhealthy, does not fail over and does not duplicate generation; `/health`
+  owns backend status.
+* **Logs and diagnostics.** `AdoptCapacityFromNode` logs INFO only when the
+  claim/ownership changes (not on every heartbeat) and outside
+  `p.mu/state.mu`. `/api/v1/diag/bundle` collects backends in parallel with a
+  short per-backend timeout and writes the ZIP in deterministic order.

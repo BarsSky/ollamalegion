@@ -584,17 +584,37 @@ func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string, loadSpecs
 	if backend == nil {
 		return false
 	}
-	// R910 (политика ёмкости): если уже есть загруженная копия модели с окном
-	// на слот, покрывающим запрос, НЕ создаём вторую копию «вместо ожидания».
-	// Свободная копия обслужила бы запрос штатно; занятая — повод встать в
-	// очередь к ней. Вторую копию запускаем только когда подходящей по окну
-	// копии нет (параметры не подходят) или её файл отсутствует.
+	// R910/R1094 (политика ёмкости): если уже есть загруженная копия модели с
+	// окном на слот, покрывающим запрос, вторая копия не нужна, пока у этой
+	// копии есть свободный слот. Но если ВСЕ покрывающие копии заняты, новый
+	// запрос не должен ждать их по очереди при пустом узле: R817 разрешает
+	// вторую копию, когда она встанет без деградации (fit_only), либо по
+	// политике always/never. Так 4B на занятой 1-слотовой RTX распределяется
+	// на свободный A10, а тяжёлая копия с частичным offload всё ещё ждёт слот.
 	if p.loadedCopyCoversWindowR910(model, plan.Window) {
-		if logger.Get() != nil {
-			logger.Get().Infow("R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот",
-				"model", model, "window", plan.Window, "target_backend", plan.BackendID)
+		if !p.allCoveringCopiesBusyR1094(model, plan.Window) {
+			if logger.Get() != nil {
+				logger.Get().Infow("R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот",
+					"model", model, "window", plan.Window, "target_backend", plan.BackendID)
+			}
+			return false
 		}
-		return false
+		allowed, reason := p.duplicateCopyAllowedR817(plan.BackendID, model, nil)
+		if !allowed {
+			logDuplicateDecisionR817(plan.BackendID, model, false, reason)
+			if logger.Get() != nil && changedR813("r1094_second_copy_denied:"+model, plan.BackendID+":"+reason) {
+				logger.Get().Infow("R1094: все подходящие копии заняты, но вторая копия запрещена политикой — ждём слот",
+					"model", model, "window", plan.Window, "target_backend", plan.BackendID,
+					"reason", reason, "policy", duplicateCopyPolicyR817())
+			}
+			return false
+		}
+		logDuplicateDecisionR817(plan.BackendID, model, true, reason)
+		if logger.Get() != nil && changedR813("r1094_second_copy:"+model, plan.BackendID) {
+			logger.Get().Infow("R1094: все подходящие копии заняты — поднимаем вторую копию на свободном узле",
+				"model", model, "window", plan.Window, "target_backend", plan.BackendID,
+				"policy", duplicateCopyPolicyR817())
+		}
 	}
 	// Breaker: узел, который уже проваливал загрузку этой модели, не долбим —
 	// иначе каждая заявка в очереди повторяла бы заведомо неудачную попытку.

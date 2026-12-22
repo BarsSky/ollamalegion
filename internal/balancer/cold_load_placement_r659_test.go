@@ -389,10 +389,39 @@ func TestR659_WindowDoesNotFitNoLoad(t *testing.T) {
 	}
 }
 
-// TestR910_SuitableBusyCopyQueuesInsteadOfSecondLoad — R910: если на кластере
-// уже есть подходящая по окну копия (пусть и занятая), новую не поднимаем —
-// заявка должна ждать слот у неё.
-func TestR910_SuitableBusyCopyQueuesInsteadOfSecondLoad(t *testing.T) {
+// TestR1094_BusySuitableCopyStartsSecondLoad — R1094: если все подходящие по
+// окну копии заняты, а свободный узел может поднять вторую копию без
+// деградации (fit_only), заявка не ждёт слот, а создаёт ёмкость.
+//
+// Живой архив 2026-12-22: 4B на HOST-RTX-1 (1 слот), свободный A10 рядом;
+// R910 блокировал вторую копию, новый запрос ждал 163 с и только потом
+// обслуживался той же RTX.
+func TestR1094_BusySuitableCopyStartsSecondLoad(t *testing.T) {
+	p, worker := r659Proxy(t,
+		r659Node{
+			id: "master", port: 1, slots: 1, active: 1,
+			totalMB: 23028, freeMB: 2471,
+			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 131072)},
+		},
+		r659Node{id: "a10", port: -1, slots: 1, active: 0, totalMB: 23028, freeMB: 20490},
+	)
+	plan, ok := p.planColdLoadR659(r659Model, types.BackendTypeLlamaCpp, 131072)
+	if !ok {
+		t.Fatal("план для свободного узла не построен")
+	}
+	if !p.startColdLoadR659(plan, r659Model) {
+		t.Fatal("вторая загрузка не запущена, хотя покрывающая копия занята")
+	}
+	if got := worker.waitLoads(t, 1); len(got) != 1 {
+		t.Fatalf("POST /load при занятой покрывающей копии: %d, ожидался 1", len(got))
+	}
+}
+
+// TestR1094_NeverPolicyStillQueuesOnBusyCoveringCopy — R1094 уважает явный
+// операторский запрет дублей: при LB_DUPLICATE_COPY_POLICY=never занятая
+// покрывающая копия означает ожидание слота.
+func TestR1094_NeverPolicyStillQueuesOnBusyCoveringCopy(t *testing.T) {
+	t.Setenv("LB_DUPLICATE_COPY_POLICY", "never")
 	p, worker := r659Proxy(t,
 		r659Node{
 			id: "master", port: 1, slots: 1, active: 1,
@@ -406,10 +435,33 @@ func TestR910_SuitableBusyCopyQueuesInsteadOfSecondLoad(t *testing.T) {
 		t.Fatal("план для свободного узла не построен")
 	}
 	if p.startColdLoadR659(plan, r659Model) {
-		t.Fatal("вторая загрузка запущена, хотя есть подходящая занятая копия")
+		t.Fatal("вторая загрузка запущена при LB_DUPLICATE_COPY_POLICY=never")
 	}
 	if got := r659NoLoad(t, worker); len(got) != 0 {
-		t.Fatalf("POST /load при подходящей занятой копии: %v", got)
+		t.Fatalf("POST /load при политике never: %v", got)
+	}
+}
+
+// TestR1094_FreeSuitableCopyQueuesInsteadOfSecondLoad — пока у покрывающей
+// копии есть свободный слот, дубль не нужен: ждём её слот.
+func TestR1094_FreeSuitableCopyQueuesInsteadOfSecondLoad(t *testing.T) {
+	p, worker := r659Proxy(t,
+		r659Node{
+			id: "master", port: 1, slots: 1, active: 0,
+			totalMB: 23028, freeMB: 2471,
+			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 131072)},
+		},
+		r659Node{id: "a10", port: -1, slots: 1, active: 0, totalMB: 23028, freeMB: 20490},
+	)
+	plan, ok := p.planColdLoadR659(r659Model, types.BackendTypeLlamaCpp, 131072)
+	if !ok {
+		t.Fatal("план для свободного узла не построен")
+	}
+	if p.startColdLoadR659(plan, r659Model) {
+		t.Fatal("вторая загрузка запущена, хотя у покрывающей копии есть свободный слот")
+	}
+	if got := r659NoLoad(t, worker); len(got) != 0 {
+		t.Fatalf("POST /load при свободной покрывающей копии: %v", got)
 	}
 }
 
@@ -623,6 +675,37 @@ func TestR659_QueueAttemptsLoadWhileWaiting(t *testing.T) {
 	}
 	if got, _ := worker.loadRequests()[0]["contextPerSeq"].(float64); int(got) != 131072 {
 		t.Fatalf("окно загрузки = %v, ожидалось 131072", worker.loadRequests()[0]["contextPerSeq"])
+	}
+}
+
+// TestR1094_QueueStartsSecondCopyWhenCoveringCopyBusy — живой сценарий
+// 2026-12-22: покрывающая копия 4B занята (1/1), рядом свободный A10. Заявка
+// в очереди обязана инициировать вторую копию с тем же окном, а не ждать
+// 163 секунды слот RTX.
+func TestR1094_QueueStartsSecondCopyWhenCoveringCopyBusy(t *testing.T) {
+	p, worker := r659Proxy(t,
+		r659Node{
+			id: "master", port: 1, slots: 1, active: 1,
+			totalMB: 23028, freeMB: 2471,
+			loaded: []types.LlamaCppModel{r659LoadedModel(8*r659GiB, 8, 2, 64, 131072)},
+		},
+		r659Node{id: "a10", port: -1, slots: 1, active: 0, totalMB: 23028, freeMB: 20490},
+	)
+	p.setAdmissionWait(700 * time.Millisecond)
+	p.sessionMgr.SetWithProtocol("s-busy", "master", r659Model, "cli", "127.0.0.1", "ua", "")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 1600*time.Millisecond)
+	defer cancel()
+	_, release, _, _, err := p.waitForInferenceBackendWithMoveR480(
+		ctx, r659Model, types.BackendTypeLlamaCpp, "s-busy", "master", 131072, 8192)
+	if release != nil {
+		release()
+	}
+	if err != nil && !isR659SoftWaitErr(err) {
+		t.Fatalf("неожиданная ошибка ожидания: %v", err)
+	}
+	if got := worker.waitLoads(t, 1); len(got) != 1 {
+		t.Fatalf("при занятой покрывающей копии вторая загрузка не начата (POST /load: %d)", len(got))
 	}
 }
 

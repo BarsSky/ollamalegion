@@ -226,6 +226,28 @@ func (p *Proxy) loadedCopyCoversWindowR910(modelName string, requestedNCtx int) 
 	return false
 }
 
+// allCoveringCopiesBusyR1094 — есть ли покрывающая окно копия и заняты ли ВСЕ
+// такие копии. Пока хотя бы у одной подходящей копии есть свободный слот,
+// вторая загрузка не нужна; если все покрывающие копии загружены полностью,
+// R1094 разрешает R659 поднять вторую копию (с учётом R817 fit_only/never/always
+// и свободной VRAM выбранного узла).
+func (p *Proxy) allCoveringCopiesBusyR1094(modelName string, requestedNCtx int) bool {
+	if p == nil || modelName == "" || requestedNCtx <= 0 {
+		return false
+	}
+	found := false
+	for _, c := range p.collectModelCopyCandidates(modelName, nil, nil) {
+		if c.PerSeq <= 0 || c.PerSeq < requestedNCtx {
+			continue
+		}
+		found = true
+		if c.LoadRatio < 1 {
+			return false // есть свободный слот на подходящей копии
+		}
+	}
+	return found
+}
+
 // modelCopyCoversWindow — покрывает ли ЗАГРУЖЕННАЯ на бэкенде копия модели
 // запрошенное клиентом окно (сравнение по окну НА СЛОТ).
 func (p *Proxy) modelCopyCoversWindow(backendID, modelName string, requestedNCtx int) bool {

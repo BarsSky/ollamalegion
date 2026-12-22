@@ -401,19 +401,30 @@ with the largest per-slot window is chosen. If the chosen copy still does not
 cover the window, R869 looks for placement on another node. The owner and the
 lease do not participate in this selection.
 
-### 6.4. Suitable busy copy and the queue
+### 6.4. Suitable copy: free slot or second copy
 
-**Map case: "Suitable busy copy: queue instead of a second load" (`copy-queue`).**
+**Map case: "Suitable copy: free slot or second copy" (`copy-queue` / `copy-spillover`).**
 
 Before starting a second copy, `startColdLoadR659` checks
 `loadedCopyCoversWindowR910`. If the cluster already has a loaded copy with a
-suitable per-slot window, no new load is started even when that copy is busy; the
-request stays in the queue and is served by whichever frees up first. The log gets
-the marker "R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот".
-A second copy is started only when there is no copy suitable by window. R876b
-loads a missing model if it is absent everywhere. The previous R659 safeguards
+suitable per-slot window:
+
+* while that copy has a free slot (`allCoveringCopiesBusyR1094` is false), no new
+  load is started; the request uses the free slot and the log gets the marker
+  "R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот";
+* when ALL suitable copies are busy, R1094 consults
+  `LB_DUPLICATE_COPY_POLICY` through `duplicateCopyAllowedR817`: `fit_only`
+  (default) allows a second copy when its weights fit in the selected node's
+  free VRAM without partial offload; `always` allows it unconditionally;
+  `never` forbids it and keeps the request queued. When allowed, the log records
+  "R1094: все подходящие копии заняты — поднимаем вторую копию на свободном узле".
+
+If no window-suitable copy exists, R659 starts a second copy as before. R876b
+loads a missing model when it is absent everywhere. The previous R659 safeguards
 remain: a breaker after a failed load, 120 second deduplication and refusing to
-load an unsuitable window.
+load an unsuitable window. Live archive 2026-12-22: 4B on busy HOST-RTX-1 (1/1)
+with a free `cppworker-gpu-bundled-agent` (A10, 22 GB); before R1094 the request
+waited 163 s and then ran on the same RTX.
 
 When the slot wait still times out, the 503 response (`writeAdmissionUnavailable`)
 carries `backend_rejections` and a separate `blocking[]`: for each reason —

@@ -14,8 +14,9 @@ int bridge_window_effective_seq(int n_ctx_total, int n_ctx_seq) {
     return n_ctx_total;
 }
 
-int bridge_window_fit_kind(int actual_tokens, int n_predict,
-                           int n_ctx_total, int n_ctx_seq, int n_ctx_override) {
+static int bridge_window_fit_kind_impl(int actual_tokens, int n_predict,
+                                       int n_ctx_total, int n_ctx_seq, int n_ctx_override,
+                                       int slot_cap) {
     int per_seq = bridge_window_effective_seq(n_ctx_total, n_ctx_seq);
     if (per_seq <= 0) {
         // Окно неизвестно — классифицировать нечем, решение за вызывающим.
@@ -29,21 +30,32 @@ int bridge_window_fit_kind(int actual_tokens, int n_predict,
     if (actual_tokens <= 0) {
         return BRIDGE_WINDOW_FIT_OK;
     }
-    // R1101: n_ctx_override — per-request предел. В kv_unified=true
-    // llama_n_ctx_seq возвращает весь пул (total), поэтому без этой ветки
-    // логический слот малого класса не ограничивал бы запрос: он мог бы
-    // вырасти до total и отнять KV у соседних классов. При обычном режиме
-    // override <= per_seq тоже сужает ёмкость до запрошенного окна.
-    int limit = per_seq;
-    if (n_ctx_override > 0 && n_ctx_override < limit) {
-        limit = n_ctx_override;
-    }
     int predict = n_predict > 0 ? n_predict : 0;
     long long total = (long long)actual_tokens + (long long)predict + 1;
+    // R1101: slot_cap — только логический предел слота плана. Обычный
+    // n_ctx_override остаётся порогом reload и не меняет прежнюю семантику,
+    // когда плана нет (slot_cap=0).
+    int limit = per_seq;
+    if (slot_cap > 0 && slot_cap < limit) {
+        limit = slot_cap;
+    }
     if (total > (long long)limit) {
         return BRIDGE_WINDOW_FIT_TOO_LONG;
     }
     return BRIDGE_WINDOW_FIT_OK;
+}
+
+int bridge_window_fit_kind(int actual_tokens, int n_predict,
+                           int n_ctx_total, int n_ctx_seq, int n_ctx_override) {
+    return bridge_window_fit_kind_impl(actual_tokens, n_predict,
+                                       n_ctx_total, n_ctx_seq, n_ctx_override, 0);
+}
+
+int bridge_window_fit_kind_with_slot_cap(int actual_tokens, int n_predict,
+                                         int n_ctx_total, int n_ctx_seq,
+                                         int n_ctx_override, int slot_cap) {
+    return bridge_window_fit_kind_impl(actual_tokens, n_predict,
+                                       n_ctx_total, n_ctx_seq, n_ctx_override, slot_cap);
 }
 
 int bridge_window_suggest_batch(int n_batch, int n_ctx_total, int n_ctx_seq) {

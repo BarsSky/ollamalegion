@@ -1599,7 +1599,10 @@ static int bridge_check_ctx_capacity(InternalModel *im, const GenerationParams* 
         n_ctx_seq = (int)llama_n_ctx_seq(im->context);
     }
     int per_seq = bridge_window_effective_seq((int)im->ctx_n_ctx, n_ctx_seq);
-    int fit = bridge_window_fit_kind(actual_tokens, n_predict, (int)im->ctx_n_ctx, n_ctx_seq, n_ctx_override);
+    int slot_cap = (params != NULL ? params->n_ctx_slot_cap : 0);
+    int fit = bridge_window_fit_kind_with_slot_cap(actual_tokens, n_predict,
+                                                   (int)im->ctx_n_ctx, n_ctx_seq,
+                                                   n_ctx_override, slot_cap);
     if (fit == BRIDGE_WINDOW_FIT_RELOAD) {
         // Клиент запрашивает окно больше, чем даёт СЛОТ — нужен reload.
         int required = n_ctx_override;
@@ -1618,15 +1621,19 @@ static int bridge_check_ctx_capacity(InternalModel *im, const GenerationParams* 
     if (fit == BRIDGE_WINDOW_FIT_TOO_LONG) {
         int required = actual_tokens + n_predict + 1;
         long long total = (long long)actual_tokens + (long long)n_predict + 1;
+        int effective_limit = per_seq;
+        if (slot_cap > 0 && slot_cap < effective_limit) {
+            effective_limit = slot_cap;
+        }
         char buf[640];
         snprintf(buf, sizeof(buf),
             "prompt too long for the per-slot window: prompt_tokens=%d + n_predict=%d + 1 = %lld > "
-            "per-slot n_ctx=%d (total n_ctx=%u, request asked for n_ctx=%d). "
+            "limit=%d (per-slot n_ctx=%d, total n_ctx=%u, request asked for n_ctx=%d). "
             "Reduce prompt, set smaller max_tokens, or save a model profile with bigger n_ctx "
             "and reload the model",
-            actual_tokens, n_predict, total, per_seq, im->ctx_n_ctx, n_ctx_override);
+            actual_tokens, n_predict, total, effective_limit, per_seq, im->ctx_n_ctx, n_ctx_override);
         set_error_info(BRIDGE_ERR_PROMPT_TOO_LONG, buf,
-                       per_seq, required,
+                       effective_limit, required,
                        actual_tokens, n_predict, n_ctx_override, g_max_vram_n_ctx);
         return BRIDGE_ERR_PROMPT_TOO_LONG;
     }

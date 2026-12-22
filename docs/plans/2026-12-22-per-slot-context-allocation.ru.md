@@ -31,7 +31,8 @@ C-мост). Второй стенд не трогаем без отдельно
   даже если большие слоты свободны. Переход вверх разрешён только явным
   `allow_spill=true` класса (операторское решение в плане).
 - **Логический лимит.** Пул физически один (`kv_unified=true`), а `cap` слота
-  проверяется в Go и C-мосте через per-request `n_ctx_override`; `c/llama.cpp`
+  проверяется в Go и C-мосте через отдельный `n_ctx_slot_cap`/`GenerationParams.SlotCap`;
+  `n_ctx_override` сохраняет прежнюю семантику reload-порога; `c/llama.cpp`
   не изменён.
 - **Включение.** Отдельный env-флаг не вводится: opt-in — наличие
   `slotPlan` в pinned-профиле/админской загрузке. При `slotPlan=nil`
@@ -183,8 +184,9 @@ C-мост). Второй стенд не трогаем без отдельно
       и память. При отрицательном результате — перейти к fallback-плану,
       не маскировать.
 - [x] Зафиксировать минимальный публичный API C-моста для per-request
-      лимита: используется существующий `n_ctx_override`; `bridge_window_fit_kind`
-      теперь применяет его как предел ёмкости (R1101), `c/llama.cpp` не изменён.
+      лимита: добавлено поле `n_ctx_slot_cap` (Go `GenerationParams.SlotCap`),
+      его применяет `bridge_window_fit_kind_with_slot_cap`; старый
+      `bridge_window_fit_kind`/`n_ctx_override` сохранён, `c/llama.cpp` не изменён.
 
 ### Этап 1. Модуль `slotplan`
 
@@ -267,7 +269,7 @@ C-мост). Второй стенд не трогаем без отдельно
 - Go (2026-12-22): `pkg/types`, `internal/slotplan`, `internal/cppbackend`,
   `cmd/cppworker`, `internal/balancer`, `internal/api` — зелёные; отдельный
   прогон slotplan после priority-теста — зелёный.
-- C: `test_window_fit` — 21/21 (включая unified-пул 393216 с limit 16384).
+- C: `test_window_fit` — 22/22 (включая unified-пул 393216 с `slot_cap=16384`).
 - WebUI: `run-webui-tests.js` — 268/268, включая `slot-plan-r1101.test.js`.
 - Live Qwen4 и сравнение памяти/скорости не выполнялись.
 

@@ -117,6 +117,11 @@ type GenerationParams struct {
 	// ClampedNPredictOriginal — исходное значение NPredict до клампинга.
 	// Используется для информативного warning в ответе.
 	ClampedNPredictOriginal int `json:"-"`
+	// R1101: логический предел слота плана (0 = обычный режим). В unified KV
+	// n_ctx_seq равен всему пулу; C-мост проверяет prompt+n_predict против этого
+	// cap, не меняя semantics n_ctx_override для обычных запросов.
+	SlotCap int `json:"-"`
+
 	// Round 13 (2026-07-28): sequence id for multi-slot batched inference.
 	// 0 = single-slot legacy (clear all KV-cache on every call).
 	// > 0 = use slot seq_id (clear only this slot's region; isolated from
@@ -1564,6 +1569,7 @@ func (m *ModelHandle) Infer(prompt string, params GenerationParams) (*InferenceR
 		antiprompts:       cApArr,
 		n_antiprompts:     cApN,
 		n_ctx_override:    C.int(params.NCtxOverride),
+		n_ctx_slot_cap:    C.int(params.SlotCap),
 		// Round 13: seq_id для multi-slot.
 		// params.SeqId 0 = legacy single-slot, > 0 = use slot region.
 		seq_id: C.int(params.SeqId),
@@ -1712,6 +1718,7 @@ func (m *ModelHandle) InferWithImages(prompt string, images [][]byte, params Gen
 		antiprompts:       cApArr,
 		n_antiprompts:     cApN,
 		n_ctx_override:    C.int(params.NCtxOverride),
+		n_ctx_slot_cap:    C.int(params.SlotCap),
 		seq_id:            C.int(params.SeqId),
 	}
 	// R784: бюджет размышлений (C-строки маркеров освобождаются на выходе).
@@ -1857,6 +1864,7 @@ func (m *ModelHandle) inferStreamWithAbortFlag(prompt string, params GenerationP
 		antiprompts:       cApArr,
 		n_antiprompts:     cApN,
 		n_ctx_override:    C.int(params.NCtxOverride),
+		n_ctx_slot_cap:    C.int(params.SlotCap),
 		// Round 13: seq_id для multi-slot.
 		seq_id: C.int(params.SeqId),
 	}

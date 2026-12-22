@@ -44,6 +44,11 @@ int bridge_window_effective_seq(int n_ctx_total, int n_ctx_seq);
 int bridge_window_fit_kind(int actual_tokens, int n_predict,
                            int n_ctx_total, int n_ctx_seq, int n_ctx_override);
 
+// R1101: то же с логическим пределом слота плана (0 = прежнее поведение).
+int bridge_window_fit_kind_with_slot_cap(int actual_tokens, int n_predict,
+                                         int n_ctx_total, int n_ctx_seq,
+                                         int n_ctx_override, int slot_cap);
+
 // bridge_window_suggest_batch — безопасный размер батча для этого окна.
 //
 // Причина отдельной функции: одна из трёх названных в ошибке причин — «n_batch >

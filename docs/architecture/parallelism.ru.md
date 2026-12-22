@@ -28,8 +28,9 @@ budget + 1)`; малый запрос ждёт минимальный доста
 Воркер при плане включает `kv_unified=true`, грузит `n_ctx=total_ctx` и
 `n_seq_max=число слотов`, а `seq_id`/логический `cap` выдаёт через
 `internal/slotplan` (включая `BatchedScheduler`). `c/llama.cpp` не меняется:
-per-request `n_ctx_override` теперь реально ограничивает проверку
-`prompt+n_predict` в C-мосте. API отдаёт `slot_plan`, `slot_classes`
+per-request `n_ctx_slot_cap` (Go `GenerationParams.SlotCap`) теперь реально
+ограничивает проверку `prompt+n_predict` в C-мосте; `n_ctx_override` сохраняет
+прежнюю семантику reload-порога. API отдаёт `slot_plan`, `slot_classes`
 (занято/ожидание) и фактический `kv_unified`; `context_per_seq` — максимальный
 класс, `context_size` — суммарный пул. При `slotPlan=nil` старые API и
 поведение сохраняются. Требует reload модели.

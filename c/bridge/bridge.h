@@ -110,12 +110,14 @@ typedef struct {
     const int32_t* logit_bias_tokens;
     const float*   logit_bias_values;
     int n_logit_bias;
-    // Per-request n_ctx override (0 = use effective n_ctx from loaded model).
-    // Если задан > 0 и меньше im->ctx_n_ctx, используется для расчёта
-    // доступной ёмкости (n_ctx_override - n_predict). Если > im->ctx_n_ctx
-    // — возвращается ошибка «effective n_ctx too small for request, reload
-    // model with larger n_ctx».
+    // Per-request requested n_ctx (0 = use effective n_ctx from loaded model).
+    // Если > per-slot n_ctx — возвращается код reload; проверка ёмкости
+    // prompt+n_predict идёт по n_ctx_slot_cap (если задан) или по окну слота.
     int n_ctx_override;
+    // R1101: логический предел одного слота плана (0 = не задан). Нужен при
+    // kv_unified=true, где n_ctx_seq равен всему пулу и не ограничивает малый
+    // класс; в отличие от n_ctx_override не участвует в reload-классификации.
+    int n_ctx_slot_cap;
     // Round 13 (2026-07-28): sequence id for multi-slot batched inference.
     // 0 = single-slot legacy (KV-cache cleared on every call via
     //     llama_memory_clear; all tokens use seq_id 0).

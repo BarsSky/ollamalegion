@@ -47,10 +47,12 @@ int main(void) {
 
     // R1101: kv_unified=true — n_ctx_seq равен всему пулу (393216), но
     // логический слот 16k обязан оставаться пределом запроса.
-    check(bridge_window_fit_kind(20000, 512, 393216, 393216, 16384) == BRIDGE_WINDOW_FIT_TOO_LONG,
-          "R1101: override=16384 ограничивает unified-пул 393216");
-    check(bridge_window_fit_kind(8000, 512, 393216, 393216, 16384) == BRIDGE_WINDOW_FIT_OK,
+    check(bridge_window_fit_kind_with_slot_cap(20000, 512, 393216, 393216, 0, 16384) == BRIDGE_WINDOW_FIT_TOO_LONG,
+          "R1101: slot_cap=16384 ограничивает unified-пул 393216");
+    check(bridge_window_fit_kind_with_slot_cap(8000, 512, 393216, 393216, 0, 16384) == BRIDGE_WINDOW_FIT_OK,
           "R1101: запрос 8513 в слоте 16k при unified-пуле 393216 разрешён");
+    check(bridge_window_fit_kind(20000, 512, 393216, 393216, 16384) == BRIDGE_WINDOW_FIT_OK,
+          "R1101: без slot_cap прежняя семантика n_ctx_override сохранена");
 
     // 5) Неизвестное окно — не классифицируем.
     check(bridge_window_fit_kind(100000, 10, 0, 0, 0) == BRIDGE_WINDOW_FIT_OK,

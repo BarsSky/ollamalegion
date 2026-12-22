@@ -71,7 +71,7 @@ func (b *Backend) Generate(modelName string, prompt string, params bridge.Genera
 	// R1101: выбранный слот ограничивает окно запроса; C-мост проверяет
 	// prompt+n_predict против NCtxOverride, а не только против общего пула.
 	if cap > 0 {
-		params.NCtxOverride = cap
+		params.SlotCap = cap
 	}
 	// Round 13: пробрасываем slot ID как seq_id в C-bridge.
 	// seq_id=0 (default) → legacy single-slot, > 0 → multi-slot slot region.
@@ -177,7 +177,7 @@ func (b *Backend) GenerateWithImages(ctx context.Context, modelName string, prom
 	defer release()
 
 	if cap > 0 {
-		params.NCtxOverride = cap
+		params.SlotCap = cap
 	}
 	params.SeqId = slot
 
@@ -292,7 +292,7 @@ func (b *Backend) GenerateStreamWithAbort(ctx context.Context, modelName string,
 	}
 
 	if cap > 0 {
-		params.NCtxOverride = cap
+		params.SlotCap = cap
 	}
 	// Round 13: пробрасываем slot ID как seq_id.
 	params.SeqId = slot
@@ -405,7 +405,7 @@ func (b *Backend) batchedInferStream(ctx context.Context, inst *modelInstance, m
 		reservedSeq = int32(lease.Slot)
 		releasePlan = lease.Release
 		maxTokens = batchedMaxTokensR902(params.NPredict, lease.Cap, len(tokens))
-		params.NCtxOverride = lease.Cap
+		params.SlotCap = lease.Cap
 	} else {
 		maxTokens = batchedMaxTokensR902(params.NPredict, inst.info.ContextPerSeq, len(tokens))
 	}

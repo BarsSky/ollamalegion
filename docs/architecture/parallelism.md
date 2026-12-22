@@ -28,8 +28,9 @@ and does not occupy a larger slot unless that class has `allow_spill=true`.
 With a plan the worker sets `kv_unified=true`, loads `n_ctx=total_ctx` and
 `n_seq_max=number of slots`, and allocates `seq_id`/logical `cap` through
 `internal/slotplan` (including `BatchedScheduler`). `c/llama.cpp` is unchanged:
-per-request `n_ctx_override` now really limits the `prompt+n_predict` check in
-the C bridge. The API exposes `slot_plan`, `slot_classes` (active/waiting) and
+per-request `n_ctx_slot_cap` (Go `GenerationParams.SlotCap`) now really limits
+the `prompt+n_predict` check in the C bridge; `n_ctx_override` keeps its former
+reload-threshold semantics. The API exposes `slot_plan`, `slot_classes` (active/waiting) and
 the effective `kv_unified`; `context_per_seq` is the max class and
 `context_size` is the total pool. With `slotPlan=nil` the previous API and
 behaviour remain. Reload is required.

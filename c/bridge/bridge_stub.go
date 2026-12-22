@@ -96,6 +96,8 @@ type GenerationParams struct {
 	// В stub-режиме не используется, но должен присутствовать для совместимости
 	// типов между bridge.go (build tag !llama_stub) и bridge_stub.go (build tag llama_stub).
 	NCtxOverride int
+	// R1101: логический предел слота плана; в stub не применяется.
+	SlotCap int `json:"-"`
 	// ClampedNPredict — true, если clampNPredictToFitContext уменьшил NPredict.
 	// В stub-режиме не используется, но должен присутствовать для совместимости типов.
 	ClampedNPredict bool `json:"-"`

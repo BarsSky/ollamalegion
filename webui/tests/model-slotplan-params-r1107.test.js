@@ -51,7 +51,13 @@ global.window.GgufModule = {
     _: function (key, fallback) {
         if (Object.prototype.hasOwnProperty.call(DICT, key)) return DICT[key];
         return fallback === undefined ? key : fallback;
-    }
+    },
+    formatFileSize: function (n) { return String(n); },
+    stripGGUF: function (n) { return n; },
+    currentBackend: function () { return { id: 'bk-1' }; },
+    loadBlockedByDonor: function () { return false; },
+    formatVramMB: function (n) { return String(n); },
+    showToast: function () {}
 };
 global.document = {
     querySelector: function () { return null; },
@@ -61,6 +67,7 @@ global.document = {
     addEventListener: function () {}
 };
 
+require('../js/modules/gguf-renderer-state.js');
 require('../js/modules/gguf-detail-models.js');
 require('../js/modules/gguf-detail-params.js');
 require('../js/modules/gguf-detail-settings.js');
@@ -156,12 +163,32 @@ check('R1107: collectModelParams отправляет slotPlan и выводит
     assert.strictEqual(off.slotPlan, null, 'выключение плана не снимает slotPlan');
 });
 
-check('R1107: локальная карточка загруженной модели берёт действующие значения', () => {
+check('R1107: локальная карточка загруженной модели показывает действующие значения', () => {
     const src = read('webui/js/modules/gguf-detail-models.js');
     assert.ok(src.indexOf("renderModelParamsEditor(name, loadedParamsFor(loadedRow, rt)") >= 0,
         'карточка модели на диске не использует loaded-значения для загруженной модели');
     assert.ok(src.indexOf("source: 'loaded', model: loadedRow") >= 0,
         'карточка модели на диске не передаёт source: loaded');
+    // Поведенческая проверка: тот же путь определения loadedRow.
+    M.state.selectedBackendId = 'bk-1';
+    M.state.localModels = [{ name: 'm1.gguf', path: '/app/models/m1.gguf', size: 1, quantization: 'Q4_K_M' }];
+    M.state.loadedModels = [{
+        model: 'm1',
+        path: '/app/models/m1.gguf',
+        contextLength: 32768,
+        contextSize: 32768,
+        parameters: { contextLength: { value: 32768, source: 'profile' } }
+    }];
+    M.state.runtimeModels = {};
+    M.state.modelProfiles = {};
+    M.state.diskInventory = {};
+    const pane = M.renderModelsPane();
+    assert.ok(pane.indexOf('data-source="loaded"') >= 0,
+        'загруженная локальная карточка не стала loaded-редактором');
+    assert.ok(pane.indexOf('32768') >= 0,
+        'действующее значение contextLength не попало в таблицу');
+    assert.ok(pane.indexOf('Модель не загружена') < 0,
+        'загруженная карточка всё ещё пишет «модель не загружена»');
 });
 
 check('R1107: мастер профиля не редактирует план, но сохраняет существующий', () => {

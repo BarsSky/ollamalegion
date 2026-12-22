@@ -30,7 +30,7 @@ text as an injection and refuse to follow it.
 
 | Source | Purpose | Channel | Status |
 |---|---|---|---|
-| R887 (`repairLoopHistoryR887`) | removes synthetic R776 guard and collapses repeated failed pairs | prompt-only, adds no messages | guidance removed in R1063 |
+| R887 (`repairLoopHistoryR887`) | removes synthetic R776 guard and collapses repeated failed pairs | prompt-only, adds no messages | guidance removed in R1063; R1098 strips legacy markers from old history |
 | R891 (`withResetPolicyR891`) | clean_reset/continuation explanation | system | `[BRIDGE RESET R891]` removed in R1064; R891 off |
 | R445 (`clientErrorHintsR445`) | client errors (e.g. old_text conflict) | system via helper | P1/R1065 |
 | R455/R456/R457 (`clientToolGuidanceHint…`) | last command failed / repeated call / file body as text | system via helper | P1/R1065 |
@@ -43,6 +43,14 @@ text as an injection and refuse to follow it.
 `[TASK RESUMPTION]` and `Continue` in history are Cline client messages; the
 bridge does not create them and leaves them as history. R887 may recognise
 them for cleanup but neither rewrites nor adds them.
+
+**R1098 (2026-12-22):** the current code no longer emits `[BRIDGE GUIDANCE]`
+or `[BRIDGE RESET]`, but old Cline histories may still contain those blocks
+(for example from the R887 injection into a user message).
+`stripLegacyBridgeBlocksR1098` removes the service tail from user/tool messages
+before prompt rendering; assistant/system messages are not rewritten. This is
+not a new injection or client-data removal — only legacy-patch cleanup in the
+model-facing prompt.
 
 ## 3. Invariants
 
@@ -61,6 +69,9 @@ them for cleanup but neither rewrites nor adds them.
 
 - `TestR1063_PromptHasNoBridgeGuidanceInjection` — R887 adds no
   `[BRIDGE GUIDANCE]`.
+- `TestR1098_StripsLegacyBridgeServiceTextFromHistory` — old
+  `[BRIDGE GUIDANCE R887]`/`[BRIDGE RESET R891]` blocks are removed from the
+  user/tool prompt history; assistant replies and system are unchanged.
 - `TestR891_FirstRequestResetsAndDropsHistory`, `TestR891_ContinuationKeepsOnlySuffix`
   — reset explanation is system-only; no marker in messages.
 - `TestR1065_SystemPolicyChannelOnly`, `TestR1065_SystemPolicyCreatesSystemBeforeUser`,

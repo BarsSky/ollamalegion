@@ -151,8 +151,28 @@ func main() {
 	// строками. Историческое поведение осталось у NewLogBroker (тесты и
 	// «сырой» лив-тейл не меняются).
 	logBroker := logger.NewAggregatingLogBroker(logBufferEntriesR390())
+	// R1097: keep the last session's log tail on the persistent data volume and
+	// seed it into the fresh broker so /ws/logs and /api/v1/logs/export (the
+	// WebUI "Скачать логи сервера") still expose the previous session after a
+	// container recreate/restart. A broken/unwritable journal must not stop the
+	// balancer; history is an observability fallback.
+	logHistoryDir := logHistoryDirR1097(conf.LoadBalancer.StatePath)
+	logJournal, logJournalErr := logger.OpenLogJournal(logHistoryDir, logger.DefaultLogJournalMaxBytes)
+	restoredLogEntries := 0
+	if logJournalErr == nil && logJournal != nil {
+		logBroker.AttachJournal(logJournal)
+		if previous := logJournal.PreviousEntries(logBufferEntriesR390()); len(previous) > 0 {
+			logBroker.RestoreHistory(previous)
+			restoredLogEntries = len(previous)
+		}
+	}
 	logger.SetBroker(logBroker)
 	defer logBroker.Stop()
+	if logJournalErr != nil {
+		logger.Get().Warnw("R1097: persistent log history disabled", "dir", logHistoryDir, "error", logJournalErr)
+	} else if restoredLogEntries > 0 {
+		logger.Get().Infow("R1097: previous-session logs restored", "entries", restoredLogEntries, "dir", logHistoryDir)
+	}
 
 	// R493 (долг 12n, решение владельца — удалить): LB_ALGORITHM больше ничего
 	// не настраивает. Вместо тихого игнорирования говорим об этом один раз: иначе

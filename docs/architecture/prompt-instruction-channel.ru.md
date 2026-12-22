@@ -31,7 +31,7 @@ bridge-политик в system; поведение клиентских соо�
 
 | Источник | Что делает | Канал | Статус |
 |---|---|---|---|
-| R887 (`repairLoopHistoryR887`) | удаляет synthetic R776 guard и схлопывает повторные failed-пары | prompt-only, новых сообщений не добавляет | guidance удалён в R1063 |
+| R887 (`repairLoopHistoryR887`) | удаляет synthetic R776 guard и схлопывает повторные failed-пары | prompt-only, новых сообщений не добавляет | guidance удалён в R1063; R1098 вычищает legacy-маркеры из старой истории |
 | R891 (`withResetPolicyR891`) | пояснение clean_reset/continuation | system | `[BRIDGE RESET R891]` удалён в R1064; R891 off |
 | R445 (`clientErrorHintsR445`) | ошибки клиента (например, конфликт old_text) | system через helper | P1/R1065 |
 | R455/R456/R457 (`clientToolGuidanceHint…`) | последняя команда упала / повтор вызова / файл текстом | system через helper | P1/R1065 |
@@ -44,6 +44,13 @@ bridge-политик в system; поведение клиентских соо�
 `[TASK RESUMPTION]` и `Continue` в истории — клиентские сообщения Cline; они
 не создаются bridge и остаются в истории как есть. R887 умеет распознать их
 для очистки, но не переписывает и не добавляет.
+
+**R1098 (2026-12-22):** текущий код не добавляет `[BRIDGE GUIDANCE]` и
+`[BRIDGE RESET]`, но старые истории Cline могут всё ещё содержать эти блоки
+(например, после R887-инъекции в user-сообщение). `stripLegacyBridgeBlocksR1098`
+убирает service-хвост только из user/tool-сообщений перед рендером промпта;
+assistant/system не переписываются. Это не новая инъекция и не удаление
+клиентских данных — только очистка legacy-заплатки в model-facing prompt.
 
 ## 3. Инварианты
 
@@ -62,6 +69,9 @@ bridge-политик в system; поведение клиентских соо�
 
 - `TestR1063_PromptHasNoBridgeGuidanceInjection` — R887 не добавляет
   `[BRIDGE GUIDANCE]`.
+- `TestR1098_StripsLegacyBridgeServiceTextFromHistory` — старые
+  `[BRIDGE GUIDANCE R887]`/`[BRIDGE RESET R891]` блоки удаляются из user/tool
+  prompt-истории; assistant-ответы и system не меняются.
 - `TestR891_FirstRequestResetsAndDropsHistory`, `TestR891_ContinuationKeepsOnlySuffix`
   — reset-пояснение только в system, маркера в сообщениях нет.
 - `TestR1065_SystemPolicyChannelOnly`, `TestR1065_SystemPolicyCreatesSystemBeforeUser`,

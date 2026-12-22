@@ -191,6 +191,7 @@ Enable: `LB_REQUEST_TRACE=off|summary|full` (default `summary`).
 |---|---|---|
 | `LB_REQUEST_TRACE` | one `request trace` line per request | `off` / `summary` (default) / `full` |
 | `LB_LOG_BUFFER_ENTRIES` | balancer log lines in memory (already existed, R390) | `0` … `50000` |
+| `LB_LOG_HISTORY_DIR` | persistent directory for the JSONL journal of the previous/current session (R1097) | a path; empty = `<dir of LB_STATE_PATH>/logs` |
 | `CPPWORKER_LOG_BUFFER_ENTRIES` | worker log lines in memory (new) | `0` … `50000` |
 | `CPPWORKER_LOG_LEVEL` | worker log level without editing command | `debug` / `info` / `warn` / `error` |
 | `CPPWORKER_DEBUG_PROMPT_FILE` | prompt dump path | a path (`/app/diag/prompt-last.txt`) |

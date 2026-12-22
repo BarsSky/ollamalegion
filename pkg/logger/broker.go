@@ -96,6 +96,11 @@ type LogBroker struct {
 	// в метаданных архива считается по ним, а не по остатку в буфере).
 	publishedTotal uint64
 	collapsedTotal uint64
+
+	// R1097: optional durable journal. Publish writes the raw entry here after
+	// releasing b.mu; restored previous-session entries are seeded through
+	// RestoreHistory and are not written back into the new session file.
+	journal *LogJournal
 }
 
 // NewLogBroker создаёт брокер с ring buffer указанного размера (default 100 при <=0).
@@ -166,7 +171,15 @@ func (b *LogBroker) Publish(entry LogEntry) {
 	for _, s := range b.subscribers {
 		subs = append(subs, s)
 	}
+	journal := b.journal
 	b.mu.Unlock()
+
+	// R1097: persist the raw published entry before fan-out. Journal failures
+	// are deliberately silent: logging them through the same logger would
+	// recurse into this Publish path.
+	if journal != nil {
+		journal.Append(entry)
+	}
 
 	// Неблокирующая рассылка.
 	for _, s := range subs {
@@ -190,6 +203,54 @@ func (b *LogBroker) Snapshot() []LogEntry {
 	out := make([]LogEntry, len(b.buffer))
 	copy(out, b.buffer)
 	return out
+}
+
+// AttachJournal connects a durable previous-session journal. It must be called
+// before the broker is published to the live logger; Stop closes the journal.
+func (b *LogBroker) AttachJournal(j *LogJournal) {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.journal = j
+	b.mu.Unlock()
+}
+
+// RestoreHistory seeds the buffer with previous-session entries without
+// writing them to the current journal. Aggregating brokers still collapse
+// repeated entries; the live /ws/logs snapshot and /api/v1/logs/export then
+// contain the previous session's tail followed by new entries.
+func (b *LogBroker) RestoreHistory(entries []LogEntry) {
+	if b == nil || len(entries) == 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.stopped {
+		return
+	}
+	for _, entry := range entries {
+		if entry.Time.IsZero() {
+			entry.Time = time.Now()
+		}
+		if entry.Level == "" {
+			entry.Level = "info"
+		}
+		// Journal stores raw published entries; make sure restored entries do
+		// not bring aggregation metadata from a different buffer generation.
+		entry.Repeated = 0
+		entry.FirstTime = nil
+		entry.LastTime = nil
+		if b.aggregate {
+			b.publishAggregatedLocked(entry)
+			continue
+		}
+		b.buffer = append(b.buffer, entry)
+		if len(b.buffer) > b.bufferSize {
+			excess := len(b.buffer) - b.bufferSize
+			b.buffer = b.buffer[excess:]
+		}
+	}
 }
 
 // publishAggregatedLocked — R715: положить запись в буфер со схлопыванием.
@@ -354,9 +415,14 @@ func (b *LogBroker) Stop() {
 	for _, s := range b.subscribers {
 		subs = append(subs, s)
 	}
+	journal := b.journal
+	b.journal = nil
 	b.subscribers = make(map[string]*LogSubscriber)
 	b.mu.Unlock()
 
+	if journal != nil {
+		_ = journal.Close()
+	}
 	close(b.stopCh)
 	for _, s := range subs {
 		s.Close()

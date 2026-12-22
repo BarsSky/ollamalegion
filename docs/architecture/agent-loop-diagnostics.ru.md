@@ -190,6 +190,7 @@ final_content_len=… tool_calls=… done_reason=… dumped_args_instead_of_call
 |---|---|---|
 | `LB_REQUEST_TRACE` | строка `request trace` на запрос | `off` / `summary` (по умолчанию) / `full` |
 | `LB_LOG_BUFFER_ENTRIES` | строк лога балансера в памяти (уже было, R390) | `0` … `50000` |
+| `LB_LOG_HISTORY_DIR` | persistent-каталог JSONL-журнала прошлой/текущей сессии (R1097) | путь; пусто = `<каталог LB_STATE_PATH>/logs` |
 | `CPPWORKER_LOG_BUFFER_ENTRIES` | строк лога воркера в памяти (новое) | `0` … `50000` |
 | `CPPWORKER_LOG_LEVEL` | уровень логов воркера без правки command | `debug` / `info` / `warn` / `error` |
 | `CPPWORKER_DEBUG_PROMPT_FILE` | путь дампа промпта | путь (`/app/diag/prompt-last.txt`) |

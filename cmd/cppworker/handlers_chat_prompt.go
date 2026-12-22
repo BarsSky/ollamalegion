@@ -212,6 +212,20 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 				"model", modelName, "dropped_messages", dropped)
 		}
 	}
+	// R1098: старые сборки до R1063/R1064 дописывали в user/tool-сообщения
+	// [BRIDGE GUIDANCE R887] / [BRIDGE RESET R891]. Текущий код их не добавляет,
+	// но старая история Cline остаётся у клиента и Qwen4-подобная модель
+	// отказывается выполнять такой ход. Убираем service-хвост только из промпта.
+	if cleaned, removed := stripLegacyBridgeBlocksR1098(msgs); removed > 0 {
+		msgs = cleaned
+		if opts.Trace != nil {
+			opts.Trace.Stage("history", "legacy_bridge_removed", "ok", "messages_removed", removed)
+		}
+		if logger.Get() != nil {
+			logger.Get().Infow("R1098: legacy bridge service text removed from history",
+				"model", modelName, "messages_removed", removed)
+		}
+	}
 	// R887: после предохранителя цикла в истории остаются его синтетические
 	// ответы и стена одинаковых неудачных команд. Модель копирует первый и
 	// повторяет вторую. Чистим это ТОЛЬКО в промпте. R1063: никакого

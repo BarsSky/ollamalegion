@@ -45,7 +45,60 @@ const (
 	// taskResumptionR887 — служебный промпт Cline «продолжить с места остановки».
 	// Именно после него модель повторяла уже остановленный вызов.
 	taskResumptionR887 = "[TASK RESUMPTION]"
+
+	// R1098: legacy service markers from worker builds before R1063/R1064.
+	// Current code does not emit them, but old Cline histories still contain
+	// them in user/tool messages. Qwen4-like models treat them as an injection
+	// and refuse the turn, so they must not reach the prompt.
+	legacyBridgeGuidanceMarkerR1098 = "[BRIDGE GUIDANCE"
+	legacyBridgeResetMarkerR1098    = "[BRIDGE RESET"
 )
+
+// stripLegacyBridgeBlocksR1098 removes old service-text tails from user/tool
+// messages. Old builds appended the block to the last user message or added a
+// standalone user message; either form is cleaned here (prompt-only, the
+// client's history is not modified). Assistant/system messages are left alone:
+// the assistant refusal visible in a user report is model output, not a
+// worker-injected service block.
+func stripLegacyBridgeBlocksR1098(msgs []chatMessage) ([]chatMessage, int) {
+	if len(msgs) == 0 {
+		return msgs, 0
+	}
+	removed := 0
+	out := make([]chatMessage, 0, len(msgs))
+	for _, msg := range msgs {
+		role := strings.ToLower(strings.TrimSpace(msg.Role))
+		if role != "user" && role != "tool" {
+			out = append(out, msg)
+			continue
+		}
+		idx := earliestLegacyBridgeMarkerR1098(msg.Content)
+		if idx < 0 {
+			out = append(out, msg)
+			continue
+		}
+		removed++
+		msg.Content = strings.TrimSpace(msg.Content[:idx])
+		if msg.Content == "" {
+			continue
+		}
+		out = append(out, msg)
+	}
+	if removed == 0 {
+		return msgs, 0
+	}
+	return out, removed
+}
+
+func earliestLegacyBridgeMarkerR1098(content string) int {
+	idx := -1
+	for _, marker := range []string{legacyBridgeGuidanceMarkerR1098, legacyBridgeResetMarkerR1098} {
+		if at := strings.Index(content, marker); at >= 0 && (idx < 0 || at < idx) {
+			idx = at
+		}
+	}
+	return idx
+}
 
 // isLoopTripTextR887 — это синтетическое объяснение R776, а не ответ модели.
 func isLoopTripTextR887(content string) bool {

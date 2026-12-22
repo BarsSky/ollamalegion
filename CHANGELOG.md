@@ -1,3 +1,18 @@
+## [Unreleased — R1098: legacy BRIDGE GUIDANCE/RESET не доходит до модели, 2026-12-22]
+
+- Симптом из скриншота: ассистент отказывается от «BRIDGE GUIDANCE» и продолжает задачу; `Cannot connect to API ... UND_ERR_SOCKET`. Текущий worker r1092 (8dd96f0a) собран после R1063 и больше не добавляет `[BRIDGE GUIDANCE R887]`; в старых архивах второго стенда видны записи старой инъекции от 2026-12-21.
+- Причина остатка: старый блок остался в истории клиента Cline (user/tool), а R887 удалял только synthetic R776 trip и failed-пары. R887 не трогал legacy-маркер, поэтому Qwen4-подобные модели снова видели инъекцию.
+- R1098: `stripLegacyBridgeBlocksR1098` перед сборкой prompt вычищает `[BRIDGE GUIDANCE …]` и `[BRIDGE RESET …]` из user/tool-сообщений; assistant/system не меняются, клиентская история не переписывается. Лог `R1098: legacy bridge service text removed from history`.
+- Тесты: `TestR1098_StripsLegacyBridgeServiceTextFromHistory`, `TestR1098_NoLegacyMarkersLeavesHistoryUntouched`; старые R887/R1063/R1065 зелёные. Аудит прочих model-facing вставок — `docs/plans/2026-12-22-model-prompt-injection-audit.ru.md` (R1049/R445/R455/R832/R891/R1053/contextopt и др.; решения по активным system-политикам не принимались).
+
+## [Unreleased — R1097: логи предыдущей сессии балансера после рестарта, 2026-12-22]
+
+- Проблема: `/ws/logs`, `GET /api/v1/logs/export` и WebUI «Логи → Скачать логи сервера» использовали только in-memory ring buffer; после перезапуска/пересоздания контейнера логи прошлой сессии терялись.
+- Решение: `pkg/logger/log_journal.go` пишет JSONL на persistent-том (`/app/data/logs`, override `LB_LOG_HISTORY_DIR`); при старте непустой current ротируется в previous, последние записи previous поднимаются в новый broker и не дублируются в current. Ошибка журнала не останавливает балансер; файл ограничен 32 MiB с ротацией сегментов.
+- `LogBroker.AttachJournal`/`RestoreHistory`; `Publish` сохраняет raw entry, `Stop` закрывает файл. В `cmd/balancer/main.go` журнал подключается до `SetBroker`, затем пишется маркер `R1097: previous-session logs restored`.
+- WebUI/API остаются прежними: после рестарта live-tail, экспорт и диагностический архив видят previous+current.
+- Тесты: `pkg/logger/log_journal_test.go`, `cmd/balancer/log_history_test.go`. План `docs/plans/2026-12-22-balancer-log-history-r1097.ru.md`.
+
 ## [Unreleased — R1096: R1094 spillover считает занятость нужной модели, 2026-12-22]
 
 - Живой локальный прогон r1094 с двумя моделями на одном бэкенде (`Qwen3-4B` и `food-0.5b`, по 1 слоту) и свободным вторым узлом: при занятости обоих слотов R1094 начинал вторые копии, но после освобождения слота одной модели `R910` каждые 5 с повторял «заявка ждёт слот» для всё ещё занятой 4B; вторая заявка 4B ждала **150 с**.

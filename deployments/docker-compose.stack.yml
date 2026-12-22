@@ -470,6 +470,12 @@ services:
       # запись с repeated/last_time, поэтому 5000 записей покрывают больше
       # времени, чем прежние 5000 строк, и памяти уходит меньше.
       - LB_LOG_BUFFER_ENTRIES=${LB_LOG_BUFFER_ENTRIES:-5000}
+      # R1097: where the previous-session log tail is persisted. Empty means
+      # derive `<dir of LB_STATE_PATH>/logs` (normally /app/data/logs on the
+      # persistent balancer_data volume). It is restored into the live broker
+      # at startup, so WebUI and /api/v1/logs/export still contain the last
+      # session after a container recreate/restart.
+      - LB_LOG_HISTORY_DIR=${LB_LOG_HISTORY_DIR:-}
       # R476: строка `request trace` на каждый запрос (request_id, статус,
       # длительность, бэкенд). По этому id ход находится в сводке воркера.
       # off | summary | full; пустое/неизвестное = summary.

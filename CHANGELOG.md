@@ -5,6 +5,7 @@
 - **Надёжность:** восстановление активной вкладки GGUF из `UIState` теперь знает `profiles`, иначе после F5 вкладка профилей терялась.
 - **Тесты:** новые `settings-meta-r1104.test.js` и `settings-scope-and-slot-sim-r1103.test.js`; обновлён `gguf-detail-pane-ui-state-r909.test.js`; полный WebUI `run-webui-tests.js` — 271/271.
 - **Документация:** обновлены WebUI settings README и `cppworker-model-params` (RU/EN) — метаданные и визуальный план слотов.
+- **Выпуск r1104 (2026-12-22):** `balancer:r1104` и `webui:r1104` собраны из `ae56027f` и раскатаны на текущий `ol-stack`; cppworker остаётся `gpu-r1101`. Оба контейнера healthy.
 
 ## [Unreleased — R1103: WebUI — режимы общих настроек и проверка плана слотов, 2026-12-22]
 

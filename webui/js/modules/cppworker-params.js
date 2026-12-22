@@ -32,6 +32,23 @@
     const ACTIVE_QUERIES = window.Api && window.Api.cppworkerActiveQueries;
     const APPLY_PROGRESS = window.Api && window.Api.cppworkerApplyProgress;
     const I18N = window.I18N || { t: (k, def) => def || k };
+    // R1103: I18N.t в этом WebUI принимает (key, params), а старый стиль
+    // модуля — (key, fallback). Для новых строк с {vars} нужен явный helper:
+    // сначала перевод с параметрами, при отсутствии ключа — fallback с подстановкой.
+    function translate(key, fallback, vars) {
+        var out = '';
+        try {
+            out = I18N && typeof I18N.t === 'function' ? I18N.t(key, vars) : '';
+        } catch (e) { out = ''; }
+        if (typeof out === 'string' && out && out !== key) return out;
+        var text = String(fallback === undefined || fallback === null ? key : fallback);
+        if (vars && typeof vars === 'object') {
+            Object.keys(vars).forEach(function (name) {
+                text = text.split('{' + name + '}').join(String(vars[name]));
+            });
+        }
+        return text;
+    }
 
     // Пресеты contextLength (в токенах)
     const CTX_PRESETS = [
@@ -1032,6 +1049,53 @@
         return { ok: true, total: total, reserve: reserve, slots: slots, maxCtx: maxCtx, sum: sum };
     }
 
+    // R1103: предпросмотр выбора класса для запроса. Повторяет need =
+    // prompt + max_tokens + 1 и best-fit/no-spill из slotplan.Manager, но ничего
+    // не резервирует и не общается с воркером.
+    function slotPlanSimulate(plan, promptTokens, maxTokens, classHint) {
+        const st = slotPlanStats(plan);
+        if (!st.ok) return { ok: false, error: '⚠ ' + st.error };
+        const prompt = Math.max(0, parseInt(promptTokens, 10) || 0);
+        const maxOut = Math.max(0, parseInt(maxTokens, 10) || 0);
+        const need = prompt + maxOut + 1;
+        const classes = Array.isArray(plan.classes) ? plan.classes : [];
+        if (classHint) {
+            const cl = classes.find(c => String(c.name || '') === String(classHint));
+            if (!cl) {
+                return { ok: false, error: translate('settings.profiles.slot_plan_sim_unknown',
+                    'Класс «{class}» не описан в плане', { class: classHint }) };
+            }
+            if (parseInt(cl.ctx, 10) < need) {
+                return { ok: false, error: translate('settings.profiles.slot_plan_sim_no_fit',
+                    'Ни один слот не вмещает {need} токенов (выбранный класс: {ctx})', { need: need, ctx: parseInt(cl.ctx, 10) || 0 }) };
+            }
+            return { ok: true, need: need, className: cl.name, ctx: parseInt(cl.ctx, 10) || 0, spill: !!cl.allow_spill };
+        }
+        let minCap = 0;
+        let names = [];
+        let allowSpill = false;
+        for (let i = 0; i < classes.length; i++) {
+            const c = classes[i] || {};
+            const ctx = parseInt(c.ctx, 10) || 0;
+            if (ctx < need) continue;
+            if (!minCap || ctx < minCap) {
+                minCap = ctx;
+                names = [String(c.name || '')];
+                allowSpill = !!c.allow_spill;
+            } else if (ctx === minCap) {
+                names.push(String(c.name || ''));
+                allowSpill = allowSpill || !!c.allow_spill;
+            }
+        }
+        if (!minCap) {
+            return { ok: false, error: translate('settings.profiles.slot_plan_sim_no_fit_auto',
+                'Ни один слот не вмещает {need} токенов (максимум в плане: {max})', {
+                    need: need, max: st.maxCtx
+                }) };
+        }
+        return { ok: true, need: need, className: names.join(' / '), ctx: minCap, spill: allowSpill };
+    }
+
     function renderSlotPlanRows(overlay, plan) {
         const tbody = overlay.querySelector('#wizSlotPlanRows');
         if (!tbody) return;
@@ -1071,13 +1135,26 @@
         const out = overlay.querySelector('#wizSlotPlanSummary');
         if (!out) return;
         const plan = readSlotPlanFromOverlay(overlay);
+        const simClass = overlay.querySelector('#wizSlotPlanSimClass');
+        if (simClass) {
+            const current = simClass.value || '';
+            const names = plan && Array.isArray(plan.classes)
+                ? plan.classes.map(c => String(c.name || '').trim()).filter(Boolean) : [];
+            simClass.innerHTML = '<option value="">' +
+                escapeHtml(I18N.t('settings.profiles.slot_plan_sim_class_auto', 'Авто (минимальный подходящий)')) +
+                '</option>' + names.map(name =>
+                    '<option value="' + escapeHtml(name) + '"' + (name === current ? ' selected' : '') + '>' +
+                    escapeHtml(name) + '</option>').join('');
+        }
         if (!plan) { out.textContent = ''; return; }
         const st = slotPlanStats(plan);
         if (!st.ok) { out.textContent = '⚠ ' + st.error; return; }
-        out.textContent = I18N.t('settings.profiles.slot_plan_summary',
+        out.textContent = translate('settings.profiles.slot_plan_summary',
             'Слотов: {slots} · сумма окон: {sum} · общий пул: {total} · резерв: {reserve}', {
                 slots: st.slots, sum: formatCtx(st.sum), total: formatCtx(st.total), reserve: formatCtx(st.reserve)
             });
+        const simResult = overlay.querySelector('#wizSlotPlanSimResult');
+        if (simResult) simResult.textContent = '';
     }
 
     function setupSlotPlanUI(overlay, state) {
@@ -1102,7 +1179,18 @@
         overlay.querySelector('#wizSlotPlanAdd').addEventListener('click', () => {
             const current = readSlotPlanFromOverlay(overlay) || { classes: [] };
             current.classes = Array.isArray(current.classes) ? current.classes : [];
-            current.classes.push({ name: 'class' + (current.classes.length + 1), count: 1, ctx: state.contextLength || 16384, priority: 0, allow_spill: false });
+            const total = parseInt((overlay.querySelector('#wizSlotPlanTotal') || {}).value, 10) || state.contextLength || 16384;
+            const reserve = parseInt((overlay.querySelector('#wizSlotPlanReserve') || {}).value, 10) || 0;
+            const used = current.classes.reduce((sum, c) => sum + ((parseInt(c.count, 10) || 0) * (parseInt(c.ctx, 10) || 0)), 0);
+            const remaining = Math.max(0, total - used - reserve);
+            const base = current.classes.length ? (parseInt(current.classes[0].ctx, 10) || Math.floor(total / 2)) : Math.floor(total / 2);
+            let newCtx = Math.min(base, remaining || base);
+            newCtx = Math.max(256, Math.floor(newCtx / 256) * 256);
+            const taken = {};
+            current.classes.forEach(c => { taken[String(c.name || '').trim()] = true; });
+            let n = current.classes.length + 1;
+            while (taken['class' + n]) n++;
+            current.classes.push({ name: 'class' + n, count: 1, ctx: newCtx, priority: 0, allow_spill: false });
             renderSlotPlanRows(overlay, current);
             updateSlotPlanSummary(overlay);
         });
@@ -1117,6 +1205,33 @@
         });
         body.addEventListener('input', () => updateSlotPlanSummary(overlay));
         body.addEventListener('change', () => updateSlotPlanSummary(overlay));
+        const simRun = overlay.querySelector('#wizSlotPlanSimRun');
+        if (simRun) {
+            simRun.addEventListener('click', () => {
+                const result = overlay.querySelector('#wizSlotPlanSimResult');
+                if (!result) return;
+                const plan = readSlotPlanFromOverlay(overlay);
+                if (!plan) {
+                    result.textContent = translate('settings.profiles.slot_plan_sim_empty', 'Включите ручной план слотов и заполните классы');
+                    return;
+                }
+                const prompt = (overlay.querySelector('#wizSlotPlanSimPrompt') || {}).value || '0';
+                const maxOut = (overlay.querySelector('#wizSlotPlanSimMax') || {}).value || '0';
+                const hint = (overlay.querySelector('#wizSlotPlanSimClass') || {}).value || '';
+                const res = slotPlanSimulate(plan, prompt, maxOut, hint);
+                if (!res.ok) { result.textContent = res.error; return; }
+                const parts = [
+                    translate('settings.profiles.slot_plan_sim_need', 'Нужно токенов: {need}', { need: res.need }),
+                    translate('settings.profiles.slot_plan_sim_class', 'Класс: {class} (окно {ctx})', {
+                        class: res.className, ctx: res.ctx
+                    }),
+                    res.spill
+                        ? translate('settings.profiles.slot_plan_sim_spill', 'Если класс занят: может занять больший слот')
+                        : translate('settings.profiles.slot_plan_sim_wait', 'Если класс занят: запрос будет ждать')
+                ];
+                result.textContent = parts.join(' · ');
+            });
+        }
         toggle();
     }
 
@@ -1260,6 +1375,22 @@
                             </table>
                             <button type="button" class="btn btn-secondary" id="wizSlotPlanAdd" style="margin-top:4px;">${escapeHtml(I18N.t('settings.profiles.slot_plan_add', '+ класс'))}</button>
                             <div class="ctx-help" id="wizSlotPlanSummary" style="margin-top:4px;"></div>
+                            <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-color,#2a3441);">
+                                <div style="font-weight:600;font-size:var(--font-size-xs);margin-bottom:6px;">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_title', 'Проверить запрос'))}</div>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+                                    <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_prompt', 'Prompt, токенов'))}
+                                        <input type="number" id="wizSlotPlanSimPrompt" min="0" step="1" value="0" style="width:100px;">
+                                    </label>
+                                    <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_max', 'Ответ, токенов'))}
+                                        <input type="number" id="wizSlotPlanSimMax" min="0" step="1" value="2048" style="width:100px;">
+                                    </label>
+                                    <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_class_label', 'Класс'))}
+                                        <select id="wizSlotPlanSimClass" class="form-control" style="width:auto;min-width:170px;"><option value="">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_class_auto', 'Авто (минимальный подходящий)'))}</option></select>
+                                    </label>
+                                    <button type="button" class="btn btn-secondary btn-sm" id="wizSlotPlanSimRun">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_run', 'Проверить'))}</button>
+                                </div>
+                                <div class="ctx-help" id="wizSlotPlanSimResult" style="margin-top:4px;" aria-live="polite"></div>
+                            </div>
                         </div>
                     </div>
                     <div class="wizard-field">
@@ -2069,6 +2200,9 @@
     // Экспорт для тестов и debugging
     window.CppWorkerParams = {
         loadAndRender,
+        // R1103: чистые функции плана слотов для тестов и диагностики.
+        slotPlanStats,
+        slotPlanSimulate,
         // R909 stage 3: разметка карточки/пустого состояния для keyed-острова.
         renderProfileItem,
         renderProfilesEmptyHtml,

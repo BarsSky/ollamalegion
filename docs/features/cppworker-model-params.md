@@ -407,7 +407,7 @@ In **GGUF → Model profiles** a visual wizard is available:
    - "Model name" field (required).
    - n_ctx slider from **256** to **262144** (256K) with presets: 4K, 8K, 16K, 32K, 64K, 128K, 256K, Custom.
    - `batchSize`, `numGpuLayers`, `notes` fields.
-   - For a manual slot plan — **"Manual slot plan (mixed context windows)"**: classes, counts, windows, queue priority and permission to occupy a larger slot. With a plan, `contextLength`/`parallel`/`contextPerSeq` are derived from it; changes apply via **Apply (reload)**.
+   - For a manual slot plan — **"Manual slot plan (mixed context windows)"**: classes, counts, windows, queue priority and permission to occupy a larger slot. With a plan, `contextLength`/`parallel`/`contextPerSeq` are derived from it; changes apply via **Apply (reload)**. The built-in **"Check a request"** block uses `prompt + max_tokens + 1` to show the selected class, its window and whether the request will wait or use spill.
 3. **Apply** — calls `POST /.../apply`, shows a **progress bar**:
    - Step 1: Save profile (HTTP PUT).
    - Step 2: Reload on backends (HTTP POST /apply).

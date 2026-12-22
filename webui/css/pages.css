@@ -316,6 +316,39 @@
    формы не было, поэтому 600 px действовали и на 4K. Ширину задаёт карточка
    (`components.css` -> `.card`), форма обязана её занимать. */
 .settings-form { padding: 24px; }
+/* R1103: область действия и поиск в общих «Настройках». */
+.settings-scope-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+}
+.settings-scope-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-scope-search { width: min(340px, 100%); }
+.settings-scope-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin: 0 0 18px;
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+}
+.settings-scope-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.settings-scope-empty {
+    margin: 16px 0;
+    padding: 12px;
+    border: 1px dashed var(--border-color);
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+}
+.settings-mode-hidden { display: none !important; }
 
 /* ===== Help Section ===== */
 .help-section { padding: 20px 24px; }

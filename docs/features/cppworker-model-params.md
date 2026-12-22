@@ -407,13 +407,24 @@ In **GGUF → Model profiles** a visual wizard is available:
    - "Model name" field (required).
    - n_ctx slider from **256** to **262144** (256K) with presets: 4K, 8K, 16K, 32K, 64K, 128K, 256K, Custom.
    - `batchSize`, `numGpuLayers`, `notes` fields.
-   - For a manual slot plan — **"Manual slot plan (mixed context windows)"**: classes, counts, windows, queue priority and permission to occupy a larger slot. With a plan, `contextLength`/`parallel`/`contextPerSeq` are derived from it; changes apply via **Apply (reload)**. The built-in **"Check a request"** block uses `prompt + max_tokens + 1` to show the selected class, its window and whether the request will wait or use spill; the summary also renders a pool-usage bar.
+   - The manual slot plan is not edited here: it lives in the model card (see §8.1); the wizard only preserves an existing plan.
    - Profile fields carry impact badges (context, VRAM, speed, slots, memory, behaviour, compatibility); an empty field inherits through `profile → backend defaults → env`.
 3. **Apply** — calls `POST /.../apply`, shows a **progress bar**:
    - Step 1: Save profile (HTTP PUT).
    - Step 2: Reload on backends (HTTP POST /apply).
    - Step 3: Done.
 4. **Edit / Delete** — icons next to the profile.
+
+### 8.1. Launch parameters and slot plan
+
+In **GGUF → Models** each model expands **"Launch parameters for this model"**. For a loaded model it shows **active values** and sources first, then the profile form. The manual slot plan is a separate **optional** field:
+
+- enable the manual plan;
+- total context pool and reserve;
+- **class cards** (name, slot count and window are required; priority and "allow larger slot" are inside **Advanced**, defaulting to 0 and off);
+- pool-usage bar and **"Check a request"** (`prompt + max_tokens + 1`).
+
+**Apply and reload** saves the plan into the profile and reloads the model; for an unloaded model the profile applies on the next load. For a new model without a profile the card creates it. The profile wizard does not edit the plan (avoiding two copies) but preserves an existing plan when saved.
 
 Backend defaults live separately — **GGUF → Backend settings** — and are overridden by the model profile:
 - `defaultCtxSize`, `defaultBatchSize`, `defaultGpuLayers`, `defaultFlashAttnType`, `defaultNuma`, `defaultUseMmap`, `defaultNThreads`.

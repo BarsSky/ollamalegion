@@ -56,8 +56,8 @@ check('R1105: RU/EN подсказки и подписи добавлены', ()
         assert.ok(ru.indexOf('"' + key + '"') >= 0, 'нет ru-ключа ' + key);
         assert.ok(en.indexOf('"' + key + '"') >= 0, 'нет en-ключа ' + key);
     });
-    assert.ok(/"settings\.catalog\.assign":\s*"Настроить профиль и слоты"/.test(ru),
-        'подпись «Настроить профиль и слоты» не обновлена');
+    assert.ok(/"settings\.catalog\.assign":\s*"Настроить профиль"/.test(ru),
+        'подпись «Настроить профиль» не обновлена');
 });
 
 console.log('\nGGUF profiles modern R1105: ' + passed + ' passed');

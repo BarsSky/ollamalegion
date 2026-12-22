@@ -2458,6 +2458,120 @@
     color: var(--text-muted);
     margin-top: 2px;
 }
+/* R1107: ручной план слотов в «Параметрах запуска модели» (карточки, не таблица). */
+.gguf-mp-slotplan {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+}
+.gguf-mp-slot-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+}
+.gguf-mp-slotplan-body { margin-top: 8px; }
+.gguf-mp-slotplan-body[hidden] { display: none !important; }
+.gguf-mp-slotplan-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 8px;
+}
+.gguf-mp-slotplan-fields label,
+.gguf-mp-slot-class label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
+.gguf-mp-slotplan-hint {
+    margin: 6px 0 8px;
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+.gguf-mp-slot-classes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 10px;
+    margin: 8px 0;
+}
+.gguf-mp-slot-class {
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-primary, transparent);
+}
+.gguf-mp-slot-class-head {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+}
+.gguf-mp-slot-class-head label { flex: 1; }
+.gguf-mp-slot-class-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 6px;
+}
+.gguf-mp-slot-spill {
+    flex-direction: row !important;
+    align-items: center;
+    gap: 6px;
+}
+.gguf-mp-slot-class-advanced { margin-top: 6px; }
+.gguf-mp-slot-class-advanced summary {
+    cursor: pointer;
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+.gguf-mp-slotplan-summary {
+    margin-top: 8px;
+    font-size: var(--font-size-xs);
+}
+.gguf-mp-slot-bar {
+    display: flex;
+    height: 6px;
+    margin-top: 4px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--bg-tertiary);
+}
+.gguf-mp-slot-bar span { display: block; }
+.gguf-mp-slot-sim {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border);
+}
+.gguf-mp-slot-sim summary {
+    cursor: pointer;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+.gguf-mp-slot-sim-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: flex-end;
+    margin-top: 8px;
+}
+.gguf-mp-slot-sim-row label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
+.gguf-mp-slot-sim-row input { width: 110px; }
+.gguf-mp-slot-sim-row select { min-width: 170px; }
+.gguf-mp-slot-sim-result {
+    margin-top: 4px;
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
 .gguf-mp-src { color: var(--text-secondary); font-size: var(--font-size-xs); }
 .gguf-mp-none { color: var(--text-muted); }
 .gguf-mp-input .form-control { width: 100%; }

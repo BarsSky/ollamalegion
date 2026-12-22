@@ -160,7 +160,7 @@
                 '</p>' +
                 '<div class="gguf-profiles-hint" style="margin:0 0 12px 0;padding:8px 10px;border-left:3px solid var(--accent,#4a9eff);background:var(--bg-secondary);font-size:var(--font-size-xs);color:var(--text-secondary);">' +
                     '<i class="fas fa-circle-info"></i> ' +
-                    Utils.escapeHtml(_('gguf.profiles_howto', 'Как задать разные окна слотов: «Добавить профиль…» → выбрать модель → включить «Ручной план слотов (разные окна)» и заполнить классы → сохранить. Затем «Применить (reload)» для загруженной модели или кнопка «Загрузить» у нужной модели ниже.')) +
+                    Utils.escapeHtml(_('gguf.profiles_howto', 'Как задать разные окна слотов: вкладка «Модели» → «Параметры запуска этой модели» → «Ручной план слотов (разные окна)». План сохраняется в профиле при «Применить и перезагрузить»; для незагруженной модели используйте «Загрузить модель».')) +
                 '</div>' +
                 (isRegistered
                     ? ('<button class="btn btn-primary" id="cppProfileAddBtn" style="margin-top:0;margin-bottom:8px;">' +

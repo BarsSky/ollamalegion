@@ -715,8 +715,8 @@
                         ${f.loaded ? '' : `<button class="btn btn-primary btn-sm" data-action="catalog-load" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('gguf.load_model', 'Загрузить модель'))}">
                             <i class="fas fa-play"></i> ${escapeHtml(I18N.t('gguf.load_model', 'Загрузить модель'))}
                         </button>`}
-                        <button class="btn btn-secondary btn-sm" data-action="catalog-edit" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль и слоты'))}">
-                            <i class="fas fa-sliders"></i> ${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль и слоты'))}
+                        <button class="btn btn-secondary btn-sm" data-action="catalog-edit" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль'))}">
+                            <i class="fas fa-sliders"></i> ${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль'))}
                         </button>
                     </div>
                 </div>
@@ -799,7 +799,7 @@
 
     function renderProfilesEmptyHtml() {
         return '<div class="cpp-profiles-empty" data-i18n="settings.profiles.empty">' +
-            escapeHtml(I18N.t('settings.profiles.empty', 'Нет профилей моделей. Нажмите «Добавить профиль…», выберите модель и включите «Ручной план слотов (разные окна)», чтобы задать разные окна.')) +
+            escapeHtml(I18N.t('settings.profiles.empty', 'Нет профилей моделей. Разные окна слотов задаются в карточке модели → «Параметры запуска этой модели»; для остальных параметров можно нажать «Добавить профиль…».')) +
             '</div>';
     }
 
@@ -1110,6 +1110,21 @@
         return { ok: true, need: need, className: names.join(' / '), ctx: minCap, spill: allowSpill };
     }
 
+    function slotPlanWizardSummary(plan) {
+        if (!plan || !Array.isArray(plan.classes) || !plan.classes.length) {
+            return translate('settings.profiles.slot_plan_not_set',
+                'Ручной план слотов не задан. Настраивается в карточке модели → «Параметры запуска этой модели».');
+        }
+        const st = slotPlanStats(plan);
+        if (!st.ok) return '⚠ ' + st.error;
+        return translate('settings.profiles.slot_plan_saved_summary',
+            'Сохранённый план: слотов {slots}, классов {classes}, пул {total}. Изменяется в карточке модели → «Параметры запуска этой модели».', {
+                slots: st.slots,
+                classes: plan.classes.length,
+                total: formatCtx(st.total)
+            });
+    }
+
     function renderSlotPlanRows(overlay, plan) {
         const tbody = overlay.querySelector('#wizSlotPlanRows');
         if (!tbody) return;
@@ -1341,7 +1356,7 @@
                     <h3>${isNew ? I18N.t('settings.profiles.add', 'Добавить профиль…') : I18N.t('settings.profiles.edit', 'Редактировать профиль')}</h3>
                 </div>
                 <div class="wizard-desc">
-                    ${escapeHtml(I18N.t('settings.profiles.wizard_desc', 'Per-model profile переопределяет n_ctx для конкретной GGUF-модели. Применяется в 3-tier резолвере между body и per-backend default. После сохранения можно применить (reload) на бэкенды через кнопку «Применить» в списке.'))}
+                    ${escapeHtml(I18N.t('settings.profiles.wizard_desc', 'Профиль модели переопределяет n_ctx, слоты, KV-cache, слои GPU и reasoning для конкретной GGUF-модели. Ручной план слотов для разных окон настраивается в карточке модели: «Модели» → «Параметры запуска этой модели». После сохранения примените профиль кнопкой «Применить (reload)» или загрузите модель.'))}
                 </div>
                 <div class="wizard-fields">
                     <div class="wizard-field">
@@ -1376,43 +1391,9 @@
                         <div class="ctx-help" id="wizCtxMaxHint">${escapeHtml(ctxMaxHintText(state.contextLength, state.contextLengthMax))}</div>
                     </div>
                     <div class="wizard-field" id="wizSlotPlanField">
-                        <label style="display:flex;gap:6px;align-items:center;">
-                            <input type="checkbox" id="wizSlotPlanEnabled" ${state.slotPlanEnabled ? 'checked' : ''}>
-                            ${escapeHtml(I18N.t('settings.profiles.slot_plan', 'Ручной план слотов (разные окна)'))}
-                        </label>
-                        <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.slot_plan_help', 'Классы слотов с окнами и количеством. Малый запрос занимает минимально достаточный класс и не отнимает большой без разрешения spill. Применяется после reload; при плане contextLength/parallel выводятся из него.'))}</div>
-                        <div id="wizSlotPlanBody">
-                            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;">
-                                <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_total', 'Общий пул контекста (токенов)'))}
-                                    <input type="number" id="wizSlotPlanTotal" min="256" step="256" style="width:150px;">
-                                </label>
-                                <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_reserve', 'Резерв пула (токенов)'))}
-                                    <input type="number" id="wizSlotPlanReserve" min="0" step="256" style="width:140px;">
-                                </label>
-                            </div>
-                            <table style="width:100%;font-size:var(--font-size-xs);">
-                                <thead><tr><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_class', 'Класс слота'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_slots', 'Слотов'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_ctx', 'Окно, токенов'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_priority', 'Приоритет очереди'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_spill', 'Занять больший'))}</th><th></th></tr></thead>
-                                <tbody id="wizSlotPlanRows"></tbody>
-                            </table>
-                            <button type="button" class="btn btn-secondary" id="wizSlotPlanAdd" style="margin-top:4px;">${escapeHtml(I18N.t('settings.profiles.slot_plan_add', '+ класс'))}</button>
-                            <div class="ctx-help" id="wizSlotPlanSummary" style="margin-top:4px;"></div>
-                            <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border-color,#2a3441);">
-                                <div style="font-weight:600;font-size:var(--font-size-xs);margin-bottom:6px;">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_title', 'Проверить запрос'))}</div>
-                                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
-                                    <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_prompt', 'Prompt, токенов'))}
-                                        <input type="number" id="wizSlotPlanSimPrompt" min="0" step="1" value="0" style="width:100px;">
-                                    </label>
-                                    <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_max', 'Ответ, токенов'))}
-                                        <input type="number" id="wizSlotPlanSimMax" min="0" step="1" value="2048" style="width:100px;">
-                                    </label>
-                                    <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_class_label', 'Класс'))}
-                                        <select id="wizSlotPlanSimClass" class="form-control" style="width:auto;min-width:170px;"><option value="">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_class_auto', 'Авто (минимальный подходящий)'))}</option></select>
-                                    </label>
-                                    <button type="button" class="btn btn-secondary btn-sm" id="wizSlotPlanSimRun">${escapeHtml(I18N.t('settings.profiles.slot_plan_sim_run', 'Проверить'))}</button>
-                                </div>
-                                <div class="ctx-help" id="wizSlotPlanSimResult" style="margin-top:4px;" aria-live="polite"></div>
-                            </div>
-                        </div>
+                        <label>${escapeHtml(I18N.t('settings.profiles.slot_plan', 'Ручной план слотов (разные окна)'))}</label>
+                        <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.slot_plan_wizard_note', 'План слотов настраивается в карточке модели: «Модели» → «Параметры запуска этой модели» → «Ручной план слотов (разные окна)». Здесь он только сохраняется как часть профиля; при сохранении мастера существующий план не теряется.'))}</div>
+                        <div class="ctx-help" id="wizSlotPlanSummary" style="margin-top:4px;">${escapeHtml(slotPlanWizardSummary(state.slotPlan))}</div>
                     </div>
                     <div class="wizard-field">
                         <label>${escapeHtml(I18N.t('settings.profiles.batch_size', 'Batch Size (опционально)'))}</label>
@@ -1538,6 +1519,10 @@
             </div>
         `;
         document.body.appendChild(overlay);
+        overlay._slotPlanState = {
+            enabled: !!state.slotPlanEnabled,
+            plan: state.slotPlan ? JSON.parse(JSON.stringify(state.slotPlan)) : null
+        };
         setupSlotPlanUI(overlay, state);
         // Round 35c+ (2026-08-13): init gpu_layers live badge в wizard.
         // Без этого badge показывает "AUTO" (HTML default) даже если state.numGpuLayers = 0.
@@ -1708,9 +1693,15 @@
             advanced: (window.CppWorkerAdvanced && overlay.querySelector('#wizAdvancedLlama'))
                 ? window.CppWorkerAdvanced.read(overlay)
                 : null,
-            // R1101: план слотов (null = выключен/снять).
-            slotPlanEnabled: !!(overlay.querySelector('#wizSlotPlanEnabled') && overlay.querySelector('#wizSlotPlanEnabled').checked),
-            slotPlan: readSlotPlanFromOverlay(overlay)
+            // R1101/R1107: план слотов. В мастере больше нет редактора (он в
+            // карточке модели), поэтому при отсутствии контролов сохраняем
+            // план, с которым мастер был открыт.
+            slotPlanEnabled: overlay.querySelector('#wizSlotPlanEnabled')
+                ? !!overlay.querySelector('#wizSlotPlanEnabled').checked
+                : !!(overlay._slotPlanState && overlay._slotPlanState.enabled),
+            slotPlan: overlay.querySelector('#wizSlotPlanEnabled')
+                ? readSlotPlanFromOverlay(overlay)
+                : ((overlay._slotPlanState && overlay._slotPlanState.plan) || null)
         };
     }
 

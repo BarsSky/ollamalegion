@@ -424,7 +424,18 @@
             '</button>';
         const summaryHtml = '<i class="fas fa-sliders"></i> ' +
             Utils.escapeHtml(_('gguf.mp_open_for_model', 'Параметры запуска этой модели'));
-        const editorHtml = renderModelParamsEditor(name, {}, { source: 'disk' });
+        // R1107: если локальная модель уже загружена, её «Параметры запуска»
+        // показывают действующие значения (раньше здесь всегда был source:'disk',
+        // поэтому загруженная карточка писала «модель не загружена», а значения
+        // были пустыми). Профиль по-прежнему подставляется гидратацией.
+        const rt = loadedRow
+            ? lookupRuntimeModel(state.runtimeModels, loadedRow.model || loadedRow.name || name, loadedRow.path || m.path)
+            : null;
+        const editorHtml = loadedRow
+            ? renderModelParamsEditor(name, loadedParamsFor(loadedRow, rt), {
+                source: 'loaded', model: loadedRow, runtime: rt
+            })
+            : renderModelParamsEditor(name, {}, { source: 'disk' });
         const html = '<div class="gguf-local-card">' +
             '<div class="gguf-local-icon"><i class="fas fa-cube"></i></div>' +
             '<div class="gguf-local-info">' + infoHtml + '</div>' +

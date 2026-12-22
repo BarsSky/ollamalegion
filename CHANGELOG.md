@@ -5,6 +5,7 @@
 - R1096: `modelCopyCandidate.Busy` и `LoadRatio` считаются под `state.mu` через `usageForModelR1071(modelName)` (per-model active/capacity, с fallback на общий лимит, если per-model факт неизвестен); `allCoveringCopiesBusyR1094` использует `Busy`, `selectModelCopyForWindow` — per-model `LoadRatio`. `calculateScore` по общим метрикам не менялся.
 - Тесты: `TestR1096_TwoModelsBusyCopyStartsSecondLoad` (падал до правки), `TestR1096_TwoModelsFreeRequestedCopyQueues`, `TestR1096_TwoModelsWindowSelectionUsesRequestedModelLoad`; существующие R1094/R118/R910-тесты зелёные. План `docs/plans/2026-12-22-two-model-spillover-r1096.ru.md`.
 - В том же прогоне 4B + 9B на 8 ГБ: вторая модель частично offload (7/32 GPU-слоёв), ответ 512 токенов занял 247 с; health и `/api/v1/diag/bundle` при этом отвечали (200, 16.5 с), процесс балансера не падал. Падение процесса локально не воспроизведено — слой worker/partial-offload, не R1096.
+- Собран и локально раскатан `ollama-legion/balancer:r1096` (commit `a8f5db74`); `/api/v1/diag/summary` подтверждает r1096. Live на временном CPU-only бэкенде: 0.5B занят на GPU, 4B простаивает; второй запрос 0.5B получил `R817`/`R1094`/`R659` с целью `cppworker-test` (вторая копия на CPU), затем HTTP 200 от `cppworker-test`; длинный запрос — HTTP 200 от GPU. Ложного R910 «есть свободная копия» нет; health/diag 200. Тестовый бэкенд удалён после проверки, 4B/0.5B возвращены на GPU.
 
 ## [Unreleased — R1094: вторая копия при занятой покрывающей копии, 2026-12-22]
 

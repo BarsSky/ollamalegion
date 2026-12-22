@@ -184,16 +184,19 @@ assert.ok(settingsPayload.settingsHtml.indexOf('cppProfilesList') === -1,
 assert.ok(settingsPayload.settingsHtml.indexOf('data-gguf-open-profiles') !== -1,
     'settings scope banner lost link to model profiles');
 
-// Profiles: separate tab, legacy path (no keyed payload yet); the pane carries
-// the profiles/defaults/catalog hosts and no backend-options form.
+// Profiles: separate tab, persistent keyed section. The pane carries the
+// profiles/defaults/catalog hosts and no backend-options form.
 M.state.detailPane = 'profiles';
-assert.strictEqual(M.renderDetailModernData(), null,
-    'profiles pane must use legacy path until it gets its own keyed payload');
-const profilesHtml = M.renderProfilesPane();
+const profilesPayload = M.renderDetailModernData();
+assert.ok(profilesPayload && profilesPayload.pane === 'profiles', 'profiles modern payload missing');
+assert.deepStrictEqual(profilesPayload.sections.map(function (s) { return s.key; }), ['profiles']);
+const profilesHtml = profilesPayload.sections[0].html;
 assert.ok(profilesHtml.indexOf('cppProfilesList') !== -1, 'profiles host missing');
 assert.ok(profilesHtml.indexOf('ggufBackendOptionsContainer') === -1,
     'profiles pane must not contain backend options');
 assert.ok(profilesHtml.indexOf('data-gguf-open-backend-settings') !== -1,
     'profiles scope banner lost link to backend settings');
+assert.strictEqual(profilesHtml, M.renderProfilesPane(),
+    'keyed profiles section must stay stable across refresh');
 
 console.log('gguf detail modern payloads: OK');

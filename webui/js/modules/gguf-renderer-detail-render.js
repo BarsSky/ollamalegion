@@ -983,6 +983,20 @@
                 }) : [],
             };
         }
+        if (state.detailPane === 'profiles') {
+            const backend = M.currentBackend();
+            if (!backend) return null;
+            return {
+                pane: 'profiles',
+                backendId: state.selectedBackendId || '',
+                headerHtml: renderDetailHeader(backend),
+                tabsHtml: renderDetailTabs(),
+                // R1105: стабильный keyed-блок; асинхронные профили/дефолты/
+                // каталог дорисовываются после монтирования и переживают
+                // авто-обновление, не схлопывая открытый редактор.
+                sections: [{ key: 'profiles', html: renderProfilesPane() }],
+            };
+        }
         if (state.detailPane === 'settings') {
             const backend = M.currentBackend();
             if (!backend) return null;

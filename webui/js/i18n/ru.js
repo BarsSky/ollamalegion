@@ -2125,10 +2125,10 @@ window.I18N_RU = {
   "gguf.show_less_files": "Свернуть список",
 
   // ===== Per-Model Profiles (Шаг 5 cppworker-preflight-nctx-session) =====
-  "settings.profiles.empty": "Нет настроенных профилей. Создайте первый, чтобы переопределить n_ctx для конкретной модели.",
+  "settings.profiles.empty": "Нет профилей моделей. Нажмите «Добавить профиль…», выберите модель и включите «Ручной план слотов (разные окна)», чтобы задать разные окна.",
   "settings.profiles.add": "Добавить профиль…",
   "settings.profiles.edit": "Редактировать профиль",
-  "settings.profiles.wizard_desc": "Per-model profile переопределяет n_ctx для конкретной GGUF-модели. Применяется в 3-tier резолвере между body и per-backend default. После сохранения можно применить (reload) на бэкенды через кнопку «Применить» в списке.",
+  "settings.profiles.wizard_desc": "Профиль модели переопределяет n_ctx, слоты, KV-cache, слои GPU и reasoning для конкретной GGUF-модели. Для разных размеров окон включите ниже «Ручной план слотов (разные окна)». После сохранения примените профиль кнопкой «Применить (reload)» или загрузите модель.",
   "settings.profiles.model_name": "Имя модели",
   "settings.profiles.model_name_required": "Имя модели обязательно",
   "settings.profiles.n_ctx": "Context Length (n_ctx)",
@@ -2209,7 +2209,7 @@ window.I18N_RU = {
   "settings.catalog.has_profile": "свой профиль",
   "settings.catalog.no_profile": "по умолчанию",
   "settings.catalog.profile_ignored": "свой профиль (общие настройки для неё отключены: ignoreDefaults)",
-  "settings.catalog.assign": "Назначить настройки этой модели",
+  "settings.catalog.assign": "Настроить профиль и слоты",
 
   // ===== Per-Model Profiles — advanced fields (Session 15, Q3 W3-4 Model profiles UI) =====
   "settings.profiles.advanced_section": "Дополнительно (опциональные override)",
@@ -2305,6 +2305,7 @@ window.I18N_RU = {
   "gguf.flash_attn_type_desc": "0=выкл, 1=авто, 2=вкл. cppworker пишет это как LLAMA_FLASH_ATTN_TYPE.",
   "gguf.n_threads": "Потоки (n_threads)",
   "gguf.n_threads_desc": "Число CPU-потоков. 0 = авто (использовать все логические ядра).",
+  "gguf.profiles_howto": "Как задать разные окна слотов: «Добавить профиль…» → выбрать модель → включить «Ручной план слотов (разные окна)» и заполнить классы → сохранить. Затем «Применить (reload)» для загруженной модели или кнопка «Загрузить» у нужной модели ниже.",
   "gguf.profiles_section_title": "Профили моделей",
   "gguf.profiles_section_desc": "Профиль модели — главный источник её параметров: окно, слоты, KV-cache, слои GPU, reasoning и другие настройки. Он важнее значений бэкенда и настроек по умолчанию; применяется после загрузки или «Применить (reload)».",
   "gguf.profiles_only_registered": "Профили моделей управляются балансировщиком и требуют регистрации бэкенда. Для незарегистрированного бэкенда используйте модал «Подключиться по URL».",

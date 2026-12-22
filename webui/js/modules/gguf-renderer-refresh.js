@@ -1213,6 +1213,28 @@ M.refreshActiveQueriesPolling = function() {
         }
     }
 
+    /**
+     * R1105: профили моделей теперь живут в keyed-секции. Один раз на новый
+     * #gguf-profiles-section запускаем штатный загрузчик CppWorkerParams;
+     * auto-refresh больше не пересобирает DOM и не схлопывает открытый редактор.
+     */
+    function afterModernProfilesMountR1104() {
+        if (!M.state || M.state.detailPane !== 'profiles') return false;
+        if (typeof document === 'undefined') return false;
+        var section = document.getElementById('gguf-profiles-section');
+        if (!section) return false;
+        try {
+            if (section.dataset && section.dataset.ggufProfilesHooked === '1') return true;
+            if (section.dataset) section.dataset.ggufProfilesHooked = '1';
+        } catch (e) { /* без dataset просто не дедуплицируем */ }
+        try {
+            if (typeof M.mountProfilesPane === 'function') M.mountProfilesPane();
+        } catch (e) {
+            console.warn('[gguf] profiles modern init failed:', e);
+        }
+        return true;
+    }
+
     M.refreshDetailPanel = function(opts) {
         const panel = document.getElementById('ggufDetailPanel');
         if (!panel) return false;
@@ -1240,4 +1262,5 @@ M.refreshActiveQueriesPolling = function() {
     // R909 stage 3: используется после начальной отрисовки gguf-страницы.
     M.mountBackendOptionsModernR909 = mountBackendOptionsModernR909;
     M.afterModernSettingsMountR910 = afterModernSettingsMountR910;
+    M.afterModernProfilesMountR1104 = afterModernProfilesMountR1104;
 })();

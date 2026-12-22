@@ -712,7 +712,10 @@
                         <div class="cpp-profile-meta">${escapeHtml(fmtBytes(f.sizeBytes))}${f.quantization ? ' · ' + escapeHtml(f.quantization) : ''} · ${escapeHtml(settings)}</div>
                     </div>
                     <div class="cpp-profile-actions">
-                        <button class="btn btn-secondary" data-action="catalog-edit" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('settings.catalog.assign', 'Назначить настройки этой модели'))}">
+                        ${f.loaded ? '' : `<button class="btn btn-primary btn-sm" data-action="catalog-load" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('gguf.load_model', 'Загрузить модель'))}">
+                            <i class="fas fa-play"></i> ${escapeHtml(I18N.t('gguf.load_model', 'Загрузить модель'))}
+                        </button>`}
+                        <button class="btn btn-secondary" data-action="catalog-edit" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль и слоты'))}">
                             <i class="fas fa-sliders"></i>
                         </button>
                     </div>
@@ -731,6 +734,17 @@
             ${rows}
         `;
 
+        el.querySelectorAll('[data-action="catalog-load"]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const name = btn.dataset.name;
+                const file = files.find(x => x.name === name);
+                if (!file) return;
+                const gm = (typeof window !== 'undefined') ? window.GgufModule : null;
+                if (gm && typeof gm.loadOnSelectedBackend === 'function') {
+                    gm.loadOnSelectedBackend({ name: file.name, path: file.path || '' });
+                }
+            });
+        });
         el.querySelectorAll('[data-action="catalog-edit"]').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const name = btn.dataset.name;
@@ -785,7 +799,7 @@
 
     function renderProfilesEmptyHtml() {
         return '<div class="cpp-profiles-empty" data-i18n="settings.profiles.empty">' +
-            escapeHtml(I18N.t('settings.profiles.empty', 'Нет настроенных профилей. Создайте первый, чтобы переопределить n_ctx для конкретной модели.')) +
+            escapeHtml(I18N.t('settings.profiles.empty', 'Нет профилей моделей. Нажмите «Добавить профиль…», выберите модель и включите «Ручной план слотов (разные окна)», чтобы задать разные окна.')) +
             '</div>';
     }
 

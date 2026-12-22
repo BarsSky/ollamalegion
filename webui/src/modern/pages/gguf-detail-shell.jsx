@@ -231,6 +231,15 @@ export default function GgufDetailShell({ store }) {
             }
         } catch (e) { /* settings init is best-effort; legacy loaders stay usable */ }
     }, [data]);
+    useEffect(function () {
+        if (!data || data.pane !== 'profiles') return;
+        try {
+            const M = typeof window !== 'undefined' ? window.GgufModule : null;
+            if (M && typeof M.afterModernProfilesMountR1104 === 'function') {
+                M.afterModernProfilesMountR1104();
+            }
+        } catch (e) { /* profiles init is best-effort; async cache restores on next tick */ }
+    }, [data]);
     if (!data) return null;
     const settingsPane = data.pane === 'settings';
     const about = data.pane === 'about' && data.about ? data.about : null;

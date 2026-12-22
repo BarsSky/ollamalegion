@@ -2196,10 +2196,10 @@ window.I18N_EN = {
   "gguf.show_less_files": "Collapse list",
 
   // ===== Per-Model Profiles (Шаг 5 cppworker-preflight-nctx-session) =====
-  "settings.profiles.empty": "No profiles configured. Create the first one to override n_ctx for a specific model.",
+  "settings.profiles.empty": "No model profiles. Click \"Add profile…\", choose a model and enable \"Manual slot plan (mixed context windows)\" to configure different windows.",
   "settings.profiles.add": "Add profile…",
   "settings.profiles.edit": "Edit profile",
-  "settings.profiles.wizard_desc": "Per-model profile overrides n_ctx for a specific GGUF model. Applied via 3-tier resolver between body and per-backend default. After saving, you can apply (reload) on backends via the Apply button in the list.",
+  "settings.profiles.wizard_desc": "A model profile overrides n_ctx, slots, KV cache, GPU layers and reasoning for a specific GGUF model. For different window sizes enable \"Manual slot plan (mixed context windows)\" below. After saving, apply it with \"Apply (reload)\" or load the model.",
   "settings.profiles.model_name": "Model name",
   "settings.profiles.model_name_required": "Model name is required",
   "settings.profiles.n_ctx": "Context Length (n_ctx)",
@@ -2278,7 +2278,7 @@ window.I18N_EN = {
   "settings.catalog.has_profile": "own profile",
   "settings.catalog.no_profile": "by default",
   "settings.catalog.profile_ignored": "own profile (shared defaults are disabled for it: ignoreDefaults)",
-  "settings.catalog.assign": "Assign settings to this model",
+  "settings.catalog.assign": "Configure profile and slots",
 
   // ===== Per-Model Profiles — advanced fields (Session 15, Q3 W3-4 Model profiles UI) =====
   "settings.profiles.advanced_section": "Advanced (optional overrides)",
@@ -2372,6 +2372,7 @@ window.I18N_EN = {
   "gguf.flash_attn_type_desc": "0=disabled, 1=auto, 2=enabled. The cppworker writes this as LLAMA_FLASH_ATTN_TYPE.",
   "gguf.n_threads": "Threads (n_threads)",
   "gguf.n_threads_desc": "Number of CPU threads. 0 = auto (uses all logical cores).",
+  "gguf.profiles_howto": "To configure mixed slot windows: click \"Add profile…\" → choose a model → enable \"Manual slot plan (mixed context windows)\" and fill in classes → save. Then use \"Apply (reload)\" for a loaded model or the \"Load\" button next to the model below.",
   "gguf.profiles_section_title": "Model profiles",
   "gguf.profiles_section_desc": "A model profile is the primary source of that model's parameters: context, slots, KV cache, GPU layers, reasoning and more. It overrides backend defaults and default layer values and applies on load or via Apply (reload).",
   "gguf.profiles_only_registered": "Model profiles are managed by the load balancer and require the backend to be registered. Use the 'Alternate URL' modal to connect to an unregistered backend.",

@@ -155,17 +155,21 @@
                     '<i class="fas fa-id-card"></i> ' +
                     '<span>' + _('gguf.profiles_section_title') + '</span>' +
                 '</h4>' +
-                '<p style="color:var(--text-muted);margin:0 0 12px 0;font-size:var(--font-size-xs);">' +
+                '<p style="color:var(--text-muted);margin:0 0 8px 0;font-size:var(--font-size-xs);">' +
                     _('gguf.profiles_section_desc') +
                 '</p>' +
+                '<div class="gguf-profiles-hint" style="margin:0 0 12px 0;padding:8px 10px;border-left:3px solid var(--accent,#4a9eff);background:var(--bg-secondary);font-size:var(--font-size-xs);color:var(--text-secondary);">' +
+                    '<i class="fas fa-circle-info"></i> ' +
+                    Utils.escapeHtml(_('gguf.profiles_howto', 'Как задать разные окна слотов: «Добавить профиль…» → выбрать модель → включить «Ручной план слотов (разные окна)» и заполнить классы → сохранить. Затем «Применить (reload)» для загруженной модели или кнопка «Загрузить» у нужной модели ниже.')) +
+                '</div>' +
                 (isRegistered
-                    ? ('<div id="cppProfilesList">' +
-                        '<div class="cpp-profiles-empty">' + (window.I18N ? I18N.t('settings.profiles.empty', '') : '') + '</div>' +
-                       '</div>' +
-                       '<button class="btn btn-primary" id="cppProfileAddBtn" style="margin-top:8px;">' +
+                    ? ('<button class="btn btn-primary" id="cppProfileAddBtn" style="margin-top:0;margin-bottom:8px;">' +
                            '<i class="fas fa-plus"></i> ' +
                            '<span>' + (window.I18N ? I18N.t('settings.profiles.add', 'Add profile…') : 'Add profile…') + '</span>' +
-                       '</button>')
+                       '</button>' +
+                       '<div id="cppProfilesList">' +
+                        '<div class="cpp-profiles-empty">' + (window.I18N ? I18N.t('settings.profiles.empty', '') : '') + '</div>' +
+                       '</div>')
                     : ('<div class="gguf-empty-detail" style="padding:12px;text-align:left;">' +
                         '<i class="fas fa-info-circle"></i> ' + _('gguf.profiles_only_registered') +
                        '</div>')) +

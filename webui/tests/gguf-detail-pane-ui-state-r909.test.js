@@ -39,6 +39,11 @@ check('сохранённая вкладка GGUF восстанавливает
     assert.strictEqual(state.detailPane, 'models');
 });
 
+check('R1102: сохранённая вкладка profiles тоже восстанавливается', () => {
+    const state = loadState('profiles');
+    assert.strictEqual(state.detailPane, 'profiles');
+});
+
 check('неизвестная сохранённая вкладка откатывается на about', () => {
     const state = loadState('not-a-real-tab');
     assert.strictEqual(state.detailPane, 'about');

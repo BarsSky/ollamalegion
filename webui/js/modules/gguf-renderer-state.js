@@ -51,7 +51,7 @@
     // переходы по страницам возвращали оператору «Модели»/«Настройки»/etc.,
     // а не сбрасывали панель на «Инфо». Неизвестное значение — fallback about.
     function initialDetailPaneR909() {
-        var allowed = { about: true, models: true, loaded: true, downloads: true, hf: true, settings: true, reexport: true };
+        var allowed = { about: true, models: true, loaded: true, profiles: true, downloads: true, hf: true, settings: true, reexport: true };
         try {
             if (window.UIState && typeof window.UIState.getString === 'function') {
                 var saved = window.UIState.getString('gguf.detailPane', 'about');

@@ -1149,10 +1149,17 @@
         if (!plan) { out.textContent = ''; return; }
         const st = slotPlanStats(plan);
         if (!st.ok) { out.textContent = '⚠ ' + st.error; return; }
-        out.textContent = translate('settings.profiles.slot_plan_summary',
+        const summaryText = translate('settings.profiles.slot_plan_summary',
             'Слотов: {slots} · сумма окон: {sum} · общий пул: {total} · резерв: {reserve}', {
                 slots: st.slots, sum: formatCtx(st.sum), total: formatCtx(st.total), reserve: formatCtx(st.reserve)
             });
+        const usedPct = st.total > 0 ? Math.min(100, Math.round((st.sum / st.total) * 100)) : 0;
+        const reservePct = st.total > 0 ? Math.min(100 - usedPct, Math.round((st.reserve / st.total) * 100)) : 0;
+        out.innerHTML = '<div>' + escapeHtml(summaryText) + '</div>' +
+            '<div title="' + escapeHtml(summaryText) + '" style="height:6px;margin-top:6px;border-radius:3px;overflow:hidden;background:var(--bg-tertiary);display:flex;">' +
+                '<span style="display:block;width:' + usedPct + '%;background:var(--accent,#4a9eff);"></span>' +
+                '<span style="display:block;width:' + reservePct + '%;background:var(--warning,#d29922);"></span>' +
+            '</div>';
         const simResult = overlay.querySelector('#wizSlotPlanSimResult');
         if (simResult) simResult.textContent = '';
     }

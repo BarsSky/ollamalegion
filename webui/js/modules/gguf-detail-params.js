@@ -401,7 +401,15 @@
         var activeSource = isLoaded;
         var rowsHtml = function (specs, active) {
             return specs.map(function (spec) {
-                var label = Utils.escapeHtml(_(spec.label, spec.field));
+                var impactText = (spec.impact || []).map(function (key) {
+                    return _('gguf.meta.impact_' + key, key);
+                }).filter(Boolean).join(' · ');
+                var impactHtml = impactText
+                    ? ' <span class="gguf-mp-impact" title="' + Utils.escapeHtml(_('gguf.meta.profile_effect', {
+                        impact: impactText
+                    })) + '">' + Utils.escapeHtml(impactText) + '</span>'
+                    : '';
+                var label = Utils.escapeHtml(_(spec.label, spec.field)) + impactHtml;
                 var hint = spec.hint
                     ? '<div class="gguf-mp-hint">' + Utils.escapeHtml(_(spec.hint, '')) + '</div>'
                     : '';

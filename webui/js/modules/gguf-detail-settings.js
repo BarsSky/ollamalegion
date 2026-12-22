@@ -63,6 +63,12 @@
             promoteBtn._ggufBoundR909 = true;
             promoteBtn.addEventListener('click', promoteBackendOptionsToDefaults);
         }
+        // R1104: подсказка «что меняет поле» — только presentation; значения,
+        // id и обработчики не меняются.
+        if (typeof window !== 'undefined' && window.SettingsMetaR1104 &&
+            typeof window.SettingsMetaR1104.annotate === 'function') {
+            try { window.SettingsMetaR1104.annotate(container); } catch (e) { /* не критично */ }
+        }
     }
 
     function bindBackendOptionsButtonsSoonR909(container) {
@@ -583,42 +589,54 @@
     const MODEL_PARAM_SPECS = [
         { field: 'contextLength', loadKey: 'contextSize', type: 'int', min: 256, max: 1048576, step: 256,
           label: 'gguf.ctx_size', hint: 'gguf.mp_ctx_hint', defaultKey: 'contextLength',
+          impact: ['context', 'vram'],
           factKeys: ['context_size', 'contextSize', 'contextLength'] },
         { field: 'contextPerSeq', loadKey: 'contextPerSeq', type: 'int', min: 0, max: 262144, step: 256,
           label: 'gguf.context_per_seq', hint: 'gguf.mp_ctx_seq_hint', defaultKey: 'contextPerSlot',
+          impact: ['context', 'vram', 'concurrency'],
           factKeys: ['context_per_seq', 'contextPerSeq'] },
         { field: 'numGpuLayers', loadKey: 'gpuLayers', type: 'int', min: -2, max: 200, step: 1,
           label: 'gguf.gpu_layers', hint: 'gguf.mp_gpu_hint', defaultKey: 'numGpuLayers',
+          impact: ['vram', 'speed'],
           factKeys: ['gpu_layers', 'gpuLayers', 'numGpuLayers'] },
         { field: 'batchSize', loadKey: 'batchSize', type: 'int', min: 1, max: 4096, step: 1,
           label: 'gguf.batch_size', hint: 'gguf.mp_batch_hint', defaultKey: 'batchSize',
+          impact: ['speed', 'vram'],
           factKeys: ['batch_size', 'batchSize'] },
         { field: 'parallel', loadKey: 'parallel', type: 'int', min: 0, max: 32, step: 1,
           label: 'gguf.parallel', hint: 'gguf.mp_parallel_hint', defaultKey: 'parallel',
+          impact: ['concurrency', 'vram'],
           factKeys: ['parallel', 'max_slots', 'maxSlots'] },
         { field: 'kvCacheType', loadKey: 'kvCacheType', type: 'enum', options: ['f16', 'q8_0', 'q4_0'],
           label: 'gguf.kv_cache_type', hint: 'gguf.mp_kv_hint', defaultKey: 'kvCacheType',
+          impact: ['vram'],
           factKeys: ['kv_cache_type', 'kvCacheType'] },
         { field: 'flashAttn', loadKey: 'flashAttn', type: 'bool',
           label: 'gguf.flash_attn', hint: 'gguf.mp_flash_hint', defaultKey: 'flashAttn',
+          impact: ['speed', 'vram'],
           factKeys: ['flash_attn', 'flashAttn', 'flashAttnType'] },
         { field: 'useMmap', loadKey: 'useMmap', type: 'bool',
           label: 'gguf.use_mmap', hint: 'gguf.mp_mmap_hint', defaultKey: 'useMmap',
+          impact: ['memory'],
           factKeys: ['use_mmap', 'useMmap'] },
         // R924: NUMA уже принимался профилем, но балансер/воркер его теряли,
         // а карточка модели не показывала значение вовсе.
         { field: 'numa', loadKey: 'numa', type: 'bool',
           label: 'gguf.numa', hint: 'gguf.numa_desc', defaultKey: 'numa',
+          impact: ['speed'],
           factKeys: ['numa'] },
         { field: 'enableReasoning', loadKey: 'enableReasoning', type: 'bool',
           label: 'gguf.reasoning', hint: 'gguf.mp_reasoning_hint', defaultKey: 'enableReasoning',
+          impact: ['behavior'],
           factKeys: ['reasoning_enabled', 'reasoningEnabled', 'reasoning', 'enableReasoning'] },
         // Дополнительно: per-tensor override для MoE — контракт загрузки их знает
         // (llamaCppLoadBodyKeys), происхождение по ним бэкенд не считает.
         { field: 'overrideTensors', loadKey: 'overrideTensors', type: 'list', advanced: true,
-          label: 'gguf.override_tensors', hint: 'gguf.mp_override_hint', factKeys: [] },
+          label: 'gguf.override_tensors', hint: 'gguf.mp_override_hint',
+          impact: ['vram', 'compat'], factKeys: [] },
         { field: 'overrideTensorBufts', loadKey: 'overrideTensorBufts', type: 'list', advanced: true,
-          label: 'gguf.override_bufts', hint: 'gguf.mp_override_bufts_hint', factKeys: [] }
+          label: 'gguf.override_bufts', hint: 'gguf.mp_override_bufts_hint',
+          impact: ['vram', 'compat'], factKeys: [] }
     ];
 
 

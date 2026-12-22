@@ -715,8 +715,8 @@
                         ${f.loaded ? '' : `<button class="btn btn-primary btn-sm" data-action="catalog-load" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('gguf.load_model', 'Загрузить модель'))}">
                             <i class="fas fa-play"></i> ${escapeHtml(I18N.t('gguf.load_model', 'Загрузить модель'))}
                         </button>`}
-                        <button class="btn btn-secondary" data-action="catalog-edit" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль и слоты'))}">
-                            <i class="fas fa-sliders"></i>
+                        <button class="btn btn-secondary btn-sm" data-action="catalog-edit" data-name="${escapeHtml(f.name)}" title="${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль и слоты'))}">
+                            <i class="fas fa-sliders"></i> ${escapeHtml(I18N.t('settings.catalog.assign', 'Настроить профиль и слоты'))}
                         </button>
                     </div>
                 </div>

@@ -580,6 +580,13 @@ func (m *ModelManager) GetModelMeta(filename string) (*GGUFModelMeta, error) {
 			if meta.SWAPattern == "" && hdr.SWAPattern != "" {
 				meta.SWAPattern = hdr.SWAPattern
 			}
+			// R1095: период SWA (Muse-Glimmer) и n_ff по слоям (Nemotron-H).
+			if meta.SWAPeriod == 0 && hdr.SWAPeriod > 0 {
+				meta.SWAPeriod = hdr.SWAPeriod
+			}
+			if len(meta.FFNPerLayer) == 0 && len(hdr.FFNPerLayer) > 0 {
+				meta.FFNPerLayer = hdr.FFNPerLayer
+			}
 			// R707 (2026-11-25): послойная раскладка KV — вторая ширина V у
 			// оконного класса, число KV-голов по слоям, визиты loop-схемы.
 			// Без них gemma-4 считался шириной глобальных слоёв, а Inkling-2 —

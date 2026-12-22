@@ -18,6 +18,12 @@ import (
 
 const clineStateTTL = 2 * time.Hour
 
+// clineStrictAssistantHintR1099 — клиентская специфика, перенесённая из ядра
+// R1049. Ядро больше не знает про PowerShell/here-string; этот текст
+// прикладывается только адаптером Cline и только к strict-assistant запросу
+// с tools[]. Другие агенты его не получают.
+const clineStrictAssistantHintR1099 = "Cline/PowerShell: не используй here-string @'...'@ и python -c для записи файлов; дроби большие записи на короткие команды."
+
 type clineTaskState struct {
 	Goal           string
 	Clarifications []string
@@ -39,6 +45,33 @@ func AnnotateRequest(r *http.Request, body []byte) *http.Request {
 		return WithTaskContext(r, ctx)
 	}
 	return r
+}
+
+// AssistantHintForRequest returns an adapter-owned strict-assistant hint for
+// the identified client. It is intentionally separate from TaskContext: the
+// Cline system marker is an explicit client capability, not message-content
+// inference for task state. The balancer forwards it only for strict-assistant
+// requests; the worker never applies it to other agents.
+func AssistantHintForRequest(r *http.Request, body []byte) (agent, hint string) {
+	if r == nil || len(body) == 0 {
+		return "", ""
+	}
+	req, err := agentprotocol.ParseRequestBody(clineProtocolForPath(r), body)
+	if err != nil || len(req.Messages) == 0 {
+		return "", ""
+	}
+	var systemParts []string
+	for _, m := range req.Messages {
+		if strings.EqualFold(strings.TrimSpace(m.Role), "system") {
+			systemParts = append(systemParts, m.Content)
+		}
+	}
+	systemText := strings.ToLower(strings.Join(systemParts, "\n"))
+	if !strings.Contains(systemText, "you are cline") &&
+		!strings.Contains(systemText, "cline, an ai coding agent") {
+		return "", ""
+	}
+	return "cline", clineStrictAssistantHintR1099
 }
 
 func clineProtocolForPath(r *http.Request) agentprotocol.Protocol {

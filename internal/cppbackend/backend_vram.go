@@ -1,7 +1,6 @@
 package cppbackend
 
 import (
-	"fmt"
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/internal/memfit"
@@ -230,6 +229,14 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// весами), а llama.cpp получит n_gpu_layers в визитах; без этих ключей план
 	// «24 слоя» означал «24 из 48 визитов», то есть ноль блоков на GPU.
 	applyLoopSchemaToSpec(&spec, specArch, loopCount, loopStart, loopEnd)
+	// R1095: the RPC-aware budget is only valid if this load will actually use
+	// RPC capacity. After R909/disabled/unreachable RPC the planner must use
+	// local VRAM+RAM; otherwise remote RAM silently appears in a local plan.
+	budgetLocal := b.MemfitBudgetLocal()
+	budgetAll := budgetLocal
+	if !opts.LocalOnlyR1095 {
+		budgetAll = b.MemfitBudgetFor(name)
+	}
 	if meta != nil {
 		applyKVPlanToSpec(&spec, meta)
 	} else if mm := b.ModelManager(); mm != nil {
@@ -241,6 +248,8 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 			applyKVPlanToSpec(&spec, m2)
 		}
 	}
+	geometryKnown := spec.Complete()
+	opts.GeometryKnownR1095 = geometryKnown
 	// R396 (2026-11-04): режим mmap решается ДО memfit.
 	//
 	// 2026-06-26 BUGFIX (сохранено): для больших моделей (model_size > 70% свободной
@@ -261,8 +270,10 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// S1 (2026-10-13): эвристика «модель больше 70% доступной VRAM → mmap» тоже
 	// обязана видеть удалённые узлы: иначе для модели, которая влезает только в
 	// паре «локальная карта + узел», mmap включался/выключался по локальной карте.
-	if _, remoteFree, n := b.remoteVRAMBytes(); n > 0 {
-		totalVRAMMB += remoteFree / (1024 * 1024)
+	if !opts.LocalOnlyR1095 {
+		if _, remoteFree, n := b.remoteVRAMBytes(); n > 0 {
+			totalVRAMMB += remoteFree / (1024 * 1024)
+		}
 	}
 	modelSizeMB := modelSizeBytes / (1024 * 1024)
 	if totalVRAMMB > 0 && uint64(modelSizeMB)*100 > totalVRAMMB*70 && !opts.UseMmap {
@@ -274,7 +285,15 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		opts.UseMmap = true
 	}
 
+	// R1095: a local-only/fallback plan is admitted against local VRAM+RAM
+	// (resident CPU weights). mmap may be enabled for the actual partial load
+	// after the plan is accepted, but it must not be the reason a model that
+	// does not fit local memory is claimed to fit. Remote RAM is never present
+	// in MemfitBudgetLocal.
 	policy := MemfitPolicyForMmap(opts.UseMmap)
+	if opts.LocalOnlyR1095 {
+		policy = MemfitPolicyForMmap(false)
+	}
 	if opts.PlacementPolicy != "" || opts.GPULayersLocked {
 		logger.Get().Infow("R906.1: memfit placement request",
 			"model", name,
@@ -290,7 +309,11 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		GPULayersLocked: opts.GPULayersLocked,
 		RequireFullVRAM: types.RequiresFullVRAM(opts.PlacementPolicy),
 	}
-	verdict := memfit.Evaluate(spec, placementRequest, b.MemfitBudgetFor(name), policy)
+	planBudget := budgetAll
+	if opts.LocalOnlyR1095 {
+		planBudget = budgetLocal
+	}
+	verdict := memfit.Evaluate(spec, placementRequest, planBudget, policy)
 
 	// R871 (2026-12-11): донор — ресурс «когда без него не влезает», а не «всегда,
 	// когда настроен».
@@ -304,7 +327,7 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// Считаем ЛОКАЛЬНЫЙ вердикт на то же окно с автоподбором слоёв: exact_fit →
 	// планируем по локальным числам и помечаем opts, чтобы backend_load не отдавал
 	// узлы в мост. Сомнение (нет окна/метаданных) трактуется как «донор нужен».
-	if b.RPCEnabled() && len(b.ActiveRPCServers()) > 0 {
+	if !opts.LocalOnlyR1095 && b.RPCEnabled() && len(b.ActiveRPCServers()) > 0 {
 		needed, localV := donorNeededR871(spec, placementRequest, policy, b.MemfitBudgetLocal())
 		if !needed {
 			opts.DonorNotNeededR871 = true
@@ -377,20 +400,27 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 		}
 	}
 
-	// «Неизвестно» — НЕ отказ: если метаданных модели нет (нет файла, скан не
-	// прошёл), судить не о чем, и запрошенные опции остаются как есть. Иначе
-	// сервис отказывался бы загружать всё, чего нет в каталоге (и ломал бы
-	// stub-режим, где моделей на диске нет вовсе).
+	// R1095: unknown geometry is now fail-closed, not a silent return with
+	// AUTO (-2). A C bridge would interpret -2 as "all layers on GPU" and
+	// OOM; worse, after R909 it would do that without RPC. The new architecture
+	// parser above removes this state for Nemotron-H/MoE and Muse-Glimmer; for
+	// a genuinely unknown header the only honest plan is an error with numbers.
 	if verdict.Stage == memfit.StageUnknown {
-		// R909: без вердикта нельзя отдавать слои RPC CPU/RAM вслепую.
-		// LoadModelWithOpts при активном плане исключит RPC-серверы из этой
-		// загрузки (legacy оставляет прежний fallback).
 		opts.PlanUnknown = true
 		if logger.Get() != nil {
 			logger.Get().Debugw(i18n.T("cppbackend.backend.no_model_metadata"),
 				"model", name, "requested_gpu_layers", opts.GPULayers)
-			if layoutPlanMode() != "legacy" {
-				logger.Get().Warnw("R906 geometry unavailable — memfit verdict unknown; R909 disables RPC layout for this load to avoid blind RPC CPU/RAM allocation",
+		}
+		// R1095: AUTO (-2) and local-only/fallback planning must not reach the
+		// C bridge without geometry: -2 means "all layers on GPU" there. An
+		// explicit operator value (0, positive, or -1 = all layers) keeps the
+		// historical explicit behavior, but R909 still removes RPC capacity
+		// for this load. This preserves stub/explicit-CPU paths while closing
+		// the blind AUTO allocation.
+		if opts.GPULayers == -2 || opts.LocalOnlyR1095 {
+			opts.PlanSourceR1095 = "fail"
+			if logger.Get() != nil {
+				logger.Get().Warnw("R1095 geometry/plan unknown — refusing AUTO/local-only load instead of passing -2 or guessing a local plan; no blind RPC CPU/RAM allocation",
 					"model", name,
 					"n_layers", totalLayers,
 					"n_heads", nHeads,
@@ -399,19 +429,42 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 					"kv_layers", spec.KVLayers,
 					"kv_head_dim", spec.KVHeadDim,
 					"meta_present", meta != nil,
-					"header_present", header != nil)
+					"header_present", header != nil,
+					"local_only", opts.LocalOnlyR1095)
 			}
+			code := LoadPlanCodeUnresolved
+			detail := "memfit could not produce a load plan"
+			if !geometryKnown {
+				code = LoadPlanCodeUnknownGeometry
+				detail = "GGUF geometry is incomplete; local VRAM+RAM fit cannot be verified"
+			} else if verdict.Suggestion != "" {
+				detail = verdict.Suggestion
+			}
+			return opts, loadPlanErrorR1095(code, name, detail,
+				planDiagnosticsR1095(name, spec, opts, budgetLocal, budgetAll, policy), nil)
+		}
+		// Explicit gpu layers from the operator: proceed, but mark the plan
+		// unknown so LoadModelWithOpts/R909 drops RPC and the bridge uses the
+		// exact explicit value rather than AUTO.
+		if opts.PlanSourceR1095 == "" {
+			opts.PlanSourceR1095 = "local"
 		}
 		return opts, nil
 	}
 
 	if !verdict.Fits() {
+		opts.PlanSourceR1095 = "fail"
 		logger.Get().Errorw("cannot load model - insufficient memory (memfit)",
 			"model", name,
 			"path", path,
 			"verdict", verdict.String(),
 			"suggestion", verdict.Suggestion)
-		return opts, fmt.Errorf("cannot load model %s: %s", name, verdict.Suggestion)
+		code := LoadPlanCodeInsufficientMemory
+		if opts.LocalOnlyR1095 {
+			code = LoadPlanCodeInsufficientLocal
+		}
+		return opts, loadPlanErrorR1095(code, name, verdict.Suggestion,
+			planDiagnosticsR1095(name, spec, opts, budgetLocal, budgetAll, policy), nil)
 	}
 
 	// R906: сохраняем tiered-план для tensor_split. GPULayers — общий
@@ -421,6 +474,25 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	opts.VRAMGPULayers = verdict.VRAMGPULayers
 	opts.RemoteCPULayers = verdict.RemoteCPULayers
 	opts.TierPlanSet = true
+	rpcPlanUsed := !opts.LocalOnlyR1095 && b.RPCEnabled() && len(b.ActiveRPCServers()) > 0 && !opts.DonorNotNeededR871
+	if opts.LocalOnlyR1095 {
+		opts.PlanSourceR1095 = "local"
+	} else if rpcPlanUsed {
+		opts.PlanSourceR1095 = "rpc"
+	} else {
+		opts.PlanSourceR1095 = "local"
+	}
+	// R1095: precompute the local-only fallback against resident local
+	// VRAM+RAM. It is used once if an RPC bridge load fails or the RPC gate
+	// rejects the nodes; otherwise the main RPC plan stays unchanged.
+	if opts.FallbackR1095 != nil {
+		localPolicy := MemfitPolicyForMmap(false)
+		localV := memfit.Evaluate(spec, placementRequest, budgetLocal, localPolicy)
+		fb := localFallbackFromVerdictR1095(localV, budgetLocal, budgetAll, localPolicy, b.ActiveRPCServers())
+		fb.GeometryKnown = geometryKnown
+		fb.RPCPlanUsed = rpcPlanUsed
+		*opts.FallbackR1095 = *fb
+	}
 	if layoutPlanMode() != "legacy" {
 		planRemote := remoteDevices(b.rpcDeviceSnapshot())
 		if opts.DonorNotNeededR871 {

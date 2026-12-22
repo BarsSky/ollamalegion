@@ -89,6 +89,10 @@ type GGUFModelMeta struct {
 	SlidingWindow  int    `json:"slidingWindow,omitempty"`
 	SWAKeyLength   int    `json:"swaKeyLength,omitempty"`
 	SWAPattern     string `json:"swaPattern,omitempty"`
+	// R1095: Muse-Glimmer задаёт SWA-паттерн периодом, Nemotron-H/MoE —
+	// послойный feed_forward_length. Оба нужны для точной KV-раскладки.
+	SWAPeriod   int   `json:"swaPeriod,omitempty"`
+	FFNPerLayer []int `json:"ffnPerLayer,omitempty"`
 
 	// R707 (2026-11-25): послойная раскладка KV. Прежние поля описывали КЛАСС
 	// глобальных слоёв; здесь — вторая ширина (V) оконного класса, число KV-голов

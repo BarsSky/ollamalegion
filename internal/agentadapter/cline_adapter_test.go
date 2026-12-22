@@ -38,6 +38,21 @@ func resetClineStateForTest(t *testing.T) {
 	})
 }
 
+func TestClineAssistantHintIsAdapterOnly(t *testing.T) {
+	resetClineStateForTest(t)
+	r := httptest.NewRequest("POST", "/api/chat", nil)
+	r.RemoteAddr = "192.0.2.42:5555"
+	agent, hint := AssistantHintForRequest(r, clineTestBody(t, "You are Cline, an AI coding agent.", true, "Write app.py"))
+	if agent != "cline" || hint == "" {
+		t.Fatalf("Cline hint missing: agent=%q hint=%q", agent, hint)
+	}
+	other := httptest.NewRequest("POST", "/api/chat", nil)
+	other.RemoteAddr = "192.0.2.42:5555"
+	if a, h := AssistantHintForRequest(other, clineTestBody(t, "You are a generic assistant", true, "Write app.py")); a != "" || h != "" {
+		t.Fatalf("non-Cline got adapter hint: agent=%q hint=%q", a, h)
+	}
+}
+
 func TestClineAdapterNonClineNoContext(t *testing.T) {
 	resetClineStateForTest(t)
 	r := httptest.NewRequest("POST", "/api/chat", nil)

@@ -34,7 +34,8 @@ text as an injection and refuse to follow it.
 | R891 (`withResetPolicyR891`) | clean_reset/continuation explanation | system | `[BRIDGE RESET R891]` removed in R1064; R891 off |
 | R445 (`clientErrorHintsR445`) | client errors (e.g. old_text conflict) | system via helper | P1/R1065 |
 | R455/R456/R457 (`clientToolGuidanceHint…`) | last command failed / repeated call / file body as text | system via helper | P1/R1065 |
-| R1049 (`injectStrictAssistantPolicyR1049`) | strict policy based on actual tools | system via helper | P1/R1065 |
+| R1049 (`injectStrictAssistantPolicyR1049`) | strict policy based on actual tools | system via helper | P1/R1065; R1099 made core capability-only |
+| R1099 `X-OllamaLegion-Adapter-Hint` | Cline/PowerShell refinement for strict policy | system via helper; strict + tools only | wording lives in `internal/agentadapter`, not core |
 | R832 (`injectTurnGuardHintR832`) | empty continuation without a tool call | system via helper | P1/R1065 |
 | `appendToolRepairInstruction` | schema violations for a retry generation | system via helper | P1/R1065 |
 | R1053 (`applyTaskContractR900`) | task contract after explicit compaction metadata | system (balancer) | explicit adapter metadata; not text heuristics |
@@ -51,6 +52,15 @@ or `[BRIDGE RESET]`, but old Cline histories may still contain those blocks
 before prompt rendering; assistant/system messages are not rewritten. This is
 not a new injection or client-data removal — only legacy-patch cleanup in the
 model-facing prompt.
+
+**R1099 (2026-12-22):** Cline/PowerShell specificity (`here-string @'...'@`,
+`python -c`) was removed from core R1049. Its wording lives in
+`internal/agentadapter/cline_adapter.go`; the balancer encodes it into
+`X-OllamaLegion-Adapter-Hint` only for strict-assistant tool requests after an
+explicit Cline detector. The worker adds the hint to system only when
+`StrictAssistant=true` and `tools[]` is non-empty; R1049 policy stays enabled
+and capability-aware, and other agents receive no hint. Any incoming header is
+cleared by the balancer and set only from the adapter.
 
 ## 3. Invariants
 
@@ -74,6 +84,10 @@ model-facing prompt.
   user/tool prompt history; assistant replies and system are unchanged.
 - `TestR891_FirstRequestResetsAndDropsHistory`, `TestR891_ContinuationKeepsOnlySuffix`
   — reset explanation is system-only; no marker in messages.
+- `TestR1099StrictPromptIncludesAdapterHint`, `TestR1099AdapterHintOnlyForStrictToolRequests`,
+  `TestR1099ClineStrictGetsAdapterHint`, `TestR1049CorePolicyHasNoClineShellSyntax`
+  — the Cline hint reaches strict prompts, non-Cline/non-strict requests do not
+  get it, and core R1049 contains no Cline/PowerShell constructs.
 - `TestR1065_SystemPolicyChannelOnly`, `TestR1065_SystemPolicyCreatesSystemBeforeUser`,
   `TestR1065_TurnGuardHintStaysInSystem`, `TestR1065_ToolRepairInstructionStaysInSystem`
   — helper preserves user/tool and does not duplicate policy.

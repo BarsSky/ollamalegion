@@ -94,11 +94,18 @@ Three geometry-loss sources were fixed:
    missing, not only when `NLayers/NEmbd/NHeads/KeyLength` are missing. Header
    read failures are now logged.
 
-If geometry is still unknown, there is **no new refusal**: loading keeps the
-legacy path, but logs a warning with
-`n_layers/n_heads/n_kv_heads/n_embd/kv_layers/kv_head_dim/meta_present/header_present`.
-That is a temporary diagnostic tail; it can be tightened separately after the
-A10 stand confirms the plan.
+If geometry is still unknown (for example an unknown `general.architecture` or
+a corrupt header), after R1095 loading **does not pass AUTO `-2` to the C
+bridge**: for `GPULayers=-2` or local-only planning it returns a structured
+`unknown_geometry_no_local_fit`/`load_plan_unresolved` error with
+`n_layers/n_heads/n_kv_heads/n_embd/kv_layers/kv_head_dim`. An explicit
+operator value (`0`, positive, `-1`) keeps the legacy path, but R909 still
+drops RPC nodes, so remote RAM without RPC is never counted. The local fallback
+rules are in the [R1095 plan](../plans/2026-12-22-load-fallback-geometry-r1095.ru.md).
+R1095 also parses `nemotron_h`, `nemotron_h_moe`, and `muse-glimmer`: Nemotron
+KV is counted only on attention layers (`head_count_kv` array), Muse uses an SWA
+plan from `sliding_window`/pattern period. These families no longer reach
+`StageUnknown` before load.
 
 ## 5. Enabling and rolling back
 
@@ -190,5 +197,6 @@ zero remote RAM.
 * Balancer, model profiles, API and WebUI contracts.
 * Parallel slots (`RuntimeModelSlots`, `maxConcurrentRequests`) — a separate
   capacity setting.
-* With unknown geometry, the legacy RPC fallback remains an emergency path, but
-  it is now explicitly logged and no longer presented as an R906 plan.
+* With unknown geometry, the legacy RPC fallback is no longer a path for AUTO
+  `-2`: after R1095 it is fail-closed (see section 4). Explicit operator layer
+  values stay explicit; R909 still removes RPC.

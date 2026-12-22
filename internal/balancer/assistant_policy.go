@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"ollama-loadbalancer/internal/agentadapter"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -91,17 +92,23 @@ func (p *Proxy) prepareAssistantPolicyR1049(r *http.Request, backendID string, b
 		parsed = assistantFactsFromBodyR1049(body)
 	}
 	// Если тело уже было разобрано в ServeHTTP, факты там полнее; для router-
-	// пути без parsedRequest разбираем bodyBuf.
+	// пути без parsedRequest разбираем bodyBuf. RawBody сохраняет возможность
+	// adapter-детектору увидеть Cline-маркер и на generic-пути.
 	if parsed == nil {
 		return
+	}
+	if len(body) == 0 && len(parsed.RawBody) > 0 {
+		body = parsed.RawBody
 	}
 	p.recordAssistantTelemetryR1049(backendID, parsed)
 	if r == nil {
 		return
 	}
-	// Always clear both headers: only the balancer may set per-backend policy.
+	// Always clear all policy headers: only the balancer may set per-backend
+	// policy, and only an agent adapter may supply agent-specific hints.
 	r.Header.Del(types.AssistantPolicyHeader)
 	r.Header.Del(types.RuntimePolicyHeader)
+	r.Header.Del(types.AdapterHintHeader)
 	if !parsed.HasTools && parsed.ToolCalls == 0 {
 		return
 	}
@@ -111,6 +118,16 @@ func (p *Proxy) prepareAssistantPolicyR1049(r *http.Request, backendID string, b
 	}
 	if strings.EqualFold(strings.TrimSpace(b.AssistantPolicy), types.AssistantPolicyStrict) {
 		r.Header.Set(types.AssistantPolicyHeader, types.AssistantPolicyStrict)
+		// R1099: client-specific strict-assistant wording belongs to the agent
+		// adapter. The core R1049 policy remains capability-based; only Cline
+		// gets the Cline/PowerShell hint and other agents get no hint.
+		if agent, hint := agentadapter.AssistantHintForRequest(r, body); hint != "" {
+			if encoded := types.EncodeAdapterHintHeader(types.AdapterHint{
+				Agent: agent, StrictAssistant: hint,
+			}); encoded != "" {
+				r.Header.Set(types.AdapterHintHeader, encoded)
+			}
+		}
 	}
 	rp := runtimePolicyForBackendR1061(b)
 	// Send the new envelope only if there is at least one explicit runtime

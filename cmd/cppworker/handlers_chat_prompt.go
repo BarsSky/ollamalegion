@@ -370,6 +370,17 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 		}
 	}
 
+	// R1099: client-specific strict-assistant wording from the agent adapter
+	// (Cline/PowerShell). It is separate from the generic R1049 policy and is
+	// applied only for strict assistant tool requests; other agents get none.
+	if hint := assistantAdapterHintForOptionsR1099(opts); hint != "" {
+		msgs, system = appendSystemPolicyR1065(msgs, system, hint)
+		if logger.Get() != nil {
+			logger.Get().Infow("R1099: adapter strict-assistant hint added to system",
+				"model", modelName, "hint_len", len(hint), "tools", len(opts.Tools))
+		}
+	}
+
 	// R832 (2026-12-03): ХОД-«ПУСТОЕ ПРОДОЛЖЕНИЕ» — УПРЕЖДАЮЩАЯ ПОДСКАЗКА.
 	//
 	// ЖИВОЙ ДЕФЕКТ (Cline → Qwen3.8-9B, без размышлений): после успешного

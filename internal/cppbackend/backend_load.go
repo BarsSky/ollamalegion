@@ -71,7 +71,80 @@ func applyRPCServersR105(cfg *bridge.ModelConfig, configured []string) []string 
 }
 
 // LoadModelWithOpts — загрузка модели с опциями (кэш, GPU-слои, split).
+//
+// R1095: wrapper around one load attempt. If RPC was part of the load and the
+// C bridge failed, it performs exactly ONE local retry using the plan that
+// checkVRAMForModel precomputed against local VRAM+RAM. If no verified local
+// plan exists, the error is rpc_load_failed_local_insufficient with numbers.
 func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path string, opts LoadModelOpts) error {
+	fallback := &LocalFallbackPlanR1095{}
+	opts.FallbackR1095 = fallback
+	attempt := func(o LoadModelOpts) error {
+		return b.loadModelWithOptsAttempt(ctx, name, path, o)
+	}
+	return loadWithLocalFallbackR1095(ctx, name, opts, fallback, attempt)
+}
+
+// loadWithLocalFallbackR1095 owns the one-retry rule. Keeping it separate from
+// the C-bridge attempt makes the decision testable and guarantees the load
+// attempt itself never recursively starts another RPC load.
+func loadWithLocalFallbackR1095(ctx context.Context, name string, opts LoadModelOpts,
+	fallback *LocalFallbackPlanR1095, attempt func(LoadModelOpts) error) error {
+	err := attempt(opts)
+	if err == nil {
+		return nil
+	}
+	if !fallback.RPCBridgeUsed {
+		return err
+	}
+	if nonRetryableBridgeErrorR1095(err) {
+		return err
+	}
+	if ctx != nil && ctx.Err() != nil {
+		// Cancellation is not an RPC failure; a local retry would only add
+		// work after the caller asked to stop.
+		return err
+	}
+	if !fallback.Ready {
+		details := fallbackPlanDetailsR1095(name, fallback)
+		details["rpc_load_error"] = err.Error()
+		return loadPlanErrorR1095(LoadPlanCodeRPCLoadFailedLocalInsufficient, name,
+			"RPC bridge load failed and precomputed local fallback is not sufficient",
+			details, err)
+	}
+	retry := opts
+	retry.LocalOnlyR1095 = true
+	retry.PlanSourceR1095 = "local_fallback"
+	retry.FallbackReasonR1095 = "rpc_load_failed"
+	retry.GPULayers = fallback.GPULayers
+	retry.GPULayersLocked = true
+	retry.VRAMGPULayers = fallback.VRAMGPULayers
+	retry.RemoteCPULayers = 0
+	retry.TierPlanSet = true
+	retry.UseMmap = fallback.UseMmap
+	retry.RPCUnavailableServersR1095 = append([]string(nil), fallback.RPCServers...)
+	retry.FallbackR1095 = &LocalFallbackPlanR1095{}
+	if logger.Get() != nil {
+		logger.Get().Warnw("R1095: RPC bridge load failed — trying one local fallback attempt",
+			"model", name,
+			"local_gpu_layers", fallback.GPULayers,
+			"local_stage", fallback.Stage,
+			"error", err)
+	}
+	if retryErr := attempt(retry); retryErr != nil {
+		details := fallbackPlanDetailsR1095(name, fallback)
+		details["rpc_load_error"] = err.Error()
+		details["local_retry_error"] = retryErr.Error()
+		return loadPlanErrorR1095(LoadPlanCodeRPCLoadFailedLocalInsufficient, name,
+			"RPC bridge load failed and local fallback retry failed: "+retryErr.Error(),
+			details, retryErr)
+	}
+	return nil
+}
+
+// loadModelWithOptsAttempt — one load attempt. The public wrapper owns the
+// single RPC→local retry; this function never recursively calls itself.
+func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, path string, opts LoadModelOpts) error {
 	// R902: начало любой загрузки меняет ёмкость/занятость. Старые planning-
 	// leases больше не действительны; новый план должен быть построен заново.
 	b.InvalidateCapacityPlansR902("load start")
@@ -128,8 +201,19 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// модели, хотя донор — необязательный ресурс. Планирование использует тот же
 	// отфильтрованный список (PlanningRPCServers), поэтому фантомной памяти
 	// мёртвого узла в плане уже нет.
+	// R1095: an AUTO (-2) load with no usable RPC configuration is a local
+	// planning case. Admit it against local VRAM+RAM first; do not let an
+	// unrequested disk-backed mmap turn a non-fitting model into a "fit".
+	if !opts.LocalOnlyR1095 && opts.GPULayers == -2 && len(b.activeRPCServers()) == 0 {
+		opts.LocalOnlyR1095 = true
+		if b.cfg.RPCEnabled {
+			opts.FallbackReasonR1095 = "rpc_not_configured"
+		} else {
+			opts.FallbackReasonR1095 = "rpc_disabled"
+		}
+	}
 	var loadRPCServers []string
-	if b.cfg.RPCEnabled && len(b.cfg.RPCServers) > 0 {
+	if !opts.LocalOnlyR1095 && b.cfg.RPCEnabled && len(b.cfg.RPCServers) > 0 {
 		loadRPCServers = b.filterReachableRPC(b.activeRPCServers())
 		if excluded := b.ExcludedRPCServers(); len(excluded) > 0 {
 			if len(loadRPCServers) == 0 {
@@ -142,7 +226,28 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 			}
 		}
 	}
+	// R1095: RPC configured but no reachable node means the load must be
+	// planned against local VRAM+RAM only. Do not let the RPC-aware budget
+	// silently put layers into remote RAM that the bridge will never receive.
+	if !opts.LocalOnlyR1095 && len(loadRPCServers) == 0 && b.cfg.RPCEnabled && len(b.activeRPCServers()) > 0 {
+		opts.LocalOnlyR1095 = true
+		opts.FallbackReasonR1095 = "rpc_unavailable"
+		if excluded := b.ExcludedRPCServers(); len(excluded) > 0 {
+			opts.RPCUnavailableServersR1095 = append([]string(nil), excluded...)
+		} else {
+			opts.RPCUnavailableServersR1095 = append([]string(nil), b.activeRPCServers()...)
+		}
+		logger.Get().Warnw("R1095: RPC nodes are unavailable — planning with local VRAM+RAM only",
+			"model", name, "servers_dropped", opts.RPCUnavailableServersR1095)
+	}
+	if opts.LocalOnlyR1095 {
+		if len(loadRPCServers) > 0 {
+			opts.RPCUnavailableServersR1095 = append([]string(nil), loadRPCServers...)
+			loadRPCServers = nil
+		}
+	}
 
+	opts.RPCPlanServersR1095 = append([]string(nil), loadRPCServers...)
 	// Валидация VRAM перед загрузкой и авто-подбор оптимальных gpuLayers.
 	// Выполняется ДО pre-allocation inst, чтобы не плодить phantom entries
 	// в b.models при ошибке валидации.
@@ -150,6 +255,20 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	if opts, err = b.checkVRAMForModel(name, path, opts); err != nil {
 		return err
 	}
+	// R1095: never pass the AUTO sentinel to the C bridge. llama.cpp treats
+	// any negative n_gpu_layers as "all layers on GPU"; -2 is our internal
+	// planning marker and must be resolved to a concrete plan or an error.
+	if opts.GPULayers == -2 {
+		opts.PlanSourceR1095 = "fail"
+		return loadPlanErrorR1095(LoadPlanCodeUnresolved, name,
+			"AUTO gpuLayers=-2 survived load planning; refusing to call the bridge",
+			map[string]interface{}{
+				"model": name, "geometry_known": opts.GeometryKnownR1095,
+				"plan_source": opts.PlanSourceR1095, "gpu_layers": opts.GPULayers,
+				"local_only": opts.LocalOnlyR1095,
+			}, nil)
+	}
+	logLoadPlanR1095(name, opts, loadRPCServers)
 	// R871 (2026-12-11): донор подключается только когда без него не влезает.
 	// checkVRAMForModel уже посчитал локальный вердикт (donor_need.go); здесь
 	// решение применяется: узлы не уходят в мост, watchdog не запускается.
@@ -521,6 +640,30 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 		}
 	}
 
+	// R1095: RPC was part of the plan but the readiness gate rejected every
+	// node. Do not let the bridge load a plan that assumed remote layers while
+	// receiving no RPC devices (that ends in the same OOM/plan mismatch).
+	// Apply the precomputed local plan if it is sufficient; otherwise fail
+	// fast with rpc_load_failed_local_insufficient and explicit numbers.
+	if len(loadRPCServers) > 0 && len(bridgeRPCServers) == 0 &&
+		opts.FallbackR1095 != nil && opts.FallbackR1095.RPCPlanUsed {
+		if !applyLocalFallbackPlanR1095(&opts, opts.FallbackR1095) {
+			b.removeOwnInstance(name, inst)
+			return loadPlanErrorR1095(LoadPlanCodeRPCLoadFailedLocalInsufficient, name,
+				"RPC layout was unavailable before bridge load and no verified local fallback exists",
+				fallbackPlanDetailsR1095(name, opts.FallbackR1095), nil)
+		}
+		opts.FallbackReasonR1095 = "rpc_gate_unavailable"
+		opts.RPCUnavailableServersR1095 = append([]string(nil), loadRPCServers...)
+		gpuLayers = opts.GPULayers
+		cfg.NGPULayers = gpuLayers
+		cfg.UseMmap = opts.UseMmap
+		loadRPCServers = nil
+		logger.Get().Warnw("R1095: RPC gate rejected all nodes — using precomputed local fallback plan",
+			"model", name, "local_gpu_layers", gpuLayers,
+			"local_stage", opts.FallbackR1095.Stage, "use_mmap", opts.UseMmap)
+	}
+
 	if servers := applyRPCServersR105(&cfg, bridgeRPCServers); len(servers) > 0 {
 		logger.Get().Infow(i18n.T("cppbackend.backend.rpc_layout_handed_to_bridge"),
 			"model", name, "servers", servers)
@@ -662,6 +805,9 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	// R118.16 (2026-10-14): сбрасываем план ПЕРЕД загрузкой — llama.cpp
 	// наполнит его строками `load_tensors: layer N assigned to device X`, и без
 	// сброса в план попали бы слои предыдущей модели.
+	if opts.FallbackR1095 != nil {
+		opts.FallbackR1095.RPCBridgeUsed = len(bridgeRPCServers) > 0
+	}
 	bridge.ResetDeviceLayers()
 	bridge.ResetRecentLogLines()
 	handle, err := bridge.LoadModelWithEarlyHandle(cfg, inst.handle)
@@ -926,6 +1072,10 @@ func (b *Backend) LoadModelWithOpts(ctx context.Context, name string, path strin
 	inst.info.SplitMode = cfg.SplitMode
 	inst.info.MainGPU = cfg.MainGPU
 	inst.info.UseMlock = cfg.UseMlock
+	// R1095: after an RPC-gate fallback this reflects the local plan's mmap
+	// decision; publishing here keeps the R493e rule (no inst.info writes
+	// between instance publication and this locked section).
+	inst.info.UseMmap = opts.UseMmap
 	// R861 (2026-12-07): фактически запрошенные расширенные параметры llama.cpp.
 	// Храним копию: caller может переиспользовать свой объект, а ModelInfo читают
 	// снимки /api/models и reload-путь (наследование при перезагрузке).

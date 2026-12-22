@@ -35,7 +35,8 @@ bridge-политик в system; поведение клиентских соо�
 | R891 (`withResetPolicyR891`) | пояснение clean_reset/continuation | system | `[BRIDGE RESET R891]` удалён в R1064; R891 off |
 | R445 (`clientErrorHintsR445`) | ошибки клиента (например, конфликт old_text) | system через helper | P1/R1065 |
 | R455/R456/R457 (`clientToolGuidanceHint…`) | последняя команда упала / повтор вызова / файл текстом | system через helper | P1/R1065 |
-| R1049 (`injectStrictAssistantPolicyR1049`) | строгая политика по фактическим tools | system через helper | P1/R1065 |
+| R1049 (`injectStrictAssistantPolicyR1049`) | строгая политика по фактическим tools | system через helper | P1/R1065; R1099 сделал ядро capability-only |
+| R1099 `X-OllamaLegion-Adapter-Hint` | Cline/PowerShell-уточнение к strict-политике | system через helper; только strict + tools | текст живёт в `internal/agentadapter`, не в core |
 | R832 (`injectTurnGuardHintR832`) | пустое продолжение без tool call | system через helper | P1/R1065 |
 | `appendToolRepairInstruction` | перечень schema-нарушений для повторной генерации | system через helper | P1/R1065 |
 | R1053 (`applyTaskContractR900`) | task contract после явной compaction-metadata | system (balancer) | явные metadata адаптера; не текстовая эвристика |
@@ -51,6 +52,15 @@ bridge-политик в system; поведение клиентских соо�
 убирает service-хвост только из user/tool-сообщений перед рендером промпта;
 assistant/system не переписываются. Это не новая инъекция и не удаление
 клиентских данных — только очистка legacy-заплатки в model-facing prompt.
+
+**R1099 (2026-12-22):** Cline/PowerShell-специфика (`here-string @'...'@`,
+`python -c`) удалена из ядра R1049. Её текст живёт в
+`internal/agentadapter/cline_adapter.go`; балансер кодирует его в
+`X-OllamaLegion-Adapter-Hint` только для strict-assistant запроса с `tools[]`
+после явного Cline-детектора. Worker добавляет hint в system только при
+`StrictAssistant=true` и непустых `tools[]`; R1049 policy остаётся включённой
+и capability-aware, другие агенты hint не получают. Входящий заголовок
+балансер всегда очищает и выставляет заново только из адаптера.
 
 ## 3. Инварианты
 
@@ -74,6 +84,10 @@ assistant/system не переписываются. Это не новая ин�
   prompt-истории; assistant-ответы и system не меняются.
 - `TestR891_FirstRequestResetsAndDropsHistory`, `TestR891_ContinuationKeepsOnlySuffix`
   — reset-пояснение только в system, маркера в сообщениях нет.
+- `TestR1099StrictPromptIncludesAdapterHint`, `TestR1099AdapterHintOnlyForStrictToolRequests`,
+  `TestR1099ClineStrictGetsAdapterHint`, `TestR1049CorePolicyHasNoClineShellSyntax`
+  — Cline hint доходит до strict prompt, non-Cline/non-strict не получают его,
+  core R1049 не содержит Cline/PowerShell-конструкций.
 - `TestR1065_SystemPolicyChannelOnly`, `TestR1065_SystemPolicyCreatesSystemBeforeUser`,
   `TestR1065_TurnGuardHintStaysInSystem`, `TestR1065_ToolRepairInstructionStaysInSystem`
   — helper сохраняет user/tool и не дублирует policy.

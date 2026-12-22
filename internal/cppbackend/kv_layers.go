@@ -373,6 +373,7 @@ type KVPlanInput struct {
 	ExplicitKVLayers         int    // число KV-слоёв из массива recurrent_layers (0 = неизвестно)
 	SharedKVLayers           int    // <arch>.attention.shared_kv_layers
 	SWAPattern               string // <arch>.attention.sliding_window_pattern ('1' = окно)
+	SWAPeriod                int    // R1095: тот же ключ скаляром-периодом (Muse-Glimmer)
 	SWAWindow                int    // <arch>.attention.sliding_window
 	KeyLength                int    // <arch>.attention.key_length
 	ValueLength              int    // <arch>.attention.value_length
@@ -381,6 +382,7 @@ type KVPlanInput struct {
 	SWAValueLength           int    // <arch>.attention.value_length_swa
 	NKvHeads                 int    // <arch>.attention.head_count_kv (max по массиву)
 	KVHeadsPerLayer          []int  // тот же ключ массивом — по слоям (R707)
+	FFNPerLayer              []int  // R1095: <arch>.feed_forward_length по слоям
 	// Loop-схема (inkling2_loop): блоков NLayers, а слотов кэша (визитов) больше.
 	// Числа — из <arch>.num_loops / <arch>.loop.core_start / <arch>.loop.core_end.
 	LoopCount     int
@@ -434,6 +436,74 @@ func kvPlanFor(in KVPlanInput) KVPlan {
 	layerMap := memfit.NewLayerMap(in.Arch, in.NLayers, in.LoopCount, in.LoopCoreStart, in.LoopCoreEnd)
 	kvSlots := layerMap.Visits
 	physOf := layerMap.PhysicalOfVisit
+
+	// R1095: Nemotron-H/MoE — гибрид Mamba-2 и attention. В llama.cpp слой
+	// рекуррентный iff head_count_kv(i)==0 && n_ff(i)==0 (nemotron-h.cpp:12-16);
+	// appended MTP-слои dense и в KV-кэш не входят. head_count_kv в этих файлах
+	// приходит массивом: без правила generic-путь считал бы KV по всем 52
+	// слоям, завышая его в разы, а R906 не получал бы точный вердикт.
+	if (lower == "nemotron_h" || lower == "nemotron_h_moe") && len(in.KVHeadsPerLayer) > 0 {
+		trunk := in.NLayers
+		if in.NextNPredictLayers > 0 && trunk > in.NextNPredictLayers {
+			trunk -= in.NextNPredictLayers
+		}
+		if trunk > len(in.KVHeadsPerLayer) {
+			trunk = len(in.KVHeadsPerLayer)
+		}
+		layers, maxKV := 0, 0
+		for il := 0; il < trunk; il++ {
+			h := in.KVHeadsPerLayer[il]
+			ffn := 0
+			if il < len(in.FFNPerLayer) {
+				ffn = in.FFNPerLayer[il]
+			}
+			// Mamba-2: оба значения нулевые. Нулевые KV-головы без нулевого
+			// FFN — не обычный attention-слой; KV-голов у него всё равно нет.
+			if h == 0 && ffn == 0 {
+				continue
+			}
+			if h > 0 {
+				layers++
+				if h > maxKV {
+					maxKV = h
+				}
+			}
+		}
+		if layers > 0 {
+			return KVPlan{
+				GlobalLayers:   layers,
+				GlobalHeadDim:  in.KeyLength,
+				GlobalHeadDimV: in.ValueLength,
+				GlobalKVHeads:  maxKV,
+				Exact:          true,
+				Source:         KVPlanSourcePlan,
+				Slots:          kvSlots,
+			}
+		}
+	}
+
+	// R1095: Muse-Glimmer читает SWA-паттерн через load_swa_pattern(ml, 4):
+	// сначала массив, затем скаляр-период; если ключа нет — период 4
+	// (3 оконных слоя + 1 глобальный). Генерируем ту же строку '1'/'0',
+	// чтобы ниже работали общие классы KVPlan (Global/SWA).
+	swaPattern := in.SWAPattern
+	if swaPattern == "" && in.SWAWindow > 0 {
+		period := in.SWAPeriod
+		if period <= 0 && lower == "muse-glimmer" {
+			period = 4
+		}
+		if period > 0 {
+			var b strings.Builder
+			for il := 0; il < in.NLayers; il++ {
+				if period > 1 && il%period < period-1 {
+					b.WriteByte('1')
+				} else {
+					b.WriteByte('0')
+				}
+			}
+			swaPattern = b.String()
+		}
+	}
 
 	// 2. Сколько слотов держат кэш и по какому правилу.
 	if kvLayersArchs[lower] && (!in.HasExplicitRecurrentList || in.ExplicitKVLayers > 0) {
@@ -493,14 +563,14 @@ func kvPlanFor(in KVPlanInput) KVPlan {
 	// 3. Классы: глобальные и оконные. Без ключа паттерна делить нечем — все
 	// слои с кэшем считаются глобальными (верхняя оценка, exact=false).
 	isSWA := func(il int) bool {
-		if in.SWAPattern == "" || in.SWAWindow <= 0 {
+		if swaPattern == "" || in.SWAWindow <= 0 {
 			return false
 		}
 		p := physOf(il)
-		if p < 0 || p >= len(in.SWAPattern) {
+		if p < 0 || p >= len(swaPattern) {
 			return false
 		}
-		return in.SWAPattern[p] == '1'
+		return swaPattern[p] == '1'
 	}
 	swa, global := 0, 0
 	for il := 0; il < kvSlotsWithCache; il++ {
@@ -515,11 +585,11 @@ func kvPlanFor(in KVPlanInput) KVPlan {
 	// раскладка по ней — факт, а не оценка, и источник можно объявлять "plan"
 	// даже для архитектуры, которой нет в списке правил (inkling2: 48 слотов,
 	// 8 глобальных, 40 оконных с окном 1024).
-	if in.SWAPattern != "" && in.SWAWindow > 0 && swa > 0 {
+	if swaPattern != "" && in.SWAWindow > 0 && swa > 0 {
 		planSource = KVPlanSourcePlan
 		exact = true
 	}
-	if planSource == KVPlanSourcePlan && loopExpanded && in.SWAPattern == "" {
+	if planSource == KVPlanSourcePlan && loopExpanded && swaPattern == "" {
 		exact = true // число слотов известно по правилу, окна нет
 	}
 
@@ -587,6 +657,7 @@ func (m *GGUFModelMeta) kvPlanInputR707() KVPlanInput {
 		ExplicitKVLayers:         m.ExplicitKVLayers,
 		SharedKVLayers:           m.SharedKVLayers,
 		SWAPattern:               m.SWAPattern,
+		SWAPeriod:                m.SWAPeriod,
 		SWAWindow:                m.SlidingWindow,
 		KeyLength:                m.KeyLength,
 		ValueLength:              m.ValueLength,
@@ -595,6 +666,7 @@ func (m *GGUFModelMeta) kvPlanInputR707() KVPlanInput {
 		SWAValueLength:           m.SWAValueLength,
 		NKvHeads:                 m.NKvHeads,
 		KVHeadsPerLayer:          m.KVHeadsPerLayer,
+		FFNPerLayer:              m.FFNPerLayer,
 		LoopCount:                m.LoopCount,
 		LoopCoreStart:            m.LoopCoreStart,
 		LoopCoreEnd:              m.LoopCoreEnd,
@@ -626,6 +698,7 @@ func (h *GGUFHeaderInfo) KVPlan() KVPlan {
 		ExplicitKVLayers:         h.ExplicitKVLayers,
 		SharedKVLayers:           h.SharedKVLayers,
 		SWAPattern:               h.SWAPattern,
+		SWAPeriod:                h.SWAPeriod,
 		SWAWindow:                h.SlidingWindow,
 		KeyLength:                h.KeyLength,
 		ValueLength:              h.ValueLength,
@@ -634,6 +707,7 @@ func (h *GGUFHeaderInfo) KVPlan() KVPlan {
 		SWAValueLength:           h.SWAValueLength,
 		NKvHeads:                 h.NKvHeads,
 		KVHeadsPerLayer:          h.KVHeadsPerLayer,
+		FFNPerLayer:              h.FFNPerLayer,
 		LoopCount:                h.LoopCount,
 		LoopCoreStart:            h.LoopCoreStart,
 		LoopCoreEnd:              h.LoopCoreEnd,

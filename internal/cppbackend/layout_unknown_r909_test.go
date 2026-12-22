@@ -1,6 +1,7 @@
 package cppbackend
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -42,10 +43,17 @@ func TestR909UnknownGeometryMarksPlanUnknown(t *testing.T) {
 		Parallel:    1,
 		KVCacheType: "q8_0",
 	})
-	if err != nil {
-		t.Fatalf("checkVRAMForModel: %v", err)
+	if err == nil {
+		t.Fatalf("unknown geometry must fail closed, got opts=%+v", opts)
 	}
-	if !opts.PlanUnknown {
-		t.Fatalf("PlanUnknown=false for a file without usable geometry: %+v", opts)
+	var planErr *LoadPlanErrorR1095
+	if !errors.As(err, &planErr) || planErr.Code != LoadPlanCodeUnknownGeometry {
+		t.Fatalf("error = %v, want %s", err, LoadPlanCodeUnknownGeometry)
+	}
+	if !opts.PlanUnknown || opts.GeometryKnownR1095 {
+		t.Fatalf("unknown geometry flags lost: %+v", opts)
+	}
+	if opts.PlanSourceR1095 != "fail" {
+		t.Fatalf("plan source = %q, want fail", opts.PlanSourceR1095)
 	}
 }

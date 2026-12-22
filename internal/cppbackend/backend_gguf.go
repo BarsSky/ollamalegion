@@ -71,6 +71,15 @@ type GGUFHeaderInfo struct {
 	SlidingWindow  int    `json:"slidingWindow,omitempty"`  // *.attention.sliding_window
 	SWAKeyLength   int    `json:"swaKeyLength,omitempty"`   // *.attention.key_length_swa
 	SWAPattern     string `json:"swaPattern,omitempty"`     // *.attention.sliding_window_pattern: '1'=окно, '0'=глобальный
+	// R1095: Muse-Glimmer (и другие архитектуры) могут хранить паттерн SWA
+	// скаляром-периодом, а не массивом. llama.cpp load_swa_pattern читает
+	// сначала массив, затем скаляр; период N означает N-1 оконных слоёв и
+	// один глобальный (set_swa_pattern, dense_first=false).
+	SWAPeriod int `json:"swaPeriod,omitempty"`
+	// R1095: послойный <arch>.feed_forward_length. Nemotron-H/MoE считает
+	// слой рекуррентным только при head_count_kv=0 И n_ff=0; массив хранится,
+	// чтобы не принять dense-слой с нулевыми KV-головами за Mamba-2.
+	FFNPerLayer []int `json:"ffnPerLayer,omitempty"`
 
 	// R707 (2026-11-25): послойная раскладка KV — вторая ширина V у оконного
 	// класса, число KV-голов ПО СЛОЯМ (ключ-массив) и визиты loop-схемы
@@ -137,6 +146,9 @@ var ggufFieldSuffixes = []string{
 	".loop.end",
 	// Qwen4 QSA: отдельный K-only indexer-кэш, растущий с контекстом.
 	".attention.indexer.key_length",
+	// R1095: периодический SWA-паттерн (Muse-Glimmer) скаляром. Массив
+	// разбирается отдельной ветвью в case 9 (как и раньше).
+	".attention.sliding_window_pattern",
 }
 
 // isLoopSchemaKeyR712 — ключ канонической loop-схемы (*.loop.start /
@@ -167,6 +179,7 @@ var ggufModelArchs = []string{
 	"llama", "qwen2", "qwen3", "qwen3moe", "qwen3next", "qwen35", "qwen35moe", "qwen4exp",
 	"gemma2", "gemma4", "gemma3",
 	"starcoder2", "gpt_bigcode", "falcon", "mpt", "phi3", "bert", "nemotron",
+	"nemotron_h", "nemotron_h_moe", "muse-glimmer",
 	"inkling2", "inkling2_loop",
 }
 
@@ -481,6 +494,18 @@ func readGGUFHeaderInfo(path string) (*GGUFHeaderInfo, error) {
 					}
 				}
 			}
+			// R1095: Nemotron-H/MoE — послойный feed_forward_length. Вместе с
+			// head_count_kv=0 он отличает Mamba-2 слой (n_ff=0) от dense/MTP/
+			// attention-слоя. Массив может быть uint32; сохраняем по слоям.
+			if strings.HasSuffix(key, ".feed_forward_length") ||
+				strings.HasSuffix(key, ".expert_feed_forward_length") {
+				if len(info.FFNPerLayer) == 0 {
+					if arr, ok := readGGUFIntArray(br, elemType, arrLen); ok {
+						info.FFNPerLayer = arr
+						continue
+					}
+				}
+			}
 			// R83 (2026-10-01): <arch>.attention.sliding_window_pattern — массив
 			// из n_layer флагов: '1' = слой со скользящим окном, '0' = глобальный.
 			// Нужен, чтобы отделить глобальный KV (растёт с n_ctx) от оконного:
@@ -592,6 +617,8 @@ func ggufSetField(info *GGUFHeaderInfo, fieldIndex, value int) {
 		info.LoopCoreEnd = value
 	case 18:
 		info.IndexerKeyLength = value
+	case 19:
+		info.SWAPeriod = value
 	}
 }
 

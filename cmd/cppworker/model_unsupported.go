@@ -25,11 +25,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
 )
@@ -214,6 +216,12 @@ func recordLoadFailureR697(modelName string, loadErr error) {
 		diag = modelUnsupportedDiagnosticsR697(arch, modelUnsupportedBuildR697())
 	case LoadFailureModelSchemaUnsupported:
 		diag = modelSchemaDiagnosticsR704(modelName, loadErr)
+	}
+	// R1095: preserve the structured plan/fallback numbers (model size, local
+	// VRAM/RAM, remote RAM, dropped RPC servers, plan source) in load_failure.
+	var planErr *cppbackend.LoadPlanErrorR1095
+	if errors.As(loadErr, &planErr) && planErr != nil && planErr.Details != nil {
+		diag = planErr.Details
 	}
 	loadFailures.recordDetailed(modelName, reason, loadErr, diag)
 }

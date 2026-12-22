@@ -50,6 +50,10 @@ type chatPromptOptions struct {
 	// балансера). Политика компилируется под фактический opts.Tools.
 	StrictAssistant bool
 
+	// R1099: client-specific strict-assistant hint supplied by the registered
+	// agent adapter (for example Cline/PowerShell). Empty for other agents.
+	AgentHint string
+
 	// R1061: per-backend client tool guidance override (on|off), empty means
 	// use CPPWORKER_CLIENT_TOOL_GUIDANCE env default.
 	ClientGuidance string

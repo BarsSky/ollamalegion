@@ -224,4 +224,27 @@ type LoadModelOpts struct {
 	// эту загрузку не передаются, чтобы исторический tensor_split не разложил
 	// слои в RPC CPU/RAM вслепую. Явный legacy-режим сохраняет старое поведение.
 	PlanUnknown bool
+
+	// R1095: local-plan / fallback contract.
+	// LocalOnlyR1095 — this load must be planned and executed without RPC
+	// capacity (operator disabled RPC, all nodes were unreachable, or this is
+	// the one local retry after an RPC bridge failure).
+	LocalOnlyR1095 bool
+	// PlanSourceR1095 — rpc | local | local_fallback | fail (for logs/API).
+	PlanSourceR1095 string
+	// GeometryKnownR1095 — memfit had complete geometry; false means
+	// unknown_geometry_no_local_fit rather than a guessed plan.
+	GeometryKnownR1095 bool
+	// FallbackReasonR1095 — why a local/fallback plan was selected.
+	FallbackReasonR1095 string
+	// RPCUnavailableServersR1095 — configured RPC nodes that were not usable
+	// for this load (for the structured error, so the operator sees what was
+	// dropped instead of remote RAM).
+	RPCUnavailableServersR1095 []string
+	// RPCPlanServersR1095 — RPC nodes that were reachable and would have been
+	// available to this load's planner; recorded in plan logs/errors.
+	RPCPlanServersR1095 []string
+	// FallbackR1095 — precomputed local-only plan; filled by
+	// checkVRAMForModel so an RPC bridge failure can do one local retry.
+	FallbackR1095 *LocalFallbackPlanR1095
 }

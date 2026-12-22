@@ -20,6 +20,7 @@ import (
 	"errors"
 	"strings"
 
+	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/pkg/logger"
 )
 
@@ -86,6 +87,13 @@ const (
 	LoadFailureAliasBroken = "alias_broken"
 	// LoadFailureUnknown — не распознали; сырой текст сохраняется отдельно.
 	LoadFailureUnknown = "unknown"
+	// R1095: structured load-plan/fallback failures. The codes match
+	// cppbackend.LoadPlanErrorR1095 and carry numbers in diagnostics.
+	LoadFailureLoadPlanUnresolved             = "load_plan_unresolved"
+	LoadFailureUnknownGeometryNoLocalFit      = "unknown_geometry_no_local_fit"
+	LoadFailureInsufficientLocalMemory        = "insufficient_local_memory"
+	LoadFailureInsufficientMemory             = "insufficient_memory"
+	LoadFailureRPCLoadFailedLocalInsufficient = "rpc_load_failed_local_insufficient"
 )
 
 // LoadFailureReason — код причины (для JSON и для switch на клиентах).
@@ -104,6 +112,12 @@ func classifyLoadFailureReason(err error, errText string) LoadFailureReason {
 	}
 
 	// --- типизированные ---
+	// R1095: load-plan/fallback failures are typed and carry diagnostics;
+	// do not reclassify them as a generic llama.cpp/OOM text.
+	var planErr *cppbackend.LoadPlanErrorR1095
+	if errors.As(err, &planErr) && planErr != nil && isLoadFailureReason(planErr.Code) {
+		return planErr.Code
+	}
 	var irErr *InsufficientResourcesError
 	if errors.As(err, &irErr) {
 		return LoadFailureInsufficientResources
@@ -343,7 +357,10 @@ func isLoadFailureReason(reason string) bool {
 		LoadFailureAliasBroken, LoadFailureUnknown,
 		LoadFailureModelUnsupported, LoadFailureModelSchemaUnsupported,
 		LoadFailureInsufficientDisk, LoadFailureIncompleteSplit,
-		LoadFailureRPCNotReady, LoadFailureBusy:
+		LoadFailureRPCNotReady, LoadFailureBusy,
+		LoadFailureLoadPlanUnresolved, LoadFailureUnknownGeometryNoLocalFit,
+		LoadFailureInsufficientLocalMemory, LoadFailureInsufficientMemory,
+		LoadFailureRPCLoadFailedLocalInsufficient:
 		return true
 	}
 	return false
@@ -357,7 +374,9 @@ func loadFailureSeverity(reason LoadFailureReason) string {
 	switch reason {
 	case LoadFailureConfigOutOfBounds, LoadFailureInsufficientResources,
 		LoadFailureInsufficientVRAM, LoadFailureInsufficientRAM,
-		LoadFailureIncompleteSplit:
+		LoadFailureIncompleteSplit, LoadFailureLoadPlanUnresolved,
+		LoadFailureUnknownGeometryNoLocalFit, LoadFailureInsufficientLocalMemory,
+		LoadFailureInsufficientMemory, LoadFailureRPCLoadFailedLocalInsufficient:
 		return "error"
 	// R758: место на диске — не «память». Оператор действует иначе (освободить
 	// место / удалить старые GGUF), поэтому error, а не warning.

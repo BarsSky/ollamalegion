@@ -38,7 +38,7 @@ prompt (без переписывания истории клиента).
 | R445 `clientErrorHintsR445` | system (`appendSystemPolicyR1065`) | `CPPWORKER_CLIENT_HINTS` вкл; локально пусто → вкл | подсказки по отказам `old_text`/лимиту | Низкий-средний: полезно слабым моделям, но детекторы завязаны на Cline-подобные строки ошибок; кандидат в адаптер |
 | R455/R456/R457 `clientToolGuidanceHint…` | system | `CPPWORKER_CLIENT_TOOL_GUIDANCE` вкл по умолчанию | падение команды/повтор/файл текстом | Средний: safety net против реальных циклов; текст русский и клиенто-ориентированный, может мешать не-Cline клиентам; выключаемо |
 | R832 `injectTurnGuardHintR832` | system | `CPPWORKER_TURN_GUARD` вкл по умолчанию | «продолжи» без tool call | Средний: лечит пустое продолжение Cline, но это семантически Cline-специфичный guard; выключаемо |
-| R1049 `injectStrictAssistantPolicyR1049` | system | пер-бэкенд `assistantPolicy`; локально **strict** | строгий файловый/командный режим | **Высокий для общих клиентов**: жёстко упоминает `here-string @'…'@`, `python -c`, Cline-овые ограничения; русский текст; не включать без явной политики |
+| R1049 `injectStrictAssistantPolicyR1049` | system | пер-бэкенд `assistantPolicy`; локально **strict** | строгий файловый/командный режим | После R1099 ядро capability-only: `here-string`/`python -c` перенесены в Cline-адаптер и приходят отдельным `X-OllamaLegion-Adapter-Hint`; не-Cline агенты этот текст не получают. R1049 остаётся включённым |
 | R891 `withResetPolicyR891` | system | `CPPWORKER_TURN_RESET=off` | пояснение после clean reset | Низкий, пока выключено; текст только в system |
 | `appendToolRepairInstruction` | system | по факту schema violation | повтор с исправленными аргументами | Низкий: нужен для V1-контракта; не скрытая политика |
 | JSON / thinking / tools preamble | system | по запросу/режиму | формат JSON, reasoning, fallback-описание tools | Низкий: протокольный контракт; `CPPWORKER_TEMPLATE_TOOLS=native` по умолчанию |
@@ -62,11 +62,12 @@ R776 trip), R891 (strip tool hook contexts), R1098 (legacy bridge blocks).
    `[BRIDGE RESET …]` из user/tool prompt-истории; не трогать assistant/system
    и клиентскую историю. Это устраняет причину отказа из скриншота для старых
    сессий. Delete legacy marker from prompt, not the client data.
-2. **R1049:** не считать дефолтом для всех клиентов. В текущем локальном
-   бэкенде `assistantPolicy=strict`; он добавляет Cline/PowerShell-специфичные
-   требования и может мешать не-Cline сценариям. Нужно решение оператора:
-   либо `off` на этом бэкенде, либо перенести Cline-специфичные детали в
-   адаптер, оставив capability-only политику.
+2. **R1049/R1099 (сделано частично):** R1049 не отключали — локальный
+   `assistantPolicy=strict` остаётся. Cline/PowerShell-специфика вынесена из
+   ядра в `internal/agentadapter` и передаётся отдельным
+   `X-OllamaLegion-Adapter-Hint`; worker применяет hint только при
+   strict-assistant + `tools[]`. Ядро R1049 теперь capability-only и
+   не вмешивается в других агентов. R445/R455/R832 пока не переносились.
 3. **R445/R455/R456/R457/R832:** не трогал; это system-only safety nets.
    Для проверки их пользы/вреда нужен A/B с реальными клиентами (особенно
    Qwen4 и не-Cline поверхностями). Все имеют отдельные выключатели;

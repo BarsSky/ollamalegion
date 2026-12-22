@@ -1,6 +1,6 @@
 # R1097: previous-session balancer logs after restart
 
-**Дата:** 2026-12-22. **Статус:** implementation and full Go tests green; live restart check pending.
+**Дата:** 2026-12-22. **Статус:** реализовано; full Go tests и live restart check зелёные.
 
 ## Дефект
 
@@ -45,3 +45,14 @@
   перезапуска (маркер R1097).
 - Полный Go-прогон после R1097.
 - CHANGELOG + `docs/webui/logs/README.ru.md`.
+
+## Live
+
+Локальный `balancer:r1098` (commit `4b3e047f`) развёрнут; запрос
+`req350e0bdc` попал в `/app/data/logs/balancer-logs-current.jsonl` (2 записи,
+37 883 байта). После `docker compose up -d --force-recreate loadbalancer`
+current ротирован в previous; `/api/v1/logs/export` содержал старый
+`request trace req350e0bdc` и маркер
+`R1097: previous-session logs restored entries=132`; health 200. Это
+подтверждает сохранение/восстановление через тот же broker, который читает
+WebUI `/ws/logs` и кнопка «Скачать логи сервера».

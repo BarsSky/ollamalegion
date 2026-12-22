@@ -12,6 +12,7 @@
 - `LogBroker.AttachJournal`/`RestoreHistory`; `Publish` сохраняет raw entry, `Stop` закрывает файл. В `cmd/balancer/main.go` журнал подключается до `SetBroker`, затем пишется маркер `R1097: previous-session logs restored`.
 - WebUI/API остаются прежними: после рестарта live-tail, экспорт и диагностический архив видят previous+current.
 - Тесты: `pkg/logger/log_journal_test.go`, `cmd/balancer/log_history_test.go`. План `docs/plans/2026-12-22-balancer-log-history-r1097.ru.md`.
+- Live: локальный `balancer:r1098` (commit `4b3e047f`), запрос `req350e0bdc`; после `--force-recreate` previous-файл сохранил запись, `/api/v1/logs/export` показал старый request trace и маркер `R1097: previous-session logs restored entries=132`; health 200.
 
 ## [Unreleased — R1096: R1094 spillover считает занятость нужной модели, 2026-12-22]
 

@@ -5,6 +5,7 @@
 - **План слотов:** добавлен блок **«Проверить запрос»** (`prompt + max_tokens + 1`): показывает выбранный класс, его окно и сценарий при занятости (ожидание или spill). Новый класс теперь получает окно из остатка пула, а не размер общего окна профиля; подписи и ошибки валидации локализованы.
 - **Тесты:** новый `webui/tests/settings-scope-and-slot-sim-r1103.test.js`; полный WebUI `run-webui-tests.js` — 270/270.
 - **Документация:** обновлены описание WebUI-настроек, `cppworker-model-params` (RU/EN) и `docs/webui/settings/README.ru.md`.
+- **Выпуск r1103 (2026-12-22):** `balancer:r1103` и `webui:r1103` собраны из `bf7c4a57` и раскатаны на текущий `ol-stack`; cppworker остаётся `gpu-r1101`. Оба контейнера healthy, `/identity.json` WebUI — `r1103`. Заодно `artifacts/` и `test-results/` исключены из Docker build context.
 
 ## [Unreleased — R1102: WebUI — области настроек, профили моделей и библиотека, 2026-12-22]
 

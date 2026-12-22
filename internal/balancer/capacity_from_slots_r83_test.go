@@ -62,9 +62,9 @@ func TestR83_Poller_AdoptsSlotsFromModel(t *testing.T) {
 	}
 }
 
-// TestR83_Poller_OperatorLimitWins — операторский лимит НИЖЕ слотов уважается.
-func TestR83_Poller_OperatorLimitWins(t *testing.T) {
-	// Оператор поставил 2, узел сообщает 3 слота → работаем по 2.
+// TestR83_Poller_ModelSlotsWinR1100 — R1100: операторский maxConcurrent больше
+// не является искусственным потолком над фактическими слотами модели.
+func TestR83_Poller_ModelSlotsWinR1100(t *testing.T) {
 	t.Setenv("LB_CAPACITY_FROM_MODEL_SLOTS", "true")
 	p := capacityHarness(t, 2, 2)
 	poller := &llamaCppMetricsPoller{proxy: p}
@@ -73,9 +73,9 @@ func TestR83_Poller_OperatorLimitWins(t *testing.T) {
 		{Name: "m", State: "loaded", MaxSlots: 3},
 	})
 
-	if got := p.backends["bk"].Backend.EffectiveMaxConcurrentRequests(); got != 2 {
-		t.Errorf("EffectiveMaxConcurrentRequests() = %d, want 2: лимит оператора ниже "+
-			"фактических слотов должен ограничивать нагрузку", got)
+	if got := p.backends["bk"].Backend.EffectiveMaxConcurrentRequests(); got != 3 {
+		t.Errorf("EffectiveMaxConcurrentRequests() = %d, want 3: слоты модели — факт, "+
+			"а не объект операторского понижения", got)
 	}
 }
 
@@ -192,12 +192,11 @@ func TestR83_Poller_AgentReregistrationDoesNotResetSlots(t *testing.T) {
 	mutate(func(b *types.Backend) {
 		b.MaxConcurrentReqs = 1
 		b.RuntimeMaxConcurrentRequests = 1
-		// R910: это операторский лимит; признак node-owned не должен
-		// превращать его в заявку узла и отменять понижение фактических слотов.
+		// R1100: значение остаётся намерением оператора, но известные слоты
+		// модели — факт воркера и не режутся этим полем.
 		b.RuntimeCapacityFromNode = false
 	})
-	// Операторское значение (1) НИЖЕ слотов (2) → оно и выигрывает.
-	check(1, "лимит ниже слотов")
+	check(2, "R1100: слоты модели выше операторского значения")
 
 	// А если агент не ограничивает (0), фактические слоты должны работать.
 	mutate(func(b *types.Backend) { b.RuntimeMaxConcurrentRequests = 0 })

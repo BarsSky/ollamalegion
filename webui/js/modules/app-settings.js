@@ -28,6 +28,9 @@
         var showToast = ctx.showToast;
         var updateConnectionStatus = ctx.updateConnectionStatus;
         var updateBackendEngineBadge = ctx.updateBackendEngineBadge;
+        // R1100: общая кнопка «Сохранить» на странице настроек должна сохранять
+        // и таблицу операторских лимитов (для типов, где она ещё осталась).
+        var saveBackendLimits = ctx.saveBackendLimits;
 
         let autoSaveTimer = null;
 
@@ -1250,6 +1253,11 @@
             refreshGpuTempHint();
             // R909: сервер принял значения — черновик формы больше не нужен.
             clearSettingsFormDraftR909();
+            // R1100: не оставляем оператору ловушку «ввёл лимиты, нажал общую
+            // Сохранить — значения не ушли». Для llama.cpp таких полей нет.
+            if (!silent && typeof saveBackendLimits === 'function') {
+                try { saveBackendLimits(true); } catch (e) { /* таблица могла быть не смонтирована */ }
+            }
             if (!silent) showToast(window.I18N ? I18N.t('settings.saved') : 'Settings saved', 'success');
         }).catch(function (err) {
             if (!silent) showToast((window.I18N ? I18N.t('common.error') : 'Error') + ': ' + (err.message || err), 'error');

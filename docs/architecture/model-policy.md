@@ -16,6 +16,12 @@ Neighbouring documents: [request lifecycle](request-lifecycle.md) and
 This document describes only behaviour that is actually implemented. Anything
 not yet done in R910 is listed in §8 and is not presented as working behaviour.
 
+> **R1100 (2026-12-22):** the `parallel=1` rule for client auto-load has been
+> superseded. Auto-load now honours the pinned/default profile `parallel`, and
+> operator `maxConcurrentRequests`/`maxModels` are no longer ceilings for actual
+> llama.cpp slots. See [parallelism.md](parallelism.md); the R910 nodes below are
+> retained as historical contract.
+
 ## 1. What R910 covers
 
 - Client auto-load: explicit request load fields, the per-slot window,

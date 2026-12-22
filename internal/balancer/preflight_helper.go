@@ -646,7 +646,9 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 	// выходила по профилю модели — из-за этого «сколько слоёв сейчас на GPU»
 	// не доезжало до reload'а, и он мог понизить раскладку (см. ReloadHints.GPULayers).
 	hints := ReloadHints{}
+	ignoreDefaults := false
 	if prof, ok := profileForReloadHints(p.profilesSnapshotR423(), modelName); ok {
+		ignoreDefaults = prof.IgnoreDefaults
 		hints.KVCacheType = prof.KVCacheType
 		// R119 (2026-10-15): параллельность и размышления из профиля — раньше
 		// тело reload собиралось с нуля, и эти настройки оператора до cppworker
@@ -707,6 +709,15 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 					break
 				}
 			}
+		}
+	}
+	// R1100: новая модель без собственного parallel и без фактической копии
+	// наследует default-профиль так же, как при обычной загрузке. Уже
+	// загруженная копия сохраняет фактический parallel (R119) — default не
+	// должен менять слоты существующей модели при reload.
+	if hints.Parallel <= 0 && !ignoreDefaults {
+		if dp, ok := p.GetDefaultModelProfile(); ok && dp.Parallel > 0 {
+			hints.Parallel = dp.Parallel
 		}
 	}
 	return hints

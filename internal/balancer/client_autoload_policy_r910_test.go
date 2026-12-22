@@ -30,8 +30,10 @@ func TestR910ClientAutoLoadWindowFromProfiles(t *testing.T) {
 	if spec.Request.ContextPerSeq == nil || *spec.Request.ContextPerSeq != 65536 {
 		t.Fatalf("explicit client window lost: %v", spec.Request.ContextPerSeq)
 	}
-	if spec.Request.Parallel == nil || *spec.Request.Parallel != 1 {
-		t.Fatalf("parallel = %v, want 1", spec.Request.Parallel)
+	// R1100: ResolveRequestLoadSpec больше не назначает parallel — это делает
+	// профиль/ручная загрузка; клиентский parallel в загрузку не переносится.
+	if spec.Request.Parallel != nil {
+		t.Fatalf("parallel = %v, want nil before profile application (client parallel must not leak)", spec.Request.Parallel)
 	}
 	if got := spec.Request.LoadSources["contextPerSeq"]; got != LoadSourceRequest {
 		t.Fatalf("context source = %q, want request", got)
@@ -333,33 +335,37 @@ func TestR910ColdLoadPayloadGetsBuiltinLoadFields(t *testing.T) {
 	}
 }
 
-// TestR910ClientAutoLoadIgnoresProfileParallelForPlanAndLoadSpec — профиль
-// по-прежнему даёт batch/kv, но не число слотов.
-func TestR910ClientAutoLoadIgnoresProfileParallelForPlanAndLoadSpec(t *testing.T) {
-	p := &Proxy{config: &types.LoadBalancerConfig{
-		LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
-			"qwen": {
-				Pinned:                true,
-				Parallel:              8,
-				ContextPerSeq:         32768,
-				KVCacheType:           "q4_0",
-				BatchSize:             1024,
-				EnableBatchedParallel: boolPtrR909(true),
-			},
-		},
-	}}
-	spec := p.ResolveRequestLoadSpec("qwen", []byte(`{"parallel":8,"num_batch":256}`), "b1", ResolvedNumCtx{})
-	if spec.Request.Parallel == nil || *spec.Request.Parallel != 1 {
-		t.Fatalf("parallel = %v, want 1", spec.Request.Parallel)
+// TestR910ClientAutoLoadUsesProfileParallelR1100 — R1100: профиль задаёт
+// реальные слоты, клиентский parallel по-прежнему не является источником.
+func TestR910ClientAutoLoadUsesProfileParallelR1100(t *testing.T) {
+	prof := types.LlamaCppModelProfile{
+		Pinned:                true,
+		Parallel:              8,
+		ContextPerSeq:         32768,
+		KVCacheType:           "q4_0",
+		BatchSize:             1024,
+		EnableBatchedParallel: boolPtrR909(true),
 	}
-	if spec.Request.EnableBatchedParallel == nil || *spec.Request.EnableBatchedParallel {
-		t.Fatalf("batched = %v, want false", spec.Request.EnableBatchedParallel)
+	p := &Proxy{config: &types.LoadBalancerConfig{
+		LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{"qwen": prof},
+	}}
+	spec := p.ResolveRequestLoadSpec("qwen", []byte(`{"parallel":99,"num_batch":256}`), "b1", ResolvedNumCtx{})
+	if spec.Request.Parallel != nil {
+		t.Fatalf("client parallel leaked into spec: %v", spec.Request.Parallel)
+	}
+	applyProfileLoadParams(&spec.Request, prof)
+	normalizeClientAutoLoadR910(&spec.Request)
+	if spec.Request.Parallel == nil || *spec.Request.Parallel != 8 {
+		t.Fatalf("parallel = %v, want profile value 8", spec.Request.Parallel)
+	}
+	if spec.Request.EnableBatchedParallel == nil || !*spec.Request.EnableBatchedParallel {
+		t.Fatalf("batched = %v, want true from profile", spec.Request.EnableBatchedParallel)
 	}
 	if spec.Request.BatchSize == nil || *spec.Request.BatchSize != 256 {
 		t.Fatalf("request batch lost: %v", spec.Request.BatchSize)
 	}
 	parallel, kv := p.resolveAutoLoadPlanParamsR909("qwen", "b1", spec)
-	if parallel != 1 || kv != "q4_0" {
-		t.Fatalf("plan = (%d,%q), want (1,q4_0)", parallel, kv)
+	if parallel != 8 || kv != "q4_0" {
+		t.Fatalf("plan = (%d,%q), want (8,q4_0)", parallel, kv)
 	}
 }

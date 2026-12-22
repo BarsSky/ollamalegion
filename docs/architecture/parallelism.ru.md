@@ -6,6 +6,15 @@
 > [`../api/env-vars.ru.md`](../api/env-vars.ru.md),
 > [`../features/cppworker-model-params.ru.md`](../features/cppworker-model-params.ru.md)
 
+> **R1100 (2026-12-22) — актуальное правило для llama.cpp.** Фактическая
+> вместимость — сумма `max_slots` загруженных моделей; `parallel` задаёт
+> профиль модели (или ручная загрузка), автозагрузка его уважает. Операторские
+> `maxConcurrentRequests` и `maxModels` больше не являются потолком для
+> известных слотов llama.cpp и скрыты в WebUI; `maxConcurrentRequests` остаётся
+> fallback только при неизвестных слотах, `maxModels` в загрузке не участвует.
+> Разделы ниже про backend-wide ceiling описывают legacy/не-llama случаи и
+> диагностические поля.
+
 ## 1. Границы допуска: модель и общий потолок бэкенда
 
 Параллельность в стеке задают **три уровня**, и путать их нельзя:

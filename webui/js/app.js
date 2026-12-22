@@ -1046,7 +1046,9 @@ const ui = (function () {
         refreshPage: function () { return refreshPage.apply(null, arguments); },
         showToast: function () { return showToast.apply(null, arguments); },
         updateConnectionStatus: function () { return updateConnectionStatus.apply(null, arguments); },
-        updateBackendEngineBadge: function () { return updateBackendEngineBadge.apply(null, arguments); }
+        updateBackendEngineBadge: function () { return updateBackendEngineBadge.apply(null, arguments); },
+        // Ленивая обёртка: saveBackendLimits присваивается ниже этого вызова.
+        saveBackendLimits: function () { return saveBackendLimits.apply(null, arguments); }
     });
     var loadSettings = settingsUi.loadSettings;
     var saveSettings = settingsUi.saveSettings;

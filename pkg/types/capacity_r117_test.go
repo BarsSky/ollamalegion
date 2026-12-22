@@ -72,18 +72,18 @@ func TestR117_CapacityTable(t *testing.T) {
 			explanation: "R83: перегрузку не открываем — итог ограничен фактом (слотами), а не лимитом 8",
 		},
 		{
-			name:        "лимит оператора НИЖЕ слотов уважается",
+			name:        "лимит оператора НИЖЕ слотов не режет фактическую вместимость",
 			backend:     r117Backend(BackendTypeLlamaCpp, 1, 1, 4, false),
-			wantCap:     1,
-			wantSource:  CapacitySourceOperator,
-			explanation: "R83: оператор ограничивает нагрузку",
+			wantCap:     4,
+			wantSource:  CapacitySourceModelSlots,
+			explanation: "R1100: слоты модели — факт воркера; операторский maxConcurrent не является искусственным потолком",
 		},
 		{
 			name:        "явный лимит оператора действует и без загруженной модели",
 			backend:     r117Backend(BackendTypeLlamaCpp, 2, 4, 0, false),
 			wantCap:     4,
 			wantSource:  CapacitySourceOperator,
-			explanation: "R117 не спорит с осознанным решением оператора — урезается только заявка узла",
+			explanation: "R1100: known model slots suppress operator cap, but no-slot fallback still honours explicit operator value",
 		},
 		{
 			name:        "image-бэкенд правилом R117 не задет",

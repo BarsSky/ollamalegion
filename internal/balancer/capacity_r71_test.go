@@ -135,7 +135,7 @@ func TestUpdateBackendLimitsR71_ClearsNodeOwnership(t *testing.T) {
 		t.Error("RuntimeCapacityFromNode = true после операторского лимита — лимит не сработает")
 	}
 	if eff := got.EffectiveMaxConcurrentRequests(); eff != 3 {
-		t.Errorf("EffectiveMaxConcurrentRequests = %d, ожидалось 3 (лимит оператора)", eff)
+		t.Errorf("EffectiveMaxConcurrentRequests = %d, ожидалось 3 (лимит оператора; known model slots отсутствуют)", eff)
 	}
 }
 

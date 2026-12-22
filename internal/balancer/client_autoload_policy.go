@@ -1,13 +1,12 @@
 // client_autoload_policy.go — R910 (2026-12-18): политика загрузки модели
 // по клиентскому запросу (не ручной WebUI/API load).
 //
-// РЕШЕНИЕ ПОЛЬЗОВАТЕЛЯ.
-//   - Запрос одного клиента не должен поднимать модель с чужими слотами:
-//     автозагрузка всегда создаёт ОДИН слот (parallel=1), даже если в
-//     pinned/default-профиле или env стоит другое число.
-//   - Клиентское num_ctx — суммарное окно его сессии. На бэкенде это окно ОДНОГО
-//     слота. Автозагрузка P=1, поэтому total = запрошенное окно; профиль даёт
-//     окно НА СЛОТ, а не раздувает total через параллельность.
+// R1100: прежнее правило «автозагрузка всегда P=1» отменено.
+//   - parallel — свойство загруженной модели; pinned/default-профиль оператора
+//     задаёт реальные слоты (max_slots), и автозагрузка обязана их уважать.
+//   - Клиентский parallel в загрузку не переносится: это не источник мощности
+//     воркера. Если профиль не задал parallel, остаётся R910-дефолт 1.
+//   - Клиентское num_ctx — окно его сессии; на бэкенде это окно НА СЛОТ.
 //   - Ручная загрузка (WebUI/админский API) и профили сохраняют parallel.
 //
 // Здесь только вычисление параметров; фактическая запись/загрузка — в
@@ -282,27 +281,26 @@ func finalizeBalancerLoadDefaultsR910(req *ModelOpRequest) {
 	}
 }
 
-// normalizeClientAutoLoadR910 — страховка после применения профильных слоёв:
-// для LoadOriginRequest параллельность всегда 1, batched всегда явно выключен,
-// а окно на слот не должно отсутствовать. Не трогает ручные загрузки.
+// normalizeClientAutoLoadR910 — страховка после применения профильных слоёв.
+//
+// R1100: автозагрузка больше не навязывает parallel=1 поверх pinned/default-
+// профиля. Профиль модели — операторский факт (сколько слотов держит воркер).
+// Здесь заполняется только отсутствующее значение: явный профиль или ручная
+// загрузка сохраняются. Клиентский parallel в загрузку по-прежнему не
+// переносится. Batched выводится из итогового parallel в finalize-шаге.
 func normalizeClientAutoLoadR910(req *ModelOpRequest) {
 	if req == nil || req.LoadOrigin != LoadOriginRequest {
 		return
 	}
+	if req.Parallel != nil && *req.Parallel > 0 {
+		return
+	}
 	one := 1
 	req.Parallel = &one
-	off := false
-	req.EnableBatchedParallel = &off
 	if req.LoadSources == nil {
-		req.LoadSources = make(map[string]string, 2)
+		req.LoadSources = make(map[string]string, 1)
 	}
-	// Не перезаписываем source, если окно/параллель уже пришли с конкретного
-	// слоя: diagnostics должен показывать, что именно сработало. Для parallel
-	// источник — политика автозагрузки (P=1) поверх профиля/запроса.
 	if req.LoadSources["parallel"] == "" {
 		req.LoadSources["parallel"] = LoadSourceAutoloadPolicy
-	}
-	if req.LoadSources["enableBatchedParallel"] == "" {
-		req.LoadSources["enableBatchedParallel"] = LoadSourceAutoloadPolicy
 	}
 }

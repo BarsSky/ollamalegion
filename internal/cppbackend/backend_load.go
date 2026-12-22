@@ -142,9 +142,19 @@ func loadWithLocalFallbackR1095(ctx context.Context, name string, opts LoadModel
 	return nil
 }
 
+// partialOffloadConfiguredR1100 — applied partial offload exactly matches the
+// positive layer count requested by the plan/profile. Such partial is not a
+// VRAM shortage and must not be logged as "model does not fit VRAM".
+func partialOffloadConfiguredR1100(requested, applied, nLayers int) bool {
+	return requested > 0 && nLayers > 0 && requested <= nLayers && applied > 0 && applied == requested
+}
+
 // loadModelWithOptsAttempt — one load attempt. The public wrapper owns the
 // single RPC→local retry; this function never recursively calls itself.
 func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, path string, opts LoadModelOpts) error {
+	// R1100: запомнить исходное намерение до memfit/рескейла. Иначе явно
+	// запрошенные 30/32 слоёв выглядели как «модель не влезла в VRAM».
+	requestedGPULayers := opts.GPULayers
 	// R902: начало любой загрузки меняет ёмкость/занятость. Старые planning-
 	// leases больше не действительны; новый план должен быть построен заново.
 	b.InvalidateCapacityPlansR902("load start")
@@ -976,9 +986,20 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 		if meta.NLayers > 0 && applied < meta.NLayers {
 			inst.info.OffloadDegraded = true
 			inst.info.OffloadNote = fmt.Sprintf("%d/%d слоёв на GPU, остальное в RAM/CPU", applied, meta.NLayers)
-			logger.Get().Warnw("partial GPU offload: model does not fit VRAM",
-				"name", name, "applied_gpu_layers", applied, "n_layers", meta.NLayers,
-				"note", inst.info.OffloadNote)
+			// R1100: явно запрошенный partial offload — не нехватка VRAM.
+			// Предупреждение «does not fit» оставляем только для AUTO/всех слоёв
+			// или когда мост/план реально урезал запрошенное число.
+			if partialOffloadConfiguredR1100(requestedGPULayers, applied, meta.NLayers) {
+				logger.Get().Infow("partial GPU offload configured by load plan/profile",
+					"name", name, "requested_gpu_layers", requestedGPULayers,
+					"applied_gpu_layers", applied, "n_layers", meta.NLayers,
+					"note", inst.info.OffloadNote)
+			} else {
+				logger.Get().Warnw("partial GPU offload: model does not fit VRAM",
+					"name", name, "requested_gpu_layers", requestedGPULayers,
+					"applied_gpu_layers", applied, "n_layers", meta.NLayers,
+					"note", inst.info.OffloadNote)
+			}
 		}
 	}
 	inst.info.NHeads = meta.NHeads

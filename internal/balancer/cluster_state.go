@@ -105,6 +105,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			Ollama:                       types.OllamaMetrics{RunningModels: []types.RunningModel{}},
 			MaxConcurrentRequests:        maxConcurrent,
 			RuntimeMaxConcurrentRequests: backendConfig.OperatorCapacityLimit(),
+			MaxModels:                    backendConfig.MaxModels,
+			RuntimeMaxModels:             backendConfig.RuntimeMaxModels,
 			RuntimeCapacityOperatorSet:   backendConfig.RuntimeCapacityOperatorSet,
 			NodeClaimedCapacity:          backendConfig.NodeClaimedCapacity,
 			MaxConcurrentRequestsSource:  capacitySource,
@@ -162,6 +164,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			savedRuntimeModelSlots := metrics.RuntimeModelSlots
 			savedRuntimeModelSlotsByModel := metrics.RuntimeModelSlotsByModel
 			savedRuntimeMaxConcurrent := metrics.RuntimeMaxConcurrentRequests
+			savedMaxModels := metrics.MaxModels
+			savedRuntimeMaxModels := metrics.RuntimeMaxModels
 			savedRuntimeCapacityOperatorSet := metrics.RuntimeCapacityOperatorSet
 			savedNodeClaimedCapacity := metrics.NodeClaimedCapacity
 			savedCapacitySource := metrics.MaxConcurrentRequestsSource
@@ -179,6 +183,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 			metrics.RuntimeModelSlots = savedRuntimeModelSlots
 			metrics.RuntimeModelSlotsByModel = savedRuntimeModelSlotsByModel
 			metrics.RuntimeMaxConcurrentRequests = savedRuntimeMaxConcurrent
+			metrics.MaxModels = savedMaxModels
+			metrics.RuntimeMaxModels = savedRuntimeMaxModels
 			metrics.RuntimeCapacityOperatorSet = savedRuntimeCapacityOperatorSet
 			metrics.NodeClaimedCapacity = savedNodeClaimedCapacity
 			metrics.MaxConcurrentRequestsSource = savedCapacitySource

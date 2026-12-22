@@ -226,9 +226,10 @@ func TestR493_LoadableFreeBackendRespectsVram(t *testing.T) {
 	}
 }
 
-// TestR493_LoadableFreeBackendSkipsSaturatedNode — свободных слотов нет ни у кого:
-// выбирать нечего (дальше решает очередь, а не выдуманный бэкенд).
-func TestR493_LoadableFreeBackendSkipsSaturatedNode(t *testing.T) {
+// TestR493_LoadableBusyNodeR1100 — R1100: загрузка новой модели создаёт новые
+// слоты. Занятость текущего слота не должна запрещать поднять модель на узле:
+// решают память/окно и факт отсутствия целевой модели.
+func TestR493_LoadableBusyNodeR1100(t *testing.T) {
 	// Прогретая копия занята на мастере, а свободный узел один.
 	p := availProxyR493(t, map[string]int{"master": 1, "only": 1})
 	setMetricsR493(p, "master", []string{"m27b"}, 2471)
@@ -240,8 +241,8 @@ func TestR493_LoadableFreeBackendSkipsSaturatedNode(t *testing.T) {
 		t.Fatalf("контроль: свободный узел обязан выбираться, иначе тест ниже ничего не доказывает; got %q", got)
 	}
 	p.backends["only"].ActiveReqs = 1
-	if got := p.pickLoadableFreeBackendR493("m27b", types1); got != "" {
-		t.Fatalf("при занятых узлах выбирать нечего, got %q", got)
+	if got := p.pickLoadableFreeBackendR493("m27b", types1); got != "only" {
+		t.Fatalf("R1100: занятый слот не должен запрещать загрузку новой модели, got %q", got)
 	}
 }
 

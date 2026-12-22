@@ -108,10 +108,10 @@ func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
 	}
 	load := loadBodies[0]
 	assertLoadIntR909(t, load, "batchSize", 512)
-	// R910: запрос клиента не поднимает параллельные слоты — один клиент, один слот.
-	assertLoadIntR909(t, load, "parallel", 1)
-	if got, ok := load["enableBatchedParallel"].(bool); !ok || got {
-		t.Fatalf("enableBatchedParallel = %v, want explicit false for single-slot auto-load", load["enableBatchedParallel"])
+	// R1100: профиль задаёт реальные слоты, клиентский parallel игнорируется.
+	assertLoadIntR909(t, load, "parallel", 2)
+	if got, ok := load["enableBatchedParallel"].(bool); !ok || !got {
+		t.Fatalf("enableBatchedParallel = %v, want true for profile parallel=2", load["enableBatchedParallel"])
 	}
 	assertLoadIntR909(t, load, "gpuLayers", 20)
 	assertLoadIntR909(t, load, "flashAttn", 1)
@@ -140,8 +140,8 @@ func TestR909AutoLoadUsesRequestFieldsOverPinnedProfile(t *testing.T) {
 	if got := prov["contextPerSeq"].Source; got != LoadSourceRequest {
 		t.Fatalf("contextPerSeq provenance = %q, want request", got)
 	}
-	if got := prov["parallel"].Source; got != LoadSourceAutoloadPolicy {
-		t.Fatalf("parallel provenance = %q, want %q (client auto-load policy)", got, LoadSourceAutoloadPolicy)
+	if got := prov["parallel"].Source; got != LoadSourceProfile {
+		t.Fatalf("parallel provenance = %q, want %q (profile owns slots under R1100)", got, LoadSourceProfile)
 	}
 	if got := prov["kvCacheType"].Source; got != LoadSourceRequest {
 		t.Fatalf("kvCacheType provenance = %q, want request", got)

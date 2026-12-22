@@ -220,21 +220,32 @@
             if (slots > 0 && effective < slots) {
                 effectiveTitle += ' Потенциал раскрыт не полностью: увеличьте лимит балансера или проверьте, что слоты модели учитываются.';
             }
+            // R1100: для llama.cpp вместимость определяют фактические слоты
+            // загруженных моделей (parallel/max_slots), а не искусственные
+            // операторские maxConcurrent/maxModels. Поля остаются для других типов.
+            var bt = String(b.backendType || b.type || b.engine || '').toLowerCase();
+            var isLlama = bt === 'llama_cpp' || bt === 'llama-cpp' || bt === 'llamacpp';
+            var limitCell = isLlama
+                ? '<td><span style="color:var(--text-muted);font-size:var(--font-size-xs);" title="R1100: для llama.cpp вместимость определяется фактическими слотами загруженных моделей (parallel/max_slots).">определяется слотами модели</span></td>'
+                : '<td><input type="number" class="form-control backend-limit-input" data-backend-id="' + Utils.escapeHtml(b.id) + '" data-limit-type="maxConcurrent" value="' + limit + '" min="0" style="width:100px;" placeholder="0 = авто" title="Лимит допуска балансера. 0 = автоматически по слотам модели. Применяется сразу, без перезагрузки модели."></td>';
+            var maxModelsCell = isLlama
+                ? '<td><span style="color:var(--text-muted);font-size:var(--font-size-xs);" title="R1100: для llama.cpp число загруженных моделей ограничивается памятью и возможностями воркера, а не полем балансера.">не ограничивается</span></td>'
+                : '<td><input type="number" class="form-control backend-limit-input" data-backend-id="' + Utils.escapeHtml(b.id) + '" data-limit-type="maxModels" value="' + maxModels + '" min="0" style="width:100px;"></td>';
             return '<tr>' +
                 '<td><strong>' + Utils.escapeHtml(b.id || '-') + '</strong></td>' +
                 '<td>' + hostText + '</td>' +
                 '<td>' + (slots || '—') + '</td>' +
-                '<td><input type="number" class="form-control backend-limit-input" data-backend-id="' + Utils.escapeHtml(b.id) + '" data-limit-type="maxConcurrent" value="' + limit + '" min="0" style="width:100px;" placeholder="0 = авто" title="Лимит допуска балансера. 0 = автоматически по слотам модели. Применяется сразу, без перезагрузки модели."></td>' +
+                limitCell +
                 '<td title="' + Utils.escapeHtml(effectiveTitle) + '"><span style="' + effectiveColor + '">' + effective + '</span>' +
                     (source ? ' <span style="color:var(--text-muted);font-size:var(--font-size-xs);">(' + Utils.escapeHtml(source) + ')</span>' : '') + '</td>' +
-                '<td><input type="number" class="form-control backend-limit-input" data-backend-id="' + Utils.escapeHtml(b.id) + '" data-limit-type="maxModels" value="' + maxModels + '" min="0" style="width:100px;"></td>' +
+                maxModelsCell +
                 '<td><span class="badge ' + statusClass + '">' + statusText + '</span></td>' +
             '</tr>';
         }).join('');
         replaceRowsPreserving(tbody, rowsHtml);
     }
 
-    function saveBackendLimits() {
+    function saveBackendLimits(silent) {
         var inputs = document.querySelectorAll('.backend-limit-input');
         var limits = {};
         inputs.forEach(function(input) {
@@ -245,6 +256,15 @@
             if (!isFinite(n) || n < 0) n = 0;
             limits[backendId][limitType] = n;
         });
+        // R1100: у llama.cpp полей операторских лимитов нет; если на странице
+        // остались только такие бэкенды, это не ошибка и не пустой запрос.
+        if (Object.keys(limits).length === 0) {
+            if (window.ModernUI && window.ModernUI.backendLimits &&
+                typeof window.ModernUI.backendLimits.resetDrafts === 'function') {
+                window.ModernUI.backendLimits.resetDrafts();
+            }
+            return;
+        }
         var promises = Object.keys(limits).map(function(backendId) {
             var l = limits[backendId];
             // 0 — осознанное «авто по слотам модели», а не «10 по умолчанию».
@@ -261,7 +281,7 @@
             });
             if (warnings.length) {
                 showToast((window.I18N ? I18N.t('settings.backend_limits_persist_warning') : 'Capacity limit applied, but persistence failed: ') + warnings.join('; '), 'warning');
-            } else {
+            } else if (!silent) {
                 showToast(window.I18N ? I18N.t('settings.saved') : 'Backend limits saved', 'success');
             }
             if (window.ModernUI && window.ModernUI.backendLimits &&

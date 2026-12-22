@@ -129,9 +129,10 @@ func CapacityFromValueR501(n int) CapacityValueR501 {
 // ResolveEffectiveCapacityV2R501 — единый резолвер: оператор выше заявки узла.
 //
 // Порядок (и почему именно такой):
-//  1. модель загружена (modelSlots > 0) — ФАКТ: оператор может только понизить
-//     (R83), превысить физические слоты нельзя;
-//  2. операторский лимит (operatorMax > 0) — решение человека;
+//  1. модель загружена (modelSlots > 0) — ФАКТ (R1100: без операторского
+//     потолка сверху; это сумма max_slots загруженных моделей);
+//  2. операторский лимит (operatorMax > 0) — fallback для неизвестных слотов /
+//     не-llama типов;
 //  3. заявка узла (nodeClaim > 0) — посчитана ОДИН раз при старте агента и
 //     замерзает, поэтому стоит НИЖЕ оператора (аудит C-1);
 //  4. статика конфига (staticMax) — последний резерв.
@@ -155,9 +156,8 @@ func ResolveEffectiveCapacityV2WithSourceR501(modelSlots, operatorMax, nodeClaim
 	static := CapacityFromValueR501(staticMax)
 
 	if slots.Known && !slots.Unlimited {
-		if oper.Known && !oper.Unlimited && oper.Value <= slots.Value {
-			return oper.Value, CapacitySourceOperator
-		}
+		// R1100: model slots are the worker's fact. Do not let an artificial
+		// operator ceiling reduce them; disable/role are the maintenance controls.
 		return slots.Value, CapacitySourceModelSlots
 	}
 	if oper.Known {

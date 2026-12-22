@@ -441,7 +441,47 @@ func (p *Proxy) loadableCandidateIDsR493(model string, allowedTypes []types.Back
 	return candidates
 }
 
+// targetModelPresentForLoadR493 — целевая модель уже загружена или грузится
+// на узле. Для решения «поднять ли новую модель» повторная загрузка той же
+// модели не нужна: это работа очереди/копии, а не новый инстанс.
+func (p *Proxy) targetModelPresentForLoadR493(backendID, model string) bool {
+	if p == nil || backendID == "" || model == "" {
+		return false
+	}
+	if p.backendHasModelByID(backendID, model) {
+		return true
+	}
+	if p.metricsMgr != nil {
+		if lm, ok := p.metricsMgr.SnapshotLlamaCppMetrics(backendID); ok && lm != nil {
+			for _, m := range lm.LoadedModels {
+				if m.State == "loading" && modelNameMatches(m.Name, model) {
+					return true
+				}
+			}
+		}
+	}
+	p.mu.RLock()
+	state := p.backends[backendID]
+	p.mu.RUnlock()
+	if state == nil {
+		return false
+	}
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	for name := range state.WarmingUpModels {
+		if modelNameMatches(name, model) {
+			return true
+		}
+	}
+	return false
+}
+
 // canLoadModelNowR493 — предикат «на этом узле модель можно ПОДНЯТЬ сейчас».
+//
+// R1100: это именно ПРЕДИКАТ ЗАГРУЗКИ, а не допуска запроса. Занятость
+// текущих моделей не запрещает поднять ещё одну: загрузка создаёт новые слоты,
+// а память/окно проверяются ниже. Обычный admission по-прежнему проверяет
+// свободный слот через hasFreeSlotNowR493/tryAcquireSlotForModel.
 //
 // Один предикат на все пути: этап 3b (выбор узла под загрузку), R659 (загрузка
 // вместо ожидания) и why_queued. Второе значение — стабильный код причины
@@ -451,15 +491,26 @@ func (p *Proxy) canLoadModelNowR493(backendID, model string) (bool, string) {
 	if p == nil || backendID == "" {
 		return false, rejectNoMetricsR460
 	}
-	if !p.hasFreeSlotNowR493(backendID) {
-		return false, rejectSlotsBusyR460
-	}
-	if !p.canAcceptRequest(backendID) {
-		return false, rejectOverLoadThresholdR460
-	}
-	state := p.backends[backendID]
-	if state == nil || state.Backend == nil {
+	p.mu.RLock()
+	state, exists := p.backends[backendID]
+	p.mu.RUnlock()
+	if !exists || state == nil || state.Backend == nil {
 		return false, rejectNoMetricsR460
+	}
+	if state.Backend.Status != types.StatusHealthy && state.Backend.Status != "" {
+		return false, rejectNotHealthyR460
+	}
+	if p.backendDisabled(backendID) {
+		return false, rejectDisabledR460
+	}
+	if p.cannotHostModelR304(backendID) {
+		return false, rejectDonorOrWorkerR460
+	}
+	if p.targetModelPresentForLoadR493(backendID, model) {
+		return false, rejectModelPresentR460
+	}
+	if !p.checkResourceLimits(backendID) {
+		return false, rejectResourceLimitR460
 	}
 	// R493 (долг 11b): «свободен» — ещё не «свободен для этой модели». Без
 	// проверки каталога узел выбирался по VRAM, загрузка на нём падала

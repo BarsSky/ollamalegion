@@ -99,9 +99,15 @@ type BackendMetrics struct {
 	MaxConcurrentRequests int     `json:"maxConcurrentRequests"` // From backend config
 	// RuntimeMaxConcurrentRequests — операторский лимит допуска (PUT /limits,
 	// WebUI). 0 = не задан / авто по слотам модели. В отличие от
-	// MaxConcurrentRequests (эффективная вместимость) это НАМЕРЕНИЕ оператора,
-	// его нельзя показывать в поле ввода вместо эффективного числа.
+	// MaxConcurrentRequests (эффективная вместимость) это НАМЕРЕНИЕ оператора.
+	// R1100: для llama.cpp он не является потолком фактических слотов модели и
+	// оставлен только для обратной совместимости/диагностики.
 	RuntimeMaxConcurrentRequests int `json:"runtimeMaxConcurrentRequests,omitempty"`
+	// MaxModels / RuntimeMaxModels — R1100: операторское намерение по числу
+	// загруженных моделей. Больше не участвует в допуске загрузки llama.cpp;
+	// поля отдаются для диагностики и обратной совместимости.
+	MaxModels        int `json:"maxModels,omitempty"`
+	RuntimeMaxModels int `json:"runtimeMaxModels,omitempty"`
 	// RuntimeCapacityOperatorSet — значение задано оператором, включая 0=auto.
 	RuntimeCapacityOperatorSet bool `json:"runtimeCapacityOperatorSet,omitempty"`
 	// NodeClaimedCapacity — диагностическая заявка узла (fallback, не operator cap).

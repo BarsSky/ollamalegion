@@ -6,6 +6,15 @@
 > [`../api/env-vars.md`](../api/env-vars.md),
 > [`../features/cppworker-model-params.md`](../features/cppworker-model-params.md)
 
+> **R1100 (2026-12-22) — current rule for llama.cpp.** Capacity is the sum of
+> `max_slots` of loaded models; `parallel` comes from the model profile (or a
+> manual load), and client auto-load now honours it. Operator
+> `maxConcurrentRequests`/`maxModels` are no longer ceilings for known llama.cpp
+> slots and are hidden in WebUI; `maxConcurrentRequests` remains a fallback for
+> unknown slots only, and `maxModels` does not participate in loading.
+> The backend-wide ceiling sections below describe legacy/non-llama cases and
+> diagnostic fields.
+
 ## 1. Admission boundaries: model and backend-wide ceiling
 
 Parallelism has **three distinct layers**, and they must not be confused:

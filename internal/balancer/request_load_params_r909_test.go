@@ -130,9 +130,9 @@ func TestR909ResolveRequestLoadSpecUsesResolverSourceForContext(t *testing.T) {
 	if spec.Request.ContextPerSeq == nil || *spec.Request.ContextPerSeq != 8192 {
 		t.Fatalf("ContextPerSeq = %v, want 8192", spec.Request.ContextPerSeq)
 	}
-	// R910: параллельность из клиентского запроса не применяется; один слот.
-	if spec.Request.Parallel == nil || *spec.Request.Parallel != 1 {
-		t.Fatalf("Parallel = %v, want 1 (client auto-load policy)", spec.Request.Parallel)
+	// R1100: ResolveRequestLoadSpec не назначает parallel; его заполнит профиль.
+	if spec.Request.Parallel != nil {
+		t.Fatalf("Parallel = %v, want nil before profile application", spec.Request.Parallel)
 	}
 	if spec.Request.BatchSize == nil || *spec.Request.BatchSize != 512 ||
 		spec.Request.KVCacheType == nil || *spec.Request.KVCacheType != "f16" {
@@ -168,8 +168,8 @@ func TestR909ProvenanceKeepsProfileSourceForResolverFallback(t *testing.T) {
 	if got := prov["batchSize"].Source; got != LoadSourceRequest {
 		t.Fatalf("batchSize source = %q, want request", got)
 	}
-	if got := prov["parallel"].Source; got != LoadSourceAutoloadPolicy {
-		t.Fatalf("parallel source = %q, want %q", got, LoadSourceAutoloadPolicy)
+	if got := prov["parallel"].Source; got != LoadSourceProfile {
+		t.Fatalf("parallel source = %q, want %q (R1100: profile owns slots)", got, LoadSourceProfile)
 	}
 	if got := prov["contextPerSeq"].Source; got != LoadSourceProfile {
 		t.Fatalf("contextPerSeq source = %q, want profile", got)
@@ -195,18 +195,16 @@ func TestR909AutoLoadPlanUsesEffectiveRequestParams(t *testing.T) {
 	spec := &ResolvedLoadSpec{Origin: LoadOriginRequest, Request: ModelOpRequest{
 		Operation:   "load",
 		ModelName:   "qwen",
-		Parallel:    intPtrR909(3),
 		KVCacheType: strPtrR909("f16"),
 		LoadOrigin:  LoadOriginRequest,
 	}}
 	parallel, kvType := p.resolveAutoLoadPlanParamsR909("qwen", "b1", spec)
-	// R910: план тоже обязан видеть один слот; KV-тип из запроса сохраняется.
-	if parallel != 1 || kvType != "f16" {
-		t.Fatalf("plan params = (%d,%q), want (1,f16)", parallel, kvType)
+	// R1100: план видит те же слоты, что профиль/загрузка; KV-тип из запроса сохраняется.
+	if parallel != 2 || kvType != "f16" {
+		t.Fatalf("plan params = (%d,%q), want (2,f16)", parallel, kvType)
 	}
 	// Без явных полей KV-тип берётся из pinned-профиля; IgnoreDefaults не даёт
-	// default-профилю перебить отсутствующее в pinned значение. Параллельность
-	// для request-origin (R910) всегда 1.
+	// default-профилю перебить отсутствующее в pinned значение.
 	p2 := &Proxy{config: &types.LoadBalancerConfig{
 		LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
 			"qwen": {Pinned: true, Parallel: 2, KVCacheType: "q8_0", IgnoreDefaults: true},
@@ -215,16 +213,16 @@ func TestR909AutoLoadPlanUsesEffectiveRequestParams(t *testing.T) {
 	}}
 	emptySpec := &ResolvedLoadSpec{Origin: LoadOriginRequest, Request: ModelOpRequest{Operation: "load", ModelName: "qwen", LoadOrigin: LoadOriginRequest}}
 	parallel, kvType = p2.resolveAutoLoadPlanParamsR909("qwen", "b1", emptySpec)
-	if parallel != 1 || kvType != "q8_0" {
-		t.Fatalf("plan params = (%d,%q), want auto parallel + pinned kv (1,q8_0)", parallel, kvType)
+	if parallel != 2 || kvType != "q8_0" {
+		t.Fatalf("plan params = (%d,%q), want pinned parallel + pinned kv (2,q8_0)", parallel, kvType)
 	}
-	// Без pinned — KV из default-профиля, но parallel для автозагрузки всё равно 1.
+	// Без pinned — KV и parallel из default-профиля.
 	p3 := &Proxy{config: &types.LoadBalancerConfig{
 		DefaultModelProfile: &types.LlamaCppModelProfile{Parallel: 4, KVCacheType: "q4_0"},
 	}}
 	parallel, kvType = p3.resolveAutoLoadPlanParamsR909("qwen", "b1", emptySpec)
-	if parallel != 1 || kvType != "q4_0" {
-		t.Fatalf("plan params = (%d,%q), want auto parallel + default kv (1,q4_0)", parallel, kvType)
+	if parallel != 4 || kvType != "q4_0" {
+		t.Fatalf("plan params = (%d,%q), want default parallel + default kv (4,q4_0)", parallel, kvType)
 	}
 }
 

@@ -764,6 +764,12 @@
             imageFields.forEach(function (f) {
                 f.style.display = (type === 'image_cpp') ? '' : 'none';
             });
+            // R1100: для llama.cpp операторские maxConcurrent/maxModels —
+            // искусственные потолки; UI их не предлагает. Для остальных типов
+            // (image/ollama) эти поля остаются доступными.
+            document.querySelectorAll('.backend-field-operator-limit').forEach(function (f) {
+                f.style.display = (type === 'llama_cpp') ? 'none' : '';
+            });
         },
 
         /**

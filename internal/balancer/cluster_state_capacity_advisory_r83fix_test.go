@@ -42,8 +42,10 @@ func TestClusterState_CapacitySourceFields_R9063(t *testing.T) {
 	if b.RuntimeMaxConcurrentRequests != 1 {
 		t.Errorf("runtimeMaxConcurrentRequests = %d, want 1", b.RuntimeMaxConcurrentRequests)
 	}
-	if b.EffectiveMaxConcurrentRequests != 1 || b.MaxConcurrentRequestsSource != types.CapacitySourceOperator {
-		t.Errorf("effective=%d source=%q, want 1/operator", b.EffectiveMaxConcurrentRequests, b.MaxConcurrentRequestsSource)
+	// R1100: runtimeMax остаётся намерением оператора, но effective следует
+	// фактическим слотам модели; source обязан это честно показывать.
+	if b.EffectiveMaxConcurrentRequests != 2 || b.MaxConcurrentRequestsSource != types.CapacitySourceModelSlots {
+		t.Errorf("effective=%d source=%q, want 2/model_slots", b.EffectiveMaxConcurrentRequests, b.MaxConcurrentRequestsSource)
 	}
 	if b.RuntimeModelSlots != 2 {
 		t.Errorf("runtimeModelSlots = %d, want 2", b.RuntimeModelSlots)
@@ -56,8 +58,8 @@ func TestClusterState_CapacitySourceFields_R9063(t *testing.T) {
 	p.metricsMgr.mu.Unlock()
 	b2 := clusterBackend(t, p, "bk-cap")
 	if b2.RuntimeMaxConcurrentRequests != 1 ||
-		b2.EffectiveMaxConcurrentRequests != 1 ||
-		b2.MaxConcurrentRequestsSource != types.CapacitySourceOperator ||
+		b2.EffectiveMaxConcurrentRequests != 2 ||
+		b2.MaxConcurrentRequestsSource != types.CapacitySourceModelSlots ||
 		b2.RuntimeModelSlots != 2 {
 		t.Fatalf("agent merge lost capacity fields: max=%d eff=%d source=%q slots=%d",
 			b2.RuntimeMaxConcurrentRequests, b2.EffectiveMaxConcurrentRequests,
@@ -83,8 +85,8 @@ func TestUpdateBackendLimits_ZeroReturnsToModelSlots_R9063(t *testing.T) {
 		Balancing: types.BalancingSettings{OperatingMode: "standard"},
 	})
 	before := p.GetBackend("bk-auto")
-	if before == nil || before.EffectiveMaxConcurrentRequests() != 1 {
-		t.Fatalf("setup: effective=%v, want 1", before)
+	if before == nil || before.EffectiveMaxConcurrentRequests() != 2 {
+		t.Fatalf("setup: effective=%v, want 2 (model slots are the fact)", before)
 	}
 	if err := p.UpdateBackendLimits("bk-auto", 0, 0); err != nil {
 		t.Fatalf("UpdateBackendLimits: %v", err)

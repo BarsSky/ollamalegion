@@ -37,27 +37,23 @@ type ResolvedLoadSpec struct {
 // чтобы вызывающий код использовал одно значение для диагностики и загрузки.
 func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID string, resolved ResolvedNumCtx) *ResolvedLoadSpec {
 	fields := ExtractRequestLoadParams(body)
-	// R910: параллельность клиентского запроса не управляет загрузкой. Один
-	// клиент — один слот; ручное распределение слотов остаётся за оператором.
-	// Поэтому fields.Parallel намеренно не переносим (он виден в диагностике,
-	// но не в загрузке).
-	one := 1
-	batchedOff := false
+	// R1100: клиентский parallel по-прежнему не управляет загрузкой, но и
+	// балансер больше не навязывает автозагрузке parallel=1. Здесь поле остаётся
+	// пустым: его заполнит pinned/default-профиль модели, а если профиль не задал
+	// число — R910-дефолт (1). Так parallel модели становится операторским фактом.
 	perSeq, perSeqSource := p.clientAutoloadPerSeqWindowR910(model, body, resolved)
 	req := ModelOpRequest{
 		Operation: "load",
 		ModelName: model,
 		// Явные load-поля запроса. Указатели сохраняют false/0 как значения,
 		// а не как «не задано».
-		BatchSize:             fields.BatchSize,
-		GPULayers:             fields.GPULayers,
-		Parallel:              &one,
-		KVCacheType:           fields.KVCacheType,
-		FlashAttn:             fields.FlashAttn,
-		UseMmap:               fields.UseMmap,
-		Advanced:              fields.Advanced,
-		LoadOrigin:            LoadOriginRequest,
-		EnableBatchedParallel: &batchedOff,
+		BatchSize:   fields.BatchSize,
+		GPULayers:   fields.GPULayers,
+		KVCacheType: fields.KVCacheType,
+		FlashAttn:   fields.FlashAttn,
+		UseMmap:     fields.UseMmap,
+		Advanced:    fields.Advanced,
+		LoadOrigin:  LoadOriginRequest,
 	}
 	sources := make(map[string]string)
 	if fields.BatchSize != nil {
@@ -66,8 +62,6 @@ func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID stri
 	if fields.GPULayers != nil {
 		sources["gpuLayers"] = LoadSourceRequest
 	}
-	sources["parallel"] = LoadSourceAutoloadPolicy
-	sources["enableBatchedParallel"] = LoadSourceAutoloadPolicy
 	if fields.KVCacheType != nil {
 		sources["kvCacheType"] = LoadSourceRequest
 	}
@@ -95,6 +89,42 @@ func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID stri
 		Origin:  LoadOriginRequest,
 		NumCtx:  resolved,
 	}
+}
+
+// configuredGPULayersForPlanR1100 — явное число слоёв из запроса/профиля,
+// которое R900-план обязан уважать. Без него full_gpu-план мог обещать 33
+// слоя, а later default-профиль молча ставил 30. Возвращает только
+// положительное число; -1/-2/0 оставляют решение R900/воркеру.
+func (p *Proxy) configuredGPULayersForPlanR1100(modelName, backendID string, spec *ResolvedLoadSpec, rpcActive bool) (int, bool) {
+	if p == nil {
+		return 0, false
+	}
+	if spec != nil && spec.Request.GPULayers != nil && *spec.Request.GPULayers > 0 {
+		return *spec.Request.GPULayers, true
+	}
+	ignoreDefaults := false
+	if prof, ok := p.GetPinnedModelProfile(modelName); ok {
+		if !p.hasLoadedPinnedCopyElsewhereR901(modelName, backendID) {
+			ignoreDefaults = prof.IgnoreDefaults
+			if prof.NumGPULayers > 0 {
+				return prof.NumGPULayers, true
+			}
+		}
+	}
+	if !ignoreDefaults {
+		if dp, ok := p.GetDefaultModelProfile(); ok {
+			dpApply, converted := defaultProfileForLoadR884(dp, nil, rpcActive)
+			if converted > 0 {
+				// R884 converts the static default to AUTO under an active RPC
+				// layout; do not turn that AUTO back into a fixed plan here.
+				return 0, false
+			}
+			if dpApply.NumGPULayers > 0 {
+				return dpApply.NumGPULayers, true
+			}
+		}
+	}
+	return 0, false
 }
 
 // requestLoadSpecForColdLoadR909 — спецификация для R659/R876b: загрузка здесь
@@ -163,11 +193,17 @@ func applyRequestLoadFieldsToWarmupPayloadR909(body map[string]interface{}, req 
 
 // applyBuiltinLoadFieldsToWarmupPayloadR910 — скомпилированные дефолты
 // клиентской автозагрузки для R659/R876b warmup: заполняют только ключи, которых
-// нет ни в запросе, ни в профильных/фактических hints. Окно, parallel и batched
-// уже заданы планом/спекой и здесь не трогаются.
+// нет ни в запросе, ни в профильных/фактических hints. Окно задано планом;
+// parallel сохраняется из профиля/запроса, а при отсутствии получает R910-дефолт 1.
 func applyBuiltinLoadFieldsToWarmupPayloadR910(body map[string]interface{}) {
 	if body == nil {
 		return
+	}
+	if _, ok := body["parallel"]; !ok {
+		body["parallel"] = 1
+	}
+	if _, ok := body["enableBatchedParallel"]; !ok {
+		body["enableBatchedParallel"] = warmupParallelValueR910(body["parallel"]) > 1
 	}
 	if _, ok := body["batchSize"]; !ok {
 		body["batchSize"] = requestAutoBatchBuiltinR910
@@ -196,6 +232,23 @@ func applyBuiltinLoadFieldsToWarmupPayloadR910(body map[string]interface{}) {
 // applyReloadHintsToPayloadMissingR909 — request-origin вариант warmup: хинты
 // профиля/измерений заполняют только отсутствующие поля, не перебивая явные
 // параметры запроса.
+func warmupParallelValueR910(v interface{}) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int32:
+		return int(n)
+	case int64:
+		return int(n)
+	case float32:
+		return int(n)
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
+}
+
 func applyReloadHintsToPayloadMissingR909(payload map[string]interface{}, hints ReloadHints) {
 	if payload == nil {
 		return
@@ -289,11 +342,8 @@ func (p *Proxy) resolveAutoLoadPlanParamsR909(modelName, backendID string, spec 
 			}
 		}
 	}
-	// R910: клиентская автозагрузка всегда один слот. R900-план обязан видеть
-	// то же число, что уедет в загрузку, иначе KV-оценка снова разойдётся с
-	// фактом. Ручная загрузка (spec == nil / manual) это правило не затрагивает.
-	if spec.Origin == LoadOriginRequest {
-		parallel = 1
-	}
+	// R1100: не подменяем parallel=1 для request-origin. R900-план обязан
+	// видеть то же число, что уедет в загрузку: pinned/default-профиль с
+	// parallel>1 (или R910-дефолт 1, если профиль молчит) должны совпадать.
 	return parallel, kvType
 }

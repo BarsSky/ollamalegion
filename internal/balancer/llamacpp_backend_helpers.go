@@ -1160,9 +1160,31 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 						// втором стенде 128000), а план был посчитан для 8192:
 						// «начальное окно 8192» существовало только на бумаге.
 						ctxPerSeq = contextPerSeqForPlanR900(ctxPerSeq, plan)
+						// R1100: если запрос/профиль явно задал положительное
+						// число слоёв, не позволяем R900-плану/дефолту подменить
+						// его. Иначе R900 писал full_gpu=33, а default-профиль
+						// затем молча ставил 30 и воркер давал ложный warn
+						// «does not fit VRAM».
+						configuredLayers, configured := 0, false
+						if lr.proxy != nil {
+							configuredLayers, configured = lr.proxy.configuredGPULayersForPlanR1100(modelName, backendID, spec, rpcReady)
+						}
 						if plan.Mode == loadPlanPartialCPU || plan.Mode == loadPlanMultiNode {
 							gl := plan.GPULayers
+							if configured && configuredLayers > 0 && configuredLayers < gl {
+								gl = configuredLayers
+							}
 							gpuLayers = &gl
+						} else if plan.Mode == loadPlanFullGPU && configured && configuredLayers > 0 {
+							gl := configuredLayers
+							if plan.NLayers > 0 && gl > plan.NLayers {
+								gl = plan.NLayers
+							}
+							gpuLayers = &gl
+							ridLog(lr_recentCtx()).Infow("R1100: configured GPU layers take precedence over full_gpu plan",
+								"backend", backendID, "model", modelName,
+								"configured_gpu_layers", configuredLayers,
+								"plan_gpu_layers", plan.GPULayers, "n_layers", plan.NLayers)
 						}
 					}
 				}

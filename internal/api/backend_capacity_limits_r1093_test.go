@@ -58,8 +58,8 @@ func TestR1093CapacityLimitSurvivesRestartAndReapply(t *testing.T) {
 		t.Fatalf("after reapply: runtime=%d operatorSet=%v fromNode=%v",
 			snap.RuntimeMaxConcurrentRequests, snap.RuntimeCapacityOperatorSet, snap.RuntimeCapacityFromNode)
 	}
-	if eff, src := snap.ResolveCapacity(); eff != 2 || src != "operator" {
-		t.Fatalf("after reapply capacity=(%d,%q), want (2, operator)", eff, src)
+	if eff, src := snap.ResolveCapacity(); eff != 2 || src != "model_slots" {
+		t.Fatalf("after reapply capacity=(%d,%q), want (2, model_slots): R1100 model slots are the fact", eff, src)
 	}
 
 	// A fresh server (image update) reads the sidecar back from disk.

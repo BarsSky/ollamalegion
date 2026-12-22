@@ -61,7 +61,11 @@
             // время строкой "0001-01-01T00:00:00Z", и раньше у image-бэкенда
             // (без агента) в этой колонке стояло «01.01.1, 02:30:17».
             const lastContact = Utils.formatDate(b.lastAgentContact);
-            const maxModels = b.runtimeMaxModels || b.maxModels || b.ollama?.maxModels || '-';
+            const _bt = String(b.backendType || b.type || b.engine || '').toLowerCase();
+            const _isLlama = _bt === 'llama_cpp' || _bt === 'llama-cpp' || _bt === 'llamacpp';
+            // R1100: для llama.cpp число загруженных моделей не ограничивается
+            // операторским полем; пусть колонка не показывает фиктивный лимит.
+            const maxModels = _isLlama ? '-' : (b.runtimeMaxModels || b.maxModels || b.ollama?.maxModels || '-');
             // R908: оценка потенциала рисуется до параметров загрузки, чтобы
             // оператор сначала видел уровень узла, а затем его runtime-детали.
             const potentialBadge = window.BackendPotential

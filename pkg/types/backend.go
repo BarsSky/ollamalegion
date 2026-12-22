@@ -686,10 +686,14 @@ func (b *Backend) resolveCapacityLegacy() (int, string) {
 	// Правила: троттлинг оператора (RuntimeMaxConcurrentRequests>0 при отсутствии
 	// владельца-ноды) может только ПОНИЗИТЬ заявку — узел физически обслуживает
 	// не больше, чем заявил.
+	operatorCap := b.RuntimeMaxConcurrentRequests
+	if b.RuntimeCapacityFromNode && !b.RuntimeCapacityOperatorSet {
+		operatorCap = 0
+	}
 	if claim := b.NodeClaimedCapacity; claim > 0 && slots <= 0 {
-		if b.RuntimeMaxConcurrentRequests > 0 && !b.RuntimeCapacityFromNode {
-			if b.RuntimeMaxConcurrentRequests < claim {
-				return b.RuntimeMaxConcurrentRequests, CapacitySourceOperator
+		if operatorCap > 0 {
+			if operatorCap < claim {
+				return operatorCap, CapacitySourceOperator
 			}
 			// R501 / аудит C-7: значение здесь — ЗАЯВКА УЗЛА, а не решение
 			// оператора. Раньше оно подписывалось CapacitySourceOperator, и
@@ -704,17 +708,13 @@ func (b *Backend) resolveCapacityLegacy() (int, string) {
 	// not an operator cap. When model slots are known, it must not cap the
 	// sum of per-model slots; otherwise two 1-slot models collapse to one
 	// admission slot even though the worker has two independent instances.
-	operatorCap := b.RuntimeMaxConcurrentRequests
-	if b.RuntimeCapacityFromNode && !b.RuntimeCapacityOperatorSet {
-		operatorCap = 0
-	}
 	eff := ResolveEffectiveCapacity(slots, operatorCap,
 		b.RuntimeCapacityFromNode, b.MaxConcurrentReqs)
 
 	switch {
-	case slots > 0 && operatorCap > 0 && operatorCap <= slots:
-		return eff, CapacitySourceOperator
 	case slots > 0:
+		// R1100: actual model slots win. The worker reported them; an artificial
+		// operator ceiling must not collapse the serving capacity.
 		return eff, CapacitySourceModelSlots
 	case b.Type == BackendTypeLlamaCpp && CapacityFromModelSlotsEnabled() &&
 		operatorCap <= 0 && eff > unknownModelSlotsCapacity:
@@ -749,12 +749,15 @@ func (b *Backend) resolveCapacityLegacy() (int, string) {
 // 0 или -1 означают «лимит не задан» — как и в прежней логике
 // «runtime > 0 ? runtime : max».
 //
-// R83 (2026-09-29): перед всеми этими источниками стоит RuntimeModelSlots —
-// фактическое число слотов, с которым модель загружена (cppworker отдаёт
-// max_slots в /api/models). Именно оно означает реальную способность бэкенда
-// держать параллельные сессии; MaxConcurrentReqs — лишь статический дефолт,
-// который вдобавок переписывается перерегистрацией агента каждые 30 секунд
-// (поэтому авто-значение там не выживало).
+// R1100: для llama.cpp известные RuntimeModelSlots (сумма max_slots) — факт и
+// высший приоритет. Операторские maxConcurrentRequests/maxModels больше не
+// являются потолком и не резервируют слоты; источники ниже — fallback для
+// неизвестных слотов и не-llama типов.
+//
+// R83 (2026-09-29): RuntimeModelSlots — фактическое число слотов, с которым
+// модель загружена (cppworker отдаёт max_slots в /api/models). MaxConcurrentReqs —
+// лишь статический дефолт, который вдобавок переписывается перерегистрацией
+// агента каждые 30 секунд (поэтому авто-значение там не выживало).
 //
 // R117 (2026-10-14): если слотов нет (модель не загружена/грузится/выгружена),
 // llama.cpp-бэкенд получает 1, а не статическую заявку узла — подробности в
@@ -815,14 +818,13 @@ func CapacityFromModelSlotsEnabled() bool {
 // каждые 30 секунд (поэтому авто-значение там не выживало: poller ставил 2,
 // ближайший heartbeat возвращал 1 — воспроизведено на живом стенде).
 //
-// Операторский лимит (runtimeMax) уважается, но НЕ может превысить фактические
-// слоты: иначе балансер открыл бы ложные свободные слоты и слал больше запросов,
-// чем cppworker обслуживает.
+// R1100: если modelSlots известны, они возвращаются как есть; runtimeMax не
+// режет факт (он остаётся fallback для неизвестных слотов и не-llama типов).
+// Так балансер не открывает ложные слоты и не сериализует реальные.
 func ResolveEffectiveCapacity(modelSlots, runtimeMax int, capacityFromNode bool, staticMax int) int {
 	if modelSlots > 0 {
-		if runtimeMax > 0 && runtimeMax <= modelSlots {
-			return runtimeMax
-		}
+		// R1100: modelSlots is the worker's fact (sum of parallel/max_slots).
+		// Operator/static numbers are fallbacks for the unknown-slots case only.
 		return modelSlots
 	}
 	if capacityFromNode && staticMax > 0 {

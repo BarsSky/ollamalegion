@@ -58,8 +58,8 @@ func TestR501_OperatorBeatsNodeClaim(t *testing.T) {
 	if got := ResolveEffectiveCapacityV2R501(2, 8, 8, 8); got != 2 {
 		t.Errorf("слоты модели=2, оператор=8 → %d, ожидалось 2 (R83: физику не превышаем)", got)
 	}
-	if got := ResolveEffectiveCapacityV2R501(8, 2, 8, 8); got != 2 {
-		t.Errorf("слоты модели=8, оператор=2 → %d, ожидалось 2 (оператор понижает)", got)
+	if got := ResolveEffectiveCapacityV2R501(8, 2, 8, 8); got != 8 {
+		t.Errorf("слоты модели=8, оператор=2 → %d, ожидалось 8 (R1100: слоты модели — факт)", got)
 	}
 	// «Без лимита» у оператора: узел всё равно физическая граница.
 	if got := ResolveEffectiveCapacityV2R501(0, -1, 3, 10); got != 3 {

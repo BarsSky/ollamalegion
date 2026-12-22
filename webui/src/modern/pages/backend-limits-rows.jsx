@@ -92,6 +92,13 @@ function rowKey(backend, type) {
     return String(backend && backend.id || '') + '|' + type;
 }
 
+// R1100: для llama.cpp вместимость задают фактические слоты загруженных
+// моделей (parallel/max_slots), а не искусственные maxConcurrent/maxModels.
+function isLlamaBackend(backend) {
+    const t = String((backend && (backend.backendType || backend.type || backend.engine)) || '').toLowerCase();
+    return t === 'llama_cpp' || t === 'llama-cpp' || t === 'llamacpp';
+}
+
 export default function BackendLimitsRows({ store }) {
     const snapshot = useSnapshot(store);
     const backends = snapshot.backends || [];
@@ -136,6 +143,7 @@ export default function BackendLimitsRows({ store }) {
         <Fragment>
             {backends.map(function (b) {
                 const id = String(b && b.id || '');
+                const llama = isLlamaBackend(b);
                 const effective = (b.effectiveMaxConcurrentRequests !== undefined && b.effectiveMaxConcurrentRequests !== null)
                     ? b.effectiveMaxConcurrentRequests
                     : (b.maxConcurrentRequests || 0);
@@ -175,18 +183,25 @@ export default function BackendLimitsRows({ store }) {
                             ) : null}
                         </td>
                         <td>
-                            <input
-                                type="number"
-                                className="form-control backend-limit-input"
-                                data-backend-id={id}
-                                data-limit-type="maxConcurrent"
-                                value={valueOf(b, 'maxConcurrent')}
-                                min="0"
-                                style={{ width: '100px' }}
-                                placeholder="0 = авто"
-                                title="Лимит допуска балансера. 0 = автоматически по слотам модели. Применяется сразу, без перезагрузки модели."
-                                onInput={function (ev) { setValue(b, 'maxConcurrent', ev.currentTarget.value); }}
-                            />
+                            {llama ? (
+                                <span style={{ color: 'var(--text-muted)', fontSize: 'var(--font-size-xs)' }}
+                                    title="R1100: для llama.cpp вместимость определяется фактическими слотами загруженных моделей (parallel/max_slots), а не лимитом балансера.">
+                                    определяется слотами модели
+                                </span>
+                            ) : (
+                                <input
+                                    type="number"
+                                    className="form-control backend-limit-input"
+                                    data-backend-id={id}
+                                    data-limit-type="maxConcurrent"
+                                    value={valueOf(b, 'maxConcurrent')}
+                                    min="0"
+                                    style={{ width: '100px' }}
+                                    placeholder="0 = авто"
+                                    title="Лимит допуска балансера. 0 = автоматически по слотам модели. Применяется сразу, без перезагрузки модели."
+                                    onInput={function (ev) { setValue(b, 'maxConcurrent', ev.currentTarget.value); }}
+                                />
+                            )}
                         </td>
                         <td title={title}>
                             <span style={(slots > 0 && effective < slots)
@@ -199,16 +214,23 @@ export default function BackendLimitsRows({ store }) {
                             ) : null}
                         </td>
                         <td>
-                            <input
-                                type="number"
-                                className="form-control backend-limit-input"
-                                data-backend-id={id}
-                                data-limit-type="maxModels"
-                                value={valueOf(b, 'maxModels')}
-                                min="0"
-                                style={{ width: '100px' }}
-                                onInput={function (ev) { setValue(b, 'maxModels', ev.currentTarget.value); }}
-                            />
+                            {llama ? (
+                                <span style={{ color: 'var(--text-muted)', fontSize: 'var(--font-size-xs)' }}
+                                    title="R1100: балансер больше не ограничивает число загружаемых моделей для llama.cpp; предел определяется памятью и возможностями воркера.">
+                                    не ограничивается
+                                </span>
+                            ) : (
+                                <input
+                                    type="number"
+                                    className="form-control backend-limit-input"
+                                    data-backend-id={id}
+                                    data-limit-type="maxModels"
+                                    value={valueOf(b, 'maxModels')}
+                                    min="0"
+                                    style={{ width: '100px' }}
+                                    onInput={function (ev) { setValue(b, 'maxModels', ev.currentTarget.value); }}
+                                />
+                            )}
                         </td>
                         <td><span className={'badge ' + statusClass}>{statusText}</span></td>
                     </tr>

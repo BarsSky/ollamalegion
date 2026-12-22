@@ -134,8 +134,8 @@
       "stage": "policy",
       "title": "Batched и parallel: явная политика",
       "detail": [
-        "finalizeBalancerLoadDefaultsR910 явно передаёт parallel и enableBatchedParallel для каждой загрузки под управлением балансера.",
-        "Клиентская автозагрузка: P=1 и batched=false, источник autoload_policy; env воркера больше не решает за эту загрузку.",
+        "R1100: parallel — факт профиля модели; автозагрузка уважает pinned/default parallel, клиентский parallel не переносится.",
+        "Если профиль не задал parallel, остаётся R910-дефолт 1; batched выводится из parallel>1.",
         "Ручная загрузка сохраняет профильные значения; без batched он выводится из parallel>1."
       ],
       "outputs": ["parallel и enableBatchedParallel в теле загрузки", "source autoload_policy/profile/builtin"],
@@ -144,7 +144,7 @@
         "internal/balancer/client_autoload_policy.go: normalizeClientAutoLoadR910",
         "internal/balancer/client_autoload_policy.go: finalizeBalancerLoadDefaultsR910"
       ],
-      "test": "internal/balancer/client_autoload_policy_r910_test.go:: TestR910ClientAutoLoadIgnoresProfileParallelForPlanAndLoadSpec",
+      "test": "internal/balancer/slots_r1100_test.go:: TestR1100_AutoLoadHonorsProfileParallel",
       "doc": "§3.3",
       "errors": []
     },
@@ -322,8 +322,8 @@
       "stage": "capacity",
       "title": "R71/R501: операторский лимит важнее заявки узла",
       "detail": [
-        "LB_CAPACITY_SINGLE_SOURCE с R910 по умолчанию on. Порядок: фактические слоты модели, операторский лимит, свежая заявка узла, статика.",
-        "Операторский лимит может быть выше заявки узла, но не выше фактических слотов модели. Источник operator отдаётся в maxConcurrentRequestsSource.",
+        "R1100: для llama.cpp известные фактические слоты модели — высший приоритет; операторские maxConcurrentRequests/maxModels не режут их.",
+        "R71/R501 остаются fallback для неизвестных слотов и не-llama: операторский лимит может быть выше заявки узла, но не выше известного факта; источник отдаётся в maxConcurrentRequestsSource.",
         "R910 убрал стартовую перезапись: reconcileNodeCapacity не подгоняет runtime к статике, LoadState сохраняет значение оператора. Регистрация и heartbeat не перетирают уже заданный лимит."
       ],
       "outputs": ["maxConcurrentRequests", "maxConcurrentRequestsSource=operator/node/static/model_slots"],
@@ -377,19 +377,19 @@
     {
       "id": "copy-queue",
       "stage": "capacity",
-      "title": "Подходящая занятая копия: очередь вместо второй загрузки",
+      "title": "Подходящая копия: свободный слот или вторая копия",
       "detail": [
-        "startColdLoadR659 проверяет loadedCopyCoversWindowR910: при уже загруженной копии с подходящим окном вторая загрузка не запускается даже для занятой копии.",
-        "Заявка остаётся в очереди и обслуживается тем, что освободится раньше. R876b поднимает модель, только если её нет нигде.",
+        "startColdLoadR659 проверяет loadedCopyCoversWindowR910: при свободном слоте подходящей копии запрос использует его; если все подходящие копии заняты — решает LB_DUPLICATE_COPY_POLICY (fit_only/always/never).",
+        "R1100: R659 может поднять модель и на бэкенде, занятом другой моделью, если целевой модели там нет и хватает памяти/окна; загрузка создаёт новые слоты.",
         "Предохранители R659: breaker, дедупликация 120 секунд и запрет неподходящего окна.",
         "При таймауте ожидания 503 содержит backend_rejections и blocking[] (param/requested/available/preferred/reason); те же поля есть у preflight 413 и context-growth 503."
       ],
-      "outputs": ["заявка в очереди", "POST /load второй копии не отправлен", "blocking[]"],
+      "outputs": ["заявка в очереди или вторая копия", "POST /load по политике ёмкости", "blocking[]"],
       "code": [
         "internal/balancer/cold_load_placement.go: startColdLoadR659",
         "internal/balancer/model_copy_window.go: loadedCopyCoversWindowR910"
       ],
-      "test": "internal/balancer/cold_load_placement_r659_test.go:: TestR910_SuitableBusyCopyQueuesInsteadOfSecondLoad",
+      "test": "internal/balancer/cold_load_placement_r659_test.go:: TestR1094_FreeSuitableCopyQueuesInsteadOfSecondLoad",
       "logs": ["R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот"],
       "doc": "§6.4",
       "errors": []

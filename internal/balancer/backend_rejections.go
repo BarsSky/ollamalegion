@@ -45,6 +45,9 @@ const (
 	rejectTypeR460          = "type_not_allowed"
 	rejectNoMetricsR460     = "no_metrics"
 	rejectModelAbsentR460   = "model_not_loaded"
+	// R1100: target model already loaded/warming on this backend; starting a
+	// second copy of the same model is not a load action.
+	rejectModelPresentR460  = "model_already_loaded"
 	rejectResourceLimitR460 = "resource_limit"
 	rejectNoSlotsConfigR460 = "no_slots_configured"
 	rejectSlotsBusyR460     = "all_slots_busy"

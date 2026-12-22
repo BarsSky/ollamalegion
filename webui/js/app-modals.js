@@ -295,16 +295,21 @@
             payload.imagePort = imagePortInput > 0 ? imagePortInput : 18093;
         }
         const isEdit = document.getElementById('formBackendId').disabled;
+        // R1100: для llama.cpp лимиты maxConcurrent/maxModels не являются
+        // штатным механизмом — вместимость задают фактические слоты моделей.
+        const isLlamaBackend = backendType === 'llama_cpp';
 
         try {
             if (isEdit) {
                 await Api.updateBackend(id, payload);
-                try {
-                    await Api.updateBackendLimitsFull(id, maxConcurrent, maxModels);
-                } catch (limitsErr) {
-                    if (ctx.addLog) {
-                        ctx.addLog(_t('app.backend_limits_warn', { id: id }) ||
-                            'Warning: runtime limits for ' + id + ' not updated', 'warn');
+                if (!isLlamaBackend) {
+                    try {
+                        await Api.updateBackendLimitsFull(id, maxConcurrent, maxModels);
+                    } catch (limitsErr) {
+                        if (ctx.addLog) {
+                            ctx.addLog(_t('app.backend_limits_warn', { id: id }) ||
+                                'Warning: runtime limits for ' + id + ' not updated', 'warn');
+                        }
                     }
                 }
                 App.showToast(_t('app.backend_saved', 'Backend updated'), 'success');

@@ -80,7 +80,7 @@ func TestR1093_NodeOwnedRuntimeIsAutoForOperatorInput(t *testing.T) {
 	}
 }
 
-func TestR1093_ExplicitOperatorLimitStillCaps(t *testing.T) {
+func TestR1093_ExplicitOperatorLimitDoesNotCapModelSlotsR1100(t *testing.T) {
 	resetCapacityCachesR501()
 	t.Cleanup(resetCapacityCachesR501)
 	t.Setenv(capacityModeEnvR501, "on")
@@ -90,11 +90,12 @@ func TestR1093_ExplicitOperatorLimitStillCaps(t *testing.T) {
 		RuntimeModelSlots:            2,
 		RuntimeModelSlotsByModel:     map[string]int{"A": 1, "B": 1},
 		RuntimeCapacityOperatorSet:   true,
-		RuntimeMaxConcurrentRequests: 1, // explicit operator decision
+		RuntimeMaxConcurrentRequests: 1, // operator intent, not a hard model-slot ceiling
 		RuntimeCapacityFromNode:      false,
 	}
 	got, src := b.ResolveCapacity()
-	if got != 1 || src != CapacitySourceOperator {
-		t.Fatalf("explicit operator cap = (%d, %q), want (1, %q)", got, src, CapacitySourceOperator)
+	if got != 2 || src != CapacitySourceModelSlots {
+		t.Fatalf("explicit operator intent = (%d, %q), want (2, %q): R1100 model slots are the fact",
+			got, src, CapacitySourceModelSlots)
 	}
 }

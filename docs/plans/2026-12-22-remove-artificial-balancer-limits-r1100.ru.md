@@ -59,6 +59,9 @@
 
 ## Живая проверка
 
-Ожидает сборки образов и проверки на стенде: Qwen4+Qwen3.5, `Max Models`/лимиты
-для llama скрыты, вторая копия Qwen3.5 грузится на cppworker при достаточной
-памяти; `max_slots` суммы отражаются в `/api/v1/backends`; ложного warn нет.
+2026-12-22 образы `r1101` (включая R1100) собраны с `CUDA_ARCH=75;86;120` и
+раскатаны на текущий `ol-stack`: balancer/webui/cppworker healthy, бэкенд
+`cppworker-gpu-bundled-agent` имеет `workerVersion=r1101`, `workerCommit=b71254b3`.
+Модель не загружалась; сценарий Qwen4+Qwen3.5, `Max Models`/лимиты для llama,
+вторая копия Qwen3.5 и сумма `max_slots` в `/api/v1/backends` ещё ожидают
+live-проверки с загруженными моделями.

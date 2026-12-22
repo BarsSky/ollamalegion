@@ -39,12 +39,18 @@ import (
 
 // modelCopyCandidate — кандидат-копия модели с известным окном на слот.
 type modelCopyCandidate struct {
-	ID        string
-	PerSeq    int
-	Total     int
-	Role      string
+	ID     string
+	PerSeq int
+	Total  int
+	Role   string
+	// LoadRatio — занятость ИМЕННО этой модели, если воркер сообщил её
+	// per-model слоты (R1096); иначе — общая занятость бэкенда. Для двух
+	// моделей на одном бэкенде общий 1/2 не означает, что слот запрошенной
+	// модели свободен.
 	LoadRatio float64
 	Score     float64
+	// Busy — заняты ли слоты ИМЕННО этой модели на копии (R1096).
+	Busy bool
 }
 
 // loadedPerSeqWindowFromCache — окно НА СЛОТ для модели по кэшу метрик.
@@ -129,10 +135,15 @@ func (p *Proxy) collectModelCopyCandidates(modelName string, exclude map[string]
 		state.mu.Lock()
 		active := state.ActiveReqs
 		maxReqs := state.Backend.EffectiveMaxConcurrentRequests()
+		modelActive, modelMax := state.usageForModelR1071(modelName)
 		role := state.Backend.Role
 		state.mu.Unlock()
 		if maxReqs <= 0 {
 			continue
+		}
+		loadRatio := float64(active) / float64(maxReqs)
+		if modelMax > 0 {
+			loadRatio = float64(modelActive) / float64(modelMax)
 		}
 		metrics, hasMetrics := p.metricsMgr.SnapshotBackendMetrics(id)
 		if !hasMetrics || !p.backendHasModel(metrics, modelName) {
@@ -144,8 +155,9 @@ func (p *Proxy) collectModelCopyCandidates(modelName string, exclude map[string]
 			PerSeq:    perSeq,
 			Total:     total,
 			Role:      strings.TrimSpace(role),
-			LoadRatio: float64(active) / float64(maxReqs),
+			LoadRatio: loadRatio,
 			Score:     p.calculateScore(id),
+			Busy:      modelMax > 0 && modelActive >= modelMax,
 		})
 	}
 	return out
@@ -241,8 +253,8 @@ func (p *Proxy) allCoveringCopiesBusyR1094(modelName string, requestedNCtx int) 
 			continue
 		}
 		found = true
-		if c.LoadRatio < 1 {
-			return false // есть свободный слот на подходящей копии
+		if !c.Busy {
+			return false // есть свободный слот ИМЕННО этой модели на подходящей копии
 		}
 	}
 	return found

@@ -395,7 +395,9 @@ fills it in. Capacity sources in the report are
 Candidates are collected only among healthy, enabled, type-allowed backends with
 the model, not donors and not over limits. Copies whose per-slot window is at
 least the requested one are tried first. Within suitable copies the order is lower
-load (`LoadRatio`), then the main role, then score, then id. The main role is no
+load of the requested model (`LoadRatio`; R1096 uses per-model slots when the
+worker reports them, otherwise the backend-wide limit), then the main role, then
+score, then id. The main role is no
 longer more important than a free copy. If no copy covers the window, the copy
 with the largest per-slot window is chosen. If the chosen copy still does not
 cover the window, R869 looks for placement on another node. The owner and the
@@ -409,7 +411,8 @@ Before starting a second copy, `startColdLoadR659` checks
 `loadedCopyCoversWindowR910`. If the cluster already has a loaded copy with a
 suitable per-slot window:
 
-* while that copy has a free slot (`allCoveringCopiesBusyR1094` is false), no new
+* while that copy has a free slot **of the requested model** (`allCoveringCopiesBusyR1094`
+  is false; R1096 evaluates per-model occupancy, not the node's total load), no new
   load is started; the request uses the free slot and the log gets the marker
   "R910: вторая копия не запускается — есть загруженная копия с подходящим окном; заявка ждёт слот";
 * when ALL suitable copies are busy, R1094 consults

@@ -1,3 +1,11 @@
+## [Unreleased — R1096: R1094 spillover считает занятость нужной модели, 2026-12-22]
+
+- Живой локальный прогон r1094 с двумя моделями на одном бэкенде (`Qwen3-4B` и `food-0.5b`, по 1 слоту) и свободным вторым узлом: при занятости обоих слотов R1094 начинал вторые копии, но после освобождения слота одной модели `R910` каждые 5 с повторял «заявка ждёт слот» для всё ещё занятой 4B; вторая заявка 4B ждала **150 с**.
+- Причина: `allCoveringCopiesBusyR1094` и `selectModelCopyForWindow` смотрели `modelCopyCandidate.LoadRatio` = `ActiveReqs / EffectiveMaxConcurrentRequests` всего бэкенда. При двух моделях 4B занята, вторая свободна → `1/2`, и R1094 ошибочно считал покрывающую копию 4B свободной; window-выбор мог предпочесть занятую main-копию свободной standalone.
+- R1096: `modelCopyCandidate.Busy` и `LoadRatio` считаются под `state.mu` через `usageForModelR1071(modelName)` (per-model active/capacity, с fallback на общий лимит, если per-model факт неизвестен); `allCoveringCopiesBusyR1094` использует `Busy`, `selectModelCopyForWindow` — per-model `LoadRatio`. `calculateScore` по общим метрикам не менялся.
+- Тесты: `TestR1096_TwoModelsBusyCopyStartsSecondLoad` (падал до правки), `TestR1096_TwoModelsFreeRequestedCopyQueues`, `TestR1096_TwoModelsWindowSelectionUsesRequestedModelLoad`; существующие R1094/R118/R910-тесты зелёные. План `docs/plans/2026-12-22-two-model-spillover-r1096.ru.md`.
+- В том же прогоне 4B + 9B на 8 ГБ: вторая модель частично offload (7/32 GPU-слоёв), ответ 512 токенов занял 247 с; health и `/api/v1/diag/bundle` при этом отвечали (200, 16.5 с), процесс балансера не падал. Падение процесса локально не воспроизведено — слой worker/partial-offload, не R1096.
+
 ## [Unreleased — R1094: вторая копия при занятой покрывающей копии, 2026-12-22]
 
 - Живой архив r1092 (`094458`): `Qwen3.5-4B` на `HOST-RTX-1` (1/1 слот), свободный `cppworker-gpu-bundled-agent` (A10, 22 ГБ); R493 выбрал свободный узел, R303 вернул сессию на занятую RTX, R910 запретил вторую копию, запрос ждал слот **163 587 мс**. Поздние ответы — та же RTX, стабильные ~30 ток/с и 2–5 тыс. токенов вывода; это очередь, а не деградация модели.

@@ -34,6 +34,45 @@
 
     // ---- Delegated detail panel click handler ----
 
+    function selectDetailPaneR1102(id) {
+        if (!id) return;
+        const state = M.state;
+        state.detailPane = id;
+        if (window.UIState && typeof window.UIState.setString === 'function') {
+            window.UIState.setString('gguf.detailPane', id);
+        }
+        // R59.9: refreshDetailPanel (не только refreshDetailPane), чтобы
+        // перерисовалась и полоса вкладок с active-классом.
+        if (typeof M.refreshDetailPanel === 'function') {
+            M.refreshDetailPanel();
+        } else if (typeof M.refreshDetailPane === 'function') {
+            M.refreshDetailPane();
+        }
+        if (id === 'downloads') {
+            if (typeof M.refreshActiveDownloads === 'function') M.refreshActiveDownloads();
+            if (typeof M.refreshOrphanDownloads === 'function') M.refreshOrphanDownloads();
+            if (state.activeDownloads && state.activeDownloads.length > 0 &&
+                typeof M.startDownloadPolling === 'function') {
+                M.startDownloadPolling();
+            }
+            return;
+        }
+        if (id === 'settings') {
+            // В keyed-острове загрузчик запускает afterModernSettingsMountR910;
+            // в legacy-пути — здесь. Профили моделей теперь в отдельной вкладке.
+            if (!(window.ModernUI && window.ModernUI.ggufDetail) &&
+                typeof M.loadAndRenderBackendOptions === 'function') {
+                M.loadAndRenderBackendOptions();
+            }
+            return;
+        }
+        if (id === 'profiles') {
+            // Legacy-путь: renderIntoDetail после пересборки сам вызывает
+            // mountProfilesPane, поэтому дублировать загрузку здесь не нужно.
+            return;
+        }
+    }
+
     M.onDetailPanelClick = function(e) {
         // R134 (2026-10-16): раскрыли карточку параметров модели — подтянуть
         // значения ПРОФИЛЯ (иначе модель на диске открывалась пустой, хотя в
@@ -85,55 +124,31 @@
             if (typeof M.refreshOrphanDownloads === 'function') M.refreshOrphanDownloads();
             return;
         }
+        // R1102: кнопки-переходы из scope-баннеров вкладок.
+        if (e.target.closest('[data-gguf-open-profiles]')) {
+            selectDetailPaneR1102('profiles');
+            return;
+        }
+        if (e.target.closest('[data-gguf-open-backend-settings]')) {
+            selectDetailPaneR1102('settings');
+            return;
+        }
+        if (e.target.closest('[data-gguf-open-reference]')) {
+            // R680: у singleton-модуля нет доступа к внутреннему switchPage;
+            // публичный контракт страницы — window.App.ui.
+            if (window.App && window.App.ui && typeof window.App.ui.switchPage === 'function') {
+                window.App.ui.switchPage('reference');
+            }
+            if (window.ReferencePage && typeof window.ReferencePage.selectTab === 'function') {
+                window.ReferencePage.selectTab('templates');
+            }
+            return;
+        }
         // Detail tabs
         var tab = e.target.closest('.gguf-detail-tab');
         if (tab) {
             var id = tab.getAttribute('data-detail-tab');
-            if (id) {
-                state.detailPane = id;
-                if (window.UIState && typeof window.UIState.setString === 'function') {
-                    window.UIState.setString('gguf.detailPane', id);
-                }
-                // R59.9 (2026-09-03): call refreshDetailPanel (not just
-                // refreshDetailPane) so the tab row itself re-renders
-                // with the new `active` class. Before this, content
-                // updated but the active tab highlight stayed on the
-                // old tab. refreshDetailPanel re-runs renderDetailPanel
-                // which re-emits the tab row + the active-tab content.
-                if (typeof M.refreshDetailPanel === 'function') {
-                    M.refreshDetailPanel();
-                } else if (typeof M.refreshDetailPane === 'function') {
-                    M.refreshDetailPane();
-                }
-                if (id === 'downloads') {
-                    // R66.4 (2026-09-16): подтягиваем orphan .download файлы тоже,
-                    // чтобы UI мог показать "residual files" с кнопкой Delete.
-                    if (typeof M.refreshActiveDownloads === 'function') M.refreshActiveDownloads();
-                    if (typeof M.refreshOrphanDownloads === 'function') M.refreshOrphanDownloads();
-                    if (state.activeDownloads && state.activeDownloads.length > 0) {
-                        if (typeof M.startDownloadPolling === 'function') M.startDownloadPolling();
-                    }
-                } else if (id === 'settings') {
-                    // Settings tab: подгружаем реальные llama.cpp-дефолты выбранного
-                    // cppworker'а и монтируем Per-Model Profiles (cppworker-params.js).
-                    // R60.46 (2026-09-16): fix JS loading-order bug. Bare references
-                    // `loadAndRenderBackendOptions` / `mountProfilesInSettings` были
-                    // undefined because gguf-renderer-detail.js загружается ДО
-                    // gguf-renderer-detail-render.js (который определяет функции
-                    // через M.loadAndRenderBackendOptions = ...). typeof check
-                    // проходил (typeof undefined === 'undefined'), но call никогда
-                    // не выполнялся → Settings tab показывал "Loading..." вечно.
-                    // Fix: используем M.* namespace (работает всегда — функции
-                    // появляются в M.* до того как пользователь кликнет на таб).
-                    // R909 follow-up: keyed settings pane initializes its loaders
-                    // through the shell effect after the DOM is committed. Running
-                    // them here too would duplicate every request/tab click.
-                    if (!(window.ModernUI && window.ModernUI.ggufDetail)) {
-                        if (typeof M.loadAndRenderBackendOptions === 'function') M.loadAndRenderBackendOptions();
-                        if (typeof M.mountProfilesInSettings === 'function') M.mountProfilesInSettings();
-                    }
-                }
-            }
+            if (id) selectDetailPaneR1102(id);
             return;
         }
         var loadBtn = e.target.closest('.gguf-load-btn');

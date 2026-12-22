@@ -223,9 +223,10 @@
             { id: 'about',     icon: 'fas fa-info-circle',    label: _('gguf.tab_about') },
             { id: 'models',    icon: 'fas fa-cube',           label: _('gguf.tab_models') },
             { id: 'loaded',    icon: 'fas fa-brain',          label: _('gguf.tab_loaded') },
+            { id: 'profiles',  icon: 'fas fa-id-card',        label: _('gguf.tab_profiles') },
             { id: 'downloads', icon: 'fas fa-download',       label: _('gguf.tab_downloads') },
             { id: 'hf',        icon: 'fab fa-huggingface',    label: _('gguf.tab_hf') },
-            { id: 'settings',  icon: 'fas fa-cog',            label: _('gguf.tab_settings') },
+            { id: 'settings',  icon: 'fas fa-server',         label: _('gguf.tab_settings') },
             // R746: ре-экспорт — ВКЛАДКА бэкенда, а не блок над страницей.
             // Живая претензия: «нет ясности, что к чему относится» — модуль
             // работает с томом моделей бэкенда, значит его место среди вкладок
@@ -275,6 +276,7 @@
             case 'loaded':    return renderLoadedPane();
             case 'downloads': return renderDownloadsPane();
             case 'hf':        return renderHuggingFacePane();
+            case 'profiles':  return renderProfilesPane();
             case 'settings':  return renderSettingsPane();
             // R746: хост опционального модуля. Пустой div: без профиля reexport
             // страница выглядит как раньше (наполняет js/modules/gguf-reexport.js,
@@ -1458,6 +1460,7 @@
     var saveBackendOptions = ggufDetailSettings.saveBackendOptions;
     var promoteBackendOptionsToDefaults = ggufDetailSettings.promoteBackendOptionsToDefaults;
     var renderSettingsPane = ggufDetailSettings.renderSettingsPane;
+    var renderProfilesPane = ggufDetailSettings.renderProfilesPane;
     var syncLoadOptionsFromConfig = ggufDetailSettings.syncLoadOptionsFromConfig;
     var markLoadOptionsCustom = ggufDetailSettings.markLoadOptionsCustom;
     var renderRpcServerState = ggufDetailSettings.renderRpcServerState;
@@ -1488,6 +1491,7 @@
     var parseStr = ggufDetailSettings.parseStr;
     var parseIntOr = ggufDetailSettings.parseIntOr;
     var mountProfilesInSettings = ggufDetailSettings.mountProfilesInSettings;
+    var mountProfilesPane = ggufDetailSettings.mountProfilesPane;
     var renderConnectModal = ggufDetailSettings.renderConnectModal;
     var MODEL_PARAM_SPECS = ggufDetailSettings.MODEL_PARAM_SPECS;
 
@@ -1537,8 +1541,10 @@
     M.renderDownloadsPane = renderDownloadsPane;
     M.renderHuggingFacePane = renderHuggingFacePane;
     M.renderSettingsPane = renderSettingsPane;
+    M.renderProfilesPane = renderProfilesPane;
     M.loadAndRenderBackendOptions = loadAndRenderBackendOptions;
     M.mountProfilesInSettings = mountProfilesInSettings;
+    M.mountProfilesPane = mountProfilesPane;
     M.renderConnectModal = renderConnectModal;
     // R118: пометки раскладки слоёв — публикуем как чистые функции, чтобы их
     // проверял тест (gguf-layout-marks-r118.test.js), а не DOM.

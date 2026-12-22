@@ -398,24 +398,30 @@ curl -X POST http://localhost:18091/api/v1/cppworker/reset-reload-counter \
 
 ## 8. WebUI мастер настройки
 
-В **Settings → CppWorker → Model Profiles** доступен визуальный мастер:
+В **GGUF → Профили моделей** доступен визуальный мастер:
 
 1. **Список профилей** — все настроенные модели.
 2. **Add Profile** — wizard:
    - Поле "Model name" (обязательно).
    - Слайдер n_ctx от **256** до **262144** (256K) с пресетами: 4K, 8K, 16K, 32K, 64K, 128K, 256K, Custom.
    - Поля `batchSize`, `numGpuLayers`, `notes`.
+   - Для ручного плана слотов — **«Ручной план слотов (разные окна)»**: классы, количества, окна, приоритет очереди и разрешение занимать больший слот. При плане `contextLength`/`parallel`/`contextPerSeq` выводятся из него; параметры применяются после `Применить (reload)`.
 3. **Apply** — вызывает `POST /.../apply`, показывает **progress bar**:
    - Step 1: Save profile (HTTP PUT).
    - Step 2: Reload on backends (HTTP POST /apply).
    - Step 3: Done.
 4. **Edit / Delete** — иконки рядом с профилем.
 
-Также в Settings → CppWorker отображается **Backend load options** для выбранного cppworker'а:
+Параметры бэкенда по умолчанию отображаются отдельно — **GGUF → Настройки бэкенда** — и перекрываются профилем модели:
 - `defaultCtxSize`, `defaultBatchSize`, `defaultGpuLayers`, `defaultFlashAttnType`, `defaultNuma`, `defaultUseMmap`, `defaultNThreads`.
 - Read-only: `nodeName`, `balancerUrl`, `uptime`.
 
-> **i18n:** все строки переведены в `webui/js/i18n/ru.js` и `en.js` (ключ `settings.profiles.*`).
+Шаблоны и рекомендации находятся на странице **«Справка и шаблоны»**:
+- **Шаблоны** — готовые наборы параметров профиля, применяются к выбранной модели/бэкенду.
+- **Рекомендации** — справочные записи со значениями и обоснованием.
+- **Справка** — схема запроса, параметры модели, API, документация и гайд по балансировке.
+
+> **i18n:** все строки переведены в `webui/js/i18n/ru.js` и `en.js` (ключи `settings.profiles.*`, `gguf.*`, `reference.*`).
 
 ---
 

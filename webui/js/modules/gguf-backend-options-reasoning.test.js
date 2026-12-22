@@ -187,11 +187,18 @@ vm.runInContext(fs.readFileSync(SRC2, 'utf8') + '\n' + fs.readFileSync(SRC3, 'ut
 const M = sandbox.window.GgufModule;
 
 (async function run() {
-    check('вкладка настроек бэкенда показывает приоритетный слой (новые модели + каталог)', function () {
-        const html = M.renderSettingsPane();
-        assert.ok(/data-role="cpp-load-defaults"/.test(html),
+    check('R1102: приоритетный слой (новые модели + каталог) живёт на вкладке профилей, не бэкенда', function () {
+        const settingsHtml = M.renderSettingsPane();
+        assert.ok(settingsHtml.indexOf('ggufBackendOptionsContainer') !== -1,
+            'вкладка настроек бэкенда потеряла форму параметров загрузки');
+        assert.strictEqual(/data-role="cpp-load-defaults"/.test(settingsHtml), false,
+            'блок «что получат новые модели» остался на вкладке настроек бэкенда');
+        assert.strictEqual(/data-role="cpp-model-catalog"/.test(settingsHtml), false,
+            'каталог моделей остался на вкладке настроек бэкенда');
+        const profilesHtml = M.renderProfilesPane();
+        assert.ok(/data-role="cpp-load-defaults"/.test(profilesHtml),
             'нет блока «что получат новые модели» (data-role="cpp-load-defaults")');
-        assert.ok(/data-role="cpp-model-catalog"/.test(html),
+        assert.ok(/data-role="cpp-model-catalog"/.test(profilesHtml),
             'нет блока «модели в папке» (data-role="cpp-model-catalog")');
     });
 

@@ -367,7 +367,7 @@ global.showToast = function () {};
 global.GgufModule = {
     state: {
         selectedBackendId: 'b1',
-        detailPane: 'settings',
+        detailPane: 'profiles',
         registeredBackends: [{ id: 'b1', status: 'healthy' }],
         localModels: [],
         loadedModels: [],
@@ -467,7 +467,7 @@ M.hydrateModelParamEditors = Params.hydrateModelParamEditors;
 // --- разметка панели ---------------------------------------------------------
 
 const LOADING = '<div class="loading">Загрузка…</div>';
-let server = { version: 1, pane: 'settings' };
+let server = { version: 1, pane: 'profiles' };
 
 function renderPane() {
     if (M.state.detailPane === 'models') {
@@ -484,11 +484,10 @@ function renderPane() {
         '</div>';
     }
     pane._editors = [];
-    return '<div class="gguf-settings-form">' +
-        '<div class="settings-subsection">' +
-            '<div id="ggufBackendOptionsContainer"><input id="ggufOptCtxSize" type="number" value="' + (server.version === 1 ? 65536 : 32768) + '"><span>v' + server.version + '</span></div>' +
-        '</div>' +
-        '<div class="settings-subsection">' +
+    // R1102: профили/дефолты/каталог теперь на отдельной вкладке «Профили
+    // моделей»; «Настройки бэкенда» больше не содержат этих блоков.
+    return '<div class="gguf-profiles-form">' +
+        '<div class="settings-subsection" data-server-version="' + server.version + '">' +
             '<div id="cppProfilesList"><div class="cpp-profiles-empty"></div></div>' +
             '<h4>Что получат НОВЫЕ модели</h4>' +
             '<div data-role="cpp-load-defaults">' + LOADING + '</div>' +
@@ -678,7 +677,7 @@ check('R691(д): смена модели — значения другой мо�
 
 check('R691(е): после сохранения кэш не свежий, но содержимое не стирается', async function () {
     requireCache();
-    M.state.detailPane = 'settings';
+    M.state.detailPane = 'profiles';
     M.refreshDetailPanel();
     await flush();
     const blocked = blockText('cppLoadDefaults');
@@ -700,7 +699,7 @@ check('R691(е): после сохранения кэш не свежий, но 
 check('R691(ж): авто-проход кэш не инвалидирует, явное «Обновить» — инвалидирует', async function () {
     requireCache();
     // Автоматический проход: данные обновляются, кэш остаётся свежим.
-    M.state.detailPane = 'settings';
+    M.state.detailPane = 'profiles';
     Cache.write('probe', { ok: 1 }, {});
     global.Api.getBackend = function () { return Promise.resolve({ id: 'b1', backendType: 'llama_cpp', llamaCpp: { loadedModels: [] } }); };
     M.state.selectedBackendId = 'b1';

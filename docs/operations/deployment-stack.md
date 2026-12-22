@@ -1245,8 +1245,9 @@ Three ways to set parallelism (priority from top to bottom):
 
 ### 7.3 Load settings: what is available and how to assign them to a model from the WebUI
 
-R83 (2026-09-30). Two blocks appeared in the llama.cpp settings (the "Settings"
-page → llama.cpp → below Per-Model Profiles):
+R83 (2026-09-30). Model-level blocks live on **GGUF → Model profiles**, while
+the selected worker's settings live on **GGUF → Backend settings**. The Model
+profiles tab contains two blocks:
 
 **"Default settings for new models"** — the very config that used to play the role
 of "initialization at balancer start" and is now edited from the WebUI. For each

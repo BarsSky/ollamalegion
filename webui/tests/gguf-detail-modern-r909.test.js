@@ -21,7 +21,8 @@ const RU = {
     'gguf.tab_loaded': 'Загруженные',
     'gguf.tab_downloads': 'Загрузки',
     'gguf.tab_hf': 'HuggingFace',
-    'gguf.tab_settings': 'Настройки',
+    'gguf.tab_profiles': 'Профили моделей',
+    'gguf.tab_settings': 'Настройки бэкенда',
     'gguf.no_active_downloads': 'Нет активных загрузок',
     'gguf.active_downloads_for_backend': 'Активные загрузки',
     'gguf.download_history': 'История',
@@ -178,7 +179,21 @@ assert.ok(settingsPayload.settingsHtml.indexOf('gguf-settings-form') !== -1,
     'settings pane skeleton missing');
 assert.ok(settingsPayload.settingsHtml.indexOf('ggufBackendOptionsContainer') !== -1,
     'settings backend-options host missing');
-assert.ok(settingsPayload.settingsHtml.indexOf('cppProfilesList') !== -1,
-    'settings profiles host missing');
+assert.ok(settingsPayload.settingsHtml.indexOf('cppProfilesList') === -1,
+    'settings must not contain model profiles after R1102');
+assert.ok(settingsPayload.settingsHtml.indexOf('data-gguf-open-profiles') !== -1,
+    'settings scope banner lost link to model profiles');
+
+// Profiles: separate tab, legacy path (no keyed payload yet); the pane carries
+// the profiles/defaults/catalog hosts and no backend-options form.
+M.state.detailPane = 'profiles';
+assert.strictEqual(M.renderDetailModernData(), null,
+    'profiles pane must use legacy path until it gets its own keyed payload');
+const profilesHtml = M.renderProfilesPane();
+assert.ok(profilesHtml.indexOf('cppProfilesList') !== -1, 'profiles host missing');
+assert.ok(profilesHtml.indexOf('ggufBackendOptionsContainer') === -1,
+    'profiles pane must not contain backend options');
+assert.ok(profilesHtml.indexOf('data-gguf-open-backend-settings') !== -1,
+    'profiles scope banner lost link to backend settings');
 
 console.log('gguf detail modern payloads: OK');

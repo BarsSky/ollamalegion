@@ -2655,6 +2655,7 @@
                         <div class="reference-tabs" role="tablist">
                             <button type="button" class="filter-btn active" data-ref-tab="recommendations" data-i18n="reference.tab.recommendations">Рекомендации</button>
                             <button type="button" class="filter-btn" data-ref-tab="templates" data-i18n="reference.tab.templates">Шаблоны</button>
+                            <button type="button" class="filter-btn" data-ref-tab="help" data-i18n="reference.tab.help">Справка</button>
                         </div>
                         <div class="reference-status" id="referenceStatus" hidden></div>
                         <div class="reference-pane" id="referenceRecPane">
@@ -2678,6 +2679,53 @@
                             </div>
                             <div class="reference-list" id="referenceTplList"></div>
                             <div class="reference-editor" id="referenceTplEditor" hidden></div>
+                        </div>
+                        <div class="reference-pane" id="referenceHelpPane" hidden>
+                            <p class="reference-hint" data-i18n="reference.help_hint">Справка по архитектуре, параметрам модели, API и эксплуатации. Шаблоны и рекомендации — на соседних вкладках этой страницы.</p>
+                            <div class="help-section">
+                                <a href="scheme.html" class="help-link">
+                                    <span class="help-link-icon"><i class="fas fa-sitemap" aria-hidden="true"></i></span>
+                                    <div class="help-link-text">
+                                        <div class="help-link-title" data-i18n="help.scheme">Схема работы: запрос → окно → ответ</div>
+                                        <div class="help-link-desc" data-i18n="help.scheme_desc">Интерактивная схема всех стадий: где решается окно контекста, почему ответ завершён, откуда клиент берёт объём контекста. С привязкой к коду.</div>
+                                    </div>
+                                </a>
+                                <a href="scheme.html#scheme-model-policy" class="help-link">
+                                    <span class="help-link-icon"><i class="fas fa-sliders" aria-hidden="true"></i></span>
+                                    <div class="help-link-text">
+                                        <div class="help-link-title" data-i18n="help.model_policy">Параметры модели и владение чатом</div>
+                                        <div class="help-link-desc" data-i18n="help.model_policy_desc">Как запрос выбирает источник параметров, окно и слоты, какой чат владеет загруженной моделью и где это видно в диагностике.</div>
+                                    </div>
+                                </a>
+                                <a href="https://github.com/BarsSky/ollamalegion/blob/centurion/docs/README.ru.md" target="_blank" rel="noopener" class="help-link">
+                                    <span class="help-link-icon"><i class="fas fa-book" aria-hidden="true"></i></span>
+                                    <div class="help-link-text">
+                                        <div class="help-link-title" data-i18n="help.documentation">Полная документация</div>
+                                        <div class="help-link-desc" data-i18n="help.documentation_desc">Руководство по установке, настройке и эксплуатации</div>
+                                    </div>
+                                </a>
+                                <a href="https://github.com/BarsSky/ollamalegion/blob/centurion/docs/ru/api.md" target="_blank" rel="noopener" class="help-link">
+                                    <span class="help-link-icon"><i class="fas fa-plug" aria-hidden="true"></i></span>
+                                    <div class="help-link-text">
+                                        <div class="help-link-title" data-i18n="help.api_reference">API Справка</div>
+                                        <div class="help-link-desc" data-i18n="help.api_reference_desc">Список API эндпоинтов и WebSocket</div>
+                                    </div>
+                                </a>
+                                <a href="https://github.com/BarsSky/ollamalegion/blob/centurion/docs/architecture/balancing-guide.ru.md" target="_blank" rel="noopener" class="help-link">
+                                    <span class="help-link-icon"><i class="fas fa-scale-balanced" aria-hidden="true"></i></span>
+                                    <div class="help-link-text">
+                                        <div class="help-link-title" data-i18n="help.balancing_guide">Гайд по балансировке</div>
+                                        <div class="help-link-desc" data-i18n="help.balancing_guide_desc">Режимы балансировки и рекомендации</div>
+                                    </div>
+                                </a>
+                                <a href="https://github.com/BarsSky/ollamalegion" target="_blank" rel="noopener" class="help-link">
+                                    <span class="help-link-icon"><i class="fab fa-github" aria-hidden="true"></i></span>
+                                    <div class="help-link-text">
+                                        <div class="help-link-title" data-i18n="help.github_repo">Репозиторий на GitHub</div>
+                                        <div class="help-link-desc" data-i18n="help.github_repo_desc">Исходный код, задачи и обсуждения</div>
+                                    </div>
+                                </a>
+                            </div>
                         </div>
                         <div class="reference-editor" id="referenceEditor" hidden></div>
                     </div>
@@ -3620,60 +3668,6 @@ Beta-slow параметр YaRN. Стандарт: 1. Низкое = более 
                         </div>
                     </div>
                 </div>
-                <div class="settings-section" id="section-help">
-                            <div class="settings-section-header" data-section="help">
-                                <span class="section-toggle">▼</span>
-                                <i class="fas fa-circle-question"></i>
-                                <span data-i18n="settings.section.help">Справка</span>
-                            </div>
-                            <div class="settings-section-body open">
-                                <div class="help-section">
-                                    <a href="scheme.html" class="help-link">
-                                        <span class="help-link-icon"><i class="fas fa-sitemap" aria-hidden="true"></i></span>
-                                        <div class="help-link-text">
-                                            <div class="help-link-title" data-i18n="help.scheme">Схема работы: запрос → окно → ответ</div>
-                                            <div class="help-link-desc" data-i18n="help.scheme_desc">Интерактивная схема всех стадий: где решается окно контекста, почему ответ завершён, откуда клиент берёт объём контекста. С привязкой к коду.</div>
-                                        </div>
-                                    </a>
-                                    <a href="scheme.html#scheme-model-policy" class="help-link">
-                                        <span class="help-link-icon"><i class="fas fa-sliders" aria-hidden="true"></i></span>
-                                        <div class="help-link-text">
-                                            <div class="help-link-title" data-i18n="help.model_policy">Параметры модели и владение чатом</div>
-                                            <div class="help-link-desc" data-i18n="help.model_policy_desc">Как запрос выбирает источник параметров, окно и слоты, какой чат владеет загруженной моделью и где это видно в диагностике.</div>
-                                        </div>
-                                    </a>
-                                    <a href="https://github.com/BarsSky/ollamalegion/blob/centurion/docs/README.ru.md" target="_blank" rel="noopener" class="help-link">
-                                        <span class="help-link-icon"><i class="fas fa-book" aria-hidden="true"></i></span>
-                                        <div class="help-link-text">
-                                            <div class="help-link-title" data-i18n="help.documentation">Полная документация</div>
-                                            <div class="help-link-desc" data-i18n="help.documentation_desc">Руководство по установке, настройке и эксплуатации</div>
-                                        </div>
-                                    </a>
-                                    <a href="https://github.com/BarsSky/ollamalegion/blob/centurion/docs/ru/api.md" target="_blank" rel="noopener" class="help-link">
-                                        <span class="help-link-icon"><i class="fas fa-plug" aria-hidden="true"></i></span>
-                                        <div class="help-link-text">
-                                            <div class="help-link-title" data-i18n="help.api_reference">API Справка</div>
-                                            <div class="help-link-desc" data-i18n="help.api_reference_desc">Список API эндпоинтов и WebSocket</div>
-                                        </div>
-                                    </a>
-                                    <a href="https://github.com/BarsSky/ollamalegion/blob/centurion/docs/architecture/balancing-guide.ru.md" target="_blank" rel="noopener" class="help-link">
-                                        <span class="help-link-icon"><i class="fas fa-scale-balanced" aria-hidden="true"></i></span>
-                                        <div class="help-link-text">
-                                            <div class="help-link-title" data-i18n="help.balancing_guide">Гайд по балансировке</div>
-                                            <div class="help-link-desc" data-i18n="help.balancing_guide_desc">Режимы балансировки и рекомендации</div>
-                                        </div>
-                                    </a>
-                                    <a href="https://github.com/BarsSky/ollamalegion" target="_blank" rel="noopener" class="help-link">
-                                        <span class="help-link-icon"><i class="fab fa-github" aria-hidden="true"></i></span>
-                                        <div class="help-link-text">
-                                            <div class="help-link-title" data-i18n="help.github_repo">Репозиторий на GitHub</div>
-                                            <div class="help-link-desc" data-i18n="help.github_repo_desc">Исходный код, задачи и обсуждения</div>
-                                        </div>
-                                    </a>
-                                </div>
-                            </div>
-                        </div>
-
                         <!-- R317 (этап 5): напоминание у самой кнопки. Оператор докручивает форму
                              до конца и жмёт «Сохранить», не поднимаясь к подписи на границе секций. -->
                         <p id="settingsSaveNote"

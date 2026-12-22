@@ -1060,6 +1060,11 @@ M.refreshActiveQueriesPolling = function() {
         restoreAsyncBlocks(node);
         mountReexportIfPaneR746();
         mountBackendOptionsModernR909();
+        // R1102: профили моделей — отдельная вкладка; её асинхронные блоки
+        // (профили/дефолты/каталог) инициализируются здесь после legacy-сборки.
+        if (M.state && M.state.detailPane === 'profiles' && typeof M.mountProfilesPane === 'function') {
+            try { M.mountProfilesPane(); } catch (e) { console.warn('[gguf] profiles mount failed:', e); }
+        }
         return true;
     }
 
@@ -1202,9 +1207,6 @@ M.refreshActiveQueriesPolling = function() {
                 Promise.resolve(M.loadAndRenderBackendOptions()).catch(function (e) {
                     console.warn('[gguf] settings backend-options load failed:', e);
                 });
-            }
-            if (typeof M.mountProfilesInSettings === 'function') {
-                M.mountProfilesInSettings();
             }
         } catch (e) {
             console.warn('[gguf] settings modern init failed:', e);

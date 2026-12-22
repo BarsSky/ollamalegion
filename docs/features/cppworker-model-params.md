@@ -400,24 +400,30 @@ curl -X POST http://localhost:18091/api/v1/cppworker/reset-reload-counter \
 
 ## 8. WebUI setup wizard
 
-In **Settings → CppWorker → Model Profiles** a visual wizard is available:
+In **GGUF → Model profiles** a visual wizard is available:
 
 1. **List of profiles** — all configured models.
 2. **Add Profile** — wizard:
    - "Model name" field (required).
    - n_ctx slider from **256** to **262144** (256K) with presets: 4K, 8K, 16K, 32K, 64K, 128K, 256K, Custom.
    - `batchSize`, `numGpuLayers`, `notes` fields.
+   - For a manual slot plan — **"Manual slot plan (mixed context windows)"**: classes, counts, windows, queue priority and permission to occupy a larger slot. With a plan, `contextLength`/`parallel`/`contextPerSeq` are derived from it; changes apply via **Apply (reload)**.
 3. **Apply** — calls `POST /.../apply`, shows a **progress bar**:
    - Step 1: Save profile (HTTP PUT).
    - Step 2: Reload on backends (HTTP POST /apply).
    - Step 3: Done.
 4. **Edit / Delete** — icons next to the profile.
 
-Also in Settings → CppWorker, **Backend load options** for the selected cppworker are displayed:
+Backend defaults live separately — **GGUF → Backend settings** — and are overridden by the model profile:
 - `defaultCtxSize`, `defaultBatchSize`, `defaultGpuLayers`, `defaultFlashAttnType`, `defaultNuma`, `defaultUseMmap`, `defaultNThreads`.
 - Read-only: `nodeName`, `balancerUrl`, `uptime`.
 
-> **i18n:** all strings are translated in `webui/js/i18n/ru.js` and `en.js` (key `settings.profiles.*`).
+Templates and recommendations live on the **Reference & templates** page:
+- **Templates** — ready-made profile parameter sets applied to the selected model/backend.
+- **Recommendations** — reference records with values and rationale.
+- **Reference** — request lifecycle, model parameters, API, documentation and the balancing guide.
+
+> **i18n:** all strings are translated in `webui/js/i18n/ru.js` and `en.js` (keys `settings.profiles.*`, `gguf.*`, `reference.*`).
 
 ---
 

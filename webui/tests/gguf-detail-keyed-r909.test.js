@@ -174,21 +174,22 @@ assert.strictEqual(calls.legacyPanel, 2, 'loading state not rendered by legacy p
 M.state.detailLoading = false;
 
 // Settings post-mount loader runs once per fresh #ggufBackendOptionsContainer.
+// R1102: profiles are a separate tab, so Settings no longer mounts them.
 let settingsOptionsLoads = 0;
-let settingsProfileLoads = 0;
+let profilesLoads = 0;
 M.loadAndRenderBackendOptions = function () { settingsOptionsLoads++; return Promise.resolve(); };
-M.mountProfilesInSettings = function () { settingsProfileLoads++; };
+M.mountProfilesPane = function () { profilesLoads++; };
 M.state.detailPane = 'settings';
 const settingsHost = document.getElementById('ggufBackendOptionsContainer');
 M.afterModernSettingsMountR910();
 assert.strictEqual(settingsOptionsLoads, 1, 'settings backend-options loader not started');
-assert.strictEqual(settingsProfileLoads, 1, 'settings profiles loader not started');
+assert.strictEqual(profilesLoads, 0, 'settings pane must not mount model profiles after R1102');
 M.afterModernSettingsMountR910();
 assert.strictEqual(settingsOptionsLoads, 1, 'settings options loader duplicated on same DOM');
-assert.strictEqual(settingsProfileLoads, 1, 'settings profiles loader duplicated on same DOM');
+assert.strictEqual(profilesLoads, 0, 'settings pane duplicated profiles mount');
 delete settingsHost.dataset.ggufSettingsHooked;
 M.afterModernSettingsMountR910();
 assert.strictEqual(settingsOptionsLoads, 2, 'settings options loader did not run for a fresh DOM');
-assert.strictEqual(settingsProfileLoads, 2, 'settings profiles loader did not run for a fresh DOM');
+assert.strictEqual(profilesLoads, 0, 'settings pane mounted profiles from a fresh DOM');
 
 console.log('gguf detail keyed shell: OK');

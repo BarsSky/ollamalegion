@@ -78,6 +78,7 @@ const GgufRenderer = (window.GgufRenderer = (function () {
     var renderSettingsPane = M.renderSettingsPane;
     var loadAndRenderBackendOptions = M.loadAndRenderBackendOptions;
     var mountProfilesInSettings = M.mountProfilesInSettings;
+    var mountProfilesPane = M.mountProfilesPane;
     var renderConnectModal = M.renderConnectModal;
 
 
@@ -130,6 +131,12 @@ const GgufRenderer = (window.GgufRenderer = (function () {
         // формы настроек (он живёт внутри detail-панели).
         if (typeof M.mountBackendOptionsModernR909 === 'function') {
             M.mountBackendOptionsModernR909();
+        }
+        // R1102: если страница восстановилась на вкладке «Профили моделей»,
+        // её асинхронные блоки (профили/дефолты/каталог) нужно поднять и без
+        // клика по вкладке.
+        if (state.detailPane === 'profiles' && typeof mountProfilesPane === 'function') {
+            try { mountProfilesPane(); } catch (e) { /* тик/клик повторят загрузку */ }
         }
         // R746: блок ре-экспорта живёт во вкладке бэкенда «Ре-экспорт» и
         // монтируется после отрисовки панели (mountReexportIfPaneR746 в

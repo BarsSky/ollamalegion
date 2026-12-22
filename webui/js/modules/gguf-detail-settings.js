@@ -72,7 +72,6 @@
     function renderSettingsPane() {
         const backend = M.currentBackend();
         const backendId = backend ? Utils.escapeHtml(backend.id) : '';
-        const isRegistered = !!(backend && backend.url && backend.url.indexOf('http') === 0 && backend.id && /^(?:[a-z0-9_-]+)$/i.test(backend.id));
         // Round 32 #6 (2026-08-10): используем кэшированный HTML формы вместо
         // spinner-плейсхолдера, если форма уже отрендерена для этого бэкенда.
         // Без этого refreshDetailPane() (вызывается из active-queries polling
@@ -87,8 +86,17 @@
             : '<div class="loading"><i class="fas fa-spinner fa-spin"></i> ' + (window.I18N ? I18N.t('common.loading', 'Loading…') : 'Loading…') + '</div>');
         return '' +
             '<div class="gguf-settings-form">' +
+            '<div class="gguf-scope-banner" style="margin:0 0 14px 0;padding:10px 12px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-secondary);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;">' +
+                '<div style="font-size:var(--font-size-xs);color:var(--text-muted);">' +
+                    '<strong>' + Utils.escapeHtml(_('gguf.backend_scope_title', 'Уровень: бэкенд')) + '</strong> — ' +
+                    Utils.escapeHtml(_('gguf.backend_scope_banner', 'Это значения по умолчанию только для выбранного бэкенда. Для конкретной модели их перекрывает профиль; профили, шаблоны и справка живут в соседних вкладках.')) +
+                '</div>' +
+                '<button type="button" class="btn btn-sm btn-secondary" data-gguf-open-profiles>' +
+                    '<i class="fas fa-id-card"></i> ' + Utils.escapeHtml(_('gguf.open_profiles', 'Профили моделей →')) +
+                '</button>' +
+            '</div>' +
 
-            // ---------- (1) Backend load options ----------
+            // ---------- Backend load options ----------
             '<div class="settings-subsection" id="gguf-backend-options-section">' +
                 '<h4 style="margin:0 0 6px 0;font-size:var(--font-size-base);display:flex;align-items:center;gap:8px;">' +
                     '<i class="fas fa-sliders-h"></i> ' +
@@ -99,22 +107,46 @@
                 '</p>' +
                 // Round 32 #6 (2026-08-10): disclaimer что это ГЛОБАЛЬНЫЕ дефолты,
                 // которые применяются при загрузке ЛЮБОЙ модели на этом бэкенде.
-                // Per-model overrides — в Per-Model Profiles ниже. Без этого
-                // disclaimer'а пользователи думали что settings «привязаны к
-                // модели» или «не работают без загруженной модели».
+                // Per-model overrides — в соседней вкладке «Профили моделей».
                 '<p style="color:var(--text-muted);margin:0 0 12px 0;font-size:var(--font-size-xs);font-style:italic;">' +
                     '<i class="fas fa-info-circle"></i> ' +
-                    Utils.escapeHtml(_('gguf.backend_options_global_hint', 'Эти параметры — глобальные дефолты для всех моделей на бэкенде. Per-model overrides — в секции «Per-Model Profiles» ниже. Доступны даже без загруженной модели.')) +
+                    Utils.escapeHtml(_('gguf.backend_options_global_hint', 'Эти параметры — глобальные дефолты для всех моделей на бэкенде. Per-model overrides — во вкладке «Профили моделей». Доступны даже без загруженной модели.')) +
                 '</p>' +
                 '<div id="ggufBackendOptionsContainer" data-backend-id="' + backendId + '">' +
                     backendOptionsInner +
                 '</div>' +
             '</div>' +
 
-            // ---------- (2) Per-Model Profiles ----------
-            '<div class="settings-subsection" id="gguf-profiles-section" style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border-color, #2a3441);">' +
+            '</div>';
+    }
+
+    // R1102: профили моделей вынесены из вкладки «Настройки» в отдельную
+    // вкладку GGUF. Здесь же живут «значения по умолчанию для новых моделей»
+    // и каталог моделей — это модельный, а не бэкендовый слой.
+    function renderProfilesPane() {
+        const backend = M.currentBackend();
+        const isRegistered = !!(backend && backend.url && backend.url.indexOf('http') === 0 && backend.id && /^(?:[a-z0-9_-]+)$/i.test(backend.id));
+        return '' +
+            '<div class="gguf-settings-form">' +
+            '<div class="gguf-scope-banner" style="margin:0 0 14px 0;padding:10px 12px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-secondary);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;">' +
+                '<div style="font-size:var(--font-size-xs);color:var(--text-muted);">' +
+                    '<strong>' + Utils.escapeHtml(_('gguf.profiles_scope_title', 'Уровень: модель')) + '</strong> — ' +
+                    Utils.escapeHtml(_('gguf.profiles_scope_banner', 'Профиль модели важнее настроек бэкенда и значений по умолчанию. Здесь же — значения для новых моделей и каталог того, что применится к каждой.')) +
+                '</div>' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                    '<button type="button" class="btn btn-sm btn-secondary" data-gguf-open-backend-settings>' +
+                        '<i class="fas fa-server"></i> ' + Utils.escapeHtml(_('gguf.open_backend_settings', 'Настройки бэкенда →')) +
+                    '</button>' +
+                    '<button type="button" class="btn btn-sm btn-secondary" data-gguf-open-reference>' +
+                        '<i class="fas fa-book-open"></i> ' + Utils.escapeHtml(_('gguf.open_reference', 'Шаблоны и справка →')) +
+                    '</button>' +
+                '</div>' +
+            '</div>' +
+
+            // ---------- Per-Model Profiles ----------
+            '<div class="settings-subsection" id="gguf-profiles-section">' +
                 '<h4 style="margin:0 0 6px 0;font-size:var(--font-size-base);display:flex;align-items:center;gap:8px;">' +
-                    '<i class="fas fa-layer-group"></i> ' +
+                    '<i class="fas fa-id-card"></i> ' +
                     '<span>' + _('gguf.profiles_section_title') + '</span>' +
                 '</h4>' +
                 '<p style="color:var(--text-muted);margin:0 0 12px 0;font-size:var(--font-size-xs);">' +
@@ -133,12 +165,8 @@
                        '</div>')) +
             '</div>' +
 
-            // ---------- (3) R106b: что получат НОВЫЕ модели и что применится к
-            // каждой модели в папке. Раньше этот слой был доступен только на
-            // странице «Настройки», поэтому на странице GGUF оператор правил
-            // настройки контейнера и не видел, что при загрузке выигрывают
-            // профиль модели и «настройки по умолчанию» — отсюда жалоба «модель
-            // грузится не с теми параметрами, что указаны в настройках».
+            // ---------- R106b: что получат НОВЫЕ модели и что применится к
+            // каждой модели в папке.
             '<div class="settings-subsection" id="gguf-load-defaults-section" style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border-color, #2a3441);">' +
                 '<h4 style="margin:0 0 6px 0;font-size:var(--font-size-base);display:flex;align-items:center;gap:8px;">' +
                     '<i class="fas fa-crown"></i> ' +
@@ -146,7 +174,7 @@
                 '</h4>' +
                 '<p style="color:var(--text-muted);margin:0 0 10px 0;font-size:var(--font-size-xs);">' +
                     Utils.escapeHtml(_('gguf.load_defaults_desc',
-                        'Порядок применения при загрузке: настройки этого слоя (и профиль конкретной модели) важнее значений из формы выше. Кнопка «Сделать приоритетом для новых моделей» переносит значения формы сюда.')) +
+                        'Порядок применения при загрузке: профиль конкретной модели важнее этого слоя, а этот слой — важнее настроек бэкенда. Кнопка «Сделать приоритетом для новых моделей» переносит значения формы сюда.')) +
                 '</p>' +
                 '<div data-role="cpp-load-defaults">' +
                     '<div class="loading">' + Utils.escapeHtml(_('common.loading', 'Загрузка…')) + '</div>' +
@@ -157,7 +185,7 @@
                 '</h4>' +
                 '<p style="color:var(--text-muted);margin:0 0 10px 0;font-size:var(--font-size-xs);">' +
                     Utils.escapeHtml(_('gguf.model_catalog_desc',
-                        'Включая ещё не загруженные. «Свой профиль» = у модели есть собственные настройки — они важнее и настроек по умолчанию, и настроек контейнера. Кнопка с ползунками открывает профиль этой модели (там же «Применить (reload)» для уже загруженной).')) +
+                        'Включая ещё не загруженные. «Свой профиль» = у модели есть собственные настройки — они важнее и настроек по умолчанию, и настроек бэкенда. Кнопка с ползунками открывает профиль этой модели (там же «Применить (reload)» для уже загруженной).')) +
                 '</p>' +
                 '<div data-role="cpp-model-catalog">' +
                     '<div class="loading">' + Utils.escapeHtml(_('common.loading', 'Загрузка…')) + '</div>' +
@@ -1555,10 +1583,11 @@
     }
 
     /**
-     * Инициализировать Per-Model Profiles внутри gguf-настроек.
-     * Использует window.CppWorkerParams (cppworker-params.js).
+     * Инициализировать вкладку «Профили моделей»: привязать кнопку добавления и
+     * запустить загрузку профилей/дефолтов/каталога. Использует
+     * window.CppWorkerParams (cppworker-params.js).
      */
-    function mountProfilesInSettings() {
+    function mountProfilesPane() {
         const btn = document.getElementById('cppProfileAddBtn');
         if (btn && !btn._ggufBound) {
             btn._ggufBound = true;
@@ -1571,6 +1600,12 @@
         if (window.CppWorkerParams && typeof window.CppWorkerParams.loadAndRender === 'function') {
             window.CppWorkerParams.loadAndRender();
         }
+    }
+
+    // Совместимость со старыми тестами/вызовами: раньше профили жили в
+    // «Настройках». Теперь это отдельная вкладка; имя оставлено как алиас.
+    function mountProfilesInSettings() {
+        return mountProfilesPane();
     }
 
     function renderConnectModal() {
@@ -1600,6 +1635,7 @@
             saveBackendOptions: saveBackendOptions,
             promoteBackendOptionsToDefaults: promoteBackendOptionsToDefaults,
             renderSettingsPane: renderSettingsPane,
+            renderProfilesPane: renderProfilesPane,
             syncLoadOptionsFromConfig: syncLoadOptionsFromConfig,
             markLoadOptionsCustom: markLoadOptionsCustom,
             renderRpcServerState: renderRpcServerState,
@@ -1630,6 +1666,7 @@
             parseStr: parseStr,
             parseIntOr: parseIntOr,
             mountProfilesInSettings: mountProfilesInSettings,
+            mountProfilesPane: mountProfilesPane,
             renderConnectModal: renderConnectModal,
             MODEL_PARAM_SPECS: MODEL_PARAM_SPECS
         };

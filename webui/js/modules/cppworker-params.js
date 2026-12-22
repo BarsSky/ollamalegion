@@ -1008,9 +1008,9 @@
         const total = parseInt(plan.total_ctx, 10) || 0;
         const reserve = parseInt(plan.reserve, 10) || 0;
         const classes = Array.isArray(plan.classes) ? plan.classes : [];
-        if (total <= 0 || total % 256 !== 0) return { ok: false, error: 'total_ctx должен быть положительным и кратным 256' };
-        if (reserve < 0 || reserve % 256 !== 0) return { ok: false, error: 'reserve должен быть >= 0 и кратным 256' };
-        if (!classes.length) return { ok: false, error: 'нужен хотя бы один класс' };
+        if (total <= 0 || total % 256 !== 0) return { ok: false, error: 'Общий пул контекста должен быть положительным и кратным 256' };
+        if (reserve < 0 || reserve % 256 !== 0) return { ok: false, error: 'Резерв пула должен быть >= 0 и кратным 256' };
+        if (!classes.length) return { ok: false, error: 'Нужен хотя бы один класс слота' };
         let sum = 0, slots = 0, maxCtx = 0;
         const names = {};
         for (let i = 0; i < classes.length; i++) {
@@ -1018,17 +1018,17 @@
             const name = String(c.name || '').trim();
             const count = parseInt(c.count, 10) || 0;
             const ctx = parseInt(c.ctx, 10) || 0;
-            if (!name) return { ok: false, error: 'у класса пустое имя' };
-            if (names[name]) return { ok: false, error: 'класс повторяется: ' + name };
+            if (!name) return { ok: false, error: 'У класса пустое имя' };
+            if (names[name]) return { ok: false, error: 'Класс повторяется: ' + name };
             names[name] = true;
-            if (count <= 0) return { ok: false, error: 'класс ' + name + ': count <= 0' };
-            if (ctx <= 0 || ctx % 256 !== 0) return { ok: false, error: 'класс ' + name + ': ctx должен быть кратным 256' };
+            if (count <= 0) return { ok: false, error: 'Класс ' + name + ': число слотов должно быть > 0' };
+            if (ctx <= 0 || ctx % 256 !== 0) return { ok: false, error: 'Класс ' + name + ': окно должно быть положительным и кратным 256' };
             sum += count * ctx;
             slots += count;
             if (ctx > maxCtx) maxCtx = ctx;
         }
-        if (slots > 256) return { ok: false, error: 'число слотов больше предела движка (256)' };
-        if (sum + reserve > total) return { ok: false, error: 'сумма слотов + reserve больше total_ctx' };
+        if (slots > 256) return { ok: false, error: 'Число слотов больше предела движка (256)' };
+        if (sum + reserve > total) return { ok: false, error: 'Сумма окон классов + резерв больше общего пула' };
         return { ok: true, total: total, reserve: reserve, slots: slots, maxCtx: maxCtx, sum: sum };
     }
 
@@ -1074,7 +1074,10 @@
         if (!plan) { out.textContent = ''; return; }
         const st = slotPlanStats(plan);
         if (!st.ok) { out.textContent = '⚠ ' + st.error; return; }
-        out.textContent = 'Слотов: ' + st.slots + ' · сумма окон: ' + st.sum + ' · total_ctx: ' + st.total + ' · запас: ' + (st.total - st.sum);
+        out.textContent = I18N.t('settings.profiles.slot_plan_summary',
+            'Слотов: {slots} · сумма окон: {sum} · общий пул: {total} · резерв: {reserve}', {
+                slots: st.slots, sum: formatCtx(st.sum), total: formatCtx(st.total), reserve: formatCtx(st.reserve)
+            });
     }
 
     function setupSlotPlanUI(overlay, state) {
@@ -1244,18 +1247,18 @@
                         <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.slot_plan_help', 'Классы слотов с окнами и количеством. Малый запрос занимает минимально достаточный класс и не отнимает большой без разрешения spill. Применяется после reload; при плане contextLength/parallel выводятся из него.'))}</div>
                         <div id="wizSlotPlanBody">
                             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;">
-                                <label style="font-size:var(--font-size-xs);">total_ctx
-                                    <input type="number" id="wizSlotPlanTotal" min="256" step="256" style="width:130px;">
+                                <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_total', 'Общий пул контекста (токенов)'))}
+                                    <input type="number" id="wizSlotPlanTotal" min="256" step="256" style="width:150px;">
                                 </label>
-                                <label style="font-size:var(--font-size-xs);">reserve
-                                    <input type="number" id="wizSlotPlanReserve" min="0" step="256" style="width:110px;">
+                                <label style="font-size:var(--font-size-xs);">${escapeHtml(I18N.t('settings.profiles.slot_plan_reserve', 'Резерв пула (токенов)'))}
+                                    <input type="number" id="wizSlotPlanReserve" min="0" step="256" style="width:140px;">
                                 </label>
                             </div>
                             <table style="width:100%;font-size:var(--font-size-xs);">
-                                <thead><tr><th>Класс</th><th>Слотов</th><th>Окно</th><th>Приоритет</th><th>Spill</th><th></th></tr></thead>
+                                <thead><tr><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_class', 'Класс слота'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_slots', 'Слотов'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_ctx', 'Окно, токенов'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_priority', 'Приоритет очереди'))}</th><th>${escapeHtml(I18N.t('settings.profiles.slot_plan_col_spill', 'Занять больший'))}</th><th></th></tr></thead>
                                 <tbody id="wizSlotPlanRows"></tbody>
                             </table>
-                            <button type="button" class="btn btn-secondary" id="wizSlotPlanAdd" style="margin-top:4px;">+ класс</button>
+                            <button type="button" class="btn btn-secondary" id="wizSlotPlanAdd" style="margin-top:4px;">${escapeHtml(I18N.t('settings.profiles.slot_plan_add', '+ класс'))}</button>
                             <div class="ctx-help" id="wizSlotPlanSummary" style="margin-top:4px;"></div>
                         </div>
                     </div>
@@ -2036,7 +2039,7 @@
         if (!C || typeof C.register !== 'function') return;
         C.register({
             kind: 'cppProfiles',
-            pane: 'settings',
+            pane: 'profiles',
             selector: '#cppProfilesList',
             render: function (el, data) {
                 renderProfiles((data && data.models) || {}, el);
@@ -2045,7 +2048,7 @@
         });
         C.register({
             kind: 'cppLoadDefaults',
-            pane: 'settings',
+            pane: 'profiles',
             selector: '[data-role="cpp-load-defaults"], #cppLoadDefaults',
             render: function (el, data) {
                 renderLoadDefaults(data || {}, el);
@@ -2054,7 +2057,7 @@
         });
         C.register({
             kind: 'cppModelCatalog',
-            pane: 'settings',
+            pane: 'profiles',
             selector: '[data-role="cpp-model-catalog"], #cppModelCatalog',
             render: function (el, data) {
                 renderModelCatalog(data || {}, el);

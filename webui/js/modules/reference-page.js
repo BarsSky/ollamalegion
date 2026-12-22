@@ -74,7 +74,8 @@
     function saveReferenceTabR909() {
         try {
             if (window.UIState && typeof window.UIState.setString === 'function') {
-                window.UIState.setString('reference.tab', state.tab === 'templates' ? 'templates' : 'recommendations');
+                window.UIState.setString('reference.tab',
+                    (state.tab === 'templates' || state.tab === 'help') ? state.tab : 'recommendations');
             }
         } catch (e) { /* UI-состояние не критично */ }
     }
@@ -95,7 +96,7 @@
             if (!window.UIState) return;
             if (typeof window.UIState.getString === 'function') {
                 var tab = window.UIState.getString('reference.tab', '');
-                if (tab === 'templates' || tab === 'recommendations') state.tab = tab;
+                if (tab === 'templates' || tab === 'recommendations' || tab === 'help') state.tab = tab;
             }
             if (typeof window.UIState.getJSON === 'function') {
                 var f = window.UIState.getJSON('reference.filters', null);
@@ -240,8 +241,10 @@
         });
         var recPane = byId('referenceRecPane');
         var tplPane = byId('referenceTplPane');
+        var helpPane = byId('referenceHelpPane');
         if (recPane) recPane.hidden = state.tab !== 'recommendations';
         if (tplPane) tplPane.hidden = state.tab !== 'templates';
+        if (helpPane) helpPane.hidden = state.tab !== 'help';
     }
 
     function renderModelFilter() {
@@ -667,7 +670,7 @@
     }
 
     function selectTab(tab) {
-        state.tab = tab === 'templates' ? 'templates' : 'recommendations';
+        state.tab = (tab === 'templates' || tab === 'help') ? tab : 'recommendations';
         saveReferenceTabR909();
         renderTabs();
         renderRecommendationList();

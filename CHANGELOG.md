@@ -9,7 +9,9 @@
 - Длительный multi-host RPC-prefill больше не обрывается compose-дефолтом 180 с: пустое значение `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC` использует оценку R498 по размеру модели; `LB_FIRST_BYTE_WARN_SEC` (120 с) только предупреждает. Request timeout возвращает 504, не переводит backend в `unhealthy` и не делает failover/дубль.
 - `AdoptCapacityFromNode` пишет INFO только при изменении claim/ownership (не на каждый heartbeat) и вне `p.mu/state.mu`.
 - `/api/v1/diag/bundle` опрашивает бэкенды параллельно с коротким per-backend timeout и пишет ZIP в детерминированном порядке.
-- Тесты: `pkg/types` capacity modes, API persistence/restart/auto heartbeat, balancer heartbeat-log и timeout classification, first-byte timeout не unhealthy, WebUI sampling warning; docs/CHANGELOG.
+- Тесты: `pkg/types` capacity modes, API persistence/restart/auto heartbeat, balancer heartbeat-log и timeout classification, first-byte timeout не unhealthy, WebUI sampling warning; docs/CHANGELOG. Полные прогоны зелёные: `pkg/types` (1.4s), `internal/balancer` (488s), `internal/api` (101s), `cmd/cppworker` (18.9s), `internal/runtimeoverrides` (0.4s); WebUI 266/266.
+- Собраны и локально раскатаны `ollama-legion/balancer:r1093` и `ollama-legion/webui:r1093` из коммита `ed7f123f`; env контейнера: `LB_CAPACITY_SINGLE_SOURCE=on`, `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC=` (оценка R498), `LB_FIRST_BYTE_WARN_SEC=120`.
+- Live локально: лимит 2 пережил recreate контейнера; auto=0 пережил recreate и остался `runtimeMax=0/operatorSet=true`, `effective=1/source=model_slots`, node claim 1 отдельно; `/api/v1/diag/bundle` собран за 16.4с (18 файлов). Удалённый кластер из архивов не переразвёрнут — доступа к нему из этой сессии нет, worker-образ можно оставить r1092.
 
 ## [Unreleased — R1092: рекомендации сэмплинга модели, 2026-12-21]
 

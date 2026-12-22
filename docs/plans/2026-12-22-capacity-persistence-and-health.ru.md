@@ -1,6 +1,6 @@
 # Ёмкость балансера: сохранение, auto и health (R1093)
 
-**Дата:** 2026-12-22. **Статус:** в работе.
+**Дата:** 2026-12-22. **Статус:** выполнено на локальном стенде; удалённый кластер из архивов не переразвёрнут (нет доступа).
 **Основание:** архивы 065616/070128: две модели `Qwen4-35B` и `Qwen3.5-4B`
 с `parallel=1` на одном `cppworker-gpu-bundled-agent`; `runtimeModelSlots=2`,
 но `runtimeMaxConcurrentRequests=1` и `maxConcurrentRequestsSource=operator`.
@@ -30,7 +30,10 @@
   вне `p.mu/state.mu`; TTL-шум не размножается heartbeat.
 - [x] `/api/v1/diag/bundle`: параллельный сбор backend-архивов с коротким
   таймаутом, детерминированный ZIP.
-- [ ] Go/WebUI full suites и live-проверка стенда.
+- [x] Go/WebUI full suites и live-проверка локального стенда.
+- [ ] Раскатка на удалённый кластер из архивов (A10/2×A10 и др.): нужны новые
+  `balancer:r1093` и `webui:r1093`; доступ к этому стенду из текущей сессии
+  отсутствует. Worker-образ не менялся — можно оставить действующий r1092.
 
 ## Инварианты
 
@@ -55,3 +58,29 @@ nodeClaim = fallback только при неизвестных слотах
 - `tests`: first-byte timeout не помечает backend unhealthy.
 - WebUI: warning при отсутствии recommendedSampling, полный набор.
 - Docs: parallelism RU/EN, feature-switches, CHANGELOG.
+
+
+## Результаты проверки (2026-12-22)
+
+- Go: `pkg/types` 1.4s, `internal/balancer` 488s, `internal/api` 101s,
+  `cmd/cppworker` 18.9s, `internal/runtimeoverrides` 0.4s — все зелёные
+  (`llama_stub`, полный прогон).
+- WebUI: 266/266 зелёные; отдельно проходит
+  `gguf-sampling-warning-r1093.test.js`.
+- Docs gates: `verify-doc-pairs.py`, `verify-docs-complete.py`,
+  `check_docs_claims.py` — exit 0.
+- Собраны и локально раскатаны `ollama-legion/balancer:r1093` и
+  `ollama-legion/webui:r1093` из коммита `ed7f123f`.
+- Live локально: PUT лимита 2 → sidecar `capacity-limits.json` → recreate
+  контейнера → `runtimeMaxConcurrentRequests=2`,
+  `runtimeCapacityOperatorSet=true`; PUT 0 → recreate → `runtimeMax=0`,
+  `operatorSet=true`, `effective=1`, `source=model_slots`,
+  `nodeClaimedCapacity=1` (заявка узла отдельно, не в поле оператора).
+- Live env: `LB_CAPACITY_SINGLE_SOURCE=on`,
+  `LB_FIRST_BYTE_TIMEOUT_DEFAULT_SEC=` (пусто → оценка R498),
+  `LB_FIRST_BYTE_WARN_SEC=120`.
+- Live WebUI: `openBackendCapacityBtn`, обработчик в `app.js`, новые русские
+  подписи и `warnIfNoSamplingR1093` в отдаваемых ассетах.
+- Live diagnostics: `/api/v1/diag/bundle` — 16.4 с, 18 файлов; раньше
+  последовательный per-backend timeout мог превышать клиентские 180 с.
+- Удалённый кластер: образы не переразвёрнуты (нет доступа из сессии).

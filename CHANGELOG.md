@@ -4,7 +4,8 @@
 - R1094: R910 больше не запрещает вторую копию безусловно. Пока у покрывающей копии есть свободный слот — дубль не поднимается; если **все** покрывающие копии заняты, снова действует `LB_DUPLICATE_COPY_POLICY`: `fit_only` (дефолт) разрешает вторую копию, если веса влезают в свободную VRAM, `always` разрешает всегда, `never` оставляет очередь.
 - `allCoveringCopiesBusyR1094` + проверка `duplicateCopyAllowedR817` в `startColdLoadR659`; логи R1094 ограничены переходами `changedR813` (без нового флуда).
 - Тесты: `TestR1094_BusySuitableCopyStartsSecondLoad`, `TestR1094_FreeSuitableCopyQueuesInsteadOfSecondLoad`, `TestR1094_NeverPolicyStillQueuesOnBusyCoveringCopy`, `TestR1094_QueueStartsSecondCopyWhenCoveringCopyBusy`. Полные Go-наборы зелёные: `pkg/types` 1.4 с, `internal/balancer` 386 с, `internal/api` 99 с, `cmd/cppworker` 18 с, `internal/runtimeoverrides` 0.45 с.
-- Docs: model-policy §6.4 (RU/EN), feature-switches, план `docs/plans/2026-12-22-busy-copy-spillover-r1094.ru.md`. Удалённый кластер из архивов не переразвёрнут; worker-образ не менялся.
+- Docs: model-policy §6.4 (RU/EN), feature-switches, план `docs/plans/2026-12-22-busy-copy-spillover-r1094.ru.md`. Удалённый кластер из архивов не переразвёрнут; worker-образ и WebUI не менялись (WebUI остаётся r1093).
+- Локально собран и переразвёрнут `ollama-legion/balancer:r1094` (commit `e5c8f4b7`); live smoke: r1094 identity, health, `runtimeMax=0/operatorSet=true`, `effective=1/source=model_slots`. Локальный стенд не имеет второго разрешённого llama-бэкенда, поэтому сам spillover проверен тестами. Для удалённого кластера нужен только новый образ балансера r1094 (webui r1093 уже содержит панель/предупреждения R1093).
 
 ## [Unreleased — R1093: сохранение пропускной способности, auto и health, 2026-12-22]
 

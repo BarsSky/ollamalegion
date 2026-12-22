@@ -62,6 +62,8 @@ type loadProfileSeedR364 struct {
 	// PlacementPolicy — R906.1: auto/require_full_vram/allow_partial_offload.
 	PlacementPolicy string
 	Parallel        int
+	// SlotPlan — R1101: ручной план слотов из профиля.
+	SlotPlan *types.SlotPlan
 	// Reasoning — три состояния: nil (профиль молчит), &true / &false.
 	Reasoning *bool
 }
@@ -85,6 +87,7 @@ type loadParamsR364 struct {
 	FlashAttnType int
 	Numa          bool
 	Parallel      int
+	SlotPlan      *types.SlotPlan
 	KVCacheType   string
 	// PlacementPolicy — R906.1. PlacementPolicyInvalid/Raw — для честного 400
 	// при неизвестном значении (не подменяем auto молча).
@@ -150,6 +153,7 @@ func readProfileForLoadModeR364(modelName, modelPath string, pinnedOnly bool) *p
 			KVCacheType:     prof.KVCacheType,
 			PlacementPolicy: prof.PlacementPolicy,
 			Parallel:        prof.Parallel,
+			SlotPlan:        prof.SlotPlan,
 			Reasoning:       prof.EnableReasoning,
 		},
 	}
@@ -197,6 +201,13 @@ func resolveLoadParamsR364(req loadModelRequest, seed loadProfileSeedR364, defs 
 	// применялось только *req.Parallel > 0.
 	if v := resolveLoadIntR364(req.Parallel, seed.Parallel, 0); v > 0 {
 		out.Parallel = v
+	}
+	// R1101: план слотов — явный запрос/профиль. Клиентский generic-запрос
+	// сюда не попадает; load body формирует балансер/оператор.
+	if req.SlotPlan != nil {
+		out.SlotPlan = req.SlotPlan.Clone()
+	} else if seed.SlotPlan != nil {
+		out.SlotPlan = seed.SlotPlan.Clone()
 	}
 
 	kv := ""

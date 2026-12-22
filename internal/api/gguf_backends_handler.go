@@ -63,12 +63,16 @@ type ggufBgModelInfo struct {
 	//
 	// Пустое/нулевое значение означает «воркер не сообщил» и НЕ даёт UI права
 	// подставлять значение по умолчанию (см. рендер kv-чипа).
-	KvCacheType       string                   `json:"kv_cache_type,omitempty"`
-	GPULayers         int                      `json:"gpu_layers,omitempty"`
-	BatchSize         int                      `json:"batch_size,omitempty"`
-	Parallel          int                      `json:"parallel,omitempty"`
-	MaxSlots          int                      `json:"max_slots,omitempty"`
-	ContextPerSeq     int                      `json:"context_per_seq,omitempty"`
+	KvCacheType   string `json:"kv_cache_type,omitempty"`
+	GPULayers     int    `json:"gpu_layers,omitempty"`
+	BatchSize     int    `json:"batch_size,omitempty"`
+	Parallel      int    `json:"parallel,omitempty"`
+	MaxSlots      int    `json:"max_slots,omitempty"`
+	ContextPerSeq int    `json:"context_per_seq,omitempty"`
+	// R1101: ручной план слотов разных окон + живая occupancy классов.
+	SlotPlan          *types.SlotPlan          `json:"slot_plan,omitempty"`
+	SlotClasses       []types.SlotClassStatus  `json:"slot_classes,omitempty"`
+	KVUnified         bool                     `json:"kv_unified,omitempty"`
 	ReasoningEnabled  *bool                    `json:"reasoning_enabled,omitempty"`
 	DeviceLayersExact []types.DeviceLayerRange `json:"device_layers_exact,omitempty"`
 	Quantization      string                   `json:"quantization,omitempty"`
@@ -205,6 +209,9 @@ func buildGgufBgInfo(bm types.BackendMetrics, bt types.BackendType) ggufBgInfo {
 			Parallel:          m.Parallel,
 			MaxSlots:          m.MaxSlots,
 			ContextPerSeq:     m.ContextPerSeq,
+			SlotPlan:          m.SlotPlan,
+			SlotClasses:       m.SlotClasses,
+			KVUnified:         m.KVUnified,
 			ReasoningEnabled:  m.ReasoningEnabled,
 			DeviceLayersExact: m.DeviceLayersExact,
 			Quantization:      m.Quantization,

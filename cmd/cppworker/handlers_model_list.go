@@ -283,6 +283,10 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			// parallel=2 — оба 200).
 			"parallel":   m.Parallel,
 			"batch_size": m.BatchSize,
+			// R1101: ручной план слотов разных окон и живая занятость классов.
+			"slot_plan":    m.SlotPlan,
+			"slot_classes": m.SlotClasses,
+			"kv_unified":   m.KVUnified,
 			// R862/R895: ЗАПРОШЕННЫЕ расширенные параметры llama.cpp
 			// (n_ubatch, load_mode, kv_unified, rope/yarn…), не read-back из
 			// llama.cpp. Пустой объект/отсутствие = дефолты llama.cpp.

@@ -189,6 +189,8 @@ type loadModelRequest struct {
 	// R861: расширенные model/context параметры (n_ubatch, load_mode,
 	// offload_kqv, kv_unified, n_rs_seq, RoPE/YaRN, pooling).
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
+	// R1101: ручной план слотов разных размеров (только оператор/профиль).
+	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
 }
 
 type embeddingsRequest struct {
@@ -243,6 +245,8 @@ type reloadModelRequest struct {
 	MmprojPath *string `json:"mmprojPath,omitempty"`
 	// R861: расширенные model/context параметры при reload.
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
+	// R1101: план слотов; nil = наследовать текущий (reload) или обычный режим.
+	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
 }
 
 // loadWithParamsRequest — расширенный набор параметров для
@@ -311,4 +315,6 @@ type loadWithParamsRequest struct {
 	MmprojPath *string `json:"mmprojPath,omitempty"`
 	// R861: расширенные model/context параметры.
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
+	// R1101: ручной план слотов разных размеров.
+	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
 }

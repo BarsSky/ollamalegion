@@ -48,13 +48,17 @@ func (b *Backend) Generate(modelName string, prompt string, params bridge.Genera
 	// блокируется (единственный слот занят только текущим call'ом).
 	// ctx — context.Background() (no timeout). Если нужен timeout —
 	// передать через params (пока не реализовано).
-	if inst.slots == nil {
+	if inst.slots == nil && inst.slotPlan == nil {
 		// Защита от nil: если модель загружена через устаревший путь без
 		// SlotManager (например, init race), создаём его по тому же правилу,
 		// что и штатная загрузка (env CPPWORKER_N_PARALLEL учитывается).
 		inst.slots = NewSlotManager(parallelSlotsFor(resolveNParallel(0, b.cfg.DefaultNParallel)))
 	}
-	slot, release, err := inst.slots.Acquire(context.Background())
+	need, needErr := slotPlanNeedR1101(inst, prompt, params, false)
+	if needErr != nil {
+		return nil, needErr
+	}
+	slot, cap, release, err := inst.acquireSlotR1101(context.Background(), need, params.SlotClass)
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +68,11 @@ func (b *Backend) Generate(modelName string, prompt string, params bridge.Genera
 	// поэтому следующий waiter может взять слот, а затем ждать mu.
 	defer release()
 
+	// R1101: выбранный слот ограничивает окно запроса; C-мост проверяет
+	// prompt+n_predict против NCtxOverride, а не только против общего пула.
+	if cap > 0 {
+		params.NCtxOverride = cap
+	}
 	// Round 13: пробрасываем slot ID как seq_id в C-bridge.
 	// seq_id=0 (default) → legacy single-slot, > 0 → multi-slot slot region.
 	params.SeqId = slot
@@ -152,15 +161,24 @@ func (b *Backend) GenerateWithImages(ctx context.Context, modelName string, prom
 	if err := b.checkRPCNodesForInstanceR901(inst); err != nil {
 		return nil, err
 	}
-	if inst.slots == nil {
+	if inst.slots == nil && inst.slotPlan == nil {
 		inst.slots = NewSlotManager(parallelSlotsFor(resolveNParallel(0, b.cfg.DefaultNParallel)))
 	}
-	slot, release, err := inst.slots.Acquire(ctx)
+	// Изображения не дают точного token count до mtmd, поэтому при плане
+	// запрос требует максимальный класс; это безопаснее, чем занять малый слот.
+	need, needErr := slotPlanNeedR1101(inst, prompt, params, true)
+	if needErr != nil {
+		return nil, needErr
+	}
+	slot, cap, release, err := inst.acquireSlotR1101(ctx, need, params.SlotClass)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
 
+	if cap > 0 {
+		params.NCtxOverride = cap
+	}
 	params.SeqId = slot
 
 	// Тот же порядок, что в Generate: слот → (lock, ++ActiveQueries) → infer →
@@ -235,28 +253,32 @@ func (b *Backend) GenerateStreamWithAbort(ctx context.Context, modelName string,
 	// Round 15.1: если BatchedScheduler активен, маршрутизируем в batched path.
 	// BatchedInferStream владеет собственным slot management через BatchedScheduler.
 	if inst.batchedScheduler != nil {
-		return b.batchedInferStream(inst, modelName, prompt, params, callback)
+		return b.batchedInferStream(ctx, inst, modelName, prompt, params, callback)
 	}
 
 	// Round 13: acquire slot (см. Generate для объяснения).
-	if inst.slots == nil {
+	if inst.slots == nil && inst.slotPlan == nil {
 		inst.slots = NewSlotManager(parallelSlotsFor(resolveNParallel(0, b.cfg.DefaultNParallel)))
+	}
+	need, needErr := slotPlanNeedR1101(inst, prompt, params, false)
+	if needErr != nil {
+		return nil, needErr
 	}
 	// R413: видимая точка «запрос ждёт слот». Без неё заклинивание выглядело как
 	// «запрос пришёл и молча исчез»: воркер занят одной генерацией, остальные
 	// висят в Acquire, и в логах нет ни строки.
-	if inst.slots.ActiveCount() >= inst.slots.MaxSlots() {
+	if inst.activeSlotCountR1101() >= inst.maxSlotCountR1101() {
 		logger.Get().Infow("inference: all slots busy, request will wait",
-			"model", modelName, "slots", inst.slots.MaxSlots(), "wait_until", "ctx")
+			"model", modelName, "slots", inst.maxSlotCountR1101(), "wait_until", "ctx")
 	}
 	waitStart := time.Now()
-	slot, release, err := inst.slots.Acquire(ctx)
+	slot, cap, release, err := inst.acquireSlotR1101(ctx, need, params.SlotClass)
 	if err != nil {
 		return nil, err
 	}
 	if waited := time.Since(waitStart); waited > 500*time.Millisecond {
 		logger.Get().Infow("inference: slot acquired after waiting",
-			"model", modelName, "slot", slot, "waited_ms", waited.Milliseconds())
+			"model", modelName, "slot", slot, "slot_cap", cap, "waited_ms", waited.Milliseconds())
 	}
 	// ВАЖНО: defer release() ДО defer mu.Unlock() — defer LIFO:
 	// сначала Unlock, потом Release (без deadlock).
@@ -269,6 +291,9 @@ func (b *Backend) GenerateStreamWithAbort(ctx context.Context, modelName string,
 		return nil, ErrAllSlotsBusy
 	}
 
+	if cap > 0 {
+		params.NCtxOverride = cap
+	}
 	// Round 13: пробрасываем slot ID как seq_id.
 	params.SeqId = slot
 
@@ -344,7 +369,7 @@ var _ = unsafe.Pointer(nil)
 // при capacity overflow. Caller (HTTP handler) перехватывает и возвращает
 // 503 клиенту. Round 15.1 НЕ блокирует на capacity — opt-in флаг для
 // workloads где caller знает лимит.
-func (b *Backend) batchedInferStream(inst *modelInstance, modelName string, prompt string, params bridge.GenerationParams, callback bridge.StreamCallback) (unsafe.Pointer, error) {
+func (b *Backend) batchedInferStream(ctx context.Context, inst *modelInstance, modelName string, prompt string, params bridge.GenerationParams, callback bridge.StreamCallback) (unsafe.Pointer, error) {
 	// R63: возвращаем (nil, error) — batched path пока не использует per-infer
 	// abort flag (TODO R63.x: добавить когда BatchedScheduler научится cancel).
 	// 1. Tokenize prompt.
@@ -365,7 +390,28 @@ func (b *Backend) batchedInferStream(inst *modelInstance, modelName string, prom
 	// появлялось max_tokens=4096 — и длинный ответ обрывался, хотя
 	// контекст слота был больше. Теперь уважаем NPredict клиента и
 	// ограничиваем его только фактическим окном слота за вычетом prompt.
-	maxTokens := batchedMaxTokensR902(params.NPredict, inst.info.ContextPerSeq, len(tokens))
+	var maxTokens int
+	reservedSeq := int32(-1)
+	var releasePlan func()
+	if inst.slotPlan != nil {
+		// R1101: слот плана выбирается по need (prompt+budget) до регистрации
+		// сессии; scheduler получает уже выбранный seq_id и не распределяет его
+		// сам. Максимальный ответ ограничен окном выбранного слота.
+		need := slotPlanNeedTokensR1101(inst, len(tokens), params)
+		lease, lerr := inst.slotPlan.Acquire(ctx, need, params.SlotClass)
+		if lerr != nil {
+			return nil, fmt.Errorf("batched stream: slot plan: %w", lerr)
+		}
+		reservedSeq = int32(lease.Slot)
+		releasePlan = lease.Release
+		maxTokens = batchedMaxTokensR902(params.NPredict, lease.Cap, len(tokens))
+		params.NCtxOverride = lease.Cap
+	} else {
+		maxTokens = batchedMaxTokensR902(params.NPredict, inst.info.ContextPerSeq, len(tokens))
+	}
+	if releasePlan != nil {
+		defer releasePlan()
+	}
 
 	// 3. Register session.
 	// Round 15.2: pass Temperature/Seed из params для sampling.
@@ -375,7 +421,7 @@ func (b *Backend) batchedInferStream(inst *modelInstance, modelName string, prom
 	// НЕ применяет (top_p/top_k/min_p/repeat_penalty/mirostat/stop...).
 	// RegisterSession использует их ТОЛЬКО для предупреждения в логе, чтобы
 	// игнорирование перестало быть молчаливым.
-	id, state, err := inst.batchedScheduler.RegisterSession(BatchedSessionParams{
+	sessionParams := BatchedSessionParams{
 		Prompt:      tokens,
 		MaxTokens:   maxTokens,
 		Temperature: params.Temperature,
@@ -395,7 +441,16 @@ func (b *Backend) batchedInferStream(inst *modelInstance, modelName string, prom
 		MirostatEta:      params.MirostatEta,
 		Antiprompts:      params.Antiprompts,
 		StopSequences:    params.StopSequences,
-	})
+	}
+	var (
+		id    BatchedSessionID
+		state *BatchedSessionState
+	)
+	if reservedSeq >= 0 {
+		id, state, err = inst.batchedScheduler.RegisterSessionAtSeq(sessionParams, reservedSeq)
+	} else {
+		id, state, err = inst.batchedScheduler.RegisterSession(sessionParams)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("batched stream: register session: %w", err)
 	}

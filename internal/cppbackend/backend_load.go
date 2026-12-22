@@ -152,6 +152,12 @@ func partialOffloadConfiguredR1100(requested, applied, nLayers int) bool {
 // loadModelWithOptsAttempt — one load attempt. The public wrapper owns the
 // single RPC→local retry; this function never recursively calls itself.
 func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, path string, opts LoadModelOpts) error {
+	// R1101: план слотов обязан стать источником n_ctx/n_seq_max/kv_unified ДО
+	// memfit, RPC-плана и LoadWindowNCtx. Иначе R900/гейт считали бы одно окно,
+	// а мост получил бы другое.
+	if err := NormalizeSlotPlanLoadOptsR1101(&opts); err != nil {
+		return err
+	}
 	// R1100: запомнить исходное намерение до memfit/рескейла. Иначе явно
 	// запрошенные 30/32 слоёв выглядели как «модель не влезла в VRAM».
 	requestedGPULayers := opts.GPULayers
@@ -1142,6 +1148,26 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	// cfg.NParallel выше).
 	parallelSlots := parallelSlotsFor(requestedParallel)
 	inst.slots = NewSlotManager(parallelSlots)
+	// R1101: при ручном плане включаем slotplan.Manager. План уже проверен
+	// NormalizeSlotPlanLoadOptsR1101; здесь дополнительно сверяем modelMaxCtx по
+	// реальному обучающему окну модели и публикуем фактические поля.
+	if opts.SlotPlan != nil {
+		mgr, compiled, planErr := NewSlotPlanManagerR1101(opts.SlotPlan, int(meta.ContextLength))
+		if planErr != nil {
+			return fmt.Errorf("slot plan: %w", planErr)
+		}
+		inst.slotPlan = mgr
+		inst.info.SlotPlan = opts.SlotPlan.Clone()
+		inst.info.SlotClasses = mgr.Status()
+		inst.info.KVUnified = true
+		inst.info.Parallel = compiled.SlotCount()
+		inst.info.ContextPerSeq = compiled.MaxSlotCtx()
+		inst.info.ContextSize = actualCtx
+		logger.Get().Infow("R1101: slot plan active",
+			"name", name, "slots", compiled.SlotCount(), "total_ctx", compiled.TotalCtx,
+			"max_slot_ctx", compiled.MaxSlotCtx(), "kv_unified", true,
+			"classes", len(compiled.Classes))
+	}
 	logger.Get().Infow("slot manager initialized",
 		"name", name,
 		"maxSlots", parallelSlots,

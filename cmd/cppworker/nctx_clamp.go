@@ -12,11 +12,28 @@ package main
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/modelfamily"
 	"ollama-loadbalancer/pkg/logger"
 )
+
+// SlotClassHeaderR1101 — явный выбор класса слота клиентом/оператором.
+// Имя класса задаёт план модели; заголовок не меняет план и не выводится из
+// имени клиента/текста (AGENTS.md P-1/P-3).
+const SlotClassHeaderR1101 = "X-OllamaLegion-Slot-Class"
+
+// ApplySlotClassHeaderR1101 переносит явный класс запроса в GenerationParams.
+// Пустой заголовок = обычный best-fit по требуемому окну.
+func ApplySlotClassHeaderR1101(r *http.Request, params *bridge.GenerationParams) {
+	if r == nil || params == nil {
+		return
+	}
+	if cls := strings.TrimSpace(r.Header.Get(SlotClassHeaderR1101)); cls != "" {
+		params.SlotClass = cls
+	}
+}
 
 // ApplyCppCtxHeader — применяет X-Cpp-Ctx header (от балансировщика) к params.
 //
@@ -94,6 +111,7 @@ func ApplyCppCtxHeader(r *http.Request, params *bridge.GenerationParams) {
 // Если opts.HasTools=true, резервирует больше места под tools-prompt и историю,
 // чтобы избежать n_ctx overflow → reload loop.
 func ApplyCppCtxHeaderWithOptions(r *http.Request, params *bridge.GenerationParams, opts CppCtxApplyOptions) {
+	ApplySlotClassHeaderR1101(r, params)
 	s := r.Header.Get("X-Cpp-Ctx")
 	if s == "" {
 		return

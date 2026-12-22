@@ -15,6 +15,25 @@
 > The backend-wide ceiling sections below describe legacy/non-llama cases and
 > diagnostic fields.
 
+## R1101: mixed context-window slots
+
+A model profile may define `slotPlan` (`total_ctx`, `classes[]` with
+`name/count/ctx/priority/allow_spill`, `reserve`, `policy`). This is operator
+configuration, not inference from a client name or text: classes are defined in
+WebUI/API, while `X-OllamaLegion-Slot-Class` may only select an existing class.
+Without the header the worker uses best-fit by `need = max(explicit num_ctx,
+prompt + budget + 1)`. A small request waits for the minimal sufficient class
+and does not occupy a larger slot unless that class has `allow_spill=true`.
+
+With a plan the worker sets `kv_unified=true`, loads `n_ctx=total_ctx` and
+`n_seq_max=number of slots`, and allocates `seq_id`/logical `cap` through
+`internal/slotplan` (including `BatchedScheduler`). `c/llama.cpp` is unchanged:
+per-request `n_ctx_override` now really limits the `prompt+n_predict` check in
+the C bridge. The API exposes `slot_plan`, `slot_classes` (active/waiting) and
+the effective `kv_unified`; `context_per_seq` is the max class and
+`context_size` is the total pool. With `slotPlan=nil` the previous API and
+behaviour remain. Reload is required.
+
 ## 1. Admission boundaries: model and backend-wide ceiling
 
 Parallelism has **three distinct layers**, and they must not be confused:

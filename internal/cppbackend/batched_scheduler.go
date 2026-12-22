@@ -244,6 +244,21 @@ type BatchedSessionParams struct {
 // Неблокирующий: возвращает управление сразу. Scheduler начнёт
 // обрабатывать session на следующем tick'е (latency = 1 batching window).
 func (bs *BatchedScheduler) RegisterSession(params BatchedSessionParams) (BatchedSessionID, *BatchedSessionState, error) {
+	return bs.registerSession(params, -1)
+}
+
+// RegisterSessionAtSeq — R1101: зарегистрировать сессию с уже выбранным seq_id
+// из slotplan.Manager. Scheduler не выделяет другой слот и не проверяет
+// capacity плана: он лишь резервирует конкретный seq_id и чистит его KV при
+// повторном использовании.
+func (bs *BatchedScheduler) RegisterSessionAtSeq(params BatchedSessionParams, seqID int32) (BatchedSessionID, *BatchedSessionState, error) {
+	if seqID < 0 || seqID >= bs.nParallel {
+		return 0, nil, fmt.Errorf("BatchedScheduler: reserved seq_id=%d outside [0,%d)", seqID, bs.nParallel)
+	}
+	return bs.registerSession(params, seqID)
+}
+
+func (bs *BatchedScheduler) registerSession(params BatchedSessionParams, reservedSeqID int32) (BatchedSessionID, *BatchedSessionState, error) {
 	bs.mu.Lock()
 	defer bs.mu.Unlock()
 
@@ -252,9 +267,18 @@ func (bs *BatchedScheduler) RegisterSession(params BatchedSessionParams) (Batche
 			len(bs.sessions), bs.nParallel)
 	}
 
-	seqID, ok := bs.allocSeqIDLocked()
-	if !ok {
-		return 0, nil, fmt.Errorf("BatchedScheduler: no free seq_id (n_parallel=%d)", bs.nParallel)
+	var seqID int32
+	if reservedSeqID >= 0 {
+		if bs.seqInUse[reservedSeqID] {
+			return 0, nil, fmt.Errorf("BatchedScheduler: reserved seq_id=%d is already in use", reservedSeqID)
+		}
+		seqID = reservedSeqID
+	} else {
+		var ok bool
+		seqID, ok = bs.allocSeqIDLocked()
+		if !ok {
+			return 0, nil, fmt.Errorf("BatchedScheduler: no free seq_id (n_parallel=%d)", bs.nParallel)
+		}
 	}
 	// Повторный seq_id обязан начинаться с чистого KV-региона: иначе
 	// llama_decode увидит токены прошлой сессии и упадёт «failed to initialize

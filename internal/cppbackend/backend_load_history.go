@@ -199,6 +199,11 @@ type LoadModelOpts struct {
 	// значения применяются в bridge.ModelConfig.
 	Advanced *types.LlamaAdvanced
 
+	// SlotPlan — R1101: ручной план слотов разных размеров. При заданном плане
+	// загрузка сама выставляет kv_unified=true, n_ctx=total_ctx и n_seq_max=slots;
+	// параллельные поля запроса с планом должны быть согласованы.
+	SlotPlan *types.SlotPlan
+
 	// DonorNotNeededR871 — R871 (2026-12-11): донор раскладки для этой загрузки
 	// не нужен (модель с запрошенным окном помещается локально, см.
 	// donor_need.go). Выставляет checkVRAMForModel; потребитель — backend_load.go:

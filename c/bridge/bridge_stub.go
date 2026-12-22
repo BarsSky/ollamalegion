@@ -107,6 +107,9 @@ type GenerationParams struct {
 	// используется, но должен присутствовать для совместимости типов
 	// между bridge.go (build tag !llama_stub) и bridge_stub.go (build tag llama_stub).
 	SeqId int
+	// R1101: явный выбор класса слота (см. real bridge.go). В stub-режиме не
+	// используется, но поле обязано совпадать по типу.
+	SlotClass string `json:"-"`
 	// R784 (2026-11-27): бюджет размышлений (см. c/bridge/reasoning_budget.h).
 	// В stub-режиме поля не используются, но обязаны быть: типы GenerationParams
 	// и InferenceResult должны совпадать у реальной и stub-сборки, иначе

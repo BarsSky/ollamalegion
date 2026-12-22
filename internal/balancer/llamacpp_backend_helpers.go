@@ -991,9 +991,21 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 						"reason", "model catalog has no nLayers geometry; worker will use its own AUTO planner")
 				}
 				size := lr.proxy.getModelSizeBytes(modelName)
+				// R1101: при плане слотов разных окон KV-пул — total_ctx, а не
+				// «окно × parallel». Иначе R900 завышал KV для смешанных классов.
+				planForLoad := (*types.SlotPlan)(nil)
+				if spec != nil {
+					planForLoad = spec.Request.SlotPlan
+				}
+				if planForLoad == nil && lr.proxy != nil {
+					planForLoad = lr.proxy.effectiveSlotPlanForAutoLoadR1101(modelName, backendID)
+				}
 				ctxForPlan := 0
 				if ctxPerSeq != nil {
 					ctxForPlan = *ctxPerSeq
+				}
+				if planForLoad != nil {
+					ctxForPlan = planForLoad.TotalCtx
 				}
 				// R900: если каталог отдал KVPlan, считаем KV точно (умножаем на
 				// слоты). Иначе остаётся процентный fallback.
@@ -1006,17 +1018,26 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 					// для legacy-вызовов (spec == nil) сохраняется прежний R900-путь.
 					parallel, kvType = lr.proxy.resolveAutoLoadPlanParamsR909(modelName, backendID, spec)
 				}
+				if planForLoad != nil {
+					parallel = planForLoad.SlotCount()
+				}
 				if lr.proxy.modelCatalog != nil {
 					if kp, ok := lr.proxy.modelCatalog.kvPlanForModelR900(modelName); ok {
 						if ctxForPlan <= 0 {
 							ctxForPlan = 8192
 						}
-						// R900 FIX: kp.Slots — число блоков/визитов модели для
-						// llama.cpp n_gpu_layers, а НЕ число параллельных слотов.
-						// Умножение на kp.Slots давало KV×33 (Qwen3.8-9B:
-						// 17.9 GB вместо 2.1 GB) и R900 reject. KVBytesAtCtx уже
-						// учитывает все KV-слои; умножаем только на parallel.
-						kvMB = kvMBForPlanR900(kp, kvType, ctxForPlan, parallel)
+						if planForLoad != nil {
+							// KVBytesAtCtx(total_ctx) — сумма логических окон в одном
+							// unified-пуле; parallel не умножаем.
+							kvMB = kp.KVBytesAtCtx(kvType, ctxForPlan) / (1024 * 1024)
+						} else {
+							// R900 FIX: kp.Slots — число блоков/визитов модели для
+							// llama.cpp n_gpu_layers, а НЕ число параллельных слотов.
+							// Умножение на kp.Slots давало KV×33 (Qwen3.8-9B:
+							// 17.9 GB вместо 2.1 GB) и R900 reject. KVBytesAtCtx уже
+							// учитывает все KV-слои; умножаем только на parallel.
+							kvMB = kvMBForPlanR900(kp, kvType, ctxForPlan, parallel)
+						}
 					}
 				}
 				// R981: каталог ещё не отдал KVPlan, но модель уже загружена
@@ -1028,7 +1049,11 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							if ctxForPlan <= 0 {
 								ctxForPlan = 8192
 							}
-							kvMB = kvMBForPlanR900(kp, kvType, ctxForPlan, parallel)
+							if planForLoad != nil {
+								kvMB = kp.KVBytesAtCtx(kvType, ctxForPlan) / (1024 * 1024)
+							} else {
+								kvMB = kvMBForPlanR900(kp, kvType, ctxForPlan, parallel)
+							}
 						}
 					}
 				}

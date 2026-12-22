@@ -647,8 +647,12 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 	// не доезжало до reload'а, и он мог понизить раскладку (см. ReloadHints.GPULayers).
 	hints := ReloadHints{}
 	ignoreDefaults := false
+	var slotPlan *types.SlotPlan
 	if prof, ok := profileForReloadHints(p.profilesSnapshotR423(), modelName); ok {
 		ignoreDefaults = prof.IgnoreDefaults
+		if prof.SlotPlan != nil {
+			slotPlan = prof.SlotPlan.Clone()
+		}
 		hints.KVCacheType = prof.KVCacheType
 		// R119 (2026-10-15): параллельность и размышления из профиля — раньше
 		// тело reload собиралось с нуля, и эти настройки оператора до cppworker
@@ -719,6 +723,19 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 		if dp, ok := p.GetDefaultModelProfile(); ok && dp.Parallel > 0 {
 			hints.Parallel = dp.Parallel
 		}
+	}
+	if !ignoreDefaults {
+		if slotPlan == nil {
+			if dp, ok := p.GetDefaultModelProfile(); ok && dp.SlotPlan != nil {
+				slotPlan = dp.SlotPlan.Clone()
+			}
+		}
+	}
+	// R1101: план важнее legacy parallel/contextPerSeq; для reload/прогрева
+	// число слотов и пул выводятся из него.
+	if slotPlan != nil {
+		hints.SlotPlan = slotPlan
+		hints.Parallel = slotPlan.SlotCount()
 	}
 	return hints
 }

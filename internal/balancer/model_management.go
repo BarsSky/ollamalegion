@@ -151,6 +151,9 @@ type ModelOpRequest struct {
 	// n_rs_seq, ctx_type, pooling_type, rope/yarn). nil = не задано, тогда
 	// действует значение профиля модели, затем дефолт cppworker.
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
+	// R1101: ручной план слотов разных окон (из профиля/админской загрузки).
+	// Клиентский inference-запрос план не задаёт.
+	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
 }
 
 // ModelOpResult — результат операции с моделью

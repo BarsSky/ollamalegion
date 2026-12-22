@@ -183,7 +183,23 @@ func loadOptionDiffs(info cppbackend.ModelInfo, opts cppbackend.LoadModelOpts) [
 	if !sameAdvancedR862(info.Advanced, opts.Advanced) {
 		add("advanced", describeAdvancedR862(info.Advanced), describeAdvancedR862(opts.Advanced))
 	}
+	// R1101: смена плана слотов (классы/окна) требует reload.
+	if !reflect.DeepEqual(info.SlotPlan, opts.SlotPlan) {
+		add("slotPlan", describeSlotPlanR1101(info.SlotPlan), describeSlotPlanR1101(opts.SlotPlan))
+	}
 	return diffs
+}
+
+// describeSlotPlanR1101 — короткое описание старого/нового плана для лога
+// «reloading model because parameters changed».
+func describeSlotPlanR1101(plan *types.SlotPlan) string {
+	if plan == nil {
+		return "none"
+	}
+	if raw, err := json.Marshal(plan); err == nil {
+		return string(raw)
+	}
+	return "set"
 }
 
 // sameAdvancedR862 — равны ли расширенные параметры: nil и пустой объект

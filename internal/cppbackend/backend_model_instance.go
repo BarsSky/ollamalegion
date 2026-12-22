@@ -3,6 +3,7 @@ package cppbackend
 import (
 	"context"
 	"ollama-loadbalancer/c/bridge"
+	"ollama-loadbalancer/internal/slotplan"
 	"sync"
 	"sync/atomic"
 )
@@ -40,6 +41,10 @@ type modelInstance struct {
 	// на разных seq_id, каждый держит свой регион KV-cache.
 	// Инициализируется в LoadModelWithOpts после успешной загрузки.
 	slots *SlotManager
+	// R1101: slotPlan непуст, когда модель загружена с ручным планом разных
+	// окон. slots остаётся для обычного режима; при плане seq_id выдаёт
+	// slotPlan, а slots не используется для admission.
+	slotPlan *slotplan.Manager
 
 	// Round 15.1 (2026-07-30): BatchedScheduler для true parallel inference.
 	// nil = не используется (default, Round 13 path). Если не-nil — GenerateStream

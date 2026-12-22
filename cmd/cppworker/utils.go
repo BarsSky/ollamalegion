@@ -14,6 +14,7 @@ import (
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
+	"ollama-loadbalancer/internal/slotplan"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -437,6 +438,33 @@ func handleInferenceError(w http.ResponseWriter, err error) bool {
 	var perr *PromptExceedsNCtxError
 	if errors.As(err, &perr) {
 		writePromptExceedsNCtxResponse(w, perr)
+		return true
+	}
+	// R1101: ошибки плана слотов — с числами, без generic 500.
+	var slotNoFit *slotplan.NoSlotFitsError
+	if errors.As(err, &slotNoFit) {
+		writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+			"error":      slotNoFit.Error(),
+			"code_str":   "slot_plan_no_fit",
+			"slot_need":  slotNoFit.Need,
+			"slot_cap":   slotNoFit.MaxCap,
+			"slot_class": slotNoFit.Class,
+		})
+		return true
+	}
+	if errors.Is(err, slotplan.ErrUnknownClass) {
+		writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+			"error":    err.Error(),
+			"code_str": "slot_plan_unknown_class",
+		})
+		return true
+	}
+	if errors.Is(err, slotplan.ErrAllSlotsBusy) {
+		w.Header().Set("Retry-After", "3")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"error":    err.Error(),
+			"code_str": "slot_plan_all_slots_busy",
+		})
 		return true
 	}
 	var rllErr *ReloadLoopLimitError

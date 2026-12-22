@@ -5,7 +5,11 @@
 // метрики и опрос прогресса. Здесь — один из слоёв; поведение не менялось.
 package balancer
 
-import "time"
+import (
+	"time"
+
+	"ollama-loadbalancer/pkg/types"
+)
 
 // ReloadHints — R70 (2026-09-24): подсказки для reload'а, которые знает только
 // Proxy (профиль модели, фактическое состояние загруженной модели).
@@ -45,6 +49,10 @@ type ReloadHints struct {
 	// оставался nil → cppbackend падал на cfg.DefaultEnableReasoning (false):
 	// любая перезагрузка тихо выключала уже включённые размышления.
 	EnableReasoning *bool
+	// SlotPlan — R1101: ручной план слотов разных окон из профиля. Он должен
+	// пережить предзагрузочный reload и warmup, иначе модель вернётся к равным
+	// слотам. nil = обычный режим.
+	SlotPlan *types.SlotPlan
 	// FlashAttn — R856 (2026-12-04): тип Flash Attention, с которым модель
 	// РАБОТАЕТ сейчас (1=on, 0=off, -1=auto). nil = неизвестно (тогда поле в
 	// тело reload не попадает и поведение прежнее).

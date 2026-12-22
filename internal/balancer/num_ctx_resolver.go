@@ -21,6 +21,7 @@ import (
 
 	"ollama-loadbalancer/internal/cppbackend"
 	"ollama-loadbalancer/internal/i18n"
+	"ollama-loadbalancer/internal/slotplan"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -1193,8 +1194,27 @@ func (p *Proxy) ApplyCppCtxHeader(r *http.Request, modelName string, bodyBuf []b
 // ValidateProfile — проверяет профиль на корректность перед сохранением.
 // Возвращает error если какое-то поле вне допустимых границ.
 func ValidateProfile(p types.LlamaCppModelProfile) error {
+	if p.SlotPlan != nil {
+		if err := slotplan.Validate(p.SlotPlan, slotplan.Limits{MaxSlots: slotplan.MaxEngineSlots}); err != nil {
+			return fmt.Errorf("slotPlan: %w", err)
+		}
+		// R1101: при плане legacy-поля либо пусты, либо выводятся из него;
+		// расхождение — явная ошибка, а не тихая подмена.
+		if p.ContextLength != 0 && p.ContextLength != p.SlotPlan.TotalCtx {
+			return fmt.Errorf("slotPlan: contextLength=%d conflicts with total_ctx=%d", p.ContextLength, p.SlotPlan.TotalCtx)
+		}
+		if p.Parallel != 0 && p.Parallel != p.SlotPlan.SlotCount() {
+			return fmt.Errorf("slotPlan: parallel=%d conflicts with slot count=%d", p.Parallel, p.SlotPlan.SlotCount())
+		}
+		if p.ContextPerSeq != 0 && p.ContextPerSeq != p.SlotPlan.MaxCtx() {
+			return fmt.Errorf("slotPlan: contextPerSeq=%d conflicts with max class ctx=%d", p.ContextPerSeq, p.SlotPlan.MaxCtx())
+		}
+		if p.Advanced != nil && p.Advanced.KVUnified != nil && !*p.Advanced.KVUnified {
+			return fmt.Errorf("slotPlan requires advanced.kv_unified=true")
+		}
+	}
 	if p.ContextLength != 0 {
-		if p.ContextLength < 256 || p.ContextLength > 262144 {
+		if p.ContextLength < 256 || (p.SlotPlan == nil && p.ContextLength > 262144) {
 			return fmt.Errorf("contextLength must be in [256, 262144], got %d", p.ContextLength)
 		}
 	}

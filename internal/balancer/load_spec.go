@@ -15,6 +15,8 @@
 // источник, и finalize provenance помечал такое окно как request.
 package balancer
 
+import "ollama-loadbalancer/pkg/types"
+
 const (
 	LoadOriginManual  = "manual"
 	LoadOriginRequest = "request"
@@ -55,6 +57,12 @@ func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID stri
 		Advanced:    fields.Advanced,
 		LoadOrigin:  LoadOriginRequest,
 	}
+	// R1101: план слотов задаётся только профилем модели, не телом запроса.
+	// Заполняем его здесь, чтобы R900/R902/R909 видели те же n_ctx/слоты, что
+	// затем применит воркер.
+	if plan := p.effectiveSlotPlanForAutoLoadR1101(model, backendID); plan != nil {
+		req.SlotPlan = plan
+	}
 	sources := make(map[string]string)
 	if fields.BatchSize != nil {
 		sources["batchSize"] = LoadSourceRequest
@@ -89,6 +97,30 @@ func (p *Proxy) ResolveRequestLoadSpec(model string, body []byte, backendID stri
 		Origin:  LoadOriginRequest,
 		NumCtx:  resolved,
 	}
+}
+
+// effectiveSlotPlanForAutoLoadR1101 — ручной план слотов из pinned/default
+// профиля для auto-load. Шаблон и pinned-копия на другом узле не участвуют;
+// как и остальные поля, pinned-профиль важнее default.
+func (p *Proxy) effectiveSlotPlanForAutoLoadR1101(modelName, backendID string) *types.SlotPlan {
+	if p == nil {
+		return nil
+	}
+	ignoreDefaults := false
+	if prof, ok := p.GetPinnedModelProfile(modelName); ok {
+		if !p.hasLoadedPinnedCopyElsewhereR901(modelName, backendID) {
+			ignoreDefaults = prof.IgnoreDefaults
+			if prof.SlotPlan != nil {
+				return prof.SlotPlan.Clone()
+			}
+		}
+	}
+	if !ignoreDefaults {
+		if dp, ok := p.GetDefaultModelProfile(); ok && dp.SlotPlan != nil {
+			return dp.SlotPlan.Clone()
+		}
+	}
+	return nil
 }
 
 // configuredGPULayersForPlanR1100 — явное число слоёв из запроса/профиля,
@@ -262,6 +294,9 @@ func applyReloadHintsToPayloadMissingR909(payload map[string]interface{}, hints 
 	if _, ok := payload["enableReasoning"]; !ok && hints.EnableReasoning != nil {
 		payload["enableReasoning"] = *hints.EnableReasoning
 	}
+	if hints.SlotPlan != nil {
+		applySlotPlanToLoadPayloadR1101(payload, hints.SlotPlan)
+	}
 	if _, ok := payload["flashAttn"]; !ok && hints.FlashAttn != nil {
 		payload["flashAttn"] = *hints.FlashAttn
 	}
@@ -345,5 +380,9 @@ func (p *Proxy) resolveAutoLoadPlanParamsR909(modelName, backendID string, spec 
 	// R1100: не подменяем parallel=1 для request-origin. R900-план обязан
 	// видеть то же число, что уедет в загрузку: pinned/default-профиль с
 	// parallel>1 (или R910-дефолт 1, если профиль молчит) должны совпадать.
+	// R1101: число слотов из плана важнее legacy parallel профиля.
+	if spec.Request.SlotPlan != nil {
+		parallel = spec.Request.SlotPlan.SlotCount()
+	}
 	return parallel, kvType
 }

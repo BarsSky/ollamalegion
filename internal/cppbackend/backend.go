@@ -147,6 +147,12 @@ type ModelInfo struct {
 	// потому что ContextSize в API — суммарное окно, и без этого поля «16384 +
 	// parallel=2» выглядело как 16384 на клиента, хотя реально это 8192.
 	ContextPerSeq int `json:"contextPerSeq,omitempty"`
+	// R1101: ручной план слотов разных окон. SlotClasses — живая занятость
+	// классов (заполняется в ListModels/GetModel); SlotPlan — статический план.
+	SlotPlan    *types.SlotPlan         `json:"slotPlan,omitempty"`
+	SlotClasses []types.SlotClassStatus `json:"slotClasses,omitempty"`
+	// KVUnified — R1101: фактически применённый unified KV для этого плана.
+	KVUnified bool `json:"kvUnified,omitempty"`
 	// === Loading state (Шаг «отображение загрузки в мониторе и вкладке бэкендов») ===
 	// Заполняются пока State == StateLoading, чтобы UI мог показывать
 	// «Загружается model-name 25s» и спиннер. После успеха/ошибки поля обнуляются.

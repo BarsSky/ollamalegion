@@ -124,6 +124,11 @@ type GenerationParams struct {
 	//       seq_ids per concurrent slot (slot = 0..n_parallel-1).
 	SeqId int
 
+	// SlotClass — R1101: явный выбор класса слота (из операторского заголовка).
+	// Это не часть C-моста: Go-воркер использует его при выдаче seq_id, а мост
+	// получает уже выбранный SeqId/NCtxOverride. Пусто = best-fit по окну.
+	SlotClass string `json:"-"`
+
 	// R784 (2026-11-27): БЮДЖЕТ РАЗМЫШЛЕНИЙ (см. c/bridge/reasoning_budget.h).
 	//
 	// ReasoningBudget — сколько токенов модель имеет права думать: -1 выключено,

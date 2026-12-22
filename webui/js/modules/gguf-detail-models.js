@@ -1075,6 +1075,23 @@
         const parallel = pick(m.parallel, m.maxSlots, rt.parallel);
         const maxSlots = pick(factOf(m, aliasFields('maxSlots')), factOf(rt, aliasFields('maxSlots')));
         const batched = pick(factOf(m, aliasFields('batchedParallel')), factOf(rt, aliasFields('batchedParallel')));
+        // R1101: ручной план слотов — фактическая occupancy классов из /api/models.
+        const slotClasses = pick(m.slot_classes, m.slotClasses, rt.slot_classes, rt.slotClasses);
+        if (Array.isArray(slotClasses) && slotClasses.length > 0) {
+            const slotsLabel = slotClasses.map(function (c) {
+                const active = Number(c.active || 0);
+                const waiting = Number(c.waiting || 0);
+                return String(c.name || '?') + ' ' + active + '/' + Number(c.count || 0) +
+                    '@' + Number(c.ctx || 0) + (waiting > 0 ? ' wait ' + waiting : '');
+            }).join('; ');
+            flags.push({
+                label: 'classes',
+                value: slotsLabel,
+                title: tx('gguf.slot_plan.title',
+                    'R1101: ручной план слотов разных окон. Формат: класс занято/всего@окно; wait — очередь.'),
+                tone: 'normal'
+            });
+        }
         const profileEntry = profileEntryFor(m.name || m.model || '', m.path);
         const profileParallel = (profileEntry && Number(profileEntry.parallel) > 0)
             ? Number(profileEntry.parallel) : null;

@@ -27,6 +27,7 @@ import (
 
 	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/internal/i18n"
+	"ollama-loadbalancer/internal/slotplan"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/redact"
 	"ollama-loadbalancer/pkg/types"
@@ -295,6 +296,13 @@ func (s *Server) upsertModelProfile(w http.ResponseWriter, r *http.Request, mode
 	// VRAM»; сброшенный kvCacheType завышал KV-cache и занижал feasible n_ctx.
 	existing, hasExisting := s.proxy.GetModelProfile(modelName)
 	incoming := mergeProfileUpdate(existing, upd, presence)
+	if err := normalizeModelProfileSlotPlanR1101(&incoming, presence); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "invalid profile",
+			"message": err.Error(),
+		})
+		return
+	}
 
 	// R212 (2026-10-21): НОВЫЙ ПРОФИЛЬ БЕЗ contextLength — БЕРЁМ ФАКТ ИЗ РАНТАЙМА.
 	//
@@ -623,6 +631,13 @@ func (s *Server) applyModelProfile(w http.ResponseWriter, r *http.Request, model
 	if hasBody {
 		merged = mergeProfileUpdate(currentProfile, bodyUpdate, presence)
 	}
+	if err := normalizeModelProfileSlotPlanR1101(&merged, presence); err != nil {
+		s.writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error":   "invalid profile",
+			"message": err.Error(),
+		})
+		return
+	}
 
 	if !hasCurrent && !hasBody {
 		s.writeJSON(w, http.StatusBadRequest, map[string]string{
@@ -948,6 +963,9 @@ func (s *Server) reloadModelOnCppWorker(backend types.Backend, modelName string,
 	if profile.Parallel > 0 {
 		body["parallel"] = profile.Parallel
 	}
+	if profile.SlotPlan != nil {
+		body["slotPlan"] = profile.SlotPlan.Clone()
+	}
 	if profile.KVCacheType != "" {
 		body["kvCacheType"] = profile.KVCacheType
 	}
@@ -1177,6 +1195,7 @@ func (s *Server) loadModelOnCppWorker(backend types.Backend, body map[string]int
 // fieldalignment-замечание govet (240 pointer bytes вместо 224) и роняло
 // CI-джобу lint. Здесь только три указателя — раскладка оптимальна.
 type profilePresence struct {
+	ContextLength     *int  `json:"contextLength"`
 	ContextLengthAuto *bool `json:"contextLengthAuto"`
 	ContextLengthMax  *int  `json:"contextLengthMax"`
 	// Disabled — указатель, чтобы можно было ЯВНО снять флаг disabled
@@ -1222,6 +1241,9 @@ type profilePresence struct {
 	// позволяет отличить отсутствие поля (сохранить как было) от явного null
 	// (сбросить рекомендации). Внутри объекта указатели различают 0 и «не задано».
 	RecommendedSampling json.RawMessage `json:"recommendedSampling"`
+	// SlotPlan — R1101: отсутствие = сохранить, null = снять план, объект =
+	// заменить план целиком.
+	SlotPlan json.RawMessage `json:"slotPlan"`
 }
 
 // mergeProfileUpdate — R67a: полный мерж обновления профиля.
@@ -1289,6 +1311,21 @@ func mergeProfileUpdate(existing, values types.LlamaCppModelProfile, presence pr
 	}
 	if presence.ContextPerSeq != nil {
 		out.ContextPerSeq = *presence.ContextPerSeq
+	}
+	// R1101: slot plan is an optional object. Absent = keep; JSON null = clear;
+	// an object replaces the plan as a whole. Derived legacy fields are filled
+	// later by ApplyToProfileR1101 after validation.
+	if raw := bytes.TrimSpace(presence.SlotPlan); len(raw) > 0 {
+		if bytes.Equal(raw, []byte("null")) {
+			out.SlotPlan = nil
+		} else {
+			var plan types.SlotPlan
+			if err := json.Unmarshal(raw, &plan); err != nil {
+				logger.Get().Warnw("model profile: slotPlan parse failed", "error", err)
+			} else {
+				out.SlotPlan = plan.Clone()
+			}
+		}
 	}
 	// R1092: sampling recommendations are an optional object. Absent = keep;
 	// JSON null = clear; an object replaces the recommendation as a whole (each
@@ -1457,17 +1494,51 @@ func mergeModelProfile(existing, update types.LlamaCppModelProfile) types.LlamaC
 			out.Advanced = update.Advanced.Clone()
 		}
 	}
+	if update.SlotPlan != nil {
+		out.SlotPlan = update.SlotPlan.Clone()
+	}
 	return out
+}
+
+// normalizeModelProfileSlotPlanR1101 — R1101: план слотов является источником
+// n_ctx/parallel/contextPerSeq. Пустые legacy-поля выводятся; явно переданные
+// несовпадающие значения отвергаются, а не подменяются молча.
+func normalizeModelProfileSlotPlanR1101(p *types.LlamaCppModelProfile, presence profilePresence) error {
+	if p == nil || p.SlotPlan == nil {
+		return nil
+	}
+	plan := p.SlotPlan
+	if err := slotplan.Validate(plan, slotplan.Limits{MaxSlots: slotplan.MaxEngineSlots}); err != nil {
+		return err
+	}
+	if presence.ContextLength != nil && *presence.ContextLength != 0 && *presence.ContextLength != plan.TotalCtx {
+		return fmt.Errorf("slotPlan: contextLength=%d conflicts with total_ctx=%d", *presence.ContextLength, plan.TotalCtx)
+	}
+	if presence.Parallel != nil && *presence.Parallel != 0 && *presence.Parallel != plan.SlotCount() {
+		return fmt.Errorf("slotPlan: parallel=%d conflicts with slot count=%d", *presence.Parallel, plan.SlotCount())
+	}
+	if presence.ContextPerSeq != nil && *presence.ContextPerSeq != 0 && *presence.ContextPerSeq != plan.MaxCtx() {
+		return fmt.Errorf("slotPlan: contextPerSeq=%d conflicts with max class ctx=%d", *presence.ContextPerSeq, plan.MaxCtx())
+	}
+	p.ContextLength = plan.TotalCtx
+	p.Parallel = plan.SlotCount()
+	p.ContextPerSeq = plan.MaxCtx()
+	return slotplan.ApplyToProfileR1101(p, slotplan.Limits{MaxSlots: slotplan.MaxEngineSlots})
 }
 
 // validateModelProfile — валидация профиля перед сохранением.
 // Делегирует balancer.ValidateProfile (single source of truth), но также
 // проверяет что contextLength задан (иначе профиль бесполезен для n_ctx).
 func validateModelProfile(p types.LlamaCppModelProfile) error {
-	if p.ContextLength <= 0 {
+	if p.SlotPlan != nil {
+		if err := slotplan.Validate(p.SlotPlan, slotplan.Limits{MaxSlots: slotplan.MaxEngineSlots}); err != nil {
+			return err
+		}
+	}
+	if p.ContextLength <= 0 && p.SlotPlan == nil {
 		return fmt.Errorf("contextLength is required and must be > 0")
 	}
-	if p.ContextLength < 256 || p.ContextLength > 262144 {
+	if p.ContextLength < 256 || (p.SlotPlan == nil && p.ContextLength > 262144) {
 		return fmt.Errorf("contextLength must be in [256, 262144], got %d", p.ContextLength)
 	}
 	if p.BatchSize != 0 && p.BatchSize < 1 {
@@ -1490,13 +1561,21 @@ func validateModelProfile(p types.LlamaCppModelProfile) error {
 	// Session 16 (2026-06-27): валидация Parallel и KVCacheType.
 	// Parallel ∈ [0, 8] — cppworker не поддерживает > 8 параллельных слотов.
 	// KVCacheType ∈ {"", "f16", "q8_0", "q4_0"} — только эти 4 значения валидны.
-	if p.Parallel < 0 || p.Parallel > 8 {
-		return fmt.Errorf("parallel must be in [0, 8], got %d", p.Parallel)
+	if p.SlotPlan == nil {
+		if p.Parallel < 0 || p.Parallel > 8 {
+			return fmt.Errorf("parallel must be in [0, 8], got %d", p.Parallel)
+		}
+	} else if p.Parallel != p.SlotPlan.SlotCount() {
+		return fmt.Errorf("parallel=%d conflicts with slot plan count=%d", p.Parallel, p.SlotPlan.SlotCount())
 	}
 	// R119 (2026-10-15): окно НА КЛИЕНТА. 0 = «не задано» (считать от
 	// contextLength), поэтому нижняя граница именно 0, а не 256.
-	if p.ContextPerSeq < 0 || p.ContextPerSeq > 262144 {
-		return fmt.Errorf("contextPerSeq must be in [0, 262144], got %d", p.ContextPerSeq)
+	if p.SlotPlan == nil {
+		if p.ContextPerSeq < 0 || p.ContextPerSeq > 262144 {
+			return fmt.Errorf("contextPerSeq must be in [0, 262144], got %d", p.ContextPerSeq)
+		}
+	} else if p.ContextPerSeq != p.SlotPlan.MaxCtx() {
+		return fmt.Errorf("contextPerSeq=%d conflicts with slot plan max ctx=%d", p.ContextPerSeq, p.SlotPlan.MaxCtx())
 	}
 	switch p.KVCacheType {
 	case "", "f16", "q8_0", "q4_0":

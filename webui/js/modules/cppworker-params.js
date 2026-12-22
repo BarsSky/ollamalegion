@@ -819,6 +819,11 @@
         if (flags.length > 0) meta.push('[' + flags.join(' · ') + ']');
         // Session 16 (2026-06-27): Parallel + KVCacheType (advanced fields).
         if (profile.parallel && profile.parallel > 0) meta.push('parallel=' + profile.parallel);
+        // R1101: видимый итог ручного плана слотов (полная occupancy — в API).
+        if (profile.slotPlan && Array.isArray(profile.slotPlan.classes)) {
+            const ps = slotPlanStats(profile.slotPlan);
+            if (ps.ok) meta.push('slots=' + ps.slots + ' (' + ps.sum + ')' + ' [' + profile.slotPlan.classes.map(c => c.name + '×' + c.count + '@' + c.ctx).join(', ') + ']');
+        }
         if (profile.kvCacheType && profile.kvCacheType !== '') meta.push('kv=' + profile.kvCacheType);
         if (profile.placementPolicy && profile.placementPolicy !== 'auto' && profile.placementPolicy !== '') {
             meta.push('placement=' + profile.placementPolicy);
@@ -973,10 +978,143 @@
             // snake_case из профиля: n_ubatch, load_mode, kv_unified, rope/yarn…).
             // null/undefined = не заданы; форма в этом случае показывает
             // «не задано» и не отправляет ключи.
-            advanced: (profile.advanced && typeof profile.advanced === 'object') ? profile.advanced : null
+            advanced: (profile.advanced && typeof profile.advanced === 'object') ? profile.advanced : null,
+            // R1101: ручной план слотов разных окон.
+            slotPlanEnabled: !!(profile.slotPlan && typeof profile.slotPlan === 'object'),
+            slotPlan: (profile.slotPlan && typeof profile.slotPlan === 'object')
+                ? JSON.parse(JSON.stringify(profile.slotPlan)) : null
             // R401 (2026-11-05): primary из профиля больше не читается — флаг
             // отключён на сервере и снимается при сохранении (см. readWizardState).
         };
+    }
+
+    // R1101: мини-редактор плана слотов. Сам план задаёт только оператор;
+    // клиентский запрос его не присылает. Поля контекста/parallel при
+    // сохранении выводятся из плана и отправляются согласованными, иначе
+    // сервер отвергнет конфликт (как и должно быть).
+    function slotPlanDefault(ctx) {
+        const c = Math.max(256, (parseInt(ctx, 10) || 16384));
+        return {
+            version: 1,
+            total_ctx: c,
+            reserve: 0,
+            policy: 'best_fit_no_spill',
+            classes: [{ name: 'chat', count: 1, ctx: c, priority: 0, allow_spill: false }]
+        };
+    }
+
+    function slotPlanStats(plan) {
+        if (!plan || typeof plan !== 'object') return { ok: false, error: 'план не задан' };
+        const total = parseInt(plan.total_ctx, 10) || 0;
+        const reserve = parseInt(plan.reserve, 10) || 0;
+        const classes = Array.isArray(plan.classes) ? plan.classes : [];
+        if (total <= 0 || total % 256 !== 0) return { ok: false, error: 'total_ctx должен быть положительным и кратным 256' };
+        if (reserve < 0 || reserve % 256 !== 0) return { ok: false, error: 'reserve должен быть >= 0 и кратным 256' };
+        if (!classes.length) return { ok: false, error: 'нужен хотя бы один класс' };
+        let sum = 0, slots = 0, maxCtx = 0;
+        const names = {};
+        for (let i = 0; i < classes.length; i++) {
+            const c = classes[i] || {};
+            const name = String(c.name || '').trim();
+            const count = parseInt(c.count, 10) || 0;
+            const ctx = parseInt(c.ctx, 10) || 0;
+            if (!name) return { ok: false, error: 'у класса пустое имя' };
+            if (names[name]) return { ok: false, error: 'класс повторяется: ' + name };
+            names[name] = true;
+            if (count <= 0) return { ok: false, error: 'класс ' + name + ': count <= 0' };
+            if (ctx <= 0 || ctx % 256 !== 0) return { ok: false, error: 'класс ' + name + ': ctx должен быть кратным 256' };
+            sum += count * ctx;
+            slots += count;
+            if (ctx > maxCtx) maxCtx = ctx;
+        }
+        if (slots > 256) return { ok: false, error: 'число слотов больше предела движка (256)' };
+        if (sum + reserve > total) return { ok: false, error: 'сумма слотов + reserve больше total_ctx' };
+        return { ok: true, total: total, reserve: reserve, slots: slots, maxCtx: maxCtx, sum: sum };
+    }
+
+    function renderSlotPlanRows(overlay, plan) {
+        const tbody = overlay.querySelector('#wizSlotPlanRows');
+        if (!tbody) return;
+        const classes = (plan && Array.isArray(plan.classes)) ? plan.classes : [];
+        tbody.innerHTML = classes.map((c, i) => `
+            <tr data-slot-row="${i}">
+                <td><input type="text" data-slot-field="name" value="${escapeHtml(String(c.name || ''))}" placeholder="agent"></td>
+                <td><input type="number" data-slot-field="count" min="1" step="1" value="${parseInt(c.count, 10) || 1}"></td>
+                <td><input type="number" data-slot-field="ctx" min="256" step="256" value="${parseInt(c.ctx, 10) || 16384}"></td>
+                <td><input type="number" data-slot-field="priority" step="1" value="${parseInt(c.priority, 10) || 0}"></td>
+                <td style="text-align:center;"><input type="checkbox" data-slot-field="allow_spill"${c.allow_spill ? ' checked' : ''}></td>
+                <td><button type="button" class="btn btn-secondary" data-slot-remove="${i}">×</button></td>
+            </tr>`).join('');
+    }
+
+    function readSlotPlanFromOverlay(overlay) {
+        const enabled = overlay.querySelector('#wizSlotPlanEnabled');
+        if (!enabled || !enabled.checked) return null;
+        const total = parseInt((overlay.querySelector('#wizSlotPlanTotal') || {}).value, 10) || 0;
+        const reserve = parseInt((overlay.querySelector('#wizSlotPlanReserve') || {}).value, 10) || 0;
+        const rows = Array.from(overlay.querySelectorAll('#wizSlotPlanRows tr'));
+        const classes = rows.map(tr => {
+            const get = (field) => tr.querySelector('[data-slot-field="' + field + '"]');
+            const spill = get('allow_spill');
+            return {
+                name: String((get('name') || {}).value || '').trim(),
+                count: parseInt((get('count') || {}).value, 10) || 0,
+                ctx: parseInt((get('ctx') || {}).value, 10) || 0,
+                priority: parseInt((get('priority') || {}).value, 10) || 0,
+                allow_spill: !!(spill && spill.checked)
+            };
+        });
+        return { version: 1, total_ctx: total, reserve: reserve, policy: 'best_fit_no_spill', classes: classes };
+    }
+
+    function updateSlotPlanSummary(overlay) {
+        const out = overlay.querySelector('#wizSlotPlanSummary');
+        if (!out) return;
+        const plan = readSlotPlanFromOverlay(overlay);
+        if (!plan) { out.textContent = ''; return; }
+        const st = slotPlanStats(plan);
+        if (!st.ok) { out.textContent = '⚠ ' + st.error; return; }
+        out.textContent = 'Слотов: ' + st.slots + ' · сумма окон: ' + st.sum + ' · total_ctx: ' + st.total + ' · запас: ' + (st.total - st.sum);
+    }
+
+    function setupSlotPlanUI(overlay, state) {
+        const enabled = overlay.querySelector('#wizSlotPlanEnabled');
+        const body = overlay.querySelector('#wizSlotPlanBody');
+        if (!enabled || !body) return;
+        const initial = state.slotPlan || slotPlanDefault(state.contextLength);
+        overlay.querySelector('#wizSlotPlanTotal').value = initial.total_ctx || state.contextLength || 16384;
+        overlay.querySelector('#wizSlotPlanReserve').value = initial.reserve || 0;
+        renderSlotPlanRows(overlay, initial);
+        const toggle = () => {
+            body.style.display = enabled.checked ? '' : 'none';
+            // При плане legacy-поля выводятся из него; не даём оператору
+            // редактировать их как независимые и получить конфликт на сервере.
+            ['wizCtxSlider', 'wizCtxMax', 'wizCtxAuto', 'wizParallel'].forEach(id => {
+                const el = overlay.querySelector('#' + id);
+                if (el) el.disabled = !!enabled.checked;
+            });
+            updateSlotPlanSummary(overlay);
+        };
+        enabled.addEventListener('change', toggle);
+        overlay.querySelector('#wizSlotPlanAdd').addEventListener('click', () => {
+            const current = readSlotPlanFromOverlay(overlay) || { classes: [] };
+            current.classes = Array.isArray(current.classes) ? current.classes : [];
+            current.classes.push({ name: 'class' + (current.classes.length + 1), count: 1, ctx: state.contextLength || 16384, priority: 0, allow_spill: false });
+            renderSlotPlanRows(overlay, current);
+            updateSlotPlanSummary(overlay);
+        });
+        body.addEventListener('click', (ev) => {
+            const btn = ev.target && ev.target.closest ? ev.target.closest('[data-slot-remove]') : null;
+            if (!btn) return;
+            const current = readSlotPlanFromOverlay(overlay);
+            if (!current || !Array.isArray(current.classes)) return;
+            current.classes.splice(parseInt(btn.getAttribute('data-slot-remove'), 10) || 0, 1);
+            renderSlotPlanRows(overlay, current);
+            updateSlotPlanSummary(overlay);
+        });
+        body.addEventListener('input', () => updateSlotPlanSummary(overlay));
+        body.addEventListener('change', () => updateSlotPlanSummary(overlay));
+        toggle();
     }
 
     function wizardStateToProfileBody(state) {
@@ -1025,6 +1163,23 @@
         // задать, и убрать — раньше снять её через UI было нельзя.
         if (state.advanced !== null && state.advanced !== undefined) {
             body.advanced = state.advanced;
+        }
+        // R1101: план слотов заменяет legacy-поля; явный null снимает план.
+        if (state.slotPlanEnabled && state.slotPlan) {
+            const plan = state.slotPlan;
+            const st = slotPlanStats(plan);
+            if (st.ok) {
+                body.slotPlan = JSON.parse(JSON.stringify(plan));
+                body.contextLength = st.total;
+                body.parallel = st.slots;
+                body.contextPerSeq = st.maxCtx;
+                body.contextLengthAuto = false;
+                body.contextLengthMax = 0;
+                body.advanced = body.advanced || {};
+                body.advanced.kv_unified = true;
+            }
+        } else {
+            body.slotPlan = null;
         }
         return body;
     }
@@ -1080,6 +1235,29 @@
                         <label>${escapeHtml(I18N.t('settings.profiles.ctx_max', 'Максимальный контекст, токенов (0 = до предела GGUF)'))}</label>
                         <input type="number" id="wizCtxMax" value="${state.contextLengthMax || 0}" min="0" max="${CTX_MAX}" step="1024" placeholder="0 = unlimited (до GGUF max)">
                         <div class="ctx-help" id="wizCtxMaxHint">${escapeHtml(ctxMaxHintText(state.contextLength, state.contextLengthMax))}</div>
+                    </div>
+                    <div class="wizard-field" id="wizSlotPlanField">
+                        <label style="display:flex;gap:6px;align-items:center;">
+                            <input type="checkbox" id="wizSlotPlanEnabled" ${state.slotPlanEnabled ? 'checked' : ''}>
+                            ${escapeHtml(I18N.t('settings.profiles.slot_plan', 'Ручной план слотов (разные окна)'))}
+                        </label>
+                        <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.slot_plan_help', 'Классы слотов с окнами и количеством. Малый запрос занимает минимально достаточный класс и не отнимает большой без разрешения spill. Применяется после reload; при плане contextLength/parallel выводятся из него.'))}</div>
+                        <div id="wizSlotPlanBody">
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;">
+                                <label style="font-size:var(--font-size-xs);">total_ctx
+                                    <input type="number" id="wizSlotPlanTotal" min="256" step="256" style="width:130px;">
+                                </label>
+                                <label style="font-size:var(--font-size-xs);">reserve
+                                    <input type="number" id="wizSlotPlanReserve" min="0" step="256" style="width:110px;">
+                                </label>
+                            </div>
+                            <table style="width:100%;font-size:var(--font-size-xs);">
+                                <thead><tr><th>Класс</th><th>Слотов</th><th>Окно</th><th>Приоритет</th><th>Spill</th><th></th></tr></thead>
+                                <tbody id="wizSlotPlanRows"></tbody>
+                            </table>
+                            <button type="button" class="btn btn-secondary" id="wizSlotPlanAdd" style="margin-top:4px;">+ класс</button>
+                            <div class="ctx-help" id="wizSlotPlanSummary" style="margin-top:4px;"></div>
+                        </div>
                     </div>
                     <div class="wizard-field">
                         <label>${escapeHtml(I18N.t('settings.profiles.batch_size', 'Batch Size (опционально)'))}</label>
@@ -1205,6 +1383,7 @@
             </div>
         `;
         document.body.appendChild(overlay);
+        setupSlotPlanUI(overlay, state);
         // Round 35c+ (2026-08-13): init gpu_layers live badge в wizard.
         // Без этого badge показывает "AUTO" (HTML default) даже если state.numGpuLayers = 0.
         if (typeof Utils !== 'undefined' && Utils.updateGpuLayersBadge) {
@@ -1318,6 +1497,10 @@
         // Слушатели ввода вешаем после восстановления, чтобы программная
         // синхронизация не считалась правкой оператора.
         restoreWizardDraft(overlay, draftKey);
+        const restoredSlotPlan = overlay.querySelector('#wizSlotPlanEnabled');
+        if (restoredSlotPlan && typeof restoredSlotPlan.dispatchEvent === 'function' && typeof Event === 'function') {
+            restoredSlotPlan.dispatchEvent(new Event('change'));
+        }
         updatePresets();
         if (typeof Utils !== 'undefined' && Utils.updateGpuLayersBadge) {
             Utils.updateGpuLayersBadge('wizNumGpuLayers', 'wizNumGpuLayersBadge');
@@ -1369,7 +1552,10 @@
             // «все поля пусты» → снять настройки (сервер поймёт {} именно так).
             advanced: (window.CppWorkerAdvanced && overlay.querySelector('#wizAdvancedLlama'))
                 ? window.CppWorkerAdvanced.read(overlay)
-                : null
+                : null,
+            // R1101: план слотов (null = выключен/снять).
+            slotPlanEnabled: !!(overlay.querySelector('#wizSlotPlanEnabled') && overlay.querySelector('#wizSlotPlanEnabled').checked),
+            slotPlan: readSlotPlanFromOverlay(overlay)
         };
     }
 
@@ -1378,7 +1564,17 @@
             showToast('error', I18N.t('settings.profiles.model_name_required', 'Имя модели обязательно'));
             return false;
         }
-        if (!state.contextLength || state.contextLength < CTX_MIN || state.contextLength > CTX_MAX) {
+        if (state.slotPlanEnabled) {
+            const st = slotPlanStats(state.slotPlan);
+            if (!st.ok) {
+                showToast('error', 'План слотов: ' + st.error);
+                return false;
+            }
+            // План — источник n_ctx/parallel/contextPerSeq; legacy-поля формы
+            // приводим к нему до отправки, иначе сервер отвергнет конфликт.
+            state.contextLength = st.total;
+            state.parallel = st.slots;
+        } else if (!state.contextLength || state.contextLength < CTX_MIN || state.contextLength > CTX_MAX) {
             showToast('error', I18N.t('settings.profiles.invalid_n_ctx', 'n_ctx должен быть в [256, 262144]'));
             return false;
         }
@@ -1391,7 +1587,8 @@
             return false;
         }
         // Session 16 (2026-06-27): Parallel [0..8] + KVCacheType валидация.
-        if (state.parallel < 0 || state.parallel > 8) {
+        // R1101: при плане число слотов задаёт план (в т.ч. >8), не поле формы.
+        if (!state.slotPlanEnabled && (state.parallel < 0 || state.parallel > 8)) {
             showToast('error', 'parallel должен быть в [0, 8]');
             return false;
         }

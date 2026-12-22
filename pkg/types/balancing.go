@@ -531,6 +531,12 @@ type LlamaCppModelProfile struct {
 	// ValidateProfile → LlamaAdvanced.Validate() при сохранении профиля и
 	// повторно при загрузке (в cppworker — internal/cppbackend).
 	Advanced *LlamaAdvanced `json:"advanced,omitempty"`
+
+	// SlotPlan — R1101: ручное распределение слотов модели по разным окнам.
+	// nil = обычный режим (parallel/contextLength как раньше). При заданном
+	// плане количество слотов, суммарное окно и contextPerSeq выводятся из него;
+	// несовпадающие explicit-поля отклоняются ValidateProfile/воркером.
+	SlotPlan *SlotPlan `json:"slotPlan,omitempty"`
 }
 
 // HasFixedGPULayers — R906: в профиле задано конкретное число GPU-слоёв

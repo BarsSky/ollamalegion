@@ -29,9 +29,18 @@ int bridge_window_fit_kind(int actual_tokens, int n_predict,
     if (actual_tokens <= 0) {
         return BRIDGE_WINDOW_FIT_OK;
     }
+    // R1101: n_ctx_override — per-request предел. В kv_unified=true
+    // llama_n_ctx_seq возвращает весь пул (total), поэтому без этой ветки
+    // логический слот малого класса не ограничивал бы запрос: он мог бы
+    // вырасти до total и отнять KV у соседних классов. При обычном режиме
+    // override <= per_seq тоже сужает ёмкость до запрошенного окна.
+    int limit = per_seq;
+    if (n_ctx_override > 0 && n_ctx_override < limit) {
+        limit = n_ctx_override;
+    }
     int predict = n_predict > 0 ? n_predict : 0;
     long long total = (long long)actual_tokens + (long long)predict + 1;
-    if (total > (long long)per_seq) {
+    if (total > (long long)limit) {
         return BRIDGE_WINDOW_FIT_TOO_LONG;
     }
     return BRIDGE_WINDOW_FIT_OK;

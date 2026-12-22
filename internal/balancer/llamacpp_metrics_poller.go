@@ -406,9 +406,13 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// R83-fix (2026-09-30): окно одного слота (n_ctx_seq у llama.cpp).
 			// Суммарный ContextSize выше слоты делят между собой, поэтому
 			// ограничивать клиентский запрос надо именно этим значением.
-			ContextPerSeq     int `json:"context_per_seq,contextPerSeq,omitempty"`
-			BatchSize         int `json:"batch_size,batchSize,omitempty"`
-			GGUFContextLength int `json:"gguf_context_length,ggufContextLength,omitempty"`
+			ContextPerSeq int `json:"context_per_seq,contextPerSeq,omitempty"`
+			// R1101: план классов/слотов и его живая occupancy.
+			SlotPlan          *types.SlotPlan         `json:"slot_plan,slotPlan,omitempty"`
+			SlotClasses       []types.SlotClassStatus `json:"slot_classes,slotClasses,omitempty"`
+			KVUnified         bool                    `json:"kv_unified,kvUnified,omitempty"`
+			BatchSize         int                     `json:"batch_size,batchSize,omitempty"`
+			GGUFContextLength int                     `json:"gguf_context_length,ggufContextLength,omitempty"`
 			// R346 (2026-10-30): фактический offload. R248 добавил его в ответ
 			// воркера (`gpu_layers_actual`), но поллер декодировал только
 			// `gpu_layers` — поля, которого в /api/models НЕТ. Из-за этого
@@ -579,6 +583,9 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// R83-fix: окно ОДНОГО слота — по нему ограничиваем запрос клиента,
 			// а не по суммарному ContextLength.
 			ContextPerSeq:     m.ContextPerSeq,
+			SlotPlan:          m.SlotPlan,
+			SlotClasses:       m.SlotClasses,
+			KVUnified:         m.KVUnified,
 			BatchSize:         m.BatchSize, // R213: было жёстко 0 — воркер это поле отдаёт
 			NumGPULayers:      gpuLayers,
 			Quantization:      quant,

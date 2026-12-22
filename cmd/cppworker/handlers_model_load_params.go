@@ -197,6 +197,7 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
 		Advanced:   req.Advanced,
+		SlotPlan:   req.SlotPlan,
 	}
 	if !applyRequestPlacementPolicyR906(w, req.PlacementPolicy, &opts) {
 		return
@@ -267,6 +268,9 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 					"name", modelName, "profile", prof)
 				writeError(w, http.StatusForbidden, "model "+modelName+" is disabled by profile")
 				return
+			}
+			if opts.SlotPlan == nil && prof.SlotPlan != nil {
+				opts.SlotPlan = prof.SlotPlan.Clone()
 			}
 			// R366 (2026-10-31): flash attention из профиля — отдельным правилом.
 			// Прежняя строка внутри помощника отдавала false → -1 (auto, то есть
@@ -380,6 +384,15 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 	// AutoTuneNCtx выше, то есть то значение, с которым модель реально пойдёт
 	// в llama.cpp. Если оно физически невыполнимо — 422 с числами и без старта
 	// загрузки (иначе получим OOM/обрыв стрима вместо внятной причины).
+	// R1101: план слотов — единственный источник n_ctx/n_seq_max/kv_unified.
+	if err := validateSlotPlanExplicitFieldsR1101(opts.SlotPlan, req.ContextSize, req.Parallel, req.ContextPerSeq); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := cppbackend.NormalizeSlotPlanLoadOptsR1101(&opts); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// R367: противоречие «flash attention выключен + квантованный KV» — отказ с причиной
 	// ДО загрузки, иначе llama.cpp отдаёт невнятное "failed to create context".
 	if !checkFlashAttnKVCacheR367(w, modelName, opts.FlashAttnType, opts.KVCacheType) {

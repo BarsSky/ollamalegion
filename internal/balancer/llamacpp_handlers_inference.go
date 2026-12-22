@@ -390,6 +390,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	upstreamReq.Header.Set("Content-Type", "application/json")
 	upstreamReq.Header.Set("Accept", "application/json, text/event-stream")
 	stampUpstreamRequestIDFromRequestR376(upstreamReq, r)
+	copySlotClassHeaderR1101(upstreamReq, r)
 
 	clientRealIP := lr.proxy.getClientRealIP(r)
 	if existingXFF := r.Header.Get("X-Forwarded-For"); existingXFF != "" {
@@ -429,6 +430,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 				retryReq.Header.Set("Content-Type", "application/json")
 				retryReq.Header.Set("Accept", "application/json, text/event-stream")
 				stampUpstreamRequestIDFromRequestR376(retryReq, r)
+				copySlotClassHeaderR1101(retryReq, r)
 				if existingXFF := r.Header.Get("X-Forwarded-For"); existingXFF != "" {
 					retryReq.Header.Set("X-Forwarded-For", existingXFF)
 				} else {
@@ -674,6 +676,7 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 	upstreamReq.Header.Set("Content-Type", "application/json")
 	upstreamReq.Header.Set("Accept", "application/json, text/event-stream")
 	stampUpstreamRequestIDFromRequestR376(upstreamReq, r)
+	copySlotClassHeaderR1101(upstreamReq, r)
 
 	clientRealIP := lr.proxy.getClientRealIP(r)
 	if existingXFF := r.Header.Get("X-Forwarded-For"); existingXFF != "" {
@@ -698,6 +701,7 @@ func (lr *LlamaCppRouter) handleOpenAICompletion(w http.ResponseWriter, r *http.
 				retryReq.Header.Set("Content-Type", "application/json")
 				retryReq.Header.Set("Accept", "application/json, text/event-stream")
 				stampUpstreamRequestIDFromRequestR376(retryReq, r)
+				copySlotClassHeaderR1101(retryReq, r)
 				if existingXFF := r.Header.Get("X-Forwarded-For"); existingXFF != "" {
 					retryReq.Header.Set("X-Forwarded-For", existingXFF)
 				} else {

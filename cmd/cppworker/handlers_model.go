@@ -199,6 +199,10 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		seed = profile.Seed
 	}
 	params := resolveLoadParamsR364(req, seed, defs)
+	if err := validateSlotPlanExplicitFieldsR1101(params.SlotPlan, req.ContextSize, req.Parallel, req.ContextPerSeq); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if params.KVCacheInvalid {
 		logger.Get().Warnw("handleLoadModel: ignoring invalid kvCacheType",
 			"name", modelName, "kvCacheType", params.KVCacheRaw,
@@ -229,6 +233,7 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
 		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
 		Advanced:   req.Advanced,
+		SlotPlan:   params.SlotPlan,
 	}
 	if opts.PlacementPolicy != "" || opts.GPULayersLocked {
 		logger.Get().Infow("R906.1: load placement policy",
@@ -264,6 +269,11 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		if total := cppbackend.PadContext(*req.ContextPerSeq) * slots; total > 0 {
 			opts.ContextSize = total
 		}
+	}
+	// R1101: план слотов — единственный источник n_ctx/n_seq_max/kv_unified.
+	if err := cppbackend.NormalizeSlotPlanLoadOptsR1101(&opts); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
 	}
 	// R83/v67 (2026-10-02): per-model reasoning на legacy /api/models/load.
 	// Балансер шлёт enableReasoning ВСЕГДА при загрузке по профилю модели
@@ -883,7 +893,14 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	estimatedMs := estimateLoadTimeMs(modelPath, current.ContextSize)
 
 	if req.ContextSize != nil {
-		if *req.ContextSize < 256 || *req.ContextSize > 262144 {
+		// R1101: total_ctx плана может быть больше 262144 (Qwen4 1M-класс).
+		// Семантику таких окон проверяет plan compile/checkNCtxBeforeLoad, а не
+		// старый предел одного равного слота.
+		limitCtx := 262144
+		if req.SlotPlan != nil || current.SlotPlan != nil {
+			limitCtx = 0
+		}
+		if *req.ContextSize < 256 || (limitCtx > 0 && *req.ContextSize > limitCtx) {
 			writeError(w, http.StatusBadRequest, "contextSize must be in [256, 262144], got "+fmt.Sprintf("%d", *req.ContextSize))
 			return
 		}
@@ -940,6 +957,8 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		// загрузке расширенные параметры (иначе reload «на другое окно» сбрасывал
 		// бы n_ubatch/load_mode/kv_unified на дефолты llama.cpp).
 		Advanced: advancedOrCurrent(req.Advanced, current),
+		// R1101: явный план запроса; иначе профиль (ниже), иначе текущий.
+		SlotPlan: slotPlanOrCurrentR1101(req.SlotPlan, nil),
 	}
 	// Round 7: forward MoE override-tensors (parallel arrays) from request
 	// body to LoadModelOpts so the bridge applies them to llama_model_params.
@@ -1030,6 +1049,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusForbidden, "model "+req.Name+" is disabled by profile")
 				return
 			}
+			if opts.SlotPlan == nil && prof.SlotPlan != nil {
+				opts.SlotPlan = prof.SlotPlan.Clone()
+			}
 			// R366 (2026-10-31): flash attention из профиля. Дефолт здесь —
 			// значение ТЕКУЩЕЙ загрузки (reload без параметров наследует её),
 			// профиль перебивает только унаследованное, явный запрос главнее.
@@ -1063,6 +1085,19 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// R1101: если ни запрос, ни профиль не задали план — перезагрузка сохраняет
+	// текущий ручной план, а не молча сбрасывает его в равные слоты.
+	if opts.SlotPlan == nil && current.SlotPlan != nil {
+		opts.SlotPlan = current.SlotPlan.Clone()
+	}
+	if err := validateSlotPlanExplicitFieldsR1101(opts.SlotPlan, req.ContextSize, req.Parallel, req.ContextPerSeq); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := cppbackend.NormalizeSlotPlanLoadOptsR1101(&opts); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// === Auto-offload: если GPULayers=-2 (AUTO) или auto_offload включён —
 	// рассчитываем оптимальное число GPU-слоёв для запрошенного n_ctx.
 	// Это решает проблему: большая модель (~18GB) на 20GB VRAM при
@@ -1348,6 +1383,8 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 			skipReason = fmt.Sprintf("useMmap: requested=%v current=%v", opts.UseMmap, current.UseMmap)
 		case opts.KVCacheType != current.KVCacheType:
 			skipReason = fmt.Sprintf("kvCacheType: requested=%q current=%q", opts.KVCacheType, current.KVCacheType)
+		case !slotPlanEqualR1101(opts.SlotPlan, current.SlotPlan):
+			skipReason = "slotPlan: requested plan differs from current"
 		}
 	}
 
@@ -1517,11 +1554,16 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		oldOpts := cppbackend.LoadModelOpts{
 			GPULayers:     current.GPULayers,
 			ContextSize:   current.ContextSize,
+			ContextPerSeq: current.ContextPerSeq,
 			BatchSize:     current.BatchSize,
 			FlashAttnType: current.FlashAttnType,
 			NUMA:          current.NUMA,
 			UseMmap:       current.UseMmap,
 			TensorSplit:   current.TensorSplit,
+			Parallel:      current.Parallel,
+			KVCacheType:   current.KVCacheType,
+			Advanced:      current.Advanced,
+			SlotPlan:      current.SlotPlan,
 		}
 		// Rollback тоже не должен зависеть от ушедшего HTTP-клиента.
 		if rollbackErr := backend.LoadModelWithOpts(reloadCtx, req.Name, modelPath, oldOpts); rollbackErr != nil {

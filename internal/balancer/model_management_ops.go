@@ -380,6 +380,31 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 	if req.Advanced == nil && prof.Advanced != nil && !prof.Advanced.IsZero() {
 		req.Advanced = prof.Advanced.Clone()
 	}
+	// R1101: план слотов из профиля. Явный req.SlotPlan (админская загрузка)
+	// сохраняется; клиентский запрос его не содержит. План — источник
+	// n_ctx/n_seq_max/kv_unified, поэтому legacy-поля приводим к нему, чтобы
+	// R900/гейт/воркер считали одно и то же.
+	if req.SlotPlan == nil && prof.SlotPlan != nil {
+		req.SlotPlan = prof.SlotPlan.Clone()
+	}
+	if req.SlotPlan != nil {
+		total := req.SlotPlan.TotalCtx
+		req.ContextSize = &total
+		req.ContextPerSeq = nil
+		slots := req.SlotPlan.SlotCount()
+		req.Parallel = &slots
+		if req.Advanced == nil {
+			req.Advanced = &types.LlamaAdvanced{}
+		} else {
+			req.Advanced = req.Advanced.Clone()
+		}
+		kv := true
+		req.Advanced.KVUnified = &kv
+		if slots > 1 && req.EnableBatchedParallel == nil {
+			v := true
+			req.EnableBatchedParallel = &v
+		}
+	}
 
 	// R255 (2026-10-28): ДВА поля профиля про одно и то же окно — согласовать
 	// ПЕРЕД отправкой воркеру.

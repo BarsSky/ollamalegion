@@ -173,6 +173,7 @@ func (b *Backend) GetModel(name string) (*ModelInfo, error) {
 	info := inst.info
 	info.ActiveQueries = b.getActiveQueries(inst)
 	info.LastUsedAt = b.getLastUsedAt(inst)
+	fillModelInfoSlotClassesR1101(inst, &info)
 	return &info, nil
 }
 
@@ -196,6 +197,7 @@ func (b *Backend) GetModelByPath(path string) (existingName string, info *ModelI
 			infoCopy := inst.info
 			infoCopy.ActiveQueries = b.getActiveQueries(inst)
 			infoCopy.LastUsedAt = b.getLastUsedAt(inst)
+			fillModelInfoSlotClassesR1101(inst, &infoCopy)
 			return name, &infoCopy, true
 		}
 	}
@@ -287,6 +289,7 @@ func (b *Backend) ListModels() []ModelInfo {
 	result := make([]ModelInfo, 0, len(b.models))
 	for _, inst := range b.models {
 		info := inst.info
+		fillModelInfoSlotClassesR1101(inst, &info)
 		// R83-fix (2026-09-30): счётчики берём из атомиков (lock-free).
 		// inst.info читается без inst.mu намеренно: этот снимок должен
 		// отвечать МГНОВЕННО даже во время генерации (его читают poller

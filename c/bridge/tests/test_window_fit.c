@@ -45,6 +45,13 @@ int main(void) {
     check(bridge_window_fit_kind(1000, 10, 131072, 65536, 131072) == BRIDGE_WINDOW_FIT_RELOAD,
           "override больше окна слота → RELOAD (даже если меньше суммарного)");
 
+    // R1101: kv_unified=true — n_ctx_seq равен всему пулу (393216), но
+    // логический слот 16k обязан оставаться пределом запроса.
+    check(bridge_window_fit_kind(20000, 512, 393216, 393216, 16384) == BRIDGE_WINDOW_FIT_TOO_LONG,
+          "R1101: override=16384 ограничивает unified-пул 393216");
+    check(bridge_window_fit_kind(8000, 512, 393216, 393216, 16384) == BRIDGE_WINDOW_FIT_OK,
+          "R1101: запрос 8513 в слоте 16k при unified-пуле 393216 разрешён");
+
     // 5) Неизвестное окно — не классифицируем.
     check(bridge_window_fit_kind(100000, 10, 0, 0, 0) == BRIDGE_WINDOW_FIT_OK,
           "окно неизвестно → OK (решение за вызывающим)");

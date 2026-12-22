@@ -394,6 +394,10 @@ func buildLlamaCppLoadBody(req ModelOpRequest, overrideTensors, overrideTensorBu
 	if req.Advanced != nil && !req.Advanced.IsZero() {
 		body["advanced"] = req.Advanced
 	}
+	// R1101: план слотов — воркер сам выставит kv_unified/n_ctx/n_seq_max.
+	if req.SlotPlan != nil {
+		body["slotPlan"] = req.SlotPlan.Clone()
+	}
 	if useLoadWithParams {
 		body["overrideTensors"] = overrideTensors
 		body["overrideTensorBufts"] = overrideTensorBufts

@@ -39,6 +39,24 @@ func collectInfoStatus() map[string]interface{} {
 		}
 	}
 	status := backend.Status()
+	// R1101: ручные планы слотов и живая occupancy — в /api/info, чтобы
+	// диагностика видела не только общий context_per_seq.
+	if loaded := backend.ListModels(); len(loaded) > 0 {
+		slotPlans := make(map[string]interface{})
+		for _, m := range loaded {
+			if m.SlotPlan == nil {
+				continue
+			}
+			slotPlans[m.Name] = map[string]interface{}{
+				"plan":       m.SlotPlan,
+				"classes":    m.SlotClasses,
+				"kv_unified": m.KVUnified,
+			}
+		}
+		if len(slotPlans) > 0 {
+			status["slot_plans"] = slotPlans
+		}
+	}
 	// R448 (2026-11-05): сведения о СБОРКЕ — в /api/info, а не только в шапке
 	// логов. Живой факт: после раскатки стенда отличить «правка не сработала» от
 	// «в контейнере старый образ» можно было лишь через `docker inspect`; у

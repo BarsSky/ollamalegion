@@ -212,6 +212,10 @@ type LlamaCppModel struct {
 	// пропускал num_ctx=32768 — cppworker принимал (32768 ≤ 32768), а фактически
 	// слот столько не вмещает.
 	ContextPerSeq int `json:"context_per_seq,omitempty"`
+	// R1101: ручной план слотов разных окон и живая занятость классов из /api/models.
+	SlotPlan    *SlotPlan         `json:"slotPlan,omitempty"`
+	SlotClasses []SlotClassStatus `json:"slotClasses,omitempty"`
+	KVUnified   bool              `json:"kvUnified,omitempty"`
 	// DeviceLayersExact — R162 (2026-10-17): ТОЧНАЯ раскладка слоёв по устройствам
 	// (cppworker перехватывает `load_tensors: layer N assigned to device X`).
 	//

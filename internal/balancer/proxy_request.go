@@ -605,7 +605,10 @@ retrySucceeded:
 		"model", modelFromCtx, "content_type", resp.Header.Get("Content-Type"),
 		"elapsed_ms", time.Since(startTime).Milliseconds())
 
-	atomic.AddInt64(&p.totalRequests, 1)
+	// R1108: p.totalRequests теперь инкрементируется в общем defer serveHTTP
+	// после любого успешного inference-пути (llama/non-stream тоже), а не
+	// только в generic proxyRequest. state.TotalRequests остаётся счётчиком
+	// конкретного BackendState.
 	atomic.AddInt64(&state.TotalRequests, 1)
 
 	// Копируем заголовки ответа бэкенда, исключаем:

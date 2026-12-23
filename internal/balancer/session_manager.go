@@ -19,6 +19,11 @@ type SessionManager struct {
 	// префилла 27B-модели пауза между чанками легально доходит до минут, и
 	// жёсткие 120 с удаляли живую сессию.
 	zombieThreshold time.Duration
+	// activeChecker — R1108: внешний источник «сессия ещё обслуживает
+	// in-flight запрос» (реестр stream+non-stream). Пока true, cleanup не
+	// удаляет запись по idle TTL; иначе длинный non-stream запрос терял
+	// сессию через 5 минут, хотя ответ ещё формировался.
+	activeChecker func(string) bool
 	// identity — R252: «кто это и какой разговор» по каждому id (см.
 	// SessionIdentity). Отдельная карта, а не поля types.Session: наружу
 	// (/api/v1/sessions) эти данные не отдаются, и публичный контракт не меняется.
@@ -72,6 +77,16 @@ func (sm *SessionManager) SetZombieThreshold(d time.Duration) {
 	}
 	sm.mu.Lock()
 	sm.zombieThreshold = d
+	sm.mu.Unlock()
+}
+
+// SetActiveChecker — R1108: установить внешний признак активного запроса.
+func (sm *SessionManager) SetActiveChecker(checker func(string) bool) {
+	if sm == nil {
+		return
+	}
+	sm.mu.Lock()
+	sm.activeChecker = checker
 	sm.mu.Unlock()
 }
 
@@ -256,6 +271,12 @@ func (sm *SessionManager) cleanup() {
 		// когда простой уже превысил половину idleTTL, то есть сессия всё равно
 		// не живая.
 		idle := now.Sub(session.LastRequestAt)
+		// R1108: non-stream запрос теперь тоже держит сессию. Проверка идёт
+		// до HasActiveStream: иначе после 5 минут сессия исчезала из монитора,
+		// хотя запрос всё ещё был в inflight-реестре.
+		if sm.activeChecker != nil && sm.activeChecker(id) {
+			continue
+		}
 		if session.HasActiveStream {
 			// Порог зомби-сессий использует тот же параметр что и в Proxy.cleanupZombieSessions.
 			// Для session_manager нет прямого доступа к p.config, используем поле zombieThreshold

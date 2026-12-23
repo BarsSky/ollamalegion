@@ -1391,7 +1391,7 @@
                         <div class="ctx-help" id="wizCtxMaxHint">${escapeHtml(ctxMaxHintText(state.contextLength, state.contextLengthMax))}</div>
                     </div>
                     <div class="wizard-field" id="wizSlotPlanField">
-                        <label>${escapeHtml(I18N.t('settings.profiles.slot_plan', 'Ручной план слотов (разные окна)'))}</label>
+                        <label>${escapeHtml(I18N.t('gguf.mp_slotplan_title', 'Ручной план слотов (разные окна)'))}</label>
                         <div class="ctx-help">${escapeHtml(I18N.t('settings.profiles.slot_plan_wizard_note', 'План слотов настраивается в карточке модели: «Модели» → «Параметры запуска этой модели» → «Ручной план слотов (разные окна)». Здесь он только сохраняется как часть профиля; при сохранении мастера существующий план не теряется.'))}</div>
                         <div class="ctx-help" id="wizSlotPlanSummary" style="margin-top:4px;">${escapeHtml(slotPlanWizardSummary(state.slotPlan))}</div>
                     </div>

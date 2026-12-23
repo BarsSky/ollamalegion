@@ -200,7 +200,18 @@ func (p *Proxy) getClientFingerprint(r *http.Request) string {
 // отправляют одинаковый X-Client-ID, что приводило к слипанию сессий.
 // Также учитываются X-Tab-ID, X-Request-ID, chat_id и тип Ollama-эндпоинта
 // для различения параллельных запросов от одного клиента (разные вкладки/чаты).
+// getSessionIDWithModel — R1108 обёртка: сохраняет определённый sessionID в
+// in-flight записи запроса. Non-stream сессия теперь тоже известна реестру и
+// не удаляется cleanup'ом, пока запрос выполняется.
 func (p *Proxy) getSessionIDWithModel(r *http.Request, clientName, model string) string {
+	id := p.getSessionIDWithModelRaw(r, clientName, model)
+	if id != "" && r != nil {
+		inflightSetSessionFromCtxR1108(r.Context(), id)
+	}
+	return id
+}
+
+func (p *Proxy) getSessionIDWithModelRaw(r *http.Request, clientName, model string) string {
 	realIP := p.getClientRealIP(r)
 
 	// Извлекаем тип endpoint для разделения сессий chat / generate / embed

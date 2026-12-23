@@ -349,7 +349,7 @@
     font-size: var(--font-size-sm);
 }
 .settings-mode-hidden { display: none !important; }
-/* R1104: метаданные поля — что меняет и когда применяется. */
+/* R1104: метаданные поля - что меняет и когда применяется. */
 .gguf-field-meta,
 .gguf-mp-impact {
     display: inline-block;

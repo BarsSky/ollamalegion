@@ -507,6 +507,9 @@ window.I18N_EN = {
   "sessions.requests": "Requests",
   "sessions.status": "Status",
   "sessions.no_sessions": "No active sessions",
+  "sessions.status_active": "Active",
+  "sessions.status_streaming": "Streaming",
+  "sessions.status_idle": "Idle",
 
   // Queue
   "queue.title": "Queue",
@@ -979,6 +982,10 @@ window.I18N_EN = {
 
   "monitor.panel.sessions": "👤 Sessions",
   "monitor.sessions.toggle": "Show or hide this client's sessions",
+  "monitor.sessions.chat": "Chat",
+  "monitor.sessions.activeRequest": "Active request",
+  "monitor.sessions.activeStream": "Active streaming",
+  "monitor.sessions.activeCount": "active: {count}",
   "monitor.sessions.owner": "owner",
   "monitor.sessions.ownerTitle": "This chat owns the loaded model copy",
   "monitor.sessions.ownerAssign": "assign",

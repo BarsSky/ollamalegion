@@ -18,6 +18,7 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		sessions := s.proxy.GetSessionSnapshotsR910()
+		activity := s.proxy.GetSessionActivityR1108()
 
 		type SessionInfo struct {
 			ID            string    `json:"id"`
@@ -38,6 +39,11 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 			ChatKey         string `json:"chatKey,omitempty"`
 			ChatSource      string `json:"chatSource,omitempty"`
 			HasActiveStream bool   `json:"hasActiveStream,omitempty"`
+			// R1108: активность non-stream запросов и фаза. hasActiveStream
+			// сохранён для совместимости и означает именно SSE.
+			ActiveRequests int    `json:"activeRequests,omitempty"`
+			ActiveStreams  int    `json:"activeStreams,omitempty"`
+			Phase          string `json:"phase,omitempty"`
 			// R910: владелец копии backend+model для этой сессии (Monitor
 			// показывает бейдж владельца); поля пусты, если владельца нет.
 			ModelOwnerChatID     string     `json:"modelOwnerChatId,omitempty"`
@@ -54,6 +60,11 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 			if backend != nil {
 				backendName = backend.Name
 			}
+			act := activity[session.ID]
+			lastRequestAt := session.LastRequestAt
+			if act.ActiveRequests > 0 && act.LastActivity.After(lastRequestAt) {
+				lastRequestAt = act.LastActivity
+			}
 			result = append(result, SessionInfo{
 				ID:                   session.ID,
 				ClientName:           session.ClientName,
@@ -62,14 +73,17 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 				BackendName:          backendName,
 				Model:                session.Model,
 				CreatedAt:            session.CreatedAt,
-				LastRequestAt:        session.LastRequestAt,
+				LastRequestAt:        lastRequestAt,
 				RequestCount:         session.RequestCount,
-				IdleSeconds:          int(time.Since(session.LastRequestAt).Seconds()),
+				IdleSeconds:          int(time.Since(lastRequestAt).Seconds()),
 				Protocol:             session.Protocol,
 				ChatID:               session.ChatID,
 				ChatKey:              session.ChatKey,
 				ChatSource:           session.ChatSource,
-				HasActiveStream:      session.HasActiveStream,
+				HasActiveStream:      session.HasActiveStream || act.ActiveStreams > 0,
+				ActiveRequests:       act.ActiveRequests,
+				ActiveStreams:        act.ActiveStreams,
+				Phase:                act.Phase,
 				ModelOwnerChatID:     session.ModelOwnerChatID,
 				ModelOwnerChatKey:    session.ModelOwnerChatKey,
 				ModelOwnerChatSource: session.ModelOwnerChatSource,

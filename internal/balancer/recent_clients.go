@@ -161,16 +161,55 @@ func (p *Proxy) cleanupZombieSessions() {
 
 // getRecentClients — получение списка активных клиентов для монитора
 func (p *Proxy) getRecentClients() []types.RecentClient {
-	p.recentClientsMu.RLock()
-	defer p.recentClientsMu.RUnlock()
-
 	now := time.Now()
 	cutoff := now.Add(-60 * time.Second)
-	result := make([]types.RecentClient, 0, len(p.recentClients))
 
-	for _, rc := range p.recentClients {
-		if rc.LastRequestAt.After(cutoff) {
-			result = append(result, *rc)
+	// R1108: активный non-stream запрос не обновляет LastRequestAt (у него нет
+	// SSE-чанков), поэтому фильтр по 60 секундам скрывал клиента до завершения
+	// upstream. Сначала копируем recentClients, затем накладываем in-flight
+	// агрегат: активные записи остаются видимыми независимо от возраста.
+	p.recentClientsMu.RLock()
+	copied := make(map[string]types.RecentClient, len(p.recentClients))
+	for key, rc := range p.recentClients {
+		if rc != nil {
+			copied[key] = *rc
+		}
+	}
+	p.recentClientsMu.RUnlock()
+
+	active := map[string]inflightClientActivity(nil)
+	if p.inflight != nil {
+		active = p.inflight.ClientActivity()
+	}
+	for key, a := range active {
+		rc, ok := copied[key]
+		if !ok {
+			rc = types.RecentClient{
+				ClientName:   a.ClientName,
+				ClientIP:     a.ClientIP,
+				UserAgent:    a.UserAgent,
+				Model:        a.Model,
+				RequestCount: 1,
+			}
+		}
+		rc.ActiveRequests = a.Requests
+		rc.ActiveStreams = a.Streams
+		if a.Streams > 0 {
+			rc.IsStreamActive = true
+		}
+		if a.LastActivity.After(rc.LastRequestAt) {
+			rc.LastRequestAt = a.LastActivity
+		}
+		if rc.Model == "" {
+			rc.Model = a.Model
+		}
+		copied[key] = rc
+	}
+
+	result := make([]types.RecentClient, 0, len(copied))
+	for _, rc := range copied {
+		if rc.LastRequestAt.After(cutoff) || rc.ActiveRequests > 0 {
+			result = append(result, rc)
 		}
 	}
 

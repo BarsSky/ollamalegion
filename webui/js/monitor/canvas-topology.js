@@ -299,11 +299,17 @@
       if (found.type === 'client') {
         var s = found.session;
         var idl = s.lastRequestAt ? MA.fmtDur(Date.now() - new Date(s.lastRequestAt).getTime()) : '-';
+        var activeReq = Number(s.activeRequests) || 0;
+        var activeStream = !!(s.hasActiveStream || Number(s.activeStreams) > 0);
+        var chatLabel = s.chatId || s.id || '-';
         html = '<div><strong>' + MA.esc(s.clientName || '?') + '</strong></div>'
           + '<div style="color:var(--text-secondary)">IP: <span style="color:' + MA.ipColor(s.clientIP) + ';font-weight:600">' + MA.esc(s.clientIP || '-') + '</span></div>'
+          + '<div style="color:var(--text-secondary)">' + MA.T('monitor.sessions.chat') + ': ' + MA.esc(chatLabel) + (s.chatSource ? ' (' + MA.esc(s.chatSource) + ')' : '') + '</div>'
           + '<div style="color:var(--text-secondary)">' + MA.T('monitor.table.model') + ': ' + MA.esc(s.model || '-') + (MA.isCloudModel(s.model) ? ' ☁️' : '') + '</div>'
           + '<div style="color:var(--text-secondary)">' + MA.T('monitor.table.backend') + ': ' + MA.esc(s.backendId || MA.T('common.waiting')) + '</div>'
-          + '<div style="color:var(--text-secondary)">' + MA.T('monitor.table.requests') + ': <strong>' + (s.requestCount || 0) + '</strong> | ' + MA.T('monitor.table.idle') + ': ' + idl + '</div>';
+          + '<div style="color:var(--text-secondary)">' + MA.T('monitor.table.requests') + ': <strong>' + (s.requestCount || 0) + '</strong> | ' + MA.T('monitor.table.idle') + ': ' + idl
+            + (activeReq > 0 ? ' | ' + MA.T('monitor.sessions.activeCount', { count: activeReq }) + (s.phase ? ' (' + MA.esc(s.phase) + ')' : '') : '')
+            + (activeStream ? ' | ' + MA.T('monitor.sessions.activeStream') : '') + '</div>';
 
       } else if (found.type === 'backend') {
         var b = found.backend;
@@ -584,10 +590,13 @@
       var tileTextW = Math.max(0, sessTileW - tilePad * 2);
       cx.save(); cx.beginPath(); cx.rect(12, y - 22, sessTileW, 44); cx.clip();
       cx.fillStyle = textLight; cx.font = 'bold 11px ' + MA.vF(); cx.textAlign = 'left';
-      var clientLine = (MA.getCI(s.clientName) + ' ' + MA.trunc(s.clientName, 8)).trim();
+      var activeReq = Number(s.activeRequests) || 0;
+      var activeMark = (s.hasActiveStream || Number(s.activeStreams) > 0) ? ' ●' : (activeReq > 0 ? ' ◐' : '');
+      var clientLine = (MA.getCI(s.clientName) + ' ' + MA.trunc(s.clientName, 8) + activeMark).trim();
       cx.fillText(MA.fitText(cx, clientLine, tileTextW), tileTextX, y - 6);
       cx.fillStyle = isCloud ? '#60a5fa' : textMuted; cx.font = '10px ' + MA.vF();
-      var modelLine = (isCloud ? '☁️ ' : '') + (s.model || '—') + ' • ' + (s.requestCount || 0) + ' req';
+      var chatShort = s.chatId ? '#' + MA.trunc(String(s.chatId), 10) : '';
+      var modelLine = (isCloud ? '☁️ ' : '') + (s.model || '—') + (chatShort ? ' ' + chatShort : '') + ' • ' + (s.requestCount || 0) + ' req';
       cx.fillText(MA.fitText(cx, modelLine, tileTextW), tileTextX, y + 8);
       cx.restore();
     }

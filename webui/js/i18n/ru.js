@@ -507,6 +507,9 @@ window.I18N_RU = {
   "sessions.requests": "Запросов",
   "sessions.status": "Статус",
   "sessions.no_sessions": "Нет активных сессий",
+  "sessions.status_active": "Активен",
+  "sessions.status_streaming": "Стриминг",
+  "sessions.status_idle": "Простой",
 
   // Queue
   "queue.title": "Очередь",
@@ -1180,6 +1183,10 @@ window.I18N_RU = {
   "monitor.panel.modelOps": "🔧 Операции с моделями",
   "monitor.panel.sessions": "👤 Сессии",
   "monitor.sessions.toggle": "Показать или скрыть сессии клиента",
+  "monitor.sessions.chat": "Чат",
+  "monitor.sessions.activeRequest": "Активный запрос",
+  "monitor.sessions.activeStream": "Активный streaming",
+  "monitor.sessions.activeCount": "активных: {count}",
   "monitor.sessions.owner": "владелец",
   "monitor.sessions.ownerTitle": "Этот чат владеет загруженной копией модели",
   "monitor.sessions.ownerAssign": "назначить",

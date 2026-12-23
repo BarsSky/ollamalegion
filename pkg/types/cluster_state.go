@@ -19,17 +19,20 @@ type ClusterState struct {
 	// `totalRequests=0` при `recentClients.requestCount=6`. TotalAttempts —
 	// все попытки инференс-запросов, включая отказы, чтобы число сходилось с
 	// recentClients и «активных запросов» в панели.
-	TotalAttempts        int64               `json:"totalAttempts"`
-	ActiveRequests       int                 `json:"activeRequests"`
-	QueuedRequests       int                 `json:"queuedRequests"`
-	RPS                  float64             `json:"rps"`
-	TotalGPUUsage        float64             `json:"totalGpuUsage"`
-	OperatingMode        string              `json:"operatingMode"`           // Текущий вариант работы балансера
-	BackendEngine        BackendEngine       `json:"backendEngine"`           // Текущий движок инференса
-	EffectiveBackendType BackendType         `json:"effectiveBackendType"`    // Доминирующий тип бэкенда (пусто = смешанный)
-	RecentClients        []RecentClient      `json:"recentClients,omitempty"` // Последние HTTP-клиенты (включая /api/tags)
-	BackendTypeCounts    map[BackendType]int `json:"backendTypeCounts"`       // Количество бэкендов по типам
-	Backends             []BackendMetrics    `json:"backends"`
+	TotalAttempts        int64          `json:"totalAttempts"`
+	ActiveRequests       int            `json:"activeRequests"`
+	QueuedRequests       int            `json:"queuedRequests"`
+	RPS                  float64        `json:"rps"`
+	TotalGPUUsage        float64        `json:"totalGpuUsage"`
+	OperatingMode        string         `json:"operatingMode"`           // Текущий вариант работы балансера
+	BackendEngine        BackendEngine  `json:"backendEngine"`           // Текущий движок инференса
+	EffectiveBackendType BackendType    `json:"effectiveBackendType"`    // Доминирующий тип бэкенда (пусто = смешанный)
+	RecentClients        []RecentClient `json:"recentClients,omitempty"` // Последние HTTP-клиенты (включая /api/tags)
+	// ActiveRequestList — R1108: единый снимок in-flight inference-запросов
+	// (stream и non-stream). Это источник для монитора/сессий и shutdown.
+	ActiveRequestList []InflightRequest   `json:"activeRequestList,omitempty"`
+	BackendTypeCounts map[BackendType]int `json:"backendTypeCounts"` // Количество бэкендов по типам
+	Backends          []BackendMetrics    `json:"backends"`
 
 	// Image — агрегат по image-пулу (R-Image Phase 8, 2026-10-03): счётчики
 	// запросов генерации и общая лента последних запросов.
@@ -78,11 +81,45 @@ type ImagePoolMetrics struct {
 
 // RecentClient — клиент, обратившийся к балансеру за последние N секунд
 type RecentClient struct {
-	ClientName     string    `json:"clientName"`
-	ClientIP       string    `json:"clientIP"`
-	UserAgent      string    `json:"userAgent"`
-	LastRequestAt  time.Time `json:"lastRequestAt"`
-	RequestCount   int       `json:"requestCount"`
-	IsStreamActive bool      `json:"isStreamActive"`  // Активен ли streaming-запрос сейчас
-	Model          string    `json:"model,omitempty"` // Текущая модель (если известна)
+	ClientName    string    `json:"clientName"`
+	ClientIP      string    `json:"clientIP"`
+	UserAgent     string    `json:"userAgent"`
+	LastRequestAt time.Time `json:"lastRequestAt"`
+	RequestCount  int       `json:"requestCount"`
+	// R1108: активность больше не сводится к SSE-флагу. ActiveRequests
+	// включает и non-stream запросы; ActiveStreams — только streaming.
+	IsStreamActive bool   `json:"isStreamActive"` // Активен ли streaming-запрос сейчас
+	ActiveRequests int    `json:"activeRequests,omitempty"`
+	ActiveStreams  int    `json:"activeStreams,omitempty"`
+	Model          string `json:"model,omitempty"` // Текущая модель (если известна)
+}
+
+// InflightRequest — R1108: один живой inference-запрос. Поля заполняются по
+// мере прохождения запроса (session/chat/phase), снимаются в defer на выходе.
+type InflightRequest struct {
+	RequestID    string    `json:"requestId"`
+	SessionID    string    `json:"sessionId,omitempty"`
+	ChatID       string    `json:"chatId,omitempty"`
+	ChatKey      string    `json:"chatKey,omitempty"`
+	ChatSource   string    `json:"chatSource,omitempty"`
+	ClientKey    string    `json:"clientKey,omitempty"`
+	ClientSource string    `json:"clientSource,omitempty"`
+	ClientName   string    `json:"clientName,omitempty"`
+	ClientIP     string    `json:"clientIP,omitempty"`
+	UserAgent    string    `json:"userAgent,omitempty"`
+	Model        string    `json:"model,omitempty"`
+	BackendID    string    `json:"backendId,omitempty"`
+	Stream       bool      `json:"stream"`
+	Phase        string    `json:"phase,omitempty"`
+	StartedAt    time.Time `json:"startedAt"`
+	LastActivity time.Time `json:"lastActivityAt"`
+}
+
+// SessionActivity — R1108: сводка in-flight запросов по sessionID для
+// /api/v1/sessions и монитора.
+type SessionActivity struct {
+	ActiveRequests int       `json:"activeRequests"`
+	ActiveStreams  int       `json:"activeStreams"`
+	Phase          string    `json:"phase,omitempty"`
+	LastActivity   time.Time `json:"lastActivityAt,omitempty"`
 }

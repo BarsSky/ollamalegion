@@ -123,6 +123,7 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 		eventBus:      NewEventBus(),
 		modelCatalog:  newModelCatalog(),
 		recentClients: make(map[string]*types.RecentClient),
+		inflight:      newInflightRegistry(),
 		trustedNets:   parseTrustedProxyCIDRs(config.LoadBalancer.TrustedProxies),
 		warmupSem:     make(chan struct{}, maxConcurrentWarmups(config)),
 		// R60.33 (2026-09-10): default async auto-load. Sync mode (legacy)
@@ -182,6 +183,9 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 	// расходились с AdvancedTiming).
 	if p.sessionMgr != nil {
 		p.sessionMgr.SetZombieThreshold(zombieThreshold)
+		// R1108: non-stream запрос не имеет HasActiveStream, но его сессия
+		// обязана жить, пока in-flight запись есть в реестре.
+		p.sessionMgr.SetActiveChecker(p.inflight.HasSession)
 	}
 
 	// Прокси-логгер использует тот же EventBus для WebSocket-трансляции

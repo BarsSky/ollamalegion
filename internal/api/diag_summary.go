@@ -38,6 +38,8 @@ var diagFlagWhitelistR476 = []string{
 	"LB_AGENT_WINDOW_BUDGET",
 	"LB_AGENT_OUTPUT_RESERVE_TOKENS",
 	"LB_PLACE_OVER_RELOAD",
+	// R1108: бюджет graceful shutdown (проверяется при разборе рестартов)
+	"LB_SHUTDOWN_DRAIN_SEC",
 	// очередь и выбор бэкенда
 	"LB_ADMISSION_WAIT_SEC",
 	"LB_ADMISSION_KEEPALIVE_SEC",

@@ -47,6 +47,16 @@ func (s *Server) pingHandler(w http.ResponseWriter, r *http.Request) {
 
 	if s.proxy != nil {
 		if ok, waited := s.proxy.ProbeLocksHealthy(pingLockProbeBudget); !ok {
+			// R1108: раньше отказ ping был полностью невидим в логе, поэтому
+			// Docker-статус unhealthy нельзя было объяснить по архиву. Пишем
+			// факт, бюджет и число in-flight запросов (без токенов/тел).
+			logger.Get().Warnw("health: ping lock probe failed",
+				"probe", "ping",
+				"reason", "lock_stuck",
+				"lock_wait_ms", int(waited/time.Millisecond),
+				"lock_budget_ms", int(pingLockProbeBudget/time.Millisecond),
+				"inflight_requests", s.proxy.InflightActiveCountR1108(),
+				"inflight_streams", s.proxy.InflightActiveStreamsR1108())
 			// Не «healthy»: лок не берётся, значит кластерное состояние отдать
 			// невозможно и все запросы, которым нужен p.mu, уже стоят.
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -74,6 +84,13 @@ func (s *Server) healthHandler(w http.ResponseWriter, r *http.Request) {
 
 	if s.proxy != nil {
 		if ok, waited := s.proxy.ProbeLocksHealthy(healthLockProbeBudget); !ok {
+			logger.Get().Warnw("health: deep lock probe failed",
+				"probe", "health",
+				"reason", "lock_stuck",
+				"lock_wait_ms", int(waited/time.Millisecond),
+				"lock_budget_ms", int(healthLockProbeBudget/time.Millisecond),
+				"inflight_requests", s.proxy.InflightActiveCountR1108(),
+				"inflight_streams", s.proxy.InflightActiveStreamsR1108())
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusServiceUnavailable)

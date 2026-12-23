@@ -80,6 +80,9 @@ func SetStageR477(ctx context.Context, stage string) {
 	t.stage = stage
 	t.at = time.Now()
 	t.mu.Unlock()
+	// R1108: та же стадия — фаза in-flight записи для монитора. Вызов
+	// no-op, если запрос не зарегистрирован (ранний этап/не inference).
+	inflightSetPhaseFromCtxR1108(ctx, stage)
 }
 
 // CurrentStageR477 — стадия и время её установки.

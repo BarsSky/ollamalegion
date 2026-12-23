@@ -258,11 +258,17 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 		p.eventBus.Stop()
 	}
 
-	// 4. Ожидаем завершения активных SSE-сессий с таймаутом
-	logger.Get().Infow("waiting for active streams to finish...")
+	// 4. Ожидаем завершения активных стримов и in-flight inference-запросов
+	// (R1108: non-stream ответы раньше не входили в activeStreams.Wait).
+	activeRequestsAtStart := p.InflightActiveCountR1108()
+	activeStreamsAtStart := p.InflightActiveStreamsR1108()
+	logger.Get().Infow("waiting for active streams to finish...",
+		"inflight_requests", activeRequestsAtStart,
+		"inflight_streams", activeStreamsAtStart)
 	streamsDone := make(chan struct{})
 	go func() {
 		p.activeStreams.Wait()
+		p.waitInflightEmptyR1108(ctx)
 		close(streamsDone)
 	}()
 
@@ -271,7 +277,8 @@ func (p *Proxy) Shutdown(ctx context.Context) error {
 		logger.Get().Infow("all active streams completed")
 	case <-ctx.Done():
 		logger.Get().Warnw("shutdown deadline exceeded, forcing exit",
-			"active_streams_remaining", "unknown")
+			"active_requests_remaining", p.InflightActiveCountR1108(),
+			"active_streams_remaining", p.InflightActiveStreamsR1108())
 		// Принудительно не обрываем — Go закроет соединения при выходе процесса
 	}
 

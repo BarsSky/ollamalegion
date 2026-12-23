@@ -106,6 +106,32 @@ The Anthropic route is translated into OpenAI internally (`internal/balancer/ant
 **Boundaries:** the balancer does not count model tokens; it makes the decision on window and
 memory, but actual generation and honest counters come from cppworker.
 
+### 3.1 In-flight visibility (R1108)
+
+R1108 removed three independent views of activity (`recentClients` with a 60 s TTL,
+`SessionManager.HasActiveStream` for SSE only, and agent metrics) and introduced one
+in-flight registry for live inference requests in `internal/balancer/inflight.go`:
+
+- an entry is created in `serveHTTP` for every inference request before backend
+  selection (stream and non-stream) and removed in `defer`; `SetStageR477` updates its
+  `phase`;
+- `sessionID`, chat identity, `clientKey` and the model are filled in as they become
+  known; while the entry exists, `SessionManager.cleanup` does not delete the session
+  by idle TTL;
+- `recentClients`, `/api/v1/sessions` (`activeRequests`/`activeStreams`/`phase`) and
+  `/api/v1/cluster` (`activeRequestList`) read the same snapshot;
+- `/api/v1/sessions` also returns chat identity, so the monitor shows several chats of
+  one client and shows a non-stream request as active rather than idle;
+- shutdown waits for all in-flight entries, not only SSE (`activeStreams.Wait`); the log
+  contains real `active_requests_remaining`/`active_streams_remaining`;
+- a failed lock probe in `/api/v1/ping` and `/api/v1/health` logs `lock_stuck`, the wait
+  duration and the number of in-flight requests.
+
+Diagnostic consequence: `activeRequests` and `totalRequests` must not diverge because of
+different code paths. `totalRequests` is incremented in the common `defer` after a
+successful inference response (except read-only/mgmt endpoints), not only in the generic
+proxy path.
+
 ---
 
 ## 4. Stage B — where the model is and in what state

@@ -162,6 +162,7 @@ func (p *Proxy) bindSessionChatR910(r *http.Request, clientName, model, sessionI
 	chat := p.attachChatIdentityR910(r, clientName, sessionID)
 	if chat.Key != "" {
 		setChatIdentityInContextR910(r.Context(), chat)
+		inflightSetChatFromCtxR1108(r.Context(), chat)
 		p.touchOwnerForChatModelR910(chat.Key, model)
 	}
 	return chat

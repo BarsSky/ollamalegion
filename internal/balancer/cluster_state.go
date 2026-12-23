@@ -423,6 +423,9 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 
 	// --- RecentClients для монитора ---
 	state.RecentClients = p.getRecentClients()
+	// R1108: тот же снимок in-flight, что читают сессии/монитор. Позволяет
+	// отличить «действительно идёт ответ» от «клиент только что опрашивал /api/tags».
+	state.ActiveRequestList = p.GetActiveRequestListR1108()
 
 	// --- R-Image Phase 8 (2026-10-03): агрегат запросов к image-пулу ---
 	// Monitor опрашивает именно /api/v1/cluster, поэтому панель «запросы к

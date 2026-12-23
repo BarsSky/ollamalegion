@@ -639,19 +639,29 @@
       }));
     }
     // Synthetic sessions для RecentClients без сессии (например, при /api/tags)
-    var existingNames = {};
-    ss.forEach(function(s) { existingNames[s.clientName || ''] = true; });
+    // R1108: ключ — clientIP+clientName, а не один clientName: разные IP с
+    // одинаковым UA не должны скрывать друг друга. Активность и фаза берутся
+    // из in-flight реестра, чтобы non-stream запрос не выглядел idle.
+    var existingClients = {};
+    ss.forEach(function(s) {
+      existingClients[(s.clientIP || '') + '|' + (s.clientName || '')] = true;
+    });
     recentClients.forEach(function(rc) {
-      if (!existingNames[rc.clientName]) {
-        existingNames[rc.clientName] = true;
+      var clientKey = (rc.clientIP || '') + '|' + (rc.clientName || '');
+      if (!existingClients[clientKey]) {
+        existingClients[clientKey] = true;
         ss.push({
           id: 'rc-' + rc.clientName + '-' + rc.clientIP,
           clientName: rc.clientName,
           clientIP: rc.clientIP,
-          model: '-',
+          model: rc.model || '-',
           backendId: null,
           requestCount: rc.requestCount || 1,
-          lastRequestAt: rc.lastRequestAt || new Date().toISOString()
+          lastRequestAt: rc.lastRequestAt || new Date().toISOString(),
+          hasActiveStream: !!rc.isStreamActive,
+          activeRequests: Number(rc.activeRequests) || 0,
+          activeStreams: Number(rc.activeStreams) || 0,
+          phase: ''
         });
       }
     });
@@ -1763,10 +1773,20 @@
     }
     var ipCol = MA.ipColor(s.clientIP);
     var ci = MA.getCI(s.clientName);
-    // Индикатор активного стриминга: зелёная точка для активного, серая для idle
+    // R1108: активность — не только SSE. Non-stream запрос тоже имеет
+    // activeRequests>0; зелёная точка = streaming, янтарная = обычный
+    // in-flight запрос, серая = idle.
+    var activeReq = Number(s.activeRequests) || 0;
+    var activeStreams = Number(s.activeStreams) || 0;
+    var streaming = !!s.hasActiveStream || activeStreams > 0;
+    var phaseSuffix = s.phase ? ' (' + s.phase + ')' : '';
     var streamIndicator = '';
-    if (s.hasActiveStream) {
-      streamIndicator = ' <span title="Active streaming" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-left:4px;box-shadow:0 0 6px #22c55e"></span>';
+    if (streaming) {
+      streamIndicator = ' <span title="' + MA.esc(T('monitor.sessions.activeStream') + phaseSuffix) +
+        '" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-left:4px;box-shadow:0 0 6px #22c55e"></span>';
+    } else if (activeReq > 0) {
+      streamIndicator = ' <span title="' + MA.esc(T('monitor.sessions.activeRequest') + ' ×' + activeReq + phaseSuffix) +
+        '" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-left:4px;box-shadow:0 0 6px #f59e0b"></span>';
     } else if (s.requestCount > 0) {
       streamIndicator = ' <span title="Idle (last: ' + MA.esc(idl) + ')" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#94a3b8;margin-left:4px"></span>';
     }
@@ -1833,6 +1853,9 @@
       var ipText = g.clientIP ? MA.esc(g.clientIP) : '-';
       var ipCol = MA.ipColor(g.clientIP);
       var icon = MA.getCI(g.clientName);
+      var activeChats = g.sessions.filter(function(s) {
+        return !!(s && (s.hasActiveStream || Number(s.activeRequests) > 0 || Number(s.activeStreams) > 0));
+      }).length;
       // Плашка клиента: одна строка на весь стол (colspan=7), внутри —
       // настоящая кнопка с aria-expanded, чтобы работала клавиатура и скринридер.
       html += '<tr class="session-group-row" data-session-group-row="' + MA.esc(g.key) + '">' +
@@ -1844,7 +1867,9 @@
             '<span class="session-group-icon" aria-hidden="true">' + icon + '</span>' +
             '<span class="session-group-name" style="color:' + ipCol + '">' + nameText + '</span>' +
             '<span class="session-group-ip" style="color:' + ipCol + '">' + ipText + '</span>' +
-            '<span class="session-group-count">' + MA.esc(T('monitor.table.sessionsCount')) + ': ' + g.sessions.length + '</span>' +
+            '<span class="session-group-count">' + MA.esc(T('monitor.table.sessionsCount')) + ': ' + g.sessions.length +
+              (activeChats > 0 ? ' · ' + MA.esc(T('monitor.sessions.activeCount', { count: activeChats })) : '') +
+            '</span>' +
           '</button>' +
         '</td>' +
       '</tr>';
@@ -1900,8 +1925,8 @@
       if (!s) return false;
       if (MA.isTechnicalClient(s.clientName, s.userAgent)) return false;
       var idleMs = s.lastRequestAt ? (Date.now() - new Date(s.lastRequestAt).getTime()) : 999999;
-      // Не скрываем сессии с активным streaming даже при idle > 5 минут
-      if (s.hasActiveStream) return true;
+      // Не скрываем сессии с активным streaming или non-stream запросом
+      if (s.hasActiveStream || Number(s.activeRequests) > 0 || Number(s.activeStreams) > 0) return true;
       if ((s.requestCount || 0) === 0 && idleMs > 300000) return false;
       return true;
     });

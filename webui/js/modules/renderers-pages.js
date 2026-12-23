@@ -400,14 +400,24 @@
 
     function sessionRowData(s) {
         const clientIcon = getClientIcon(s.clientName);
+        const activeReq = Number(s.activeRequests) || 0;
+        const activeStreams = Number(s.activeStreams) || 0;
+        const isStreaming = !!(s.hasActiveStream || activeStreams > 0);
+        const statusText = isStreaming
+            ? _t('sessions.status_streaming')
+            : (activeReq > 0 ? _t('sessions.status_active') : _t('sessions.status_idle'));
+        const statusClass = isStreaming ? 'success' : (activeReq > 0 ? 'warning' : 'info');
+        const phase = s.phase ? ' (' + s.phase + ')' : '';
+        const chatId = s.chatId || s.id || 'N/A';
         return `
-                <td><code>${escapeHtml(s.id?.substring(0, 16) || 'N/A')}...</code></td>
+                <td><code title="${escapeHtml(chatId)}">${escapeHtml(String(chatId).substring(0, 16))}...</code></td>
                 <td>${escapeHtml(s.backendId || '-')}</td>
                 <td>${escapeHtml(s.model || '-')}${protocolBadge(s.protocol)}</td>
                 <td>${s.requestCount || 0}</td>
                 <td>${Utils.formatDate(s.lastRequestAt)}</td>
                 <td>${escapeHtml(s.clientIP || '-')}</td>
-                <td>${clientIcon} ${escapeHtml(s.clientName || '-')}</td>`;
+                <td>${clientIcon} ${escapeHtml(s.clientName || '-')}</td>
+                <td>${badge(statusText + phase, statusClass)}</td>`;
     }
 
     function sessionsPage(sessions) {

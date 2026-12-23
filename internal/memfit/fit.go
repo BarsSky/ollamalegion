@@ -541,6 +541,7 @@ func evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	//
 	// R906: locked=true сохраняет и особые значения (0 = только CPU, -1 = все
 	// слои в VRAM). Для AUTO (-2 или <=0 без locked) остаётся прежний расчёт.
+	requestedGPUSplit := false
 	if req.GPULayersLocked || req.GPULayers > 0 {
 		g := req.GPULayers
 		// locked -1 означает «все слои в VRAM»; без locked отрицательное —
@@ -558,6 +559,7 @@ func evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 			}
 		}
 		if req.GPULayersLocked || req.GPULayers > 0 {
+			requestedGPUSplit = g > 0 || allUnits
 			if g < 0 {
 				g = 0
 			}
@@ -660,19 +662,26 @@ func evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	// Не влезает. Считаем, что именно предложить.
 	v.Stage = StageDoesNotFit
 	cpuPart := v.CPUWeights + v.CPUKV
+	ramShort := true
 	if b.RemoteRAMKnown && v.UsableRemoteRAM > 0 {
 		localNeed := v.LocalCPUWeights + v.LocalCPUKV
 		if p.WeightsMmap {
 			localNeed = v.LocalCPUKV
 		}
 		remoteNeed := v.RemoteCPUWeights + v.RemoteCPUKV
-		v.Reasons = append(v.Reasons, Reason{ReasonRAMShort,
-			fmt.Sprintf("CPU-части нужно %s (веса %s + KV %s): локально доступно %s, в RAM доноров %s, нужно локально %s / донорам %s",
-				cpuPart, v.CPUWeights, v.CPUKV, v.UsableRAM, v.UsableRemoteRAM, localNeed, remoteNeed)})
+		ramShort = localNeed > v.UsableRAM || remoteNeed > v.UsableRemoteRAM
+		if ramShort {
+			v.Reasons = append(v.Reasons, Reason{ReasonRAMShort,
+				fmt.Sprintf("CPU-части нужно %s (веса %s + KV %s): локально доступно %s, в RAM доноров %s, нужно локально %s / донорам %s",
+					cpuPart, v.CPUWeights, v.CPUKV, v.UsableRAM, v.UsableRemoteRAM, localNeed, remoteNeed)})
+		}
 	} else {
-		v.Reasons = append(v.Reasons, Reason{ReasonRAMShort,
-			fmt.Sprintf("CPU-части нужно %s (веса %s + KV %s), доступно %s — не хватает %s",
-				cpuPart, v.CPUWeights, v.CPUKV, v.UsableRAM, cpuPart.Sub(v.UsableRAM))})
+		ramShort = cpuPart > v.UsableRAM
+		if ramShort {
+			v.Reasons = append(v.Reasons, Reason{ReasonRAMShort,
+				fmt.Sprintf("CPU-части нужно %s (веса %s + KV %s), доступно %s — не хватает %s",
+					cpuPart, v.CPUWeights, v.CPUKV, v.UsableRAM, cpuPart.Sub(v.UsableRAM))})
+		}
 	}
 
 	if kvType != KVQ4 {
@@ -684,11 +693,19 @@ func evaluate(m ModelSpec, req Request, b Budget, p Policy) Verdict {
 	}
 
 	switch {
+	case ramShort && requestedGPUSplit:
+		v.Suggestion = fmt.Sprintf("Не хватает RAM для CPU-части и запрошенные GPU-слои не помещаются в VRAM (доступно %s). Уменьшите n_ctx или gpuLayers.", v.UsableVRAM)
+	case requestedGPUSplit:
+		// R1108: если запрос зафиксировал GPU-слои, именно это и есть
+		// ограничение; n_ctx/«вся память» здесь не при чём. Раньше подсказка
+		// «хватает лишь на n_ctx=3101194» вводила в заблуждение при отказе
+		// из-за gpu_layers=14.
+		v.Suggestion = fmt.Sprintf("Запрошенная раскладка GPU-слоёв не помещается в VRAM (доступно %s). Уменьшите gpuLayers или используйте AUTO (-2).", v.UsableVRAM)
 	case v.CeilingsKnown && v.MaxHardCtx > 0 && req.Ctx > v.MaxHardCtx:
 		v.Suggestion = fmt.Sprintf("Физический потолок n_ctx на этом железе — %d. Уменьшите n_ctx до %d или используйте kvCacheType=q4_0.",
 			v.MaxHardCtx, v.MaxHardCtx)
-	case v.CeilingsKnown && v.MaxHardCtx > 0:
-		v.Suggestion = fmt.Sprintf("Суммарной памяти (VRAM+RAM) хватает лишь на n_ctx=%d.", v.MaxHardCtx)
+	case ramShort:
+		v.Suggestion = fmt.Sprintf("Суммарной памяти (VRAM+RAM) не хватает для n_ctx=%d и запрошенной раскладки. Уменьшите n_ctx или gpuLayers.", req.Ctx)
 	default:
 		v.Suggestion = "Веса модели не помещаются ни в VRAM, ни в RAM — нужен меньший квант или больше памяти."
 	}

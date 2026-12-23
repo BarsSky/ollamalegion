@@ -777,6 +777,8 @@ func main() {
 		drainSec = 600
 	}
 	fmt.Printf("[Shutdown] drain budget: %ds (LB_SHUTDOWN_DRAIN_SEC)\n", drainSec)
+	logger.Get().Infow("shutdown drain budget", "drain_sec", drainSec,
+		"env", "LB_SHUTDOWN_DRAIN_SEC")
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), time.Duration(drainSec)*time.Second)
 	defer shutdownCancel()

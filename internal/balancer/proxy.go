@@ -450,6 +450,10 @@ type Proxy struct {
 	recentClients   map[string]*types.RecentClient
 	recentClientsMu sync.RWMutex
 
+	// R1108: единый реестр in-flight inference-запросов (stream + non-stream).
+	// Источник для активных сессий, recentClients, монитора и shutdown.
+	inflight *inflightRegistry
+
 	// R1049: rolling tool-workload counters for strict-assistant recommendation.
 	assistantTelemetryMu sync.Mutex
 	assistantTelemetry   map[string]*assistantTelemetryRecR1049
@@ -678,6 +682,31 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// Трекинг всех клиентов для монитора (использует уже распарсенные данные)
 	p.recordRecentClientParsed(r, parsed)
 
+	// R1108: единый in-flight учёт для всех inference-путей (stream и
+	// non-stream). Регистрируем до выбора бэкенда и снимаем в defer на выходе;
+	// session/chat/phase дописываются по мере разрешения.
+	if p.inflight != nil && model != "" && !isReadOnlyOrMgmtEndpoint(r.URL.Path) {
+		clientKey, clientSource := p.stableClientKeyR910(r)
+		chat, _ := chatIdentityFromContextR910(r.Context())
+		clientName := p.getClientName(r)
+		p.inflight.Begin(types.InflightRequest{
+			RequestID:    rid,
+			ChatID:       chat.ID,
+			ChatKey:      chat.Key,
+			ChatSource:   chat.Source,
+			ClientKey:    clientKey,
+			ClientSource: clientSource,
+			ClientName:   clientName,
+			ClientIP:     p.getClientRealIP(r),
+			UserAgent:    r.UserAgent(),
+			Model:        model,
+			Stream:       isStream,
+			Phase:        stageSelectR477,
+		})
+		r = withInflightRequestR1108(r, p.inflight, rid)
+		defer p.inflight.Finish(rid)
+	}
+
 	// R72 (P0) + R76 (P3): placement policy — решение о размещении модели.
 	//
 	// Решение видно в логах, в счётчиках GET /api/v1/placement и в заголовках
@@ -783,6 +812,13 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Defer-логирование результата запроса
 	defer func() {
+		// R1108: единый счётчик успешных inference-запросов для всех путей
+		// (generic, llama.cpp stream/non-stream, OpenAI). Раньше он жил только
+		// в generic proxyRequest, поэтому монитор показывал totalRequests=0 при
+		// тысячах успешных ответов llama.cpp.
+		if model != "" && !isReadOnlyOrMgmtEndpoint(path) && sr.statusCode > 0 && sr.statusCode < 400 {
+			atomic.AddInt64(&p.totalRequests, 1)
+		}
 		if p.proxyLogger == nil {
 			return
 		}

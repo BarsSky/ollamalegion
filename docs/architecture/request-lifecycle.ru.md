@@ -103,6 +103,29 @@
 **Границы:** балансер не считает токены модели; он принимает решение по окну и
 памяти, но фактическую генерацию и честные счётчики даёт cppworker.
 
+### 3.1 In-flight наблюдаемость (R1108)
+
+R1108 убрал три независимых представления об активности (`recentClients` с TTL 60 с,
+`SessionManager.HasActiveStream` только для SSE и метрики агента) и ввёл один реестр
+живых inference-запросов в `internal/balancer/inflight.go`:
+
+- запись создаётся в `serveHTTP` для каждого inference-запроса до выбора бэкенда
+  (stream и non-stream) и снимается в `defer`; `SetStageR477` обновляет её `phase`;
+- `sessionID`, chat identity, `clientKey` и модель дописываются по мере разрешения;
+  пока запись есть в реестре, `SessionManager.cleanup` не удаляет сессию по idle TTL;
+- `recentClients`, `/api/v1/sessions` (`activeRequests`/`activeStreams`/`phase`) и
+  `/api/v1/cluster` (`activeRequestList`) читают один и тот же снимок;
+- `/api/v1/sessions` дополнительно отдаёт chat identity, поэтому монитор показывает
+  несколько чатов одного клиента, а non-stream запрос — как активный, а не idle;
+- shutdown дожидается не только SSE (`activeStreams.Wait`), но и всех in-flight
+  записей; в лог пишутся реальные `active_requests_remaining`/`active_streams_remaining`;
+- `/api/v1/ping` и `/api/v1/health` при отказе probe лока логируют `lock_stuck`,
+  длительность ожидания и число in-flight запросов.
+
+Следствие для диагностики: `activeRequests` и `totalRequests` не должны расходиться
+из-за разных путей. `totalRequests` инкрементируется в общем `defer` после успешного
+inference-ответа (кроме read-only/mgmt endpoint), а не только в generic-прокси.
+
 ---
 
 ## 4. Стадия B — где модель и в каком состоянии

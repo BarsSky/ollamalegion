@@ -20,26 +20,36 @@ Windows-стенде и в репозитории без второго стен
 
 ### 0. CI-зелёный: структурные стражи (приоритет 0, блокирует CI)
 
-Первый CI-прогон после push (`2789718b`, run 51424394147) был красным. Часть
-инфраструктурных причин уже исправлена: Go 1.22 → 1.25.2, golangci-lint
-v1.61.0 → v1.64.8, `npm ci` для runtime-test, `UNIMATE_WORKER_TAG`/
-`UNIMATE_ENGINE_TAG` в `.env.example`, copylock в `envWithReloadReclaimR900`.
-Остаются локально исправимые пункты:
+Первый CI-прогон после push (`2789718b`, run 51424394147) был красным.
+Инфраструктурные причины исправлены в `5bac2b99`: Go 1.22 → 1.25.2,
+golangci-lint v1.61.0 → v1.64.8, `npm ci` для runtime-test,
+`UNIMATE_WORKER_TAG`/`UNIMATE_ENGINE_TAG` в `.env.example`, copylock в
+`envWithReloadReclaimR900`. Второй прогон (`5bac2b99`, CI
+51428542774, test 51428542560) дал зелёные lint, i18n, WebUI static/JS,
+C-bridge; ubuntu/test упали на структурных стражах и R340, self-hosted —
+на data race `LoadSources`. R340 и race исправлены в коде; структурные
+пункты остаются (они и есть следующий локальный этап):
 
-- [ ] `TestR506_NoRoundNamedProdFiles`: 18 боевых файлов с `_rNNN` в имени
-  (включая `internal/balancer/ownership_policy_r1109.go`). Переименовать по
-  теме, без изменения логики; проверить ссылки в docs/CHANGELOG.
+- [ ] `TestR506_NoRoundNamedProdFiles`: остались 17 боевых файлов с `_rNNN` в
+  имени (наш `ownership_policy_r1109.go` уже переименован в
+  `ownership_policy.go`). Остальные переименовать по теме, без изменения
+  логики; проверить ссылки в docs/CHANGELOG.
 - [ ] `TestR628_NoNewGiantFiles`: 14 файлов ≥1500 строк против базы 3:
   `handlers_cppworker_profiles.go`, `llamacpp_backend_helpers.go`, `proxy.go`,
   `handlers_model.go`, три `gguf-detail-*`, `gguf-reexport`,
   `gguf-renderer-detail-render`, `studio2d-page`, `unimate-viewer.bundle.js`.
   Не расширять baseline; резать на слои. Для vendored bundle отдельно решить,
   исключать ли `webui/js/vendor` из метрики читаемости (это не наш модуль).
+- [x] `TestR340_ClientAbortMidSSE`: `startStreamSession` теперь использует
+  точный `X-Session-ID` уже созданной сессии, а не пересчитывает его с
+  model/endpoint второй раз; race-прогон зелёный.
+- [x] Data race `applyClientAutoloadBuiltinDefaultsR910` vs
+  `decorateModelRequestDiagR910`: `executeLlamaCppLoadOnce` копирует
+  `LoadSources` в локальный `ModelOpRequest`; race-прогон зелёный.
 - [ ] Проверить после этих правок `go test -tags llama_stub -short ./tests/...`
   и полный `go test ./...`; отдельно разобрать тайминговые падения
-  `TestHF_BundleReturns202AndRegistersModel`,
-  `TestR493_ExactTokenizeNoTokenizerSource`, `TestR340_ClientAbortMidSSE`,
-  если они повторятся в CI.
+  `TestHF_BundleReturns202AndRegistersModel` и
+  `TestR493_ExactTokenizeNoTokenizerSource`, если они повторятся в CI.
 - [ ] После зелёного CI зафиксировать SHA/URL прогонов в плане и CHANGELOG.
 
 ### 1. R1101 — оставшиеся локальные пункты (приоритет 1)

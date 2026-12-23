@@ -14,7 +14,7 @@ function check(name, fn) {
 }
 
 check('R1109: ownership mode/shared plan поддержан в коде', () => {
-    const policy = read('internal/balancer/ownership_policy_r1109.go');
+    const policy = read('internal/balancer/ownership_policy.go');
     assert.ok(policy.indexOf('modelOwnershipModeSharedR1109') >= 0, 'нет shared-режима');
     assert.ok(policy.indexOf('modelOwnershipModeExclusiveR1109') >= 0, 'нет exclusive-режима');
     assert.ok(policy.indexOf('ownershipChatPrivilegesActiveR910') >= 0, 'нет проверки active lease');

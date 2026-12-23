@@ -2,7 +2,8 @@
 
 - **Причина красного CI после push `2789718b`:** ubuntu/lint использовали Go 1.22, а `pkg/observability` уже использует `http.Request.Pattern` (Go 1.23+); WebUI JS job не ставил `preact`/`@tanstack/preact-query`; self-hosted job проверял `.env.example` без объявленных `UNIMATE_WORKER_TAG`/`UNIMATE_ENGINE_TAG`; `go vet` видел copylock `EnvironmentProfile` в `envWithReloadReclaimR900`.
 - **Исправлено:** `GO_VERSION` в `ci.yml`/`test.yml` = 1.25.2; `go.mod` = 1.23; golangci-lint v1.64.8; `npm ci --ignore-scripts` в WebUI JS job; явные UNIMATE-теги в `.env.example`; helper `envWithReloadReclaimR900` принимает `*EnvironmentProfile` и не копирует мьютекс; документация/setup-runner требуют Go 1.23+.
-- **Остаётся:** структурные стражи R506/R628 (18 файлов с `_rNNN`, 14 файлов ≥1500 строк) и проверка lint на новом коде — вынесено в локальный план `docs/plans/2026-12-23-local-remainder.ru.md`.
+- **Дополнительно после второго прогона:** `startStreamSession` использует точный `X-Session-ID` уже созданной сессии (иначе `HasActiveStream` ставился на несуществующую сессию); `executeLlamaCppLoadOnce` копирует `LoadSources`, устраняя data race с диагностикой; `ownership_policy_r1109.go` переименован в `ownership_policy.go`.
+- **Остаётся:** структурные стражи R506/R628 (17 файлов с `_rNNN`, 14 файлов ≥1500 строк) и возможные тайминговые тесты — вынесено в локальный план `docs/plans/2026-12-23-local-remainder.ru.md`. Второй прогон `5bac2b99`: lint, i18n, WebUI static/JS и C-bridge зелёные; `CI`/`test` ещё красные из-за структуры.
 
 ## [Unreleased — R1110: cold-load owner только после подтверждённой загрузки, 2026-12-23]
 

@@ -18,6 +18,16 @@ import (
 )
 
 func (mm *ModelManager) executeLlamaCppLoadOnce(host string, port int, backendID string, req ModelOpRequest) *ModelOpResult {
+	// R1110-fix: LoadSources может одновременно читать диагностика запроса
+	// (spec.Request.LoadSources) и писать применение builtin-дефолтов. Копируем
+	// карту в локальный req, чтобы мутация не шла по общему spec.
+	if req.LoadSources != nil {
+		cloned := make(map[string]string, len(req.LoadSources))
+		for k, v := range req.LoadSources {
+			cloned[k] = v
+		}
+		req.LoadSources = cloned
+	}
 	// Round 27 follow-up (v0.5.14 follow-up #2): если у модели стоит профиль
 	// с disabled=true (например, gemma-4 с upstream GGML_ASSERT на любом n_ctx >= 8192)
 	// — отказываем в авто-загрузке с понятной ошибкой. Без этого клиент (Cline/OpenWebUI)

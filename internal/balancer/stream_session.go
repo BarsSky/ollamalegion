@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -90,7 +91,16 @@ func startStreamSession(p *Proxy, r *http.Request, model string) *streamSession 
 	}
 
 	if p.config.Balancing.SessionStickiness && p.sessionMgr != nil {
-		s.id = p.getSessionIDWithModel(r, p.getClientName(r), model)
+		// Handlers вроде OpenAI уже положили точный sessionID в X-Session-ID
+		// (R1064 — для loop-guard воркера). Повторный getSessionIDWithModel
+		// добавил бы к нему model/endpoint второй раз и пометил бы стрим на
+		// несуществующей сессии; монитор терял HasActiveStream. Если сессия с
+		// таким id уже есть — используем её; иначе считаем как раньше.
+		if hdrID := strings.TrimSpace(r.Header.Get("X-Session-ID")); hdrID != "" && p.sessionMgr.Get(hdrID) != nil {
+			s.id = hdrID
+		} else {
+			s.id = p.getSessionIDWithModel(r, p.getClientName(r), model)
+		}
 		if s.id != "" {
 			p.sessionMgr.SetStreamActive(s.id, true)
 		}

@@ -24,11 +24,29 @@ func (p *Proxy) ownerWindowMutationBlockedR910(ctx context.Context, backendID, m
 	if p == nil || backendID == "" || modelName == "" {
 		return modelOwnershipR910{}, ChatIdentityR910{}, false
 	}
+	chat, _ := chatIdentityFromContextR910(ctx)
+	// R1109: shared-копия не принадлежит ни одному чату. Менять её окно
+	// может только оператор через профиль; клиентские preflight/reload
+	// обязаны быть остановлены, а не переходить на «владельца-инициатора».
+	if p.loadedCopyIsSharedR1109(backendID, modelName) {
+		return modelOwnershipR910{
+			BackendID:       backendID,
+			Model:           modelName,
+			Mode:            modelOwnershipModeSharedR1109,
+			ConfigAuthority: modelConfigAuthorityOperatorR1109,
+		}, chat, true
+	}
 	owner, owned := p.ModelOwnershipR910(backendID, modelName)
 	if !owned {
-		return modelOwnershipR910{}, ChatIdentityR910{}, false
+		return modelOwnershipR910{}, chat, false
 	}
-	chat, _ := chatIdentityFromContextR910(ctx)
+	if ownershipModeOfR910(owner) == modelOwnershipModeSharedR1109 {
+		return owner, chat, true
+	}
+	// R1109: истёкший lease не даёт chat-владельцу права менять окно.
+	if !ownershipLeaseActiveR910(owner) {
+		return owner, chat, false
+	}
 	if owner.ChatKey == chat.Key {
 		return owner, chat, false
 	}
@@ -57,10 +75,52 @@ func (p *Proxy) interceptNonOwnerWindowReloadR910(
 		return false, nil
 	}
 	owner, owned := p.ModelOwnershipR910(args.backendID, modelName)
+	chat, _ := chatIdentityFromContextR910(args.r.Context())
+	// R1109: shared-копия (смешанный slotPlan) не имеет chat-владельца.
+	// Клиентский preflight не может менять окно общей копии — это делает
+	// только оператор через профиль. Сначала проверяем, нужен ли вообще reload.
+	if p.loadedCopyIsSharedR1109(args.backendID, modelName) || (owned && ownershipModeOfR910(owner) == modelOwnershipModeSharedR1109) {
+		sharedOwner := owner
+		if !owned {
+			sharedOwner = modelOwnershipR910{
+				BackendID:       args.backendID,
+				Model:           modelName,
+				Mode:            modelOwnershipModeSharedR1109,
+				ConfigAuthority: modelConfigAuthorityOperatorR1109,
+			}
+		}
+		decision := DecidePreflight(meta, state, cfg)
+		if decision.Decision != PreflightReload {
+			return false, nil
+		}
+		target := decision.TargetNCtx
+		if target <= 0 {
+			target = state.effectivePerSeqNCtx()
+		}
+		loaded := state.effectivePerSeqNCtx()
+		p.writeOwnerWindowGateR910(args.w, http.StatusServiceUnavailable,
+			"shared_slot_plan_operator_only",
+			modelName, args.backendID, sharedOwner, chat, target, loaded,
+			map[string]interface{}{
+				"error":            "shared model copy: window changes are operator-only",
+				"new_copy_started": false,
+				"hint":             "change the slot plan/profile through the operator UI; client requests cannot reload a shared copy",
+				"blocking":         []blockingParamR910{windowBlockingParamR910(target, loaded, target)},
+			}, 30)
+		setModelRequestDiagOwnerR910(args.r.Context(), sharedOwner)
+		setModelRequestDiagDecisionR910(args.r.Context(), "shared_slot_plan_operator_only")
+		return true, &PreflightResult{Decision: PreflightAsyncReload, TargetNCtx: target}
+	}
 	if !owned {
 		return false, nil
 	}
-	chat, _ := chatIdentityFromContextR910(args.r.Context())
+	if ownershipModeOfR910(owner) == modelOwnershipModeSharedR1109 {
+		return false, nil
+	}
+	if !ownershipLeaseActiveR910(owner) {
+		// Истёкший lease — chat-владельца больше нет; не блокируем по R910.
+		return false, nil
+	}
 	if owner.ChatKey == chat.Key {
 		// Владелец копии: штатный preflight/reload разрешён.
 		return false, nil
@@ -152,9 +212,15 @@ func (p *Proxy) interceptNonOwnerWindowReloadR910(
 // errMsg/statusCode вызывающему. Формат совпадает с owner_window_locked
 // основного preflight-пути (blocking[] с num_ctx/preferred).
 func ownerWindowLockedJSONR910(modelName, backendID string, owner modelOwnershipR910, chat ChatIdentityR910, requested, loaded int) string {
+	errorText := "context window of the owned model cannot be changed by another chat"
+	reason := "owner_window_locked"
+	if ownershipModeOfR910(owner) == modelOwnershipModeSharedR1109 {
+		errorText = "shared model copy: window changes are operator-only"
+		reason = "shared_slot_plan_operator_only"
+	}
 	body := map[string]interface{}{
-		"error":            "context window of the owned model cannot be changed by another chat",
-		"reason":           "owner_window_locked",
+		"error":            errorText,
+		"reason":           reason,
 		"model":            modelName,
 		"backend_id":       backendID,
 		"owner":            map[string]interface{}{"chat_id": owner.ChatID, "chat_key": owner.ChatKey},

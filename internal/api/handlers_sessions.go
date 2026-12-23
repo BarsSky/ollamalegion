@@ -51,6 +51,13 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 			ModelOwnerChatSource string     `json:"modelOwnerChatSource,omitempty"`
 			ModelOwnerLeaseUntil *time.Time `json:"modelOwnerLeaseUntil,omitempty"`
 			IsModelOwner         bool       `json:"isModelOwner,omitempty"`
+			// R1109: явные роли копии. В shared-режиме Chat* — инициатор
+			// загрузки, а не эксклюзивный владелец; конфигурацией владеет оператор.
+			OwnershipMode           string `json:"ownershipMode,omitempty"`
+			ConfigAuthority         string `json:"configAuthority,omitempty"`
+			LoadInitiatorChatID     string `json:"loadInitiatorChatId,omitempty"`
+			LoadInitiatorChatKey    string `json:"loadInitiatorChatKey,omitempty"`
+			LoadInitiatorChatSource string `json:"loadInitiatorChatSource,omitempty"`
 		}
 
 		result := make([]SessionInfo, 0, len(sessions))
@@ -66,29 +73,34 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 				lastRequestAt = act.LastActivity
 			}
 			result = append(result, SessionInfo{
-				ID:                   session.ID,
-				ClientName:           session.ClientName,
-				ClientIP:             session.ClientIP,
-				BackendID:            session.BackendID,
-				BackendName:          backendName,
-				Model:                session.Model,
-				CreatedAt:            session.CreatedAt,
-				LastRequestAt:        lastRequestAt,
-				RequestCount:         session.RequestCount,
-				IdleSeconds:          int(time.Since(lastRequestAt).Seconds()),
-				Protocol:             session.Protocol,
-				ChatID:               session.ChatID,
-				ChatKey:              session.ChatKey,
-				ChatSource:           session.ChatSource,
-				HasActiveStream:      session.HasActiveStream || act.ActiveStreams > 0,
-				ActiveRequests:       act.ActiveRequests,
-				ActiveStreams:        act.ActiveStreams,
-				Phase:                act.Phase,
-				ModelOwnerChatID:     session.ModelOwnerChatID,
-				ModelOwnerChatKey:    session.ModelOwnerChatKey,
-				ModelOwnerChatSource: session.ModelOwnerChatSource,
-				ModelOwnerLeaseUntil: session.ModelOwnerLeaseUntil,
-				IsModelOwner:         session.IsModelOwner,
+				ID:                      session.ID,
+				ClientName:              session.ClientName,
+				ClientIP:                session.ClientIP,
+				BackendID:               session.BackendID,
+				BackendName:             backendName,
+				Model:                   session.Model,
+				CreatedAt:               session.CreatedAt,
+				LastRequestAt:           lastRequestAt,
+				RequestCount:            session.RequestCount,
+				IdleSeconds:             int(time.Since(lastRequestAt).Seconds()),
+				Protocol:                session.Protocol,
+				ChatID:                  session.ChatID,
+				ChatKey:                 session.ChatKey,
+				ChatSource:              session.ChatSource,
+				HasActiveStream:         session.HasActiveStream || act.ActiveStreams > 0,
+				ActiveRequests:          act.ActiveRequests,
+				ActiveStreams:           act.ActiveStreams,
+				Phase:                   act.Phase,
+				ModelOwnerChatID:        session.ModelOwnerChatID,
+				ModelOwnerChatKey:       session.ModelOwnerChatKey,
+				ModelOwnerChatSource:    session.ModelOwnerChatSource,
+				ModelOwnerLeaseUntil:    session.ModelOwnerLeaseUntil,
+				IsModelOwner:            session.IsModelOwner,
+				OwnershipMode:           session.OwnershipMode,
+				ConfigAuthority:         session.ConfigAuthority,
+				LoadInitiatorChatID:     session.LoadInitiatorChatID,
+				LoadInitiatorChatKey:    session.LoadInitiatorChatKey,
+				LoadInitiatorChatSource: session.LoadInitiatorChatSource,
 			})
 		}
 		// R909: GetAll() отдаёт сессии в порядке map. Таблица WebUI — keyed-

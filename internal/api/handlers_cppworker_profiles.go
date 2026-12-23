@@ -1093,6 +1093,13 @@ func (s *Server) reloadModelOnCppWorker(backend types.Backend, modelName string,
 		return "", fmt.Errorf("cppworker reload returned %d: %s", resp.StatusCode, msg)
 	}
 
+	// R1109: 2xx reload — операторская смена конфигурации. Старый chat-owner
+	// не должен переживать ручной apply/reload и оставаться «владельцем» в
+	// мониторе/API. Для shared-копии владелец и так отсутствует.
+	if s.proxy != nil {
+		s.proxy.ReleaseModelOwnershipR910(backend.ID, modelName)
+	}
+
 	// R66d: cppworker отвечает {"status":"reloaded"} либо
 	// {"status":"already_loaded"} (пропуск по эвристике «параметры уже
 	// достаточны»). Возвращаем статус вызывающему, чтобы UI не показывал

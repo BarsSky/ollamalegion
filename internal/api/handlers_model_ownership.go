@@ -111,6 +111,15 @@ func (s *Server) handleModelOwnership(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		// R1109: shared-копией управляет оператор через профиль; чат не
+		// назначается её владельцем. Пусть API скажет это явно, а не 500.
+		if s.proxy.EffectiveOwnershipModeR1109(backendID, modelName) == "shared" {
+			s.writeJSON(w, http.StatusConflict, map[string]string{
+				"error":   "shared_copy_operator_only",
+				"message": "model copy uses a shared slot plan; change the profile as operator instead of assigning a chat owner",
+			})
+			return
+		}
 		chat, ok := activeOwnershipChatR910(
 			s.proxy.GetSessionSnapshotsR910(), backendID, modelName, chatKey)
 		if !ok {

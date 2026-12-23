@@ -132,6 +132,28 @@ different code paths. `totalRequests` is incremented in the common `defer` after
 successful inference response (except read-only/mgmt endpoints), not only in the generic
 proxy path.
 
+### 3.2 Copy ownership modes (R1109)
+
+- Ownership is not always one chat. The mode follows the load plan:
+  `exclusive` — one slot/class without a mixed `slotPlan`; `shared` — a mixed
+  `slotPlan` with several slots/classes. Legacy `parallel>1` without a plan stays
+  exclusive for R910 compatibility.
+- In `exclusive`, the chat owner gets R910 rights only while its lease is live:
+  shape, owner-window, owner-reasoning, and reclaim protection.
+- In `shared`, `Chat*` is only `loadInitiator` (observability), not an owner.
+  `configAuthority=operator`: window/shape/reasoning/reload are controlled by the
+  pinned/default profile, not by a client chat. A client preflight cannot reload
+  a shared copy, and `assign owner` is rejected for it.
+- A manual `apply/reload` or manual load operation clears the old chat owner:
+  an operator configuration must not inherit ownership from a previous request.
+- Monitor/API expose `ownershipMode`, `configAuthority`, `loadInitiatorChat*`;
+  a shared copy is shown as “shared copy”, not as one chat's owner badge.
+
+For request-origin auto-load, R900 no longer pins partial-plan GPU layers when
+neither the operator nor the request specified a positive layer count and no
+RPC/donor is involved: the worker gets AUTO and chooses the actual fit via live
+memfit. With RPC/donors, the R900 layer plan is still preserved.
+
 ---
 
 ## 4. Stage B — where the model is and in what state

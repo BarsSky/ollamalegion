@@ -244,3 +244,29 @@ func planLoadWithMarginR900(sizeBytes int64, nLayers int, freeVRAMMB, freeRAMMB 
 	plan.Reason = "часть слоёв в RAM (mmap); явный partial-план"
 	return plan, true
 }
+
+// partialGPULayersForLoadR1109 — какие GPU-слои реально передать воркеру для
+// partial/multi-node плана. R900 считает их по снимку capacity; этот снимок
+// может разойтись с фактической свободной VRAM воркера в момент загрузки.
+//
+// advisoryAllowed=true (локальный случай без RPC/доноров): если оператор или
+// запрос не зафиксировали положительное число слоёв, план остаётся
+// диагностическим, воркер получает AUTO и сам выбирает точную раскладку.
+// Если задействованы RPC/доноры, оставляем прежний R900-план слоёв: там
+// раскладка VRAM/локальной/донорской RAM уже является частью решения.
+func partialGPULayersForLoadR1109(plan loadPlanR900, configured bool, configuredLayers int, advisoryAllowed bool) (gl int, use bool, advisory bool) {
+	if plan.Mode != loadPlanPartialCPU && plan.Mode != loadPlanMultiNode {
+		return 0, false, false
+	}
+	if configured && configuredLayers > 0 {
+		gl = plan.GPULayers
+		if configuredLayers < gl {
+			gl = configuredLayers
+		}
+		return gl, true, false
+	}
+	if advisoryAllowed {
+		return 0, false, true
+	}
+	return plan.GPULayers, true, false
+}

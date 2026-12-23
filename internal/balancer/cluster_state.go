@@ -650,8 +650,26 @@ func (p *Proxy) GetSessionSnapshotsR910() []types.Session {
 		if s.BackendID == "" || s.Model == "" {
 			continue
 		}
+		mode := p.EffectiveOwnershipModeR1109(s.BackendID, s.Model)
 		owner, ok := p.ModelOwnershipR910(s.BackendID, s.Model)
+		if ok && ownershipModeOfR910(owner) == modelOwnershipModeSharedR1109 {
+			mode = modelOwnershipModeSharedR1109
+		}
+		s.OwnershipMode = mode
+		s.ConfigAuthority = p.EffectiveConfigAuthorityR1109(s.BackendID, s.Model)
+		if ok && owner.ConfigAuthority != "" && mode != modelOwnershipModeSharedR1109 &&
+			ownershipLeaseActiveR910(owner) {
+			s.ConfigAuthority = owner.ConfigAuthority
+		}
 		if !ok {
+			continue
+		}
+		// R1109: Chat* в записи — это loadInitiator. В shared-режиме он
+		// показывается отдельно и никогда не даёт chat-прав на общую копию.
+		s.LoadInitiatorChatID = owner.ChatID
+		s.LoadInitiatorChatKey = owner.ChatKey
+		s.LoadInitiatorChatSource = owner.ChatSource
+		if mode == modelOwnershipModeSharedR1109 || !ownershipLeaseActiveR910(owner) {
 			continue
 		}
 		s.ModelOwnerChatID = owner.ChatID

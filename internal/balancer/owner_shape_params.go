@@ -249,7 +249,7 @@ func (p *Proxy) applyOwnerShapeParamsR910(
 		return false
 	}
 	owner, owned := p.ModelOwnershipR910(backendID, modelName)
-	if !owned || owner.ChatKey != chat.Key {
+	if !owned || !ownershipChatPrivilegesActiveR910(owner, chat.Key) {
 		return false
 	}
 	cur, err := p.currentOwnerShapeR910(backendID, modelName)

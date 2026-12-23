@@ -1794,20 +1794,34 @@
     var sidLabel = (sid != null && sid !== '')
       ? MA.esc(String(sid).slice(0, 16)) + '…'
       : '-';
-    // R910: владелец загруженной копии модели. Бейдж только на строке чата,
-    // чей ChatKey совпал с ownership; остальные чаты на той же копии его не
-    // получают. Это помогает оператору понять, кто управляет параметрами.
+    // R1109: роли копии теперь явные. В shared-режиме (slotPlan/parallel>1)
+    // у общей копии нет chat-владельца: показываем «общая копия» и инициатора
+    // загрузки, но не даём кнопок назначения владельца. В exclusive-режиме
+    // не-owner строка показывает фактического владельца, а не пустое поле.
+    var ownershipMode = s.ownershipMode || 'exclusive';
+    var loadInitiator = s.loadInitiatorChatId || s.loadInitiatorChatKey || '';
     var ownerBadge = '';
-    if (s.isModelOwner) {
+    if (ownershipMode === 'shared') {
+      var sharedTitle = T('monitor.sessions.sharedCopy');
+      if (loadInitiator) {
+        sharedTitle += '; ' + T('monitor.sessions.loadInitiator', { chat: loadInitiator });
+      }
+      sharedTitle += '; ' + T('monitor.sessions.configOperator');
+      ownerBadge = ' <span class="badge badge-info session-role-badge" title="' +
+        MA.esc(sharedTitle) + '">' + MA.esc(T('monitor.sessions.sharedCopy')) + '</span>';
+    } else if (s.isModelOwner) {
       ownerBadge = ' <span class="badge badge-green session-owner-badge" title="' +
         MA.esc(T('monitor.sessions.ownerTitle')) + '">' +
         MA.esc(T('monitor.sessions.owner')) + '</span>';
+    } else if (s.modelOwnerChatId) {
+      ownerBadge = ' <span class="badge badge-info session-role-badge" title="' +
+        MA.esc(T('monitor.sessions.ownerOther', { chat: s.modelOwnerChatId })) + '">' +
+        MA.esc(T('monitor.sessions.ownerOther', { chat: String(s.modelOwnerChatId).slice(0, 12) })) + '</span>';
     }
-    // R910: ручное управление владельцем из Monitor. Назначать/освобождать
-    // можно только чат локальной копии с известным backend+model+ChatKey;
-    // облачные модели и строки без chatKey кнопок не получают.
+    // R910/R1109: ручное управление владельцем из Monitor. Назначать/освобождать
+    // можно только exclusive-чат; shared-копия управляется профилем оператора.
     var ownerActions = '';
-    if (s.chatKey && s.backendId && s.model && !MA.isCloudModel(s.model)) {
+    if (ownershipMode !== 'shared' && s.chatKey && s.backendId && s.model && !MA.isCloudModel(s.model)) {
       var ownerAttrs = ' data-owner-backend="' + MA.esc(s.backendId) + '"' +
         ' data-owner-model="' + MA.esc(s.model) + '"' +
         ' data-owner-chat-key="' + MA.esc(s.chatKey) + '"' +

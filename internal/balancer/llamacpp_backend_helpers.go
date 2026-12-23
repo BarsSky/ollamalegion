@@ -750,9 +750,9 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 	// claim стоял до ExecuteOperation: проигравший дедупликацию чат или
 	// запрос с отвергнутым R900-планом перезаписывал владельца чужой копии,
 	// а после провала загрузки оставалась призрачная запись.
-	claimLoadOwner := func() {
+	claimLoadOwner := func(plan *types.SlotPlan) {
 		if chatIdent.Key != "" {
-			lr.proxy.claimModelOwnershipR910(backendID, modelName, chatIdent)
+			lr.proxy.claimModelOwnershipForLoadR1109(backendID, modelName, chatIdent, plan)
 		}
 	}
 
@@ -1195,11 +1195,29 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 							configuredLayers, configured = lr.proxy.configuredGPULayersForPlanR1100(modelName, backendID, spec, rpcReady)
 						}
 						if plan.Mode == loadPlanPartialCPU || plan.Mode == loadPlanMultiNode {
-							gl := plan.GPULayers
-							if configured && configuredLayers > 0 && configuredLayers < gl {
-								gl = configuredLayers
+							advisoryAllowed := !rpcReady &&
+								len(cap.RPCServersActive) == 0 &&
+								cap.RAMRemoteFreeMB <= 0 &&
+								cap.VRAMRemoteFreeMB <= 0
+							if gl, use, advisory := partialGPULayersForLoadR1109(
+								plan, configured, configuredLayers, advisoryAllowed); use {
+								gpuLayers = &gl
+							} else if advisory {
+								// R1109: R900 — грубый план по снимку capacity. Если
+								// он выбрал partial/multi-node слои, но запрос/профиль
+								// их не зафиксировали, передаём выбор воркеру (AUTO).
+								// Живой дефект: план зафиксировал 14 слоёв, а воркер
+								// видел 1.31 GiB свободной VRAM вместо 3.39 GiB из
+								// снимка → отказ requested_gpu_layers_do_not_fit,
+								// хотя тот же запрос успешно грузился на 7 слоях.
+								// План остаётся для reject/логов, но не фиксирует
+								// GPU-слои как операторское решение.
+								ridLog(lr_recentCtx()).Infow("R1109: R900 GPU plan is advisory for local request-origin load; worker AUTO will choose the fit",
+									"backend", backendID, "model", modelName,
+									"plan_mode", plan.Mode, "plan_gpu_layers", plan.GPULayers,
+									"plan_n_layers", plan.NLayers,
+									"reason", "plan-generated GPU layers are not operator-locked")
 							}
-							gpuLayers = &gl
 						} else if plan.Mode == loadPlanFullGPU && configured && configuredLayers > 0 {
 							gl := configuredLayers
 							if plan.NLayers > 0 && gl > plan.NLayers {
@@ -1401,7 +1419,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				loadDone <- fmt.Errorf("%s", result.Error)
 			} else {
 				lr.loadBackoff.recordSuccess(backendID, modelName)
-				claimLoadOwner()
+				claimLoadOwner(opReq.SlotPlan)
 				ridLog(lr_recentCtx()).Infow("ensureModelLoadedOnBackend: async load complete",
 					"backend", backendID, "model", modelName)
 				loadDone <- nil
@@ -1494,7 +1512,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 			strings.Contains(errStr, "not implemented") || strings.Contains(errStr, "501") {
 			ridLog(lr_recentCtx()).Warnw("ensureModelLoadedOnBackend: explicit load not supported by upstream, falling back to lazy-load",
 				"backend", backendID, "model", modelName, "error", result.Error)
-			claimLoadOwner()
+			claimLoadOwner(opReq.SlotPlan)
 			return true, nil
 		}
 
@@ -1550,7 +1568,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				"backend", backendID, "model", modelName)
 			// Round 26 v0.5.14: успешный load сбрасывает circuit breaker
 			lr.loadBackoff.recordSuccess(backendID, modelName)
-			claimLoadOwner()
+			claimLoadOwner(opReq.SlotPlan)
 			return true, nil
 		}
 		models := lr.queryCppWorkerModels(backendID)

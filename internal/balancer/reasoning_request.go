@@ -141,14 +141,17 @@ func (p *Proxy) applyOwnerReasoningR910(r *http.Request, backendID, model string
 	chat, _ := chatIdentityFromContextR910(r.Context())
 	explicit, source := clientReasoningR910(body, surface)
 	rec, owned := p.ModelOwnershipR910(backendID, model)
+	// R1109: owner-default reasoning — только для exclusive-копии с живым
+	// lease. В shared-копии один чат не должен задавать think другим.
+	activeOwner := owned && ownershipChatPrivilegesActiveR910(rec, chat.Key)
 	if explicit != nil {
-		if owned && chat.Key != "" && rec.ChatKey == chat.Key {
+		if activeOwner {
 			p.setModelOwnershipReasoningR910(backendID, model, chat.Key, *explicit, source)
 		}
 		// Явный клиентский think не трогаем — worker применит его сам.
 		return body
 	}
-	if !owned || rec.ReasoningOverride == nil {
+	if !activeOwner || rec.ReasoningOverride == nil {
 		return body
 	}
 	// Если клиент не задал reasoning, подмешиваем состояние модели. Это делает

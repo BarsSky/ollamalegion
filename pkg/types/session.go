@@ -42,6 +42,15 @@ type Session struct {
 	ModelOwnerChatSource string     `json:"modelOwnerChatSource,omitempty"`
 	ModelOwnerLeaseUntil *time.Time `json:"modelOwnerLeaseUntil,omitempty"`
 	IsModelOwner         bool       `json:"isModelOwner,omitempty"`
+
+	// R1109: явная политика владения. ownershipMode = exclusive|shared;
+	// configAuthority = operator|chat. В shared-режиме чат является только
+	// loadInitiator и не получает исключительных прав на общую копию.
+	OwnershipMode           string `json:"ownershipMode,omitempty"`
+	ConfigAuthority         string `json:"configAuthority,omitempty"`
+	LoadInitiatorChatID     string `json:"loadInitiatorChatId,omitempty"`
+	LoadInitiatorChatKey    string `json:"loadInitiatorChatKey,omitempty"`
+	LoadInitiatorChatSource string `json:"loadInitiatorChatSource,omitempty"`
 }
 
 // QueuedRequest - запрос в очереди

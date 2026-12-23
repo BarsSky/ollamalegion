@@ -148,7 +148,9 @@ func (p *Proxy) reclaimableIdleModelsForBackendR910(cap workerCapacity, target, 
 				continue
 			}
 			if backendID != "" {
-				if owner, ok := p.ModelOwnershipR910(backendID, m.Name); ok && owner.LeaseUntil.After(time.Now()) {
+				if owner, ok := p.ModelOwnershipR910(backendID, m.Name); ok &&
+					ownershipModeOfR910(owner) == modelOwnershipModeExclusiveR1109 &&
+					owner.LeaseUntil.After(time.Now()) {
 					continue
 				}
 			}

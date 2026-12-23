@@ -633,7 +633,7 @@ func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string, loadSpecs
 	}
 	// R910: загрузка, начатая этим путём, тоже принадлежит чату-инициатору.
 	if len(loadSpecs) > 0 && loadSpecs[0] != nil && loadSpecs[0].Owner != nil {
-		p.claimModelOwnershipR910(plan.BackendID, model, *loadSpecs[0].Owner)
+		p.claimModelOwnershipForLoadR1109(plan.BackendID, model, *loadSpecs[0].Owner, loadSpecs[0].Request.SlotPlan)
 	}
 	fit := plan.Fit
 	// АСИНХРОННО, ХОТЯ warmupModel И САМ УЖЕ ЗАГРУЖАЕТ АСИНХРОННО. Его
@@ -762,7 +762,7 @@ func (p *Proxy) startColdStartLoadR876b(model string, bt types.BackendType, wind
 		return false
 	}
 	if len(loadSpecs) > 0 && loadSpecs[0] != nil && loadSpecs[0].Owner != nil {
-		p.claimModelOwnershipR910(backendID, model, *loadSpecs[0].Owner)
+		p.claimModelOwnershipForLoadR1109(backendID, model, *loadSpecs[0].Owner, loadSpecs[0].Request.SlotPlan)
 	}
 	opts := warmupOptions{NumCtx: window, ContextPerSeq: window}
 	if len(loadSpecs) > 0 {

@@ -189,6 +189,11 @@ func (s *Server) executeReloadOnBackend(ctx context.Context, backendID, modelNam
 				"changed_params", loadParamDiffNames(diffs),
 				"diffs", diffs)
 		} else {
+			// R1109: ручной load/already_loaded — операторская операция;
+			// старый chat-owner не должен переживать ручное вмешательство.
+			if s.proxy != nil {
+				s.proxy.ReleaseModelOwnershipR910(backendID, modelName)
+			}
 			result.Status = "ok"
 			result.Message = "already loaded"
 			result.HTTPStatus = http.StatusOK
@@ -353,6 +358,10 @@ func (s *Server) executeReloadOnBackend(ctx context.Context, backendID, modelNam
 
 	result.Status = "ok"
 	result.Message = opResult.Message
+	if s.proxy != nil {
+		// R1109: операторская загрузка/reload обнуляет chat-владение.
+		s.proxy.ReleaseModelOwnershipR910(backendID, modelName)
+	}
 	if evictionNote != "" {
 		result.Message = strings.TrimSpace(result.Message + " (" + evictionNote + ")")
 	}

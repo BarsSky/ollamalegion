@@ -104,13 +104,22 @@ func (p *Proxy) handleNCtxReload(
 		}
 		if owner, chat, blocked := p.ownerWindowMutationBlockedR910(ownerCtx, backendID, modelName); blocked {
 			setModelRequestDiagOwnerR910(ownerCtx, owner)
-			setModelRequestDiagDecisionR910(ownerCtx, "owner_window_reactive_refused")
 			msg := fmt.Sprintf("context window of model %q is owned by another chat (chat_id=%q); reload refused",
 				modelName, owner.ChatID)
-			p.nctxReload.RecordDecision(backendID, "reject-owner", msg)
-			logger.Get().Warnw("R910: reactive auto-reload refused for a non-owner chat",
-				"backend", backendID, "model", modelName,
-				"owner_chat", owner.ChatID, "request_chat", chat.ID)
+			if ownershipModeOfR910(owner) == modelOwnershipModeSharedR1109 {
+				msg = fmt.Sprintf("model %q uses a shared slot plan; window changes are operator-only", modelName)
+				setModelRequestDiagDecisionR910(ownerCtx, "shared_slot_plan_operator_only")
+				p.nctxReload.RecordDecision(backendID, "reject-shared", msg)
+				logger.Get().Warnw("R1109: reactive auto-reload refused for a shared slot-plan copy",
+					"backend", backendID, "model", modelName,
+					"request_chat", chat.ID)
+			} else {
+				setModelRequestDiagDecisionR910(ownerCtx, "owner_window_reactive_refused")
+				p.nctxReload.RecordDecision(backendID, "reject-owner", msg)
+				logger.Get().Warnw("R910: reactive auto-reload refused for a non-owner chat",
+					"backend", backendID, "model", modelName,
+					"owner_chat", owner.ChatID, "request_chat", chat.ID)
+			}
 			if isNCtxReloadStreaming(r) {
 				writeStreamingRejectNDJSON(w, http.StatusConflict, modelName,
 					&ReloadPlan{Decision: DecisionReject, Reason: msg, NewNCtx: plan.NewNCtx}, bridgeErr)

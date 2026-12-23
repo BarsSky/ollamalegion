@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"ollama-loadbalancer/pkg/types"
 )
 
 // modelOwnershipLeaseR910 — окно, в течение которого владелец считается
@@ -25,16 +27,21 @@ const modelOwnershipLeaseR910 = 30 * time.Minute
 
 // modelOwnershipR910 — запись владения одной копией модели на бэкенде.
 type modelOwnershipR910 struct {
-	BackendID    string    `json:"backendId"`
-	Model        string    `json:"model"`
-	ChatID       string    `json:"chatId,omitempty"`
-	ChatKey      string    `json:"chatKey,omitempty"`
-	ChatSource   string    `json:"chatSource,omitempty"`
-	ClientKey    string    `json:"clientKey,omitempty"`
-	ClientSource string    `json:"clientSource,omitempty"`
-	Since        time.Time `json:"since"`
-	LastSeenAt   time.Time `json:"lastSeenAt"`
-	LeaseUntil   time.Time `json:"leaseUntil"`
+	BackendID string `json:"backendId"`
+	Model     string `json:"model"`
+	// R1109: Mode разделяет exclusive (один слот/один чат) и shared
+	// (смешанный slotPlan). В shared Chat* — это loadInitiator, а не
+	// исключительный владелец. ConfigAuthority — operator|chat.
+	Mode            string    `json:"mode,omitempty"`
+	ConfigAuthority string    `json:"configAuthority,omitempty"`
+	ChatID          string    `json:"chatId,omitempty"`
+	ChatKey         string    `json:"chatKey,omitempty"`
+	ChatSource      string    `json:"chatSource,omitempty"`
+	ClientKey       string    `json:"clientKey,omitempty"`
+	ClientSource    string    `json:"clientSource,omitempty"`
+	Since           time.Time `json:"since"`
+	LastSeenAt      time.Time `json:"lastSeenAt"`
+	LeaseUntil      time.Time `json:"leaseUntil"`
 	// R910: owner-управляемое состояние reasoning. Меняется явным think/его
 	// алиасами от владельца (без перезагрузки) и подмешивается в последующие
 	// запросы к этой копии, если клиент не задал reasoning сам.
@@ -59,11 +66,37 @@ func modelOwnershipKeyR910(backendID, modelName string) string {
 	return modelMissingKey(backendID, modelName)
 }
 
-// claimModelOwnershipR910 — назначить/обновить владельца при загрузке.
-// Вызывается путём, который инициирует загрузку копии по запросу чата.
+// claimModelOwnershipR910 — совместимая обёртка: режим определяется по
+// текущему загруженному составу/профилю. Пути, которые уже знают slotPlan
+// загрузки, должны вызывать claimModelOwnershipForLoadR1109.
 func (p *Proxy) claimModelOwnershipR910(backendID, modelName string, chat ChatIdentityR910) {
+	mode := modelOwnershipModeExclusiveR1109
+	if p != nil {
+		mode = p.ownershipModeForLoadR1109(backendID, modelName, nil)
+	}
+	p.claimModelOwnershipWithModeR1109(backendID, modelName, chat, mode)
+}
+
+// claimModelOwnershipForLoadR1109 — записать loadInitiator после успешной
+// загрузки и выбрать режим по плану/профилю.
+func (p *Proxy) claimModelOwnershipForLoadR1109(backendID, modelName string, chat ChatIdentityR910, plan *types.SlotPlan) {
+	mode := modelOwnershipModeExclusiveR1109
+	if p != nil {
+		mode = p.ownershipModeForLoadR1109(backendID, modelName, plan)
+	}
+	p.claimModelOwnershipWithModeR1109(backendID, modelName, chat, mode)
+}
+
+func (p *Proxy) claimModelOwnershipWithModeR1109(backendID, modelName string, chat ChatIdentityR910, mode string) {
 	if p == nil || backendID == "" || modelName == "" || chat.Key == "" {
 		return
+	}
+	if mode != modelOwnershipModeSharedR1109 {
+		mode = modelOwnershipModeExclusiveR1109
+	}
+	authority := modelConfigAuthorityChatR1109
+	if mode == modelOwnershipModeSharedR1109 {
+		authority = modelConfigAuthorityOperatorR1109
 	}
 	now := time.Now()
 	key := modelOwnershipKeyR910(backendID, modelName)
@@ -73,24 +106,30 @@ func (p *Proxy) claimModelOwnershipR910(backendID, modelName string, chat ChatId
 	}
 	old := p.modelOwners[key]
 	rec := modelOwnershipR910{
-		BackendID:    backendID,
-		Model:        modelName,
-		ChatID:       chat.ID,
-		ChatKey:      chat.Key,
-		ChatSource:   chat.Source,
-		ClientKey:    chat.ClientKey,
-		ClientSource: chat.ClientSource,
-		Since:        now,
-		LastSeenAt:   now,
-		LeaseUntil:   now.Add(modelOwnershipLeaseR910),
+		BackendID:       backendID,
+		Model:           modelName,
+		Mode:            mode,
+		ConfigAuthority: authority,
+		ChatID:          chat.ID,
+		ChatKey:         chat.Key,
+		ChatSource:      chat.Source,
+		ClientKey:       chat.ClientKey,
+		ClientSource:    chat.ClientSource,
+		Since:           now,
+		LastSeenAt:      now,
+		LeaseUntil:      now.Add(modelOwnershipLeaseR910),
 	}
 	// Одна и та же копия перезагружается тем же чатом — сохраняем исходный
-	// Since, чтобы UI не показывал ложную смену владельца.
+	// Since, чтобы UI не показывал ложную смену инициатора. Owner-only
+	// reasoning переносим только для exclusive-режима: в shared-копии один
+	// чат не должен наследовать глобальный reasoning-дефолт.
 	if old.ChatKey == chat.Key && !old.Since.IsZero() {
 		rec.Since = old.Since
-		rec.ReasoningOverride = old.ReasoningOverride
-		rec.ReasoningSource = old.ReasoningSource
-		rec.ReasoningUpdatedAt = old.ReasoningUpdatedAt
+		if ownershipModeOfR910(old) == modelOwnershipModeExclusiveR1109 {
+			rec.ReasoningOverride = old.ReasoningOverride
+			rec.ReasoningSource = old.ReasoningSource
+			rec.ReasoningUpdatedAt = old.ReasoningUpdatedAt
+		}
 	}
 	p.modelOwners[key] = rec
 	p.modelOwnersMu.Unlock()
@@ -106,6 +145,12 @@ func (p *Proxy) AssignModelOwnershipR910(backendID, modelName string, chat ChatI
 	if p == nil || backendID == "" || modelName == "" || chat.Key == "" {
 		return false
 	}
+	// R1109: общая копия (смешанный slotPlan) не имеет chat-владельца;
+	// оператор управляет конфигурацией через профиль. Ручное назначение
+	// «владельца чата» на shared-копии запрещено, чтобы не вернуть хаос.
+	if p.loadedCopyIsSharedR1109(backendID, modelName) {
+		return false
+	}
 	now := time.Now()
 	key := modelOwnershipKeyR910(backendID, modelName)
 	p.modelOwnersMu.Lock()
@@ -117,6 +162,8 @@ func (p *Proxy) AssignModelOwnershipR910(backendID, modelName string, chat ChatI
 		// владения, поэтому не сбрасываем его reasoning и shape-историю.
 		old.BackendID = backendID
 		old.Model = modelName
+		old.Mode = modelOwnershipModeExclusiveR1109
+		old.ConfigAuthority = modelConfigAuthorityChatR1109
 		old.ChatID = chat.ID
 		old.ChatSource = chat.Source
 		old.ClientKey = chat.ClientKey
@@ -130,7 +177,7 @@ func (p *Proxy) AssignModelOwnershipR910(backendID, modelName string, chat ChatI
 	}
 	p.modelOwnersMu.Unlock()
 
-	p.claimModelOwnershipR910(backendID, modelName, chat)
+	p.claimModelOwnershipWithModeR1109(backendID, modelName, chat, modelOwnershipModeExclusiveR1109)
 	return true
 }
 
@@ -146,6 +193,13 @@ func (p *Proxy) touchOwnerForChatModelR910(chatKey, modelName string) {
 	p.modelOwnersMu.Lock()
 	for key, rec := range p.modelOwners {
 		if rec.ChatKey != chatKey || !strings.EqualFold(strings.TrimSpace(rec.Model), strings.TrimSpace(modelName)) {
+			continue
+		}
+		// R1109: чужой/просроченный lease не продлеваем и shared-копию не
+		// превращаем в chat-owned. Истёкший владелец должен быть назначен
+		// заново оператором или новым claim после загрузки.
+		if ownershipModeOfR910(rec) != modelOwnershipModeExclusiveR1109 ||
+			!ownershipLeaseActiveR910(rec) {
 			continue
 		}
 		rec.LastSeenAt = now
@@ -169,7 +223,9 @@ func (p *Proxy) touchModelOwnershipIfOwnedR910(backendID, modelName, chatKey str
 	key := modelOwnershipKeyR910(backendID, modelName)
 	changed := false
 	p.modelOwnersMu.Lock()
-	if rec, ok := p.modelOwners[key]; ok && rec.ChatKey == chatKey {
+	if rec, ok := p.modelOwners[key]; ok && rec.ChatKey == chatKey &&
+		ownershipModeOfR910(rec) == modelOwnershipModeExclusiveR1109 &&
+		ownershipLeaseActiveR910(rec) {
 		rec.LastSeenAt = now
 		rec.LeaseUntil = now.Add(modelOwnershipLeaseR910)
 		p.modelOwners[key] = rec
@@ -212,6 +268,20 @@ func (p *Proxy) ModelOwnershipsR910() []modelOwnershipR910 {
 		}
 		return out[i].BackendID < out[j].BackendID
 	})
+	// R1109: старые записи без Mode получают фактический режим для
+	// диагностики/UI. Хранилище при этом не переписывается до следующего claim.
+	for i := range out {
+		if out[i].Mode == "" {
+			out[i].Mode = p.EffectiveOwnershipModeR1109(out[i].BackendID, out[i].Model)
+		}
+		if out[i].ConfigAuthority == "" {
+			if out[i].Mode == modelOwnershipModeSharedR1109 {
+				out[i].ConfigAuthority = modelConfigAuthorityOperatorR1109
+			} else {
+				out[i].ConfigAuthority = modelConfigAuthorityChatR1109
+			}
+		}
+	}
 	return out
 }
 
@@ -225,7 +295,9 @@ func (p *Proxy) setModelOwnershipReasoningR910(backendID, modelName, chatKey str
 	now := time.Now()
 	p.modelOwnersMu.Lock()
 	rec, ok := p.modelOwners[key]
-	if !ok || rec.ChatKey != chatKey {
+	if !ok || rec.ChatKey != chatKey ||
+		ownershipModeOfR910(rec) != modelOwnershipModeExclusiveR1109 ||
+		!ownershipLeaseActiveR910(rec) {
 		p.modelOwnersMu.Unlock()
 		return false
 	}

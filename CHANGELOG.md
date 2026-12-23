@@ -1,3 +1,15 @@
+## [Unreleased — R1109: режимы владения, shared-копии и R900 GPU advisory, 2026-12-23]
+
+- **Причина:** ручной apply/reload сохранял старого chat-owner (монитор показывал владельцем чат, который загружал копию до ручной смены профиля); смешанный `slotPlan` — общая копия, но владение и owner-window/shape/reasoning оставались за одним чатом; R900 при request-origin auto-load фиксировал GPU-слои по устаревшему снимку capacity, что давало `requested_gpu_layers_do_not_fit` и ложное сообщение про `n_ctx=3101194`.
+- **Явные роли:** в записи владения появились `mode` (`exclusive|shared`) и `configAuthority` (`operator|chat`). `shared` выбирается для смешанного `slotPlan` (несколько слотов/классов); legacy `parallel>1` без плана остаётся exclusive. В `shared` `Chat*` — только `loadInitiator`.
+- **Права:** chat-права shape/window/reasoning/reclaim требуют `exclusive` и живого lease. Для shared-копии клиентский preflight/reload окна блокируется (`shared_slot_plan_operator_only`), ручное назначение owner-чата через API запрещено, owner-default reasoning не наследуется.
+- **Ручные операции:** успешный `apply/reload` профиля и ручной cluster load/reload снимают старого chat-владельца; монитор больше не показывает владельцем старый чат после операторской смены профиля.
+- **API/монитор:** `/api/v1/sessions` отдаёт `ownershipMode`, `configAuthority`, `loadInitiatorChat*`; монитор показывает «общая копия» и `инициатор загрузки`, не-owner строка exclusive показывает фактического владельца, для shared кнопки назначения скрыты.
+- **R900:** request-origin partial/multi-node план больше не фиксирует GPU-слои без явного configured-значения и без RPC/доноров — воркер получает AUTO и выбирает фактическую раскладку. При RPC/донорах прежний R900-план сохраняется, чтобы не сломать раскладку RAM/VRAM.
+- **Тесты:** новые `internal/balancer/ownership_policy_r1109_test.go`, `internal/api/ownership_r1109_test.go`, `webui/tests/ownership-roles-r1109.test.js`; полный Go и WebUI-прогон — см. отчёт о выпуске.
+- **Документация:** `docs/architecture/request-lifecycle` (RU/EN), план `docs/plans/2026-12-23-ownership-policy-r1109.ru.md`.
+- **Раскатка:** ожидается сборка `balancer:r1109`/`webui:r1109`/`cppworker:gpu-r1109`; cppworker соберётся с исправлением memfit R1108, чтобы убрать старую подсказку про n_ctx.
+
 ## [Unreleased — R1108: единый in-flight реестр, чаты и активность монитора, 2026-12-23]
 
 - **Причина по архивам 09:06Z/09:25Z:** длинный OpenWebUI `stream:false` запрос (44м42с, HTTP 200) не считался активным — `SessionManager.HasActiveStream` ставился только для SSE, сессия удалялась через 5 минут idle, `recentClients` — через 60 секунд. В `recent_model_requests` было 9 chat_id OpenWebUI и 2 Cline, а `recentClients` хранил по одной записи на `clientIP::clientName`. `totalRequests=0` при 271 trace и 56 attempts. Ping/health при отказе lock-probe отвечали 503 без лога; shutdown писал `active_streams_remaining=unknown`.

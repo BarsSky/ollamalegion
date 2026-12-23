@@ -4,10 +4,32 @@ Plans are historical records: they are not part of the bilingual documentation
 gate and remain in their original language. This English page is the entry point;
 the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 
-## Current status (2026-12-20)
+## Latest snapshot (2026-12-23)
+
+- Latest release: `balancer:r1110` (`5f7e0baf`), `webui:r1109`,
+  `cppworker:gpu-r1109`; R1108/R1109/R1110 are closed. The R1109 plan moved to
+  `archive/2026-12-23-ownership-policy-r1109.ru.md`.
+- Per-model admission: Stages 0–3 (R1071/R1072) are implemented and covered by
+  unit/live checks (9B/4B over `/api/chat` and `/v1/chat/completions`). Only the
+  conditional crash artifact (not reproduced) remains; Qwen4/multi-model work is
+  tracked in R1101.
+- Per-slot context: R1101/R1107/R1109 core, profile/API, worker, WebUI and the
+  shared window guard are in place; open items are Qwen4 feasibility/live,
+  property tests, exact KV preview and the full auto-grow/auto-reload guard.
+- Live/external tails: R1100 (Qwen4/Qwen3.5 and two copies), R1095 (real
+  Nemotron/Muse GGUF headers), R1108 (long non-stream and health under a
+  blocked `p.mu`).
+- llama.cpp: the pin is already `cd2112da81`, RPC `12.0.0`; `patches-v1.5` and
+  the 1.5-ref CI matrix exist. Remaining: remote CI, live Muse Glimmer
+  1.5/vision/RPC acceptance, optional PR #35154.
+- 2D/OpenBone: npm dependencies `@openbone/cli/core/runtime` 0.4.21 are prepared
+  in the working tree, but no consumer code exists; the full CLI path is still
+  open (CLI 0.4.21 cannot read `.obonb`).
+
+## Historical snapshot (2026-12-20)
 
 - **Local closeout:** [R911+ local closeout backlog](archive/2026-12-19-local-closeout-backlog.ru.md) — ✅ locally closed 2026-12-20; physical PWM/IPMI remains a separate Linux acceptance.
-- **2D studio — format validation (2026-12-19, done):** OpenBone 0.4.21 was verified: a `.obonb` with 8 frames, a `sequence` and an embedded WAV is valid; the `footstep` event and sound fire at 0.5 s (frame 4 at 8 fps); the web player and WebM (onset 0.500 s) confirm sync; sprite sheets and exports work. Limits: CLI 0.4.21 does not read `.obonb`, export defaults to 30 fps, alpha needs `--transparent`, engine packs carry no sound/events. No code or WebUI changes; results are in §11 of the [2D studio plan](2026-12-19-2d-character-studio.ru.md). **Currently in progress in the 2D stream:** R957–R1041 are the `#studio2d` prototype (OpenBone import/preview, summary and events), the client-side `.obonb/.obone` build from a PNG sprite-sheet grid or a TexturePacker/Aseprite JSON sheet (including up to two event sounds with multiple event frames and animation name/mode), a minimal T2I form via `/v1/images/generations` with image-model hints, a client-side `.studio2d.json` project, the "generated image → sheet" transition, PNG download and generation history; server-side `studio2dworker` project storage, export queue, deployment wiring and WebUI integration are started (R1015–R1018), engine packs for Godot (R1019), Unity (R1020), Flutter (R1021) and generic (R1022), plus server project deletion in WebUI (R1025), release wiring (R1026), an image-backend selector in T2I (R1029) and export history in WebUI (R1035) and a live all-engine smoke (R1039) are added; the full `@openbone/cli` path is next.
+- **2D studio — format validation (2026-12-19, done):** OpenBone 0.4.21 was verified: a `.obonb` with 8 frames, a `sequence` and an embedded WAV is valid; the `footstep` event and sound fire at 0.5 s (frame 4 at 8 fps); the web player and WebM (onset 0.500 s) confirm sync; sprite sheets and exports work. Limits: CLI 0.4.21 does not read `.obonb`, export defaults to 30 fps, alpha needs `--transparent`, engine packs carry no sound/events. No code or WebUI changes; results are in §11 of the [2D studio plan](2026-12-19-2d-character-studio.ru.md). **Currently in progress in the 2D stream:** R957–R1041 are the `#studio2d` prototype (OpenBone import/preview, summary and events), the client-side `.obonb/.obone` build from a PNG sprite-sheet grid or a TexturePacker/Aseprite JSON sheet (including up to two event sounds with multiple event frames and animation name/mode), a minimal T2I form via `/v1/images/generations` with image-model hints, a client-side `.studio2d.json` project, the "generated image → sheet" transition, PNG download and generation history; server-side `studio2dworker` project storage, export queue, deployment wiring and WebUI integration are started (R1015–R1018), engine packs for Godot (R1019), Unity (R1020), Flutter (R1021) and generic (R1022), plus server project deletion in WebUI (R1025), release wiring (R1026), an image-backend selector in T2I (R1029) and export history in WebUI (R1035) and a live all-engine smoke (R1039) are added; npm dependencies for `@openbone/cli/core/runtime` are prepared in the working tree, but the full `@openbone/cli` path is next.
 - **Parallel model:** [2D character studio: sprites, characters, sound and a format for 2D games](2026-12-19-2d-character-studio.ru.md) — a separate stream: a new WebUI page, image/sprite/frame generation, sound and a single-file character format (OpenBone); `imageworker` is not extended. Status: format validated, recommended for adoption; R957–R1041 are the page prototype, PNG-grid or JSON-sheet builder (with up to two event sounds, multiple event frames and animation mode), minimal T2I form with model hints, client project, T2I→sheet transition, PNG download and generation history, server-side project storage (`studio2dworker`/`/api/v1/studio2d/projects`, R1015) an export queue with a universal spritesheet pack (`/api/v1/studio2d/jobs`, R1016) deployment wiring (Dockerfile/compose/nginx, R1017) WebUI integration of server projects/export (R1018) and engine packs for Godot, Unity, Flutter and generic (R1019–R1022), server project deletion in WebUI (R1025), release wiring (R1026) and an image-backend selector in T2I (R1029) and export history in WebUI (R1035); the full `@openbone/cli` path is not started; no overlap with the UniMate engine/API except the WebUI shell/menu.
 - **UniMate model API, docs and viewer:** [plan](2026-12-19-unimate-model-api-and-viewer.ru.md) — stage 1 published `GET /api/v1/unimate/contract` (R929); GLB viewer added (R947), expanded help added (R948); variant B implemented in code (R952–R954: schemas, gate, execution, OpenAI/Ollama/generic injection); mock-stack contract (R955) and variant-B (R956, both surfaces; rerun R1009 — 44/44) live smoke passed; live run with a real model/GPU remains.
 - R909/R910 were closed locally; deployed images: `webui:r917.2`,
@@ -47,23 +69,17 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   acceptance, R908 on-calibration, owner `num_ctx`/`parallel`, automatic
   selection for a free copy, manual donor layer selection, functional fan
   rework, lease priority/auto-owner.
-- **llama.cpp (target: Muse Glimmer 1.5):** preparation started 2026-12-20, but
-  the pin remains v1.1.1 with RPC `11.0.0`. `0001` is rebased in
-  `patches-v1.2.0`, v1.2.0 is in the CI matrix, and the local patched CPU
-  build/ctest passed 11/11. **v1.2.0 does not contain Muse Glimmer 1.5 support:**
-  for 1.5, update directly to a commit with PR #35153 (minimum `b4db4ebf88`;
-  preferably at least `d01252fb5e` with PR #35195; as of 2026-12-20: master
-  `cd2112da81ab533ee19315bb1dc94c128f368a44`), without an intermediate v1.2.0
-  step. Still open: patch rebase
-  and validation on the new ref, production CGO/Docker support for
-  `vendor-wuffs`, baseline metrics, live RPC layout/donor checks and the
-  coordinated update window (protocol 12).
+- **llama.cpp (target: Muse Glimmer 1.5):** the pin and image are already on
+  `cd2112da81` with RPC `12.0.0` (`cppworker:gpu-r1109`); `patches-v1.5` and the
+  1.5-ref CI matrix are present. v1.2.0 remains the preparation base. Still open:
+  remote CI, live Muse Glimmer 1.5/vision/RPC acceptance and optional PR #35154
+  (hybrid SWA-KV).
 - **Plan stack audit (2026-12-20):** 53 root plans before the audit; 33 completed/
   obsolete plans moved to `archive/`; 1 new plan added; 21 root plans remain with
   open items or future stages. Code/docs links were updated; no unindexed root
   plans remain.
 
-## Plan queue (snapshot 2026-12-20)
+## Plan queue (updated 2026-12-23; original snapshot 2026-12-20)
 
 The repository root keeps only plans with open items or future stages; completed
 and obsolete plans are archived. Other sessions may update their plan files in
@@ -71,11 +87,21 @@ parallel, so re-read the current file before working on one. The complete 21-ite
 queue, the suggested overall order and the lifecycle rules are in the Russian
 catalog: [README.ru.md](README.ru.md).
 
-- **In progress:** the 2D studio (R957–R1041 preview, PNG/JSON sheet builder with two event sounds and multiple frames, minimal T2I with model hints, client project, T2I→sheet, PNG download and history; server-side storage/export, deployment wiring and UI integration started, engine packs for Godot/Unity/Flutter/generic added, server project deletion in WebUI, release wiring, image-backend selector and export history added, full `@openbone/cli` path next) and
-  UniMate variant B (implementation and mock-stack live smoke done; real model/GPU smoke next).
-- **Next major step:** llama.cpp preparation for Muse Glimmer 1.5 — patch/CI/CPU checks
-  for v1.2.0 done; the target is a commit with 1.5 support for the actual update;
-  no pin change yet.
+- **In progress:** per-model admission (R1071/R1072 Stages 0–3 implemented;
+  conditional crash artifact and Qwen4/multi-model are the remaining tails),
+  per-slot context (R1101/R1107/R1109 code/UI/shared guard done; Qwen4 live,
+  property tests, exact KV preview and auto-grow guard remain), the 2D studio
+  (R957–R1041 preview, PNG/JSON sheet builder with two event sounds and multiple
+  frames, minimal T2I with model hints, client project, T2I→sheet, PNG download
+  and history; server-side storage/export, deployment wiring and UI integration
+  started, engine packs for Godot/Unity/Flutter/generic added, server project
+  deletion in WebUI, release wiring, image-backend selector and export history
+  added, OpenBone CLI dependencies prepared, full `@openbone/cli` path next) and
+  UniMate variant B (implementation and mock-stack live smoke done; real
+  model/GPU smoke next).
+- **Next major step:** llama.cpp acceptance for Muse Glimmer 1.5 — the pin and
+  image are on `cd2112da81` (RPC 12); remaining work is remote CI and live
+  Muse Glimmer 1.5/vision/RPC acceptance, not the pin change.
 - **Waiting for decisions/conditions or an external stand:** placement P2,
   memory-fit, image-generation leftovers, image catalog autoload, two-machine
   distribution, `leastconn` live validation, readability follow-up, §8.5

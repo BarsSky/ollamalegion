@@ -3,8 +3,8 @@
 - **Причина:** R659/R876b писали `loadInitiator` до асинхронной загрузки; при 202/провале это оставляло ghost-владельца в `model-owners.json`, и монитор/ownership-права могли относиться к чату, чья загрузка не подтвердилась.
 - **Исправление:** claim перенесён из `startColdLoadR659`/`startColdStartLoadR876b` в `warmupLlamaCppModel`. `200` сразу фиксирует initiator; `202` запускает ожидание фактического `state=loaded` (poll через router, таймаут 15 мин) и пишет owner только после этого. Провал/таймаут — без записи.
 - **Тесты:** новый `internal/balancer/cold_load_owner_r1109_test.go` — (a) удерживаемый `/load` доказывает отсутствие claim до 200, (b) 202 при `loading` не создаёт owner, после `loaded` создаёт; обновлён `owner_window_preflight_r910_test.go` — новая копия получает owner после подтверждённой загрузки. Полный Go — зелёный.
-- **Документация:** `docs/architecture/request-lifecycle` (RU/EN), план `docs/plans/2026-12-23-ownership-policy-r1109.ru.md` (residual закрыт).
-- **Выпуск r1110:** ожидается сборка `balancer:r1110`; `webui:r1109` и `cppworker:gpu-r1109` остаются без изменений кода. Live-проверки shared slotPlan/partial advisory/R900 — в отчёте после раскатки.
+- **Документация:** `docs/architecture/request-lifecycle` (RU/EN), план `docs/plans/archive/2026-12-23-ownership-policy-r1109.ru.md` (residual закрыт).
+- **Выпуск r1110 (2026-12-23):** `balancer:r1110` собран из `5f7e0baf` и раскатан; `webui:r1109` и `cppworker:gpu-r1109` не менялись. Контейнеры healthy, `/api/v1/ping` — ok, `check-image-tags.ps1` — OK. Live: Qwen3.8 при загруженной pinned Qwen3-4B получил R900 `partial_cpu` (11/33 слоёв), лог `R1109: R900 GPU plan is advisory...`, `gpuLayers=null` (воркер AUTO) и ответ 200; старая ошибка про `n_ctx=3101194` не появилась. После проверок тестовые модели выгружены, временный профиль/сессии удалены, оригинальный профиль Qwen3-4B восстановлен.
 
 ## [Unreleased — R1109: режимы владения, shared-копии и R900 GPU advisory, 2026-12-23]
 
@@ -15,8 +15,8 @@
 - **API/монитор:** `/api/v1/sessions` отдаёт `ownershipMode`, `configAuthority`, `loadInitiatorChat*`; монитор показывает «общая копия» и `инициатор загрузки`, не-owner строка exclusive показывает фактического владельца, для shared кнопки назначения скрыты.
 - **R900:** request-origin partial/multi-node план больше не фиксирует GPU-слои без явного configured-значения и без RPC/доноров — воркер получает AUTO и выбирает фактическую раскладку. При RPC/донорах прежний R900-план сохраняется, чтобы не сломать раскладку RAM/VRAM.
 - **Тесты:** новые `internal/balancer/ownership_policy_r1109_test.go`, `internal/api/ownership_r1109_test.go`, `webui/tests/ownership-roles-r1109.test.js`; полный Go (`balancer`/`api`/`memfit`/`types`) и WebUI **275/275** — зелёные; `go vet` — чисто.
-- **Документация:** `docs/architecture/request-lifecycle` (RU/EN), план `docs/plans/2026-12-23-ownership-policy-r1109.ru.md`.
-- **Выпуск r1109 (2026-12-23):** `balancer:r1109`, `webui:r1109` и `cppworker:gpu-r1109` собраны из `4760e243`; cppworker включает исправление memfit R1108 (llama `cd2112da81`, RPC `12.0.0`). Все три контейнера healthy, `/api/v1/ping` ok, `check-image-tags.ps1` — OK. Live: request-origin auto-load Qwen3.8-9B без `num_ctx` прошёл 200, старая подсказка про `n_ctx=3101194` не появилась (в этом конкретном прогоне план был full_gpu; partial advisory проверен unit-тестом). Live смешанного slotPlan с двумя чатами и ручного снятия owner ещё ожидается.
+- **Документация:** `docs/architecture/request-lifecycle` (RU/EN), план `docs/plans/archive/2026-12-23-ownership-policy-r1109.ru.md`.
+- **Выпуск r1109 (2026-12-23):** `balancer:r1109`, `webui:r1109` и `cppworker:gpu-r1109` собраны из `4760e243`; cppworker включает исправление memfit R1108 (llama `cd2112da81`, RPC `12.0.0`). Все три контейнера healthy, `/api/v1/ping` ok, `check-image-tags.ps1` — OK. Live: request-origin auto-load Qwen3.8-9B без `num_ctx` прошёл 200, старая подсказка про `n_ctx=3101194` не появилась. Live shared slotPlan с двумя чатами (разные `X-Client-ID`), общий `loadInitiator`, ручной apply, снимающий initiator, и partial advisory R900 — см. R1110 и план R1109.
 
 ## [Unreleased — R1108: единый in-flight реестр, чаты и активность монитора, 2026-12-23]
 

@@ -106,6 +106,8 @@
 
 | Дата | Документ | Русский | English |
 |---|---|---|---|
+| 2026-12-23 | R1108: единый in-flight реестр, чаты и активность монитора | [RU](2026-12-23-inflight-observability-r1108.ru.md) | - |
+| 2026-12-23 | R1109/R1110: режимы владения, shared-копии, R900 advisory и cold-load owner | [RU](archive/2026-12-23-ownership-policy-r1109.ru.md) | - |
 | - | План распределения моделей по нескольким машинам (RPC) | - | [EN](archive/rpc-model-distribution-plan.md) |
 | - | Round 35 — CppWorker bundled-with-agent r35 (2026-08-12) | - | [EN](archive/round-35-cppworker-bundled-r35.md) |
 | - | Round 35c — env-tunable async load polling timeout (2026-08-13) | - | [EN](archive/round-35c-env-tunable-polling.md) |

@@ -1,6 +1,6 @@
 # golangci-lint config для OllamaLegion
 #
-# Версия linter: v1.61.0 (см. .github/workflows/ci.yml job `lint`)
+# Версия linter: v1.64.8 (см. .github/workflows/ci.yml job `lint`)
 # Документация: https://golangci-lint.run/
 #
 # Принципы:

@@ -15,7 +15,7 @@
 #   -SkipDownload Пропустить download (если уже скачано в $RunnerDir)
 #
 # Что делает:
-#   1. Проверяет prerequisites (chocolatey, Go 1.21, Docker, git, node).
+#   1. Проверяет prerequisites (chocolatey, Go 1.23+, Docker, git, node).
 #   2. Скачивает GitHub Actions runner в $RunnerDir (если не SkipDownload).
 #   3. Получает registration token через GitHub API.
 #   4. Регистрирует runner с labels [self-hosted, windows, ollamalegion-ci].
@@ -74,7 +74,7 @@ function Test-Tool {
     param([string]$Cmd, [string]$Name, [string[]]$VersionArgs = @("--version"))
     # Разные тулзы используют разные способы вывода версии:
     #   go (1.25+)      → subcommand `version` (флага --version больше нет)
-    #   go (1.21..1.24) → флаг `--version`
+    #   go (1.23..1.24) → флаг `--version`
     #   node            → флаг `--version`
     #   docker          → флаг `--version`
     #   git             → флаг `--version`
@@ -99,7 +99,7 @@ function Test-Tool {
 }
 
 $allOk = $true
-# go 1.25+ использует subcommand `version`, go 1.21..1.24 — флаг `--version`
+# go 1.25+ использует subcommand `version`, go 1.23..1.24 — флаг `--version`
 $allOk = (Test-Tool "go" "Go" @("version", "--version")) -and $allOk
 $allOk = (Test-Tool "docker" "Docker") -and $allOk
 $allOk = (Test-Tool "git" "Git") -and $allOk
@@ -115,11 +115,11 @@ if (-not $allOk) {
 
 # Проверка Go-версии
 $goVer = (& go version) -replace "go version go", "" -replace " windows/amd64", ""
-if ([version]$goVer -lt [version]"1.21.0") {
-    Write-Err "  ❌ Go >= 1.21 требуется (текущая: $goVer)"
+if ([version]$goVer -lt [version]"1.23.0") {
+    Write-Err "  ❌ Go >= 1.23 требуется (текущая: $goVer)"
     exit 1
 }
-Write-Success "  ✅ Go >= 1.21.0"
+Write-Success "  ✅ Go >= 1.23.0"
 
 # -----------------------------------------------------------------------
 # 2. Проверка admin-прав

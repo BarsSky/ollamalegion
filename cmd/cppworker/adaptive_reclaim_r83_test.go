@@ -33,16 +33,17 @@ func loadedGemma() cppbackend.ModelInfo {
 // веса 4.0 GiB + KV + overhead» и уходит в cpu_only при живой GPU-раскладке.
 func TestR900_ReloadEnvReclaimsCurrentModel(t *testing.T) {
 	env := EnvironmentProfile{FreeVRAM: 4 << 30, TotalVRAM: 8 << 30}
-	got, reclaim := envWithReloadReclaimR900(env,
+	before := env.FreeVRAM
+	reclaim := envWithReloadReclaimR900(&env,
 		[]cppbackend.ModelInfo{loadedGemma()}, loadedGemma().Name)
 	if reclaim == 0 {
 		t.Fatal("reload helper не вернул VRAM заменяемой модели")
 	}
-	if got.FreeVRAM <= env.FreeVRAM {
-		t.Fatalf("FreeVRAM не вырос: %d → %d", env.FreeVRAM, got.FreeVRAM)
+	if env.FreeVRAM <= before {
+		t.Fatalf("FreeVRAM не вырос: %d → %d", before, env.FreeVRAM)
 	}
-	if got.FreeVRAM > got.TotalVRAM {
-		t.Fatalf("FreeVRAM=%d выше TotalVRAM=%d", got.FreeVRAM, got.TotalVRAM)
+	if env.FreeVRAM > env.TotalVRAM {
+		t.Fatalf("FreeVRAM=%d выше TotalVRAM=%d", env.FreeVRAM, env.TotalVRAM)
 	}
 }
 

@@ -1,6 +1,6 @@
 module ollama-loadbalancer
 
-go 1.21
+go 1.23
 
 require (
 	github.com/NVIDIA/go-nvml v0.13.0-1

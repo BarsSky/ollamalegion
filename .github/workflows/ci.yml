@@ -4,7 +4,7 @@
 # Self-hosted использует persistent cache из C:\actions-runner, поэтому
 # build 5-10 сек incremental vs 5-10 мин cold-cache на ubuntu-latest.
 #
-# Self-hosted runner требует Windows + Go 1.21+ + Docker + node + cmake.
+# Self-hosted runner требует Windows + Go 1.23+ (CI использует 1.25.2) + Docker + node + cmake.
 # Установка: см. docs/development/ci-self-hosted-runner.ru.md и scripts/setup-runner.ps1.
 #
 # Ubuntu fallback работает для stub-only тестов (cgo с stub C-bridge).
@@ -29,7 +29,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.22"           # fallback runner'ы используют эту версию
+  # Go 1.23+ обязателен: pkg/observability использует http.Request.Pattern.
+  # Единая версия с self-hosted runner, чтобы ubuntu/lint не расходились с ним.
+  GO_VERSION: "1.25.2"
   GO_VERSION_WIN: "1.25.2"     # self-hosted runner — auto-download, если нет
   GOPROXY: https://proxy.golang.org,direct
   CGO_ENABLED: 1               # нужен для cgo + C-bridge
@@ -714,7 +716,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v6
         with:
-          version: v1.61.0
+          version: v1.64.8
           # R66c (2026-09-22): `--new-from-rev` в args ЗАПРЕЩЁН вместе с
           # only-new-issues. Action сам добавляет --new-from-rev (вычисляя базу
           # из события push/PR), а golangci-lint отказывался работать:
@@ -822,8 +824,9 @@ jobs:
   # `image-backends-page.test.js` годами висел красным (проверял литерал
   # `?v=R83`, который бампается каждым выпуском) — и никто этого не видел.
   #
-  # Джоба не зависит от Go-джоб: наборы WebUI — чистый node, без npm install
-  # (external-зависимостей у них нет; playwright нужен только для `test:visual`).
+  # Джоба не зависит от Go-джоб. Runtime-тест modern-runtime-r909 импортирует
+  # webui/src/modern/runtime.js (preact + @tanstack/preact-query), поэтому
+  # перед тестами нужен npm ci; playwright ставится тем же lock-файлом.
   # Список файлов руками больше не ведётся: `scripts/run-webui-tests.js`
   # обходит webui/ и падает на любом красном наборе — новый тест нельзя «забыть
   # добавить», единственное правило — имя файла `*.test.js`.
@@ -843,6 +846,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Install WebUI test/runtime dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Run every WebUI test set
         run: |

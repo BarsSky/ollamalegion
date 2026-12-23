@@ -1057,16 +1057,21 @@ func initAdaptiveLoader(reloadFn func(string, float64) error) {
 // заменяемой копии, с ограничением TotalVRAM. Используется и
 // /adaptive/strategy, и handleReloadModel (R900), чтобы оба пути видели
 // одинаковую ёмкость и не отправляли модель в CPU из-за её же веса в VRAM.
-func envWithReloadReclaimR900(env EnvironmentProfile, models []cppbackend.ModelInfo, name string) (EnvironmentProfile, uint64) {
+// R1110-fix: EnvironmentProfile содержит sync.RWMutex, поэтому копировать его
+// по значению нельзя (go vet copylocks). Меняем бюджет на месте по указателю.
+func envWithReloadReclaimR900(env *EnvironmentProfile, models []cppbackend.ModelInfo, name string) uint64 {
+	if env == nil {
+		return 0
+	}
 	reclaim := reloadReclaimableVRAM(models, name)
 	if reclaim == 0 {
-		return env, 0
+		return 0
 	}
 	env.FreeVRAM += int64(reclaim)
 	if env.TotalVRAM > 0 && env.FreeVRAM > env.TotalVRAM {
 		env.FreeVRAM = env.TotalVRAM
 	}
-	return env, reclaim
+	return reclaim
 }
 
 func reloadReclaimableVRAM(models []cppbackend.ModelInfo, name string) uint64 {
@@ -1202,7 +1207,7 @@ func handleAdaptiveStrategy(w http.ResponseWriter, r *http.Request) {
 	if backend != nil {
 		var reclaim uint64
 		before := env.FreeVRAM
-		env, reclaim = envWithReloadReclaimR900(env, backend.ListModels(), resolvedName)
+		reclaim = envWithReloadReclaimR900(&env, backend.ListModels(), resolvedName)
 		if reclaim > 0 {
 			logger.Get().Infow(i18n.T("cppworker.adaptive_loader.reload_budget_reclaim"),
 				"model", resolvedName,

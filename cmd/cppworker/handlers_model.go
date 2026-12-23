@@ -1212,7 +1212,7 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 			// а legacy SelectStrategy получал сырой env.
 			if backend != nil {
 				var reclaim uint64
-				env, reclaim = envWithReloadReclaimR900(env, backend.ListModels(), current.Name)
+				reclaim = envWithReloadReclaimR900(&env, backend.ListModels(), current.Name)
 				if reclaim > 0 {
 					logger.Get().Infow("R900: reload budget includes current copy VRAM",
 						"name", current.Name,

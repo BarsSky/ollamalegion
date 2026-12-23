@@ -2,7 +2,9 @@
 
 **Статус:** открыт; это очередь работ, которые можно выполнить на текущем
 Windows-стенде и в репозитории без второго стенда, Qwen4/Nemotron/Muse-файлов
-и удалённого CI-прогона.
+и отдельного remote-окна. CI-инфраструктура уже поправлена (Go 1.25.2, `npm ci`,
+`.env.example`, copylock), но первый прогон на `2789718b` был красным; после
+повторного прогона остаются структурные стражи и, возможно, lint.
 
 ## Основание
 
@@ -15,6 +17,30 @@ Windows-стенде и в репозитории без второго стен
   Glimmer 1.5 (llama.cpp), второй A10-стенд, PR #35154.
 
 ## Приоритет и объём
+
+### 0. CI-зелёный: структурные стражи (приоритет 0, блокирует CI)
+
+Первый CI-прогон после push (`2789718b`, run 51424394147) был красным. Часть
+инфраструктурных причин уже исправлена: Go 1.22 → 1.25.2, golangci-lint
+v1.61.0 → v1.64.8, `npm ci` для runtime-test, `UNIMATE_WORKER_TAG`/
+`UNIMATE_ENGINE_TAG` в `.env.example`, copylock в `envWithReloadReclaimR900`.
+Остаются локально исправимые пункты:
+
+- [ ] `TestR506_NoRoundNamedProdFiles`: 18 боевых файлов с `_rNNN` в имени
+  (включая `internal/balancer/ownership_policy_r1109.go`). Переименовать по
+  теме, без изменения логики; проверить ссылки в docs/CHANGELOG.
+- [ ] `TestR628_NoNewGiantFiles`: 14 файлов ≥1500 строк против базы 3:
+  `handlers_cppworker_profiles.go`, `llamacpp_backend_helpers.go`, `proxy.go`,
+  `handlers_model.go`, три `gguf-detail-*`, `gguf-reexport`,
+  `gguf-renderer-detail-render`, `studio2d-page`, `unimate-viewer.bundle.js`.
+  Не расширять baseline; резать на слои. Для vendored bundle отдельно решить,
+  исключать ли `webui/js/vendor` из метрики читаемости (это не наш модуль).
+- [ ] Проверить после этих правок `go test -tags llama_stub -short ./tests/...`
+  и полный `go test ./...`; отдельно разобрать тайминговые падения
+  `TestHF_BundleReturns202AndRegistersModel`,
+  `TestR493_ExactTokenizeNoTokenizerSource`, `TestR340_ClientAbortMidSSE`,
+  если они повторятся в CI.
+- [ ] После зелёного CI зафиксировать SHA/URL прогонов в плане и CHANGELOG.
 
 ### 1. R1101 — оставшиеся локальные пункты (приоритет 1)
 
@@ -59,9 +85,10 @@ Windows-стенде и в репозитории без второго стен
 
 - [x] `centurion` — default branch GitHub; локальная ветка является
       fast-forward продолжением `github/centurion`.
-- [ ] Запушить `centurion`, дождаться `test` и `CI`, проверить self-hosted
-      Windows и ubuntu-fallback, lint/i18n/WebUI checks; разобрать красные
-      job'ы и перезапустить после исправления.
+- [x] `2789718b` запушен в `github/centurion`; запущены `CI`, `test` и
+      `llama.cpp pin matrix`; `llama.cpp pin matrix` зелёный.
+- [ ] Повторно запушить после CI-фиксов и добиться зелёного `CI`/`test`;
+      self-hosted Windows и ubuntu-fallback, lint/i18n/WebUI checks.
 - [ ] Отдельно проверить `llama-cpp-matrix.yml` (push/path-trigger) и
       `test-c-bridge.yml` (workflow_call); удалённый CI на 1.5-ref относится к
       llama-плану и не считается локально закрытым.

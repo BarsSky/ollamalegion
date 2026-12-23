@@ -1,7 +1,7 @@
 # Self-Hosted CI Runner — Setup and Operation
 
 > **Version:** 2026-06-28 (roadmap 7.1a)
-> **Target machine:** Windows 11 + Go 1.21+ + Docker Desktop + Node.js 18+ (for `scripts/i18n_diff.js`)
+> **Target machine:** Windows 11 + Go 1.23+ (CI uses 1.25.2) + Docker Desktop + Node.js 18+ (for `scripts/i18n_diff.js`)
 > **Repository:** `BarsSky/ollamalegion`
 
 ---
@@ -33,7 +33,7 @@ Before running `setup-runner.ps1`, make sure of the following:
 | Component | Minimum | Recommended | Check |
 |---|---|---|---|
 | **OS** | Windows 10 21H2 | Windows 11 23H2 | `winver` |
-| **Go** | 1.21.0 | 1.22.x | `go version` |
+| **Go** | 1.23.0 | 1.25.2 | `go version` |
 | **Docker Desktop** | 4.20+ | 4.30+ | `docker --version` |
 | **Node.js** | 18 LTS | 20 LTS | `node --version` |
 | **Git** | 2.40+ | latest | `git --version` |

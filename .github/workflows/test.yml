@@ -32,7 +32,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GO_VERSION: "1.22"
+  # Go 1.23+ обязателен: pkg/observability использует http.Request.Pattern.
+  GO_VERSION: "1.25.2"
   GOPROXY: https://proxy.golang.org,direct
   CGO_ENABLED: 1   # нужен для cgo (даже в stub-режиме)
 

@@ -83,7 +83,7 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 
 The repository root keeps only plans with open items or future stages; completed
 and obsolete plans are archived. Other sessions may update their plan files in
-parallel, so re-read the current file before working on one. The complete 21-item
+parallel, so re-read the current file before working on one. The complete
 queue, the suggested overall order and the lifecycle rules are in the Russian
 catalog: [README.ru.md](README.ru.md).
 

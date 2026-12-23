@@ -22,9 +22,14 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 - llama.cpp: the pin is already `cd2112da81`, RPC `12.0.0`; `patches-v1.5` and
   the 1.5-ref CI matrix exist. Remaining: remote CI, live Muse Glimmer
   1.5/vision/RPC acceptance, optional PR #35154.
-- 2D/OpenBone: npm dependencies `@openbone/cli/core/runtime` 0.4.21 are prepared
-  in the working tree, but no consumer code exists; the full CLI path is still
-  open (CLI 0.4.21 cannot read `.obonb`).
+- 2D/OpenBone: npm dependencies `@openbone/cli/core/runtime` 0.4.21 were added
+  by another session without consumer code and have been reverted; the patch is
+  kept at `artifacts/openbone-package-proposal.patch`. The full CLI path is
+  still open (CLI 0.4.21 cannot read `.obonb`).
+- Local backlog plan:
+  [local remainder 2026-12-23](2026-12-23-local-remainder.ru.md) — R1101
+  property/KV/auto-grow, R1108 live, local R1100 acceptance, CI/CD and the
+  OpenBone CLI decision.
 
 ## Historical snapshot (2026-12-20)
 

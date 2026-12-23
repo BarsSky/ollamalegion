@@ -20,9 +20,13 @@
 - **llama.cpp:** фактический пин уже `cd2112da81`, RPC `12.0.0`;
   `patches-v1.5` и CI-матрица на 1.5-ref присутствуют; остаются remote CI,
   живая приёмка Muse Glimmer 1.5/vision/RPC и опциональный PR #35154.
-- **2D/OpenBone:** в рабочем дереве подготовлены npm-зависимости
-  `@openbone/cli/core/runtime` 0.4.21, но кода-потребителя нет; полный
-  CLI-путь остаётся открытым (CLI 0.4.21 не читает `.obonb`).
+- **2D/OpenBone:** npm-зависимости `@openbone/cli/core/runtime` 0.4.21,
+  подготовленные другой сессией без кода-потребителя, откатаны; patch сохранён
+  в `artifacts/openbone-package-proposal.patch`. Полный CLI-путь остаётся
+  открытым (CLI 0.4.21 не читает `.obonb`).
+- **Локальный план:** [локальный остаток 2026-12-23](2026-12-23-local-remainder.ru.md)
+  — R1101 property/KV/auto-grow, R1108 live, локальная часть R1100, CI/CD и
+  откат/решение OpenBone CLI.
 
 ## Исторический снимок (2026-12-20)
 
@@ -82,6 +86,7 @@
 
 ### В работе
 
+- [Локальный остаток 2026-12-23](2026-12-23-local-remainder.ru.md) — R1101 property-тесты/KV-preview/auto-grow guard, R1108 live, локальная часть R1100, CI/CD; внешние хвосты вынесены отдельно.
 - [Per-model admission: слоты, очередь, reload и окно — на модель, а не на бэкенд](2026-12-21-per-model-slot-admission.ru.md) — Stages 0–3 (R1071/R1072) реализованы: `RuntimeModelSlotsByModel`, `ActiveReqsByModel`, per-model lease, очередь по `(backend, model)`, селекторы, окно/reload-pending/guard по модели; unit + live 9B/4B зелёные. Остаётся только условный артефакт падения (не воспроизведён); Qwen4/multi-model — в R1101.
 - [Per-slot context allocation: ручное распределение слотов из WebUI и best-fit назначение](2026-12-22-per-slot-context-allocation.ru.md) — R1101/R1107/R1109: ядро `slotplan`, профиль/API, воркер, WebUI-редактор, unit-тесты и shared window guard готовы. Открыты feasibility/live Qwen4, property-тесты, точный KV-preview и полный auto-grow/auto-reload guard.
 - [R1052: протокольные правила для агентов, контракт и аудит Cline-заплаток](2026-12-21-agent-protocol-rules.ru.md) — зафиксированы AGENTS.md, канонический Agent Tool Contract (RU/EN), аудит R900/R1051/R1049/R1050; R900 core-миграция выполнена в R1053, Cline-адаптер — в R1054, R1051 и R428 alias-подмена удалены из core в R1055/R1057, канонический слой и conformance-тесты — в R1056, live capture и non-Cline smoke выполнены.
@@ -139,6 +144,7 @@
 |---|---|---|---|
 | 2026-12-23 | R1108: единый in-flight реестр, чаты и активность монитора | [RU](2026-12-23-inflight-observability-r1108.ru.md) | - |
 | 2026-12-23 | R1109/R1110: режимы владения, shared-копии, R900 advisory и cold-load owner | [RU](archive/2026-12-23-ownership-policy-r1109.ru.md) | - |
+| 2026-12-23 | Локальный остаток: R1101/R1108/R1100 локально, CI/CD и OpenBone CLI | [RU](2026-12-23-local-remainder.ru.md) | - |
 | - | План распределения моделей по нескольким машинам (RPC) | - | [EN](archive/rpc-model-distribution-plan.md) |
 | - | Round 35 — CppWorker bundled-with-agent r35 (2026-08-12) | - | [EN](archive/round-35-cppworker-bundled-r35.md) |
 | - | Round 35c — env-tunable async load polling timeout (2026-08-13) | - | [EN](archive/round-35c-env-tunable-polling.md) |

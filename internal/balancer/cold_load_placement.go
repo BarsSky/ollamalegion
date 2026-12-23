@@ -631,10 +631,9 @@ func (p *Proxy) startColdLoadR659(plan coldLoadPlanR659, model string, loadSpecs
 	if !p.coldLoadStateR659.markStartedR659(plan.BackendID, model, time.Now()) {
 		return false
 	}
-	// R910: загрузка, начатая этим путём, тоже принадлежит чату-инициатору.
-	if len(loadSpecs) > 0 && loadSpecs[0] != nil && loadSpecs[0].Owner != nil {
-		p.claimModelOwnershipForLoadR1109(plan.BackendID, model, *loadSpecs[0].Owner, loadSpecs[0].Request.SlotPlan)
-	}
+	// R1109: R910-владелец записывается не здесь, а в warmupLlamaCppModel
+	// только после 200/loaded. Асинхронный cold-load не должен оставлять
+	// ghost-владельца при провале загрузки.
 	fit := plan.Fit
 	// АСИНХРОННО, ХОТЯ warmupModel И САМ УЖЕ ЗАГРУЖАЕТ АСИНХРОННО. Его
 	// синхронная часть — это HTTP-запросы к воркеру (health, /api/models/files),
@@ -761,9 +760,7 @@ func (p *Proxy) startColdStartLoadR876b(model string, bt types.BackendType, wind
 	if !p.coldLoadStateR659.markStartedR659(backendID, model, time.Now()) {
 		return false
 	}
-	if len(loadSpecs) > 0 && loadSpecs[0] != nil && loadSpecs[0].Owner != nil {
-		p.claimModelOwnershipForLoadR1109(backendID, model, *loadSpecs[0].Owner, loadSpecs[0].Request.SlotPlan)
-	}
+	// R1109: claim перенесён в warmupLlamaCppModel (после 200/loaded).
 	opts := warmupOptions{NumCtx: window, ContextPerSeq: window}
 	if len(loadSpecs) > 0 {
 		opts.Spec = loadSpecs[0]

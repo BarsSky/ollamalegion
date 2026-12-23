@@ -1,3 +1,11 @@
+## [Unreleased — R1110: cold-load owner только после подтверждённой загрузки, 2026-12-23]
+
+- **Причина:** R659/R876b писали `loadInitiator` до асинхронной загрузки; при 202/провале это оставляло ghost-владельца в `model-owners.json`, и монитор/ownership-права могли относиться к чату, чья загрузка не подтвердилась.
+- **Исправление:** claim перенесён из `startColdLoadR659`/`startColdStartLoadR876b` в `warmupLlamaCppModel`. `200` сразу фиксирует initiator; `202` запускает ожидание фактического `state=loaded` (poll через router, таймаут 15 мин) и пишет owner только после этого. Провал/таймаут — без записи.
+- **Тесты:** новый `internal/balancer/cold_load_owner_r1109_test.go` — (a) удерживаемый `/load` доказывает отсутствие claim до 200, (b) 202 при `loading` не создаёт owner, после `loaded` создаёт; обновлён `owner_window_preflight_r910_test.go` — новая копия получает owner после подтверждённой загрузки. Полный Go — зелёный.
+- **Документация:** `docs/architecture/request-lifecycle` (RU/EN), план `docs/plans/2026-12-23-ownership-policy-r1109.ru.md` (residual закрыт).
+- **Выпуск r1110:** ожидается сборка `balancer:r1110`; `webui:r1109` и `cppworker:gpu-r1109` остаются без изменений кода. Live-проверки shared slotPlan/partial advisory/R900 — в отчёте после раскатки.
+
 ## [Unreleased — R1109: режимы владения, shared-копии и R900 GPU advisory, 2026-12-23]
 
 - **Причина:** ручной apply/reload сохранял старого chat-owner (монитор показывал владельцем чат, который загружал копию до ручной смены профиля); смешанный `slotPlan` — общая копия, но владение и owner-window/shape/reasoning оставались за одним чатом; R900 при request-origin auto-load фиксировал GPU-слои по устаревшему снимку capacity, что давало `requested_gpu_layers_do_not_fit` и ложное сообщение про `n_ctx=3101194`.

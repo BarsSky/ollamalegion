@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -130,4 +131,52 @@ func (p *Proxy) EffectiveConfigAuthorityR1109(backendID, modelName string) strin
 		return modelConfigAuthorityChatR1109
 	}
 	return modelConfigAuthorityOperatorR1109
+}
+
+const (
+	// coldLoadOwnerTimeoutR1109 — сколько ждать фактического loaded после 202,
+	// прежде чем отказаться от записи loadInitiator. Не владелец, а только
+	// наблюдаемость: лучше без записи, чем ghost-owner после неудачной загрузки.
+	coldLoadOwnerTimeoutR1109 = 15 * time.Minute
+	coldLoadOwnerPollR1109    = time.Second
+)
+
+// claimColdLoadOwnerR1109 — claim после подтверждённого 200/loaded. Вынесено
+// из R659/R876b: до R1109 они писали владельца до асинхронной загрузки, и
+// провалившийся load оставлял ghost-владельца.
+func (p *Proxy) claimColdLoadOwnerR1109(backendID, modelName string, opts warmupOptions) bool {
+	if p == nil || opts.Spec == nil || opts.Spec.Owner == nil || opts.Spec.Owner.Key == "" {
+		return false
+	}
+	p.claimModelOwnershipForLoadR1109(backendID, modelName, *opts.Spec.Owner, opts.Spec.Request.SlotPlan)
+	if lg := logger.Get(); lg != nil {
+		lg.Infow("R1109: cold-load initiator claimed after load confirmed",
+			"backend", backendID, "model", modelName,
+			"chat_id", opts.Spec.Owner.ID, "chat_key", opts.Spec.Owner.Key)
+	}
+	return true
+}
+
+// waitForColdLoadOwnerR1109 — после 202 дождаться state=loaded и только тогда
+// записать initiator. Ошибка/таймаут — без записи; ghost-владелец исключён.
+func (p *Proxy) waitForColdLoadOwnerR1109(backendID, modelName string, opts warmupOptions) {
+	if p == nil || opts.Spec == nil || opts.Spec.Owner == nil || p.llamaCppRouter == nil {
+		return
+	}
+	deadline := time.Now().Add(coldLoadOwnerTimeoutR1109)
+	for {
+		if p.llamaCppRouter.isModelReadyOnBackend(backendID, modelName) {
+			p.claimColdLoadOwnerR1109(backendID, modelName, opts)
+			return
+		}
+		if time.Now().After(deadline) {
+			if lg := logger.Get(); lg != nil {
+				lg.Warnw("R1109: cold-load owner not claimed — model did not become loaded before timeout",
+					"backend", backendID, "model", modelName,
+					"chat_id", opts.Spec.Owner.ID, "chat_key", opts.Spec.Owner.Key)
+			}
+			return
+		}
+		time.Sleep(coldLoadOwnerPollR1109)
+	}
 }

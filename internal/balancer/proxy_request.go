@@ -1341,6 +1341,9 @@ func (p *Proxy) warmupLlamaCppModel(backendID, host string, port int, model stri
 					"backend", backendID, "model", model, "status", resp.StatusCode,
 					"numCtx", opts.NumCtx, "contextPerSeq", opts.ContextPerSeq)
 				p.markLlamaCppModelLoadingInMetrics(backendID, model)
+				// R1109: 202 — это только принятие. initiator фиксируем после
+				// фактического loaded, а не до результата асинхронной загрузки.
+				go p.waitForColdLoadOwnerR1109(backendID, model, opts)
 				return
 			}
 			logger.Get().Infow("warmupLlamaCppModel: model loaded into VRAM",
@@ -1348,6 +1351,7 @@ func (p *Proxy) warmupLlamaCppModel(backendID, host string, port int, model stri
 				"numCtx", opts.NumCtx, "contextPerSeq", opts.ContextPerSeq,
 				"gpuLayers", opts.GPULayers)
 			p.updateLlamaCppRunningModelInMetrics(backendID, model, opts.ContextPerSeq)
+			p.claimColdLoadOwnerR1109(backendID, model, opts)
 		} else {
 			logger.Get().Warnw("warmupLlamaCppModel: model load returned non-2xx",
 				"backend", backendID, "model", model, "status", resp.StatusCode,

@@ -56,6 +56,11 @@ type r659Worker struct {
 	canLoadOwn     *bool  // nil = поле отсутствует (старый воркер)
 	apiModelsCode  int    // 0 = 200, иначе заданный код
 	modelsGETCount int
+	// R1109: управляемая загрузка для проверки claim после фактического
+	// 200/loaded. loadGate блокирует /load до релиза; loadStatus задаёт 200/202.
+	loadGate                <-chan struct{}
+	loadStatus              int
+	allowModelsWithoutProbe bool
 }
 
 func newR659Worker(t *testing.T) *r659Worker {
@@ -73,7 +78,10 @@ func newR659Worker(t *testing.T) *r659Worker {
 		// копия с геометрией) своим ответом «моделей нет, VRAM неизвестна» — и тесты
 		// R659 становились бы таймингозависимыми (падали только под -race, когда
 		// первый опрос успевал раньше проверки).
-		if r.Header.Get("X-R659-Probe") == "" {
+		w.mu.Lock()
+		allowModelsWithoutProbe := w.allowModelsWithoutProbe
+		w.mu.Unlock()
+		if r.Header.Get("X-R659-Probe") == "" && !allowModelsWithoutProbe {
 			rw.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -111,8 +119,16 @@ func newR659Worker(t *testing.T) *r659Worker {
 		_ = json.Unmarshal(raw, &body)
 		w.mu.Lock()
 		w.loads = append(w.loads, body)
+		gate := w.loadGate
+		status := w.loadStatus
 		w.mu.Unlock()
-		rw.WriteHeader(http.StatusOK)
+		if gate != nil {
+			<-gate
+		}
+		if status == 0 {
+			status = http.StatusOK
+		}
+		rw.WriteHeader(status)
 		_, _ = io.WriteString(rw, `{"status":"ok"}`)
 	})
 	w.srv = httptest.NewServer(mux)

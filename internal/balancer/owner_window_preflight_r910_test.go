@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"ollama-loadbalancer/pkg/types"
 )
@@ -79,7 +80,10 @@ func TestR910_NonOwnerWindowReloadStartsNewCopy(t *testing.T) {
 	if got := p.activeStreamsOnModel("master", r659Model); got != 0 {
 		t.Fatalf("unexpected streams on owner backend: %d", got)
 	}
-	owner, ok := p.ModelOwnershipR910("a10", r659Model)
+	// R1109: новая копия асинхронна. Владелец появляется только после
+	// подтверждённой загрузки, а не в момент ответа 503/202.
+	worker.waitLoads(t, 1)
+	owner, ok := waitOwnershipR1109Test(p, "a10", r659Model, 3*time.Second)
 	if !ok || owner.ChatKey != "chat:other" {
 		t.Fatalf("new copy ownership = %+v (ok=%v), want chat:other", owner, ok)
 	}
@@ -87,7 +91,6 @@ func TestR910_NonOwnerWindowReloadStartsNewCopy(t *testing.T) {
 	if !ok || old.ChatKey != "chat:owner" {
 		t.Fatalf("owner copy ownership changed: %+v (ok=%v)", old, ok)
 	}
-	worker.waitLoads(t, 1)
 }
 
 // TestR910_OwnerWindowReloadIsNotIntercepted — владелец своей копии проходит

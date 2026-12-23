@@ -146,6 +146,9 @@ proxy path.
   a shared copy, and `assign owner` is rejected for it.
 - A manual `apply/reload` or manual load operation clears the old chat owner:
   an operator configuration must not inherit ownership from a previous request.
+- Cold-load R659/R876b records `loadInitiator` only after the load is confirmed:
+  immediately on `200`, or after the real `state=loaded` for `202`. Before that
+  the initiator is not written, so a failed async load cannot leave a ghost owner.
 - Monitor/API expose `ownershipMode`, `configAuthority`, `loadInitiatorChat*`;
   a shared copy is shown as “shared copy”, not as one chat's owner badge.
 

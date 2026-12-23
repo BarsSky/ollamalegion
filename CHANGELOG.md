@@ -6,9 +6,9 @@
 - **Ручные операции:** успешный `apply/reload` профиля и ручной cluster load/reload снимают старого chat-владельца; монитор больше не показывает владельцем старый чат после операторской смены профиля.
 - **API/монитор:** `/api/v1/sessions` отдаёт `ownershipMode`, `configAuthority`, `loadInitiatorChat*`; монитор показывает «общая копия» и `инициатор загрузки`, не-owner строка exclusive показывает фактического владельца, для shared кнопки назначения скрыты.
 - **R900:** request-origin partial/multi-node план больше не фиксирует GPU-слои без явного configured-значения и без RPC/доноров — воркер получает AUTO и выбирает фактическую раскладку. При RPC/донорах прежний R900-план сохраняется, чтобы не сломать раскладку RAM/VRAM.
-- **Тесты:** новые `internal/balancer/ownership_policy_r1109_test.go`, `internal/api/ownership_r1109_test.go`, `webui/tests/ownership-roles-r1109.test.js`; полный Go и WebUI-прогон — см. отчёт о выпуске.
+- **Тесты:** новые `internal/balancer/ownership_policy_r1109_test.go`, `internal/api/ownership_r1109_test.go`, `webui/tests/ownership-roles-r1109.test.js`; полный Go (`balancer`/`api`/`memfit`/`types`) и WebUI **275/275** — зелёные; `go vet` — чисто.
 - **Документация:** `docs/architecture/request-lifecycle` (RU/EN), план `docs/plans/2026-12-23-ownership-policy-r1109.ru.md`.
-- **Раскатка:** ожидается сборка `balancer:r1109`/`webui:r1109`/`cppworker:gpu-r1109`; cppworker соберётся с исправлением memfit R1108, чтобы убрать старую подсказку про n_ctx.
+- **Выпуск r1109 (2026-12-23):** `balancer:r1109`, `webui:r1109` и `cppworker:gpu-r1109` собраны из `4760e243`; cppworker включает исправление memfit R1108 (llama `cd2112da81`, RPC `12.0.0`). Все три контейнера healthy, `/api/v1/ping` ok, `check-image-tags.ps1` — OK. Live: request-origin auto-load Qwen3.8-9B без `num_ctx` прошёл 200, старая подсказка про `n_ctx=3101194` не появилась (в этом конкретном прогоне план был full_gpu; partial advisory проверен unit-тестом). Live смешанного slotPlan с двумя чатами и ручного снятия owner ещё ожидается.
 
 ## [Unreleased — R1108: единый in-flight реестр, чаты и активность монитора, 2026-12-23]
 

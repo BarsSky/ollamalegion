@@ -74,6 +74,7 @@ type ggufBgModelInfo struct {
 	SlotClasses         []types.SlotClassStatus    `json:"slot_classes,omitempty"`
 	Demand              *types.SlotDemandSummary   `json:"demand,omitempty"`
 	OperatorLoad        *types.OperatorLoadOptions `json:"operator_load,omitempty"`
+	OperatorLoadPlanned *types.OperatorLoadOptions `json:"operator_load_planned,omitempty"`
 	OperatorLoadApplied *types.OperatorLoadOptions `json:"operator_load_applied,omitempty"`
 	LoadCapabilities    *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
 	KVUnified           bool                       `json:"kv_unified,omitempty"`
@@ -218,6 +219,7 @@ func buildGgufBgInfo(bm types.BackendMetrics, bt types.BackendType) ggufBgInfo {
 			KVUnified:           m.KVUnified,
 			Demand:              m.Demand,
 			OperatorLoad:        m.OperatorLoad,
+			OperatorLoadPlanned: m.OperatorLoadPlanned,
 			OperatorLoadApplied: m.OperatorLoadApplied,
 			LoadCapabilities:    m.LoadCapabilities,
 			ReasoningEnabled:    m.ReasoningEnabled,

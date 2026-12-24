@@ -156,6 +156,9 @@ type ModelInfo struct {
 	SlotClasses []types.SlotClassStatus `json:"slotClasses,omitempty"`
 	// R1115 A+: запрошенный operator-only MoE/MTP-блок (source of reload inheritance).
 	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
+	// OperatorLoadPlanned — что план загрузки собирался применить (в shadow
+	// виден план, даже если applied пустой).
+	OperatorLoadPlanned *types.OperatorLoadOptions `json:"operatorLoadPlanned,omitempty"`
 	// OperatorLoadApplied — что реально применено загрузкой (shadow/nil = ничего).
 	OperatorLoadApplied *types.OperatorLoadOptions `json:"operatorLoadApplied,omitempty"`
 	// LoadCapabilities — что поддержано моделью/сборкой, с учётом feature gate.

@@ -417,6 +417,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			Demand *types.SlotDemandSummary `json:"demand,omitempty"`
 			// R1115 A+: operator-only MoE/MTP и capability (snake_case).
 			OperatorLoad        *types.OperatorLoadOptions `json:"operator_load,omitempty"`
+			OperatorLoadPlanned *types.OperatorLoadOptions `json:"operator_load_planned,omitempty"`
 			OperatorLoadApplied *types.OperatorLoadOptions `json:"operator_load_applied,omitempty"`
 			LoadCapabilities    *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
 			// R346 (2026-10-30): фактический offload. R248 добавил его в ответ
@@ -594,6 +595,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			KVUnified:           m.KVUnified,
 			Demand:              m.Demand,
 			OperatorLoad:        m.OperatorLoad,
+			OperatorLoadPlanned: m.OperatorLoadPlanned,
 			OperatorLoadApplied: m.OperatorLoadApplied,
 			LoadCapabilities:    m.LoadCapabilities,
 			BatchSize:           m.BatchSize, // R213: было жёстко 0 — воркер это поле отдаёт

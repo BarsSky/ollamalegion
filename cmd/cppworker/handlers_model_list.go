@@ -289,6 +289,7 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			"kv_unified":   m.KVUnified,
 			// R1115 A+: запрошенный operator-only MoE/MTP (не «применено»).
 			"operator_load":         m.OperatorLoad,
+			"operator_load_planned": m.OperatorLoadPlanned,
 			"operator_load_applied": m.OperatorLoadApplied,
 			"expert_count":          m.ExpertCount,
 			"expert_used_count":     m.ExpertUsedCount,

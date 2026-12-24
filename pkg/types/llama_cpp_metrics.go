@@ -219,6 +219,7 @@ type LlamaCppModel struct {
 	Demand *SlotDemandSummary `json:"demand,omitempty"`
 	// R1115 A+: operator-only запрос и capability MoE/MTP.
 	OperatorLoad        *OperatorLoadOptions `json:"operatorLoad,omitempty"`
+	OperatorLoadPlanned *OperatorLoadOptions `json:"operatorLoadPlanned,omitempty"`
 	OperatorLoadApplied *OperatorLoadOptions `json:"operatorLoadApplied,omitempty"`
 	LoadCapabilities    *LoadCapabilities    `json:"loadCapabilities,omitempty"`
 	KVUnified           bool                 `json:"kvUnified,omitempty"`

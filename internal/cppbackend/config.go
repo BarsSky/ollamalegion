@@ -225,6 +225,9 @@ type Config struct {
 	EnableMoECache bool `json:"enableMoECache"`
 	EnableNCPUMoe  bool `json:"enableNCPUMoe"`
 	EnableMTP      bool `json:"enableMTP"`
+	// OperatorLoadShadow — R1115 A+: считать/валидировать plan, но не применять
+	// operator-only поля; диагностика показывает mode=shadow. Default off.
+	OperatorLoadShadow bool `json:"operatorLoadShadow"`
 
 	// Round 18 P0.3 (2026-08-04): per-user parallel limit (fair-share).
 	// 0 = unlimited (default, backward-compat). >0 = max parallel requests per
@@ -541,6 +544,9 @@ func LoadConfigFromEnv() Config {
 	}
 	if v := os.Getenv("CPPWORKER_ENABLE_MTP"); v != "" {
 		cfg.EnableMTP = v == "1" || strings.ToLower(v) == "true"
+	}
+	if v := os.Getenv("CPPWORKER_OPERATOR_LOAD_SHADOW"); v != "" {
+		cfg.OperatorLoadShadow = v == "1" || strings.ToLower(v) == "true"
 	}
 
 	// Idle unload (автовыгрузка моделей).

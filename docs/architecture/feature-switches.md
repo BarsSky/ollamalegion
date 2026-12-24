@@ -26,6 +26,7 @@ If you think "the feature does not work", check this list first.
 | `CPPWORKER_ENABLE_MOE_CACHE` | **off** (R1115) | operator-only `moeCacheMib`/`moeCacheCpuShare` from the profile are rejected at load; `moE`/MTP are not enabled |
 | `CPPWORKER_ENABLE_N_CPU_MOE` | **off** (R1115) | operator-only `nCpuMoe` is rejected; MoE experts are not moved to CPU |
 | `CPPWORKER_ENABLE_MTP` | **off** (R1115) | operator-only `mtp=true` is rejected; the MTP helper is not enabled yet |
+| `CPPWORKER_OPERATOR_LOAD_SHADOW` | **off** (R1115) | operator-only MoE/MTP is validated in shadow mode but not applied; capability reports `mode=shadow` |
 | `LB_ALLOW_REQUEST_TIMEOUTS` | **off** | per-model request timeouts are not applied (inference with no time limit) |
 | `LB_ALLOW_PROFILE_TIMEOUTS` | **off** | timeouts from the model profile are ignored |
 | `LB_ALLOW_NCTX_RELOAD_TIMEOUT` | **off** | the window reload timeout is not applied |

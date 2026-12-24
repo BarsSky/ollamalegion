@@ -19,10 +19,10 @@ func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
 	op := &types.OperatorLoadOptions{MoECacheMib: &mib, MoECacheCPUShare: &share, NCPUMoe: &n}
 
 	cfg := bridge.ModelConfig{}
-	if err := ApplyOperatorLoadToBridge(op, &cfg, false, false, false); err == nil {
+	if err := ApplyOperatorLoadToBridge(op, &cfg, false, false, false, false); err == nil {
 		t.Fatal("disabled moe cache must be rejected")
 	}
-	if err := ApplyOperatorLoadToBridge(op, &cfg, true, true, false); err != nil {
+	if err := ApplyOperatorLoadToBridge(op, &cfg, true, true, false, false); err != nil {
 		t.Fatalf("enabled moe fields: %v", err)
 	}
 	if cfg.MoECacheSize != 256*1024*1024 || cfg.MoECacheCPUShare != float32(0.25) {
@@ -34,16 +34,16 @@ func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
 	if !strings.Contains(cfg.OverrideTensors[0], "blk") {
 		t.Fatalf("pattern = %q", cfg.OverrideTensors[0])
 	}
-	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{NCPUMoe: &n}, &bridge.ModelConfig{OverrideTensors: []string{"x"}, OverrideTensorBufts: []string{"CPU"}}, false, true, false); err == nil {
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{NCPUMoe: &n}, &bridge.ModelConfig{OverrideTensors: []string{"x"}, OverrideTensorBufts: []string{"CPU"}}, false, true, false, false); err == nil {
 		t.Fatal("nCpuMoe + explicit overrides must conflict")
 	}
-	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(true)}, &bridge.ModelConfig{}, false, false, false); err == nil {
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(true)}, &bridge.ModelConfig{}, false, false, false, false); err == nil {
 		t.Fatal("MTP must be explicitly unavailable, not silently ignored")
 	}
-	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(false)}, &bridge.ModelConfig{}, false, false, false); err != nil {
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(false)}, &bridge.ModelConfig{}, false, false, false, false); err != nil {
 		t.Fatalf("explicit MTP off should be accepted: %v", err)
 	}
-	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MoECacheCPUShare: opPtrFloat(0.5)}, &bridge.ModelConfig{}, true, false, false); err == nil {
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MoECacheCPUShare: opPtrFloat(0.5)}, &bridge.ModelConfig{}, true, false, false, false); err == nil {
 		t.Fatal("share without cache must be rejected")
 	}
 }
@@ -54,5 +54,22 @@ func TestR1115_OperatorMemoryBudget(t *testing.T) {
 	ApplyOperatorMemoryBudgetR1115(&types.OperatorLoadOptions{MoECacheMib: &mib}, &b)
 	if b.VRAMReserve != memfit.MiBOf(2560) {
 		t.Fatalf("VRAMReserve = %s, want +512 MiB", b.VRAMReserve)
+	}
+}
+
+func TestR1115_OperatorLoadShadowDoesNotApply(t *testing.T) {
+	mib := 256
+	n := 2
+	op := &types.OperatorLoadOptions{MoECacheMib: &mib, NCPUMoe: &n}
+	cfg := bridge.ModelConfig{}
+	if err := ApplyOperatorLoadToBridge(op, &cfg, true, true, false, true); err != nil {
+		t.Fatalf("shadow validation: %v", err)
+	}
+	if cfg.MoECacheSize != 0 || len(cfg.OverrideTensors) != 0 {
+		t.Fatalf("shadow must not mutate load config: %+v", cfg)
+	}
+	caps := LoadCapabilitiesForR1115(Config{OperatorLoadShadow: true}, 128, 0)
+	if caps.Mode != "shadow" {
+		t.Fatalf("mode = %q, want shadow", caps.Mode)
 	}
 }

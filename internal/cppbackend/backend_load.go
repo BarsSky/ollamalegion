@@ -599,7 +599,7 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	// R1115 A+: operator-only MoE/MTP. Явный отказ при выключенной функции/
 	// неподдерживаемой возможности; никакого тихого игнорирования.
 	if err := ApplyOperatorLoadToBridge(opts.OperatorLoad, &cfg,
-		b.cfg.EnableMoECache, b.cfg.EnableNCPUMoe, b.cfg.EnableMTP); err != nil {
+		b.cfg.EnableMoECache, b.cfg.EnableNCPUMoe, b.cfg.EnableMTP, b.cfg.OperatorLoadShadow); err != nil {
 		return fmt.Errorf("operator load: %w", err)
 	}
 

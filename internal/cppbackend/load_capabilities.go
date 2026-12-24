@@ -12,6 +12,12 @@ func LoadCapabilitiesForR1115(cfg Config, expertCount, nextn int) *types.LoadCap
 		MTPFeature: cfg.EnableMTP,
 		MTP:        false,
 		Source:     "model+worker",
+		Mode:       "off",
+	}
+	if cfg.OperatorLoadShadow {
+		caps.Mode = "shadow"
+	} else if cfg.EnableMoECache || cfg.EnableNCPUMoe || cfg.EnableMTP {
+		caps.Mode = "on"
 	}
 	caps.MoECache = caps.MoE && cfg.EnableMoECache
 	caps.NCPUMoe = caps.MoE && cfg.EnableNCPUMoe

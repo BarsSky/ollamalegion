@@ -1181,6 +1181,7 @@ services:
       - CPPWORKER_ENABLE_MOE_CACHE=${CPPWORKER_ENABLE_MOE_CACHE:-false}
       - CPPWORKER_ENABLE_N_CPU_MOE=${CPPWORKER_ENABLE_N_CPU_MOE:-false}
       - CPPWORKER_ENABLE_MTP=${CPPWORKER_ENABLE_MTP:-false}
+      - CPPWORKER_OPERATOR_LOAD_SHADOW=${CPPWORKER_OPERATOR_LOAD_SHADOW:-false}
       # Parallel model slots (n_parallel / n_seq_max). Default 1 (R403): slots
       # DIVIDE the context window, so parallel=2 halves the window a single
       # session gets. Operator can raise it in the model profile (`parallel`) or

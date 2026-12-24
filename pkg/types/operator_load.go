@@ -18,6 +18,7 @@ import "fmt"
 type LoadCapabilities struct {
 	Reason     string `json:"reason,omitempty"`
 	Source     string `json:"source,omitempty"`
+	Mode       string `json:"mode,omitempty"`
 	MoE        bool   `json:"moe"`
 	MoECache   bool   `json:"moeCache"`
 	NCPUMoe    bool   `json:"nCpuMoe"`

@@ -5,7 +5,7 @@ import "testing"
 func TestR1115_LoadCapabilities(t *testing.T) {
 	cfg := Config{EnableMoECache: true, EnableNCPUMoe: true, EnableMTP: true}
 	c := LoadCapabilitiesForR1115(cfg, 128, 1)
-	if !c.MoE || !c.MoECache || !c.NCPUMoe || !c.MTPModel || !c.MTPFeature {
+	if !c.MoE || !c.MoECache || !c.NCPUMoe || !c.MTPModel || !c.MTPFeature || c.Mode != "on" {
 		t.Fatalf("MoE capabilities = %+v", c)
 	}
 	if c.MTP {

@@ -8,6 +8,7 @@ import (
 
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/memfit"
+	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -62,7 +63,7 @@ func ValidateOperatorLoadModelR1115(op *types.OperatorLoadOptions, meta *GGUFMod
 // компилируется в tensor buft overrides. MTP пока только явный отказ:
 // его исполнение требует отдельного helper-слоя (см. R1115 этап 4).
 func ApplyOperatorLoadToBridge(op *types.OperatorLoadOptions, cfg *bridge.ModelConfig,
-	enableMoECache, enableNCPUMoe, enableMTP bool) error {
+	enableMoECache, enableNCPUMoe, enableMTP, shadow bool) error {
 	if op == nil || op.IsZero() {
 		return nil
 	}
@@ -77,6 +78,13 @@ func ApplyOperatorLoadToBridge(op *types.OperatorLoadOptions, cfg *bridge.ModelC
 			return fmt.Errorf("operatorLoad: mtp feature is disabled (CPPWORKER_ENABLE_MTP=false)")
 		}
 		return fmt.Errorf("operatorLoad: mtp is not available in this worker build (R1115 design gate)")
+	}
+	if shadow {
+		if logger.Get() != nil {
+			logger.Get().Infow("operatorLoad: shadow plan validated but not applied",
+				"requested", op.Clone())
+		}
+		return nil
 	}
 	if op.MoECacheMib != nil && *op.MoECacheMib > 0 {
 		if !enableMoECache {

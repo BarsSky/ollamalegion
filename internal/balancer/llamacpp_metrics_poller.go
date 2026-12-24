@@ -416,8 +416,9 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// R1114: спрос из /api/models воркера (snake_case, как и соседние поля).
 			Demand *types.SlotDemandSummary `json:"demand,omitempty"`
 			// R1115 A+: operator-only MoE/MTP и capability (snake_case).
-			OperatorLoad     *types.OperatorLoadOptions `json:"operator_load,omitempty"`
-			LoadCapabilities *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
+			OperatorLoad        *types.OperatorLoadOptions `json:"operator_load,omitempty"`
+			OperatorLoadApplied *types.OperatorLoadOptions `json:"operator_load_applied,omitempty"`
+			LoadCapabilities    *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
 			// R346 (2026-10-30): фактический offload. R248 добавил его в ответ
 			// воркера (`gpu_layers_actual`), но поллер декодировал только
 			// `gpu_layers` — поля, которого в /api/models НЕТ. Из-за этого
@@ -587,18 +588,19 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			MaxSlots:      m.MaxSlots, // R83: сколько слотов завёл cppworker (>=1)
 			// R83-fix: окно ОДНОГО слота — по нему ограничиваем запрос клиента,
 			// а не по суммарному ContextLength.
-			ContextPerSeq:     m.ContextPerSeq,
-			SlotPlan:          m.SlotPlan,
-			SlotClasses:       m.SlotClasses,
-			KVUnified:         m.KVUnified,
-			Demand:            m.Demand,
-			OperatorLoad:      m.OperatorLoad,
-			LoadCapabilities:  m.LoadCapabilities,
-			BatchSize:         m.BatchSize, // R213: было жёстко 0 — воркер это поле отдаёт
-			NumGPULayers:      gpuLayers,
-			Quantization:      quant,
-			State:             state,
-			DeviceLayersExact: devLayers,
+			ContextPerSeq:       m.ContextPerSeq,
+			SlotPlan:            m.SlotPlan,
+			SlotClasses:         m.SlotClasses,
+			KVUnified:           m.KVUnified,
+			Demand:              m.Demand,
+			OperatorLoad:        m.OperatorLoad,
+			OperatorLoadApplied: m.OperatorLoadApplied,
+			LoadCapabilities:    m.LoadCapabilities,
+			BatchSize:           m.BatchSize, // R213: было жёстко 0 — воркер это поле отдаёт
+			NumGPULayers:        gpuLayers,
+			Quantization:        quant,
+			State:               state,
+			DeviceLayersExact:   devLayers,
 			// Round 18: architecture metadata — frontend использует для оценки
 			// VRAM/RAM split по слоям (cppworker не сообщает actual per-model usage).
 			Architecture: m.Architecture,

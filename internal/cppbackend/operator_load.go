@@ -58,6 +58,34 @@ func ValidateOperatorLoadModelR1115(op *types.OperatorLoadOptions, meta *GGUFMod
 	return nil
 }
 
+// AppliedOperatorLoadR1115 — что из operator-блока было применено (для
+// requested/applied диагностики). В shadow ничего не применяется; MTP пока
+// всегда отсутствует. nil = применённых полей нет.
+func AppliedOperatorLoadR1115(op *types.OperatorLoadOptions, enableMoECache, enableNCPUMoe, enableMTP, shadow bool) *types.OperatorLoadOptions {
+	if op == nil || op.IsZero() || shadow {
+		return nil
+	}
+	out := &types.OperatorLoadOptions{}
+	if op.MoECacheMib != nil && *op.MoECacheMib > 0 && enableMoECache {
+		v := *op.MoECacheMib
+		out.MoECacheMib = &v
+		if op.MoECacheCPUShare != nil {
+			s := *op.MoECacheCPUShare
+			out.MoECacheCPUShare = &s
+		}
+	}
+	if op.NCPUMoe != nil && *op.NCPUMoe > 0 && enableNCPUMoe {
+		v := *op.NCPUMoe
+		out.NCPUMoe = &v
+	}
+	// MTP: helper пока не реализован; enableMTP не делает его applied.
+	_ = enableMTP
+	if out.IsZero() {
+		return nil
+	}
+	return out
+}
+
 // ApplyOperatorLoadToBridge валидирует operator-блок и переносит его в
 // bridge.ModelConfig. MoE cache идёт в llama_context_params; nCpuMoe
 // компилируется в tensor buft overrides. MTP пока только явный отказ:

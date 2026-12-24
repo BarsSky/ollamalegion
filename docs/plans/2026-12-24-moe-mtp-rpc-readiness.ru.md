@@ -573,5 +573,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   `CPPWORKER_OPERATOR_LOAD_SHADOW` (валидирует, но не применяет; capability
   `mode=shadow`). Выпуск r1115 раскатан и проверен live (worker r1115,
   `ram_usable_mb=14062`, loadCapabilities Qwen3 `mode=off`; UI отдаёт
-  `gguf-operator-load.js`). MTP helper и полная live-приёмка Nemotron/Qwen4
-  остаются; ручной второй стенд — вне сессии.
+  `gguf-operator-load.js`). Профильный API live принял/вернул operatorLoad и
+  удалил тестовый профиль. Введено разделение `operatorLoad` (requested) и
+  `operatorLoadApplied` (actual), shadow/disabled дают пустой applied.
+  MTP helper и полная live-приёмка Nemotron/Qwen4 остаются; ручной второй
+  стенд — вне сессии.

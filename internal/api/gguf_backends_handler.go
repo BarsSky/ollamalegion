@@ -70,19 +70,20 @@ type ggufBgModelInfo struct {
 	MaxSlots      int    `json:"max_slots,omitempty"`
 	ContextPerSeq int    `json:"context_per_seq,omitempty"`
 	// R1101: ручной план слотов разных окон + живая occupancy классов.
-	SlotPlan          *types.SlotPlan            `json:"slot_plan,omitempty"`
-	SlotClasses       []types.SlotClassStatus    `json:"slot_classes,omitempty"`
-	Demand            *types.SlotDemandSummary   `json:"demand,omitempty"`
-	OperatorLoad      *types.OperatorLoadOptions `json:"operator_load,omitempty"`
-	LoadCapabilities  *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
-	KVUnified         bool                       `json:"kv_unified,omitempty"`
-	ReasoningEnabled  *bool                      `json:"reasoning_enabled,omitempty"`
-	DeviceLayersExact []types.DeviceLayerRange   `json:"device_layers_exact,omitempty"`
-	Quantization      string                     `json:"quantization,omitempty"`
-	SizeBytes         uint64                     `json:"size_bytes,omitempty"`
-	NLayers           int                        `json:"n_layers,omitempty"`
-	Architecture      string                     `json:"architecture,omitempty"`
-	GGUFMaxContext    int                        `json:"gguf_max_context,omitempty"`
+	SlotPlan            *types.SlotPlan            `json:"slot_plan,omitempty"`
+	SlotClasses         []types.SlotClassStatus    `json:"slot_classes,omitempty"`
+	Demand              *types.SlotDemandSummary   `json:"demand,omitempty"`
+	OperatorLoad        *types.OperatorLoadOptions `json:"operator_load,omitempty"`
+	OperatorLoadApplied *types.OperatorLoadOptions `json:"operator_load_applied,omitempty"`
+	LoadCapabilities    *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
+	KVUnified           bool                       `json:"kv_unified,omitempty"`
+	ReasoningEnabled    *bool                      `json:"reasoning_enabled,omitempty"`
+	DeviceLayersExact   []types.DeviceLayerRange   `json:"device_layers_exact,omitempty"`
+	Quantization        string                     `json:"quantization,omitempty"`
+	SizeBytes           uint64                     `json:"size_bytes,omitempty"`
+	NLayers             int                        `json:"n_layers,omitempty"`
+	Architecture        string                     `json:"architecture,omitempty"`
+	GGUFMaxContext      int                        `json:"gguf_max_context,omitempty"`
 }
 
 type ggufBgGpuMemInfo struct {
@@ -206,25 +207,26 @@ func buildGgufBgInfo(bm types.BackendMetrics, bt types.BackendType) ggufBgInfo {
 			ContextSize: m.ContextLength,
 			// R213: факты инстанса (источник — /api/models воркера через
 			// llamacpp_metrics_poller). Без них UI подставлял «f16» и «0 слоёв».
-			KvCacheType:       m.KvCacheType,
-			GPULayers:         m.NumGPULayers,
-			BatchSize:         m.BatchSize,
-			Parallel:          m.Parallel,
-			MaxSlots:          m.MaxSlots,
-			ContextPerSeq:     m.ContextPerSeq,
-			SlotPlan:          m.SlotPlan,
-			SlotClasses:       m.SlotClasses,
-			KVUnified:         m.KVUnified,
-			Demand:            m.Demand,
-			OperatorLoad:      m.OperatorLoad,
-			LoadCapabilities:  m.LoadCapabilities,
-			ReasoningEnabled:  m.ReasoningEnabled,
-			DeviceLayersExact: m.DeviceLayersExact,
-			Quantization:      m.Quantization,
-			SizeBytes:         m.Size,
-			NLayers:           m.NLayers,
-			Architecture:      m.Architecture,
-			GGUFMaxContext:    m.GGUFMaxContext,
+			KvCacheType:         m.KvCacheType,
+			GPULayers:           m.NumGPULayers,
+			BatchSize:           m.BatchSize,
+			Parallel:            m.Parallel,
+			MaxSlots:            m.MaxSlots,
+			ContextPerSeq:       m.ContextPerSeq,
+			SlotPlan:            m.SlotPlan,
+			SlotClasses:         m.SlotClasses,
+			KVUnified:           m.KVUnified,
+			Demand:              m.Demand,
+			OperatorLoad:        m.OperatorLoad,
+			OperatorLoadApplied: m.OperatorLoadApplied,
+			LoadCapabilities:    m.LoadCapabilities,
+			ReasoningEnabled:    m.ReasoningEnabled,
+			DeviceLayersExact:   m.DeviceLayersExact,
+			Quantization:        m.Quantization,
+			SizeBytes:           m.Size,
+			NLayers:             m.NLayers,
+			Architecture:        m.Architecture,
+			GGUFMaxContext:      m.GGUFMaxContext,
 		})
 	}
 	for _, wm := range bm.WarmingUpModels {

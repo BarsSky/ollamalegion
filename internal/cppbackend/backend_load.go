@@ -1131,6 +1131,8 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	}
 	if opts.OperatorLoad != nil && !opts.OperatorLoad.IsZero() {
 		inst.info.OperatorLoad = opts.OperatorLoad.Clone()
+		inst.info.OperatorLoadApplied = AppliedOperatorLoadR1115(
+			opts.OperatorLoad, b.cfg.EnableMoECache, b.cfg.EnableNCPUMoe, b.cfg.EnableMTP, b.cfg.OperatorLoadShadow)
 	}
 	// Окно на клиента — из фактического суммарного n_ctx и числа слотов.
 	//

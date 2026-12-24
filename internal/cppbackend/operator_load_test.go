@@ -73,3 +73,19 @@ func TestR1115_OperatorLoadShadowDoesNotApply(t *testing.T) {
 		t.Fatalf("mode = %q, want shadow", caps.Mode)
 	}
 }
+
+func TestR1115_AppliedOperatorLoad(t *testing.T) {
+	mib := 256
+	n := 2
+	op := &types.OperatorLoadOptions{MoECacheMib: &mib, NCPUMoe: &n}
+	applied := AppliedOperatorLoadR1115(op, true, true, false, false)
+	if applied == nil || applied.MoECacheMib == nil || *applied.MoECacheMib != 256 || applied.NCPUMoe == nil {
+		t.Fatalf("applied = %+v", applied)
+	}
+	if shadow := AppliedOperatorLoadR1115(op, true, true, false, true); shadow != nil {
+		t.Fatalf("shadow must not report applied: %+v", shadow)
+	}
+	if partial := AppliedOperatorLoadR1115(op, true, false, false, false); partial == nil || partial.NCPUMoe != nil {
+		t.Fatalf("partial applied = %+v", partial)
+	}
+}

@@ -94,3 +94,23 @@ func TestR1101_ReloadHintsCarrySlotPlan(t *testing.T) {
 		t.Fatal("reload payload lost slotPlan")
 	}
 }
+
+func TestR1101_PinnedProfileSlotPlanReachesLoadBody(t *testing.T) {
+	prof := types.LlamaCppModelProfile{Pinned: true, SlotPlan: r1101BalancerPlan()}
+	req := ModelOpRequest{ModelName: "qwen"}
+	applyPinnedProfileLoadParamsR901(&req, prof)
+	if req.SlotPlan == nil || req.SlotPlan.SlotCount() != 8 {
+		t.Fatalf("pinned profile slotPlan lost: %#v", req.SlotPlan)
+	}
+	body := buildLlamaCppLoadBody(req, nil, nil, false)
+	if _, ok := body["slotPlan"]; !ok {
+		t.Fatal("pinned-profile load body has no slotPlan")
+	}
+	if body["contextSize"] != 393216 || body["parallel"] != 8 {
+		t.Fatalf("load body context/parallel = %#v/%#v, want 393216/8", body["contextSize"], body["parallel"])
+	}
+	adv, _ := body["advanced"].(*types.LlamaAdvanced)
+	if adv == nil || adv.KVUnified == nil || !*adv.KVUnified {
+		t.Fatalf("load body advanced.kv_unified = %#v, want true", adv)
+	}
+}

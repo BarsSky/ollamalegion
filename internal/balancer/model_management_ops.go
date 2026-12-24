@@ -508,6 +508,12 @@ func applyPinnedProfileLoadParamsR901(req *ModelOpRequest, prof types.LlamaCppMo
 	if pinned.Advanced != nil {
 		req.Advanced = pinned.Advanced
 	}
+	// R1101/R1111: pinned-профиль с ручным slotPlan — план обязан дойти до
+	// тела загрузки. Без этой строки buildLlamaCppLoadBody не получал slotPlan,
+	// а cppworker поднимал модель равными слотами без kv_unified.
+	if pinned.SlotPlan != nil {
+		req.SlotPlan = pinned.SlotPlan.Clone()
+	}
 }
 
 // resolveOverrideTensors — резолвит per-tensor override для load.

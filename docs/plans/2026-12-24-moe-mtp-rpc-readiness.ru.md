@@ -579,3 +579,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   MTP helper и полная live-приёмка Nemotron/Qwen4 остаются; ручной второй
   стенд — вне сессии. Patch-выпуск `r1115.1` (из `5c3746e3`) раскатан и
   проверен live: worker r1115.1, memory budget, `operator_load_applied` в API.
+  Live RPC: `rpc_enabled=false`, `ram_remote_known=false`, донор 13.34 не
+  активен/не обновлён — отдельное окно остаётся.
+- 2026-12-24: config-reload defaults сохраняет `operatorLoad` загруженной
+  модели; CLI auto-load/отдельные startup-пути без профиля остаются
+  вне профильного контракта.

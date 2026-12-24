@@ -931,6 +931,9 @@ func reloadAllLoadedWithDefaults() ([]string, []string) {
 			SplitMode:     currentConfig.DefaultSplitMode,
 			// Round 12: Parallel (n_parallel) — load-affecting, reload подхватит.
 			Parallel: currentConfig.DefaultNParallel,
+			// R1115 A+: обновление defaults не должно silently снимать operator-only
+			// MoE/MTP, который был запрошен при загрузке.
+			OperatorLoad: m.OperatorLoad.Clone(),
 		}
 		// R906: Pinned-профиль с конкретными GPU-слоями не должен терять их
 		// при применении глобальных default-настроек.

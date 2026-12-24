@@ -13,6 +13,7 @@
 - **Config reload path:** `reloadAllLoadedWithDefaults` сохраняет запрошенный `operatorLoad` загруженной модели; RPC live сейчас `rpc_enabled=false`, remote RAM unknown — донор 13.34 остаётся отдельным внешним окном.
 - **Requested/planned/applied:** `ModelInfo`/`/api/models`/poller/gguf API добавлен `operatorLoadPlanned` (`operator_load_planned`): в shadow виден план, applied остаётся пустым; при обычном включённом gated-поле planned и applied совпадают.
 - **Выпуск r1115.2:** patch-образы `balancer/cppworker/webui:r1115.2` из `0f837797` раскатаны и healthy; live worker `build_version=r1115.2`; загруженная Qwen3-4B отдаёт `operator_load/operator_load_planned/operator_load_applied=null` и `loadCapabilities.mode=off`; модель выгружена (`loaded=0`).
+- **Capacity plan parity:** `/api/v1/cppworker/capacity/plan` теперь отдаёт `ram_effective_avail_mb`, `ram_usable_mb`, cgroup/swap/source так же, как `/api/models`; planning-контракт больше не показывает только сырой MemAvailable. RPC-окно не выполнялось: live `rpc_enabled=false`, remote RAM unknown.
 - **Design-gate correction:** current pin has MTP primitives/`common_speculative`, but no verification/rollback API; `ctx_type=mtp` is not an enable switch; Nemotron “unsupported” must be proven by actual GGUF, not name. R1115 detailed progress is in the plan.
 - **Remaining:** unify legacy/agent/balancer raw RAM sources, shadow mode, MTP helper (after go), full AutoTune/rollback/lazy propagation, UI editor, RPC donor window, offline manual runbook, live tests/release r1115.
 

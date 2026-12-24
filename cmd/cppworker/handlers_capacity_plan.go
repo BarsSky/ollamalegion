@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ollama-loadbalancer/internal/cppbackend"
+	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -86,6 +87,12 @@ func handleCapacityPlanR902(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// R1115 A+: тот же worker-visible бюджет, что и в /api/models, чтобы
+	// planning-контракт не показывал сырой MemAvailable без cgroup.
+	eff := budget.RAMAvail
+	if budget.RAMLimitKnown && budget.RAMLimit < eff {
+		eff = budget.RAMLimit
+	}
 	resp := map[string]interface{}{
 		"plan_id":                       ev.PlanID,
 		"fresh":                         ev.Fresh,
@@ -123,6 +130,16 @@ func handleCapacityPlanR902(w http.ResponseWriter, r *http.Request) {
 		"ram_remote_known":     budget.RemoteRAMKnown,
 		"vram_remote_source":   layout.RemoteSource,
 		"vram_known":           budget.VRAMKnown,
+		// R1115 A+: effective/usable RAM и swap отдельно от сырого available.
+		"ram_effective_avail_mb":   eff.MiB(),
+		"ram_usable_mb":            budget.UsableRAM(memfit.DefaultPolicy()).MiB(),
+		"ram_limit_mb":             budget.RAMLimit.MiB(),
+		"ram_limit_known":          budget.RAMLimitKnown,
+		"ram_cgroup_current_known": budget.RAMLimitCurrentKnown,
+		"ram_source":               budget.Source,
+		"ram_swap_total_mb":        budget.RAMSwapTotal.MiB(),
+		"ram_swap_free_mb":         budget.RAMSwapFree.MiB(),
+		"ram_swap_known":           budget.RAMSwapKnown,
 	}
 	if !ev.ExpiresAt.IsZero() {
 		resp["expires_at"] = ev.ExpiresAt.UTC().Format(time.RFC3339Nano)

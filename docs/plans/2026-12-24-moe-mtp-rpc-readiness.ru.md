@@ -587,3 +587,29 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   вне профильного контракта. Patch `r1115.2` из `0f837797` раскатан и
   проверен live: planned/applied поля присутствуют, Qwen3 загружена и
   выгружена.
+- 2026-12-24: `/api/v1/cppworker/capacity/plan` получил effective/usable
+  RAM, cgroup/swap/source паритет с `/api/models`. Live RPC endpoints:
+  `rpcEnabled=false`, `rpc-devices.enabled=false`, `remote RAM` unknown;
+  донор 13.34 не опрашивался. RPC-окно остаётся отдельным внешним шагом.
+
+## 11. RPC-окно (не выполнялось; внешняя зависимость)
+
+Условие входа: отдельное решение оператора, второй стенд/донор `13.34`
+доступен, нет активных запросов и модель на мастере выгружена.
+
+1. Зафиксировать текущие `build_version/rpc_proto` мастера и донора.
+2. Сделать backup compose/env/манифеста донора и мастера; не менять
+   раскладку через WebUI в этом окне.
+3. Обновить донор до того же RPC-пина `cd2112d`/RPC 12 (или отдельного
+   проверенного пина); RPC 11 → 12 без обновления обеих сторон — отказ.
+4. После старта проверить `/api/info`: `rpc_proto=12.0.0`;
+   `/api/v1/cppworker/rpc-peers` — reachable и rpcEnabled; `/api/models`
+   — `ram_remote_known=true`/remote RAM.
+5. Negative: старый донор должен давать явный version-refusal, не тихий
+   fallback. Positive: один load с `rpc_enabled=true` и remote VRAM/RAM в
+   плане; вернуть модель/настройки в исходное состояние, если приёмка не
+   пройдена.
+6. Rollback: вернуть прежние образы/теги/env донора и мастера, проверить,
+   что локальный режим снова работает; отчёт — в этот план/CHANGELOG.
+
+Пока окно не открыто, локальный `r1115.2` остаётся без RPC-донора.

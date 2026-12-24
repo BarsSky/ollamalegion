@@ -591,6 +591,21 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   RAM, cgroup/swap/source паритет с `/api/models`. Live RPC endpoints:
   `rpcEnabled=false`, `rpc-devices.enabled=false`, `remote RAM` unknown;
   донор 13.34 не опрашивался. RPC-окно остаётся отдельным внешним шагом.
+- 2026-12-25 (RPC-окно, разрешено оператором): донор `CYBORG` обновлён до
+  `ollama-legion/cppworker:gpu-r1115.3` (commit `489ea487`, RPC `12.0.0`);
+  контейнер `cppworker-node2` healthy, `rpc_server.running=true`,
+  `devices=[CUDA0,CPU]`. Мастер: `rpc_enabled=true`,
+  `rpc_servers_active=["192.168.13.34:50052"]`; `rpc-peers.reachable=1`;
+  capacity/plan `rpc_ready=true`, remote VRAM `7033/8123 MiB`, remote RAM
+  `7792/7792 MiB`. Проверка доступа: `192.168.13.12` и старый `:18092`
+  недоступны; `192.168.13.34` и Tailscale `100.64.0.7` доступны; в контейнер
+  заданы `CPPWORKER_ADVERTISE_HOST=100.64.0.7` и
+  `AGENT_PUBLIC_HOST=100.64.0.7`. Rollback: остановленный
+  `cppworker-node2-bak` с `gpu-r906.1c` сохранён. Загрузка Qwen3-4B и
+  Qwen3.8-9B с RPC-включённым мастером прошла, но `device_layers_exact`
+  показал только `CUDA0`; реальное распределение слоёв на RPC0 и
+  negative-тест старого донора ещё не выполнялись. Модели выгружены
+  (`loaded=0`).
   Patch `r1115.3` из `489ea487` раскатан: capacity/plan live отдаёт
   effective/usable RAM и swap, `rpc_enabled=false`.
 

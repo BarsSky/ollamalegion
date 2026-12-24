@@ -648,10 +648,14 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 	hints := ReloadHints{}
 	ignoreDefaults := false
 	var slotPlan *types.SlotPlan
+	var operatorLoad *types.OperatorLoadOptions
 	if prof, ok := profileForReloadHints(p.profilesSnapshotR423(), modelName); ok {
 		ignoreDefaults = prof.IgnoreDefaults
 		if prof.SlotPlan != nil {
 			slotPlan = prof.SlotPlan.Clone()
+		}
+		if prof.OperatorLoad != nil {
+			operatorLoad = prof.OperatorLoad.Clone()
 		}
 		hints.KVCacheType = prof.KVCacheType
 		// R119 (2026-10-15): параллельность и размышления из профиля — раньше
@@ -691,6 +695,9 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 					// права менять число слотов «по умолчанию окружения».
 					if hints.Parallel <= 0 {
 						hints.Parallel = m.Parallel
+					}
+					if operatorLoad == nil && m.OperatorLoad != nil {
+						operatorLoad = m.OperatorLoad.Clone()
 					}
 					// R83-политика (2026-10-01): суммарное окно загруженной
 					// модели — по нему DoReload отсекает «пустые» перезагрузки.
@@ -736,6 +743,9 @@ func (p *Proxy) reloadHintsFor(backendID, modelName string) ReloadHints {
 	if slotPlan != nil {
 		hints.SlotPlan = slotPlan
 		hints.Parallel = slotPlan.SlotCount()
+	}
+	if operatorLoad != nil && !operatorLoad.IsZero() {
+		hints.OperatorLoad = operatorLoad
 	}
 	return hints
 }

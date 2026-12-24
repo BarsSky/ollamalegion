@@ -53,6 +53,9 @@ type ReloadHints struct {
 	// пережить предзагрузочный reload и warmup, иначе модель вернётся к равным
 	// слотам. nil = обычный режим.
 	SlotPlan *types.SlotPlan
+	// OperatorLoad — R1115 A+: operator-only MoE/MTP из профиля/фактической
+	// загрузки; должен переживать preflight reload и warmup.
+	OperatorLoad *types.OperatorLoadOptions
 	// FlashAttn — R856 (2026-12-04): тип Flash Attention, с которым модель
 	// РАБОТАЕТ сейчас (1=on, 0=off, -1=auto). nil = неизвестно (тогда поле в
 	// тело reload не попадает и поведение прежнее).

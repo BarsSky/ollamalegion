@@ -970,6 +970,10 @@ func applySyncedProfileToLazyLoadOpts(modelName string, opts *cppbackend.LoadMod
 		logger.Get().Infow(i18n.T("cppworker.lazyload.enable_reasoning_from_profile"),
 			"model", modelName, "enable_reasoning", *prof.EnableReasoning)
 	}
+	// R1115 A+: operator-only MoE/MTP из профиля; явный план важнее.
+	if opts.OperatorLoad == nil && prof.OperatorLoad != nil {
+		opts.OperatorLoad = prof.OperatorLoad.Clone()
+	}
 	// R367 (2026-10-31): та же проверка, что в HTTP-обработчиках. Ленивая
 	// загрузка идёт по запросу чата; без этой проверки клиент получал 503 с
 	// «failed to create context» вместо причины (flash off + квантованный KV).

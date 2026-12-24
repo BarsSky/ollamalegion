@@ -297,6 +297,9 @@ func applyReloadHintsToPayloadMissingR909(payload map[string]interface{}, hints 
 	if hints.SlotPlan != nil {
 		applySlotPlanToLoadPayloadR1101(payload, hints.SlotPlan)
 	}
+	if hints.OperatorLoad != nil && !hints.OperatorLoad.IsZero() {
+		payload["operatorLoad"] = hints.OperatorLoad.Clone()
+	}
 	if _, ok := payload["flashAttn"]; !ok && hints.FlashAttn != nil {
 		payload["flashAttn"] = *hints.FlashAttn
 	}

@@ -16,14 +16,14 @@ import "fmt"
 // воркере. Это capability, а не запрос: MTP пока false, пока helper не
 // реализован; MoECache/NCPUMoe зависят от feature gate и наличия экспертов.
 type LoadCapabilities struct {
+	Reason     string `json:"reason,omitempty"`
+	Source     string `json:"source,omitempty"`
 	MoE        bool   `json:"moe"`
 	MoECache   bool   `json:"moeCache"`
 	NCPUMoe    bool   `json:"nCpuMoe"`
 	MTPModel   bool   `json:"mtpModel"`
 	MTPFeature bool   `json:"mtpFeature"`
 	MTP        bool   `json:"mtp"`
-	Reason     string `json:"reason,omitempty"`
-	Source     string `json:"source,omitempty"`
 }
 
 type OperatorLoadOptions struct {

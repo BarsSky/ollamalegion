@@ -587,6 +587,15 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	resp["ram_swap_total_mb"] = aggBudget.RAMSwapTotal.MiB()
 	resp["ram_swap_free_mb"] = aggBudget.RAMSwapFree.MiB()
 	resp["ram_swap_known"] = aggBudget.RAMSwapKnown
+	// R1115 A+: effective=min(MemAvailable, cgroup headroom); usable — после
+	// RAM reserve/политики. available_ram_mb выше оставлен сырым для старых
+	// потребителей; новые решения должны брать usable/effective.
+	eff := aggBudget.RAMAvail
+	if aggBudget.RAMLimitKnown && aggBudget.RAMLimit < eff {
+		eff = aggBudget.RAMLimit
+	}
+	resp["ram_effective_avail_mb"] = eff.MiB()
+	resp["ram_usable_mb"] = aggBudget.UsableRAM(memfit.DefaultPolicy()).MiB()
 	resp["ram_remote_free_mb"] = layout.RemoteRAMFree >> 20
 	resp["ram_remote_total_mb"] = layout.RemoteRAMTotal >> 20
 	resp["ram_remote_nodes"] = layout.RemoteRAMNodes

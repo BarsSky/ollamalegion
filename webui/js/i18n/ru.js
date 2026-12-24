@@ -12,7 +12,6 @@ window.I18N_RU = {
   "advanced.opt.mmap_mlock": "mmap + mlock",
   "advanced.opt.direct_io": "direct_io",
   "advanced.opt.default": "default",
-  "advanced.opt.mtp": "mtp",
   "advanced.opt.none": "none",
   "advanced.opt.mean": "mean",
   "advanced.opt.cls": "cls",

@@ -204,8 +204,13 @@ func (a *LlamaAdvanced) Validate() error {
 		}
 	}
 	if a.CtxType != nil {
-		if _, err := LlamaCtxTypeValue(*a.CtxType); err != nil {
+		if v, err := LlamaCtxTypeValue(*a.CtxType); err != nil {
 			return err
+		} else if v == 1 {
+			// R1115 A+ (MTP design gate): ctx_type=MTP на ЦЕЛЕВОМ контексте —
+			// не включатель MTP; для него нужен operatorLoad.mtp и отдельный
+			// draft-контекст. Старое значение опасно и должно быть явной ошибкой.
+			return fmt.Errorf("ctx_type=mtp is not a valid target load setting; use operatorLoad.mtp")
 		}
 	}
 	if a.PoolingType != nil {

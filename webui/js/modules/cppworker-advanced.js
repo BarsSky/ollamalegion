@@ -60,10 +60,11 @@
         { value: 'direct_io', labelKey: 'advanced.opt.direct_io', label: 'direct_io' }
     ];
 
+    // R1115: ctx_type=mtp на целевом контексте — не включатель MTP и запрещён
+    // на сервере. MTP — отдельный operatorLoad-блок (после helper-слоя).
     const CTX_TYPES = [
         { value: '', labelKey: 'advanced.opt.not_set', label: '— не задано —' },
-        { value: 'default', labelKey: 'advanced.opt.default', label: 'default' },
-        { value: 'mtp', labelKey: 'advanced.opt.mtp', label: 'mtp' }
+        { value: 'default', labelKey: 'advanced.opt.default', label: 'default' }
     ];
 
     const POOLING_TYPES = [
@@ -135,7 +136,7 @@
         {
             key: 'ctx_type', type: 'enum', options: CTX_TYPES,
             label: 'ctx_type — тип контекста',
-            help: 'default / mtp (multi-token prediction, если модель поддерживает).'
+            help: 'default — обычный контекст. Режим mtp на целевом контексте запрещён: это не включает MTP; используйте отдельную MTP-политику после её включения.'
         },
         {
             key: 'pooling_type', type: 'enum', options: POOLING_TYPES,
@@ -187,7 +188,7 @@
     // Enum-допустимые значения (для валидации до отправки; сервер проверит ещё раз).
     const ENUM_VALUES = {
         load_mode: ['auto', 'none', 'off', 'mmap', 'mlock', 'mmap_mlock', 'mmap+mlock', 'direct_io', 'direct'],
-        ctx_type: ['default', 'mtp'],
+        ctx_type: ['default'],
         pooling_type: ['none', 'mean', 'cls', 'last', 'rank'],
         rope_scaling_type: ['none', 'linear', 'yarn', 'longrope']
     };

@@ -187,7 +187,31 @@ func loadOptionDiffs(info cppbackend.ModelInfo, opts cppbackend.LoadModelOpts) [
 	if !reflect.DeepEqual(info.SlotPlan, opts.SlotPlan) {
 		add("slotPlan", describeSlotPlanR1101(info.SlotPlan), describeSlotPlanR1101(opts.SlotPlan))
 	}
+	// R1115 A+: смена operator-only MoE/MTP должна вызывать reload, а не
+	// «already_loaded». nil и пустой блок — одно и то же «не задано».
+	if !sameOperatorLoadR1115(info.OperatorLoad, opts.OperatorLoad) {
+		add("operatorLoad", describeOperatorLoadR1115(info.OperatorLoad), describeOperatorLoadR1115(opts.OperatorLoad))
+	}
 	return diffs
+}
+
+func sameOperatorLoadR1115(a, b *types.OperatorLoadOptions) bool {
+	aEmpty := a == nil || a.IsZero()
+	bEmpty := b == nil || b.IsZero()
+	if aEmpty || bEmpty {
+		return aEmpty == bEmpty
+	}
+	return reflect.DeepEqual(a, b)
+}
+
+func describeOperatorLoadR1115(op *types.OperatorLoadOptions) string {
+	if op == nil || op.IsZero() {
+		return "none"
+	}
+	if b, err := json.Marshal(op); err == nil {
+		return string(b)
+	}
+	return "set"
 }
 
 // describeSlotPlanR1101 — короткое описание старого/нового плана для лога
@@ -973,7 +997,8 @@ func tryRamFallbackReload(modelName string, requestedNCtx int, hasTools bool) (b
 		KVCacheType: "q4_0",
 		// Round 15 (2026-07-29): inherit Parallel из current для сохранения multi-slot
 		// state isolation после reload (иначе SlotManager пересоздаётся с maxSlots=1).
-		Parallel: current.Parallel,
+		Parallel:     current.Parallel,
+		OperatorLoad: current.OperatorLoad,
 	}
 
 	// === AutoTuneNCtx (Issue: "Cline + 20GB GPU, есть RAM, но VRAM не хватает") ===
@@ -1100,6 +1125,7 @@ func tryRamFallbackReload(modelName string, requestedNCtx int, hasTools bool) (b
 					NUMA:          current.NUMA,
 					UseMmap:       current.UseMmap,
 					TensorSplit:   current.TensorSplit,
+					OperatorLoad:  current.OperatorLoad,
 				}
 				// R60.57: rollback — context.Background() (auto-triggered).
 				if rollbackErr := backend.LoadModelWithOpts(context.Background(), modelName, modelPath, oldOpts); rollbackErr != nil {
@@ -1140,6 +1166,7 @@ func tryRamFallbackReload(modelName string, requestedNCtx int, hasTools bool) (b
 				NUMA:          current.NUMA,
 				UseMmap:       current.UseMmap,
 				TensorSplit:   current.TensorSplit,
+				OperatorLoad:  current.OperatorLoad,
 			}
 			// R60.57: rollback — context.Background().
 			if rollbackErr := backend.LoadModelWithOpts(context.Background(), modelName, modelPath, oldOpts); rollbackErr != nil {

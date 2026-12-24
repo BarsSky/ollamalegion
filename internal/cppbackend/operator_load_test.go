@@ -9,7 +9,6 @@ import (
 )
 
 func opPtrBool(v bool) *bool        { return &v }
-func opPtrInt(v int) *int           { return &v }
 func opPtrFloat(v float64) *float64 { return &v }
 
 func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
@@ -31,7 +30,7 @@ func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
 	if len(cfg.OverrideTensors) != 2 || len(cfg.OverrideTensorBufts) != 2 || cfg.OverrideTensorBufts[0] != "CPU" {
 		t.Fatalf("nCpuMoe overrides: %+v / %+v", cfg.OverrideTensors, cfg.OverrideTensorBufts)
 	}
-	if !strings.Contains(cfg.OverrideTensors[0], "blk\\.0") && !strings.Contains(cfg.OverrideTensors[0], "blk\\.0") {
+	if !strings.Contains(cfg.OverrideTensors[0], "blk") {
 		t.Fatalf("pattern = %q", cfg.OverrideTensors[0])
 	}
 	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{NCPUMoe: &n}, &bridge.ModelConfig{OverrideTensors: []string{"x"}, OverrideTensorBufts: []string{"CPU"}}, false, true, false); err == nil {

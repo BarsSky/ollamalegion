@@ -72,6 +72,14 @@ type ResourceLimits struct {
 	// при неизвестной RAM ноль MaxRAMNCtx означает «нечем посчитать», а не
 	// «RAM не хватает».
 	RAMKnown bool
+	// R1115 A+: worker-visible RAM budget. AvailableRAMMB остаётся сырым
+	// MemAvailable для совместимости; EffectiveRAMMB — минимум с cgroup, а
+	// UsableRAMMB уже после политики/резерва. Поле не заменяет старые ключи.
+	RAMEffectiveMB uint64
+	RAMUsableMB    uint64
+	RAMLimitMB     uint64
+	RAMLimitKnown  bool
+	RAMSource      string
 	// R592 (2026-11-19): «тень» резерва VRAM — ВТОРОЕ число того же потолка,
 	// посчитанное так, как его считает C-мост: вся свободная VRAM без резерва и
 	// без скидки на утилизацию.
@@ -147,6 +155,15 @@ func (b *Backend) calculateResourceLimits(name string, budget memfit.Budget) Res
 	limits.AvailableVRAMMB = uint64(budget.VRAMFree.MiB())
 	limits.TotalRAMMB = uint64(budget.RAMTotal.MiB())
 	limits.AvailableRAMMB = uint64(budget.RAMAvail.MiB())
+	limits.RAMLimitMB = uint64(budget.RAMLimit.MiB())
+	limits.RAMLimitKnown = budget.RAMLimitKnown
+	limits.RAMSource = budget.Source
+	eff := budget.RAMAvail
+	if budget.RAMLimitKnown && budget.RAMLimit < eff {
+		eff = budget.RAMLimit
+	}
+	limits.RAMEffectiveMB = uint64(eff.MiB())
+	limits.RAMUsableMB = uint64(budget.UsableRAM(memfit.DefaultPolicy()).MiB())
 
 	spec, ok := b.MemfitSpec(name)
 	if !ok {

@@ -272,13 +272,6 @@ func readCgroupRAMAt(root string) (limit, current Bytes, limitKnown, currentKnow
 	return 0, 0, false, false
 }
 
-// readCgroupRAM — совместимая обёртка для старого пути; новые вызовы должны
-// использовать readCgroupRAMAt с явным корнем (тесты и будущий cgroupns).
-func readCgroupRAM() (limit, current Bytes, ok bool) {
-	limit, current, limitKnown, currentKnown := readCgroupRAMAt("/sys/fs/cgroup")
-	return limit, current, limitKnown && currentKnown
-}
-
 // readUintFile — читает число из файла. "max" (cgroup v2 без лимита) → (0, true).
 func readUintFile(path string) (int64, bool) {
 	data, err := os.ReadFile(path)

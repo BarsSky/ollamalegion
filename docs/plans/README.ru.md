@@ -37,6 +37,9 @@
   — кольцо точного спроса воркера, p50/p95/p99/max, отдельный live-блок с
   headroom 2%/256 и кнопкой «Подставить» (без автоприменения); runtime `need`
   не меняется.
+- **Второй стенд Qwen4 (2026-12-24):** [оффлайн-ручной runbook](2026-12-24-second-stand-qwen4-manual-runbook.ru.md)
+  — preflight, R1114 baseline, замеры, MTP go/no-go, rollback и шаблон отчёта;
+  без CI и без автоматического изменения профиля.
 - **R1115 (2026-12-24):** [MoE-кэш, MTP и RPC](2026-12-24-moe-mtp-rpc-readiness.ru.md)
   — A+ выполняется: memory/capability/load foundation и operator-only
   MoE-поля уже внесены, MTP design gate дал no-go для Qwen4 в этой фазе;
@@ -98,7 +101,7 @@
 
 ### В очереди (открыто, не начато)
 
-- [R1115: MoE-кэш, MTP и RPC — готовность воркера и балансера](2026-12-24-moe-mtp-rpc-readiness.ru.md) — открыт 2026-12-24; код, тесты и стенды не менялись. До live-прогонов нужны MoE-кэш/`n_cpu_moe`, профиль/API/WebUI, memfit и capability; MTP — только для Qwen4 (у Nemotron MTP-слоя нет). Донор `192.168.13.34` старый: последний известный RPC 11 при мастере RPC 12, поэтому RPC-этап требует его обновления. Следующий шаг — этап 0: версии, контракт полей и реальные GGUF-заголовки.
+- [R1115: MoE-кэш, MTP и RPC — готовность воркера и балансера](2026-12-24-moe-mtp-rpc-readiness.ru.md) — A+ выполняется с 2026-12-24: memory/operator foundation, MoE-гейты и capability уже внесены; MTP design gate дал no-go для Qwen4 в этой фазе. До live-прогонов остаются shadow mode, MTP helper, полный профиль/UI/rebuild-пути, RPC-донор и ручной оффлайн-runbook. Донор `192.168.13.34` старый: последний известный RPC 11 при мастере RPC 12, поэтому RPC-этап требует отдельного окна.
 
 ### В работе
 
@@ -161,6 +164,7 @@
 | 2026-12-24 | R1113: диапазоны сэмплинга, сохранность рекомендаций и «сессия → слот» | [RU](2026-12-24-sampling-and-slot-observability.ru.md) | - |
 | 2026-12-24 | R1114: live-рекомендация окон по измеренному спросу | [RU](2026-12-24-slot-window-recommendation-r1114.ru.md) | - |
 | 2026-12-24 | R1115: MoE-кэш, MTP и RPC — подготовка воркера и балансера | [RU](2026-12-24-moe-mtp-rpc-readiness.ru.md) | - |
+| 2026-12-24 | Второй стенд Qwen4 — оффлайн-ручной runbook | [RU](2026-12-24-second-stand-qwen4-manual-runbook.ru.md) | - |
 | 2026-12-23 | R1108: единый in-flight реестр, чаты и активность монитора | [RU](2026-12-23-inflight-observability-r1108.ru.md) | - |
 | 2026-12-23 | R1109/R1110: режимы владения, shared-копии, R900 advisory и cold-load owner | [RU](archive/2026-12-23-ownership-policy-r1109.ru.md) | - |
 | 2026-12-23 | Локальный остаток: R1101/R1108/R1100 локально, CI/CD и OpenBone CLI | [RU](2026-12-23-local-remainder.ru.md) | - |

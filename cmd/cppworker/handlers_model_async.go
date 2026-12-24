@@ -542,6 +542,7 @@ func runAsyncReload(modelName, modelPath string, opts cppbackend.LoadModelOpts,
 			NUMA:          current.NUMA,
 			UseMmap:       current.UseMmap,
 			TensorSplit:   current.TensorSplit,
+			OperatorLoad:  current.OperatorLoad,
 		}
 		if rollbackErr := be.LoadModelWithOpts(context.Background(), modelName, modelPath, oldOpts); rollbackErr != nil {
 			logger.Get().Errorw("runAsyncReload: rollback failed (model is no longer loaded!)",

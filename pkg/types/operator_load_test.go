@@ -35,3 +35,14 @@ func TestOperatorLoadOptions_ValidateAndClone(t *testing.T) {
 func boolPtr(v bool) *bool        { return &v }
 func floatPtr(v float64) *float64 { return &v }
 func intPtr(v int) *int           { return &v }
+
+func TestLlamaAdvancedRejectsTargetCtxTypeMTP(t *testing.T) {
+	mtp := "mtp"
+	if err := (&LlamaAdvanced{CtxType: &mtp}).Validate(); err == nil {
+		t.Fatal("ctx_type=mtp on target must be rejected")
+	}
+	def := "default"
+	if err := (&LlamaAdvanced{CtxType: &def}).Validate(); err != nil {
+		t.Fatalf("ctx_type=default should remain valid: %v", err)
+	}
+}

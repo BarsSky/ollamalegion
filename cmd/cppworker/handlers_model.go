@@ -1401,6 +1401,7 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 			KVCacheType:   current.KVCacheType,
 			Advanced:      current.Advanced,
 			SlotPlan:      current.SlotPlan,
+			OperatorLoad:  current.OperatorLoad,
 		}
 		// Rollback тоже не должен зависеть от ушедшего HTTP-клиента.
 		if rollbackErr := backend.LoadModelWithOpts(reloadCtx, req.Name, modelPath, oldOpts); rollbackErr != nil {

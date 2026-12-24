@@ -287,6 +287,8 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			"slot_plan":    m.SlotPlan,
 			"slot_classes": m.SlotClasses,
 			"kv_unified":   m.KVUnified,
+			// R1114: измеренный спрос (p50/p95/p99/max) для рекомендаций окон.
+			"demand": m.Demand,
 			// R862/R895: ЗАПРОШЕННЫЕ расширенные параметры llama.cpp
 			// (n_ubatch, load_mode, kv_unified, rope/yarn…), не read-back из
 			// llama.cpp. Пустой объект/отсутствие = дефолты llama.cpp.

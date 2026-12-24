@@ -21,8 +21,8 @@ type demandSampleR1114 struct {
 }
 
 type demandRingR1114 struct {
-	mu      sync.Mutex
 	samples []demandSampleR1114
+	mu      sync.Mutex
 }
 
 func (r *demandRingR1114) add(promptTokens, outputBudget, need int) {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ollama-loadbalancer/c/bridge"
+	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -44,5 +45,14 @@ func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
 	}
 	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MoECacheCPUShare: opPtrFloat(0.5)}, &bridge.ModelConfig{}, true, false, false); err == nil {
 		t.Fatal("share without cache must be rejected")
+	}
+}
+
+func TestR1115_OperatorMemoryBudget(t *testing.T) {
+	mib := 512
+	b := memfit.Budget{VRAMFree: memfit.MiBOf(4096), VRAMReserve: memfit.MiBOf(2048)}
+	ApplyOperatorMemoryBudgetR1115(&types.OperatorLoadOptions{MoECacheMib: &mib}, &b)
+	if b.VRAMReserve != memfit.MiBOf(2560) {
+		t.Fatalf("VRAMReserve = %s, want +512 MiB", b.VRAMReserve)
 	}
 }

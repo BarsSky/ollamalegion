@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"ollama-loadbalancer/c/bridge"
+	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -23,6 +24,16 @@ func cppWorkerMoEOverridesR1115(n int) ([]string, []string) {
 		bufts = append(bufts, "CPU")
 	}
 	return patterns, bufts
+}
+
+// ApplyOperatorMemoryBudgetR1115 — MoE-кэш живёт в VRAM; вычитаем его из
+// свободного бюджета до memfit-плана. nCpuMoe учитывается существующей
+// политикой весов/mmап: при mmap эксперты file-backed, без mmap они резидентны.
+func ApplyOperatorMemoryBudgetR1115(op *types.OperatorLoadOptions, budget *memfit.Budget) {
+	if op == nil || budget == nil || op.MoECacheMib == nil || *op.MoECacheMib <= 0 {
+		return
+	}
+	budget.VRAMReserve += memfit.MiBOf(int64(*op.MoECacheMib))
 }
 
 // ValidateOperatorLoadModelR1115 — проверка operator-настроек по реальным

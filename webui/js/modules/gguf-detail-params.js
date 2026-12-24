@@ -55,6 +55,11 @@
         if (typeof window !== 'undefined' && !window.GgufSlotPlanEditor && typeof require === 'function') {
             try { require('./gguf-slot-plan-editor.js'); } catch (e) { /* браузер без require */ }
         }
+        // R1115 A+: отдельный operator-only MoE/MTP-блок. Как и slotPlan,
+        // вынесен в отдельный слой, чтобы params держался ниже 1500 строк.
+        if (typeof window !== 'undefined' && M && !M.operatorLoadBlockHtml && typeof require === 'function') {
+            try { require('./gguf-operator-load.js'); } catch (e) { /* браузер без require */ }
+        }
         var slotPlanEditor = (typeof window !== 'undefined' && window.GgufSlotPlanEditor)
             ? window.GgufSlotPlanEditor.create({ _: _, tx: tx, Utils: Utils })
             : {};
@@ -617,6 +622,7 @@
                 diffSummary +
             '</div>' +
             advancedViewHtml +
+            (M && typeof M.operatorLoadBlockHtml === 'function' ? M.operatorLoadBlockHtml() : '') +
             mpSlotPlanBlockHtml((values && values.contextLength) ||
                 (defaultsEffective && defaultsEffective.contextLength) || 16384,
                 (M && typeof M.kvPlanFacts === 'function' && opts.model) ? M.kvPlanFacts(opts.model) : null,
@@ -1182,6 +1188,7 @@
             }
         });
         fillSamplingRecommendationsR1092(editorEl, profile);
+        if (M && typeof M.operatorLoadFill === 'function') M.operatorLoadFill(editorEl, profile);
         renderAdvancedProfileSectionR940(editorEl, profile);
         mpSlotPlanPaint(editorEl, profile, editorEl._ggufMpDemandR1114);
         mpSlotPlanBind(editorEl);
@@ -1257,6 +1264,15 @@
             } else {
                 out.slotPlan = null;
             }
+        }
+        // R1115 A+: operator-only MoE/MTP. Пустой блок = снять ранее
+        // сохранённые поля; если профиля с полями не было — не добавляем ключ.
+        var opBlock = root && typeof root.querySelector === 'function'
+            ? root.querySelector('[data-mp-block="operator-load"]') : null;
+        if (opBlock && M && typeof M.operatorLoadRead === 'function') {
+            var op = M.operatorLoadRead(root);
+            if (op && Object.keys(op).length) out.operatorLoad = op;
+            else if (root._ggufMpOperatorHadProfile) out.operatorLoad = null;
         }
         return out;
     }

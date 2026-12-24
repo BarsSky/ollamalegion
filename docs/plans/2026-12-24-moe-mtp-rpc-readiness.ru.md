@@ -564,3 +564,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   локального Qwen4/RPC; `ctx_type=mtp` опасен и не является MTP-включателем.
   Остаётся: сведение всех RAM-источников к бюджету, shadow mode, MTP helper,
   полный профиль/UI/rebuild-пути, RPC, оффлайн-runbook, live.
+- 2026-12-24 (продолжение): operator-only UI-блок добавлен в редактор
+  параметров (`gguf-operator-load.js`, WebUI 279/279); pre-load memfit резервирует
+  `moeCacheMib` в VRAM; `lazyload`/reload hints/rollback сохраняют operatorLoad;
+  `ram_effective_avail_mb`/`ram_usable_mb` используются в balancer fit.
+  `ctx_type=mtp` удалён из advanced UI и отклоняется. MTP helper/shadow mode/
+  live/release остаются.

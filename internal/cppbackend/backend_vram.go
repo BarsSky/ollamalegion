@@ -233,9 +233,11 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// RPC capacity. After R909/disabled/unreachable RPC the planner must use
 	// local VRAM+RAM; otherwise remote RAM silently appears in a local plan.
 	budgetLocal := b.MemfitBudgetLocal()
+	ApplyOperatorMemoryBudgetR1115(opts.OperatorLoad, &budgetLocal)
 	budgetAll := budgetLocal
 	if !opts.LocalOnlyR1095 {
 		budgetAll = b.MemfitBudgetFor(name)
+		ApplyOperatorMemoryBudgetR1115(opts.OperatorLoad, &budgetAll)
 	}
 	if meta != nil {
 		applyKVPlanToSpec(&spec, meta)

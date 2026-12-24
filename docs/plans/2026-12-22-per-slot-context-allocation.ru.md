@@ -1,7 +1,7 @@
 # Per-slot context allocation: ручное распределение слотов из WebUI и best-fit назначение
 
 **Дата:** 2026-12-22, сверено 2026-12-24. **Статус:** локальная часть
-закрыта: чистое ядро, профиль/API, воркер, WebUI-редактор, property-тесты,
+закрыта (включая live-проверку классов на Qwen3-4B): чистое ядро, профиль/API, воркер, WebUI-редактор, property-тесты,
 точный KV-preview (f16/q8_0), guard ручного slotPlan против auto-grow/AutoTune и
 shared window guard R1109 реализованы и проверены. Остаются live Qwen4 и
 сравнение 2×131k+6×16k — внешний артефакт.
@@ -293,9 +293,17 @@ C-мост). Второй стенд не трогаем без отдельно
   (`TestR1111_ManualSlotPlanBlocksGrowth`), `TestR1111_SlotPlanKVPreview...`;
   `internal/api` — профили/память/сериализация зелёные; WebUI — 276/276,
   включая `slot-plan-kv-preview-r1111.test.js`.
-- Live Qwen4 и сравнение памяти/скорости не выполнялись (нет Qwen4-файла);
-  локальный live-прогон доступных Qwen3-моделей фиксируется в локальном плане
-  и CHANGELOG после образов r1111.
+- Live Qwen3-4B (2026-12-24, `cppworker:gpu-r1111` + `balancer:r1112`):
+  профиль с `slotPlan` `agent 1×8192 + chat 2×4096`, `total_ctx=16384`
+  загружен pinned-путём → `/api/models` показал `kv_unified=true`,
+  `context_size=16384`, `parallel=3`, `slot_plan` и `slot_classes`.
+  `X-OllamaLegion-Slot-Class: chat` занял chat-слот (500 токенов, 7.1 с);
+  запрос с `num_ctx=8192` без класса занял agent-слот (500 токенов, 7.2 с).
+  При трёх одновременных chat-запросах третий ждал освобождения chat-слота,
+  agent не занимался; live-проверка это подтвердила. Найден и исправлен
+  дефект pinned-загрузки: `applyPinnedProfileLoadParamsR901` не переносил
+  `SlotPlan` в тело загрузки; тест `TestR1101_PinnedProfileSlotPlanReachesLoadBody`.
+  Live Qwen4 и сравнение памяти/скорости не выполнялись (нет Qwen4-файла).
 
 ## 6. Критерий приёмки
 

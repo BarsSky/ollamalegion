@@ -2,9 +2,13 @@
 
 - **Структурные стражи:** переименованы 17 оставшихся боевых файлов с `_rNNN`; 14 файлов ≥1500 строк разложены на слои без расширения baseline. Go: `Proxy` вынесен в `proxy_types.go`, failover-хелперы, unload-хендлер и merge/validate профиля — в отдельные файлы. WebUI: чистые KV/HF/format/slotPlan-слои вынесены в helper-фабрики с прежним порядком подключения и Node-фолбэком для тестов. Vendored `webui/js/vendor` осознанно исключён из метрики читаемости.
 - **R1101/локальные хвосты:** добавлены property-тесты `internal/slotplan` (300 планов + границы sum+reserve); точный KV-preview f16/q8_0 по классам с SWA-окном в WebUI и `slotPlanKVPreview` в GET профиля; guard ручного `slotPlan` (включая single-slot) в stream/background growth и AutoTune reload; API/WebUI-тесты и i18n.
+- **Pinned slotPlan (найдено live):** `applyPinnedProfileLoadParamsR901` не переносил `SlotPlan` из pinned-профиля в тело загрузки; `balancer:r1112` исправляет это, тест `TestR1101_PinnedProfileSlotPlanReachesLoadBody`.
 - **Проверки:** `go vet ./...` зелёный; `internal/slotplan`, `internal/balancer`, `internal/api`, `cmd/cppworker` зелёные; `go test -tags llama_stub -short ./tests/...` зелёный; WebUI — 276/276.
+- **Live 2026-12-24:** R1108 — non-stream 6000 токенов 82.7 с, на 68-й секунде `activeRequests=1`/`phase=upstream`; R1100 — две модели на одном бэкенде, слоты `1+1`, параллельные запросы не сериализовались, `maxModels=1` не помешал загрузке; R1101 — Qwen3-4B с `slotPlan` `agent 1×8192 + chat 2×4096`, `kv_unified=true`, chat- и agent-классы выбираются, `num_ctx=8192` уходит в agent; после тестов модели выгружены, профиль/лимиты восстановлены.
 - **OpenBone:** полный CLI-путь не включаем в этот выпуск (CLI 0.4.21 не читает `.obonb`); зависимости не возвращены, patch сохранён.
-- **Остаётся:** локальные live-проверки R1108/R1100 на доступных Qwen3-моделях, зелёный CI после push и сборка/раскатка образов r1111.
+- **Выпуск r1111/r1112:** `balancer:r1112` из `3da0a3d7`, `webui:r1111` и `cppworker:gpu-r1111` из `a5d33e9b`; все три раскатаны на `ol-stack`, healthy, worker `r1111`/`a5d33e9b`.
+- **CI:** `CI` 51518697244 и `test` 51518697163 на `3da0a3d7` — success; lint, i18n, WebUI static/JS, C-bridge, ubuntu fallback и self-hosted Windows зелёные; `llama.cpp pin matrix` — success (51424393796, повторно не требовался: пути llama.cpp не менялись). Остаётся только CI на docs-only финальном коммите.
+- **Остаётся:** вторая копия модели на втором узле (донор unhealthy), Qwen4/Qwen3.5, remote llama.cpp/Muse, R1095 и отдельный OpenBone `.obone`-шаг.
 
 ## [Unreleased — CI: Go 1.25.2, npm ci, env-example и copylock, 2026-12-23]
 

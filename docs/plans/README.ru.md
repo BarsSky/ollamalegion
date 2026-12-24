@@ -1,32 +1,33 @@
-# Планы и отчёты сессий (каталог)
+﻿# Планы и отчёты сессий (каталог)
 
 Каталог всех файлов `docs/plans/`: дата, заголовок, ссылки RU/EN. Планы - исторические записи: они не входят в двуязычные док-ворота и остаются на языке оригинала. Новые планы добавляйте сюда же строкой с датой.
 
-## Актуальный снимок (2026-12-23)
+## Актуальный снимок (2026-12-24)
 
-- **Последний выпуск:** `balancer:r1110` (`5f7e0baf`), `webui:r1109`,
-  `cppworker:gpu-r1109`; R1108/R1109/R1110 закрыты. R1109-план перенесён в
-  `archive/2026-12-23-ownership-policy-r1109.ru.md`.
-- **Per-model admission:** Stages 0–3 (R1071/R1072) реализованы и проверены
-  unit + live (9B/4B, `/api/chat` и `/v1/chat/completions`); остаётся
-  условный артефакт падения (не воспроизведён) и Qwen4/multi-model сценарий,
-  который ведётся в R1101.
-- **Per-slot context:** R1101/R1107/R1109 (ядро, профиль/API, воркер, WebUI,
-  shared window guard) готовы; открыты feasibility/live Qwen4, property-тесты,
-  точный KV-preview и полный auto-grow/auto-reload guard.
-- **Live/внешние хвосты:** R1100 (Qwen4/Qwen3.5 и две копии на стенде), R1095
-  (реальные GGUF-заголовки Nemotron/Muse), R1108 (длинный non-stream и health
-  при блокировке `p.mu`).
-- **llama.cpp:** фактический пин уже `cd2112da81`, RPC `12.0.0`;
-  `patches-v1.5` и CI-матрица на 1.5-ref присутствуют; остаются remote CI,
-  живая приёмка Muse Glimmer 1.5/vision/RPC и опциональный PR #35154.
-- **2D/OpenBone:** npm-зависимости `@openbone/cli/core/runtime` 0.4.21,
-  подготовленные другой сессией без кода-потребителя, откатаны; patch сохранён
-  в `artifacts/openbone-package-proposal.patch`. Полный CLI-путь остаётся
-  открытым (CLI 0.4.21 не читает `.obonb`).
+- **Последний выпуск:** `balancer:r1112` (`3da0a3d7`), `webui:r1111`,
+  `cppworker:gpu-r1111` (оба из `a5d33e9b`); R1111 закрыл структурные стражи
+  CI, R1101 property/KV-preview/auto-grow, R1108 и локальную часть R1100.
+- **CI:** `CI` 51518697244 и `test` 51518697163 на `3da0a3d7` — success (lint,
+  i18n, WebUI static/JS, C-bridge, ubuntu fallback, self-hosted Windows);
+  структурные R506/R628 зелёные; `llama.cpp pin matrix` — success.
+- **Per-model admission:** Stages 0–3 (R1071/R1072) реализованы; локально
+  подтверждены две модели на одном бэкенде (слоты `1+1`, `maxModels=1` не
+  режет), отсутствие лишней очереди. Вторая копия на втором узле и
+  Qwen4/Qwen3.5 — внешние хвосты.
+- **Per-slot context:** R1101/R1107/R1109/R1111 закрыты локально: property-тесты,
+  точный KV-preview f16/q8_0, auto-grow/AutoTune guard, pinned slotPlan fix;
+  live на Qwen3-4B подтвердил `kv_unified`, классы и `num_ctx=8192 → agent`.
+  Остаются live Qwen4 и сравнение 2×131k+6×16k.
+- **Live/external tails:** R1108 длинный non-stream и lock/health подтверждены
+  (6000 токенов, 82.7 с); R1095 Nemotron/Muse GGUF, Qwen4/Qwen3.5, вторая копия,
+  remote CI/Muse Glimmer 1.5/vision/RPC и второй стенд — внешние.
+- **2D/OpenBone:** полный `@openbone/cli` путь осознанно отложен: CLI 0.4.21 не
+  читает `.obonb`, потребителя зависимостей нет; patch сохранён в
+  `artifacts/openbone-package-proposal.patch`. Следующий шаг — `.obonb → .obone`
+  через `parseDocument`/`serialize` или runtime/player.
 - **Локальный план:** [локальный остаток 2026-12-23](2026-12-23-local-remainder.ru.md)
-  — R1101 property/KV/auto-grow, R1108 live, локальная часть R1100, CI/CD и
-  откат/решение OpenBone CLI.
+  — локальные пункты 0–4 закрыты, внешние хвосты отмечены явно; актуальный
+  каталог выпусков и планов — ниже.
 
 ## Исторический снимок (2026-12-20)
 
@@ -86,9 +87,9 @@
 
 ### В работе
 
-- [Локальный остаток 2026-12-23](2026-12-23-local-remainder.ru.md) — R1101 property-тесты/KV-preview/auto-grow guard, R1108 live, локальная часть R1100, CI/CD; внешние хвосты вынесены отдельно.
+- [Локальный остаток 2026-12-23](2026-12-23-local-remainder.ru.md) — R1111: структурные стражи, R1101 property-тесты/KV/auto-grow, R1108 live, локальная часть R1100, CI/CD; внешние хвосты вынесены отдельно.
 - [Per-model admission: слоты, очередь, reload и окно — на модель, а не на бэкенд](2026-12-21-per-model-slot-admission.ru.md) — Stages 0–3 (R1071/R1072) реализованы: `RuntimeModelSlotsByModel`, `ActiveReqsByModel`, per-model lease, очередь по `(backend, model)`, селекторы, окно/reload-pending/guard по модели; unit + live 9B/4B зелёные. Остаётся только условный артефакт падения (не воспроизведён); Qwen4/multi-model — в R1101.
-- [Per-slot context allocation: ручное распределение слотов из WebUI и best-fit назначение](2026-12-22-per-slot-context-allocation.ru.md) — R1101/R1107/R1109: ядро `slotplan`, профиль/API, воркер, WebUI-редактор, unit-тесты и shared window guard готовы. Открыты feasibility/live Qwen4, property-тесты, точный KV-preview и полный auto-grow/auto-reload guard.
+- [Per-slot context allocation: ручное распределение слотов из WebUI и best-fit назначение](2026-12-22-per-slot-context-allocation.ru.md) — R1101/R1107/R1109/R1111: ядро, профиль/API, воркер, WebUI, property-тесты, точный KV-preview, auto-grow/AutoTune guard и live Qwen3-4B закрыты. Открыты feasibility/live Qwen4 и сравнение 2×131k+6×16k.
 - [R1052: протокольные правила для агентов, контракт и аудит Cline-заплаток](2026-12-21-agent-protocol-rules.ru.md) — зафиксированы AGENTS.md, канонический Agent Tool Contract (RU/EN), аудит R900/R1051/R1049/R1050; R900 core-миграция выполнена в R1053, Cline-адаптер — в R1054, R1051 и R428 alias-подмена удалены из core в R1055/R1057, канонический слой и conformance-тесты — в R1056, live capture и non-Cline smoke выполнены.
 - [2D-студия: спрайты, персонажи, звук и формат для 2D-игр](2026-12-19-2d-character-studio.ru.md) — формат OpenBone проверен; R957–R1039 — прототип (импорт/просмотр, сборка из PNG-сетки или JSON-листа кадров, FPS из JSON, до двух звуков/событий с несколькими кадрами, режим анимации, минимальная T2I с подсказкой моделей, клиентский проект, T2I→лист, скачивание PNG, история генераций), серверное хранилище проектов (R1015), очередь/экспорт (R1016), деплой-обвязка (R1017), WebUI-интеграция (R1018), движковые паки Godot/Unity/Flutter/generic (R1019–R1022), история экспорта в WebUI (R1035), live smoke всех движков (R1039); в рабочем дереве подготовлены npm-зависимости `@openbone/cli/core/runtime`, но кода-потребителя нет — полный путь `@openbone/cli` не начат.
 - [UniMate: API для моделей, справка и просмотр анимации](2026-12-19-unimate-model-api-and-viewer.ru.md) — этап 1: опубликован `GET /api/v1/unimate/contract` (R929); GLB-viewer добавлен (R947), расширенная справка — R948; вариант B реализован в коде (R952–R954: схемы, гейт, исполнение, инъекция в OpenAI/Ollama/generic); live smoke контракта (R955) и варианта B на mock-стеке (R956, обе поверхности; повторно R1009 — 44/44) пройдены; живой smoke с реальной моделью/GPU остаётся.

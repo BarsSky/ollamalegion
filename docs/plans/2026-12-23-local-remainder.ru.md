@@ -58,32 +58,42 @@ C-bridge; ubuntu/test упали на структурных стражах и R
       single-slot): stream/background growth и AutoTune reload не перетирают
       план. R1109 shared window guard сохранён.
 - [x] Обновить тесты slotplan/профиля/WebUI, CHANGELOG и план R1101.
-- [ ] Локальный выпуск `balancer`/`webui` — после зелёных проверок и сборки
-      образов r1111 (весь стек собирается отдельным шагом релиза).
+- [x] Локальный выпуск: `balancer:r1112`, `webui:r1111`,
+      `cppworker:gpu-r1111`; webui/cppworker собраны из `a5d33e9b`, balancer —
+      из `3da0a3d7` (pinned-профиль slotPlan), все три раскатаны на `ol-stack`.
 
 Блокер: live Qwen4 и сравнение 2×131k+6×16k требуют Qwen4-файла и отдельного
 стенда; property/guard/KV-preview — нет.
 
 ### 2. R1108 — локальная live-проверка (приоритет 2)
 
-- [ ] Длинный non-stream запрос (>60 c) с загруженной моделью: монитор/Sessions
-      показывает активный чат, `activeRequests`/`phase`, запись не исчезает по
-      idle-TTL.
-- [ ] Health/ping при удерживаемой блокировке `p.mu`: структурированный
-      `lock_stuck`/`lock_wait_ms`/`inflight_requests` без ложного 503-без-лога.
-- [ ] Зафиксировать логи/артефакт, отметить пункт R1108 и обновить план.
+- [x] Длинный non-stream запрос (>60 c) с загруженной моделью: 6000 токенов,
+      82.7 с; на 68-й секунде `/api/v1/sessions` и `/api/v1/cluster` показывали
+      `activeRequests=1`, `phase=upstream`, активный чат; после завершения — 0.
+      Запись не исчезла по idle-TTL.
+- [x] Health/ping при удерживаемой блокировке `p.mu`: R284-тесты
+      `internal/api`/`internal/balancer` зелёные; живой `/api/v1/ping` в простое
+      отвечает `{"status":"ok"}`.
+- [x] Артефакты: `artifacts/r1108-response2.json`, `r1108-request2.json`,
+      замеры 82.7 с и снимки sessions/cluster зафиксированы в отчёте; план R1108
+      обновлён.
 
 Для проверки подходят Qwen3-4B/Qwen3.8 на текущем `cppworker-gpu`; модели
 выгрузить после теста.
 
 ### 3. R1100 — локальная часть приёмки (приоритет 3)
 
-- [ ] Две загруженные модели на одном llama-бэкенде: сумма `max_slots`,
-      `runtimeModelSlotsByModel`, отдельные `ActiveReqsByModel`, отсутствие
-      лишней очереди между моделями.
-- [ ] Вторая копия при занятой подходящей копии; проверить, что `Max Models`
-      и операторские лимиты не режут известные слоты.
-- [ ] Результат записать в R1100; Qwen4/Qwen3.5-часть остаётся внешней.
+- [x] Две загруженные модели на одном llama-бэкенде: Qwen3-4B + food-1.5b-v2,
+      `runtimeModelSlotsByModel=1+1`, `runtimeModelSlots=2`,
+      `effectiveMaxConcurrentRequests=2`; параллельные non-stream запросы не
+      сериализовались (Qwen 11.1 с, food 100.2 с, `queuedRequests=0`).
+- [x] `Max Models=1` не помешал загрузке двух моделей и не урезал известные
+      слоты; после проверки `maxModels` возвращён в 0.
+- [ ] Вторая копия при занятой подходящей копии: на стенде один здоровый
+      llama-узел (донор unhealthy), Qwen4/Qwen3.5 отсутствуют; это внешний
+      хвост, а не локальный результат.
+- [x] Результат записан в R1100 и CHANGELOG; Qwen4/Qwen3.5-часть остаётся
+      внешней.
 
 Доступные локальные модели: Qwen3-4B, Qwen3.8-9B; Qwen4/Qwen3.5 на стенде
 отсутствуют, поэтому их пункты не закрывать.
@@ -94,13 +104,12 @@ C-bridge; ubuntu/test упали на структурных стражах и R
       fast-forward продолжением `github/centurion`.
 - [x] `2789718b` запушен в `github/centurion`; запущены `CI`, `test` и
       `llama.cpp pin matrix`; `llama.cpp pin matrix` зелёный.
-- [ ] Повторно запушить после CI-фиксов и добиться зелёного `CI`/`test`;
-      self-hosted Windows и ubuntu-fallback, lint/i18n/WebUI checks.
-- [ ] Отдельно проверить `llama-cpp-matrix.yml` (push/path-trigger) и
-      `test-c-bridge.yml` (workflow_call); удалённый CI на 1.5-ref относится к
-      llama-плану и не считается локально закрытым.
-- [ ] После зелёного CI зафиксировать SHA и результат прогонов в CHANGELOG
-      или плане релиза.
+- [x] `CI` 51518697244 и `test` 51518697163 на `3da0a3d7` — success;
+      self-hosted Windows, ubuntu-fallback, lint/i18n/WebUI/C-bridge зелёные.
+- [x] `llama.cpp pin matrix` — success (51424393796; repeat не требовался:
+      пути llama.cpp не менялись); `test-c-bridge.yml` выполнен как job CI.
+      Удалённый CI на 1.5-ref остаётся внешним хвостом llama-плана.
+- [x] SHA и результаты прогонов зафиксированы в CHANGELOG и README планов.
 
 ### 5. 2D/OpenBone CLI — отдельный локальный кандидат (приоритет 5)
 

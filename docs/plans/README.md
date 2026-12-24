@@ -4,32 +4,32 @@ Plans are historical records: they are not part of the bilingual documentation
 gate and remain in their original language. This English page is the entry point;
 the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 
-## Latest snapshot (2026-12-23)
+## Latest snapshot (2026-12-24)
 
-- Latest release: `balancer:r1110` (`5f7e0baf`), `webui:r1109`,
-  `cppworker:gpu-r1109`; R1108/R1109/R1110 are closed. The R1109 plan moved to
-  `archive/2026-12-23-ownership-policy-r1109.ru.md`.
-- Per-model admission: Stages 0–3 (R1071/R1072) are implemented and covered by
-  unit/live checks (9B/4B over `/api/chat` and `/v1/chat/completions`). Only the
-  conditional crash artifact (not reproduced) remains; Qwen4/multi-model work is
-  tracked in R1101.
-- Per-slot context: R1101/R1107/R1109 core, profile/API, worker, WebUI and the
-  shared window guard are in place; open items are Qwen4 feasibility/live,
-  property tests, exact KV preview and the full auto-grow/auto-reload guard.
-- Live/external tails: R1100 (Qwen4/Qwen3.5 and two copies), R1095 (real
-  Nemotron/Muse GGUF headers), R1108 (long non-stream and health under a
-  blocked `p.mu`).
-- llama.cpp: the pin is already `cd2112da81`, RPC `12.0.0`; `patches-v1.5` and
-  the 1.5-ref CI matrix exist. Remaining: remote CI, live Muse Glimmer
-  1.5/vision/RPC acceptance, optional PR #35154.
-- 2D/OpenBone: npm dependencies `@openbone/cli/core/runtime` 0.4.21 were added
-  by another session without consumer code and have been reverted; the patch is
-  kept at `artifacts/openbone-package-proposal.patch`. The full CLI path is
-  still open (CLI 0.4.21 cannot read `.obonb`).
+- Latest release: `balancer:r1112` (`3da0a3d7`), `webui:r1111`,
+  `cppworker:gpu-r1111` (both from `a5d33e9b`); R1111 closed the structural CI
+  guards, R1101 property/KV-preview/auto-grow, R1108 and the local R1100 part.
+- CI: `CI` 51518697244 and `test` 51518697163 on `3da0a3d7` are successful
+  (lint, i18n, WebUI static/JS, C-bridge, ubuntu fallback, self-hosted Windows);
+  R506/R628 structural guards are green; `llama.cpp pin matrix` is green.
+- Per-model admission: Stages 0–3 (R1071/R1072) are implemented. The local live
+  check confirms two models on one backend (slots `1+1`, `maxModels=1` does not
+  cut them) and no extra queue. A second copy on a second node and
+  Qwen4/Qwen3.5 remain external.
+- Per-slot context: R1101/R1107/R1109/R1111 are locally closed: property tests,
+  exact f16/q8_0 KV preview, auto-grow/AutoTune guard and the pinned slotPlan
+  fix. Live Qwen3-4B confirms `kv_unified`, classes and `num_ctx=8192 → agent`.
+  Live Qwen4 and the 2×131k+6×16k comparison remain.
+- Live/external tails: R1108 long non-stream and lock/health are confirmed
+  (6000 tokens, 82.7 s); R1095 Nemotron/Muse GGUF, Qwen4/Qwen3.5, a second copy,
+  remote CI/Muse Glimmer 1.5/vision/RPC and the second stand are external.
+- 2D/OpenBone: the full `@openbone/cli` path is deliberately deferred; CLI
+  0.4.21 cannot read `.obonb` and there is no dependency consumer. The patch is
+  kept at `artifacts/openbone-package-proposal.patch`; the next step is
+  `.obonb → .obone` via `parseDocument`/`serialize` or the runtime/player.
 - Local backlog plan:
-  [local remainder 2026-12-23](2026-12-23-local-remainder.ru.md) — R1101
-  property/KV/auto-grow, R1108 live, local R1100 acceptance, CI/CD and the
-  OpenBone CLI decision.
+  [local remainder 2026-12-23](2026-12-23-local-remainder.ru.md) — local items
+  0–4 are closed and external tails are marked explicitly.
 
 ## Historical snapshot (2026-12-20)
 

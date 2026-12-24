@@ -287,12 +287,72 @@ func inflightSetChatFromCtxR1108(ctx context.Context, chat ChatIdentityR910) {
 	}
 }
 
+// slotAssignmentsR1113 — плоский снимок занятых слотов из последних метрик
+// воркеров. Используется только для наблюдаемости (какая сессия какой слот
+// заняла); scheduling по этому снимку не принимает решений.
+func (p *Proxy) slotAssignmentsR1113() []types.SlotAssignment {
+	if p == nil || p.metricsMgr == nil {
+		return nil
+	}
+	p.metricsMgr.mu.RLock()
+	defer p.metricsMgr.mu.RUnlock()
+	var out []types.SlotAssignment
+	for _, lm := range p.metricsMgr.llamaMetrics {
+		if lm == nil {
+			continue
+		}
+		for _, m := range lm.LoadedModels {
+			for _, cl := range m.SlotClasses {
+				for _, a := range cl.ActiveSlots {
+					if a.Class == "" {
+						a.Class = cl.Name
+					}
+					if a.Ctx == 0 {
+						a.Ctx = cl.Ctx
+					}
+					out = append(out, a)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // GetActiveRequestListR1108 — публичный снимок для /api/v1/cluster и диагностики.
 func (p *Proxy) GetActiveRequestListR1108() []types.InflightRequest {
 	if p == nil || p.inflight == nil {
 		return nil
 	}
-	return p.inflight.Snapshot()
+	list := p.inflight.Snapshot()
+	assignments := p.slotAssignmentsR1113()
+	if len(assignments) == 0 || len(list) == 0 {
+		return list
+	}
+	byRequest := make(map[string]types.SlotAssignment, len(assignments))
+	bySession := make(map[string]types.SlotAssignment, len(assignments))
+	for _, a := range assignments {
+		if a.RequestID != "" {
+			byRequest[a.RequestID] = a
+		}
+		if a.SessionID != "" {
+			bySession[a.SessionID] = a
+		}
+	}
+	for i := range list {
+		var a types.SlotAssignment
+		var ok bool
+		if list[i].RequestID != "" {
+			a, ok = byRequest[list[i].RequestID]
+		}
+		if !ok && list[i].SessionID != "" {
+			a, ok = bySession[list[i].SessionID]
+		}
+		if ok {
+			copyA := a
+			list[i].Slot = &copyA
+		}
+	}
+	return list
 }
 
 func (p *Proxy) InflightActiveCountR1108() int {
@@ -313,7 +373,20 @@ func (p *Proxy) GetSessionActivityR1108() map[string]types.SessionActivity {
 	if p == nil || p.inflight == nil {
 		return nil
 	}
-	return p.inflight.SessionActivity()
+	activity := p.inflight.SessionActivity()
+	assignments := p.slotAssignmentsR1113()
+	for _, a := range assignments {
+		if a.SessionID == "" {
+			continue
+		}
+		act, ok := activity[a.SessionID]
+		if !ok {
+			continue
+		}
+		act.Slots = append(act.Slots, a)
+		activity[a.SessionID] = act
+	}
+	return activity
 }
 
 // waitInflightEmptyR1108 — ждать, пока реестр опустеет, либо истечёт ctx.

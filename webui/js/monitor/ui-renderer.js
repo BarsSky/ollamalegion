@@ -1780,6 +1780,23 @@
     var activeStreams = Number(s.activeStreams) || 0;
     var streaming = !!s.hasActiveStream || activeStreams > 0;
     var phaseSuffix = s.phase ? ' (' + s.phase + ')' : '';
+    // R1113: явная привязка активной сессии к слоту плана. API отдаёт slots[]
+    // (slot/class/ctx/requestId), поэтому оператор видит не только «сессия
+    // активна», но и какой именно слот она занимает.
+    var slotBadge = '';
+    if (Array.isArray(s.slots) && s.slots.length > 0) {
+      var slotNames = s.slots.map(function (a) {
+        return (a.class || '?') + '#' + Number(a.slot || 0);
+      });
+      var slotTitle = s.slots.map(function (a) {
+        return (a.class || '?') + '#' + Number(a.slot || 0) + '@' + Number(a.ctx || 0) +
+          (a.requestId ? ' req ' + a.requestId : '') +
+          (a.sessionId ? ' session ' + a.sessionId : '');
+      }).join('; ');
+      slotBadge = ' <span class="badge badge-info session-slot-badge" title="' +
+        MA.esc(T('monitor.sessions.slotTitle') + ': ' + slotTitle) + '">' +
+        MA.esc(T('monitor.sessions.slot', { slot: slotNames.join(', ') })) + '</span>';
+    }
     var streamIndicator = '';
     if (streaming) {
       streamIndicator = ' <span title="' + MA.esc(T('monitor.sessions.activeStream') + phaseSuffix) +
@@ -1844,7 +1861,7 @@
     }
     return '<tr class="session-child-row" data-session-group-child="' + MA.esc(groupKey) + '">' +
       '<td>' + sidLabel + ownerBadge + ownerActions + '</td>' +
-      '<td>' + MA.esc(s.backendId || '—') + streamIndicator + '</td>' +
+      '<td>' + MA.esc(s.backendId || '—') + streamIndicator + slotBadge + '</td>' +
       '<td>' + modelCell + '</td>' +
       '<td class="col-right">' + (s.requestCount || 0) + '</td>' +
       '<td class="col-right">' + idl + '</td>' +

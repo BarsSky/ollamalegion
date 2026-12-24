@@ -471,7 +471,7 @@ func handleGenerate(w http.ResponseWriter, r *http.Request) {
 
 	start := time.Now()
 	// /api/generate endpoint: tools не поддерживаются.
-	result, err := generateWithRamFallback(modelName, prompt, params, false)
+	result, err := generateWithRamFallback(r.Context(), modelName, prompt, params, false)
 	// 2026-06-25: записываем snapshot последнего inference для endpoint /debug/last-prompt.
 	// Round 16 P2 fix (2026-07-30): closure form (consistent со всеми другими endpoints).
 	defer func() {
@@ -783,7 +783,7 @@ func handleOllamaGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 	start := time.Now()
 	// /api/generate (Ollama) — tools не поддерживаются, reload разрешён при n_ctx overflow.
-	result, err := generateWithRamFallback(modelName, prompt, params, false)
+	result, err := generateWithRamFallback(r.Context(), modelName, prompt, params, false)
 	// 2026-06-25: записываем snapshot последнего inference для endpoint /debug/last-prompt.
 	// Round 16 P2 fix (2026-07-30): closure form (consistent со всеми другими endpoints).
 	defer func() {

@@ -282,6 +282,7 @@ type waiter struct {
 	allowSpill  bool
 	priority    int
 	targetClass string
+	meta        RequestMeta
 }
 
 // Manager — потокобезопасный пул слотов с разными окнами.
@@ -295,6 +296,8 @@ type Manager struct {
 	plan    *Compiled
 	inUse   []bool
 	waiters []*waiter
+	// meta — R1113: кто занимает каждый слот; очищается при Release.
+	meta []RequestMeta
 }
 
 // NewManager — создать менеджер по проверенному плану.
@@ -305,6 +308,7 @@ func NewManager(plan *Compiled) *Manager {
 	return &Manager{
 		plan:  plan,
 		inUse: make([]bool, len(plan.Slots)),
+		meta:  make([]RequestMeta, len(plan.Slots)),
 	}
 }
 
@@ -382,8 +386,10 @@ func (m *Manager) Acquire(ctx context.Context, need int, classHint string) (*Lea
 		m.mu.Unlock()
 		return nil, err
 	}
+	meta := RequestMetaFromContext(ctx)
 	if slot := m.findCompatibleFreeLocked(minCap, allowSpill, targetClass); slot >= 0 {
 		m.inUse[slot] = true
+		m.meta[slot] = meta
 		m.mu.Unlock()
 		return m.lease(slot), nil
 	}
@@ -395,6 +401,7 @@ func (m *Manager) Acquire(ctx context.Context, need int, classHint string) (*Lea
 		allowSpill:  allowSpill,
 		priority:    priority,
 		targetClass: targetClass,
+		meta:        meta,
 	}
 	m.waiters = append(m.waiters, w)
 	m.mu.Unlock()
@@ -514,6 +521,7 @@ func (m *Manager) releaseInternal(slot int) {
 		return
 	}
 	m.inUse[slot] = false
+	m.meta[slot] = RequestMeta{}
 	// Выбираем подходящего waiter'а: сначала priority, затем FIFO.
 	chosen := -1
 	chosenPriority := 0
@@ -532,6 +540,7 @@ func (m *Manager) releaseInternal(slot int) {
 	w := m.waiters[chosen]
 	m.waiters = append(m.waiters[:chosen], m.waiters[chosen+1:]...)
 	m.inUse[slot] = true
+	m.meta[slot] = w.meta
 	w.ch <- slot
 }
 
@@ -549,11 +558,23 @@ func (m *Manager) Status() []types.SlotClassStatus {
 		index[cl.Name] = i
 	}
 	for i, sl := range m.plan.Slots {
-		if m.inUse[i] {
-			if idx, ok := index[sl.Class]; ok {
-				out[idx].Active++
-			}
+		if !m.inUse[i] {
+			continue
 		}
+		idx, ok := index[sl.Class]
+		if !ok {
+			continue
+		}
+		out[idx].Active++
+		meta := RequestMeta{}
+		if i < len(m.meta) {
+			meta = m.meta[i]
+		}
+		out[idx].ActiveSlots = append(out[idx].ActiveSlots, types.SlotAssignment{
+			Slot: i, Class: sl.Class, Ctx: sl.Ctx,
+			RequestID: meta.RequestID, SessionID: meta.SessionID,
+			ChatID: meta.ChatID, Client: meta.Client,
+		})
 	}
 	for _, w := range m.waiters {
 		if w.targetClass != "" {
@@ -562,16 +583,14 @@ func (m *Manager) Status() []types.SlotClassStatus {
 			}
 			continue
 		}
-		// Без явного класса waiter ждёт минимальный достаточный класс; при
-		// spill-ожидании он может быть обслужен и большим, поэтому учитываем
-		// только минимальные классы, чтобы не приписывать ожидание большому.
-		for i, sl := range m.plan.Slots {
-			if sl.Ctx == w.minCap && !m.inUse[i] {
-				// слот именно этого класса свободен — waiter не должен был бы
-				// ждать его; но выдать ожидание классу всё равно полезно.
-				if idx, ok := index[sl.Class]; ok {
-					out[idx].Waiting++
-				}
+		// R1113: waiter без явного класса ждёт минимальный достаточный класс.
+		// Раньше условие требовало свободный слот этого класса — при полностью
+		// занятом классе очередь не отображалась вовсе (waiting=0), хотя запрос
+		// реально ждал. Считаем ожидание по самому классу, независимо от
+		// текущей занятости; один waiter учитывается один раз.
+		for idx, cl := range m.plan.Classes {
+			if cl.Ctx == w.minCap {
+				out[idx].Waiting++
 				break
 			}
 		}

@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
+
+	"ollama-loadbalancer/internal/slotplan"
 )
 
 // setupCancelTracking — Round 18 P0.2 cancel tracking для inference handlers.
@@ -29,6 +32,21 @@ func setupCancelTracking(r *http.Request, modelName, backendID, prefix string) (
 	}
 	userID := r.Header.Get("X-User-Id")
 	ctx, cancel := context.WithCancel(r.Context())
+	// R1113: явная идентичность запроса для отображения «сессия → слот».
+	// Ничего не выводим из текста сообщения: только заголовки и request_id.
+	client := strings.TrimSpace(r.Header.Get("X-Client-Name"))
+	if client == "" {
+		client = strings.TrimSpace(r.Header.Get("X-Client-ID"))
+	}
+	if client == "" {
+		client = strings.TrimSpace(r.UserAgent())
+	}
+	ctx = slotplan.WithRequestMeta(ctx, slotplan.RequestMeta{
+		RequestID: requestID,
+		SessionID: strings.TrimSpace(r.Header.Get("X-Session-ID")),
+		ChatID:    strings.TrimSpace(r.Header.Get("X-Chat-ID")),
+		Client:    client,
+	})
 	// R63 (2026-09-15): REMOVED `defer cancel()`. Round 60.30 fix ставил defer
 	// cancel здесь, что ГАСИЛО контекст сразу после возврата — стрим-фильтр
 	// (safeStreamWriter) сразу видел ctx.Done() и ни одного токена не уходило.

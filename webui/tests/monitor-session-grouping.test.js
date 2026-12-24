@@ -68,7 +68,9 @@ const I18N_MAP = {
   'monitor.sessions.ownerRelease': 'release',
   'monitor.sessions.ownerReleaseTitle': 'Release the owner of the loaded model copy',
   'monitor.sessions.ownerShape': 'shape',
-  'monitor.sessions.ownerShapeTitle': "Edit the owner's shape parameters (model reload)"
+  'monitor.sessions.ownerShapeTitle': "Edit the owner's shape parameters (model reload)",
+  'monitor.sessions.slot': 'slot {slot}',
+  'monitor.sessions.slotTitle': 'Occupied plan slot'
 };
 
 // --- минимальный DOM --------------------------------------------------------
@@ -150,7 +152,15 @@ function makeSandbox(sharedSessionStorage) {
     location: { search: '', origin: 'http://localhost', href: 'http://localhost/monitor.html' },
     document,
     I18N: {
-      t(key) { return Object.prototype.hasOwnProperty.call(I18N_MAP, key) ? I18N_MAP[key] : key; }
+      t(key, vars) {
+        let out = Object.prototype.hasOwnProperty.call(I18N_MAP, key) ? I18N_MAP[key] : key;
+        if (vars && typeof vars === 'object') {
+          Object.keys(vars).forEach(function (name) {
+            out = out.replace(new RegExp('\\{' + name + '\\}', 'g'), String(vars[name]));
+          });
+        }
+        return out;
+      }
     },
     addEventListener() {},
     removeEventListener() {},
@@ -524,6 +534,21 @@ check('пустое состояние сохраняет colspan=7', () => {
   assert.ok(html.indexOf('No data') !== -1, 'нет текста пустого состояния');
   assert.strictEqual(String(getEl('sessionCount').textContent), '0');
   return html;
+});
+
+// --- 8b. R1113: сессия → слот плана ---------------------------------------
+check('R1113: активная сессия показывает занятый слот и его request/session', () => {
+  const { sandbox, tbody } = makeSandbox();
+  sandbox.updateUI(makeData([session({
+    id: 'slot-session',
+    slots: [{ slot: 0, class: 'agent1', ctx: 131072, requestId: 'req-abc', sessionId: 'slot-session' }]
+  })]));
+  const html = tbody.innerHTML;
+  assert.ok(html.indexOf('agent1#0') !== -1, 'нет бейджа agent1#0: ' + html);
+  assert.ok(html.indexOf('session-slot-badge') !== -1, 'нет бейджа слота');
+  assert.ok(html.indexOf('req-abc') !== -1, 'requestId не попал в title/строку');
+  assert.ok(html.indexOf('slot agent1#0') !== -1, 'i18n-подпись слота не отрисована');
+  return 'agent1#0 + requestId в строке сессии';
 });
 
 // --- 9. CSS и i18n ----------------------------------------------------------

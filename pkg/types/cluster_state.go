@@ -113,6 +113,9 @@ type InflightRequest struct {
 	Phase        string    `json:"phase,omitempty"`
 	StartedAt    time.Time `json:"startedAt"`
 	LastActivity time.Time `json:"lastActivityAt"`
+	// R1113: конкретный слот плана, который занимает этот запрос (если воркер
+	// уже сообщил назначение). Пусто, пока запрос ждёт слот/загрузку.
+	Slot *SlotAssignment `json:"slot,omitempty"`
 }
 
 // SessionActivity — R1108: сводка in-flight запросов по sessionID для
@@ -122,4 +125,6 @@ type SessionActivity struct {
 	ActiveStreams  int       `json:"activeStreams"`
 	Phase          string    `json:"phase,omitempty"`
 	LastActivity   time.Time `json:"lastActivityAt,omitempty"`
+	// R1113: слоты плана, занятые активными запросами этой сессии.
+	Slots []SlotAssignment `json:"slots,omitempty"`
 }

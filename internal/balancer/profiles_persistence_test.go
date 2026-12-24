@@ -207,3 +207,43 @@ func TestProfilesPersistence_ProfilesFilePath(t *testing.T) {
 		}
 	}
 }
+
+// TestR1113_ProfilesPersistenceKeepsSamplingRecommendations — рекомендации
+// сэмплинга должны переживать запись/чтение profiles.json (то есть и unload,
+// который не меняет профиль, и рестарт балансера).
+func TestR1113_ProfilesPersistenceKeepsSamplingRecommendations(t *testing.T) {
+	t.Helper()
+	var tmpDir = t.TempDir()
+	statePath := filepath.Join(tmpDir, "state.json")
+	temp, topP, topK := 0.61, 0.91, 33
+	p := &Proxy{
+		statePath: statePath,
+		config: &types.LoadBalancerConfig{
+			LlamaCppModelProfiles: map[string]types.LlamaCppModelProfile{
+				"qwen4": {
+					ContextLength: 262144,
+					RecommendedSampling: &types.ModelSamplingRecommendation{
+						Temperature: &temp, TopP: &topP, TopK: &topK,
+					},
+				},
+			},
+		},
+	}
+	if err := p.SaveProfilesToFile(); err != nil {
+		t.Fatalf("SaveProfilesToFile: %v", err)
+	}
+	p2 := &Proxy{
+		statePath: statePath,
+		config:    &types.LoadBalancerConfig{LlamaCppModelProfiles: make(map[string]types.LlamaCppModelProfile)},
+	}
+	if _, err := p2.LoadProfilesFromFile(); err != nil {
+		t.Fatalf("LoadProfilesFromFile: %v", err)
+	}
+	got, ok := p2.GetModelProfile("qwen4")
+	if !ok || got.RecommendedSampling == nil || got.RecommendedSampling.Temperature == nil ||
+		*got.RecommendedSampling.Temperature != temp || got.RecommendedSampling.TopP == nil ||
+		*got.RecommendedSampling.TopP != topP || got.RecommendedSampling.TopK == nil ||
+		*got.RecommendedSampling.TopK != topK {
+		t.Fatalf("recommendedSampling lost after profiles.json reload: %+v", got.RecommendedSampling)
+	}
+}

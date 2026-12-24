@@ -176,3 +176,26 @@ func TestApplyJobsRegistry_FIFO_50(t *testing.T) {
 		t.Errorf("expected at most 50 jobs after 55 submits, got %d", count)
 	}
 }
+
+// TestR1113_AsyncApplyKeepsSamplingSavedDuringApply — финальная фиксация pinned
+// не должна откатывать профиль к снимку, взятому при старте фонового apply.
+func TestR1113_AsyncApplyKeepsSamplingSavedDuringApply(t *testing.T) {
+	temp, topP, topK := 0.61, 0.91, 33
+	applied := types.LlamaCppModelProfile{ContextLength: 262144, Pinned: false}
+	current := types.LlamaCppModelProfile{
+		ContextLength: 262144,
+		RecommendedSampling: &types.ModelSamplingRecommendation{
+			Temperature: &temp, TopP: &topP, TopK: &topK,
+		},
+		SlotPlan: &types.SlotPlan{Version: 1, TotalCtx: 262144, Classes: []types.SlotPlanClass{{Name: "agent", Count: 1, Ctx: 262144}}},
+	}
+	got := pinnedProfileAfterApplyR1113(current, applied, true)
+	if !got.Pinned || got.RecommendedSampling == nil || got.RecommendedSampling.Temperature == nil ||
+		*got.RecommendedSampling.Temperature != 0.61 || got.SlotPlan == nil {
+		t.Fatalf("async apply finalization lost latest profile fields: %+v", got)
+	}
+	fallback := pinnedProfileAfterApplyR1113(types.LlamaCppModelProfile{}, applied, false)
+	if !fallback.Pinned || fallback.ContextLength != 262144 {
+		t.Fatalf("without current profile expected applied profile + pinned, got %+v", fallback)
+	}
+}

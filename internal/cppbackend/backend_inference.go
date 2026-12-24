@@ -32,6 +32,16 @@ import (
 //  4. defer sm.Release(slot) срабатывает ПОСЛЕ Unlock (через defer LIFO)
 //  5. defer inst.mu.Unlock()
 func (b *Backend) Generate(modelName string, prompt string, params bridge.GenerationParams) (*bridge.InferenceResult, error) {
+	return b.GenerateWithContext(context.Background(), modelName, prompt, params)
+}
+
+// GenerateWithContext — non-stream путь с контекстом запроса. R1113: контекст
+// нужен не только для отмены ожидания слота, но и для привязки request/session
+// к выданному слоту (slotplan.WithRequestMeta).
+func (b *Backend) GenerateWithContext(ctx context.Context, modelName string, prompt string, params bridge.GenerationParams) (*bridge.InferenceResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	inst, err := b.getModelInstance(modelName)
 	if err != nil {
 		return nil, err
@@ -58,9 +68,13 @@ func (b *Backend) Generate(modelName string, prompt string, params bridge.Genera
 	if needErr != nil {
 		return nil, needErr
 	}
-	slot, cap, release, err := inst.acquireSlotR1101(context.Background(), need, params.SlotClass)
+	slot, cap, release, err := inst.acquireSlotR1101(ctx, need, params.SlotClass)
 	if err != nil {
 		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, ErrAllSlotsBusy
 	}
 	// ВАЖНО: defer release() ДО defer mu.Unlock() — defer LIFO order:
 	// сначала выполнится Unlock (release mu), потом Release slot.

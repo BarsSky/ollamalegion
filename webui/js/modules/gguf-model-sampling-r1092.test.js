@@ -90,6 +90,10 @@ function check(name, cond, detail) {
         html.indexOf('data-sampling-field="topP"') !== -1 &&
         html.indexOf('data-sampling-field="topK"') !== -1);
     check('editor states no reload for sampling recommendations', html.indexOf('без перезагрузки') !== -1);
+    check('editor shows sampling ranges and effects', html.indexOf('0…2') !== -1 &&
+        html.indexOf('Nucleus-фильтр') !== -1 && html.indexOf('0…200') !== -1);
+    check('editor constrains sampling inputs', html.indexOf('min="0" max="2"') !== -1 &&
+        html.indexOf('min="0" max="1"') !== -1 && html.indexOf('min="0" max="200"') !== -1);
 
     M.state.modelProfiles = {
         gemma: {
@@ -102,6 +106,10 @@ function check(name, cond, detail) {
         profile: function (profs, name) { return profs[name] || null; }
     };
     window.GgufModelKey = fakeModelKey;
+    M.state.modelProfiles[MODEL] = { contextLength: 8192, recommendedSampling: { temperature: 0.6, topP: 0.95, topK: 20 } };
+    const filled = M.renderModelParamsEditor(MODEL, {});
+    check('sampling recommendations survive re-render from profile cache', filled.indexOf('value="0.6"') !== -1 &&
+        filled.indexOf('value="0.95"') !== -1 && filled.indexOf('value="20"') !== -1, filled.slice(0, 500));
     const line = M.samplingRecommendationsLineR1092('gemma', null);
     check('model card line shows recommendations', line.indexOf('temperature=0.6') !== -1 && line.indexOf('top_p=0.95') !== -1 && line.indexOf('top_k=20') !== -1, line);
     window.GgufModelKey = { find: function () { return null; }, profile: function () { return null; } };
@@ -126,6 +134,17 @@ function check(name, cond, detail) {
     makeEditorDom({ temperature: '', topP: '', topK: '' });
     await M.saveSamplingRecommendationsR1092(MODEL);
     check('empty recommendation inputs clear with null', upserts.length === 2 && upserts[1].body.recommendedSampling === null);
+
+    makeEditorDom({ temperature: 2.5, topP: 0.9, topK: 20 });
+    const badRange = M.collectSamplingRecommendationsR1092(MODEL);
+    check('out-of-range temperature is rejected before save', badRange && !!badRange.error &&
+        badRange.error.indexOf('0…2') !== -1 && badRange.error.indexOf('2.5') !== -1, badRange && badRange.error);
+    const badSave = await M.saveSamplingRecommendationsR1092(MODEL);
+    check('invalid recommendation is not sent', badSave === false && upserts.length === 2);
+
+    makeEditorDom({ temperature: 0.7, topP: 0.9, topK: 20.5 });
+    const badInt = M.collectSamplingRecommendationsR1092(MODEL);
+    check('fractional top_k is rejected', badInt && !!badInt.error && badInt.error.indexOf('целым') !== -1, badInt && badInt.error);
 
     console.log('\nRESULT: ' + (failures.length ? 'FAIL (' + failures.length + ')' : 'PASS'));
     process.exit(failures.length ? 1 : 0);

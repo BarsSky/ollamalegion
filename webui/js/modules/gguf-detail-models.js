@@ -876,17 +876,31 @@
         // R1101: ручной план слотов — фактическая occupancy классов из /api/models.
         const slotClasses = pick(m.slot_classes, m.slotClasses, rt.slot_classes, rt.slotClasses);
         if (Array.isArray(slotClasses) && slotClasses.length > 0) {
+            const slotDetails = [];
             const slotsLabel = slotClasses.map(function (c) {
                 const active = Number(c.active || 0);
                 const waiting = Number(c.waiting || 0);
+                const activeSlots = Array.isArray(c.activeSlots) ? c.activeSlots : [];
+                const refs = activeSlots.map(function (a) {
+                    const rawId = String(a.sessionId || a.requestId || a.client || '?');
+                    const shortId = rawId.length > 28 ? rawId.slice(0, 27) + '…' : rawId;
+                    slotDetails.push('#' + Number(a.slot || 0) + ' ' + String(c.name || '?') + '@' +
+                        Number(c.ctx || 0) + ': ' + rawId + (a.requestId ? ' (' + a.requestId + ')' : ''));
+                    return '#' + Number(a.slot || 0) + ' ' + shortId;
+                });
                 return String(c.name || '?') + ' ' + active + '/' + Number(c.count || 0) +
-                    '@' + Number(c.ctx || 0) + (waiting > 0 ? ' wait ' + waiting : '');
+                    '@' + Number(c.ctx || 0) + (waiting > 0 ? ' wait ' + waiting : '') +
+                    (refs.length ? ' [' + refs.join(', ') + ']' : '');
             }).join('; ');
+            let slotsTitle = tx('gguf.slot_plan.title',
+                'R1101: ручной план слотов разных окон. Формат: класс занято/всего@окно; wait — очередь.');
+            if (slotDetails.length) {
+                slotsTitle += ' ' + tx('gguf.slot_plan.active_slots', 'Занятые слоты:') + ' ' + slotDetails.join('; ');
+            }
             flags.push({
                 label: 'classes',
                 value: slotsLabel,
-                title: tx('gguf.slot_plan.title',
-                    'R1101: ручной план слотов разных окон. Формат: класс занято/всего@окно; wait — очередь.'),
+                title: slotsTitle,
                 tone: 'normal'
             });
         }

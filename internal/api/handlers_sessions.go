@@ -44,6 +44,8 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 			ActiveRequests int    `json:"activeRequests,omitempty"`
 			ActiveStreams  int    `json:"activeStreams,omitempty"`
 			Phase          string `json:"phase,omitempty"`
+			// R1113: какие слоты плана занимают активные запросы сессии.
+			Slots []types.SlotAssignment `json:"slots,omitempty"`
 			// R910: владелец копии backend+model для этой сессии (Monitor
 			// показывает бейдж владельца); поля пусты, если владельца нет.
 			ModelOwnerChatID     string     `json:"modelOwnerChatId,omitempty"`
@@ -91,6 +93,7 @@ func (s *Server) sessionsHandler(w http.ResponseWriter, r *http.Request) {
 				ActiveRequests:          act.ActiveRequests,
 				ActiveStreams:           act.ActiveStreams,
 				Phase:                   act.Phase,
+				Slots:                   act.Slots,
 				ModelOwnerChatID:        session.ModelOwnerChatID,
 				ModelOwnerChatKey:       session.ModelOwnerChatKey,
 				ModelOwnerChatSource:    session.ModelOwnerChatSource,

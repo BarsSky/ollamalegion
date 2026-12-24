@@ -642,7 +642,7 @@ func clampNPredictToFitContext(modelName, prompt string, params *bridge.Generati
 // Это уменьшает params.NPredict так, чтобы prompt гарантированно влез в n_ctx,
 // даже если reload для tools отключён. Без этого клиент получает code 3 /
 // HTTP 413 при tools-сценариях, что воспринимается как «модель выгрузилась».
-func generateWithRamFallback(modelName, prompt string, params bridge.GenerationParams, hasTools bool) (*bridge.InferenceResult, error) {
+func generateWithRamFallback(ctx context.Context, modelName, prompt string, params bridge.GenerationParams, hasTools bool) (*bridge.InferenceResult, error) {
 	// Превентивный клампинг n_predict: даже если reload при tools отключён,
 	// мы можем уменьшить n_predict так, чтобы prompt влез в n_ctx.
 	// 2026-06-24: если prompt>n_ctx даже с учётом min floor — возвращаем ошибку,
@@ -650,7 +650,7 @@ func generateWithRamFallback(modelName, prompt string, params bridge.GenerationP
 	if clampErr := clampNPredictToFitContext(modelName, prompt, &params); clampErr != nil {
 		return nil, clampErr
 	}
-	result, err := backend.Generate(modelName, prompt, params)
+	result, err := backend.GenerateWithContext(ctx, modelName, prompt, params)
 	if err == nil {
 		// Успешный инференс без n_ctx ошибки — сбрасываем счётчик reload-попыток,
 		// чтобы следующий overflow мог снова триггернуть reload (новое окно).
@@ -661,7 +661,7 @@ func generateWithRamFallback(modelName, prompt string, params bridge.GenerationP
 	if waitReloadInProgress(modelName) {
 		logger.Get().Debugw("RAM fallback: waiting for concurrent reload to complete before retry",
 			"model", modelName)
-		return backend.Generate(modelName, prompt, params)
+		return backend.GenerateWithContext(ctx, modelName, prompt, params)
 	}
 	if !isGpuOomOrNCtxNeedsReload() || params.NCtxOverride <= 0 {
 		return result, err
@@ -672,7 +672,7 @@ func generateWithRamFallback(modelName, prompt string, params bridge.GenerationP
 		logger.Get().Warnw("RAM fallback declined", "model", modelName, "error", fbErr)
 		return result, err
 	}
-	result, err = backend.Generate(modelName, prompt, params)
+	result, err = backend.GenerateWithContext(ctx, modelName, prompt, params)
 	if err == nil {
 		// ???????? retry ????? reload ? ???? ?????????? ???????.
 		resetReloadAttempts(modelName)

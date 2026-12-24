@@ -239,21 +239,54 @@
     // Values are stored in profile.recommendedSampling; this block saves via PUT
     // only and never calls the reload/apply path.
     var SAMPLING_REC_FIELDS_R1092 = [
-        { field: 'temperature', label: 'temperature', step: '0.01' },
-        { field: 'topP', label: 'top_p', step: '0.01' },
-        { field: 'topK', label: 'top_k', step: '1' }
+        {
+            field: 'temperature', label: 'temperature', step: '0.01', min: 0, max: 2, integer: false,
+            rangeKey: 'gguf.mp_sampling_temperature_range', range: '0…2',
+            effectKey: 'gguf.mp_sampling_temperature_effect',
+            effect: '0 — детерминированный выбор; 0.2–0.8 — обычно для чата; >1 — выше случайность, риск повторов и ухода от темы.'
+        },
+        {
+            field: 'topP', label: 'top_p', step: '0.01', min: 0, max: 1, integer: false,
+            rangeKey: 'gguf.mp_sampling_top_p_range', range: '0…1',
+            effectKey: 'gguf.mp_sampling_top_p_effect',
+            effect: 'Nucleus-фильтр: оставляет ядро вероятностей. 0 или 1 — отключить; 0.9–0.95 — обычно; ниже — выборка уже, ответы стабильнее, но беднее.'
+        },
+        {
+            field: 'topK', label: 'top_k', step: '1', min: 0, max: 200, integer: true,
+            rangeKey: 'gguf.mp_sampling_top_k_range', range: '0…200',
+            effectKey: 'gguf.mp_sampling_top_k_effect',
+            effect: 'Оставляет только K самых вероятных токенов. 0 — отключить; 20–50 — обычно; >100 — почти не влияет.'
+        }
     ];
 
-    function samplingInputHtmlR1092(safeName, spec) {
-        return '<input type="number" step="' + spec.step + '" class="form-control form-control-sm gguf-mp-sampling-field" ' +
+    function samplingSpecForFieldR1092(field) {
+        for (var i = 0; i < SAMPLING_REC_FIELDS_R1092.length; i++) {
+            if (SAMPLING_REC_FIELDS_R1092[i].field === field) return SAMPLING_REC_FIELDS_R1092[i];
+        }
+        return null;
+    }
+
+    function samplingInputHtmlR1092(safeName, spec, rec) {
+        var value = '';
+        if (rec && rec[spec.field] !== undefined && rec[spec.field] !== null) {
+            value = String(rec[spec.field]);
+        }
+        return '<input type="number" step="' + spec.step + '" min="' + spec.min + '" max="' + spec.max + '" ' +
+            'class="form-control form-control-sm gguf-mp-sampling-field" ' +
             'data-sampling-field="' + spec.field + '" id="' + Utils.escapeHtml(safeName + '_rec_' + spec.field) + '" ' +
+            'value="' + Utils.escapeHtml(value) + '" ' +
+            'title="' + Utils.escapeHtml(tx(spec.rangeKey, spec.range) + ': ' + tx(spec.effectKey, spec.effect)) + '" ' +
             'placeholder="' + Utils.escapeHtml(_('gguf.mp_not_in_profile', '— не задано —')) + '">';
     }
 
-    function samplingRecommendationBlockHtmlR1092(safeName) {
+    function samplingRecommendationBlockHtmlR1092(safeName, rec) {
         var rows = SAMPLING_REC_FIELDS_R1092.map(function (spec) {
             return '<tr><td><code>' + Utils.escapeHtml(spec.label) + '</code></td>' +
-                '<td class="gguf-mp-input">' + samplingInputHtmlR1092(safeName, spec) + '</td></tr>';
+                '<td><span class="gguf-mp-sampling-range">' +
+                    Utils.escapeHtml(tx(spec.rangeKey, spec.range)) + '</span></td>' +
+                '<td class="gguf-mp-sampling-effect">' +
+                    Utils.escapeHtml(tx(spec.effectKey, spec.effect)) + '</td>' +
+                '<td class="gguf-mp-input">' + samplingInputHtmlR1092(safeName, spec, rec) + '</td></tr>';
         }).join('');
         return '<div class="gguf-mp-block" data-mp-block="sampling-recs" data-sampling-recs="1">' +
             '<div class="gguf-mp-title">' +
@@ -265,6 +298,8 @@
             '</div>' +
             '<table class="gguf-mp-table gguf-mp-sampling-table"><thead><tr>' +
                 '<th>' + Utils.escapeHtml(_('gguf.mp_col_param', 'Параметр')) + '</th>' +
+                '<th>' + Utils.escapeHtml(tx('gguf.mp_sampling_col_range', 'Диапазон')) + '</th>' +
+                '<th>' + Utils.escapeHtml(tx('gguf.mp_sampling_col_effect', 'На что влияет')) + '</th>' +
                 '<th>' + Utils.escapeHtml(_('gguf.mp_col_set', 'Задать')) + '</th>' +
             '</tr></thead><tbody>' + rows + '</tbody></table>' +
             '<button class="btn btn-secondary btn-sm gguf-mp-sampling-save" data-admin-only data-model-sampling-save="' +
@@ -273,6 +308,10 @@
             '</button>' +
             '<small class="form-text">' +
                 Utils.escapeHtml(tx('gguf.mp_sampling_no_reload', 'Сохранение рекомендаций не перезагружает модель и не прерывает активные запросы.')) +
+            '</small>' +
+            '<small class="form-text gguf-mp-sampling-batched-hint">' +
+                Utils.escapeHtml(tx('gguf.mp_sampling_batched_hint',
+                    'В batched-режиме (slotPlan/parallel>1) воркер применяет temperature; top_p и top_k пока пишутся в предупреждение и не влияют на выдачу.')) +
             '</small>' +
             '</div>';
     }
@@ -289,9 +328,18 @@
             if (!field) continue;
             var raw = String(el.value || '').trim();
             if (raw === '') continue;
+            var spec = samplingSpecForFieldR1092(field);
             var num = Number(raw);
-            if (!isFinite(num)) {
+            if (!spec || !isFinite(num)) {
                 return { error: tx('gguf.mp_sampling_invalid', 'Некорректное значение рекомендации:') + ' ' + field };
+            }
+            if (spec.integer && Math.floor(num) !== num) {
+                return { error: tx('gguf.mp_sampling_integer', 'Рекомендация {field} должна быть целым числом: {value}', { field: spec.label, value: raw }) };
+            }
+            if (num < spec.min || num > spec.max) {
+                return { error: tx('gguf.mp_sampling_range_error',
+                    'Рекомендация {field}={value} вне диапазона {min}…{max}',
+                    { field: spec.label, value: raw, min: spec.min, max: spec.max }) };
             }
             if (!rec) rec = {};
             rec[field] = num;
@@ -315,6 +363,17 @@
         } catch (e) { /* card refresh is best-effort */ }
     }
 
+    function samplingRecommendationsEqualR1092(a, b) {
+        var fields = ['temperature', 'topP', 'topK'];
+        for (var i = 0; i < fields.length; i++) {
+            var f = fields[i];
+            var av = (a && a[f] !== undefined && a[f] !== null) ? Number(a[f]) : null;
+            var bv = (b && b[f] !== undefined && b[f] !== null) ? Number(b[f]) : null;
+            if (av !== bv) return false;
+        }
+        return true;
+    }
+
     async function saveSamplingRecommendationsR1092(modelName) {
         var collected = collectSamplingRecommendationsR1092(modelName);
         if (collected === null) {
@@ -334,6 +393,12 @@
             var res = await window.Api.cppworkerModelProfiles.upsert(modelName, {
                 recommendedSampling: collected.value
             });
+            var savedRec = (res && res.profile) ? (res.profile.recommendedSampling || null) : null;
+            if (!res || !res.profile || !samplingRecommendationsEqualR1092(savedRec, collected.value)) {
+                showToast(tx('gguf.mp_sampling_not_saved',
+                    'Сервер не подтвердил сохранение рекомендаций — проверьте профиль перед продолжением'), 'error');
+                return false;
+            }
             if (res && res.profile) {
                 if (state) state.modelProfiles = Object.assign({}, state.modelProfiles || {});
                 var key = modelName;
@@ -567,7 +632,11 @@
                     Utils.escapeHtml(_('gguf.mp_advanced', 'Дополнительно: per-tensor override для MoE-моделей')) + '</td></tr>' +
                 rowsHtml(advSpecs, false) + '</tbody></table>' +
             '</div>' +
-            samplingRecommendationBlockHtmlR1092(safeName) +
+            samplingRecommendationBlockHtmlR1092(safeName,
+                (function () {
+                    var p = profileOf((state && state.modelProfiles) || {}, modelName);
+                    return p && p.recommendedSampling ? p.recommendedSampling : null;
+                })()) +
             '<div class="gguf-mp-preview-slot" data-mp-block="preview"></div>' +
             '<div class="gguf-mp-adv-profile-slot" data-mp-block="adv-profile"></div>' +
             '<div class="gguf-mp-actions" data-mp-block="actions">' +

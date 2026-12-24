@@ -30,6 +30,12 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
 - Local backlog plan:
   [local remainder 2026-12-23](2026-12-23-local-remainder.ru.md) — local items
   0–4 are closed and external tails are marked explicitly.
+- R1113 (2026-12-24):
+  [sampling ranges and slot visibility](2026-12-24-sampling-and-slot-observability.ru.md)
+  — archive review of Qwen4: 8k chat classes cannot fit requests with
+  `max_tokens`; only agent1/agent2 are active. Fixed `waiting`, added ActiveSlots,
+  ranges/validation and recommendation persistence; batched `top_p/top_k` are
+  still not applied. Image build/deploy waits for Docker.
 
 ## Historical snapshot (2026-12-20)
 

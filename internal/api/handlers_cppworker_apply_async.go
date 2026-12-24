@@ -171,6 +171,18 @@ func (s *Server) handleAsyncApply(w http.ResponseWriter, r *http.Request, modelN
 	})
 }
 
+// pinnedProfileAfterApplyR1113 — итоговый профиль после успешного async apply.
+// Если профиль уже менялся во время ожидания слота/загрузки, сохраняем актуальные
+// поля (например recommendedSampling), а не откатываем их к job.Profile.
+func pinnedProfileAfterApplyR1113(current, applied types.LlamaCppModelProfile, hasCurrent bool) types.LlamaCppModelProfile {
+	final := applied
+	if hasCurrent {
+		final = current
+	}
+	final.Pinned = true
+	return final
+}
+
 // runAsyncApplyJob — background worker для handleAsyncApply.
 // Алгоритм:
 //  1. Poll active-queries пока не станет 0 (max 5 минут)
@@ -303,7 +315,13 @@ func (s *Server) runAsyncApplyJob(job *applyJob, busyBackends []string) {
 	}
 	finalProfile := job.Profile
 	if hasSuccess && !hasErrors {
-		finalProfile.Pinned = true
+		// R1113: apply идёт в фоне и может завершиться ПОСЛЕ того, как оператор
+		// сохранил рекомендации сэмплинга или другой PATCH профиля. Нельзя
+		// затирать профиль снимком, взятым при старте apply: берём актуальный
+		// профиль и меняем только Pinned. Иначе сохранённые рекомендации
+		// «исчезали» после завершения загрузки/выгрузки.
+		currentProfile, hasCurrent := s.proxy.GetModelProfile(job.Model)
+		finalProfile = pinnedProfileAfterApplyR1113(currentProfile, job.Profile, hasCurrent)
 		s.proxy.SetModelProfile(job.Model, finalProfile)
 		if s.configSaver != nil {
 			if err := s.configSaver(); err != nil {

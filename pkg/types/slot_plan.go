@@ -99,6 +99,19 @@ func (p *SlotPlan) NormalizePolicy() string {
 	return p.Policy
 }
 
+// SlotAssignment — R1113: какой запрос/сессия занимает конкретный слот.
+// Поля RequestID/SessionID приходят из контекста запроса воркера; пустые
+// значения возможны только у прямых вызовов без идентификаторов.
+type SlotAssignment struct {
+	Slot      int    `json:"slot"`
+	Class     string `json:"class,omitempty"`
+	Ctx       int    `json:"ctx,omitempty"`
+	RequestID string `json:"requestId,omitempty"`
+	SessionID string `json:"sessionId,omitempty"`
+	ChatID    string `json:"chatId,omitempty"`
+	Client    string `json:"client,omitempty"`
+}
+
 // SlotClassStatus — живая занятость класса для /api/models и WebUI.
 type SlotClassStatus struct {
 	Name       string `json:"name"`
@@ -108,4 +121,6 @@ type SlotClassStatus struct {
 	AllowSpill bool   `json:"allow_spill,omitempty"`
 	Active     int    `json:"active"`
 	Waiting    int    `json:"waiting"`
+	// ActiveSlots — R1113: персональные назначения занятых слотов этого класса.
+	ActiveSlots []SlotAssignment `json:"activeSlots,omitempty"`
 }

@@ -20,6 +20,15 @@ func TestR902_CapacityPlanHttp(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("capacity/plan status = %d, body=%s", rec.Code, rec.Body.String())
 	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode raw: %v", err)
+	}
+	for _, key := range []string{"ram_effective_avail_mb", "ram_usable_mb", "ram_source", "ram_swap_known"} {
+		if _, ok := raw[key]; !ok {
+			t.Fatalf("capacity plan missing %s: %s", key, rec.Body.String())
+		}
+	}
 	var doc struct {
 		PlanID string `json:"plan_id"`
 		Fresh  bool   `json:"fresh"`

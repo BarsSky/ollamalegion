@@ -1,10 +1,10 @@
 # Локальный остаток 2026-12-23: что можно закрыть без внешнего стенда
 
-**Статус:** открыт; это очередь работ, которые можно выполнить на текущем
-Windows-стенде и в репозитории без второго стенда, Qwen4/Nemotron/Muse-файлов
-и отдельного remote-окна. CI-инфраструктура уже поправлена (Go 1.25.2, `npm ci`,
-`.env.example`, copylock), но первый прогон на `2789718b` был красным; после
-повторного прогона остаются структурные стражи и, возможно, lint.
+**Статус:** локальная часть R1111 (2026-12-24) реализована: структурные
+стражи разложены, R1101 property/KV-preview/auto-grow guard добавлены,
+OpenBone CLI осознанно отложен до отдельного `.obone`-шага. Остаются live
+проверки доступных Qwen3-моделей, зелёный CI и сборка образов r1111; Qwen4/
+Nemotron/Muse/remote/второй стенд — внешние хвосты.
 
 ## Основание
 
@@ -30,39 +30,36 @@ C-bridge; ubuntu/test упали на структурных стражах и R
 на data race `LoadSources`. R340 и race исправлены в коде; структурные
 пункты остаются (они и есть следующий локальный этап):
 
-- [ ] `TestR506_NoRoundNamedProdFiles`: остались 17 боевых файлов с `_rNNN` в
-  имени (наш `ownership_policy_r1109.go` уже переименован в
-  `ownership_policy.go`). Остальные переименовать по теме, без изменения
-  логики; проверить ссылки в docs/CHANGELOG.
-- [ ] `TestR628_NoNewGiantFiles`: 14 файлов ≥1500 строк против базы 3:
-  `handlers_cppworker_profiles.go`, `llamacpp_backend_helpers.go`, `proxy.go`,
-  `handlers_model.go`, три `gguf-detail-*`, `gguf-reexport`,
-  `gguf-renderer-detail-render`, `studio2d-page`, `unimate-viewer.bundle.js`.
-  Не расширять baseline; резать на слои. Для vendored bundle отдельно решить,
-  исключать ли `webui/js/vendor` из метрики читаемости (это не наш модуль).
+- [x] `TestR506_NoRoundNamedProdFiles`: все 17 оставшихся боевых файлов
+  переименованы по теме; `go test -short ./tests/...` зелёный.
+- [x] `TestR628_NoNewGiantFiles`: 14 файлов разложены на слои (Go — вынесены
+  типы/функции, WebUI — чистые helper-фабрики с прежним API и порядком
+  подключения); vendored `webui/js/vendor` осознанно исключён из метрики:
+  это чужой бандл, не наш исходник. Новых гигантов нет, baseline не расширялся.
 - [x] `TestR340_ClientAbortMidSSE`: `startStreamSession` теперь использует
   точный `X-Session-ID` уже созданной сессии, а не пересчитывает его с
   model/endpoint второй раз; race-прогон зелёный.
 - [x] Data race `applyClientAutoloadBuiltinDefaultsR910` vs
   `decorateModelRequestDiagR910`: `executeLlamaCppLoadOnce` копирует
   `LoadSources` в локальный `ModelOpRequest`; race-прогон зелёный.
-- [ ] Проверить после этих правок `go test -tags llama_stub -short ./tests/...`
-  и полный `go test ./...`; отдельно разобрать тайминговые падения
+- [x] Проверено локально: `go test -tags llama_stub -short ./tests/...` —
+  зелёный; WebUI — 276/276; Go-пакеты R1101/API/balancer — зелёные. Тайминговые
   `TestHF_BundleReturns202AndRegistersModel` и
-  `TestR493_ExactTokenizeNoTokenizerSource`, если они повторятся в CI.
+  `TestR493_ExactTokenizeNoTokenizerSource` в этом прогоне не повторились.
 - [ ] После зелёного CI зафиксировать SHA/URL прогонов в плане и CHANGELOG.
 
 ### 1. R1101 — оставшиеся локальные пункты (приоритет 1)
 
-- [ ] Property-тесты `internal/slotplan` для произвольных планов: 1 класс,
+- [x] Property-тесты `internal/slotplan` для произвольных планов: 1 класс,
       много классов, разные окна, не 8 слотов, границы `sum(count×ctx)+reserve`.
-- [ ] Точный KV-preview в WebUI/API (`q8_0`/`f16`) и жёсткая проверка памяти
-      профиля до сохранения; не подменять точный расчёт «процентом».
-- [ ] Полный guard auto-reload/auto-grow для смешанных классов: ручной
-      `slotPlan` не должен перетираться эвристикой/1M-ростом. R1109 уже закрыл
-      shared window guard; остаётся проверить reload/auto-grow.
-- [ ] Обновить тесты slotplan/профиля/WebUI, CHANGELOG и план R1101; сделать
-      локальный выпуск (balancer/webui) после зелёных проверок.
+- [x] Точный KV-preview в WebUI/API (`q8_0`/`f16`, SWA-окно) и жёсткая проверка
+      памяти профиля до сохранения; «процентом» не подменяется.
+- [x] Полный guard auto-reload/auto-grow для ручного `slotPlan` (включая
+      single-slot): stream/background growth и AutoTune reload не перетирают
+      план. R1109 shared window guard сохранён.
+- [x] Обновить тесты slotplan/профиля/WebUI, CHANGELOG и план R1101.
+- [ ] Локальный выпуск `balancer`/`webui` — после зелёных проверок и сборки
+      образов r1111 (весь стек собирается отдельным шагом релиза).
 
 Блокер: live Qwen4 и сравнение 2×131k+6×16k требуют Qwen4-файла и отдельного
 стенда; property/guard/KV-preview — нет.
@@ -107,15 +104,15 @@ C-bridge; ubuntu/test упали на структурных стражах и R
 
 ### 5. 2D/OpenBone CLI — отдельный локальный кандидат (приоритет 5)
 
-- [ ] Решить, нужен ли полный `@openbone/cli` путь внутри `studio2dworker`.
-      Зависимости `@openbone/cli/core/runtime` 0.4.21 были добавлены другой
-      сессией, но кода-потребителя не было; изменения откатаны, patch сохранён
-      в `artifacts/openbone-package-proposal.patch`.
-- [ ] Если делать: `.obonb → .obone` через `parseDocument`/`serialize` либо
-      runtime/player, безопасный серверный запуск CLI, лимиты входа/выхода,
+- [x] Решение 2026-12-24: полный `@openbone/cli` путь сейчас не включаем.
+      CLI 0.4.21 не читает `.obonb` и не имеет потребителя; зависимости
+      `@openbone/cli/core/runtime` 0.4.21 не возвращаем. Patch сохранён в
+      `artifacts/openbone-package-proposal.patch`.
+- [ ] Отдельный будущий шаг: `.obonb → .obone` через `parseDocument`/`serialize`
+      либо runtime/player, безопасный серверный запуск CLI, лимиты входа/выхода,
       тесты и только потом возврат зависимостей в `package.json`.
-- [ ] До решения не включать CLI-зависимости в релиз: CLI 0.4.21 не читает
-      `.obonb` (см. §11 плана 2D-студии).
+- [x] До отдельного шага CLI-зависимости в релиз не включены: CLI 0.4.21 не
+      читает `.obonb` (см. §11 плана 2D-студии).
 
 ## Не входит в локальный план
 

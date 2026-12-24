@@ -91,7 +91,7 @@ check('R1107: слот-план рисуется в параметрах зап�
     assert.ok(block.indexOf('data-mp-slotplan-classes') >= 0, 'нет контейнера классов');
     assert.ok(block.indexOf('data-mp-slotplan-sim-run') >= 0, 'нет проверки запроса');
     assert.strictEqual(block.indexOf('<table'), -1, 'план слотов снова использует таблицу');
-    const src = read('webui/js/modules/gguf-detail-params.js');
+    const src = read('webui/js/modules/gguf-slot-plan-editor.js') + '\n' + read('webui/js/modules/gguf-detail-params.js');
     assert.ok(src.indexOf('data-mp-slot-class') >= 0, 'нет карточки класса');
     assert.ok(src.indexOf('gguf.mp_slotplan_required') >= 0, 'нет пояснения обязательных полей');
     assert.ok(src.indexOf('gguf.mp_slotplan_advanced') >= 0, 'нет необязательного блока');

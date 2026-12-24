@@ -25,52 +25,59 @@ import (
 func TestD42_AttemptsWirePresent(t *testing.T) {
 	fset := token.NewFileSet()
 
-	// 1. Поле счётчика в Proxy.
-	pf, err := parser.ParseFile(fset, "proxy.go", nil, 0)
+	// 1. Поле счётчика в Proxy (R1111: структура Proxy вынесена в proxy_types.go).
+	pf, err := parser.ParseFile(fset, "proxy_types.go", nil, 0)
+	if err != nil {
+		t.Fatalf("не разобрать proxy_types.go: %v", err)
+	}
+	incF, err := parser.ParseFile(fset, "proxy.go", nil, 0)
 	if err != nil {
 		t.Fatalf("не разобрать proxy.go: %v", err)
 	}
 	hasField := false
 	hasIncrement := false
 	guarded := false
-	ast.Inspect(pf, func(n ast.Node) bool {
-		switch v := n.(type) {
-		case *ast.Field:
-			for _, name := range v.Names {
-				if name.Name == "totalAttempts" {
-					hasField = true
-				}
-			}
-		case *ast.CallExpr:
-			// atomic.AddInt64(&p.totalAttempts, 1)
-			if sel, ok := v.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "AddInt64" && len(v.Args) == 2 {
-				if unary, ok := v.Args[0].(*ast.UnaryExpr); ok {
-					if sx, ok := unary.X.(*ast.SelectorExpr); ok && sx.Sel.Name == "totalAttempts" {
-						hasIncrement = true
+	// R1111: поле Proxy теперь в proxy_types.go, а инкремент остаётся в proxy.go.
+	for _, file := range []*ast.File{pf, incF} {
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch v := n.(type) {
+			case *ast.Field:
+				for _, name := range v.Names {
+					if name.Name == "totalAttempts" {
+						hasField = true
 					}
 				}
-			}
-		case *ast.IfStmt:
-			// if !isReadOnlyOrMgmtEndpoint(...) { atomic.AddInt64(&p.totalAttempts, 1) }
-			expr := strings.TrimSpace(nodeString(v.Cond))
-			if strings.Contains(expr, "isReadOnlyOrMgmtEndpoint") {
-				ast.Inspect(v.Body, func(inner ast.Node) bool {
-					if call, ok := inner.(*ast.CallExpr); ok {
-						if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "AddInt64" &&
-							len(call.Args) == 2 {
-							if unary, ok := call.Args[0].(*ast.UnaryExpr); ok {
-								if sx, ok := unary.X.(*ast.SelectorExpr); ok && sx.Sel.Name == "totalAttempts" {
-									guarded = true
+			case *ast.CallExpr:
+				// atomic.AddInt64(&p.totalAttempts, 1)
+				if sel, ok := v.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "AddInt64" && len(v.Args) == 2 {
+					if unary, ok := v.Args[0].(*ast.UnaryExpr); ok {
+						if sx, ok := unary.X.(*ast.SelectorExpr); ok && sx.Sel.Name == "totalAttempts" {
+							hasIncrement = true
+						}
+					}
+				}
+			case *ast.IfStmt:
+				// if !isReadOnlyOrMgmtEndpoint(...) { atomic.AddInt64(&p.totalAttempts, 1) }
+				expr := strings.TrimSpace(nodeString(v.Cond))
+				if strings.Contains(expr, "isReadOnlyOrMgmtEndpoint") {
+					ast.Inspect(v.Body, func(inner ast.Node) bool {
+						if call, ok := inner.(*ast.CallExpr); ok {
+							if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "AddInt64" &&
+								len(call.Args) == 2 {
+								if unary, ok := call.Args[0].(*ast.UnaryExpr); ok {
+									if sx, ok := unary.X.(*ast.SelectorExpr); ok && sx.Sel.Name == "totalAttempts" {
+										guarded = true
+									}
 								}
 							}
 						}
-					}
-					return true
-				})
+						return true
+					})
+				}
 			}
-		}
-		return true
-	})
+			return true
+		})
+	}
 	if !hasField {
 		t.Error("в Proxy нет поля totalAttempts — попытки некуда считать")
 	}

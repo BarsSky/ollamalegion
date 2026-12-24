@@ -1,4 +1,4 @@
-// OllamaLegion i18n - English translations
+﻿// OllamaLegion i18n - English translations
 window.I18N_EN = {
   // Advanced llama.cpp parameters (R941)
   "advanced.opt.not_set_default": "— not set (llama.cpp default) —",
@@ -2329,6 +2329,8 @@ window.I18N_EN = {
   "settings.profiles.slot_plan_col_spill": "Allow larger slot",
   "settings.profiles.slot_plan_add": "+ class",
   "settings.profiles.slot_plan_summary": "Slots: {slots} · window sum: {sum} · total pool: {total} · reserve: {reserve}",
+  "settings.profiles.slot_plan_kv": "KV: f16 {f16} · q8_0 {q8}",
+  "settings.profiles.slot_plan_kv_upper": "upper estimate",
   "settings.profiles.slot_plan_sim_title": "Check a request",
   "settings.profiles.slot_plan_sim_prompt": "Prompt, tokens",
   "settings.profiles.slot_plan_sim_max": "Output, tokens",
@@ -4503,3 +4505,4 @@ window.I18N_EN = {
   "api.timeout": "Read timeout ({sec} s): {method} {url} did not respond. Check the balancer: GET /health and ol-stack-balancer container logs",
   "api.reference_unknown_kind": "Api.reference: unknown record kind \"{kind}\" (expected recommendations|templates)",
 };
+

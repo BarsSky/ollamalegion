@@ -91,7 +91,7 @@ sandbox.M = sandbox.window.GgufModule = {
 };
 
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(SRC_MODELS, 'utf8') + '\n' + fs.readFileSync(SRC_PARAMS, 'utf8') + '\n' + fs.readFileSync(SRC_SETTINGS, 'utf8') + '\n' + fs.readFileSync(SRC_RENDER, 'utf8'), sandbox, { filename: SRC_RENDER });
+vm.runInContext(fs.readFileSync(path.join(__dirname, 'gguf-kv-plan-view.js'), 'utf8') + '\n' + fs.readFileSync(SRC_MODELS, 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-slot-plan-editor.js'), 'utf8') + '\n' + fs.readFileSync(SRC_PARAMS, 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-model-param-specs.js'), 'utf8') + '\n' + fs.readFileSync(SRC_SETTINGS, 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-renderer-hf-helpers.js'), 'utf8') + '\n' + fs.readFileSync(SRC_RENDER, 'utf8'), sandbox, { filename: SRC_RENDER });
 
 const M = sandbox.window.GgufModule;
 assert.strictEqual(typeof M.renderHuggingFacePane, 'function',

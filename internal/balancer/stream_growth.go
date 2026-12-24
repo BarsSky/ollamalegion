@@ -119,6 +119,9 @@ func (p *Proxy) streamGrowthPlanR385(backendID, model string, needed int) stream
 	if backendID == "" {
 		return refuse("бэкенд не определён")
 	}
+	if p.manualSlotPlanR1101(backendID, model) != nil {
+		return refuse("shared slot plan: window changes are operator-only")
+	}
 	if p.cannotHostModelR304(backendID) {
 		return refuse("бэкенд — донор раскладки, своих копий он не держит")
 	}

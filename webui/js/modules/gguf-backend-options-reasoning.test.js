@@ -183,7 +183,7 @@ sandbox.window.GgufModule = {
 
 vm.createContext(sandbox);
 // R656: сначала модуль (объявляет window.GgufDetailModels), потом detail-render.
-vm.runInContext(fs.readFileSync(SRC2, 'utf8') + '\n' + fs.readFileSync(SRC3, 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-detail-params.js'), 'utf8') + '\n' + fs.readFileSync(SRC, 'utf8'), sandbox, { filename: SRC });
+vm.runInContext(fs.readFileSync(path.join(__dirname, 'gguf-kv-plan-view.js'), 'utf8') + '\n' + fs.readFileSync(SRC2, 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-model-param-specs.js'), 'utf8') + '\n' + fs.readFileSync(SRC3, 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-slot-plan-editor.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-detail-params.js'), 'utf8') + '\n' + fs.readFileSync(path.join(__dirname, 'gguf-renderer-hf-helpers.js'), 'utf8') + '\n' + fs.readFileSync(SRC, 'utf8'), sandbox, { filename: SRC });
 const M = sandbox.window.GgufModule;
 
 (async function run() {

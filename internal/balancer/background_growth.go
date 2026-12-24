@@ -45,6 +45,11 @@ func (p *Proxy) triggerBackgroundGrowthR664(e queuedGrowthR664) growthRunR664 {
 	if p == nil || e.backendID == "" || e.model == "" || e.target <= 0 {
 		return growthNotNeededR664
 	}
+	if p.manualSlotPlanR1101(e.backendID, e.model) != nil {
+		logger.Get().Infow("R1111: фоновый рост окна отменён — действует ручной slotPlan оператора",
+			"backend", e.backendID, "model", e.model, "requested_n_ctx", e.target)
+		return growthNotNeededR664
+	}
 	// Выключатель роста окна на стриминге (R385/R472) действует и на отложенное
 	// исполнение: оператор выключил рост — значит его нет ни в preflight, ни
 	// после хода.

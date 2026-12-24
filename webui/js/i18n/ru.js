@@ -1,4 +1,4 @@
-// OllamaLegion i18n - Russian translations
+﻿// OllamaLegion i18n - Russian translations
 window.I18N_RU = {
   // Advanced llama.cpp parameters (R941)
   "advanced.opt.not_set_default": "— не задано (дефолт llama.cpp) —",
@@ -2262,6 +2262,8 @@ window.I18N_RU = {
   "settings.profiles.slot_plan_col_spill": "Занять больший",
   "settings.profiles.slot_plan_add": "+ класс",
   "settings.profiles.slot_plan_summary": "Слотов: {slots} · сумма окон: {sum} · общий пул: {total} · резерв: {reserve}",
+  "settings.profiles.slot_plan_kv": "KV: f16 {f16} · q8_0 {q8}",
+  "settings.profiles.slot_plan_kv_upper": "верхняя оценка",
   "settings.profiles.slot_plan_sim_title": "Проверить запрос",
   "settings.profiles.slot_plan_sim_prompt": "Prompt, токенов",
   "settings.profiles.slot_plan_sim_max": "Ответ, токенов",
@@ -4562,3 +4564,4 @@ window.I18N_RU = {
   "api.timeout": "Таймаут чтения ({sec} с): {method} {url} не ответил. Проверьте балансер: GET /health и логи контейнера ol-stack-balancer",
   "api.reference_unknown_kind": "Api.reference: неизвестный вид записей \"{kind}\" (ожидались recommendations|templates)",
 };
+

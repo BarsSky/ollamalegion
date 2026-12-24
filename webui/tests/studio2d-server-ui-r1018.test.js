@@ -23,7 +23,7 @@ function check(name, fn) {
 const ROOT = path.join(__dirname, '..', '..');
 const read = function (p) { return fs.readFileSync(path.join(ROOT, p), 'utf8'); };
 const html = read('webui/index.html');
-const page = read('webui/js/modules/studio2d-page.js');
+const page = read('webui/js/modules/studio2d-server.js') + '\n' + read('webui/js/modules/studio2d-page.js');
 const ru = read('webui/js/i18n/ru.js');
 const en = read('webui/js/i18n/en.js');
 

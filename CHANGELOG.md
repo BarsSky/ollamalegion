@@ -1,3 +1,11 @@
+## [Unreleased — R1111: структурные стражи CI, R1101 preview/guard, 2026-12-24]
+
+- **Структурные стражи:** переименованы 17 оставшихся боевых файлов с `_rNNN`; 14 файлов ≥1500 строк разложены на слои без расширения baseline. Go: `Proxy` вынесен в `proxy_types.go`, failover-хелперы, unload-хендлер и merge/validate профиля — в отдельные файлы. WebUI: чистые KV/HF/format/slotPlan-слои вынесены в helper-фабрики с прежним порядком подключения и Node-фолбэком для тестов. Vendored `webui/js/vendor` осознанно исключён из метрики читаемости.
+- **R1101/локальные хвосты:** добавлены property-тесты `internal/slotplan` (300 планов + границы sum+reserve); точный KV-preview f16/q8_0 по классам с SWA-окном в WebUI и `slotPlanKVPreview` в GET профиля; guard ручного `slotPlan` (включая single-slot) в stream/background growth и AutoTune reload; API/WebUI-тесты и i18n.
+- **Проверки:** `go vet ./...` зелёный; `internal/slotplan`, `internal/balancer`, `internal/api`, `cmd/cppworker` зелёные; `go test -tags llama_stub -short ./tests/...` зелёный; WebUI — 276/276.
+- **OpenBone:** полный CLI-путь не включаем в этот выпуск (CLI 0.4.21 не читает `.obonb`); зависимости не возвращены, patch сохранён.
+- **Остаётся:** локальные live-проверки R1108/R1100 на доступных Qwen3-моделях, зелёный CI после push и сборка/раскатка образов r1111.
+
 ## [Unreleased — CI: Go 1.25.2, npm ci, env-example и copylock, 2026-12-23]
 
 - **Причина красного CI после push `2789718b`:** ubuntu/lint использовали Go 1.22, а `pkg/observability` уже использует `http.Request.Pattern` (Go 1.23+); WebUI JS job не ставил `preact`/`@tanstack/preact-query`; self-hosted job проверял `.env.example` без объявленных `UNIMATE_WORKER_TAG`/`UNIMATE_ENGINE_TAG`; `go vet` видел copylock `EnvironmentProfile` в `envWithReloadReclaimR900`.

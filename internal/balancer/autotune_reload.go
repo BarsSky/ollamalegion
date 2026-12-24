@@ -31,6 +31,14 @@ func (p *Proxy) triggerAutoTuneReload(backendID, modelName string, freeVRAM, fre
 		res.SkippedReason = "AutoTune disabled (global or per-model)"
 		return res
 	}
+	if p.manualSlotPlanR1101(backendID, modelName) != nil {
+		res.SkippedReason = "manual slot plan is active: AutoTune reload is disabled"
+		if lg := logger.Get(); lg != nil {
+			lg.Infow("R1111: AutoTune reload skipped — ручной slotPlan оператора не перетирается эвристикой",
+				"backend", backendID, "model", modelName)
+		}
+		return res
+	}
 
 	// 1b) R283: пауза после «занято».
 	//

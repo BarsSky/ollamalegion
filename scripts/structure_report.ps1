@@ -34,6 +34,9 @@ $skipDirPattern = 'node_modules|\\c\\llama\.cpp\\|\\dist\\|test-results|\\\.git\
 # Без исключения метрика §5 видит 2400-строчные дампы как «наши файлы» и спорит
 # с тестом-стражем, у которого исключение есть; в CI каталога нет вообще.
 $skipDirPattern = $skipDirPattern + '|\\_diag\\'
+# R1111 (2026-12-24): vendor — чужие поставляемые бандлы (OpenBone-плеер),
+# не наш исходник; метрика читаемости §5 считает только наш код.
+$skipDirPattern = $skipDirPattern + '|\\vendor\\'
 $skipFilePattern = '_test\.go$|\.test\.js$'
 
 function Get-CodeFiles {

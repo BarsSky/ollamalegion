@@ -183,7 +183,7 @@ balancer и должен интегрироваться последовател
 ## T1 — Tool Surface Single Path
 
 - [x] Один общий builder состава server-tools:
-  `internal/balancer/server_tools_r1066.go`; поверхностные инжекторы image и
+  `internal/balancer/server_tools.go`; поверхностные инжекторы image и
   UniMate сохранены. Handler `/v1/chat/completions`, handler `/api/chat` и
   generic `/api/chat` используют один `injectServerToolsR1066`.
 - [x] `chooseGenericImageToolR493` стал image-only view того же builder;
@@ -220,7 +220,7 @@ balancer и должен интегрироваться последовател
   type-массивы, anyOf/oneOf, форма ошибок 422/NDJSON/SSE.
 - [x] `toolCallViolationsR1067` для всех tools; проверка в `/api/chat`
   stream/nonstream и `/v1/chat/completions` stream/nonstream; ошибки через
-  `tool_schema_error_r1067.go`.
+  `tool_schema_error.go`.
 - [x] Тесты `TestV1_NonStrictToolValidated`, `TestV1067_TypeArrayAndOneOf`,
   `TestV1067_ExplicitErrorWritersDoNotEmitToolCalls`; старые R247-тесты
   переведены на all-tools семантику.

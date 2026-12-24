@@ -57,6 +57,16 @@
 (function () {
     'use strict';
 
+    // R1111: чистые форматтеры вынесены в отдельный слой; в Node-тестах
+    // подгружаем его сами, в браузере он подключён в index.html до этого файла.
+    if (typeof window !== 'undefined' && !window.GgufReexportFormat && typeof require === 'function') {
+        try { require('./gguf-reexport-format.js'); } catch (e) { /* браузер без require */ }
+    }
+    var formatBytes = (window.GgufReexportFormat && window.GgufReexportFormat.formatBytes) ||
+        function (v) { return String(Number(v) || 0); };
+    var formatDuration = (window.GgufReexportFormat && window.GgufReexportFormat.formatDuration) ||
+        function (v) { return String(Number(v) || 0) + 'ms'; };
+
     var API = '/api/reexport';
     // Таймаут пробы короткий осознанно: это вопрос «ты здесь», а не работа. 4 с
     // хватает локальной сети docker; при отсутствии сервиса nginx отвечает 502
@@ -122,27 +132,6 @@
         }
         return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-
-    /** formatBytes — размер в человеческом виде (МиБ/ГиБ, а не миллионы цифр). */
-    function formatBytes(bytes) {
-        var n = Number(bytes) || 0;
-        if (n <= 0) return '0';
-        var gb = n / (1024 * 1024 * 1024);
-        if (gb >= 1) return gb.toFixed(gb >= 10 ? 1 : 2) + ' GiB';
-        var mb = n / (1024 * 1024);
-        if (mb >= 1) return mb.toFixed(0) + ' MiB';
-        // Меньше мегабайта (синтетические и мини-модели): «0 MiB» выглядит как
-        // ошибка, поэтому показываем килобайты.
-        return (n / 1024).toFixed(1) + ' KiB';
-    }
-
-    /** formatDuration — мм:сс для итога задачи. */
-    function formatDuration(ms) {
-        var total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
-        var m = Math.floor(total / 60);
-        var s = total % 60;
-        return (m > 0 ? m + 'm ' : '') + s + 's';
     }
 
     /** authHeaders — CSRF/токен как у остальных модулей (R202: сессия, R59.5). */

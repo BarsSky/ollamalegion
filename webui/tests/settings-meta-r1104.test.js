@@ -53,7 +53,8 @@ check('R1104: annotate добавляет бейдж один раз и не м�
 check('R1104: метаданные используются в UI и i18n', () => {
     const html = read('webui/index.html');
     assert.ok(html.indexOf('settings-meta-r1104.js') >= 0, 'скрипт метаданных не подключён');
-    const settings = read('webui/js/modules/gguf-detail-settings.js');
+    const settings = read('webui/js/modules/gguf-model-param-specs.js') + '\n' +
+        read('webui/js/modules/gguf-detail-settings.js');
     assert.ok(settings.indexOf("impact: ['context', 'vram']") >= 0, 'нет impact у contextLength');
     const params = read('webui/js/modules/gguf-detail-params.js');
     assert.ok(params.indexOf('gguf-mp-impact') >= 0, 'редактор профиля не выводит impact');

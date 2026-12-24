@@ -15,7 +15,7 @@ function check(name, fn) {
 }
 
 check('R1107: редактор плана слотов живёт в параметрах запуска модели', () => {
-    const params = read('webui/js/modules/gguf-detail-params.js');
+    const params = read('webui/js/modules/gguf-slot-plan-editor.js') + '\n' + read('webui/js/modules/gguf-detail-params.js');
     assert.ok(params.indexOf('data-mp-slotplan-enabled') >= 0, 'нет включения плана в карточке модели');
     assert.ok(params.indexOf('data-mp-slotplan-classes') >= 0, 'нет классов плана в карточке модели');
     assert.ok(params.indexOf('mpSlotPlanStats') >= 0, 'нет клиентской проверки плана');

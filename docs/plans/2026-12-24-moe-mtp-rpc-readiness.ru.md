@@ -1,9 +1,10 @@
 # R1115 — MoE-кэш, MTP и RPC: готовность воркера и балансера
 
-**Дата:** 2026-12-24. **Статус:** A+ принят оператором 2026-12-24 и выполняется:
-сначала единый memory/capability/load-контракт, затем две дорожки (локальный
-Nemotron и ручной оффлайн Qwen4), RPC-донор отдельно. Код и тесты меняются
-этапами ниже; отметка `[x]` — только после доказательства.
+**Дата:** 2026-12-24. **Статус:** A+ принят оператором 2026-12-24; foundation
+реализован и выпущен `r1115` (balancer/cppworker/webui, commit `473b2fec`).
+Сначала единый memory/capability/load-контракт, затем две дорожки (локальный
+Nemotron и ручной оффлайн Qwen4), RPC-донор отдельно. MTP helper и полная live-приёмка
+по-прежнему открыты; отметка `[x]` — только после доказательства.
 
 **Основание:** [R1113: разбор Qwen4](2026-12-24-sampling-and-slot-observability.ru.md),
 [R1114: рекомендация окон](2026-12-24-slot-window-recommendation-r1114.ru.md),
@@ -568,5 +569,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   параметров (`gguf-operator-load.js`, WebUI 279/279); pre-load memfit резервирует
   `moeCacheMib` в VRAM; `lazyload`/reload hints/rollback сохраняют operatorLoad;
   `ram_effective_avail_mb`/`ram_usable_mb` используются в balancer fit.
-  `ctx_type=mtp` удалён из advanced UI и отклоняется. MTP helper/shadow mode/
-  live/release остаются.
+  `ctx_type=mtp` удалён из advanced UI и отклоняется. Добавлен shadow-режим
+  `CPPWORKER_OPERATOR_LOAD_SHADOW` (валидирует, но не применяет; capability
+  `mode=shadow`). Выпуск r1115 раскатан и проверен live (worker r1115,
+  `ram_usable_mb=14062`, loadCapabilities Qwen3 `mode=off`; UI отдаёт
+  `gguf-operator-load.js`). MTP helper и полная live-приёмка Nemotron/Qwen4
+  остаются; ручной второй стенд — вне сессии.

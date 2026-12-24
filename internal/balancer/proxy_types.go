@@ -15,7 +15,8 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
-// Proxy - HTTP прокси для балансировки запросов
+// Proxy - HTTP прокси для балансировки запросов.
+//nolint:govet // R1111: fieldalignment Proxy (16 B padding) подавлен осознанно: порядок полей сохраняет исторические комментарии.
 type Proxy struct {
 	// R487 (2026-11-11): индекс «request_id → где заявка» (очередь или бэкенд).
 	// Без него POST /api/cancel выбирал адресатов по МОДЕЛИ и рассылал приказ во
@@ -78,7 +79,6 @@ type Proxy struct {
 	//  4. сторож — lockorder_r284_test.go: он статически ищет в пакете пары
 	//     «держит p.mu -> вызывает метод, берущий p.mu» и падает на них.
 	mu         sync.RWMutex
-	roundRobin int
 	sessionMgr *SessionManager
 	metricsMgr *MetricsManager
 	queueMgr   *QueueManager
@@ -501,10 +501,3 @@ type Proxy struct {
 		Do(*http.Request) (*http.Response, error)
 	}
 }
-
-// ServeHTTP - обработка HTTP запросов.
-//
-// R873 (2026-12-11): каждый ответ со статусом >= 400 логируется одной записью
-// client_error_emitted (request_id, путь, стадия, бэкенд, тело, инициатор).
-// Обёртка покрывает ВСЕ ветки балансера, включая будущие; раньше источник
-// ошибки («своя ветка» или passthrough воркера) искался по косвенным строкам.

@@ -103,13 +103,13 @@ func (p *SlotPlan) NormalizePolicy() string {
 // Поля RequestID/SessionID приходят из контекста запроса воркера; пустые
 // значения возможны только у прямых вызовов без идентификаторов.
 type SlotAssignment struct {
-	Slot      int    `json:"slot"`
 	Class     string `json:"class,omitempty"`
-	Ctx       int    `json:"ctx,omitempty"`
 	RequestID string `json:"requestId,omitempty"`
 	SessionID string `json:"sessionId,omitempty"`
 	ChatID    string `json:"chatId,omitempty"`
 	Client    string `json:"client,omitempty"`
+	Slot      int    `json:"slot"`
+	Ctx       int    `json:"ctx,omitempty"`
 }
 
 // SlotClassStatus — живая занятость класса для /api/models и WebUI.

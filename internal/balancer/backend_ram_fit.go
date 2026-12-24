@@ -122,18 +122,26 @@ func probeWorkerMemoryR900(p *Proxy, backendID string) (workerMemoryProbeR900, b
 		return stale, staleOK
 	}
 	var doc struct {
-		AvailableRamMB int `json:"available_ram_mb"`
-		TotalRamMB     int `json:"total_ram_mb"`
-		AvailableVRAM  int `json:"available_vram_mb"`
-		MaxNCtx        int `json:"max_n_ctx"`
+		AvailableRamMB      int `json:"available_ram_mb"`
+		RAMEffectiveAvailMB int `json:"ram_effective_avail_mb"`
+		RAMUsableMB         int `json:"ram_usable_mb"`
+		TotalRamMB          int `json:"total_ram_mb"`
+		AvailableVRAM       int `json:"available_vram_mb"`
+		MaxNCtx             int `json:"max_n_ctx"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
 		return stale, staleOK
 	}
+	ramFree := doc.AvailableRamMB
+	if doc.RAMUsableMB > 0 {
+		ramFree = doc.RAMUsableMB
+	} else if doc.RAMEffectiveAvailMB > 0 {
+		ramFree = doc.RAMEffectiveAvailMB
+	}
 	v := workerMemoryProbeR900{
-		at: now, ramFree: doc.AvailableRamMB, ramTotal: doc.TotalRamMB,
+		at: now, ramFree: ramFree, ramTotal: doc.TotalRamMB,
 		vramFree: doc.AvailableVRAM, maxNCtx: doc.MaxNCtx,
-		ok: doc.AvailableRamMB > 0,
+		ok: ramFree > 0,
 	}
 	workerMemoryProbeCacheR900.mu.Lock()
 	workerMemoryProbeCacheR900.m[backendID] = v

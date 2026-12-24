@@ -38,30 +38,41 @@ const loadFitProbeTimeout = 2500 * time.Millisecond
 
 // workerCapacity — то, что нам нужно из /api/models про свободную память.
 type workerCapacity struct {
-	Models             []workerModelCapacity `json:"models"`
-	AvailableRAMMB     int64                 `json:"available_ram_mb"`
-	RAMLocalFreeMB     int64                 `json:"ram_local_avail_mb"`
-	RAMRemoteFreeMB    int64                 `json:"ram_remote_free_mb"`
-	RAMRemoteTotalMB   int64                 `json:"ram_remote_total_mb"`
-	AvailableVRAMMB    int64                 `json:"available_vram_mb"`
-	TotalRAMMB         int64                 `json:"total_ram_mb"`
-	TotalVRAMMB        int64                 `json:"total_vram_mb"`
-	VRAMLayoutFreeMB   int64                 `json:"vram_layout_free_mb"`
-	VRAMLocalFreeMB    int64                 `json:"vram_local_free_mb"`
-	VRAMRemoteFreeMB   int64                 `json:"vram_remote_free_mb"`
-	VRAMRemoteNodes    int64                 `json:"vram_remote_nodes"`
-	VRAMLayoutTotalMB  int64                 `json:"vram_layout_total_mb"`
-	RPCEnabled         bool                  `json:"rpc_enabled"`
-	RPCServersActive   []string              `json:"rpc_servers_active"`
-	AvailableRAMKnown  bool                  `json:"-"`
-	AvailableVRAMKnown bool                  `json:"-"`
-	RAMRemoteKnown     bool                  `json:"ram_remote_known"`
+	Models         []workerModelCapacity `json:"models"`
+	AvailableRAMMB int64                 `json:"available_ram_mb"`
+	RAMLocalFreeMB int64                 `json:"ram_local_avail_mb"`
+	// R1115 A+: worker-visible effective/usable RAM (cgroup/VM-aware).
+	RAMEffectiveAvailMB int64    `json:"ram_effective_avail_mb"`
+	RAMUsableMB         int64    `json:"ram_usable_mb"`
+	RAMRemoteFreeMB     int64    `json:"ram_remote_free_mb"`
+	RAMRemoteTotalMB    int64    `json:"ram_remote_total_mb"`
+	AvailableVRAMMB     int64    `json:"available_vram_mb"`
+	TotalRAMMB          int64    `json:"total_ram_mb"`
+	TotalVRAMMB         int64    `json:"total_vram_mb"`
+	VRAMLayoutFreeMB    int64    `json:"vram_layout_free_mb"`
+	VRAMLocalFreeMB     int64    `json:"vram_local_free_mb"`
+	VRAMRemoteFreeMB    int64    `json:"vram_remote_free_mb"`
+	VRAMRemoteNodes     int64    `json:"vram_remote_nodes"`
+	VRAMLayoutTotalMB   int64    `json:"vram_layout_total_mb"`
+	RPCEnabled          bool     `json:"rpc_enabled"`
+	RPCServersActive    []string `json:"rpc_servers_active"`
+	AvailableRAMKnown   bool     `json:"-"`
+	AvailableVRAMKnown  bool     `json:"-"`
+	RAMRemoteKnown      bool     `json:"ram_remote_known"`
 }
 
 // localRAMForPlanR906 — локальная RAM по контракту R906. Старый воркер не
 // отдаёт ram_local_avail_mb и складывает доноров в available_ram_mb; для него
 // сохраняем прежнее значение, чтобы не потерять данные.
 func (c workerCapacity) localRAMForPlanR906() int64 {
+	// R1115 A+: сначала эффективный worker-visible бюджет (учитывает cgroup),
+	// затем старый локальный/сырой контракт.
+	if c.RAMUsableMB > 0 {
+		return c.RAMUsableMB
+	}
+	if c.RAMEffectiveAvailMB > 0 {
+		return c.RAMEffectiveAvailMB
+	}
 	if c.RAMLocalFreeMB > 0 {
 		return c.RAMLocalFreeMB
 	}

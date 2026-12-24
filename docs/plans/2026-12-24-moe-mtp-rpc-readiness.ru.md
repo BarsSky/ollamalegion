@@ -591,6 +591,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   RAM, cgroup/swap/source паритет с `/api/models`. Live RPC endpoints:
   `rpcEnabled=false`, `rpc-devices.enabled=false`, `remote RAM` unknown;
   донор 13.34 не опрашивался. RPC-окно остаётся отдельным внешним шагом.
+  Patch `r1115.3` из `489ea487` раскатан: capacity/plan live отдаёт
+  effective/usable RAM и swap, `rpc_enabled=false`.
 
 ## 11. RPC-окно (не выполнялось; внешняя зависимость)
 

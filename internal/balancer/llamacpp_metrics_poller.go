@@ -408,11 +408,12 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			// ограничивать клиентский запрос надо именно этим значением.
 			ContextPerSeq int `json:"context_per_seq,contextPerSeq,omitempty"`
 			// R1101: план классов/слотов и его живая occupancy.
-			SlotPlan          *types.SlotPlan         `json:"slot_plan,slotPlan,omitempty"`
-			SlotClasses       []types.SlotClassStatus `json:"slot_classes,slotClasses,omitempty"`
-			KVUnified         bool                    `json:"kv_unified,kvUnified,omitempty"`
-			BatchSize         int                     `json:"batch_size,batchSize,omitempty"`
-			GGUFContextLength int                     `json:"gguf_context_length,ggufContextLength,omitempty"`
+			SlotPlan          *types.SlotPlan          `json:"slot_plan,slotPlan,omitempty"`
+			SlotClasses       []types.SlotClassStatus  `json:"slot_classes,slotClasses,omitempty"`
+			Demand            *types.SlotDemandSummary `json:"demand,omitempty"`
+			KVUnified         bool                     `json:"kv_unified,kvUnified,omitempty"`
+			BatchSize         int                      `json:"batch_size,batchSize,omitempty"`
+			GGUFContextLength int                      `json:"gguf_context_length,ggufContextLength,omitempty"`
 			// R346 (2026-10-30): фактический offload. R248 добавил его в ответ
 			// воркера (`gpu_layers_actual`), но поллер декодировал только
 			// `gpu_layers` — поля, которого в /api/models НЕТ. Из-за этого
@@ -586,6 +587,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			SlotPlan:          m.SlotPlan,
 			SlotClasses:       m.SlotClasses,
 			KVUnified:         m.KVUnified,
+			Demand:            m.Demand,
 			BatchSize:         m.BatchSize, // R213: было жёстко 0 — воркер это поле отдаёт
 			NumGPULayers:      gpuLayers,
 			Quantization:      quant,

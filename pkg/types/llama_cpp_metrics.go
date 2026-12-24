@@ -215,7 +215,9 @@ type LlamaCppModel struct {
 	// R1101: ручной план слотов разных окон и живая занятость классов из /api/models.
 	SlotPlan    *SlotPlan         `json:"slotPlan,omitempty"`
 	SlotClasses []SlotClassStatus `json:"slotClasses,omitempty"`
-	KVUnified   bool              `json:"kvUnified,omitempty"`
+	// Demand — R1114: измеренные prompt/output/need последних запросов к модели.
+	Demand    *SlotDemandSummary `json:"demand,omitempty"`
+	KVUnified bool               `json:"kvUnified,omitempty"`
 	// DeviceLayersExact — R162 (2026-10-17): ТОЧНАЯ раскладка слоёв по устройствам
 	// (cppworker перехватывает `load_tensors: layer N assigned to device X`).
 	//

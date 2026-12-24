@@ -467,6 +467,7 @@
         // из GET /api/v1/cppworker/load-defaults (обёртка defaults.effective).
         var defaultsEffective = (opts.defaults && opts.defaults.effective) ||
             ((state && state.loadDefaults && state.loadDefaults.effective) || null);
+        var initialSlotDemand = slotPlanDemandForR1114(modelName, opts, null);
 
         // R926: сверка «запрошено ≠ факт» — только для загруженной модели.
         var diffOpts = null;
@@ -618,7 +619,8 @@
             advancedViewHtml +
             mpSlotPlanBlockHtml((values && values.contextLength) ||
                 (defaultsEffective && defaultsEffective.contextLength) || 16384,
-                (M && typeof M.kvPlanFacts === 'function' && opts.model) ? M.kvPlanFacts(opts.model) : null) +
+                (M && typeof M.kvPlanFacts === 'function' && opts.model) ? M.kvPlanFacts(opts.model) : null,
+                initialSlotDemand) +
             '<div class="gguf-mp-block" data-mp-block="form">' +
                 '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_table_set', 'Задать для загрузки / перезагрузки')) +
                     '<span class="gguf-mp-sub">' + Utils.escapeHtml(_('gguf.mp_set_hint',
@@ -763,6 +765,36 @@
     }
 
     /** profileOf — профиль модели по её имени (файл/модель/путь) либо null. */
+    // R1114: снимок измеренного спроса (prompt/output/need) для live-блока
+    // рекомендаций. Источники: загруженная модель (opts.model.demand), ответ
+    // списка профилей (res.slotPlanDemand) или state.loadedModels.
+    function slotPlanDemandForR1114(modelName, opts, res) {
+        if (opts && opts.demand) return opts.demand;
+        if (opts && opts.model) {
+            if (opts.model.demand) return opts.model.demand;
+            if (opts.model.slotPlanDemand) return opts.model.slotPlanDemand;
+        }
+        if (res && res.slotPlanDemand) {
+            var fromMap = profileOf(res.slotPlanDemand, modelName);
+            if (fromMap) return fromMap;
+        }
+        if (state && Array.isArray(state.loadedModels)) {
+            var K = modelKeyLib();
+            var wanted = K && typeof K.key === 'function' ? K.key(modelName) : String(modelName || '');
+            for (var i = 0; i < state.loadedModels.length; i++) {
+                var lm = state.loadedModels[i];
+                if (!lm) continue;
+                var nm = lm.name || lm.model || lm.handle || '';
+                var key = K && typeof K.key === 'function' ? K.key(nm) : String(nm || '');
+                if (key && wanted && key === wanted) {
+                    if (lm.demand) return lm.demand;
+                    if (lm.slotPlanDemand) return lm.slotPlanDemand;
+                }
+            }
+        }
+        return null;
+    }
+
     function profileOf(profiles, modelName) {
         var K = modelKeyLib();
         if (!K || !profiles || typeof profiles !== 'object') return null;
@@ -787,7 +819,8 @@
             profile: profileOf(profiles, model),
             effective: modelEffectiveEntry(model, effective),
             ceiling: (res && res.nctxCeiling) || null,
-            defaults: (M.state && M.state.loadDefaults) || null
+            defaults: (M.state && M.state.loadDefaults) || null,
+            demand: slotPlanDemandForR1114(model, null, res)
         };
     }
 
@@ -823,6 +856,7 @@
     function paintModelEditor(editorEl, payload) {
         if (!editorEl) return false;
         payload = payload || {};
+        editorEl._ggufMpDemandR1114 = payload.demand || null;
         fillModelParamEditor(editorEl, payload.profile || null);
         paintWindowLimitNote(editorEl, payload.effective || null, payload.ceiling || null);
         if (payload.defaults && payload.defaults.effective) {
@@ -1149,7 +1183,7 @@
         });
         fillSamplingRecommendationsR1092(editorEl, profile);
         renderAdvancedProfileSectionR940(editorEl, profile);
-        mpSlotPlanPaint(editorEl, profile);
+        mpSlotPlanPaint(editorEl, profile, editorEl._ggufMpDemandR1114);
         mpSlotPlanBind(editorEl);
     }
 

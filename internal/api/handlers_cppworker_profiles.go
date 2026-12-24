@@ -46,6 +46,10 @@ type modelProfileResponse struct {
 	// у модели без профиля причины ограничения не было видно вовсе — а оператор
 	// спрашивает именно про неё: «обучение 131072, VRAM 131072, почему 32768?».
 	NCtxCeiling nctxCeilingResponse `json:"nctxCeiling"`
+	// R1114: измеренный спрос по моделям для live-блока рекомендаций окон.
+	// Ключ — имя модели (нормализованное, как в Models); отсутствие = нет
+	// наблюдений (не путать с нулевым спросом).
+	SlotPlanDemand map[string]*types.SlotDemandSummary `json:"slotPlanDemand,omitempty"`
 }
 
 // nctxCeilingResponse — R319: действующий потолок авто-роста и его причина.
@@ -129,11 +133,16 @@ func (s *Server) handleListModelProfiles(w http.ResponseWriter, r *http.Request)
 		effective[name] = effectiveWindowFor(s.proxy, name)
 	}
 
+	var demand map[string]*types.SlotDemandSummary
+	if s.proxy != nil {
+		demand = s.proxy.SlotDemandSnapshotsR1114()
+	}
 	s.writeJSON(w, http.StatusOK, modelProfileResponse{
-		Models:      models,
-		Total:       len(models),
-		Effective:   effective,
-		NCtxCeiling: nctxCeilingFor(s.proxy),
+		Models:         models,
+		Total:          len(models),
+		Effective:      effective,
+		NCtxCeiling:    nctxCeilingFor(s.proxy),
+		SlotPlanDemand: demand,
 	})
 }
 
@@ -247,6 +256,12 @@ func (s *Server) getModelProfile(w http.ResponseWriter, _ *http.Request, modelNa
 	if profile.SlotPlan != nil {
 		if pv, ok := s.proxy.SlotPlanKVPreviewR1111(modelName, profile.SlotPlan); ok {
 			resp["slotPlanKVPreview"] = pv
+		}
+	}
+	// R1114: измеренный спрос этой модели для live-рекомендации окон.
+	if s.proxy != nil {
+		if d := s.proxy.SlotDemandForModelR1114(modelName); d != nil {
+			resp["slotPlanDemand"] = d
 		}
 	}
 	s.writeJSON(w, http.StatusOK, resp)

@@ -407,11 +407,24 @@ func (b *Backend) batchedInferStream(ctx context.Context, inst *modelInstance, m
 	var maxTokens int
 	reservedSeq := int32(-1)
 	var releasePlan func()
+	demandBudget := params.NPredict
+	if demandBudget <= 0 {
+		demandBudget = bridge.DefaultGenerationParams().NPredict
+	}
+	demandNeed := len(tokens) + demandBudget + 1
+	if params.NCtxOverride > demandNeed {
+		demandNeed = params.NCtxOverride
+	}
 	if inst.slotPlan != nil {
 		// R1101: слот плана выбирается по need (prompt+budget) до регистрации
 		// сессии; scheduler получает уже выбранный seq_id и не распределяет его
 		// сам. Максимальный ответ ограничен окном выбранного слота.
 		need := slotPlanNeedTokensR1101(inst, len(tokens), params)
+		demandNeed = need
+		// R1114: запись спроса ДО ожидания слота — очередь не должна искажать
+		// распределение входящих запросов (иначе рекомендация видела бы только
+		// обслуженных).
+		inst.recordDemandR1114(len(tokens), demandBudget, demandNeed)
 		lease, lerr := inst.slotPlan.Acquire(ctx, need, params.SlotClass)
 		if lerr != nil {
 			return nil, fmt.Errorf("batched stream: slot plan: %w", lerr)
@@ -421,6 +434,9 @@ func (b *Backend) batchedInferStream(ctx context.Context, inst *modelInstance, m
 		maxTokens = batchedMaxTokensR902(params.NPredict, lease.Cap, len(tokens))
 		params.SlotCap = lease.Cap
 	} else {
+		// Записываем и при отсутствии slotPlan: так статистика есть до первого
+		// включения ручного плана (если модель уже работает в batched-режиме).
+		inst.recordDemandR1114(len(tokens), demandBudget, demandNeed)
 		maxTokens = batchedMaxTokensR902(params.NPredict, inst.info.ContextPerSeq, len(tokens))
 	}
 	if releasePlan != nil {

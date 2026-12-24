@@ -77,5 +77,23 @@ check('R1113: waiting и активные слоты не теряются пр�
     assert.ok(classes && classes.value.indexOf('wait 3') !== -1, classes && classes.value);
 });
 
+check('R1114: спрос воркера доходит до live-блока рекомендаций в карточке', () => {
+    STATE.loadedModels = [{
+        name: 'Qwen4',
+        context_size: 262144,
+        demand: {
+            samples: 2,
+            promptTokens: { p50: 1000, p95: 2000, p99: 2000, max: 2000 },
+            outputBudget: { p50: 100, p95: 200, p99: 200, max: 200 },
+            need: { p50: 1101, p95: 2201, p99: 2201, max: 2201 },
+        },
+    }];
+    const html = M.renderLoadedPane();
+    assert.ok(html.indexOf('data-mp-slotplan-recommend') !== -1, 'нет блока рекомендации');
+    assert.ok(html.indexOf('data-mp-slotplan-demand=') !== -1, 'demand не встроен в блок рекомендации');
+    assert.ok(html.indexOf('data-mp-slotplan-rec-headroom') !== -1, 'нет управления headroom');
+    STATE.loadedModels = [];
+});
+
 console.log('\nslot visibility R1113: ' + passed + ' passed');
 if (process.exitCode) process.exit(1);

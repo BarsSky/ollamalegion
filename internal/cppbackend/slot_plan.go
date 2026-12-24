@@ -125,6 +125,9 @@ func slotPlanNeedR1101(inst *modelInstance, prompt string, params bridge.Generat
 	if need <= 0 {
 		need = 1
 	}
+	if !hasImages {
+		inst.recordDemandR1114(tokens, budget, need)
+	}
 	return need, nil
 }
 

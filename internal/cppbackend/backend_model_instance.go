@@ -46,6 +46,11 @@ type modelInstance struct {
 	// slotPlan, а slots не используется для admission.
 	slotPlan *slotplan.Manager
 
+	// R1114: кольцо последних измеренных запросов для рекомендаций плана.
+	// value (не указатель): запись безопасна для modelInstance без отдельной
+	// инициализации; снимок читается через fillModelInfoDemandR1114.
+	demand demandRingR1114
+
 	// Round 15.1 (2026-07-30): BatchedScheduler для true parallel inference.
 	// nil = не используется (default, Round 13 path). Если не-nil — GenerateStream
 	// маршрутизирует через RegisterSession + чтение из TokenCh (с per-token

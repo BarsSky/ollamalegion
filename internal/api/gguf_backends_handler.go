@@ -72,6 +72,7 @@ type ggufBgModelInfo struct {
 	// R1101: ручной план слотов разных окон + живая occupancy классов.
 	SlotPlan          *types.SlotPlan          `json:"slot_plan,omitempty"`
 	SlotClasses       []types.SlotClassStatus  `json:"slot_classes,omitempty"`
+	Demand            *types.SlotDemandSummary `json:"demand,omitempty"`
 	KVUnified         bool                     `json:"kv_unified,omitempty"`
 	ReasoningEnabled  *bool                    `json:"reasoning_enabled,omitempty"`
 	DeviceLayersExact []types.DeviceLayerRange `json:"device_layers_exact,omitempty"`
@@ -212,6 +213,7 @@ func buildGgufBgInfo(bm types.BackendMetrics, bt types.BackendType) ggufBgInfo {
 			SlotPlan:          m.SlotPlan,
 			SlotClasses:       m.SlotClasses,
 			KVUnified:         m.KVUnified,
+			Demand:            m.Demand,
 			ReasoningEnabled:  m.ReasoningEnabled,
 			DeviceLayersExact: m.DeviceLayersExact,
 			Quantization:      m.Quantization,

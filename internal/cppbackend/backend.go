@@ -151,6 +151,8 @@ type ModelInfo struct {
 	// классов (заполняется в ListModels/GetModel); SlotPlan — статический план.
 	SlotPlan    *types.SlotPlan         `json:"slotPlan,omitempty"`
 	SlotClasses []types.SlotClassStatus `json:"slotClasses,omitempty"`
+	// Demand — R1114: измеренный спрос (prompt/output/need) для рекомендаций окон.
+	Demand *types.SlotDemandSummary `json:"demand,omitempty"`
 	// KVUnified — R1101: фактически применённый unified KV для этого плана.
 	KVUnified bool `json:"kvUnified,omitempty"`
 	// === Loading state (Шаг «отображение загрузки в мониторе и вкладке бэкендов») ===

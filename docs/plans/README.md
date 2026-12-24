@@ -36,6 +36,10 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   `max_tokens`; only agent1/agent2 are active. Fixed `waiting`, added ActiveSlots,
   ranges/validation and recommendation persistence; batched `top_p/top_k` are
   still not applied. Image build/deploy waits for Docker.
+- R1114 (2026-12-24):
+  [live window recommendation](2026-12-24-slot-window-recommendation-r1114.ru.md)
+  — worker demand ring, p50/p95/p99/max, separate live block with 2%/256
+  headroom and an Apply button (draft only); runtime `need` is unchanged.
 
 ## Historical snapshot (2026-12-20)
 

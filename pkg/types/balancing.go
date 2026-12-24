@@ -537,6 +537,11 @@ type LlamaCppModelProfile struct {
 	// плане количество слотов, суммарное окно и contextPerSeq выводятся из него;
 	// несовпадающие explicit-поля отклоняются ValidateProfile/воркером.
 	SlotPlan *SlotPlan `json:"slotPlan,omitempty"`
+
+	// OperatorLoad — R1115 A+: operator-only MoE/MTP-политика. Отдельный блок,
+	// не LlamaAdvanced: inference-клиент не должен уметь включать MoE/MTP.
+	// nil = не задано; значения проходят Validate() и все load-пути.
+	OperatorLoad *OperatorLoadOptions `json:"operatorLoad,omitempty"`
 }
 
 // HasFixedGPULayers — R906: в профиле задано конкретное число GPU-слоёв

@@ -70,17 +70,19 @@ type ggufBgModelInfo struct {
 	MaxSlots      int    `json:"max_slots,omitempty"`
 	ContextPerSeq int    `json:"context_per_seq,omitempty"`
 	// R1101: ручной план слотов разных окон + живая occupancy классов.
-	SlotPlan          *types.SlotPlan          `json:"slot_plan,omitempty"`
-	SlotClasses       []types.SlotClassStatus  `json:"slot_classes,omitempty"`
-	Demand            *types.SlotDemandSummary `json:"demand,omitempty"`
-	KVUnified         bool                     `json:"kv_unified,omitempty"`
-	ReasoningEnabled  *bool                    `json:"reasoning_enabled,omitempty"`
-	DeviceLayersExact []types.DeviceLayerRange `json:"device_layers_exact,omitempty"`
-	Quantization      string                   `json:"quantization,omitempty"`
-	SizeBytes         uint64                   `json:"size_bytes,omitempty"`
-	NLayers           int                      `json:"n_layers,omitempty"`
-	Architecture      string                   `json:"architecture,omitempty"`
-	GGUFMaxContext    int                      `json:"gguf_max_context,omitempty"`
+	SlotPlan          *types.SlotPlan            `json:"slot_plan,omitempty"`
+	SlotClasses       []types.SlotClassStatus    `json:"slot_classes,omitempty"`
+	Demand            *types.SlotDemandSummary   `json:"demand,omitempty"`
+	OperatorLoad      *types.OperatorLoadOptions `json:"operator_load,omitempty"`
+	LoadCapabilities  *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
+	KVUnified         bool                       `json:"kv_unified,omitempty"`
+	ReasoningEnabled  *bool                      `json:"reasoning_enabled,omitempty"`
+	DeviceLayersExact []types.DeviceLayerRange   `json:"device_layers_exact,omitempty"`
+	Quantization      string                     `json:"quantization,omitempty"`
+	SizeBytes         uint64                     `json:"size_bytes,omitempty"`
+	NLayers           int                        `json:"n_layers,omitempty"`
+	Architecture      string                     `json:"architecture,omitempty"`
+	GGUFMaxContext    int                        `json:"gguf_max_context,omitempty"`
 }
 
 type ggufBgGpuMemInfo struct {
@@ -214,6 +216,8 @@ func buildGgufBgInfo(bm types.BackendMetrics, bt types.BackendType) ggufBgInfo {
 			SlotClasses:       m.SlotClasses,
 			KVUnified:         m.KVUnified,
 			Demand:            m.Demand,
+			OperatorLoad:      m.OperatorLoad,
+			LoadCapabilities:  m.LoadCapabilities,
 			ReasoningEnabled:  m.ReasoningEnabled,
 			DeviceLayersExact: m.DeviceLayersExact,
 			Quantization:      m.Quantization,

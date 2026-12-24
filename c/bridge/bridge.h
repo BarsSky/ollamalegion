@@ -260,6 +260,9 @@ typedef struct {
     // n_embd/n_heads). Значения не влияют на саму загрузку — только на оценки.
     int kv_layers;
     int kv_head_dim;
+    // R1115 A+: MoE expert cache in VRAM (bytes) and CPU miss share.
+    uint64_t moe_cache_size;
+    float moe_cache_cpu_share;
 } ModelConfig;
 
 // ============================================================

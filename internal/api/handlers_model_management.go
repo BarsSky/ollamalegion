@@ -72,7 +72,8 @@ type backendModelOpRequest struct {
 	// расхождения, что описан выше (R66d): поле есть в ModelOpRequest и в
 	// cppworker, но HTTP-слой его не декодировал, и настройка терялась при
 	// загрузке из карточки модели.
-	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
+	Advanced     *types.LlamaAdvanced       `json:"advanced,omitempty"`
+	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
 }
 
 // toModelOpRequest — маппинг тела HTTP-запроса в ModelOpRequest.
@@ -94,6 +95,7 @@ func (req backendModelOpRequest) toModelOpRequest() balancer.ModelOpRequest {
 		FlashAttn:           req.FlashAttn,
 		BatchSize:           req.BatchSize,
 		Advanced:            req.Advanced,
+		OperatorLoad:        req.OperatorLoad,
 	}
 }
 

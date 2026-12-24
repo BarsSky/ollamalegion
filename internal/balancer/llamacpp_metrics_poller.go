@@ -415,6 +415,9 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			GGUFContextLength int                     `json:"gguf_context_length,omitempty"`
 			// R1114: спрос из /api/models воркера (snake_case, как и соседние поля).
 			Demand *types.SlotDemandSummary `json:"demand,omitempty"`
+			// R1115 A+: operator-only MoE/MTP и capability (snake_case).
+			OperatorLoad     *types.OperatorLoadOptions `json:"operator_load,omitempty"`
+			LoadCapabilities *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
 			// R346 (2026-10-30): фактический offload. R248 добавил его в ответ
 			// воркера (`gpu_layers_actual`), но поллер декодировал только
 			// `gpu_layers` — поля, которого в /api/models НЕТ. Из-за этого
@@ -589,6 +592,8 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			SlotClasses:       m.SlotClasses,
 			KVUnified:         m.KVUnified,
 			Demand:            m.Demand,
+			OperatorLoad:      m.OperatorLoad,
+			LoadCapabilities:  m.LoadCapabilities,
 			BatchSize:         m.BatchSize, // R213: было жёстко 0 — воркер это поле отдаёт
 			NumGPULayers:      gpuLayers,
 			Quantization:      quant,

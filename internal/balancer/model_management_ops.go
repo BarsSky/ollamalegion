@@ -387,6 +387,11 @@ func applyProfileLoadParams(req *ModelOpRequest, prof types.LlamaCppModelProfile
 	if req.SlotPlan == nil && prof.SlotPlan != nil {
 		req.SlotPlan = prof.SlotPlan.Clone()
 	}
+	// R1115 A+: operator-only блок из профиля; явный operatorLoad запроса
+	// сохраняется (как и SlotPlan), клиентский inference его не формирует.
+	if req.OperatorLoad == nil && prof.OperatorLoad != nil {
+		req.OperatorLoad = prof.OperatorLoad.Clone()
+	}
 	if req.SlotPlan != nil {
 		total := req.SlotPlan.TotalCtx
 		req.ContextSize = &total
@@ -513,6 +518,9 @@ func applyPinnedProfileLoadParamsR901(req *ModelOpRequest, prof types.LlamaCppMo
 	// а cppworker поднимал модель равными слотами без kv_unified.
 	if pinned.SlotPlan != nil {
 		req.SlotPlan = pinned.SlotPlan.Clone()
+	}
+	if pinned.OperatorLoad != nil {
+		req.OperatorLoad = pinned.OperatorLoad.Clone()
 	}
 }
 

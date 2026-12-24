@@ -231,9 +231,10 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		PlacementPolicy:       params.PlacementPolicy,
 		EnableBatchedParallel: req.EnableBatchedParallel,
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
-		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
-		Advanced:   req.Advanced,
-		SlotPlan:   params.SlotPlan,
+		MmprojPath:   mmprojPathFromRequest(req.MmprojPath),
+		Advanced:     req.Advanced,
+		SlotPlan:     params.SlotPlan,
+		OperatorLoad: params.OperatorLoad,
 	}
 	if opts.PlacementPolicy != "" || opts.GPULayersLocked {
 		logger.Get().Infow("R906.1: load placement policy",
@@ -793,6 +794,8 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		Advanced: advancedOrCurrent(req.Advanced, current),
 		// R1101: явный план запроса; иначе профиль (ниже), иначе текущий.
 		SlotPlan: slotPlanOrCurrentR1101(req.SlotPlan, nil),
+		// R1115 A+: operator-only MoE/MTP; nil = наследовать текущий.
+		OperatorLoad: operatorLoadOrCurrentR1115(req.OperatorLoad, current),
 	}
 	// Round 7: forward MoE override-tensors (parallel arrays) from request
 	// body to LoadModelOpts so the bridge applies them to llama_model_params.

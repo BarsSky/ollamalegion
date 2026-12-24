@@ -43,8 +43,12 @@ var balancerLoadBodyKeys = []string{
 	"parallel",
 	"contextPerSeq",
 	"enableReasoning",
+	"enableBatchedParallel",
 	"overrideTensors",
 	"overrideTensorBufts",
+	"advanced",
+	"slotPlan",
+	"operatorLoad",
 }
 
 // balancerLoadBodyJSON собирает тело ровно так, как это делает балансер:
@@ -53,20 +57,27 @@ var balancerLoadBodyKeys = []string{
 func balancerLoadBodyJSON(t *testing.T) []byte {
 	t.Helper()
 	body := map[string]interface{}{
-		"name":                "gemma-4-E4B-it-Q4_K_M",
-		"contextSize":         65536,
-		"gpuLayers":           -1,
-		"kvCacheType":         "q4_0",
-		"placementPolicy":     "require_full_vram",
-		"useMmap":             true,
-		"numa":                true,
-		"flashAttn":           1,
-		"batchSize":           512,
-		"parallel":            1,
-		"contextPerSeq":       32768,
-		"enableReasoning":     true,
-		"overrideTensors":     []string{"blk.*=CPU"},
-		"overrideTensorBufts": []string{"CPU"},
+		"name":                  "gemma-4-E4B-it-Q4_K_M",
+		"contextSize":           65536,
+		"gpuLayers":             -1,
+		"kvCacheType":           "q4_0",
+		"placementPolicy":       "require_full_vram",
+		"useMmap":               true,
+		"numa":                  true,
+		"flashAttn":             1,
+		"batchSize":             512,
+		"parallel":              1,
+		"contextPerSeq":         32768,
+		"enableReasoning":       true,
+		"enableBatchedParallel": true,
+		"overrideTensors":       []string{"blk.*=CPU"},
+		"overrideTensorBufts":   []string{"CPU"},
+		"advanced":              map[string]interface{}{"n_ubatch": 512},
+		"slotPlan": map[string]interface{}{
+			"version": 1, "total_ctx": 8192, "policy": "best_fit_no_spill",
+			"classes": []map[string]interface{}{{"name": "chat", "count": 1, "ctx": 8192}},
+		},
+		"operatorLoad": map[string]interface{}{"moeCacheMib": 256, "nCpuMoe": 2},
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -118,6 +129,9 @@ func TestBalancerLoadBody_AcceptedByLegacyAndParamsEndpoints(t *testing.T) {
 	}
 	if legacy.PlacementPolicy == nil || *legacy.PlacementPolicy != "require_full_vram" {
 		t.Fatalf("legacy: placementPolicy = %v, want require_full_vram", legacy.PlacementPolicy)
+	}
+	if legacy.OperatorLoad == nil || legacy.OperatorLoad.MoECacheMib == nil || *legacy.OperatorLoad.MoECacheMib != 256 {
+		t.Fatalf("legacy: operatorLoad = %+v, want moeCacheMib=256", legacy.OperatorLoad)
 	}
 	if legacy.NUMA == nil || !*legacy.NUMA {
 		t.Fatalf("legacy: numa = %v, want true", legacy.NUMA)

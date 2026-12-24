@@ -204,6 +204,9 @@ type LoadModelOpts struct {
 	// параллельные поля запроса с планом должны быть согласованы.
 	SlotPlan *types.SlotPlan
 
+	// OperatorLoad — R1115 A+: operator-only MoE/MTP-политика. nil = как раньше.
+	OperatorLoad *types.OperatorLoadOptions
+
 	// DonorNotNeededR871 — R871 (2026-12-11): донор раскладки для этой загрузки
 	// не нужен (модель с запрошенным окном помещается локально, см.
 	// donor_need.go). Выставляет checkVRAMForModel; потребитель — backend_load.go:

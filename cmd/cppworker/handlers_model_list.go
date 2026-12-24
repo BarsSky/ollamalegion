@@ -287,6 +287,12 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			"slot_plan":    m.SlotPlan,
 			"slot_classes": m.SlotClasses,
 			"kv_unified":   m.KVUnified,
+			// R1115 A+: запрошенный operator-only MoE/MTP (не «применено»).
+			"operator_load":        m.OperatorLoad,
+			"expert_count":         m.ExpertCount,
+			"expert_used_count":    m.ExpertUsedCount,
+			"nextn_predict_layers": m.NextNPredictLayers,
+			"load_capabilities":    m.LoadCapabilities,
 			// R1114: измеренный спрос (p50/p95/p99/max) для рекомендаций окон.
 			"demand": m.Demand,
 			// R862/R895: ЗАПРОШЕННЫЕ расширенные параметры llama.cpp
@@ -572,6 +578,15 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 	// старого воркера, где available_ram_mb включал доноров.
 	resp["ram_local_avail_mb"] = aggBudget.RAMAvail.MiB()
 	resp["ram_local_total_mb"] = aggBudget.RAMTotal.MiB()
+	// R1115 A+: worker-visible бюджет и swap отдельно. Host RAM Windows сюда
+	// не попадает: worker видит /proc/meminfo своей Linux VM и cgroup-лимит.
+	resp["ram_cgroup_remaining_mb"] = aggBudget.RAMLimit.MiB()
+	resp["ram_cgroup_limit_known"] = aggBudget.RAMLimitKnown
+	resp["ram_cgroup_current_known"] = aggBudget.RAMLimitCurrentKnown
+	resp["ram_source"] = aggBudget.Source
+	resp["ram_swap_total_mb"] = aggBudget.RAMSwapTotal.MiB()
+	resp["ram_swap_free_mb"] = aggBudget.RAMSwapFree.MiB()
+	resp["ram_swap_known"] = aggBudget.RAMSwapKnown
 	resp["ram_remote_free_mb"] = layout.RemoteRAMFree >> 20
 	resp["ram_remote_total_mb"] = layout.RemoteRAMTotal >> 20
 	resp["ram_remote_nodes"] = layout.RemoteRAMNodes

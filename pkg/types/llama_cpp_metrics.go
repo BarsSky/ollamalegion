@@ -216,8 +216,11 @@ type LlamaCppModel struct {
 	SlotPlan    *SlotPlan         `json:"slotPlan,omitempty"`
 	SlotClasses []SlotClassStatus `json:"slotClasses,omitempty"`
 	// Demand — R1114: измеренные prompt/output/need последних запросов к модели.
-	Demand    *SlotDemandSummary `json:"demand,omitempty"`
-	KVUnified bool               `json:"kvUnified,omitempty"`
+	Demand *SlotDemandSummary `json:"demand,omitempty"`
+	// R1115 A+: operator-only запрос и capability MoE/MTP.
+	OperatorLoad     *OperatorLoadOptions `json:"operatorLoad,omitempty"`
+	LoadCapabilities *LoadCapabilities    `json:"loadCapabilities,omitempty"`
+	KVUnified        bool                 `json:"kvUnified,omitempty"`
 	// DeviceLayersExact — R162 (2026-10-17): ТОЧНАЯ раскладка слоёв по устройствам
 	// (cppworker перехватывает `load_tensors: layer N assigned to device X`).
 	//

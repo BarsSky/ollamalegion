@@ -219,6 +219,13 @@ type Config struct {
 	// classification/extraction workloads, не для creative generation.
 	EnableBatchedParallel bool `json:"enableBatchedParallel"`
 
+	// R1115 A+: operator-only MoE/MTP features. Default off: профиль может
+	// сохранить настройки, но воркер явно откажет в load, пока функция не
+	// включена оператором. Это не client-facing и не скрытый fallback.
+	EnableMoECache bool `json:"enableMoECache"`
+	EnableNCPUMoe  bool `json:"enableNCPUMoe"`
+	EnableMTP      bool `json:"enableMTP"`
+
 	// Round 18 P0.3 (2026-08-04): per-user parallel limit (fair-share).
 	// 0 = unlimited (default, backward-compat). >0 = max parallel requests per
 	// X-User-Id header (или RemoteAddr fallback, или "anonymous").
@@ -525,6 +532,15 @@ func LoadConfigFromEnv() Config {
 	// Включение требует parallel >= 2 при load (см. LoadModelOpts).
 	if v := os.Getenv("CPPWORKER_ENABLE_BATCHED_PARALLEL"); v != "" {
 		cfg.EnableBatchedParallel = v == "1" || strings.ToLower(v) == "true"
+	}
+	if v := os.Getenv("CPPWORKER_ENABLE_MOE_CACHE"); v != "" {
+		cfg.EnableMoECache = v == "1" || strings.ToLower(v) == "true"
+	}
+	if v := os.Getenv("CPPWORKER_ENABLE_N_CPU_MOE"); v != "" {
+		cfg.EnableNCPUMoe = v == "1" || strings.ToLower(v) == "true"
+	}
+	if v := os.Getenv("CPPWORKER_ENABLE_MTP"); v != "" {
+		cfg.EnableMTP = v == "1" || strings.ToLower(v) == "true"
 	}
 
 	// Idle unload (автовыгрузка моделей).

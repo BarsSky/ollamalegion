@@ -41,6 +41,8 @@ func fullLoadRequest() ModelOpRequest {
 	reasoning := true
 	batched := false
 	ubatch := 512
+	moeCache := 256
+	nCpuMoe := 2
 	return ModelOpRequest{
 		ModelName:             "gemma-4-E4B-it-Q4_K_M",
 		ContextSize:           &ctxSize,
@@ -57,6 +59,10 @@ func fullLoadRequest() ModelOpRequest {
 		EnableBatchedParallel: &batched,
 		// R861: расширенные параметры уходят в тело как объект `advanced`.
 		Advanced: &types.LlamaAdvanced{NUbatch: &ubatch},
+		// R1115: operator-only MoE/MTP + slot plan are part of the key contract.
+		SlotPlan: &types.SlotPlan{Version: 1, TotalCtx: 8192, Policy: types.SlotPlanPolicyBestFitNoSpill,
+			Classes: []types.SlotPlanClass{{Name: "chat", Count: 1, Ctx: 8192}}},
+		OperatorLoad: &types.OperatorLoadOptions{MoECacheMib: &moeCache, NCPUMoe: &nCpuMoe},
 	}
 }
 

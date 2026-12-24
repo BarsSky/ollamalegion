@@ -22,8 +22,16 @@ type Budget struct {
 
 	// RAMLimit — лимит cgroup, если он есть. MemAvailable внутри контейнера
 	// показывает память ВСЕЙ VM, поэтому при заданном mem_limit нужен минимум из двух.
-	RAMLimit      Bytes
-	RAMLimitKnown bool
+	RAMLimit             Bytes
+	RAMLimitKnown        bool
+	RAMLimitCurrentKnown bool
+
+	// Swap — только для диагностики. В бюджет загрузки swap не входит: он
+	// скрывает переполнение RAM и даёт деградацию I/O; оператор должен видеть
+	// его отдельно от MemAvailable.
+	RAMSwapTotal Bytes
+	RAMSwapFree  Bytes
+	RAMSwapKnown bool
 
 	// RemoteRAMAvail/Total/Known — R906: память RPC CPU-устройств доноров
 	// (их системная RAM), отдельный пул. В RAMAvail она НЕ входит: локальная
@@ -133,12 +141,16 @@ func (b Budget) UsableRemoteRAM(p Policy) Bytes {
 
 // RAMProbe — результат чтения системной памяти.
 type RAMProbe struct {
-	Available  Bytes
-	Total      Bytes
-	Limit      Bytes // cgroup: сколько ещё можно занять (limit − current)
-	LimitKnown bool
-	Known      bool
-	Source     string
+	Available         Bytes
+	Total             Bytes
+	Limit             Bytes // cgroup: сколько ещё можно занять (limit − current)
+	LimitKnown        bool  // лимит конечный и известен (даже если headroom=0)
+	LimitCurrentKnown bool  // удалось прочитать memory.current
+	SwapTotal         Bytes
+	SwapFree          Bytes
+	SwapKnown         bool
+	Known             bool
+	Source            string
 }
 
 // ProbeRAM читает системную память РОВНО один раз и в одном месте.
@@ -165,45 +177,19 @@ func ProbeRAM() RAMProbe {
 
 	// 2. /proc/meminfo.
 	if data, err := os.ReadFile("/proc/meminfo"); err == nil {
-		var memFree, cached Bytes
-		for _, line := range strings.Split(string(data), "\n") {
-			fields := strings.Fields(line)
-			if len(fields) < 2 {
-				continue
-			}
-			switch fields[0] {
-			case "MemTotal:":
-				if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 {
-					pr.Total = Bytes(kb) * KiB
-				}
-			case "MemAvailable:":
-				if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 && !pr.Known {
-					pr.Available = Bytes(kb) * KiB
-					pr.Known = true
-					pr.Source = "meminfo:MemAvailable"
-				}
-			case "MemFree:":
-				if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 {
-					memFree = Bytes(kb) * KiB
-				}
-			case "Cached:":
-				if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 {
-					cached = Bytes(kb) * KiB
-				}
-			}
-		}
-		if !pr.Known && memFree > 0 {
-			pr.Available = memFree + cached
-			pr.Known = true
-			pr.Source = "meminfo:MemFree+Cached"
-		}
+		applyMeminfoRAM(&pr, string(data))
 	}
 
 	// 3. cgroup. Значения «max» и гигантские сентинелы означают отсутствие лимита.
-	if limit, cur, ok := readCgroupRAM(); ok {
-		if limit > cur {
+	// Если лимит конечный, а memory.current не читается, не выдаём весь лимит
+	// за headroom: это fail-closed (0 доступно) с явным LimitCurrentKnown=false.
+	if limit, cur, limitKnown, currentKnown := readCgroupRAMAt("/sys/fs/cgroup"); limitKnown {
+		pr.LimitKnown = true
+		pr.LimitCurrentKnown = currentKnown
+		if currentKnown && limit > cur {
 			pr.Limit = limit - cur
-			pr.LimitKnown = true
+		} else {
+			pr.Limit = 0
 		}
 		if pr.Source == "" {
 			pr.Source = "cgroup"
@@ -215,27 +201,82 @@ func ProbeRAM() RAMProbe {
 	return pr
 }
 
+// applyMeminfoRAM разбирает /proc/meminfo. Выделено для тестов: сам ProbeRAM
+// читает фиксированный путь, а правила разбора должны быть проверяемыми на
+// синтетических строках (MemAvailable, swap, отсутствие MemAvailable).
+func applyMeminfoRAM(pr *RAMProbe, content string) {
+	var memFree, cached Bytes
+	for _, line := range strings.Split(content, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		switch fields[0] {
+		case "MemTotal:":
+			if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 {
+				pr.Total = Bytes(kb) * KiB
+			}
+		case "MemAvailable:":
+			if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 && !pr.Known {
+				pr.Available = Bytes(kb) * KiB
+				pr.Known = true
+				pr.Source = "meminfo:MemAvailable"
+			}
+		case "MemFree:":
+			if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 {
+				memFree = Bytes(kb) * KiB
+			}
+		case "Cached:":
+			if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb > 0 {
+				cached = Bytes(kb) * KiB
+			}
+		case "SwapTotal:":
+			if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb >= 0 {
+				pr.SwapTotal = Bytes(kb) * KiB
+				pr.SwapKnown = true
+			}
+		case "SwapFree:":
+			if kb, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kb >= 0 {
+				pr.SwapFree = Bytes(kb) * KiB
+				pr.SwapKnown = true
+			}
+		}
+	}
+	if !pr.Known && memFree > 0 {
+		pr.Available = memFree + cached
+		pr.Known = true
+		pr.Source = "meminfo:MemFree+Cached"
+	}
+}
+
 // unlimitedCgroup — сентинел «лимита нет» в v1 (PAGE_COUNTER_MAX ≈ 2^63 − 4096).
 const unlimitedCgroup = Bytes(1) << 60
 
-func readCgroupRAM() (limit, current Bytes, ok bool) {
+func readCgroupRAMAt(root string) (limit, current Bytes, limitKnown, currentKnown bool) {
 	// cgroup v2.
-	if v, found := readUintFile("/sys/fs/cgroup/memory.max"); found {
+	if v, found := readUintFile(root + "/memory.max"); found {
 		if v == 0 || v >= int64(unlimitedCgroup) {
-			return 0, 0, false // "max" парсится как 0 → лимита нет
+			return 0, 0, false, false // "max" парсится как 0 → лимита нет
 		}
-		cur, _ := readUintFile("/sys/fs/cgroup/memory.current")
-		return Bytes(v), Bytes(cur), true
+		cur, curOK := readUintFile(root + "/memory.current")
+		return Bytes(v), Bytes(cur), true, curOK
 	}
 	// cgroup v1.
-	if v, found := readUintFile("/sys/fs/cgroup/memory/memory.limit_in_bytes"); found {
+	if v, found := readUintFile(root + "/memory/memory.limit_in_bytes"); found {
 		if v <= 0 || v >= int64(unlimitedCgroup) {
-			return 0, 0, false
+			return 0, 0, false, false
 		}
-		cur, _ := readUintFile("/sys/fs/cgroup/memory/memory.usage_in_bytes")
-		return Bytes(v), Bytes(cur), true
+		cur, curOK := readUintFile(root + "/memory/memory.usage_in_bytes")
+		return Bytes(v), Bytes(cur), true, curOK
 	}
-	return 0, 0, false
+	return 0, 0, false, false
+}
+
+// readCgroupRAM — совместимая обёртка для старого пути; новые вызовы должны
+// использовать readCgroupRAMAt с явным корнем (тесты и будущий cgroupns).
+func readCgroupRAM() (limit, current Bytes, ok bool) {
+	limit, current, limitKnown, currentKnown := readCgroupRAMAt("/sys/fs/cgroup")
+	return limit, current, limitKnown && currentKnown
 }
 
 // readUintFile — читает число из файла. "max" (cgroup v2 без лимита) → (0, true).

@@ -76,6 +76,22 @@ func mergeProfileUpdate(existing, values types.LlamaCppModelProfile, presence pr
 			}
 		}
 	}
+	// R1115 A+: operator-only MoE/MTP block. Absent = keep; JSON null = clear;
+	// an object replaces the block as a whole; inner nil pointers mean inherit.
+	if raw := bytes.TrimSpace(presence.OperatorLoad); len(raw) > 0 {
+		if bytes.Equal(raw, []byte("null")) {
+			out.OperatorLoad = nil
+		} else {
+			var op types.OperatorLoadOptions
+			if err := json.Unmarshal(raw, &op); err != nil {
+				logger.Get().Warnw("model profile: operatorLoad parse failed", "error", err)
+			} else if op.IsZero() {
+				out.OperatorLoad = nil
+			} else {
+				out.OperatorLoad = op.Clone()
+			}
+		}
+	}
 	// R1092: sampling recommendations are an optional object. Absent = keep;
 	// JSON null = clear; an object replaces the recommendation as a whole (each
 	// inner pointer distinguishes explicit 0 from "not set").
@@ -246,6 +262,13 @@ func mergeModelProfile(existing, update types.LlamaCppModelProfile) types.LlamaC
 	if update.SlotPlan != nil {
 		out.SlotPlan = update.SlotPlan.Clone()
 	}
+	if update.OperatorLoad != nil {
+		if update.OperatorLoad.IsZero() {
+			out.OperatorLoad = nil
+		} else {
+			out.OperatorLoad = update.OperatorLoad.Clone()
+		}
+	}
 	return out
 }
 
@@ -349,6 +372,9 @@ func validateModelProfile(p types.LlamaCppModelProfile) error {
 		}
 	}
 	if err := p.RecommendedSampling.Validate(); err != nil {
+		return err
+	}
+	if err := p.OperatorLoad.Validate(); err != nil {
 		return err
 	}
 	return nil

@@ -229,6 +229,8 @@ type clusterReloadModelRequest struct {
 
 	Insecure bool `json:"insecure,omitempty"`
 	Stream   bool `json:"stream,omitempty"`
+	// R1115 A+: operator-only MoE/MTP (не client inference).
+	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
 }
 
 // toModelOpRequest — маппинг reload-запроса в ModelOpRequest.
@@ -236,17 +238,18 @@ type clusterReloadModelRequest struct {
 // "load"), поэтому передаётся параметром.
 func (req clusterReloadModelRequest) toModelOpRequest(modelName, operation string) balancer.ModelOpRequest {
 	return balancer.ModelOpRequest{
-		Operation:   operation,
-		ModelName:   modelName,
-		ContextSize: req.ContextSize,
-		GPULayers:   req.GPULayers,
-		Insecure:    req.Insecure,
-		Stream:      req.Stream,
-		Force:       req.Force,
-		KVCacheType: req.KVCacheType,
-		UseMmap:     req.UseMmap,
-		FlashAttn:   req.FlashAttn,
-		BatchSize:   req.BatchSize,
+		Operation:    operation,
+		ModelName:    modelName,
+		ContextSize:  req.ContextSize,
+		GPULayers:    req.GPULayers,
+		Insecure:     req.Insecure,
+		Stream:       req.Stream,
+		Force:        req.Force,
+		KVCacheType:  req.KVCacheType,
+		UseMmap:      req.UseMmap,
+		FlashAttn:    req.FlashAttn,
+		BatchSize:    req.BatchSize,
+		OperatorLoad: req.OperatorLoad,
 	}
 }
 

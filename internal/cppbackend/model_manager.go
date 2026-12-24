@@ -76,6 +76,8 @@ type GGUFModelMeta struct {
 	KeyLength             int  `json:"keyLength,omitempty"`
 	ValueLength           int  `json:"valueLength,omitempty"`
 	NextNPredictLayers    int  `json:"nextnPredictLayers,omitempty"`
+	ExpertCount           int  `json:"expertCount,omitempty"`
+	ExpertUsedCount       int  `json:"expertUsedCount,omitempty"`
 	FullAttentionInterval int  `json:"fullAttentionInterval,omitempty"`
 	HasRecurrentLayersKey bool `json:"hasRecurrentLayersKey,omitempty"`
 	ExplicitKVLayers      int  `json:"explicitKvLayers,omitempty"`

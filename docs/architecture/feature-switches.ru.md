@@ -23,6 +23,9 @@
 | `LB_RESOURCE_LIMITS_HARD_BLOCK` | **выкл** | жёсткая блокировка по VRAM/RAM — мягкая: предупреждение в лог, но запрос пропускается |
 | `LB_STREAM_FIRST_FRAME_ABORT_SEC` | **0 = выкл** | тишина ДО первого байта не обрывается: клиент ждёт свой таймаут (а не наш) |
 | `CPPWORKER_ENABLE_BATCHED_PARALLEL` | **выкл** | параллельные слоты сериализуются legacy-путём (`parallel=1` для клиента) |
+| `CPPWORKER_ENABLE_MOE_CACHE` | **выкл** (R1115) | operator-only `moeCacheMib`/`moeCacheCpuShare` из профиля отклоняются при загрузке; `moE`/MTP не включаются |
+| `CPPWORKER_ENABLE_N_CPU_MOE` | **выкл** (R1115) | operator-only `nCpuMoe` отклоняется; эксперты MoE не переносятся в CPU |
+| `CPPWORKER_ENABLE_MTP` | **выкл** (R1115) | operator-only `mtp=true` отклоняется; MTP-helper ещё не включён |
 | `LB_ALLOW_REQUEST_TIMEOUTS` | **выкл** | per-model таймауты запросов не применяются (инференс без ограничения времени) |
 | `LB_ALLOW_PROFILE_TIMEOUTS` | **выкл** | таймауты из профиля модели игнорируются |
 | `LB_ALLOW_NCTX_RELOAD_TIMEOUT` | **выкл** | таймаут перезагрузки окна не применяется |

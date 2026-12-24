@@ -987,6 +987,10 @@ func (s *Server) reloadModelOnCppWorker(backend types.Backend, modelName string,
 	if profile.SlotPlan != nil {
 		body["slotPlan"] = profile.SlotPlan.Clone()
 	}
+	// R1115 A+: operator-only MoE/MTP из профиля.
+	if profile.OperatorLoad != nil && !profile.OperatorLoad.IsZero() {
+		body["operatorLoad"] = profile.OperatorLoad.Clone()
+	}
 	if profile.KVCacheType != "" {
 		body["kvCacheType"] = profile.KVCacheType
 	}
@@ -1272,6 +1276,9 @@ type profilePresence struct {
 	// SlotPlan — R1101: отсутствие = сохранить, null = снять план, объект =
 	// заменить план целиком.
 	SlotPlan json.RawMessage `json:"slotPlan"`
+	// OperatorLoad — R1115 A+: отсутствие = сохранить, null = снять блок,
+	// объект = заменить целиком (nil-поля внутри — «не задано»).
+	OperatorLoad json.RawMessage `json:"operatorLoad"`
 }
 
 // mergeProfileUpdate — R67a: полный мерж обновления профиля.

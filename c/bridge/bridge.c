@@ -2576,6 +2576,13 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     if (config->yarn_orig_ctx > 0) {
         ctx_params.yarn_orig_ctx = (uint32_t)config->yarn_orig_ctx;
     }
+    // R1115 A+: MoE expert cache is a context parameter; 0 keeps llama.cpp default.
+    if (config->moe_cache_size > 0) {
+        ctx_params.moe_cache_size = (size_t)config->moe_cache_size;
+        ctx_params.moe_cache_cpu_share = config->moe_cache_cpu_share;
+        printf("[bridge] moe_cache_size=%zu cpu_share=%.2f\n",
+               (size_t)ctx_params.moe_cache_size, (double)ctx_params.moe_cache_cpu_share);
+    }
 
     // ============================================================
     // Session 16 (2026-06-27): Parallel + KVCacheType.

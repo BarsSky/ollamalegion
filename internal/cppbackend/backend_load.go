@@ -498,6 +498,15 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 		"batchSize", batchSize)
 
 	// Загружаем модель через bridge
+	if opts.OperatorLoad != nil && !opts.OperatorLoad.IsZero() {
+		metaOp, metaOpErr := b.modelMetaForVRAM(name)
+		if metaOpErr != nil {
+			metaOp = nil
+		}
+		if err := ValidateOperatorLoadModelR1115(opts.OperatorLoad, metaOp); err != nil {
+			return fmt.Errorf("operator load: %w", err)
+		}
+	}
 	cfg := bridge.DefaultModelConfig(path)
 	cfg.NContext = ctxSize
 	cfg.NBatch = batchSize
@@ -586,6 +595,12 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	// молчаливая загрузка с другим набором, чем просил оператор.
 	if err := ApplyAdvancedToBridge(opts.Advanced, &cfg); err != nil {
 		return fmt.Errorf("advanced llama parameters: %w", err)
+	}
+	// R1115 A+: operator-only MoE/MTP. Явный отказ при выключенной функции/
+	// неподдерживаемой возможности; никакого тихого игнорирования.
+	if err := ApplyOperatorLoadToBridge(opts.OperatorLoad, &cfg,
+		b.cfg.EnableMoECache, b.cfg.EnableNCPUMoe, b.cfg.EnableMTP); err != nil {
+		return fmt.Errorf("operator load: %w", err)
 	}
 
 	// Normalization
@@ -982,6 +997,11 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	inst.info.LayoutDegradedReason = infoLayoutReason
 	inst.info.Architecture = meta.Architecture
 	inst.info.NLayers = meta.NLayers
+	if mmMeta, mmErr := b.modelMetaForVRAM(name); mmErr == nil && mmMeta != nil {
+		inst.info.ExpertCount = mmMeta.ExpertCount
+		inst.info.ExpertUsedCount = mmMeta.ExpertUsedCount
+		inst.info.NextNPredictLayers = mmMeta.NextNPredictLayers
+	}
 	// R248: фактический offload вместо запрошенного. C-bridge клампит
 	// gpu_layers под свободную VRAM (R83 §3.2), и до этой правки наружу уходило
 	// ЗАПРОШЕННОЕ значение (-1 = «все слои»), хотя в логе могло быть 20/66.
@@ -1108,6 +1128,9 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	// снимки /api/models и reload-путь (наследование при перезагрузке).
 	if opts.Advanced != nil && !opts.Advanced.IsZero() {
 		inst.info.Advanced = opts.Advanced.Clone()
+	}
+	if opts.OperatorLoad != nil && !opts.OperatorLoad.IsZero() {
+		inst.info.OperatorLoad = opts.OperatorLoad.Clone()
 	}
 	// Окно на клиента — из фактического суммарного n_ctx и числа слотов.
 	//

@@ -220,6 +220,9 @@ type ModelConfig struct {
 	// типов между bridge.go (!llama_stub) и bridge_stub.go (llama_stub).
 	KVLayers  int
 	KVHeadDim int
+	// R1115 A+: MoE cache (bytes/VRAM) and CPU share (stub keeps shape).
+	MoECacheSize     uint64
+	MoECacheCPUShare float32
 	// Round 7: override-tensors (parallel slices; ignored in stub).
 	OverrideTensors     []string
 	OverrideTensorBufts []string

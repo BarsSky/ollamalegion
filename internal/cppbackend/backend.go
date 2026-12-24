@@ -45,15 +45,18 @@ func (e *AlreadyLoadedAsError) Error() string {
 
 // ModelInfo — информация о загруженной модели
 type ModelInfo struct {
-	Name         string    `json:"name"`
-	Path         string    `json:"path"`
-	State        LoadState `json:"state"`
-	Architecture string    `json:"architecture,omitempty"`
-	NLayers      int       `json:"nLayers"`
-	NHeads       int       `json:"nHeads"`
-	NKvHeads     int       `json:"nKvHeads"`
-	HeadDimK     int       `json:"headDimK"`
-	HeadDimV     int       `json:"headDimV"`
+	Name               string    `json:"name"`
+	Path               string    `json:"path"`
+	State              LoadState `json:"state"`
+	Architecture       string    `json:"architecture,omitempty"`
+	NLayers            int       `json:"nLayers"`
+	ExpertCount        int       `json:"expertCount,omitempty"`
+	ExpertUsedCount    int       `json:"expertUsedCount,omitempty"`
+	NextNPredictLayers int       `json:"nextnPredictLayers,omitempty"`
+	NHeads             int       `json:"nHeads"`
+	NKvHeads           int       `json:"nKvHeads"`
+	HeadDimK           int       `json:"headDimK"`
+	HeadDimV           int       `json:"headDimV"`
 	// HeadDimSource — R705 (2026-11-24): откуда взята ширина головы K/V.
 	//
 	//   bridge.HeadDimSourceGGUF     — <arch>.attention.key_length из модели (факт);
@@ -151,6 +154,10 @@ type ModelInfo struct {
 	// классов (заполняется в ListModels/GetModel); SlotPlan — статический план.
 	SlotPlan    *types.SlotPlan         `json:"slotPlan,omitempty"`
 	SlotClasses []types.SlotClassStatus `json:"slotClasses,omitempty"`
+	// R1115 A+: запрошенный operator-only MoE/MTP-блок (source of reload inheritance).
+	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
+	// LoadCapabilities — что поддержано моделью/сборкой, с учётом feature gate.
+	LoadCapabilities *types.LoadCapabilities `json:"loadCapabilities,omitempty"`
 	// Demand — R1114: измеренный спрос (prompt/output/need) для рекомендаций окон.
 	Demand *types.SlotDemandSummary `json:"demand,omitempty"`
 	// KVUnified — R1101: фактически применённый unified KV для этого плана.

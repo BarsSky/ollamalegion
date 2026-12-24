@@ -240,7 +240,7 @@ func availableRAMBytes() int64 {
 	}
 	// cgroup-лимит — более жёсткая граница, чем память VM: если он известен,
 	// берём минимум (в контейнере MemAvailable считает всю VM).
-	if probe.LimitKnown && probe.Limit > 0 && probe.Limit < probe.Available {
+	if probe.LimitKnown && probe.Limit < probe.Available {
 		return int64(probe.Limit)
 	}
 	return int64(probe.Available)

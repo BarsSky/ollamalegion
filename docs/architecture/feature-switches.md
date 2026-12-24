@@ -23,6 +23,9 @@ If you think "the feature does not work", check this list first.
 | `LB_RESOURCE_LIMITS_HARD_BLOCK` | **off** | hard blocking by VRAM/RAM — soft mode: a warning in the log, but the request is let through |
 | `LB_STREAM_FIRST_FRAME_ABORT_SEC` | **0 = off** | silence BEFORE the first byte is not aborted: the client waits for its own timeout (not ours) |
 | `CPPWORKER_ENABLE_BATCHED_PARALLEL` | **off** | parallel slots are serialized via the legacy path (`parallel=1` for the client) |
+| `CPPWORKER_ENABLE_MOE_CACHE` | **off** (R1115) | operator-only `moeCacheMib`/`moeCacheCpuShare` from the profile are rejected at load; `moE`/MTP are not enabled |
+| `CPPWORKER_ENABLE_N_CPU_MOE` | **off** (R1115) | operator-only `nCpuMoe` is rejected; MoE experts are not moved to CPU |
+| `CPPWORKER_ENABLE_MTP` | **off** (R1115) | operator-only `mtp=true` is rejected; the MTP helper is not enabled yet |
 | `LB_ALLOW_REQUEST_TIMEOUTS` | **off** | per-model request timeouts are not applied (inference with no time limit) |
 | `LB_ALLOW_PROFILE_TIMEOUTS` | **off** | timeouts from the model profile are ignored |
 | `LB_ALLOW_NCTX_RELOAD_TIMEOUT` | **off** | the window reload timeout is not applied |

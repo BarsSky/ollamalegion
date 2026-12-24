@@ -324,6 +324,8 @@ var llamaCppLoadBodyKeys = []string{
 	"overrideTensors",
 	"overrideTensorBufts",
 	"advanced",
+	"slotPlan",
+	"operatorLoad",
 }
 
 // buildLlamaCppLoadBody собирает тело запроса на загрузку модели для cppworker.
@@ -397,6 +399,11 @@ func buildLlamaCppLoadBody(req ModelOpRequest, overrideTensors, overrideTensorBu
 	// R1101: план слотов — воркер сам выставит kv_unified/n_ctx/n_seq_max.
 	if req.SlotPlan != nil {
 		body["slotPlan"] = req.SlotPlan.Clone()
+	}
+	// R1115 A+: operator-only MoE/MTP. В тело попадает только то, что задал
+	// оператор (профиль/админский запрос); inference-клиент поле не формирует.
+	if req.OperatorLoad != nil && !req.OperatorLoad.IsZero() {
+		body["operatorLoad"] = req.OperatorLoad.Clone()
 	}
 	if useLoadWithParams {
 		body["overrideTensors"] = overrideTensors

@@ -341,6 +341,10 @@ func (b *Backend) memfitBudget(withRPC bool) memfit.Budget {
 	budget.RAMTotal = pr.Total
 	budget.RAMLimit = pr.Limit
 	budget.RAMLimitKnown = pr.LimitKnown
+	budget.RAMLimitCurrentKnown = pr.LimitCurrentKnown
+	budget.RAMSwapTotal = pr.SwapTotal
+	budget.RAMSwapFree = pr.SwapFree
+	budget.RAMSwapKnown = pr.SwapKnown
 	budget.RAMKnown = pr.Known
 	budget.Source = pr.Source
 

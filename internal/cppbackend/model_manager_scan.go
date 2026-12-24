@@ -555,6 +555,12 @@ func (m *ModelManager) GetModelMeta(filename string) (*GGUFModelMeta, error) {
 			if meta.NextNPredictLayers == 0 && hdr.NextNPredictLayers > 0 {
 				meta.NextNPredictLayers = hdr.NextNPredictLayers
 			}
+			if meta.ExpertCount == 0 && hdr.ExpertCount > 0 {
+				meta.ExpertCount = hdr.ExpertCount
+			}
+			if meta.ExpertUsedCount == 0 && hdr.ExpertUsedCount > 0 {
+				meta.ExpertUsedCount = hdr.ExpertUsedCount
+			}
 			if meta.FullAttentionInterval == 0 && hdr.FullAttentionInterval > 0 {
 				meta.FullAttentionInterval = hdr.FullAttentionInterval
 			}

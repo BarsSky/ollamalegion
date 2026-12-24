@@ -195,9 +195,10 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		// Решает bug docs/plans/archive/bug-2026-07-31-reasoning-not-routed.md.
 		EnableReasoning: req.EnableReasoning,
 		// R248/B3: vision-проектор (mmproj) — только явный путь из запроса.
-		MmprojPath: mmprojPathFromRequest(req.MmprojPath),
-		Advanced:   req.Advanced,
-		SlotPlan:   req.SlotPlan,
+		MmprojPath:   mmprojPathFromRequest(req.MmprojPath),
+		Advanced:     req.Advanced,
+		SlotPlan:     req.SlotPlan,
+		OperatorLoad: req.OperatorLoad,
 	}
 	if !applyRequestPlacementPolicyR906(w, req.PlacementPolicy, &opts) {
 		return
@@ -271,6 +272,9 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 			}
 			if opts.SlotPlan == nil && prof.SlotPlan != nil {
 				opts.SlotPlan = prof.SlotPlan.Clone()
+			}
+			if opts.OperatorLoad == nil && prof.OperatorLoad != nil {
+				opts.OperatorLoad = prof.OperatorLoad.Clone()
 			}
 			// R366 (2026-10-31): flash attention из профиля — отдельным правилом.
 			// Прежняя строка внутри помощника отдавала false → -1 (auto, то есть

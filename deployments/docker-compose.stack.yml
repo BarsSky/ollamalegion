@@ -1176,6 +1176,11 @@ services:
       - CPPWORKER_DEFAULT_ENABLE_REASONING=${CPPWORKER_DEFAULT_ENABLE_REASONING:-false}
       - CPPWORKER_ENABLE_REASONING=${CPPWORKER_ENABLE_REASONING:-false}
       - CPPWORKER_ENABLE_BATCHED_PARALLEL=${CPPWORKER_ENABLE_BATCHED_PARALLEL:-false}
+      # R1115 A+: operator-only MoE/MTP feature gates. Default false; the
+      # profile can store settings, but load rejects them until enabled.
+      - CPPWORKER_ENABLE_MOE_CACHE=${CPPWORKER_ENABLE_MOE_CACHE:-false}
+      - CPPWORKER_ENABLE_N_CPU_MOE=${CPPWORKER_ENABLE_N_CPU_MOE:-false}
+      - CPPWORKER_ENABLE_MTP=${CPPWORKER_ENABLE_MTP:-false}
       # Parallel model slots (n_parallel / n_seq_max). Default 1 (R403): slots
       # DIVIDE the context window, so parallel=2 halves the window a single
       # session gets. Operator can raise it in the model profile (`parallel`) or

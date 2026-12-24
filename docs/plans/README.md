@@ -40,6 +40,14 @@ the complete dated catalog is maintained in [README.ru.md](README.ru.md).
   [live window recommendation](2026-12-24-slot-window-recommendation-r1114.ru.md)
   — worker demand ring, p50/p95/p99/max, separate live block with 2%/256
   headroom and an Apply button (draft only); runtime `need` is unchanged.
+- R1115 (2026-12-24):
+  [MoE cache, MTP and RPC readiness](2026-12-24-moe-mtp-rpc-readiness.ru.md)
+  — A+ in progress: memory/capability/load foundation and operator-only MoE
+  fields are implemented; MTP design gate returned no-go for Qwen4 in this
+  phase. Remaining: shadow mode, MTP helper, complete profile/UI/rebuild
+  paths, RPC donor window and the offline manual runbook. Worker-visible RAM
+  is ~19.54 GiB (Docker/WSL2 20GB), the local Nemotron file is Q5_K_M 26.04GB,
+  and Qwen4 is not present locally; the second stand is tested manually.
 
 ## Historical snapshot (2026-12-20)
 

@@ -154,6 +154,9 @@ type ModelOpRequest struct {
 	// R1101: ручной план слотов разных окон (из профиля/админской загрузки).
 	// Клиентский inference-запрос план не задаёт.
 	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
+	// OperatorLoad — R1115 A+: operator-only MoE/MTP. Никогда не заполняется
+	// из inference-тела (RequestLoadParams его не содержит).
+	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
 }
 
 // ModelOpResult — результат операции с моделью

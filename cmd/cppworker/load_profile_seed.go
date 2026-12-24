@@ -64,6 +64,8 @@ type loadProfileSeedR364 struct {
 	Parallel        int
 	// SlotPlan — R1101: ручной план слотов из профиля.
 	SlotPlan *types.SlotPlan
+	// OperatorLoad — R1115 A+: operator-only MoE/MTP.
+	OperatorLoad *types.OperatorLoadOptions
 	// Reasoning — три состояния: nil (профиль молчит), &true / &false.
 	Reasoning *bool
 }
@@ -88,6 +90,7 @@ type loadParamsR364 struct {
 	Numa          bool
 	Parallel      int
 	SlotPlan      *types.SlotPlan
+	OperatorLoad  *types.OperatorLoadOptions
 	KVCacheType   string
 	// PlacementPolicy — R906.1. PlacementPolicyInvalid/Raw — для честного 400
 	// при неизвестном значении (не подменяем auto молча).
@@ -154,6 +157,7 @@ func readProfileForLoadModeR364(modelName, modelPath string, pinnedOnly bool) *p
 			PlacementPolicy: prof.PlacementPolicy,
 			Parallel:        prof.Parallel,
 			SlotPlan:        prof.SlotPlan,
+			OperatorLoad:    prof.OperatorLoad,
 			Reasoning:       prof.EnableReasoning,
 		},
 	}
@@ -208,6 +212,12 @@ func resolveLoadParamsR364(req loadModelRequest, seed loadProfileSeedR364, defs 
 		out.SlotPlan = req.SlotPlan.Clone()
 	} else if seed.SlotPlan != nil {
 		out.SlotPlan = seed.SlotPlan.Clone()
+	}
+	// R1115 A+: operator-only MoE/MTP: explicit request > profile seed.
+	if req.OperatorLoad != nil {
+		out.OperatorLoad = req.OperatorLoad.Clone()
+	} else if seed.OperatorLoad != nil {
+		out.OperatorLoad = seed.OperatorLoad.Clone()
 	}
 
 	kv := ""

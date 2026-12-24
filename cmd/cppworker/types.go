@@ -191,6 +191,8 @@ type loadModelRequest struct {
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 	// R1101: ручной план слотов разных размеров (только оператор/профиль).
 	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
+	// R1115 A+: operator-only MoE/MTP.
+	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
 }
 
 type embeddingsRequest struct {
@@ -247,6 +249,8 @@ type reloadModelRequest struct {
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 	// R1101: план слотов; nil = наследовать текущий (reload) или обычный режим.
 	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
+	// R1115 A+: operator-only MoE/MTP.
+	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
 }
 
 // loadWithParamsRequest — расширенный набор параметров для
@@ -317,4 +321,6 @@ type loadWithParamsRequest struct {
 	Advanced *types.LlamaAdvanced `json:"advanced,omitempty"`
 	// R1101: ручной план слотов разных размеров.
 	SlotPlan *types.SlotPlan `json:"slotPlan,omitempty"`
+	// R1115 A+: operator-only MoE/MTP.
+	OperatorLoad *types.OperatorLoadOptions `json:"operatorLoad,omitempty"`
 }

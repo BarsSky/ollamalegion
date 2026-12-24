@@ -1,0 +1,49 @@
+package cppbackend
+
+import (
+	"strings"
+	"testing"
+
+	"ollama-loadbalancer/c/bridge"
+	"ollama-loadbalancer/pkg/types"
+)
+
+func opPtrBool(v bool) *bool        { return &v }
+func opPtrInt(v int) *int           { return &v }
+func opPtrFloat(v float64) *float64 { return &v }
+
+func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
+	mib := 256
+	share := 0.25
+	n := 2
+	op := &types.OperatorLoadOptions{MoECacheMib: &mib, MoECacheCPUShare: &share, NCPUMoe: &n}
+
+	cfg := bridge.ModelConfig{}
+	if err := ApplyOperatorLoadToBridge(op, &cfg, false, false, false); err == nil {
+		t.Fatal("disabled moe cache must be rejected")
+	}
+	if err := ApplyOperatorLoadToBridge(op, &cfg, true, true, false); err != nil {
+		t.Fatalf("enabled moe fields: %v", err)
+	}
+	if cfg.MoECacheSize != 256*1024*1024 || cfg.MoECacheCPUShare != float32(0.25) {
+		t.Fatalf("cache mapping: size=%d share=%v", cfg.MoECacheSize, cfg.MoECacheCPUShare)
+	}
+	if len(cfg.OverrideTensors) != 2 || len(cfg.OverrideTensorBufts) != 2 || cfg.OverrideTensorBufts[0] != "CPU" {
+		t.Fatalf("nCpuMoe overrides: %+v / %+v", cfg.OverrideTensors, cfg.OverrideTensorBufts)
+	}
+	if !strings.Contains(cfg.OverrideTensors[0], "blk\\.0") && !strings.Contains(cfg.OverrideTensors[0], "blk\\.0") {
+		t.Fatalf("pattern = %q", cfg.OverrideTensors[0])
+	}
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{NCPUMoe: &n}, &bridge.ModelConfig{OverrideTensors: []string{"x"}, OverrideTensorBufts: []string{"CPU"}}, false, true, false); err == nil {
+		t.Fatal("nCpuMoe + explicit overrides must conflict")
+	}
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(true)}, &bridge.ModelConfig{}, false, false, false); err == nil {
+		t.Fatal("MTP must be explicitly unavailable, not silently ignored")
+	}
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(false)}, &bridge.ModelConfig{}, false, false, false); err != nil {
+		t.Fatalf("explicit MTP off should be accepted: %v", err)
+	}
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MoECacheCPUShare: opPtrFloat(0.5)}, &bridge.ModelConfig{}, true, false, false); err == nil {
+		t.Fatal("share without cache must be rejected")
+	}
+}

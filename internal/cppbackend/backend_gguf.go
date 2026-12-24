@@ -42,6 +42,8 @@ type GGUFHeaderInfo struct {
 	KeyLength             int  `json:"keyLength,omitempty"`             // *.attention.key_length
 	ValueLength           int  `json:"valueLength,omitempty"`           // *.attention.value_length
 	NextNPredictLayers    int  `json:"nextnPredictLayers,omitempty"`    // *.nextn_predict_layers (MTP)
+	ExpertCount           int  `json:"expertCount,omitempty"`           // *.expert_count (MoE)
+	ExpertUsedCount       int  `json:"expertUsedCount,omitempty"`       // *.expert_used_count
 	FullAttentionInterval int  `json:"fullAttentionInterval,omitempty"` // *.full_attention_interval
 	HasRecurrentLayersKey bool `json:"hasRecurrentLayersKey,omitempty"` // в файле есть явный список рекуррентных слоёв
 	// ExplicitKVLayers — число attention-слоёв из явного массива
@@ -149,6 +151,9 @@ var ggufFieldSuffixes = []string{
 	// R1095: периодический SWA-паттерн (Muse-Glimmer) скаляром. Массив
 	// разбирается отдельной ветвью в case 9 (как и раньше).
 	".attention.sliding_window_pattern",
+	// R1115 A+: MoE capability facts; dense models have no expert_count.
+	".expert_count",
+	".expert_used_count",
 }
 
 // isLoopSchemaKeyR712 — ключ канонической loop-схемы (*.loop.start /
@@ -619,6 +624,10 @@ func ggufSetField(info *GGUFHeaderInfo, fieldIndex, value int) {
 		info.IndexerKeyLength = value
 	case 19:
 		info.SWAPeriod = value
+	case 20:
+		info.ExpertCount = value
+	case 21:
+		info.ExpertUsedCount = value
 	}
 }
 

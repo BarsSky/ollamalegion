@@ -314,6 +314,11 @@ type ModelConfig struct {
 	// «влезало» 17 673 токена при реальном потолке ~175 000.
 	KVLayers  int // число слоёв, хранящих KV (рекуррентные/MTP не хранят)
 	KVHeadDim int // head_dim KV = attention.key_length
+
+	// R1115 A+: MoE cache (bytes/VRAM) and share of cache misses computed on CPU.
+	// 0 = disabled; feature gate and validation are in cppbackend/operator_load.go.
+	MoECacheSize     uint64
+	MoECacheCPUShare float32
 }
 
 // DefaultModelConfig возвращает конфигурацию по умолчанию
@@ -844,6 +849,8 @@ func applyAdvancedModelConfig(cCfg *C.ModelConfig, cfg ModelConfig) {
 	cCfg.yarn_beta_fast = C.float(cfg.YarnBetaFast)
 	cCfg.yarn_beta_slow = C.float(cfg.YarnBetaSlow)
 	cCfg.yarn_orig_ctx = C.int(cfg.YarnOrigCtx)
+	cCfg.moe_cache_size = C.uint64_t(cfg.MoECacheSize)
+	cCfg.moe_cache_cpu_share = C.float(cfg.MoECacheCPUShare)
 }
 
 // LoadModel загружает GGUF модель

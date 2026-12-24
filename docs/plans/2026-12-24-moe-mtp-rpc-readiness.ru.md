@@ -577,4 +577,5 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   удалил тестовый профиль. Введено разделение `operatorLoad` (requested) и
   `operatorLoadApplied` (actual), shadow/disabled дают пустой applied.
   MTP helper и полная live-приёмка Nemotron/Qwen4 остаются; ручной второй
-  стенд — вне сессии.
+  стенд — вне сессии. Patch-выпуск `r1115.1` (из `5c3746e3`) раскатан и
+  проверен live: worker r1115.1, memory budget, `operator_load_applied` в API.

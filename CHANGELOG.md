@@ -17,6 +17,13 @@
   `ReasoningNameFragments`). `ReasoningArchPrefixes` остался только
   совместимым view для логов/старых тестов; поведение матчинга не изменено.
   Профиль по-прежнему переопределяет reasoning через `enableReasoning`.
+- **Единый парсер: streaming plain `/api/chat`.** Все stream-запросы
+  `/api/chat` теперь идут через общий writer/parser (`writeChatStreamResponseWithTools`)
+  с флагом `plainMode`: он сохраняет native-политику reasoning-эха и полный
+  `content` в done-кадре, но разбор каналов идёт через тот же
+  `common_chat_session`/fallback, что и tools/JSON. Tools/JSON-политика
+  (`R470`, R1060 delta-only) не меняется. Старый `writeChatStreamResponse`
+  пока оставлен как совместимый код и больше не вызывается из `/api/chat`.
 - **Единый парсер: non-stream chat.** `/api/chat` и
   `/v1/chat/completions` в non-stream теперь получают content/reasoning/
   tool_calls из `common_chat_session` через общий

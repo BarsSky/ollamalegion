@@ -428,20 +428,21 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		// зная весь ответ целиком, поэтому для format:json поток отдаётся двумя
 		// чанками (content + done) — это валидный Ollama NDJSON, клиенты
 		// (OpenWebUI, ollama-python, Cline) его принимают.
-		if toolsEnabled || promptOpts.JSONMode {
-			// R406: альтернативный промпт БЕЗ размышлений — аварийный выход,
-			// когда модель потратила весь клиентский бюджет на thinking и не
-			// сказала ни слова. Строим из тех же сообщений (tools уже внедрены)
-			// через native chat template c enable_thinking=false: LEGACY-путь
-			// оставил бы thinking включённым по умолчанию шаблона.
-			promptNoThink := ""
-			if toolsEnabled {
-				promptNoThink = buildChatPromptNoThinkingR406(msgs, actualModel)
-			}
-			writeChatStreamResponseWithTools(w, r, actualModel, prompt, params, promptOpts.JSONMode, promptOpts.ReasoningOverride, req.Tools, promptNoThink, clientSetOutputLimitChat(req.MaxTokens, req.Options.NumPredict), msgs, reasoningOnR783)
-			return
+		// R1126: all /api/chat streams use the same response writer/parser. The
+		// plain mode preserves the native client's reasoning-echo policy; tools
+		// and JSON mode keep the stricter tools policy.
+		streamTools := []openAITool(nil)
+		if toolsEnabled {
+			streamTools = req.Tools
 		}
-		writeChatStreamResponse(w, r, actualModel, prompt, params, promptOpts.ReasoningOverride, noThinkingPromptForRetryR783(actualModel, msgs, promptOpts))
+		promptNoThink := ""
+		if toolsEnabled {
+			promptNoThink = buildChatPromptNoThinkingR406(msgs, actualModel)
+		} else if !promptOpts.JSONMode {
+			promptNoThink = noThinkingPromptForRetryR783(actualModel, msgs, promptOpts)
+		}
+		plainMode := len(streamTools) == 0 && !promptOpts.JSONMode
+		writeChatStreamResponseWithTools(w, r, actualModel, prompt, params, promptOpts.JSONMode, promptOpts.ReasoningOverride, streamTools, promptNoThink, clientSetOutputLimitChat(req.MaxTokens, req.Options.NumPredict), msgs, reasoningOnR783, plainMode)
 		return
 	}
 

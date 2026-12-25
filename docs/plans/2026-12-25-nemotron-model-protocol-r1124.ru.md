@@ -119,12 +119,14 @@ tools-thinking и т.п.) — общеворкерные операции/умо
 
 Осталось (обязательные остатки, не только прогоны):
 
-1. Единый парсер ответа: non-stream `/api/chat` и `/v1/chat/completions` уже
-   читают content/reasoning/tool_calls из `common_chat_session` (R1126).
-   Осталось перевести streaming plain `/api/chat`, streaming
-   `/v1/chat/completions` и completion-поверхности; пока они используют
-   legacy state/writers. Нужно свести каналы к одному контракту с fallback
-   только при отсутствии PEG-парсера и добавить conformance по поверхностям.
+1. Единый парсер ответа: non-stream `/api/chat` и `/v1/chat/completions`, а
+   также streaming plain `/api/chat` уже идут через структурный
+   `common_chat_session` (R1126). Осталось перевести streaming
+   `/v1/chat/completions` и completion-поверхности; они пока используют
+   legacy state/writers. Старый `writeChatStreamResponse` больше не вызывается
+   из `/api/chat` и подлежит удалению после проверки на живых моделях. Нужно
+   свести каналы к одному контракту с fallback только при отсутствии
+   PEG-парсера и добавить conformance по поверхностям.
 2. Профиль вместо глобальных env-переключателей: 36 reasoning-фрагментов уже
    перенесены в `internal/modelfamily/reasoning_names.go` (R1126). Осталось
    перенести прочие статические подсказки (protocol-marker fallback-списки и

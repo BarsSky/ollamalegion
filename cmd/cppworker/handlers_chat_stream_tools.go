@@ -31,7 +31,7 @@ import (
 // читаемости (docs/plans/2026-11-19-readability-refactor.md), не эта правка.
 //
 //nolint:funlen // R867: функция уже в долге R526/R527 (245 операторов при лимите 100).
-func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, jsonMode bool, thinkOverride *bool, tools []openAITool, promptNoThink string, clientCapped bool, msgs []chatMessage, enableThinking bool) {
+func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, modelName, prompt string, params bridge.GenerationParams, jsonMode bool, thinkOverride *bool, tools []openAITool, promptNoThink string, clientCapped bool, msgs []chatMessage, enableThinking bool, plainMode bool) {
 	// R83 (2026-09-26): тот же safeStreamWriter, что и в writeChatStreamResponse —
 	// здесь тоже пишут две горутины (heartbeat + финальные чанки), и на длинной
 	// генерации без мьютекса фреймы могли перемешаться.
@@ -98,6 +98,12 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// модель на следующем ходу видит свои размышления как свой прошлый ответ
 	// (разбор — reasoning_echo.go). Разбор вывода и промпт не меняются.
 	reasoningEcho := toolsThinkingEchoR470(thinkOverride)
+	if plainMode {
+		// R1126: plain /api/chat clients keep the native policy (reasoning is
+		// delivered unless explicitly disabled), while tools/JSON mode keeps
+		// the R470 default of not echoing thinking back into agent history.
+		reasoningEcho = ReasoningWantedByClient(thinkOverride)
+	}
 	thinkingStreamed := false
 	// anyStreamed — клиенту ушёл ХОТЬ ОДИН байт (thinking или content).
 	// Нужен, чтобы не запускать R188-повтор после уже отданных размышлений:
@@ -115,7 +121,7 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// Snapshot for chat streaming (debug endpoint).
 	var streamErr error
 	defer func() {
-		recordLastPromptFromErrorWithContext(modelName, "/api/chat", prompt, &params, true, streamErr, r)
+		recordLastPromptFromErrorWithContext(modelName, "/api/chat", prompt, &params, len(tools) > 0 || jsonMode, streamErr, r)
 	}()
 
 	// R83/v56 (2026-10-01): потоковая отдача content.
@@ -125,7 +131,7 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// одного токена до конца генерации и отваливался по своему таймауту.
 	// Теперь prose уходит по мере генерации, а маркер tool call удерживается
 	// окном toolsStreamHoldback (см. tools_stream_content.go).
-	streamContent := toolsStreamContentEnabled()
+	streamContent := plainMode || toolsStreamContentEnabled()
 	// R190 (2026-10-20): удержание из-за блока размышлений снимается, когда блок ЗАКРЫТ.
 	// Раньше 	oolsHold после reasoning-маркера больше не снимался, и видимый ответ
 	// (content_len=378 в живом логе) уходил клиенту одним кадром в конце хода.
@@ -193,8 +199,10 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// текстовым путём, причина остаётся в сводке.
 	if chatParseEnabledR867() {
 		run.parseMsgs = msgs
-		if encoded, encErr := json.Marshal(tools); encErr == nil {
-			run.parseToolsJSON = string(encoded)
+		if len(tools) > 0 {
+			if encoded, encErr := json.Marshal(tools); encErr == nil {
+				run.parseToolsJSON = string(encoded)
+			}
 		}
 		run.requestParseR867(prompt, enableThinking)
 	}
@@ -1364,6 +1372,13 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 			msg["content"] = finalContentForStructuredR867(content, true, streamContent,
 				*run.streamedBytes, hidden, unparsedNoticeR430, len(toolCalls))
 		}
+		// R1126: plain /api/chat historically carries the complete visible text
+		// in the done frame (clients such as OpenWebUI read it from there).
+		// Keep that delivery contract while using the same parser/writer as the
+		// tools path; tools/JSON mode keeps the R1060 delta-only rule below.
+		if plainMode {
+			msg["content"] = content
+		}
 		// R394 (2026-11-04): причина остановки — с учётом исчерпанного
 		// клиентского лимита. R320 ставил "length" только при незакрытом блоке
 		// размышлений; если блок закрыт, а видимый ответ оборван на n_predict,
@@ -1377,7 +1392,7 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// оставлять в content финального done-кадра. Ollama-провайдер Cline сначала
 	// закрывает text part на done, а затем обрабатывает message.content и падает
 	// с «text part <id> not found». Отдаём хвост обычной дельтой до финала.
-	if len(toolCalls) == 0 && run.streamedBytes != nil {
+	if len(toolCalls) == 0 && run.streamedBytes != nil && !plainMode {
 		finalDoneContentAsDeltaR1060(finalChunk, *run.streamedBytes, emitContentDelta)
 	}
 

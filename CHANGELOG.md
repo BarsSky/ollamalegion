@@ -13,6 +13,12 @@
   WebUI-набор (281/281) — зелёные.
 - Следующие волны: remaining reasoning env, load/GPU defaults и native
   bootstrap.
+- **Выпуск r1130:** образы `balancer:r1130`, `webui:r1130`,
+  `cppworker:gpu-r1130` (identity `f22c4a58`) собраны; локальный `ol-stack`
+  пересоздан. Живая проверка: PUT всех пяти настроек → `applied=...`,
+  GET и restart worker'а сохраняют значения; затем настройки возвращены в
+  дефолты (`chatParseEnabled=true`, `toolsThinking=auto`,
+  `toolsStreamContent=true`, `historyCompact=auto`, `toolLoopLimit=3`).
 
 ## [Unreleased — R1129: env→API/WebUI, волна 1: chatParseEnabled, 2026-12-25]
 

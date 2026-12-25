@@ -1,3 +1,20 @@
+## [Unreleased — R1125: структурированное состояние RPC (busy/lost) в worker-логе, 2026-12-25]
+
+- **RPC-состояние из лога, без текста запросов.** `rpc-server-log.json` теперь
+  содержит `summary.state` — `busy`, `idle`, `unavailable`, `down`,
+  `restarting`, `disabled` или `unknown` — и счётчики
+  `accepted`/`closed`/`openConnections`, `logTruncated`, `lastAcceptedAt`,
+  `lastClosedAt`, последние строки ошибок RPC-сервера. `busy` означает:
+  процесс жив и держит открытое соединение; `listening=false` в этом случае —
+  нормальный признак односессионного RPC-сервера, а не потеря сети.
+- **Тесты:** `TestRPCLogSummaryR1125_BusyIsNotDown`,
+  `TestRPCLogSummaryR1125_IdleAfterClose`, `TestRPCLogSummaryR1125_DownAndRestarting`,
+  `TestRPCLogSummaryR1125_DisabledAndUnavailable`,
+  `TestRPCLogSummaryR1125_ErrorsHaveNoPromptText`; `cmd/cppworker` — зелёный.
+- **Документация:** worker bundle README и API docs описывают
+  `summary.state`; RPC layout-автоматика не менялась — сначала смотрим
+  worker/RPC-логи, затем принимаем решение о reconnect/fallback.
+
 ## [Unreleased — R1124: модельные настройки вне env, полный RPC-лог, фильтр SPECIAL-заглушек, 2026-12-25]
 
 - **R840 удалён:** глобальный подменный chat-шаблон и

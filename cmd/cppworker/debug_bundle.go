@@ -362,7 +362,9 @@ const bundleReadmeR476 = `Диагностический архив cppworker (R
   unparsed-ring.json — срывы разбора вызовов инструментов (последние)
   env.json        — только флаги диагностики/логов/окна (белый список)
   rpc-server-log.json — RPC-лог до 2000 строк, logLines/logDropped,
-                         lastExit/restart/listening (а не только хвост 100 строк).
+                         lastExit/restart/listening, summary.state
+                         (busy/idle/unavailable/down/restarting/disabled/unknown)
+                         и счётчики accepted/closed/openConnections.
                          listening=false у односессионного rpc-server может означать
                          «занят текущей моделью», а не потерю узла; смотрите
                          device_layers/rpcServersActive на мастере и этот журнал.

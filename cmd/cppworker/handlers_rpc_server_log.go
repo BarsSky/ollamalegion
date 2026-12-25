@@ -66,6 +66,7 @@ func rpcServerLogSnapshot(lines int) map[string]interface{} {
 		// 200 с нулями — чтобы «лога нет» не выглядело как «лог пуст».
 		return map[string]interface{}{
 			"enabled": false,
+			"state":   "disabled",
 			"lines":   []interface{}{},
 			"note":    i18n.T("cppworker.handlers_rpc_server_log_r172.not_configured"),
 		}
@@ -83,8 +84,11 @@ func rpcServerLogSnapshot(lines int) map[string]interface{} {
 		tail = []cppbackend.RPCServerLogLine{}
 	}
 	captured, dropped := rpcServerChild.LogStats()
+	summary := summarizeRPCLogR1125(tail, st, dropped)
 
 	return map[string]interface{}{
+		"state":    summary.State,
+		"summary":  summary,
 		"enabled":  st.Enabled,
 		"external": st.External,
 		"running":  st.Running,

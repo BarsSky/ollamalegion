@@ -203,6 +203,9 @@ type Config struct {
 	DefaultNPredictReasoning         *int  `json:"defaultNPredictReasoning,omitempty"`         // default 8192
 	ReasoningMinNPredict             *int  `json:"reasoningMinNPredict,omitempty"`             // default 1024; 0 disables the raise
 	ReasoningFallbackWithoutThinking *bool `json:"reasoningFallbackWithoutThinking,omitempty"` // default true
+	// R1132: потолок вывода и форсированный token-budget размышлений.
+	MaxNPredict          *int `json:"maxNPredict,omitempty"`          // default 16384; env fallback
+	ReasoningTokenBudget *int `json:"reasoningTokenBudget,omitempty"` // nil/-1 = env fallback; 0 = close immediately; N = budget
 
 	// HuggingFace
 	HuggingFaceToken string `json:"huggingFaceToken,omitempty"`
@@ -617,6 +620,19 @@ func LoadConfigFromEnv() Config {
 			enabled = false
 		}
 		cfg.ReasoningFallbackWithoutThinking = &enabled
+	}
+	if v := strings.TrimSpace(os.Getenv("CPPWORKER_MAX_N_PREDICT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.MaxNPredict = &n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_TOKEN_BUDGET")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			if n < 0 {
+				n = -1
+			}
+			cfg.ReasoningTokenBudget = &n
+		}
 	}
 
 	// Round 15.1: opt-in flag для batched parallel inference.

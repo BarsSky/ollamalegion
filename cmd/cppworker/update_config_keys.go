@@ -67,6 +67,8 @@ var updateConfigKnownKeysR374 = map[string]bool{
 	"defaultNPredictReasoning":         true,
 	"reasoningMinNPredict":             true,
 	"reasoningFallbackWithoutThinking": true,
+	"maxNPredict":                      true,
+	"reasoningTokenBudget":             true,
 	// R374 (2026-11-01): собственный узел раскладки этой машины. Балансер шлёт
 	// эти два ключа при смене роли донора — обработчик их применяет, но карта
 	// про них не знала и печатала «unknown field» ровно о применённом.

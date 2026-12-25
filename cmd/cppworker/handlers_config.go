@@ -650,6 +650,14 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		currentConfig.ReasoningFallbackWithoutThinking = &enabled
 		applied = append(applied, "reasoningFallbackWithoutThinking")
 	}
+	if n, ok := getInt("maxNPredict", 1, 1000000); ok {
+		currentConfig.MaxNPredict = &n
+		applied = append(applied, "maxNPredict")
+	}
+	if n, ok := getInt("reasoningTokenBudget", -1, 100000); ok {
+		currentConfig.ReasoningTokenBudget = &n
+		applied = append(applied, "reasoningTokenBudget")
+	}
 
 	// === Логируем нераспознанные ключи (помогает WebUI отлаживать) ===
 	//
@@ -707,6 +715,12 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if appliedListContains(applied, "reasoningFallbackWithoutThinking") && currentConfig.ReasoningFallbackWithoutThinking != nil {
 		recordRuntimeOverride("reasoningFallbackWithoutThinking", *currentConfig.ReasoningFallbackWithoutThinking)
+	}
+	if appliedListContains(applied, "maxNPredict") && currentConfig.MaxNPredict != nil {
+		recordRuntimeOverride("maxNPredict", *currentConfig.MaxNPredict)
+	}
+	if appliedListContains(applied, "reasoningTokenBudget") && currentConfig.ReasoningTokenBudget != nil {
+		recordRuntimeOverride("reasoningTokenBudget", *currentConfig.ReasoningTokenBudget)
 	}
 
 	// Шаг 0 (R119 2026-10-15): настройки, которые обязаны действовать НА ХОДУ.

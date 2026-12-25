@@ -2022,6 +2022,10 @@ window.I18N_EN = {
   "gguf.reasoning_min_n_predict_desc": "Raise the client budget to this minimum when reasoning is enabled; 0 disables the raise.",
   "gguf.reasoning_fallback_without_thinking": "Retry without thinking",
   "gguf.reasoning_fallback_without_thinking_desc": "If reasoning consumed the whole output budget, retry once with thinking disabled.",
+  "gguf.max_n_predict": "Output ceiling (max n_predict)",
+  "gguf.max_n_predict_desc": "Upper bound for any resolved output budget.",
+  "gguf.reasoning_token_budget": "Forced reasoning token budget",
+  "gguf.reasoning_token_budget_desc": "Force-close the thinking block after N tokens; 0 closes immediately; -1 uses env/default.",
   // R126/R132 (2026-10-16): model-card parameter editor labels. The i18n keys
   // lint requires them in both languages, otherwise the raw key is rendered.
   "gguf.parallel": "Parallel slots",

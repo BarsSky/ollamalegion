@@ -1,3 +1,20 @@
+## [Unreleased — R1132: env→API/WebUI, output ceiling и forced reasoning budget, 2026-12-25]
+
+- В Config/API/WebUI добавлены:
+  - `maxNPredict` — потолок вывода (по умолчанию 16384, env fallback
+    `CPPWORKER_MAX_N_PREDICT`);
+  - `reasoningTokenBudget` — форсированный бюджет размышлений (0 = закрыть
+    сразу, N = бюджет, `-1` = брать env/default; env fallback
+    `CPPWORKER_REASONING_TOKEN_BUDGET`).
+- `maxNPredictCeilingR463` и `reasoningBudgetEnvR784` читают Config/API первыми;
+  `outputBudget.ceiling` получает источник `config`/`env`/`default`.
+- Значения сохраняются в runtime-overrides и имеют приоритет над env; API/WebUI
+  работают через существующий `config/update`.
+- Тесты: расширены `TestR1129_*` (precedence, runtime override, API round-trip);
+  полный worker/cppbackend и WebUI-набор — зелёные.
+- Остаются `CPPWORKER_REASONING_BUDGET_MESSAGE`, прочие behavior-env и native
+  bootstrap.
+
 ## [Unreleased — R1131: env→API/WebUI, reasoning defaults, 2026-12-25]
 
 - В Config/API/WebUI добавлены reasoning-настройки:

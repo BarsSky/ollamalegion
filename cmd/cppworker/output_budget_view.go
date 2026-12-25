@@ -51,6 +51,14 @@ func outputBudgetViewR465() map[string]interface{} {
 			ceilingSource = "env"
 		}
 	}
+	if currentConfig != nil && currentConfig.MaxNPredict != nil && *currentConfig.MaxNPredict > 0 {
+		v := *currentConfig.MaxNPredict
+		if envVal, ok := parsePositiveIntR465(ceilingEnv); ok && envVal == v {
+			ceilingSource = "env"
+		} else {
+			ceilingSource = "config"
+		}
+	}
 	return map[string]interface{}{
 		// reasoningDefault — бюджет, который получает reasoning-модель, когда
 		// клиент не прислал num_predict и не прислал max_output_tokens.

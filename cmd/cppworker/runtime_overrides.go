@@ -209,6 +209,27 @@ func applyRuntimeOverrides(cfg *cppbackend.Config) []string {
 			logger.Get().Warnw("runtime override reasoningFallbackWithoutThinking: invalid value", "value", string(raw))
 		}
 	}
+	if raw, ok := overrides["maxNPredict"]; ok {
+		var n int
+		if err := json.Unmarshal(raw, &n); err == nil && n > 0 {
+			cfg.MaxNPredict = &n
+			applied = append(applied, "maxNPredict")
+		} else {
+			logger.Get().Warnw("runtime override maxNPredict: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["reasoningTokenBudget"]; ok {
+		var n int
+		if err := json.Unmarshal(raw, &n); err == nil {
+			if n < 0 {
+				n = -1
+			}
+			cfg.ReasoningTokenBudget = &n
+			applied = append(applied, "reasoningTokenBudget")
+		} else {
+			logger.Get().Warnw("runtime override reasoningTokenBudget: invalid value", "value", string(raw))
+		}
+	}
 
 	if raw, ok := overrides["idleUnloadMinutes"]; ok {
 		var minutes int

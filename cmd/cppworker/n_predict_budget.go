@@ -17,7 +17,7 @@
 //     берётся как max(дефолт модели, min(граница, потолок)). То есть граница
 //     теперь может и ПОДНЯТЬ дефолт: клиент сам сказал, сколько готов принять, и
 //     это не догадка балансера. Потолок (CPPWORKER_MAX_N_PREDICT, по умолчанию
-//     16384) — предохранитель от «разрешить 27k токенов на 27B при CPU-оффлоаде».
+//  16384. — предохранитель от «разрешить 27k токенов на 27B при CPU-оффлоаде».
 //  2. R464: признак «клиент ограничил длину» — это ЯВНО заданный num_predict/
 //     max_tokens, а не наш вычисленный бюджет. От него зависит бюджет повторов
 //     (R188) и текст лога; раньше подставленный нами же дефолт выдавался за
@@ -41,6 +41,9 @@ const defaultMaxNPredictR463 = 16384
 
 // maxNPredictCeilingR463 — потолок из env (0/мусор = дефолт).
 func maxNPredictCeilingR463() int {
+	if currentConfig != nil && currentConfig.MaxNPredict != nil && *currentConfig.MaxNPredict > 0 {
+		return *currentConfig.MaxNPredict
+	}
 	raw := strings.TrimSpace(os.Getenv("CPPWORKER_MAX_N_PREDICT"))
 	if raw == "" {
 		return defaultMaxNPredictR463

@@ -223,6 +223,8 @@ const M = sandbox.window.GgufModule;
         assert.ok(/id="ggufOptDefaultNPredictReasoning"/.test(html), 'нет defaultNPredictReasoning: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptReasoningMinNPredict"/.test(html), 'нет reasoningMinNPredict: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptReasoningFallbackWithoutThinking"/.test(html), 'нет reasoningFallbackWithoutThinking: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptMaxNPredict"/.test(html), 'нет maxNPredict: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptReasoningTokenBudget"/.test(html), 'нет reasoningTokenBudget: ' + html.slice(0, 300));
     });
 
     // Оператор включает размышления и сохраняет.
@@ -243,6 +245,8 @@ const M = sandbox.window.GgufModule;
     getEl('ggufOptDefaultNPredictReasoning').value = '12000';
     getEl('ggufOptReasoningMinNPredict').value = '2048';
     getEl('ggufOptReasoningFallbackWithoutThinking').checked = false;
+    getEl('ggufOptMaxNPredict').value = '32768';
+    getEl('ggufOptReasoningTokenBudget').value = '512';
     getEl('ggufBackendOptionsSave').dispatch('click');
     await new Promise(function (r) { setTimeout(r, 0); });
 
@@ -265,6 +269,8 @@ const M = sandbox.window.GgufModule;
         assert.strictEqual(body.defaultNPredictReasoning, 12000, 'defaultNPredictReasoning не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(body.reasoningMinNPredict, 2048, 'reasoningMinNPredict не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(body.reasoningFallbackWithoutThinking, false, 'reasoningFallbackWithoutThinking не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.maxNPredict, 32768, 'maxNPredict не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.reasoningTokenBudget, 512, 'reasoningTokenBudget не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(calls.confirm.length, 1,
             'перед PUT со сменой load-affecting полей не было подтверждения');
     });

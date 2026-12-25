@@ -142,9 +142,10 @@ tools-thinking и т.п.) — общеворкерные операции/умо
    (R1126). R1129/R1130/R1131 перевели в `Config`/API/WebUI:
    `chatParseEnabled`, `toolsThinking`, `toolsStreamContent`, `historyCompact`,
    `toolLoopLimit`, `defaultNPredictReasoning`, `reasoningMinNPredict`,
-   `reasoningFallbackWithoutThinking` (runtime-override главнее env). Осталось:
-   `reasoningTokenBudget`/budget message, `maxNPredict`, load/GPU defaults и
-   protocol-marker fallback-списки; env оставить bootstrap/секретами.
+   `reasoningFallbackWithoutThinking`, `maxNPredict`, `reasoningTokenBudget`
+   (runtime-override главнее env). Осталось: budget message, прочие
+   behavior-env, load/GPU defaults и protocol-marker fallback-списки; env
+   оставить bootstrap/секретами.
 3. Политика текста: убрать/ограничить старый opt-in
    `LB_ALLOW_SENSITIVE_LOG_TEXT` и дампы prompt/request из диагностического
    контура (сейчас r1125 их по-прежнему умеет включать; в архив без флага не

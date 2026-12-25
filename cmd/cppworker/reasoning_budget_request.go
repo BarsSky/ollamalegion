@@ -28,6 +28,13 @@ import (
 // Пусто → -1 (выключено: поведение до R784). Мусор → -1 с тем же смыслом:
 // непонятное значение не должно включать вмешательство в генерацию.
 func reasoningBudgetEnvR784() int {
+	// R1132: значение из API/WebUI имеет приоритет (0 = закрыть сразу, N = бюджет);
+	// nil/-1 означают «взять env/дефолт».
+	if currentConfig != nil && currentConfig.ReasoningTokenBudget != nil {
+		if n := *currentConfig.ReasoningTokenBudget; n >= 0 {
+			return n
+		}
+	}
 	// R900: два имени одной настройки разошлись. Compose годами передаёт
 	// CPPWORKER_REASONING_BUDGET, а R784 читал только ..._TOKEN_BUDGET. Поэтому
 	// оператор выставлял бюджет в .env, а принудительное закрытие думающего

@@ -50,6 +50,8 @@ func TestR1129_BehaviorSettingsPrecedence(t *testing.T) {
 	defaultPredict := 12000
 	minPredict := 2048
 	fallback := false
+	maxPredict := 32768
+	tokenBudget := 512
 	currentConfig = &cppbackend.Config{
 		ToolsThinking:                    &modeOn,
 		ToolsStreamContent:               &off,
@@ -58,6 +60,8 @@ func TestR1129_BehaviorSettingsPrecedence(t *testing.T) {
 		DefaultNPredictReasoning:         &defaultPredict,
 		ReasoningMinNPredict:             &minPredict,
 		ReasoningFallbackWithoutThinking: &fallback,
+		MaxNPredict:                      &maxPredict,
+		ReasoningTokenBudget:             &tokenBudget,
 	}
 	t.Setenv("CPPWORKER_TOOLS_THINKING", "off")
 	t.Setenv("CPPWORKER_TOOLS_STREAM_CONTENT", "true")
@@ -66,6 +70,8 @@ func TestR1129_BehaviorSettingsPrecedence(t *testing.T) {
 	t.Setenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING", "16384")
 	t.Setenv("CPPWORKER_REASONING_MIN_N_PREDICT", "4096")
 	t.Setenv("CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING", "1")
+	t.Setenv("CPPWORKER_MAX_N_PREDICT", "16384")
+	t.Setenv("CPPWORKER_REASONING_TOKEN_BUDGET", "64")
 	if !toolsThinkingEchoR470(nil) {
 		t.Fatal("toolsThinking=on must win over env")
 	}
@@ -90,13 +96,19 @@ func TestR1129_BehaviorSettingsPrecedence(t *testing.T) {
 	if reasoningFallbackWithoutThinkingR783() {
 		t.Fatal("reasoningFallbackWithoutThinking=false must win over env")
 	}
+	if got := maxNPredictCeilingR463(); got != 32768 {
+		t.Fatalf("maxNPredict override = %d, want 32768", got)
+	}
+	if got := reasoningBudgetEnvR784(); got != 512 {
+		t.Fatalf("reasoningTokenBudget override = %d, want 512", got)
+	}
 }
 
 func TestR1129_ChatParseEnabledRuntimeOverride(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CPPWORKER_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "cppworker-runtime-overrides.json")
-	if err := os.WriteFile(path, []byte(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":9,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":9,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false,"maxNPredict":24576,"reasoningTokenBudget":256}`), 0o600); err != nil {
 		t.Fatalf("write overrides: %v", err)
 	}
 	cfg := cppbackend.DefaultConfig()
@@ -125,7 +137,13 @@ func TestR1129_ChatParseEnabledRuntimeOverride(t *testing.T) {
 	if cfg.ReasoningFallbackWithoutThinking == nil || *cfg.ReasoningFallbackWithoutThinking {
 		t.Fatalf("runtime override reasoningFallbackWithoutThinking = %v, want false", cfg.ReasoningFallbackWithoutThinking)
 	}
-	for _, key := range []string{"chatParseEnabled", "toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking"} {
+	if cfg.MaxNPredict == nil || *cfg.MaxNPredict != 24576 {
+		t.Fatalf("runtime override maxNPredict = %v, want 24576", cfg.MaxNPredict)
+	}
+	if cfg.ReasoningTokenBudget == nil || *cfg.ReasoningTokenBudget != 256 {
+		t.Fatalf("runtime override reasoningTokenBudget = %v, want 256", cfg.ReasoningTokenBudget)
+	}
+	for _, key := range []string{"chatParseEnabled", "toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking", "maxNPredict", "reasoningTokenBudget"} {
 		if !appliedListContains(applied, key) {
 			t.Fatalf("applied list = %v, want %s", applied, key)
 		}
@@ -141,7 +159,7 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	currentConfig = &cppbackend.Config{ChatParseEnabled: &on}
 
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/cppworker/config/update",
-		strings.NewReader(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":7,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false}`))
+		strings.NewReader(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":7,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false,"maxNPredict":32768,"reasoningTokenBudget":512}`))
 	rec := httptest.NewRecorder()
 	handleCppWorkerUpdateConfig(rec, req)
 	if rec.Code != http.StatusOK {
@@ -181,6 +199,12 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	if currentConfig.ReasoningFallbackWithoutThinking == nil || *currentConfig.ReasoningFallbackWithoutThinking {
 		t.Fatalf("API reasoningFallbackWithoutThinking = %v, want false", currentConfig.ReasoningFallbackWithoutThinking)
 	}
+	if currentConfig.MaxNPredict == nil || *currentConfig.MaxNPredict != 32768 {
+		t.Fatalf("API maxNPredict = %v, want 32768", currentConfig.MaxNPredict)
+	}
+	if currentConfig.ReasoningTokenBudget == nil || *currentConfig.ReasoningTokenBudget != 512 {
+		t.Fatalf("API reasoningTokenBudget = %v, want 512", currentConfig.ReasoningTokenBudget)
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "cppworker-runtime-overrides.json"))
 	if err != nil {
 		t.Fatalf("read runtime overrides: %v", err)
@@ -196,7 +220,7 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	if savedChatParse {
 		t.Fatalf("chatParseEnabled persisted as true: %s", raw)
 	}
-	for _, key := range []string{"toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking"} {
+	for _, key := range []string{"toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking", "maxNPredict", "reasoningTokenBudget"} {
 		if _, ok := overrides[key]; !ok {
 			t.Fatalf("runtime override %s not persisted: %s", key, raw)
 		}

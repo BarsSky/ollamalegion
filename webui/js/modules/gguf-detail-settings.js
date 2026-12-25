@@ -881,6 +881,8 @@
         const defaultNPredictReasoning = v('defaultNPredictReasoning', 8192);
         const reasoningMinNPredict = v('reasoningMinNPredict', 1024);
         const reasoningFallbackWithoutThinking = chk('reasoningFallbackWithoutThinking', true);
+        const maxNPredict = v('maxNPredict', 16384);
+        const reasoningTokenBudget = v('reasoningTokenBudget', -1);
         // Diagnostics
         const nodeName = (cfg.nodeName != null) ? cfg.nodeName : (backend ? backend.id : '');
         const balancerUrl = (cfg.balancerUrl != null) ? cfg.balancerUrl : '';
@@ -1184,6 +1186,18 @@
                     '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_fallback_without_thinking_desc', 'If reasoning consumed the whole output budget, retry once with thinking disabled.')) + '</small>' +
                 '</div>' +
             '</div>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.max_n_predict', 'Output ceiling (max n_predict)')) + '</label>' +
+                    '<input type="number" id="ggufOptMaxNPredict" class="form-control" value="' + maxNPredict + '" min="1" max="1000000">' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.max_n_predict_desc', 'Upper bound for any resolved output budget.')) + '</small>' +
+                '</div>' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.reasoning_token_budget', 'Forced reasoning token budget')) + '</label>' +
+                    '<input type="number" id="ggufOptReasoningTokenBudget" class="form-control" value="' + reasoningTokenBudget + '" min="-1" max="100000">' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_token_budget_desc', 'Force-close the thinking block after N tokens; 0 closes immediately; -1 uses env/default.')) + '</small>' +
+                '</div>' +
+            '</div>' +
             // ====== Diagnostics ======
             '<div class="form-group" style="color:var(--text-muted);font-size:var(--font-size-xs);margin-top:8px;">' +
                 (nodeName ? ('<div><b>node:</b> ' + Utils.escapeHtml(nodeName) + '</div>') : '') +
@@ -1379,6 +1393,14 @@
         const reasoningFallbackEl = document.getElementById('ggufOptReasoningFallbackWithoutThinking');
         if (reasoningFallbackEl) {
             payload.reasoningFallbackWithoutThinking = !!reasoningFallbackEl.checked;
+        }
+        const maxNPredictEl = document.getElementById('ggufOptMaxNPredict');
+        if (maxNPredictEl) {
+            payload.maxNPredict = parseIntOr(maxNPredictEl.value, 16384);
+        }
+        const reasoningTokenEl = document.getElementById('ggufOptReasoningTokenBudget');
+        if (reasoningTokenEl) {
+            payload.reasoningTokenBudget = parseIntOr(reasoningTokenEl.value, -1);
         }
         // R931: предупреждение до PUT, если меняются load-affecting поля и на
         // узле есть загруженные модели. Снимок конфига сохранён при загрузке формы.

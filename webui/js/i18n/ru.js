@@ -1954,6 +1954,10 @@ window.I18N_RU = {
   "gguf.reasoning_min_n_predict_desc": "Поднимать клиентский бюджет до минимума при включённых размышлениях; 0 отключает поднятие.",
   "gguf.reasoning_fallback_without_thinking": "Повтор без размышлений",
   "gguf.reasoning_fallback_without_thinking_desc": "Если размышления израсходовали весь бюджет, один раз повторить без thinking.",
+  "gguf.max_n_predict": "Потолок вывода (max n_predict)",
+  "gguf.max_n_predict_desc": "Верхняя граница любого итогового бюджета вывода.",
+  "gguf.reasoning_token_budget": "Принудительный бюджет размышлений",
+  "gguf.reasoning_token_budget_desc": "Принудительно закрыть thinking-блок после N токенов; 0 — закрыть сразу; -1 — взять env/дефолт.",
   // R126/R132 (2026-10-16): ключи редактора параметров в карточке модели.
   // Линт i18n_keys_lint_test.go требует их наличия в обоих языках, иначе в
   // интерфейсе видно сам ключ («gguf.parallel») вместо подписи.

@@ -309,7 +309,7 @@ WebUI page or admin scripts, not by public clients.
 | `/api/models/reload` | `POST` | Unload + load with new parameters | ✅ API_TOKEN |
 | `/api/models/delete` | `POST` | Delete a GGUF file from disk | ❌ |
 | `/api/delete` | `POST` | Ollama-compatible alias for `delete` | ❌ |
-| `/api/v1/cppworker/config` | `GET` | Current config (env+defaults merged) | ❌ |
+| `/api/v1/cppworker/config` | `GET` | Current config (env+defaults merged); R1126 also returns `rpcServerSummary.state` (busy/idle/unavailable/down/restarting/disabled/unknown) derived from the worker RPC log for WebUI | ❌ |
 | `/api/v1/cppworker/config/update` | `POST` | Apply override parameters | ✅ API_TOKEN |
 | `/api/v1/cppworker/config/reload` | `POST` | Reload config | ✅ API_TOKEN |
 | `/api/v1/cppworker/config/runtime` | `GET` | Runtime parameters of loaded models (n_ctx, gpu_layers, etc.) | ❌ |

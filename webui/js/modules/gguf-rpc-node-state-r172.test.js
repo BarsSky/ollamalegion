@@ -137,4 +137,27 @@ check('старый ответ: нет выдуманного «поднимае
 const unknown = M.renderRpcServerState(undefined);
 check('нет данных — так и написано', unknown.indexOf('нет данных') !== -1);
 
+// --- 7. R1126: busy из worker-лога не должен выглядеть как «порт открывается»
+const busy = M.renderRpcServerState({
+    enabled: true, running: true, listening: false,
+    addr: '0.0.0.0:50052',
+    summary: { state: 'busy', openConnections: 1, accepted: 1, closed: 0 },
+});
+check('busy показан отдельно от «порт открывается»',
+    busy.indexOf('занят текущей раскладкой') !== -1 && busy.indexOf('порт открывается') === -1);
+check('busy не подписан как остановленный', busy.indexOf('остановлен') === -1);
+check('busy показывает открытые соединения', busy.indexOf('открытых соединений: 1') !== -1);
+
+const down = M.renderRpcServerState({
+    enabled: true, running: false, listening: false,
+    summary: { state: 'down', openConnections: 0 },
+});
+check('явный down подписан как остановленный', down.indexOf('остановлен') !== -1);
+
+const idle = M.renderRpcServerState({
+    enabled: true, running: true, listening: true,
+    summary: { state: 'idle', openConnections: 0 },
+});
+check('idle подписан как свободен', idle.indexOf('свободен') !== -1);
+
 console.log('\nвсего проверок: ' + checks + (process.exitCode ? ' — ЕСТЬ ПАДЕНИЯ' : ' — все прошли'));

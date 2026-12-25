@@ -11,10 +11,18 @@
   `TestSpecialTokenFilterDoesNotSplitAllowedToken`; старые
   `TestSpecialMarker*` и generic-путь `<SPECIAL_n>` остались зелёными.
   C-код проверен `gcc -fsyntax-only`, Go-пакеты — `-tags llama_stub`.
+- **WebUI RPC-состояние:** `GET /api/v1/cppworker/config` (и ответ update)
+  отдаёт `rpcServerSummary`; карточка узла теперь показывает `busy`
+  («занят текущей раскладкой»), `idle`, `unavailable`, `down`, `restarting`,
+  `disabled` или `unknown` вместо ложного «порт открывается» при
+  `listening=false`. Старые ответы без summary рендерятся как прежде.
+- **Тесты:** worker — `TestR1126_ConfigIncludesRPCStateSummary`; WebUI —
+  `gguf-rpc-node-state-r172.test.js` (busy/idle/down + обратная
+  совместимость); i18n RU/EN.
 - **Статус:** в r1125 этот код ещё не входит; нужна следующая сборка
-  cppworker. Остальные архитектурные остатки (единый парсер ответа, профиль
-  вместо глобальных env-переключателей, WebUI RPC-состояние, onboarding
-  семейств) продолжаются в плане R1124/R1126.
+  cppworker и webui. Остальные архитектурные остатки (единый парсер ответа,
+  профиль вместо глобальных env-переключателей, onboarding семейств)
+  продолжаются в плане R1124/R1126.
 
 ## [Unreleased — R1125: структурированное состояние RPC (busy/lost) в worker-логе, 2026-12-25]
 

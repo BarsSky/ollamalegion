@@ -46,7 +46,14 @@ func handleCppWorkerGetConfig(w http.ResponseWriter, r *http.Request) {
 	// «включённым» ровно в момент переключения, а после перезагрузки страницы —
 	// ничего. Здесь же видно и факт (running/listening), и причину отказа.
 	if rpcServerChild != nil {
-		resp["rpcServer"] = rpcServerChild.Status()
+		st := rpcServerChild.Status()
+		resp["rpcServer"] = st
+		// R1126: derive busy/idle/down from the worker's own RPC log so WebUI
+		// does not present a busy single-session rpc-server (listening=false)
+		// as a failed node. The summary is cheap: at most 2000 buffered lines.
+		tail := rpcServerChild.LogTail(rpcServerLogMaxRequestLines)
+		_, dropped := rpcServerChild.LogStats()
+		resp["rpcServerSummary"] = summarizeRPCLogR1125(tail, st, dropped)
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -816,7 +823,11 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	// R123: состояние узла раскладки — ФАКТ (running/listening/pid/причина отказа),
 	// а не отправленное значение: WebUI обязан показывать, поднялся ли процесс.
 	if rpcServerChild != nil {
-		resp["rpcServer"] = rpcServerChild.Status()
+		st := rpcServerChild.Status()
+		resp["rpcServer"] = st
+		tail := rpcServerChild.LogTail(rpcServerLogMaxRequestLines)
+		_, dropped := rpcServerChild.LogStats()
+		resp["rpcServerSummary"] = summarizeRPCLogR1125(tail, st, dropped)
 	}
 	if rpcServerNote != "" {
 		resp["rpcServerError"] = rpcServerNote

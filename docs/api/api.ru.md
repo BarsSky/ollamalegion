@@ -308,7 +308,7 @@ WebUI-страницей GGUF или админскими скриптами, н
 | `/api/models/reload` | `POST` | Unload + load с новыми параметрами | ✅ API_TOKEN |
 | `/api/models/delete` | `POST` | Удалить GGUF-файл с диска | ❌ |
 | `/api/delete` | `POST` | Ollama-совместимый alias для `delete` | ❌ |
-| `/api/v1/cppworker/config` | `GET` | Текущий config (env+defaults merged) | ❌ |
+| `/api/v1/cppworker/config` | `GET` | Текущий config (env+defaults merged); R1126 также возвращает `rpcServerSummary.state` (busy/idle/unavailable/down/restarting/disabled/unknown) из worker RPC-лога для WebUI | ❌ |
 | `/api/v1/cppworker/config/update` | `POST` | Apply override-параметров | ✅ API_TOKEN |
 | `/api/v1/cppworker/config/reload` | `POST` | Reload конфига | ✅ API_TOKEN |
 | `/api/v1/cppworker/config/runtime` | `GET` | Runtime-параметры загруженных моделей (n_ctx, gpu_layers, `default_num_predict`, `output_budget_ceiling`) | ❌ |

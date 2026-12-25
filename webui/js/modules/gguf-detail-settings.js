@@ -529,8 +529,39 @@
                 : (st.restarting
                     ? _('gguf.rpc_server_restarting', 'узел падал, поднимается заново')
                     : _('gguf.rpc_server_stopped', 'остановлен')));
+        // R1126: односессионный rpc-server сообщает listening=false, когда занят
+        // текущей раскладкой. Итоговый state из worker-лога важнее TCP-пробы:
+        // busy - норма, а не «порт открывается/узел недоступен».
+        var summary = (st.summary && typeof st.summary === 'object') ? st.summary : null;
+        var state = (summary && typeof summary.state === 'string') ? summary.state : '';
+        if (state === 'busy') {
+            dot = 'ok';
+            label = _('gguf.rpc_server_busy', 'занят текущей раскладкой');
+        } else if (state === 'idle') {
+            dot = 'ok';
+            label = _('gguf.rpc_server_idle', 'свободен');
+        } else if (state === 'unavailable') {
+            dot = 'warn';
+            label = _('gguf.rpc_server_unavailable', 'не слушает и нет открытого соединения');
+        } else if (state === 'down') {
+            dot = 'off';
+            label = _('gguf.rpc_server_stopped', 'остановлен');
+        } else if (state === 'restarting') {
+            dot = 'warn';
+            label = _('gguf.rpc_server_restarting', 'узел падал, поднимается заново');
+        } else if (state === 'disabled') {
+            dot = 'off';
+            label = _('gguf.rpc_server_disabled', 'выключен');
+        } else if (state === 'unknown') {
+            dot = 'warn';
+            label = _('gguf.rpc_server_state_unknown_log', 'состояние неизвестно: лог узла обрезан');
+        }
         bits.push('<span class="gguf-rpc-state-dot is-' + dot + '"></span>' +
             '<strong>' + Utils.escapeHtml(label) + '</strong>');
+        if (summary && typeof summary.openConnections === 'number' && summary.openConnections > 0) {
+            bits.push(Utils.escapeHtml(_('gguf.rpc_server_connections', 'открытых соединений')) +
+                ': ' + Utils.escapeHtml(String(summary.openConnections)));
+        }
         if (st.addr) bits.push('<code>' + Utils.escapeHtml(st.addr) + '</code>');
         if (st.pid) bits.push('pid ' + Utils.escapeHtml(String(st.pid)));
         if (st.uptimeSec) {
@@ -803,7 +834,15 @@
         // это ФАКТ о процессе (running/listening/pid/причина), а не настройка.
         const rpcServerEnabled = chk('rpcServerEnabled', false);
         const rpcServerPort = v('rpcServerPort', 50052);
-        const rpcServerStateHtml = renderRpcServerState(resp && resp.rpcServer);
+        // R1126: worker присылает отдельную сводку busy/idle/down; она важнее
+        // одиночного TCP-факта listening=false (односессионный rpc-server).
+        let rpcServerForState = resp && resp.rpcServer;
+        if (rpcServerForState && resp.rpcServerSummary) {
+            rpcServerForState = Object.assign({}, rpcServerForState, {
+                summary: resp.rpcServerSummary,
+            });
+        }
+        const rpcServerStateHtml = renderRpcServerState(rpcServerForState);
         // Tensor split: из бэка приходит []float32.
         let tensorSplitVal = '';
         if (cfg.defaultTensorSplit && Array.isArray(cfg.defaultTensorSplit)) {

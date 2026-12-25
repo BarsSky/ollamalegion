@@ -63,6 +63,25 @@ returns all parameters, including `mode=off`, and applies them without a restart
 Deleting the file while the balancer is running does not change the loaded
 config; after a restart without the file, defaults return.
 
+### Integration and clients without their own compaction (R1123)
+
+- **Where it runs.** R914 applies to OpenAI/Ollama handler paths and to generic
+  `/api/chat` (OpenWebUI) before preflight/slot acquisition. Before R1123 the
+  generic path skipped the optimizer, so OpenWebUI with a long history could
+  receive 413 even with the mode enabled.
+- **Mode.** The default remains `mode=off`; for OpenWebUI the simplest choice is
+  `mode=on`. For `mode=auto`, `clientsAllow` must match the client name. The
+  OpenWebUI backend may send no `X-Client-Name` by default (and its User-Agent
+  may be `aiohttp`): set `X-Client-Name: OpenWebUI` in OpenWebUI connection
+  settings and add `OpenWebUI` to `clientsAllow`.
+- **Cost of compaction.** `policy=trim` is deterministic and calls no model.
+  `policy=hybrid` + `summary=async` makes background summary calls; their tokens
+  are visible in runtime fields `summaryInputTokens`/`summaryOutputTokens`, but
+  are not yet part of the R1123 per-call ledger.
+- **413.** When the optimizer is off, the refusal remains 413 but now includes
+  human-readable `error`/`message`/`detail` plus the machine `code`; a client can
+  show an understandable message and still parse the code.
+
 ## Parameters
 
 | JSON field | Default | Meaning |

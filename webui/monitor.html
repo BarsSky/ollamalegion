@@ -18,8 +18,8 @@
   <link rel="stylesheet" href="css/backend-potential.css?v=R908">
   <!-- R232: стили демо-режима (активны только при body.demo-mode) -->
   <link rel="stylesheet" href="css/demo.css?v=R425">
-  <script src="js/i18n/ru.js?v=R908"></script>
-  <script src="js/i18n/en.js?v=R908"></script>
+  <script src="js/i18n/ru.js?v=R1123"></script>
+  <script src="js/i18n/en.js?v=R1123"></script>
   <script src="js/i18n/index.js?v=R425"></script>
   <script src="js/monitor/backend-type-badges.js?v=R425"></script>
   <!-- R59.3 (2026-09-03): WEBUI_CONFIG содержит API_TOKEN, инжектированный
@@ -710,6 +710,78 @@
         </div>
       </div>
     </div>
+    <div class="panel" id="panelActiveCalls">
+      <div class="panel-header" onclick="togglePanel('panelActiveCalls')">
+        <span class="panel-title-group">
+          <span data-i18n="monitor.panel.activeCalls">📞 Active calls</span>
+          <span class="panel-badge" id="activeCallsCount">0</span>
+        </span>
+        <span class="chevron">▼</span>
+      </div>
+      <div class="panel-body">
+        <div style="overflow-x:auto">
+          <table id="activeCallsTable">
+            <thead>
+              <tr>
+                <th data-i18n="monitor.calls.started">Started</th>
+                <th data-i18n="monitor.calls.client">Client</th>
+                <th data-i18n="monitor.calls.session">Session</th>
+                <th data-i18n="monitor.calls.parent">Parent</th>
+                <th data-i18n="monitor.calls.model">Model</th>
+                <th data-i18n="monitor.calls.backend">Backend</th>
+                <th data-i18n="monitor.calls.slot">Slot</th>
+                <th class="col-right" data-i18n="monitor.calls.window">Window</th>
+                <th class="col-right" data-i18n="monitor.calls.prompt">Prompt</th>
+                <th class="col-right" data-i18n="monitor.calls.outputBudget">Output budget</th>
+                <th data-i18n="monitor.calls.phase">Phase</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="11" style="color:var(--text-secondary);text-align:center;padding:16px" data-i18n="monitor.calls.noActive">No active calls</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="panel" id="panelRecentCalls">
+      <div class="panel-header" onclick="togglePanel('panelRecentCalls')">
+        <span class="panel-title-group">
+          <span data-i18n="monitor.panel.recentCalls">🧾 Recent calls</span>
+          <span class="panel-badge" id="recentCallsCount">0</span>
+        </span>
+        <span class="chevron">▼</span>
+      </div>
+      <div class="panel-body">
+        <div style="overflow-x:auto">
+          <table id="recentCallsTable">
+            <thead>
+              <tr>
+                <th data-i18n="monitor.calls.finished">Finished</th>
+                <th data-i18n="monitor.calls.client">Client</th>
+                <th data-i18n="monitor.calls.session">Session</th>
+                <th data-i18n="monitor.calls.parent">Parent</th>
+                <th data-i18n="monitor.calls.model">Model</th>
+                <th data-i18n="monitor.calls.backend">Backend</th>
+                <th data-i18n="monitor.calls.slot">Slot</th>
+                <th class="col-right" data-i18n="monitor.calls.window">Window</th>
+                <th class="col-right" data-i18n="monitor.calls.prompt">Prompt</th>
+                <th class="col-right" data-i18n="monitor.calls.completion">Completion</th>
+                <th class="col-right" data-i18n="monitor.calls.total">Total</th>
+                <th data-i18n="monitor.calls.status">Status</th>
+                <th class="col-right" data-i18n="monitor.calls.duration">Duration</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="13" style="color:var(--text-secondary);text-align:center;padding:16px" data-i18n="monitor.calls.noRecent">No completed calls</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
     <div class="panel" id="panelSessions">
       <div class="panel-header" onclick="togglePanel('panelSessions')">
         <span class="panel-title-group">
@@ -735,6 +807,63 @@
             <tbody>
               <tr>
                 <td colspan="7" style="color:var(--text-secondary);text-align:center;padding:16px" data-i18n="monitor.common.noData">No data</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <div class="panel" id="panelUsage">
+      <div class="panel-header" onclick="togglePanel('panelUsage')">
+        <span class="panel-title-group">
+          <span data-i18n="monitor.panel.usage">📊 Usage</span>
+          <span class="panel-badge" title="clients">👤 <span id="usageClientCount">0</span></span>
+          <span class="panel-badge" title="sessions">🧵 <span id="usageSessionCount">0</span></span>
+        </span>
+        <span class="chevron">▼</span>
+      </div>
+      <div class="panel-body">
+        <div style="font-size:var(--font-size-xs);color:var(--text-secondary);margin:0 0 6px 0" data-i18n="monitor.calls.usageHint">
+          Prompt/completion tokens are counted from worker usage, preflight tokenizer or a marked estimate; text is never stored.
+        </div>
+        <div style="overflow-x:auto;margin-bottom:12px">
+          <table id="usageByClientTable">
+            <thead>
+              <tr>
+                <th data-i18n="monitor.calls.client">Client</th>
+                <th data-i18n="monitor.calls.clientIp">IP</th>
+                <th class="col-right" data-i18n="monitor.calls.requests">Requests</th>
+                <th class="col-right" data-i18n="monitor.calls.prompt">Prompt</th>
+                <th class="col-right" data-i18n="monitor.calls.completion">Completion</th>
+                <th class="col-right" data-i18n="monitor.calls.total">Total</th>
+                <th data-i18n="monitor.calls.lastSeen">Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="7" style="color:var(--text-secondary);text-align:center;padding:12px" data-i18n="monitor.calls.noUsage">No usage data</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="overflow-x:auto">
+          <table id="usageBySessionTable">
+            <thead>
+              <tr>
+                <th data-i18n="monitor.calls.session">Session</th>
+                <th data-i18n="monitor.calls.parent">Parent</th>
+                <th data-i18n="monitor.calls.chat">Chat</th>
+                <th data-i18n="monitor.calls.client">Client</th>
+                <th class="col-right" data-i18n="monitor.calls.requests">Requests</th>
+                <th class="col-right" data-i18n="monitor.calls.prompt">Prompt</th>
+                <th class="col-right" data-i18n="monitor.calls.completion">Completion</th>
+                <th class="col-right" data-i18n="monitor.calls.total">Total</th>
+                <th data-i18n="monitor.calls.lastSeen">Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td colspan="9" style="color:var(--text-secondary);text-align:center;padding:12px" data-i18n="monitor.calls.noUsage">No usage data</td>
               </tr>
             </tbody>
           </table>
@@ -825,7 +954,8 @@
   <!-- R829 (2026-12-03): ?v поднят — иначе браузер держит старый файл и ложный
        баннер «троттлинг (gpu_idle) при 52 °C» остаётся на экране. -->
   <script defer src="js/monitor/ui-renderer-panels.js?v=R829"></script>
-  <script defer src="js/monitor/ui-renderer.js?v=R908"></script>
+  <script defer src="js/monitor/usage-calls.js?v=R1123"></script>
+  <script defer src="js/monitor/ui-renderer.js?v=R1123"></script>
   <script defer src="js/monitor/sparkline.js?v=R425"></script>
   <script defer src="js/monitor/canvas-topology.js?v=R425"></script>
   <script defer src="js/monitor/canvas-conveyor.js?v=R425"></script>

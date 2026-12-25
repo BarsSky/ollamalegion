@@ -7,7 +7,6 @@ package balancer
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"ollama-loadbalancer/internal/i18n"
 	"ollama-loadbalancer/pkg/logger"
@@ -65,8 +64,17 @@ func clientWindowExceededBodyR858(
 	if modelName == "" {
 		modelName = "unknown"
 	}
+	reason := i18n.T("balancer.preflight_nctx.client_window_exceeded_reason",
+		promptTokens, agentOutputReserveMinTokens, agentWindowSlackTokens,
+		clientWindow, loadedWindow, modelMax)
+	whatToDo := i18n.T("balancer.preflight_nctx.client_window_exceeded_what_to_do",
+		requiredWindow, modelMax)
+	human := i18n.T("balancer.preflight_nctx.context_window_exceeded_error", reason, whatToDo)
 	body := map[string]interface{}{
-		"error":                  clientContextWindowExceededR858,
+		"error":                  human,
+		"code":                   clientContextWindowExceededR858,
+		"message":                human,
+		"detail":                 human,
 		"model":                  modelName,
 		"backend_id":             backendID,
 		"requested_n_ctx":        clientWindow,
@@ -78,13 +86,8 @@ func clientWindowExceededBodyR858(
 		"service_ceiling":        serviceCeiling,
 		"worker_max_n_ctx":       workerMax,
 		"slots":                  slots,
-		"reason": fmt.Sprintf(
-			"prompt (%d tokens) + minimum output (%d + %d slack) does not fit the client-declared window (%d tokens); model is loaded with %d, model maximum is %d",
-			promptTokens, agentOutputReserveMinTokens, agentWindowSlackTokens,
-			clientWindow, loadedWindow, modelMax),
-		"what_to_do": fmt.Sprintf(
-			"raise options.num_ctx / the client context window to at least %d tokens, or shorten the history, tools and system prompt; the maximum supported window is %d",
-			requiredWindow, modelMax),
+		"reason":                 reason,
+		"what_to_do":             whatToDo,
 	}
 	encoded, _ := json.Marshal(body)
 	return string(encoded)
@@ -336,10 +339,17 @@ type windowRejectNumbersR664 struct {
 // Теперь оба пути заполняют их явно (windowCeilingNumbersR664) и проверяются на
 // совпадение телом (context_window_reject_parity_test.go).
 func contextWindowExhaustedBodyR664(n windowRejectNumbersR664) string {
+	reason := i18n.T("balancer.preflight_nctx.context_window_exhausted_reason",
+		n.PromptTokens, n.LoadedWindow, n.RequiredWindow)
+	whatToDo := i18n.T("balancer.preflight_nctx.context_window_exhausted_what_to_do",
+		n.RequiredWindow, n.LoadedWindow, n.AvailablePerClient)
+	human := i18n.T("balancer.preflight_nctx.context_window_exceeded_error", reason, whatToDo)
 	body := map[string]interface{}{
-		"error": contextWindowExhaustedCodeR664,
-		"reason": i18n.T("balancer.preflight_nctx.context_window_exhausted_reason",
-			n.PromptTokens, n.LoadedWindow, n.RequiredWindow),
+		"error":                  human,
+		"code":                   contextWindowExhaustedCodeR664,
+		"message":                human,
+		"detail":                 human,
+		"reason":                 reason,
 		"model":                  n.Model,
 		"backend_id":             n.BackendID,
 		"prompt_tokens":          n.PromptTokens,
@@ -357,8 +367,7 @@ func contextWindowExhaustedBodyR664(n windowRejectNumbersR664) string {
 		"context_per_seq":              n.LoadedWindow,
 		"gguf_max_context":             n.Ceilings.GGUF,
 		"auto_reload_max_n_ctx":        n.Ceilings.AutoReload,
-		"what_to_do": i18n.T("balancer.preflight_nctx.context_window_exhausted_what_to_do",
-			n.RequiredWindow, n.LoadedWindow, n.AvailablePerClient),
+		"what_to_do":                   whatToDo,
 	}
 	encoded, _ := json.Marshal(body)
 	return string(encoded)

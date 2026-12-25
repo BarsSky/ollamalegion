@@ -324,7 +324,7 @@ cppworker**, иначе проверка окна на стенде остане
 
 **Шаг B — что стало.** Основание роста одно — заявка клиента
 (`options.num_ctx` в теле, R83/R68). Данные не влезают, а заявки нет — ответ
-окончательный и с числами: HTTP 413, `error=context_window_exhausted_no_growth_request`.
+окончательный и с числами: HTTP 413, `code=context_window_exhausted_no_growth_request`, а `error`/`message` — человекочитаемый текст с теми же числами.
 Модель при этом НЕ перезагружается. Тело (`preflight_nctx_reject.go:267`):
 `prompt_tokens`, `loaded_window_tokens`, `required_window_tokens`
 (промпт + нижняя граница ответа + slack, выровнено по 256), `requested_n_ctx`

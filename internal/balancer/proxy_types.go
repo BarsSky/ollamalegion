@@ -16,6 +16,7 @@ import (
 )
 
 // Proxy - HTTP прокси для балансировки запросов.
+//
 //nolint:govet // R1111: fieldalignment Proxy (16 B padding) подавлен осознанно: порядок полей сохраняет исторические комментарии.
 type Proxy struct {
 	// R487 (2026-11-11): индекс «request_id → где заявка» (очередь или бэкенд).
@@ -445,6 +446,13 @@ type Proxy struct {
 	// R1108: единый реестр in-flight inference-запросов (stream + non-stream).
 	// Источник для активных сессий, recentClients, монитора и shutdown.
 	inflight *inflightRegistry
+
+	// R1123: накопленные токены и число вызовов по клиенту/сессии. Тексты не
+	// хранятся; карты живут только в памяти процесса и обновляются при
+	// завершении вызова (после usage воркера или по preflight-оценке).
+	usageMu        sync.RWMutex
+	usageByClient  map[string]*types.UsageTotals
+	usageBySession map[string]*types.UsageTotals
 
 	// R1049: rolling tool-workload counters for strict-assistant recommendation.
 	assistantTelemetryMu sync.Mutex

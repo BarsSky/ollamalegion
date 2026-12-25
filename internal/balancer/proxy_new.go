@@ -119,13 +119,15 @@ func NewProxy(config *types.LoadBalancerConfig) *Proxy {
 		statePath:     config.LoadBalancer.StatePath,
 		// R302 (2026-10-29): калибровка оценки промпта живёт рядом со state.json
 		// и переживает перезапуск. Пустой StatePath = только в памяти.
-		promptCalib:   newPromptCalibration(promptCalibrationPath(config.LoadBalancer.StatePath)),
-		eventBus:      NewEventBus(),
-		modelCatalog:  newModelCatalog(),
-		recentClients: make(map[string]*types.RecentClient),
-		inflight:      newInflightRegistry(),
-		trustedNets:   parseTrustedProxyCIDRs(config.LoadBalancer.TrustedProxies),
-		warmupSem:     make(chan struct{}, maxConcurrentWarmups(config)),
+		promptCalib:    newPromptCalibration(promptCalibrationPath(config.LoadBalancer.StatePath)),
+		eventBus:       NewEventBus(),
+		modelCatalog:   newModelCatalog(),
+		recentClients:  make(map[string]*types.RecentClient),
+		inflight:       newInflightRegistry(),
+		usageByClient:  make(map[string]*types.UsageTotals),
+		usageBySession: make(map[string]*types.UsageTotals),
+		trustedNets:    parseTrustedProxyCIDRs(config.LoadBalancer.TrustedProxies),
+		warmupSem:      make(chan struct{}, maxConcurrentWarmups(config)),
 		// R60.33 (2026-09-10): default async auto-load. Sync mode (legacy)
 		// доступен через env LB_AUTO_LOAD_ASYNC=0. Async mode решает
 		// проблему OpenWebUI timeout 60-120s на cold start (sync load = 3 мин

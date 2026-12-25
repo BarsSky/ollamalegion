@@ -585,7 +585,11 @@ func (st *llamaCppStreamState) accumulateNativeChunk(nativeChunk map[string]inte
 			evalTokens := int64(intFromMap(nativeChunk, "eval_count"))
 			if promptTokens > 0 || evalTokens > 0 {
 				st.tokenUsageRecorded = true
-				st.p.recordTokenUsage(*st.modelFromCtx, promptTokens, evalTokens)
+				reqID := ""
+				if st.r != nil {
+					reqID = RequestIDFromContext(st.r.Context())
+				}
+				st.p.recordTokenUsageForRequestR1123(reqID, *st.modelFromCtx, promptTokens, evalTokens)
 				// R550 (T-10 аудита): замер скорости генерации — РЕАЛЬНЫЙ.
 				//
 				// До R550 `ModelLatencyTracker.RecordSample` вызывался только из

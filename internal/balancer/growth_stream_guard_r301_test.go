@@ -139,7 +139,7 @@ func TestR301_StreamingRefusedWithNumbersBeforeNetwork(t *testing.T) {
 		t.Fatal("preflight вернул пустое тело: вызывающему нечего отдать клиенту")
 	}
 	out := parseBodyR664(t, []byte(msg))
-	if got := out["error"]; got != contextWindowExhaustedCodeR664 {
+	if got := out["code"]; got != contextWindowExhaustedCodeR664 {
 		t.Fatalf("error = %v, want %q", got, contextWindowExhaustedCodeR664)
 	}
 	if toIntR447(out["loaded_window_tokens"]) != 8192 {

@@ -195,22 +195,34 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		clientKey, clientSource := p.stableClientKeyR910(r)
 		chat, _ := chatIdentityFromContextR910(r.Context())
 		clientName := p.getClientName(r)
+		promptTokens, promptSource := p.promptEstimateTokensR1123(parsed.RawBody, r.URL.Path)
+		outputBudget := 0
+		if parsed.Plan != nil {
+			outputBudget = parsed.Plan.OutputLimit
+		}
 		p.inflight.Begin(types.InflightRequest{
-			RequestID:    rid,
-			ChatID:       chat.ID,
-			ChatKey:      chat.Key,
-			ChatSource:   chat.Source,
-			ClientKey:    clientKey,
-			ClientSource: clientSource,
-			ClientName:   clientName,
-			ClientIP:     p.getClientRealIP(r),
-			UserAgent:    r.UserAgent(),
-			Model:        model,
-			Stream:       isStream,
-			Phase:        stageSelectR477,
+			RequestID:          rid,
+			ParentSessionID:    parentSessionIDFromRequestR1123(r),
+			ChatID:             chat.ID,
+			ChatKey:            chat.Key,
+			ChatSource:         chat.Source,
+			ClientKey:          clientKey,
+			ClientSource:       clientSource,
+			ClientName:         clientName,
+			ClientIP:           p.getClientRealIP(r),
+			UserAgent:          r.UserAgent(),
+			Model:              model,
+			BackendID:          "",
+			Path:               r.URL.Path,
+			Stream:             isStream,
+			Phase:              stageSelectR477,
+			PromptTokens:       promptTokens,
+			PromptTokensSource: promptSource,
+			RequestedNCtx:      parsed.NumCtx,
+			OutputBudget:       outputBudget,
 		})
 		r = withInflightRequestR1108(r, p.inflight, rid)
-		defer p.inflight.Finish(rid)
+		defer p.finishInflightRequestR1123(rid)
 	}
 
 	// R72 (P0) + R76 (P3): placement policy — решение о размещении модели.
@@ -318,6 +330,10 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Defer-логирование результата запроса
 	defer func() {
+		// R1123: статус завершённого вызова должен попасть в recentCalls до
+		// finishInflightRequestR1123 (он зарегистрирован раньше и выполнится
+		// после этого defer'а — LIFO).
+		inflightSetStatusFromCtxR1123(r.Context(), sr.statusCode)
 		// R1108: единый счётчик успешных inference-запросов для всех путей
 		// (generic, llama.cpp stream/non-stream, OpenAI). Раньше он жил только
 		// в generic proxyRequest, поэтому монитор показывал totalRequests=0 при
@@ -660,6 +676,31 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				"session", sessionID, "model", model, "backend", targetBackend,
 				"reason", reason,
 				"hint", "проверьте, на какой узел скопирован GGUF, и обновите каталог моделей")
+		}
+	}
+
+	// R914 + R1123: generic /api/chat (OpenWebUI) раньше не попадал в
+	// контекст-оптимизатор — он был подключён только в handler-путях. Поэтому
+	// клиент без собственной компакции получал 413 client_context_window_exceeded,
+	// даже когда оптимизатор включён. Здесь тело уже прошло выбор бэкенда (и
+	// возможный R757-переезд), но ещё не взяло слот/не ушло в preflight: это та
+	// же точка «последнего рубежа перед отказом», что и в handler-путях.
+	//
+	// Исходное тело оставляем в контексте для context_guard: проверка хода и
+	// session identity обязаны идти по тому, что прислал клиент.
+	if targetBackend != "" && model != "" && isChatOrGenerate {
+		originalBody := parsed.RawBody
+		if nb, ok := p.applyContextOptimizerR914(r, targetBackend, model, originalBody); ok {
+			parsed.RawBody = nb
+			r.Body = io.NopCloser(bytes.NewReader(nb))
+			r.ContentLength = int64(len(nb))
+			r.Header.Set("Content-Length", fmt.Sprintf("%d", len(nb)))
+			r = withContextOptOriginalBodyR914(r, originalBody)
+			p.primePromptEstimateR1123(r, nb, path)
+			logger.Get().Infow("R914: generic path compacted context before preflight",
+				"session", sessionID, "model", model, "backend", targetBackend,
+				"before_bytes", len(originalBody), "after_bytes", len(nb),
+				"path", path)
 		}
 	}
 

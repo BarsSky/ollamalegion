@@ -323,7 +323,7 @@ model is free.
 
 **Step B — what changed.** The basis for growth is one — the client's request
 (`options.num_ctx` in the body, R83/R68). The data does not fit, and there is no request — the answer
-is final and with numbers: HTTP 413, `error=context_window_exhausted_no_growth_request`.
+is final and with numbers: HTTP 413, `code=context_window_exhausted_no_growth_request`, while `error`/`message` are human-readable text with the same numbers.
 The model is NOT reloaded. The body (`preflight_nctx_reject.go:267`):
 `prompt_tokens`, `loaded_window_tokens`, `required_window_tokens`
 (prompt + output lower bound + slack, aligned to 256), `requested_n_ctx`

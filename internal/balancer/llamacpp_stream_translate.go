@@ -183,7 +183,11 @@ func (st *llamaCppStreamState) recordTokenUsageFromUsageChunk(chunk map[string]i
 		completionTokens := int64(intFromMap(usage, "completion_tokens"))
 		if promptTokens > 0 || completionTokens > 0 {
 			st.tokenUsageRecorded = true
-			st.p.recordTokenUsage(*st.modelFromCtx, promptTokens, completionTokens)
+			reqID := ""
+			if st.r != nil {
+				reqID = RequestIDFromContext(st.r.Context())
+			}
+			st.p.recordTokenUsageForRequestR1123(reqID, *st.modelFromCtx, promptTokens, completionTokens)
 		}
 	}
 }

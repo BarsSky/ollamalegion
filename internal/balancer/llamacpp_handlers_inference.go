@@ -125,6 +125,7 @@ func (lr *LlamaCppRouter) handleOpenAIChatCompletions(w http.ResponseWriter, r *
 	if nb, ok := lr.proxy.applyContextOptimizerR914(r, backendID, model, bodyBuf); ok {
 		bodyBuf = nb
 		r = withContextOptOriginalBodyR914(r, originalBody)
+		lr.proxy.primePromptEstimateR1123(r, nb, r.URL.Path)
 	}
 	// R479 (2026-11-09): под модель нет cppworker-бэкенда — пробуем Ollama
 	// нативно (его OpenAI-совместимый API). Без этого на кластере без cppworker
@@ -1008,6 +1009,7 @@ func (lr *LlamaCppRouter) handleChat(w http.ResponseWriter, r *http.Request) {
 		bodyBuf = nb
 		r = withContextOptOriginalBodyR914(r, originalBody)
 		r.Body = io.NopCloser(bytes.NewReader(bodyBuf))
+		lr.proxy.primePromptEstimateR1123(r, nb, r.URL.Path)
 	}
 
 	// Preflight n_ctx check.

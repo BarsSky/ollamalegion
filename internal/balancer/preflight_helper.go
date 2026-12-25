@@ -77,6 +77,7 @@ func (lr *LlamaCppRouter) runInferencePreflight(args runInferencePreflightArgs) 
 	meta := lr.proxy.extractRequestMeta(args.body, path)
 	if meta != nil {
 		meta.RequestID = RequestIDFromContext(args.r.Context())
+		lr.proxy.observePromptMetaR1123(args.r.Context(), meta)
 	}
 	if meta == nil {
 		// Не смогли распарсить body (например, нестандартный формат).

@@ -30,7 +30,13 @@ type ClusterState struct {
 	RecentClients        []RecentClient `json:"recentClients,omitempty"` // Последние HTTP-клиенты (включая /api/tags)
 	// ActiveRequestList — R1108: единый снимок in-flight inference-запросов
 	// (stream и non-stream). Это источник для монитора/сессий и shutdown.
-	ActiveRequestList []InflightRequest   `json:"activeRequestList,omitempty"`
+	ActiveRequestList []InflightRequest `json:"activeRequestList,omitempty"`
+	// R1123: последние завершённые вызовы (без текста промпта/ответа) и
+	// накопленные токены по клиенту/сессии. Нужны для контроля затрат в
+	// Monitor и не являются персистентной историей.
+	RecentCalls       []InflightRequest   `json:"recentCalls,omitempty"`
+	UsageByClient     []UsageTotals       `json:"usageByClient,omitempty"`
+	UsageBySession    []UsageTotals       `json:"usageBySession,omitempty"`
 	BackendTypeCounts map[BackendType]int `json:"backendTypeCounts"` // Количество бэкендов по типам
 	Backends          []BackendMetrics    `json:"backends"`
 
@@ -97,25 +103,41 @@ type RecentClient struct {
 // InflightRequest — R1108: один живой inference-запрос. Поля заполняются по
 // мере прохождения запроса (session/chat/phase), снимаются в defer на выходе.
 type InflightRequest struct {
-	RequestID    string    `json:"requestId"`
-	SessionID    string    `json:"sessionId,omitempty"`
-	ChatID       string    `json:"chatId,omitempty"`
-	ChatKey      string    `json:"chatKey,omitempty"`
-	ChatSource   string    `json:"chatSource,omitempty"`
-	ClientKey    string    `json:"clientKey,omitempty"`
-	ClientSource string    `json:"clientSource,omitempty"`
-	ClientName   string    `json:"clientName,omitempty"`
-	ClientIP     string    `json:"clientIP,omitempty"`
-	UserAgent    string    `json:"userAgent,omitempty"`
-	Model        string    `json:"model,omitempty"`
-	BackendID    string    `json:"backendId,omitempty"`
-	Stream       bool      `json:"stream"`
-	Phase        string    `json:"phase,omitempty"`
-	StartedAt    time.Time `json:"startedAt"`
-	LastActivity time.Time `json:"lastActivityAt"`
+	RequestID       string    `json:"requestId"`
+	SessionID       string    `json:"sessionId,omitempty"`
+	ParentSessionID string    `json:"parentSessionId,omitempty"`
+	ChatID          string    `json:"chatId,omitempty"`
+	ChatKey         string    `json:"chatKey,omitempty"`
+	ChatSource      string    `json:"chatSource,omitempty"`
+	ClientKey       string    `json:"clientKey,omitempty"`
+	ClientSource    string    `json:"clientSource,omitempty"`
+	ClientName      string    `json:"clientName,omitempty"`
+	ClientIP        string    `json:"clientIP,omitempty"`
+	UserAgent       string    `json:"userAgent,omitempty"`
+	Model           string    `json:"model,omitempty"`
+	BackendID       string    `json:"backendId,omitempty"`
+	Path            string    `json:"path,omitempty"`
+	Stream          bool      `json:"stream"`
+	Phase           string    `json:"phase,omitempty"`
+	StartedAt       time.Time `json:"startedAt"`
+	LastActivity    time.Time `json:"lastActivityAt"`
+	// R1123: фактическое/оценочное потребление контекста этим вызовом.
+	// PromptTokens — вход (токены промпта), CompletionTokens — выход; источник
+	// (estimate/tokenizer/worker) вынесен в PromptTokensSource. Ноль означает
+	// «ещё неизвестно», а не «ноль токенов».
+	PromptTokens       int64  `json:"promptTokens,omitempty"`
+	CompletionTokens   int64  `json:"completionTokens,omitempty"`
+	TotalTokens        int64  `json:"totalTokens,omitempty"`
+	PromptTokensSource string `json:"promptTokensSource,omitempty"`
+	RequestedNCtx      int    `json:"requestedNCtx,omitempty"`
+	OutputBudget       int    `json:"outputBudget,omitempty"`
 	// R1113: конкретный слот плана, который занимает этот запрос (если воркер
 	// уже сообщил назначение). Пусто, пока запрос ждёт слот/загрузку.
 	Slot *SlotAssignment `json:"slot,omitempty"`
+	// R1123: итог завершённого вызова в ограниченной ленте recentCalls.
+	Status     int        `json:"status,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	DurationMs int64      `json:"durationMs,omitempty"`
 }
 
 // SessionActivity — R1108: сводка in-flight запросов по sessionID для

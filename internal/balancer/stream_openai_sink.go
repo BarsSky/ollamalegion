@@ -349,7 +349,7 @@ func (p *Proxy) writeNonSSEStreamResponseR493(w http.ResponseWriter, resp *http.
 				}
 				if prompt > 0 || completion > 0 {
 					modelName, _ := openaiResp["model"].(string)
-					p.recordTokenUsage(modelName, prompt, completion)
+					p.recordTokenUsageForRequestR1123(requestIDFromUpstreamResponseR1123(resp), modelName, prompt, completion)
 				}
 			}
 		}

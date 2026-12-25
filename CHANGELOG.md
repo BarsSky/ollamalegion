@@ -1,3 +1,39 @@
+## [Unreleased — R1123: контроль вызовов и затрат, понятный 413, сжатие на generic /api/chat, 2026-12-25]
+
+- **Наблюдаемость вызовов/затрат:** `GET /api/v1/cluster` теперь отдаёт
+  `activeRequestList` с токенами/слотом/путём, `recentCalls` (последние 128
+  завершённых вызовов), `usageByClient` и `usageBySession` (prompt/completion/
+  total/requests/lastSeen с момента старта, только память). Usage воркера
+  привязан к request_id; источники — `estimate`, `tokenizer`, `worker`.
+  Неуспешные 413/4xx/5xx видны в `recentCalls`, но не входят в cost-суммы.
+  Monitor получил панели Active calls, Recent calls и Usage с `slot class#index`,
+  окном слота и потреблением; тексты запросов/ответов не сохраняются.
+- **Родитель/подагент:** в записи добавлен `parentSessionId` из явных
+  `X-OllamaLegion-Parent-Session`/`X-Parent-Session-ID`. По тексту он не
+  угадывается (P-1/P-3); текущий DSH session-заголовок не шлёт, поэтому
+  spawn-подагенты видны как отдельные сессии, а fork-подагент — в сессии
+  родителя. Для точного родителя нужен явный заголовок от клиента.
+- **Понятный 413:** `client_context_window_exceeded` и
+  `context_window_exhausted_no_growth_request` теперь кладут машинный код в
+  `code`, а в `error`/`message`/`detail` — локализованный человекочитаемый текст
+  с числами; `reason`/`what_to_do` сохранены. OpenWebUI показывает `error`, поэтому
+  перестаёт показывать голый машинный код.
+- **R914 на generic `/api/chat`:** оптимизатор подключён в `serveHTTP` до
+  слота/preflight; раньше generic-путь OpenWebUI его пропускал. Исходное тело
+  сохраняется для `context_guard`; default остаётся `mode=off` (OpenWebUI:
+  `mode=on` либо `auto` с `X-Client-Name: OpenWebUI`; `trim` без доп. вызовов,
+  `hybrid`+`summary=async` — фоновая сводка, её токены пока только в runtime
+  оптимизатора).
+- **Тесты:** `TestR1123_GenericOllamaChatAppliesContextOptimizer` (worker usage +
+  recentCalls), `TestR1123_CallUsageSlotAndTotals`,
+  `TestR1123_FailedPreflightNotInCostTotals`, `TestR1123_UsageTotalsBounded`,
+  обновлены 413-тесты; `webui/tests/monitor-usage-calls-r1123.test.js` (5
+  проверок), i18n dead-keys/placeholders зелёные.
+- **Документация:** план [R1123](docs/plans/2026-12-25-usage-observability-context-r1123.ru.md), API (RU/EN),
+  `context-optimizer` (RU/EN), `availability-first-r493` (RU/EN).
+- **Выпуск r1123:** сборка образов и пакет переноса — после полного прогона;
+  ожидаются `balancer:r1123` и `webui:r1123`, cppworker остаётся `r1120`.
+
 ## [Unreleased — R1121/R1122: failover при model not found и DSH-подагенты, 2026-12-25]
 
 - **`model not found` больше не терминальный 404, если файл есть на другом узле.** Generic `/api/chat` при ошибке автозагрузки возвращает типизированную `ModelMissingFileErrorR1121`; `serveHTTP` освобождает слот, выбирает узел с подтверждённым каталогом файлом, перевешивает сессию и повторяет запрос. Handler-путь (`ensureModelLoadedWithFailover`) при той же ошибке грузит/обслуживает модель на файловом узле через `loadOnFileNodeWithFailover`. Ошибка «модели нет» не помечает здоровый узел `unhealthy`. Если файл на другом узле есть, но свободного слота/узла нет — retryable 503 с `Retry-After: 5` (`code=model_file_node_unavailable`), а не 404; 404 остаётся только когда файла нет ни на одном другом узле.

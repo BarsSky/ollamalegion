@@ -148,13 +148,29 @@ var messagesBalancer2 = map[string]map[Lang]string{
 			"413 if the prompt really does not fit",
 	},
 	// R664 (шаг B): отказ «данные не влезают, а окно клиент не заявил».
-	// Код ошибки машинный (error=context_window_exhausted_no_growth_request), а
+	// Код ошибки машинный (code=context_window_exhausted_no_growth_request; error/message — человекочитаемый текст), а
 	// reason/what_to_do — человеческий текст с теми же числами, что в полях.
 	"balancer.preflight_nctx.context_window_exhausted_warn": {
 		RU: "preflight: данные не влезают, окно клиент не заявил — отказ 413 с числами, " +
 			"модель не перезагружаем",
 		EN: "preflight: the data does not fit and the client declared no window — 413 with numbers, " +
 			"the model is not reloaded",
+	},
+	"balancer.preflight_nctx.context_window_exceeded_error": {
+		RU: "Окно контекста превышено: %s. %s",
+		EN: "Context window exceeded: %s. %s",
+	},
+	"balancer.preflight_nctx.client_window_exceeded_reason": {
+		RU: "промпт (%d токенов) + минимальный ответ (%d + %d запас) не помещается " +
+			"в окно клиента (%d токенов); модель загружена с окном %d, максимум модели %d",
+		EN: "prompt (%d tokens) + minimum output (%d + %d slack) does not fit " +
+			"the client-declared window (%d tokens); model is loaded with %d, model maximum is %d",
+	},
+	"balancer.preflight_nctx.client_window_exceeded_what_to_do": {
+		RU: "Увеличьте options.num_ctx / окно контекста клиента минимум до %d токенов " +
+			"либо сократите историю, tools и системный промпт; максимально поддерживаемое окно — %d",
+		EN: "raise options.num_ctx / the client context window to at least %d tokens, " +
+			"or shorten the history, tools and system prompt; the maximum supported window is %d",
 	},
 	"balancer.preflight_nctx.context_window_exhausted_reason": {
 		RU: "промпт (%d токенов) не помещается в загруженное окно (%d токенов), " +

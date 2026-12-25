@@ -4,6 +4,7 @@ package balancer
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -62,8 +63,12 @@ func TestR858_LoadedLarger_PromptExceedsClientWindow(t *testing.T) {
 	if err := json.Unmarshal([]byte(res.RejectBody), &body); err != nil {
 		t.Fatalf("R858: reject body не JSON: %v", err)
 	}
-	if got := body["error"]; got != clientContextWindowExceededR858 {
-		t.Fatalf("R858: error = %v, want %s (body=%s)", got, clientContextWindowExceededR858, res.RejectBody)
+	if got := body["code"]; got != clientContextWindowExceededR858 {
+		t.Fatalf("R858: code = %v, want %s (body=%s)", got, clientContextWindowExceededR858, res.RejectBody)
+	}
+	if msg, _ := body["error"].(string); msg == "" || msg == clientContextWindowExceededR858 ||
+		(!strings.Contains(msg, "Окно контекста") && !strings.Contains(msg, "Context window")) {
+		t.Fatalf("R858: error = %v, want человекочитаемый текст про окно контекста (body=%s)", body["error"], res.RejectBody)
 	}
 	if got := int(body["requested_n_ctx"].(float64)); got != 65356 {
 		t.Fatalf("R858: requested_n_ctx = %d, want 65356", got)

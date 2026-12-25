@@ -5,7 +5,7 @@
 //
 // ЖИВОЙ ОТВЕТ (загружено 8192 на слот, промпт 13002 токена):
 //
-//	{"error":"context_window_exhausted_no_growth_request",
+//	{"code":"context_window_exhausted_no_growth_request",
 //	 "prompt_tokens":13035, "loaded_window_tokens":8192,
 //	 "required_window_tokens":13824, "requested_n_ctx":0,     ← верно
 //	 "physical_ceiling_tokens":0, "gguf_max_context":0,
@@ -104,7 +104,7 @@ func TestR679_RefuseBodyHasRealCeilingsOnBothPaths(t *testing.T) {
 		t.Fatalf("код стримингового отказа = %d, want 413 (тело: %s)", status, msg)
 	}
 	streamOut := parseBodyR664(t, []byte(msg))
-	if got := streamOut["error"]; got != contextWindowExhaustedCodeR664 {
+	if got := streamOut["code"]; got != contextWindowExhaustedCodeR664 {
 		t.Fatalf("error = %v, want %q: стриминговый путь обязан отдавать шаг B, а не другой отказ (%s)",
 			got, contextWindowExhaustedCodeR664, msg)
 	}

@@ -914,7 +914,7 @@ func (p *Proxy) proxyNonStreamingResponse(w http.ResponseWriter, r *http.Request
 				}
 				if prompt > 0 || completion > 0 {
 					modelName, _ := openaiResp["model"].(string)
-					p.recordTokenUsage(modelName, prompt, completion)
+					p.recordTokenUsageForRequestR1123(RequestIDFromContext(r.Context()), modelName, prompt, completion)
 				}
 			}
 		}

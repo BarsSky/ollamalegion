@@ -534,6 +534,7 @@ http://localhost:18080
 - `X-Client-ID` — preferred stable client identifier (recommended)
 - `X-Session-ID` — alternative session identifier
 - `X-Client-Name` — client name (Cline, OpenWebUI, etc.) for monitoring
+- `X-OllamaLegion-Parent-Session` (or `X-Parent-Session-ID`) — explicit parent session id for monitoring; never inferred from request text
 
 > **Note:** `X-Client-ID` without an ephemeral port guarantees session stability behind NAT. If no headers are provided, the IP without a port is used.
 
@@ -924,6 +925,22 @@ R883: each backend also carries `rpcRemoteLastKnown`
 snapshot and remain the only source for load/placement decisions. `known=false`
 means "no snapshot/metrics", not "donor memory is 0"; `ageSec` is the snapshot
 age recomputed at read time (worker-reported age + time since the last poll).
+
+R1123: for call/cost monitoring, `GET /api/v1/cluster` also returns
+`activeRequestList` (active requests with `path`, `parentSessionId`, `slot`,
+`promptTokens`/`completionTokens`, `promptTokensSource`),
+`recentCalls` (the last 128 completed calls, memory only),
+`usageByClient` and `usageBySession` (tokens and call counts accumulated since
+the balancer started; request/response text is never stored). `slot` is the
+assigned plan slot (`class`, `slot`, `ctx`), not actual consumption; actual or
+estimated consumption is in the token fields. `promptTokensSource` is
+`estimate`, `tokenizer` or `worker` (`≈` in Monitor means estimate).
+`parentSessionId` is filled only from the explicit
+`X-OllamaLegion-Parent-Session`/`X-Parent-Session-ID` header and is never
+inferred from text. Current DSH sends no session header; spawn subagents appear
+as separate sessions, and a fork subagent shares its parent's `sessionId`.
+Failed calls (413/4xx/5xx) appear in `recentCalls`, but their tokens are not
+included in accumulated cost totals.
 
 ---
 

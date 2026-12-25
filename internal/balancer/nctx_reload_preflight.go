@@ -193,6 +193,9 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 			clientWindow = cap
 		}
 		meta := p.extractRequestMeta(bodyBuf, requestPath)
+		if meta != nil {
+			p.observePromptMetaR1123(ctx, meta)
+		}
 		if meta != nil && meta.PromptTokensSource == "tokenizer" && meta.EstimatedPromptTokens > 0 {
 			required := minDeclarableWindowR664(meta.EstimatedPromptTokens)
 			if required > clientWindow {
@@ -621,6 +624,7 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 		if meta == nil {
 			return bodyBuf, true, "", http.StatusOK
 		}
+		p.observePromptMetaR1123(ctx, meta)
 		// R60.46: skip reload check если user не указал n_predict.
 		// (Иначе false positive: user не просил 2048 токенов, но R60.35
 		// assumes cppworker default и triggers reload 2048→4096.)
@@ -722,6 +726,7 @@ func (p *Proxy) preflightNCtxReloadIfNeeded(
 	if requestedNCtx > 0 && loadedNCtx > 0 && requestedNCtx <= loadedNCtx {
 		meta := p.extractRequestMeta(bodyBuf, requestPath)
 		if meta != nil {
+			p.observePromptMetaR1123(ctx, meta)
 			required := requiredNCtxForMeta(meta)
 			if required <= requestedNCtx {
 				// Промпт влезает в ЯВНО заявленное клиентом окно. Patch body

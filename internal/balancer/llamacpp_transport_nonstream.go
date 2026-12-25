@@ -1065,6 +1065,7 @@ func (p *Proxy) answerEmptyNonStreamBody(w http.ResponseWriter, backendID, model
 // пути: нативный passthrough (R65d/R66), сборка из SSE и перевод OpenAI→Ollama.
 // Возвращает только ошибку записи; ответ клиенту уже отправлен.
 func (p *Proxy) writeNonStreamResponse(w http.ResponseWriter, resp *http.Response, respBody []byte, originalPath, modelFromCtx string, nativePath bool) error {
+	reqID := requestIDFromUpstreamResponseR1123(resp)
 	// Если пришёл SSE (вдруг), собираем — с поддержкой tool_calls
 	contentType := resp.Header.Get("Content-Type")
 	// R66+ (2026-09-21): native Ollama path passthrough.
@@ -1111,7 +1112,7 @@ func (p *Proxy) writeNonStreamResponse(w http.ResponseWriter, resp *http.Respons
 				prompt := int64(intFromMap(nativeResp, "prompt_eval_count"))
 				completion := int64(intFromMap(nativeResp, "eval_count"))
 				if prompt > 0 || completion > 0 {
-					p.recordTokenUsage(modelFromCtx, prompt, completion)
+					p.recordTokenUsageForRequestR1123(reqID, modelFromCtx, prompt, completion)
 				}
 			}
 		}
@@ -1131,7 +1132,7 @@ func (p *Proxy) writeNonStreamResponse(w http.ResponseWriter, resp *http.Respons
 				prompt := int64(intFromMap(nativeResp, "prompt_eval_count"))
 				completion := int64(intFromMap(nativeResp, "eval_count"))
 				if prompt > 0 || completion > 0 {
-					p.recordTokenUsage(modelFromCtx, prompt, completion)
+					p.recordTokenUsageForRequestR1123(reqID, modelFromCtx, prompt, completion)
 				}
 			}
 		}
@@ -1170,7 +1171,7 @@ func (p *Proxy) writeNonStreamResponse(w http.ResponseWriter, resp *http.Respons
 					completion = int64(v)
 				}
 				if prompt > 0 || completion > 0 {
-					p.recordTokenUsage(modelFromCtx, prompt, completion)
+					p.recordTokenUsageForRequestR1123(reqID, modelFromCtx, prompt, completion)
 				}
 			}
 		}

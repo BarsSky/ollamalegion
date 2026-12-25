@@ -744,6 +744,11 @@
     safeRender('loadFeasibility', function() { renderLoadFeasibility(bk); });
     safeRender('queue', function() { renderQueue(q); });
     safeRender('sessions', function() { renderSessions(ss); });
+    safeRender('usageCalls', function() {
+      if (window.MonitorUsageCalls && typeof window.MonitorUsageCalls.render === 'function') {
+        window.MonitorUsageCalls.render(data);
+      }
+    });
     safeRender('topology', function() {
       if (typeof window.updateTopology === 'function') window.updateTopology(bk, ss, q, recentClients, warmingUpModels, recentRequests, recentResponses);
     });

@@ -13,7 +13,7 @@
 // ответ окончательный и с числами:
 //
 //	HTTP 413
-//	{"error":"context_window_exhausted_no_growth_request",
+//	{"code":"context_window_exhausted_no_growth_request",
 //	 "prompt_tokens":…, "loaded_window_tokens":…, "required_window_tokens":…, …}
 //
 // Модель НЕ перезагружается (R294: окно не уменьшаем, чужой ход не рвём), а
@@ -132,8 +132,14 @@ func parseBodyR664(t *testing.T, raw []byte) map[string]interface{} {
 func assertWindowExhaustedR664(t *testing.T, raw []byte, wantPrompt int) map[string]interface{} {
 	t.Helper()
 	out := parseBodyR664(t, raw)
-	if got := out["error"]; got != contextWindowExhaustedCodeR664 {
-		t.Fatalf("error = %v, want %q (тело: %s)", got, contextWindowExhaustedCodeR664, string(raw))
+	if got := out["code"]; got != contextWindowExhaustedCodeR664 {
+		t.Fatalf("code = %v, want %q (тело: %s)", got, contextWindowExhaustedCodeR664, string(raw))
+	}
+	if msg, _ := out["error"].(string); msg == "" || msg == contextWindowExhaustedCodeR664 {
+		t.Fatalf("error = %v: клиент должен видеть человекочитаемый текст, а код — в поле code", out["error"])
+	}
+	if detail, _ := out["detail"].(string); detail == "" {
+		t.Fatalf("detail пуст: тело 413 не объясняет, что случилось")
 	}
 	prompt := toIntR447(out["prompt_tokens"])
 	loaded := toIntR447(out["loaded_window_tokens"])

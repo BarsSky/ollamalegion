@@ -22,9 +22,13 @@ import (
 )
 
 type inflightRegistry struct {
-	mu   sync.RWMutex
-	byID map[string]*types.InflightRequest
+	mu        sync.RWMutex
+	byID      map[string]*types.InflightRequest
+	recent    []types.InflightRequest
+	maxRecent int
 }
+
+const maxRecentCallsR1123 = 128
 
 type inflightClientActivity struct {
 	Requests     int
@@ -37,7 +41,7 @@ type inflightClientActivity struct {
 }
 
 func newInflightRegistry() *inflightRegistry {
-	return &inflightRegistry{byID: make(map[string]*types.InflightRequest)}
+	return &inflightRegistry{byID: make(map[string]*types.InflightRequest), maxRecent: maxRecentCallsR1123}
 }
 
 func (r *inflightRegistry) Begin(rec types.InflightRequest) {
@@ -67,6 +71,77 @@ func (r *inflightRegistry) Finish(requestID string) {
 	r.mu.Lock()
 	delete(r.byID, requestID)
 	r.mu.Unlock()
+}
+
+// FinishAndSnapshotR1123 — завершить запрос, зафиксировать последний известный
+// слот и положить копию в ограниченную ленту recentCalls. Именно эта запись
+// показывает уже завершённые вызовы с prompt/completion tokens в Monitor.
+func (r *inflightRegistry) FinishAndSnapshotR1123(requestID string, assignments []types.SlotAssignment) (types.InflightRequest, bool) {
+	if r == nil || requestID == "" {
+		return types.InflightRequest{}, false
+	}
+	now := time.Now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec := r.byID[requestID]
+	if rec == nil {
+		return types.InflightRequest{}, false
+	}
+	if slot := findSlotAssignmentR1123(assignments, rec.RequestID, rec.SessionID); slot != nil {
+		rec.Slot = slot
+	}
+	rec.FinishedAt = &now
+	if !rec.StartedAt.IsZero() {
+		rec.DurationMs = now.Sub(rec.StartedAt).Milliseconds()
+	}
+	copyRec := *rec
+	delete(r.byID, requestID)
+	if r.maxRecent <= 0 {
+		r.maxRecent = maxRecentCallsR1123
+	}
+	r.recent = append(r.recent, copyRec)
+	if len(r.recent) > r.maxRecent {
+		r.recent = append([]types.InflightRequest(nil), r.recent[len(r.recent)-r.maxRecent:]...)
+	}
+	return copyRec, true
+}
+
+// RecentSnapshotR1123 — копии recentCalls, от старых к новым.
+func (r *inflightRegistry) RecentSnapshotR1123() []types.InflightRequest {
+	if r == nil {
+		return nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]types.InflightRequest, len(r.recent))
+	copy(out, r.recent)
+	return out
+}
+
+// findSlotAssignmentR1123 — назначение слота конкретному запросу. Сначала по
+// request_id; совпадение только по session — fallback для старых воркеров, у
+// которых request_id в ActiveSlots отсутствовал.
+func findSlotAssignmentR1123(assignments []types.SlotAssignment, requestID, sessionID string) *types.SlotAssignment {
+	var bySession *types.SlotAssignment
+	sessionMatches := 0
+	for i := range assignments {
+		a := assignments[i]
+		if requestID != "" && a.RequestID == requestID {
+			c := a
+			return &c
+		}
+		if sessionID != "" && a.SessionID == sessionID {
+			sessionMatches++
+			c := a
+			bySession = &c
+		}
+	}
+	// Fallback по сессии допустим только когда в ней ровно один активный слот:
+	// иначе приписать вызов к чужому slot нельзя (лучше пусто, чем неверно).
+	if sessionMatches == 1 {
+		return bySession
+	}
+	return nil
 }
 
 func (r *inflightRegistry) SetSession(requestID, sessionID string) {
@@ -115,6 +190,69 @@ func (r *inflightRegistry) SetBackend(requestID, backendID string) {
 	if rec := r.byID[requestID]; rec != nil {
 		rec.BackendID = backendID
 		rec.LastActivity = time.Now()
+	}
+	r.mu.Unlock()
+}
+
+// SetPromptTokensR1123 — оценка/точный prompt, известные до ответа воркера.
+func (r *inflightRegistry) SetPromptTokensR1123(requestID string, prompt int64, source string) {
+	if r == nil || requestID == "" || prompt <= 0 {
+		return
+	}
+	r.mu.Lock()
+	if rec := r.byID[requestID]; rec != nil {
+		rec.PromptTokens = prompt
+		if source != "" {
+			rec.PromptTokensSource = source
+		}
+		rec.TotalTokens = rec.PromptTokens + rec.CompletionTokens
+		rec.LastActivity = time.Now()
+	}
+	r.mu.Unlock()
+}
+
+// SetUsageR1123 — фактический usage воркера (prompt/completion) для запроса.
+func (r *inflightRegistry) SetUsageR1123(requestID string, prompt, completion int64) {
+	if r == nil || requestID == "" || (prompt <= 0 && completion <= 0) {
+		return
+	}
+	r.mu.Lock()
+	if rec := r.byID[requestID]; rec != nil {
+		if prompt > 0 {
+			rec.PromptTokens = prompt
+			rec.PromptTokensSource = "worker"
+		}
+		if completion > 0 {
+			rec.CompletionTokens = completion
+		}
+		rec.TotalTokens = rec.PromptTokens + rec.CompletionTokens
+		rec.LastActivity = time.Now()
+	}
+	r.mu.Unlock()
+}
+
+// SetStatusR1123 — HTTP-статус, известный к концу запроса (до Finish).
+func (r *inflightRegistry) SetStatusR1123(requestID string, status int) {
+	if r == nil || requestID == "" || status <= 0 {
+		return
+	}
+	r.mu.Lock()
+	if rec := r.byID[requestID]; rec != nil {
+		rec.Status = status
+	}
+	r.mu.Unlock()
+}
+
+// SetSlotR1123 — сохранить последний слот, увиденный в снимке Monitor. Нужен
+// как fallback, если метрики воркера не успели дожить до завершения запроса.
+func (r *inflightRegistry) SetSlotR1123(requestID string, slot types.SlotAssignment) {
+	if r == nil || requestID == "" {
+		return
+	}
+	r.mu.Lock()
+	if rec := r.byID[requestID]; rec != nil {
+		c := slot
+		rec.Slot = &c
 	}
 	r.mu.Unlock()
 }
@@ -287,6 +425,18 @@ func inflightSetChatFromCtxR1108(ctx context.Context, chat ChatIdentityR910) {
 	}
 }
 
+func inflightSetPromptTokensFromCtxR1123(ctx context.Context, prompt int64, source string) {
+	if ref := inflightRefFromCtxR1108(ctx); ref != nil {
+		ref.registry.SetPromptTokensR1123(ref.requestID, prompt, source)
+	}
+}
+
+func inflightSetStatusFromCtxR1123(ctx context.Context, status int) {
+	if ref := inflightRefFromCtxR1108(ctx); ref != nil {
+		ref.registry.SetStatusR1123(ref.requestID, status)
+	}
+}
+
 // slotAssignmentsR1113 — плоский снимок занятых слотов из последних метрик
 // воркеров. Используется только для наблюдаемости (какая сессия какой слот
 // заняла); scheduling по этому снимку не принимает решений.
@@ -328,28 +478,12 @@ func (p *Proxy) GetActiveRequestListR1108() []types.InflightRequest {
 	if len(assignments) == 0 || len(list) == 0 {
 		return list
 	}
-	byRequest := make(map[string]types.SlotAssignment, len(assignments))
-	bySession := make(map[string]types.SlotAssignment, len(assignments))
-	for _, a := range assignments {
-		if a.RequestID != "" {
-			byRequest[a.RequestID] = a
-		}
-		if a.SessionID != "" {
-			bySession[a.SessionID] = a
-		}
-	}
 	for i := range list {
-		var a types.SlotAssignment
-		var ok bool
-		if list[i].RequestID != "" {
-			a, ok = byRequest[list[i].RequestID]
-		}
-		if !ok && list[i].SessionID != "" {
-			a, ok = bySession[list[i].SessionID]
-		}
-		if ok {
-			copyA := a
-			list[i].Slot = &copyA
+		if a := findSlotAssignmentR1123(assignments, list[i].RequestID, list[i].SessionID); a != nil {
+			list[i].Slot = a
+			if list[i].RequestID != "" {
+				p.inflight.SetSlotR1123(list[i].RequestID, *a)
+			}
 		}
 	}
 	return list

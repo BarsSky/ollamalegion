@@ -17,6 +17,13 @@
   `gguf-caps-moe-r1134.test.js`.
 - Следующий шаг: сборка r1134 и live-проверка гейтов из WebUI на Cascade 3;
   затем ключевая матрица MoE cache/nCpuMoe и отчёт.
+- **Выпуск r1134:** образы `balancer:r1134`, `webui:r1134`,
+  `cppworker:gpu-r1134` (identity `c72f2ed3`) собраны; локальный `ol-stack`
+  пересоздан. Live: `/api/models/files` отдаёт для Cascade 3
+  `moe=true`, `expertCount=128`, `expertUsedCount=6`, `mtpModel=false`;
+  PUT гейтов `enableMoECache/enableNCPUMoe=true` через API → `applied`;
+  значения вернулись через GET; после проверки гейты возвращены в `false`,
+  worker r1134, донор r1127.
 
 ## [Unreleased — R1133: env→API/WebUI, maxNCtx и reasoning budget message, 2026-12-25]
 

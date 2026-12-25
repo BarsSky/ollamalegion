@@ -43,10 +43,19 @@
 - **Тесты:** worker — `TestR1126_ConfigIncludesRPCStateSummary`; WebUI —
   `gguf-rpc-node-state-r172.test.js` (busy/idle/down + обратная
   совместимость); i18n RU/EN.
-- **Статус:** в r1125 этот код ещё не входит; нужна следующая сборка
-  cppworker и webui. Остальные архитектурные остатки (единый парсер ответа,
-  профиль вместо глобальных env-переключателей, onboarding семейств)
-  продолжаются в плане R1124/R1126.
+- **Выпуск r1126:** собраны `balancer:r1126`, `webui:r1126`,
+  `cppworker:gpu-r1126` (CUDA 12.8.0, arch `75;86;120`, commit identity
+  `41089037`), теги записаны в `.env`/`.env.example`/manifest. Сборка
+  использовала кэш тяжёлых этапов; локальный `ol-stack` пересоздан на r1126.
+- **Локальная проверка r1126:** Qwen3-4B non-stream/stream/tools и
+  `/v1/chat/completions`, Nemotron-4B с think, RPC disabled. Streaming
+  `/api/chat` дал `chat_parse=true`; в worker events есть `chat_parse_active`
+  для `/api/chat` и `/v1/chat/completions`; bundle без prompt/request файлов,
+  `last-prompt` redacted. Логи: `dist/r1126-local-test/`.
+- **Осталось:** streaming `/v1/chat/completions` и completion-поверхности
+  всё ещё на legacy state/writers; старые protocol-списки/env; политика
+  `LB_ALLOW_SENSITIVE_LOG_TEXT`; технический хвост R840. RPC-раскладка
+  проверяется позже отдельно.
 
 ## [Unreleased — R1125: структурированное состояние RPC (busy/lost) в worker-логе, 2026-12-25]
 

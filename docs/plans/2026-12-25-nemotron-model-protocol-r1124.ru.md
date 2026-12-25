@@ -116,6 +116,12 @@ tools-thinking и т.п.) — общеворкерные операции/умо
 - Onboarding семейств: в `docs/architecture/model-families.md` добавлен
   формальный чек-лист «границы → data-модуль → профиль → фикстуры →
   слабая модель → docs/C++ parity».
+- Release r1126: образы `balancer/webui/cppworker` собраны
+  (identity `41089037`), локальный `ol-stack` пересоздан. Живой прогон:
+  non-stream/stream/tools `/api/chat`, non-stream `/v1/chat/completions`,
+  Nemotron think; streaming summary `chat_parse=true`, event
+  `chat_parse_active` для `/api/chat` и `/v1/chat/completions`; логи —
+  `dist/r1126-local-test/`.
 
 Осталось (обязательные остатки, не только прогоны):
 

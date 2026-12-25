@@ -18,6 +18,11 @@
   модель выгружена; после возврата донора и перезагрузки layout снова
   RPC-раскладка. Локальный `CPPWORKER_MAX_N_CTX` возвращён в 34816.
 - Логи и bundle: `dist/rpc-13.34-r1127/`.
+- **Выпуск r1128:** C++-бридж пересобран и слинкован (удаление
+  `chat_template_override` прошло компиляцию); образы `balancer:r1128`,
+  `webui:r1128`, `cppworker:gpu-r1128` (identity `b0cbcdbb`) собраны,
+  локальный `ol-stack` пересоздан. Sanity: `/api/chat` Qwen3-4B → `OK`,
+  `done_reason=stop`. Донор остаётся на r1127 (тот же RPC 12/llama commit).
 
 ## [Unreleased — R1127: структурный парсер для streaming OpenAI chat, 2026-12-25]
 

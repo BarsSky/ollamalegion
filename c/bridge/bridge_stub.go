@@ -382,7 +382,6 @@ func (m *ModelHandle) GetSpecialTokens() ([]string, error) {
 // В stub-режиме нет реального llama.cpp, поэтому всегда возвращает
 // ErrNoChatTemplate. Совпадает с поведением GetChatTemplate.
 func (m *ModelHandle) ApplyChatTemplateWithThinking(
-	chatTemplateOverride string,
 	messages []ChatMessage,
 	enableThinking bool,
 	addGenerationPrompt bool,
@@ -396,7 +395,6 @@ func (m *ModelHandle) ApplyChatTemplateWithThinking(
 // = false и вызывающий включит текстовую преамбулу — поведение то же, что было
 // до R434 (см. cmd/cppworker/buildChatPromptWithOptions).
 func (m *ModelHandle) ApplyChatTemplateWithTools(
-	chatTemplateOverride string,
 	messages []ChatMessage,
 	toolsJSON string,
 	enableThinking bool,
@@ -1096,7 +1094,6 @@ type ChatParseChunk struct {
 type ChatParseSession struct{}
 
 func (m *ModelHandle) NewChatParseSession(
-	chatTemplateOverride string,
 	toolsJSON string,
 	messages []ChatMessage,
 	enableThinking bool,

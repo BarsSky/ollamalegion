@@ -257,7 +257,6 @@ extern "C" {
 // вызывающий понимает, что auto-parser поддерживает (0 = CONTENT_ONLY).
 void* bridge_chat_parse_session_create(
     void* model,
-    const char* chat_template_override,
     const char* tools_json,
     const struct CBridgeChatMessage* messages,
     int32_t n_messages,
@@ -279,8 +278,7 @@ void* bridge_chat_parse_session_create(
     // std::terminate всего cppworker. Поэтому любой сбой = NULL, и воркер идёт
     // прежним текстовым путём (см. requestParseR867).
     try {
-        std::string tmpl_override = (chat_template_override != NULL) ? std::string(chat_template_override) : std::string();
-        common_chat_templates_ptr tmpls = common_chat_templates_init(lmodel, tmpl_override, "", "");
+        common_chat_templates_ptr tmpls = common_chat_templates_init(lmodel, "", "", "");
         if (tmpls == nullptr) {
             return NULL;
         }

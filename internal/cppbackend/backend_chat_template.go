@@ -52,7 +52,6 @@ func (b *Backend) ApplyChatTemplate(modelName, system string, messages []bridge.
 // Параметры:
 //
 //	modelName         — загруженная модель
-//	chatTemplateOverride — кастомный Jinja template ("" = use GGUF default)
 //	messages          — список chat-сообщений (включая system если нужно)
 //	enableThinking    — true = native thinking mode
 //	addGenerationPrompt — true = добавить assistant turn tokens в конец
@@ -63,7 +62,7 @@ func (b *Backend) ApplyChatTemplate(modelName, system string, messages []bridge.
 //	supportsThinking  — true если template поддерживает thinking
 //	error             — nil / generic error
 func (b *Backend) ApplyChatTemplateWithThinking(
-	modelName, chatTemplateOverride string,
+	modelName string,
 	messages []bridge.ChatMessage,
 	enableThinking, addGenerationPrompt bool,
 ) (string, bool, error) {
@@ -79,7 +78,7 @@ func (b *Backend) ApplyChatTemplateWithThinking(
 	chatTemplateMu.Lock()
 	defer chatTemplateMu.Unlock()
 	return inst.handle.ApplyChatTemplateWithThinking(
-		chatTemplateOverride, messages, enableThinking, addGenerationPrompt,
+		messages, enableThinking, addGenerationPrompt,
 	)
 }
 
@@ -95,7 +94,7 @@ func (b *Backend) ApplyChatTemplateWithThinking(
 //	toolFormat      — common_chat_format, которым llama.cpp видит вызовы
 //	                  (0 = CONTENT_ONLY)
 func (b *Backend) ApplyChatTemplateWithTools(
-	modelName, chatTemplateOverride string,
+	modelName string,
 	messages []bridge.ChatMessage,
 	toolsJSON string,
 	enableThinking, addGenerationPrompt bool,
@@ -112,7 +111,7 @@ func (b *Backend) ApplyChatTemplateWithTools(
 	chatTemplateMu.Lock()
 	defer chatTemplateMu.Unlock()
 	return inst.handle.ApplyChatTemplateWithTools(
-		chatTemplateOverride, messages, toolsJSON, enableThinking, addGenerationPrompt,
+		messages, toolsJSON, enableThinking, addGenerationPrompt,
 	)
 }
 
@@ -123,7 +122,7 @@ func (b *Backend) ApplyChatTemplateWithTools(
 // воркер отдаёт ей куски сгенерированного текста и получает content,
 // reasoning_content и tool_calls полями, без поиска маркеров.
 func (b *Backend) NewChatParseSession(
-	modelName, chatTemplateOverride, toolsJSON string,
+	modelName, toolsJSON string,
 	messages []bridge.ChatMessage,
 	enableThinking, addGenerationPrompt bool,
 ) (*bridge.ChatParseSession, int, error) {
@@ -139,7 +138,7 @@ func (b *Backend) NewChatParseSession(
 	chatTemplateMu.Lock()
 	defer chatTemplateMu.Unlock()
 	return inst.handle.NewChatParseSession(
-		chatTemplateOverride, toolsJSON, messages, enableThinking, addGenerationPrompt,
+		toolsJSON, messages, enableThinking, addGenerationPrompt,
 	)
 }
 

@@ -12,7 +12,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -921,7 +920,6 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	//
 	// R394.2: не считаем второй раз — generatedTokens (выше) это ровно то же
 	// число токенов сырого вывода, посчитанное тем же токенизатором.
-	fullOutputCount := generatedTokens
 	promptTokensTools := countTokensSafe(modelName, prompt)
 
 	// R66b (2026-09-22): отделяем prefill (TTFT) от генерации. До фикса
@@ -1059,7 +1057,7 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 		"load_duration":        loadDurationNsR493(r.Context()),
 		"prompt_eval_count":    promptTokensTools,
 		"prompt_eval_duration": promptEvalNsTools,
-		"eval_count":           fullOutputCount,
+		"eval_count":           generatedTokens,
 		"eval_duration":        totalNs - promptEvalNsTools,
 	}
 
@@ -1402,39 +1400,4 @@ func writeChatStreamResponseWithTools(w http.ResponseWriter, r *http.Request, mo
 	// там, где значения уже посчитаны.
 	logToolsStreamSummary(run, sw, r, start, duration, fullOutput, finalChunk, toolCalls, tools,
 		budgetTokens, generatedTokens, reasoningOut, toolCallsFromReasoning)
-}
-
-// chatStreamFinish — состояние финальной части /api/chat-стрима (R526).
-//
-// Вынесено из writeChatStreamResponse: ~230 строк финализации перестали быть
-// частью 519-строчной функции. Поведение не менялось: тело перенесено дословно,
-// изменён только способ доступа к состоянию (поля вместо локальных переменных).
-type chatStreamFinish struct {
-	// Порядок полей — под fieldalignment (R527: «368 pointer bytes could be 320»):
-	// сначала указатели/интерфейсы, затем строки, затем значения и флаги. Порядок
-	// ни на что не влияет: конструктор использует именованные поля.
-	start                time.Time
-	prefillStartTime     time.Time
-	ctx                  context.Context
-	firstTokenAt         *int64
-	thinkOverride        *bool
-	streamErr            *error
-	contentSeen          *strings.Builder
-	callback             func(string) bool
-	sw                   *safeStreamWriter
-	r                    *http.Request
-	emittedContentRawLen *int
-	outputBuf            *strings.Builder
-	rcParser             *ReasoningStreamState
-	modelName            string
-	createdAt            string
-	prompt               string
-	// R783: аварийный повтор без размышлений (см. reasoning_budget.go).
-	// noThinkingPrompt пуст, если размышления выключены или шаблон не поддержал
-	// native enable_thinking=false — тогда повтор невозможен и остаётся честный
-	// done_reason=length с пояснением.
-	noThinkingPrompt string
-	params           bridge.GenerationParams
-	rcSendReasoning  bool
-	reasoningEnabled bool
 }

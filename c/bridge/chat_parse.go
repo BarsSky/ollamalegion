@@ -52,7 +52,6 @@ type ChatParseSession struct {
 // format - common_chat_format llama.cpp (0 = CONTENT_ONLY): по нему видно,
 // распознал ли auto-parser reasoning/tool-format этой модели.
 func (m *ModelHandle) NewChatParseSession(
-	chatTemplateOverride string,
 	toolsJSON string,
 	messages []ChatMessage,
 	enableThinking bool,
@@ -94,11 +93,6 @@ func (m *ModelHandle) NewChatParseSession(
 		}
 	}
 
-	var cOverride *C.char
-	if chatTemplateOverride != "" {
-		cOverride = C.CString(chatTemplateOverride)
-		toFree = append(toFree, unsafe.Pointer(cOverride))
-	}
 	var cTools *C.char
 	if toolsJSON != "" {
 		cTools = C.CString(toolsJSON)
@@ -108,7 +102,6 @@ func (m *ModelHandle) NewChatParseSession(
 	var format C.int32_t
 	handle := C.bridge_chat_parse_session_create(
 		unsafe.Pointer(m.ptr),
-		cOverride,
 		cTools,
 		&cMsgs[0],
 		C.int32_t(len(cMsgs)),

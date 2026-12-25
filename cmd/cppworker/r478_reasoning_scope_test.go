@@ -41,29 +41,37 @@ func funcBodyR478(t *testing.T, src, header string) string {
 	return b.String()
 }
 
-// TestR478_NonToolsChatDoesNotUseToolsEchoGate — в writeChatStreamResponse не
-// должно быть гейта toolsThinkingEchoR470.
+// TestR478_NonToolsChatDoesNotUseToolsEchoGate — R1126/R1127: общий writer
+// вызывается для plain /api/chat с plainMode. В этой ветке должен работать
+// ReasoningWantedByClient, а не tools-гейт R470. Старый отдельный
+// writeChatStreamResponse удалён как мёртвый (R1128).
 func TestR478_NonToolsChatDoesNotUseToolsEchoGate(t *testing.T) {
-	// R626: функция могла переехать в файл стрим-инструментов — читаем оба.
-	data1, err := os.ReadFile("handlers_chat.go")
-	if err == nil {
-		data2, err2 := os.ReadFile("handlers_chat_stream_tools.go")
-		if err2 == nil {
-			data1 = append(data1, data2...)
-		}
-	}
-	data := data1
+	data, err := os.ReadFile("handlers_chat_stream_tools.go")
 	if err != nil {
-		t.Fatalf("чтение handlers_chat.go: %v", err)
+		t.Fatalf("чтение handlers_chat_stream_tools.go: %v", err)
 	}
 	src := string(data)
-	body := funcBodyR478(t, src, "func writeChatStreamResponse(w http.ResponseWriter")
-
-	if strings.Contains(body, "toolsThinkingEchoR470") {
-		t.Fatal("в writeChatStreamResponse снова стоит гейт R470: на обычном /api/chat у reasoning-моделей пропадёт видимый ответ")
+	if strings.Contains(src, "func writeChatStreamResponse(w http.ResponseWriter") {
+		t.Fatal("старый writeChatStreamResponse вернулся в код: plainMode должен идти через общий writer")
 	}
-	if !strings.Contains(body, "ReasoningWantedByClient") {
-		t.Fatal("в writeChatStreamResponse нет ReasoningWantedByClient — политика отдачи размышлений не применяется")
+	body := funcBodyR478(t, src, "func writeChatStreamResponseWithTools(")
+	start := strings.Index(body, "if plainMode {")
+	if start < 0 {
+		t.Fatal("в общем writer нет ветки if plainMode — plain /api/chat потерял отдельную политику reasoning")
+	}
+	var block strings.Builder
+	for _, line := range strings.Split(body[start:], "\n") {
+		block.WriteString(line)
+		block.WriteString("\n")
+		if strings.TrimSpace(line) == "}" {
+			break
+		}
+	}
+	if strings.Contains(block.String(), "toolsThinkingEchoR470") {
+		t.Fatal("в plainMode снова стоит tools-гейт R470: на обычном /api/chat у reasoning-моделей пропадёт видимый ответ")
+	}
+	if !strings.Contains(block.String(), "ReasoningWantedByClient(thinkOverride)") {
+		t.Fatal("в plainMode нет ReasoningWantedByClient(thinkOverride) — политика отдачи размышлений не применяется")
 	}
 }
 

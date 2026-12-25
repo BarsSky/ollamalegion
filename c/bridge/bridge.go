@@ -2175,7 +2175,6 @@ func (m *ModelHandle) GetSpecialTokens() ([]string, error) {
 //
 // Параметры:
 //
-//	chatTemplateOverride  — кастомный Jinja template ("" = use GGUF default)
 //	messages              — список chat-сообщений (включая system если нужно)
 //	enableThinking        — true = native thinking mode
 //	addGenerationPrompt   — true = добавить assistant turn tokens в конец
@@ -2199,7 +2198,6 @@ func (m *ModelHandle) GetSpecialTokens() ([]string, error) {
 //	toolFormat    — common_chat_format, которым llama.cpp видит вызовы этой
 //	                модели (0 = CONTENT_ONLY).
 func (m *ModelHandle) applyChatTemplateInternal(
-	chatTemplateOverride string,
 	messages []ChatMessage,
 	toolsJSON string,
 	enableThinking bool,
@@ -2279,12 +2277,6 @@ func (m *ModelHandle) applyChatTemplateInternal(
 		}
 	}()
 
-	var cOverride *C.char
-	if chatTemplateOverride != "" {
-		cOverride = C.CString(chatTemplateOverride)
-		defer C.free(unsafe.Pointer(cOverride))
-	}
-
 	// R434: инструменты уходят в шаблон как OpenAI-массив (тот же, что прислал
 	// клиент). Пустая строка = без инструментов (прежнее поведение).
 	var cTools *C.char
@@ -2300,7 +2292,6 @@ func (m *ModelHandle) applyChatTemplateInternal(
 	// void*. CGo не делает auto-cast — нужен явный unsafe.Pointer().
 	ret := C.bridge_chat_templates_apply_with_tools(
 		unsafe.Pointer(m.ptr),
-		cOverride,
 		cTools,
 		&cMsgs[0],
 		C.int32_t(len(cMsgs)),
@@ -2331,7 +2322,6 @@ func (m *ModelHandle) applyChatTemplateInternal(
 		cToolsRendered = C.bool(false)
 		ret = C.bridge_chat_templates_apply_with_tools(
 			unsafe.Pointer(m.ptr),
-			cOverride,
 			cTools,
 			&cMsgs[0],
 			C.int32_t(len(cMsgs)),
@@ -2360,13 +2350,12 @@ func (m *ModelHandle) applyChatTemplateInternal(
 
 // ApplyChatTemplateWithThinking — прежний вид API (prompt, supportsThinking, err).
 func (m *ModelHandle) ApplyChatTemplateWithThinking(
-	chatTemplateOverride string,
 	messages []ChatMessage,
 	enableThinking bool,
 	addGenerationPrompt bool,
 ) (string, bool, error) {
 	prompt, supportsThinking, _, _, err := m.applyChatTemplateInternal(
-		chatTemplateOverride, messages, "", enableThinking, addGenerationPrompt)
+		messages, "", enableThinking, addGenerationPrompt)
 	return prompt, supportsThinking, err
 }
 
@@ -2381,13 +2370,12 @@ func (m *ModelHandle) ApplyChatTemplateWithThinking(
 // вызывающий обязан включить текстовую преамбулу со списком инструментов —
 // иначе модель о них просто не узнает.
 func (m *ModelHandle) ApplyChatTemplateWithTools(
-	chatTemplateOverride string,
 	messages []ChatMessage,
 	toolsJSON string,
 	enableThinking bool,
 	addGenerationPrompt bool,
 ) (prompt string, supportsThinking bool, toolsRendered bool, toolFormat int, err error) {
-	return m.applyChatTemplateInternal(chatTemplateOverride, messages, toolsJSON, enableThinking, addGenerationPrompt)
+	return m.applyChatTemplateInternal(messages, toolsJSON, enableThinking, addGenerationPrompt)
 }
 
 // ErrNoChatTemplate — в GGUF нет tokenizer.chat_template.

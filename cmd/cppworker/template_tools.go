@@ -82,7 +82,7 @@ func tryRenderToolsPromptR434(
 
 	render := func(history []bridge.ChatMessage, enableThinking bool) (string, bool, bool, int, error) {
 		return safeApplyChatTemplateWithTools(
-			modelName, "", history, string(toolsJSON),
+			modelName, history, string(toolsJSON),
 			enableThinking, true /* addGenerationPrompt */)
 	}
 

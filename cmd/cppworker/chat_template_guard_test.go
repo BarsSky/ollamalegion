@@ -83,7 +83,7 @@ func TestSafeApplyChatTemplateWithThinking_SharesPoisonFlag(t *testing.T) {
 	clearChatTemplateBroken(model)
 	withNilBackend(t)
 
-	_, _, err := safeApplyChatTemplateWithThinking(model, "", []bridge.ChatMessage{{Role: "user", Content: "привет"}}, true, true)
+	_, _, err := safeApplyChatTemplateWithThinking(model, []bridge.ChatMessage{{Role: "user", Content: "привет"}}, true, true)
 	if err == nil {
 		t.Fatal("ожидалась ошибка: паника должна быть поймана и на native-пути")
 	}

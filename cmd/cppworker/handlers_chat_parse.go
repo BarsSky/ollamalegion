@@ -116,7 +116,7 @@ func (x *toolsStreamRun) requestParseR867(prompt string, enableThinking bool) bo
 		return false
 	}
 	sess, format, err := backend.NewChatParseSession(
-		x.modelName, "", x.parseToolsJSON,
+		x.modelName, x.parseToolsJSON,
 		msgsToBridge(x.parseMsgs), enableThinking, true /* addGenerationPrompt */)
 	if err != nil {
 		x.parseFallback = "create: " + err.Error()

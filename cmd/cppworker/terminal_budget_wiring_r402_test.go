@@ -71,7 +71,9 @@ func TestR402_NoCallbackCounterForBudget(t *testing.T) {
 // иначе клиент недооценивает заполненность контекста (симптом «видно не то
 // значение» + «увеличьте контекст вручную»).
 func TestR402_EvalCountIncludesReasoning(t *testing.T) {
-	chat := readMainSourceR402(t, "handlers_chat.go")
+	// R1128: plain /api/chat и tools/JSON используют один writer; финальный
+	// кадр с eval_count живёт в handlers_chat_stream_tools.go.
+	chat := readMainSourceR402(t, "handlers_chat.go") + readMainSourceR402(t, "handlers_chat_stream_tools.go")
 	if !regexp.MustCompile(`"eval_count":\s*generatedTokens`).MatchString(chat) {
 		t.Fatal("handlers_chat.go: eval_count обязан быть generatedTokens (сырой вывод, включая reasoning), " +
 			"а не подсчёт по видимому тексту")

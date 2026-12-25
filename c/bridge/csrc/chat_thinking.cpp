@@ -58,7 +58,6 @@ static inline std::string promptTextR493(const common_chat_prompt & p) { return 
 // Так решение не зависит от имён моделей и от внутренних эвристик llama.cpp.
 static int32_t bridge_chat_templates_apply_common(
     void* model,
-    const char* chat_template_override,
     const char* tools_json,
     const struct CBridgeChatMessage* messages,
     int32_t n_messages,
@@ -73,7 +72,6 @@ static int32_t bridge_chat_templates_apply_common(
 // bridge_chat_templates_apply_common — общая реализация (см. forward-declaration).
 static int32_t bridge_chat_templates_apply_common(
     void* model,
-    const char* chat_template_override,
     const char* tools_json,
     const struct CBridgeChatMessage* messages,
     int32_t n_messages,
@@ -153,12 +151,9 @@ static int32_t bridge_chat_templates_apply_common(
     }
 
     // Инициализируем common_chat_templates из GGUF metadata.
-    // Пустой override означает "использовать template из GGUF".
-    std::string tmpl_override = (chat_template_override != NULL) ? std::string(chat_template_override) : std::string();
-
     common_chat_templates_ptr tmpls = common_chat_templates_init(
         lmodel,
-        tmpl_override,
+        "",  // template override (R840 удалён; всегда шаблон из GGUF)
         "",  // bos_token_override
         ""   // eos_token_override
     );
@@ -257,7 +252,6 @@ typedef struct llama_model llama_model_t;
 //
 // Параметры:
 //   model                    — загруженная модель (ModelHandle из bridge_load_model)
-//   chat_template_override   — кастомный template (NULL = использовать GGUF default)
 //   messages                 — массив {role, content} пар
 //   n_messages               — количество сообщений
 //   enable_thinking          — true = native thinking mode (Qwen3-thinking etc.)
@@ -273,7 +267,6 @@ typedef struct llama_model llama_model_t;
 //   -4  output buffer too small (для retry с большим буфером)
 int32_t bridge_chat_templates_apply_with_thinking(
     void* model,                                      // ModelHandle
-    const char* chat_template_override,                // NULL = use GGUF default
     const struct CBridgeChatMessage* messages,         // массив сообщений
     int32_t n_messages,
     bool enable_thinking,
@@ -283,7 +276,7 @@ int32_t bridge_chat_templates_apply_with_thinking(
     bool* out_supports_thinking
 ) {
     return bridge_chat_templates_apply_common(
-        model, chat_template_override, /*tools_json=*/NULL,
+        model, /*tools_json=*/NULL,
         messages, n_messages, enable_thinking, add_generation_prompt,
         out_buf, out_buf_size, out_supports_thinking,
         /*out_tools_rendered=*/NULL, /*out_format=*/NULL);
@@ -303,7 +296,6 @@ int32_t bridge_chat_templates_apply_with_thinking(
 // Возвращает те же коды, что ..._with_thinking.
 int32_t bridge_chat_templates_apply_with_tools(
     void* model,
-    const char* chat_template_override,
     const char* tools_json,
     const struct CBridgeChatMessage* messages,
     int32_t n_messages,
@@ -316,7 +308,7 @@ int32_t bridge_chat_templates_apply_with_tools(
     int32_t* out_format
 ) {
     return bridge_chat_templates_apply_common(
-        model, chat_template_override, tools_json,
+        model, tools_json,
         messages, n_messages, enable_thinking, add_generation_prompt,
         out_buf, out_buf_size, out_supports_thinking,
         out_tools_rendered, out_format);

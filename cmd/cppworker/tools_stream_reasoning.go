@@ -172,14 +172,14 @@ func buildChatPromptNoThinkingR406(msgs []chatMessage, modelName string) string 
 	msgs = historyCompactR838(msgs, modelName)
 	caps := templateToolCapsForModel(modelName)
 	if p, _, err := safeApplyChatTemplateWithThinking(
-		modelName, "", buildTemplateToolHistoryR831(msgs, caps), false, true); err == nil && p != "" {
+		modelName, buildTemplateToolHistoryR831(msgs, caps), false, true); err == nil && p != "" {
 		return p
 	}
 	if usesStructuredToolHistory(caps) {
 		// Тот же fallback, что в buildChatPrompt: шаблон отказался рисовать
 		// структурные tool_calls — пробуем текстовую форму.
 		if p, _, err := safeApplyChatTemplateWithThinking(
-			modelName, "", buildLegacyToolHistory(msgs, caps), false, true); err == nil && p != "" {
+			modelName, buildLegacyToolHistory(msgs, caps), false, true); err == nil && p != "" {
 			return p
 		}
 	}

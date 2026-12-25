@@ -61,11 +61,12 @@ func TestR493_DoneChunksReadLoadDuration(t *testing.T) {
 		}
 		return string(data)
 	}
-	// R626 (2026-11-19): tool-путь переехал в отдельный файл, поэтому читаем ОБА —
-	// сторож проверяет, что кадр load_duration собирается в обоих путях.
+	// R1128: обычный /api/chat и tools/JSON идут через один writer, поэтому
+	// один кадр с load_duration обязан быть в общем пути; отдельный старый
+	// writeChatStreamResponse удалён.
 	chat := read("handlers_chat.go") + read("handlers_chat_stream_tools.go")
-	if n := strings.Count(chat, `"load_duration":        loadDurationNsR493(r.Context()),`); n != 2 {
-		t.Fatalf("кадров с load_duration в путях чата: %d, ожидалось 2 (обычный и tool-путь)", n)
+	if n := strings.Count(chat, `"load_duration":        loadDurationNsR493(r.Context()),`); n != 1 {
+		t.Fatalf("кадров с load_duration в общем chat-пути: %d, ожидалось 1 (общий writer)", n)
 	}
 	if n := strings.Count(chat, "withLoadScopeR493(r.Context())"); n < 1 {
 		t.Fatal("handleChat не ставит ячейку загрузки: измерение уйдёт в никуда")

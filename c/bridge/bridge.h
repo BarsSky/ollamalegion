@@ -812,7 +812,6 @@ typedef struct CBridgeChatMessage CBridgeChatMessage;
 //
 // Параметры:
 //   model                    — загруженная модель (ModelHandle из bridge_load_model)
-//   chat_template_override   — кастомный Jinja template (NULL = use GGUF default)
 //   messages                 — массив {role, content} пар
 //   n_messages               — количество сообщений
 //   enable_thinking          — true = native thinking mode
@@ -829,7 +828,6 @@ typedef struct CBridgeChatMessage CBridgeChatMessage;
 //   -4    output buffer too small (caller может retry с большим out_buf)
 int32_t bridge_chat_templates_apply_with_thinking(
     void* model,
-    const char* chat_template_override,
     const struct CBridgeChatMessage* messages,
     int32_t n_messages,
     bool enable_thinking,
@@ -861,7 +859,6 @@ int32_t bridge_chat_templates_apply_with_thinking(
 // аргументы, -3 init шаблона, -4 буфер мал.
 int32_t bridge_chat_templates_apply_with_tools(
     void* model,
-    const char* chat_template_override,
     const char* tools_json,
     const struct CBridgeChatMessage* messages,
     int32_t n_messages,
@@ -1157,13 +1154,12 @@ int32_t bridge_token_is_eog(ModelHandle model, int32_t token);
 // поля. Удержание вывода и contentSealed в воркере после этого не нужны.
 //
 // bridge_chat_parse_session_create — открыть сессию разбора.
-//   model, chat_template_override, tools_json, messages, n_messages,
+//   model, tools_json, messages, n_messages,
 //   enable_thinking, add_generation_prompt — те же входы, что у рендера prompt;
 //   out_format — [OUT] common_chat_format (0 = CONTENT_ONLY).
 // Возвращает opaque handle или NULL (нет шаблона/неверные аргументы).
 void* bridge_chat_parse_session_create(
     void* model,
-    const char* chat_template_override,
     const char* tools_json,
     const struct CBridgeChatMessage* messages,
     int32_t n_messages,

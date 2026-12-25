@@ -16,9 +16,9 @@
 // полностью протестирован в stub — для этого нужен реальный build.
 //
 // Эти тесты проверяют:
-//   1. Сигнатура ApplyChatTemplateWithThinking в bridge layer
-//   2. compile-time check что buildChatPrompt компилируется с native path
-//   3. fallback path не падает на stub
+//  1. Сигнатура ApplyChatTemplateWithThinking в bridge layer
+//  2. compile-time check что buildChatPrompt компилируется с native path
+//  3. fallback path не падает на stub
 package main
 
 import (
@@ -46,10 +46,10 @@ func TestBuildChatPrompt_EnableReasoningFalse_NoNativeCall(t *testing.T) {
 	defer func() { currentConfig = prevCfg }()
 
 	currentConfig = &cppbackend.Config{
-		Host:             "127.0.0.1",
-		Port:             18091,
-		ModelsDir:        t.TempDir(),
-		EnableReasoning:  false,
+		Host:            "127.0.0.1",
+		Port:            18091,
+		ModelsDir:       t.TempDir(),
+		EnableReasoning: false,
 	}
 
 	msgs := []chatMessage{
@@ -81,10 +81,10 @@ func TestBuildChatPrompt_EnableReasoningTrue_StubFallback(t *testing.T) {
 	defer func() { currentConfig = prevCfg }()
 
 	currentConfig = &cppbackend.Config{
-		Host:             "127.0.0.1",
-		Port:             18091,
-		ModelsDir:        t.TempDir(),
-		EnableReasoning:  true,
+		Host:            "127.0.0.1",
+		Port:            18091,
+		ModelsDir:       t.TempDir(),
+		EnableReasoning: true,
 	}
 
 	msgs := []chatMessage{
@@ -117,6 +117,5 @@ func TestBuildChatPrompt_CompileTimeCheck(t *testing.T) {
 	//   1. BuildChatPrompt существует и принимает (msgs []chatMessage, modelName string) → (string, error).
 	//   2. cppbackend.Backend.ApplyChatTemplateWithThinking существует.
 	var _ func([]chatMessage, string) (string, error) = buildChatPrompt
-	var _ func(*cppbackend.Backend, string, string, []bridge.ChatMessage, bool, bool) (string, bool, error) =
-		(*cppbackend.Backend).ApplyChatTemplateWithThinking
+	var _ func(*cppbackend.Backend, string, []bridge.ChatMessage, bool, bool) (string, bool, error) = (*cppbackend.Backend).ApplyChatTemplateWithThinking
 }

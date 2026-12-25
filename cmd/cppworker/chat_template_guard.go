@@ -120,7 +120,7 @@ func safeApplyChatTemplate(modelName, system string, msgs []bridge.ChatMessage, 
 // пути, чтобы вторая точка входа не осталась без защиты (именно так и возник
 // живой дефект).
 func safeApplyChatTemplateWithThinking(
-	modelName, chatTemplateOverride string,
+	modelName string,
 	msgs []bridge.ChatMessage,
 	enableThinking, addGenerationPrompt bool,
 ) (prompt string, supportsThinking bool, err error) {
@@ -134,7 +134,7 @@ func safeApplyChatTemplateWithThinking(
 			prompt, supportsThinking, err = "", false, fmt.Errorf("native cgo panic: %v", r)
 		}
 	}()
-	return backend.ApplyChatTemplateWithThinking(modelName, chatTemplateOverride, msgs, enableThinking, addGenerationPrompt)
+	return backend.ApplyChatTemplateWithThinking(modelName, msgs, enableThinking, addGenerationPrompt)
 }
 
 // safeApplyChatTemplateWithTools — R434 (2026-11-05): тот же guard для рендера
@@ -145,7 +145,7 @@ func safeApplyChatTemplateWithThinking(
 // llama.cpp видит вызовы), и потерять их по пути нельзя — именно по ним
 // решается, добавлять ли текстовую преамбулу.
 func safeApplyChatTemplateWithTools(
-	modelName, chatTemplateOverride string,
+	modelName string,
 	msgs []bridge.ChatMessage,
 	toolsJSON string,
 	enableThinking, addGenerationPrompt bool,
@@ -162,5 +162,5 @@ func safeApplyChatTemplateWithTools(
 		}
 	}()
 	return backend.ApplyChatTemplateWithTools(
-		modelName, chatTemplateOverride, msgs, toolsJSON, enableThinking, addGenerationPrompt)
+		modelName, msgs, toolsJSON, enableThinking, addGenerationPrompt)
 }

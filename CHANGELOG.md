@@ -1,3 +1,24 @@
+## [Unreleased — R1128: чистка мёртвого кода и RPC-окно 13.34, 2026-12-25]
+
+- **Удалён мёртвый `writeChatStreamResponse`** и его финализация
+  (`finishChatStream`, `chatStreamFinish`); plain `/api/chat` и tools/JSON уже
+  используют общий writer (R1126). Обновлены source-guard тесты R478/R493/R402.
+- **R840 удалён до нижнего уровня:** убраны неиспользуемые параметры
+  `chat_template_override` из worker → `cppbackend` → `c/bridge` (Go/C/C++),
+  включая `ApplyChatTemplateWithThinking/Tools` и `NewChatParseSession`.
+  Шаблон всегда берётся из GGUF; все Go- и C-вызовы обновлены.
+- **Донор 192.168.13.34 обновлён** с `gpu-r1115.3` на `gpu-r1127`
+  (commit `e395c320`, RPC `12.0.0`, llama `cd2112da81`). Контейнер
+  `cppworker-node2` пересоздан на r1127, старый сохранён как
+  `cppworker-node2-bak-r1127-20261225`.
+- **RPC-окно проверено:** при `CPPWORKER_MAX_N_CTX=131072` (временно) 9B-модель
+  разложилась `CUDA0=19(0-18) + RPC0=15(19-33)`; inference прошёл. Донор в этот
+  момент: `summary.state=busy`, `listening=false`, `openConnections=1`.
+  Остановка донора дала 503 `rpc_session_lost` (в покое и посреди генерации),
+  модель выгружена; после возврата донора и перезагрузки layout снова
+  RPC-раскладка. Локальный `CPPWORKER_MAX_N_CTX` возвращён в 34816.
+- Логи и bundle: `dist/rpc-13.34-r1127/`.
+
 ## [Unreleased — R1127: структурный парсер для streaming OpenAI chat, 2026-12-25]
 
 - **Streaming `/v1/chat/completions` переведён на структурный парсер.**

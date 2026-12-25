@@ -1962,6 +1962,12 @@ window.I18N_RU = {
   "gguf.max_n_ctx_desc": "Жёсткий потолок загружаемого окна; 0 — без потолка. Это ограничение воркера, а не дефолт запроса модели.",
   "gguf.reasoning_budget_message": "Сообщение при закрытии размышлений",
   "gguf.reasoning_budget_message_desc": "Подсказка перед закрывающим маркером; пусто — дефолтная, none/off/0/false — отключить.",
+  "gguf.moe_gates": "Feature gates MoE / MTP",
+  "gguf.enable_moe_cache": "Включить MoE-кэш экспертов",
+  "gguf.enable_n_cpu_moe": "Включить nCpuMoe (эксперты на CPU)",
+  "gguf.enable_mtp": "Включить MTP (helper недоступен)",
+  "gguf.operator_load_shadow": "Проверять MoE/MTP в shadow-режиме",
+  "gguf.moe_gates_desc": "Действует на следующую загрузку/reload. MoE-кэш и nCpuMoe всё ещё требуют явных operatorLoad-полей в профиле модели. MTP-helper не реализован: загрузка с mtp=true отклоняется.",
   // R126/R132 (2026-10-16): ключи редактора параметров в карточке модели.
   // Линт i18n_keys_lint_test.go требует их наличия в обоих языках, иначе в
   // интерфейсе видно сам ключ («gguf.parallel») вместо подписи.
@@ -2558,7 +2564,7 @@ window.I18N_RU = {
   "gguf.mp_sampling_saved": "Рекомендации сэмплинга сохранены; перезагрузка модели не требуется.",
   "gguf.mp_operator_title": "MoE и MTP (только оператор)",
   "gguf.mp_operator_sub": "не inference-клиент",
-  "gguf.mp_operator_hint": "Поля применяются только из профиля/админской загрузки. По умолчанию feature gates выключены; MTP пока недоступен (design gate).",
+  "gguf.mp_operator_hint": "Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены); MTP пока недоступен (design gate).",
   "gguf.mp_operator_moe_cache": "MoE-кэш, MiB",
   "gguf.mp_operator_moe_share": "Доля CPU при промахах, 0..1",
   "gguf.mp_operator_n_cpu_moe": "nCpuMoe — первых слоёв на CPU",
@@ -2566,7 +2572,7 @@ window.I18N_RU = {
   "gguf.mp_operator_inherit": "— не задано —",
   "gguf.mp_operator_on": "включить",
   "gguf.mp_operator_off": "выключить",
-  "gguf.mp_operator_gate_hint": "MoE-кэш/nCpuMoe требуют CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE. MTP=true сейчас даёт явный отказ воркера.",
+  "gguf.mp_operator_gate_hint": "Сначала включите MoE-кэш/nCpuMoe в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE). MTP=true сейчас даёт явный отказ воркера.",
   "gguf.mp_slot_rec_title": "Рекомендация по окнам",
   "gguf.mp_slot_rec_sub": "Отдельный совет: поля плана и профиль не изменяются без нажатия «Подставить».",
   "gguf.mp_slot_rec_percentile": "Цель",
@@ -2605,6 +2611,8 @@ window.I18N_RU = {
   "gguf.caps_context": "контекст",
   "gguf.caps_layers": "слоёв",
   "gguf.caps_title": "Возможности модели из GGUF-метаданных",
+  "gguf.caps_moe": "MoE",
+  "gguf.caps_mtp": "MTP",
   // R229 (2026-10-22): карточка вклада доноров — модель/слои/память по узлам.
   "gguf.donor_title": "Вклад доноров",
   "gguf.donor_node": "Узел",

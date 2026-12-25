@@ -1,3 +1,23 @@
+## [Unreleased — R1134: MoE/MTP feature gates в API/WebUI, capability MoE/MTP, 2026-12-25]
+
+- `enableMoECache`, `enableNCPUMoe`, `enableMTP`, `operatorLoadShadow` теперь
+  принимаются через `PUT /api/v1/cppworker/config/update`, отображаются в
+  форме настроек бэкенда и сохраняются в runtime-overrides с приоритетом над
+  env (`CPPWORKER_ENABLE_MOE_CACHE`, `CPPWORKER_ENABLE_N_CPU_MOE`,
+  `CPPWORKER_ENABLE_MTP`, `CPPWORKER_OPERATOR_LOAD_SHADOW` остаются fallback).
+- Handler доносит гейты до бэкенда (`Backend.SetOperatorFeatureGates`), чтобы
+  они действовали на следующую загрузку, а не только в ответе API.
+- `/api/models/files` публикует `capabilities.moe`, `expertCount`,
+  `expertUsedCount`, `mtpModel`, `nextnPredictLayers` по фактическим полям GGUF;
+  карточка модели на диске показывает `MoE ✓/—` и `MTP ✓/—` до загрузки.
+- MTP-helper по-прежнему отсутствует: `enableMTP` можно включить, но загрузка с
+  `mtp=true` даёт явный отказ; в подсказках это указано.
+- Тесты: `TestR1129_*` (gates precedence/runtime/API), `TestR1134_*` (capability
+  на диске), `TestR1134_SetOperatorFeatureGates`, WebUI-сторожа настроек и
+  `gguf-caps-moe-r1134.test.js`.
+- Следующий шаг: сборка r1134 и live-проверка гейтов из WebUI на Cascade 3;
+  затем ключевая матрица MoE cache/nCpuMoe и отчёт.
+
 ## [Unreleased — R1133: env→API/WebUI, maxNCtx и reasoning budget message, 2026-12-25]
 
 - В Config/API/WebUI добавлены:

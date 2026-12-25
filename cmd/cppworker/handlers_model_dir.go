@@ -168,6 +168,24 @@ func modelsDirPayload(mm *cppbackend.ModelManager) map[string]interface{} {
 				if spec.Arch != "" {
 					caps["architecture"] = spec.Arch
 				}
+				// R1134: MoE/MTP — из фактических полей GGUF, не по имени семейства.
+				// Булевы флаги публикуются всегда, чтобы карточка диска могла
+				// показать «MoE ✓/—» и «MTP ✓/—» до загрузки; числа — только если
+				// они реально прочитаны.
+				caps["moe"] = m.ExpertCount > 0
+				caps["mtpModel"] = m.NextNPredictLayers > 0
+				if m.ExpertCount > 0 {
+					caps["expertCount"] = m.ExpertCount
+					entry["expert_count"] = m.ExpertCount
+					if m.ExpertUsedCount > 0 {
+						caps["expertUsedCount"] = m.ExpertUsedCount
+						entry["expert_used_count"] = m.ExpertUsedCount
+					}
+				}
+				if m.NextNPredictLayers > 0 {
+					caps["nextnPredictLayers"] = m.NextNPredictLayers
+					entry["nextn_predict_layers"] = m.NextNPredictLayers
+				}
 				entry["capabilities"] = caps
 			}
 		}

@@ -30,7 +30,7 @@
             '</div>' +
             '<div class="gguf-mp-hint">' +
                 esc(tr('gguf.mp_operator_hint',
-                    'Поля применяются только из профиля/админской загрузки. По умолчанию feature gates выключены; MTP пока недоступен (design gate).')) +
+                    'Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены); MTP пока недоступен (design gate).')) +
             '</div>' +
             '<div class="gguf-mp-slotplan-fields">' +
                 '<label>' + esc(tr('gguf.mp_operator_moe_cache', 'MoE-кэш, MiB')) +
@@ -48,7 +48,7 @@
             '</div>' +
             '<div class="gguf-mp-slotplan-hint">' +
                 esc(tr('gguf.mp_operator_gate_hint',
-                    'MoE-кэш/nCpuMoe требуют CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE. MTP=true сейчас даёт явный отказ воркера.')) +
+                    'Сначала включите MoE-кэш/nCpuMoe в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE). MTP=true сейчас даёт явный отказ воркера.')) +
             '</div>' +
         '</div>';
     };

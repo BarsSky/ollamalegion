@@ -29,10 +29,10 @@ R1124: поведение конкретной модели (reasoning-default, 
 | `LB_RESOURCE_LIMITS_HARD_BLOCK` | **выкл** | жёсткая блокировка по VRAM/RAM — мягкая: предупреждение в лог, но запрос пропускается |
 | `LB_STREAM_FIRST_FRAME_ABORT_SEC` | **0 = выкл** | тишина ДО первого байта не обрывается: клиент ждёт свой таймаут (а не наш) |
 | `CPPWORKER_ENABLE_BATCHED_PARALLEL` | **выкл** | параллельные слоты сериализуются legacy-путём (`parallel=1` для клиента) |
-| `CPPWORKER_ENABLE_MOE_CACHE` | **выкл** (R1115) | operator-only `moeCacheMib`/`moeCacheCpuShare` из профиля отклоняются при загрузке; `moE`/MTP не включаются |
-| `CPPWORKER_ENABLE_N_CPU_MOE` | **выкл** (R1115) | operator-only `nCpuMoe` отклоняется; эксперты MoE не переносятся в CPU |
-| `CPPWORKER_ENABLE_MTP` | **выкл** (R1115) | operator-only `mtp=true` отклоняется; MTP-helper ещё не включён |
-| `CPPWORKER_OPERATOR_LOAD_SHADOW` | **выкл** (R1115) | operator-only MoE/MTP проверяется в shadow-режиме, но не применяется; в capability видно `mode=shadow` |
+| `CPPWORKER_ENABLE_MOE_CACHE` | **выкл** (R1115/R1134) | operator-only `moeCacheMib`/`moeCacheCpuShare` из профиля отклоняются при загрузке; `moE`/MTP не включаются. R1134: ключ `enableMoECache` доступен через Config/API/WebUI, env — fallback |
+| `CPPWORKER_ENABLE_N_CPU_MOE` | **выкл** (R1115/R1134) | operator-only `nCpuMoe` отклоняется; эксперты MoE не переносятся в CPU. R1134: ключ `enableNCPUMoe` доступен через Config/API/WebUI |
+| `CPPWORKER_ENABLE_MTP` | **выкл** (R1115/R1134) | operator-only `mtp=true` отклоняется; MTP-helper ещё не включён. R1134: ключ `enableMTP` доступен через Config/API/WebUI, но поведение не меняет |
+| `CPPWORKER_OPERATOR_LOAD_SHADOW` | **выкл** (R1115/R1134) | operator-only MoE/MTP проверяется в shadow-режиме, но не применяется; в capability видно `mode=shadow`. R1134: ключ `operatorLoadShadow` доступен через Config/API/WebUI |
 | `LB_ALLOW_REQUEST_TIMEOUTS` | **выкл** | per-model таймауты запросов не применяются (инференс без ограничения времени) |
 | `LB_ALLOW_PROFILE_TIMEOUTS` | **выкл** | таймауты из профиля модели игнорируются |
 | `LB_ALLOW_NCTX_RELOAD_TIMEOUT` | **выкл** | таймаут перезагрузки окна не применяется |

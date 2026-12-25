@@ -227,6 +227,10 @@ const M = sandbox.window.GgufModule;
         assert.ok(/id="ggufOptReasoningTokenBudget"/.test(html), 'нет reasoningTokenBudget: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptMaxNCtx"/.test(html), 'нет maxNCtx: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptReasoningBudgetMessage"/.test(html), 'нет reasoningBudgetMessage: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptEnableMoECache"/.test(html), 'нет enableMoECache: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptEnableNCPUMoe"/.test(html), 'нет enableNCPUMoe: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptEnableMTP"/.test(html), 'нет enableMTP: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptOperatorLoadShadow"/.test(html), 'нет operatorLoadShadow: ' + html.slice(0, 300));
     });
 
     // Оператор включает размышления и сохраняет.
@@ -251,6 +255,10 @@ const M = sandbox.window.GgufModule;
     getEl('ggufOptReasoningTokenBudget').value = '512';
     getEl('ggufOptMaxNCtx').value = '65536';
     getEl('ggufOptReasoningBudgetMessage').value = 'stop thinking now';
+    getEl('ggufOptEnableMoECache').checked = true;
+    getEl('ggufOptEnableNCPUMoe').checked = true;
+    getEl('ggufOptEnableMTP').checked = false;
+    getEl('ggufOptOperatorLoadShadow').checked = false;
     getEl('ggufBackendOptionsSave').dispatch('click');
     await new Promise(function (r) { setTimeout(r, 0); });
 
@@ -277,6 +285,10 @@ const M = sandbox.window.GgufModule;
         assert.strictEqual(body.reasoningTokenBudget, 512, 'reasoningTokenBudget не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(body.maxNCtx, 65536, 'maxNCtx не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(body.reasoningBudgetMessage, 'stop thinking now', 'reasoningBudgetMessage не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.enableMoECache, true, 'enableMoECache не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.enableNCPUMoe, true, 'enableNCPUMoe не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.enableMTP, false, 'enableMTP не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.operatorLoadShadow, false, 'operatorLoadShadow не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(calls.confirm.length, 1,
             'перед PUT со сменой load-affecting полей не было подтверждения');
     });

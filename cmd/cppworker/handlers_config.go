@@ -666,6 +666,25 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		currentConfig.ReasoningBudgetMessage = &msg
 		applied = append(applied, "reasoningBudgetMessage")
 	}
+	// R1134: MoE/MTP feature gates. Default off; MoE cache/nCpuMoe применяются
+	// только при явном operatorLoad. MTP gate можно включить, но helper всё ещё
+	// отсутствует — load с mtp=true даст явный отказ.
+	if enabled, ok := getBool("enableMoECache"); ok {
+		currentConfig.EnableMoECache = enabled
+		applied = append(applied, "enableMoECache")
+	}
+	if enabled, ok := getBool("enableNCPUMoe"); ok {
+		currentConfig.EnableNCPUMoe = enabled
+		applied = append(applied, "enableNCPUMoe")
+	}
+	if enabled, ok := getBool("enableMTP"); ok {
+		currentConfig.EnableMTP = enabled
+		applied = append(applied, "enableMTP")
+	}
+	if enabled, ok := getBool("operatorLoadShadow"); ok {
+		currentConfig.OperatorLoadShadow = enabled
+		applied = append(applied, "operatorLoadShadow")
+	}
 
 	// === Логируем нераспознанные ключи (помогает WebUI отлаживать) ===
 	//
@@ -735,6 +754,31 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if appliedListContains(applied, "reasoningBudgetMessage") && currentConfig.ReasoningBudgetMessage != nil {
 		recordRuntimeOverride("reasoningBudgetMessage", *currentConfig.ReasoningBudgetMessage)
+	}
+	if appliedListContains(applied, "enableMoECache") {
+		recordRuntimeOverride("enableMoECache", currentConfig.EnableMoECache)
+	}
+	if appliedListContains(applied, "enableNCPUMoe") {
+		recordRuntimeOverride("enableNCPUMoe", currentConfig.EnableNCPUMoe)
+	}
+	if appliedListContains(applied, "enableMTP") {
+		recordRuntimeOverride("enableMTP", currentConfig.EnableMTP)
+	}
+	if appliedListContains(applied, "operatorLoadShadow") {
+		recordRuntimeOverride("operatorLoadShadow", currentConfig.OperatorLoadShadow)
+	}
+	// R1134: гейты читаются из b.cfg, а не только из currentConfig.
+	if backend != nil && (appliedListContains(applied, "enableMoECache") ||
+		appliedListContains(applied, "enableNCPUMoe") ||
+		appliedListContains(applied, "enableMTP") ||
+		appliedListContains(applied, "operatorLoadShadow")) {
+		backend.SetOperatorFeatureGates(currentConfig.EnableMoECache, currentConfig.EnableNCPUMoe,
+			currentConfig.EnableMTP, currentConfig.OperatorLoadShadow)
+		logger.Get().Infow("operator feature gates updated via API",
+			"enableMoECache", currentConfig.EnableMoECache,
+			"enableNCPUMoe", currentConfig.EnableNCPUMoe,
+			"enableMTP", currentConfig.EnableMTP,
+			"operatorLoadShadow", currentConfig.OperatorLoadShadow)
 	}
 
 	// Шаг 0 (R119 2026-10-15): настройки, которые обязаны действовать НА ХОДУ.

@@ -250,6 +250,43 @@ func applyRuntimeOverrides(cfg *cppbackend.Config) []string {
 		}
 	}
 
+	if raw, ok := overrides["enableMoECache"]; ok {
+		var enabled bool
+		if err := json.Unmarshal(raw, &enabled); err == nil {
+			cfg.EnableMoECache = enabled
+			applied = append(applied, "enableMoECache")
+		} else {
+			logger.Get().Warnw("runtime override enableMoECache: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["enableNCPUMoe"]; ok {
+		var enabled bool
+		if err := json.Unmarshal(raw, &enabled); err == nil {
+			cfg.EnableNCPUMoe = enabled
+			applied = append(applied, "enableNCPUMoe")
+		} else {
+			logger.Get().Warnw("runtime override enableNCPUMoe: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["enableMTP"]; ok {
+		var enabled bool
+		if err := json.Unmarshal(raw, &enabled); err == nil {
+			cfg.EnableMTP = enabled
+			applied = append(applied, "enableMTP")
+		} else {
+			logger.Get().Warnw("runtime override enableMTP: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["operatorLoadShadow"]; ok {
+		var enabled bool
+		if err := json.Unmarshal(raw, &enabled); err == nil {
+			cfg.OperatorLoadShadow = enabled
+			applied = append(applied, "operatorLoadShadow")
+		} else {
+			logger.Get().Warnw("runtime override operatorLoadShadow: invalid value", "value", string(raw))
+		}
+	}
+
 	if raw, ok := overrides["idleUnloadMinutes"]; ok {
 		var minutes int
 		if err := json.Unmarshal(raw, &minutes); err == nil && minutes >= 0 {

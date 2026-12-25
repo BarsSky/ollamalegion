@@ -120,7 +120,7 @@ func TestR1129_ChatParseEnabledRuntimeOverride(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CPPWORKER_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "cppworker-runtime-overrides.json")
-	if err := os.WriteFile(path, []byte(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":9,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false,"maxNPredict":24576,"reasoningTokenBudget":256,"maxNCtx":65536,"reasoningBudgetMessage":"runtime hint"}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":9,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false,"maxNPredict":24576,"reasoningTokenBudget":256,"maxNCtx":65536,"reasoningBudgetMessage":"runtime hint","enableMoECache":true,"enableNCPUMoe":true,"enableMTP":true,"operatorLoadShadow":true}`), 0o600); err != nil {
 		t.Fatalf("write overrides: %v", err)
 	}
 	cfg := cppbackend.DefaultConfig()
@@ -161,7 +161,11 @@ func TestR1129_ChatParseEnabledRuntimeOverride(t *testing.T) {
 	if cfg.ReasoningBudgetMessage == nil || *cfg.ReasoningBudgetMessage != "runtime hint" {
 		t.Fatalf("runtime override reasoningBudgetMessage = %v", cfg.ReasoningBudgetMessage)
 	}
-	for _, key := range []string{"chatParseEnabled", "toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking", "maxNPredict", "reasoningTokenBudget", "maxNCtx", "reasoningBudgetMessage"} {
+	if !cfg.EnableMoECache || !cfg.EnableNCPUMoe || !cfg.EnableMTP || !cfg.OperatorLoadShadow {
+		t.Fatalf("runtime override gates = %v/%v/%v/%v, want all true",
+			cfg.EnableMoECache, cfg.EnableNCPUMoe, cfg.EnableMTP, cfg.OperatorLoadShadow)
+	}
+	for _, key := range []string{"chatParseEnabled", "toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking", "maxNPredict", "reasoningTokenBudget", "maxNCtx", "reasoningBudgetMessage", "enableMoECache", "enableNCPUMoe", "enableMTP", "operatorLoadShadow"} {
 		if !appliedListContains(applied, key) {
 			t.Fatalf("applied list = %v, want %s", applied, key)
 		}
@@ -177,7 +181,7 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	currentConfig = &cppbackend.Config{ChatParseEnabled: &on}
 
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/cppworker/config/update",
-		strings.NewReader(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":7,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false,"maxNPredict":32768,"reasoningTokenBudget":512,"maxNCtx":65536,"reasoningBudgetMessage":"api hint"}`))
+		strings.NewReader(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":7,"defaultNPredictReasoning":12000,"reasoningMinNPredict":2048,"reasoningFallbackWithoutThinking":false,"maxNPredict":32768,"reasoningTokenBudget":512,"maxNCtx":65536,"reasoningBudgetMessage":"api hint","enableMoECache":true,"enableNCPUMoe":true,"enableMTP":false,"operatorLoadShadow":true}`))
 	rec := httptest.NewRecorder()
 	handleCppWorkerUpdateConfig(rec, req)
 	if rec.Code != http.StatusOK {
@@ -229,6 +233,10 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	if currentConfig.ReasoningBudgetMessage == nil || *currentConfig.ReasoningBudgetMessage != "api hint" {
 		t.Fatalf("API reasoningBudgetMessage = %v", currentConfig.ReasoningBudgetMessage)
 	}
+	if !currentConfig.EnableMoECache || !currentConfig.EnableNCPUMoe || currentConfig.EnableMTP || !currentConfig.OperatorLoadShadow {
+		t.Fatalf("API feature gates = %v/%v/%v/%v, want true/true/false/true",
+			currentConfig.EnableMoECache, currentConfig.EnableNCPUMoe, currentConfig.EnableMTP, currentConfig.OperatorLoadShadow)
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "cppworker-runtime-overrides.json"))
 	if err != nil {
 		t.Fatalf("read runtime overrides: %v", err)
@@ -244,7 +252,7 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	if savedChatParse {
 		t.Fatalf("chatParseEnabled persisted as true: %s", raw)
 	}
-	for _, key := range []string{"toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking", "maxNPredict", "reasoningTokenBudget", "maxNCtx", "reasoningBudgetMessage"} {
+	for _, key := range []string{"toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit", "defaultNPredictReasoning", "reasoningMinNPredict", "reasoningFallbackWithoutThinking", "maxNPredict", "reasoningTokenBudget", "maxNCtx", "reasoningBudgetMessage", "enableMoECache", "enableNCPUMoe", "enableMTP", "operatorLoadShadow"} {
 		if _, ok := overrides[key]; !ok {
 			t.Fatalf("runtime override %s not persisted: %s", key, raw)
 		}

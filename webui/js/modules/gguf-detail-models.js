@@ -317,6 +317,15 @@
         if (typeof c.reasoning === 'boolean') {
             parts.push('reasoning ' + (c.reasoning ? '✓' : '—'));
         }
+        // R1134: MoE/MTP — по фактическим полям GGUF (expert_count/nextn_predict_layers).
+        if (typeof c.moe === 'boolean') {
+            let moe = _('gguf.caps_moe', 'MoE') + ' ' + (c.moe ? '✓' : '—');
+            if (c.moe && c.expertCount > 0) { moe += ' (' + c.expertCount + ')'; }
+            parts.push(moe);
+        }
+        if (typeof c.mtpModel === 'boolean') {
+            parts.push(_('gguf.caps_mtp', 'MTP') + ' ' + (c.mtpModel ? '✓' : '—'));
+        }
         if (!parts.length) { return ''; }
         return '<span class="gguf-local-caps" title="' +
             Utils.escapeHtml(_('gguf.caps_title', 'Возможности модели из GGUF-метаданных')) + '">' +
@@ -1528,6 +1537,7 @@
             buildLoadedFlags: buildLoadedFlags,
             // R708: раскладка KV в карточке модели на диске (чистые функции —
             // их проверяет node-тест webui/tests/gguf-kv-plan-r708.test.js).
+            renderModelCapsLine: renderModelCapsLine,
             kvPlanFacts: kvPlanFacts,
             kvPlanLineText: kvPlanLineText,
             kvPlanLineTitle: kvPlanLineTitle,

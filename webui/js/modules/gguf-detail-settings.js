@@ -885,6 +885,11 @@
         const reasoningTokenBudget = v('reasoningTokenBudget', -1);
         const maxNCtx = v('maxNCtx', 0);
         const reasoningBudgetMessage = v('reasoningBudgetMessage', '');
+        // R1134: operator feature gates (MoE/MTP).
+        const enableMoECache = chk('enableMoECache', false);
+        const enableNCPUMoe = chk('enableNCPUMoe', false);
+        const enableMTP = chk('enableMTP', false);
+        const operatorLoadShadow = chk('operatorLoadShadow', false);
         // Diagnostics
         const nodeName = (cfg.nodeName != null) ? cfg.nodeName : (backend ? backend.id : '');
         const balancerUrl = (cfg.balancerUrl != null) ? cfg.balancerUrl : '';
@@ -1212,6 +1217,17 @@
                     '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_budget_message_desc', 'Hint inserted before closing thinking; empty = default hint, none/off/0/false = disable.')) + '</small>' +
                 '</div>' +
             '</div>' +
+            // ====== MoE/MTP feature gates ======
+            '<h6 class="gguf-section-header"><i class="fas fa-project-diagram"></i> ' + Utils.escapeHtml(_('gguf.moe_gates', 'MoE / MTP feature gates')) + '</h6>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;">' +
+                '<div class="form-group"><label><input type="checkbox" id="ggufOptEnableMoECache" ' + (enableMoECache ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.enable_moe_cache', 'Enable MoE expert cache')) + '</label></div>' +
+                '<div class="form-group"><label><input type="checkbox" id="ggufOptEnableNCPUMoe" ' + (enableNCPUMoe ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.enable_n_cpu_moe', 'Enable nCpuMoe (CPU experts)')) + '</label></div>' +
+                '<div class="form-group"><label><input type="checkbox" id="ggufOptEnableMTP" ' + (enableMTP ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.enable_mtp', 'Enable MTP (helper unavailable)')) + '</label></div>' +
+                '<div class="form-group"><label><input type="checkbox" id="ggufOptOperatorLoadShadow" ' + (operatorLoadShadow ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.operator_load_shadow', 'Validate MoE/MTP in shadow mode')) + '</label></div>' +
+            '</div>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr;gap:6px;">' +
+                '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.moe_gates_desc', 'Applies to the next load/reload. MoE cache and nCpuMoe still require explicit operatorLoad fields in the model profile. MTP helper is not implemented; load with mtp=true is rejected.')) + '</small>' +
+            '</div>' +
             // ====== Diagnostics ======
             '<div class="form-group" style="color:var(--text-muted);font-size:var(--font-size-xs);margin-top:8px;">' +
                 (nodeName ? ('<div><b>node:</b> ' + Utils.escapeHtml(nodeName) + '</div>') : '') +
@@ -1423,6 +1439,22 @@
         const reasoningBudgetMessageEl = document.getElementById('ggufOptReasoningBudgetMessage');
         if (reasoningBudgetMessageEl) {
             payload.reasoningBudgetMessage = reasoningBudgetMessageEl.value || '';
+        }
+        const enableMoECacheEl = document.getElementById('ggufOptEnableMoECache');
+        if (enableMoECacheEl) {
+            payload.enableMoECache = !!enableMoECacheEl.checked;
+        }
+        const enableNCPUMoeEl = document.getElementById('ggufOptEnableNCPUMoe');
+        if (enableNCPUMoeEl) {
+            payload.enableNCPUMoe = !!enableNCPUMoeEl.checked;
+        }
+        const enableMTPEl = document.getElementById('ggufOptEnableMTP');
+        if (enableMTPEl) {
+            payload.enableMTP = !!enableMTPEl.checked;
+        }
+        const operatorLoadShadowEl = document.getElementById('ggufOptOperatorLoadShadow');
+        if (operatorLoadShadowEl) {
+            payload.operatorLoadShadow = !!operatorLoadShadowEl.checked;
         }
         // R931: предупреждение до PUT, если меняются load-affecting поля и на
         // узле есть загруженные модели. Снимок конфига сохранён при загрузке формы.

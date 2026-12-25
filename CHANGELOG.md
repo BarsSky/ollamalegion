@@ -11,6 +11,13 @@
 - Тесты: расширены `TestR1129_*` (precedence, runtime override, API round-trip);
   WebUI-сторож проверяет новые поля.
 - Остаются прочие behavior-env и native Windows bootstrap.
+- **Выпуск r1133:** образы `balancer:r1133`, `webui:r1133`,
+  `cppworker:gpu-r1133` (identity `eb633437`) собраны; локальный `ol-stack`
+  пересоздан. Live: PUT `maxNCtx=65536, reasoningBudgetMessage="stop thinking now"`
+  → `applied`; GET и restart сохраняют; `/api/info.max_n_ctx=65536`; затем
+  тестовые ключи удалены из defaults/runtime-overrides, worker перезапущен;
+  env `CPPWORKER_MAX_N_CTX=34816` снова даёт `maxNCtx=34816`, сообщение снова
+  пустое (env/дефолт).
 
 ## [Unreleased — R1132: env→API/WebUI, output ceiling и forced reasoning budget, 2026-12-25]
 

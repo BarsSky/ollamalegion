@@ -131,21 +131,23 @@ tools-thinking и т.п.) — общеворкерные операции/умо
    R1127: streaming `/v1/chat/completions` переведён на
    `writeOpenAIStructuredChatStreamR1127` (с legacy-fallback); живая проверка
    plain/tools прошла, `chat_parse_active` для `/v1/chat/completions` есть.
+   R1128 удалил мёртвый `writeChatStreamResponse`/`finishChatStream`; legacy
+   writer OpenAI остаётся только fallback'ом для шаблонов без PEG-парсера.
    Осталось: completion-поверхности (`/v1/completions`, `/api/generate`) и
-   удаление старого `writeChatStreamResponse`/legacy writer после проверки.
+   проверка, можно ли убрать legacy OpenAI writer после периода совместимости.
    Каналы сведены к одному контракту, fallback — только при недоступном
    PEG-парсере.
-2. Профиль вместо глобальных env-переключателей: 36 reasoning-фрагментов уже
-   перенесены в `internal/modelfamily/reasoning_names.go` (R1126). Осталось
-   перенести прочие статические подсказки (protocol-marker fallback-списки и
-   т.п.) в data-модули/профиль; env оставить только инфраструктурными
-   дефолтами.
+2. Профиль/API/WebUI вместо глобальных env-переключателей: 36
+   reasoning-фрагментов перенесены в `internal/modelfamily/reasoning_names.go`
+   (R1126). R1129 начал миграцию behavior-env: `CPPWORKER_CHAT_PARSE` →
+   `chatParseEnabled` в `Config`, API и форме бэкенда, с приоритетом
+   runtime-override над env. Осталось: tools/reasoning/history/load-defaults и
+   protocol-marker fallback-списки; env оставить bootstrap/секретами.
 3. Политика текста: убрать/ограничить старый opt-in
    `LB_ALLOW_SENSITIVE_LOG_TEXT` и дампы prompt/request из диагностического
    контура (сейчас r1125 их по-прежнему умеет включать; в архив без флага не
    кладёт).
-4. Технический хвост R840: удалить неиспользуемые `chatTemplateOverride`
-   параметры нижнего уровня, если они не нужны для тестов.
+4. R840 удалён полностью (R1128), включая `chatTemplateOverride` в C/Go API.
 
 Оценка кода воркера (на 2026-12-25, без `c/llama.cpp`):
 

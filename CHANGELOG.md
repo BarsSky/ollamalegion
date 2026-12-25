@@ -15,6 +15,12 @@
   наличие поля и передачу в PUT.
 - Это начало поэтапного ухода от env; остальные behavior-переменные
   (tools/reasoning/history/load defaults) переводятся следующими волнами.
+- **Выпуск r1129:** образы `balancer:r1129`, `webui:r1129`,
+  `cppworker:gpu-r1129` (identity `c695bc95`) собраны; локальный `ol-stack`
+  пересоздан. Живая проверка: GET/PUT `/api/v1/cppworker/config` →
+  `applied=["chatParseEnabled"]`, `false` переживает restart worker'а;
+  `/api/chat` при выключенном парсере ответил `OK`; затем настройка возвращена
+  в `true`.
 
 ## [Unreleased — R1128: чистка мёртвого кода и RPC-окно 13.34, 2026-12-25]
 

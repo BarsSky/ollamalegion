@@ -11,6 +11,12 @@
   `TestSpecialTokenFilterDoesNotSplitAllowedToken`; старые
   `TestSpecialMarker*` и generic-путь `<SPECIAL_n>` остались зелёными.
   C-код проверен `gcc -fsyntax-only`, Go-пакеты — `-tags llama_stub`.
+- **Reasoning-name данные:** 36 фрагментов, ранее лежавших в
+  `cmd/cppworker.ReasoningArchPrefixes`, перенесены в data-модуль
+  `internal/modelfamily/reasoning_names.go` (`IsReasoningName`,
+  `ReasoningNameFragments`). `ReasoningArchPrefixes` остался только
+  совместимым view для логов/старых тестов; поведение матчинга не изменено.
+  Профиль по-прежнему переопределяет reasoning через `enableReasoning`.
 - **WebUI RPC-состояние:** `GET /api/v1/cppworker/config` (и ответ update)
   отдаёт `rpcServerSummary`; карточка узла теперь показывает `busy`
   («занят текущей раскладкой»), `idle`, `unavailable`, `down`, `restarting`,

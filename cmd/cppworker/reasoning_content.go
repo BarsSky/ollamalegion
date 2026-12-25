@@ -41,57 +41,10 @@ import (
 // Конфигурация reasoning-архитектур
 // ============================================================
 
-// ReasoningArchPrefixes — подстроки в имени файла модели или в имени
-// модели (req.Model), которые маркируют её как reasoning-модель.
-// Регистр игнорируется. Применяется в дополнение к архитектуре из GGUF.
-//
-// IMPORTANT: голое "qwen3" НЕ включено, потому что Qwen3 выпускается и в
-// thinking и в non-thinking вариантах, и имя файла часто не различает
-// (например "qwen3-32b-Q4_K_M.gguf" может быть оба). По умолчанию голый
-// qwen3 НЕ считается reasoning-моделью. Для включения нужно либо:
-//   - Имя модели содержит ".5", ".6" (qwen3.5 / qwen3.6) — reasoning by default.
-//   - Имя модели содержит "moe" / "A3B" (Qwen3-MoE) — has thinking mode enabled.
-//   - Имя модели содержит явный маркер "-thinking" или ":thinking".
-//   - Включить thinking профилем модели (enableReasoning=true).
-//
-// Round 17 (2026-07-31): добавлены суффикс-маркеры (с дефисом/двоеточием/точкой
-// ПЕРЕД) — "-thinking", "-reasoning", "-r1", ":thinking" и т.п. Это безопасные
-// паттерны (word boundary через separator) и НЕ дают false-positive для
-// "anything", "everything", "gemma-4-it" (matches "gemma-4" prefix).
-//
-// R1124: env CPPWORKER_REASONING_ARCHS удалена — она была ещё одним способом
-// жёстко задать поведение под конкретное имя модели. Новые семейства
-// (включая Nemotron) объявляют ReasoningDefault в internal/modelfamily.
-var ReasoningArchPrefixes = []string{
-	// === Specific reasoning architectures (qwen3.5+, deepseek-r1, kimi-k2, etc.) ===
-	"qwen3.5", "qwen3.6", "qwen3.5moe", "qwen35moe", "qwen35",
-	// R415 (2026-11-03): Qwen3.8 — reasoning-семейство (у distill/heretic-сборок
-	// thinking сохраняется; модель-карта помечена reasoning + function-calling).
-	// Без этих префиксов 9B/27B Qwen3.8 на /api/chat получали дефолт моста 4096
-	// вместо 8192 reasoning-политики (R411) — ровно тот же обрыв посреди ответа,
-	// что чинили для gemma-4.
-	"qwen3.8", "qwen38",
-	// Qwen4 по умолчанию thinking-модель (reasoning_effort high), шаблон
-	// использует <think>...</think>; тот же разбор и бюджет, что у qwen3.5.
-	"qwen4", "qwen4exp",
-	"qwen3moe", "qwen3-thinking", "qwen3_thinking",
-	"deepseek-r1", "deepseek_r1", "deepseekr1",
-	"kimi-k2", "kimi_k2", "kimik2",
-	"gemma4", "gemma-4",
-	"seed-oss", "seedoss",
-	"apriel",
-	"smallthinker",
-	"step3.5", "step-3.5",
-	// === Round 17 (2026-07-31): SAFER suffix-based patterns ===
-	// Анкоры через separator (- : . _ /) — не дают false-positive.
-	// "qwen3-32b-thinking" matches "-thinking" → reasoning ✓
-	// "llama-3.1-8b" НЕ matches anything → no reasoning ✓
-	// "my-thinking-model" matches "-thinking" → reasoning ✓
-	"-thinking", ":thinking", "_thinking", "/thinking", ".thinking",
-	"-reasoning", ":reasoning",
-	"-r1", "_r1", // DeepSeek-R1 distill, Qwen-R1
-	"-instruct-r1",
-}
+// ReasoningArchPrefixes is a compatibility view of the reasoning-name data now
+// owned by internal/modelfamily (R1126). No model names live in this package;
+// new families declare Capabilities.ReasoningDefault in a family data module.
+var ReasoningArchPrefixes = modelfamily.ReasoningNameFragments()
 
 // ============================================================
 // Политика отдачи reasoning: разбор — по формату ответа, НЕ по имени модели
@@ -164,14 +117,9 @@ func IsReasoningModel(modelName string) bool {
 		}
 	}
 	// Legacy-фолбэк для семейств, ещё не имеющих data-модуля или названных
-	// нестандартно. Env-расширения здесь больше нет.
-	lower := strings.ToLower(modelName)
-	for _, p := range ReasoningArchPrefixes {
-		if strings.Contains(lower, strings.ToLower(p)) {
-			return true
-		}
-	}
-	return false
+	// нестандартно. Данные и правило матчинга живут в modelfamily (R1126);
+	// env-расширения здесь больше нет.
+	return modelfamily.IsReasoningName(modelName)
 }
 
 // IsReasoningEnabledForRequest — Round 17 (2026-07-31) — фикс bug

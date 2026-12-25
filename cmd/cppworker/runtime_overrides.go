@@ -108,11 +108,12 @@ func appliedListContains(applied []string, key string) bool {
 }
 
 // applyRuntimeOverrides — наложить операторские переопределения ПОВЕРХ
-// окружения. Поддерживаются: idleUnloadMinutes, rpcServerEnabled/rpcServerPort
-// (узел раскладки этой машины) и rpcEnabled/rpcServers (состав раскладки,
-// который назначает балансер) — ровно те настройки, для которых приоритет над
-// env прямо требуется. Остальные ключи сохраняются в файле, но не применяются,
-// чтобы не менять молча поведение параметров, где окружение обязано побеждать.
+// окружения. Поддерживаются: chatParseEnabled (R1129), idleUnloadMinutes,
+// rpcServerEnabled/rpcServerPort (узел раскладки этой машины) и
+// rpcEnabled/rpcServers (состав раскладки, который назначает балансер) —
+// настройки, для которых приоритет WebUI над env прямо требуется. Остальные
+// ключи сохраняются в файле, но не применяются, чтобы не менять молча поведение
+// параметров, где окружение обязано побеждать.
 //
 // Возвращает список применённых ключей (для лога).
 func applyRuntimeOverrides(cfg *cppbackend.Config) []string {
@@ -124,6 +125,19 @@ func applyRuntimeOverrides(cfg *cppbackend.Config) []string {
 		return nil
 	}
 	var applied []string
+
+	// R1129: операторская настройка структурного парсера чата. Приоритет над
+	// env, как у остальных переопределений WebUI; это первый шаг миграции
+	// поведенческих env в настройки API/WebUI.
+	if raw, ok := overrides["chatParseEnabled"]; ok {
+		var enabled bool
+		if err := json.Unmarshal(raw, &enabled); err == nil {
+			cfg.ChatParseEnabled = &enabled
+			applied = append(applied, "chatParseEnabled")
+		} else {
+			logger.Get().Warnw("runtime override chatParseEnabled: invalid value", "value", string(raw))
+		}
+	}
 
 	if raw, ok := overrides["idleUnloadMinutes"]; ok {
 		var minutes int

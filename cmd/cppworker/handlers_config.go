@@ -614,6 +614,14 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	applyBool("defaultEnableReasoning", &currentConfig.DefaultEnableReasoning)
 	applyInt("defaultReasoningBudget", &currentConfig.DefaultReasoningBudget, 0, 100000)
 
+	// R1129: рубильник структурного парсера чата. WebUI/API значение главнее
+	// CPPWORKER_CHAT_PARSE; хранится в runtime-overrides, поэтому переживает
+	// пересоздание контейнера.
+	if enabled, ok := getBool("chatParseEnabled"); ok {
+		currentConfig.ChatParseEnabled = &enabled
+		applied = append(applied, "chatParseEnabled")
+	}
+
 	// === Логируем нераспознанные ключи (помогает WebUI отлаживать) ===
 	//
 	// R374 (2026-11-01): карта вынесена в update_config_keys.go. Раньше она
@@ -643,6 +651,12 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 			"defaultGpuLayers", currentConfig.DefaultGPULayers,
 			"defaultKvCacheType", currentConfig.DefaultKVCacheType,
 			"defaultUseMmap", currentConfig.DefaultUseMmap)
+	}
+
+	// R1129: поведенческая настройка парсера — сохраняется как операторское
+	// переопределение (приоритет над CPPWORKER_CHAT_PARSE после рестарта).
+	if appliedListContains(applied, "chatParseEnabled") && currentConfig.ChatParseEnabled != nil {
+		recordRuntimeOverride("chatParseEnabled", *currentConfig.ChatParseEnabled)
 	}
 
 	// Шаг 0 (R119 2026-10-15): настройки, которые обязаны действовать НА ХОДУ.

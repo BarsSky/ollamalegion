@@ -214,6 +214,8 @@ const M = sandbox.window.GgufModule;
             'нет кнопки «Сделать приоритетом для новых моделей»: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptEnableReasoning"/.test(html),
             'нет галочки размышлений в форме: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptChatParseEnabled"/.test(html),
+            'нет настройки структурного парсера чата: ' + html.slice(0, 300));
     });
 
     // Оператор включает размышления и сохраняет.
@@ -226,6 +228,7 @@ const M = sandbox.window.GgufModule;
     getEl('ggufOptKvCacheType').value = 'q4_0';
     getEl('ggufOptFlashAttn').value = '1';
     getEl('ggufOptUseMmap').checked = true;
+    getEl('ggufOptChatParseEnabled').checked = true;
     getEl('ggufBackendOptionsSave').dispatch('click');
     await new Promise(function (r) { setTimeout(r, 0); });
 
@@ -239,6 +242,8 @@ const M = sandbox.window.GgufModule;
             JSON.stringify(body));
         assert.strictEqual(body.defaultReasoningBudget, 2048,
             'бюджет размышлений не ушёл в поле загрузки: ' + JSON.stringify(body));
+        assert.strictEqual(body.chatParseEnabled, true,
+            'chatParseEnabled (R1129) не ушёл в сохранение: ' + JSON.stringify(body));
         assert.strictEqual(calls.confirm.length, 1,
             'перед PUT со сменой load-affecting полей не было подтверждения');
     });

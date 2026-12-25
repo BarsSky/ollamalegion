@@ -189,6 +189,10 @@ type Config struct {
 	// извлекает think-блоки в отдельное поле `reasoning_content`.
 	DefaultEnableReasoning bool `json:"defaultEnableReasoning"`
 	DefaultReasoningBudget int  `json:"defaultReasoningBudget"` // max tokens for thinking (0 = no limit)
+	// ChatParseEnabled — R1129: структурный парсер чата (common_chat_session).
+	// nil = взять значение CPPWORKER_CHAT_PARSE/default; непустой указатель —
+	// значение, сохранённое/изменённое через API/WebUI (имеет приоритет env).
+	ChatParseEnabled *bool `json:"chatParseEnabled,omitempty"`
 
 	// HuggingFace
 	HuggingFaceToken string `json:"huggingFaceToken,omitempty"`
@@ -251,6 +255,7 @@ type Config struct {
 
 // DefaultConfig возвращает конфигурацию по умолчанию
 func DefaultConfig() Config {
+	chatParseEnabled := true
 	return Config{
 		Port:         18091,
 		Host:         "0.0.0.0",
@@ -310,6 +315,7 @@ func DefaultConfig() Config {
 		MetricsRetentionS: 3600,
 		EnableReasoning:   false, // Session 18: по умолчанию выключено
 		ReasoningBudget:   0,     // 0 = без лимита на thinking-токены
+		ChatParseEnabled:  &chatParseEnabled,
 
 		// R172 (2026-10-18): узел раскладки переживает падение так же, как его
 		// переживал отдельный контейнер (restart: unless-stopped). Причина смерти
@@ -528,6 +534,17 @@ func LoadConfigFromEnv() Config {
 	// ReasoningBudget (env CPPWORKER_REASONING_BUDGET) — max tokens.
 	if v := os.Getenv("CPPWORKER_REASONING_BUDGET"); v != "" {
 		cfg.ReasoningBudget = parseInt(v, cfg.ReasoningBudget)
+	}
+
+	// R1129: структурный парсер чата. Переменная остаётся bootstrap/fallback;
+	// значение из WebUI/API сохраняется в runtime-overrides и применяется после env.
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_CHAT_PARSE"))); v != "" {
+		enabled := true
+		switch v {
+		case "0", "off", "false", "no", "legacy":
+			enabled = false
+		}
+		cfg.ChatParseEnabled = &enabled
 	}
 
 	// Round 15.1: opt-in flag для batched parallel inference.

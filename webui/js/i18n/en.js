@@ -2006,6 +2006,8 @@ window.I18N_EN = {
   "gguf.enable_reasoning_desc": "Enables thinking mode for models that support it (gemma-4, deepseek-r1, qwen3-thinking). Parser will automatically extract think-blocks into a separate reasoning_content field.",
   "gguf.reasoning_budget": "Reasoning Token Budget",
   "gguf.reasoning_budget_desc": "Maximum tokens the model can spend on reasoning before answering. 0 = no limit. Recommended 1024-8192 for most reasoning models.",
+  "gguf.chat_parse_enabled": "Structured chat parser",
+  "gguf.chat_parse_enabled_desc": "Use common_chat_session (model chat template) for content/reasoning/tools. Disable only as a fallback for a broken template; env CPPWORKER_CHAT_PARSE is used when this is not set.",
   // R126/R132 (2026-10-16): model-card parameter editor labels. The i18n keys
   // lint requires them in both languages, otherwise the raw key is rendered.
   "gguf.parallel": "Parallel slots",

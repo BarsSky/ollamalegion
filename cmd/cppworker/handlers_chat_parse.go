@@ -67,6 +67,10 @@ func utf8BoundaryFloorR867(s string, n int) int {
 // Рубильник нужен на случай модели, чей шаблон auto-parser llama.cpp разбирает
 // неверно: тогда поведение откатывается без пересборки образа.
 func chatParseEnabledR867() bool {
+	// R1129: значение из API/WebUI (или из runtime-overrides) главнее env.
+	if currentConfig != nil && currentConfig.ChatParseEnabled != nil {
+		return *currentConfig.ChatParseEnabled
+	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_CHAT_PARSE"))) {
 	case "0", "off", "false", "no", "legacy":
 		return false

@@ -873,6 +873,7 @@
         const nParallel = v('defaultNParallel', 0);
         const enableReasoning = chk('enableReasoning', false);
         const reasoningBudget = v('reasoningBudget', 0);
+        const chatParseEnabled = chk('chatParseEnabled', true);
         // Diagnostics
         const nodeName = (cfg.nodeName != null) ? cfg.nodeName : (backend ? backend.id : '');
         const balancerUrl = (cfg.balancerUrl != null) ? cfg.balancerUrl : '';
@@ -1107,6 +1108,12 @@
             // для ВСЕХ загружаемых моделей на этом backend. Per-Model Profile
             // (cppworker-params.js) может override'нуть для конкретной модели.
             '<h6 class="gguf-section-header"><i class="fas fa-brain"></i> ' + Utils.escapeHtml(_('gguf.tab_inference') || 'Inference') + '</h6>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr;gap:12px;">' +
+                '<div class="form-group">' +
+                    '<label><input type="checkbox" id="ggufOptChatParseEnabled" ' + (chatParseEnabled ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.chat_parse_enabled', 'Structured chat parser')) + '</label>' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.chat_parse_enabled_desc', 'Use common_chat_session (model chat template) for content/reasoning/tools. Disable only as a fallback for a broken template; env CPPWORKER_CHAT_PARSE is used when this is not set.')) + '</small>' +
+                '</div>' +
+            '</div>' +
             '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">' +
                 '<div class="form-group">' +
                     '<label>' + Utils.escapeHtml(_('gguf.n_parallel') || 'Parallel sequences (n_parallel)') + '</label>' +
@@ -1284,6 +1291,12 @@
         const rpcServerPortEl = document.getElementById('ggufOptRpcServerPort');
         if (rpcServerPortEl) {
             payload.rpcServerPort = parseIntOr(rpcServerPortEl.value, 0);
+        }
+        // R1129: поведенческая настройка парсера — отправляем только если поле
+        // отрисовано (совместимость со старым воркером).
+        const chatParseEl = document.getElementById('ggufOptChatParseEnabled');
+        if (chatParseEl) {
+            payload.chatParseEnabled = !!chatParseEl.checked;
         }
         // R931: предупреждение до PUT, если меняются load-affecting поля и на
         // узле есть загруженные модели. Снимок конфига сохранён при загрузке формы.

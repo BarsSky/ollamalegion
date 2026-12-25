@@ -1,3 +1,21 @@
+## [Unreleased — R1129: env→API/WebUI, волна 1: chatParseEnabled, 2026-12-25]
+
+- **Первый поведенческий env переведён в настройки API/WebUI.**
+  `CPPWORKER_CHAT_PARSE` остаётся bootstrap/fallback, но появилось поле
+  `chatParseEnabled` в `cppbackend.Config`: оно принимается
+  `PUT /api/v1/cppworker/config/update`, показывается checkbox'ом в настройках
+  бэкенда и сохраняется в `cppworker-runtime-overrides.json`. При рестарте
+  runtime-override применяется после env и выигрывает; при отсутствии
+  сохранённого значения используется env/default.
+- Предпочтение при чтении: явное `chatParseEnabled` (runtime/API) → env
+  `CPPWORKER_CHAT_PARSE` → default true.
+- Тесты: `TestR1129_ChatParseEnabledPrecedence`,
+  `TestR1129_ChatParseEnabledRuntimeOverride`,
+  `TestR1129_ChatParseSettingAPIRoundTrip`; WebUI-сторож формы проверяет
+  наличие поля и передачу в PUT.
+- Это начало поэтапного ухода от env; остальные behavior-переменные
+  (tools/reasoning/history/load defaults) переводятся следующими волнами.
+
 ## [Unreleased — R1128: чистка мёртвого кода и RPC-окно 13.34, 2026-12-25]
 
 - **Удалён мёртвый `writeChatStreamResponse`** и его финализация

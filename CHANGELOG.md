@@ -8,8 +8,15 @@
 - Сохранены: preflight `n_ctx`, keepalive, usage/finish_reason, валидация
   tool-schema, R783-повтор без thinking (парсер переоткрывается на
   `noThinkingPrompt`), авто-включение reasoning по факту reasoning-канала.
-- Тесты: полный `cmd/cppworker` с `llama_stub` — зелёный (legacy-путь на
-  stub сохранён); живой прогон — после сборки r1127.
+- **Выпуск r1127:** собраны `balancer:r1127`, `webui:r1127`,
+  `cppworker:gpu-r1127` (identity `e395c320`), теги записаны в
+  `.env`/`.env.example`/manifest; локальный `ol-stack` пересоздан.
+- **Живая проверка:** OpenAI stream без tools через direct worker и balancer
+  (`content=OK`, `finish_reason=stop`); stream с tools → `finish_reason=tool_calls`,
+  `get_weather(city=Moscow)` в `tool_calls`; в worker events есть
+  `chat_parse_active` с path `/v1/chat/completions`, то есть это не legacy
+  fallback. Логи: `dist/r1127-local-test/`.
+- Тесты: полный `cmd/cppworker` с `llama_stub` — зелёный.
 - Осталось: completion-поверхности (`/v1/completions`, `/api/generate`),
   оставшиеся protocol-списки/env, политика sensitive-текста, хвост R840.
 

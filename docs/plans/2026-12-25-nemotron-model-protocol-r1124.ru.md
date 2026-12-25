@@ -128,10 +128,13 @@ tools-thinking и т.п.) — общеворкерные операции/умо
 1. Единый парсер ответа: non-stream `/api/chat` и `/v1/chat/completions`,
    streaming plain `/api/chat` и streaming `/v1/chat/completions` уже идут
    через структурный `common_chat_session` (R1126/R1127) с legacy-fallback.
+   R1127: streaming `/v1/chat/completions` переведён на
+   `writeOpenAIStructuredChatStreamR1127` (с legacy-fallback); живая проверка
+   plain/tools прошла, `chat_parse_active` для `/v1/chat/completions` есть.
    Осталось: completion-поверхности (`/v1/completions`, `/api/generate`) и
-   удаление старого `writeChatStreamResponse` после живой проверки; каналы
-   сведены к одному контракту, fallback — только при недоступном PEG-парсере.
-   Нужны conformance-тесты поверхностей на живых моделях.
+   удаление старого `writeChatStreamResponse`/legacy writer после проверки.
+   Каналы сведены к одному контракту, fallback — только при недоступном
+   PEG-парсере.
 2. Профиль вместо глобальных env-переключателей: 36 reasoning-фрагментов уже
    перенесены в `internal/modelfamily/reasoning_names.go` (R1126). Осталось
    перенести прочие статические подсказки (protocol-marker fallback-списки и

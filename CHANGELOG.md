@@ -28,11 +28,24 @@
   recentCalls), `TestR1123_CallUsageSlotAndTotals`,
   `TestR1123_FailedPreflightNotInCostTotals`, `TestR1123_UsageTotalsBounded`,
   обновлены 413-тесты; `webui/tests/monitor-usage-calls-r1123.test.js` (5
-  проверок), i18n dead-keys/placeholders зелёные.
+  проверок), i18n dead-keys/placeholders зелёные. Полный прогон: `balancer`
+  379.424s, `api` 100.368s, `tests` 285.720s, `tests/cppworker_lazy_load`
+  54.700s, `tests/llamacpp_proxy` 1.448s; WebUI **280/280**; docs gates — 117
+  пар / 1716 ссылок. `go vet` затронутых пакетов — 0; `go vet ./...` упирается
+  в посторонние `artifacts/*.cpp`.
 - **Документация:** план [R1123](docs/plans/2026-12-25-usage-observability-context-r1123.ru.md), API (RU/EN),
   `context-optimizer` (RU/EN), `availability-first-r493` (RU/EN).
-- **Выпуск r1123:** сборка образов и пакет переноса — после полного прогона;
-  ожидаются `balancer:r1123` и `webui:r1123`, cppworker остаётся `r1120`.
+- **Выпуск r1123:** `balancer:r1123` (`sha256:e53905db…`, buildDate
+  `2026-12-25T10:04:35Z`) и `webui:r1123` (`sha256:07f1c3fb…`, buildDate
+  `2026-12-25T10:05:19Z`) собраны из `aaa3bbdd`; `cppworker:gpu-r1120`
+  (`489ea487`) не пересобирался. Теги в `.env`/`.env.example`/manifest —
+  balancer+webui r1123, cppworker r1120; `check-image-tags.ps1` для обоих
+  env — OK. Локальный `ol-stack` пересоздан, `healthy`, `/api/v1/ping` —
+  `{"status":"ok"}`, `/api/v1/diag/summary` = `r1123 / aaa3bbdd`; Monitor
+  отдаёт новые панели и `usage-calls.js`. Пакет переноса —
+  `dist/second-stand-r1123/` (balancer r1123 + webui r1123 + неизменённый
+  cppworker r1120, необязательный пример оптимизатора, checksums, manifest,
+  README); второй стенд не трогался.
 
 ## [Unreleased — R1121/R1122: failover при model not found и DSH-подагенты, 2026-12-25]
 

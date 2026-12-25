@@ -1,7 +1,8 @@
 # R1123: контроль вызовов/затрат, понятный 413 и сжатие для клиентов без компакции
 
-**Дата:** 2026-12-25. **Статус:** код, тесты и документация готовы; сборка
-образов и пакет переноса — после полного прогона (см. §5).
+**Дата:** 2026-12-25. **Статус:** код, тесты, документация, образы
+`balancer:r1123`/`webui:r1123` и пакет переноса выполнены; живая проверка
+второго стенда — вручную (доступа к нему отсюда нет).
 
 **Основание:** запрос оператора: нужен контроль всех вызовов клиента и
 подагентов (какой запрос, к какому родителю/сессии относится, сколько
@@ -117,12 +118,44 @@
   без ошибок.
 - [x] Docs gates: 117 пар, 1716 ссылок; `verify-doc-pairs.py` — all pairs OK;
   `check_docs_claims.py` — расхождений нет.
-- [ ] Образы `balancer:r1123` и `webui:r1123`; пакет переноса — после прогона.
+- [x] Образы `balancer:r1123` и `webui:r1123` собраны из `aaa3bbdd`; пакет
+  переноса — см. §5.
 
 ## 5. Выпуск
 
-После полного прогона: пересобрать balancer (Go) и webui (Monitor), тег
-`r1123`, обновить `deployments/.env.example`,
-`deployments/release-manifest.json`, локальный стек и пакет переноса. Cppworker
-не менялся и остаётся на `r1120`. Живая проверка второго стенда — вручную:
-доступа к нему из этой сессии нет.
+- [x] `ollama-legion/balancer:r1123`: `sha256:e53905db155e1ec2c71c263b7849a41dbef1c0f26a436d50796e8c9b7eb17760`,
+  buildDate `2026-12-25T10:04:35Z`, tar sha256
+  `67e779efcc7295a1072f42b70e98ca49c78d999ca348ea66e34bb24d52908f7a`.
+- [x] `ollama-legion/webui:r1123`: `sha256:07f1c3fb7c3a6130cb88f289c35ebde159e046d07cde5266f3bd0f790d1a0f1d`,
+  buildDate `2026-12-25T10:05:19Z`, tar sha256
+  `30693234871c7b0c7382fa4c7599a730645d4b7b710ea972675ca22f8bbb3e28`.
+- [x] `ollama-legion/cppworker:gpu-r1120` (`489ea487`) не пересобирался: его
+  исходники в R1123 не менялись. В пакете он лежит для стенда, где ещё нет
+  r1120 (hardlink, sha256 `236e2f3c…`).
+- [x] `deployments/.env`, `.env.example`, `release-manifest.json`:
+  `BALANCER_TAG=r1123`, `WEBUI_TAG=r1123`, `CPPWORKER_GPU_TAG=r1120`;
+  `check-image-tags.ps1` для `.env` и `.env.example` — OK (смешанные теги
+  согласованы, llama/RPC-штампы cppworker сходятся). Временное исключение
+  `/native/` в `.dockerignore` на время сборки снято, SHA256 файла совпал с
+  исходным.
+- [x] Локальный стек: `ol-stack-balancer` и `ol-stack-webui` пересозданы на
+  r1123, healthy; `/api/v1/ping` → `{"status":"ok"}`; `/api/v1/diag/summary`
+  → `balancer r1123 / aaa3bbdd`; `/app/identity.json` обоих образов совпадает;
+  `/monitor.html` (18083) отдаёт `panelActiveCalls`/`panelRecentCalls`/
+  `panelUsage` и `js/monitor/usage-calls.js` (HTTP 200).
+- [x] Пакет `dist/second-stand-r1123/`: `images/balancer-r1123.tar`,
+  `images/webui-r1123.tar`, `images/cppworker-gpu-r1120.tar` (hardlink),
+  `config/*` (включая необязательный `context-optimizer.openwebui.example.json`),
+  `checksums.sha256`, `transfer-manifest.json`, `README-transfer.ru.md`;
+  `checksums.sha256` проверен по всем файлам.
+- [ ] Второй стенд: `docker load`, перепин тегов, `up -d loadbalancer webui`,
+  живые проверки Monitor/413/оптимизатора — вручную; стенд отсюда недоступен.
+
+## 6. Что осталось за рамками
+
+- Точный `parentSessionId` для DSH spawn-подагентов: нужен явный заголовок от
+  DSH (плагин/адаптер на стороне DSH); в балансере такой эвристики нет.
+- Внутренние вызовы фоновой сводки R914 (`policy=hybrid`, `summary=async`):
+  расход виден в runtime оптимизатора, но не в per-call ledger R1123.
+- Qwen4 slotPlan и donor-связка не менялись; решение о большем числе тяжёлых
+  слотов — отдельное решение оператора.

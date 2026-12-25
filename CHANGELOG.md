@@ -1,3 +1,18 @@
+## [Unreleased — R1127: структурный парсер для streaming OpenAI chat, 2026-12-25]
+
+- **Streaming `/v1/chat/completions` переведён на структурный парсер.**
+  Добавлен `writeOpenAIStructuredChatStreamR1127`: он открывает тот же
+  `common_chat_session`, что `/api/chat`, и отдаёт content/reasoning/tool_calls
+  из каналов шаблона; при недоступном шаблоне/несовпадении generation prompt
+  автоматически используется прежний `writeOpenAIChatStream`.
+- Сохранены: preflight `n_ctx`, keepalive, usage/finish_reason, валидация
+  tool-schema, R783-повтор без thinking (парсер переоткрывается на
+  `noThinkingPrompt`), авто-включение reasoning по факту reasoning-канала.
+- Тесты: полный `cmd/cppworker` с `llama_stub` — зелёный (legacy-путь на
+  stub сохранён); живой прогон — после сборки r1127.
+- Осталось: completion-поверхности (`/v1/completions`, `/api/generate`),
+  оставшиеся protocol-списки/env, политика sensitive-текста, хвост R840.
+
 ## [Unreleased — R1126: data-driven фильтр спецтокенов, 2026-12-25]
 
 - **R1126: все спецтокены токенизатора, а не только `<SPECIAL_n>`.** C-мост

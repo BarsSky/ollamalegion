@@ -405,6 +405,9 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 				// (Round 15: по умолчанию включено, клиент может отказаться через
 				// stream_options.include_usage=false).
 				streamIncludeUsage := req.StreamOptions == nil || req.StreamOptions.IncludeUsage
+				if writeOpenAIStructuredChatStreamR1127(w, r, actualModel, prompt, params, streamIncludeUsage, req.Tools, noThinkingPromptR783, chatMsgs, reasoningOnR783) {
+					return
+				}
 				writeOpenAIChatStream(w, r, actualModel, prompt, params, streamIncludeUsage, req.Tools, noThinkingPromptR783)
 				return
 			}
@@ -537,6 +540,9 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		}
 		// Без tools — обычный real-time streaming
 		includeUsage := req.StreamOptions == nil || req.StreamOptions.IncludeUsage
+		if writeOpenAIStructuredChatStreamR1127(w, r, actualModel, prompt, params, includeUsage, nil, noThinkingPromptR783, chatMsgs, reasoningOnR783) {
+			return
+		}
 		writeOpenAIChatStream(w, r, actualModel, prompt, params, includeUsage, req.Tools, noThinkingPromptR783)
 		return
 	}

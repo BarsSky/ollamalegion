@@ -502,7 +502,24 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// thinking-префиксом и часто не находил вызов. Cline показывал «команду
 	// инструмента в квадратных скобках» и инструмент не вызывался.
 	output := result.Output
-	if rsn, cnt, has := SplitReasoningContentFromPrompt(prompt, output); has {
+	parseTools := []openAITool(nil)
+	if toolsEnabled {
+		parseTools = req.Tools
+	}
+	// R1126: one template-driven parser for non-stream chat. If the template
+	// parser is unavailable or the generation prompt does not match, the old
+	// text split below remains the fallback, exactly as on the streaming path.
+	parsed := parseNonStreamChatR1126(actualModel, prompt, result.Output, parseTools, msgs, reasoningOnR783, "/api/chat", r)
+	if parsed.used {
+		resp.Message.Reasoning = parsed.reasoning
+		resp.Message.Thinking = parsed.reasoning
+		output = parsed.content
+		if toolsEnabled {
+			if recovered, used := preferCompleteRawToolCallsR1048(result.Output, parsed.calls, req.Tools); used {
+				parsed.calls = recovered
+			}
+		}
+	} else if rsn, cnt, has := SplitReasoningContentFromPrompt(prompt, output); has {
 		resp.Message.Reasoning = rsn
 		// R108 (2026-10-13): каноническое имя поля в Ollama — `thinking`
 		// (docs/architecture/balancer-cppworker-contract.md §4.1). Отдаём оба имени:
@@ -512,8 +529,12 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		output = cnt
 	}
 	if toolsEnabled {
+		calls := parsed.calls
+		if !parsed.used {
+			calls = parseToolCallsForRequest(output, req.Tools)
+		}
 		// R113: схема инструментов запроса — для приведения arguments к объекту.
-		if calls := parseToolCallsForRequest(output, req.Tools); len(calls) > 0 {
+		if len(calls) > 0 {
 			if violations := toolCallViolationsR1067(calls, req.Tools); len(violations) > 0 {
 				logger.Get().Warnw("tool args invalid — explicit error (nonstream /api/chat)",
 					"model", actualModel, "violations", truncateForLog(strings.Join(violations, "; "), 300))
@@ -1408,6 +1429,7 @@ type toolsStreamRun struct {
 	prompt            string
 	createdAt         string
 	parseToolsJSON    string
+	parseSurface      string
 	parsePending      string
 	parseFallback     string
 	parseErr          string

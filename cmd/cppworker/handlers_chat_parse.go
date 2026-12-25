@@ -178,7 +178,11 @@ func (x *toolsStreamRun) requestParseR867(prompt string, enableThinking bool) bo
 	x.parseFallback = ""
 	// Событие в кольцо диагностики: по архиву стенда видно, каким путём пошёл
 	// ход, без чтения текста лога (в A10-архиве этой строки не хватало).
-	recordWorkerEventR483(x.r, "/api/chat", "chat_parse_active",
+	surface := x.parseSurface
+	if surface == "" {
+		surface = "/api/chat"
+	}
+	recordWorkerEventR483(x.r, surface, "chat_parse_active",
 		fmt.Sprintf("format=%d tools=%v reasoning=%v", format, supportsToolCalls, reasoningModeled))
 	return true
 }

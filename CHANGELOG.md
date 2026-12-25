@@ -17,6 +17,13 @@
   `ReasoningNameFragments`). `ReasoningArchPrefixes` остался только
   совместимым view для логов/старых тестов; поведение матчинга не изменено.
   Профиль по-прежнему переопределяет reasoning через `enableReasoning`.
+- **Единый парсер: non-stream chat.** `/api/chat` и
+  `/v1/chat/completions` в non-stream теперь получают content/reasoning/
+  tool_calls из `common_chat_session` через общий
+  `parseNonStreamChatR1126`; legacy-разбор остаётся только fallback’ом при
+  недоступном парсере/несовпадении generation prompt. Тесты:
+  `TestFeedNonStreamParseR1126_MapsChannelsAndTools`,
+  `TestFeedNonStreamParseR1126_ErrorFallsBack`.
 - **Onboarding семейств:** в `docs/architecture/model-families.md` закреплён
   чек-лист «границы → data-модуль → профиль вместо env → фикстуры/generic
   тесты → слабая модель → docs/C++ parity». Онбординг больше не требует

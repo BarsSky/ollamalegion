@@ -579,11 +579,29 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	durationMs := time.Since(start).Milliseconds()
 
+	// R1126: non-stream chat uses the same template-driven parser as the
+	// streaming tools path. Legacy parsing below is only the fallback when the
+	// template parser is unavailable or its generation prompt does not match.
+	parseTools := []openAITool(nil)
+	if len(req.Tools) > 0 {
+		parseTools = req.Tools
+	}
+	parsed := parseNonStreamChatR1126(actualModel, prompt, result.Output, parseTools, chatMsgs, reasoningOnR783, "/v1/chat/completions", r)
+
 	// Пытаемся распарсить tool_calls из выходного текста (если были tools)
 	var hasToolCalls bool
 	var toolCalls []openAIToolCall
-	if len(req.Tools) > 0 {
+	if parsed.used {
+		toolCalls = parsed.calls
+		if len(req.Tools) > 0 {
+			if recovered, used := preferCompleteRawToolCallsR1048(result.Output, toolCalls, req.Tools); used {
+				toolCalls = recovered
+			}
+		}
+	} else if len(req.Tools) > 0 {
 		toolCalls = parseToolCallsForRequest(result.Output, req.Tools)
+	}
+	if len(req.Tools) > 0 {
 		if violations := toolCallViolationsR1067(toolCalls, req.Tools); len(violations) > 0 {
 			logger.Get().Warnw("tool args invalid — explicit error (nonstream /v1)",
 				"model", actualModel, "violations", truncateForLog(strings.Join(violations, "; "), 300))
@@ -604,7 +622,10 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// маркеры размышлений прямо в message.content, и клиент (Cline/OpenWebUI)
 	// показывал их как обычный текст ответа. См. «Политика отдачи reasoning» в
 	// reasoning_content.go.
-	reasoningOut, visibleOut, hasReasoning := SplitReasoningContentFromPrompt(prompt, result.Output)
+	reasoningOut, visibleOut, hasReasoning := parsed.reasoning, parsed.content, strings.TrimSpace(parsed.reasoning) != ""
+	if !parsed.used {
+		reasoningOut, visibleOut, hasReasoning = SplitReasoningContentFromPrompt(prompt, result.Output)
+	}
 	if hasReasoning && backend != nil {
 		// Автодетект остаётся, но только ради per-model состояния (подходящие
 		// дефолты n_predict на следующих запросах) — на разбор он не влияет.

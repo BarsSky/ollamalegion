@@ -665,3 +665,27 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 - Ещё не выполнено: конкурентная загрузка второго мастера при занятом доноре,
   автоматическая перезагрузка по запросу клиента без ручного reload; отдельно
   — явный `version_mismatch` в ответе capacity plan.
+
+### Live-проверка MoE Cascade 3 (2026-12-25)
+
+- Скачан лёгкий (9.05 GiB) `Nemotron-Labs-Cascade-3-30B-A3B-LayerFit-Q2_0.gguf`
+  из `netprojects/Nemotron-Labs-Cascade-3-30B-A3B-GGUF`; SHA256 сверен.
+- Фактический заголовок: `nemotron_h_moe`, 52 слоя, 6 KV-слоёв, 128 экспертов
+  (6 активных), 23 MoE-слоя, `nextn_predict_layers=0` (MTP-слоя нет).
+- Локальный worker r1133, донор r1127. Временно включались
+  `CPPWORKER_ENABLE_MOE_CACHE=true` и `CPPWORKER_ENABLE_N_CPU_MOE=true`;
+  после проверки env возвращён (`false`), worker и донор восстановлены.
+- RPC baseline 32768: `CUDA0=29 + RPC0=24`, 53 GPU-слоя; загрузка успешна.
+- RPC + `operatorLoad {moeCacheMib:512, moeCacheCpuShare:0.5, nCpuMoe:8}`:
+  `operator_load_planned/applied` совпали; мост применил 8 tensor overrides и
+  `moe_cache_size=536870912 cpu_share=0.50`; inference успешен.
+- Локально без донора (`rpc_ready=false`), с `nCpuMoe:23`:
+  `CPU=19 (0..18) + CUDA0=34 (19..52)`, `offload_degraded=true`,
+  `layout_degraded=false`; inference успешен.
+- MTP capability: `false` (model has no MTP layer). Ранее сделанный вывод о
+  `NVIDIA-Nemotron-3-Nano-4B-Q4_K_M` как MoE не подтвердился: в этом файле нет
+  expert-тензоров; для MoE-проверки используется Cascade 3.
+- Отчёт и логи: `dist/cascade3-moe-r1133/`.
+- Это закрывает первый live-прогон MoE cache/nCpuMoe на Cascade 3, но не полную
+  приёмку: не измерены cache hit/скорость, не пройдены Q4_K_M/Q5_K_M и Qwen4,
+  не проверены все paths pin/reload/autoload и конкурентная RPC-загрузка.

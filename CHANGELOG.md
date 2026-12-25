@@ -14,10 +14,24 @@
 - **Документация:** worker bundle README и API docs описывают
   `summary.state`; RPC layout-автоматика не менялась — сначала смотрим
   worker/RPC-логи, затем принимаем решение о reconnect/fallback.
-- **Статус:** в собранный r1124 этот summary ещё не входит; полная CUDA-
-  пересборка r1125 не выполнялась. Код/тесты готовы, образ — после ручного
-  прогона или следующим выпуском. Для проверки сейчас используется r1124
-  (в нём уже есть полный RPC-лог и фильтр SPECIAL-заглушек).
+- **Выпуск r1125:** собраны `balancer:r1125`, `webui:r1125` и
+  `cppworker:gpu-r1125` (CUDA 12.8.0, arch `75;86;120`, состав из коммита
+  `874bf11e`); `.env`/`.env.example`/`release-manifest.json` перепинены.
+  Локальный `ol-stack` пересоздан на r1125.
+- **Локальная проверка (RPC выключен):** Qwen3-4B и Nemotron-3-Nano-4B
+  ответили через `/api/chat`; tool-call `get_weather` распознан; streaming
+  дал 3 NDJSON-кадра; запрос с `<SPECIAL_30>` отфильтрован — в bundle
+  `logs.txt` ровно одна строка `R1124: reserved SPECIAL marker filtered…`,
+  `rpc-server-log.json` показал `summary.state=disabled`, а
+  `last-prompt.json` — `text_redacted=true`. Содержимого тестовых запросов в
+  worker-логах и bundle нет. При этом локальный `.env` всё ещё задаёт
+  `CPPWORKER_DEBUG_PROMPT_FILE`/`CPPWORKER_DEBUG_REQUEST_FILE`, поэтому сырые
+  дампы существуют на диске воркера (в bundle они не попали) — это старый
+  opt-in, который R1126 должен убрать или ограничить. Логи:
+  `dist/r1125-local-test/`.
+- **Статус R1125:** RPC-раскладка и `summary.state=busy/lost` на живом
+  стенде ещё не проверялись (RPC выключен). R1126-код data-driven
+  спецтокенов подготовлен отдельно и в этот образ не входит.
 
 ## [Unreleased — R1124: модельные настройки вне env, полный RPC-лог, фильтр SPECIAL-заглушек, 2026-12-25]
 

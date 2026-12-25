@@ -14,6 +14,13 @@
   полный worker/cppbackend и WebUI-набор — зелёные.
 - Остаются `CPPWORKER_REASONING_BUDGET_MESSAGE`, прочие behavior-env и native
   bootstrap.
+- **Выпуск r1132:** образы `balancer:r1132`, `webui:r1132`,
+  `cppworker:gpu-r1132` (identity `c2efb2da`) собраны; локальный `ol-stack`
+  пересоздан. Live: PUT `maxNPredict=32768, reasoningTokenBudget=512` →
+  `applied`; GET и restart сохраняют; `outputBudget.ceiling=32768`, источник
+  `config`; затем тестовые ключи удалены из defaults/runtime-overrides, worker
+  перезапущен; env `CPPWORKER_REASONING_TOKEN_BUDGET=2048` снова даёт
+  `reasoningTokenBudget=2048`, `ceiling` вернулся к default 16384.
 
 ## [Unreleased — R1131: env→API/WebUI, reasoning defaults, 2026-12-25]
 

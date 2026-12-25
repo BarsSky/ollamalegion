@@ -676,6 +676,9 @@ func generateWithRamFallback(ctx context.Context, modelName, prompt string, para
 	}
 	result, err := backend.GenerateWithContext(ctx, modelName, prompt, params)
 	if err == nil {
+		if result != nil {
+			result.Output = filterSpecialMarkersInOutput(modelName, result.Output)
+		}
 		// Успешный инференс без n_ctx ошибки — сбрасываем счётчик reload-попыток,
 		// чтобы следующий overflow мог снова триггернуть reload (новое окно).
 		resetReloadAttempts(modelName)
@@ -685,7 +688,11 @@ func generateWithRamFallback(ctx context.Context, modelName, prompt string, para
 	if waitReloadInProgress(modelName) {
 		logger.Get().Debugw("RAM fallback: waiting for concurrent reload to complete before retry",
 			"model", modelName)
-		return backend.GenerateWithContext(ctx, modelName, prompt, params)
+		res2, err2 := backend.GenerateWithContext(ctx, modelName, prompt, params)
+		if err2 == nil && res2 != nil {
+			res2.Output = filterSpecialMarkersInOutput(modelName, res2.Output)
+		}
+		return res2, err2
 	}
 	if !isGpuOomOrNCtxNeedsReload() || params.NCtxOverride <= 0 {
 		return result, err
@@ -698,6 +705,9 @@ func generateWithRamFallback(ctx context.Context, modelName, prompt string, para
 	}
 	result, err = backend.GenerateWithContext(ctx, modelName, prompt, params)
 	if err == nil {
+		if result != nil {
+			result.Output = filterSpecialMarkersInOutput(modelName, result.Output)
+		}
 		// ???????? retry ????? reload ? ???? ?????????? ???????.
 		resetReloadAttempts(modelName)
 	}
@@ -765,12 +775,20 @@ func beginInferCancellation(ctx context.Context) unsafe.Pointer {
 }
 
 func streamWithAbort(ctx context.Context, modelName, prompt string, params bridge.GenerationParams, callback bridge.StreamCallback) error {
+	// R1124: резервные <SPECIAL_n>, не объявленные активным chat-шаблоном,
+	// не отдаём клиенту/парсеру. Обёртка обязана существовать до старта, а
+	// finish — после успешной генерации (удержанный хвост).
+	wrapped, finish := wrapCallbackForSpecialMarkers(modelName, callback)
+
 	// Флаг создаём и вооружаем ЗАРАНЕЕ — это и есть исправление порядка.
 	abortFlag := beginInferCancellation(ctx)
 
 	// R413 (2026-11-03): ctx уходит и в ожидание слота — иначе отменённый клиент
 	// висел бы в Acquire вечно, а слот не возвращался.
-	_, err := backend.GenerateStreamWithAbort(ctx, modelName, prompt, params, callback, abortFlag)
+	_, err := backend.GenerateStreamWithAbort(ctx, modelName, prompt, params, wrapped, abortFlag)
+	if err == nil {
+		finish()
+	}
 	return err
 }
 

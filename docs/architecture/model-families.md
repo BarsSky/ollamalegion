@@ -34,7 +34,13 @@ type Family interface {
 ```
 
 `Capabilities` — то, что нужно тракту: `NativeTools`, `ReasoningChannel`,
-`ToolCallTextForm`, `StopStrings`, `ServiceMarkers`.
+`ReasoningDefault` (R1124: модель считается thinking по умолчанию; профиль
+может переопределить), `ToolCallTextForm`, `StopStrings`, `ServiceMarkers`.
+
+R1124: модельное поведение не задаётся через env. Глобальный подменный
+chat-шаблон R840 и env-список `CPPWORKER_REASONING_ARCHS` удалены; конкретные
+модельные настройки (reasoning, sampling и т.п.) задаются профилем модели
+через API/WebUI и приходят на воркер через `profileSyncer`.
 
 Порядок применения детерминирован (`priority` по убыванию, затем `id`), а не
 зависит от порядка `init()`: итерация по map в Go случайна, и «какое семейство

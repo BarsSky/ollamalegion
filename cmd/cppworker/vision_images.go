@@ -168,7 +168,11 @@ func generateBufferedOrImages(ctx context.Context, modelName, prompt string, par
 	if len(images) == 0 {
 		return generateBufferedWithCancel(ctx, modelName, prompt, params, hasTools)
 	}
-	return backend.GenerateWithImages(ctx, modelName, prompt, images, params)
+	result, err := backend.GenerateWithImages(ctx, modelName, prompt, images, params)
+	if err == nil && result != nil {
+		result.Output = filterSpecialMarkersInOutput(modelName, result.Output)
+	}
+	return result, err
 }
 
 // UnmarshalJSON — R248/B3 (2026-10-27): content принимается и строкой, и

@@ -459,9 +459,9 @@ func writeOpenAIChatStream(w http.ResponseWriter, r *http.Request, modelName, pr
 						"handler", "writeOpenAIChatStream",
 						"model", modelName,
 						"output_len", len(outputBuf.String()),
-						"hint", "model emits reasoning tags but is not in reasoning whitelist; "+
-							"auto-enabled per-model reasoning defaults. To pre-set, use load-with-params "+
-							"enableReasoning=true or set CPPWORKER_REASONING_ARCHS env var.")
+						"hint", "model emits reasoning tags but is not in reasoning defaults; "+
+							"auto-enabled per-model reasoning defaults. To pre-set, use the model profile "+
+							"enableReasoning or load-with-params enableReasoning=true.")
 				}
 			}
 

@@ -2444,6 +2444,19 @@
 .gguf-donor-table th:nth-child(2), .gguf-donor-table td:nth-child(2) { width: 15%; }
 .gguf-donor-table th:nth-child(3), .gguf-donor-table td:nth-child(3) { width: 17%; }
 .gguf-donor-table th:nth-child(4), .gguf-donor-table td:nth-child(4) { width: 30%; }
+/* R1124: таблица рекомендаций сэмплинга - четыре колонки. Общие 42/24/34
+   (три колонки) выталкивали поле «Задать» за границу карточки; фиксируем
+   собственные ширины и не даём input распирать ячейку. */
+.gguf-mp-sampling-table th:nth-child(1), .gguf-mp-sampling-table td:nth-child(1) { width: 18%; }
+.gguf-mp-sampling-table th:nth-child(2), .gguf-mp-sampling-table td:nth-child(2) { width: 14%; }
+.gguf-mp-sampling-table th:nth-child(3), .gguf-mp-sampling-table td:nth-child(3) { width: 43%; }
+.gguf-mp-sampling-table th:nth-child(4), .gguf-mp-sampling-table td:nth-child(4) { width: 25%; }
+.gguf-mp-sampling-table .gguf-mp-input { min-width: 0; }
+.gguf-mp-sampling-table .gguf-mp-sampling-field {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
 .gguf-mp-hint {
     display: block;
     font-size: var(--font-size-xs);

@@ -478,7 +478,7 @@ func buildChatPromptWithOptions(msgs []chatMessage, modelName string, opts chatP
 		// вызов, и результат инструмента; на паре role+content результат
 		// терялся целиком и модель просила «подождать вывод».
 		nativePrompt, supportsThinking, err = safeApplyChatTemplateWithThinking(
-			modelName, chatTemplateOverrideR840(), buildTemplateToolHistoryR831(msgs, caps),
+			modelName, "", buildTemplateToolHistoryR831(msgs, caps),
 			true /* enableThinking */, true, /* addGenerationPrompt */
 		)
 		if err != nil && err != bridge.ErrNoChatTemplate && usesStructuredToolHistory(caps) {

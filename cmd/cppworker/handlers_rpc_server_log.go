@@ -43,22 +43,35 @@ func handleRPCServerLog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "use GET")
 		return
 	}
-	if rpcServerChild == nil {
-		// Честно: узел не настроен в этом процессе. Пустой список строк вместо
-		// 200 с нулями — чтобы «лога нет» не выглядело как «лог пуст».
-		writeJSON(w, http.StatusOK, map[string]interface{}{
-			"enabled": false,
-			"lines":   []interface{}{},
-			"note":    i18n.T("cppworker.handlers_rpc_server_log_r172.not_configured"),
-		})
-		return
-	}
-
 	lines := rpcServerLogDefaultLines
 	if v := r.URL.Query().Get("lines"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
 			lines = n
 		}
+	}
+	if lines > rpcServerLogMaxRequestLines {
+		lines = rpcServerLogMaxRequestLines
+	}
+	writeJSON(w, http.StatusOK, rpcServerLogSnapshot(lines))
+}
+
+// rpcServerLogSnapshot — единый снимок RPC-лога для HTTP-ручки и архива.
+//
+// R1124: диагностика раньше брала только crashEvidenceRPCLines строк, поэтому
+// из 1376 строк у A10 в архив попадало 100. Теперь bundle берёт тот же снимок
+// с верхним лимитом ручки (2000 строк и счётчики вытеснения).
+func rpcServerLogSnapshot(lines int) map[string]interface{} {
+	if rpcServerChild == nil {
+		// Честно: узел не настроен в этом процессе. Пустой список строк вместо
+		// 200 с нулями — чтобы «лога нет» не выглядело как «лог пуст».
+		return map[string]interface{}{
+			"enabled": false,
+			"lines":   []interface{}{},
+			"note":    i18n.T("cppworker.handlers_rpc_server_log_r172.not_configured"),
+		}
+	}
+	if lines <= 0 {
+		lines = rpcServerLogDefaultLines
 	}
 	if lines > rpcServerLogMaxRequestLines {
 		lines = rpcServerLogMaxRequestLines
@@ -71,7 +84,7 @@ func handleRPCServerLog(w http.ResponseWriter, r *http.Request) {
 	}
 	captured, dropped := rpcServerChild.LogStats()
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	return map[string]interface{}{
 		"enabled":  st.Enabled,
 		"external": st.External,
 		"running":  st.Running,
@@ -93,6 +106,7 @@ func handleRPCServerLog(w http.ResponseWriter, r *http.Request) {
 		"debug":          st.Debug,
 		"logLines":       captured,
 		"logDropped":     dropped,
+		"requestedLines": lines,
 		"lines":          tail,
-	})
+	}
 }

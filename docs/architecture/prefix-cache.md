@@ -111,14 +111,10 @@ context; when the model/window/template changes it must be invalidated.
 2. **Shorten the history** (R830 + cutting the bodies of old `tool_calls` out of the
    history): it reduces the cost of a full prefill when the model is hybrid. It
    also reduces the KV.
-3. **Patch the template at load** — remove the `<think>` gap. The A/B was made
-   (R840): with the patch (`docs/experiments/qwen35-think-align-r840.jinja`) turns
-   2-4 on the hybrid 9B: **152/156/192 ms** against **1057/1124/1035 ms**, and the
-   bridge writes `reused 1171 of 1192 tokens`. The quality on the tool sample is no
-   worse (a valid `tool_call`, content 47 characters). It is enabled by
-   `CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE=<path to .jinja>` (empty — the template
-   from the GGUF). The prompt format changes relative to the training — verify on a
-   long session.
+3. **The substituted chat template R840 was removed in R1124.** It was global and
+   affected all models on the worker; the A/B showed the mechanism is no longer
+   needed. For hybrid models use the normal history compaction and, when prefix
+   state is available, the R860 snapshot.
 4. **Wait for llama.cpp**: rollback support for hybrid memory beyond the last
    ubatch. Our submodule is `74e7f44650` / b12969 (2026-12-03). For Qwen4/Qwen3.8 a
    full state snapshot works instead of a partial rollback (R860).

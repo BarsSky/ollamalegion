@@ -8,22 +8,10 @@ package main
 // «GGUF models → Модели на диске» те же факты теперь публикуются в
 // /api/models/files (handlers_model_dir.go: capabilities).
 
-import "strings"
-
 // archInReasoningListR879 — поддерживает ли модель размышления по архитектуре.
 //
-// Источник — тот же список префиксов, что у reasoning-routing воркера
-// (getReasoningArchList): UI и решение не расходятся.
+// R1124: единый источник — IsReasoningModel (семейство + legacy-фолбэк), а не
+// отдельный env-расширяемый список. UI и решение не расходятся.
 func archInReasoningListR879(arch string) bool {
-	a := strings.ToLower(strings.TrimSpace(arch))
-	if a == "" {
-		return false
-	}
-	for _, p := range getReasoningArchList() {
-		p = strings.ToLower(strings.TrimSpace(p))
-		if p != "" && strings.Contains(a, p) {
-			return true
-		}
-	}
-	return false
+	return IsReasoningModel(arch)
 }

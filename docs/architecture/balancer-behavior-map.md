@@ -30,7 +30,6 @@ R835 | the balancer's window reload does not impose the number of layers | `nctx
 R836 | measurement: the prefix-KV is not reused on hybrid memory (the conclusion is in `prefix-cache.ru.md`) | `docs/architecture/prefix-cache.ru.md` |
 R838 | history compaction (R864: only the argument bodies of CLOSED calls, tool results are not truncated, the active chain is untouched) | `history_compact_r838_test.go:: TestR864_ClosedTurnsCompactedResultsKept` |
 R839 | compaction turns on by FACT (the bridge observed a failed rollback), not by the model name | `history_compact_r838_test.go:: TestR839_AutoModeByObservedReuse` |
-R840 | a substitute chat template: prefix reuse on a hybrid model too (6-7×) | `chat_template_override_r840_test.go:: TestR840_FileReadAndReload` |
 R841 | this map: a WebUI tab + the document + the "map ↔ code" ratchet | `webui/tests/scheme-balancer-map-r841.test.js` |
 R863 | model downloads — on the models volume (`<modelsDir>/.downloads`), not in the container layer | `internal/cppbackend/config_downloads_r863_test.go:: TestR863_ResolveDownloadsDir` |
 R864 | (1) reasoning from the history is restored in the prompt; (2) a reload skip "the window is already covered" — success, not 503; (3) a 409 on a tool turn does not break the chain | `cmd/cppworker/handlers_chat_reasoning_r864_test.go:: TestR864_ReasoningRestoredInPrompt`<br>`internal/balancer/nctx_reload_wait_serve_r771_test.go:: TestR864_WindowCoversTargetIsServedNot503` |
@@ -50,7 +49,7 @@ R864 | (1) reasoning from the history is restored in the prompt; (2) a reload sk
 - window 65536 → 30/34 layers in VRAM, first content 169 s;
 - window 32768 → 34/34 layers, first content 5.8 s;
 - prefix reuse: a non-hybrid model — a turn of 96-110 ms; a hybrid one — 1.2-1.4 s
-  (full prefill), with the R840 substitute template — 152-192 ms.
+  (full prefill). The global substitute template R840 was removed in R1124.
 
 ## 1. Entry — which route and which numbers arrived from the client
 
@@ -99,7 +98,7 @@ R864 | (1) reasoning from the history is restored in the prompt; (2) a reload sk
 |---|---|---|---|---|
 | Leaked markup tails | The call markup tails and fragments of bodies are removed from assistant messages with tool_calls (R830) — otherwise the model copies the genre "file body in the answer". Boundaries: prose without tool_calls, system and user are unchanged. | `cmd/cppworker/history_hygiene.go: historyHygieneR830` | `cmd/cppworker/history_hygiene_r830_test.go:: TestR830_PureMarkupFragmentDropped` | `R830: хвосты разметки вызова убраны из истории ассистента` |
 | Compaction of old bodies (auto) | Only the argument bodies of CLOSED calls are compacted — into a stable digest `[тело аргумента было передано инструменту: N символов, sha256=…]` without "get it again". Tool results are NOT truncated, the active chain (everything after the last `user`) is untouched: otherwise the model re-reads files and repeats commands ("logical repetitions", the A10 archive). The auto mode: it turns on only when the bridge has already observed a failed prefix rollback. | `cmd/cppworker/history_compact.go: historyCompactR838` | `cmd/cppworker/history_compact_r838_test.go:: TestR864_ClosedTurnsCompactedResultsKept`<br>`cmd/cppworker/history_compact_r838_test.go:: TestR864_NoCompactionInsideActiveChain` | `R838: тела закрытых вызовов сжаты до стабильного дайджеста` |
-| Prefix-KV reuse | The bridge caches the prompt tokens and on the next turn rolls the KV back to the common prefix. With regular attention the rollback works (a turn of ~0.1 s). Hybrid memory (qwen35) cannot roll back: every turn is a full prefill. It is treated with a substitute chat template (an empty <think> in the history) — R840. | `c/bridge/bridge.c: bridge_prefix_reuse_status`<br>`cmd/cppworker/chat_template_override.go: chatTemplateOverrideR840` | `cmd/cppworker/chat_template_override_r840_test.go:: TestR840_FileReadAndReload` | `partial rollback unsupported`<br>`R840: используется ПОДМЕННЫЙ chat-шаблон` |
+| Prefix-KV reuse | The bridge caches the prompt tokens and on the next turn rolls the KV back to the common prefix. With regular attention the rollback works (a turn of ~0.1 s). Hybrid memory (qwen35) cannot roll back: every turn is a full prefill. The global substitute template R840 was removed in R1124. | `c/bridge/bridge.c: bridge_prefix_reuse_status` | `c/bridge/tests/test_prefix_cache.c` | `partial rollback unsupported` |
 
 ## 7. Diagnostics — where to look at the fact, not a guess
 

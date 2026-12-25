@@ -18,9 +18,9 @@ import (
 const (
 	crashEvidenceEnv        = "CPPWORKER_CRASH_EVIDENCE_FILE"
 	crashEvidenceInterval   = 2 * time.Second
-	crashEvidenceLlamaLines = 100
-	crashEvidenceRPCLines   = 100
-	crashEvidenceGoLogLines = 50
+	crashEvidenceLlamaLines = 500
+	crashEvidenceRPCLines   = 1000
+	crashEvidenceGoLogLines = 300
 )
 
 // crashEvidenceSnapshot — последнее состояние воркера до возможного падения.

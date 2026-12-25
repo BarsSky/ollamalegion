@@ -275,12 +275,12 @@
       "title": "Переиспользование префикс-KV",
       "detail": [
         "Мост кэширует токены промпта и на следующем ходе откатывает KV до общего префикса. Обычная attention — откат работает (ход ~0.1 с).",
-        "Гибридная память (qwen35) откат не умеет: каждый ход — полный префилл. Лечится подменным chat-шаблоном (пустой <think> в истории) — R840."
+        "Гибридная память (qwen35) откат не умеет: каждый ход — полный префилл. Подменный chat-шаблон R840 удалён в R1124 (глобальный механизм больше не используется)."
       ],
       "outputs": ["reused N of M tokens в логе", "полный префилл при гибридной памяти"],
-      "code": ["c/bridge/bridge.c: bridge_prefix_reuse_status", "cmd/cppworker/chat_template_override.go: chatTemplateOverrideR840"],
-      "test": "cmd/cppworker/chat_template_override_r840_test.go:: TestR840_FileReadAndReload",
-      "logs": ["partial rollback unsupported", "R840: используется ПОДМЕННЫЙ chat-шаблон"],
+      "code": ["c/bridge/bridge.c: bridge_prefix_reuse_status"],
+      "test": "c/bridge/tests/test_prefix_cache.c",
+      "logs": ["partial rollback unsupported"],
       "doc": "§6",
       "errors": []
     },

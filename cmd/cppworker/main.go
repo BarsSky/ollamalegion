@@ -603,11 +603,11 @@ func prepareWorkerRuntime(log *zap.SugaredLogger) {
 	// это помогает оператору сразу увидеть конфигурационные баги (типа
 	// "gemma-4-it" матчит "gemma-4" prefix и reasoning попадает в IT-model
 	// которая его не поддерживает).
-	reasoningList := getReasoningArchList()
-	log.Infow("reasoning self-test: default reasoning prefix list",
+	reasoningList := ReasoningArchPrefixes
+	log.Infow("reasoning self-test: family defaults + legacy prefix fallback",
 		"prefixes_count", len(reasoningList),
 		"prefixes", reasoningList,
-		"hint", "set CPPWORKER_REASONING_ARCHS=... to add custom prefixes; per-model override via load-with-params enableReasoning")
+		"hint", "per-model override: profile enableReasoning or load-with-params enableReasoning; env CPPWORKER_REASONING_ARCHS removed in R1124")
 
 	// Initialize adaptive loader (EnvironmentProfile, NaN-healer, strategy selector)
 	log.Infow("adaptive: initializing EnvironmentProfile...")

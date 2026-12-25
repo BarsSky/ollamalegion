@@ -32,7 +32,9 @@ func TestResolveFamilies(t *testing.T) {
 		{"hermes-3-llama-3.1-8b", "hermes", 0, Supported}, // hermes приоритетнее llama
 		{"mistral-nemo-12b", "mistral", 0, Supported},
 		{"deepseek-r1-distill-qwen-7b", "deepseek", 0, Supported}, // deepseek приоритетнее qwen
-		{"some-unknown-model-7b", GenericID, 0, Supported},        // неизвестное = прежнее поведение
+		{"NVIDIA-Nemotron-3-Nano-4B", "nemotron", 3, Supported},
+		{"Nemotron-Labs-Cascade-3-30B-A3B", "nemotron", 3, Supported},
+		{"some-unknown-model-7b", GenericID, 0, Supported}, // неизвестное = прежнее поведение
 		{"", GenericID, 0, Supported},
 	}
 	for _, c := range cases {

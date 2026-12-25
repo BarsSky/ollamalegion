@@ -10,16 +10,15 @@
 // ОБА: whitelist (legacy) И per-model EnableReasoning через inst.reasoningEnabled.
 //
 // Тесты:
-//   1. Whitelist модель (qwen3.5) → true (legacy path)
-//   2. Non-whitelist модель (qwen3-instruct) без EnableReasoning → false
-//   3. Non-whitelist модель (qwen3-instruct) с EnableReasoning=true → TRUE (новый path)
-//   4. Whitelist модель с явным EnableReasoning=false → false (override)
-//   5. Stub mode (модель не загружена, GetModel error) → fallback на whitelist
-//   6. Empty model name → false
+//  1. Whitelist модель (qwen3.5) → true (legacy path)
+//  2. Non-whitelist модель (qwen3-instruct) без EnableReasoning → false
+//  3. Non-whitelist модель (qwen3-instruct) с EnableReasoning=true → TRUE (новый path)
+//  4. Whitelist модель с явным EnableReasoning=false → false (override)
+//  5. Stub mode (модель не загружена, GetModel error) → fallback на whitelist
+//  6. Empty model name → false
 package main
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -74,17 +73,17 @@ func TestIsReasoningModel_Behavior(t *testing.T) {
 		{"qwen3moe", true},
 		{"qwen3-thinking", true},
 		// Round 17: safer suffix patterns (separator-anchored).
-		{"qwen3-32b-thinking", true}, // matches "-thinking"
-		{"my-reasoning-model", true}, // matches "-reasoning"
+		{"qwen3-32b-thinking", true},  // matches "-thinking"
+		{"my-reasoning-model", true},  // matches "-reasoning"
 		{"deepseek-distill-r1", true}, // matches "-r1"
 		{"llama-3.1-8b", false},       // НЕ matches anything
-		{"my-thing-model", false},      // НЕ matches "-thing" (без dash prefix)
+		{"my-thing-model", false},     // НЕ matches "-thing" (без dash prefix)
 		{"deepseek-r1", true},
 		{"kimi-k2", true},
 		{"gemma-4", true},
 		{"gemma-4-thinking", true},
 		// Non-whitelist — должны быть false.
-		{"qwen3", false}, // голое qwen3 исключено намеренно
+		{"qwen3", false},    // голое qwen3 исключено намеренно
 		{"qwen3-4b", false}, // instruct НЕ reasoning
 		{"qwen3-4b-instruct-2507", false},
 		{"qwen3-instruct", false},
@@ -104,24 +103,12 @@ func TestIsReasoningModel_Behavior(t *testing.T) {
 	}
 }
 
-// TestReasoningArchEnvList — verify env override работает.
-// CPPWORKER_REASONING_ARCHS=qwen3 → добавляет "qwen3" в список.
-func TestReasoningArchEnvList_Override(t *testing.T) {
-	// Этот тест не может напрямую изменить env (он cached через sync.Once).
-	// Проверяем что helper существует и возвращает non-empty list.
-	list := getReasoningArchList()
-	if len(list) == 0 {
-		t.Errorf("getReasoningArchList() should never return empty list")
-	}
-	// Sanity: must contain defaults.
-	hasQwen35 := false
-	for _, p := range list {
-		if strings.Contains(p, "qwen3.5") {
-			hasQwen35 = true
-			break
-		}
-	}
-	if !hasQwen35 {
-		t.Errorf("default reasoning list should contain qwen3.5")
+// TestReasoningArchEnvIgnored — R1124: env CPPWORKER_REASONING_ARCHS больше не
+// добавляет модели в reasoning-список. Модельное поведение задаётся семейством
+// (data-модуль) и профилем.
+func TestReasoningArchEnvIgnored(t *testing.T) {
+	t.Setenv("CPPWORKER_REASONING_ARCHS", "my-custom-model-xyz")
+	if IsReasoningModel("my-custom-model-xyz") {
+		t.Error("env-список всё ещё включает reasoning для произвольной модели")
 	}
 }

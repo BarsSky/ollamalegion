@@ -84,6 +84,11 @@ type Capabilities struct {
 	// ReasoningChannel — модель эмитит размышления отдельным каналом/токенами
 	// (qwen3.8 `<|channel|>`, gemma `</think>`, deepseek `[THINK]`).
 	ReasoningChannel bool
+	// ReasoningDefault — модель считается thinking/reasoning по умолчанию для
+	// дефолтов промпта и n_predict (если оператор не задал профиль модели).
+	// R1124: отдельное поле, чтобы семейство, умеющее reasoning-канал в
+	// отдельных версиях, не включало thinking всем версиям подряд.
+	ReasoningDefault bool
 	// ToolCallTextForm — диалект текстового вызова для детектора:
 	// "json_array" | "hermes" | "python_tag" | "tool_calls_marker" |
 	// "tool_code" | "gemma_turn" | "" (нет особого диалекта).

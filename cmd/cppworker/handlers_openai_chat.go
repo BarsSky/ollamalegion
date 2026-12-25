@@ -613,10 +613,9 @@ func handleV1ChatCompletions(w http.ResponseWriter, r *http.Request) {
 				"handler", "handleV1ChatCompletions",
 				"model", modelName,
 				"reasoning_chars", len(reasoningOut),
-				"hint", "model emits reasoning tags but is not in reasoning whitelist; "+
+				"hint", "model emits reasoning tags but is not in reasoning defaults; "+
 					"auto-enabled per-model reasoning defaults for future requests. "+
-					"To pre-set, use load-with-params enableReasoning=true "+
-					"or set CPPWORKER_REASONING_ARCHS env var.")
+					"To pre-set, use the model profile enableReasoning or load-with-params enableReasoning=true.")
 		}
 	}
 	if hasToolCalls {

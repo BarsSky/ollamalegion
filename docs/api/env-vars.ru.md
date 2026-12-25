@@ -126,7 +126,6 @@
 | `CPPWORKER_FALLBACK_KV_RESERVE_MB` | int | — | `fallbackKVReserveMB` | (init-time) | |
 | `CPPWORKER_FALLBACK_OVERHEAD_MB` | int | — | `fallbackOverheadMB` | (init-time) | |
 | `CPPWORKER_FALLBACK_SAFETY_FACTOR` | float | — | `fallbackSafetyFactor` | (init-time) | |
-| `CPPWORKER_REASONING_ARCHS` | string | — | (reasoning content parser) | (init-time) | |
 | `CPPWORKER_DEFAULT_N_PREDICT_REASONING` | int | — | (reasoning n_predict default) | (init-time) | |
 | `CPPWORKER_VRAM_BYTES` | int | — | (vram detection override) | (init-time) | For testing on machines without GPU. |
 | `CPPWORKER_FREE_VRAM_BYTES` | int | — | (free vram override) | (init-time) | For testing. |

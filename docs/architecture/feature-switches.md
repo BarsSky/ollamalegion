@@ -10,6 +10,12 @@ checked by the steward
 `internal/balancer/feature_switches_steward_test.go` (a variable without an entry here, or
 an entry without a variable in the code, fails CI).
 
+R1124: per-model behavior (reasoning default, sampling, response format) is set
+by the model profile through API/WebUI, not by a per-model env variable. The
+global R840 chat-template override and `CPPWORKER_REASONING_ARCHS` were removed.
+The env switches below are worker-wide operations/defaults; model differences
+belong in `model-profiles` and the data modules under `internal/modelfamily`.
+
 ## A. Dangerous defaults: the functionality exists but is off by default
 
 If you think "the feature does not work", check this list first.
@@ -77,7 +83,6 @@ If you think "the feature does not work", check this list first.
 | `LB_TASK_CONTRACT` | **on** (R900, R1053/R1054) | task ledger in the balancer: accepts task/compaction only from explicit adapter metadata (`taskContextR1053`; the Cline adapter lives in `internal/agentadapter`); on explicit compaction it injects `<TASK CONTRACT>` into system; without metadata it is a no-op. Cline compaction strings are not read by core. `shadow` — log only, `off` — disable. Do not confuse it with loop-guard: it is memory about the goal, not a brake |
 | `CPPWORKER_LOOP_GUARD_MODE` | **on** (R898) | a full-history guard over the original request history, before reset and before the model: periodic cycles (read-only 2 full cycles; non-read-only period 4 — 3 full cycles), read-only streak 12; **consecutive identical calls are now owned by R776**, R898 does not duplicate them (R1064). It returns ordinary text without tool_calls and does not rewrite the history. `shadow` — trace/log only; `off` — disable |
 | `CPPWORKER_HISTORY_COMPACT` | **auto** (R838/R839) | compaction of OLD tool call bodies and tool results in the history: in assistant messages with `tool_calls`, string arguments longer than 1200 characters are replaced with a marker (the anchor keys `path` / `file_path` / `query` / `commands` are kept), and for old `role:"tool"` messages the first 600 characters remain. The last 2 calls with results are not touched. Why: on hybrid memory (qwen35) the prefix-KV is not reused between turns, and every turn prefills the whole history — file bodies in it cost tens of seconds, although the files are already on the client's disk (measurement: a non-hybrid 4B — 96-110 ms per turn, a hybrid 9B — 1.2-1.4 s with a history of 1.5k tokens). Modes: `auto` (default) — enable only when the bridge has ALREADY observed a failed prefix rollback (R839: hybrid memory does not reuse it), `on` — always, `off` — never. On a model with regular attention, compaction breaks prefix reuse (it changes the old part of the prompt), so by default it disables itself. R861: with `CPPWORKER_PREFIX_STATE=1/force/always`, auto-compaction is forcibly disabled — otherwise snapshot R860 will never match the prefix; an explicit `on` still wins |
-| `CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE` | **empty** (R840) | path to a Jinja file of a SUBSTITUTE chat template (empty = the template from the GGUF). Needed for prompt-format A/B. Live A/B on a hybrid Qwen3.8-9B: without the patch, turns 2-4 — 1057/1124/1035 ms (`partial rollback unsupported`), with the patch (an empty `<think>` for historical answers as well) — 152/156/192 ms (`reused 1171 of 1192 tokens`). The patch changes the prompt format relative to training — enable deliberately; file: `docs/experiments/qwen35-think-align-r840.jinja` |
 | `CPPWORKER_MAX_N_CTX` | **no ceiling** (R833) | ceiling of the LOAD WINDOW: a client `options.num_ctx` above it is clipped before the load/reload. Live measurement on an 8 GB stand (Qwen3.8-9B Q4, kv=q8_0, one prompt of 5671 tokens): 65536 → `offloaded 30/34 layers` (1085 MiB in RAM), first content at 169 s, a repeat run 1057 s and 0 tokens delivered; 32768 → `offloaded 34/34`, first content 5.8 s, the turn closed with a valid `tool_call` in 92.6 s. `max_vram_n_ctx` (R83) counts only the KV budget and does not account for weights, so the operator sets the number: 0/empty — no ceiling |
 
 ## C. Network/behaviour thresholds (default values)
@@ -255,7 +260,6 @@ The presence of every name in this file is checked by a steward.
 - `CPPWORKER_RAM_FALLBACK_MAX_N_CTX`
 - `CPPWORKER_RAM_FALLBACK_N_CTX`
 - `CPPWORKER_READ_TIMEOUT`
-- `CPPWORKER_REASONING_ARCHS`
 - `CPPWORKER_REGISTER_DISABLE`
 - `CPPWORKER_REGISTER_GPU_MODE`
 - `CPPWORKER_REGISTER_HEARTBEAT`

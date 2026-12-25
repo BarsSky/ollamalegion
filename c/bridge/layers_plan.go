@@ -55,7 +55,7 @@ type DeviceLayerRange = deviceLayerRange
 //
 // Здесь — кольцевой буфер последних строк: дёшево (строка на событие), без
 // блокировок на горячем пути (мьютекс только на append, как у плана слоёв).
-const recentLogLimit = 200
+const recentLogLimit = 1000
 
 var (
 	recentLogMu   sync.Mutex

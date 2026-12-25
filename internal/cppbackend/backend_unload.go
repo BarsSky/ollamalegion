@@ -273,9 +273,8 @@ func (b *Backend) AutoEnableReasoning(name string) bool {
 	inst.info.ReasoningEnabled = true
 	logger.Get().Warnw("reasoning auto-enabled (lazy detect)",
 		"model", name,
-		"hint", "model emits <think> but not in IsReasoningModel whitelist; "+
-			"to pre-set, use load-with-params with enableReasoning=true, "+
-			"or add model name pattern to CPPWORKER_REASONING_ARCHS env")
+		"hint", "model emits <think> but is not in reasoning defaults; "+
+			"set enableReasoning=true in the model profile or load-with-params")
 	if b.metrics != nil {
 		// Counter-based observability для postmortem.
 		// Если counter быстро растёт — есть системная проблема с whitelist

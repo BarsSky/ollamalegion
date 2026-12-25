@@ -13,9 +13,9 @@
 //     ожидают отдельное поле `reasoning_content` (аналог Deepseek API),
 //     чтобы можно было скрыть/развернуть цепочку рассуждений.
 //
-//   - Признак reasoning-модели задаётся в имени файла (substring) или в
-//     архитектуре из GGUF. Список — в ReasoningArchPrefixes (env:
-//     CPPWORKER_REASONING_ARCHS).
+//   - Признак reasoning-модели задаётся в имени файла (substring), семейством
+//     из modelfamily или в архитектуре из GGUF. Env-расширения списка больше
+//     нет (R1124): модельное поведение задаётся профилем/семейством.
 //
 // Используется в:
 //   - writeOpenAIChatStream      — incremental SSE (delta.reasoning_content + delta.content)
@@ -33,6 +33,7 @@ import (
 	"strings"
 	"sync"
 
+	"ollama-loadbalancer/internal/modelfamily"
 	"ollama-loadbalancer/pkg/redact"
 )
 
@@ -51,12 +52,16 @@ import (
 //   - Имя модели содержит ".5", ".6" (qwen3.5 / qwen3.6) — reasoning by default.
 //   - Имя модели содержит "moe" / "A3B" (Qwen3-MoE) — has thinking mode enabled.
 //   - Имя модели содержит явный маркер "-thinking" или ":thinking".
-//   - Установить env CPPWORKER_REASONING_ARCHS=qwen3 для force-enable.
+//   - Включить thinking профилем модели (enableReasoning=true).
 //
 // Round 17 (2026-07-31): добавлены суффикс-маркеры (с дефисом/двоеточием/точкой
 // ПЕРЕД) — "-thinking", "-reasoning", "-r1", ":thinking" и т.п. Это безопасные
 // паттерны (word boundary через separator) и НЕ дают false-positive для
 // "anything", "everything", "gemma-4-it" (matches "gemma-4" prefix).
+//
+// R1124: env CPPWORKER_REASONING_ARCHS удалена — она была ещё одним способом
+// жёстко задать поведение под конкретное имя модели. Новые семейства
+// (включая Nemotron) объявляют ReasoningDefault в internal/modelfamily.
 var ReasoningArchPrefixes = []string{
 	// === Specific reasoning architectures (qwen3.5+, deepseek-r1, kimi-k2, etc.) ===
 	"qwen3.5", "qwen3.6", "qwen3.5moe", "qwen35moe", "qwen35",
@@ -86,37 +91,6 @@ var ReasoningArchPrefixes = []string{
 	"-reasoning", ":reasoning",
 	"-r1", "_r1", // DeepSeek-R1 distill, Qwen-R1
 	"-instruct-r1",
-}
-
-// reasoningArchsEnvOnce — потокобезопасная инициализация списка архитектур
-// из env CPPWORKER_REASONING_ARCHS (через запятую).
-var (
-	reasoningArchsEnvOnce sync.Once
-	reasoningArchsEnvList []string
-)
-
-// getReasoningArchList — список архитектур, расширенный env CPPWORKER_REASONING_ARCHS.
-// Дополнения из env добавляются к дефолтному списку, не заменяя его.
-func getReasoningArchList() []string {
-	reasoningArchsEnvOnce.Do(func() {
-		raw := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_ARCHS"))
-		if raw == "" {
-			return
-		}
-		for _, p := range strings.Split(raw, ",") {
-			p = strings.TrimSpace(p)
-			if p != "" {
-				reasoningArchsEnvList = append(reasoningArchsEnvList, strings.ToLower(p))
-			}
-		}
-	})
-	if len(reasoningArchsEnvList) == 0 {
-		return ReasoningArchPrefixes
-	}
-	out := make([]string, 0, len(ReasoningArchPrefixes)+len(reasoningArchsEnvList))
-	out = append(out, ReasoningArchPrefixes...)
-	out = append(out, reasoningArchsEnvList...)
-	return out
 }
 
 // ============================================================
@@ -182,8 +156,17 @@ func IsReasoningModel(modelName string) bool {
 	if modelName == "" {
 		return false
 	}
+	// R1124: семейство — первый источник. Это позволяет новому типу модели
+	// объявить reasoning-default одним data-модулем, без правки списка ниже.
+	if res := modelfamily.Resolve(modelName, modelfamily.Meta{}); res.Family != nil {
+		if res.Family.CapabilitiesFor(res.Major).ReasoningDefault {
+			return true
+		}
+	}
+	// Legacy-фолбэк для семейств, ещё не имеющих data-модуля или названных
+	// нестандартно. Env-расширения здесь больше нет.
 	lower := strings.ToLower(modelName)
-	for _, p := range getReasoningArchList() {
+	for _, p := range ReasoningArchPrefixes {
 		if strings.Contains(lower, strings.ToLower(p)) {
 			return true
 		}

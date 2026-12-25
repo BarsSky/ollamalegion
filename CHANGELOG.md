@@ -1,3 +1,38 @@
+## [Unreleased — R1124: модельные настройки вне env, полный RPC-лог, фильтр SPECIAL-заглушек, 2026-12-25]
+
+- **R840 удалён:** глобальный подменный chat-шаблон и
+  `CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE` убраны из кода, compose и env-примеров;
+  низкоуровневый рендер использует только шаблон из GGUF. Env
+  `CPPWORKER_REASONING_ARCHS` также удалена: reasoning-default нового семейства
+  задаётся data-модулем `internal/modelfamily` (`ReasoningDefault`), модельные
+  настройки — профилем через API/WebUI. Добавлены guard-тест на отсутствие этих
+  env-чтений и data-модуль семейства Nemotron 3/Cascade 3.
+- **Фильтр зарезервированных маркеров:** `<SPECIAL_n>`, не объявленный активным
+  chat-шаблоном, не попадает в content/thinking/tool-парсер (потоковый
+  hold-back на разрезанный маркер; именованные маркеры шаблона не трогаются).
+  Первый отфильтрованный маркер пишется в worker-лог; содержимое запроса не
+  логируется.
+- **Диагностика воркера:** `rpc-server-log.json` в worker bundle (до 2000 строк,
+  `logLines`/`logDropped`/`lastExit`/restart/listening), увеличены хвосты
+  crash-evidence (RPC 1000, Go 300, llama 500) и кольцевой буфер llama-лога
+  (1000). Это позволяет разбирать серии подключений/разрывов RPC, которые
+  раньше терялись в 100-строчном хвосте; логи — только worker/RPC, без
+  prompt/request-текста.
+- **WebUI:** исправлена таблица рекомендаций сэмплинга — четвёртая колонка
+  получает собственную ширину, input ограничен ячейкой (`min-width:0`,
+  `box-sizing:border-box`).
+- **Документация:** план [R1124](docs/plans/2026-12-25-nemotron-model-protocol-r1124.ru.md),
+  обновлены feature-switches, env-vars, prefix-cache, model-families, API bundle
+  docs и карта поведения балансера.
+- **Тесты:** `TestSpecialMarkerFilter*`, `TestR1124_NoRemovedModelSpecificEnvReads`,
+  `TestR1124_WorkerBundleIncludesFullRPCServerLog`, семейство Nemotron,
+  `gguf-sampling-table-columns-r1124.test.js`. Полный прогон с `-tags llama_stub`:
+  `balancer` 398.724s, `api` 102.486s, `cmd/cppworker` 15.790s, integration
+  `tests` 296.382s, `tests/cppworker_lazy_load` 54.950s,
+  `tests/llamacpp_proxy` 2.899s, `internal/cppbackend` 53.808s,
+  `internal/i18n` 0.967s, `internal/modelfamily` 1.326s; WebUI **281/281**; docs
+  gates — 117 пар / 1716 ссылок, claims — расхождений нет.
+
 ## [Unreleased — R1123: контроль вызовов и затрат, понятный 413, сжатие на generic /api/chat, 2026-12-25]
 
 - **Наблюдаемость вызовов/затрат:** `GET /api/v1/cluster` теперь отдаёт

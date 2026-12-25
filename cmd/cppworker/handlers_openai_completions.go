@@ -197,10 +197,9 @@ func handleV1Completions(w http.ResponseWriter, r *http.Request) {
 				"handler", "handleV1Completions",
 				"model", modelName,
 				"reasoning_chars", len(r),
-				"hint", "model emits reasoning tags but is not in reasoning whitelist; "+
+				"hint", "model emits reasoning tags but is not in reasoning defaults; "+
 					"auto-enabled per-model reasoning defaults for future requests. "+
-					"To pre-set, use load-with-params enableReasoning=true "+
-					"or set CPPWORKER_REASONING_ARCHS env var.")
+					"To pre-set, use the model profile enableReasoning or load-with-params enableReasoning=true.")
 		}
 	}
 
@@ -341,9 +340,9 @@ func writeOpenAICompletionStream(w http.ResponseWriter, r *http.Request, modelNa
 						"handler", "writeOpenAICompletionStream",
 						"model", modelName,
 						"output_len", len(outputBuf.String()),
-						"hint", "model emits reasoning tags but is not in reasoning whitelist; "+
-							"auto-enabled per-model reasoning defaults. To pre-set, use load-with-params "+
-							"enableReasoning=true or set CPPWORKER_REASONING_ARCHS env var.")
+						"hint", "model emits reasoning tags but is not in reasoning defaults; "+
+							"auto-enabled per-model reasoning defaults. To pre-set, use the model profile "+
+							"enableReasoning or load-with-params enableReasoning=true.")
 				}
 			}
 			return writeCompletionChunk(textDelta, reasoningDelta)

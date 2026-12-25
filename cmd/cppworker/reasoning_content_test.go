@@ -382,25 +382,12 @@ func TestIsReasoningModel(t *testing.T) {
 	}
 }
 
-func TestIsReasoningModel_EnvOverride(t *testing.T) {
-	// Сохраняем старое значение, восстанавливаем в конце.
-	old, hadOld := os.LookupEnv("CPPWORKER_REASONING_ARCHS")
-	t.Cleanup(func() {
-		if hadOld {
-			_ = os.Setenv("CPPWORKER_REASONING_ARCHS", old)
-		} else {
-			_ = os.Unsetenv("CPPWORKER_REASONING_ARCHS")
-		}
-		// Сброс sync.Once через пересоздание переменной — нельзя, поэтому
-		// используем уникальный env-токен, который не пересечётся с другими тестами.
-	})
-	// Используем уникальный маркер, чтобы не зависеть от порядка тестов.
-	_ = os.Setenv("CPPWORKER_REASONING_ARCHS", "my-custom-model-xyz")
-	// NB: sync.Once уже отработал на первый вызов IsReasoningModel в этом test run,
-	// поэтому env читается только при ПЕРВОМ вызове. Это ограничение дизайна:
-	// для теста используем отдельный подтест без изоляции sync.Once (см. ниже).
-	if !IsReasoningModel("qwen3.5") {
-		t.Skip("sync.Once already fired in earlier subtest, skipping env-override check")
+func TestIsReasoningModel_EnvIgnored(t *testing.T) {
+	// R1124: env-списка больше нет. Произвольное имя не становится reasoning
+	// только из-за CPPWORKER_REASONING_ARCHS.
+	t.Setenv("CPPWORKER_REASONING_ARCHS", "my-custom-model-xyz")
+	if IsReasoningModel("my-custom-model-xyz") {
+		t.Fatal("CPPWORKER_REASONING_ARCHS всё ещё влияет на reasoning-default")
 	}
 }
 

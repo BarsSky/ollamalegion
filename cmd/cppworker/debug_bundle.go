@@ -17,6 +17,8 @@
 //	unparsed-tool-calls.jsonl — хвост файла срывов разбора вызовов
 //	unparsed-ring.json     — последние срывы из памяти
 //	env.json               — только флаги диагностики/логов/окна (без секретов)
+//	rpc-server-log.json    — RPC-лог (до 2000 строк), счётчики logLines/logDropped,
+//	                         lastExit/restart и текущий listening-статус
 //	crash-evidence-*.json  — последний снимок llama.cpp/RPC/load-failure
 //	                         (current и previous = состояние до перезапуска)
 //	README.txt             — что это за архив и как его читать
@@ -174,6 +176,12 @@ func handleDebugBundle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	bundleAddTextR476(zw, "logs.txt", bundleLogsTextSinceR476(cutoff))
+	// R1124: RPC-лог — отдельным полным снимком, а не только 100-строчным
+	// хвостом crash-evidence. В диагностическом архиве это позволяет увидеть
+	// серию подключений/разрывов и счётчик вытесненных строк.
+	if err := bundleAddJSONR476(zw, "rpc-server-log.json", rpcServerLogSnapshot(rpcServerLogMaxRequestLines)); err != nil {
+		logger.Get().Warnw("debug/bundle: rpc-server-log.json failed", "error", err)
+	}
 	if current, previous := crashEvidencePaths(); current != "" {
 		bundleAddFileR476(zw, "crash-evidence-current.json", current)
 		bundleAddFileR476(zw, "crash-evidence-previous.json", previous)
@@ -353,6 +361,11 @@ const bundleReadmeR476 = `Диагностический архив cppworker (R
   last-stream.json — последний обрыв стрима (если был)
   unparsed-ring.json — срывы разбора вызовов инструментов (последние)
   env.json        — только флаги диагностики/логов/окна (белый список)
+  rpc-server-log.json — RPC-лог до 2000 строк, logLines/logDropped,
+                         lastExit/restart/listening (а не только хвост 100 строк).
+                         listening=false у односессионного rpc-server может означать
+                         «занят текущей моделью», а не потерю узла; смотрите
+                         device_layers/rpcServersActive на мастере и этот журнал.
   crash-evidence-current.json  — текущий снимок llama.cpp/RPC/load-failure
   crash-evidence-previous.json — снимок предыдущего запуска (после перезапуска)
 

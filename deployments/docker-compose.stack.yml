@@ -1059,9 +1059,7 @@ services:
       # 32768 → 34/34 и 5.8 с). 0/пусто = без потолка.
       # R838: сжатие старых тел вызовов/результатов в истории (гибридная память
       # не переиспользует префикс-KV, и тела файлов стоят десятки секунд на ход).
-      # R840: ПОДМЕННЫЙ chat-шаблон (A/B «выравнивание <think> в истории»).
-      # Пусто = шаблон из GGUF. Файл внутри контейнера, формат Jinja.
-      - CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE=${CPPWORKER_CHAT_TEMPLATE_OVERRIDE_FILE:-}
+      # R1124: глобальный подменный chat-шаблон R840 удалён.
       - CPPWORKER_HISTORY_COMPACT=${CPPWORKER_HISTORY_COMPACT:-}
       - CPPWORKER_MAX_N_CTX=${CPPWORKER_MAX_N_CTX:-}
       # R783: бюджет ответа при ВКЛЮЧЁННЫХ размышлениях. Размышления тратят тот

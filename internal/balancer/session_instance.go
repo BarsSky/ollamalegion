@@ -37,9 +37,16 @@ import (
 // совпадают и разделять по ним нельзя.
 const conversationFingerprintMinChars = 24
 
-// conversationFingerprintMaxChars — сколько символов начала разговора берём в хеш.
-// Хватает, чтобы различить задачи, и не зависит от длины промпта.
-const conversationFingerprintMaxChars = 2048
+// conversationFingerprintPartMaxChars — сколько символов ОДНОЙ части (system
+// отдельно, первая задача user отдельно) берём в хеш.
+//
+// R1122 (2026-12-25): раньше это был общий лимит на склеенные части. У DSH
+// system-промпт живой сессии — 6367 символов, поэтому первая user-задача
+// полностью отрезалась, и все разговоры/подагенты с одинаковым system получали
+// один conv-хеш. Теперь лимит применён к каждой части отдельно, а первая задача
+// всегда влияет на идентичность разговора. Берём только начало части: так
+// длинный растущий prompt (Ollama /api/generate) остаётся стабильным по сессии.
+const conversationFingerprintPartMaxChars = 2048
 
 // conversationFingerprint — короткий хеш начала разговора ("" — различитель
 // построить нельзя).
@@ -98,8 +105,24 @@ func conversationFingerprint(body []byte) string {
 	if len(text) < conversationFingerprintMinChars {
 		return ""
 	}
-	if len(text) > conversationFingerprintMaxChars {
-		text = text[:conversationFingerprintMaxChars]
+	if len(text) > conversationFingerprintPartMaxChars {
+		// R1122: длинный system не должен вытеснять первую user-задачу.
+		// Каждую часть ограничиваем отдельно; для длинной части берём только
+		// начало. Хвост не включаем: у /api/generate prompt растёт/меняется от
+		// хода к ходу, и хвост ломал бы привязку одной сессии (R118.9).
+		// Для коротких склеек (<= лимита) hash выше остаётся байт-в-байт прежним.
+		var b strings.Builder
+		for i, part := range parts {
+			p := normalizeConversationText(part)
+			if r := []rune(p); len(r) > conversationFingerprintPartMaxChars {
+				p = string(r[:conversationFingerprintPartMaxChars])
+			}
+			if i > 0 {
+				b.WriteByte('\n')
+			}
+			b.WriteString(p)
+		}
+		text = b.String()
 	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(text))

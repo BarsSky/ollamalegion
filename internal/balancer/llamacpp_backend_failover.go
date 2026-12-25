@@ -63,6 +63,20 @@ func (lr *LlamaCppRouter) ensureModelLoadedWithFailover(
 
 	exclude := map[string]bool{backendID: true}
 
+	// (0) R1121 (2026-12-25): worker ответил «модели нет на этом узле», но файл
+	// модели подтверждён на другом узле — едем туда и грузим там. Живой дефект:
+	// после выбора HOST-RTX-1 без файла клиент получал терминальный 404, хотя
+	// файл лежал на cppworker-gpu/WIN-I9. R757 до загрузки срабатывает только
+	// при уже опрошенном каталоге выбранного узла; здесь — по факту ответа
+	// worker'а, поэтому срабатывает и при устаревшем каталоге.
+	if isModelMissingLoadError(err) {
+		if alt := lr.loadOnFileNodeWithFailover(backendID, modelName, opts, exclude); alt != "" {
+			logger.Get().Warnw("R1121: модель не найдена на выбранном узле — переезд на узел с файлом",
+				"model", modelName, "from", backendID, "to", alt, "error", err)
+			return alt, nil
+		}
+	}
+
 	// (1) Бэкенд выпал: статус не healthy, узел не отвечает или ошибка
 	// транспортного уровня — переезжаем на любую другую подходящую копию/узел
 	// (с загрузкой при необходимости).
@@ -81,6 +95,43 @@ func (lr *LlamaCppRouter) ensureModelLoadedWithFailover(
 		return alt, nil
 	}
 	return backendID, err
+}
+
+// loadOnFileNodeWithFailover — R1121: выбрать узел, где КАТАЛОГ подтверждает
+// файл модели, и загрузить/обслужить её там. Для ошибки «model not found»
+// общего failover'а мало: любой healthy узел без файла снова вернёт 404.
+//
+// Возвращает ID бэкенда, на котором модель готова, либо "".
+func (lr *LlamaCppRouter) loadOnFileNodeWithFailover(
+	backendID, modelName string, opts warmupOptions, exclude map[string]bool,
+) string {
+	if lr == nil || lr.proxy == nil || modelName == "" || exclude == nil {
+		return ""
+	}
+	for attempt := 0; attempt < maxBackendFailoverAttempts; attempt++ {
+		// findLeastLoadedOnDisk проверяет: healthy, не донор/воркер группы,
+		// файл модели подтверждён каталогом, ресурсные лимиты. Узлы без файла
+		// сюда не попадают — именно это отличает R1121 от общего failover.
+		alt := lr.proxy.findLeastLoadedBackendWithModelOnDiskExcluding(modelName, exclude)
+		if alt == "" {
+			return ""
+		}
+		if lr.backendReadyWithModelByMetrics(alt, modelName) {
+			logger.Get().Warnw("R1121: модель уже загружена на узле с файлом — обслуживаем оттуда",
+				"model", modelName, "from", backendID, "to", alt)
+			return alt
+		}
+		if _, altErr := lr.ensureModelLoadedOnBackend(alt, modelName, opts); altErr == nil {
+			logger.Get().Warnw("R1121: модель загружена на узле с файлом после 404 исходного узла",
+				"model", modelName, "from", backendID, "to", alt)
+			return alt
+		} else {
+			logger.Get().Warnw("R1121: загрузка на узле с файлом не удалась — пробуем следующий",
+				"model", modelName, "from", backendID, "to", alt, "error", altErr)
+		}
+		exclude[alt] = true
+	}
+	return ""
 }
 
 // loadOnAlternativeWithFailover — попытка загрузить модель на альтернативных

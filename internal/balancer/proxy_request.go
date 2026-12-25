@@ -303,22 +303,31 @@ func (p *Proxy) proxyRequest(w http.ResponseWriter, r *http.Request, backendID s
 						// («нет на этом узле» и «нет в кластере») обязаны
 						// выглядеть по-разному прямо в ответе.
 						nodesWithFile := p.backendsWithModelOnDiskR757(model)
+						// R1121 (2026-12-25): не отдаём 404, если файл есть на
+						// другом узле. Возвращаем типизированную ошибку — serveHTTP
+						// освободит слот и повторит запрос на узле с файлом.
+						// R757 до загрузки требует уже опрошенный каталог
+						// ВЫБРАННОГО узла; здесь опираемся на факт ответа worker'а
+						// и каталог любого узла, где файл подтверждён.
+						alt := p.findLeastLoadedBackendWithModelOnDiskExcluding(
+							model, map[string]bool{backendID: true})
+						fileOnOtherNode := p.modelFileKnownOnOtherBackendR1121(model, backendID)
+						if alt != "" || fileOnOtherNode {
+							logger.Get().Infow("R1121: модель отсутствует на выбранном узле — переезд на узел с файлом",
+								"backend", backendID, "model", model, "target", alt,
+								"file_on_other_node", fileOnOtherNode,
+								"error", loadErr, "nodes_with_file", nodesWithFile)
+							return &ModelMissingFileErrorR1121{
+								BackendID:     backendID,
+								Model:         model,
+								Err:           loadErr,
+								NodesWithFile: nodesWithFile,
+							}
+						}
 						logger.Get().Infow("proxyRequest: модель отсутствует — 404 без ожидания (R325.2)",
 							"backend", backendID, "model", model, "error", loadErr,
 							"nodes_with_file", nodesWithFile)
-						resp := map[string]interface{}{
-							"error": fmt.Sprintf("model %q not found on backend: %v", model, loadErr),
-							"model": model,
-							"code":  "model_not_found",
-						}
-						if len(nodesWithFile) > 0 {
-							resp["nodesWithFile"] = nodesWithFile
-							resp["hint"] = fmt.Sprintf(
-								"файл модели есть на узлах %v — выбор узла обязан был отдать один из них; "+
-									"обновите каталог моделей (GET /api/v1/models/catalog) и повторите запрос",
-								nodesWithFile)
-						}
-						writeJSON(w, http.StatusNotFound, resp)
+						writeModelMissingOnBackendResponseR1121(w, model, loadErr, nodesWithFile)
 						return nil
 					}
 					// R325.3: воркер недоступен — ждать нечего (см. helper).

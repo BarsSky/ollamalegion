@@ -957,6 +957,89 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// R1121 (2026-12-25): автозагрузка ответила «модели нет на этом узле», но
+	// каталог подтверждает файл на другом узле. Немедленно переезжаем туда, а
+	// не отдаём клиенту терминальный 404. Слот старого узла уже не нужен.
+	var missingFile *ModelMissingFileErrorR1121
+	if errors.As(err, &missingFile) {
+		if clientAlreadyCommitted(w) {
+			logger.Get().Warnw("R1121: повтор на узле с файлом пропущен — ответ уже частично отправлен",
+				"backend", missingFile.BackendID, "model", model, "error", missingFile.Err)
+			releaseAcquired()
+			return
+		}
+		logger.Get().Warnw("R1121: модель не найдена на выбранном узле — повтор на узле с файлом",
+			"from", missingFile.BackendID, "model", model, "error", missingFile.Err)
+		releaseAcquired()
+		attemptedBackends := map[string]bool{missingFile.BackendID: true}
+		lastErr := missingFile.Err
+		for attempt := 1; attempt <= 3; attempt++ {
+			altBackend := p.findLeastLoadedBackendWithModelOnDiskExcluding(model, attemptedBackends)
+			if altBackend == "" {
+				break
+			}
+			if !p.tryAcquireSlotForModel(altBackend, model) {
+				attemptedBackends[altBackend] = true
+				continue
+			}
+			acquiredBackend = altBackend
+			targetBackend = altBackend
+			if sessionID != "" && p.config.Balancing.SessionStickiness && !isEmbeddingsRequest(path) {
+				p.sessionMgr.SetWithProtocol(sessionID, altBackend, model, clientName,
+					p.getClientRealIP(r), r.UserAgent(), RequestProtocol(r.URL.Path))
+			}
+			attemptedBackends[altBackend] = true
+			logger.Get().Infow("R1121: переезд на узел с файлом модели",
+				"from", missingFile.BackendID, "to", altBackend, "model", model, "attempt", attempt)
+			err = p.proxyRequest(w, r, altBackend)
+			if err == nil {
+				return
+			}
+			var again *ModelMissingFileErrorR1121
+			if errors.As(err, &again) {
+				lastErr = again.Err
+				missingFile = again
+				attemptedBackends[again.BackendID] = true
+				releaseAcquired()
+				continue
+			}
+			logger.Get().Errorw("R1121: запрос на узле с файлом завершился ошибкой",
+				"backend", altBackend, "model", model, "error", err)
+			releaseAcquired()
+			writeJSON(w, http.StatusBadGateway, map[string]interface{}{
+				"error":   fmt.Sprintf("model %q failed after moving to file node %q: %v", model, altBackend, err),
+				"model":   model,
+				"backend": altBackend,
+				"code":    "model_failover_failed",
+			})
+			return
+		}
+		nodesWithFile := p.backendsWithModelOnDiskR757(model)
+		otherFileNodes := make([]string, 0, len(nodesWithFile))
+		for _, id := range nodesWithFile {
+			if id != missingFile.BackendID {
+				otherFileNodes = append(otherFileNodes, id)
+			}
+		}
+		if len(otherFileNodes) > 0 {
+			logger.Get().Warnw("R1121: файл модели есть на других узлах, но свободного слота/узла нет",
+				"model", model, "backend", missingFile.BackendID, "nodes_with_file", nodesWithFile)
+			w.Header().Set("Retry-After", "5")
+			writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
+				"error": fmt.Sprintf("model %q has a file on %v, but no file-bearing backend is available right now",
+					model, otherFileNodes),
+				"model":         model,
+				"code":          "model_file_node_unavailable",
+				"nodesWithFile": nodesWithFile,
+			})
+			return
+		}
+		logger.Get().Warnw("R1121: файл модели есть, но повторить запрос не удалось",
+			"model", model, "backend", missingFile.BackendID, "nodes_with_file", nodesWithFile)
+		writeModelMissingOnBackendResponseR1121(w, model, lastErr, nodesWithFile)
+		return
+	}
+
 	// Проверяем, не является ли ошибка "backend busy" (503) — пробуем другой бэкенд
 	var backendBusy *BackendBusyError
 	if errors.As(err, &backendBusy) {

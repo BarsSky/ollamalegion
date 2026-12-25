@@ -24,6 +24,11 @@
   PUT гейтов `enableMoECache/enableNCPUMoe=true` через API → `applied`;
   значения вернулись через GET; после проверки гейты возвращены в `false`,
   worker r1134, донор r1127.
+- Live-матрица Cascade 3: 8 конфигов загрузки (RPC/local, cache 0/512/2048,
+  nCpuMoe 0/8/23, loadMode auto/none) и 4 замера скорости; cache hit 54–85%
+  на малых ubatch, `loadMode=none` быстрее в обоих режимах; локальный baseline
+  загрузился без operatorLoad с автоматическим CPU-оффлоадом. Отчёт:
+  `dist/cascade3-moe-matrix/README.md`.
 
 ## [Unreleased — R1133: env→API/WebUI, maxNCtx и reasoning budget message, 2026-12-25]
 

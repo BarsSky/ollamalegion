@@ -689,3 +689,29 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 - Это закрывает первый live-прогон MoE cache/nCpuMoe на Cascade 3, но не полную
   приёмку: не измерены cache hit/скорость, не пройдены Q4_K_M/Q5_K_M и Qwen4,
   не проверены все paths pin/reload/autoload и конкурентная RPC-загрузка.
+
+### R1134: гейты через API/WebUI и ключевая матрица Cascade 3 (2026-12-25/26)
+
+- `enableMoECache`, `enableNCPUMoe`, `enableMTP`, `operatorLoadShadow` вынесены
+  в Config/API/WebUI; backend получает их через `SetOperatorFeatureGates`.
+  `/api/models/files` и карточка диска показывают `MoE ✓/—`, `MTP ✓/—`,
+  `expertCount`, `expertUsedCount`.
+- Матрица 8 конфигов (контекст 32768, `gpuLayers=-2`):
+  - RPC: baseline 225.5 с; cache512 255.7 с; cache2048 255.7 с;
+    cache512/loadMode none 225.6 с; все 53 слоя (CUDA0=29 + RPC0=24),
+    `offload_degraded=false`.
+  - local: baseline 145.4 с (CPU=16 + CUDA0=37); cache512/nCpuMoe23 125.3 с
+    (CPU=19 + CUDA0=34); cache2048/nCpuMoe23 125.3 с (CPU=28 + CUDA0=25);
+    cache512/nCpuMoe23/loadMode none 115.3 с; `offload_degraded=true`.
+  - `local-baseline` загрузился без operatorLoad — Cascade 3 помещается
+    локально с автоматическим CPU-оффлоадом.
+  - Гейты включались через API без перезапуска worker'а и возвращены в false.
+- Cache hit (llama_moe_cache, малый ubatch): RPC cache512 54.76%,
+  cache2048 76.50%, cache512/nommap 54.44%; local cache512 84.62%,
+  cache512/nommap 83.33%. На ubatch > 8 попаданий не было; для local
+  cache2048 статистика при выгрузке не появилась.
+- Скорость (один prompt, `num_predict=64`): RPC 5.32 tok/s (auto) →
+  9.11 tok/s (loadMode none); local 2.79 → 3.44 tok/s.
+- Q4_K_M/Q4_K_S не скачивались: свободно ~24 GiB на D, запас после загрузки
+  слишком мал; Qwen4 локально нет, MTP helper отсутствует — отложено.
+- Отчёт: `dist/cascade3-moe-matrix/README.md`.

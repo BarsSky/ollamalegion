@@ -1,3 +1,21 @@
+## [Unreleased — R1126: data-driven фильтр спецтокенов, 2026-12-25]
+
+- **R1126: все спецтокены токенизатора, а не только `<SPECIAL_n>`.** C-мост
+  перечисляет control/user-defined/unknown/EOG-тексты словаря; воркер оставляет
+  только те, которые упомянуты активным chat-шаблоном, остальные вырезает из
+  generated text до content/reasoning/tool-парсера. При отсутствии словаря
+  сохранён прежний fallback по `<SPECIAL_n>`. Список не содержит имён моделей
+  в ядре; модель даёт его через загруженный vocab.
+- **Тесты:** `TestSpecialTokenFilterDropsUnreferencedNamedTokens`,
+  `TestSpecialTokenFilterHandlesSplitNamedToken`,
+  `TestSpecialTokenFilterDoesNotSplitAllowedToken`; старые
+  `TestSpecialMarker*` и generic-путь `<SPECIAL_n>` остались зелёными.
+  C-код проверен `gcc -fsyntax-only`, Go-пакеты — `-tags llama_stub`.
+- **Статус:** в r1125 этот код ещё не входит; нужна следующая сборка
+  cppworker. Остальные архитектурные остатки (единый парсер ответа, профиль
+  вместо глобальных env-переключателей, WebUI RPC-состояние, onboarding
+  семейств) продолжаются в плане R1124/R1126.
+
 ## [Unreleased — R1125: структурированное состояние RPC (busy/lost) в worker-логе, 2026-12-25]
 
 - **RPC-состояние из лога, без текста запросов.** `rpc-server-log.json` теперь

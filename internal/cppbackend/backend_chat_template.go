@@ -155,6 +155,31 @@ func (b *Backend) GetChatTemplate(modelName string) (string, error) {
 	return inst.handle.GetChatTemplate()
 }
 
+// GetSpecialTokens returns the vocabulary's control/user-defined/unknown/EOG
+// token texts (R1126). The worker subtracts tokens referenced by the active
+// chat template and drops the rest from generated text. The set is read-only
+// for the model lifetime, so it is cached by model name.
+var specialTokenCache sync.Map // modelName -> []string
+
+func (b *Backend) GetSpecialTokens(modelName string) ([]string, error) {
+	if v, ok := specialTokenCache.Load(modelName); ok {
+		return v.([]string), nil
+	}
+	inst, err := b.getModelInstance(modelName)
+	if err != nil {
+		return nil, err
+	}
+	if inst.handle == nil {
+		return nil, fmt.Errorf("model %s has no loaded handle", modelName)
+	}
+	tokens, err := inst.handle.GetSpecialTokens()
+	if err != nil {
+		return nil, err
+	}
+	specialTokenCache.Store(modelName, tokens)
+	return tokens, nil
+}
+
 // ============================================================
 // GPU управление
 // ============================================================

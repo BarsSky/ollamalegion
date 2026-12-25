@@ -720,6 +720,23 @@ int32_t bridge_token_to_piece(
     int32_t buf_size
 );
 
+// R1126: enumerate control/user-defined/unknown/EOG token texts of the loaded
+// vocab. The worker uses this data-driven set (minus tokens referenced by the
+// active chat template) to drop reserved special tokens that must not reach
+// content/reasoning/tool parsing. This avoids hardcoded token families.
+//
+// bridge_get_special_token_count returns the number of token texts (>=0) or
+// -1 (model/vocab unavailable). bridge_get_special_token_text writes the
+// ordinal-th text and returns its full byte length; if the caller buffer is
+// too small it returns the required length without writing a partial token.
+int32_t bridge_get_special_token_count(void* model);
+int32_t bridge_get_special_token_text(
+    void* model,
+    int32_t ordinal,
+    char* out_buf,
+    int32_t out_buf_size
+);
+
 // ============================================================
 // Chat template — применяет tokenizer.chat_template из GGUF
 // ============================================================

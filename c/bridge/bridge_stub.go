@@ -373,6 +373,11 @@ func (m *ModelHandle) GetChatTemplate() (string, error) {
 	return "", ErrNoChatTemplate
 }
 
+// GetSpecialTokens — stub-реализация (R1126): словаря нет.
+func (m *ModelHandle) GetSpecialTokens() ([]string, error) {
+	return nil, nil
+}
+
 // ApplyChatTemplateWithThinking — Round 14a (2026-07-28): stub-реализация.
 // В stub-режиме нет реального llama.cpp, поэтому всегда возвращает
 // ErrNoChatTemplate. Совпадает с поведением GetChatTemplate.

@@ -2131,6 +2131,40 @@ func (m *ModelHandle) GetChatTemplate() (string, error) {
 	return C.GoStringN(buf, C.int(ret)), nil
 }
 
+// GetSpecialTokens returns the control/user-defined/unknown/EOG token texts of
+// this model's vocabulary (R1126). The worker uses this data-driven set to drop
+// reserved special tokens not declared by the active chat template; no token
+// family names are hardcoded in Go.
+func (m *ModelHandle) GetSpecialTokens() ([]string, error) {
+	if m == nil || m.ptr == nil {
+		return nil, fmt.Errorf("model not loaded")
+	}
+	n := int(C.bridge_get_special_token_count(unsafe.Pointer(m.ptr)))
+	if n < 0 {
+		return nil, fmt.Errorf("bridge_get_special_token_count failed: %s", C.GoString(C.bridge_last_error()))
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		needed := int(C.bridge_get_special_token_text(unsafe.Pointer(m.ptr), C.int32_t(i), nil, 0))
+		if needed < 0 {
+			return nil, fmt.Errorf("bridge_get_special_token_text(%d) failed: %s", i, C.GoString(C.bridge_last_error()))
+		}
+		buf := make([]byte, needed+1)
+		got := int(C.bridge_get_special_token_text(
+			unsafe.Pointer(m.ptr), C.int32_t(i),
+			(*C.char)(unsafe.Pointer(&buf[0])), C.int32_t(len(buf)),
+		))
+		if got < 0 {
+			return nil, fmt.Errorf("bridge_get_special_token_text(%d) failed: %s", i, C.GoString(C.bridge_last_error()))
+		}
+		out = append(out, string(buf[:got]))
+	}
+	return out, nil
+}
+
 // ApplyChatTemplateWithThinking — Round 14a (2026-07-28): native
 // enable_thinking через C++ API common_chat_templates_apply.
 //

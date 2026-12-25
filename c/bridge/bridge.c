@@ -4624,6 +4624,96 @@ int32_t bridge_token_to_piece(ModelHandle model, int32_t token, char* out_buf, i
     return (int32_t)n;
 }
 
+// R1126: Data-driven list of reserved/special token texts. A chat template that
+// references a token makes it part of the protocol and it stays visible; every
+// other control/user-defined/unknown/EOG/placeholder token is suppressed by the
+// worker before content/reasoning/tool parsing. No token-family names are
+// hardcoded here.
+static bool bridge_is_reserved_special_token_r1126(
+    const struct llama_vocab* vocab,
+    llama_token token
+) {
+    if (vocab == NULL) {
+        return false;
+    }
+    const enum llama_token_attr attr = llama_vocab_get_attr(vocab, token);
+    if ((attr & (LLAMA_TOKEN_ATTR_CONTROL | LLAMA_TOKEN_ATTR_USER_DEFINED |
+                 LLAMA_TOKEN_ATTR_UNKNOWN | LLAMA_TOKEN_ATTR_UNUSED)) != 0) {
+        return true;
+    }
+    return llama_vocab_is_eog(vocab, token);
+}
+
+static int32_t bridge_count_special_tokens_r1126(const struct llama_vocab* vocab) {
+    if (vocab == NULL) {
+        return -1;
+    }
+    const int32_t n = (int32_t)llama_vocab_n_tokens(vocab);
+    int32_t count = 0;
+    for (int32_t id = 0; id < n; id++) {
+        if (!bridge_is_reserved_special_token_r1126(vocab, (llama_token)id)) {
+            continue;
+        }
+        const char* text = llama_vocab_get_text(vocab, (llama_token)id);
+        if (text == NULL || text[0] == '\0') {
+            continue;
+        }
+        count++;
+    }
+    return count;
+}
+
+int32_t bridge_get_special_token_count(void* model) {
+    if (model == NULL) {
+        return -1;
+    }
+    InternalModel* im = (InternalModel*)model;
+    if (im->vocab == NULL) {
+        return -1;
+    }
+    return bridge_count_special_tokens_r1126(im->vocab);
+}
+
+int32_t bridge_get_special_token_text(
+    void* model,
+    int32_t ordinal,
+    char* out_buf,
+    int32_t out_buf_size
+) {
+    if (model == NULL || ordinal < 0) {
+        set_error("bridge_get_special_token_text: invalid args");
+        return -2;
+    }
+    InternalModel* im = (InternalModel*)model;
+    if (im->vocab == NULL) {
+        set_error("bridge_get_special_token_text: model vocab is NULL");
+        return -1;
+    }
+    const int32_t n = (int32_t)llama_vocab_n_tokens(im->vocab);
+    int32_t seen = 0;
+    for (int32_t id = 0; id < n; id++) {
+        if (!bridge_is_reserved_special_token_r1126(im->vocab, (llama_token)id)) {
+            continue;
+        }
+        const char* text = llama_vocab_get_text(im->vocab, (llama_token)id);
+        if (text == NULL || text[0] == '\0') {
+            continue;
+        }
+        if (seen != ordinal) {
+            seen++;
+            continue;
+        }
+        const size_t len = strlen(text);
+        if (out_buf == NULL || out_buf_size <= 0 || (size_t)out_buf_size <= len) {
+            return (int32_t)len;
+        }
+        memcpy(out_buf, text, len + 1);
+        return (int32_t)len;
+    }
+    set_error("bridge_get_special_token_text: ordinal out of range");
+    return -2;
+}
+
 const char* bridge_version(void) {
     return "0.2.0 (real llama.cpp linked)";
 }

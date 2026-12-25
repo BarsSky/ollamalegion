@@ -16,6 +16,12 @@
   WebUI-сторож проверяет новые поля.
 - Ещё остаются: `CPPWORKER_REASONING_TOKEN_BUDGET`/`..._BUDGET_MESSAGE`,
   `CPPWORKER_MAX_N_PREDICT` и load/native bootstrap.
+- **Выпуск r1131:** образы `balancer:r1131`, `webui:r1131`,
+  `cppworker:gpu-r1131` (identity `2dbd497b`) собраны; локальный `ol-stack`
+  пересоздан. Live: PUT трёх reasoning-настроек → `applied`, GET и restart
+  сохраняют значения; `outputBudget.reasoningDefault` показывает `12000`
+  с источником `config`; затем значения возвращены в дефолты
+  (8192/1024/true), worker перезапущен.
 
 ## [Unreleased — R1130: env→API/WebUI, волна 1 расширена, 2026-12-25]
 

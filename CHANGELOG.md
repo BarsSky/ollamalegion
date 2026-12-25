@@ -32,6 +32,16 @@
   `tests/llamacpp_proxy` 2.899s, `internal/cppbackend` 53.808s,
   `internal/i18n` 0.967s, `internal/modelfamily` 1.326s; WebUI **281/281**; docs
   gates — 117 пар / 1716 ссылок, claims — расхождений нет.
+- **Выпуск r1124:** собраны `ollama-legion/balancer:r1124`
+  (imageId `1f600179…`, buildDate `2026-12-25T11:17:20Z`),
+  `ollama-legion/webui:r1124` (`4734851a…`, `11:18:49Z`) и
+  `ollama-legion/cppworker:gpu-r1124` (`3e30d049…`, `11:18:59Z`, CUDA
+  12.8.0, arch `75;86;120`). Теги `BALANCER_TAG`, `WEBUI_TAG`,
+  `CPPWORKER_GPU_TAG` обновлены в `.env`/`.env.example`, манифест —
+  `deployments/release-manifest.json`, `check-image-tags.ps1` — OK.
+  Пакет переноса: `dist/second-stand-r1124/` (balancer/webui/cppworker
+  images, `README-transfer.ru.md`, `transfer-manifest.json`, checksums);
+  локальный `ol-stack` не пересоздавался, тестовый хост не трогался.
 
 ## [Unreleased — R1123: контроль вызовов и затрат, понятный 413, сжатие на generic /api/chat, 2026-12-25]
 

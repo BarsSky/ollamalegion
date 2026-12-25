@@ -653,9 +653,15 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
     `rpc_load_failed_local_insufficient` / `unable to allocate RPC0 buffer`;
     модель не осталась, тихого local fallback нет;
   - старый backup `gpu-r906.1c` (RPC 11.0.0) временно поднимался вместо r1127:
-    reachable, но `capacity/plan` с `fresh-rpc` вернул `rpc_ready=true` и
-    `remote_vram=0`; load-проверка версии не выполнялась.
-  - Локальный `MAX_N_CTX` возвращён в `34816`, r1127-донор восстановлен.
-- Ещё не выполнено: load-тест negative RPC11, конкурентная загрузка второго
-  мастера при занятом доноре, автоматическая перезагрузка по запросу клиента
-  без ручного reload.
+    reachable; `capacity/plan` с `fresh-rpc` вернул `rpc_ready=true` и
+    `remote_vram=0`; в логе моста `RPC server version mismatch: 11.0.0`,
+    `RPC handshake failed`; load 9B при 128K завершился
+    `insufficient_memory` (несовместимый донор не использован, тихого fallback
+    нет);
+  - диагностический хвост: capacity plan не отдаёт явный `version_mismatch`
+    в ответе (только в логе) — кандидат на доработку;
+  - Локальный `MAX_N_CTX` возвращён в `34816`, r1131-worker пересоздан,
+    r1127-донор восстановлен.
+- Ещё не выполнено: конкурентная загрузка второго мастера при занятом доноре,
+  автоматическая перезагрузка по запросу клиента без ручного reload; отдельно
+  — явный `version_mismatch` в ответе capacity plan.

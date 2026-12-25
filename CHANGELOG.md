@@ -17,6 +17,10 @@
   `ReasoningNameFragments`). `ReasoningArchPrefixes` остался только
   совместимым view для логов/старых тестов; поведение матчинга не изменено.
   Профиль по-прежнему переопределяет reasoning через `enableReasoning`.
+- **Onboarding семейств:** в `docs/architecture/model-families.md` закреплён
+  чек-лист «границы → data-модуль → профиль вместо env → фикстуры/generic
+  тесты → слабая модель → docs/C++ parity». Онбординг больше не требует
+  правок парсера/HTTP-слоя и тяжёлого стенда.
 - **WebUI RPC-состояние:** `GET /api/v1/cppworker/config` (и ответ update)
   отдаёт `rpcServerSummary`; карточка узла теперь показывает `busy`
   («занят текущей раскладкой»), `idle`, `unavailable`, `down`, `restarting`,

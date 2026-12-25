@@ -6,6 +6,7 @@
 - **Мощность Qwen4 при подагентах:** профиль 2×98304 agent + 4×16384 chat; тяжёлый DSH-подагент (>16k с tools/system/AGENTS) занимает agent-слот, поэтому одновременно их не более двух; при занятых agent-слотах третий ждёт (это мощность профиля, не отказ балансера). Профиль не менялся; `TestR1122_Qwen4SlotPlanSubagentCapacity` фиксирует это в `internal/slotplan`. Решение об увеличении числа тяжёлых слотов — отдельное решение оператора (например 4×65536).
 - **Тесты failover:** `TestR1121_EnsureLoadMovesToFileNode` и `TestR1121_GenericChatMovesToFileNode` до правки падали (ошибка/404), после — зелёные; полный Go — см. план R1121/R1122 [план](docs/plans/2026-12-25-model-failover-and-dsh-subagents-r1121.ru.md).
 - **Документация:** план R1121/R1122; изменения не добавляют имён моделей/клиентов в ядро.
+- **Выпуск r1121:** `balancer:r1121` собран из `5137c038` (`imageId sha256:5678fa73…`, tar sha256 `34adf3db…`); `webui:r1120` и `cppworker:gpu-r1120` не пересобирались (исходники f3b90f02/489ea487 не менялись). `deployments/.env`/`.env.example`/`release-manifest.json` перепинены на `BALANCER_TAG=r1121` при `WEBUI_TAG=r1120`, `CPPWORKER_GPU_TAG=r1120`; локальный `ol-stack-balancer` пересоздан и `healthy`, `/api/v1/diag/summary` = `r1121 / 5137c038`. Пакет переноса — `dist/second-stand-r1121/` (balancer r1121 + неизменённые webui/cppworker r1120, checksums, manifest, README, связка master→A10-126).
 
 ## [Unreleased — R1120: lock_stuck p.mu, 404 Nemotron и два A10 для Qwen4, 2026-12-25]
 

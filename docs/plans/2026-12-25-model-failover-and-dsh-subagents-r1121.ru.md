@@ -1,8 +1,8 @@
 # R1121/R1122: failover при `model not found` и проверка DSH-подагентов
 
-**Дата:** 2026-12-25. **Статус:** код, тесты и документация выполнены; образ
-балансера и пакет переноса готовятся для офлайн-второго стенда. Живая проверка
-на втором стенде — вручную, доступа к нему отсюда нет.
+**Дата:** 2026-12-25. **Статус:** код, тесты, документация, образ
+`balancer:r1121` и пакет переноса выполнены; живая проверка на втором стенде —
+вручную, доступа к нему отсюда нет.
 
 **Основание:** жалоба оператора после разбора R1120: балансер выбрал узел без
 файла Nemotron и отдал 404, хотя файл был на другом узле; отдельно — проверить,
@@ -168,14 +168,13 @@ DSH-подагент (tools ~12k токенов + system + AGENTS + задача
   `/api/generate`-prompt смена хвоста не создаёт новую сессию.
 - [x] `TestR1122_Qwen4SlotPlanSubagentCapacity` — два тяжёлых подагента
   одновременно, третий ждёт; лёгкий чат получает 16k.
-- [ ] Полный Go-прогон — см. §4 (заполняется после завершения).
-- [ ] Образ балансера и пакет переноса — см. §5.
+- [x] Полный Go-прогон — см. §4.
+- [x] Образ балансера и пакет переноса — см. §5.
 
 ## 4. Полный прогон
 
 - [x] `go test -tags llama_stub ./internal/balancer -count=1` —
-  `ok … 320.300s` (после всех правок R1121/R1122, включая 503-ветку и
-  head-only fingerprint).
+  `ok … 320.231s` (итоговый состав, включая вынос файла R628).
 - [x] `go test -tags llama_stub ./internal/slotplan -count=1` — `ok … 1.704s`.
 - [x] `go vet -tags llama_stub ./internal/balancer ./internal/slotplan ./pkg/types`
   — без вывода.
@@ -195,7 +194,29 @@ DSH-подагент (tools ~12k токенов + system + AGENTS + задача
 
 ## 5. Образ и пакет переноса
 
-(заполняется после сборки/тегирования)
+- [x] `ollama-legion/balancer:r1121` собран из `5137c038`
+  (`sha256:5678fa73e576b1979408969e21ecbf2c05e8a81e71a236581d7c7c6df6238418`,
+  buildDate `2026-12-25T09:12:46Z`, tar sha256
+  `34adf3db32e3caa18839ce13212806e876618aa6becfc83c921b30c7397d4295`).
+- [x] `webui:r1120` (`f3b90f02`) и `cppworker:gpu-r1120` (`489ea487`,
+  gpu-r1115.3 alias) не пересобирались: их исходники в R1121/R1122 не менялись.
+  В пакете они лежат для стенда, где ещё нет r1120.
+- [x] `deployments/.env`, `deployments/.env.example` и
+  `deployments/release-manifest.json`: `BALANCER_TAG=r1121`,
+  `WEBUI_TAG=r1120`, `CPPWORKER_GPU_TAG=r1120`; manifest сохраняет смешанные
+  теги с собственными commit/image id.
+- [x] Локальный `ol-stack`: `ol-stack-balancer` пересоздан на
+  `ollama-legion/balancer:r1121`, `healthy`; `/api/v1/ping` → `{"status":"ok"}`;
+  `/api/v1/diag/summary` → `balancer r1121 / commit 5137c038`.
+- [x] Пакет `dist/second-stand-r1121/`: `images/balancer-r1121.tar`,
+  `images/webui-r1120.tar`, `images/cppworker-gpu-r1120.tar` (hardlink на
+  неизменённые тары r1120), `config/*`, `checksums.sha256`,
+  `transfer-manifest.json`, `README-transfer.ru.md`.
+- [x] `scripts/check-image-tags.ps1` для `deployments/.env` и
+  `deployments/.env.example` — OK (смешанные теги balancer r1121 / webui+
+  cppworker r1120 согласованы с manifest, llama/RPC-штампы cppworker сходятся).
+- [ ] Второй стенд: `docker load`, перепин тегов, живые проверки failover и
+  DSH-подагентов — вручную; стенд отсюда недоступен.
 
 ## 6. Ручная проверка на втором стенде (после переноса)
 

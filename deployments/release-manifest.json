@@ -1,7 +1,7 @@
 {
-    "tag":  "r1120",
-    "builtAt":  "2026-12-25T08:22:37Z",
-    "gitCommit":  "f3b90f02",
+    "tag":  "r1121",
+    "builtAt":  "2026-12-25T09:13:30Z",
+    "gitCommit":  "5137c038",
     "cudaArch":  "75;86;120",
     "composeFile":  "docker-compose.stack.yml",
     "composeProfile":  "full,worker",
@@ -10,13 +10,13 @@
                        "alias":  "ollama-legion/balancer:latest",
                        "variable":  "BALANCER_TAG",
                        "service":  "balancer",
-                       "imageTag":  "r1120",
-                       "image":  "ollama-legion/balancer:r1120",
-                       "imageId":  "sha256:c203fb7449925b139d61f1b4697004482153c1006dc9c73868022ae471ca681a",
-                       "commit":  "f3b90f02",
-                       "commitFull":  "f3b90f02c6488e2154cd0a17e786ecbe59011b9f",
-                       "commitDate":  "2026-12-25T11:06:01+03:00",
-                       "buildDate":  "2026-12-25T08:10:02Z",
+                       "imageTag":  "r1121",
+                       "image":  "ollama-legion/balancer:r1121",
+                       "imageId":  "sha256:5678fa73e576b1979408969e21ecbf2c05e8a81e71a236581d7c7c6df6238418",
+                       "commit":  "5137c038",
+                       "commitFull":  "5137c0384f0c19c31e56939aed429f51164cdceb",
+                       "commitDate":  "2026-12-25T12:12:42+03:00",
+                       "buildDate":  "2026-12-25T09:12:46Z",
                        "author":  "BarsSky"
                    },
                    {
@@ -115,6 +115,9 @@
                        "llamaDate":  "2026-11-22"
                    }
                ],
+    "releasedServices":  [
+                             "balancer"
+                         ],
     "note":  "R862 (2026-12-07): расширенное управление llama.cpp — types.LlamaAdvanced (19 параметров), доставка профиль→балансер→cppworker→C-мост, наследование при reload, WebUI-редактор (cppworker-advanced.js). Пересобраны cppworker (gpu-r261207-r861, CUDA_ARCH=75;86;120, llama 74e7f44650/rpc 11.0.0), balancer и webui; остальные сервисы не менялись.",
     "standDeployed":  {
                           "hostPorts":  "18080 (Ollama+всё), 18079 (OpenAI), 18083 (WebUI)",

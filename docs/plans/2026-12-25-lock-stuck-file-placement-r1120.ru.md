@@ -131,3 +131,25 @@ health-пробы, классическую очередь и весь траф�
   R862 и роли; новых имён моделей в балансере нет.
 - Ошибка каталога (`dirError`) и неопрошенный каталог остаются «неизвестно»:
   fallback не выдумывает отсутствие файла.
+
+## 8. Образы и пакет переноса
+
+- [x] `ollama-legion/balancer:r1120` — собран из `f3b90f02`
+  (`sha256:c203fb744992…`); `webui:r1120` — из `f3b90f02`
+  (`sha256:7cfcc29bb4d5…`).
+- [x] `cppworker:gpu-r1120` — тег-алиас существующего `gpu-r1115.3`
+  (`sha256:60a014043ac9…`, commit `489ea487`): исходники cppworker с r1115.3 не
+  менялись, пересборка CUDA-слоёв не требовалась. Это отражено в
+  `release-manifest.json`.
+- [x] `deployments/.env`/`.env.example` и `release-manifest.json` перепинены на
+  `r1120` (manifest: balancer/webui `f3b90f02`, cppworker `489ea487`).
+- [x] Локальный `ol-stack`: пересозданы `loadbalancer`, `webui`,
+  `cppworker-gpu`; все healthy, `/api/v1/ping` → `{"status":"ok"}`,
+  `/api/v1/diag/summary` → `balancer r1120 / commit f3b90f02`; cppworker
+  отчитывается `r1115` (содержимое r1115.3).
+- [x] Пакет `dist/second-stand-r1120/`: три образа, `checksums.sha256`,
+  `transfer-manifest.json`, `config/backend-bindings.json`,
+  `config/bindings-dry-run.json`, `config/bindings-apply.json`,
+  `config/tags.env.example`, `README-transfer.ru.md`.
+- [ ] Второй стенд: `docker load`, перепин, связка master→`A10-126`, живые
+  проверки — вручную; стенд отсюда недоступен.

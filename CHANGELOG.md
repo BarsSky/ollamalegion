@@ -7,6 +7,7 @@
 - **Политика Qwen4:** раскладка ограничивается существующей явной связкой R862 `cppworker-gpu-bundled-agent → A10-126`; `ASTRA-I9`/`WIN-I9` не входят в `rpcServers`. Подготовлен payload и порядок dryRun/apply для второго стенда; новых имён моделей в ядре нет.
 - **Тесты:** новые `lock_deadlock_r1120_test.go` (3 регрессии, до правок падали по таймауту 2 с), `file_absent_fallback_r1120_test.go` (3 сценария), `lockorder_transitive_r1120_test.go` (до правок 22 находки, после — 0). Результаты полного Go — см. план и §6 [плана R1120](docs/plans/2026-12-25-lock-stuck-file-placement-r1120.ru.md).
 - **Документация:** план R1120, runbook второго стенда (§1a) и `rpc-layout-rules` (RU/EN) — политика «только выбранные A10».
+- **Выпуск r1120:** `balancer:r1120` и `webui:r1120` собраны из `f3b90f02`; `cppworker:gpu-r1120` — тег-алиас `gpu-r1115.3` (`489ea487`, исходники cppworker не менялись с r1115.3). Локальный `ol-stack` пересоздан и healthy: `/api/v1/ping` = `{"status":"ok"}`, `/api/v1/diag/summary` = `balancer r1120 / f3b90f02`. Пакет переноса на второй стенд — `dist/second-stand-r1120/` (образы, checksums, explicit binding master→`A10-126`, README).
 
 ## [Unreleased — R1115 A+: memory/operator foundation, 2026-12-24]
 

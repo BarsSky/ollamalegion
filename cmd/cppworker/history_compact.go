@@ -69,6 +69,14 @@ var prefixReuseStatusFnR839 = func(modelName string) (bool, bool) {
 //	         наблюдал НЕУДАЧНЫЙ откат префикса, то есть модель его не
 //	         переиспользует (гибридная память).
 func historyCompactModeR838() string {
+	if currentConfig != nil && currentConfig.HistoryCompact != nil {
+		switch strings.ToLower(strings.TrimSpace(*currentConfig.HistoryCompact)) {
+		case "on", "off":
+			return strings.ToLower(strings.TrimSpace(*currentConfig.HistoryCompact))
+		default:
+			return "auto"
+		}
+	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_HISTORY_COMPACT"))) {
 	case "on", "1", "true", "yes", "enabled":
 		return "on"

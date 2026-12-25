@@ -57,8 +57,12 @@ var updateConfigKnownKeysR374 = map[string]bool{
 	// НОВАЯ загрузка (R106b, 2026-10-12). Оба набора — не load-affecting.
 	"enableReasoning": true, "reasoningBudget": true,
 	"defaultEnableReasoning": true, "defaultReasoningBudget": true,
-	// R1129: структурный парсер чата (первый шаг env→API/WebUI).
-	"chatParseEnabled": true,
+	// R1129: behavior-env → API/WebUI (первая волна).
+	"chatParseEnabled":   true,
+	"toolsThinking":      true,
+	"toolsStreamContent": true,
+	"historyCompact":     true,
+	"toolLoopLimit":      true,
 	// R374 (2026-11-01): собственный узел раскладки этой машины. Балансер шлёт
 	// эти два ключа при смене роли донора — обработчик их применяет, но карта
 	// про них не знала и печатала «unknown field» ровно о применённом.

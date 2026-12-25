@@ -2008,6 +2008,14 @@ window.I18N_EN = {
   "gguf.reasoning_budget_desc": "Maximum tokens the model can spend on reasoning before answering. 0 = no limit. Recommended 1024-8192 for most reasoning models.",
   "gguf.chat_parse_enabled": "Structured chat parser",
   "gguf.chat_parse_enabled_desc": "Use common_chat_session (model chat template) for content/reasoning/tools. Disable only as a fallback for a broken template; env CPPWORKER_CHAT_PARSE is used when this is not set.",
+  "gguf.tools_thinking": "Tools reasoning echo",
+  "gguf.tools_thinking_desc": "Echo thinking on the tools path: auto = only on explicit think:true.",
+  "gguf.tools_stream_content": "Stream tools content",
+  "gguf.tools_stream_content_desc": "Stream visible content on the tools path; off keeps the buffered fallback.",
+  "gguf.history_compact": "History compaction",
+  "gguf.history_compact_desc": "Compact old tool bodies in history: auto only when prefix reuse is unsupported.",
+  "gguf.tool_loop_limit": "Tool loop limit",
+  "gguf.tool_loop_limit_desc": "Stop repeated identical tool calls after N (default 3); 0 = off.",
   // R126/R132 (2026-10-16): model-card parameter editor labels. The i18n keys
   // lint requires them in both languages, otherwise the raw key is rendered.
   "gguf.parallel": "Parallel slots",

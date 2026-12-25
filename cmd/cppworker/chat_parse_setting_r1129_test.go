@@ -39,11 +39,43 @@ func TestR1129_ChatParseEnabledPrecedence(t *testing.T) {
 	}
 }
 
+func TestR1129_BehaviorSettingsPrecedence(t *testing.T) {
+	prev := currentConfig
+	t.Cleanup(func() { currentConfig = prev })
+
+	off := false
+	modeOn := "on"
+	modeOff := "off"
+	limit := 7
+	currentConfig = &cppbackend.Config{
+		ToolsThinking:      &modeOn,
+		ToolsStreamContent: &off,
+		HistoryCompact:     &modeOff,
+		ToolLoopLimit:      &limit,
+	}
+	t.Setenv("CPPWORKER_TOOLS_THINKING", "off")
+	t.Setenv("CPPWORKER_TOOLS_STREAM_CONTENT", "true")
+	t.Setenv("CPPWORKER_HISTORY_COMPACT", "on")
+	t.Setenv("CPPWORKER_TOOL_LOOP_LIMIT", "1")
+	if !toolsThinkingEchoR470(nil) {
+		t.Fatal("toolsThinking=on must win over env")
+	}
+	if toolsStreamContentEnabled() {
+		t.Fatal("toolsStreamContent=false must win over env")
+	}
+	if got := historyCompactModeR838(); got != "off" {
+		t.Fatalf("historyCompact override = %q, want off", got)
+	}
+	if got := toolLoopLimitR776(); got != 7 {
+		t.Fatalf("toolLoopLimit override = %d, want 7", got)
+	}
+}
+
 func TestR1129_ChatParseEnabledRuntimeOverride(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("CPPWORKER_CONFIG_DIR", dir)
 	path := filepath.Join(dir, "cppworker-runtime-overrides.json")
-	if err := os.WriteFile(path, []byte(`{"chatParseEnabled":false}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":9}`), 0o600); err != nil {
 		t.Fatalf("write overrides: %v", err)
 	}
 	cfg := cppbackend.DefaultConfig()
@@ -51,8 +83,22 @@ func TestR1129_ChatParseEnabledRuntimeOverride(t *testing.T) {
 	if cfg.ChatParseEnabled == nil || *cfg.ChatParseEnabled {
 		t.Fatalf("runtime override did not set chatParseEnabled=false: %+v", cfg.ChatParseEnabled)
 	}
-	if !appliedListContains(applied, "chatParseEnabled") {
-		t.Fatalf("applied list = %v, want chatParseEnabled", applied)
+	if cfg.ToolsThinking == nil || *cfg.ToolsThinking != "off" {
+		t.Fatalf("runtime override toolsThinking = %v, want off", cfg.ToolsThinking)
+	}
+	if cfg.ToolsStreamContent == nil || *cfg.ToolsStreamContent {
+		t.Fatalf("runtime override toolsStreamContent = %v, want false", cfg.ToolsStreamContent)
+	}
+	if cfg.HistoryCompact == nil || *cfg.HistoryCompact != "on" {
+		t.Fatalf("runtime override historyCompact = %v, want on", cfg.HistoryCompact)
+	}
+	if cfg.ToolLoopLimit == nil || *cfg.ToolLoopLimit != 9 {
+		t.Fatalf("runtime override toolLoopLimit = %v, want 9", cfg.ToolLoopLimit)
+	}
+	for _, key := range []string{"chatParseEnabled", "toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit"} {
+		if !appliedListContains(applied, key) {
+			t.Fatalf("applied list = %v, want %s", applied, key)
+		}
 	}
 }
 
@@ -65,7 +111,7 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	currentConfig = &cppbackend.Config{ChatParseEnabled: &on}
 
 	req := httptest.NewRequest(http.MethodPut, "/api/v1/cppworker/config/update",
-		strings.NewReader(`{"chatParseEnabled":false}`))
+		strings.NewReader(`{"chatParseEnabled":false,"toolsThinking":"off","toolsStreamContent":false,"historyCompact":"on","toolLoopLimit":7}`))
 	rec := httptest.NewRecorder()
 	handleCppWorkerUpdateConfig(rec, req)
 	if rec.Code != http.StatusOK {
@@ -84,6 +130,18 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	if currentConfig.ChatParseEnabled == nil || *currentConfig.ChatParseEnabled {
 		t.Fatal("API update did not apply chatParseEnabled=false to currentConfig")
 	}
+	if currentConfig.ToolsThinking == nil || *currentConfig.ToolsThinking != "off" {
+		t.Fatalf("API toolsThinking = %v, want off", currentConfig.ToolsThinking)
+	}
+	if currentConfig.ToolsStreamContent == nil || *currentConfig.ToolsStreamContent {
+		t.Fatalf("API toolsStreamContent = %v, want false", currentConfig.ToolsStreamContent)
+	}
+	if currentConfig.HistoryCompact == nil || *currentConfig.HistoryCompact != "on" {
+		t.Fatalf("API historyCompact = %v, want on", currentConfig.HistoryCompact)
+	}
+	if currentConfig.ToolLoopLimit == nil || *currentConfig.ToolLoopLimit != 7 {
+		t.Fatalf("API toolLoopLimit = %v, want 7", currentConfig.ToolLoopLimit)
+	}
 	raw, err := os.ReadFile(filepath.Join(dir, "cppworker-runtime-overrides.json"))
 	if err != nil {
 		t.Fatalf("read runtime overrides: %v", err)
@@ -98,5 +156,10 @@ func TestR1129_ChatParseSettingAPIRoundTrip(t *testing.T) {
 	}
 	if savedChatParse {
 		t.Fatalf("chatParseEnabled persisted as true: %s", raw)
+	}
+	for _, key := range []string{"toolsThinking", "toolsStreamContent", "historyCompact", "toolLoopLimit"} {
+		if _, ok := overrides[key]; !ok {
+			t.Fatalf("runtime override %s not persisted: %s", key, raw)
+		}
 	}
 }

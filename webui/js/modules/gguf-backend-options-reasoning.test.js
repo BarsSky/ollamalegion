@@ -216,6 +216,10 @@ const M = sandbox.window.GgufModule;
             'нет галочки размышлений в форме: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptChatParseEnabled"/.test(html),
             'нет настройки структурного парсера чата: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptToolsThinking"/.test(html), 'нет toolsThinking: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptToolsStreamContent"/.test(html), 'нет toolsStreamContent: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptHistoryCompact"/.test(html), 'нет historyCompact: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptToolLoopLimit"/.test(html), 'нет toolLoopLimit: ' + html.slice(0, 300));
     });
 
     // Оператор включает размышления и сохраняет.
@@ -229,6 +233,10 @@ const M = sandbox.window.GgufModule;
     getEl('ggufOptFlashAttn').value = '1';
     getEl('ggufOptUseMmap').checked = true;
     getEl('ggufOptChatParseEnabled').checked = true;
+    getEl('ggufOptToolsThinking').value = 'on';
+    getEl('ggufOptToolsStreamContent').checked = true;
+    getEl('ggufOptHistoryCompact').value = 'on';
+    getEl('ggufOptToolLoopLimit').value = '7';
     getEl('ggufBackendOptionsSave').dispatch('click');
     await new Promise(function (r) { setTimeout(r, 0); });
 
@@ -244,6 +252,10 @@ const M = sandbox.window.GgufModule;
             'бюджет размышлений не ушёл в поле загрузки: ' + JSON.stringify(body));
         assert.strictEqual(body.chatParseEnabled, true,
             'chatParseEnabled (R1129) не ушёл в сохранение: ' + JSON.stringify(body));
+        assert.strictEqual(body.toolsThinking, 'on', 'toolsThinking не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.toolsStreamContent, true, 'toolsStreamContent не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.historyCompact, 'on', 'historyCompact не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.toolLoopLimit, 7, 'toolLoopLimit не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(calls.confirm.length, 1,
             'перед PUT со сменой load-affecting полей не было подтверждения');
     });

@@ -621,6 +621,22 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		currentConfig.ChatParseEnabled = &enabled
 		applied = append(applied, "chatParseEnabled")
 	}
+	if mode, ok := getString("toolsThinking", []string{"auto", "on", "off"}); ok {
+		currentConfig.ToolsThinking = &mode
+		applied = append(applied, "toolsThinking")
+	}
+	if enabled, ok := getBool("toolsStreamContent"); ok {
+		currentConfig.ToolsStreamContent = &enabled
+		applied = append(applied, "toolsStreamContent")
+	}
+	if mode, ok := getString("historyCompact", []string{"auto", "on", "off"}); ok {
+		currentConfig.HistoryCompact = &mode
+		applied = append(applied, "historyCompact")
+	}
+	if limit, ok := getInt("toolLoopLimit", 0, 1000); ok {
+		currentConfig.ToolLoopLimit = &limit
+		applied = append(applied, "toolLoopLimit")
+	}
 
 	// === Логируем нераспознанные ключи (помогает WebUI отлаживать) ===
 	//
@@ -657,6 +673,18 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	// переопределение (приоритет над CPPWORKER_CHAT_PARSE после рестарта).
 	if appliedListContains(applied, "chatParseEnabled") && currentConfig.ChatParseEnabled != nil {
 		recordRuntimeOverride("chatParseEnabled", *currentConfig.ChatParseEnabled)
+	}
+	if appliedListContains(applied, "toolsThinking") && currentConfig.ToolsThinking != nil {
+		recordRuntimeOverride("toolsThinking", *currentConfig.ToolsThinking)
+	}
+	if appliedListContains(applied, "toolsStreamContent") && currentConfig.ToolsStreamContent != nil {
+		recordRuntimeOverride("toolsStreamContent", *currentConfig.ToolsStreamContent)
+	}
+	if appliedListContains(applied, "historyCompact") && currentConfig.HistoryCompact != nil {
+		recordRuntimeOverride("historyCompact", *currentConfig.HistoryCompact)
+	}
+	if appliedListContains(applied, "toolLoopLimit") && currentConfig.ToolLoopLimit != nil {
+		recordRuntimeOverride("toolLoopLimit", *currentConfig.ToolLoopLimit)
 	}
 
 	// Шаг 0 (R119 2026-10-15): настройки, которые обязаны действовать НА ХОДУ.

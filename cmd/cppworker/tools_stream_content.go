@@ -64,6 +64,9 @@ var toolsStreamMarkers = []string{
 // поведение (весь ответ одним чанком) — аварийный рубильник на случай клиента,
 // который не умеет собирать дельты.
 func toolsStreamContentEnabled() bool {
+	if currentConfig != nil && currentConfig.ToolsStreamContent != nil {
+		return *currentConfig.ToolsStreamContent
+	}
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_TOOLS_STREAM_CONTENT"))) {
 	case "0", "false", "no", "off":
 		return false
@@ -351,4 +354,3 @@ func toolsStreamRuneSafeCut(s string, from, to int) int {
 	}
 	return to
 }
-

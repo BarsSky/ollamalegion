@@ -193,6 +193,12 @@ type Config struct {
 	// nil = взять значение CPPWORKER_CHAT_PARSE/default; непустой указатель —
 	// значение, сохранённое/изменённое через API/WebUI (имеет приоритет env).
 	ChatParseEnabled *bool `json:"chatParseEnabled,omitempty"`
+	// R1129: следующие behavior-переключатели, перенесённые из env в API/WebUI.
+	// nil = env/default; указатель — значение, сохранённое оператором.
+	ToolsThinking      *string `json:"toolsThinking,omitempty"`      // auto (default) | on | off
+	ToolsStreamContent *bool   `json:"toolsStreamContent,omitempty"` // default true
+	HistoryCompact     *string `json:"historyCompact,omitempty"`     // auto (default) | on | off
+	ToolLoopLimit      *int    `json:"toolLoopLimit,omitempty"`      // default 3; 0 = off
 
 	// HuggingFace
 	HuggingFaceToken string `json:"huggingFaceToken,omitempty"`
@@ -256,6 +262,10 @@ type Config struct {
 // DefaultConfig возвращает конфигурацию по умолчанию
 func DefaultConfig() Config {
 	chatParseEnabled := true
+	toolsThinking := "auto"
+	toolsStreamContent := true
+	historyCompact := "auto"
+	toolLoopLimit := 3
 	return Config{
 		Port:         18091,
 		Host:         "0.0.0.0",
@@ -311,11 +321,15 @@ func DefaultConfig() Config {
 		DefaultRPCBackend:      "cuda",
 		DefaultNoMemoryMap:     false,
 
-		EnableMetrics:     true,
-		MetricsRetentionS: 3600,
-		EnableReasoning:   false, // Session 18: по умолчанию выключено
-		ReasoningBudget:   0,     // 0 = без лимита на thinking-токены
-		ChatParseEnabled:  &chatParseEnabled,
+		EnableMetrics:      true,
+		MetricsRetentionS:  3600,
+		EnableReasoning:    false, // Session 18: по умолчанию выключено
+		ReasoningBudget:    0,     // 0 = без лимита на thinking-токены
+		ChatParseEnabled:   &chatParseEnabled,
+		ToolsThinking:      &toolsThinking,
+		ToolsStreamContent: &toolsStreamContent,
+		HistoryCompact:     &historyCompact,
+		ToolLoopLimit:      &toolLoopLimit,
 
 		// R172 (2026-10-18): узел раскладки переживает падение так же, как его
 		// переживал отдельный контейнер (restart: unless-stopped). Причина смерти
@@ -545,6 +559,33 @@ func LoadConfigFromEnv() Config {
 			enabled = false
 		}
 		cfg.ChatParseEnabled = &enabled
+	}
+	// R1129: tools/reasoning/history — те же behavior-переменные, постепенно
+	// переезжающие в API/WebUI. Env здесь — bootstrap/fallback.
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_TOOLS_THINKING"))); v != "" {
+		switch v {
+		case "auto", "on", "off":
+			cfg.ToolsThinking = &v
+		}
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_TOOLS_STREAM_CONTENT"))); v != "" {
+		enabled := true
+		switch v {
+		case "0", "off", "false", "no":
+			enabled = false
+		}
+		cfg.ToolsStreamContent = &enabled
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_HISTORY_COMPACT"))); v != "" {
+		switch v {
+		case "auto", "on", "off":
+			cfg.HistoryCompact = &v
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("CPPWORKER_TOOL_LOOP_LIMIT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			cfg.ToolLoopLimit = &n
+		}
 	}
 
 	// Round 15.1: opt-in flag для batched parallel inference.

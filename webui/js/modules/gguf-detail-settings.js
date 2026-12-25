@@ -874,6 +874,10 @@
         const enableReasoning = chk('enableReasoning', false);
         const reasoningBudget = v('reasoningBudget', 0);
         const chatParseEnabled = chk('chatParseEnabled', true);
+        const toolsThinking = v('toolsThinking', 'auto') || 'auto';
+        const toolsStreamContent = chk('toolsStreamContent', true);
+        const historyCompact = v('historyCompact', 'auto') || 'auto';
+        const toolLoopLimit = v('toolLoopLimit', 3);
         // Diagnostics
         const nodeName = (cfg.nodeName != null) ? cfg.nodeName : (backend ? backend.id : '');
         const balancerUrl = (cfg.balancerUrl != null) ? cfg.balancerUrl : '';
@@ -1130,6 +1134,37 @@
                     '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_budget_desc') || 'Max thinking tokens before answer. 0 = unlimited.') + '</small>' +
                 '</div>' +
             '</div>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.tools_thinking', 'Tools reasoning echo')) + '</label>' +
+                    '<select id="ggufOptToolsThinking" class="form-control">' +
+                        '<option value="auto"' + (toolsThinking === 'auto' ? ' selected' : '') + '>auto</option>' +
+                        '<option value="on"' + (toolsThinking === 'on' ? ' selected' : '') + '>on</option>' +
+                        '<option value="off"' + (toolsThinking === 'off' ? ' selected' : '') + '>off</option>' +
+                    '</select>' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.tools_thinking_desc', 'Echo thinking on the tools path: auto = only on explicit think:true.')) + '</small>' +
+                '</div>' +
+                '<div class="form-group">' +
+                    '<label><input type="checkbox" id="ggufOptToolsStreamContent" ' + (toolsStreamContent ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.tools_stream_content', 'Stream tools content')) + '</label>' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.tools_stream_content_desc', 'Stream visible content on the tools path; off keeps the buffered fallback.')) + '</small>' +
+                '</div>' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.history_compact', 'History compaction')) + '</label>' +
+                    '<select id="ggufOptHistoryCompact" class="form-control">' +
+                        '<option value="auto"' + (historyCompact === 'auto' ? ' selected' : '') + '>auto</option>' +
+                        '<option value="on"' + (historyCompact === 'on' ? ' selected' : '') + '>on</option>' +
+                        '<option value="off"' + (historyCompact === 'off' ? ' selected' : '') + '>off</option>' +
+                    '</select>' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.history_compact_desc', 'Compact old tool bodies in history: auto only when prefix reuse is unsupported.')) + '</small>' +
+                '</div>' +
+            '</div>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.tool_loop_limit', 'Tool loop limit')) + '</label>' +
+                    '<input type="number" id="ggufOptToolLoopLimit" class="form-control" value="' + toolLoopLimit + '" min="0" max="1000">' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.tool_loop_limit_desc', 'Stop repeated identical tool calls after N (default 3); 0 = off.')) + '</small>' +
+                '</div>' +
+            '</div>' +
             // ====== Diagnostics ======
             '<div class="form-group" style="color:var(--text-muted);font-size:var(--font-size-xs);margin-top:8px;">' +
                 (nodeName ? ('<div><b>node:</b> ' + Utils.escapeHtml(nodeName) + '</div>') : '') +
@@ -1297,6 +1332,22 @@
         const chatParseEl = document.getElementById('ggufOptChatParseEnabled');
         if (chatParseEl) {
             payload.chatParseEnabled = !!chatParseEl.checked;
+        }
+        const toolsThinkingEl = document.getElementById('ggufOptToolsThinking');
+        if (toolsThinkingEl) {
+            payload.toolsThinking = toolsThinkingEl.value || 'auto';
+        }
+        const toolsStreamEl = document.getElementById('ggufOptToolsStreamContent');
+        if (toolsStreamEl) {
+            payload.toolsStreamContent = !!toolsStreamEl.checked;
+        }
+        const historyCompactEl = document.getElementById('ggufOptHistoryCompact');
+        if (historyCompactEl) {
+            payload.historyCompact = historyCompactEl.value || 'auto';
+        }
+        const toolLoopEl = document.getElementById('ggufOptToolLoopLimit');
+        if (toolLoopEl) {
+            payload.toolLoopLimit = parseIntOr(toolLoopEl.value, 3);
         }
         // R931: предупреждение до PUT, если меняются load-affecting поля и на
         // узле есть загруженные модели. Снимок конфига сохранён при загрузке формы.

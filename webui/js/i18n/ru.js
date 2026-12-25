@@ -1940,6 +1940,14 @@ window.I18N_RU = {
   "gguf.reasoning_budget_desc": "Максимум токенов, которые модель может потратить на размышления перед ответом. 0 = без лимита. Рекомендуется 1024-8192 для большинства reasoning-моделей.",
   "gguf.chat_parse_enabled": "Структурный парсер чата",
   "gguf.chat_parse_enabled_desc": "Использовать common_chat_session (chat-шаблон модели) для content/reasoning/tools. Отключать только как fallback при сломанном шаблоне; если не задано, применяется env CPPWORKER_CHAT_PARSE.",
+  "gguf.tools_thinking": "Эхо размышлений на tools-пути",
+  "gguf.tools_thinking_desc": "auto = только при явном think:true; on = всегда; off = никогда.",
+  "gguf.tools_stream_content": "Стримить content на tools-пути",
+  "gguf.tools_stream_content_desc": "Потоковая отдача видимого текста; off возвращает буферизированный fallback.",
+  "gguf.history_compact": "Сжатие истории",
+  "gguf.history_compact_desc": "Сжимать старые тела tool-вызовов: auto — только если переиспользование префикса не поддерживается.",
+  "gguf.tool_loop_limit": "Лимит цикла инструментов",
+  "gguf.tool_loop_limit_desc": "Останавливать повторяющиеся одинаковые вызовы после N (по умолчанию 3); 0 = выключить.",
   // R126/R132 (2026-10-16): ключи редактора параметров в карточке модели.
   // Линт i18n_keys_lint_test.go требует их наличия в обоих языках, иначе в
   // интерфейсе видно сам ключ («gguf.parallel») вместо подписи.

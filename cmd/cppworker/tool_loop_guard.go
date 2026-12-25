@@ -59,6 +59,9 @@ const (
 
 // toolLoopLimitR776 — действующий предел одинаковых вызовов подряд.
 func toolLoopLimitR776() int {
+	if currentConfig != nil && currentConfig.ToolLoopLimit != nil && *currentConfig.ToolLoopLimit >= 0 {
+		return *currentConfig.ToolLoopLimit
+	}
 	raw := strings.TrimSpace(os.Getenv("CPPWORKER_TOOL_LOOP_LIMIT"))
 	if raw == "" {
 		return toolLoopLimitDefaultR776

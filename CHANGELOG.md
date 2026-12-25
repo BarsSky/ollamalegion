@@ -1,3 +1,19 @@
+## [Unreleased — R1130: env→API/WebUI, волна 1 расширена, 2026-12-25]
+
+- К `chatParseEnabled` (R1129) добавлены те же настройки API/WebUI:
+  `toolsThinking` (`auto|on|off`), `toolsStreamContent` (bool),
+  `historyCompact` (`auto|on|off`), `toolLoopLimit` (int, 0=off).
+- Они принимаются `PUT /api/v1/cppworker/config/update`, рендерятся в форме
+  настроек бэкенда, сохраняются в `cppworker-runtime-overrides.json` и имеют
+  приоритет над соответствующими env (`CPPWORKER_TOOLS_THINKING`,
+  `CPPWORKER_TOOLS_STREAM_CONTENT`, `CPPWORKER_HISTORY_COMPACT`,
+  `CPPWORKER_TOOL_LOOP_LIMIT`). Env остаётся bootstrap/fallback.
+- Тесты: расширены `TestR1129_*` (precedence, runtime override, API round-trip)
+  и WebUI-сторож формы; полный `cmd/cppworker`, `internal/cppbackend` и
+  WebUI-набор (281/281) — зелёные.
+- Следующие волны: remaining reasoning env, load/GPU defaults и native
+  bootstrap.
+
 ## [Unreleased — R1129: env→API/WebUI, волна 1: chatParseEnabled, 2026-12-25]
 
 - **Первый поведенческий env переведён в настройки API/WebUI.**

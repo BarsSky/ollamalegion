@@ -139,6 +139,49 @@ func applyRuntimeOverrides(cfg *cppbackend.Config) []string {
 		}
 	}
 
+	if raw, ok := overrides["toolsThinking"]; ok {
+		var mode string
+		if err := json.Unmarshal(raw, &mode); err == nil {
+			mode = strings.ToLower(strings.TrimSpace(mode))
+			if mode == "auto" || mode == "on" || mode == "off" {
+				cfg.ToolsThinking = &mode
+				applied = append(applied, "toolsThinking")
+			} else {
+				logger.Get().Warnw("runtime override toolsThinking: invalid value", "value", mode)
+			}
+		}
+	}
+	if raw, ok := overrides["toolsStreamContent"]; ok {
+		var enabled bool
+		if err := json.Unmarshal(raw, &enabled); err == nil {
+			cfg.ToolsStreamContent = &enabled
+			applied = append(applied, "toolsStreamContent")
+		} else {
+			logger.Get().Warnw("runtime override toolsStreamContent: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["historyCompact"]; ok {
+		var mode string
+		if err := json.Unmarshal(raw, &mode); err == nil {
+			mode = strings.ToLower(strings.TrimSpace(mode))
+			if mode == "auto" || mode == "on" || mode == "off" {
+				cfg.HistoryCompact = &mode
+				applied = append(applied, "historyCompact")
+			} else {
+				logger.Get().Warnw("runtime override historyCompact: invalid value", "value", mode)
+			}
+		}
+	}
+	if raw, ok := overrides["toolLoopLimit"]; ok {
+		var n int
+		if err := json.Unmarshal(raw, &n); err == nil && n >= 0 {
+			cfg.ToolLoopLimit = &n
+			applied = append(applied, "toolLoopLimit")
+		} else {
+			logger.Get().Warnw("runtime override toolLoopLimit: invalid value", "value", string(raw))
+		}
+	}
+
 	if raw, ok := overrides["idleUnloadMinutes"]; ok {
 		var minutes int
 		if err := json.Unmarshal(raw, &minutes); err == nil && minutes >= 0 {

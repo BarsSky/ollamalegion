@@ -36,6 +36,9 @@ import (
 // toolsThinkingEchoR470 — отдавать ли размышления клиенту на tools-пути.
 func toolsThinkingEchoR470(thinkOverride *bool) bool {
 	mode := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_TOOLS_THINKING")))
+	if currentConfig != nil && currentConfig.ToolsThinking != nil {
+		mode = strings.ToLower(strings.TrimSpace(*currentConfig.ToolsThinking))
+	}
 	switch mode {
 	case "on", "1", "true", "yes":
 		return true

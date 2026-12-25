@@ -28,9 +28,9 @@ package balancer
 
 import (
 	"strconv"
+	"time"
 
 	"ollama-loadbalancer/pkg/logger"
-	"ollama-loadbalancer/pkg/types"
 )
 
 // sessionMoveKeepsWindowR459 — можно ли увести сессию с fromBackend на
@@ -67,8 +67,25 @@ func (p *Proxy) sessionMoveKeepsWindowNeedR480(candidateBackend, model string, n
 	// живую Ollama-копию. Это и было «перестало работать распределение».
 	// Правило то же, что для неизвестного окна: не выдумываем предел там, где
 	// его не знаем.
-	if b := p.GetBackend(candidateBackend); b != nil && b.Type == types.BackendTypeOllama {
+	//
+	// R1120 (2026-12-25): тип здесь НЕ читаем через GetBackend — функция
+	// вызывается из-под p.mu.RLock (backendRejectionsR460, sessionMoveGateR480),
+	// и GetBackend берёт p.mu заново; при ожидающем писателе это живой
+	// lock_stuck. R478 ослаблял правило только для не-llama.cpp кандидатов,
+	// у которых нет llama.cpp-метрик/отметки опроса; это и проверяем под
+	// metricsMgr (порядок p.mu → metricsMgr). Отметка опроса без записи
+	// модели — как раз холодный llama.cpp-кандидат: его нельзя принимать
+	// за «неизвестный тип».
+	if p.metricsMgr == nil {
 		return true, ""
+	}
+	p.metricsMgr.mu.RLock()
+	_, hasLlamaMetrics := p.metricsMgr.llamaMetrics[candidateBackend]
+	p.metricsMgr.mu.RUnlock()
+	if !hasLlamaMetrics {
+		if _, hasPollAge := p.metricsMgr.LlamaCppPollAge(candidateBackend, time.Now()); !hasPollAge {
+			return true, ""
+		}
 	}
 	perSeq, known := p.loadedPerSeqNCtxKnownR480(candidateBackend, model)
 	if !known {

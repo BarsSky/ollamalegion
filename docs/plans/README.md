@@ -142,6 +142,7 @@ catalog: [README.ru.md](README.ru.md).
 
 | Date | Plan |
 |---|---|
+| 2026-12-25 | [R1120: lock_stuck p.mu, Nemotron 404 and Qwen4 layout on two A10s](2026-12-25-lock-stuck-file-placement-r1120.ru.md) |
 | 2026-12-19 | [2D character studio: sprites, characters, sound and a format for 2D games (proposal)](2026-12-19-2d-character-studio.ru.md) |
 | 2026-12-19 | [UniMate model API, page help and animation viewer](2026-12-19-unimate-model-api-and-viewer.ru.md) |
 | 2026-12-19 | [llama.cpp: update to a Muse Glimmer 1.5 support commit (future plan)](2026-12-19-llama-cpp-v1.2.0-upgrade.ru.md) |

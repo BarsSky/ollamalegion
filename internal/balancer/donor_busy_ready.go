@@ -65,8 +65,22 @@ func (p *Proxy) donorServingLayersR885(donorID string) int {
 	if p == nil || p.metricsMgr == nil || donorID == "" {
 		return 0
 	}
-	b := p.GetBackend(donorID)
-	if b == nil || b.Host == "" {
+	// R1120: host берём из неизменяемого снимка ролей, а не через GetBackend:
+	// функцию зовут под p.mu.RLock через cannotHostModelR304 → isGroupWorkerR92
+	// → derivedBackendGroupsFromRolesR1013; вложенный RLock при ожидающем
+	// писателе — это живой lock_stuck (архив 2026-12-25).
+	return p.donorServingLayersForHostR885(p.donorIndex().hostOf(donorID))
+}
+
+// donorServingLayersForHostR885 — то же по уже известному host (без p.mu).
+// Нужно путям, у которых есть запись бэкенда под рукой (donorServerAddrR862):
+// снимок ролей там может быть ещё не построен, а GetBackend под lock недопустим.
+func (p *Proxy) donorServingLayersForHostR885(host string) int {
+	if p == nil || p.metricsMgr == nil {
+		return 0
+	}
+	host = strings.TrimSpace(host)
+	if host == "" {
 		return 0
 	}
 	p.metricsMgr.mu.RLock()
@@ -82,7 +96,7 @@ func (p *Proxy) donorServingLayersR885(donorID string) int {
 				continue
 			}
 			for _, dl := range m.DeviceLayers {
-				if dl.Node == "" || !strings.Contains(dl.Node, b.Host) {
+				if dl.Node == "" || !strings.Contains(dl.Node, host) {
 					continue
 				}
 				c := dl.Count

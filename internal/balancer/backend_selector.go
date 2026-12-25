@@ -452,7 +452,7 @@ func (p *Proxy) selectBackend(model string, bt types.BackendType, skipSyncLoad .
 	}
 
 	// 4. selectByResources (scoring v2) — P4 (FALLBACK)
-	return p.selectByResources(allowedTypes)
+	return p.selectByResources(allowedTypes, model)
 }
 
 // selectBackendExcluding - выбор бэкенда, исключая указанные
@@ -474,7 +474,7 @@ func (p *Proxy) selectBackendExcluding(model string, exclude map[string]bool, bt
 	}
 	p.mu.RUnlock()
 
-	backend := p.selectByResourcesExcluding(exclude, allowedTypes)
+	backend := p.selectByResourcesExcluding(exclude, allowedTypes, model)
 	if backend == "" {
 		// R299 (2026-10-29): не спамить этим предупреждением.
 		//
@@ -620,11 +620,26 @@ func (p *Proxy) modelIsRunningOnBackendUnsafe(backendID, modelName string) bool 
 	return p.backendHasModel(metrics, modelName)
 }
 
-// selectByResourcesExcluding - выбор по ресурсам с исключением бэкендов
-func (p *Proxy) selectByResourcesExcluding(exclude map[string]bool, allowedTypes []types.BackendType) string {
+// selectByResourcesExcluding - выбор по ресурсам с исключением бэкендов.
+//
+// R1120 (2026-12-25): необязательный model — модель запроса. Живой архив
+// 07:18:56Z: после неудачного слота на cppworker-gpu (файл есть) fallback выбрал
+// HOST-RTX-1, где файла НЕТ, начал там автозагрузку и вернул клиенту 404, хотя
+// nodes_with_file=[cppworker-gpu, WIN-I9]. Здесь исключаем только доказанное
+// отсутствие файла: если каталог узла прочитан без ошибки и файла в нём нет, а
+// хотя бы у одного узла файл подтверждён, такой узел не может быть целью
+// холодной загрузки. Неопрошенный каталог и «файла нет нигде» поведение НЕ
+// меняют (без догадок). Без model (image/media/trainer/unimate-роутеры) — как
+// раньше.
+func (p *Proxy) selectByResourcesExcluding(exclude map[string]bool, allowedTypes []types.BackendType, modelOpt ...string) string {
+	model := ""
+	if len(modelOpt) > 0 {
+		model = modelOpt[0]
+	}
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
+	filterFileAbsent := model != "" && p.modelFileKnownSomewhereUnderLockR1120(model)
 	var bestBackend string
 	var bestScore float64 = -1
 
@@ -649,6 +664,11 @@ func (p *Proxy) selectByResourcesExcluding(exclude map[string]bool, allowedTypes
 			continue
 		}
 		if state.Backend.Status != types.StatusHealthy {
+			continue
+		}
+		// R1120: не отдаём узел с доказанно отсутствующим файлом, если файл
+		// модели подтверждён на другом узле (иначе автозагрузка → 404).
+		if filterFileAbsent && p.modelFileKnownAbsentUnderLockR1120(id, model) {
 			continue
 		}
 		// Phase 6: хост занят image-генерацией (exclusive) — текстовый кандидат
@@ -838,11 +858,15 @@ func (p *Proxy) findLessLoadedBackendAnyWhere(
 	allow func(id string) bool,
 ) string {
 	p.mu.RLock()
-	defer p.mu.RUnlock()
 
 	var bestBackendID string
 	var bestLoadRatio float64 = 2.0
 	var bestScore float64 = -1
+	// R1120: warmup нельзя звать под p.mu.RLock — warmupModel → GetBackend
+	// берёт p.mu заново, и при ожидающем писателе это lock_stuck. Запоминаем
+	// цель под локом, а прогрев запускаем после RUnlock.
+	warmupBackendID, warmupHost := "", ""
+	warmupPort := 0
 
 	for id, state := range p.backends {
 		// R92 (S2): воркер логического бэкенда держит только часть слоёв
@@ -900,17 +924,25 @@ func (p *Proxy) findLessLoadedBackendAnyWhere(
 		}
 	}
 
-	// Если нашли бэкенд без модели — запускаем warmup асинхронно
+	// Если нашли бэкенд без модели — запомнили для warmup ПОСЛЕ снятия лока.
 	if bestBackendID != "" && modelName != "" {
 		state := p.backends[bestBackendID]
-		if state != nil {
+		if state != nil && state.Backend != nil {
 			metrics, hasMetrics := p.metricsMgr.SnapshotBackendMetrics(bestBackendID)
 			if hasMetrics && !p.backendHasModel(metrics, modelName) {
-				p.warmupModel(bestBackendID, state.Backend.Host, state.Backend.OllamaPort, modelName)
-				logger.Get().Infow("rebalance: triggering model warmup on new backend",
-					"backend", bestBackendID, "model", modelName)
+				state.mu.Lock()
+				warmupHost, warmupPort = state.Backend.Host, state.Backend.OllamaPort
+				state.mu.Unlock()
+				warmupBackendID = bestBackendID
 			}
 		}
+	}
+	p.mu.RUnlock()
+
+	if warmupBackendID != "" {
+		p.warmupModel(warmupBackendID, warmupHost, warmupPort, modelName)
+		logger.Get().Infow("rebalance: triggering model warmup on new backend",
+			"backend", warmupBackendID, "model", modelName)
 	}
 
 	return bestBackendID
@@ -1097,11 +1129,20 @@ func (p *Proxy) selectFreeBackendAny(allowedTypes []types.BackendType) string {
 	return bestBackend
 }
 
-// selectByResources - выбор бэкенда по ресурсам
-func (p *Proxy) selectByResources(allowedTypes []types.BackendType) string {
+// selectByResources - выбор бэкенда по ресурсам.
+//
+// R1120: необязательный model не даёт P4 выбрать узел с доказанно отсутствующим
+// файлом, если файл подтверждён на другом узле (см. selectByResourcesExcluding).
+// Без model — прежнее поведение для image/media/trainer/unimate-роутеров.
+func (p *Proxy) selectByResources(allowedTypes []types.BackendType, modelOpt ...string) string {
+	model := ""
+	if len(modelOpt) > 0 {
+		model = modelOpt[0]
+	}
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 
+	filterFileAbsent := model != "" && p.modelFileKnownSomewhereUnderLockR1120(model)
 	var bestBackend string
 	var bestScore float64 = -1
 	var bestLoadRatio float64 = 2.0
@@ -1126,6 +1167,11 @@ func (p *Proxy) selectByResources(allowedTypes []types.BackendType) string {
 			continue
 		}
 		if state.Backend.Status != types.StatusHealthy {
+			continue
+		}
+		// R1120: файл модели отсутствует по достоверному каталогу, а на другом
+		// узле он есть — этот узел не цель холодной загрузки.
+		if filterFileAbsent && p.modelFileKnownAbsentUnderLockR1120(id, model) {
 			continue
 		}
 

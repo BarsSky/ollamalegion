@@ -95,6 +95,15 @@ type donorIndexR304 struct {
 	// балансер выбрал такой узел исполнителем для food-1.5b, авто-загрузка
 	// получила 409, клиент ждал 70 с и получил 503.
 	self map[string]bool
+	// hosts — R1120 (2026-12-25): host бэкенда в том же неизменяемом снимке.
+	//
+	// ЗАЧЕМ. donorServingLayersR885 считает слои по устройству RPC, сопоставляя
+	// Node из device_layers с host донора. Раньше host брался через GetBackend —
+	// то есть p.mu.RLock. Функция вызывается из derivedBackendGroupsFromRolesR1013
+	// по цепочке isGroupWorkerR92 → cannotHostModelR304, а та почти всегда уже
+	// идёт под p.mu.RLock селектора. При ожидающем писателе вложенный RLock даёт
+	// ровно lock_stuck из архива 2026-12-25. Снимок убирает p.mu из горячего пути.
+	hosts map[string]string
 }
 
 // isDonor — узел имеет роль донора.
@@ -112,6 +121,14 @@ func (idx *donorIndexR304) isSelfDonor(backendID string) bool {
 		return false
 	}
 	return idx.self[backendID]
+}
+
+// hostOf — host бэкенда из снимка (без p.mu). Пустая строка = неизвестен.
+func (idx *donorIndexR304) hostOf(backendID string) string {
+	if idx == nil {
+		return ""
+	}
+	return idx.hosts[backendID]
 }
 
 // rebuildDonorIndexR304 — пересобрать снимок ролей.
@@ -136,12 +153,15 @@ func (p *Proxy) rebuildDonorIndexR304() {
 // в карте» — иначе два одинаковых запроса подряд показывали бы разные адреса
 // мастера (класс R91, пинг-понг).
 func (p *Proxy) buildDonorIndexLockedR304() *donorIndexR304 {
-	idx := &donorIndexR304{donors: map[string]string{}}
+	idx := &donorIndexR304{donors: map[string]string{}, hosts: map[string]string{}}
 	masters := make([]string, 0, 1)
 	for id, state := range p.backends {
 		if state == nil || state.Backend == nil {
 			continue
 		}
+		// R1120: host для donorServingLayersR885 — только из снимка, чтобы
+		// вызовы под p.mu не уходили в GetBackend (вложенный RLock).
+		idx.hosts[id] = strings.TrimSpace(state.Backend.Host)
 		if strings.TrimSpace(state.Backend.Role) == types.BackendRoleMain {
 			masters = append(masters, id)
 		}

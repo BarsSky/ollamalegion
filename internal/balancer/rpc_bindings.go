@@ -274,7 +274,8 @@ func (p *Proxy) donorServerAddrR862(b *types.Backend) string {
 	// иначе гард гасит раскладку сразу после успешной загрузки, и следующая
 	// загрузка идёт локально (31/64, 34 слоя на CPU).
 	if running, listening, _, known := p.cppworkerRPCNode(b.ID); known && (!running || !listening) {
-		if layers := p.donorServingLayersR885(b.ID); layers <= 0 {
+		// R1120: host уже есть в b — не идём в снимок/GetBackend под p.mu.
+		if layers := p.donorServingLayersForHostR885(host); layers <= 0 {
 			return ""
 		} else if changedR813("donor_busy_ready:"+b.ID, strconv.Itoa(layers)) {
 			logger.Get().Infow("R885: донор занят обслуживанием раскладки — адрес остаётся в составе, несмотря на listening=false",

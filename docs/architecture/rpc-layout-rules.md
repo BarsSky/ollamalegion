@@ -250,6 +250,14 @@ llama.cpp from the context, window and KV; VRAM is not reserved in advance — a
 shortage shows up in `applied[].degraded`/`reason`. That is also why "exact choice"
 is about ownership, not about the number of layers.
 
+**Heavy-model policy (R1120).** If a model must be sharded only across a chosen set
+of servers (for example, two A10s), express that as an explicit
+`master → [single donor]` binding; while the map is EMPTY, `rpcServers` includes
+ALL donors. Choosing specific nodes is an operator decision (R862 WebUI/API), not a
+model-name hardcode in the balancer. Second-stand example: master
+`cppworker-gpu-bundled-agent` → only `A10-126`, so Qwen4 is not spread over
+`ASTRA-I9`/`WIN-I9`.
+
 Reload/503 semantics are in [layer-sharding.md](layer-sharding.md) ("R864: a skipped
 reload is a success").
 

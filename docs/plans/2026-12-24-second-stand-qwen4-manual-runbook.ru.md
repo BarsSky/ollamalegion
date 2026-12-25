@@ -38,6 +38,48 @@ Actions, без удалённых runner'ов и без автоматичес�
 6. Убедиться, что на втором стенде нет активных длинных запросов Qwen4; не
    прерывать пользовательскую работу.
 
+## 1a. R1120: политика раскладки Qwen4 — только два A10
+
+Перед любым замером Qwen4 на втором стенде зафиксировать явную связку
+«мастер ↔ донор» (R862), а не полагаться на вывод «все доноры всем мастерам»:
+
+- мастер — `cppworker-gpu-bundled-agent` (локальный A10);
+- донор раскладки — только `A10-126` (`192.168.50.126:50052`);
+- `ASTRA-I9` и `WIN-I9` остаются в кластере, но в `rpcServers` мастера не
+  входят: у них нет файла Qwen4, а объединение их VRAM с A10 не должно
+  размазывать тяжёлую модель по всем GPU.
+
+Проверка и применение (через WebUI ту же связку делает карточка «Связка
+«мастер ↔ доноры»» на странице «Бэкенды»):
+
+```bash
+# 1) GET — какие связки сейчас и статус узлов
+curl -fsS -H "X-API-Token: $LB_API_TOKEN" \
+  http://<balancer>/api/v1/backends/bindings
+
+# 2) dryRun — ничего не меняет, показать план и отказы
+curl -fsS -X POST -H "X-API-Token: $LB_API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"bindings":{"cppworker-gpu-bundled-agent":["A10-126"]},"dryRun":true}' \
+  http://<balancer>/api/v1/backends/bindings
+
+# 3) применение (роли main/donor, персист в backend-bindings.json, гард раскладки)
+curl -fsS -X POST -H "X-API-Token: $LB_API_TOKEN" -H "Content-Type: application/json" \
+  -d '{"bindings":{"cppworker-gpu-bundled-agent":["A10-126"]},"dryRun":false}' \
+  http://<balancer>/api/v1/backends/bindings
+```
+
+Ожидаемый факт: в `/api/v1/backends` у мастера
+`rpcServersActive=["192.168.50.126:50052"]`; в логах —
+`раскладка фактическая …` с ненулевыми слоями только на локальном A10 и
+`A10-126`, без `ASTRA-I9`/`WIN-I9`. Для Nemotron связка не требуется
+(локальная загрузка без RPC) — если менялось, вернуть профиль/связку после
+замеров.
+
+Дополнительно к preflight (R1120): `/api/v1/ping` и `/api/v1/health` должны
+отвечать 200; WARN `health: ping lock probe failed … reason=lock_stuck` в кольце
+логов после установки образа быть не должно. Если он появился — не продолжать
+замеры, снять `docker logs`/`/api/v1/diag/summary` и приложить к отчёту.
+
 ## 2. R1114 baseline (ручной, чтение)
 
 1. Открыть карточку Qwen4 в WebUI, раскрыть редактор параметров.

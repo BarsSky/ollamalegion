@@ -863,6 +863,32 @@ func (p *Proxy) backendCatalogPresenceR493(backendID, model string) (has, known 
 	return p.modelCatalog.presence(backendID, model)
 }
 
+// modelFileKnownSomewhereUnderLockR1120 — подтверждён ли файл модели хотя бы на
+// одном узле по каталогу. Вызывающий обязан держать p.mu (RLock/Lock): карта
+// p.backends читается без дополнительного захвата, каталог берёт свой замок.
+func (p *Proxy) modelFileKnownSomewhereUnderLockR1120(model string) bool {
+	if p == nil || model == "" {
+		return false
+	}
+	for id := range p.backends {
+		if has, known, _, dirErr, _ := p.backendCatalogPresenceR493(id, model); known && dirErr == "" && has {
+			return true
+		}
+	}
+	return false
+}
+
+// modelFileKnownAbsentUnderLockR1120 — каталог узла прочитан без ошибки и файла
+// там нет. Неопрошенный каталог и dirError отвечают false: это не доказательство
+// отсутствия файла. Вызывающий обязан держать p.mu.
+func (p *Proxy) modelFileKnownAbsentUnderLockR1120(backendID, model string) bool {
+	if p == nil || model == "" {
+		return false
+	}
+	has, known, _, dirErr, _ := p.backendCatalogPresenceR493(backendID, model)
+	return known && dirErr == "" && !has
+}
+
 // ModelCatalogSnapshot — снимок каталога по всем бэкендам (админ-API).
 func (p *Proxy) ModelCatalogSnapshot() map[string]ModelCatalogSnapshot {
 	if p == nil || p.modelCatalog == nil {

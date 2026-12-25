@@ -1,3 +1,17 @@
+## [Unreleased — R1133: env→API/WebUI, maxNCtx и reasoning budget message, 2026-12-25]
+
+- В Config/API/WebUI добавлены:
+  - `maxNCtx` — жёсткий потолок окна загрузки (0 = без потолка; env
+    fallback `CPPWORKER_MAX_N_CTX`);
+  - `reasoningBudgetMessage` — подсказка перед принудительным закрытием
+    thinking (пусто/nil = default/env, `none/off/0/false` = отключить; env
+    fallback `CPPWORKER_REASONING_BUDGET_MESSAGE`).
+- `maxNCtxCapR833` и `reasoningBudgetMessageR784` читают Config/API первыми;
+  значения сохраняются в runtime-overrides и имеют приоритет над env.
+- Тесты: расширены `TestR1129_*` (precedence, runtime override, API round-trip);
+  WebUI-сторож проверяет новые поля.
+- Остаются прочие behavior-env и native Windows bootstrap.
+
 ## [Unreleased — R1132: env→API/WebUI, output ceiling и forced reasoning budget, 2026-12-25]
 
 - В Config/API/WebUI добавлены:

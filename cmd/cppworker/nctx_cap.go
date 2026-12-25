@@ -35,6 +35,12 @@ import (
 
 // maxNCtxCapR833 — потолок окна из CPPWORKER_MAX_N_CTX (0 = без потолка).
 func maxNCtxCapR833() int {
+	if currentConfig != nil && currentConfig.MaxNCtx != nil {
+		if n := *currentConfig.MaxNCtx; n > 0 {
+			return n
+		}
+		return 0
+	}
 	raw := strings.TrimSpace(os.Getenv("CPPWORKER_MAX_N_CTX"))
 	if raw == "" {
 		return 0

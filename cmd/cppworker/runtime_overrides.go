@@ -231,6 +231,25 @@ func applyRuntimeOverrides(cfg *cppbackend.Config) []string {
 		}
 	}
 
+	if raw, ok := overrides["maxNCtx"]; ok {
+		var n int
+		if err := json.Unmarshal(raw, &n); err == nil && n >= 0 {
+			cfg.MaxNCtx = &n
+			applied = append(applied, "maxNCtx")
+		} else {
+			logger.Get().Warnw("runtime override maxNCtx: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["reasoningBudgetMessage"]; ok {
+		var msg string
+		if err := json.Unmarshal(raw, &msg); err == nil {
+			cfg.ReasoningBudgetMessage = &msg
+			applied = append(applied, "reasoningBudgetMessage")
+		} else {
+			logger.Get().Warnw("runtime override reasoningBudgetMessage: invalid value", "value", string(raw))
+		}
+	}
+
 	if raw, ok := overrides["idleUnloadMinutes"]; ok {
 		var minutes int
 		if err := json.Unmarshal(raw, &minutes); err == nil && minutes >= 0 {

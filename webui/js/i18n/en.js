@@ -2026,6 +2026,10 @@ window.I18N_EN = {
   "gguf.max_n_predict_desc": "Upper bound for any resolved output budget.",
   "gguf.reasoning_token_budget": "Forced reasoning token budget",
   "gguf.reasoning_token_budget_desc": "Force-close the thinking block after N tokens; 0 closes immediately; -1 uses env/default.",
+  "gguf.max_n_ctx": "Hard context cap (max n_ctx)",
+  "gguf.max_n_ctx_desc": "Hard cap for loaded context; 0 = no cap. This is the worker window cap, not the model request default.",
+  "gguf.reasoning_budget_message": "Reasoning budget message",
+  "gguf.reasoning_budget_message_desc": "Hint inserted before closing thinking; empty = default hint, none/off/0/false = disable.",
   // R126/R132 (2026-10-16): model-card parameter editor labels. The i18n keys
   // lint requires them in both languages, otherwise the raw key is rendered.
   "gguf.parallel": "Parallel slots",

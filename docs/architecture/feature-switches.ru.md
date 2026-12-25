@@ -169,9 +169,9 @@ R1124: поведение конкретной модели (reasoning-default, 
 **R1129/R1130/R1131: первая волна env→API/WebUI.** `chatParseEnabled`,
 `toolsThinking`, `toolsStreamContent`, `historyCompact`, `toolLoopLimit`,
 `defaultNPredictReasoning`, `reasoningMinNPredict`,
-`reasoningFallbackWithoutThinking`, `maxNPredict` и `reasoningTokenBudget`
-читаются и меняются через `GET/PUT /api/v1/cppworker/config*` и форму настроек
-бэкенда. Сохранённое
+`reasoningFallbackWithoutThinking`, `maxNPredict`, `reasoningTokenBudget`,
+`maxNCtx` и `reasoningBudgetMessage` читаются и меняются через
+`GET/PUT /api/v1/cppworker/config*` и форму настроек бэкенда. Сохранённое
 значение лежит в `cppworker-runtime-overrides.json` и на рестарте выигрывает у
 соответствующего env; перечисленные ниже env-переменные остаются
 bootstrap/fallback-слоем.

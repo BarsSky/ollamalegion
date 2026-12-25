@@ -132,6 +132,18 @@ const defaultReasoningBudgetMessageR784 = "\n\nEnough analysis. Stop planning an
 // Не задана вовсе → умолчание выше. Так оператор может и отключить подсказку, и
 // оставить поведение по умолчанию, не пересобирая образ.
 func reasoningBudgetMessageR784() string {
+	if currentConfig != nil && currentConfig.ReasoningBudgetMessage != nil {
+		raw := *currentConfig.ReasoningBudgetMessage
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return defaultReasoningBudgetMessageR784
+		}
+		switch strings.ToLower(trimmed) {
+		case "none", "off", "0", "false":
+			return ""
+		}
+		return raw
+	}
 	raw := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_BUDGET_MESSAGE"))
 	if raw == "" {
 		return defaultReasoningBudgetMessageR784

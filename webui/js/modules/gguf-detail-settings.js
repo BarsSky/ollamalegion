@@ -883,6 +883,8 @@
         const reasoningFallbackWithoutThinking = chk('reasoningFallbackWithoutThinking', true);
         const maxNPredict = v('maxNPredict', 16384);
         const reasoningTokenBudget = v('reasoningTokenBudget', -1);
+        const maxNCtx = v('maxNCtx', 0);
+        const reasoningBudgetMessage = v('reasoningBudgetMessage', '');
         // Diagnostics
         const nodeName = (cfg.nodeName != null) ? cfg.nodeName : (backend ? backend.id : '');
         const balancerUrl = (cfg.balancerUrl != null) ? cfg.balancerUrl : '';
@@ -1198,6 +1200,18 @@
                     '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_token_budget_desc', 'Force-close the thinking block after N tokens; 0 closes immediately; -1 uses env/default.')) + '</small>' +
                 '</div>' +
             '</div>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.max_n_ctx', 'Hard context cap (max n_ctx)')) + '</label>' +
+                    '<input type="number" id="ggufOptMaxNCtx" class="form-control" value="' + maxNCtx + '" min="0" max="1000000">' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.max_n_ctx_desc', 'Hard cap for loaded context; 0 = no cap. This is the worker window cap, not the model request default.')) + '</small>' +
+                '</div>' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.reasoning_budget_message', 'Reasoning budget message')) + '</label>' +
+                    '<input type="text" id="ggufOptReasoningBudgetMessage" class="form-control" value="' + Utils.escapeHtml(String(reasoningBudgetMessage)) + '">' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_budget_message_desc', 'Hint inserted before closing thinking; empty = default hint, none/off/0/false = disable.')) + '</small>' +
+                '</div>' +
+            '</div>' +
             // ====== Diagnostics ======
             '<div class="form-group" style="color:var(--text-muted);font-size:var(--font-size-xs);margin-top:8px;">' +
                 (nodeName ? ('<div><b>node:</b> ' + Utils.escapeHtml(nodeName) + '</div>') : '') +
@@ -1401,6 +1415,14 @@
         const reasoningTokenEl = document.getElementById('ggufOptReasoningTokenBudget');
         if (reasoningTokenEl) {
             payload.reasoningTokenBudget = parseIntOr(reasoningTokenEl.value, -1);
+        }
+        const maxNCtxEl = document.getElementById('ggufOptMaxNCtx');
+        if (maxNCtxEl) {
+            payload.maxNCtx = parseIntOr(maxNCtxEl.value, 0);
+        }
+        const reasoningBudgetMessageEl = document.getElementById('ggufOptReasoningBudgetMessage');
+        if (reasoningBudgetMessageEl) {
+            payload.reasoningBudgetMessage = reasoningBudgetMessageEl.value || '';
         }
         // R931: предупреждение до PUT, если меняются load-affecting поля и на
         // узле есть загруженные модели. Снимок конфига сохранён при загрузке формы.

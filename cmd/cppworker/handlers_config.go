@@ -658,6 +658,14 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		currentConfig.ReasoningTokenBudget = &n
 		applied = append(applied, "reasoningTokenBudget")
 	}
+	if n, ok := getInt("maxNCtx", 0, 1000000); ok {
+		currentConfig.MaxNCtx = &n
+		applied = append(applied, "maxNCtx")
+	}
+	if msg, ok := getString("reasoningBudgetMessage", nil); ok {
+		currentConfig.ReasoningBudgetMessage = &msg
+		applied = append(applied, "reasoningBudgetMessage")
+	}
 
 	// === Логируем нераспознанные ключи (помогает WebUI отлаживать) ===
 	//
@@ -721,6 +729,12 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if appliedListContains(applied, "reasoningTokenBudget") && currentConfig.ReasoningTokenBudget != nil {
 		recordRuntimeOverride("reasoningTokenBudget", *currentConfig.ReasoningTokenBudget)
+	}
+	if appliedListContains(applied, "maxNCtx") && currentConfig.MaxNCtx != nil {
+		recordRuntimeOverride("maxNCtx", *currentConfig.MaxNCtx)
+	}
+	if appliedListContains(applied, "reasoningBudgetMessage") && currentConfig.ReasoningBudgetMessage != nil {
+		recordRuntimeOverride("reasoningBudgetMessage", *currentConfig.ReasoningBudgetMessage)
 	}
 
 	// Шаг 0 (R119 2026-10-15): настройки, которые обязаны действовать НА ХОДУ.

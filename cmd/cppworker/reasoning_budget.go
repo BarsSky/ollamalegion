@@ -60,6 +60,12 @@ const defaultReasoningMinNPredictR783 = 1024
 // бюджет уважается дословно). Мусор → умолчание: «непонятное значение» не
 // должно ни ломать запросы, ни незаметно выключать защиту.
 func reasoningMinNPredictR783() int {
+	if currentConfig != nil && currentConfig.ReasoningMinNPredict != nil {
+		if n := *currentConfig.ReasoningMinNPredict; n > 0 {
+			return n
+		}
+		return 0
+	}
 	raw := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_MIN_N_PREDICT"))
 	if raw == "" {
 		return defaultReasoningMinNPredictR783
@@ -82,6 +88,9 @@ func reasoningMinNPredictR783() int {
 // своей воле, а единственный возможный содержательный ответ; факт повтора виден
 // в логе и в диагностике.
 func reasoningFallbackWithoutThinkingR783() bool {
+	if currentConfig != nil && currentConfig.ReasoningFallbackWithoutThinking != nil {
+		return *currentConfig.ReasoningFallbackWithoutThinking
+	}
 	raw := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING")))
 	switch raw {
 	case "0", "false", "off", "no":

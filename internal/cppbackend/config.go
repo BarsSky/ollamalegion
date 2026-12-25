@@ -199,6 +199,10 @@ type Config struct {
 	ToolsStreamContent *bool   `json:"toolsStreamContent,omitempty"` // default true
 	HistoryCompact     *string `json:"historyCompact,omitempty"`     // auto (default) | on | off
 	ToolLoopLimit      *int    `json:"toolLoopLimit,omitempty"`      // default 3; 0 = off
+	// R1131: reasoning-budget defaults, перенесённые из env.
+	DefaultNPredictReasoning         *int  `json:"defaultNPredictReasoning,omitempty"`         // default 8192
+	ReasoningMinNPredict             *int  `json:"reasoningMinNPredict,omitempty"`             // default 1024; 0 disables the raise
+	ReasoningFallbackWithoutThinking *bool `json:"reasoningFallbackWithoutThinking,omitempty"` // default true
 
 	// HuggingFace
 	HuggingFaceToken string `json:"huggingFaceToken,omitempty"`
@@ -266,6 +270,9 @@ func DefaultConfig() Config {
 	toolsStreamContent := true
 	historyCompact := "auto"
 	toolLoopLimit := 3
+	defaultNPredictReasoning := 8192
+	reasoningMinNPredict := 1024
+	reasoningFallbackWithoutThinking := true
 	return Config{
 		Port:         18091,
 		Host:         "0.0.0.0",
@@ -321,15 +328,18 @@ func DefaultConfig() Config {
 		DefaultRPCBackend:      "cuda",
 		DefaultNoMemoryMap:     false,
 
-		EnableMetrics:      true,
-		MetricsRetentionS:  3600,
-		EnableReasoning:    false, // Session 18: по умолчанию выключено
-		ReasoningBudget:    0,     // 0 = без лимита на thinking-токены
-		ChatParseEnabled:   &chatParseEnabled,
-		ToolsThinking:      &toolsThinking,
-		ToolsStreamContent: &toolsStreamContent,
-		HistoryCompact:     &historyCompact,
-		ToolLoopLimit:      &toolLoopLimit,
+		EnableMetrics:                    true,
+		MetricsRetentionS:                3600,
+		EnableReasoning:                  false, // Session 18: по умолчанию выключено
+		ReasoningBudget:                  0,     // 0 = без лимита на thinking-токены
+		ChatParseEnabled:                 &chatParseEnabled,
+		ToolsThinking:                    &toolsThinking,
+		ToolsStreamContent:               &toolsStreamContent,
+		HistoryCompact:                   &historyCompact,
+		ToolLoopLimit:                    &toolLoopLimit,
+		DefaultNPredictReasoning:         &defaultNPredictReasoning,
+		ReasoningMinNPredict:             &reasoningMinNPredict,
+		ReasoningFallbackWithoutThinking: &reasoningFallbackWithoutThinking,
 
 		// R172 (2026-10-18): узел раскладки переживает падение так же, как его
 		// переживал отдельный контейнер (restart: unless-stopped). Причина смерти
@@ -586,6 +596,27 @@ func LoadConfigFromEnv() Config {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			cfg.ToolLoopLimit = &n
 		}
+	}
+	if v := strings.TrimSpace(os.Getenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			cfg.DefaultNPredictReasoning = &n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_MIN_N_PREDICT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			if n < 0 {
+				n = 0
+			}
+			cfg.ReasoningMinNPredict = &n
+		}
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING"))); v != "" {
+		enabled := true
+		switch v {
+		case "0", "false", "off", "no":
+			enabled = false
+		}
+		cfg.ReasoningFallbackWithoutThinking = &enabled
 	}
 
 	// Round 15.1: opt-in flag для batched parallel inference.

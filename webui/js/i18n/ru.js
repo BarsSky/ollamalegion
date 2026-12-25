@@ -1948,6 +1948,12 @@ window.I18N_RU = {
   "gguf.history_compact_desc": "Сжимать старые тела tool-вызовов: auto — только если переиспользование префикса не поддерживается.",
   "gguf.tool_loop_limit": "Лимит цикла инструментов",
   "gguf.tool_loop_limit_desc": "Останавливать повторяющиеся одинаковые вызовы после N (по умолчанию 3); 0 = выключить.",
+  "gguf.default_n_predict_reasoning": "Бюджет ответа reasoning-модели",
+  "gguf.default_n_predict_reasoning_desc": "num_predict по умолчанию для reasoning-моделей, если клиент не задал свой.",
+  "gguf.reasoning_min_n_predict": "Минимальный бюджет размышлений",
+  "gguf.reasoning_min_n_predict_desc": "Поднимать клиентский бюджет до минимума при включённых размышлениях; 0 отключает поднятие.",
+  "gguf.reasoning_fallback_without_thinking": "Повтор без размышлений",
+  "gguf.reasoning_fallback_without_thinking_desc": "Если размышления израсходовали весь бюджет, один раз повторить без thinking.",
   // R126/R132 (2026-10-16): ключи редактора параметров в карточке модели.
   // Линт i18n_keys_lint_test.go требует их наличия в обоих языках, иначе в
   // интерфейсе видно сам ключ («gguf.parallel») вместо подписи.

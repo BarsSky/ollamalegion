@@ -25,10 +25,23 @@ import (
 // outputBudgetViewR465 — то, что видит оператор: дефолт, потолок и их источник.
 func outputBudgetViewR465() map[string]interface{} {
 	envRaw := strings.TrimSpace(os.Getenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING"))
+	reasoningDefault := DefaultNPredictReasoning
 	source := "default"
 	if envRaw != "" {
 		if v, ok := parsePositiveIntR465(envRaw); ok && v > 0 {
+			reasoningDefault = v
 			source = "env"
+		}
+	}
+	// R1131: значение из config/API/WebUI — действующее; env остаётся fallback.
+	// Источник «env» сохраняем, только если сохранённое значение совпало с env.
+	if currentConfig != nil && currentConfig.DefaultNPredictReasoning != nil && *currentConfig.DefaultNPredictReasoning > 0 {
+		v := *currentConfig.DefaultNPredictReasoning
+		reasoningDefault = v
+		if envVal, ok := parsePositiveIntR465(envRaw); ok && envVal == v {
+			source = "env"
+		} else {
+			source = "config"
 		}
 	}
 	ceilingEnv := strings.TrimSpace(os.Getenv("CPPWORKER_MAX_N_PREDICT"))
@@ -41,7 +54,7 @@ func outputBudgetViewR465() map[string]interface{} {
 	return map[string]interface{}{
 		// reasoningDefault — бюджет, который получает reasoning-модель, когда
 		// клиент не прислал num_predict и не прислал max_output_tokens.
-		"reasoningDefault":       DefaultNPredictReasoning,
+		"reasoningDefault":       reasoningDefault,
 		"reasoningDefaultSource": source,
 		"reasoningDefaultEnv":    envRaw,
 		// ceiling — предохранитель R463: выше него бюджет не поднимается даже по

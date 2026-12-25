@@ -878,6 +878,9 @@
         const toolsStreamContent = chk('toolsStreamContent', true);
         const historyCompact = v('historyCompact', 'auto') || 'auto';
         const toolLoopLimit = v('toolLoopLimit', 3);
+        const defaultNPredictReasoning = v('defaultNPredictReasoning', 8192);
+        const reasoningMinNPredict = v('reasoningMinNPredict', 1024);
+        const reasoningFallbackWithoutThinking = chk('reasoningFallbackWithoutThinking', true);
         // Diagnostics
         const nodeName = (cfg.nodeName != null) ? cfg.nodeName : (backend ? backend.id : '');
         const balancerUrl = (cfg.balancerUrl != null) ? cfg.balancerUrl : '';
@@ -1165,6 +1168,22 @@
                     '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.tool_loop_limit_desc', 'Stop repeated identical tool calls after N (default 3); 0 = off.')) + '</small>' +
                 '</div>' +
             '</div>' +
+            '<div class="form-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.default_n_predict_reasoning', 'Reasoning output budget')) + '</label>' +
+                    '<input type="number" id="ggufOptDefaultNPredictReasoning" class="form-control" value="' + defaultNPredictReasoning + '" min="1" max="1000000">' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.default_n_predict_reasoning_desc', 'Default num_predict for reasoning models when the client did not set one.')) + '</small>' +
+                '</div>' +
+                '<div class="form-group">' +
+                    '<label>' + Utils.escapeHtml(_('gguf.reasoning_min_n_predict', 'Minimum reasoning budget')) + '</label>' +
+                    '<input type="number" id="ggufOptReasoningMinNPredict" class="form-control" value="' + reasoningMinNPredict + '" min="0" max="1000000">' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_min_n_predict_desc', 'Raise the client budget to this minimum when reasoning is enabled; 0 disables the raise.')) + '</small>' +
+                '</div>' +
+                '<div class="form-group">' +
+                    '<label><input type="checkbox" id="ggufOptReasoningFallbackWithoutThinking" ' + (reasoningFallbackWithoutThinking ? 'checked' : '') + '> ' + Utils.escapeHtml(_('gguf.reasoning_fallback_without_thinking', 'Retry without thinking')) + '</label>' +
+                    '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.reasoning_fallback_without_thinking_desc', 'If reasoning consumed the whole output budget, retry once with thinking disabled.')) + '</small>' +
+                '</div>' +
+            '</div>' +
             // ====== Diagnostics ======
             '<div class="form-group" style="color:var(--text-muted);font-size:var(--font-size-xs);margin-top:8px;">' +
                 (nodeName ? ('<div><b>node:</b> ' + Utils.escapeHtml(nodeName) + '</div>') : '') +
@@ -1348,6 +1367,18 @@
         const toolLoopEl = document.getElementById('ggufOptToolLoopLimit');
         if (toolLoopEl) {
             payload.toolLoopLimit = parseIntOr(toolLoopEl.value, 3);
+        }
+        const defaultNPredictEl = document.getElementById('ggufOptDefaultNPredictReasoning');
+        if (defaultNPredictEl) {
+            payload.defaultNPredictReasoning = parseIntOr(defaultNPredictEl.value, 8192);
+        }
+        const reasoningMinEl = document.getElementById('ggufOptReasoningMinNPredict');
+        if (reasoningMinEl) {
+            payload.reasoningMinNPredict = parseIntOr(reasoningMinEl.value, 1024);
+        }
+        const reasoningFallbackEl = document.getElementById('ggufOptReasoningFallbackWithoutThinking');
+        if (reasoningFallbackEl) {
+            payload.reasoningFallbackWithoutThinking = !!reasoningFallbackEl.checked;
         }
         // R931: предупреждение до PUT, если меняются load-affecting поля и на
         // узле есть загруженные модели. Снимок конфига сохранён при загрузке формы.

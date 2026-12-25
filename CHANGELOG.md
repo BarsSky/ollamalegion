@@ -1,3 +1,22 @@
+## [Unreleased — R1131: env→API/WebUI, reasoning defaults, 2026-12-25]
+
+- В Config/API/WebUI добавлены reasoning-настройки:
+  `defaultNPredictReasoning` (default 8192),
+  `reasoningMinNPredict` (default 1024; 0 отключает поднятие),
+  `reasoningFallbackWithoutThinking` (default true).
+- Их читают `ResolveNPredict`, `reasoningMinNPredictR783`,
+  `reasoningFallbackWithoutThinkingR783` и `outputBudgetViewR465`
+  (источник `config`/`env`/`default`); сохранение — через
+  `cppworker-runtime-overrides.json`, приоритет над
+  `CPPWORKER_DEFAULT_N_PREDICT_REASONING`,
+  `CPPWORKER_REASONING_MIN_N_PREDICT`,
+  `CPPWORKER_REASONING_FALLBACK_WITHOUT_THINKING`.
+- Тесты: расширены `TestR1129_*`, обновлены ожидания
+  `outputBudgetViewR465` (env теперь показывает действующее значение);
+  WebUI-сторож проверяет новые поля.
+- Ещё остаются: `CPPWORKER_REASONING_TOKEN_BUDGET`/`..._BUDGET_MESSAGE`,
+  `CPPWORKER_MAX_N_PREDICT` и load/native bootstrap.
+
 ## [Unreleased — R1130: env→API/WebUI, волна 1 расширена, 2026-12-25]
 
 - К `chatParseEnabled` (R1129) добавлены те же настройки API/WebUI:

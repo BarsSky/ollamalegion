@@ -637,6 +637,19 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		currentConfig.ToolLoopLimit = &limit
 		applied = append(applied, "toolLoopLimit")
 	}
+	// R1131: reasoning-budget defaults.
+	if n, ok := getInt("defaultNPredictReasoning", 1, 1000000); ok {
+		currentConfig.DefaultNPredictReasoning = &n
+		applied = append(applied, "defaultNPredictReasoning")
+	}
+	if n, ok := getInt("reasoningMinNPredict", 0, 1000000); ok {
+		currentConfig.ReasoningMinNPredict = &n
+		applied = append(applied, "reasoningMinNPredict")
+	}
+	if enabled, ok := getBool("reasoningFallbackWithoutThinking"); ok {
+		currentConfig.ReasoningFallbackWithoutThinking = &enabled
+		applied = append(applied, "reasoningFallbackWithoutThinking")
+	}
 
 	// === Логируем нераспознанные ключи (помогает WebUI отлаживать) ===
 	//
@@ -685,6 +698,15 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if appliedListContains(applied, "toolLoopLimit") && currentConfig.ToolLoopLimit != nil {
 		recordRuntimeOverride("toolLoopLimit", *currentConfig.ToolLoopLimit)
+	}
+	if appliedListContains(applied, "defaultNPredictReasoning") && currentConfig.DefaultNPredictReasoning != nil {
+		recordRuntimeOverride("defaultNPredictReasoning", *currentConfig.DefaultNPredictReasoning)
+	}
+	if appliedListContains(applied, "reasoningMinNPredict") && currentConfig.ReasoningMinNPredict != nil {
+		recordRuntimeOverride("reasoningMinNPredict", *currentConfig.ReasoningMinNPredict)
+	}
+	if appliedListContains(applied, "reasoningFallbackWithoutThinking") && currentConfig.ReasoningFallbackWithoutThinking != nil {
+		recordRuntimeOverride("reasoningFallbackWithoutThinking", *currentConfig.ReasoningFallbackWithoutThinking)
 	}
 
 	// Шаг 0 (R119 2026-10-15): настройки, которые обязаны действовать НА ХОДУ.

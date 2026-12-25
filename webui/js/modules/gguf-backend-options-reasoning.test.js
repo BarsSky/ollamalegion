@@ -220,6 +220,9 @@ const M = sandbox.window.GgufModule;
         assert.ok(/id="ggufOptToolsStreamContent"/.test(html), 'нет toolsStreamContent: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptHistoryCompact"/.test(html), 'нет historyCompact: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptToolLoopLimit"/.test(html), 'нет toolLoopLimit: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptDefaultNPredictReasoning"/.test(html), 'нет defaultNPredictReasoning: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptReasoningMinNPredict"/.test(html), 'нет reasoningMinNPredict: ' + html.slice(0, 300));
+        assert.ok(/id="ggufOptReasoningFallbackWithoutThinking"/.test(html), 'нет reasoningFallbackWithoutThinking: ' + html.slice(0, 300));
     });
 
     // Оператор включает размышления и сохраняет.
@@ -237,6 +240,9 @@ const M = sandbox.window.GgufModule;
     getEl('ggufOptToolsStreamContent').checked = true;
     getEl('ggufOptHistoryCompact').value = 'on';
     getEl('ggufOptToolLoopLimit').value = '7';
+    getEl('ggufOptDefaultNPredictReasoning').value = '12000';
+    getEl('ggufOptReasoningMinNPredict').value = '2048';
+    getEl('ggufOptReasoningFallbackWithoutThinking').checked = false;
     getEl('ggufBackendOptionsSave').dispatch('click');
     await new Promise(function (r) { setTimeout(r, 0); });
 
@@ -256,6 +262,9 @@ const M = sandbox.window.GgufModule;
         assert.strictEqual(body.toolsStreamContent, true, 'toolsStreamContent не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(body.historyCompact, 'on', 'historyCompact не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(body.toolLoopLimit, 7, 'toolLoopLimit не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.defaultNPredictReasoning, 12000, 'defaultNPredictReasoning не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.reasoningMinNPredict, 2048, 'reasoningMinNPredict не ушёл: ' + JSON.stringify(body));
+        assert.strictEqual(body.reasoningFallbackWithoutThinking, false, 'reasoningFallbackWithoutThinking не ушёл: ' + JSON.stringify(body));
         assert.strictEqual(calls.confirm.length, 1,
             'перед PUT со сменой load-affecting полей не было подтверждения');
     });

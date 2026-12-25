@@ -952,6 +952,9 @@ func ResolveNPredict(nPredictFromRequest int, modelName string) int {
 		// which silently truncated Qwen3-Instruct mid-response.)
 		return nPredictFromRequest // 0 = bridge layer substitutes default (2048)
 	}
+	if currentConfig != nil && currentConfig.DefaultNPredictReasoning != nil && *currentConfig.DefaultNPredictReasoning > 0 {
+		return *currentConfig.DefaultNPredictReasoning
+	}
 	if raw := strings.TrimSpace(os.Getenv("CPPWORKER_DEFAULT_N_PREDICT_REASONING")); raw != "" {
 		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
 			return v

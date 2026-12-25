@@ -166,11 +166,13 @@ Two categories in one list:
 
 The presence of every name in this file is checked by a steward.
 
-**R1129/R1130: first wave of env→API/WebUI.** `chatParseEnabled`,
-`toolsThinking`, `toolsStreamContent`, `historyCompact` and `toolLoopLimit` can
-be read and updated through `GET/PUT /api/v1/cppworker/config*` and the backend
-settings form. The saved value lives in `cppworker-runtime-overrides.json` and
-wins over the corresponding env on restart; the env variables above remain the
+**R1129/R1130/R1131: env→API/WebUI wave 1.** `chatParseEnabled`,
+`toolsThinking`, `toolsStreamContent`, `historyCompact`, `toolLoopLimit`,
+`defaultNPredictReasoning`, `reasoningMinNPredict` and
+`reasoningFallbackWithoutThinking` can be read and updated through
+`GET/PUT /api/v1/cppworker/config*` and the backend settings form. The saved
+value lives in `cppworker-runtime-overrides.json` and wins over the
+corresponding env on restart; the env variables above remain the
 bootstrap/fallback layer.
 
 - `CPPWORKER_API_TOKEN`

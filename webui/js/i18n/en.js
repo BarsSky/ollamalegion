@@ -2016,6 +2016,12 @@ window.I18N_EN = {
   "gguf.history_compact_desc": "Compact old tool bodies in history: auto only when prefix reuse is unsupported.",
   "gguf.tool_loop_limit": "Tool loop limit",
   "gguf.tool_loop_limit_desc": "Stop repeated identical tool calls after N (default 3); 0 = off.",
+  "gguf.default_n_predict_reasoning": "Reasoning output budget",
+  "gguf.default_n_predict_reasoning_desc": "Default num_predict for reasoning models when the client did not set one.",
+  "gguf.reasoning_min_n_predict": "Minimum reasoning budget",
+  "gguf.reasoning_min_n_predict_desc": "Raise the client budget to this minimum when reasoning is enabled; 0 disables the raise.",
+  "gguf.reasoning_fallback_without_thinking": "Retry without thinking",
+  "gguf.reasoning_fallback_without_thinking_desc": "If reasoning consumed the whole output budget, retry once with thinking disabled.",
   // R126/R132 (2026-10-16): model-card parameter editor labels. The i18n keys
   // lint requires them in both languages, otherwise the raw key is rendered.
   "gguf.parallel": "Parallel slots",

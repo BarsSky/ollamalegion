@@ -182,6 +182,34 @@ func applyRuntimeOverrides(cfg *cppbackend.Config) []string {
 		}
 	}
 
+	if raw, ok := overrides["defaultNPredictReasoning"]; ok {
+		var n int
+		if err := json.Unmarshal(raw, &n); err == nil && n > 0 {
+			cfg.DefaultNPredictReasoning = &n
+			applied = append(applied, "defaultNPredictReasoning")
+		} else {
+			logger.Get().Warnw("runtime override defaultNPredictReasoning: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["reasoningMinNPredict"]; ok {
+		var n int
+		if err := json.Unmarshal(raw, &n); err == nil && n >= 0 {
+			cfg.ReasoningMinNPredict = &n
+			applied = append(applied, "reasoningMinNPredict")
+		} else {
+			logger.Get().Warnw("runtime override reasoningMinNPredict: invalid value", "value", string(raw))
+		}
+	}
+	if raw, ok := overrides["reasoningFallbackWithoutThinking"]; ok {
+		var enabled bool
+		if err := json.Unmarshal(raw, &enabled); err == nil {
+			cfg.ReasoningFallbackWithoutThinking = &enabled
+			applied = append(applied, "reasoningFallbackWithoutThinking")
+		} else {
+			logger.Get().Warnw("runtime override reasoningFallbackWithoutThinking: invalid value", "value", string(raw))
+		}
+	}
+
 	if raw, ok := overrides["idleUnloadMinutes"]; ok {
 		var minutes int
 		if err := json.Unmarshal(raw, &minutes); err == nil && minutes >= 0 {

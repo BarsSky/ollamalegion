@@ -38,11 +38,11 @@ func TestR465_ViewReflectsEnv(t *testing.T) {
 	t.Setenv("CPPWORKER_MAX_N_PREDICT", "24576")
 
 	view := outputBudgetViewR465()
-	if got := view["reasoningDefault"].(int); got != DefaultNPredictReasoning {
-		// Константа остаётся константой; ENV действует через ResolveNPredict и
-		// показывается отдельными полями (число+источник), чтобы оператор видел
-		// РАЗНИЦУ между «зашито» и «переопределено».
-		t.Fatalf("reasoningDefault = %d", got)
+	if got := view["reasoningDefault"].(int); got != 12288 {
+		// R1131: env — действующий fallback для reasoningDefault, пока config/API
+		// не переопределил значение. Отдельные поля env/source остаются для
+		// диагностики, откуда число.
+		t.Fatalf("reasoningDefault = %d, want 12288", got)
 	}
 	if view["reasoningDefaultSource"] != "env" || view["reasoningDefaultEnv"] != "12288" {
 		t.Fatalf("env-переопределение не показано: source=%v env=%v",

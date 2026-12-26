@@ -765,6 +765,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
    - requested/planned/applied и честный отказ при отсутствии capability.
    Ориентиры для отдельной сессии: R1118 (C++ cppworker), R1119 (общий
    Windows-runtime), R1116 (нативная установка/офлайн-обновления).
+4. **R1136 — lazy capability.** `/api/models/files` использовал копию
+   `GGUFModelMeta` из индекса скана; до ленивого чтения header в ней
+   `ExpertCount`/`NextNPredictLayers` были нулями, поэтому Cascade 3 Q2/Q4
+   показывали `capabilities.moe=false`, а Qwen4 до загрузки потерял бы
+   MTP-поле. Теперь `modelsDirPayload` резолвит метаданные до формирования
+   capability; есть регрессионный тест на ленивый скан.
 
 ### Чек-лист закрытия MoE и MTP после решений 2026-12-26
 

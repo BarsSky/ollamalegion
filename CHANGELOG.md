@@ -1,3 +1,13 @@
+## [Unreleased — R1136: lazy MoE/MTP capability для моделей на диске, 2026-12-26]
+
+- Исправлена capability-карточка `/api/models/files`: признаки `moe`,
+  `expertCount`, `expertUsedCount`, `mtpModel`, `nextnPredictLayers` теперь
+  берутся из резолвленных (лениво прочитанных) метаданных, а не из копии
+  индекса скана. Живой симптом: Cascade 3 Q2/Q4 показывали `moe=false` при
+  `expert_count=128`; для Qwen4 это также скрывало бы MTP-поле до загрузки.
+- Регрессионный тест на ленивый скан без предварительного `GetModelMeta`.
+- Сборка r1135/r1136 будет общей; локальный worker пока r1134.
+
 ## [Unreleased — R1135: MTP только для моделей с MTP-слоем, WebUI-справка по MoE, 2026-12-26]
 
 - MTP теперь capability-gated по фактическому MTP-слою:

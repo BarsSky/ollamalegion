@@ -91,6 +91,14 @@ func handleListModelsDir(w http.ResponseWriter, r *http.Request) {
 func modelsDirPayload(mm *cppbackend.ModelManager) map[string]interface{} {
 	files := make([]map[string]interface{}, 0)
 	for _, m := range mm.ListModels() {
+		// R1136: ListModels отдаёт копию метаданных из индекса скана. Если
+		// header ещё читался лениво, ExpertCount/NextNPredictLayers в копии
+		// остаются нулевыми, и карточка MoE-модели на диске показывает
+		// capabilities.moe=false (живой случай: Cascade 3 Q2/Q4). Сначала
+		// резолвим метаданные: тот же ленивый read, что и у загрузки.
+		if meta, err := mm.GetModelMetaResolved(m.Filename); err == nil && meta != nil {
+			m = *meta
+		}
 		entry := ggufFileMeta(m.Filename, m.SizeBytes, m.ModifiedAt)
 		// R860: split-модель — одна карточка; показываем, сколько частей и
 		// полон ли набор, иначе оператор видит «файл 30 ГБ» без объяснения.

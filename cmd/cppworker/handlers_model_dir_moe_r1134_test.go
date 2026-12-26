@@ -5,7 +5,12 @@
 
 package main
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+
+	"ollama-loadbalancer/internal/cppbackend"
+)
 
 func moeKeysR1134(nextn int) map[string]interface{} {
 	return map[string]interface{}{
@@ -61,5 +66,61 @@ func TestR1134_ModelsDirMarksMTPLayer(t *testing.T) {
 	}
 	if v, _ := caps["nextnPredictLayers"].(float64); int(v) != 1 {
 		t.Fatalf("capabilities.nextnPredictLayers = %v, want 1", caps["nextnPredictLayers"])
+	}
+}
+
+// R1136: карточка диска не должна зависеть от того, успел ли кто-то до неё
+// прочитать GGUF header. ListModels отдаёт копию, снятую сканом (там
+// ExpertCount/NextNPredictLayers ещё 0); capabilities обязана получить их из
+// лениво резолвленных метаданных. Живой симптом: Cascade 3 Q2/Q4 в
+// /api/models/files показывали capabilities.moe=false при expert_count=128.
+func TestR1136_ModelsDirLazyMoECapabilities(t *testing.T) {
+	dir := t.TempDir()
+	writeGGUFKVBlockR708(t, filepath.Join(dir, "lazy-moe.gguf"), moeKeysR1134(0))
+	writeGGUFKVBlockR708(t, filepath.Join(dir, "lazy-mtp.gguf"), moeKeysR1134(1))
+
+	be := cppbackend.NewBackend(cppbackend.Config{
+		ModelsDir:        dir,
+		DefaultCtxSize:   32768,
+		DefaultGPULayers: 32,
+		DefaultUseMmap:   false,
+	})
+	if err := be.Init(); err != nil {
+		t.Logf("backend.Init warning: %v", err)
+	}
+	mm := be.ModelManager()
+	if mm == nil {
+		t.Fatal("ModelManager = nil")
+	}
+	if _, err := mm.ScanModels(); err != nil {
+		t.Fatalf("ScanModels: %v", err)
+	}
+	// Ключевое: НЕ вызываем GetModelMeta до листинга — воспроизводим ленивый скан.
+	oldBackend := backend
+	backend = be
+	t.Cleanup(func() { backend = oldBackend })
+
+	body := filesPayloadR708(t)
+	for _, tc := range []struct {
+		name  string
+		nextn int
+	}{
+		{name: "lazy-moe.gguf", nextn: 0},
+		{name: "lazy-mtp.gguf", nextn: 1},
+	} {
+		entry := fileEntryR708(t, body, tc.name)
+		caps, ok := entry["capabilities"].(map[string]interface{})
+		if !ok {
+			t.Fatalf("%s: нет capabilities: %v", tc.name, entry)
+		}
+		if v, _ := caps["moe"].(bool); !v {
+			t.Fatalf("%s: capabilities.moe = %v, want true", tc.name, caps["moe"])
+		}
+		if v, _ := caps["expertCount"].(float64); int(v) != 128 {
+			t.Fatalf("%s: capabilities.expertCount = %v, want 128", tc.name, caps["expertCount"])
+		}
+		if v, _ := caps["mtpModel"].(bool); v != (tc.nextn > 0) {
+			t.Fatalf("%s: capabilities.mtpModel = %v, want %v", tc.name, v, tc.nextn > 0)
+		}
 	}
 }

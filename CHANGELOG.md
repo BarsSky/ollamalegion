@@ -1,3 +1,13 @@
+## [Unreleased — R1169: batched decode со всеми logits, 2026-12-26]
+
+- C API `bridge_batched_decode_all` возвращает logits для каждого токена
+  batch в порядке sequence/token; старый `bridge_batched_decode` — прежний
+  one-logits-per-sequence wrapper.
+- Go `BatchedDecodeAll` (внутри общего `batchedDecodeInternal`) даёт строки
+  logits на все verify-позиции; `BatchedDecode` сохраняет старый формат.
+- C syntax-check без ошибок; `go test ./c/bridge` stub-набор зелёный.
+- Это P2.5-примитив для MTP verify; в BatchedScheduler ещё не включён.
+
 ## [Unreleased — R1168: P2 per-seq MTP primitives, 2026-12-26]
 
 - В helper добавлены C-примитивы для будущего BatchedScheduler MTP:

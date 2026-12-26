@@ -2661,6 +2661,17 @@ type BatchedSequence struct {
 // (single-step decode). Для prompt ingestion caller разбивает prompt
 // на chunks вне bridge и итерирует.
 func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, error) {
+	return m.batchedDecodeInternal(sequences, false)
+}
+
+// R1169: two-phase row count. allLogits=false is the historic API (one row
+// per sequence, last token). allLogits=true returns one row per batch token in
+// batch order (sequence order, then token order), for MTP verification.
+func (m *ModelHandle) BatchedDecodeAll(sequences []BatchedSequence) ([][]float32, error) {
+	return m.batchedDecodeInternal(sequences, true)
+}
+
+func (m *ModelHandle) batchedDecodeInternal(sequences []BatchedSequence, allLogits bool) ([][]float32, error) {
 	if m == nil || m.ptr == nil {
 		return nil, fmt.Errorf("model not loaded")
 	}
@@ -2726,18 +2737,36 @@ func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, e
 	if nVocab <= 0 {
 		return nil, fmt.Errorf("invalid n_vocab=%d from bridge_get_n_vocab", nVocab)
 	}
-	logitsOut := make([]float32, len(sequences)*nVocab)
+	rows := len(sequences)
+	if allLogits {
+		rows = 0
+		for _, seq := range sequences {
+			rows += len(seq.Tokens)
+		}
+	}
+	logitsOut := make([]float32, rows*nVocab)
 
 	// Вызываем C-side: ОДИН llama_decode для всех sequences.
 	// bridge_batched_decode принимает void* handle (C → unsafe.Pointer в Go),
 	// поэтому нужен явный каст typed pointer → unsafe.Pointer.
-	rc := C.bridge_batched_decode(
-		unsafe.Pointer(m.ptr),
-		(*C.CBridgeBatchedSeq)(cSeqs),
-		C.int32_t(len(sequences)),
-		C.int32_t(nVocab),
-		(*C.float)(unsafe.Pointer(&logitsOut[0])),
-	)
+	var rc C.int
+	if allLogits {
+		rc = C.bridge_batched_decode_all(
+			unsafe.Pointer(m.ptr),
+			(*C.CBridgeBatchedSeq)(cSeqs),
+			C.int32_t(len(sequences)),
+			C.int32_t(nVocab),
+			(*C.float)(unsafe.Pointer(&logitsOut[0])),
+		)
+	} else {
+		rc = C.bridge_batched_decode(
+			unsafe.Pointer(m.ptr),
+			(*C.CBridgeBatchedSeq)(cSeqs),
+			C.int32_t(len(sequences)),
+			C.int32_t(nVocab),
+			(*C.float)(unsafe.Pointer(&logitsOut[0])),
+		)
+	}
 	if rc != 0 {
 		info := GetLastErrorInfo()
 		errMsg := info.Message
@@ -2748,8 +2777,8 @@ func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, e
 	}
 
 	// Разбиваем плоский logitsOut на [][]float32 по n_vocab.
-	result := make([][]float32, len(sequences))
-	for i := range sequences {
+	result := make([][]float32, rows)
+	for i := range result {
 		start := i * nVocab
 		end := start + nVocab
 		// Создаём slice с backing array = logitsOut[start:end] — Go GC

@@ -1212,12 +1212,13 @@ int32_t bridge_token_is_eog(ModelHandle model, int32_t token) {
 // Шаг 5 важен: llama.cpp экспортирует logits через llama_get_logits_ith(ctx, i),
 // где i — индекс в batch (только для token с output logits). Наш batch
 // выставляет output logits на ПОСЛЕДНЕМ токене каждой sequence.
-int bridge_batched_decode(
+static int bridge_batched_decode_impl(
     void* model,
     const struct CBridgeBatchedSeq* sequences,
     int32_t n_sequences,
     int32_t n_vocab,
-    float* logits_out
+    float* logits_out,
+    int32_t output_all
 ) {
     // Validate args.
     if (model == NULL) {
@@ -1315,7 +1316,7 @@ int bridge_batched_decode(
                 llama_batch_ext_free(batch);
                 return -1;
             }
-            if (j == n - 1 && !llama_batch_ext_set_output_logits(batch, idx, true)) {
+            if ((j == n - 1 || output_all) && !llama_batch_ext_set_output_logits(batch, idx, true)) {
                 set_error("bridge_batched_decode: llama_batch_ext_set_output_logits failed");
                 llama_batch_ext_free(batch);
                 return -1;
@@ -1359,13 +1360,16 @@ int bridge_batched_decode(
         if (n <= 0) {
             continue;
         }
-        int32_t i_batch = offset + n - 1;
-        const float* src_logits = llama_get_logits_ith(im->context, i_batch);
-        if (src_logits == NULL) {
-            // Это не должно происходить при корректном batch, но defensive.
-            memset(logits_out + s * n_vocab, 0, n_vocab * sizeof(float));
-        } else {
-            memcpy(logits_out + s * n_vocab, src_logits, n_vocab * sizeof(float));
+        for (int32_t j = 0; j < n; j++) {
+            const int32_t logits_index = output_all ? (offset + j) : (offset + n - 1);
+            const int32_t out_index = output_all ? (offset + j) : s;
+            const float* src_logits = llama_get_logits_ith(im->context, logits_index);
+            if (src_logits == NULL) {
+                // Это не должно происходить при корректном batch, но defensive.
+                memset(logits_out + out_index * n_vocab, 0, n_vocab * sizeof(float));
+            } else {
+                memcpy(logits_out + out_index * n_vocab, src_logits, n_vocab * sizeof(float));
+            }
         }
         offset += n;
     }
@@ -1373,6 +1377,31 @@ int bridge_batched_decode(
     // Шаг 5: cleanup.
     llama_batch_ext_free(batch);
     return 0;
+}
+
+// Existing API: one logits row per sequence (last token only).
+int bridge_batched_decode(
+    void* model,
+    const struct CBridgeBatchedSeq* sequences,
+    int32_t n_sequences,
+    int32_t n_vocab,
+    float* logits_out
+) {
+    return bridge_batched_decode_impl(model, sequences, n_sequences, n_vocab, logits_out, 0);
+}
+
+// R1169: verify-oriented API: one logits row per batch token in batch order
+// (sequences order, within sequence tokens order). Caller allocates
+// sum(n_tokens) * n_vocab floats. Used by BatchedScheduler MTP to verify
+// multiple draft positions.
+int bridge_batched_decode_all(
+    void* model,
+    const struct CBridgeBatchedSeq* sequences,
+    int32_t n_sequences,
+    int32_t n_vocab,
+    float* logits_out
+) {
+    return bridge_batched_decode_impl(model, sequences, n_sequences, n_vocab, logits_out, 1);
 }
 
 // ============================================================

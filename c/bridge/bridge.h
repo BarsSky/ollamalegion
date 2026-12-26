@@ -1015,6 +1015,18 @@ int bridge_batched_decode(
     float* logits_out
 );
 
+// R1169: verify-oriented variant. Produces one logits row for every batch
+// token, in batch order (sequence order, then token order). Caller allocates
+// sum(n_tokens) * n_vocab floats. Needed by BatchedScheduler MTP to inspect
+// multiple draft positions in one decode.
+int bridge_batched_decode_all(
+    void* model,
+    const struct CBridgeBatchedSeq* sequences,
+    int32_t n_sequences,
+    int32_t n_vocab,
+    float* logits_out
+);
+
 // bridge_clear_sequence — очистить KV-регион одной sequence (slot) перед
 // повторным использованием seq_id в batched-режиме. В отличие от
 // reset_inference_state, seq_id=0 здесь НЕ означает «очистить весь кэш»:

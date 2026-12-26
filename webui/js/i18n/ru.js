@@ -2564,7 +2564,7 @@ window.I18N_RU = {
   "gguf.mp_sampling_saved": "Рекомендации сэмплинга сохранены; перезагрузка модели не требуется.",
   "gguf.mp_operator_title": "MoE и MTP (только оператор)",
   "gguf.mp_operator_sub": "не inference-клиент",
-  "gguf.mp_operator_hint": "Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены). MTP допустим только для модели с MTP-слоем и одного sequence.",
+  "gguf.mp_operator_hint": "Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены). MTP допустим только для модели с MTP-слоем и одного sequence. Fit пока не учитывает draft-контекст — оставляйте запас памяти.",
   "gguf.mp_operator_moe_cache": "MoE-кэш, MiB",
   "gguf.mp_operator_moe_share": "Доля CPU при промахах, 0..1",
   "gguf.mp_operator_n_cpu_moe": "nCpuMoe — первых слоёв на CPU",

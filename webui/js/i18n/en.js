@@ -2629,7 +2629,7 @@ window.I18N_EN = {
   "gguf.mp_sampling_saved": "Sampling recommendations saved; no model reload is required.",
   "gguf.mp_operator_title": "MoE and MTP (operator only)",
   "gguf.mp_operator_sub": "not an inference-client setting",
-  "gguf.mp_operator_hint": "Applied only from the profile/admin load. Feature gates are in backend settings (default off). MTP is accepted only for models with an MTP layer and a concurrent single-sequence request.",
+  "gguf.mp_operator_hint": "Applied only from the profile/admin load. Feature gates are in backend settings (default off). MTP is accepted only for models with an MTP layer and a single-sequence request. The memory fit does not yet include the draft context — keep headroom.",
   "gguf.mp_operator_moe_cache": "MoE cache, MiB",
   "gguf.mp_operator_moe_share": "CPU miss share, 0..1",
   "gguf.mp_operator_n_cpu_moe": "nCpuMoe — first layers on CPU",

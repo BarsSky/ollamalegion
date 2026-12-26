@@ -1,3 +1,9 @@
+## [Unreleased — R1146: MTP draft-memory warning, 2026-12-26]
+
+- Capability `mtp` reason и WebUI-подсказка теперь явно говорят, что fit
+  пока не учитывает draft-контекст MTP: оператор видит риск до загрузки
+  Qwen4/другой MTP-модели. Логика гейтов не меняется.
+
 ## [Unreleased — R1145: profile apply/reload MTP test, 2026-12-26]
 
 - Добавлен тест `TestR1145_ReloadProfileCarriesMTP`: «Применить профиль»

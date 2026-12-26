@@ -765,4 +765,48 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
    - requested/planned/applied и честный отказ при отсутствии capability.
    Ориентиры для отдельной сессии: R1118 (C++ cppworker), R1119 (общий
    Windows-runtime), R1116 (нативная установка/офлайн-обновления).
+
+### Чек-лист закрытия MoE и MTP после решений 2026-12-26
+
+**MoE (полное закрытие):**
+
+- [ ] A1. Advisor загрузки: recommendation по capability/VRAM/RAM/RPC
+  (`nCtx`, `gpuLayers`, `nCpuMoe`, `moeCacheMib`, `moeCacheCpuShare`,
+  `loadMode`), с ручным Apply; без автовключения.
+- [ ] A2. Все пути загрузки: manual, profile/pin, autoload, reload, AutoTune,
+  RPC fallback, gateway/balancer — roundtrip и проверка operator-only.
+- [ ] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
+  MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
+  fail-closed на неизвестной capability.
+- [x] A4. Handoff в WebUI: гейты, поля, load_mode=none, requested/applied,
+  локальный vs RPC, MTP только по MTP-слою (R1135). Осталось: встроенный
+  advisor и ссылки на примеры.
+- [ ] A5. RPC: version_mismatch/feature-capability в capacity plan; конкурентная
+  загрузка; auto-fallback с явной причиной; отдельный feature negotiation.
+- [ ] A6. Наблюдаемость: cache hit/acceptance, фактический loadMode, причина
+  выбора; UI-сессии не выдавать за уникальных клиентов.
+- [ ] A7. Live/регрессия: Q2/Q4/Q5, local/RPC, cache/nCpuMoe/loadMode,
+  Qwen4/память; balancer-порты; Qwen3-4B/9B, slotPlan, tool calls, очередь.
+- [ ] A8. Документация: справочник оператора + native handoff; default off.
+
+**MTP (интеграция кода; live позже):**
+
+- [x] B0. Capability-gated model check: `mtp=true` запрещён без MTP-слоя;
+  WebUI скрывает поле (R1135).
+- [ ] B1. C++ helper target/draft: `load_mtp`, `ctx_type=MTP`, NextN API,
+  verification/rollback; не менять основной decode-цикл без необходимости.
+- [ ] B2. OperatorLoadMTP: gate/profile/API/UI/capability; `ctx_type=mtp` на
+  целевом контексте запрещён; MVP один sequence.
+- [ ] B3. Streaming/cancel/tool-call/usage/память/fit/метрики acceptance.
+- [ ] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
+  всегда `mtp.unsupported`.
+- [ ] B5. UI: показывать MTP только при layer capability; статус helper;
+  запрошено/факт.
+
+**Нативный C++ cppworker:**
+
+- [ ] N1. Заморозить API/поля/инварианты (см. контракт выше).
+- [ ] N2. R1119 runtime + R1118 adapter/engine; Go worker остаётся fallback.
+- [ ] N3. Parity-тесты MoE/MTP/RPC/streaming/tool calls; MSVC+CUDA/Vulkan.
+- [ ] N4. R1116 installer/offline; затем canary/cutover отдельной сессией.
 - Отчёт: `dist/cascade3-moe-matrix/README.md`.

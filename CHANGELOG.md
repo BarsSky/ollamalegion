@@ -1,3 +1,16 @@
+## [Unreleased — R1152: Qwen4 local/RPC live, 2026-12-26]
+
+- Qwen4-35B-A3B-UD-Q4_K_M (2 части, 32.77 ГБ, 41 слой, 256×8 экспертов,
+  `nextn_predict_layers=1`) проверен на локальном worker r1143 при VM 36 ГБ:
+  - local-only: CPU=34 + CUDA0=8, load 290.6 с; nonstream `Jupiter` 6.47 с;
+    streaming 200 (12 data-чанков) 9.42 с;
+  - RPC: CPU=26 + CUDA0=9 + RPC0=7 (`192.168.13.34:50052`), load 386.5 с;
+    nonstream `Jupiter` 12.04 с; streaming 200 (10 data-чанков) 10.93 с.
+- В обоих режимах `operator_load_applied.mtp=true`, capability `mtp=true`,
+  `[bridge] MTP helper initialized: draft=3`; Qwen4 live подтверждён.
+  Tool-call/cancel/acceptance Qwen4 пока не снимались.
+- B4 плана отмечен выполненным; B3/B5 и A6/A7 остаются.
+
 ## [Unreleased — R1151: A5 RPC capability closure, 2026-12-26]
 
 - A5 отмечен выполненным: R1138 даёт `rpc_servers`/`rpc_excluded` и

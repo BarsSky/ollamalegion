@@ -837,8 +837,15 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   использован как реальная MTP-фикстура для CPU-проверки helper'а; это не
   Qwen4, но подтверждает работу draft/verify на MTP-GGUF. Live R1143:
   worker-образ gpu-r1143, load через balancer proxy с RPC-раскладкой,
-  nonstream/stream 200; после теста worker возвращён на r1134. Qwen4 live
-  всё ещё требует файла/памяти.
+  nonstream/stream 200; после теста worker возвращён на r1134.
+  R1152: Qwen4-35B-A3B-UD-Q4_K_M (2 части, 32.77 ГБ, 41 слой,
+  256×8 экспертов, nextn=1) на локальном worker r1143 с VM 36 ГБ:
+  local-only — CPU=34 + CUDA0=8, load 290.6 с, nonstream `Jupiter` 6.47 с,
+  stream 200/12 чанков 9.42 с; RPC — CPU=26 + CUDA0=9 + RPC0=7
+  (`192.168.13.34:50052`), load 386.5 с, nonstream `Jupiter` 12.04 с,
+  stream 200/10 чанков 10.93 с. В обоих режимах
+  `operator_load_applied.mtp=true`, capability `mtp=true`, helper
+  инициализирован. Tool-call/cancel/acceptance метрики Qwen4 ещё не снимались.
 - [x] A8. Документация: справочник оператора + native handoff; default off.
   Справочник оператора — этот план, `docs/architecture/feature-switches.md`,
   WebUI-подсказки operatorLoad/MTP, `README-transfer.ru.md` пакета.
@@ -894,10 +901,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   content `Jupiter`, forced reasoning message, usage; helper при этом был
   инициализирован. Учёт памяти draft-контекста, cancellation live и
   acceptance-метрики остаются открыты.
-- [ ] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
+- [x] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
   R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены
-  (см. B1/B2); Qwen4-файла по-прежнему нет.
+  (см. B1/B2). R1152: Qwen4 live пройден в local-only и RPC-раскладке;
+  Qwen4 имеет nextn=1, Nemotron — nextn=0 (MTP только capability-based).
+  Qwen4 tool-call/cancel всё ещё проверяются в B3.
 - [ ] B5. UI: показывать MTP только при layer capability; статус helper;
   запрошено/факт. R1143: capability `mtp` теперь true только при layer +
   enableMTP; UI-поле уже gated по mtpModel; live-факты

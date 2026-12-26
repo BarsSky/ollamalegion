@@ -420,6 +420,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			OperatorLoadPlanned *types.OperatorLoadOptions `json:"operator_load_planned,omitempty"`
 			OperatorLoadApplied *types.OperatorLoadOptions `json:"operator_load_applied,omitempty"`
 			LoadCapabilities    *types.LoadCapabilities    `json:"load_capabilities,omitempty"`
+			MTPStats            *types.MTPStats            `json:"mtp_stats,omitempty"`
 			// R346 (2026-10-30): фактический offload. R248 добавил его в ответ
 			// воркера (`gpu_layers_actual`), но поллер декодировал только
 			// `gpu_layers` — поля, которого в /api/models НЕТ. Из-за этого
@@ -598,6 +599,7 @@ func (p *llamaCppMetricsPoller) pollBackend(b backendInfo) bool {
 			OperatorLoadPlanned: m.OperatorLoadPlanned,
 			OperatorLoadApplied: m.OperatorLoadApplied,
 			LoadCapabilities:    m.LoadCapabilities,
+			MTPStats:            m.MTPStats,
 			BatchSize:           m.BatchSize, // R213: было жёстко 0 — воркер это поле отдаёт
 			NumGPULayers:        gpuLayers,
 			Quantization:        quant,

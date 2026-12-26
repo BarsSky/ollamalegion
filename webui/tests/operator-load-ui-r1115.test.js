@@ -55,6 +55,19 @@ check('R1135: MTP-поле скрыто для модели без MTP-слоя'
     assert.strictEqual(unknown.indexOf('data-mp-operator="mtp"'), -1);
 });
 
+check('R1154: MTP helper status/acceptance отрисовываются в operator facts', () => {
+    const html = M.operatorLoadBlockHtml({
+        mtpModel: true,
+        loaded: true,
+        mtpStats: { active: true, requests: 3, drafted: 10, accepted: 7, generated: 12 }
+    });
+    assert.ok(html.indexOf('helper=active') !== -1);
+    assert.ok(html.indexOf('requests=3') !== -1);
+    assert.ok(html.indexOf('drafted=10') !== -1);
+    assert.ok(html.indexOf('accepted=7') !== -1);
+    assert.ok(html.indexOf('acceptRate=70.0%') !== -1);
+});
+
 check('R1141: advisor MoE отрисовывает рекомендацию и ручную подстановку', () => {
     const block = M.operatorLoadBlockHtml({ mtpModel: false, model: 'cascade', contextSize: 8192 });
     assert.ok(block.indexOf('data-mp-advice="cascade"') !== -1);

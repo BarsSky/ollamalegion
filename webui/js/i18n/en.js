@@ -2644,6 +2644,7 @@ window.I18N_EN = {
   "gguf.mp_operator_facts_planned": "Planned",
   "gguf.mp_operator_facts_applied": "Applied",
   "gguf.mp_operator_facts_capabilities": "Capability",
+  "gguf.mp_operator_facts_mtp_stats": "MTP helper/acceptance",
   "gguf.mp_operator_not_set": "—",
   "gguf.mp_operator_advice_button": "Calculate recommendation",
   "gguf.mp_operator_advice_fit_reason": "Fit reason",

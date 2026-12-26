@@ -1,3 +1,16 @@
+## [Unreleased — R1154: MTP acceptance/helper stats, 2026-12-26]
+
+- MTP helper ведёт атомарные cumulative counters:
+  `requests/drafted/accepted/generated` (product и greedy протоколы).
+  `bridge_get_mtp_stats` отдаёт их через bridge; cppworker публикует
+  `mtp_stats` в `/api/models` (active + counters); балансер пробрасывает поле
+  в `LlamaCppModel`.
+- WebUI operator facts показывает строку «MTP helper/acceptance»
+  (`helper=active`, requests/drafted/accepted/generated, acceptRate); тест
+  R1154 в `operator-load-ui-r1115.test.js` зелёный.
+- C/C++ syntax check, stub Go tests и целевые WebUI-тесты зелёные.
+  B5 плана отмечен выполненным; live-проверка требует пересборки образа.
+
 ## [Unreleased — R1153: Qwen4 baseline/tool/cancel/MoE, 2026-12-26]
 
 - Qwen4 MTP-off local baseline: load 280.8 с, helper не создан, infer 5.23 с,

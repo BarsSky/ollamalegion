@@ -635,7 +635,8 @@
             requested: (model && (model.operatorLoad || model.operator_load)) || null,
             planned: (model && (model.operatorLoadPlanned || model.operator_load_planned)) || null,
             applied: (model && (model.operatorLoadApplied || model.operator_load_applied)) || null,
-            loadCapabilities: (model && (model.loadCapabilities || model.load_capabilities)) || null
+            loadCapabilities: (model && (model.loadCapabilities || model.load_capabilities)) || null,
+            mtpStats: (model && (model.mtpStats || model.mtp_stats)) || null
         };
 
         return '<div class="gguf-mp-editor" data-model="' + Utils.escapeHtml(safeName) + '" data-source="' + (isLoaded ? 'loaded' : 'disk') + '">' +

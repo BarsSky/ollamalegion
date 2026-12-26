@@ -2579,6 +2579,7 @@ window.I18N_RU = {
   "gguf.mp_operator_facts_planned": "План",
   "gguf.mp_operator_facts_applied": "Применено",
   "gguf.mp_operator_facts_capabilities": "Capability",
+  "gguf.mp_operator_facts_mtp_stats": "MTP helper/acceptance",
   "gguf.mp_operator_not_set": "—",
   "gguf.mp_operator_advice_button": "Рассчитать рекомендацию",
   "gguf.mp_operator_advice_fit_reason": "Причина fit",

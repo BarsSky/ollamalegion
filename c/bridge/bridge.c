@@ -4503,6 +4503,16 @@ static int bridge_model_meta_int(const struct llama_model * model, const char * 
     return atoi(buf);
 }
 
+void bridge_get_mtp_stats(ModelHandle model, BridgeMTPStats* out) {
+    if (out == NULL) return;
+    memset(out, 0, sizeof(*out));
+    if (model == NULL) return;
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) return;
+    out->active = 1;
+    bridge_mtp_get_stats(im->mtp, &out->requests, &out->drafted, &out->accepted, &out->generated);
+}
+
 ModelMetadata bridge_get_model_metadata(ModelHandle model) {
     ModelMetadata metadata = {0};
 

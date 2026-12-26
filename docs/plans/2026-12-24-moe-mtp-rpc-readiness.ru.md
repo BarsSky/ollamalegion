@@ -909,19 +909,22 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   после чего повторный запрос дал `Jupiter`. Оператор решил: нужна
   поддержка параллельных слотов MTP (сейчас `n_parallel>1` отклоняется),
   draft-память измерить и добавить резерв в fit, в UI добавить
-  helper-status и acceptance. Acceptance-метрики остаются открыты.
+  helper-status и acceptance. R1154: helper ведёт атомарные
+  requests/drafted/accepted/generated; `/api/models` отдаёт `mtp_stats`, UI
+  показывает helper/acceptance; остаются параллельные слоты и draft-fit.
 - [x] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
   R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены
   (см. B1/B2). R1152: Qwen4 live пройден в local-only и RPC-раскладке;
   Qwen4 имеет nextn=1, Nemotron — nextn=0 (MTP только capability-based).
   Qwen4 tool-call/cancel всё ещё проверяются в B3.
-- [ ] B5. UI: показывать MTP только при layer capability; статус helper;
+- [x] B5. UI: показывать MTP только при layer capability; статус helper;
   запрошено/факт. R1143: capability `mtp` теперь true только при layer +
   enableMTP; UI-поле уже gated по mtpModel; live-факты
-  (`operator_load_applied.mtp`, `mtpFeature`) видны через API. Отображение
-  helper-status/live acceptance в WebUI ещё не проверялось; образы
-  webui/balancer r1143 собраны, но UI live не гонялся.
+  (`operator_load_applied.mtp`, `mtpFeature`) видны через API. R1154:
+  `/api/models.mtp_stats` (active/requests/drafted/accepted/generated) и
+  строка helper/acceptance в operator facts; WebUI-тест R1154. Live-проверка
+  после пересборки образа ещё нужна.
 
 ### Решения оператора R1153
 

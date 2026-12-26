@@ -163,6 +163,8 @@ type ModelInfo struct {
 	OperatorLoadApplied *types.OperatorLoadOptions `json:"operatorLoadApplied,omitempty"`
 	// LoadCapabilities — что поддержано моделью/сборкой, с учётом feature gate.
 	LoadCapabilities *types.LoadCapabilities `json:"loadCapabilities,omitempty"`
+	// MTPStats — R1154: helper active + acceptance counters. nil = helper'а нет.
+	MTPStats *bridge.MTPStats `json:"mtpStats,omitempty"`
 	// Demand — R1114: измеренный спрос (prompt/output/need) для рекомендаций окон.
 	Demand *types.SlotDemandSummary `json:"demand,omitempty"`
 	// KVUnified — R1101: фактически применённый unified KV для этого плана.

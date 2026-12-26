@@ -178,6 +178,15 @@ type LlamaCppMetrics struct {
 	MaxConcurrentReqs int     `json:"maxConcurrentReqs"`
 }
 
+// MTPStats — R1154: helper-status и acceptance counters из cppworker.
+type MTPStats struct {
+	Active    bool   `json:"active"`
+	Requests  uint64 `json:"requests"`
+	Drafted   uint64 `json:"drafted"`
+	Accepted  uint64 `json:"accepted"`
+	Generated uint64 `json:"generated"`
+}
+
 // LlamaCppModel - информация о модели llama.cpp
 type LlamaCppModel struct {
 	Name          string `json:"name"`
@@ -222,6 +231,7 @@ type LlamaCppModel struct {
 	OperatorLoadPlanned *OperatorLoadOptions `json:"operatorLoadPlanned,omitempty"`
 	OperatorLoadApplied *OperatorLoadOptions `json:"operatorLoadApplied,omitempty"`
 	LoadCapabilities    *LoadCapabilities    `json:"loadCapabilities,omitempty"`
+	MTPStats            *MTPStats            `json:"mtpStats,omitempty"`
 	KVUnified           bool                 `json:"kvUnified,omitempty"`
 	// DeviceLayersExact — R162 (2026-10-17): ТОЧНАЯ раскладка слоёв по устройствам
 	// (cppworker перехватывает `load_tensors: layer N assigned to device X`).

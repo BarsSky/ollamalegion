@@ -176,6 +176,7 @@ func (b *Backend) GetModel(name string) (*ModelInfo, error) {
 	fillModelInfoSlotClassesR1101(inst, &info)
 	fillModelInfoDemandR1114(inst, &info)
 	info.LoadCapabilities = LoadCapabilitiesForR1115(b.cfg, info.ExpertCount, info.NextNPredictLayers)
+	fillModelInfoMTPStatsR1154(inst, &info)
 	return &info, nil
 }
 
@@ -202,6 +203,7 @@ func (b *Backend) GetModelByPath(path string) (existingName string, info *ModelI
 			fillModelInfoSlotClassesR1101(inst, &infoCopy)
 			fillModelInfoDemandR1114(inst, &infoCopy)
 			infoCopy.LoadCapabilities = LoadCapabilitiesForR1115(b.cfg, infoCopy.ExpertCount, infoCopy.NextNPredictLayers)
+			fillModelInfoMTPStatsR1154(inst, &infoCopy)
 			return name, &infoCopy, true
 		}
 	}
@@ -314,6 +316,7 @@ func (b *Backend) ListModels() []ModelInfo {
 		)
 		info.Capabilities = &caps
 		info.LoadCapabilities = LoadCapabilitiesForR1115(b.cfg, info.ExpertCount, info.NextNPredictLayers)
+		fillModelInfoMTPStatsR1154(inst, &info)
 		result = append(result, info)
 	}
 	return result

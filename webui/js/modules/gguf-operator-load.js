@@ -32,6 +32,19 @@
         if (o.mtp !== null && o.mtp !== undefined) parts.push('mtp=' + (o.mtp ? 'true' : 'false'));
         return parts.join(', ');
     }
+    function mtpStatsValue(s) {
+        if (!s || typeof s !== 'object') return '';
+        var parts = [];
+        if (s.active !== undefined && s.active !== null) parts.push('helper=' + (s.active ? 'active' : '—'));
+        if (s.requests !== undefined && s.requests !== null) parts.push('requests=' + s.requests);
+        if (s.drafted !== undefined && s.drafted !== null) parts.push('drafted=' + s.drafted);
+        if (s.accepted !== undefined && s.accepted !== null) parts.push('accepted=' + s.accepted);
+        if (s.generated !== undefined && s.generated !== null) parts.push('generated=' + s.generated);
+        if (s.drafted && s.accepted !== undefined && s.accepted !== null) {
+            parts.push('acceptRate=' + ((100 * Number(s.accepted)) / Number(s.drafted)).toFixed(1) + '%');
+        }
+        return parts.join(', ');
+    }
     function operatorCapabilityValue(c) {
         if (!c || typeof c !== 'object') return '';
         var parts = [];
@@ -56,6 +69,7 @@
         if (info.loaded || info.planned) rows.push(line(tr('gguf.mp_operator_facts_planned', 'План'), operatorLoadValue(info.planned)));
         if (info.loaded || info.applied) rows.push(line(tr('gguf.mp_operator_facts_applied', 'Применено'), operatorLoadValue(info.applied)));
         if (info.loadCapabilities) rows.push(line(tr('gguf.mp_operator_facts_capabilities', 'Capability'), operatorCapabilityValue(info.loadCapabilities)));
+        if (info.mtpStats) rows.push(line(tr('gguf.mp_operator_facts_mtp_stats', 'MTP helper/acceptance'), mtpStatsValue(info.mtpStats)));
         if (!rows.length) return '';
         return '<div class="gguf-mp-slotplan-hint" data-role="operator-facts" style="margin-top:6px;">' + rows.join('') + '</div>';
     }

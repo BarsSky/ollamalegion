@@ -503,6 +503,17 @@ typedef struct {
 } ModelMetadata;
 ModelMetadata bridge_get_model_metadata(ModelHandle model);
 
+// R1154: MTP acceptance counters for a loaded model. active=1 only when the
+// helper exists; counters are cumulative since load and are reset on reload.
+typedef struct {
+    int      active;
+    uint64_t requests;
+    uint64_t drafted;
+    uint64_t accepted;
+    uint64_t generated;
+} BridgeMTPStats;
+void bridge_get_mtp_stats(ModelHandle model, BridgeMTPStats* out);
+
 // Освобождение результата инференса
 void bridge_free_inference_result(InferenceResult* result);
 

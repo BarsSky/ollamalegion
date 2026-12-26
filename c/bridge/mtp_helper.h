@@ -33,6 +33,15 @@ struct bridge_mtp_handle* bridge_mtp_create(
 
 void bridge_mtp_destroy(struct bridge_mtp_handle* handle);
 
+// R1154: cumulative MTP acceptance counters. NULL handle → zeros.
+void bridge_mtp_get_stats(
+    const struct bridge_mtp_handle* handle,
+    uint64_t* requests,
+    uint64_t* drafted,
+    uint64_t* accepted,
+    uint64_t* generated
+);
+
 // R1143 (draft/probe): один запрос MTP-генерации с greedy sampling.
 // Только для проверки helper'а на реальной MTP-модели; продуктовый путь
 // использует C-мост и его sampling/output-обработку. output — malloc-строка.

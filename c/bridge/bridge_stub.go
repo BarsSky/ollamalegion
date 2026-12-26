@@ -274,6 +274,15 @@ type ModelMetadata struct {
 	HeadDimSource string
 }
 
+// MTPStats — R1154: stub-совместимый тип (реального helper'а нет).
+type MTPStats struct {
+	Active    bool   `json:"active"`
+	Requests  uint64 `json:"requests"`
+	Drafted   uint64 `json:"drafted"`
+	Accepted  uint64 `json:"accepted"`
+	Generated uint64 `json:"generated"`
+}
+
 // R705: те же значения источника, что в реальном мосту (bridge.go) — нужны,
 // чтобы код, собранный с -tags llama_stub, компилировался и не расходился.
 const (
@@ -1052,6 +1061,11 @@ func (m *ModelHandle) IsEOG(token int32) (bool, error) {
 // нужна чтобы пакет компилировался.
 func (m *ModelHandle) TokenToPiece(token int32) string {
 	return ""
+}
+
+// GetMTPStats — stub: helper'а нет.
+func (m *ModelHandle) GetMTPStats() (MTPStats, error) {
+	return MTPStats{}, nil
 }
 
 // GetMetadata возвращает метаданные модели (stub)

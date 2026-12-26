@@ -295,6 +295,7 @@ func handleListModels(w http.ResponseWriter, r *http.Request) {
 			"expert_used_count":     m.ExpertUsedCount,
 			"nextn_predict_layers":  m.NextNPredictLayers,
 			"load_capabilities":     m.LoadCapabilities,
+			"mtp_stats":             m.MTPStats,
 			// R1114: измеренный спрос (p50/p95/p99/max) для рекомендаций окон.
 			"demand": m.Demand,
 			// R862/R895: ЗАПРОШЕННЫЕ расширенные параметры llama.cpp

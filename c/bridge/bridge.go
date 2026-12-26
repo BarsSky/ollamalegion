@@ -536,6 +536,16 @@ var ErrNCtxNeedsReload = fmt.Errorf("n_ctx exceeds loaded model; auto-reload may
 var ErrPromptTooLong = fmt.Errorf("prompt + n_predict exceeds n_ctx")
 
 // ModelMetadata — метаданные модели
+// MTPStats — R1154: накопленные counters MTP-helper'а для загруженной модели.
+// Active=false означает, что helper не создан (MTP off/не MTP-модель).
+type MTPStats struct {
+	Active    bool   `json:"active"`
+	Requests  uint64 `json:"requests"`
+	Drafted   uint64 `json:"drafted"`
+	Accepted  uint64 `json:"accepted"`
+	Generated uint64 `json:"generated"`
+}
+
 type ModelMetadata struct {
 	Description    string
 	Architecture   string
@@ -2600,6 +2610,22 @@ func (m *ModelHandle) GetMetadata() (*ModelMetadata, error) {
 		NVocab:         int(cMeta.n_vocab),
 		SizeTotalBytes: uint64(cMeta.size_total),
 		HeadDimSource:  headDimSource,
+	}, nil
+}
+
+// GetMTPStats возвращает накопленные counters MTP-helper'а.
+func (m *ModelHandle) GetMTPStats() (MTPStats, error) {
+	if m == nil || m.ptr == nil {
+		return MTPStats{}, fmt.Errorf("model not loaded")
+	}
+	var cOut C.BridgeMTPStats
+	C.bridge_get_mtp_stats(m.ptr, &cOut)
+	return MTPStats{
+		Active:    cOut.active != 0,
+		Requests:  uint64(cOut.requests),
+		Drafted:   uint64(cOut.drafted),
+		Accepted:  uint64(cOut.accepted),
+		Generated: uint64(cOut.generated),
 	}, nil
 }
 

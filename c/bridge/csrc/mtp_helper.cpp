@@ -12,6 +12,7 @@
 #include "speculative.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <cstdio>
 #include <cstdint>
@@ -27,6 +28,12 @@ struct bridge_mtp_handle {
     llama_context* ctx_dft = nullptr;
     common_speculative* spec = nullptr;
     int max_draft = 3;
+    // R1154: acceptance observability. Atomics: /api/models may read stats
+    // while a generation is still running.
+    std::atomic<uint64_t> stat_requests{0};
+    std::atomic<uint64_t> stat_drafted{0};
+    std::atomic<uint64_t> stat_accepted{0};
+    std::atomic<uint64_t> stat_generated{0};
 };
 
 static void mtp_set_error(char** error_msg, const char* msg) {
@@ -49,6 +56,7 @@ extern "C" struct bridge_mtp_handle* bridge_mtp_create(
     }
     if (max_draft <= 0) max_draft = 3;
     if (llama_model_n_layer_nextn(model) <= 0) {
+        // no MTP layer — helper cannot be created
         mtp_set_error(error_msg, "MTP helper: target model has no MTP/NextN layer");
         return nullptr;
     }
@@ -128,6 +136,28 @@ extern "C" void bridge_mtp_destroy(struct bridge_mtp_handle* handle) {
     delete handle;
 }
 
+// R1154: acceptance counters for /api/models and diagnostics. Counters are
+// cumulative for the loaded helper and reset on reload.
+extern "C" void bridge_mtp_get_stats(
+        const struct bridge_mtp_handle* handle,
+        uint64_t* requests,
+        uint64_t* drafted,
+        uint64_t* accepted,
+        uint64_t* generated) {
+    if (requests != nullptr) {
+        *requests = handle != nullptr ? handle->stat_requests.load(std::memory_order_relaxed) : 0;
+    }
+    if (drafted != nullptr) {
+        *drafted = handle != nullptr ? handle->stat_drafted.load(std::memory_order_relaxed) : 0;
+    }
+    if (accepted != nullptr) {
+        *accepted = handle != nullptr ? handle->stat_accepted.load(std::memory_order_relaxed) : 0;
+    }
+    if (generated != nullptr) {
+        *generated = handle != nullptr ? handle->stat_generated.load(std::memory_order_relaxed) : 0;
+    }
+}
+
 // R1143: проверочный MTP-цикл (greedy) для live-валидации helper'а.
 //
 // Это ещё НЕ продуктовый путь: он не обрабатывает XML/reasoning/antiprompts
@@ -155,6 +185,7 @@ extern "C" int bridge_mtp_generate_greedy(
         mtp_set_error(error_msg, "MTP generate: helper is not initialized");
         return 1;
     }
+    handle->stat_requests.fetch_add(1, std::memory_order_relaxed);
 
     const llama_vocab* vocab = llama_model_get_vocab(model);
     const llama_seq_id seq_id = 0;
@@ -262,6 +293,7 @@ extern "C" int bridge_mtp_generate_greedy(
                 true, n_draft_max, n_past, id_last, &prompt_tgt, &draft
             };
             common_speculative_draft(handle->spec);
+            handle->stat_drafted.fetch_add(draft.size(), std::memory_order_relaxed);
 
             if (!draft.empty() && use_ckpt_tgt) {
                 ckpt.update_tgt(ctx_tgt, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
@@ -324,6 +356,7 @@ extern "C" int bridge_mtp_generate_greedy(
         }
 
         common_speculative_accept(handle->spec, seq_id, ids.size() - 1);
+        handle->stat_accepted.fetch_add(ids.size() - 1, std::memory_order_relaxed);
         n_past += (int) ids.size() - 1;
 
         for (size_t i = 0; i < ids.size(); ++i) {
@@ -345,6 +378,7 @@ extern "C" int bridge_mtp_generate_greedy(
     }
 
     if (output != nullptr) *output = strdup(out.c_str());
+    handle->stat_generated.fetch_add(n_generated, std::memory_order_relaxed);
     return 0;
 }
 
@@ -466,6 +500,7 @@ extern "C" int bridge_mtp_generate(
         mtp_set_error(error_msg, "MTP generate: helper is not initialized");
         return BRIDGE_ERR_GENERIC;
     }
+    handle->stat_requests.fetch_add(1, std::memory_order_relaxed);
 
     llama_model* model = handle->model;
     llama_context* ctx_tgt = handle->ctx_tgt;
@@ -603,6 +638,7 @@ extern "C" int bridge_mtp_generate(
                 true, n_draft_max, n_past, id_last, &prompt_tgt, &draft
             };
             common_speculative_draft(handle->spec);
+            handle->stat_drafted.fetch_add(draft.size(), std::memory_order_relaxed);
             if (!draft.empty() && use_ckpt_tgt) {
                 ckpt.update_tgt(ctx_tgt, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
             }
@@ -667,6 +703,7 @@ extern "C" int bridge_mtp_generate(
         }
 
         common_speculative_accept(handle->spec, seq_id, ids.size() - 1);
+        handle->stat_accepted.fetch_add(ids.size() - 1, std::memory_order_relaxed);
         n_past += (int) ids.size() - 1;
 
         bool stop_for_budget = false;
@@ -716,5 +753,6 @@ extern "C" int bridge_mtp_generate(
     if (n_generated != nullptr) {
         *n_generated = generated;
     }
+    handle->stat_generated.fetch_add(generated, std::memory_order_relaxed);
     return rc;
 }

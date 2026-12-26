@@ -1,3 +1,14 @@
+## [Unreleased — R1138: capacity plan показывает исключённые RPC-серверы, 2026-12-26]
+
+- `capacity/plan` теперь отдаёт `rpc_servers` и `rpc_excluded`
+  (`endpoint → version_mismatch/rpc_proto_mismatch/...`). Раньше при
+  настроенном, но исключённом version gate доноре оператор видел только
+  `rpc_ready=false` без причины.
+- Проверка версии/протокола RPC остаётся отдельной от MoE/MTP-capability;
+  узлы с неизвестной версией, допущенные по умолчанию, в `rpc_excluded` не
+  попадают.
+- Тест `rpcExcludedServersR1138` с несовпавшим llama build.
+
 ## [Unreleased — R1137: requested/planned/applied operatorLoad в карточке модели, 2026-12-26]
 
 - WebUI показывает для загруженной модели не только поля профиля, но и

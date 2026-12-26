@@ -78,6 +78,12 @@ type CapacityPlanEvidenceR902 struct {
 	DeviceClassification string
 	RPCReady             bool
 
+	// R1138: какие RPC-серверы настроены и какие исключены version gate.
+	// RPC-версия и протокол проверяются ОТДЕЛЬНО от MoE/MTP-capability;
+	// пустая карта = исключённых нет (не «версия неизвестна»).
+	RPCServers  []string
+	RPCExcluded map[string]string
+
 	Budget memfit.Budget
 	Layout LayoutBreakdown
 }
@@ -203,6 +209,8 @@ func (b *Backend) buildCapacityPlanR902(model string, lease, allowLastKnown bool
 		RegistryActual:       meta.RegistryActual,
 		DeviceClassification: meta.Classification,
 		RPCReady:             (layout.Nodes > 0 || layout.RemoteRAMNodes > 0),
+		RPCServers:           append([]string(nil), servers...),
+		RPCExcluded:          b.rpcExcludedServersR1138(servers),
 		Budget:               budget,
 		Layout:               layout,
 	}
@@ -455,6 +463,24 @@ func (b *Backend) capacityPlanSnapshotMetaR902() rpcCapacityPlanMetaR902 {
 		}
 	}
 	return meta
+}
+
+// rpcExcludedServersR1138 — карта «endpoint → причина исключения» из
+// version gate. Нужна планировщику/диагностике: иначе при живом donor'е и
+// несовпавшем build/proto оператор видел только rpc_ready=false и не понимал,
+// почему ёмкость не учтена. Узлы с неизвестной версией, допущенные по
+// умолчанию, в карту не попадают.
+func (b *Backend) rpcExcludedServersR1138(servers []string) map[string]string {
+	if b == nil || len(servers) == 0 {
+		return map[string]string{}
+	}
+	out := make(map[string]string)
+	for _, ep := range servers {
+		if ok, reason := b.nodeBuildMatches(ep); !ok {
+			out[ep] = reason
+		}
+	}
+	return out
 }
 
 func normalizeCapacityPlanModelR902(s string) string {

@@ -789,6 +789,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   advisor и ссылки на примеры.
 - [ ] A5. RPC: version_mismatch/feature-capability в capacity plan; конкурентная
   загрузка; auto-fallback с явной причиной; отдельный feature negotiation.
+  R1138: `rpc_servers`/`rpc_excluded` с причинами version/proto gate уже в
+  capacity plan; остаются feature-capability, конкурентная загрузка и
+  auto-fallback.
 - [ ] A6. Наблюдаемость: cache hit/acceptance, фактический loadMode, причина
   выбора; UI-сессии не выдавать за уникальных клиентов. R1137: в WebUI
   показаны requested/planned/applied operatorLoad и capability (mode/reason);

@@ -218,6 +218,23 @@ func TestR902_AllowLastKnownForReclaimWhileBusy(t *testing.T) {
 	}
 }
 
+func TestR1138_RPCExcludedServersEvidence(t *testing.T) {
+	nodeStubWithBuild(t, "deadbeef")
+	b := &Backend{cfg: Config{
+		RPCEnabled: true,
+		RPCServers: []string{"127.0.0.1:50052"},
+		LlamaBuild: "1d2869c6e",
+	}}
+	ex := b.rpcExcludedServersR1138(b.ActiveRPCServers())
+	if len(ex) != 1 {
+		t.Fatalf("excluded map = %v, want one mismatched endpoint", ex)
+	}
+	reason := ex["127.0.0.1:50052"]
+	if !strings.Contains(reason, "version_mismatch") {
+		t.Fatalf("reason = %q, want version_mismatch", reason)
+	}
+}
+
 func TestR902_LeaseExpires(t *testing.T) {
 	b := &Backend{cfg: Config{RPCEnabled: false}}
 	ev, err := b.BuildCapacityPlanR902("model-a", true)

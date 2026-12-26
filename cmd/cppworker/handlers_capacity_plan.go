@@ -105,7 +105,11 @@ func handleCapacityPlanR902(w http.ResponseWriter, r *http.Request) {
 		"rpc_registry_actual_devices":   ev.RegistryActual,
 		"device_classification":         ev.DeviceClassification,
 		"rpc_ready":                     ev.RPCReady,
-		"models":                        models,
+		// R1138: версия/протокол RPC исключают узлы независимо от MoE/MTP.
+		// Пустая карта = исключённых нет; reason остаётся в /api/models и логах.
+		"rpc_servers":  ev.RPCServers,
+		"rpc_excluded": ev.RPCExcluded,
+		"models":       models,
 
 		// Те же поля ёмкости, что читает балансер из /api/models, но с этой
 		// ручки они принадлежат одному свежему снимку.

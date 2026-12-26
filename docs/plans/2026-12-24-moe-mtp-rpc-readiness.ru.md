@@ -847,18 +847,22 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   `load_capabilities.mtp=true`, inference nonstream/stream 200; раскладка
   CPU=14 + CUDA0=11 + RPC0=9. Расширенный прогон: nonstream 18 токенов за
   8.65 с, streaming 14 data-чанков за 4.96 с, повторный запрос `Jupiter`,
-  tool-call `get_weather(Paris)` finish=`tool_calls`. После теста worker
-  возвращён на r1134, gate выключен. Артефакт:
-  `dist/qwen38-mtp/qwen38-mtp.json`.
+  tool-call `get_weather(Paris)` finish=`tool_calls`. Сравнение MTP on/off:
+  nonstream 8.65 с vs 11.71 с (18 vs 19 токенов), streaming 4.96 с vs
+  12.25 с (14 vs 16 чанков); baseline helper не создаёт. После теста worker
+  возвращён на r1134, gate выключен. Артефакты:
+  `dist/qwen38-mtp/qwen38-mtp.json`, `dist/qwen38-mtp/qwen38-baseline.json`.
 - [ ] B3. Streaming/cancel/tool-call/usage/память/fit/метрики acceptance.
   R1143: helper поддерживает streaming callback/abort/antiprompts/grammar/
   logit_bias; C-мост вызывает его для одного sequence и на CPU-стенде прошёл
   nonstream + stream + повторный stream. Live Qwen3.8 через balancer:
   nonstream 200 (18 completion tokens) и streaming 200 (14 data-чанков);
   usage отдан. Live tool-call: `get_weather({"city":"Paris"})`,
-  finish=`tool_calls`. Reasoning budget и `seq_id>0` — fallback на обычный
-  путь; MTP-load с `n_parallel>1` отклоняется; учёт памяти draft-контекста,
-  cancellation live и acceptance-метрики остаются открыты.
+  finish=`tool_calls`. MTP on/off на одном профиле: nonstream 8.65 с /
+  11.71 с (18/19 токенов), streaming 4.96 с / 12.25 с (14/16 чанков);
+  MTP-off не создаёт helper. Reasoning budget и `seq_id>0` — fallback на
+  обычный путь; MTP-load с `n_parallel>1` отклоняется; учёт памяти
+  draft-контекста, cancellation live и acceptance-метрики остаются открыты.
 - [ ] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
   R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены

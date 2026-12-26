@@ -26,6 +26,11 @@
   `get_weather(Paris)` с finish=`tool_calls`. Раскладка CPU=14 + CUDA0=11 +
   RPC0=9; helper инициализирован и на RPC-раскладке. После теста worker
   возвращён на r1134, gates выключены. Артефакт: `dist/qwen38-mtp/qwen38-mtp.json`.
+- Сравнение Qwen3.8 MTP on/off на том же профиле (20 GPU-слоёв, RPC0=9):
+  MTP on — nonstream 8.65 с (18 токенов), streaming 4.96 с (14 чанков);
+  MTP off — nonstream 11.71 с (19 токенов), streaming 12.25 с (16 чанков).
+  Tool-call одинаково успешен; baseline не создаёт MTP helper.
+  Артефакт: `dist/qwen38-mtp/qwen38-baseline.json`.
 - WebUI-справка MTP обновлена: helper доступен только через явный gate и
   фактический MTP-слой; Qwen3.8-9B тоже имеет следующий слой.
 - Docker: `mtp_helper.h` добавлен в COPY-список bridge для GPU/CPU/r66

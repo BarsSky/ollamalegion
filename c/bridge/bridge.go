@@ -2791,6 +2791,139 @@ func (m *ModelHandle) batchedDecodeInternal(sequences []BatchedSequence, allLogi
 	return result, nil
 }
 
+// R1170: Go wrappers for the per-seq MTP primitives. These are not yet wired
+// into BatchedScheduler; they expose the P2 API with normal error handling and
+// keep all C array lifetimes inside the call.
+func (m *ModelHandle) MTPSeqBegin(seqID int, tokens []int32) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	var ptr *C.int32_t
+	if len(tokens) > 0 {
+		mem := C.malloc(C.size_t(len(tokens)) * C.size_t(unsafe.Sizeof(C.int32_t(0))))
+		if mem == nil {
+			return fmt.Errorf("malloc failed for MTP prompt tokens")
+		}
+		defer C.free(mem)
+		vals := unsafe.Slice((*C.int32_t)(mem), len(tokens))
+		for i, t := range tokens {
+			vals[i] = C.int32_t(t)
+		}
+		ptr = (*C.int32_t)(mem)
+	}
+	if C.bridge_model_mtp_seq_begin(unsafe.Pointer(m.ptr), C.int(seqID), ptr, C.int(len(tokens))) != 0 {
+		return fmt.Errorf("bridge_model_mtp_seq_begin failed: %s", bridgeLastError())
+	}
+	return nil
+}
+
+func (m *ModelHandle) MTPSeqProcessBatch(seqIDs []int, tokens []int32, positions []int32) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	if len(seqIDs) != len(tokens) || len(positions) != len(tokens) {
+		return fmt.Errorf("MTP process batch length mismatch")
+	}
+	if len(tokens) == 0 {
+		if C.bridge_model_mtp_seq_process_batch(unsafe.Pointer(m.ptr), nil, nil, nil, 0) != 0 {
+			return fmt.Errorf("bridge_model_mtp_seq_process_batch failed: %s", bridgeLastError())
+		}
+		return nil
+	}
+	tokMem := C.malloc(C.size_t(len(tokens)) * C.size_t(unsafe.Sizeof(C.int32_t(0))))
+	seqMem := C.malloc(C.size_t(len(seqIDs)) * C.size_t(unsafe.Sizeof(C.int32_t(0))))
+	posMem := C.malloc(C.size_t(len(positions)) * C.size_t(unsafe.Sizeof(C.int32_t(0))))
+	if tokMem == nil || seqMem == nil || posMem == nil {
+		if tokMem != nil {
+			C.free(tokMem)
+		}
+		if seqMem != nil {
+			C.free(seqMem)
+		}
+		if posMem != nil {
+			C.free(posMem)
+		}
+		return fmt.Errorf("malloc failed for MTP process arrays")
+	}
+	defer C.free(tokMem)
+	defer C.free(seqMem)
+	defer C.free(posMem)
+	tokVals := unsafe.Slice((*C.int32_t)(tokMem), len(tokens))
+	seqVals := unsafe.Slice((*C.int32_t)(seqMem), len(seqIDs))
+	posVals := unsafe.Slice((*C.int32_t)(posMem), len(positions))
+	for i := range tokens {
+		tokVals[i] = C.int32_t(tokens[i])
+		seqVals[i] = C.int32_t(seqIDs[i])
+		posVals[i] = C.int32_t(positions[i])
+	}
+	if C.bridge_model_mtp_seq_process_batch(
+		unsafe.Pointer(m.ptr),
+		(*C.int32_t)(tokMem),
+		(*C.int32_t)(seqMem),
+		(*C.int32_t)(posMem),
+		C.int(len(tokens)),
+	) != 0 {
+		return fmt.Errorf("bridge_model_mtp_seq_process_batch failed: %s", bridgeLastError())
+	}
+	return nil
+}
+
+func (m *ModelHandle) MTPSeqDraft(seqID int, pos0 int, idLast int32, nMax int, outCap int) ([]int32, error) {
+	if m == nil || m.ptr == nil {
+		return nil, fmt.Errorf("model not loaded")
+	}
+	if nMax <= 0 {
+		nMax = 3
+	}
+	if outCap <= 0 || outCap < nMax {
+		outCap = nMax
+	}
+	mem := C.malloc(C.size_t(outCap) * C.size_t(unsafe.Sizeof(C.int32_t(0))))
+	if mem == nil {
+		return nil, fmt.Errorf("malloc failed for MTP draft output")
+	}
+	defer C.free(mem)
+	n := C.bridge_model_mtp_seq_draft(
+		unsafe.Pointer(m.ptr),
+		C.int(seqID),
+		C.int(pos0),
+		C.int32_t(idLast),
+		C.int(nMax),
+		(*C.int32_t)(mem),
+		C.int(outCap),
+	)
+	if n < 0 {
+		return nil, fmt.Errorf("bridge_model_mtp_seq_draft failed: %s", bridgeLastError())
+	}
+	if int(n) > outCap {
+		return nil, fmt.Errorf("MTP draft returned %d tokens > cap %d", int(n), outCap)
+	}
+	vals := unsafe.Slice((*C.int32_t)(mem), int(n))
+	out := make([]int32, int(n))
+	for i := range out {
+		out[i] = int32(vals[i])
+	}
+	return out, nil
+}
+
+func (m *ModelHandle) MTPSeqAccept(seqID int, nAccepted int) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	if C.bridge_model_mtp_seq_accept(unsafe.Pointer(m.ptr), C.int(seqID), C.int(nAccepted)) != 0 {
+		return fmt.Errorf("bridge_model_mtp_seq_accept failed: %s", bridgeLastError())
+	}
+	return nil
+}
+
+func bridgeLastError() string {
+	info := GetLastErrorInfo()
+	if info.Message != "" {
+		return info.Message
+	}
+	return C.GoString(C.bridge_last_error())
+}
+
 // ClearSequence очищает KV-регион одной последовательности (слота) перед
 // повторным использованием seq_id в batched-режиме. seq_id=0 — обычный слот,
 // а не «очистить весь кэш» (в отличие от legacy reset_inference_state).

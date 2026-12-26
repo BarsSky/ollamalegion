@@ -1,3 +1,12 @@
+## [Unreleased — R1170: ModelHandle-обёртки per-seq MTP, 2026-12-26]
+
+- В bridge добавлены C-обёртки `bridge_model_mtp_seq_begin/process_batch/draft/accept`
+  поверх helper'а; ошибки helper'а отдаются через обычный `last_error`.
+- В Go `ModelHandle` добавлены `MTPSeqBegin`, `MTPSeqProcessBatch`,
+  `MTPSeqDraft`, `MTPSeqAccept` с корректным управлением C-буферами.
+- Это P3-подготовка: `BatchedScheduler` пока эти методы не вызывает,
+  MTP+`n_parallel>1`/slotPlan остаётся fail-closed. C syntax-check зелёный.
+
 ## [Unreleased — R1169: batched decode со всеми logits, 2026-12-26]
 
 - C API `bridge_batched_decode_all` возвращает logits для каждого токена

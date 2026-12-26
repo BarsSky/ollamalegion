@@ -514,6 +514,19 @@ typedef struct {
 } BridgeMTPStats;
 void bridge_get_mtp_stats(ModelHandle model, BridgeMTPStats* out);
 
+// R1170: per-seq MTP primitives for the future BatchedScheduler MTP path.
+int bridge_model_mtp_seq_begin(ModelHandle model, int seq_id,
+                               const int32_t* tokens, int n_tokens);
+int bridge_model_mtp_seq_process_batch(ModelHandle model,
+                                       const int32_t* tokens,
+                                       const int32_t* seq_ids,
+                                       const int32_t* positions,
+                                       int n_tokens);
+int bridge_model_mtp_seq_draft(ModelHandle model, int seq_id, int pos0,
+                               int32_t id_last, int n_max,
+                               int32_t* out_tokens, int out_cap);
+int bridge_model_mtp_seq_accept(ModelHandle model, int seq_id, int n_accepted);
+
 // Освобождение результата инференса
 void bridge_free_inference_result(InferenceResult* result);
 

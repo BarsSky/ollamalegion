@@ -4542,6 +4542,58 @@ void bridge_get_mtp_stats(ModelHandle model, BridgeMTPStats* out) {
     bridge_mtp_get_stats(im->mtp, &out->requests, &out->drafted, &out->accepted, &out->generated);
 }
 
+// R1170: ModelHandle wrappers for P2 per-seq MTP primitives. The Go
+// BatchedScheduler will call these once MTP is enabled there. They keep the
+// helper opaque and preserve the existing single-sequence paths.
+int bridge_model_mtp_seq_begin(ModelHandle model, int seq_id,
+                               const int32_t* tokens, int n_tokens) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_begin: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_begin: MTP helper is not active"); return -1; }
+    if (bridge_mtp_seq_begin(im->mtp, seq_id, tokens, n_tokens) != 0) {
+        set_error("bridge_model_mtp_seq_begin: helper rejected sequence begin");
+        return -1;
+    }
+    return 0;
+}
+
+int bridge_model_mtp_seq_process_batch(ModelHandle model,
+                                       const int32_t* tokens,
+                                       const int32_t* seq_ids,
+                                       const int32_t* positions,
+                                       int n_tokens) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_process_batch: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_process_batch: MTP helper is not active"); return -1; }
+    if (bridge_mtp_seq_process_batch(im->mtp, tokens, seq_ids, positions, n_tokens) != 0) {
+        set_error("bridge_model_mtp_seq_process_batch: helper rejected verify batch");
+        return -1;
+    }
+    return 0;
+}
+
+int bridge_model_mtp_seq_draft(ModelHandle model, int seq_id, int pos0,
+                               int32_t id_last, int n_max,
+                               int32_t* out_tokens, int out_cap) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_draft: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_draft: MTP helper is not active"); return -1; }
+    int n = bridge_mtp_seq_draft(im->mtp, seq_id, pos0, id_last, n_max, out_tokens, out_cap);
+    if (n < 0) { set_error("bridge_model_mtp_seq_draft: helper draft failed"); }
+    return n;
+}
+
+int bridge_model_mtp_seq_accept(ModelHandle model, int seq_id, int n_accepted) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_accept: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_accept: MTP helper is not active"); return -1; }
+    if (bridge_mtp_seq_accept(im->mtp, seq_id, n_accepted) != 0) {
+        set_error("bridge_model_mtp_seq_accept: helper rejected accept");
+        return -1;
+    }
+    return 0;
+}
+
 ModelMetadata bridge_get_model_metadata(ModelHandle model) {
     ModelMetadata metadata = {0};
 

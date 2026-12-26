@@ -724,6 +724,14 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   - RPC + то же + `loadMode=none` — 1.506 tok/s, load 511.1 с,
     container mem 11.78 GiB; основной выигрыш дал `loadMode=none`.
   - Cache-hit строки для Q4 не появились; hit rate не получен.
+- Q4 через балансер (не прямым HTTP к worker'у): гейты и load через
+  `/api/v1/gguf/backends/cppworker-gpu-bundled-agent/proxy/...`, инференс через
+  клиентские порты 18079/18080. Load 582.5 с, тот же `CPU=25 + CUDA0=16 +
+  RPC0=12`; OpenAI 200 за 16.07 с, Ollama 200 за 15.84 с (1.076 tok/s).
+  Логи балансера подтверждают маршрутизацию в мастера. После инференса
+  балансер кратковременно отключал/возвращал RPC-раскладку — наблюдение для
+  отдельного разбора. `balancerSeesModel=false` в сыром JSON — ошибка
+  тестовой проверки формы `models`; скрипт исправлен.
   Q4_K_S не скачивался. Qwen4 локально нет, MTP helper отсутствует — отложено.
   Отчёт: `dist/cascade3-q4/README.md`.
 - Отчёт: `dist/cascade3-moe-matrix/README.md`.

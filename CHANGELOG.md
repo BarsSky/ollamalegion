@@ -1,3 +1,12 @@
+## [Unreleased — R1174: чистая acceptance-логика MTP, 2026-12-26]
+
+- `PlanMTPVerifyR1174` кодирует правило verify: сравнить target samples с
+  draft-префиксом, вернуть число принятых draft, `NextToken` (первый
+  mismatch или bonus) и emitted-токены.
+- Юнит-тест покрывает no-draft, mismatch, partial prefix и all-accepted.
+- Это чистая функция для будущего `BatchedScheduler` MTP; сам планировщик
+  ещё не изменён, fail-closed сохранён.
+
 ## [Unreleased — R1173: restore суффикса в MTP checkpoint, 2026-12-26]
 
 - `bridge_mtp_seq_ckpt_restore_tgt/dft` теперь удаляют verify-суффикс после

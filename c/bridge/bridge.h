@@ -526,6 +526,9 @@ int bridge_model_mtp_seq_draft(ModelHandle model, int seq_id, int pos0,
                                int32_t id_last, int n_max,
                                int32_t* out_tokens, int out_cap);
 int bridge_model_mtp_seq_accept(ModelHandle model, int seq_id, int n_accepted);
+int bridge_model_mtp_seq_ckpt_save(ModelHandle model, int seq_id, int64_t n_tokens);
+int bridge_model_mtp_seq_ckpt_restore_tgt(ModelHandle model, int seq_id);
+int bridge_model_mtp_seq_ckpt_restore_dft(ModelHandle model, int seq_id);
 
 // Освобождение результата инференса
 void bridge_free_inference_result(InferenceResult* result);

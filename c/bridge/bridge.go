@@ -2916,6 +2916,36 @@ func (m *ModelHandle) MTPSeqAccept(seqID int, nAccepted int) error {
 	return nil
 }
 
+func (m *ModelHandle) MTPSeqCheckpointSave(seqID int, nTokens int64) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	if C.bridge_model_mtp_seq_ckpt_save(unsafe.Pointer(m.ptr), C.int(seqID), C.int64_t(nTokens)) != 0 {
+		return fmt.Errorf("bridge_model_mtp_seq_ckpt_save failed: %s", bridgeLastError())
+	}
+	return nil
+}
+
+func (m *ModelHandle) MTPSeqCheckpointRestoreTarget(seqID int) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	if C.bridge_model_mtp_seq_ckpt_restore_tgt(unsafe.Pointer(m.ptr), C.int(seqID)) != 0 {
+		return fmt.Errorf("bridge_model_mtp_seq_ckpt_restore_tgt failed: %s", bridgeLastError())
+	}
+	return nil
+}
+
+func (m *ModelHandle) MTPSeqCheckpointRestoreDraft(seqID int) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	if C.bridge_model_mtp_seq_ckpt_restore_dft(unsafe.Pointer(m.ptr), C.int(seqID)) != 0 {
+		return fmt.Errorf("bridge_model_mtp_seq_ckpt_restore_dft failed: %s", bridgeLastError())
+	}
+	return nil
+}
+
 func bridgeLastError() string {
 	info := GetLastErrorInfo()
 	if info.Message != "" {

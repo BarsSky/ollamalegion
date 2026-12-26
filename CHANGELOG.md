@@ -1,3 +1,11 @@
+## [Unreleased — R1172: Go-обёртки checkpoint MTP, 2026-12-26]
+
+- Добавлены C-обёртки `bridge_model_mtp_seq_ckpt_save/restore_tgt/restore_dft`
+  и Go-методы `MTPSeqCheckpointSave/RestoreTarget/RestoreDraft`.
+- Checkpoint API готов к использованию в BatchedScheduler, но интеграция
+  ещё не включена; MTP+`n_parallel>1`/slotPlan остаётся fail-closed.
+- C syntax-check и stub-набор `./c/bridge` зелёные.
+
 ## [Unreleased — R1171: per-seq checkpoint API для MTP, 2026-12-26]
 
 - В helper добавлены per-seq `common_prompt_checkpoint`:

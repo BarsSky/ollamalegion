@@ -4594,6 +4594,39 @@ int bridge_model_mtp_seq_accept(ModelHandle model, int seq_id, int n_accepted) {
     return 0;
 }
 
+int bridge_model_mtp_seq_ckpt_save(ModelHandle model, int seq_id, int64_t n_tokens) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_ckpt_save: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_ckpt_save: MTP helper is not active"); return -1; }
+    if (bridge_mtp_seq_ckpt_save(im->mtp, seq_id, n_tokens) != 0) {
+        set_error("bridge_model_mtp_seq_ckpt_save: helper rejected checkpoint");
+        return -1;
+    }
+    return 0;
+}
+
+int bridge_model_mtp_seq_ckpt_restore_tgt(ModelHandle model, int seq_id) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_ckpt_restore_tgt: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_ckpt_restore_tgt: MTP helper is not active"); return -1; }
+    if (bridge_mtp_seq_ckpt_restore_tgt(im->mtp, seq_id) != 0) {
+        set_error("bridge_model_mtp_seq_ckpt_restore_tgt: helper rejected target restore");
+        return -1;
+    }
+    return 0;
+}
+
+int bridge_model_mtp_seq_ckpt_restore_dft(ModelHandle model, int seq_id) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_ckpt_restore_dft: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_ckpt_restore_dft: MTP helper is not active"); return -1; }
+    if (bridge_mtp_seq_ckpt_restore_dft(im->mtp, seq_id) != 0) {
+        set_error("bridge_model_mtp_seq_ckpt_restore_dft: helper rejected draft restore");
+        return -1;
+    }
+    return 0;
+}
+
 ModelMetadata bridge_get_model_metadata(ModelHandle model) {
     ModelMetadata metadata = {0};
 

@@ -397,6 +397,17 @@ func handleLoadWithParams(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if !preflightOperatorLoadR1161(w, modelName, opts.OperatorLoad) {
+		return
+	}
+	cfgDefaultParallel := 0
+	if currentConfig != nil {
+		cfgDefaultParallel = currentConfig.DefaultNParallel
+	}
+	if err := cppbackend.ValidateMTPParallelR1164(opts.OperatorLoad, opts.Parallel, cfgDefaultParallel); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// R367: противоречие «flash attention выключен + квантованный KV» — отказ с причиной
 	// ДО загрузки, иначе llama.cpp отдаёт невнятное "failed to create context".
 	if !checkFlashAttnKVCacheR367(w, modelName, opts.FlashAttnType, opts.KVCacheType) {

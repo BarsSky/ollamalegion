@@ -1,3 +1,10 @@
+## [Unreleased — R1165: preflight в load-with-params, 2026-12-26]
+
+- `/api/models/load-with-params` теперь использует те же ранние проверки
+  `operatorLoad` и MTP+`n_parallel>1`, что load/reload. Все три двери загрузки
+  возвращают 400 до async/фонового отказа.
+- Go-тест load-with-params зелёный.
+
 ## [Unreleased — R1164: ранний отказ MTP + n_parallel>1, 2026-12-26]
 
 - `ValidateMTPParallelR1164` проверяет эффективный `n_parallel` (запрос или

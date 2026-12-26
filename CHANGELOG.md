@@ -4,7 +4,10 @@
   `batchedInferStream` с collector-callback, а не через legacy single-seq
   `inst.handle.Infer`. Это нужно и для обычного parallel nonstream, и для
   MTP+`n_parallel>1` (иначе nonstream падал бы на bridge guard n_seq>1).
-- Go-набор cppbackend зелёный; nonstream MTP live ещё не проверен.
+- Live Qwen3.8 r1179, два одновременных nonstream-запроса, gate on,
+  `parallel=2`, greedy: `requests=2, drafted=18, accepted=12, generated=19`;
+  оба ответа завершились `stop` (`Jupiter` и предложение про море).
+  Артефакт: `dist/qwen38-mtp/qwen38-mtp-parallel-nonstream.json`.
 
 ## [Unreleased — R1178: parallel MTP live fixes, 2026-12-27]
 

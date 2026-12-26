@@ -1027,8 +1027,12 @@ R1177/R1178: `CPPWORKER_ENABLE_MTP_PARALLEL=1` (default off) создаёт help
   draft, и Qwen3.8 использует RS (`n_rs_seq>0`), для которого нужен
   checkpoint, а не только FULL/seq_rm.
 
+R1179: nonstream также переведён на `BatchedScheduler`; live Qwen3.8 r1179,
+два одновременных nonstream-запроса дали тот же результат
+(`requests=2, drafted=18, accepted=12, generated=19`, оба `stop`).
+
 Ограничения: только greedy; MTP-тик запускается, когда все активные сессии
-прошли prefill/begin; nonstream и `slotPlan` ещё не подключены; gate выключен.
+прошли prefill/begin; `slotPlan` ещё не подключён; gate выключен.
 
 ### P3 handoff (R1176)
 

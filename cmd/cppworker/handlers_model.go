@@ -276,6 +276,21 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// R1159: operatorLoad validation must happen before the async 202, otherwise
+	// an invalid value such as nCpuMoe above the layer count is reported only in
+	// a background goroutine and the caller polls a 404 progress endpoint until
+	// timeout. Validate against resolved metadata when it is available; the
+	// deep load path re-checks the same constraint before touching llama.cpp.
+	if opts.OperatorLoad != nil && !opts.OperatorLoad.IsZero() && backend != nil {
+		if mm := backend.ModelManager(); mm != nil {
+			if metaOp, metaErr := mm.GetModelMetaResolved(modelName); metaErr == nil && metaOp != nil {
+				if err := cppbackend.ValidateOperatorLoadModelR1115(opts.OperatorLoad, metaOp); err != nil {
+					writeError(w, http.StatusBadRequest, "operator load: "+err.Error())
+					return
+				}
+			}
+		}
+	}
 	// R83/v67 (2026-10-02): per-model reasoning на legacy /api/models/load.
 	// Балансер шлёт enableReasoning ВСЕГДА при загрузке по профилю модели
 	// (а не только на /load-with-params), поэтому поле обязано приниматься и

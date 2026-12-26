@@ -33,6 +33,20 @@ struct bridge_mtp_handle* bridge_mtp_create_nseq(
         int n_seq,
         char** error_msg);
 
+// R1168: P2 per-seq primitives for BatchedScheduler MTP. The caller decodes
+// target tokens with its own batch, then calls process_batch with the same
+// grouped tokens. seq_id is bounded by helper n_seq.
+int bridge_mtp_seq_begin(struct bridge_mtp_handle* handle, int seq_id,
+                         const int32_t* tokens, int n_tokens);
+int bridge_mtp_seq_process_batch(struct bridge_mtp_handle* handle,
+                                 const int32_t* tokens, const int32_t* seq_ids,
+                                 const int32_t* positions, int n_tokens);
+int bridge_mtp_seq_draft(struct bridge_mtp_handle* handle, int seq_id,
+                         int pos0, int32_t id_last, int n_max,
+                         int32_t* out_tokens, int out_cap);
+int bridge_mtp_seq_accept(struct bridge_mtp_handle* handle, int seq_id,
+                          int n_accepted);
+
 struct bridge_mtp_handle* bridge_mtp_create(
     void* model,
     void* ctx_tgt,

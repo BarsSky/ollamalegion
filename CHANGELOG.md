@@ -1,3 +1,15 @@
+## [Unreleased — R1168: P2 per-seq MTP primitives, 2026-12-26]
+
+- В helper добавлены C-примитивы для будущего BatchedScheduler MTP:
+  `bridge_mtp_seq_begin`, `bridge_mtp_seq_process_batch`,
+  `bridge_mtp_seq_draft`, `bridge_mtp_seq_accept`.
+- `process_batch` принимает уже декодированные target-токены и проверяет
+  группировку по `seq_id`; `draft` работает по per-seq prompt/result и
+  добавляет drafted в счётчик; `accept` — в счётчик accepted.
+- Single-sequence `bridge_mtp_generate` не изменён; продуктовая загрузка
+  всё ещё создаёт `n_seq=1`, MTP+`n_parallel>1` fail-closed.
+- C++ syntax-check зелёный; интеграция в BatchedScheduler — следующий шаг.
+
 ## [Unreleased — R1167: P1 per-seq MTP helper foundation, 2026-12-26]
 
 - `bridge_mtp_create_nseq` создаёт helper с `n_seq` (draft-контекст

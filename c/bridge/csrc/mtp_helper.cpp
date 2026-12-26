@@ -32,6 +32,9 @@ struct bridge_mtp_handle {
     // The current product path creates n_seq=1; BatchedScheduler MTP will use
     // n_seq>1 together with per-seq draft/accept calls.
     int n_seq = 1;
+    // P2 (R1168): per-seq prompt/draft scratch for BatchedScheduler MTP.
+    std::vector<llama_tokens> prompts;
+    std::vector<llama_tokens> draft_results;
     // R1154: acceptance observability. Atomics: /api/models may read stats
     // while a generation is still running.
     std::atomic<uint64_t> stat_requests{0};
@@ -131,6 +134,8 @@ extern "C" struct bridge_mtp_handle* bridge_mtp_create_nseq(
     h->spec      = spec;
     h->max_draft = max_draft;
     h->n_seq     = n_seq;
+    h->prompts.resize((size_t) n_seq);
+    h->draft_results.resize((size_t) n_seq);
     return h;
 }
 
@@ -153,6 +158,109 @@ extern "C" void bridge_mtp_destroy(struct bridge_mtp_handle* handle) {
         handle->ctx_dft = nullptr;
     }
     delete handle;
+}
+
+// P2 (R1168): per-sequence primitives for BatchedScheduler. The target
+// context is decoded by the caller; this API only advances the speculative
+// state, drafts for one sequence, and records acceptance. Every seq_id is
+// bounded by n_seq. These functions are not used by the single-sequence
+// bridge_mtp_generate path yet.
+extern "C" int bridge_mtp_seq_begin(
+        struct bridge_mtp_handle* handle,
+        int seq_id,
+        const int32_t* tokens,
+        int n_tokens) {
+    if (handle == nullptr || handle->spec == nullptr || seq_id < 0 || seq_id >= handle->n_seq) {
+        return -1;
+    }
+    if (n_tokens < 0 || (n_tokens > 0 && tokens == nullptr)) {
+        return -1;
+    }
+    auto & prompt = handle->prompts[(size_t) seq_id];
+    prompt.assign(tokens, tokens + n_tokens);
+    common_speculative_begin(handle->spec, (llama_seq_id) seq_id, prompt);
+    return 0;
+}
+
+// Process target tokens that were already decoded by the caller. Tokens must
+// be grouped by sequence (the MTP implementation relies on contiguous seq
+// runs). positions[i] is the target position of tokens[i].
+extern "C" int bridge_mtp_seq_process_batch(
+        struct bridge_mtp_handle* handle,
+        const int32_t* tokens,
+        const int32_t* seq_ids,
+        const int32_t* positions,
+        int n_tokens) {
+    if (handle == nullptr || handle->spec == nullptr || n_tokens < 0) {
+        return -1;
+    }
+    if (n_tokens > 0 && (tokens == nullptr || seq_ids == nullptr || positions == nullptr)) {
+        return -1;
+    }
+    for (int i = 0; i < n_tokens; ++i) {
+        if (seq_ids[i] < 0 || seq_ids[i] >= handle->n_seq) {
+            return -1;
+        }
+        if (i > 0 && seq_ids[i] < seq_ids[i - 1]) {
+            return -1;
+        }
+    }
+    common_batch batch(handle->ctx_tgt);
+    for (int i = 0; i < n_tokens; ++i) {
+        batch.add((llama_token) tokens[i], (llama_pos) positions[i], (llama_seq_id) seq_ids[i], false);
+    }
+    return common_speculative_process(handle->spec, batch) ? 0 : -1;
+}
+
+// Draft for one sequence. Returns the number of draft tokens copied into
+// out_tokens, or -1 on error / out capacity too small.
+extern "C" int bridge_mtp_seq_draft(
+        struct bridge_mtp_handle* handle,
+        int seq_id,
+        int pos0,
+        int32_t id_last,
+        int n_max,
+        int32_t* out_tokens,
+        int out_cap) {
+    if (handle == nullptr || handle->spec == nullptr || seq_id < 0 || seq_id >= handle->n_seq) {
+        return -1;
+    }
+    if (out_cap < 0 || (out_cap > 0 && out_tokens == nullptr)) {
+        return -1;
+    }
+    if (n_max <= 0) {
+        n_max = handle->max_draft;
+    }
+    auto & dp = common_speculative_get_draft_params(handle->spec, (llama_seq_id) seq_id);
+    auto & result = handle->draft_results[(size_t) seq_id];
+    result.clear();
+    dp.drafting = true;
+    dp.n_max = n_max;
+    dp.pos0 = (llama_pos) pos0;
+    dp.id_last = (llama_token) id_last;
+    dp.prompt = &handle->prompts[(size_t) seq_id];
+    dp.result = &result;
+    common_speculative_draft(handle->spec);
+    if ((int) result.size() > out_cap) {
+        return -1;
+    }
+    for (size_t i = 0; i < result.size(); ++i) {
+        out_tokens[i] = (int32_t) result[i];
+    }
+    handle->stat_drafted.fetch_add(result.size(), std::memory_order_relaxed);
+    return (int) result.size();
+}
+
+extern "C" int bridge_mtp_seq_accept(
+        struct bridge_mtp_handle* handle,
+        int seq_id,
+        int n_accepted) {
+    if (handle == nullptr || handle->spec == nullptr || seq_id < 0 || seq_id >= handle->n_seq || n_accepted < 0) {
+        return -1;
+    }
+    common_speculative_accept(handle->spec, (llama_seq_id) seq_id, (uint16_t) n_accepted);
+    handle->stat_accepted.fetch_add((uint64_t) n_accepted, std::memory_order_relaxed);
+    return 0;
 }
 
 // R1154: acceptance counters for /api/models and diagnostics. Counters are

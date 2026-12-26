@@ -307,6 +307,14 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	if !preflightOperatorLoadR1161(w, modelName, opts.OperatorLoad) {
 		return
 	}
+	cfgDefaultParallel := 0
+	if currentConfig != nil {
+		cfgDefaultParallel = currentConfig.DefaultNParallel
+	}
+	if err := cppbackend.ValidateMTPParallelR1164(opts.OperatorLoad, opts.Parallel, cfgDefaultParallel); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	// R83/v67 (2026-10-02): per-model reasoning на legacy /api/models/load.
 	// Балансер шлёт enableReasoning ВСЕГДА при загрузке по профилю модели
 	// (а не только на /load-with-params), поэтому поле обязано приниматься и
@@ -967,6 +975,14 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !preflightOperatorLoadR1161(w, req.Name, opts.OperatorLoad) {
+		return
+	}
+	cfgDefaultParallel := 0
+	if currentConfig != nil {
+		cfgDefaultParallel = currentConfig.DefaultNParallel
+	}
+	if err := cppbackend.ValidateMTPParallelR1164(opts.OperatorLoad, opts.Parallel, cfgDefaultParallel); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// === Auto-offload: если GPULayers=-2 (AUTO) или auto_offload включён —

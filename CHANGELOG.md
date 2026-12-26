@@ -1,3 +1,13 @@
+## [Unreleased — R1164: ранний отказ MTP + n_parallel>1, 2026-12-26]
+
+- `ValidateMTPParallelR1164` проверяет эффективный `n_parallel` (запрос или
+  config default) до async load/reload: MTP с `n_parallel>1` теперь сразу
+  возвращает 400 с явной причиной, не доходя до фонового отказа bridge.
+- MTP=false с параллельными слотами разрешён; MTP + `slotPlan` остаётся
+  fail-closed из R1157. Тест R1164 зелёный.
+- Это шаг стабилизации перед полноценным per-seq MTP; сама поддержка
+  параллельного MTP ещё не реализована.
+
 ## [Unreleased — R1163: MTP acceptance live, 2026-12-26]
 
 - Собран worker r1162 (commit 1e5bb9d8) с R1154/R1155/R1161.

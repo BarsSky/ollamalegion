@@ -64,6 +64,24 @@ func TestR1115_OperatorMemoryBudget(t *testing.T) {
 	}
 }
 
+func TestR1164_MTPParallelRejectedBeforeLoad(t *testing.T) {
+	mtp := true
+	op := &types.OperatorLoadOptions{MTP: &mtp}
+	if err := ValidateMTPParallelR1164(op, 2, 0); err == nil {
+		t.Fatal("explicit n_parallel=2 with MTP must be rejected")
+	}
+	if err := ValidateMTPParallelR1164(op, 0, 2); err == nil {
+		t.Fatal("effective config default n_parallel=2 with MTP must be rejected")
+	}
+	if err := ValidateMTPParallelR1164(op, 1, 2); err != nil {
+		t.Fatalf("explicit n_parallel=1 must override config default: %v", err)
+	}
+	off := false
+	if err := ValidateMTPParallelR1164(&types.OperatorLoadOptions{MTP: &off}, 4, 0); err != nil {
+		t.Fatalf("MTP=false must remain allowed with parallel: %v", err)
+	}
+}
+
 func TestR1155_MTPDraftMemoryReserve(t *testing.T) {
 	b := memfit.Budget{
 		VRAMFree: memfit.MiBOf(4096), VRAMReserve: memfit.MiBOf(2048),

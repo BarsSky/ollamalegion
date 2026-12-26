@@ -54,6 +54,21 @@ func ApplyOperatorMemoryBudgetR1115(op *types.OperatorLoadOptions, budget *memfi
 	}
 }
 
+// ValidateMTPParallelR1164 — MTP MVP is single-sequence. Resolve the effective
+// n_parallel before async load/reload so an explicit parallel request fails 400
+// immediately instead of surfacing only from bridge_load_model in the
+// background. The bridge keeps the same hard guard.
+func ValidateMTPParallelR1164(op *types.OperatorLoadOptions, perModelParallel, cfgDefaultParallel int) error {
+	if op == nil || op.MTP == nil || !*op.MTP {
+		return nil
+	}
+	n := resolveNParallel(perModelParallel, cfgDefaultParallel)
+	if n > 1 {
+		return fmt.Errorf("operatorLoad: MTP requires n_parallel=1 (requested effective n_parallel=%d); parallel MTP is not supported", n)
+	}
+	return nil
+}
+
 // ValidateOperatorLoadModelR1115 — проверка operator-настроек по реальным
 // метаданным модели до загрузки. MoE-поля на плотной модели — явный отказ, а
 // не тихий no-op; nCpuMoe не может превышать число слоёв.

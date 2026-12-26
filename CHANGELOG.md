@@ -1,3 +1,11 @@
+## [Unreleased — R1151: A5 RPC capability closure, 2026-12-26]
+
+- A5 отмечен выполненным: R1138 даёт `rpc_servers`/`rpc_excluded` и
+  version/proto gate в capacity plan, R1095 — конкурентную загрузку и
+  auto-fallback с явной причиной. Отдельного feature-bit negotiation в RPC
+  нет: build/proto обязаны совпадать; новые возможности требуют бампа.
+  Решение зафиксировано в native handoff Appendix A.
+
 ## [Unreleased — R1150: закрытие A2/A8 в плане MoE, 2026-12-26]
 
 - A2 (все пути загрузки) отмечен выполненным: manual/profile/pin/autoload/

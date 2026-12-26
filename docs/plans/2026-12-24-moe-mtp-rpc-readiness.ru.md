@@ -765,6 +765,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
    - bridge-поля: `moe_cache_size`, `moe_cache_cpu_share`, tensor override для
      `nCpuMoe`, `load_mode`;
    - RPC-раскладка и feature-capability отдельно от версии RPC-протокола;
+     отдельного feature-bit negotiation в RPC нет: build/proto должны
+     совпадать, иначе донор исключается, а новые возможности требуют бампа
+     build/proto (R1138/R1151);
    - operator-only trust boundary: inference-клиент эти поля не задаёт;
    - requested/planned/applied и честный отказ при отсутствии capability.
    Ориентиры для отдельной сессии: R1118 (C++ cppworker), R1119 (общий
@@ -812,11 +815,15 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 - [x] A4. Handoff в WebUI: гейты, поля, load_mode=none, requested/applied,
   локальный vs RPC, MTP только по MTP-слою (R1135). Осталось: встроенный
   advisor и ссылки на примеры.
-- [ ] A5. RPC: version_mismatch/feature-capability в capacity plan; конкурентная
+- [x] A5. RPC: version_mismatch/feature-capability в capacity plan; конкурентная
   загрузка; auto-fallback с явной причиной; отдельный feature negotiation.
   R1138: `rpc_servers`/`rpc_excluded` с причинами version/proto gate уже в
-  capacity plan; остаются feature-capability, конкурентная загрузка и
-  auto-fallback.
+  capacity plan; R1095: конкурентная загрузка/auto-fallback с явной причиной
+  (`rpc_load_failed`, `rpc_unavailable`, `rpc_not_configured`, `rpc_disabled`).
+  Отдельного feature-bit negotiation в RPC-протоколе нет и он не вводится:
+  мастер и донор обязаны совпадать по build/proto, иначе `rpc_excluded`;
+  новые возможности требуют бампа build/proto. Это зафиксировано в native
+  handoff; `feature-capability` = version/proto gate + capacity plan.
 - [ ] A6. Наблюдаемость: cache hit/acceptance, фактический loadMode, причина
   выбора; UI-сессии не выдавать за уникальных клиентов. R1137: в WebUI
   показаны requested/planned/applied operatorLoad и capability (mode/reason);

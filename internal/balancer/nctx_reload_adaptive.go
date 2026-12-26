@@ -342,12 +342,22 @@ func enrichReloadPayload(payload map[string]interface{}, strategy *AdaptiveStrat
 	// visibility without polluting the wire payload.
 
 	// Round 7: forward MoE override-tensors to /api/models/reload payload.
-	// cppworker handler accepts parallel arrays via overrideTensors / overrideTensorBufts.
+	// R1140: если оператор уже задал operatorLoad (nCpuMoe/moeCache/MTP),
+	// автоматические overrideTensors из legacy adaptive strategy НЕ добавляем.
+	// Иначе worker получает одновременно nCpuMoe и overrideTensors и честно
+	// отказывает в загрузке (конфликт двух механизмов). Кроме того, это
+	// сохраняет правило «без автовключения»: MoE-политику задаёт оператор, а
+	// не эвристика стратегии.
 	if len(strategy.OverrideTensors) > 0 && len(strategy.OverrideTensors) == len(strategy.OverrideTensorBufts) {
-		payload["overrideTensors"] = strategy.OverrideTensors
-		payload["overrideTensorBufts"] = strategy.OverrideTensorBufts
-		logger.Get().Infow("enrichReloadPayload: forwarding MoE override-tensors",
-			"count", len(strategy.OverrideTensors))
+		if op, hasOperatorLoad := payload["operatorLoad"]; hasOperatorLoad && op != nil {
+			logger.Get().Infow("enrichReloadPayload: adaptive MoE override-tensors skipped — operatorLoad owns MoE policy",
+				"count", len(strategy.OverrideTensors))
+		} else {
+			payload["overrideTensors"] = strategy.OverrideTensors
+			payload["overrideTensorBufts"] = strategy.OverrideTensorBufts
+			logger.Get().Infow("enrichReloadPayload: forwarding MoE override-tensors",
+				"count", len(strategy.OverrideTensors))
+		}
 	}
 
 	logger.Get().Infow("enrichReloadPayload: payload enriched with adaptive strategy",

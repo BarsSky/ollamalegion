@@ -782,6 +782,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 - [ ] A2. Все пути загрузки: manual, profile/pin, autoload, reload, AutoTune,
   RPC fallback, gateway/balancer — roundtrip и проверка operator-only.
   R1139: добавлен autoload-путь; operatorLoad доносится из профиля.
+  R1140: adaptive reload не добавляет автоматические overrideTensors, если
+  operatorLoad уже задан (иначе конфликт nCpuMoe+overrideTensors).
 - [ ] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
   MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
   fail-closed на неизвестной capability. R1139: `OperatorLoadOptions.Validate`

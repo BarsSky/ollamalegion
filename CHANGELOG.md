@@ -1,3 +1,13 @@
+## [Unreleased — R1140: adaptive reload не смешивает operatorLoad и overrideTensors, 2026-12-26]
+
+- `enrichReloadPayload` больше не добавляет автоматические legacy
+  `overrideTensors` из adaptive strategy, если в payload уже есть
+  `operatorLoad`. Иначе worker получал одновременно `nCpuMoe` и
+  `overrideTensors` и отклонял загрузку как конфликт двух механизмов.
+- Для моделей без `operatorLoad` прежнее поведение adaptive strategy
+  сохранено (явный ручной механизм), чтобы не ломать старые MoE-профили.
+- Тест `TestR1140_OperatorLoadDoesNotMixWithAdaptiveOverrides`.
+
 ## [Unreleased — R1139: границы operatorLoad и autoload-путь, 2026-12-26]
 
 - `ValidateOperatorLoadModelR1115` сначала вызывает `OperatorLoadOptions.Validate`

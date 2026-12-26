@@ -55,6 +55,23 @@ check('R1135: MTP-поле скрыто для модели без MTP-слоя'
     assert.strictEqual(unknown.indexOf('data-mp-operator="mtp"'), -1);
 });
 
+check('R1141: advisor MoE отрисовывает рекомендацию и ручную подстановку', () => {
+    const block = M.operatorLoadBlockHtml({ mtpModel: false, model: 'cascade', contextSize: 8192 });
+    assert.ok(block.indexOf('data-mp-advice="cascade"') !== -1);
+    const html = M.operatorLoadAdviceHtmlR1141({
+        estimatedFit: false,
+        rpcRecommended: true,
+        reason: 'estimated fit',
+        fitReason: 'CPU experts exceed RAM',
+        warnings: ['fit is an estimate'],
+        recommendedOperatorLoad: { nCpuMoe: 46, moeCacheMib: 0 },
+        recommendedLoadMode: 'none'
+    });
+    assert.ok(html.indexOf('nCpuMoe=46') !== -1);
+    assert.ok(html.indexOf('data-mp-advice-apply="1"') !== -1);
+    assert.ok(html.indexOf('nCpuMoe=46') !== -1 && html.indexOf('loadMode:') !== -1);
+});
+
 check('R1137: загруженная модель показывает requested/planned/applied/capability', () => {
     const html = M.operatorLoadBlockHtml({
         mtpModel: false,

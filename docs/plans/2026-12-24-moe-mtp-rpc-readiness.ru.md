@@ -776,9 +776,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 
 **MoE (полное закрытие):**
 
-- [ ] A1. Advisor загрузки: recommendation по capability/VRAM/RAM/RPC
-  (`nCtx`, `gpuLayers`, `nCpuMoe`, `moeCacheMib`, `moeCacheCpuShare`,
-  `loadMode`), с ручным Apply; без автовключения.
+- [x] A1. Advisor загрузки: R1141 — endpoint
+  `/api/v1/cppworker/operator-load/advice` + WebUI-кнопка; оценка `nCpuMoe`
+  по `FFNPerLayer`/VRAM/RAM/RPC, `moeCacheMib` стартово 0, `loadMode` и
+  предупреждения; поля подставляются только отдельной кнопкой, Apply
+  остаётся ручным. Оценка эвристическая (Q2 `nCpuMoe=32`, Q4 local —
+  `rpcRecommended=true`); live-проверка advisor'а — при наличии памяти.
 - [ ] A2. Все пути загрузки: manual, profile/pin, autoload, reload, AutoTune,
   RPC fallback, gateway/balancer — roundtrip и проверка operator-only.
   R1139: добавлен autoload-путь; operatorLoad доносится из профиля.

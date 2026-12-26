@@ -192,6 +192,23 @@
             e.preventDefault();
             return;
         }
+        // R1141: advisor MoE — расчёт рекомендаций и ручная подстановка полей.
+        var adviceBtn = e.target.closest('[data-mp-advice]');
+        if (adviceBtn) {
+            if (typeof M.loadOperatorLoadAdviceR1141 === 'function') {
+                M.loadOperatorLoadAdviceR1141(adviceBtn);
+            }
+            e.preventDefault();
+            return;
+        }
+        var adviceApply = e.target.closest('[data-mp-advice-apply]');
+        if (adviceApply) {
+            if (typeof M.applyOperatorLoadAdviceR1141 === 'function') {
+                M.applyOperatorLoadAdviceR1141(adviceApply);
+            }
+            e.preventDefault();
+            return;
+        }
         // R1092: save only sampling recommendations; no reload/apply.
         var samplingSave = e.target.closest('[data-model-sampling-save]');
         if (samplingSave) {

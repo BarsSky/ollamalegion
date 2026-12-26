@@ -51,6 +51,7 @@ func init() {
 	registerAdaptiveRoute("/api/v1/cppworker/adaptive/strategy", handleAdaptiveStrategy)
 	registerAdaptiveRoute("/api/v1/cppworker/adaptive/environment", handleAdaptiveEnvironment)
 	registerAdaptiveRoute("/api/v1/cppworker/adaptive/heal-config", handleAdaptiveHealConfig)
+	registerAdaptiveRoute("/api/v1/cppworker/operator-load/advice", operatorLoadAdviceHandlerR1141)
 
 	// Подключаем NaN-детектор через глобальный враппер
 	RecordStreamBreakWrapper = func(modelName, reason, lastWriteErr string) {

@@ -1,3 +1,17 @@
+## [Unreleased — R1141: advisor MoE-загрузки, 2026-12-26]
+
+- Добавлен `POST /api/v1/cppworker/operator-load/advice` (и GET):
+  оценка `nCpuMoe` по слоям MoE (`FFNPerLayer`), доступным VRAM/RAM/RPC,
+  `moeCacheMib` (стартовое значение 0), `loadMode` и предупреждения;
+  advisor не загружает модель и не применяет поля.
+- Для Q2 в тестовом окружении оценка даёт `nCpuMoe=32`; для Q4 локально
+  рекомендация `nCpuMoe=46` с явным `rpcRecommended=true` и отказом
+  `estimatedFit=false` (как и фактический fit).
+- WebUI: кнопка «Рассчитать рекомендацию» в operator-блоке, вывод
+  рекомендации/предупреждений и отдельная кнопка «Подставить в поля (без
+  загрузки)». Автозагрузка не запускается; Apply профиля остаётся ручным.
+- Тесты: чистая функция advisor (Q2/Q4/dense) и UI-контракт.
+
 ## [Unreleased — docs: handoff для нативного C++ cppworker, 2026-12-26]
 
 - В R1115 добавлено приложение A: trust boundary, таблица полей MoE/MTP/RPC,

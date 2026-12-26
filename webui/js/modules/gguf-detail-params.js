@@ -629,6 +629,9 @@
         var operatorFacts = {
             mtpModel: mtpSupport,
             loaded: isLoaded,
+            model: safeName,
+            contextSize: (values && values.contextLength) || (model && (model.contextSize || model.context_length)) || 0,
+            kvCacheType: (values && values.kvCacheType) || (model && (model.kvCacheType || model.kv_cache_type)) || '',
             requested: (model && (model.operatorLoad || model.operator_load)) || null,
             planned: (model && (model.operatorLoadPlanned || model.operator_load_planned)) || null,
             applied: (model && (model.operatorLoadApplied || model.operator_load_applied)) || null,

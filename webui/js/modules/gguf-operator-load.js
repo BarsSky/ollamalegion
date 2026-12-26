@@ -60,6 +60,95 @@
         return '<div class="gguf-mp-slotplan-hint" data-role="operator-facts" style="margin-top:6px;">' + rows.join('') + '</div>';
     }
 
+    // R1141: advisor — read-only расчёт; поля подставляются только отдельной
+    // кнопкой и требуют обычного Apply профиля/перезагрузки.
+    function operatorAdviceBlockHtml(info) {
+        if (!info || !info.model) return '';
+        return '<div class="gguf-mp-operator-advice" data-mp-advice-block="' + esc(info.model) + '">' +
+            '<button type="button" class="btn btn-sm btn-secondary" data-mp-advice="' + esc(info.model) + '"' +
+                ' data-mp-advice-model="' + esc(info.model) + '"' +
+                ' data-mp-advice-context="' + esc(info.contextSize || '') + '"' +
+                ' data-mp-advice-kv="' + esc(info.kvCacheType || '') + '">' +
+                esc(tr('gguf.mp_operator_advice_button', 'Рассчитать рекомендацию')) + '</button>' +
+            '<div class="gguf-mp-slotplan-hint" data-mp-advice-result style="margin-top:6px;"></div>' +
+        '</div>';
+    }
+
+    function operatorAdviceResultHtml(adv) {
+        if (!adv || typeof adv !== 'object') return '';
+        var lines = [];
+        if (adv.reason) lines.push(esc(adv.reason));
+        if (adv.fitReason) lines.push('<b>' + esc(tr('gguf.mp_operator_advice_fit_reason', 'Причина fit')) + ':</b> ' + esc(adv.fitReason));
+        if (adv.rpcRecommended) lines.push('<b>' + esc(tr('gguf.mp_operator_advice_rpc', 'Локально не помещается — рекомендуется RPC')) + '</b>');
+        if (adv.warnings && adv.warnings.length) {
+            lines.push('<b>' + esc(tr('gguf.mp_operator_advice_warnings', 'Предупреждения')) + ':</b> ' +
+                adv.warnings.map(function (w) { return esc(w); }).join('<br>'));
+        }
+        var rec = adv.recommendedOperatorLoad || {};
+        var recParts = [];
+        if (rec.nCpuMoe !== undefined && rec.nCpuMoe !== null) recParts.push('nCpuMoe=' + rec.nCpuMoe);
+        if (rec.moeCacheMib !== undefined && rec.moeCacheMib !== null) recParts.push('moeCacheMib=' + rec.moeCacheMib);
+        if (rec.moeCacheCpuShare !== undefined && rec.moeCacheCpuShare !== null) recParts.push('moeCacheCpuShare=' + rec.moeCacheCpuShare);
+        if (recParts.length) lines.push('<b>' + esc(tr('gguf.mp_operator_advice_recommended', 'Рекомендация')) + ':</b> ' + esc(recParts.join(', ')));
+        if (adv.recommendedLoadMode) lines.push('<b>loadMode:</b> ' + esc(adv.recommendedLoadMode));
+        if (adv.moe === false) lines.push(esc(tr('gguf.mp_operator_advice_not_moe', 'Модель не MoE — operatorLoad не требуется.')));
+        var applyBtn = '';
+        if (recParts.length) {
+            applyBtn = '<button type="button" class="btn btn-sm btn-primary" data-mp-advice-apply="1"' +
+                ' data-mp-advice-ncpu="' + esc(rec.nCpuMoe === undefined || rec.nCpuMoe === null ? '' : rec.nCpuMoe) + '"' +
+                ' data-mp-advice-cache="' + esc(rec.moeCacheMib === undefined || rec.moeCacheMib === null ? '' : rec.moeCacheMib) + '"' +
+                ' data-mp-advice-share="' + esc(rec.moeCacheCpuShare === undefined || rec.moeCacheCpuShare === null ? '' : rec.moeCacheCpuShare) + '">' +
+                esc(tr('gguf.mp_operator_advice_apply', 'Подставить в поля (без загрузки)')) + '</button>';
+        }
+        lines.push('<small>' + esc(tr('gguf.mp_operator_advice_manual', 'Это оценка; загрузка не запускается автоматически. Проверьте поля и нажмите Apply профиля.')) + '</small>');
+        return '<div data-mp-advice-output="1">' + lines.join('<br>') + '</div>' + applyBtn;
+    }
+
+    M.operatorLoadAdviceHtmlR1141 = operatorAdviceResultHtml;
+
+    M.loadOperatorLoadAdviceR1141 = function (btn) {
+        if (!btn) return;
+        var root = btn.closest ? btn.closest('.gguf-mp-editor') : null;
+        var result = root ? root.querySelector('[data-mp-advice-result]') : null;
+        if (!result) return;
+        var model = btn.getAttribute('data-mp-advice-model') || btn.getAttribute('data-mp-advice');
+        var contextSize = Number(btn.getAttribute('data-mp-advice-context')) || 0;
+        var kvCacheType = btn.getAttribute('data-mp-advice-kv') || '';
+        var api = window.GgufApi || null;
+        var backendId = '';
+        if (api && typeof api.getBackendId === 'function') backendId = api.getBackendId() || '';
+        if (!backendId && M.state && M.state.selectedBackendId) backendId = M.state.selectedBackendId;
+        if (!api || typeof api.requestViaBackend !== 'function' || !backendId || !model) {
+            result.innerHTML = '<span style="color:var(--danger,#f85149)">' +
+                esc(tr('gguf.mp_operator_advice_unavailable', 'Нет выбранного backend/API для расчёта.')) + '</span>';
+            return;
+        }
+        result.textContent = tr('gguf.mp_operator_advice_loading', 'Расчёт…');
+        api.requestViaBackend(backendId, '/api/v1/cppworker/operator-load/advice', {
+            method: 'POST',
+            body: JSON.stringify({ model: model, contextSize: contextSize, kvCacheType: kvCacheType })
+        }).then(function (adv) {
+            result.innerHTML = operatorAdviceResultHtml(adv);
+        }).catch(function (err) {
+            result.innerHTML = '<span style="color:var(--danger,#f85149)">' +
+                esc(tr('gguf.mp_operator_advice_error', 'Ошибка advisor')) + ': ' + esc(err && err.message ? err.message : String(err)) + '</span>';
+        });
+    };
+
+    M.applyOperatorLoadAdviceR1141 = function (btn) {
+        if (!btn) return;
+        var root = btn.closest ? btn.closest('.gguf-mp-editor') : null;
+        if (!root) return;
+        var setField = function (name, value) {
+            var el = root.querySelector('[data-mp-operator="' + name + '"]');
+            if (!el) return;
+            el.value = (value === null || value === undefined) ? '' : String(value);
+        };
+        setField('nCpuMoe', btn.getAttribute('data-mp-advice-ncpu'));
+        setField('moeCacheMib', btn.getAttribute('data-mp-advice-cache'));
+        setField('moeCacheCpuShare', btn.getAttribute('data-mp-advice-share'));
+    };
+
     M.operatorLoadBlockHtml = function (info) {
         // R1135: MTP-поле показываем только для модели с фактическим MTP-слоем.
         // Для dense/Nemotron и моделей с неизвестной capability поле не
@@ -103,6 +192,7 @@
             '</div>' +
             mtpNote +
             operatorFactsHtml(info) +
+            operatorAdviceBlockHtml(info) +
             '<div class="gguf-mp-slotplan-hint">' +
                 esc(tr('gguf.mp_operator_gate_hint',
                     'Сначала включите MoE-кэш/nCpuMoe в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE). MTP=true сейчас даёт явный отказ воркера.')) +

@@ -803,6 +803,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   cache hit/acceptance и фактический loadMode ещё открыты.
 - [ ] A7. Live/регрессия: Q2/Q4/Q5, local/RPC, cache/nCpuMoe/loadMode,
   Qwen4/память; balancer-порты; Qwen3-4B/9B, slotPlan, tool calls, очередь.
+  Доп. локальный Q4-прогон 2026-12-26: `nCpuMoe=42`/cache 0/`loadMode=none`
+  тоже `insufficient_local_memory` за 5.1 с — локальный fit упирается в
+  суммарный бюджет, а не в `nCpuMoe=23`. См. `dist/cascade3-q4/README.md`.
 - [ ] A8. Документация: справочник оператора + native handoff; default off.
 
 **MTP (интеграция кода; live позже):**

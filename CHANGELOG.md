@@ -9,6 +9,11 @@
 - Добавлен тест `TestR1145_ReloadProfileCarriesMTP`: «Применить профиль»
   отправляет `operatorLoad.mtp=true` в cppworker `/api/models/reload`.
   Это закрывает профильную/WebUI-ветку доставки MTP до воркера.
+- Live R1145: Qwen3.8 загружен без MTP, затем профиль с
+  `operatorLoad.mtp=true` применён через `/api/v1/cppworker/model-profiles/.../apply`:
+  worker перезагрузил модель, в логе появился `MTP helper initialized`,
+  inference через балансер вернул `Jupiter`. Не-мастер-бэкенд (donor) в
+  apply ответил штатной ролью `donor_cannot_host_models`.
 
 ## [Unreleased — R1144: host experts в MoE fit, 2026-12-26]
 

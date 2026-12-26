@@ -792,7 +792,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   R1140: adaptive reload не добавляет автоматические overrideTensors, если
   operatorLoad уже задан (иначе конфликт nCpuMoe+overrideTensors).
   R1145: тест `TestR1145_ReloadProfileCarriesMTP` подтверждает, что
-  «Применить профиль» передаёт `operatorLoad.mtp=true` в `/api/models/reload`.
+  «Применить профиль» передаёт `operatorLoad.mtp=true` в `/api/models/reload`;
+  live Qwen3.8 profile/apply перезагрузил модель с MTP-helper.
 - [x] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
   MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
   fail-closed на неизвестной capability. R1139: `OperatorLoadOptions.Validate`
@@ -854,9 +855,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   8.65 с, streaming 14 data-чанков за 4.96 с, повторный запрос `Jupiter`,
   tool-call `get_weather(Paris)` finish=`tool_calls`. Сравнение MTP on/off:
   nonstream 8.65 с vs 11.71 с (18 vs 19 токенов), streaming 4.96 с vs
-  12.25 с (14 vs 16 чанков); baseline helper не создаёт. После теста worker
-  возвращён на r1134, gate выключен. Артефакты:
-  `dist/qwen38-mtp/qwen38-mtp.json`, `dist/qwen38-mtp/qwen38-baseline.json`.
+  12.25 с (14 vs 16 чанков); baseline helper не создаёт. R1145 live:
+  профиль с `operatorLoad.mtp=true` применён через profile/apply — worker
+  перезагрузил модель, helper инициализирован, inference вернул `Jupiter`.
+  После теста worker возвращён на r1134, gate выключен. Артефакты:
+  `dist/qwen38-mtp/qwen38-mtp.json`, `dist/qwen38-mtp/qwen38-baseline.json`,
+  `dist/qwen38-mtp/qwen38-profile-apply.json`.
 - [ ] B3. Streaming/cancel/tool-call/usage/память/fit/метрики acceptance.
   R1143: helper поддерживает streaming callback/abort/antiprompts/grammar/
   logit_bias; C-мост вызывает его для одного sequence и на CPU-стенде прошёл

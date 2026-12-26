@@ -940,8 +940,11 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   недостаточно.
 - Qwen4 MoE cache + nCpuMoe: тестировать; локальный прогон с
   `moeCacheMib=2048,nCpuMoe=10` отклонён по памяти, RPC-прогон загрузился,
-  но llama отключил cache (`no layer has all experts in CPU`). Нужен
-  подбор/доработка nCpuMoe для Qwen4-архитектуры.
+  но llama отключил cache (`no layer has all experts in CPU`). R1156:
+  advisor предупреждает, что cache требует GPU-слой с полностью CPU-экспертами
+  и `nCpuMoe` должен покрывать такие слои (часто все); RPC-тест nCpuMoe=42
+  не завершился за 20 минут из-за медленной загрузки под нагрузкой, результат
+  остаётся открытым.
 - Контекст: 16k для tool-call, 4k для обычных проверок; 131k/1M сейчас не
   являются блокером.
 - Второго хоста с 2/3 A10 для закрытия Qwen4 достаточно local+RPC.

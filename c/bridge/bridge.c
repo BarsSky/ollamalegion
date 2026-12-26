@@ -2302,10 +2302,12 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
         return NULL;
     }
 
-    // R1143: MTP MVP is single-sequence. Refuse parallel loading instead of
-    // silently using a fallback with an oversized target context.
-    if (config->load_mtp != 0 && config->n_parallel > 1) {
-        set_error("MTP requires n_parallel<=1 (single-sequence MVP)");
+    // R1143: MTP MVP is single-sequence. R1177 keeps the hard guard unless the
+    // operator explicitly enabled the BatchedScheduler parallel-MTP gate; in
+    // that case the helper is created with n_seq=n_parallel and the Go
+    // scheduler owns draft/verify/accept.
+    if (config->load_mtp != 0 && config->n_parallel > 1 && config->mtp_parallel == 0) {
+        set_error("MTP requires n_parallel<=1 unless CPPWORKER_ENABLE_MTP_PARALLEL is enabled");
         if (error_msg) *error_msg = strdup(last_error);
         if (out_handle) *out_handle = NULL;
         return NULL;
@@ -3023,7 +3025,11 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     if (config->load_mtp != 0) {
         int mtp_md = config->mtp_max_draft > 0 ? config->mtp_max_draft : 3;
         char* mtp_err = NULL;
-        im->mtp = bridge_mtp_create(model, context, mtp_md, &mtp_err);
+        int mtp_nseq = 1;
+        if (config->mtp_parallel != 0 && config->n_parallel > 1) {
+            mtp_nseq = config->n_parallel;
+        }
+        im->mtp = bridge_mtp_create_nseq(model, context, mtp_md, mtp_nseq, &mtp_err);
         if (im->mtp == NULL) {
             set_error(mtp_err != NULL ? mtp_err : "MTP helper initialization failed");
             if (mtp_err != NULL) free(mtp_err);

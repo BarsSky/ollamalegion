@@ -95,7 +95,11 @@ type BatchedSessionState struct {
 	DoneCh      chan struct{} // closed when session finishes
 	Finished    bool          // true after EOG or MaxTokens
 	Err         error         // non-nil if inference failed
-	mu          sync.Mutex    // protects session state from concurrent reads
+	// MTPReady — R1177: prompt был обработан speculative-контекстом и helper
+	// получил begin для этого seq_id. MTP-тик не запускается, пока не готовы
+	// все активные сессии.
+	MTPReady bool
+	mu       sync.Mutex // protects session state from concurrent reads
 }
 
 // BatchedScheduler — single-goroutine scheduler для multi-session parallel
@@ -144,6 +148,11 @@ type BatchedScheduler struct {
 	// observability (можно экспортировать через /metrics).
 	sampleFallbackCount atomic.Int64
 	sampleOKCount       atomic.Int64
+
+	// R1177: MTP-режим BatchedScheduler. Включается только при явном
+	// operatorLoad.mtp + n_parallel>1; helper создаётся с n_seq=n_parallel.
+	mtp         bool
+	mtpMaxDraft int
 }
 
 // BatchedSchedulerConfig — параметры конструктора.
@@ -159,6 +168,11 @@ type BatchedSchedulerConfig struct {
 	// (Round 8 BUGFIX: serialize access к llama.cpp context). nil → scheduler
 	// НЕ лочит (deprecated, только для unit-тестов).
 	ModelLock sync.Locker
+	// R1177: MTP helper активен для этой загрузки. Требует n_parallel>=2 и
+	// n_seq helper'а, равного n_parallel; single-seq путь не затрагивается.
+	MTP bool
+	// MTPMaxDraft — максимум draft-токенов на seq (0 = 3).
+	MTPMaxDraft int
 }
 
 // NewBatchedScheduler — создаёт scheduler. nParallel должно совпадать с
@@ -181,6 +195,10 @@ func NewBatchedScheduler(cfg BatchedSchedulerConfig) (*BatchedScheduler, error) 
 	if nBatch <= 0 {
 		nBatch = defaultBatchedNBatch
 	}
+	mtpMaxDraft := cfg.MTPMaxDraft
+	if mtpMaxDraft <= 0 {
+		mtpMaxDraft = 3
+	}
 	if nBatch < int(cfg.NParallel) {
 		// llama_decode с параллельными seq_ids всё равно требует хотя бы по
 		// одному токену на активную сессию. Если оператор задал n_batch меньше
@@ -189,17 +207,19 @@ func NewBatchedScheduler(cfg BatchedSchedulerConfig) (*BatchedScheduler, error) 
 		nBatch = int(cfg.NParallel)
 	}
 	return &BatchedScheduler{
-		model:     cfg.Model,
-		nParallel: cfg.NParallel,
-		nBatch:    nBatch,
-		windowMs:  cfg.WindowMs,
-		interval:  time.Duration(cfg.WindowMs) * time.Millisecond,
-		modelLock: cfg.ModelLock, // может быть nil для тестов
-		sessions:  make(map[BatchedSessionID]*BatchedSessionState),
-		seqInUse:  make(map[int32]bool),
-		seqDirty:  make(map[int32]bool),
-		stop:      make(chan struct{}),
-		done:      make(chan struct{}),
+		model:       cfg.Model,
+		nParallel:   cfg.NParallel,
+		nBatch:      nBatch,
+		windowMs:    cfg.WindowMs,
+		interval:    time.Duration(cfg.WindowMs) * time.Millisecond,
+		modelLock:   cfg.ModelLock, // может быть nil для тестов
+		mtp:         cfg.MTP,
+		mtpMaxDraft: mtpMaxDraft,
+		sessions:    make(map[BatchedSessionID]*BatchedSessionState),
+		seqInUse:    make(map[int32]bool),
+		seqDirty:    make(map[int32]bool),
+		stop:        make(chan struct{}),
+		done:        make(chan struct{}),
 	}, nil
 }
 
@@ -308,6 +328,7 @@ func (bs *BatchedScheduler) registerSession(params BatchedSessionParams, reserve
 		NextToken:   params.Prompt[0],        // первый токен = первый токен prompt'а
 		NextPos:     0,                       // начинаем с prefill pos 0
 		PrefillDone: len(params.Prompt) == 0, // edge case: пустой prompt = prefilled
+		MTPReady:    false,                   // R1177: begin только после prefill
 		Temperature: params.Temperature,
 		Seed:        params.Seed,
 		// Round 16 code-review fix (2026-07-30): buffer 8 → 128.
@@ -659,6 +680,14 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 		return active[i].SeqID < active[j].SeqID
 	})
 
+	// R1177: если все активные сессии уже прошли prefill и MTP begin, весь
+	// generation-тик делает спекулятивный путь. Иначе работает обычный
+	// однотокенный путь (в том числе для temperature > 0).
+	if bs.mtp && bs.mtpAllReady(active) {
+		bs.tickMTP(ctx, active)
+		return
+	}
+
 	// Шаг 2: snapshot для чистой планировки. R909: prefill длинного промпта
 	// режется на чанки по бюджета n_batch. Раньше сюда попадал весь остаток
 	// prompt'а, и llama.cpp падал на GGML_ASSERT(n_tokens_all <= n_batch).
@@ -755,6 +784,24 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 		return
 	}
 
+	// R1177: speculative state должен увидеть ту же цельную batch-выборку,
+	// которую только что получил target context. Это делается и для prefill,
+	// и для обычных generation-тиков (пока не все сессии готовы к MTP).
+	if bs.mtp {
+		if bs.modelLock != nil {
+			bs.modelLock.Lock()
+		}
+		procErr := bs.mtpProcessSequences(sequences)
+		if bs.modelLock != nil {
+			bs.modelLock.Unlock()
+		}
+		if procErr != nil {
+			logger.Get().Errorw("BatchedScheduler: MTP process failed", "error", procErr)
+			bs.markAllSessionsFinished(fmt.Errorf("batched MTP process failed: %w", procErr))
+			return
+		}
+	}
+
 	// Шаг 4: per-session update + dispatch.
 	// PREFILL: промежуточный чанк только двигает NextPos; финальный чанк
 	//   сэмплирует первый токен (logits последнего prompt-токена) и переводит
@@ -828,6 +875,22 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 			s.Finished = true
 		}
 		s.mu.Unlock()
+
+		// R1177: prompt уже в target context, и target batch прошёл
+		// MTPSeqProcessBatch выше. Теперь helper может привязать seq_id к
+		// этому prompt; следующий тик (если готовы все сессии) уйдёт в MTP.
+		if !isFinished && bs.mtp {
+			if err := bs.mtpBeginSeq(s.SeqID, s.Prompt); err != nil {
+				logger.Get().Errorw("BatchedScheduler: MTP begin failed", "seq_id", s.SeqID, "error", err)
+				bs.markAllSessionsFinished(fmt.Errorf("batched MTP begin failed: %w", err))
+				return
+			}
+			s.mu.Lock()
+			if !s.Finished {
+				s.MTPReady = true
+			}
+			s.mu.Unlock()
+		}
 
 		if isFinished {
 			close(s.TokenCh)

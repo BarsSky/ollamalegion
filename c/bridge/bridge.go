@@ -325,6 +325,8 @@ type ModelConfig struct {
 	// завершения inference-интеграции.
 	LoadMTP     bool
 	MTPMaxDraft int
+	// R1177: allow helper n_seq=n_parallel for BatchedScheduler MTP.
+	MTPParallel bool
 }
 
 // DefaultModelConfig возвращает конфигурацию по умолчанию
@@ -872,6 +874,10 @@ func applyAdvancedModelConfig(cCfg *C.ModelConfig, cfg ModelConfig) {
 		cCfg.load_mtp = C.int(1)
 	}
 	cCfg.mtp_max_draft = C.int(cfg.MTPMaxDraft)
+	cCfg.mtp_parallel = C.int(0)
+	if cfg.MTPParallel {
+		cCfg.mtp_parallel = C.int(1)
+	}
 }
 
 // LoadModel загружает GGUF модель

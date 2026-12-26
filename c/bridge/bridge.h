@@ -267,6 +267,8 @@ typedef struct {
     // draft-контекст; inference-интеграция добавляется следующим этапом.
     int load_mtp;
     int mtp_max_draft;
+    // R1177: allow MTP helper n_seq=n_parallel for the BatchedScheduler path.
+    int mtp_parallel;
 } ModelConfig;
 
 // ============================================================

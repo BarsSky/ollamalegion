@@ -602,6 +602,9 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 		b.cfg.EnableMoECache, b.cfg.EnableNCPUMoe, b.cfg.EnableMTP, b.cfg.OperatorLoadShadow); err != nil {
 		return fmt.Errorf("operator load: %w", err)
 	}
+	// R1177: allow bridge to create the multi-seq MTP helper only behind the
+	// explicit parallel-MTP gate. The C bridge keeps the same hard guard.
+	cfg.MTPParallel = MTPParallelEnabledR1177()
 
 	// Normalization
 	cfg.RMSNormEps = float32(b.cfg.DefaultRMSNormEps)
@@ -1217,10 +1220,19 @@ func (b *Backend) loadModelWithOptsAttempt(ctx context.Context, name string, pat
 	if opts.EnableBatchedParallel != nil {
 		enableBatched = *opts.EnableBatchedParallel
 	}
+	// R1177: the parallel MTP path only exists in BatchedScheduler. If the
+	// operator enabled the gate and loaded MTP with n_parallel>1, force the
+	// batched path instead of silently falling into the single-seq bridge.
+	mtpParallel := cfg.LoadMTP && parallelSlots >= 2 && MTPParallelEnabledR1177()
+	if mtpParallel {
+		enableBatched = true
+	}
 	if enableBatched && parallelSlots >= 2 {
 		bs, err := NewBatchedScheduler(BatchedSchedulerConfig{
-			Model:     handle,
-			NParallel: int32(parallelSlots),
+			Model:       handle,
+			NParallel:   int32(parallelSlots),
+			MTP:         mtpParallel,
+			MTPMaxDraft: cfg.MTPMaxDraft,
 			// R909: лимит ОДНОГО llama_decode. Длинный prompt режется по нему
 			// в BatchedScheduler; иначе llama.cpp падает на
 			// GGML_ASSERT(n_tokens_all <= n_batch) (Cline: 25 057 > 1024).

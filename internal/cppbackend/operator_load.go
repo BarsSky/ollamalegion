@@ -5,12 +5,25 @@ package cppbackend
 
 import (
 	"fmt"
+	"os"
 
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/internal/memfit"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
+
+// MTPParallelEnabledR1177 — transitional feature gate for the BatchedScheduler
+// MTP path. Default off: the old single-sequence fail-closed behavior stays
+// until the parallel path has live evidence. The same env var must be set for
+// the worker process that loads the model.
+func MTPParallelEnabledR1177() bool {
+	switch os.Getenv("CPPWORKER_ENABLE_MTP_PARALLEL") {
+	case "1", "true", "TRUE", "yes", "on":
+		return true
+	}
+	return false
+}
 
 // cppWorkerMoEOverridesR1115 — тот же шаблон, что LLM_FFN_EXPS_REGEX в
 // common/common.h: n_cpu_moe держит экспертов первых N блоков в CPU.
@@ -75,8 +88,8 @@ func ValidateMTPParallelR1164(op *types.OperatorLoadOptions, perModelParallel, c
 		return nil
 	}
 	n := resolveNParallel(perModelParallel, cfgDefaultParallel)
-	if n > 1 {
-		return fmt.Errorf("operatorLoad: MTP requires n_parallel=1 (requested effective n_parallel=%d); parallel MTP is not supported", n)
+	if n > 1 && !MTPParallelEnabledR1177() {
+		return fmt.Errorf("operatorLoad: MTP requires n_parallel=1 (requested effective n_parallel=%d); set CPPWORKER_ENABLE_MTP_PARALLEL=1 for the BatchedScheduler MTP path", n)
 	}
 	return nil
 }

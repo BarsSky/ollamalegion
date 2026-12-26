@@ -102,6 +102,19 @@ func TestR1155_MTPDraftMemoryReserve(t *testing.T) {
 	}
 }
 
+func TestR1177_MTPParallelGate(t *testing.T) {
+	mtp := true
+	op := &types.OperatorLoadOptions{MTP: &mtp}
+	t.Setenv("CPPWORKER_ENABLE_MTP_PARALLEL", "")
+	if err := ValidateMTPParallelR1164(op, 2, 0); err == nil {
+		t.Fatal("parallel MTP must stay rejected when the gate is off")
+	}
+	t.Setenv("CPPWORKER_ENABLE_MTP_PARALLEL", "1")
+	if err := ValidateMTPParallelR1164(op, 2, 0); err != nil {
+		t.Fatalf("parallel MTP gate must allow n_parallel=2: %v", err)
+	}
+}
+
 func TestR1166_MTPDraftReserveScalesWithSlots(t *testing.T) {
 	mtp := true
 	op := &types.OperatorLoadOptions{MTP: &mtp}

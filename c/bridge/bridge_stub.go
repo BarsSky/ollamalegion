@@ -226,6 +226,7 @@ type ModelConfig struct {
 	// R1142: MTP draft context plumbing (stub keeps shape).
 	LoadMTP     bool
 	MTPMaxDraft int
+	MTPParallel bool
 	// Round 7: override-tensors (parallel slices; ignored in stub).
 	OverrideTensors     []string
 	OverrideTensorBufts []string
@@ -1036,6 +1037,40 @@ type BatchedSequence struct {
 // BatchedDecode возвращает ошибку в stub-режиме (нет llama.cpp).
 func (m *ModelHandle) BatchedDecode(sequences []BatchedSequence) ([][]float32, error) {
 	return nil, fmt.Errorf("BatchedDecode not available in llama_stub build")
+}
+
+// R1169: stub-аналог all-logits варианта (нужен для компиляции cppbackend).
+func (m *ModelHandle) BatchedDecodeAll(sequences []BatchedSequence) ([][]float32, error) {
+	return nil, fmt.Errorf("BatchedDecodeAll not available in llama_stub build")
+}
+
+// R1177: stub-аналоги per-seq MTP API; helper'а в stub нет.
+func (m *ModelHandle) MTPSeqBegin(seqID int, tokens []int32) error {
+	return fmt.Errorf("MTPSeqBegin not available in llama_stub build")
+}
+
+func (m *ModelHandle) MTPSeqProcessBatch(seqIDs []int, tokens []int32, positions []int32) error {
+	return fmt.Errorf("MTPSeqProcessBatch not available in llama_stub build")
+}
+
+func (m *ModelHandle) MTPSeqDraft(seqID int, pos0 int, idLast int32, nMax int, outCap int) ([]int32, error) {
+	return nil, fmt.Errorf("MTPSeqDraft not available in llama_stub build")
+}
+
+func (m *ModelHandle) MTPSeqAccept(seqID int, nAccepted int) error {
+	return fmt.Errorf("MTPSeqAccept not available in llama_stub build")
+}
+
+func (m *ModelHandle) MTPSeqCheckpointSave(seqID int, nTokens int64) error {
+	return fmt.Errorf("MTPSeqCheckpointSave not available in llama_stub build")
+}
+
+func (m *ModelHandle) MTPSeqCheckpointRestoreTarget(seqID int) error {
+	return fmt.Errorf("MTPSeqCheckpointRestoreTarget not available in llama_stub build")
+}
+
+func (m *ModelHandle) MTPSeqCheckpointRestoreDraft(seqID int) error {
+	return fmt.Errorf("MTPSeqCheckpointRestoreDraft not available in llama_stub build")
 }
 
 // ClearSequence — no-op в stub-сборке; батчевый путь там не используется.

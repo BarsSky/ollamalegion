@@ -977,6 +977,42 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 (per-seq speculative state в BatchedScheduler) + проверка на разных классах
 слотов; до этого MTP разрешён только с `n_parallel=1` и без `slotPlan`.
 
+Фазовая архитектура (не реализовано; R1157/R1158 держат fail-closed):
+
+1. **P0 — тестовая матрица.** Загрузка `n_parallel=2` без slotPlan и с
+   slotPlan из двух классов (например 8k+24k), два одновременных MTP-слота,
+   cancel одного слота, EOG одного слота, reasoning-fallback второго,
+   N=1/N=2/N=4, память draft на слот. Каждый тест должен фиксировать
+   отсутствие порчи KV второго слота.
+2. **P1 — per-seq helper state.** `common_speculative` уже принимает `n_seq`;
+   helper'у нужны per-seq draft params, sampler/checkpoint/rollback и
+   `llama_memory_seq_rm` только своего `seq_id`; нельзя делать общий
+   `llama_memory_clear`. Draft-контекст создаётся с `n_seq_max=N`,
+   target-контекст — с `n_seq_max=N` и достаточными
+   `n_outputs_max/n_outputs_max_per_seq/n_rs_seq`.
+3. **P2 — batched draft/verify API.** C-мост должен уметь отдать logits
+   verify-батча для нескольких sequence и принять/откатить draft per-seq;
+   текущий `bridge_batched_decode` выдаёт один logits на sequence и для
+   verify недостаточен. `BatchedScheduler` (streaming) и nonstream-путь
+   должны использовать один и тот же MTP-планировщик, иначе «parallel»
+   останется только для streaming.
+4. **P3 — slotPlan.** Per-seq KV/окно ограничивается классом слота;
+   `NCtxOverride`/`SlotCap` и draft-длина проверяются до verify; при
+   нехватке окна — fallback на обычный decode этого слота, не на весь
+   процесс. `n_parallel` и `slotPlan` не должны silently менять окно.
+5. **P4 — память и наблюдаемость.** Резерв R1155 (256 MiB) — базовый на
+   один MTP-контекст; для N слотов нужен `N × draft` резерв (или
+   фактическое per-seq измерение), плюс acceptance counters per helper/slot.
+   UI показывает `mtp_stats` и причину fallback.
+6. **P5 — снятие fail-closed.** Только после зелёных P0–P4 и live-прогона
+   с двумя разными классами окон; до этого MTP+slotPlan и MTP+n_parallel>1
+   остаются явными ошибками.
+
+Альтернатива «N независимых single-seq helper-контекстов» отвергается как
+основной путь: она дублирует KV/compute и плохо ложится на общий
+`BatchedScheduler`; при N=2 и Qwen4 35B это ухудшает память и не решает
+per-seq class limits.
+
 ### Qwen4 live checklist (понедельник, второй хост)
 
 - Образ с R1143 (bridge+helper) на втором хосте; архитектура GPU должна входить

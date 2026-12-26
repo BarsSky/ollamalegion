@@ -1,3 +1,10 @@
+## [Unreleased — R1173: restore суффикса в MTP checkpoint, 2026-12-26]
+
+- `bridge_mtp_seq_ckpt_restore_tgt/dft` теперь удаляют verify-суффикс после
+  `ck.pos_max` и для обычной attention-памяти (не только FULL/гибридной):
+  без этого после отката оставались отклонённые draft-токены.
+- C++ syntax-check зелёный; API всё ещё не подключён к BatchedScheduler.
+
 ## [Unreleased — R1172: Go-обёртки checkpoint MTP, 2026-12-26]
 
 - Добавлены C-обёртки `bridge_model_mtp_seq_ckpt_save/restore_tgt/restore_dft`

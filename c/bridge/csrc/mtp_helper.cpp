@@ -305,8 +305,11 @@ extern "C" int bridge_mtp_seq_ckpt_restore_tgt(
         if (!ck.load_tgt(handle->ctx_tgt, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
             return -1;
         }
-        llama_memory_seq_rm(llama_get_memory(handle->ctx_tgt), (llama_seq_id) seq_id, ck.pos_max + 1, -1);
     }
+    // Remove the verify suffix in both modes. For FULL contexts the state was
+    // restored first; for ordinary attention this is the seq_rm that the
+    // single-sequence loop performs after sampling.
+    llama_memory_seq_rm(llama_get_memory(handle->ctx_tgt), (llama_seq_id) seq_id, ck.pos_max + 1, -1);
     return 0;
 }
 
@@ -321,8 +324,8 @@ extern "C" int bridge_mtp_seq_ckpt_restore_dft(
         if (!ck.load_dft(handle->ctx_dft, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
             return -1;
         }
-        llama_memory_seq_rm(llama_get_memory(handle->ctx_dft), (llama_seq_id) seq_id, ck.pos_max + 1, -1);
     }
+    llama_memory_seq_rm(llama_get_memory(handle->ctx_dft), (llama_seq_id) seq_id, ck.pos_max + 1, -1);
     return 0;
 }
 

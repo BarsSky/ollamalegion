@@ -914,6 +914,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   показывает helper/acceptance. R1155: `ApplyOperatorMemoryBudgetR1115`
   резервирует 256 MiB VRAM + 256 MiB RAM для draft-контекста при
   `operatorLoad.mtp=true` (по allocation-логам Qwen4; тест R1155).
+  R1163: live Qwen3.8 на worker r1162: stats до запроса нулевые,
+  после `requests=1/drafted=3/accepted=3/generated=2`; ответ `Jupiter`.
   Остаются параллельные слоты.
 - [x] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.

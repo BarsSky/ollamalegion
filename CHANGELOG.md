@@ -1,3 +1,14 @@
+## [Unreleased — R1163: MTP acceptance live, 2026-12-26]
+
+- Собран worker r1162 (commit 1e5bb9d8) с R1154/R1155/R1161.
+- Live Qwen3.8 MTP на r1162: load 396.6 с; capability reason содержит
+  `single sequence, n_parallel=1, no slotPlan; draft reserve 256 MiB in fit`.
+- `/api/models.mtp_stats` до запроса: `active=true, requests=0, drafted=0,
+  accepted=0, generated=0`; после запроса: `requests=1, drafted=3,
+  accepted=3, generated=2`; ответ `Jupiter`.
+- Ранняя проверка operatorLoad подтверждена: Qwen4 с `nCpuMoe=42` получила
+  синхронный 400 вместо фоновой ошибки/долгого progress 404.
+
 ## [Unreleased — R1161: ранняя operatorLoad-проверка в reload, 2026-12-26]
 
 - Общий preflight `preflightOperatorLoadR1161` теперь используется и для

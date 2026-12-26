@@ -1,3 +1,25 @@
+## [Unreleased — R1177: BatchedScheduler MTP behind gate, 2026-12-26]
+
+- Добавлен `CPPWORKER_ENABLE_MTP_PARALLEL` (default off): при явном
+  `operatorLoad.mtp` + `n_parallel>1` bridge создаёт helper с
+  `n_seq=n_parallel`, а `LoadModelWithOpts` принудительно включает
+  `BatchedScheduler`.
+- `BatchedScheduler` получил MTP-путь: prefill process, `MTPSeqBegin` после
+  prefill, generation-тик через `MTPSeqDraft` → `BatchedDecodeAll` →
+  `MTPSeqProcessBatch` → `PlanMTPVerifyR1174` → checkpoint restore/replay
+  (`PlanMTPReplayR1175`) → `MTPSeqAccept`.
+- MTP-тик ограничен greedy (`temperature <= 0`) и запускается только когда
+  все активные сессии прошли prefill и MTP begin; иначе остаётся обычный
+  batched путь. Nonstream-путь и slotPlan ещё не подключены.
+- C/Go syntax и `go test -tags llama_stub ./internal/cppbackend` зелёные.
+- Gate default off; продуктовая семантика MTP+parallel пока не включена.
+
+## [Unreleased — R1176: P3 handoff для parallel MTP, 2026-12-26]
+
+- В план добавлен точный список оставшейся интеграции: load/helper n_seq,
+  begin/process, draft→verify→sample→accept, sampler/checkpoint, mixed
+  prefill/generation, nonstream, slotPlan и тестовая матрица P0.
+
 ## [Unreleased — R1175: pure replay-логика MTP, 2026-12-26]
 
 - `PlanMTPReplayR1175` формирует список токенов для re-decode после

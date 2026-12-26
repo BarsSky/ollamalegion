@@ -1,3 +1,21 @@
+## [Unreleased — R1153: Qwen4 baseline/tool/cancel/MoE, 2026-12-26]
+
+- Qwen4 MTP-off local baseline: load 280.8 с, helper не создан, infer 5.23 с,
+  stream 16.96 с; MTP-on local ранее 6.47/9.42 с (на 2 токенах nonstream
+  MTP медленнее, streaming быстрее — без порога, baseline зафиксирован).
+- Qwen4 profile/apply на 16k с MTP прошёл; профиль без `numGpuLayers` дал
+  CPU-only (0 GPU layers) — это поведение явного 0, не потеря GPU при
+  корректном профиле. Tool-call: `get_weather({"city":"Paris"})`,
+  `finish=tool_calls`; повторный запрос — `Jupiter`.
+- Qwen4 cancel: curl max-time 2 → worker `ActiveGenerations: cancelled by ID`,
+  stream broken; последующий запрос снова дал `Jupiter` (RPC MoE-прогон).
+- Qwen4 MoE cache/nCpuMoe: local (36 ГБ, 2048 MiB, nCpuMoe=10) —
+  `insufficient_local_memory` за 5.1 с; RPC — загрузился (CPU28+CUDA8+RPC6),
+  operator applied cache/nCpuMoe, но llama сообщил, что cache отключён:
+  нет слоя, все эксперты которого в CPU. Нужен подбор/доработка nCpuMoe.
+- Решения оператора R1153 зафиксированы в плане: MTP для любого nextn>0,
+  нужны параллельные слоты, draft-fit резерв, UI helper/acceptance.
+
 ## [Unreleased — R1152: Qwen4 local/RPC live, 2026-12-26]
 
 - Qwen4-35B-A3B-UD-Q4_K_M (2 части, 32.77 ГБ, 41 слой, 256×8 экспертов,

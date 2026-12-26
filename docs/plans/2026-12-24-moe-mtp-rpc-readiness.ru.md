@@ -845,7 +845,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   (`192.168.13.34:50052`), load 386.5 с, nonstream `Jupiter` 12.04 с,
   stream 200/10 чанков 10.93 с. В обоих режимах
   `operator_load_applied.mtp=true`, capability `mtp=true`, helper
-  инициализирован. Tool-call/cancel/acceptance метрики Qwen4 ещё не снимались.
+  инициализирован. R1153: локальный MTP-off baseline — helper не создан,
+  infer 5.23 с, stream 16.96 с; RPC MoE-прогон загрузился и выполнил
+  cancel+повтор; Qwen4 tool-call/repeat на 16k — `get_weather(Paris)`,
+  `finish=tool_calls`; Qwen4 MoE cache/nCpuMoe локально не поместился, на RPC
+  загрузился, но llama отключил cache (`no layer has all experts in CPU`);
+  acceptance-метрики и параллельные слоты ещё не реализованы.
 - [x] A8. Документация: справочник оператора + native handoff; default off.
   Справочник оператора — этот план, `docs/architecture/feature-switches.md`,
   WebUI-подсказки operatorLoad/MTP, `README-transfer.ru.md` пакета.
@@ -899,8 +904,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   обычный путь; MTP-load с `n_parallel>1` отклоняется. Live R1147: запрос с
   `reasoning_budget=0` при включённых размышлениях прошёл обычным путём —
   content `Jupiter`, forced reasoning message, usage; helper при этом был
-  инициализирован. Учёт памяти draft-контекста, cancellation live и
-  acceptance-метрики остаются открыты.
+  инициализирован. R1153: Qwen4 tool-call на 16k — `get_weather(Paris)`;
+  cancel через curl max-time завершился `ActiveGenerations: cancelled by ID`,
+  после чего повторный запрос дал `Jupiter`. Оператор решил: нужна
+  поддержка параллельных слотов MTP (сейчас `n_parallel>1` отклоняется),
+  draft-память измерить и добавить резерв в fit, в UI добавить
+  helper-status и acceptance. Acceptance-метрики остаются открыты.
 - [x] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
   R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены
@@ -913,6 +922,26 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   (`operator_load_applied.mtp`, `mtpFeature`) видны через API. Отображение
   helper-status/live acceptance в WebUI ещё не проверялось; образы
   webui/balancer r1143 собраны, но UI live не гонялся.
+
+### Решения оператора R1153
+
+- MTP разрешён любой модели с фактическим `nextn>0`; Qwen3.8-9B остаётся
+  MTP-кандидатом, отдельного запрета нет.
+- Для MTP нужна поддержка параллельных слотов: текущий MVP с
+  `n_parallel>1` не закрывает требование; это отдельная доработка
+  BatchedScheduler/helper.
+- Память draft-контекста измерить и добавить резерв в fit; предупреждения
+  недостаточно.
+- Qwen4 MoE cache + nCpuMoe: тестировать; локальный прогон с
+  `moeCacheMib=2048,nCpuMoe=10` отклонён по памяти, RPC-прогон загрузился,
+  но llama отключил cache (`no layer has all experts in CPU`). Нужен
+  подбор/доработка nCpuMoe для Qwen4-архитектуры.
+- Контекст: 16k для tool-call, 4k для обычных проверок; 131k/1M сейчас не
+  являются блокером.
+- Второго хоста с 2/3 A10 для закрытия Qwen4 достаточно local+RPC.
+- RPC: build/proto gate остаётся; per-feature negotiation не вводится.
+- UI: добавить helper-status и acceptance.
+- Модели для регрессии пока не возвращать; Qwen4 должен закрыться первым.
 
 ### Qwen4 live checklist (понедельник, второй хост)
 

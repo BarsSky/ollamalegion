@@ -1,3 +1,9 @@
+## [Unreleased — docs: handoff для нативного C++ cppworker, 2026-12-26]
+
+- В R1115 добавлено приложение A: trust boundary, таблица полей MoE/MTP/RPC,
+  инварианты, пути загрузки, MTP-контракт и порядок native-порта. Это вход для
+  отдельной сессии R1118/R1119; Go worker остаётся reference/fallback.
+
 ## [Unreleased — R1140: adaptive reload не смешивает operatorLoad и overrideTensors, 2026-12-26]
 
 - `enrichReloadPayload` больше не добавляет автоматические legacy

@@ -609,6 +609,18 @@
             ? '<div class="gguf-mp-diff-summary">' +
                 Utils.escapeHtml(_('gguf.mp_diff_summary', { count: String(diffCount) })) + '</div>'
             : '';
+        // R1135: MTP-поле показываем только если модель реально имеет MTP-слой.
+        // Источник — capability из метаданных/инстанса, а не имя семейства.
+        var mtpSupport = null;
+        if (model) {
+            if (model.capabilities && typeof model.capabilities.mtpModel === 'boolean') {
+                mtpSupport = model.capabilities.mtpModel;
+            } else if (model.load_capabilities && typeof model.load_capabilities.mtpModel === 'boolean') {
+                mtpSupport = model.load_capabilities.mtpModel;
+            } else if (typeof model.nextn_predict_layers === 'number') {
+                mtpSupport = model.nextn_predict_layers > 0;
+            }
+        }
 
         return '<div class="gguf-mp-editor" data-model="' + Utils.escapeHtml(safeName) + '" data-source="' + (isLoaded ? 'loaded' : 'disk') + '">' +
             '<div class="gguf-mp-block" data-mp-block="active">' +
@@ -622,7 +634,7 @@
                 diffSummary +
             '</div>' +
             advancedViewHtml +
-            (M && typeof M.operatorLoadBlockHtml === 'function' ? M.operatorLoadBlockHtml() : '') +
+            (M && typeof M.operatorLoadBlockHtml === 'function' ? M.operatorLoadBlockHtml({ mtpModel: mtpSupport }) : '') +
             mpSlotPlanBlockHtml((values && values.contextLength) ||
                 (defaultsEffective && defaultsEffective.contextLength) || 16384,
                 (M && typeof M.kvPlanFacts === 'function' && opts.model) ? M.kvPlanFacts(opts.model) : null,

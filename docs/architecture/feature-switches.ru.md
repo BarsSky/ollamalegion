@@ -31,7 +31,7 @@ R1124: поведение конкретной модели (reasoning-default, 
 | `CPPWORKER_ENABLE_BATCHED_PARALLEL` | **выкл** | параллельные слоты сериализуются legacy-путём (`parallel=1` для клиента) |
 | `CPPWORKER_ENABLE_MOE_CACHE` | **выкл** (R1115/R1134) | operator-only `moeCacheMib`/`moeCacheCpuShare` из профиля отклоняются при загрузке; `moE`/MTP не включаются. R1134: ключ `enableMoECache` доступен через Config/API/WebUI, env — fallback |
 | `CPPWORKER_ENABLE_N_CPU_MOE` | **выкл** (R1115/R1134) | operator-only `nCpuMoe` отклоняется; эксперты MoE не переносятся в CPU. R1134: ключ `enableNCPUMoe` доступен через Config/API/WebUI |
-| `CPPWORKER_ENABLE_MTP` | **выкл** (R1115/R1134) | operator-only `mtp=true` отклоняется; MTP-helper ещё не включён. R1134: ключ `enableMTP` доступен через Config/API/WebUI, но поведение не меняет |
+| `CPPWORKER_ENABLE_MTP` | **выкл** (R1115/R1134/R1135) | operator-only `mtp=true` отклоняется; MTP-helper ещё не включён. R1134: ключ `enableMTP` доступен через Config/API/WebUI, но поведение не меняет. R1135: MTP-поле и `mtp=true` допустимы только для модели с фактическим MTP-слоем (Qwen4); для Nemotron/dense поле скрыто и не передаётся |
 | `CPPWORKER_OPERATOR_LOAD_SHADOW` | **выкл** (R1115/R1134) | operator-only MoE/MTP проверяется в shadow-режиме, но не применяется; в capability видно `mode=shadow`. R1134: ключ `operatorLoadShadow` доступен через Config/API/WebUI |
 | `LB_ALLOW_REQUEST_TIMEOUTS` | **выкл** | per-model таймауты запросов не применяются (инференс без ограничения времени) |
 | `LB_ALLOW_PROFILE_TIMEOUTS` | **выкл** | таймауты из профиля модели игнорируются |

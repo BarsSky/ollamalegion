@@ -734,4 +734,35 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   тестовой проверки формы `models`; скрипт исправлен.
   Q4_K_S не скачивался. Qwen4 локально нет, MTP helper отсутствует — отложено.
   Отчёт: `dist/cascade3-q4/README.md`.
+
+### Решения оператора 2026-12-26 и контракт R1135
+
+1. **MTP — capability-gated.** Поле `mtp` и соответствующая логика загрузки
+   применяются только к модели, у которой по фактическим метаданным есть
+   MTP-слой (`nextn_predict_layers > 0`). Для Nemotron Cascade 3 и dense-моделей
+   MTP не передаётся в загрузку и не показывается в WebUI.
+   `ValidateOperatorLoadModelR1115` теперь отклоняет `mtp=true` для модели без
+   MTP-слоя; UI скрывает поле, если capability `mtpModel` равна false или
+   неизвестна. Помощник MTP (target/draft контексты, verification/rollback)
+   остаётся открытой частью этапа 4; live-проверка — после Qwen4 и памяти.
+2. **MoE — без автовключения.** Гейты и параметры остаются явными
+   operator-настройками. В WebUI добавлена раскрывающаяся инструкция:
+   включение гейтов, `moeCacheMib`/`moeCacheCpuShare`/`nCpuMoe`, обязательный
+   `load_mode=none` при CPU-экспертах, проверка requested/planned/applied,
+   локальный vs RPC-режим, ограничение MTP по MTP-слою. Автовыбор параметров
+   (advisor) — следующий шаг, но без автоматического применения.
+3. **Нативный C++ cppworker — отдельная сессия после MoE и MTP.** Документация
+   должна фиксировать контракт, чтобы порт не менял семантику:
+   - `OperatorLoadOptions`: `moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`, `mtp`;
+   - `LoadCapabilities`: `moe`, `moeCache`, `nCpuMoe`, `mtpModel`, `mtpFeature`,
+     `mtp`, `mode`, `reason`;
+   - гейты `enableMoECache`, `enableNCPUMoe`, `enableMTP`,
+     `operatorLoadShadow` (defaults off, API/WebUI → runtime overrides);
+   - bridge-поля: `moe_cache_size`, `moe_cache_cpu_share`, tensor override для
+     `nCpuMoe`, `load_mode`;
+   - RPC-раскладка и feature-capability отдельно от версии RPC-протокола;
+   - operator-only trust boundary: inference-клиент эти поля не задаёт;
+   - requested/planned/applied и честный отказ при отсутствии capability.
+   Ориентиры для отдельной сессии: R1118 (C++ cppworker), R1119 (общий
+   Windows-runtime), R1116 (нативная установка/офлайн-обновления).
 - Отчёт: `dist/cascade3-moe-matrix/README.md`.

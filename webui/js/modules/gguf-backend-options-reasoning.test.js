@@ -231,6 +231,7 @@ const M = sandbox.window.GgufModule;
         assert.ok(/id="ggufOptEnableNCPUMoe"/.test(html), 'нет enableNCPUMoe: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptEnableMTP"/.test(html), 'нет enableMTP: ' + html.slice(0, 300));
         assert.ok(/id="ggufOptOperatorLoadShadow"/.test(html), 'нет operatorLoadShadow: ' + html.slice(0, 300));
+        assert.ok(/data-role="moe-help"/.test(html), 'нет раскрывающейся справки MoE: ' + html.slice(0, 300));
     });
 
     // Оператор включает размышления и сохраняет.

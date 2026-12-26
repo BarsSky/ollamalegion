@@ -1228,6 +1228,12 @@
             '<div class="form-row" style="display:grid;grid-template-columns:1fr;gap:6px;">' +
                 '<small style="color:var(--text-muted);">' + Utils.escapeHtml(_('gguf.moe_gates_desc', 'Applies to the next load/reload. MoE cache and nCpuMoe still require explicit operatorLoad fields in the model profile. MTP helper is not implemented; load with mtp=true is rejected.')) + '</small>' +
             '</div>' +
+            '<details class="form-group" data-role="moe-help" style="margin-top:6px;">' +
+                '<summary>' + Utils.escapeHtml(_('gguf.moe_help_title', 'MoE: how to configure and load')) + '</summary>' +
+                '<div style="white-space:pre-line;color:var(--text-secondary);font-size:var(--font-size-xs);">' +
+                    Utils.escapeHtml(_('gguf.moe_help_body', 'See the model launch parameters for the MoE fields and the detailed workflow.')) +
+                '</div>' +
+            '</details>' +
             // ====== Diagnostics ======
             '<div class="form-group" style="color:var(--text-muted);font-size:var(--font-size-xs);margin-top:8px;">' +
                 (nodeName ? ('<div><b>node:</b> ' + Utils.escapeHtml(nodeName) + '</div>') : '') +

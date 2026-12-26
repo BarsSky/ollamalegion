@@ -1,3 +1,21 @@
+## [Unreleased — R1135: MTP только для моделей с MTP-слоем, WebUI-справка по MoE, 2026-12-26]
+
+- MTP теперь capability-gated по фактическому MTP-слою:
+  - `ValidateOperatorLoadModelR1115` отклоняет `mtp=true` для модели без
+    `nextn_predict_layers`/MTP-слоя;
+  - WebUI показывает MTP-поле только если capability `mtpModel=true`; для
+    Nemotron/dense и неизвестной capability поле скрыто и не уходит в
+    `operatorLoad`.
+- В WebUI добавлена раскрывающаяся инструкция «MoE: как настроить и загрузить»:
+  гейты (без автовключения), `moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`,
+  необходимость `load_mode=none` при CPU-экспертах, проверка
+  requested/planned/applied, локальный vs RPC-режим и ограничение MTP по
+  MTP-слою.
+- Документация: решения оператора и контракт для нативного C++ cppworker
+  зафиксированы в R1115; обновлены feature-switches RU/EN.
+- MTP-helper (target/draft контексты, verification/rollback) ещё не реализован;
+  live-проверка отложена до Qwen4/памяти.
+
 ## [Unreleased — R1134: MoE/MTP feature gates в API/WebUI, capability MoE/MTP, 2026-12-25]
 
 - `enableMoECache`, `enableNCPUMoe`, `enableMTP`, `operatorLoadShadow` теперь

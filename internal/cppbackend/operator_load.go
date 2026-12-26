@@ -44,6 +44,14 @@ func ValidateOperatorLoadModelR1115(op *types.OperatorLoadOptions, meta *GGUFMod
 	if op == nil || op.IsZero() {
 		return nil
 	}
+	// MTP включается только для модели с фактическим MTP-слоем (nextn > 0).
+	// Для остальных моделей поле не должно доходить до загрузчика: иначе
+	// оператор получает ложную «MTP-кнопку» на модели, которая его не умеет.
+	if op.MTP != nil && *op.MTP {
+		if meta == nil || meta.NextNPredictLayers <= 0 {
+			return fmt.Errorf("operatorLoad: model has no MTP layer (nextn_predict_layers=0)")
+		}
+	}
 	needMoE := (op.MoECacheMib != nil && *op.MoECacheMib > 0) ||
 		(op.NCPUMoe != nil && *op.NCPUMoe > 0)
 	if !needMoE {

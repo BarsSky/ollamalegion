@@ -40,3 +40,14 @@ func TestR1115_ExpertMetadataAndMoEGate(t *testing.T) {
 		t.Fatal("nCpuMoe larger than layers must be rejected")
 	}
 }
+
+func TestR1115_MTPOnlyForModelsWithMTPLayer(t *testing.T) {
+	on := true
+	op := &types.OperatorLoadOptions{MTP: &on}
+	if err := ValidateOperatorLoadModelR1115(op, &GGUFModelMeta{NLayers: 52, NextNPredictLayers: 0}); err == nil {
+		t.Fatal("model without an MTP layer must reject mtp=true")
+	}
+	if err := ValidateOperatorLoadModelR1115(op, &GGUFModelMeta{NLayers: 52, NextNPredictLayers: 1}); err != nil {
+		t.Fatalf("model with an MTP layer should pass model-level validation: %v", err)
+	}
+}

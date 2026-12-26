@@ -38,12 +38,21 @@ let passed = 0;
 function check(name, fn) { try { fn(); passed++; console.log('  ✓ ' + name); } catch (e) { console.error('  ✗ ' + name + ' — ' + (e && e.message)); process.exitCode = 1; } }
 
 check('R1115: блок содержит operator-only поля и предупреждение', () => {
-    const html = M.operatorLoadBlockHtml();
+    const html = M.operatorLoadBlockHtml({ mtpModel: true });
     assert.ok(html.indexOf('data-mp-operator="moeCacheMib"') !== -1);
     assert.ok(html.indexOf('data-mp-operator="moeCacheCpuShare"') !== -1);
     assert.ok(html.indexOf('data-mp-operator="nCpuMoe"') !== -1);
     assert.ok(html.indexOf('data-mp-operator="mtp"') !== -1);
     assert.ok(html.indexOf('CPPWORKER_ENABLE_MOE_CACHE') !== -1);
+    assert.ok(html.indexOf('data-role="moe-help"') !== -1 || html.indexOf('gguf.moe_help_title') !== -1);
+});
+
+check('R1135: MTP-поле скрыто для модели без MTP-слоя', () => {
+    const html = M.operatorLoadBlockHtml({ mtpModel: false });
+    assert.strictEqual(html.indexOf('data-mp-operator="mtp"'), -1);
+    assert.ok(html.indexOf('data-mp-mtp-note="unsupported"') !== -1);
+    const unknown = M.operatorLoadBlockHtml({});
+    assert.strictEqual(unknown.indexOf('data-mp-operator="mtp"'), -1);
 });
 
 check('R1115: fill/read сохраняют значения и различают false', () => {

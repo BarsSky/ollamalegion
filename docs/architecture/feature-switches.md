@@ -31,7 +31,7 @@ If you think "the feature does not work", check this list first.
 | `CPPWORKER_ENABLE_BATCHED_PARALLEL` | **off** | parallel slots are serialized via the legacy path (`parallel=1` for the client) |
 | `CPPWORKER_ENABLE_MOE_CACHE` | **off** (R1115/R1134) | operator-only `moeCacheMib`/`moeCacheCpuShare` from the profile are rejected at load; `moE`/MTP are not enabled. R1134: `enableMoECache` is available via Config/API/WebUI; env is fallback |
 | `CPPWORKER_ENABLE_N_CPU_MOE` | **off** (R1115/R1134) | operator-only `nCpuMoe` is rejected; MoE experts are not moved to CPU. R1134: `enableNCPUMoe` is available via Config/API/WebUI |
-| `CPPWORKER_ENABLE_MTP` | **off** (R1115/R1134) | operator-only `mtp=true` is rejected; the MTP helper is not enabled yet. R1134: `enableMTP` is available via Config/API/WebUI, but does not change behavior |
+| `CPPWORKER_ENABLE_MTP` | **off** (R1115/R1134/R1135) | operator-only `mtp=true` is rejected; the MTP helper is not enabled yet. R1134: `enableMTP` is available via Config/API/WebUI, but does not change behavior. R1135: the MTP field and `mtp=true` are accepted only for a model with an actual MTP layer (Qwen4); for Nemotron/dense models the field is hidden and not sent |
 | `CPPWORKER_OPERATOR_LOAD_SHADOW` | **off** (R1115/R1134) | operator-only MoE/MTP is validated in shadow mode but not applied; capability reports `mode=shadow`. R1134: `operatorLoadShadow` is available via Config/API/WebUI |
 | `LB_ALLOW_REQUEST_TIMEOUTS` | **off** | per-model request timeouts are not applied (inference with no time limit) |
 | `LB_ALLOW_PROFILE_TIMEOUTS` | **off** | timeouts from the model profile are ignored |

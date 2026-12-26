@@ -1,3 +1,12 @@
+## [Unreleased — R1147: reasoning-budget fallback live, 2026-12-26]
+
+- Qwen3.8 с MTP-helper загружен, затем запрос с `reasoning_budget=0` и
+  включёнными размышлениями прошёл обычным путём (MTP-ветка не используется
+  при `reasoning_budget>=0`): content=`Jupiter`, forced reasoning message
+  возвращена, usage отдан. Helper при этом был инициализирован.
+- Это проверяет fallback, обещанный для reasoning-budget запросов: MTP не
+  ломает обычную генерацию с бюджетом размышлений.
+
 ## [Unreleased — R1146: MTP draft-memory warning, 2026-12-26]
 
 - Capability `mtp` reason и WebUI-подсказка теперь явно говорят, что fit

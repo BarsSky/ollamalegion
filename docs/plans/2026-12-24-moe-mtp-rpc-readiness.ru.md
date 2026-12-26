@@ -870,8 +870,11 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   finish=`tool_calls`. MTP on/off на одном профиле: nonstream 8.65 с /
   11.71 с (18/19 токенов), streaming 4.96 с / 12.25 с (14/16 чанков);
   MTP-off не создаёт helper. Reasoning budget и `seq_id>0` — fallback на
-  обычный путь; MTP-load с `n_parallel>1` отклоняется; учёт памяти
-  draft-контекста, cancellation live и acceptance-метрики остаются открыты.
+  обычный путь; MTP-load с `n_parallel>1` отклоняется. Live R1147: запрос с
+  `reasoning_budget=0` при включённых размышлениях прошёл обычным путём —
+  content `Jupiter`, forced reasoning message, usage; helper при этом был
+  инициализирован. Учёт памяти draft-контекста, cancellation live и
+  acceptance-метрики остаются открыты.
 - [ ] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
   R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены

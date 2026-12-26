@@ -1,3 +1,12 @@
+## [Unreleased — R1175: pure replay-логика MTP, 2026-12-26]
+
+- `PlanMTPReplayR1175` формирует список токенов для re-decode после
+  checkpoint restore: current token + принятый draft-префикс; `PosDelta`
+  учитывает current token. NextToken (bonus/mismatch) намеренно не входит
+  и декодируется на следующем тике.
+- Тест покрывает 0/partial/all/out-of-range accepted. Это P3-логика для
+  будущего rollback в BatchedScheduler; сам scheduler пока не подключён.
+
 ## [Unreleased — R1174: чистая acceptance-логика MTP, 2026-12-26]
 
 - `PlanMTPVerifyR1174` кодирует правило verify: сравнить target samples с

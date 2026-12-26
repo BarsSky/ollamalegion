@@ -911,7 +911,10 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   draft-память измерить и добавить резерв в fit, в UI добавить
   helper-status и acceptance. R1154: helper ведёт атомарные
   requests/drafted/accepted/generated; `/api/models` отдаёт `mtp_stats`, UI
-  показывает helper/acceptance; остаются параллельные слоты и draft-fit.
+  показывает helper/acceptance. R1155: `ApplyOperatorMemoryBudgetR1115`
+  резервирует 256 MiB VRAM + 256 MiB RAM для draft-контекста при
+  `operatorLoad.mtp=true` (по allocation-логам Qwen4; тест R1155).
+  Остаются параллельные слоты.
 - [x] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
   R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены

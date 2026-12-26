@@ -64,6 +64,26 @@ func TestR1115_OperatorMemoryBudget(t *testing.T) {
 	}
 }
 
+func TestR1155_MTPDraftMemoryReserve(t *testing.T) {
+	b := memfit.Budget{
+		VRAMFree: memfit.MiBOf(4096), VRAMReserve: memfit.MiBOf(2048),
+		RAMReserve: memfit.MiBOf(4096),
+	}
+	mtp := true
+	ApplyOperatorMemoryBudgetR1115(&types.OperatorLoadOptions{MTP: &mtp}, &b)
+	if want := memfit.MiBOf(2048 + mtpDraftVRAMReserveMib); b.VRAMReserve != want {
+		t.Fatalf("VRAMReserve = %s, want %s", b.VRAMReserve, want)
+	}
+	if want := memfit.MiBOf(4096 + mtpDraftRAMReserveMib); b.RAMReserve != want {
+		t.Fatalf("RAMReserve = %s, want %s", b.RAMReserve, want)
+	}
+	off := false
+	ApplyOperatorMemoryBudgetR1115(&types.OperatorLoadOptions{MTP: &off}, &b)
+	if b.RAMReserve != memfit.MiBOf(4096+mtpDraftRAMReserveMib) {
+		t.Fatalf("MTP=false must not add draft reserve: %s", b.RAMReserve)
+	}
+}
+
 func TestR1115_OperatorLoadShadowDoesNotApply(t *testing.T) {
 	mib := 256
 	n := 2

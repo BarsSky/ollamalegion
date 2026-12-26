@@ -1,3 +1,12 @@
+## [Unreleased — R1155: MTP draft-memory reserve в fit, 2026-12-26]
+
+- `ApplyOperatorMemoryBudgetR1115` при `operatorLoad.mtp=true` резервирует
+  draft-контекст: +256 MiB VRAM и +256 MiB RAM. Резерв основан на
+  allocation-логах Qwen4 MTP-on (draft KV/rotation/RS + h_nextn) и
+  добавляется к общим резервам, а не заменяет их.
+- Добавлен тест `TestR1155_MTPDraftMemoryReserve`; MTP=false резерв не
+  добавляет.
+
 ## [Unreleased — R1154: MTP acceptance/helper stats, 2026-12-26]
 
 - MTP helper ведёт атомарные cumulative counters:

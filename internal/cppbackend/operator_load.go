@@ -27,14 +27,31 @@ func cppWorkerMoEOverridesR1115(n int) ([]string, []string) {
 	return patterns, bufts
 }
 
+// R1155: замеренные по allocation-логам Qwen4 MTP-on контекстов draft/MTP
+// накладные расходы: draft KV/rotation/RS + h_nextn укладываются в ~200 MiB
+// на устройство; берём консервативный резерв 256 MiB VRAM + 256 MiB RAM,
+// чтобы MTP-load не выбирал раскладку впритык. Это дополнение к общим
+// резервам CUDA/системы, а не их замена.
+const (
+	mtpDraftVRAMReserveMib = 256
+	mtpDraftRAMReserveMib  = 256
+)
+
 // ApplyOperatorMemoryBudgetR1115 — MoE-кэш живёт в VRAM; вычитаем его из
 // свободного бюджета до memfit-плана. nCpuMoe учитывается существующей
 // политикой весов/mmап: при mmap эксперты file-backed, без mmap они резидентны.
+// R1155: MTP дополнительно резервирует draft-контекст (KV/rotation/RS).
 func ApplyOperatorMemoryBudgetR1115(op *types.OperatorLoadOptions, budget *memfit.Budget) {
-	if op == nil || budget == nil || op.MoECacheMib == nil || *op.MoECacheMib <= 0 {
+	if op == nil || budget == nil {
 		return
 	}
-	budget.VRAMReserve += memfit.MiBOf(int64(*op.MoECacheMib))
+	if op.MoECacheMib != nil && *op.MoECacheMib > 0 {
+		budget.VRAMReserve += memfit.MiBOf(int64(*op.MoECacheMib))
+	}
+	if op.MTP != nil && *op.MTP {
+		budget.VRAMReserve += memfit.MiBOf(mtpDraftVRAMReserveMib)
+		budget.RAMReserve += memfit.MiBOf(mtpDraftRAMReserveMib)
+	}
 }
 
 // ValidateOperatorLoadModelR1115 — проверка operator-настроек по реальным

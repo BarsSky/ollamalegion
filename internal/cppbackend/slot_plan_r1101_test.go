@@ -4,6 +4,7 @@ package cppbackend
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +43,26 @@ func TestR1101_NormalizeSlotPlanLoadOpts(t *testing.T) {
 	}
 	if opts.EnableBatchedParallel == nil || !*opts.EnableBatchedParallel {
 		t.Fatal("multi-slot plan must enable batched parallel")
+	}
+}
+
+func TestR1157_MTPWithSlotPlanRejected(t *testing.T) {
+	mtp := true
+	opts := LoadModelOpts{
+		SlotPlan:     r1101Plan(),
+		OperatorLoad: &types.OperatorLoadOptions{MTP: &mtp},
+	}
+	err := NormalizeSlotPlanLoadOptsR1101(&opts)
+	if err == nil || !strings.Contains(err.Error(), "MTP is not supported with slotPlan") {
+		t.Fatalf("MTP+slotPlan error = %v, want explicit fail-closed", err)
+	}
+	mtpOff := false
+	opts = LoadModelOpts{
+		SlotPlan:     r1101Plan(),
+		OperatorLoad: &types.OperatorLoadOptions{MTP: &mtpOff},
+	}
+	if err := NormalizeSlotPlanLoadOptsR1101(&opts); err != nil {
+		t.Fatalf("MTP=false with slotPlan must remain allowed: %v", err)
 	}
 }
 

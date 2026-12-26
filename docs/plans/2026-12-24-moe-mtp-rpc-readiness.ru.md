@@ -952,6 +952,29 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 - UI: добавить helper-status и acceptance.
 - Модели для регрессии пока не возвращать; Qwen4 должен закрыться первым.
 
+### MTP и многомерные параллельные слоты (R1157)
+
+Сейчас MTP с `slotPlan`/многомерными параллельными слотами **не поддерживается**:
+
+- MTP MVP работает только для одного sequence; `n_parallel>1` отклоняется
+  на загрузке (`bridge_load_model`).
+- Многомерный `slotPlan` (несколько классов с разными окнами) требует
+  `enableBatchedParallel=true` и `n_parallel>=2`; MTP-путь в `BatchedScheduler`
+  не интегрирован.
+- `bridge_mtp_generate` очищает память целиком (`llama_memory_clear`), использует
+  только `seq_id=0`, один `common_prompt_checkpoint` и один MTP-helper; при
+  нескольких активных слотах это повредило бы чужие KV/verify-состояния.
+- `n_outputs_max_per_seq`, draft-контекст и память считаются для одного
+  sequence; для N слотов нужны отдельные per-seq draft/verify-состояния,
+  per-seq checkpoints/rollback, корректные лимиты классов `slotPlan`,
+  изоляция cancel и резерв draft-памяти на каждый слот.
+
+Поэтому R1157 вводит fail-closed: загрузка с `operatorLoad.mtp=true` и
+заданным `slotPlan` отклоняется явной ошибкой, а не управляет слотами
+нестабильно. Реальное включение требует отдельной фазы: параллельный MTP
+(per-seq speculative state в BatchedScheduler) + проверка на разных классах
+слотов; до этого MTP разрешён только с `n_parallel=1` и без `slotPlan`.
+
 ### Qwen4 live checklist (понедельник, второй хост)
 
 - Образ с R1143 (bridge+helper) на втором хосте; архитектура GPU должна входить

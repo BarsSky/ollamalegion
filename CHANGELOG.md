@@ -1,3 +1,17 @@
+## [Unreleased — R1157: MTP + slotPlan fail-closed, 2026-12-26]
+
+- MTP с многомерным `slotPlan` сейчас не поддерживается: single-sequence
+  helper, `n_parallel>1` отклоняется, а multi-slot `slotPlan` форсирует
+  BatchedScheduler, с которым MTP не интегрирован. `bridge_mtp_generate`
+  использует `llama_memory_clear`, `seq_id=0` и один checkpoint, поэтому
+  несколько активных слотов были бы небезопасны.
+- `NormalizeSlotPlanLoadOptsR1101` теперь явно отклоняет
+  `operatorLoad.mtp=true` при заданном `slotPlan`; MTP=false разрешён.
+  Тест `TestR1157_MTPWithSlotPlanRejected` зелёный.
+- В план добавлен раздел с требованиями для стабильного MTP на разных
+  классах слотов: per-seq speculative state, per-seq rollback/cancel,
+  per-sequence output/draft reserve и проверка классов окон.
+
 ## [Unreleased — R1156: advisor warning для MoE cache, 2026-12-26]
 
 - Advisor теперь предупреждает: MoE cache работает только для GPU-слоёв,

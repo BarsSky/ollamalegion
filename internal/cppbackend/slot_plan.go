@@ -43,6 +43,13 @@ func NormalizeSlotPlanLoadOptsR1101(opts *LoadModelOpts) error {
 	if opts.SlotPlan.Version != types.SlotPlanVersion {
 		return fmt.Errorf("slot plan: unsupported version %d", opts.SlotPlan.Version)
 	}
+	// R1157: MTP MVP is single-sequence; multi-dimensional slotPlan assumes
+	// BatchedScheduler (n_parallel>=2 for multi-slot plans), while the MTP helper
+	// has no per-slot speculative state yet. Fail closed instead of silently
+	// loading a plan whose slots cannot use MTP safely.
+	if opts.OperatorLoad != nil && opts.OperatorLoad.MTP != nil && *opts.OperatorLoad.MTP {
+		return errors.New("slot plan: MTP is not supported with slotPlan/multi-dimensional slots yet")
+	}
 	compiled, err := slotplan.Compile(opts.SlotPlan, slotplan.Limits{
 		MaxTotalCtx: slotPlanMaxNctxEnvR1101(),
 	})

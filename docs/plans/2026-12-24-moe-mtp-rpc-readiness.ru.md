@@ -3,8 +3,11 @@
 **Дата:** 2026-12-24. **Статус:** A+ принят оператором 2026-12-24; foundation
 реализован и выпущен `r1115` (balancer/cppworker/webui, commit `473b2fec`).
 Сначала единый memory/capability/load-контракт, затем две дорожки (локальный
-Nemotron и ручной оффлайн Qwen4), RPC-донор отдельно. MTP helper и полная live-приёмка
-по-прежнему открыты; отметка `[x]` — только после доказательства.
+Nemotron и ручной оффлайн Qwen4), RPC-донор отдельно. R1143: MTP-helper
+реализован (draft/verify/rollback/streaming) и проверен на CPU на реальной
+MTP-модели Qwen3.8-9B (`nextn_predict_layers=1`); live-приёмка через
+worker/balancer и Qwen4 всё ещё открыты; отметка `[x]` — только после
+доказательства.
 
 **Основание:** [R1113: разбор Qwen4](2026-12-24-sampling-and-slot-observability.ru.md),
 [R1114: рекомендация окон](2026-12-24-slot-window-recommendation-r1114.ru.md),
@@ -809,25 +812,49 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   Доп. локальный Q4-прогон 2026-12-26: `nCpuMoe=42`/cache 0/`loadMode=none`
   тоже `insufficient_local_memory` за 5.1 с — локальный fit упирается в
   суммарный бюджет, а не в `nCpuMoe=23`. См. `dist/cascade3-q4/README.md`.
+  R1143: локальный Qwen3.8-9B-Distill имеет `nextn_predict_layers=1` и
+  использован как реальная MTP-фикстура для CPU-проверки helper'а; это не
+  Qwen4, но подтверждает работу draft/verify на MTP-GGUF. Qwen4 live всё ещё
+  требует файла/памяти и отдельного прогона через worker/balancer.
 - [ ] A8. Документация: справочник оператора + native handoff; default off.
 
 **MTP (интеграция кода; live позже):**
 
 - [x] B0. Capability-gated model check: `mtp=true` запрещён без MTP-слоя;
   WebUI скрывает поле (R1135).
-- [ ] B1. C++ helper target/draft: `load_mtp`, `ctx_type=MTP`, NextN API,
+- [x] B1. C++ helper target/draft: `load_mtp`, `ctx_type=MTP`, NextN API,
   verification/rollback; не менять основной decode-цикл без необходимости.
   R1142 (Stage 1): `c/bridge/csrc/mtp_helper.cpp` создаёт draft/MTP-контекст
-  и `common_speculative`; target outputs/n_rs_seq подготовлены; helper
-  синтаксически проверен. Inference/verification/rollback и включение
-  operatorLoad.mtp — следующие этапы.
+  и `common_speculative`; target outputs/n_rs_seq подготовлены.
+  R1143: добавлен `bridge_mtp_generate`: draft -> target verify -> accept/
+  rollback, chunked prefill, antiprompts, streaming callback, M-RoPE reset
+  между запросами. Проверено на CPU llama.cpp/WSL на Qwen3.8-9B
+  (`nextn=1`): helper create, 8 greedy tokens, antiprompt stop без маркера,
+  800-токенный chunked prefill, повторный запрос, grammar (`yes`), streaming
+  callback. Дополнительно C-мост (`bridge_infer`/`bridge_infer_stream`) на
+  том же CPU-стенде дал nonstream и два stream-вызова. Логи: local
+  `%TEMP%/mtp-probe6.log`, `%TEMP%/mtp-probe7.log`, `%TEMP%/bridge-mtp-probe.log`;
+  worker/balancer live ещё не гонялось.
 - [ ] B2. OperatorLoadMTP: gate/profile/API/UI/capability; `ctx_type=mtp` на
   целевом контексте запрещён; MVP один sequence.
+  R1143: `enableMTP` + `operatorLoad.mtp` для модели с nextn>0 теперь
+  устанавливают `bridge.ModelConfig.LoadMTP`; capability/mtp и applied
+  обновлены; чужие модели без слоя по-прежнему отклоняются. Live через
+  worker/balancer не проверено.
 - [ ] B3. Streaming/cancel/tool-call/usage/память/fit/метрики acceptance.
+  R1143: helper поддерживает streaming callback/abort/antiprompts/grammar/
+  logit_bias; C-мост вызывает его для одного sequence и на CPU-стенде прошёл
+  nonstream + stream + повторный stream. Reasoning budget и `seq_id>0` —
+  fallback на обычный путь; MTP-load с `n_parallel>1` отклоняется; учёт
+  памяти draft-контекста, tool-call live и acceptance-метрики открыты.
 - [ ] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
+  R1143: CPU-проба Qwen3.8-9B пройдена (см. B1); Qwen4-файла по-прежнему нет,
+  live-приёмка через worker/balancer открыта.
 - [ ] B5. UI: показывать MTP только при layer capability; статус helper;
-  запрошено/факт.
+  запрошено/факт. R1143: capability `mtp` теперь true только при layer +
+  enableMTP; UI-поле уже gated по mtpModel; отображение helper-status/live
+  acceptance ещё не добавлено.
 
 **Нативный C++ cppworker:**
 
@@ -850,13 +877,14 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 | `/api/models/files` capabilities | `moe`, `mtpModel`, `expertCount`, `expertUsedCount`, `nextnPredictLayers` | по реальному GGUF; ленивый header обязан резолвиться до capability (R1136) |
 | `/api/models` | `operator_load`, `operator_load_planned`, `operator_load_applied`, `load_capabilities`, `expert_count`, `nextn_predict_layers` | запрос / план / факт, не подменять одно другим |
 | `/api/v1/cppworker/capacity/plan` | `rpc_servers`, `rpc_excluded`, `rpc_ready` | RPC version gate отдельно от MoE/MTP |
-| bridge ModelConfig | `moe_cache_size`, `moe_cache_cpu_share`, `load_mode`, `override_tensor_*` | реальный путь в llama.cpp; `nCpuMoe` компилируется в tensor overrides |
+| bridge ModelConfig | `moe_cache_size`, `moe_cache_cpu_share`, `load_mode`, `override_tensor_*`, `load_mtp`, `mtp_max_draft` | реальный путь в llama.cpp; `nCpuMoe` компилируется в tensor overrides |
 
 Инварианты:
 
 - неизвестная capability — отказ, не молчаливый no-op;
-- MTP допускается только при `nextn_predict_layers > 0` (Qwen4); Nemotron и
-  dense получают `mtp.unsupported`, MTP-поле скрыто;
+- MTP допускается только при `nextn_predict_layers > 0` (Qwen4; локальная
+  Qwen3.8-9B тоже имеет nextn=1); Nemotron и dense получают
+  `mtp.unsupported`, MTP-поле скрыто;
 - `loadMode=none` рекомендуется при CPU-экспертах (измерено Q2/Q4); это
   operator-настройка, не авто-принуждение;
 - если `operatorLoad` задан, adaptive legacy `overrideTensors` не
@@ -874,21 +902,28 @@ inference-тела.
 
 ### A.3. MTP-контракт (перед native-портом)
 
-Текущий worker уже принимает capability и гейтит поле, но helper ещё не
-реализован. Нативная реализация не должна повторять ошибку «кнопка без
-helper»:
+R1142/R1143: helper уже реализован в `c/bridge/csrc/mtp_helper.cpp`
+(`bridge_mtp_create`/`bridge_mtp_generate`), а C-мост выбирает его только для
+одного sequence и без reasoning budget. Нативная реализация не должна
+повторять ошибку «кнопка без helper»:
 
-- target-контекст должен уметь отдавать несколько outputs
-  (`n_outputs_max`/`n_outputs_max_per_seq`) и checkpoint/rollback для
-  гибридной памяти Qwen4;
-- draft/MTP-контекст создаётся с `ctx_type=LLAMA_CONTEXT_TYPE_MTP` против
-  target model; `ctx_type=MTP` на целевом контексте запрещён;
-- используются NextN API/`common_speculative` с verification/rollback; MVP
-  один sequence, без batched/slotPlan, с streaming/cancel/tool-call
-  сохранением;
-- при выключенном helper или отсутствии MTP-слоя `mtp=true` — явный отказ,
-  capability `mtp=false` с причиной;
-- live-проверка Qwen4 — после файла/памяти, отдельный runbook.
+- target-контекст имеет `n_outputs_max`/`n_outputs_max_per_seq` и `n_rs_seq`
+  (R1142); draft/MTP-контекст создаётся с `ctx_type=MTP` против target model;
+  `ctx_type=MTP` на целевом контексте запрещён;
+- target verification идёт через `common_sampler_sample_and_accept_n`;
+  частичное принятие откатывается через checkpoints (hybrid memory) либо
+  `seq_rm` (bounded RS), draft-состояние — через тот же checkpoint;
+- draft/MTP-контекст и spec создаются при load (`load_mtp`), освобождаются до
+  target; `bridge_infer`/`bridge_infer_stream` используют helper для
+  streaming/nonstream, antiprompts, chunked prefill и M-RoPE reset между
+  запросами;
+- MVP один sequence: `bridge_load_model` отклоняет `load_mtp` при
+  `n_parallel>1`; reasoning-budget и `seq_id>0` запросы идут обычным
+  decode-путём fallback, а не теряют feature;
+- при отсутствии MTP-слоя `mtp=true` — явный отказ, capability `mtp=false`;
+- live-проверка Qwen4 — после файла/памяти, отдельный runbook. CPU-проверка
+  helper'а и C-моста R1143 на Qwen3.8-9B (`nextn=1`) пройдена: nonstream,
+  streaming (включая повторный запрос), antiprompt, grammar, chunked prefill.
 
 ### A.4. Что переносить после MoE/MTP
 

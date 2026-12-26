@@ -1,3 +1,28 @@
+## [Unreleased — R1143: MTP helper inference + gate wiring, 2026-12-26]
+
+- `bridge_mtp_generate`: полноценный single-sequence MTP loop:
+  `common_speculative` draft -> target verification через
+  `common_sampler_sample_and_accept_n` -> accept/partial rollback; chunked
+  prefill; M-RoPE/context reset между запросами; antiprompts; streaming
+  callback; abort; grammar/logit_bias/penalties/mirostat через
+  `common_params_sampling`.
+- C-мост: `bridge_infer`/`bridge_infer_stream` используют MTP helper только
+  для одного sequence и без reasoning budget; остальные запросы (параллельный
+  контекст, `seq_id>0`, reasoning budget) идут обычным путём. MTP-слой
+  загружается только по `operatorLoad.mtp=true` + `enableMTP`; без MTP-слоя
+  — явный отказ.
+- Go: `ApplyOperatorLoadToBridge` теперь переносит MTP в
+  `ModelConfig.LoadMTP`/`MTPMaxDraft`; `LoadCapabilities` показывает
+  `mtp=true` только при layer+gate; `AppliedOperatorLoad` включает MTP.
+- Проверено на CPU llama.cpp/WSL на Qwen3.8-9B (`nextn=1`): helper create,
+  greedy MTP-генерация, antiprompt stop, chunked prefill 800 токенов,
+  повторный запрос после M-RoPE, grammar `yes`, streaming callback; C-мост
+  (`bridge_infer`/`bridge_infer_stream`) дал nonstream и два stream-вызова.
+  Qwen4/live через worker/balancer ещё не проверялись; reasoning budget/
+  parallel — fallback/отказ.
+- WebUI-справка MTP обновлена: helper доступен только через явный gate и
+  фактический MTP-слой; Qwen3.8-9B тоже имеет следующий слой.
+
 ## [Unreleased — R1142: MTP helper Stage 1 — draft/MTP-контекст, 2026-12-26]
 
 - Добавлен изолированный C++ helper `c/bridge/csrc/mtp_helper.cpp`:

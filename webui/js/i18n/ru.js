@@ -1965,9 +1965,9 @@ window.I18N_RU = {
   "gguf.moe_gates": "Feature gates MoE / MTP",
   "gguf.enable_moe_cache": "Включить MoE-кэш экспертов",
   "gguf.enable_n_cpu_moe": "Включить nCpuMoe (эксперты на CPU)",
-  "gguf.enable_mtp": "Включить MTP (helper недоступен)",
+  "gguf.enable_mtp": "Включить MTP (только модели с MTP-слоем)",
   "gguf.operator_load_shadow": "Проверять MoE/MTP в shadow-режиме",
-  "gguf.moe_gates_desc": "Действует на следующую загрузку/reload. MoE-кэш и nCpuMoe всё ещё требуют явных operatorLoad-полей в профиле модели. MTP-helper не реализован: загрузка с mtp=true отклоняется.",
+  "gguf.moe_gates_desc": "Действует на следующую загрузку/reload. MoE-кэш и nCpuMoe всё ещё требуют явных operatorLoad-полей в профиле модели. MTP работает только для модели с фактическим MTP-слоем; запросы с reasoning budget и многопоточным/параллельным контекстом уходят в обычный путь.",
   // R126/R132 (2026-10-16): ключи редактора параметров в карточке модели.
   // Линт i18n_keys_lint_test.go требует их наличия в обоих языках, иначе в
   // интерфейсе видно сам ключ («gguf.parallel») вместо подписи.
@@ -2564,7 +2564,7 @@ window.I18N_RU = {
   "gguf.mp_sampling_saved": "Рекомендации сэмплинга сохранены; перезагрузка модели не требуется.",
   "gguf.mp_operator_title": "MoE и MTP (только оператор)",
   "gguf.mp_operator_sub": "не inference-клиент",
-  "gguf.mp_operator_hint": "Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены); MTP пока недоступен (design gate).",
+  "gguf.mp_operator_hint": "Поля применяются только из профиля/админской загрузки. Feature gates — в настройках бэкенда (по умолчанию выключены). MTP допустим только для модели с MTP-слоем и одного sequence.",
   "gguf.mp_operator_moe_cache": "MoE-кэш, MiB",
   "gguf.mp_operator_moe_share": "Доля CPU при промахах, 0..1",
   "gguf.mp_operator_n_cpu_moe": "nCpuMoe — первых слоёв на CPU",
@@ -2572,7 +2572,7 @@ window.I18N_RU = {
   "gguf.mp_operator_inherit": "— не задано —",
   "gguf.mp_operator_on": "включить",
   "gguf.mp_operator_off": "выключить",
-  "gguf.mp_operator_gate_hint": "Сначала включите MoE-кэш/nCpuMoe в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE). MTP=true сейчас даёт явный отказ воркера.",
+  "gguf.mp_operator_gate_hint": "Сначала включите гейты MoE-кэша/nCpuMoe/MTP в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE/CPPWORKER_ENABLE_MTP). MTP=true отклоняется для модели без MTP-слоя.",
   "gguf.mp_operator_mtp_unsupported": "MTP: у модели нет MTP-слоя — поле скрыто и не передаётся в загрузку.",
   "gguf.mp_operator_mtp_unknown": "MTP: поддержка не определена по метаданным — поле скрыто.",
   "gguf.mp_operator_facts_requested": "Запрошено",
@@ -2592,7 +2592,7 @@ window.I18N_RU = {
   "gguf.mp_operator_advice_loading": "Расчёт…",
   "gguf.mp_operator_advice_error": "Ошибка advisor",
   "gguf.moe_help_title": "MoE: как настроить и загрузить",
-  "gguf.moe_help_body": "1. В настройках бэкенда включите enableMoECache и/или enableNCPUMoe (по умолчанию выключены; автовключения нет).\n2. Откройте «Параметры запуска» модели. Заполните только нужные поля: moeCacheMib — размер GPU-кэша экспертов (0 = выкл); moeCacheCpuShare — доля промахов на CPU (0..1); nCpuMoe — сколько первых слоёв держать экспертов в CPU (0 = выкл).\n3. Если nCpuMoe > 0, в расширенных параметрах задайте load_mode=none: при mmap+CPU-экспертах скорость падает (тесты Q2: 9.1 → 3.4 tok/s; Q4: 1.5 → 0.25 tok/s).\n4. Сохраните профиль и загрузите модель. Проверьте «запрошено / план / применено» и capability; если локально не хватает памяти — используйте RPC-донора.\n5. MTP-поле появляется только у модели с MTP-слоем (Qwen4); для Nemotron и dense-моделей оно скрыто. MTP-helper пока не включён.",
+  "gguf.moe_help_body": "1. В настройках бэкенда включите enableMoECache и/или enableNCPUMoe (по умолчанию выключены; автовключения нет).\n2. Откройте «Параметры запуска» модели. Заполните только нужные поля: moeCacheMib — размер GPU-кэша экспертов (0 = выкл); moeCacheCpuShare — доля промахов на CPU (0..1); nCpuMoe — сколько первых слоёв держать экспертов в CPU (0 = выкл).\n3. Если nCpuMoe > 0, в расширенных параметрах задайте load_mode=none: при mmap+CPU-экспертах скорость падает (тесты Q2: 9.1 → 3.4 tok/s; Q4: 1.5 → 0.25 tok/s).\n4. Сохраните профиль и загрузите модель. Проверьте «запрошено / план / применено» и capability; если локально не хватает памяти — используйте RPC-донора.\n5. MTP-поле появляется только у модели с MTP-слоем (Qwen4; у Qwen3.8-9B тоже nextn=1). Включите enableMTP и задайте mtp=true; запросы с reasoning budget или параллельными слотами уходят в обычный путь. Для Nemotron и dense-моделей поле скрыто, mtp=true отклоняется.",
   "gguf.mp_slot_rec_title": "Рекомендация по окнам",
   "gguf.mp_slot_rec_sub": "Отдельный совет: поля плана и профиль не изменяются без нажатия «Подставить».",
   "gguf.mp_slot_rec_percentile": "Цель",

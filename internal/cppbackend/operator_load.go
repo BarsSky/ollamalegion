@@ -98,8 +98,10 @@ func AppliedOperatorLoadR1115(op *types.OperatorLoadOptions, enableMoECache, ena
 		v := *op.NCPUMoe
 		out.NCPUMoe = &v
 	}
-	// MTP: helper пока не реализован; enableMTP не делает его applied.
-	_ = enableMTP
+	if op.MTP != nil && *op.MTP && enableMTP {
+		v := true
+		out.MTP = &v
+	}
 	if out.IsZero() {
 		return nil
 	}
@@ -125,7 +127,6 @@ func ApplyOperatorLoadToBridge(op *types.OperatorLoadOptions, cfg *bridge.ModelC
 		if !enableMTP {
 			return fmt.Errorf("operatorLoad: mtp feature is disabled (CPPWORKER_ENABLE_MTP=false)")
 		}
-		return fmt.Errorf("operatorLoad: mtp is not available in this worker build (R1115 design gate)")
 	}
 	if shadow {
 		if logger.Get() != nil {
@@ -153,6 +154,12 @@ func ApplyOperatorLoadToBridge(op *types.OperatorLoadOptions, cfg *bridge.ModelC
 		patterns, bufts := cppWorkerMoEOverridesR1115(*op.NCPUMoe)
 		cfg.OverrideTensors = append(cfg.OverrideTensors, patterns...)
 		cfg.OverrideTensorBufts = append(cfg.OverrideTensorBufts, bufts...)
+	}
+	if op.MTP != nil && *op.MTP {
+		cfg.LoadMTP = true
+		if cfg.MTPMaxDraft <= 0 {
+			cfg.MTPMaxDraft = 3
+		}
 	}
 	return nil
 }

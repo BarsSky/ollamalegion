@@ -1,14 +1,14 @@
 // mtp_helper.cpp — R1142: draft/MTP-контекст и common_speculative.
 //
-// Это первый этап изолированного MTP-helper'а. Здесь нет inference loop:
-// target/draft контексты и spec-объект создаются при загрузке модели и
-// освобождаются при unload. Следующий этап добавит draft/verify/streaming;
-// до него operatorLoad.mtp остаётся запрещённым, чтобы не выпустить
-// «MTP-кнопку» без рабочего механизма.
+// R1143: helper содержит draft/verify loop, MTP-контексты и spec-объект.
+// R1142 — создание контекстов при загрузке; R1143 — генерация и streaming
+// через bridge_mtp_generate; R1142-greedy-probe оставлен как diagnostic.
+// Reasoning budget и multi-sequence пока обрабатываются fallback-путём.
 #include "mtp_helper.h"
 
 #include "llama.h"
 #include "common.h"
+#include "sampling.h"
 #include "speculative.h"
 
 #include <algorithm>
@@ -16,6 +16,10 @@
 #include <cstdio>
 #include <cstdint>
 #include <new>
+#include <memory>
+#include <string>
+#include <vector>
+#include <cstdlib>
 
 struct bridge_mtp_handle {
     llama_model*   model   = nullptr;
@@ -122,4 +126,595 @@ extern "C" void bridge_mtp_destroy(struct bridge_mtp_handle* handle) {
         handle->ctx_dft = nullptr;
     }
     delete handle;
+}
+
+// R1143: проверочный MTP-цикл (greedy) для live-валидации helper'а.
+//
+// Это ещё НЕ продуктовый путь: он не обрабатывает XML/reasoning/antiprompts
+// и не маппит полный GenerationParams. Зато он использует те же
+// target/draft/context/spec, что и будущий streaming helper, и позволяет
+// проверить draft -> verify -> accept/rollback на реальном MTP GGUF.
+extern "C" int bridge_mtp_generate_greedy(
+        struct bridge_mtp_handle* handle,
+        const char* prompt,
+        int n_predict,
+        char** output,
+        char** error_msg) {
+    if (output != nullptr) *output = nullptr;
+    if (error_msg != nullptr) *error_msg = nullptr;
+    if (handle == nullptr || prompt == nullptr) {
+        mtp_set_error(error_msg, "MTP generate: NULL handle/prompt");
+        return 1;
+    }
+    if (n_predict <= 0) n_predict = 32;
+
+    llama_model*   model   = handle->model;
+    llama_context* ctx_tgt = handle->ctx_tgt;
+    llama_context* ctx_dft = handle->ctx_dft;
+    if (model == nullptr || ctx_tgt == nullptr || ctx_dft == nullptr || handle->spec == nullptr) {
+        mtp_set_error(error_msg, "MTP generate: helper is not initialized");
+        return 1;
+    }
+
+    const llama_vocab* vocab = llama_model_get_vocab(model);
+    const llama_seq_id seq_id = 0;
+
+    // common_context_can_seq_rm() may return early for RS contexts without
+    // clearing; clear both memories explicitly between requests. Without this,
+    // Qwen3.8 M-RoPE rejects a new prompt at position 0 (last position = 14).
+    llama_memory_clear(llama_get_memory(ctx_tgt), true);
+    llama_memory_clear(llama_get_memory(ctx_dft), true);
+
+    // Our target context has n_rs_seq>0, so partial removal is normally available.
+    const common_context_seq_rm_type tgt_rm = common_context_can_seq_rm(ctx_tgt);
+    const common_context_seq_rm_type dft_rm = common_context_can_seq_rm(ctx_dft);
+    const bool use_ckpt_tgt = tgt_rm == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
+    const bool use_ckpt_dft = dft_rm == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
+
+    llama_set_embeddings(ctx_tgt, false);
+
+    std::vector<llama_token> inp = common_tokenize(ctx_tgt, prompt, true, true);
+    if (inp.size() < 2) {
+        mtp_set_error(error_msg, "MTP generate: prompt must contain at least 2 tokens");
+        return 1;
+    }
+    if (inp.size() > (size_t) llama_n_ctx(ctx_tgt)) {
+        mtp_set_error(error_msg, "MTP generate: prompt exceeds context");
+        return 1;
+    }
+    if (inp.size() > (size_t) llama_n_batch(ctx_tgt)) {
+        mtp_set_error(error_msg, "MTP generate: prompt exceeds batch size");
+        return 1;
+    }
+
+    // Same greedy setup as the bridge probe (no grammar/penalties/reasoning).
+    common_params_sampling sp;
+    sp.temp = 0.0f;
+    sp.top_k = 1;
+    sp.top_p = 1.0f;
+    sp.min_p = 0.0f;
+    sp.typ_p = 1.0f;
+    sp.penalty_last_n = 0;
+    sp.n_prev = 0;
+
+    common_sampler_ptr smpl;
+    try {
+        smpl.reset(common_sampler_init(model, sp));
+    } catch (const std::exception& e) {
+        mtp_set_error(error_msg, e.what());
+        return 1;
+    }
+    if (!smpl) {
+        mtp_set_error(error_msg, "MTP generate: common_sampler_init failed");
+        return 1;
+    }
+
+    // Prefill all prompt tokens except the last; the last is evaluated together
+    // with the first draft batch.
+    {
+        common_batch batch_prompt(ctx_tgt);
+        for (size_t i = 0; i + 1 < inp.size(); ++i) {
+            batch_prompt.add(inp[i], (llama_pos) i, seq_id, false);
+        }
+        if (batch_prompt.size() > 0) {
+            if (llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch_prompt.get()) != 0) {
+                mtp_set_error(error_msg, "MTP generate: prompt decode failed");
+                return 1;
+            }
+            if (!common_speculative_process(handle->spec, batch_prompt)) {
+                mtp_set_error(error_msg, "MTP generate: speculative prompt process failed");
+                return 1;
+            }
+        }
+    }
+
+    llama_token id_last = inp.back();
+    llama_tokens prompt_tgt(inp.begin(), inp.end() - 1);
+    prompt_tgt.reserve(llama_n_ctx(ctx_tgt));
+
+    int n_past = (int) inp.size() - 1;
+    common_speculative_begin(handle->spec, seq_id, prompt_tgt);
+
+    common_batch batch_tgt(ctx_tgt);
+    llama_tokens draft;
+    common_prompt_checkpoint ckpt;
+
+    std::string out;
+    out.reserve((size_t) n_predict * 4);
+    int n_generated = 0;
+    bool has_eos = false;
+
+    while (!has_eos && n_generated < n_predict) {
+        if (draft.empty()) {
+            ckpt.update_pos(
+                    prompt_tgt.size(),
+                    llama_memory_seq_pos_min(llama_get_memory(ctx_tgt), seq_id),
+                    llama_memory_seq_pos_max(llama_get_memory(ctx_tgt), seq_id));
+            if (use_ckpt_dft) {
+                ckpt.update_dft(ctx_dft, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+            }
+
+            int n_draft_max = (int) llama_n_ctx(ctx_tgt) - n_past - 2;
+            n_draft_max = std::min(n_draft_max, n_predict - n_generated - 1);
+            n_draft_max = std::max(n_draft_max, 0);
+
+            common_speculative_get_draft_params(handle->spec, seq_id) = {
+                true, n_draft_max, n_past, id_last, &prompt_tgt, &draft
+            };
+            common_speculative_draft(handle->spec);
+
+            if (!draft.empty() && use_ckpt_tgt) {
+                ckpt.update_tgt(ctx_tgt, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+            }
+            if (use_ckpt_dft) {
+                if (!ckpt.load_dft(ctx_dft, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+                    mtp_set_error(error_msg, "MTP generate: draft checkpoint restore failed");
+                    return 1;
+                }
+            }
+            llama_memory_seq_rm(llama_get_memory(ctx_dft), seq_id, ckpt.pos_max + 1, -1);
+        } else if (use_ckpt_tgt && ckpt.empty()) {
+            mtp_set_error(error_msg, "MTP generate: missing target checkpoint");
+            return 1;
+        }
+
+        batch_tgt.clear();
+        batch_tgt.add(id_last, n_past++, seq_id, true);
+        for (size_t i = 0; i < draft.size(); ++i) {
+            batch_tgt.add(draft[i], n_past + i, seq_id, true);
+        }
+        if (llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch_tgt.get()) != 0) {
+            mtp_set_error(error_msg, "MTP generate: verification decode failed");
+            return 1;
+        }
+        if (!common_speculative_process(handle->spec, batch_tgt)) {
+            mtp_set_error(error_msg, "MTP generate: speculative verification process failed");
+            return 1;
+        }
+
+        common_sampler_ptr smpl_save;
+        if (use_ckpt_tgt) {
+            smpl_save.reset(common_sampler_clone(smpl.get()));
+        }
+        const size_t n_draft = draft.size();
+        llama_tokens ids = common_sampler_sample_and_accept_n(smpl.get(), ctx_tgt, draft);
+        if (ids.empty()) {
+            mtp_set_error(error_msg, "MTP generate: target sampler returned no tokens");
+            return 1;
+        }
+
+        if (use_ckpt_tgt && ids.size() - 1 < n_draft) {
+            draft = ids;
+            if (!ckpt.load_tgt(ctx_tgt, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+                mtp_set_error(error_msg, "MTP generate: target checkpoint restore failed");
+                return 1;
+            }
+            llama_memory_seq_rm(llama_get_memory(ctx_tgt), seq_id, ckpt.pos_max + 1, -1);
+            if (use_ckpt_dft) {
+                if (!ckpt.load_dft(ctx_dft, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+                    mtp_set_error(error_msg, "MTP generate: draft checkpoint restore failed");
+                    return 1;
+                }
+            }
+            llama_memory_seq_rm(llama_get_memory(ctx_dft), seq_id, ckpt.pos_max + 1, -1);
+            prompt_tgt.resize(ckpt.n_tokens);
+            smpl = std::move(smpl_save);
+            n_past = (int) prompt_tgt.size();
+            continue;
+        }
+
+        common_speculative_accept(handle->spec, seq_id, ids.size() - 1);
+        n_past += (int) ids.size() - 1;
+
+        for (size_t i = 0; i < ids.size(); ++i) {
+            prompt_tgt.push_back(id_last);
+            id_last = ids[i];
+            if (llama_vocab_is_eog(vocab, id_last)) {
+                has_eos = true;
+                break;
+            }
+            if (n_generated >= n_predict) break;
+            out += common_token_to_piece(ctx_tgt, id_last);
+            ++n_generated;
+            if (n_generated >= n_predict) break;
+        }
+
+        draft.clear();
+        llama_memory_seq_rm(llama_get_memory(ctx_tgt), seq_id, n_past, -1);
+        llama_memory_seq_rm(llama_get_memory(ctx_dft), seq_id, n_past, -1);
+    }
+
+    if (output != nullptr) *output = strdup(out.c_str());
+    return 0;
+}
+
+// R1143: потоковый output-фильтр для антипромптов. Как и C-мост, держим
+// хвост длиной max_stop-1, чтобы маркер нового хода не ушёл клиенту.
+struct mtp_output_filter {
+    std::string pending;
+    std::string emitted;
+    std::vector<std::string> stops;
+    size_t hold = 0;
+    bridge_mtp_stream_cb callback = nullptr;
+    void* user_data = nullptr;
+    bool stopped = false;
+    bool aborted = false;
+
+    explicit mtp_output_filter(const GenerationParams* params,
+                               bridge_mtp_stream_cb cb, void* ud)
+        : callback(cb), user_data(ud) {
+        if (params != nullptr && params->antiprompts != nullptr) {
+            for (int i = 0; i < params->n_antiprompts; ++i) {
+                const char* s = params->antiprompts[i];
+                if (s != nullptr && s[0] != '\0') {
+                    stops.emplace_back(s);
+                    hold = std::max(hold, std::strlen(s));
+                }
+            }
+            if (hold > 0) --hold;
+        }
+    }
+
+    bool emit(std::string s) {
+        if (s.empty()) return true;
+        if (callback != nullptr &&
+            callback(s.data(), (int) s.size(), user_data) == 0) {
+            aborted = true;
+            return false;
+        }
+        emitted += s;
+        return true;
+    }
+
+    bool feed(const std::string& piece) {
+        if (stopped || aborted) return !aborted;
+        pending += piece;
+
+        // Сначала ищем любой маркер целиком. Маркер может прийти внутри
+        // токена/через границу токенов; отправляем только префикс до него.
+        for (;;) {
+            size_t best = std::string::npos;
+            for (const auto& s : stops) {
+                size_t p = pending.find(s);
+                if (p != std::string::npos && (best == std::string::npos || p < best)) {
+                    best = p;
+                }
+            }
+            if (best != std::string::npos) {
+                if (best > 0 && !emit(pending.substr(0, best))) return false;
+                pending.clear();
+                stopped = true;
+                return true;
+            }
+
+            if (pending.size() <= hold) break;
+            size_t send = pending.size() - hold;
+            while (send > 0 && ((unsigned char) pending[send] & 0xC0) == 0x80) {
+                --send;
+            }
+            if (send == 0) break;
+            if (!emit(pending.substr(0, send))) return false;
+            pending.erase(0, send);
+        }
+        return true;
+    }
+
+    bool flush() {
+        if (stopped || aborted) return !aborted;
+        if (!pending.empty()) {
+            if (!emit(pending)) return false;
+            pending.clear();
+        }
+        return true;
+    }
+};
+
+extern "C" int bridge_mtp_generate(
+        struct bridge_mtp_handle* handle,
+        const char* prompt,
+        const GenerationParams* params,
+        bridge_mtp_stream_cb callback,
+        void* user_data,
+        int32_t* abort_flag,
+        char** output,
+        int* output_len,
+        int* n_generated,
+        char** error_msg) {
+    if (output != nullptr) *output = nullptr;
+    if (output_len != nullptr) *output_len = 0;
+    if (n_generated != nullptr) *n_generated = 0;
+    if (error_msg != nullptr) *error_msg = nullptr;
+    if (handle == nullptr || prompt == nullptr || params == nullptr) {
+        mtp_set_error(error_msg, "MTP generate: NULL handle/prompt/params");
+        return BRIDGE_ERR_GENERIC;
+    }
+    if (params->reasoning_budget >= 0) {
+        mtp_set_error(error_msg,
+                      "MTP generate: reasoning budget is not implemented; use normal path");
+        return BRIDGE_ERR_GENERIC;
+    }
+    if (params->seq_id > 0) {
+        mtp_set_error(error_msg, "MTP generate: only seq_id=0 is supported");
+        return BRIDGE_ERR_GENERIC;
+    }
+    if (llama_n_seq_max(handle->ctx_tgt) > 1) {
+        mtp_set_error(error_msg, "MTP generate: parallel target contexts are not supported");
+        return BRIDGE_ERR_GENERIC;
+    }
+    if (handle->model == nullptr || handle->ctx_tgt == nullptr ||
+        handle->ctx_dft == nullptr || handle->spec == nullptr) {
+        mtp_set_error(error_msg, "MTP generate: helper is not initialized");
+        return BRIDGE_ERR_GENERIC;
+    }
+
+    llama_model* model = handle->model;
+    llama_context* ctx_tgt = handle->ctx_tgt;
+    llama_context* ctx_dft = handle->ctx_dft;
+    const llama_vocab* vocab = llama_model_get_vocab(model);
+    const llama_seq_id seq_id = 0;
+
+    int n_predict = params->n_predict > 0 ? params->n_predict : 512;
+    const int ctx_size = (int) llama_n_ctx(ctx_tgt);
+    const int batch_size = (int) llama_n_batch(ctx_tgt);
+
+    llama_memory_clear(llama_get_memory(ctx_tgt), true);
+    llama_memory_clear(llama_get_memory(ctx_dft), true);
+
+    const common_context_seq_rm_type tgt_rm = common_context_can_seq_rm(ctx_tgt);
+    const common_context_seq_rm_type dft_rm = common_context_can_seq_rm(ctx_dft);
+    const bool use_ckpt_tgt = tgt_rm == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
+    const bool use_ckpt_dft = dft_rm == COMMON_CONTEXT_SEQ_RM_TYPE_FULL;
+
+    llama_set_embeddings(ctx_tgt, false);
+
+    std::vector<llama_token> inp = common_tokenize(ctx_tgt, prompt, true, true);
+    if (inp.size() < 2) {
+        mtp_set_error(error_msg, "MTP generate: prompt must contain at least 2 tokens");
+        return BRIDGE_ERR_GENERIC;
+    }
+    if ((int) inp.size() >= ctx_size) {
+        mtp_set_error(error_msg, "MTP generate: prompt exhausted context");
+        return BRIDGE_ERR_GENERIC;
+    }
+    if (inp.size() + (size_t) n_predict > (size_t) ctx_size) {
+        mtp_set_error(error_msg, "MTP generate: prompt + n_predict exceeds context");
+        return BRIDGE_ERR_GENERIC;
+    }
+
+    common_params_sampling sp;
+    sp.seed = params->seed < 0 ? LLAMA_DEFAULT_SEED : (uint32_t) params->seed;
+    sp.temp = params->temperature;
+    sp.top_k = (int32_t) params->top_k;
+    sp.top_p = params->top_p;
+    sp.min_p = params->min_p;
+    sp.typ_p = params->typical_p;
+    sp.penalty_last_n = params->repeat_last_n > 0 ? params->repeat_last_n : 64;
+    sp.n_prev = std::max(0, sp.penalty_last_n);
+    sp.penalty_repeat = params->repeat_penalty > 0.0f ? params->repeat_penalty : 1.0f;
+    sp.penalty_freq = params->frequency_penalty;
+    sp.penalty_present = params->presence_penalty;
+    sp.mirostat = params->mirostat;
+    sp.mirostat_tau = params->mirostat_tau;
+    sp.mirostat_eta = params->mirostat_eta;
+    sp.no_perf = true;
+    if (params->grammar != nullptr && params->grammar[0] != '\0') {
+        sp.grammar = common_grammar(COMMON_GRAMMAR_TYPE_USER, params->grammar);
+    }
+    if (params->n_logit_bias > 0 && params->logit_bias_tokens != nullptr &&
+        params->logit_bias_values != nullptr) {
+        sp.logit_bias.reserve((size_t) params->n_logit_bias);
+        for (int i = 0; i < params->n_logit_bias; ++i) {
+            sp.logit_bias.push_back({
+                (llama_token) params->logit_bias_tokens[i],
+                params->logit_bias_values[i]
+            });
+        }
+    }
+
+    common_sampler_ptr smpl;
+    try {
+        smpl.reset(common_sampler_init(model, sp));
+    } catch (const std::exception& e) {
+        mtp_set_error(error_msg, e.what());
+        return BRIDGE_ERR_GENERIC;
+    }
+    if (!smpl) {
+        mtp_set_error(error_msg, "MTP generate: common_sampler_init failed");
+        return BRIDGE_ERR_GENERIC;
+    }
+
+    // Chunked prompt prefill. The final prompt token stays for the first
+    // verification batch; MTP needs target nextn embeddings for all others.
+    const size_t n_prompt_all = inp.size();
+    for (size_t off = 0; off + 1 < n_prompt_all; ) {
+        if (abort_flag != nullptr && __atomic_load_n(abort_flag, __ATOMIC_RELAXED) != 0) {
+            mtp_set_error(error_msg, "aborted");
+            return BRIDGE_ERR_ABORTED;
+        }
+        size_t n = std::min((size_t) batch_size, n_prompt_all - 1 - off);
+        if (n == 0) break;
+        common_batch batch_prompt(ctx_tgt);
+        for (size_t i = 0; i < n; ++i) {
+            batch_prompt.add(inp[off + i], (llama_pos) (off + i), seq_id, false);
+        }
+        if (llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch_prompt.get()) != 0) {
+            mtp_set_error(error_msg, "MTP generate: prompt decode failed");
+            return BRIDGE_ERR_GENERIC;
+        }
+        if (!common_speculative_process(handle->spec, batch_prompt)) {
+            mtp_set_error(error_msg, "MTP generate: speculative prompt process failed");
+            return BRIDGE_ERR_GENERIC;
+        }
+        off += n;
+    }
+
+    llama_token id_last = inp.back();
+    llama_tokens prompt_tgt(inp.begin(), inp.end() - 1);
+    prompt_tgt.reserve((size_t) ctx_size);
+    int n_past = (int) n_prompt_all - 1;
+    common_speculative_begin(handle->spec, seq_id, prompt_tgt);
+
+    common_batch batch_tgt(ctx_tgt);
+    llama_tokens draft;
+    common_prompt_checkpoint ckpt;
+    mtp_output_filter out(params, callback, user_data);
+    bool has_eos = false;
+    int generated = 0;
+    int rc = BRIDGE_OK;
+
+    while (!has_eos && !out.stopped && generated < n_predict && rc == BRIDGE_OK) {
+        if (abort_flag != nullptr && __atomic_load_n(abort_flag, __ATOMIC_RELAXED) != 0) {
+            mtp_set_error(error_msg, "aborted");
+            rc = BRIDGE_ERR_ABORTED;
+            break;
+        }
+        if (draft.empty()) {
+            ckpt.update_pos(
+                    prompt_tgt.size(),
+                    llama_memory_seq_pos_min(llama_get_memory(ctx_tgt), seq_id),
+                    llama_memory_seq_pos_max(llama_get_memory(ctx_tgt), seq_id));
+            if (use_ckpt_dft) {
+                ckpt.update_dft(ctx_dft, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+            }
+            int n_draft_max = ctx_size - n_past - 2;
+            n_draft_max = std::min(n_draft_max, n_predict - generated - 1);
+            n_draft_max = std::max(n_draft_max, 0);
+            common_speculative_get_draft_params(handle->spec, seq_id) = {
+                true, n_draft_max, n_past, id_last, &prompt_tgt, &draft
+            };
+            common_speculative_draft(handle->spec);
+            if (!draft.empty() && use_ckpt_tgt) {
+                ckpt.update_tgt(ctx_tgt, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+            }
+            if (use_ckpt_dft) {
+                if (!ckpt.load_dft(ctx_dft, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+                    mtp_set_error(error_msg, "MTP generate: draft checkpoint restore failed");
+                    rc = BRIDGE_ERR_GENERIC;
+                    break;
+                }
+            }
+            llama_memory_seq_rm(llama_get_memory(ctx_dft), seq_id, ckpt.pos_max + 1, -1);
+        }
+
+        batch_tgt.clear();
+        batch_tgt.add(id_last, n_past++, seq_id, true);
+        for (size_t i = 0; i < draft.size(); ++i) {
+            batch_tgt.add(draft[i], n_past + i, seq_id, true);
+        }
+        if (llama_process(ctx_tgt, LLAMA_PROCESS_TYPE_DECODE, batch_tgt.get()) != 0) {
+            mtp_set_error(error_msg, "MTP generate: verification decode failed");
+            rc = BRIDGE_ERR_GENERIC;
+            break;
+        }
+        if (!common_speculative_process(handle->spec, batch_tgt)) {
+            mtp_set_error(error_msg, "MTP generate: speculative verification process failed");
+            rc = BRIDGE_ERR_GENERIC;
+            break;
+        }
+
+        common_sampler_ptr smpl_save;
+        if (use_ckpt_tgt) {
+            smpl_save.reset(common_sampler_clone(smpl.get()));
+        }
+        const size_t n_draft = draft.size();
+        llama_tokens ids = common_sampler_sample_and_accept_n(smpl.get(), ctx_tgt, draft);
+        if (ids.empty()) {
+            mtp_set_error(error_msg, "MTP generate: target sampler returned no tokens");
+            rc = BRIDGE_ERR_GENERIC;
+            break;
+        }
+
+        if (use_ckpt_tgt && ids.size() - 1 < n_draft) {
+            draft = ids;
+            if (!ckpt.load_tgt(ctx_tgt, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+                mtp_set_error(error_msg, "MTP generate: target checkpoint restore failed");
+                rc = BRIDGE_ERR_GENERIC;
+                break;
+            }
+            llama_memory_seq_rm(llama_get_memory(ctx_tgt), seq_id, ckpt.pos_max + 1, -1);
+            if (use_ckpt_dft) {
+                if (!ckpt.load_dft(ctx_dft, seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+                    mtp_set_error(error_msg, "MTP generate: draft checkpoint restore failed");
+                    rc = BRIDGE_ERR_GENERIC;
+                    break;
+                }
+            }
+            llama_memory_seq_rm(llama_get_memory(ctx_dft), seq_id, ckpt.pos_max + 1, -1);
+            prompt_tgt.resize(ckpt.n_tokens);
+            smpl = std::move(smpl_save);
+            n_past = (int) prompt_tgt.size();
+            continue;
+        }
+
+        common_speculative_accept(handle->spec, seq_id, ids.size() - 1);
+        n_past += (int) ids.size() - 1;
+
+        bool stop_for_budget = false;
+        for (size_t i = 0; i < ids.size(); ++i) {
+            prompt_tgt.push_back(id_last);
+            id_last = ids[i];
+            if (llama_vocab_is_eog(vocab, id_last)) {
+                has_eos = true;
+                break;
+            }
+            if (generated >= n_predict) {
+                stop_for_budget = true;
+                break;
+            }
+            std::string piece = common_token_to_piece(ctx_tgt, id_last);
+            if (!out.feed(piece)) {
+                rc = out.aborted ? BRIDGE_ERR_ABORTED : BRIDGE_ERR_GENERIC;
+                break;
+            }
+            if (out.stopped) {
+                stop_for_budget = true;
+                break;
+            }
+            ++generated;
+            if (generated >= n_predict) {
+                stop_for_budget = true;
+                break;
+            }
+        }
+        if (rc != BRIDGE_OK) break;
+        (void) stop_for_budget;
+
+        draft.clear();
+        llama_memory_seq_rm(llama_get_memory(ctx_tgt), seq_id, n_past, -1);
+        llama_memory_seq_rm(llama_get_memory(ctx_dft), seq_id, n_past, -1);
+    }
+
+    if (rc == BRIDGE_OK && !out.flush()) {
+        rc = out.aborted ? BRIDGE_ERR_ABORTED : BRIDGE_ERR_GENERIC;
+    }
+    if (output != nullptr) {
+        *output = strdup(out.emitted.c_str());
+    }
+    if (output_len != nullptr) {
+        *output_len = (int) out.emitted.size();
+    }
+    if (n_generated != nullptr) {
+        *n_generated = generated;
+    }
+    return rc;
 }

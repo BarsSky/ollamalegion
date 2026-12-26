@@ -286,9 +286,9 @@ typedef struct {
     // pc_reuse_ok. Значения — «уже наблюдали», а не «поддерживается вообще».
     int pc_reuse_failed;
     int pc_reuse_ok;
-    // R1142: opaque MTP draft/spec helper. NULL = MTP не запрошен/не создан.
-    // Inference-интеграция появится следующим этапом; сейчас helper создаёт
-    // только MTP-контекст и spec-объект.
+    // R1142/R1143: opaque MTP draft/spec helper. NULL = MTP не запрошен/не создан.
+    // При load_mtp helper создаёт draft-контекст и spec; генерация идёт через
+    // bridge_mtp_generate (streaming/nonstream), reasoning budget — fallback.
     struct bridge_mtp_handle* mtp;
     // R860 (2026-12-05): полный снимок состояния последовательности.
     //
@@ -2273,6 +2273,15 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
         return NULL;
     }
 
+    // R1143: MTP MVP is single-sequence. Refuse parallel loading instead of
+    // silently using a fallback with an oversized target context.
+    if (config->load_mtp != 0 && config->n_parallel > 1) {
+        set_error("MTP requires n_parallel<=1 (single-sequence MVP)");
+        if (error_msg) *error_msg = strdup(last_error);
+        if (out_handle) *out_handle = NULL;
+        return NULL;
+    }
+
     printf("[bridge] loading model: %s (ctx=%d, batch=%d, threads=%d, gpu_layers=%d)\n",
            config->model_path, config->n_ctx, config->n_batch,
            config->n_threads, config->n_gpu_layers);
@@ -2980,9 +2989,8 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
         return NULL;
     }
 
-    // R1142: MTP helper создаёт draft/MTP-контекст и common_speculative.
-    // Inference-интеграция будет подключена следующим этапом; load_mtp
-    // недоступен через operatorLoad до тех пор, пока это не проверено на Qwen4.
+    // R1142/R1143: MTP helper создаёт draft/MTP-контекст и common_speculative.
+    // load_mtp приходит только из явного operatorLoad.mtp (+ feature gate).
     if (config->load_mtp != 0) {
         int mtp_md = config->mtp_max_draft > 0 ? config->mtp_max_draft : 3;
         char* mtp_err = NULL;
@@ -3278,6 +3286,30 @@ InferenceResult bridge_infer(
     atomic_int local_abort;
     atomic_init(&local_abort, 0);
     if (out_abort_flag) *out_abort_flag = (void*)&local_abort;
+
+    // R1143: MTP draft/verify path. Reasoning-budget and multi-slot requests
+    // stay on the normal path until the helper supports them; this preserves
+    // exact behavior instead of silently dropping those features.
+    if (im->mtp != NULL && params != NULL && params->reasoning_budget < 0 &&
+        params->seq_id <= 0 && llama_n_seq_max(im->context) <= 1) {
+        char* mtp_err = NULL;
+        int rc = bridge_mtp_generate(im->mtp, prompt, params, NULL, NULL,
+                                     (int32_t*)&local_abort, &result.output,
+                                     &result.output_len, NULL, &mtp_err);
+        if (rc == BRIDGE_ERR_ABORTED) {
+            result.status = BRIDGE_ERR_ABORTED;
+            result.error_msg = strdup(mtp_err != NULL ? mtp_err : "aborted");
+            if (mtp_err) free(mtp_err);
+            return result;
+        }
+        if (rc != BRIDGE_OK) {
+            result.status = rc;
+            result.error_msg = mtp_err != NULL ? mtp_err : strdup("MTP inference failed");
+            return result;
+        }
+        if (mtp_err) free(mtp_err);
+        return result;
+    }
 
     // Round 13 (2026-07-28): извлекаем seq_id для multi-slot support.
     // seq_id=0 — legacy single-slot (clear all), seq_id>0 — multi-slot
@@ -4004,6 +4036,19 @@ int bridge_infer_stream(
     atomic_init(&local_abort, 0);
     atomic_int* abort = (abort_flag != NULL) ? (atomic_int*)abort_flag : &local_abort;
     if (out_abort_flag) *out_abort_flag = (void*)abort;
+
+    // R1143: MTP draft/verify path (single sequence, no reasoning budget).
+    if (im->mtp != NULL && params != NULL && params->reasoning_budget < 0 &&
+        params->seq_id <= 0 && llama_n_seq_max(im->context) <= 1) {
+        char* mtp_err = NULL;
+        int rc = bridge_mtp_generate(im->mtp, prompt, params, callback, user_data,
+                                     (int32_t*)abort, NULL, NULL, NULL, &mtp_err);
+        if (rc != BRIDGE_OK) {
+            set_error(mtp_err != NULL ? mtp_err : "MTP inference failed");
+        }
+        if (mtp_err) free(mtp_err);
+        return rc;
+    }
 
     // Round 13 (2026-07-28): extract seq_id for multi-slot support.
     llama_seq_id seq_id = (llama_seq_id)(params->seq_id > 0 ? params->seq_id : 0);

@@ -263,9 +263,9 @@ func recommendOperatorLoadR1141(meta *cppbackend.GGUFModelMeta, archType string,
 			out.Reason = fmt.Sprintf("estimated fit: nCpuMoe=%d, GPU≈%d MiB, RAM≈%d MiB", bestN, bestGPU>>20, bestRAM>>20)
 		}
 		if out.Recommended != nil && meta.NextNPredictLayers > 0 {
-			// MTP включается только явно и только helper'ом; advisor его не
-			// навязывает. Напоминаем лишь, что capability модели есть.
-			out.Warnings = append(out.Warnings, "model has an MTP layer; MTP helper is not part of this advice and must stay off until live acceptance")
+			// MTP включается только явным operatorLoad.mtp и feature gate;
+			// advisor рекомендует только MoE-поля и не навязывает MTP.
+			out.Warnings = append(out.Warnings, "model has an MTP layer; MTP is not included in this recommendation and activates only with explicit operatorLoad.mtp")
 		}
 		if out.Recommended != nil {
 			out.Warnings = append(out.Warnings, "recommendation is an estimate; moeCacheMib starts at 0 and is tuned after a successful load")

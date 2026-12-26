@@ -3,14 +3,14 @@ package cppbackend
 import "ollama-loadbalancer/pkg/types"
 
 // LoadCapabilitiesForR1115 — честная матрица возможностей для UI/диагностики.
-// MTP здесь всегда false до появления helper-слоя: модель может иметь MTP-слой,
-// но загрузка с MTP сейчас явно отклоняется в operator_load.go.
+// MTP доступен только у модели с nextn>0 и только при явном feature gate;
+// без MTP-слоя operatorLoad.mtp отклоняется ещё до загрузки.
 func LoadCapabilitiesForR1115(cfg Config, expertCount, nextn int) *types.LoadCapabilities {
 	caps := &types.LoadCapabilities{
 		MoE:        expertCount > 0,
 		MTPModel:   nextn > 0,
 		MTPFeature: cfg.EnableMTP,
-		MTP:        false,
+		MTP:        nextn > 0 && cfg.EnableMTP,
 		Source:     "model+worker",
 		Mode:       "off",
 	}
@@ -27,7 +27,7 @@ func LoadCapabilitiesForR1115(cfg Config, expertCount, nextn int) *types.LoadCap
 	case !caps.MTPFeature:
 		caps.Reason = "mtp feature is disabled (CPPWORKER_ENABLE_MTP=false)"
 	default:
-		caps.Reason = "mtp helper is not implemented in this worker build"
+		caps.Reason = "mtp helper available (single sequence)"
 	}
 	return caps
 }

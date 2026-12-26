@@ -38,7 +38,14 @@ func TestR1115_OperatorLoadBridgeGates(t *testing.T) {
 		t.Fatal("nCpuMoe + explicit overrides must conflict")
 	}
 	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(true)}, &bridge.ModelConfig{}, false, false, false, false); err == nil {
-		t.Fatal("MTP must be explicitly unavailable, not silently ignored")
+		t.Fatal("MTP must be rejected when the MTP feature gate is off")
+	}
+	mtpCfg := bridge.ModelConfig{}
+	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(true)}, &mtpCfg, false, false, true, false); err != nil {
+		t.Fatalf("enabled MTP gate: %v", err)
+	}
+	if !mtpCfg.LoadMTP || mtpCfg.MTPMaxDraft <= 0 {
+		t.Fatalf("MTP bridge mapping: %+v", mtpCfg)
 	}
 	if err := ApplyOperatorLoadToBridge(&types.OperatorLoadOptions{MTP: opPtrBool(false)}, &bridge.ModelConfig{}, false, false, false, false); err != nil {
 		t.Fatalf("explicit MTP off should be accepted: %v", err)
@@ -81,6 +88,13 @@ func TestR1115_AppliedOperatorLoad(t *testing.T) {
 	applied := AppliedOperatorLoadR1115(op, true, true, false, false)
 	if applied == nil || applied.MoECacheMib == nil || *applied.MoECacheMib != 256 || applied.NCPUMoe == nil {
 		t.Fatalf("applied = %+v", applied)
+	}
+	appliedMTP := AppliedOperatorLoadR1115(&types.OperatorLoadOptions{MTP: opPtrBool(true)}, false, false, true, false)
+	if appliedMTP == nil || appliedMTP.MTP == nil || !*appliedMTP.MTP {
+		t.Fatalf("MTP must be reported applied when enabled: %+v", appliedMTP)
+	}
+	if noMTP := AppliedOperatorLoadR1115(&types.OperatorLoadOptions{MTP: opPtrBool(true)}, false, false, false, false); noMTP != nil {
+		t.Fatalf("MTP must not be applied without gate: %+v", noMTP)
 	}
 	if shadow := AppliedOperatorLoadR1115(op, true, true, false, true); shadow != nil {
 		t.Fatalf("shadow must not report applied: %+v", shadow)

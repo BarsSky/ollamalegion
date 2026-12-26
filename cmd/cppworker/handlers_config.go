@@ -666,9 +666,9 @@ func handleCppWorkerUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		currentConfig.ReasoningBudgetMessage = &msg
 		applied = append(applied, "reasoningBudgetMessage")
 	}
-	// R1134: MoE/MTP feature gates. Default off; MoE cache/nCpuMoe применяются
-	// только при явном operatorLoad. MTP gate можно включить, но helper всё ещё
-	// отсутствует — load с mtp=true даст явный отказ.
+	// R1134/R1143: MoE/MTP feature gates. Default off; MoE cache/nCpuMoe и MTP
+	// применяются только при явном operatorLoad. MTP дополнительно требует
+	// реальный nextn-слой модели; без гейта mtp=true отклоняется.
 	if enabled, ok := getBool("enableMoECache"); ok {
 		currentConfig.EnableMoECache = enabled
 		applied = append(applied, "enableMoECache")

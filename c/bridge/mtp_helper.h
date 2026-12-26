@@ -1,15 +1,22 @@
-// mtp_helper.h — R1142: изолированный C++ helper MTP-контекстом.
+// mtp_helper.h — R1142/R1143: изолированный C++ helper MTP.
 //
-// Пока helper создаёт только draft/MTP-контекст и объект common_speculative.
-// Генерация и verification подключаются следующим этапом; поэтому MTP-гейт
-// в operatorLoad всё ещё закрыт. C-мост получает opaque handle и не зависит
-// от C++ типов llama.cpp.
+// Helper создаёт draft/MTP-контекст и common_speculative и выполняет
+// draft -> verify -> accept/rollback для одного sequence. C-мост получает
+// opaque handle и не зависит от C++ типов llama.cpp. Полный streaming/nonstream
+// output подключается через bridge_mtp_generate; reasoning budget пока
+// fallback на обычный decode-путь (см. bridge.c).
 #ifndef OLLAMALEGION_MTP_HELPER_H
 #define OLLAMALEGION_MTP_HELPER_H
+
+#include "bridge.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+// R1143: callback and product API. Callback returns non-zero on success
+// (same contract as StreamCallback in bridge.c); zero means "stop".
+typedef int (*bridge_mtp_stream_cb)(const char* text, int text_len, void* user_data);
 
 struct bridge_mtp_handle;
 
@@ -25,6 +32,34 @@ struct bridge_mtp_handle* bridge_mtp_create(
 );
 
 void bridge_mtp_destroy(struct bridge_mtp_handle* handle);
+
+// R1143 (draft/probe): один запрос MTP-генерации с greedy sampling.
+// Только для проверки helper'а на реальной MTP-модели; продуктовый путь
+// использует C-мост и его sampling/output-обработку. output — malloc-строка.
+int bridge_mtp_generate_greedy(
+    struct bridge_mtp_handle* handle,
+    const char* prompt,
+    int n_predict,
+    char** output,
+    char** error_msg
+);
+
+// R1143: MTP generation с параметрами запроса. Это MVP для одного sequence:
+// поддерживаются sampling/grammar/logit_bias/antiprompts; reasoning budget
+// пока должен обрабатываться fallback-веткой (C-мост выбирает обычный путь).
+// callback — streaming; output — malloc-строка с полным видимым ответом.
+int bridge_mtp_generate(
+    struct bridge_mtp_handle* handle,
+    const char* prompt,
+    const GenerationParams* params,
+    bridge_mtp_stream_cb callback,
+    void* user_data,
+    int32_t* abort_flag,
+    char** output,
+    int* output_len,
+    int* n_generated,
+    char** error_msg
+);
 
 #ifdef __cplusplus
 }

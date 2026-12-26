@@ -223,6 +223,9 @@ type ModelConfig struct {
 	// R1115 A+: MoE cache (bytes/VRAM) and CPU share (stub keeps shape).
 	MoECacheSize     uint64
 	MoECacheCPUShare float32
+	// R1142: MTP draft context plumbing (stub keeps shape).
+	LoadMTP     bool
+	MTPMaxDraft int
 	// Round 7: override-tensors (parallel slices; ignored in stub).
 	OverrideTensors     []string
 	OverrideTensorBufts []string

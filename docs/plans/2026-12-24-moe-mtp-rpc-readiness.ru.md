@@ -817,6 +817,10 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   WebUI скрывает поле (R1135).
 - [ ] B1. C++ helper target/draft: `load_mtp`, `ctx_type=MTP`, NextN API,
   verification/rollback; не менять основной decode-цикл без необходимости.
+  R1142 (Stage 1): `c/bridge/csrc/mtp_helper.cpp` создаёт draft/MTP-контекст
+  и `common_speculative`; target outputs/n_rs_seq подготовлены; helper
+  синтаксически проверен. Inference/verification/rollback и включение
+  operatorLoad.mtp — следующие этапы.
 - [ ] B2. OperatorLoadMTP: gate/profile/API/UI/capability; `ctx_type=mtp` на
   целевом контексте запрещён; MVP один sequence.
 - [ ] B3. Streaming/cancel/tool-call/usage/память/fit/метрики acceptance.

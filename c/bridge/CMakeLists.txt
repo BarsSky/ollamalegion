@@ -134,6 +134,8 @@ set(BRIDGE_SOURCES
     # include/llama.h нет аксессоров n_embd_head_k/v, поэтому читаем приватный
     # src/llama-model.h из C++-файла (см. csrc/model_hparams.cpp).
     csrc/model_hparams.cpp
+    # R1142: изолированный MTP draft-контекст/common_speculative helper.
+    csrc/mtp_helper.cpp
 )
 
 # Заголовки
@@ -145,6 +147,7 @@ set(BRIDGE_HEADERS
     kv_budget.h
     kv_budget_ggml.h
     reasoning_budget.h
+    mtp_helper.h
 )
 
 # Собираем статическую библиотеку bridge

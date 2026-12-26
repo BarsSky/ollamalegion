@@ -1,3 +1,20 @@
+## [Unreleased — R1142: MTP helper Stage 1 — draft/MTP-контекст, 2026-12-26]
+
+- Добавлен изолированный C++ helper `c/bridge/csrc/mtp_helper.cpp`:
+  - `bridge_mtp_create()` создаёт draft-контекст с `ctx_type=MTP`,
+    `ctx_other=target`, `n_outputs_max_per_seq=draft+1`, `n_rs_seq=draft`
+    и инициализирует `common_speculative` типом `draft-mtp`;
+  - при target-модели без NextN/MTP-слоя возвращает явную ошибку;
+  - `bridge_mtp_destroy()` освобождает spec и draft-контекст до target.
+- `ModelConfig` получил `load_mtp`/`mtp_max_draft`; `model_params.load_mtp`
+  устанавливается только при явном `load_mtp=1`.
+- При `load_mtp=1` target-контекст создаётся с `n_outputs_max`,
+  `n_outputs_max_per_seq` и `n_rs_seq`, нужными для будущей verification.
+- Inference-интеграция (draft/verify/streaming) ещё НЕ подключена:
+  `operatorLoad.mtp` остаётся запрещённым, `mtp` capability остаётся false.
+  Код helper'а проверен syntax-only (WSL CPU llama.cpp: C++ helper и C bridge).
+- Qwen4/live-проверка — позже.
+
 ## [Unreleased — R1141: advisor MoE-загрузки, 2026-12-26]
 
 - Добавлен `POST /api/v1/cppworker/operator-load/advice` (и GET):

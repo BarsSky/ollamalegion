@@ -319,6 +319,12 @@ type ModelConfig struct {
 	// 0 = disabled; feature gate and validation are in cppbackend/operator_load.go.
 	MoECacheSize     uint64
 	MoECacheCPUShare float32
+
+	// R1142: загрузить MTP-слои и создать draft/MTP-контекст. Пока helper
+	// создаёт только контексты; operatorLoad.mtp всё ещё отклоняется до
+	// завершения inference-интеграции.
+	LoadMTP     bool
+	MTPMaxDraft int
 }
 
 // DefaultModelConfig возвращает конфигурацию по умолчанию
@@ -851,6 +857,11 @@ func applyAdvancedModelConfig(cCfg *C.ModelConfig, cfg ModelConfig) {
 	cCfg.yarn_orig_ctx = C.int(cfg.YarnOrigCtx)
 	cCfg.moe_cache_size = C.uint64_t(cfg.MoECacheSize)
 	cCfg.moe_cache_cpu_share = C.float(cfg.MoECacheCPUShare)
+	cCfg.load_mtp = C.int(0)
+	if cfg.LoadMTP {
+		cCfg.load_mtp = C.int(1)
+	}
+	cCfg.mtp_max_draft = C.int(cfg.MTPMaxDraft)
 }
 
 // LoadModel загружает GGUF модель

@@ -263,6 +263,10 @@ typedef struct {
     // R1115 A+: MoE expert cache in VRAM (bytes) and CPU miss share.
     uint64_t moe_cache_size;
     float moe_cache_cpu_share;
+    // R1142: MTP draft/MTP context. load_mtp=1 загружает MTP-слои и создаёт
+    // draft-контекст; inference-интеграция добавляется следующим этапом.
+    int load_mtp;
+    int mtp_max_draft;
 } ModelConfig;
 
 // ============================================================

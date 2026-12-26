@@ -24,6 +24,7 @@
 #include "window_fit.h"   // R493: окно СЛОТА и текст отказа декода (см. window_fit.h)
 #include "kv_budget.h"    // R590: KV на токен и потолок n_ctx по VRAM (см. kv_budget.h)
 #include "reasoning_budget.h" // R784: бюджет размышлений с принудительным закрытием блока
+#include "mtp_helper.h" // R1142: draft/MTP context + common_speculative
 #include "llama.h"
 #include "kv_budget_ggml.h" // R590: адаптер GGML_TYPE_* → kv_budget_type (нужен llama.h)
 #include <stdlib.h>
@@ -285,6 +286,10 @@ typedef struct {
     // pc_reuse_ok. Значения — «уже наблюдали», а не «поддерживается вообще».
     int pc_reuse_failed;
     int pc_reuse_ok;
+    // R1142: opaque MTP draft/spec helper. NULL = MTP не запрошен/не создан.
+    // Inference-интеграция появится следующим этапом; сейчас helper создаёт
+    // только MTP-контекст и spec-объект.
+    struct bridge_mtp_handle* mtp;
     // R860 (2026-12-05): полный снимок состояния последовательности.
     //
     // Для гибридной памяти (Qwen4/Qwen3.8) частичный seq_rm не работает:
@@ -2320,6 +2325,10 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     // Параметры загрузки модели
     struct llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = config->n_gpu_layers;
+    // R1142: MTP-слои загружаются только по явному запросу operator'а.
+    if (config->load_mtp != 0) {
+        model_params.load_mtp = true;
+    }
     if (config->main_gpu >= 0) {
         model_params.main_gpu = config->main_gpu;
     }
@@ -2538,6 +2547,24 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     if (config->n_rs_seq > 0) {
         ctx_params.n_rs_seq = (uint32_t)config->n_rs_seq;
         printf("[bridge] n_rs_seq: %u\n", ctx_params.n_rs_seq);
+    }
+    // R1142: MTP нуждается в нескольких target outputs (verify draft+1), в
+    // recurrent-state слотах для отката и в n_rs_seq. Эти параметры влияют
+    // только при явном load_mtp; обычная загрузка не меняется.
+    if (config->load_mtp != 0) {
+        int mtp_md = config->mtp_max_draft > 0 ? config->mtp_max_draft : 3;
+        if (ctx_params.n_outputs_max < ctx_params.n_batch) {
+            ctx_params.n_outputs_max = ctx_params.n_batch;
+        }
+        if (ctx_params.n_outputs_max_per_seq < (uint32_t)(mtp_md + 1)) {
+            ctx_params.n_outputs_max_per_seq = (uint32_t)(mtp_md + 1);
+        }
+        if (ctx_params.n_rs_seq < (uint32_t)mtp_md) {
+            ctx_params.n_rs_seq = (uint32_t)mtp_md;
+        }
+        printf("[bridge] MTP: outputs_max=%u per_seq=%u n_rs_seq=%u draft=%d\n",
+               ctx_params.n_outputs_max, ctx_params.n_outputs_max_per_seq,
+               ctx_params.n_rs_seq, mtp_md);
     }
     if (config->offload_kqv >= 0) {
         ctx_params.offload_kqv = config->offload_kqv != 0;
@@ -2905,6 +2932,7 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
     im->model = model;
     im->context = context;
     im->vocab = (struct llama_vocab *)vocab;
+    im->mtp = NULL;
     // Сохраняем фактические параметры контекста — они нужны для pre-flight
     // проверки ёмкости (prompt + n_predict <= n_ctx) перед llama_decode.
     // Без этого клиент получал загадочную ошибку «llama_decode failed» без
@@ -2950,6 +2978,25 @@ ModelHandle bridge_load_model(const ModelConfig* config, char** error_msg, Model
         set_error("model load aborted by user (R60.57 checkpoint C: post-init)");
         if (error_msg) *error_msg = strdup(last_error);
         return NULL;
+    }
+
+    // R1142: MTP helper создаёт draft/MTP-контекст и common_speculative.
+    // Inference-интеграция будет подключена следующим этапом; load_mtp
+    // недоступен через operatorLoad до тех пор, пока это не проверено на Qwen4.
+    if (config->load_mtp != 0) {
+        int mtp_md = config->mtp_max_draft > 0 ? config->mtp_max_draft : 3;
+        char* mtp_err = NULL;
+        im->mtp = bridge_mtp_create(model, context, mtp_md, &mtp_err);
+        if (im->mtp == NULL) {
+            set_error(mtp_err != NULL ? mtp_err : "MTP helper initialization failed");
+            if (mtp_err != NULL) free(mtp_err);
+            llama_free(context);
+            llama_model_free(model);
+            free(im);
+            if (error_msg) *error_msg = strdup(last_error);
+            return NULL;
+        }
+        printf("[bridge] MTP helper initialized: draft=%d\n", mtp_md);
     }
 
     printf("[bridge] model loaded successfully: %s (effective n_ctx=%u, n_batch=%u)\n",
@@ -3071,6 +3118,12 @@ void bridge_free_model(ModelHandle model) {
     if (im->mmproj_ctx) {
         bridge_mtmd_free(im->mmproj_ctx);
         im->mmproj_ctx = NULL;
+    }
+    // R1142: MTP helper владеет draft-контекстом; освобождаем до target
+    // context/model, иначе draft-контекст останется с висячим ctx_other.
+    if (im->mtp) {
+        bridge_mtp_destroy(im->mtp);
+        im->mtp = NULL;
     }
     // Sampler больше не хранится в InternalModel (per-request с Round 15.2d).
     // R493: сначала освобождаем кэш префилла (не зависит от llama, но должен

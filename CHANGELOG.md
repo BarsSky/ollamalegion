@@ -1,3 +1,14 @@
+## [Unreleased — R1149: Qwen4 live helper, 2026-12-26]
+
+- В пакет второго хоста добавлен `run-qwen4-mtp.ps1` с параметрами
+  model/context/gpuLayers/backend и переключателем `-Baseline`; скрипт
+  проверяет load с `operatorLoad.mtp`, nonstream, streaming и tool-call,
+  затем выгружает модель и возвращает гейты. Синтаксис проверен парсером
+  PowerShell; пакетные checksums/manifest обновлены.
+- B2 плана MoE/MTP отмечен выполненным: gate/profile/API/UI/capability,
+  запрет `ctx_type=mtp` на целевом контексте и MVP одного sequence
+  подтверждены R1142/R1143/R1145 live.
+
 ## [Unreleased — R1148: AutoTune сохраняет operatorLoad, 2026-12-26]
 
 - AutoTune reload теперь явно переносит `operatorLoad` из профиля модели в

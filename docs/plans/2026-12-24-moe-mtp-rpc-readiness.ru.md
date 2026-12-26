@@ -829,6 +829,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   nonstream/stream 200; после теста worker возвращён на r1134. Qwen4 live
   всё ещё требует файла/памяти.
 - [ ] A8. Документация: справочник оператора + native handoff; default off.
+  Для Qwen4-прогона в пакете второго хоста добавлен `run-qwen4-mtp.ps1`
+  (параметры модели/GPU/backend, MTP on/off); скрипт проверен парсером
+  PowerShell, живой Qwen4-файл ещё не запускался.
 
 **MTP (интеграция кода; live позже):**
 
@@ -847,7 +850,7 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   том же CPU-стенде дал nonstream и два stream-вызова. Логи: local
   `%TEMP%/mtp-probe6.log`, `%TEMP%/mtp-probe7.log`, `%TEMP%/bridge-mtp-probe.log`;
   worker/balancer live ещё не гонялось.
-- [ ] B2. OperatorLoadMTP: gate/profile/API/UI/capability; `ctx_type=mtp` на
+- [x] B2. OperatorLoadMTP: gate/profile/API/UI/capability; `ctx_type=mtp` на
   целевом контексте запрещён; MVP один sequence.
   R1143: `enableMTP` + `operatorLoad.mtp` для модели с nextn>0 теперь
   устанавливают `bridge.ModelConfig.LoadMTP`; capability/mtp и applied

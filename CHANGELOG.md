@@ -1,3 +1,9 @@
+## [Unreleased — R1177.2: cgo ModelHandle fix, 2026-12-27]
+
+- `MTPSeq*` Go-обёртки передают `m.ptr` как `C.ModelHandle`, а не
+  `unsafe.Pointer`; первая сборка r1177 падала на cgo-компиляции этих
+  методов (`cannot use unsafe.Pointer as ModelHandle`).
+
 ## [Unreleased — R1177: BatchedScheduler MTP behind gate, 2026-12-26]
 
 - Добавлен `CPPWORKER_ENABLE_MTP_PARALLEL` (default off): при явном

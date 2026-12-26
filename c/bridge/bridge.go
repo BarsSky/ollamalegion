@@ -2817,7 +2817,7 @@ func (m *ModelHandle) MTPSeqBegin(seqID int, tokens []int32) error {
 		}
 		ptr = (*C.int32_t)(mem)
 	}
-	if C.bridge_model_mtp_seq_begin(unsafe.Pointer(m.ptr), C.int(seqID), ptr, C.int(len(tokens))) != 0 {
+	if C.bridge_model_mtp_seq_begin(m.ptr, C.int(seqID), ptr, C.int(len(tokens))) != 0 {
 		return fmt.Errorf("bridge_model_mtp_seq_begin failed: %s", bridgeLastError())
 	}
 	return nil
@@ -2831,7 +2831,7 @@ func (m *ModelHandle) MTPSeqProcessBatch(seqIDs []int, tokens []int32, positions
 		return fmt.Errorf("MTP process batch length mismatch")
 	}
 	if len(tokens) == 0 {
-		if C.bridge_model_mtp_seq_process_batch(unsafe.Pointer(m.ptr), nil, nil, nil, 0) != 0 {
+		if C.bridge_model_mtp_seq_process_batch(m.ptr, nil, nil, nil, 0) != 0 {
 			return fmt.Errorf("bridge_model_mtp_seq_process_batch failed: %s", bridgeLastError())
 		}
 		return nil
@@ -2863,7 +2863,7 @@ func (m *ModelHandle) MTPSeqProcessBatch(seqIDs []int, tokens []int32, positions
 		posVals[i] = C.int32_t(positions[i])
 	}
 	if C.bridge_model_mtp_seq_process_batch(
-		unsafe.Pointer(m.ptr),
+		m.ptr,
 		(*C.int32_t)(tokMem),
 		(*C.int32_t)(seqMem),
 		(*C.int32_t)(posMem),
@@ -2890,7 +2890,7 @@ func (m *ModelHandle) MTPSeqDraft(seqID int, pos0 int, idLast int32, nMax int, o
 	}
 	defer C.free(mem)
 	n := C.bridge_model_mtp_seq_draft(
-		unsafe.Pointer(m.ptr),
+		m.ptr,
 		C.int(seqID),
 		C.int(pos0),
 		C.int32_t(idLast),
@@ -2916,7 +2916,7 @@ func (m *ModelHandle) MTPSeqAccept(seqID int, nAccepted int) error {
 	if m == nil || m.ptr == nil {
 		return fmt.Errorf("model not loaded")
 	}
-	if C.bridge_model_mtp_seq_accept(unsafe.Pointer(m.ptr), C.int(seqID), C.int(nAccepted)) != 0 {
+	if C.bridge_model_mtp_seq_accept(m.ptr, C.int(seqID), C.int(nAccepted)) != 0 {
 		return fmt.Errorf("bridge_model_mtp_seq_accept failed: %s", bridgeLastError())
 	}
 	return nil
@@ -2926,7 +2926,7 @@ func (m *ModelHandle) MTPSeqCheckpointSave(seqID int, nTokens int64) error {
 	if m == nil || m.ptr == nil {
 		return fmt.Errorf("model not loaded")
 	}
-	if C.bridge_model_mtp_seq_ckpt_save(unsafe.Pointer(m.ptr), C.int(seqID), C.int64_t(nTokens)) != 0 {
+	if C.bridge_model_mtp_seq_ckpt_save(m.ptr, C.int(seqID), C.int64_t(nTokens)) != 0 {
 		return fmt.Errorf("bridge_model_mtp_seq_ckpt_save failed: %s", bridgeLastError())
 	}
 	return nil
@@ -2936,7 +2936,7 @@ func (m *ModelHandle) MTPSeqCheckpointRestoreTarget(seqID int) error {
 	if m == nil || m.ptr == nil {
 		return fmt.Errorf("model not loaded")
 	}
-	if C.bridge_model_mtp_seq_ckpt_restore_tgt(unsafe.Pointer(m.ptr), C.int(seqID)) != 0 {
+	if C.bridge_model_mtp_seq_ckpt_restore_tgt(m.ptr, C.int(seqID)) != 0 {
 		return fmt.Errorf("bridge_model_mtp_seq_ckpt_restore_tgt failed: %s", bridgeLastError())
 	}
 	return nil
@@ -2946,7 +2946,7 @@ func (m *ModelHandle) MTPSeqCheckpointRestoreDraft(seqID int) error {
 	if m == nil || m.ptr == nil {
 		return fmt.Errorf("model not loaded")
 	}
-	if C.bridge_model_mtp_seq_ckpt_restore_dft(unsafe.Pointer(m.ptr), C.int(seqID)) != 0 {
+	if C.bridge_model_mtp_seq_ckpt_restore_dft(m.ptr, C.int(seqID)) != 0 {
 		return fmt.Errorf("bridge_model_mtp_seq_ckpt_restore_dft failed: %s", bridgeLastError())
 	}
 	return nil

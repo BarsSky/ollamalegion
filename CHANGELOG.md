@@ -22,6 +22,8 @@
   parallel — fallback/отказ.
 - WebUI-справка MTP обновлена: helper доступен только через явный gate и
   фактический MTP-слой; Qwen3.8-9B тоже имеет следующий слой.
+- Docker: `mtp_helper.h` добавлен в COPY-список bridge для GPU/CPU/r66
+  Dockerfile'ов; добавлен сторож `TestR1143_BridgeDockerfilesCopyMTPHelperHeader`.
 
 ## [Unreleased — R1142: MTP helper Stage 1 — draft/MTP-контекст, 2026-12-26]
 

@@ -712,6 +712,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   cache2048 статистика при выгрузке не появилась.
 - Скорость (один prompt, `num_predict=64`): RPC 5.32 tok/s (auto) →
   9.11 tok/s (loadMode none); local 2.79 → 3.44 tok/s.
-- Q4_K_M/Q4_K_S не скачивались: свободно ~24 GiB на D, запас после загрузки
-  слишком мал; Qwen4 локально нет, MTP helper отсутствует — отложено.
+- После освобождения D (VHDX сжат со 108.12 до 51.32 GiB) скачан
+  `Nemotron-Labs-Cascade-3-30B-A3B.Q4_K_M.gguf` (22.83 GiB, SHA256
+  `422bc7c5…408f`, `nemotron_h_moe`, 128 экспертов, MTP-слоя нет); нагрузочные
+  тесты Q4 ещё не запускались. Q4_K_S не скачивался. Qwen4 локально нет,
+  MTP helper отсутствует — отложено.
 - Отчёт: `dist/cascade3-moe-matrix/README.md`.

@@ -786,7 +786,7 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   предупреждения; поля подставляются только отдельной кнопкой, Apply
   остаётся ручным. Оценка эвристическая (Q2 `nCpuMoe=32`, Q4 local —
   `rpcRecommended=true`); live-проверка advisor'а — при наличии памяти.
-- [ ] A2. Все пути загрузки: manual, profile/pin, autoload, reload, AutoTune,
+- [x] A2. Все пути загрузки: manual, profile/pin, autoload, reload, AutoTune,
   RPC fallback, gateway/balancer — roundtrip и проверка operator-only.
   R1139: добавлен autoload-путь; operatorLoad доносится из профиля.
   R1140: adaptive reload не добавляет автоматические overrideTensors, если
@@ -797,6 +797,10 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   R1148: AutoTune reload явно копирует `operatorLoad` из профиля модели в
   `/api/models/load`; расширенный тест `TestExecuteAutoTuneReload_AppliesPlan`
   проверяет `operatorLoad.mtp=true` в теле загрузки.
+  RPC fallback покрыт R1095-тестами (`load_plan_r1095_test.go`);
+  gateway/balancer-путь подтверждён live Qwen3.8/Q4-прогонами. Поля
+  operatorLoad остаются только в operator-входе, клиентские запросы их не
+  задают.
 - [x] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
   MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
   fail-closed на неизвестной capability. R1139: `OperatorLoadOptions.Validate`
@@ -828,10 +832,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   worker-образ gpu-r1143, load через balancer proxy с RPC-раскладкой,
   nonstream/stream 200; после теста worker возвращён на r1134. Qwen4 live
   всё ещё требует файла/памяти.
-- [ ] A8. Документация: справочник оператора + native handoff; default off.
-  Для Qwen4-прогона в пакете второго хоста добавлен `run-qwen4-mtp.ps1`
-  (параметры модели/GPU/backend, MTP on/off); скрипт проверен парсером
-  PowerShell, живой Qwen4-файл ещё не запускался.
+- [x] A8. Документация: справочник оператора + native handoff; default off.
+  Справочник оператора — этот план, `docs/architecture/feature-switches.md`,
+  WebUI-подсказки operatorLoad/MTP, `README-transfer.ru.md` пакета.
+  Native handoff — Appendix A. Для Qwen4-прогона в пакете второго хоста
+  добавлен `run-qwen4-mtp.ps1` (параметры модели/GPU/backend, MTP on/off);
+  скрипт проверен парсером PowerShell, живой Qwen4-файл ещё не запускался.
 
 **MTP (интеграция кода; live позже):**
 

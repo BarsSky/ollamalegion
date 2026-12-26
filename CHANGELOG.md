@@ -1,3 +1,12 @@
+## [Unreleased — R1150: закрытие A2/A8 в плане MoE, 2026-12-26]
+
+- A2 (все пути загрузки) отмечен выполненным: manual/profile/pin/autoload/
+  reload/adaptive/AutoTune закрыты тестами и live, RPC fallback — R1095
+  тестами, gateway/balancer — live Qwen3.8/Q4; operator-only вход сохранён.
+- A8 (документация) отмечен выполненным: план, feature-switches, WebUI-
+  подсказки, README-transfer и native handoff Appendix A; добавлен
+  `run-qwen4-mtp.ps1` для Qwen4-прогона (синтаксис проверен).
+
 ## [Unreleased — R1149: Qwen4 live helper, 2026-12-26]
 
 - В пакет второго хоста добавлен `run-qwen4-mtp.ps1` с параметрами

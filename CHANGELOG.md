@@ -1,8 +1,9 @@
 ## [Unreleased — R1178: parallel MTP live fixes, 2026-12-27]
 
 - Live Qwen3.8 probe (two concurrent streaming requests, gate on) reached
-  `requests=2, drafted=21, accepted=9`; both streams returned `stop`
-  (`Jupiter` and the sea sentence). First attempts exposed two real defects:
+  `requests=2, drafted=18, accepted=12, generated=19`; both streams returned
+  `stop` (`Jupiter` and the sea sentence). First attempts exposed two real
+  defects:
   - draft context was not restored after drafting, so verification process
     collided with draft KV positions;
   - Qwen3.8 has `n_rs_seq>0`, so `common_context_can_seq_rm` returns RS, not

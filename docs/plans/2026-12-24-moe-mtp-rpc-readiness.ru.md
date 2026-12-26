@@ -1015,6 +1015,21 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 `BatchedScheduler`; при N=2 и Qwen4 35B это ухудшает память и не решает
 per-seq class limits.
 
+### P3 live: первый параллельный путь (R1178)
+
+R1177/R1178: `CPPWORKER_ENABLE_MTP_PARALLEL=1` (default off) создаёт helper
+`n_seq=n_parallel` и MTP-путь в BatchedScheduler. Live Qwen3.8 на r1177,
+два одновременных streaming-запроса, `parallel=2`, `temperature=0`:
+
+- `requests=2, drafted=18, accepted=12, generated=19`;
+- оба потока завершились `stop` (`Jupiter` и предложение про море);
+- исправлены две реальные ошибки: draft-контекст не восстанавливался после
+  draft, и Qwen3.8 использует RS (`n_rs_seq>0`), для которого нужен
+  checkpoint, а не только FULL/seq_rm.
+
+Ограничения: только greedy; MTP-тик запускается, когда все активные сессии
+прошли prefill/begin; nonstream и `slotPlan` ещё не подключены; gate выключен.
+
 ### P3 handoff (R1176)
 
 Готовые кирпичи (не включены в продукт; fail-closed сохранён):

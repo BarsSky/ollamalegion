@@ -11,6 +11,10 @@ type ModelSpec struct {
 	Arch string
 	// SizeBytes — размер .gguf = все веса модели (сумма тензоров).
 	SizeBytes Bytes
+	// HostExperts — R1144: весовая часть экспертов, принудительно оставленная
+	// на CPU политикой operatorLoad.nCpuMoe. Эти байты остаются в SizeBytes
+	// (общий объём), но не могут быть оффлоаднуты в VRAM/RPC.
+	HostExperts Bytes
 	// NLayers — блоки С ВЕСАМИ (<arch>.block_count). НЕ «n_layer» llama.cpp у
 	// loop-схемы: там n_layer_all — визиты, а их больше (см. LayerMap.Visits).
 	NLayers int
@@ -55,6 +59,18 @@ type ModelSpec struct {
 	IndexerLayers   int
 	IndexerHeadDim  int
 	IndexerRowSlots int
+}
+
+// GPUWeightBytes — весовая часть, которую вообще можно отдать GPU/RPC.
+// HostExperts (nCpuMoe) остаётся на CPU.
+func (m ModelSpec) GPUWeightBytes() Bytes {
+	if m.HostExperts <= 0 {
+		return m.SizeBytes
+	}
+	if m.HostExperts >= m.SizeBytes {
+		return 0
+	}
+	return m.SizeBytes.Sub(m.HostExperts)
 }
 
 // EffectiveKVLayers — сколько слоёв считать хранящими KV (0 → верхняя оценка).

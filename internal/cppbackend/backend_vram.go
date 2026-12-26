@@ -229,6 +229,11 @@ func (b *Backend) checkVRAMForModel(name string, path string, opts LoadModelOpts
 	// весами), а llama.cpp получит n_gpu_layers в визитах; без этих ключей план
 	// «24 слоя» означал «24 из 48 визитов», то есть ноль блоков на GPU.
 	applyLoopSchemaToSpec(&spec, specArch, loopCount, loopStart, loopEnd)
+	// R1144: host experts from operatorLoad.nCpuMoe are CPU-only and must not be
+	// counted as GPU-offload candidates by memfit.
+	if opts.OperatorLoad != nil && opts.OperatorLoad.NCPUMoe != nil && meta != nil {
+		spec.HostExperts = hostExpertBytesForNCpuMoeR1144(meta, *opts.OperatorLoad.NCPUMoe)
+	}
 	// R1095: the RPC-aware budget is only valid if this load will actually use
 	// RPC capacity. After R909/disabled/unreachable RPC the planner must use
 	// local VRAM+RAM; otherwise remote RAM silently appears in a local plan.

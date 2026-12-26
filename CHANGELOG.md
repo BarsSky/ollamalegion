@@ -1,3 +1,18 @@
+## [Unreleased — R1144: host experts в MoE fit, 2026-12-26]
+
+- `memfit.ModelSpec` получил `HostExperts`: весовая часть экспертов, которую
+  `operatorLoad.nCpuMoe` принудительно оставил на CPU. `gpuPart` больше не
+  считает её кандидатом на VRAM/RPC; при наличии host-experts exact_fit не
+  объявляется, а `Ceilings` не выдаёт VRAM-потолок как exact.
+- `hostExpertBytesForNCpuMoeR1144` оценивает host-эксперты по тем же долям,
+  что и advisor R1141: `FFNPerLayer` определяет MoE-блоки, размер модели
+  выбирает 0.30/0.10 expert-share. `backend_vram` передаёт результат в spec.
+- Вес экспертов остаётся в общем `SizeBytes`; меняется только распределение
+  GPU/CPU. Без nCpuMoe поведение memfit не меняется (HostExperts=0).
+- Тесты: `TestR1144_HostExpertBytesForNCpuMoe`,
+  `TestR1144_GPUWeightsExcludeHostExperts`; полный Go-набор (memfit,
+  cppbackend, balancer, cppworker) зелёный.
+
 ## [Unreleased — R1143: MTP helper inference + gate wiring, 2026-12-26]
 
 - `bridge_mtp_generate`: полноценный single-sequence MTP loop:

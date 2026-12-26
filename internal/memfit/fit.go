@@ -260,7 +260,7 @@ func computeSplit(m ModelSpec, ctx int, kv KVType, b Budget, p Policy) split {
 	lm := m.LayerMap()
 	uv := b.UsableVRAM(p)
 
-	if s.total <= uv {
+	if s.total <= uv && m.HostExperts == 0 {
 		s.exactFit = true
 		// Полный оффлоад — это ВСЕ единицы (визиты + выходной слой), а не число
 		// физических блоков: при меньшем значении блок 0 и часть визитов остаются
@@ -383,7 +383,10 @@ func gpuPart(m ModelSpec, kvTotal Bytes, units int) (weights, kv Bytes) {
 	}
 	lm := m.LayerMap()
 	num, den := lm.WeightShare(units)
-	weights = m.SizeBytes.Scale(num, den)
+	// R1144: host experts (nCpuMoe) are fixed on CPU and cannot be part of the
+	// offload weight pool. Without subtracting them the planner would count
+	// them as potentially GPU-resident and misplace layers.
+	weights = m.GPUWeightBytes().Scale(num, den)
 	kv = kvTotal.Scale(int64(units), int64(lm.Visits))
 	if kv > kvTotal {
 		kv = kvTotal
@@ -407,7 +410,7 @@ func Ceilings(m ModelSpec, kv KVType, b Budget, p Policy) (exactFitCtx, hardCtx 
 		return 0, 0
 	}
 
-	if uv := b.UsableVRAM(p); uv > m.SizeBytes {
+	if uv := b.UsableVRAM(p); m.HostExperts == 0 && uv > m.SizeBytes {
 		avail := uv.Sub(m.SizeBytes)
 		// R707: обратная к KVTotalBytes формула живёт в KVShape.MaxCtxForBudget
 		// (классы слоёв: до окна растут все, после — только глобальные). Здесь

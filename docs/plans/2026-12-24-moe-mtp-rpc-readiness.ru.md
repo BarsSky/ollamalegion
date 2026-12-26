@@ -791,11 +791,14 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   R1139: добавлен autoload-путь; operatorLoad доносится из профиля.
   R1140: adaptive reload не добавляет автоматические overrideTensors, если
   operatorLoad уже задан (иначе конфликт nCpuMoe+overrideTensors).
-- [ ] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
+- [x] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
   MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
   fail-closed на неизвестной capability. R1139: `OperatorLoadOptions.Validate`
   вызывается до модели; `moeCacheMib` ограничен размером модели (если известен).
-  Остаётся учёт host-экспертов в fit.
+  R1144: host-эксперты `nCpuMoe` вынесены в `memfit.ModelSpec.HostExperts` —
+  `gpuPart` не считает их GPU-кандидатами, exact_fit/Ceilings не выдают
+  VRAM-потолок при наличии host-experts. Оценка согласована с advisor R1141;
+  тесты R1144 зелёные.
 - [x] A4. Handoff в WebUI: гейты, поля, load_mode=none, requested/applied,
   локальный vs RPC, MTP только по MTP-слою (R1135). Осталось: встроенный
   advisor и ссылки на примеры.
@@ -933,6 +936,10 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   `mtp.unsupported`, MTP-поле скрыто;
 - `loadMode=none` рекомендуется при CPU-экспертах (измерено Q2/Q4); это
   operator-настройка, не авто-принуждение;
+- R1144: host-эксперты `nCpuMoe` учитываются в fit как CPU-only
+  (`memfit.ModelSpec.HostExperts`), не как кандидаты на GPU/RPC; нативный
+  порт обязан сохранить это распределение и не объявлять exact_fit при
+  наличии host-экспертов;
 - если `operatorLoad` задан, adaptive legacy `overrideTensors` не
   подмешиваются (R1140);
 - RPC build/proto проверяются version gate; donor того же build, `rpcProto`

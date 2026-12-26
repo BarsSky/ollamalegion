@@ -1,3 +1,14 @@
+## [Unreleased — R1160: Qwen4 MoE cache live, 2026-12-26]
+
+- Qwen4 RPC с `moeCacheMib=2048`, `nCpuMoe=41` (максимум для 41 слоя) и MTP:
+  load 858 с; раскладка CPU=28 + CUDA0=8 + RPC0=6; MTP helper активен.
+- MoE cache активен: CUDA0 1106.16 MiB / RPC0 939.15 MiB host experts;
+  hit rate 80.16% (ubatch<=8), 24.91% (ubatch>8). Ранее `nCpuMoe=10`
+  оставляло все GPU-слои без полностью CPU-экспертов, поэтому cache был
+  отключён; `nCpuMoe=42` отклонено валидацией (41 слой).
+- Cancel/abort и повторный запрос `Jupiter` после cancel прошли.
+  Артефакт: `dist/qwen4-live/qwen4-moe-cancel-rpc-n41.json`.
+
 ## [Unreleased — R1159: ранняя проверка operatorLoad, 2026-12-26]
 
 - `/api/models/load` теперь валидирует `operatorLoad` по разрешённым метаданным

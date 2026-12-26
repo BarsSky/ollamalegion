@@ -714,7 +714,16 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   9.11 tok/s (loadMode none); local 2.79 → 3.44 tok/s.
 - После освобождения D (VHDX сжат со 108.12 до 51.32 GiB) скачан
   `Nemotron-Labs-Cascade-3-30B-A3B.Q4_K_M.gguf` (22.83 GiB, SHA256
-  `422bc7c5…408f`, `nemotron_h_moe`, 128 экспертов, MTP-слоя нет); нагрузочные
-  тесты Q4 ещё не запускались. Q4_K_S не скачивался. Qwen4 локально нет,
-  MTP helper отсутствует — отложено.
+  `422bc7c5…408f`, `nemotron_h_moe`, 128 экспертов, MTP-слоя нет).
+  Offload/MoE-проверка Q4 (ctx 8192):
+  - локально с `nCpuMoe=23`/cache512 — отказ за 5.3 с
+    `insufficient_local_memory`: одной машины не хватает;
+  - RPC baseline — `CPU=23 + CUDA0=17 + RPC0=13`, 0.176 tok/s, load 330.9 с;
+  - RPC + cache1024/nCpuMoe23/mmap — `CPU=25 + CUDA0=16 + RPC0=12`,
+    0.246 tok/s, load 325.9 с;
+  - RPC + то же + `loadMode=none` — 1.506 tok/s, load 511.1 с,
+    container mem 11.78 GiB; основной выигрыш дал `loadMode=none`.
+  - Cache-hit строки для Q4 не появились; hit rate не получен.
+  Q4_K_S не скачивался. Qwen4 локально нет, MTP helper отсутствует — отложено.
+  Отчёт: `dist/cascade3-q4/README.md`.
 - Отчёт: `dist/cascade3-moe-matrix/README.md`.

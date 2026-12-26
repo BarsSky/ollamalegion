@@ -44,6 +44,9 @@ func ValidateOperatorLoadModelR1115(op *types.OperatorLoadOptions, meta *GGUFMod
 	if op == nil || op.IsZero() {
 		return nil
 	}
+	if err := op.Validate(); err != nil {
+		return err
+	}
 	// MTP включается только для модели с фактическим MTP-слоем (nextn > 0).
 	// Для остальных моделей поле не должно доходить до загрузчика: иначе
 	// оператор получает ложную «MTP-кнопку» на модели, которая его не умеет.
@@ -62,6 +65,15 @@ func ValidateOperatorLoadModelR1115(op *types.OperatorLoadOptions, meta *GGUFMod
 	}
 	if op.NCPUMoe != nil && meta.NLayers > 0 && *op.NCPUMoe > meta.NLayers {
 		return fmt.Errorf("operatorLoad: nCpuMoe=%d exceeds model layers=%d", *op.NCPUMoe, meta.NLayers)
+	}
+	// Кэш экспертов не может быть больше самого файла модели: такое значение
+	// гарантированно не поместится и маскирует ошибку единиц/опечатку. При
+	// неизвестном размере (0) не судим.
+	if op.MoECacheMib != nil && meta.SizeBytes > 0 {
+		maxMib := meta.SizeBytes / (1024 * 1024)
+		if maxMib > 0 && int64(*op.MoECacheMib) > maxMib {
+			return fmt.Errorf("operatorLoad: moeCacheMib=%d exceeds model size=%d MiB", *op.MoECacheMib, maxMib)
+		}
 	}
 	return nil
 }

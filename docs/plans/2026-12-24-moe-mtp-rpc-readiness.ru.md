@@ -781,9 +781,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   `loadMode`), с ручным Apply; без автовключения.
 - [ ] A2. Все пути загрузки: manual, profile/pin, autoload, reload, AutoTune,
   RPC fallback, gateway/balancer — roundtrip и проверка operator-only.
+  R1139: добавлен autoload-путь; operatorLoad доносится из профиля.
 - [ ] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
   MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
-  fail-closed на неизвестной capability.
+  fail-closed на неизвестной capability. R1139: `OperatorLoadOptions.Validate`
+  вызывается до модели; `moeCacheMib` ограничен размером модели (если известен).
+  Остаётся учёт host-экспертов в fit.
 - [x] A4. Handoff в WebUI: гейты, поля, load_mode=none, requested/applied,
   локальный vs RPC, MTP только по MTP-слою (R1135). Осталось: встроенный
   advisor и ссылки на примеры.

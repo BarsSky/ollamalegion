@@ -51,3 +51,19 @@ func TestR1115_MTPOnlyForModelsWithMTPLayer(t *testing.T) {
 		t.Fatalf("model with an MTP layer should pass model-level validation: %v", err)
 	}
 }
+
+func TestR1139_MoECacheBoundsAndShareValidation(t *testing.T) {
+	meta := &GGUFModelMeta{NLayers: 52, ExpertCount: 128, SizeBytes: 100 * 1024 * 1024}
+	tooBig := 200
+	if err := ValidateOperatorLoadModelR1115(&types.OperatorLoadOptions{MoECacheMib: &tooBig}, meta); err == nil {
+		t.Fatal("moeCacheMib larger than model size must be rejected")
+	}
+	ok := 64
+	if err := ValidateOperatorLoadModelR1115(&types.OperatorLoadOptions{MoECacheMib: &ok}, meta); err != nil {
+		t.Fatalf("valid cache size rejected: %v", err)
+	}
+	share := 0.5
+	if err := ValidateOperatorLoadModelR1115(&types.OperatorLoadOptions{MoECacheCPUShare: &share}, meta); err == nil {
+		t.Fatal("moeCacheCpuShare without moeCacheMib must be rejected at model validation")
+	}
+}

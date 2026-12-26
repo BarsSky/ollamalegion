@@ -1,3 +1,12 @@
+## [Unreleased — R1139: границы operatorLoad и autoload-путь, 2026-12-26]
+
+- `ValidateOperatorLoadModelR1115` сначала вызывает `OperatorLoadOptions.Validate`
+  (share без кэша отклоняется до загрузки) и отклоняет `moeCacheMib` больше
+  размера модели (`SizeBytes`), если размер известен.
+- Тест `AutoLoadProfileKeepsOperatorLoad`: авто-загрузка строит запрос без
+  operatorLoad, но общий `applyProfileLoadParams` доносит его из профиля.
+- Проверки: `internal/balancer` (stub), `internal/cppbackend`.
+
 ## [Unreleased — R1138: capacity plan показывает исключённые RPC-серверы, 2026-12-26]
 
 - `capacity/plan` теперь отдаёт `rpc_servers` и `rpc_excluded`

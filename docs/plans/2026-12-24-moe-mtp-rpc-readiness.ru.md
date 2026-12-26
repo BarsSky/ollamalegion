@@ -6,9 +6,9 @@
 Nemotron и ручной оффлайн Qwen4), RPC-донор отдельно. R1143: MTP-helper
 реализован (draft/verify/rollback/streaming) и проверен на CPU на реальной
 MTP-модели Qwen3.8-9B (`nextn_predict_layers=1`); live-приёмка через
-worker/balancer на Qwen3.8 пройдена (load 145.5 с, nonstream 200, streaming
-200/14 data-чанков, RPC-раскладка); Qwen4-файла по-прежнему нет; отметка
-`[x]` — только после доказательства.
+worker/balancer на Qwen3.8 пройдена (load 115–145 с, nonstream/stream 200,
+повторный запрос, tool-call, RPC-раскладка); Qwen4-файла по-прежнему нет;
+отметка `[x]` — только после доказательства.
 
 **Основание:** [R1113: разбор Qwen4](2026-12-24-sampling-and-slot-observability.ru.md),
 [R1114: рекомендация окон](2026-12-24-slot-window-recommendation-r1114.ru.md),
@@ -845,16 +845,20 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   обновлены; чужие модели без слоя по-прежнему отклоняются. Live Qwen3.8:
   worker r1143, load через balancer proxy, `operator_load_applied.mtp=true`,
   `load_capabilities.mtp=true`, inference nonstream/stream 200; раскладка
-  CPU=14 + CUDA0=11 + RPC0=9. После теста worker возвращён на r1134, gate
-  выключен. Артефакт: `dist/qwen38-mtp/qwen38-mtp.json`.
+  CPU=14 + CUDA0=11 + RPC0=9. Расширенный прогон: nonstream 18 токенов за
+  8.65 с, streaming 14 data-чанков за 4.96 с, повторный запрос `Jupiter`,
+  tool-call `get_weather(Paris)` finish=`tool_calls`. После теста worker
+  возвращён на r1134, gate выключен. Артефакт:
+  `dist/qwen38-mtp/qwen38-mtp.json`.
 - [ ] B3. Streaming/cancel/tool-call/usage/память/fit/метрики acceptance.
   R1143: helper поддерживает streaming callback/abort/antiprompts/grammar/
   logit_bias; C-мост вызывает его для одного sequence и на CPU-стенде прошёл
   nonstream + stream + повторный stream. Live Qwen3.8 через balancer:
   nonstream 200 (18 completion tokens) и streaming 200 (14 data-чанков);
-  usage отдан. Reasoning budget и `seq_id>0` — fallback на обычный путь;
-  MTP-load с `n_parallel>1` отклоняется; учёт памяти draft-контекста,
-  cancellation/tool-call live и acceptance-метрики остаются открыты.
+  usage отдан. Live tool-call: `get_weather({"city":"Paris"})`,
+  finish=`tool_calls`. Reasoning budget и `seq_id>0` — fallback на обычный
+  путь; MTP-load с `n_parallel>1` отклоняется; учёт памяти draft-контекста,
+  cancellation live и acceptance-метрики остаются открыты.
 - [ ] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
   R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены
@@ -865,6 +869,25 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   (`operator_load_applied.mtp`, `mtpFeature`) видны через API. Отображение
   helper-status/live acceptance в WebUI и сборка webui-r1143 ещё не
   проверялись.
+
+### Qwen4 live checklist (понедельник, второй хост)
+
+- Образ с R1143 (bridge+helper) на втором хосте; архитектура GPU должна входить
+  в образ (локально проверен sm_86; для другой карты — пересобрать).
+- Включить `enableMTP=true`; `CPPWORKER_N_PARALLEL=1`; загрузить Qwen4 с
+  `operatorLoad.mtp=true` и `gpuLayers` по бюджету второго хоста.
+  MoE-поля включать только при необходимости (иначе шумят в сравнении).
+- Зафиксировать: load time, `operator_load_applied.mtp`, `load_capabilities`
+  (`mtpModel/mtpFeature/mtp`), наличие `[bridge] MTP helper initialized` в логе,
+  раскладку CPU/CUDA/RPC и `reasoning_budget=-1` в запросе.
+- Проверить nonstream, streaming, повторный запрос и tool-call; сравнить
+  latency/usage с MTP=false (baseline) на коротком промпте.
+- Отдельно проверить отказ `mtp=true` для Nemotron/dense (capability false);
+  Qwen4-файл/память — вне этой проверки.
+- Fit пока не учитывает draft-контекст MTP; при OOM/нехватке памяти снизить
+  `gpuLayers`, добавить RPC/память и записать факт, не маскировать fallback'ом.
+- Результат и логи — в отдельный артефакт (по аналогии с
+  `dist/qwen38-mtp/qwen38-mtp.json`).
 
 **Нативный C++ cppworker:**
 

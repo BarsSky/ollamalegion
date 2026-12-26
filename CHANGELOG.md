@@ -21,10 +21,11 @@
   Qwen4-файла нет; reasoning budget/parallel — fallback/отказ.
 - Live R1143: образ `cppworker:gpu-r1143` (sm_86) поднят worker'ом, load
   Qwen3.8-9B через balancer proxy с `operatorLoad.mtp=true`; `mtp=true` в
-  capability/applied; nonstream OpenAI вернул 18 токенов, streaming HTTP 200
-  (14 data-чанков). Раскладка CPU=14 + CUDA0=11 + RPC0=9; helper
-  инициализирован и на RPC-раскладке. После теста worker возвращён на r1134,
-  gates выключены. Артефакт: `dist/qwen38-mtp/qwen38-mtp.json`.
+  capability/applied; nonstream OpenAI вернул 18 токенов за 8.65 с, streaming
+  HTTP 200 (14 data-чанков) за 4.96 с; повторный запрос — `Jupiter`; tool-call
+  `get_weather(Paris)` с finish=`tool_calls`. Раскладка CPU=14 + CUDA0=11 +
+  RPC0=9; helper инициализирован и на RPC-раскладке. После теста worker
+  возвращён на r1134, gates выключены. Артефакт: `dist/qwen38-mtp/qwen38-mtp.json`.
 - WebUI-справка MTP обновлена: helper доступен только через явный gate и
   фактический MTP-слой; Qwen3.8-9B тоже имеет следующий слой.
 - Docker: `mtp_helper.h` добавлен в COPY-список bridge для GPU/CPU/r66

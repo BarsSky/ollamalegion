@@ -42,15 +42,27 @@ const (
 // политикой весов/mmап: при mmap эксперты file-backed, без mmap они резидентны.
 // R1155: MTP дополнительно резервирует draft-контекст (KV/rotation/RS).
 func ApplyOperatorMemoryBudgetR1115(op *types.OperatorLoadOptions, budget *memfit.Budget) {
+	ApplyOperatorMemoryBudgetForSlotsR1166(op, budget, 1)
+}
+
+// ApplyOperatorMemoryBudgetForSlotsR1166 — R1155 reserve is per MTP helper
+// context. A future parallel MTP load creates one target/draft context per
+// slot, so the fit must reserve N × (VRAM+RAM), not once. The current bridge
+// still rejects MTP with n_parallel>1; scaling is already applied so the
+// eventual enable cannot accidentally under-reserve.
+func ApplyOperatorMemoryBudgetForSlotsR1166(op *types.OperatorLoadOptions, budget *memfit.Budget, slots int) {
 	if op == nil || budget == nil {
 		return
+	}
+	if slots < 1 {
+		slots = 1
 	}
 	if op.MoECacheMib != nil && *op.MoECacheMib > 0 {
 		budget.VRAMReserve += memfit.MiBOf(int64(*op.MoECacheMib))
 	}
 	if op.MTP != nil && *op.MTP {
-		budget.VRAMReserve += memfit.MiBOf(mtpDraftVRAMReserveMib)
-		budget.RAMReserve += memfit.MiBOf(mtpDraftRAMReserveMib)
+		budget.VRAMReserve += memfit.MiBOf(int64(mtpDraftVRAMReserveMib * slots))
+		budget.RAMReserve += memfit.MiBOf(int64(mtpDraftRAMReserveMib * slots))
 	}
 }
 

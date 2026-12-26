@@ -1,3 +1,12 @@
+## [Unreleased — R1166: draft reserve на слот в fit, 2026-12-26]
+
+- R1155 резерв 256 MiB VRAM + 256 MiB RAM теперь масштабируется по
+  эффективному числу MTP-слотов (`ApplyOperatorMemoryBudgetForSlotsR1166`);
+  memfit в `backend_vram.go` передаёт `resolveNParallel`.
+- Пока bridge отклоняет MTP+n_parallel>1, поэтому фактический single-seq
+  резерв не изменился; масштабирование готовит fit к параллельному MTP и
+  исключает недобор памяти при будущем включении. Тест R1166 зелёный.
+
 ## [Unreleased — R1165: preflight в load-with-params, 2026-12-26]
 
 - `/api/models/load-with-params` теперь использует те же ранние проверки

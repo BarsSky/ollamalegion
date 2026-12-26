@@ -102,6 +102,24 @@ func TestR1155_MTPDraftMemoryReserve(t *testing.T) {
 	}
 }
 
+func TestR1166_MTPDraftReserveScalesWithSlots(t *testing.T) {
+	mtp := true
+	op := &types.OperatorLoadOptions{MTP: &mtp}
+	for _, slots := range []int{1, 2, 4} {
+		b := memfit.Budget{
+			VRAMFree: memfit.MiBOf(16384), VRAMReserve: memfit.MiBOf(1024),
+			RAMReserve: memfit.MiBOf(2048),
+		}
+		ApplyOperatorMemoryBudgetForSlotsR1166(op, &b, slots)
+		if want := memfit.MiBOf(int64(1024 + mtpDraftVRAMReserveMib*slots)); b.VRAMReserve != want {
+			t.Fatalf("slots=%d VRAMReserve = %s, want %s", slots, b.VRAMReserve, want)
+		}
+		if want := memfit.MiBOf(int64(2048 + mtpDraftRAMReserveMib*slots)); b.RAMReserve != want {
+			t.Fatalf("slots=%d RAMReserve = %s, want %s", slots, b.RAMReserve, want)
+		}
+	}
+}
+
 func TestR1115_OperatorLoadShadowDoesNotApply(t *testing.T) {
 	mib := 256
 	n := 2

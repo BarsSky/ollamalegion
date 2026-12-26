@@ -1015,6 +1015,43 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 `BatchedScheduler`; при N=2 и Qwen4 35B это ухудшает память и не решает
 per-seq class limits.
 
+### P3 handoff (R1176)
+
+Готовые кирпичи (не включены в продукт; fail-closed сохранён):
+
+- `bridge_mtp_create_nseq` + per-seq `begin/process/draft/accept/checkpoint`
+  в `c/bridge/csrc/mtp_helper.cpp`;
+- `bridge_batched_decode_all` / Go `BatchedDecodeAll` — logits для всех
+  verify-позиций;
+- `ModelHandle.MTPSeq*` обёртки;
+- `PlanMTPVerifyR1174` и `PlanMTPReplayR1175` с unit-тестами;
+- R1166: резерв draft-памяти масштабируется на число слотов.
+
+Ещё не подключено к `BatchedScheduler`:
+
+1. Разрешить `bridge_load_model` для MTP + `n_parallel>1`, создать helper
+   с `n_seq=n_parallel`, включить BatchedScheduler; проверить, что
+   legacy-путь при этом не вызывается.
+2. В `registerSession` делать `MTPSeqBegin(prompt)`; после каждого prefill
+   decode — `MTPSeqProcessBatch` для тех же токенов.
+3. В generation tick: `MTPSeqDraft` → собрать `[NextToken]+drafts` →
+   `BatchedDecodeAll` → `MTPSeqProcessBatch` → sample по logits →
+   `PlanMTPVerifyR1174` → `MTPSeqCheckpointSave` до verify и restore/replay
+   через `PlanMTPReplayR1175` и `MTPSeqCheckpointRestore*` → `MTPSeqAccept`.
+4. Per-seq sampler: BatchedScheduler сейчас использует общий
+   `sampleFromLogits`; нужно хранить seed/цепочку на sequence, иначе
+   temperature>0 acceptance некорректен.
+5. `tick` с mixed prefill/generation: MTP только когда все активные
+   sequence уже в generation, иначе обычный decode; отдельно проверить
+   EOG/stop/max_tokens для каждого слота.
+6. Nonstream-путь не использует BatchedScheduler — нужен отдельный
+   `GenerateWithContext` MTP-путь или перевод его на общий планировщик.
+7. Снять fail-closed только после live-тестов: Qwen3.8/MTP N=2, Qwen4/MTP
+   N=2, partial acceptance, cancel одного слота, разные окна slotPlan.
+
+Тестовая матрица P0 из R1162 остаётся обязательной; без неё параллельный
+MTP не включать.
+
 ### Qwen4 live checklist (понедельник, второй хост)
 
 - Образ с R1143 (bridge+helper) на втором хосте; архитектура GPU должна входить

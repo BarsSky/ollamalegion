@@ -140,6 +140,14 @@ func (bs *BatchedScheduler) tickMTPLocked(ctx context.Context, active []*Batched
 				return fmt.Errorf("draft seq=%d: %w", work.seqID, err)
 			}
 			work.drafts = drafts
+			// The single-sequence helper restores the draft checkpoint after
+			// drafting, before the target verification batch is processed. Without
+			// this the draft context already contains the draft tokens, and
+			// common_speculative_process tries to decode the same positions again
+			// (M-RoPE: X must be < Y). Target remains at the pre-verify checkpoint.
+			if err := bs.model.MTPSeqCheckpointRestoreDraft(int(work.seqID)); err != nil {
+				return fmt.Errorf("draft restore seq=%d: %w", work.seqID, err)
+			}
 		}
 		works = append(works, work)
 	}
@@ -262,6 +270,7 @@ func (bs *BatchedScheduler) mtpDispatchSession(ctx context.Context, w *mtpWorkR1
 	finished := s.Finished
 	s.mu.Unlock()
 
+	bs.model.MTPSeqGenerated(len(sent))
 	for _, tok := range sent {
 		select {
 		case s.TokenCh <- tok:

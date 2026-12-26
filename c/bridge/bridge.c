@@ -4589,6 +4589,14 @@ int bridge_model_mtp_seq_draft(ModelHandle model, int seq_id, int pos0,
     return n;
 }
 
+void bridge_model_mtp_seq_generated(ModelHandle model, int n_generated) {
+    if (model == NULL) return;
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp != NULL) {
+        bridge_mtp_seq_generated(im->mtp, n_generated);
+    }
+}
+
 int bridge_model_mtp_seq_accept(ModelHandle model, int seq_id, int n_accepted) {
     if (model == NULL) { set_error("bridge_model_mtp_seq_accept: model is NULL"); return -1; }
     InternalModel* im = (InternalModel*)model;

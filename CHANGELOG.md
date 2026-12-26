@@ -1,3 +1,18 @@
+## [Unreleased — R1178: parallel MTP live fixes, 2026-12-27]
+
+- Live Qwen3.8 probe (two concurrent streaming requests, gate on) reached
+  `requests=2, drafted=21, accepted=9`; both streams returned `stop`
+  (`Jupiter` and the sea sentence). First attempts exposed two real defects:
+  - draft context was not restored after drafting, so verification process
+    collided with draft KV positions;
+  - Qwen3.8 has `n_rs_seq>0`, so `common_context_can_seq_rm` returns RS, not
+    FULL; target checkpoints were never saved/loaded and `seq_rm` left the
+    verify suffix (M-RoPE X<Y). Checkpoints now work for FULL and RS.
+- Added `stat_generated` for the per-seq path (`MTPSeqGenerated`) and removed
+  temporary checkpoint/work debug prints.
+- Gate remains default off; only greedy, all-sessions-ready path tested;
+  nonstream and slotPlan still not wired.
+
 ## [Unreleased — R1177.2: cgo ModelHandle fix, 2026-12-27]
 
 - `MTPSeq*` Go-обёртки передают `m.ptr` как `C.ModelHandle`, а не

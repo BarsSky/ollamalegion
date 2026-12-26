@@ -184,6 +184,7 @@ extern "C" int bridge_mtp_seq_begin(
     auto & prompt = handle->prompts[(size_t) seq_id];
     prompt.assign(tokens, tokens + n_tokens);
     common_speculative_begin(handle->spec, (llama_seq_id) seq_id, prompt);
+    handle->stat_requests.fetch_add(1, std::memory_order_relaxed);
     return 0;
 }
 
@@ -256,6 +257,14 @@ extern "C" int bridge_mtp_seq_draft(
     return (int) result.size();
 }
 
+extern "C" void bridge_mtp_seq_generated(
+        struct bridge_mtp_handle* handle,
+        int n_generated) {
+    if (handle != nullptr && n_generated > 0) {
+        handle->stat_generated.fetch_add((uint64_t) n_generated, std::memory_order_relaxed);
+    }
+}
+
 extern "C" int bridge_mtp_seq_accept(
         struct bridge_mtp_handle* handle,
         int seq_id,
@@ -285,10 +294,17 @@ extern "C" int bridge_mtp_seq_ckpt_save(
         n_tokens,
         llama_memory_seq_pos_min(mem, (llama_seq_id) seq_id),
         llama_memory_seq_pos_max(mem, (llama_seq_id) seq_id));
-    if (common_context_can_seq_rm(handle->ctx_tgt) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+    // RS (n_rs_seq>0, Qwen3.8/Qwen4 hybrid) supports bounded partial removal
+    // diagnostics, but plain seq_rm did not actually drop the verify suffix in
+    // the live probe; checkpoint the full sequence state for FULL *and* RS.
+    const bool tgt_ckpt = common_context_can_seq_rm(handle->ctx_tgt) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
+                          common_context_can_seq_rm(handle->ctx_tgt) == COMMON_CONTEXT_SEQ_RM_TYPE_RS;
+    const bool dft_ckpt = common_context_can_seq_rm(handle->ctx_dft) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL ||
+                          common_context_can_seq_rm(handle->ctx_dft) == COMMON_CONTEXT_SEQ_RM_TYPE_RS;
+    if (tgt_ckpt) {
         ck.update_tgt(handle->ctx_tgt, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
     }
-    if (common_context_can_seq_rm(handle->ctx_dft) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+    if (dft_ckpt) {
         ck.update_dft(handle->ctx_dft, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
     }
     return 0;
@@ -301,7 +317,8 @@ extern "C" int bridge_mtp_seq_ckpt_restore_tgt(
         return -1;
     }
     auto & ck = handle->checkpoints[(size_t) seq_id];
-    if (common_context_can_seq_rm(handle->ctx_tgt) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+    const auto tgt_rm = common_context_can_seq_rm(handle->ctx_tgt);
+    if (tgt_rm == COMMON_CONTEXT_SEQ_RM_TYPE_FULL || tgt_rm == COMMON_CONTEXT_SEQ_RM_TYPE_RS) {
         if (!ck.load_tgt(handle->ctx_tgt, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
             return -1;
         }
@@ -309,7 +326,8 @@ extern "C" int bridge_mtp_seq_ckpt_restore_tgt(
     // Remove the verify suffix in both modes. For FULL contexts the state was
     // restored first; for ordinary attention this is the seq_rm that the
     // single-sequence loop performs after sampling.
-    llama_memory_seq_rm(llama_get_memory(handle->ctx_tgt), (llama_seq_id) seq_id, ck.pos_max + 1, -1);
+    llama_memory_t mem = llama_get_memory(handle->ctx_tgt);
+    llama_memory_seq_rm(mem, (llama_seq_id) seq_id, ck.pos_max + 1, -1);
     return 0;
 }
 
@@ -320,7 +338,8 @@ extern "C" int bridge_mtp_seq_ckpt_restore_dft(
         return -1;
     }
     auto & ck = handle->checkpoints[(size_t) seq_id];
-    if (common_context_can_seq_rm(handle->ctx_dft) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+    const auto dft_rm = common_context_can_seq_rm(handle->ctx_dft);
+    if (dft_rm == COMMON_CONTEXT_SEQ_RM_TYPE_FULL || dft_rm == COMMON_CONTEXT_SEQ_RM_TYPE_RS) {
         if (!ck.load_dft(handle->ctx_dft, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
             return -1;
         }

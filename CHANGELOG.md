@@ -1,3 +1,18 @@
+## [Unreleased — R1159: ранняя проверка operatorLoad, 2026-12-26]
+
+- `/api/models/load` теперь валидирует `operatorLoad` по разрешённым метаданным
+  до async-202. Некорректный `nCpuMoe` (больше числа слоёв) и аналогичные
+  ошибки возвращаются сразу 400, а не теряются в фоновой загрузке, где
+  progress мог отвечать 404 до таймаута.
+- Это устранило 20-минутное ожидание при тесте Qwen4 `nCpuMoe=42` (ошибка
+  валидации: `nCpuMoe=42 exceeds model layers=41`). Глубокий путь загрузки
+  сохраняет повторную проверку перед llama.cpp.
+
+## [Unreleased — R1158: MTP capability limits, 2026-12-26]
+
+- Capability-строка MTP теперь явно сообщает ограничения: single sequence,
+  `n_parallel=1`, без `slotPlan`; draft reserve 256 MiB учитывается в fit.
+
 ## [Unreleased — R1157: MTP + slotPlan fail-closed, 2026-12-26]
 
 - MTP с многомерным `slotPlan` сейчас не поддерживается: single-sequence

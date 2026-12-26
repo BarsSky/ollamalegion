@@ -1,3 +1,10 @@
+## [Unreleased — R1156: advisor warning для MoE cache, 2026-12-26]
+
+- Advisor теперь предупреждает: MoE cache работает только для GPU-слоёв,
+  у которых все эксперты в CPU; `nCpuMoe` должен покрывать эти слои (часто
+  все), иначе worker пишет «no layer has all experts in CPU memory» и
+  отключает cache. Тест R1141 дополнен проверкой предупреждения.
+
 ## [Unreleased — R1155: MTP draft-memory reserve в fit, 2026-12-26]
 
 - `ApplyOperatorMemoryBudgetR1115` при `operatorLoad.mtp=true` резервирует

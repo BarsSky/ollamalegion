@@ -3,6 +3,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"ollama-loadbalancer/internal/cppbackend"
@@ -41,6 +42,16 @@ func TestR1141_MoEAdviceQ2FitsLocal(t *testing.T) {
 	}
 	if *out.Recommended.NCPUMoe <= 0 || out.RecommendedLoadMode != "none" {
 		t.Fatalf("Q2 nCpuMoe/loadMode = %v/%q, advice=%+v", out.Recommended.NCPUMoe, out.RecommendedLoadMode, out)
+	}
+	foundCacheWarning := false
+	for _, w := range out.Warnings {
+		if strings.Contains(w, "MoE cache only caches GPU-assigned layers") {
+			foundCacheWarning = true
+			break
+		}
+	}
+	if !foundCacheWarning {
+		t.Fatalf("Q2 advice must warn about MoE cache eligibility: %v", out.Warnings)
 	}
 	t.Logf("Q2 advice: nCpuMoe=%d gpu=%v ram=%v reason=%s", *out.Recommended.NCPUMoe, out.Budget["safeVramMb"], out.Budget["safeRamMb"], out.Reason)
 }

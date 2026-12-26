@@ -269,6 +269,7 @@ func recommendOperatorLoadR1141(meta *cppbackend.GGUFModelMeta, archType string,
 		}
 		if out.Recommended != nil {
 			out.Warnings = append(out.Warnings, "recommendation is an estimate; moeCacheMib starts at 0 and is tuned after a successful load")
+			out.Warnings = append(out.Warnings, "MoE cache only caches GPU-assigned layers whose experts are all in CPU memory; nCpuMoe must cover those layers (often all layers), otherwise the worker logs 'no layer has all of its experts in CPU memory' and disables the cache")
 		}
 		return nil
 	}()

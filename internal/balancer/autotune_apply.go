@@ -129,6 +129,12 @@ func (p *Proxy) ApplyAutoTunePlan(backendID string, plan *AutoTuneReloadPlan) *A
 		fa := plan.FlashAttn
 		req.FlashAttn = &fa
 	}
+	// R1148: AutoTune reload — такой же путь загрузки; operator-only MoE/MTP
+	// из профиля не должен теряться, даже если профиль не pinned (AutoTune
+	// сам является автоматическим reload и не должен молча снимать политику).
+	if prof, ok := p.GetModelProfile(plan.ModelName); ok && prof.OperatorLoad != nil {
+		req.OperatorLoad = prof.OperatorLoad.Clone()
+	}
 
 	// 4) Load with new params (wait for completion)
 	mm := p.autotuneModelManager()

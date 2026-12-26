@@ -794,6 +794,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   R1145: тест `TestR1145_ReloadProfileCarriesMTP` подтверждает, что
   «Применить профиль» передаёт `operatorLoad.mtp=true` в `/api/models/reload`;
   live Qwen3.8 profile/apply перезагрузил модель с MTP-helper.
+  R1148: AutoTune reload явно копирует `operatorLoad` из профиля модели в
+  `/api/models/load`; расширенный тест `TestExecuteAutoTuneReload_AppliesPlan`
+  проверяет `operatorLoad.mtp=true` в теле загрузки.
 - [x] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
   MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
   fail-closed на неизвестной capability. R1139: `OperatorLoadOptions.Validate`

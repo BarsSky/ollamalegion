@@ -1,3 +1,11 @@
+## [Unreleased — R1148: AutoTune сохраняет operatorLoad, 2026-12-26]
+
+- AutoTune reload теперь явно переносит `operatorLoad` из профиля модели в
+  load-запрос, даже если профиль не pinned. Иначе автоматический reload мог
+  молча потерять MoE/MTP-политику оператора.
+- Тест `TestExecuteAutoTuneReload_AppliesPlan` расширен проверкой
+  `operatorLoad.mtp=true` в фактическом теле `/api/models/load`.
+
 ## [Unreleased — R1147: reasoning-budget fallback live, 2026-12-26]
 
 - Qwen3.8 с MTP-helper загружен, затем запрос с `reasoning_budget=0` и

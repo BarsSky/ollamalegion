@@ -91,6 +91,10 @@ func TestExecuteAutoTuneReload_AppliesPlan(t *testing.T) {
 		},
 	}
 	p := newProxyWithCleanup(t, cfg)
+	mtp := true
+	p.SetModelProfile("m1", types.LlamaCppModelProfile{
+		OperatorLoad: &types.OperatorLoadOptions{MTP: &mtp},
+	})
 
 	circuit := NewAutoTuneTracker(DefaultAutoTuneCircuitConfig()).GetCircuit("b-autotune", "m1")
 	plan := &AutoTuneReloadPlan{
@@ -124,5 +128,9 @@ func TestExecuteAutoTuneReload_AppliesPlan(t *testing.T) {
 	}
 	if got, ok := body["gpuLayers"].(float64); !ok || int(got) != 20 {
 		t.Errorf("gpuLayers не доехал до cppworker: %v", body)
+	}
+	op, ok := body["operatorLoad"].(map[string]interface{})
+	if !ok || op["mtp"] != true {
+		t.Errorf("AutoTune reload потерял operatorLoad.mtp из профиля: %v", body)
 	}
 }

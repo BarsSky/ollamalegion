@@ -55,6 +55,22 @@ check('R1135: MTP-поле скрыто для модели без MTP-слоя'
     assert.strictEqual(unknown.indexOf('data-mp-operator="mtp"'), -1);
 });
 
+check('R1137: загруженная модель показывает requested/planned/applied/capability', () => {
+    const html = M.operatorLoadBlockHtml({
+        mtpModel: false,
+        loaded: true,
+        requested: { moeCacheMib: 1024, nCpuMoe: 23 },
+        planned: { moeCacheMib: 1024, nCpuMoe: 23 },
+        applied: { moeCacheMib: 1024, nCpuMoe: 23 },
+        loadCapabilities: { moe: true, mtpModel: false, mode: 'on', reason: 'model has no MTP layer' }
+    });
+    assert.ok(html.indexOf('data-role="operator-facts"') !== -1);
+    assert.ok(html.indexOf('moeCacheMib=1024') !== -1);
+    assert.ok(html.indexOf('nCpuMoe=23') !== -1);
+    assert.ok(html.indexOf('MoE=✓') !== -1);
+    assert.ok(html.indexOf('MTPModel=—') !== -1);
+});
+
 check('R1115: fill/read сохраняют значения и различают false', () => {
     const root = fakeRoot();
     M.operatorLoadFill(root, { operatorLoad: { moeCacheMib: 256, moeCacheCpuShare: 0.25, nCpuMoe: 2, mtp: false } });

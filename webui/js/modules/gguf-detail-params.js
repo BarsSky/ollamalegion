@@ -622,6 +622,19 @@
             }
         }
 
+        // R1137: запрошенный/запланированный/применённый operatorLoad и
+        // capability — в карточку, а не только в /api/models. Для диска фактов
+        // загрузки нет; передаём то, что реально есть в строке загруженной
+        // модели (camelCase от балансера или snake_case от воркера).
+        var operatorFacts = {
+            mtpModel: mtpSupport,
+            loaded: isLoaded,
+            requested: (model && (model.operatorLoad || model.operator_load)) || null,
+            planned: (model && (model.operatorLoadPlanned || model.operator_load_planned)) || null,
+            applied: (model && (model.operatorLoadApplied || model.operator_load_applied)) || null,
+            loadCapabilities: (model && (model.loadCapabilities || model.load_capabilities)) || null
+        };
+
         return '<div class="gguf-mp-editor" data-model="' + Utils.escapeHtml(safeName) + '" data-source="' + (isLoaded ? 'loaded' : 'disk') + '">' +
             '<div class="gguf-mp-block" data-mp-block="active">' +
                 '<div class="gguf-mp-title">' + Utils.escapeHtml(_('gguf.mp_table_active', 'Действующие значения')) +
@@ -634,7 +647,7 @@
                 diffSummary +
             '</div>' +
             advancedViewHtml +
-            (M && typeof M.operatorLoadBlockHtml === 'function' ? M.operatorLoadBlockHtml({ mtpModel: mtpSupport }) : '') +
+            (M && typeof M.operatorLoadBlockHtml === 'function' ? M.operatorLoadBlockHtml(operatorFacts) : '') +
             mpSlotPlanBlockHtml((values && values.contextLength) ||
                 (defaultsEffective && defaultsEffective.contextLength) || 16384,
                 (M && typeof M.kvPlanFacts === 'function' && opts.model) ? M.kvPlanFacts(opts.model) : null,

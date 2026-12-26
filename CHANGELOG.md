@@ -1,3 +1,15 @@
+## [Unreleased — R1137: requested/planned/applied operatorLoad в карточке модели, 2026-12-26]
+
+- WebUI показывает для загруженной модели не только поля профиля, но и
+  фактические `operatorLoad`/`operatorLoadPlanned`/`operatorLoadApplied` и
+  capability MoE/MTP (`mode`, `reason`). Это закрывает требование
+  «запрошено ≠ действует»: оператор видит, что было запрошено, что попало в
+  план и что реально применено.
+- Формат фактов: `moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`, `mtp`;
+  capability — `MoE/MoECache/nCpuMoe/MTPModel/MTPFeature/MTP`, режим и причина.
+- Для дисковых моделей фактов загрузки нет; блок показывает только профиль.
+- Тест `operator-load-ui-r1115.test.js` дополнен проверкой фактов.
+
 ## [Unreleased — R1136: lazy MoE/MTP capability для моделей на диске, 2026-12-26]
 
 - Исправлена capability-карточка `/api/models/files`: признаки `moe`,

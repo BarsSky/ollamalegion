@@ -790,7 +790,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 - [ ] A5. RPC: version_mismatch/feature-capability в capacity plan; конкурентная
   загрузка; auto-fallback с явной причиной; отдельный feature negotiation.
 - [ ] A6. Наблюдаемость: cache hit/acceptance, фактический loadMode, причина
-  выбора; UI-сессии не выдавать за уникальных клиентов.
+  выбора; UI-сессии не выдавать за уникальных клиентов. R1137: в WebUI
+  показаны requested/planned/applied operatorLoad и capability (mode/reason);
+  cache hit/acceptance и фактический loadMode ещё открыты.
 - [ ] A7. Live/регрессия: Q2/Q4/Q5, local/RPC, cache/nCpuMoe/loadMode,
   Qwen4/память; balancer-порты; Qwen3-4B/9B, slotPlan, tool calls, очередь.
 - [ ] A8. Документация: справочник оператора + native handoff; default off.

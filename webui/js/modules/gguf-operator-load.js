@@ -22,6 +22,44 @@
     }
     function numOrEmpty(v) { return (v === null || v === undefined || v === '') ? '' : String(v); }
 
+    // R1137: человекочитаемые requested/planned/applied/capability.
+    function operatorLoadValue(o) {
+        if (!o || typeof o !== 'object') return '';
+        var parts = [];
+        if (o.moeCacheMib !== null && o.moeCacheMib !== undefined) parts.push('moeCacheMib=' + o.moeCacheMib);
+        if (o.moeCacheCpuShare !== null && o.moeCacheCpuShare !== undefined) parts.push('moeCacheCpuShare=' + o.moeCacheCpuShare);
+        if (o.nCpuMoe !== null && o.nCpuMoe !== undefined) parts.push('nCpuMoe=' + o.nCpuMoe);
+        if (o.mtp !== null && o.mtp !== undefined) parts.push('mtp=' + (o.mtp ? 'true' : 'false'));
+        return parts.join(', ');
+    }
+    function operatorCapabilityValue(c) {
+        if (!c || typeof c !== 'object') return '';
+        var parts = [];
+        if (typeof c.moe === 'boolean') parts.push('MoE=' + (c.moe ? '✓' : '—'));
+        if (typeof c.moeCache === 'boolean') parts.push('MoECache=' + (c.moeCache ? '✓' : '—'));
+        if (typeof c.nCpuMoe === 'boolean') parts.push('nCpuMoe=' + (c.nCpuMoe ? '✓' : '—'));
+        if (typeof c.mtpModel === 'boolean') parts.push('MTPModel=' + (c.mtpModel ? '✓' : '—'));
+        if (typeof c.mtpFeature === 'boolean') parts.push('MTPFeature=' + (c.mtpFeature ? '✓' : '—'));
+        if (typeof c.mtp === 'boolean') parts.push('MTP=' + (c.mtp ? '✓' : '—'));
+        if (c.mode) parts.push('mode=' + c.mode);
+        if (c.reason) parts.push('reason=' + c.reason);
+        return parts.join(', ');
+    }
+    function operatorFactsHtml(info) {
+        if (!info || typeof info !== 'object') return '';
+        var rows = [];
+        var notSet = tr('gguf.mp_operator_not_set', '—');
+        var line = function (label, value) {
+            return '<div><b>' + esc(label) + ':</b> ' + esc(value || notSet) + '</div>';
+        };
+        if (info.loaded || info.requested) rows.push(line(tr('gguf.mp_operator_facts_requested', 'Запрошено'), operatorLoadValue(info.requested)));
+        if (info.loaded || info.planned) rows.push(line(tr('gguf.mp_operator_facts_planned', 'План'), operatorLoadValue(info.planned)));
+        if (info.loaded || info.applied) rows.push(line(tr('gguf.mp_operator_facts_applied', 'Применено'), operatorLoadValue(info.applied)));
+        if (info.loadCapabilities) rows.push(line(tr('gguf.mp_operator_facts_capabilities', 'Capability'), operatorCapabilityValue(info.loadCapabilities)));
+        if (!rows.length) return '';
+        return '<div class="gguf-mp-slotplan-hint" data-role="operator-facts" style="margin-top:6px;">' + rows.join('') + '</div>';
+    }
+
     M.operatorLoadBlockHtml = function (info) {
         // R1135: MTP-поле показываем только для модели с фактическим MTP-слоем.
         // Для dense/Nemotron и моделей с неизвестной capability поле не
@@ -64,6 +102,7 @@
                 mtpField +
             '</div>' +
             mtpNote +
+            operatorFactsHtml(info) +
             '<div class="gguf-mp-slotplan-hint">' +
                 esc(tr('gguf.mp_operator_gate_hint',
                     'Сначала включите MoE-кэш/nCpuMoe в настройках бэкенда (или CPPWORKER_ENABLE_MOE_CACHE/CPPWORKER_ENABLE_N_CPU_MOE). MTP=true сейчас даёт явный отказ воркера.')) +

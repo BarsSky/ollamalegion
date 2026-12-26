@@ -18,8 +18,13 @@
   greedy MTP-генерация, antiprompt stop, chunked prefill 800 токенов,
   повторный запрос после M-RoPE, grammar `yes`, streaming callback; C-мост
   (`bridge_infer`/`bridge_infer_stream`) дал nonstream и два stream-вызова.
-  Qwen4/live через worker/balancer ещё не проверялись; reasoning budget/
-  parallel — fallback/отказ.
+  Qwen4-файла нет; reasoning budget/parallel — fallback/отказ.
+- Live R1143: образ `cppworker:gpu-r1143` (sm_86) поднят worker'ом, load
+  Qwen3.8-9B через balancer proxy с `operatorLoad.mtp=true`; `mtp=true` в
+  capability/applied; nonstream OpenAI вернул 18 токенов, streaming HTTP 200
+  (14 data-чанков). Раскладка CPU=14 + CUDA0=11 + RPC0=9; helper
+  инициализирован и на RPC-раскладке. После теста worker возвращён на r1134,
+  gates выключены. Артефакт: `dist/qwen38-mtp/qwen38-mtp.json`.
 - WebUI-справка MTP обновлена: helper доступен только через явный gate и
   фактический MTP-слой; Qwen3.8-9B тоже имеет следующий слой.
 - Docker: `mtp_helper.h` добавлен в COPY-список bridge для GPU/CPU/r66

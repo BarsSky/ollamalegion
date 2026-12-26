@@ -6,8 +6,9 @@
 Nemotron и ручной оффлайн Qwen4), RPC-донор отдельно. R1143: MTP-helper
 реализован (draft/verify/rollback/streaming) и проверен на CPU на реальной
 MTP-модели Qwen3.8-9B (`nextn_predict_layers=1`); live-приёмка через
-worker/balancer и Qwen4 всё ещё открыты; отметка `[x]` — только после
-доказательства.
+worker/balancer на Qwen3.8 пройдена (load 145.5 с, nonstream 200, streaming
+200/14 data-чанков, RPC-раскладка); Qwen4-файла по-прежнему нет; отметка
+`[x]` — только после доказательства.
 
 **Основание:** [R1113: разбор Qwen4](2026-12-24-sampling-and-slot-observability.ru.md),
 [R1114: рекомендация окон](2026-12-24-slot-window-recommendation-r1114.ru.md),
@@ -814,8 +815,10 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   суммарный бюджет, а не в `nCpuMoe=23`. См. `dist/cascade3-q4/README.md`.
   R1143: локальный Qwen3.8-9B-Distill имеет `nextn_predict_layers=1` и
   использован как реальная MTP-фикстура для CPU-проверки helper'а; это не
-  Qwen4, но подтверждает работу draft/verify на MTP-GGUF. Qwen4 live всё ещё
-  требует файла/памяти и отдельного прогона через worker/balancer.
+  Qwen4, но подтверждает работу draft/verify на MTP-GGUF. Live R1143:
+  worker-образ gpu-r1143, load через balancer proxy с RPC-раскладкой,
+  nonstream/stream 200; после теста worker возвращён на r1134. Qwen4 live
+  всё ещё требует файла/памяти.
 - [ ] A8. Документация: справочник оператора + native handoff; default off.
 
 **MTP (интеграция кода; live позже):**
@@ -839,22 +842,29 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   целевом контексте запрещён; MVP один sequence.
   R1143: `enableMTP` + `operatorLoad.mtp` для модели с nextn>0 теперь
   устанавливают `bridge.ModelConfig.LoadMTP`; capability/mtp и applied
-  обновлены; чужие модели без слоя по-прежнему отклоняются. Live через
-  worker/balancer не проверено.
+  обновлены; чужие модели без слоя по-прежнему отклоняются. Live Qwen3.8:
+  worker r1143, load через balancer proxy, `operator_load_applied.mtp=true`,
+  `load_capabilities.mtp=true`, inference nonstream/stream 200; раскладка
+  CPU=14 + CUDA0=11 + RPC0=9. После теста worker возвращён на r1134, gate
+  выключен. Артефакт: `dist/qwen38-mtp/qwen38-mtp.json`.
 - [ ] B3. Streaming/cancel/tool-call/usage/память/fit/метрики acceptance.
   R1143: helper поддерживает streaming callback/abort/antiprompts/grammar/
   logit_bias; C-мост вызывает его для одного sequence и на CPU-стенде прошёл
-  nonstream + stream + повторный stream. Reasoning budget и `seq_id>0` —
-  fallback на обычный путь; MTP-load с `n_parallel>1` отклоняется; учёт
-  памяти draft-контекста, tool-call live и acceptance-метрики открыты.
+  nonstream + stream + повторный stream. Live Qwen3.8 через balancer:
+  nonstream 200 (18 completion tokens) и streaming 200 (14 data-чанков);
+  usage отдан. Reasoning budget и `seq_id>0` — fallback на обычный путь;
+  MTP-load с `n_parallel>1` отклоняется; учёт памяти draft-контекста,
+  cancellation/tool-call live и acceptance-метрики остаются открыты.
 - [ ] B4. Unit/synthetic тесты; Qwen4 live — после файла и памяти; Nemotron
   всегда `mtp.unsupported`.
-  R1143: CPU-проба Qwen3.8-9B пройдена (см. B1); Qwen4-файла по-прежнему нет,
-  live-приёмка через worker/balancer открыта.
+  R1143: CPU-проба и live-прогон Qwen3.8-9B через worker/balancer пройдены
+  (см. B1/B2); Qwen4-файла по-прежнему нет.
 - [ ] B5. UI: показывать MTP только при layer capability; статус helper;
   запрошено/факт. R1143: capability `mtp` теперь true только при layer +
-  enableMTP; UI-поле уже gated по mtpModel; отображение helper-status/live
-  acceptance ещё не добавлено.
+  enableMTP; UI-поле уже gated по mtpModel; live-факты
+  (`operator_load_applied.mtp`, `mtpFeature`) видны через API. Отображение
+  helper-status/live acceptance в WebUI и сборка webui-r1143 ещё не
+  проверялись.
 
 **Нативный C++ cppworker:**
 

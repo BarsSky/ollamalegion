@@ -1,3 +1,11 @@
+## [Unreleased — R1161: ранняя operatorLoad-проверка в reload, 2026-12-26]
+
+- Общий preflight `preflightOperatorLoadR1161` теперь используется и для
+  `/api/models/reload` (включая profile/apply), а не только для
+  `/api/models/load`. Некорректный `operatorLoad` отклоняется 400 до
+  фонового reload/async.
+- Go-набор cmd/cppworker зелёный.
+
 ## [Unreleased — R1160: Qwen4 MoE cache live, 2026-12-26]
 
 - Qwen4 RPC с `moeCacheMib=2048`, `nCpuMoe=41` (максимум для 41 слоя) и MTP:

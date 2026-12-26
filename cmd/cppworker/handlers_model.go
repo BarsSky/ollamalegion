@@ -15,6 +15,29 @@ import (
 	"ollama-loadbalancer/pkg/types"
 )
 
+// preflightOperatorLoadR1161 — validate operatorLoad against resolved model
+// metadata before the async/reload path. R1159 did this for /api/models/load;
+// reload/profile-apply has the same failure mode (400 lost in a background
+// operation). Returns false after writing the HTTP error.
+func preflightOperatorLoadR1161(w http.ResponseWriter, modelName string, op *types.OperatorLoadOptions) bool {
+	if op == nil || op.IsZero() || backend == nil {
+		return true
+	}
+	mm := backend.ModelManager()
+	if mm == nil {
+		return true
+	}
+	meta, err := mm.GetModelMetaResolved(modelName)
+	if err != nil || meta == nil {
+		return true
+	}
+	if err := cppbackend.ValidateOperatorLoadModelR1115(op, meta); err != nil {
+		writeError(w, http.StatusBadRequest, "operator load: "+err.Error())
+		return false
+	}
+	return true
+}
+
 // ============================================================
 // Model management handlers
 // ============================================================
@@ -281,15 +304,8 @@ func handleLoadModel(w http.ResponseWriter, r *http.Request) {
 	// a background goroutine and the caller polls a 404 progress endpoint until
 	// timeout. Validate against resolved metadata when it is available; the
 	// deep load path re-checks the same constraint before touching llama.cpp.
-	if opts.OperatorLoad != nil && !opts.OperatorLoad.IsZero() && backend != nil {
-		if mm := backend.ModelManager(); mm != nil {
-			if metaOp, metaErr := mm.GetModelMetaResolved(modelName); metaErr == nil && metaOp != nil {
-				if err := cppbackend.ValidateOperatorLoadModelR1115(opts.OperatorLoad, metaOp); err != nil {
-					writeError(w, http.StatusBadRequest, "operator load: "+err.Error())
-					return
-				}
-			}
-		}
+	if !preflightOperatorLoadR1161(w, modelName, opts.OperatorLoad) {
+		return
 	}
 	// R83/v67 (2026-10-02): per-model reasoning на legacy /api/models/load.
 	// Балансер шлёт enableReasoning ВСЕГДА при загрузке по профилю модели
@@ -948,6 +964,9 @@ func handleReloadModel(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := cppbackend.NormalizeSlotPlanLoadOptsR1101(&opts); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !preflightOperatorLoadR1161(w, req.Name, opts.OperatorLoad) {
 		return
 	}
 	// === Auto-offload: если GPULayers=-2 (AUTO) или auto_offload включён —

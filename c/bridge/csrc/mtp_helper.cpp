@@ -28,6 +28,10 @@ struct bridge_mtp_handle {
     llama_context* ctx_dft = nullptr;
     common_speculative* spec = nullptr;
     int max_draft = 3;
+    // P1 (R1167): number of sequences this helper is allowed to draft for.
+    // The current product path creates n_seq=1; BatchedScheduler MTP will use
+    // n_seq>1 together with per-seq draft/accept calls.
+    int n_seq = 1;
     // R1154: acceptance observability. Atomics: /api/models may read stats
     // while a generation is still running.
     std::atomic<uint64_t> stat_requests{0};
@@ -42,10 +46,11 @@ static void mtp_set_error(char** error_msg, const char* msg) {
     }
 }
 
-extern "C" struct bridge_mtp_handle* bridge_mtp_create(
+extern "C" struct bridge_mtp_handle* bridge_mtp_create_nseq(
         void* model_v,
         void* ctx_tgt_v,
         int max_draft,
+        int n_seq,
         char** error_msg) {
     if (error_msg != nullptr) *error_msg = nullptr;
     auto* model   = static_cast<llama_model*>(model_v);
@@ -55,6 +60,11 @@ extern "C" struct bridge_mtp_handle* bridge_mtp_create(
         return nullptr;
     }
     if (max_draft <= 0) max_draft = 3;
+    if (n_seq <= 0) n_seq = 1;
+    if (n_seq > 256) {
+        mtp_set_error(error_msg, "MTP helper: n_seq exceeds engine limit 256");
+        return nullptr;
+    }
     if (llama_model_n_layer_nextn(model) <= 0) {
         // no MTP layer — helper cannot be created
         mtp_set_error(error_msg, "MTP helper: target model has no MTP/NextN layer");
@@ -72,9 +82,9 @@ extern "C" struct bridge_mtp_handle* bridge_mtp_create(
     cp.n_ubatch           = llama_n_ubatch(ctx_tgt);
     cp.n_threads          = llama_n_threads(ctx_tgt);
     cp.n_threads_batch    = llama_n_threads_batch(ctx_tgt);
-    cp.n_seq_max          = 1;
+    cp.n_seq_max          = (uint32_t) n_seq;
     cp.n_rs_seq           = 0;
-    cp.n_outputs_max      = std::max<uint32_t>(1, llama_n_batch(ctx_tgt));
+    cp.n_outputs_max      = std::max<uint32_t>((uint32_t) n_seq, llama_n_batch(ctx_tgt));
     cp.n_outputs_max_per_seq = (uint32_t) (max_draft + 1);
 
     llama_context* ctx_dft = llama_init_from_model(model, cp);
@@ -95,7 +105,7 @@ extern "C" struct bridge_mtp_handle* bridge_mtp_create(
 
     common_speculative* spec = nullptr;
     try {
-        spec = common_speculative_init(sp, 1);
+        spec = common_speculative_init(sp, (uint32_t) n_seq);
     } catch (const std::exception& e) {
         mtp_set_error(error_msg, e.what());
         spec = nullptr;
@@ -120,7 +130,16 @@ extern "C" struct bridge_mtp_handle* bridge_mtp_create(
     h->ctx_dft   = ctx_dft;
     h->spec      = spec;
     h->max_draft = max_draft;
+    h->n_seq     = n_seq;
     return h;
+}
+
+extern "C" struct bridge_mtp_handle* bridge_mtp_create(
+        void* model_v,
+        void* ctx_tgt_v,
+        int max_draft,
+        char** error_msg) {
+    return bridge_mtp_create_nseq(model_v, ctx_tgt_v, max_draft, 1, error_msg);
 }
 
 extern "C" void bridge_mtp_destroy(struct bridge_mtp_handle* handle) {
@@ -183,6 +202,10 @@ extern "C" int bridge_mtp_generate_greedy(
     llama_context* ctx_dft = handle->ctx_dft;
     if (model == nullptr || ctx_tgt == nullptr || ctx_dft == nullptr || handle->spec == nullptr) {
         mtp_set_error(error_msg, "MTP generate: helper is not initialized");
+        return 1;
+    }
+    if (handle->n_seq != 1) {
+        mtp_set_error(error_msg, "MTP generate: single-sequence path called with n_seq>1");
         return 1;
     }
     handle->stat_requests.fetch_add(1, std::memory_order_relaxed);

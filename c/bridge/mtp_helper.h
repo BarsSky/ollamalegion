@@ -24,6 +24,15 @@ struct bridge_mtp_handle;
 // common_speculative. model/ctx_tgt — непрозрачные llama_model*/llama_context*.
 // При ошибке возвращает NULL и заполняет *error_msg (malloc, caller free).
 // max_draft <= 0 → 3.
+// R1167: P1 per-seq helper creation. n_seq=1 is the current product path;
+// n_seq>1 is the foundation for BatchedScheduler MTP.
+struct bridge_mtp_handle* bridge_mtp_create_nseq(
+        void* model,
+        void* ctx_tgt,
+        int max_draft,
+        int n_seq,
+        char** error_msg);
+
 struct bridge_mtp_handle* bridge_mtp_create(
     void* model,
     void* ctx_tgt,

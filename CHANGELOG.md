@@ -1,3 +1,15 @@
+## [Unreleased — R1167: P1 per-seq MTP helper foundation, 2026-12-26]
+
+- `bridge_mtp_create_nseq` создаёт helper с `n_seq` (draft-контекст
+  `n_seq_max=n_seq`, `common_speculative_init(sp, n_seq)`); старый
+  `bridge_mtp_create` — обёртка с `n_seq=1`.
+- Single-sequence `bridge_mtp_generate` теперь явно отказывает при
+  `n_seq>1`, чтобы новый per-seq helper нельзя было случайно использовать
+  старым общим циклом с `llama_memory_clear`.
+- Это P1-фундамент для BatchedScheduler MTP; продуктовая сборка всё ещё
+  создаёт `n_seq=1`, MTP+`n_parallel>1` остаётся fail-closed.
+- C++ syntax-check `mtp_helper.cpp` зелёный.
+
 ## [Unreleased — R1166: draft reserve на слот в fit, 2026-12-26]
 
 - R1155 резерв 256 MiB VRAM + 256 MiB RAM теперь масштабируется по

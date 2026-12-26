@@ -35,6 +35,11 @@
   `dist/second-stand-r1143` (worker sm_86, balancer/webui r1143, checksums,
   manifest, README-transfer) и образы balancer/webui r1143; второй хост не
   изменялся.
+- Live negative-проверка R1143/r1143: `enableMTP=true`, Qwen3-4B без MTP-слоя,
+  load с `operatorLoad.mtp=true` → worker отклоняет:
+  `operatorLoad: model has no MTP layer (nextn_predict_layers=0)`. Это
+  подтверждает, что MTP не применяется к модели без фактического слоя.
+  После проверки worker возвращён на r1134, gates выключены.
 - WebUI-справка MTP обновлена: helper доступен только через явный gate и
   фактический MTP-слой; Qwen3.8-9B тоже имеет следующий слой.
 - Docker: `mtp_helper.h` добавлен в COPY-список bridge для GPU/CPU/r66

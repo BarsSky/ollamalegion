@@ -895,6 +895,12 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
 - Локальный пакет для второго хоста:
   `dist/second-stand-r1143` (образы r1143, checksums, transfer-manifest,
   README-transfer.ru.md с этим чек-листом). Второй хост не изменялся.
+- Live negative R1143: Qwen3-4B (`nextn=0`) с `enableMTP=true` и
+  `operatorLoad.mtp=true` отклонён worker'ом:
+  `operatorLoad: model has no MTP layer (nextn_predict_layers=0)`;
+  MTP-helper не создавался. После проверки worker возвращён на r1134.
+- Qwen4 live — понедельник, второй хост; отдельный прогон после появления
+  файла/памяти.
 
 **Нативный C++ cppworker:**
 

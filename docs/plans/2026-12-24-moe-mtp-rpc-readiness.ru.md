@@ -871,8 +871,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   запрошено/факт. R1143: capability `mtp` теперь true только при layer +
   enableMTP; UI-поле уже gated по mtpModel; live-факты
   (`operator_load_applied.mtp`, `mtpFeature`) видны через API. Отображение
-  helper-status/live acceptance в WebUI и сборка webui-r1143 ещё не
-  проверялись.
+  helper-status/live acceptance в WebUI ещё не проверялось; образы
+  webui/balancer r1143 собраны, но UI live не гонялся.
 
 ### Qwen4 live checklist (понедельник, второй хост)
 
@@ -892,6 +892,9 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   `gpuLayers`, добавить RPC/память и записать факт, не маскировать fallback'ом.
 - Результат и логи — в отдельный артефакт (по аналогии с
   `dist/qwen38-mtp/qwen38-mtp.json`).
+- Локальный пакет для второго хоста:
+  `dist/second-stand-r1143` (образы r1143, checksums, transfer-manifest,
+  README-transfer.ru.md с этим чек-листом). Второй хост не изменялся.
 
 **Нативный C++ cppworker:**
 

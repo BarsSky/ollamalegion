@@ -31,6 +31,10 @@
   MTP off — nonstream 11.71 с (19 токенов), streaming 12.25 с (16 чанков).
   Tool-call одинаково успешен; baseline не создаёт MTP helper.
   Артефакт: `dist/qwen38-mtp/qwen38-baseline.json`.
+- Локально собран переносимый пакет для второго хоста
+  `dist/second-stand-r1143` (worker sm_86, balancer/webui r1143, checksums,
+  manifest, README-transfer) и образы balancer/webui r1143; второй хост не
+  изменялся.
 - WebUI-справка MTP обновлена: helper доступен только через явный gate и
   фактический MTP-слой; Qwen3.8-9B тоже имеет следующий слой.
 - Docker: `mtp_helper.h` добавлен в COPY-список bridge для GPU/CPU/r66

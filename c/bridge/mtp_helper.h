@@ -47,6 +47,12 @@ int bridge_mtp_seq_draft(struct bridge_mtp_handle* handle, int seq_id,
 int bridge_mtp_seq_accept(struct bridge_mtp_handle* handle, int seq_id,
                           int n_accepted);
 
+// R1171: per-seq checkpoint save/restore for partial draft acceptance.
+int bridge_mtp_seq_ckpt_save(struct bridge_mtp_handle* handle, int seq_id,
+                             int64_t n_tokens);
+int bridge_mtp_seq_ckpt_restore_tgt(struct bridge_mtp_handle* handle, int seq_id);
+int bridge_mtp_seq_ckpt_restore_dft(struct bridge_mtp_handle* handle, int seq_id);
+
 struct bridge_mtp_handle* bridge_mtp_create(
     void* model,
     void* ctx_tgt,

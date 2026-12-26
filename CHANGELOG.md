@@ -1,3 +1,14 @@
+## [Unreleased — R1171: per-seq checkpoint API для MTP, 2026-12-26]
+
+- В helper добавлены per-seq `common_prompt_checkpoint`:
+  `bridge_mtp_seq_ckpt_save`, `bridge_mtp_seq_ckpt_restore_tgt`,
+  `bridge_mtp_seq_ckpt_restore_dft`.
+- Save фиксирует позиции и (для FULL seq_rm) target/draft state; restore
+  возвращает состояние и удаляет суффикс после `pos_max` — это нужно для
+  частичного принятия draft на hybrid/recurrent контекстах Qwen4/Qwen3.8.
+- C++ syntax-check зелёный; API пока не подключён к Go/BatchedScheduler,
+  MTP+`n_parallel>1` остаётся fail-closed.
+
 ## [Unreleased — R1170: ModelHandle-обёртки per-seq MTP, 2026-12-26]
 
 - В bridge добавлены C-обёртки `bridge_model_mtp_seq_begin/process_batch/draft/accept`

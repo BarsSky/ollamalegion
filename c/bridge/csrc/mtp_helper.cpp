@@ -35,6 +35,10 @@ struct bridge_mtp_handle {
     // P2 (R1168): per-seq prompt/draft scratch for BatchedScheduler MTP.
     std::vector<llama_tokens> prompts;
     std::vector<llama_tokens> draft_results;
+    // P3 (R1171): per-seq target/draft checkpoints for partial-accept rollback.
+    // Hybrid/recurrent contexts (Qwen4/Qwen3.8) cannot remove a rejected suffix
+    // with seq_rm alone.
+    std::vector<common_prompt_checkpoint> checkpoints;
     // R1154: acceptance observability. Atomics: /api/models may read stats
     // while a generation is still running.
     std::atomic<uint64_t> stat_requests{0};
@@ -136,6 +140,7 @@ extern "C" struct bridge_mtp_handle* bridge_mtp_create_nseq(
     h->n_seq     = n_seq;
     h->prompts.resize((size_t) n_seq);
     h->draft_results.resize((size_t) n_seq);
+    h->checkpoints.resize((size_t) n_seq);
     return h;
 }
 
@@ -260,6 +265,64 @@ extern "C" int bridge_mtp_seq_accept(
     }
     common_speculative_accept(handle->spec, (llama_seq_id) seq_id, (uint16_t) n_accepted);
     handle->stat_accepted.fetch_add((uint64_t) n_accepted, std::memory_order_relaxed);
+    return 0;
+}
+
+// P3 (R1171): save target/draft checkpoint for one sequence before a verify
+// batch. The caller passes the number of tokens already in the target context.
+// Restore functions put the context back to the checkpoint and remove the
+// suffix past pos_max, matching the single-sequence MTP loop.
+extern "C" int bridge_mtp_seq_ckpt_save(
+        struct bridge_mtp_handle* handle,
+        int seq_id,
+        int64_t n_tokens) {
+    if (handle == nullptr || seq_id < 0 || seq_id >= handle->n_seq) {
+        return -1;
+    }
+    auto & ck = handle->checkpoints[(size_t) seq_id];
+    llama_memory_t mem = llama_get_memory(handle->ctx_tgt);
+    ck.update_pos(
+        n_tokens,
+        llama_memory_seq_pos_min(mem, (llama_seq_id) seq_id),
+        llama_memory_seq_pos_max(mem, (llama_seq_id) seq_id));
+    if (common_context_can_seq_rm(handle->ctx_tgt) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+        ck.update_tgt(handle->ctx_tgt, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+    }
+    if (common_context_can_seq_rm(handle->ctx_dft) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+        ck.update_dft(handle->ctx_dft, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY);
+    }
+    return 0;
+}
+
+extern "C" int bridge_mtp_seq_ckpt_restore_tgt(
+        struct bridge_mtp_handle* handle,
+        int seq_id) {
+    if (handle == nullptr || seq_id < 0 || seq_id >= handle->n_seq) {
+        return -1;
+    }
+    auto & ck = handle->checkpoints[(size_t) seq_id];
+    if (common_context_can_seq_rm(handle->ctx_tgt) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+        if (!ck.load_tgt(handle->ctx_tgt, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+            return -1;
+        }
+        llama_memory_seq_rm(llama_get_memory(handle->ctx_tgt), (llama_seq_id) seq_id, ck.pos_max + 1, -1);
+    }
+    return 0;
+}
+
+extern "C" int bridge_mtp_seq_ckpt_restore_dft(
+        struct bridge_mtp_handle* handle,
+        int seq_id) {
+    if (handle == nullptr || seq_id < 0 || seq_id >= handle->n_seq) {
+        return -1;
+    }
+    auto & ck = handle->checkpoints[(size_t) seq_id];
+    if (common_context_can_seq_rm(handle->ctx_dft) == COMMON_CONTEXT_SEQ_RM_TYPE_FULL) {
+        if (!ck.load_dft(handle->ctx_dft, (llama_seq_id) seq_id, LLAMA_STATE_SEQ_FLAGS_PARTIAL_ONLY)) {
+            return -1;
+        }
+        llama_memory_seq_rm(llama_get_memory(handle->ctx_dft), (llama_seq_id) seq_id, ck.pos_max + 1, -1);
+    }
     return 0;
 }
 

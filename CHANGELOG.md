@@ -1,3 +1,11 @@
+## [Unreleased — R1179: nonstream через BatchedScheduler, 2026-12-27]
+
+- `GenerateWithContext` теперь при наличии `inst.batchedScheduler` идёт через
+  `batchedInferStream` с collector-callback, а не через legacy single-seq
+  `inst.handle.Infer`. Это нужно и для обычного parallel nonstream, и для
+  MTP+`n_parallel>1` (иначе nonstream падал бы на bridge guard n_seq>1).
+- Go-набор cppbackend зелёный; nonstream MTP live ещё не проверен.
+
 ## [Unreleased — R1178: parallel MTP live fixes, 2026-12-27]
 
 - Live Qwen3.8 probe (two concurrent streaming requests, gate on) reached

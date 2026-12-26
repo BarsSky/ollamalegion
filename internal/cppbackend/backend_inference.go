@@ -7,6 +7,7 @@ import (
 	"ollama-loadbalancer/c/bridge"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/tokencount"
+	"strings"
 	"time"
 	"unsafe"
 )
@@ -51,6 +52,22 @@ func (b *Backend) GenerateWithContext(ctx context.Context, modelName string, pro
 	// на мёртвом RPC-устройстве вызывает abort() и роняет процесс.
 	if err := b.checkRPCNodesForInstanceR901(inst); err != nil {
 		return nil, err
+	}
+
+	// R1179: nonstream must use the same BatchedScheduler path as streaming.
+	// Otherwise MTP + n_parallel>1 loads a multi-seq helper but every
+	// non-streaming request falls into the legacy single-seq bridge (which
+	// rejects n_seq>1), and normal parallel requests bypass the scheduler too.
+	if inst.batchedScheduler != nil {
+		var out strings.Builder
+		_, serr := b.batchedInferStream(ctx, inst, modelName, prompt, params, func(piece string) bool {
+			out.WriteString(piece)
+			return true
+		})
+		if serr != nil {
+			return nil, serr
+		}
+		return &bridge.InferenceResult{Output: out.String()}, nil
 	}
 
 	// Round 13: acquire slot FIRST. Если все слоты заняты — блокируемся

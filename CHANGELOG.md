@@ -1,3 +1,9 @@
+## [Unreleased — R1145: profile apply/reload MTP test, 2026-12-26]
+
+- Добавлен тест `TestR1145_ReloadProfileCarriesMTP`: «Применить профиль»
+  отправляет `operatorLoad.mtp=true` в cppworker `/api/models/reload`.
+  Это закрывает профильную/WebUI-ветку доставки MTP до воркера.
+
 ## [Unreleased — R1144: host experts в MoE fit, 2026-12-26]
 
 - `memfit.ModelSpec` получил `HostExperts`: весовая часть экспертов, которую

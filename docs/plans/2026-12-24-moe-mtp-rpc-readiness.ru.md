@@ -791,6 +791,8 @@ aggregate, VRAM/RAM, RPC-версия/линк, cache hit/MTP acceptance. Без
   R1139: добавлен autoload-путь; operatorLoad доносится из профиля.
   R1140: adaptive reload не добавляет автоматические overrideTensors, если
   operatorLoad уже задан (иначе конфликт nCpuMoe+overrideTensors).
+  R1145: тест `TestR1145_ReloadProfileCarriesMTP` подтверждает, что
+  «Применить профиль» передаёт `operatorLoad.mtp=true` в `/api/models/reload`.
 - [x] A3. Fit/validation: host experts, cache, KV, RPC; `nCpuMoe` по числу
   MoE-слоёв; `moeCacheMib` по размеру экспертов; конфликт с overrideTensors;
   fail-closed на неизвестной capability. R1139: `OperatorLoadOptions.Validate`

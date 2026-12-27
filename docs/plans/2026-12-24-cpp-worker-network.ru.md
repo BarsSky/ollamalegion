@@ -532,6 +532,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Load progress polling: `/api/models/load/progress` reports the latest
   load state (loading/loaded/failed), percentage from llama.cpp progress
   callback, timestamps and error; route tests cover loaded and failed states.
+- [x] Force unload: `POST /api/models/unload?force=true` cancels matching
+  generations and active load, waits up to 5s for admin, then unloads; gated
+  async test verifies cancelled generation and unloaded state.
 - [x] Async model load + `cancel_load`: load/load-with-params/reload dispatch
   through AsyncResponse on a tracked background thread; `/api/cancel` with
   `cancel_load:true` sets the llama.cpp progress-callback flag; engine

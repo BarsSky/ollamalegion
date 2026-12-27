@@ -5776,6 +5776,20 @@ Response CppWorkerAdapter::handle_unload_model(const Request& request) {
         return error_response(http::status::bad_request, error);
     }
 
+    bool force = false;
+    {
+        std::string force_text;
+        if (query_parameter(request, "force", force_text) &&
+            !force_text.empty()) {
+            const std::string value = lower_trim(force_text);
+            if (value == "1" || value == "true") {
+                force = true;
+            } else if (value != "0" && value != "false") {
+                return error_response(http::status::bad_request,
+                                      "force must be 0/1 or true/false");
+            }
+        }
+    }
     if (!request.body().empty()) {
         json body;
         if (!parse_json_object(request.body(), body, error)) {
@@ -5794,19 +5808,36 @@ Response CppWorkerAdapter::handle_unload_model(const Request& request) {
             name = body_name;
             has_query_name = true;
         }
+        if (body.contains("force") && !body.at("force").is_null()) {
+            if (!body.at("force").is_boolean()) {
+                return error_response(http::status::bad_request,
+                                      "'force' must be a boolean");
+            }
+            force = force || body.at("force").get<bool>();
+        }
     }
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
                               "generation worker is unavailable");
     }
-    switch (generation_scheduler_->try_begin_admin()) {
+    if (force) {
+        generation_scheduler_->cancel_scope("", name);
+        if (engine_service_) engine_service_->cancel_load();
+    }
+    const GenerationAdminStatus admin_status =
+        force ? generation_scheduler_->begin_admin_wait(
+                    std::chrono::milliseconds(5000))
+              : generation_scheduler_->try_begin_admin();
+    switch (admin_status) {
         case GenerationAdminStatus::acquired:
             break;
         case GenerationAdminStatus::busy:
             return error_response(
                 http::status::conflict,
-                "engine is busy with a queued or running generation or another model operation; retry later");
+                force
+                    ? "engine is still busy after force-cancelling the model's generations; retry later"
+                    : "engine is busy with a queued or running generation or another model operation; retry later");
         case GenerationAdminStatus::stopping:
             return error_response(http::status::service_unavailable,
                                   "worker is stopping");

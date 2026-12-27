@@ -285,6 +285,25 @@ GenerationAdminStatus GenerationScheduler::try_begin_admin() {
     return GenerationAdminStatus::acquired;
 }
 
+GenerationAdminStatus GenerationScheduler::begin_admin_wait(
+    std::chrono::milliseconds timeout) {
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (stopping_) return GenerationAdminStatus::stopping;
+    const auto idle = [this]() {
+        return stopping_ ||
+               (!admin_busy_ && outstanding_ == 0 && reserved_ == 0);
+    };
+    if (!idle() && !cv_.wait_for(lock, timeout, idle)) {
+        return GenerationAdminStatus::busy;
+    }
+    if (stopping_) return GenerationAdminStatus::stopping;
+    if (admin_busy_ || outstanding_ != 0 || reserved_ != 0) {
+        return GenerationAdminStatus::busy;
+    }
+    admin_busy_ = true;
+    return GenerationAdminStatus::acquired;
+}
+
 void GenerationScheduler::end_admin() noexcept {
     {
         std::lock_guard<std::mutex> lock(mutex_);

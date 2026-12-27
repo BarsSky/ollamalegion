@@ -128,6 +128,9 @@ public:
     // Succeeds only when no generation is active, queued or reserved. The
     // caller must call end_admin() for an acquired result.
     GenerationAdminStatus try_begin_admin();
+    // Waits up to timeout for an idle scheduler before taking the admin gate.
+    GenerationAdminStatus begin_admin_wait(
+        std::chrono::milliseconds timeout);
     void end_admin() noexcept;
 
     // Request cooperative cancellation of the active generation. Empty model

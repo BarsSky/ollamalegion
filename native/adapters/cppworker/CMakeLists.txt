@@ -166,8 +166,10 @@ if(OL_CPPWORKER_ENABLE_LLAMA)
     # OFF builds compile the same service source with its unavailable path.
     target_compile_definitions(ol_cppworker_adapter
         PRIVATE OL_CPPWORKER_ENGINE_ENABLED=1)
+    target_include_directories(ol_cppworker_adapter PRIVATE
+        "${OL_CPPWORKER_LLAMA_SOURCE_DIR}/ggml/include")
     target_link_libraries(ol_cppworker_adapter
-        PRIVATE ol_cppworker_llama_engine)
+        PRIVATE ol_cppworker_llama_engine ggml)
 
     add_executable(ol_cppworker_llama_smoke tests/llama_smoke.cpp)
     target_link_libraries(ol_cppworker_llama_smoke PRIVATE llama)

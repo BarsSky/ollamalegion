@@ -488,6 +488,17 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] R1134 GGUF capability facts in model-dir inventory: engine-enabled
+  `/api/models/files`/refresh read the GGUF header through the llama.cpp GGUF C
+  API and add cached capabilities (`nLayers`, `architecture`, `reasoning`,
+  `moe`/`mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/
+  `nextnPredictLayers`, `sizeLabel`, expert/nextn top-level fields). Tiny
+  fixture route test verifies nLayers/maxContext/architecture and false
+  moe/mtp; cache keyed by path+mtime+size. Standalone `/api/models/files` smoke
+  on real Qwen3-4B reported nLayers=36/maxContext=262144/moe=false/mtp=false,
+  and Qwen3.8 reported architecture=qwen35, nLayers=33, nextnPredictLayers=1,
+  mtpModel=true, reasoning=true. Remaining: aliases, split parts, kvLayers/KV
+  plan, operatorLoad advisor.
 - [x] R1124/R1126 special-token filter: tokenizer
   control/user-defined/unknown/unused/EOG texts are collected from the loaded
   vocabulary, token texts referenced by the active template are allowed,

@@ -403,6 +403,13 @@ void test_available_engine(const std::string& model_path,
             std::filesystem::path(model_path).filename().string()) {
             saw_tiny = item.at("size").is_number_unsigned() ||
                        item.at("size").is_number_integer();
+            check(item.contains("capabilities") &&
+                      item.at("capabilities").at("nLayers") == 1 &&
+                      item.at("capabilities").at("maxContext") == 256 &&
+                      item.at("capabilities").at("architecture") == "llama" &&
+                      item.at("capabilities").at("moe") == false &&
+                      item.at("capabilities").at("mtpModel") == false,
+                  "/api/models/files must include GGUF capability metadata");
         }
     }
     check(saw_tiny, "/api/models/files must include the tiny GGUF");

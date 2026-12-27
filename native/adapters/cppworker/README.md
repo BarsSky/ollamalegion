@@ -149,11 +149,11 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
-| `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `dir`, `count`, `scannedAt`); `dirError` when unset/unreadable; no catalog mutation |
+| `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
 | `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
-| `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape as `/api/models/files` (no static catalog mutation) |
+| `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files` (no static catalog mutation) |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); `404` unknown `request_id`; `501` `cancel_load`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
@@ -1048,6 +1048,12 @@ Service semantics:
   filtered by `?model=`). Counts include queued jobs; queued/active metadata is
   copied under the scheduler mutex. Requests without `X-Request-Id`/`X-User-Id`
   appear with empty identity fields.
+- **GGUF capability cards.** With the engine enabled, file inventory entries
+  include capabilities scraped from the GGUF header via the llama.cpp GGUF C
+  API (`nLayers`, `architecture`, `reasoning`, `moe`/`mtpModel`,
+  `maxContext`, optional expert/nextn counts, `sizeLabel`). Results are cached
+  by path + mtime + size. Missing metadata emits no capability block; KV-plan
+  (`kvLayers`) and alias/split-part fields remain out of scope.
 - **Read-only model-dir inventory.** `/api/models/files` and
   `/api/models/refresh` scan the explicitly configured `models_dir` and return
   sorted `.gguf` entries (`name`, `size`, `sizeBytes`, `quantization`,

@@ -1,5 +1,10 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native GGUF capability metadata in `/api/models/files` and
+  `/api/models/refresh` (engine-enabled builds): cached `capabilities` with
+  nLayers/architecture/reasoning/moe/mtpModel, optional maxContext/expert/nextn
+  counts, and sizeLabel/top-level expert fields; route test verifies the tiny
+  fixture card.
 - Native R1124/R1126 special-token filter: tokenizer control/user-defined/
   unknown/unused/EOG token texts unreferenced by the active chat template are
   dropped from generated text, template-referenced tokens and declared

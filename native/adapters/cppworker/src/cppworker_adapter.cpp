@@ -5,6 +5,10 @@
 #include "generation_scheduler.hpp"
 #include "reasoning_parser.hpp"
 
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+#include "gguf.h"
+#endif
+
 extern "C" {
 #include "sha256/sha256.h"
 }
@@ -2052,6 +2056,133 @@ void stream_openai_completions_response(EngineService& engine_service,
     sink.finish();
 }
 
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+struct GgufCapabilities {
+    bool has_capabilities = false;
+    bool reasoning = false;
+    std::uint64_t n_layers = 0;
+    std::uint64_t max_context = 0;
+    std::uint64_t expert_count = 0;
+    std::uint64_t expert_used_count = 0;
+    std::uint64_t nextn_predict_layers = 0;
+    std::string architecture;
+    std::string size_label;
+};
+
+bool gguf_read_uint(const gguf_context* context, const std::string& key,
+                    std::uint64_t& out) {
+    const std::int64_t id = gguf_find_key(context, key.c_str());
+    if (id < 0) return false;
+    switch (gguf_get_kv_type(context, id)) {
+        case GGUF_TYPE_UINT8: out = gguf_get_val_u8(context, id); return true;
+        case GGUF_TYPE_INT8:
+            out = static_cast<std::uint64_t>(gguf_get_val_i8(context, id));
+            return true;
+        case GGUF_TYPE_UINT16:
+            out = gguf_get_val_u16(context, id);
+            return true;
+        case GGUF_TYPE_INT16:
+            out = static_cast<std::uint64_t>(gguf_get_val_i16(context, id));
+            return true;
+        case GGUF_TYPE_UINT32:
+            out = gguf_get_val_u32(context, id);
+            return true;
+        case GGUF_TYPE_INT32:
+            out = static_cast<std::uint64_t>(gguf_get_val_i32(context, id));
+            return true;
+        case GGUF_TYPE_UINT64: out = gguf_get_val_u64(context, id); return true;
+        case GGUF_TYPE_INT64:
+            out = static_cast<std::uint64_t>(gguf_get_val_i64(context, id));
+            return true;
+        case GGUF_TYPE_BOOL: out = gguf_get_val_bool(context, id) ? 1 : 0; return true;
+        default: return false;
+    }
+}
+
+std::string gguf_read_string(const gguf_context* context, const char* key) {
+    const std::int64_t id = gguf_find_key(context, key);
+    if (id < 0 || gguf_get_kv_type(context, id) != GGUF_TYPE_STRING) return {};
+    const char* value = gguf_get_val_str(context, id);
+    return value != nullptr ? std::string(value) : std::string{};
+}
+
+bool architecture_reasoning_capability(std::string architecture) {
+    std::transform(architecture.begin(), architecture.end(),
+                   architecture.begin(), [](unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                   });
+    static const char* const fragments[] = {
+        "qwen3.5", "qwen3.6", "qwen3.5moe", "qwen35moe", "qwen35",
+        "qwen3.8", "qwen38", "qwen4", "qwen4exp", "qwen3moe",
+        "qwen3-thinking", "qwen3_thinking", "deepseek-r1", "deepseek_r1",
+        "deepseekr1", "kimi-k2", "kimi_k2", "kimik2", "gemma4", "gemma-4",
+        "seed-oss", "seedoss", "apriel", "smallthinker", "step3.5",
+        "step-3.5", "-thinking", ":thinking", "_thinking", "/thinking",
+        ".thinking", "-reasoning", ":reasoning", "-r1", "_r1",
+        "-instruct-r1"};
+    for (const char* fragment : fragments) {
+        if (architecture.find(fragment) != std::string::npos) return true;
+    }
+    return false;
+}
+
+GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
+    struct CacheEntry {
+        std::filesystem::file_time_type modified{};
+        std::uintmax_t size = 0;
+        GgufCapabilities capabilities;
+    };
+    static std::mutex cache_mutex;
+    static std::map<std::string, CacheEntry> cache;
+    std::error_code time_error;
+    const auto modified = std::filesystem::last_write_time(path, time_error);
+    std::error_code size_error;
+    const std::uintmax_t size =
+        time_error ? 0 : std::filesystem::file_size(path, size_error);
+    const std::string cache_key = path.string();
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        const auto found = cache.find(cache_key);
+        if (found != cache.end() && !time_error && !size_error &&
+            found->second.modified == modified &&
+            found->second.size == size) {
+            return found->second.capabilities;
+        }
+    }
+
+    GgufCapabilities capabilities;
+    gguf_init_params params{};
+    params.no_alloc = true;
+    params.ctx = nullptr;
+    gguf_context* context = gguf_init_from_file(path.string().c_str(), params);
+    if (context == nullptr) return capabilities;
+    capabilities.architecture = gguf_read_string(context, "general.architecture");
+    capabilities.size_label = gguf_read_string(context, "general.size_label");
+    if (!capabilities.architecture.empty()) {
+        const std::string prefix = capabilities.architecture + ".";
+        gguf_read_uint(context, prefix + "block_count",
+                       capabilities.n_layers);
+        gguf_read_uint(context, prefix + "context_length",
+                       capabilities.max_context);
+        gguf_read_uint(context, prefix + "expert_count",
+                       capabilities.expert_count);
+        gguf_read_uint(context, prefix + "expert_used_count",
+                       capabilities.expert_used_count);
+        gguf_read_uint(context, prefix + "nextn_predict_layers",
+                       capabilities.nextn_predict_layers);
+        capabilities.reasoning =
+            architecture_reasoning_capability(capabilities.architecture);
+        capabilities.has_capabilities = capabilities.n_layers > 0;
+    }
+    gguf_free(context);
+    {
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        cache[cache_key] = CacheEntry{modified, size, capabilities};
+    }
+    return capabilities;
+}
+#endif
+
 } // namespace
 
 FallbackToolCallParseResult parse_fallback_tool_calls(std::string text) {
@@ -2629,6 +2760,36 @@ Response CppWorkerAdapter::handle_models_files(const Request&) const {
             {"quantization", quantization_from_path(entry.path().string())},
         };
         if (!modified_at.empty()) item["modifiedAt"] = modified_at;
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+        const GgufCapabilities caps =
+            read_gguf_capabilities(entry.path());
+        if (!caps.size_label.empty()) item["sizeLabel"] = caps.size_label;
+        if (caps.has_capabilities) {
+            json capabilities = {
+                {"nLayers", caps.n_layers},
+                {"architecture", caps.architecture},
+                {"reasoning", caps.reasoning},
+                {"moe", caps.expert_count > 0},
+                {"mtpModel", caps.nextn_predict_layers > 0},
+            };
+            if (caps.max_context > 0) {
+                capabilities["maxContext"] = caps.max_context;
+            }
+            if (caps.expert_count > 0) {
+                capabilities["expertCount"] = caps.expert_count;
+                item["expert_count"] = caps.expert_count;
+                if (caps.expert_used_count > 0) {
+                    capabilities["expertUsedCount"] = caps.expert_used_count;
+                    item["expert_used_count"] = caps.expert_used_count;
+                }
+            }
+            if (caps.nextn_predict_layers > 0) {
+                capabilities["nextnPredictLayers"] = caps.nextn_predict_layers;
+                item["nextn_predict_layers"] = caps.nextn_predict_layers;
+            }
+            item["capabilities"] = std::move(capabilities);
+        }
+#endif
         files.push_back(std::move(item));
     }
     std::sort(files.begin(), files.end(),

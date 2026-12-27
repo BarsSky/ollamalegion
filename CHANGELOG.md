@@ -1,3 +1,14 @@
+## [Unreleased — R1195: live draft-memory measurement at N=4, 2026-12-27]
+
+- Qwen3.8, context 4096, `parallel=4`, fixed `gpuLayers=20`; loaded once
+  without MTP and once with `operatorLoad.mtp=true`, same layout
+  (CPU 14 / CUDA0 20).
+- GPU used: 5052 -> 5239 MiB (+187 MiB total, ~47 MiB/slot); worker RSS:
+  3.45 -> 3.541 GiB (+91 MiB total, ~23 MiB/slot). The total includes the
+  extra target/spec KV, not helper-only.
+- R1166 reserve of 256 MiB/slot is conservative for this configuration.
+- Artifact: `dist/qwen38-mtp/qwen38-mtp-draft-memory-n4.json`.
+
 ## [Unreleased — R1194: full Qwen4 combined check, 2026-12-27]
 
 - Qwen4 loaded with the full stack at once: RPC layout, `parallel=2` MTP,

@@ -1125,6 +1125,12 @@ R1194: полный совместный Qwen4-прогон: RPC + `parallel=2` 
 `requests=2, drafted=30, accepted=3, generated=16`. Артефакт
 `dist/qwen38-mtp/qwen4-mtp-slotplan-moe-rpc.json`.
 
+R1195: live draft-memory на N=4 (Qwen3.8, ctx 4096, gpuLayers 20):
+MTP off -> on дал +187 MiB GPU и +91 MiB RSS на весь батч (~47/23 MiB на
+слот); резерв 256 MiB/slot остаётся консервативным. Замер включает
+дополнительный target/spec KV, не только helper. Артефакт
+`dist/qwen38-mtp/qwen38-mtp-draft-memory-n4.json`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
 prefill/begin; balancer-прокси загрузки с активным донором проходит.
 

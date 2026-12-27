@@ -461,12 +461,13 @@ bool EngineService::remove_model(const std::string& name) {
     const CppWorkerModelSpec* found = find_model(impl_->models, name);
     if (found == nullptr) return false;
     const std::string removed_path = found->path;
-    impl_->models.erase(
-        std::remove_if(impl_->models.begin(), impl_->models.end(),
-                       [&](const CppWorkerModelSpec& model) {
-                           return model.name == name;
-                       }),
-        impl_->models.end());
+    std::vector<std::string> removed_aliases;
+    for (const auto& alias : impl_->aliases) {
+        if (alias.name == name || alias.source == name ||
+            alias.source_path == removed_path) {
+            removed_aliases.push_back(alias.name);
+        }
+    }
     impl_->aliases.erase(
         std::remove_if(impl_->aliases.begin(), impl_->aliases.end(),
                        [&](const EngineAliasInfo& alias) {
@@ -475,6 +476,16 @@ bool EngineService::remove_model(const std::string& name) {
                                   alias.source_path == removed_path;
                        }),
         impl_->aliases.end());
+    impl_->models.erase(
+        std::remove_if(impl_->models.begin(), impl_->models.end(),
+                       [&](const CppWorkerModelSpec& model) {
+                           return model.name == name ||
+                                  std::find(removed_aliases.begin(),
+                                            removed_aliases.end(),
+                                            model.name) !=
+                                      removed_aliases.end();
+                       }),
+        impl_->models.end());
     if (impl_->default_model == name) impl_->default_model.clear();
     return true;
 }

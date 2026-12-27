@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Configured-delete alias cleanup: removing a managed model now removes
+  both alias metadata and its alias catalog entry; route test covers a loaded
+  alias conflict (`409`) and post-delete absence of the alias.
 - [x] Profile edge tests: fake-balancer tests now cover `disabled` → 403 and
   `ignoreDefaults` → no injected contextSize; existing load/profile tests stay
   green.

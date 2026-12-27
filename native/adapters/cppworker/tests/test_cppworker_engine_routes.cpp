@@ -1944,6 +1944,24 @@ void test_delete_configured_model(const std::string& model_path,
         if (model.at("name") == "deletable") present = true;
     }
     check(present, "configured deletable model must be listed before delete");
+    response = post_json(router, "/api/create",
+                         json{{"name", "deletable-alias"},
+                              {"from", "deletable"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "create deletable alias");
+    response = post_json(router, "/api/models/load",
+                         json{{"name", "deletable-alias"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "load deletable alias");
+    response = post_json(router, "/api/delete",
+                         json{{"name", "deletable"}}, bearer_headers());
+    expect_error(response, http::status::conflict,
+                 "delete configured model with loaded alias",
+                 "alias of this model is loaded");
+    response = post_json(router, "/api/models/unload",
+                         json{{"name", "deletable-alias"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "unload deletable alias");
     response = post_json(router, "/api/delete",
                          json{{"name", "deletable"}}, bearer_headers());
     expect_status(response, http::status::ok, "delete configured model");
@@ -1956,10 +1974,13 @@ void test_delete_configured_model(const std::string& model_path,
     expect_status(response, http::status::ok, "tags after configured delete");
     const json after = parse_json(response, "tags after configured delete");
     bool still_present = false;
+    bool alias_present = false;
     for (const auto& model : after.at("models")) {
         if (model.at("name") == "deletable") still_present = true;
+        if (model.at("name") == "deletable-alias") alias_present = true;
     }
-    check(!still_present, "configured delete must remove the catalog entry");
+    check(!still_present && !alias_present,
+          "configured delete must remove the model and its aliases");
     adapter.stop();
     CppWorkerAdapter restarted(config, CppWorkerState{});
     Router restart_router;
@@ -1969,10 +1990,13 @@ void test_delete_configured_model(const std::string& model_path,
     const json restarted_tags = parse_json(response, "tags after restart");
     bool reappeared = false;
     for (const auto& model : restarted_tags.at("models")) {
-        if (model.at("name") == "deletable") reappeared = true;
+        if (model.at("name") == "deletable" ||
+            model.at("name") == "deletable-alias") {
+            reappeared = true;
+        }
     }
     check(!reappeared,
-          "deletion marker must keep the configured model deleted after restart");
+          "deletion marker must keep the configured model and alias deleted after restart");
     restarted.stop();
     std::filesystem::remove_all(temp_dir, std::error_code{});
 }

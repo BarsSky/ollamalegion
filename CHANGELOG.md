@@ -42,6 +42,9 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Configured-model deletion now also removes alias catalog entries (not only
+  alias metadata) and rejects deletion while an alias is loaded; route test
+  extended.
 - `/api/delete` now supports unloaded managed configured GGUF models (single
   file or complete split set), with a `.deleted.json` restart marker, multi-part
   deletion and alias cleanup; out-of-`models_dir` models remain 501.

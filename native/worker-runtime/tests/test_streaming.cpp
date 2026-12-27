@@ -95,6 +95,15 @@ Response client_request(std::uint16_t port, const std::string& target) {
 } // namespace
 
 int main() {
+    {
+        bool closed = false;
+        StreamWriter probe(
+            [](std::string) {}, [] {}, [&closed] { return closed; });
+        if (probe.closed()) fail("fresh StreamWriter must be open");
+        closed = true;
+        if (!probe.closed()) fail("closed StreamWriter must report closed");
+    }
+
     asio::io_context io;
     HttpServerOptions options;
     options.host = "127.0.0.1";

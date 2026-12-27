@@ -98,6 +98,10 @@ void StreamSink::write(std::string chunk) {
     writer_.write(std::move(chunk));
 }
 
+bool StreamSink::closed() const {
+    return writer_.closed();
+}
+
 void StreamSink::finish() noexcept {
     if (!finished_ || finished_->exchange(true)) {
         return;

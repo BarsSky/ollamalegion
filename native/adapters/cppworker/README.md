@@ -103,7 +103,8 @@ Explicitly out of scope in this increment:
 
 - multi-slot scheduler/queue classes/priorities, parallel engine generation
   (the single worker serializes accepted requests), automatic model replacement,
-  load progress/cancel/force, cancel_load or client-disconnect cancellation,
+  load progress/cancel/force, cancel_load or non-stream client-disconnect
+  cancellation (stream disconnect is detected via `StreamWriter::closed()`),
   timeouts, model registry beyond the
   explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
@@ -114,9 +115,10 @@ Explicitly out of scope in this increment:
   support and structured output, OpenAI
   `echo`/logprobs,
   grammars and `POST /api/ollama/generate`;
-- per-request client-disconnect cancellation, request timeouts, context
-  continuation and sampling controls beyond `temperature`/`top_k`/`top_p`/
-  `seed` (generation defaults to deterministic greedy);
+- per-request non-stream client-disconnect cancellation, request timeouts,
+  context continuation and sampling controls beyond
+  `temperature`/`top_k`/`top_p`/`seed` (generation defaults to deterministic
+  greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
 - `authMiddleware` admin/debug/config/thermal routes and
@@ -1348,7 +1350,8 @@ Scheduling and validation:
   `/api/cancel` can cooperatively cancel the active generation and matching
   queued jobs by all/model/user/id (id/user come from `X-Request-Id`/`X-User-Id`);
   queued cancellation keeps queue ordering and finishes the job with
-  `done_reason="cancelled"`. There is no client-disconnect cancellation,
+  `done_reason="cancelled"`. There is no non-stream client-disconnect
+  cancellation (streaming detects a closed writer),
   generation timeout, cancel_load cancellation, sampling beyond
   temperature/top_k/top_p/seed, priority/class scheduling, parallel slots,
   model registry, RPC/MTP or advanced OpenAI chat.
@@ -1470,8 +1473,12 @@ only one active generation at a time.
   `request_id` returns `404`. Generated ids and `cancel_load` are not
   tracked/cancelled yet; queued cancellation signals the queued job and leaves
   queue ordering intact.
-- **Best-effort client disconnect cancellation is not implemented.** The
-  common `StreamWriter` exposes neither a disconnect signal nor a write-result
+- **Streaming client disconnect.** The common `StreamWriter::closed()` signal
+  is checked from token callbacks and buffered tool generation; a closed
+  transport requests cooperative cancellation with `done_reason="cancelled"`.
+  Detection is write-driven (after a write error/queue overflow), not a
+  proactive socket read, and non-stream responses still have no disconnect
+  signal. The common `StreamWriter` continues to expose no write-result
   failure, so the worker continues generation and finishes/closes the stream
   normally instead of fabricating cancellation. `/api/cancel` only signals the
   active generation (by all/model); there is no timeout, queued or
@@ -1702,11 +1709,12 @@ Known differences from the Go worker in this increment:
   streaming holdback/flush mirrors the Go worker and stop strings are
   preserved. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
-  there is no OpenAI echo/logprobs, no client-disconnect cancellation, no
+  there is no OpenAI echo/logprobs, no non-stream client-disconnect
+  cancellation, no
   request timeout and no fabricated cancel. `/api/cancel` cooperatively stops
   active and queued generations by all/model/user/id with `done_reason="cancelled"`
   for non-stream and final NDJSON frames; `cancel_load`, generated-id cancel and
-  client disconnect are not implemented; a queued stream canceled
+  non-stream client disconnect are not implemented; a queued stream canceled
   by stop ends with an explicit
   NDJSON error frame;
 - the `/api/tags` and `/api/show` shapes are minimal and truthful: they list

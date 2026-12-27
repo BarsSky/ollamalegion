@@ -195,7 +195,8 @@ private:
         auto self = shared_from_this();
         return StreamWriter(
             [self](std::string chunk) { self->enqueue_stream_chunk(std::move(chunk)); },
-            [self] { self->request_stream_finish(); });
+            [self] { self->request_stream_finish(); },
+            [self]() { return self->stream_closed(); });
     }
 
     void begin_stream(StreamResponse stream) {
@@ -288,6 +289,11 @@ private:
         }
         auto self = shared_from_this();
         asio::post(socket_.get_executor(), [self] { self->pump_stream(); });
+    }
+
+    bool stream_closed() {
+        std::lock_guard<std::mutex> lock(stream_mutex_);
+        return stream_closed_;
     }
 
     void pump_stream() {
@@ -421,9 +427,15 @@ private:
 } // namespace
 
 StreamWriter::StreamWriter(WriteFunction write_function,
-                           FinishFunction finish_function)
+                           FinishFunction finish_function,
+                           ClosedFunction closed_function)
     : write_(std::move(write_function)),
-      finish_(std::move(finish_function)) {}
+      finish_(std::move(finish_function)),
+      closed_(std::move(closed_function)) {}
+
+bool StreamWriter::closed() const {
+    return closed_ && closed_();
+}
 
 void StreamWriter::write(std::string chunk) const {
     if (write_ && !chunk.empty()) {

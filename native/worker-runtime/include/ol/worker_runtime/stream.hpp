@@ -16,9 +16,16 @@ class StreamWriter {
 public:
     using WriteFunction = std::function<void(std::string)>;
     using FinishFunction = std::function<void()>;
+    using ClosedFunction = std::function<bool()>;
 
     StreamWriter() = default;
-    StreamWriter(WriteFunction write_function, FinishFunction finish_function);
+    StreamWriter(WriteFunction write_function, FinishFunction finish_function,
+                 ClosedFunction closed_function = {});
+
+    // True once the transport has closed this stream (for example after a
+    // client disconnect/write error). Adapters can use this to request
+    // cooperative cancellation of a streaming generation.
+    bool closed() const;
 
     void write(std::string chunk) const;
     void finish() const;
@@ -28,6 +35,7 @@ public:
 private:
     WriteFunction write_;
     FinishFunction finish_;
+    ClosedFunction closed_;
 };
 
 // Route result that turns into a chunked response. start receives a writer and

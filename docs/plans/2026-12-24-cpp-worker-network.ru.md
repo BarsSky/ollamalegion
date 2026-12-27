@@ -13,7 +13,8 @@ generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
 (template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
 reasoning, active cancel, usage, non-stream и buffered streaming tool calls
-теперь тоже есть; cancel_load/disconnect, timeout, slots, RPC, MoE/MTP и
+теперь тоже есть; cancel_load/non-stream disconnect, timeout, slots, RPC,
+MoE/MTP и
 полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
@@ -93,13 +94,14 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/models/reload` (тот же subset с наследованием текущих параметров),
   `/api/tokenize` (exact при loaded модели,
   иначе labelled estimate) и `/api/cancel` (active + matching queued generation
-  по all/model/user/id); cancel_load/idle/disconnect ещё нет;
+  по all/model/user/id); cancel_load и non-stream disconnect ещё нет;
   reasoning output split (thinking/reasoning/reasoning_content, streaming) и
   output-level `think`/`reasoning_effort`/`chat_template_kwargs.enable_thinking`;
   non-stream и buffered streaming tool calls уже есть (embedded template;
   JSON/XML fallback); нет полного структурного parser, prompt-template
   `enable_thinking` для моделей без embedded Jinja (common templates
-  подключён), cancel_load/disconnect, timeout, multi-slot, RPC, MoE/MTP,
+  подключён), cancel_load/non-stream disconnect, timeout, multi-slot, RPC,
+  MoE/MTP,
   полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
@@ -389,7 +391,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   генераций по all/model/user/id, `done_reason="cancelled"`; request_id/
   user_id из `X-Request-Id`/`X-User-Id`, неизвестный id → 404; queued cancel
   сохраняет порядок очереди и завершает job cancelled (gated test); cancel_load
-  и disconnect — не реализованы.
+  и non-stream disconnect — не реализованы.
   Deterministic async test с gated generation подтверждает `cancelled=1`,
   пустой вывод и последующий `cancelled=0`; `/api/info.cancel_supported`
   теперь true при наличии scheduler. MinGW default CTest 3/3, MSVC route/async
@@ -507,6 +509,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] Streaming client-disconnect cancellation: common `StreamWriter` exposes
+  `closed()` (write-driven close/queue-overflow signal); cppworker token
+  callbacks check it and request cooperative cancellation for generate/chat/
+  OpenAI/tool streams. Common-runtime CTest 11/11 passed under MSVC and MinGW;
+  non-stream disconnect remains undetected.
 - [x] Effective-config surface: `GET /api/models/effective?model=` returns
   request/profile/default/effective ctx/kv/useMmap, loaded ctx/gpu/kv/mmap and
   `differs_from_effective`; profile is empty and memory-fit is explicitly

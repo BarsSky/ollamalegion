@@ -15,6 +15,9 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Common `StreamWriter::closed()` signal and native streaming client-disconnect
+  cancellation; runtime CTest 11/11 on MSVC/MinGW, cppworker stream callbacks
+  request cooperative cancel.
 - Native Prometheus `GET /metrics` endpoint and `/api/v1/cppworker/metrics`
   alias; Prometheus exposition covers totals, active counts, per-model labels
   and duration summaries.

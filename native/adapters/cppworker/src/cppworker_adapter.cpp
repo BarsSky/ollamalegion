@@ -1509,6 +1509,14 @@ TextStats estimate_text_stats(const std::string& text) {
     return TextStats{chars, estimated};
 }
 
+void cancel_if_stream_disconnected(const EngineGenerateRequest& request,
+                                   const StreamSink& sink) {
+    if (!sink.closed()) return;
+    if (request.cancelled) {
+        request.cancelled->store(true, std::memory_order_relaxed);
+    }
+}
+
 void stream_generate_response(EngineService& engine_service,
                               const EngineGenerateRequest& request,
                               StreamSink sink) {
@@ -1548,6 +1556,10 @@ void stream_generate_response(EngineService& engine_service,
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
+                if (sink.closed()) {
+                    cancel_if_stream_disconnected(request, sink);
+                    return;
+                }
                 auto [thinking, response] = parser.feed(piece);
                 emit(thinking, response);
             });
@@ -1632,7 +1644,11 @@ void stream_chat_tools_response(EngineService& engine_service,
         sink.write(std::move(line));
     };
     try {
-        EngineGenerateResult result = engine_service.generate(request);
+        cancel_if_stream_disconnected(request, sink);
+        EngineGenerateResult result = engine_service.generate(
+            request, [&](std::string_view) {
+                cancel_if_stream_disconnected(request, sink);
+            });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
                 {"error", result.error.empty() ? std::string("chat failed")
@@ -1778,6 +1794,10 @@ void stream_chat_response(EngineService& engine_service,
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
+                if (sink.closed()) {
+                    cancel_if_stream_disconnected(request, sink);
+                    return;
+                }
                 if (implied()) parser.set_implied_open(true);
                 auto [thinking, content] = parser.feed(piece);
                 emit(thinking, content);
@@ -1843,7 +1863,11 @@ void stream_openai_chat_tools_response(EngineService& engine_service,
     };
     const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
     try {
-        EngineGenerateResult result = engine_service.generate(request);
+        cancel_if_stream_disconnected(request, sink);
+        EngineGenerateResult result = engine_service.generate(
+            request, [&](std::string_view) {
+                cancel_if_stream_disconnected(request, sink);
+            });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
                 {"error", json{{"message",
@@ -2040,6 +2064,10 @@ void stream_openai_chat_response(EngineService& engine_service,
         };
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
+                if (sink.closed()) {
+                    cancel_if_stream_disconnected(request, sink);
+                    return;
+                }
                 if (implied()) parser.set_implied_open(true);
                 auto [reasoning, content] = parser.feed(piece);
                 emit(reasoning, content);
@@ -2154,6 +2182,10 @@ void stream_openai_completions_response(EngineService& engine_service,
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
+                if (sink.closed()) {
+                    cancel_if_stream_disconnected(request, sink);
+                    return;
+                }
                 if (implied()) parser.set_implied_open(true);
                 auto [reasoning, text] = parser.feed(piece);
                 emit(reasoning, text);

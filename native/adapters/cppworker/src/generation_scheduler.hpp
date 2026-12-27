@@ -50,6 +50,8 @@ public:
     void write(std::string chunk);
     // Idempotent and noexcept at the sink level.
     void finish() noexcept;
+    // True when the underlying HTTP stream has closed (client disconnect).
+    bool closed() const;
 
 private:
     ol::worker_runtime::StreamWriter writer_;

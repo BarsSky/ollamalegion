@@ -160,7 +160,8 @@ Latest Go-worker changes are captured in
   `/api/models/files`/refresh, activity snapshots, `/api/infer/metrics`,
   `/metrics` and active `/api/cancel` (all/model/user/id) now exist; no full model lifecycle/profiles, full
   R1124/R1126 structured parser, prompt-side enable_thinking
-  for fallback templates, cancel load/disconnect, timeout, multi-slot/slotPlan,
+  for fallback templates, cancel_load/non-stream disconnect, timeout,
+  multi-slot/slotPlan,
   RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.
 

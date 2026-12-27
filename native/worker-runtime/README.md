@@ -97,7 +97,9 @@ Increment 12 (2026-12-24, streaming):
 - tests: synchronous and cross-thread streaming, custom headers; CTest **7/7**
   under MinGW and MSVC.
 - Stream auth wrapper (`ApiAuth::wrap_stream`) added in increment 24;
-  keep-alive streaming and streaming-specific backpressure/cancel remain open.
+  `StreamWriter::closed()` was added later for adapter-side cooperative
+  disconnect cancellation; keep-alive streaming and proactive socket-read
+  cancellation remain open.
 
 Increment 14 (2026-12-24, enforced HTTP timeout):
 

@@ -166,6 +166,10 @@ struct LlamaGenerationOptions {
     std::optional<std::int32_t> repeat_last_n;
     std::optional<double> min_p;
     std::optional<double> typical_p;
+    std::optional<std::int32_t> mirostat;
+    std::optional<double> mirostat_tau;
+    std::optional<double> mirostat_eta;
+    std::optional<std::int32_t> min_keep;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

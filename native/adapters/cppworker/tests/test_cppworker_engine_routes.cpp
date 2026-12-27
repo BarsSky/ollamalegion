@@ -597,6 +597,25 @@ void test_available_engine(const std::string& model_path,
                        {"prompt", "a"},
                        {"options", json{{"min_p", 2.0}}}}),
         http::status::bad_request, "POST /api/generate invalid min_p");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
+                              {"max_tokens", 2},
+                              {"options", json{{"temperature", 0.7},
+                                               {"seed", 7},
+                                               {"mirostat", 2},
+                                               {"mirostat_tau", 5.0},
+                                               {"mirostat_eta", 0.1},
+                                               {"min_keep", 2}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate mirostat/min_keep");
+    expect_error(
+        post_json(router, "/api/generate",
+                  json{{"model", "tiny"},
+                       {"prompt", "a"},
+                       {"options", json{{"mirostat", 3}}}}),
+        http::status::bad_request, "POST /api/generate invalid mirostat");
 
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},

@@ -1038,10 +1038,13 @@ LlamaGenerationResult LlamaEngine::generate(
     const bool has_distribution_filters =
         (options.min_p.has_value() && *options.min_p > 0.0) ||
         (options.typical_p.has_value() && *options.typical_p > 0.0);
+    const bool use_mirostat =
+        options.mirostat.has_value() && *options.mirostat > 0;
     const bool use_policy_sampler =
         (options.temperature.has_value() && *options.temperature > 0.0) ||
-        !options.grammar.empty() || !options.logit_bias.empty() ||
-        has_penalties || has_distribution_filters;
+        use_mirostat || !options.grammar.empty() ||
+        !options.logit_bias.empty() || has_penalties ||
+        has_distribution_filters;
     if (use_policy_sampler) {
         llama_sampler* chain = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
@@ -1095,7 +1098,37 @@ LlamaGenerationResult LlamaEngine::generate(
             }
             llama_sampler_chain_add(sampler.get(), grammar);
         }
-        if (options.temperature.has_value() && *options.temperature > 0.0) {
+        const double temperature = options.temperature.value_or(
+            use_mirostat ? 0.8 : 0.0);
+        if (use_mirostat) {
+            if (temperature > 0.0) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_temp(
+                        static_cast<float>(temperature)));
+            }
+            const std::uint32_t seed =
+                options.seed.value_or(LLAMA_DEFAULT_SEED);
+            const float tau = static_cast<float>(
+                options.mirostat_tau.value_or(5.0));
+            const float eta = static_cast<float>(
+                options.mirostat_eta.value_or(0.1));
+            llama_sampler* mirostat = nullptr;
+            if (*options.mirostat == 1) {
+                mirostat = llama_sampler_init_mirostat(
+                    static_cast<std::int32_t>(metadata_.n_vocab), seed,
+                    tau, eta, 100);
+            } else {
+                mirostat = llama_sampler_init_mirostat_v2(seed, tau, eta);
+            }
+            if (mirostat == nullptr) {
+                result.error = "failed to initialize mirostat sampler";
+                return result;
+            }
+            llama_sampler_chain_add(sampler.get(), mirostat);
+        } else if (temperature > 0.0) {
+            const std::size_t min_keep = static_cast<std::size_t>(
+                std::max<std::int32_t>(1, options.min_keep.value_or(1)));
             if (options.top_k > 0) {
                 llama_sampler_chain_add(
                     sampler.get(), llama_sampler_init_top_k(options.top_k));
@@ -1104,24 +1137,24 @@ LlamaGenerationResult LlamaEngine::generate(
                 llama_sampler_chain_add(
                     sampler.get(),
                     llama_sampler_init_typical(
-                        static_cast<float>(*options.typical_p), 1));
+                        static_cast<float>(*options.typical_p), min_keep));
             }
             if (options.top_p.has_value()) {
                 llama_sampler_chain_add(
                     sampler.get(),
                     llama_sampler_init_top_p(
-                        static_cast<float>(*options.top_p), 1));
+                        static_cast<float>(*options.top_p), min_keep));
             }
             if (options.min_p.has_value() && *options.min_p > 0.0) {
                 llama_sampler_chain_add(
                     sampler.get(),
                     llama_sampler_init_min_p(
-                        static_cast<float>(*options.min_p), 1));
+                        static_cast<float>(*options.min_p), min_keep));
             }
             llama_sampler_chain_add(
                 sampler.get(),
                 llama_sampler_init_temp(
-                    static_cast<float>(*options.temperature)));
+                    static_cast<float>(temperature)));
             llama_sampler_chain_add(
                 sampler.get(),
                 llama_sampler_init_dist(

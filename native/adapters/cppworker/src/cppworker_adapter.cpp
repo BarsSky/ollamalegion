@@ -654,6 +654,10 @@ struct SamplingPenalties {
     std::optional<std::int32_t> repeat_last_n;
     std::optional<double> min_p;
     std::optional<double> typical_p;
+    std::optional<std::int32_t> mirostat;
+    std::optional<double> mirostat_tau;
+    std::optional<double> mirostat_eta;
+    std::optional<std::int32_t> min_keep;
 };
 
 bool read_sampling_repeat_last_n(const json& object,
@@ -686,6 +690,34 @@ bool read_sampling_repeat_last_n(const json& object,
     return true;
 }
 
+bool read_sampling_nonnegative_int(const json& object, const char* field,
+                                   std::optional<std::int32_t>& out,
+                                   std::string& error) {
+    if (!object.contains(field) || object.at(field).is_null()) return true;
+    const auto& value = object.at(field);
+    if (!value.is_number_integer()) {
+        error = std::string("'") + field + "' must be an integer";
+        return false;
+    }
+    if (value.is_number_unsigned()) {
+        const auto raw = value.get<std::uint64_t>();
+        if (raw > static_cast<std::uint64_t>(
+                      std::numeric_limits<std::int32_t>::max())) {
+            error = std::string("'") + field + "' is out of range";
+            return false;
+        }
+        out = static_cast<std::int32_t>(raw);
+        return true;
+    }
+    const auto raw = value.get<std::int64_t>();
+    if (raw < 0 || raw > std::numeric_limits<std::int32_t>::max()) {
+        error = std::string("'") + field + "' must be non-negative";
+        return false;
+    }
+    out = static_cast<std::int32_t>(raw);
+    return true;
+}
+
 bool read_sampling_penalties(const json& object, SamplingPenalties& out,
                              std::string& error) {
     if (!read_sampling_number(object, "repeat_penalty",
@@ -698,7 +730,19 @@ bool read_sampling_penalties(const json& object, SamplingPenalties& out,
         !read_sampling_number(object, "min_p", out.min_p, 0.0, 1.0,
                               error) ||
         !read_sampling_number(object, "typical_p", out.typical_p, 0.0, 1.0,
-                              error)) {
+                              error) ||
+        !read_sampling_nonnegative_int(object, "mirostat", out.mirostat,
+                                       error) ||
+        !read_sampling_nonnegative_int(object, "min_keep", out.min_keep,
+                                       error) ||
+        !read_sampling_number(object, "mirostat_tau", out.mirostat_tau,
+                              0.0, 100.0, error) ||
+        !read_sampling_number(object, "mirostat_eta", out.mirostat_eta,
+                              0.0, 1.0, error)) {
+        return false;
+    }
+    if (out.mirostat && *out.mirostat > 2) {
+        error = "'mirostat' must be 0, 1 or 2";
         return false;
     }
     return true;
@@ -6617,6 +6661,10 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.repeat_last_n = penalties.repeat_last_n;
     engine_request.min_p = penalties.min_p;
     engine_request.typical_p = penalties.typical_p;
+    engine_request.mirostat = penalties.mirostat;
+    engine_request.mirostat_tau = penalties.mirostat_tau;
+    engine_request.mirostat_eta = penalties.mirostat_eta;
+    engine_request.min_keep = penalties.min_keep;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -6816,6 +6864,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.repeat_last_n = penalties.repeat_last_n;
     engine_request.min_p = penalties.min_p;
     engine_request.typical_p = penalties.typical_p;
+    engine_request.mirostat = penalties.mirostat;
+    engine_request.mirostat_tau = penalties.mirostat_tau;
+    engine_request.mirostat_eta = penalties.mirostat_eta;
+    engine_request.min_keep = penalties.min_keep;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -7020,6 +7072,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.repeat_last_n = penalties.repeat_last_n;
     engine_request.min_p = penalties.min_p;
     engine_request.typical_p = penalties.typical_p;
+    engine_request.mirostat = penalties.mirostat;
+    engine_request.mirostat_tau = penalties.mirostat_tau;
+    engine_request.mirostat_eta = penalties.mirostat_eta;
+    engine_request.min_keep = penalties.min_keep;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -7215,6 +7271,10 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.repeat_last_n = penalties.repeat_last_n;
     engine_request.min_p = penalties.min_p;
     engine_request.typical_p = penalties.typical_p;
+    engine_request.mirostat = penalties.mirostat;
+    engine_request.mirostat_tau = penalties.mirostat_tau;
+    engine_request.mirostat_eta = penalties.mirostat_eta;
+    engine_request.min_keep = penalties.min_keep;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);

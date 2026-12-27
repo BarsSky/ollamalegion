@@ -1305,6 +1305,10 @@ EngineGenerateResult EngineService::generate(
     options.repeat_last_n = request.repeat_last_n;
     options.min_p = request.min_p;
     options.typical_p = request.typical_p;
+    options.mirostat = request.mirostat;
+    options.mirostat_tau = request.mirostat_tau;
+    options.mirostat_eta = request.mirostat_eta;
+    options.min_keep = request.min_keep;
     const std::uint32_t timeout_ms = impl_->config.generation_timeout_ms;
     std::shared_ptr<std::atomic<bool>> timed_out;
     if (request.cancelled || timeout_ms > 0) {

@@ -33,6 +33,8 @@
   and `/api/models/delete`; route test included.
 - Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
   only, loaded aliases refused, configured GGUF delete returns 501).
+- Native mirostat (1/2) sampling with `mirostat_tau`/`mirostat_eta`, and
+  `min_keep` for typical/top_p/min_p; route test included.
 - Native authenticated capacity plan subset (`/api/v1/cppworker/capacity/plan`)
   with flat RAM/VRAM probe, active model counts and disabled RPC maps.
 - Native `/api/pull` and `/api/push` explicit 501 responses and truthful empty

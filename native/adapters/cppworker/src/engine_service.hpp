@@ -240,6 +240,10 @@ struct EngineGenerateRequest {
     std::optional<std::int32_t> repeat_last_n;
     std::optional<double> min_p;
     std::optional<double> typical_p;
+    std::optional<std::int32_t> mirostat;
+    std::optional<double> mirostat_tau;
+    std::optional<double> mirostat_eta;
+    std::optional<std::int32_t> min_keep;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

@@ -120,7 +120,8 @@ Explicitly out of scope in this increment:
   `echo`/logprobs,
   grammars and `POST /api/ollama/generate`;
 - context continuation and sampling controls beyond
-  `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`
+  `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`/
+  `mirostat`/`mirostat_tau`/`mirostat_eta`/`min_keep`
   (generation defaults to deterministic greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
@@ -1466,6 +1467,12 @@ Scheduling and validation:
   `min_p` and `typical_p` in [0,1]; `typical_p` is applied before top_p and
   `min_p` after top_p, both before temperature. With no temperature the greedy
   fallback still selects the highest remaining token.
+- **Mirostat and min_keep.** Ollama/OpenAI request fields accept `mirostat`
+  (0/1/2), `mirostat_tau` (0..100, default 5.0), `mirostat_eta` (0..1, default
+  0.1) and `min_keep` (non-negative, applied to typical/top_p/min_p with a
+  minimum of 1). Mirostat 1/2 uses llama.cpp `llama_sampler_init_mirostat`
+  variants; when mirostat is active and no temperature is supplied, 0.8 is
+  used. Route test covers valid mirostat/min_keep and invalid mirostat=3.
 - **Sampling penalties.** Ollama and OpenAI surfaces accept `repeat_penalty`,
   `frequency_penalty`, `presence_penalty`, and `repeat_last_n`; the values feed
   `llama_sampler_init_penalties` after logit bias and before grammar/temperature.

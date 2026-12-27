@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Sampling controls: `mirostat` 0/1/2, `mirostat_tau`, `mirostat_eta` and
+  `min_keep` on Ollama/OpenAI request fields, wired to llama.cpp mirostat
+  samplers and min_keep; route test covers valid and invalid values.
 - [x] Capacity plan subset: authenticated `POST /api/v1/cppworker/capacity/plan`
   returns a fresh flat native probe with model active counts, RAM/VRAM totals,
   disabled RPC maps and a non-memfit/no-lease note; route test included.

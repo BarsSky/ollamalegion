@@ -141,9 +141,10 @@ const (
 	exclusionReasonEmptyStatus        = "empty_status"
 	exclusionReasonDonorRole          = "donor_role"
 	exclusionReasonGroupWorker        = "group_worker"
+	exclusionReasonLayoutReserved     = "layout_reserved"
 )
 
-func classifyBackendUseShadow(status types.BackendStatus, disabled, donorRole, groupWorker bool) (excluded bool, reasons []string) {
+func classifyBackendUseShadow(status types.BackendStatus, disabled, donorRole, groupWorker, layoutReserved bool) (excluded bool, reasons []string) {
 	if disabled {
 		reasons = append(reasons, exclusionReasonDisabledByOperator)
 	}
@@ -159,6 +160,9 @@ func classifyBackendUseShadow(status types.BackendStatus, disabled, donorRole, g
 	}
 	if groupWorker {
 		reasons = append(reasons, exclusionReasonGroupWorker)
+	}
+	if layoutReserved {
+		reasons = append(reasons, exclusionReasonLayoutReserved)
 	}
 	return len(reasons) > 0, reasons
 }

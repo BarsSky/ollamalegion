@@ -10,24 +10,26 @@ import (
 
 func TestR1196_BackendUseShadowClassification(t *testing.T) {
 	cases := []struct {
-		name        string
-		status      types.BackendStatus
-		disabled    bool
-		donorRole   bool
-		groupWorker bool
-		excluded    bool
-		reasons     []string
+		name           string
+		status         types.BackendStatus
+		disabled       bool
+		donorRole      bool
+		groupWorker    bool
+		layoutReserved bool
+		excluded       bool
+		reasons        []string
 	}{
-		{"enabled healthy", types.StatusHealthy, false, false, false, false, nil},
-		{"disabled healthy", types.StatusHealthy, true, false, false, true, []string{exclusionReasonDisabledByOperator}},
-		{"enabled unhealthy", types.StatusUnhealthy, false, false, false, true, []string{exclusionReasonNotHealthy}},
-		{"disabled unhealthy", types.StatusUnhealthy, true, false, false, true, []string{exclusionReasonDisabledByOperator, exclusionReasonNotHealthy}},
-		{"empty status", "", false, false, false, true, []string{exclusionReasonEmptyStatus}},
-		{"donor role", types.StatusHealthy, false, true, false, true, []string{exclusionReasonDonorRole}},
-		{"group worker", types.StatusHealthy, false, false, true, true, []string{exclusionReasonGroupWorker}},
+		{"enabled healthy", types.StatusHealthy, false, false, false, false, false, nil},
+		{"disabled healthy", types.StatusHealthy, true, false, false, false, true, []string{exclusionReasonDisabledByOperator}},
+		{"enabled unhealthy", types.StatusUnhealthy, false, false, false, false, true, []string{exclusionReasonNotHealthy}},
+		{"disabled unhealthy", types.StatusUnhealthy, true, false, false, false, true, []string{exclusionReasonDisabledByOperator, exclusionReasonNotHealthy}},
+		{"empty status", "", false, false, false, false, true, []string{exclusionReasonEmptyStatus}},
+		{"donor role", types.StatusHealthy, false, true, false, false, true, []string{exclusionReasonDonorRole}},
+		{"group worker", types.StatusHealthy, false, false, true, false, true, []string{exclusionReasonGroupWorker}},
+		{"layout reserved", types.StatusHealthy, false, true, false, true, true, []string{exclusionReasonDonorRole, exclusionReasonLayoutReserved}},
 	}
 	for _, tc := range cases {
-		excluded, reasons := classifyBackendUseShadow(tc.status, tc.disabled, tc.donorRole, tc.groupWorker)
+		excluded, reasons := classifyBackendUseShadow(tc.status, tc.disabled, tc.donorRole, tc.groupWorker, tc.layoutReserved)
 		if excluded != tc.excluded || !reflect.DeepEqual(reasons, tc.reasons) {
 			t.Fatalf("%s: got (%v, %v), want (%v, %v)", tc.name, excluded, reasons, tc.excluded, tc.reasons)
 		}
@@ -51,6 +53,8 @@ var r1198DisabledSites = []struct{ file, fn string }{
 	{"llamacpp_backend_helpers.go", "selectAnyLlamaCppHealthy"},
 	{"backend_registry.go", "findHealthyBackendForModel"},
 	{"proxy.go", "serveHTTP"},
+	{"auto_pull.go", "findBackendWithModelReady"},
+	{"auto_pull.go", "findBestBackendForPull"},
 }
 
 func TestR1198_DataPlaneSitesCheckDisabled(t *testing.T) {

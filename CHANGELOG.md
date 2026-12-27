@@ -1,3 +1,10 @@
+## [Unreleased — R1199: backend exclusion P0 layout-reserved + auto-pull guards, 2026-12-27]
+
+- Shadow classification adds `layout_reserved` for a donor whose master has an
+  active RPC layout; test covers donor+layout.
+- Auto-pull selection (`findBackendWithModelReady`, `findBestBackendForPull`)
+  now skips disabled backends; structural guard list extended.
+
 ## [Unreleased — R1198: backend exclusion P1 data-plane disabled guards, 2026-12-27]
 
 - Closed concrete R250 selector-only bypasses: slot acquisition, read/management

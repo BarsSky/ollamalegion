@@ -1,9 +1,10 @@
 # Глобальное исключение бэкенда: план до включения
 
 **Дата:** 2026-12-26
-**Статус:** P0 shadow-классификация (R1196/R1197: disabled/health + donor_role,
-group_worker, empty_status); P1 начат (R1198: закрыты конкретные data-plane
-обходы и sticky-session); P2–P5 ещё впереди.
+**Статус:** P0 shadow-классификация (R1196/R1197/R1199: disabled/health +
+donor_role, group_worker, empty_status, layout_reserved); P1 начат (R1198:
+закрыты конкретные data-plane обходы и sticky-session; R1199: auto-pull);
+P2–P5 ещё впереди.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

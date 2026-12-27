@@ -82,7 +82,11 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		}
 		donorRole := p.isDonorR304(id) || p.isSelfDeclaredDonorR824(id)
 		groupWorker := p.isGroupWorkerR92(id)
-		shadowExcluded, shadowReasons := classifyBackendUseShadow(status, backendConfig.Disabled, donorRole, groupWorker)
+		layoutReserved := false
+		if master := p.donorMasterIDR304(id); master != "" && p.RPCLayoutActive(master) {
+			layoutReserved = true
+		}
+		shadowExcluded, shadowReasons := classifyBackendUseShadow(status, backendConfig.Disabled, donorRole, groupWorker, layoutReserved)
 		if shadowExcluded {
 			state.ShadowExcludedBackends++
 		} else {

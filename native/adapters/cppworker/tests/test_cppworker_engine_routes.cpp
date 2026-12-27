@@ -829,6 +829,27 @@ void test_available_engine(const std::string& model_path,
                       .get<std::uint64_t>() > 0,
           "/api/infer/metrics must report totals and per-model counters");
 
+    response = call(
+        router, http::verb::get,
+        "/api/v1/cppworker/operator-load/advice?model=tiny&contextSize=128&"
+        "gpuLayers=0&kvCacheType=q8_0");
+    expect_status(response, http::status::ok,
+                  "GET operator-load advice");
+    const json advice =
+        parse_json(response, "GET operator-load advice");
+    check(advice.at("model") == "tiny" &&
+              advice.at("estimated") == false &&
+              advice.at("moe") == false &&
+              advice.at("contextSize") == 128 &&
+              advice.at("kvCacheType") == "q8_0" &&
+              advice.at("reason").get<std::string>().find("MoE") !=
+                  std::string::npos,
+          "operator-load advice must report model facts and degraded status");
+    expect_error(call(router, http::verb::get,
+                      "/api/v1/cppworker/operator-load/advice"),
+                 http::status::bad_request,
+                 "operator-load advice missing model");
+
     response = call(router, http::verb::get,
                     "/api/rpc-link-probe?bytes=65536");
     check(response.result() == http::status::ok &&

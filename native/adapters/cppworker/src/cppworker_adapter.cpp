@@ -2611,6 +2611,14 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/rpc-link-probe", [this](const Request& request) {
         return handle_rpc_link_probe(request);
     });
+    router.get("/api/v1/cppworker/operator-load/advice",
+               [this](const Request& request) {
+                   return handle_operator_load_advice(request);
+               });
+    router.post("/api/v1/cppworker/operator-load/advice",
+                [this](const Request& request) {
+                    return handle_operator_load_advice(request);
+                });
     router.get("/api/v1/cppworker/metrics", [this](const Request& request) {
         return handle_info(request);
     });
@@ -3415,6 +3423,142 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
     return ok_json(json{{"uptime_seconds", uptime.count()},
                         {"totals", totals},
                         {"models", models}});
+}
+
+Response CppWorkerAdapter::handle_operator_load_advice(
+    const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    return error_response(http::status::service_unavailable,
+                          "model metadata is unavailable");
+#else
+    std::string model;
+    std::uint32_t context_size = 0;
+    std::int32_t gpu_layers = 0;
+    std::string kv_cache_type;
+    auto read_field = [&](const json& source, const char* name,
+                          std::string& out) {
+        if (source.contains(name) && source.at(name).is_string()) {
+            out = source.at(name).get<std::string>();
+        }
+    };
+    auto read_number = [&](const json& source, const char* name,
+                           std::uint32_t& out) {
+        if (source.contains(name) && source.at(name).is_number_integer()) {
+            const auto value = source.at(name).get<std::int64_t>();
+            if (value >= 0 &&
+                value <= static_cast<std::int64_t>(
+                             std::numeric_limits<std::uint32_t>::max())) {
+                out = static_cast<std::uint32_t>(value);
+            }
+        }
+    };
+    json body = json::object();
+    if (request.method() == http::verb::post && !request.body().empty()) {
+        std::string error;
+        if (!parse_json_object(request.body(), body, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+    }
+    read_field(body, "model", model);
+    if (model.empty()) read_field(body, "name", model);
+    if (model.empty()) {
+        query_parameter(request, "model", model);
+    }
+    if (model.empty()) {
+        query_parameter(request, "name", model);
+    }
+    if (model.empty()) {
+        return error_response(http::status::bad_request, "model is required");
+    }
+    std::string context_text;
+    if (body.contains("contextSize") && body.at("contextSize").is_number_integer()) {
+        read_number(body, "contextSize", context_size);
+    } else if (query_parameter(request, "contextSize", context_text) &&
+               !context_text.empty()) {
+        try {
+            const unsigned long value = std::stoul(context_text, nullptr, 10);
+            context_size = static_cast<std::uint32_t>(value);
+        } catch (...) {
+            return error_response(http::status::bad_request,
+                                  "contextSize must be an integer");
+        }
+    }
+    std::string gpu_text;
+    if (body.contains("gpuLayers") && body.at("gpuLayers").is_number_integer()) {
+        const auto value = body.at("gpuLayers").get<std::int64_t>();
+        if (value < std::numeric_limits<std::int32_t>::min() ||
+            value > std::numeric_limits<std::int32_t>::max()) {
+            return error_response(http::status::bad_request,
+                                  "gpuLayers is out of range");
+        }
+        gpu_layers = static_cast<std::int32_t>(value);
+    } else if (query_parameter(request, "gpuLayers", gpu_text) &&
+               !gpu_text.empty()) {
+        try {
+            gpu_layers = static_cast<std::int32_t>(std::stol(gpu_text));
+        } catch (...) {
+            return error_response(http::status::bad_request,
+                                  "gpuLayers must be an integer");
+        }
+    }
+    read_field(body, "kvCacheType", kv_cache_type);
+    if (kv_cache_type.empty()) {
+        query_parameter(request, "kvCacheType", kv_cache_type);
+    }
+    const EngineModelListResult list = engine_service_->list_models();
+    const EngineModelInfo* found = nullptr;
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            if (entry.name == model) {
+                found = &entry;
+                break;
+            }
+        }
+    }
+    if (found == nullptr) {
+        return error_response(http::status::not_found,
+                              "model metadata not found");
+    }
+    const GgufCapabilities caps = read_gguf_capabilities(found->path);
+    if (!caps.has_capabilities) {
+        return error_response(http::status::not_found,
+                              "model metadata not found");
+    }
+    if (context_size == 0) context_size = config_.engine.n_ctx;
+    if (gpu_layers == 0) gpu_layers = config_.engine.n_gpu_layers;
+    const bool moe = caps.expert_count > 0;
+    json out = {
+        {"model", found->name},
+        {"estimated", false},
+        {"moe", moe},
+        {"contextSize", context_size},
+        {"kvCacheType", kv_cache_type},
+        {"baseGpuLayers", gpu_layers},
+        {"recommendedGpuLayers", gpu_layers},
+        {"recommendedLoadMode", "auto"},
+        {"rpcRecommended", false},
+        {"estimatedFit", false},
+    };
+    if (caps.expert_count > 0) out["expertCount"] = caps.expert_count;
+    if (caps.nextn_predict_layers > 0) {
+        out["mtpLayers"] = caps.nextn_predict_layers;
+    }
+    if (!caps.architecture.empty()) out["archType"] = caps.architecture;
+    if (!moe) {
+        out["reason"] = "not a MoE model; operatorLoad is not required";
+    } else {
+        out["reason"] =
+            "native memory-fit budget is unavailable; no operatorLoad recommendation";
+        out["warnings"] = json::array(
+            {"memory-fit and RPC budget probing are not implemented; "
+             "recommendedOperatorLoad is omitted"});
+    }
+    return ok_json(out);
+#endif
 }
 
 Response CppWorkerAdapter::handle_rpc_link_probe(

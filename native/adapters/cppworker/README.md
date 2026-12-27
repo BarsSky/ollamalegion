@@ -157,6 +157,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/infer/users` | public | `200` active/queued counts per `X-User-Id` user; `max_per_user:0`, `enabled:false`; `503` no worker |
 | `GET` | `/api/infer/metrics` | public | `200` totals + per-model counters (`requests`, errors, `cancelled`, `tokens`, avg/p50/p95/p99) from engine-completed requests; `active_requests` includes active+queued; GPU/prefix metrics are zero/omitted; `503` no worker |
 | `GET` | `/api/rpc-link-probe` | public | `200` `application/octet-stream` deterministic payload, `bytes` clamped to 64 KiB..64 MiB (default 8 MiB), `Cache-Control: no-store`; `400` invalid bytes |
+| `GET` | `/api/v1/cppworker/operator-load/advice` | public | `200` model MoE/MTP facts and request context/gpu layers with `estimated=false`, `estimatedFit=false`, no `recommendedOperatorLoad`, explicit degraded reason; `400` missing/invalid model, `404` no metadata |
+| `POST` | `/api/v1/cppworker/operator-load/advice` | public | same as GET with optional JSON `model`/`name`, `contextSize`, `gpuLayers`, `kvCacheType` overrides |
 | `GET` | `/metrics` | public | `200` Prometheus text exposition: totals, active counts, model labels, request count/tokens/cancelled, duration quantiles/sum/count |
 | `GET` | `/api/v1/cppworker/metrics` | public | same documented native identity/engine subset as `/api/info` |
 | `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
@@ -173,7 +175,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `options.temperature`/`top_k`/`top_p`/`seed`/`num_predict`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These thirty-five method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These thirty-seven method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1093,6 +1095,11 @@ Service semantics:
   configured model aliases; `/api/tags`/`/api/show`/load work through the alias,
   and `/api/models/files` reports `aliases`/`aliasCount`. Alias creation/copy/
   delete and refresh-time alias rescan are not implemented.
+- **Operator-load advice (degraded).** `/api/v1/cppworker/operator-load/advice`
+  reports MoE/MTP model facts and the requested context/gpu layers, but native
+  memory-fit/RPC budget probing is not implemented. It therefore returns
+  `estimated=false`, `estimatedFit=false`, omits `recommendedOperatorLoad`, and
+  explains why; `operatorLoad` itself is still not accepted by load/reload.
 - **RPC link probe.** `/api/rpc-link-probe` serves deterministic binary bytes
   for link/throughput probes. It does not create an RPC backend, link, or
   `rpc-server` session; those remain out of scope.
@@ -1662,7 +1669,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the thirty-five method/path routes above exist; the Go middleware stack
+- only the thirty-seven method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;

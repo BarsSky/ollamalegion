@@ -15,6 +15,9 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native degraded `/api/v1/cppworker/operator-load/advice` (GET/POST) with
+  MoE/MTP model facts, no-memory-fit reason, and no fabricated recommendation;
+  actual operatorLoad application remains unimplemented.
 - Native `/api/rpc-link-probe` deterministic binary link probe (64 KiB..64 MiB
   clamp, default 8 MiB, no-store), matching Go probe semantics; no RPC backend
   or session is created.

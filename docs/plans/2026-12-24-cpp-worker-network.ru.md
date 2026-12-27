@@ -515,6 +515,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `done_reason="timeout"`; timer starts at engine execution (queue wait
   excluded). Route test covers tiny generation timeout; load/queue timeout and
   `cancel_load` remain absent.
+- [x] Operator-load advice surface (degraded): GET/POST
+  `/api/v1/cppworker/operator-load/advice` returns GGUF MoE/MTP facts and
+  context/gpu layers with `estimated=false`, `estimatedFit=false`, no
+  recommendation, and an explicit no-memory-fit reason; `operatorLoad` is still
+  rejected by load/reload until native operator settings are implemented.
 - [x] RPC link probe: `GET /api/rpc-link-probe?bytes=` returns deterministic
   binary payload (64 KiB..64 MiB clamp, default 8 MiB); route test covers
   payload/content-type/cache-control and invalid bytes. This is a probe only;

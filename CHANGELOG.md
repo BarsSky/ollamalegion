@@ -15,6 +15,9 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native split-GGUF inventory grouping: `/api/models/files` emits one card per
+  split model with summed size, present/complete flags and `splitPartPaths`;
+  test covers normalized load + grouped inventory.
 - Native split-GGUF load path normalization: later shard paths resolve to the
   first matching shard; route test included. Inventory split grouping remains
   open.

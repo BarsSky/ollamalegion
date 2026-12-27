@@ -1488,6 +1488,42 @@ std::string model_digest(const std::string& path, const std::string& name,
     return "sha256:" + hex_bytes(digest, sizeof(digest));
 }
 
+bool parse_split_gguf_filename(const std::string& filename,
+                               std::string& base, int& part, int& total) {
+    std::string lower = filename;
+    for (char& c : lower) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    if (lower.size() < 5 || lower.substr(lower.size() - 5) != ".gguf") {
+        return false;
+    }
+    const std::string stem = filename.substr(0, filename.size() - 5);
+    const std::string marker = "-of-";
+    const std::size_t pos = stem.rfind(marker);
+    if (pos == std::string::npos || pos < 6 ||
+        stem.size() != pos + marker.size() + 5 || stem[pos - 6] != '-') {
+        return false;
+    }
+    const std::string part_text = stem.substr(pos - 5, 5);
+    const std::string total_text =
+        stem.substr(pos + marker.size(), 5);
+    for (const char c : part_text) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+    }
+    for (const char c : total_text) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+    }
+    part = std::stoi(part_text);
+    total = std::stoi(total_text);
+    if (part < 1 || total < 2 || part > total) return false;
+    base = stem.substr(0, pos - 6);
+    if (base.size() < 5 ||
+        base.substr(base.size() - 5) != ".gguf") {
+        base += ".gguf";
+    }
+    return true;
+}
+
 std::string quantization_from_path(const std::string& path) {
     if (path.empty()) return {};
     std::string base = path;
@@ -3350,7 +3386,22 @@ Response CppWorkerAdapter::handle_models_files(const Request&) const {
         out["dirError"] = directory_error.message();
         return ok_json(out);
     }
-    json files = json::array();
+    struct Part {
+        std::filesystem::path path;
+        std::string filename;
+        std::uintmax_t size = 0;
+        bool has_size = false;
+        bool has_modified = false;
+        std::filesystem::file_time_type modified{};
+        int part = 0;
+        int total = 0;
+    };
+    struct Group {
+        bool split = false;
+        std::string canonical_name;
+        std::vector<Part> parts;
+    };
+    std::map<std::string, Group> groups;
     for (const auto& entry : iterator) {
         std::error_code entry_error;
         if (!entry.is_regular_file(entry_error) || entry_error) continue;
@@ -3362,29 +3413,102 @@ Response CppWorkerAdapter::handle_models_files(const Request&) const {
                            return static_cast<char>(std::tolower(c));
                        });
         if (lower.substr(lower.size() - 5) != ".gguf") continue;
+        Part part;
+        part.path = entry.path();
+        part.filename = name;
         std::error_code size_error;
-        const std::uintmax_t size = entry.file_size(size_error);
-        std::string modified_at;
+        part.size = entry.file_size(size_error);
+        part.has_size = !size_error;
         std::error_code time_error;
-        const auto file_time = entry.last_write_time(time_error);
-        if (!time_error) {
+        part.modified = entry.last_write_time(time_error);
+        part.has_modified = !time_error;
+        std::string base;
+        int split_part = 0;
+        int split_total = 0;
+        if (parse_split_gguf_filename(name, base, split_part, split_total)) {
+            part.part = split_part;
+            part.total = split_total;
+            const std::string key = "split:" + base;
+            Group& group = groups[key];
+            group.split = true;
+            group.canonical_name = base;
+            group.parts.push_back(std::move(part));
+        } else {
+            const std::string key = "single:" + name;
+            Group& group = groups[key];
+            group.split = false;
+            group.canonical_name = name;
+            group.parts.push_back(std::move(part));
+        }
+    }
+    json files = json::array();
+    for (auto& [key, group] : groups) {
+        (void)key;
+        std::sort(group.parts.begin(), group.parts.end(),
+                  [](const Part& lhs, const Part& rhs) {
+                      if (lhs.part != rhs.part) return lhs.part < rhs.part;
+                      return lhs.filename < rhs.filename;
+                  });
+        const Part& first = group.parts.front();
+        std::uintmax_t total_size = 0;
+        bool has_size = false;
+        bool has_modified = false;
+        std::filesystem::file_time_type modified{};
+        int total_parts = 0;
+        std::vector<bool> present;
+        std::vector<std::string> part_paths;
+        for (const auto& part : group.parts) {
+            if (part.has_size) {
+                total_size += part.size;
+                has_size = true;
+            }
+            if (part.has_modified && (!has_modified || part.modified > modified)) {
+                modified = part.modified;
+                has_modified = true;
+            }
+            if (group.split) {
+                total_parts = std::max(total_parts, part.total);
+                if (present.size() < static_cast<std::size_t>(part.total)) {
+                    present.resize(static_cast<std::size_t>(part.total), false);
+                }
+                if (part.part >= 1) {
+                    present[static_cast<std::size_t>(part.part - 1)] = true;
+                }
+                part_paths.push_back(part.path.string());
+            }
+        }
+        std::string modified_at;
+        if (has_modified) {
             const auto system_time =
                 std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-                    file_time - std::filesystem::file_time_type::clock::now() +
+                    modified - std::filesystem::file_time_type::clock::now() +
                     std::chrono::system_clock::now());
-            modified_at =
-                utc_timestamp_value(std::chrono::system_clock::to_time_t(system_time));
+            modified_at = utc_timestamp_value(
+                std::chrono::system_clock::to_time_t(system_time));
         }
         json item = {
-            {"name", name},
-            {"size", size_error ? 0 : size},
-            {"sizeBytes", size_error ? 0 : size},
-            {"quantization", quantization_from_path(entry.path().string())},
+            {"name", group.canonical_name},
+            {"size", has_size ? total_size : 0},
+            {"sizeBytes", has_size ? total_size : 0},
+            {"quantization",
+             quantization_from_path(group.canonical_name)},
         };
         if (!modified_at.empty()) item["modifiedAt"] = modified_at;
+        if (group.split) {
+            bool complete = total_parts > 0;
+            for (std::size_t i = 0; i < present.size(); ++i) {
+                if (!present[i]) {
+                    complete = false;
+                    break;
+                }
+            }
+            item["splitParts"] = total_parts;
+            item["splitPartsPresent"] = group.parts.size();
+            item["splitComplete"] = complete;
+            item["splitPartPaths"] = part_paths;
+        }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
-        const GgufCapabilities caps =
-            read_gguf_capabilities(entry.path());
+        const GgufCapabilities caps = read_gguf_capabilities(first.path);
         if (!caps.size_label.empty()) item["sizeLabel"] = caps.size_label;
         if (caps.has_capabilities) {
             item["capabilities"] = gguf_capabilities_json(caps);

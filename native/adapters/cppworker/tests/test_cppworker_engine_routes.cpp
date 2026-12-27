@@ -1106,6 +1106,16 @@ void test_split_path_normalization(const std::string& model_path) {
                                   bearer_headers());
     expect_status(response, http::status::ok,
                   "load second split shard through first-part normalization");
+    response = call(router, http::verb::get, "/api/models/files");
+    expect_status(response, http::status::ok,
+                  "GET /api/models/files for split model");
+    const json split_files = parse_json(response, "GET /api/models/files for split model");
+    check(split_files.at("count") == 1 && split_files.at("files").at(0).at("name") ==
+              "split.gguf" &&
+              split_files.at("files").at(0).at("splitParts") == 2 &&
+              split_files.at("files").at(0).at("splitPartsPresent") == 2 &&
+              split_files.at("files").at(0).at("splitComplete") == true,
+          "split GGUF files must be grouped into one inventory card");
     adapter.stop();
     std::error_code error;
     std::filesystem::remove_all(temp_dir, error);

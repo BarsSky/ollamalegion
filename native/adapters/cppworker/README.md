@@ -1094,9 +1094,9 @@ Service semantics:
   appear with empty identity fields.
 - **Split GGUF load path.** If a configured model path points at a later
   shard (`*-00002-of-0000N.gguf`), load resolves the first matching shard in
-  the same directory before calling llama.cpp. Directory inventory still lists
-  shard files individually; grouping/reporting of split parts is not yet
-  implemented.
+  the same directory before calling llama.cpp. `/api/models/files` groups
+  split parts into one card with summed size, present/complete flags and
+  `splitPartPaths`.
 - **Alias discovery.** At startup, `<name>.gguf.json` sidecars in `models_dir`
   with an existing `source` (including one-level alias chains) are added as
   configured model aliases; `/api/tags`/`/api/show`/load work through the alias,

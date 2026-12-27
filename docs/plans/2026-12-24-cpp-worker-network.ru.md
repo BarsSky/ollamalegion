@@ -515,6 +515,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `done_reason="timeout"`; timer starts at engine execution (queue wait
   excluded). Route test covers tiny generation timeout; load/queue timeout and
   `cancel_load` remain absent.
+- [x] Split GGUF model sizes: `/api/tags`, `/api/show` and loaded model cards
+  sum sizes across matching parts; route test asserts the summed size for the
+  second-shard fixture.
 - [x] Split GGUF load normalization: a configured later shard path resolves
   to the first matching shard in the same directory before llama.cpp load;
   route test uses a valid first copy plus an empty second shard and loads by

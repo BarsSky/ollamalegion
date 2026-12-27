@@ -1093,7 +1093,12 @@ void test_split_path_normalization(const std::string& model_path) {
     const std::filesystem::path second =
         temp_dir / "split-00002-of-00002.gguf";
     std::filesystem::copy_file(model_path, first);
-    { std::ofstream empty(second); }
+    {
+        std::ofstream second_part(second, std::ios::binary);
+        const std::string filler(128, 'x');
+        second_part.write(filler.data(),
+                          static_cast<std::streamsize>(filler.size()));
+    }
     CppWorkerConfig config = engine_config(model_path, model_path);
     config.engine.models = {{"tiny-split", second.string()}};
     config.engine.default_model = "tiny-split";
@@ -1106,6 +1111,20 @@ void test_split_path_normalization(const std::string& model_path) {
                                   bearer_headers());
     expect_status(response, http::status::ok,
                   "load second split shard through first-part normalization");
+    response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok,
+                  "GET /api/tags for split model");
+    const json split_tags = parse_json(response, "GET /api/tags for split model");
+    bool saw_split_tag = false;
+    for (const auto& item : split_tags.at("models")) {
+        if (item.at("name") == "tiny-split") {
+            saw_split_tag = true;
+            check(item.at("size") ==
+                      std::filesystem::file_size(model_path) + 128,
+                  "/api/tags must sum split GGUF part sizes");
+        }
+    }
+    check(saw_split_tag, "/api/tags must list split model");
     response = call(router, http::verb::get, "/api/models/files");
     expect_status(response, http::status::ok,
                   "GET /api/models/files for split model");
@@ -1114,7 +1133,9 @@ void test_split_path_normalization(const std::string& model_path) {
               "split.gguf" &&
               split_files.at("files").at(0).at("splitParts") == 2 &&
               split_files.at("files").at(0).at("splitPartsPresent") == 2 &&
-              split_files.at("files").at(0).at("splitComplete") == true,
+              split_files.at("files").at(0).at("splitComplete") == true &&
+              split_files.at("files").at(0).at("size") ==
+                  std::filesystem::file_size(model_path) + 128,
           "split GGUF files must be grouped into one inventory card");
     adapter.stop();
     std::error_code error;

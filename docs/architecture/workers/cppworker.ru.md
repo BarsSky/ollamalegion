@@ -130,7 +130,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 
 - **OperatorLoad/capability:** operator-only `moeCacheMib`, `moeCacheCpuShare`,
   `nCpuMoe`, `mtp`; native: nCpuMoe/moeCache применены, split-shard path
-  нормализуется в первый shard, inventory группирует части, MTP и advisor
+  нормализуется в первый shard, inventory группирует части и суммирует размеры,
+  MTP и advisor
   memory-fit ещё нет; `/api/models` — `operator_load`, `planned`, `applied`,
   `load_capabilities`, `expert_count`, `nextn_predict_layers`, `mtp_stats`;
   `/api/models/files` — capability после ленивого header;

@@ -15,6 +15,8 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native split-GGUF size accounting: model tags/show/loaded cards report the
+  sum of all part sizes; route test included.
 - Native split-GGUF inventory grouping: `/api/models/files` emits one card per
   split model with summed size, present/complete flags and `splitPartPaths`;
   test covers normalized load + grouped inventory.

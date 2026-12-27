@@ -201,6 +201,49 @@ std::string validate_config(const CppWorkerEngineConfig& config) {
     return {};
 }
 
+std::uint64_t model_size_bytes(const std::string& path) {
+    std::error_code error;
+    const std::filesystem::path source(path);
+    const std::string filename = source.filename().string();
+    std::string prefix;
+    int part = 0;
+    int total = 0;
+    if (parse_split_gguf_name(filename, prefix, part, total)) {
+        std::filesystem::path directory = source.parent_path();
+        if (directory.empty()) directory = ".";
+        std::filesystem::directory_iterator iterator(directory, error);
+        if (!error) {
+            std::uint64_t sum = 0;
+            bool any = false;
+            for (const auto& entry : iterator) {
+                if (!entry.is_regular_file(error) || error) {
+                    error.clear();
+                    continue;
+                }
+                std::string entry_prefix;
+                int entry_part = 0;
+                int entry_total = 0;
+                if (!parse_split_gguf_name(entry.path().filename().string(),
+                                           entry_prefix, entry_part,
+                                           entry_total) ||
+                    entry_prefix != prefix || entry_total != total) {
+                    continue;
+                }
+                const auto size = entry.file_size(error);
+                if (!error) {
+                    sum += size;
+                    any = true;
+                } else {
+                    error.clear();
+                }
+            }
+            if (any) return sum;
+        }
+    }
+    const auto size = std::filesystem::file_size(source, error);
+    return error ? 0 : size;
+}
+
 bool file_size_of(const std::string& path, std::uint64_t& size_bytes) {
     std::error_code error;
     const auto size = std::filesystem::file_size(path, error);
@@ -412,6 +455,7 @@ EngineModelListResult EngineService::list_models() const {
         if (info.loaded) info.loaded_at_unix = loaded_at_unix;
         std::uint64_t size_bytes = 0;
         if (file_size_of(model.path, size_bytes)) {
+            size_bytes = model_size_bytes(model.path);
             info.has_size = true;
             info.size_bytes = size_bytes;
         }
@@ -462,7 +506,7 @@ EngineShowResult EngineService::show(const std::string& requested_name) const {
     std::uint64_t size_bytes = 0;
     if (file_size_of(model->path, size_bytes)) {
         result.has_size = true;
-        result.size_bytes = size_bytes;
+        result.size_bytes = model_size_bytes(model->path);
     }
 
     std::lock_guard<std::mutex> lock(impl_->state_mutex);

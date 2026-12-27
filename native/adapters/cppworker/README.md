@@ -1092,6 +1092,8 @@ Service semantics:
   filtered by `?model=`). Counts include queued jobs; queued/active metadata is
   copied under the scheduler mutex. Requests without `X-Request-Id`/`X-User-Id`
   appear with empty identity fields.
+- **Split GGUF sizes.** `/api/tags`, `/api/show` and loaded model cards report
+  the summed byte size of all split parts, not only the first shard.
 - **Split GGUF load path.** If a configured model path points at a later
   shard (`*-00002-of-0000N.gguf`), load resolves the first matching shard in
   the same directory before calling llama.cpp. `/api/models/files` groups

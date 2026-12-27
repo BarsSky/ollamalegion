@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Native link-bench GET/POST endpoint with coarse request-read timing and
+  bytes/MB/s reporting; route test included.
 - Native `/api/copy` file copy with destination alias sidecar and catalog
   refresh; route test included.
 - Native Ollama transport aliases: `/api/ollama/tags` and `/api/ollama/generate`

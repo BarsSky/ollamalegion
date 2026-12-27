@@ -23,6 +23,17 @@
 
 namespace ol::worker_runtime {
 
+namespace {
+
+thread_local std::chrono::steady_clock::time_point tls_request_started_at{};
+
+} // namespace
+
+std::chrono::steady_clock::time_point current_request_started_at() {
+    return tls_request_started_at;
+}
+
+
 namespace asio = boost::asio;
 namespace beast = boost::beast;
 namespace http = beast::http;
@@ -65,6 +76,7 @@ private:
         parser_->body_limit(options_.max_body_bytes);
         buffer_.consume(buffer_.size());
 
+        tls_request_started_at = std::chrono::steady_clock::now();
         auto self = shared_from_this();
         http::async_read(socket_, buffer_, *parser_,
             [self](const boost::system::error_code& ec, std::size_t) {

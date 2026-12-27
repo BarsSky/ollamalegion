@@ -3410,6 +3410,14 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                [this](const Request& request) {
                    return handle_rpc_devices(request);
                });
+    router.get("/api/v1/cppworker/link-bench",
+               [this](const Request& request) {
+                   return handle_link_bench(request);
+               });
+    router.post("/api/v1/cppworker/link-bench",
+                [this](const Request& request) {
+                    return handle_link_bench(request);
+                });
     router.post("/api/v1/cppworker/capacity/plan",
                 auth.wrap([this](const Request& request) {
                     return handle_capacity_plan(request);
@@ -3904,6 +3912,38 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
             utc_timestamp_value(std::time(nullptr) + 60);
     }
     return ok_json(response);
+}
+
+Response CppWorkerAdapter::handle_link_bench(
+    const Request& request) const {
+    if (request.method() == http::verb::get) {
+        return ok_json(json{
+            {"usage", "POST a body; the response reports received bytes and throughput"},
+            {"maxMb", 64},
+            {"note", "native link-bench measures from the start of the request read to handler entry"},
+        });
+    }
+    const std::uint64_t bytes = request.body().size();
+    const auto started = ol::worker_runtime::current_request_started_at();
+    auto elapsed = started == std::chrono::steady_clock::time_point{}
+                       ? std::chrono::steady_clock::duration(
+                             std::chrono::nanoseconds(1))
+                       : std::chrono::steady_clock::now() - started;
+    if (elapsed <= std::chrono::steady_clock::duration::zero()) {
+        elapsed = std::chrono::nanoseconds(1);
+    }
+    const double seconds =
+        std::chrono::duration_cast<std::chrono::duration<double>>(elapsed)
+            .count();
+    double mbps = static_cast<double>(bytes) / seconds / (1024.0 * 1024.0);
+    mbps = std::round(mbps * 10.0) / 10.0;
+    return ok_json(json{
+        {"bytes", bytes},
+        {"durationMs", std::chrono::duration_cast<std::chrono::milliseconds>(
+                           elapsed)
+                           .count()},
+        {"mbps", mbps},
+    });
 }
 
 Response CppWorkerAdapter::handle_rpc_devices(

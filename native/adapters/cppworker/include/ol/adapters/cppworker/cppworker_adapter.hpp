@@ -227,6 +227,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_capacity_plan(
         const ol::worker_runtime::Request& request);
+    ol::worker_runtime::Response handle_link_bench(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_delete_model(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_copy_model(

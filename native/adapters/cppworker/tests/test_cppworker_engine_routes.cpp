@@ -540,6 +540,25 @@ void test_available_engine(const std::string& model_path,
               rpc_peers.at("servers").is_array(),
           "RPC peers must truthfully report disabled RPC");
     response = call(router, http::verb::get,
+                    "/api/v1/cppworker/link-bench");
+    expect_status(response, http::status::ok,
+                  "GET /api/v1/cppworker/link-bench");
+    const json link_bench =
+        parse_json(response, "GET /api/v1/cppworker/link-bench");
+    check(link_bench.at("maxMb") == 64,
+          "link-bench must describe maxMb");
+    response = call(router, http::verb::post,
+                    "/api/v1/cppworker/link-bench",
+                    std::string(65536, 'x'));
+    expect_status(response, http::status::ok,
+                  "POST /api/v1/cppworker/link-bench");
+    const json link_bench_result =
+        parse_json(response, "POST /api/v1/cppworker/link-bench");
+    check(link_bench_result.at("bytes") == 65536 &&
+              link_bench_result.at("mbps").is_number(),
+          "link-bench must report bytes and throughput");
+
+    response = call(router, http::verb::get,
                     "/api/v1/cppworker/rpc-devices");
     expect_status(response, http::status::ok,
                   "GET /api/v1/cppworker/rpc-devices");

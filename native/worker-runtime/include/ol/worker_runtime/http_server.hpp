@@ -7,6 +7,7 @@
 #include <boost/beast/http.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -14,6 +15,11 @@
 #include <variant>
 
 namespace ol::worker_runtime {
+
+// Start of the current HTTP request read on the serving thread. Synchronous
+// handlers can use it for coarse transfer timing; async handler threads do not
+// inherit this thread-local value. Zero when no request is being served.
+std::chrono::steady_clock::time_point current_request_started_at();
 
 using Request = boost::beast::http::request<boost::beast::http::string_body>;
 using Response = boost::beast::http::response<boost::beast::http::string_body>;

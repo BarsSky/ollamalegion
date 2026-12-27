@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Link bench: `GET/POST /api/v1/cppworker/link-bench` reports bytes,
+  duration and MB/s using a worker-runtime request-read timestamp; route test
+  covers GET contract and POST throughput response.
 - [x] Model file copy: `POST /api/copy` copies the selected source GGUF into
   `models_dir`, writes a destination alias sidecar, refreshes the catalog and
   returns `copied`; route test checks independent file/size and tags.

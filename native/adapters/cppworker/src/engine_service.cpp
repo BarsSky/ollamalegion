@@ -129,11 +129,6 @@ std::string normalize_split_model_path(const std::string& path) {
     return (directory / parts.front()).string();
 }
 
-std::string trim_gguf_suffix(std::string value) {
-    if (ends_with_ci(value, ".gguf")) value.resize(value.size() - 5);
-    return value;
-}
-
 bool resolve_alias_source(const std::vector<CppWorkerModelSpec>& models,
                           const std::string& models_dir, std::string source,
                           std::string& resolved) {

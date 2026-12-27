@@ -55,6 +55,8 @@ var r1198DisabledSites = []struct{ file, fn string }{
 	{"proxy.go", "serveHTTP"},
 	{"auto_pull.go", "findBackendWithModelReady"},
 	{"auto_pull.go", "findBestBackendForPull"},
+	{"placement_fit.go", "placementFitForModel"},
+	{"setup_plan.go", "planCandidatesR96"},
 }
 
 func TestR1198_DataPlaneSitesCheckDisabled(t *testing.T) {

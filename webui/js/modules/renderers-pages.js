@@ -161,7 +161,8 @@
                     <td>${escapeHtml(lastContact)}</td>
                     <td>${statusBadge(b.status)}${b.disabled
                         ? ' <span class="badge badge-warning" title="' +
-                          escapeHtml(b.disabledReason || _t('backends.excluded_hint')) + '">' +
+                          escapeHtml((b.disabledReason || _t('backends.excluded_hint')) +
+                                     (b.disabledSince ? ' · ' + b.disabledSince : '')) + '">' +
                           escapeHtml(_t('backends.excluded')) + '</span>'
                         : ''}${donorBadgeHtml(b, backends)}</td>
                     <td class="col-right" style="min-width:140px;max-width:240px;">${loadingCell}</td>

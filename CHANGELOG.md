@@ -1,3 +1,11 @@
+## [Unreleased — R1200: backend exclusion P2 placement + WebUI time, 2026-12-27]
+
+- Placement candidate paths now skip disabled nodes: `placementFitForModel`
+  and `planCandidatesR96`; structural gate list extended.
+- WebUI excluded badge title includes `disabledSince` alongside reason.
+- Remaining P2: sharded group state/aggregates should treat disabled members as
+  logical (not physical) capacity; capacity plans/prewarm next.
+
 ## [Unreleased — R1199: backend exclusion P0 layout-reserved + auto-pull guards, 2026-12-27]
 
 - Shadow classification adds `layout_reserved` for a donor whose master has an

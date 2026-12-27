@@ -2,9 +2,9 @@
 
 **Дата:** 2026-12-26
 **Статус:** P0 shadow-классификация (R1196/R1197/R1199: disabled/health +
-donor_role, group_worker, empty_status, layout_reserved); P1 начат (R1198:
-закрыты конкретные data-plane обходы и sticky-session; R1199: auto-pull);
-P2–P5 ещё впереди.
+donor_role, group_worker, empty_status, layout_reserved); P1 (R1198 data-plane
+/sticky, R1199 auto-pull); P2 начат (R1200: placementFit/planCandidates
+пропускают disabled; WebUI badge показывает disabledSince); P3–P5 ещё впереди.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

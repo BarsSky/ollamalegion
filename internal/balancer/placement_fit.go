@@ -74,7 +74,7 @@ func (p *Proxy) placementFitForModel(model string) placementFit {
 		if state == nil || state.Backend == nil {
 			continue
 		}
-		if state.Backend.Status != types.StatusHealthy {
+		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 		// R92 (S2): воркер логического бэкенда не является местом, куда модель

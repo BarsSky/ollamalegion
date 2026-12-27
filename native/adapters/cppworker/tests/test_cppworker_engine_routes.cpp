@@ -360,7 +360,7 @@ void test_available_engine(const std::string& model_path,
     check(ps_models.at("models").size() == 1 &&
               ps_models.at("models").at(0).at("name") == "tiny",
           "/api/ps must list loaded models");
-    check(ps_models.at("models").at(0).at("size") == 52064,
+    check(ps_models.at("models").at(0).at("size") == 52864,
           "/api/ps must report file size");
     check(ps_models.at("models").at(0).at("digest").is_string() &&
               ps_models.at("models").at(0).at("digest").get<std::string>().rfind(
@@ -375,7 +375,7 @@ void test_available_engine(const std::string& model_path,
     check(show.at("loaded") == true, "/api/show loaded flag");
     check(show.at("state") == "loaded", "/api/show loaded state");
     const json& metadata = show.at("metadata");
-    check(metadata.at("n_vocab") == 32 && metadata.at("n_layer") == 1 &&
+    check(metadata.at("n_vocab") == 35 && metadata.at("n_layer") == 1 &&
               metadata.at("n_embd") == 32 &&
               metadata.at("n_ctx_train") == 256 && metadata.at("n_ctx") == 256,
           "/api/show must expose the loaded engine metadata");
@@ -406,6 +406,43 @@ void test_available_engine(const std::string& model_path,
               !generated.at("created_at").get<std::string>().empty(),
           "generate must include an RFC3339-style created_at");
     check_no_token_leak(response, "POST /api/generate");
+
+    response = post_json(router, "/api/chat",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"stream", false},
+                              {"max_tokens", 4}});
+    expect_status(response, http::status::ok, "POST /api/chat");
+    json chat = parse_json(response, "POST /api/chat");
+    check(chat.at("model") == "tiny" &&
+              chat.at("message").at("role") == "assistant" &&
+              chat.at("message").at("content") == "aaaa",
+          "/api/chat must return an assistant message from the template/fallback");
+    check(chat.at("done") == true && chat.at("done_reason") == "length" &&
+              chat.at("eval_count") == 4,
+          "/api/chat must report completion and usage");
+    check_no_token_leak(response, "POST /api/chat");
+
+    response = post_json(router, "/api/chat",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"tools",
+                               json::array({json{{"type", "function"},
+                                                {"function", json{{"name", "x"}}}}})}});
+    expect_status(response, http::status::not_implemented,
+                  "POST /api/chat tools must be explicit");
+    response = post_json(router, "/api/chat",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"think", true}});
+    expect_status(response, http::status::not_implemented,
+                  "POST /api/chat think must be explicit");
 
     response = post_json(router, "/api/generate",
                          json{{"prompt", "a"},

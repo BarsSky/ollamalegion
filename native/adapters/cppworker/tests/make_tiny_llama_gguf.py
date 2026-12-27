@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generate a tiny deterministic Llama GGUF for the cppworker engine test.
 
-The fixture is intentionally synthetic and small: one Llama layer, a 32-token
-vocabulary, 32-wide embeddings, 4 attention heads and a 64-wide FFN. All
+The fixture is intentionally synthetic and small: one Llama layer, a 35-token
+vocabulary (the 32 base tokens plus ``<``, ``|`` and ``>`` for chat role
+markers), 32-wide embeddings, 4 attention heads and a 64-wide FFN. All
 weight tensors are zero except the norm weights, which are one. Consequently
 the forward pass produces all-zero logits and greedy sampling always selects
 token 0 ("a"). That makes the engine test deterministic without depending on a
@@ -25,7 +26,7 @@ import numpy as np
 # Keep these in sync with the engine test assertions. The GGUF writer receives
 # PyTorch-style [out, in] tensor shapes and reverses them into ggml [in, out]
 # dimensions; llama.cpp therefore sees token_embd/output as [n_embd, n_vocab].
-N_VOCAB = 32
+N_VOCAB = 35
 N_EMBD = 32
 N_LAYER = 1
 N_FF = 64
@@ -52,13 +53,15 @@ TOKENS = [chr(ord("a") + i) for i in range(26)] + [" ", "\n"] + [
     "<s>",
     "</s>",
     "<pad>",
+    "<",
+    "|",
+    ">",
 ]
-TOKEN_TYPES = [TOKEN_ATTR_NORMAL] * 28 + [
-    TOKEN_ATTR_UNKNOWN,
-    TOKEN_ATTR_CONTROL,
-    TOKEN_ATTR_CONTROL,
-    TOKEN_ATTR_CONTROL,
-]
+TOKEN_TYPES = [TOKEN_ATTR_NORMAL] * 35
+TOKEN_TYPES[28] = TOKEN_ATTR_UNKNOWN
+TOKEN_TYPES[29] = TOKEN_ATTR_CONTROL
+TOKEN_TYPES[30] = TOKEN_ATTR_CONTROL
+TOKEN_TYPES[31] = TOKEN_ATTR_CONTROL
 TOKEN_SCORES = [0.0] * N_VOCAB
 
 

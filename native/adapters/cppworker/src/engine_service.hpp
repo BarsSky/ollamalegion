@@ -82,11 +82,26 @@ struct EngineOperationResult {
     bool already_loaded = false;
 };
 
+struct EngineChatMessage {
+    std::string role;
+    std::string content;
+};
+
+enum class EngineResponseKind {
+    generate,
+    chat,
+};
+
 struct EngineGenerateRequest {
     // Empty uses CppWorkerEngineConfig::default_model.
     std::string model;
     std::string prompt;
+    // Non-empty selects the chat prompt formatter instead of prompt. The
+    // formatter runs on the serialized generation worker while the engine is
+    // locked; messages are validated again there.
+    std::vector<EngineChatMessage> chat_messages;
     std::optional<std::uint32_t> max_tokens;
+    EngineResponseKind response_kind = EngineResponseKind::generate;
 };
 
 // Optional synchronous token sink for streaming generation. The view is valid

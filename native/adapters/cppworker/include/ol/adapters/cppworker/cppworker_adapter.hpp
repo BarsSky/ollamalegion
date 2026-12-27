@@ -174,7 +174,7 @@ public:
     // Registers:
     //   GET  /health, /api/health, /api/v1/cppworker/health, /api/version
     //   GET  /api/tags, GET/POST /api/show, GET /api/models, GET /api/ps,
-    //   GET /api/info, GET /v1/models, POST /api/generate
+    //   GET /api/info, GET /v1/models, POST /api/generate, POST /api/chat
     //   POST /api/models/load, POST /api/models/unload (auth.wrap)
     // POST /api/generate is a dispatch route: stream=false uses AsyncResponse,
     // stream=true uses StreamResponse/NDJSON on the same worker. When the engine
@@ -219,7 +219,11 @@ private:
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::DispatchResult handle_generate_dispatch(
         const ol::worker_runtime::Request& request);
+    ol::worker_runtime::DispatchResult handle_chat_dispatch(
+        const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response make_generate_response(
+        const EngineGenerateRequest& request);
+    ol::worker_runtime::Response make_chat_response(
         const EngineGenerateRequest& request);
     std::string reported_version() const;
 

@@ -416,9 +416,15 @@ EngineGenerateResult EngineService::validate_generate(
         result.error = impl_->unavailable_error;
         return result;
     }
-    if (request.prompt.empty()) {
+    const bool has_chat = !request.chat_messages.empty();
+    if (request.prompt.empty() && !has_chat) {
         result.status = EngineServiceStatus::invalid_argument;
         result.error = "prompt must not be empty";
+        return result;
+    }
+    if (!request.prompt.empty() && has_chat) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "prompt and chat_messages are mutually exclusive";
         return result;
     }
 
@@ -481,9 +487,15 @@ EngineGenerateResult EngineService::generate(
         result.error = impl_->unavailable_error;
         return result;
     }
-    if (request.prompt.empty()) {
+    const bool has_chat = !request.chat_messages.empty();
+    if (request.prompt.empty() && !has_chat) {
         result.status = EngineServiceStatus::invalid_argument;
         result.error = "prompt must not be empty";
+        return result;
+    }
+    if (!request.prompt.empty() && has_chat) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "prompt and chat_messages are mutually exclusive";
         return result;
     }
 
@@ -540,10 +552,29 @@ EngineGenerateResult EngineService::generate(
         return result;
     }
 
+    std::string prompt = request.prompt;
+    if (!request.chat_messages.empty()) {
+        std::vector<LlamaChatMessage> messages;
+        messages.reserve(request.chat_messages.size());
+        for (const auto& message : request.chat_messages) {
+            messages.push_back(LlamaChatMessage{message.role, message.content});
+        }
+        LlamaChatPromptResult formatted =
+            impl_->engine->format_chat(std::move(messages));
+        if (!formatted.ok) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = formatted.error.empty()
+                               ? "failed to format chat prompt"
+                               : formatted.error;
+            return result;
+        }
+        prompt = std::move(formatted.prompt);
+    }
+
     LlamaGenerationOptions options;
     options.max_tokens = max_tokens;
     const LlamaGenerationResult generated =
-        impl_->engine->generate(request.prompt, options, on_token);
+        impl_->engine->generate(prompt, options, on_token);
     result.prompt_tokens = generated.prompt_tokens;
     result.generated_tokens = generated.generated_tokens;
     result.prompt_token_count = generated.prompt_token_count;

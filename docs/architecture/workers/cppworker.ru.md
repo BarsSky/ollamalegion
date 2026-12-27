@@ -141,8 +141,9 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   summary, профиль/reasoning-default вместо model-specific env, единый chat
   parser; R1123 usage/counts доходит до call-ledger балансера.
 - **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
-  `/api/ps` и `/v1/models`, subset `/api/info` и `POST /api/show` уже есть;
-  нет chat/OpenAI chat, cancel/timeout, multi-slot/slotPlan, RPC, MoE/MTP.
+  `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show` и базовый
+  текстовый `/api/chat` уже есть; нет OpenAI chat, tools/reasoning/parser,
+  cancel/timeout, multi-slot/slotPlan, RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 
 ## 7. Открытые вопросы

@@ -160,7 +160,7 @@ void test_load_tokenize_generate_unload(const std::string& model_path) {
     check(engine.is_loaded(), "engine should report loaded after load()");
 
     const auto metadata = engine.metadata();
-    check(metadata.n_vocab == 32, "expected tiny model vocabulary of 32 tokens");
+    check(metadata.n_vocab == 35, "expected tiny model vocabulary of 35 tokens");
     check(metadata.n_ctx_train == 256, "expected tiny model train context 256");
     check(metadata.n_embd == 32, "expected tiny model embedding width 32");
     check(metadata.n_layer == 1, "expected tiny model layer count 1");

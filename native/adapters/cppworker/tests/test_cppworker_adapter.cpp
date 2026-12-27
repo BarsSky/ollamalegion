@@ -338,6 +338,8 @@ void test_config_state_and_direct_routes() {
                                "default GET /api/show");
     expect_engine_unavailable(Request{http::verb::post, "/api/generate", 11},
                                "default POST /api/generate");
+    expect_engine_unavailable(Request{http::verb::post, "/api/chat", 11},
+                               "default POST /api/chat");
     Request streaming_generate{http::verb::post, "/api/generate", 11};
     streaming_generate.set(http::field::content_type, "application/json");
     streaming_generate.body() =
@@ -598,7 +600,6 @@ void test_runtime_http() {
     // Remaining Go surfaces stay absent in this increment. All are exact-path
     // 404s (the engine routes above are the only added surfaces).
     const std::vector<std::string> absent_paths{
-        "/api/chat",
         "/api/ollama/generate",
         "/api/ollama/tags",
         "/metrics",

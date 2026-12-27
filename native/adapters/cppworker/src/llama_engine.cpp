@@ -343,6 +343,101 @@ LlamaEngineMetadata LlamaEngine::metadata() const {
     return metadata_;
 }
 
+LlamaChatPromptResult LlamaEngine::format_chat(
+    const std::vector<LlamaChatMessage>& messages,
+    bool add_assistant) const {
+    LlamaChatPromptResult result;
+    if (!is_loaded()) {
+        result.error = "engine is not loaded";
+        return result;
+    }
+    if (messages.empty()) {
+        result.error = "chat messages must not be empty";
+        return result;
+    }
+
+    const bool gemma =
+        metadata_.architecture.rfind("gemma", 0) == 0;
+    const char* tmpl = llama_model_chat_template(model_, nullptr);
+    if (tmpl != nullptr && tmpl[0] != '\0') {
+        std::vector<llama_chat_message> chat;
+        chat.reserve(messages.size());
+        for (const auto& message : messages) {
+            chat.push_back(llama_chat_message{message.role.c_str(),
+                                              message.content.c_str()});
+        }
+        std::size_t total = 1;
+        for (const auto& message : messages) {
+            total += message.role.size() + message.content.size() + 2;
+        }
+        std::size_t capacity = total * 2 + 256;
+        for (int attempt = 0; attempt < 4; ++attempt) {
+            std::string buffer(capacity, '\0');
+            const int32_t written = llama_chat_apply_template(
+                tmpl, chat.data(), chat.size(), add_assistant,
+                buffer.empty() ? nullptr : buffer.data(),
+                static_cast<int32_t>(buffer.size()));
+            if (written < 0) break;
+            if (static_cast<std::size_t>(written) >= capacity) {
+                capacity = static_cast<std::size_t>(written) + 1;
+                continue;
+            }
+            buffer.resize(static_cast<std::size_t>(written));
+            result.ok = true;
+            result.used_template = true;
+            result.prompt = std::move(buffer);
+            return result;
+        }
+    }
+
+    // Manual fallback mirrors cmd/cppworker's buildChatPromptFromMessages for
+    // models without a usable llama.cpp template. Role markers are protocol
+    // tokens, not client-specific text.
+    const auto role_prefix = [gemma](const std::string& role,
+                                     std::string& prefix,
+                                     std::string& suffix) -> bool {
+        if (gemma) {
+            if (role == "system") {
+                prefix = "<start_of_turn>system\n";
+            } else if (role == "user") {
+                prefix = "<start_of_turn>user\n";
+            } else if (role == "assistant") {
+                prefix = "<start_of_turn>model\n";
+            } else if (role == "tool") {
+                prefix = "<start_of_turn>tool\n";
+            } else {
+                return false;
+            }
+            suffix = "<end_of_turn>\n";
+            return true;
+        }
+        if (role == "system" || role == "user" || role == "assistant" ||
+            role == "tool") {
+            prefix = "<|" + role + "|>\n";
+            suffix = "<|end|>\n";
+            return true;
+        }
+        return false;
+    };
+    std::string prompt;
+    for (const auto& message : messages) {
+        std::string prefix;
+        std::string suffix;
+        if (!role_prefix(message.role, prefix, suffix)) {
+            result.error = "unsupported chat role: " + message.role;
+            return result;
+        }
+        prompt += prefix;
+        prompt += message.content;
+        prompt += suffix;
+    }
+    prompt += gemma ? "<start_of_turn>model\n" : "<|assistant|>\n";
+    result.ok = true;
+    result.used_template = false;
+    result.prompt = std::move(prompt);
+    return result;
+}
+
 bool LlamaEngine::tokenize(std::string_view text,
                            std::vector<std::int32_t>& tokens,
                            std::string& error,
@@ -412,7 +507,6 @@ LlamaGenerationResult LlamaEngine::generate(
     }
     result.prompt_token_count =
         static_cast<std::uint32_t>(result.prompt_tokens.size());
-
     if (result.prompt_tokens.empty()) {
         result.error = "prompt tokenized to zero tokens";
         return result;

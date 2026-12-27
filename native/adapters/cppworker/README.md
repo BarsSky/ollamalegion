@@ -99,8 +99,8 @@ Explicitly out of scope in this increment:
   timeout, model registry beyond the explicit catalog, model profiles,
   `/load`, `/api/models/reload` and
   `/api/models/load-with-params`;
-- full Go cppworker parity, OpenAI/Ollama chat surfaces, tool calling/reasoning,
-  chat templates, grammars, embeddings/tokenize routes and
+- full Go cppworker parity, OpenAI chat/completions, native chat tool calls/
+  reasoning/structured output, grammars, embeddings/tokenize routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, streaming chat
   surfaces, context continuation, custom stop strings and sampling controls
@@ -128,6 +128,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/health` | public | same as `/health` |
 | `GET` | `/api/v1/cppworker/health` | public | same as `/health` |
 | `GET` | `/api/version` | public | `200` bridge version + build identity JSON |
+| `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
 | `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`); empty list when none loaded; `503` engine unavailable |
@@ -135,17 +136,18 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
+| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; `400` invalid messages; `501` unsupported tools/reasoning/structured-output/template override; `409` model conflict; `503` engine unavailable |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These fourteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These fifteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
 `size_vram` estimate (KV/buffer reserve not yet modelled), and `/v1/models`
 uses OpenAI id/object/created/owned_by/capabilities. None carries the full Go
 memory/fit/operator fields. `/api/tags` lists the configured catalog. Unlike Go,
-`/api/show` uses `GET` (with `?name=` or `?model=`) rather than `POST`. All
-other Go surfaces remain `404`. `/api/info` is a deliberately documented subset:
+`/api/show` accepts both `GET` query and Go-style `POST` JSON; all other Go
+surfaces remain `404`. `/api/info` is a deliberately documented subset:
 build identity, `version`, `engine`, `loadedModels`, `totalModels`, `models`,
 `cancel_supported` and `uptimeSeconds`; Go GPU/network/query/USAGE metrics are
 not yet implemented.
@@ -174,15 +176,16 @@ The common router is exact-path and method-aware:
   `Allow: POST`; for example `GET /api/models/load` and `GET /api/generate`
   advertise `POST`, while `POST /api/tags` and `POST /api/show` advertise
   `GET`;
-- unknown paths and out-of-scope Go routes (`/api/info`, `/api/chat`,
-  `/api/ollama/generate`, `/metrics`, the debug
+- unknown paths and out-of-scope Go routes (`/api/ollama/generate`,
+  `/metrics`, the debug
   bundle, etc.) return `404`;
 - trailing-slash variants and `HEAD` are not registered.
 
 ## Auth decision
 
 The four health/version routes, `/api/info`, `/api/tags`, `/api/show`,
-`/api/models`, `/api/ps`, `/v1/models` and `/api/generate` are public. This matches Go's public health/version/generate/tags/show surface
+`/api/models`, `/api/ps`, `/v1/models`, `/api/generate` and `/api/chat` are
+public. This matches Go's public health/version/generate/tags/show surface
 (Go's `/api/show` is POST, while this adapter's GET variant is public). The
 adapter wraps only `POST /api/models/load` and `POST /api/models/unload` with
 `ol::worker_runtime::ApiAuth`, matching Go's use of `authMiddleware` around
@@ -899,7 +902,7 @@ The opt-in CTest fixture is generated at build time in the build tree, not
 downloaded and not checked in:
 
 - `tests/make_tiny_llama_gguf.py` uses the repo's `c/llama.cpp/gguf-py` plus
-  numpy to write a one-layer Llama-architecture GGUF: 32-token vocabulary, 32
+  numpy to write a one-layer Llama-architecture GGUF: 35-token vocabulary, 32
   embedding width, 4 attention heads, 64-wide FFN, 256-token context, 12 F32
   tensors, 52,064 bytes. All weight tensors are zero and the norm weights are
   one, so greedy sampling deterministically selects token 0 (`"a"`).
@@ -1073,8 +1076,9 @@ Model routes (in addition to the table above):
 
   `done_reason` is `"stop"` for EOG and `"length"` for the token/context bound.
   Generation is deterministic greedy only; temperature/top-k/top-p, stop
-  strings, context input/output continuation, chat/tools/reasoning, grammar
-  and keepalive are not implemented. Stage 1b itself had no streaming;
+  strings, context input/output continuation, chat tools/reasoning, grammar
+  and keepalive are not implemented; `/api/chat` itself supports text-only
+  messages. Stage 1b itself had no streaming;
   Stage 2a moved accepted requests onto the single generation worker, and
   Stage 2b adds NDJSON streaming for `stream=true`. The non-stream
   request/response shape above is unchanged.
@@ -1428,14 +1432,15 @@ spike. The default CTest set is three tests (adapter, CLI help, registration).
 
 Known differences from the Go worker in this increment:
 
-- only the fourteen method/path routes above exist; the Go middleware stack
+- only the fifteen method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
-  `/api/chat`, `/api/embed`/`/api/embeddings`, `/api/tokenize`,
+  `/api/embed`/`/api/embeddings`, `/api/tokenize`,
   `/api/ollama/generate`, `/api/ollama/tags`, `/load`, `/api/models/reload`,
   `/api/models/load-with-params` and the other Go handlers are absent;
 - no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the
   load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views
-  and `/api/info` is a subset;
+  and `/api/info` is a subset; `/api/chat` is text-only and rejects tools,
+  reasoning, structured output, logit bias and template overrides with `501`;
 - the `"build"`-on-empty deviation described in the version contract;
 - the common router's compact `404`/`405` bodies and method-aware 405s differ
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
@@ -1453,9 +1458,12 @@ Known differences from the Go worker in this increment:
 - generation is deterministic greedy only. `/api/generate` accepts `model`,
   `prompt`, `stream=false` (normal async JSON) or `stream=true` (NDJSON
   streaming), and `max_tokens`/`maxTokens`/`options.num_predict`; other Ollama
-  sampling options, custom stop strings, context input/output continuation,
-  chat, tools, reasoning, grammar and keepalive are not implemented. Streaming
-  is limited to `/api/generate` NDJSON: there is no streaming chat/OpenAI
+  sampling options, custom stop strings and context input/output continuation
+  are not implemented. `/api/chat` is text-only: tools, reasoning,
+  grammar/format, logit bias, template overrides and owner-specific reasoning
+  policy are not implemented; generation is greedy and uses the
+  embedded/fallback template. Streaming is `/api/generate`
+  and `/api/chat` NDJSON only: there is no OpenAI/SSE chat
   surface, no client-disconnect cancellation, no request timeout and no
   fabricated cancel. A queued stream canceled by stop ends with an explicit
   NDJSON error frame;
@@ -1472,7 +1480,7 @@ Known differences from the Go worker in this increment:
   is single-owner and not thread-safe; the adapter service serializes all engine
   access. The engine's greedy path uses one sequence and clears the KV cache at
   the start of each `generate()`;
-- the Stage 1/1b/2a tests generate toy one-layer/32-token models at build time
+- the Stage 1/1b/2a tests generate toy one-layer/35-token models at build time
   with Python 3, numpy and `gguf-py`; the models have all-zero weights and fixed
   greedy token 0, so they prove load/context/tokenize/generate/HTTP plumbing,
   not model quality or real-model inference. The fixture/model paths are

@@ -10,6 +10,9 @@
   consecutive requests; route test repeated 10/10 after the fix.
 - Native `/api/info` (identity/engine/loadedModels/uptime subset), Go-style
   `POST /api/show`, and richer `/api/models` GGUF geometry fields.
+- Native basic text-only `POST /api/chat`: embedded llama.cpp chat template or
+  fallback, non-stream and NDJSON streaming, usage/done_reason; tools/reasoning/
+  structured output/template overrides return explicit `501`.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

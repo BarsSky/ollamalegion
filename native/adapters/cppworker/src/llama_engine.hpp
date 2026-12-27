@@ -61,6 +61,18 @@ struct LlamaEngineMetadata {
     std::string model_description;
 };
 
+struct LlamaChatMessage {
+    std::string role;
+    std::string content;
+};
+
+struct LlamaChatPromptResult {
+    bool ok = false;
+    bool used_template = false;
+    std::string prompt;
+    std::string error;
+};
+
 struct LlamaTokenizeOptions {
     bool add_special = true;
     bool parse_special = false;
@@ -130,6 +142,13 @@ public:
     // Snapshot of the loaded model/context facts. Returns zeroed fields when
     // the engine is not loaded.
     LlamaEngineMetadata metadata() const;
+
+    // Formats chat messages using the model's embedded chat template when
+    // llama.cpp supports it; otherwise uses the Go-compatible manual fallback.
+    // The caller must hold engine serialization.
+    LlamaChatPromptResult format_chat(
+        const std::vector<LlamaChatMessage>& messages,
+        bool add_assistant = true) const;
 
     // Tokenizes text into the model vocabulary. Returns false and sets error
     // on failure; tokens is cleared first.

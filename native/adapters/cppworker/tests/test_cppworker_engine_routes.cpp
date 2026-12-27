@@ -1659,6 +1659,38 @@ void test_generation_timeout(const std::string& model_path,
     adapter.stop();
 }
 
+void test_capacity_plan_lease(const std::string& model_path,
+                              const std::string& eos_path) {
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(
+        router, "/api/v1/cppworker/capacity/plan",
+        json{{"model", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "capacity lease plan");
+    const json plan = parse_json(response, "capacity lease plan");
+    const std::string plan_id = plan.at("plan_id").get<std::string>();
+    check(plan.contains("expires_at") && !plan_id.empty(),
+          "leased plan must include expires_at and plan_id");
+    response = post_json(
+        router, "/api/models/load",
+        json{{"name", "tiny"}, {"plan_id", plan_id}}, bearer_headers());
+    expect_status(response, http::status::ok, "capacity lease load");
+    response = post_json(router, "/api/models/unload",
+                         json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "capacity lease unload");
+    response = post_json(
+        router, "/api/models/load",
+        json{{"name", "tiny"}, {"plan_id", plan_id}}, bearer_headers());
+    expect_error(response, http::status::conflict,
+                 "capacity lease reuse must conflict");
+    response = post_json(router, "/api/models/load",
+                         json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "load without plan");
+    adapter.stop();
+}
+
 void test_async_load_accepted(const std::string& model_path,
                               const std::string& eos_path) {
     CppWorkerConfig config = engine_config(model_path, eos_path);
@@ -1942,6 +1974,7 @@ int main(int argc, char** argv) {
     test_split_path_normalization(model_path);
     test_model_alias(model_path);
     test_create_alias(model_path);
+    test_capacity_plan_lease(model_path, eos_path);
     test_profile_sync(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);

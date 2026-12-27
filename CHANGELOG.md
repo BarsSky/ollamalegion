@@ -46,6 +46,8 @@
   `xtc_threshold`); route tests included.
 - Native mirostat (1/2) sampling with `mirostat_tau`/`mirostat_eta`, and
   `min_keep` for typical/top_p/min_p; route test included.
+- Capacity plan one-time lease tokens (`plan_id`, 60s expiry, consumed by
+  load/reload, 409 on reuse/expiry/mismatch); route test included.
 - Native authenticated capacity plan subset (`/api/v1/cppworker/capacity/plan`)
   with flat RAM/VRAM probe, active model counts and disabled RPC maps.
 - Native `/api/pull` and `/api/push` explicit 501 responses and truthful empty

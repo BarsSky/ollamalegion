@@ -234,6 +234,10 @@ private:
                                 EngineLoadOptions& options,
                                 int& status_code,
                                 std::string& error);
+    bool consume_capacity_plan(const std::string& plan_id,
+                               const std::string& model,
+                               int& status_code,
+                               std::string& error);
     ol::worker_runtime::StreamResponse handle_load_progress_stream(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_models(
@@ -332,6 +336,13 @@ private:
     bool profiles_fetched_ = false;
     std::chrono::steady_clock::time_point profiles_fetched_at_;
     std::optional<ModelProfile> find_profile(const std::string& name) const;
+    struct CapacityLease {
+        std::string model;
+        std::chrono::steady_clock::time_point expires;
+    };
+    std::mutex capacity_mutex_;
+    std::map<std::string, CapacityLease> capacity_leases_;
+    std::uint64_t capacity_plan_seq_ = 0;
 
     std::mutex load_threads_mutex_;
     std::vector<std::thread> load_threads_;

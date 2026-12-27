@@ -3741,6 +3741,18 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         return error_response(http::status::bad_request,
                               "'model' must be a string");
     }
+    const std::string requested_model =
+        body.contains("model") && body.at("model").is_string()
+            ? body.at("model").get<std::string>()
+            : std::string{};
+    bool lease = true;
+    if (body.contains("lease") && !body.at("lease").is_null()) {
+        if (!body.at("lease").is_boolean()) {
+            return error_response(http::status::bad_request,
+                                  "'lease' must be a boolean");
+        }
+        lease = body.at("lease").get<bool>();
+    }
     for (const char* field : {"lease", "allow_last_known"}) {
         if (body.contains(field) && !body.at(field).is_null() &&
             !body.at(field).is_boolean()) {
@@ -3781,9 +3793,19 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
     }
     const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
-    const std::string plan_id =
-        "native-capacity-" + std::to_string(now_ms);
-    return ok_json(json{
+    std::string plan_id;
+    {
+        std::lock_guard<std::mutex> lock(capacity_mutex_);
+        plan_id = "native-capacity-" + std::to_string(now_ms) + "-" +
+                  std::to_string(++capacity_plan_seq_);
+        if (lease) {
+            capacity_leases_[plan_id] =
+                CapacityLease{requested_model,
+                              std::chrono::steady_clock::now() +
+                                  std::chrono::seconds(60)};
+        }
+    }
+    json response = {
         {"plan_id", plan_id},
         {"fresh", true},
         {"capacity_source", "native_probe"},
@@ -3828,8 +3850,13 @@ Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
         {"ram_swap_total_mb", 0},
         {"ram_swap_free_mb", 0},
         {"ram_swap_known", false},
-        {"note", "native flat capacity probe; no RPC/memfit/lease accounting"},
-    });
+        {"note", "native flat capacity probe; no RPC/memfit accounting; lease is a one-time 60s plan token"},
+    };
+    if (lease) {
+        response["expires_at"] =
+            utc_timestamp_value(std::time(nullptr) + 60);
+    }
+    return ok_json(response);
 }
 
 Response CppWorkerAdapter::handle_rpc_devices(
@@ -5563,6 +5590,35 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     return ok_json(out);
 }
 
+bool CppWorkerAdapter::consume_capacity_plan(const std::string& plan_id,
+                                              const std::string& model,
+                                              int& status_code,
+                                              std::string& error) {
+    if (plan_id.empty()) return true;
+    std::lock_guard<std::mutex> lock(capacity_mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    for (auto it = capacity_leases_.begin(); it != capacity_leases_.end();) {
+        if (it->second.expires <= now) {
+            it = capacity_leases_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    auto it = capacity_leases_.find(plan_id);
+    if (it == capacity_leases_.end()) {
+        status_code = static_cast<int>(http::status::conflict);
+        error = "capacity plan is unknown or expired: " + plan_id;
+        return false;
+    }
+    if (!it->second.model.empty() && it->second.model != model) {
+        status_code = static_cast<int>(http::status::conflict);
+        error = "capacity plan was issued for model " + it->second.model;
+        return false;
+    }
+    capacity_leases_.erase(it);
+    return true;
+}
+
 void CppWorkerAdapter::ensure_profiles() {
     {
         std::lock_guard<std::mutex> lock(profiles_mutex_);
@@ -5909,6 +5965,19 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
                                   "worker is stopping");
     }
     AdminOperationGuard admin_guard(*generation_scheduler_);
+    {
+        std::string plan_id;
+        bool has_plan_id = false;
+        if (!read_string_field(body, "plan_id", has_plan_id, plan_id, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        int plan_status = 200;
+        if (!consume_capacity_plan(has_plan_id ? plan_id : std::string{},
+                                   name, plan_status, error)) {
+            return error_response(static_cast<http::status>(plan_status),
+                                  error);
+        }
+    }
 
     const EngineOperationResult result =
         engine_service_->load(name, path, options);
@@ -6309,6 +6378,19 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
                                   "worker is stopping");
     }
     AdminOperationGuard admin_guard(*generation_scheduler_);
+    {
+        std::string plan_id;
+        bool has_plan_id = false;
+        if (!read_string_field(body, "plan_id", has_plan_id, plan_id, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        int plan_status = 200;
+        if (!consume_capacity_plan(has_plan_id ? plan_id : std::string{},
+                                   name, plan_status, error)) {
+            return error_response(static_cast<http::status>(plan_status),
+                                  error);
+        }
+    }
 
     const EngineServiceHealth health = engine_service_->health();
     if (!health.loaded || health.loaded_model != name) {
@@ -6489,6 +6571,19 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
                                   "worker is stopping");
     }
     AdminOperationGuard admin_guard(*generation_scheduler_);
+    {
+        std::string plan_id;
+        bool has_plan_id = false;
+        if (!read_string_field(body, "plan_id", has_plan_id, plan_id, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+        int plan_status = 200;
+        if (!consume_capacity_plan(has_plan_id ? plan_id : std::string{},
+                                   name, plan_status, error)) {
+            return error_response(static_cast<http::status>(plan_status),
+                                  error);
+        }
+    }
 
     const EngineOperationResult result =
         engine_service_->load(name, path, options);

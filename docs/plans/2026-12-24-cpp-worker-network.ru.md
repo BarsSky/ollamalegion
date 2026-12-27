@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Sampling controls: `mirostat` 0/1/2, `mirostat_tau`, `mirostat_eta` and
   `min_keep` on Ollama/OpenAI request fields, wired to llama.cpp mirostat
   samplers and min_keep; route test covers valid and invalid values.
+- [x] Capacity plan leases: `lease:true` issues a one-time 60s `plan_id`;
+  load/load-with-params/reload consume it via `plan_id`; reuse/expiry/model
+  mismatch returns 409. Route test covers valid consume and reuse conflict.
 - [x] Capacity plan subset: authenticated `POST /api/v1/cppworker/capacity/plan`
   returns a fresh flat native probe with model active counts, RAM/VRAM totals,
   disabled RPC maps and a non-memfit/no-lease note; route test included.

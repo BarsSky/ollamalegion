@@ -1093,10 +1093,15 @@ R1189: параллельный MTP включён по умолчанию дл�
 negotiation. Live r1189 без env: `gate_env_absent`, Qwen3.8 `parallel=4`,
 `requests=4, drafted=24, accepted=12, generated=21`, все `stop`.
 
+R1190: Qwen4 RPC + parallel MTP подтверждён при активном доноре: загрузка
+через balancer, `plan_source=rpc`, фактическая раскладка
+`CPU=26 CUDA0=9 RPC0=7`; два одновременных streaming-запроса дали
+`requests=2, drafted=21, accepted=6, generated=14`, оба `stop`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
-prefill/begin; reasoning-fallback в параллельном MTP ещё не проверен; Qwen4
-RPC + parallel ещё не проверялся; balancer-прокси загрузки Qwen4/SlotPlan всё
-ещё обрывается по таймауту.
+prefill/begin; reasoning-fallback в параллельном MTP ещё не проверен;
+Qwen4 RPC + slotPlan отдельно не проверялся; balancer-прокси загрузки
+Qwen4/SlotPlan всё ещё обрывается по таймауту (обход — direct load).
 
 ### P3 handoff (R1176)
 

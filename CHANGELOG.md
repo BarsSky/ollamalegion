@@ -1,3 +1,16 @@
+## [Unreleased — R1190: Qwen4 RPC + parallel MTP live, 2026-12-27]
+
+- With the RPC donor active (`192.168.13.34:50052` HTTP 200), Qwen4-35B-A3B
+  loaded through the normal balancer path with `plan_source=rpc` and actual
+  layout `CPU=26 CUDA0=9 RPC0=7`.
+- Two concurrent streaming MTP requests, `parallel=2`, gate default on:
+  `requests=2, drafted=21, accepted=6, generated=14`; both `stop`
+  (`The sea breathes...` and `Jupiter`). No MTP/decode errors.
+- Artifact: `dist/qwen38-mtp/qwen4-mtp-parallel-rpc.json`.
+- Housekeeping: removed stale cppworker images r1179/r1143/r1180/r1181/r1182/
+  r1184, pruned build cache to 2 GiB and removed failed local RPC artifacts;
+  kept r1189 (current) and r1134 (fallback).
+
 ## [Unreleased — R1189: parallel MTP enabled by default, 2026-12-27]
 
 - `CPPWORKER_ENABLE_MTP_PARALLEL` is now **on by default** for MTP models;

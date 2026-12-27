@@ -1,3 +1,14 @@
+## [Unreleased — R1194: full Qwen4 combined check, 2026-12-27]
+
+- Qwen4 loaded with the full stack at once: RPC layout, `parallel=2` MTP,
+  slotPlan `small=1024`/`large=3072`, MoE cache `2048 MiB`, `nCpuMoe=41`.
+- Layout: `CUDA0=23 RPC0=19`, no CPU layers; `gpu_layers=42`;
+  `moeCache=true`, `nCpuMoe=true`; slotPlan actual `6144`.
+- Two concurrent requests: `requests=2, drafted=30, accepted=3, generated=16`;
+  both `stop` (`The sea breathed...`, `Jupiter`). Cache hit logs present
+  (63.25% ubatch<=8, 4.53% large batches).
+- Artifact: `dist/qwen38-mtp/qwen4-mtp-slotplan-moe-rpc.json`.
+
 ## [Unreleased — R1193: MTP fallback for reasoning-budget sessions, 2026-12-27]
 
 - `BatchedSessionParams.Reasoning` is set for requests with

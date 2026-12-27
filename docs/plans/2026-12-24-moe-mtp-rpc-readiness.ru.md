@@ -1119,6 +1119,12 @@ content+reasoning, оба `stop`, MTP stats остались нулевыми (M
 R783 handler-retry всё ещё отвечает за сам reasoning-бюджет; внутри обычного
 batched-decoder бюджет не принуждается.
 
+R1194: полный совместный Qwen4-прогон: RPC + `parallel=2` MTP + slotPlan
+`1024/3072` + MoE cache `2048 MiB` + `nCpuMoe=41`. Раскладка
+`CUDA0=23 RPC0=19`, CPU-слоёв 0; оба запроса `stop`;
+`requests=2, drafted=30, accepted=3, generated=16`. Артефакт
+`dist/qwen38-mtp/qwen4-mtp-slotplan-moe-rpc.json`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
 prefill/begin; balancer-прокси загрузки с активным донором проходит.
 

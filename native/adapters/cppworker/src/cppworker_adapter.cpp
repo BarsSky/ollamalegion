@@ -42,6 +42,7 @@ extern "C" {
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -3101,6 +3102,7 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
 }
 
 CppWorkerAdapter::~CppWorkerAdapter() {
+    stopping_.store(true);
     if (engine_service_) {
         engine_service_->cancel_load();
     }
@@ -3126,6 +3128,7 @@ void CppWorkerAdapter::start() {
 }
 
 void CppWorkerAdapter::stop() noexcept {
+    stopping_.store(true);
     if (engine_service_) {
         engine_service_->cancel_load();
     }
@@ -3276,6 +3279,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                [this](const Request& request) {
                    return handle_load_progress(request);
                });
+    router.stream_get("/api/models/load/progress/stream",
+                      [this](const Request& request) {
+                          return handle_load_progress_stream(request);
+                      });
     router.add_async(http::verb::post, "/api/models/load",
                      auth.wrap_async([this](const Request& request) {
                          return make_async_model_operation(
@@ -3611,6 +3618,103 @@ Response CppWorkerAdapter::handle_load_progress(
     }
     return error_response(http::status::not_found,
                           "model not found and not loading: " + name);
+}
+
+StreamResponse CppWorkerAdapter::handle_load_progress_stream(
+    const Request& request) {
+    StreamResponse stream;
+    stream.status = http::status::ok;
+    stream.content_type = "text/event-stream";
+    stream.headers = {
+        {"Cache-Control", "no-cache"},
+        {"X-Accel-Buffering", "no"},
+    };
+    std::string model;
+    query_parameter(request, "model", model);
+    stream.start = [this, model](StreamWriter writer) mutable {
+        std::thread thread(
+            [this, model, writer = std::move(writer)]() mutable {
+                const auto write_event = [&writer](const json& event) {
+                    if (writer.closed()) return false;
+                    writer.write("data: " + event.dump() + "\n\n");
+                    return !writer.closed();
+                };
+                auto last_keepalive = std::chrono::steady_clock::now();
+                for (;;) {
+                    if (stopping_.load() || writer.closed()) break;
+                    const EngineLoadProgress progress =
+                        engine_service_->load_progress();
+                    if (model.empty() || model == "*") {
+                        json items = json::array();
+                        if (progress.found) {
+                            items.push_back(json{
+                                {"name", progress.name},
+                                {"state", progress.state},
+                                {"loadingProgressPct", progress.progress_pct},
+                            });
+                        }
+                        const std::size_t count = items.size();
+                        if (!write_event(json{{"models", std::move(items)},
+                                              {"count", count}})) {
+                            break;
+                        }
+                    } else if (progress.found && progress.name == model) {
+                        json event = {
+                            {"name", progress.name},
+                            {"state", progress.state},
+                            {"loadingProgressPct", progress.progress_pct},
+                        };
+                        if (!progress.error.empty()) {
+                            event["error"] = progress.error;
+                        }
+                        if (!write_event(event)) break;
+                        if (progress.state == "loaded" ||
+                            progress.state == "failed") {
+                            break;
+                        }
+                    } else {
+                        bool loaded = false;
+                        const EngineModelListResult list =
+                            engine_service_->list_models();
+                        if (list.status == EngineServiceStatus::ok) {
+                            for (const auto& entry : list.models) {
+                                if (entry.name == model && entry.loaded) {
+                                    loaded = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (loaded) {
+                            write_event(json{{"name", model},
+                                             {"state", "loaded"},
+                                             {"loadingProgressPct", 100}});
+                            break;
+                        }
+                        if (!write_event(json{{"name", model},
+                                              {"state", "not_found"},
+                                              {"terminal", true}})) {
+                            break;
+                        }
+                        break;
+                    }
+                    for (int i = 0; i < 25; ++i) {
+                        if (stopping_.load() || writer.closed()) break;
+                        std::this_thread::sleep_for(
+                            std::chrono::milliseconds(10));
+                    }
+                    const auto now = std::chrono::steady_clock::now();
+                    if (now - last_keepalive >= std::chrono::seconds(15)) {
+                        if (writer.closed()) break;
+                        writer.write(":keepalive\n\n");
+                        last_keepalive = now;
+                    }
+                }
+                writer.finish();
+            });
+        std::lock_guard<std::mutex> lock(load_threads_mutex_);
+        load_threads_.push_back(std::move(thread));
+    };
+    return stream;
 }
 
 Response CppWorkerAdapter::handle_create_alias(

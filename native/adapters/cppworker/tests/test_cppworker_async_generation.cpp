@@ -874,6 +874,21 @@ void test_tokenize_during_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_load_progress_stream(const std::string& model_path,
+                                const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+    const HttpResponse response = get(
+        port, "/api/models/load/progress/stream?model=tiny", {}, 5000);
+    check(response.ok && response.status == 200 &&
+              header_value(response, "Content-Type") == "text/event-stream",
+          "load progress stream must be SSE with 200 status");
+    check(response.body.find("\"state\":\"loaded\"") != std::string::npos &&
+              response.body.find("data: ") != std::string::npos,
+          "load progress stream must emit a terminal loaded event");
+}
+
 void test_nonstream_disconnect_cancels(const std::string& model_path,
                                         const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1238,6 +1253,7 @@ int main(int argc, char** argv) {
     test_streaming_unavailable_and_invalid(model_path, eos_path);
     test_tokenize_during_generation(model_path, eos_path);
     test_generation_queue_timeout(model_path, eos_path);
+    test_load_progress_stream(model_path, eos_path);
     test_nonstream_disconnect_cancels(model_path, eos_path);
     test_cancel_active_generation(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);

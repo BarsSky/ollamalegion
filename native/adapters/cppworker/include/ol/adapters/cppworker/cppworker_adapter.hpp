@@ -5,6 +5,7 @@
 #include "ol/worker_runtime/registration_session.hpp"
 #include "ol/worker_runtime/worker_runtime.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <functional>
@@ -211,6 +212,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_load_progress(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::StreamResponse handle_load_progress_stream(
+        const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_models(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_model(
@@ -292,6 +295,7 @@ private:
     std::shared_ptr<GenerationScheduler> generation_scheduler_;
     std::mutex load_threads_mutex_;
     std::vector<std::thread> load_threads_;
+    std::atomic<bool> stopping_{false};
 };
 
 } // namespace ol::adapters::cppworker

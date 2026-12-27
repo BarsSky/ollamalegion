@@ -4738,6 +4738,36 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
         item["context_per_seq"] =
             meta.n_seq_max == 0 ? 0 : meta.n_ctx / meta.n_seq_max;
     }
+    if (found->has_size) {
+        item["digest"] =
+            model_digest(found->path, found->name, found->size_bytes);
+    }
+    {
+        const std::time_t modified_at = file_modified_time(found->path);
+        if (modified_at != 0) {
+            item["modified_at"] = utc_timestamp_value(modified_at);
+        }
+        const std::string card_architecture =
+            show.status == EngineServiceStatus::ok && show.has_metadata
+                ? show.metadata.architecture
+                : std::string("unknown");
+        const std::string card_parameter =
+            show.status == EngineServiceStatus::ok && show.has_metadata
+                ? parameter_size_string(show.metadata.n_layer,
+                                        show.metadata.n_embd)
+                : std::string("unknown");
+        const std::string card_quantization =
+            quantization_from_path(found->path);
+        item["details"] = json{
+            {"format", "gguf"},
+            {"family", card_architecture},
+            {"families", json::array({card_architecture})},
+            {"parameter_size", card_parameter},
+            {"quantization_level", card_quantization.empty()
+                                       ? std::string("unknown")
+                                       : card_quantization},
+        };
+    }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     const GgufCapabilities caps = read_gguf_capabilities(found->path);
     if (caps.has_capabilities) {
@@ -4972,6 +5002,38 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
             item["batch_size"] = meta.n_batch;
             item["context_per_seq"] =
                 meta.n_seq_max == 0 ? 0 : meta.n_ctx / meta.n_seq_max;
+        }
+        if (entry.has_size) {
+            item["digest"] =
+                model_digest(entry.path, entry.name, entry.size_bytes);
+        }
+        const std::time_t modified_at = file_modified_time(entry.path);
+        if (modified_at != 0) {
+            item["modified_at"] = utc_timestamp_value(modified_at);
+        }
+        {
+            const std::string card_architecture =
+                show.status == EngineServiceStatus::ok &&
+                        show.has_metadata
+                    ? show.metadata.architecture
+                    : std::string("unknown");
+            const std::string card_parameter =
+                show.status == EngineServiceStatus::ok &&
+                        show.has_metadata
+                    ? parameter_size_string(show.metadata.n_layer,
+                                            show.metadata.n_embd)
+                    : std::string("unknown");
+            const std::string card_quantization =
+                quantization_from_path(entry.path);
+            item["details"] = json{
+                {"format", "gguf"},
+                {"family", card_architecture},
+                {"families", json::array({card_architecture})},
+                {"parameter_size", card_parameter},
+                {"quantization_level", card_quantization.empty()
+                                           ? std::string("unknown")
+                                           : card_quantization},
+            };
         }
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
         const GgufCapabilities caps = read_gguf_capabilities(entry.path);

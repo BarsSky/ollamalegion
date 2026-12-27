@@ -540,6 +540,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Model card metadata: `/api/models` and `/api/model` include digest,
+  modified_at and GGUF details; route tests check loaded card fields.
 - [x] Model-list states: `/api/models` includes a loading or failed progress
   entry (with percent/size/error) when no loaded entry exists; route test
   covers failed broken-model state. Also replaced dangling temporary-JSON

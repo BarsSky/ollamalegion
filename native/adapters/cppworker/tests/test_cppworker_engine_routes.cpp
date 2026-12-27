@@ -478,13 +478,20 @@ void test_available_engine(const std::string& model_path,
           "/api/models must report loaded state");
     check(native_models.at("models").at(0).at("architecture") == "llama" &&
               native_models.at("models").at(0).at("n_layers") == 1 &&
-              native_models.at("models").at(0).at("context_size") == 256,
-          "/api/models must expose loaded GGUF geometry");
+              native_models.at("models").at(0).at("context_size") == 256 &&
+              native_models.at("models").at(0).at("digest").get<std::string>()
+                      .rfind("sha256:", 0) == 0 &&
+              native_models.at("models").at(0).at("details").at("format") ==
+                  "gguf",
+          "/api/models must expose loaded GGUF geometry and details");
     response = call(router, http::verb::get, "/api/model?name=tiny");
     expect_status(response, http::status::ok, "GET /api/model loaded");
     const json one_model = parse_json(response, "GET /api/model loaded");
     check(one_model.at("name") == "tiny" && one_model.at("loaded") == true &&
               one_model.at("architecture") == "llama" &&
+              one_model.at("digest").get<std::string>().rfind("sha256:", 0) ==
+                  0 &&
+              one_model.at("details").at("format") == "gguf" &&
               one_model.at("capabilities").at("nLayers") == 1 &&
               one_model.at("loadCapabilities").at("moe") == false &&
               one_model.at("loadCapabilities").at("mtpFeature") == false &&

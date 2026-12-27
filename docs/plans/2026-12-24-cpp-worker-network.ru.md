@@ -540,6 +540,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] `/api/ps` parity: size_vram uses the loaded model's GPU-layer option and
+  alias details include parent_model; route test covers loaded alias.
 - [x] Alias metadata: `/api/tags` and `/api/show` details include
   `parent_model` for alias entries; route test covers created alias.
 - [x] Last-prompt diagnostics: authenticated

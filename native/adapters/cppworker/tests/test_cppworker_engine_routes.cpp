@@ -1948,6 +1948,14 @@ void test_create_alias(const std::string& model_path) {
     expect_status(response, http::status::ok, "show created alias");
     check(parse_json(response, "show created alias").at("loaded") == true,
           "created alias must load and show as loaded");
+    response = call(router, http::verb::get, "/api/ps");
+    expect_status(response, http::status::ok, "ps created alias");
+    for (const auto& model :
+         parse_json(response, "ps created alias").at("models")) {
+        if (model.at("name") != "tiny-created") continue;
+        check(model.at("details").at("parent_model") == "tiny",
+              "alias ps must identify the parent model");
+    }
     response = post_json(router, "/api/models/unload",
                          json{{"name", "tiny-created"}}, bearer_headers());
     expect_status(response, http::status::ok, "unload created alias");

@@ -5213,7 +5213,10 @@ Response CppWorkerAdapter::handle_ps(const Request&) const {
         const std::uint64_t size_bytes = entry.has_size ? entry.size_bytes : 0;
         std::uint64_t size_vram = 0;
         if (has_meta && show.metadata.n_layer > 0 && size_bytes > 0) {
-            std::int64_t gpu_layers = config_.engine.n_gpu_layers;
+            const EngineLoadOptions loaded =
+                engine_service_->loaded_load_options();
+            std::int64_t gpu_layers = loaded.n_gpu_layers.value_or(
+                config_.engine.n_gpu_layers);
             if (gpu_layers < 0) gpu_layers = show.metadata.n_layer;
             if (gpu_layers > static_cast<std::int64_t>(show.metadata.n_layer)) {
                 gpu_layers = show.metadata.n_layer;
@@ -5225,6 +5228,23 @@ Response CppWorkerAdapter::handle_ps(const Request&) const {
                      static_cast<double>(show.metadata.n_layer)));
             }
         }
+        json ps_details = {
+            {"format", "gguf"},
+            {"family", architecture},
+            {"families", json::array({architecture})},
+            {"parameter_size",
+             has_meta ? parameter_size_string(show.metadata.n_layer,
+                                              show.metadata.n_embd)
+                      : std::string("unknown")},
+            {"quantization_level",
+             quantization.empty() ? std::string("unknown") : quantization},
+        };
+        for (const auto& alias : engine_service_->aliases()) {
+            if (alias.name != entry.name) continue;
+            ps_details["parent_model"] =
+                std::filesystem::path(alias.source).stem().string();
+            break;
+        }
         json item = {
             {"name", entry.name},
             {"model", entry.name},
@@ -5232,16 +5252,7 @@ Response CppWorkerAdapter::handle_ps(const Request&) const {
             {"size_vram", size_vram},
             {"digest", model_digest(entry.path, entry.name, size_bytes)},
             {"expires_at", utc_timestamp_offset(300)},
-            {"details",
-             json{{"format", "gguf"},
-                  {"family", architecture},
-                  {"families", json::array({architecture})},
-                  {"parameter_size",
-                   has_meta ? parameter_size_string(show.metadata.n_layer,
-                                                    show.metadata.n_embd)
-                            : std::string("unknown")},
-                  {"quantization_level",
-                   quantization.empty() ? std::string("unknown") : quantization}}},
+            {"details", std::move(ps_details)},
         };
         models.push_back(std::move(item));
     }

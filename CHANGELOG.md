@@ -1,3 +1,17 @@
+## [Unreleased — R1189: parallel MTP enabled by default, 2026-12-27]
+
+- `CPPWORKER_ENABLE_MTP_PARALLEL` is now **on by default** for MTP models;
+  `=0` explicitly restores the old single-sequence fail-closed behavior.
+- `ValidateMTPParallelR1164`, slotPlan normalization, capability reason and
+  tests updated; `TestR1177` now checks explicit-off and default-on.
+- Reason: operator decisions require parallel slots for MTP without
+  per-feature negotiation; the parallel path has N=2/N=4, nonstream, sampling,
+  temperature, slotPlan and cancel live evidence.
+- Live r1189 without `CPPWORKER_ENABLE_MTP_PARALLEL` in the worker env:
+  `gate_env_absent`, Qwen3.8 `parallel=4`, four streams ->
+  `requests=4, drafted=24, accepted=12, generated=21`, all four `stop`.
+  Artifact: `dist/qwen38-mtp/qwen38-mtp-defaultgate.json`.
+
 ## [Unreleased — R1188: Qwen4 slotPlan local live, 2026-12-27]
 
 - Qwen4 direct worker load (bypassing balancer proxy) with slotPlan

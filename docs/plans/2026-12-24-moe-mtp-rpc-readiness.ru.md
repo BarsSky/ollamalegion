@@ -1087,10 +1087,16 @@ R1188: Qwen4 slotPlan подтверждён local: direct load с класса�
 (2522 токена) + короткий запрос одновременно дали
 `requests=2, drafted=39, accepted=6, generated=21`, оба `stop`.
 
+R1189: параллельный MTP включён по умолчанию для MTP-моделей; явный
+`CPPWORKER_ENABLE_MTP_PARALLEL=0` возвращает fail-closed. Это соответствует
+решению оператора «параллельные слоты обязательны» и убирает per-feature
+negotiation. Live r1189 без env: `gate_env_absent`, Qwen3.8 `parallel=4`,
+`requests=4, drafted=24, accepted=12, generated=21`, все `stop`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
-prefill/begin; gate выключен; reasoning-fallback в параллельном MTP ещё не
-проверен; Qwen4 RPC + parallel ещё не проверялся; balancer-прокси загрузки
-Qwen4/SlotPlan всё ещё обрывается по таймауту.
+prefill/begin; reasoning-fallback в параллельном MTP ещё не проверен; Qwen4
+RPC + parallel ещё не проверялся; balancer-прокси загрузки Qwen4/SlotPlan всё
+ещё обрывается по таймауту.
 
 ### P3 handoff (R1176)
 

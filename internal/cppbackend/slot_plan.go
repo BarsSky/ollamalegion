@@ -49,7 +49,7 @@ func NormalizeSlotPlanLoadOptsR1101(opts *LoadModelOpts) error {
 	// loading a plan whose slots cannot use MTP safely.
 	if opts.OperatorLoad != nil && opts.OperatorLoad.MTP != nil && *opts.OperatorLoad.MTP &&
 		!MTPParallelEnabledR1177() {
-		return errors.New("slot plan: MTP is not supported with slotPlan/multi-dimensional slots until CPPWORKER_ENABLE_MTP_PARALLEL is enabled")
+		return errors.New("slot plan: MTP+slotPlan is disabled by CPPWORKER_ENABLE_MTP_PARALLEL=0")
 	}
 	compiled, err := slotplan.Compile(opts.SlotPlan, slotplan.Limits{
 		MaxTotalCtx: slotPlanMaxNctxEnvR1101(),

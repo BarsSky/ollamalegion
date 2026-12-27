@@ -47,14 +47,15 @@ func TestR1101_NormalizeSlotPlanLoadOpts(t *testing.T) {
 }
 
 func TestR1157_MTPWithSlotPlanRejected(t *testing.T) {
+	t.Setenv("CPPWORKER_ENABLE_MTP_PARALLEL", "0")
 	mtp := true
 	opts := LoadModelOpts{
 		SlotPlan:     r1101Plan(),
 		OperatorLoad: &types.OperatorLoadOptions{MTP: &mtp},
 	}
 	err := NormalizeSlotPlanLoadOptsR1101(&opts)
-	if err == nil || !strings.Contains(err.Error(), "MTP is not supported with slotPlan") {
-		t.Fatalf("MTP+slotPlan error = %v, want explicit fail-closed", err)
+	if err == nil || !strings.Contains(err.Error(), "MTP+slotPlan is disabled") {
+		t.Fatalf("MTP+slotPlan error = %v, want explicit fail-closed when disabled", err)
 	}
 	t.Setenv("CPPWORKER_ENABLE_MTP_PARALLEL", "1")
 	opts = LoadModelOpts{

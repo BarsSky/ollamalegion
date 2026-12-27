@@ -6,6 +6,12 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1207: backend exclusion P3 layout drain test, 2026-12-27]
+
+- Unit test `TestR1207_DisabledDonorDrainsLayout`: after disabling a donor,
+  `EnsureRPCLayout` pushes `rpcEnabled=false` (layout drained) instead of
+  keeping the disabled donor in `rpcServers`.
+
 ## [Unreleased — R1206: backend exclusion P4 model presence/catalog eligibility, 2026-12-27]
 
 - `modelPresence` no longer counts files/loaded models from disabled backends;

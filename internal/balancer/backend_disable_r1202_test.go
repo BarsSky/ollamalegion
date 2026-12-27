@@ -28,3 +28,24 @@ func TestR1202_DisabledDonorLeavesIndexAndLayout(t *testing.T) {
 		t.Fatalf("disabled donor still offered to bound master: %v", got)
 	}
 }
+
+func TestR1207_DisabledDonorDrainsLayout(t *testing.T) {
+	p, rec := newLayoutGuardTestProxy(t, types.BackendRoleMain, types.BackendRoleDonor)
+	setReachability(p, testDonorAddr)
+	if degraded, reason := p.EnsureRPCLayout("main-1"); degraded {
+		t.Fatalf("initial live donor layout degraded: %s", reason)
+	}
+	if !rec.enabled() {
+		t.Fatal("initial layout was not enabled")
+	}
+	if !p.SetBackendDisabled("donor-1", true, "operator test") {
+		t.Fatal("SetBackendDisabled failed")
+	}
+	degraded, reason := p.EnsureRPCLayout("main-1")
+	if degraded {
+		t.Fatalf("no-donor layout should disable cleanly, got degraded: %s", reason)
+	}
+	if rec.enabled() {
+		t.Fatal("disabled donor remained in rpcServers; layout was not drained")
+	}
+}

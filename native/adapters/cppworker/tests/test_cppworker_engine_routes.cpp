@@ -324,6 +324,24 @@ void test_available_engine(const std::string& model_path,
               "/api/tags must show only tiny as loaded");
     }
 
+    response = call(router, http::verb::get, "/api/models");
+    expect_status(response, http::status::ok, "GET /api/models loaded");
+    const json native_models = parse_json(response, "GET /api/models loaded");
+    check(native_models.at("count") == 1,
+          "/api/models must list only loaded models");
+    check(native_models.at("models").at(0).at("name") == "tiny",
+          "/api/models must identify the loaded model");
+    check(native_models.at("models").at(0).at("state") == "loaded",
+          "/api/models must report loaded state");
+
+    response = call(router, http::verb::get, "/v1/models");
+    expect_status(response, http::status::ok, "GET /v1/models loaded");
+    const json openai_models = parse_json(response, "GET /v1/models loaded");
+    check(openai_models.at("object") == "list" &&
+              openai_models.at("data").size() == 1 &&
+              openai_models.at("data").at(0).at("id") == "tiny",
+          "/v1/models must expose the loaded model list");
+
     response = call(router, http::verb::get, "/api/show?name=tiny");
     expect_status(response, http::status::ok, "GET /api/show loaded");
     show = parse_json(response, "GET /api/show loaded");

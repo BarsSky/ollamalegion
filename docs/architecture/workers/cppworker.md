@@ -140,8 +140,9 @@ Latest Go-worker changes are captured in
 - **Protocol/chat (R1124/R1126):** data-driven `<SPECIAL_n>`, `/rpc-server/log`
   summary, profile/reasoning defaults instead of model-specific env, one chat
   parser; R1123 worker usage/counts reaches the balancer call ledger.
-- **Native status:** Stage 2b; no `/api/models`/`/api/info`/`/api/ps`,
-  chat/OpenAI, cancel/timeout, multi-slot/slotPlan, RPC or MoE/MTP yet.
+- **Native status:** Stage 2b; minimal loaded-only `/api/models` and
+  `/v1/models` now exist; no `/api/info`/`/api/ps`, chat/OpenAI chat,
+  cancel/timeout, multi-slot/slotPlan, RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.
 
 ## 7. Open questions

@@ -1,5 +1,6 @@
 #include "engine_service.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <mutex>
 #include <string>
@@ -91,6 +92,7 @@ struct EngineService::Impl {
     mutable std::mutex state_mutex;
     bool loaded = false;
     std::string loaded_name;
+    std::uint64_t loaded_at_unix = 0;
     EngineModelMetadata loaded_metadata;
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
@@ -159,10 +161,12 @@ EngineModelListResult EngineService::list_models() const {
     }
 
     std::string loaded_name;
+    std::uint64_t loaded_at_unix = 0;
     {
         std::lock_guard<std::mutex> lock(impl_->state_mutex);
         if (impl_->loaded) {
             loaded_name = impl_->loaded_name;
+            loaded_at_unix = impl_->loaded_at_unix;
         }
     }
 
@@ -170,8 +174,10 @@ EngineModelListResult EngineService::list_models() const {
     for (const auto& model : impl_->models) {
         EngineModelInfo info;
         info.name = model.name;
+        info.path = model.path;
         info.loaded = model.name == loaded_name;
         info.is_default = model.name == impl_->default_model;
+        if (info.loaded) info.loaded_at_unix = loaded_at_unix;
         std::uint64_t size_bytes = 0;
         if (file_size_of(model.path, size_bytes)) {
             info.has_size = true;
@@ -333,6 +339,10 @@ EngineOperationResult EngineService::load(const std::string& requested_name,
         impl_->engine = std::move(engine);
         impl_->loaded = true;
         impl_->loaded_name = name;
+        impl_->loaded_at_unix = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count());
         impl_->loaded_metadata = std::move(metadata);
     }
     result.status = EngineServiceStatus::ok;
@@ -389,6 +399,7 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->loaded = false;
         impl_->loaded_name.clear();
+        impl_->loaded_at_unix = 0;
         impl_->loaded_metadata = {};
     }
     result.status = EngineServiceStatus::ok;

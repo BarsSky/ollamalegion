@@ -173,7 +173,8 @@ public:
 
     // Registers:
     //   GET  /health, /api/health, /api/v1/cppworker/health, /api/version
-    //   GET  /api/tags, GET /api/show, POST /api/generate
+    //   GET  /api/tags, GET /api/show, GET /api/models, GET /v1/models,
+    //   POST /api/generate
     //   POST /api/models/load, POST /api/models/unload (auth.wrap)
     // POST /api/generate is a dispatch route: stream=false uses AsyncResponse,
     // stream=true uses StreamResponse/NDJSON on the same worker. When the engine
@@ -203,6 +204,10 @@ private:
     ol::worker_runtime::Response handle_tags(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_show(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_models(
+        const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_v1_models(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_load_model(
         const ol::worker_runtime::Request& request);

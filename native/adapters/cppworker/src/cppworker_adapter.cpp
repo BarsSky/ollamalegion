@@ -686,6 +686,12 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/show", [this](const Request& request) {
         return handle_show(request);
     });
+    router.get("/api/models", [this](const Request& request) {
+        return handle_models(request);
+    });
+    router.get("/v1/models", [this](const Request& request) {
+        return handle_v1_models(request);
+    });
     router.add_dispatch(http::verb::post, "/api/generate",
                         [this](const Request& request) {
                             return handle_generate_dispatch(request);
@@ -825,6 +831,62 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
         };
     }
     return ok_json(out);
+}
+
+Response CppWorkerAdapter::handle_models(const Request&) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    const EngineModelListResult result = engine_service_->list_models();
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to list models");
+    }
+    // Go /api/models reports loaded models; /api/tags reports the configured
+    // catalog. Keep that split explicit.
+    json models = json::array();
+    for (const auto& entry : result.models) {
+        if (!entry.loaded) continue;
+        json item = {
+            {"name", entry.name},
+            {"model", entry.name},
+            {"state", "loaded"},
+            {"loaded", true},
+            {"default", entry.is_default},
+        };
+        if (entry.has_size) {
+            item["size"] = entry.size_bytes;
+            item["size_bytes"] = entry.size_bytes;
+        }
+        if (entry.loaded_at_unix != 0) item["loaded_at"] = entry.loaded_at_unix;
+        models.push_back(std::move(item));
+    }
+    return ok_json(json{{"models", models}, {"count", models.size()}});
+}
+
+Response CppWorkerAdapter::handle_v1_models(const Request&) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    const EngineModelListResult result = engine_service_->list_models();
+    if (result.status != EngineServiceStatus::ok) {
+        return engine_error_response(result.status, result.error,
+                                     "failed to list models");
+    }
+    json data = json::array();
+    for (const auto& entry : result.models) {
+        if (!entry.loaded) continue;
+        data.push_back(json{
+            {"id", entry.name},
+            {"object", "model"},
+            {"created", entry.loaded_at_unix},
+            {"owned_by", "ollamalegion"},
+            {"capabilities", json{{"vision", false}}},
+        });
+    }
+    return ok_json(json{{"object", "list"}, {"data", data}});
 }
 
 Response CppWorkerAdapter::handle_load_model(const Request& request) {

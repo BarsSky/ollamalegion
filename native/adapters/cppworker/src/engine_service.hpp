@@ -35,10 +35,13 @@ struct EngineServiceHealth {
 
 struct EngineModelInfo {
     std::string name;
+    std::string path;
     bool loaded = false;
     bool is_default = false;
     bool has_size = false;
     std::uint64_t size_bytes = 0;
+    // Unix seconds of the last successful load; 0 when not loaded.
+    std::uint64_t loaded_at_unix = 0;
 };
 
 struct EngineModelListResult {

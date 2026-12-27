@@ -323,6 +323,10 @@ void test_config_state_and_direct_routes() {
         };
     expect_engine_unavailable(Request{http::verb::get, "/api/tags", 11},
                                "default GET /api/tags");
+    expect_engine_unavailable(Request{http::verb::get, "/api/models", 11},
+                               "default GET /api/models");
+    expect_engine_unavailable(Request{http::verb::get, "/v1/models", 11},
+                               "default GET /v1/models");
     expect_engine_unavailable(Request{http::verb::get, "/api/show", 11},
                                "default GET /api/show");
     expect_engine_unavailable(Request{http::verb::post, "/api/generate", 11},
@@ -589,11 +593,9 @@ void test_runtime_http() {
     // 404s (the engine routes above are the only added surfaces).
     const std::vector<std::string> absent_paths{
         "/api/info",
-        "/api/models",
         "/api/chat",
         "/api/ollama/generate",
         "/api/ollama/tags",
-        "/v1/models",
         "/metrics",
         "/api/v1/cppworker/debug/bundle",
         "/api/v1/cppworker/health/",
@@ -616,7 +618,7 @@ void test_runtime_http() {
     // unknown path without a token must still reach the router's 404 rather
     // than being turned into a 401.
     const Response unknown_without_token =
-        client_request(port, http::verb::get, "/api/models");
+        client_request(port, http::verb::get, "/api/model-unknown-r1118");
     check(unknown_without_token.result() == http::status::not_found,
           "unknown paths must return 404, not 401, with cppworker auth policy");
     check_no_token_leak(unknown_without_token, kTestToken,

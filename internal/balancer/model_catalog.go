@@ -996,6 +996,9 @@ func (p *Proxy) findLeastLoadedOnDisk(modelName string, allowedTypes []types.Bac
 		if p.cannotHostModelR304(id) {
 			continue
 		}
+		if isDisabledBackendState(state) {
+			continue
+		}
 		if !isBackendTypeAllowed(normalizeBackendType(state.Backend.Type), allowedTypes) {
 			continue
 		}

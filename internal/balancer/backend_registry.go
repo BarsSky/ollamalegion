@@ -236,7 +236,7 @@ func (p *Proxy) findHealthyBackendForModel(model, excludeID string) string {
 	var bestLoad float64 = 2.0 // >1.0 значит не найден
 
 	for id, state := range p.backends {
-		if id == excludeID || state.Backend.Status != types.StatusHealthy {
+		if id == excludeID || state.Backend.Disabled || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 		// R304: переезд сессии — это тоже «держать модель на узле». Донор свою

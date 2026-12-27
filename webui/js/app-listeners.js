@@ -171,7 +171,14 @@
             'potential.level': x.potential && x.potential.level,
             'potential.score': x.potential && x.potential.score,
             'potential.confidence': x.potential && x.potential.confidence,
-            'prediction.secondsToCritical': x.prediction && x.prediction.secondsToCritical
+            'prediction.secondsToCritical': x.prediction && x.prediction.secondsToCritical,
+            // R1198: disabled state must participate in equality, otherwise
+            // operator toggle does not repaint the row without a hard refresh.
+            disabled: x.disabled,
+            disabledReason: x.disabledReason,
+            disabledSince: x.disabledSince,
+            shadowExcluded: x.shadowExcluded,
+            shadowExclusionReasons: x.shadowExclusionReasons
         })).sort(function(m, n) { return m.id.localeCompare(n.id); }));
         return normalize(a) === normalize(b);
     }

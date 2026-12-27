@@ -32,7 +32,7 @@ func (p *Proxy) tryAcquireSlotForModel(backendID, model string) bool {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
-	if state.Backend.Status != types.StatusHealthy {
+	if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
 		return false
 	}
 
@@ -480,6 +480,9 @@ func (p *Proxy) findModelOnAnyBackendNoVRAMCheck(model string, bt types.BackendT
 		if p.cannotHostModelR304(id) {
 			continue
 		}
+		if isDisabledBackendState(state) {
+			continue
+		}
 		if !isBackendTypeAllowed(normalizeBackendType(state.Backend.Type), allowedTypes) {
 			continue
 		}
@@ -524,6 +527,9 @@ func (p *Proxy) selectAnyHealthy(bt types.BackendType) string {
 		// модель на нём только частью слоёв (см. backend_group.go).
 		// R304: сюда же донор — его VRAM отдана мастеру, свои копии ему нельзя.
 		if p.cannotHostModelR304(id) {
+			continue
+		}
+		if isDisabledBackendState(state) {
 			continue
 		}
 		if !isBackendTypeAllowed(normalizeBackendType(state.Backend.Type), allowedTypes) {

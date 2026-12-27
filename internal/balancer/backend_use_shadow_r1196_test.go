@@ -1,6 +1,7 @@
 package balancer
 
 import (
+	"os"
 	"reflect"
 	"testing"
 
@@ -29,6 +30,43 @@ func TestR1196_BackendUseShadowClassification(t *testing.T) {
 		excluded, reasons := classifyBackendUseShadow(tc.status, tc.disabled, tc.donorRole, tc.groupWorker)
 		if excluded != tc.excluded || !reflect.DeepEqual(reasons, tc.reasons) {
 			t.Fatalf("%s: got (%v, %v), want (%v, %v)", tc.name, excluded, reasons, tc.excluded, tc.reasons)
+		}
+	}
+}
+
+// R1198: these data-plane/selector functions must consider Backend.Disabled.
+// The list is explicit so a rename or a new bypass fails loudly.
+var r1198DisabledSites = []struct{ file, fn string }{
+	{"slot_manager.go", "tryAcquireSlotForModel"},
+	{"slot_manager.go", "findModelOnAnyBackendNoVRAMCheck"},
+	{"slot_manager.go", "selectAnyHealthy"},
+	{"model_catalog.go", "findLeastLoadedOnDisk"},
+	{"ollama_router.go", "getHealthyBackends"},
+	{"ollama_router.go", "findBackendWithModel"},
+	{"ollama_router.go", "findBackendsWithModel"},
+	{"ollama_router.go", "selectAnyHealthy"},
+	{"llamacpp_backend_helpers.go", "getLlamaCppBackends"},
+	{"llamacpp_backend_helpers.go", "findModelOnLlamaCppBackend"},
+	{"llamacpp_backend_helpers.go", "selectLlamaCppBackendExcluding"},
+	{"llamacpp_backend_helpers.go", "selectAnyLlamaCppHealthy"},
+	{"backend_registry.go", "findHealthyBackendForModel"},
+	{"proxy.go", "serveHTTP"},
+}
+
+func TestR1198_DataPlaneSitesCheckDisabled(t *testing.T) {
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	funcs := parseBalancerFuncsR304(t, dir)
+	for _, site := range r1198DisabledSites {
+		fn, ok := funcs[site.file+"."+site.fn]
+		if !ok {
+			t.Errorf("%s: %s not found (renamed?)", site.file, site.fn)
+			continue
+		}
+		if !fn.callsDisabledGuard {
+			t.Errorf("%s: %s does not check Backend.Disabled — data-plane bypass", site.file, site.fn)
 		}
 	}
 }

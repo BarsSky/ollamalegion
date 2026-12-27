@@ -86,6 +86,9 @@ func (or *OllamaRouter) getHealthyBackends() []ollamaBackendInfo {
 	backends := or.proxy.GetAllBackends()
 	result := make([]ollamaBackendInfo, 0, len(backends))
 	for _, b := range backends {
+		if b.Disabled {
+			continue
+		}
 		if b.Status == "healthy" || b.Status == "degraded" {
 			// Используем getBackendPort для правильного разрешения порта
 			// (CppWorkerPort для llama_cpp, OllamaPort для ollama)
@@ -113,7 +116,8 @@ func (or *OllamaRouter) findBackendWithModel(model string) string {
 		or.proxy.mu.RLock()
 		state, ok := or.proxy.backends[id]
 		or.proxy.mu.RUnlock()
-		if !ok || (state.Backend.Status != types.StatusHealthy && string(state.Backend.Status) != "degraded") {
+		if !ok || state.Backend.Disabled ||
+			(state.Backend.Status != types.StatusHealthy && string(state.Backend.Status) != "degraded") {
 			continue
 		}
 		// R304: донор держит только память мастера. Найденная у него копия — это
@@ -164,6 +168,9 @@ func (or *OllamaRouter) findBackendsWithModel(model string) []string {
 
 	var result []string
 	for _, b := range or.proxy.GetAllBackends() {
+		if b.Disabled {
+			continue
+		}
 		if b.Status != types.StatusHealthy && string(b.Status) != "degraded" {
 			continue
 		}
@@ -203,6 +210,9 @@ func (or *OllamaRouter) selectAnyHealthy() string {
 		// R304: донор healthy, но его VRAM отдана мастеру — «любой healthy»
 		// перестало быть безопасным ответом.
 		if or.proxy.cannotHostModelR304(b.ID) {
+			continue
+		}
+		if b.Disabled {
 			continue
 		}
 		if b.Status == "healthy" {

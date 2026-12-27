@@ -1,3 +1,14 @@
+## [Unreleased — R1198: backend exclusion P1 data-plane disabled guards, 2026-12-27]
+
+- Closed concrete R250 selector-only bypasses: slot acquisition, read/management
+  fallback (`findModelOnAnyBackendNoVRAMCheck`, `selectAnyHealthy`), disk-catalog
+  selection, Ollama router aggregation/model lookup, llama.cpp direct helpers,
+  registry fallback, and sticky-session health.
+- Added structural gate `TestR1198_DataPlaneSitesCheckDisabled` for the explicit
+  list; WebUI `backendsEqual` now compares disabled/reason/since and shadow fields.
+- Behavior change is intentional only for disabled backends; P1 still has
+  auto-pull, background schedulers, and full WebUI reason/time presentation.
+
 ## [Unreleased — R1197: backend exclusion P0 role reasons, 2026-12-27]
 
 - Shadow classification now also reports operator-visible role reasons:

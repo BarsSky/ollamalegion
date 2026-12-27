@@ -38,6 +38,9 @@ func (lr *LlamaCppRouter) getLlamaCppBackends() []backendInfo {
 	allBackends := lr.proxy.GetAllBackends()
 	result := make([]backendInfo, 0, len(allBackends))
 	for _, b := range allBackends {
+		if b.Disabled {
+			continue
+		}
 		if b.Status != types.StatusHealthy && string(b.Status) != "degraded" {
 			continue
 		}
@@ -94,7 +97,8 @@ func (lr *LlamaCppRouter) findModelOnLlamaCppBackend(model string) string {
 		lr.proxy.mu.RLock()
 		state, ok := lr.proxy.backends[id]
 		lr.proxy.mu.RUnlock()
-		if !ok || (state.Backend.Status != types.StatusHealthy && string(state.Backend.Status) != "degraded") {
+		if !ok || state.Backend.Disabled ||
+			(state.Backend.Status != types.StatusHealthy && string(state.Backend.Status) != "degraded") {
 			continue
 		}
 		// R304: донор своей копии держать не может, значит «найденная у него
@@ -197,6 +201,9 @@ func (lr *LlamaCppRouter) selectLlamaCppBackendExcluding(model string, exclude m
 		// R304: последний fallback не должен отдавать донора «просто потому, что
 		// он healthy»: память узла занята слоями модели мастера.
 		if lr.proxy.cannotHostModelR304(b.ID) {
+			continue
+		}
+		if b.Disabled {
 			continue
 		}
 		if b.Status == types.StatusHealthy {
@@ -381,6 +388,9 @@ func (lr *LlamaCppRouter) selectAnyLlamaCppHealthy() string {
 		// R304: «любой healthy» — самый слабый фильтр в проекте, и донор проходил
 		// его насквозь: узел здоров, порт отвечает, а память отдана мастеру.
 		if lr.proxy.cannotHostModelR304(b.ID) {
+			continue
+		}
+		if b.Disabled {
 			continue
 		}
 		if b.Status == types.StatusHealthy && normalizeBackendType(b.Type) == types.BackendTypeLlamaCpp {

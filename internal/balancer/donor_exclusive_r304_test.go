@@ -327,9 +327,10 @@ func TestR304_SelectionSitesAskSharedPredicate(t *testing.T) {
 
 	// Голый isGroupWorkerR92 допустим только там, где он и есть ответ.
 	allowedRaw := map[string]bool{
-		"backend_group.go":    true, // определение предиката
+		"backend_group.go":   true, // определение предиката
 		"donor_exclusive.go": true, // объединённый предикат
 		"backend_disable.go": true, // диагностика «а не выключил ли я всё сам»
+		"cluster_state.go":   true, // R1196/P0 shadow-аудит, не путь выбора
 	}
 	for key, fn := range funcs {
 		if !fn.callsRawWorkerOnly {
@@ -348,6 +349,7 @@ type r304FuncInfo struct {
 	name                 string
 	callsSharedPredicate bool
 	callsRawWorkerOnly   bool
+	callsDisabledGuard   bool
 }
 
 // parseBalancerFuncsR304 — разобрать не-тестовые файлы пакета и собрать вызовы
@@ -377,8 +379,18 @@ func parseBalancerFuncsR304(t *testing.T, dir string) map[string]r304FuncInfo {
 			}
 			info := r304FuncInfo{name: fd.Name.Name}
 			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Disabled" {
+					info.callsDisabledGuard = true
+					return true
+				}
 				call, ok := n.(*ast.CallExpr)
 				if !ok {
+					return true
+				}
+				if id, ok := call.Fun.(*ast.Ident); ok {
+					if id.Name == "isDisabledBackendState" {
+						info.callsDisabledGuard = true
+					}
 					return true
 				}
 				sel, ok := call.Fun.(*ast.SelectorExpr)
@@ -390,6 +402,10 @@ func parseBalancerFuncsR304(t *testing.T, dir string) map[string]r304FuncInfo {
 					info.callsSharedPredicate = true
 				case "isGroupWorkerR92":
 					info.callsRawWorkerOnly = true
+				case "backendDisabled", "isDisabledBackendState":
+					info.callsDisabledGuard = true
+				case "Disabled":
+					info.callsDisabledGuard = true
 				}
 				return true
 			})

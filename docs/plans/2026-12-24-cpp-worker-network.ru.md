@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Profile follow-up: cached profiles also apply to lazy generation
+  auto-load, and `/api/models/effective` exposes the cached profile; fake
+  balancer tests cover both paths.
 - [x] Pull-based model profile subset: load/reload fetch
   `/api/v1/cppworker/model-profiles` from the configured balancer and apply
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when

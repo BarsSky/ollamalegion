@@ -3499,7 +3499,13 @@ bool CppWorkerAdapter::ensure_model_loaded_for_generation(
             return false;
     }
     AdminOperationGuard admin_guard(*generation_scheduler_);
-    const EngineOperationResult loaded = engine_service_->load(model, "");
+    EngineLoadOptions options;
+    int profile_status = 200;
+    if (!apply_profile_defaults(model, options, profile_status, error)) {
+        http_status = profile_status;
+        return false;
+    }
+    const EngineOperationResult loaded = engine_service_->load(model, "", options);
     if (loaded.status != EngineServiceStatus::ok) {
         http_status = static_cast<int>(engine_status_to_http(loaded.status));
         error = loaded.error.empty() ? "failed to load model" : loaded.error;
@@ -4458,6 +4464,29 @@ Response CppWorkerAdapter::handle_model_effective(
                      has_requested_mmap ? "request" : "default"}}}}},
         {"memory", json{{"error", "native memory-fit planner unavailable"}}},
     };
+    {
+        std::lock_guard<std::mutex> lock(profiles_mutex_);
+        auto it = profiles_.find(name);
+        if (it == profiles_.end() && name.size() > 5 &&
+            name.compare(name.size() - 5, 5, ".gguf") == 0) {
+            it = profiles_.find(name.substr(0, name.size() - 5));
+        }
+        if (it != profiles_.end()) {
+            const ModelProfile& profile = it->second;
+            json profile_json = {
+                {"contextLength", profile.context_length},
+                {"batchSize", profile.batch_size},
+                {"numGpuLayers", profile.num_gpu_layers},
+                {"parallel", profile.parallel},
+                {"kvCacheType", profile.kv_cache_type},
+                {"disabled", profile.disabled},
+                {"ignoreDefaults", profile.ignore_defaults},
+            };
+            if (profile.flash_attn) profile_json["flashAttn"] = *profile.flash_attn;
+            if (profile.use_mmap) profile_json["useMmap"] = *profile.use_mmap;
+            out["profile"] = std::move(profile_json);
+        }
+    }
     const EngineModelListResult list = engine_service_->list_models();
     if (list.status == EngineServiceStatus::ok) {
         for (const auto& entry : list.models) {

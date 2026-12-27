@@ -326,8 +326,8 @@ private:
         bool disabled = false;
         bool ignore_defaults = false;
     };
-    std::mutex profiles_mutex_;
-    std::map<std::string, ModelProfile> profiles_;
+    mutable std::mutex profiles_mutex_;
+    mutable std::map<std::string, ModelProfile> profiles_;
     bool profiles_fetched_ = false;
 
     std::mutex load_threads_mutex_;

@@ -258,6 +258,36 @@ private:
     std::uint16_t port_ = 0;
 };
 
+void test_profile_lazy_load(const std::string& model_path,
+                            const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny":{"contextLength":128,"batchSize":32,)"
+        R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,)"
+        R"("kvCacheType":"f16"}},"total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(
+        router, "/api/generate",
+        json{{"model", "tiny"},
+             {"prompt", "a"},
+             {"stream", false},
+             {"max_tokens", 1}});
+    expect_status(response, http::status::ok,
+                  "profile lazy auto-load generate");
+    response = call(router, http::verb::get, "/api/show?name=tiny");
+    expect_status(response, http::status::ok, "profile lazy auto-load show");
+    check(parse_json(response, "profile lazy auto-load show")
+                  .at("metadata")
+                  .at("n_batch") == 32,
+          "lazy auto-load must apply profile defaults");
+    adapter.stop();
+}
+
 void test_profile_sync(const std::string& model_path,
                        const std::string& eos_path) {
     ProfileFakeServer balancer(
@@ -286,6 +316,13 @@ void test_profile_sync(const std::string& model_path,
     check(profile_show.at("metadata").at("n_batch") == 32 &&
               profile_show.at("metadata").at("n_ctx") >= 128,
           "profile batch/context must reach loaded model metadata");
+    response = call(router, http::verb::get,
+                    "/api/models/effective?model=tiny");
+    expect_status(response, http::status::ok, "profile sync effective");
+    check(parse_json(response, "profile sync effective")
+                  .at("profile")
+                  .at("contextLength") == 128,
+          "effective endpoint must expose the cached profile");
     adapter.stop();
 }
 
@@ -1905,6 +1942,7 @@ int main(int argc, char** argv) {
     test_model_alias(model_path);
     test_create_alias(model_path);
     test_profile_sync(model_path, eos_path);
+    test_profile_lazy_load(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);
     test_load_progress_failure(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";

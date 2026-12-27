@@ -159,7 +159,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/delete` | `auth.wrap` | alias of `/api/delete` with the same name/body contract |
 | `DELETE` | `/api/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/delete` |
 | `DELETE` | `/api/models/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/models/delete` |
-| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; loaded includes operator/split fields; the `profile` field is still empty (synced profiles currently apply only at load/reload); flat `kvPlan` and flat memory estimate (model+KV+1GiB overhead vs probed free RAM/VRAM) are included when geometry is available, with a non-authoritative note; `400` missing/invalid query |
+| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; loaded includes operator/split fields; the `profile` field exposes the cached synced profile when fetched; flat `kvPlan` and flat memory estimate (model+KV+1GiB overhead vs probed free RAM/VRAM) are included when geometry is available, with a non-authoritative note; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded with `applied` by default; `?wait=false` returns `202` immediately with `progressUrl`/`location`/`estimatedLoadTimeMs` and runs the load in background; accepts the legacy name/path body plus the load-with-params option subset (`gpuLayers`, context/batch/parallel/nThreads, flashAttn/useMmap/kvCacheType, splitMode/tensorSplit, MoE operatorLoad); `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
@@ -1188,8 +1188,9 @@ Service semantics:
   flat `memory` estimate: model bytes + KV + 1 GiB overhead compared with
   probed free RAM/VRAM (`fitsRam`/`fitsVram`/`fits`), with a note that this is
   not the Go memfit planner. Synced model profiles are applied to load/reload
-  defaults below, but `/api/models/effective` still returns an empty `profile`
-  object; there are no profile override/apply APIs or SWA/indexer-aware KV plan.
+  defaults and lazy generation auto-load, and `/api/models/effective` exposes
+  the cached `profile`; there are no profile override/apply APIs or
+  SWA/indexer-aware KV plan.
 - **Multi-GPU split controls.** `/api/models/load-with-params` and reload accept
   `splitMode` (-1 default, 0 none, 1 layer, 2 row, 3 tensor) and `tensorSplit`
   (non-negative finite numbers) and pass them to llama.cpp model params.
@@ -1285,8 +1286,9 @@ Model routes (in addition to the table above):
   defaults. Fetch failure is ignored (no cached profiles). Fetching is
   in-process once per successful sync, not periodic; `slotPlan`,
   `operatorLoad`, reasoning and per-model sampling profiles are not consumed.
-  A fake-balancer route test verifies batch/context defaults reach the loaded
-  model.
+  Profiles also apply to lazy generation auto-load; `/api/models/effective`
+  shows the cached profile. Fake-balancer route tests verify load/reload and
+  lazy-auto-load defaults.
 - Model load/reload handlers run on a background thread and complete through
   `AsyncResponse`; `/api/cancel` with `cancel_load:true` flips the active
   llama.cpp load cancellation flag checked by its progress callback.

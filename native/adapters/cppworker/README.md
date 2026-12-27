@@ -1535,7 +1535,8 @@ help, registration).
 
 `tests/parity_smoke.py` compares the native worker with a running Docker/Go
 worker on portable response structure (not model text): `/health`, `/api/tags`,
-`/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat` (including NDJSON streaming), `/v1/chat/completions`,
+`/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat` (including NDJSON streaming), `/v1/chat/completions`
+(including SSE finish/usage chunk ordering and `include_usage=false`),
 `/v1/completions` and `/api/tokenize`. Both workers must already have their
 selected models loaded.
 
@@ -1554,8 +1555,9 @@ passed. The r1193 Go image answers `POST /api/show` (not GET) and omits
 `done_reason`/`eval_count` on `/api/generate`, so the script uses POST show and
 treats those two generate fields as optional. The streaming `/api/chat` checks
 confirmed the initial empty frame and final content equals the concatenation of
-deltas on both sides. This is a contract smoke, not a claim of full Go parity
-and not part of CTest.
+deltas on both sides. OpenAI SSE checks confirmed finish→usage chunk ordering
+and absence of a usage chunk with `include_usage=false` on both sides. This is a
+contract smoke, not a claim of full Go parity and not part of CTest.
 
 ## Limitations and next increments
 

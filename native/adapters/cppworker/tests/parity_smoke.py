@@ -72,6 +72,37 @@ def stream_ndjson(base: str, path: str, token: str, body):
     return status, frames
 
 
+def stream_sse(base: str, path: str, token: str, body):
+    req = urllib.request.Request(
+        base.rstrip("/") + path,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"X-API-Token": token, "Content-Type": "application/json"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=180.0) as response:
+            raw = response.read().decode("utf-8", "replace")
+            status = response.status
+    except urllib.error.HTTPError as error:
+        raw = error.read().decode("utf-8", "replace")
+        status = error.code
+    frames = []
+    done = False
+    for event in raw.split("\n\n"):
+        data_lines = [line[6:] for line in event.splitlines()
+                      if line.startswith("data: ")]
+        if not data_lines:
+            continue
+        payload = "\n".join(data_lines)
+        if payload.strip() == "[DONE]":
+            done = True
+            continue
+        try:
+            frames.append(json.loads(payload))
+        except ValueError:
+            pass
+    return status, frames, done
+
+
 def require_ok(base: str, label: str, method: str, path: str, token: str,
                body=None, expected: int = 200, timeout: float = 120.0):
     status, payload = request(base, method, path, token, body, timeout)
@@ -210,6 +241,39 @@ def main() -> int:
                   f"{side} streaming /api/chat: final done frame")
             check(last.get("message", {}).get("content") == deltas,
                   f"{side} streaming /api/chat: final content equals deltas")
+
+        status, sse_frames, sse_done = stream_sse(
+            base, "/v1/chat/completions", args.api_token,
+            {"model": model,
+             "messages": [{"role": "user", "content": prompt}],
+             "stream": True, "max_tokens": args.max_tokens,
+             "stream_options": {"include_usage": True}})
+        check(status == 200 and sse_done and len(sse_frames) >= 3,
+              f"{side} OpenAI SSE: HTTP, frames and [DONE]")
+        usage_frames = [f for f in sse_frames if "usage" in f]
+        finish_frames = [f for f in sse_frames
+                         if isinstance(f.get("choices"), list) and f["choices"]
+                         and f["choices"][0].get("finish_reason") is not None]
+        check(len(usage_frames) == 1 and
+              usage_frames[0].get("choices") == [] and
+              isinstance(usage_frames[0].get("usage", {}).get("completion_tokens"), int),
+              f"{side} OpenAI SSE: separate usage chunk")
+        check(len(finish_frames) == 1 and
+              isinstance(finish_frames[0].get("choices", [{}])[0].get("delta", {}), dict),
+              f"{side} OpenAI SSE: finish chunk")
+        check(not usage_frames or sse_frames.index(usage_frames[0]) >
+              sse_frames.index(finish_frames[0]),
+              f"{side} OpenAI SSE: usage follows finish")
+
+        status, off_frames, off_done = stream_sse(
+            base, "/v1/chat/completions", args.api_token,
+            {"model": model,
+             "messages": [{"role": "user", "content": prompt}],
+             "stream": True, "max_tokens": args.max_tokens,
+             "stream_options": {"include_usage": False}})
+        check(status == 200 and off_done and
+              not any("usage" in f for f in off_frames),
+              f"{side} OpenAI SSE include_usage=false")
 
         tokenized = require_ok(base, f"{side} /api/tokenize", "POST",
                                "/api/tokenize", args.api_token,

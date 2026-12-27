@@ -41,6 +41,8 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Parity smoke now also validates NDJSON `/api/chat` and OpenAI SSE finish/usage
+  ordering plus `include_usage=false`; rerun against Go r1193 passed.
 - OpenAI SSE shape parity: final finish chunk uses `delta.content=null` /
   `delta.role=assistant`, and usage is emitted as a separate trailing chunk
   with `choices: []` when `include_usage` is enabled.

@@ -514,6 +514,41 @@ bool parse_positive_u32(const json& value, const char* field,
     return true;
 }
 
+bool read_stop_sequences(const json& value, std::vector<std::string>& out,
+                         std::string& error) {
+    if (value.is_null()) return true;
+    if (value.is_string()) {
+        const std::string text = value.get<std::string>();
+        if (!text.empty()) out.push_back(text);
+        return true;
+    }
+    if (!value.is_array()) {
+        error = "'stop' must be a string or an array of strings";
+        return false;
+    }
+    for (std::size_t i = 0; i < value.size(); ++i) {
+        if (!value.at(i).is_string()) {
+            error = "'stop[" + std::to_string(i) + "]' must be a string";
+            return false;
+        }
+        const std::string text = value.at(i).get<std::string>();
+        if (!text.empty()) out.push_back(text);
+    }
+    return true;
+}
+
+bool read_ollama_stop(const json& body, std::vector<std::string>& out,
+                      std::string& error) {
+    if (!body.contains("options")) return true;
+    if (!body.at("options").is_object()) {
+        error = "'options' must be an object";
+        return false;
+    }
+    const auto& options = body.at("options");
+    if (!options.contains("stop") || options.at("stop").is_null()) return true;
+    return read_stop_sequences(options.at("stop"), out, error);
+}
+
 bool read_generate_max_tokens(const json& body,
                               std::optional<std::uint32_t>& out,
                               std::string& error) {
@@ -2627,6 +2662,10 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     if (!read_generate_max_tokens(body, max_tokens, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::vector<std::string> stop_strings;
+    if (!read_ollama_stop(body, stop_strings, error)) {
+        return error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -2645,6 +2684,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
+    engine_request.stop_strings = std::move(stop_strings);
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -2769,6 +2809,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     if (body.contains("think")) {
         think_enabled_from_value(body.at("think"), include_reasoning);
     }
+    std::vector<std::string> stop_strings;
+    if (!read_ollama_stop(body, stop_strings, error)) {
+        return error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -2788,6 +2832,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
+    engine_request.stop_strings = std::move(stop_strings);
     engine_request.response_kind = EngineResponseKind::chat;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -2916,6 +2961,11 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     if (!read_openai_stream_usage(body, include_usage, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    std::vector<std::string> stop_strings;
+    if (body.contains("stop") &&
+        !read_stop_sequences(body.at("stop"), stop_strings, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -2937,6 +2987,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
     engine_request.include_usage = include_usage;
+    engine_request.stop_strings = std::move(stop_strings);
     engine_request.response_kind = EngineResponseKind::openai_chat;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -3014,11 +3065,10 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         return true;
     };
     if (unsupported("echo") || unsupported("logprobs") ||
-        unsupported("best_of") || unsupported("suffix") ||
-        unsupported("stop")) {
+        unsupported("best_of") || unsupported("suffix")) {
         return openai_error_response(
             http::status::not_implemented,
-            "echo/logprobs/best_of/suffix/stop are not implemented by the "
+            "echo/logprobs/best_of/suffix are not implemented by the "
             "native OpenAI completions surface yet",
             "not_implemented");
     }
@@ -3070,6 +3120,11 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     if (!read_openai_stream_usage(body, include_usage, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    std::vector<std::string> stop_strings;
+    if (body.contains("stop") &&
+        !read_stop_sequences(body.at("stop"), stop_strings, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -3090,6 +3145,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
     engine_request.include_usage = include_usage;
+    engine_request.stop_strings = std::move(stop_strings);
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);

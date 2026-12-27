@@ -351,7 +351,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   MinGW default CTest 3/3, MSVC route test и standalone non-stream/SSE smoke
   прошли. Tools/reasoning ещё нет.
 - [x] Базовый OpenAI `POST /v1/completions`: `text_completion` с usage и SSE
-  chunks + `[DONE]`; echo/logprobs/best_of/suffix/stop/n!=1 явно `501`.
+  chunks + `[DONE]`; `stop` поддерживается; echo/logprobs/best_of/suffix/n!=1
+  явно `501`.
   MinGW default CTest 3/3, MSVC route test и standalone non-stream/SSE smoke
   прошли.
 - [x] `POST /api/models/load-with-params` (auth): explicit subset
@@ -427,6 +428,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   изменений: target `ol_cppworker`; Qwen3.8 CUDA think=false/true сохраняет
   prompt-side thinking; Qwen3-4B Vulkan отдаёт чистый `Hi!` при max_tokens=4
   (частичный `<|im` не утекает). Полные GPU test-suites не выполнялись.
+- [x] Client stop strings: `/api/generate`/`/api/chat` `options.stop` (string
+  или массив), OpenAI `stop` на chat/completions; mapped в engine stop-механизм
+  с holdback; route tests покрывают generate/chat/OpenAI stop и non-matching
+  stop; CTest 4/4 и MSVC route/async прошли.
 - [x] Template/protocol stop strings: common `additional_stops` + message
   delimiters + `<|im_end|>`/`<|endoftext|>`/`<|end|>`/`<|eot_id|>`/`</s>`
   передаются в generation; multi-token stop удерживает хвост и не утекает в

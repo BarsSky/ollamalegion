@@ -407,6 +407,26 @@ void test_available_engine(const std::string& model_path,
           "generate must include an RFC3339-style created_at");
     check_no_token_leak(response, "POST /api/generate");
 
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"max_tokens", 4},
+                              {"options", json{{"stop", json::array({"a"})}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate options.stop");
+    const json stopped = parse_json(response, "POST /api/generate options.stop");
+    check(stopped.at("response") == "" &&
+              stopped.at("done_reason") == "stop",
+          "/api/generate options.stop must stop before emitting the stop token");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"max_tokens", 4},
+                              {"options", json{{"stop", "b"}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate non-matching stop");
+    check(parse_json(response, "POST /api/generate non-matching stop")
+                  .at("response") == "aaaa",
+          "a non-matching stop string must not truncate generation");
+
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},
                               {"messages",
@@ -424,6 +444,17 @@ void test_available_engine(const std::string& model_path,
               chat.at("eval_count") == 4,
           "/api/chat must report completion and usage");
     check_no_token_leak(response, "POST /api/chat");
+    response = post_json(router, "/api/chat",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"max_tokens", 4},
+                              {"options", json{{"stop", "a"}}}});
+    expect_status(response, http::status::ok, "POST /api/chat options.stop");
+    check(parse_json(response, "POST /api/chat options.stop")
+                  .at("message").at("content") == "" ,
+          "/api/chat options.stop must stop before emitting the stop token");
 
     response = post_json(router, "/v1/chat/completions",
                          json{{"model", "tiny"},
@@ -439,6 +470,20 @@ void test_available_engine(const std::string& model_path,
                   "aaaa" &&
               oai_chat.at("usage").at("total_tokens") == 37,
           "/v1/chat/completions must return OpenAI chat content and usage");
+    response = post_json(router, "/v1/chat/completions",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"max_tokens", 4},
+                              {"stop", json::array({"a"})}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/chat/completions stop");
+    check(parse_json(response, "POST /v1/chat/completions stop")
+                  .at("choices").at(0).at("message").at("content") == "" &&
+              parse_json(response, "POST /v1/chat/completions stop")
+                  .at("choices").at(0).at("finish_reason") == "stop",
+          "OpenAI chat stop must stop before emitting the stop string");
     response = post_json(router, "/v1/chat/completions",
                          json{{"model", "tiny"},
                               {"messages",
@@ -484,6 +529,18 @@ void test_available_engine(const std::string& model_path,
               oai_completion.at("choices").at(0).at("text") == "aaaa" &&
               oai_completion.at("usage").at("total_tokens") == 6,
           "/v1/completions must return completion text and usage");
+    response = post_json(router, "/v1/completions",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"max_tokens", 4},
+                              {"stop", json::array({"a"})}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/completions stop");
+    check(parse_json(response, "POST /v1/completions stop")
+                  .at("choices").at(0).at("text") == "" &&
+              parse_json(response, "POST /v1/completions stop")
+                  .at("choices").at(0).at("finish_reason") == "stop",
+          "/v1/completions stop must stop before emitting the stop string");
     response = post_json(router, "/v1/completions",
                          json{{"model", "tiny"},
                               {"prompt", "a"},

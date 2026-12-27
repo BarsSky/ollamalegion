@@ -41,6 +41,9 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Client stop strings: Ollama `options.stop` on `/api/generate` and `/api/chat`
+  plus OpenAI `stop` on chat/completions are mapped into the engine stop-string
+  mechanism with streaming holdback.
 - Partial stop-marker finalization: trailing prefixes of stop strings are
   dropped at max-token/context boundaries; engine tests cover the holdback,
   and both CUDA/Vulkan targets were rebuilt with common templates (Qwen3.8

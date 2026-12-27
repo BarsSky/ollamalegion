@@ -137,6 +137,8 @@ struct EngineGenerateRequest {
     // OpenAI stream_options.include_usage; Go defaults to true when the option
     // is absent or null.
     bool include_usage = true;
+    // Client-supplied stop strings (Ollama options.stop / OpenAI stop).
+    std::vector<std::string> stop_strings;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

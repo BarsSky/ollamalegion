@@ -664,6 +664,14 @@ EngineGenerateResult EngineService::generate(
         }
     }
 
+    for (const auto& stop : request.stop_strings) {
+        if (!stop.empty() &&
+            std::find(stop_strings.begin(), stop_strings.end(), stop) ==
+                stop_strings.end()) {
+            stop_strings.push_back(stop);
+        }
+    }
+
     const bool prompt_opens = prompt_opens_reasoning(prompt);
     result.prompt_opens_reasoning = prompt_opens;
     if (request.prompt_opens_reasoning) {

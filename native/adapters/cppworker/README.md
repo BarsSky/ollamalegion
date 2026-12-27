@@ -108,11 +108,11 @@ Explicitly out of scope in this increment:
   other semantic fields with `501`;
 - full Go cppworker parity, native chat tool calls, prompt-template
   `enable_thinking` for templates without embedded Jinja support and
-  structured output, OpenAI `echo`/logprobs/stop,
+  structured output, OpenAI `echo`/logprobs,
   grammars, embeddings routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, streaming chat
-  surfaces, context continuation, custom stop strings and sampling controls
+  surfaces, context continuation and sampling controls
   (generation is deterministic greedy only);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations;
@@ -150,8 +150,8 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string as output-level reasoning control; `400` invalid messages; `501` unsupported tools/structured-output/template override; `409` model conflict; `503` engine unavailable |
-| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stream_options.include_usage` and output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`; `501` tools/response-format; `400`/`409`/`503` errors |
-| `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; `501` echo/logprobs/best_of/suffix/stop; `400`/`409`/`503` errors |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage` and output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`; `501` tools/response-format; `400`/`409`/`503` errors |
+| `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`; `501` echo/logprobs/best_of/suffix; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
 These twenty-one method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
@@ -907,8 +907,9 @@ API summary (see `src/llama_engine.hpp`):
   `<|im_end|>`), the requested token bound, or context capacity. Stop strings
   are matched across token pieces with trailing-prefix holdback, so a multi-token
   marker is not streamed to the client; a trailing partial marker is dropped at
-  the max-token/context boundary. This is internal template/protocol stop handling,
-  not the client `stop` request option (still unsupported).
+  the max-token/context boundary. Client stop strings (`/api/generate` and
+  `/api/chat` `options.stop`, OpenAI `stop` on chat/completions) feed the same
+  mechanism.
   `LlamaGenerationResult` exposes `text`, `prompt_tokens`, `generated_tokens`,
   `prompt_token_count`, `generated_token_count`, `stop_reason` and `error`.
   Repeated calls clear state and are deterministic for the same
@@ -1109,8 +1110,7 @@ Model routes (in addition to the table above):
   `context: []`, `tokens`, `durationMs` and `tokensPerSec`; OpenAI SSE final
   chunks include `usage` by default and honor
   `stream_options.include_usage=false`. Generation is deterministic greedy only;
-  temperature/top-k/top-p, stop
-  strings, context input/output continuation, chat tool calls/reasoning-request
+  temperature/top-k/top-p, context input/output continuation, chat tool calls/reasoning-request
   policy, grammar
   and keepalive are not implemented; `/api/chat` itself supports text-only
   messages. Stage 1b itself had no streaming;
@@ -1558,7 +1558,7 @@ Known differences from the Go worker in this increment:
 - generation is deterministic greedy only. `/api/generate` accepts `model`,
   `prompt`, `stream=false` (normal async JSON) or `stream=true` (NDJSON
   streaming), and `max_tokens`/`maxTokens`/`options.num_predict`; other Ollama
-  sampling options, custom stop strings and context input/output continuation
+  sampling options and context input/output continuation
   are not implemented. `/api/chat` is text-only, splits reasoning output into
   `thinking`/`reasoning` (or `reasoning_content` on OpenAI), and parses
   output-level `think`/reasoning controls; tools, prompt-template
@@ -1566,7 +1566,7 @@ Known differences from the Go worker in this increment:
   owner-specific reasoning policy are not implemented; generation is greedy and uses the
   embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
-  there is no OpenAI echo/logprobs/stop, no client-disconnect cancellation, no
+  there is no OpenAI echo/logprobs, no client-disconnect cancellation, no
   request timeout and no fabricated cancel. `/api/cancel` cooperatively stops
   active and queued generations by all/model/user/id with `done_reason="cancelled"`
   for non-stream and final NDJSON frames; `cancel_load`, generated-id cancel and

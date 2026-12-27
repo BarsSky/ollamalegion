@@ -9,8 +9,10 @@ presence/catalog, R1209 split llama observation/client lists); P3 drain-путь
 (`LB_BACKEND_DISABLED_SCOPE=selection`, default global); R1210 geometry/KV
 eligibility (size/layers/KVPlan/coldLoad/window/presence); R1211 cluster
 physical/eligible capacity totals; R1212 shared-GPU dedup; R1213 немедленный
-layout-reconcile после toggle (capacity plans видят новый donor set); необходим
-live-прогон на реальном доноре (отдельное решение) и финальный аудит.
+layout-reconcile после toggle (capacity plans видят новый donor set); R1214
+документация feature-switch и live-проверка imageworker (disabled/shadow/client
+list/restore); необходим live-прогон на реальном доноре (отдельное решение) и
+финальный аудит.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

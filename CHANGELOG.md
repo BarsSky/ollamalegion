@@ -6,6 +6,14 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1214: backend exclusion docs + live verification record, 2026-12-27]
+
+- Documented `LB_BACKEND_DISABLED_SCOPE` in `feature-switches` (EN/RU),
+  global R250 semantics in `rpc-layout-rules` (EN/RU) and `use-off`.
+- Live check without touching the donor: disabling `imageworker` showed
+  `disabled=true` + shadow `disabled_by_operator`, `/api/v1/image/backends`
+  returned 0 rows, re-enable restored it. Feature-switch steward passes.
+
 ## [Unreleased — R1213: backend exclusion P3 immediate layout reconcile, 2026-12-27]
 
 - POST `/api/v1/backends/{id}/enabled` now triggers `EnsureRPCLayoutForAll`

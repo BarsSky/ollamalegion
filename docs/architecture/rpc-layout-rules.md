@@ -157,8 +157,10 @@ its role. Both are crude: a stopped node disappears from the panel (and it has t
 while it is out), while dropping the role breaks the layout the node belongs to.
 
 What it is now. `POST /api/v1/backends/{id}/enabled` with `{"enabled":false,"reason":"..."}`
-sets a flag in the backend record (`Disabled` + `DisabledReason` + `DisabledAt`). The flag is
-read by the **selector only**:
+sets a flag in the backend record (`Disabled` + `DisabledReason` + `DisabledAt`). Since
+R1208 the default scope is **global** (placement/group/donor/layout/inventory/background
+also exclude the node); `LB_BACKEND_DISABLED_SCOPE=selection` restores the old selector-only
+rollback. The selector always reads the flag:
 
 * a disabled backend is not a candidate (`expandCandidates`, `selectBackend`,
   `selectByResources`, `selectBackendExcluding` and the "manual" searches for a node under a

@@ -157,8 +157,10 @@ vram_layout_free_mb, vram_layout_total_mb
 именно пока он выведен), а снятая роль ломает раскладку, к которой узел относится.
 
 Как теперь. `POST /api/v1/backends/{id}/enabled` с `{"enabled":false,"reason":"..."}`
-ставит флаг в записи бэкенда (`Disabled` + `DisabledReason` + `DisabledAt`). Флаг читает
-**только селектор**:
+ставит флаг в записи бэкенда (`Disabled` + `DisabledReason` + `DisabledAt`). С R1208
+default-scope — **global** (placement/group/donor/layout/inventory/background тоже
+исключают узел); `LB_BACKEND_DISABLED_SCOPE=selection` возвращает прежний
+selector-only откат. Селектор читает флаг всегда:
 
 * выключенный бэкенд не кандидат (`expandCandidates`, `selectBackend`,
   `selectByResources`, `selectBackendExcluding` и «ручные» поиски узла под модель или под

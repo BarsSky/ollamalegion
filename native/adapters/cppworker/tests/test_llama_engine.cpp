@@ -443,6 +443,19 @@ void test_stop_strings(const std::string& model_path) {
 
 }  // namespace
 
+void test_load_timeout(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.load_timeout_ms = 1;
+    config.check_tensors = true;
+    LlamaEngine engine(config);
+    std::string error;
+    const bool loaded = engine.load(error);
+    check(!loaded, "load timeout must fail");
+    check(error.find("timed out") != std::string::npos,
+          "load timeout error should mention timed out, got: " + error);
+    check(!engine.is_loaded(), "timed-out load must leave the engine unloaded");
+}
+
 int main(int argc, char** argv) {
     if (argc != 4) {
         std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
@@ -465,6 +478,7 @@ int main(int argc, char** argv) {
     test_embeddings(model_path);
     test_sampling_options(model_path);
     test_special_token_filter_in_generation(special_model_path);
+    test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";
     return 0;
 }

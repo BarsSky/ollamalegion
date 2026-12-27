@@ -639,6 +639,7 @@ EngineOperationResult EngineService::load(
     engine_config.n_gpu_layers =
         options.n_gpu_layers.value_or(impl_->config.n_gpu_layers);
     engine_config.check_tensors = impl_->config.check_tensors;
+    engine_config.load_timeout_ms = impl_->config.load_timeout_ms;
     engine_config.n_ctx = options.n_ctx.value_or(impl_->config.n_ctx);
     engine_config.n_batch =
         options.n_batch.value_or(impl_->config.n_batch);

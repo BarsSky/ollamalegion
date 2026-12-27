@@ -58,6 +58,10 @@ struct CppWorkerEngineConfig {
     // while the active generation is still running.
     std::uint32_t generation_queue_timeout_ms = 0;
 
+    // Cooperative model-load timeout (0 = off). Checked from llama.cpp's
+    // progress callback; the load fails with a timeout error when exceeded.
+    std::uint32_t load_timeout_ms = 0;
+
     // Maximum number of generation requests that may wait behind the single
     // active generation. The active request is not counted. Zero (the default)
     // means no waiting queue: one request can run and additional requests get

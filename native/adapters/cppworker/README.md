@@ -105,7 +105,7 @@ Explicitly out of scope in this increment:
   (the single worker serializes accepted requests), automatic model replacement,
   load progress/cancel/force, cancel_load or non-stream client-disconnect
   cancellation (stream disconnect is detected via `StreamWriter::closed()`),
-  load timeout, model registry beyond the
+  model registry beyond the
   explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support the
   explicit subset below (including flashAttn/useMmap/kvCacheType and
@@ -117,7 +117,7 @@ Explicitly out of scope in this increment:
   support, OpenAI
   `echo`/logprobs,
   grammars and `POST /api/ollama/generate`;
-- per-request non-stream client-disconnect cancellation, load timeout,
+- per-request non-stream client-disconnect cancellation, cancel_load,
   context continuation and sampling controls beyond
   `temperature`/`top_k`/`top_p`/`seed` (generation defaults to deterministic
   greedy);
@@ -531,6 +531,7 @@ struct CppWorkerEngineConfig {
     std::uint32_t default_max_tokens = 32;
     std::uint32_t generation_timeout_ms = 0;
     std::uint32_t generation_queue_timeout_ms = 0;
+    std::uint32_t load_timeout_ms = 0;
     std::uint32_t generation_queue_limit = 0;
 };
 
@@ -563,6 +564,11 @@ The engine/model structs live in
   engine execution exceeds the limit and reports `done_reason="timeout"`.
   The timer starts when engine execution begins; queue wait is excluded. It is
   not a load timeout.
+- `load_timeout_ms` (0 = off, CLI `--load-timeout-ms`, env
+  `CPPWORKER_LOAD_TIMEOUT_MS`) is checked from llama.cpp's model-load progress
+  callback and after model load; timeout returns a load error and leaves no
+  loaded model. Context creation itself has no cancellation callback, so the
+  bound is cooperative.
 - `generation_queue_timeout_ms` (0 = off, CLI
   `--generation-queue-timeout-ms`, env `CPPWORKER_GENERATION_QUEUE_TIMEOUT_MS`)
   expires queued generation requests with HTTP `504` (streams receive an error
@@ -1447,8 +1453,8 @@ Scheduling and validation:
   queued jobs by all/model/user/id (id/user come from `X-Request-Id`/`X-User-Id`);
   queued cancellation keeps queue ordering and finishes the job with
   `done_reason="cancelled"`. There is no non-stream client-disconnect
-  cancellation (streaming detects a closed writer), load timeout,
-  cancel_load cancellation, sampling beyond temperature/top_k/top_p/seed,
+  cancellation (streaming detects a closed writer), cancel_load cancellation,
+  sampling beyond temperature/top_k/top_p/seed,
   priority/class scheduling, parallel slots, model registry, RPC/MTP or
   advanced OpenAI chat; generation engine timeout is configurable.
   Queue-full uses `429`, generation

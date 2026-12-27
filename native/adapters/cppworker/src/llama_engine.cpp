@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <limits>
@@ -39,6 +40,23 @@ static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::mmap_mlock) ==
 static_assert(static_cast<std::int32_t>(LlamaModelLoadMode::direct_io) ==
                   static_cast<std::int32_t>(LLAMA_LOAD_MODE_DIRECT_IO),
               "LlamaModelLoadMode::direct_io must match llama_load_mode");
+
+struct LoadProgressState {
+    std::chrono::steady_clock::time_point started;
+    std::uint32_t timeout_ms = 0;
+    bool timed_out = false;
+};
+
+bool load_progress_callback(float, void* user_data) {
+    auto* state = static_cast<LoadProgressState*>(user_data);
+    if (state == nullptr || state->timeout_ms == 0) return true;
+    if (std::chrono::steady_clock::now() - state->started >=
+        std::chrono::milliseconds(state->timeout_ms)) {
+        state->timed_out = true;
+        return false;
+    }
+    return true;
+}
 
 using BatchPtr = std::unique_ptr<llama_batch_ext, void (*)(llama_batch_ext*)>;
 
@@ -357,6 +375,12 @@ bool LlamaEngine::load(std::string& error) {
                                                    : LLAMA_LOAD_MODE_NONE;
     }
     model_params.check_tensors = config_.check_tensors;
+    LoadProgressState load_progress{std::chrono::steady_clock::now(),
+                                    config_.load_timeout_ms, false};
+    if (config_.load_timeout_ms > 0) {
+        model_params.progress_callback = &load_progress_callback;
+        model_params.progress_callback_user_data = &load_progress;
+    }
 
     std::vector<std::string> moe_override_patterns;
     std::vector<llama_model_tensor_buft_override> moe_overrides;
@@ -410,7 +434,18 @@ bool LlamaEngine::load(std::string& error) {
     llama_model* model =
         llama_model_load_from_file(config_.model_path.c_str(), model_params);
     if (model == nullptr) {
-        error = "failed to load model from '" + config_.model_path + "'";
+        error = load_progress.timed_out
+                    ? "model load timed out after " +
+                          std::to_string(config_.load_timeout_ms) + " ms"
+                    : "failed to load model from '" + config_.model_path + "'";
+        return false;
+    }
+    if (config_.load_timeout_ms > 0 &&
+        std::chrono::steady_clock::now() - load_progress.started >=
+            std::chrono::milliseconds(config_.load_timeout_ms)) {
+        llama_model_free(model);
+        error = "model load timed out after " +
+                std::to_string(config_.load_timeout_ms) + " ms";
         return false;
     }
 

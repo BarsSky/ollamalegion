@@ -34,6 +34,8 @@
 - Operator-load advisor automatic free-memory probing (system RAM + ggml GPU
   memory) with explicit budget override; CUDA-build Qwen4 metadata smoke
   returned nCpuMoe=40 and estimate/RPC warnings.
+- Native cooperative model-load timeout (`load_timeout_ms`) with progress
+  callback/post-load check; engine timeout test included.
 - Native proactive generation-queue timeout (`generation_queue_timeout_ms`),
   returning `504`/stream error frame even when the active generation blocks the
   queue; async gated test included.

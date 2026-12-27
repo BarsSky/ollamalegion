@@ -108,6 +108,7 @@ void print_usage(std::ostream& out) {
            "  --default-max-tokens <n>  default max tokens when request omits it (default 32)\n"
            "  --generation-timeout-ms <n>  cooperative engine timeout (env CPPWORKER_GENERATION_TIMEOUT_MS; 0=off)\n"
            "  --generation-queue-timeout-ms <n>  queue wait timeout (env CPPWORKER_GENERATION_QUEUE_TIMEOUT_MS; 0=off)\n"
+           "  --load-timeout-ms <n>     cooperative model-load timeout (env CPPWORKER_LOAD_TIMEOUT_MS; 0=off)\n"
            "  --queue-limit <n>         waiting generation queue (default 0 = one active, no waiters)\n"
            "\n"
            "Other:\n"
@@ -132,6 +133,7 @@ struct Options {
     std::uint32_t default_max_tokens = kDefaultMaxTokens;
     std::uint32_t generation_timeout_ms = 0;
     std::uint32_t generation_queue_timeout_ms = 0;
+    std::uint32_t load_timeout_ms = 0;
     std::uint32_t queue_limit = 0;
     bool help = false;
     bool version = false;
@@ -171,6 +173,9 @@ void apply_env_defaults(Options& options) {
     }
     if (const std::string v = env_string("CPPWORKER_GENERATION_QUEUE_TIMEOUT_MS"); !v.empty()) {
         if (!parse_u32(v, options.generation_queue_timeout_ms)) throw std::invalid_argument("invalid CPPWORKER_GENERATION_QUEUE_TIMEOUT_MS: " + v);
+    }
+    if (const std::string v = env_string("CPPWORKER_LOAD_TIMEOUT_MS"); !v.empty()) {
+        if (!parse_u32(v, options.load_timeout_ms)) throw std::invalid_argument("invalid CPPWORKER_LOAD_TIMEOUT_MS: " + v);
     }
     if (const std::string v = env_string("CPPWORKER_MODELS_DIR"); !v.empty()) {
         add_models_from_directory(options, v);
@@ -257,6 +262,8 @@ Options parse_options(int argc, char** argv) {
             if (!parse_u32(value("--generation-timeout-ms"), options.generation_timeout_ms)) throw std::invalid_argument("invalid --generation-timeout-ms");
         } else if (arg == "--generation-queue-timeout-ms") {
             if (!parse_u32(value("--generation-queue-timeout-ms"), options.generation_queue_timeout_ms)) throw std::invalid_argument("invalid --generation-queue-timeout-ms");
+        } else if (arg == "--load-timeout-ms") {
+            if (!parse_u32(value("--load-timeout-ms"), options.load_timeout_ms)) throw std::invalid_argument("invalid --load-timeout-ms");
         } else if (arg == "--queue-limit") {
             if (!parse_u32(value("--queue-limit"), options.queue_limit)) throw std::invalid_argument("invalid --queue-limit");
         } else {
@@ -309,6 +316,7 @@ int main(int argc, char** argv) {
     config.engine.generation_timeout_ms = options.generation_timeout_ms;
     config.engine.generation_queue_timeout_ms =
         options.generation_queue_timeout_ms;
+    config.engine.load_timeout_ms = options.load_timeout_ms;
     config.engine.generation_queue_limit = options.queue_limit;
 
     try {

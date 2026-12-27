@@ -4048,6 +4048,9 @@ Response CppWorkerAdapter::handle_load_progress(
             {"state", item.state},
             {"loadingProgressPct", item.progress_pct},
         };
+        if (item.loading_size_bytes != 0) {
+            out["loadingSizeBytes"] = item.loading_size_bytes;
+        }
         if (item.started_at_unix != 0) {
             out["loadingStartedAt"] = utc_timestamp_value(
                 static_cast<std::time_t>(item.started_at_unix));
@@ -4055,6 +4058,15 @@ Response CppWorkerAdapter::handle_load_progress(
         if (item.finished_at_unix != 0) {
             out["finishedAt"] = utc_timestamp_value(
                 static_cast<std::time_t>(item.finished_at_unix));
+        }
+        if (item.started_at_unix != 0) {
+            const std::uint64_t end =
+                item.finished_at_unix != 0
+                    ? item.finished_at_unix
+                    : static_cast<std::uint64_t>(std::time(nullptr));
+            const std::uint64_t elapsed =
+                end > item.started_at_unix ? end - item.started_at_unix : 0;
+            out["elapsedMs"] = elapsed * 1000;
         }
         if (!item.error.empty()) out["error"] = item.error;
         return out;
@@ -4117,6 +4129,8 @@ StreamResponse CppWorkerAdapter::handle_load_progress_stream(
                                 {"name", progress.name},
                                 {"state", progress.state},
                                 {"loadingProgressPct", progress.progress_pct},
+                                {"loadingSizeBytes",
+                                 progress.loading_size_bytes},
                             });
                         }
                         const std::size_t count = items.size();
@@ -4129,6 +4143,8 @@ StreamResponse CppWorkerAdapter::handle_load_progress_stream(
                             {"name", progress.name},
                             {"state", progress.state},
                             {"loadingProgressPct", progress.progress_pct},
+                            {"loadingSizeBytes",
+                             progress.loading_size_bytes},
                         };
                         if (!progress.error.empty()) {
                             event["error"] = progress.error;

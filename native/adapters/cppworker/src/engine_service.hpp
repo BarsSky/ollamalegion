@@ -62,6 +62,7 @@ struct EngineLoadProgress {
     std::string name;
     std::string state;
     int progress_pct = 0;
+    std::uint64_t loading_size_bytes = 0;
     std::string error;
     std::uint64_t started_at_unix = 0;
     std::uint64_t finished_at_unix = 0;

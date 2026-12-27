@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Load progress now includes split-aware `loadingSizeBytes` and `elapsedMs`;
+  SSE events include size; route test updated.
 - Native DRY sampler controls (`dry_multiplier`, `dry_base`,
   `dry_allowed_length`, `dry_penalty_last_n`, `dry_sequence_breakers`);
   route test included.

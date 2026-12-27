@@ -720,6 +720,7 @@ EngineOperationResult EngineService::load(
         impl_->load_progress.name = name;
         impl_->load_progress.state = "loading";
         impl_->load_progress.progress_pct = 0;
+        impl_->load_progress.loading_size_bytes = model_size_bytes(model->path);
         impl_->load_progress.started_at_unix = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch())

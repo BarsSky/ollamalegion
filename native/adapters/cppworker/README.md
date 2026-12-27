@@ -164,7 +164,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded with `applied` by default; `?wait=false` returns `202` immediately with `progressUrl`/`location`/`estimatedLoadTimeMs` and runs the load in background; accepts `plan_id` from capacity/plan; accepts the legacy name/path body plus the load-with-params option subset (`gpuLayers`, context/batch/parallel/nThreads, flashAttn/useMmap/kvCacheType, splitMode/tensorSplit, MoE operatorLoad); `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
-| `GET` | `/api/models/load/progress` | public | `200` last/current load progress (`name`, `state`: loading/loaded/failed, `loadingProgressPct`, timestamps, optional `error`); no model query returns `models`/`count`; loaded model returns state loaded/100; `404` unknown/unloaded without progress |
+| `GET` | `/api/models/load/progress` | public | `200` last/current load progress (`name`, `state`: loading/loaded/failed, `loadingProgressPct`, `loadingSizeBytes`, `elapsedMs`, timestamps, optional `error`); no model query returns `models`/`count`; loaded model returns state loaded/100; `404` unknown/unloaded without progress |
 | `GET` | `/api/models/load/progress/stream` | public | SSE `text/event-stream` load progress; single `model` closes on loaded/failed, no model emits `models`/`count` and stays open until close; keepalive comments every 15s; `404`-equivalent terminal state is an SSE `not_found` event |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied` by default; `?wait=false` returns `202` + `progressUrl`; accepts `plan_id`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `numa`, `kvCacheType`, `splitMode`, `tensorSplit`, and MoE `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`); `501` other load fields; `400` invalid/MoE-on-dense/MTP-enable/MoE-cache-share-without-cache; `404`/`409`/`500`/`503` errors |
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
@@ -1312,9 +1312,9 @@ Model routes (in addition to the table above):
   up to 5 seconds for the admin gate, and then unloads; a gated async test
   covers cancellation plus unload.
 - Progress polling/streaming: `/api/models/load/progress?model=` returns the
-  latest load record (`loading`/`loaded`/`failed`, percentage, timestamps,
-  error); `/api/models/load/progress/stream` emits SSE events and closes for a
-  terminal single-model state.
+  latest load record (`loading`/`loaded`/`failed`, percentage, size, elapsed
+  seconds-resolution timing, timestamps, error); `/api/models/load/progress/stream`
+  emits SSE events (including size) and closes for a terminal single-model state.
 - `POST /api/models/load`: JSON body accepts the `name` or `model` alias, plus
   optional `path`. A provided name/model must exist in the catalog; if both
   `name` and `model` are present they must match. A path, if provided, must

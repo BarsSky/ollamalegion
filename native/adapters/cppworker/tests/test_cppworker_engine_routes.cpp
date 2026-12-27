@@ -644,8 +644,10 @@ void test_available_engine(const std::string& model_path,
     const json load_progress =
         parse_json(response, "GET /api/models/load/progress loaded");
     check(load_progress.at("state") == "loaded" &&
-              load_progress.at("loadingProgressPct") == 100,
-          "load progress must report loaded/100 for a loaded model");
+              load_progress.at("loadingProgressPct") == 100 &&
+              load_progress.at("loadingSizeBytes").get<std::uint64_t>() > 0 &&
+              load_progress.at("elapsedMs").get<std::uint64_t>() >= 0,
+          "load progress must report loaded/100 with size/elapsed");
 
     response = post_json(router, "/api/cancel",
                          json{{"model", "tiny"}, {"cancel_load", true}},

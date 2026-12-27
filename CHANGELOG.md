@@ -1,3 +1,16 @@
+## [Unreleased — R1188: Qwen4 slotPlan local live, 2026-12-27]
+
+- Qwen4 direct worker load (bypassing balancer proxy) with slotPlan
+  `small=1024`/`large=3072`, actual `contextSize=6144`, gate on, MTP:
+  loaded in ~465 s, local layout.
+- Two concurrent requests: 2522-token prompt in `large` and short prompt:
+  `requests=2, drafted=39, accepted=6, generated=21`; both `stop`
+  (`The sea stretched...` and `Jupiter`). 2522 tokens no longer hit the
+  2048 per-seq wall.
+- Artifact: `dist/qwen38-mtp/qwen4-mtp-slotplan-long.json`.
+- Balancer proxied load still times out; direct load is the workaround used
+  for this proof.
+
 ## [Unreleased — R1187: dense regression Qwen3-4B, 2026-12-27]
 
 - Qwen3-4B (nextn=0) на r1184: `operatorLoad.mtp=true` отклонён 400

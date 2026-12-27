@@ -1082,9 +1082,15 @@ R1187: dense regression Qwen3-4B на r1184: `operatorLoad.mtp=true` даёт
 inference (`Jupiter`) работают. Старый r1134 этот MTP-запрос принимал, т.е.
 production baseline после закрытия нужно поднимать на r1184.
 
+R1188: Qwen4 slotPlan подтверждён local: direct load с классами
+`small=1024`/`large=3072`, actual `contextSize=6144`, MTP gate on; длинный
+(2522 токена) + короткий запрос одновременно дали
+`requests=2, drafted=39, accepted=6, generated=21`, оба `stop`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
 prefill/begin; gate выключен; reasoning-fallback в параллельном MTP ещё не
-проверен; Qwen4 RPC + parallel и Qwen4 slotPlan ещё не проверялись.
+проверен; Qwen4 RPC + parallel ещё не проверялся; balancer-прокси загрузки
+Qwen4/SlotPlan всё ещё обрывается по таймауту.
 
 ### P3 handoff (R1176)
 

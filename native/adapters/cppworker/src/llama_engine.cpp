@@ -446,6 +446,12 @@ void fill_common_chat_inputs(
 
 }  // namespace
 
+bool LlamaEngine::has_chat_template() const {
+    if (!is_loaded()) return false;
+    const char* tmpl = llama_model_chat_template(model_, nullptr);
+    return tmpl != nullptr && tmpl[0] != '\0';
+}
+
 LlamaChatPromptResult LlamaEngine::format_chat(
     const std::vector<LlamaChatMessage>& messages,
     bool add_assistant, bool enable_thinking,

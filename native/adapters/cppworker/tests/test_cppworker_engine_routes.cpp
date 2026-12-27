@@ -527,8 +527,8 @@ void test_available_engine(const std::string& model_path,
                               {"tools",
                                json::array({json{{"type", "function"},
                                                 {"function", json{{"name", "x"}}}}})}});
-    expect_status(response, http::status::not_implemented,
-                  "POST /v1/chat/completions streaming tools must be explicit");
+    expect_status(response, http::status::bad_request,
+                  "POST /v1/chat/completions streaming tools require an embedded template");
     response = post_json(router, "/v1/chat/completions",
                          json{{"model", "tiny"},
                               {"messages",
@@ -601,8 +601,8 @@ void test_available_engine(const std::string& model_path,
                               {"tools",
                                json::array({json{{"type", "function"},
                                                 {"function", json{{"name", "x"}}}}})}});
-    expect_status(response, http::status::not_implemented,
-                  "POST /api/chat streaming tools must be explicit");
+    expect_status(response, http::status::bad_request,
+                  "POST /api/chat streaming tools require an embedded template");
     for (const json think_value : {json(true), json(false), json("low")}) {
         response = post_json(router, "/api/chat",
                              json{{"model", "tiny"},

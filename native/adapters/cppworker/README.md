@@ -12,8 +12,8 @@ route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
 (`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
 generation runs, and model load/unload reject as busy instead of blocking.
 There is no multi-slot scheduler, RPC or full Go parity; chat and OpenAI
-chat/completions surfaces exist, including non-stream tool calls for models
-with an embedded chat template. The default
+chat/completions surfaces exist, including non-stream and buffered streaming
+tool calls for models with an embedded chat template. The default
 `OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **4/4** and its engine
 routes return an explicit 503. This is the native C++ `cppworker` adapter; the
 Go worker (`cmd/cppworker`) remains the reference and fallback. The common
@@ -109,8 +109,8 @@ Explicitly out of scope in this increment:
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
   the explicit subset below (including flashAttn/useMmap/kvCacheType) and reject
   other semantic fields with `501`;
-- full Go cppworker parity, streaming tool calls, full R1124/R1126 structured
-  chat parsing/special-token filtering, prompt-template `enable_thinking` for
+- full Go cppworker parity, full R1124/R1126 structured chat parsing/
+  special-token filtering, prompt-template `enable_thinking` for
   templates without embedded Jinja support and structured output, OpenAI
   `echo`/logprobs,
   grammars, embeddings routes and
@@ -158,8 +158,8 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
-| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string and non-stream `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; `400` invalid messages or tools without a model template; `501` streaming tools/structured output/template override; `409` model conflict; `503` engine unavailable |
-| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort` and non-stream `tools`/`tool_choice`/`parallel_tool_calls`; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; `400` tools without a model template; `501` streaming tools/response_format/functions/function_call; `400`/`409`/`503` errors |
+| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string and `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages or tools without a model template; `501` structured output/template override; `409` model conflict; `503` engine unavailable |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, and `tools`/`tool_choice`/`parallel_tool_calls`; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a model template; `501` response_format/functions/function_call; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`; `501` echo/logprobs/best_of/suffix; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
@@ -1132,10 +1132,10 @@ Model routes (in addition to the table above):
   finish chunk followed by a separate usage chunk with empty `choices` when
   `stream_options.include_usage` is true (default), and honors
   `include_usage=false`. Generation is deterministic greedy only;
-  temperature/top-k/top-p, context input/output continuation, streaming tool
-  calls, reasoning-request policy beyond output-level controls, grammar and
-  keepalive are not implemented; `/api/chat` supports tool definitions,
-  tool-call history and non-stream tool calls. Stage 1b itself had no streaming;
+  temperature/top-k/top-p, context input/output continuation, reasoning-request
+  policy beyond output-level controls, grammar and keepalive are not
+  implemented; `/api/chat` supports tool definitions, tool-call history and
+  non-stream/buffered streaming tool calls. Stage 1b itself had no streaming;
   Stage 2a moved accepted requests onto the single generation worker, and
   Stage 2b adds NDJSON streaming for `stream=true`. The non-stream
   request/response shape above is unchanged.
@@ -1558,8 +1558,8 @@ worker on portable response structure (not model text): `/health`, `/api/tags`,
 `/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat` (including NDJSON streaming), `/v1/chat/completions`
 (including SSE finish/usage chunk ordering and `include_usage=false`),
 `/v1/completions` and `/api/tokenize`. With `--with-tools` it also compares
-non-stream Ollama and OpenAI `get_weather` tool calls. Both workers must
-already have their selected models loaded.
+non-stream and streaming Ollama/OpenAI `get_weather` tool calls. Both workers
+must already have their selected models loaded.
 
 ```powershell
 python native/adapters/cppworker/tests/parity_smoke.py `
@@ -1580,9 +1580,10 @@ confirmed the initial empty frame and final content equals the concatenation of
 deltas on both sides. OpenAI SSE checks confirmed finish→usage chunk ordering
 and absence of a usage chunk with `include_usage=false` on both sides. This is a
 contract smoke, not a claim of full Go parity and not part of CTest. The
-`--with-tools` run against the same image compared tool-call `done_reason`/
-`finish_reason`, function name, arguments object/string form, IDs and empty
-visible content on both surfaces; all checks passed.
+`--with-tools` run against the same image compared non-stream and streaming
+tool-call `done_reason`/`finish_reason`, function name, arguments object/string
+form, IDs, empty visible content, initial `/api/chat` frame, final tool_calls
+frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 ## Limitations and next increments
 
@@ -1597,10 +1598,11 @@ Known differences from the Go worker in this increment:
   load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views
   and `/api/info` is a subset; `/api/models/load-with-params` and
   `/api/models/reload` support only the listed subset (including runtime
-  flashAttn/useMmap/kvCacheType); `/api/chat` supports non-stream tool calls
-  only for models with an embedded chat template (Qwen-style JSON/XML fallback),
-  rejects streaming tools, structured output, logit bias and template overrides
-  with `501`, and returns `400` when tools are supplied without a template;
+  flashAttn/useMmap/kvCacheType); `/api/chat` supports non-stream and buffered
+  streaming tool calls for models with an embedded chat template (Qwen-style
+  JSON/XML fallback), rejects structured output, logit bias and template
+  overrides with `501`, and returns `400` when tools are supplied without a
+  template;
 - the `"build"`-on-empty deviation described in the version contract;
 - the common router's compact `404`/`405` bodies and method-aware 405s differ
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
@@ -1624,8 +1626,8 @@ Known differences from the Go worker in this increment:
   are not implemented. `/api/chat` splits reasoning output into
   `thinking`/`reasoning` (or `reasoning_content` on OpenAI), parses
   output-level `think`/reasoning controls, preserves tool definitions and
-  tool-call history, and parses non-stream model tool calls; streaming tool
-  calls, full R1124/R1126 structured parsing/special-token filtering,
+  tool-call history, and parses non-stream and buffered streaming model tool
+  calls; full R1124/R1126 structured parsing/special-token filtering,
   prompt-template `enable_thinking` for fallback templates, grammar/format,
   logit bias, template overrides and owner-specific reasoning policy are not
   implemented; generation is greedy and uses the embedded/fallback template.

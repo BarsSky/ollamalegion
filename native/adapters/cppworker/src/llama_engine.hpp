@@ -184,6 +184,9 @@ public:
     // Formats chat messages using the model's embedded chat template when
     // llama.cpp supports it; otherwise uses the Go-compatible manual fallback.
     // The caller must hold engine serialization.
+    // True when the loaded model embeds a non-empty chat template.
+    bool has_chat_template() const;
+
     LlamaChatPromptResult format_chat(
         const std::vector<LlamaChatMessage>& messages,
         bool add_assistant = true, bool enable_thinking = true,

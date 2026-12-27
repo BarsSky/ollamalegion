@@ -1427,10 +1427,133 @@ void stream_generate_response(EngineService& engine_service,
     sink.finish();
 }
 
+json openai_stream_tool_calls_json(const std::vector<EngineToolCall>& calls) {
+    json out = json::array();
+    for (std::size_t i = 0; i < calls.size(); ++i) {
+        const auto& call = calls[i];
+        out.push_back(json{
+            {"index", i},
+            {"id", generated_tool_call_id(call, i)},
+            {"type", "function"},
+            {"function", json{{"name", call.name},
+                              {"arguments", call.arguments}}},
+        });
+    }
+    return out;
+}
+
+void stream_chat_tools_response(EngineService& engine_service,
+                                const EngineGenerateRequest& request,
+                                StreamSink sink) {
+    if (!sink) return;
+    const auto started = std::chrono::steady_clock::now();
+    const std::string model = request.model;
+    const std::string created_at = utc_timestamp();
+    const auto write_frame = [&sink](const json& frame) {
+        std::string line = frame.dump();
+        line.push_back('\n');
+        sink.write(std::move(line));
+    };
+    try {
+        EngineGenerateResult result = engine_service.generate(request);
+        if (result.status != EngineServiceStatus::ok) {
+            write_frame(json{
+                {"error", result.error.empty() ? std::string("chat failed")
+                                               : result.error},
+            });
+            sink.finish();
+            return;
+        }
+        apply_fallback_tool_calls(result);
+        result.text = strip_leading_chat_markers(std::move(result.text));
+        const ReasoningSplit parsed = parsed_chat_reasoning(result);
+        std::string content = parsed.content;
+        if (!result.tool_calls.empty() && trim_ascii(content).empty()) {
+            content.clear();
+        }
+        const auto duration =
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - started)
+                .count();
+
+        write_frame(json{
+            {"model", model},
+            {"created_at", created_at},
+            {"message", json{{"role", "assistant"}, {"content", ""}}},
+            {"done", false},
+        });
+        if (request.include_reasoning && !parsed.reasoning.empty()) {
+            write_frame(json{
+                {"model", model},
+                {"created_at", created_at},
+                {"message", json{{"role", "assistant"},
+                                 {"thinking", parsed.reasoning}}},
+                {"done", false},
+            });
+        }
+        if (result.tool_calls.empty()) {
+            if (!content.empty()) {
+                write_frame(json{
+                    {"model", model},
+                    {"created_at", created_at},
+                    {"message", json{{"role", "assistant"},
+                                     {"content", content}}},
+                    {"done", false},
+                });
+            }
+            write_frame(json{
+                {"model", result.model.empty() ? model : result.model},
+                {"created_at", created_at},
+                {"message", json{{"role", "assistant"},
+                                 {"content", content}}},
+                {"done", true},
+                {"done_reason",
+                 result.done_reason.empty() ? std::string("stop")
+                                            : result.done_reason},
+                {"prompt_eval_count", result.prompt_token_count},
+                {"eval_count", result.generated_token_count},
+                {"total_duration", duration},
+            });
+            return;
+        }
+        write_frame(json{
+            {"model", result.model.empty() ? model : result.model},
+            {"created_at", created_at},
+            {"message", json{{"role", "assistant"},
+                             {"content", ""},
+                             {"tool_calls",
+                              ollama_tool_calls_json(result.tool_calls)}}},
+            {"done", true},
+            {"done_reason", "tool_calls"},
+            {"prompt_eval_count", result.prompt_token_count},
+            {"eval_count", result.generated_token_count},
+            {"total_duration", duration},
+        });
+    } catch (const std::exception& error) {
+        try {
+            write_frame(json{
+                {"error",
+                 std::string("stream chat failed: ") + error.what()},
+            });
+        } catch (...) {
+        }
+    } catch (...) {
+        try {
+            write_frame(json{{"error", "stream chat failed"}});
+        } catch (...) {
+        }
+    }
+    sink.finish();
+}
+
 void stream_chat_response(EngineService& engine_service,
                           const EngineGenerateRequest& request,
                           StreamSink sink) {
     if (!sink) {
+        return;
+    }
+    if (!request.tools.empty()) {
+        stream_chat_tools_response(engine_service, request, std::move(sink));
         return;
     }
     const auto started = std::chrono::steady_clock::now();
@@ -1529,10 +1652,161 @@ void stream_chat_response(EngineService& engine_service,
     sink.finish();
 }
 
+void stream_openai_chat_tools_response(EngineService& engine_service,
+                                       const EngineGenerateRequest& request,
+                                       StreamSink sink) {
+    if (!sink) return;
+    const auto started = std::chrono::steady_clock::now();
+    const std::string model = request.model;
+    const std::string id = openai_completion_id();
+    const std::int64_t created = unix_seconds_now();
+    const auto write_frame = [&sink](const json& frame) {
+        std::string line = "data: " + frame.dump() + "\n\n";
+        sink.write(std::move(line));
+    };
+    const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
+    try {
+        EngineGenerateResult result = engine_service.generate(request);
+        if (result.status != EngineServiceStatus::ok) {
+            write_frame(json{
+                {"error", json{{"message",
+                                result.error.empty() ? std::string("chat failed")
+                                                     : result.error},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+            sink.finish();
+            return;
+        }
+        apply_fallback_tool_calls(result);
+        result.text = strip_leading_chat_markers(std::move(result.text));
+        const ReasoningSplit parsed = parsed_chat_reasoning(result);
+        std::string content = parsed.content;
+        if (!result.tool_calls.empty() && trim_ascii(content).empty()) {
+            content.clear();
+        }
+        const auto duration =
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - started)
+                .count();
+        if (!result.tool_calls.empty()) {
+            json delta = {
+                {"role", "assistant"},
+                {"content", nullptr},
+                {"tool_calls",
+                 openai_stream_tool_calls_json(result.tool_calls)},
+            };
+            if (request.include_reasoning && !parsed.reasoning.empty()) {
+                delta["reasoning_content"] = parsed.reasoning;
+            }
+            write_frame(json{
+                {"id", id},
+                {"object", "chat.completion.chunk"},
+                {"created", created},
+                {"model", result.model.empty() ? model : result.model},
+                {"choices", json::array({json{
+                    {"index", 0},
+                    {"delta", delta},
+                    {"finish_reason", "tool_calls"}}})},
+            });
+        } else {
+            write_frame(json{
+                {"id", id},
+                {"object", "chat.completion.chunk"},
+                {"created", created},
+                {"model", model},
+                {"choices", json::array({json{
+                    {"index", 0},
+                    {"delta", json{{"role", "assistant"}}},
+                    {"finish_reason", nullptr}}})},
+            });
+            if (request.include_reasoning && !parsed.reasoning.empty()) {
+                write_frame(json{
+                    {"id", id},
+                    {"object", "chat.completion.chunk"},
+                    {"created", created},
+                    {"model", model},
+                    {"choices", json::array({json{
+                        {"index", 0},
+                        {"delta",
+                         json{{"reasoning_content", parsed.reasoning}}},
+                        {"finish_reason", nullptr}}})},
+                });
+            }
+            if (!content.empty()) {
+                write_frame(json{
+                    {"id", id},
+                    {"object", "chat.completion.chunk"},
+                    {"created", created},
+                    {"model", model},
+                    {"choices", json::array({json{
+                        {"index", 0},
+                        {"delta", json{{"content", content}}},
+                        {"finish_reason", nullptr}}})},
+                });
+            }
+            write_frame(json{
+                {"id", id},
+                {"object", "chat.completion.chunk"},
+                {"created", created},
+                {"model", result.model.empty() ? model : result.model},
+                {"choices", json::array({json{
+                    {"index", 0},
+                    {"delta", json{{"content", nullptr},
+                                   {"role", "assistant"}}},
+                    {"finish_reason",
+                     openai_finish_reason(result.done_reason)}}})},
+                {"duration_ms", duration},
+            });
+        }
+        if (request.include_usage) {
+            write_frame(json{
+                {"id", id},
+                {"object", "chat.completion.chunk"},
+                {"created", created},
+                {"model", result.model.empty() ? model : result.model},
+                {"choices", json::array()},
+                {"usage",
+                 json{{"prompt_tokens", result.prompt_token_count},
+                      {"completion_tokens", result.generated_token_count},
+                      {"total_tokens", result.prompt_token_count +
+                                           result.generated_token_count}}},
+            });
+        }
+        write_done();
+    } catch (const std::exception& error) {
+        try {
+            write_frame(json{
+                {"error", json{{"message",
+                                std::string("stream chat failed: ") +
+                                    error.what()},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+        } catch (...) {
+        }
+    } catch (...) {
+        try {
+            write_frame(json{
+                {"error", json{{"message", "stream chat failed"},
+                               {"type", "server_error"}}},
+            });
+            write_done();
+        } catch (...) {
+        }
+    }
+    sink.finish();
+}
+
 void stream_openai_chat_response(EngineService& engine_service,
                                  const EngineGenerateRequest& request,
                                  StreamSink sink) {
     if (!sink) {
+        return;
+    }
+    if (!request.tools.empty()) {
+        stream_openai_chat_tools_response(engine_service, request,
+                                          std::move(sink));
         return;
     }
     const auto started = std::chrono::steady_clock::now();
@@ -3327,12 +3601,6 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
                          parallel_tool_calls, error)) {
         return error_response(http::status::bad_request, error);
     }
-    if (stream_requested && !tools.empty()) {
-        return error_response(
-            http::status::not_implemented,
-            "streaming tool calls are not implemented by the native worker yet");
-    }
-
     {
         int load_status = 0;
         std::string load_error;
@@ -3496,13 +3764,6 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
                          parallel_tool_calls, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
-    if (stream_requested && !tools.empty()) {
-        return openai_error_response(
-            http::status::not_implemented,
-            "streaming tool calls are not implemented by the native worker yet",
-            "not_implemented");
-    }
-
     {
         int load_status = 0;
         std::string load_error;

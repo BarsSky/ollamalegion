@@ -95,6 +95,7 @@ struct EngineService::Impl {
 
     mutable std::mutex state_mutex;
     bool loaded = false;
+    bool loaded_has_chat_template = false;
     std::string loaded_name;
     std::uint64_t loaded_at_unix = 0;
     EngineLoadOptions loaded_options;
@@ -407,6 +408,8 @@ EngineOperationResult EngineService::load(
         impl_->engine = std::move(engine);
         impl_->loaded = true;
         impl_->loaded_name = name;
+        impl_->loaded_has_chat_template =
+            impl_->engine && impl_->engine->has_chat_template();
         impl_->loaded_at_unix = static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch())
@@ -479,6 +482,7 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
         impl_->engine.reset();
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->loaded = false;
+        impl_->loaded_has_chat_template = false;
         impl_->loaded_name.clear();
         impl_->loaded_at_unix = 0;
         impl_->loaded_options = {};
@@ -532,10 +536,12 @@ EngineGenerateResult EngineService::validate_generate(
     result.model = name;
 
     std::string loaded_name;
+    bool loaded_has_chat_template = false;
     {
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         if (impl_->loaded) {
             loaded_name = impl_->loaded_name;
+            loaded_has_chat_template = impl_->loaded_has_chat_template;
         }
     }
     if (loaded_name.empty()) {
@@ -550,6 +556,11 @@ EngineGenerateResult EngineService::validate_generate(
         return result;
     }
 
+    if (!request.tools.empty() && !loaded_has_chat_template) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "tool calling requires an embedded model chat template";
+        return result;
+    }
     result.status = EngineServiceStatus::ok;
     return result;
 }
@@ -836,6 +847,7 @@ void EngineService::shutdown() noexcept {
         impl_->engine.reset();
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->loaded = false;
+        impl_->loaded_has_chat_template = false;
         impl_->loaded_name.clear();
         impl_->loaded_at_unix = 0;
         impl_->loaded_options = {};

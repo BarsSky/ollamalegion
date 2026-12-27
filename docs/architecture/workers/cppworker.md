@@ -9,7 +9,8 @@ on a tiny GGUF), Stage 1b engine service/routes (`/api/tags`, minimal
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), a bounded
 generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for
 `/api/generate` on one worker. Basic `/api/chat`, `/v1/chat/completions` and
-`/v1/completions` (non-stream/SSE), non-stream tool calls, active `/api/cancel`,
+`/v1/completions` (non-stream/SSE), non-stream and buffered streaming tool
+calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory and activity snapshots exist;
 timeout, slots, RPC, MoE/MTP and full model lifecycle are not wired yet. The
 MSVC CUDA/Vulkan engine builds and standalone tiny-GGUF smoke passed
@@ -147,13 +148,14 @@ Latest Go-worker changes are captured in
   parser; R1123 worker usage/counts reaches the balancer call ledger.
 - **Native status:** Stage 2b; minimal loaded-only `/api/models`, `/api/ps` and
   `/v1/models`, subset `/api/info`, `POST /api/show`, `/api/chat` and
-  `/v1/chat/completions` (non-stream/SSE) with non-stream tool calls
-  (JSON/XML fallback, tool history, `parse_special=true`), `/v1/completions`
+  `/v1/chat/completions` (non-stream/SSE) with non-stream and buffered
+  streaming tool calls (JSON/XML fallback, tool history, `parse_special=true`),
+  `/v1/completions`
   (non-stream/SSE), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, read-only
   `/api/models/files`/refresh, activity snapshots and active `/api/cancel`
-  (all/model/user/id) now exist; no full model lifecycle/profiles, streaming
-  tool calls, full R1124/R1126 structured parser, prompt-side enable_thinking
+  (all/model/user/id) now exist; no full model lifecycle/profiles, full
+  R1124/R1126 structured parser, prompt-side enable_thinking
   for fallback templates, cancel load/disconnect, timeout, multi-slot/slotPlan,
   RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.

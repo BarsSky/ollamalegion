@@ -12,8 +12,8 @@ GGUF (52 KB, generated) под MSVC и MinGW. Stage 1b: engine service подк�
 generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
 (template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
-reasoning, active cancel, usage и non-stream tool calls теперь тоже есть;
-streaming tool calls, cancel_load/disconnect, timeout, slots, RPC, MoE/MTP и
+reasoning, active cancel, usage, non-stream и buffered streaming tool calls
+теперь тоже есть; cancel_load/disconnect, timeout, slots, RPC, MoE/MTP и
 полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
@@ -96,9 +96,11 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   по all/model/user/id); cancel_load/idle/disconnect ещё нет;
   reasoning output split (thinking/reasoning/reasoning_content, streaming) и
   output-level `think`/`reasoning_effort`/`chat_template_kwargs.enable_thinking`;
-  нет tool calls, структурного parser, prompt-template `enable_thinking` для
-  моделей без embedded Jinja (common templates подключён), cancel_load/
-  disconnect, timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
+  non-stream и buffered streaming tool calls уже есть (embedded template;
+  JSON/XML fallback); нет полного структурного parser, prompt-template
+  `enable_thinking` для моделей без embedded Jinja (common templates
+  подключён), cancel_load/disconnect, timeout, multi-slot, RPC, MoE/MTP,
+  полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -452,10 +454,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   finish→usage/include_usage=false; прогон против
   `ollama-legion/cppworker:gpu-r1193` и native CPU на одном Qwen3-4B GGUF
   прошёл (Go r1193: POST show, generate done_reason/eval_count отсутствуют).
-  Опция `--with-tools` дополнительно сравнивает non-stream Ollama/OpenAI
-  tool calls (done/finish reason, имя функции, аргументы, id, пустой visible
-  content); прогон против Go r1193 и native CPU PASSED. Это не полный
-  conformance и не CTest.
+  Опция `--with-tools` дополнительно сравнивает non-stream и streaming
+  Ollama/OpenAI tool calls (done/finish reason, имя функции, аргументы, id,
+  пустой visible content, initial/final NDJSON, SSE tool-call и usage chunks);
+  прогон против Go r1193 и native CPU PASSED. Это не полный conformance и не
+  CTest.
 - [x] Client stop strings: `/api/generate`/`/api/chat` `options.stop` (string
   или массив), OpenAI `stop` на chat/completions; mapped в engine stop-механизм
   с holdback; route tests покрывают generate/chat/OpenAI stop и non-matching
@@ -480,14 +483,22 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   and content cleanup. Embedded chat templates use common parsing; Qwen-style
   JSON and `<function=...>` XML `<tool_call>` blocks use a fallback parser.
   `parse_special=true` for generation prompts brings Qwen tool prompts to
-  Go-equivalent token counts/output. Route tests cover no-template `400` and
-  streaming-tools `501`; adapter parser unit tests cover JSON/XML/plain text;
+  Go-equivalent token counts/output. Route tests cover no-template `400`
+  (stream and non-stream); adapter parser unit tests cover JSON/XML/plain text;
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
-  Remaining: streaming tool calls, full R1124/R1126 structured parser and
-  special-token filter.
-- [ ] Streaming tool calls/prompt-side think policy для fallback-шаблонов;
-  полный conformance против Go-воркера.
+  Remaining: full R1124/R1126 structured parser and special-token filter.
+- [x] Buffered streaming tool calls: `/api/chat` emits the initial empty
+  assistant frame and final `message.tool_calls` + `done_reason=tool_calls`;
+  OpenAI SSE emits the buffered `delta.tool_calls`/`finish_reason=tool_calls`
+  chunk, optional usage chunk and `[DONE]`; plain text fallback streams buffered
+  content; tool preflight requires an embedded template. Parity smoke
+  `--with-tools` streaming checks against Go r1193 PASSED; Qwen3-4B control
+  smoke matched the Go frame shape (Go r1193 also emits an observation
+  `: prefill_started_at` comment, not part of the JSON contract).
+  Remaining: full prompt/parser parity and token-count/timing nuances.
+- [ ] Prompt-side `enable_thinking` для fallback-шаблонов и полный
+  conformance против Go-воркера.
 - [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
   metrics/диагностика; совместимость с балансером.
 - [ ] Profile/reasoning defaults и model-family data без model-specific env.

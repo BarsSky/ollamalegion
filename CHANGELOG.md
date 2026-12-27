@@ -1,5 +1,11 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native buffered streaming tool calls: `/api/chat` returns the initial empty
+  frame and a final `message.tool_calls`/`done_reason=tool_calls` frame; OpenAI
+  SSE returns a buffered `delta.tool_calls`/`finish_reason=tool_calls` chunk,
+  optional usage chunk and `[DONE]`. Tools without an embedded template are
+  rejected at validation with `400` for stream and non-stream; parity smoke
+  `--with-tools` now checks streaming tool frames against Go r1193 and passed.
 - Native non-stream tool calls: Ollama `/api/chat` and OpenAI
   `/v1/chat/completions` accept `tools`/`tool_choice`/`parallel_tool_calls`
   and tool-call history, preserve definitions/arguments, return generated call

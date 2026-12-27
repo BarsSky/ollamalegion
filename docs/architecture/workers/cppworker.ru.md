@@ -9,7 +9,8 @@ tiny GGUF), Stage 1b engine service/routes (`/api/tags`, минимальный
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), bounded
 generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming для
 `/api/generate` на одном worker. Базовые `/api/chat`, `/v1/chat/completions`
-и `/v1/completions` (non-stream/SSE), non-stream tool calls, active `/api/cancel`,
+и `/v1/completions` (non-stream/SSE), non-stream и buffered streaming tool
+calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory и activity snapshots уже есть;
 timeout, слоты, RPC, MoE/MTP и полный model lifecycle ещё не подключены.
 MSVC CUDA/Vulkan engine builds и standalone tiny-GGUF smoke (2026-12-27)
@@ -146,13 +147,14 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   parser; R1123 usage/counts доходит до call-ledger балансера.
 - **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
   `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, `/api/chat`
-  и `/v1/chat/completions` (non-stream/SSE) с non-stream tool calls
-  (JSON/XML fallback, tool history, `parse_special=true`), `/v1/completions`
+  и `/v1/chat/completions` (non-stream/SSE) с non-stream и buffered streaming
+  tool calls (JSON/XML fallback, tool history, `parse_special=true`),
+  `/v1/completions`
   (non-stream/SSE), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, model-dir inventory,
   activity snapshots и active `/api/cancel` (all/model/user/id) уже есть;
-  нет полного model lifecycle/profiles, streaming tool calls, полного
-  R1124/R1126 structured parser, prompt-side enable_thinking для
+  нет полного model lifecycle/profiles, полного R1124/R1126 structured
+  parser, prompt-side enable_thinking для
   fallback-шаблонов, load/disconnect cancel, timeout, multi-slot/slotPlan,
   RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.

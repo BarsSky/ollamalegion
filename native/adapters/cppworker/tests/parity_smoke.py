@@ -353,6 +353,67 @@ def main() -> int:
                           ("", None),
                           f"{side} tool OpenAI: no visible tool markup")
 
+            status, frames = stream_ndjson(
+                base, "/api/chat", args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": True, "think": False, "max_tokens": tool_max,
+                 "tools": tools})
+            check(status == 200 and len(frames) >= 2,
+                  f"{side} streaming tool /api/chat: HTTP and frames")
+            if frames:
+                first = frames[0]
+                last = frames[-1]
+                check(first.get("done") is False and
+                      first.get("message", {}).get("content") == "",
+                      f"{side} streaming tool /api/chat: initial empty frame")
+                tcalls = last.get("message", {}).get("tool_calls", [])
+                check(last.get("done") is True and
+                      last.get("done_reason") == "tool_calls" and
+                      len(tcalls) >= 1,
+                      f"{side} streaming tool /api/chat: final tool_calls")
+                if tcalls:
+                    function = tcalls[0].get("function", {})
+                    check(function.get("name") == "get_weather" and
+                          function.get("arguments", {}).get("city") == "Paris",
+                          f"{side} streaming tool /api/chat: name/arguments")
+                check(last.get("message", {}).get("content") == "",
+                      f"{side} streaming tool /api/chat: final content empty")
+
+            status, sse_frames, sse_done = stream_sse(
+                base, "/v1/chat/completions", args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": True, "max_tokens": tool_max, "tools": tools,
+                 "stream_options": {"include_usage": True}})
+            check(status == 200 and sse_done,
+                  f"{side} streaming tool OpenAI: HTTP and [DONE]")
+            tool_frames = [
+                f for f in sse_frames
+                if isinstance(f.get("choices"), list) and f["choices"] and
+                isinstance(f["choices"][0].get("delta", {}), dict) and
+                f["choices"][0].get("delta", {}).get("tool_calls")
+            ]
+            check(len(tool_frames) >= 1 and
+                  tool_frames[0]["choices"][0].get("finish_reason") ==
+                  "tool_calls",
+                  f"{side} streaming tool OpenAI: tool_calls finish chunk")
+            if tool_frames:
+                tcalls = tool_frames[0]["choices"][0]["delta"]["tool_calls"]
+                function = tcalls[0].get("function", {})
+                try:
+                    arguments = json.loads(function.get("arguments", "{}"))
+                except ValueError:
+                    arguments = {}
+                check(function.get("name") == "get_weather" and
+                      arguments.get("city") == "Paris",
+                      f"{side} streaming tool OpenAI: name/arguments")
+            sse_usage = [f for f in sse_frames
+                         if isinstance(f.get("choices"), list) and
+                         f["choices"] == [] and "usage" in f]
+            check(len(sse_usage) == 1,
+                  f"{side} streaming tool OpenAI: usage chunk")
+
     print()
     if FAILURES:
         print(f"PARITY SMOKE FAILED: {len(FAILURES)} check(s)")

@@ -519,8 +519,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] OpenAI `response_format`: `/v1/chat/completions` accepts `text`,
   `json_object`, `json_schema`; schema → GBNF (common chat template or direct
   fallback) attached to sampler; `response_format` with tools → 501;
-  `/v1/completions`/`/api/chat` still do not accept it. Route test constrains
-  tiny generation to JSON `true`; invalid type → 400.
+  `/v1/completions` now accepts the same response_format through direct prompt
+  grammar; `/api/chat` still does not. Route tests constrain tiny generation to
+  JSON `true` for both chat and completions; invalid type → 400.
 - [x] Split GGUF model sizes: `/api/tags`, `/api/show` and loaded model cards
   sum sizes across matching parts; route test asserts the summed size for the
   second-shard fixture.

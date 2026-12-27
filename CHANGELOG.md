@@ -15,9 +15,9 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
-- OpenAI `/v1/chat/completions` `response_format` (`text`/`json_object`/
-  `json_schema`) with GBNF grammar sampling; route test constrains tiny
-  generation to `true`.
+- OpenAI `/v1/chat/completions` and `/v1/completions` `response_format`
+  (`text`/`json_object`/`json_schema`) with GBNF grammar sampling; route tests
+  constrain tiny generation to `true`.
 - Native split-GGUF size accounting: model tags/show/loaded cards report the
   sum of all part sizes; route test included.
 - Native split-GGUF inventory grouping: `/api/models/files` emits one card per

@@ -5451,6 +5451,10 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
             "native OpenAI completions surface yet",
             "not_implemented");
     }
+    std::string response_schema;
+    if (!read_openai_response_schema(body, response_schema, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
     if (body.contains("n") && !body.at("n").is_null()) {
         if (!body.at("n").is_number_integer() || body.at("n").get<int>() != 1) {
             return openai_error_response(
@@ -5532,6 +5536,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.max_tokens = max_tokens;
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.response_schema = std::move(response_schema);
     engine_request.temperature = temperature;
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;

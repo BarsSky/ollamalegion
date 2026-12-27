@@ -61,6 +61,10 @@ struct LlamaEngineConfig {
 // Version string reported by the linked llama.cpp library.
 std::string llama_engine_version();
 
+// Converts a JSON schema string into a GBNF grammar for structured output.
+bool llama_json_schema_grammar(const std::string& schema,
+                               std::string& grammar);
+
 struct LlamaEngineMetadata {
     std::uint32_t n_vocab = 0;
     std::uint32_t n_ctx_train = 0;

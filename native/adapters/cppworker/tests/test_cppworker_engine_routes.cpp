@@ -691,6 +691,23 @@ void test_available_engine(const std::string& model_path,
               tokenized.at("tokens") == 2 && tokenized.at("chars") == 1,
           "/api/tokenize must use the loaded model tokenizer");
 
+    response = post_json(
+        router, "/v1/completions",
+        json{{"model", "tiny"},
+             {"prompt", "a"},
+             {"max_tokens", 6},
+             {"response_format",
+              json{{"type", "json_schema"},
+                   {"json_schema",
+                    json{{"name", "bool"},
+                         {"schema", json{{"const", true}}}}}}}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/completions response_format");
+    const json structured_completion =
+        parse_json(response, "POST /v1/completions response_format");
+    check(structured_completion.at("choices").at(0).at("text") == "true",
+          "completions response_format grammar must constrain text");
+
     response = post_json(router, "/v1/completions",
                          json{{"model", "tiny"},
                               {"prompt", "a"},

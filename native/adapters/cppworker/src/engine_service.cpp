@@ -1015,6 +1015,22 @@ EngineGenerateResult EngineService::generate(
         }
     }
 
+    if (request.chat_messages.empty() && !request.response_schema.empty()) {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+        if (!llama_json_schema_grammar(request.response_schema,
+                                       response_grammar)) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = "failed to build response_format grammar";
+            return result;
+        }
+#else
+        result.status = EngineServiceStatus::unavailable;
+        result.error =
+            "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+        return result;
+#endif
+    }
+
     for (const auto& stop : request.stop_strings) {
         if (!stop.empty() &&
             std::find(stop_strings.begin(), stop_strings.end(), stop) ==

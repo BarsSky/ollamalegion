@@ -267,6 +267,17 @@ std::vector<std::string> build_special_drop_tokens(
 
 }  // namespace
 
+bool llama_json_schema_grammar(const std::string& schema,
+                               std::string& grammar) {
+    try {
+        grammar = json_schema_to_grammar(common_json::parse(schema));
+        return !grammar.empty();
+    } catch (...) {
+        grammar.clear();
+        return false;
+    }
+}
+
 std::string llama_engine_version() {
     const char* version = llama_version();
     return version != nullptr ? std::string(version) : std::string{};

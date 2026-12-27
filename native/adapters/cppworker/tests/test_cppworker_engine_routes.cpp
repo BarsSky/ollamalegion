@@ -490,6 +490,17 @@ void test_available_engine(const std::string& model_path,
                               {"prompt", "a"},
                               {"stream", false},
                               {"max_tokens", 6},
+                              {"format", json{{"const", true}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate format schema");
+    check(parse_json(response, "POST /api/generate format schema")
+                  .at("response") == "true",
+          "generate format schema must constrain output");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
+                              {"max_tokens", 6},
                               {"grammar", "root ::= \"true\""}});
     expect_status(response, http::status::ok,
                   "POST /api/generate grammar");
@@ -568,6 +579,18 @@ void test_available_engine(const std::string& model_path,
     check(parse_json(response, "POST /api/chat sampling options")
                   .at("message").at("content") == "aaa",
           "chat top_k=1 sampling must remain deterministic");
+    response = post_json(router, "/api/chat",
+                         json{{"model", "tiny"},
+                              {"messages", json::array({json{{"role", "user"},
+                                                             {"content", "a"}}})},
+                              {"stream", false},
+                              {"max_tokens", 6},
+                              {"format", json{{"const", true}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/chat format schema");
+    check(parse_json(response, "POST /api/chat format schema")
+                  .at("message").at("content") == "true",
+          "chat format schema must constrain output");
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},
                               {"messages", json::array({json{{"role", "user"},

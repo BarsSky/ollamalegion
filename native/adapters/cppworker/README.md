@@ -114,7 +114,7 @@ Explicitly out of scope in this increment:
   values return `400`;
 - full Go cppworker parity, full R1124/R1126 structured chat parsing,
   prompt-template `enable_thinking` for templates without embedded Jinja
-  support and structured output, OpenAI
+  support, OpenAI
   `echo`/logprobs,
   grammars and `POST /api/ollama/generate`;
 - per-request non-stream client-disconnect cancellation, load/queue timeouts,
@@ -1360,6 +1360,11 @@ Scheduling and validation:
   produced reasoning and prompt_eval_count=30). Models without an embedded
   template keep the direct `llama_chat_apply_template`/manual fallback, where
   prompt-side enable_thinking is unavailable and reasoning is only hidden.
+- **Ollama format.** `/api/chat` and `/api/generate` accept `format`:
+  `"json"` maps to `{"type":"object"}`, an object/array is used as JSON schema,
+  and a schema grammar is attached to the sampler. Explicit `grammar` still
+  overrides format-derived grammar. No prompt-side JSON instruction or JSON
+  fence stripping is added.
 - **Logit bias.** `/api/generate`, `/api/chat`, `/v1/chat/completions` and
   `/v1/completions` accept `logit_bias` as a token-id → bias object. Values are
   clamped to [-100, 100], invalid token-id keys are skipped, zero biases are

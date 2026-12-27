@@ -15,6 +15,8 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
+  `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
 - Native `logit_bias` on Ollama generate/chat and OpenAI chat/completions,
   applied before grammar/temperature; route test redirects greedy token choice.
 - Native Ollama `/api/generate` and `/api/chat` explicit `grammar` GBNF field

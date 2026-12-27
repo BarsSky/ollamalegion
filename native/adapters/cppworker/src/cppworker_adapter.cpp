@@ -1216,6 +1216,31 @@ bool read_openai_stream_usage(const json& body, bool& include_usage,
     return true;
 }
 
+bool read_ollama_format_schema(const json& body, std::string& schema,
+                               std::string& error) {
+    schema.clear();
+    if (!body.contains("format") || body.at("format").is_null()) {
+        return true;
+    }
+    const json& value = body.at("format");
+    if (value.is_string()) {
+        const std::string text = lower_trim(value.get<std::string>());
+        if (text.empty() || text == "text") return true;
+        if (text == "json") {
+            schema = R"({"type":"object"})";
+            return true;
+        }
+        error = "unsupported 'format': " + text;
+        return false;
+    }
+    if (value.is_object() || value.is_array()) {
+        schema = value.dump();
+        return true;
+    }
+    error = "'format' must be \"json\" or a JSON schema";
+    return false;
+}
+
 bool read_logit_bias(const json& body,
                      std::vector<std::pair<std::int32_t, double>>& out,
                      std::string& error) {
@@ -5098,6 +5123,10 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     if (!read_string_field(body, "prompt", has_prompt, prompt, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::string format_schema;
+    if (!read_ollama_format_schema(body, format_schema, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     std::string grammar;
     bool has_grammar = false;
     if (!read_string_field(body, "grammar", has_grammar, grammar, error)) {
@@ -5145,6 +5174,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.grammar = grammar;
+    engine_request.response_schema = std::move(format_schema);
     engine_request.logit_bias = std::move(logit_bias);
     engine_request.max_tokens = max_tokens;
     engine_request.stop_strings = std::move(stop_strings);
@@ -5224,8 +5254,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("format") || unsupported("template") ||
-        unsupported("raw")) {
+    if (unsupported("template") || unsupported("raw")) {
         return error_response(
             http::status::not_implemented,
             "format/template overrides are not implemented by the "
@@ -5293,6 +5322,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
                          parallel_tool_calls, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::string format_schema;
+    if (!read_ollama_format_schema(body, format_schema, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     std::string grammar;
     bool has_grammar = false;
     if (!read_string_field(body, "grammar", has_grammar, grammar, error)) {
@@ -5319,6 +5352,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
     engine_request.grammar = grammar;
+    engine_request.response_schema = std::move(format_schema);
     engine_request.logit_bias = std::move(logit_bias);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;

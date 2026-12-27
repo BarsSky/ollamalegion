@@ -432,6 +432,30 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		// R1061: unified per-backend runtime policy for the WebUI.
 		metrics.RuntimePolicy = runtimePolicyInfoForBackendR1061(&backendConfig)
 
+		// R1211: physical/eligible capacity totals. Physical is an observability
+		// snapshot of all reporting backends; eligible follows the shadow
+		// classification (disabled/roles/layout) so capacity expectations match
+		// routing after global exclusion. Per-backend sums; shared-GPU containers
+		// are intentionally not hardware-deduplicated here.
+		if metrics.GPU.MemoryTotal > 0 {
+			state.PhysicalVRAMTotalGB += float64(metrics.GPU.MemoryTotal) / 1024.0
+			state.PhysicalVRAMFreeGB += float64(metrics.GPU.MemoryFree) / 1024.0
+		}
+		if metrics.System.MemoryTotal > 0 {
+			state.PhysicalRAMTotalGB += float64(metrics.System.MemoryTotal) / 1024.0
+			state.PhysicalRAMFreeGB += float64(metrics.System.MemoryFree) / 1024.0
+		}
+		if !metrics.ShadowExcluded {
+			if metrics.GPU.MemoryTotal > 0 {
+				state.EligibleVRAMTotalGB += float64(metrics.GPU.MemoryTotal) / 1024.0
+				state.EligibleVRAMFreeGB += float64(metrics.GPU.MemoryFree) / 1024.0
+			}
+			if metrics.System.MemoryTotal > 0 {
+				state.EligibleRAMTotalGB += float64(metrics.System.MemoryTotal) / 1024.0
+				state.EligibleRAMFreeGB += float64(metrics.System.MemoryFree) / 1024.0
+			}
+		}
+
 		state.Backends = append(state.Backends, metrics)
 	}
 

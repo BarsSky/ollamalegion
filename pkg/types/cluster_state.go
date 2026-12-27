@@ -24,11 +24,24 @@ type ClusterState struct {
 	// `totalRequests=0` при `recentClients.requestCount=6`. TotalAttempts —
 	// все попытки инференс-запросов, включая отказы, чтобы число сходилось с
 	// recentClients и «активных запросов» в панели.
-	TotalAttempts        int64          `json:"totalAttempts"`
-	ActiveRequests       int            `json:"activeRequests"`
-	QueuedRequests       int            `json:"queuedRequests"`
-	RPS                  float64        `json:"rps"`
-	TotalGPUUsage        float64        `json:"totalGpuUsage"`
+	TotalAttempts  int64   `json:"totalAttempts"`
+	ActiveRequests int     `json:"activeRequests"`
+	QueuedRequests int     `json:"queuedRequests"`
+	RPS            float64 `json:"rps"`
+	TotalGPUUsage  float64 `json:"totalGpuUsage"`
+	// R1211: physical/eligible capacity snapshot. Physical includes every
+	// reporting backend; eligible excludes shadow-excluded nodes. Values are
+	// per-backend aggregates (MB -> GB), so shared-GPU containers can appear
+	// more than once; use them for comparison/observability, not as a hardware
+	// inventory.
+	PhysicalVRAMTotalGB  float64        `json:"physicalVramTotalGB,omitempty"`
+	PhysicalVRAMFreeGB   float64        `json:"physicalVramFreeGB,omitempty"`
+	EligibleVRAMTotalGB  float64        `json:"eligibleVramTotalGB,omitempty"`
+	EligibleVRAMFreeGB   float64        `json:"eligibleVramFreeGB,omitempty"`
+	PhysicalRAMTotalGB   float64        `json:"physicalRamTotalGB,omitempty"`
+	PhysicalRAMFreeGB    float64        `json:"physicalRamFreeGB,omitempty"`
+	EligibleRAMTotalGB   float64        `json:"eligibleRamTotalGB,omitempty"`
+	EligibleRAMFreeGB    float64        `json:"eligibleRamFreeGB,omitempty"`
 	OperatingMode        string         `json:"operatingMode"`           // Текущий вариант работы балансера
 	BackendEngine        BackendEngine  `json:"backendEngine"`           // Текущий движок инференса
 	EffectiveBackendType BackendType    `json:"effectiveBackendType"`    // Доминирующий тип бэкенда (пусто = смешанный)

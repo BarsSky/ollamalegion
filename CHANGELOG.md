@@ -6,6 +6,15 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1211: backend exclusion P2 cluster capacity totals, 2026-12-27]
+
+- `/api/v1/cluster` now exposes physical vs eligible VRAM/RAM totals
+  (`physicalVramTotalGB`, `eligibleVramTotalGB`, RAM equivalents), computed
+  per backend from the final metrics and recipient of shadow exclusion.
+- Unit test `TestR1211_ClusterCapacityPhysicalVsEligible`.
+- Note: totals are per-backend sums; shared-GPU containers are not
+  hardware-deduplicated.
+
 ## [Unreleased — R1210: backend exclusion P2 geometry/KV eligibility, 2026-12-27]
 
 - Geometry aggregates skip disabled backends: `sizeForModel`, `layersForModel`,

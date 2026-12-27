@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Split export Range/ETag tests: async test covers `part=2` Range `206`
+  with per-part `Content-Range`, split ETag presence, and part 2
+  `If-None-Match` → `304`.
 - [x] Documentation sync: removed stale "export remains unimplemented" text
   from the model inventory section; export/inventory wording now matches the
   implemented endpoints.

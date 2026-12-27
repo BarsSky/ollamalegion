@@ -1290,6 +1290,27 @@ void test_export_split_endpoints(const std::string& model_path,
             bearer_headers(), 5000);
         check(bad_part.status == 404,
               "split part with trailing junk must be rejected");
+        Headers split_range_headers = bearer_headers();
+        split_range_headers.emplace_back("Range", "bytes=0-3");
+        HttpResponse split_range = get(
+            port, "/api/models/export?name=exportsplit&part=2",
+            split_range_headers, 5000);
+        check(split_range.status == 206 &&
+                  split_range.body == filler.substr(0, 4) &&
+                  header_value(split_range, "Content-Range") ==
+                      "bytes 0-3/" + std::to_string(filler.size()) &&
+                  header_value(split_range, "X-Model-Part") == "2",
+              "split part Range must return 206 for the selected part");
+        const std::string split_etag =
+            header_value(part_response, "ETag");
+        check(!split_etag.empty(), "split export must include an ETag");
+        Headers split_inm_headers = bearer_headers();
+        split_inm_headers.emplace_back("If-None-Match", split_etag);
+        HttpResponse split_inm = get(
+            port, "/api/models/export?name=exportsplit&part=2",
+            split_inm_headers, 5000);
+        check(split_inm.status == 304 && split_inm.body.empty(),
+              "split part If-None-Match must return 304");
         std::filesystem::remove(second);
         HttpResponse incomplete_manifest = get(
             port, "/api/models/export/manifest?name=exportsplit",

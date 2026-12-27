@@ -42,6 +42,7 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Async split export tests now cover per-part Range and ETag conditionals.
 - README no longer claims export is unimplemented; model inventory wording
   synchronized with the export endpoints.
 - Export part/Range integer parsing is now strict (trailing junk rejected).

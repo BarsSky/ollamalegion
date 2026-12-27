@@ -223,6 +223,8 @@ private:
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_tokenize(
         const ol::worker_runtime::Request& request);
+    ol::worker_runtime::Response handle_cancel(
+        const ol::worker_runtime::Request& request);
     ol::worker_runtime::DispatchResult handle_generate_dispatch(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::DispatchResult handle_chat_dispatch(

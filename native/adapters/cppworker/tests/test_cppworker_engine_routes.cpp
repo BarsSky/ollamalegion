@@ -351,7 +351,7 @@ void test_available_engine(const std::string& model_path,
     const json info_body = parse_json(response, "GET /api/info loaded");
     check(info_body.at("loadedModels") == 1 &&
               info_body.at("models").at(0).at("name") == "tiny" &&
-              info_body.at("cancel_supported") == false,
+              info_body.at("cancel_supported") == true,
           "/api/info must expose loaded model state and cancel capability");
 
     response = call(router, http::verb::get, "/api/ps");

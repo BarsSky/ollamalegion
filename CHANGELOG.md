@@ -30,6 +30,10 @@
 - Native tokenize no longer waits for an active generation: a separate
   tokenize mutex serializes vocabulary reads with load/unload/shutdown while
   generation uses the operation mutex; deterministic async gated test added.
+- Native active-only `/api/cancel` (auth): cooperative cancellation of the
+  active generation via the scheduler, `done_reason="cancelled"`, all/model
+  scope; request_id/user_id/cancel_load remain explicit `501`; deterministic
+  async gated test and `/api/info.cancel_supported`.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

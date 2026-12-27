@@ -555,6 +555,10 @@ LlamaGenerationResult LlamaEngine::generate(
     llama_pos position =
         static_cast<llama_pos>(result.prompt_tokens.size());
     while (generated < generation_limit) {
+        if (options.should_cancel && options.should_cancel()) {
+            result.stop_reason = LlamaStopReason::cancelled;
+            break;
+        }
         const float* logits = llama_get_logits_ith(context_, -1);
         if (logits == nullptr) {
             result.error = "llama_get_logits_ith returned null";

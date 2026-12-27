@@ -2,6 +2,7 @@
 
 #include "ol/adapters/cppworker/engine_config.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -121,6 +122,8 @@ struct EngineGenerateRequest {
     std::vector<EngineChatMessage> chat_messages;
     std::optional<std::uint32_t> max_tokens;
     EngineResponseKind response_kind = EngineResponseKind::generate;
+    // Optional cancellation flag set by the active scheduler job.
+    std::shared_ptr<std::atomic<bool>> cancelled;
 };
 
 // Optional synchronous token sink for streaming generation. The view is valid

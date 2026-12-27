@@ -363,6 +363,16 @@ void test_config_state_and_direct_routes() {
     expect_engine_unavailable(
         authenticated_request(http::verb::post, "/api/models/reload"),
         "default POST /api/models/reload");
+    {
+        const Response cancel = router.handle(
+            authenticated_request(http::verb::post, "/api/cancel"));
+        check(cancel.result() == http::status::service_unavailable,
+              "default POST /api/cancel must report unavailable worker");
+        const json cancel_body = parse_json(cancel, "default POST /api/cancel");
+        check(cancel_body.contains("error") &&
+                  cancel_body.at("error").is_string(),
+              "default cancel must use the common error body");
+    }
     expect_engine_unavailable(
         authenticated_request(http::verb::post, "/api/models/unload"),
         "default POST /api/models/unload");

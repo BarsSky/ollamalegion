@@ -271,6 +271,18 @@ void GenerationScheduler::end_admin() noexcept {
     cv_.notify_all();
 }
 
+bool GenerationScheduler::cancel_active(const std::string& model) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!active_cancel_ || active_cancel_->load(std::memory_order_relaxed)) {
+        return false;
+    }
+    if (!model.empty() && active_model_ != model) {
+        return false;
+    }
+    active_cancel_->store(true, std::memory_order_relaxed);
+    return true;
+}
+
 void GenerationScheduler::release_reservation(
     StreamReservation& reservation) noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -294,6 +306,15 @@ void GenerationScheduler::run() {
             job = std::move(queue_.front());
             queue_.pop_front();
         }
+
+        std::shared_ptr<std::atomic<bool>> active_cancel =
+            std::make_shared<std::atomic<bool>>(false);
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            active_cancel_ = active_cancel;
+            active_model_ = job.request.model;
+        }
+        job.request.cancelled = active_cancel;
 
 #if defined(OL_CPPWORKER_TEST_HOOKS)
         if (const GenerationTestHooks hooks = snapshot_hooks();
@@ -320,6 +341,13 @@ void GenerationScheduler::run() {
             // The adapter's stream function normally finishes itself. This
             // finish-once guard also covers an early return or exception.
             sink.finish();
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (active_cancel_ == active_cancel) {
+                    active_cancel_.reset();
+                    active_model_.clear();
+                }
+            }
         } else {
             Response response;
             try {
@@ -337,6 +365,13 @@ void GenerationScheduler::run() {
                                       "generation failed");
             }
 
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (active_cancel_ == active_cancel) {
+                    active_cancel_.reset();
+                    active_model_.clear();
+                }
+            }
             // The engine work is complete before the HTTP completion callback
             // runs. Release the worker slot before posting that completion:
             // otherwise a client that immediately issues the next request can

@@ -9,7 +9,7 @@ tiny GGUF), Stage 1b engine service/routes (`/api/tags`, минимальный
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), bounded
 generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming для
 `/api/generate` на одном worker. Базовые `/api/chat`, `/v1/chat/completions`
-и `/v1/completions` (non-stream/SSE), cancel/timeout, слоты,
+и `/v1/completions` (non-stream/SSE), active `/api/cancel`, timeout, слоты,
 RPC, MoE/MTP и полный model lifecycle ещё не подключены. Добавлен минимальный
 standalone composition root `ol_cppworker` (CLI/env host/port/token, каталог
 моделей, engine options; default CTest 3/3 MinGW). **2026-12-27:**
@@ -144,9 +144,10 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 - **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
   `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, базовый
   текстовый `/api/chat`, `/v1/chat/completions`, `/v1/completions`
-  (non-stream/SSE), `load-with-params`/`reload` subsets и `/api/tokenize`
-  уже есть; нет полного model lifecycle/profiles, tools/reasoning/parser,
-  cancel/timeout, multi-slot/slotPlan, RPC, MoE/MTP.
+  (non-stream/SSE), `load-with-params`/`reload` subsets, `/api/tokenize` и
+  active `/api/cancel` уже есть; нет полного model lifecycle/profiles,
+  tools/reasoning/parser, cancel по id/user/load/disconnect, timeout,
+  multi-slot/slotPlan, RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 
 ## 7. Открытые вопросы

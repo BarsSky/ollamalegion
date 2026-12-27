@@ -89,9 +89,10 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   (OpenAI JSON/SSE) и `/v1/completions` (text/SSE), а также
   `/api/models/load-with-params` (subset: gpuLayers/contextSize/contextPerSeq/
   batchSize/parallel/nThreads), `/api/models/reload` (тот же subset с
-  наследованием текущих параметров) и `/api/tokenize` (exact при loaded модели,
-  иначе labelled estimate); нет tools/reasoning/structured parser,
-  cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
+  наследованием текущих параметров), `/api/tokenize` (exact при loaded модели,
+  иначе labelled estimate) и `/api/cancel` (active generation по all/model);
+  нет tools/reasoning/structured parser, cancel по id/user/load/disconnect,
+  timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -365,7 +366,15 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   operation mutex; deterministic async test с gated generation подтверждает,
   что `/api/tokenize` отвечает во время активной генерации. Load/unload/
   shutdown берут tokenize mutex при замене/освобождении engine.
-- [ ] cancel по disconnect, таймауты, полный OpenAI finish/usage semantics.
+- [x] `POST /api/cancel` (auth, active-only): кооперативная отмена текущей
+  генерации по all/model, `done_reason="cancelled"`; request_id/user_id/
+  cancel_load и отмена queued/disconnect — явный `501`/не реализованы.
+  Deterministic async test с gated generation подтверждает `cancelled=1`,
+  пустой вывод и последующий `cancelled=0`; `/api/info.cancel_supported`
+  теперь true при наличии scheduler. MinGW default CTest 3/3, MSVC route/async
+  tests прошли.
+- [ ] cancel по id/user/load/disconnect, таймауты, полный OpenAI finish/usage
+  semantics.
 - [ ] Тесты сети и жизненного цикла.
 
 ### Этап 2. Паритет inference/API

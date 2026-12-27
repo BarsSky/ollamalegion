@@ -96,8 +96,9 @@ Explicitly out of scope in this increment:
 
 - multi-slot scheduler/queue classes/priorities, parallel engine generation
   (the single worker serializes accepted requests), lazy auto-load, automatic
-  model replacement, load progress/cancel/force, per-request cancellation or
-  timeout, model registry beyond the explicit catalog, model profiles,
+  model replacement, load progress/cancel/force, request-id/user/cancel_load
+  or client-disconnect cancellation, timeouts, model registry beyond the
+  explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
   the explicit subset below and reject other semantic fields with `501`;
 - full Go cppworker parity, native chat tool calls/reasoning/structured output,
@@ -137,6 +138,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
+| `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model"}` for the active generation; `501` request_id/user_id/cancel_load; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params`; `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
@@ -145,7 +147,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; `501` echo/logprobs/best_of/suffix/stop; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These twenty method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These twenty-one method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1223,10 +1225,12 @@ Scheduling and validation:
 - **Admin busy contract.** While a queued/running generation exists,
   `POST /api/models/load` and `/unload` return `409`; when the worker is
   stopping they return `503`. Idle load/unload behavior is unchanged.
-- **Limits after Stage 2b.** `/api/generate` `stream:true` returns NDJSON, but
-  there is no per-request client-disconnect cancellation, generation timeout,
-  sampling control, priority/class scheduling, parallel slots, model registry,
-  RPC/MTP or advanced OpenAI chat. Queue-full uses `429`, generation
+- **Limits after Stage 2b.** `/api/generate` `stream:true` returns NDJSON;
+  `/api/cancel` can cooperatively cancel the currently active generation by
+  all/model, but there is no client-disconnect cancellation, generation timeout,
+  queued/id/user/cancel_load cancellation, sampling control, priority/class
+  scheduling, parallel slots, model registry, RPC/MTP or advanced OpenAI chat.
+  Queue-full uses `429`, generation
   admission while an admin operation owns the engine uses `409`, and
   stopping/unavailable uses `503`.
 
@@ -1336,8 +1340,9 @@ only one active generation at a time.
 - **Best-effort client disconnect cancellation is not implemented.** The
   common `StreamWriter` exposes neither a disconnect signal nor a write-result
   failure, so the worker continues generation and finishes/closes the stream
-  normally instead of fabricating cancellation. No per-request cancel/timeout
-  API is added.
+  normally instead of fabricating cancellation. `/api/cancel` only signals the
+  active generation (by all/model); there is no timeout, queued or
+  request-id/user/cancel_load cancellation.
 - **io_context lifetime.** `WorkerRuntime` keeps a work guard until its adapter
   stop has joined the worker, so queued `503`/error completions and the final
   running frame can be posted while the io_context is running. The async test
@@ -1443,7 +1448,7 @@ spike. The default CTest set is three tests (adapter, CLI help, registration).
 
 Known differences from the Go worker in this increment:
 
-- only the twenty method/path routes above exist; the Go middleware stack
+- only the twenty-one method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/embed`/`/api/embeddings`,
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
@@ -1478,8 +1483,9 @@ Known differences from the Go worker in this increment:
   embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
   there is no OpenAI echo/logprobs/stop, no client-disconnect cancellation, no
-  request timeout and no
-  fabricated cancel. A queued stream canceled by stop ends with an explicit
+  request timeout and no fabricated cancel. `/api/cancel` cooperatively stops
+  the active generation with `done_reason="cancelled"`; a queued stream canceled
+  by stop ends with an explicit
   NDJSON error frame;
 - the `/api/tags` and `/api/show` shapes are minimal and truthful: they list
   configured names, default/loaded state and file size when readable, and show

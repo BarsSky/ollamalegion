@@ -125,6 +125,12 @@ public:
     GenerationAdminStatus try_begin_admin();
     void end_admin() noexcept;
 
+    // Request cooperative cancellation of the active generation. Empty model
+    // requests cancel whichever request is active; a non-empty model only
+    // cancels when the active request names that model. Returns true when a
+    // live active job was signalled.
+    bool cancel_active(const std::string& model);
+
     // Stop accepting work, cancel queued jobs (finishing streams honestly),
     // wait for the running job, and join the worker thread. Idempotent.
     void stop() noexcept;
@@ -158,6 +164,8 @@ private:
     std::deque<Job> queue_;
     std::size_t outstanding_ = 0;
     std::size_t reserved_ = 0;
+    std::shared_ptr<std::atomic<bool>> active_cancel_;
+    std::string active_model_;
     bool stopping_ = false;
     bool admin_busy_ = false;
     bool stop_started_ = false;

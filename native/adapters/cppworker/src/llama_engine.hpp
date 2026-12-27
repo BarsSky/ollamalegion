@@ -83,6 +83,7 @@ enum class LlamaStopReason {
     eos,
     max_tokens,
     context_limit,
+    cancelled,
 };
 
 struct LlamaGenerationOptions {
@@ -90,6 +91,9 @@ struct LlamaGenerationOptions {
     std::uint32_t max_tokens = 16;
     bool add_special = true;
     bool parse_special = false;
+    // Optional cooperative cancellation probe; checked before each generated
+    // token. The worker owns the flag and may flip it from another thread.
+    std::function<bool()> should_cancel;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

@@ -9,7 +9,7 @@ on a tiny GGUF), Stage 1b engine service/routes (`/api/tags`, minimal
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), a bounded
 generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for
 `/api/generate` on one worker. Basic `/api/chat`, `/v1/chat/completions` and
-`/v1/completions` (non-stream/SSE), cancel/timeout, slots,
+`/v1/completions` (non-stream/SSE), active `/api/cancel`, timeout, slots,
 RPC, MoE/MTP and full model lifecycle are not wired yet. A minimal standalone
 `ol_cppworker` composition root exists (CLI/env host/port/token, model catalog,
 engine options; default CTest 3/3 MinGW). **2026-12-27:** latest
@@ -144,9 +144,9 @@ Latest Go-worker changes are captured in
 - **Native status:** Stage 2b; minimal loaded-only `/api/models`, `/api/ps` and
   `/v1/models`, subset `/api/info`, `POST /api/show`, basic text-only
   `/api/chat`, `/v1/chat/completions`, `/v1/completions` (non-stream/SSE),
-  `load-with-params`/`reload` subsets and `/api/tokenize` now exist; no full
-  model lifecycle/profiles, tools/reasoning/parser, cancel/timeout,
-  multi-slot/slotPlan, RPC or MoE/MTP yet.
+  `load-with-params`/`reload` subsets, `/api/tokenize` and active `/api/cancel`
+  now exist; no full model lifecycle/profiles, tools/reasoning/parser, cancel
+  by id/user/load/disconnect, timeout, multi-slot/slotPlan, RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.
 
 ## 7. Open questions

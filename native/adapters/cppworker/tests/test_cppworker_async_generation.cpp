@@ -774,6 +774,45 @@ void test_tokenize_during_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_cancel_active_generation(const std::string& model_path,
+                                   const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+    PendingHttpRequest generation(port, "/api/generate",
+                                  generate_json("tiny", 2));
+    wait_for_gate(gate, 1, 1, "cancel-during-generation start");
+
+    const HttpResponse cancel = post_json(
+        port, "/api/cancel", json{{"model", "tiny"}}, bearer_headers(), 2000);
+    const json cancel_body =
+        expect_json(cancel, 200, "POST /api/cancel active");
+    check(cancel_body.at("cancelled") == 1 &&
+              cancel_body.at("by") == "model",
+          "cancel must signal the active model generation");
+
+    release_generation_gate(gate);
+    const HttpResponse finished = generation.wait_for(
+        std::chrono::seconds(10), "cancelled generation completion");
+    const json generated =
+        expect_json(finished, 200, "cancelled generation completion");
+    check(generated.at("done") == true &&
+              generated.at("done_reason") == "cancelled" &&
+              generated.at("response") == "" &&
+              generated.at("eval_count") == 0,
+          "cancelled generation must finish honestly with no extra tokens");
+
+    const HttpResponse idle =
+        post_json(port, "/api/cancel", json::object(), bearer_headers(), 2000);
+    const json idle_body = expect_json(idle, 200, "POST /api/cancel idle");
+    check(idle_body.at("cancelled") == 0 && idle_body.at("by") == "all",
+          "cancel after completion must report no active generation");
+    clear_generation_gate();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -793,6 +832,7 @@ int main(int argc, char** argv) {
     test_streaming_clean_stop(model_path, eos_path);
     test_streaming_unavailable_and_invalid(model_path, eos_path);
     test_tokenize_during_generation(model_path, eos_path);
+    test_cancel_active_generation(model_path, eos_path);
     std::cout << "cppworker async generation tests passed\n";
     return 0;
 }

@@ -1271,6 +1271,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.post("/api/tokenize", auth.wrap([this](const Request& request) {
         return handle_tokenize(request);
     }));
+    router.post("/api/cancel", auth.wrap([this](const Request& request) {
+        return handle_cancel(request);
+    }));
     router.post("/api/models/unload",
                 auth.wrap([this](const Request& request) {
                     return handle_unload_model(request);
@@ -1566,7 +1569,7 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
         {"loaded_model", health.loaded_model},
         {"version", health.version},
     };
-    out["cancel_supported"] = false;
+    out["cancel_supported"] = generation_scheduler_ != nullptr;
     const double uptime =
         std::chrono::duration_cast<std::chrono::duration<double>>(
             std::chrono::steady_clock::now() - started_at_)
@@ -1649,6 +1652,54 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
         {"name", result.name},
         {"model", result.name},
     });
+}
+
+Response CppWorkerAdapter::handle_cancel(const Request& request) {
+    if (!generation_scheduler_) {
+        return error_response(http::status::service_unavailable,
+                              "generation worker is unavailable");
+    }
+    json body = json::object();
+    std::string error;
+    if (!request.body().empty()) {
+        if (!parse_json_object(request.body(), body, error)) {
+            return error_response(http::status::bad_request, error);
+        }
+    }
+    for (const char* field : {"request_id", "user_id"}) {
+        if (body.contains(field) && !body.at(field).is_null()) {
+            if (!body.at(field).is_string()) {
+                return error_response(http::status::bad_request,
+                                      std::string("'") + field +
+                                          "' must be a string");
+            }
+            if (!body.at(field).get<std::string>().empty()) {
+                return error_response(
+                    http::status::not_implemented,
+                    std::string("cancel by ") + field +
+                        " is not implemented by the native worker yet");
+            }
+        }
+    }
+    if (body.contains("cancel_load") && !body.at("cancel_load").is_null()) {
+        if (!body.at("cancel_load").is_boolean()) {
+            return error_response(http::status::bad_request,
+                                  "'cancel_load' must be a boolean");
+        }
+        if (body.at("cancel_load").get<bool>()) {
+            return error_response(
+                http::status::not_implemented,
+                "cancel_load is not implemented by the native worker yet");
+        }
+    }
+    std::string model;
+    bool has_model = false;
+    if (!read_string_field(body, "model", has_model, model, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    const bool cancelled = generation_scheduler_->cancel_active(model);
+    return ok_json(json{{"cancelled", cancelled ? 1 : 0},
+                        {"by", model.empty() ? "all" : "model"}});
 }
 
 Response CppWorkerAdapter::handle_tokenize(const Request& request) {

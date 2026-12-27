@@ -638,6 +638,12 @@ EngineGenerateResult EngineService::generate(
 
     LlamaGenerationOptions options;
     options.max_tokens = max_tokens;
+    if (request.cancelled) {
+        const std::shared_ptr<std::atomic<bool>> cancelled = request.cancelled;
+        options.should_cancel = [cancelled]() {
+            return cancelled->load(std::memory_order_relaxed);
+        };
+    }
     const LlamaGenerationResult generated =
         impl_->engine->generate(prompt, options, on_token);
     result.prompt_tokens = generated.prompt_tokens;
@@ -659,6 +665,9 @@ EngineGenerateResult EngineService::generate(
         case LlamaStopReason::max_tokens:
         case LlamaStopReason::context_limit:
             result.done_reason = "length";
+            break;
+        case LlamaStopReason::cancelled:
+            result.done_reason = "cancelled";
             break;
         case LlamaStopReason::none:
             result.done_reason = "stop";

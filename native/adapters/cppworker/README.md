@@ -7,7 +7,7 @@ native engine,
 the Stage 1b adapter wiring for a single-model opt-in engine service, the Stage
 2a bounded single-worker async generation queue, and Stage 2b NDJSON streaming
 on that same worker (2026-12-25). The adapter owns an explicit-load engine
-service and one generation worker; `/api/generate` uses the common dispatch
+service with lazy generation auto-load and one generation worker; `/api/generate` uses the common dispatch
 route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
 (`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
 generation runs, and model load/unload reject as busy instead of blocking.
@@ -75,7 +75,8 @@ Implemented:
 - the Stage 1 static library `ol_cppworker_llama_engine` with a single-owner
   RAII `LlamaEngine`, plus the Stage 1b `EngineService` owned by the adapter:
   configured name/path catalog and optional default model, explicit load/unload
-  with at most one loaded model, serialized engine access, `GET /api/tags`,
+  plus lazy generation auto-load with at most one loaded model, serialized engine
+  access, `GET /api/tags`,
   `GET /api/show`, public greedy `POST /api/generate`, and auth-wrapped
   `POST /api/models/load` and `POST /api/models/unload`;
 - the Stage 2a `GenerationScheduler` owned by the adapter: one worker thread,
@@ -98,8 +99,8 @@ Implemented:
 Explicitly out of scope in this increment:
 
 - multi-slot scheduler/queue classes/priorities, parallel engine generation
-  (the single worker serializes accepted requests), lazy auto-load, automatic
-  model replacement, load progress/cancel/force, request-id/user/cancel_load
+  (the single worker serializes accepted requests), automatic model replacement,
+  load progress/cancel/force, request-id/user/cancel_load
   or client-disconnect cancellation, timeouts, model registry beyond the
   explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
@@ -550,8 +551,9 @@ The engine/model structs live in
   The adapter owns an `EngineService` and, when the engine is available, a
   `GenerationScheduler` worker. `stop()` drains/cancels the worker before
   shutting down/unloading the engine; the registration session is
-  started/stopped by `start()`/`stop()` as before. There is no lazy load and no
-  automatic replacement of a loaded model.
+  started/stopped by `start()`/`stop()` as before. Generation requests lazily
+  load the requested configured model when the engine is idle; there is still no
+  automatic replacement of a different loaded model.
 
 ## Build and test
 
@@ -1015,9 +1017,14 @@ OL_CPPWORKER_ENABLE_LLAMA" error.
 
 Service semantics:
 
-- **Explicit load only.** `start()` does not auto-load a model; a model must be
-  loaded through `POST /api/models/load`. The optional `default_model` is a name
-  resolver when a request omits `name`/`model`; it is not an auto-load trigger.
+- **Lazy generation auto-load; explicit load/unload.** `start()` does not load
+  a model. Absolute load/unload handlers remain explicit, but a generation
+  request (`/api/generate`, `/api/chat`, `/v1/chat/completions`,
+  `/v1/completions`) whose configured model is not loaded attempts to load it
+  synchronously while holding the nonblocking admin gate. A missing/default
+  model name resolves through `default_model` and can trigger the same load.
+  Load errors map to the normal `404`/`500`/`409`/`503` responses. A different
+  already-loaded model still returns `409`; there is no automatic replacement.
 - **At most one loaded model.** Loading the already-loaded name returns
   `200 {"status":"already_loaded",...}`; loading a different configured model
   returns `409` until the current one is explicitly unloaded. There is no
@@ -1216,8 +1223,9 @@ Scheduling and validation:
   with an explicit busy error instead of blocking the io_context thread; they
   do not queue behind generation. While a load/unload is in progress, a
   generation submission that races with it returns `409` as well.
-  Loading/unloading while idle remains synchronous. There is still no lazy
-  auto-load or automatic model replacement.
+  Loading/unloading while idle remains synchronous. Generation auto-load is also
+  synchronous on the request thread and has no progress/cancel surface yet.
+  There is still no automatic model replacement.
 - **Clean stop.** `CppWorkerAdapter::stop()` first stops the scheduler:
   - new submissions are rejected with `503`;
   - queued non-stream jobs are canceled and completed with
@@ -1503,13 +1511,15 @@ Known differences from the Go worker in this increment:
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
   Go-compatible `POST` JSON here;
 - no model registry, multi-slot scheduler, queue classes/priorities, parallel
-  engine generation, lazy/auto-load, load progress/cancel/force or
-  automatic replacement; the service holds at most one loaded model and returns
-  `409` when a different model is loaded. A single worker serializes accepted
+  engine generation, load progress/cancel/force or automatic replacement; the
+  service holds at most one loaded model, lazily auto-loads a requested
+  configured model when idle, and returns `409` when a different model is
+  loaded. A single worker serializes accepted
   generation requests; load/unload return `409` busy while generation is queued
   or running, and `stop()` waits for the active generation before unloading;
-- the engine service is explicitly loaded and started/stopped by the adapter;
-  `start()` does not auto-load a model, and `stop()` unloads the loaded model.
+- the engine service is started/stopped by the adapter; `start()` does not
+  load a model, generation routes lazily auto-load a configured model, and
+  `stop()` unloads the loaded model.
   `/health` and the read-only list/show surfaces use a small state snapshot, so
   they do not need to acquire the engine operation mutex;
 - generation is deterministic greedy only. `/api/generate` accepts `model`,

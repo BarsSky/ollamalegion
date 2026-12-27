@@ -241,6 +241,8 @@ private:
         const EngineGenerateRequest& request);
     ol::worker_runtime::Response make_openai_completions_response(
         const EngineGenerateRequest& request);
+    bool ensure_model_loaded_for_generation(std::string& model, int& http_status,
+                                            std::string& error);
     std::string reported_version() const;
 
     CppWorkerConfig config_;

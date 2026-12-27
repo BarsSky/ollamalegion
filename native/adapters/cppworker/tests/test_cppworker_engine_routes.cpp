@@ -594,10 +594,19 @@ void test_available_engine(const std::string& model_path,
 
     check_health(call(router, http::verb::get, "/health"), false, "",
                  engine_version, "GET /health after unload");
-    expect_error(post_json(router, "/api/generate",
-                           json{{"model", "tiny"}, {"prompt", "a"}}),
-                 http::status::conflict, "generate with no loaded model",
-                 "no model is loaded");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"max_tokens", 2}});
+    expect_status(response, http::status::ok,
+                  "generate auto-loads the configured model");
+    check(parse_json(response, "generate auto-loads the configured model")
+                  .at("response") == "aa",
+          "lazy auto-load must generate the requested model");
+    check_health(call(router, http::verb::get, "/health"), true, "tiny",
+                 engine_version, "GET /health after lazy auto-load");
+    response = post_json(router, "/api/models/unload", json{{"name", "tiny"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "unload after lazy auto-load");
 
     response = post_json(router, "/api/models/load", json{{"name", "tiny"}},
                          x_api_token_headers());
@@ -685,8 +694,8 @@ void test_available_engine(const std::string& model_path,
                  engine_version, "GET /health after adapter.stop()");
     expect_error(post_json(router, "/api/generate",
                            json{{"model", "tiny"}, {"prompt", "a"}}),
-                 http::status::conflict, "generate after adapter.stop()",
-                 "no model is loaded");
+                 http::status::service_unavailable,
+                 "generate after adapter.stop()", "stopping");
 }
 
 void test_no_default_model(const std::string& model_path) {

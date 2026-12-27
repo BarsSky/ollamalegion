@@ -41,6 +41,10 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native lazy generation auto-load: generate/chat/OpenAI chat/completions load
+  a requested configured model (or the default model) through the nonblocking
+  admin gate when idle; unknown models return `404`, busy/stopping states map
+  to `409`/`503`, and a different loaded model is not replaced.
 - Native output-level reasoning control: `/api/chat` accepts `think`
   (bool/string), `/v1/chat/completions` accepts `think`,
   `chat_template_kwargs.enable_thinking` and `reasoning_effort`; disabled

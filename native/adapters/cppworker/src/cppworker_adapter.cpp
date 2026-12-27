@@ -1476,6 +1476,53 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 }));
 }
 
+bool CppWorkerAdapter::ensure_model_loaded_for_generation(
+    std::string& model, int& http_status, std::string& error) {
+    if (model.empty()) model = config_.engine.default_model;
+    if (model.empty()) return true;
+
+    const EngineServiceHealth health = engine_service_->health();
+    if (!health.available) {
+        http_status = static_cast<int>(http::status::service_unavailable);
+        error = health.error.empty() ? "engine unavailable" : health.error;
+        return false;
+    }
+    if (health.loaded) return true;
+
+    const EngineShowResult known = engine_service_->show(model);
+    if (known.status != EngineServiceStatus::ok) {
+        http_status = static_cast<int>(engine_status_to_http(known.status));
+        error = known.error.empty() ? "model not found" : known.error;
+        return false;
+    }
+    if (!generation_scheduler_) {
+        http_status = static_cast<int>(http::status::service_unavailable);
+        error = "generation worker is unavailable";
+        return false;
+    }
+    switch (generation_scheduler_->try_begin_admin()) {
+        case GenerationAdminStatus::acquired:
+            break;
+        case GenerationAdminStatus::busy:
+            http_status = static_cast<int>(http::status::conflict);
+            error =
+                "engine is busy with a queued or running generation or another model operation; retry later";
+            return false;
+        case GenerationAdminStatus::stopping:
+            http_status = static_cast<int>(http::status::service_unavailable);
+            error = "worker is stopping";
+            return false;
+    }
+    AdminOperationGuard admin_guard(*generation_scheduler_);
+    const EngineOperationResult loaded = engine_service_->load(model, "");
+    if (loaded.status != EngineServiceStatus::ok) {
+        http_status = static_cast<int>(engine_status_to_http(loaded.status));
+        error = loaded.error.empty() ? "failed to load model" : loaded.error;
+        return false;
+    }
+    return true;
+}
+
 const CppWorkerConfig& CppWorkerAdapter::config() const noexcept {
     return config_;
 }
@@ -2436,6 +2483,15 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
         return error_response(http::status::bad_request, error);
     }
 
+    {
+        int load_status = 0;
+        std::string load_error;
+        if (!ensure_model_loaded_for_generation(model, load_status,
+                                                load_error)) {
+            return error_response(static_cast<http::status>(load_status),
+                                  load_error);
+        }
+    }
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
@@ -2567,6 +2623,15 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         think_enabled_from_value(body.at("think"), include_reasoning);
     }
 
+    {
+        int load_status = 0;
+        std::string load_error;
+        if (!ensure_model_loaded_for_generation(model, load_status,
+                                                load_error)) {
+            return error_response(static_cast<http::status>(load_status),
+                                  load_error);
+        }
+    }
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
@@ -2699,6 +2764,16 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         return openai_error_response(http::status::bad_request, error);
     }
 
+    {
+        int load_status = 0;
+        std::string load_error;
+        if (!ensure_model_loaded_for_generation(model, load_status,
+                                                load_error)) {
+            return openai_error_response(
+                static_cast<http::status>(load_status), load_error,
+                load_status >= 500 ? "server_error" : "invalid_request_error");
+        }
+    }
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
@@ -2836,6 +2911,16 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         return openai_error_response(http::status::bad_request, error);
     }
 
+    {
+        int load_status = 0;
+        std::string load_error;
+        if (!ensure_model_loaded_for_generation(model, load_status,
+                                                load_error)) {
+            return openai_error_response(
+                static_cast<http::status>(load_status), load_error,
+                load_status >= 500 ? "server_error" : "invalid_request_error");
+        }
+    }
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);

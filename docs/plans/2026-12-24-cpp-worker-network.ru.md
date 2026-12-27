@@ -313,7 +313,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Stage 1b: `/api/tags`, минимальный `/api/show`, auth-protected
   `/api/models/load|unload`, `/api/generate` greedy non-stream, engine health;
   opt-in CTest **5/5** MSVC/MinGW на tiny GGUF.
-- [ ] Полный model registry/profiles/lazy auto-load; `/api/info` full;
+- [ ] Полный model registry/profiles; `/api/info` full;
   Go-exact `/api/show` response и полный формат `/api/models`; расширенные
   поля `load-with-params`/`reload`.
 - [x] Stage 2b: один NDJSON streaming-путь для `/api/generate` на одном
@@ -395,6 +395,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 
 ### Этап 2. Паритет inference/API
 
+- [x] Lazy generation auto-load: `/api/generate`, `/api/chat`,
+  `/v1/chat/completions`, `/v1/completions` загружают отсутствующую
+  configured-модель (или default_model) через nonblocking admin gate; ошибки
+  маппятся в 404/409/500/503; model replacement по-прежнему запрещён. Route test
+  покрывает auto-load generate + unload; CTest 4/4 и MSVC route/async прошли.
 - [x] Output-level reasoning control: `/api/chat` `think` (bool/string),
   `/v1/chat/completions` `think` / `chat_template_kwargs.enable_thinking` /
   `reasoning_effort`; reasoning fields hidden when disabled; prompt-side

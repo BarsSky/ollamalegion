@@ -2354,6 +2354,47 @@ GgufCapabilities read_gguf_capabilities(const std::filesystem::path& path) {
     }
     return capabilities;
 }
+
+json gguf_capabilities_json(const GgufCapabilities& caps) {
+    json capabilities = {
+        {"nLayers", caps.n_layers},
+        {"architecture", caps.architecture},
+        {"reasoning", caps.reasoning},
+        {"moe", caps.expert_count > 0},
+        {"mtpModel", caps.nextn_predict_layers > 0},
+    };
+    if (caps.max_context > 0) capabilities["maxContext"] = caps.max_context;
+    if (caps.expert_count > 0) {
+        capabilities["expertCount"] = caps.expert_count;
+        if (caps.expert_used_count > 0) {
+            capabilities["expertUsedCount"] = caps.expert_used_count;
+        }
+    }
+    if (caps.nextn_predict_layers > 0) {
+        capabilities["nextnPredictLayers"] = caps.nextn_predict_layers;
+    }
+    return capabilities;
+}
+
+json gguf_load_capabilities_json(const GgufCapabilities& caps) {
+    json load = {
+        {"moe", caps.expert_count > 0},
+        {"moeCache", false},
+        {"nCpuMoe", false},
+        {"mtpModel", caps.nextn_predict_layers > 0},
+        {"mtpFeature", false},
+        {"mtp", false},
+        {"source", "model+worker"},
+        {"mode", "off"},
+    };
+    if (caps.nextn_predict_layers > 0) {
+        load["reason"] =
+            "mtp feature is disabled (native MTP is not implemented)";
+    } else {
+        load["reason"] = "model has no MTP layer";
+    }
+    return load;
+}
 #endif
 
 } // namespace
@@ -2504,6 +2545,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     });
     router.get("/api/models", [this](const Request& request) {
         return handle_models(request);
+    });
+    router.get("/api/model", [this](const Request& request) {
+        return handle_model(request);
     });
     router.get("/v1/models", [this](const Request& request) {
         return handle_v1_models(request);
@@ -2772,6 +2816,75 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
     return ok_json(out);
 }
 
+Response CppWorkerAdapter::handle_model(const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    std::string name;
+    bool has_name = false;
+    std::string error;
+    if (!read_query_alias(request, name, has_name, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (!has_name || name.empty()) {
+        return error_response(http::status::bad_request,
+                              "name query parameter is required");
+    }
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status != EngineServiceStatus::ok) {
+        return engine_error_response(list.status, list.error,
+                                     "failed to list models");
+    }
+    const EngineModelInfo* found = nullptr;
+    for (const auto& entry : list.models) {
+        if (entry.name == name && entry.loaded) {
+            found = &entry;
+            break;
+        }
+    }
+    if (found == nullptr) {
+        return error_response(http::status::not_found,
+                              "model " + name + " not found");
+    }
+    json item = {
+        {"name", found->name},
+        {"model", found->name},
+        {"state", "loaded"},
+        {"loaded", true},
+        {"default", found->is_default},
+        {"max_slots", 1},
+        {"batched_parallel", false},
+    };
+    if (found->has_size) {
+        item["size"] = found->size_bytes;
+        item["size_bytes"] = found->size_bytes;
+    }
+    if (found->loaded_at_unix != 0) item["loaded_at"] = found->loaded_at_unix;
+    const EngineShowResult show = engine_service_->show(found->name);
+    if (show.status == EngineServiceStatus::ok && show.has_metadata) {
+        const auto& meta = show.metadata;
+        item["architecture"] = meta.architecture;
+        item["n_layers"] = meta.n_layer;
+        item["n_embd"] = meta.n_embd;
+        item["n_vocab"] = meta.n_vocab;
+        item["context_size"] = meta.n_ctx;
+        item["gguf_context_length"] = meta.n_ctx_train;
+        item["parallel"] = meta.n_seq_max;
+        item["batch_size"] = meta.n_batch;
+        item["context_per_seq"] =
+            meta.n_seq_max == 0 ? 0 : meta.n_ctx / meta.n_seq_max;
+    }
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    const GgufCapabilities caps = read_gguf_capabilities(found->path);
+    if (caps.has_capabilities) {
+        item["capabilities"] = gguf_capabilities_json(caps);
+        item["loadCapabilities"] = gguf_load_capabilities_json(caps);
+    }
+#endif
+    return ok_json(item);
+}
+
 Response CppWorkerAdapter::handle_models(const Request&) const {
     Response unavailable;
     if (!require_engine(*engine_service_, unavailable)) {
@@ -2815,6 +2928,13 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
             item["context_per_seq"] =
                 meta.n_seq_max == 0 ? 0 : meta.n_ctx / meta.n_seq_max;
         }
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+        const GgufCapabilities caps = read_gguf_capabilities(entry.path);
+        if (caps.has_capabilities) {
+            item["capabilities"] = gguf_capabilities_json(caps);
+            item["loadCapabilities"] = gguf_load_capabilities_json(caps);
+        }
+#endif
         models.push_back(std::move(item));
     }
     return ok_json(json{{"models", models}, {"count", models.size()}});
@@ -2958,29 +3078,17 @@ Response CppWorkerAdapter::handle_models_files(const Request&) const {
             read_gguf_capabilities(entry.path());
         if (!caps.size_label.empty()) item["sizeLabel"] = caps.size_label;
         if (caps.has_capabilities) {
-            json capabilities = {
-                {"nLayers", caps.n_layers},
-                {"architecture", caps.architecture},
-                {"reasoning", caps.reasoning},
-                {"moe", caps.expert_count > 0},
-                {"mtpModel", caps.nextn_predict_layers > 0},
-            };
-            if (caps.max_context > 0) {
-                capabilities["maxContext"] = caps.max_context;
-            }
+            item["capabilities"] = gguf_capabilities_json(caps);
+            item["loadCapabilities"] = gguf_load_capabilities_json(caps);
             if (caps.expert_count > 0) {
-                capabilities["expertCount"] = caps.expert_count;
                 item["expert_count"] = caps.expert_count;
                 if (caps.expert_used_count > 0) {
-                    capabilities["expertUsedCount"] = caps.expert_used_count;
                     item["expert_used_count"] = caps.expert_used_count;
                 }
             }
             if (caps.nextn_predict_layers > 0) {
-                capabilities["nextnPredictLayers"] = caps.nextn_predict_layers;
                 item["nextn_predict_layers"] = caps.nextn_predict_layers;
             }
-            item["capabilities"] = std::move(capabilities);
         }
 #endif
         files.push_back(std::move(item));

@@ -341,6 +341,20 @@ void test_available_engine(const std::string& model_path,
               native_models.at("models").at(0).at("n_layers") == 1 &&
               native_models.at("models").at(0).at("context_size") == 256,
           "/api/models must expose loaded GGUF geometry");
+    response = call(router, http::verb::get, "/api/model?name=tiny");
+    expect_status(response, http::status::ok, "GET /api/model loaded");
+    const json one_model = parse_json(response, "GET /api/model loaded");
+    check(one_model.at("name") == "tiny" && one_model.at("loaded") == true &&
+              one_model.at("architecture") == "llama" &&
+              one_model.at("capabilities").at("nLayers") == 1 &&
+              one_model.at("loadCapabilities").at("moe") == false &&
+              one_model.at("loadCapabilities").at("mtpFeature") == false &&
+              one_model.at("loadCapabilities").at("mode") == "off",
+          "/api/model must return the loaded model card and load capabilities");
+    expect_status(call(router, http::verb::get, "/api/model"),
+                  http::status::bad_request, "GET /api/model missing name");
+    expect_status(call(router, http::verb::get, "/api/model?name=missing"),
+                  http::status::not_found, "GET /api/model missing model");
 
     response = call(router, http::verb::get, "/v1/models");
     expect_status(response, http::status::ok, "GET /v1/models loaded");

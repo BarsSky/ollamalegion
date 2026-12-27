@@ -207,6 +207,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_models(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_model(
+        const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_v1_models(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_ps(

@@ -496,6 +496,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] Model card surface: `GET /api/model?name=` returns a loaded model card
+  (same geometry as `/api/models`, GGUF `capabilities` and Go-shaped
+  `loadCapabilities`); `/api/models` and `/api/models/files` also carry
+  `loadCapabilities`. Native reports `moe`/`mtpModel` facts but feature gates
+  `moeCache`/`nCpuMoe`/`mtpFeature`/`mtp` are false because operatorLoad/MTP
+  are not implemented. Route tests cover 200/400/404.
 - [x] Embeddings API: engine `embed()` uses the model context in embedding
   mode and returns the first `n_embd` vector per input; `/api/embed`
   (Ollama batch), `/api/embeddings` (legacy) and `/v1/embeddings` (OpenAI

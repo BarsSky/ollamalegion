@@ -1212,6 +1212,12 @@ void test_export_endpoints(const std::string& model_path,
               header_value(bad_range_response, "Content-Range") ==
                   "bytes */" + std::to_string(expected.size()),
           "export unsatisfiable Range must return 416 with Content-Range");
+    Headers bad_range_syntax_headers = bearer_headers();
+    bad_range_syntax_headers.emplace_back("Range", "bytes=0x-3");
+    HttpResponse bad_range_syntax = get(
+        port, "/api/models/export?name=tiny", bad_range_syntax_headers, 5000);
+    check(bad_range_syntax.status == 416,
+          "Range with trailing junk must return 416");
     Headers multi_range_headers = bearer_headers();
     multi_range_headers.emplace_back("Range", "bytes=0-1,4-5");
     HttpResponse multi_range_response =
@@ -1271,6 +1277,11 @@ void test_export_split_endpoints(const std::string& model_path,
                   header_value(part_response, "X-Model-SizeBytes") ==
                       std::to_string(filler.size()),
               "split export headers must identify part 2 of 2");
+        HttpResponse bad_part = get(
+            port, "/api/models/export?name=exportsplit&part=1x",
+            bearer_headers(), 5000);
+        check(bad_part.status == 404,
+              "split part with trailing junk must be rejected");
         std::filesystem::remove(second);
         HttpResponse incomplete_manifest = get(
             port, "/api/models/export/manifest?name=exportsplit",

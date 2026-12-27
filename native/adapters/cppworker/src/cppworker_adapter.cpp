@@ -4370,7 +4370,9 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                 json{{"error", "this model is a single file: no parts to select"}});
         }
         try {
-            chosen = std::stoi(part_text);
+            std::size_t consumed = 0;
+            chosen = std::stoi(part_text, &consumed, 10);
+            if (consumed != part_text.size()) chosen = 0;
         } catch (...) {
             chosen = 0;
         }
@@ -4504,6 +4506,17 @@ StreamResponse CppWorkerAdapter::handle_export_model(
     std::uintmax_t range_start = 0;
     std::uintmax_t range_end = selected.size == 0 ? 0 : selected.size - 1;
     bool partial = false;
+    const auto parse_uint = [](const std::string& text,
+                               std::uintmax_t& value) {
+        if (text.empty()) return false;
+        try {
+            std::size_t consumed = 0;
+            value = std::stoull(text, &consumed, 10);
+            return consumed == text.size();
+        } catch (...) {
+            return false;
+        }
+    };
     if (!range_header.empty() && honor_range) {
         const std::string range(range_header.begin(), range_header.end());
         const std::string prefix = "bytes=";
@@ -4526,7 +4539,14 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                             http::status::range_not_satisfiable,
                             json{{"error", "invalid Range header"}});
                     }
-                    const std::uintmax_t suffix = std::stoull(right);
+                    std::uintmax_t suffix = 0;
+                    if (!parse_uint(right, suffix)) {
+                        return stream_json(
+                            http::status::range_not_satisfiable,
+                            json{{"error", "invalid Range header"}},
+                            {{"Content-Range",
+                              "bytes */" + std::to_string(selected.size)}});
+                    }
                     if (suffix == 0 || selected.size == 0) {
                         return stream_json(
                             http::status::range_not_satisfiable,
@@ -4538,8 +4558,21 @@ StreamResponse CppWorkerAdapter::handle_export_model(
                         suffix >= selected.size ? 0 : selected.size - suffix;
                     range_end = selected.size - 1;
                 } else {
-                    range_start = std::stoull(left);
-                    if (!right.empty()) range_end = std::stoull(right);
+                    if (!parse_uint(left, range_start)) {
+                        return stream_json(
+                            http::status::range_not_satisfiable,
+                            json{{"error", "invalid Range header"}},
+                            {{"Content-Range",
+                              "bytes */" + std::to_string(selected.size)}});
+                    }
+                    if (!right.empty() &&
+                        !parse_uint(right, range_end)) {
+                        return stream_json(
+                            http::status::range_not_satisfiable,
+                            json{{"error", "invalid Range header"}},
+                            {{"Content-Range",
+                              "bytes */" + std::to_string(selected.size)}});
+                    }
                     if (range_start >= selected.size ||
                         range_end < range_start) {
                         return stream_json(

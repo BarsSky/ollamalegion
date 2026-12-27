@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Strict export integers: part and Range numeric fields require full
+  consumption; trailing-junk values now yield `404`/`416`; async tests cover
+  `part=1x` and `Range: bytes=0x-3`.
 - [x] Export condition/interaction tests: non-matching If-None-Match with
   Range returns `206`; If-Modified-Since is ignored with Range; incomplete
   split manifest reports missing part and export returns `409`.

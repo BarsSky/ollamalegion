@@ -1218,6 +1218,62 @@ bool read_openai_stream_usage(const json& body, bool& include_usage,
 
 std::string lower_trim(std::string value);
 
+bool read_openai_response_schema(const json& body, std::string& schema,
+                                 std::string& error) {
+    schema.clear();
+    if (!body.contains("response_format") || body.at("response_format").is_null()) {
+        return true;
+    }
+    if (!body.at("response_format").is_object()) {
+        error = "'response_format' must be an object";
+        return false;
+    }
+    const json& format = body.at("response_format");
+    if (!format.contains("type") || !format.at("type").is_string()) {
+        error = "'response_format.type' must be a string";
+        return false;
+    }
+    const std::string type = lower_trim(format.at("type").get<std::string>());
+    if (type == "text") return true;
+    if (type == "json_object") {
+        schema = R"({"type":"object"})";
+        return true;
+    }
+    if (type == "json_schema") {
+        if (!format.contains("json_schema") ||
+            !format.at("json_schema").is_object()) {
+            error = "'response_format.json_schema' must be an object";
+            return false;
+        }
+        const json& definition = format.at("json_schema");
+        if (!definition.contains("schema")) {
+            error = "'response_format.json_schema.schema' is required";
+            return false;
+        }
+        if (definition.at("schema").is_object()) {
+            schema = definition.at("schema").dump();
+            return true;
+        }
+        if (definition.at("schema").is_string()) {
+            const std::string candidate =
+                definition.at("schema").get<std::string>();
+            const json parsed = json::parse(candidate, nullptr, false);
+            if (parsed.is_discarded()) {
+                error = "'response_format.json_schema.schema' must be valid JSON";
+                return false;
+            }
+            schema = parsed.dump();
+            return true;
+        }
+        error = "'response_format.json_schema.schema' must be an object or JSON string";
+        return false;
+    }
+    error = "unsupported response_format type: " + type;
+    return false;
+}
+
+std::string lower_trim(std::string value);
+
 bool read_engine_runtime_options(const json& body, EngineLoadOptions& options,
                                  std::string& error) {
     if (body.contains("flashAttn") && !body.at("flashAttn").is_null()) {
@@ -5196,13 +5252,17 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("response_format") || unsupported("functions") ||
-        unsupported("function_call") || unsupported("logit_bias")) {
+    if (unsupported("functions") || unsupported("function_call") ||
+        unsupported("logit_bias")) {
         return openai_error_response(
             http::status::not_implemented,
             "structured output are not implemented by the native OpenAI chat "
             "surface yet",
             "not_implemented");
+    }
+    std::string response_schema;
+    if (!read_openai_response_schema(body, response_schema, error)) {
+        return openai_error_response(http::status::bad_request, error);
     }
     if (body.contains("n") && !body.at("n").is_null()) {
         if (!body.at("n").is_number_integer() || body.at("n").get<int>() != 1) {
@@ -5270,6 +5330,13 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
                          parallel_tool_calls, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    if (!response_schema.empty() && !tools.empty()) {
+        return openai_error_response(
+            http::status::not_implemented,
+            "response_format with tools is not implemented by the native "
+            "worker yet",
+            "not_implemented");
+    }
     {
         int load_status = 0;
         std::string load_error;
@@ -5291,6 +5358,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.include_reasoning = include_reasoning;
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.response_schema = std::move(response_schema);
     engine_request.temperature = temperature;
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;

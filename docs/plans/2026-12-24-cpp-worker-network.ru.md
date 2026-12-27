@@ -352,7 +352,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   R1118 tool-call check).
 - [x] Базовый OpenAI `POST /v1/chat/completions`: `chat.completion` с usage,
   SSE `chat.completion.chunk` + `[DONE]`, OpenAI-форма ошибок для dispatch;
-  response_format/functions/function_call явно `501`; `reasoning_effort` и
+  functions/function_call явно `501`; `response_format` теперь поддержан
+  (text/json_object/json_schema → GBNF — грамматика); `reasoning_effort` и
   `chat_template_kwargs.enable_thinking` принимаются как output-level control.
   MinGW default CTest 3/3, MSVC route test и standalone non-stream/SSE smoke
   прошли. Non-stream tools добавлены позже; reasoning поддержан.
@@ -515,6 +516,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `done_reason="timeout"`; timer starts at engine execution (queue wait
   excluded). Route test covers tiny generation timeout; load/queue timeout and
   `cancel_load` remain absent.
+- [x] OpenAI `response_format`: `/v1/chat/completions` accepts `text`,
+  `json_object`, `json_schema`; schema → GBNF (common chat template or direct
+  fallback) attached to sampler; `response_format` with tools → 501;
+  `/v1/completions`/`/api/chat` still do not accept it. Route test constrains
+  tiny generation to JSON `true`; invalid type → 400.
 - [x] Split GGUF model sizes: `/api/tags`, `/api/show` and loaded model cards
   sum sizes across matching parts; route test asserts the summed size for the
   second-shard fixture.

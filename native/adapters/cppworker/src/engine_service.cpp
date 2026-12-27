@@ -967,6 +967,7 @@ EngineGenerateResult EngineService::generate(
     }
 
     std::string prompt = request.prompt;
+    std::string response_grammar;
     std::vector<std::string> stop_strings;
     std::vector<LlamaChatMessage> chat_messages;
     std::vector<LlamaChatTool> chat_tools;
@@ -991,7 +992,7 @@ EngineGenerateResult EngineService::generate(
         LlamaChatPromptResult formatted = impl_->engine->format_chat(
             chat_messages, true, request.include_reasoning, chat_tools,
             request.tool_choice_mode, request.tool_choice_name,
-            request.parallel_tool_calls);
+            request.parallel_tool_calls, request.response_schema);
         if (!formatted.ok) {
             result.status = EngineServiceStatus::invalid_argument;
             result.error = formatted.error.empty()
@@ -1001,6 +1002,7 @@ EngineGenerateResult EngineService::generate(
         }
         prompt = std::move(formatted.prompt);
         stop_strings = std::move(formatted.stop_strings);
+        response_grammar = std::move(formatted.grammar);
         // Protocol turn-end markers are stops even when the model's EOS list
         // does not include the template's chatml marker (seen with Qwen3).
         for (const char* marker :
@@ -1038,6 +1040,7 @@ EngineGenerateResult EngineService::generate(
     options.top_k = request.top_k;
     options.top_p = request.top_p;
     options.seed = request.seed;
+    options.grammar = std::move(response_grammar);
     const std::uint32_t timeout_ms = impl_->config.generation_timeout_ms;
     std::shared_ptr<std::atomic<bool>> timed_out;
     if (request.cancelled || timeout_ms > 0) {

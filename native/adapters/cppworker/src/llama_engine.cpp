@@ -5,6 +5,7 @@
 #include "ggml.h"
 #include "ggml-backend.h"
 #include "chat.h"
+#include "json-schema-to-grammar.h"
 
 #include <algorithm>
 #include <cctype>
@@ -560,7 +561,7 @@ LlamaChatPromptResult LlamaEngine::format_chat(
     bool add_assistant, bool enable_thinking,
     const std::vector<LlamaChatTool>& tools,
     int tool_choice_mode, const std::string& tool_choice_name,
-    bool parallel_tool_calls) const {
+    bool parallel_tool_calls, const std::string& json_schema) const {
     LlamaChatPromptResult result;
     if (!is_loaded()) {
         result.error = "engine is not loaded";
@@ -586,6 +587,7 @@ LlamaChatPromptResult LlamaEngine::format_chat(
                                         enable_thinking, tools,
                                         tool_choice_mode, tool_choice_name,
                                         parallel_tool_calls);
+                inputs.json_schema = json_schema;
                 const common_chat_params params =
                     common_chat_templates_apply(templates.get(), inputs);
                 const std::string prompt = params.prompt.str();
@@ -611,6 +613,7 @@ LlamaChatPromptResult LlamaEngine::format_chat(
                     result.ok = true;
                     result.used_template = true;
                     result.prompt = prompt;
+                    result.grammar = params.grammar;
                     return result;
                 }
             }
@@ -624,6 +627,20 @@ LlamaChatPromptResult LlamaEngine::format_chat(
             "tool calling requires an embedded model chat template";
         return result;
     }
+    const auto apply_schema_grammar = [&]() -> bool {
+        if (json_schema.empty()) return true;
+        try {
+            result.grammar =
+                json_schema_to_grammar(common_json::parse(json_schema));
+            return !result.grammar.empty();
+        } catch (const std::exception&) {
+            result.error = "failed to build response_format grammar";
+            return false;
+        } catch (...) {
+            result.error = "failed to build response_format grammar";
+            return false;
+        }
+    };
 
     const bool gemma =
         metadata_.architecture.rfind("gemma", 0) == 0;
@@ -651,6 +668,7 @@ LlamaChatPromptResult LlamaEngine::format_chat(
                 continue;
             }
             buffer.resize(static_cast<std::size_t>(written));
+            if (!apply_schema_grammar()) return result;
             result.ok = true;
             result.used_template = true;
             result.prompt = std::move(buffer);
@@ -700,6 +718,7 @@ LlamaChatPromptResult LlamaEngine::format_chat(
         prompt += suffix;
     }
     prompt += gemma ? "<start_of_turn>model\n" : "<|assistant|>\n";
+    if (!apply_schema_grammar()) return result;
     result.ok = true;
     result.used_template = false;
     result.prompt = std::move(prompt);
@@ -921,7 +940,10 @@ LlamaGenerationResult LlamaEngine::generate(
     }
 
     SamplerPtr sampler;
-    if (options.temperature.has_value() && *options.temperature > 0.0) {
+    const bool use_policy_sampler =
+        (options.temperature.has_value() && *options.temperature > 0.0) ||
+        !options.grammar.empty();
+    if (use_policy_sampler) {
         llama_sampler* chain = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
         if (chain == nullptr) {
@@ -929,21 +951,38 @@ LlamaGenerationResult LlamaEngine::generate(
             return result;
         }
         sampler.reset(chain);
-        if (options.top_k > 0) {
-            llama_sampler_chain_add(
-                sampler.get(), llama_sampler_init_top_k(options.top_k));
+        if (!options.grammar.empty()) {
+            llama_sampler* grammar = llama_sampler_init_grammar(
+                vocab_, options.grammar.c_str(), "root");
+            if (grammar == nullptr) {
+                result.error = "failed to initialize response_format grammar";
+                return result;
+            }
+            llama_sampler_chain_add(sampler.get(), grammar);
         }
-        if (options.top_p.has_value()) {
+        if (options.temperature.has_value() && *options.temperature > 0.0) {
+            if (options.top_k > 0) {
+                llama_sampler_chain_add(
+                    sampler.get(), llama_sampler_init_top_k(options.top_k));
+            }
+            if (options.top_p.has_value()) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_top_p(
+                        static_cast<float>(*options.top_p), 1));
+            }
             llama_sampler_chain_add(
                 sampler.get(),
-                llama_sampler_init_top_p(static_cast<float>(*options.top_p), 1));
+                llama_sampler_init_temp(
+                    static_cast<float>(*options.temperature)));
+            llama_sampler_chain_add(
+                sampler.get(),
+                llama_sampler_init_dist(
+                    options.seed.value_or(LLAMA_DEFAULT_SEED)));
+        } else {
+            llama_sampler_chain_add(sampler.get(),
+                                    llama_sampler_init_greedy());
         }
-        llama_sampler_chain_add(
-            sampler.get(),
-            llama_sampler_init_temp(static_cast<float>(*options.temperature)));
-        llama_sampler_chain_add(
-            sampler.get(),
-            llama_sampler_init_dist(options.seed.value_or(LLAMA_DEFAULT_SEED)));
     }
 
     std::size_t max_stop_len = 0;

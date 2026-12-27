@@ -170,7 +170,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string, `options.temperature`/`top_k`/`top_p`/`seed`, and `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages/sampling or tools without a model template; `501` structured output/template override; `409` model conflict; `503` engine unavailable |
-| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, `temperature`/`top_p`/`seed` (native `top_k`), output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, and `tools`/`tool_choice`/`parallel_tool_calls`; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a model template or invalid sampling; `501` response_format/functions/function_call; `400`/`409`/`503` errors |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, `temperature`/`top_p`/`seed` (native `top_k`), output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, `tools`/`tool_choice`/`parallel_tool_calls`, and `response_format` (`text`, `json_object`, `json_schema`); JSON-schema grammar constrains generation; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a template, invalid sampling or invalid response_format; `501` response_format with tools/functions/function_call; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`, `temperature`/`top_p`/`seed` (native `top_k`); `501` echo/logprobs/best_of/suffix; `400`/`409`/`503` errors |
 | `POST` | `/api/embed` | public | `200` Ollama `{"model","embeddings":[[...]],"prompt_eval_count"}` with `input` string or array; auto-loads a configured model; `400`/`409`/`503` errors |
 | `POST` | `/api/embeddings` | public | `200` legacy `{"embedding":[...]}` for `input`/`prompt` string; auto-loads a configured model |
@@ -1331,6 +1331,13 @@ Scheduling and validation:
   `/health`, `/api/tags` and `/api/show` read the engine service's state snapshot
   and return while generation is queued/running; they do not wait on the engine
   operation mutex or the generation worker.
+- **Structured output.** OpenAI `/v1/chat/completions` accepts
+  `response_format` `text`, `json_object`, and `json_schema` (schema object or
+  JSON string). The schema becomes a GBNF grammar attached to the sampler;
+  embedded chat templates get it through `common_chat_templates_apply`, while
+  the fallback prompt path builds the grammar directly with
+  `json_schema_to_grammar`. `response_format` with tools is rejected with `501`;
+  `/v1/completions` and `/api/chat` do not accept it.
 - **Reasoning output.** Generate/chat/OpenAI/completions responses split known
   reasoning tags (the Go `reasoning_content.go` tag-pair set) into `thinking`
   / `reasoning` / `reasoning_content` and visible content. Streaming uses the
@@ -1697,7 +1704,8 @@ Known differences from the Go worker in this increment:
   `/api/models/reload` support only the listed subset (including runtime
   flashAttn/useMmap/kvCacheType); `/api/chat` supports non-stream and buffered
   streaming tool calls for models with an embedded chat template (Qwen-style
-  JSON/XML fallback), rejects structured output, logit bias and template
+  JSON/XML fallback), accepts OpenAI `response_format` JSON grammar, rejects
+  logit bias and template
   overrides with `501`, and returns `400` when tools are supplied without a
   template;
 - the `"build"`-on-empty deviation described in the version contract;

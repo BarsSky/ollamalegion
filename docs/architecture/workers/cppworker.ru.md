@@ -164,7 +164,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   (all/model/user/id) уже есть;
   нет полного model lifecycle/profiles, полного R1124/R1126 structured
   parser, prompt-side enable_thinking для
-  fallback-шаблонов, cancel_load/non-stream disconnect, load/queue timeout,
+  fallback-шаблонов, OpenAI response_format GBNF уже подключён,
+  cancel_load/non-stream disconnect, load/queue timeout,
   multi-slot/slotPlan,
   RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.

@@ -654,6 +654,33 @@ void test_available_engine(const std::string& model_path,
                   .at("choices").at(0).at("message").at("content") == "aaaa",
           "reasoning_effort must be accepted without breaking content");
 
+    response = post_json(
+        router, "/v1/chat/completions",
+        json{{"model", "tiny"},
+             {"messages",
+              json::array({json{{"role", "user"}, {"content", "a"}}})},
+             {"max_tokens", 6},
+             {"response_format",
+              json{{"type", "json_schema"},
+                   {"json_schema",
+                    json{{"name", "bool"},
+                         {"schema", json{{"const", true}}}}}}}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/chat/completions response_format");
+    const json structured =
+        parse_json(response, "POST /v1/chat/completions response_format");
+    check(structured.at("choices").at(0).at("message").at("content") ==
+              "true",
+          "response_format grammar must constrain generated content");
+    response = post_json(
+        router, "/v1/chat/completions",
+        json{{"model", "tiny"},
+             {"messages",
+              json::array({json{{"role", "user"}, {"content", "a"}}})},
+             {"response_format", json{{"type", "bogus"}}}});
+    expect_status(response, http::status::bad_request,
+                  "POST /v1/chat/completions invalid response_format");
+
     response = post_json(router, "/api/tokenize",
                          json{{"model", "tiny"}, {"text", "a"}},
                          bearer_headers());

@@ -210,6 +210,8 @@ struct EngineGenerateRequest {
     bool include_usage = true;
     // Client-supplied stop strings (Ollama options.stop / OpenAI stop).
     std::vector<std::string> stop_strings;
+    // JSON schema for OpenAI response_format; empty means no grammar.
+    std::string response_schema;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

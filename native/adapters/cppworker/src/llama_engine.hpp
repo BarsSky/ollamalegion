@@ -99,6 +99,8 @@ struct LlamaChatPromptResult {
     bool used_template = false;
     std::string prompt;
     std::vector<std::string> stop_strings;
+    // Optional GBNF grammar requested through response_format.
+    std::string grammar;
     std::string error;
 };
 
@@ -142,6 +144,8 @@ struct LlamaGenerationOptions {
     std::int32_t top_k = 0;
     std::optional<double> top_p;
     std::optional<std::uint32_t> seed;
+    // Optional GBNF grammar for structured output.
+    std::string grammar;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is
@@ -214,7 +218,8 @@ public:
         const std::vector<LlamaChatTool>& tools = {},
         int tool_choice_mode = 0,
         const std::string& tool_choice_name = "",
-        bool parallel_tool_calls = false) const;
+        bool parallel_tool_calls = false,
+        const std::string& json_schema = "") const;
 
     // Re-applies the model chat template (including tools) and parses the
     // generated assistant text into content/reasoning/tool_calls.

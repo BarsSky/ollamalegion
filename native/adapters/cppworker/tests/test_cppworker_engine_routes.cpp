@@ -459,6 +459,51 @@ void test_available_engine(const std::string& model_path,
                   .at("response") == "aaaa",
           "a non-matching stop string must not truncate generation");
 
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"stream", false},
+                              {"options",
+                               json{{"top_k", 1},
+                                    {"top_p", 0.9},
+                                    {"temperature", 0.8},
+                                    {"seed", 42},
+                                    {"num_predict", 3}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate sampling options");
+    check(parse_json(response, "POST /api/generate sampling options")
+                  .at("response") == "aaa",
+          "top_k=1 sampling must remain deterministic");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"options", json{{"temperature", -1}}}});
+    expect_status(response, http::status::bad_request,
+                  "POST /api/generate invalid temperature");
+    response = post_json(router, "/api/chat",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"stream", false}, {"max_tokens", 3},
+                              {"options", json{{"top_k", 1},
+                                               {"temperature", 0.8},
+                                               {"seed", 7}}}});
+    expect_status(response, http::status::ok, "POST /api/chat sampling options");
+    check(parse_json(response, "POST /api/chat sampling options")
+                  .at("message").at("content") == "aaa",
+          "chat top_k=1 sampling must remain deterministic");
+    response = post_json(router, "/v1/chat/completions",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"max_tokens", 3}, {"temperature", 0.8},
+                              {"top_k", 1}, {"top_p", 0.9}, {"seed", 11}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/chat/completions sampling options");
+    check(parse_json(response, "POST /v1/chat/completions sampling options")
+                  .at("choices").at(0).at("message").at("content") == "aaa",
+          "OpenAI top_k/sampling must remain deterministic");
+
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},
                               {"messages",

@@ -128,6 +128,14 @@ struct LlamaGenerationOptions {
     // Template/message delimiters that end generation. An exact single-token
     // match is dropped without being emitted or counted.
     std::vector<std::string> stop_strings;
+    // Optional sampling chain. With no positive temperature the engine keeps
+    // deterministic greedy selection. top_k applies inside the chain; top_p is
+    // a nucleus cutoff; seed is used by the dist sampler (LLAMA_DEFAULT_SEED
+    // means random when omitted).
+    std::optional<double> temperature;
+    std::int32_t top_k = 0;
+    std::optional<double> top_p;
+    std::optional<std::uint32_t> seed;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

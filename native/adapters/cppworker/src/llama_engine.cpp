@@ -98,6 +98,14 @@ bool parse_kv_cache_type(const std::string& value, ggml_type& out) {
     return false;
 }
 
+struct SamplerDeleter {
+    void operator()(llama_sampler* sampler) const {
+        if (sampler != nullptr) llama_sampler_free(sampler);
+    }
+};
+
+using SamplerPtr = std::unique_ptr<llama_sampler, SamplerDeleter>;
+
 llama_token greedy_token(const float* logits, std::int32_t n_vocab) {
     std::int32_t best = 0;
     float best_value = logits[0];
@@ -829,6 +837,32 @@ LlamaGenerationResult LlamaEngine::generate(
         return result;
     }
 
+    SamplerPtr sampler;
+    if (options.temperature.has_value() && *options.temperature > 0.0) {
+        llama_sampler* chain = llama_sampler_chain_init(
+            llama_sampler_chain_default_params());
+        if (chain == nullptr) {
+            result.error = "failed to initialize sampler chain";
+            return result;
+        }
+        sampler.reset(chain);
+        if (options.top_k > 0) {
+            llama_sampler_chain_add(
+                sampler.get(), llama_sampler_init_top_k(options.top_k));
+        }
+        if (options.top_p.has_value()) {
+            llama_sampler_chain_add(
+                sampler.get(),
+                llama_sampler_init_top_p(static_cast<float>(*options.top_p), 1));
+        }
+        llama_sampler_chain_add(
+            sampler.get(),
+            llama_sampler_init_temp(static_cast<float>(*options.temperature)));
+        llama_sampler_chain_add(
+            sampler.get(),
+            llama_sampler_init_dist(options.seed.value_or(LLAMA_DEFAULT_SEED)));
+    }
+
     std::size_t max_stop_len = 0;
     for (const auto& stop : options.stop_strings) {
         max_stop_len = std::max(max_stop_len, stop.size());
@@ -882,7 +916,9 @@ LlamaGenerationResult LlamaEngine::generate(
         }
 
         const llama_token next =
-            greedy_token(logits, static_cast<std::int32_t>(metadata_.n_vocab));
+            sampler ? llama_sampler_sample(sampler.get(), context_, -1)
+                    : greedy_token(logits,
+                                   static_cast<std::int32_t>(metadata_.n_vocab));
         if (llama_vocab_is_eog(vocab_, next)) {
             result.stop_reason = LlamaStopReason::eos;
             break;

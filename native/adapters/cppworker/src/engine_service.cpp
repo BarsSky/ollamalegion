@@ -712,6 +712,10 @@ EngineGenerateResult EngineService::generate(
     // parse_special=true so chat-template markers become real special tokens.
     options.parse_special = true;
     options.stop_strings = std::move(stop_strings);
+    options.temperature = request.temperature;
+    options.top_k = request.top_k;
+    options.top_p = request.top_p;
+    options.seed = request.seed;
     if (request.cancelled) {
         const std::shared_ptr<std::atomic<bool>> cancelled = request.cancelled;
         options.should_cancel = [cancelled]() {

@@ -4,6 +4,11 @@
   tool/special-token/capability changes; full CTest passed 8/8 in both, GPU
   visibility smokes reported CUDA0/Vulkan0 (RTX 3070), and Qwen3-4B chat
   returned `Hi!` on both builds.
+- Native optional sampling controls: `temperature`, `top_k`, `top_p`, `seed`
+  via a llama.cpp sampler chain on Ollama generate/chat and OpenAI
+  chat/completions; greedy remains the default. Invalid numeric values are
+  rejected with `400`; tests cover deterministic `top_k=1` and invalid
+  temperature.
 - Native GGUF capability metadata in `/api/models/files` and
   `/api/models/refresh` (engine-enabled builds): cached `capabilities` with
   nLayers/architecture/reasoning/moe/mtpModel, optional maxContext/expert/nextn

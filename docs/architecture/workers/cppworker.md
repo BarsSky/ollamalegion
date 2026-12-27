@@ -4,7 +4,7 @@
 ([native/adapters/cppworker](../../../native/adapters/cppworker/README.md)):
 health aliases, `/api/version`, opt-in self-registration and an opt-in Stage 0
 CPU spike of direct `c/llama.cpp` (smoke on MSVC/MinGW/Linux CPU, CUDA and
-Vulkan MSVC), a Stage 1a `LlamaEngine` (load/context/tokenize/greedy generation
+Vulkan MSVC), a Stage 1a `LlamaEngine` (load/context/tokenize/generation (greedy + optional sampling)
 on a tiny GGUF), Stage 1b engine service/routes (`/api/tags`, minimal
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), a bounded
 generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for

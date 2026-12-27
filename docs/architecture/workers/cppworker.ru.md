@@ -4,7 +4,7 @@
 ([native/adapters/cppworker](../../../native/adapters/cppworker/README.md)):
 health-алиасы, `/api/version`, opt-in self-registration и opt-in Stage 0 CPU
 spike прямого `c/llama.cpp` (smoke на MSVC/MinGW/Linux CPU, CUDA и Vulkan
-MSVC), Stage 1a `LlamaEngine` (load/context/tokenize/greedy-generation на
+MSVC), Stage 1a `LlamaEngine` (load/context/tokenize/generation (greedy + optional sampling) на
 tiny GGUF), Stage 1b engine service/routes (`/api/tags`, минимальный
 `/api/show`, auth load/unload, `/api/generate` non-stream, health), bounded
 generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming для

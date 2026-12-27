@@ -496,6 +496,14 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] Optional sampling controls: `LlamaEngine` builds a llama.cpp sampler
+  chain when `temperature > 0` (top_k/top_p/temperature/dist with optional
+  seed); default remains greedy. Ollama `options.temperature`/`top_k`/`top_p`/
+  `seed` parsed on generate/chat; OpenAI chat/completions accept top-level
+  `temperature`/`top_p`/`seed` plus native `top_k`; ranges/types are validated.
+  Engine and route tests use `top_k=1` for deterministic output and cover
+  invalid temperature; Qwen/CPU/GPU smoke revalidation pending after this
+  change. Remaining sampling controls (repeat/typical/etc.) are not implemented.
 - [x] R1134 GGUF capability facts in model-dir inventory: engine-enabled
   `/api/models/files`/refresh read the GGUF header through the llama.cpp GGUF C
   API and add cached capabilities (`nLayers`, `architecture`, `reasoning`,

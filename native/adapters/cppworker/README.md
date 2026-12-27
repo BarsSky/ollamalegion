@@ -116,8 +116,8 @@ Explicitly out of scope in this increment:
   grammars, embeddings routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, context
-  continuation and sampling controls
-  (generation is deterministic greedy only);
+  continuation and sampling controls beyond `temperature`/`top_k`/`top_p`/
+  `seed` (generation defaults to deterministic greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
 - `authMiddleware` admin/debug/config/thermal routes and
@@ -158,10 +158,10 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
-| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string and `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages or tools without a model template; `501` structured output/template override; `409` model conflict; `503` engine unavailable |
-| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, and `tools`/`tool_choice`/`parallel_tool_calls`; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a model template; `501` response_format/functions/function_call; `400`/`409`/`503` errors |
-| `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`; `501` echo/logprobs/best_of/suffix; `400`/`409`/`503` errors |
-| `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
+| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string, `options.temperature`/`top_k`/`top_p`/`seed`, and `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages/sampling or tools without a model template; `501` structured output/template override; `409` model conflict; `503` engine unavailable |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, `temperature`/`top_p`/`seed` (native `top_k`), output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, and `tools`/`tool_choice`/`parallel_tool_calls`; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a model template or invalid sampling; `501` response_format/functions/function_call; `400`/`409`/`503` errors |
+| `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`, `temperature`/`top_p`/`seed` (native `top_k`); `501` echo/logprobs/best_of/suffix; `400`/`409`/`503` errors |
+| `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `options.temperature`/`top_k`/`top_p`/`seed`/`num_predict`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
 These twenty-six method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
@@ -1318,8 +1318,9 @@ Scheduling and validation:
   queued jobs by all/model/user/id (id/user come from `X-Request-Id`/`X-User-Id`);
   queued cancellation keeps queue ordering and finishes the job with
   `done_reason="cancelled"`. There is no client-disconnect cancellation,
-  generation timeout, cancel_load cancellation, sampling control, priority/class
-  scheduling, parallel slots, model registry, RPC/MTP or advanced OpenAI chat.
+  generation timeout, cancel_load cancellation, sampling beyond
+  temperature/top_k/top_p/seed, priority/class scheduling, parallel slots,
+  model registry, RPC/MTP or advanced OpenAI chat.
   Queue-full uses `429`, generation
   admission while an admin operation owns the engine uses `409`, and
   stopping/unavailable uses `503`.
@@ -1643,18 +1644,22 @@ Known differences from the Go worker in this increment:
   `stop()` unloads the loaded model.
   `/health` and the read-only list/show surfaces use a small state snapshot, so
   they do not need to acquire the engine operation mutex;
-- generation is deterministic greedy only. `/api/generate` accepts `model`,
+- generation defaults to deterministic greedy. `/api/generate` accepts `model`,
   `prompt`, `stream=false` (normal async JSON) or `stream=true` (NDJSON
-  streaming), and `max_tokens`/`maxTokens`/`options.num_predict`; other Ollama
-  sampling options and context input/output continuation
-  are not implemented. `/api/chat` splits reasoning output into
+  streaming), `max_tokens`/`maxTokens`/`options.num_predict`, and sampling
+  `options.temperature`/`top_k`/`top_p`/`seed`; other Ollama sampling options
+  and context input/output continuation are not implemented. `/api/chat`
+  accepts the same `options` sampling controls; OpenAI chat/completions accept
+  top-level `temperature`, `top_p`, `seed` (plus native `top_k` extension) and
+  `max_tokens`/`max_completion_tokens`. `/api/chat` splits reasoning output into
   `thinking`/`reasoning` (or `reasoning_content` on OpenAI), parses
   output-level `think`/reasoning controls, preserves tool definitions and
   tool-call history, and parses non-stream and buffered streaming model tool
   calls; full R1124/R1126 structured parsing, prompt-template `enable_thinking`
   for fallback templates, grammar/format, logit bias, template overrides and
-  owner-specific reasoning policy are not implemented; generation is greedy
-  and uses the embedded/fallback template. Chat-template prompts are tokenized
+  owner-specific reasoning policy are not implemented; generation uses the
+  embedded/fallback template, greedy by default or the optional sampler chain.
+  Chat-template prompts are tokenized
   with `parse_special=true`, matching `bridge_infer`. Generated text passes an
   R1124/R1126 data-driven special-token filter: tokenizer
   control/user-defined/unknown/unused/EOG token texts not referenced by the

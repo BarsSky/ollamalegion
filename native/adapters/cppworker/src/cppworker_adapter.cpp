@@ -20,6 +20,7 @@ extern "C" {
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -554,6 +555,118 @@ bool read_ollama_stop(const json& body, std::vector<std::string>& out,
     const auto& options = body.at("options");
     if (!options.contains("stop") || options.at("stop").is_null()) return true;
     return read_stop_sequences(options.at("stop"), out, error);
+}
+
+bool read_sampling_number(const json& object, const char* key,
+                          std::optional<double>& out, double minimum,
+                          double maximum, std::string& error) {
+    if (!object.contains(key) || object.at(key).is_null()) return true;
+    const auto& value = object.at(key);
+    if (!value.is_number()) {
+        error = std::string("'") + key + "' must be a number";
+        return false;
+    }
+    const double number = value.get<double>();
+    if (!std::isfinite(number) || number < minimum ||
+        (maximum > minimum && number > maximum)) {
+        error = std::string("'") + key + "' is out of range";
+        return false;
+    }
+    out = number;
+    return true;
+}
+
+bool read_sampling_top_k(const json& object, std::int32_t& out,
+                         std::string& error) {
+    if (!object.contains("top_k") || object.at("top_k").is_null()) return true;
+    const auto& value = object.at("top_k");
+    if (!value.is_number_integer()) {
+        error = "'top_k' must be a non-negative integer";
+        return false;
+    }
+    if (value.is_number_unsigned()) {
+        const auto raw = value.get<std::uint64_t>();
+        if (raw > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+            error = "'top_k' is out of range";
+            return false;
+        }
+        out = static_cast<std::int32_t>(raw);
+        return true;
+    }
+    const auto raw = value.get<std::int64_t>();
+    if (raw < 0 ||
+        raw > std::numeric_limits<std::int32_t>::max()) {
+        error = "'top_k' must be a non-negative integer";
+        return false;
+    }
+    out = static_cast<std::int32_t>(raw);
+    return true;
+}
+
+bool read_sampling_seed(const json& object,
+                        std::optional<std::uint32_t>& out,
+                        std::string& error) {
+    if (!object.contains("seed") || object.at("seed").is_null()) return true;
+    const auto& value = object.at("seed");
+    if (!value.is_number_integer()) {
+        error = "'seed' must be an integer";
+        return false;
+    }
+    if (value.is_number_unsigned()) {
+        const auto raw = value.get<std::uint64_t>();
+        if (raw > std::numeric_limits<std::uint32_t>::max()) {
+            error = "'seed' is out of range";
+            return false;
+        }
+        out = static_cast<std::uint32_t>(raw);
+        return true;
+    }
+    const auto raw = value.get<std::int64_t>();
+    if (raw < 0) {
+        if (raw == -1) {
+            out.reset();
+            return true;
+        }
+        error = "'seed' must not be negative (use -1 for random)";
+        return false;
+    }
+    if (raw > std::numeric_limits<std::uint32_t>::max()) {
+        error = "'seed' is out of range";
+        return false;
+    }
+    out = static_cast<std::uint32_t>(raw);
+    return true;
+}
+
+bool read_ollama_sampling(const json& body, std::optional<double>& temperature,
+                          std::int32_t& top_k, std::optional<double>& top_p,
+                          std::optional<std::uint32_t>& seed,
+                          std::string& error) {
+    if (!body.contains("options") || body.at("options").is_null()) return true;
+    if (!body.at("options").is_object()) {
+        error = "'options' must be an object";
+        return false;
+    }
+    const auto& options = body.at("options");
+    if (!read_sampling_number(options, "temperature", temperature, 0.0, 0.0,
+                              error) ||
+        !read_sampling_top_k(options, top_k, error) ||
+        !read_sampling_number(options, "top_p", top_p, 0.0, 1.0, error) ||
+        !read_sampling_seed(options, seed, error)) {
+        return false;
+    }
+    return true;
+}
+
+bool read_openai_sampling(const json& body, std::optional<double>& temperature,
+                          std::int32_t& top_k, std::optional<double>& top_p,
+                          std::optional<std::uint32_t>& seed,
+                          std::string& error) {
+    return read_sampling_number(body, "temperature", temperature, 0.0, 0.0,
+                                error) &&
+           read_sampling_top_k(body, top_k, error) &&
+           read_sampling_number(body, "top_p", top_p, 0.0, 1.0, error) &&
+           read_sampling_seed(body, seed, error);
 }
 
 bool read_generate_max_tokens(const json& body,
@@ -3608,6 +3721,13 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     if (!read_ollama_stop(body, stop_strings, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::optional<double> temperature;
+    std::int32_t top_k = 0;
+    std::optional<double> top_p;
+    std::optional<std::uint32_t> seed;
+    if (!read_ollama_sampling(body, temperature, top_k, top_p, seed, error)) {
+        return error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -3627,6 +3747,10 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.prompt = prompt;
     engine_request.max_tokens = max_tokens;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.temperature = temperature;
+    engine_request.top_k = top_k;
+    engine_request.top_p = top_p;
+    engine_request.seed = seed;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -3754,6 +3878,13 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     if (!read_ollama_stop(body, stop_strings, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::optional<double> temperature;
+    std::int32_t top_k = 0;
+    std::optional<double> top_p;
+    std::optional<std::uint32_t> seed;
+    if (!read_ollama_sampling(body, temperature, top_k, top_p, seed, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     std::vector<EngineChatTool> tools;
     int tool_choice_mode = 0;
     std::string tool_choice_name;
@@ -3781,6 +3912,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.temperature = temperature;
+    engine_request.top_k = top_k;
+    engine_request.top_p = top_p;
+    engine_request.seed = seed;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -3917,6 +4052,13 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         !read_stop_sequences(body.at("stop"), stop_strings, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    std::optional<double> temperature;
+    std::int32_t top_k = 0;
+    std::optional<double> top_p;
+    std::optional<std::uint32_t> seed;
+    if (!read_openai_sampling(body, temperature, top_k, top_p, seed, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
     std::vector<EngineChatTool> tools;
     int tool_choice_mode = 0;
     std::string tool_choice_name;
@@ -3946,6 +4088,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.include_reasoning = include_reasoning;
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.temperature = temperature;
+    engine_request.top_k = top_k;
+    engine_request.top_p = top_p;
+    engine_request.seed = seed;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -4087,6 +4233,13 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         !read_stop_sequences(body.at("stop"), stop_strings, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    std::optional<double> temperature;
+    std::int32_t top_k = 0;
+    std::optional<double> top_p;
+    std::optional<std::uint32_t> seed;
+    if (!read_openai_sampling(body, temperature, top_k, top_p, seed, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
 
     {
         int load_status = 0;
@@ -4108,6 +4261,10 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.max_tokens = max_tokens;
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.temperature = temperature;
+    engine_request.top_k = top_k;
+    engine_request.top_p = top_p;
+    engine_request.seed = seed;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);

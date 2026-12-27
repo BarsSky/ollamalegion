@@ -316,6 +316,29 @@ void test_token_callback(const std::string& model_path,
           "EOG must not emit a token callback");
 }
 
+void test_sampling_options(const std::string& model_path) {
+    LlamaEngineConfig config;
+    config.model_path = model_path;
+    config.n_ctx = 256;
+    config.n_batch = 16;
+    config.n_ubatch = 8;
+    config.n_threads = 1;
+    config.n_threads_batch = 1;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "sampling fixture failed to load: " + error);
+
+    LlamaGenerationOptions options;
+    options.max_tokens = 3;
+    options.temperature = 0.8;
+    options.top_k = 1;
+    options.top_p = 0.9;
+    options.seed = 42;
+    const LlamaGenerationResult sampled = engine.generate("a", options);
+    check(sampled.ok && sampled.text == "aaa",
+          "top_k=1 sampling should deterministically select token 0");
+}
+
 void test_special_token_filter_in_generation(
     const std::string& special_model_path) {
     LlamaEngineConfig config;
@@ -412,6 +435,7 @@ int main(int argc, char** argv) {
     test_load_tokenize_generate_unload(model_path);
     test_token_callback(model_path, eos_model_path);
     test_stop_strings(model_path);
+    test_sampling_options(model_path);
     test_special_token_filter_in_generation(special_model_path);
     std::cout << "llama engine tests passed\n";
     return 0;

@@ -142,6 +142,10 @@ struct EngineGenerateRequest {
     int tool_choice_mode = 0;  // 0 auto, 1 required, 2 none
     std::string tool_choice_name;
     bool parallel_tool_calls = false;
+    std::optional<double> temperature;
+    std::int32_t top_k = 0;
+    std::optional<double> top_p;
+    std::optional<std::uint32_t> seed;
     std::optional<std::uint32_t> max_tokens;
     EngineResponseKind response_kind = EngineResponseKind::generate;
     // Optional cancellation flag set by the active scheduler job.

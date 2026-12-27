@@ -1,6 +1,7 @@
 #include "llama_engine.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -12,6 +13,7 @@
 namespace {
 
 using ol::adapters::cppworker::LlamaEngine;
+using ol::adapters::cppworker::LlamaEmbeddingResult;
 using ol::adapters::cppworker::LlamaEngineConfig;
 using ol::adapters::cppworker::LlamaGenerationOptions;
 using ol::adapters::cppworker::LlamaGenerationResult;
@@ -316,6 +318,31 @@ void test_token_callback(const std::string& model_path,
           "EOG must not emit a token callback");
 }
 
+void test_embeddings(const std::string& model_path) {
+    LlamaEngineConfig config;
+    config.model_path = model_path;
+    config.n_ctx = 256;
+    config.n_batch = 16;
+    config.n_ubatch = 8;
+    config.n_threads = 1;
+    config.n_threads_batch = 1;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "embedding fixture failed to load: " + error);
+    const LlamaEmbeddingResult result = engine.embed("a");
+    check(result.ok && result.embedding.size() == 32 &&
+              result.token_count > 0,
+          "embedding must return n_embd floats and token count");
+    for (const float value : result.embedding) {
+        check(std::isfinite(value), "embedding values must be finite");
+    }
+    LlamaGenerationOptions options;
+    options.max_tokens = 2;
+    const LlamaGenerationResult generated = engine.generate("a", options);
+    check(generated.ok && generated.text == "aa",
+          "generation must still work after embedding mode");
+}
+
 void test_sampling_options(const std::string& model_path) {
     LlamaEngineConfig config;
     config.model_path = model_path;
@@ -435,6 +462,7 @@ int main(int argc, char** argv) {
     test_load_tokenize_generate_unload(model_path);
     test_token_callback(model_path, eos_model_path);
     test_stop_strings(model_path);
+    test_embeddings(model_path);
     test_sampling_options(model_path);
     test_special_token_filter_in_generation(special_model_path);
     std::cout << "llama engine tests passed\n";

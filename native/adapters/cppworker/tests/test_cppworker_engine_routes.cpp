@@ -504,6 +504,33 @@ void test_available_engine(const std::string& model_path,
                   .at("choices").at(0).at("message").at("content") == "aaa",
           "OpenAI top_k/sampling must remain deterministic");
 
+    response = post_json(router, "/api/embed",
+                         json{{"model", "tiny"}, {"input", "a"}});
+    expect_status(response, http::status::ok, "POST /api/embed");
+    const json embedded = parse_json(response, "POST /api/embed");
+    check(embedded.at("embeddings").size() == 1 &&
+              embedded.at("embeddings").at(0).size() == 32 &&
+              embedded.at("prompt_eval_count").get<std::uint32_t>() > 0,
+          "/api/embed must return one 32-float embedding and token count");
+    response = post_json(router, "/api/embeddings",
+                         json{{"model", "tiny"}, {"prompt", "a"}});
+    expect_status(response, http::status::ok, "POST /api/embeddings");
+    check(parse_json(response, "POST /api/embeddings")
+                  .at("embedding").size() == 32,
+          "/api/embeddings must return the legacy embedding array");
+    response = post_json(router, "/v1/embeddings",
+                         json{{"model", "tiny"}, {"input", {"a", "b"}}});
+    expect_status(response, http::status::ok, "POST /v1/embeddings");
+    const json openai_embeddings = parse_json(response, "POST /v1/embeddings");
+    check(openai_embeddings.at("object") == "list" &&
+              openai_embeddings.at("data").size() == 2 &&
+              openai_embeddings.at("data").at(0).at("object") ==
+                  "embedding" &&
+              openai_embeddings.at("data").at(0).at("embedding").size() == 32 &&
+              openai_embeddings.at("usage").at("total_tokens").get<std::uint32_t>() >
+                  0,
+          "/v1/embeddings must return OpenAI list/data/usage shape");
+
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},
                               {"messages",

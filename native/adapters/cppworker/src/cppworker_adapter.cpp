@@ -669,6 +669,66 @@ bool read_openai_sampling(const json& body, std::optional<double>& temperature,
            read_sampling_seed(body, seed, error);
 }
 
+bool read_embedding_inputs(const json& body, bool legacy,
+                           std::vector<std::string>& inputs,
+                           std::string& error) {
+    inputs.clear();
+    if (legacy) {
+        std::string text;
+        bool has_input = false;
+        if (!read_string_field(body, "input", has_input, text, error)) {
+            return false;
+        }
+        if (!has_input) {
+            std::string prompt;
+            bool has_prompt = false;
+            if (!read_string_field(body, "prompt", has_prompt, prompt, error)) {
+                return false;
+            }
+            if (has_prompt) {
+                has_input = true;
+                text = std::move(prompt);
+            }
+        }
+        if (!has_input || text.empty()) {
+            error = "input or prompt is required and must be a non-empty string";
+            return false;
+        }
+        inputs.push_back(std::move(text));
+        return true;
+    }
+    if (!body.contains("input") || body.at("input").is_null()) {
+        error = "input is required";
+        return false;
+    }
+    const auto& input = body.at("input");
+    if (input.is_string()) {
+        const std::string text = input.get<std::string>();
+        if (text.empty()) {
+            error = "input must not be empty";
+            return false;
+        }
+        inputs.push_back(text);
+        return true;
+    }
+    if (!input.is_array()) {
+        error = "input must be a string or an array of strings";
+        return false;
+    }
+    if (input.empty()) {
+        error = "input must contain at least one string";
+        return false;
+    }
+    for (const auto& item : input) {
+        if (!item.is_string() || item.get<std::string>().empty()) {
+            error = "input array must contain only non-empty strings";
+            return false;
+        }
+        inputs.push_back(item.get<std::string>());
+    }
+    return true;
+}
+
 bool read_generate_max_tokens(const json& body,
                               std::optional<std::uint32_t>& out,
                               std::string& error) {
@@ -2351,6 +2411,10 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
                         return make_openai_chat_response(request);
                     case EngineResponseKind::openai_completions:
                         return make_openai_completions_response(request);
+                    case EngineResponseKind::embedding_ollama:
+                    case EngineResponseKind::embedding_legacy:
+                    case EngineResponseKind::embedding_openai:
+                        return make_embeddings_response(request);
                     case EngineResponseKind::generate:
                         break;
                 }
@@ -2369,6 +2433,10 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
                     case EngineResponseKind::openai_completions:
                         stream_openai_completions_response(
                             *engine_service_, request, std::move(sink));
+                        break;
+                    case EngineResponseKind::embedding_ollama:
+                    case EngineResponseKind::embedding_legacy:
+                    case EngineResponseKind::embedding_openai:
                         break;
                     case EngineResponseKind::generate:
                         stream_generate_response(*engine_service_, request,
@@ -2458,6 +2526,18 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/models/active-queries", [this](const Request& request) {
         return handle_active_queries(request);
     });
+    router.add_dispatch(http::verb::post, "/api/embed",
+                        [this](const Request& request) {
+                            return handle_embeddings_request(request, 0);
+                        });
+    router.add_dispatch(http::verb::post, "/api/embeddings",
+                        [this](const Request& request) {
+                            return handle_embeddings_request(request, 1);
+                        });
+    router.add_dispatch(http::verb::post, "/v1/embeddings",
+                        [this](const Request& request) {
+                            return handle_embeddings_request(request, 2);
+                        });
     router.add_dispatch(http::verb::post, "/api/generate",
                         [this](const Request& request) {
                             return handle_generate_dispatch(request);
@@ -3663,6 +3743,142 @@ Response CppWorkerAdapter::handle_unload_model(const Request& request) {
     return ok_json(json{
         {"status", "unloaded"},
         {"name", result.name},
+    });
+}
+
+DispatchResult CppWorkerAdapter::handle_embeddings_request(
+    const Request& request, int surface) {
+    const bool openai = surface == 2;
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    if (!generation_scheduler_) {
+        return openai ? openai_error_response(
+                            http::status::service_unavailable,
+                            "generation worker is unavailable",
+                            "service_unavailable")
+                      : error_response(http::status::service_unavailable,
+                                       "generation worker is unavailable");
+    }
+    json body;
+    std::string error;
+    if (!parse_json_object(request.body(), body, error)) {
+        return openai ? openai_error_response(http::status::bad_request, error)
+                      : error_response(http::status::bad_request, error);
+    }
+    std::string model;
+    bool has_model = false;
+    if (!read_string_field(body, "model", has_model, model, error)) {
+        return openai ? openai_error_response(http::status::bad_request, error)
+                      : error_response(http::status::bad_request, error);
+    }
+    if (!has_model || model.empty()) {
+        return openai ? openai_error_response(
+                            http::status::bad_request,
+                            "'model' is required and must not be empty",
+                            "invalid_request_error")
+                      : error_response(
+                            http::status::bad_request,
+                            "'model' is required and must not be empty");
+    }
+    std::vector<std::string> inputs;
+    if (!read_embedding_inputs(body, surface == 1, inputs, error)) {
+        return openai ? openai_error_response(http::status::bad_request, error,
+                                              "invalid_request_error")
+                      : error_response(http::status::bad_request, error);
+    }
+    {
+        int load_status = 0;
+        std::string load_error;
+        if (!ensure_model_loaded_for_generation(model, load_status,
+                                                load_error)) {
+            return openai ? openai_error_response(
+                                static_cast<http::status>(load_status), load_error,
+                                load_status >= 500 ? "server_error"
+                                                   : "invalid_request_error")
+                          : error_response(static_cast<http::status>(load_status),
+                                           load_error);
+        }
+    }
+    EngineGenerateRequest engine_request;
+    engine_request.model = model;
+    engine_request.embedding_inputs = std::move(inputs);
+    engine_request.response_kind =
+        surface == 0
+            ? EngineResponseKind::embedding_ollama
+            : (surface == 1 ? EngineResponseKind::embedding_legacy
+                            : EngineResponseKind::embedding_openai);
+    const EngineGenerateResult validation =
+        engine_service_->validate_generate(engine_request);
+    if (validation.status != EngineServiceStatus::ok) {
+        if (openai) {
+            return openai_error_response(engine_status_to_http(validation.status),
+                                         validation.error, "server_error");
+        }
+        return engine_error_response(validation.status, validation.error,
+                                     "embedding failed");
+    }
+    engine_request.model = validation.model;
+    return AsyncResponse{
+        [this, engine_request = std::move(engine_request)](
+            ResponseCompletion done) mutable {
+            if (!generation_scheduler_) {
+                done(error_response(http::status::service_unavailable,
+                                    "generation worker is unavailable"));
+                return;
+            }
+            const GenerationSubmitStatus submitted =
+                generation_scheduler_->submit(std::move(engine_request), done);
+            if (submitted == GenerationSubmitStatus::accepted) {
+                return;
+            }
+            done(scheduler_error_response(submitted));
+        }};
+}
+
+Response CppWorkerAdapter::make_embeddings_response(
+    const EngineGenerateRequest& request) {
+    const bool openai =
+        request.response_kind == EngineResponseKind::embedding_openai;
+    const EngineEmbeddingResult result =
+        engine_service_->embed(request.model, request.embedding_inputs);
+    if (result.status != EngineServiceStatus::ok) {
+        if (openai) {
+            return openai_error_response(engine_status_to_http(result.status),
+                                         result.error.empty()
+                                             ? "embedding failed"
+                                             : result.error,
+                                         "server_error");
+        }
+        return engine_error_response(result.status, result.error,
+                                     "embedding failed");
+    }
+    const std::string model = result.model.empty() ? request.model : result.model;
+    if (request.response_kind == EngineResponseKind::embedding_legacy) {
+        if (result.embeddings.empty()) {
+            return error_response(http::status::internal_server_error,
+                                  "embedding failed");
+        }
+        return ok_json(json{{"embedding", result.embeddings[0]}});
+    }
+    if (request.response_kind == EngineResponseKind::embedding_ollama) {
+        return ok_json(json{{"model", model},
+                            {"embeddings", result.embeddings},
+                            {"prompt_eval_count", result.prompt_token_count}});
+    }
+    json data = json::array();
+    for (std::size_t i = 0; i < result.embeddings.size(); ++i) {
+        data.push_back(json{{"object", "embedding"},
+                            {"index", i},
+                            {"embedding", result.embeddings[i]}});
+    }
+    return ok_json(json{
+        {"object", "list"},
+        {"data", data},
+        {"model", model},
+        {"usage", json{{"prompt_tokens", result.prompt_token_count},
+                       {"total_tokens", result.prompt_token_count}}},
     });
 }
 

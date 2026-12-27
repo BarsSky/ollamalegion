@@ -144,6 +144,13 @@ struct LlamaGenerationOptions {
 // LlamaGenerationResult::text.
 using LlamaTokenCallback = std::function<void(std::string_view)>;
 
+struct LlamaEmbeddingResult {
+    bool ok = false;
+    std::string error;
+    std::vector<float> embedding;
+    std::uint32_t token_count = 0;
+};
+
 struct LlamaGenerationResult {
     bool ok = false;
     std::string error;
@@ -220,6 +227,10 @@ public:
                   std::vector<std::int32_t>& tokens,
                   std::string& error,
                   LlamaTokenizeOptions options = {}) const;
+
+    // Tokenizes text with add_special/parse_special and returns its pooled
+    // embedding (the same first n_embd vector as Go bridge_get_embeddings).
+    LlamaEmbeddingResult embed(std::string_view text);
 
     // Tokenizes prompt, decodes it, and greedily samples at most max_tokens
     // tokens. Stops on end-of-generation, max_tokens, or context capacity.

@@ -124,7 +124,8 @@ llama_token greedy_token(const float* logits, std::int32_t n_vocab) {
 bool decode_prompt(llama_context* context,
                    const std::vector<std::int32_t>& tokens,
                    std::uint32_t n_batch,
-                   std::string& error) {
+                   std::string& error,
+                   bool all_outputs = false) {
     if (n_batch == 0) {
         error = "context batch size is zero";
         return false;
@@ -154,7 +155,7 @@ bool decode_prompt(llama_context* context,
                 error = "llama_batch_ext_set_pos failed while decoding the prompt";
                 return false;
             }
-            if (offset + i + 1 == tokens.size() &&
+            if ((all_outputs || offset + i + 1 == tokens.size()) &&
                 !llama_batch_ext_set_output_logits(batch.get(), index, true)) {
                 error = "llama_batch_ext_set_output_logits failed";
                 return false;
@@ -336,6 +337,9 @@ bool LlamaEngine::load(std::string& error) {
     model_params.check_tensors = config_.check_tensors;
 
     llama_context_params context_params = llama_context_default_params();
+    // The same context serves both generation and embeddings; generation
+    // disables embedding mode at entry and embed() enables it again.
+    context_params.embeddings = true;
     context_params.n_ctx = config_.n_ctx;
     context_params.n_batch = config_.n_batch;
     context_params.n_ubatch = config_.n_ubatch;
@@ -724,6 +728,53 @@ LlamaChatParseResult LlamaEngine::parse_chat(
     return result;
 }
 
+LlamaEmbeddingResult LlamaEngine::embed(std::string_view text) {
+    LlamaEmbeddingResult result;
+    if (!is_loaded()) {
+        result.error = "engine is not loaded";
+        return result;
+    }
+    if (text.empty()) {
+        result.error = "embedding text must not be empty";
+        return result;
+    }
+    std::vector<std::int32_t> tokens;
+    std::string error;
+    if (!tokenize(text, tokens, error,
+                  LlamaTokenizeOptions{/*add_special=*/true,
+                                        /*parse_special=*/true})) {
+        result.error = error.empty() ? "tokenization failed" : error;
+        return result;
+    }
+    if (tokens.empty()) {
+        result.error = "embedding text produced no tokens";
+        return result;
+    }
+    if (tokens.size() > metadata_.n_batch) {
+        result.error = "embedding input exceeds n_batch";
+        return result;
+    }
+    llama_set_embeddings(context_, true);
+    llama_memory_clear(llama_get_memory(context_), true);
+    if (!decode_prompt(context_, tokens, metadata_.n_batch, error, true)) {
+        llama_set_embeddings(context_, false);
+        result.error = error.empty() ? "embedding decode failed" : error;
+        return result;
+    }
+    const float* embedding = llama_get_embeddings(context_);
+    if (embedding == nullptr) {
+        llama_set_embeddings(context_, false);
+        result.error = "llama_get_embeddings returned null";
+        return result;
+    }
+    result.embedding.assign(embedding,
+                            embedding + static_cast<std::size_t>(metadata_.n_embd));
+    result.token_count = static_cast<std::uint32_t>(tokens.size());
+    llama_set_embeddings(context_, false);
+    result.ok = true;
+    return result;
+}
+
 bool LlamaEngine::tokenize(std::string_view text,
                            std::vector<std::int32_t>& tokens,
                            std::string& error,
@@ -828,6 +879,7 @@ LlamaGenerationResult LlamaEngine::generate(
         result.error = "llama context has no memory";
         return result;
     }
+    llama_set_embeddings(context_, false);
     llama_memory_clear(memory, true);
 
     std::string decode_error;

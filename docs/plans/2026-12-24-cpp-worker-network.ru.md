@@ -496,6 +496,15 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] Embeddings API: engine `embed()` uses the model context in embedding
+  mode and returns the first `n_embd` vector per input; `/api/embed`
+  (Ollama batch), `/api/embeddings` (legacy) and `/v1/embeddings` (OpenAI
+  list/data/usage) are scheduled through the same worker/operation lock and
+  auto-load configured models. Engine/route tests use tiny fixture (32 floats,
+  batch/legacy/OpenAI shapes); Qwen3-4B CPU smoke returned 2×2560-float
+  embeddings for a two-input batch and a following chat returned `Hi!`;
+  CUDA/Vulkan Qwen3-4B smokes also returned 2×2560 embeddings and chat `Hi!`.
+  No streaming/truncation implementation.
 - [x] Optional sampling controls: `LlamaEngine` builds a llama.cpp sampler
   chain when `temperature > 0` (top_k/top_p/temperature/dist with optional
   seed); default remains greedy. Ollama `options.temperature`/`top_k`/`top_p`/

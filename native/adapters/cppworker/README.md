@@ -80,7 +80,7 @@ Implemented:
   configured name/path catalog and optional default model, explicit load/unload
   plus lazy generation auto-load with at most one loaded model, serialized engine
   access, `GET /api/tags`,
-  `GET /api/show`, public greedy `POST /api/generate`, and auth-wrapped
+  `GET /api/show`, public generation `POST /api/generate`, and auth-wrapped
   `POST /api/models/load` and `POST /api/models/unload`;
 - the Stage 2a `GenerationScheduler` owned by the adapter: one worker thread,
   bounded waiting queue, async completion, accepted-request accounting, queued
@@ -113,8 +113,7 @@ Explicitly out of scope in this increment:
   prompt-template `enable_thinking` for templates without embedded Jinja
   support and structured output, OpenAI
   `echo`/logprobs,
-  grammars, embeddings routes and
-  `POST /api/ollama/generate`;
+  grammars and `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, context
   continuation and sampling controls beyond `temperature`/`top_k`/`top_p`/
   `seed` (generation defaults to deterministic greedy);
@@ -161,9 +160,12 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string, `options.temperature`/`top_k`/`top_p`/`seed`, and `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages/sampling or tools without a model template; `501` structured output/template override; `409` model conflict; `503` engine unavailable |
 | `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, `temperature`/`top_p`/`seed` (native `top_k`), output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, and `tools`/`tool_choice`/`parallel_tool_calls`; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a model template or invalid sampling; `501` response_format/functions/function_call; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`, `temperature`/`top_p`/`seed` (native `top_k`); `501` echo/logprobs/best_of/suffix; `400`/`409`/`503` errors |
+| `POST` | `/api/embed` | public | `200` Ollama `{"model","embeddings":[[...]],"prompt_eval_count"}` with `input` string or array; auto-loads a configured model; `400`/`409`/`503` errors |
+| `POST` | `/api/embeddings` | public | `200` legacy `{"embedding":[...]}` for `input`/`prompt` string; auto-loads a configured model |
+| `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `options.temperature`/`top_k`/`top_p`/`seed`/`num_predict`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These twenty-six method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These twenty-nine method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1155,9 +1157,11 @@ Model routes (in addition to the table above):
   `context: []`, `tokens`, `durationMs` and `tokensPerSec`; OpenAI SSE sends a
   finish chunk followed by a separate usage chunk with empty `choices` when
   `stream_options.include_usage` is true (default), and honors
-  `include_usage=false`. Generation is deterministic greedy only;
-  temperature/top-k/top-p, context input/output continuation, reasoning-request
-  policy beyond output-level controls, grammar and keepalive are not
+  `include_usage=false`. Generation defaults to deterministic greedy; optional
+  `temperature`/`top_k`/`top_p`/`seed` sampling uses a llama.cpp sampler chain;
+  other sampling controls, context input/output continuation,
+  reasoning-request policy beyond output-level controls, grammar and keepalive
+  are not
   implemented; `/api/chat` supports tool definitions, tool-call history and
   non-stream/buffered streaming tool calls. Stage 1b itself had no streaming;
   Stage 2a moved accepted requests onto the single generation worker, and
@@ -1614,9 +1618,8 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the twenty-six method/path routes above exist; the Go middleware stack
+- only the twenty-nine method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
-  `/api/embed`/`/api/embeddings`,
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;
 - no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the
@@ -1660,7 +1663,11 @@ Known differences from the Go worker in this increment:
   owner-specific reasoning policy are not implemented; generation uses the
   embedded/fallback template, greedy by default or the optional sampler chain.
   Chat-template prompts are tokenized
-  with `parse_special=true`, matching `bridge_infer`. Generated text passes an
+  with `parse_special=true`, matching `bridge_infer`. Embedding routes use the
+  loaded model context in embedding mode, return the first `n_embd` vector per
+  input, and serialize through the same generation worker/operation lock; they
+  do not stream and do not implement truncation or batch-specific limits.
+  Generated text passes an
   R1124/R1126 data-driven special-token filter: tokenizer
   control/user-defined/unknown/unused/EOG token texts not referenced by the
   active template are dropped, template-referenced tokens remain, and

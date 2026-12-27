@@ -501,16 +501,28 @@ EngineGenerateResult EngineService::validate_generate(
         result.error = impl_->unavailable_error;
         return result;
     }
+    const bool is_embedding =
+        request.response_kind == EngineResponseKind::embedding_ollama ||
+        request.response_kind == EngineResponseKind::embedding_legacy ||
+        request.response_kind == EngineResponseKind::embedding_openai;
     const bool has_chat = !request.chat_messages.empty();
-    if (request.prompt.empty() && !has_chat) {
-        result.status = EngineServiceStatus::invalid_argument;
-        result.error = "prompt must not be empty";
-        return result;
-    }
-    if (!request.prompt.empty() && has_chat) {
-        result.status = EngineServiceStatus::invalid_argument;
-        result.error = "prompt and chat_messages are mutually exclusive";
-        return result;
+    if (is_embedding) {
+        if (request.embedding_inputs.empty()) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = "embedding input must not be empty";
+            return result;
+        }
+    } else {
+        if (request.prompt.empty() && !has_chat) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = "prompt must not be empty";
+            return result;
+        }
+        if (!request.prompt.empty() && has_chat) {
+            result.status = EngineServiceStatus::invalid_argument;
+            result.error = "prompt and chat_messages are mutually exclusive";
+            return result;
+        }
     }
 
     const std::string name =
@@ -767,6 +779,78 @@ EngineGenerateResult EngineService::generate(
             break;
     }
     if (!result.tool_calls.empty()) result.done_reason = "tool_calls";
+    result.status = EngineServiceStatus::ok;
+    return result;
+#endif
+}
+
+EngineEmbeddingResult EngineService::embed(
+    const std::string& requested_model,
+    const std::vector<std::string>& inputs) {
+    EngineEmbeddingResult result;
+    if (!impl_->available) {
+        result.status = EngineServiceStatus::unavailable;
+        result.error = impl_->unavailable_error;
+        return result;
+    }
+    if (inputs.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "embedding input must not be empty";
+        return result;
+    }
+    const std::string name =
+        requested_model.empty() ? impl_->default_model : requested_model;
+    if (name.empty()) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "model name is required";
+        return result;
+    }
+    if (find_model(impl_->models, name) == nullptr) {
+        result.status = EngineServiceStatus::not_found;
+        result.error = "model not found: " + name;
+        return result;
+    }
+    result.model = name;
+#if !defined(OL_CPPWORKER_ENGINE_ENABLED)
+    result.status = EngineServiceStatus::unavailable;
+    result.error =
+        "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+    return result;
+#else
+    std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+    std::string loaded_name;
+    {
+        std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
+        if (impl_->loaded) loaded_name = impl_->loaded_name;
+    }
+    if (loaded_name.empty()) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "no model is loaded";
+        return result;
+    }
+    if (loaded_name != name) {
+        result.status = EngineServiceStatus::conflict;
+        result.error = "model '" + name + "' is not loaded (loaded: '" +
+                       loaded_name + "')";
+        return result;
+    }
+    if (!impl_->engine) {
+        result.status = EngineServiceStatus::failed;
+        result.error = "engine state is inconsistent (no engine instance)";
+        return result;
+    }
+    for (const auto& input : inputs) {
+        const LlamaEmbeddingResult embedding = impl_->engine->embed(input);
+        if (!embedding.ok) {
+            result.status = EngineServiceStatus::failed;
+            result.error = embedding.error.empty()
+                               ? "embedding failed"
+                               : embedding.error;
+            return result;
+        }
+        result.prompt_token_count += embedding.token_count;
+        result.embeddings.push_back(embedding.embedding);
+    }
     result.status = EngineServiceStatus::ok;
     return result;
 #endif

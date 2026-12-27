@@ -215,6 +215,10 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_models_files(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::DispatchResult handle_embeddings_request(
+        const ol::worker_runtime::Request& request, int surface);
+    ol::worker_runtime::Response make_embeddings_response(
+        const EngineGenerateRequest& request);
     ol::worker_runtime::Response handle_infer_active(
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_infer_users(

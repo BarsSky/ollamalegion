@@ -96,6 +96,14 @@ struct EngineTokenizeResult {
     std::uint32_t token_count = 0;
 };
 
+struct EngineEmbeddingResult {
+    EngineServiceStatus status = EngineServiceStatus::failed;
+    std::string error;
+    std::string model;
+    std::vector<std::vector<float>> embeddings;
+    std::uint32_t prompt_token_count = 0;
+};
+
 struct EngineOperationResult {
     EngineServiceStatus status = EngineServiceStatus::failed;
     std::string error;
@@ -128,6 +136,9 @@ enum class EngineResponseKind {
     chat,
     openai_chat,
     openai_completions,
+    embedding_ollama,
+    embedding_legacy,
+    embedding_openai,
 };
 
 struct EngineGenerateRequest {
@@ -138,6 +149,8 @@ struct EngineGenerateRequest {
     // formatter runs on the serialized generation worker while the engine is
     // locked; messages are validated again there.
     std::vector<EngineChatMessage> chat_messages;
+    // Non-empty selects the embedding surfaces instead of prompt/chat.
+    std::vector<std::string> embedding_inputs;
     std::vector<EngineChatTool> tools;
     int tool_choice_mode = 0;  // 0 auto, 1 required, 2 none
     std::string tool_choice_name;
@@ -219,6 +232,8 @@ public:
     EngineOperationResult unload(const std::string& requested_name);
     EngineTokenizeResult tokenize(const std::string& requested_model,
                                   const std::string& text);
+    EngineEmbeddingResult embed(const std::string& requested_model,
+                                const std::vector<std::string>& inputs);
     // Nonblocking preflight used by the async route before enqueueing. It
     // mirrors generate()'s availability/prompt/model/max-token/loaded-state
     // checks but does not take the operation mutex or run the engine.

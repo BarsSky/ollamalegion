@@ -4,6 +4,10 @@
   tool/special-token/capability changes; full CTest passed 8/8 in both, GPU
   visibility smokes reported CUDA0/Vulkan0 (RTX 3070), and Qwen3-4B chat
   returned `Hi!` on both builds.
+- Native embeddings API: `/api/embed` (Ollama batch), `/api/embeddings`
+  (legacy) and `/v1/embeddings` (OpenAI) use the loaded model's embedding mode
+  through the generation worker and return one 32-float (n_embd) vector per
+  input; auto-load and route/engine tests included.
 - Native optional sampling controls: `temperature`, `top_k`, `top_p`, `seed`
   via a llama.cpp sampler chain on Ollama generate/chat and OpenAI
   chat/completions; greedy remains the default. Invalid numeric values are

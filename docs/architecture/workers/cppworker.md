@@ -153,7 +153,8 @@ Latest Go-worker changes are captured in
   streaming tool calls (JSON/XML fallback, tool history, `parse_special=true`),
   data-driven special-token filter, GGUF capability cards in model-dir
   inventory, `/v1/completions`
-  (non-stream/SSE), `load-with-params`/`reload` subsets (runtime
+  (non-stream/SSE), embeddings routes (`/api/embed`, `/api/embeddings`,
+  `/v1/embeddings`), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, read-only
   `/api/models/files`/refresh, activity snapshots and active `/api/cancel`
   (all/model/user/id) now exist; no full model lifecycle/profiles, full

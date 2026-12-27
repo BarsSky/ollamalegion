@@ -158,6 +158,9 @@ public:
         const std::string& requested_name,
         const std::string& requested_path,
         const EngineLoadOptions& options = {});
+    // Effective options of the currently loaded model (all fields populated);
+    // empty when no model is loaded.
+    EngineLoadOptions loaded_load_options() const;
     EngineOperationResult unload(const std::string& requested_name);
     // Nonblocking preflight used by the async route before enqueueing. It
     // mirrors generate()'s availability/prompt/model/max-token/loaded-state

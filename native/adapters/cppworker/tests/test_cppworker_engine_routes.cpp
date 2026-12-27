@@ -607,6 +607,16 @@ void test_available_engine(const std::string& model_path,
     check(parse_json(response, "GET /api/show after load-with-params")
                   .at("metadata").at("n_batch") == 8,
           "load-with-params must apply batchSize");
+    response = post_json(router, "/api/models/reload",
+                         json{{"name", "tiny"}, {"batchSize", 16}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "POST /api/models/reload");
+    response = call(router, http::verb::get, "/api/show?name=tiny");
+    expect_status(response, http::status::ok,
+                  "GET /api/show after reload");
+    check(parse_json(response, "GET /api/show after reload")
+                  .at("metadata").at("n_batch") == 16,
+          "reload must apply batchSize while keeping the model");
     response = post_json(router, "/api/models/load-with-params",
                          json{{"name", "tiny"}, {"slotPlan", json::object()}},
                          bearer_headers());

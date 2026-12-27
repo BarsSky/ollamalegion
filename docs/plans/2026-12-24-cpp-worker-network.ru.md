@@ -88,7 +88,8 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/chat` (template/fallback, non-stream/NDJSON) и `/v1/chat/completions`
   (OpenAI JSON/SSE) и `/v1/completions` (text/SSE), а также
   `/api/models/load-with-params` (subset: gpuLayers/contextSize/contextPerSeq/
-  batchSize/parallel/nThreads); нет tools/reasoning/structured parser,
+  batchSize/parallel/nThreads) и `/api/models/reload` (тот же subset с
+  наследованием текущих параметров); нет tools/reasoning/structured parser,
   cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
@@ -307,9 +308,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Stage 1b: `/api/tags`, минимальный `/api/show`, auth-protected
   `/api/models/load|unload`, `/api/generate` greedy non-stream, engine health;
   opt-in CTest **5/5** MSVC/MinGW на tiny GGUF.
-- [ ] Полный model registry/profiles/lazy auto-load/reload; `/api/info` full;
+- [ ] Полный model registry/profiles/lazy auto-load; `/api/info` full;
   Go-exact `/api/show` response и полный формат `/api/models`; расширенные
-  поля `load-with-params`.
+  поля `load-with-params`/`reload`.
 - [x] Stage 2b: один NDJSON streaming-путь для `/api/generate` на одном
   worker-е, pre-header reservation, admin gate; opt-in CTest 6/6 по README
   (в этой проверке native-тесты не перезапускались).
@@ -350,6 +351,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   (`slotPlan`, `operatorLoad`, advanced, profiles и т.п.) — явный `501`;
   MinGW default CTest 3/3 и MSVC route test (batchSize=8 проверен через show)
   прошли. Полный model registry/profiles/lazy/reload ещё нет.
+- [x] `POST /api/models/reload` (auth): требует currently loaded model,
+  наследует effective options из последнего load (включая load-with-params),
+  применяет тот же subset overrides, unload+load; unsupported поля — `501`.
+  MSVC route test (batchSize 8 → 16, show подтверждает) и MinGW default
+  CTest 3/3 прошли. Полный registry/profiles/lazy ещё нет.
 - [ ] cancel по disconnect, таймауты, полный OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.
 

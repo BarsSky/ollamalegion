@@ -98,8 +98,8 @@ Explicitly out of scope in this increment:
   (the single worker serializes accepted requests), lazy auto-load, automatic
   model replacement, load progress/cancel/force, per-request cancellation or
   timeout, model registry beyond the explicit catalog, model profiles,
-  `/load` and `/api/models/reload`; `/api/models/load-with-params` supports
-  only the explicit subset below and rejects other semantic fields with `501`;
+  `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
+  the explicit subset below and reject other semantic fields with `501`;
 - full Go cppworker parity, native chat tool calls/reasoning/structured output,
   OpenAI `echo`/logprobs/stop, grammars, embeddings/tokenize routes and
   `POST /api/ollama/generate`;
@@ -137,13 +137,14 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
+| `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params`; `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; `400` invalid messages; `501` unsupported tools/reasoning/structured-output/template override; `409` model conflict; `503` engine unavailable |
 | `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; `501` tools/response-format/reasoning; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; `501` echo/logprobs/best_of/suffix/stop; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These eighteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These nineteen method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1436,22 +1437,23 @@ spike. The default CTest set is three tests (adapter, CLI help, registration).
 
 Known differences from the Go worker in this increment:
 
-- only the eighteen method/path routes above exist; the Go middleware stack
+- only the nineteen method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/embed`/`/api/embeddings`, `/api/tokenize`,
-  `/api/ollama/generate`, `/api/ollama/tags`, `/load`, `/api/models/reload`
-  and the other Go handlers are absent;
+  `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
+  are absent;
 - no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the
   load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views
-  and `/api/info` is a subset; `/api/models/load-with-params` supports only the
-  listed subset; `/api/chat` is text-only and rejects tools,
+  and `/api/info` is a subset; `/api/models/load-with-params` and
+  `/api/models/reload` support only the listed subset; `/api/chat` is text-only
+  and rejects tools,
   reasoning, structured output, logit bias and template overrides with `501`;
 - the `"build"`-on-empty deviation described in the version contract;
 - the common router's compact `404`/`405` bodies and method-aware 405s differ
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
   Go-compatible `POST` JSON here;
 - no model registry, multi-slot scheduler, queue classes/priorities, parallel
-  engine generation, lazy/auto-load, load progress/cancel/force, reload or
+  engine generation, lazy/auto-load, load progress/cancel/force or
   automatic replacement; the service holds at most one loaded model and returns
   `409` when a different model is loaded. A single worker serializes accepted
   generation requests; load/unload return `409` busy while generation is queued

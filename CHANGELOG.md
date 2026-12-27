@@ -22,6 +22,9 @@
 - Native `POST /api/models/load-with-params` subset: per-load `gpuLayers`,
   `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`;
   unsupported profile/slotPlan/operatorLoad/advanced fields return `501`.
+- Native `POST /api/models/reload` subset: unload+load of the currently loaded
+  model while inheriting its effective load options; same explicit overrides;
+  unsupported fields return `501`.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

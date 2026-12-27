@@ -94,6 +94,7 @@ struct EngineService::Impl {
     bool loaded = false;
     std::string loaded_name;
     std::uint64_t loaded_at_unix = 0;
+    EngineLoadOptions loaded_options;
     EngineModelMetadata loaded_metadata;
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
@@ -187,6 +188,14 @@ EngineModelListResult EngineService::list_models() const {
         result.models.push_back(std::move(info));
     }
     result.status = EngineServiceStatus::ok;
+    return result;
+}
+
+EngineLoadOptions EngineService::loaded_load_options() const {
+    EngineLoadOptions result;
+    if (!impl_->available) return result;
+    std::lock_guard<std::mutex> lock(impl_->state_mutex);
+    if (impl_->loaded) result = impl_->loaded_options;
     return result;
 }
 
@@ -355,8 +364,7 @@ EngineOperationResult EngineService::load(
         options.n_batch.value_or(impl_->config.n_batch);
     engine_config.n_ubatch =
         options.n_ubatch.value_or(impl_->config.n_ubatch);
-    if (!options.n_ubatch.has_value() && options.n_batch.has_value() &&
-        engine_config.n_ubatch > engine_config.n_batch) {
+    if (engine_config.n_ubatch > engine_config.n_batch) {
         engine_config.n_ubatch = engine_config.n_batch;
     }
     engine_config.n_seq_max =
@@ -386,6 +394,13 @@ EngineOperationResult EngineService::load(
             std::chrono::duration_cast<std::chrono::seconds>(
                 std::chrono::system_clock::now().time_since_epoch())
                 .count());
+        impl_->loaded_options.n_gpu_layers = engine_config.n_gpu_layers;
+        impl_->loaded_options.n_ctx = engine_config.n_ctx;
+        impl_->loaded_options.n_batch = engine_config.n_batch;
+        impl_->loaded_options.n_ubatch = engine_config.n_ubatch;
+        impl_->loaded_options.n_seq_max = engine_config.n_seq_max;
+        impl_->loaded_options.n_threads = engine_config.n_threads;
+        impl_->loaded_options.n_threads_batch = engine_config.n_threads_batch;
         impl_->loaded_metadata = std::move(metadata);
     }
     result.status = EngineServiceStatus::ok;
@@ -443,6 +458,7 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
         impl_->loaded = false;
         impl_->loaded_name.clear();
         impl_->loaded_at_unix = 0;
+        impl_->loaded_options = {};
         impl_->loaded_metadata = {};
     }
     result.status = EngineServiceStatus::ok;
@@ -654,6 +670,8 @@ void EngineService::shutdown() noexcept {
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->loaded = false;
         impl_->loaded_name.clear();
+        impl_->loaded_at_unix = 0;
+        impl_->loaded_options = {};
         impl_->loaded_metadata = {};
     } catch (...) {
         // stop() is noexcept; an impossible lock failure must not escape.

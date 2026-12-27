@@ -361,6 +361,9 @@ void test_config_state_and_direct_routes() {
                               "/api/models/load-with-params"),
         "default POST /api/models/load-with-params");
     expect_engine_unavailable(
+        authenticated_request(http::verb::post, "/api/models/reload"),
+        "default POST /api/models/reload");
+    expect_engine_unavailable(
         authenticated_request(http::verb::post, "/api/models/unload"),
         "default POST /api/models/unload");
 

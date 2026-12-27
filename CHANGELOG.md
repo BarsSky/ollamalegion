@@ -1,3 +1,13 @@
+## [Unreleased — R1191: Qwen4 RPC + slotPlan + long prompt, 2026-12-27]
+
+- Qwen4 loaded through balancer with RPC and slotPlan (`small=1024`/`large=3072`)
+  on r1189: `plan_source=rpc`, actual layout `CPU=26 CUDA0=9 RPC0=7`,
+  slotPlan actual `total_ctx=6144`, plan `total_ctx=4096`.
+- Concurrent long (2522 tokens) + short requests:
+  `requests=2, drafted=30, accepted=3, generated=12`; both `stop`
+  (`The sea stretched...`, `Jupiter`). No MTP/decode errors.
+- Artifact: `dist/qwen38-mtp/qwen4-mtp-slotplan-rpc-long.json`.
+
 ## [Unreleased — R1190: Qwen4 RPC + parallel MTP live, 2026-12-27]
 
 - With the RPC donor active (`192.168.13.34:50052` HTTP 200), Qwen4-35B-A3B

@@ -1098,10 +1098,15 @@ R1190: Qwen4 RPC + parallel MTP подтверждён при активном �
 `CPU=26 CUDA0=9 RPC0=7`; два одновременных streaming-запроса дали
 `requests=2, drafted=21, accepted=6, generated=14`, оба `stop`.
 
+R1191: Qwen4 RPC + slotPlan + long prompt: `plan_source=rpc`, layout
+`CPU=26 CUDA0=9 RPC0=7`, slotPlan actual `total_ctx=6144` (plan 4096);
+длинный (2522) + короткий: `requests=2, drafted=30, accepted=3,
+generated=12`, оба `stop`. Artifact
+`dist/qwen38-mtp/qwen4-mtp-slotplan-rpc-long.json`.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
-prefill/begin; reasoning-fallback в параллельном MTP ещё не проверен;
-Qwen4 RPC + slotPlan отдельно не проверялся; balancer-прокси загрузки
-Qwen4/SlotPlan всё ещё обрывается по таймауту (обход — direct load).
+prefill/begin; reasoning-fallback в параллельном MTP ещё не проверен.
+Balancer-прокси загрузки с активным донором теперь проходит.
 
 ### P3 handoff (R1176)
 

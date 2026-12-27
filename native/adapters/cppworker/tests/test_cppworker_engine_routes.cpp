@@ -1977,6 +1977,61 @@ void test_delete_configured_model(const std::string& model_path,
     std::filesystem::remove_all(temp_dir, std::error_code{});
 }
 
+void test_delete_configured_split_model(const std::string& model_path,
+                                          const std::string& eos_path) {
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path() /
+        ("cppworker-split-delete-" + std::to_string(std::time(nullptr)));
+    std::filesystem::create_directories(temp_dir, std::error_code{});
+    const std::filesystem::path first =
+        temp_dir / "splitdel-00001-of-00002.gguf";
+    const std::filesystem::path second =
+        temp_dir / "splitdel-00002-of-00002.gguf";
+    std::filesystem::copy_file(
+        model_path, first, std::filesystem::copy_options::overwrite_existing);
+    {
+        std::ofstream second_part(second, std::ios::binary);
+        const std::string filler(128, 'x');
+        second_part.write(filler.data(),
+                          static_cast<std::streamsize>(filler.size()));
+    }
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.models_dir = temp_dir.string();
+    config.engine.models = {{"splitdel", first.string()}};
+    config.engine.default_model.clear();
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/delete",
+                                  json{{"name", "splitdel"}},
+                                  bearer_headers());
+    expect_status(response, http::status::ok, "delete split configured model");
+    const json deleted = parse_json(response, "delete split configured model");
+    check(deleted.at("split") == true &&
+              deleted.at("filesDeleted") == 2 &&
+              !std::filesystem::exists(first) &&
+              !std::filesystem::exists(second) &&
+              std::filesystem::exists(temp_dir / "splitdel.deleted.json"),
+          "split delete must remove every part and persist a marker");
+    response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "tags after split delete");
+    const json split_tags = parse_json(response, "tags after split delete");
+    check(split_tags.at("models").empty(),
+          "split model must disappear from tags after delete");
+    adapter.stop();
+    CppWorkerAdapter restarted(config, CppWorkerState{});
+    Router restart_router;
+    restarted.register_routes(restart_router, make_api_auth(config));
+    response = call(restart_router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "tags after split restart");
+    check(parse_json(response, "tags after split restart")
+                  .at("models")
+                  .empty(),
+          "split deletion marker must survive restart");
+    restarted.stop();
+    std::filesystem::remove_all(temp_dir, std::error_code{});
+}
+
 void test_create_alias(const std::string& model_path) {
     const std::filesystem::path temp_dir =
         std::filesystem::temp_directory_path() /
@@ -2212,6 +2267,7 @@ int main(int argc, char** argv) {
     test_model_alias(model_path);
     test_create_alias(model_path);
     test_delete_configured_model(model_path, eos_path);
+    test_delete_configured_split_model(model_path, eos_path);
     test_capacity_plan_lease(model_path, eos_path);
     test_profile_sync(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);

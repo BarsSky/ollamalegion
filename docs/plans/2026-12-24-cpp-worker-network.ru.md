@@ -541,10 +541,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
 - [x] Configured GGUF deletion: `/api/delete` removes an unloaded managed
-  single-file model under `models_dir`, writes a `.deleted.json` marker so the
-  config entry stays hidden after restart, and drops aliases pointing at it;
-  route test covers delete + restart. Split/out-of-dir remain 501; loaded
-  models and loaded aliases are 409.
+  model under `models_dir` (single file or complete split set), writes a
+  `.deleted.json` marker so the config entry stays hidden after restart, and
+  drops aliases pointing at it; route tests cover single and split delete +
+  restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
+  409.
 - [x] Profile edge tests: fake-balancer tests now cover `disabled` → 403 and
   `ignoreDefaults` → no injected contextSize; existing load/profile tests stay
   green.

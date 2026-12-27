@@ -158,7 +158,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (GGUF geometry, `digest`/`modified_at`/`details`, flat `kvPlan`, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
 | `POST` | `/api/create` | `auth.wrap` | `200 {"status":"created","name":...}`; JSON `name`, `from` (or `modelfile` with a `FROM` line); creates a `<name>.gguf.json` alias sidecar in `models_dir`, rescans, and makes the alias available immediately; `400` invalid name/source; `404` source model; `409` name/sidecar conflict; `503` models directory/engine unavailable |
 | `POST` | `/api/copy` | `auth.wrap` | copies a model file into `models_dir` as `<destination>.gguf` with a `<destination>.gguf.json` sidecar and refreshes the catalog; `400` missing/invalid names; `404` source; `409` existing destination; `503` no models dir/engine |
-| `POST` | `/api/delete` | `auth.wrap` | `200 {"status":"deleted",...}`; deletes an alias sidecar, or a managed non-split configured GGUF under `models_dir` plus its `.deleted.json` persistence marker and removes catalog/aliases from memory; `409` loaded or missing file; `501` split or outside `models_dir`; `400` unsafe name; `404` unknown; `503` unavailable |
+| `POST` | `/api/delete` | `auth.wrap` | `200 {"status":"deleted",...}`; deletes an alias sidecar, or a managed configured GGUF under `models_dir` (single file or complete split set) plus its `.deleted.json` persistence marker and removes catalog/aliases from memory; `409` loaded/missing file/missing split part; `501` outside `models_dir`; `400` unsafe name; `404` unknown; `503` unavailable |
 | `POST` | `/api/models/delete` | `auth.wrap` | alias of `/api/delete` with the same name/body contract |
 | `DELETE` | `/api/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/delete` |
 | `DELETE` | `/api/models/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/models/delete` |
@@ -1261,9 +1261,13 @@ Service semantics:
   `models_dir` and returns sorted `.gguf` entries (`name`, `size`, `sizeBytes`,
   `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;
   entries include GGUF metadata and split grouping. `POST /api/models/refresh`
-  additionally rescans alias sidecars. Downloads, import/export, configured
-  configured GGUF deletion is not implemented; alias-sidecar delete,
-  stale-alias pruning and file copy are.
+  additionally rescans alias sidecars. Downloads/import/export remain
+  unimplemented; configured GGUF deletion covers unloaded managed single-file
+  and complete split sets under `models_dir`: every part is removed, a
+  `<name>.deleted.json` marker hides the config entry on restart, and aliases
+  pointing at it are dropped from the live catalog (sidecar files remain).
+  Out-of-`models_dir` deletion returns `501`; a missing split part returns
+  `409`.
 - **At most one loaded model.** Loading the already-loaded name returns
   `200 {"status":"already_loaded",...}`; loading a different configured model
   returns `409` until the current one is explicitly unloaded. There is no

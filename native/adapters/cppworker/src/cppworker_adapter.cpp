@@ -4420,21 +4420,53 @@ Response CppWorkerAdapter::handle_delete_model(const Request& request) {
             std::string split_base;
             int split_part = 0;
             int split_total = 0;
-            if (parse_split_gguf_filename(filename, split_base, split_part,
-                                          split_total)) {
-                return error_response(
-                    http::status::not_implemented,
-                    "deleting split GGUF models is not implemented");
+            std::vector<std::filesystem::path> deletion_files;
+            const bool split =
+                parse_split_gguf_filename(filename, split_base, split_part,
+                                          split_total);
+            if (split) {
+                const std::string prefix =
+                    filename.substr(0, filename.size() - 20);
+                if (!prefix.empty()) {
+                    const auto pad5 = [](int value) {
+                        std::string text = std::to_string(value);
+                        return std::string(5 - text.size(), '0') + text;
+                    };
+                    for (int part = 1; part <= split_total; ++part) {
+                        const std::filesystem::path part_path =
+                            model_path.parent_path() /
+                            (prefix + "-" + pad5(part) + "-of-" +
+                             pad5(split_total) + ".gguf");
+                        std::error_code part_error;
+                        if (!std::filesystem::is_regular_file(part_path,
+                                                               part_error)) {
+                            return error_response(
+                                http::status::conflict,
+                                "split GGUF part is missing: " +
+                                    part_path.filename().string());
+                        }
+                        deletion_files.push_back(part_path);
+                    }
+                }
             }
-            std::error_code file_error;
-            if (!std::filesystem::is_regular_file(model_path, file_error)) {
-                return error_response(http::status::conflict,
-                                      "configured model file is missing");
+            if (deletion_files.empty()) {
+                std::error_code file_error;
+                if (!std::filesystem::is_regular_file(model_path,
+                                                       file_error)) {
+                    return error_response(http::status::conflict,
+                                          "configured model file is missing");
+                }
+                deletion_files.push_back(model_path);
             }
-            std::filesystem::remove(model_path, file_error);
-            if (file_error) {
-                return error_response(http::status::internal_server_error,
-                                      "failed to delete configured model file");
+            for (const auto& deletion_file : deletion_files) {
+                std::error_code file_error;
+                std::filesystem::remove(deletion_file, file_error);
+                if (file_error) {
+                    return error_response(
+                        http::status::internal_server_error,
+                        "failed to delete configured model file: " +
+                            deletion_file.filename().string());
+                }
             }
             const std::filesystem::path marker =
                 std::filesystem::path(config_.engine.models_dir) /
@@ -4448,6 +4480,8 @@ Response CppWorkerAdapter::handle_delete_model(const Request& request) {
             }
             marker_file << json{{"name", name},
                                 {"path", model_path.generic_string()},
+                                {"split", split},
+                                {"deletedFiles", deletion_files.size()},
                                 {"deletedAt", utc_timestamp()}}
                                .dump();
             marker_file.close();
@@ -4465,7 +4499,9 @@ Response CppWorkerAdapter::handle_delete_model(const Request& request) {
                                 {"name", name},
                                 {"alias", false},
                                 {"source", configured_path},
-                                {"deletedFile", true}});
+                                {"deletedFile", true},
+                                {"split", split},
+                                {"filesDeleted", deletion_files.size()}});
         }
         return error_response(http::status::not_found,
                               "model or alias not found: " + name);

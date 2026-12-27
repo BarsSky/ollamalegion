@@ -837,6 +837,7 @@ EngineOperationResult EngineService::load(
         impl_->loaded_options.n_threads_batch = engine_config.n_threads_batch;
         impl_->loaded_options.use_mmap = engine_config.use_mmap;
         impl_->loaded_options.numa = options.numa;
+        impl_->loaded_options.enable_reasoning = options.enable_reasoning;
         impl_->loaded_options.flash_attn_type = engine_config.flash_attn_type;
         if (!engine_config.kv_cache_type.empty()) {
             impl_->loaded_options.kv_cache_type = engine_config.kv_cache_type;

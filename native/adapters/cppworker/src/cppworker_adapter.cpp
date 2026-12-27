@@ -1633,6 +1633,14 @@ bool read_engine_runtime_options(const json& body, EngineLoadOptions& options,
         }
         options.numa = body.at("numa").get<bool>();
     }
+    if (body.contains("enableReasoning") &&
+        !body.at("enableReasoning").is_null()) {
+        if (!body.at("enableReasoning").is_boolean()) {
+            error = "'enableReasoning' must be a boolean";
+            return false;
+        }
+        options.enable_reasoning = body.at("enableReasoning").get<bool>();
+    }
     if (body.contains("splitMode") && !body.at("splitMode").is_null()) {
         if (!body.at("splitMode").is_number_integer()) {
             error = "'splitMode' must be an integer (-1 default, 0..3)";
@@ -4846,6 +4854,9 @@ Response CppWorkerAdapter::handle_model_effective(
         if (profile->flash_attn) profile_json["flashAttn"] = *profile->flash_attn;
         if (profile->use_mmap) profile_json["useMmap"] = *profile->use_mmap;
         if (profile->numa) profile_json["numa"] = *profile->numa;
+        if (profile->enable_reasoning) {
+            profile_json["enableReasoning"] = *profile->enable_reasoning;
+        }
         out["profile"] = std::move(profile_json);
     }
     const EngineModelListResult list = engine_service_->list_models();
@@ -5470,6 +5481,7 @@ Response CppWorkerAdapter::handle_runtime_config_loaded(
                 {"kv_cache_type", options.kv_cache_type.value_or(
                                       std::string())},
                 {"use_mmap", options.use_mmap.value_or(true)},
+                {"enable_reasoning", options.enable_reasoning},
             };
             if (shown.status == EngineServiceStatus::ok &&
                 shown.has_metadata) {
@@ -6018,6 +6030,10 @@ void CppWorkerAdapter::ensure_profiles() {
         if (value.contains("numa") && value.at("numa").is_boolean()) {
             profile.numa = value.at("numa").get<bool>();
         }
+        if (value.contains("enableReasoning") &&
+            value.at("enableReasoning").is_boolean()) {
+            profile.enable_reasoning = value.at("enableReasoning").get<bool>();
+        }
         if (value.contains("kvCacheType") &&
             value.at("kvCacheType").is_string()) {
             profile.kv_cache_type = value.at("kvCacheType").get<std::string>();
@@ -6112,6 +6128,9 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
     }
     if (profile.numa && !options.numa) {
         options.numa = *profile.numa;
+    }
+    if (profile.enable_reasoning && !options.enable_reasoning) {
+        options.enable_reasoning = *profile.enable_reasoning;
     }
     if (!options.kv_cache_type && !profile.kv_cache_type.empty()) {
         options.kv_cache_type = profile.kv_cache_type;
@@ -6328,6 +6347,9 @@ Response CppWorkerAdapter::handle_load_model(const Request& request) {
     if (options.n_threads) applied["nThreads"] = *options.n_threads;
     if (options.use_mmap) applied["useMmap"] = *options.use_mmap;
     if (options.numa) applied["numa"] = *options.numa;
+    if (options.enable_reasoning) {
+        applied["enableReasoning"] = *options.enable_reasoning;
+    }
     if (options.flash_attn_type) {
         applied["flashAttn"] = *options.flash_attn_type;
     }
@@ -6603,7 +6625,7 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         "path", "plan_id",
         "placementPolicy", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
-        "enableReasoning", "mmprojPath", "advanced", "slotPlan"};
+        "mmprojPath", "advanced", "slotPlan"};
     for (const auto& field : unsupported_fields) {
         if (body.contains(field) && !body.at(field).is_null()) {
             return error_response(
@@ -6793,6 +6815,9 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     if (effective.n_threads) applied["nThreads"] = *effective.n_threads;
     if (effective.use_mmap) applied["useMmap"] = *effective.use_mmap;
     if (effective.numa) applied["numa"] = *effective.numa;
+    if (effective.enable_reasoning) {
+        applied["enableReasoning"] = *effective.enable_reasoning;
+    }
     if (effective.flash_attn_type) {
         applied["flashAttn"] = *effective.flash_attn_type;
     }
@@ -6855,7 +6880,7 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         "plan_id",
         "placementPolicy", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
-        "enableReasoning", "mmprojPath", "advanced", "slotPlan"};
+        "mmprojPath", "advanced", "slotPlan"};
     for (const auto& field : unsupported_fields) {
         if (body.contains(field) && !body.at(field).is_null()) {
             return error_response(
@@ -6934,6 +6959,9 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     if (options.n_threads) applied["nThreads"] = *options.n_threads;
     if (options.use_mmap) applied["useMmap"] = *options.use_mmap;
     if (options.numa) applied["numa"] = *options.numa;
+    if (options.enable_reasoning) {
+        applied["enableReasoning"] = *options.enable_reasoning;
+    }
     if (options.flash_attn_type) {
         applied["flashAttn"] = *options.flash_attn_type;
     }

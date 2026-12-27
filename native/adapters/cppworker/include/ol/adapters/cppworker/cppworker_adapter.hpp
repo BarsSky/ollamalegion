@@ -330,6 +330,7 @@ private:
         std::optional<bool> flash_attn;
         std::optional<bool> use_mmap;
         std::optional<bool> numa;
+        std::optional<bool> enable_reasoning;
         std::string kv_cache_type;
         int parallel = 0;
         bool disabled = false;

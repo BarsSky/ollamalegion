@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- `enableReasoning` is accepted/stored/echoed on load/reload/profile (not yet
+  applied as generation default).
 - `/api/show` now includes digest/modified_at/GGUF details; `/api/tags`
   parameter_size falls back to the layer/embedding estimate.
 - `/api/tags` now includes `modified_at` from the model file mtime; route test

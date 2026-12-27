@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] `enableReasoning` compatibility: boolean accepted by load/reload and
+  profiles, stored in load options, echoed in `applied`, effective/profile and
+  runtime loaded-model views; profile test covers it.
 - [x] Show parity details: `/api/show` includes digest, modified_at and GGUF
   details; tags parameter_size falls back to layer/embedding estimate; route
   tests updated.

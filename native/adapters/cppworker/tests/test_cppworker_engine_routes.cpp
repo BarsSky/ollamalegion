@@ -461,6 +461,18 @@ void test_available_engine(const std::string& model_path,
                   .contains("kvPlan"),
           "/api/show must expose capabilities, geometry and flat KV plan");
 
+    response = post_json(router, "/api/cancel",
+                         json{{"model", "tiny"}, {"cancel_load", true}},
+                         bearer_headers());
+    expect_status(response, http::status::ok,
+                  "POST /api/cancel cancel_load without active load");
+    const json cancel_load_body =
+        parse_json(response, "POST /api/cancel cancel_load");
+    check(cancel_load_body.at("by") == "load" &&
+              cancel_load_body.at("status") == "no_active_load" &&
+              cancel_load_body.at("cancel_load") == true,
+          "cancel_load without a load must report no_active_load");
+
     response = call(router, http::verb::get, "/api/models/files");
     expect_status(response, http::status::ok, "GET /api/models/files");
     const json files_body = parse_json(response, "GET /api/models/files");

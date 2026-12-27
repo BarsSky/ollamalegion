@@ -7,6 +7,8 @@
 
 #include <chrono>
 #include <cstddef>
+#include <functional>
+#include <thread>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -273,6 +275,10 @@ private:
         const EngineGenerateRequest& request);
     bool ensure_model_loaded_for_generation(std::string& model, int& http_status,
                                             std::string& error);
+    ol::worker_runtime::AsyncResponse make_async_model_operation(
+        ol::worker_runtime::Request request,
+        std::function<ol::worker_runtime::Response(
+            const ol::worker_runtime::Request&)> operation);
     std::string reported_version() const;
 
     CppWorkerConfig config_;
@@ -282,6 +288,8 @@ private:
     std::unique_ptr<ol::worker_runtime::RegistrationSession> registration_;
     std::unique_ptr<EngineService> engine_service_;
     std::shared_ptr<GenerationScheduler> generation_scheduler_;
+    std::mutex load_threads_mutex_;
+    std::vector<std::thread> load_threads_;
 };
 
 } // namespace ol::adapters::cppworker

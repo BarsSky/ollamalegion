@@ -17,6 +17,9 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native async model load with cooperative `cancel_load` (progress callback);
+  load threads are joined on stop/destruction, engine pre-cancel and route
+  no-active-load tests included.
 - Native `POST /api/create` alias creation with immediate rescan and dynamic
   model-catalog locking; route test included.
 - Native explicit chat-template override (`template`) on `/api/chat` and

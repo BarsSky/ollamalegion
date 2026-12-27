@@ -12,9 +12,12 @@
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <mutex>
 #include <memory>
 #include <string>
 #include <thread>
@@ -54,6 +57,33 @@ constexpr const char* kTestIdentityVersion = "r261224-test";
 [[noreturn]] void fail(const std::string& why) {
     std::cerr << "FAIL: " << why << '\n';
     std::exit(1);
+}
+
+Response dispatch_wait(Router& router, const Request& request) {
+    ol::worker_runtime::DispatchResult result = router.dispatch(request);
+    if (auto* response = std::get_if<Response>(&result)) {
+        return std::move(*response);
+    }
+    if (auto* async =
+            std::get_if<ol::worker_runtime::AsyncResponse>(&result)) {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool done = false;
+        Response response;
+        async->start([&](Response completion) {
+            std::lock_guard<std::mutex> lock(mutex);
+            response = std::move(completion);
+            done = true;
+            cv.notify_one();
+        });
+        std::unique_lock<std::mutex> lock(mutex);
+        if (!cv.wait_for(lock, std::chrono::seconds(10), [&] { return done; })) {
+            fail("timed out waiting for an async route response");
+        }
+        return std::move(response);
+    }
+    fail("unexpected non-Response dispatch result");
+    return Response{};
 }
 
 void check(bool condition, const std::string& why) {
@@ -320,7 +350,7 @@ void test_config_state_and_direct_routes() {
     // engine config (and in the default LLAMA-OFF build) they must report 503.
     const auto expect_engine_unavailable =
         [&](const Request& request, const std::string& what) {
-            const Response engine_response = router.handle(request);
+            const Response engine_response = dispatch_wait(router, request);
             check(engine_response.result() ==
                       http::status::service_unavailable,
                   what + ": expected 503");
@@ -401,7 +431,8 @@ void test_config_state_and_direct_routes() {
               std::string::npos,
           "tokenize notice must mention the template caveat");
 
-    check(router.handle(Request{http::verb::post, "/api/models/load", 11})
+    check(dispatch_wait(router,
+                        Request{http::verb::post, "/api/models/load", 11})
                   .result() == http::status::unauthorized,
           "POST /api/models/load must reject a tokenless request");
     check(router.handle(Request{http::verb::post, "/api/models/unload", 11})

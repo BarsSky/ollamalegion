@@ -3100,7 +3100,20 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
     registration_ = make_registration_session(config_);
 }
 
-CppWorkerAdapter::~CppWorkerAdapter() = default;
+CppWorkerAdapter::~CppWorkerAdapter() {
+    if (engine_service_) {
+        engine_service_->cancel_load();
+    }
+    {
+        std::lock_guard<std::mutex> lock(load_threads_mutex_);
+        for (auto& thread : load_threads_) {
+            if (thread.joinable()) {
+                thread.join();
+            }
+        }
+        load_threads_.clear();
+    }
+}
 
 std::string CppWorkerAdapter::name() const {
     return kAdapterName;
@@ -3113,6 +3126,18 @@ void CppWorkerAdapter::start() {
 }
 
 void CppWorkerAdapter::stop() noexcept {
+    if (engine_service_) {
+        engine_service_->cancel_load();
+    }
+    {
+        std::lock_guard<std::mutex> lock(load_threads_mutex_);
+        for (auto& thread : load_threads_) {
+            if (thread.joinable()) {
+                thread.join();
+            }
+        }
+        load_threads_.clear();
+    }
     if (generation_scheduler_) {
         generation_scheduler_->stop();
     }
@@ -3247,18 +3272,27 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                         [this](const Request& request) {
                             return handle_openai_completions_dispatch(request);
                         });
-    router.post("/api/models/load",
-                auth.wrap([this](const Request& request) {
-                    return handle_load_model(request);
-                }));
-    router.post("/api/models/load-with-params",
-                auth.wrap([this](const Request& request) {
-                    return handle_load_with_params(request);
-                }));
-    router.post("/api/models/reload",
-                auth.wrap([this](const Request& request) {
-                    return handle_reload_model(request);
-                }));
+    router.add_async(http::verb::post, "/api/models/load",
+                     auth.wrap_async([this](const Request& request) {
+                         return make_async_model_operation(
+                             request, [this](const Request& req) {
+                                 return handle_load_model(req);
+                             });
+                     }));
+    router.add_async(http::verb::post, "/api/models/load-with-params",
+                     auth.wrap_async([this](const Request& request) {
+                         return make_async_model_operation(
+                             request, [this](const Request& req) {
+                                 return handle_load_with_params(req);
+                             });
+                     }));
+    router.add_async(http::verb::post, "/api/models/reload",
+                     auth.wrap_async([this](const Request& request) {
+                         return make_async_model_operation(
+                             request, [this](const Request& req) {
+                                 return handle_reload_model(req);
+                             });
+                     }));
     router.post("/api/tokenize", auth.wrap([this](const Request& request) {
         return handle_tokenize(request);
     }));
@@ -4923,6 +4957,25 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
     return ok_json(out);
 }
 
+AsyncResponse CppWorkerAdapter::make_async_model_operation(
+    Request request,
+    std::function<Response(const Request&)> operation) {
+    return AsyncResponse{
+        [this, request = std::move(request),
+         operation = std::move(operation)](ResponseCompletion done) mutable {
+            std::thread thread(
+                [this, request = std::move(request),
+                 operation = std::move(operation),
+                 done = std::move(done)]() mutable {
+                    Response response = operation(request);
+                    done(std::move(response));
+                });
+            std::lock_guard<std::mutex> lock(load_threads_mutex_);
+            load_threads_.push_back(std::move(thread));
+        },
+        {}};
+}
+
 Response CppWorkerAdapter::handle_load_model(const Request& request) {
     Response unavailable;
     if (!require_engine(*engine_service_, unavailable)) {
@@ -5045,16 +5098,13 @@ Response CppWorkerAdapter::handle_cancel(const Request& request) {
     if (!read_string_field(body, "user_id", user_id_present, user_id, error)) {
         return error_response(http::status::bad_request, error);
     }
+    bool cancel_load = false;
     if (body.contains("cancel_load") && !body.at("cancel_load").is_null()) {
         if (!body.at("cancel_load").is_boolean()) {
             return error_response(http::status::bad_request,
                                   "'cancel_load' must be a boolean");
         }
-        if (body.at("cancel_load").get<bool>()) {
-            return error_response(
-                http::status::not_implemented,
-                "cancel_load is not implemented by the native worker yet");
-        }
+        cancel_load = body.at("cancel_load").get<bool>();
     }
     std::string model;
     bool has_model = false;
@@ -5077,6 +5127,17 @@ Response CppWorkerAdapter::handle_cancel(const Request& request) {
     if (request_id_present && !request_id.empty() && cancelled == 0) {
         return error_response(http::status::not_found,
                               "request_id not found: " + request_id);
+    }
+    if (cancel_load && cancelled == 0 && !model.empty() && engine_service_) {
+        const bool requested = engine_service_->cancel_load();
+        return ok_json(json{
+            {"cancelled", 0},
+            {"by", "load"},
+            {"status", requested ? "cancel_requested" : "no_active_load"},
+            {"model", model},
+            {"cancel_load", true},
+            {"supported", true},
+        });
     }
     const char* by = "all";
     if (request_id_present && !request_id.empty()) {

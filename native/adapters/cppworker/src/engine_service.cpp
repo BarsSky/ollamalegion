@@ -331,6 +331,8 @@ struct EngineService::Impl {
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     std::mutex operation_mutex;
+    std::mutex load_cancel_mutex;
+    std::shared_ptr<std::atomic<bool>> load_cancel;
     // Separate from operation_mutex: tokenization only reads the immutable
     // vocabulary and must not wait for a long generation (Go R722/D2 parity).
     // load/unload/shutdown take this mutex while replacing/freeing the engine.
@@ -660,7 +662,20 @@ EngineOperationResult EngineService::load(
         }
     }
 
+    const auto load_cancel = std::make_shared<std::atomic<bool>>(false);
+    {
+        std::lock_guard<std::mutex> lock(impl_->load_cancel_mutex);
+        impl_->load_cancel = load_cancel;
+    }
+    ScopeGuard load_cancel_guard{[&]() {
+        std::lock_guard<std::mutex> lock(impl_->load_cancel_mutex);
+        if (impl_->load_cancel == load_cancel) {
+            impl_->load_cancel.reset();
+        }
+    }};
+
     LlamaEngineConfig engine_config;
+    engine_config.load_cancel = load_cancel;
     engine_config.model_path = normalize_split_model_path(model->path);
     engine_config.n_gpu_layers =
         options.n_gpu_layers.value_or(impl_->config.n_gpu_layers);
@@ -754,6 +769,17 @@ EngineOperationResult EngineService::load(
     }
     result.status = EngineServiceStatus::ok;
     return result;
+#endif
+}
+
+bool EngineService::cancel_load() {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    std::lock_guard<std::mutex> lock(impl_->load_cancel_mutex);
+    if (!impl_->load_cancel) return false;
+    impl_->load_cancel->store(true, std::memory_order_relaxed);
+    return true;
+#else
+    return false;
 #endif
 }
 

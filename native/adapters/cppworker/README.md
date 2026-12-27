@@ -103,7 +103,7 @@ Explicitly out of scope in this increment:
 
 - multi-slot scheduler/queue classes/priorities, parallel engine generation
   (the single worker serializes accepted requests), automatic model replacement,
-  load progress/cancel/force or cancel_load cancellation (stream disconnect is
+  load progress/force (stream disconnect is
   detected via `StreamWriter::closed()`, non-stream via the common runtime's
   `AsyncResponse` cancellation flag),
   model registry beyond the
@@ -118,7 +118,7 @@ Explicitly out of scope in this increment:
   support, OpenAI
   `echo`/logprobs,
   grammars and `POST /api/ollama/generate`;
-- cancel_load, context continuation and sampling controls beyond
+- context continuation and sampling controls beyond
   `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`
   (generation defaults to deterministic greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
@@ -168,7 +168,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/metrics` | public | same documented native identity/engine subset as `/api/info` |
 | `GET` | `/api/models/active-queries` | public | `200` active/queued counts per model or `?model=<name>` (`activeQueries`); `503` no worker |
 | `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files` (no static catalog mutation) |
-| `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); `404` unknown `request_id`; `501` `cancel_load`; `503` no worker |
+| `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); with `cancel_load:true`, `model`, and no cancelled generation returns `by:"load"` plus `status:"cancel_requested|no_active_load"`; `404` unknown `request_id`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`/`splitMode`/`tensorSplit`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
@@ -1234,6 +1234,9 @@ Model routes (in addition to the table above):
   `n_batch`, `n_ubatch`, `n_seq_max`, model description). An unloaded model
   returns state only; no runtime metadata is invented. Unknown names return
   `404`.
+- Model load/reload handlers run on a background thread and complete through
+  `AsyncResponse`; `/api/cancel` with `cancel_load:true` flips the active
+  llama.cpp load cancellation flag checked by its progress callback.
 - `POST /api/models/load`: JSON body accepts the `name` or `model` alias, plus
   optional `path`. A provided name/model must exist in the catalog; if both
   `name` and `model` are present they must match. A path, if provided, must
@@ -1451,8 +1454,9 @@ Scheduling and validation:
   with an explicit busy error instead of blocking the io_context thread; they
   do not queue behind generation. While a load/unload is in progress, a
   generation submission that races with it returns `409` as well.
-  Loading/unloading while idle remains synchronous. Generation auto-load is also
-  synchronous on the request thread and has no progress/cancel surface yet.
+  Loading and unloading while idle run on the background worker; generation
+  auto-load is still synchronous on the request thread and has no progress
+  surface. Explicit load cancellation uses the cooperative progress callback.
   There is still no automatic model replacement.
 - **Clean stop.** `CppWorkerAdapter::stop()` first stops the scheduler:
   - new submissions are rejected with `503`;
@@ -1600,8 +1604,8 @@ only one active generation at a time.
 - **Active and queued cancellation scope.** `/api/cancel` supports `request_id`,
   `user_id`, `model` and all-scope cancellation for the active generation and
   matching queued jobs tracked from `X-Request-Id`/`X-User-Id`; an unknown
-  `request_id` returns `404`. Generated ids and `cancel_load` are not
-  tracked/cancelled yet; queued cancellation signals the queued job and leaves
+  `request_id` returns `404`. Generated ids are not tracked; queued
+  cancellation signals the queued job and leaves
   queue ordering intact.
 - **Client disconnect cancellation.** Streaming uses `StreamWriter::closed()`
   (checked from token callbacks and buffered tool generation, write-driven via
@@ -1611,7 +1615,8 @@ only one active generation at a time.
   cooperative cancellation with `done_reason="cancelled"`. Generation engine
   execution can also be bounded by `generation_timeout_ms` (queue wait
   excluded, `done_reason="timeout"`); queue wait and model-load timeouts are
-  configurable. There is still no `cancel_load` cancellation. `/api/cancel`
+  configurable, and `cancel_load:true` cooperatively aborts an explicit load via
+  its progress callback. `/api/cancel`
   supports request_id/user/model/all for active and queued generations;
   generated request ids are still not assigned.
 - **io_context lifetime.** `WorkerRuntime` keeps a work guard until its adapter
@@ -1802,7 +1807,7 @@ Known differences from the Go worker in this increment:
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
   Go-compatible `POST` JSON here;
 - no model registry, multi-slot scheduler, queue classes/priorities, parallel
-  engine generation, load progress/cancel/force or automatic replacement; the
+  engine generation, load progress/force or automatic replacement; the
   service holds at most one loaded model, lazily auto-loads a requested
   configured model when idle, and returns `409` when a different model is
   loaded. A single worker serializes accepted
@@ -1844,8 +1849,8 @@ Known differences from the Go worker in this increment:
   there is no OpenAI echo/logprobs. Queue/load timeouts and stream/non-stream
   disconnect cancellation are implemented; `/api/cancel` cooperatively stops
   active and queued generations by all/model/user/id with `done_reason="cancelled"`
-  for non-stream and final NDJSON frames; generated request ids and `cancel_load`
-  are not implemented; a queued stream canceled
+  for non-stream and final NDJSON frames; generated request ids are not
+  implemented; a queued stream canceled
   by stop ends with an explicit
   NDJSON error frame;
 - the `/api/tags` and `/api/show` shapes are minimal and truthful: they list

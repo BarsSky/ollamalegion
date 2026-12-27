@@ -13,7 +13,7 @@ generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
 (template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
 reasoning, active cancel, usage, non-stream и buffered streaming tool calls
-теперь тоже есть; cancel_load, slots, RPC, MoE/MTP и
+теперь тоже есть; cancel_load добавлен, slots, RPC, MoE/MTP и
 полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
@@ -94,13 +94,13 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/tokenize` (exact при loaded модели,
   иначе labelled estimate) и `/api/cancel` (active + matching queued generation
   по all/model/user/id); non-stream disconnect и load/queue timeout добавлены;
-  cancel_load ещё нет;
+  cancel_load добавлен;
   reasoning output split (thinking/reasoning/reasoning_content, streaming) и
   output-level `think`/`reasoning_effort`/`chat_template_kwargs.enable_thinking`;
   non-stream и buffered streaming tool calls уже есть (embedded template;
   JSON/XML fallback); нет полного структурного parser, prompt-template
   `enable_thinking` для моделей без embedded Jinja (common templates
-  подключён), cancel_load, multi-slot, RPC, MoE/MTP,
+  подключён), multi-slot, RPC, MoE/MTP,
   полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
@@ -526,6 +526,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Async model load + `cancel_load`: load/load-with-params/reload dispatch
+  through AsyncResponse on a tracked background thread; `/api/cancel` with
+  `cancel_load:true` sets the llama.cpp progress-callback flag; engine
+  pre-cancelled-load test and route no-active-load test cover it.
 - [x] Explicit chat-template override: `/api/chat` and `/api/generate` accept
   `template`; LlamaEngine format_chat uses common_chat_templates_init override;
   engine test verifies prompt role/content/assistant prefix, route tests cover
@@ -607,13 +611,14 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Cooperative model-load timeout: `load_timeout_ms`
   (`--load-timeout-ms`, env `CPPWORKER_LOAD_TIMEOUT_MS`) via llama.cpp load
   progress callback plus post-load check; engine test loads tiny with 1 ms
-  timeout and expects timeout error/unloaded state. No async cancel_load.
+  timeout and expects timeout error/unloaded state. Async load and cancel_load
+  were later added.
 - [x] Proactive generation-queue timeout: `generation_queue_timeout_ms`
   (`--generation-queue-timeout-ms`, env
   `CPPWORKER_GENERATION_QUEUE_TIMEOUT_MS`) expires queued non-stream requests
   with `504` and streams with an error frame even while the active generation
   is running; async test with GenerationGate covers it. Load timeout and
-  cancel_load remain absent.
+  cancel_load is now implemented; load progress/force remain absent.
 - [x] Operator-load advisor budget override: advice accepts `freeVramMb` /
   `freeRamMb` and uses a conservative trunk/expert/KV/overhead estimate to
   return `recommendedOperatorLoad` (`nCpuMoe`, `moeCacheMib: 0`),

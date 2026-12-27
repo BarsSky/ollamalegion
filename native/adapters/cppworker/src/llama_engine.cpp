@@ -45,11 +45,18 @@ struct LoadProgressState {
     std::chrono::steady_clock::time_point started;
     std::uint32_t timeout_ms = 0;
     bool timed_out = false;
+    std::shared_ptr<std::atomic<bool>> cancel;
+    bool cancelled = false;
 };
 
 bool load_progress_callback(float, void* user_data) {
     auto* state = static_cast<LoadProgressState*>(user_data);
-    if (state == nullptr || state->timeout_ms == 0) return true;
+    if (state == nullptr) return true;
+    if (state->cancel && state->cancel->load(std::memory_order_relaxed)) {
+        state->cancelled = true;
+        return false;
+    }
+    if (state->timeout_ms == 0) return true;
     if (std::chrono::steady_clock::now() - state->started >=
         std::chrono::milliseconds(state->timeout_ms)) {
         state->timed_out = true;
@@ -387,8 +394,9 @@ bool LlamaEngine::load(std::string& error) {
             static_cast<llama_split_mode>(config_.split_mode);
     }
     LoadProgressState load_progress{std::chrono::steady_clock::now(),
-                                    config_.load_timeout_ms, false};
-    if (config_.load_timeout_ms > 0) {
+                                    config_.load_timeout_ms, false,
+                                    config_.load_cancel, false};
+    if (config_.load_timeout_ms > 0 || config_.load_cancel) {
         model_params.progress_callback = &load_progress_callback;
         model_params.progress_callback_user_data = &load_progress;
     }
@@ -445,10 +453,23 @@ bool LlamaEngine::load(std::string& error) {
     llama_model* model =
         llama_model_load_from_file(config_.model_path.c_str(), model_params);
     if (model == nullptr) {
-        error = load_progress.timed_out
-                    ? "model load timed out after " +
-                          std::to_string(config_.load_timeout_ms) + " ms"
-                    : "failed to load model from '" + config_.model_path + "'";
+        if (load_progress.cancelled ||
+            (config_.load_cancel &&
+             config_.load_cancel->load(std::memory_order_relaxed))) {
+            error = "model load cancelled";
+        } else {
+            error = load_progress.timed_out
+                        ? "model load timed out after " +
+                              std::to_string(config_.load_timeout_ms) + " ms"
+                        : "failed to load model from '" + config_.model_path + "'";
+        }
+        return false;
+    }
+    if ((load_progress.cancelled ||
+         (config_.load_cancel &&
+          config_.load_cancel->load(std::memory_order_relaxed)))) {
+        llama_model_free(model);
+        error = "model load cancelled";
         return false;
     }
     if (config_.load_timeout_ms > 0 &&

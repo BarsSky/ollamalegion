@@ -289,6 +289,9 @@ public:
     // empty when no model is loaded.
     EngineLoadOptions loaded_load_options() const;
     EngineOperationResult unload(const std::string& requested_name);
+    // Requests cooperative cancellation of the currently running model load.
+    // Returns false when no load is active.
+    bool cancel_load();
     EngineTokenizeResult tokenize(const std::string& requested_model,
                                   const std::string& text);
     EngineEmbeddingResult embed(const std::string& requested_model,

@@ -1,7 +1,9 @@
 #include "llama_engine.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <memory>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -475,6 +477,17 @@ void test_chat_template_override(const std::string& model_path) {
           "explicit chat template output must include role/content and prefix");
 }
 
+void test_load_cancelled(const std::string& model_path) {
+    LlamaEngineConfig config = test_config(model_path);
+    config.load_cancel = std::make_shared<std::atomic<bool>>(true);
+    LlamaEngine engine(config);
+    std::string error;
+    check(!engine.load(error), "pre-cancelled load must fail");
+    check(error.find("cancelled") != std::string::npos,
+          "load cancellation error should mention cancelled, got: " + error);
+    check(!engine.is_loaded(), "cancelled load must leave engine unloaded");
+}
+
 int main(int argc, char** argv) {
     if (argc != 4) {
         std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
@@ -498,6 +511,7 @@ int main(int argc, char** argv) {
     test_sampling_options(model_path);
     test_special_token_filter_in_generation(special_model_path);
     test_chat_template_override(model_path);
+    test_load_cancelled(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";
     return 0;

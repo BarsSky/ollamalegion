@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -46,6 +48,7 @@ struct LlamaEngineConfig {
     std::uint64_t moe_cache_size_bytes = 0;
     float moe_cache_cpu_share = 0.0f;
     std::uint32_t load_timeout_ms = 0;
+    std::shared_ptr<std::atomic<bool>> load_cancel;
     std::vector<float> tensor_split;
     std::int32_t split_mode = -1;
 

@@ -99,7 +99,11 @@ type BatchedSessionState struct {
 	// получил begin для этого seq_id. MTP-тик не запускается, пока не готовы
 	// все активные сессии.
 	MTPReady bool
-	mu       sync.Mutex // protects session state from concurrent reads
+	// Reasoning — R1193: запрос с явным reasoning-бюджетом не идёт в MTP
+	// (single-seq R1147). Пока такая сессия активна, весь batched MTP-тик
+	// приостановлен, чтобы не рассинхронизировать helper-состояние остальных.
+	Reasoning bool
+	mu        sync.Mutex // protects session state from concurrent reads
 }
 
 // BatchedScheduler — single-goroutine scheduler для multi-session parallel
@@ -153,6 +157,10 @@ type BatchedScheduler struct {
 	// operatorLoad.mtp + n_parallel>1; helper создаётся с n_seq=n_parallel.
 	mtp         bool
 	mtpMaxDraft int
+	// R1193: an active reasoning-budget session disables MTP for the whole
+	// batch until no session remains. This prevents spec state on other seqs
+	// from drifting while normal decode runs for the reasoning slot.
+	mtpBlocked atomic.Bool
 }
 
 // BatchedSchedulerConfig — параметры конструктора.
@@ -239,6 +247,10 @@ type BatchedSessionParams struct {
 	MaxTokens   int
 	Temperature float32 // 0 = greedy argmax. > 0 = softmax(temp) + multinomial.
 	Seed        uint32  // 0 = time-based. != 0 = reproducible для тестов.
+	// Reasoning marks a request with an explicit reasoning_budget (>=0).
+	// Such a session falls back to the ordinary batched decode path; MTP is
+	// disabled for the whole batch while it is active (single-seq R1147).
+	Reasoning bool
 
 	// Поля ниже batched-режимом игнорируются (только для диагностики).
 	TopP             float32
@@ -343,6 +355,7 @@ func (bs *BatchedScheduler) registerSession(params BatchedSessionParams, reserve
 		MTPReady:    false,                   // R1177: begin только после prefill
 		Temperature: params.Temperature,
 		Seed:        params.Seed,
+		Reasoning:   params.Reasoning,
 		// Round 16 code-review fix (2026-07-30): buffer 8 → 128.
 		// Round 17.1 fix (2026-07-31): buffer 128 → 4096.
 		// Раньше buffer=128: при медленном consumer'е (WebUI через balancer,
@@ -367,6 +380,9 @@ func (bs *BatchedScheduler) registerSession(params BatchedSessionParams, reserve
 		DoneCh:  make(chan struct{}),
 	}
 	bs.sessions[bs.nextID] = state
+	if bs.mtp && params.Reasoning {
+		bs.mtpBlocked.Store(true)
+	}
 	logger.Get().Infow("BatchedScheduler: session registered",
 		"id", bs.nextID, "seq_id", seqID, "prompt_tokens", len(params.Prompt),
 		"max_tokens", params.MaxTokens, "temperature", params.Temperature,
@@ -453,6 +469,9 @@ func (bs *BatchedScheduler) UnregisterSession(id BatchedSessionID) {
 		delete(bs.sessions, id)
 		delete(bs.seqInUse, state.SeqID)
 		bs.seqDirty[state.SeqID] = true
+		if len(bs.sessions) == 0 {
+			bs.mtpBlocked.Store(false)
+		}
 		logger.Get().Infow("BatchedScheduler: session unregistered",
 			"id", id, "active", len(bs.sessions))
 	}
@@ -891,7 +910,7 @@ func (bs *BatchedScheduler) tick(ctx context.Context) {
 		// R1177: prompt уже в target context, и target batch прошёл
 		// MTPSeqProcessBatch выше. Теперь helper может привязать seq_id к
 		// этому prompt; следующий тик (если готовы все сессии) уйдёт в MTP.
-		if !isFinished && bs.mtp {
+		if !isFinished && bs.mtp && !bs.mtpBlocked.Load() && !s.Reasoning {
 			if err := bs.mtpBeginSeq(s.SeqID, s.Prompt); err != nil {
 				logger.Get().Errorw("BatchedScheduler: MTP begin failed", "seq_id", s.SeqID, "error", err)
 				bs.markAllSessionsFinished(fmt.Errorf("batched MTP begin failed: %w", err))

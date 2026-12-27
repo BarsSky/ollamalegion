@@ -1,3 +1,18 @@
+## [Unreleased — R1193: MTP fallback for reasoning-budget sessions, 2026-12-27]
+
+- `BatchedSessionParams.Reasoning` is set for requests with
+  `reasoning_budget >= 0`. While such a session is active, the scheduler
+  blocks the MTP tick and MTP target processing for the whole batch; normal
+  batched decode handles the session, and the existing R783 handler retry
+  supplies the visible answer. MTP resumes only after the batch drains, so
+  per-seq speculative state of other sessions cannot drift.
+- Unit test `TestR1193_ReasoningBlocksMTP`. Live r1193: Qwen3.8, `parallel=2`,
+  `enableReasoning=true`, slot 0 `reasoning_budget=0`, slot 1 `-1`; both returned
+  content and reasoning_content, both `stop`; MTP stats stayed
+  `requests=0, drafted=0, accepted=0, generated=0` — MTP fully bypassed while
+  the reasoning session was active. R783 handler retry still supplies budget
+  handling; the budget is not enforced inside the ordinary batched decoder.
+
 ## [Unreleased — R1192: reasoning-budget fallback in parallel MTP, 2026-12-27]
 
 - Qwen3.8, gate default on, `parallel=2`, `enableReasoning=true`; one slot

@@ -473,6 +473,7 @@ func (b *Backend) batchedInferStream(ctx context.Context, inst *modelInstance, m
 		MaxTokens:   maxTokens,
 		Temperature: params.Temperature,
 		Seed:        uint32(params.Seed),
+		Reasoning:   params.ReasoningBudget >= 0,
 
 		TopP:             params.TopP,
 		TopK:             params.TopK,

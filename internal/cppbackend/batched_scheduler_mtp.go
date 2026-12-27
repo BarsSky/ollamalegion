@@ -26,7 +26,7 @@ import (
 // mtpProcessSequences feeds target tokens to the speculative state. The caller
 // must already have decoded the same tokens into the target context.
 func (bs *BatchedScheduler) mtpProcessSequences(sequences []bridge.BatchedSequence) error {
-	if !bs.mtp {
+	if !bs.mtp || bs.mtpBlocked.Load() {
 		return nil
 	}
 	tokens := make([]int32, 0, 8)
@@ -63,7 +63,7 @@ func (bs *BatchedScheduler) mtpBeginSeq(seqID int32, prompt []int32) error {
 
 // mtpAllReady reports whether the next tick can use the speculative path.
 func (bs *BatchedScheduler) mtpAllReady(active []*BatchedSessionState) bool {
-	if !bs.mtp || len(active) == 0 {
+	if !bs.mtp || bs.mtpBlocked.Load() || len(active) == 0 {
 		return false
 	}
 	for _, s := range active {

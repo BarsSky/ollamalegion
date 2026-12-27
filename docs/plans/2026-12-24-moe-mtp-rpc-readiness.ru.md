@@ -1112,6 +1112,13 @@ R783-retry с thinking disabled дал видимый ответ (stats requests
 принуждается (в single-seq R1147 MTP пропускался). Артефакт
 `dist/qwen38-mtp/qwen38-mtp-reasoning-parallel.json`.
 
+R1193: MTP-fallback для reasoning-бюджета: при active reasoning-сессии
+BatchedScheduler блокирует MTP на весь батч до его завершения; live r1193
+Qwen3.8 `parallel=2`, slot0 `reasoning_budget=0`, slot1 `-1` — оба вернули
+content+reasoning, оба `stop`, MTP stats остались нулевыми (MTP обойдён).
+R783 handler-retry всё ещё отвечает за сам reasoning-бюджет; внутри обычного
+batched-decoder бюджет не принуждается.
+
 Ограничения: MTP-тик запускается, когда все активные сессии прошли
 prefill/begin; balancer-прокси загрузки с активным донором проходит.
 

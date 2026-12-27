@@ -386,6 +386,7 @@ void test_available_engine(const std::string& model_path,
          parse_json(response, "/api/tags details").at("models")) {
         if (model.at("name") != "tiny") continue;
         check(model.at("digest").get<std::string>().rfind("sha256:", 0) == 0 &&
+                  model.contains("modified_at") &&
                   model.at("details").at("format") == "gguf" &&
                   model.at("details").at("quantization_level").is_string() &&
                   model.at("details").at("parameter_size").is_string(),

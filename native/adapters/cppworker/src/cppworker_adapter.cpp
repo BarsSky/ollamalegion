@@ -1982,6 +1982,18 @@ std::string model_digest(const std::string& path, const std::string& name,
     return "sha256:" + hex_bytes(digest, sizeof(digest));
 }
 
+std::time_t file_modified_time(const std::string& path) {
+    std::error_code error;
+    const auto file_time =
+        std::filesystem::last_write_time(path, error);
+    if (error) return 0;
+    const auto system_time =
+        std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+            file_time - std::filesystem::file_time_type::clock::now() +
+            std::chrono::system_clock::now());
+    return std::chrono::system_clock::to_time_t(system_time);
+}
+
 bool parse_split_gguf_filename(const std::string& filename,
                                std::string& base, int& part, int& total) {
     std::string lower = filename;
@@ -3653,6 +3665,10 @@ Response CppWorkerAdapter::handle_tags(const Request&) const {
             item["size"] = entry.size_bytes;
             item["digest"] = model_digest(entry.path, entry.name,
                                           entry.size_bytes);
+        }
+        const std::time_t modified_at = file_modified_time(entry.path);
+        if (modified_at != 0) {
+            item["modified_at"] = utc_timestamp_value(modified_at);
         }
         std::string architecture;
         std::string parameter_size = "unknown";

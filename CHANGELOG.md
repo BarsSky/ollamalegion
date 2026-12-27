@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- `/api/tags` now includes `modified_at` from the model file mtime; route test
+  updated.
 - `/api/tags` now exposes stable digest and GGUF details; route test included.
 - Native link-bench GET/POST endpoint with coarse request-read timing and
   bytes/MB/s reporting; route test included.

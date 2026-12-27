@@ -329,6 +329,8 @@ private:
     mutable std::mutex profiles_mutex_;
     mutable std::map<std::string, ModelProfile> profiles_;
     bool profiles_fetched_ = false;
+    std::chrono::steady_clock::time_point profiles_fetched_at_;
+    std::optional<ModelProfile> find_profile(const std::string& name) const;
 
     std::mutex load_threads_mutex_;
     std::vector<std::thread> load_threads_;

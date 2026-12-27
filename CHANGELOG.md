@@ -33,6 +33,8 @@
   and `/api/models/delete`; route test included.
 - Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
   only, loaded aliases refused, configured GGUF delete returns 501).
+- Profile refresh TTL (30s lazy retry) and owner/file/alias lookup fallback;
+  fake-balancer tests now use the file-owner profile key.
 - Cached profiles now apply to lazy generation auto-load and are exposed by
   `/api/models/effective`; fake-balancer tests included.
 - Native pull-based model profile subset (load/reload defaults from balancer

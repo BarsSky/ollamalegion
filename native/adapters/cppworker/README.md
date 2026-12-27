@@ -1283,12 +1283,14 @@ Model routes (in addition to the table above):
   `contextLength`, `batchSize`, `numGpuLayers`, `flashAttn`, `useMmap`,
   `kvCacheType` and `parallel`, applied only when the request did not set the
   field. `disabled` rejects the load with `403`; `ignoreDefaults` skips load
-  defaults. Fetch failure is ignored (no cached profiles). Fetching is
-  in-process once per successful sync, not periodic; `slotPlan`,
+  defaults. Fetch failure is ignored (no cached profiles). A successful cache
+  is reused for 30 seconds, then the next load/reload/auto-load retries the
+  fetch (lazy TTL, no background timer). Lookup tries the request name, `.gguf`
+  stem, configured model file stem, and alias source stem. `slotPlan`,
   `operatorLoad`, reasoning and per-model sampling profiles are not consumed.
   Profiles also apply to lazy generation auto-load; `/api/models/effective`
   shows the cached profile. Fake-balancer route tests verify load/reload and
-  lazy-auto-load defaults.
+  lazy-auto-load defaults via the file-owner profile key.
 - Model load/reload handlers run on a background thread and complete through
   `AsyncResponse`; `/api/cancel` with `cancel_load:true` flips the active
   llama.cpp load cancellation flag checked by its progress callback.

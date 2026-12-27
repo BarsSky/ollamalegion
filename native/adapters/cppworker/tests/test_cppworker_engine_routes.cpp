@@ -261,7 +261,7 @@ private:
 void test_profile_lazy_load(const std::string& model_path,
                             const std::string& eos_path) {
     ProfileFakeServer balancer(
-        R"({"models":{"tiny":{"contextLength":128,"batchSize":32,)"
+        R"({"models":{"tiny_llama":{"contextLength":128,"batchSize":32,)"
         R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,)"
         R"("kvCacheType":"f16"}},"total":1})");
     CppWorkerConfig config = engine_config(model_path, eos_path);
@@ -291,7 +291,7 @@ void test_profile_lazy_load(const std::string& model_path,
 void test_profile_sync(const std::string& model_path,
                        const std::string& eos_path) {
     ProfileFakeServer balancer(
-        R"({"models":{"tiny":{"contextLength":128,"batchSize":32,)"
+        R"({"models":{"tiny_llama":{"contextLength":128,"batchSize":32,)"
         R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,)"
         R"("kvCacheType":"f16"}},"total":1})");
     CppWorkerConfig config = engine_config(model_path, eos_path);

@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Profile refresh/lookup: cached profiles have a 30s lazy TTL and lookup
+  falls back to the `.gguf` stem, configured model file stem and alias source
+  stem; fake-balancer tests use the file-owner key.
 - [x] Profile follow-up: cached profiles also apply to lazy generation
   auto-load, and `/api/models/effective` exposes the cached profile; fake
   balancer tests cover both paths.

@@ -4464,28 +4464,19 @@ Response CppWorkerAdapter::handle_model_effective(
                      has_requested_mmap ? "request" : "default"}}}}},
         {"memory", json{{"error", "native memory-fit planner unavailable"}}},
     };
-    {
-        std::lock_guard<std::mutex> lock(profiles_mutex_);
-        auto it = profiles_.find(name);
-        if (it == profiles_.end() && name.size() > 5 &&
-            name.compare(name.size() - 5, 5, ".gguf") == 0) {
-            it = profiles_.find(name.substr(0, name.size() - 5));
-        }
-        if (it != profiles_.end()) {
-            const ModelProfile& profile = it->second;
-            json profile_json = {
-                {"contextLength", profile.context_length},
-                {"batchSize", profile.batch_size},
-                {"numGpuLayers", profile.num_gpu_layers},
-                {"parallel", profile.parallel},
-                {"kvCacheType", profile.kv_cache_type},
-                {"disabled", profile.disabled},
-                {"ignoreDefaults", profile.ignore_defaults},
-            };
-            if (profile.flash_attn) profile_json["flashAttn"] = *profile.flash_attn;
-            if (profile.use_mmap) profile_json["useMmap"] = *profile.use_mmap;
-            out["profile"] = std::move(profile_json);
-        }
+    if (const std::optional<ModelProfile> profile = find_profile(name)) {
+        json profile_json = {
+            {"contextLength", profile->context_length},
+            {"batchSize", profile->batch_size},
+            {"numGpuLayers", profile->num_gpu_layers},
+            {"parallel", profile->parallel},
+            {"kvCacheType", profile->kv_cache_type},
+            {"disabled", profile->disabled},
+            {"ignoreDefaults", profile->ignore_defaults},
+        };
+        if (profile->flash_attn) profile_json["flashAttn"] = *profile->flash_attn;
+        if (profile->use_mmap) profile_json["useMmap"] = *profile->use_mmap;
+        out["profile"] = std::move(profile_json);
     }
     const EngineModelListResult list = engine_service_->list_models();
     if (list.status == EngineServiceStatus::ok) {
@@ -5567,9 +5558,14 @@ Response CppWorkerAdapter::handle_info(const Request&) const {
 void CppWorkerAdapter::ensure_profiles() {
     {
         std::lock_guard<std::mutex> lock(profiles_mutex_);
-        if (profiles_fetched_) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (profiles_fetched_ &&
+            now - profiles_fetched_at_ < std::chrono::seconds(30)) {
+            return;
+        }
         if (config_.registration.balancer_url.empty()) {
             profiles_fetched_ = true;
+            profiles_fetched_at_ = now;
             return;
         }
     }
@@ -5637,7 +5633,47 @@ void CppWorkerAdapter::ensure_profiles() {
         std::lock_guard<std::mutex> lock(profiles_mutex_);
         profiles_ = std::move(parsed);
         profiles_fetched_ = true;
+        profiles_fetched_at_ = std::chrono::steady_clock::now();
     }
+}
+
+std::optional<CppWorkerAdapter::ModelProfile>
+CppWorkerAdapter::find_profile(const std::string& name) const {
+    std::lock_guard<std::mutex> lock(profiles_mutex_);
+    auto lookup = [&](const std::string& key)
+        -> std::optional<ModelProfile> {
+        auto it = profiles_.find(key);
+        if (it != profiles_.end()) return it->second;
+        return std::nullopt;
+    };
+    if (auto found = lookup(name)) return found;
+    if (name.size() > 5 && name.compare(name.size() - 5, 5, ".gguf") == 0) {
+        if (auto found = lookup(name.substr(0, name.size() - 5))) return found;
+    }
+    if (!engine_service_) return std::nullopt;
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            if (entry.name != name) continue;
+            const std::string stem =
+                std::filesystem::path(entry.path).stem().string();
+            if (auto found = lookup(stem)) return found;
+        }
+    }
+    for (const auto& alias : engine_service_->aliases()) {
+        if (alias.name != name) continue;
+        const std::string stem =
+            std::filesystem::path(alias.source_path).stem().string();
+        if (auto found = lookup(stem)) return found;
+        if (alias.source.size() > 5 &&
+            alias.source.compare(alias.source.size() - 5, 5, ".gguf") == 0) {
+            if (auto found =
+                    lookup(alias.source.substr(0, alias.source.size() - 5))) {
+                return found;
+            }
+        }
+    }
+    return std::nullopt;
 }
 
 bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
@@ -5645,21 +5681,9 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
                                                int& status_code,
                                                std::string& error) {
     ensure_profiles();
-    ModelProfile profile;
-    bool found = false;
-    {
-        std::lock_guard<std::mutex> lock(profiles_mutex_);
-        auto it = profiles_.find(name);
-        if (it == profiles_.end() && name.size() > 5 &&
-            name.compare(name.size() - 5, 5, ".gguf") == 0) {
-            it = profiles_.find(name.substr(0, name.size() - 5));
-        }
-        if (it != profiles_.end()) {
-            profile = it->second;
-            found = true;
-        }
-    }
+    const std::optional<ModelProfile> found = find_profile(name);
     if (!found) return true;
+    const ModelProfile& profile = *found;
     if (profile.disabled) {
         status_code = static_cast<int>(http::status::forbidden);
         error = "model " + name + " is disabled by profile";

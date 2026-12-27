@@ -516,6 +516,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `done_reason="timeout"`; timer starts at engine execution (queue wait
   excluded). Route test covers tiny generation timeout; load/queue timeout and
   `cancel_load` remain absent.
+- [x] Read-only runtime config: `GET /api/v1/cppworker/config` returns the
+  native config subset + model names + uptime (no token); GET
+  `/api/v1/cppworker/config/runtime` returns loaded-model options/geometry;
+  route test covers both. `config/update` and `config/reload` remain absent.
 - [x] OpenAI `response_format`: `/v1/chat/completions` accepts `text`,
   `json_object`, `json_schema`; schema → GBNF (common chat template or direct
   fallback) attached to sampler; `response_format` with tools → 501;

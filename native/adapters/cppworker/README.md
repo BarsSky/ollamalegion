@@ -123,7 +123,7 @@ Explicitly out of scope in this increment:
   greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
-- `authMiddleware` admin/debug/config/thermal routes and
+- `authMiddleware` admin/debug/config-update/config-reload/thermal routes and
   other admin surfaces;
 - CORS/access-log/recover middleware and other admin/debug surfaces;
 - registration status/debug HTTP endpoints, inbound registration surfaces;
@@ -145,6 +145,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/health` | public | same as `/health` |
 | `GET` | `/api/version` | public | `200` bridge version + build identity JSON |
 | `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
+| `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets, no update/reload |
+| `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options and GGUF geometry; `503` engine unavailable |
 | `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry and `capabilities`/`loadCapabilities` in engine builds; empty list when none loaded; `503` engine unavailable |
@@ -177,7 +179,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `options.temperature`/`top_k`/`top_p`/`seed`/`num_predict`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These thirty-seven method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These thirty-nine method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1113,6 +1115,11 @@ Service semantics:
   `moeCacheCpuShare` without a positive `moeCacheMib` are rejected with `400`;
   `mtp=true` is rejected because native MTP is not implemented. Applied fields
   are echoed in `applied.operatorLoad`; values are not auto-selected.
+- **Runtime configuration (read-only).** `/api/v1/cppworker/config` exposes
+  the native config subset, model names and uptime (no API token, no
+  node/identity secrets); `/api/v1/cppworker/config/runtime` lists loaded
+  models with applied options and GGUF geometry. `config/update` and
+  `config/reload` are not implemented.
 - **Operator-load advice (degraded).** `/api/v1/cppworker/operator-load/advice`
   reports MoE/MTP model facts and the requested context/gpu layers, but native
   memory-fit/RPC budget probing is not implemented. It therefore returns
@@ -1695,7 +1702,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the thirty-seven method/path routes above exist; the Go middleware stack
+- only the thirty-nine method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;

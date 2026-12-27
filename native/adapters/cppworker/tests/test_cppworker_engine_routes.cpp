@@ -383,6 +383,26 @@ void test_available_engine(const std::string& model_path,
                   http::status::bad_request,
                   "GET /api/models/effective missing model");
 
+    response = call(router, http::verb::get, "/api/v1/cppworker/config");
+    expect_status(response, http::status::ok,
+                  "GET /api/v1/cppworker/config");
+    check(parse_json(response, "GET /api/v1/cppworker/config")
+                  .at("config").at("modelsDir")
+                  .get<std::string>() == config.engine.models_dir,
+          "config endpoint must expose model directory");
+    response = call(router, http::verb::get,
+                    "/api/v1/cppworker/config/runtime");
+    expect_status(response, http::status::ok,
+                  "GET /api/v1/cppworker/config/runtime");
+    const json runtime =
+        parse_json(response, "GET /api/v1/cppworker/config/runtime");
+    check(runtime.at("count") == 1 &&
+              runtime.at("loaded_models").at(0).at("name") == "tiny" &&
+              runtime.at("loaded_models").at(0).at("context_size") == 256 &&
+              runtime.at("loaded_models").at(0).at("architecture") ==
+                  "llama",
+          "runtime config must report loaded model facts");
+
     response = call(router, http::verb::get, "/api/info");
     expect_status(response, http::status::ok, "GET /api/info loaded");
     const json info_body = parse_json(response, "GET /api/info loaded");

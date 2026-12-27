@@ -2848,6 +2848,14 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/rpc-link-probe", [this](const Request& request) {
         return handle_rpc_link_probe(request);
     });
+    router.get("/api/v1/cppworker/config",
+               [this](const Request& request) {
+                   return handle_runtime_config(request);
+               });
+    router.get("/api/v1/cppworker/config/runtime",
+               [this](const Request& request) {
+                   return handle_runtime_config_loaded(request);
+               });
     router.get("/api/v1/cppworker/operator-load/advice",
                [this](const Request& request) {
                    return handle_operator_load_advice(request);
@@ -3748,6 +3756,88 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
     return ok_json(json{{"uptime_seconds", uptime.count()},
                         {"totals", totals},
                         {"models", models}});
+}
+
+Response CppWorkerAdapter::handle_runtime_config(const Request&) const {
+    const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now() - started_at_);
+    json models = json::array();
+    if (const auto list = engine_service_->list_models();
+        list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            models.push_back(entry.name);
+        }
+    }
+    const json config = {
+        {"modelsDir", config_.engine.models_dir},
+        {"defaultModel", config_.engine.default_model},
+        {"defaultCtxSize", config_.engine.n_ctx},
+        {"defaultBatchSize", config_.engine.n_batch},
+        {"defaultGpuLayers", config_.engine.n_gpu_layers},
+        {"defaultNThreads", config_.engine.n_threads},
+        {"defaultNParallel", config_.engine.n_seq_max},
+        {"defaultKvCacheType", ""},
+        {"defaultUseMmap", true},
+        {"defaultFlashAttnType", -1},
+        {"rpcEnabled", false},
+        {"rpcServers", json::array()},
+    };
+    return ok_json(json{
+        {"config", config},
+        {"models", models},
+        {"uptime", std::to_string(uptime.count()) + "s"},
+    });
+}
+
+Response CppWorkerAdapter::handle_runtime_config_loaded(
+    const Request&) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    json loaded_models = json::array();
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            if (!entry.loaded) continue;
+            EngineLoadOptions options;
+            const EngineShowResult shown = engine_service_->show(entry.name);
+            if (shown.status == EngineServiceStatus::ok) {
+                options = engine_service_->loaded_load_options();
+            }
+            json item = {
+                {"name", entry.name},
+                {"state", "loaded"},
+                {"size_bytes", entry.size_bytes},
+                {"loaded_at", entry.loaded_at_unix != 0
+                                   ? utc_timestamp_value(static_cast<std::time_t>(
+                                         entry.loaded_at_unix))
+                                   : std::string()},
+                {"gpu_layers", options.n_gpu_layers.value_or(
+                                   config_.engine.n_gpu_layers)},
+                {"batch_size",
+                 options.n_batch.value_or(config_.engine.n_batch)},
+                {"parallel",
+                 options.n_seq_max.value_or(config_.engine.n_seq_max)},
+                {"kv_cache_type", options.kv_cache_type.value_or(
+                                      std::string())},
+                {"use_mmap", options.use_mmap.value_or(true)},
+            };
+            if (shown.status == EngineServiceStatus::ok &&
+                shown.has_metadata) {
+                item["architecture"] = shown.metadata.architecture;
+                item["n_layers"] = shown.metadata.n_layer;
+                item["n_embd"] = shown.metadata.n_embd;
+                item["n_vocab"] = shown.metadata.n_vocab;
+                item["context_size"] = shown.metadata.n_ctx;
+                item["context_per_seq"] = shown.metadata.n_ctx;
+                item["gguf_context_length"] = shown.metadata.n_ctx_train;
+            }
+            loaded_models.push_back(std::move(item));
+        }
+    }
+    return ok_json(json{{"loaded_models", loaded_models},
+                        {"count", loaded_models.size()}});
 }
 
 Response CppWorkerAdapter::handle_operator_load_advice(

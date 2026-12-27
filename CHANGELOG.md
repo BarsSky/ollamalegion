@@ -15,6 +15,9 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native read-only `GET /api/v1/cppworker/config` and
+  `/api/v1/cppworker/config/runtime`; loaded-model options/geometry and config
+  subset are exposed without the API token.
 - OpenAI `/v1/chat/completions` and `/v1/completions` `response_format`
   (`text`/`json_object`/`json_schema`) with GBNF grammar sampling; route tests
   constrain tiny generation to `true`.

@@ -1058,6 +1058,31 @@ void test_export_endpoints(const std::string& model_path,
                   "bytes 10-25/" + std::to_string(expected.size()) &&
               header_value(range_response, "Accept-Ranges") == "bytes",
           "export Range request must return 206 and the requested bytes");
+    Headers suffix_headers = bearer_headers();
+    suffix_headers.emplace_back("Range", "bytes=-16");
+    HttpResponse suffix_response =
+        get(port, "/api/models/export?name=tiny", suffix_headers, 5000);
+    check(suffix_response.ok && suffix_response.status == 206 &&
+              suffix_response.body ==
+                  expected.substr(expected.size() - 16, 16) &&
+              header_value(suffix_response, "Content-Range") ==
+                  "bytes " + std::to_string(expected.size() - 16) + "-" +
+                      std::to_string(expected.size() - 1) + "/" +
+                      std::to_string(expected.size()),
+          "export suffix Range must return the final bytes");
+    Headers bad_range_headers = bearer_headers();
+    bad_range_headers.emplace_back(
+        "Range", "bytes=" + std::to_string(expected.size()) + "-");
+    HttpResponse bad_range_response =
+        get(port, "/api/models/export?name=tiny", bad_range_headers, 5000);
+    check(bad_range_response.status == 416,
+          "export unsatisfiable Range must return 416");
+    Headers multi_range_headers = bearer_headers();
+    multi_range_headers.emplace_back("Range", "bytes=0-1,4-5");
+    HttpResponse multi_range_response =
+        get(port, "/api/models/export?name=tiny", multi_range_headers, 5000);
+    check(multi_range_response.status == 416,
+          "export multi-range must return 416");
 }
 
 void test_export_split_endpoints(const std::string& model_path,

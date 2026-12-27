@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- README no longer claims export is unimplemented; model inventory wording
+  synchronized with the export endpoints.
 - Export part/Range integer parsing is now strict (trailing junk rejected).
 - Export tests now cover non-matching If-None-Match + Range, IMS + Range, and
   incomplete split manifest/export.

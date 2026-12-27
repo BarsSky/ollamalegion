@@ -1260,6 +1260,14 @@ void test_export_split_endpoints(const std::string& model_path,
                   manifest.at("fileCount") == 2 &&
                   manifest.at("parts").at(1).at("size") == filler.size(),
               "split export manifest must report both parts");
+        HttpResponse split_head = HttpClient::send(
+            make_request(http::verb::head, port,
+                         "/api/models/export/manifest?name=exportsplit", "",
+                         bearer_headers(), 5000));
+        check(split_head.ok && split_head.status == 200 &&
+                  split_head.body.empty() &&
+                  std::stoull(header_value(split_head, "Content-Length")) > 0,
+              "HEAD split export manifest must return headers without a body");
         HttpResponse missing_part = get(
             port, "/api/models/export?name=exportsplit", bearer_headers(),
             5000);

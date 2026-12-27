@@ -1278,8 +1278,9 @@ Service semantics:
   `models_dir` and returns sorted `.gguf` entries (`name`, `size`, `sizeBytes`,
   `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;
   entries include GGUF metadata and split grouping. `POST /api/models/refresh`
-  additionally rescans alias sidecars. Downloads/import/export remain
-  unimplemented; configured GGUF deletion covers unloaded managed single-file
+  additionally rescans alias sidecars. Downloads/import remain unimplemented;
+  export is implemented (`/api/models/export/manifest`, `/api/models/export`);
+  configured GGUF deletion covers unloaded managed single-file
   and complete split sets under `models_dir`: every part is removed, a
   `<name>.deleted.json` marker hides the config entry on restart, and aliases
   pointing at it are dropped from the live catalog (sidecar files remain).

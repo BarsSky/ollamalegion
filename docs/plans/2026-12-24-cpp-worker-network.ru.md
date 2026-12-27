@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Transfer/RPC surface disclosure: `/api/pull` and `/api/push` return
+  explicit 501; `/api/v1/cppworker/rpc-devices` truthfully reports empty
+  disabled devices; route tests included.
 - [x] Stale alias pruning: `/api/models/refresh` drops alias catalog entries
   whose sidecars disappeared while keeping a currently loaded alias; route
   test removes a sidecar and verifies it vanishes from tags.

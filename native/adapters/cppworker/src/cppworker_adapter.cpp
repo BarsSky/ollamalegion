@@ -3241,6 +3241,16 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_rpc_server_log(request);
                }));
+    router.get("/api/v1/cppworker/rpc-devices",
+               [this](const Request& request) {
+                   return handle_rpc_devices(request);
+               });
+    router.post("/api/pull", [this](const Request& request) {
+        return handle_unsupported_pull(request);
+    });
+    router.post("/api/push", [this](const Request& request) {
+        return handle_unsupported_push(request);
+    });
     router.get("/api/v1/cppworker/config",
                [this](const Request& request) {
                    return handle_runtime_config(request);
@@ -3581,6 +3591,29 @@ bool string_ends_with_ci(const std::string& value,
                           return std::tolower(static_cast<unsigned char>(lhs)) ==
                                  std::tolower(static_cast<unsigned char>(rhs));
                       });
+}
+
+Response CppWorkerAdapter::handle_rpc_devices(
+    const Request&) const {
+    return ok_json(json{
+        {"devices", json::array()},
+        {"enabled", false},
+        {"running", false},
+    });
+}
+
+Response CppWorkerAdapter::handle_unsupported_pull(
+    const Request&) const {
+    return error_response(
+        http::status::not_implemented,
+        "Ollama registry pull is not supported for llama.cpp backends; no HF downloader is configured in the native worker");
+}
+
+Response CppWorkerAdapter::handle_unsupported_push(
+    const Request&) const {
+    return error_response(
+        http::status::not_implemented,
+        "Ollama registry push is not supported for llama.cpp backends");
 }
 
 Response CppWorkerAdapter::handle_rpc_peers(

@@ -404,6 +404,22 @@ void test_available_engine(const std::string& model_path,
               rpc_peers.at("servers").is_array(),
           "RPC peers must truthfully report disabled RPC");
     response = call(router, http::verb::get,
+                    "/api/v1/cppworker/rpc-devices");
+    expect_status(response, http::status::ok,
+                  "GET /api/v1/cppworker/rpc-devices");
+    const json rpc_devices =
+        parse_json(response, "GET /api/v1/cppworker/rpc-devices");
+    check(rpc_devices.at("devices").is_array() &&
+              rpc_devices.at("enabled") == false &&
+              rpc_devices.at("running") == false,
+          "RPC devices must truthfully report no devices");
+    response = post_json(router, "/api/pull", json{{"name", "x"}});
+    expect_status(response, http::status::not_implemented,
+                  "POST /api/pull unsupported");
+    response = post_json(router, "/api/push", json{{"name", "x"}});
+    expect_status(response, http::status::not_implemented,
+                  "POST /api/push unsupported");
+    response = call(router, http::verb::get,
                     "/api/v1/cppworker/rpc-server/log",
                     "", bearer_headers());
     expect_status(response, http::status::ok,

@@ -68,7 +68,7 @@ func (bs *BatchedScheduler) mtpAllReady(active []*BatchedSessionState) bool {
 	}
 	for _, s := range active {
 		s.mu.Lock()
-		ok := !s.Finished && s.PrefillDone && s.MTPReady && s.Temperature <= 0
+		ok := !s.Finished && s.PrefillDone && s.MTPReady
 		s.mu.Unlock()
 		if !ok {
 			return false
@@ -104,6 +104,8 @@ type mtpWorkR1177 struct {
 	targetSamples []int32
 	plan          MTPVerifyPlanR1174
 	nMax          int
+	temperature   float32
+	seed          uint32
 }
 
 func (bs *BatchedScheduler) tickMTPLocked(ctx context.Context, active []*BatchedSessionState) error {
@@ -117,10 +119,12 @@ func (bs *BatchedScheduler) tickMTPLocked(ctx context.Context, active []*Batched
 			continue
 		}
 		work := &mtpWorkR1177{
-			sess:     s,
-			seqID:    s.SeqID,
-			startPos: s.NextPos,
-			idLast:   s.NextToken,
+			sess:        s,
+			seqID:       s.SeqID,
+			startPos:    s.NextPos,
+			idLast:      s.NextToken,
+			temperature: s.Temperature,
+			seed:        s.Seed,
 		}
 		remaining := s.MaxTokens - len(s.Generated)
 		if remaining > 1 {
@@ -184,13 +188,14 @@ func (bs *BatchedScheduler) tickMTPLocked(ctx context.Context, active []*Batched
 	}
 
 	for _, w := range works {
-		w.sess.mu.Lock()
-		seed := w.sess.Seed
-		w.sess.mu.Unlock()
 		samples := make([]int32, 1+len(w.drafts))
 		for j := range samples {
 			row := w.logitsOffset + j
-			samples[j] = sampleFromLogits(bs.model, logits[row], 0, seed)
+			// Each verify position gets a fresh seed; reusing one seed for
+			// every position makes a temperature-sampled target draw identical
+			// random numbers at different distributions.
+			posSeed := w.seed + uint32(w.startPos) + uint32(j)
+			samples[j] = sampleFromLogits(bs.model, logits[row], w.temperature, posSeed)
 		}
 		w.targetSamples = samples
 		w.plan = PlanMTPVerifyR1174(samples, w.drafts)

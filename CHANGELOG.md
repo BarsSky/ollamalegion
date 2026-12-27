@@ -1,3 +1,12 @@
+## [Unreleased — R1180: sampling temperature в MTP-пути, 2026-12-27]
+
+- MTP-тик больше не требует `temperature <= 0`; target verify samples
+  используют температуру сессии и отдельный seed на verify-позицию.
+- Live Qwen3.8 streaming, два слота, `temperature=0.7`, gate on:
+  `requests=2, drafted=27, accepted=9, generated=21`; оба ответа `stop`.
+  Артефакт: `dist/qwen38-mtp/qwen38-mtp-parallel-temp07.json`.
+- `generated` теперь считается per-seq API и показывает 21.
+
 ## [Unreleased — R1179: nonstream через BatchedScheduler, 2026-12-27]
 
 - `GenerateWithContext` теперь при наличии `inst.batchedScheduler` идёт через

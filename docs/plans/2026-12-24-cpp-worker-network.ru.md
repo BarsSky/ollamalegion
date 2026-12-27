@@ -373,11 +373,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Deterministic async test с gated generation подтверждает `cancelled=1`,
   пустой вывод и последующий `cancelled=0`; `/api/info.cancel_supported`
   теперь true при наличии scheduler. MinGW default CTest 3/3, MSVC route/async
-- [x] CUDA MSVC engine build и standalone smoke: `build-llama-cuda-msvc`,
-  CUDA 13.3.33/arch 86, target `ol_cppworker` собран; tiny GGUF с
-  `--n-gpu-layers 1` загружен на CUDA0 (RTX 3070), `/api/generate` вернул
-  `aaaa`, `/api/show`/`/api/ps`/unload прошли. Полный CUDA suite и Vulkan
-  engine build ещё не выполнялись.
+- [x] CUDA/Vulkan MSVC engine builds и standalone smoke: `build-llama-cuda-msvc`
+  (CUDA 13.3.33/arch 86) и `build-llama-vulkan-msvc` (Vulkan SDK 1.4.328.1),
+  target `ol_cppworker`; tiny GGUF с `--n-gpu-layers 1` загружен на CUDA0/
+  Vulkan0 (RTX 3070), `/api/generate` вернул `aaaa`, `/api/show`/`/api/ps`/
+  unload прошли. Полные CUDA/Vulkan test-suites не выполнялись.
 - [x] Reasoning output split: shared `ReasoningStreamState`/tag-pair parser
   (R1124/R1126 reasoning tag set, not full structured chat parser); non-stream
   and streaming fields for generate/chat/OpenAI/completions; unit tests;
@@ -425,8 +425,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 
 ### Этап 5. Canary и замена
 
-- [ ] Сборка/упаковка C++-воркера в R1116; Windows MSVC Vulkan (CUDA engine
-  build/smoke 2026-12-27 выполнен).
+- [ ] Сборка/упаковка C++-воркера в R1116; CUDA/Vulkan engine build/smoke
+  2026-12-27 выполнены, packaging/canary остаются.
 - [ ] Canary на одном узле; сравнение метрик/ошибок; откат на Go.
 - [ ] Перевод по ролям; удаление Go-воркера — только после приёмки и
   отдельного решения.

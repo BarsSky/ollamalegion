@@ -44,6 +44,9 @@
 - Native CUDA MSVC engine build verified: `build-llama-cuda-msvc` target
   `ol_cppworker` (CUDA 13.3.33, arch 86) loaded/generated the tiny GGUF with
   `--n-gpu-layers 1` on RTX 3070; Vulkan engine build remains pending.
+- Native Vulkan MSVC engine build verified: `build-llama-vulkan-msvc` target
+  `ol_cppworker` (Vulkan SDK 1.4.328.1) loaded/generated the tiny GGUF with
+  `--n-gpu-layers 1` on RTX 3070; full GPU test-suites remain pending.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

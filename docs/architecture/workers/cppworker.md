@@ -10,9 +10,9 @@ on a tiny GGUF), Stage 1b engine service/routes (`/api/tags`, minimal
 generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for
 `/api/generate` on one worker. Basic `/api/chat`, `/v1/chat/completions` and
 `/v1/completions` (non-stream/SSE), active `/api/cancel`, timeout, slots,
-RPC, MoE/MTP and full model lifecycle are not wired yet; the MSVC CUDA engine
-build and standalone tiny-GGUF smoke passed (2026-12-27), while the Vulkan
-engine build is still pending. A minimal standalone
+RPC, MoE/MTP and full model lifecycle are not wired yet; the MSVC CUDA/Vulkan
+engine builds and standalone tiny-GGUF smoke passed (2026-12-27). A minimal
+standalone
 `ol_cppworker` composition root exists (CLI/env host/port/token, model catalog,
 engine options; default CTest 4/4 MinGW). **2026-12-27:** latest
 Go-worker review recorded; parity baseline is §6.1 and

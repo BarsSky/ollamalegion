@@ -3481,6 +3481,11 @@ void append_flat_kv_plan_fields(json& item, const GgufCapabilities& caps,
 }
 #endif
 
+void append_split_fields(json& item, const EngineLoadOptions& options) {
+    if (options.tensor_split) item["tensor_split"] = *options.tensor_split;
+    if (options.split_mode) item["split_mode"] = *options.split_mode;
+}
+
 void append_operator_load_fields(json& item, EngineService& engine_service) {
     const EngineLoadOptions loaded = engine_service.loaded_load_options();
     if (!loaded.operator_load) return;
@@ -3570,6 +3575,7 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
     }
 #endif
     append_operator_load_fields(item, *engine_service_);
+    append_split_fields(item, engine_service_->loaded_load_options());
     return ok_json(item);
 }
 
@@ -3758,6 +3764,7 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
         }
 #endif
         append_operator_load_fields(item, *engine_service_);
+        append_split_fields(item, engine_service_->loaded_load_options());
         models.push_back(std::move(item));
     }
     return ok_json(json{{"models", models}, {"count", models.size()}});
@@ -3999,6 +4006,14 @@ Response CppWorkerAdapter::handle_models_files(const Request&) const {
             }
             if (caps.nextn_predict_layers > 0) {
                 item["nextn_predict_layers"] = caps.nextn_predict_layers;
+            }
+            append_gguf_geometry_fields(item, caps);
+            if (caps.max_context > 0 &&
+                caps.max_context <=
+                    std::numeric_limits<std::uint32_t>::max()) {
+                append_flat_kv_plan_fields(
+                    item, caps,
+                    static_cast<std::uint32_t>(caps.max_context), "f16");
             }
         }
 #endif
@@ -4248,6 +4263,22 @@ Response CppWorkerAdapter::handle_runtime_config_loaded(
                 item["gguf_context_length"] = shown.metadata.n_ctx_train;
             }
             append_operator_load_fields(item, *engine_service_);
+            append_split_fields(item, options);
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+            const GgufCapabilities runtime_caps =
+                read_gguf_capabilities(entry.path);
+            if (runtime_caps.has_capabilities) {
+                append_gguf_geometry_fields(item, runtime_caps);
+                std::uint32_t runtime_ctx = 0;
+                if (shown.status == EngineServiceStatus::ok &&
+                    shown.has_metadata) {
+                    runtime_ctx = shown.metadata.n_ctx;
+                }
+                append_flat_kv_plan_fields(
+                    item, runtime_caps, runtime_ctx,
+                    options.kv_cache_type.value_or(std::string("f16")));
+            }
+#endif
             loaded_models.push_back(std::move(item));
         }
     }

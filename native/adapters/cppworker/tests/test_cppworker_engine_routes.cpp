@@ -408,8 +408,10 @@ void test_available_engine(const std::string& model_path,
               runtime.at("loaded_models").at(0).at("name") == "tiny" &&
               runtime.at("loaded_models").at(0).at("context_size") == 256 &&
               runtime.at("loaded_models").at(0).at("architecture") ==
-                  "llama",
-          "runtime config must report loaded model facts");
+                  "llama" &&
+              runtime.at("loaded_models").at(0).at("n_heads") == 4 &&
+              runtime.at("loaded_models").at(0).contains("kvPlan"),
+          "runtime config must report loaded model facts including geometry/KV");
 
     response = call(router, http::verb::get, "/api/info");
     expect_status(response, http::status::ok, "GET /api/info loaded");
@@ -469,8 +471,11 @@ void test_available_engine(const std::string& model_path,
                       item.at("capabilities").at("maxContext") == 256 &&
                       item.at("capabilities").at("architecture") == "llama" &&
                       item.at("capabilities").at("moe") == false &&
-                      item.at("capabilities").at("mtpModel") == false,
-                  "/api/models/files must include GGUF capability metadata");
+                      item.at("capabilities").at("mtpModel") == false &&
+                      item.at("n_heads") == 4 &&
+                      item.contains("kvPlan") &&
+                      item.at("kvPlan").at("contextSize") == 256,
+                  "/api/models/files must include GGUF capability/geometry/KV metadata");
         }
     }
     check(saw_tiny, "/api/models/files must include the tiny GGUF");
@@ -1156,8 +1161,11 @@ void test_available_engine(const std::string& model_path,
               operator_models.at("models").at(0).at("kvPlan").at(
                   "estimated") == true &&
               operator_models.at("models").at(0).at("kvPlan").at(
-                  "contextSize") == 256,
-          "model card must expose GGUF geometry and flat KV plan");
+                  "contextSize") == 256 &&
+              operator_models.at("models").at(0).at("split_mode") == 0 &&
+              operator_models.at("models").at(0).at("tensor_split").at(0) ==
+                  1.0,
+          "model card must expose GGUF geometry, KV plan and split fields");
     response = call(router, http::verb::get, "/api/model?name=tiny");
     expect_status(response, http::status::ok,
                   "GET /api/model after operatorLoad");

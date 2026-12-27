@@ -146,7 +146,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/version` | public | `200` bridge version + build identity JSON |
 | `GET` | `/api/info` | public | `200` native identity/engine/loaded-model diagnostics (documented subset; no GPU/net/perf metrics) |
 | `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets, no update/reload |
-| `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options and GGUF geometry; `503` engine unavailable |
+| `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
 | `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry (n_heads/n_kv_heads/key/value/expert/nextn), flat `kvPlan`, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
@@ -1163,7 +1163,8 @@ Service semantics:
 - **Model-card geometry and KV plan.** Loaded cards expose top-level
   `n_heads`/`n_kv_heads`/`key_length`/`value_length`/`expert_count`/
   `expert_used_count`/`nextn_predict_layers` when present, plus the flat
-  `kvPlan` estimate using loaded context and KV type (default f16).
+  `kvPlan` estimate using loaded context and KV type (default f16) and
+  `tensor_split`/`split_mode` from loaded options.
 - **Operator-load visibility.** Loaded model cards expose `operator_load`,
   `operator_load_planned`, and `operator_load_applied` from the stored load
   options (native currently stores the same requested/applied values), in

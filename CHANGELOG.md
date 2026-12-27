@@ -17,6 +17,8 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native model visibility sweep: geometry/KV plan in model files and runtime
+  cards, split fields on loaded cards; route tests included.
 - Native non-stream client-disconnect cancellation: common runtime peek-reads
   peer close into `AsyncResponse::cancel`; cppworker shares it with the
   scheduler/engine (gated test).

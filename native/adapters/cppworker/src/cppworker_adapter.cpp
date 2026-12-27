@@ -3446,6 +3446,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                auth.wrap([this](const Request& request) {
                    return handle_export_manifest(request);
                }));
+    router.add(http::verb::head, "/api/models/export/manifest",
+               auth.wrap([this](const Request& request) {
+                   return handle_export_manifest(request);
+               }));
     router.stream_get("/api/models/export",
                       auth.wrap_stream([this](const Request& request) {
                           return handle_export_model(request);

@@ -1029,6 +1029,14 @@ void test_export_endpoints(const std::string& model_path,
               manifest.at("parts").at(0).at("name") ==
                   std::filesystem::path(model_path).filename().string(),
           "export manifest must describe the single model file");
+    HttpResponse head_response = HttpClient::send(
+        make_request(http::verb::head, port,
+                     "/api/models/export/manifest?name=tiny", "",
+                     bearer_headers(), 5000));
+    check(head_response.ok && head_response.status == 200 &&
+              head_response.body.empty() &&
+              std::stoull(header_value(head_response, "Content-Length")) > 0,
+          "HEAD export manifest must return headers without a body");
 
     HttpResponse export_response =
         get(port, "/api/models/export?name=tiny", bearer_headers(), 5000);

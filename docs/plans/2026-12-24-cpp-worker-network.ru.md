@@ -546,6 +546,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Manifest HEAD: `HEAD /api/models/export/manifest` returns the manifest
+  headers/Content-Length without a body; async test checks status and headers.
 - [x] Export Range edge tests: suffix range (`bytes=-16`), unsatisfiable range
   (`416`), and multi-range rejection (`416`) are covered by the async HTTP test.
 - [x] Export byte ranges: `GET /api/models/export` accepts a single

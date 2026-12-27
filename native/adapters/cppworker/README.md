@@ -1,0 +1,1514 @@
+# cppworker native adapter (C++17)
+
+Status: health/version skeleton, opt-in balancer self-registration, the R1118
+Stage 0 CPU/CUDA/Vulkan llama.cpp link/API smoke, the Stage 1a native engine,
+the Stage 1b adapter wiring for a single-model opt-in engine service, the Stage
+2a bounded single-worker async generation queue, and Stage 2b NDJSON streaming
+on that same worker (2026-12-25). The adapter owns an explicit-load engine
+service and one generation worker; `/api/generate` uses the common dispatch
+route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
+(`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
+generation runs, and model load/unload reject as busy instead of blocking.
+There is no multi-slot scheduler, RPC, OpenAI/Ollama chat or full Go parity.
+The default `OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **2/2** and its engine
+routes return an explicit 503. This is the native C++ `cppworker` adapter; the
+Go worker (`cmd/cppworker`) remains the reference and fallback. The common
+runtime is [`native/worker-runtime`](../../worker-runtime/README.md); this
+module links it and does not modify it. There is no standalone executable yet.
+
+## Latest Go-worker parity baseline (2026-12-27)
+
+The Go worker remains the reference and fallback. The latest parity review is
+[`docs/plans/2026-12-24-cpp-worker-network.ru.md` §0.1](../../../docs/plans/2026-12-24-cpp-worker-network.ru.md);
+the native port must eventually preserve:
+
+- operator-only `operatorLoad` (`moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`,
+  `mtp`) with requested/planned/applied, capability gates and
+  `/api/v1/cppworker/operator-load/advice`; never inference-body control;
+- MTP target/draft helper with per-sequence verify/rollback, parallel MTP
+  default-on for `nextn>0` with explicit opt-out, reasoning-budget fallback,
+  draft memory reserve and `mtp_stats`;
+- RPC build/proto gate, `rpc_servers`/`rpc_excluded` in capacity/plan, truthful
+  role/donor/`rpc_server` reporting, no per-feature negotiation;
+- backend exclusion is balancer-owned (`observed`/`eligible`/`reserved`,
+  R1196–R1217): the worker reports evidence and does not own disabled filtering;
+- R1124/R1126 protocol behavior: data-driven `<SPECIAL_n>` filtering,
+  `/api/v1/cppworker/rpc-server/log` summary, profile/reasoning defaults and one
+  structured chat parser; R1123 usage/counts flow to the balancer call ledger.
+
+None of these parity items is implemented in this adapter yet; the current
+Stage 2b covers only health/identity, the explicit single-model engine and
+`/api/generate` non-stream/NDJSON on one worker.
+
+## Scope
+
+Implemented:
+
+- `CppWorkerAdapter : ol::worker_runtime::WorkerAdapter` with `name() ==
+  "cppworker"`;
+- public `GET /health`, `GET /api/health` and `GET
+  /api/v1/cppworker/health`; the Go-compatible `status`/`version` pair is
+  extended with an `engine` object reporting real availability, loaded state
+  and loaded model when the engine is enabled, or explicit `unavailable`;
+- public `GET /api/version` with the bridge version plus Go-shaped build
+  identity fields from `pkg/version.About.Fields()` (unchanged by the engine);
+- `CppWorkerBuildIdentity`, `CppWorkerConfig`, `CppWorkerState`,
+  `CppWorkerRegistrationConfig`, `CppWorkerEngineConfig` and
+  `CppWorkerModelSpec` configuration objects. Engine/model configuration is
+  disabled by default, has no model path/name and no implicit GPU offload;
+  `generation_queue_limit` is the explicit waiting-queue bound (0 by default,
+  meaning no waiting queue);
+- `make_api_auth(config)` helper carrying cppworker's `authMiddleware` policy;
+- adapter-owned `ol::worker_runtime::RegistrationSession` start/stop with Go
+  cppworker's registration payload, 409-as-success policy and DELETE on stop;
+- an opt-in `OL_CPPWORKER_ENABLE_LLAMA` build of the in-repo `c/llama.cpp`
+  (static CPU `llama`/`ggml`, optionally CUDA via `OL_CPPWORKER_LLAMA_CUDA` or
+  Vulkan via `OL_CPPWORKER_LLAMA_VULKAN`) with the model-independent
+  `ol_cppworker_llama_smoke` target;
+- the Stage 1 static library `ol_cppworker_llama_engine` with a single-owner
+  RAII `LlamaEngine`, plus the Stage 1b `EngineService` owned by the adapter:
+  configured name/path catalog and optional default model, explicit load/unload
+  with at most one loaded model, serialized engine access, `GET /api/tags`,
+  `GET /api/show`, public greedy `POST /api/generate`, and auth-wrapped
+  `POST /api/models/load` and `POST /api/models/unload`;
+- the Stage 2a `GenerationScheduler` owned by the adapter: one worker thread,
+  bounded waiting queue, async completion, accepted-request accounting, queued
+  job cancellation on stop, and an admin gate that makes load/unload return
+  `409` while generation is queued/running;
+- the Stage 2b streaming path: `LlamaEngine` token callbacks, an NDJSON
+  `StreamResponse`/`StreamWriter` worker path sharing the same queue and admin
+  gate, pre-header streaming queue reservation, start-once/finish-once stream
+  handling, and honest NDJSON error frames for stopped queued streams;
+- CMake static library `ol_cppworker_adapter`, two CTest executables by
+  default, and the common runtime added from `../../worker-runtime` with its
+  own tests disabled. With `OL_CPPWORKER_ENABLE_LLAMA=ON` there are six CTests
+  (adapter, registration, smoke, engine, engine routes, async generation).
+
+Explicitly out of scope in this increment:
+
+- multi-slot scheduler/queue classes/priorities, parallel engine generation
+  (the single worker serializes accepted requests), lazy auto-load, automatic
+  model replacement, load progress/cancel/force, per-request cancellation or
+  timeout, model registry beyond the explicit catalog, model profiles, `GET /api/models`,
+  `/api/info`, `/api/ps`, `/load`, `/api/models/reload` and
+  `/api/models/load-with-params`;
+- full Go cppworker parity, OpenAI/Ollama chat surfaces, tool calling/reasoning,
+  chat templates, grammars, embeddings/tokenize routes and
+  `POST /api/ollama/generate`;
+- per-request client-disconnect cancellation, request timeouts, streaming chat
+  surfaces, context continuation, custom stop strings and sampling controls
+  (generation is deterministic greedy only);
+- RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
+  model manager file operations;
+- `authMiddleware` admin/debug/config/thermal routes, `/api/tokenize`, and
+  other admin surfaces;
+- CORS/access-log/recover middleware, metrics;
+- registration status/debug HTTP endpoints, inbound registration surfaces;
+- a standalone binary, env/flag parsing and common identity-file loading.
+
+Registration is an outbound self-registration feature only and adds no HTTP
+routes. The adapter uses the common runtime for HTTP, routing, auth and the
+registration session. It contains no host-, GPU- or model-specific values; the
+default build has no llama.cpp dependency, registers the engine routes, and
+returns `503` from them (the opt-in targets are described below).
+
+## Routes
+
+| Method | Path | Auth | Response |
+|---|---|---|---|
+| `GET` | `/health` | public | `200` `status`, `version`, `engine` state |
+| `GET` | `/api/health` | public | same as `/health` |
+| `GET` | `/api/v1/cppworker/health` | public | same as `/health` |
+| `GET` | `/api/version` | public | `200` bridge version + build identity JSON |
+| `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
+| `GET` | `/api/show` | public | `200` configured model state; metadata when loaded; `404` unknown; `503` engine unavailable |
+| `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
+| `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
+| `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
+
+These nine routes are registered. `/api/models` is not implemented in this
+increment; the model list is available at `/api/tags`. Unlike Go, `/api/show`
+uses `GET` (with `?name=` or `?model=`) rather than `POST`. All other Go
+surfaces remain `404`.
+
+When the engine is available, `POST /api/generate` is registered through the
+common dispatch route. A valid `stream=false` request returns `AsyncResponse`;
+the owned worker completes the final normal JSON response. A valid
+`stream=true` request reserves a bounded queue slot before headers and returns
+a `StreamResponse` producing Ollama-style NDJSON from the same worker.
+Validation, engine-unavailable, queue-full and admin-busy failures are normal
+JSON `Response`s chosen by the dispatch handler; in particular a streaming
+queue-full request is rejected with `429` before any stream headers are sent.
+When the engine is unavailable there is no worker/queue to enqueue into; the
+same route performs the existing explicit `503`. Queue-full uses **`429 Too
+Many Requests`** (engine-unavailable remains `503`), and a model load/unload
+that would wait for generation returns **`409 Conflict`** rather than blocking
+the io_context thread. The exact queue bounds and stop semantics are described
+in the Stage 2a section below.
+
+The common router is exact-path and method-aware:
+
+- query strings are ignored for matching
+  (`/api/v1/cppworker/health?probe=1` and `/api/version?detail=1` match);
+  `/api/show` and `/api/models/unload` parse `name`/`model` aliases;
+- a wrong method on a known path returns `405` with `Allow: GET` or
+  `Allow: POST`; for example `GET /api/models/load` and `GET /api/generate`
+  advertise `POST`, while `POST /api/tags` and `POST /api/show` advertise
+  `GET`;
+- unknown paths and out-of-scope Go routes (`/api/models`, `/api/info`,
+  `/api/chat`, `/api/ollama/generate`, `/v1/models`, `/metrics`, the debug
+  bundle, etc.) return `404`;
+- trailing-slash variants and `HEAD` are not registered.
+
+## Auth decision
+
+The four health/version routes, `/api/tags`, `/api/show` and `/api/generate`
+are public. This matches Go's public health/version/generate/tags/show surface
+(Go's `/api/show` is POST, while this adapter's GET variant is public). The
+adapter wraps only `POST /api/models/load` and `POST /api/models/unload` with
+`ol::worker_runtime::ApiAuth`, matching Go's use of `authMiddleware` around
+model load/unload. The inbound token is not copied into adapter state, logged,
+or emitted in any HTTP response. The two registration tokens below also travel
+outbound only and are never returned by a worker route.
+
+`make_api_auth(config)` prepares the common auth object used by the wrapped
+load/unload handlers with cppworker's rules:
+
+- `Authorization: Bearer` first, `X-API-Token` fallback;
+- per-route enforcement, **not** `before_routing`, matching Go's
+  `authMiddleware(next)` wrappers: public routes and unknown paths are not
+  gated;
+- compact `{"error":"unauthorized"}` 401 body;
+- an empty token enables the common runtime's dev mode/pass-through, matching
+  Go's behavior when no API_TOKEN env is configured.
+
+`CppWorkerConfig::api_token` is used by `make_api_auth()` at the composition
+root. It is also Go's `resolveAPIToken()` equivalent for the worker token
+advertised in the registration payload as `cppWorkerApiToken`, unless
+`registration.cppworker_api_token` overrides it. If a composition root enables
+`ApiAuth::before_routing` instead, the common runtime gates every non-`/health`
+request before the adapter sees it (including `/api/health` and
+`/api/version`); cppworker must keep `before_routing=false`. That is a runtime
+policy choice, not a route added by this adapter.
+
+The tests start `WorkerRuntime` with a non-empty token and prove that the
+health/version routes remain `200` without a token or with wrong Bearer /
+`X-API-Token` values. The default engine is disabled, so the public engine
+routes report `503` without authentication; the protected load/unload routes
+return `401` without a valid token and `503` with one. Unknown paths without a
+token still return `404` (not `401`), as required by the per-route policy. The
+opt-in route test additionally proves that with an enabled engine,
+`/api/tags`, `/api/show` and `/api/generate` need no token while load/unload
+reject tokenless or wrong-token requests and accept a valid Bearer token or
+`X-API-Token`. Load/unload stay on the sync `auth.wrap` path in Stage 2a (they
+reject an active generation with `409` instead of being queued); the async
+`wrap_async` helper was not needed.
+
+## Health contract
+
+`GET /health`, `/api/health` and `/api/v1/cppworker/health` return `200`,
+`Content-Type: application/json`, with the Go-compatible `status`/`version`
+pair plus an explicit `engine` object:
+
+```json
+{
+  "status": "ok",
+  "version": "1.2.0-dev",
+  "engine": {
+    "available": true,
+    "loaded": false,
+    "state": "unloaded",
+    "loaded_model": ""
+  }
+}
+```
+
+- When the engine service is available, `version` is the real llama.cpp
+  version (`llama_version()`), and `engine.state` is `"loaded"` or `"unloaded"`.
+  `engine.loaded_model` names the loaded model only in the loaded state.
+- `engine.available` is true only when this build was compiled with
+  `OL_CPPWORKER_ENABLE_LLAMA=ON`, `CppWorkerEngineConfig::enabled` is true, and
+  the catalog/default-model configuration is valid.
+- When the engine is unavailable (the module was built without llama.cpp, the
+  engine config is disabled, or its catalog is invalid), `engine.available` is
+  false and `engine.state` is `"unavailable"`. Then `version` falls back to
+  `CppWorkerState::bridge_version` (default `"initializing"`), and clearing
+  that value still reports `"initializing"` rather than an empty version.
+- The engine is single-model: at most one `loaded_model` is possible. The
+  service remains available after `stop()` but unloads the model.
+- `status` remains `"ok"` while the process is serving; engine unavailability is
+  expressed by the `engine` object and by the `503` responses on engine routes.
+- The extra `engine` object extends rather than replaces the Go pair; consumers
+  that ignore unknown JSON keys keep working.
+- `/api/version` is intentionally separate: its top-level `version` remains the
+  bridge/build identity from `CppWorkerState`, not the llama.cpp health version.
+
+`POST`/`PUT`/`DELETE` on these paths return `405` with `Allow: GET` from the
+common router. Go's ServeMux handlers answer any method; the `405` is the
+intentional exact-router contract in this increment.
+
+## Version contract
+
+`GET /api/version` mirrors Go `handleCppWorkerVersion` as far as the skeleton
+can without inventing build facts:
+
+- `"version"` is the bridge/engine version (`CppWorkerState::bridge_version`,
+  default `"initializing"`). It is **not** the distribution version. It remains
+  untouched by the Stage 1b engine; when an engine is available, `/health`
+  reports the llama.cpp version instead while this endpoint stays build
+  identity.
+- build identity comes from `CppWorkerConfig::build_identity` and mirrors
+  `pkg/version.About`:
+
+| Build identity field | JSON key | Go source |
+|---|---|---|
+| `service` | `build_service` | `About.Service` |
+| `version` | `build_version` | `About.Version` |
+| `image_tag` | `build_image_tag` | `About.ImageTag` |
+| `commit` | `build_commit` | `About.Commit` |
+| `commit_full` | `build_commit_full` | `About.CommitFull` |
+| `commit_date` | `build_commit_date` | `About.CommitDate` |
+| `build_date` | `build_date` | `About.BuildDate` |
+| `author` | `build_author` | `About.Author` |
+| `llama_commit` | `llama_commit` | `About.LlamaCommit` |
+| `llama_date` | `llama_date` | `About.LlamaDate` |
+| `rpc_proto` | `rpc_proto` | `About.RPCProto` |
+
+`"build"` is the summary string from `pkg/version.About.String()`:
+`"<build_version> (commit <commit>, <build_date>)"`, omitting missing parts.
+
+With every field configured, the response is:
+
+```json
+{
+  "build": "r261224-test (commit abc1234, 2026-12-24T01:00:00Z)",
+  "build_author": "Build Bot <build@example.com>",
+  "build_commit": "abc1234",
+  "build_commit_date": "2026-12-24T00:00:00Z",
+  "build_commit_full": "abc1234def5678abc1234def5678abc1234def56",
+  "build_date": "2026-12-24T01:00:00Z",
+  "build_image_tag": "r261224-0100",
+  "build_service": "cppworker",
+  "build_version": "r261224-test",
+  "llama_commit": "d5c9f2a",
+  "llama_date": "2026-12-01",
+  "rpc_proto": "6.0.0",
+  "version": "0.2.0-test-backend"
+}
+```
+
+Omission and cleaning rules (matching `About.Fields()` / `cleanStampR486`):
+
+- empty, whitespace-only and case-insensitive `"unknown"` values are omitted;
+  no field is published as `"unknown"` build data;
+- configured values are trimmed before publication;
+- with an empty build identity, the response is just
+  `{"version":"initializing"}` (no build fields are invented);
+- `"build"` follows `About.String()` exactly, including its `"unknown"`
+  placeholder when `build_version` is absent but `commit`/`build_date` exist
+  (`"unknown (commit abc1234, ...)"`);
+- Go's handler additionally sets `"build"` to `"unknown"` when `About` is
+  completely empty, while `About.Fields()` omits it. This skeleton omits
+  `"build"` when there is no identity data, following the "omit empty values"
+  contract;
+- cleaning treats ASCII whitespace and ASCII-case `"unknown"` (Go's
+  `TrimSpace`/`EqualFold` also cover Unicode; build stamps are ASCII).
+
+There is no build-stamp/identity-file loader in this increment. Empty defaults
+mean "no build identity known", not "this binary is unstamped in production".
+A future composition root should fill `build_identity` from build metadata.
+
+## Balancer self-registration
+
+Opt-in, outbound self-registration mirrors
+`cmd/cppworker/balancer_register.go` and uses the common
+`ol::worker_runtime::RegistrationSession`. It registers no HTTP routes. A
+session is created only when `enabled` is true and the trimmed `balancer_url`,
+`backend_id`, `advertise_host` and a non-zero `advertise_port` are all set;
+otherwise registration is a no-op. Registration tokens are optional.
+
+Defaults in `CppWorkerRegistrationConfig`:
+
+| Field | Default | Go source |
+|---|---|---|
+| `enabled` | `false` | auto-registration is opt-in |
+| `timeout` | `10000 ms` | `http.Client{Timeout: 10 * time.Second}` |
+| `backend_id`, `advertise_host` | empty | env/`os.Hostname()`; no machine default here |
+| `advertise_port` | `0` | `cfg.Port`/env; 0 disables here |
+| `gpu_mode` | `"auto"` | `CPPWORKER_REGISTER_GPU_MODE` default |
+| `weight` | `100` | hardcoded in Go |
+| `max_concurrent_requests` | `1` | `effectiveNParallel()` fallback without batched scheduling |
+| `max_models` | `4` | hardcoded in Go |
+| `labels` | `["cppworker","auto-registered"]` | Go cppworker labels |
+| `retry_interval` | `30000 ms` | `CPPWORKER_REGISTER_RETRY_INTERVAL` default |
+| `max_attempts` | `0` (unlimited) | `CPPWORKER_REGISTER_MAX_RETRIES` default |
+| `heartbeat_interval` | `0` (disabled) | opt-in; see the heartbeat note below |
+
+`max_concurrent_requests` is configurable and is not derived from the host,
+GPU, model or loaded-model count. Its default `1` matches Go
+`effectiveNParallel()` when no batched scheduler capacity is configured. The
+Stage 2a worker still allows one active generation and keeps this Go-compatible
+registration value at `1`; a later multi-slot scheduler supplies the real
+capacity.
+
+Payload (POST `/api/v1/backends`):
+
+```json
+{
+  "id": "cppworker-test",
+  "name": "cppworker-test",
+  "host": "worker.test",
+  "cppWorkerPort": 18095,
+  "backendType": "llama_cpp",
+  "gpuMode": "auto",
+  "weight": 100,
+  "maxConcurrentRequests": 3,
+  "maxModels": 4,
+  "labels": ["cppworker", "auto-registered"],
+  "cppWorkerApiToken": "<worker-api-token>",
+  "buildInfo": "d5c9f2a",
+  "workerVersion": "r261225-identity",
+  "workerCommit": "abc1234",
+  "workerBuildDate": "2026-12-25T01:00:00Z",
+  "workerRpcProto": "6.0.0"
+}
+```
+
+- `id` and `name` both use the trimmed `backend_id`; `host` uses
+  `advertise_host`; `cppWorkerPort` uses the explicit `advertise_port`, not the
+  WorkerRuntime listener's ephemeral port.
+- `backendType` is `llama_cpp`, `gpuMode` defaults to `auto` (an empty override
+  also normalizes to `auto`), and the Go payload has no `apiStyle` field.
+- `labels` default to the Go cppworker list and can be overridden.
+- `cppWorkerApiToken` is `registration.cppworker_api_token`, falling back to
+  `CppWorkerConfig::api_token` like Go's `resolveAPIToken()`. It is omitted when
+  empty. The outbound balancer credential is `registration.api_token`, sent as
+  `X-API-Token`; it is not part of the JSON payload.
+- `buildInfo` is `registration.build_info`, falling back to
+  `build_identity.llama_commit` (Go `llamaBuildInfoR101`).
+- `workerVersion` / `workerCommit` / `workerBuildDate` / `workerRpcProto` are
+  the registration overrides, falling back to the matching `build_identity`
+  fields (`version`, `commit`, `build_date`, `rpc_proto`). Empty,
+  whitespace-only and literal `"unknown"` values are omitted (`omitempty` /
+  `cleanStampR486` behavior).
+- Settings not listed in the payload schema above (`apiStyle`, extra metadata)
+  are not sent.
+
+Registration POST/GET/DELETE use `X-API-Token: <registration.api_token>` when
+that token is non-empty. A 409 response is an idempotent success (Go cppworker
+policy): the session does not retry it and, being registered, performs a
+best-effort DELETE on stop. A registered worker always deletes its backend on
+stop (`unregister_on_stop=true`), targeting
+`/api/v1/backends/<url-encoded backend_id>`.
+
+Heartbeat note: Go's `heartbeatLoop` probes the worker's own `/health`; the
+common `RegistrationSession` heartbeat is instead `GET /api/v1/backends/{id}`.
+To avoid changing traffic against the balancer by default, cppworker keeps
+`heartbeat_interval` at `0`. Setting it explicitly enables that common GET
+heartbeat.
+
+## Config and state
+
+`include/ol/adapters/cppworker/cppworker_adapter.hpp`:
+
+```cpp
+struct CppWorkerBuildIdentity {
+    std::string service;
+    std::string version;
+    std::string image_tag;
+    std::string commit;
+    std::string commit_full;
+    std::string commit_date;
+    std::string build_date;
+    std::string author;
+    std::string llama_commit;
+    std::string llama_date;
+    std::string rpc_proto;
+};
+
+struct CppWorkerRegistrationConfig {
+    bool enabled = false;
+    std::string balancer_url;
+    std::string api_token;              // outbound X-API-Token
+    std::chrono::milliseconds timeout{10000};
+    std::string backend_id;
+    std::string advertise_host;
+    std::uint16_t advertise_port = 0;
+    std::string gpu_mode = "auto";
+    int weight = 100;
+    int max_concurrent_requests = 1;
+    int max_models = 4;
+    std::vector<std::string> labels{"cppworker", "auto-registered"};
+    std::string build_info;
+    std::string worker_version;
+    std::string worker_commit;
+    std::string worker_build_date;
+    std::string worker_rpc_proto;
+    std::string cppworker_api_token;    // advertised cppWorkerApiToken
+    std::chrono::milliseconds retry_interval{30000};
+    std::size_t max_attempts = 0;
+    std::chrono::milliseconds heartbeat_interval{0};
+};
+
+struct CppWorkerModelSpec {
+    std::string name;
+    std::string path;
+};
+
+struct CppWorkerEngineConfig {
+    bool enabled = false;               // disabled by default
+    std::vector<CppWorkerModelSpec> models;
+    std::string default_model;          // optional, must name a catalog entry
+    std::int32_t n_gpu_layers = 0;      // 0 = CPU; explicit offload only
+    std::uint32_t n_ctx = 512;
+    std::uint32_t n_batch = 2048;
+    std::uint32_t n_ubatch = 512;
+    std::uint32_t n_seq_max = 1;
+    std::int32_t n_threads = 0;
+    std::int32_t n_threads_batch = 0;
+    bool check_tensors = false;
+    std::uint32_t default_max_tokens = 32;
+    std::uint32_t generation_queue_limit = 0;
+};
+
+struct CppWorkerConfig {
+    CppWorkerBuildIdentity build_identity;
+    std::string api_token;              // inbound token + cppWorkerApiToken fallback
+    CppWorkerRegistrationConfig registration;
+    CppWorkerEngineConfig engine;        // optional; disabled/empty by default
+};
+
+struct CppWorkerState {
+    std::string bridge_version = "initializing";
+};
+
+ol::worker_runtime::ApiAuth make_api_auth(const CppWorkerConfig& config);
+```
+
+The engine/model structs live in
+`include/ol/adapters/cppworker/engine_config.hpp` and are included by
+`cppworker_adapter.hpp`.
+
+- `CppWorkerConfig` holds build identity, auth input, registration config and
+  the optional engine/model catalog. It is immutable after construction.
+- `CppWorkerEngineConfig` has no model path/name defaults, is disabled by
+  default, and defaults to CPU (`n_gpu_layers == 0`). Setting `enabled=true`
+  without a valid catalog/default-model configuration leaves the engine
+  unavailable and routes return `503`.
+- `generation_queue_limit` is the maximum number of generation requests waiting
+  behind the single active generation; the active request is not counted. `0`
+  (the default) means no waiting queue, but one active generation is still
+  accepted. Total accepted generation work is `1 + generation_queue_limit`.
+  There is no host/CPU-count-derived value.
+- `CppWorkerState` holds the bridge version used by `/api/version` and as the
+  `/health` version fallback when no real engine is available. `/health`
+  reports the actual llama.cpp version and loaded state when the engine is
+  available. `snapshot()` returns a copy under the adapter state mutex.
+- `build_identity.version` (`build_version`) and
+  `state.bridge_version` (`version`) are intentionally separate: distribution
+  build tag versus bridge/engine identity.
+- `api_token` is consumed by `make_api_auth()`: the same auth object wraps
+  `POST /api/models/load` and `POST /api/models/unload`. It is also the
+  registration `cppWorkerApiToken` fallback. `registration.api_token` is the
+  outbound balancer credential. Public routes serialize neither token.
+- The adapter receives the already-built `ApiAuth` through
+  `WorkerAdapter::register_routes` and wraps only the load/unload handlers.
+  The adapter owns an `EngineService` and, when the engine is available, a
+  `GenerationScheduler` worker. `stop()` drains/cancels the worker before
+  shutting down/unloading the engine; the registration session is
+  started/stopped by `start()`/`stop()` as before. There is no lazy load and no
+  automatic replacement of a loaded model.
+
+## Build and test
+
+Boost.Beast/Asio must stay header-only; do not link a compiled Boost library.
+The common runtime resolves Boost from `OL_BOOST_INCLUDE_DIR` (preferred) or
+`BOOST_ROOT` and exports the include path plus the vendored nlohmann/json. The
+adapter CMake lists no machine path and configures `../../worker-runtime` with
+`OL_WORKER_RUNTIME_BUILD_TESTS=OFF`, so CTest runs only the two adapter tests
+by default. The default adapter build has no llama.cpp or other engine
+dependency; it still registers the engine routes and returns `503` from them.
+The opt-in Stage 0 smoke, Stage 1 engine, Stage 1b adapter service and Stage 2a
+async generation targets are described below.
+
+Windows, MinGW (verified with GCC 13.2.0, CMake 4.2.0-rc2, Ninja 1.13.2):
+
+```powershell
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-mingw -G Ninja `
+  -DCMAKE_CXX_COMPILER=C:/MinGW/bin/g++.exe -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include
+cmake --build native/adapters/cppworker/build-mingw -j 4
+ctest --test-dir native/adapters/cppworker/build-mingw --output-on-failure
+```
+
+Result: static library and both test executables built; **CTest 2/2 passed**
+(`ol_cppworker_adapter`, `ol_cppworker_registration`).
+
+Windows, MSVC (verified with MSVC 19.44.35229.0, using header-only Boost from
+`C:/MinGW/include`):
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-msvc -G Ninja -DCMAKE_CXX_COMPILER=cl.exe -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include
+cmake --build native/adapters/cppworker/build-msvc -j 4
+ctest --test-dir native/adapters/cppworker/build-msvc --output-on-failure
+```
+
+Result: static library and both test executables built; **CTest 2/2 passed**
+(`ol_cppworker_adapter`, `ol_cppworker_registration`).
+
+Build directories are ignored by `.gitignore` (`build-*`). To build only the
+library, pass `-DOL_CPPWORKER_ADAPTER_BUILD_TESTS=OFF`.
+
+## R1118 Stage 0 llama.cpp spike (opt-in CPU/CUDA/Vulkan)
+
+`OL_CPPWORKER_ENABLE_LLAMA` is `OFF` by default. When `ON`, this module adds the
+in-repo `c/llama.cpp` checkout (overridable with
+`OL_CPPWORKER_LLAMA_SOURCE_DIR`) via `add_subdirectory`, builds it directly as
+static libraries (CPU by default; CUDA opt-in), builds
+`ol_cppworker_llama_smoke`, and (Stages 1/1b) builds the engine library, its
+opt-in CTests and the adapter-owned engine service described below. The Stage 0
+smoke itself does not alter adapter routes; the Stage 1b service below wires the
+engine into the adapter. There is no multi-slot scheduler or general worker
+lifecycle, no cgo/C ABI bridge and no `c/bridge` dependency; the Stage 2a
+single-worker generation queue is described below. No file under
+`c/llama.cpp` was modified.
+
+`OL_CPPWORKER_LLAMA_CUDA` and `OL_CPPWORKER_LLAMA_VULKAN` are `OFF` by default.
+Each requires `OL_CPPWORKER_ENABLE_LLAMA=ON` and MSVC; MinGW+CUDA and
+MinGW+Vulkan are rejected at configure time, and the two GPU options are
+mutually exclusive. The CUDA variant builds llama.cpp's CUDA backend
+(`GGML_CUDA=ON`) while the CPU backend stays enabled (`GGML_CPU=ON`). The Vulkan
+variant does the same with `GGML_VULKAN=ON`. CUDA paths are left to the installed
+toolkit; no CUDA path or GPU architecture is hardcoded here. Vulkan uses the
+installed Vulkan SDK (`VULKAN_SDK` for headers/loader) and llama.cpp's own pinned
+Shaderc/glslang/SPIRV-Tools/SPIRV-Headers FetchContent sources in the build
+tree; nothing is vendored into this repository.
+
+The wrapper sets these normal CMake variables before adding llama.cpp:
+
+```text
+BUILD_SHARED_LIBS=OFF
+LLAMA_BUILD_COMMON=OFF
+LLAMA_BUILD_TESTS=OFF
+LLAMA_BUILD_EXAMPLES=OFF
+LLAMA_BUILD_TOOLS=OFF
+LLAMA_BUILD_SERVER=OFF
+LLAMA_BUILD_APP=OFF
+LLAMA_BUILD_UI=OFF
+LLAMA_BUILD_MTMD=OFF
+LLAMA_CONNECT=OFF
+LLAMA_USE_SYSTEM_GGML=OFF
+LLAMA_TOOLS_INSTALL=OFF
+LLAMA_TESTS_INSTALL=OFF
+GGML_BUILD_TESTS=OFF
+GGML_BUILD_EXAMPLES=OFF
+GGML_BACKEND_DL=OFF
+GGML_CCACHE=OFF
+GGML_CPU=ON
+GGML_BLAS=OFF
+GGML_CUDA=OFF (ON only with OL_CPPWORKER_LLAMA_CUDA=ON; then GGML_CUDA_NCCL=OFF)
+GGML_HIP=OFF
+GGML_METAL=OFF
+GGML_MUSA=OFF
+GGML_OPENCL=OFF
+GGML_RPC=OFF
+GGML_SYCL=OFF
+GGML_VULKAN=OFF (ON only with OL_CPPWORKER_LLAMA_VULKAN=ON)
+GGML_WEBGPU=OFF
+```
+
+llama.cpp's own CPU defaults `GGML_NATIVE=ON`, `GGML_OPENMP=ON` and
+`GGML_LLAMAFILE=ON` are kept. The CPU backend is always enabled; CUDA or Vulkan
+is added only by the matching option. The build graph contains no llama.cpp
+CLI/server/tools/examples/common/test targets (only the llama/ggml/vendor
+libraries, the smoke target and the adapter test targets remain). Enabling the
+llama option requires both a C and a C++ compiler (`CMAKE_C_COMPILER` and
+`CMAKE_CXX_COMPILER`); CMake detects the assembler. The CUDA option additionally
+needs `nvcc` from the local CUDA Toolkit on `PATH` and the MSVC host compiler;
+`CMAKE_CUDA_ARCHITECTURES` is not set by this module (pass one, or leave
+llama.cpp's native default), so the target GPU architecture is a build-time
+choice. The Vulkan option needs the installed Vulkan SDK; `find_package(Vulkan)`
+resolves it from `VULKAN_SDK`, and no Vulkan path is hardcoded.
+
+`OL_CPPWORKER_LLAMA_SOURCE_DIR` defaults to `../../../c/llama.cpp` relative to
+this module, so no machine path is hardcoded. `tests/llama_smoke.cpp` calls
+`llama_backend_init()`, `llama_model_default_params()`,
+`llama_context_default_params()`, `llama_version()`,
+`llama_print_system_info()`, `llama_supports_gpu_offload()`,
+`ggml_backend_dev_count()`/`ggml_backend_dev_*()`, and `llama_backend_free()`.
+It takes no model path and never loads a model. It prints every visible backend
+device (name, backend, type, description). Its GPU-offload expectation defaults
+to the compile-time value from CMake (1 with CUDA or Vulkan, 0 without); the
+runtime environment variable `OL_CPPWORKER_LLAMA_EXPECT_GPU_OFFLOAD` can override
+it with `1/true/yes/on` or `0/false/no/off`. It exits non-zero unless the
+version/system info are valid, default `n_ctx`/`n_batch` are positive, the
+actual offload support matches the expectation, and a GPU device is visible
+when GPU offload is expected (or none is visible when it is not).
+
+Windows MSVC 19.44.35229.0 (primary):
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-llama-msvc -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include -DOL_CPPWORKER_ENABLE_LLAMA=ON
+cmake --build native/adapters/cppworker/build-llama-msvc --target ol_cppworker_llama_smoke -j 4
+ctest --test-dir native/adapters/cppworker/build-llama-msvc -R ol_cppworker_llama_smoke --output-on-failure
+```
+
+Result: configure 10.7 s; 81 build edges in 115.14 s; smoke exit 0. The build
+directory measured 138.4 MB (`llama.lib` 63.89 MB, `ggml-base.lib` 6.44 MB,
+`ggml-cpu.lib` 3.74 MB, `ggml.lib` 0.62 MB, smoke exe 2.05 MB). The MSVC build
+reported upstream warnings (unknown `#pragma GCC` C4068 and C4244 conversions)
+but no errors.
+
+Windows MSVC 19.44.35229.0 with CUDA 13.3.33 (Stage 0 CUDA spike; RTX 3070,
+compute capability 8.6):
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-llama-cuda-msvc -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe -DCMAKE_CUDA_COMPILER=nvcc -DCMAKE_CUDA_HOST_COMPILER=cl.exe -DCMAKE_CUDA_ARCHITECTURES=86 -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include -DOL_CPPWORKER_ENABLE_LLAMA=ON -DOL_CPPWORKER_LLAMA_CUDA=ON
+cmake --build native/adapters/cppworker/build-llama-cuda-msvc --target ol_cppworker_llama_smoke -j 4
+ctest --test-dir native/adapters/cppworker/build-llama-cuda-msvc -R ol_cppworker_llama_smoke --output-on-failure
+```
+
+Result: CMake found CUDAToolkit 13.3.33; nvcc 13.3.33 was identified with host
+compiler MSVC 19.44.35229.0 and `CMAKE_CUDA_ARCHITECTURES=86`; configure took
+34.93 s. The target built 254 edges in **1785.23 s** (29 min 45 s, `-j 4` on an
+8-core CPU; the CPU-only spike builds also compiled concurrently for part of
+that run). The build directory measured **494.3 MB** (`llama.lib` 63.89 MB,
+`ggml-cuda.lib` 140.35 MB, `ggml-cpu.lib` 3.74 MB, `ggml-base.lib` 6.44 MB,
+`ggml.lib` 0.62 MB, smoke exe 68.35 MB). nvcc/CCCL emitted C4244 and
+loop-unreachable diagnostics from upstream code; the build succeeded with no
+`c/llama.cpp` changes.
+
+The CUDA smoke exited 0 with one visible GPU:
+
+```text
+backend_device[0]=CUDA0 backend=CUDA type=GPU description=NVIDIA GeForce RTX 3070
+backend_device[1]=CPU backend=CPU type=CPU description=AMD Ryzen 7 PRO 5750G with Radeon Graphics
+llama_version=1.2.0-dev
+llama_system_info=CUDA : ARCHS = 860 | USE_GRAPHS = 1 | FA_QUANTS = q4_0-q4_0,q8_0-q8_0,f16-f16,bf16-bf16,f8_e4m3-f8_e4m3 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 |
+model_defaults.n_gpu_layers=-1
+context_defaults.n_ctx=512 n_batch=2048 n_ubatch=512
+expected_gpu_offload=true
+gpu_offload_supported=true
+backend_device_count=2 gpu_device_count=1
+```
+
+The CUDA runtime also printed to stderr:
+
+```text
+ggml_cuda_init: found 1 CUDA devices (Total VRAM: 8191 MiB):
+  Device 0: NVIDIA GeForce RTX 3070, compute capability 8.6, VMM: yes, VRAM: 8191 MiB
+```
+
+`nvidia-smi` reported `NVIDIA GeForce RTX 3070, 617.42, 8.6`. The MinGW+CUDA
+combination is rejected by CMake (`OL_CPPWORKER_LLAMA_CUDA supports MSVC only`)
+and was not built.
+
+Windows MSVC 19.44.35229.0 with Vulkan SDK 1.4.328.1 (Stage 0 Vulkan spike;
+RTX 3070):
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-llama-vulkan-msvc -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include -DOL_CPPWORKER_ENABLE_LLAMA=ON -DOL_CPPWORKER_LLAMA_VULKAN=ON
+cmake --build native/adapters/cppworker/build-llama-vulkan-msvc --target ol_cppworker_llama_smoke -j 4
+ctest --test-dir native/adapters/cppworker/build-llama-vulkan-msvc -R ol_cppworker_llama_smoke --output-on-failure
+```
+
+`VULKAN_SDK` was set by the installed SDK; no SDK path was passed to CMake.
+CMake found `C:/VulkanSDK/1.4.328.1/Lib/vulkan-1.lib` (version 1.4.328) and
+the SDK's `glslc`/`glslangValidator`; configure took 14.33 s. llama.cpp's
+Vulkan backend additionally downloads its pinned Shaderc, glslang,
+SPIRV-Tools and SPIRV-Headers FetchContent sources into the build tree (from
+the URLs/SHA256 pins in `c/llama.cpp`), so this build needs network access once
+(or a prepared FetchContent cache); no files were added to this repository.
+The target built in **372.56 s** (6 min 12.56 s, `-j 4`): 110 top-level build
+edges plus the nested pinned Shaderc build (267 steps). The build directory
+measured **948.7 MB** (`llama.lib` 63.89 MB, `ggml-vulkan.lib` 18.74 MB,
+`ggml-cpu.lib` 3.74 MB, `ggml-base.lib` 6.44 MB, `ggml.lib` 0.62 MB, smoke exe
+10.09 MB); most of the size is the fetched Shaderc/glslang/SPIRV sources and
+objects. No `c/llama.cpp` changes were needed.
+
+The Vulkan smoke exited 0 with one visible GPU:
+
+```text
+backend_device[0]=Vulkan0 backend=Vulkan type=GPU description=NVIDIA GeForce RTX 3070
+backend_device[1]=CPU backend=CPU type=CPU description=AMD Ryzen 7 PRO 5750G with Radeon Graphics
+llama_version=1.2.0-dev
+llama_system_info=Vulkan : CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 |
+model_defaults.n_gpu_layers=-1
+context_defaults.n_ctx=512 n_batch=2048 n_ubatch=512
+expected_gpu_offload=true
+gpu_offload_supported=true
+backend_device_count=2 gpu_device_count=1
+```
+
+The Vulkan backend printed `ggml_vulkan: Found 1 Vulkan devices` with
+`NVIDIA GeForce RTX 3070 (NVIDIA)` and `ggml_vulkan: codegen: on (shaderc)`.
+The installed environment also emitted Vulkan validation-layer diagnostics
+(unknown newer extension structures/layer version) during device creation;
+they did not prevent backend initialization or the smoke exit status 0.
+
+Runtime dependencies from `dumpbin /dependents`: `vulkan-1.dll`, the MSVC
+runtime (`MSVCP140.dll`, `VCRUNTIME140*.dll`, `VCOMP140.DLL` for OpenMP) and
+Windows system DLLs. No Shaderc DLL or other Vulkan SDK payload is linked: the
+smoke still exited 0 after removing `C:\VulkanSDK\1.4.328.1\Bin` from `PATH`.
+`vulkan-1.dll` resolved from `C:\Windows\System32`. Vulkan runtime packaging
+therefore needs the system Vulkan loader and the NVIDIA ICD/driver, plus the
+normal MSVC runtime/OpenMP redistribution; the Vulkan SDK is a build-time
+requirement. The smoke was not run with a model path.
+
+The MinGW+Vulkan combination is rejected by CMake
+(`OL_CPPWORKER_LLAMA_VULKAN supports MSVC only`) and was not built.
+
+Windows MinGW GCC 13.2.0:
+
+```powershell
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-llama-mingw -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=C:/MinGW/bin/gcc.exe `
+  -DCMAKE_CXX_COMPILER=C:/MinGW/bin/g++.exe `
+  -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include -DOL_CPPWORKER_ENABLE_LLAMA=ON
+cmake --build native/adapters/cppworker/build-llama-mingw --target ol_cppworker_llama_smoke -j 4
+ctest --test-dir native/adapters/cppworker/build-llama-mingw -R ol_cppworker_llama_smoke --output-on-failure
+```
+
+Result: configure 15.4 s. The first build failed after 11.91 s in
+`ggml-cpu.c`: this MinGW-w64 header set defines `_WIN32_WINNT=0x0A00` but has no
+`THREAD_POWER_THROTTLING_STATE`. A MinGW-only, target-scoped
+`_WIN32_WINNT=0x0601` compile definition on `ggml-cpu` avoids the missing
+Windows 11 code path; the remaining 72 build edges then completed in 90.75 s
+(about 103 s total wall time including the failed attempt). The build directory
+measured 38.0 MB (`libllama.a` 9.83 MB, `ggml-base.a` 1.21 MB, `ggml-cpu.a`
+1.64 MB, `ggml.a` 0.07 MB, smoke exe 11.37 MB). The MinGW-only define disables
+the Windows 11 thread-power-throttling hint for that target; the MSVC build
+keeps it.
+
+Linux WSL (Ubuntu, GCC 15.2.0, CMake 4.2.3, Unix Makefiles; header-only
+Boost from the existing MinGW include tree because no Linux Boost was
+installed):
+
+```bash
+cmake -S native/adapters/cppworker -B /tmp/ol-cppworker-llama-linux \
+  -DCMAKE_BUILD_TYPE=Release -DOL_BOOST_INCLUDE_DIR=/mnt/c/MinGW/include \
+  -DOL_CPPWORKER_ENABLE_LLAMA=ON
+cmake --build /tmp/ol-cppworker-llama-linux --target ol_cppworker_llama_smoke -j 4
+ctest --test-dir /tmp/ol-cppworker-llama-linux -R ol_cppworker_llama_smoke --output-on-failure
+```
+
+Result: CPU-only llama.cpp static build and smoke **passed**; build directory
+measured 40 MB and was removed. A pinned Linux Boost tree is still required for
+production.
+
+Both Windows CPU smoke runs (with CUDA disabled) print:
+
+```text
+backend_device[0]=CPU backend=CPU type=CPU description=AMD Ryzen 7 PRO 5750G with Radeon Graphics
+llama_version=1.2.0-dev
+model_defaults.n_gpu_layers=-1
+context_defaults.n_ctx=512 n_batch=2048 n_ubatch=512
+expected_gpu_offload=false
+gpu_offload_supported=false
+backend_device_count=1 gpu_device_count=0
+```
+
+The CPU system info string reported `SSE3`, `AVX`, `AVX2`, `F16C`, `FMA`,
+`LLAMAFILE`, `OPENMP` and `REPACK` (MinGW additionally reported `BMI2`).
+After the expectation/device-list change, both CPU smoke binaries were rebuilt
+and re-run; both exited 0 with `expected_gpu_offload=false` and
+`gpu_offload_supported=false`. Forcing
+`OL_CPPWORKER_LLAMA_EXPECT_GPU_OFFLOAD=1` on the MSVC CPU binary correctly made
+it exit 1. `ctest -R ol_cppworker_llama_smoke` passed on the MSVC CPU, MinGW
+CPU, CUDA MSVC, Vulkan MSVC and Linux WSL CPU builds. The default
+`OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **CTest 2/2** green on both
+Windows toolchains.
+
+All Stage 0/1/1b/2a opt-in build directories were removed after measuring them.
+Stage 0 per-build footprints: CPU MSVC 138.4 MB, CPU MinGW 38.0 MB, CUDA MSVC
+494.3 MB, Vulkan MSVC 948.7 MB; the Linux WSL CPU build (40 MB, outside this
+module) was removed as well. Stage 2a full CPU opt-in builds measured 266.6 MB
+(MSVC) and 115.6 MB (MinGW), including the worker runtime, adapter tests, smoke
+target, engine tests, engine-route tests, async generation tests and generated
+fixtures. The commands above recreate them; the source and CMake changes are
+the reproducible part.
+
+Stage 0 link/API smoke evidence is now present for Windows MSVC CPU, MinGW CPU,
+CUDA MSVC and Vulkan MSVC, plus Linux WSL CPU. Linux GPU remains out of scope.
+
+## R1118 Stage 1 native engine slice (opt-in)
+
+`src/llama_engine.hpp` and `src/llama_engine.cpp` add a single-owner RAII
+`LlamaEngine` and the static library `ol_cppworker_llama_engine`. Both are added
+only when `OL_CPPWORKER_ENABLE_LLAMA=ON`. The engine calls the llama.cpp C API
+directly. Stage 1 itself added only this library; Stage 1b links it through the
+owned engine service, and Stage 2a runs its generation on the owned worker.
+
+API summary (see `src/llama_engine.hpp`):
+
+- `LlamaEngineConfig` has an explicit `model_path`, model parameters
+  (`n_gpu_layers` default 0 = CPU, `load_mode`, `check_tensors`), context
+  parameters (`n_ctx`, `n_batch`, `n_ubatch`, `n_seq_max`, `n_threads`,
+  `n_threads_batch`). No model path is compiled into production code.
+- `load(error)` validates the configuration, calls `llama_backend_init()`, loads
+  the model and creates the context; failures leave the engine unloaded and set
+  an error. Missing/invalid model files, already-loaded calls, invalid batch
+  configuration and context-creation failure are handled. Backend registration
+  is process-wide; `unload()` frees the engine's context/model but does not call
+  `llama_backend_free()`.
+- `unload()` frees the context and model in order; the destructor calls it.
+  `is_loaded()`, `config()` and `metadata()` expose the engine state.
+- `metadata()` returns `n_vocab`, `n_ctx_train`, `n_embd`, `n_layer`, actual
+  context values (`n_ctx`, `n_batch`, `n_ubatch`, `n_seq_max`) and the llama.cpp
+  model description. llama.cpp may round context/batch values; the metadata is
+  the effective value.
+- `tokenize(text, tokens, error, options)` uses `llama_tokenize` directly with
+  optional add-special/parse-special flags.
+- `generate(prompt, options)` tokenizes, clears the KV cache, decodes the prompt
+  in `n_batch` chunks with explicit positions (using the extended
+  `llama_batch_ext` API), and greedily samples at most `max_tokens` tokens. It
+  stops on end-of-generation, the requested token bound, or context capacity.
+  `LlamaGenerationResult` exposes `text`, `prompt_tokens`, `generated_tokens`,
+  `prompt_token_count`, `generated_token_count`, `stop_reason` and `error`.
+  Repeated calls clear state and are deterministic for the same
+  model/backend/options.
+- The engine is **not thread-safe**: `load()`, `unload()`, `tokenize()` and
+  `generate()` must be serialized by the caller and must not run reentrantly;
+  the read-only accessors must not race with load/unload either. This is
+  documented in the header. Stage 1 itself adds no scheduler/locking; the
+  Stage 2a generation scheduler serializes engine access.
+
+The opt-in CTest fixture is generated at build time in the build tree, not
+downloaded and not checked in:
+
+- `tests/make_tiny_llama_gguf.py` uses the repo's `c/llama.cpp/gguf-py` plus
+  numpy to write a one-layer Llama-architecture GGUF: 32-token vocabulary, 32
+  embedding width, 4 attention heads, 64-wide FFN, 256-token context, 12 F32
+  tensors, 52,064 bytes. All weight tensors are zero and the norm weights are
+  one, so greedy sampling deterministically selects token 0 (`"a"`).
+- Two fixtures are generated: the normal model (EOS = 30) and an EOG-stop
+  variant with EOS = 0. The normal fixture generates `"aaaaaa"` for a six-token
+  request; the EOS variant verifies the EOG stop path.
+- They are written to `build-llama-*/test-models/` by a CMake custom command and
+  passed to the test executable as arguments. The paths are test-only; no
+  production code contains a fixture/model path. Python 3 (3.14.0 here) and
+  numpy (2.5.1) are needed only when the opt-in engine test is enabled. The
+  `gguf-py` path defaults to `${OL_CPPWORKER_LLAMA_SOURCE_DIR}/gguf-py` and can
+  be overridden with `OL_CPPWORKER_GGUF_PY_DIR`.
+- No fixture is checked into the repository and no model is downloaded. Running
+  the generator twice yields identical bytes: SHA-256
+  `E06A38E03653F355CCE3772BB50171E543CD6329230E13A962677ADDA06BD824` for the
+  normal fixture.
+
+CPU Windows MSVC (MSVC 19.44.35229.0, CMake 4.2.0-rc2, Ninja 1.13.2):
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-llama-msvc -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include -DOL_CPPWORKER_ENABLE_LLAMA=ON -DOL_CPPWORKER_LLAMA_CUDA=OFF -DOL_CPPWORKER_LLAMA_VULKAN=OFF
+cmake --build native/adapters/cppworker/build-llama-msvc -j 4
+ctest --test-dir native/adapters/cppworker/build-llama-msvc --output-on-failure
+```
+
+Result (current full Stage 2a opt-in build): clean configure **12.2 s**; clean
+configure+build+CTest **161.94 s** wall time at `-j 4` (116 build edges); build
+directory **266.6 MB**; **CTest 6/6 passed** (`ol_cppworker_adapter`,
+`ol_cppworker_registration`, `ol_cppworker_llama_smoke`,
+`ol_cppworker_llama_engine`, `ol_cppworker_llama_routes`,
+`ol_cppworker_llama_async`). The engine test reported 0.28 s, the route test
+0.21 s, the async generation test 0.24 s and the full suite 3.17 s. The build
+directory included the full opt-in build (worker runtime, adapter tests, smoke,
+engine tests, route tests, async generation test and generated fixtures), not
+just the engine library; it was removed after measurement.
+
+CPU Windows MinGW (GCC 13.2.0, CMake 4.2.0-rc2, Ninja 1.13.2):
+
+```powershell
+cmake -S native/adapters/cppworker -B native/adapters/cppworker/build-llama-mingw -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=C:/MinGW/bin/gcc.exe `
+  -DCMAKE_CXX_COMPILER=C:/MinGW/bin/g++.exe `
+  -DOL_BOOST_INCLUDE_DIR=C:/MinGW/include -DOL_CPPWORKER_ENABLE_LLAMA=ON `
+  -DOL_CPPWORKER_LLAMA_CUDA=OFF -DOL_CPPWORKER_LLAMA_VULKAN=OFF
+cmake --build native/adapters/cppworker/build-llama-mingw -j 4
+ctest --test-dir native/adapters/cppworker/build-llama-mingw --output-on-failure
+```
+
+Result (current full Stage 2a opt-in build): configure **5.4 s**; clean
+configure+build+CTest **181.94 s** wall time at `-j 4` (116 build edges); build
+directory **115.6 MB**; **CTest 6/6 passed** (engine test 0.52 s, route test
+0.53 s, async generation test 0.49 s, full suite 6.07 s). The MinGW+CUDA and
+MinGW+Vulkan options remain rejected. The default
+`OL_CPPWORKER_ENABLE_LLAMA=OFF` adapter build remains **CTest 2/2** on both
+MSVC and MinGW.
+
+Engine test coverage in `tests/test_llama_engine.cpp`:
+
+- missing path, empty path and an invalid (non-GGUF) file fail `load()` with
+  explicit errors and leave the engine unloaded;
+- loading while already loaded is rejected;
+- invalid `n_batch` is rejected before model loading; a context-creation failure
+  is forced with `n_seq_max=1000` and reported as `failed to create llama
+  context`;
+- the tiny model loads, metadata matches the fixture (32 vocab, 256 train
+  context, 32 embedding width, 1 layer, 256 actual context, 16 batch, 8 ubatch,
+  1 sequence), and the model description is non-empty;
+- tokenization: `"a"` → `[0]` without special tokens, `[29,0]` with BOS, and
+  `"ab"` → `[0,1]`; empty prompt with add-special tokenizes to `[29]`;
+- greedy generation: `"a"` with `max_tokens=6` produces text `"aaaaaa"`, six
+  token-0 ids, `stop_reason=max_tokens`, and repeated calls produce identical
+  results; `max_tokens=0` produces no tokens/text; a large request stops at
+  `context_limit` after 254 generated tokens (256 context minus the 2-token
+  prompt);
+- the EOS variant stops with `stop_reason=eos` and emits no EOS token;
+- a prompt chunking test uses `n_batch=2`, `n_ubatch=1` and `"aaaa"` (BOS plus
+  four tokens) and still generates `"aaa"`;
+- `unload()` clears loaded state/metadata, and a subsequent `load()` succeeds
+  and generates identically.
+
+The Stage 0 CPU smoke target was rebuilt as part of this opt-in build and still
+passes. CUDA/Vulkan were not rebuilt in this round (Stage 1/1b inference
+evidence is CPU only); configure-only regression checks with the CUDA and
+Vulkan options still generated the adapter-service, smoke, engine and
+engine-route targets (CUDA configure 21.5 s, Vulkan configure 11.8 s). Full GPU
+builds and GPU engine inference remain untested here. The default
+`OL_CPPWORKER_ENABLE_LLAMA=OFF` build still has only the two adapter tests.
+
+## R1118 Stage 1b adapter wiring (opt-in engine service)
+
+`CppWorkerEngineConfig` is described above. The adapter constructs one
+`EngineService` in its constructor from `config.engine`; the adapter library
+compiles the real engine path only when `OL_CPPWORKER_ENABLE_LLAMA=ON`. Without
+that option the same service source provides the unavailable path and the
+engine routes return `503` with an explicit "built without
+OL_CPPWORKER_ENABLE_LLAMA" error.
+
+Service semantics:
+
+- **Explicit load only.** `start()` does not auto-load a model; a model must be
+  loaded through `POST /api/models/load`. The optional `default_model` is a name
+  resolver when a request omits `name`/`model`; it is not an auto-load trigger.
+- **At most one loaded model.** Loading the already-loaded name returns
+  `200 {"status":"already_loaded",...}`; loading a different configured model
+  returns `409` until the current one is explicitly unloaded. There is no
+  automatic replacement.
+- **Serialized engine access.** The service serializes load/unload/generate
+  with one operation mutex. Stage 2a dispatches generation to its single worker
+  thread, so the io_context no longer waits for a long generation; `/health`,
+  `/api/tags` and `/api/show` read a separate small state snapshot. Load/unload
+  reject with `409` while generation is queued/running (see Stage 2a), and
+  `stop()` cancels queued jobs and waits for the active generation before
+  unloading the model. The `LlamaEngine` itself remains single-owner and
+  non-thread-safe.
+- **Explicit catalog resolution.** When the engine is compiled and enabled, the
+  catalog is validated at construction (non-empty names/paths, unique names,
+  valid default model, non-zero `default_max_tokens`). A missing model file is
+  reported only when load is attempted; a configured but broken entry still
+  appears in `/api/tags` as configured/unloaded. Names and paths are not
+  derived from the host or compiled from test fixtures.
+- **Synchronous load/unload.** There is no async load, progress, cancel or
+  force endpoint. A load failure returns an error and leaves the service
+  unloaded. Context/thread parameter validity is enforced by
+  `LlamaEngine::load`; an invalid engine context/thread configuration therefore
+  fails the load rather than being silently corrected. Stage 2a adds an admin
+  busy gate: load/unload reject `409` instead of waiting while generation is
+  queued/running.
+
+Model routes (in addition to the table above):
+
+- `GET /api/tags`: returns `{"models":[...]}` with every configured entry,
+  `name`/`model`, `loaded`, `state`, `default`, and `size` when the configured
+  file can be stat'ed. The local full path is not exposed. It works when the
+  engine is enabled before any model is loaded.
+- `GET /api/show?name=...` (or `?model=...`, or the default model when both are
+  omitted): returns the configured model's loaded state and metadata for a
+  loaded model (`n_vocab`, `n_ctx_train`, `n_embd`, `n_layer`, `n_ctx`,
+  `n_batch`, `n_ubatch`, `n_seq_max`, model description). An unloaded model
+  returns state only; no runtime metadata is invented. Unknown names return
+  `404`.
+- `POST /api/models/load`: JSON body accepts the `name` or `model` alias, plus
+  optional `path`. A provided name/model must exist in the catalog; if both
+  `name` and `model` are present they must match. A path, if provided, must
+  match the selected catalog entry; a path-only request may resolve a unique
+  catalog entry. An absent name/path falls back to `default_model`. Success is
+  `{"status":"loaded"|"already_loaded","name":...,"model":...}`. Auth-wrapped.
+- `POST /api/models/unload`: accepts `name` or `model` from the query string or
+  a JSON body (or falls back to `default_model`). Query/body aliases must
+  agree. Success is `{"status":"unloaded","name":...}`. Unloading an
+  unknown/unloaded model returns `404`. Auth-wrapped.
+- `POST /api/generate`: JSON body fields used here are `model` (optional when
+  `default_model` is configured), `prompt` (required, non-empty), `stream`
+  (must be false if present), and a bounded token count through `max_tokens`,
+  `maxTokens` or `options.num_predict`. Conflicting/zero/negative/non-integer
+  values return `400`; absent count uses `CppWorkerEngineConfig::default_max_tokens`.
+  The loaded model must match the resolved model, otherwise `409`.
+  On success the Ollama-style non-stream response is:
+
+```json
+{
+  "model": "tiny",
+  "created_at": "2026-12-25T00:00:00Z",
+  "response": "aaaaaa",
+  "done": true,
+  "done_reason": "length",
+  "prompt_eval_count": 2,
+  "eval_count": 6
+}
+```
+
+  `done_reason` is `"stop"` for EOG and `"length"` for the token/context bound.
+  Generation is deterministic greedy only; temperature/top-k/top-p, stop
+  strings, context input/output continuation, chat/tools/reasoning, grammar
+  and keepalive are not implemented. Stage 1b itself had no streaming;
+  Stage 2a moved accepted requests onto the single generation worker, and
+  Stage 2b adds NDJSON streaming for `stream=true`. The non-stream
+  request/response shape above is unchanged.
+
+File placement and test-only paths: no model path is compiled into the adapter
+or service. The integration test passes the generated fixture paths at runtime
+through `CppWorkerEngineConfig::models`; production defaults contain no model
+name/path. The route test is built only when `OL_CPPWORKER_ENABLE_LLAMA=ON` and
+`OL_CPPWORKER_ADAPTER_BUILD_TESTS=ON`.
+
+### Stage 1b test coverage
+
+`tests/test_cppworker_engine_routes.cpp` (opt-in `ol_cppworker_llama_routes`)
+covers:
+
+- a three-entry catalog (`tiny`, `tiny-eos`, deliberately missing `broken`) and
+  default model `tiny`, using the same generated fixtures as the engine test;
+- initial `/health` (real engine version, available/unloaded state),
+  `/api/version` build identity, `/api/tags` three configured/unloaded entries
+  and `/api/show` unloaded metadata state;
+- auth: load/unload reject tokenless and wrong-token requests, load accepts
+  Bearer, unload accepts X-API-Token, public tags/show/generate work without
+  auth;
+- load by `model` and `name` aliases, idempotent already-loaded result, `409`
+  for a second model, `404` unknown and `500` for the deliberately missing
+  fixture path, plus path mismatch rejection;
+- loaded `/health` and `/api/tags`, loaded `/api/show` engine metadata, and
+  absence of the local full path from tags/show (and of the API token from the
+  checked responses);
+- non-stream greedy generation with explicit `max_tokens`, default model with
+  `options.num_predict`, `maxTokens`, invalid `stream` types → `400`, and
+  validation of malformed JSON, missing/empty prompt, empty/unknown/wrong
+  models, zero/negative and conflicting max-token fields;
+- unload by query, body, already-unloaded `404`, reload, failed-load state, and
+  `adapter.stop()` unloading a loaded model (verified through `/health` and
+  subsequent `409` on generate);
+- missing model/name resolution: with no `default_model`, generate and load
+  return `400` rather than inventing a model;
+- an engine-disabled adapter returning `503` on tags, show, generate, load and
+  unload, with the explicit engine health state.
+
+### Opt-in build/test evidence (CPU)
+
+Current full opt-in builds include the Stage 2a/2b async generation target; the
+suite is now six tests.
+
+- **MSVC 19.44.35229.0:** clean configure 12.2 s; clean configure+build+CTest
+  **161.94 s** at `-j 4` (116 build edges); build directory **266.6 MB**;
+  **CTest 6/6** (adapter, registration, smoke, engine, engine routes, async
+  generation). The async test passed from the generated fixture; the full suite
+  took 3.17 s in the clean run.
+- **MinGW GCC 13.2.0:** clean configure 5.4 s; clean configure+build+CTest
+  **181.94 s** at `-j 4`; build directory **115.6 MB**; **CTest 6/6** (engine
+  0.52 s, route 0.53 s, async generation 0.49 s, full suite 6.07 s).
+- **Default `OL_CPPWORKER_ENABLE_LLAMA=OFF`:** CTest **2/2** on both MSVC and
+  MinGW; the engine routes are registered and return `503` as described above.
+- **CUDA/Vulkan:** no full GPU rebuild was run. Configure-only checks with
+  CUDA 13.3.33 (22.7 s) and Vulkan SDK 1.4.328.1 (10.9 s) succeeded and still
+  generated the adapter service, smoke, engine, engine-route and async
+  generation targets (including the adapter's link dependency on the engine).
+  GPU engine inference remains untested.
+- These opt-in build directories were removed after measurement; only the
+  default adapter build dirs remain.
+
+## R1118 Stage 2a bounded async generation (opt-in engine service)
+
+`CppWorkerEngineConfig::generation_queue_limit` is the explicit waiting-queue
+bound. The scheduler is created only when the engine service is available
+(compiled with `OL_CPPWORKER_ENABLE_LLAMA=ON`, config enabled, valid catalog);
+without an available engine there is no worker and `/api/generate` keeps the
+existing explicit `503` path. When a scheduler exists, `POST /api/generate` is
+registered as a common async route; the handler validates and returns
+`AsyncResponse` immediately, and the single worker thread calls the engine and
+completes the normal Ollama-style JSON `Response`.
+
+Scheduling and validation:
+
+- **One worker, one active generation.** A single dedicated worker thread owns
+  engine generation. Accepted requests are serialized; no second generation
+  runs concurrently.
+- **Bounded waiting queue.** `generation_queue_limit` counts waiting requests
+  behind the active generation. `0` means no waiting queue, but one active
+  request is still accepted. Total outstanding accepted requests are therefore
+  `1 + generation_queue_limit`. The limit is never derived from the host or CPU
+  count.
+- **Dispatch admission.** The handler performs the existing JSON/model/prompt/
+  max-token checks and a nonblocking loaded-state preflight
+  (`EngineService::validate_generate`). For `stream=false`, a valid request
+  returns `AsyncResponse`; the worker's final `generate()` repeats the engine
+  checks and produces the response. Validation, unavailable, admin-busy and
+  queue-full errors are normal JSON `Response`s; the no-scheduler fallback
+  keeps the synchronous `503` described above. Stage 2b adds the pre-header
+  streaming reservation path below.
+- **Queue full.** If the active slot, waiting queue and any streaming
+  reservations are already occupied, the new request is rejected with
+  `429 Too Many Requests` and an explicit JSON error. For a streaming request
+  this rejection happens before stream headers are sent. `429` was chosen for
+  backpressure so it remains distinguishable from the existing `503`
+  engine-unavailable/stopping responses.
+- **Responsive read surfaces.** The io_context never performs engine generation.
+  `/health`, `/api/tags` and `/api/show` read the engine service's state snapshot
+  and return while generation is queued/running; they do not wait on the engine
+  operation mutex or the generation worker.
+- **Load/unload while generation is outstanding.** Load/unload handlers use a
+  nonblocking scheduler admin gate. If any generation is queued or running, or
+  another admin operation is already in progress, they return `409 Conflict`
+  with an explicit busy error instead of blocking the io_context thread; they
+  do not queue behind generation. While a load/unload is in progress, a
+  generation submission that races with it returns `409` as well.
+  Loading/unloading while idle remains synchronous. There is still no lazy
+  auto-load or automatic model replacement.
+- **Clean stop.** `CppWorkerAdapter::stop()` first stops the scheduler:
+  - new submissions are rejected with `503`;
+  - queued non-stream jobs are canceled and completed with
+    `503 {"error":"worker is stopping; queued generation was not started"}`;
+  - queued streaming jobs are canceled with an NDJSON
+    `{"error":"worker is stopping; queued generation was not started"}` frame
+    and a finished stream;
+  - the active generation (non-stream or streaming) is allowed to finish and
+    completes with its normal/final frame; stop waits for it;
+  - the worker thread is joined (no detached threads).
+  Then the engine service is shut down/unloaded and registration is stopped.
+  Every accepted AsyncResponse/stream is completed by the scheduler (queued
+  jobs by cancellation, the running job by its final response). `stop()` is
+  idempotent.
+  `WorkerRuntime` now holds an executor work guard until its adapter stop has
+  joined the generation worker, so delayed completions can be posted and
+  delivered while the io_context runs. A composition root must still run and
+  join its io_context; the new async test additionally validates the queued
+  `503`s and the delayed running `200`.
+- **Admin busy contract.** While a queued/running generation exists,
+  `POST /api/models/load` and `/unload` return `409`; when the worker is
+  stopping they return `503`. Idle load/unload behavior is unchanged.
+- **Limits after Stage 2b.** `/api/generate` `stream:true` returns NDJSON, but
+  there is no per-request client-disconnect cancellation, generation timeout,
+  sampling control, priority/class scheduling, parallel slots, model registry,
+  RPC/MTP or streaming chat/OpenAI surface. Queue-full uses `429`, generation
+  admission while an admin operation owns the engine uses `409`, and
+  stopping/unavailable uses `503`.
+
+The deterministic test gate is module-owned and test-build-only:
+`GenerationScheduler` exposes before-generate and post-enqueue hooks only when
+compiled with `OL_CPPWORKER_TEST_HOOKS`; CMake defines that macro only when
+both `OL_CPPWORKER_ENABLE_LLAMA=ON` and the adapter tests are enabled. A
+deployment build should pass `OL_CPPWORKER_ADAPTER_BUILD_TESTS=OFF`; no hooks
+are compiled then, and no model path or name is present in production code.
+Tests gate the first generation, perform
+health/tags/load/unload/queue-limit requests while it is held, then release it;
+no timing-based sleep is used to decide when a generation is active.
+
+### Stage 2a test coverage
+
+`tests/test_cppworker_async_generation.cpp` (opt-in
+`ol_cppworker_llama_async`) runs real HTTP through `WorkerRuntime` and covers:
+
+- async non-stream `POST /api/generate` final `200` JSON and counts (with a
+  matching `Content-Length`);
+- a bounded queue with `generation_queue_limit=2`: first request gated active,
+  two more accepted/waiting; `/health` and `/api/tags` answered in under the
+  request timeout while generation is held; load/unload return `409`; a fourth
+  generation returns `429`; after release all three accepted requests complete
+  with the expected final JSON;
+- serialized execution: only one generation started while the first was gated;
+- clean stop with one active and two queued generations: queued requests
+  complete promptly with `503` cancellation while stop waits, the active request
+  finishes with `200` after release, stop returns only after it completes, and
+  no stop thread or worker is left detached;
+- authenticated load/unload work again once generation is idle;
+- the existing opt-in route test's direct dispatch helper now drains
+  `AsyncResponse` for engine-enabled generation, in addition to its existing
+  catalog/auth/tags/show/validation/load/unload/unavailable coverage.
+
+### Stage 2a build/test evidence (CPU)
+
+- Clean MSVC and MinGW opt-in builds pass the six-test suite; the new
+  `ol_cppworker_llama_async` test passed in **0.24 s** on MSVC and **0.49 s**
+  on MinGW in the clean runs. The full build/test numbers and footprints are in
+  the opt-in build/test evidence above.
+- Default `OL_CPPWORKER_ENABLE_LLAMA=OFF` builds remain **2/2** on both
+  toolchains and return `503` from the engine routes.
+- No CUDA/Vulkan rebuild was run. Configure-only checks succeeded and included
+  the adapter service and the async test target; GPU generation remains
+  untested.
+
+## R1118 Stage 2b NDJSON streaming (same single worker)
+
+Stage 2b adds an optional token callback to the engine/service and an NDJSON
+streaming response on the existing single generation worker; there is still
+only one active generation at a time.
+
+- **Engine/service callback.** `LlamaEngine::generate(prompt, options,
+  on_token)` invokes `on_token` synchronously for each generated non-EOG piece
+  while still accumulating the complete `result.text`, tokens and counts. An
+  empty callback is equivalent to the non-stream overload. A callback
+  exception stops generation and is reported through `result.error`. The
+  existing non-stream API and engine tests keep their behavior.
+  `EngineService::generate(request, on_token)` runs the same validation and
+  operation mutex as the non-stream call and forwards the callback to the
+  engine.
+- **Dispatch route.** `POST /api/generate` is registered with
+  `Router::add_dispatch`. It returns a normal `Response` for engine-unavailable,
+  validation, admin-busy and streaming queue-full failures; a valid
+  `stream=false` request returns the existing `AsyncResponse`; and a valid
+  `stream=true` request returns a `StreamResponse` with
+  `Content-Type: application/x-ndjson`. `stream:true` is no longer `501` when an
+  engine/worker is available; non-boolean `stream` values remain `400`. With no
+  engine/worker the dispatch handler returns the explicit synchronous `503`.
+- **Pre-header reservation.** For `stream:true`, the handler validates the
+  request, calls `EngineService::validate_generate` and then reserves a bounded
+  queue slot (`GenerationScheduler::reserve_stream`) before returning
+  `StreamResponse`. The reservation counts toward the same
+  `1 + generation_queue_limit` capacity and blocks load/unload through the same
+  admin gate. Queue-full is therefore returned as a normal JSON `429` before any
+  `200` stream headers; admin-busy/stopping return `409`/`503` before headers.
+  `StreamResponse::start` commits the reserved slot into the worker queue once
+  the transport supplies its `StreamWriter`. If header delivery fails and the
+  start closure is destroyed without running, the reservation releases its slot
+  automatically.
+- **NDJSON worker frames.** On success the worker writes one frame per
+  generated piece and a final frame:
+
+```json
+{"model":"tiny","created_at":"...","response":"a","done":false}
+...
+{"model":"tiny","created_at":"...","response":"","done":true,
+ "done_reason":"length","prompt_eval_count":2,"eval_count":3}
+```
+
+  The concatenation of `response` fields equals the non-stream `response`;
+  `created_at` is a UTC RFC3339-style value, and the final frame carries counts
+  and `done_reason`. Generation errors and stop-time stream failures write an
+  explicit `{"error":"..."}` NDJSON frame and finish the stream. The shared
+  `StreamSink` makes transport `finish()` a finish-once operation, and the
+  worker has one owner for job completion.
+- **Stop behavior.** The scheduler cancels queued streaming jobs by writing the
+  stop error frame and finishing them; a running stream is allowed to finish
+  its final done/error frame before the worker join. A stream reservation that
+  has not yet been started is rejected with an NDJSON error frame if its start
+  later runs after stop. The adapter never detaches the worker; every accepted
+  stream ends in a complete chunked response.
+- **Admin/read behavior.** Streaming jobs count as active generation:
+  load/unload return `409` while a stream is queued/running/reserved; health,
+  tags and show remain responsive through the engine state snapshot.
+- **Best-effort client disconnect cancellation is not implemented.** The
+  common `StreamWriter` exposes neither a disconnect signal nor a write-result
+  failure, so the worker continues generation and finishes/closes the stream
+  normally instead of fabricating cancellation. No per-request cancel/timeout
+  API is added.
+- **io_context lifetime.** `WorkerRuntime` keeps a work guard until its adapter
+  stop has joined the worker, so queued `503`/error completions and the final
+  running frame can be posted while the io_context is running. The async test
+  relies on that common guard rather than adding its own.
+
+### Stage 2b test coverage
+
+`tests/test_cppworker_async_generation.cpp` (the same opt-in
+`ol_cppworker_llama_async` test) additionally runs real HTTP streaming cases:
+
+- complete NDJSON token frames plus final `done`/counts, exact concatenated
+  `response`, default-model/`options.num_predict` streaming, and a `200`
+  `Content-Type: application/x-ndjson` chunked response;
+- non-stream `200` still carries a matching `Content-Length` and no chunked
+  transfer;
+- a held stream plus a queued stream: `/health` and `/api/tags` are served,
+  load/unload return `409`, a third stream is rejected as a normal JSON `429`
+  (not a `200` stream), and both accepted streams finish after release;
+- clean stop with a running stream and a queued stream: the queued stream gets
+  a complete `200` NDJSON stopping-error frame, the running stream gets its
+  final done/counts frame after release, stop waits for it, and no worker or
+  stop thread is detached;
+- engine-disabled `stream:true` returns `503`, invalid/missing prompt returns
+  `400`, and an unknown model returns `404`;
+- the route test's direct helper checks the new dispatch behavior, invalid
+  stream types, and unavailable streaming; the default LLAMA-OFF tests include a
+  streaming `503` assertion.
+
+## Test coverage
+
+`tests/test_cppworker_adapter.cpp` covers:
+
+- adapter name, default and injected config/state, default engine disabled
+  with an empty model catalog/default model, CPU-only offload and no waiting
+  generation queue, and `make_api_auth` policy (Bearer first, per-route,
+  non-empty token rejects a tokenless request);
+- all three health aliases with configured/default state, the
+  `"initializing"` state fallback, the extended three-field JSON shape with
+  explicit `engine` availability/loaded state, and `Content-Type`;
+- all version identity fields, their Go source mapping, `build` summary,
+  omission of empty/`"unknown"`/whitespace values, trimming, and the empty
+  identity response;
+- direct-router and real-HTTP engine routes with the default disabled engine:
+  `GET /api/tags`, `GET /api/show` and `POST /api/generate` return `503`;
+  protected load/unload return `401` without a token and `503` with one;
+  wrong methods return `405` with `Allow: GET`/`POST`;
+- a `WorkerRuntime` on `127.0.0.1:0` with a non-empty `ApiAuth` token:
+  health/version routes stay public with no token and with wrong Bearer /
+  `X-API-Token` values; queries match the public routes; unknown,
+  trailing-slash and out-of-scope Go routes return `404`; unknown paths
+  without a token return `404` under cppworker's per-route auth policy;
+- no API token in any tested response body or header.
+
+`tests/test_cppworker_registration.cpp` covers:
+
+- registration defaults: disabled, no host/URL/id/port, 10 s timeout, 30 s
+  retry, 0 attempts = unlimited, heartbeat 0 (disabled), gpuMode `auto`,
+  weight 100, maxConcurrentRequests 1, maxModels 4 and the Go cppworker labels;
+- a fake balancer on the common `HttpServer`: retry after two transient POST
+  failures, `POST /api/v1/backends` target, `Content-Type: application/json`,
+  outbound `X-API-Token`, and the full payload (id/name/host, cppWorkerPort,
+  llama_cpp, gpuMode, weight, capacity, labels, cppWorkerApiToken, buildInfo and
+  worker identity), including the absence of `apiStyle`;
+- token/identity fallbacks to `config.api_token` and `build_identity`, and
+  omission of unconfigured optional fields (including `"unknown"`/blank);
+- 409 treated as idempotent success with no retries, and DELETE on stop for both
+  201 and 409 registrations (target and outbound token checked);
+- disabled, missing and blank URL/id/host/port configurations that contact
+  neither the balancer nor DELETE on stop;
+- default-disabled heartbeat sending no GET, and the opt-in heartbeat sending
+  `GET /api/v1/backends/{id}` with the outbound token;
+- absence of the inbound token, outbound balancer token and cppWorkerApiToken
+  from all three health aliases and `/api/version` bodies and headers while
+  registration is active;
+- clean `WorkerRuntime` lifecycle on `127.0.0.1:0` with an explicit advertised
+  port: payload advertises the configured port (not the ephemeral listener),
+  routes stay live, stop is bounded, exactly one DELETE is sent and the
+  destructor does not delete a second time.
+
+When `OL_CPPWORKER_ENABLE_LLAMA=ON`, `tests/llama_smoke.cpp` is additionally
+built and registered as the `ol_cppworker_llama_smoke` CTest test. It validates
+the direct llama.cpp link, backend initialization, default model/context
+parameters, version/system info and visible backend devices without a model
+path. Its compile-time GPU-offload expectation is false for CPU builds and true
+for `OL_CPPWORKER_LLAMA_CUDA=ON` or `OL_CPPWORKER_LLAMA_VULKAN=ON` builds; the
+runtime environment override is described above. The same option also builds
+`tests/test_llama_engine.cpp` as `ol_cppworker_llama_engine`,
+`tests/test_cppworker_engine_routes.cpp` as `ol_cppworker_llama_routes`, and
+`tests/test_cppworker_async_generation.cpp` as
+`ol_cppworker_llama_async`, using the generated GGUF fixtures. The route test
+covers the Stage 1b catalog, auth, load/show/tags, non-stream generation,
+missing/unavailable errors, stop and unload behavior described above, with its
+direct-dispatch helper draining the async non-stream generate route and checking
+the streaming validation/unavailable dispatch cases. The async test covers the
+Stage 2a worker queue, response delivery, io responsiveness, queue bound,
+concurrent accepted requests, busy load/unload and clean stop, plus the Stage
+2b NDJSON streaming, pre-header queue reservation, streaming health/tags
+responsiveness and streaming stop cases.
+The CUDA and Vulkan options are mutually exclusive and MSVC-only in this
+spike. The default CTest set remains the two adapter tests above.
+
+## Limitations and next increments
+
+Known differences from the Go worker in this increment:
+
+- only the nine routes above exist; the Go middleware stack (CORS, access
+  logging, recover, request IDs, error-response wrapping), `/api/models`,
+  `/api/chat`, `/api/embed`/`/api/embeddings`, `/api/tokenize`, `/api/ps`,
+  `/api/info`, `/api/ollama/generate`, `/api/ollama/tags`, `/load`,
+  `/api/models/reload`, `/api/models/load-with-params` and the other Go
+  handlers are absent;
+- no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the
+  load/unload handlers; no `/api/models` listing;
+- the `"build"`-on-empty deviation described in the version contract;
+- the common router's compact `404`/`405` bodies and method-aware 405s differ
+  from Go `ServeMux` handler dispatch; `/api/show` is `GET` here rather than
+  Go's `POST`;
+- no model registry, multi-slot scheduler, queue classes/priorities, parallel
+  engine generation, lazy/auto-load, load progress/cancel/force, reload or
+  automatic replacement; the service holds at most one loaded model and returns
+  `409` when a different model is loaded. A single worker serializes accepted
+  generation requests; load/unload return `409` busy while generation is queued
+  or running, and `stop()` waits for the active generation before unloading;
+- the engine service is explicitly loaded and started/stopped by the adapter;
+  `start()` does not auto-load a model, and `stop()` unloads the loaded model.
+  `/health` and the read-only list/show surfaces use a small state snapshot, so
+  they do not need to acquire the engine operation mutex;
+- generation is deterministic greedy only. `/api/generate` accepts `model`,
+  `prompt`, `stream=false` (normal async JSON) or `stream=true` (NDJSON
+  streaming), and `max_tokens`/`maxTokens`/`options.num_predict`; other Ollama
+  sampling options, custom stop strings, context input/output continuation,
+  chat, tools, reasoning, grammar and keepalive are not implemented. Streaming
+  is limited to `/api/generate` NDJSON: there is no streaming chat/OpenAI
+  surface, no client-disconnect cancellation, no request timeout and no
+  fabricated cancel. A queued stream canceled by stop ends with an explicit
+  NDJSON error frame;
+- the `/api/tags` and `/api/show` shapes are minimal and truthful: they list
+  configured names, default/loaded state and file size when readable, and show
+  engine metadata only for a loaded model. Full paths are not exposed. A
+  configured entry whose file is missing still lists as configured; only load
+  fails;
+- the `/health` top-level `version` is the real llama.cpp version only when the
+  engine service is available; otherwise it is the state/bridge fallback. The
+  `engine` object carries the availability/loaded state. `/api/version` stays
+  build identity;
+- the Stage 0 smoke is link/API/device visibility only. The Stage 1 `LlamaEngine`
+  is single-owner and not thread-safe; the adapter service serializes all engine
+  access. The engine's greedy path uses one sequence and clears the KV cache at
+  the start of each `generate()`;
+- the Stage 1/1b/2a tests generate toy one-layer/32-token models at build time
+  with Python 3, numpy and `gguf-py`; the models have all-zero weights and fixed
+  greedy token 0, so they prove load/context/tokenize/generate/HTTP plumbing,
+  not model quality or real-model inference. The fixture/model paths are
+  test-only and live in the build tree;
+- the Stage 1/1b/2a engine CPU evidence is MSVC and MinGW; CUDA/Vulkan engine
+  inference was not rebuilt or measured. The CUDA/Vulkan smoke targets remain
+  opt-in Stage 0 link/API checks;
+- the opt-in llama builds keep `GGML_NATIVE=ON`, so the measured artifacts use
+  host CPU flags (MSVC `/arch:AVX2`; MinGW `-march=native`). Pass
+  `-DGGML_NATIVE=OFF` for a portable CPU build; that variant was not measured
+  here. CUDA architecture is selected with `CMAKE_CUDA_ARCHITECTURES` (86 for
+  the RTX 3070 run) and is not hardcoded; RPC/other GPU backends remain off
+  (CUDA and Vulkan are opt-in and mutually exclusive);
+- the CUDA build links CUDA runtime/cuBLAS/cuBLASLt DLLs from the local toolkit
+  (CUDA 13.3 on Windows has no static cuBLAS), and the smoke was run with the
+  toolkit `bin` on `PATH`. Packaging those DLLs is out of scope; the smoke
+  proves backend/device visibility, not model loading or CUDA kernel inference;
+- the Vulkan build uses llama.cpp's pinned FetchContent sources for Shaderc,
+  glslang, SPIRV-Tools and SPIRV-Headers; they are downloaded into the build
+  tree and are not vendored into this repository, so a clean Vulkan build needs
+  network access once (or a prepared FetchContent cache). The Vulkan smoke
+  needs the system `vulkan-1.dll` (System32) plus the NVIDIA Vulkan ICD/driver
+  and normal MSVC runtime/OpenMP DLLs; the Vulkan SDK `bin` directory is not
+  required at runtime. The environment emitted validation-layer diagnostics
+  during device creation; they did not fail the smoke. Vulkan runtime DLL
+  packaging remains out of scope;
+- the CUDA spike took about 29 min 45 s and 494.3 MB at `-j 4`; the Vulkan spike
+  took about 6 min 13 s and 948.7 MB. Their build directories, like the CPU
+  spike directories, were removed after measurement;
+- MinGW requires the target-scoped `_WIN32_WINNT=0x0601` workaround described
+  above for this header set; MSVC is the primary Windows toolchain, and
+  MinGW+CUDA and MinGW+Vulkan are rejected at configure time;
+- registration follows Go's payload/policy, but its optional heartbeat is the
+  common balancer GET (default disabled) rather than Go's local `/health`
+  probe, and registration config is supplied by the composition root rather
+  than parsed from CPPWORKER_* env vars; no registration status is exposed over
+  HTTP and no logging is emitted for review.
+
+Next increments, in the order expected by the adapter architecture:
+
+1. **Multi-slot scheduler/model registry**: replace the single worker/model
+   service with a model registry, slot classes/priorities, parallel/batched
+   generation, explicit or lazy load policy, request cancel/timeout, load
+   progress/force, unload safety, and the Go-compatible `/api/models`/`/api/ps`
+   surfaces plus richer `/api/tags`/`/api/show` metadata.
+2. **Inference and streaming**: sampling controls, stop strings, context
+   continuation, streaming/NDJSON/SSE, cancel/usage, chat/tools/reasoning,
+   embeddings and OpenAI/Ollama API surfaces.
+3. **Admin auth and observability**: remaining `authMiddleware` routes
+   (reload, config, debug, thermal, downloads, tokenize), metrics, logging,
+   registration status and identity/build stamp loading.
+4. **Standalone composition root**: worker executable, env/flag parsing for
+   adapter/registration/engine/identity settings and graceful shutdown.
+   RPC/MTP and backend-specific multi-GPU behavior remain later stages.
+
+This module adds no standalone binary and does not modify Go code, the
+balancer, Docker files, docs/plans, `native/worker-runtime/`, or any other
+adapter.

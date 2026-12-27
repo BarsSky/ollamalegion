@@ -7,8 +7,11 @@ Nemotron и ручной оффлайн Qwen4), RPC-донор отдельно.
 реализован (draft/verify/rollback/streaming) и проверен на CPU на реальной
 MTP-модели Qwen3.8-9B (`nextn_predict_layers=1`); live-приёмка через
 worker/balancer на Qwen3.8 пройдена (load 115–145 с, nonstream/stream 200,
-повторный запрос, tool-call, RPC-раскладка); Qwen4-файла по-прежнему нет;
-отметка `[x]` — только после доказательства.
+повторный запрос, tool-call, RPC-раскладка). Qwen4 live local/RPC пройден
+(R1152), parallel MTP — R1177–R1195, R1189 включён по умолчанию с явным
+opt-out; R1194 — полный Qwen4-прогон RPC + parallel MTP + slotPlan + MoE
+cache + nCpuMoe. RPC-донор обновлён до RPC 12. Отметка `[x]` — только после
+доказательства.
 
 **Основание:** [R1113: разбор Qwen4](2026-12-24-sampling-and-slot-observability.ru.md),
 [R1114: рекомендация окон](2026-12-24-slot-window-recommendation-r1114.ru.md),
@@ -350,7 +353,14 @@ llama.cpp; модель без MoE получает явный отказ; unit/
 
 ### Этап 4. MTP/draft-MTP: design gate и реализация в воркере
 
-Сначала — **time-boxed feasibility spike**, потом код:
+> **Актуально на 2026-12-27:** ранний no-go снят. Helper реализован
+> R1142–R1143; Qwen4 live пройден R1152; parallel MTP — R1167–R1195
+> (R1189: default on, явный opt-out `CPPWORKER_ENABLE_MTP_PARALLEL=0`);
+> полный Qwen4-прогон RPC + parallel MTP + slotPlan + MoE cache + nCpuMoe —
+> R1194. Ниже сохранён исторический чек-лист design gate; актуальный
+> native-контракт — Appendix A и R1118 §0.1.
+
+Исторический **time-boxed feasibility spike**, затем реализация:
 
 - [ ] Проверить на Qwen4, что текущий пин реально поддерживает MTP/draft-MTP
   через C API/`common_speculative`; зафиксировать требуемые контексты,
@@ -360,11 +370,11 @@ llama.cpp; модель без MoE получает явный отказ; unit/
   `load_mtp`, `ctx_type=MTP`, NextN API и `common_speculative`/`draft-mtp`;
   но `common_speculative` не содержит verification/rollback — нужен
   изолированный C++ helper с target/draft контекстами и checkpoint-логикой.
-  MTP для Qwen4 — **no-go до появления Qwen4-файла/разрешённого RPC или
-  второго стенда** и до Qwen4-специфичных parity/rollback тестов. Batched/
-  per-seq MTP — no-go в этой фазе. Nemotron не блокируется по имени: решение
+  Исторический design gate (2026-12-24) фиксировал **no-go до появления
+  Qwen4-файла/разрешённого RPC**; после R1152 Qwen4 live пройден, R1167–R1195
+  закрыли per-seq/parallel MTP. Nemotron не блокируется по имени: решение
   только по `nextn_predict_layers`/фактическим MTP-тензорам. Публичный
-  `ctx_type=mtp` на целевом контексте — ловушка, его надо отклонять.
+  `ctx_type=mtp` на целевом контексте — ловушка, он отклоняется.
 - [ ] Сравнить два пути:
   1. C++-helper поверх `common_speculative` (изолированный wrapper, без
      правок llama.cpp);
@@ -1216,10 +1226,11 @@ MTP не включать.
 | Где | Поле | Смысл |
 |---|---|---|
 | `operatorLoad` (профиль/админ load) | `moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`, `mtp` | только оператор; inference-клиент не задаёт |
-| Config/API/WebUI | `enableMoECache`, `enableNCPUMoe`, `enableMTP`, `operatorLoadShadow` | feature gates, default off; runtime overrides |
+| Config/API/WebUI | `enableMoECache`, `enableNCPUMoe`, `enableMTP`, `operatorLoadShadow`, `CPPWORKER_ENABLE_MTP_PARALLEL` | feature gates; MoE/MTP default off; parallel MTP default on with explicit opt-out |
 | `/api/models/files` capabilities | `moe`, `mtpModel`, `expertCount`, `expertUsedCount`, `nextnPredictLayers` | по реальному GGUF; ленивый header обязан резолвиться до capability (R1136) |
-| `/api/models` | `operator_load`, `operator_load_planned`, `operator_load_applied`, `load_capabilities`, `expert_count`, `nextn_predict_layers` | запрос / план / факт, не подменять одно другим |
-| `/api/v1/cppworker/capacity/plan` | `rpc_servers`, `rpc_excluded`, `rpc_ready` | RPC version gate отдельно от MoE/MTP |
+| `/api/models` | `operator_load`, `operator_load_planned`, `operator_load_applied`, `load_capabilities`, `expert_count`, `nextn_predict_layers`, `mtp_stats` | запрос / план / факт, не подменять одно другим; stats helper/acceptance |
+| `/api/v1/cppworker/operator-load/advice` | `recommendedOperatorLoad`, `recommendedLoadMode`, `rpcRecommended`, budget/warnings | рекомендация оператору; не автоприменение |
+| `/api/v1/cppworker/capacity/plan` | `rpc_servers`, `rpc_excluded`, `rpc_ready` | RPC build/proto gate отдельно от MoE/MTP; без per-feature negotiation |
 | bridge ModelConfig | `moe_cache_size`, `moe_cache_cpu_share`, `load_mode`, `override_tensor_*`, `load_mtp`, `mtp_max_draft` | реальный путь в llama.cpp; `nCpuMoe` компилируется в tensor overrides |
 
 Инварианты:
@@ -1247,35 +1258,62 @@ fallback и прямой load обязаны использовать один c
 env воркера. `operatorLoad` не входит в `LlamaAdvanced` и не извлекается из
 inference-тела.
 
-### A.3. MTP-контракт (перед native-портом)
+### A.3. MTP-контракт (актуально на 2026-12-27)
 
-R1142/R1143: helper уже реализован в `c/bridge/csrc/mtp_helper.cpp`
-(`bridge_mtp_create`/`bridge_mtp_generate`), а C-мост выбирает его только для
-одного sequence и без reasoning budget. Нативная реализация не должна
-повторять ошибку «кнопка без helper»:
+R1142/R1143: helper реализован в `c/bridge/csrc/mtp_helper.cpp`
+(`bridge_mtp_create`/`bridge_mtp_generate`). Это C++-логика; нативный воркер
+должен перенести её как прямую engine-операцию, а не вызывать C ABI-мост.
+Ключевые инварианты:
 
-- target-контекст имеет `n_outputs_max`/`n_outputs_max_per_seq` и `n_rs_seq`
-  (R1142); draft/MTP-контекст создаётся с `ctx_type=MTP` против target model;
+- target-контекст имеет `n_outputs_max`/`n_outputs_max_per_seq`, `n_rs_seq`;
+  draft/MTP-контекст создаётся с `ctx_type=MTP` против target model;
   `ctx_type=MTP` на целевом контексте запрещён;
-- target verification идёт через `common_sampler_sample_and_accept_n`;
-  частичное принятие откатывается через checkpoints (hybrid memory) либо
-  `seq_rm` (bounded RS), draft-состояние — через тот же checkpoint;
-- draft/MTP-контекст и spec создаются при load (`load_mtp`), освобождаются до
-  target; `bridge_infer`/`bridge_infer_stream` используют helper для
-  streaming/nonstream, antiprompts, chunked prefill и M-RoPE reset между
-  запросами;
-- MVP один sequence: `bridge_load_model` отклоняет `load_mtp` при
-  `n_parallel>1`; reasoning-budget и `seq_id>0` запросы идут обычным
-  decode-путём fallback, а не теряют feature;
-- при отсутствии MTP-слоя `mtp=true` — явный отказ, capability `mtp=false`;
-- live-проверка Qwen4 — после файла/памяти, отдельный runbook. CPU-проверка
-  helper'а и C-моста R1143 на Qwen3.8-9B (`nextn=1`) пройдена: nonstream,
-  streaming (включая повторный запрос), antiprompt, grammar, chunked prefill.
+- verification/accept/rollback — per-sequence: checkpoints для hybrid/RS,
+  `seq_rm`, восстановление draft-состояния; нельзя делать общий
+  `llama_memory_clear` при нескольких активных слотах;
+- R1167–R1184: per-seq MTP foundation, batched verify logits, per-seq
+  sampler/seed, nonstream через BatchedScheduler, MTP+slotPlan и
+  `ContextPerSeq=PAD(maxSlotCtx) * slots` (R1184); один MTP-тик только когда
+  все активные sequence прошли prefill/begin;
+- R1189: parallel MTP включён по умолчанию для моделей с `nextn>0`; явный
+  `CPPWORKER_ENABLE_MTP_PARALLEL=0` возвращает fail-closed. Гейт не относится
+  к моделям без MTP; `mtp=true` на dense/Nemotron — явный отказ;
+- R1193: при активной reasoning-budget сессии MTP-тик блокируется на весь
+  батч, обычный batched decode обрабатывает сессию; MTP возобновляется после
+  drain. R783 handler-retry остаётся частью visible-answer fallback;
+- память: R1155 резерв 256 MiB VRAM + 256 MiB RAM на слот; R1166 масштабирует
+  его на effective slots; R1195 измерил ~47 MiB GPU + 23 MiB RSS на слот
+  (консервативный резерв сохраняется). `mtp_stats` обнажает
+  active/requests/drafted/accepted/generated;
+- live: Qwen3.8 CPU/worker/balancer R1143/R1152; Qwen4 local/RPC R1152;
+  N=2/N=4, cancel, reasoning-budget, slotPlan — R1178/R1184/R1185/R1186/
+  R1192/R1193; полный Qwen4-комбо RPC + parallel MTP + slotPlan + MoE cache
+  + nCpuMoe=41 — R1194. При отсутствии MTP-слоя capability `mtp=false`.
 
 ### A.4. Что переносить после MoE/MTP
 
-Сначала заморозить поля/пути выше и закрыть live-матрицу MoE, затем R1119
-runtime, R1118 adapter/engine и R1116 installer/offline. Go worker остаётся
-fallback и reference для conformance-тестов; Strata — отдельная ветка, не
-часть этого контракта.
+Поля/пути выше заморожены; live-матрица MoE/MTP в основном закрыта (остаются
+отдельные регрессии/наблюдаемость). Go worker остаётся fallback и reference
+для conformance-тестов; R1119 runtime, R1118 adapter/engine и R1116
+installer/offline — следующие шаги. Strata — отдельная ветка, не часть этого
+контракта. Сверка с последними изменениями Go-воркера (R1124, R1123,
+R1196–R1217) и актуальные native parity-требования — R1118 §0.1; native
+реализация не должна переносить в воркер balancer-owned exclusion или
+model-specific env.
+### A.5. Backend exclusion и model protocol (2026-12-27)
+
+- **Backend exclusion (R1196–R1217)** — контракт балансера
+  (`observed`/`eligible`/`reserved`, `LB_BACKEND_DISABLED_SCOPE=selection` как
+  rollback). Воркер не владеет флагом `disabled` и не должен сам фильтровать
+  доноров/модели: он обязан честно отдавать роль, `rpc_server`,
+  `rpc_servers`/`rpc_excluded`, capacity/plan и identity, а выбор и
+  дренаж выполняет балансер.
+- **R1124/R1126** — data-driven фильтр `<SPECIAL_n>` по реальному словарю и
+  активному шаблону; `/api/v1/cppworker/rpc-server/log` с summary
+  busy/idle/unavailable/down; профиль/reasoning-default вместо
+  model-specific env; единый структурный chat parser с legacy-fallback;
+  R840/глобальный chat-template override не возвращается.
+- **R1123/R1124** — worker usage/counts должны доходить до call-ledger
+  балансера; generic `/api/chat` context optimizer включается на стороне
+  балансера и не переносится в core как Cline-эвристика.
 - Отчёт: `dist/cascade3-moe-matrix/README.md`.

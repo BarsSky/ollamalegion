@@ -1,0 +1,396 @@
+# R1118 — C++ cppworker: адаптер, планировщик и паритет с Go-воркером
+
+**Дата:** 2026-12-24. **Статус:** предложение/план; первый skeleton адаптера
+(health-алиасы, `/api/version`, self-registration) создан под общим слоем
+R1119. Stage 0 CPU/CUDA/Vulkan link/API/device-visibility spikes выполнены:
+`c/llama.cpp` напрямую, CPU — MSVC/MinGW/Linux WSL, CUDA — MSVC 19.44 + CUDA
+13.3.33, Vulkan — MSVC + Vulkan SDK 1.4.328.1. Stage 1a: native `LlamaEngine`
+load/context/tokenize/greedy-generation реализован и проверен на tiny synthetic
+GGUF (52 KB, generated) под MSVC и MinGW. Stage 1b: engine service подключён к
+адаптеру, добавлены `/api/tags`, `/api/show`, `/api/models/load|unload`,
+`/api/generate` (greedy non-stream) и engine health. Stage 2a: bounded
+generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
+`/api/generate` на том же одном worker. Streaming chat/OpenAI, cancel/timeout,
+slots, RPC, MoE/MTP и полный model lifecycle ещё не реализованы. Vulkan
+требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
+нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
+Go-воркера + C ABI-моста. **2026-12-27:** проведена сверка с последними
+изменениями Go-воркера; native parity-требования — §0.1.
+
+**Общий слой:** сетевой runtime, HTTP/JSON/SSE, lifecycle, регистрация и
+общие job-примитивы для всех воркеров вынесены в
+[R1119](2026-12-24-common-windows-worker-runtime.ru.md). R1118 — первый
+адаптер/потребитель; Boost-политика и общий runtime-контракт определяются в
+R1119. Ниже описана cppworker-специфика. Блок-схема:
+[cppworker](../architecture/workers/cppworker.ru.md).
+
+**Связь с другими планами:**
+[R1117](2026-12-24-gpu-backend-cuda-vulkan.ru.md) — backend-абстракция и
+CUDA/Vulkan/CPU; [R1119](2026-12-24-common-windows-worker-runtime.ru.md) —
+общий C++ runtime всех воркеров; [R1116](2026-12-24-native-install-offline-updates.ru.md) —
+упаковка/нативная установка. План не привязан к конкретной машине, карте или
+модели.
+
+## 0.1. Последние изменения Go-воркера — native parity baseline (2026-12-27)
+
+Перед следующим этапом сверены R1115 (MTP/operator/RPC), R1124/R1126
+(chat parser/special tokens/profile/RPC log), R1123 (usage ledger) и
+R1196–R1217 (backend exclusion). Go-воркер остаётся эталоном; native-порт
+обязан воспроизвести:
+
+- **OperatorLoad/capability.** `moeCacheMib`, `moeCacheCpuShare`, `nCpuMoe`,
+  `mtp` — только operator-only профиль/админ-load, не inference-тело.
+  `/api/models`: `operator_load`, `operator_load_planned`,
+  `operator_load_applied`, `load_capabilities`, `expert_count`,
+  `expert_used_count`, `nextn_predict_layers`, `mtp_stats`; `/api/models/files`
+  — те же capability после ленивого header; `/api/v1/cppworker/operator-load/advice` — рекомендация без автоприменения. Гейты
+  `enableMoECache`/`enableNCPUMoe`/`enableMTP`/`operatorLoadShadow` — Config/API/
+  runtime overrides; R1144 учитывает host experts в fit; `overrideTensors`
+  не конфликтует с `nCpuMoe` молча.
+- **MTP.** R1142/R1143 helper (target/draft, verify/rollback, streaming);
+  R1167–R1184 per-seq/parallel foundation, batched verify, nonstream через
+  BatchedScheduler, sampling/seed, slotPlan и `ContextPerSeq`; R1189 parallel
+  MTP default-on для `nextn>0`, explicit opt-out
+  `CPPWORKER_ENABLE_MTP_PARALLEL=0`; R1193 reasoning-budget блокирует MTP-тик;
+  R1194 полный Qwen4 RPC + parallel MTP + slotPlan + MoE cache + nCpuMoe;
+  R1195 память draft. Нативный порт не должен использовать C-мост как
+  обязательный слой и обязан сохранить per-seq checkpoints/rollback.
+- **RPC.** R1138/R1151: build/proto gate, `rpc_servers`/`rpc_excluded` в
+  capacity/plan; per-feature negotiation не вводится; неизвестный build/proto
+  исключается, а не silently fallback. Role/donor и `rpc_server` публикуются
+  честно; native worker не решает за балансер, какой donor eligible.
+- **Backend exclusion.** R1196–R1217 — контракт балансера
+  (`observed`/`eligible`/`reserved`, shadow, `rpcServers`, drain,
+  `LB_BACKEND_DISABLED_SCOPE=selection` как rollback). Воркер не получает
+  `disabled` как локальную true/false модель; native обязан отдавать
+  identity/role/donor, RPC-server состояние и capacity evidence, а не
+  фильтровать глобальную доступность.
+- **Model protocol/chat.** R1124/R1126–R1129: data-driven фильтр
+  `<SPECIAL_n>` по словарю/шаблону, `/api/v1/cppworker/rpc-server/log` с
+  summary busy/idle/unavailable/down, профиль/reasoning-default вместо
+  model-specific env, единый структурный chat parser с legacy-fallback; R840
+  и глобальный chat-template override не возвращаются. R1123: usage/counts
+  воркера доходят до call-ledger; generic `/api/chat` context optimizer —
+  сторона балансера, не Cline-эвристика в core.
+- **Текущий native baseline (по README):** Stage 2b NDJSON streaming для
+  `/api/generate` на одном worker; `/api/tags`, минимальный `/api/show`,
+  `/api/models/load|unload`; нет `/api/models`/`/api/info`/`/api/ps`, chat/
+  OpenAI, cancel/timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
+  Go-воркер остаётся fallback и reference; parity-тесты должны быть
+  golden/contract против Docker-воркера.
+
+## 1. Цель
+
+Сделать `cppworker` полноценным **C++-процессом**:
+
+- HTTP/сетевой слой, стриминг, отмена, backpressure — через общий runtime
+  **R1119** (Boost.Beast + Boost.Asio);
+- планировщик/слоты/очередь/MTP/MoE-кэш/RPC/модели — в том же C++-процессе;
+- движок `llama.cpp` вызывается напрямую, без Go/cgo/C ABI-моста;
+- Windows: один MSVC-тулчейн для сети, C++ и CUDA/Vulkan; без MinGW+CUDA и
+  без MSVC-vs-Go ABI-шва;
+- Linux: GCC/Clang;
+- API/поведение совместимы с текущим Go-воркером; замена — поэтапная, с
+  conformance-тестами и возможностью отката.
+
+## 2. Вне рамок
+
+- **Не переписывать balancer/WebUI/Go-адаптеры на C++ только ради сети.**
+  Balancer не связан с CUDA/MSVC и остаётся Go; если когда-то понадобится
+  полностью C++-продукт — это отдельное решение/план.
+- Не менять клиентский протокол; canonical-слой/форматы остаются на своих
+  местах.
+- Не оптимизировать модели/кванты и не закладывать конкретные модели/GPU.
+- Не делать «большой взрыв»: старый Go-воркер остаётся fallback до приёмки.
+- Не обещать автоматический выигрыш производительности: C++ и Beast не
+  отменяют ограничений модели/GPU; выигрыш должен быть измерен.
+- Общий сетевой runtime/lifecycle/регистрация/job-примитивы — R1119; здесь
+  только cppworker-адаптер и его планировщик/движок.
+
+## 3. Почему это может быть правильным для Windows/CUDA
+
+- Сейчас Windows-проблема — не в HTTP, а в связке **MSVC+CUDA ↔ Go/cgo
+  (MinGW)**: C++/CUDA-библиотеки и Go-бинарник живут в разных ABI, а загрузка
+  CUDA DLL даёт дополнительные failure modes.
+- Если HTTP-слой, планировщик и движок — один C++-процесс, собранный MSVC,
+  ABI-шов исчезает; CUDA-сеть/управление используют один компилятор и один
+  runtime.
+- Движок уже C/C++; сетевой слой — единственная большая причина сохранять
+  Go/cgo в горячем пути.
+- Цена: C++-код больше и сложнее; планировщик/стриминг/JSON/отмена/тесты
+  придётся реализовать заново. Это отдельный крупный проект, а не замена
+  библиотеки.
+
+## 4. Выбор сетевой библиотеки (общий контекст R1119)
+
+Выбор библиотеки и Boost-политику фиксирует
+[R1119](2026-12-24-common-windows-worker-runtime.ru.md); ниже — обоснование,
+которое используется в обоих планах. Cppworker не тащит свою отдельную
+сетевую библиотеку.
+
+### Рекомендация: [Boost.Beast](https://www.boost.org/doc/libs/latest/libs/beast/doc/html/index.html) + [Boost.Asio](https://www.boost.org/doc/libs/latest/libs/asio/doc/html/index.html)
+
+- HTTP/1.1 server/client, chunked-ответы, SSE/NDJSON-стриминг, keep-alive,
+  WebSocket; асинхронные чтение/запись и backpressure.
+- TLS через OpenSSL; зрелая, широко используемая библиотека; Windows
+  (MSVC) и Linux; хорошо документированный ASIO-модель.
+- Даёт контроль над порядком закрытия, отменой, лимитами тела, таймаутами и
+  стримингом — это важно для Ollama/OpenAI-поверхностей.
+- Ограничение: HTTP/1.1; HTTP/2/3 не встроены. Для нашего локального
+  control-plane/SSE этого достаточно; HTTP/2 можно добавить на внешнем
+  proxy/балансировщике позже.
+- Дополнения:
+  - **nlohmann/json** — JSON (уже используется в llama.cpp/nearby code);
+  - **libcurl** — исходящие HTTP-запросы, загрузки больших файлов,
+    возобновление/ретраи;
+  - **OpenSSL** — TLS для Beast; для Windows допустим Schannel, но
+    кроссплатформенный вариант — OpenSSL.
+- Сборка: CMake + MSVC на Windows (в том же toolchain, что CUDA/Vulkan),
+  GCC/Clang на Linux. Boost — по политике R1119: header-only/минимальный
+  набор, без полного Boost; OpenSSL/libcurl — только нужные компоненты,
+  закреплённые версии. Не смешивать MinGW+MSVC-библиотеки.
+
+### Альтернативы (почему не основная)
+
+| Библиотека | Плюсы | Ограничения для нас |
+|---|---|---|
+| **[Drogon](https://github.com/drogonframework/drogon)** | высокоуровневый HTTP/WebSocket framework, Windows/Linux, быстрый, routing/JSON/streaming | больше framework/lock-in; собственные контроллеры/модель; для точного контроля над нестандартными API/отменой/слотом может потребоваться обход; зависимость крупнее |
+| **[uWebSockets](https://github.com/uNetworking/uWebSockets)** | очень высокая производительность, HTTP/WebSocket, Windows/Linux | ниже уровень; сильнее ориентирован на WebSocket; больше ручной работы для HTTP-API/SSE-контроля |
+| **[cpp-httplib](https://github.com/yhirose/cpp-httplib)** | простой, один заголовок, уже есть в vendor llama.cpp, streaming API | поток на соединение/блокирующая модель; не лучший выбор для многих одновременных стримов и тонкого backpressure; чаще прототип |
+| **Poco/Net** | зрелый, кроссплатформенный | тяжелее, меньше современной асинхронной эргономики; не даёт преимуществ перед Beast |
+| **Seastar** | высокая производительность | Linux-only, не подходит для Windows |
+| **Crow/Pistache** | простые C++ frameworks | меньше подтверждённой зрелости/поддержки для нашего профиля |
+
+**Итог:** Beast/Asio — основной кандидат по надёжности, переносимости и
+контролю; Drogon — приемлемая альтернатива, если приоритет — скорость
+разработки и готовые контроллеры. Выбор фиксируется в spike.
+
+## 5. Архитектура C++-воркера
+
+`net`, HTTP/SSE, auth/лимиты, общий lifecycle и регистрация принадлежат
+common runtime R1119; ниже cppworker-адаптер и его части.
+
+```text
+cppworker (C++, использует common runtime R1119)
+ ├─ net      R1119: Boost.Beast/Asio, HTTP/1.1, SSE/NDJSON, auth, limits, cancel
+ ├─ api      Ollama/OpenAI/внутренние поверхности cppworker; streaming/usage/errors
+ ├─ scheduler slots/queue/batching/prefix-cache/MTP/MoE; drain
+ ├─ engine   llama.cpp напрямую; CPU/CUDA/Vulkan; RPC device registry
+ ├─ models   загрузка/выгрузка/профили/GGUF/mmap/память
+ ├─ rpc      master/donor coordination; rpc-server child
+ └─ obs      health, metrics, logs, identity, diagnostics (общие + cppworker)
+```
+
+- **Сеть:** единый `io_context`/пул потоков; асинхронные чтения/записи;
+  `strand` на соединение/сессию; ограниченные очереди и backpressure;
+  отмена через соединение/токен; корректный drain при остановке.
+- **Стриминг:** SSE (`text/event-stream`) и Ollama NDJSON без буферизации
+  всего ответа; flush/keepalive; таймауты; отмена не должна ждать конца
+  генерации.
+- **Планировщик:** перенос поведения Go-воркера (слоты/классы/need,
+  batched-декод, очередь, приоритеты, slotPlan, RPC) с conformance-тестами;
+  без изменения внешней семантики.
+- **Движок:** прямой вызов llama.cpp; C ABI-мост не нужен. Backend-выбор и
+  CUDA/Vulkan/CPU — по [R1117](2026-12-24-gpu-backend-cuda-vulkan.ru.md);
+  Windows CUDA — MSVC.
+- **Протокол инструментов/контекст:** сохранять passthrough/явные метаданные;
+  не переносить в C++ эвристики по тексту/именам клиентов (AGENTS P-1..P-3).
+- **Данные/безопасность:** TLS, лимиты размера, таймауты, защита от
+  медленных клиентов; токены/секреты — как сейчас, без клиентского контроля.
+- **Логи/identity:** те же поля, что у Go-воркера; C++-воркер должен
+  проходить существующие health/identity проверки.
+
+## 6. Сборка
+
+- **Windows:** MSVC + Windows SDK + Boost/OpenSSL; CUDA-вариант — CUDA
+  Toolkit, Vulkan-вариант — Vulkan SDK; один тулчейн для сети/C++/backend.
+  MinGW+CUDA не используется. CUDA runtime — app-local; специфика загрузки —
+  R1117/R1116.
+- **Linux:** GCC/Clang + Boost/OpenSSL; CUDA/Vulkan — по R1117.
+- **CMake:** отдельные цели `cppworker-cpu`, `-cuda`, `-vulkan` (или
+  dual-backend по решению R1117); `rpc-server` — соответствующие варианты.
+- **Зависимости:** Boost/OpenSSL/libcurl/nlohmann/json — закреплённые версии,
+  лицензии/notices; не тащить лишние компоненты Boost, если можно собрать
+  только нужные.
+- **ABI/CRT:** единый runtime-набор; не смешивать Debug/Release и разные CRT в
+  одном процессе; CUDA-DLL ищутся в private-каталоге.
+- **Кроссплатформенность:** никаких платформенных `#ifdef` в бизнес-логике,
+  кроме сетевого/загрузочного слоёв; сетевой API — общий.
+
+## 7. Паритет и миграция
+
+- Новый C++-воркер собирается **отдельным бинарником** и запускается на
+  отдельном порту/узле; старый Go-воркер остаётся fallback.
+- Conformance-набор:
+  - `/api/tags`, `/api/show`, загрузка/выгрузка, `/api/chat` (stream и
+    non-stream), OpenAI-совместимые поверхности, внутренние admin-эндпоинты;
+  - коды ошибок, заголовки, usage/finish_reason, SSE/NDJSON-разделители,
+    keepalive, отмена, таймауты;
+  - tool calls, reasoning, chat templates, slotPlan/need, очередь, RPC;
+  - одинаковые фикстуры для Go- и C++-воркера; без привязки к конкретной
+    модели.
+- Порядок переноса:
+  1. health/models/auth/metrics + базовый inference;
+  2. streaming/cancel/usage/ошибки;
+  3. tool calls/reasoning/chat templates;
+  4. scheduler/slots/queue/prefix-cache;
+  5. RPC/слоты/MTP/MoE;
+  6. canary на одном узле, затем переключение; Go-воркер — откат.
+- **Не заменять** Go-воркер до подтверждённого паритета; не запускать две
+  тяжёлые модели на одной карте ради сравнения без плана ресурсов.
+
+## 8. Тесты
+
+- **Сеть:** HTTP/1.1, chunked/SSE/NDJSON, keep-alive, медленный клиент,
+  разрыв соединения, таймауты, лимиты тела, backpressure, TLS, cancel,
+  конкурентные соединения, malformed JSON, повторные запросы.
+- **API-паритет:** golden/contracts против Go-воркера; заголовки/коды/JSON;
+  streaming-чанки; tool calls/reasoning; usage; order/stop.
+- **Планировщик:** слоты, need, очередь, приоритеты, slotPlan, батчи,
+  отмена, выгрузка; conformance с текущими тестами.
+- **Backend:** CPU/CUDA/Vulkan, RPC, wrong driver/DLL, no-CUDA/no-Vulkan,
+  переключение backend по R1117.
+- **Надёжность:** ASan/TSan (где доступно), fuzz парсера HTTP/JSON,
+  стресс-тесты, утечки; Windows MSVC и Linux.
+- **Производительность:** одинаковые условия/повторы; отдельно сетевой
+  overhead, prefill/decode, TTFT; не смешивать с изменением модели/квантизации.
+- **Не завязывать тесты на конкретную модель/карту**: capability-профили и
+  тестовые GGUF.
+
+## 9. Этапы
+
+### Этап 0. Spike: сеть + движок + MSVC
+
+- [x] CPU Windows/Linux-часть: common runtime R1119 + прямой `c/llama.cpp` как
+  static CPU-only library; opt-in `OL_CPPWORKER_ENABLE_LLAMA`; smoke
+  `ol_cppworker_llama_smoke` прошёл на MSVC 19.44, MinGW GCC 13.2 и Linux WSL
+  GCC 15.2. Linux build 40 MB, удалён после проверки.
+- [x] CUDA-вариант Windows MSVC: `OL_CPPWORKER_LLAMA_CUDA=ON`, CUDA 13.3.33,
+  smoke с `gpu_offload_supported=true` и видимой CUDA-устройством; MinGW+CUDA
+  отклоняется на configure; build 494.3 MB / ~30 мин, удалён после замера.
+- [x] Vulkan-вариант Windows MSVC: `OL_CPPWORKER_LLAMA_VULKAN=ON`, Vulkan SDK
+  1.4.328.1, smoke с `gpu_offload_supported=true` и Vulkan GPU device. Build
+  372.56 s, 948.7 MB (Shaderc FetchContent), удалён. MinGW+Vulkan и
+  CUDA+Vulkan отклоняются.
+- [ ] Linux GPU-вариант отдельно не проверялся (Linux CPU smoke прошёл).
+- [ ] Проверить MSVC+CUDA/Vulkan без Go/cgo: загрузка runtime DLL, статические
+  инициализаторы, отсутствие silent-exit, model load/e2e (smoke пока проверяет
+  только backend/device visibility, не kernels/inference).
+- [ ] Проверить Vulkan-вариант (без CUDA) на том же C++-каркасе.
+- [ ] Выбор Beast/Drogon и Boost-политику зафиксировать в R1119; cppworker
+  использует выбранный common runtime, а не альтернативную библиотеку.
+
+**Выход:** доказанный каркас C++-воркера и выбор библиотеки; без замены
+Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-12-25; GPU/Linux-части
+и загрузка модели ещё впереди.
+
+### Этап 1. Минимальный C++-воркер
+
+- [ ] Конфиг/identity, health, auth, лимиты, логи.
+- [x] Stage 1a engine: `LlamaEngine` RAII load/unload/context/tokenize/greedy
+  generate; configurable params; error cases; deterministic tiny GGUF fixture
+  (52 KB, generated через gguf-py) и opt-in CTest 4/4 под MSVC/MinGW.
+- [x] Stage 1b: `/api/tags`, минимальный `/api/show`, auth-protected
+  `/api/models/load|unload`, `/api/generate` greedy non-stream, engine health;
+  opt-in CTest **5/5** MSVC/MinGW на tiny GGUF.
+- [ ] Полный model registry/profiles/lazy auto-load/reload; `/api/models`/
+  `/api/ps`/`/api/info`; Go-exact `/api/show` (POST) и полный формат ответов.
+- [x] Stage 2b: один NDJSON streaming-путь для `/api/generate` на одном
+  worker-е, pre-header reservation, admin gate; opt-in CTest 6/6 по README
+  (в этой проверке native-тесты не перезапускались).
+- [ ] Streaming chat/OpenAI/SSE, cancel по disconnect, таймауты, usage и
+  OpenAI finish/usage semantics.
+- [ ] Тесты сети и жизненного цикла.
+
+### Этап 2. Паритет inference/API
+
+- [ ] OpenAI/Ollama-поверхности, `/api/chat`, streaming/non-stream, ошибки;
+  R1124/R1126-совместимый структурный chat parser и special-token filter.
+- [ ] Tool calls/reasoning/chat templates; conformance против Go-воркера.
+- [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
+  metrics/диагностика; совместимость с балансером.
+- [ ] Profile/reasoning defaults и model-family data без model-specific env.
+
+### Этап 3. Планировщик и слоты
+
+- [x] Частично (Stage 2a/2b): bounded generation queue + один worker thread +
+  AsyncResponse + NDJSON streaming для `/api/generate`; queue full 429; admin
+  gate 409 busy; clean stop; client-disconnect cancel и timeout ещё нет.
+- [ ] Слоты/классы/need, batched-декод, slotPlan (включая R1184
+  `ContextPerSeq`/maxSlotCtx), приоритеты, несколько параллельных генераций,
+  drain/reload.
+- [ ] Prefix-cache/состояние; conformance с существующими тестами.
+- [ ] Регрессия очереди/активных слотов/длительных запросов.
+
+### Этап 4. RPC, MoE, MTP
+
+- [ ] RPC master/donor, `rpc-server` child/варианты, identity/version;
+  build/proto gate и `rpc_servers`/`rpc_excluded`; unknown donor исключается,
+  не fallback; role/donor/`rpc_server` отчетность.
+- [ ] MoE: `operatorLoad`/capability/gates, кэш/размещение экспертов,
+  host-expert fit (R1144), advisor (R1141), `operator_load_*`/`mtp_stats`.
+- [ ] MTP: прямой native helper (target/draft + per-seq verify/rollback),
+  parallel MTP default-on с opt-out, reasoning-budget fallback, memory reserve
+  (R1155/R1166/R1195), capability fail-closed; сверка с R1115 Appendix A.
+- [ ] Backend exclusion — не локальный disabled-фильтр воркера: сохранять
+  evidence для balancer-owned observed/eligible/reserved и drain; R1196–R1217.
+- [ ] Тесты смешанных/failed backend-составов и disabled/drain.
+
+### Этап 5. Canary и замена
+
+- [ ] Сборка/упаковка C++-воркера в R1116; Windows MSVC CUDA/Vulkan.
+- [ ] Canary на одном узле; сравнение метрик/ошибок; откат на Go.
+- [ ] Перевод по ролям; удаление Go-воркера — только после приёмки и
+  отдельного решения.
+
+## 10. Риски и открытые решения
+
+1. **Объём переписывания** — сеть/планировщик/API/тесты; риск отставания от
+   Go-функций. Контрмера: отдельный бинарник, conformance, поэтапный canary,
+   Go-fallback.
+2. **C++ память/потоки** — сложнее отладка; ASan/TSan/fuzz, bounded queues,
+   RAII, один io_context/ясные strand-правила.
+3. **Boost/OpenSSL/сборка** — закреплённые версии, CMake, MSVC; не смешивать
+   MinGW и MSVC; проверить лицензии.
+4. **HTTP/2** — Beast только HTTP/1.1; нужен ли HTTP/2? Сейчас нет; внешний
+   proxy может добавить позже.
+5. **Полный C++-продукт** — переписывать ли balancer/WebUI? Рекомендация: нет;
+   это не связано с CUDA/MSVC. Отдельное решение, если нужен единый язык.
+6. **Выбор библиотеки** — Boost.Beast (рекомендую) vs Drogon (скорость
+   разработки); фиксируется в R1119; cppworker использует только выбранный
+   common runtime.
+7. **Совместимость с R1117/R1116** — C++-воркер не отменяет backend-абстракцию,
+   формат патчей/пакетов и runtime-паки.
+8. **Не обещать ускорение** — выигрыш только от измерения; сетевой overhead
+   редко является главным узким местом по сравнению с моделью/GPU.
+
+## 11. Журнал
+
+- 2026-12-24: план зафиксирован; код/тесты/стенды не менялись. Направление
+  «полный C++ cppworker с Boost.Beast» предложено как способ убрать
+  Go/cgo↔MSVC/CUDA шов; balancer остаётся Go; требуется отдельное решение о
+  старте.
+- 2026-12-25: Stage 0 CPU spike: `c/llama.cpp` подключён напрямую через
+  `add_subdirectory`, static CPU-only; `OL_CPPWORKER_ENABLE_LLAMA=ON`; smoke
+  target вызывает llama backend/API и проходит на MSVC и MinGW. Build-каталоги
+  после замера (MSVC 138.3 MB, MinGW 38.0 MB) удалены; default adapter build
+  остаётся 2/2. Linux WSL GCC 15.2 CPU smoke также прошёл (build 40 MB,
+  удалён). CUDA MSVC smoke прошёл: CUDA 13.3.33, RTX 3070, offload=true,
+  backend_device_count=2; build 494.3 MB / ~29 мин 45 с, удалён. Vulkan MSVC
+  smoke прошёл: Vulkan SDK 1.4.328.1, RTX 3070, offload=true,
+  backend_device_count=2; build 372.56 s / 948.7 MB (Shaderc FetchContent),
+  удалён. Stage 0 GPU device-visibility evidence получен. Stage 1a: `LlamaEngine`
+  реализован, tiny GGUF fixture 52 KB генерируется gguf-py. Stage 1b: engine
+  service + `/api/tags`, `/api/show`, auth load/unload, `/api/generate`
+  non-stream, health; opt-in CTest 5/5 на MSVC/MinGW. Scheduler/streaming ещё
+  не начаты. Stage 2a: `GenerationScheduler` с bounded queue/worker thread,
+  `/api/generate` через AsyncResponse, queue full 429, admin busy 409, clean
+  stop; opt-in CTest 6/6 на MSVC/MinGW. Stage 2b: NDJSON streaming для
+  `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
+  этой проверке); streaming chat/OpenAI, cancel/timeout, slots, RPC и MTP ещё
+  не начаты.
+- 2026-12-27: сверка последних изменений Go-воркера (R1134–R1195 MTP/operator/
+  RPC, R1124/R1126 protocol, R1123 usage, R1196–R1217 backend exclusion);
+  добавлен §0.1, обновлены Stage 2b/4 и native handoff. Native-код в этой
+  проверке не менялся, native-тесты не перезапускались; Go worker остаётся
+  fallback.

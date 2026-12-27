@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Stale alias pruning: `/api/models/refresh` drops alias catalog entries
+  whose sidecars disappeared while keeping a currently loaded alias; route
+  test removes a sidecar and verifies it vanishes from tags.
 - [x] Alias deletion: `POST /api/delete` and `/api/models/delete` remove only
   an alias sidecar from disk and the live catalog, refuse loaded aliases, and
   leave configured GGUF deletion explicitly `501`; route test included.

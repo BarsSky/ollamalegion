@@ -1637,6 +1637,23 @@ void test_create_alias(const std::string& model_path) {
         if (model.at("name") == "tiny-created") still_present = true;
     }
     check(!still_present, "deleted alias must vanish from tags");
+    response = post_json(router, "/api/create",
+                         json{{"name", "tiny-stale"},
+                              {"from", "tiny"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "create stale alias");
+    std::filesystem::remove(temp_dir / "tiny-stale.gguf.json");
+    response = call(router, http::verb::post, "/api/models/refresh",
+                    "{}", bearer_headers());
+    expect_status(response, http::status::ok, "refresh stale alias");
+    response = call(router, http::verb::get, "/api/tags");
+    bool stale_present = false;
+    for (const auto& model :
+         parse_json(response, "tags after stale alias refresh").at("models")) {
+        if (model.at("name") == "tiny-stale") stale_present = true;
+    }
+    check(!stale_present,
+          "missing alias sidecar must be pruned by refresh");
     adapter.stop();
     std::error_code error;
     std::filesystem::remove_all(temp_dir, error);

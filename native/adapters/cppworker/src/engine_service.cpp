@@ -380,6 +380,7 @@ std::size_t EngineService::refresh_aliases() {
         std::error_code error;
         std::filesystem::directory_iterator iterator(
             impl_->config.models_dir, error);
+        std::vector<std::string> sidecar_aliases;
         if (!error) {
             for (const auto& entry : iterator) {
                 const std::string filename =
@@ -393,6 +394,7 @@ std::size_t EngineService::refresh_aliases() {
                 if (alias_name.empty()) {
                     alias_name = filename.substr(0, filename.size() - 10);
                 }
+                sidecar_aliases.push_back(alias_name);
                 if (find_model(impl_->models, alias_name) != nullptr) {
                     continue;
                 }
@@ -407,6 +409,31 @@ std::size_t EngineService::refresh_aliases() {
                 impl_->models.push_back(CppWorkerModelSpec{alias_name, resolved});
                 ++added;
             }
+        }
+        // Drop alias catalog entries whose sidecars disappeared. Keep the
+        // currently loaded alias even if its file vanished, so unload/show
+        // remain consistent until the operation completes.
+        std::vector<std::string> stale;
+        for (const auto& alias : impl_->aliases) {
+            if (alias.name == impl_->loaded_name) continue;
+            if (std::find(sidecar_aliases.begin(), sidecar_aliases.end(),
+                          alias.name) == sidecar_aliases.end()) {
+                stale.push_back(alias.name);
+            }
+        }
+        for (const auto& name : stale) {
+            impl_->aliases.erase(
+                std::remove_if(impl_->aliases.begin(), impl_->aliases.end(),
+                               [&](const EngineAliasInfo& alias) {
+                                   return alias.name == name;
+                               }),
+                impl_->aliases.end());
+            impl_->models.erase(
+                std::remove_if(impl_->models.begin(), impl_->models.end(),
+                               [&](const CppWorkerModelSpec& model) {
+                                   return model.name == name;
+                               }),
+                impl_->models.end());
         }
     }
     return added;

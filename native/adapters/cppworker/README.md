@@ -1128,8 +1128,9 @@ Service semantics:
   `POST /api/create` (auth-wrapped) writes a new sidecar from `from` or a
   `modelfile` `FROM` line and rescans immediately; `POST /api/models/refresh`
   also rescans. Alias deletion is supported through `/api/delete` and
-  `/api/models/delete` (alias sidecar only, loaded aliases refused). Alias copy
-  and removal of stale aliases remain absent.
+  `/api/models/delete` (alias sidecar only, loaded aliases refused). Refresh
+  prunes stale alias entries whose sidecar vanished (loaded alias kept until
+  unload); alias copy remains absent.
 - **Operator-only MoE load policy.** `/api/models/load-with-params` and
   `/api/models/reload` accept `operatorLoad` with `nCpuMoe`,
   `moeCacheMib`, `moeCacheCpuShare`, and `mtp=false`. `nCpuMoe` compiles to
@@ -1209,7 +1210,8 @@ Service semantics:
   `quantization`, `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`;
   entries include GGUF metadata and split grouping. `POST /api/models/refresh`
   additionally rescans alias sidecars. Downloads, import/export, configured
-  GGUF deletion and alias copy are not implemented; alias-sidecar delete is.
+  GGUF deletion and alias copy are not implemented; alias-sidecar delete and
+  stale-alias pruning are.
 - **At most one loaded model.** Loading the already-loaded name returns
   `200 {"status":"already_loaded",...}`; loading a different configured model
   returns `409` until the current one is explicitly unloaded. There is no

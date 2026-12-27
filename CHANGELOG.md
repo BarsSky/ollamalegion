@@ -41,6 +41,11 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native output-level reasoning control: `/api/chat` accepts `think`
+  (bool/string), `/v1/chat/completions` accepts `think`,
+  `chat_template_kwargs.enable_thinking` and `reasoning_effort`; disabled
+  reasoning fields/deltas are hidden. Prompt-side enable_thinking through
+  llama_chat_apply_template is still pending.
 - Native CUDA MSVC engine build verified: `build-llama-cuda-msvc` target
   `ol_cppworker` (CUDA 13.3.33, arch 86) loaded/generated the tiny GGUF with
   `--n-gpu-layers 1` on RTX 3070; Vulkan engine build remains pending.

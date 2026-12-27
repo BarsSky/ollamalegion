@@ -104,8 +104,9 @@ Explicitly out of scope in this increment:
   explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
   the explicit subset below and reject other semantic fields with `501`;
-- full Go cppworker parity, native chat tool calls, `think`/reasoning policy and
-  structured output, OpenAI `echo`/logprobs/stop, grammars, embeddings routes and
+- full Go cppworker parity, native chat tool calls, prompt-template
+  `enable_thinking` policy and structured output, OpenAI `echo`/logprobs/stop,
+  grammars, embeddings routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, streaming chat
   surfaces, context continuation, custom stop strings and sampling controls
@@ -145,8 +146,8 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params`; `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
-| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; `400` invalid messages; `501` unsupported tools/reasoning/structured-output/template override; `409` model conflict; `503` engine unavailable |
-| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; `501` tools/response-format/reasoning; `400`/`409`/`503` errors |
+| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string as output-level reasoning control; `400` invalid messages; `501` unsupported tools/structured-output/template override; `409` model conflict; `503` engine unavailable |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort` as output-level reasoning control; `501` tools/response-format; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; `501` echo/logprobs/best_of/suffix/stop; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
@@ -1199,8 +1200,11 @@ Scheduling and validation:
   / `reasoning` / `reasoning_content` and visible content. Streaming uses the
   same incremental parser with trailing-partial-tag holdback. Prompt-aware
   implied-open handling is propagated from `EngineService::generate()` after
-  template rendering to `/api/generate`, `/api/chat` and OpenAI chat/completions;
-  request `think` control is still pending.
+  template rendering to `/api/generate`, `/api/chat` and OpenAI chat/completions.
+  `/api/chat` and `/v1/chat/completions` parse `think` (bool/string) and OpenAI
+  `chat_template_kwargs.enable_thinking` / `reasoning_effort` as output-level
+  reasoning visibility; `llama_chat_apply_template` has no enable_thinking
+  kwarg, so prompt-side reasoning disabling remains pending.
 - **Tokenize during generation.** `/api/tokenize` takes a separate tokenize
   mutex instead of the engine operation mutex, so exact counts do not wait for a
   running generation (Go R722/D2). Load, unload and shutdown still take the
@@ -1513,8 +1517,9 @@ Known differences from the Go worker in this increment:
   streaming), and `max_tokens`/`maxTokens`/`options.num_predict`; other Ollama
   sampling options, custom stop strings and context input/output continuation
   are not implemented. `/api/chat` is text-only, splits reasoning output into
-  `thinking`/`reasoning` (or `reasoning_content` on OpenAI), but tools, explicit
-  `think` policy, grammar/format, logit bias, template overrides and
+  `thinking`/`reasoning` (or `reasoning_content` on OpenAI), and parses
+  output-level `think`/reasoning controls; tools, prompt-template
+  `enable_thinking` policy, grammar/format, logit bias, template overrides and
   owner-specific reasoning policy are not implemented; generation is greedy and uses the
   embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;

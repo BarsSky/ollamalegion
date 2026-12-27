@@ -91,9 +91,11 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   batchSize/parallel/nThreads), `/api/models/reload` (тот же subset с
   наследованием текущих параметров), `/api/tokenize` (exact при loaded модели,
   иначе labelled estimate) и `/api/cancel` (active generation по all/model);
-  reasoning output split (thinking/reasoning/reasoning_content, streaming);
-  нет tool calls, структурного parser, think policy, cancel по id/user/load/
-  disconnect, timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
+  reasoning output split (thinking/reasoning/reasoning_content, streaming) и
+  output-level `think`/`reasoning_effort`/`chat_template_kwargs.enable_thinking`;
+  нет tool calls, структурного parser, prompt-template `enable_thinking`,
+  cancel по id/user/load/disconnect, timeout, multi-slot, RPC, MoE/MTP, полного
+  model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -335,13 +337,15 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Полный Go `/api/info` (GPU/net/query metrics) и model lifecycle ещё нет.
 - [x] Базовый `POST /api/chat`: messages system/user/assistant/tool, embedded
   llama.cpp chat template или Go-compatible manual fallback, non-stream JSON и
-  NDJSON streaming, usage/done_reason; tools/think/format/grammar/template/raw/
-  logit_bias явно `501`. Tiny fixture расширен `<`, `|`, `>` для role-markers;
+  NDJSON streaming, usage/done_reason; tools/format/grammar/template/raw/
+  logit_bias явно `501`; `think` принимается как output-level control. Tiny
+  fixture расширен `<`, `|`, `>` для role-markers;
   MinGW default CTest 3/3, MSVC route test (включая non-stream chat и 501),
   standalone streaming smoke прошли. Tools/structured parser ещё нет.
 - [x] Базовый OpenAI `POST /v1/chat/completions`: `chat.completion` с usage,
   SSE `chat.completion.chunk` + `[DONE]`, OpenAI-форма ошибок для dispatch;
-  tools/response_format/reasoning_effort/function-calling явно `501`.
+  tools/response_format/function-calling явно `501`; `reasoning_effort` и
+  `chat_template_kwargs.enable_thinking` принимаются как output-level control.
   MinGW default CTest 3/3, MSVC route test и standalone non-stream/SSE smoke
   прошли. Tools/reasoning ещё нет.
 - [x] Базовый OpenAI `POST /v1/completions`: `text_completion` с usage и SSE
@@ -391,9 +395,16 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 
 ### Этап 2. Паритет inference/API
 
+- [x] Output-level reasoning control: `/api/chat` `think` (bool/string),
+  `/v1/chat/completions` `think` / `chat_template_kwargs.enable_thinking` /
+  `reasoning_effort`; reasoning fields hidden when disabled; prompt-side
+  enable_thinking still unavailable through llama_chat_apply_template.
+  Route tests cover think true/false/low and reasoning_effort=none; default
+  CTest 4/4; route/async tests passed.
 - [ ] Ollama/OpenAI chat tools/options; R1124/R1126-совместимый структурный
   chat parser и special-token filter.
-- [ ] Tool calls/think policy/chat templates; conformance против Go-воркера.
+- [ ] Tool calls/prompt-side think policy/chat templates; conformance против
+  Go-воркера.
 - [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
   metrics/диагностика; совместимость с балансером.
 - [ ] Profile/reasoning defaults и model-family data без model-specific env.

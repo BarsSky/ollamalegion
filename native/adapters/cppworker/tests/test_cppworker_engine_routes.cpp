@@ -449,6 +449,18 @@ void test_available_engine(const std::string& model_path,
                                                 {"function", json{{"name", "x"}}}}})}});
     expect_status(response, http::status::not_implemented,
                   "POST /v1/chat/completions tools must be explicit");
+    response = post_json(router, "/v1/chat/completions",
+                         json{{"model", "tiny"},
+                              {"messages",
+                               json::array({json{{"role", "user"},
+                                                   {"content", "a"}}})},
+                              {"max_tokens", 4},
+                              {"reasoning_effort", "none"}});
+    expect_status(response, http::status::ok,
+                  "POST /v1/chat/completions reasoning_effort");
+    check(parse_json(response, "POST /v1/chat/completions reasoning_effort")
+                  .at("choices").at(0).at("message").at("content") == "aaaa",
+          "reasoning_effort must be accepted without breaking content");
 
     response = post_json(router, "/api/tokenize",
                          json{{"model", "tiny"}, {"text", "a"}},
@@ -489,14 +501,20 @@ void test_available_engine(const std::string& model_path,
                                                 {"function", json{{"name", "x"}}}}})}});
     expect_status(response, http::status::not_implemented,
                   "POST /api/chat tools must be explicit");
-    response = post_json(router, "/api/chat",
-                         json{{"model", "tiny"},
-                              {"messages",
-                               json::array({json{{"role", "user"},
-                                                   {"content", "a"}}})},
-                              {"think", true}});
-    expect_status(response, http::status::not_implemented,
-                  "POST /api/chat think must be explicit");
+    for (const json think_value : {json(true), json(false), json("low")}) {
+        response = post_json(router, "/api/chat",
+                             json{{"model", "tiny"},
+                                  {"messages",
+                                   json::array({json{{"role", "user"},
+                                                       {"content", "a"}}})},
+                                  {"max_tokens", 4},
+                                  {"think", think_value}});
+        expect_status(response, http::status::ok,
+                      "POST /api/chat think");
+        check(parse_json(response, "POST /api/chat think")
+                      .at("message").at("content") == "aaaa",
+              "/api/chat think must not break plain generation");
+    }
 
     response = post_json(router, "/api/generate",
                          json{{"prompt", "a"},

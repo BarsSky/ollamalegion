@@ -148,8 +148,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   текстовый `/api/chat`, `/v1/chat/completions`, `/v1/completions`
   (non-stream/SSE), `load-with-params`/`reload` subsets, `/api/tokenize` и
   active `/api/cancel` уже есть; нет полного model lifecycle/profiles,
-  tool calls/структурного parser/think policy, cancel по id/user/load/
-  disconnect, timeout,
+  tool calls/структурного parser/prompt-side enable_thinking, cancel по
+  id/user/load/disconnect, timeout,
   multi-slot/slotPlan, RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 

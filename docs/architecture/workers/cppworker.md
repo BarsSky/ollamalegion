@@ -148,7 +148,8 @@ Latest Go-worker changes are captured in
   `/api/chat`, `/v1/chat/completions`, `/v1/completions` (non-stream/SSE),
   `load-with-params`/`reload` subsets, `/api/tokenize` and active `/api/cancel`
   now exist; no full model lifecycle/profiles, tool calls/structured parser/
-  think policy, cancel by id/user/load/disconnect, timeout, multi-slot/slotPlan,
+  prompt-side enable_thinking, cancel by id/user/load/disconnect, timeout,
+  multi-slot/slotPlan,
   RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.
 

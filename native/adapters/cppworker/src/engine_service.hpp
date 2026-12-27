@@ -124,6 +124,9 @@ struct EngineGenerateRequest {
     EngineResponseKind response_kind = EngineResponseKind::generate;
     // Optional cancellation flag set by the active scheduler job.
     std::shared_ptr<std::atomic<bool>> cancelled;
+    // When false, reasoning fields are hidden from the response. This is an
+    // output policy; llama_chat_apply_template has no enable_thinking kwarg.
+    bool include_reasoning = true;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

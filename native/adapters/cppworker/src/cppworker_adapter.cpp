@@ -687,6 +687,104 @@ std::string openai_text_completion_id() {
 std::string openai_finish_reason(const std::string& done_reason) {
     return done_reason == "length" ? "length" : "stop";
 }
+std::string lower_trim(std::string value) {
+    std::size_t begin = 0;
+    while (begin < value.size() &&
+           std::isspace(static_cast<unsigned char>(value[begin]))) {
+        ++begin;
+    }
+    std::size_t end = value.size();
+    while (end > begin &&
+           std::isspace(static_cast<unsigned char>(value[end - 1]))) {
+        --end;
+    }
+    value = value.substr(begin, end - begin);
+    std::transform(value.begin(), value.end(), value.begin(),
+                   [](unsigned char c) {
+                       return static_cast<char>(std::tolower(c));
+                   });
+    return value;
+}
+
+// Mirrors cmd/cppworker's thinkEnabledFromRaw: null/absent/invalid means
+// "client did not specify"; string modes low/medium/high enable reasoning.
+bool think_enabled_from_value(const json& value, bool& enabled) {
+    if (value.is_null()) return false;
+    if (value.is_boolean()) {
+        enabled = value.get<bool>();
+        return true;
+    }
+    if (value.is_string()) {
+        const std::string mode = lower_trim(value.get<std::string>());
+        if (mode.empty() || mode == "false" || mode == "none" ||
+            mode == "off") {
+            enabled = false;
+        } else {
+            enabled = true;
+        }
+        return true;
+    }
+    return false;
+}
+
+bool bool_from_json_value(const json& value, bool& enabled) {
+    if (value.is_boolean()) {
+        enabled = value.get<bool>();
+        return true;
+    }
+    if (value.is_string()) {
+        const std::string mode = lower_trim(value.get<std::string>());
+        if (mode == "true" || mode == "1" || mode == "on" || mode == "yes") {
+            enabled = true;
+            return true;
+        }
+        if (mode == "false" || mode == "0" || mode == "off" ||
+            mode == "no" || mode == "none") {
+            enabled = false;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool openai_include_reasoning(const json& body, bool& include,
+                              std::string& error) {
+    include = true;
+    bool enabled = true;
+    if (body.contains("think")) {
+        if (!think_enabled_from_value(body.at("think"), enabled)) {
+            // Invalid values are treated as absent by Go.
+        } else {
+            include = enabled;
+            return true;
+        }
+    }
+    if (body.contains("chat_template_kwargs") &&
+        body.at("chat_template_kwargs").is_object()) {
+        const auto& kwargs = body.at("chat_template_kwargs");
+        if (kwargs.contains("enable_thinking") &&
+            bool_from_json_value(kwargs.at("enable_thinking"), enabled)) {
+            include = enabled;
+            return true;
+        }
+    }
+    if (body.contains("reasoning_effort")) {
+        const auto& effort = body.at("reasoning_effort");
+        if (effort.is_string()) {
+            const std::string mode = lower_trim(effort.get<std::string>());
+            if (mode == "none" || mode == "minimal") {
+                include = false;
+                return true;
+            }
+            if (mode == "low" || mode == "medium" || mode == "high") {
+                include = true;
+                return true;
+            }
+        }
+    }
+    (void)error;
+    return true;
+}
 
 std::string hex_bytes(const unsigned char* data, std::size_t size) {
     static constexpr char kHex[] = "0123456789abcdef";
@@ -929,7 +1027,7 @@ void stream_chat_response(EngineService& engine_service,
     };
     const auto emit = [&](const std::string& thinking,
                           const std::string& content) {
-        if (!thinking.empty()) {
+        if (request.include_reasoning && !thinking.empty()) {
             write_frame(json{
                 {"model", model},
                 {"created_at", created_at},
@@ -1034,7 +1132,7 @@ void stream_openai_chat_response(EngineService& engine_service,
         };
         const auto emit = [&](const std::string& reasoning,
                               const std::string& content) {
-            if (!reasoning.empty()) {
+            if (request.include_reasoning && !reasoning.empty()) {
                 write_frame(json{
                     {"id", id},
                     {"object", "chat.completion.chunk"},
@@ -2417,9 +2515,9 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         return true;
     };
     if (unsupported("tools") || unsupported("tool_choice") ||
-        unsupported("think") || unsupported("format") ||
-        unsupported("grammar") || unsupported("template") ||
-        unsupported("raw") || unsupported("logit_bias")) {
+        unsupported("format") || unsupported("grammar") ||
+        unsupported("template") || unsupported("raw") ||
+        unsupported("logit_bias")) {
         return error_response(
             http::status::not_implemented,
             "tools/reasoning/structured output/template overrides are not "
@@ -2464,6 +2562,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     if (!read_generate_max_tokens(body, max_tokens, error)) {
         return error_response(http::status::bad_request, error);
     }
+    bool include_reasoning = true;
+    if (body.contains("think")) {
+        think_enabled_from_value(body.at("think"), include_reasoning);
+    }
 
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
@@ -2471,6 +2573,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.model = model;
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
+    engine_request.include_reasoning = include_reasoning;
     engine_request.response_kind = EngineResponseKind::chat;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -2545,9 +2648,8 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         return true;
     };
     if (unsupported("tools") || unsupported("tool_choice") ||
-        unsupported("response_format") || unsupported("reasoning_effort") ||
-        unsupported("functions") || unsupported("function_call") ||
-        unsupported("logit_bias")) {
+        unsupported("response_format") || unsupported("functions") ||
+        unsupported("function_call") || unsupported("logit_bias")) {
         return openai_error_response(
             http::status::not_implemented,
             "tools/reasoning/structured output are not implemented by the "
@@ -2592,6 +2694,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     if (!read_openai_max_tokens(body, max_tokens, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    bool include_reasoning = true;
+    if (!openai_include_reasoning(body, include_reasoning, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
 
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
@@ -2599,6 +2705,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.model = model;
     engine_request.chat_messages = std::move(messages);
     engine_request.max_tokens = max_tokens;
+    engine_request.include_reasoning = include_reasoning;
     engine_request.response_kind = EngineResponseKind::openai_chat;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -2852,7 +2959,7 @@ Response CppWorkerAdapter::make_openai_chat_response(
             ? split_reasoning_content_implied(result.text)
             : split_reasoning_content(result.text);
     json message = {{"role", "assistant"}, {"content", parsed.content}};
-    if (!parsed.reasoning.empty()) {
+    if (request.include_reasoning && !parsed.reasoning.empty()) {
         message["reasoning_content"] = parsed.reasoning;
     }
     return ok_json(json{
@@ -2889,7 +2996,7 @@ Response CppWorkerAdapter::make_chat_response(
             ? split_reasoning_content_implied(result.text)
             : split_reasoning_content(result.text);
     json message = {{"role", "assistant"}, {"content", parsed.content}};
-    if (!parsed.reasoning.empty()) {
+    if (request.include_reasoning && !parsed.reasoning.empty()) {
         message["reasoning"] = parsed.reasoning;
         message["thinking"] = parsed.reasoning;
     }

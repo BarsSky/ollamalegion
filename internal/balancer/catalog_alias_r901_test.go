@@ -8,6 +8,37 @@ import (
 // R901: clients and profiles often name a model without its quantization suffix.
 // Catalog lookups must resolve that unique alias, otherwise reclaim/R900 skip the
 // model as "size unknown" and fail to account for freeable VRAM.
+func TestR1210_CatalogGeometrySkipsDisabledBackend(t *testing.T) {
+	mc := newModelCatalog()
+	mc.storeEntries("b-live", []catalogModelMeta{{
+		Name:         "r1210-model.Q4_K_M.gguf",
+		SizeBytes:    100,
+		NLayers:      10,
+		KVPlanSource: "worker",
+		KVLayers:     10,
+		KVSlots:      10,
+	}}, "", time.Now())
+	mc.storeEntries("b-disabled", []catalogModelMeta{{
+		Name:         "r1210-model.Q4_K_M.gguf",
+		SizeBytes:    999,
+		NLayers:      99,
+		KVPlanSource: "worker",
+		KVLayers:     99,
+		KVSlots:      99,
+	}}, "", time.Now())
+	excluded := map[string]bool{"b-disabled": true}
+	if size, ok := mc.sizeForModelEligible("r1210-model", excluded); !ok || size != 100 {
+		t.Fatalf("eligible size = %d, %v; disabled geometry leaked", size, ok)
+	}
+	if layers, ok := mc.layersForModelEligible("r1210-model", excluded); !ok || layers != 10 {
+		t.Fatalf("eligible layers = %d, %v; disabled geometry leaked", layers, ok)
+	}
+	kp, ok := mc.kvPlanForModelR900Eligible("r1210-model", excluded)
+	if !ok || kp.Slots != 10 {
+		t.Fatalf("eligible KV plan = %+v, %v; disabled geometry leaked", kp, ok)
+	}
+}
+
 func TestR901_CatalogAliasResolvesSizeAndLayers(t *testing.T) {
 	mc := newModelCatalog()
 	mc.storeEntries("b1", []catalogModelMeta{{

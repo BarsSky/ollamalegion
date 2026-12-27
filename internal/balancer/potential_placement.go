@@ -115,7 +115,7 @@ func (p *Proxy) modelBurdenR908(model string) backendplacement.ModelBurden {
 	}
 	b.Context = ctx
 	if p.modelCatalog != nil {
-		if kp, ok := p.modelCatalog.kvPlanForModelR900(model); ok {
+		if kp, ok := p.modelCatalog.kvPlanForModelR900Eligible(model, p.disabledBackendIDsForGlobal()); ok {
 			b.KVMB = kvMBForPlanR900(kp, b.KVType, ctx, parallel)
 			b.KVKnown = true
 		}

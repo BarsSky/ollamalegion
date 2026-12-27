@@ -99,7 +99,7 @@ func (p *Proxy) SlotPlanKVPreviewR1111(modelName string, plan *types.SlotPlan) (
 	if p.modelCatalog == nil {
 		return out, false
 	}
-	kp, ok := p.modelCatalog.kvPlanForModelR900(modelName)
+	kp, ok := p.modelCatalog.kvPlanForModelR900Eligible(modelName, p.disabledBackendIDsForGlobal())
 	if !ok || kp.KVLayers() <= 0 {
 		return out, false
 	}

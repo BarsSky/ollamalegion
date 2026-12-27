@@ -128,6 +128,9 @@ func (p *Proxy) backendsWithModelLoadedFiltered(modelName string, healthyOnly bo
 		if state == nil || state.Backend == nil {
 			continue
 		}
+		if backendDisabledGloballyState(state) {
+			continue
+		}
 		if healthyOnly && state.Backend.Status != types.StatusHealthy {
 			continue
 		}

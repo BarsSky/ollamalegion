@@ -6,8 +6,9 @@ P2 (R1200, R1201, R1205 image/media VRAM pools); P3 начат (R1202);
 P4 (R1203 client inventory, R1204 background schedulers, R1206 model
 presence/catalog, R1209 split llama observation/client lists); P3 drain-путь
 подтверждён unit-тестом R1207; P5 rollback-флаг R1208
-(`LB_BACKEND_DISABLED_SCOPE=selection`, default global); необходим live-прогон
-на реальном доноре (отдельное решение) и capacity aggregates.
+(`LB_BACKEND_DISABLED_SCOPE=selection`, default global); R1210 geometry/KV
+eligibility (size/layers/KVPlan/coldLoad/window/presence); необходим live-
+прогон на реальном доноре (отдельное решение) и capacity aggregates.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

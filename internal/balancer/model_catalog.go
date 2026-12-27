@@ -358,6 +358,11 @@ func (mc *modelCatalog) resolveModelKeyLocked(model string) (string, bool) {
 // бэкендов. Для split-модели /api/models/files уже отдаёт сумму shards
 // (R860), поэтому здесь нельзя брать размер первого файла.
 func (mc *modelCatalog) sizeForModel(model string) (int64, bool) {
+	return mc.sizeForModelEligible(model, nil)
+}
+
+// sizeForModelEligible — R1210: геометрия не должна браться с disabled-узла.
+func (mc *modelCatalog) sizeForModelEligible(model string, excluded map[string]bool) (int64, bool) {
 	if mc == nil {
 		return 0, false
 	}
@@ -369,7 +374,10 @@ func (mc *modelCatalog) sizeForModel(model string) (int64, bool) {
 	}
 	var best int64
 	known := false
-	for _, entry := range mc.byID {
+	for id, entry := range mc.byID {
+		if excluded[id] {
+			continue
+		}
 		if entry == nil {
 			continue
 		}
@@ -398,6 +406,10 @@ func (mc *modelCatalog) sizeForModel(model string) (int64, bool) {
 // Нужна для точного KV до первой загрузки. ok=false, если воркер не отдал
 // kv_plan_source/kv_layers (старый образ/нет метаданных).
 func (mc *modelCatalog) kvPlanForModelR900(model string) (cppbackend.KVPlan, bool) {
+	return mc.kvPlanForModelR900Eligible(model, nil)
+}
+
+func (mc *modelCatalog) kvPlanForModelR900Eligible(model string, excluded map[string]bool) (cppbackend.KVPlan, bool) {
 	if mc == nil {
 		return cppbackend.KVPlan{}, false
 	}
@@ -407,7 +419,10 @@ func (mc *modelCatalog) kvPlanForModelR900(model string) (cppbackend.KVPlan, boo
 	if !ok {
 		return cppbackend.KVPlan{}, false
 	}
-	for _, entry := range mc.byID {
+	for id, entry := range mc.byID {
+		if excluded[id] {
+			continue
+		}
 		if entry == nil {
 			continue
 		}
@@ -435,6 +450,10 @@ func (mc *modelCatalog) kvPlanForModelR900(model string) (cppbackend.KVPlan, boo
 
 // layersForModel — число слоёв из каталога (нужно для явного partial-plan).
 func (mc *modelCatalog) layersForModel(model string) (int, bool) {
+	return mc.layersForModelEligible(model, nil)
+}
+
+func (mc *modelCatalog) layersForModelEligible(model string, excluded map[string]bool) (int, bool) {
 	if mc == nil {
 		return 0, false
 	}
@@ -444,7 +463,10 @@ func (mc *modelCatalog) layersForModel(model string) (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	for _, entry := range mc.byID {
+	for id, entry := range mc.byID {
+		if excluded[id] {
+			continue
+		}
 		if entry == nil {
 			continue
 		}

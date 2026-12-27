@@ -526,7 +526,7 @@ func (p *Proxy) getModelSizeBytes(modelName string) int64 {
 	// который знает размер ДО загрузки.
 	var catalogSize int64
 	if p.modelCatalog != nil {
-		if size, ok := p.modelCatalog.sizeForModel(modelName); ok {
+		if size, ok := p.modelCatalog.sizeForModelEligible(modelName, p.disabledBackendIDsForGlobal()); ok {
 			catalogSize = size
 		}
 	}

@@ -152,6 +152,23 @@ func BackendDisabledGlobally(b types.Backend) bool {
 	return backendDisabledGloballyBackend(b)
 }
 
+// disabledBackendIDsForGlobal — снимок ID, исключённых глобально; пуст в
+// selection-режиме отката.
+func (p *Proxy) disabledBackendIDsForGlobal() map[string]bool {
+	out := map[string]bool{}
+	if p == nil {
+		return out
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	for id, state := range p.backends {
+		if backendDisabledGloballyState(state) {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // backendDisabled — выключен ли бэкенд по ID (для путей, работающих вне
 // селектора: мастер раскладки, репликация).
 func (p *Proxy) backendDisabled(backendID string) bool {

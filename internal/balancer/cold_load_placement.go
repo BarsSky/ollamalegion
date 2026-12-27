@@ -214,13 +214,14 @@ func (p *Proxy) coldLoadGeometryR659(model string) (*ModelProfileInfo, string, b
 	if p == nil || p.metricsMgr == nil || model == "" {
 		return nil, "", false
 	}
+	disabled := p.disabledBackendIDsForGlobal()
 	p.metricsMgr.mu.RLock()
 	defer p.metricsMgr.mu.RUnlock()
 	var best *ModelProfileInfo
 	bestWindow := -1
 	kvType := ""
-	for _, lm := range p.metricsMgr.llamaMetrics {
-		if lm == nil {
+	for id, lm := range p.metricsMgr.llamaMetrics {
+		if disabled[id] || lm == nil {
 			continue
 		}
 		for _, m := range lm.LoadedModels {

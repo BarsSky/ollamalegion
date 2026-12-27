@@ -207,10 +207,11 @@ func (p *Proxy) modelWindowFactsR872(modelName string) (f modelWindowFacts) {
 	if p == nil || p.metricsMgr == nil || modelName == "" {
 		return f
 	}
+	disabled := p.disabledBackendIDsForGlobal()
 	p.metricsMgr.mu.RLock()
 	defer p.metricsMgr.mu.RUnlock()
-	for _, lm := range p.metricsMgr.llamaMetrics {
-		if lm == nil {
+	for id, lm := range p.metricsMgr.llamaMetrics {
+		if disabled[id] || lm == nil {
 			continue
 		}
 		for i := range lm.LoadedModels {

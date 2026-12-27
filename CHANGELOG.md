@@ -6,6 +6,15 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1210: backend exclusion P2 geometry/KV eligibility, 2026-12-27]
+
+- Geometry aggregates skip disabled backends: `sizeForModel`, `layersForModel`,
+  `kvPlanForModelR900` (eligible variants), `coldLoadGeometryR659`,
+  `modelWindowFactsR872`, `backendsWithModelLoadedFiltered`.
+- Catalog callers in size/KV/load-plan paths pass disabled IDs; selection
+  rollback still returns disabled geometry.
+- Unit test `TestR1210_CatalogGeometrySkipsDisabledBackend`.
+
 ## [Unreleased — R1209: backend exclusion P4 split llama observation/client lists, 2026-12-27]
 
 - Split `getLlamaCppBackends` into `getLlamaCppBackendsAll` (poller and runtime

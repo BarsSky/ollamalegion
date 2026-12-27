@@ -884,7 +884,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				cap := snap.workerCapacity
 				layers, layersOK := 0, false
 				if lr.proxy.modelCatalog != nil {
-					layers, layersOK = lr.proxy.modelCatalog.layersForModel(modelName)
+					layers, layersOK = lr.proxy.modelCatalog.layersForModelEligible(modelName, lr.proxy.disabledBackendIDsForGlobal())
 				}
 				if !layersOK {
 					ridLog(lr_recentCtx()).Infow("R900: load plan skipped",
@@ -923,7 +923,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 					parallel = planForLoad.SlotCount()
 				}
 				if lr.proxy.modelCatalog != nil {
-					if kp, ok := lr.proxy.modelCatalog.kvPlanForModelR900(modelName); ok {
+					if kp, ok := lr.proxy.modelCatalog.kvPlanForModelR900Eligible(modelName, lr.proxy.disabledBackendIDsForGlobal()); ok {
 						if ctxForPlan <= 0 {
 							ctxForPlan = 8192
 						}

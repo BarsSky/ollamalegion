@@ -5057,6 +5057,11 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     if (!read_string_field(body, "prompt", has_prompt, prompt, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::string grammar;
+    bool has_grammar = false;
+    if (!read_string_field(body, "grammar", has_grammar, grammar, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     if (!has_prompt || prompt.empty()) {
         return error_response(http::status::bad_request,
                               "'prompt' is required and must not be empty");
@@ -5094,6 +5099,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.request_id = request_header_value(request, "X-Request-Id");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
+    engine_request.grammar = grammar;
     engine_request.max_tokens = max_tokens;
     engine_request.stop_strings = std::move(stop_strings);
     engine_request.temperature = temperature;
@@ -5172,12 +5178,11 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("format") || unsupported("grammar") ||
-        unsupported("template") || unsupported("raw") ||
-        unsupported("logit_bias")) {
+    if (unsupported("format") || unsupported("template") ||
+        unsupported("raw") || unsupported("logit_bias")) {
         return error_response(
             http::status::not_implemented,
-            "structured output/template overrides are not implemented by the "
+            "format/template overrides are not implemented by the "
             "native /api/chat surface yet");
     }
 
@@ -5242,6 +5247,11 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
                          parallel_tool_calls, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::string grammar;
+    bool has_grammar = false;
+    if (!read_string_field(body, "grammar", has_grammar, grammar, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     {
         int load_status = 0;
         std::string load_error;
@@ -5258,6 +5268,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.request_id = request_header_value(request, "X-Request-Id");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
+    engine_request.grammar = grammar;
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
     engine_request.stop_strings = std::move(stop_strings);

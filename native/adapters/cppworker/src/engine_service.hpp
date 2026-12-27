@@ -212,6 +212,8 @@ struct EngineGenerateRequest {
     std::vector<std::string> stop_strings;
     // JSON schema for OpenAI response_format; empty means no grammar.
     std::string response_schema;
+    // Explicit GBNF grammar (Ollama surfaces); overrides template grammar.
+    std::string grammar;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

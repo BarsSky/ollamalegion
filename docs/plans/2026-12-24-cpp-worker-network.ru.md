@@ -520,6 +520,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   native config subset + model names + uptime (no token); GET
   `/api/v1/cppworker/config/runtime` returns loaded-model options/geometry;
   route test covers both. `config/update` and `config/reload` remain absent.
+- [x] Explicit Ollama `grammar`: `/api/generate` and `/api/chat` accept a GBNF
+  string and attach it to the sampler (explicit grammar overrides template
+  grammar); route tests constrain tiny generation to `true`. `format`/template
+  overrides and logit_bias remain unsupported.
 - [x] OpenAI `response_format`: `/v1/chat/completions` accepts `text`,
   `json_object`, `json_schema`; schema → GBNF (common chat template or direct
   fallback) attached to sampler; `response_format` with tools → 501;

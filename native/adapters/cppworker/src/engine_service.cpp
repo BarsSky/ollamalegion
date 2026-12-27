@@ -997,7 +997,9 @@ EngineGenerateResult EngineService::generate(
         }
         prompt = std::move(formatted.prompt);
         stop_strings = std::move(formatted.stop_strings);
-        response_grammar = std::move(formatted.grammar);
+        response_grammar = request.grammar.empty()
+                               ? std::move(formatted.grammar)
+                               : request.grammar;
         // Protocol turn-end markers are stops even when the model's EOS list
         // does not include the template's chatml marker (seen with Qwen3).
         for (const char* marker :
@@ -1010,20 +1012,24 @@ EngineGenerateResult EngineService::generate(
         }
     }
 
-    if (request.chat_messages.empty() && !request.response_schema.empty()) {
+    if (request.chat_messages.empty()) {
+        if (!request.grammar.empty()) {
+            response_grammar = request.grammar;
+        } else if (!request.response_schema.empty()) {
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
-        if (!llama_json_schema_grammar(request.response_schema,
-                                       response_grammar)) {
-            result.status = EngineServiceStatus::invalid_argument;
-            result.error = "failed to build response_format grammar";
-            return result;
-        }
+            if (!llama_json_schema_grammar(request.response_schema,
+                                           response_grammar)) {
+                result.status = EngineServiceStatus::invalid_argument;
+                result.error = "failed to build response_format grammar";
+                return result;
+            }
 #else
-        result.status = EngineServiceStatus::unavailable;
-        result.error =
-            "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
-        return result;
+            result.status = EngineServiceStatus::unavailable;
+            result.error =
+                "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
+            return result;
 #endif
+        }
     }
 
     for (const auto& stop : request.stop_strings) {

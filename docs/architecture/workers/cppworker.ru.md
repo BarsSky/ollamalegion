@@ -129,7 +129,7 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 полный разбор — [R1118 §0.1](../../plans/2026-12-24-cpp-worker-network.ru.md).
 
 - **OperatorLoad/capability:** operator-only `moeCacheMib`, `moeCacheCpuShare`,
-  `nCpuMoe`, `mtp`; native: nCpuMoe/moeCache применены, split-shard path
+  explicit `grammar` для Ollama; native: nCpuMoe/moeCache применены, split-shard path
   нормализуется в первый shard, inventory группирует части и суммирует размеры,
   MTP и advisor
   memory-fit ещё нет; `/api/models` — `operator_load`, `planned`, `applied`,

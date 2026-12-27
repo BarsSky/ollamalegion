@@ -476,6 +476,17 @@ void test_available_engine(const std::string& model_path,
                          json{{"model", "tiny"},
                               {"prompt", "a"},
                               {"stream", false},
+                              {"max_tokens", 6},
+                              {"grammar", "root ::= \"true\""}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate grammar");
+    check(parse_json(response, "POST /api/generate grammar")
+                  .at("response") == "true",
+          "generate grammar must constrain output");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
                               {"max_tokens", 6}});
     expect_status(response, http::status::ok, "POST /api/generate");
     json generated = parse_json(response, "POST /api/generate");
@@ -544,6 +555,19 @@ void test_available_engine(const std::string& model_path,
     check(parse_json(response, "POST /api/chat sampling options")
                   .at("message").at("content") == "aaa",
           "chat top_k=1 sampling must remain deterministic");
+    response = post_json(router, "/api/chat",
+                         json{{"model", "tiny"},
+                              {"messages", json::array({json{{"role", "user"},
+                                                             {"content", "a"}}})},
+                              {"stream", false},
+                              {"max_tokens", 6},
+                              {"grammar", "root ::= \"true\""}});
+    expect_status(response, http::status::ok,
+                  "POST /api/chat grammar");
+    check(parse_json(response, "POST /api/chat grammar")
+                  .at("message").at("content") == "true",
+          "chat grammar must constrain output");
+
     response = post_json(router, "/v1/chat/completions",
                          json{{"model", "tiny"},
                               {"messages",

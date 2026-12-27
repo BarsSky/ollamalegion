@@ -15,6 +15,8 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native Ollama `/api/generate` and `/api/chat` explicit `grammar` GBNF field
+  wired to the sampler; route tests constrain tiny output to `true`.
 - Native read-only `GET /api/v1/cppworker/config` and
   `/api/v1/cppworker/config/runtime`; loaded-model options/geometry and config
   subset are exposed without the API token.

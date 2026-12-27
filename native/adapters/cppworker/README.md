@@ -1108,9 +1108,10 @@ Model routes (in addition to the table above):
 
   `done_reason` is `"stop"` for EOG and `"length"` for the token/context bound.
   `/api/generate` (non-stream and the final NDJSON frame) also reports
-  `context: []`, `tokens`, `durationMs` and `tokensPerSec`; OpenAI SSE final
-  chunks include `usage` by default and honor
-  `stream_options.include_usage=false`. Generation is deterministic greedy only;
+  `context: []`, `tokens`, `durationMs` and `tokensPerSec`; OpenAI SSE sends a
+  finish chunk followed by a separate usage chunk with empty `choices` when
+  `stream_options.include_usage` is true (default), and honors
+  `include_usage=false`. Generation is deterministic greedy only;
   temperature/top-k/top-p, context input/output continuation, chat tool calls/reasoning-request
   policy, grammar
   and keepalive are not implemented; `/api/chat` itself supports text-only
@@ -1372,7 +1373,9 @@ only one active generation at a time.
   and `done_reason`. `/api/chat` NDJSON streams start with an empty assistant
   frame and carry `message.content`/`message.thinking` deltas; the final done
   frame carries the complete visible `message.content` (Go plain-mode
-  contract). Generation errors and stop-time stream failures write an
+  contract). OpenAI SSE finish chunks carry `delta.content=null` and
+  `delta.role=assistant`; the usage object is a separate final chunk with
+  `choices: []`, matching the Go r1193 sequence. Generation errors and stop-time stream failures write an
   explicit `{"error":"..."}` NDJSON frame and finish the stream. The shared
   `StreamSink` makes transport `finish()` a finish-once operation, and the
   worker has one owner for job completion.

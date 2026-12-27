@@ -41,6 +41,9 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- OpenAI SSE shape parity: final finish chunk uses `delta.content=null` /
+  `delta.role=assistant`, and usage is emitted as a separate trailing chunk
+  with `choices: []` when `include_usage` is enabled.
 - Plain `/api/chat` streaming parity: initial empty assistant frame and a
   final done frame carrying the complete visible content (Go plain-mode);
   parity smoke now also checks streaming chat against Go.

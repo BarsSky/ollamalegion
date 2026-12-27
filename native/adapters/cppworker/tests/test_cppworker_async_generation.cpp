@@ -983,7 +983,7 @@ void test_openai_stream_usage(const std::string& model_path,
     std::string content;
     for (const auto& frame : frames_without) {
         const auto& delta = frame.at("choices").at(0).at("delta");
-        if (delta.contains("content")) {
+        if (delta.contains("content") && delta.at("content").is_string()) {
             content += delta.at("content").get<std::string>();
         }
     }
@@ -996,8 +996,14 @@ void test_openai_stream_usage(const std::string& model_path,
     const std::vector<json> frames_with =
         expect_sse_frames(with, "OpenAI stream with usage");
     check(frames_with.back().contains("usage") &&
+              frames_with.back().at("choices").is_array() &&
+              frames_with.back().at("choices").empty() &&
               frames_with.back().at("usage").at("completion_tokens") == 2,
-          "include_usage=true must include the final usage object");
+          "include_usage=true must include a separate final usage chunk");
+    check(frames_with.size() >= 2 &&
+              frames_with.at(frames_with.size() - 2).at("choices").at(0)
+                      .at("finish_reason") == "length",
+          "the finish chunk must precede the separate usage chunk");
 }
 
 void test_cancel_by_request_id_and_user(const std::string& model_path,

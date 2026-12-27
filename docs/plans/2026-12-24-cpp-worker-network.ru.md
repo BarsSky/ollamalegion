@@ -428,6 +428,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   изменений: target `ol_cppworker`; Qwen3.8 CUDA think=false/true сохраняет
   prompt-side thinking; Qwen3-4B Vulkan отдаёт чистый `Hi!` при max_tokens=4
   (частичный `<|im` не утекает). Полные GPU test-suites не выполнялись.
+- [x] OpenAI SSE shape parity: finish-чанк с `delta:{content:null,role:assistant}`
+  и отдельный финальный usage-чанк с `choices:[]` (Go r1193); тест проверяет
+  порядок finish→usage и отсутствие usage при include_usage=false. CTest 4/4 и
+  MSVC route/async прошли.
 - [x] Plain `/api/chat` streaming parity: начальный пустой assistant-кадр и
   финальный done-кадр с полным видимым content (Go plain-mode), как и у Go;
   async test проверяет кадры/конкатенацию; parity_smoke расширен streaming

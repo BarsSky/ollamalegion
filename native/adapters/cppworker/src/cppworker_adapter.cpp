@@ -1318,26 +1318,33 @@ void stream_openai_chat_response(EngineService& engine_service,
             std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - started)
                 .count();
-        json final_frame = {
+        write_frame(json{
             {"id", id},
             {"object", "chat.completion.chunk"},
             {"created", created},
             {"model", result.model.empty() ? model : result.model},
-            {"choices", json::array({json{{"index", 0},
-                                           {"delta", json::object()},
-                                           {"finish_reason",
-                                            openai_finish_reason(
-                                                result.done_reason)}}})},
+            {"choices", json::array({json{
+                {"index", 0},
+                {"delta", json{{"content", nullptr},
+                               {"role", "assistant"}}},
+                {"finish_reason",
+                 openai_finish_reason(result.done_reason)}}})},
             {"duration_ms", duration},
-        };
+        });
         if (request.include_usage) {
-            final_frame["usage"] = json{
-                {"prompt_tokens", result.prompt_token_count},
-                {"completion_tokens", result.generated_token_count},
-                {"total_tokens", result.prompt_token_count +
-                                     result.generated_token_count}};
+            write_frame(json{
+                {"id", id},
+                {"object", "chat.completion.chunk"},
+                {"created", created},
+                {"model", result.model.empty() ? model : result.model},
+                {"choices", json::array()},
+                {"usage",
+                 json{{"prompt_tokens", result.prompt_token_count},
+                      {"completion_tokens", result.generated_token_count},
+                      {"total_tokens", result.prompt_token_count +
+                                           result.generated_token_count}}},
+            });
         }
-        write_frame(final_frame);
         write_done();
     } catch (const std::exception& error) {
         try {
@@ -1425,7 +1432,7 @@ void stream_openai_completions_response(EngineService& engine_service,
             std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - started)
                 .count();
-        json final_frame = {
+        write_frame(json{
             {"id", id},
             {"object", "text_completion"},
             {"created", created},
@@ -1433,17 +1440,24 @@ void stream_openai_completions_response(EngineService& engine_service,
             {"choices", json::array({json{
                 {"text", ""},
                 {"index", 0},
-                {"finish_reason", openai_finish_reason(result.done_reason)}}})},
+                {"finish_reason",
+                 openai_finish_reason(result.done_reason)}}})},
             {"duration_ms", duration},
-        };
+        });
         if (request.include_usage) {
-            final_frame["usage"] = json{
-                {"prompt_tokens", result.prompt_token_count},
-                {"completion_tokens", result.generated_token_count},
-                {"total_tokens", result.prompt_token_count +
-                                     result.generated_token_count}};
+            write_frame(json{
+                {"id", id},
+                {"object", "text_completion"},
+                {"created", created},
+                {"model", result.model.empty() ? model : result.model},
+                {"choices", json::array()},
+                {"usage",
+                 json{{"prompt_tokens", result.prompt_token_count},
+                      {"completion_tokens", result.generated_token_count},
+                      {"total_tokens", result.prompt_token_count +
+                                           result.generated_token_count}}},
+            });
         }
-        write_frame(final_frame);
         write_done();
     } catch (const std::exception& error) {
         try {

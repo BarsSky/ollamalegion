@@ -1147,6 +1147,7 @@ void stream_chat_response(EngineService& engine_service,
         sink.write(std::move(line));
     };
     ReasoningStreamState parser;
+    std::string full_content;
     const auto implied = [&]() {
         return request.prompt_opens_reasoning &&
                request.prompt_opens_reasoning->load(std::memory_order_relaxed);
@@ -1163,6 +1164,7 @@ void stream_chat_response(EngineService& engine_service,
             });
         }
         if (!content.empty()) {
+            full_content += content;
             write_frame(json{
                 {"model", model},
                 {"created_at", created_at},
@@ -1172,6 +1174,12 @@ void stream_chat_response(EngineService& engine_service,
             });
         }
     };
+    write_frame(json{
+        {"model", model},
+        {"created_at", created_at},
+        {"message", json{{"role", "assistant"}, {"content", ""}}},
+        {"done", false},
+    });
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
@@ -1199,7 +1207,8 @@ void stream_chat_response(EngineService& engine_service,
         write_frame(json{
             {"model", result.model.empty() ? model : result.model},
             {"created_at", created_at},
-            {"message", json{{"role", "assistant"}, {"content", ""}}},
+            {"message", json{{"role", "assistant"},
+                             {"content", full_content}}},
             {"done", true},
             {"done_reason",
              result.done_reason.empty() ? std::string("stop")

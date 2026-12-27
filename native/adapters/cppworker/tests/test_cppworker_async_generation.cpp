@@ -623,6 +623,46 @@ void test_streaming_generation(const std::string& model_path,
                         "streaming default model/options");
 }
 
+void test_chat_streaming_response(const std::string& model_path,
+                                  const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    const HttpResponse response = post_json(
+        port, "/api/chat",
+        json{{"model", "tiny"},
+             {"messages",
+              json::array({json{{"role", "user"}, {"content", "a"}}})},
+             {"stream", true},
+             {"max_tokens", 2}},
+        {}, 5000);
+    const std::vector<json> frames =
+        expect_stream_frames(response, "streaming POST /api/chat");
+    check(frames.size() >= 2, "chat stream must carry initial and final frames");
+    check(frames.front().at("done") == false &&
+              frames.front().at("message").at("role") == "assistant" &&
+              frames.front().at("message").at("content") == "",
+          "chat stream must start with an empty assistant frame");
+    const json& final = frames.back();
+    check(final.at("done") == true &&
+              final.at("done_reason") == "length" &&
+              final.at("message").at("role") == "assistant" &&
+              final.at("message").at("content") == "aa",
+          "plain chat stream must carry the full content in the done frame");
+    check(final.at("eval_count") == 2,
+          "plain chat stream done frame must carry eval_count");
+    std::string deltas;
+    for (std::size_t i = 1; i + 1 < frames.size(); ++i) {
+        const auto& message = frames[i].at("message");
+        if (message.contains("content")) {
+            deltas += message.at("content").get<std::string>();
+        }
+    }
+    check(deltas == "aa",
+          "chat stream content deltas must concatenate to the final content");
+}
+
 void test_streaming_queue_and_busy_admin(const std::string& model_path,
                                          const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 1));
@@ -1041,6 +1081,7 @@ int main(int argc, char** argv) {
     const std::string eos_path = argv[2];
     test_async_generation_response(model_path, eos_path);
     test_streaming_generation(model_path, eos_path);
+    test_chat_streaming_response(model_path, eos_path);
     test_bounded_queue_and_busy_admin(model_path, eos_path);
     test_streaming_queue_and_busy_admin(model_path, eos_path);
     test_clean_stop_with_queued_and_running(model_path, eos_path);

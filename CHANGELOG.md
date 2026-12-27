@@ -41,6 +41,9 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Plain `/api/chat` streaming parity: initial empty assistant frame and a
+  final done frame carrying the complete visible content (Go plain-mode);
+  parity smoke now also checks streaming chat against Go.
 - Native-vs-Docker/Go contract parity smoke (`tests/parity_smoke.py`) passed
   against a temporary `ollama-legion/cppworker:gpu-r1193` container and native
   CPU Qwen3-4B for health/tags/ps/show/generate/chat/OpenAI chat/completions/

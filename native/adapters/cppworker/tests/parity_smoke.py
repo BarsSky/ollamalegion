@@ -48,6 +48,30 @@ def request(base: str, method: str, path: str, token: str, body=None,
         return error.code, parsed
 
 
+def stream_ndjson(base: str, path: str, token: str, body):
+    req = urllib.request.Request(
+        base.rstrip("/") + path,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"X-API-Token": token, "Content-Type": "application/json"},
+        method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=180.0) as response:
+            raw = response.read().decode("utf-8", "replace")
+            status = response.status
+    except urllib.error.HTTPError as error:
+        raw = error.read().decode("utf-8", "replace")
+        status = error.code
+    frames = []
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        try:
+            frames.append(json.loads(line))
+        except ValueError:
+            pass
+    return status, frames
+
+
 def require_ok(base: str, label: str, method: str, path: str, token: str,
                body=None, expected: int = 200, timeout: float = 120.0):
     status, payload = request(base, method, path, token, body, timeout)
@@ -163,6 +187,29 @@ def main() -> int:
                   f"{side} /v1/completions: finish_reason")
         check(isinstance(comp.get("usage", {}).get("total_tokens"), int),
               f"{side} /v1/completions: usage total_tokens")
+
+        status, chat_frames = stream_ndjson(
+            base, "/api/chat", args.api_token,
+            {"model": model,
+             "messages": [{"role": "user", "content": prompt}],
+             "stream": True, "max_tokens": args.max_tokens})
+        check(status == 200 and len(chat_frames) >= 2,
+              f"{side} streaming /api/chat: HTTP and frames")
+        if chat_frames:
+            first = chat_frames[0]
+            last = chat_frames[-1]
+            deltas = "".join(
+                frame.get("message", {}).get("content", "")
+                for frame in chat_frames[1:-1]
+                if isinstance(frame.get("message", {}).get("content"), str))
+            check(first.get("done") is False and
+                  first.get("message", {}).get("content") == "",
+                  f"{side} streaming /api/chat: initial empty frame")
+            check(last.get("done") is True and
+                  isinstance(last.get("done_reason"), str),
+                  f"{side} streaming /api/chat: final done frame")
+            check(last.get("message", {}).get("content") == deltas,
+                  f"{side} streaming /api/chat: final content equals deltas")
 
         tokenized = require_ok(base, f"{side} /api/tokenize", "POST",
                                "/api/tokenize", args.api_token,

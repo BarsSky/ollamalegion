@@ -112,8 +112,8 @@ Explicitly out of scope in this increment:
   structured output, OpenAI `echo`/logprobs,
   grammars, embeddings routes and
   `POST /api/ollama/generate`;
-- per-request client-disconnect cancellation, request timeouts, streaming chat
-  surfaces, context continuation and sampling controls
+- per-request client-disconnect cancellation, request timeouts, context
+  continuation and sampling controls
   (generation is deterministic greedy only);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations;
@@ -1369,7 +1369,10 @@ only one active generation at a time.
 
   The concatenation of `response` fields equals the non-stream `response`;
   `created_at` is a UTC RFC3339-style value, and the final frame carries counts
-  and `done_reason`. Generation errors and stop-time stream failures write an
+  and `done_reason`. `/api/chat` NDJSON streams start with an empty assistant
+  frame and carry `message.content`/`message.thinking` deltas; the final done
+  frame carries the complete visible `message.content` (Go plain-mode
+  contract). Generation errors and stop-time stream failures write an
   explicit `{"error":"..."}` NDJSON frame and finish the stream. The shared
   `StreamSink` makes transport `finish()` a finish-once operation, and the
   worker has one owner for job completion.
@@ -1529,9 +1532,9 @@ help, registration).
 
 `tests/parity_smoke.py` compares the native worker with a running Docker/Go
 worker on portable response structure (not model text): `/health`, `/api/tags`,
-`/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat`,
-`/v1/chat/completions`, `/v1/completions` and `/api/tokenize`. Both workers must
-already have their selected models loaded.
+`/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat` (including NDJSON streaming), `/v1/chat/completions`,
+`/v1/completions` and `/api/tokenize`. Both workers must already have their
+selected models loaded.
 
 ```powershell
 python native/adapters/cppworker/tests/parity_smoke.py `
@@ -1546,8 +1549,10 @@ The probe was run against a temporary `ollama-legion/cppworker:gpu-r1193`
 container and the native CPU engine with the same Qwen3-4B GGUF; all checks
 passed. The r1193 Go image answers `POST /api/show` (not GET) and omits
 `done_reason`/`eval_count` on `/api/generate`, so the script uses POST show and
-treats those two generate fields as optional. This is a contract smoke, not a
-claim of full Go parity and not part of CTest.
+treats those two generate fields as optional. The streaming `/api/chat` checks
+confirmed the initial empty frame and final content equals the concatenation of
+deltas on both sides. This is a contract smoke, not a claim of full Go parity
+and not part of CTest.
 
 ## Limitations and next increments
 

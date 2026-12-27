@@ -874,6 +874,42 @@ void test_tokenize_during_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_force_reload_cancels_generation(const std::string& model_path,
+                                           const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+    GenerationGate gate;
+    install_generation_gate(gate);
+    PendingHttpRequest generation(port, "/api/generate",
+                                  generate_json("tiny", 2));
+    wait_for_gate(gate, 1, 1, "force reload generation start");
+    std::thread release([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        release_generation_gate(gate);
+    });
+    const HttpResponse reloaded = post_json(
+        port, "/api/models/reload?force=true", json{{"name", "tiny"}},
+        bearer_headers(), 8000);
+    release.join();
+    const json reloaded_body = expect_json(reloaded, 200, "force reload");
+    check(reloaded_body.at("status") == "loaded" &&
+              reloaded_body.at("cancelled").get<std::size_t>() >= 1,
+          "force reload must unload/load and report cancelled generations");
+    const json generation_body = expect_json(
+        generation.wait_for(std::chrono::seconds(10),
+                            "force reload generation completion"),
+        200, "force reload generation completion");
+    check(generation_body.at("done_reason") == "cancelled",
+          "force reload must cancel the active generation");
+    const HttpResponse shown =
+        get(port, "/api/show?name=tiny", {}, 2000);
+    const json shown_body = expect_json(shown, 200, "show after force reload");
+    check(shown_body.at("loaded") == true,
+          "force reload must leave the model loaded");
+    clear_generation_gate();
+}
+
 void test_force_unload_cancels_generation(const std::string& model_path,
                                            const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1292,6 +1328,7 @@ int main(int argc, char** argv) {
     test_streaming_unavailable_and_invalid(model_path, eos_path);
     test_tokenize_during_generation(model_path, eos_path);
     test_generation_queue_timeout(model_path, eos_path);
+    test_force_reload_cancels_generation(model_path, eos_path);
     test_force_unload_cancels_generation(model_path, eos_path);
     test_load_progress_stream(model_path, eos_path);
     test_nonstream_disconnect_cancels(model_path, eos_path);

@@ -104,7 +104,7 @@ Explicitly out of scope in this increment:
 
 - multi-slot scheduler/queue classes/priorities, parallel engine generation
   (the single worker serializes accepted requests), automatic model replacement,
-  load force/reload force (stream disconnect is
+  load force (stream disconnect is
   detected via `StreamWriter::closed()`, non-stream via the common runtime's
   `AsyncResponse` cancellation flag),
   model registry beyond the
@@ -173,7 +173,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape/capabilities as `/api/models/files` (no static catalog mutation) |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); with `cancel_load:true`, `model`, and no cancelled generation returns `by:"load"` plus `status:"cancel_requested|no_active_load"`; `404` unknown `request_id`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
-| `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`/`splitMode`/`tensorSplit`); `501` other fields; `400`/`404`/`409`/`503` errors |
+| `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`/`splitMode`/`tensorSplit`); `force=true` cancels the model's generations, waits up to 5s for the admin gate, then unloads/loads and returns `force`/`cancelled`; `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `force=true` (query/body) cancels the model's generations and any active load, waits up to 5s for the admin gate, then unloads; `409` busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string, `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/penalties, `template` (explicit chat template override), `format`/`grammar`, `logit_bias`, and `tools`/`tool_choice`/`parallel_tool_calls` (embedded or override template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages/sampling or tools without a model/override template; `501` `raw`; `409` model conflict; `503` engine unavailable |
 | `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, `temperature`/`top_p`/`seed` (native `top_k`), output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, `tools`/`tool_choice`/`parallel_tool_calls`, and `response_format` (`text`, `json_object`, `json_schema`); JSON-schema grammar constrains generation; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a template, invalid sampling or invalid response_format; `501` response_format with tools/functions/function_call; `400`/`409`/`503` errors |
@@ -1220,7 +1220,8 @@ Service semantics:
 - **Async load/unload.** Load/reload run on tracked background threads and
   expose `/api/models/load/progress`; `/api/cancel` supports cooperative
   `cancel_load`. A load failure returns an error and leaves the service
-  unloaded. Unload remains synchronous and has no progress/force endpoint.
+  unloaded. Unload remains synchronous; both unload and reload support
+  `force=true` with cancellation and a 5s admin-gate wait.
   Context/thread parameter validity is enforced by
   `LlamaEngine::load`; an invalid engine context/thread configuration therefore
   fails the load rather than being silently corrected. Stage 2a adds an admin
@@ -1242,6 +1243,9 @@ Model routes (in addition to the table above):
 - Model load/reload handlers run on a background thread and complete through
   `AsyncResponse`; `/api/cancel` with `cancel_load:true` flips the active
   llama.cpp load cancellation flag checked by its progress callback.
+- Force reload: `POST /api/models/reload?force=true` cancels matching
+  generations, waits for the admin gate, then unloads/loads with the merged
+  options; response includes `force` and cancelled count.
 - Force unload: `POST /api/models/unload?force=true` (or body `force`)
   cancels active generations for the model, requests load cancellation, waits
   up to 5 seconds for the admin gate, and then unloads; a gated async test

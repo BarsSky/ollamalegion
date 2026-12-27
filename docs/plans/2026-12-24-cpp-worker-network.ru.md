@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Ollama transport aliases: `GET /api/ollama/tags` and
+  `POST /api/ollama/generate` delegate to the native tags/generate handlers;
+  route test included.
 - [x] Load progress details: `loadingSizeBytes` (split-aware model size) and
   `elapsedMs`; SSE events include size. Route test checks loaded/100/size/elapsed.
 - [x] DRY sampling: `dry_multiplier`/`dry_base`/`dry_allowed_length`/

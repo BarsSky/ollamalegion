@@ -783,6 +783,15 @@ void test_available_engine(const std::string& model_path,
                        {"options", json{{"dry_multiplier", -1.0}}}}),
         http::status::bad_request,
         "POST /api/generate invalid dry_multiplier");
+    response = call(router, http::verb::get, "/api/ollama/tags");
+    expect_status(response, http::status::ok, "GET /api/ollama/tags");
+    response = post_json(router, "/api/ollama/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
+                              {"max_tokens", 1}});
+    expect_status(response, http::status::ok,
+                  "POST /api/ollama/generate");
 
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},

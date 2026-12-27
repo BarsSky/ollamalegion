@@ -118,7 +118,7 @@ Explicitly out of scope in this increment:
   prompt-template `enable_thinking` for templates without embedded Jinja
   support, OpenAI
   `echo`/logprobs,
-  grammars and `POST /api/ollama/generate`;
+  grammars;
 - context continuation and sampling controls beyond
   `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`/
   `mirostat`/`mirostat_tau`/`mirostat_eta`/`min_keep`/`top_n_sigma`/
@@ -152,6 +152,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets, no update/reload |
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
 | `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
+| `GET` | `/api/ollama/tags` | public | alias of `/api/tags` |
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; engine builds add `capabilities`/`loadCapabilities`, geometry, flat `kvPlan`, and loaded `operator_load`/`tensor_split`/`split_mode`; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry (n_heads/n_kv_heads/key/value/expert/nextn), flat `kvPlan`, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (GGUF geometry, flat `kvPlan`, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
@@ -195,8 +196,9 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/embeddings` | public | `200` legacy `{"embedding":[...]}` for `input`/`prompt` string; auto-loads a configured model |
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
+| `POST` | `/api/ollama/generate` | public | alias of `/api/generate` (same dispatch/streaming/options/errors) |
 
-These fifty-two method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These fifty-four method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -233,8 +235,7 @@ The common router is exact-path and method-aware:
   `Allow: POST`; for example `GET /api/models/load` and `GET /api/generate`
   advertise `POST`, while `POST /api/tags` and `POST /api/show` advertise
   `GET`;
-- unknown paths and out-of-scope Go routes (`/api/ollama/generate`,
-  the debug bundle, etc.) return `404`;
+- unknown paths and out-of-scope Go routes (the debug bundle, etc.) return `404`;
 - trailing-slash variants and `HEAD` are not registered.
 
 ## Auth decision
@@ -1883,9 +1884,9 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the fifty-two method/path routes above exist; the Go middleware stack
+- only the fifty-four method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
-  `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
+  `/load` and the other Go handlers
   are absent;
 - no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the
   load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views

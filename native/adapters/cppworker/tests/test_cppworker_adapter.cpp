@@ -678,8 +678,6 @@ void test_runtime_http() {
     // Remaining Go surfaces stay absent in this increment. All are exact-path
     // 404s (the engine routes above are the only added surfaces).
     const std::vector<std::string> absent_paths{
-        "/api/ollama/generate",
-        "/api/ollama/tags",
         "/api/v1/cppworker/debug/bundle",
         "/api/v1/cppworker/health/",
         "/api/version/",

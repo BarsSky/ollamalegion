@@ -3343,6 +3343,9 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/tags", [this](const Request& request) {
         return handle_tags(request);
     });
+    router.get("/api/ollama/tags", [this](const Request& request) {
+        return handle_tags(request);
+    });
     router.get("/api/show", [this](const Request& request) {
         return handle_show(request);
     });
@@ -3448,6 +3451,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                             return handle_embeddings_request(request, 2);
                         });
     router.add_dispatch(http::verb::post, "/api/generate",
+                        [this](const Request& request) {
+                            return handle_generate_dispatch(request);
+                        });
+    router.add_dispatch(http::verb::post, "/api/ollama/generate",
                         [this](const Request& request) {
                             return handle_generate_dispatch(request);
                         });

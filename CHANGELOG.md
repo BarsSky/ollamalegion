@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Profile edge tests: disabled 403 and ignoreDefaults no-default behavior are
+  now covered by the fake-balancer route test.
 - `/api/ps` now uses loaded GPU-layer options for size_vram and exposes
   `details.parent_model` for aliases; route test updated.
 - `/api/tags` and `/api/show` now expose `details.parent_model` for aliases;

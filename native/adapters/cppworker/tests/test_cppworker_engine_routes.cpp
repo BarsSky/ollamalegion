@@ -258,6 +258,47 @@ private:
     std::uint16_t port_ = 0;
 };
 
+void test_profile_disabled(const std::string& model_path,
+                           const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny_llama":{"disabled":true}},"total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_error(response, http::status::forbidden,
+                 "profile disabled load", "disabled by profile");
+    adapter.stop();
+}
+
+void test_profile_ignore_defaults(const std::string& model_path,
+                                  const std::string& eos_path) {
+    ProfileFakeServer balancer(
+        R"({"models":{"tiny_llama":{"contextLength":128,"batchSize":32,)"
+        R"("ignoreDefaults":true}},"total":1})");
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.registration.api_token = "profile-token";
+    config.registration.balancer_url =
+        "http://127.0.0.1:" + std::to_string(balancer.port());
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok,
+                  "profile ignoreDefaults load");
+    check(!parse_json(response, "profile ignoreDefaults load")
+                  .at("applied")
+                  .contains("contextSize"),
+          "ignoreDefaults profile must not inject load defaults");
+    adapter.stop();
+}
+
 void test_profile_lazy_load(const std::string& model_path,
                             const std::string& eos_path) {
     ProfileFakeServer balancer(
@@ -2116,6 +2157,8 @@ int main(int argc, char** argv) {
     test_capacity_plan_lease(model_path, eos_path);
     test_profile_sync(model_path, eos_path);
     test_profile_lazy_load(model_path, eos_path);
+    test_profile_disabled(model_path, eos_path);
+    test_profile_ignore_defaults(model_path, eos_path);
     test_async_load_accepted(model_path, eos_path);
     test_load_progress_failure(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";

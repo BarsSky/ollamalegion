@@ -1209,8 +1209,10 @@ Service semantics:
   SWA/indexer-aware KV plan.
 - **enableReasoning.** `enableReasoning` is accepted on load/reload/profile and
   stored/echoed in `applied`, the cached profile and runtime loaded-model view.
-  Native reasoning remains per-request (`think`); this flag does not yet change
-  reasoning defaults for generation.
+  For `/api/chat` and `/v1/chat/completions` it is the default reasoning mode
+  when the request does not explicitly set `think`, `chat_template_kwargs.enable_thinking`
+  or `reasoning_effort`; explicit request values win. Native generate surfaces
+  remain per-request/direct.
 - **NUMA.** `/api/models/load-with-params`, reload (and legacy load body) accept
   boolean `numa`; true calls `llama_numa_init(GGML_NUMA_STRATEGY_DISTRIBUTE)`,
   false calls `...DISABLED`, and the effective value is echoed in `applied`.

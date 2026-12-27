@@ -7535,6 +7535,12 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
                                   load_error);
         }
     }
+    if (!body.contains("think")) {
+        const EngineLoadOptions loaded = engine_service_->loaded_load_options();
+        if (loaded.enable_reasoning) {
+            include_reasoning = *loaded.enable_reasoning;
+        }
+    }
     EngineGenerateRequest engine_request;
     engine_request.prompt_opens_reasoning =
         std::make_shared<std::atomic<bool>>(false);
@@ -7750,6 +7756,22 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
             return openai_error_response(
                 static_cast<http::status>(load_status), load_error,
                 load_status >= 500 ? "server_error" : "invalid_request_error");
+        }
+    }
+    {
+        bool reasoning_explicit = body.contains("think") ||
+                                  body.contains("reasoning_effort");
+        if (body.contains("chat_template_kwargs") &&
+            body.at("chat_template_kwargs").is_object() &&
+            body.at("chat_template_kwargs").contains("enable_thinking")) {
+            reasoning_explicit = true;
+        }
+        if (!reasoning_explicit) {
+            const EngineLoadOptions loaded =
+                engine_service_->loaded_load_options();
+            if (loaded.enable_reasoning) {
+                include_reasoning = *loaded.enable_reasoning;
+            }
         }
     }
     EngineGenerateRequest engine_request;

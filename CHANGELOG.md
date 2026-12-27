@@ -17,6 +17,8 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native model cards expose top-level GGUF geometry plus flat `kvPlan`;
+  `/api/models` and `/api/model` route tests included.
 - Native flat KV plan in `/api/models/effective` (GGUF geometry, f16/bf16/
   q8_0/q4_0 bytes per token/context estimate); memory-fit remains unavailable.
 - Native `splitMode`/`tensorSplit` on load-with-params/reload, mapped to

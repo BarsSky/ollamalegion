@@ -3388,6 +3388,30 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
     return ok_json(out);
 }
 
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+void append_gguf_geometry_fields(json& item, const GgufCapabilities& caps) {
+    if (caps.n_heads > 0) item["n_heads"] = caps.n_heads;
+    if (caps.n_kv_heads > 0) item["n_kv_heads"] = caps.n_kv_heads;
+    if (caps.key_length > 0) item["key_length"] = caps.key_length;
+    if (caps.value_length > 0) item["value_length"] = caps.value_length;
+    if (caps.expert_count > 0) item["expert_count"] = caps.expert_count;
+    if (caps.expert_used_count > 0) {
+        item["expert_used_count"] = caps.expert_used_count;
+    }
+    if (caps.nextn_predict_layers > 0) {
+        item["nextn_predict_layers"] = caps.nextn_predict_layers;
+    }
+}
+
+void append_flat_kv_plan_fields(json& item, const GgufCapabilities& caps,
+                                std::uint32_t context,
+                                const std::string& kv_type) {
+    if (context == 0) return;
+    const json plan = flat_kv_plan_json(caps, context, kv_type);
+    if (!plan.is_null()) item["kvPlan"] = plan;
+}
+#endif
+
 void append_operator_load_fields(json& item, EngineService& engine_service) {
     const EngineLoadOptions loaded = engine_service.loaded_load_options();
     if (!loaded.operator_load) return;
@@ -3462,6 +3486,18 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
     if (caps.has_capabilities) {
         item["capabilities"] = gguf_capabilities_json(caps);
         item["loadCapabilities"] = gguf_load_capabilities_json(caps);
+        append_gguf_geometry_fields(item, caps);
+        const EngineLoadOptions loaded =
+            engine_service_->loaded_load_options();
+        std::uint32_t context = 0;
+        if (show.status == EngineServiceStatus::ok && show.has_metadata) {
+            context = show.metadata.n_ctx;
+        } else if (loaded.n_ctx) {
+            context = *loaded.n_ctx;
+        }
+        append_flat_kv_plan_fields(
+            item, caps, context,
+            loaded.kv_cache_type.value_or(std::string("f16")));
     }
 #endif
     append_operator_load_fields(item, *engine_service_);
@@ -3637,6 +3673,19 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
         if (caps.has_capabilities) {
             item["capabilities"] = gguf_capabilities_json(caps);
             item["loadCapabilities"] = gguf_load_capabilities_json(caps);
+            append_gguf_geometry_fields(item, caps);
+            const EngineLoadOptions loaded =
+                engine_service_->loaded_load_options();
+            std::uint32_t context = 0;
+            if (show.status == EngineServiceStatus::ok &&
+                show.has_metadata) {
+                context = show.metadata.n_ctx;
+            } else if (loaded.n_ctx) {
+                context = *loaded.n_ctx;
+            }
+            append_flat_kv_plan_fields(
+                item, caps, context,
+                loaded.kv_cache_type.value_or(std::string("f16")));
         }
 #endif
         append_operator_load_fields(item, *engine_service_);

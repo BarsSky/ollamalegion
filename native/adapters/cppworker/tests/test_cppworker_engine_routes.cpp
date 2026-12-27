@@ -1143,12 +1143,22 @@ void test_available_engine(const std::string& model_path,
                   "GET /api/models after operatorLoad");
     const json operator_models =
         parse_json(response, "GET /api/models after operatorLoad");
-    check(operator_models.at("models").at(0).contains("operator_load") &&
-              operator_models.at("models").at(0).at("operator_load").at(
-                  "nCpuMoe") == 0 &&
-              operator_models.at("models").at(0).contains(
-                  "operator_load_applied"),
-          "model card must expose operator_load/planned/applied fields");
+    check(operator_models.at("models").at(0).at("n_heads") == 4 &&
+              operator_models.at("models").at(0).at("n_kv_heads") == 4 &&
+              operator_models.at("models").at(0).contains("kvPlan") &&
+              operator_models.at("models").at(0).at("kvPlan").at(
+                  "estimated") == true &&
+              operator_models.at("models").at(0).at("kvPlan").at(
+                  "contextSize") == 256,
+          "model card must expose GGUF geometry and flat KV plan");
+    response = call(router, http::verb::get, "/api/model?name=tiny");
+    expect_status(response, http::status::ok,
+                  "GET /api/model after operatorLoad");
+    const json single_model = parse_json(response, "GET /api/model");
+    check(single_model.at("n_heads") == 4 &&
+              single_model.contains("kvPlan") &&
+              single_model.at("operator_load").at("nCpuMoe") == 0,
+          "/api/model must mirror geometry/KV-plan/operator fields");
     expect_error(
         post_json(router, "/api/models/load-with-params",
                   json{{"name", "tiny"},

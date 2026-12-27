@@ -1070,6 +1070,24 @@ void test_export_endpoints(const std::string& model_path,
         port, "/api/models/export?name=tiny", ims_headers, 5000);
     check(not_modified.status == 304 && not_modified.body.empty(),
           "export If-Modified-Since must return 304 without a body");
+    Headers if_range_headers = bearer_headers();
+    if_range_headers.emplace_back("Range", "bytes=0-3");
+    if_range_headers.emplace_back(
+        "If-Range", header_value(export_response, "Last-Modified"));
+    HttpResponse if_range_response = get(
+        port, "/api/models/export?name=tiny", if_range_headers, 5000);
+    check(if_range_response.status == 206 &&
+              if_range_response.body == expected.substr(0, 4),
+          "matching If-Range must keep the partial response");
+    Headers stale_if_range_headers = bearer_headers();
+    stale_if_range_headers.emplace_back("Range", "bytes=0-3");
+    stale_if_range_headers.emplace_back(
+        "If-Range", "Sun, 06 Nov 1994 08:49:37 GMT");
+    HttpResponse stale_if_range_response = get(
+        port, "/api/models/export?name=tiny", stale_if_range_headers, 5000);
+    check(stale_if_range_response.status == 200 &&
+              stale_if_range_response.body == expected,
+          "stale If-Range must return the full representation");
     const std::filesystem::path scratch_dir =
         std::filesystem::temp_directory_path() /
         ("cppworker-export-outside-" + std::to_string(std::time(nullptr)));

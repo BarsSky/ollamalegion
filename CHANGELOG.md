@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- Export If-Range now decides whether a Range is honored (matching date keeps
+  `206`; stale/unsupported returns full `200`).
 - Export now returns `304` for a satisfied `If-Modified-Since` (without
   Range); async test checked.
 - Model export responses now include `Last-Modified` (HTTP date from file

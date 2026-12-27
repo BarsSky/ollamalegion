@@ -546,6 +546,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   drops aliases pointing at it; route tests cover single and split delete +
   restart. Out-of-dir remains 501; loaded models/aliases and missing parts are
   409.
+- [x] Export If-Range: a matching Last-Modified date preserves `206` Range; a
+  stale date or ETag-form If-Range falls back to full `200`; async test covers
+  both.
 - [x] Export conditional GET: `If-Modified-Since` without Range returns
   `304` with `Last-Modified`/model headers and no body; async test covers it.
 - [x] Export Last-Modified: 200/206 export responses include an HTTP-date

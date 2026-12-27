@@ -4407,6 +4407,17 @@ StreamResponse CppWorkerAdapter::handle_export_model(
         selected_modified != 0 ? http_date_value(selected_modified) : "";
     const auto range_header = request["Range"];
     const auto if_modified_header = request["If-Modified-Since"];
+    const auto if_range_header = request["If-Range"];
+    bool honor_range = true;
+    if (!range_header.empty() && !if_range_header.empty()) {
+        std::time_t if_range_time = 0;
+        if (!parse_http_date_value(
+                std::string(if_range_header.begin(), if_range_header.end()),
+                if_range_time) ||
+            selected_modified == 0 || selected_modified > if_range_time) {
+            honor_range = false;
+        }
+    }
     if (range_header.empty() && !if_modified_header.empty()) {
         std::time_t since = 0;
         if (parse_http_date_value(
@@ -4433,7 +4444,7 @@ StreamResponse CppWorkerAdapter::handle_export_model(
     std::uintmax_t range_start = 0;
     std::uintmax_t range_end = selected.size == 0 ? 0 : selected.size - 1;
     bool partial = false;
-    if (!range_header.empty()) {
+    if (!range_header.empty() && honor_range) {
         const std::string range(range_header.begin(), range_header.end());
         const std::string prefix = "bytes=";
         if (range.rfind(prefix, 0) == 0 && range.find(',') == std::string::npos) {

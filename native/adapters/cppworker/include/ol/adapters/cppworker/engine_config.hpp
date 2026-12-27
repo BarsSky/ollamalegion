@@ -53,6 +53,11 @@ struct CppWorkerEngineConfig {
     // and is checked between generated tokens.
     std::uint32_t generation_timeout_ms = 0;
 
+    // Maximum time a generation may wait in the queue before it is completed
+    // with 504 (0 disables). A separate timeout worker expires queued jobs even
+    // while the active generation is still running.
+    std::uint32_t generation_queue_timeout_ms = 0;
+
     // Maximum number of generation requests that may wait behind the single
     // active generation. The active request is not counted. Zero (the default)
     // means no waiting queue: one request can run and additional requests get

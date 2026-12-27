@@ -167,7 +167,7 @@ Latest Go-worker changes are captured in
   `/metrics` and active `/api/cancel` (all/model/user/id) now exist; no full model lifecycle/profiles, full
   R1124/R1126 structured parser, prompt-side enable_thinking
   for fallback templates, OpenAI response_format GBNF is wired,
-  cancel_load/non-stream disconnect, load/queue timeout,
+  cancel_load/non-stream disconnect, load timeout, queue timeout added,
   multi-slot/slotPlan,
   RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.

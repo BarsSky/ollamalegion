@@ -4,6 +4,7 @@
 #include "ol/worker_runtime/http_server.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -103,7 +104,8 @@ public:
     };
 
     GenerationScheduler(std::uint32_t queue_limit, GenerateFunction generate,
-                        StreamFunction stream);
+                        StreamFunction stream,
+                        std::uint32_t queue_timeout_ms = 0);
     ~GenerationScheduler();
 
     GenerationScheduler(const GenerationScheduler&) = delete;
@@ -167,6 +169,7 @@ private:
         EngineGenerateRequest request;
         ol::worker_runtime::ResponseCompletion done;
         StreamSink sink;
+        std::chrono::steady_clock::time_point enqueued_at{};
     };
 
     GenerationSubmitStatus enqueue_reserved_stream(
@@ -174,11 +177,14 @@ private:
         ol::worker_runtime::StreamWriter writer);
     void release_reservation(StreamReservation& reservation) noexcept;
     void run();
+    void run_timeouts();
 
     GenerateFunction generate_;
     StreamFunction stream_;
     std::size_t max_outstanding_ = 1;
+    std::uint32_t queue_timeout_ms_ = 0;
     std::thread worker_;
+    std::thread timeout_worker_;
     std::mutex mutex_;
     std::condition_variable cv_;
     std::condition_variable stop_cv_;

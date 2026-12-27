@@ -24,6 +24,9 @@
 - Operator-load advisor automatic free-memory probing (system RAM + ggml GPU
   memory) with explicit budget override; CUDA-build Qwen4 metadata smoke
   returned nCpuMoe=40 and estimate/RPC warnings.
+- Native proactive generation-queue timeout (`generation_queue_timeout_ms`),
+  returning `504`/stream error frame even when the active generation blocks the
+  queue; async gated test included.
 - Native operator-load advisor budget override (`freeVramMb`/`freeRamMb`) with
   conservative MoE nCpuMoe recommendation, estimatedFit/RPC/budget/warnings;
   pure helper tests and Qwen4 MoE metadata smoke included.

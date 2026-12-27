@@ -2894,7 +2894,8 @@ CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
                                                  std::move(sink));
                         break;
                 }
-            });
+            },
+            config_.engine.generation_queue_timeout_ms);
     }
     registration_ = make_registration_session(config_);
 }

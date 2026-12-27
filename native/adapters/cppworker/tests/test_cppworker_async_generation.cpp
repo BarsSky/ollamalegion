@@ -357,7 +357,8 @@ private:
 
 CppWorkerConfig make_config(const std::string& model_path,
                             const std::string& eos_path,
-                            std::uint32_t queue_limit) {
+                            std::uint32_t queue_limit,
+                            std::uint32_t queue_timeout_ms = 0) {
     CppWorkerConfig config;
     config.build_identity.service = "cppworker";
     config.api_token = kToken;
@@ -375,6 +376,7 @@ CppWorkerConfig make_config(const std::string& model_path,
     config.engine.n_threads_batch = 1;
     config.engine.default_max_tokens = 8;
     config.engine.generation_queue_limit = queue_limit;
+    config.engine.generation_queue_timeout_ms = queue_timeout_ms;
     return config;
 }
 
@@ -1151,6 +1153,31 @@ void test_cancel_by_request_id_and_user(const std::string& model_path,
 
 }  // namespace
 
+void test_generation_queue_timeout(const std::string& model_path,
+                                   const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 1, 50));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+    PendingHttpRequest first(port, "/api/generate", generate_json("tiny", 2));
+    wait_for_gate(gate, 1, 1, "queue-timeout active generation start");
+    PendingHttpRequest queued(port, "/api/generate", generate_json("tiny", 2));
+    const HttpResponse expired =
+        queued.wait_for(std::chrono::seconds(5),
+                        "queued generation timeout");
+    expect_error(expired, 504, "queued generation timeout",
+                 "queue timeout");
+    check(gate_started(gate) == 1,
+          "queue timeout must not start a second generation");
+    release_generation_gate(gate);
+    const HttpResponse active = first.wait_for(
+        std::chrono::seconds(10), "active generation after queue timeout");
+    expect_json(active, 200, "active generation after queue timeout");
+    clear_generation_gate();
+}
+
 int main(int argc, char** argv) {
     if (argc != 3) {
         std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
@@ -1169,6 +1196,7 @@ int main(int argc, char** argv) {
     test_streaming_clean_stop(model_path, eos_path);
     test_streaming_unavailable_and_invalid(model_path, eos_path);
     test_tokenize_during_generation(model_path, eos_path);
+    test_generation_queue_timeout(model_path, eos_path);
     test_cancel_active_generation(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);
     test_openai_stream_usage(model_path, eos_path);

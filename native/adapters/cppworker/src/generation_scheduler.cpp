@@ -1,6 +1,8 @@
 #include "generation_scheduler.hpp"
 
 #include <boost/beast/http.hpp>
+
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 #include <cstddef>
@@ -117,13 +119,19 @@ void StreamSink::finish() noexcept {
 
 GenerationScheduler::GenerationScheduler(std::uint32_t queue_limit,
                                          GenerateFunction generate,
-                                         StreamFunction stream)
-    : generate_(std::move(generate)), stream_(std::move(stream)) {
+                                         StreamFunction stream,
+                                         std::uint32_t queue_timeout_ms)
+    : generate_(std::move(generate)),
+      stream_(std::move(stream)),
+      queue_timeout_ms_(queue_timeout_ms) {
     max_outstanding_ = static_cast<std::size_t>(queue_limit) + 1u;
     if (max_outstanding_ == 0) {
         max_outstanding_ = std::numeric_limits<std::size_t>::max();
     }
     worker_ = std::thread([this] { run(); });
+    if (queue_timeout_ms_ > 0) {
+        timeout_worker_ = std::thread([this] { run_timeouts(); });
+    }
 }
 
 GenerationScheduler::~GenerationScheduler() {
@@ -151,10 +159,11 @@ GenerationSubmitStatus GenerationScheduler::submit(
                 std::make_shared<std::atomic<bool>>(false);
         }
         job.done = std::move(done);
+        job.enqueued_at = std::chrono::steady_clock::now();
         queue_.push_back(std::move(job));
         ++outstanding_;
     }
-    cv_.notify_one();
+    cv_.notify_all();
     notify_enqueued_hook();
     return GenerationSubmitStatus::accepted;
 }
@@ -244,6 +253,7 @@ GenerationSubmitStatus GenerationScheduler::enqueue_reserved_stream(
                     std::make_shared<std::atomic<bool>>(false);
             }
             job.sink = StreamSink(std::move(writer));
+            job.enqueued_at = std::chrono::steady_clock::now();
             queue_.push_back(std::move(job));
             ++outstanding_;
             accepted = true;
@@ -258,7 +268,7 @@ GenerationSubmitStatus GenerationScheduler::enqueue_reserved_stream(
         finish_stream_with_error(StreamSink(std::move(writer)), message);
         return status;
     }
-    cv_.notify_one();
+    cv_.notify_all();
     notify_enqueued_hook();
     return status;
 }
@@ -484,6 +494,60 @@ void GenerationScheduler::run() {
     }
 }
 
+void GenerationScheduler::run_timeouts() {
+    for (;;) {
+        std::vector<Job> expired;
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            if (stopping_) return;
+            const auto now = std::chrono::steady_clock::now();
+            for (auto it = queue_.begin(); it != queue_.end();) {
+                if (now - it->enqueued_at >=
+                    std::chrono::milliseconds(queue_timeout_ms_)) {
+                    expired.push_back(std::move(*it));
+                    it = queue_.erase(it);
+                    if (outstanding_ > 0) --outstanding_;
+                } else {
+                    ++it;
+                }
+            }
+            if (expired.empty()) {
+                if (queue_.empty()) {
+                    cv_.wait(lock);
+                } else {
+                    auto next = queue_.front().enqueued_at +
+                                std::chrono::milliseconds(queue_timeout_ms_);
+                    for (const auto& job : queue_) {
+                        next = std::min(
+                            next, job.enqueued_at +
+                                      std::chrono::milliseconds(
+                                          queue_timeout_ms_));
+                    }
+                    cv_.wait_until(lock, next);
+                }
+                continue;
+            }
+            cv_.notify_all();
+        }
+        for (auto& job : expired) {
+            if (job.kind == JobKind::stream) {
+                finish_stream_with_error(
+                    std::move(job.sink),
+                    "generation queue timeout: request waited too long");
+            } else {
+                try {
+                    if (job.done) {
+                        job.done(json_error(
+                            http::status::gateway_timeout,
+                            "generation queue timeout: request waited too long"));
+                    }
+                } catch (...) {
+                }
+            }
+        }
+    }
+}
+
 void GenerationScheduler::stop() noexcept {
     {
         std::unique_lock<std::mutex> lock(mutex_);
@@ -530,6 +594,9 @@ void GenerationScheduler::stop() noexcept {
 
     if (worker_.joinable()) {
         worker_.join();
+    }
+    if (timeout_worker_.joinable()) {
+        timeout_worker_.join();
     }
 
     {

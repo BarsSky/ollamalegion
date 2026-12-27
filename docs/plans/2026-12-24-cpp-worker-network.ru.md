@@ -13,8 +13,8 @@ generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
 (template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
 reasoning, active cancel, usage, non-stream и buffered streaming tool calls
-теперь тоже есть; cancel_load/non-stream disconnect, load/queue timeout, slots,
-RPC, MoE/MTP и
+теперь тоже есть; cancel_load/non-stream disconnect, load timeout,
+slots, RPC, MoE/MTP и
 полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
@@ -556,6 +556,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/v1/cppworker/operator-load/advice` reports GGUF MoE/MTP facts and
   context/gpu layers; without budget it stays descriptive and omits a
   recommendation.
+- [x] Proactive generation-queue timeout: `generation_queue_timeout_ms`
+  (`--generation-queue-timeout-ms`, env
+  `CPPWORKER_GENERATION_QUEUE_TIMEOUT_MS`) expires queued non-stream requests
+  with `504` and streams with an error frame even while the active generation
+  is running; async test with GenerationGate covers it. Load timeout and
+  cancel_load remain absent.
 - [x] Operator-load advisor budget override: advice accepts `freeVramMb` /
   `freeRamMb` and uses a conservative trunk/expert/KV/overhead estimate to
   return `recommendedOperatorLoad` (`nCpuMoe`, `moeCacheMib: 0`),
@@ -651,8 +657,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Частично (Stage 2a/2b): bounded generation queue + один worker thread +
   AsyncResponse + NDJSON streaming для `/api/generate`; queue full 429; admin
   gate 409 busy; clean stop; active id/user cancel сделан (gated tests);
-  queued cancel сделан (gated test); load/non-stream disconnect cancel и
-  load/queue timeout ещё нет.
+  queued cancel и proactive generation-queue timeout сделаны (gated test);
+  load/non-stream disconnect cancel и load timeout ещё нет.
 - [ ] Слоты/классы/need, batched-декод, slotPlan (включая R1184
   `ContextPerSeq`/maxSlotCtx), приоритеты, несколько параллельных генераций,
   drain/reload.

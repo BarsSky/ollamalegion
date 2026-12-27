@@ -15,6 +15,9 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native configurable generation engine timeout (`generation_timeout_ms`,
+  CLI/env) with `done_reason="timeout"`; timeout is checked between generated
+  tokens and excludes queue wait. Route test included.
 - Common `StreamWriter::closed()` signal and native streaming client-disconnect
   cancellation; runtime CTest 11/11 on MSVC/MinGW, cppworker stream callbacks
   request cooperative cancel.

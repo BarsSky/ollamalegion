@@ -48,6 +48,11 @@ struct CppWorkerEngineConfig {
     // one. A request-supplied value always wins; 0 is invalid.
     std::uint32_t default_max_tokens = 32;
 
+    // Cooperative engine-execution timeout for generation requests. 0 disables
+    // it. The timer starts when the engine call begins (queue wait excluded)
+    // and is checked between generated tokens.
+    std::uint32_t generation_timeout_ms = 0;
+
     // Maximum number of generation requests that may wait behind the single
     // active generation. The active request is not counted. Zero (the default)
     // means no waiting queue: one request can run and additional requests get

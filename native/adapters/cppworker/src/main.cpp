@@ -106,6 +106,7 @@ void print_usage(std::ostream& out) {
            "  --threads <n>             n_threads (env CPPWORKER_N_THREADS; default 0)\n"
            "  --threads-batch <n>       n_threads_batch (default 0)\n"
            "  --default-max-tokens <n>  default max tokens when request omits it (default 32)\n"
+           "  --generation-timeout-ms <n>  cooperative engine timeout (env CPPWORKER_GENERATION_TIMEOUT_MS; 0=off)\n"
            "  --queue-limit <n>         waiting generation queue (default 0 = one active, no waiters)\n"
            "\n"
            "Other:\n"
@@ -128,6 +129,7 @@ struct Options {
     std::int32_t n_threads = 0;
     std::int32_t n_threads_batch = 0;
     std::uint32_t default_max_tokens = kDefaultMaxTokens;
+    std::uint32_t generation_timeout_ms = 0;
     std::uint32_t queue_limit = 0;
     bool help = false;
     bool version = false;
@@ -161,6 +163,9 @@ void apply_env_defaults(Options& options) {
     }
     if (const std::string v = env_string("CPPWORKER_N_THREADS"); !v.empty()) {
         if (!parse_i32(v, options.n_threads)) throw std::invalid_argument("invalid CPPWORKER_N_THREADS: " + v);
+    }
+    if (const std::string v = env_string("CPPWORKER_GENERATION_TIMEOUT_MS"); !v.empty()) {
+        if (!parse_u32(v, options.generation_timeout_ms)) throw std::invalid_argument("invalid CPPWORKER_GENERATION_TIMEOUT_MS: " + v);
     }
     if (const std::string v = env_string("CPPWORKER_MODELS_DIR"); !v.empty()) {
         add_models_from_directory(options, v);
@@ -243,6 +248,8 @@ Options parse_options(int argc, char** argv) {
             if (!parse_i32(value("--threads-batch"), options.n_threads_batch)) throw std::invalid_argument("invalid --threads-batch");
         } else if (arg == "--default-max-tokens") {
             if (!parse_u32(value("--default-max-tokens"), options.default_max_tokens)) throw std::invalid_argument("invalid --default-max-tokens");
+        } else if (arg == "--generation-timeout-ms") {
+            if (!parse_u32(value("--generation-timeout-ms"), options.generation_timeout_ms)) throw std::invalid_argument("invalid --generation-timeout-ms");
         } else if (arg == "--queue-limit") {
             if (!parse_u32(value("--queue-limit"), options.queue_limit)) throw std::invalid_argument("invalid --queue-limit");
         } else {
@@ -292,6 +299,7 @@ int main(int argc, char** argv) {
     config.engine.n_threads = options.n_threads;
     config.engine.n_threads_batch = options.n_threads_batch;
     config.engine.default_max_tokens = options.default_max_tokens;
+    config.engine.generation_timeout_ms = options.generation_timeout_ms;
     config.engine.generation_queue_limit = options.queue_limit;
 
     try {

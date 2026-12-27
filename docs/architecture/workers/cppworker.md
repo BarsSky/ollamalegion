@@ -12,7 +12,7 @@ generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for
 `/v1/completions` (non-stream/SSE), non-stream and buffered streaming tool
 calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory and activity snapshots exist;
-timeout, slots, RPC, MoE/MTP and full model lifecycle are not wired yet. The
+load/queue timeout, slots, RPC, MoE/MTP and full model lifecycle are not wired yet. The
 MSVC CUDA/Vulkan engine builds and standalone tiny-GGUF smoke passed
 (2026-12-27); full CTest 8/8 in both GPU builds and Qwen3-4B chat smoke passed.
 A minimal
@@ -160,7 +160,7 @@ Latest Go-worker changes are captured in
   `/api/models/files`/refresh, activity snapshots, `/api/infer/metrics`,
   `/metrics` and active `/api/cancel` (all/model/user/id) now exist; no full model lifecycle/profiles, full
   R1124/R1126 structured parser, prompt-side enable_thinking
-  for fallback templates, cancel_load/non-stream disconnect, timeout,
+  for fallback templates, cancel_load/non-stream disconnect, load/queue timeout,
   multi-slot/slotPlan,
   RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.

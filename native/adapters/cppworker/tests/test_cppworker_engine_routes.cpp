@@ -1003,6 +1003,26 @@ void test_engine_unavailable() {
                  "engine");
 }
 
+void test_generation_timeout(const std::string& model_path,
+                             const std::string& eos_path) {
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.generation_timeout_ms = 1;
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"model", "tiny"}}, bearer_headers());
+    expect_status(response, http::status::ok, "timeout load");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"}, {"prompt", "a"},
+                              {"stream", false}, {"max_tokens", 250}});
+    expect_status(response, http::status::ok, "timeout generate");
+    const json timed = parse_json(response, "timeout generate");
+    check(timed.at("done_reason") == "timeout",
+          "generation must stop at the configured engine timeout");
+    adapter.stop();
+}
+
 void test_model_alias(const std::string& model_path) {
     const std::filesystem::path temp_dir =
         std::filesystem::temp_directory_path() /
@@ -1079,6 +1099,7 @@ int main(int argc, char** argv) {
     test_available_engine(model_path, eos_path);
     test_no_default_model(model_path);
     test_engine_unavailable();
+    test_generation_timeout(model_path, eos_path);
     test_model_alias(model_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;

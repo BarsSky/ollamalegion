@@ -105,7 +105,7 @@ Explicitly out of scope in this increment:
   (the single worker serializes accepted requests), automatic model replacement,
   load progress/cancel/force, cancel_load or non-stream client-disconnect
   cancellation (stream disconnect is detected via `StreamWriter::closed()`),
-  timeouts, model registry beyond the
+  load/queue timeouts, model registry beyond the
   explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
   the explicit subset below (including flashAttn/useMmap/kvCacheType) and reject
@@ -115,7 +115,7 @@ Explicitly out of scope in this increment:
   support and structured output, OpenAI
   `echo`/logprobs,
   grammars and `POST /api/ollama/generate`;
-- per-request non-stream client-disconnect cancellation, request timeouts,
+- per-request non-stream client-disconnect cancellation, load/queue timeouts,
   context continuation and sampling controls beyond
   `temperature`/`top_k`/`top_p`/`seed` (generation defaults to deterministic
   greedy);
@@ -522,6 +522,7 @@ struct CppWorkerEngineConfig {
     std::int32_t n_threads_batch = 0;
     bool check_tensors = false;
     std::uint32_t default_max_tokens = 32;
+    std::uint32_t generation_timeout_ms = 0;
     std::uint32_t generation_queue_limit = 0;
 };
 
@@ -549,6 +550,11 @@ The engine/model structs live in
   default, and defaults to CPU (`n_gpu_layers == 0`). Setting `enabled=true`
   without a valid catalog/default-model configuration leaves the engine
   unavailable and routes return `503`.
+- `generation_timeout_ms` (0 = off, CLI `--generation-timeout-ms`, env
+  `CPPWORKER_GENERATION_TIMEOUT_MS`) cooperatively stops a generation when the
+  engine execution exceeds the limit and reports `done_reason="timeout"`.
+  The timer starts when engine execution begins; queue wait is excluded. It is
+  not a load timeout.
 - `generation_queue_limit` is the maximum number of generation requests waiting
   behind the single active generation; the active request is not counted. `0`
   (the default) means no waiting queue, but one active generation is still
@@ -1351,10 +1357,10 @@ Scheduling and validation:
   queued jobs by all/model/user/id (id/user come from `X-Request-Id`/`X-User-Id`);
   queued cancellation keeps queue ordering and finishes the job with
   `done_reason="cancelled"`. There is no non-stream client-disconnect
-  cancellation (streaming detects a closed writer),
-  generation timeout, cancel_load cancellation, sampling beyond
-  temperature/top_k/top_p/seed, priority/class scheduling, parallel slots,
-  model registry, RPC/MTP or advanced OpenAI chat.
+  cancellation (streaming detects a closed writer), load/queue timeout,
+  cancel_load cancellation, sampling beyond temperature/top_k/top_p/seed,
+  priority/class scheduling, parallel slots, model registry, RPC/MTP or
+  advanced OpenAI chat; generation engine timeout is configurable.
   Queue-full uses `429`, generation
   admission while an admin operation owns the engine uses `409`, and
   stopping/unavailable uses `503`.
@@ -1478,11 +1484,11 @@ only one active generation at a time.
   transport requests cooperative cancellation with `done_reason="cancelled"`.
   Detection is write-driven (after a write error/queue overflow), not a
   proactive socket read, and non-stream responses still have no disconnect
-  signal. The common `StreamWriter` continues to expose no write-result
-  failure, so the worker continues generation and finishes/closes the stream
-  normally instead of fabricating cancellation. `/api/cancel` only signals the
-  active generation (by all/model); there is no timeout, queued or
-  request-id/user/cancel_load cancellation.
+  signal. Generation engine execution can also be bounded by
+  `generation_timeout_ms` (queue wait excluded, `done_reason="timeout"`);
+  there is no load/queue timeout or `cancel_load` cancellation. `/api/cancel`
+  supports request_id/user/model/all for active and queued generations;
+  generated request ids are still not assigned.
 - **io_context lifetime.** `WorkerRuntime` keeps a work guard until its adapter
   stop has joined the worker, so queued `503`/error completions and the final
   running frame can be posted while the io_context is running. The async test
@@ -1710,11 +1716,10 @@ Known differences from the Go worker in this increment:
   preserved. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
   there is no OpenAI echo/logprobs, no non-stream client-disconnect
-  cancellation, no
-  request timeout and no fabricated cancel. `/api/cancel` cooperatively stops
+  cancellation and no load/queue timeout. `/api/cancel` cooperatively stops
   active and queued generations by all/model/user/id with `done_reason="cancelled"`
-  for non-stream and final NDJSON frames; `cancel_load`, generated-id cancel and
-  non-stream client disconnect are not implemented; a queued stream canceled
+  for non-stream and final NDJSON frames; generated request ids, `cancel_load`
+  and non-stream client disconnect are not implemented; a queued stream canceled
   by stop ends with an explicit
   NDJSON error frame;
 - the `/api/tags` and `/api/show` shapes are minimal and truthful: they list

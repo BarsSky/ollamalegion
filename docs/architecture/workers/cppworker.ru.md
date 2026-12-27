@@ -12,7 +12,7 @@ generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming дл�
 и `/v1/completions` (non-stream/SSE), non-stream и buffered streaming tool
 calls, active `/api/cancel`,
 usage/reasoning/stop, model-dir inventory и activity snapshots уже есть;
-timeout, слоты, RPC, MoE/MTP и полный model lifecycle ещё не подключены.
+load/queue timeout, слоты, RPC, MoE/MTP и полный model lifecycle ещё не подключены.
 MSVC CUDA/Vulkan engine builds и standalone tiny-GGUF smoke (2026-12-27)
 выполнены; полные CTest 8/8 в обеих GPU-сборках и Qwen3-4B chat smoke прошли.
 Добавлен минимальный
@@ -160,7 +160,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   (all/model/user/id) уже есть;
   нет полного model lifecycle/profiles, полного R1124/R1126 structured
   parser, prompt-side enable_thinking для
-  fallback-шаблонов, cancel_load/non-stream disconnect, timeout, multi-slot/slotPlan,
+  fallback-шаблонов, cancel_load/non-stream disconnect, load/queue timeout,
+  multi-slot/slotPlan,
   RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 

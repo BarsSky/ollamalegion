@@ -912,10 +912,21 @@ EngineGenerateResult EngineService::generate(
     options.top_k = request.top_k;
     options.top_p = request.top_p;
     options.seed = request.seed;
-    if (request.cancelled) {
+    const std::uint32_t timeout_ms = impl_->config.generation_timeout_ms;
+    std::shared_ptr<std::atomic<bool>> timed_out;
+    if (request.cancelled || timeout_ms > 0) {
         const std::shared_ptr<std::atomic<bool>> cancelled = request.cancelled;
-        options.should_cancel = [cancelled]() {
-            return cancelled->load(std::memory_order_relaxed);
+        const auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(timeout_ms);
+        timed_out = std::make_shared<std::atomic<bool>>(false);
+        options.should_cancel = [cancelled, timed_out, deadline, timeout_ms]() {
+            if (timeout_ms > 0 &&
+                std::chrono::steady_clock::now() >= deadline) {
+                timed_out->store(true, std::memory_order_relaxed);
+                return true;
+            }
+            return cancelled && cancelled->load(std::memory_order_relaxed);
         };
     }
     const LlamaGenerationResult generated =
@@ -956,7 +967,10 @@ EngineGenerateResult EngineService::generate(
             result.done_reason = "length";
             break;
         case LlamaStopReason::cancelled:
-            result.done_reason = "cancelled";
+            result.done_reason =
+                timed_out && timed_out->load(std::memory_order_relaxed)
+                    ? "timeout"
+                    : "cancelled";
             break;
         case LlamaStopReason::none:
             result.done_reason = "stop";

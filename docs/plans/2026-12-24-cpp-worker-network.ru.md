@@ -13,8 +13,8 @@ generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
 (template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
 reasoning, active cancel, usage, non-stream и buffered streaming tool calls
-теперь тоже есть; cancel_load/non-stream disconnect, timeout, slots, RPC,
-MoE/MTP и
+теперь тоже есть; cancel_load/non-stream disconnect, load/queue timeout, slots,
+RPC, MoE/MTP и
 полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
@@ -100,8 +100,8 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   non-stream и buffered streaming tool calls уже есть (embedded template;
   JSON/XML fallback); нет полного структурного parser, prompt-template
   `enable_thinking` для моделей без embedded Jinja (common templates
-  подключён), cancel_load/non-stream disconnect, timeout, multi-slot, RPC,
-  MoE/MTP,
+  подключён), cancel_load/non-stream disconnect, load/queue timeout,
+  multi-slot, RPC, MoE/MTP,
   полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
@@ -509,6 +509,12 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
   Remaining: full R1124/R1126 structured parser.
+- [x] Configurable generation engine timeout:
+  `generation_timeout_ms` (`--generation-timeout-ms`,
+  `CPPWORKER_GENERATION_TIMEOUT_MS`, 0=off) stops engine execution with
+  `done_reason="timeout"`; timer starts at engine execution (queue wait
+  excluded). Route test covers tiny generation timeout; load/queue timeout and
+  `cancel_load` remain absent.
 - [x] Streaming client-disconnect cancellation: common `StreamWriter` exposes
   `closed()` (write-driven close/queue-overflow signal); cppworker token
   callbacks check it and request cooperative cancellation for generate/chat/
@@ -589,7 +595,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Частично (Stage 2a/2b): bounded generation queue + один worker thread +
   AsyncResponse + NDJSON streaming для `/api/generate`; queue full 429; admin
   gate 409 busy; clean stop; active id/user cancel сделан (gated tests);
-  queued cancel сделан (gated test); load/disconnect cancel и timeout ещё нет.
+  queued cancel сделан (gated test); load/non-stream disconnect cancel и
+  load/queue timeout ещё нет.
 - [ ] Слоты/классы/need, batched-декод, slotPlan (включая R1184
   `ContextPerSeq`/maxSlotCtx), приоритеты, несколько параллельных генераций,
   drain/reload.
@@ -662,7 +669,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/generate` через AsyncResponse, queue full 429, admin busy 409, clean
   stop; opt-in CTest 6/6 на MSVC/MinGW. Stage 2b: NDJSON streaming для
   `/api/generate` на том же worker (README; CTest 6/6 не перезапускался в
-  этой проверке); cancel/timeout, slots, RPC и MTP ещё
+  этой проверке); cancel/load timeout, slots, RPC и MTP ещё
   не начаты.
 - 2026-12-27: сверка последних изменений Go-воркера (R1134–R1195 MTP/operator/
   RPC, R1124/R1126 protocol, R1123 usage, R1196–R1217 backend exclusion);

@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Greedy-filter correctness: top_k/top_p/min_p/typical_p/top_n_sigma/XTC
+  are attached before the no-temperature greedy fallback; mirostat bypasses
+  them. Existing route tests pass.
 - [x] Sampling controls: `top_n_sigma` and XTC (`xtc_probability`/
   `xtc_threshold`) wired to llama.cpp samplers; route tests cover valid and
   invalid values.

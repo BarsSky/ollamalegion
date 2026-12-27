@@ -1490,9 +1490,11 @@ Scheduling and validation:
   template keep the direct `llama_chat_apply_template`/manual fallback, where
   prompt-side enable_thinking is unavailable and reasoning is only hidden.
 - **Distribution filters.** Ollama options and OpenAI request fields accept
-  `min_p` and `typical_p` in [0,1]; `typical_p` is applied before top_p and
-  `min_p` after top_p, both before temperature. With no temperature the greedy
-  fallback still selects the highest remaining token.
+  `top_k`, `top_p`/`min_p`/`typical_p` in [0,1], `top_n_sigma` and XTC;
+  filters are added to the sampler chain even when temperature is omitted, and
+  the no-temperature fallback is greedy over the remaining tokens. Order is
+  top_k → typical → top_p → top_n_sigma → min_p → XTC → temperature/dist (or
+  greedy). `mirostat` bypasses these filters.
 - **Top-n-sigma and XTC.** Ollama/OpenAI request fields accept `top_n_sigma`
   (-1..100, applied when >0), `xtc_probability` and `xtc_threshold` (0..1);
   XTC is added to the sampler chain only when probability >0 and uses

@@ -1131,7 +1131,7 @@ LlamaGenerationResult LlamaEngine::generate(
                 return result;
             }
             llama_sampler_chain_add(sampler.get(), mirostat);
-        } else if (temperature > 0.0) {
+        } else {
             const std::size_t min_keep = static_cast<std::size_t>(
                 std::max<std::int32_t>(1, options.min_keep.value_or(1)));
             if (options.top_k > 0) {
@@ -1174,17 +1174,19 @@ LlamaGenerationResult LlamaEngine::generate(
                         min_keep,
                         options.seed.value_or(LLAMA_DEFAULT_SEED)));
             }
-            llama_sampler_chain_add(
-                sampler.get(),
-                llama_sampler_init_temp(
-                    static_cast<float>(temperature)));
-            llama_sampler_chain_add(
-                sampler.get(),
-                llama_sampler_init_dist(
-                    options.seed.value_or(LLAMA_DEFAULT_SEED)));
-        } else {
-            llama_sampler_chain_add(sampler.get(),
-                                    llama_sampler_init_greedy());
+            if (temperature > 0.0) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_temp(
+                        static_cast<float>(temperature)));
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_dist(
+                        options.seed.value_or(LLAMA_DEFAULT_SEED)));
+            } else {
+                llama_sampler_chain_add(sampler.get(),
+                                        llama_sampler_init_greedy());
+            }
         }
     }
 

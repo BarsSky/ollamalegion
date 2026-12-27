@@ -3272,6 +3272,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                         [this](const Request& request) {
                             return handle_openai_completions_dispatch(request);
                         });
+    router.get("/api/models/load/progress",
+               [this](const Request& request) {
+                   return handle_load_progress(request);
+               });
     router.add_async(http::verb::post, "/api/models/load",
                      auth.wrap_async([this](const Request& request) {
                          return make_async_model_operation(
@@ -3554,6 +3558,59 @@ bool string_ends_with_ci(const std::string& value,
                           return std::tolower(static_cast<unsigned char>(lhs)) ==
                                  std::tolower(static_cast<unsigned char>(rhs));
                       });
+}
+
+Response CppWorkerAdapter::handle_load_progress(
+    const Request& request) const {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    std::string name;
+    query_parameter(request, "model", name);
+    const EngineLoadProgress progress = engine_service_->load_progress();
+    const auto progress_json = [](const EngineLoadProgress& item) {
+        json out = {
+            {"name", item.name},
+            {"state", item.state},
+            {"loadingProgressPct", item.progress_pct},
+        };
+        if (item.started_at_unix != 0) {
+            out["loadingStartedAt"] = utc_timestamp_value(
+                static_cast<std::time_t>(item.started_at_unix));
+        }
+        if (item.finished_at_unix != 0) {
+            out["finishedAt"] = utc_timestamp_value(
+                static_cast<std::time_t>(item.finished_at_unix));
+        }
+        if (!item.error.empty()) out["error"] = item.error;
+        return out;
+    };
+    if (name.empty() || name == "*") {
+        json models = json::array();
+        if (progress.found) {
+            models.push_back(progress_json(progress));
+        }
+        const std::size_t count = models.size();
+        return ok_json(json{{"models", std::move(models)}, {"count", count}});
+    }
+    if (progress.found && progress.name == name) {
+        return ok_json(progress_json(progress));
+    }
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            if (entry.name == name && entry.loaded) {
+                return ok_json(json{
+                    {"name", name},
+                    {"state", "loaded"},
+                    {"loadingProgressPct", 100},
+                });
+            }
+        }
+    }
+    return error_response(http::status::not_found,
+                          "model not found and not loading: " + name);
 }
 
 Response CppWorkerAdapter::handle_create_alias(

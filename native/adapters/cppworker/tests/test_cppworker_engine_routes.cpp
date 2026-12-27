@@ -461,6 +461,16 @@ void test_available_engine(const std::string& model_path,
                   .contains("kvPlan"),
           "/api/show must expose capabilities, geometry and flat KV plan");
 
+    response = call(router, http::verb::get,
+                    "/api/models/load/progress?model=tiny");
+    expect_status(response, http::status::ok,
+                  "GET /api/models/load/progress loaded");
+    const json load_progress =
+        parse_json(response, "GET /api/models/load/progress loaded");
+    check(load_progress.at("state") == "loaded" &&
+              load_progress.at("loadingProgressPct") == 100,
+          "load progress must report loaded/100 for a loaded model");
+
     response = post_json(router, "/api/cancel",
                          json{{"model", "tiny"}, {"cancel_load", true}},
                          bearer_headers());
@@ -1434,6 +1444,28 @@ void test_generation_timeout(const std::string& model_path,
     adapter.stop();
 }
 
+void test_load_progress_failure(const std::string& model_path,
+                                 const std::string& eos_path) {
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(router, "/api/models/load",
+                                  json{{"name", "broken"}}, bearer_headers());
+    expect_status(response, http::status::internal_server_error,
+                  "POST /api/models/load broken");
+    response = call(router, http::verb::get,
+                    "/api/models/load/progress?model=broken");
+    expect_status(response, http::status::ok,
+                  "GET /api/models/load/progress failed");
+    const json failed =
+        parse_json(response, "GET /api/models/load/progress failed");
+    check(failed.at("state") == "failed" &&
+              failed.at("error").get<std::string>().find("failed to load") !=
+                  std::string::npos,
+          "failed load progress must keep state and error");
+}
+
 void test_create_alias(const std::string& model_path) {
     const std::filesystem::path temp_dir =
         std::filesystem::temp_directory_path() /
@@ -1583,6 +1615,7 @@ int main(int argc, char** argv) {
     test_split_path_normalization(model_path);
     test_model_alias(model_path);
     test_create_alias(model_path);
+    test_load_progress_failure(model_path, eos_path);
     std::cout << "cppworker engine route tests passed\n";
     return 0;
 }

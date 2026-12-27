@@ -49,6 +49,7 @@ struct LlamaEngineConfig {
     float moe_cache_cpu_share = 0.0f;
     std::uint32_t load_timeout_ms = 0;
     std::shared_ptr<std::atomic<bool>> load_cancel;
+    std::shared_ptr<std::atomic<int>> load_progress_pct;
     std::vector<float> tensor_split;
     std::int32_t split_mode = -1;
 

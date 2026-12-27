@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Load progress polling: `/api/models/load/progress` reports the latest
+  load state (loading/loaded/failed), percentage from llama.cpp progress
+  callback, timestamps and error; route tests cover loaded and failed states.
 - [x] Async model load + `cancel_load`: load/load-with-params/reload dispatch
   through AsyncResponse on a tracked background thread; `/api/cancel` with
   `cancel_load:true` sets the llama.cpp progress-callback flag; engine

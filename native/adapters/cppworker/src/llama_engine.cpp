@@ -46,12 +46,18 @@ struct LoadProgressState {
     std::uint32_t timeout_ms = 0;
     bool timed_out = false;
     std::shared_ptr<std::atomic<bool>> cancel;
+    std::shared_ptr<std::atomic<int>> progress_pct;
     bool cancelled = false;
 };
 
-bool load_progress_callback(float, void* user_data) {
+bool load_progress_callback(float progress, void* user_data) {
     auto* state = static_cast<LoadProgressState*>(user_data);
     if (state == nullptr) return true;
+    if (state->progress_pct) {
+        const int pct = static_cast<int>(progress * 100.0f);
+        state->progress_pct->store(pct < 0 ? 0 : (pct > 100 ? 100 : pct),
+                                   std::memory_order_relaxed);
+    }
     if (state->cancel && state->cancel->load(std::memory_order_relaxed)) {
         state->cancelled = true;
         return false;
@@ -395,8 +401,10 @@ bool LlamaEngine::load(std::string& error) {
     }
     LoadProgressState load_progress{std::chrono::steady_clock::now(),
                                     config_.load_timeout_ms, false,
-                                    config_.load_cancel, false};
-    if (config_.load_timeout_ms > 0 || config_.load_cancel) {
+                                    config_.load_cancel,
+                                    config_.load_progress_pct, false};
+    if (config_.load_timeout_ms > 0 || config_.load_cancel ||
+        config_.load_progress_pct) {
         model_params.progress_callback = &load_progress_callback;
         model_params.progress_callback_user_data = &load_progress;
     }

@@ -57,6 +57,16 @@ struct EngineAliasInfo {
     std::string source_path;
 };
 
+struct EngineLoadProgress {
+    bool found = false;
+    std::string name;
+    std::string state;
+    int progress_pct = 0;
+    std::string error;
+    std::uint64_t started_at_unix = 0;
+    std::uint64_t finished_at_unix = 0;
+};
+
 struct EngineModelMetadata {
     std::uint32_t n_vocab = 0;
     std::uint32_t n_ctx_train = 0;
@@ -292,6 +302,7 @@ public:
     // Requests cooperative cancellation of the currently running model load.
     // Returns false when no load is active.
     bool cancel_load();
+    EngineLoadProgress load_progress() const;
     EngineTokenizeResult tokenize(const std::string& requested_model,
                                   const std::string& text);
     EngineEmbeddingResult embed(const std::string& requested_model,

@@ -103,7 +103,7 @@ Explicitly out of scope in this increment:
 
 - multi-slot scheduler/queue classes/priorities, parallel engine generation
   (the single worker serializes accepted requests), automatic model replacement,
-  load progress/force (stream disconnect is
+  load progress stream/force (stream disconnect is
   detected via `StreamWriter::closed()`, non-stream via the common runtime's
   `AsyncResponse` cancellation flag),
   model registry beyond the
@@ -156,6 +156,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded with `applied`; accepts the legacy name/path body plus the load-with-params option subset (`gpuLayers`, context/batch/parallel/nThreads, flashAttn/useMmap/kvCacheType, splitMode/tensorSplit, MoE operatorLoad); `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
+| `GET` | `/api/models/load/progress` | public | `200` last/current load progress (`name`, `state`: loading/loaded/failed, `loadingProgressPct`, timestamps, optional `error`); no model query returns `models`/`count`; loaded model returns state loaded/100; `404` unknown/unloaded without progress |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`, `splitMode`, `tensorSplit`, and MoE `operatorLoad` (`nCpuMoe`/`moeCacheMib`/`moeCacheCpuShare` with `mtp=false`); `501` other load fields; `400` invalid/MoE-on-dense/MTP-enable/MoE-cache-share-without-cache; `404`/`409`/`500`/`503` errors |
 | `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `aliases`, `aliasCount`, `dir`, `count`, `scannedAt`); engine-enabled builds add cached GGUF header `capabilities` (`nLayers`, `architecture`, `reasoning`, `moe`, `mtpModel`, optional `maxContext`/`expertCount`/`expertUsedCount`/`nextnPredictLayers`), `loadCapabilities` (native MTP/MoE features currently off), `sizeLabel` and expert/nextn top-level fields; `dirError` when unset/unreadable; no catalog mutation |
 | `GET` | `/api/infer/active` | public | `200` active + queued generation snapshot (`request_id`, `user_id`, `model`, `backend`, `active`); `503` no worker |
@@ -180,7 +181,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These forty method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These forty-one method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1214,9 +1215,11 @@ Service semantics:
   reported only when load is attempted; a configured but broken entry still
   appears in `/api/tags` as configured/unloaded. Names and paths are not
   derived from the host or compiled from test fixtures.
-- **Synchronous load/unload.** There is no async load, progress, cancel or
-  force endpoint. A load failure returns an error and leaves the service
-  unloaded. Context/thread parameter validity is enforced by
+- **Async load/unload.** Load/reload run on tracked background threads and
+  expose `/api/models/load/progress`; `/api/cancel` supports cooperative
+  `cancel_load`. A load failure returns an error and leaves the service
+  unloaded. Unload remains synchronous and has no progress/force endpoint.
+  Context/thread parameter validity is enforced by
   `LlamaEngine::load`; an invalid engine context/thread configuration therefore
   fails the load rather than being silently corrected. Stage 2a adds an admin
   busy gate: load/unload reject `409` instead of waiting while generation is
@@ -1237,6 +1240,9 @@ Model routes (in addition to the table above):
 - Model load/reload handlers run on a background thread and complete through
   `AsyncResponse`; `/api/cancel` with `cancel_load:true` flips the active
   llama.cpp load cancellation flag checked by its progress callback.
+- Progress polling: `/api/models/load/progress?model=` returns the latest
+  load record (`loading`/`loaded`/`failed`, percentage, timestamps, error) and
+  `state=loaded` for catalog models that are loaded but not the latest record.
 - `POST /api/models/load`: JSON body accepts the `name` or `model` alias, plus
   optional `path`. A provided name/model must exist in the catalog; if both
   `name` and `model` are present they must match. A path, if provided, must
@@ -1788,7 +1794,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the forty method/path routes above exist; the Go middleware stack
+- only the forty-one method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;
@@ -1807,7 +1813,7 @@ Known differences from the Go worker in this increment:
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
   Go-compatible `POST` JSON here;
 - no model registry, multi-slot scheduler, queue classes/priorities, parallel
-  engine generation, load progress/force or automatic replacement; the
+  engine generation, load force or automatic replacement; the
   service holds at most one loaded model, lazily auto-loads a requested
   configured model when idle, and returns `409` when a different model is
   loaded. A single worker serializes accepted

@@ -333,6 +333,9 @@ struct EngineService::Impl {
     std::mutex operation_mutex;
     std::mutex load_cancel_mutex;
     std::shared_ptr<std::atomic<bool>> load_cancel;
+    mutable std::mutex load_progress_mutex;
+    EngineLoadProgress load_progress;
+    std::shared_ptr<std::atomic<int>> load_progress_pct;
     // Separate from operation_mutex: tokenization only reads the immutable
     // vocabulary and must not wait for a long generation (Go R722/D2 parity).
     // load/unload/shutdown take this mutex while replacing/freeing the engine.
@@ -662,6 +665,24 @@ EngineOperationResult EngineService::load(
         }
     }
 
+    const auto load_progress_pct = std::make_shared<std::atomic<int>>(0);
+    {
+        std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
+        impl_->load_progress = EngineLoadProgress{};
+        impl_->load_progress.found = true;
+        impl_->load_progress.name = name;
+        impl_->load_progress.state = "loading";
+        impl_->load_progress.progress_pct = 0;
+        impl_->load_progress.started_at_unix = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count());
+        impl_->load_progress_pct = load_progress_pct;
+    }
+    ScopeGuard load_progress_guard{[&]() {
+        std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
+        impl_->load_progress_pct.reset();
+    }};
     const auto load_cancel = std::make_shared<std::atomic<bool>>(false);
     {
         std::lock_guard<std::mutex> lock(impl_->load_cancel_mutex);
@@ -676,6 +697,7 @@ EngineOperationResult EngineService::load(
 
     LlamaEngineConfig engine_config;
     engine_config.load_cancel = load_cancel;
+    engine_config.load_progress_pct = load_progress_pct;
     engine_config.model_path = normalize_split_model_path(model->path);
     engine_config.n_gpu_layers =
         options.n_gpu_layers.value_or(impl_->config.n_gpu_layers);
@@ -732,6 +754,15 @@ EngineOperationResult EngineService::load(
         result.error = load_error.empty()
                            ? "failed to load model '" + name + "'"
                            : load_error;
+        std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
+        impl_->load_progress.state = "failed";
+        impl_->load_progress.error = result.error;
+        impl_->load_progress.progress_pct =
+            load_progress_pct->load(std::memory_order_relaxed);
+        impl_->load_progress.finished_at_unix = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count());
         return result;
     }
 
@@ -767,8 +798,27 @@ EngineOperationResult EngineService::load(
         std::lock_guard<std::mutex> metrics_lock(impl_->metrics_mutex);
         ++impl_->models_loaded_total;
     }
+    {
+        std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
+        impl_->load_progress.state = "loaded";
+        impl_->load_progress.progress_pct = 100;
+        impl_->load_progress.error.clear();
+        impl_->load_progress.finished_at_unix = static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch())
+                .count());
+    }
     result.status = EngineServiceStatus::ok;
     return result;
+#endif
+}
+
+EngineLoadProgress EngineService::load_progress() const {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
+    return impl_->load_progress;
+#else
+    return {};
 #endif
 }
 
@@ -842,6 +892,12 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
         impl_->loaded_at_unix = 0;
         impl_->loaded_options = {};
         impl_->loaded_metadata = {};
+    }
+    {
+        std::lock_guard<std::mutex> lock(impl_->load_progress_mutex);
+        if (impl_->load_progress.name == name) {
+            impl_->load_progress = EngineLoadProgress{};
+        }
     }
     result.status = EngineServiceStatus::ok;
     return result;

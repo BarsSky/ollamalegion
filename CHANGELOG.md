@@ -17,6 +17,8 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native `/api/models/load/progress` polling with loading/loaded/failed state
+  and progress percentage; loaded/failed route tests included.
 - Native async model load with cooperative `cancel_load` (progress callback);
   load threads are joined on stop/destruction, engine pre-cancel and route
   no-active-load tests included.

@@ -222,6 +222,8 @@ private:
         const ol::worker_runtime::Request& request) const;
     ol::worker_runtime::Response handle_unsupported_push(
         const ol::worker_runtime::Request& request) const;
+    ol::worker_runtime::Response handle_capacity_plan(
+        const ol::worker_runtime::Request& request);
     ol::worker_runtime::Response handle_delete_model(
         const ol::worker_runtime::Request& request);
     ol::worker_runtime::StreamResponse handle_load_progress_stream(

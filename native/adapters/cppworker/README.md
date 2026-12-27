@@ -169,6 +169,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/rpc-link-probe` | public | `200` `application/octet-stream` deterministic payload, `bytes` clamped to 64 KiB..64 MiB (default 8 MiB), `Cache-Control: no-store`; `400` invalid bytes |
 | `GET` | `/api/v1/cppworker/rpc-peers` | public | truthful disabled RPC status (`rpcEnabled:false`, empty `servers`, `total:0`, `probe:"none"`, `checkedAt`) |
 | `GET` | `/api/v1/cppworker/rpc-devices` | public | truthful disabled RPC devices (`devices:[]`, `enabled:false`, `running:false`) |
+| `POST` | `/api/v1/cppworker/capacity/plan` | `auth.wrap` | `200` native flat capacity plan: `plan_id`, `fresh`, `models` with active query counts, free/total RAM/VRAM and layout fields, disabled RPC maps (`rpc_ready:false`, empty `rpc_servers`/`rpc_excluded`), and an explicit non-memfit/no-lease note; `400` invalid JSON/fields; `503` engine unavailable |
 | `POST` | `/api/pull` | public | `501` — Ollama registry pull and HF downloading are not implemented in the native worker |
 | `POST` | `/api/push` | public | `501` — Ollama registry push is not supported for llama.cpp backends |
 | `GET` | `/api/v1/cppworker/rpc-server/log` | `auth.wrap` | truthful disabled RPC server log (`enabled:false`, `state:"disabled"`, empty `lines`) |
@@ -190,7 +191,7 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These forty-nine method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These fifty method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1163,6 +1164,11 @@ Service semantics:
 - **Unsupported transfer surfaces.** `/api/pull` and `/api/push` return explicit
   `501`; no registry or Hugging Face downloader is fabricated. RPC devices are
   reported as disabled/empty via `/api/v1/cppworker/rpc-devices`.
+- **Capacity plan subset.** `/api/v1/cppworker/capacity/plan` serves a fresh
+  flat native probe: model states/active query counts, free/total RAM and VRAM,
+  empty disabled RPC maps and `rpc_ready:false`. It does not implement Go
+  memfit, lease tokens, snapshot sequencing, cgroup limits, swap, remote RAM or
+  RPC exclusion classification; the response carries a note.
 - **RPC status truthfulness.** `/api/v1/cppworker/rpc-peers` and
   `/api/v1/cppworker/rpc-server/log` report `rpcEnabled:false` and
   `state:"disabled"` because the native build has no RPC backend; they do not
@@ -1830,7 +1836,7 @@ frame, SSE tool-call chunk and usage chunk; all checks passed.
 
 Known differences from the Go worker in this increment:
 
-- only the forty-nine method/path routes above exist; the Go middleware stack
+- only the fifty method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
   are absent;

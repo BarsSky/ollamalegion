@@ -393,6 +393,19 @@ void test_available_engine(const std::string& model_path,
                   http::status::bad_request,
                   "GET /api/models/effective missing model");
 
+    response = post_json(router, "/api/v1/cppworker/capacity/plan",
+                         json{{"model", "tiny"}, {"lease", false}},
+                         bearer_headers());
+    expect_status(response, http::status::ok,
+                  "POST /api/v1/cppworker/capacity/plan");
+    const json capacity =
+        parse_json(response, "POST /api/v1/cppworker/capacity/plan");
+    check(capacity.at("fresh") == true &&
+              capacity.at("rpc_ready") == false &&
+              capacity.at("rpc_enabled") == false &&
+              capacity.at("models").is_array(),
+          "capacity plan must truthfully report native probe/RPC state");
+
     response = call(router, http::verb::get,
                     "/api/v1/cppworker/rpc-peers");
     expect_status(response, http::status::ok,

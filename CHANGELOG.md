@@ -31,6 +31,8 @@
   the currently loaded alias until unload; route test included.
 - Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
   only, loaded aliases refused, configured GGUF delete returns 501).
+- Native authenticated capacity plan subset (`/api/v1/cppworker/capacity/plan`)
+  with flat RAM/VRAM probe, active model counts and disabled RPC maps.
 - Native `/api/pull` and `/api/push` explicit 501 responses and truthful empty
   `/api/v1/cppworker/rpc-devices`; route tests included.
 - Native truthful RPC status endpoints (`rpc-peers`, `rpc-server/log`) report

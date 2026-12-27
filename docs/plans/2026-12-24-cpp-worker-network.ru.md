@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Capacity plan subset: authenticated `POST /api/v1/cppworker/capacity/plan`
+  returns a fresh flat native probe with model active counts, RAM/VRAM totals,
+  disabled RPC maps and a non-memfit/no-lease note; route test included.
 - [x] Transfer/RPC surface disclosure: `/api/pull` and `/api/push` return
   explicit 501; `/api/v1/cppworker/rpc-devices` truthfully reports empty
   disabled devices; route tests included.

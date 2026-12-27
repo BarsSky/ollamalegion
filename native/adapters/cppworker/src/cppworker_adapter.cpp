@@ -1314,6 +1314,59 @@ std::uint64_t detect_free_ram_bytes() {
 #endif
 }
 
+std::uint64_t detect_total_ram_bytes() {
+#if defined(_WIN32)
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    if (!GlobalMemoryStatusEx(&status)) return 0;
+    return static_cast<std::uint64_t>(status.ullTotalPhys);
+#else
+    std::ifstream input("/proc/meminfo");
+    std::string line;
+    while (std::getline(input, line)) {
+        const std::string prefix = "MemTotal:";
+        if (line.rfind(prefix, 0) != 0) continue;
+        try {
+            std::size_t pos = prefix.size();
+            while (pos < line.size() &&
+                   std::isspace(static_cast<unsigned char>(line[pos]))) {
+                ++pos;
+            }
+            std::size_t end = 0;
+            const unsigned long long kb =
+                std::stoull(line.substr(pos), &end, 10);
+            return static_cast<std::uint64_t>(kb) * 1024ull;
+        } catch (...) {
+            return 0;
+        }
+    }
+    return 0;
+#endif
+}
+
+std::uint64_t detect_total_vram_bytes() {
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    static std::once_flag backend_load_once;
+    std::call_once(backend_load_once, [] { ggml_backend_load_all(); });
+    std::uint64_t total = 0;
+    const std::size_t count = ggml_backend_dev_count();
+    for (std::size_t i = 0; i < count; ++i) {
+        ggml_backend_dev_t device = ggml_backend_dev_get(i);
+        if (device == nullptr ||
+            ggml_backend_dev_type(device) != GGML_BACKEND_DEVICE_TYPE_GPU) {
+            continue;
+        }
+        std::size_t free_bytes = 0;
+        std::size_t total_bytes = 0;
+        ggml_backend_dev_memory(device, &free_bytes, &total_bytes);
+        total += total_bytes;
+    }
+    return total;
+#else
+    return 0;
+#endif
+}
+
 std::uint64_t detect_free_vram_bytes() {
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     static std::once_flag backend_load_once;
@@ -3245,6 +3298,10 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                [this](const Request& request) {
                    return handle_rpc_devices(request);
                });
+    router.post("/api/v1/cppworker/capacity/plan",
+                auth.wrap([this](const Request& request) {
+                    return handle_capacity_plan(request);
+                }));
     router.post("/api/pull", [this](const Request& request) {
         return handle_unsupported_pull(request);
     });
@@ -3591,6 +3648,113 @@ bool string_ends_with_ci(const std::string& value,
                           return std::tolower(static_cast<unsigned char>(lhs)) ==
                                  std::tolower(static_cast<unsigned char>(rhs));
                       });
+}
+
+Response CppWorkerAdapter::handle_capacity_plan(const Request& request) {
+    Response unavailable;
+    if (!require_engine(*engine_service_, unavailable)) {
+        return unavailable;
+    }
+    std::string error;
+    json body = json::object();
+    if (!request.body().empty() &&
+        !parse_json_object(request.body(), body, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (body.contains("model") && !body.at("model").is_null() &&
+        !body.at("model").is_string()) {
+        return error_response(http::status::bad_request,
+                              "'model' must be a string");
+    }
+    for (const char* field : {"lease", "allow_last_known"}) {
+        if (body.contains(field) && !body.at(field).is_null() &&
+            !body.at(field).is_boolean()) {
+            return error_response(http::status::bad_request,
+                                  std::string("'") + field +
+                                      "' must be a boolean");
+        }
+    }
+    constexpr std::uint64_t kMiB = 1024ull * 1024ull;
+    const std::uint64_t ram_free = detect_free_ram_bytes();
+    const std::uint64_t ram_total = detect_total_ram_bytes();
+    const std::uint64_t vram_free = detect_free_vram_bytes();
+    const std::uint64_t vram_total = detect_total_vram_bytes();
+    std::vector<std::pair<std::string, std::size_t>> active;
+    if (generation_scheduler_) {
+        for (const auto& item : generation_scheduler_->activity_snapshot()) {
+            active.emplace_back(item.model, item.active ? 1u : 0u);
+        }
+    }
+    json models = json::array();
+    if (const EngineModelListResult list = engine_service_->list_models();
+        list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            std::size_t active_queries = 0;
+            for (const auto& item : active) {
+                if (item.first == entry.name) active_queries += item.second;
+            }
+            json item = {
+                {"name", entry.name},
+                {"state", entry.loaded ? "loaded" : "unloaded"},
+                {"size_vram", 0},
+                {"vram_usage", 0},
+                {"active_queries", active_queries},
+            };
+            if (entry.has_size) item["size_bytes"] = entry.size_bytes;
+            models.push_back(std::move(item));
+        }
+    }
+    const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::string plan_id =
+        "native-capacity-" + std::to_string(now_ms);
+    return ok_json(json{
+        {"plan_id", plan_id},
+        {"fresh", true},
+        {"capacity_source", "native_probe"},
+        {"snapshot_age_sec", 0},
+        {"snapshot_seq", 0},
+        {"capacity_epoch", 0},
+        {"rpc_registry_stale", false},
+        {"rpc_registry_expected_devices", 0},
+        {"rpc_registry_actual_devices", 0},
+        {"device_classification", json::object()},
+        {"rpc_ready", false},
+        {"rpc_servers", json::object()},
+        {"rpc_excluded", json::object()},
+        {"models", std::move(models)},
+        {"rpc_enabled", false},
+        {"rpc_servers_active", json::array()},
+        {"available_vram_mb", vram_free / kMiB},
+        {"total_vram_mb", vram_total / kMiB},
+        {"available_ram_mb", ram_free / kMiB},
+        {"ram_local_avail_mb", ram_free / kMiB},
+        {"total_ram_mb", ram_total / kMiB},
+        {"ram_local_total_mb", ram_total / kMiB},
+        {"vram_layout_free_mb", vram_free / kMiB},
+        {"vram_layout_total_mb", vram_total / kMiB},
+        {"vram_local_free_mb", vram_free / kMiB},
+        {"vram_local_total_mb", vram_total / kMiB},
+        {"vram_remote_free_mb", 0},
+        {"vram_remote_total_mb", 0},
+        {"vram_remote_nodes", 0},
+        {"ram_remote_free_mb", 0},
+        {"ram_remote_total_mb", 0},
+        {"ram_remote_nodes", 0},
+        {"ram_remote_known", false},
+        {"vram_remote_source", "disabled"},
+        {"vram_known", vram_total > 0},
+        {"ram_effective_avail_mb", ram_free / kMiB},
+        {"ram_usable_mb", ram_free / kMiB},
+        {"ram_limit_mb", 0},
+        {"ram_limit_known", false},
+        {"ram_cgroup_current_known", false},
+        {"ram_source", "native_probe"},
+        {"ram_swap_total_mb", 0},
+        {"ram_swap_free_mb", 0},
+        {"ram_swap_known", false},
+        {"note", "native flat capacity probe; no RPC/memfit/lease accounting"},
+    });
 }
 
 Response CppWorkerAdapter::handle_rpc_devices(

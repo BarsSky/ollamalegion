@@ -68,9 +68,24 @@ struct LlamaEngineMetadata {
     std::string model_description;
 };
 
+struct LlamaChatToolCall {
+    std::string id;
+    std::string name;
+    std::string arguments;
+};
+
 struct LlamaChatMessage {
     std::string role;
     std::string content;
+    std::vector<LlamaChatToolCall> tool_calls;
+    std::string tool_name;
+    std::string tool_call_id;
+};
+
+struct LlamaChatTool {
+    std::string name;
+    std::string description;
+    std::string parameters;
 };
 
 struct LlamaChatPromptResult {
@@ -78,6 +93,14 @@ struct LlamaChatPromptResult {
     bool used_template = false;
     std::string prompt;
     std::vector<std::string> stop_strings;
+    std::string error;
+};
+
+struct LlamaChatParseResult {
+    bool ok = false;
+    std::string content;
+    std::string reasoning;
+    std::vector<LlamaChatToolCall> tool_calls;
     std::string error;
 };
 
@@ -163,7 +186,22 @@ public:
     // The caller must hold engine serialization.
     LlamaChatPromptResult format_chat(
         const std::vector<LlamaChatMessage>& messages,
-        bool add_assistant = true, bool enable_thinking = true) const;
+        bool add_assistant = true, bool enable_thinking = true,
+        const std::vector<LlamaChatTool>& tools = {},
+        int tool_choice_mode = 0,
+        const std::string& tool_choice_name = "",
+        bool parallel_tool_calls = false) const;
+
+    // Re-applies the model chat template (including tools) and parses the
+    // generated assistant text into content/reasoning/tool_calls.
+    LlamaChatParseResult parse_chat(
+        const std::vector<LlamaChatMessage>& messages,
+        std::string_view generated_text,
+        bool enable_thinking = true,
+        const std::vector<LlamaChatTool>& tools = {},
+        int tool_choice_mode = 0,
+        const std::string& tool_choice_name = "",
+        bool parallel_tool_calls = false) const;
 
     // Tokenizes text into the model vocabulary. Returns false and sets error
     // on failure; tokens is cleared first.

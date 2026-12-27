@@ -11,8 +11,9 @@ service with lazy generation auto-load and one generation worker; `/api/generate
 route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
 (`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
 generation runs, and model load/unload reject as busy instead of blocking.
-There is no multi-slot scheduler, RPC, tool calling or full Go parity; basic
-text-only chat and OpenAI chat/completions surfaces now exist. The default
+There is no multi-slot scheduler, RPC or full Go parity; chat and OpenAI
+chat/completions surfaces exist, including non-stream tool calls for models
+with an embedded chat template. The default
 `OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **4/4** and its engine
 routes return an explicit 503. This is the native C++ `cppworker` adapter; the
 Go worker (`cmd/cppworker`) remains the reference and fallback. The common
@@ -45,8 +46,9 @@ the native port must eventually preserve:
 
 Most of these parity items remain unimplemented; the current Stage 2b+ adapter
 covers health/identity, the single-model engine with lazy auto-load, generate/
-chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, and the subset
-listed below. A contract-level native-vs-Go smoke now exists.
+chat/OpenAI/completions streaming, cancel/usage/reasoning/stop, non-stream
+tool calls, and the subset listed below. A contract-level native-vs-Go smoke
+now exists, including optional tool-call checks.
 
 ## Scope
 
@@ -107,9 +109,10 @@ Explicitly out of scope in this increment:
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
   the explicit subset below (including flashAttn/useMmap/kvCacheType) and reject
   other semantic fields with `501`;
-- full Go cppworker parity, native chat tool calls, prompt-template
-  `enable_thinking` for templates without embedded Jinja support and
-  structured output, OpenAI `echo`/logprobs,
+- full Go cppworker parity, streaming tool calls, full R1124/R1126 structured
+  chat parsing/special-token filtering, prompt-template `enable_thinking` for
+  templates without embedded Jinja support and structured output, OpenAI
+  `echo`/logprobs,
   grammars, embeddings routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, context
@@ -155,12 +158,12 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
-| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string as output-level reasoning control; `400` invalid messages; `501` unsupported tools/structured-output/template override; `409` model conflict; `503` engine unavailable |
-| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage` and output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`; `501` tools/response-format; `400`/`409`/`503` errors |
+| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string and non-stream `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; `400` invalid messages or tools without a model template; `501` streaming tools/structured output/template override; `409` model conflict; `503` engine unavailable |
+| `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort` and non-stream `tools`/`tool_choice`/`parallel_tool_calls`; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; `400` tools without a model template; `501` streaming tools/response_format/functions/function_call; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`; `501` echo/logprobs/best_of/suffix; `400`/`409`/`503` errors |
 | `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
-These twenty-one method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
+These twenty-six method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
 name/state/size/default/loaded_at, `/api/ps` uses Go's digest formula and
 reports GGUF architecture/parameter size/quantization with a weights-only
@@ -1554,8 +1557,9 @@ help, registration).
 worker on portable response structure (not model text): `/health`, `/api/tags`,
 `/api/ps`, `POST /api/show`, `/api/generate`, `/api/chat` (including NDJSON streaming), `/v1/chat/completions`
 (including SSE finish/usage chunk ordering and `include_usage=false`),
-`/v1/completions` and `/api/tokenize`. Both workers must already have their
-selected models loaded.
+`/v1/completions` and `/api/tokenize`. With `--with-tools` it also compares
+non-stream Ollama and OpenAI `get_weather` tool calls. Both workers must
+already have their selected models loaded.
 
 ```powershell
 python native/adapters/cppworker/tests/parity_smoke.py `
@@ -1563,7 +1567,8 @@ python native/adapters/cppworker/tests/parity_smoke.py `
   --go-url http://127.0.0.1:18230 `
   --native-model qwen3 `
   --go-model Qwen3-4B-Instruct-2507-Q4_K_M `
-  --api-token parity-token
+  --api-token parity-token `
+  --with-tools
 ```
 
 The probe was run against a temporary `ollama-legion/cppworker:gpu-r1193`
@@ -1574,13 +1579,16 @@ treats those two generate fields as optional. The streaming `/api/chat` checks
 confirmed the initial empty frame and final content equals the concatenation of
 deltas on both sides. OpenAI SSE checks confirmed finish→usage chunk ordering
 and absence of a usage chunk with `include_usage=false` on both sides. This is a
-contract smoke, not a claim of full Go parity and not part of CTest.
+contract smoke, not a claim of full Go parity and not part of CTest. The
+`--with-tools` run against the same image compared tool-call `done_reason`/
+`finish_reason`, function name, arguments object/string form, IDs and empty
+visible content on both surfaces; all checks passed.
 
 ## Limitations and next increments
 
 Known differences from the Go worker in this increment:
 
-- only the twenty-one method/path routes above exist; the Go middleware stack
+- only the twenty-six method/path routes above exist; the Go middleware stack
   (CORS, access logging, recover, request IDs, error-response wrapping),
   `/api/embed`/`/api/embeddings`,
   `/api/ollama/generate`, `/api/ollama/tags`, `/load` and the other Go handlers
@@ -1589,8 +1597,10 @@ Known differences from the Go worker in this increment:
   load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views
   and `/api/info` is a subset; `/api/models/load-with-params` and
   `/api/models/reload` support only the listed subset (including runtime
-  flashAttn/useMmap/kvCacheType); `/api/chat` is text-only and rejects tools,
-  structured output, logit bias and template overrides with `501`;
+  flashAttn/useMmap/kvCacheType); `/api/chat` supports non-stream tool calls
+  only for models with an embedded chat template (Qwen-style JSON/XML fallback),
+  rejects streaming tools, structured output, logit bias and template overrides
+  with `501`, and returns `400` when tools are supplied without a template;
 - the `"build"`-on-empty deviation described in the version contract;
 - the common router's compact `404`/`405` bodies and method-aware 405s differ
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and
@@ -1611,12 +1621,16 @@ Known differences from the Go worker in this increment:
   `prompt`, `stream=false` (normal async JSON) or `stream=true` (NDJSON
   streaming), and `max_tokens`/`maxTokens`/`options.num_predict`; other Ollama
   sampling options and context input/output continuation
-  are not implemented. `/api/chat` is text-only, splits reasoning output into
-  `thinking`/`reasoning` (or `reasoning_content` on OpenAI), and parses
-  output-level `think`/reasoning controls; tools, prompt-template
-  fallback-template `enable_thinking`, grammar/format, logit bias, template overrides and
-  owner-specific reasoning policy are not implemented; generation is greedy and uses the
-  embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
+  are not implemented. `/api/chat` splits reasoning output into
+  `thinking`/`reasoning` (or `reasoning_content` on OpenAI), parses
+  output-level `think`/reasoning controls, preserves tool definitions and
+  tool-call history, and parses non-stream model tool calls; streaming tool
+  calls, full R1124/R1126 structured parsing/special-token filtering,
+  prompt-template `enable_thinking` for fallback templates, grammar/format,
+  logit bias, template overrides and owner-specific reasoning policy are not
+  implemented; generation is greedy and uses the embedded/fallback template.
+  Chat-template prompts are tokenized with `parse_special=true`, matching
+  `bridge_infer`. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
   there is no OpenAI echo/logprobs, no client-disconnect cancellation, no
   request timeout and no fabricated cancel. `/api/cancel` cooperatively stops

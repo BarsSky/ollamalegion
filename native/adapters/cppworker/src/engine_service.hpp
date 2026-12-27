@@ -103,9 +103,24 @@ struct EngineOperationResult {
     bool already_loaded = false;
 };
 
+struct EngineToolCall {
+    std::string id;
+    std::string name;
+    std::string arguments;
+};
+
 struct EngineChatMessage {
     std::string role;
     std::string content;
+    std::vector<EngineToolCall> tool_calls;
+    std::string tool_name;
+    std::string tool_call_id;
+};
+
+struct EngineChatTool {
+    std::string name;
+    std::string description;
+    std::string parameters;
 };
 
 enum class EngineResponseKind {
@@ -123,6 +138,10 @@ struct EngineGenerateRequest {
     // formatter runs on the serialized generation worker while the engine is
     // locked; messages are validated again there.
     std::vector<EngineChatMessage> chat_messages;
+    std::vector<EngineChatTool> tools;
+    int tool_choice_mode = 0;  // 0 auto, 1 required, 2 none
+    std::string tool_choice_name;
+    bool parallel_tool_calls = false;
     std::optional<std::uint32_t> max_tokens;
     EngineResponseKind response_kind = EngineResponseKind::generate;
     // Optional cancellation flag set by the active scheduler job.
@@ -155,6 +174,9 @@ struct EngineGenerateResult {
     std::string text;
     std::string done_reason;
     bool prompt_opens_reasoning = false;
+    bool parsed_chat = false;
+    std::string reasoning;
+    std::vector<EngineToolCall> tool_calls;
     std::uint32_t prompt_token_count = 0;
     std::uint32_t generated_token_count = 0;
     std::vector<std::int32_t> prompt_tokens;

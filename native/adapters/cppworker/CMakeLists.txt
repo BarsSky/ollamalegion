@@ -185,6 +185,8 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
     enable_testing()
     add_executable(ol_cppworker_adapter_tests tests/test_cppworker_adapter.cpp)
     target_link_libraries(ol_cppworker_adapter_tests PRIVATE ol_cppworker_adapter)
+    target_include_directories(ol_cppworker_adapter_tests
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     add_test(NAME ol_cppworker_adapter COMMAND ol_cppworker_adapter_tests)
 
     add_executable(ol_cppworker_reasoning_tests

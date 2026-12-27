@@ -1,5 +1,7 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
 
+#include "tool_call_parser.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <boost/asio/connect.hpp>
@@ -32,6 +34,7 @@ using ol::adapters::cppworker::CppWorkerConfig;
 using ol::adapters::cppworker::CppWorkerState;
 using ol::adapters::cppworker::kInitializingVersion;
 using ol::adapters::cppworker::make_api_auth;
+using ol::adapters::cppworker::parse_fallback_tool_calls;
 using ol::worker_runtime::ApiAuth;
 using ol::worker_runtime::ApiAuthOrder;
 using ol::worker_runtime::HttpServerOptions;
@@ -678,11 +681,50 @@ void test_runtime_http() {
     check_no_token_leak(unknown_post, kTestToken, "POST on an unknown path");
 }
 
+void test_fallback_tool_calls() {
+    const auto json_call = parse_fallback_tool_calls(
+        "<|im_start|>assistant\n<tool_call>\n"
+        "{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\"}}\n"
+        "</tool_call>");
+    check(json_call.parsed && json_call.tool_calls.size() == 1 &&
+              json_call.tool_calls[0].name == "get_weather" &&
+              json_call.text.empty(),
+          "fallback JSON tool_call must parse and strip service markup");
+    if (!json_call.tool_calls.empty()) {
+        const json arguments =
+            json::parse(json_call.tool_calls[0].arguments, nullptr, false);
+        check(!arguments.is_discarded() &&
+                  arguments.value("city", "") == "Paris",
+              "fallback JSON tool_call arguments");
+    }
+
+    const auto xml_call = parse_fallback_tool_calls(
+        "<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n"
+        "<parameter=city>\nParis\n</parameter>\n</function>\n</tool_call>");
+    check(xml_call.parsed && xml_call.tool_calls.size() == 1 &&
+              xml_call.tool_calls[0].name == "get_weather" &&
+              xml_call.text.find("<think>") != std::string::npos,
+          "fallback XML tool_call must parse and preserve reasoning tags");
+    if (!xml_call.tool_calls.empty()) {
+        const json arguments =
+            json::parse(xml_call.tool_calls[0].arguments, nullptr, false);
+        check(!arguments.is_discarded() &&
+                  arguments.value("city", "") == "Paris",
+              "fallback XML tool_call arguments");
+    }
+
+    const auto plain = parse_fallback_tool_calls("plain answer");
+    check(!plain.parsed && plain.tool_calls.empty() &&
+              plain.text == "plain answer",
+          "plain text must not be treated as a tool call");
+}
+
 } // namespace
 
 int main() {
     test_config_state_and_direct_routes();
     test_runtime_http();
+    test_fallback_tool_calls();
     std::cout << "PASS: cppworker health aliases, version identity and public routes\n";
     return 0;
 }

@@ -1,5 +1,14 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native non-stream tool calls: Ollama `/api/chat` and OpenAI
+  `/v1/chat/completions` accept `tools`/`tool_choice`/`parallel_tool_calls`
+  and tool-call history, preserve definitions/arguments, return generated call
+  IDs and `done_reason`/`finish_reason=tool_calls`; embedded templates use
+  common parsing, Qwen `<tool_call>` JSON/XML uses a fallback parser, streaming
+  tools are explicit `501`, and tools without an embedded template are `400`.
+  Generation prompts now tokenize with `parse_special=true` like Go's
+  `bridge_infer`. Adapter parser tests, route tests and Go r1193 parity smoke
+  `--with-tools` pass.
 - Native C++ cppworker: standalone `ol_cppworker` with explicit CLI/env
   host/port/token/model-catalog/engine options; loaded-only `GET /api/models`,
   `GET /api/ps`, `GET /v1/models` (Go digest formula, GGUF architecture,

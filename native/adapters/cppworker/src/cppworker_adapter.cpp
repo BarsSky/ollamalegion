@@ -1,6 +1,7 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
 
 #include "engine_service.hpp"
+#include "tool_call_parser.hpp"
 #include "generation_scheduler.hpp"
 #include "reasoning_parser.hpp"
 
@@ -611,11 +612,6 @@ bool read_chat_messages(const json& body,
                     "].role is required and must be a string";
             return false;
         }
-        if (!item.contains("content") || !item.at("content").is_string()) {
-            error = "messages[" + std::to_string(i) +
-                    "].content is required and must be a string";
-            return false;
-        }
         const std::string role = item.at("role").get<std::string>();
         if (role != "system" && role != "user" && role != "assistant" &&
             role != "tool") {
@@ -623,15 +619,161 @@ bool read_chat_messages(const json& body,
                     "].role is not supported: " + role;
             return false;
         }
-        if (item.contains("tool_calls") && !item.at("tool_calls").is_null() &&
-            (!item.at("tool_calls").is_array() ||
-             !item.at("tool_calls").empty())) {
-            error = "tool_calls in chat history are not implemented by the "
-                    "native chat surface yet";
+        const bool has_tool_calls =
+            item.contains("tool_calls") && !item.at("tool_calls").is_null() &&
+            item.at("tool_calls").is_array() && !item.at("tool_calls").empty();
+        const bool content_is_string =
+            item.contains("content") && item.at("content").is_string();
+        if (!content_is_string &&
+            !(role == "assistant" && has_tool_calls &&
+              item.contains("content") && item.at("content").is_null())) {
+            error = "messages[" + std::to_string(i) +
+                    "].content is required and must be a string";
             return false;
         }
-        messages.push_back(EngineChatMessage{
-            role, item.at("content").get<std::string>()});
+        EngineChatMessage message;
+        message.role = role;
+        if (content_is_string) {
+            message.content = item.at("content").get<std::string>();
+        }
+        if (item.contains("tool_calls") && !item.at("tool_calls").is_null()) {
+            if (!item.at("tool_calls").is_array()) {
+                error = "messages[" + std::to_string(i) +
+                        "].tool_calls must be an array";
+                return false;
+            }
+            for (const auto& call : item.at("tool_calls")) {
+                if (!call.is_object() || !call.contains("function") ||
+                    !call.at("function").is_object()) {
+                    error = "messages[" + std::to_string(i) +
+                            "].tool_calls entries must be function objects";
+                    return false;
+                }
+                const auto& function = call.at("function");
+                if (!function.contains("name") ||
+                    !function.at("name").is_string()) {
+                    error = "tool call function.name must be a string";
+                    return false;
+                }
+                EngineToolCall parsed;
+                parsed.name = function.at("name").get<std::string>();
+                if (call.contains("id") && call.at("id").is_string()) {
+                    parsed.id = call.at("id").get<std::string>();
+                }
+                if (function.contains("arguments")) {
+                    const auto& arguments = function.at("arguments");
+                    if (arguments.is_string()) {
+                        parsed.arguments = arguments.get<std::string>();
+                    } else if (!arguments.is_null()) {
+                        parsed.arguments = arguments.dump();
+                    }
+                }
+                message.tool_calls.push_back(std::move(parsed));
+            }
+        }
+        if (item.contains("tool_call_id") && item.at("tool_call_id").is_string()) {
+            message.tool_call_id = item.at("tool_call_id").get<std::string>();
+        }
+        if (item.contains("tool_name") && item.at("tool_name").is_string()) {
+            message.tool_name = item.at("tool_name").get<std::string>();
+        } else if (item.contains("name") && item.at("name").is_string()) {
+            message.tool_name = item.at("name").get<std::string>();
+        }
+        messages.push_back(std::move(message));
+    }
+    return true;
+}
+
+std::string lower_trim(std::string value);
+
+bool read_chat_tools(const json& body, std::vector<EngineChatTool>& tools,
+                     int& tool_choice_mode, std::string& tool_choice_name,
+                     bool& parallel_tool_calls, std::string& error) {
+    tools.clear();
+    tool_choice_mode = 0;
+    tool_choice_name.clear();
+    parallel_tool_calls = false;
+    if (body.contains("tools") && !body.at("tools").is_null()) {
+        if (!body.at("tools").is_array()) {
+            error = "'tools' must be an array";
+            return false;
+        }
+        for (std::size_t i = 0; i < body.at("tools").size(); ++i) {
+            const auto& item = body.at("tools").at(i);
+            if (!item.is_object() || !item.contains("function") ||
+                !item.at("function").is_object()) {
+                error = "tools[" + std::to_string(i) +
+                        "] must be a function tool object";
+                return false;
+            }
+            const auto& function = item.at("function");
+            if (!function.contains("name") || !function.at("name").is_string() ||
+                function.at("name").get<std::string>().empty()) {
+                error = "tools[" + std::to_string(i) +
+                        "].function.name is required and must not be empty";
+                return false;
+            }
+            EngineChatTool tool;
+            tool.name = function.at("name").get<std::string>();
+            if (function.contains("description") &&
+                !function.at("description").is_null()) {
+                if (!function.at("description").is_string()) {
+                    error = "tools[" + std::to_string(i) +
+                            "].function.description must be a string";
+                    return false;
+                }
+                tool.description = function.at("description").get<std::string>();
+            }
+            tool.parameters = "{}";
+            if (function.contains("parameters") &&
+                !function.at("parameters").is_null()) {
+                if (function.at("parameters").is_string()) {
+                    tool.parameters = function.at("parameters").get<std::string>();
+                } else if (function.at("parameters").is_object() ||
+                           function.at("parameters").is_array()) {
+                    tool.parameters = function.at("parameters").dump();
+                } else {
+                    error = "tools[" + std::to_string(i) +
+                            "].function.parameters must be a JSON schema";
+                    return false;
+                }
+            }
+            tools.push_back(std::move(tool));
+        }
+    }
+    if (body.contains("tool_choice") && !body.at("tool_choice").is_null()) {
+        const auto& choice = body.at("tool_choice");
+        if (choice.is_string()) {
+            const std::string value = lower_trim(choice.get<std::string>());
+            if (value == "auto") {
+                tool_choice_mode = 0;
+            } else if (value == "required") {
+                tool_choice_mode = 1;
+            } else if (value == "none") {
+                tool_choice_mode = 2;
+            } else {
+                error = "'tool_choice' must be auto, required, none or a function object";
+                return false;
+            }
+        } else if (choice.is_object() && choice.contains("function") &&
+                   choice.at("function").is_object() &&
+                   choice.at("function").contains("name") &&
+                   choice.at("function").at("name").is_string()) {
+            tool_choice_mode = 0;
+            tool_choice_name =
+                choice.at("function").at("name").get<std::string>();
+        } else {
+            error = "'tool_choice' must be auto, required, none or a function object";
+            return false;
+        }
+    }
+    if (body.contains("parallel_tool_calls") &&
+        !body.at("parallel_tool_calls").is_null()) {
+        if (!body.at("parallel_tool_calls").is_boolean()) {
+            error = "'parallel_tool_calls' must be a boolean";
+            return false;
+        }
+        parallel_tool_calls = body.at("parallel_tool_calls").get<bool>();
     }
     return true;
 }
@@ -726,7 +868,154 @@ std::string openai_text_completion_id() {
 }
 
 std::string openai_finish_reason(const std::string& done_reason) {
-    return done_reason == "length" ? "length" : "stop";
+    if (done_reason == "length") return "length";
+    if (done_reason == "tool_calls") return "tool_calls";
+    return "stop";
+}
+
+std::string generated_tool_call_id(const EngineToolCall& call,
+                                   std::size_t index) {
+    if (!call.id.empty()) return call.id;
+    static std::atomic<std::uint64_t> counter{0};
+    return "call_" + std::to_string(counter.fetch_add(1)) + "_" +
+           std::to_string(index);
+}
+
+json ollama_tool_calls_json(const std::vector<EngineToolCall>& calls) {
+    json out = json::array();
+    for (std::size_t i = 0; i < calls.size(); ++i) {
+        const auto& call = calls[i];
+        json item = {{"id", generated_tool_call_id(call, i)},
+                     {"type", "function"},
+                     {"function", json{{"name", call.name}}}};
+        json arguments = json::parse(call.arguments, nullptr, false);
+        if (arguments.is_discarded()) arguments = json::object();
+        item["function"]["arguments"] = arguments;
+        out.push_back(std::move(item));
+    }
+    return out;
+}
+
+json openai_tool_calls_json(const std::vector<EngineToolCall>& calls) {
+    json out = json::array();
+    for (std::size_t i = 0; i < calls.size(); ++i) {
+        const auto& call = calls[i];
+        out.push_back(json{
+            {"id", generated_tool_call_id(call, i)},
+            {"type", "function"},
+            {"function", json{{"name", call.name},
+                              {"arguments", call.arguments}}},
+        });
+    }
+    return out;
+}
+
+std::string strip_leading_chat_markers(std::string text) {
+    for (;;) {
+        const std::size_t begin = text.find_first_not_of(" \t\r\n");
+        if (begin == std::string::npos) return {};
+        if (begin > 0) text.erase(0, begin);
+        if (text.rfind("<|im_start|>assistant", 0) == 0) {
+            text.erase(0, std::string("<|im_start|>assistant").size());
+            continue;
+        }
+        if (text.rfind("<|assistant|>", 0) == 0) {
+            text.erase(0, std::string("<|assistant|>").size());
+            continue;
+        }
+        break;
+    }
+    return text;
+}
+
+bool parse_fallback_tool_call(std::string_view block, EngineToolCall& out) {
+    const std::string inner = trim_ascii(block);
+    if (inner.empty()) return false;
+    if (inner.front() == '{') {
+        const json parsed = json::parse(inner, nullptr, false);
+        if (parsed.is_discarded() || !parsed.is_object()) return false;
+        std::string name;
+        if (parsed.contains("name") && parsed.at("name").is_string()) {
+            name = parsed.at("name").get<std::string>();
+        } else if (parsed.contains("function") &&
+                   parsed.at("function").is_object() &&
+                   parsed.at("function").contains("name") &&
+                   parsed.at("function").at("name").is_string()) {
+            name = parsed.at("function").at("name").get<std::string>();
+        }
+        if (name.empty()) return false;
+        std::string arguments = "{}";
+        const json* args = nullptr;
+        if (parsed.contains("arguments")) args = &parsed.at("arguments");
+        else if (parsed.contains("parameters")) args = &parsed.at("parameters");
+        if (args != nullptr) {
+            if (args->is_string()) {
+                arguments = args->get<std::string>();
+            } else if (!args->is_null()) {
+                arguments = args->dump();
+            }
+        }
+        out.name = std::move(name);
+        out.arguments = std::move(arguments);
+        return true;
+    }
+    const std::size_t function_pos = inner.find("<function=");
+    if (function_pos == std::string::npos) return false;
+    const std::size_t name_start = function_pos + 10;
+    const std::size_t name_end = inner.find('>', name_start);
+    if (name_end == std::string::npos) return false;
+    std::string name = trim_ascii(
+        std::string_view(inner).substr(name_start, name_end - name_start));
+    if (name.empty()) return false;
+    json arguments = json::object();
+    std::size_t pos = name_end + 1;
+    while (true) {
+        const std::size_t parameter = inner.find("<parameter=", pos);
+        if (parameter == std::string::npos) break;
+        const std::size_t key_start = parameter + 11;
+        const std::size_t key_end = inner.find('>', key_start);
+        if (key_end == std::string::npos) break;
+        const std::string key = trim_ascii(
+            std::string_view(inner).substr(key_start, key_end - key_start));
+        const std::size_t value_start = key_end + 1;
+        const std::size_t close = inner.find("</parameter>", value_start);
+        if (close == std::string::npos || key.empty()) break;
+        arguments[key] = trim_ascii(
+            std::string_view(inner).substr(value_start, close - value_start));
+        pos = close + 12;
+    }
+    out.name = std::move(name);
+    out.arguments = arguments.dump();
+    return true;
+}
+
+void apply_fallback_tool_calls(EngineGenerateResult& result) {
+    if (result.tool_calls.empty()) {
+        FallbackToolCallParseResult parsed =
+            parse_fallback_tool_calls(result.text);
+        if (parsed.parsed) {
+            result.tool_calls = std::move(parsed.tool_calls);
+            result.text = std::move(parsed.text);
+            result.parsed_chat = false;
+            result.reasoning.clear();
+        }
+    }
+    if (!result.tool_calls.empty()) {
+        result.done_reason = "tool_calls";
+    }
+}
+
+ReasoningSplit parsed_chat_reasoning(const EngineGenerateResult& result) {
+    if (result.parsed_chat) {
+        ReasoningSplit parsed;
+        parsed.reasoning = result.reasoning;
+        parsed.content = result.text;
+        parsed.has_reasoning = !result.reasoning.empty();
+        return parsed;
+    }
+    return result.prompt_opens_reasoning
+               ? split_reasoning_content_implied(result.text)
+               : split_reasoning_content(result.text);
 }
 bool read_openai_stream_usage(const json& body, bool& include_usage,
                               std::string& error) {
@@ -1490,6 +1779,43 @@ void stream_openai_completions_response(EngineService& engine_service,
 }
 
 } // namespace
+
+FallbackToolCallParseResult parse_fallback_tool_calls(std::string text) {
+    FallbackToolCallParseResult result;
+    result.text = std::move(text);
+    std::vector<EngineToolCall> calls;
+    std::string cleaned;
+    std::size_t pos = 0;
+    std::size_t after_last = 0;
+    const std::string& source = result.text;
+    while (pos < source.size()) {
+        const std::size_t open = source.find("<tool_call>", pos);
+        if (open == std::string::npos) break;
+        const std::size_t close = source.find("</tool_call>", open + 11);
+        const std::size_t block_end =
+            close == std::string::npos ? source.size() : close;
+        EngineToolCall call;
+        if (parse_fallback_tool_call(
+                std::string_view(source).substr(open + 11,
+                                                block_end - (open + 11)),
+                call)) {
+            cleaned += source.substr(after_last, open - after_last);
+            calls.push_back(std::move(call));
+            after_last =
+                close == std::string::npos ? source.size() : close + 12;
+            pos = after_last;
+        } else {
+            pos = block_end + 1;
+        }
+    }
+    if (!calls.empty()) {
+        cleaned += source.substr(after_last);
+        result.tool_calls = std::move(calls);
+        result.text = strip_leading_chat_markers(std::move(cleaned));
+        result.parsed = true;
+    }
+    return result;
+}
 
 CppWorkerAdapter::CppWorkerAdapter(CppWorkerConfig config, CppWorkerState state)
     : config_(std::move(config)),
@@ -2938,14 +3264,13 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("tools") || unsupported("tool_choice") ||
-        unsupported("format") || unsupported("grammar") ||
+    if (unsupported("format") || unsupported("grammar") ||
         unsupported("template") || unsupported("raw") ||
         unsupported("logit_bias")) {
         return error_response(
             http::status::not_implemented,
-            "tools/reasoning/structured output/template overrides are not "
-            "implemented by the native /api/chat surface yet");
+            "structured output/template overrides are not implemented by the "
+            "native /api/chat surface yet");
     }
 
     bool stream_requested = false;
@@ -2994,6 +3319,19 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     if (!read_ollama_stop(body, stop_strings, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::vector<EngineChatTool> tools;
+    int tool_choice_mode = 0;
+    std::string tool_choice_name;
+    bool parallel_tool_calls = false;
+    if (!read_chat_tools(body, tools, tool_choice_mode, tool_choice_name,
+                         parallel_tool_calls, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    if (stream_requested && !tools.empty()) {
+        return error_response(
+            http::status::not_implemented,
+            "streaming tool calls are not implemented by the native worker yet");
+    }
 
     {
         int load_status = 0;
@@ -3014,6 +3352,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.tools = std::move(tools);
+    engine_request.tool_choice_mode = tool_choice_mode;
+    engine_request.tool_choice_name = std::move(tool_choice_name);
+    engine_request.parallel_tool_calls = parallel_tool_calls;
     engine_request.response_kind = EngineResponseKind::chat;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -3087,13 +3429,12 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("tools") || unsupported("tool_choice") ||
-        unsupported("response_format") || unsupported("functions") ||
+    if (unsupported("response_format") || unsupported("functions") ||
         unsupported("function_call") || unsupported("logit_bias")) {
         return openai_error_response(
             http::status::not_implemented,
-            "tools/reasoning/structured output are not implemented by the "
-            "native OpenAI chat surface yet",
+            "structured output are not implemented by the native OpenAI chat "
+            "surface yet",
             "not_implemented");
     }
     if (body.contains("n") && !body.at("n").is_null()) {
@@ -3147,6 +3488,20 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         !read_stop_sequences(body.at("stop"), stop_strings, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    std::vector<EngineChatTool> tools;
+    int tool_choice_mode = 0;
+    std::string tool_choice_name;
+    bool parallel_tool_calls = false;
+    if (!read_chat_tools(body, tools, tool_choice_mode, tool_choice_name,
+                         parallel_tool_calls, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+    if (stream_requested && !tools.empty()) {
+        return openai_error_response(
+            http::status::not_implemented,
+            "streaming tool calls are not implemented by the native worker yet",
+            "not_implemented");
+    }
 
     {
         int load_status = 0;
@@ -3169,6 +3524,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.include_reasoning = include_reasoning;
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
+    engine_request.tools = std::move(tools);
+    engine_request.tool_choice_mode = tool_choice_mode;
+    engine_request.tool_choice_name = std::move(tool_choice_name);
+    engine_request.parallel_tool_calls = parallel_tool_calls;
     engine_request.response_kind = EngineResponseKind::openai_chat;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
@@ -3386,7 +3745,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
 Response CppWorkerAdapter::make_openai_completions_response(
     const EngineGenerateRequest& request) {
     const auto started = std::chrono::steady_clock::now();
-    const EngineGenerateResult result = engine_service_->generate(request);
+    EngineGenerateResult result = engine_service_->generate(request);
     if (result.status != EngineServiceStatus::ok) {
         return openai_error_response(
             engine_status_to_http(result.status),
@@ -3426,7 +3785,7 @@ Response CppWorkerAdapter::make_openai_completions_response(
 Response CppWorkerAdapter::make_openai_chat_response(
     const EngineGenerateRequest& request) {
     const auto started = std::chrono::steady_clock::now();
-    const EngineGenerateResult result = engine_service_->generate(request);
+    EngineGenerateResult result = engine_service_->generate(request);
     if (result.status != EngineServiceStatus::ok) {
         return openai_error_response(
             engine_status_to_http(result.status),
@@ -3439,11 +3798,22 @@ Response CppWorkerAdapter::make_openai_chat_response(
             .count();
     const std::uint32_t prompt_tokens = result.prompt_token_count;
     const std::uint32_t completion_tokens = result.generated_token_count;
-    const ReasoningSplit parsed =
-        result.prompt_opens_reasoning
-            ? split_reasoning_content_implied(result.text)
-            : split_reasoning_content(result.text);
-    json message = {{"role", "assistant"}, {"content", parsed.content}};
+    if (!request.tools.empty()) apply_fallback_tool_calls(result);
+    result.text = strip_leading_chat_markers(std::move(result.text));
+    const ReasoningSplit parsed = parsed_chat_reasoning(result);
+    std::string visible_content = parsed.content;
+    if (!result.tool_calls.empty() &&
+        trim_ascii(visible_content).empty()) {
+        visible_content.clear();
+    }
+    json message = {{"role", "assistant"},
+                    {"content", visible_content.empty() &&
+                                        !result.tool_calls.empty()
+                                    ? json(nullptr)
+                                    : json(visible_content)}};
+    if (!result.tool_calls.empty()) {
+        message["tool_calls"] = openai_tool_calls_json(result.tool_calls);
+    }
     if (request.include_reasoning && !parsed.reasoning.empty()) {
         message["reasoning_content"] = parsed.reasoning;
     }
@@ -3467,7 +3837,7 @@ Response CppWorkerAdapter::make_openai_chat_response(
 Response CppWorkerAdapter::make_chat_response(
     const EngineGenerateRequest& request) {
     const auto started = std::chrono::steady_clock::now();
-    const EngineGenerateResult result = engine_service_->generate(request);
+    EngineGenerateResult result = engine_service_->generate(request);
     if (result.status != EngineServiceStatus::ok) {
         return engine_error_response(result.status, result.error,
                                      "chat failed");
@@ -3476,11 +3846,18 @@ Response CppWorkerAdapter::make_chat_response(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - started)
             .count();
-    const ReasoningSplit parsed =
-        result.prompt_opens_reasoning
-            ? split_reasoning_content_implied(result.text)
-            : split_reasoning_content(result.text);
-    json message = {{"role", "assistant"}, {"content", parsed.content}};
+    if (!request.tools.empty()) apply_fallback_tool_calls(result);
+    result.text = strip_leading_chat_markers(std::move(result.text));
+    const ReasoningSplit parsed = parsed_chat_reasoning(result);
+    std::string visible_content = parsed.content;
+    if (!result.tool_calls.empty() &&
+        trim_ascii(visible_content).empty()) {
+        visible_content.clear();
+    }
+    json message = {{"role", "assistant"}, {"content", visible_content}};
+    if (!result.tool_calls.empty()) {
+        message["tool_calls"] = ollama_tool_calls_json(result.tool_calls);
+    }
     if (request.include_reasoning && !parsed.reasoning.empty()) {
         message["reasoning"] = parsed.reasoning;
         message["thinking"] = parsed.reasoning;

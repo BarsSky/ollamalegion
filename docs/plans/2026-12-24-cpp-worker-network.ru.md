@@ -339,17 +339,18 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Полный Go `/api/info` (GPU/net/query metrics) и model lifecycle ещё нет.
 - [x] Базовый `POST /api/chat`: messages system/user/assistant/tool, embedded
   llama.cpp chat template или Go-compatible manual fallback, non-stream JSON и
-  NDJSON streaming, usage/done_reason; tools/format/grammar/template/raw/
+  NDJSON streaming, usage/done_reason; format/grammar/template/raw/
   logit_bias явно `501`; `think` принимается как output-level control. Tiny
   fixture расширен `<`, `|`, `>` для role-markers;
   MinGW default CTest 3/3, MSVC route test (включая non-stream chat и 501),
-  standalone streaming smoke прошли. Tools/structured parser ещё нет.
+  standalone streaming smoke прошли. Non-stream tools добавлены позже (см.
+  R1118 tool-call check).
 - [x] Базовый OpenAI `POST /v1/chat/completions`: `chat.completion` с usage,
   SSE `chat.completion.chunk` + `[DONE]`, OpenAI-форма ошибок для dispatch;
-  tools/response_format/function-calling явно `501`; `reasoning_effort` и
+  response_format/functions/function_call явно `501`; `reasoning_effort` и
   `chat_template_kwargs.enable_thinking` принимаются как output-level control.
   MinGW default CTest 3/3, MSVC route test и standalone non-stream/SSE smoke
-  прошли. Tools/reasoning ещё нет.
+  прошли. Non-stream tools добавлены позже; reasoning поддержан.
 - [x] Базовый OpenAI `POST /v1/completions`: `text_completion` с usage и SSE
   chunks + `[DONE]`; `stop` поддерживается; echo/logprobs/best_of/suffix/n!=1
   явно `501`.
@@ -450,7 +451,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   finish→usage/include_usage=false; прогон против
   `ollama-legion/cppworker:gpu-r1193` и native CPU на одном Qwen3-4B GGUF
   прошёл (Go r1193: POST show, generate done_reason/eval_count отсутствуют).
-  Это не полный conformance и не CTest.
+  Опция `--with-tools` дополнительно сравнивает non-stream Ollama/OpenAI
+  tool calls (done/finish reason, имя функции, аргументы, id, пустой visible
+  content); прогон против Go r1193 и native CPU PASSED. Это не полный
+  conformance и не CTest.
 - [x] Client stop strings: `/api/generate`/`/api/chat` `options.stop` (string
   или массив), OpenAI `stop` на chat/completions; mapped в engine stop-механизм
   с holdback; route tests покрывают generate/chat/OpenAI stop и non-matching
@@ -468,10 +472,21 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   direct C API fallback still unable to carry it.
   Route tests cover think true/false/low and reasoning_effort=none; default
   CTest 4/4; route/async tests passed.
-- [ ] Ollama/OpenAI chat tools/options; R1124/R1126-совместимый структурный
-  chat parser и special-token filter.
-- [ ] Tool calls/prompt-side think policy для fallback-шаблонов; conformance
-  против Go-воркера.
+- [x] Non-stream Ollama/OpenAI tool calls: `tools`/`tool_choice`/
+  `parallel_tool_calls`, tool-call history (`assistant.tool_calls`, `role:tool`,
+  `tool_call_id`/name), tool definitions passthrough, Ollama object and OpenAI
+  string arguments, generated call IDs, `done_reason`/`finish_reason=tool_calls`,
+  and content cleanup. Embedded chat templates use common parsing; Qwen-style
+  JSON and `<function=...>` XML `<tool_call>` blocks use a fallback parser.
+  `parse_special=true` for generation prompts brings Qwen tool prompts to
+  Go-equivalent token counts/output. Route tests cover no-template `400` and
+  streaming-tools `501`; adapter parser unit tests cover JSON/XML/plain text;
+  Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
+  follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
+  Remaining: streaming tool calls, full R1124/R1126 structured parser and
+  special-token filter.
+- [ ] Streaming tool calls/prompt-side think policy для fallback-шаблонов;
+  полный conformance против Go-воркера.
 - [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
   metrics/диагностика; совместимость с балансером.
 - [ ] Profile/reasoning defaults и model-family data без model-specific env.

@@ -124,6 +124,8 @@ def main() -> int:
     parser.add_argument("--go-model", required=True)
     parser.add_argument("--api-token", default="")
     parser.add_argument("--max-tokens", type=int, default=4)
+    parser.add_argument("--with-tools", action="store_true",
+                        help="also verify nonstream Ollama/OpenAI tool calls")
     args = parser.parse_args()
 
     sides = [("native", args.native_url, args.native_model),
@@ -281,6 +283,75 @@ def main() -> int:
         check(isinstance(tokenized.get("tokens"), int) and
               tokenized.get("tokens") > 0,
               f"{side} /api/tokenize: tokens > 0")
+
+    if args.with_tools:
+        tools = [{
+            "type": "function",
+            "function": {
+                "name": "get_weather",
+                "description": "Get weather",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"city": {"type": "string"}},
+                    "required": ["city"],
+                },
+            },
+        }]
+        tool_prompt = ("Call the get_weather tool for Paris. "
+                       "Return only the tool call.")
+        tool_max = max(args.max_tokens, 40)
+        for side, base, model in sides:
+            chat = require_ok(
+                base, f"{side} tool /api/chat", "POST", "/api/chat",
+                args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": False, "think": False, "max_tokens": tool_max,
+                 "tools": tools},
+                timeout=300.0)
+            calls = chat.get("message", {}).get("tool_calls", [])
+            check(chat.get("done_reason") == "tool_calls" and len(calls) >= 1,
+                  f"{side} tool /api/chat: done_reason/tool_calls")
+            if calls:
+                function = calls[0].get("function", {})
+                check(function.get("name") == "get_weather" and
+                      isinstance(function.get("arguments"), dict) and
+                      function["arguments"].get("city") == "Paris",
+                      f"{side} tool /api/chat: function name/arguments")
+                check(isinstance(calls[0].get("id"), str) and
+                      calls[0].get("type") == "function",
+                      f"{side} tool /api/chat: call id/type")
+            check(chat.get("message", {}).get("content") in ("", None),
+                  f"{side} tool /api/chat: no visible tool markup")
+
+            oai = require_ok(
+                base, f"{side} tool /v1/chat/completions", "POST",
+                "/v1/chat/completions", args.api_token,
+                {"model": model,
+                 "messages": [{"role": "user", "content": tool_prompt}],
+                 "stream": False, "max_tokens": tool_max, "tools": tools},
+                timeout=300.0)
+            choices = oai.get("choices", [])
+            if choices:
+                check(choices[0].get("finish_reason") == "tool_calls",
+                      f"{side} tool OpenAI: finish_reason")
+                tcalls = choices[0].get("message", {}).get("tool_calls", [])
+                check(len(tcalls) >= 1 and
+                      isinstance(tcalls[0].get("function", {}).get("arguments"),
+                                 str),
+                      f"{side} tool OpenAI: tool_calls arguments string")
+                if tcalls:
+                    function = tcalls[0].get("function", {})
+                    try:
+                        arguments = json.loads(function.get("arguments", "{}"))
+                    except ValueError:
+                        arguments = {}
+                    check(function.get("name") == "get_weather" and
+                          arguments.get("city") == "Paris",
+                          f"{side} tool OpenAI: function name/arguments")
+                    check(choices[0].get("message", {}).get("content") in
+                          ("", None),
+                          f"{side} tool OpenAI: no visible tool markup")
 
     print()
     if FAILURES:

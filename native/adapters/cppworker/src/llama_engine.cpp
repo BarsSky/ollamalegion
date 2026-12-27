@@ -395,9 +395,63 @@ LlamaEngineMetadata LlamaEngine::metadata() const {
     return metadata_;
 }
 
+namespace {
+
+void fill_common_chat_inputs(
+    common_chat_templates_inputs& inputs,
+    const std::vector<LlamaChatMessage>& messages, bool add_assistant,
+    bool enable_thinking, const std::vector<LlamaChatTool>& tools,
+    int tool_choice_mode, const std::string& tool_choice_name,
+    bool parallel_tool_calls) {
+    for (const auto& message : messages) {
+        common_chat_msg chat_message;
+        chat_message.role = message.role;
+        chat_message.content = message.content;
+        chat_message.tool_name = message.tool_name;
+        chat_message.tool_call_id = message.tool_call_id;
+        for (const auto& call : message.tool_calls) {
+            common_chat_tool_call tool_call;
+            tool_call.id = call.id;
+            tool_call.name = call.name;
+            tool_call.arguments = call.arguments;
+            chat_message.tool_calls.push_back(std::move(tool_call));
+        }
+        inputs.messages.push_back(std::move(chat_message));
+    }
+    inputs.add_generation_prompt = add_assistant;
+    inputs.use_jinja = true;
+    inputs.enable_thinking = enable_thinking;
+    inputs.parallel_tool_calls = parallel_tool_calls;
+    for (const auto& tool : tools) {
+        common_chat_tool common_tool;
+        common_tool.name = tool.name;
+        common_tool.description = tool.description;
+        common_tool.parameters = tool.parameters;
+        inputs.tools.push_back(std::move(common_tool));
+    }
+    if (tool_choice_mode == 1) {
+        inputs.tool_choice = common_chat_tool_choice(
+            COMMON_CHAT_TOOL_CHOICE_REQUIRED);
+    } else if (tool_choice_mode == 2) {
+        inputs.tool_choice = common_chat_tool_choice(
+            COMMON_CHAT_TOOL_CHOICE_NONE);
+    } else {
+        inputs.tool_choice =
+            common_chat_tool_choice(COMMON_CHAT_TOOL_CHOICE_AUTO);
+    }
+    if (!tool_choice_name.empty()) {
+        inputs.tool_choice.allowed.push_back(tool_choice_name);
+    }
+}
+
+}  // namespace
+
 LlamaChatPromptResult LlamaEngine::format_chat(
     const std::vector<LlamaChatMessage>& messages,
-    bool add_assistant, bool enable_thinking) const {
+    bool add_assistant, bool enable_thinking,
+    const std::vector<LlamaChatTool>& tools,
+    int tool_choice_mode, const std::string& tool_choice_name,
+    bool parallel_tool_calls) const {
     LlamaChatPromptResult result;
     if (!is_loaded()) {
         result.error = "engine is not loaded";
@@ -419,15 +473,10 @@ LlamaChatPromptResult LlamaEngine::format_chat(
                 common_chat_templates_init(model_, "", "", "");
             if (templates) {
                 common_chat_templates_inputs inputs;
-                for (const auto& message : messages) {
-                    common_chat_msg chat_message;
-                    chat_message.role = message.role;
-                    chat_message.content = message.content;
-                    inputs.messages.push_back(std::move(chat_message));
-                }
-                inputs.add_generation_prompt = add_assistant;
-                inputs.use_jinja = true;
-                inputs.enable_thinking = enable_thinking;
+                fill_common_chat_inputs(inputs, messages, add_assistant,
+                                        enable_thinking, tools,
+                                        tool_choice_mode, tool_choice_name,
+                                        parallel_tool_calls);
                 const common_chat_params params =
                     common_chat_templates_apply(templates.get(), inputs);
                 const std::string prompt = params.prompt.str();
@@ -460,6 +509,11 @@ LlamaChatPromptResult LlamaEngine::format_chat(
             // Fall through to llama_chat_apply_template and the manual fallback.
         } catch (...) {
         }
+    }
+    if (!tools.empty()) {
+        result.error =
+            "tool calling requires an embedded model chat template";
+        return result;
     }
 
     const bool gemma =
@@ -540,6 +594,59 @@ LlamaChatPromptResult LlamaEngine::format_chat(
     result.ok = true;
     result.used_template = false;
     result.prompt = std::move(prompt);
+    return result;
+}
+
+LlamaChatParseResult LlamaEngine::parse_chat(
+    const std::vector<LlamaChatMessage>& messages,
+    std::string_view generated_text, bool enable_thinking,
+    const std::vector<LlamaChatTool>& tools, int tool_choice_mode,
+    const std::string& tool_choice_name, bool parallel_tool_calls) const {
+    LlamaChatParseResult result;
+    if (!is_loaded()) {
+        result.error = "engine is not loaded";
+        return result;
+    }
+    if (messages.empty()) {
+        result.error = "chat messages must not be empty";
+        return result;
+    }
+    const char* tmpl = llama_model_chat_template(model_, nullptr);
+    if (tmpl == nullptr || tmpl[0] == '\0') {
+        result.error = "tool calling requires an embedded model chat template";
+        return result;
+    }
+    try {
+        common_chat_templates_ptr templates =
+            common_chat_templates_init(model_, "", "", "");
+        if (!templates) {
+            result.error = "failed to initialize chat templates";
+            return result;
+        }
+        common_chat_templates_inputs inputs;
+        fill_common_chat_inputs(inputs, messages, true, enable_thinking,
+                                tools, tool_choice_mode, tool_choice_name,
+                                parallel_tool_calls);
+        const common_chat_params params =
+            common_chat_templates_apply(templates.get(), inputs);
+        const common_chat_parser_params parser_params(params);
+        const common_chat_msg message = common_chat_parse(
+            common_chat_input(std::string(generated_text)), false,
+            parser_params);
+        result.ok = true;
+        result.content = message.content;
+        result.reasoning = message.reasoning_content;
+        for (const auto& call : message.tool_calls) {
+            result.tool_calls.push_back(
+                LlamaChatToolCall{call.id, call.name, call.arguments});
+        }
+        return result;
+    } catch (const std::exception& error) {
+        result.error = std::string("failed to parse chat output: ") +
+                       error.what();
+    } catch (...) {
+        result.error = "failed to parse chat output";
+    }
     return result;
 }
 

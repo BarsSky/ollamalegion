@@ -635,14 +635,30 @@ EngineGenerateResult EngineService::generate(
 
     std::string prompt = request.prompt;
     std::vector<std::string> stop_strings;
+    std::vector<LlamaChatMessage> chat_messages;
+    std::vector<LlamaChatTool> chat_tools;
+    for (const auto& tool : request.tools) {
+        chat_tools.push_back(
+            LlamaChatTool{tool.name, tool.description, tool.parameters});
+    }
     if (!request.chat_messages.empty()) {
-        std::vector<LlamaChatMessage> messages;
-        messages.reserve(request.chat_messages.size());
+        chat_messages.reserve(request.chat_messages.size());
         for (const auto& message : request.chat_messages) {
-            messages.push_back(LlamaChatMessage{message.role, message.content});
+            LlamaChatMessage converted;
+            converted.role = message.role;
+            converted.content = message.content;
+            converted.tool_name = message.tool_name;
+            converted.tool_call_id = message.tool_call_id;
+            for (const auto& call : message.tool_calls) {
+                converted.tool_calls.push_back(
+                    LlamaChatToolCall{call.id, call.name, call.arguments});
+            }
+            chat_messages.push_back(std::move(converted));
         }
         LlamaChatPromptResult formatted = impl_->engine->format_chat(
-            std::move(messages), true, request.include_reasoning);
+            chat_messages, true, request.include_reasoning, chat_tools,
+            request.tool_choice_mode, request.tool_choice_name,
+            request.parallel_tool_calls);
         if (!formatted.ok) {
             result.status = EngineServiceStatus::invalid_argument;
             result.error = formatted.error.empty()
@@ -681,6 +697,9 @@ EngineGenerateResult EngineService::generate(
 
     LlamaGenerationOptions options;
     options.max_tokens = max_tokens;
+    // Go bridge_infer tokenizes generation prompts with add_special=true and
+    // parse_special=true so chat-template markers become real special tokens.
+    options.parse_special = true;
     options.stop_strings = std::move(stop_strings);
     if (request.cancelled) {
         const std::shared_ptr<std::atomic<bool>> cancelled = request.cancelled;
@@ -702,6 +721,21 @@ EngineGenerateResult EngineService::generate(
     }
 
     result.text = generated.text;
+    if (!chat_tools.empty()) {
+        const LlamaChatParseResult parsed = impl_->engine->parse_chat(
+            chat_messages, generated.text, request.include_reasoning,
+            chat_tools, request.tool_choice_mode, request.tool_choice_name,
+            request.parallel_tool_calls);
+        if (parsed.ok) {
+            result.text = parsed.content;
+            result.reasoning = parsed.reasoning;
+            result.parsed_chat = true;
+            for (const auto& call : parsed.tool_calls) {
+                result.tool_calls.push_back(
+                    EngineToolCall{call.id, call.name, call.arguments});
+            }
+        }
+    }
     switch (generated.stop_reason) {
         case LlamaStopReason::eos:
             result.done_reason = "stop";
@@ -717,6 +751,7 @@ EngineGenerateResult EngineService::generate(
             result.done_reason = "stop";
             break;
     }
+    if (!result.tool_calls.empty()) result.done_reason = "tool_calls";
     result.status = EngineServiceStatus::ok;
     return result;
 #endif

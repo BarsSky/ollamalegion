@@ -1054,6 +1054,13 @@ request завершился `timed out`, а worker r1134 при старте п
 (не MTP-тик и не slotPlan). Для восстановления стенда rpc временно выключен,
 worker r1134 healthy.
 
+Прямая загрузка Qwen4 на worker (в обход balancer-прокси) с RPC+parallel+MTP
+завершилась `loaded` за ~450 с, но фактическая раскладка —
+`CPU=35(0-34) CUDA0=7(35-41)`, `remote_layers=0`, `rpc_servers_requested=[]`.
+То есть модель поднялась локально, несмотря на `plan_source: rpc`; RPC-донор
+в раскладку не вошёл. RPC+parallel MTP для Qwen4 остаётся неподтверждённым:
+нужен реально участвующий донор, а не только отвечающий HTTP.
+
 R1184: длинный запрос (2522 токена) в `large=3072` ранее падал на позиции
 2048 (`failed to find a memory slot`): llama.cpp ограничивает `n_ctx_seq`
 дробью `n_ctx / n_seq_max`. Теперь slotPlan выделяет

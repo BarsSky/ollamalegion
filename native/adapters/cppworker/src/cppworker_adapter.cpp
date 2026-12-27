@@ -687,6 +687,55 @@ std::string openai_text_completion_id() {
 std::string openai_finish_reason(const std::string& done_reason) {
     return done_reason == "length" ? "length" : "stop";
 }
+std::string lower_trim(std::string value);
+
+bool read_engine_runtime_options(const json& body, EngineLoadOptions& options,
+                                 std::string& error) {
+    if (body.contains("flashAttn") && !body.at("flashAttn").is_null()) {
+        const auto& value = body.at("flashAttn");
+        if (!value.is_number_integer()) {
+            error = "'flashAttn' must be an integer (-1 auto, 0 disabled, 1 enabled)";
+            return false;
+        }
+        const std::int64_t value64 = value.get<std::int64_t>();
+        if (value64 < -1 || value64 > 1) {
+            error = "'flashAttn' must be -1, 0 or 1";
+            return false;
+        }
+        options.flash_attn_type = static_cast<std::int32_t>(value64);
+    }
+    if (body.contains("useMmap") && !body.at("useMmap").is_null()) {
+        if (!body.at("useMmap").is_boolean()) {
+            error = "'useMmap' must be a boolean";
+            return false;
+        }
+        options.use_mmap = body.at("useMmap").get<bool>();
+    }
+    if (body.contains("kvCacheType") && !body.at("kvCacheType").is_null()) {
+        if (!body.at("kvCacheType").is_string()) {
+            error = "'kvCacheType' must be a string";
+            return false;
+        }
+        std::string value = lower_trim(body.at("kvCacheType").get<std::string>());
+        static const char* allowed[] = {"f32", "f16", "bf16", "f8_e4m3",
+                                        "q8_0", "q4_0", "q4_1", "iq4_nl",
+                                        "q5_0", "q5_1"};
+        bool known = false;
+        for (const char* candidate : allowed) {
+            if (value == candidate) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            error = "unsupported 'kvCacheType': " + value;
+            return false;
+        }
+        options.kv_cache_type = value;
+    }
+    return true;
+}
+
 std::string request_header_value(const Request& request, const char* name) {
     const auto it = request.find(name);
     if (it == request.end()) return {};
@@ -2122,8 +2171,8 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     }
 
     const std::vector<std::string> unsupported_fields = {
-        "path", "plan_id", "tensorSplit", "flashAttn", "numa", "useMmap",
-        "kvCacheType", "placementPolicy", "splitMode", "overrideTensor",
+        "path", "plan_id", "tensorSplit", "numa",
+        "placementPolicy", "splitMode", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
         "enableReasoning", "mmprojPath", "advanced", "slotPlan", "operatorLoad"};
     for (const auto& field : unsupported_fields) {
@@ -2196,6 +2245,9 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
         }
         requested.n_threads = static_cast<std::int32_t>(value64);
     }
+    if (!read_engine_runtime_options(body, requested, error)) {
+        return error_response(http::status::bad_request, error);
+    }
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
@@ -2228,6 +2280,13 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     if (requested.n_batch) effective.n_batch = *requested.n_batch;
     if (requested.n_seq_max) effective.n_seq_max = *requested.n_seq_max;
     if (requested.n_threads) effective.n_threads = *requested.n_threads;
+    if (requested.use_mmap) effective.use_mmap = *requested.use_mmap;
+    if (requested.flash_attn_type) {
+        effective.flash_attn_type = *requested.flash_attn_type;
+    }
+    if (requested.kv_cache_type) {
+        effective.kv_cache_type = *requested.kv_cache_type;
+    }
 
     const EngineOperationResult unloaded = engine_service_->unload(name);
     if (unloaded.status != EngineServiceStatus::ok) {
@@ -2245,6 +2304,13 @@ Response CppWorkerAdapter::handle_reload_model(const Request& request) {
     if (effective.n_seq_max) applied["parallel"] = *effective.n_seq_max;
     if (effective.n_gpu_layers) applied["gpuLayers"] = *effective.n_gpu_layers;
     if (effective.n_threads) applied["nThreads"] = *effective.n_threads;
+    if (effective.use_mmap) applied["useMmap"] = *effective.use_mmap;
+    if (effective.flash_attn_type) {
+        applied["flashAttn"] = *effective.flash_attn_type;
+    }
+    if (effective.kv_cache_type) {
+        applied["kvCacheType"] = *effective.kv_cache_type;
+    }
     return ok_json(json{{"status", "loaded"},
                         {"name", loaded.name},
                         {"model", loaded.name},
@@ -2283,8 +2349,8 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     }
 
     const std::vector<std::string> unsupported_fields = {
-        "plan_id", "tensorSplit", "flashAttn", "numa", "useMmap",
-        "kvCacheType", "placementPolicy", "splitMode", "overrideTensor",
+        "plan_id", "tensorSplit", "numa",
+        "placementPolicy", "splitMode", "overrideTensor",
         "overrideTensors", "overrideTensorBufts", "enableBatchedParallel",
         "enableReasoning", "mmprojPath", "advanced", "slotPlan", "operatorLoad"};
     for (const auto& field : unsupported_fields) {
@@ -2357,6 +2423,9 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
         }
         options.n_threads = static_cast<std::int32_t>(requested);
     }
+    if (!read_engine_runtime_options(body, options, error)) {
+        return error_response(http::status::bad_request, error);
+    }
 
     if (!generation_scheduler_) {
         return error_response(http::status::service_unavailable,
@@ -2387,6 +2456,13 @@ Response CppWorkerAdapter::handle_load_with_params(const Request& request) {
     if (options.n_seq_max) applied["parallel"] = *options.n_seq_max;
     if (options.n_gpu_layers) applied["gpuLayers"] = *options.n_gpu_layers;
     if (options.n_threads) applied["nThreads"] = *options.n_threads;
+    if (options.use_mmap) applied["useMmap"] = *options.use_mmap;
+    if (options.flash_attn_type) {
+        applied["flashAttn"] = *options.flash_attn_type;
+    }
+    if (options.kv_cache_type) {
+        applied["kvCacheType"] = *options.kv_cache_type;
+    }
     return ok_json(json{
         {"status", result.already_loaded ? "already_loaded" : "loaded"},
         {"name", result.name},

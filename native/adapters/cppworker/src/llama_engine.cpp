@@ -1,8 +1,10 @@
 #include "llama_engine.hpp"
 
 #include "llama.h"
+#include "ggml.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <exception>
 #include <limits>
@@ -67,6 +69,31 @@ bool append_token_piece(const llama_vocab* vocab,
     piece.resize(static_cast<std::size_t>(length));
     output += piece;
     return true;
+}
+
+bool parse_kv_cache_type(const std::string& value, ggml_type& out) {
+    if (value.empty()) return false;
+    const std::string lowered = [&value]() {
+        std::string text = value;
+        std::transform(text.begin(), text.end(), text.begin(),
+                       [](unsigned char c) {
+                           return static_cast<char>(std::tolower(c));
+                       });
+        return text;
+    }();
+    static const ggml_type types[] = {
+        GGML_TYPE_F32,   GGML_TYPE_F16,   GGML_TYPE_BF16,
+        GGML_TYPE_F8_E4M3, GGML_TYPE_Q8_0, GGML_TYPE_Q4_0,
+        GGML_TYPE_Q4_1,  GGML_TYPE_IQ4_NL, GGML_TYPE_Q5_0,
+        GGML_TYPE_Q5_1,
+    };
+    for (const ggml_type type : types) {
+        if (lowered == ggml_type_name(type)) {
+            out = type;
+            return true;
+        }
+    }
+    return false;
 }
 
 llama_token greedy_token(const float* logits, std::int32_t n_vocab) {
@@ -223,11 +250,27 @@ bool LlamaEngine::load(std::string& error) {
         error = "invalid model load mode";
         return false;
     }
+    if (config_.flash_attn_type.has_value() &&
+        (*config_.flash_attn_type < -1 || *config_.flash_attn_type > 1)) {
+        error = "flashAttn must be -1 (auto), 0 (disabled), or 1 (enabled)";
+        return false;
+    }
+    ggml_type kv_cache_type = GGML_TYPE_F16;
+    const bool has_kv_cache_type = !config_.kv_cache_type.empty();
+    if (has_kv_cache_type &&
+        !parse_kv_cache_type(config_.kv_cache_type, kv_cache_type)) {
+        error = "unsupported kvCacheType: " + config_.kv_cache_type;
+        return false;
+    }
 
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = config_.n_gpu_layers;
     model_params.load_mode =
         static_cast<llama_load_mode>(config_.load_mode);
+    if (config_.use_mmap.has_value()) {
+        model_params.load_mode = *config_.use_mmap ? LLAMA_LOAD_MODE_MMAP
+                                                   : LLAMA_LOAD_MODE_NONE;
+    }
     model_params.check_tensors = config_.check_tensors;
 
     llama_context_params context_params = llama_context_default_params();
@@ -240,6 +283,14 @@ bool LlamaEngine::load(std::string& error) {
     }
     if (config_.n_threads_batch > 0) {
         context_params.n_threads_batch = config_.n_threads_batch;
+    }
+    if (config_.flash_attn_type.has_value()) {
+        context_params.flash_attn_type =
+            static_cast<llama_flash_attn_type>(*config_.flash_attn_type);
+    }
+    if (has_kv_cache_type) {
+        context_params.type_k = kv_cache_type;
+        context_params.type_v = kv_cache_type;
     }
 
     // Loads the CPU backend registry and initializes global llama.cpp state.

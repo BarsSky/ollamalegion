@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +32,12 @@ struct LlamaEngineConfig {
     // means all layers and a positive value offloads that many layers.
     std::int32_t n_gpu_layers = 0;
     LlamaModelLoadMode load_mode = LlamaModelLoadMode::auto_detect;
+    // Per-load overrides: useMmap overrides load_mode; flash_attn_type is
+    // -1 auto / 0 disabled / 1 enabled; kv_cache_type is an empty or ggml type
+    // name such as f16/q8_0/q4_0.
+    std::optional<bool> use_mmap;
+    std::optional<std::int32_t> flash_attn_type;
+    std::string kv_cache_type;
     bool check_tensors = false;
 
     // Context parameters. n_ctx == 0 uses the model's training context.

@@ -41,6 +41,10 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native load/reload runtime options: `flashAttn` (-1/0/1), `useMmap` and
+  `kvCacheType` are parsed and applied to llama model/context params, stored in
+  effective reload options and returned in `applied`; route test covers
+  flashAttn=0/useMmap=true/kvCacheType=f16.
 - Native active `/api/cancel` by `request_id` and `user_id`: request identity
   comes from `X-Request-Id`/`X-User-Id`, unknown id returns `404`, and gated
   tests cover id/user cancellation and wrong-user no-op; queued/load/disconnect

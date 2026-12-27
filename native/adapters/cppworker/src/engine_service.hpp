@@ -84,6 +84,9 @@ struct EngineLoadOptions {
     std::optional<std::uint32_t> n_seq_max;
     std::optional<std::int32_t> n_threads;
     std::optional<std::int32_t> n_threads_batch;
+    std::optional<bool> use_mmap;
+    std::optional<std::int32_t> flash_attn_type;
+    std::optional<std::string> kv_cache_type;
 };
 
 struct EngineTokenizeResult {

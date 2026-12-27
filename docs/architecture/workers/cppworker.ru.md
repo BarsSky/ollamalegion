@@ -146,7 +146,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
 - **Native status:** Stage 2b; loaded-only минимальные `/api/models`,
   `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, базовый
   текстовый `/api/chat`, `/v1/chat/completions`, `/v1/completions`
-  (non-stream/SSE), `load-with-params`/`reload` subsets, `/api/tokenize` и
+  (non-stream/SSE), `load-with-params`/`reload` subsets (runtime
+  flashAttn/useMmap/kvCacheType), `/api/tokenize` и
   active `/api/cancel` (all/model/user/id) уже есть; нет полного model
   lifecycle/profiles, tool calls/структурного parser/prompt-side
   enable_thinking, queued/load/disconnect cancel, timeout,

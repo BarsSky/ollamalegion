@@ -146,7 +146,8 @@ Latest Go-worker changes are captured in
 - **Native status:** Stage 2b; minimal loaded-only `/api/models`, `/api/ps` and
   `/v1/models`, subset `/api/info`, `POST /api/show`, basic text-only
   `/api/chat`, `/v1/chat/completions`, `/v1/completions` (non-stream/SSE),
-  `load-with-params`/`reload` subsets, `/api/tokenize` and active `/api/cancel`
+  `load-with-params`/`reload` subsets (runtime flashAttn/useMmap/kvCacheType),
+  `/api/tokenize` and active `/api/cancel`
   (all/model/user/id)
   now exist; no full model lifecycle/profiles, tool calls/structured parser/
   prompt-side enable_thinking, cancel by id/user/load/disconnect, timeout,

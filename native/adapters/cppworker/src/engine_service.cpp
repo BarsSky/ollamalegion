@@ -287,6 +287,12 @@ EngineOperationResult EngineService::load(
         result.error = "n_threads_batch must not be negative";
         return result;
     }
+    if (options.flash_attn_type.has_value() &&
+        (*options.flash_attn_type < -1 || *options.flash_attn_type > 1)) {
+        result.status = EngineServiceStatus::invalid_argument;
+        result.error = "flashAttn must be -1 (auto), 0 (disabled), or 1 (enabled)";
+        return result;
+    }
 
     const CppWorkerModelSpec* model = nullptr;
     std::string name = requested_name;
@@ -380,6 +386,9 @@ EngineOperationResult EngineService::load(
         options.n_threads.value_or(impl_->config.n_threads);
     engine_config.n_threads_batch =
         options.n_threads_batch.value_or(impl_->config.n_threads_batch);
+    engine_config.use_mmap = options.use_mmap;
+    engine_config.flash_attn_type = options.flash_attn_type;
+    if (options.kv_cache_type) engine_config.kv_cache_type = *options.kv_cache_type;
 
     auto engine = std::make_unique<LlamaEngine>(std::move(engine_config));
     std::string load_error;
@@ -409,6 +418,11 @@ EngineOperationResult EngineService::load(
         impl_->loaded_options.n_seq_max = engine_config.n_seq_max;
         impl_->loaded_options.n_threads = engine_config.n_threads;
         impl_->loaded_options.n_threads_batch = engine_config.n_threads_batch;
+        impl_->loaded_options.use_mmap = engine_config.use_mmap;
+        impl_->loaded_options.flash_attn_type = engine_config.flash_attn_type;
+        if (!engine_config.kv_cache_type.empty()) {
+            impl_->loaded_options.kv_cache_type = engine_config.kv_cache_type;
+        }
         impl_->loaded_metadata = std::move(metadata);
     }
     result.status = EngineServiceStatus::ok;

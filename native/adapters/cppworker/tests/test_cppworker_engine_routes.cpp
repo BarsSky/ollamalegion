@@ -629,7 +629,10 @@ void test_available_engine(const std::string& model_path,
                          json{{"name", "tiny"},
                               {"contextSize", 256},
                               {"batchSize", 8},
-                              {"nThreads", 1}},
+                              {"nThreads", 1},
+                              {"flashAttn", 0},
+                              {"useMmap", true},
+                              {"kvCacheType", "f16"}},
                          bearer_headers());
     expect_status(response, http::status::ok,
                   "POST /api/models/load-with-params");
@@ -638,6 +641,11 @@ void test_available_engine(const std::string& model_path,
     check(loaded_params.at("status") == "loaded" &&
               loaded_params.at("name") == "tiny",
           "load-with-params must load the model");
+    const json applied_params = loaded_params.at("applied");
+    check(applied_params.at("flashAttn") == 0 &&
+              applied_params.at("useMmap") == true &&
+              applied_params.at("kvCacheType") == "f16",
+          "load-with-params must apply flashAttn/useMmap/kvCacheType");
     response = call(router, http::verb::get, "/api/show?name=tiny");
     expect_status(response, http::status::ok,
                   "GET /api/show after load-with-params");

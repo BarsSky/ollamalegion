@@ -88,8 +88,9 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/chat` (template/fallback, non-stream/NDJSON) и `/v1/chat/completions`
   (OpenAI JSON/SSE) и `/v1/completions` (text/SSE), а также
   `/api/models/load-with-params` (subset: gpuLayers/contextSize/contextPerSeq/
-  batchSize/parallel/nThreads), `/api/models/reload` (тот же subset с
-  наследованием текущих параметров), `/api/tokenize` (exact при loaded модели,
+  batchSize/parallel/nThreads/flashAttn/useMmap/kvCacheType),
+  `/api/models/reload` (тот же subset с наследованием текущих параметров),
+  `/api/tokenize` (exact при loaded модели,
   иначе labelled estimate) и `/api/cancel` (active generation по
   all/model/user/id); queued/idle/cancel_load/disconnect ещё нет;
   reasoning output split (thinking/reasoning/reasoning_content, streaming) и
@@ -355,10 +356,17 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   прошли.
 - [x] `POST /api/models/load-with-params` (auth): explicit subset
   `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`,
-  `nThreads`; per-load overrides в `EngineService`; unsupported semantic fields
+  `nThreads`; `flashAttn`, `useMmap`, `kvCacheType` добавлены отдельным
+  пунктом ниже; per-load overrides в `EngineService`; unsupported semantic fields
   (`slotPlan`, `operatorLoad`, advanced, profiles и т.п.) — явный `501`;
   MinGW default CTest 3/3 и MSVC route test (batchSize=8 проверен через show)
   прошли. Полный model registry/profiles/lazy/reload ещё нет.
+- [x] Load/reload runtime options `flashAttn` (-1/0/1), `useMmap` (bool),
+  `kvCacheType` (f32/f16/bf16/f8_e4m3/q8_0/q4_0/q4_1/iq4_nl/q5_0/q5_1):
+  mapped to `llama_model_params.load_mode`, `llama_context_params.flash_attn_type`
+  and `type_k`/`type_v`; inherited/stored in effective reload options and
+  reported in `applied`. MSVC route test loads with flashAttn=0, useMmap=true,
+  kvCacheType=f16 and checks applied; CTest 4/4 and route/async passed.
 - [x] `POST /api/models/reload` (auth): требует currently loaded model,
   наследует effective options из последнего load (включая load-with-params),
   применяет тот же subset overrides, unload+load; unsupported поля — `501`.

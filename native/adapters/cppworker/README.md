@@ -104,7 +104,8 @@ Explicitly out of scope in this increment:
   cancellation, timeouts, model registry beyond the
   explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
-  the explicit subset below and reject other semantic fields with `501`;
+  the explicit subset below (including flashAttn/useMmap/kvCacheType) and reject
+  other semantic fields with `501`;
 - full Go cppworker parity, native chat tool calls, prompt-template
   `enable_thinking` policy and structured output, OpenAI `echo`/logprobs/stop,
   grammars, embeddings routes and
@@ -142,10 +143,10 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
-| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
+| `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for the active generation; `404` unknown `request_id`; `501` `cancel_load`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
-| `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params`; `501` other fields; `400`/`404`/`409`/`503` errors |
+| `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
 | `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string as output-level reasoning control; `400` invalid messages; `501` unsupported tools/structured-output/template override; `409` model conflict; `503` engine unavailable |
 | `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort` as output-level reasoning control; `501` tools/response-format; `400`/`409`/`503` errors |
@@ -1509,9 +1510,9 @@ Known differences from the Go worker in this increment:
 - no `HEAD`/`OPTIONS` support; no admin `authMiddleware` routes beyond the
   load/unload handlers; `/api/models`/`/api/ps` are minimal loaded-model views
   and `/api/info` is a subset; `/api/models/load-with-params` and
-  `/api/models/reload` support only the listed subset; `/api/chat` is text-only
-  and rejects tools,
-  reasoning, structured output, logit bias and template overrides with `501`;
+  `/api/models/reload` support only the listed subset (including runtime
+  flashAttn/useMmap/kvCacheType); `/api/chat` is text-only and rejects tools,
+  structured output, logit bias and template overrides with `501`;
 - the `"build"`-on-empty deviation described in the version contract;
 - the common router's compact `404`/`405` bodies and method-aware 405s differ
   from Go `ServeMux` handler dispatch; `/api/show` accepts both `GET` query and

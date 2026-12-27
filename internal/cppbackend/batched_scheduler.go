@@ -314,6 +314,18 @@ func (bs *BatchedScheduler) registerSession(params BatchedSessionParams, reserve
 		if clearErr != nil {
 			return 0, nil, fmt.Errorf("BatchedScheduler: clear seq_id=%d: %w", seqID, clearErr)
 		}
+		if bs.mtp {
+			if bs.modelLock != nil {
+				bs.modelLock.Lock()
+			}
+			resetErr := bs.model.MTPSeqReset(int(seqID))
+			if bs.modelLock != nil {
+				bs.modelLock.Unlock()
+			}
+			if resetErr != nil {
+				return 0, nil, fmt.Errorf("BatchedScheduler: reset MTP seq_id=%d: %w", seqID, resetErr)
+			}
+		}
 		delete(bs.seqDirty, seqID)
 	}
 	bs.seqInUse[seqID] = true

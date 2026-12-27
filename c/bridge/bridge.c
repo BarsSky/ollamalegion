@@ -4597,6 +4597,17 @@ void bridge_model_mtp_seq_generated(ModelHandle model, int n_generated) {
     }
 }
 
+int bridge_model_mtp_seq_reset(ModelHandle model, int seq_id) {
+    if (model == NULL) { set_error("bridge_model_mtp_seq_reset: model is NULL"); return -1; }
+    InternalModel* im = (InternalModel*)model;
+    if (im->mtp == NULL) { set_error("bridge_model_mtp_seq_reset: MTP helper is not active"); return -1; }
+    if (bridge_mtp_seq_reset(im->mtp, seq_id) != 0) {
+        set_error("bridge_model_mtp_seq_reset: helper rejected reset");
+        return -1;
+    }
+    return 0;
+}
+
 int bridge_model_mtp_seq_accept(ModelHandle model, int seq_id, int n_accepted) {
     if (model == NULL) { set_error("bridge_model_mtp_seq_accept: model is NULL"); return -1; }
     InternalModel* im = (InternalModel*)model;

@@ -1031,8 +1031,15 @@ R1179: nonstream также переведён на `BatchedScheduler`; live Qwe
 два одновременных nonstream-запроса дали тот же результат
 (`requests=2, drafted=18, accepted=12, generated=19`, оба `stop`).
 
-Ограничения: только greedy; MTP-тик запускается, когда все активные сессии
-прошли prefill/begin; `slotPlan` ещё не подключён; gate выключен.
+R1182: MTP + slotPlan проверен live на Qwen3.8 r1182: классы
+`small=1024`/`large=3072` с `allow_spill` на small, два одновременных
+streaming-запроса получили seq 0/1, `requests=2, drafted=18, accepted=12,
+generated=19`, оба `stop`. Исправлен reset draft/spec state при повторном
+использовании seq_id.
+
+Ограничения: MTP-тик запускается, когда все активные сессии прошли
+prefill/begin; gate выключен; длинные запросы у `large`-класса и Qwen4
+параллельно ещё не проверялись.
 
 ### P3 handoff (R1176)
 

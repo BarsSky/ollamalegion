@@ -1,3 +1,14 @@
+## [Unreleased — R1182: MTP+slotPlan live, 2026-12-27]
+
+- MTP + многомерный slotPlan теперь проверен live (worker r1182, gate on):
+  два одновременных streaming-запроса, классы `small=1024` + `large=3072`,
+  `allow_spill` на small; сессии получили seq 0 и seq 1 одновременно.
+- Результат: `requests=2, drafted=18, accepted=12, generated=19`; оба
+  ответа `stop`. Исправлен reset per-seq draft/spec state при повторном
+  использовании seq_id (`bridge_mtp_seq_reset`); без него второй запрос после
+  первого получал старые draft-позиции.
+- Gate по-прежнему выключен по умолчанию.
+
 ## [Unreleased — R1181: MTP+slotPlan за gate, 2026-12-27]
 
 - `NormalizeSlotPlanLoadOptsR1101` допускает MTP+slotPlan только при

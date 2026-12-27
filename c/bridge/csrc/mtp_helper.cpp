@@ -265,6 +265,25 @@ extern "C" void bridge_mtp_seq_generated(
     }
 }
 
+// R1182: clear per-seq speculative state when BatchedScheduler reuses a
+// seq_id for a new request. Target KV is cleared by ClearSequence; the draft
+// context is owned by the helper and kept old prompt/draft positions.
+extern "C" int bridge_mtp_seq_reset(
+        struct bridge_mtp_handle* handle,
+        int seq_id) {
+    if (handle == nullptr || seq_id < 0 || seq_id >= handle->n_seq) {
+        return -1;
+    }
+    llama_memory_seq_rm(llama_get_memory(handle->ctx_dft), (llama_seq_id) seq_id, -1, -1);
+    if (seq_id < (int) handle->prompts.size()) {
+        handle->prompts[(size_t) seq_id].clear();
+    }
+    if (seq_id < (int) handle->draft_results.size()) {
+        handle->draft_results[(size_t) seq_id].clear();
+    }
+    return 0;
+}
+
 extern "C" int bridge_mtp_seq_accept(
         struct bridge_mtp_handle* handle,
         int seq_id,

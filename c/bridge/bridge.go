@@ -2919,6 +2919,16 @@ func (m *ModelHandle) MTPSeqGenerated(nGenerated int) {
 	C.bridge_model_mtp_seq_generated(m.ptr, C.int(nGenerated))
 }
 
+func (m *ModelHandle) MTPSeqReset(seqID int) error {
+	if m == nil || m.ptr == nil {
+		return fmt.Errorf("model not loaded")
+	}
+	if C.bridge_model_mtp_seq_reset(m.ptr, C.int(seqID)) != 0 {
+		return fmt.Errorf("bridge_model_mtp_seq_reset failed: %s", bridgeLastError())
+	}
+	return nil
+}
+
 func (m *ModelHandle) MTPSeqAccept(seqID int, nAccepted int) error {
 	if m == nil || m.ptr == nil {
 		return fmt.Errorf("model not loaded")

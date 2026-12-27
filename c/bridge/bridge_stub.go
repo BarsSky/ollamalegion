@@ -1059,6 +1059,10 @@ func (m *ModelHandle) MTPSeqDraft(seqID int, pos0 int, idLast int32, nMax int, o
 
 func (m *ModelHandle) MTPSeqGenerated(nGenerated int) {}
 
+func (m *ModelHandle) MTPSeqReset(seqID int) error {
+	return fmt.Errorf("MTPSeqReset not available in llama_stub build")
+}
+
 func (m *ModelHandle) MTPSeqAccept(seqID int, nAccepted int) error {
 	return fmt.Errorf("MTPSeqAccept not available in llama_stub build")
 }

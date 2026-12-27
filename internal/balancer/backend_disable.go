@@ -81,6 +81,10 @@ func (p *Proxy) SetBackendDisabled(backendID string, disabled bool, reason strin
 		logger.Get().Infow(i18n.T("balancer.backend_disable.changed"),
 			"backend", backendID, "disabled", disabled, "reason", reason)
 		p.scheduleSave()
+		// R1202: refresh donor/layout eligibility immediately. The 15s layout
+		// loop also reconciles, but a donor toggle must not leave a stale donor
+		// in the index for new placements.
+		p.rebuildDonorIndexR304()
 	}
 	return true
 }

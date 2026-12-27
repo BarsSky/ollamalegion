@@ -1,3 +1,14 @@
+## [Unreleased — R1202: backend exclusion P3 donor/layout eligibility, 2026-12-27]
+
+- `buildDonorIndexLockedR304` skips disabled masters, donor-role nodes and
+  self-declared donors; `SetBackendDisabled` rebuilds the index immediately.
+- `layoutDonorServers` and `layoutDonorServersForR862` skip disabled donors;
+  the 15s layout loop can therefore drain/remove a disabled donor from new
+  `rpcServers`.
+- Shadow donor reason still reports the operator role even after the node leaves
+  the donor index.
+- Unit test: `TestR1202_DisabledDonorLeavesIndexAndLayout`.
+
 ## [Unreleased — R1201: backend exclusion P2 group eligible capacity, 2026-12-27]
 
 - `backendgroup.MemberInfo/MemberState` now carry `Disabled`; disabled group

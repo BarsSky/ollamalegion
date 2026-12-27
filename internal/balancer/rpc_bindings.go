@@ -201,6 +201,9 @@ func (p *Proxy) donorServersFromBindingsR862(masterID string, bindings map[strin
 	}
 	var out []string
 	for _, b := range p.GetAllBackends() {
+		if b.Disabled {
+			continue
+		}
 		isDonorRole := strings.TrimSpace(b.Role) == types.BackendRoleDonor
 		if !isDonorRole && !(plannedAsDonor && wantedSet[b.ID]) {
 			continue

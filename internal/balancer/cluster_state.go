@@ -3,6 +3,7 @@ package balancer
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -80,7 +81,8 @@ func (p *Proxy) GetClusterState() *types.ClusterState {
 		if status == types.StatusHealthy {
 			state.HealthyBackends++
 		}
-		donorRole := p.isDonorR304(id) || p.isSelfDeclaredDonorR824(id)
+		donorRole := strings.TrimSpace(backendConfig.Role) == types.BackendRoleDonor ||
+			p.isDonorR304(id) || p.isSelfDeclaredDonorR824(id)
 		groupWorker := p.isGroupWorkerR92(id)
 		layoutReserved := false
 		if master := p.donorMasterIDR304(id); master != "" && p.RPCLayoutActive(master) {

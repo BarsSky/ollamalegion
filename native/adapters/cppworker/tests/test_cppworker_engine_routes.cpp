@@ -1128,9 +1128,12 @@ void test_available_engine(const std::string& model_path,
     response = call(router, http::verb::get, "/api/show?name=tiny");
     expect_status(response, http::status::ok,
                   "GET /api/show after load-with-params");
-    check(parse_json(response, "GET /api/show after load-with-params")
-                  .at("metadata").at("n_batch") == 8,
-          "load-with-params must apply batchSize");
+    const json shown_params =
+        parse_json(response, "GET /api/show after load-with-params");
+    check(shown_params.at("metadata").at("n_batch") == 8 &&
+              shown_params.at("operator_load").at("nCpuMoe") == 0 &&
+              shown_params.at("split_mode") == 0,
+          "show must include loaded operator/split facts after load-with-params");
     response = post_json(router, "/api/models/reload",
                          json{{"name", "tiny"}, {"batchSize", 16}},
                          bearer_headers());

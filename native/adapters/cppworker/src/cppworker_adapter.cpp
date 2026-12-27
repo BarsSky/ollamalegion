@@ -3397,6 +3397,8 @@ void append_flat_kv_plan_fields(json& item, const GgufCapabilities& caps,
                                 std::uint32_t context,
                                 const std::string& kv_type);
 #endif
+void append_split_fields(json& item, const EngineLoadOptions& options);
+void append_operator_load_fields(json& item, EngineService& engine_service);
 
 Response CppWorkerAdapter::handle_show(const Request& request) const {
     Response unavailable;
@@ -3493,6 +3495,10 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
         }
     }
 #endif
+    if (result.loaded) {
+        append_operator_load_fields(out, *engine_service_);
+        append_split_fields(out, engine_service_->loaded_load_options());
+    }
     return ok_json(out);
 }
 
@@ -3721,6 +3727,8 @@ Response CppWorkerAdapter::handle_model_effective(
                  loaded_ctx > 0 && effective_ctx > 0 &&
                      loaded_ctx != effective_ctx},
             };
+            append_operator_load_fields(out["loaded"], *engine_service_);
+            append_split_fields(out["loaded"], loaded);
             break;
         }
     }

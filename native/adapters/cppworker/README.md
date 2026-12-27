@@ -148,10 +148,10 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/config` | public | `200` read-only native config subset (`config`, model names, uptime); no token/identity secrets, no update/reload |
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options, GGUF geometry, flat `kvPlan` and split fields; `503` engine unavailable |
 | `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
-| `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; engine builds add `capabilities`/`loadCapabilities`, geometry and flat `kvPlan`; `404` unknown; `503` engine unavailable |
+| `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; engine builds add `capabilities`/`loadCapabilities`, geometry, flat `kvPlan`, and loaded `operator_load`/`tensor_split`/`split_mode`; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry (n_heads/n_kv_heads/key/value/expert/nextn), flat `kvPlan`, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (GGUF geometry, flat `kvPlan`, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
-| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; profile is empty, a flat KV-size estimate is included when geometry is available, and memory-fit is reported unavailable; `400` missing/invalid query |
+| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; loaded includes operator/split fields; profile is empty, a flat KV-size estimate is included when geometry is available, and memory-fit is reported unavailable; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded with `applied`; accepts the legacy name/path body plus the load-with-params option subset (`gpuLayers`, context/batch/parallel/nThreads, flashAttn/useMmap/kvCacheType, splitMode/tensorSplit, MoE operatorLoad); `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
@@ -1160,6 +1160,9 @@ Service semantics:
   (non-negative finite numbers) and pass them to llama.cpp model params.
   `applied` echoes both. Actual multi-GPU offload is not exercised on the
   single-GPU stand.
+- **Loaded operator/split facts.** `/api/show?name=` and
+  `/api/models/effective` loaded object include `operator_load` (node-side
+  requested/applied aliases) and `tensor_split`/`split_mode` when set.
 - **Show capabilities.** `/api/show` includes GGUF `capabilities`,
   `loadCapabilities`, top-level geometry and a flat `kvPlan` (loaded context and
   KV type, or max context/f16 when unloaded).

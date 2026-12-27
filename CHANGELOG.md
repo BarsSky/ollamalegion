@@ -6,6 +6,13 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1216: backend exclusion P3 disabled donor node/heal guards, 2026-12-27]
+
+- `EnsureRPCNodeServing` does not start/keep a disabled donor as a layout
+  producer; if the donor still serves active layers it is kept until the guard
+  drains/relayouts, otherwise the normal stop path runs.
+- Layout healing skips disabled masters and does not restart disabled donors.
+
 ## [Unreleased — R1215: full-suite fixes for P5 env and R1120 locks, 2026-12-27]
 
 - `LB_BACKEND_DISABLED_SCOPE` now passes through `docker-compose.stack.yml` and

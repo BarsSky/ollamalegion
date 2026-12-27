@@ -476,6 +476,17 @@ func (p *Proxy) EnsureRPCNodeServing(backendID string) (bool, string) {
 		return false, ""
 	}
 	role := strings.TrimSpace(b.Role)
+	// R1216/P3: disabled donor must not become a new layout producer. If it is
+	// still serving layers for an active layout, keep it alive until the guard
+	// drains/relayouts; otherwise fall through to the normal stop path.
+	if role == types.BackendRoleDonor && backendDisabledGloballyBackend(*b) {
+		if layers := p.donorServingLayersForHostR885(b.Host); layers > 0 {
+			reason := "disabled donor still serves layout layers; waiting for drain"
+			p.setRPCNodeState(backendID, true, false, reason)
+			return false, reason
+		}
+		role = ""
+	}
 	wantPort := p.rpcNodePort()
 	// R171 (2026-10-17): если воркер сообщил свой адрес узла (внешний контейнер
 	// с CPPWORKER_RPC_EXTERNAL_ADDR), решение и проверка идут по НЕМУ. Иначе

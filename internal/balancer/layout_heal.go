@@ -151,6 +151,10 @@ func (p *Proxy) maybeHealDegradedLayoutR383(backendID string, models []types.Lla
 	if p == nil || !layoutHealEnabledR383() {
 		return
 	}
+	if b := p.GetBackend(backendID); b != nil && backendDisabledGloballyBackend(*b) {
+		logger.Get().Debugw("R383: disabled backend — layout heal skipped", "backend", backendID)
+		return
+	}
 	for _, m := range models {
 		if !m.LayoutDegraded {
 			continue
@@ -194,6 +198,11 @@ func (p *Proxy) healDegradedLayoutR383(backendID, model, path string, servers []
 		if !strings.EqualFold(strings.TrimSpace(node.Role), string(types.BackendRoleDonor)) {
 			logger.Get().Infow("R383: узел не донор — rpc-server не перезапускаем",
 				"server", server, "backend", node.ID, "role", node.Role)
+			continue
+		}
+		if backendDisabledGloballyBackend(*node) {
+			logger.Get().Infow("R383: disabled donor — rpc-server heal skipped",
+				"server", server, "backend", node.ID)
 			continue
 		}
 		port := p.rpcNodePort()

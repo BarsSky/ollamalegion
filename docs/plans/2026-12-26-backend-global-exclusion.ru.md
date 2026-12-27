@@ -12,8 +12,9 @@ physical/eligible capacity totals; R1212 shared-GPU dedup; R1213 немедле�
 layout-reconcile после toggle (capacity plans видят новый donor set); R1214
 документация feature-switch и live-проверка imageworker (disabled/shadow/client
 list/restore); R1215 full-suite fixes (env passthrough и R1120 lock-free size/
-geometry); необходим live-прогон на реальном доноре (отдельное решение) и
-финальный аудит.
+geometry); R1216 disabled donor не поднимается как producer и не
+перезапускается layout-heal; необходим live-прогон на реальном доноре
+(отдельное решение) и финальный аудит.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.
 

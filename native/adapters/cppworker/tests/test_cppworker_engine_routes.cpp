@@ -1683,6 +1683,18 @@ void test_create_alias(const std::string& model_path) {
     }
     check(!stale_present,
           "missing alias sidecar must be pruned by refresh");
+    response = post_json(router, "/api/create",
+                         json{{"name", "tiny-delete-method"},
+                              {"from", "tiny"}},
+                         bearer_headers());
+    expect_status(response, http::status::ok, "create delete-method alias");
+    response = call(router, http::verb::delete_,
+                    "/api/delete?name=tiny-delete-method",
+                    "", bearer_headers());
+    expect_status(response, http::status::ok, "DELETE /api/delete alias");
+    check(!std::filesystem::exists(temp_dir /
+                                   "tiny-delete-method.gguf.json"),
+          "DELETE method must remove the alias sidecar");
     adapter.stop();
     std::error_code error;
     std::filesystem::remove_all(temp_dir, error);

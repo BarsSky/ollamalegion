@@ -29,6 +29,8 @@
   events and all-model progress list; SSE route test included.
 - Alias refresh now prunes aliases whose sidecar disappeared, while preserving
   the currently loaded alias until unload; route test included.
+- Alias deletion accepts both POST JSON and DELETE `?name=` on `/api/delete`
+  and `/api/models/delete`; route test included.
 - Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
   only, loaded aliases refused, configured GGUF delete returns 501).
 - Native authenticated capacity plan subset (`/api/v1/cppworker/capacity/plan`)

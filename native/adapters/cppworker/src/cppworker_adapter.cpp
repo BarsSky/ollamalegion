@@ -3235,6 +3235,14 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
                 auth.wrap([this](const Request& request) {
                     return handle_delete_model(request);
                 }));
+    router.add(http::verb::delete_, "/api/delete",
+               auth.wrap([this](const Request& request) {
+                   return handle_delete_model(request);
+               }));
+    router.add(http::verb::delete_, "/api/models/delete",
+               auth.wrap([this](const Request& request) {
+                   return handle_delete_model(request);
+               }));
     router.get("/api/tags", [this](const Request& request) {
         return handle_tags(request);
     });

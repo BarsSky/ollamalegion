@@ -535,6 +535,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Stale alias pruning: `/api/models/refresh` drops alias catalog entries
   whose sidecars disappeared while keeping a currently loaded alias; route
   test removes a sidecar and verifies it vanishes from tags.
+- [x] Delete method parity: alias deletion now also accepts HTTP `DELETE` on
+  `/api/delete` and `/api/models/delete` with `?name=`; route test included.
 - [x] Alias deletion: `POST /api/delete` and `/api/models/delete` remove only
   an alias sidecar from disk and the live catalog, refuse loaded aliases, and
   leave configured GGUF deletion explicitly `501`; route test included.

@@ -157,7 +157,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/models` | public | `200` loaded models plus current loading/failed progress entry (`state`, `loadingProgressPct`, optional `loadingSizeBytes`/`error`), including GGUF geometry, `digest`, `modified_at`, `details` (n_heads/n_kv_heads/key/value/expert/nextn), flat `kvPlan`, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (GGUF geometry, `digest`/`modified_at`/`details`, flat `kvPlan`, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
 | `POST` | `/api/create` | `auth.wrap` | `200 {"status":"created","name":...}`; JSON `name`, `from` (or `modelfile` with a `FROM` line); creates a `<name>.gguf.json` alias sidecar in `models_dir`, rescans, and makes the alias available immediately; `400` invalid name/source; `404` source model; `409` name/sidecar conflict; `503` models directory/engine unavailable |
-| `POST` | `/api/copy` | `auth.wrap` | copies a model file into `models_dir` as `<destination>.gguf` with a `<destination>.gguf.json` sidecar and refreshes the catalog; `400` missing/invalid names; `404` source; `409` existing destination; `503` no models dir/engine |
+| `POST` | `/api/copy` | `auth.wrap` | copies a model file (or a complete split set, `split`/`filesCopied`) into `models_dir` as `<destination>.gguf` or `<destination>-0000N-of-0000M.gguf` parts with a `<destination>.gguf.json` sidecar and refreshes the catalog; `400` missing/invalid names; `404` source; `409` existing destination/missing split part; `503` no models dir/engine |
 | `POST` | `/api/delete` | `auth.wrap` | `200 {"status":"deleted",...}`; deletes an alias sidecar, or a managed configured GGUF under `models_dir` (single file or complete split set) plus its `.deleted.json` persistence marker and removes catalog/aliases from memory; `409` loaded/missing file/missing split part; `501` outside `models_dir`; `400` unsafe name; `404` unknown; `503` unavailable |
 | `POST` | `/api/models/delete` | `auth.wrap` | alias of `/api/delete` with the same name/body contract |
 | `DELETE` | `/api/delete` | `auth.wrap` | alias-sidecar deletion with `?name=`; same contract as POST `/api/delete` |
@@ -1220,6 +1220,10 @@ Service semantics:
   when the request does not explicitly set `think`, `chat_template_kwargs.enable_thinking`
   or `reasoning_effort`; explicit request values win. Native generate surfaces
   remain per-request/direct.
+- **Split copy.** `/api/copy` now duplicates a complete split set under the
+  destination prefix and points the sidecar at part 1. Missing/incomplete
+  source parts or existing destination parts fail without leaving a sidecar;
+  split copy is covered by a dummy-part route test.
 - **NUMA.** `/api/models/load-with-params`, reload (and legacy load body) accept
   boolean `numa`; true calls `llama_numa_init(GGML_NUMA_STRATEGY_DISTRIBUTE)`,
   false calls `...DISABLED`, and the effective value is echoed in `applied`.

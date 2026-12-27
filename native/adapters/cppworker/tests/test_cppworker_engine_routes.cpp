@@ -1920,6 +1920,56 @@ void test_load_progress_failure(const std::string& model_path,
     check(failed_model, "/api/models must expose failed load state");
 }
 
+void test_copy_split_model(const std::string& model_path,
+                            const std::string& eos_path) {
+    const std::filesystem::path temp_dir =
+        std::filesystem::temp_directory_path() /
+        ("cppworker-split-copy-" + std::to_string(std::time(nullptr)));
+    std::filesystem::create_directories(temp_dir, std::error_code{});
+    const std::filesystem::path first =
+        temp_dir / "splitcopy-00001-of-00002.gguf";
+    const std::filesystem::path second =
+        temp_dir / "splitcopy-00002-of-00002.gguf";
+    std::filesystem::copy_file(
+        model_path, first, std::filesystem::copy_options::overwrite_existing);
+    {
+        std::ofstream second_part(second, std::ios::binary);
+        const std::string filler(128, 'x');
+        second_part.write(filler.data(),
+                          static_cast<std::streamsize>(filler.size()));
+    }
+    CppWorkerConfig config = engine_config(model_path, eos_path);
+    config.engine.models_dir = temp_dir.string();
+    config.engine.models = {{"splitcopy", first.string()}};
+    config.engine.default_model.clear();
+    CppWorkerAdapter adapter(config, CppWorkerState{});
+    Router router;
+    adapter.register_routes(router, make_api_auth(config));
+    Response response = post_json(
+        router, "/api/copy",
+        json{{"source", "splitcopy"}, {"destination", "splitcopy2"}},
+        bearer_headers());
+    expect_status(response, http::status::ok, "copy split model");
+    const json copied = parse_json(response, "copy split model");
+    check(copied.at("split") == true && copied.at("filesCopied") == 2 &&
+              std::filesystem::exists(
+                  temp_dir / "splitcopy2-00001-of-00002.gguf") &&
+              std::filesystem::exists(
+                  temp_dir / "splitcopy2-00002-of-00002.gguf") &&
+              std::filesystem::exists(temp_dir / "splitcopy2.gguf.json"),
+          "split copy must duplicate every part and write a sidecar");
+    response = call(router, http::verb::get, "/api/tags");
+    expect_status(response, http::status::ok, "tags after split copy");
+    const json tags = parse_json(response, "tags after split copy");
+    bool alias_present = false;
+    for (const auto& model : tags.at("models")) {
+        if (model.at("name") == "splitcopy2") alias_present = true;
+    }
+    check(alias_present, "split copy alias must appear in tags");
+    adapter.stop();
+    std::filesystem::remove_all(temp_dir, std::error_code{});
+}
+
 void test_delete_configured_model(const std::string& model_path,
                                     const std::string& eos_path) {
     const std::filesystem::path temp_dir =
@@ -2290,6 +2340,7 @@ int main(int argc, char** argv) {
     test_split_path_normalization(model_path);
     test_model_alias(model_path);
     test_create_alias(model_path);
+    test_copy_split_model(model_path, eos_path);
     test_delete_configured_model(model_path, eos_path);
     test_delete_configured_split_model(model_path, eos_path);
     test_capacity_plan_lease(model_path, eos_path);

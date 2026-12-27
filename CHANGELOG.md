@@ -42,6 +42,8 @@
 - Native pull-based model profile subset (load/reload defaults from balancer
   `/api/v1/cppworker/model-profiles`, disabled 403/ignoreDefaults); fake
   balancer route test included.
+- `/api/copy` now supports complete split-GGUF sets (`split`/`filesCopied`)
+  and refuses incomplete part sets; route test added.
 - Configured-model deletion now also removes alias catalog entries (not only
   alias metadata) and rejects deletion while an alias is loaded; route test
   extended.

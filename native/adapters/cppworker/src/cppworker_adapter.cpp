@@ -4259,6 +4259,112 @@ Response CppWorkerAdapter::handle_copy_model(const Request& request) {
                                       destination);
         }
     }
+    const std::string source_filename =
+        std::filesystem::path(source_model->path).filename().string();
+    std::string copy_split_base;
+    int copy_split_part = 0;
+    int copy_split_total = 0;
+    if (parse_split_gguf_filename(source_filename, copy_split_base,
+                                  copy_split_part, copy_split_total)) {
+        const std::string prefix =
+            source_filename.substr(0, source_filename.size() - 20);
+        const auto pad5 = [](int value) {
+            std::string text = std::to_string(value);
+            return std::string(5 - text.size(), '0') + text;
+        };
+        std::vector<std::filesystem::path> source_parts;
+        std::vector<std::filesystem::path> destination_parts;
+        for (int part = 1; part <= copy_split_total; ++part) {
+            const std::filesystem::path source_part =
+                std::filesystem::path(source_model->path).parent_path() /
+                (prefix + "-" + pad5(part) + "-of-" +
+                 pad5(copy_split_total) + ".gguf");
+            std::error_code part_error;
+            if (!std::filesystem::is_regular_file(source_part, part_error)) {
+                return error_response(http::status::conflict,
+                                      "split GGUF source part is missing: " +
+                                          source_part.filename().string());
+            }
+            source_parts.push_back(source_part);
+            destination_parts.push_back(
+                std::filesystem::path(config_.engine.models_dir) /
+                (destination + "-" + pad5(part) + "-of-" +
+                 pad5(copy_split_total) + ".gguf"));
+        }
+        const std::filesystem::path split_sidecar =
+            std::filesystem::path(config_.engine.models_dir) /
+            (destination + ".gguf.json");
+        std::error_code split_exists_error;
+        if (std::filesystem::exists(split_sidecar, split_exists_error)) {
+            return error_response(http::status::conflict,
+                                  "destination sidecar already exists: " +
+                                      destination);
+        }
+        std::vector<std::filesystem::path> copied;
+        for (std::size_t index = 0; index < source_parts.size(); ++index) {
+            std::error_code copy_error;
+            if (std::filesystem::exists(destination_parts[index],
+                                        split_exists_error)) {
+                for (const auto& file : copied) {
+                    std::error_code cleanup_error;
+                    std::filesystem::remove(file, cleanup_error);
+                }
+                return error_response(http::status::conflict,
+                                      "destination file already exists: " +
+                                          destination_parts[index]
+                                              .filename()
+                                              .string());
+            }
+            std::filesystem::copy_file(
+                source_parts[index], destination_parts[index],
+                std::filesystem::copy_options::none, copy_error);
+            if (copy_error) {
+                for (const auto& file : copied) {
+                    std::error_code cleanup_error;
+                    std::filesystem::remove(file, cleanup_error);
+                }
+                return error_response(
+                    http::status::internal_server_error,
+                    "failed to copy split model: " + copy_error.message());
+            }
+            copied.push_back(destination_parts[index]);
+        }
+        const json split_alias_json = {
+            {"name", destination},
+            {"source", destination_parts.front().filename().string()},
+            {"created_at", utc_timestamp()},
+        };
+        {
+            std::ofstream output(split_sidecar,
+                                 std::ios::binary | std::ios::trunc);
+            if (!output) {
+                for (const auto& file : copied) {
+                    std::error_code cleanup_error;
+                    std::filesystem::remove(file, cleanup_error);
+                }
+                return error_response(http::status::internal_server_error,
+                                      "failed to write copy sidecar");
+            }
+            output << split_alias_json.dump(2) << '\n';
+            output.close();
+            if (!output) {
+                for (const auto& file : copied) {
+                    std::error_code cleanup_error;
+                    std::filesystem::remove(file, cleanup_error);
+                }
+                std::error_code cleanup_error;
+                std::filesystem::remove(split_sidecar, cleanup_error);
+                return error_response(http::status::internal_server_error,
+                                      "failed to write copy sidecar");
+            }
+        }
+        engine_service_->refresh_aliases();
+        return ok_json(json{{"status", "copied"},
+                            {"source", source},
+                            {"destination", destination},
+                            {"split", true},
+                            {"filesCopied", destination_parts.size()}});
+    }
     const std::filesystem::path destination_file =
         std::filesystem::path(config_.engine.models_dir) /
         (destination + ".gguf");

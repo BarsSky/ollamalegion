@@ -6,6 +6,12 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1206: backend exclusion P4 model presence/catalog eligibility, 2026-12-27]
+
+- `modelPresence` no longer counts files/loaded models from disabled backends;
+  `catalogModelNames` (404 available-models list) filters them out.
+- Unit test `TestR1206_DisabledModelCatalogNotPresent`.
+
 ## [Unreleased — R1205: backend exclusion P2 image/media VRAM pools, 2026-12-27]
 
 - `imageResources.poolFreeVRAM` ignores metrics from disabled backends (same

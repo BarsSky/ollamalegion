@@ -43,6 +43,9 @@ func (p *Proxy) modelPresence(model string) (present, definitive bool) {
 		if normalizeBackendType(b.Type) != types.BackendTypeLlamaCpp {
 			continue
 		}
+		if b.Disabled {
+			continue
+		}
 		llamaBackends++
 		if b.ID != "" {
 			if lm := p.llamaMetricsForPresence(b.ID); lm != nil {
@@ -88,9 +91,18 @@ func (p *Proxy) catalogModelNames() []string {
 		return nil
 	}
 	snap := p.ModelCatalogSnapshot()
+	disabled := map[string]bool{}
+	for _, b := range p.GetAllBackends() {
+		if b.Disabled {
+			disabled[b.ID] = true
+		}
+	}
 	seen := map[string]struct{}{}
 	out := make([]string, 0, len(snap))
-	for _, s := range snap {
+	for id, s := range snap {
+		if disabled[id] {
+			continue
+		}
 		for _, name := range s.Files {
 			if name == "" {
 				continue

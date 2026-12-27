@@ -60,6 +60,18 @@ func TestR229_ModelPresenceLoadedModelCounts(t *testing.T) {
 	}
 }
 
+func TestR1206_DisabledModelCatalogNotPresent(t *testing.T) {
+	p := presenceTestProxy(t)
+	p.modelCatalog.store("main-1", []string{"disabled-only-model"}, "", time.Now())
+	p.SetBackendDisabled("main-1", true, "operator test")
+	if present, _ := p.modelPresence("disabled-only-model"); present {
+		t.Fatal("model on disabled backend must not be reported present")
+	}
+	if got := p.catalogModelNames(); len(got) != 0 {
+		t.Fatalf("disabled-only catalog leaked to client: %v", got)
+	}
+}
+
 func TestR229_CatalogModelNamesUnionAndSorted(t *testing.T) {
 	p := presenceTestProxy(t)
 	p.backends["donor-1"] = &BackendState{Backend: &types.Backend{

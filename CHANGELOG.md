@@ -33,6 +33,8 @@
   and `/api/models/delete`; route test included.
 - Native alias deletion via `/api/delete` and `/api/models/delete` (sidecar
   only, loaded aliases refused, configured GGUF delete returns 501).
+- Native `top_n_sigma` and XTC sampler controls (`xtc_probability`/
+  `xtc_threshold`); route tests included.
 - Native mirostat (1/2) sampling with `mirostat_tau`/`mirostat_eta`, and
   `min_keep` for typical/top_p/min_p; route test included.
 - Native authenticated capacity plan subset (`/api/v1/cppworker/capacity/plan`)

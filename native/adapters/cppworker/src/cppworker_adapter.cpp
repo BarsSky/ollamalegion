@@ -658,6 +658,9 @@ struct SamplingPenalties {
     std::optional<double> mirostat_tau;
     std::optional<double> mirostat_eta;
     std::optional<std::int32_t> min_keep;
+    std::optional<double> top_n_sigma;
+    std::optional<double> xtc_probability;
+    std::optional<double> xtc_threshold;
 };
 
 bool read_sampling_repeat_last_n(const json& object,
@@ -738,6 +741,12 @@ bool read_sampling_penalties(const json& object, SamplingPenalties& out,
         !read_sampling_number(object, "mirostat_tau", out.mirostat_tau,
                               0.0, 100.0, error) ||
         !read_sampling_number(object, "mirostat_eta", out.mirostat_eta,
+                              0.0, 1.0, error) ||
+        !read_sampling_number(object, "top_n_sigma", out.top_n_sigma,
+                              -1.0, 100.0, error) ||
+        !read_sampling_number(object, "xtc_probability",
+                              out.xtc_probability, 0.0, 1.0, error) ||
+        !read_sampling_number(object, "xtc_threshold", out.xtc_threshold,
                               0.0, 1.0, error)) {
         return false;
     }
@@ -6665,6 +6674,9 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.mirostat_tau = penalties.mirostat_tau;
     engine_request.mirostat_eta = penalties.mirostat_eta;
     engine_request.min_keep = penalties.min_keep;
+    engine_request.top_n_sigma = penalties.top_n_sigma;
+    engine_request.xtc_probability = penalties.xtc_probability;
+    engine_request.xtc_threshold = penalties.xtc_threshold;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -6868,6 +6880,9 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.mirostat_tau = penalties.mirostat_tau;
     engine_request.mirostat_eta = penalties.mirostat_eta;
     engine_request.min_keep = penalties.min_keep;
+    engine_request.top_n_sigma = penalties.top_n_sigma;
+    engine_request.xtc_probability = penalties.xtc_probability;
+    engine_request.xtc_threshold = penalties.xtc_threshold;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -7076,6 +7091,9 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.mirostat_tau = penalties.mirostat_tau;
     engine_request.mirostat_eta = penalties.mirostat_eta;
     engine_request.min_keep = penalties.min_keep;
+    engine_request.top_n_sigma = penalties.top_n_sigma;
+    engine_request.xtc_probability = penalties.xtc_probability;
+    engine_request.xtc_threshold = penalties.xtc_threshold;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -7275,6 +7293,9 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.mirostat_tau = penalties.mirostat_tau;
     engine_request.mirostat_eta = penalties.mirostat_eta;
     engine_request.min_keep = penalties.min_keep;
+    engine_request.top_n_sigma = penalties.top_n_sigma;
+    engine_request.xtc_probability = penalties.xtc_probability;
+    engine_request.xtc_threshold = penalties.xtc_threshold;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);

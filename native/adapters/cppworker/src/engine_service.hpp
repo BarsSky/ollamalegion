@@ -244,6 +244,9 @@ struct EngineGenerateRequest {
     std::optional<double> mirostat_tau;
     std::optional<double> mirostat_eta;
     std::optional<std::int32_t> min_keep;
+    std::optional<double> top_n_sigma;
+    std::optional<double> xtc_probability;
+    std::optional<double> xtc_threshold;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

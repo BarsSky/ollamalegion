@@ -121,7 +121,8 @@ Explicitly out of scope in this increment:
   grammars and `POST /api/ollama/generate`;
 - context continuation and sampling controls beyond
   `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`/
-  `mirostat`/`mirostat_tau`/`mirostat_eta`/`min_keep`
+  `mirostat`/`mirostat_tau`/`mirostat_eta`/`min_keep`/`top_n_sigma`/
+  `xtc_probability`/`xtc_threshold`
   (generation defaults to deterministic greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
@@ -1467,6 +1468,10 @@ Scheduling and validation:
   `min_p` and `typical_p` in [0,1]; `typical_p` is applied before top_p and
   `min_p` after top_p, both before temperature. With no temperature the greedy
   fallback still selects the highest remaining token.
+- **Top-n-sigma and XTC.** Ollama/OpenAI request fields accept `top_n_sigma`
+  (-1..100, applied when >0), `xtc_probability` and `xtc_threshold` (0..1);
+  XTC is added to the sampler chain only when probability >0 and uses
+  `min_keep` plus the request seed.
 - **Mirostat and min_keep.** Ollama/OpenAI request fields accept `mirostat`
   (0/1/2), `mirostat_tau` (0..100, default 5.0), `mirostat_eta` (0..1, default
   0.1) and `min_keep` (non-negative, applied to typical/top_p/min_p with a

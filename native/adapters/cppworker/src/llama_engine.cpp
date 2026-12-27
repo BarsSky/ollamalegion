@@ -1145,11 +1145,29 @@ LlamaGenerationResult LlamaEngine::generate(
                     llama_sampler_init_top_p(
                         static_cast<float>(*options.top_p), min_keep));
             }
+            if (options.top_n_sigma.has_value() &&
+                *options.top_n_sigma > 0.0) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_top_n_sigma(
+                        static_cast<float>(*options.top_n_sigma)));
+            }
             if (options.min_p.has_value() && *options.min_p > 0.0) {
                 llama_sampler_chain_add(
                     sampler.get(),
                     llama_sampler_init_min_p(
                         static_cast<float>(*options.min_p), min_keep));
+            }
+            if (options.xtc_probability.has_value() &&
+                *options.xtc_probability > 0.0) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_xtc(
+                        static_cast<float>(*options.xtc_probability),
+                        static_cast<float>(
+                            options.xtc_threshold.value_or(0.1)),
+                        min_keep,
+                        options.seed.value_or(LLAMA_DEFAULT_SEED)));
             }
             llama_sampler_chain_add(
                 sampler.get(),

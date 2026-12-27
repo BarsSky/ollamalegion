@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Sampling controls: `top_n_sigma` and XTC (`xtc_probability`/
+  `xtc_threshold`) wired to llama.cpp samplers; route tests cover valid and
+  invalid values.
 - [x] Sampling controls: `mirostat` 0/1/2, `mirostat_tau`, `mirostat_eta` and
   `min_keep` on Ollama/OpenAI request fields, wired to llama.cpp mirostat
   samplers and min_keep; route test covers valid and invalid values.

@@ -170,6 +170,9 @@ struct LlamaGenerationOptions {
     std::optional<double> mirostat_tau;
     std::optional<double> mirostat_eta;
     std::optional<std::int32_t> min_keep;
+    std::optional<double> top_n_sigma;
+    std::optional<double> xtc_probability;
+    std::optional<double> xtc_threshold;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

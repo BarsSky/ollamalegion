@@ -1,6 +1,7 @@
 #include "llama_engine.hpp"
 
 #include "llama.h"
+#include "special_token_filter.hpp"
 #include "ggml.h"
 #include "chat.h"
 
@@ -201,6 +202,58 @@ bool decode_token(llama_context* context,
     return true;
 }
 
+bool reserved_special_token(const llama_vocab* vocab, llama_token token) {
+    const llama_token_attr attr = llama_vocab_get_attr(vocab, token);
+    if ((attr & (LLAMA_TOKEN_ATTR_UNKNOWN | LLAMA_TOKEN_ATTR_UNUSED |
+                 LLAMA_TOKEN_ATTR_CONTROL |
+                 LLAMA_TOKEN_ATTR_USER_DEFINED)) != 0) {
+        return true;
+    }
+    return llama_vocab_is_eog(vocab, token);
+}
+
+std::vector<std::string> build_special_drop_tokens(
+    const llama_vocab* vocab, const std::string& tmpl) {
+    std::vector<std::string> special_tokens;
+    const std::int32_t n = llama_vocab_n_tokens(vocab);
+    for (std::int32_t id = 0; id < n; ++id) {
+        if (!reserved_special_token(vocab, static_cast<llama_token>(id))) {
+            continue;
+        }
+        const char* text =
+            llama_vocab_get_text(vocab, static_cast<llama_token>(id));
+        if (text == nullptr || text[0] == '\0') continue;
+        special_tokens.emplace_back(text);
+    }
+    std::vector<std::string> allowed;
+    for (const auto& token : special_tokens) {
+        if (tmpl.find(token) != std::string::npos) {
+            allowed.push_back(token);
+        }
+    }
+    std::vector<std::string> drop;
+    for (const auto& token : special_tokens) {
+        if (tmpl.find(token) != std::string::npos) continue;
+        bool inner = false;
+        for (const auto& allow : allowed) {
+            if (allow.find(token) != std::string::npos) {
+                inner = true;
+                break;
+            }
+        }
+        if (inner) continue;
+        if (std::find(drop.begin(), drop.end(), token) == drop.end()) {
+            drop.push_back(token);
+        }
+    }
+    std::sort(drop.begin(), drop.end(),
+              [](const std::string& lhs, const std::string& rhs) {
+                  if (lhs.size() != rhs.size()) return lhs.size() > rhs.size();
+                  return lhs < rhs;
+              });
+    return drop;
+}
+
 }  // namespace
 
 std::string llama_engine_version() {
@@ -367,6 +420,13 @@ bool LlamaEngine::load(std::string& error) {
     context_ = context;
     vocab_ = vocab;
     metadata_ = std::move(metadata);
+    special_template_.clear();
+    special_drop_tokens_.clear();
+    if (const char* tmpl = llama_model_chat_template(model_, nullptr);
+        tmpl != nullptr && tmpl[0] != '\0') {
+        special_template_ = tmpl;
+        special_drop_tokens_ = build_special_drop_tokens(vocab_, special_template_);
+    }
     return true;
 }
 
@@ -773,6 +833,21 @@ LlamaGenerationResult LlamaEngine::generate(
     for (const auto& stop : options.stop_strings) {
         max_stop_len = std::max(max_stop_len, stop.size());
     }
+    std::vector<std::string> drop_tokens;
+    for (const auto& token : special_drop_tokens_) {
+        bool conflicts_with_stop = false;
+        for (const auto& stop : options.stop_strings) {
+            if (!stop.empty() &&
+                (stop.find(token) != std::string::npos ||
+                 token.find(stop) != std::string::npos)) {
+                conflicts_with_stop = true;
+                break;
+            }
+        }
+        if (!conflicts_with_stop) drop_tokens.push_back(token);
+    }
+    SpecialMarkerFilter special_filter(special_template_,
+                                         std::move(drop_tokens));
     const std::size_t holdback = max_stop_len > 0 ? max_stop_len - 1 : 0;
     std::size_t emitted = 0;
     bool stopped_by_string = false;
@@ -819,7 +894,7 @@ LlamaGenerationResult LlamaEngine::generate(
             result.error = piece_error;
             break;
         }
-        result.text += piece;
+        result.text += special_filter.feed(piece);
         result.generated_tokens.push_back(static_cast<std::int32_t>(next));
         ++generated;
 
@@ -870,6 +945,8 @@ LlamaGenerationResult LlamaEngine::generate(
     }
 
     if (!stopped_by_string && result.error.empty()) {
+        const std::string special_tail = special_filter.flush();
+        if (!special_tail.empty()) result.text += special_tail;
         // At a token-bound stop, do not leak a trailing partial stop marker
         // (for example "<|im" from "<|im_end|>"). The suffix is still held;
         // drop it from the final text and never emit it.

@@ -1,5 +1,12 @@
 ## [Unreleased — native cppworker model visibility and queue race fix, 2026-12-27]
 
+- Native R1124/R1126 special-token filter: tokenizer control/user-defined/
+  unknown/unused/EOG token texts unreferenced by the active chat template are
+  dropped from generated text, template-referenced tokens and declared
+  `<SPECIAL_n>` placeholders remain, and streaming holdback/flush preserves
+  ordinary partial tails and stop strings. Added Go-mirroring filter unit
+  tests, a deterministic control-token fixture and an engine test; Qwen3-4B
+  chat smoke still passes.
 - Native buffered streaming tool calls: `/api/chat` returns the initial empty
   frame and a final `message.tool_calls`/`done_reason=tool_calls` frame; OpenAI
   SSE returns a buffered `delta.tool_calls`/`finish_reason=tool_calls` chunk,

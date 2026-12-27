@@ -487,7 +487,16 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   (stream and non-stream); adapter parser unit tests cover JSON/XML/plain text;
   Qwen3-4B and Qwen3.8 control smokes returned tool calls and tool-result
   follow-up answers; parity smoke `--with-tools` against Go r1193 PASSED.
-  Remaining: full R1124/R1126 structured parser and special-token filter.
+  Remaining: full R1124/R1126 structured parser.
+- [x] R1124/R1126 special-token filter: tokenizer
+  control/user-defined/unknown/unused/EOG texts are collected from the loaded
+  vocabulary, token texts referenced by the active template are allowed,
+  unreferenced named tokens and `<SPECIAL_n>` placeholders are dropped, and
+  streaming holdback/flush plus stop-string preservation are implemented.
+  Unit tests mirror Go `TestSpecialMarker*` cases; a new deterministic fixture
+  with token 0 marked control `<SPECIAL_30>` and a chat template verifies the
+  generated control token is removed while token count is retained; Qwen3-4B
+  chat smoke still returns `Hi!`; engine/routes/async tests pass.
 - [x] Buffered streaming tool calls: `/api/chat` emits the initial empty
   assistant frame and final `message.tool_calls` + `done_reason=tool_calls`;
   OpenAI SSE emits the buffered `delta.tool_calls`/`finish_reason=tool_calls`

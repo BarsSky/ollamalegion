@@ -65,13 +65,20 @@ TOKEN_TYPES[31] = TOKEN_ATTR_CONTROL
 TOKEN_SCORES = [0.0] * N_VOCAB
 
 
-def build_model(output: Path, gguf_py: Path, eos_token_id: int) -> None:
+def build_model(output: Path, gguf_py: Path, eos_token_id: int,
+                special_token_zero: bool = False,
+                chat_template: str | None = None) -> None:
     sys.path.insert(0, str(gguf_py))
     from gguf import GGUFWriter, RopeScalingType, TokenType  # noqa: PLC0415
 
-    if len(TOKENS) != N_VOCAB:
-        raise RuntimeError(f"token count {len(TOKENS)} != vocabulary size {N_VOCAB}")
-    if len(TOKEN_TYPES) != N_VOCAB or len(TOKEN_SCORES) != N_VOCAB:
+    tokens = list(TOKENS)
+    token_types = list(TOKEN_TYPES)
+    if special_token_zero:
+        tokens[0] = "<SPECIAL_30>"
+        token_types[0] = TOKEN_ATTR_CONTROL
+    if len(tokens) != N_VOCAB:
+        raise RuntimeError(f"token count {len(tokens)} != vocabulary size {N_VOCAB}")
+    if len(token_types) != N_VOCAB or len(TOKEN_SCORES) != N_VOCAB:
         raise RuntimeError("tokenizer metadata arrays must match the vocabulary")
 
     writer = GGUFWriter(output, "llama")
@@ -95,11 +102,13 @@ def build_model(output: Path, gguf_py: Path, eos_token_id: int) -> None:
 
     writer.add_tokenizer_model("llama")
     writer.add_tokenizer_pre("default")
-    writer.add_token_list(TOKENS)
+    writer.add_token_list(tokens)
     writer.add_token_scores(TOKEN_SCORES)
     writer.add_token_types(
-        [TokenType(value) for value in TOKEN_TYPES]
+        [TokenType(value) for value in token_types]
     )
+    if chat_template:
+        writer.add_chat_template(chat_template)
     writer.add_bos_token_id(BOS_TOKEN_ID)
     writer.add_eos_token_id(eos_token_id)
     writer.add_unk_token_id(UNK_TOKEN_ID)
@@ -143,6 +152,10 @@ def main() -> int:
                         help="path of the generated GGUF file")
     parser.add_argument("--eos-token-id", type=int, default=EOS_TOKEN_ID,
                         help="EOS token id (default: 30; use 0 for an EOG-stop fixture)")
+    parser.add_argument("--special-token-zero", action="store_true",
+                        help="make token 0 a <SPECIAL_30> control token")
+    parser.add_argument("--chat-template", default=None,
+                        help="optional tokenizer.chat_template for the fixture")
     args = parser.parse_args()
 
     gguf_py = args.gguf_py.resolve()
@@ -156,7 +169,9 @@ def main() -> int:
 
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    build_model(output, gguf_py, args.eos_token_id)
+    build_model(output, gguf_py, args.eos_token_id,
+                special_token_zero=args.special_token_zero,
+                chat_template=args.chat_template)
     size = output.stat().st_size
     print(f"wrote {output} ({size} bytes)")
     return 0

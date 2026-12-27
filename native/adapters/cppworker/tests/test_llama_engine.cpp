@@ -316,6 +316,35 @@ void test_token_callback(const std::string& model_path,
           "EOG must not emit a token callback");
 }
 
+void test_special_token_filter_in_generation(
+    const std::string& special_model_path) {
+    LlamaEngineConfig config;
+    config.model_path = special_model_path;
+    config.n_ctx = 256;
+    config.n_batch = 16;
+    config.n_ubatch = 8;
+    config.n_threads = 1;
+    config.n_threads_batch = 1;
+    LlamaEngine engine(config);
+    std::string error;
+    check(engine.load(error), "special-token fixture failed to load: " + error);
+
+    LlamaGenerationOptions options;
+    options.max_tokens = 3;
+    options.parse_special = true;
+    std::string streamed;
+    // Token 0 is the control token <SPECIAL_30>; prompt "b" is token 1 and
+    // keeps tokenization valid (the fixture no longer contains "a").
+    const LlamaGenerationResult result =
+        engine.generate("b", options, [&](std::string_view piece) {
+            streamed.append(piece);
+        });
+    check(result.ok && result.text.empty() && streamed.empty(),
+          "R1126 special-token filter must drop unreferenced generated control token");
+    check(result.generated_token_count > 0,
+          "filtered special tokens must still count as generated tokens");
+}
+
 void test_stop_strings(const std::string& model_path) {
     LlamaEngine engine(test_config(model_path));
     std::string error;
@@ -365,14 +394,16 @@ void test_stop_strings(const std::string& model_path) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 3) {
+    if (argc != 4) {
         std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
-                  << " <tiny-gguf-path> <tiny-eos-gguf-path>\n";
+                  << " <tiny-gguf-path> <tiny-eos-gguf-path> "
+                     "<tiny-special-gguf-path>\n";
         return 2;
     }
 
     const std::string model_path = argv[1];
     const std::string eos_model_path = argv[2];
+    const std::string special_model_path = argv[3];
     test_missing_and_invalid_models(model_path);
     test_invalid_context_configuration(model_path);
     test_context_creation_failure(model_path);
@@ -381,6 +412,7 @@ int main(int argc, char** argv) {
     test_load_tokenize_generate_unload(model_path);
     test_token_callback(model_path, eos_model_path);
     test_stop_strings(model_path);
+    test_special_token_filter_in_generation(special_model_path);
     std::cout << "llama engine tests passed\n";
     return 0;
 }

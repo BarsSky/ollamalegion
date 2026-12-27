@@ -109,9 +109,9 @@ Explicitly out of scope in this increment:
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
   the explicit subset below (including flashAttn/useMmap/kvCacheType) and reject
   other semantic fields with `501`;
-- full Go cppworker parity, full R1124/R1126 structured chat parsing/
-  special-token filtering, prompt-template `enable_thinking` for
-  templates without embedded Jinja support and structured output, OpenAI
+- full Go cppworker parity, full R1124/R1126 structured chat parsing,
+  prompt-template `enable_thinking` for templates without embedded Jinja
+  support and structured output, OpenAI
   `echo`/logprobs,
   grammars, embeddings routes and
   `POST /api/ollama/generate`;
@@ -1627,12 +1627,17 @@ Known differences from the Go worker in this increment:
   `thinking`/`reasoning` (or `reasoning_content` on OpenAI), parses
   output-level `think`/reasoning controls, preserves tool definitions and
   tool-call history, and parses non-stream and buffered streaming model tool
-  calls; full R1124/R1126 structured parsing/special-token filtering,
-  prompt-template `enable_thinking` for fallback templates, grammar/format,
-  logit bias, template overrides and owner-specific reasoning policy are not
-  implemented; generation is greedy and uses the embedded/fallback template.
-  Chat-template prompts are tokenized with `parse_special=true`, matching
-  `bridge_infer`. Streaming is `/api/generate` and `/api/chat`
+  calls; full R1124/R1126 structured parsing, prompt-template `enable_thinking`
+  for fallback templates, grammar/format, logit bias, template overrides and
+  owner-specific reasoning policy are not implemented; generation is greedy
+  and uses the embedded/fallback template. Chat-template prompts are tokenized
+  with `parse_special=true`, matching `bridge_infer`. Generated text passes an
+  R1124/R1126 data-driven special-token filter: tokenizer
+  control/user-defined/unknown/unused/EOG token texts not referenced by the
+  active template are dropped, template-referenced tokens remain, and
+  `<SPECIAL_n>` placeholders are filtered unless declared by the template;
+  streaming holdback/flush mirrors the Go worker and stop strings are
+  preserved. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
   there is no OpenAI echo/logprobs, no client-disconnect cancellation, no
   request timeout and no fabricated cancel. `/api/cancel` cooperatively stops

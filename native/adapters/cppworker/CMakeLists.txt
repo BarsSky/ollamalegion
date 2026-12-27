@@ -234,11 +234,14 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
             "${CMAKE_CURRENT_BINARY_DIR}/test-models/tiny_llama.gguf")
         set(OL_CPPWORKER_TINY_EOS_GGUF
             "${CMAKE_CURRENT_BINARY_DIR}/test-models/tiny_llama_eos.gguf")
+        set(OL_CPPWORKER_TINY_SPECIAL_GGUF
+            "${CMAKE_CURRENT_BINARY_DIR}/test-models/tiny_llama_special.gguf")
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test-models")
         add_custom_command(
             OUTPUT
                 "${OL_CPPWORKER_TINY_GGUF}"
                 "${OL_CPPWORKER_TINY_EOS_GGUF}"
+                "${OL_CPPWORKER_TINY_SPECIAL_GGUF}"
             COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_tiny_llama_gguf.py"
                 --gguf-py "${OL_CPPWORKER_GGUF_PY_DIR}"
@@ -248,6 +251,12 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
                 --gguf-py "${OL_CPPWORKER_GGUF_PY_DIR}"
                 --eos-token-id 0
                 --output "${OL_CPPWORKER_TINY_EOS_GGUF}"
+            COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_tiny_llama_gguf.py"
+                --gguf-py "${OL_CPPWORKER_GGUF_PY_DIR}"
+                --special-token-zero
+                --chat-template "template without markers"
+                --output "${OL_CPPWORKER_TINY_SPECIAL_GGUF}"
             DEPENDS
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/make_tiny_llama_gguf.py"
             COMMENT "Generating deterministic tiny Llama GGUF test fixtures"
@@ -256,7 +265,8 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
         add_custom_target(ol_cppworker_tiny_llama_gguf
             DEPENDS
                 "${OL_CPPWORKER_TINY_GGUF}"
-                "${OL_CPPWORKER_TINY_EOS_GGUF}")
+                "${OL_CPPWORKER_TINY_EOS_GGUF}"
+                "${OL_CPPWORKER_TINY_SPECIAL_GGUF}")
 
         add_executable(ol_cppworker_llama_engine_tests
             tests/test_llama_engine.cpp)
@@ -268,7 +278,8 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
         add_test(NAME ol_cppworker_llama_engine
             COMMAND ol_cppworker_llama_engine_tests
                 "${OL_CPPWORKER_TINY_GGUF}"
-                "${OL_CPPWORKER_TINY_EOS_GGUF}")
+                "${OL_CPPWORKER_TINY_EOS_GGUF}"
+                "${OL_CPPWORKER_TINY_SPECIAL_GGUF}")
 
         # Stage 1b adapter route integration test: catalog, explicit load/unload,
         # tags/show, non-stream generate, auth and 503 unavailable behavior.

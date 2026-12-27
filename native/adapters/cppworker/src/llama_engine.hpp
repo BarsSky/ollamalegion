@@ -238,6 +238,10 @@ private:
     llama_context* context_ = nullptr;
     const llama_vocab* vocab_ = nullptr;
     LlamaEngineMetadata metadata_;
+    // R1124/R1126: active template text and reserved special-token texts not
+    // referenced by it (the template/stop-string policy is applied per request).
+    std::string special_template_;
+    std::vector<std::string> special_drop_tokens_;
 };
 
 }  // namespace ol::adapters::cppworker

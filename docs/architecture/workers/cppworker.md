@@ -150,7 +150,7 @@ Latest Go-worker changes are captured in
   `/v1/models`, subset `/api/info`, `POST /api/show`, `/api/chat` and
   `/v1/chat/completions` (non-stream/SSE) with non-stream and buffered
   streaming tool calls (JSON/XML fallback, tool history, `parse_special=true`),
-  `/v1/completions`
+  data-driven special-token filter, `/v1/completions`
   (non-stream/SSE), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, read-only
   `/api/models/files`/refresh, activity snapshots and active `/api/cancel`

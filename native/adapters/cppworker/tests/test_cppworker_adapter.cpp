@@ -1,5 +1,6 @@
 #include "ol/adapters/cppworker/cppworker_adapter.hpp"
 
+#include "special_token_filter.hpp"
 #include "tool_call_parser.hpp"
 
 #include <nlohmann/json.hpp>
@@ -34,6 +35,7 @@ using ol::adapters::cppworker::CppWorkerConfig;
 using ol::adapters::cppworker::CppWorkerState;
 using ol::adapters::cppworker::kInitializingVersion;
 using ol::adapters::cppworker::make_api_auth;
+using ol::adapters::cppworker::SpecialMarkerFilter;
 using ol::adapters::cppworker::parse_fallback_tool_calls;
 using ol::worker_runtime::ApiAuth;
 using ol::worker_runtime::ApiAuthOrder;
@@ -681,6 +683,72 @@ void test_runtime_http() {
     check_no_token_leak(unknown_post, kTestToken, "POST on an unknown path");
 }
 
+void test_special_token_filter() {
+    {
+        SpecialMarkerFilter filter("{{ '<SPECIAL_10>' }}", {});
+        const std::string got =
+            filter.feed("<SPECIAL_10>ok<SPECIAL_30>!") + filter.flush();
+        check(got == "<SPECIAL_10>ok!",
+              "special filter must keep template markers and drop others");
+    }
+    {
+        SpecialMarkerFilter filter("template without markers", {});
+        std::string got;
+        for (const std::string_view chunk :
+             {"before <SPEC", "IAL_30", "> after"}) {
+            got += filter.feed(chunk);
+        }
+        got += filter.flush();
+        check(got == "before  after",
+              "special filter must hold split placeholder chunks");
+    }
+    {
+        SpecialMarkerFilter filter("<SPECIAL_10>", {});
+        std::string got = filter.feed("<SPECIAL_");
+        got += filter.feed("10>ok");
+        got += filter.flush();
+        check(got == "<SPECIAL_10>ok",
+              "special filter must allow split template placeholder");
+    }
+    {
+        SpecialMarkerFilter filter("template", {});
+        check(filter.feed("done <") == "done " &&
+                  filter.flush() == "<",
+              "special filter must flush ordinary partial tail");
+        SpecialMarkerFilter markup("template", {});
+        check(markup.feed("<b>bold</b> <SPECIAL_x> <SPECIAL_7>") +
+                      markup.flush() ==
+                  "<b>bold</b> <SPECIAL_x> ",
+              "special filter must leave ordinary markup intact");
+    }
+    {
+        SpecialMarkerFilter filter(
+            "{{ '<|im_start|>' }}",
+            {"<|im_end|>", "<|endoftext|>"});
+        const std::string got =
+            filter.feed("a<|im_start|>b<|im_end|>c<|endoftext|>") +
+            filter.flush();
+        check(got == "a<|im_start|>bc",
+              "special filter must drop unreferenced named control tokens");
+    }
+    {
+        SpecialMarkerFilter filter("template", {"<|im_end|>"});
+        std::string got = filter.feed("before <|im_");
+        got += filter.feed("end|> after");
+        got += filter.flush();
+        check(got == "before  after",
+              "special filter must hold split named control tokens");
+    }
+    {
+        SpecialMarkerFilter filter("{{ '<|im_start|>' }}",
+                                   {"<|", "<|im_start|>"});
+        const std::string got =
+            filter.feed("x<|im_start|>y") + filter.flush();
+        check(got == "x<|im_start|>y",
+              "special filter must not split an allowed protocol token");
+    }
+}
+
 void test_fallback_tool_calls() {
     const auto json_call = parse_fallback_tool_calls(
         "<|im_start|>assistant\n<tool_call>\n"
@@ -724,6 +792,7 @@ void test_fallback_tool_calls() {
 int main() {
     test_config_state_and_direct_routes();
     test_runtime_http();
+    test_special_token_filter();
     test_fallback_tool_calls();
     std::cout << "PASS: cppworker health aliases, version identity and public routes\n";
     return 0;

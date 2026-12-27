@@ -149,7 +149,7 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   `/api/ps` и `/v1/models`, subset `/api/info`, `POST /api/show`, `/api/chat`
   и `/v1/chat/completions` (non-stream/SSE) с non-stream и buffered streaming
   tool calls (JSON/XML fallback, tool history, `parse_special=true`),
-  `/v1/completions`
+  data-driven special-token filter, `/v1/completions`
   (non-stream/SSE), `load-with-params`/`reload` subsets (runtime
   flashAttn/useMmap/kvCacheType), `/api/tokenize`, model-dir inventory,
   activity snapshots и active `/api/cancel` (all/model/user/id) уже есть;

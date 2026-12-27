@@ -588,7 +588,8 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Export surface: authenticated `/api/models/export/manifest` and chunked
   `/api/models/export` serve single/split managed files under `models_dir`;
   async HTTP test verifies manifest size/parts and byte-identical download.
-  No Range/HEAD/Content-Length; import/HF remain out of scope.
+  Manifest supports HEAD; export supports Range/conditional GET; export HEAD
+  and Content-Length are still absent; import/HF remain out of scope.
 - [x] Split copy: `/api/copy` duplicates every part of a complete split model
   under the destination prefix, writes a sidecar pointing at part 1 and
   reports `split`/`filesCopied`; dummy split route test covers destination

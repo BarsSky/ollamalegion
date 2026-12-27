@@ -17,6 +17,9 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native loaded model cards expose `operator_load`,
+  `operator_load_planned`, `operator_load_applied` (requested=applied); route
+  test included.
 - Native sampling penalties: `repeat_penalty`/`frequency_penalty`/
   `presence_penalty`/`repeat_last_n` through llama penalties sampler; route
   test verifies repeated-token penalty.

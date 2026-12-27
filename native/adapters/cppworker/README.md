@@ -149,8 +149,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/v1/cppworker/config/runtime` | public | `200` loaded models with name/state/size/loaded_at/options and GGUF geometry; `503` engine unavailable |
 | `GET` | `/api/tags` | public | `200` configured models and loaded state; `503` engine unavailable |
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; `404` unknown; `503` engine unavailable |
-| `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry and `capabilities`/`loadCapabilities` in engine builds; empty list when none loaded; `503` engine unavailable |
-| `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (geometry, `capabilities`, `loadCapabilities`); `400` missing name; `404` not loaded |
+| `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
+| `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (geometry, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
 | `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; profile is empty and memory-fit is reported unavailable; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
@@ -1146,6 +1146,10 @@ Service semantics:
   context and `differs_from_effective`, and explicitly reports
   `memory: {error: "native memory-fit planner unavailable"}`. There are no
   model profiles, profile overrides, KV plan or memory-fit verdict yet.
+- **Operator-load visibility.** Loaded model cards expose `operator_load`,
+  `operator_load_planned`, and `operator_load_applied` from the stored load
+  options (native currently stores the same requested/applied values), in
+  `/api/models`, `/api/model`, and `/api/v1/cppworker/config/runtime`.
 - **Load capabilities.** Model cards and file inventory include Go-shaped
   `loadCapabilities` (`moe`, `moeCache`, `nCpuMoe`, `mtpModel`, `mtpFeature`,
   `mtp`, `source`, `mode`, `reason`). For MoE models native now reports

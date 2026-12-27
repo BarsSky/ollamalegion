@@ -1044,7 +1044,10 @@ void test_available_engine(const std::string& model_path,
                               {"nThreads", 1},
                               {"flashAttn", 0},
                               {"useMmap", true},
-                              {"kvCacheType", "f16"}},
+                              {"kvCacheType", "f16"},
+                              {"operatorLoad", json{{"nCpuMoe", 0},
+                                                     {"moeCacheMib", 0},
+                                                     {"mtp", false}}}},
                          bearer_headers());
     expect_status(response, http::status::ok,
                   "POST /api/models/load-with-params");
@@ -1090,6 +1093,17 @@ void test_available_engine(const std::string& model_path,
               operator_loaded.at("applied").at("operatorLoad").at("mtp") ==
                   false,
           "operatorLoad zeros must be accepted and reported as applied");
+    response = call(router, http::verb::get, "/api/models");
+    expect_status(response, http::status::ok,
+                  "GET /api/models after operatorLoad");
+    const json operator_models =
+        parse_json(response, "GET /api/models after operatorLoad");
+    check(operator_models.at("models").at(0).contains("operator_load") &&
+              operator_models.at("models").at(0).at("operator_load").at(
+                  "nCpuMoe") == 0 &&
+              operator_models.at("models").at(0).contains(
+                  "operator_load_applied"),
+          "model card must expose operator_load/planned/applied fields");
     expect_error(
         post_json(router, "/api/models/load-with-params",
                   json{{"name", "tiny"},

@@ -3311,6 +3311,16 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
     return ok_json(out);
 }
 
+void append_operator_load_fields(json& item, EngineService& engine_service) {
+    const EngineLoadOptions loaded = engine_service.loaded_load_options();
+    if (!loaded.operator_load) return;
+    const json operator_json = operator_load_json(*loaded.operator_load);
+    if (operator_json.empty()) return;
+    item["operator_load"] = operator_json;
+    item["operator_load_planned"] = operator_json;
+    item["operator_load_applied"] = operator_json;
+}
+
 Response CppWorkerAdapter::handle_model(const Request& request) const {
     Response unavailable;
     if (!require_engine(*engine_service_, unavailable)) {
@@ -3377,6 +3387,7 @@ Response CppWorkerAdapter::handle_model(const Request& request) const {
         item["loadCapabilities"] = gguf_load_capabilities_json(caps);
     }
 #endif
+    append_operator_load_fields(item, *engine_service_);
     return ok_json(item);
 }
 
@@ -3539,6 +3550,7 @@ Response CppWorkerAdapter::handle_models(const Request&) const {
             item["loadCapabilities"] = gguf_load_capabilities_json(caps);
         }
 #endif
+        append_operator_load_fields(item, *engine_service_);
         models.push_back(std::move(item));
     }
     return ok_json(json{{"models", models}, {"count", models.size()}});
@@ -4028,6 +4040,7 @@ Response CppWorkerAdapter::handle_runtime_config_loaded(
                 item["context_per_seq"] = shown.metadata.n_ctx;
                 item["gguf_context_length"] = shown.metadata.n_ctx_train;
             }
+            append_operator_load_fields(item, *engine_service_);
             loaded_models.push_back(std::move(item));
         }
     }

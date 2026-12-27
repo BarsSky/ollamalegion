@@ -523,6 +523,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Ollama `format`: `/api/chat` and `/api/generate` accept `"json"` or a
   JSON schema and attach it as grammar; route tests constrain tiny output to
   `true`. No prompt-side JSON instruction/fence stripping.
+- [x] Operator-load model-card visibility: `/api/models`, `/api/model`, and
+  `/api/v1/cppworker/config/runtime` expose `operator_load`,
+  `operator_load_planned`, and `operator_load_applied` from stored load
+  options; route test covers fields after load-with-params.
 - [x] Sampling penalties: Ollama/OpenAI `repeat_penalty`, `frequency_penalty`,
   `presence_penalty`, `repeat_last_n` wired to llama penalties sampler (after
   logit bias, before grammar/temperature); route test verifies repeat penalty

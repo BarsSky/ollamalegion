@@ -74,7 +74,7 @@ func (p *Proxy) shardedFitR92(model string) shardedFitR92 {
 	fit.AvailableBytes = int64(state.VRAMFreeMB) * 1024 * 1024
 	fit.VRAMKnown = state.VRAMKnownMems > 0
 
-	size := p.getModelSizeBytes(model)
+	size := p.getModelSizeBytesEligible(model)
 	fit.SizeBytes = size
 	fit.SizeKnown = size > 0
 	if fit.SizeKnown {

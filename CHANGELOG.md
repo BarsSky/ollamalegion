@@ -6,6 +6,15 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1215: full-suite fixes for P5 env and R1120 locks, 2026-12-27]
+
+- `LB_BACKEND_DISABLED_SCOPE` now passes through `docker-compose.stack.yml` and
+  `.env.example`; documented `CPPWORKER_ENABLE_MTP_PARALLEL` in feature switches.
+- Fixed R1120 transitive lock recursion: `getModelSizeBytes` is lock-free again;
+  eligible size/geometry variants are used only outside `p.mu`;
+  `coldLoadGeometryR659` has an explicit lock-free/eligible split.
+- Targeted full-suite failures (R499/R274/R1120) now pass.
+
 ## [Unreleased — R1214: backend exclusion docs + live verification record, 2026-12-27]
 
 - Documented `LB_BACKEND_DISABLED_SCOPE` in `feature-switches` (EN/RU),

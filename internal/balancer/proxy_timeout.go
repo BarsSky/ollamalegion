@@ -509,6 +509,19 @@ func setModelSizeBytesForTest(fn func(modelName string) int64) func() {
 //  2. LoadedModel size из llamaMetrics любого бэкенда (LlamaCppModel.Size)
 //  3. 0 — если размер неизвестен
 func (p *Proxy) getModelSizeBytes(modelName string) int64 {
+	// Lock-free default: callers include backendRejectionsR460/findLeastLoadedOnDisk,
+	// which already hold p.mu. A p.mu acquisition here is a transitive recursive
+	// RLock (R1120). Eligible callers use getModelSizeBytesEligible outside a lock.
+	return p.getModelSizeBytesWithExcluded(modelName, nil)
+}
+
+// getModelSizeBytesEligible — same, but skips disabled backends. Call only
+// outside p.mu; use getModelSizeBytesWithExcluded with an explicit set under lock.
+func (p *Proxy) getModelSizeBytesEligible(modelName string) int64 {
+	return p.getModelSizeBytesWithExcluded(modelName, p.disabledBackendIDsForGlobal())
+}
+
+func (p *Proxy) getModelSizeBytesWithExcluded(modelName string, excluded map[string]bool) int64 {
 	// Тестовый шов: R83 §9.1 — тир ожидания авто-загрузки зависит от размера
 	// модели, и проверить это иначе как подменой источника размера нельзя
 	// (реальные профили/метрики в юнит-тесте недоступны). Пакетная переменная, а
@@ -526,7 +539,7 @@ func (p *Proxy) getModelSizeBytes(modelName string) int64 {
 	// который знает размер ДО загрузки.
 	var catalogSize int64
 	if p.modelCatalog != nil {
-		if size, ok := p.modelCatalog.sizeForModelEligible(modelName, p.disabledBackendIDsForGlobal()); ok {
+		if size, ok := p.modelCatalog.sizeForModelEligible(modelName, excluded); ok {
 			catalogSize = size
 		}
 	}
@@ -548,8 +561,8 @@ func (p *Proxy) getModelSizeBytes(modelName string) int64 {
 	// Tier 2: loadedModel size из llamaMetrics на любом бэкенде
 	if p.metricsMgr != nil {
 		p.metricsMgr.mu.RLock()
-		for _, lm := range p.metricsMgr.llamaMetrics {
-			if lm == nil {
+		for id, lm := range p.metricsMgr.llamaMetrics {
+			if excluded[id] || lm == nil {
 				continue
 			}
 			for _, m := range lm.LoadedModels {

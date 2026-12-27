@@ -211,10 +211,21 @@ func (p *Proxy) coldLoadAutoLoadAllowedR659() bool {
 // Возвращает (профиль, тип KV, ok). ok=false — ни одной загруженной копии с
 // метаданными нет: KV проверить нечем, и это честно сообщается наверх.
 func (p *Proxy) coldLoadGeometryR659(model string) (*ModelProfileInfo, string, bool) {
+	// Lock-free: coldLoadWindowFitR659 is called from backendRejectionsR460 while
+	// p.mu is held. Eligible callers use coldLoadGeometryEligibleR659.
+	return p.coldLoadGeometryWithExcludedR659(model, nil)
+}
+
+// coldLoadGeometryEligibleR659 — geometry excluding disabled backends; call only
+// outside p.mu.
+func (p *Proxy) coldLoadGeometryEligibleR659(model string) (*ModelProfileInfo, string, bool) {
+	return p.coldLoadGeometryWithExcludedR659(model, p.disabledBackendIDsForGlobal())
+}
+
+func (p *Proxy) coldLoadGeometryWithExcludedR659(model string, disabled map[string]bool) (*ModelProfileInfo, string, bool) {
 	if p == nil || p.metricsMgr == nil || model == "" {
 		return nil, "", false
 	}
-	disabled := p.disabledBackendIDsForGlobal()
 	p.metricsMgr.mu.RLock()
 	defer p.metricsMgr.mu.RUnlock()
 	var best *ModelProfileInfo

@@ -11,7 +11,8 @@ eligibility (size/layers/KVPlan/coldLoad/window/presence); R1211 cluster
 physical/eligible capacity totals; R1212 shared-GPU dedup; R1213 немедленный
 layout-reconcile после toggle (capacity plans видят новый donor set); R1214
 документация feature-switch и live-проверка imageworker (disabled/shadow/client
-list/restore); необходим live-прогон на реальном доноре (отдельное решение) и
+list/restore); R1215 full-suite fixes (env passthrough и R1120 lock-free size/
+geometry); необходим live-прогон на реальном доноре (отдельное решение) и
 финальный аудит.
 **Тема:** «Не использовать бэкенд» должен означать глобальное исключение, а не
 только фильтр селектора.

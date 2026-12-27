@@ -891,7 +891,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 						"backend", backendID, "model", modelName,
 						"reason", "model catalog has no nLayers geometry; worker will use its own AUTO planner")
 				}
-				size := lr.proxy.getModelSizeBytes(modelName)
+				size := lr.proxy.getModelSizeBytesEligible(modelName)
 				// R1101: при плане слотов разных окон KV-пул — total_ctx, а не
 				// «окно × parallel». Иначе R900 завышал KV для смешанных классов.
 				planForLoad := (*types.SlotPlan)(nil)
@@ -945,7 +945,7 @@ func (lr *LlamaCppRouter) ensureModelLoadedOnBackend(backendID, modelName string
 				// где-то — берём геометрию загруженной копии (R659), а не
 				// оставляем только процентный запас 15%+512MB.
 				if kvMB == 0 {
-					if geo, _, geoOK := lr.proxy.coldLoadGeometryR659(modelName); geoOK {
+					if geo, _, geoOK := lr.proxy.coldLoadGeometryEligibleR659(modelName); geoOK {
 						if kp, ok := kvPlanFromLoadedProfileR900(geo); ok {
 							if ctxForPlan <= 0 {
 								ctxForPlan = 8192

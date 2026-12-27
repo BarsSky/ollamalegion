@@ -61,7 +61,7 @@ func (p *Proxy) placementFitForModel(model string) placementFit {
 	if p == nil {
 		return fit
 	}
-	size := p.getModelSizeBytes(model)
+	size := p.getModelSizeBytesEligible(model)
 	fit.SizeBytes = size
 	fit.SizeKnown = size > 0
 	if fit.SizeKnown {

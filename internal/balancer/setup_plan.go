@@ -184,7 +184,7 @@ func (p *Proxy) planItemR96(planned SetupPlanModelR96, req SetupPlanRequestR96) 
 	}
 	sizeBytes := planned.SizeBytes
 	if sizeBytes <= 0 {
-		sizeBytes = p.getModelSizeBytes(model)
+		sizeBytes = p.getModelSizeBytesEligible(model)
 	}
 	lang := composition.NormalizeLang(req.Lang)
 

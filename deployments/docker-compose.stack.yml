@@ -443,6 +443,8 @@ services:
       # R403: ожидание свободного БЭКЕНДА (отдельная очередь от допуска по
       # слотам). 0 = прежнее поведение «сразу 503».
       - LB_BACKEND_WAIT_SEC=${LB_BACKEND_WAIT_SEC:-120}
+      # R1208: global backend-disabled scope; `selection` is the one-release rollback.
+      - LB_BACKEND_DISABLED_SCOPE=${LB_BACKEND_DISABLED_SCOPE:-global}
       # Таймауты: по умолчанию инференс НЕ ограничен по длительности
       # (доктрина «таймаут — рубильник оператора, а не догадка»). Opt-in:
       # LB_REQUEST_TIMEOUT_SEC, LB_ALLOW_*. LB_STREAMING_NEVER_TIMEOUT=1 гасит все.

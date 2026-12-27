@@ -43,7 +43,7 @@ func (p *Proxy) modelPresence(model string) (present, definitive bool) {
 		if normalizeBackendType(b.Type) != types.BackendTypeLlamaCpp {
 			continue
 		}
-		if b.Disabled {
+		if backendDisabledGloballyBackend(*b) {
 			continue
 		}
 		llamaBackends++
@@ -93,7 +93,7 @@ func (p *Proxy) catalogModelNames() []string {
 	snap := p.ModelCatalogSnapshot()
 	disabled := map[string]bool{}
 	for _, b := range p.GetAllBackends() {
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			disabled[b.ID] = true
 		}
 	}

@@ -322,7 +322,7 @@ func (apm *AutoPullManager) findBackendWithModelReady(model string) string {
 	defer apm.proxy.mu.RUnlock()
 
 	for id, state := range apm.proxy.backends {
-		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+		if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 		// R341 (F5 аудита авто-pull): pull ходит на backend.OllamaPort напрямую
@@ -369,7 +369,7 @@ func (apm *AutoPullManager) findBestBackendForPull(model string) string {
 	bestScore := -1.0
 
 	for id, state := range apm.proxy.backends {
-		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+		if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 		// R341 (F5 аудита авто-pull): pull ходит на backend.OllamaPort напрямую

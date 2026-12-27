@@ -160,7 +160,7 @@ func (p *Proxy) buildDonorIndexLockedR304() *donorIndexR304 {
 			continue
 		}
 		// R1202: disabled master cannot own a layout/donor set for new plans.
-		if state.Backend.Disabled {
+		if backendDisabledGloballyState(state) {
 			continue
 		}
 		// R1120: host для donorServingLayersR885 — только из снимка, чтобы
@@ -179,7 +179,7 @@ func (p *Proxy) buildDonorIndexLockedR304() *donorIndexR304 {
 			continue
 		}
 		// R1202: disabled donor is not eligible for new layouts.
-		if state.Backend.Disabled {
+		if backendDisabledGloballyState(state) {
 			continue
 		}
 		if strings.TrimSpace(state.Backend.Role) != types.BackendRoleDonor {
@@ -212,7 +212,7 @@ func (p *Proxy) buildDonorIndexLockedR304() *donorIndexR304 {
 			if _, roleDonor := idx.donors[id]; roleDonor {
 				continue
 			}
-			if state := p.backends[id]; state == nil || state.Backend == nil || state.Backend.Disabled {
+			if state := p.backends[id]; state == nil || state.Backend == nil || backendDisabledGloballyState(state) {
 				continue
 			}
 			idx.self[id] = true

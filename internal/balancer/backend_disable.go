@@ -31,6 +31,7 @@ package balancer
 // заново путём, который про флаг не знает.
 
 import (
+	"os"
 	"strings"
 	"time"
 
@@ -123,6 +124,32 @@ func isDisabledBackendState(state *BackendState) bool {
 		return false
 	}
 	return state.Backend.Disabled
+}
+
+// BackendGlobalExclusionEnabled — R1208/P5: глобальная семантика disabled.
+//
+// По умолчанию включена (пусто/global). Аварийный откат на один релиз:
+// LB_BACKEND_DISABLED_SCOPE=selection возвращает прежнюю семантику «только
+// селектор»: селекторы по-прежнему не выбирают disabled, но capacity/layout/
+// donor/inventory/background пути снова видят узел как обычный.
+func BackendGlobalExclusionEnabled() bool {
+	return strings.ToLower(strings.TrimSpace(os.Getenv("LB_BACKEND_DISABLED_SCOPE"))) != "selection"
+}
+
+// backendDisabledGloballyState — disabled с учётом rollback-флага для глобальных
+// путей (не для селектора выбора запроса).
+func backendDisabledGloballyState(state *BackendState) bool {
+	return BackendGlobalExclusionEnabled() && isDisabledBackendState(state)
+}
+
+// backendDisabledGloballyBackend — то же для копии Backend.
+func backendDisabledGloballyBackend(b types.Backend) bool {
+	return BackendGlobalExclusionEnabled() && b.Disabled
+}
+
+// BackendDisabledGlobally — экспорт для API-слоя (фильтры клиентских списков).
+func BackendDisabledGlobally(b types.Backend) bool {
+	return backendDisabledGloballyBackend(b)
 }
 
 // backendDisabled — выключен ли бэкенд по ID (для путей, работающих вне

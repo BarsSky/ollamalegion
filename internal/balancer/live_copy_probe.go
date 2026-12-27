@@ -187,7 +187,7 @@ func (p *Proxy) liveCopyCandidateIDsR303(exclude map[string]bool) []string {
 		if state.Backend.Status != types.StatusHealthy {
 			continue
 		}
-		if state.Backend.Disabled {
+		if backendDisabledGloballyState(state) {
 			continue
 		}
 		// R304: сюда же донор — его VRAM отдана мастеру, свои копии ему нельзя.

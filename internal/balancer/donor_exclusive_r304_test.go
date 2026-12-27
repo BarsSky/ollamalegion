@@ -388,7 +388,8 @@ func parseBalancerFuncsR304(t *testing.T, dir string) map[string]r304FuncInfo {
 					return true
 				}
 				if id, ok := call.Fun.(*ast.Ident); ok {
-					if id.Name == "isDisabledBackendState" {
+					if id.Name == "isDisabledBackendState" || id.Name == "backendDisabledGloballyState" ||
+						id.Name == "backendDisabledGloballyBackend" || id.Name == "BackendDisabledGlobally" {
 						info.callsDisabledGuard = true
 					}
 					return true
@@ -402,7 +403,9 @@ func parseBalancerFuncsR304(t *testing.T, dir string) map[string]r304FuncInfo {
 					info.callsSharedPredicate = true
 				case "isGroupWorkerR92":
 					info.callsRawWorkerOnly = true
-				case "backendDisabled", "isDisabledBackendState":
+				case "backendDisabled", "isDisabledBackendState",
+					"backendDisabledGloballyState", "backendDisabledGloballyBackend",
+					"BackendDisabledGlobally":
 					info.callsDisabledGuard = true
 				case "Disabled":
 					info.callsDisabledGuard = true

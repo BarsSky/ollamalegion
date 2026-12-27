@@ -40,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/pkg/logger"
 	"ollama-loadbalancer/pkg/types"
 )
@@ -89,6 +90,9 @@ func (s *Server) handleImageBackends(w http.ResponseWriter, r *http.Request) {
 	filtered := make([]types.BackendMetrics, 0, len(state.Backends))
 	for _, bm := range state.Backends {
 		if bm.BackendType != types.BackendTypeImage {
+			continue
+		}
+		if balancer.BackendGlobalExclusionEnabled() && bm.Disabled {
 			continue
 		}
 		if !includeUnhealthy && unhealthyStatuses[bm.Status] {
@@ -313,7 +317,7 @@ func (s *Server) handleImageModelsAggregate(w http.ResponseWriter, r *http.Reque
 
 	backends := make([]types.Backend, 0)
 	for _, b := range s.proxy.GetAllBackends() {
-		if b.Disabled {
+		if balancer.BackendDisabledGlobally(b) {
 			continue
 		}
 		if b.Type == types.BackendTypeImage {

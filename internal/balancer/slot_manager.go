@@ -32,7 +32,7 @@ func (p *Proxy) tryAcquireSlotForModel(backendID, model string) bool {
 	state.mu.Lock()
 	defer state.mu.Unlock()
 
-	if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+	if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 		return false
 	}
 
@@ -480,7 +480,7 @@ func (p *Proxy) findModelOnAnyBackendNoVRAMCheck(model string, bt types.BackendT
 		if p.cannotHostModelR304(id) {
 			continue
 		}
-		if isDisabledBackendState(state) {
+		if backendDisabledGloballyState(state) {
 			continue
 		}
 		if !isBackendTypeAllowed(normalizeBackendType(state.Backend.Type), allowedTypes) {
@@ -529,7 +529,7 @@ func (p *Proxy) selectAnyHealthy(bt types.BackendType) string {
 		if p.cannotHostModelR304(id) {
 			continue
 		}
-		if isDisabledBackendState(state) {
+		if backendDisabledGloballyState(state) {
 			continue
 		}
 		if !isBackendTypeAllowed(normalizeBackendType(state.Backend.Type), allowedTypes) {

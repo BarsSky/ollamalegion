@@ -406,7 +406,7 @@ func (p *Proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			backendHealthy := false
 			if exists && backendState != nil {
 				backendState.mu.Lock()
-				backendHealthy = backendState.Backend.Status == types.StatusHealthy && !backendState.Backend.Disabled
+				backendHealthy = backendState.Backend.Status == types.StatusHealthy && !backendDisabledGloballyState(backendState)
 				backendState.mu.Unlock()
 			}
 

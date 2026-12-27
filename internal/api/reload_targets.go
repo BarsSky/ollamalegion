@@ -34,6 +34,7 @@ import (
 	"fmt"
 	"strings"
 
+	"ollama-loadbalancer/internal/balancer"
 	"ollama-loadbalancer/pkg/types"
 )
 
@@ -77,7 +78,7 @@ func reloadTargetUnusableReason(b types.BackendMetrics) string {
 	if b.BackendType != types.BackendTypeLlamaCpp {
 		return "not a llama_cpp backend"
 	}
-	if b.Disabled {
+	if balancer.BackendGlobalExclusionEnabled() && b.Disabled {
 		reason := "excluded by operator (\"do not use\")"
 		if strings.TrimSpace(b.DisabledReason) != "" {
 			reason += ": " + strings.TrimSpace(b.DisabledReason)

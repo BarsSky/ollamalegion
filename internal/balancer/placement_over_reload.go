@@ -134,8 +134,9 @@ func (p *Proxy) collectPlacementCandidatesR293(model string, requiredPerSeq int,
 		if state.Backend.Status != types.StatusHealthy {
 			continue
 		}
-		// R250: узел, исключённый оператором, целью не становится.
-		if state.Backend.Disabled {
+		// R250/R1208: узел, исключённый оператором, целью не становится
+		// (в selection-режиме откат возвращает прежнее поведение).
+		if backendDisabledGloballyState(state) {
 			continue
 		}
 		if !p.checkResourceLimitsLocked(id) {

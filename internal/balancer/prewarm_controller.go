@@ -120,7 +120,7 @@ func (pc *PrewarmController) evaluate() {
 	pc.proxy.queueMgr.pendingMu.RUnlock()
 
 	for id, state := range backends {
-		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+		if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 
@@ -208,7 +208,7 @@ func (pc *PrewarmController) findFreeBackendForModel(model string, excludeIDs []
 		if excludeMap[id] {
 			continue
 		}
-		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+		if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 

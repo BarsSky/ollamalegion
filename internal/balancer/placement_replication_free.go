@@ -46,7 +46,7 @@ func (p *Proxy) freeBackendsForReplicationR379(modelName string, targets []strin
 		if state == nil || state.Backend == nil {
 			continue
 		}
-		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+		if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 		// R304: репликация грузит КОПИЮ модели на свободный узел, то есть ровно

@@ -131,7 +131,7 @@ func (p *Proxy) rpcNodePort() int {
 func (p *Proxy) layoutDonorServers() []string {
 	var out []string
 	for _, b := range p.GetAllBackends() {
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if strings.TrimSpace(b.Role) != types.BackendRoleDonor {

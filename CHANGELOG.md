@@ -6,6 +6,16 @@
 - Builds/tests for balancer+api pass; P4 still has background schedulers and
   full operator/admin separation.
 
+## [Unreleased — R1208: backend exclusion P5 rollback flag, 2026-12-27]
+
+- `LB_BACKEND_DISABLED_SCOPE=selection` is the one-release rollback: selection
+  sites still skip disabled, while placement/group/donor/layout/inventory/
+  background/image/media/presence paths return to pre-global behavior. Unset or
+  `global` keeps the new global default.
+- Added scope helpers and tests `TestR1208_BackendDisabledScope` and
+  `TestR1208_SelectionRollbackKeepsDonorIndex`; structural guards recognize
+  the scope helpers.
+
 ## [Unreleased — R1207: backend exclusion P3 layout drain test, 2026-12-27]
 
 - Unit test `TestR1207_DisabledDonorDrainsLayout`: after disabling a donor,

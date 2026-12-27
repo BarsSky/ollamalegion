@@ -739,7 +739,7 @@ func (lr *LlamaCppRouter) handlePS(w http.ResponseWriter, r *http.Request) {
 	// страницу моделей вместо того, чтобы просто ничего не показать.
 	allProcesses := make([]OllamaProcess, 0, 4)
 	for _, b := range allBackends {
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if b.Status != types.StatusHealthy && string(b.Status) != "degraded" {

@@ -158,7 +158,7 @@ func (r *imageResources) poolFreeVRAM() (int, string) {
 	disabled := map[string]bool{}
 	p.mu.RLock()
 	for id, st := range p.backends {
-		if st != nil && st.Backend != nil && st.Backend.Disabled {
+		if backendDisabledGloballyState(st) {
 			disabled[id] = true
 		}
 	}
@@ -276,7 +276,7 @@ func (r *imageResources) textNeighbourIDs(host string) []string {
 		if st == nil || st.Backend == nil {
 			continue
 		}
-		if st.Backend.Disabled {
+		if backendDisabledGloballyState(st) {
 			continue
 		}
 		if normalizeBackendType(st.Backend.Type) != types.BackendTypeImage {
@@ -302,7 +302,7 @@ func (r *imageResources) textNeighbourIDs(host string) []string {
 		if normalizeBackendType(st.Backend.Type) == types.BackendTypeImage {
 			continue
 		}
-		if st.Backend.Disabled {
+		if backendDisabledGloballyState(st) {
 			continue
 		}
 		if st.Backend.Status == types.StatusOffline {

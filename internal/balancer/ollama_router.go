@@ -86,7 +86,7 @@ func (or *OllamaRouter) getHealthyBackends() []ollamaBackendInfo {
 	backends := or.proxy.GetAllBackends()
 	result := make([]ollamaBackendInfo, 0, len(backends))
 	for _, b := range backends {
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if b.Status == "healthy" || b.Status == "degraded" {
@@ -116,7 +116,7 @@ func (or *OllamaRouter) findBackendWithModel(model string) string {
 		or.proxy.mu.RLock()
 		state, ok := or.proxy.backends[id]
 		or.proxy.mu.RUnlock()
-		if !ok || state.Backend.Disabled ||
+		if !ok || backendDisabledGloballyState(state) ||
 			(state.Backend.Status != types.StatusHealthy && string(state.Backend.Status) != "degraded") {
 			continue
 		}
@@ -168,7 +168,7 @@ func (or *OllamaRouter) findBackendsWithModel(model string) []string {
 
 	var result []string
 	for _, b := range or.proxy.GetAllBackends() {
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if b.Status != types.StatusHealthy && string(b.Status) != "degraded" {
@@ -212,7 +212,7 @@ func (or *OllamaRouter) selectAnyHealthy() string {
 		if or.proxy.cannotHostModelR304(b.ID) {
 			continue
 		}
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if b.Status == "healthy" {

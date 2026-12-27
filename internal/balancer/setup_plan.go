@@ -309,7 +309,7 @@ func (p *Proxy) planCandidatesR96() []planCandidateR96 {
 		if state == nil || state.Backend == nil {
 			continue
 		}
-		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+		if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 		if normalizeBackendType(state.Backend.Type) != types.BackendTypeLlamaCpp {

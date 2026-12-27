@@ -38,7 +38,7 @@ func (lr *LlamaCppRouter) getLlamaCppBackends() []backendInfo {
 	allBackends := lr.proxy.GetAllBackends()
 	result := make([]backendInfo, 0, len(allBackends))
 	for _, b := range allBackends {
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if b.Status != types.StatusHealthy && string(b.Status) != "degraded" {
@@ -97,7 +97,7 @@ func (lr *LlamaCppRouter) findModelOnLlamaCppBackend(model string) string {
 		lr.proxy.mu.RLock()
 		state, ok := lr.proxy.backends[id]
 		lr.proxy.mu.RUnlock()
-		if !ok || state.Backend.Disabled ||
+		if !ok || backendDisabledGloballyState(state) ||
 			(state.Backend.Status != types.StatusHealthy && string(state.Backend.Status) != "degraded") {
 			continue
 		}
@@ -203,7 +203,7 @@ func (lr *LlamaCppRouter) selectLlamaCppBackendExcluding(model string, exclude m
 		if lr.proxy.cannotHostModelR304(b.ID) {
 			continue
 		}
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if b.Status == types.StatusHealthy {
@@ -390,7 +390,7 @@ func (lr *LlamaCppRouter) selectAnyLlamaCppHealthy() string {
 		if lr.proxy.cannotHostModelR304(b.ID) {
 			continue
 		}
-		if b.Disabled {
+		if backendDisabledGloballyBackend(b) {
 			continue
 		}
 		if b.Status == types.StatusHealthy && normalizeBackendType(b.Type) == types.BackendTypeLlamaCpp {

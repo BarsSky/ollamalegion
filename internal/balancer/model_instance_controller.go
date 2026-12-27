@@ -156,7 +156,7 @@ func (mic *ModelInstanceController) ensureInstances(model string, needed int, al
 		if exclude[id] {
 			continue
 		}
-		if isDisabledBackendState(state) || state.Backend.Status != types.StatusHealthy {
+		if backendDisabledGloballyState(state) || state.Backend.Status != types.StatusHealthy {
 			continue
 		}
 

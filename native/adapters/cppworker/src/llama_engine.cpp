@@ -618,7 +618,8 @@ LlamaChatPromptResult LlamaEngine::format_chat(
     bool add_assistant, bool enable_thinking,
     const std::vector<LlamaChatTool>& tools,
     int tool_choice_mode, const std::string& tool_choice_name,
-    bool parallel_tool_calls, const std::string& json_schema) const {
+    bool parallel_tool_calls, const std::string& json_schema,
+    const std::string& chat_template) const {
     LlamaChatPromptResult result;
     if (!is_loaded()) {
         result.error = "engine is not loaded";
@@ -634,10 +635,11 @@ LlamaChatPromptResult LlamaEngine::format_chat(
     // template: this carries enable_thinking and is the same path used by the
     // Go worker. Models without a template (and the tiny test fixture) keep the
     // direct llama_chat_apply_template/manual fallback below.
-    if (tmpl != nullptr && tmpl[0] != '\0') {
+    if (!chat_template.empty() ||
+        (tmpl != nullptr && tmpl[0] != '\0')) {
         try {
             common_chat_templates_ptr templates =
-                common_chat_templates_init(model_, "", "", "");
+                common_chat_templates_init(model_, chat_template, "", "");
             if (templates) {
                 common_chat_templates_inputs inputs;
                 fill_common_chat_inputs(inputs, messages, add_assistant,

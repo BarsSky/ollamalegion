@@ -563,6 +563,19 @@ void test_available_engine(const std::string& model_path,
                               {"max_tokens", 1}});
     expect_status(response, http::status::ok,
                   "POST /api/generate raw");
+    response = post_json(
+        router, "/api/generate",
+        json{{"model", "tiny"},
+             {"prompt", "a"},
+             {"template",
+              "{% for m in messages %}{{ m['content'] }}{% endfor %}"},
+             {"stream", false},
+             {"max_tokens", 1}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate template");
+    check(parse_json(response, "POST /api/generate template")
+                  .at("response") == "a",
+          "/api/generate must accept an explicit chat template");
 
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},
@@ -728,6 +741,19 @@ void test_available_engine(const std::string& model_path,
     check(chat.at("done") == true && chat.at("done_reason") == "length" &&
               chat.at("eval_count") == 4,
           "/api/chat must report completion and usage");
+    response = post_json(
+        router, "/api/chat",
+        json{{"model", "tiny"},
+             {"messages",
+              json::array({json{{"role", "user"}, {"content", "a"}}})},
+             {"template",
+              "{% for m in messages %}{{ m['content'] }}{% endfor %}"},
+             {"stream", false},
+             {"max_tokens", 1}});
+    expect_status(response, http::status::ok, "POST /api/chat template");
+    check(parse_json(response, "POST /api/chat template")
+                  .at("message").at("role") == "assistant",
+          "/api/chat must accept an explicit chat template");
     check_no_token_leak(response, "POST /api/chat");
     response = post_json(router, "/api/chat",
                          json{{"model", "tiny"},

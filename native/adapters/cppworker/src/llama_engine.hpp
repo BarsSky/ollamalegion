@@ -235,7 +235,8 @@ public:
         int tool_choice_mode = 0,
         const std::string& tool_choice_name = "",
         bool parallel_tool_calls = false,
-        const std::string& json_schema = "") const;
+        const std::string& json_schema = "",
+        const std::string& chat_template = "") const;
 
     // Re-applies the model chat template (including tools) and parses the
     // generated assistant text into content/reasoning/tool_calls.

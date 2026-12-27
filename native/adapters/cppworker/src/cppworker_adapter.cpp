@@ -5626,6 +5626,12 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
         }
         generate_raw = body.at("raw").get<bool>();
     }
+    std::string generate_template;
+    bool has_generate_template = false;
+    if (!read_string_field(body, "template", has_generate_template,
+                           generate_template, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     std::string format_schema;
     if (!read_ollama_format_schema(body, format_schema, error)) {
         return error_response(http::status::bad_request, error);
@@ -5680,6 +5686,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.prompt = prompt;
     engine_request.generate_system = generate_system;
     engine_request.generate_raw = generate_raw;
+    engine_request.chat_template = generate_template;
     engine_request.grammar = grammar;
     engine_request.response_schema = std::move(format_schema);
     engine_request.logit_bias = std::move(logit_bias);
@@ -5771,10 +5778,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("template") || unsupported("raw")) {
+    if (unsupported("raw")) {
         return error_response(
             http::status::not_implemented,
-            "format/template overrides are not implemented by the "
+            "raw is not implemented by the "
             "native /api/chat surface yet");
     }
 
@@ -5810,6 +5817,13 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     }
     if (has_system && !system.empty()) {
         messages.insert(messages.begin(), EngineChatMessage{"system", system});
+    }
+
+    std::string chat_template;
+    bool has_chat_template = false;
+    if (!read_string_field(body, "template", has_chat_template, chat_template,
+                           error)) {
+        return error_response(http::status::bad_request, error);
     }
 
     std::optional<std::uint32_t> max_tokens;
@@ -5870,6 +5884,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.request_id = request_header_value(request, "X-Request-Id");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
+    engine_request.chat_template = chat_template;
     engine_request.grammar = grammar;
     engine_request.response_schema = std::move(format_schema);
     engine_request.logit_bias = std::move(logit_bias);

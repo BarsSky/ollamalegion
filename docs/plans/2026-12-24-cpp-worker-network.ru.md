@@ -522,6 +522,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Ollama `format`: `/api/chat` and `/api/generate` accept `"json"` or a
   JSON schema and attach it as grammar; route tests constrain tiny output to
   `true`. No prompt-side JSON instruction/fence stripping.
+- [x] Explicit chat-template override: `/api/chat` and `/api/generate` accept
+  `template`; LlamaEngine format_chat uses common_chat_templates_init override;
+  engine test verifies prompt role/content/assistant prefix, route tests cover
+  both surfaces.
 - [x] Loaded operator/split facts in `/api/show` and
   `/api/models/effective`; route test covers show after load-with-params.
 - [x] `/api/show` capabilities: GGUF capabilities/loadCapabilities, geometry

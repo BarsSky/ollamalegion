@@ -171,13 +171,13 @@ returns `503` from them (the opt-in targets are described below).
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`/`splitMode`/`tensorSplit`); `501` other fields; `400`/`404`/`409`/`503` errors |
 | `POST` | `/api/models/unload` | `auth.wrap` | `200` unloaded; `409` generation busy; `404` not loaded; `400` invalid; `503` engine unavailable/stopping |
-| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string, `options.temperature`/`top_k`/`top_p`/`seed`, `grammar` (explicit GBNF), and `tools`/`tool_choice`/`parallel_tool_calls` (embedded template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages/sampling or tools without a model template; `501` format/template overrides; `409` model conflict; `503` engine unavailable |
+| `POST` | `/api/chat` | public | `200` non-stream assistant message or NDJSON stream; accepts `think` bool/string, `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/penalties, `template` (explicit chat template override), `format`/`grammar`, `logit_bias`, and `tools`/`tool_choice`/`parallel_tool_calls` (embedded or override template; JSON/XML `<tool_call>` fallback); returns Ollama `tool_calls` with `done_reason=tool_calls`; streaming tools are buffered and emit the final tool-call frame; `400` invalid messages/sampling or tools without a model/override template; `501` `raw`; `409` model conflict; `503` engine unavailable |
 | `POST` | `/v1/chat/completions` | public | `200` OpenAI `chat.completion` or SSE `chat.completion.chunk` stream; accepts `stop`, `stream_options.include_usage`, `temperature`/`top_p`/`seed` (native `top_k`), output-level `think`/`chat_template_kwargs.enable_thinking`/`reasoning_effort`, `tools`/`tool_choice`/`parallel_tool_calls`, and `response_format` (`text`, `json_object`, `json_schema`); JSON-schema grammar constrains generation; returns OpenAI `tool_calls` with `finish_reason=tool_calls`; streaming tools emit one buffered tool-call chunk plus usage; `400` tools without a template, invalid sampling or invalid response_format; `501` response_format with tools/functions/function_call; `400`/`409`/`503` errors |
 | `POST` | `/v1/completions` | public | `200` OpenAI `text_completion` or SSE chunks; accepts `stop`, `temperature`/`top_p`/`seed` (native `top_k`), and `response_format` (`text`, `json_object`, `json_schema`) with GBNF grammar; `501` echo/logprobs/best_of/suffix/functions; `400`/`409`/`503` errors |
 | `POST` | `/api/embed` | public | `200` Ollama `{"model","embeddings":[[...]],"prompt_eval_count"}` with `input` string or array; auto-loads a configured model; `400`/`409`/`503` errors |
 | `POST` | `/api/embeddings` | public | `200` legacy `{"embedding":[...]}` for `input`/`prompt` string; auto-loads a configured model |
 | `POST` | `/v1/embeddings` | public | `200` OpenAI `list`/`data`/`usage` for `input` string or array; auto-loads a configured model |
-| `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `options.temperature`/`top_k`/`top_p`/`seed`/`num_predict` and `grammar` (explicit GBNF); `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
+| `POST` | `/api/generate` | public | dispatch: `stream=false` async `200` normal Ollama JSON; `stream=true` `200` `application/x-ndjson` StreamResponse; accepts `system`, `raw`, `template` (explicit chat template override), `options.temperature`/`top_k`/`top_p`/`min_p`/`typical_p`/`seed`/`num_predict`/penalties, `format`/`grammar`, `logit_bias`; `409` wrong loaded model/admin busy; `429` queue full; `400`/`404`/`503` errors |
 
 These thirty-nine method/path routes are registered. `/api/models`, `/api/ps` and `/v1/models`
 are loaded-only and intentionally minimal: `/api/models` carries
@@ -1429,8 +1429,10 @@ Scheduling and validation:
 - **Generate prompt template.** `/api/generate` applies the model's embedded
   chat template to a system/user prompt pair by default (system optional); if
   the template is unavailable or fails, the fallback is `system + "\n" + prompt`.
-  `raw:true` bypasses both template and system. `template` override remains
-  unsupported.
+  `raw:true` bypasses both template and system. An explicit `template` string
+  overrides the embedded template for generate and chat (the same Jinja/common
+  chat-template path); explicit override still falls back to the manual prompt
+  if it fails to compile.
 - **Explicit GBNF grammar.** `/api/generate` and `/api/chat` accept a
   `grammar` string and attach it to the sampler; an explicit grammar overrides
   any template-derived grammar. Invalid grammar is reported by the sampler

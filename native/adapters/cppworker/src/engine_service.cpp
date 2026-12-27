@@ -996,7 +996,8 @@ EngineGenerateResult EngineService::generate(
         LlamaChatPromptResult formatted = impl_->engine->format_chat(
             chat_messages, true, request.include_reasoning, chat_tools,
             request.tool_choice_mode, request.tool_choice_name,
-            request.parallel_tool_calls, request.response_schema);
+            request.parallel_tool_calls, request.response_schema,
+            request.chat_template);
         if (!formatted.ok) {
             result.status = EngineServiceStatus::invalid_argument;
             result.error = formatted.error.empty()
@@ -1025,7 +1026,8 @@ EngineGenerateResult EngineService::generate(
         if (!request.generate_raw) {
             bool used_template = false;
             if (!request.prompt.empty() &&
-                impl_->engine->has_chat_template()) {
+                (impl_->engine->has_chat_template() ||
+                 !request.chat_template.empty())) {
                 std::vector<LlamaChatMessage> generate_messages;
                 if (!request.generate_system.empty()) {
                     generate_messages.push_back(
@@ -1036,7 +1038,8 @@ EngineGenerateResult EngineService::generate(
                     LlamaChatMessage{"user", prompt, {}, {}, {}});
                 LlamaChatPromptResult formatted = impl_->engine->format_chat(
                     generate_messages, true, request.include_reasoning, {}, 0,
-                    "", false, request.response_schema);
+                    "", false, request.response_schema,
+                    request.chat_template);
                 if (formatted.ok && formatted.used_template) {
                     prompt = std::move(formatted.prompt);
                     stop_strings = std::move(formatted.stop_strings);

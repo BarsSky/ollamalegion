@@ -12,6 +12,8 @@
 
 namespace {
 
+using ol::adapters::cppworker::LlamaChatMessage;
+using ol::adapters::cppworker::LlamaChatPromptResult;
 using ol::adapters::cppworker::LlamaEngine;
 using ol::adapters::cppworker::LlamaEmbeddingResult;
 using ol::adapters::cppworker::LlamaEngineConfig;
@@ -456,6 +458,23 @@ void test_load_timeout(const std::string& model_path) {
     check(!engine.is_loaded(), "timed-out load must leave the engine unloaded");
 }
 
+void test_chat_template_override(const std::string& model_path) {
+    LlamaEngine engine(test_config(model_path));
+    std::string error;
+    check(engine.load(error), "chat-template fixture failed to load: " + error);
+    LlamaChatMessage message;
+    message.role = "user";
+    message.content = "a";
+    LlamaChatPromptResult formatted = engine.format_chat(
+        {message}, true, true, {}, 0, "", false, "",
+        R"({% for m in messages %}{{ m['role'] }}: {{ m['content'] }}{% endfor %}{% if add_generation_prompt %} assistant: {% endif %})");
+    check(formatted.ok && formatted.used_template,
+          "explicit chat template must be used: " + formatted.error);
+    check(formatted.prompt.find("user: a") != std::string::npos &&
+              formatted.prompt.find("assistant:") != std::string::npos,
+          "explicit chat template output must include role/content and prefix");
+}
+
 int main(int argc, char** argv) {
     if (argc != 4) {
         std::cerr << "usage: " << (argc > 0 ? argv[0] : "test")
@@ -478,6 +497,7 @@ int main(int argc, char** argv) {
     test_embeddings(model_path);
     test_sampling_options(model_path);
     test_special_token_filter_in_generation(special_model_path);
+    test_chat_template_override(model_path);
     test_load_timeout(model_path);
     std::cout << "llama engine tests passed\n";
     return 0;

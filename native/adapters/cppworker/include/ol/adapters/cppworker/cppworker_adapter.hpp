@@ -335,6 +335,11 @@ private:
         int parallel = 0;
         bool disabled = false;
         bool ignore_defaults = false;
+        bool has_operator_load = false;
+        std::optional<std::int32_t> operator_n_cpu_moe;
+        std::optional<std::uint64_t> operator_moe_cache_mib;
+        std::optional<double> operator_moe_cache_cpu_share;
+        std::optional<bool> operator_mtp;
     };
     mutable std::mutex profiles_mutex_;
     mutable std::map<std::string, ModelProfile> profiles_;

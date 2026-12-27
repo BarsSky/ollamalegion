@@ -6124,6 +6124,25 @@ void CppWorkerAdapter::ensure_profiles() {
             value.at("enableReasoning").is_boolean()) {
             profile.enable_reasoning = value.at("enableReasoning").get<bool>();
         }
+        if (value.contains("operatorLoad") &&
+            value.at("operatorLoad").is_object()) {
+            json wrapped = {{"operatorLoad", value.at("operatorLoad")}};
+            EngineLoadOptions parsed_profile_options;
+            std::string profile_error;
+            if (read_operator_load_options(wrapped, parsed_profile_options,
+                                           profile_error) &&
+                parsed_profile_options.operator_load) {
+                profile.has_operator_load = true;
+                profile.operator_n_cpu_moe =
+                    parsed_profile_options.operator_load->n_cpu_moe;
+                profile.operator_moe_cache_mib =
+                    parsed_profile_options.operator_load->moe_cache_mib;
+                profile.operator_moe_cache_cpu_share =
+                    parsed_profile_options.operator_load->moe_cache_cpu_share;
+                profile.operator_mtp =
+                    parsed_profile_options.operator_load->mtp;
+            }
+        }
         if (value.contains("kvCacheType") &&
             value.at("kvCacheType").is_string()) {
             profile.kv_cache_type = value.at("kvCacheType").get<std::string>();
@@ -6221,6 +6240,15 @@ bool CppWorkerAdapter::apply_profile_defaults(const std::string& name,
     }
     if (profile.enable_reasoning && !options.enable_reasoning) {
         options.enable_reasoning = *profile.enable_reasoning;
+    }
+    if (!options.operator_load && profile.has_operator_load) {
+        EngineOperatorLoadOptions operator_options;
+        operator_options.n_cpu_moe = profile.operator_n_cpu_moe;
+        operator_options.moe_cache_mib = profile.operator_moe_cache_mib;
+        operator_options.moe_cache_cpu_share =
+            profile.operator_moe_cache_cpu_share;
+        operator_options.mtp = profile.operator_mtp;
+        options.operator_load = std::move(operator_options);
     }
     if (!options.kv_cache_type && !profile.kv_cache_type.empty()) {
         options.kv_cache_type = profile.kv_cache_type;

@@ -1310,11 +1310,14 @@ Model routes (in addition to the table above):
   `contextLength`, `batchSize`, `numGpuLayers`, `flashAttn`, `useMmap`,
   `numa`, `enableReasoning`, `kvCacheType` and `parallel`, applied only when the request did not set the
   field. `disabled` rejects the load with `403`; `ignoreDefaults` skips load
-  defaults. Fetch failure is ignored (no cached profiles). A successful cache
+  defaults. Profile `operatorLoad` (nCpuMoe/moeCacheMib/moeCacheCpuShare/mtp)
+  is applied only when the request carries no operatorLoad. Fetch failure is
+  ignored (no cached profiles). A successful cache
   is reused for 30 seconds, then the next load/reload/auto-load retries the
   fetch (lazy TTL, no background timer). Lookup tries the request name, `.gguf`
   stem, configured model file stem, and alias source stem. `slotPlan`,
-  `operatorLoad`, reasoning and per-model sampling profiles are not consumed.
+  per-model sampling profiles are not consumed. Profile `operatorLoad` is
+  consumed as a load-default subset; `slotPlan` remains unsupported.
   Profiles also apply to lazy generation auto-load; `/api/models/effective`
   shows the cached profile. Fake-balancer route tests verify load/reload and
   lazy-auto-load defaults via the file-owner profile key.

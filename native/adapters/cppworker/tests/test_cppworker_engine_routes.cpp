@@ -263,7 +263,9 @@ void test_profile_lazy_load(const std::string& model_path,
     ProfileFakeServer balancer(
         R"({"models":{"tiny_llama":{"contextLength":128,"batchSize":32,)"
         R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,"numa":false,)"
-        R"("enableReasoning":true,"kvCacheType":"f16"}},"total":1})");
+        R"("enableReasoning":true,"kvCacheType":"f16",)"
+        R"("operatorLoad":{"nCpuMoe":0,"moeCacheMib":0,"mtp":false}}},)"
+        R"("total":1})");
     CppWorkerConfig config = engine_config(model_path, eos_path);
     config.registration.api_token = "profile-token";
     config.registration.balancer_url =
@@ -293,7 +295,9 @@ void test_profile_sync(const std::string& model_path,
     ProfileFakeServer balancer(
         R"({"models":{"tiny_llama":{"contextLength":128,"batchSize":32,)"
         R"("numGpuLayers":0,"flashAttn":true,"useMmap":true,"numa":false,)"
-        R"("enableReasoning":true,"kvCacheType":"f16"}},"total":1})");
+        R"("enableReasoning":true,"kvCacheType":"f16",)"
+        R"("operatorLoad":{"nCpuMoe":0,"moeCacheMib":0,"mtp":false}}},)"
+        R"("total":1})");
     CppWorkerConfig config = engine_config(model_path, eos_path);
     config.registration.api_token = "profile-token";
     config.registration.balancer_url =
@@ -310,7 +314,9 @@ void test_profile_sync(const std::string& model_path,
               loaded.at("applied").at("contextSize") == 128 &&
               loaded.at("applied").at("batchSize") == 32 &&
               loaded.at("applied").at("numa") == false &&
-              loaded.at("applied").at("enableReasoning") == true,
+              loaded.at("applied").at("enableReasoning") == true &&
+              loaded.at("applied").at("operatorLoad").at("nCpuMoe") == 0 &&
+              loaded.at("applied").at("operatorLoad").at("mtp") == false,
           "profile defaults must be applied to load options");
     response = call(router, http::verb::get, "/api/show?name=tiny");
     expect_status(response, http::status::ok, "profile sync show");

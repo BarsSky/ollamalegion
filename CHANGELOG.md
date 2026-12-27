@@ -41,6 +41,9 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Native CUDA MSVC engine build verified: `build-llama-cuda-msvc` target
+  `ol_cppworker` (CUDA 13.3.33, arch 86) loaded/generated the tiny GGUF with
+  `--n-gpu-layers 1` on RTX 3070; Vulkan engine build remains pending.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

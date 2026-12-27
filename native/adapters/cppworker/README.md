@@ -1,7 +1,9 @@
 # cppworker native adapter (C++17)
 
 Status: health/version skeleton, opt-in balancer self-registration, the R1118
-Stage 0 CPU/CUDA/Vulkan llama.cpp link/API smoke, the Stage 1a native engine,
+Stage 0 CPU/CUDA/Vulkan llama.cpp link/API smoke (full CUDA engine build and
+standalone tiny-model generation verified 2026-12-27; Vulkan full engine build
+still pending), the Stage 1a native engine,
 the Stage 1b adapter wiring for a single-model opt-in engine service, the Stage
 2a bounded single-worker async generation queue, and Stage 2b NDJSON streaming
 on that same worker (2026-12-25). The adapter owns an explicit-load engine
@@ -1454,6 +1456,21 @@ The CUDA and Vulkan options are mutually exclusive and MSVC-only in this
 spike. The default CTest set is four tests (adapter, reasoning parser, CLI
 help, registration).
 
+## 2026-12-27 CUDA engine build/run verification
+
+- Configured `build-llama-cuda-msvc` with MSVC 19.44, CUDA 13.3.33,
+  `CMAKE_CUDA_ARCHITECTURES=86`, `OL_CPPWORKER_ENABLE_LLAMA=ON` and
+  `OL_CPPWORKER_LLAMA_CUDA=ON`; built target `ol_cppworker` (272 edges, ~25 min
+  at `-j 8`, including CPU and CUDA llama.cpp backends).
+- Standalone smoke used the deterministic tiny GGUF and
+  `--n-gpu-layers 1`: load succeeded, `/api/show` reported the loaded model,
+  logs showed `CUDA0 (NVIDIA GeForce RTX 3070)` and `offloaded 1/2 layers to
+  GPU`, `/api/generate` returned `aaaa` with `eval_count=4`, `/api/ps` returned
+  `size_vram=52864`, and unload succeeded.
+- This verifies native CUDA model loading and generation. It is not a full
+  CUDA test-suite run, and Vulkan engine inference remains pending; the earlier
+  Stage 0 CUDA/Vulkan link/API-only status is superseded for CUDA by this run.
+
 ## Limitations and next increments
 
 Known differences from the Go worker in this increment:
@@ -1516,9 +1533,10 @@ Known differences from the Go worker in this increment:
   greedy token 0, so they prove load/context/tokenize/generate/HTTP plumbing,
   not model quality or real-model inference. The fixture/model paths are
   test-only and live in the build tree;
-- the Stage 1/1b/2a engine CPU evidence is MSVC and MinGW; CUDA/Vulkan engine
-  inference was not rebuilt or measured. The CUDA/Vulkan smoke targets remain
-  opt-in Stage 0 link/API checks;
+- engine inference evidence is MSVC and MinGW on CPU and MSVC CUDA (2026-12-27
+  full build + tiny-model generation); Vulkan engine inference is still not
+  rebuilt or measured. The CUDA/Vulkan Stage 0 smoke targets remain opt-in
+  link/API checks;
 - the opt-in llama builds keep `GGML_NATIVE=ON`, so the measured artifacts use
   host CPU flags (MSVC `/arch:AVX2`; MinGW `-march=native`). Pass
   `-DGGML_NATIVE=OFF` for a portable CPU build; that variant was not measured
@@ -1527,8 +1545,10 @@ Known differences from the Go worker in this increment:
   (CUDA and Vulkan are opt-in and mutually exclusive);
 - the CUDA build links CUDA runtime/cuBLAS/cuBLASLt DLLs from the local toolkit
   (CUDA 13.3 on Windows has no static cuBLAS), and the smoke was run with the
-  toolkit `bin` on `PATH`. Packaging those DLLs is out of scope; the smoke
-  proves backend/device visibility, not model loading or CUDA kernel inference;
+  toolkit `bin` on `PATH`. Packaging those DLLs is out of scope. The Stage 0
+  smoke proves backend/device visibility; the 2026-12-27 CUDA engine build and
+  standalone tiny-model run additionally prove CUDA model loading/generation,
+  but not a full CUDA test-suite run;
 - the Vulkan build uses llama.cpp's pinned FetchContent sources for Shaderc,
   glslang, SPIRV-Tools and SPIRV-Headers; they are downloaded into the build
   tree and are not vendored into this repository, so a clean Vulkan build needs

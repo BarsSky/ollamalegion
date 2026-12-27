@@ -2,6 +2,7 @@
 
 #include "engine_service.hpp"
 #include "generation_scheduler.hpp"
+#include "reasoning_parser.hpp"
 
 extern "C" {
 #include "sha256/sha256.h"
@@ -840,15 +841,32 @@ void stream_generate_response(EngineService& engine_service,
         sink.write(std::move(line));
     };
 
+    ReasoningStreamState parser;
+    parser.set_implied_open(prompt_opens_reasoning(request.prompt));
+    const auto emit = [&](const std::string& thinking,
+                          const std::string& response) {
+        if (!thinking.empty()) {
+            write_frame(json{
+                {"model", model},
+                {"created_at", created_at},
+                {"thinking", thinking},
+                {"done", false},
+            });
+        }
+        if (!response.empty()) {
+            write_frame(json{
+                {"model", model},
+                {"created_at", created_at},
+                {"response", response},
+                {"done", false},
+            });
+        }
+    };
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
-                write_frame(json{
-                    {"model", model},
-                    {"created_at", created_at},
-                    {"response", std::string(piece)},
-                    {"done", false},
-                });
+                auto [thinking, response] = parser.feed(piece);
+                emit(thinking, response);
             });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
@@ -857,6 +875,10 @@ void stream_generate_response(EngineService& engine_service,
             });
             sink.finish();
             return;
+        }
+        {
+            auto [thinking, response] = parser.finalize_for_stream();
+            emit(thinking, response);
         }
         write_frame(json{
             {"model", result.model.empty() ? model : result.model},
@@ -900,16 +922,33 @@ void stream_chat_response(EngineService& engine_service,
         line.push_back('\n');
         sink.write(std::move(line));
     };
+    ReasoningStreamState parser;
+    const auto emit = [&](const std::string& thinking,
+                          const std::string& content) {
+        if (!thinking.empty()) {
+            write_frame(json{
+                {"model", model},
+                {"created_at", created_at},
+                {"message", json{{"role", "assistant"},
+                                 {"thinking", thinking}}},
+                {"done", false},
+            });
+        }
+        if (!content.empty()) {
+            write_frame(json{
+                {"model", model},
+                {"created_at", created_at},
+                {"message", json{{"role", "assistant"},
+                                 {"content", content}}},
+                {"done", false},
+            });
+        }
+    };
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
-                write_frame(json{
-                    {"model", model},
-                    {"created_at", created_at},
-                    {"message", json{{"role", "assistant"},
-                                     {"content", std::string(piece)}}},
-                    {"done", false},
-                });
+                auto [thinking, content] = parser.feed(piece);
+                emit(thinking, content);
             });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
@@ -918,6 +957,10 @@ void stream_chat_response(EngineService& engine_service,
             });
             sink.finish();
             return;
+        }
+        {
+            auto [thinking, content] = parser.finalize_for_stream();
+            emit(thinking, content);
         }
         const auto duration =
             std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -977,8 +1020,10 @@ void stream_openai_chat_response(EngineService& engine_service,
                                            {"delta", json{{"role", "assistant"}}},
                                            {"finish_reason", nullptr}}})},
         });
-        const EngineGenerateResult result = engine_service.generate(
-            request, [&](std::string_view piece) {
+        ReasoningStreamState parser;
+        const auto emit = [&](const std::string& reasoning,
+                              const std::string& content) {
+            if (!reasoning.empty()) {
                 write_frame(json{
                     {"id", id},
                     {"object", "chat.completion.chunk"},
@@ -986,9 +1031,27 @@ void stream_openai_chat_response(EngineService& engine_service,
                     {"model", model},
                     {"choices", json::array({json{
                         {"index", 0},
-                        {"delta", json{{"content", std::string(piece)}}},
+                        {"delta", json{{"reasoning_content", reasoning}}},
                         {"finish_reason", nullptr}}})},
                 });
+            }
+            if (!content.empty()) {
+                write_frame(json{
+                    {"id", id},
+                    {"object", "chat.completion.chunk"},
+                    {"created", created},
+                    {"model", model},
+                    {"choices", json::array({json{
+                        {"index", 0},
+                        {"delta", json{{"content", content}}},
+                        {"finish_reason", nullptr}}})},
+                });
+            }
+        };
+        const EngineGenerateResult result = engine_service.generate(
+            request, [&](std::string_view piece) {
+                auto [reasoning, content] = parser.feed(piece);
+                emit(reasoning, content);
             });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
@@ -1000,6 +1063,10 @@ void stream_openai_chat_response(EngineService& engine_service,
             write_done();
             sink.finish();
             return;
+        }
+        {
+            auto [reasoning, content] = parser.finalize_for_stream();
+            emit(reasoning, content);
         }
         const auto duration =
             std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -1061,19 +1128,27 @@ void stream_openai_completions_response(EngineService& engine_service,
         sink.write(std::move(line));
     };
     const auto write_done = [&sink]() { sink.write("data: [DONE]\n\n"); };
+    ReasoningStreamState parser;
+    parser.set_implied_open(prompt_opens_reasoning(request.prompt));
+    const auto emit = [&](const std::string& reasoning,
+                          const std::string& text) {
+        if (reasoning.empty() && text.empty()) return;
+        json choice = {{"index", 0}, {"finish_reason", nullptr}};
+        if (!text.empty()) choice["text"] = text;
+        if (!reasoning.empty()) choice["reasoning_content"] = reasoning;
+        write_frame(json{
+            {"id", id},
+            {"object", "text_completion"},
+            {"created", created},
+            {"model", model},
+            {"choices", json::array({choice})},
+        });
+    };
     try {
         const EngineGenerateResult result = engine_service.generate(
             request, [&](std::string_view piece) {
-                write_frame(json{
-                    {"id", id},
-                    {"object", "text_completion"},
-                    {"created", created},
-                    {"model", model},
-                    {"choices", json::array({json{
-                        {"text", std::string(piece)},
-                        {"index", 0},
-                        {"finish_reason", nullptr}}})},
-                });
+                auto [reasoning, text] = parser.feed(piece);
+                emit(reasoning, text);
             });
         if (result.status != EngineServiceStatus::ok) {
             write_frame(json{
@@ -1085,6 +1160,10 @@ void stream_openai_completions_response(EngineService& engine_service,
             write_done();
             sink.finish();
             return;
+        }
+        {
+            auto [reasoning, text] = parser.finalize_for_stream();
+            emit(reasoning, text);
         }
         const auto duration =
             std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -2701,20 +2780,25 @@ Response CppWorkerAdapter::make_openai_completions_response(
             .count();
     const std::uint32_t prompt_tokens = result.prompt_token_count;
     const std::uint32_t completion_tokens = result.generated_token_count;
-    return ok_json(json{
+    const ReasoningSplit parsed = split_reasoning_content(result.text);
+    json response = {
         {"id", openai_text_completion_id()},
         {"object", "text_completion"},
         {"created", unix_seconds_now()},
         {"model", result.model},
         {"choices", json::array({json{
-            {"text", result.text},
+            {"text", parsed.content},
             {"index", 0},
             {"finish_reason", openai_finish_reason(result.done_reason)}}})},
         {"usage", json{{"prompt_tokens", prompt_tokens},
                        {"completion_tokens", completion_tokens},
                        {"total_tokens", prompt_tokens + completion_tokens}}},
         {"duration_ms", duration_ms},
-    });
+    };
+    if (!parsed.reasoning.empty()) {
+        response["reasoning_content"] = parsed.reasoning;
+    }
+    return ok_json(response);
 }
 
 Response CppWorkerAdapter::make_openai_chat_response(
@@ -2733,6 +2817,11 @@ Response CppWorkerAdapter::make_openai_chat_response(
             .count();
     const std::uint32_t prompt_tokens = result.prompt_token_count;
     const std::uint32_t completion_tokens = result.generated_token_count;
+    const ReasoningSplit parsed = split_reasoning_content(result.text);
+    json message = {{"role", "assistant"}, {"content", parsed.content}};
+    if (!parsed.reasoning.empty()) {
+        message["reasoning_content"] = parsed.reasoning;
+    }
     return ok_json(json{
         {"id", openai_completion_id()},
         {"object", "chat.completion"},
@@ -2741,7 +2830,7 @@ Response CppWorkerAdapter::make_openai_chat_response(
         {"choices",
          json::array({json{
              {"index", 0},
-             {"message", json{{"role", "assistant"}, {"content", result.text}}},
+             {"message", message},
              {"finish_reason", openai_finish_reason(result.done_reason)}}})},
         {"usage", json{{"prompt_tokens", prompt_tokens},
                        {"completion_tokens", completion_tokens},
@@ -2762,10 +2851,16 @@ Response CppWorkerAdapter::make_chat_response(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now() - started)
             .count();
+    const ReasoningSplit parsed = split_reasoning_content(result.text);
+    json message = {{"role", "assistant"}, {"content", parsed.content}};
+    if (!parsed.reasoning.empty()) {
+        message["reasoning"] = parsed.reasoning;
+        message["thinking"] = parsed.reasoning;
+    }
     return ok_json(json{
         {"model", result.model},
         {"created_at", utc_timestamp()},
-        {"message", json{{"role", "assistant"}, {"content", result.text}}},
+        {"message", message},
         {"done", true},
         {"done_reason",
          result.done_reason.empty() ? std::string("stop") : result.done_reason},
@@ -2783,16 +2878,20 @@ Response CppWorkerAdapter::make_generate_response(
                                      "generation failed");
     }
 
-    return ok_json(json{
+    const ReasoningSplit parsed =
+        split_reasoning_content_from_prompt(request.prompt, result.text);
+    json response = {
         {"model", result.model},
         {"created_at", utc_timestamp()},
-        {"response", result.text},
+        {"response", parsed.content},
         {"done", true},
         {"done_reason",
          result.done_reason.empty() ? std::string("stop") : result.done_reason},
         {"prompt_eval_count", result.prompt_token_count},
         {"eval_count", result.generated_token_count},
-    });
+    };
+    if (!parsed.reasoning.empty()) response["thinking"] = parsed.reasoning;
+    return ok_json(response);
 }
 
 } // namespace ol::adapters::cppworker

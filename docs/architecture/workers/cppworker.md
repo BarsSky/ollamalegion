@@ -12,7 +12,7 @@ generation queue/worker thread, AsyncResponse and Stage 2b NDJSON streaming for
 `/v1/completions` (non-stream/SSE), active `/api/cancel`, timeout, slots,
 RPC, MoE/MTP and full model lifecycle are not wired yet. A minimal standalone
 `ol_cppworker` composition root exists (CLI/env host/port/token, model catalog,
-engine options; default CTest 3/3 MinGW). **2026-12-27:** latest
+engine options; default CTest 4/4 MinGW). **2026-12-27:** latest
 Go-worker review recorded; parity baseline is §6.1 and
 [R1118 §0.1](../../plans/2026-12-24-cpp-worker-network.ru.md).
 **Common layer:** [R1119](../../plans/2026-12-24-common-windows-worker-runtime.ru.md).
@@ -145,8 +145,9 @@ Latest Go-worker changes are captured in
   `/v1/models`, subset `/api/info`, `POST /api/show`, basic text-only
   `/api/chat`, `/v1/chat/completions`, `/v1/completions` (non-stream/SSE),
   `load-with-params`/`reload` subsets, `/api/tokenize` and active `/api/cancel`
-  now exist; no full model lifecycle/profiles, tools/reasoning/parser, cancel
-  by id/user/load/disconnect, timeout, multi-slot/slotPlan, RPC or MoE/MTP yet.
+  now exist; no full model lifecycle/profiles, tool calls/structured parser/
+  think policy, cancel by id/user/load/disconnect, timeout, multi-slot/slotPlan,
+  RPC or MoE/MTP yet.
   Conformance is golden/contract against the Docker worker; Go remains fallback.
 
 ## 7. Open questions

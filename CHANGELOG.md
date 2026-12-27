@@ -34,6 +34,10 @@
   active generation via the scheduler, `done_reason="cancelled"`, all/model
   scope; request_id/user_id/cancel_load remain explicit `501`; deterministic
   async gated test and `/api/info.cancel_supported`.
+- Native reasoning output split (R1124/R1126 reasoning tag set): shared
+  non-stream/incremental parser, `thinking`/`reasoning`/`reasoning_content`
+  fields in generate/chat/OpenAI/completions, trailing-tag holdback; prompt-
+  implied handling for generate, unit tests `ol_cppworker_reasoning`.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

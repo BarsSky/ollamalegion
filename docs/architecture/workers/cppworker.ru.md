@@ -12,7 +12,7 @@ generation queue/worker thread, AsyncResponse и Stage 2b NDJSON streaming дл�
 и `/v1/completions` (non-stream/SSE), active `/api/cancel`, timeout, слоты,
 RPC, MoE/MTP и полный model lifecycle ещё не подключены. Добавлен минимальный
 standalone composition root `ol_cppworker` (CLI/env host/port/token, каталог
-моделей, engine options; default CTest 3/3 MinGW). **2026-12-27:**
+моделей, engine options; default CTest 4/4 MinGW). **2026-12-27:**
 проведена сверка с последними изменениями Go-воркера; parity baseline — §6.1
 и [R1118 §0.1](../../plans/2026-12-24-cpp-worker-network.ru.md).
 **Общий слой:** [R1119](../../plans/2026-12-24-common-windows-worker-runtime.ru.md).
@@ -146,7 +146,8 @@ standalone composition root `ol_cppworker` (CLI/env host/port/token, катал�
   текстовый `/api/chat`, `/v1/chat/completions`, `/v1/completions`
   (non-stream/SSE), `load-with-params`/`reload` subsets, `/api/tokenize` и
   active `/api/cancel` уже есть; нет полного model lifecycle/profiles,
-  tools/reasoning/parser, cancel по id/user/load/disconnect, timeout,
+  tool calls/структурного parser/think policy, cancel по id/user/load/
+  disconnect, timeout,
   multi-slot/slotPlan, RPC, MoE/MTP.
   Conformance — golden/contract против Docker-воркера; Go-воркер fallback.
 

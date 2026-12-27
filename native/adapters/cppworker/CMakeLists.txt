@@ -70,6 +70,7 @@ add_library(ol_cppworker_adapter STATIC
     src/cppworker_adapter.cpp
     src/engine_service.cpp
     src/generation_scheduler.cpp
+    src/reasoning_parser.cpp
     src/sha256/sha256.cpp
 )
 target_include_directories(ol_cppworker_adapter PUBLIC
@@ -185,6 +186,15 @@ if(OL_CPPWORKER_ADAPTER_BUILD_TESTS)
     add_executable(ol_cppworker_adapter_tests tests/test_cppworker_adapter.cpp)
     target_link_libraries(ol_cppworker_adapter_tests PRIVATE ol_cppworker_adapter)
     add_test(NAME ol_cppworker_adapter COMMAND ol_cppworker_adapter_tests)
+
+    add_executable(ol_cppworker_reasoning_tests
+        tests/test_reasoning_parser.cpp
+        src/reasoning_parser.cpp)
+    target_include_directories(ol_cppworker_reasoning_tests
+        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_features(ol_cppworker_reasoning_tests PRIVATE cxx_std_17)
+    add_test(NAME ol_cppworker_reasoning
+        COMMAND ol_cppworker_reasoning_tests)
 
     add_test(NAME ol_cppworker_cli_help COMMAND ol_cppworker --help)
 

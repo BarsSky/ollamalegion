@@ -19,7 +19,7 @@ generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 Go-воркера + C ABI-моста. **2026-12-27:** проведена сверка с последними
 изменениями Go-воркера; native parity-требования — §0.1. Добавлен минимальный
 standalone composition root `ol_cppworker` (CLI/env host/port/token, model
-catalog, engine options); default CTest 3/3 MinGW; MSVC engine-enabled
+catalog, engine options); default CTest 4/4 MinGW; MSVC engine-enabled
 `ol_cppworker` и `ol_cppworker_llama_routes` собраны, route test прошёл
 (10/10 повторных прогонов после исправления race в scheduler); полный
 opt-in suite не перезапускался.
@@ -91,8 +91,9 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   batchSize/parallel/nThreads), `/api/models/reload` (тот же subset с
   наследованием текущих параметров), `/api/tokenize` (exact при loaded модели,
   иначе labelled estimate) и `/api/cancel` (active generation по all/model);
-  нет tools/reasoning/structured parser, cancel по id/user/load/disconnect,
-  timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
+  reasoning output split (thinking/reasoning/reasoning_content, streaming);
+  нет tool calls, структурного parser, think policy, cancel по id/user/load/
+  disconnect, timeout, multi-slot, RPC, MoE/MTP, полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
 
@@ -337,7 +338,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   NDJSON streaming, usage/done_reason; tools/think/format/grammar/template/raw/
   logit_bias явно `501`. Tiny fixture расширен `<`, `|`, `>` для role-markers;
   MinGW default CTest 3/3, MSVC route test (включая non-stream chat и 501),
-  standalone streaming smoke прошли. Tools/reasoning/structured parser ещё нет.
+  standalone streaming smoke прошли. Tools/structured parser ещё нет.
 - [x] Базовый OpenAI `POST /v1/chat/completions`: `chat.completion` с usage,
   SSE `chat.completion.chunk` + `[DONE]`, OpenAI-форма ошибок для dispatch;
   tools/response_format/reasoning_effort/function-calling явно `501`.
@@ -372,6 +373,11 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Deterministic async test с gated generation подтверждает `cancelled=1`,
   пустой вывод и последующий `cancelled=0`; `/api/info.cancel_supported`
   теперь true при наличии scheduler. MinGW default CTest 3/3, MSVC route/async
+- [x] Reasoning output split: shared `ReasoningStreamState`/tag-pair parser
+  (R1124/R1126 reasoning tag set, not full structured chat parser); non-stream
+  and streaming fields for generate/chat/OpenAI/completions; unit tests;
+  4/4 default CTest; route/async regressions passed. Prompt-implied reasoning
+  for chat/OpenAI and request `think` policy are not yet wired.
   tests прошли.
 - [ ] cancel по id/user/load/disconnect, таймауты, полный OpenAI finish/usage
   semantics.
@@ -381,7 +387,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 
 - [ ] Ollama/OpenAI chat tools/options; R1124/R1126-совместимый структурный
   chat parser и special-token filter.
-- [ ] Tool calls/reasoning/chat templates; conformance против Go-воркера.
+- [ ] Tool calls/think policy/chat templates; conformance против Go-воркера.
 - [ ] Usage/counts в ответах и call-ledger; `/rpc-server/log` summary,
   metrics/диагностика; совместимость с балансером.
 - [ ] Profile/reasoning defaults и model-family data без model-specific env.

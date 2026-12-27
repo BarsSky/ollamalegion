@@ -9,9 +9,9 @@ service and one generation worker; `/api/generate` uses the common dispatch
 route to return either `AsyncResponse` (`stream:false`) or `StreamResponse`
 (`stream:true`, Ollama-style NDJSON), health/tags/show stay responsive while
 generation runs, and model load/unload reject as busy instead of blocking.
-There is no multi-slot scheduler, RPC, tools/reasoning or full Go parity; basic
+There is no multi-slot scheduler, RPC, tool calling or full Go parity; basic
 text-only chat and OpenAI chat/completions surfaces now exist. The default
-`OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **3/3** and its engine
+`OL_CPPWORKER_ENABLE_LLAMA=OFF` build remains **4/4** and its engine
 routes return an explicit 503. This is the native C++ `cppworker` adapter; the
 Go worker (`cmd/cppworker`) remains the reference and fallback. The common
 runtime is [`native/worker-runtime`](../../worker-runtime/README.md); this
@@ -85,7 +85,8 @@ Implemented:
   gate, pre-header streaming queue reservation, start-once/finish-once stream
   handling, and honest NDJSON error frames for stopped queued streams;
 - CMake static library `ol_cppworker_adapter` and executable `ol_cppworker`;
-  default CTest **3/3** (adapter, CLI help, registration), and the common runtime
+  default CTest **4/4** (adapter, reasoning parser, CLI help, registration), and
+  the common runtime
   added from `../../worker-runtime` with its own tests disabled. With
   `OL_CPPWORKER_ENABLE_LLAMA=ON` the opt-in CTest set adds smoke, engine, engine
   routes and async generation. In this increment the MSVC engine-enabled
@@ -101,8 +102,8 @@ Explicitly out of scope in this increment:
   explicit catalog, model profiles,
   `/load`; `/api/models/load-with-params` and `/api/models/reload` support only
   the explicit subset below and reject other semantic fields with `501`;
-- full Go cppworker parity, native chat tool calls/reasoning/structured output,
-  OpenAI `echo`/logprobs/stop, grammars, embeddings routes and
+- full Go cppworker parity, native chat tool calls, `think`/reasoning policy and
+  structured output, OpenAI `echo`/logprobs/stop, grammars, embeddings routes and
   `POST /api/ollama/generate`;
 - per-request client-disconnect cancellation, request timeouts, streaming chat
   surfaces, context continuation, custom stop strings and sampling controls
@@ -1084,7 +1085,8 @@ Model routes (in addition to the table above):
 
   `done_reason` is `"stop"` for EOG and `"length"` for the token/context bound.
   Generation is deterministic greedy only; temperature/top-k/top-p, stop
-  strings, context input/output continuation, chat tools/reasoning, grammar
+  strings, context input/output continuation, chat tool calls/reasoning-request
+  policy, grammar
   and keepalive are not implemented; `/api/chat` itself supports text-only
   messages. Stage 1b itself had no streaming;
   Stage 2a moved accepted requests onto the single generation worker, and
@@ -1190,6 +1192,12 @@ Scheduling and validation:
   `/health`, `/api/tags` and `/api/show` read the engine service's state snapshot
   and return while generation is queued/running; they do not wait on the engine
   operation mutex or the generation worker.
+- **Reasoning output.** Generate/chat/OpenAI/completions responses split known
+  reasoning tags (the Go `reasoning_content.go` tag-pair set) into `thinking`
+  / `reasoning` / `reasoning_content` and visible content. Streaming uses the
+  same incremental parser with trailing-partial-tag holdback. `/api/generate`
+  uses prompt-aware implied-open handling; chat/OpenAI prompt-implied reasoning
+  and request `think` control are still pending.
 - **Tokenize during generation.** `/api/tokenize` takes a separate tokenize
   mutex instead of the engine operation mutex, so exact counts do not wait for a
   running generation (Go R722/D2). Load, unload and shutdown still take the
@@ -1442,7 +1450,8 @@ concurrent accepted requests, busy load/unload and clean stop, plus the Stage
 2b NDJSON streaming, pre-header queue reservation, streaming health/tags
 responsiveness and streaming stop cases.
 The CUDA and Vulkan options are mutually exclusive and MSVC-only in this
-spike. The default CTest set is three tests (adapter, CLI help, registration).
+spike. The default CTest set is four tests (adapter, reasoning parser, CLI
+help, registration).
 
 ## Limitations and next increments
 
@@ -1477,9 +1486,10 @@ Known differences from the Go worker in this increment:
   `prompt`, `stream=false` (normal async JSON) or `stream=true` (NDJSON
   streaming), and `max_tokens`/`maxTokens`/`options.num_predict`; other Ollama
   sampling options, custom stop strings and context input/output continuation
-  are not implemented. `/api/chat` is text-only: tools, reasoning,
-  grammar/format, logit bias, template overrides and owner-specific reasoning
-  policy are not implemented; generation is greedy and uses the
+  are not implemented. `/api/chat` is text-only, splits reasoning output into
+  `thinking`/`reasoning` (or `reasoning_content` on OpenAI), but tools, explicit
+  `think` policy, grammar/format, logit bias, template overrides and
+  owner-specific reasoning policy are not implemented; generation is greedy and uses the
   embedded/fallback template. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
   there is no OpenAI echo/logprobs/stop, no client-disconnect cancellation, no

@@ -527,6 +527,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `/api/v1/cppworker/config/runtime` expose `operator_load`,
   `operator_load_planned`, and `operator_load_applied` from stored load
   options; route test covers fields after load-with-params.
+- [x] `/api/generate` template/system/raw: applies embedded chat template to
+  system/user prompt by default, falls back to `system + "\n" + prompt`,
+  raw=true bypasses both; route tests cover system/raw parsing. No template
+  override.
 - [x] Distribution filters: Ollama/OpenAI `min_p`/`typical_p` parsed, range
   [0,1], wired to llama min_p/typical samplers; route test covers acceptance and
   invalid min_p rejection. Exact behavior with samplers remains sampler-level.

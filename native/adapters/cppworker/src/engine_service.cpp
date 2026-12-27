@@ -1013,6 +1013,43 @@ EngineGenerateResult EngineService::generate(
     }
 
     if (request.chat_messages.empty()) {
+        if (!request.generate_raw) {
+            bool used_template = false;
+            if (!request.prompt.empty() &&
+                impl_->engine->has_chat_template()) {
+                std::vector<LlamaChatMessage> generate_messages;
+                if (!request.generate_system.empty()) {
+                    generate_messages.push_back(
+                        LlamaChatMessage{"system", request.generate_system, {},
+                                         {}, {}});
+                }
+                generate_messages.push_back(
+                    LlamaChatMessage{"user", prompt, {}, {}, {}});
+                LlamaChatPromptResult formatted = impl_->engine->format_chat(
+                    generate_messages, true, request.include_reasoning, {}, 0,
+                    "", false, request.response_schema);
+                if (formatted.ok && formatted.used_template) {
+                    prompt = std::move(formatted.prompt);
+                    stop_strings = std::move(formatted.stop_strings);
+                    if (request.grammar.empty()) {
+                        response_grammar = std::move(formatted.grammar);
+                    }
+                    used_template = true;
+                    for (const char* marker :
+                         {"<|im_end|>", "<|endoftext|>", "<|end|>",
+                          "<|eot_id|>", "</s>"}) {
+                        if (std::find(stop_strings.begin(),
+                                      stop_strings.end(),
+                                      marker) == stop_strings.end()) {
+                            stop_strings.emplace_back(marker);
+                        }
+                    }
+                }
+            }
+            if (!used_template && !request.generate_system.empty()) {
+                prompt = request.generate_system + "\n" + prompt;
+            }
+        }
         if (!request.grammar.empty()) {
             response_grammar = request.grammar;
         } else if (!request.response_schema.empty()) {

@@ -5331,6 +5331,20 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     if (!read_string_field(body, "prompt", has_prompt, prompt, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::string generate_system;
+    bool has_generate_system = false;
+    if (!read_string_field(body, "system", has_generate_system,
+                           generate_system, error)) {
+        return error_response(http::status::bad_request, error);
+    }
+    bool generate_raw = false;
+    if (body.contains("raw") && !body.at("raw").is_null()) {
+        if (!body.at("raw").is_boolean()) {
+            return error_response(http::status::bad_request,
+                                  "'raw' must be a boolean");
+        }
+        generate_raw = body.at("raw").get<bool>();
+    }
     std::string format_schema;
     if (!read_ollama_format_schema(body, format_schema, error)) {
         return error_response(http::status::bad_request, error);
@@ -5383,6 +5397,8 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.request_id = request_header_value(request, "X-Request-Id");
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
+    engine_request.generate_system = generate_system;
+    engine_request.generate_raw = generate_raw;
     engine_request.grammar = grammar;
     engine_request.response_schema = std::move(format_schema);
     engine_request.logit_bias = std::move(logit_bias);

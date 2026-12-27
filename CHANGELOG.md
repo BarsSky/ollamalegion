@@ -20,6 +20,8 @@
 - Native loaded model cards expose `operator_load`,
   `operator_load_planned`, `operator_load_applied` (requested=applied); route
   test included.
+- `/api/generate` applies the model chat template to system/user messages by
+  default and supports `system`/`raw:true` (raw bypasses template/system).
 - Native distribution filters: `min_p` and `typical_p` on Ollama/OpenAI
   sampling paths; invalid values return 400.
 - Native sampling penalties: `repeat_penalty`/`frequency_penalty`/

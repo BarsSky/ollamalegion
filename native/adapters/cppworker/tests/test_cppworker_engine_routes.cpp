@@ -530,6 +530,23 @@ void test_available_engine(const std::string& model_path,
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},
                               {"prompt", "a"},
+                              {"system", "sys"},
+                              {"stream", false},
+                              {"max_tokens", 1}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate system");
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"raw", true},
+                              {"stream", false},
+                              {"max_tokens", 1}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate raw");
+
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
                               {"stream", false},
                               {"max_tokens", 6},
                               {"grammar", "root ::= \"true\""}});

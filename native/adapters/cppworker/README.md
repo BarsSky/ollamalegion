@@ -1397,6 +1397,11 @@ Scheduling and validation:
   clamped to [-100, 100], invalid token-id keys are skipped, zero biases are
   ignored, and IDs outside the loaded vocabulary are dropped before the sampler
   chain. The sampler applies bias before grammar/temperature.
+- **Generate prompt template.** `/api/generate` applies the model's embedded
+  chat template to a system/user prompt pair by default (system optional); if
+  the template is unavailable or fails, the fallback is `system + "\n" + prompt`.
+  `raw:true` bypasses both template and system. `template` override remains
+  unsupported.
 - **Explicit GBNF grammar.** `/api/generate` and `/api/chat` accept a
   `grammar` string and attach it to the sampler; an explicit grammar overrides
   any template-derived grammar. Invalid grammar is reported by the sampler

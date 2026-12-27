@@ -214,6 +214,9 @@ struct EngineGenerateRequest {
     std::string response_schema;
     // Explicit GBNF grammar (Ollama surfaces); overrides template grammar.
     std::string grammar;
+    // `/api/generate` system/raw controls; raw bypasses template and system.
+    std::string generate_system;
+    bool generate_raw = false;
     // Optional token-id logit biases.
     std::vector<std::pair<std::int32_t, double>> logit_bias;
     // Optional sampling penalties.

@@ -1132,10 +1132,10 @@ Model routes (in addition to the table above):
   finish chunk followed by a separate usage chunk with empty `choices` when
   `stream_options.include_usage` is true (default), and honors
   `include_usage=false`. Generation is deterministic greedy only;
-  temperature/top-k/top-p, context input/output continuation, chat tool calls/reasoning-request
-  policy, grammar
-  and keepalive are not implemented; `/api/chat` itself supports text-only
-  messages. Stage 1b itself had no streaming;
+  temperature/top-k/top-p, context input/output continuation, streaming tool
+  calls, reasoning-request policy beyond output-level controls, grammar and
+  keepalive are not implemented; `/api/chat` supports tool definitions,
+  tool-call history and non-stream tool calls. Stage 1b itself had no streaming;
   Stage 2a moved accepted requests onto the single generation worker, and
   Stage 2b adds NDJSON streaming for `stream=true`. The non-stream
   request/response shape above is unchanged.

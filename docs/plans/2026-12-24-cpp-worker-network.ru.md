@@ -11,8 +11,9 @@ GGUF (52 KB, generated) под MSVC и MinGW. Stage 1b: engine service подк�
 `/api/generate` (greedy non-stream) и engine health. Stage 2a: bounded
 generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
-(template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`
-теперь тоже есть; tools/reasoning, cancel/timeout, slots, RPC, MoE/MTP и
+(template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
+reasoning, active cancel, usage и non-stream tool calls теперь тоже есть;
+streaming tool calls, cancel_load/disconnect, timeout, slots, RPC, MoE/MTP и
 полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо

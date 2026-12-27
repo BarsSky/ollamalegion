@@ -1360,6 +1360,11 @@ Scheduling and validation:
   produced reasoning and prompt_eval_count=30). Models without an embedded
   template keep the direct `llama_chat_apply_template`/manual fallback, where
   prompt-side enable_thinking is unavailable and reasoning is only hidden.
+- **Logit bias.** `/api/generate`, `/api/chat`, `/v1/chat/completions` and
+  `/v1/completions` accept `logit_bias` as a token-id → bias object. Values are
+  clamped to [-100, 100], invalid token-id keys are skipped, zero biases are
+  ignored, and IDs outside the loaded vocabulary are dropped before the sampler
+  chain. The sampler applies bias before grammar/temperature.
 - **Explicit GBNF grammar.** `/api/generate` and `/api/chat` accept a
   `grammar` string and attach it to the sampler; an explicit grammar overrides
   any template-derived grammar. Invalid grammar is reported by the sampler
@@ -1716,8 +1721,8 @@ Known differences from the Go worker in this increment:
   `/api/models/reload` support only the listed subset (including runtime
   flashAttn/useMmap/kvCacheType); `/api/chat` supports non-stream and buffered
   streaming tool calls for models with an embedded chat template (Qwen-style
-  JSON/XML fallback), accepts OpenAI `response_format` JSON grammar, rejects
-  logit bias and template
+  JSON/XML fallback), accepts OpenAI `response_format` JSON grammar and
+  `logit_bias`, rejects template
   overrides with `501`, and returns `400` when tools are supplied without a
   template;
 - the `"build"`-on-empty deviation described in the version contract;

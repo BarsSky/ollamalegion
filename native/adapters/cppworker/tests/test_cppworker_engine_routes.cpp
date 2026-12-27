@@ -476,6 +476,19 @@ void test_available_engine(const std::string& model_path,
                          json{{"model", "tiny"},
                               {"prompt", "a"},
                               {"stream", false},
+                              {"max_tokens", 1},
+                              {"logit_bias",
+                               json{{"0", -100}, {"1", 100}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate logit_bias");
+    check(parse_json(response, "POST /api/generate logit_bias")
+                  .at("response") == "b",
+          "logit_bias must redirect greedy token selection");
+
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
                               {"max_tokens", 6},
                               {"grammar", "root ::= \"true\""}});
     expect_status(response, http::status::ok,

@@ -214,6 +214,8 @@ struct EngineGenerateRequest {
     std::string response_schema;
     // Explicit GBNF grammar (Ollama surfaces); overrides template grammar.
     std::string grammar;
+    // Optional token-id logit biases.
+    std::vector<std::pair<std::int32_t, double>> logit_bias;
     // Filled by generate() after the chat template is applied; streaming
     // response paths read it before feeding the reasoning parser.
     std::shared_ptr<std::atomic<bool>> prompt_opens_reasoning;

@@ -15,6 +15,8 @@
   `models_dir`; aliases appear in `/api/tags`/`/api/show`/load and
   `/api/models/files` `aliases`/`aliasCount`. Alias creation and rescan remain
   out of scope.
+- Native `logit_bias` on Ollama generate/chat and OpenAI chat/completions,
+  applied before grammar/temperature; route test redirects greedy token choice.
 - Native Ollama `/api/generate` and `/api/chat` explicit `grammar` GBNF field
   wired to the sampler; route tests constrain tiny output to `true`.
 - Native read-only `GET /api/v1/cppworker/config` and

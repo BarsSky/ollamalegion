@@ -150,6 +150,8 @@ struct LlamaGenerationOptions {
     std::optional<std::uint32_t> seed;
     // Optional GBNF grammar for structured output.
     std::string grammar;
+    // Optional token-id logit biases (token, bias).
+    std::vector<std::pair<std::int32_t, double>> logit_bias;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

@@ -1216,6 +1216,47 @@ bool read_openai_stream_usage(const json& body, bool& include_usage,
     return true;
 }
 
+bool read_logit_bias(const json& body,
+                     std::vector<std::pair<std::int32_t, double>>& out,
+                     std::string& error) {
+    out.clear();
+    if (!body.contains("logit_bias") || body.at("logit_bias").is_null()) {
+        return true;
+    }
+    if (!body.at("logit_bias").is_object()) {
+        error = "'logit_bias' must be an object";
+        return false;
+    }
+    for (const auto& [key, value] : body.at("logit_bias").items()) {
+        std::int64_t token = -1;
+        try {
+            std::size_t consumed = 0;
+            token = std::stoll(key, &consumed, 10);
+            if (consumed != key.size() || token < 0 ||
+                token > std::numeric_limits<std::int32_t>::max()) {
+                continue;
+            }
+        } catch (...) {
+            continue;
+        }
+        if (!value.is_number()) {
+            error = "'logit_bias' values must be numbers";
+            return false;
+        }
+        double bias = value.get<double>();
+        if (!std::isfinite(bias)) continue;
+        if (bias < -100.0) bias = -100.0;
+        if (bias > 100.0) bias = 100.0;
+        if (bias == 0.0) continue;
+        out.emplace_back(static_cast<std::int32_t>(token), bias);
+    }
+    std::sort(out.begin(), out.end(),
+              [](const auto& lhs, const auto& rhs) {
+                  return lhs.first < rhs.first;
+              });
+    return true;
+}
+
 std::string lower_trim(std::string value);
 
 bool read_openai_response_schema(const json& body, std::string& schema,
@@ -5062,6 +5103,10 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     if (!read_string_field(body, "grammar", has_grammar, grammar, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::vector<std::pair<std::int32_t, double>> logit_bias;
+    if (!read_logit_bias(body, logit_bias, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     if (!has_prompt || prompt.empty()) {
         return error_response(http::status::bad_request,
                               "'prompt' is required and must not be empty");
@@ -5100,6 +5145,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.prompt = prompt;
     engine_request.grammar = grammar;
+    engine_request.logit_bias = std::move(logit_bias);
     engine_request.max_tokens = max_tokens;
     engine_request.stop_strings = std::move(stop_strings);
     engine_request.temperature = temperature;
@@ -5179,7 +5225,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         return true;
     };
     if (unsupported("format") || unsupported("template") ||
-        unsupported("raw") || unsupported("logit_bias")) {
+        unsupported("raw")) {
         return error_response(
             http::status::not_implemented,
             "format/template overrides are not implemented by the "
@@ -5252,6 +5298,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     if (!read_string_field(body, "grammar", has_grammar, grammar, error)) {
         return error_response(http::status::bad_request, error);
     }
+    std::vector<std::pair<std::int32_t, double>> logit_bias;
+    if (!read_logit_bias(body, logit_bias, error)) {
+        return error_response(http::status::bad_request, error);
+    }
     {
         int load_status = 0;
         std::string load_error;
@@ -5269,6 +5319,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.user_id = request_header_value(request, "X-User-Id");
     engine_request.chat_messages = std::move(messages);
     engine_request.grammar = grammar;
+    engine_request.logit_bias = std::move(logit_bias);
     engine_request.max_tokens = max_tokens;
     engine_request.include_reasoning = include_reasoning;
     engine_request.stop_strings = std::move(stop_strings);
@@ -5353,8 +5404,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         if (body.at(field).is_array() && body.at(field).empty()) return false;
         return true;
     };
-    if (unsupported("functions") || unsupported("function_call") ||
-        unsupported("logit_bias")) {
+    if (unsupported("functions") || unsupported("function_call")) {
         return openai_error_response(
             http::status::not_implemented,
             "structured output are not implemented by the native OpenAI chat "
@@ -5363,6 +5413,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     }
     std::string response_schema;
     if (!read_openai_response_schema(body, response_schema, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
+    std::vector<std::pair<std::int32_t, double>> logit_bias;
+    if (!read_logit_bias(body, logit_bias, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
     if (body.contains("n") && !body.at("n").is_null()) {
@@ -5460,6 +5514,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
     engine_request.response_schema = std::move(response_schema);
+    engine_request.logit_bias = std::move(logit_bias);
     engine_request.temperature = temperature;
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;
@@ -5556,6 +5611,10 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     if (!read_openai_response_schema(body, response_schema, error)) {
         return openai_error_response(http::status::bad_request, error);
     }
+    std::vector<std::pair<std::int32_t, double>> logit_bias;
+    if (!read_logit_bias(body, logit_bias, error)) {
+        return openai_error_response(http::status::bad_request, error);
+    }
     if (body.contains("n") && !body.at("n").is_null()) {
         if (!body.at("n").is_number_integer() || body.at("n").get<int>() != 1) {
             return openai_error_response(
@@ -5638,6 +5697,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.include_usage = include_usage;
     engine_request.stop_strings = std::move(stop_strings);
     engine_request.response_schema = std::move(response_schema);
+    engine_request.logit_bias = std::move(logit_bias);
     engine_request.temperature = temperature;
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;

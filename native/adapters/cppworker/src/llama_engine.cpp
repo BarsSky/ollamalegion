@@ -953,7 +953,7 @@ LlamaGenerationResult LlamaEngine::generate(
     SamplerPtr sampler;
     const bool use_policy_sampler =
         (options.temperature.has_value() && *options.temperature > 0.0) ||
-        !options.grammar.empty();
+        !options.grammar.empty() || !options.logit_bias.empty();
     if (use_policy_sampler) {
         llama_sampler* chain = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
@@ -962,6 +962,27 @@ LlamaGenerationResult LlamaEngine::generate(
             return result;
         }
         sampler.reset(chain);
+        if (!options.logit_bias.empty()) {
+            std::vector<llama_logit_bias> biases;
+            biases.reserve(options.logit_bias.size());
+            for (const auto& [token, bias] : options.logit_bias) {
+                if (token < 0 ||
+                    static_cast<std::uint32_t>(token) >= metadata_.n_vocab) {
+                    continue;
+                }
+                biases.push_back(
+                    {static_cast<llama_token>(token),
+                     static_cast<float>(bias)});
+            }
+            if (!biases.empty()) {
+                llama_sampler_chain_add(
+                    sampler.get(),
+                    llama_sampler_init_logit_bias(
+                        static_cast<std::int32_t>(metadata_.n_vocab),
+                        static_cast<std::int32_t>(biases.size()),
+                        biases.data()));
+            }
+        }
         if (!options.grammar.empty()) {
             llama_sampler* grammar = llama_sampler_init_grammar(
                 vocab_, options.grammar.c_str(), "root");

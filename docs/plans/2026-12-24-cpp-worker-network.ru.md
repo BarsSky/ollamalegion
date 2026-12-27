@@ -520,6 +520,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   native config subset + model names + uptime (no token); GET
   `/api/v1/cppworker/config/runtime` returns loaded-model options/geometry;
   route test covers both. `config/update` and `config/reload` remain absent.
+- [x] `logit_bias`: `/api/generate`, `/api/chat`, OpenAI chat/completions accept
+  token-id→bias maps; values clamp [-100,100], invalid keys skipped, out-of-vocab
+  IDs dropped, sampler bias runs before grammar/temperature. Route test redirects
+  tiny greedy token 0 to token 1.
 - [x] Explicit Ollama `grammar`: `/api/generate` and `/api/chat` accept a GBNF
   string and attach it to the sampler (explicit grammar overrides template
   grammar); route tests constrain tiny generation to `true`. `format`/template

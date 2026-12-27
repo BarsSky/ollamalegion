@@ -756,9 +756,25 @@ LlamaGenerationResult LlamaEngine::generate(
         ++position;
     }
 
-    if (!stopped_by_string && result.error.empty() &&
-        result.text.size() > emitted) {
-        emit_text(std::string_view(result.text).substr(emitted));
+    if (!stopped_by_string && result.error.empty()) {
+        // At a token-bound stop, do not leak a trailing partial stop marker
+        // (for example "<|im" from "<|im_end|>"). The suffix is still held;
+        // drop it from the final text and never emit it.
+        std::size_t keep = result.text.size();
+        for (const auto& stop : options.stop_strings) {
+            for (std::size_t n = 1; n < stop.size() && n <= result.text.size();
+                 ++n) {
+                if (result.text.compare(result.text.size() - n, n, stop, 0,
+                                        n) == 0) {
+                    keep = std::min(keep, result.text.size() - n);
+                }
+            }
+        }
+        if (keep < emitted) keep = emitted;
+        result.text.resize(keep);
+        if (result.text.size() > emitted) {
+            emit_text(std::string_view(result.text).substr(emitted));
+        }
     }
 
     result.generated_token_count = generated;

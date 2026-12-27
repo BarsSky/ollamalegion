@@ -347,6 +347,19 @@ void test_stop_strings(const std::string& model_path) {
     check(streamed_stop.stop_reason == LlamaStopReason::eos &&
               streamed_stop.generated_token_count == 2,
           "a multi-token stop must stop after the matching tokens");
+
+    options.max_tokens = 1;
+    options.stop_strings = {"aa"};
+    std::string truncated_stream;
+    const LlamaGenerationResult truncated =
+        engine.generate("a", options, [&](std::string_view piece) {
+            truncated_stream.append(piece);
+        });
+    check(truncated.ok && truncated.text.empty() &&
+              truncated_stream.empty(),
+          "a trailing partial stop marker must not leak at max_tokens");
+    check(truncated.stop_reason == LlamaStopReason::max_tokens,
+          "a partial stop marker must not turn max_tokens into an eos stop");
 }
 
 }  // namespace

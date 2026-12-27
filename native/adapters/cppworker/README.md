@@ -906,7 +906,9 @@ API summary (see `src/llama_engine.hpp`):
   stops on end-of-generation, a chat-template/protocol stop string (for example
   `<|im_end|>`), the requested token bound, or context capacity. Stop strings
   are matched across token pieces with trailing-prefix holdback, so a multi-token
-  marker is not streamed to the client.
+  marker is not streamed to the client; a trailing partial marker is dropped at
+  the max-token/context boundary. This is internal template/protocol stop handling,
+  not the client `stop` request option (still unsupported).
   `LlamaGenerationResult` exposes `text`, `prompt_tokens`, `generated_tokens`,
   `prompt_token_count`, `generated_token_count`, `stop_reason` and `error`.
   Repeated calls clear state and are deterministic for the same
@@ -1515,6 +1517,12 @@ help, registration).
 - These runs verify native CUDA and Vulkan engine loading/generation on the
   RTX 3070. They are not full CUDA/Vulkan test-suite runs; the earlier Stage 0
   CUDA/Vulkan link/API-only status is superseded for both backends.
+- Both GPU build directories were later reconfig/rebuild targets `ol_cppworker`
+  with `LLAMA_BUILD_COMMON=ON` and the stop-marker changes. Qwen3.8 CUDA smoke
+  reproduced prompt-side thinking (think=false visible answer, prompt=32;
+  think=true reasoning, prompt=30); Qwen3-4B Vulkan smoke returned clean
+  `Hi! ` with `done_reason=length` and `eval_count=4` instead of leaking a
+  partial `<|im...` stop marker.
 
 ## Limitations and next increments
 

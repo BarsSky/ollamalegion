@@ -41,6 +41,10 @@
 - Prompt-implied reasoning now propagates from the formatted prompt to
   generate/chat/OpenAI/completions and all streaming paths via a shared engine
   flag/result field; request `think` control remains pending.
+- Partial stop-marker finalization: trailing prefixes of stop strings are
+  dropped at max-token/context boundaries; engine tests cover the holdback,
+  and both CUDA/Vulkan targets were rebuilt with common templates (Qwen3.8
+  CUDA prompt-side thinking and Qwen3-4B Vulkan clean-stop smoke passed).
 - Native chat-template stop strings: common additional stops/message
   delimiters and protocol turn-end markers are enforced in the engine with
   multi-token holdback; engine tests cover single- and multi-token stops, and

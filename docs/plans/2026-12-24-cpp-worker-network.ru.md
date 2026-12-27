@@ -423,6 +423,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `llama_chat_apply_template`/manual fallback. Qwen3.8 smoke: think=false →
   видимый ответ, prompt_eval_count=32; think=true → reasoning, prompt=30.
   CTest 4/4 и MSVC route/async прошли.
+- [x] CUDA/Vulkan пересобраны с `LLAMA_BUILD_COMMON=ON` после common/stop
+  изменений: target `ol_cppworker`; Qwen3.8 CUDA think=false/true сохраняет
+  prompt-side thinking; Qwen3-4B Vulkan отдаёт чистый `Hi!` при max_tokens=4
+  (частичный `<|im` не утекает). Полные GPU test-suites не выполнялись.
 - [x] Template/protocol stop strings: common `additional_stops` + message
   delimiters + `<|im_end|>`/`<|endoftext|>`/`<|end|>`/`<|eot_id|>`/`</s>`
   передаются в generation; multi-token stop удерживает хвост и не утекает в

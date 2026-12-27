@@ -526,6 +526,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `FROM`, rescans via `EngineService::refresh_aliases()` (models guarded by
   state mutex) and makes the alias visible/loadable immediately; route test
   covers create, tags, files, load and show. Copy/delete still absent.
+- [x] Effective flat memory estimate: `/api/models/effective` reports
+  model+KV+1GiB required bytes against probed free RAM/VRAM with fits flags and
+  an explicit non-Go-memfit note; route test updated.
 - [x] Load progress SSE: `/api/models/load/progress/stream` emits terminal
   loaded SSE for a loaded model (async SSE route test) and progress/all events
   via tracked background threads.

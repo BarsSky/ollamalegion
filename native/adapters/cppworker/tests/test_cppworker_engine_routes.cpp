@@ -377,8 +377,10 @@ void test_available_engine(const std::string& model_path,
                   "request" &&
               effective.at("loaded").at("ctx") == 256 &&
               effective.at("loaded").at("differs_from_effective") == true &&
-              effective.at("memory").contains("error"),
-          "/api/models/effective must resolve request/effective/loaded fields");
+              effective.at("memory").at("estimated") == true &&
+              effective.at("memory").at("kvBytes").get<std::uint64_t>() > 0 &&
+              effective.at("memory").contains("note"),
+          "/api/models/effective must resolve fields and flat memory estimate");
     check(effective.contains("kvPlan") &&
               effective.at("kvPlan").at("estimated") == true &&
               effective.at("kvPlan").at("source") == "flat" &&

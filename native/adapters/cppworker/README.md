@@ -153,7 +153,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry (n_heads/n_kv_heads/key/value/expert/nextn), flat `kvPlan`, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (GGUF geometry, flat `kvPlan`, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
 | `POST` | `/api/create` | `auth.wrap` | `200 {"status":"created","name":...}`; JSON `name`, `from` (or `modelfile` with a `FROM` line); creates a `<name>.gguf.json` alias sidecar in `models_dir`, rescans, and makes the alias available immediately; `400` invalid name/source; `404` source model; `409` name/sidecar conflict; `503` models directory/engine unavailable |
-| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; loaded includes operator/split fields; profile is empty, a flat KV-size estimate is included when geometry is available, and memory-fit is reported unavailable; `400` missing/invalid query |
+| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; loaded includes operator/split fields; profile is empty; flat `kvPlan` and flat memory estimate (model+KV+1GiB overhead vs probed free RAM/VRAM) are included when geometry is available, with a non-authoritative note; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded with `applied`; accepts the legacy name/path body plus the load-with-params option subset (`gpuLayers`, context/batch/parallel/nThreads, flashAttn/useMmap/kvCacheType, splitMode/tensorSplit, MoE operatorLoad); `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
@@ -1155,12 +1155,13 @@ Service semantics:
   `rpc-server` session; those remain out of scope.
 - **Effective configuration.** `/api/models/effective?model=` resolves
   request → default for `ctx`/`kvCacheType`/`useMmap`, reports the loaded
-  context and `differs_from_effective`, and explicitly reports
-  `memory: {error: "native memory-fit planner unavailable"}`. When GGUF
-  geometry is available it also reports `kvPlan` with `estimated:true`,
-  `source:"flat"`, layers/kvHeads/head dims/cache type/context,
-  `bytesPerToken` and `totalBytes` (f16/bf16/q8_0/q4_0). There are no model
-  profiles, profile overrides, SWA/indexer-aware KV plan or memory-fit verdict.
+  context and `differs_from_effective`. When GGUF geometry is available it
+  reports `kvPlan` (`estimated:true`, `source:"flat"`, layers/heads/dims/cache
+  type/context, `bytesPerToken`, `totalBytes` for f16/bf16/q8_0/q4_0) and a
+  flat `memory` estimate: model bytes + KV + 1 GiB overhead compared with
+  probed free RAM/VRAM (`fitsRam`/`fitsVram`/`fits`), with a note that this is
+  not the Go memfit planner. There are no model profiles, profile overrides or
+  SWA/indexer-aware KV plan.
 - **Multi-GPU split controls.** `/api/models/load-with-params` and reload accept
   `splitMode` (-1 default, 0 none, 1 layer, 2 row, 3 tensor) and `tensorSplit`
   (non-negative finite numbers) and pass them to llama.cpp model params.

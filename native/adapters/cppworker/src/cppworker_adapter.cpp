@@ -4104,7 +4104,34 @@ Response CppWorkerAdapter::handle_model_effective(
             const GgufCapabilities caps = read_gguf_capabilities(entry.path);
             const json plan = flat_kv_plan_json(caps, effective_ctx,
                                                  effective_kv);
-            if (!plan.is_null()) out["kvPlan"] = plan;
+            if (!plan.is_null()) {
+                out["kvPlan"] = plan;
+                constexpr std::uint64_t kOverheadBytes =
+                    1024ull * 1024ull * 1024ull;
+                const std::uint64_t model_bytes =
+                    entry.has_size ? entry.size_bytes : 0;
+                const std::uint64_t kv_bytes = static_cast<std::uint64_t>(
+                    std::ceil(plan.at("totalBytes").get<double>()));
+                const std::uint64_t required_bytes =
+                    model_bytes + kv_bytes + kOverheadBytes;
+                const std::uint64_t free_ram = detect_free_ram_bytes();
+                const std::uint64_t free_vram = detect_free_vram_bytes();
+                out["memory"] = json{
+                    {"estimated", true},
+                    {"source", "flat"},
+                    {"modelBytes", model_bytes},
+                    {"kvBytes", kv_bytes},
+                    {"overheadBytes", kOverheadBytes},
+                    {"requiredBytes", required_bytes},
+                    {"freeRamBytes", free_ram},
+                    {"freeVramBytes", free_vram},
+                    {"fitsRam", free_ram >= required_bytes},
+                    {"fitsVram", free_vram >= required_bytes},
+                    {"fits", free_ram >= required_bytes ||
+                                 free_vram >= required_bytes},
+                    {"note", "flat estimate only; Go memfit is unavailable"},
+                };
+            }
             break;
         }
     }

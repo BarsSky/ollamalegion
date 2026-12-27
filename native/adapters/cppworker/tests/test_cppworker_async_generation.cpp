@@ -745,6 +745,35 @@ void test_clean_stop_with_queued_and_running(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_tokenize_during_generation(const std::string& model_path,
+                                     const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+    PendingHttpRequest generation(port, "/api/generate",
+                                  generate_json("tiny", 2));
+    wait_for_gate(gate, 1, 1, "tokenize-during-generation start");
+
+    const HttpResponse response = post_json(
+        port, "/api/tokenize", json{{"model", "tiny"}, {"text", "a"}},
+        bearer_headers(), 2000);
+    const json tokenized =
+        expect_json(response, 200, "POST /api/tokenize during generation");
+    check(tokenized.at("source") == "tokenizer" &&
+              tokenized.at("tokens") == 2 &&
+              tokenized.at("model_loaded") == true,
+          "tokenize must not wait for the running generation");
+
+    release_generation_gate(gate);
+    const HttpResponse finished = generation.wait_for(
+        std::chrono::seconds(10), "gated generation after tokenize");
+    expect_json(finished, 200, "gated generation after tokenize");
+    clear_generation_gate();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -763,6 +792,7 @@ int main(int argc, char** argv) {
     test_clean_stop_with_queued_and_running(model_path, eos_path);
     test_streaming_clean_stop(model_path, eos_path);
     test_streaming_unavailable_and_invalid(model_path, eos_path);
+    test_tokenize_during_generation(model_path, eos_path);
     std::cout << "cppworker async generation tests passed\n";
     return 0;
 }

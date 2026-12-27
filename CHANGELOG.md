@@ -27,6 +27,9 @@
   unsupported fields return `501`.
 - Native `POST /api/tokenize` (auth): exact model tokenizer while loaded and a
   labelled conservative estimate otherwise, for `text` and `messages`.
+- Native tokenize no longer waits for an active generation: a separate
+  tokenize mutex serializes vocabulary reads with load/unload/shutdown while
+  generation uses the operation mutex; deterministic async gated test added.
 - Tests: MinGW default CTest 3/3; MSVC engine-enabled build and route test;
   standalone tiny-GGUF load/generate/unload smoke.
 

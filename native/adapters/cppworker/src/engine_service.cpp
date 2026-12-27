@@ -100,6 +100,10 @@ struct EngineService::Impl {
 
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     std::mutex operation_mutex;
+    // Separate from operation_mutex: tokenization only reads the immutable
+    // vocabulary and must not wait for a long generation (Go R722/D2 parity).
+    // load/unload/shutdown take this mutex while replacing/freeing the engine.
+    std::mutex tokenize_mutex;
     std::unique_ptr<LlamaEngine> engine;
 #endif
 };
@@ -387,6 +391,7 @@ EngineOperationResult EngineService::load(
 
     EngineModelMetadata metadata = to_metadata(engine->metadata());
     {
+        std::lock_guard<std::mutex> tokenize_lock(impl_->tokenize_mutex);
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->engine = std::move(engine);
         impl_->loaded = true;
@@ -453,8 +458,9 @@ EngineOperationResult EngineService::unload(const std::string& requested_name) {
         }
     }
 
-    impl_->engine.reset();
     {
+        std::lock_guard<std::mutex> tokenize_lock(impl_->tokenize_mutex);
+        impl_->engine.reset();
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->loaded = false;
         impl_->loaded_name.clear();
@@ -691,7 +697,7 @@ EngineTokenizeResult EngineService::tokenize(
         "engine unavailable: built without OL_CPPWORKER_ENABLE_LLAMA";
     return result;
 #else
-    std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+    std::lock_guard<std::mutex> tokenize_lock(impl_->tokenize_mutex);
     std::string loaded_name;
     {
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
@@ -738,6 +744,7 @@ void EngineService::shutdown() noexcept {
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
     try {
         std::lock_guard<std::mutex> operation_lock(impl_->operation_mutex);
+        std::lock_guard<std::mutex> tokenize_lock(impl_->tokenize_mutex);
         impl_->engine.reset();
         std::lock_guard<std::mutex> state_lock(impl_->state_mutex);
         impl_->loaded = false;

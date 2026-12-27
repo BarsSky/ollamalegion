@@ -361,6 +361,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   `llama_tokenize` (add_special/parse_special true) и labelled conservative
   estimate при отсутствии модели; MinGW default CTest 3/3 (estimate) и MSVC
   route test (tokenizer, tokens=2 для `a`) прошли.
+- [x] Tokenize развязан от generation: отдельный `tokenize_mutex`, не
+  operation mutex; deterministic async test с gated generation подтверждает,
+  что `/api/tokenize` отвечает во время активной генерации. Load/unload/
+  shutdown берут tokenize mutex при замене/освобождении engine.
 - [ ] cancel по disconnect, таймауты, полный OpenAI finish/usage semantics.
 - [ ] Тесты сети и жизненного цикла.
 

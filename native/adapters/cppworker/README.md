@@ -1188,6 +1188,11 @@ Scheduling and validation:
   `/health`, `/api/tags` and `/api/show` read the engine service's state snapshot
   and return while generation is queued/running; they do not wait on the engine
   operation mutex or the generation worker.
+- **Tokenize during generation.** `/api/tokenize` takes a separate tokenize
+  mutex instead of the engine operation mutex, so exact counts do not wait for a
+  running generation (Go R722/D2). Load, unload and shutdown still take the
+  tokenize mutex while replacing/freeing the engine, and tokenization is
+  serialized with those lifecycle operations.
 - **Load/unload while generation is outstanding.** Load/unload handlers use a
   nonblocking scheduler admin gate. If any generation is queued or running, or
   another admin operation is already in progress, they return `409 Conflict`

@@ -523,6 +523,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Ollama `format`: `/api/chat` and `/api/generate` accept `"json"` or a
   JSON schema and attach it as grammar; route tests constrain tiny output to
   `true`. No prompt-side JSON instruction/fence stripping.
+- [x] Sampling penalties: Ollama/OpenAI `repeat_penalty`, `frequency_penalty`,
+  `presence_penalty`, `repeat_last_n` wired to llama penalties sampler (after
+  logit bias, before grammar/temperature); route test verifies repeat penalty
+  after logit bias. Other samplers (min_p/typical/mirostat/DRY) remain open.
 - [x] `logit_bias`: `/api/generate`, `/api/chat`, OpenAI chat/completions accept
   token-id→bias maps; values clamp [-100,100], invalid keys skipped, out-of-vocab
   IDs dropped, sampler bias runs before grammar/temperature. Route test redirects

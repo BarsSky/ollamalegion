@@ -951,9 +951,17 @@ LlamaGenerationResult LlamaEngine::generate(
     }
 
     SamplerPtr sampler;
+    const bool has_penalties =
+        (options.repeat_penalty.has_value() &&
+         *options.repeat_penalty != 1.0) ||
+        (options.frequency_penalty.has_value() &&
+         *options.frequency_penalty != 0.0) ||
+        (options.presence_penalty.has_value() &&
+         *options.presence_penalty != 0.0);
     const bool use_policy_sampler =
         (options.temperature.has_value() && *options.temperature > 0.0) ||
-        !options.grammar.empty() || !options.logit_bias.empty();
+        !options.grammar.empty() || !options.logit_bias.empty() ||
+        has_penalties;
     if (use_policy_sampler) {
         llama_sampler* chain = llama_sampler_chain_init(
             llama_sampler_chain_default_params());
@@ -982,6 +990,21 @@ LlamaGenerationResult LlamaEngine::generate(
                         static_cast<std::int32_t>(biases.size()),
                         biases.data()));
             }
+        }
+        if (has_penalties) {
+            std::int32_t last_n = options.repeat_last_n.value_or(64);
+            if (last_n < 0) last_n = 0;
+            double repeat = options.repeat_penalty.value_or(1.0);
+            if (repeat <= 0.0) repeat = 1.0;
+            const double frequency = options.frequency_penalty.value_or(0.0);
+            const double presence = options.presence_penalty.value_or(0.0);
+            llama_sampler_chain_add(
+                sampler.get(),
+                llama_sampler_init_penalties(
+                    static_cast<std::int32_t>(metadata_.n_vocab), last_n,
+                    static_cast<float>(repeat),
+                    static_cast<float>(frequency),
+                    static_cast<float>(presence)));
         }
         if (!options.grammar.empty()) {
             llama_sampler* grammar = llama_sampler_init_grammar(

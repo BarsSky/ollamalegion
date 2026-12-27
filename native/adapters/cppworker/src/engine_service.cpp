@@ -1059,6 +1059,10 @@ EngineGenerateResult EngineService::generate(
     options.seed = request.seed;
     options.grammar = std::move(response_grammar);
     options.logit_bias = request.logit_bias;
+    options.repeat_penalty = request.repeat_penalty;
+    options.frequency_penalty = request.frequency_penalty;
+    options.presence_penalty = request.presence_penalty;
+    options.repeat_last_n = request.repeat_last_n;
     const std::uint32_t timeout_ms = impl_->config.generation_timeout_ms;
     std::shared_ptr<std::atomic<bool>> timed_out;
     if (request.cancelled || timeout_ms > 0) {

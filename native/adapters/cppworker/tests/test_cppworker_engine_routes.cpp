@@ -476,6 +476,21 @@ void test_available_engine(const std::string& model_path,
                          json{{"model", "tiny"},
                               {"prompt", "a"},
                               {"stream", false},
+                              {"max_tokens", 2},
+                              {"options",
+                               json{{"repeat_penalty", 2.0},
+                                    {"repeat_last_n", 2}}},
+                              {"logit_bias", json{{"0", 1.0}, {"1", 0.75}}}});
+    expect_status(response, http::status::ok,
+                  "POST /api/generate repeat_penalty");
+    check(parse_json(response, "POST /api/generate repeat_penalty")
+                  .at("response") == "ab",
+          "repeat_penalty must affect repeated generated token");
+
+    response = post_json(router, "/api/generate",
+                         json{{"model", "tiny"},
+                              {"prompt", "a"},
+                              {"stream", false},
                               {"max_tokens", 1},
                               {"logit_bias",
                                json{{"0", -100}, {"1", 100}}}});

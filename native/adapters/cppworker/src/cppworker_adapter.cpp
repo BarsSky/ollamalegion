@@ -645,10 +645,61 @@ bool read_sampling_seed(const json& object,
     return true;
 }
 
+struct SamplingPenalties {
+    std::optional<double> repeat_penalty;
+    std::optional<double> frequency_penalty;
+    std::optional<double> presence_penalty;
+    std::optional<std::int32_t> repeat_last_n;
+};
+
+bool read_sampling_repeat_last_n(const json& object,
+                                 std::optional<std::int32_t>& out,
+                                 std::string& error) {
+    if (!object.contains("repeat_last_n") || object.at("repeat_last_n").is_null()) {
+        return true;
+    }
+    const auto& value = object.at("repeat_last_n");
+    if (!value.is_number_integer()) {
+        error = "'repeat_last_n' must be a non-negative integer";
+        return false;
+    }
+    if (value.is_number_unsigned()) {
+        const auto raw = value.get<std::uint64_t>();
+        if (raw > static_cast<std::uint64_t>(
+                      std::numeric_limits<std::int32_t>::max())) {
+            error = "'repeat_last_n' is out of range";
+            return false;
+        }
+        out = static_cast<std::int32_t>(raw);
+        return true;
+    }
+    const auto raw = value.get<std::int64_t>();
+    if (raw < 0 || raw > std::numeric_limits<std::int32_t>::max()) {
+        error = "'repeat_last_n' must be a non-negative integer";
+        return false;
+    }
+    out = static_cast<std::int32_t>(raw);
+    return true;
+}
+
+bool read_sampling_penalties(const json& object, SamplingPenalties& out,
+                             std::string& error) {
+    if (!read_sampling_number(object, "repeat_penalty",
+                              out.repeat_penalty, 0.0, 0.0, error) ||
+        !read_sampling_number(object, "frequency_penalty",
+                              out.frequency_penalty, -100.0, 100.0, error) ||
+        !read_sampling_number(object, "presence_penalty",
+                              out.presence_penalty, -100.0, 100.0, error) ||
+        !read_sampling_repeat_last_n(object, out.repeat_last_n, error)) {
+        return false;
+    }
+    return true;
+}
+
 bool read_ollama_sampling(const json& body, std::optional<double>& temperature,
                           std::int32_t& top_k, std::optional<double>& top_p,
                           std::optional<std::uint32_t>& seed,
-                          std::string& error) {
+                          SamplingPenalties& penalties, std::string& error) {
     if (!body.contains("options") || body.at("options").is_null()) return true;
     if (!body.at("options").is_object()) {
         error = "'options' must be an object";
@@ -659,7 +710,8 @@ bool read_ollama_sampling(const json& body, std::optional<double>& temperature,
                               error) ||
         !read_sampling_top_k(options, top_k, error) ||
         !read_sampling_number(options, "top_p", top_p, 0.0, 1.0, error) ||
-        !read_sampling_seed(options, seed, error)) {
+        !read_sampling_seed(options, seed, error) ||
+        !read_sampling_penalties(options, penalties, error)) {
         return false;
     }
     return true;
@@ -668,12 +720,13 @@ bool read_ollama_sampling(const json& body, std::optional<double>& temperature,
 bool read_openai_sampling(const json& body, std::optional<double>& temperature,
                           std::int32_t& top_k, std::optional<double>& top_p,
                           std::optional<std::uint32_t>& seed,
-                          std::string& error) {
+                          SamplingPenalties& penalties, std::string& error) {
     return read_sampling_number(body, "temperature", temperature, 0.0, 0.0,
                                 error) &&
            read_sampling_top_k(body, top_k, error) &&
            read_sampling_number(body, "top_p", top_p, 0.0, 1.0, error) &&
-           read_sampling_seed(body, seed, error);
+           read_sampling_seed(body, seed, error) &&
+           read_sampling_penalties(body, penalties, error);
 }
 
 bool read_embedding_inputs(const json& body, bool legacy,
@@ -5289,7 +5342,9 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     std::int32_t top_k = 0;
     std::optional<double> top_p;
     std::optional<std::uint32_t> seed;
-    if (!read_ollama_sampling(body, temperature, top_k, top_p, seed, error)) {
+    SamplingPenalties penalties;
+    if (!read_ollama_sampling(body, temperature, top_k, top_p, seed, penalties,
+                              error)) {
         return error_response(http::status::bad_request, error);
     }
 
@@ -5318,6 +5373,10 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;
     engine_request.seed = seed;
+    engine_request.repeat_penalty = penalties.repeat_penalty;
+    engine_request.frequency_penalty = penalties.frequency_penalty;
+    engine_request.presence_penalty = penalties.presence_penalty;
+    engine_request.repeat_last_n = penalties.repeat_last_n;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);
     if (validation.status != EngineServiceStatus::ok) {
@@ -5447,7 +5506,9 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     std::int32_t top_k = 0;
     std::optional<double> top_p;
     std::optional<std::uint32_t> seed;
-    if (!read_ollama_sampling(body, temperature, top_k, top_p, seed, error)) {
+    SamplingPenalties penalties;
+    if (!read_ollama_sampling(body, temperature, top_k, top_p, seed, penalties,
+                              error)) {
         return error_response(http::status::bad_request, error);
     }
     std::vector<EngineChatTool> tools;
@@ -5497,6 +5558,10 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;
     engine_request.seed = seed;
+    engine_request.repeat_penalty = penalties.repeat_penalty;
+    engine_request.frequency_penalty = penalties.frequency_penalty;
+    engine_request.presence_penalty = penalties.presence_penalty;
+    engine_request.repeat_last_n = penalties.repeat_last_n;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -5644,7 +5709,9 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     std::int32_t top_k = 0;
     std::optional<double> top_p;
     std::optional<std::uint32_t> seed;
-    if (!read_openai_sampling(body, temperature, top_k, top_p, seed, error)) {
+    SamplingPenalties penalties;
+    if (!read_openai_sampling(body, temperature, top_k, top_p, seed, penalties,
+                              error)) {
         return openai_error_response(http::status::bad_request, error);
     }
     std::vector<EngineChatTool> tools;
@@ -5689,6 +5756,10 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;
     engine_request.seed = seed;
+    engine_request.repeat_penalty = penalties.repeat_penalty;
+    engine_request.frequency_penalty = penalties.frequency_penalty;
+    engine_request.presence_penalty = penalties.presence_penalty;
+    engine_request.repeat_last_n = penalties.repeat_last_n;
     engine_request.tools = std::move(tools);
     engine_request.tool_choice_mode = tool_choice_mode;
     engine_request.tool_choice_name = std::move(tool_choice_name);
@@ -5842,7 +5913,9 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     std::int32_t top_k = 0;
     std::optional<double> top_p;
     std::optional<std::uint32_t> seed;
-    if (!read_openai_sampling(body, temperature, top_k, top_p, seed, error)) {
+    SamplingPenalties penalties;
+    if (!read_openai_sampling(body, temperature, top_k, top_p, seed, penalties,
+                              error)) {
         return openai_error_response(http::status::bad_request, error);
     }
 
@@ -5872,6 +5945,10 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     engine_request.top_k = top_k;
     engine_request.top_p = top_p;
     engine_request.seed = seed;
+    engine_request.repeat_penalty = penalties.repeat_penalty;
+    engine_request.frequency_penalty = penalties.frequency_penalty;
+    engine_request.presence_penalty = penalties.presence_penalty;
+    engine_request.repeat_last_n = penalties.repeat_last_n;
     engine_request.response_kind = EngineResponseKind::openai_completions;
     const EngineGenerateResult validation =
         engine_service_->validate_generate(engine_request);

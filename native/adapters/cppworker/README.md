@@ -1373,6 +1373,12 @@ Scheduling and validation:
   produced reasoning and prompt_eval_count=30). Models without an embedded
   template keep the direct `llama_chat_apply_template`/manual fallback, where
   prompt-side enable_thinking is unavailable and reasoning is only hidden.
+- **Sampling penalties.** Ollama and OpenAI surfaces accept `repeat_penalty`,
+  `frequency_penalty`, `presence_penalty`, and `repeat_last_n`; the values feed
+  `llama_sampler_init_penalties` after logit bias and before grammar/temperature.
+  `repeat_last_n` defaults to 64 when penalties are active; repeat penalty 0 is
+  treated as disabled (1.0). Route test uses logit bias + repeat penalty on tiny
+  to redirect the second generated token from `a` to `b`.
 - **Ollama format.** `/api/chat` and `/api/generate` accept `format`:
   `"json"` maps to `{"type":"object"}`, an object/array is used as JSON schema,
   and a schema grammar is attached to the sampler. Explicit `grammar` still

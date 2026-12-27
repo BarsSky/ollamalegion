@@ -17,6 +17,9 @@
   out of scope.
 - Native Ollama `format` (`"json"`/JSON schema) on `/api/chat` and
   `/api/generate`, mapped to sampler grammar; route tests constrain tiny output.
+- Native sampling penalties: `repeat_penalty`/`frequency_penalty`/
+  `presence_penalty`/`repeat_last_n` through llama penalties sampler; route
+  test verifies repeated-token penalty.
 - Native `logit_bias` on Ollama generate/chat and OpenAI chat/completions,
   applied before grammar/temperature; route test redirects greedy token choice.
 - Native Ollama `/api/generate` and `/api/chat` explicit `grammar` GBNF field

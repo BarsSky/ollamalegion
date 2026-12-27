@@ -152,6 +152,11 @@ struct LlamaGenerationOptions {
     std::string grammar;
     // Optional token-id logit biases (token, bias).
     std::vector<std::pair<std::int32_t, double>> logit_bias;
+    // Optional llama.cpp penalty sampler values.
+    std::optional<double> repeat_penalty;
+    std::optional<double> frequency_penalty;
+    std::optional<double> presence_penalty;
+    std::optional<std::int32_t> repeat_last_n;
 };
 
 // Synchronous callback for each generated non-EOG text piece. The view is

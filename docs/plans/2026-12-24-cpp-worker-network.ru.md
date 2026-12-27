@@ -440,6 +440,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   Qwen3-4B `/api/chat` на обеих сборках с `--n-gpu-layers -1` вернул `Hi!`,
   `done_reason=stop`, `eval_count=2`. GPU-тесты используют tiny/CPU fixtures;
   отдельные GPU-compute тесты моделей не добавлены.
+- [x] Prometheus metrics: `GET /metrics` exposes the same engine metrics in
+  text exposition format (totals, active counts, per-model labels, duration
+  quantiles/sum/count); `GET /api/v1/cppworker/metrics` aliases `/api/info`.
+  Route tests check text content type, series and model labels.
 - [x] Inference metrics: `GET /api/infer/metrics` reports totals and
   per-model counters/durations from engine-completed generate/embed calls
   (`requests`, errors, cancelled, tokens, avg/p50/p95/p99 over the last 256

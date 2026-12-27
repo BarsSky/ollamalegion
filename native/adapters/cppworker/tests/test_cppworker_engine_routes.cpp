@@ -810,6 +810,20 @@ void test_available_engine(const std::string& model_path,
                       .get<std::uint64_t>() > 0,
           "/api/infer/metrics must report totals and per-model counters");
 
+    response = call(router, http::verb::get, "/metrics");
+    check(response.result() == http::status::ok &&
+              std::string(response[http::field::content_type]).rfind(
+                  "text/plain", 0) == 0,
+          "GET /metrics must return Prometheus text content type");
+    check(response.body().find("cppworker_requests_total") !=
+                  std::string::npos &&
+              response.body().find("cppworker_request_duration_ms") !=
+                  std::string::npos &&
+              response.body().find("model=\"tiny\"") != std::string::npos,
+          "/metrics must expose Prometheus text series and per-model labels");
+    response = call(router, http::verb::get, "/api/v1/cppworker/metrics");
+    expect_status(response, http::status::ok, "GET /api/v1/cppworker/metrics");
+
     response = post_json(router, "/api/models/unload", json{{"name", "tiny"}},
                          bearer_headers());
     expect_status(response, http::status::ok, "unload after lazy auto-load");

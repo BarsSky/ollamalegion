@@ -648,7 +648,6 @@ void test_runtime_http() {
     const std::vector<std::string> absent_paths{
         "/api/ollama/generate",
         "/api/ollama/tags",
-        "/metrics",
         "/api/v1/cppworker/debug/bundle",
         "/api/v1/cppworker/health/",
         "/api/version/",

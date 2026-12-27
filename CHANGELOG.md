@@ -8,6 +8,9 @@
   (legacy) and `/v1/embeddings` (OpenAI) use the loaded model's embedding mode
   through the generation worker and return one 32-float (n_embd) vector per
   input; auto-load and route/engine tests included.
+- Native Prometheus `GET /metrics` endpoint and `/api/v1/cppworker/metrics`
+  alias; Prometheus exposition covers totals, active counts, per-model labels
+  and duration summaries.
 - Native `/api/infer/metrics`: engine-completed request totals and per-model
   counters (requests/errors/cancelled/tokens) with avg/p50/p95/p99 durations,
   active/queued and loaded-model counts; route test included.

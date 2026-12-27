@@ -2570,6 +2570,12 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/infer/metrics", [this](const Request& request) {
         return handle_infer_metrics(request);
     });
+    router.get("/metrics", [this](const Request& request) {
+        return handle_prometheus_metrics(request);
+    });
+    router.get("/api/v1/cppworker/metrics", [this](const Request& request) {
+        return handle_info(request);
+    });
     router.get("/api/models/active-queries", [this](const Request& request) {
         return handle_active_queries(request);
     });
@@ -3241,6 +3247,113 @@ Response CppWorkerAdapter::handle_infer_metrics(const Request&) const {
     return ok_json(json{{"uptime_seconds", uptime.count()},
                         {"totals", totals},
                         {"models", models}});
+}
+
+Response CppWorkerAdapter::handle_prometheus_metrics(const Request&) const {
+    const EngineMetricsSnapshot snapshot = engine_service_->metrics_snapshot();
+    const std::size_t active_requests =
+        generation_scheduler_
+            ? generation_scheduler_->activity_snapshot().size()
+            : 0;
+    std::uint64_t active_models = 0;
+    const EngineModelListResult list = engine_service_->list_models();
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& model : list.models) {
+            if (model.loaded) ++active_models;
+        }
+    }
+    const auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now() - started_at_);
+    const auto label = [](const std::string& value) {
+        std::string escaped;
+        escaped.reserve(value.size());
+        for (const char c : value) {
+            if (c == '\\' || c == '"') escaped.push_back('\\');
+            if (c == '\n') {
+                escaped += "\\n";
+                continue;
+            }
+            escaped.push_back(c);
+        }
+        return escaped;
+    };
+    const auto percentile = [](std::vector<std::uint64_t> values,
+                               double quantile) -> std::uint64_t {
+        if (values.empty()) return 0;
+        std::sort(values.begin(), values.end());
+        const double rank = std::ceil(quantile * values.size());
+        std::size_t index =
+            rank <= 1 ? 0 : static_cast<std::size_t>(rank) - 1;
+        if (index >= values.size()) index = values.size() - 1;
+        return values[index];
+    };
+    std::string body;
+    const auto line = [&body](const std::string& text) {
+        body += text;
+        body.push_back('\n');
+    };
+    line("# HELP cppworker_requests_total Total completed engine requests");
+    line("# TYPE cppworker_requests_total counter");
+    line("# HELP cppworker_errors_total Total failed engine requests");
+    line("# TYPE cppworker_errors_total counter");
+    line("# HELP cppworker_tokens_total Total generated tokens");
+    line("# TYPE cppworker_tokens_total counter");
+    line("# HELP cppworker_cancelled_total Total cancelled engine requests");
+    line("# TYPE cppworker_cancelled_total counter");
+    line("# HELP cppworker_active_requests Active plus queued requests");
+    line("# TYPE cppworker_active_requests gauge");
+    line("# HELP cppworker_active_models Loaded models");
+    line("# TYPE cppworker_active_models gauge");
+    line("# HELP cppworker_models_loaded_total Total model loads");
+    line("# TYPE cppworker_models_loaded_total counter");
+    line("# HELP cppworker_models_unloaded_total Total model unloads");
+    line("# TYPE cppworker_models_unloaded_total counter");
+    line("# HELP cppworker_uptime_seconds Process uptime");
+    line("# TYPE cppworker_uptime_seconds gauge");
+    line("# HELP cppworker_request_duration_ms Completed request duration summary");
+    line("# TYPE cppworker_request_duration_ms summary");
+    line("cppworker_requests_total " +
+         std::to_string(snapshot.total_requests));
+    line("cppworker_errors_total " + std::to_string(snapshot.total_errors));
+    line("cppworker_tokens_total " + std::to_string(snapshot.total_tokens));
+    line("cppworker_cancelled_total " +
+         std::to_string(snapshot.total_cancelled));
+    line("cppworker_active_requests " + std::to_string(active_requests));
+    line("cppworker_active_models " + std::to_string(active_models));
+    line("cppworker_models_loaded_total " +
+         std::to_string(snapshot.models_loaded_total));
+    line("cppworker_models_unloaded_total " +
+         std::to_string(snapshot.models_unloaded_total));
+    line("cppworker_uptime_seconds " + std::to_string(uptime.count()));
+    for (const auto& metric : snapshot.models) {
+        const std::string model = label(metric.name);
+        line("cppworker_requests_total{model=\"" + model + "\"} " +
+             std::to_string(metric.requests));
+        line("cppworker_errors_total{model=\"" + model + "\"} " +
+             std::to_string(metric.errors));
+        line("cppworker_tokens_total{model=\"" + model + "\"} " +
+             std::to_string(metric.tokens));
+        line("cppworker_cancelled_total{model=\"" + model + "\"} " +
+             std::to_string(metric.cancelled));
+        line("cppworker_request_duration_ms{model=\"" + model +
+             "\",quantile=\"0.5\"} " +
+             std::to_string(percentile(metric.duration_samples_ms, 0.5)));
+        line("cppworker_request_duration_ms{model=\"" + model +
+             "\",quantile=\"0.95\"} " +
+             std::to_string(percentile(metric.duration_samples_ms, 0.95)));
+        line("cppworker_request_duration_ms{model=\"" + model +
+             "\",quantile=\"0.99\"} " +
+             std::to_string(percentile(metric.duration_samples_ms, 0.99)));
+        line("cppworker_request_duration_ms_sum{model=\"" + model + "\"} " +
+             std::to_string(metric.total_duration_ms));
+        line("cppworker_request_duration_ms_count{model=\"" + model + "\"} " +
+             std::to_string(metric.requests));
+    }
+    Response response{http::status::ok, 11};
+    response.set(http::field::content_type,
+                 "text/plain; version=0.0.4; charset=utf-8");
+    response.body() = std::move(body);
+    return response;
 }
 
 Response CppWorkerAdapter::handle_active_queries(const Request& request) const {

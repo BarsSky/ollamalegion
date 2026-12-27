@@ -5428,6 +5428,7 @@ DispatchResult CppWorkerAdapter::handle_embeddings_request(
                                      "embedding failed");
     }
     engine_request.model = validation.model;
+    const auto cancel_flag = engine_request.cancelled;
     return AsyncResponse{
         [this, engine_request = std::move(engine_request)](
             ResponseCompletion done) mutable {
@@ -5442,7 +5443,8 @@ DispatchResult CppWorkerAdapter::handle_embeddings_request(
                 return;
             }
             done(scheduler_error_response(submitted));
-        }};
+        },
+        std::move(cancel_flag)};
 }
 
 Response CppWorkerAdapter::make_embeddings_response(
@@ -5623,6 +5625,8 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
     }
     engine_request.model = validation.model;
 
+    engine_request.cancelled =
+        std::make_shared<std::atomic<bool>>(false);
     if (stream_requested) {
         GenerationScheduler::StreamReservationResult reserved =
             generation_scheduler_->reserve_stream();
@@ -5648,6 +5652,7 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
         return stream;
     }
 
+    const auto cancel_flag = engine_request.cancelled;
     return AsyncResponse{
         [this, engine_request = std::move(engine_request)](
             ResponseCompletion done) mutable {
@@ -5662,7 +5667,8 @@ DispatchResult CppWorkerAdapter::handle_generate_dispatch(
                 return;
             }
             done(scheduler_error_response(submitted));
-        }};
+        },
+        std::move(cancel_flag)};
 }
 
 DispatchResult CppWorkerAdapter::handle_chat_dispatch(
@@ -5815,6 +5821,8 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
     }
     engine_request.model = validation.model;
 
+    engine_request.cancelled =
+        std::make_shared<std::atomic<bool>>(false);
     if (stream_requested) {
         GenerationScheduler::StreamReservationResult reserved =
             generation_scheduler_->reserve_stream();
@@ -5840,6 +5848,7 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
         return stream;
     }
 
+    const auto cancel_flag = engine_request.cancelled;
     return AsyncResponse{
         [this, engine_request = std::move(engine_request)](
             ResponseCompletion done) mutable {
@@ -5854,7 +5863,8 @@ DispatchResult CppWorkerAdapter::handle_chat_dispatch(
                 return;
             }
             done(scheduler_error_response(submitted));
-        }};
+        },
+        std::move(cancel_flag)};
 }
 
 DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
@@ -6015,6 +6025,8 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
     }
     engine_request.model = validation.model;
 
+    engine_request.cancelled =
+        std::make_shared<std::atomic<bool>>(false);
     if (stream_requested) {
         GenerationScheduler::StreamReservationResult reserved =
             generation_scheduler_->reserve_stream();
@@ -6042,6 +6054,7 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
         return stream;
     }
 
+    const auto cancel_flag = engine_request.cancelled;
     return AsyncResponse{
         [this, engine_request = std::move(engine_request)](
             ResponseCompletion done) mutable {
@@ -6057,7 +6070,8 @@ DispatchResult CppWorkerAdapter::handle_openai_chat_dispatch(
             done(openai_error_response(
                 scheduler_status_to_http(submitted),
                 "generation queue rejected the request", "server_error"));
-        }};
+        },
+        std::move(cancel_flag)};
 }
 
 DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
@@ -6204,6 +6218,8 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
     }
     engine_request.model = validation.model;
 
+    engine_request.cancelled =
+        std::make_shared<std::atomic<bool>>(false);
     if (stream_requested) {
         GenerationScheduler::StreamReservationResult reserved =
             generation_scheduler_->reserve_stream();
@@ -6231,6 +6247,7 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
         return stream;
     }
 
+    const auto cancel_flag = engine_request.cancelled;
     return AsyncResponse{
         [this, engine_request = std::move(engine_request)](
             ResponseCompletion done) mutable {
@@ -6246,7 +6263,8 @@ DispatchResult CppWorkerAdapter::handle_openai_completions_dispatch(
             done(openai_error_response(
                 scheduler_status_to_http(submitted),
                 "generation queue rejected the request", "server_error"));
-        }};
+        },
+        std::move(cancel_flag)};
 }
 
 Response CppWorkerAdapter::make_openai_completions_response(

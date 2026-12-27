@@ -1,13 +1,16 @@
 #include "ol/worker_runtime/http_server.hpp"
 
+#include <boost/asio/error.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/post.hpp>
+#include <boost/asio/socket_base.hpp>
 #include <boost/asio/write.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 #include <boost/system/system_error.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdio>
 #include <deque>
@@ -110,6 +113,9 @@ private:
             }
             auto self = shared_from_this();
             auto replied = std::make_shared<std::atomic<bool>>(false);
+            if (async->cancel) {
+                watch_disconnect(async->cancel);
+            }
             async->start([self, replied](Response response) {
                 if (replied->exchange(true)) {
                     return;
@@ -127,6 +133,21 @@ private:
             return;
         }
         begin_stream(std::move(std::get<StreamResponse>(result)));
+    }
+
+    void watch_disconnect(std::shared_ptr<std::atomic<bool>> cancel) {
+        auto self = shared_from_this();
+        auto probe = std::make_shared<std::array<char, 1>>();
+        socket_.async_receive(
+            asio::buffer(*probe), asio::socket_base::message_peek,
+            [self, cancel, probe](const boost::system::error_code& ec,
+                                  std::size_t bytes) {
+                if (ec == asio::error::eof ||
+                    ec == asio::error::connection_reset ||
+                    (!ec && bytes == 0)) {
+                    cancel->store(true, std::memory_order_relaxed);
+                }
+            });
     }
 
     void send(Response&& response) {

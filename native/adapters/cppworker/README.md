@@ -103,8 +103,9 @@ Explicitly out of scope in this increment:
 
 - multi-slot scheduler/queue classes/priorities, parallel engine generation
   (the single worker serializes accepted requests), automatic model replacement,
-  load progress/cancel/force, cancel_load or non-stream client-disconnect
-  cancellation (stream disconnect is detected via `StreamWriter::closed()`),
+  load progress/cancel/force or cancel_load cancellation (stream disconnect is
+  detected via `StreamWriter::closed()`, non-stream via the common runtime's
+  `AsyncResponse` cancellation flag),
   model registry beyond the
   explicit catalog, model profiles,
   `/api/models/load-with-params` and `/api/models/reload` support the
@@ -117,10 +118,9 @@ Explicitly out of scope in this increment:
   support, OpenAI
   `echo`/logprobs,
   grammars and `POST /api/ollama/generate`;
-- per-request non-stream client-disconnect cancellation, cancel_load,
-  context continuation and sampling controls beyond
-  `temperature`/`top_k`/`top_p`/`seed` (generation defaults to deterministic
-  greedy);
+- cancel_load, context continuation and sampling controls beyond
+  `temperature`/`top_k`/`top_p`/`seed`/penalties/`min_p`/`typical_p`
+  (generation defaults to deterministic greedy);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
   model manager file operations beyond read-only `/api/models/files`/refresh;
 - `authMiddleware` admin/debug/config-update/config-reload/thermal routes and
@@ -1468,10 +1468,10 @@ Scheduling and validation:
   `/api/cancel` can cooperatively cancel the active generation and matching
   queued jobs by all/model/user/id (id/user come from `X-Request-Id`/`X-User-Id`);
   queued cancellation keeps queue ordering and finishes the job with
-  `done_reason="cancelled"`. There is no non-stream client-disconnect
-  cancellation (streaming detects a closed writer), cancel_load cancellation,
-  sampling beyond temperature/top_k/top_p/seed,
-  priority/class scheduling, parallel slots, model registry, RPC/MTP or
+  `done_reason="cancelled"`. Both stream and non-stream client disconnects
+  request cooperative cancellation (stream via `StreamWriter::closed()`,
+  non-stream via the common `AsyncResponse` cancel flag); cancel_load
+  cancellation, priority/class scheduling, parallel slots, model registry, RPC/MTP or
   advanced OpenAI chat; generation engine timeout is configurable.
   Queue-full uses `429`, generation
   admission while an admin operation owns the engine uses `409`, and
@@ -1591,14 +1591,15 @@ only one active generation at a time.
   `request_id` returns `404`. Generated ids and `cancel_load` are not
   tracked/cancelled yet; queued cancellation signals the queued job and leaves
   queue ordering intact.
-- **Streaming client disconnect.** The common `StreamWriter::closed()` signal
-  is checked from token callbacks and buffered tool generation; a closed
-  transport requests cooperative cancellation with `done_reason="cancelled"`.
-  Detection is write-driven (after a write error/queue overflow), not a
-  proactive socket read, and non-stream responses still have no disconnect
-  signal. Generation engine execution can also be bounded by
-  `generation_timeout_ms` (queue wait excluded, `done_reason="timeout"`);
-  there is no load/queue timeout or `cancel_load` cancellation. `/api/cancel`
+- **Client disconnect cancellation.** Streaming uses `StreamWriter::closed()`
+  (checked from token callbacks and buffered tool generation, write-driven via
+  write error/queue overflow); non-stream uses `AsyncResponse::cancel`, set by
+  the common HTTP runtime from a peek-read when the peer closes, and shared
+  with the scheduler/engine cancellation flag. A closed transport requests
+  cooperative cancellation with `done_reason="cancelled"`. Generation engine
+  execution can also be bounded by `generation_timeout_ms` (queue wait
+  excluded, `done_reason="timeout"`); queue wait and model-load timeouts are
+  configurable. There is still no `cancel_load` cancellation. `/api/cancel`
   supports request_id/user/model/all for active and queued generations;
   generated request ids are still not assigned.
 - **io_context lifetime.** `WorkerRuntime` keeps a work guard until its adapter
@@ -1828,11 +1829,11 @@ Known differences from the Go worker in this increment:
   streaming holdback/flush mirrors the Go worker and stop strings are
   preserved. Streaming is `/api/generate` and `/api/chat`
   NDJSON plus basic `/v1/chat/completions` and `/v1/completions` SSE chunks;
-  there is no OpenAI echo/logprobs, no non-stream client-disconnect
-  cancellation and no load/queue timeout. `/api/cancel` cooperatively stops
+  there is no OpenAI echo/logprobs. Queue/load timeouts and stream/non-stream
+  disconnect cancellation are implemented; `/api/cancel` cooperatively stops
   active and queued generations by all/model/user/id with `done_reason="cancelled"`
-  for non-stream and final NDJSON frames; generated request ids, `cancel_load`
-  and non-stream client disconnect are not implemented; a queued stream canceled
+  for non-stream and final NDJSON frames; generated request ids and `cancel_load`
+  are not implemented; a queued stream canceled
   by stop ends with an explicit
   NDJSON error frame;
 - the `/api/tags` and `/api/show` shapes are minimal and truthful: they list

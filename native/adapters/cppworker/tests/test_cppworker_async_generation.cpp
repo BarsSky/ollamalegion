@@ -874,6 +874,47 @@ void test_tokenize_during_generation(const std::string& model_path,
     clear_generation_gate();
 }
 
+void test_nonstream_disconnect_cancels(const std::string& model_path,
+                                        const std::string& eos_path) {
+    RunningRuntime runtime(make_config(model_path, eos_path, 0));
+    const std::uint16_t port = runtime.port();
+    load_tiny(port);
+
+    GenerationGate gate;
+    install_generation_gate(gate);
+    PendingHttpRequest disconnected(
+        port, "/api/generate", generate_json("tiny", 2), {}, 300);
+    wait_for_gate(gate, 1, 1, "disconnect generation start");
+    const HttpResponse gone =
+        disconnected.wait_for(std::chrono::seconds(5),
+                               "non-stream client timeout");
+    if (gone.ok) {
+        fail("non-stream disconnect client unexpectedly got a response");
+    }
+    release_generation_gate(gate);
+
+    bool saw_cancel = false;
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline) {
+        const HttpResponse metrics =
+            get(port, "/api/infer/metrics", {}, 2000);
+        if (metrics.ok && metrics.status == 200) {
+            const json body = json::parse(metrics.body, nullptr, false);
+            if (!body.is_discarded() && body.contains("totals") &&
+                body.at("totals").at("cancelled").get<std::uint64_t>() > 0 &&
+                body.at("totals").at("active_requests") == 0) {
+                saw_cancel = true;
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+    }
+    check(saw_cancel,
+          "non-stream disconnect must cancel the generation and clear active");
+    clear_generation_gate();
+}
+
 void test_cancel_active_generation(const std::string& model_path,
                                    const std::string& eos_path) {
     RunningRuntime runtime(make_config(model_path, eos_path, 0));
@@ -1197,6 +1238,7 @@ int main(int argc, char** argv) {
     test_streaming_unavailable_and_invalid(model_path, eos_path);
     test_tokenize_during_generation(model_path, eos_path);
     test_generation_queue_timeout(model_path, eos_path);
+    test_nonstream_disconnect_cancels(model_path, eos_path);
     test_cancel_active_generation(model_path, eos_path);
     test_cancel_by_request_id_and_user(model_path, eos_path);
     test_openai_stream_usage(model_path, eos_path);

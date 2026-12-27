@@ -6,6 +6,7 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/beast/http.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -25,6 +26,10 @@ using ResponseCompletion = std::function<void(Response)>;
 // executor. A request stays active (and drain waits for it) until completion.
 struct AsyncResponse {
     std::function<void(ResponseCompletion)> start;
+    // Optional cooperative cancellation flag for non-stream requests. The
+    // server sets it when the peer closes the connection before the handler
+    // completes; handlers/schedulers may poll it to abort work.
+    std::shared_ptr<std::atomic<bool>> cancel;
 };
 
 using AsyncHandler = std::function<AsyncResponse(const Request&)>;

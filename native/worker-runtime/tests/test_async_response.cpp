@@ -98,6 +98,9 @@ int main() {
     std::atomic<bool> async_started{false};
     std::atomic<bool> release_async{false};
     std::shared_ptr<std::thread> async_worker;
+    std::shared_ptr<std::atomic<bool>> cancel_flag;
+    std::shared_ptr<std::thread> cancel_worker;
+    std::atomic<bool> cancel_started{false};
 
     HttpServer server(
         io, options,
@@ -116,6 +119,26 @@ int main() {
                         });
                     async_started.store(true);
                 }};
+            }
+            if (request.target() == "/async-cancel") {
+                auto flag = std::make_shared<std::atomic<bool>>(false);
+                cancel_flag = flag;
+                return AsyncResponse{
+                    [flag, &cancel_worker, &cancel_started](
+                        std::function<void(Response)> done) {
+                        cancel_worker = std::make_shared<std::thread>(
+                            [flag, done = std::move(done)]() mutable {
+                                while (!flag->load()) {
+                                    std::this_thread::sleep_for(
+                                        std::chrono::milliseconds{1});
+                                }
+                                Response response{http::status::ok, 11};
+                                response.body() = "cancelled";
+                                done(std::move(response));
+                            });
+                        cancel_started.store(true);
+                    },
+                    flag};
             }
             if (request.target() == "/sync") {
                 Response response{http::status::ok, 11};
@@ -164,6 +187,30 @@ int main() {
     if (!async_response.ok || async_response.status != 200 ||
         async_response.body != "async-body") {
         fail("async response was not delivered: " + async_response.error);
+    }
+
+    {
+        // A non-stream async request cancelled when its peer goes away.
+        HttpRequest request;
+        request.method = http::verb::get;
+        request.url = "http://127.0.0.1:" + std::to_string(port) +
+                      "/async-cancel";
+        request.timeout = std::chrono::milliseconds{100};
+        const HttpResponse response = HttpClient::send(request);
+        if (!cancel_started.load()) {
+            fail("async-cancel handler never started");
+        }
+        if (!response.ok) {
+            // expected: client timeout/close while the handler is pending
+        }
+        if (!wait_until([&] { return cancel_flag &&
+                                     cancel_flag->load(); },
+                        std::chrono::milliseconds{3000})) {
+            fail("non-stream disconnect did not set the cancellation flag");
+        }
+        if (cancel_worker && cancel_worker->joinable()) {
+            cancel_worker->join();
+        }
     }
 
     server.stop();

@@ -13,7 +13,7 @@ generation queue/worker thread/AsyncResponse; Stage 2b: NDJSON streaming для
 `/api/generate` на том же одном worker. Базовые текстовые `/api/chat` и `/v1/chat/completions`
 (template/fallback, non-stream/NDJSON/SSE) уже есть; OpenAI `/v1/completions`,
 reasoning, active cancel, usage, non-stream и buffered streaming tool calls
-теперь тоже есть; cancel_load/non-stream disconnect, slots, RPC, MoE/MTP и
+теперь тоже есть; cancel_load, slots, RPC, MoE/MTP и
 полный model lifecycle ещё не реализованы. Vulkan
 требует build-time FetchContent Shaderc/glslang/SPIRV (сеть/кэш); runtime
 нужен системный Vulkan loader/ICD. Направление: полный C++-воркер вместо
@@ -93,14 +93,14 @@ R1196–R1217 (backend exclusion). Go-воркер остаётся эталон
   `/api/models/reload` (тот же subset с наследованием текущих параметров),
   `/api/tokenize` (exact при loaded модели,
   иначе labelled estimate) и `/api/cancel` (active + matching queued generation
-  по all/model/user/id); cancel_load и non-stream disconnect ещё нет;
+  по all/model/user/id); non-stream disconnect и load/queue timeout добавлены;
+  cancel_load ещё нет;
   reasoning output split (thinking/reasoning/reasoning_content, streaming) и
   output-level `think`/`reasoning_effort`/`chat_template_kwargs.enable_thinking`;
   non-stream и buffered streaming tool calls уже есть (embedded template;
   JSON/XML fallback); нет полного структурного parser, prompt-template
   `enable_thinking` для моделей без embedded Jinja (common templates
-  подключён), cancel_load/non-stream disconnect, load/queue timeout,
-  multi-slot, RPC, MoE/MTP,
+  подключён), cancel_load, multi-slot, RPC, MoE/MTP,
   полного model lifecycle.
   Go-воркер остаётся fallback и reference; parity-тесты должны быть
   golden/contract против Docker-воркера.
@@ -532,6 +532,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Flat KV plan: `/api/models/effective` reports `kvPlan` from GGUF
   geometry (estimated flat layout, bytesPerToken/totalBytes for f16/bf16/q8_0/
   q4_0) and keeps memory-fit unavailable; route test covers q8_0 ctx=128.
+- [x] Non-stream client-disconnect cancellation: common `AsyncResponse`
+  carries an optional cancellation flag; HttpServer peek-reads the peer close
+  and sets it, cppworker shares it with the scheduler/engine; runtime async
+  test and gated cppworker disconnect test pass.
 - [x] Multi-GPU split controls: load-with-params/reload accept `splitMode`
   (-1 default, 0..3) and non-negative `tensorSplit`, apply llama.cpp model
   params, echo applied; route test loads tiny with splitMode=0/tensorSplit=[1].
@@ -612,8 +616,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
 - [x] Streaming client-disconnect cancellation: common `StreamWriter` exposes
   `closed()` (write-driven close/queue-overflow signal); cppworker token
   callbacks check it and request cooperative cancellation for generate/chat/
-  OpenAI/tool streams. Common-runtime CTest 11/11 passed under MSVC and MinGW;
-  non-stream disconnect remains undetected.
+  OpenAI/tool streams. Non-stream disconnect is covered by the common
+  `AsyncResponse` cancel flag (peek-read on peer close), wired to the scheduler
+  cancellation flag; runtime async test and cppworker gated disconnect test
+  pass.
 - [x] Effective-config surface: `GET /api/models/effective?model=` returns
   request/profile/default/effective ctx/kv/useMmap, loaded ctx/gpu/kv/mmap and
   `differs_from_effective`; profile is empty and memory-fit is explicitly
@@ -690,7 +696,7 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   AsyncResponse + NDJSON streaming для `/api/generate`; queue full 429; admin
   gate 409 busy; clean stop; active id/user cancel сделан (gated tests);
   queued cancel, proactive generation-queue timeout и cooperative load timeout
-  сделаны (gated/engine tests); load/non-stream disconnect cancel ещё нет.
+  сделаны (gated/engine tests); non-stream disconnect cancel тоже добавлен.
 - [ ] Слоты/классы/need, batched-декод, slotPlan (включая R1184
   `ContextPerSeq`/maxSlotCtx), приоритеты, несколько параллельных генераций,
   drain/reload.

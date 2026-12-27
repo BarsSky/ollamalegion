@@ -3672,16 +3672,28 @@ Response CppWorkerAdapter::handle_tags(const Request&) const {
         }
         std::string architecture;
         std::string parameter_size = "unknown";
+        std::uint64_t tags_layers = 0;
+        std::uint64_t tags_embd = 0;
 #if defined(OL_CPPWORKER_ENGINE_ENABLED)
         const GgufCapabilities tags_caps =
             read_gguf_capabilities(entry.path);
         if (tags_caps.has_capabilities) {
             architecture = tags_caps.architecture;
+            tags_layers = tags_caps.n_layers;
+            tags_embd = tags_caps.n_embd;
             if (!tags_caps.size_label.empty()) {
                 parameter_size = tags_caps.size_label;
             }
         }
 #endif
+        if (parameter_size == "unknown" && tags_layers > 0 &&
+            tags_embd > 0 &&
+            tags_layers <= std::numeric_limits<std::uint32_t>::max() &&
+            tags_embd <= std::numeric_limits<std::uint32_t>::max()) {
+            parameter_size = parameter_size_string(
+                static_cast<std::uint32_t>(tags_layers),
+                static_cast<std::uint32_t>(tags_embd));
+        }
         if (architecture.empty()) {
             const EngineShowResult shown =
                 engine_service_->show(entry.name);
@@ -3794,6 +3806,48 @@ Response CppWorkerAdapter::handle_show(const Request& request) const {
         for (const auto& entry : list.models) {
             if (entry.name != result.name) continue;
             const GgufCapabilities caps = read_gguf_capabilities(entry.path);
+            if (entry.has_size || result.has_size) {
+                const std::uint64_t shown_size =
+                    result.has_size ? result.size_bytes : entry.size_bytes;
+                out["digest"] =
+                    model_digest(entry.path, entry.name, shown_size);
+            }
+            const std::time_t modified_at = file_modified_time(entry.path);
+            if (modified_at != 0) {
+                out["modified_at"] = utc_timestamp_value(modified_at);
+            }
+            std::string show_parameter = "unknown";
+            if (caps.has_capabilities) {
+                if (!caps.size_label.empty()) {
+                    show_parameter = caps.size_label;
+                } else if (caps.n_layers > 0 && caps.n_embd > 0 &&
+                           caps.n_layers <=
+                               std::numeric_limits<std::uint32_t>::max() &&
+                           caps.n_embd <=
+                               std::numeric_limits<std::uint32_t>::max()) {
+                    show_parameter = parameter_size_string(
+                        static_cast<std::uint32_t>(caps.n_layers),
+                        static_cast<std::uint32_t>(caps.n_embd));
+                }
+            }
+            json details = {
+                {"format", "gguf"},
+                {"parameter_size", show_parameter},
+                {"quantization_level",
+                 quantization_from_path(entry.path).empty()
+                     ? std::string("unknown")
+                     : quantization_from_path(entry.path)},
+            };
+            const std::string show_architecture =
+                caps.has_capabilities ? caps.architecture
+                                      : (result.has_metadata
+                                             ? result.metadata.architecture
+                                             : std::string());
+            if (!show_architecture.empty()) {
+                details["family"] = show_architecture;
+                details["families"] = json::array({show_architecture});
+            }
+            out["details"] = std::move(details);
             if (caps.has_capabilities) {
                 out["capabilities"] = gguf_capabilities_json(caps);
                 out["loadCapabilities"] = gguf_load_capabilities_json(caps);

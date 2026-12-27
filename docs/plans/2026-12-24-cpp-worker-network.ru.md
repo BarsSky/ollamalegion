@@ -540,6 +540,9 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   context/batch/GPU layers/flash attention/useMmap/KV/parallel defaults when
   the request leaves them unset; disabled => 403, ignoreDefaults skips.
   Fake-balancer route test verifies application.
+- [x] Show parity details: `/api/show` includes digest, modified_at and GGUF
+  details; tags parameter_size falls back to layer/embedding estimate; route
+  tests updated.
 - [x] Tags modified_at: `/api/tags` adds RFC3339 `modified_at` from the source
   file mtime; route test checks the field.
 - [x] Tags parity details: `/api/tags` now includes stable path/name/size

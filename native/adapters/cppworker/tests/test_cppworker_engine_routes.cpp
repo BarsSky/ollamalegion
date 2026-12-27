@@ -403,6 +403,10 @@ void test_available_engine(const std::string& model_path,
     check(show.at("loaded") == false, "/api/show unloaded flag");
     check(show.at("state") == "unloaded", "/api/show unloaded state");
     check(show.at("default") == true, "/api/show default flag");
+    check(show.at("digest").get<std::string>().rfind("sha256:", 0) == 0 &&
+              show.contains("modified_at") &&
+              show.at("details").at("format") == "gguf",
+          "/api/show must expose digest/modified_at/details");
     check(!show.contains("metadata"),
           "/api/show must not invent runtime metadata for an unloaded model");
     check_no_token_leak(response, "GET /api/show unloaded");

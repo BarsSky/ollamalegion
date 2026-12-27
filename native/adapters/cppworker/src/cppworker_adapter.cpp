@@ -2674,6 +2674,45 @@ struct GgufCapabilities {
     std::string size_label;
 };
 
+double kv_cache_bytes_per_element(const std::string& kv_type) {
+    if (kv_type.empty() || kv_type == "f16" || kv_type == "bf16") return 2.0;
+    if (kv_type == "q8_0") return 34.0 / 32.0;
+    if (kv_type == "q4_0") return 18.0 / 32.0;
+    return 0.0;
+}
+
+json flat_kv_plan_json(const GgufCapabilities& caps,
+                       std::uint32_t context,
+                       const std::string& kv_type) {
+    if (!caps.has_capabilities || caps.n_layers == 0) return nullptr;
+    const std::string effective_type = kv_type.empty() ? "f16" : kv_type;
+    const double bytes_per_element = kv_cache_bytes_per_element(effective_type);
+    if (bytes_per_element == 0.0) return nullptr;
+    std::uint64_t kv_heads = caps.n_kv_heads;
+    if (kv_heads == 0) kv_heads = caps.n_heads;
+    if (kv_heads == 0) return nullptr;
+    std::uint64_t key_dim = caps.key_length;
+    if (key_dim == 0 && caps.n_heads > 0) {
+        key_dim = caps.n_embd / caps.n_heads;
+    }
+    if (key_dim == 0) return nullptr;
+    std::uint64_t value_dim = caps.value_length;
+    if (value_dim == 0) value_dim = key_dim;
+    const double bytes_per_token =
+        static_cast<double>(caps.n_layers) *
+        static_cast<double>(kv_heads) *
+        static_cast<double>(key_dim + value_dim) * bytes_per_element;
+    return json{
+        {"estimated", true},          {"source", "flat"},
+        {"exact", false},             {"layers", caps.n_layers},
+        {"slots", caps.n_layers},     {"kvHeads", kv_heads},
+        {"headDimK", key_dim},        {"headDimV", value_dim},
+        {"cacheType", effective_type},
+        {"contextSize", context},     {"bytesPerToken", bytes_per_token},
+        {"totalBytes", bytes_per_token * static_cast<double>(context)},
+    };
+}
+
 bool gguf_read_uint(const gguf_context* context, const std::string& key,
                     std::uint64_t& out) {
     const std::int64_t id = gguf_find_key(context, key.c_str());
@@ -3535,6 +3574,18 @@ Response CppWorkerAdapter::handle_model_effective(
             break;
         }
     }
+#if defined(OL_CPPWORKER_ENGINE_ENABLED)
+    if (list.status == EngineServiceStatus::ok) {
+        for (const auto& entry : list.models) {
+            if (entry.name != name) continue;
+            const GgufCapabilities caps = read_gguf_capabilities(entry.path);
+            const json plan = flat_kv_plan_json(caps, effective_ctx,
+                                                 effective_kv);
+            if (!plan.is_null()) out["kvPlan"] = plan;
+            break;
+        }
+    }
+#endif
     return ok_json(out);
 }
 

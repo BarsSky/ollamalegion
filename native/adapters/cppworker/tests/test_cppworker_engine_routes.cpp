@@ -379,6 +379,14 @@ void test_available_engine(const std::string& model_path,
               effective.at("loaded").at("differs_from_effective") == true &&
               effective.at("memory").contains("error"),
           "/api/models/effective must resolve request/effective/loaded fields");
+    check(effective.contains("kvPlan") &&
+              effective.at("kvPlan").at("estimated") == true &&
+              effective.at("kvPlan").at("source") == "flat" &&
+              effective.at("kvPlan").at("layers") == 1 &&
+              effective.at("kvPlan").at("cacheType") == "q8_0" &&
+              effective.at("kvPlan").at("contextSize") == 128 &&
+              effective.at("kvPlan").at("totalBytes").get<double>() > 0.0,
+          "/api/models/effective must include a flat KV plan estimate");
     expect_status(call(router, http::verb::get, "/api/models/effective"),
                   http::status::bad_request,
                   "GET /api/models/effective missing model");

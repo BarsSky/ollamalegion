@@ -151,7 +151,7 @@ returns `503` from them (the opt-in targets are described below).
 | `GET`/`POST` | `/api/show` | public | `200` configured model state; POST reads `name`/`model` JSON; metadata when loaded; `404` unknown; `503` engine unavailable |
 | `GET` | `/api/models` | public | `200` loaded models (`models`, `count`), including GGUF geometry, `capabilities`/`loadCapabilities`, and `operator_load`/`operator_load_planned`/`operator_load_applied` when configured; empty list when none loaded; `503` engine unavailable |
 | `GET` | `/api/model` | public | `200` one loaded model card by `name`/`model` query (geometry, `capabilities`, `loadCapabilities`, operator-load fields); `400` missing name; `404` not loaded |
-| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; profile is empty and memory-fit is reported unavailable; `400` missing/invalid query |
+| `GET` | `/api/models/effective` | public | `200` request/profile/default/effective ctx/kv/useMmap and loaded-model facts for `?model=`; profile is empty, a flat KV-size estimate is included when geometry is available, and memory-fit is reported unavailable; `400` missing/invalid query |
 | `GET` | `/v1/models` | public | `200` OpenAI model list for loaded models; `503` engine unavailable |
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
@@ -1150,8 +1150,11 @@ Service semantics:
 - **Effective configuration.** `/api/models/effective?model=` resolves
   request → default for `ctx`/`kvCacheType`/`useMmap`, reports the loaded
   context and `differs_from_effective`, and explicitly reports
-  `memory: {error: "native memory-fit planner unavailable"}`. There are no
-  model profiles, profile overrides, KV plan or memory-fit verdict yet.
+  `memory: {error: "native memory-fit planner unavailable"}`. When GGUF
+  geometry is available it also reports `kvPlan` with `estimated:true`,
+  `source:"flat"`, layers/kvHeads/head dims/cache type/context,
+  `bytesPerToken` and `totalBytes` (f16/bf16/q8_0/q4_0). There are no model
+  profiles, profile overrides, SWA/indexer-aware KV plan or memory-fit verdict.
 - **Multi-GPU split controls.** `/api/models/load-with-params` and reload accept
   `splitMode` (-1 default, 0 none, 1 layer, 2 row, 3 tensor) and `tensorSplit`
   (non-negative finite numbers) and pass them to llama.cpp model params.

@@ -22,6 +22,9 @@ struct CppWorkerEngineConfig {
     bool enabled = false;
 
     std::vector<CppWorkerModelSpec> models;
+    // Optional directory backing the model catalog (used by /api/models/files).
+    // The catalog itself remains the explicit configured list.
+    std::string models_dir;
     // Optional; used when a request omits the model/name. Must name one of
     // `models` when non-empty.
     std::string default_model;

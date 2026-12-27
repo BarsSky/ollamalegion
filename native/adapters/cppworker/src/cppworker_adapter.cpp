@@ -19,6 +19,7 @@ extern "C" {
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
+#include <filesystem>
 #include <exception>
 #include <limits>
 #include <mutex>
@@ -670,10 +671,10 @@ bool parse_json_object(const std::string& raw, json& out, std::string& error) {
     return true;
 }
 
-std::string utc_timestamp_offset(std::time_t offset_seconds) {
+std::string utc_timestamp_value(std::time_t value) {
     static std::mutex clock_mutex;
     std::lock_guard<std::mutex> lock(clock_mutex);
-    const std::time_t now = std::time(nullptr) + offset_seconds;
+    const std::time_t now = value;
     std::tm utc{};
 #if defined(_MSC_VER)
     if (gmtime_s(&utc, &now) != 0) {
@@ -693,8 +694,12 @@ std::string utc_timestamp_offset(std::time_t offset_seconds) {
     return buffer;
 }
 
+std::string utc_timestamp_offset(std::time_t offset_seconds) {
+    return utc_timestamp_value(std::time(nullptr) + offset_seconds);
+}
+
 std::string utc_timestamp() {
-    return utc_timestamp_offset(0);
+    return utc_timestamp_value(std::time(nullptr));
 }
 
 std::int64_t unix_seconds_now() {
@@ -1593,6 +1598,12 @@ void CppWorkerAdapter::register_routes(ol::worker_runtime::Router& router,
     router.get("/api/ps", [this](const Request& request) {
         return handle_ps(request);
     });
+    router.get("/api/models/files", [this](const Request& request) {
+        return handle_models_files(request);
+    });
+    router.post("/api/models/refresh", [this](const Request& request) {
+        return handle_models_files(request);
+    });
     router.add_dispatch(http::verb::post, "/api/generate",
                         [this](const Request& request) {
                             return handle_generate_dispatch(request);
@@ -1956,6 +1967,68 @@ Response CppWorkerAdapter::handle_ps(const Request&) const {
         models.push_back(std::move(item));
     }
     return ok_json(json{{"models", models}});
+}
+
+Response CppWorkerAdapter::handle_models_files(const Request&) const {
+    const std::string& dir = config_.engine.models_dir;
+    json out = {
+        {"files", json::array()},
+        {"dir", dir},
+        {"count", 0},
+        {"scannedAt", utc_timestamp()},
+    };
+    if (dir.empty()) {
+        out["dirError"] = "models directory is not configured";
+        return ok_json(out);
+    }
+    std::error_code directory_error;
+    std::filesystem::directory_iterator iterator(dir, directory_error);
+    if (directory_error) {
+        out["dirError"] = directory_error.message();
+        return ok_json(out);
+    }
+    json files = json::array();
+    for (const auto& entry : iterator) {
+        std::error_code entry_error;
+        if (!entry.is_regular_file(entry_error) || entry_error) continue;
+        const std::string name = entry.path().filename().string();
+        if (name.size() < 5) continue;
+        std::string lower = name;
+        std::transform(lower.begin(), lower.end(), lower.begin(),
+                       [](unsigned char c) {
+                           return static_cast<char>(std::tolower(c));
+                       });
+        if (lower.substr(lower.size() - 5) != ".gguf") continue;
+        std::error_code size_error;
+        const std::uintmax_t size = entry.file_size(size_error);
+        std::string modified_at;
+        std::error_code time_error;
+        const auto file_time = entry.last_write_time(time_error);
+        if (!time_error) {
+            const auto system_time =
+                std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+                    file_time - std::filesystem::file_time_type::clock::now() +
+                    std::chrono::system_clock::now());
+            modified_at =
+                utc_timestamp_value(std::chrono::system_clock::to_time_t(system_time));
+        }
+        json item = {
+            {"name", name},
+            {"size", size_error ? 0 : size},
+            {"sizeBytes", size_error ? 0 : size},
+            {"quantization", quantization_from_path(entry.path().string())},
+        };
+        if (!modified_at.empty()) item["modifiedAt"] = modified_at;
+        files.push_back(std::move(item));
+    }
+    std::sort(files.begin(), files.end(),
+              [](const json& lhs, const json& rhs) {
+                  return lhs.at("name").get<std::string>() <
+                         rhs.at("name").get<std::string>();
+              });
+    out["count"] = files.size();
+    out["files"] = std::move(files);
+    return ok_json(out);
 }
 
 Response CppWorkerAdapter::handle_info(const Request&) const {

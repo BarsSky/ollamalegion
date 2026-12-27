@@ -118,6 +118,7 @@ struct Options {
     std::uint16_t port = kDefaultPort;
     std::string api_token;
     std::vector<CppWorkerModelSpec> models;
+    std::string models_dir;
     std::string default_model;
     std::int32_t n_gpu_layers = 0;
     std::uint32_t n_ctx = kDefaultCtxSize;
@@ -163,6 +164,7 @@ void apply_env_defaults(Options& options) {
     }
     if (const std::string v = env_string("CPPWORKER_MODELS_DIR"); !v.empty()) {
         add_models_from_directory(options, v);
+        options.models_dir = v;
     }
     if (const std::string v = env_string("CPPWORKER_MODEL_NAME"); !v.empty()) {
         const std::string path = env_string("CPPWORKER_MODEL_PATH");
@@ -221,7 +223,9 @@ Options parse_options(int argc, char** argv) {
         } else if (arg == "--api-token") { options.api_token = value("--api-token"); }
         else if (arg == "--model") { add_model(options, value("--model")); }
         else if (arg == "--models-dir") {
-            add_models_from_directory(options, value("--models-dir"));
+            const std::string models_dir = value("--models-dir");
+            add_models_from_directory(options, models_dir);
+            options.models_dir = models_dir;
         } else if (arg == "--default-model") { options.default_model = value("--default-model"); }
         else if (arg == "--n-gpu-layers") {
             if (!parse_i32(value("--n-gpu-layers"), options.n_gpu_layers)) throw std::invalid_argument("invalid --n-gpu-layers");
@@ -278,6 +282,7 @@ int main(int argc, char** argv) {
     config.api_token = options.api_token;
     config.engine.enabled = !options.models.empty();
     config.engine.models = options.models;
+    config.engine.models_dir = options.models_dir;
     config.engine.default_model = options.default_model;
     config.engine.n_gpu_layers = options.n_gpu_layers;
     config.engine.n_ctx = options.n_ctx;

@@ -116,7 +116,7 @@ Explicitly out of scope in this increment:
   continuation and sampling controls
   (generation is deterministic greedy only);
 - RPC/other GPU backends, the cgo/C ABI bridge, model downloads/FROM/HF and the
-  model manager file operations;
+  model manager file operations beyond read-only `/api/models/files`/refresh;
 - `authMiddleware` admin/debug/config/thermal routes and
   other admin surfaces;
 - CORS/access-log/recover middleware, metrics;
@@ -146,6 +146,8 @@ returns `503` from them (the opt-in targets are described below).
 | `GET` | `/api/ps` | public | `200` Ollama loaded-model shape (`name`, `size`, `size_vram`, `digest`, `expires_at`, `details`); `503` engine unavailable |
 | `POST` | `/api/models/load` | `auth.wrap` | `200` loaded/already_loaded; `409` another model loaded or generation busy; `404` unknown; `400` invalid; `500` load failure; `503` engine unavailable/stopping |
 | `POST` | `/api/models/load-with-params` | `auth.wrap` | `200` loaded/already_loaded with `applied`; supports `gpuLayers`, `contextSize`, `contextPerSeq`, `batchSize`, `parallel`, `nThreads`, `flashAttn`, `useMmap`, `kvCacheType`; `501` other load fields; `400`/`404`/`409`/`500`/`503` errors |
+| `GET` | `/api/models/files` | public | `200` read-only disk inventory of `models_dir` (`files`, `dir`, `count`, `scannedAt`); `dirError` when unset/unreadable; no catalog mutation |
+| `POST` | `/api/models/refresh` | public | `200` fresh disk inventory using the same shape as `/api/models/files` (no static catalog mutation) |
 | `POST` | `/api/cancel` | `auth.wrap` | `200` `{"cancelled":N,"by":"all|model|user|id"}` for active and matching queued generation(s); `404` unknown `request_id`; `501` `cancel_load`; `503` no worker |
 | `POST` | `/api/tokenize` | `auth.wrap` | `200` exact tokenizer counts when the model is loaded, otherwise labelled heuristic estimate; `text` and/or `messages`; `400` invalid input |
 | `POST` | `/api/models/reload` | `auth.wrap` | `200` reloaded with `applied`; requires a currently loaded model; same option subset as `load-with-params` (including `flashAttn`/`useMmap`/`kvCacheType`); `501` other fields; `400`/`404`/`409`/`503` errors |
@@ -1034,6 +1036,12 @@ Service semantics:
   model name resolves through `default_model` and can trigger the same load.
   Load errors map to the normal `404`/`500`/`409`/`503` responses. A different
   already-loaded model still returns `409`; there is no automatic replacement.
+- **Read-only model-dir inventory.** `/api/models/files` and
+  `/api/models/refresh` scan the explicitly configured `models_dir` and return
+  sorted `.gguf` entries (`name`, `size`, `sizeBytes`, `quantization`,
+  `modifiedAt`) plus `dir`/`count`/`scannedAt` or `dirError`. They do not
+  mutate the static configured catalog and do not implement aliases, model
+  capabilities/KV planning, downloads, import/export or delete.
 - **At most one loaded model.** Loading the already-loaded name returns
   `200 {"status":"already_loaded",...}`; loading a different configured model
   returns `409` until the current one is explicitly unloaded. There is no

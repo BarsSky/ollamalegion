@@ -428,6 +428,10 @@ Go-воркера. CPU MSVC/MinGW-часть выхода получена 2026-
   изменений: target `ol_cppworker`; Qwen3.8 CUDA think=false/true сохраняет
   prompt-side thinking; Qwen3-4B Vulkan отдаёт чистый `Hi!` при max_tokens=4
   (частичный `<|im` не утекает). Полные GPU test-suites не выполнялись.
+- [x] Model-dir inventory: `GET /api/models/files` и `POST /api/models/refresh`
+  возвращают отсортированные `.gguf` (`name`, size, sizeBytes, quantization,
+  modifiedAt), `dir`/`count`/`scannedAt` или `dirError`; static catalog не
+  мутируется. Route test на tiny-фикстуре прошёл; CTest 4/4 и MSVC route/async.
 - [x] OpenAI SSE shape parity: finish-чанк с `delta:{content:null,role:assistant}`
   и отдельный финальный usage-чанк с `choices:[]` (Go r1193); тест проверяет
   порядок finish→usage и отсутствие usage при include_usage=false. CTest 4/4 и

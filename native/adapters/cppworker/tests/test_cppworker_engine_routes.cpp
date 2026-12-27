@@ -4,6 +4,8 @@
 
 #include <boost/beast/http.hpp>
 
+#include <filesystem>
+
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -188,6 +190,8 @@ CppWorkerConfig engine_config(const std::string& model_path,
         {"tiny-eos", eos_path},
         {"broken", model_path + ".missing"},
     };
+    config.engine.models_dir =
+        std::filesystem::path(model_path).parent_path().string();
     config.engine.default_model = "tiny";
     config.engine.n_ctx = 256;
     config.engine.n_batch = 16;
@@ -386,6 +390,27 @@ void test_available_engine(const std::string& model_path,
     expect_status(response, http::status::ok, "POST /api/show loaded");
     check(parse_json(response, "POST /api/show loaded").at("name") == "tiny",
           "POST /api/show must accept the Go request body");
+
+    response = call(router, http::verb::get, "/api/models/files");
+    expect_status(response, http::status::ok, "GET /api/models/files");
+    const json files_body = parse_json(response, "GET /api/models/files");
+    check(files_body.at("dir") == config.engine.models_dir &&
+              files_body.at("count").get<std::size_t>() >= 2,
+          "/api/models/files must list the configured models directory");
+    bool saw_tiny = false;
+    for (const auto& item : files_body.at("files")) {
+        if (item.at("name") ==
+            std::filesystem::path(model_path).filename().string()) {
+            saw_tiny = item.at("size").is_number_unsigned() ||
+                       item.at("size").is_number_integer();
+        }
+    }
+    check(saw_tiny, "/api/models/files must include the tiny GGUF");
+    response = post_json(router, "/api/models/refresh", json::object());
+    expect_status(response, http::status::ok, "POST /api/models/refresh");
+    check(parse_json(response, "POST /api/models/refresh").at("count") ==
+              files_body.at("count"),
+          "/api/models/refresh must return the same file inventory");
 
     response = post_json(router, "/api/generate",
                          json{{"model", "tiny"},

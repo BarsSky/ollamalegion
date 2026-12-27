@@ -43,6 +43,9 @@
   flag/result field; request `think` control remains pending.
 - Parity smoke now also validates NDJSON `/api/chat` and OpenAI SSE finish/usage
   ordering plus `include_usage=false`; rerun against Go r1193 passed.
+- Native read-only model-dir inventory: `GET /api/models/files` and
+  `POST /api/models/refresh` return sorted `.gguf` file metadata for the
+  configured `models_dir` without mutating the static catalog.
 - OpenAI SSE shape parity: final finish chunk uses `delta.content=null` /
   `delta.role=assistant`, and usage is emitted as a separate trailing chunk
   with `choices: []` when `include_usage` is enabled.
